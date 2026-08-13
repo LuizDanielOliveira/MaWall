@@ -4,6 +4,7 @@ import {
   RequireIdempotency,
   type RequiredIdempotencyPolicy,
 } from './require-idempotency.decorator';
+import { handlerOf } from '../testing/controller-metadata';
 
 describe('@RequireIdempotency', () => {
   it('stores a normalized immutable command policy', () => {
@@ -24,11 +25,12 @@ describe('@RequireIdempotency', () => {
 
     const policy = Reflect.getMetadata(
       REQUIRE_IDEMPOTENCY,
-      Controller.prototype.action,
+      handlerOf(Controller.prototype, 'action'),
     ) as RequiredIdempotencyPolicy;
     expect(policy).toEqual({
       scope: 'order.create',
       receiptVersion: 1,
+      execution: 'domain',
       unorderedArrayPaths: ['/items/*/modifierIds'],
     });
   });

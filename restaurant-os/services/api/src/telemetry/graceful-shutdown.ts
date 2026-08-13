@@ -1,4 +1,5 @@
 import type { TelemetryHandle } from './telemetry';
+import { resolveBuildIdentity } from '../config/build-identity';
 
 type ShutdownSignal = 'SIGINT' | 'SIGTERM';
 type SignalHandler = () => void;
@@ -25,7 +26,13 @@ export type GracefulShutdownController = {
 };
 
 function defaultLog(event: string, signal: ShutdownSignal) {
-  console.info(JSON.stringify({ event, signal }));
+  console.info(
+    JSON.stringify({
+      event,
+      signal,
+      releaseSha: resolveBuildIdentity(process.env).commit,
+    }),
+  );
 }
 
 export function installGracefulShutdown(

@@ -1,6 +1,12 @@
 -- IDEM-01: journal transacional versionado. Tudo e aditivo para que processos
 -- da versao anterior continuem lendo/escrevendo durante um rolling deploy.
-ALTER TYPE "IdempotencyKeyStatus" ADD VALUE IF NOT EXISTS 'FAILED_RETRYABLE';
+-- O estado FAILED permanece no enum conhecido pelo N-1. O kernel novo o
+-- distingue do FAILED legado por fingerprintVersion/receiptVersion, evitando
+-- inserir um valor de enum que o Prisma Client anterior nao consegue decodificar.
+-- Qualquer banco que tenha aplicado um draft desta migration com o label
+-- FAILED_RETRYABLE deve ser recusado pelo checksum do preflight e remediado
+-- manualmente antes do boot. PostgreSQL nao oferece remocao segura/aditiva de
+-- um label de enum; tentar "consertar" isso aqui esconderia drift historico.
 
 ALTER TABLE "IdempotencyKey"
   ADD COLUMN "fingerprintVersion" INTEGER,
@@ -76,7 +82,7 @@ ALTER TABLE "IdempotencyKey"
           AND "failedAt" IS NULL
           AND "lastFailureCode" IS NULL
           AND "response" IS NOT NULL
-        WHEN 'FAILED_RETRYABLE' THEN
+        WHEN 'FAILED' THEN
           "leaseOwner" IS NULL
           AND "leaseExpiresAt" IS NULL
           AND "completedAt" IS NULL

@@ -6,6 +6,11 @@ import {
 } from './menu-intel';
 
 const NOW = new Date('2026-07-04T20:00:00Z');
+const REGION = {
+  locale: 'pt-BR',
+  currency: 'BRL',
+  timeZone: 'America/Sao_Paulo',
+};
 
 function item(
   over: Partial<MenuItemInput> & { productId: string },
@@ -112,7 +117,7 @@ describe('menu-intel (núcleo puro)', () => {
       }),
     ];
     const m = classifyMenu(inputs, 30, NOW);
-    const ev = menuEvidence(m, 3);
+    const ev = menuEvidence(m, REGION, 3);
     expect(ev.length).toBeGreaterThan(0);
     expect(ev.every((e) => e.ref.startsWith('menu:'))).toBe(true);
     const plow = ev.find((e) => e.ref === 'menu:plow');
@@ -125,6 +130,25 @@ describe('menu-intel (núcleo puro)', () => {
     const m = classifyMenu([], 30, NOW);
     expect(m.itemsSampled).toBe(0);
     expect(m.totalUnits).toBe(0);
-    expect(menuEvidence(m)).toEqual([]);
+    expect(menuEvidence(m, REGION)).toEqual([]);
+  });
+
+  it('formata contribuição pela moeda da filial', () => {
+    const m = classifyMenu(
+      [
+        item({ productId: 'star', costCents: 100, unitsSold: 100 }),
+        item({ productId: 'plow', costCents: 900, unitsSold: 100 }),
+      ],
+      30,
+      NOW,
+    );
+    const ev = menuEvidence(m, {
+      ...REGION,
+      locale: 'en-US',
+      currency: 'USD',
+    });
+    expect(ev.find((entry) => entry.ref === 'menu:plow')?.summary).toContain(
+      '$1.00',
+    );
   });
 });

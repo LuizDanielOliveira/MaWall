@@ -350,6 +350,9 @@ function build(options: BuildOptions = {}) {
         NODE_ENV: 'production',
         BACKGROUND_JOBS_MODE: 'queue',
         BACKGROUND_JOBS_ROLE: 'api',
+        // Mantem a decisao de runtime equivalente a um deploy configurado;
+        // as operacoes de rede continuam integralmente substituidas por fakes.
+        REDIS_URL: 'redis://background-jobs-unit.test:6379',
         BACKGROUND_JOBS_TOPOLOGY: 'lanes',
         BACKGROUND_JOBS_REDRIVE_ENABLED: 'true',
         BACKGROUND_JOBS_DISCARD_ENABLED: 'true',

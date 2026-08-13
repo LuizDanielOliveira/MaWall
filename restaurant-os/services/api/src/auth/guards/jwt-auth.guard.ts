@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -8,9 +9,15 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
+import { AuditActorContextService } from '../../audit/audit-actor-context.service';
 import { TenantContextService } from '../../database/tenant-context.service';
 import { UsersService } from '../../users/users.service';
-import type { AuthenticatedRequest, JwtPayload } from '../auth.types';
+import { AuthService } from '../auth.service';
+import {
+  isSupportSessionPayload,
+  type AuthenticatedRequest,
+  type JwtPayload,
+} from '../auth.types';
 import { PUBLIC_ROUTE_KEY } from '../decorators/public-route.decorator';
 
 /**
@@ -35,6 +42,8 @@ export class JwtAuthGuard implements CanActivate {
     private readonly configService: ConfigService,
     private readonly usersService: UsersService,
     private readonly tenantContext: TenantContextService,
+    private readonly authService: AuthService,
+    private readonly auditActorContext: AuditActorContextService,
     private readonly reflector?: Reflector,
   ) {}
 
@@ -81,6 +90,8 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Token inválido');
     }
 
+    const supportSession = isSupportSessionPayload(payload) ? payload : null;
+
     // O JWT identifica a sessão, mas o banco é a autoridade para status,
     // tenant, filial, e-mail, cargos e permissões. Isso revoga imediatamente
     // usuários desativados e impede usar contexto antigo após uma transferência.
@@ -88,6 +99,19 @@ export class JwtAuthGuard implements CanActivate {
 
     if (!authUser || !this.matchesCurrentSecurityContext(payload, authUser)) {
       throw new UnauthorizedException('Sessão revogada');
+    }
+
+    if (supportSession) {
+      // Primeiro o banco provou tenant+filial atuais e que coincidem com o
+      // token. Só então o journal tenant-scoped pode usar esses claims; assim
+      // nem uma sessão antiga escolhe a coorte do canário antes da autoridade.
+      await this.authService.assertSupportSessionActive(supportSession);
+      if (!this.isSupportReadOnlyRequest(request)) {
+        throw new ForbiddenException({
+          code: 'SUPPORT_SESSION_READ_ONLY',
+          message: 'A sessão de suporte permite apenas leitura.',
+        });
+      }
     }
 
     const authenticatedRequest = request as AuthenticatedRequest;
@@ -99,9 +123,20 @@ export class JwtAuthGuard implements CanActivate {
       configurable: true,
     });
 
+    if (supportSession) {
+      this.auditActorContext.bindSupportSession({
+        sessionId: supportSession.supportSessionId,
+        actorUserId: supportSession.act.sub,
+        subjectUserId: supportSession.sub,
+      });
+    }
+
     // Liga o enforcement runtime de isolamento (tenant-guard do Prisma) ao
     // tenant autenticado desta requisição.
-    this.tenantContext.bindTenant(authUser.tenantId);
+    this.tenantContext.bindAuthenticatedTenant(
+      authUser.tenantId,
+      authUser.branchId,
+    );
 
     return true;
   }
@@ -125,6 +160,13 @@ export class JwtAuthGuard implements CanActivate {
   }
 
   private hasValidSecurityClaims(payload: JwtPayload) {
+    const hasSupportMarker =
+      payload.act !== undefined ||
+      payload.sessionKind !== undefined ||
+      payload.supportSessionId !== undefined ||
+      payload.supportTicketId !== undefined ||
+      payload.supportScope !== undefined;
+
     return (
       typeof payload?.sub === 'string' &&
       payload.sub.length > 0 &&
@@ -135,7 +177,26 @@ export class JwtAuthGuard implements CanActivate {
       payload.email.length > 0 &&
       typeof payload.authVersion === 'number' &&
       Number.isInteger(payload.authVersion) &&
-      payload.authVersion > 0
+      payload.authVersion > 0 &&
+      (!hasSupportMarker || isSupportSessionPayload(payload))
+    );
+  }
+
+  private isSupportReadOnlyRequest(request: Request) {
+    const method = request.method?.toUpperCase();
+    if (!method || !new Set(['GET', 'HEAD', 'OPTIONS']).has(method)) {
+      return false;
+    }
+
+    const path =
+      request.path ??
+      request.originalUrl?.split('?')[0] ??
+      request.url?.split('?')[0] ??
+      '';
+    // Handshakes e multiplexadores não podem transformar um GET inicialmente
+    // seguro em canal mutável depois da autorização do guard.
+    return !/(?:^|\/)(?:graphql|batch|bulk|socket\.io|realtime)(?:\/|$)/i.test(
+      path,
     );
   }
 

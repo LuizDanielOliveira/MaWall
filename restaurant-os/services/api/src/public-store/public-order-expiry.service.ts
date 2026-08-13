@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PublicOrderTicketStatus } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { RefundIntentService } from '../payments/refund-intent.service';
 
 export type PublicOrderExpiryResult = {
   /** Pares (tenant, filial) com ticket vencido nesta varredura. */
@@ -69,6 +70,7 @@ export class PublicOrderExpiryService {
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
     private readonly audit: AuditLogService,
+    @Optional() private readonly refunds?: RefundIntentService,
   ) {}
 
   async expireDue(
@@ -105,33 +107,54 @@ export class PublicOrderExpiryService {
           await execution?.assertOwnedWithin(tx);
           execution?.signal.throwIfAborted();
 
-          const result = await tx.publicOrderTicket.updateMany({
+          const candidates = await tx.publicOrderTicket.findMany({
             where: {
               tenantId,
               branchId,
               status: PublicOrderTicketStatus.PENDING_REVIEW,
               expiresAt: { lte: now },
             },
-            data: {
-              status: PublicOrderTicketStatus.EXPIRED,
-              // `reviewedAt` sem `reviewedBy`: ninguém revisou. É o par que
-              // separa "expirou sozinho" de "alguém recusou" na trilha.
-              reviewedAt: now,
-              rejectReason: 'Expirado sem revisao dentro do prazo do ticket',
-            },
+            select: { id: true },
+            orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }],
           });
+          let transitioned = 0;
+          for (const candidate of candidates) {
+            const result = await tx.publicOrderTicket.updateMany({
+              where: {
+                tenantId,
+                branchId,
+                id: candidate.id,
+                status: PublicOrderTicketStatus.PENDING_REVIEW,
+                expiresAt: { lte: now },
+              },
+              data: {
+                status: PublicOrderTicketStatus.EXPIRED,
+                reviewedAt: now,
+                rejectReason: 'Expirado sem revisao dentro do prazo do ticket',
+              },
+            });
+            if (result.count !== 1) continue;
+            transitioned += 1;
+            await this.refunds?.createForPublicOrderWithin(tx, {
+              tenantId,
+              branchId,
+              publicOrderTicketId: candidate.id,
+              reason: 'Pedido do link expirado sem revisao',
+              createdBy: 'public-order-expiry',
+            });
+          }
 
-          if (result.count === 0) return 0;
+          if (transitioned === 0) return 0;
 
           await this.audit.createWithin(tx, {
             tenantId,
             branchId,
             action: 'public_order.expired',
             entity: 'PublicOrderTicket',
-            metadata: { expiredCount: result.count, at: now.toISOString() },
+            metadata: { expiredCount: transitioned, at: now.toISOString() },
           });
 
-          return result.count;
+          return transitioned;
         });
 
         if (transitioned === 0) continue;

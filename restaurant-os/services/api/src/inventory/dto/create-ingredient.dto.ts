@@ -1,4 +1,5 @@
 import { UnitOfMeasure } from '@prisma/client';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
   IsBoolean,
   IsEnum,
@@ -6,6 +7,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   Min,
   MinLength,
 } from 'class-validator';
@@ -31,6 +33,7 @@ export class CreateIngredientDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
   averageCostCents?: number;
 
   @IsOptional()

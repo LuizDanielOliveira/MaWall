@@ -29,7 +29,7 @@ export class EconomicsService {
   ): Promise<EconomicsReport> {
     const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
     const [profile, decisions] = await Promise.all([
-      this.patterns.getProfile(tenantId, branchId, now).catch(() => null),
+      this.patterns.peekProfile(tenantId, branchId).catch(() => null),
       this.prisma.aiDecisionLog.findMany({
         where: {
           tenantId,

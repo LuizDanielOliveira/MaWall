@@ -1,5 +1,11 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
 import {
   type ThrottlerModuleOptions,
   type ThrottlerOptionsFactory,
@@ -10,6 +16,11 @@ import Redis from 'ioredis';
 import { RedisConnectionFactory } from '../config/redis-connection';
 import { MetricsService } from '../observability/metrics.service';
 import { safeErrorDescriptor } from '../observability/safe-log';
+import { createHash } from 'node:crypto';
+import {
+  RATE_LIMIT_FAILURE_MODE_KEY,
+  type RateLimitFailureMode,
+} from './rate-limit-failure-policy.decorator';
 
 type ThrottlerStorageRecord = Awaited<
   ReturnType<ThrottlerStorageService['increment']>
@@ -22,6 +33,29 @@ type ThrottlerStorageRecord = Awaited<
  * decisao ja escrita em `RedisQuoteQuotaStore.warnOnce`.
  */
 const DEGRADED_WARN_INTERVAL_MS = 30_000;
+export const FAIL_CLOSED_KEY_PREFIX = 'closed:';
+
+export function buildSharedRateLimitKey(input: {
+  controller: string;
+  handler: string;
+  throttlerName: string;
+  tracker: string;
+  failureMode: RateLimitFailureMode;
+}) {
+  const digest = createHash('sha256')
+    .update(
+      [
+        input.controller,
+        input.handler,
+        input.throttlerName,
+        input.tracker,
+      ].join('|'),
+    )
+    .digest('hex');
+  return input.failureMode === 'closed'
+    ? `${FAIL_CLOSED_KEY_PREFIX}${digest}`
+    : digest;
+}
 
 export class RedisThrottlerStorage implements ThrottlerStorage {
   private readonly logger = new Logger(RedisThrottlerStorage.name);
@@ -72,7 +106,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
     throttlerName: string,
   ): Promise<ThrottlerStorageRecord> {
     if (!this.redis) {
-      return this.fallback.increment(
+      return this.onRedisUnavailable(
         key,
         ttl,
         limit,
@@ -147,9 +181,8 @@ return { hits, expiresIn, 0, 0 }
       // vez por requisicao degradada, e nao uma por queda: e o numero de
       // requisicoes que passaram por um teto enfraquecido que dimensiona o
       // estrago — o log e que e resumido, para nao afogar a coleta.
-      this.metrics?.observeRateLimitDegraded();
       this.warnOnce(error);
-      return this.fallback.increment(
+      return this.onRedisUnavailable(
         key,
         ttl,
         limit,
@@ -157,6 +190,30 @@ return { hits, expiresIn, 0, 0 }
         throttlerName,
       );
     }
+  }
+
+  private onRedisUnavailable(
+    key: string,
+    ttl: number,
+    limit: number,
+    blockDuration: number,
+    throttlerName: string,
+  ): Promise<ThrottlerStorageRecord> {
+    if (key.startsWith(FAIL_CLOSED_KEY_PREFIX)) {
+      this.metrics?.observeRateLimitDependencyDenied();
+      throw new ServiceUnavailableException({
+        code: 'RATE_LIMIT_DEPENDENCY_UNAVAILABLE',
+        message: 'Protecao de taxa temporariamente indisponivel.',
+      });
+    }
+    this.metrics?.observeRateLimitDegraded();
+    return this.fallback.increment(
+      key,
+      ttl,
+      limit,
+      blockDuration,
+      throttlerName,
+    );
   }
 
   private warnOnce(error: unknown) {
@@ -194,7 +251,11 @@ export class RedisThrottlerOptionsFactory
    * aqui que a contagem tem de ser garantida. Ele vem de `ObservabilityModule`,
    * que e `@Global` — nenhum modulo precisa ser alterado para isto resolver.
    */
-  constructor(configService: ConfigService, metrics: MetricsService) {
+  constructor(
+    configService: ConfigService,
+    metrics: MetricsService,
+    private readonly reflector: Reflector,
+  ) {
     this.storage = new RedisThrottlerStorage(configService, metrics);
   }
 
@@ -207,6 +268,20 @@ export class RedisThrottlerOptionsFactory
         socket?: { remoteAddress?: string };
       }) => {
         return String(req.ip ?? req.socket?.remoteAddress ?? 'unknown');
+      },
+      generateKey: (context, tracker, throttlerName) => {
+        const mode =
+          this.reflector.getAllAndOverride<RateLimitFailureMode>(
+            RATE_LIMIT_FAILURE_MODE_KEY,
+            [context.getHandler(), context.getClass()],
+          ) ?? 'degraded';
+        return buildSharedRateLimitKey({
+          controller: context.getClass().name,
+          handler: context.getHandler().name,
+          throttlerName,
+          tracker,
+          failureMode: mode,
+        });
       },
       throttlers: [{ ttl: 60_000, limit: 100 }],
     };

@@ -5,22 +5,16 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
+import type { Request } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { PartnerApiModule } from './partner-api/partner-api.module';
 import { PARTNER_API_VERSION } from '@restaurant-os/contracts';
+import { parseTrustProxy } from './config/trust-proxy';
+import { BrowserOriginPolicy } from './security/browser-origin-policy';
+import { SafeStructuredLogger } from './observability/structured-logger';
 
-/** Exportada para o spec provar o comportamento de `req.ip` sem subir o Nest. */
-export function parseTrustProxy(value: string) {
-  const normalized = value.trim().toLowerCase();
-  if (!normalized || normalized === 'false') return false;
-  if (normalized === 'true') return 1;
-
-  const numeric = Number(normalized);
-  if (Number.isInteger(numeric) && numeric >= 0) return numeric;
-
-  return value;
-}
+export { parseTrustProxy } from './config/trust-proxy';
 
 export async function bootstrapApi() {
   // Preserva o corpo exato para validação HMAC de webhooks. O parser do Nest
@@ -28,49 +22,29 @@ export async function bootstrapApi() {
   // rotas que explicitamente a consomem.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
+    logger: new SafeStructuredLogger(),
   });
   const configService = app.get(ConfigService);
 
   const port = configService.get<number>('PORT', 3333);
   const trustProxy = configService.get<string>('TRUST_PROXY', '');
-  if (trustProxy.trim()) {
-    app.set('trust proxy', parseTrustProxy(trustProxy));
+  const parsedTrustProxy = parseTrustProxy(trustProxy, {
+    allowHopCount: configService.get<string>('NODE_ENV') !== 'production',
+  });
+  if (parsedTrustProxy !== false) {
+    app.set('trust proxy', parsedTrustProxy);
   }
 
-  const railwayPublicDomain = configService.get<string>(
-    'RAILWAY_PUBLIC_DOMAIN',
-    '',
-  );
-  const configuredOrigins = [
-    configService.get<string>('CORS_ORIGIN', ''),
-    configService.get<string>('FRONTEND_URL', ''),
-    railwayPublicDomain
-      ? railwayPublicDomain.startsWith('http')
-        ? railwayPublicDomain
-        : `https://${railwayPublicDomain}`
-      : '',
-    // A loja publica vive em dominio PROPRIO e chama /api/public/v1 do
-    // navegador do cliente: sem esta entrada o preflight reprova e o cardapio
-    // nunca carrega.
-    //
-    // Aqui a origem entra sem ressalva. No `CsrfOriginGuard` ela entra APENAS
-    // nas rotas /api/public/v1/*, e a assimetria e o ponto: aquele guarda
-    // decide quem pode disparar rota de sessao com cookie, e promover a pagina
-    // anonima a origem confiavel em todo o resto faria um XSS nela alcancar
-    // /auth/refresh com a mesma bencao que o admin tem — exatamente o raio de
-    // explosao que separar os dois apps evita.
-    configService.get<string>('PUBLIC_STORE_ORIGIN', ''),
-  ];
-  const allowedOrigins = configuredOrigins
-    .flatMap((origin) => origin.split(','))
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-
   app.setGlobalPrefix('api');
-  app.enableCors({
-    origin: allowedOrigins,
-    credentials: true,
-    exposedHeaders: ['x-request-id', 'traceparent'],
+  const browserOrigins = new BrowserOriginPolicy(configService);
+  app.enableCors((request: Request, callback) => {
+    callback(
+      null,
+      browserOrigins.corsDecision(
+        request.originalUrl ?? request.url,
+        request.headers.origin,
+      ),
+    );
   });
 
   // Headers explícitos (S4): HSTS 1 ano + subdomínios e CSP restritiva.
@@ -110,24 +84,28 @@ export async function bootstrapApi() {
     }),
   );
 
-  const partnerContract = new DocumentBuilder()
-    .setTitle('Restaurant OS Partner API')
-    .setDescription(
-      'API pública read-only, tenant-aware, paginada por cursor e autenticada por credencial de aplicação.',
-    )
-    .setVersion(PARTNER_API_VERSION)
-    .addApiKey(
-      { type: 'apiKey', in: 'header', name: 'X-API-Key' },
-      'partnerApiKey',
-    )
-    .build();
-  const partnerDocument = SwaggerModule.createDocument(app, partnerContract, {
-    include: [PartnerApiModule],
-  });
-  SwaggerModule.setup('openapi/v1', app, partnerDocument, {
-    useGlobalPrefix: true,
-    jsonDocumentUrl: 'openapi/v1.json',
-  });
+  if (
+    configService.get<string>('PARTNER_API_DOCS_ENABLED', 'false') === 'true'
+  ) {
+    const partnerContract = new DocumentBuilder()
+      .setTitle('Restaurant OS Partner API')
+      .setDescription(
+        'API pública read-only, tenant-aware, paginada por cursor e autenticada por credencial de aplicação.',
+      )
+      .setVersion(PARTNER_API_VERSION)
+      .addApiKey(
+        { type: 'apiKey', in: 'header', name: 'X-API-Key' },
+        'partnerApiKey',
+      )
+      .build();
+    const partnerDocument = SwaggerModule.createDocument(app, partnerContract, {
+      include: [PartnerApiModule],
+    });
+    SwaggerModule.setup('openapi/v1', app, partnerDocument, {
+      useGlobalPrefix: true,
+      jsonDocumentUrl: 'openapi/v1.json',
+    });
+  }
 
   try {
     await app.listen(port, '0.0.0.0');
@@ -139,6 +117,7 @@ export async function bootstrapApi() {
     }
     throw error;
   }
-  console.info(`API running on http://localhost:${port}/api`);
+  // Nest's process logger fingerprints free-form strings and adds release SHA.
+  // Do not print a raw origin/port outside that boundary.
   return app;
 }

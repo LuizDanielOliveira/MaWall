@@ -9,6 +9,8 @@
  * "risco de ruptura por giro" (não há taxa) — só alerta se abaixo do mínimo.
  */
 
+import { formatMoney, type Regionalization } from '@restaurant-os/money-core';
+
 export const STOCK_TITLE = 'stock-risk';
 export const STOCK_VERSION = 1;
 
@@ -145,14 +147,9 @@ export interface StockEvidenceItem {
 /** Evidência `stock:` para o briefing — os ingredientes em risco. */
 export function stockEvidence(
   forecast: StockForecast,
+  regionalization: Regionalization,
   limit = 3,
 ): StockEvidenceItem[] {
-  const money = (cents: number) =>
-    `R$ ${(cents / 100).toLocaleString('pt-BR', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-
   return forecast.items
     .filter((i) => i.risk !== 'ok')
     .slice(0, limit)
@@ -164,7 +161,9 @@ export function stockEvidence(
       const buy =
         i.suggestQty > 0
           ? ` Sugestão: comprar ${fmt(i.suggestQty)} ${i.unit}${
-              i.suggestCostCents > 0 ? ` (~${money(i.suggestCostCents)})` : ''
+              i.suggestCostCents > 0
+                ? ` (~${formatMoney(i.suggestCostCents, regionalization)})`
+                : ''
             }.`
           : '';
       return {

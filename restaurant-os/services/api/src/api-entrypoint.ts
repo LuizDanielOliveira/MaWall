@@ -3,6 +3,7 @@ import {
   type GracefulShutdownController,
 } from './telemetry/graceful-shutdown';
 import { startTelemetry, type TelemetryHandle } from './telemetry/telemetry';
+import { assertTenantGuardEntrypoint } from './config/tenant-guard-entrypoint';
 
 type ApiApplication = {
   close(): Promise<void>;
@@ -32,6 +33,7 @@ export async function startApi(
   environment: NodeJS.ProcessEnv = process.env,
   dependencies: ApiEntrypointDependencies = {},
 ): Promise<RunningApi> {
+  assertTenantGuardEntrypoint(environment, 'api');
   const startTracing = dependencies.startTracing ?? startTelemetry;
   const loadApi = dependencies.loadApi ?? (() => import('./api.bootstrap.js'));
   const installShutdown =

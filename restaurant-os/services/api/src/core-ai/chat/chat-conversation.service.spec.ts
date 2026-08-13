@@ -1,0 +1,637 @@
+import { ChatConversationService } from './chat-conversation.service';
+
+function harness() {
+  const conversationUpsert = jest
+    .fn<Promise<unknown>, [unknown]>()
+    .mockResolvedValue({ id: 'conversation-new' });
+  const conversationUpdateMany = jest
+    .fn<Promise<{ count: number }>, [unknown]>()
+    .mockResolvedValue({ count: 1 });
+  const shareUpdateMany = jest
+    .fn<Promise<{ count: number }>, [unknown]>()
+    .mockResolvedValue({ count: 1 });
+  const conversationFindFirst = jest.fn();
+  const conversationFindMany = jest.fn().mockResolvedValue([]);
+  const messageFindFirst = jest.fn();
+  const messageFindMany = jest.fn().mockResolvedValue([]);
+  const userFindFirst = jest.fn().mockResolvedValue({
+    id: 'user-2',
+    roles: [
+      {
+        role: {
+          permissions: [{ permission: { key: 'report.view' } }],
+        },
+      },
+    ],
+  });
+  const tx = {
+    aiChatConversation: {
+      findFirst: conversationFindFirst,
+      updateMany: conversationUpdateMany,
+    },
+    aiChatMessage: {
+      create: jest.fn(),
+      findFirst: messageFindFirst,
+      findMany: messageFindMany,
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
+    aiDecisionLog: {
+      create: jest.fn().mockResolvedValue({ id: 'decision-1' }),
+    },
+    aiChatConversationShare: {
+      upsert: jest.fn().mockResolvedValue({ id: 'share-1' }),
+      updateMany: shareUpdateMany,
+    },
+    user: { findFirst: userFindFirst },
+  };
+  const prisma = {
+    aiChatConversation: {
+      upsert: conversationUpsert,
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findFirst: conversationFindFirst,
+      findMany: conversationFindMany,
+    },
+    aiChatMessage: {
+      create: jest.fn(),
+      findFirst: messageFindFirst,
+      findMany: messageFindMany,
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    user: { findFirst: userFindFirst },
+    $transaction: jest.fn(
+      (operation: (client: typeof tx) => Promise<unknown>) => operation(tx),
+    ),
+  };
+  const audit = {
+    createWithin: jest.fn().mockResolvedValue({ id: 'audit-1' }),
+  };
+  return {
+    service: new ChatConversationService(prisma as never, audit as never),
+    prisma,
+    tx,
+    audit,
+  };
+}
+
+describe('private AI conversations', () => {
+  it('deduplicates creation with the server-scoped owner and client request', async () => {
+    const h = harness();
+
+    await h.service.resolveOwnedConversation({
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      subjectId: 'user-a',
+      clientRequestId: 'request-a',
+      question: 'Como esta a operacao?',
+    });
+
+    const upsertArgument: unknown =
+      h.prisma.aiChatConversation.upsert.mock.calls[0]?.[0];
+    expect(upsertArgument).toMatchObject({
+      where: {
+        tenantId_branchId_createdByUserId_initialRequestId: {
+          tenantId: 'tenant-a',
+          branchId: 'branch-a',
+          createdByUserId: 'user-a',
+          initialRequestId: 'request-a',
+        },
+      },
+      create: {
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        createdByUserId: 'user-a',
+        initialRequestId: 'request-a',
+      },
+      update: {},
+    });
+  });
+
+  it('requires tenant, branch and owner to continue a conversation', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue(null);
+
+    await expect(
+      h.service.resolveOwnedConversation({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        subjectId: 'user-a',
+        conversationId: 'conversation-b',
+        question: 'continue',
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+
+    expect(h.prisma.aiChatConversation.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 'conversation-b',
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        createdByUserId: 'user-a',
+      },
+    });
+  });
+
+  it('lists only own or explicitly shared conversations in the same scope', async () => {
+    const h = harness();
+    await h.service.list({
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      subjectId: 'user-a',
+    });
+
+    expect(h.prisma.aiChatConversation.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: 'tenant-a',
+          branchId: 'branch-a',
+          OR: [
+            { createdByUserId: 'user-a' },
+            {
+              shares: {
+                some: { sharedWithUserId: 'user-a', revokedAt: null },
+              },
+            },
+          ],
+        },
+      }),
+    );
+  });
+
+  it('does not fetch a preview for a conversation outside the current DB permission footprint', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findMany.mockResolvedValueOnce([
+      {
+        id: 'conversation-sensitive',
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        createdByUserId: 'other-user',
+        title: 'Sensitive',
+        requiredPermissions: ['report.view', 'inventory.view'],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ]);
+
+    await expect(
+      h.service.list({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        subjectId: 'user-a',
+      }),
+    ).resolves.toEqual([]);
+    expect(h.prisma.aiChatMessage.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('refuses to share with an active user whose current DB roles miss the footprint', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue({
+      id: 'conversation-1',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      createdByUserId: 'user-a',
+      title: 'Inventory',
+      requiredPermissions: ['report.view', 'inventory.view'],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    h.prisma.user.findFirst
+      .mockResolvedValueOnce({
+        id: 'user-a',
+        roles: [
+          {
+            role: {
+              permissions: [
+                { permission: { key: 'report.view' } },
+                { permission: { key: 'inventory.view' } },
+              ],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        id: 'user-a',
+        roles: [
+          {
+            role: {
+              permissions: [
+                { permission: { key: 'report.view' } },
+                { permission: { key: 'inventory.view' } },
+              ],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        id: 'user-b',
+        roles: [
+          {
+            role: {
+              permissions: [{ permission: { key: 'report.view' } }],
+            },
+          },
+        ],
+      });
+
+    await expect(
+      h.service.share({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        subjectId: 'user-a',
+        conversationId: 'conversation-1',
+        targetUserId: 'user-b',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'AI_CHAT_PERMISSION_FOOTPRINT_MISMATCH' },
+    });
+    expect(h.tx.aiChatConversationShare.upsert).not.toHaveBeenCalled();
+  });
+
+  it('rechecks the footprint after reading messages so a future answer cannot race into the response', async () => {
+    const h = harness();
+    const base = {
+      id: 'conversation-1',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      createdByUserId: 'user-a',
+      title: 'Private',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    h.prisma.aiChatConversation.findFirst
+      .mockResolvedValueOnce({
+        ...base,
+        requiredPermissions: ['report.view'],
+      })
+      .mockResolvedValueOnce({
+        ...base,
+        requiredPermissions: ['report.view', 'inventory.view'],
+      });
+    h.prisma.aiChatMessage.findMany.mockResolvedValueOnce([
+      {
+        id: 'late-sensitive-answer',
+        conversationId: 'conversation-1',
+        createdByUserId: 'user-a',
+        role: 'ASSISTANT',
+        content: 'estoque sensivel',
+        source: 'deterministic',
+        metadata: null,
+        createdAt: new Date(),
+      },
+    ]);
+
+    await expect(
+      h.service.messages({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        subjectId: 'user-a',
+        conversationId: 'conversation-1',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'AI_CHAT_PERMISSION_FOOTPRINT_MISMATCH' },
+    });
+  });
+
+  it('appends only the permission delta while preserving the existing footprint transactionally', async () => {
+    const h = harness();
+    h.prisma.aiChatMessage.findFirst.mockResolvedValueOnce(null);
+    h.prisma.aiChatConversation.findFirst.mockResolvedValueOnce({
+      id: 'conversation-1',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      createdByUserId: 'user-a',
+      title: 'Private',
+      requiredPermissions: ['report.view'],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    h.prisma.user.findFirst.mockResolvedValueOnce({
+      id: 'user-a',
+      roles: [
+        {
+          role: {
+            permissions: [
+              { permission: { key: 'report.view' } },
+              { permission: { key: 'inventory.view' } },
+            ],
+          },
+        },
+      ],
+    });
+    h.tx.aiChatMessage.create.mockResolvedValueOnce({
+      id: 'answer-1',
+      conversationId: 'conversation-1',
+      createdByUserId: 'user-a',
+      role: 'ASSISTANT',
+      content: 'Resposta',
+      source: 'deterministic',
+      metadata: null,
+      createdAt: new Date(),
+    });
+
+    await expect(
+      h.service.appendAssistantMessage({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        subjectId: 'user-a',
+        conversationId: 'conversation-1',
+        replyToMessageId: 'question-1',
+        requestLeaseToken: 'lease-1',
+        reply: {
+          answer: 'Resposta',
+          source: 'deterministic',
+          toolsUsed: ['get_inventory_alerts'],
+          sources: [],
+          claims: [],
+          uncertainty: '',
+          feedbackDecisionId: null,
+        },
+        requiredPermissions: ['inventory.view'],
+        decisionLog: {
+          questionChars: 8,
+          answerChars: 8,
+          source: 'deterministic',
+          toolsUsed: ['get_inventory_alerts'],
+          refs: [],
+          latencyMs: 1,
+        },
+      }),
+    ).resolves.toMatchObject({ created: true });
+    const updateArgument: unknown =
+      h.tx.aiChatConversation.updateMany.mock.calls[0]?.[0];
+    expect(updateArgument).toMatchObject({
+      data: { requiredPermissions: { push: ['inventory.view'] } },
+    });
+  });
+
+  it('shares only with an active user in the same tenant and branch and audits it', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue({
+      id: 'conversation-1',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      createdByUserId: 'user-a',
+      title: 'Private',
+      requiredPermissions: ['report.view'],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    await expect(
+      h.service.share({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        subjectId: 'user-a',
+        conversationId: 'conversation-1',
+        targetUserId: 'user-b',
+      }),
+    ).resolves.toEqual({ id: 'share-1', shared: true });
+
+    expect(h.prisma.user.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'user-b',
+          tenantId: 'tenant-a',
+          branchId: 'branch-a',
+          status: 'ACTIVE',
+        },
+      }),
+    );
+    expect(h.audit.createWithin).toHaveBeenCalledWith(
+      h.tx,
+      expect.objectContaining({
+        action: 'ai.chat.conversation.shared',
+        userId: 'user-a',
+        metadata: { targetUserId: 'user-b' },
+      }),
+    );
+  });
+
+  it('revokes only an owned share and audits the transition', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue({
+      id: 'conversation-1',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      createdByUserId: 'user-a',
+      title: 'Private',
+      requiredPermissions: ['report.view'],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    await expect(
+      h.service.revokeShare({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        subjectId: 'user-a',
+        conversationId: 'conversation-1',
+        targetUserId: 'user-b',
+      }),
+    ).resolves.toEqual({ revoked: true });
+
+    const revokeArgument = h.tx.aiChatConversationShare.updateMany.mock
+      .calls[0]?.[0] as
+      { where?: unknown; data?: { revokedAt?: unknown } } | undefined;
+    expect(revokeArgument).toMatchObject({
+      where: {
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        conversationId: 'conversation-1',
+        sharedWithUserId: 'user-b',
+        revokedAt: null,
+      },
+      data: {},
+    });
+    expect(revokeArgument?.data?.revokedAt).toBeInstanceOf(Date);
+    expect(h.audit.createWithin).toHaveBeenCalledWith(
+      h.tx,
+      expect.objectContaining({
+        action: 'ai.chat.conversation.share_revoked',
+        userId: 'user-a',
+      }),
+    );
+  });
+
+  it('replays the persisted assistant result after a cross-process unique race', async () => {
+    const h = harness();
+    h.prisma.aiChatMessage.create.mockRejectedValue({ code: 'P2002' });
+    h.prisma.aiChatMessage.findFirst.mockResolvedValue({
+      id: 'message-existing',
+      conversationId: 'conversation-1',
+      createdByUserId: 'user-a',
+      role: 'ASSISTANT',
+      content: 'Resposta persistida',
+      source: 'deterministic',
+      metadata: {
+        toolsUsed: ['get_current_situation'],
+        sources: [],
+        claims: [],
+        uncertainty: 'fallback',
+        feedbackDecisionId: null,
+      },
+      createdAt: new Date(),
+    });
+
+    await expect(
+      h.service.appendAssistantMessage({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        subjectId: 'user-a',
+        conversationId: 'conversation-1',
+        replyToMessageId: 'message-user',
+        requestLeaseToken: 'lease-1',
+        reply: {
+          answer: 'Resposta concorrente',
+          source: 'llm',
+          toolsUsed: [],
+          sources: [],
+          claims: [],
+          uncertainty: '',
+          feedbackDecisionId: null,
+        },
+        requiredPermissions: ['report.view'],
+        decisionLog: {
+          questionChars: 8,
+          answerChars: 20,
+          source: 'llm',
+          toolsUsed: [],
+          refs: [],
+          latencyMs: 1,
+        },
+      }),
+    ).resolves.toMatchObject({
+      created: false,
+      message: { id: 'message-existing' },
+      reply: { answer: 'Resposta persistida', source: 'deterministic' },
+    });
+  });
+
+  it('does not repeat provider work while another process owns a live request lease', async () => {
+    const h = harness();
+    h.prisma.aiChatMessage.create.mockRejectedValue({ code: 'P2002' });
+    h.prisma.aiChatMessage.findFirst
+      .mockResolvedValueOnce({
+        id: 'message-user',
+        conversationId: 'conversation-1',
+        createdByUserId: 'user-a',
+        role: 'USER',
+        content: 'Pergunta',
+        source: null,
+        metadata: null,
+        requestStatus: 'CLAIMED',
+        requestLeaseToken: 'other-process',
+        requestLeaseExpiresAt: new Date(Date.now() + 30_000),
+        createdAt: new Date(),
+      })
+      .mockResolvedValueOnce(null);
+
+    await expect(
+      h.service.appendUserMessage({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        subjectId: 'user-a',
+        conversationId: 'conversation-1',
+        clientRequestId: 'request-1',
+        question: 'Pergunta',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'AI_CHAT_REQUEST_IN_PROGRESS' },
+    });
+    expect(h.prisma.aiChatMessage.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('reclaims an expired request lease after a crashed process', async () => {
+    const h = harness();
+    h.prisma.aiChatMessage.create.mockRejectedValue({ code: 'P2002' });
+    h.prisma.aiChatMessage.findFirst
+      .mockResolvedValueOnce({
+        id: 'message-user',
+        conversationId: 'conversation-1',
+        createdByUserId: 'user-a',
+        role: 'USER',
+        content: 'Pergunta',
+        source: null,
+        metadata: null,
+        requestStatus: 'CLAIMED',
+        requestLeaseToken: 'crashed-process',
+        requestLeaseExpiresAt: new Date(0),
+        createdAt: new Date(0),
+      })
+      .mockResolvedValueOnce(null);
+    h.prisma.aiChatMessage.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    const reclaimed = await h.service.appendUserMessage({
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      subjectId: 'user-a',
+      conversationId: 'conversation-1',
+      clientRequestId: 'request-1',
+      question: 'Pergunta',
+    });
+    expect(reclaimed).toMatchObject({
+      message: { id: 'message-user' },
+      replay: null,
+    });
+    expect(typeof reclaimed.requestLeaseToken).toBe('string');
+  });
+
+  it('persists cancellation only for the same tenant, branch and owner', async () => {
+    const h = harness();
+    h.prisma.aiChatMessage.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    await expect(
+      h.service.requestCancellation({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        subjectId: 'user-a',
+        clientRequestId: 'request-a',
+      }),
+    ).resolves.toEqual({ count: 1 });
+
+    expect(h.prisma.aiChatMessage.updateMany).toHaveBeenCalledWith({
+      where: {
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        createdByUserId: 'user-a',
+        clientRequestId: 'request-a',
+        role: 'USER',
+        requestStatus: 'CLAIMED',
+      },
+      data: {
+        requestStatus: 'CANCEL_REQUESTED',
+        requestLeaseToken: null,
+        requestLeaseExpiresAt: null,
+      },
+    });
+  });
+
+  it('terminalizes a timed-out claim without touching another lease owner', async () => {
+    const h = harness();
+    h.prisma.aiChatMessage.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    await expect(
+      h.service.abortRequest({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        subjectId: 'user-a',
+        clientRequestId: 'request-a',
+        requestLeaseToken: 'lease-a',
+      }),
+    ).resolves.toEqual({ count: 1 });
+    expect(h.prisma.aiChatMessage.updateMany).toHaveBeenCalledWith({
+      where: {
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        createdByUserId: 'user-a',
+        clientRequestId: 'request-a',
+        role: 'USER',
+        requestStatus: 'CLAIMED',
+        requestLeaseToken: 'lease-a',
+      },
+      data: {
+        requestStatus: 'ABORTED',
+        requestLeaseToken: null,
+        requestLeaseExpiresAt: null,
+      },
+    });
+  });
+});

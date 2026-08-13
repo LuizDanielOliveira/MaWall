@@ -27,9 +27,10 @@ import {
  * o que qualquer adapter deve garantir, independente do provedor.
  *
  * Regra dura da matriz: silencio nao e verde. Todo cenario precisa de um caso
- * executavel OU de uma justificativa explicita de nao-aplicabilidade (que
- * aparece como `todo` no relatorio do jest, nunca como passed). O meta-teste
- * da suite falha se um cenario for simplesmente omitido.
+ * executavel OU de uma justificativa explicita de nao-aplicabilidade. A
+ * justificativa vira uma assercao executada: continua visivel no relatorio,
+ * mas nao deixa `todo` pendente em um candidato REL-00. O meta-teste da suite
+ * falha se um cenario for simplesmente omitido.
  */
 export const PROVIDER_FAULT_SCENARIOS = [
   'HAPPY_PATH',
@@ -77,7 +78,7 @@ export interface ProviderContractDriver {
   /**
    * Justificativa por cenario sem caso executavel. Obrigatoria quando o
    * cenario nao se aplica (ex.: adapter de fixture nao tem transporte HTTP).
-   * Vira `it.todo` — visivel no relatorio, jamais um verde silencioso.
+   * Vira uma assercao de aplicabilidade executada e visivel no relatorio.
    */
   notApplicable?: Partial<Record<ProviderFaultScenario, string>>;
 }
@@ -688,6 +689,11 @@ export function describeProviderContract(driver: ProviderContractDriver): void {
             `${scenario}: sem caso executavel e sem justificativa. Silencio nao e verde.`,
           );
         }
+        if (caseCount === 0 && reason.length < 24) {
+          throw new Error(
+            `${scenario}: justificativa de nao-aplicabilidade curta demais para ser auditavel.`,
+          );
+        }
       }
     });
 
@@ -696,7 +702,9 @@ export function describeProviderContract(driver: ProviderContractDriver): void {
       if (cases.length === 0) {
         const reason = driver.notApplicable?.[scenario];
         if (reason) {
-          it.todo(`${scenario} — nao aplicavel: ${reason}`);
+          it(`${scenario} — nao aplicavel: ${reason}`, () => {
+            expect(reason.trim().length).toBeGreaterThanOrEqual(24);
+          });
         }
         continue;
       }

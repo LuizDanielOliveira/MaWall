@@ -13,6 +13,7 @@ import { EntitlementsService } from '../commercial/entitlements.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import type { AddressSearchService } from '../delivery/address-search.service';
 import { DeliveryService } from '../delivery/delivery.service';
 import type { GeocodingProvider } from '../delivery/geocoding-provider';
@@ -44,6 +45,7 @@ import { ReportsService } from '../reports/reports.service';
 import { SettingsService } from '../settings/settings.service';
 import { ShiftsService } from '../shifts/shifts.service';
 import { TableSessionsService } from '../table-sessions/table-sessions.service';
+import { TenantIntegrationHarness } from '../testing/tenant-integration-harness';
 import { TenantsService } from '../tenants/tenants.service';
 import { UserAuthorizationService } from '../users/user-authorization.service';
 import { UsersService } from '../users/users.service';
@@ -276,6 +278,8 @@ export type JourneyWorld = {
   menu: JourneyMenu;
   tables: Array<{ id: string; code: string }>;
   effects: JourneyEffects;
+  /** Executa um caso completo com o tenant da jornada explicitamente fixado. */
+  runInTenant: <T>(callback: () => T) => T;
   dispose: () => Promise<void>;
 };
 
@@ -615,6 +619,13 @@ export function journeyConfigService(databaseUrl: string): ConfigService {
     NODE_ENV: 'test',
     FRONTEND_URL: 'http://localhost:5173',
     SUPER_ADMIN_EMAILS: '',
+    PUBLIC_STORE_ENABLED: 'true',
+    PUBLIC_STOREFRONT: 'true',
+    PUBLIC_PICKUP: 'true',
+    DELIVERY_ENABLED: 'true',
+    PUBLIC_DELIVERY: 'true',
+    PUBLIC_ADDRESS_MAP: 'true',
+    PUBLIC_PIX_ONLINE: 'false',
     // Assina o token de cotação de entrega (HMAC) e sala o hash de IP do
     // storefront. Valor cenográfico de teste, nunca uma credencial real.
     PUBLIC_STORE_TOKEN_SECRET: 'journey-test-public-store-secret',
@@ -706,6 +717,7 @@ function journeyAddressSearch(): AddressSearchService {
 export function buildJourneyServices(
   prisma: PrismaService,
   config: ConfigService,
+  tenantContext: TenantContextService,
 ): JourneyServices {
   const realtime = silentRealtime();
   const audit = new AuditLogService(prisma);
@@ -783,6 +795,7 @@ export function buildJourneyServices(
     new CommercialProvisioningService(),
     capacity,
     identity,
+    tenantContext,
   );
 
   // Canal público + entrega. `DirectOrderService` é o materializador comum do
@@ -836,6 +849,8 @@ export function buildJourneyServices(
     // promessa (§A3/F5) medindo a rota, e um segundo provedor aqui faria a
     // taxa e o prazo do mesmo pedido saírem de medições diferentes.
     routing,
+    undefined,
+    config,
   );
   // Aceite automatico do link usa o MESMO caminho do aceite humano, entao a
   // jornada monta o servico com o inbox REAL.
@@ -913,9 +928,12 @@ export function buildJourneyServices(
  * Em produção isso nasce de migração/seed (prisma/seed.ts); aqui é o único
  * dado que não passa por serviço, exatamente como no spec de provisionamento.
  */
-async function seedPlatformBootstrap(prisma: PrismaService) {
+async function seedPlatformBootstrap(
+  prisma: PrismaService,
+  fixture: TenantIntegrationHarness,
+) {
   const templateTenantId = randomUUID();
-  await prisma.tenant.create({
+  await fixture.createTenant(prisma, {
     data: {
       id: templateTenantId,
       name: 'Conta modelo da jornada',
@@ -925,32 +943,34 @@ async function seedPlatformBootstrap(prisma: PrismaService) {
     },
   });
 
-  const permissionIdByKey = new Map<string, string>();
-  for (const key of PERMISSION_KEYS) {
-    const permission = await prisma.permission.upsert({
-      where: { key },
-      update: {},
-      create: { key, name: key, module: key.split('.')[0] ?? 'core' },
-    });
-    permissionIdByKey.set(key, permission.id);
-  }
+  await fixture.runInTenant(templateTenantId, async () => {
+    const permissionIdByKey = new Map<string, string>();
+    for (const key of PERMISSION_KEYS) {
+      const permission = await prisma.permission.upsert({
+        where: { key },
+        update: {},
+        create: { key, name: key, module: key.split('.')[0] ?? 'core' },
+      });
+      permissionIdByKey.set(key, permission.id);
+    }
 
-  for (const role of TEMPLATE_ROLES) {
-    const created = await prisma.role.create({
-      data: {
-        tenantId: templateTenantId,
-        key: role.key,
-        name: role.name,
-        isSystem: true,
-      },
-    });
-    await prisma.rolePermission.createMany({
-      data: role.permissions.map((key) => ({
-        roleId: created.id,
-        permissionId: permissionIdByKey.get(key)!,
-      })),
-    });
-  }
+    for (const role of TEMPLATE_ROLES) {
+      const created = await prisma.role.create({
+        data: {
+          tenantId: templateTenantId,
+          key: role.key,
+          name: role.name,
+          isSystem: true,
+        },
+      });
+      await prisma.rolePermission.createMany({
+        data: role.permissions.map((key) => ({
+          roleId: created.id,
+          permissionId: permissionIdByKey.get(key)!,
+        })),
+      });
+    }
+  });
 
   return templateTenantId;
 }
@@ -1013,20 +1033,25 @@ export async function createJourneyWorld(
   }
 
   const config = journeyConfigService(databaseUrl);
-  const prisma = new PrismaService(config);
-  const contenderPrisma = new PrismaService(config);
-  const holderPrisma = new PrismaService(config);
+  const fixture = new TenantIntegrationHarness();
+  const prisma = fixture.createPrisma(config);
+  const contenderPrisma = fixture.createPrisma(config);
+  const holderPrisma = fixture.createPrisma(config);
   await Promise.all([
     prisma.onModuleInit(),
     contenderPrisma.onModuleInit(),
     holderPrisma.onModuleInit(),
   ]);
 
-  const services = buildJourneyServices(prisma, config);
-  const contender = buildJourneyServices(contenderPrisma, config);
+  const services = buildJourneyServices(prisma, config, fixture.tenantContext);
+  const contender = buildJourneyServices(
+    contenderPrisma,
+    config,
+    fixture.tenantContext,
+  );
   const runId = randomUUID().slice(0, 8);
 
-  const templateTenantId = await seedPlatformBootstrap(prisma);
+  const templateTenantId = await seedPlatformBootstrap(prisma, fixture);
 
   // Tenant + filial + estações + mesas + dono: o serviço REAL de provisão.
   const ownerEmail = `owner-jornada-${runId}@mawall.invalid`;
@@ -1040,217 +1065,227 @@ export async function createJourneyWorld(
     PLATFORM_ACTOR,
   );
   const tenantId = provisioned.id;
-  const branch = await prisma.branch.findFirstOrThrow({ where: { tenantId } });
-  const ownerUser = await prisma.user.findFirstOrThrow({
-    where: { tenantId, email: ownerEmail },
-  });
-  const ownerPayload: JwtPayload = {
-    sub: ownerUser.id,
-    tenantId,
-    branchId: branch.id,
-    email: ownerEmail,
-    authVersion: 1,
-  };
+  return fixture.runInTenant(tenantId, async () => {
+    const branch = await prisma.branch.findFirstOrThrow({
+      where: { tenantId },
+    });
+    const ownerUser = await prisma.user.findFirstOrThrow({
+      where: { tenantId, email: ownerEmail },
+    });
+    const ownerPayload: JwtPayload = {
+      sub: ownerUser.id,
+      tenantId,
+      branchId: branch.id,
+      email: ownerEmail,
+      authVersion: 1,
+    };
 
-  // Atores tipados com cargos reais (clonados da conta-modelo na provisão).
-  const roles = await prisma.role.findMany({ where: { tenantId } });
-  const roleByKey = new Map(roles.map((role) => [role.key, role]));
-  const requireRole = (key: string) => {
-    const role = roleByKey.get(key);
-    if (!role) throw new Error(`Cargo ${key} não foi clonado na provisão.`);
-    return role;
-  };
-  const actors: JourneyActors = {
-    gerente: await createActor(
-      services,
-      ownerPayload,
-      'gerente',
-      requireRole('manager').id,
-      'manager',
-      runId,
-    ),
-    garcom: await createActor(
-      services,
-      ownerPayload,
-      'garcom',
-      requireRole('waiter').id,
-      'waiter',
-      runId,
-    ),
-    caixa: await createActor(
-      services,
-      ownerPayload,
-      'caixa',
-      requireRole('cashier').id,
-      'cashier',
-      runId,
-    ),
-    cozinha: await createActor(
-      services,
-      ownerPayload,
-      'cozinha',
-      requireRole('kitchen').id,
-      'kitchen',
-      runId,
-    ),
-  };
+    // Atores tipados com cargos reais (clonados da conta-modelo na provisão).
+    const roles = await prisma.role.findMany({ where: { tenantId } });
+    const roleByKey = new Map(roles.map((role) => [role.key, role]));
+    const requireRole = (key: string) => {
+      const role = roleByKey.get(key);
+      if (!role) throw new Error(`Cargo ${key} não foi clonado na provisão.`);
+      return role;
+    };
+    const actors: JourneyActors = {
+      gerente: await createActor(
+        services,
+        ownerPayload,
+        'gerente',
+        requireRole('manager').id,
+        'manager',
+        runId,
+      ),
+      garcom: await createActor(
+        services,
+        ownerPayload,
+        'garcom',
+        requireRole('waiter').id,
+        'waiter',
+        runId,
+      ),
+      caixa: await createActor(
+        services,
+        ownerPayload,
+        'caixa',
+        requireRole('cashier').id,
+        'cashier',
+        runId,
+      ),
+      cozinha: await createActor(
+        services,
+        ownerPayload,
+        'cozinha',
+        requireRole('kitchen').id,
+        'kitchen',
+        runId,
+      ),
+    };
 
-  // Regras da filial que tornam a jornada determinística e o piso real:
-  // sem taxa de serviço (números redondos), venda sem lastro bloqueada
-  // (delta-1 tem piso), pagamento exige caixa aberto, parcial permitido.
-  await services.settings.updateBranchSettings(actors.gerente.payload, {
-    serviceFeePercent: 0,
-    allowNegativeStock: false,
-    blockSaleWithoutStock: true,
-    requireOpenCashRegisterForPayments: true,
-    allowPartialPayments: true,
-    ...(options.stockConsumptionTiming
-      ? { stockConsumptionTiming: options.stockConsumptionTiming }
-      : {}),
-  });
+    // Regras da filial que tornam a jornada determinística e o piso real:
+    // sem taxa de serviço (números redondos), venda sem lastro bloqueada
+    // (delta-1 tem piso), pagamento exige caixa aberto, parcial permitido.
+    await services.settings.updateBranchSettings(actors.gerente.payload, {
+      serviceFeePercent: 0,
+      allowNegativeStock: false,
+      blockSaleWithoutStock: true,
+      requireOpenCashRegisterForPayments: true,
+      allowPartialPayments: true,
+      ...(options.stockConsumptionTiming
+        ? { stockConsumptionTiming: options.stockConsumptionTiming }
+        : {}),
+    });
 
-  // Cardápio + ficha técnica + estoque inicial, tudo por serviço real. O
-  // estoque inicial entra por `IngredientsService.create`, que grava o
-  // movimento MANUAL_IN de abertura — o razão nasce completo.
-  const stations = await prisma.kitchenStation.findMany({
-    where: { tenantId, branchId: branch.id },
-  });
-  const kitchenStation = stations.find(
-    (station) => station.type !== StationType.BAR,
-  );
-  const barStation = stations.find(
-    (station) => station.type === StationType.BAR,
-  );
-  if (!kitchenStation || !barStation) {
-    throw new Error('Provisão não semeou as estações Cozinha/Bar.');
-  }
+    // Cardápio + ficha técnica + estoque inicial, tudo por serviço real. O
+    // estoque inicial entra por `IngredientsService.create`, que grava o
+    // movimento MANUAL_IN de abertura — o razão nasce completo.
+    const stations = await prisma.kitchenStation.findMany({
+      where: { tenantId, branchId: branch.id },
+    });
+    const kitchenStation = stations.find(
+      (station) => station.type !== StationType.BAR,
+    );
+    const barStation = stations.find(
+      (station) => station.type === StationType.BAR,
+    );
+    if (!kitchenStation || !barStation) {
+      throw new Error('Provisão não semeou as estações Cozinha/Bar.');
+    }
 
-  const category = await services.categories.create(actors.gerente.payload, {
-    name: 'Cardapio Principal',
-  });
+    const category = await services.categories.create(actors.gerente.payload, {
+      name: 'Cardapio Principal',
+    });
 
-  const gerente = actors.gerente.payload;
-  const carne = await services.ingredients.create(gerente, {
-    name: JOURNEY_STOCK.carne.name,
-    unit: JOURNEY_STOCK.carne.unit,
-    currentStock: JOURNEY_STOCK.carne.initial,
-    averageCostCents: JOURNEY_STOCK.carne.costCents,
-  });
-  const pao = await services.ingredients.create(gerente, {
-    name: JOURNEY_STOCK.pao.name,
-    unit: JOURNEY_STOCK.pao.unit,
-    currentStock: JOURNEY_STOCK.pao.initial,
-    averageCostCents: JOURNEY_STOCK.pao.costCents,
-  });
-  const laranja = await services.ingredients.create(gerente, {
-    name: JOURNEY_STOCK.laranja.name,
-    unit: JOURNEY_STOCK.laranja.unit,
-    currentStock: JOURNEY_STOCK.laranja.initial,
-    averageCostCents: JOURNEY_STOCK.laranja.costCents,
-  });
-  const trufa = await services.ingredients.create(gerente, {
-    name: JOURNEY_STOCK.trufa.name,
-    unit: JOURNEY_STOCK.trufa.unit,
-    currentStock: JOURNEY_STOCK.trufa.initial,
-    averageCostCents: JOURNEY_STOCK.trufa.costCents,
-  });
+    const gerente = actors.gerente.payload;
+    const carne = await services.ingredients.create(gerente, {
+      name: JOURNEY_STOCK.carne.name,
+      unit: JOURNEY_STOCK.carne.unit,
+      currentStock: JOURNEY_STOCK.carne.initial,
+      averageCostCents: JOURNEY_STOCK.carne.costCents,
+    });
+    const pao = await services.ingredients.create(gerente, {
+      name: JOURNEY_STOCK.pao.name,
+      unit: JOURNEY_STOCK.pao.unit,
+      currentStock: JOURNEY_STOCK.pao.initial,
+      averageCostCents: JOURNEY_STOCK.pao.costCents,
+    });
+    const laranja = await services.ingredients.create(gerente, {
+      name: JOURNEY_STOCK.laranja.name,
+      unit: JOURNEY_STOCK.laranja.unit,
+      currentStock: JOURNEY_STOCK.laranja.initial,
+      averageCostCents: JOURNEY_STOCK.laranja.costCents,
+    });
+    const trufa = await services.ingredients.create(gerente, {
+      name: JOURNEY_STOCK.trufa.name,
+      unit: JOURNEY_STOCK.trufa.unit,
+      currentStock: JOURNEY_STOCK.trufa.initial,
+      averageCostCents: JOURNEY_STOCK.trufa.costCents,
+    });
 
-  const burger = await services.products.create(gerente, {
-    name: JOURNEY_MENU.burger.name,
-    priceCents: JOURNEY_MENU.burger.priceCents,
-    categoryId: category.id,
-    kitchenStationId: kitchenStation.id,
-  });
-  await services.recipes.update(gerente, burger.id, {
-    items: [
-      {
-        ingredientId: carne.id,
-        quantity: JOURNEY_MENU.burger.recipe.carneKgPorUnidade,
-      },
-      {
-        ingredientId: pao.id,
-        quantity: JOURNEY_MENU.burger.recipe.paoPorUnidade,
-      },
-    ],
-  });
-
-  const suco = await services.products.create(gerente, {
-    name: JOURNEY_MENU.suco.name,
-    priceCents: JOURNEY_MENU.suco.priceCents,
-    categoryId: category.id,
-    kitchenStationId: barStation.id,
-  });
-  await services.recipes.update(gerente, suco.id, {
-    items: [
-      {
-        ingredientId: laranja.id,
-        quantity: JOURNEY_MENU.suco.recipe.laranjaKgPorUnidade,
-      },
-    ],
-  });
-
-  const pratoDoChef = await services.products.create(gerente, {
-    name: JOURNEY_MENU.pratoDoChef.name,
-    priceCents: JOURNEY_MENU.pratoDoChef.priceCents,
-    categoryId: category.id,
-    kitchenStationId: kitchenStation.id,
-  });
-  await services.recipes.update(gerente, pratoDoChef.id, {
-    items: [
-      {
-        ingredientId: trufa.id,
-        quantity: JOURNEY_MENU.pratoDoChef.recipe.trufaPorUnidade,
-      },
-    ],
-  });
-
-  const tables = await prisma.restaurantTable.findMany({
-    where: { tenantId, branchId: branch.id },
-    orderBy: { code: 'asc' },
-    select: { id: true, code: true },
-  });
-  if (tables.length < 4) {
-    throw new Error('Provisão deveria ter semeado ao menos 4 mesas.');
-  }
-
-  const world: JourneyWorld = {
-    tenantId,
-    branchId: branch.id,
-    templateTenantId,
-    actors,
-    services,
-    contender,
-    holderPrisma,
-    menu: {
-      stationIds: { kitchen: kitchenStation.id, bar: barStation.id },
+    const burger = await services.products.create(gerente, {
+      name: JOURNEY_MENU.burger.name,
+      priceCents: JOURNEY_MENU.burger.priceCents,
       categoryId: category.id,
-      products: {
-        burgerId: burger.id,
-        sucoId: suco.id,
-        pratoDoChefId: pratoDoChef.id,
+      kitchenStationId: kitchenStation.id,
+    });
+    await services.recipes.update(gerente, burger.id, {
+      items: [
+        {
+          ingredientId: carne.id,
+          quantity: JOURNEY_MENU.burger.recipe.carneKgPorUnidade,
+        },
+        {
+          ingredientId: pao.id,
+          quantity: JOURNEY_MENU.burger.recipe.paoPorUnidade,
+        },
+      ],
+    });
+
+    const suco = await services.products.create(gerente, {
+      name: JOURNEY_MENU.suco.name,
+      priceCents: JOURNEY_MENU.suco.priceCents,
+      categoryId: category.id,
+      kitchenStationId: barStation.id,
+    });
+    await services.recipes.update(gerente, suco.id, {
+      items: [
+        {
+          ingredientId: laranja.id,
+          quantity: JOURNEY_MENU.suco.recipe.laranjaKgPorUnidade,
+        },
+      ],
+    });
+
+    const pratoDoChef = await services.products.create(gerente, {
+      name: JOURNEY_MENU.pratoDoChef.name,
+      priceCents: JOURNEY_MENU.pratoDoChef.priceCents,
+      categoryId: category.id,
+      kitchenStationId: kitchenStation.id,
+    });
+    await services.recipes.update(gerente, pratoDoChef.id, {
+      items: [
+        {
+          ingredientId: trufa.id,
+          quantity: JOURNEY_MENU.pratoDoChef.recipe.trufaPorUnidade,
+        },
+      ],
+    });
+
+    const tables = await prisma.restaurantTable.findMany({
+      where: { tenantId, branchId: branch.id },
+      orderBy: { code: 'asc' },
+      select: { id: true, code: true },
+    });
+    if (tables.length < 4) {
+      throw new Error('Provisão deveria ter semeado ao menos 4 mesas.');
+    }
+
+    const world: JourneyWorld = {
+      tenantId,
+      branchId: branch.id,
+      templateTenantId,
+      actors,
+      services,
+      contender,
+      holderPrisma,
+      menu: {
+        stationIds: { kitchen: kitchenStation.id, bar: barStation.id },
+        categoryId: category.id,
+        products: {
+          burgerId: burger.id,
+          sucoId: suco.id,
+          pratoDoChefId: pratoDoChef.id,
+        },
+        ingredients: {
+          carneId: carne.id,
+          paoId: pao.id,
+          laranjaId: laranja.id,
+          trufaId: trufa.id,
+        },
       },
-      ingredients: {
-        carneId: carne.id,
-        paoId: pao.id,
-        laranjaId: laranja.id,
-        trufaId: trufa.id,
+      tables,
+      effects: new JourneyEffects(prisma, tenantId),
+      runInTenant: (callback) => fixture.runInTenant(tenantId, callback),
+      dispose: async () => {
+        try {
+          await cleanupJourneyWorld(
+            prisma,
+            fixture,
+            tenantId,
+            templateTenantId,
+          );
+        } finally {
+          await Promise.all([
+            prisma.onModuleDestroy(),
+            contenderPrisma.onModuleDestroy(),
+            holderPrisma.onModuleDestroy(),
+          ]);
+        }
       },
-    },
-    tables,
-    effects: new JourneyEffects(prisma, tenantId),
-    dispose: async () => {
-      try {
-        await cleanupJourneyWorld(prisma, tenantId, templateTenantId);
-      } finally {
-        await Promise.all([
-          prisma.onModuleDestroy(),
-          contenderPrisma.onModuleDestroy(),
-          holderPrisma.onModuleDestroy(),
-        ]);
-      }
-    },
-  };
-  return world;
+    };
+    return world;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1356,21 +1391,45 @@ export async function readyAllTickets(
  * Prende a linha da conta em uma TERCEIRA conexão para enfileirar dois
  * contendores na mesma disputa de lock — corrida real, sem sleep disfarçado.
  */
-export function holdBillRowLock(holderPrisma: PrismaService, billId: string) {
+export function holdBillRowLock(
+  holderPrisma: PrismaService,
+  billId: string,
+  tenantId: string,
+  branchId: string,
+) {
   let signalAcquired!: () => void;
+  let signalFailed!: (error: unknown) => void;
   let release!: () => void;
-  const acquired = new Promise<void>((resolve) => (signalAcquired = resolve));
+  const acquired = new Promise<void>((resolve, reject) => {
+    signalAcquired = resolve;
+    signalFailed = reject;
+  });
   const released = new Promise<void>((resolve) => (release = resolve));
   const done = holderPrisma.$transaction(
     async (tx) => {
-      await tx.$queryRaw(
-        Prisma.sql`SELECT "id" FROM "Bill" WHERE "id" = ${billId} FOR UPDATE`,
+      const locked = await tx.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`
+          SELECT "id"
+          FROM "Bill"
+          WHERE "id" = ${billId}
+            AND "tenantId" = ${tenantId}
+            AND "branchId" = ${branchId}
+          FOR UPDATE
+        `,
       );
+      if (locked.length !== 1) {
+        throw new Error(
+          'A conta da disputa não existe no tenant/filial da jornada.',
+        );
+      }
       signalAcquired();
       await released;
     },
     { timeout: 30_000, maxWait: 10_000 },
   );
+  // Se o SQL fail-closed ou a linha não pertencer ao escopo, a espera pelo
+  // lock falha imediatamente; nunca mascara a causa com o timeout global Jest.
+  void done.catch(signalFailed);
   return { acquired, release, done };
 }
 
@@ -1381,69 +1440,79 @@ export function holdBillRowLock(holderPrisma: PrismaService, billId: string) {
 
 async function cleanupJourneyWorld(
   prisma: PrismaService,
+  fixture: TenantIntegrationHarness,
   tenantId: string,
   templateTenantId: string,
 ) {
-  // Canal público + entrega primeiro: PublicOrderTicket e DeliveryOrder
-  // apontam para Order, e DeliveryOrder aponta para Courier.
-  await prisma.publicOrderTicket.deleteMany({ where: { tenantId } });
-  await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
-  await prisma.courier.deleteMany({ where: { tenantId } });
+  await fixture.runInTenant(tenantId, async () => {
+    // Canal público + entrega primeiro: PublicOrderTicket e DeliveryOrder
+    // apontam para Order, e DeliveryOrder aponta para Courier.
+    await prisma.publicOrderTicket.deleteMany({ where: { tenantId } });
+    await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+    await prisma.courier.deleteMany({ where: { tenantId } });
 
-  await prisma.cashMethodReconciliation.deleteMany({ where: { tenantId } });
-  await prisma.cashWalletEntry.deleteMany({ where: { tenantId } });
-  await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
-  await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
-  await prisma.cashMovement.deleteMany({ where: { tenantId } });
-  await prisma.cashRegister.deleteMany({ where: { tenantId } });
-  await prisma.shift.deleteMany({ where: { tenantId } });
-  await prisma.billItem.deleteMany({ where: { tenantId } });
-  await prisma.billSplit.deleteMany({ where: { tenantId } });
-  await prisma.kitchenTicketItem.deleteMany({
-    where: { kitchenTicket: { tenantId } },
-  });
-  await prisma.kitchenTicket.deleteMany({ where: { tenantId } });
-  await prisma.orderItemModifier.deleteMany({ where: { tenantId } });
-  await prisma.stockMovement.deleteMany({ where: { tenantId } });
-  await prisma.orderItem.deleteMany({ where: { tenantId } });
-  await prisma.bill.deleteMany({ where: { tenantId } });
-  await prisma.order.deleteMany({ where: { tenantId } });
-  await prisma.tableSessionEvent.deleteMany({ where: { tenantId } });
-  await prisma.tableStatusHistory.deleteMany({ where: { tenantId } });
-  await prisma.restaurantTable.updateMany({
-    where: { tenantId },
-    data: { currentSessionId: null },
-  });
-  await prisma.tableSession.deleteMany({ where: { tenantId } });
-  await prisma.restaurantTable.deleteMany({ where: { tenantId } });
-  await prisma.floorArea.deleteMany({ where: { tenantId } });
-  await prisma.floorMap.deleteMany({ where: { tenantId } });
-  await prisma.wasteRecord.deleteMany({ where: { tenantId } });
-  await prisma.recipeItem.deleteMany({ where: { tenantId } });
-  await prisma.recipe.deleteMany({ where: { tenantId } });
-  await prisma.product.deleteMany({ where: { tenantId } });
-  await prisma.category.deleteMany({ where: { tenantId } });
-  await prisma.ingredient.deleteMany({ where: { tenantId } });
-  await prisma.operationalAlert.deleteMany({ where: { tenantId } });
-  await prisma.kitchenStation.deleteMany({ where: { tenantId } });
-  await prisma.outboxEvent.deleteMany({ where: { tenantId } });
-  await prisma.eventStoreEntry.deleteMany({ where: { tenantId } });
-  await prisma.auditLog.deleteMany({ where: { tenantId } });
-  await prisma.accountActionToken.deleteMany({
-    where: { user: { tenantId } },
-  });
-  await prisma.userRole.deleteMany({ where: { tenantId } });
-  await prisma.user.deleteMany({ where: { tenantId } });
-  await prisma.branchSettings.deleteMany({ where: { tenantId } });
-  await prisma.provisionAttempt.deleteMany({ where: { tenantId } });
-  await prisma.onboardingRun.deleteMany({ where: { tenantId } });
-  await prisma.tenantSubscription.deleteMany({ where: { tenantId } });
+    await prisma.cashMethodReconciliation.deleteMany({ where: { tenantId } });
+    await prisma.cashWalletEntry.deleteMany({ where: { tenantId } });
+    await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
+    await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
+    await prisma.cashMovement.deleteMany({ where: { tenantId } });
+    await prisma.cashRegister.deleteMany({ where: { tenantId } });
+    await prisma.shift.deleteMany({ where: { tenantId } });
+    await prisma.billItem.deleteMany({ where: { tenantId } });
+    await prisma.billSplit.deleteMany({ where: { tenantId } });
+    await prisma.kitchenTicketItem.deleteMany({
+      where: { kitchenTicket: { tenantId } },
+    });
+    await prisma.kitchenTicket.deleteMany({ where: { tenantId } });
+    await prisma.orderItemModifier.deleteMany({ where: { tenantId } });
+    await prisma.stockMovement.deleteMany({ where: { tenantId } });
+    await prisma.orderItem.deleteMany({ where: { tenantId } });
+    await prisma.bill.deleteMany({ where: { tenantId } });
+    await prisma.order.deleteMany({ where: { tenantId } });
+    await prisma.tableSessionEvent.deleteMany({ where: { tenantId } });
+    await prisma.tableStatusHistory.deleteMany({ where: { tenantId } });
+    await prisma.restaurantTable.updateMany({
+      where: { tenantId },
+      data: { currentSessionId: null },
+    });
+    await prisma.tableSession.deleteMany({ where: { tenantId } });
+    await prisma.restaurantTable.deleteMany({ where: { tenantId } });
+    await prisma.floorArea.deleteMany({ where: { tenantId } });
+    await prisma.floorMap.deleteMany({ where: { tenantId } });
+    await prisma.wasteRecord.deleteMany({ where: { tenantId } });
+    await prisma.recipeItem.deleteMany({ where: { tenantId } });
+    await prisma.recipe.deleteMany({ where: { tenantId } });
+    await prisma.product.deleteMany({ where: { tenantId } });
+    await prisma.category.deleteMany({ where: { tenantId } });
+    await prisma.ingredient.deleteMany({ where: { tenantId } });
+    await prisma.operationalAlert.deleteMany({ where: { tenantId } });
+    await prisma.kitchenStation.deleteMany({ where: { tenantId } });
+    await prisma.outboxEvent.deleteMany({ where: { tenantId } });
+    await prisma.eventStoreEntry.deleteMany({ where: { tenantId } });
+    await prisma.auditLog.deleteMany({ where: { tenantId } });
+    await prisma.accountActionToken.deleteMany({
+      where: { user: { tenantId } },
+    });
+    await prisma.userRole.deleteMany({ where: { tenantId } });
+    await prisma.user.deleteMany({ where: { tenantId } });
+    await prisma.branchSettings.deleteMany({ where: { tenantId } });
+    await prisma.provisionAttempt.deleteMany({ where: { tenantId } });
+    await prisma.onboardingRun.deleteMany({ where: { tenantId } });
+    await prisma.tenantSubscription.deleteMany({ where: { tenantId } });
 
-  const tenantIds = [tenantId, templateTenantId];
-  await prisma.rolePermission.deleteMany({
-    where: { role: { tenantId: { in: tenantIds } } },
+    await prisma.rolePermission.deleteMany({
+      where: { role: { tenantId } },
+    });
+    await prisma.role.deleteMany({ where: { tenantId } });
+    await prisma.branch.deleteMany({ where: { tenantId } });
+    await prisma.tenant.delete({ where: { id: tenantId } });
   });
-  await prisma.role.deleteMany({ where: { tenantId: { in: tenantIds } } });
-  await prisma.branch.deleteMany({ where: { tenantId: { in: tenantIds } } });
-  await prisma.tenant.deleteMany({ where: { id: { in: tenantIds } } });
+
+  await fixture.runInTenant(templateTenantId, async () => {
+    await prisma.rolePermission.deleteMany({
+      where: { role: { tenantId: templateTenantId } },
+    });
+    await prisma.role.deleteMany({ where: { tenantId: templateTenantId } });
+    await prisma.tenant.delete({ where: { id: templateTenantId } });
+  });
 }

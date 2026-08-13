@@ -5,10 +5,12 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { PaymentMethod } from '@prisma/client';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 
 export class CashMethodConfirmationDto {
   @IsEnum(PaymentMethod)
@@ -16,12 +18,14 @@ export class CashMethodConfirmationDto {
 
   @IsInt()
   @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
   confirmedAmountCents!: number;
 }
 
 export class CloseCashRegisterDto {
   @IsInt()
   @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
   countedCashCents!: number;
 
   @IsOptional()

@@ -4,8 +4,14 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import { DatabaseModule } from '../database/database.module';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { ProjectionsModule } from '../projections/projections.module';
 import { ProjectionRunner } from '../projections/projection.runner';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import {
   CASH_REGISTER_AGGREGATE_TYPE,
   CashRegisterEventType,
@@ -24,6 +30,12 @@ describe('CashRegisterStateProjection (rebuild DoD)', () => {
 
   const tenantId = 'es-cash-tenant';
   const registerId = `es-cash-${randomUUID()}`;
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     process.env.PROJECTIONS_SCHEDULER_ENABLED = 'false';
@@ -35,34 +47,39 @@ describe('CashRegisterStateProjection (rebuild DoD)', () => {
         ProjectionsModule,
       ],
       providers: [CashRegisterStateProjection],
-    }).compile();
+    })
+      .overrideProvider(TenantContextService)
+      .useValue(fixture.tenantContext)
+      .compile();
 
     await moduleRef.init();
     prisma = moduleRef.get(PrismaService);
     runner = moduleRef.get(ProjectionRunner);
     projection = moduleRef.get(CashRegisterStateProjection);
 
-    await prisma.tenant.create({
+    await fixture.createTenant(prisma, {
       data: {
         id: tenantId,
         name: 'Cash register projection test tenant',
         slug: tenantId,
       },
     });
-    await seed();
+    await tenantFixture.runInTenant(seed);
   });
 
   afterAll(async () => {
-    await prisma.cashRegisterStateView.deleteMany({
-      where: { cashRegisterId: registerId },
+    await tenantFixture.runInTenant(async () => {
+      await prisma.cashRegisterStateView.deleteMany({
+        where: { cashRegisterId: registerId },
+      });
+      await prisma.eventStoreEntry.deleteMany({
+        where: {
+          aggregateType: CASH_REGISTER_AGGREGATE_TYPE,
+          aggregateId: registerId,
+        },
+      });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
     });
-    await prisma.eventStoreEntry.deleteMany({
-      where: {
-        aggregateType: CASH_REGISTER_AGGREGATE_TYPE,
-        aggregateId: registerId,
-      },
-    });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
     await moduleRef.close();
   });
 
@@ -131,7 +148,7 @@ describe('CashRegisterStateProjection (rebuild DoD)', () => {
     };
   }
 
-  it('catch-up reconstrói o caixa (aberto→fechado→reaberto)', async () => {
+  ti('catch-up reconstrói o caixa (aberto→fechado→reaberto)', async () => {
     await runner.catchUp(projection);
     const row = await prisma.cashRegisterStateView.findUnique({
       where: { cashRegisterId: registerId },
@@ -145,7 +162,7 @@ describe('CashRegisterStateProjection (rebuild DoD)', () => {
     });
   });
 
-  it('rebuild produz estado idêntico ao catch-up', async () => {
+  ti('rebuild produz estado idêntico ao catch-up', async () => {
     await runner.catchUp(projection);
     const incremental = meaningful(
       await prisma.cashRegisterStateView.findUnique({

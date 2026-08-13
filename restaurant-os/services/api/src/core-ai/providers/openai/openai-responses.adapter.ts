@@ -19,6 +19,11 @@ import type {
 @Injectable()
 export class OpenAiResponsesAdapter implements AiProviderPort {
   readonly id = 'openai' as const;
+  readonly capabilities = {
+    toolUse: true,
+    structuredOutput: true,
+    cancellation: true,
+  } as const;
   private readonly client: OpenAI | null;
   private readonly models: Record<AiModelClass, string>;
   private readonly defaultReasoningEffort:
@@ -98,7 +103,9 @@ export class OpenAiResponsesAdapter implements AiProviderPort {
 
     try {
       const { data: response, request_id: requestId } =
-        await this.client.responses.create(request).withResponse();
+        await this.client.responses
+          .create(request, { signal: input.signal })
+          .withResponse();
       if (response.error || response.status === 'failed') {
         throw new AiProviderError('upstream_failure', this.id, true);
       }

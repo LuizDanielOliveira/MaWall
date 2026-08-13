@@ -35,7 +35,9 @@ function montar(opcoes: {
   const prisma = {
     branchSettings: { findUnique: jest.fn().mockResolvedValue(null) },
     branch: {
-      findFirst: jest.fn().mockResolvedValue({ timezone: 'America/Sao_Paulo' }),
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ timezone: 'America/Sao_Paulo' }),
     },
     user: {
       findMany: jest
@@ -332,5 +334,15 @@ describe('AlertDeliveryService', () => {
     await expect(service.entregar(ALERTA)).resolves.toMatchObject({
       entregue: 0,
     });
+  });
+
+  it('não inventa fuso quando a filial do alerta não existe', async () => {
+    const { service, prisma, enviar } = montar({ aparelhos: [APARELHO] });
+    prisma.branch.findUnique.mockResolvedValue(null);
+
+    await expect(service.entregar(ALERTA)).resolves.toMatchObject({
+      entregue: 0,
+    });
+    expect(enviar).not.toHaveBeenCalled();
   });
 });

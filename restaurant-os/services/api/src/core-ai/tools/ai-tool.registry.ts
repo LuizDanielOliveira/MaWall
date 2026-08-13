@@ -80,6 +80,29 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   },
   {
     definition: {
+      name: 'get_reviewed_help',
+      description:
+        'Procedimentos operacionais revisados, filtrados por permissao e feature flag.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description: 'Tarefa ou duvida operacional.',
+          },
+        },
+        required: ['query'],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
       name: 'get_menu',
       description:
         'Cardápio ativo, preços, custos, margens e engenharia de menu.',
@@ -194,4 +217,12 @@ export function aiChatToolsForPermissions(
   return AI_CHAT_TOOL_CATALOG.filter((policy) =>
     canUseAiChatTool(policy.definition.name, permissions),
   ).map((policy) => policy.definition);
+}
+
+export function aiChatRequiredPermissions(toolName: string): readonly string[] {
+  return (
+    AI_CHAT_TOOL_CATALOG.find(
+      (candidate) => candidate.definition.name === toolName,
+    )?.permissions ?? []
+  );
 }

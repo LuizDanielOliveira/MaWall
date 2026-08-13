@@ -12,6 +12,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { Observable, from, lastValueFrom } from 'rxjs';
 import type { AuthenticatedRequest } from '../auth/auth.types';
+import { effectiveActorId } from '../auth/effective-actor';
 import { IdempotencyService } from './idempotency.service';
 import { requireIdempotencyKey } from './idempotency-key';
 import {
@@ -124,7 +125,7 @@ export class HttpIdempotencyInterceptor implements NestInterceptor {
       this.idempotencyService.runTransactional({
         tenantId: user.tenantId,
         branchId: user.branchId,
-        actorId: user.sub,
+        actorId: effectiveActorId(user),
         scope: required.scope,
         key,
         request: {

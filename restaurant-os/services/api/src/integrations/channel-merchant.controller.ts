@@ -31,6 +31,10 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { ChannelMerchantService, WEEK_DAYS } from './channel-merchant.service';
 
@@ -100,7 +104,8 @@ export class SaveOpeningHoursDto {
  * dono ve o status da loja sem precisar da permissao de reconfigurar
  * integracoes. Escrita (pausar, reabrir, horarios) segue `settings.manage`.
  */
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('integrations')
 @RequireTransactionalMutations('channel-merchant')
 export class ChannelMerchantController {

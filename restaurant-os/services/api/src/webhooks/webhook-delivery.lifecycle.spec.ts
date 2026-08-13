@@ -11,7 +11,7 @@ const user = {
   branchId: 'branch-1',
 };
 
-function fixture() {
+function fixture(configOverrides: Record<string, unknown> = {}) {
   const tx = {
     $queryRaw: jest.fn().mockResolvedValue([
       {
@@ -62,9 +62,16 @@ function fixture() {
   const service = new WebhookDeliveryService(
     prisma as never,
     {
-      get: jest.fn((key: string, fallback: unknown) =>
-        key === 'WEBHOOKS_ENABLED' ? 'true' : fallback,
-      ),
+      get: jest.fn((key: string, fallback: unknown) => {
+        const values: Record<string, unknown> = {
+          NODE_ENV: 'test',
+          WEBHOOKS_ENABLED: 'true',
+          INTEGRATION_WRITES_ENABLED: 'true',
+          INTEGRATION_SYNC_ENABLED: 'true',
+          ...configOverrides,
+        };
+        return values[key] ?? fallback;
+      }),
     } as never,
     secrets as never,
     http as never,
@@ -76,6 +83,24 @@ function fixture() {
 }
 
 describe('WebhookDeliveryService lifecycle', () => {
+  it('recusa mutacao outbound antes de consultar provider no beta', async () => {
+    const f = fixture({
+      NODE_ENV: 'production',
+      WEBHOOKS_ENABLED: 'true',
+      INTEGRATION_WRITES_ENABLED: 'true',
+      INTEGRATION_SYNC_ENABLED: 'true',
+    });
+
+    await expect(
+      f.service.create(user as never, {
+        applicationId: 'application-1',
+        url: 'https://hooks.example.test/events',
+        eventTypes: ['order.created'],
+      }),
+    ).rejects.toThrow('Webhooks não habilitados');
+    expect(f.prisma.partnerApplication.findFirst).not.toHaveBeenCalled();
+  });
+
   it('bloqueia criacao no limite transacional de endpoints do tenant', async () => {
     const f = fixture();
     f.prisma.partnerApplication.findFirst.mockResolvedValue({
@@ -198,7 +223,12 @@ describe('WebhookDeliveryService lifecycle', () => {
   });
 
   it('lista metadados de entrega sem payload nem segredo', async () => {
-    const f = fixture();
+    const f = fixture({
+      NODE_ENV: 'production',
+      WEBHOOKS_ENABLED: 'true',
+      INTEGRATION_WRITES_ENABLED: 'true',
+      INTEGRATION_SYNC_ENABLED: 'true',
+    });
     f.prisma.webhookEndpoint.findFirst.mockResolvedValue({ id: 'endpoint-1' });
     f.prisma.webhookDelivery.findMany.mockResolvedValue([{ id: 'delivery-1' }]);
 

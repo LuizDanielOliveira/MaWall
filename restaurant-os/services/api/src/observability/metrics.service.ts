@@ -5,6 +5,7 @@ import {
 } from '@prisma/client';
 import type { BackgroundWorkerLane } from '../background-jobs/background-jobs.types';
 import {
+  readTenantGuardActions,
   readTenantGuardPassthroughs,
   readTenantGuardViolations,
 } from '../database/tenant-guard.extension';
@@ -94,10 +95,13 @@ const PUBLIC_QUOTE_QUOTA_OUTCOMES: readonly PublicQuoteQuotaOutcome[] = [
  * identificador de cliente. O numero por filial sai autenticado em
  * `GET /v1/storefront/config`.
  */
-export type PublicOrderTicketOutcome = 'created' | 'refused' | 'rejected';
+export type PublicOrderTicketOutcome =
+  'created' | 'accepted' | 'cancelled' | 'refused' | 'rejected';
 
 const PUBLIC_ORDER_TICKET_OUTCOMES: readonly PublicOrderTicketOutcome[] = [
   'created',
+  'accepted',
+  'cancelled',
   'refused',
   'rejected',
 ];
@@ -190,6 +194,21 @@ export type IntegrationMetricSnapshot = {
   pendingCommands: Record<ProviderCommandType, number>;
   /** Por tipo; `null` quando nao ha comando devido daquele tipo. */
   oldestDueCommandAgeSeconds: Record<ProviderCommandType, number | null>;
+};
+
+export type DatabaseMetricSnapshot = {
+  observedAtMs: number | null;
+  maxSnapshotAgeSeconds: number;
+  probeReady: boolean;
+  databaseSizeBytes: number;
+  storageLimitBytes: number;
+  serverConnectionsUsed: number;
+  databaseConnectionsUsed: number;
+  serverConnectionLimit: number;
+  poolTotal: number;
+  poolIdle: number;
+  poolWaiting: number;
+  poolLimit: number;
 };
 
 export type OutboxReadinessReason =
@@ -319,10 +338,12 @@ export class MetricsService {
     number
   >();
   private rateLimitDegraded = 0;
+  private rateLimitDependencyDenied = 0;
   private quotesWithoutCartSession = 0;
   private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
   private outbox: OutboxMetricSnapshot | null = null;
   private integrations: IntegrationMetricSnapshot | null = null;
+  private database: DatabaseMetricSnapshot | null = null;
   private inFlight = 0;
 
   requestStarted() {
@@ -392,6 +413,10 @@ export class MetricsService {
     };
   }
 
+  observeDatabase(snapshot: DatabaseMetricSnapshot) {
+    this.database = { ...snapshot };
+  }
+
   observeQuoteQuota(outcome: PublicQuoteQuotaOutcome) {
     // Valor fora da lista vira `refused`: a serie nunca inventa um rotulo, e
     // contar a mais no lado conservador e melhor que perder a contagem.
@@ -408,7 +433,7 @@ export class MetricsService {
     this.publicQuoteQuotaDegraded += 1;
   }
 
-  /** `created` e `rejected`. A recusa por teto entra por `observePublicOrderRefused`. */
+  /** Eventos do funil. A recusa por teto entra por `observePublicOrderRefused`. */
   observePublicOrderTicket(outcome: PublicOrderTicketOutcome) {
     // Mesma politica de `observeQuoteQuota`: rotulo desconhecido nunca cria
     // serie nova; cai no lado conservador e continua sendo contado.
@@ -453,6 +478,10 @@ export class MetricsService {
    */
   observeRateLimitDegraded() {
     this.rateLimitDegraded += 1;
+  }
+
+  observeRateLimitDependencyDenied() {
+    this.rateLimitDependencyDenied += 1;
   }
 
   /**
@@ -599,6 +628,15 @@ export class MetricsService {
         })} ${violation.count}`,
       );
     }
+    lines.push(
+      '# HELP restaurant_os_tenant_guard_actions_total Violacoes do tenant guard por decisao de policy, sem identificador de cliente.',
+      '# TYPE restaurant_os_tenant_guard_actions_total counter',
+    );
+    for (const item of readTenantGuardActions()) {
+      lines.push(
+        `restaurant_os_tenant_guard_actions_total${labelSet({ action: item.action })} ${item.count}`,
+      );
+    }
 
     // A outra metade da decisao de `enforce`: quanta consulta tenant-scoped
     // roda SEM contexto (worker/seed/boot) e portanto fora do alcance do
@@ -621,6 +659,7 @@ export class MetricsService {
     }
 
     this.renderBackgroundJobs(lines);
+    this.renderDatabase(lines);
     this.renderOutbox(lines);
     this.renderIntegrations(lines);
     this.renderInbox(lines);
@@ -631,6 +670,77 @@ export class MetricsService {
     return `${lines.join('\n')}\n`;
   }
 
+  private renderDatabase(lines: string[]) {
+    const snapshot = this.database;
+    const ageSeconds =
+      snapshot?.observedAtMs != null && Number.isFinite(snapshot.observedAtMs)
+        ? Math.max(0, (Date.now() - snapshot.observedAtMs) / 1000)
+        : -1;
+    const ready = Boolean(
+      snapshot?.probeReady &&
+      ageSeconds >= 0 &&
+      ageSeconds <= snapshot.maxSnapshotAgeSeconds,
+    );
+    const size = snapshot?.databaseSizeBytes ?? -1;
+    const storageLimit = snapshot?.storageLimitBytes ?? -1;
+    const storageRatio =
+      size >= 0 && storageLimit > 0 ? size / storageLimit : -1;
+    const serverUsed = snapshot?.serverConnectionsUsed ?? -1;
+    const databaseUsed = snapshot?.databaseConnectionsUsed ?? -1;
+    const connectionLimit = snapshot?.serverConnectionLimit ?? -1;
+    const connectionRatio =
+      serverUsed >= 0 && connectionLimit > 0
+        ? serverUsed / connectionLimit
+        : -1;
+    const poolTotal = snapshot?.poolTotal ?? -1;
+    const poolIdle = snapshot?.poolIdle ?? -1;
+    const poolBusy =
+      poolTotal >= 0 && poolIdle >= 0 ? Math.max(0, poolTotal - poolIdle) : -1;
+    const poolWaiting = snapshot?.poolWaiting ?? -1;
+    const poolLimit = snapshot?.poolLimit ?? -1;
+    const poolRatio =
+      poolBusy >= 0 && poolLimit > 0 ? poolBusy / poolLimit : -1;
+
+    lines.push(
+      '# HELP restaurant_os_postgres_observability_ready Snapshot PostgreSQL recente e consultavel.',
+      '# TYPE restaurant_os_postgres_observability_ready gauge',
+      `restaurant_os_postgres_observability_ready ${ready ? 1 : 0}`,
+      '# HELP restaurant_os_postgres_snapshot_age_seconds Idade do ultimo snapshot PostgreSQL valido; -1 significa nunca observado.',
+      '# TYPE restaurant_os_postgres_snapshot_age_seconds gauge',
+      `restaurant_os_postgres_snapshot_age_seconds ${ageSeconds.toFixed(3)}`,
+      '# HELP restaurant_os_postgres_database_size_bytes Tamanho do banco corrente em bytes.',
+      '# TYPE restaurant_os_postgres_database_size_bytes gauge',
+      `restaurant_os_postgres_database_size_bytes ${size}`,
+      '# HELP restaurant_os_postgres_storage_limit_bytes Limite operacional de armazenamento configurado em bytes.',
+      '# TYPE restaurant_os_postgres_storage_limit_bytes gauge',
+      `restaurant_os_postgres_storage_limit_bytes ${storageLimit}`,
+      '# HELP restaurant_os_postgres_storage_usage_ratio Fracao do limite operacional de armazenamento utilizada.',
+      '# TYPE restaurant_os_postgres_storage_usage_ratio gauge',
+      `restaurant_os_postgres_storage_usage_ratio ${storageRatio.toFixed(6)}`,
+      '# HELP restaurant_os_postgres_connections_used Conexoes PostgreSQL usadas por escopo fixo.',
+      '# TYPE restaurant_os_postgres_connections_used gauge',
+      `restaurant_os_postgres_connections_used${labelSet({ scope: 'server' })} ${serverUsed}`,
+      `restaurant_os_postgres_connections_used${labelSet({ scope: 'database' })} ${databaseUsed}`,
+      '# HELP restaurant_os_postgres_connections_limit Limite max_connections do servidor PostgreSQL.',
+      '# TYPE restaurant_os_postgres_connections_limit gauge',
+      `restaurant_os_postgres_connections_limit ${connectionLimit}`,
+      '# HELP restaurant_os_postgres_connection_usage_ratio Fracao de max_connections usada no servidor.',
+      '# TYPE restaurant_os_postgres_connection_usage_ratio gauge',
+      `restaurant_os_postgres_connection_usage_ratio ${connectionRatio.toFixed(6)}`,
+      '# HELP restaurant_os_postgres_pool_connections Conexoes do pool API por estado fixo.',
+      '# TYPE restaurant_os_postgres_pool_connections gauge',
+      `restaurant_os_postgres_pool_connections${labelSet({ state: 'total' })} ${poolTotal}`,
+      `restaurant_os_postgres_pool_connections${labelSet({ state: 'idle' })} ${poolIdle}`,
+      `restaurant_os_postgres_pool_connections${labelSet({ state: 'busy' })} ${poolBusy}`,
+      '# HELP restaurant_os_postgres_pool_waiting_requests Requisicoes aguardando slot no pool da API.',
+      '# TYPE restaurant_os_postgres_pool_waiting_requests gauge',
+      `restaurant_os_postgres_pool_waiting_requests ${poolWaiting}`,
+      '# HELP restaurant_os_postgres_pool_usage_ratio Fracao do limite do pool ocupada.',
+      '# TYPE restaurant_os_postgres_pool_usage_ratio gauge',
+      `restaurant_os_postgres_pool_usage_ratio ${poolRatio.toFixed(6)}`,
+    );
+  }
+
   /**
    * Todas as combinacoes saem SEMPRE, inclusive zeradas, pelo mesmo motivo das
    * series da cota de cotacao: um alerta que nao encontra a serie nao consegue
@@ -639,7 +749,7 @@ export class MetricsService {
    */
   private renderPublicOrder(lines: string[]) {
     lines.push(
-      '# HELP restaurant_os_public_order_tickets_total Pedidos do link publico por desfecho: criado, recusado por teto agregado da filial ou recusado pelo operador na caixa de entrada.',
+      '# HELP restaurant_os_public_order_tickets_total Pedidos do link publico por evento do funil: criado, aceito, cancelado pelo cliente, recusado por teto agregado ou rejeitado pelo operador.',
       '# TYPE restaurant_os_public_order_tickets_total counter',
     );
     for (const outcome of PUBLIC_ORDER_TICKET_OUTCOMES) {
@@ -667,6 +777,9 @@ export class MetricsService {
       '# HELP restaurant_os_rate_limit_degraded_total Requisicoes cujo teto por IP foi contado na memoria do processo porque o Redis estava indisponivel; com N instancias o teto efetivo vira N vezes o configurado.',
       '# TYPE restaurant_os_rate_limit_degraded_total counter',
       `restaurant_os_rate_limit_degraded_total ${this.rateLimitDegraded}`,
+      '# HELP restaurant_os_rate_limit_dependency_denied_total Requisicoes criticas recusadas porque o contador Redis compartilhado estava indisponivel.',
+      '# TYPE restaurant_os_rate_limit_dependency_denied_total counter',
+      `restaurant_os_rate_limit_dependency_denied_total ${this.rateLimitDependencyDenied}`,
       '# HELP restaurant_os_public_quote_without_cart_session_total Cotacoes aceitas sem sessao de carrinho; enquanto for maior que zero, exigir a sessao derrubaria cliente com a aba ja aberta.',
       '# TYPE restaurant_os_public_quote_without_cart_session_total counter',
       `restaurant_os_public_quote_without_cart_session_total ${this.quotesWithoutCartSession}`,

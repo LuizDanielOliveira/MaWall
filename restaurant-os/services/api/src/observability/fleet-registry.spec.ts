@@ -30,6 +30,8 @@ function membro(overrides: Partial<FleetMember> = {}): FleetMember {
     configFingerprint: 'abc123def4567890',
     migrationHead: '20260811180000_desistencia_do_cliente',
     schemaFingerprint: 'sha256:1234567890abcdef',
+    tenantGuardMode: 'enforce',
+    tenantGuardScopeHash: null,
     startedAt: '2026-08-08T22:30:00.000Z',
     seenAt: AGORA.toISOString(),
     ...overrides,
@@ -285,7 +287,10 @@ describe('cliente Redis do registro de frota', () => {
   }
 
   it('devolve somente descritor seguro quando Redis inclui segredo no erro', async () => {
-    const secret = 'redis://operator:super-secret@redis.internal:6379';
+    const secretUrl = new URL('redis://redis.internal:6379');
+    secretUrl.username = 'operator';
+    secretUrl.password = 'super-secret';
+    const secret = secretUrl.toString();
     const redis = {
       status: 'ready',
       scan: jest

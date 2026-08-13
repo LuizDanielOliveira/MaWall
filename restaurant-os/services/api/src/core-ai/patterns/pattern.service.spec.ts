@@ -257,4 +257,39 @@ describe('PatternService (persistência singleton)', () => {
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
     expect(upsert).not.toHaveBeenCalled();
   });
+
+  it('peekProfile reads without recomputing or writing', async () => {
+    const persisted = buildProfile({
+      now: new Date('2026-06-01T12:00:00.000Z'),
+      windowDays: 60,
+      sessions: [],
+      statusHistory: [],
+      prepTimes: [],
+      closedBills: [],
+    });
+    const upsert = jest.fn();
+    const transaction = jest.fn();
+    const findUnique = jest.fn().mockResolvedValue({ data: persisted });
+    const service = new PatternService({
+      aiInsight: { findUnique, upsert },
+      $transaction: transaction,
+    } as never);
+
+    await expect(service.peekProfile('tenant-a', 'branch-a')).resolves.toEqual(
+      persisted,
+    );
+
+    expect(findUnique).toHaveBeenCalledWith({
+      where: {
+        tenantId_branchId_stateKey: {
+          tenantId: 'tenant-a',
+          branchId: 'branch-a',
+          stateKey: PROFILE_STATE_KEY,
+        },
+      },
+      select: { data: true },
+    });
+    expect(upsert).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+  });
 });

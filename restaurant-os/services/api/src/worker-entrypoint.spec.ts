@@ -1,6 +1,41 @@
 import { startWorker } from './worker-entrypoint';
 
 describe('worker entrypoint', () => {
+  it.each([
+    ['worker', 'false'],
+    ['consumer', 'true'],
+  ])(
+    'recusa canario no entrypoint %s antes de tracing/Nest',
+    async (_profile, consumer) => {
+      const startTracing = jest.fn();
+      const loadWorker = jest.fn();
+      await expect(
+        startWorker(
+          {
+            TENANT_GUARD_MODE: 'canary',
+            TENANT_GUARD_CANARY_SCOPES: JSON.stringify({
+              version: 1,
+              change_id: 'CHG-20260813-001',
+              scopes: [
+                {
+                  tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                  action: 'enforce',
+                },
+              ],
+            }),
+            FLEET_PROCESS_ROLE: consumer === 'true' ? 'kafka' : 'critical',
+            BACKGROUND_JOBS_MODE: consumer === 'true' ? 'off' : 'queue',
+            BACKGROUND_JOB_SCHEDULERS_ENABLED: 'false',
+            KAFKA_CONSUMER_ENABLED: consumer,
+          },
+          { startTracing, loadWorker },
+        ),
+      ).rejects.toMatchObject({ code: 'TENANT_GUARD_CANARY_API_ONLY' });
+      expect(startTracing).not.toHaveBeenCalled();
+      expect(loadWorker).not.toHaveBeenCalled();
+    },
+  );
+
   it('starts telemetry before importing the worker application', async () => {
     const order: string[] = [];
     const telemetry = {

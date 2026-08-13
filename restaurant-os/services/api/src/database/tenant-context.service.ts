@@ -1,12 +1,24 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import {
+  TenantGuardPolicy,
+  type TenantContextSource,
+  type TenantGuardSelection,
+} from './tenant-guard.policy';
 
 export const SYSTEM_SCOPE_ALLOWLIST = {
   'database-bootstrap': ['PrismaService.onModuleInit'],
   'health-readiness': ['PrismaService.probeReadiness'],
+  'database-observability': ['PrismaService.probeDatabaseObservability'],
   'background-job-execution': ['BackgroundJobProcessor.process'],
+  'background-job-coordination': [
+    'BackgroundJobLeaseService.databaseBoundary',
+    'BackgroundJobWatermarkService.databaseBoundary',
+  ],
   'integration-observability': ['IntegrationObservabilityService.refresh'],
   'outbox-observability': ['OutboxObservabilityService.refresh'],
+  'secret-rewrap-discovery': ['SecretRewrapService.listTenantIds'],
   'tenant-discovery': ['PublicStoreResolverService.resolve'],
   'identity-resolution': [
     'UsersService.resolveIdentity',
@@ -16,11 +28,21 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
     'IdentityActionService.requestPasswordReset',
     'IdentityActionService.complete',
   ],
+  'payment-webhook-lookup': ['PaymentChargesService.lookupWebhookCharge'],
+  'integration-webhook-lookup': [
+    'IntegrationProviderWebhookService.resolveConnectionForSignature',
+  ],
+  'kafka-envelope-routing': ['KafkaInboxConsumerService.assertScopeOwnership'],
+  'payment-reconciliation-sweep': [
+    'PaymentChargesService.listSystemSweepCharges',
+    'RefundIntentService.processDue',
+  ],
   'tenant-provisioning': [
     'TenantsService.provision',
     'TenantsService.rollbackProvision',
     'SelfSignupService.signup',
   ],
+  'data-retention-administration': ['RetentionCli.main'],
   'platform-administration': ['SuperAdminGuard.canActivate'],
   'test-fixture': ['TenantIsolationTestHarness'],
 } as const satisfies Record<string, readonly string[]>;
@@ -30,6 +52,9 @@ export type SystemScopeName = keyof typeof SYSTEM_SCOPE_ALLOWLIST;
 export type TenantScope = {
   kind: 'tenant';
   tenantId: string;
+  branchId: string | null;
+  source: TenantContextSource;
+  selection: TenantGuardSelection;
 };
 
 export type SystemScope = {
@@ -125,6 +150,8 @@ export function resetSystemScopeAudits() {
 export type TenantContext = {
   /** Tenant autenticado da requisição; null até o JwtAuthGuard vincular. */
   tenantId: string | null;
+  branchId: string | null;
+  source: TenantContextSource | null;
   /**
    * Violações de isolamento observadas NESTA requisição.
    *
@@ -136,17 +163,6 @@ export type TenantContext = {
    * `AsyncLocalStorage`, então pertence a quem a causou.
    */
   isolationViolations: number;
-  /**
-   * Bloqueia violação de isolamento NESTA requisição. Produção aceita somente
-   * `TENANT_GUARD_MODE=enforce`; este sinal continua útil em testes e em
-   * ambientes locais deliberadamente configurados como `log`.
-   *
-   * Isto é um flag de CONTEXTO e não um segundo `PrismaClient` de propósito:
-   * um client dedicado traria um segundo pool de conexões (o principal tem 10),
-   * duplicaria `statement_timeout` e `search_path`, e não valeria dentro de uma
-   * `$transaction` aberta pelo client principal.
-   */
-  strictIsolation: boolean;
   /** Escopo explícito que autoriza qualquer acesso a dados tenant-scoped. */
   scope: DatabaseScope | null;
 };
@@ -173,20 +189,33 @@ function settleLazyResultWithinScope<T>(result: T): T {
     (typeof result === 'object' || typeof result === 'function') &&
     typeof (result as { then?: unknown }).then === 'function'
   ) {
-    return (async () => await result)() as T;
+    return Promise.resolve(result) as T;
   }
   return result;
 }
 
 @Injectable()
 export class TenantContextService {
+  private readonly policy: TenantGuardPolicy;
+
+  constructor(@Optional() config?: ConfigService) {
+    const read = (key: string) =>
+      config?.get<string>(key) ?? process.env[key] ?? undefined;
+    this.policy = new TenantGuardPolicy({
+      configuredMode: read('TENANT_GUARD_MODE'),
+      nodeEnvironment: read('NODE_ENV'),
+      canaryScopes: read('TENANT_GUARD_CANARY_SCOPES'),
+    });
+  }
+
   /** Abre um contexto vazio para a requisição (middleware, antes dos guards). */
   open<T>(callback: () => T): T {
     return storage.run(
       {
         tenantId: null,
+        branchId: null,
+        source: null,
         isolationViolations: 0,
-        strictIsolation: false,
         scope: null,
       },
       () => settleLazyResultWithinScope(callback()),
@@ -195,14 +224,41 @@ export class TenantContextService {
 
   /** Executa um bloco já com tenant fixo (jobs, testes). */
   runWithTenant<T>(tenantId: string, callback: () => T): T {
-    const normalizedTenantId = tenantId.trim();
+    return this.runWithTenantScope(
+      { tenantId, branchId: null, source: 'internal' },
+      callback,
+    );
+  }
+
+  runWithTenantScope<T>(
+    input: {
+      tenantId: string;
+      branchId: string | null;
+      source: TenantContextSource;
+    },
+    callback: () => T,
+  ): T {
+    const normalizedTenantId = input.tenantId.trim();
+    const normalizedBranchId = input.branchId?.trim() || null;
     if (!normalizedTenantId) throw new Error('TENANT_SCOPE_ID_REQUIRED');
+    const selection = this.policy.select({
+      tenantId: normalizedTenantId,
+      branchId: normalizedBranchId,
+      source: input.source,
+    });
     return storage.run(
       {
         tenantId: normalizedTenantId,
+        branchId: normalizedBranchId,
+        source: input.source,
         isolationViolations: 0,
-        strictIsolation: false,
-        scope: { kind: 'tenant', tenantId: normalizedTenantId },
+        scope: {
+          kind: 'tenant',
+          tenantId: normalizedTenantId,
+          branchId: normalizedBranchId,
+          source: input.source,
+          selection,
+        },
       },
       () => settleLazyResultWithinScope(callback()),
     );
@@ -222,8 +278,9 @@ export class TenantContextService {
     return storage.run(
       {
         tenantId: null,
+        branchId: null,
+        source: null,
         isolationViolations: 0,
-        strictIsolation: true,
         scope: { kind: 'system', ...request },
       },
       () => settleLazyResultWithinScope(callback()),
@@ -232,12 +289,42 @@ export class TenantContextService {
 
   /** Vincula o tenant autenticado ao contexto aberto (JwtAuthGuard). */
   bindTenant(tenantId: string) {
+    this.bindTenantScope({ tenantId, branchId: null, source: 'internal' });
+  }
+
+  bindAuthenticatedTenant(tenantId: string, branchId: string | null) {
+    this.bindTenantScope({ tenantId, branchId, source: 'http-jwt' });
+  }
+
+  bindPublicStoreTenant(tenantId: string, branchId: string) {
+    this.bindTenantScope({ tenantId, branchId, source: 'public-store' });
+  }
+
+  private bindTenantScope(input: {
+    tenantId: string;
+    branchId: string | null;
+    source: TenantContextSource;
+  }) {
     const store = storage.getStore();
-    const normalizedTenantId = tenantId.trim();
+    const normalizedTenantId = input.tenantId.trim();
+    const normalizedBranchId = input.branchId?.trim() || null;
     if (!normalizedTenantId) throw new Error('TENANT_SCOPE_ID_REQUIRED');
     if (store) {
+      const selection = this.policy.select({
+        tenantId: normalizedTenantId,
+        branchId: normalizedBranchId,
+        source: input.source,
+      });
       store.tenantId = normalizedTenantId;
-      store.scope = { kind: 'tenant', tenantId: normalizedTenantId };
+      store.branchId = normalizedBranchId;
+      store.source = input.source;
+      store.scope = {
+        kind: 'tenant',
+        tenantId: normalizedTenantId,
+        branchId: normalizedBranchId,
+        source: input.source,
+        selection,
+      };
     }
   }
 
@@ -257,20 +344,23 @@ export class TenantContextService {
     assertSystemScopeRequest(request);
     auditSystemScope(request);
     store.tenantId = null;
-    store.strictIsolation = true;
+    store.branchId = null;
+    store.source = null;
     store.scope = { kind: 'system', ...request };
   }
 
-  /**
-   * Exige isolamento estrito nesta requisição mesmo em ambiente local `log`.
-   * Usado pela superfície pública anônima, onde o tenant vem de entrada do
-   * visitante.
-   *
-   * Só aperta, nunca afrouxa — não existe caminho para desligar.
-   */
-  enforceStrictIsolation() {
-    const store = storage.getStore();
-    if (store) store.strictIsolation = true;
+  /** A policy server-authoritative é a única fonte da ação observe/enforce. */
+  shouldEnforce(): boolean {
+    const scope = storage.getStore()?.scope;
+    return scope?.kind === 'tenant' && scope.selection.action === 'enforce';
+  }
+
+  guardDescriptor() {
+    return this.policy.descriptor();
+  }
+
+  canaryScopesForStartupValidation() {
+    return this.policy.canaryScopesForStartupValidation();
   }
 
   /**

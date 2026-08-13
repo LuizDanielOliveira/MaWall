@@ -1,8 +1,13 @@
 import type { ExecutionContext } from '@nestjs/common';
+import { PUBLIC_ROUTE_KEY } from '../decorators/public-route.decorator';
+import { CSRF_TRANSPORT_KEY } from '../decorators/csrf-transport.decorator';
 import { CsrfOriginGuard } from './csrf-origin.guard';
 
 describe('CsrfOriginGuard', () => {
-  function guard() {
+  function guard(
+    transport?: 'signed-webhook' | 'provider-callback',
+    publicRoute = false,
+  ) {
     const configService = {
       get: jest.fn((key: string) => {
         if (key === 'CORS_ORIGIN') return 'https://app.example.com';
@@ -12,7 +17,18 @@ describe('CsrfOriginGuard', () => {
       }),
     };
 
-    return new CsrfOriginGuard(configService as never);
+    return new CsrfOriginGuard(
+      configService as never,
+      {
+        getAllAndOverride: jest.fn((key: string) =>
+          key === CSRF_TRANSPORT_KEY
+            ? transport
+            : key === PUBLIC_ROUTE_KEY && publicRoute
+              ? 'public test route'
+              : undefined,
+        ),
+      } as never,
+    );
   }
 
   function context(overrides: Record<string, unknown> = {}) {
@@ -34,6 +50,8 @@ describe('CsrfOriginGuard', () => {
     };
 
     return {
+      getHandler: jest.fn().mockReturnValue(function handler() {}),
+      getClass: jest.fn().mockReturnValue(class Controller {}),
       switchToHttp: jest.fn().mockReturnValue({
         getRequest: jest.fn().mockReturnValue(request),
       }),
@@ -152,7 +170,7 @@ describe('CsrfOriginGuard', () => {
     ).not.toThrow();
   });
 
-  it('allows body-issued csrf tokens from trusted origins when the csrf cookie is unavailable', () => {
+  it('rejects header-only csrf tokens even from trusted origins', () => {
     expect(() =>
       guard().canActivate(
         context({
@@ -164,7 +182,7 @@ describe('CsrfOriginGuard', () => {
           },
         }),
       ),
-    ).not.toThrow();
+    ).toThrow('Token CSRF invalido ou ausente.');
   });
 
   it('does not allow header-only csrf tokens without a trusted browser origin', () => {
@@ -180,7 +198,132 @@ describe('CsrfOriginGuard', () => {
           },
         }),
       ),
-    ).toThrow('Token CSRF invalido ou ausente.');
+    ).toThrow('Origin obrigatoria para sessao por cookie.');
+  });
+
+  it('rejects valid double-submit tokens when Origin is absent', () => {
+    expect(() =>
+      guard().canActivate(
+        context({
+          cookies: { access_token: 'access', csrf_token: 'csrf' },
+          headers: {
+            origin: undefined,
+            host: 'api.example.com',
+            'x-csrf-token': 'csrf',
+          },
+        }),
+      ),
+    ).toThrow('Origin obrigatoria para sessao por cookie.');
+  });
+
+  it('does not accept Referer as an Origin substitute', () => {
+    expect(() =>
+      guard().canActivate(
+        context({
+          cookies: { refresh_token: 'refresh', csrf_token: 'csrf' },
+          headers: {
+            origin: undefined,
+            referer: 'https://app.example.com/page',
+            'x-csrf-token': 'csrf',
+          },
+        }),
+      ),
+    ).toThrow('Origin obrigatoria para sessao por cookie.');
+  });
+
+  it('does not derive trust from forged forwarded host headers', () => {
+    expect(() =>
+      guard().canActivate(
+        context({
+          cookies: { access_token: 'access', csrf_token: 'csrf' },
+          headers: {
+            origin: 'https://attacker.example.com',
+            'x-forwarded-host': 'attacker.example.com',
+            'x-forwarded-proto': 'https',
+            'x-csrf-token': 'csrf',
+          },
+        }),
+      ),
+    ).toThrow('Origem da requisicao nao autorizada.');
+  });
+
+  it('rejects an explicit cross-site fetch even with a configured Origin', () => {
+    expect(() =>
+      guard().canActivate(
+        context({
+          cookies: { access_token: 'access', csrf_token: 'csrf' },
+          headers: {
+            origin: 'https://app.example.com',
+            'sec-fetch-site': 'cross-site',
+            'x-csrf-token': 'csrf',
+          },
+        }),
+      ),
+    ).toThrow('Contexto cross-site nao autorizado.');
+  });
+
+  it('allows a no-cookie Bearer request without browser Origin', () => {
+    expect(() =>
+      guard().canActivate(
+        context({
+          cookies: {},
+          headers: {
+            origin: undefined,
+            authorization: 'Bearer signed-access-token',
+          },
+        }),
+      ),
+    ).not.toThrow();
+  });
+
+  it('does not treat attacker-controlled Bearer text as proof on a public route', () => {
+    expect(() =>
+      guard(undefined, true).canActivate(
+        context({
+          cookies: {},
+          headers: {
+            origin: undefined,
+            authorization: 'Bearer attacker-controlled',
+          },
+        }),
+      ),
+    ).toThrow('Origin obrigatoria para mutacao sem transporte assinado.');
+  });
+
+  it('rejects an anonymous mutation without browser Origin', () => {
+    expect(() =>
+      guard().canActivate(
+        context({
+          cookies: {},
+          headers: { origin: undefined },
+        }),
+      ),
+    ).toThrow('Origin obrigatoria para mutacao sem transporte assinado.');
+  });
+
+  it.each(['signed-webhook', 'provider-callback'] as const)(
+    'allows an explicitly declared %s without browser Origin',
+    (transport) => {
+      expect(() =>
+        guard(transport).canActivate(
+          context({
+            cookies: {},
+            headers: { origin: undefined },
+          }),
+        ),
+      ).not.toThrow();
+    },
+  );
+
+  it('does not let signed-webhook metadata bypass a cookie session', () => {
+    expect(() =>
+      guard('signed-webhook').canActivate(
+        context({
+          cookies: { access_token: 'ambient-cookie', csrf_token: 'csrf' },
+          headers: { origin: undefined, 'x-csrf-token': 'csrf' },
+        }),
+      ),
+    ).toThrow('Origin obrigatoria para sessao por cookie.');
   });
 
   it('rejects mismatched csrf tokens even from trusted origins', () => {

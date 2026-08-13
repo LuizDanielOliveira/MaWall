@@ -436,6 +436,67 @@ export class ActionService {
     return rows;
   }
 
+  /**
+   * Leitura pura para agentes e outros consumidores internos. Diferente de
+   * `pending`, esta sonda nao expira linhas nem registra exposicao: consultar
+   * contexto para uma resposta nao equivale a mostrar o card ao operador.
+   */
+  async peekPending(
+    tenantId: string,
+    branchId: string,
+    now: Date = new Date(),
+  ) {
+    return this.prisma.aiRecommendation.findMany({
+      where: {
+        tenantId,
+        branchId,
+        status: 'PENDING',
+        expiresAt: { gt: now },
+        actionKey: { in: Object.keys(ACTION_CATALOG) },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        actionKey: true,
+        actionData: true,
+        status: true,
+        expiresAt: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  /**
+   * Expiracao global executada pelo job fenced de outcomes. Separar esta
+   * transicao de `peekPending` impede que uma leitura de contexto altere estado
+   * ou seja contabilizada como exposicao ao operador.
+   */
+  async expireDueRecommendations(
+    now: Date = new Date(),
+    backgroundExecution?: BackgroundJobLeaseExecutionContext,
+  ): Promise<number> {
+    backgroundExecution?.signal.throwIfAborted();
+    const result = await this.prisma.$transaction(async (tx) => {
+      await backgroundExecution?.assertOwnedWithin(tx);
+      backgroundExecution?.signal.throwIfAborted();
+      return tx.aiRecommendation.updateMany({
+        // This is an intentional cross-tenant sweep, executed only inside the
+        // allowlisted background-job SystemScope. Keep tenant membership
+        // explicit for the runtime/static tenant-scoping contracts.
+        where: {
+          tenantId: { not: '' },
+          status: 'PENDING',
+          expiresAt: { lte: now },
+        },
+        data: { status: 'EXPIRED' },
+      });
+    });
+    return result.count;
+  }
+
   async apply(user: JwtPayload, recommendationId: string) {
     const branchId = this.requireBranch(user);
     const { recommendation, data, catalog } = await this.loadExecutable(

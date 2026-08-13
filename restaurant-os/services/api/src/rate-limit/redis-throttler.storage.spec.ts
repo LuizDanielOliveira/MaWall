@@ -1,5 +1,14 @@
 import type { ConfigService } from '@nestjs/config';
-import { RedisThrottlerStorage } from './redis-throttler.storage';
+import { Reflector } from '@nestjs/core';
+import { MetricsService } from '../observability/metrics.service';
+import {
+  buildSharedRateLimitKey,
+  FAIL_CLOSED_KEY_PREFIX,
+  RedisThrottlerOptionsFactory,
+  RedisThrottlerStorage,
+} from './redis-throttler.storage';
+import { RateLimitFailClosed } from './rate-limit-failure-policy.decorator';
+import { handlerOf } from '../testing/controller-metadata';
 
 describe('RedisThrottlerStorage lifecycle', () => {
   beforeEach(() => {
@@ -51,5 +60,214 @@ describe('RedisThrottlerStorage lifecycle', () => {
     });
     redis?.disconnect();
     await storage.close();
+  });
+
+  it('fails closed before a critical handler can run when Redis is absent', async () => {
+    const config = {
+      get: jest.fn().mockReturnValue(''),
+    } as unknown as ConfigService;
+    const metrics = new MetricsService();
+    const storage = new RedisThrottlerStorage(config, metrics);
+
+    await expect(
+      storage.increment(
+        `${FAIL_CLOSED_KEY_PREFIX}auth-login`,
+        60_000,
+        5,
+        0,
+        'default',
+      ),
+    ).rejects.toMatchObject({
+      status: 503,
+      response: expect.objectContaining({
+        code: 'RATE_LIMIT_DEPENDENCY_UNAVAILABLE',
+      }),
+    });
+    expect(metrics.renderPrometheus()).toContain(
+      'restaurant_os_rate_limit_dependency_denied_total 1',
+    );
+    expect(jest.getTimerCount()).toBe(0);
+    await storage.close();
+  });
+
+  it('fails closed when a configured Redis becomes unavailable', async () => {
+    const config = {
+      get: jest.fn().mockReturnValue(''),
+    } as unknown as ConfigService;
+    const metrics = new MetricsService();
+    const storage = new RedisThrottlerStorage(config, metrics);
+    const unavailableRedis = {
+      status: 'ready',
+      eval: jest.fn().mockRejectedValue(
+        Object.assign(new Error('socket refused at redis.internal'), {
+          code: 'ECONNREFUSED',
+        }),
+      ),
+      quit: jest.fn().mockResolvedValue('OK'),
+      disconnect: jest.fn(),
+    };
+    (storage as unknown as { redis: typeof unavailableRedis }).redis =
+      unavailableRedis;
+
+    await expect(
+      storage.increment(
+        `${FAIL_CLOSED_KEY_PREFIX}order-create`,
+        60_000,
+        5,
+        0,
+        'default',
+      ),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(metrics.renderPrometheus()).toContain(
+      'restaurant_os_rate_limit_dependency_denied_total 1',
+    );
+    expect(jest.getTimerCount()).toBe(0);
+    await storage.close();
+  });
+
+  it('derives the same shared key in two API replicas', async () => {
+    class CriticalController {
+      criticalOrder() {}
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(
+      CriticalController.prototype,
+      'criticalOrder',
+    );
+    RateLimitFailClosed()(
+      CriticalController.prototype,
+      'criticalOrder',
+      descriptor!,
+    );
+    const handler = handlerOf(CriticalController.prototype, 'criticalOrder');
+    const context = {
+      getClass: () => CriticalController,
+      getHandler: () => handler,
+    };
+    const config = {
+      get: jest.fn().mockReturnValue(''),
+    } as unknown as ConfigService;
+    const replicaA = new RedisThrottlerOptionsFactory(
+      config,
+      new MetricsService(),
+      new Reflector(),
+    );
+    const replicaB = new RedisThrottlerOptionsFactory(
+      config,
+      new MetricsService(),
+      new Reflector(),
+    );
+    type KeyOptions = {
+      generateKey?: (
+        context: never,
+        tracker: string,
+        throttlerName: string,
+      ) => string;
+    };
+    const optionsA = replicaA.createThrottlerOptions() as unknown as KeyOptions;
+    const optionsB = replicaB.createThrottlerOptions() as unknown as KeyOptions;
+
+    expect(
+      optionsA.generateKey?.(context as never, '203.0.113.10', 'login'),
+    ).toBe(optionsB.generateKey?.(context as never, '203.0.113.10', 'login'));
+    expect(
+      optionsA.generateKey?.(context as never, '203.0.113.10', 'login'),
+    ).toMatch(/^closed:[0-9a-f]{64}$/);
+    await replicaA.onModuleDestroy();
+    await replicaB.onModuleDestroy();
+  });
+
+  it('shares one Redis counter across two storage replicas', async () => {
+    const hits = new Map<string, number>();
+    const sharedRedis = {
+      status: 'ready',
+      eval: jest.fn(
+        (
+          _script: string,
+          _keyCount: number,
+          hitsKey: string,
+          _blockKey: string,
+          ttl: number,
+          limit: number,
+          blockDuration: number,
+        ) => {
+          const total = (hits.get(hitsKey) ?? 0) + 1;
+          hits.set(hitsKey, total);
+          return [
+            total,
+            ttl,
+            total > limit ? 1 : 0,
+            total > limit ? blockDuration : 0,
+          ];
+        },
+      ),
+      quit: jest.fn().mockResolvedValue('OK'),
+      disconnect: jest.fn(),
+    };
+    const config = {
+      get: jest.fn().mockReturnValue(''),
+    } as unknown as ConfigService;
+    const replicaA = new RedisThrottlerStorage(config);
+    const replicaB = new RedisThrottlerStorage(config);
+    (replicaA as unknown as { redis: typeof sharedRedis }).redis = sharedRedis;
+    (replicaB as unknown as { redis: typeof sharedRedis }).redis = sharedRedis;
+    const key = buildSharedRateLimitKey({
+      controller: 'OrdersController',
+      handler: 'create',
+      throttlerName: 'default',
+      tracker: '203.0.113.10',
+      failureMode: 'closed',
+    });
+
+    await expect(
+      replicaA.increment(key, 60_000, 2, 60_000, 'default'),
+    ).resolves.toMatchObject({ totalHits: 1, isBlocked: false });
+    await expect(
+      replicaB.increment(key, 60_000, 2, 60_000, 'default'),
+    ).resolves.toMatchObject({ totalHits: 2, isBlocked: false });
+    await expect(
+      replicaA.increment(key, 60_000, 2, 60_000, 'default'),
+    ).resolves.toMatchObject({ totalHits: 3, isBlocked: true });
+    expect(hits.size).toBe(1);
+
+    await replicaA.close();
+    await replicaB.close();
+  });
+
+  it('keeps route, tracker and fail-closed mode inside the key fingerprint', () => {
+    const baseline = buildSharedRateLimitKey({
+      controller: 'OrdersController',
+      handler: 'create',
+      throttlerName: 'default',
+      tracker: '203.0.113.10',
+      failureMode: 'closed',
+    });
+
+    expect(baseline).not.toBe(
+      buildSharedRateLimitKey({
+        controller: 'OrdersController',
+        handler: 'cancel',
+        throttlerName: 'default',
+        tracker: '203.0.113.10',
+        failureMode: 'closed',
+      }),
+    );
+    expect(baseline).not.toBe(
+      buildSharedRateLimitKey({
+        controller: 'OrdersController',
+        handler: 'create',
+        throttlerName: 'default',
+        tracker: '203.0.113.11',
+        failureMode: 'closed',
+      }),
+    );
+    expect(baseline).not.toBe(
+      buildSharedRateLimitKey({
+        controller: 'OrdersController',
+        handler: 'create',
+        throttlerName: 'default',
+        tracker: '203.0.113.10',
+        failureMode: 'degraded',
+      }),
+    );
   });
 });

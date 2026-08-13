@@ -122,21 +122,23 @@ export class AlertDeliveryService {
           alertQuietHoursEnd: true,
         },
       }),
-      this.prisma.branch.findFirst({
-        where: { id: alerta.branchId, tenantId: alerta.tenantId },
+      this.prisma.branch.findUnique({
+        where: {
+          tenantId_id: { tenantId: alerta.tenantId, id: alerta.branchId },
+        },
         select: { timezone: true },
       }),
     ]);
+    if (!filial) {
+      throw new Error('Alert branch regionalization not found.');
+    }
 
     const politica: PoliticaDeEntrega = {
       minSeverity: ajustes?.alertDeliveryMinSeverity ?? AlertSeverity.CRITICAL,
       quietHoursStart: ajustes?.alertQuietHoursStart ?? null,
       quietHoursEnd: ajustes?.alertQuietHoursEnd ?? null,
     };
-    const minutosDoDia = minutosDoDiaNoFuso(
-      new Date(),
-      filial?.timezone ?? 'America/Sao_Paulo',
-    );
+    const minutosDoDia = minutosDoDiaNoFuso(new Date(), filial.timezone);
 
     const destinatarios = await this.destinatarios(
       alerta.tenantId,

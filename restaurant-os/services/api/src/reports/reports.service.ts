@@ -11,6 +11,11 @@ import {
   StockMovementType,
   TableSessionStatus,
 } from '@prisma/client';
+import {
+  formatMoney,
+  resolveBranchDateRange,
+  type Regionalization,
+} from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
 import {
   PAYMENT_IN_WALLET,
@@ -18,9 +23,16 @@ import {
 } from '../cash-registers/payment-destination';
 import { ORDER_ITEM_COGS_SELECT, resolveOrderItemCogs } from '../costing/cogs';
 import { PrismaService } from '../database/prisma.service';
+import { readBranchRegionalization } from '../settings/branch-regionalization';
 import { ReportQueryDto } from './dto/report-query.dto';
 
-type Range = { start: Date; end: Date; from: string; to: string };
+type Range = {
+  start: Date;
+  endExclusive: Date;
+  from: string;
+  to: string;
+  regionalization: Regionalization;
+};
 
 const CLOSED_BILL = { status: BillStatus.CLOSED } as const;
 
@@ -32,8 +44,7 @@ export class ReportsService {
 
   async overview(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
-    const range = this.resolveRange(query);
-    const where = { tenantId: user.tenantId, branchId };
+    const range = await this.resolveRange(user, query);
 
     const [bills, payments, sessions, reservations, stock, lowStock, itemsAgg] =
       await Promise.all([
@@ -200,6 +211,7 @@ export class ReportsService {
       },
       indicators,
       diagnostics: this.overviewDiagnostics({
+        regionalization: range.regionalization,
         billsClosed,
         netSalesCents,
         grossSalesCents,
@@ -225,7 +237,7 @@ export class ReportsService {
 
   async payments(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
-    const range = this.resolveRange(query);
+    const range = await this.resolveRange(user, query);
     const base = {
       tenantId: user.tenantId,
       branchId,
@@ -318,7 +330,7 @@ export class ReportsService {
    */
   async reconciliation(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
-    const range = this.resolveRange(query);
+    const range = await this.resolveRange(user, query);
     const where = { tenantId: user.tenantId, branchId };
 
     // 1. Contas fechadas no período
@@ -452,7 +464,7 @@ export class ReportsService {
         note:
           cashDriftCount === 0
             ? `${registers.length} caixa(s) fechado(s) sem divergência.`
-            : `${cashDriftCount} caixa(s) com divergência (Σ ${(cashDriftCents / 100).toFixed(2)}). Verifique pagamentos vinculados após o fechamento.`,
+            : `${cashDriftCount} caixa(s) com divergência (Σ ${formatMoney(cashDriftCents, range.regionalization)}). Verifique pagamentos vinculados após o fechamento.`,
         driftCents: cashDriftCount > 0 ? cashDriftCents : undefined,
       },
     ];
@@ -486,7 +498,7 @@ export class ReportsService {
 
   async products(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
-    const range = this.resolveRange(query);
+    const range = await this.resolveRange(user, query);
     const items = await this.prisma.orderItem.findMany({
       where: {
         tenantId: user.tenantId,
@@ -620,7 +632,7 @@ export class ReportsService {
 
   async cash(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
-    const range = this.resolveRange(query);
+    const range = await this.resolveRange(user, query);
     const registers = await this.prisma.cashRegister.findMany({
       where: {
         tenantId: user.tenantId,
@@ -683,7 +695,7 @@ export class ReportsService {
 
   async tables(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
-    const range = this.resolveRange(query);
+    const range = await this.resolveRange(user, query);
     const sessions = await this.prisma.tableSession.findMany({
       where: {
         tenantId: user.tenantId,
@@ -740,7 +752,7 @@ export class ReportsService {
 
   async production(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
-    const range = this.resolveRange(query);
+    const range = await this.resolveRange(user, query);
     const tickets = await this.prisma.kitchenTicket.findMany({
       where: {
         tenantId: user.tenantId,
@@ -803,7 +815,7 @@ export class ReportsService {
 
   async inventory(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
-    const range = this.resolveRange(query);
+    const range = await this.resolveRange(user, query);
     const movements = await this.prisma.stockMovement.findMany({
       where: {
         ingredient: { tenantId: user.tenantId, branchId },
@@ -850,7 +862,7 @@ export class ReportsService {
 
   async customers(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
-    const range = this.resolveRange(query);
+    const range = await this.resolveRange(user, query);
     const sessions = await this.prisma.tableSession.findMany({
       where: {
         tenantId: user.tenantId,
@@ -904,7 +916,7 @@ export class ReportsService {
 
   async reservations(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
-    const range = this.resolveRange(query);
+    const range = await this.resolveRange(user, query);
     const grouped = await this.prisma.reservation.groupBy({
       by: ['status'],
       where: {
@@ -935,6 +947,7 @@ export class ReportsService {
   // ---- Helpers -----------------------------------------------------------
 
   private overviewDiagnostics(input: {
+    regionalization: Regionalization;
     billsClosed: number;
     netSalesCents: number;
     grossSalesCents: number;
@@ -966,7 +979,7 @@ export class ReportsService {
         key: 'payments_vs_closed_bills',
         severity: Math.abs(paymentDelta) >= 5000 ? 'HIGH' : 'MEDIUM',
         title: 'Recebido nao bate exatamente com contas fechadas',
-        message: `Diferenca de R$ ${(paymentDelta / 100).toFixed(2)} entre recebido e vendas liquidas.`,
+        message: `Diferenca de ${formatMoney(paymentDelta, input.regionalization)} entre recebido e vendas liquidas.`,
         reason:
           'Compara pagamentos criados no periodo contra contas fechadas no periodo. Diferenca pode indicar recebimento fora do intervalo, conta fechada depois do pagamento ou pagamento pendente de caixa.',
         action:
@@ -1059,7 +1072,7 @@ export class ReportsService {
         key: 'stock_waste',
         severity: input.wasteCents >= 5000 ? 'MEDIUM' : 'LOW',
         title: 'Perdas de estoque registradas',
-        message: `Perdas somam R$ ${(input.wasteCents / 100).toFixed(2)} no periodo.`,
+        message: `Perdas somam ${formatMoney(input.wasteCents, input.regionalization)} no periodo.`,
         reason:
           'Perdas entram separadas do CMV de venda para mostrar desperdicio, avaria ou ajuste operacional.',
         action: 'Verificar movimentacoes de estoque e motivo das perdas.',
@@ -1226,7 +1239,11 @@ export class ReportsService {
    */
   async full(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
-    const range = this.resolveRange(query);
+    const range = await this.resolveRange(user, query);
+    const normalizedQuery: ReportQueryDto = {
+      from: range.from,
+      to: range.to,
+    };
 
     const [
       overview,
@@ -1243,17 +1260,17 @@ export class ReportsService {
       now,
       branch,
     ] = await Promise.all([
-      this.overview(user, query),
-      this.payments(user, query),
-      this.products(user, query),
-      this.categories(user, query),
-      this.cash(user, query),
-      this.tables(user, query),
-      this.production(user, query),
-      this.inventory(user, query),
-      this.customers(user, query),
-      this.reservations(user, query),
-      this.reconciliation(user, query),
+      this.overview(user, normalizedQuery),
+      this.payments(user, normalizedQuery),
+      this.products(user, normalizedQuery),
+      this.categories(user, normalizedQuery),
+      this.cash(user, normalizedQuery),
+      this.tables(user, normalizedQuery),
+      this.production(user, normalizedQuery),
+      this.inventory(user, normalizedQuery),
+      this.customers(user, normalizedQuery),
+      this.reservations(user, normalizedQuery),
+      this.reconciliation(user, normalizedQuery),
       this.liveSnapshot(user.tenantId, branchId),
       this.prisma.branch.findFirst({
         where: { id: branchId, tenantId: user.tenantId },
@@ -1369,7 +1386,7 @@ export class ReportsService {
    */
   async channels(user: JwtPayload, query: ReportQueryDto) {
     const branchId = this.getBranchId(user);
-    const range = this.resolveRange(query);
+    const range = await this.resolveRange(user, query);
 
     const orders = await this.prisma.order.findMany({
       where: {
@@ -1683,29 +1700,34 @@ export class ReportsService {
   }
 
   private between(range: Range) {
-    return { gte: range.start, lte: range.end };
+    return { gte: range.start, lt: range.endExclusive };
   }
 
-  private resolveRange(query: ReportQueryDto): Range {
-    const today = this.localDate(new Date());
-    const from = query.from ?? today;
-    const to = query.to ?? from;
-    const start = new Date(`${from}T00:00:00`);
-    const end = new Date(`${to}T23:59:59.999`);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+  private async resolveRange(
+    user: JwtPayload,
+    query: ReportQueryDto,
+  ): Promise<Range> {
+    const branchId = this.getBranchId(user);
+    const regionalization = await readBranchRegionalization(this.prisma, {
+      tenantId: user.tenantId,
+      branchId,
+    });
+    try {
+      const range = resolveBranchDateRange({
+        from: query.from,
+        to: query.to,
+        timeZone: regionalization.timeZone,
+      });
+      return {
+        from: range.from,
+        to: range.to,
+        start: range.startAt,
+        endExclusive: range.endExclusiveAt,
+        regionalization,
+      };
+    } catch {
       throw new BadRequestException('Período inválido.');
     }
-    if (start > end) {
-      throw new BadRequestException(
-        'A data inicial não pode ser depois da final.',
-      );
-    }
-    return { start, end, from, to };
-  }
-
-  private localDate(date: Date): string {
-    const offset = date.getTimezoneOffset() * 60_000;
-    return new Date(date.getTime() - offset).toISOString().slice(0, 10);
   }
 
   private getBranchId(user: JwtPayload) {

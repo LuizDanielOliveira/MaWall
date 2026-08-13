@@ -32,6 +32,10 @@ import {
   UpdateWebhookEndpointDto,
 } from './dto/webhook-endpoint.dto';
 import { WebhookDeliveryService } from './webhook-delivery.service';
+import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
 
 @RequireTransactionalMutations('webhook-endpoint')
 @ApiExcludeController()
@@ -50,7 +54,8 @@ export class WebhookEndpointsController {
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @UseGuards(StepUpGuard)
+  @RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+  @UseGuards(StepUpGuard, ReleaseCapabilityGuard)
   @SkipHttpIdempotency({
     reason: 'ONE_TIME_SECRET',
     justification:
@@ -96,7 +101,8 @@ export class WebhookEndpointsController {
   }
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @UseGuards(StepUpGuard)
+  @RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+  @UseGuards(StepUpGuard, ReleaseCapabilityGuard)
   @Patch(':id')
   update(
     @CurrentUser() user: JwtPayload,
@@ -107,7 +113,8 @@ export class WebhookEndpointsController {
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @UseGuards(StepUpGuard)
+  @RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+  @UseGuards(StepUpGuard, ReleaseCapabilityGuard)
   @SkipHttpIdempotency({
     reason: 'ONE_TIME_SECRET',
     justification:
@@ -124,7 +131,8 @@ export class WebhookEndpointsController {
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @UseGuards(StepUpGuard)
+  @RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+  @UseGuards(StepUpGuard, ReleaseCapabilityGuard)
   @Post('deliveries/:id/replay')
   replay(
     @CurrentUser() user: JwtPayload,

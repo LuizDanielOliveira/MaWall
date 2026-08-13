@@ -147,7 +147,7 @@ export class CouponsService {
       // log e a promocao automatica. O `if` e separado do `decideCoupon` porque
       // "nao encontrei" nao e uma decisao sobre o cupom — e a ausencia dele.
       if (!typed) {
-        this.logRefusal(scope, code, COUPON_REFUSAL.UNKNOWN);
+        this.logRefusal(COUPON_REFUSAL.UNKNOWN);
       } else {
         const decision = decideCoupon(typed, {
           subtotalCents: input.subtotalCents,
@@ -157,7 +157,7 @@ export class CouponsService {
           phoneRedemptions: null,
         });
         if (decision.applied) return applied(typed, decision.discountCents);
-        this.logRefusal(scope, code, decision.reason);
+        this.logRefusal(decision.reason);
       }
     }
 
@@ -307,7 +307,7 @@ export class CouponsService {
     });
 
     if (!decision.applied) {
-      this.logRefusal(scope, coupon.code, decision.reason);
+      this.logRefusal(decision.reason);
       throw new CouponUnavailableException();
     }
 
@@ -403,17 +403,17 @@ export class CouponsService {
   }
 
   /**
-   * O motivo vai para o LOG e para lugar nenhum mais.
+   * Apenas o motivo fechado vai para o LOG.
    *
    * `debug` e nao `warn`: cupom recusado e o caminho normal de quem digita
    * errado, e um log de aviso por tentativa transformaria o painel de erros em
-   * ruido no primeiro dia de promocao. O codigo entra porque e ele que o dono
-   * cita quando pergunta por que o cupom dele nao pega.
+   * ruido no primeiro dia de promocao. Codigo digitado e identificadores ficam
+   * fora do log; suporte usa a trilha transacional autorizada quando necessario.
    */
-  private logRefusal(scope: CouponScope, code: string, reason: CouponRefusal) {
-    this.logger.debug(
-      `Cupom recusado (${reason}) code=${code} branch=${scope.branchId}`,
-    );
+  private logRefusal(reason: CouponRefusal) {
+    // Codigo digitado e identificador de filial nao pertencem ao log. O motivo
+    // tem cardinalidade fechada e basta para operacao/metricas.
+    this.logger.debug(`Cupom recusado (${reason})`);
   }
 }
 

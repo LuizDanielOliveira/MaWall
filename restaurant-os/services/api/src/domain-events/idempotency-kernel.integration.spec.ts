@@ -1,6 +1,9 @@
 import type { ConfigService } from '@nestjs/config';
 import { IdempotencyKeyStatus, UnitOfMeasure } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Client } from 'pg';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
@@ -9,6 +12,7 @@ import { StockService } from '../inventory/stock.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { createCommandFingerprint } from './canonical-command-fingerprint';
 import { DomainEventsService } from './domain-events.service';
+import { decideKernelJournal } from './idempotency-kernel-state';
 import { IdempotencyService } from './idempotency.service';
 
 jest.setTimeout(60_000);
@@ -92,6 +96,211 @@ describe('transactional idempotency kernel database contract', () => {
       prismaB.onModuleDestroy(),
       prismaControl.onModuleDestroy(),
     ]);
+  });
+
+  it('applies IDEM-01 then PUB-01 without creating a new enum label and scrubs public receipts into legacy OUTCOME_UNKNOWN', async () => {
+    const databaseUrl = process.env.DATABASE_URL;
+    if (!databaseUrl) throw new Error('DATABASE_URL is required');
+    const schema = `idem_pub_migration_${randomUUID().replaceAll('-', '')}`;
+    const client = new Client({ connectionString: databaseUrl });
+    const idemMigration = await readFile(
+      join(
+        process.cwd(),
+        'prisma/migrations/20260812020000_idempotency_transaction_kernel/migration.sql',
+      ),
+      'utf8',
+    );
+    const pubMigration = await readFile(
+      join(
+        process.cwd(),
+        'prisma/migrations/20260812045000_pub01_public_order_idempotency/migration.sql',
+      ),
+      'utf8',
+    );
+
+    await client.connect();
+    try {
+      await client.query(`CREATE SCHEMA "${schema}"`);
+      await client.query(`SET search_path TO "${schema}"`);
+      await client.query(`
+        CREATE TYPE "IdempotencyKeyStatus" AS ENUM (
+          'IN_PROGRESS', 'COMPLETED', 'FAILED'
+        );
+        CREATE TABLE "IdempotencyKey" (
+          "id" TEXT PRIMARY KEY,
+          "tenantId" TEXT NOT NULL,
+          "branchId" TEXT,
+          "scope" TEXT NOT NULL,
+          "key" TEXT NOT NULL,
+          "requestHash" TEXT,
+          "status" "IdempotencyKeyStatus" NOT NULL DEFAULT 'IN_PROGRESS',
+          "response" JSONB,
+          "resourceType" TEXT,
+          "resourceId" TEXT,
+          "expiresAt" TIMESTAMP(3) NOT NULL,
+          "leaseExpiresAt" TIMESTAMP(3),
+          "lockedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE ("tenantId", "scope", "key")
+        );
+        CREATE TABLE "PublicOrderTicket" ("id" TEXT PRIMARY KEY);
+      `);
+      await client.query(
+        `INSERT INTO "IdempotencyKey" (
+          "id", "tenantId", "branchId", "scope", "key", "requestHash",
+          "status", "response", "expiresAt"
+        ) VALUES ($1, $2, $3, $4, $5, $6, 'COMPLETED', $7::jsonb, $8)`,
+        [
+          'public-completed-legacy',
+          'tenant-1',
+          'branch-1',
+          'branch:branch-1:public-order.create',
+          'public-key-legacy',
+          'b'.repeat(64),
+          JSON.stringify({ trackingToken: 'legacy-secret' }),
+          new Date('9999-12-31T23:59:59.999Z'),
+        ],
+      );
+
+      await client.query(idemMigration);
+      await client.query(
+        `INSERT INTO "IdempotencyKey" (
+          "id", "tenantId", "branchId", "scope", "key", "requestHash",
+          "fingerprintVersion", "receiptVersion", "status", "response",
+          "expiresAt", "attemptCount", "completedAt"
+        ) VALUES ($1, $2, $3, $4, $5, $6, 1, 2, 'COMPLETED', $7::jsonb,
+          $8, 1, CURRENT_TIMESTAMP)`,
+        [
+          'public-completed-versioned',
+          'tenant-1',
+          'branch-1',
+          'branch:branch-1:public-order.create',
+          'public-key-versioned',
+          'c'.repeat(64),
+          JSON.stringify({ trackingToken: 'versioned-secret' }),
+          new Date('9999-12-31T23:59:59.999Z'),
+        ],
+      );
+      await client.query(
+        `INSERT INTO "IdempotencyKey" (
+          "id", "tenantId", "branchId", "scope", "key", "requestHash",
+          "fingerprintVersion", "receiptVersion", "status", "response",
+          "expiresAt", "attemptCount", "failedAt", "lastFailureCode"
+        ) VALUES ($1, $2, $3, $4, $5, $6, 1, 1, 'FAILED', NULL,
+          $7, 1, CURRENT_TIMESTAMP, 'COMMAND_FAILED')`,
+        [
+          'kernel-failed-versioned',
+          'tenant-1',
+          'branch-1',
+          'branch:branch-1:proof.retryable',
+          'kernel-key-versioned',
+          'd'.repeat(64),
+          new Date('9999-12-31T23:59:59.999Z'),
+        ],
+      );
+
+      const legacyUpdatedAt = new Date('2000-01-01T00:00:00.000Z');
+      await client.query(
+        `UPDATE "IdempotencyKey"
+         SET "updatedAt" = $1
+         WHERE "id" LIKE 'public-completed-%'`,
+        [legacyUpdatedAt],
+      );
+
+      await client.query(pubMigration);
+
+      const publicRows = await client.query<{
+        id: string;
+        status: string;
+        response: unknown;
+        fingerprintVersion: number | null;
+        receiptVersion: number | null;
+        failedAt: Date | null;
+        lastFailureCode: string | null;
+        requestHash: string | null;
+        updatedAt: Date;
+      }>(`
+        SELECT "id", "status"::text AS "status", "response",
+          "fingerprintVersion", "receiptVersion", "failedAt",
+          "lastFailureCode", "requestHash", "updatedAt"
+        FROM "IdempotencyKey"
+        WHERE "id" LIKE 'public-completed-%'
+        ORDER BY "id"
+      `);
+      expect(publicRows.rows).toHaveLength(2);
+      for (const row of publicRows.rows) {
+        expect(row).toMatchObject({
+          status: 'FAILED',
+          response: null,
+          fingerprintVersion: null,
+          receiptVersion: null,
+          lastFailureCode: 'PUB01_LEGACY_BEARER_SCRUBBED',
+        });
+        expect(row.failedAt).toBeInstanceOf(Date);
+        expect(row.updatedAt.getTime()).toBeGreaterThan(
+          legacyUpdatedAt.getTime(),
+        );
+        expect(
+          decideKernelJournal(
+            {
+              status: 'FAILED',
+              requestHash: row.requestHash,
+              fingerprintVersion: row.fingerprintVersion,
+              leaseExpiresAt: null,
+            },
+            { requestHash: 'f'.repeat(64), fingerprintVersion: 1 },
+            new Date(),
+          ),
+        ).toEqual({ action: 'OUTCOME_UNKNOWN' });
+      }
+
+      await expect(
+        client.query(`
+          UPDATE "IdempotencyKey"
+          SET "status" = 'COMPLETED',
+              "response" = '{"trackingToken":"older-replica-secret"}'::jsonb
+          WHERE "id" = 'public-completed-legacy'
+        `),
+      ).rejects.toMatchObject({ code: '23514' });
+
+      const retryable = await client.query<{
+        status: string;
+        fingerprintVersion: number | null;
+      }>(`
+        SELECT "status"::text AS "status", "fingerprintVersion"
+        FROM "IdempotencyKey"
+        WHERE "id" = 'kernel-failed-versioned'
+      `);
+      expect(retryable.rows).toEqual([
+        { status: 'FAILED', fingerprintVersion: 1 },
+      ]);
+
+      const enumLabels = await client.query<{ enumlabel: string }>(
+        `SELECT e.enumlabel
+         FROM pg_enum e
+         JOIN pg_type t ON t.oid = e.enumtypid
+         JOIN pg_namespace n ON n.oid = t.typnamespace
+         WHERE n.nspname = $1 AND t.typname = 'IdempotencyKeyStatus'
+         ORDER BY e.enumsortorder`,
+        [schema],
+      );
+      expect(enumLabels.rows.map(({ enumlabel }) => enumlabel)).toEqual([
+        'IN_PROGRESS',
+        'COMPLETED',
+        'FAILED',
+      ]);
+      const forbiddenRows = await client.query<{ count: string }>(`
+        SELECT COUNT(*)::text AS "count"
+        FROM "IdempotencyKey"
+        WHERE "status"::text = 'FAILED_RETRYABLE'
+      `);
+      expect(forbiddenRows.rows[0]?.count).toBe('0');
+    } finally {
+      await client.query('SET search_path TO public');
+      await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await client.end();
+    }
   });
 
   it('commits exactly one effect/audit/outbox for 50 requests across two replicas', async () => {
@@ -531,7 +740,7 @@ describe('transactional idempotency kernel database contract', () => {
     ).resolves.toBe(1);
   });
 
-  it('rolls back effect and outbox, persists FAILED_RETRYABLE, then completes attempt 2', async () => {
+  it('rolls back effect and outbox, persists versioned FAILED, then completes attempt 2', async () => {
     const fixture = await seedTenant(prismaControl, contextControl, 'rollback');
     tenantIds.add(fixture.tenantId);
     const key = `kernel-${randomUUID()}`;
@@ -586,10 +795,52 @@ describe('transactional idempotency kernel database contract', () => {
         }),
       ),
     ).resolves.toEqual({
-      status: IdempotencyKeyStatus.FAILED_RETRYABLE,
+      status: IdempotencyKeyStatus.FAILED,
       attemptCount: 1,
       lastFailureCode: 'COMMAND_FAILED',
     });
+
+    // FAILED versionado pertence ao dreno automatico do kernel: nao consome o
+    // teto legado, nao aparece na fila humana e nao pode ser reconciliado para
+    // COMPLETED por fora (o que eliminaria a tentativa segura numero 2).
+    await expect(
+      contextA.runWithTenant(fixture.tenantId, () =>
+        serviceA.ambiguousLoad(fixture.tenantId, fixture.branchId),
+      ),
+    ).resolves.toMatchObject({ count: 0 });
+    await expect(
+      contextA.runWithTenant(fixture.tenantId, () =>
+        serviceA.listAmbiguous(fixture.tenantId, fixture.branchId),
+      ),
+    ).resolves.toEqual([]);
+    const retryable = await controlWithin(fixture.tenantId, () =>
+      prismaControl.idempotencyKey.findFirstOrThrow({
+        where: { tenantId: fixture.tenantId, key },
+        select: { id: true },
+      }),
+    );
+    await expect(
+      contextA.runWithTenant(fixture.tenantId, () =>
+        serviceA.reconcileAmbiguous({
+          tenantId: fixture.tenantId,
+          branchId: fixture.branchId,
+          actorId: 'actor-1',
+          id: retryable.id,
+          confirmation: 'RECONCILE_IDEMPOTENCY|versioned-not-visible',
+          reason: 'Journal versionado deve retornar somente ao kernel.',
+        }),
+      ),
+    ).rejects.toThrow('Comando idempotente nao encontrado.');
+    await expect(
+      controlWithin(fixture.tenantId, () =>
+        prismaControl.auditLog.count({
+          where: {
+            tenantId: fixture.tenantId,
+            entity: 'IdempotencyKernelProof',
+          },
+        }),
+      ),
+    ).resolves.toBe(0);
 
     const recovered = await invoke(async ({ id, attempt, tx }) => {
       await createProofEffects(tx, fixture, id);

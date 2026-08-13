@@ -15,6 +15,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
@@ -30,6 +31,7 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { CurrentStore } from './decorators/current-store.decorator';
+import { readPublicStoreStatus } from './branch-opening-hours.service';
 import {
   DeliveryQuoteService,
   quoteInputsFingerprint,
@@ -49,6 +51,8 @@ import {
   QuoteQuotaService,
 } from './quote-quota.service';
 import { ITEM_NOTE_MAX, sanitizeText } from './sanitize';
+import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.decorator';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 
 const PUBLIC_ORDER_IDEMPOTENCY = {
   create: {
@@ -95,6 +99,7 @@ export class PublicStoreController {
      * so.
      */
     private readonly inbox: PublicOrderInboxService,
+    private readonly config: ConfigService,
     @Optional() private readonly idempotency?: IdempotencyService,
   ) {}
 
@@ -102,6 +107,7 @@ export class PublicStoreController {
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Get('s/:storeSlug')
   async store(@CurrentStore() store: ResolvedStore) {
+    const release = this.releaseCapabilities();
     const settings = await this.prisma.branchSettings.findFirst({
       where: { tenantId: store.tenantId, branchId: store.branchId },
       select: {
@@ -125,6 +131,7 @@ export class PublicStoreController {
       slug: store.slug,
       logoUrl: store.logoUrl,
       currency: store.currency,
+      locale: store.locale,
       /*
        * IDENTIDADE DA LOJA — sete dados que existiam e nao viajavam.
        *
@@ -179,8 +186,16 @@ export class PublicStoreController {
        */
       cartSession: this.quotes.issueCartSession(store),
       fulfillment: {
-        pickup: settings?.publicOrderAcceptsPickup ?? false,
-        delivery: settings?.publicOrderAcceptsDelivery ?? false,
+        pickup:
+          release.PUBLIC_PICKUP &&
+          (settings?.publicOrderAcceptsPickup ?? false),
+        delivery:
+          release.PUBLIC_DELIVERY &&
+          (settings?.publicOrderAcceptsDelivery ?? false),
+      },
+      capabilities: {
+        coupon: release.PUBLIC_COUPON,
+        addressMap: release.PUBLIC_ADDRESS_MAP,
       },
       /*
        * PAGAR DENTRO DO SITE — a política da filial, não uma constante nossa.
@@ -198,7 +213,9 @@ export class PublicStoreController {
        * sumiram, e o número é a explicação.
        */
       onlinePayment: {
-        pix: (settings?.publicOrderOnlinePixMode ?? 'DISABLED').toLowerCase(),
+        pix: release.PUBLIC_PIX_ONLINE
+          ? (settings?.publicOrderOnlinePixMode ?? 'DISABLED').toLowerCase()
+          : 'disabled',
         requiredAboveCents: settings?.publicOrderPrepayAboveCents ?? 0,
       },
     };
@@ -224,14 +241,7 @@ export class PublicStoreController {
   @Header('Cache-Control', 'no-store')
   @Get('s/:storeSlug/status')
   async status(@CurrentStore() store: ResolvedStore) {
-    const openShifts = await this.prisma.shift.count({
-      where: {
-        tenantId: store.tenantId,
-        branchId: store.branchId,
-        status: 'OPEN',
-      },
-    });
-    return { open: openShifts > 0 };
+    return readPublicStoreStatus(this.prisma, store);
   }
 
   /**
@@ -265,6 +275,7 @@ export class PublicStoreController {
       '(publicQuoteHourlyCap), porque cada cotacao consome geocoder e roteador pagos.',
   )
   @Throttle({ default: { limit: 20, ttl: 600_000 } })
+  @RateLimitFailClosed()
   @SkipHttpIdempotency({
     reason: 'READ_ONLY_POST',
     justification:
@@ -278,6 +289,24 @@ export class PublicStoreController {
     @Body() dto: PublicQuoteDto,
     @Res({ passthrough: true }) response?: Response,
   ) {
+    const release = this.releaseCapabilities();
+    if (dto.fulfillment === 'PICKUP' && !release.PUBLIC_PICKUP) {
+      throw new ConflictException('Retirada indisponivel neste momento');
+    }
+    if (dto.fulfillment !== 'PICKUP' && !release.PUBLIC_DELIVERY) {
+      // Antes de banco, geocoder, roteador e quota paga. Uma filial antiga
+      // ainda pode ter o setting ligado; ele nao vence a parede global DL-01.
+      throw new ConflictException('Entrega indisponivel neste momento');
+    }
+    if (dto.couponCode && !release.PUBLIC_COUPON) {
+      throw new ConflictException('Cupons indisponiveis neste momento');
+    }
+    if ((dto.pin || dto.gps) && !release.PUBLIC_ADDRESS_MAP) {
+      throw new ConflictException(
+        'Mapa de endereco indisponivel neste momento',
+      );
+    }
+
     // ANTES do geocoder, porque o geocoder é cobrado por chamada. Uma loja que
     // só faz retirada não pode pagar a conta da Mapbox por cotações que o
     // `POST /orders` vai recusar de qualquer jeito — e sem esta linha bastava
@@ -336,8 +365,8 @@ export class PublicStoreController {
      */
     if (dto.fulfillment === 'PICKUP') {
       return this.quotes.quotePickup(store, {
-        couponCode: dto.couponCode,
-        subtotalCents: dto.subtotalCents,
+        couponCode: release.PUBLIC_COUPON ? dto.couponCode : undefined,
+        subtotalCents: release.PUBLIC_COUPON ? dto.subtotalCents : undefined,
       });
     }
 
@@ -371,6 +400,7 @@ export class PublicStoreController {
         dto.quoteToken,
         inputsFingerprint,
         { complement, reference },
+        release.PUBLIC_COUPON,
       );
 
       if (reused) {
@@ -422,8 +452,8 @@ export class PublicStoreController {
        * oferecer um que responderia "não foi possível aplicar" a códigos
        * válidos. Com esta linha, o cupom acende sem deploy novo da loja.
        */
-      couponCode: dto.couponCode,
-      subtotalCents: dto.subtotalCents,
+      couponCode: release.PUBLIC_COUPON ? dto.couponCode : undefined,
+      subtotalCents: release.PUBLIC_COUPON ? dto.subtotalCents : undefined,
     });
   }
 
@@ -433,6 +463,7 @@ export class PublicStoreController {
    * porque CGNAT compartilha endereço e um /64 IPv6 se troca à vontade.
    */
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  @RateLimitFailClosed()
   @RequireIdempotency(PUBLIC_ORDER_IDEMPOTENCY.create)
   @Header('Cache-Control', 'no-store')
   @HttpCode(202)
@@ -443,10 +474,34 @@ export class PublicStoreController {
     @Ip() ip: string,
     @Headers('idempotency-key') key?: string,
   ) {
+    const release = this.releaseCapabilities();
+    if (dto.fulfillment === 'PICKUP' && !release.PUBLIC_PICKUP) {
+      throw new ConflictException('Retirada indisponivel neste momento');
+    }
+    if (dto.fulfillment === 'DELIVERY' && !release.PUBLIC_DELIVERY) {
+      throw new ConflictException('Entrega indisponivel neste momento');
+    }
+    if (
+      dto.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE &&
+      !release.PUBLIC_PIX_ONLINE
+    ) {
+      throw new ConflictException('Pix online indisponivel neste momento');
+    }
+    if (key !== dto.clientRequestId) {
+      throw new ConflictException({
+        code: 'PUBLIC_ORDER_IDEMPOTENCY_KEY_MISMATCH',
+        message:
+          'Idempotency-Key deve ser igual ao clientRequestId deste pedido.',
+      });
+    }
+    const request = PublicOrderService.canonicalIdempotencyRequest(dto);
     return runCriticalPublicCommand(this.idempotency, store, {
       ...PUBLIC_ORDER_IDEMPOTENCY.create,
       key,
-      request: dto,
+      request,
+      receiptVersion: 2,
+      serializeResult: (result) => this.orders.serializePublicReceipt(result),
+      replayResult: (stored) => this.orders.replayPublicReceipt(store, stored),
       resourceType: 'PublicOrderTicket',
       handler: () => this.orders.create(store, dto, ip),
     });
@@ -476,6 +531,8 @@ export class PublicStoreController {
    */
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  @Header('Referrer-Policy', 'no-referrer')
   @Get('s/:storeSlug/t/:trackingToken')
   async track(
     @CurrentStore() store: ResolvedStore,
@@ -592,26 +649,43 @@ export class PublicStoreController {
             // Só o que a tradução pública consome. `providerChargeId`, valor e
             // `settleError` ficam do lado de dentro: o cliente precisa saber se
             // pagou, não com que provedor a loja trabalha.
-            select: { status: true, paidAt: true },
+            select: { id: true, status: true, paidAt: true },
             orderBy: { createdAt: 'desc' },
           })
         : null;
 
-    return projectPublicTracking({
-      ticket,
-      order,
-      delivery,
-      charge,
-      // Os mesmos padrões do cabeçalho da loja: a tela promete 20–40 min
-      // quando a filial não configurou nada, e a janela do acompanhamento não
-      // pode prometer outra coisa.
-      prepMinutes: needsPrepRange
-        ? {
-            min: settings?.publicStorePrepMinutesMin ?? 20,
-            max: settings?.publicStorePrepMinutesMax ?? 40,
-          }
-        : null,
-    });
+    const refundIntent = charge
+      ? await this.prisma.refundIntent.findUnique({
+          where: {
+            tenantId_branchId_paymentChargeId: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              paymentChargeId: charge.id,
+            },
+          },
+          select: { status: true, outcome: true },
+        })
+      : null;
+
+    return projectPublicTracking(
+      {
+        ticket,
+        order,
+        delivery,
+        charge,
+        refundIntent,
+        // Os mesmos padrões do cabeçalho da loja: a tela promete 20–40 min
+        // quando a filial não configurou nada, e a janela do acompanhamento não
+        // pode prometer outra coisa.
+        prepMinutes: needsPrepRange
+          ? {
+              min: settings?.publicStorePrepMinutesMin ?? 20,
+              max: settings?.publicStorePrepMinutesMax ?? 40,
+            }
+          : null,
+      },
+      new Date(),
+    );
   }
 
   /**
@@ -658,8 +732,11 @@ export class PublicStoreController {
       'pelo teto agregado por filial publicOrderHourlyCap. Devolve so o status.',
   )
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  @RateLimitFailClosed()
   @RequireIdempotency(PUBLIC_ORDER_IDEMPOTENCY.cancel)
   @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  @Header('Referrer-Policy', 'no-referrer')
   @HttpCode(200)
   @Post('s/:storeSlug/t/:trackingToken/cancel')
   cancel(
@@ -678,5 +755,9 @@ export class PublicStoreController {
       resourceType: 'PublicOrderTicket',
       handler: () => this.inbox.cancelarPeloCliente(store, trackingTokenHash),
     });
+  }
+
+  private releaseCapabilities() {
+    return resolveReleaseCapabilitiesFrom((key) => this.config.get(key));
   }
 }

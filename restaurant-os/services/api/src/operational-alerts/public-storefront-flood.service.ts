@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { AlertSeverity } from '@prisma/client';
+import { formatDateTime } from '@restaurant-os/money-core';
 import {
   PublicStorefrontSignalsService,
   type PublicStorefrontPressure,
@@ -172,37 +173,25 @@ export class PublicStorefrontFloodService implements OnModuleInit {
    * O restaurante le a hora do relogio da parede dele. Um alerta que diz "até
    * 23:15" para uma loja que fecha as 22h manda o gerente procurar problema
    * onde nao ha. A leitura e barata porque este caminho ja e travado a uma
-   * escrita por minuto; se ela falhar, o alerta ainda precisa sair — um fuso
-   * errado e infinitamente melhor que aviso nenhum.
+   * escrita por minuto. Se a filial não puder ser lida, o alerta ainda sai com
+   * um instante UTC explícito, sem inventar a regionalização da operação.
    */
   private async horaLocal(
     tenantId: string,
     branchId: string,
     epochMs: number,
   ): Promise<string> {
-    let timeZone = 'America/Sao_Paulo';
     try {
-      const settings = await this.settings.ensureBranchSettings(
+      const regionalization = await this.settings.getRegionalizationByScope(
         tenantId,
         branchId,
       );
-      if (settings.timezone) timeZone = settings.timezone;
-    } catch {
-      // Fuso padrao. Ver o comentario acima.
-    }
-    try {
-      return new Intl.DateTimeFormat('pt-BR', {
-        timeZone,
+      return formatDateTime(new Date(epochMs), regionalization, {
         hour: '2-digit',
         minute: '2-digit',
-      }).format(new Date(epochMs));
+      });
     } catch {
-      // Fuso invalido gravado na filial nao pode derrubar o alerta.
-      return new Intl.DateTimeFormat('pt-BR', {
-        timeZone: 'America/Sao_Paulo',
-        hour: '2-digit',
-        minute: '2-digit',
-      }).format(new Date(epochMs));
+      return `${new Date(epochMs).toISOString().slice(11, 16)} UTC`;
     }
   }
 }

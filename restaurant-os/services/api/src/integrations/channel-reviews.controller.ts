@@ -26,6 +26,10 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
+import {
   ChannelReviewsService,
   REVIEW_ANSWER_MAX_LENGTH,
   REVIEW_ANSWER_MIN_LENGTH,
@@ -94,7 +98,8 @@ export class AnswerChannelReviewDto {
  * e publicacao com o nome do restaurante em cima — e ato de GESTAO, nao de
  * quem so consulta o desempenho.
  */
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('channel-reviews')
 @RequireTransactionalMutations('channel-review')
 export class ChannelReviewsController {

@@ -25,6 +25,7 @@ import {
 
 const ACEITE = new Date('2026-08-11T18:00:00.000Z');
 const ENVIO = new Date('2026-08-11T17:55:00.000Z');
+const SERVIDOR = new Date('2026-08-11T18:07:00.000Z');
 
 type Overrides = {
   ticket?: Partial<TrackingSnapshot['ticket']>;
@@ -60,15 +61,17 @@ function snapshot(overrides: Overrides = {}): TrackingSnapshot {
 
 describe('jornada publica do pedido', () => {
   describe('a allow-list da resposta', () => {
-    it('devolve SEIS campos, sempre os mesmos, em qualquer estado', () => {
+    it('devolve OITO campos, sempre os mesmos, em qualquer estado', () => {
       // Conjunto EXATO e escrito à mão: comparar com uma constante do próprio
       // módulo deixaria o teste carimbar qualquer chave que alguém somasse aos
       // dois lugares no mesmo commit.
       const esperado = [
         'journeyStep',
+        'fulfillment',
         'promisedWindow',
         'totalCents',
         'placedAt',
+        'serverNow',
         'rejectReason',
         'paymentStatus',
       ];
@@ -98,8 +101,23 @@ describe('jornada publica do pedido', () => {
       ];
 
       for (const estado of estados) {
-        expect(Object.keys(projectPublicTracking(estado))).toEqual(esperado);
+        expect(Object.keys(projectPublicTracking(estado, SERVIDOR))).toEqual(
+          esperado,
+        );
       }
+    });
+
+    it('expõe somente PICKUP/DELIVERY e ancora datas no servidor', () => {
+      const delivery = projectPublicTracking(snapshot(), SERVIDOR);
+      const pickup = projectPublicTracking(
+        snapshot({ ticket: { channel: OrderChannel.TAKEAWAY } }),
+        SERVIDOR,
+      );
+
+      expect(delivery.fulfillment).toBe('DELIVERY');
+      expect(pickup.fulfillment).toBe('PICKUP');
+      expect(delivery.placedAt).toBe(ENVIO.toISOString());
+      expect(delivery.serverNow).toBe(SERVIDOR.toISOString());
     });
   });
 

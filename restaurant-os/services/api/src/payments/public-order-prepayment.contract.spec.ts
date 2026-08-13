@@ -5,7 +5,7 @@ import {
   pagseguroGoldenReplies,
   type FakePagSeguroScript,
 } from '../../test/provider-harness';
-import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
+import { TenantContextService } from '../database/tenant-context.service';
 import { PagSeguroClient } from './pagseguro.client';
 import { PaymentChargesService } from './payment-charges.service';
 
@@ -14,13 +14,11 @@ import { PaymentChargesService } from './payment-charges.service';
  *
  * O que este arquivo prova, sem banco e sem credencial (BLK-PIX-001 continua
  * de pe): que existe caminho de dados para cobrar um pedido que ainda NAO tem
- * conta, e que o dinheiro desse pedido volta sozinho quando a loja recusa.
+ * conta, e que a recusa grava o comando duravel sem fazer rede no request.
  *
- * A regra de leitura destes testes: TODA assercao sobre `transport.*Calls()`
- * e uma assercao sobre DINHEIRO. Uma chamada de cancel a mais e um estorno
- * duplicado no extrato do cliente; uma a menos e dinheiro retido por um pedido
- * que nunca vai existir. Contar chamadas e a unica forma de provar isso sem o
- * provedor real.
+ * A regra de leitura destes testes: o request de estorno deve produzir ZERO
+ * chamadas em `transport.refundCalls()`. O worker provider-first, receipt e
+ * retomada apos crash ficam nos specs de RefundIntent e PostgreSQL PX/DL.
  *
  * A invariante `PaymentCharge_exactly_one_target` NAO e provavel aqui de
  * proposito — ela mora no banco, entao quem a prova e o spec de integracao
@@ -117,6 +115,14 @@ function buildHarness(options: {
     },
   ];
   const charges: ChargeRow[] = options.charges ? [...options.charges] : [];
+  const refundIntents: Array<{
+    id: string;
+    paymentChargeId: string;
+    status: 'PENDING';
+    amountCents: number;
+    outcome: null;
+    createdAt: Date;
+  }> = [];
   let sequencia = 0;
 
   const prisma = {
@@ -168,12 +174,30 @@ function buildHarness(options: {
         charges.push(row);
         return Promise.resolve({ ...row });
       }),
-      findUnique: jest
-        .fn()
-        .mockImplementation(({ where }: { where: { id: string } }) => {
-          const row = charges.find((c) => c.id === where.id);
+      findUnique: jest.fn().mockImplementation(
+        ({
+          where,
+        }: {
+          where: {
+            id?: string;
+            tenantId_branchId_id?: {
+              tenantId: string;
+              branchId: string;
+              id: string;
+            };
+          };
+        }) => {
+          const locator = where.tenantId_branchId_id;
+          const row = charges.find(
+            (c) =>
+              c.id === (locator?.id ?? where.id) &&
+              (locator === undefined ||
+                (c.tenantId === locator.tenantId &&
+                  c.branchId === locator.branchId)),
+          );
           return Promise.resolve(row ? { ...row } : null);
-        }),
+        },
+      ),
       findFirst: jest
         .fn()
         .mockImplementation(({ where }: { where: Record<string, unknown> }) => {
@@ -203,6 +227,8 @@ function buildHarness(options: {
               .filter((c) => varrivel(c) && escopo(c))
               .map((c) => ({
                 id: c.id,
+                tenantId: c.tenantId,
+                branchId: c.branchId,
               })),
           );
         }),
@@ -247,29 +273,55 @@ function buildHarness(options: {
     registerPayment: jest.fn().mockResolvedValue({ ok: true }),
     reversePayment: jest.fn().mockResolvedValue({ ok: true }),
   };
+  const refunds = {
+    createForManualCharge: jest.fn(
+      async (input: { paymentChargeId: string; amountCents?: number }) => {
+        const charge = charges.find((row) => row.id === input.paymentChargeId);
+        if (!charge) throw new Error('Cobranca nao encontrada.');
+        if (
+          input.amountCents !== undefined &&
+          input.amountCents !== charge.amountCents
+        ) {
+          throw new Error('O piloto aceita somente estorno total da cobranca.');
+        }
+        if (!['PAID', 'SETTLED'].includes(charge.status)) {
+          throw new Error('Somente cobranca paga aceita estorno integrado.');
+        }
+        const existing = refundIntents.find(
+          (intent) => intent.paymentChargeId === charge.id,
+        );
+        if (existing) return { intent: existing, replayed: true } as const;
+        const intent = {
+          id: `refund-${charge.id}`,
+          paymentChargeId: charge.id,
+          status: 'PENDING' as const,
+          amountCents: charge.amountCents,
+          outcome: null,
+          createdAt: new Date(),
+        };
+        refundIntents.push(intent);
+        return { intent, replayed: false } as const;
+      },
+    ),
+  };
   const service = new PaymentChargesService(
     prisma as never,
     client,
     bills as never,
+    new TenantContextService(),
+    refunds as never,
   );
   return {
     service,
     prisma,
     transport,
     bills,
+    refunds,
+    refundIntents,
     tickets,
     charges: () => charges,
     charge: (id: string) => charges.find((c) => c.id === id),
   };
-}
-
-async function capturarErro(promessa: Promise<unknown>): Promise<unknown> {
-  try {
-    await promessa;
-  } catch (erro) {
-    return erro;
-  }
-  throw new Error('esperava rejeicao e a promessa resolveu');
 }
 
 function cobrarTicket(harness: ReturnType<typeof buildHarness>) {
@@ -456,15 +508,12 @@ describe('PG1 — cobranca Pix sobre o TICKET (antes de existir conta)', () => {
   });
 });
 
-describe('PG2 — estorno automatico do pedido pago que a loja recusou', () => {
-  async function ticketPagoComEstornoRoteirizado(
-    refundCharge: FakePagSeguroScript['refundCharge'],
-  ) {
+describe('PG2 — request de estorno duravel do pedido pago recusado', () => {
+  async function ticketPago() {
     const harness = buildHarness({
       script: {
         createOrder: [pagseguroGoldenReplies.orderCreated()],
         consultOrder: [pagseguroGoldenReplies.orderPaid()],
-        refundCharge,
       },
     });
     const cobranca = await cobrarTicket(harness);
@@ -473,33 +522,39 @@ describe('PG2 — estorno automatico do pedido pago que a loja recusou', () => {
     return { harness, cobranca };
   }
 
-  it('recusar um pedido pago devolve o dinheiro: UMA chamada de cancel, chave derivada da cobranca', async () => {
-    const { harness, cobranca } = await ticketPagoComEstornoRoteirizado([
-      pagseguroGoldenReplies.refundAccepted(),
-    ]);
+  it('recusar pedido pago enfileira o intent e faz ZERO chamada ao PSP', async () => {
+    const { harness, cobranca } = await ticketPago();
 
-    const estornada = await harness.service.refundSettledCharge(
+    const queued = await harness.service.refundSettledCharge(
       OPERADOR,
       cobranca.id,
       { reason: 'Loja fechada — pedido recusado' },
     );
 
-    expect(estornada.replayed).toBe(false);
-    expect(estornada.charge.status).toBe('CANCELLED');
-    expect(estornada.charge.settleError).toBeNull();
-    expect(harness.transport.refundCalls()).toHaveLength(1);
-    expect(harness.transport.refundCalls()[0]?.headers).toMatchObject({
-      'x-idempotency-key': `refund:${cobranca.id}`,
+    expect(queued).toMatchObject({
+      queued: true,
+      replayed: false,
+      refundIntent: {
+        id: `refund-${cobranca.id}`,
+        status: 'PENDING',
+        amountCents: TICKET_TOTAL_CENTS,
+        outcome: null,
+      },
     });
-    // Cobranca de ticket nao tem lancamento no razao para reverter — chamar
-    // `reversePayment` aqui seria estornar um pagamento que nunca existiu.
+    expect(harness.refunds.createForManualCharge).toHaveBeenCalledWith({
+      tenantId: TENANT,
+      branchId: BRANCH,
+      paymentChargeId: cobranca.id,
+      amountCents: TICKET_TOTAL_CENTS,
+      reason: 'Loja fechada — pedido recusado',
+      createdBy: OPERADOR.sub,
+    });
+    expect(harness.transport.refundCalls()).toHaveLength(0);
     expect(harness.bills.reversePayment).not.toHaveBeenCalled();
   });
 
-  it('recusar duas vezes continua sendo UMA chamada de cancel', async () => {
-    const { harness, cobranca } = await ticketPagoComEstornoRoteirizado([
-      pagseguroGoldenReplies.refundAccepted(),
-    ]);
+  it('recusar duas vezes reutiliza o mesmo intent sem chamar o PSP', async () => {
+    const { harness, cobranca } = await ticketPago();
 
     await harness.service.refundSettledCharge(OPERADOR, cobranca.id, {
       reason: 'Loja fechada — pedido recusado',
@@ -511,46 +566,28 @@ describe('PG2 — estorno automatico do pedido pago que a loja recusou', () => {
     );
 
     expect(replay.replayed).toBe(true);
-    expect(replay.charge.status).toBe('CANCELLED');
-    expect(harness.transport.refundCalls()).toHaveLength(1);
+    expect(replay.refundIntent.id).toBe(`refund-${cobranca.id}`);
+    expect(harness.refundIntents).toHaveLength(1);
+    expect(harness.transport.refundCalls()).toHaveLength(0);
   });
 
-  it('comprovante com OUTRO valor e MISMATCH — e nada fica marcado como devolvido', async () => {
-    // Resposta cacheada pela x-idempotency-key: o provedor devolve o
-    // comprovante de 2000 para um pedido de 5000. Copiar isso para o estado
-    // local seria declarar devolvido um valor que o provedor nao devolveu.
-    const comprovanteDivergente = pagseguroGoldenReplies.refundAccepted();
-    if ('body' in comprovanteDivergente && comprovanteDivergente.body) {
-      const amount = (comprovanteDivergente.body as Record<string, unknown>)
-        .amount as Record<string, unknown>;
-      (amount.summary as Record<string, unknown>).refunded = 2000;
-    }
-    const { harness, cobranca } = await ticketPagoComEstornoRoteirizado([
-      comprovanteDivergente,
-    ]);
+  it('recusa estorno parcial antes de qualquer chamada ao PSP', async () => {
+    const { harness, cobranca } = await ticketPago();
 
-    const erro = await capturarErro(
+    await expect(
       harness.service.refundSettledCharge(OPERADOR, cobranca.id, {
+        amountCents: 2_000,
         reason: 'Loja fechada — pedido recusado',
       }),
-    );
-
-    expect(erro).toBeInstanceOf(IntegrationAdapterError);
-    expect((erro as IntegrationAdapterError).code).toBe(
-      'PAGSEGURO_REFUND_MISMATCH',
-    );
-    const depois = harness.charge(cobranca.id);
-    expect(depois?.status).toBe('PAID');
-    // O marcador de INTENCAO sobrevive: o desfecho e desconhecido e toda
-    // retentativa fica travada no mesmo valor ate um humano conciliar.
-    expect(depois?.settleError).toBe(`REFUND_ATTEMPT:${TICKET_TOTAL_CENTS}`);
+    ).rejects.toThrow('somente estorno total');
+    expect(harness.refundIntents).toHaveLength(0);
+    expect(harness.transport.refundCalls()).toHaveLength(0);
   });
 
   it('cobranca de ticket ainda NAO paga nao aceita estorno — e nao chama o provedor', async () => {
     const harness = buildHarness({
       script: {
         createOrder: [pagseguroGoldenReplies.orderCreated()],
-        refundCharge: [pagseguroGoldenReplies.refundAccepted()],
       },
     });
     const cobranca = await cobrarTicket(harness);
@@ -559,7 +596,8 @@ describe('PG2 — estorno automatico do pedido pago que a loja recusou', () => {
       harness.service.refundSettledCharge(OPERADOR, cobranca.id, {
         reason: 'Loja fechada — pedido recusado',
       }),
-    ).rejects.toThrow('liquidadas');
+    ).rejects.toThrow('Somente cobranca paga');
+    expect(harness.refundIntents).toHaveLength(0);
     expect(harness.transport.refundCalls()).toHaveLength(0);
   });
 });

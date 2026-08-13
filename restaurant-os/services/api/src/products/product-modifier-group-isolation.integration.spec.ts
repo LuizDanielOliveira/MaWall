@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
+import { Client } from 'pg';
 import { PrismaService } from '../database/prisma.service';
+import { TenantIntegrationHarness } from '../testing/tenant-integration-harness';
 
 jest.setTimeout(30_000);
 
@@ -23,7 +25,9 @@ jest.setTimeout(30_000);
  * e que o cruzado agora é impossível NO BANCO, não por promessa de código.
  */
 describe('isolamento de ProductModifierGroup', () => {
+  const fixture = new TenantIntegrationHarness();
   let prisma: PrismaService;
+  let client: Client;
   const tenantIds = new Set<string>();
 
   beforeAll(async () => {
@@ -36,41 +40,50 @@ describe('isolamento de ProductModifierGroup', () => {
     ) {
       throw new Error('Disposable test database context is required');
     }
-    prisma = new PrismaService(configService(databaseUrl));
+    prisma = fixture.createPrisma(configService(databaseUrl));
     await prisma.onModuleInit();
+    const pgUrl = new URL(databaseUrl);
+    pgUrl.searchParams.delete('schema');
+    client = new Client({ connectionString: pgUrl.toString() });
+    await client.connect();
+    await client.query(`SET search_path TO public`);
   });
 
   afterEach(async () => {
-    if (tenantIds.size > 0) {
-      await prisma.tenant.deleteMany({ where: { id: { in: [...tenantIds] } } });
-      tenantIds.clear();
+    for (const tenantId of tenantIds) {
+      await fixture.runInTenant(tenantId, () =>
+        prisma.tenant.deleteMany({ where: { id: tenantId } }),
+      );
     }
+    tenantIds.clear();
   });
 
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await Promise.all([prisma.onModuleDestroy(), client.end()]);
   });
 
   it('aceita o vínculo dentro da mesma filial', async () => {
-    const a = await seedRestaurant(prisma);
+    const a = await seedRestaurant(fixture, prisma);
     tenantIds.add(a.tenantId);
 
-    const link = await prisma.productModifierGroup.create({
-      data: {
-        tenantId: a.tenantId,
-        branchId: a.branchId,
-        productId: a.productId,
-        modifierGroupId: a.modifierGroupId,
-        sortOrder: 1,
-      },
-    });
+    const link = await fixture.runInTenant(a.tenantId, () =>
+      prisma.productModifierGroup.create({
+        data: {
+          tenantId: a.tenantId,
+          branchId: a.branchId,
+          productId: a.productId,
+          modifierGroupId: a.modifierGroupId,
+          sortOrder: 1,
+        },
+      }),
+    );
 
     expect(link.tenantId).toBe(a.tenantId);
   });
 
   it('recusa ligar produto de um restaurante a grupo de preços de outro', async () => {
-    const a = await seedRestaurant(prisma);
-    const b = await seedRestaurant(prisma);
+    const a = await seedRestaurant(fixture, prisma);
+    const b = await seedRestaurant(fixture, prisma);
     tenantIds.add(a.tenantId);
     tenantIds.add(b.tenantId);
 
@@ -78,21 +91,28 @@ describe('isolamento de ProductModifierGroup', () => {
     // composta isto INSERIA, e um `include` renderizaria os preços de B sob a
     // marca de A sem log, sem métrica e sem exceção.
     await expect(
-      prisma.productModifierGroup.create({
-        data: {
-          tenantId: a.tenantId,
-          branchId: a.branchId,
-          productId: a.productId,
-          modifierGroupId: b.modifierGroupId,
-          sortOrder: 1,
-        },
-      }),
-    ).rejects.toThrow();
+      client.query(
+        `INSERT INTO "ProductModifierGroup"
+          ("id", "tenantId", "branchId", "productId", "modifierGroupId", "sortOrder")
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          randomUUID(),
+          a.tenantId,
+          a.branchId,
+          a.productId,
+          b.modifierGroupId,
+          1,
+        ],
+      ),
+    ).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'ProductModifierGroup_tenantId_branchId_modifierGroupId_fkey',
+    });
   });
 
   it('recusa forjar o escopo para casar com o grupo alheio', async () => {
-    const a = await seedRestaurant(prisma);
-    const b = await seedRestaurant(prisma);
+    const a = await seedRestaurant(fixture, prisma);
+    const b = await seedRestaurant(fixture, prisma);
     tenantIds.add(a.tenantId);
     tenantIds.add(b.tenantId);
 
@@ -101,75 +121,96 @@ describe('isolamento de ProductModifierGroup', () => {
     // precisa casar com o produto. As duas FKs compartilham (tenantId,
     // branchId) de propósito — é isso que torna a junção indivisível.
     await expect(
-      prisma.productModifierGroup.create({
-        data: {
-          tenantId: b.tenantId,
-          branchId: b.branchId,
-          productId: a.productId,
-          modifierGroupId: b.modifierGroupId,
-          sortOrder: 1,
-        },
-      }),
-    ).rejects.toThrow();
+      client.query(
+        `INSERT INTO "ProductModifierGroup"
+          ("id", "tenantId", "branchId", "productId", "modifierGroupId", "sortOrder")
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          randomUUID(),
+          b.tenantId,
+          b.branchId,
+          a.productId,
+          b.modifierGroupId,
+          1,
+        ],
+      ),
+    ).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'ProductModifierGroup_tenantId_branchId_productId_fkey',
+    });
   });
 
   it('não deixa um produto trocar de dono levando os vínculos junto', async () => {
-    const a = await seedRestaurant(prisma);
-    const b = await seedRestaurant(prisma);
+    const a = await seedRestaurant(fixture, prisma);
+    const b = await seedRestaurant(fixture, prisma);
     tenantIds.add(a.tenantId);
     tenantIds.add(b.tenantId);
 
-    await prisma.productModifierGroup.create({
-      data: {
-        tenantId: a.tenantId,
-        branchId: a.branchId,
-        productId: a.productId,
-        modifierGroupId: a.modifierGroupId,
-        sortOrder: 1,
-      },
-    });
+    await fixture.runInTenant(a.tenantId, () =>
+      prisma.productModifierGroup.create({
+        data: {
+          tenantId: a.tenantId,
+          branchId: a.branchId,
+          productId: a.productId,
+          modifierGroupId: a.modifierGroupId,
+          sortOrder: 1,
+        },
+      }),
+    );
 
     // Reescrever só o escopo da linha de junção deixaria a FK apontando para um
     // produto que não existe naquele tenant.
     await expect(
-      prisma.productModifierGroup.updateMany({
-        where: { productId: a.productId },
-        data: { tenantId: b.tenantId, branchId: b.branchId },
-      }),
-    ).rejects.toThrow();
+      client.query(
+        `UPDATE "ProductModifierGroup"
+         SET "tenantId" = $1, "branchId" = $2
+         WHERE "productId" = $3`,
+        [b.tenantId, b.branchId, a.productId],
+      ),
+    ).rejects.toMatchObject({
+      code: '23503',
+      constraint: expect.stringMatching(
+        /^ProductModifierGroup_tenantId_branchId_(?:productId|modifierGroupId)_fkey$/,
+      ),
+    });
   });
 });
 
-async function seedRestaurant(prisma: PrismaService) {
+async function seedRestaurant(
+  fixture: TenantIntegrationHarness,
+  prisma: PrismaService,
+) {
   const tenantId = randomUUID();
   const branchId = randomUUID();
   const productId = randomUUID();
   const modifierGroupId = randomUUID();
 
-  await prisma.tenant.create({
+  await fixture.createTenant(prisma, {
     data: { id: tenantId, name: 'Restaurante', slug: `pmg-${randomUUID()}` },
   });
-  await prisma.branch.create({
-    // `Branch.slug` é único POR TENANT, não globalmente: dois restaurantes
-    // podem legitimamente ter a mesma filial "centro".
-    data: { id: branchId, tenantId, name: 'Centro', slug: 'centro' },
-  });
-  await prisma.product.create({
-    data: {
-      id: productId,
-      tenantId,
-      branchId,
-      name: 'Hamburguer',
-      priceCents: 2_290,
-    },
-  });
-  await prisma.modifierGroup.create({
-    data: {
-      id: modifierGroupId,
-      tenantId,
-      branchId,
-      name: 'Ponto da carne',
-    },
+  await fixture.runInTenant(tenantId, async () => {
+    await prisma.branch.create({
+      // `Branch.slug` é único POR TENANT, não globalmente: dois restaurantes
+      // podem legitimamente ter a mesma filial "centro".
+      data: { id: branchId, tenantId, name: 'Centro', slug: 'centro' },
+    });
+    await prisma.product.create({
+      data: {
+        id: productId,
+        tenantId,
+        branchId,
+        name: 'Hamburguer',
+        priceCents: 2_290,
+      },
+    });
+    await prisma.modifierGroup.create({
+      data: {
+        id: modifierGroupId,
+        tenantId,
+        branchId,
+        name: 'Ponto da carne',
+      },
+    });
   });
 
   return { tenantId, branchId, productId, modifierGroupId };

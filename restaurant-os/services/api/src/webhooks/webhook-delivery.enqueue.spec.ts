@@ -9,6 +9,7 @@ function serviceFixture(input: {
   }>;
   counts: number[];
   created?: number;
+  config?: Record<string, unknown>;
 }) {
   const count = jest.fn();
   for (const value of input.counts) count.mockResolvedValueOnce(value);
@@ -40,9 +41,16 @@ function serviceFixture(input: {
   const service = new WebhookDeliveryService(
     prisma as never,
     {
-      get: jest.fn((key: string, fallback: unknown) =>
-        key === 'WEBHOOKS_ENABLED' ? 'true' : fallback,
-      ),
+      get: jest.fn((key: string, fallback: unknown) => {
+        const values: Record<string, unknown> = {
+          NODE_ENV: 'test',
+          WEBHOOKS_ENABLED: 'true',
+          INTEGRATION_WRITES_ENABLED: 'true',
+          INTEGRATION_SYNC_ENABLED: 'true',
+          ...input.config,
+        };
+        return values[key] ?? fallback;
+      }),
     } as never,
     {} as never,
     {} as never,
@@ -63,6 +71,21 @@ const event = {
 };
 
 describe('WebhookDeliveryService enqueue recovery', () => {
+  it('nao consulta nem materializa fan-out no beta mesmo com WEBHOOKS_ENABLED cru', async () => {
+    const fixture = serviceFixture({
+      subscriptions: [],
+      counts: [],
+      config: { NODE_ENV: 'production' },
+    });
+
+    await expect(fixture.service.enqueue(event)).resolves.toEqual({
+      scheduled: 0,
+      disabled: true,
+    });
+    expect(fixture.prisma.webhookSubscription.findMany).not.toHaveBeenCalled();
+    expect(fixture.usage.reserveForCurrentPeriod).not.toHaveBeenCalled();
+  });
+
   it('materializa fan-out uma vez e finaliza o total durável', async () => {
     const fixture = serviceFixture({
       subscriptions: [

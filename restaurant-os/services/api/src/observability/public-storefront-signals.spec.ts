@@ -47,6 +47,12 @@ describe('sinais do link publico', () => {
       'restaurant_os_public_order_tickets_total{outcome="created"} 0',
     );
     expect(output).toContain(
+      'restaurant_os_public_order_tickets_total{outcome="accepted"} 0',
+    );
+    expect(output).toContain(
+      'restaurant_os_public_order_tickets_total{outcome="cancelled"} 0',
+    );
+    expect(output).toContain(
       'restaurant_os_public_order_tickets_total{outcome="refused"} 0',
     );
     expect(output).toContain(
@@ -63,6 +69,8 @@ describe('sinais do link publico', () => {
 
     signals.ticketCreated();
     signals.ticketCreated();
+    signals.ticketAccepted();
+    signals.ticketCancelledByCustomer();
     signals.ticketRejectedByOperator();
     signals.orderRefusedByCap(loja, 'hourly_cap');
     signals.orderRefusedByCap(loja, 'hourly_cap');
@@ -71,6 +79,12 @@ describe('sinais do link publico', () => {
     const output = metrics.renderPrometheus();
     expect(output).toContain(
       'restaurant_os_public_order_tickets_total{outcome="created"} 2',
+    );
+    expect(output).toContain(
+      'restaurant_os_public_order_tickets_total{outcome="accepted"} 1',
+    );
+    expect(output).toContain(
+      'restaurant_os_public_order_tickets_total{outcome="cancelled"} 1',
     );
     expect(output).toContain(
       'restaurant_os_public_order_tickets_total{outcome="rejected"} 1',

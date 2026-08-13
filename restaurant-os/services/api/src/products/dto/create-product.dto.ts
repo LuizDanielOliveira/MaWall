@@ -1,10 +1,12 @@
 import { ProductType } from '@prisma/client';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
   IsBoolean,
   IsEnum,
   IsInt,
   IsOptional,
   IsString,
+  Max,
   Min,
   MinLength,
 } from 'class-validator';
@@ -40,11 +42,13 @@ export class CreateProductDto {
 
   @IsInt()
   @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
   priceCents!: number;
 
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
   costCents?: number;
 
   @IsOptional()

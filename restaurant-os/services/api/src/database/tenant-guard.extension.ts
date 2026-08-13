@@ -1,8 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { TenantContextService } from './tenant-context.service';
+import type { TenantGuardMode } from './tenant-guard.policy';
+export {
+  InvalidTenantGuardModeError,
+  resolveTenantGuardMode,
+} from './tenant-guard.policy';
+export type { TenantGuardMode } from './tenant-guard.policy';
 
 /**
  * S1 fase 2 — enforcement de isolamento de tenant em RUNTIME, por construção.
@@ -14,7 +21,8 @@ import type { TenantContextService } from './tenant-context.service';
  * - CONTRADIÇÃO é bloqueada: query com tenantId explícito ≠ tenant autenticado,
  *   ou linha retornada pertencendo a outro tenant.
  * - ESCRITA (update/delete/upsert/updateMany/deleteMany) passa por pre-flight:
- *   uma sonda no client base pergunta ANTES do efeito se o alvo cruza tenant.
+ *   uma sonda na mesma conexão/tx pergunta ANTES do efeito se o alvo cruza
+ *   tenant.
  *   Em enforce a violação lança sem tocar o banco; em modo estrito o where das
  *   escritas de conjunto ainda é reescopado por construção, como rede.
  * - MODELO GLOBAL no topo com include/select tem o RESULTADO varrido: filho
@@ -24,8 +32,6 @@ import type { TenantContextService } from './tenant-context.service';
  * - SQL bruto também é interceptado: `TenantScope` precisa aparecer como valor
  *   parametrizado e trabalho global precisa de `SystemScope` auditado.
  */
-
-export type TenantGuardMode = 'off' | 'log' | 'enforce';
 
 /**
  * - `args`: contradição explícita nos argumentos (tenantId ≠ contexto).
@@ -44,11 +50,12 @@ export type TenantGuardViolationKind =
  * MetricsService aqui acoplaria a camada de dados a de observabilidade e
  * quebraria esses caminhos. O MetricsService LE daqui no render.
  *
- * Em produção o boot aceita somente `enforce`. O contador permanece necessário
- * para alertar cada bloqueio e, em staging/local `log`, medir violações antes
- * de habilitar o modo estrito sem depender de alguém ler logs avulsos.
+ * Em produção o boot aceita somente `canary` ou `enforce`. O contador permanece
+ * necessário para alertar cada bloqueio e, no controle `observe` do canário ou
+ * em staging/local `log`, medir violações sem depender de logs avulsos.
  */
 const violationCounters = new Map<string, number>();
+const actionCounters = new Map<string, number>();
 
 /** Limite de cardinalidade: modelo x operacao x tipo e finito e conhecido. */
 const MAX_VIOLATION_SERIES = 512;
@@ -92,6 +99,21 @@ export function readTenantGuardViolations(): Array<{
 /** Apenas para specs: zera o acumulado entre casos. */
 export function resetTenantGuardViolations() {
   violationCounters.clear();
+  actionCounters.clear();
+}
+
+export function recordTenantGuardAction(action: 'observe' | 'enforce') {
+  actionCounters.set(action, (actionCounters.get(action) ?? 0) + 1);
+}
+
+export function readTenantGuardActions(): Array<{
+  action: 'observe' | 'enforce';
+  count: number;
+}> {
+  return (['observe', 'enforce'] as const).map((action) => ({
+    action,
+    count: actionCounters.get(action) ?? 0,
+  }));
 }
 
 /**
@@ -182,36 +204,6 @@ export class InheritedTenantScopeError extends Error {
     );
     this.name = 'InheritedTenantScopeError';
   }
-}
-
-export class InvalidTenantGuardModeError extends Error {
-  constructor(readonly configured: string | undefined) {
-    super(
-      'TENANT_GUARD_MODE_INVALID_FOR_PRODUCTION: producao exige ' +
-        'TENANT_GUARD_MODE=enforce.',
-    );
-    this.name = 'InvalidTenantGuardModeError';
-  }
-}
-
-export function resolveTenantGuardMode(
-  configured: string | undefined,
-  nodeEnvironment: string | undefined,
-): TenantGuardMode {
-  if (nodeEnvironment === 'production') {
-    if (configured !== 'enforce') {
-      throw new InvalidTenantGuardModeError(configured);
-    }
-    return 'enforce';
-  }
-  if (
-    configured === 'off' ||
-    configured === 'log' ||
-    configured === 'enforce'
-  ) {
-    return configured;
-  }
-  return 'enforce';
 }
 
 /** Modelos tenant-scoped, da mesma fonte de verdade do gate AST. */
@@ -451,7 +443,8 @@ const RAW_SQL_OPERATIONS = new Set([
 ]);
 
 /**
- * Sondas pré-efeito, executadas no client BASE (sem o guard — não recursam).
+ * Sondas pré-efeito, executadas no client base ou na transação corrente.
+ * Capability privada impede recursão quando o tx também carrega o guard.
  * Falha de sonda NUNCA derruba a query: devolve "não sei" e o guard cai no
  * comportamento antigo (checagem de resultado), que continua como rede.
  */
@@ -473,6 +466,30 @@ export type TenantGuardProbes = {
   ) => Promise<boolean>;
 };
 
+/**
+ * Capability privada das sondas. Quando o client resolvido e um
+ * `TransactionClient` que ja carrega esta extensao, a leitura da sonda volta a
+ * passar pelo hook. Ela precisa executar uma unica vez, sem reaplicar o guard
+ * sobre uma consulta que o proprio guard acabou de construir.
+ *
+ * O token e a funcao que o instala nao sao exportados: call sites da aplicacao
+ * nao conseguem desligar o guard. O contexto dura somente durante a Promise da
+ * leitura interna e nao alcanca a query original do consumidor.
+ */
+const INTERNAL_PROBE_CAPABILITY = Symbol('tenant-guard-internal-probe');
+const internalProbeContext = new AsyncLocalStorage<symbol>();
+
+function runInternalProbe<TResult>(
+  operation: () => Promise<TResult>,
+): Promise<TResult> {
+  // PrismaPromise e lazy: retornar o thenable diretamente encerraria o `run`
+  // antes da assimilacao de `.then`, e a sonda reentraria no guard sem token.
+  return internalProbeContext.run(
+    INTERNAL_PROBE_CAPABILITY,
+    async () => await operation(),
+  );
+}
+
 /** Hooks standalone (unit specs) rodam sem client: sondas inertes. */
 const INERT_PROBES: TenantGuardProbes = {
   readRowTenant: () => Promise.resolve(null),
@@ -485,15 +502,20 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Constrói as sondas sobre o client recebido pelo `Prisma.defineExtension` —
- * o client ANTERIOR a esta extensão, logo fora do guard e sem recursão.
+ * Resolve o client no instante da leitura. Fora de transação ele é o client
+ * base; dentro de callback interativo é o próprio transaction client, para
+ * enxergar pais ainda não commitados sem trocar de conexão.
  */
-export function createPrismaClientProbes(client: unknown): TenantGuardProbes {
+export function createPrismaClientProbes(
+  resolveClient: () => unknown,
+): TenantGuardProbes {
   const delegateFor = (model: string) => {
     // Regra do Prisma Client: propriedade = nome do modelo com a primeira
     // letra minúscula. Delegate ausente => sonda indisponível, nunca erro.
     const property = model.charAt(0).toLowerCase() + model.slice(1);
-    const delegate = (client as Record<string, unknown>)[property];
+    const client = resolveClient();
+    if (!isPlainObject(client)) return undefined;
+    const delegate = client[property];
     return isPlainObject(delegate)
       ? (delegate as Record<string, (args: unknown) => Promise<unknown>>)
       : undefined;
@@ -504,10 +526,12 @@ export function createPrismaClientProbes(client: unknown): TenantGuardProbes {
       const delegate = delegateFor(model);
       if (typeof delegate?.findUnique !== 'function') return null;
       try {
-        const row = (await delegate.findUnique({
-          where,
-          select: { tenantId: true },
-        })) as { tenantId?: unknown } | null;
+        const row = (await runInternalProbe(() =>
+          delegate.findUnique({
+            where,
+            select: { tenantId: true },
+          }),
+        )) as { tenantId?: unknown } | null;
         return typeof row?.tenantId === 'string' ? row.tenantId : null;
       } catch {
         return null;
@@ -517,12 +541,14 @@ export function createPrismaClientProbes(client: unknown): TenantGuardProbes {
       const delegate = delegateFor(model);
       if (typeof delegate?.findFirst !== 'function') return false;
       try {
-        const row = await delegate.findFirst({
-          where: {
-            AND: [isPlainObject(where) ? where : {}, { NOT: { tenantId } }],
-          },
-          select: { tenantId: true },
-        });
+        const row = await runInternalProbe(() =>
+          delegate.findFirst({
+            where: {
+              AND: [isPlainObject(where) ? where : {}, { NOT: { tenantId } }],
+            },
+            select: { tenantId: true },
+          }),
+        );
         return row !== null && row !== undefined;
       } catch {
         return false;
@@ -544,10 +570,12 @@ export function createPrismaClientProbes(client: unknown): TenantGuardProbes {
         const delegate = delegateFor(edge.target);
         if (typeof delegate?.findFirst !== 'function') return false;
         try {
-          const parent = await delegate.findFirst({
-            where: { id: foreignId, tenantId },
-            select: { id: true },
-          });
+          const parent = await runInternalProbe(() =>
+            delegate.findFirst({
+              where: { id: foreignId, tenantId },
+              select: { id: true },
+            }),
+          );
           if (!parent) return false;
         } catch {
           return false;
@@ -635,11 +663,12 @@ export function withInheritedTenantScopedUniqueWhere(
 ): unknown {
   const record = isPlainObject(args) ? { ...args } : {};
   const where = isPlainObject(record.where) ? record.where : {};
-  const existingAnd = Array.isArray(where.AND)
-    ? where.AND
-    : where.AND === undefined
+  const andValue: unknown = where.AND;
+  const existingAnd: unknown[] = Array.isArray(andValue)
+    ? (andValue as unknown[])
+    : andValue === undefined
       ? []
-      : [where.AND];
+      : [andValue];
   return {
     ...record,
     where: {
@@ -671,7 +700,10 @@ function rawSqlStatement(
     };
   }
 
-  const candidate = Array.isArray(args) && args.length === 1 ? args[0] : args;
+  const rawArgs: unknown[] | null = Array.isArray(args)
+    ? (args as unknown[])
+    : null;
+  const candidate: unknown = rawArgs?.length === 1 ? rawArgs[0] : args;
   if (isPlainObject(candidate)) {
     const strings = candidate.strings;
     const values = candidate.values;
@@ -679,8 +711,8 @@ function rawSqlStatement(
       return interleaveRawSql(strings, values);
     }
   }
-  if (Array.isArray(args) && Array.isArray(args[0])) {
-    return interleaveRawSql(args[0], args.slice(1));
+  if (rawArgs && Array.isArray(rawArgs[0])) {
+    return interleaveRawSql(rawArgs[0] as unknown[], rawArgs.slice(1));
   }
   return null;
 }
@@ -817,8 +849,10 @@ export type TenantGuardOptions = {
   scopedModels: Set<string>;
   inheritedScopes?: InheritedTenantScopes;
   logger?: Pick<Logger, 'error' | 'warn'>;
-  /** Sondas pré-efeito; a extensão real injeta as do client base. */
+  /** Sondas pré-efeito; a extensão real injeta as do client/tx corrente. */
   probes?: TenantGuardProbes;
+  /** Resolve o tx corrente somente para as sondas internas do guard. */
+  probeClient?: () => unknown;
 };
 
 /** Exportado para os specs exercitarem o hook sem um PrismaClient real. */
@@ -843,13 +877,14 @@ export function createTenantGuardHook(options: TenantGuardOptions) {
     // primeiro nao serve para isso: e compartilhado, tem teto de series e sob
     // concorrencia atribui a violacao a quem nao a causou.
     tenantContext.recordIsolationViolation();
+    const action = tenantContext.shouldEnforce() ? 'enforce' : 'observe';
+    recordTenantGuardAction(action);
 
-    // `enforce` global vale para todo mundo; `strictIsolation` vale so para a
-    // requisicao que pediu. A superficie publica anonima resolve o tenant a
-    // partir de entrada do visitante — justamente o vetor que este guard
-    // existe para pegar — entao ela nao herda a tolerancia que existe por
-    // causa da divida das rotas autenticadas.
-    if (mode === 'enforce' || tenantContext.current()?.strictIsolation) {
+    // `enforce` global vale para todo mundo; em `canary`, somente a selecao
+    // imutavel calculada pela policy decide. A superficie publica anonima e
+    // sempre forçada a `enforce` pela propria policy, nunca por override do
+    // caller.
+    if (mode === 'enforce' || action === 'enforce') {
       throw new TenantIsolationViolationError(model, operation, kind);
     }
     logger.error(
@@ -866,9 +901,16 @@ export function createTenantGuardHook(options: TenantGuardOptions) {
   const probes = options.probes ?? INERT_PROBES;
 
   const guard = async ({ model, operation, args, query }: QueryHookArgs) => {
+    // Somente `runInternalProbe`, fechado neste modulo, instala este token. A
+    // sonda ja foi tenant-scoped pelo guard chamador e precisa chegar ao mesmo
+    // tx sem recursar pela extensao. A query original nunca herda o contexto.
+    if (internalProbeContext.getStore() === INTERNAL_PROBE_CAPABILITY) {
+      return query(args);
+    }
+
     // Fora de produção, `off` é um desligamento real e explícito. Produção
-    // nunca alcança este ramo: `resolveTenantGuardMode` rejeita qualquer valor
-    // diferente de `enforce` durante o boot.
+    // nunca alcança este ramo: `resolveTenantGuardMode` aceita apenas `canary`
+    // ou `enforce` durante o boot de produção.
     if (mode === 'off') return query(args);
 
     const context = tenantContext.current();
@@ -1125,14 +1167,16 @@ export function createTenantGuardHook(options: TenantGuardOptions) {
 }
 
 export function createTenantGuardExtension(options: TenantGuardOptions) {
-  // Forma funcional de propósito: ela entrega o client BASE (anterior a esta
-  // extensão), que é onde as sondas pré-efeito precisam rodar para não
-  // recursarem pelo próprio guard.
+  // A forma funcional entrega o client base como fallback. Em callback
+  // interativo `probeClient` resolve o transaction client corrente; a
+  // capability privada acima impede recursão pelo próprio guard.
   return Prisma.defineExtension((client) => {
     const guard = createTenantGuardHook({
       ...options,
       inheritedScopes: options.inheritedScopes ?? loadInheritedTenantScopes(),
-      probes: options.probes ?? createPrismaClientProbes(client),
+      probes:
+        options.probes ??
+        createPrismaClientProbes(options.probeClient ?? (() => client)),
     });
     return client.$extends({
       name: 'tenant-guard',

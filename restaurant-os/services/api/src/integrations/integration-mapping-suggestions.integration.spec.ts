@@ -7,6 +7,11 @@ import {
   IntegrationMode,
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { IntegrationReconciliationService } from './integration-reconciliation.service';
 
 describe('integration exact mapping suggestions', () => {
@@ -17,6 +22,12 @@ describe('integration exact mapping suggestions', () => {
   let publicId: string;
   let productId: string;
   let issueId: string;
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const connectionString = process.env.DATABASE_URL;
@@ -28,7 +39,7 @@ describe('integration exact mapping suggestions', () => {
     ) {
       throw new Error('Disposable test database context is required');
     }
-    prisma = new PrismaService(configService(connectionString));
+    prisma = fixture.createPrisma(configService(connectionString));
     await prisma.onModuleInit();
   });
 
@@ -39,165 +50,172 @@ describe('integration exact mapping suggestions', () => {
     publicId = randomUUID();
     productId = randomUUID();
     issueId = randomUUID();
-    await prisma.tenant.create({
+    await fixture.createTenant(prisma, {
       data: {
         id: tenantId,
         name: 'Mapping suggestion tenant',
         slug: `mapping-suggestion-${randomUUID()}`,
       },
     });
-    await prisma.branch.create({
-      data: {
-        id: branchId,
-        tenantId,
-        name: 'Principal',
-        slug: `principal-${randomUUID()}`,
-      },
-    });
-    await prisma.product.create({
-      data: {
-        id: productId,
-        tenantId,
-        branchId,
-        sku: 'SKU-EXACT-1',
-        name: 'Produto exato',
-        priceCents: 1_500,
-      },
-    });
-    await prisma.integrationConnection.create({
-      data: {
-        id: connectionId,
-        publicId,
-        tenantId,
-        branchId,
-        provider: 'fixture-br-pos',
-        displayName: 'Fixture',
-        mode: IntegrationMode.SHADOW_READ_ONLY,
-        status: IntegrationConnectionStatus.ACTIVE,
-        config: {},
-      },
-    });
-    await prisma.integrationExternalRecord.create({
-      data: {
-        tenantId,
-        branchId,
-        connectionId,
-        sourceStream: 'products',
-        entityType: IntegrationEntityType.PRODUCT,
-        externalId: 'external-product-1',
-        operation: 'UPSERT',
-        schemaVersion: 1,
-        payload: {
-          name: 'Produto exato',
+    await tenantFixture.runInTenant(async () => {
+      await prisma.branch.create({
+        data: {
+          id: branchId,
+          tenantId,
+          name: 'Principal',
+          slug: `principal-${randomUUID()}`,
+        },
+      });
+      await prisma.product.create({
+        data: {
+          id: productId,
+          tenantId,
+          branchId,
           sku: 'SKU-EXACT-1',
+          name: 'Produto exato',
           priceCents: 1_500,
         },
-        checksum: 'a'.repeat(64),
-        sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
-        committedAt: new Date('2026-07-14T12:00:01.000Z'),
-      },
-    });
-    await prisma.integrationReconciliationIssue.create({
-      data: {
-        id: issueId,
-        tenantId,
-        branchId,
-        connectionId,
-        executionRevision: 1,
-        issueKey: 'mapping-missing:product:external-product-1',
-        issueType: 'MAPPING_MISSING',
-        severity: 'WARNING',
-        entityType: IntegrationEntityType.PRODUCT,
-        externalId: 'external-product-1',
-        expected: {
-          localEntityType: 'Product',
-          sourceChecksum: 'a'.repeat(64),
+      });
+      await prisma.integrationConnection.create({
+        data: {
+          id: connectionId,
+          publicId,
+          tenantId,
+          branchId,
+          provider: 'fixture-br-pos',
+          displayName: 'Fixture',
+          mode: IntegrationMode.SHADOW_READ_ONLY,
+          status: IntegrationConnectionStatus.ACTIVE,
+          config: {},
         },
-      },
+      });
+      await prisma.integrationExternalRecord.create({
+        data: {
+          tenantId,
+          branchId,
+          connectionId,
+          sourceStream: 'products',
+          entityType: IntegrationEntityType.PRODUCT,
+          externalId: 'external-product-1',
+          operation: 'UPSERT',
+          schemaVersion: 1,
+          payload: {
+            name: 'Produto exato',
+            sku: 'SKU-EXACT-1',
+            priceCents: 1_500,
+          },
+          checksum: 'a'.repeat(64),
+          sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
+          committedAt: new Date('2026-07-14T12:00:01.000Z'),
+        },
+      });
+      await prisma.integrationReconciliationIssue.create({
+        data: {
+          id: issueId,
+          tenantId,
+          branchId,
+          connectionId,
+          executionRevision: 1,
+          issueKey: 'mapping-missing:product:external-product-1',
+          issueType: 'MAPPING_MISSING',
+          severity: 'WARNING',
+          entityType: IntegrationEntityType.PRODUCT,
+          externalId: 'external-product-1',
+          expected: {
+            localEntityType: 'Product',
+            sourceChecksum: 'a'.repeat(64),
+          },
+        },
+      });
     });
   });
 
   afterEach(async () => {
-    await prisma.auditLog.deleteMany({ where: { tenantId } });
-    await prisma.integrationConnection.deleteMany({ where: { tenantId } });
-    await prisma.branch.deleteMany({ where: { tenantId } });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    await tenantFixture.runInTenant(async () => {
+      await prisma.auditLog.deleteMany({ where: { tenantId } });
+      await prisma.integrationConnection.deleteMany({ where: { tenantId } });
+      await prisma.branch.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    });
   });
 
   afterAll(async () => {
     if (prisma) await prisma.onModuleDestroy();
   });
 
-  it('recomputes and applies an exact SKU match atomically with audit', async () => {
-    const service = subject();
-    const suggestions = await service.mappingSuggestions(
-      tenantId,
-      branchId,
-      connectionId,
-    );
-    expect(suggestions).toEqual([
-      expect.objectContaining({
-        issueId,
-        entityType: 'PRODUCT',
-        localEntityType: 'Product',
+  ti(
+    'recomputes and applies an exact SKU match atomically with audit',
+    async () => {
+      const service = subject();
+      const suggestions = await service.mappingSuggestions(
+        tenantId,
+        branchId,
+        connectionId,
+      );
+      expect(suggestions).toEqual([
+        expect.objectContaining({
+          issueId,
+          entityType: 'PRODUCT',
+          localEntityType: 'Product',
+          localEntityId: productId,
+          strategy: 'EXACT_SKU',
+          confidence: 1,
+        }),
+      ]);
+
+      const result = await service.applyMappingSuggestions({
+        tenantId,
+        branchId,
+        connectionId,
+        publicId,
+        suggestionIds: suggestions.map(({ id }) => id),
+        confirm: publicId,
+        actorId: 'operator-1',
+        reason: 'Aplicar correspondencia exata de SKU revisada.',
+      });
+
+      expect(result).toMatchObject({
+        applied: 1,
+        assessment: { reconciled: 1, drifted: 0 },
+      });
+      await expect(
+        prisma.integrationMapping.findFirstOrThrow({
+          where: { connectionId, archivedAt: null },
+        }),
+      ).resolves.toMatchObject({
+        externalId: 'external-product-1',
         localEntityId: productId,
-        strategy: 'EXACT_SKU',
-        confidence: 1,
-      }),
-    ]);
+      });
+      await expect(
+        prisma.auditLog.findFirstOrThrow({
+          where: {
+            tenantId,
+            entityId: connectionId,
+            action: 'integration.mapping.bulk_resolved',
+          },
+        }),
+      ).resolves.toMatchObject({ userId: 'operator-1' });
 
-    const result = await service.applyMappingSuggestions({
-      tenantId,
-      branchId,
-      connectionId,
-      publicId,
-      suggestionIds: suggestions.map(({ id }) => id),
-      confirm: publicId,
-      actorId: 'operator-1',
-      reason: 'Aplicar correspondencia exata de SKU revisada.',
-    });
+      await prisma.product.update({
+        where: { id: productId },
+        data: { priceCents: 1_999 },
+      });
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({ reconciled: 0, drifted: 1 });
+      await expect(
+        prisma.integrationReconciliationIssue.findFirstOrThrow({
+          where: {
+            connectionId,
+            issueType: 'LOCAL_VALUE_DRIFT',
+            status: 'OPEN',
+          },
+        }),
+      ).resolves.toMatchObject({ externalId: 'external-product-1' });
+    },
+  );
 
-    expect(result).toMatchObject({
-      applied: 1,
-      assessment: { reconciled: 1, drifted: 0 },
-    });
-    await expect(
-      prisma.integrationMapping.findFirstOrThrow({
-        where: { connectionId, archivedAt: null },
-      }),
-    ).resolves.toMatchObject({
-      externalId: 'external-product-1',
-      localEntityId: productId,
-    });
-    await expect(
-      prisma.auditLog.findFirstOrThrow({
-        where: {
-          tenantId,
-          entityId: connectionId,
-          action: 'integration.mapping.bulk_resolved',
-        },
-      }),
-    ).resolves.toMatchObject({ userId: 'operator-1' });
-
-    await prisma.product.update({
-      where: { id: productId },
-      data: { priceCents: 1_999 },
-    });
-    await expect(
-      service.reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({ reconciled: 0, drifted: 1 });
-    await expect(
-      prisma.integrationReconciliationIssue.findFirstOrThrow({
-        where: {
-          connectionId,
-          issueType: 'LOCAL_VALUE_DRIFT',
-          status: 'OPEN',
-        },
-      }),
-    ).resolves.toMatchObject({ externalId: 'external-product-1' });
-  });
-
-  it('does not suggest an ambiguous SKU', async () => {
+  ti('does not suggest an ambiguous SKU', async () => {
     await prisma.product.create({
       data: {
         tenantId,
@@ -212,132 +230,141 @@ describe('integration exact mapping suggestions', () => {
     ).resolves.toEqual([]);
   });
 
-  it('does not offer two external identities for the same exact local target', async () => {
-    await prisma.integrationExternalRecord.create({
-      data: {
-        tenantId,
-        branchId,
-        connectionId,
-        sourceStream: 'products',
-        entityType: IntegrationEntityType.PRODUCT,
-        externalId: 'external-product-2',
-        operation: 'UPSERT',
-        schemaVersion: 1,
-        payload: {
-          name: 'Produto exato duplicado na fonte',
-          sku: 'SKU-EXACT-1',
-          priceCents: 1_500,
-        },
-        checksum: 'b'.repeat(64),
-        sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
-        committedAt: new Date('2026-07-14T12:00:02.000Z'),
-      },
-    });
-    await prisma.integrationReconciliationIssue.create({
-      data: {
-        tenantId,
-        branchId,
-        connectionId,
-        executionRevision: 1,
-        issueKey: 'mapping-missing:product:external-product-2',
-        issueType: 'MAPPING_MISSING',
-        severity: 'WARNING',
-        entityType: IntegrationEntityType.PRODUCT,
-        externalId: 'external-product-2',
-        expected: {
-          localEntityType: 'Product',
-          sourceChecksum: 'b'.repeat(64),
-        },
-      },
-    });
-
-    await expect(
-      subject().mappingSuggestions(tenantId, branchId, connectionId),
-    ).resolves.toEqual([]);
-  });
-
-  it('rejects a stale suggestion when the local target changes after review', async () => {
-    const service = subject();
-    const suggestions = await service.mappingSuggestions(
-      tenantId,
-      branchId,
-      connectionId,
-    );
-    await prisma.product.update({
-      where: { id: productId },
-      data: { name: 'Produto alterado apos a revisao' },
-    });
-
-    await expect(
-      service.applyMappingSuggestions({
-        tenantId,
-        branchId,
-        connectionId,
-        publicId,
-        suggestionIds: suggestions.map(({ id }) => id),
-        confirm: publicId,
-        actorId: 'operator-1',
-        reason: 'Revisao que ficou obsoleta antes da aplicacao.',
-      }),
-    ).rejects.toBeInstanceOf(ConflictException);
-    await expect(
-      prisma.integrationMapping.count({ where: { connectionId } }),
-    ).resolves.toBe(0);
-    await expect(
-      prisma.auditLog.count({
-        where: {
+  ti(
+    'does not offer two external identities for the same exact local target',
+    async () => {
+      await prisma.integrationExternalRecord.create({
+        data: {
           tenantId,
-          action: 'integration.mapping.bulk_resolved',
+          branchId,
+          connectionId,
+          sourceStream: 'products',
+          entityType: IntegrationEntityType.PRODUCT,
+          externalId: 'external-product-2',
+          operation: 'UPSERT',
+          schemaVersion: 1,
+          payload: {
+            name: 'Produto exato duplicado na fonte',
+            sku: 'SKU-EXACT-1',
+            priceCents: 1_500,
+          },
+          checksum: 'b'.repeat(64),
+          sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
+          committedAt: new Date('2026-07-14T12:00:02.000Z'),
         },
-      }),
-    ).resolves.toBe(0);
-    await expect(
-      prisma.integrationReconciliationIssue.findUniqueOrThrow({
-        where: { id: issueId },
-      }),
-    ).resolves.toMatchObject({ status: 'OPEN' });
-  });
+      });
+      await prisma.integrationReconciliationIssue.create({
+        data: {
+          tenantId,
+          branchId,
+          connectionId,
+          executionRevision: 1,
+          issueKey: 'mapping-missing:product:external-product-2',
+          issueType: 'MAPPING_MISSING',
+          severity: 'WARNING',
+          entityType: IntegrationEntityType.PRODUCT,
+          externalId: 'external-product-2',
+          expected: {
+            localEntityType: 'Product',
+            sourceChecksum: 'b'.repeat(64),
+          },
+        },
+      });
 
-  it('rolls the mapping, issue and audit back when post-apply reconciliation fails', async () => {
-    const service = subject();
-    const suggestions = await service.mappingSuggestions(
-      tenantId,
-      branchId,
-      connectionId,
-    );
-    jest
-      .spyOn(service, 'reconcile')
-      .mockRejectedValueOnce(new Error('forced reconciliation failure'));
+      await expect(
+        subject().mappingSuggestions(tenantId, branchId, connectionId),
+      ).resolves.toEqual([]);
+    },
+  );
 
-    await expect(
-      service.applyMappingSuggestions({
+  ti(
+    'rejects a stale suggestion when the local target changes after review',
+    async () => {
+      const service = subject();
+      const suggestions = await service.mappingSuggestions(
         tenantId,
         branchId,
         connectionId,
-        publicId,
-        suggestionIds: suggestions.map(({ id }) => id),
-        confirm: publicId,
-        actorId: 'operator-1',
-        reason: 'Validar rollback integral do lote de mapeamento.',
-      }),
-    ).rejects.toThrow('forced reconciliation failure');
-    await expect(
-      prisma.integrationMapping.count({ where: { connectionId } }),
-    ).resolves.toBe(0);
-    await expect(
-      prisma.auditLog.count({
-        where: {
+      );
+      await prisma.product.update({
+        where: { id: productId },
+        data: { name: 'Produto alterado apos a revisao' },
+      });
+
+      await expect(
+        service.applyMappingSuggestions({
           tenantId,
-          action: 'integration.mapping.bulk_resolved',
-        },
-      }),
-    ).resolves.toBe(0);
-    await expect(
-      prisma.integrationReconciliationIssue.findUniqueOrThrow({
-        where: { id: issueId },
-      }),
-    ).resolves.toMatchObject({ status: 'OPEN', resolvedAt: null });
-  });
+          branchId,
+          connectionId,
+          publicId,
+          suggestionIds: suggestions.map(({ id }) => id),
+          confirm: publicId,
+          actorId: 'operator-1',
+          reason: 'Revisao que ficou obsoleta antes da aplicacao.',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      await expect(
+        prisma.integrationMapping.count({ where: { connectionId } }),
+      ).resolves.toBe(0);
+      await expect(
+        prisma.auditLog.count({
+          where: {
+            tenantId,
+            action: 'integration.mapping.bulk_resolved',
+          },
+        }),
+      ).resolves.toBe(0);
+      await expect(
+        prisma.integrationReconciliationIssue.findUniqueOrThrow({
+          where: { id: issueId },
+        }),
+      ).resolves.toMatchObject({ status: 'OPEN' });
+    },
+  );
+
+  ti(
+    'rolls the mapping, issue and audit back when post-apply reconciliation fails',
+    async () => {
+      const service = subject();
+      const suggestions = await service.mappingSuggestions(
+        tenantId,
+        branchId,
+        connectionId,
+      );
+      jest
+        .spyOn(service, 'reconcile')
+        .mockRejectedValueOnce(new Error('forced reconciliation failure'));
+
+      await expect(
+        service.applyMappingSuggestions({
+          tenantId,
+          branchId,
+          connectionId,
+          publicId,
+          suggestionIds: suggestions.map(({ id }) => id),
+          confirm: publicId,
+          actorId: 'operator-1',
+          reason: 'Validar rollback integral do lote de mapeamento.',
+        }),
+      ).rejects.toThrow('forced reconciliation failure');
+      await expect(
+        prisma.integrationMapping.count({ where: { connectionId } }),
+      ).resolves.toBe(0);
+      await expect(
+        prisma.auditLog.count({
+          where: {
+            tenantId,
+            action: 'integration.mapping.bulk_resolved',
+          },
+        }),
+      ).resolves.toBe(0);
+      await expect(
+        prisma.integrationReconciliationIssue.findUniqueOrThrow({
+          where: { id: issueId },
+        }),
+      ).resolves.toMatchObject({ status: 'OPEN', resolvedAt: null });
+    },
+  );
 
   function subject() {
     return new IntegrationReconciliationService(prisma, {

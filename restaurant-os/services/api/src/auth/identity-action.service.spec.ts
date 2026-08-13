@@ -7,14 +7,29 @@ describe('IdentityActionService', () => {
   function setup(config: Record<string, unknown> = {}) {
     type UpdateManyArgs = {
       where: {
-        userId: string;
-        type: AccountActionTokenType;
+        userId?: string;
+        id?: string;
+        type?: AccountActionTokenType;
         consumedAt: null;
         revokedAt: null;
       };
-      data: { revokedAt: Date };
+      data: { revokedAt?: Date; consumedAt?: Date };
     };
     type CreateTokenArgs = { data: { tokenHash: string } };
+    type UserUpdateArgs = {
+      where: { tenantId_id: { tenantId: string; id: string } };
+      data: {
+        passwordHash: string;
+        passwordConfiguredAt: Date;
+        authVersion: { increment: number };
+        failedLoginAttempts: number;
+        loginLockedUntil: null;
+      };
+    };
+    type AuditPayload = {
+      action: string;
+      metadata?: Record<string, unknown>;
+    };
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
       accountActionToken: {
@@ -28,7 +43,9 @@ describe('IdentityActionService', () => {
       },
       user: {
         findUnique: jest.fn(),
-        update: jest.fn().mockResolvedValue({ id: 'user-1' }),
+        update: jest
+          .fn<Promise<{ id: string }>, [UserUpdateArgs]>()
+          .mockResolvedValue({ id: 'user-1' }),
       },
       refreshToken: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     };
@@ -50,7 +67,9 @@ describe('IdentityActionService', () => {
       ),
     };
     const audit = {
-      createWithin: jest.fn().mockResolvedValue({ id: 'audit-1' }),
+      createWithin: jest
+        .fn<Promise<{ id: string }>, [unknown, AuditPayload]>()
+        .mockResolvedValue({ id: 'audit-1' }),
     };
     const service = new IdentityActionService(
       prisma as never,
@@ -122,6 +141,33 @@ describe('IdentityActionService', () => {
     expect(tx.accountActionToken.create).not.toHaveBeenCalled();
   });
 
+  it('pseudonymizes recovery IP in the transactional audit', async () => {
+    const { service, prisma, audit } = setup({
+      NODE_ENV: 'development',
+      AUTH_ACTION_LINK_DEV_EXPOSE: 'true',
+      LOG_PSEUDONYM_KEY: 'k'.repeat(32),
+    });
+    prisma.user.findFirst.mockResolvedValue({
+      id: 'user-1',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      status: 'ACTIVE',
+    });
+
+    await service.requestPasswordReset('user@example.com', '203.0.113.42');
+
+    const auditPayload = audit.createWithin.mock.calls.at(0)?.at(1);
+    const auditMetadata: unknown = auditPayload?.metadata;
+    const requestedIpRef: unknown =
+      auditMetadata && typeof auditMetadata === 'object'
+        ? Reflect.get(auditMetadata, 'requestedIpRef')
+        : undefined;
+    expect(typeof requestedIpRef).toBe('string');
+    expect(requestedIpRef).toMatch(/^[0-9a-f]{24}$/);
+    expect(JSON.stringify(auditPayload)).not.toContain('203.0.113.42');
+    expect(auditMetadata).not.toHaveProperty('requestedIp');
+  });
+
   it('does not mint unreachable tokens in production without an email transport', async () => {
     const { service, prisma, tx } = setup({
       NODE_ENV: 'production',
@@ -175,42 +221,37 @@ describe('IdentityActionService', () => {
       service.complete('A'.repeat(64), 'Safe-passphrase-2026'),
     ).resolves.toEqual({ success: true });
 
-    expect(tx.accountActionToken.updateMany.mock.calls[0]?.[0]).toEqual(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          id: 'action-1',
-          consumedAt: null,
-          revokedAt: null,
-        }),
-        data: { consumedAt: expect.any(Date) },
-      }),
-    );
-    expect(tx.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        // Chave COMPOSTA: `User` e tenant-scoped, e atualizar so por `id`
-        // dependeria de o uuid nunca colidir entre inquilinos.
-        where: expect.objectContaining({
-          tenantId_id: { tenantId: 'tenant-1', id: 'user-1' },
-        }),
-        data: expect.objectContaining({
-          passwordHash: expect.any(String),
-          passwordConfiguredAt: expect.any(Date),
-          authVersion: { increment: 1 },
-          // Redefinir a senha libera o bloqueio por tentativas. Sem isto o
-          // usuario acertaria a senha nova e continuaria trancado — e o
-          // caminho de recuperacao que existe justamente para destravar.
-          failedLoginAttempts: 0,
-          loginLockedUntil: null,
-        }),
-      }),
-    );
+    const consumed = tx.accountActionToken.updateMany.mock.calls.at(0)?.at(0);
+    expect(consumed?.where.id).toBe('action-1');
+    expect(consumed?.where.consumedAt).toBeNull();
+    expect(consumed?.where.revokedAt).toBeNull();
+    expect(consumed?.data.consumedAt).toBeInstanceOf(Date);
+    const userUpdate = tx.user.update.mock.calls.at(0)?.at(0);
+    expect(typeof userUpdate?.data.passwordHash).toBe('string');
+    expect(userUpdate?.data.passwordConfiguredAt).toBeInstanceOf(Date);
+    expect(userUpdate).toEqual({
+      // Chave COMPOSTA: `User` e tenant-scoped, e atualizar so por `id`
+      // dependeria de o uuid nunca colidir entre inquilinos.
+      where: {
+        tenantId_id: { tenantId: 'tenant-1', id: 'user-1' },
+      },
+      data: {
+        passwordHash: userUpdate?.data.passwordHash,
+        passwordConfiguredAt: userUpdate?.data.passwordConfiguredAt,
+        authVersion: { increment: 1 },
+        // Redefinir a senha libera o bloqueio por tentativas. Sem isto o
+        // usuario acertaria a senha nova e continuaria trancado — e o
+        // caminho de recuperacao que existe justamente para destravar.
+        failedLoginAttempts: 0,
+        loginLockedUntil: null,
+      },
+    });
     expect(tx.refreshToken.deleteMany).toHaveBeenCalledWith({
       where: { userId: 'user-1' },
     });
-    expect(audit.createWithin).toHaveBeenCalledWith(
-      tx,
-      expect.objectContaining({ action: 'auth.password_reset_completed' }),
-    );
+    const auditCall = audit.createWithin.mock.calls.at(0);
+    expect(auditCall?.at(0)).toBe(tx);
+    expect(auditCall?.at(1)?.action).toBe('auth.password_reset_completed');
   });
 
   it('rejects an expired token without changing the password', async () => {

@@ -51,7 +51,7 @@
  * nao "silencioso menos a auditoria".
  */
 import 'dotenv/config';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient, UserStatus } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import {
   DestructiveScriptGateError,
@@ -71,6 +71,7 @@ import {
   planCashSegregation,
   renderCashSegregationReport,
 } from '../src/database/cash-duty-segregation-plan';
+import { lockTenantAuthorityWithin } from '../src/database/tenant-authority-lock';
 
 export const SCRIPT_NAME = 'rbac-segregate-cash';
 
@@ -172,7 +173,13 @@ export async function segregateCashDuty(
             key: true,
             name: true,
             isSystem: true,
-            _count: { select: { users: true } },
+            _count: {
+              select: {
+                // Usuario INACTIVE nao consegue assumir o dever depois da
+                // revogacao e, portanto, nao e portador operacional.
+                users: { where: { user: { status: UserStatus.ACTIVE } } },
+              },
+            },
             permissions: {
               where: { permission: { key: { in: [...CASH_DUTY_KEYS] } } },
               select: { permission: { select: { key: true } } },
@@ -223,16 +230,38 @@ export async function segregateCashDuty(
 
   const applied = await applyRevocations(prisma, plans, options, generatedAt);
 
-  const markdown = renderCashSegregationReport(plans, {
+  const markdown = renderCashSegregationReport(applied.plans, {
     target: describeDestructivePlan(plan),
     generatedAt,
     executed: true,
     selection: options.selection,
-    applied,
+    applied: {
+      revoked: applied.revoked,
+      alreadyAbsent: applied.alreadyAbsent,
+      sessionsReset: applied.sessionsReset,
+    },
   });
   console.log(markdown);
 
-  return { executed: true, plans, markdown, ...applied };
+  return {
+    executed: true,
+    plans: applied.plans,
+    markdown,
+    revoked: applied.revoked,
+    alreadyAbsent: applied.alreadyAbsent,
+    sessionsReset: applied.sessionsReset,
+  };
+}
+
+/**
+ * Cria o mesmo client sem extensoes usado pelo comando operacional. Exportar a
+ * fabrica permite que a prova de banco exercite exatamente essa fronteira sem
+ * espalhar construcao direta de PrismaClient pela arvore de runtime da API.
+ */
+export function createCashDutyCliPrisma(databaseUrl?: string): PrismaClient {
+  return new PrismaClient({
+    adapter: new PrismaPg({ connectionString: databaseUrl }),
+  });
 }
 
 async function applyRevocations(
@@ -240,43 +269,53 @@ async function applyRevocations(
   plans: readonly CashTenantPlan[],
   options: SegregateCashOptions,
   generatedAt: Date,
-): Promise<{ revoked: number; alreadyAbsent: number; sessionsReset: number }> {
-  const keys = [
-    ...new Set(
-      plans.flatMap((item) => item.revocations.map((r) => r.permissionKey)),
-    ),
-  ];
-  if (keys.length === 0) {
-    return { revoked: 0, alreadyAbsent: 0, sessionsReset: 0 };
-  }
-
-  const catalog = await prisma.permission.findMany({
-    where: { key: { in: keys } },
-    select: { id: true, key: true },
-  });
-  const permissionIdByKey = new Map(
-    catalog.map((permission) => [permission.key, permission.id]),
-  );
-
+): Promise<{
+  plans: CashTenantPlan[];
+  revoked: number;
+  alreadyAbsent: number;
+  sessionsReset: number;
+}> {
+  const appliedPlans: CashTenantPlan[] = [];
   let revoked = 0;
   let alreadyAbsent = 0;
   let sessionsReset = 0;
 
   for (const tenantPlan of plans) {
-    if (tenantPlan.revocations.length === 0) continue;
-
-    const actorUserId = await resolveActorUserId(
-      prisma,
-      tenantPlan.tenantId,
-      options.actor,
-    );
-
     const result = await prisma.$transaction(async (tx) => {
+      await lockTenantAuthorityWithin(tx, tenantPlan.tenantId);
+      await lockCashAuthorityRows(tx, tenantPlan.tenantId);
+
+      // A fotografia externa e apenas diagnostica. A autorizacao de escrita e
+      // recalculada sob os locks, dentro da mesma transacao que apaga a
+      // RolePermission, para que uma mudanca de portadores nunca abra TOCTOU.
+      const currentPlan = await currentTenantPlan(
+        tx,
+        tenantPlan.tenantId,
+        options.selection,
+      );
+      const actorUserId = await resolveActorUserId(
+        tx,
+        tenantPlan.tenantId,
+        options.actor,
+      );
+      const keys = [
+        ...new Set(currentPlan.revocations.map((item) => item.permissionKey)),
+      ];
+      const catalog =
+        keys.length === 0
+          ? []
+          : await tx.permission.findMany({
+              where: { key: { in: keys } },
+              select: { id: true, key: true },
+            });
+      const permissionIdByKey = new Map(
+        catalog.map((permission) => [permission.key, permission.id]),
+      );
       const touchedRoles = new Set<string>();
       let localRevoked = 0;
       let localAbsent = 0;
 
-      for (const item of tenantPlan.revocations) {
+      for (const item of currentPlan.revocations) {
         const permissionId = permissionIdByKey.get(item.permissionKey);
         if (!permissionId) {
           // Chave fora do catalogo do banco: nada a revogar, e conceder para
@@ -322,7 +361,12 @@ async function applyRevocations(
       }
 
       if (touchedRoles.size === 0) {
-        return { localRevoked, localAbsent, localSessions: 0 };
+        return {
+          plan: currentPlan,
+          localRevoked,
+          localAbsent,
+          localSessions: 0,
+        };
       }
 
       // Revogar sem derrubar a sessao seria revogar "a partir do proximo
@@ -330,38 +374,131 @@ async function applyRevocations(
       // RolesService.setPermissions, sem o realtime (que nao existe num CLI).
       const affected = await tx.userRole.findMany({
         where: {
-          tenantId: tenantPlan.tenantId,
+          tenantId: currentPlan.tenantId,
           roleId: { in: [...touchedRoles] },
         },
         select: { userId: true },
       });
       const userIds = [...new Set(affected.map((link) => link.userId))];
       if (userIds.length === 0) {
-        return { localRevoked, localAbsent, localSessions: 0 };
+        return {
+          plan: currentPlan,
+          localRevoked,
+          localAbsent,
+          localSessions: 0,
+        };
       }
 
       await tx.refreshToken.deleteMany({ where: { userId: { in: userIds } } });
       await tx.user.updateMany({
-        where: { tenantId: tenantPlan.tenantId, id: { in: userIds } },
+        where: { tenantId: currentPlan.tenantId, id: { in: userIds } },
         data: { authVersion: { increment: 1 } },
       });
       return {
+        plan: currentPlan,
         localRevoked,
         localAbsent,
         localSessions: userIds.length,
       };
     });
 
+    appliedPlans.push(result.plan);
     revoked += result.localRevoked;
     alreadyAbsent += result.localAbsent;
     sessionsReset += result.localSessions;
   }
 
-  return { revoked, alreadyAbsent, sessionsReset };
+  return { plans: appliedPlans, revoked, alreadyAbsent, sessionsReset };
+}
+
+async function lockCashAuthorityRows(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+): Promise<void> {
+  // Segue a ordem dos writers online: primeiro as tabelas-filho que eles
+  // substituem, depois User. Antecipar um lock em Role inverteria a ordem
+  // contra DELETE+INSERT de RolePermission/UserRole: o writer seguraria o
+  // filho e pediria KEY SHARE no pai pelo FK, enquanto o CLI faria pai->filho.
+  await tx.$queryRaw(
+    Prisma.sql`
+      SELECT rp."id"
+      FROM "RolePermission" rp
+      JOIN "Role" r ON r."id" = rp."roleId"
+      JOIN "Permission" p ON p."id" = rp."permissionId"
+      WHERE r."tenantId" = ${tenantId}
+        AND p."key" IN (${Prisma.join(CASH_DUTY_KEYS)})
+      ORDER BY rp."id"
+      FOR UPDATE OF rp
+    `,
+  );
+  await tx.$queryRaw`
+    SELECT ur."id"
+    FROM "UserRole" ur
+    JOIN "User" u
+      ON u."tenantId" = ur."tenantId" AND u."id" = ur."userId"
+    WHERE ur."tenantId" = ${tenantId}
+      AND u."status" = 'ACTIVE'::"UserStatus"
+    ORDER BY ur."id"
+    FOR UPDATE OF ur
+  `;
+  await tx.$queryRaw`
+    SELECT u."id"
+    FROM "User" u
+    WHERE u."tenantId" = ${tenantId}
+      AND u."status" = 'ACTIVE'::"UserStatus"
+    ORDER BY u."id"
+    FOR UPDATE OF u
+  `;
+}
+
+async function currentTenantPlan(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  selection: CashSegregationSelection,
+): Promise<CashTenantPlan> {
+  const tenant = await tx.tenant.findUniqueOrThrow({
+    where: { id: tenantId },
+    select: { id: true, slug: true, name: true },
+  });
+  const roles = (await tx.role.findMany({
+    where: { tenantId },
+    select: {
+      id: true,
+      tenantId: true,
+      key: true,
+      name: true,
+      isSystem: true,
+      _count: {
+        select: {
+          users: { where: { user: { status: UserStatus.ACTIVE } } },
+        },
+      },
+      permissions: {
+        where: { permission: { key: { in: [...CASH_DUTY_KEYS] } } },
+        select: { permission: { select: { key: true } } },
+      },
+    },
+    orderBy: { key: 'asc' },
+  })) as unknown as RoleRow[];
+
+  return planCashSegregation(
+    {
+      ...tenant,
+      roles: roles.map((role) => ({
+        id: role.id,
+        key: role.key,
+        name: role.name,
+        isSystem: role.isSystem,
+        userCount: role._count.users,
+        cashKeys: role.permissions.map((link) => link.permission.key),
+      })),
+    },
+    selection,
+  );
 }
 
 async function resolveActorUserId(
-  prisma: PrismaClient,
+  prisma: PrismaClient | Prisma.TransactionClient,
   tenantId: string,
   actor: string,
 ): Promise<string | null> {
@@ -497,9 +634,7 @@ async function main() {
   });
   console.log(describeDestructivePlan(plan));
 
-  const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
-  });
+  const prisma = createCashDutyCliPrisma(process.env.DATABASE_URL);
   try {
     await segregateCashDuty(prisma, plan, {
       selection: parseSelection(argv),

@@ -4,6 +4,7 @@ import { MetricsController } from './metrics.controller';
 import { MetricsService } from './metrics.service';
 import { PublicStorefrontSignalsService } from './public-storefront-signals.service';
 import { RequestContextService } from './request-context.service';
+import { DatabaseObservabilityService } from './database-observability.service';
 
 @Global()
 @Module({
@@ -23,6 +24,7 @@ import { RequestContextService } from './request-context.service';
     RequestContextService,
     FleetRegistryService,
     PublicStorefrontSignalsService,
+    DatabaseObservabilityService,
   ],
   exports: [
     MetricsService,

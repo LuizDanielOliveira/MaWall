@@ -7,6 +7,7 @@ import {
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 import { handlerOf } from '../testing/controller-metadata';
 import { ChannelReviewsController } from './channel-reviews.controller';
 
@@ -58,6 +59,10 @@ describe('ChannelReviewsController', () => {
       GUARDS_METADATA,
       ChannelReviewsController,
     ) as unknown[];
-    expect(guards).toEqual([JwtAuthGuard, PermissionGuard]);
+    expect(guards).toEqual([
+      JwtAuthGuard,
+      PermissionGuard,
+      ReleaseCapabilityGuard,
+    ]);
   });
 });

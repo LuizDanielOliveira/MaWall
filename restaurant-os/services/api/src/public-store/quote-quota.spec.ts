@@ -119,9 +119,19 @@ describe('teto agregado por filial na cotacao paga', () => {
     };
 
     const config = {
-      get: jest.fn((key: string) =>
-        key === 'PUBLIC_STORE_TOKEN_SECRET' ? 'ab'.repeat(32) : undefined,
-      ),
+      get: jest.fn((key: string) => {
+        const values: Record<string, unknown> = {
+          NODE_ENV: 'test',
+          PUBLIC_STORE_ENABLED: 'true',
+          PUBLIC_STOREFRONT: 'true',
+          PUBLIC_PICKUP: 'true',
+          DELIVERY_ENABLED: 'true',
+          PUBLIC_DELIVERY: 'true',
+          PUBLIC_ADDRESS_MAP: 'true',
+          PUBLIC_STORE_TOKEN_SECRET: 'ab'.repeat(32),
+        };
+        return values[key];
+      }),
     } as unknown as ConfigService;
 
     const metrics = new MetricsService();
@@ -149,6 +159,7 @@ describe('teto agregado por filial na cotacao paga', () => {
       // nenhum caso deste arquivo exercita — `null` explicito pelo mesmo
       // motivo do arquivo vizinho: `isolatedModules` nao acusaria a omissao.
       null as never,
+      config,
     );
 
     const response = { setHeader: jest.fn() };

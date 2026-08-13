@@ -5,6 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, PurchaseOrderStatus } from '@prisma/client';
+import {
+  MAX_MONEY_INPUT_CENTS,
+  MoneyInvariantError,
+  assertCents,
+  checkedAddCents,
+} from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import {
@@ -166,10 +172,31 @@ export class ProcurementService {
       );
     }
 
-    const totalCents = dto.items.reduce(
-      (total, item) => total + Math.round(item.quantity * item.unitCostCents),
-      0,
-    );
+    let itemTotals: number[];
+    let totalCents: number;
+    try {
+      itemTotals = dto.items.map((item) =>
+        assertCents(
+          Number(
+            new Prisma.Decimal(item.quantity)
+              .mul(item.unitCostCents)
+              .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP),
+          ),
+          { maxCents: MAX_MONEY_INPUT_CENTS },
+          'purchase item total',
+        ),
+      );
+      totalCents = checkedAddCents(itemTotals, {
+        maxCents: MAX_MONEY_INPUT_CENTS,
+      });
+    } catch (error) {
+      if (error instanceof MoneyInvariantError) {
+        throw new BadRequestException(
+          'O total do pedido de compra excede o limite monetário permitido.',
+        );
+      }
+      throw error;
+    }
     const actionLease = options?.actionLease;
     const purchaseOrder = await this.prisma.$transaction(async (tx) => {
       if (
@@ -195,11 +222,11 @@ export class ProcurementService {
           notes: this.normalizeText(dto.notes),
           createdBy: user.sub,
           items: {
-            create: dto.items.map((item) => ({
+            create: dto.items.map((item, index) => ({
               ingredientId: item.ingredientId,
               quantity: item.quantity,
               unitCostCents: item.unitCostCents,
-              totalCents: Math.round(item.quantity * item.unitCostCents),
+              totalCents: itemTotals[index],
             })),
           },
         },

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { ConfigService } from '@nestjs/config';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { SecretResolverService } from './secret-resolver.service';
 import { drainGateFailure, SecretRewrapService } from './secret-rewrap.service';
 
@@ -42,13 +43,16 @@ async function main(): Promise<void> {
     ? required(args, 'requested-by')
     : (optional(args, 'requested-by') ?? 'cli-report');
 
-  const prisma = new PrismaService(new ConfigService(process.env));
+  const config = new ConfigService(process.env);
+  const tenantContext = new TenantContextService(config);
+  const prisma = new PrismaService(config, tenantContext);
   await prisma.onModuleInit();
   try {
     const service = new SecretRewrapService(
       prisma,
       new SecretResolverService(secretsConfig()),
       new AuditLogService(prisma),
+      tenantContext,
     );
     const tenantId = optional(args, 'tenant');
     const report = await service.run({

@@ -61,6 +61,15 @@ describe('MenuIntelService persistence', () => {
       return Promise.resolve(legacyRow);
     });
     const prisma = {
+      branch: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: branchId,
+          tenantId,
+          locale: 'pt-BR',
+          currency: 'BRL',
+          timezone: 'America/Sao_Paulo',
+        }),
+      },
       product: { findMany: jest.fn().mockResolvedValue([]) },
       orderItem: { groupBy: jest.fn().mockResolvedValue([]) },
       aiInsight: {

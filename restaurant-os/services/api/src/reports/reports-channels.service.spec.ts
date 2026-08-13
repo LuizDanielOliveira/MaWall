@@ -1,14 +1,63 @@
 import { OrderChannel, OrderOrigin, OrderStatus } from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import type { PrismaService } from '../database/prisma.service';
+import type { ReportQueryDto } from './dto/report-query.dto';
 import { ReportsService } from './reports.service';
 
-const USER = { sub: 'u1', tenantId: 't1', branchId: 'b1' } as any;
-const QUERY = { from: '2026-07-01', to: '2026-07-31' } as any;
+const USER: JwtPayload = {
+  sub: 'u1',
+  tenantId: 't1',
+  branchId: 'b1',
+  email: 'owner@example.test',
+};
+const QUERY: ReportQueryDto = { from: '2026-07-01', to: '2026-07-31' };
+
+type ChannelLinkFixture = {
+  grossCents: number | null;
+  deliveryFeeCents: number | null;
+  commissionCents: number | null;
+  paymentFeeCents: number | null;
+  netCents: number | null;
+  financeSource: string | null;
+};
+
+type ChannelItemFixture = {
+  quantity: number;
+  unitPriceCents: number;
+  productId: string;
+  deliveredAt: Date | null;
+  product: { name: string; costCents: number };
+};
+
+type ChannelOrderFixture = {
+  id: string;
+  origin: OrderOrigin;
+  channel: OrderChannel;
+  status: OrderStatus;
+  totalCents: number | null;
+  subtotalCents: number | null;
+  createdAt: Date;
+  sentAt: Date | null;
+  channelLink: ChannelLinkFixture | null;
+  items: ChannelItemFixture[];
+};
+
+type FindManyArgs = {
+  where: {
+    tenantId: string;
+    branchId: string;
+    createdAt: { gte: Date; lt: Date };
+    session?: unknown;
+  };
+};
 
 function at(iso: string) {
   return new Date(iso);
 }
 
-function order(overrides: Record<string, any> = {}) {
+function order(
+  overrides: Partial<ChannelOrderFixture> = {},
+): ChannelOrderFixture {
   return {
     id: overrides.id ?? 'o1',
     origin: OrderOrigin.IFOOD,
@@ -35,7 +84,7 @@ function order(overrides: Record<string, any> = {}) {
 }
 
 /** Financeiro congelado no ChannelOrderLink, como o Prisma o devolve. */
-function link(overrides: Record<string, any> = {}) {
+function link(overrides: Partial<ChannelLinkFixture> = {}): ChannelLinkFixture {
   return {
     grossCents: 5000,
     deliveryFeeCents: 500,
@@ -47,9 +96,23 @@ function link(overrides: Record<string, any> = {}) {
   };
 }
 
-function subject(orders: any[]) {
-  const prisma = { order: { findMany: jest.fn(async () => orders) } } as any;
-  return { service: new ReportsService(prisma), prisma };
+function subject(orders: ChannelOrderFixture[]) {
+  const findMany = jest
+    .fn<Promise<ChannelOrderFixture[]>, [FindManyArgs]>()
+    .mockResolvedValue(orders);
+  const prisma = {
+    branch: {
+      findUnique: jest.fn().mockResolvedValue({
+        id: USER.branchId,
+        tenantId: USER.tenantId,
+        locale: 'pt-BR',
+        currency: 'BRL',
+        timezone: 'America/Sao_Paulo',
+      }),
+    },
+    order: { findMany },
+  } as unknown as PrismaService;
+  return { service: new ReportsService(prisma), findMany };
 }
 
 describe('ReportsService.channels', () => {
@@ -253,14 +316,16 @@ describe('ReportsService.channels', () => {
   });
 
   it('corta pelo createdAt do pedido, nao pelo fechamento de conta', async () => {
-    const { service, prisma } = subject([]);
+    const { service, findMany } = subject([]);
     await service.channels(USER, QUERY);
     // Pedido de marketplace nao tem sessao nem conta: filtrar por conta
     // fechada zeraria o canal inteiro.
-    const where = prisma.order.findMany.mock.calls[0][0].where;
+    const args = findMany.mock.calls.at(0)?.at(0);
+    if (!args) throw new Error('Expected reports query to call findMany.');
+    const { where } = args;
     expect(where.createdAt).toEqual({
-      gte: new Date('2026-07-01T00:00:00'),
-      lte: new Date('2026-07-31T23:59:59.999'),
+      gte: new Date('2026-07-01T03:00:00.000Z'),
+      lt: new Date('2026-08-01T03:00:00.000Z'),
     });
     expect(where.session).toBeUndefined();
     expect(where).toMatchObject({ tenantId: 't1', branchId: 'b1' });

@@ -1,5 +1,11 @@
 import { classifyGuest, crmEvidence, type GuestArrival } from './crm-intel';
 
+const REGION = {
+  locale: 'pt-BR',
+  currency: 'BRL',
+  timeZone: 'America/Sao_Paulo',
+};
+
 function guest(
   over: Partial<GuestArrival> & { customerId: string },
 ): GuestArrival {
@@ -43,7 +49,7 @@ describe('crm-intel (núcleo puro)', () => {
       }),
       guest({ customerId: 'rec', visits: 3, minutesUntil: 20 }),
     ];
-    const ev = crmEvidence(guests, {}, 3);
+    const ev = crmEvidence(guests, REGION, {}, 3);
     expect(ev.map((e) => e.ref)).toEqual(['customer:rec', 'customer:vip']); // novo fora; ordena por minutesUntil
     expect(ev.find((e) => e.ref === 'customer:vip')?.summary).toContain('VIP');
     expect(ev.find((e) => e.ref === 'customer:vip')?.summary).toContain(
@@ -61,6 +67,16 @@ describe('crm-intel (núcleo puro)', () => {
   });
 
   it('lista sem notáveis devolve vazio (não polui o briefing)', () => {
-    expect(crmEvidence([guest({ customerId: 'x', visits: 0 })])).toEqual([]);
+    expect(
+      crmEvidence([guest({ customerId: 'x', visits: 0 })], REGION),
+    ).toEqual([]);
+  });
+
+  it('formata ticket pela moeda da filial', () => {
+    const ev = crmEvidence(
+      [guest({ customerId: 'usd', visits: 8, avgTicketCents: 12345 })],
+      { ...REGION, locale: 'en-US', currency: 'USD' },
+    );
+    expect(ev[0]?.summary).toContain('$123.45');
   });
 });

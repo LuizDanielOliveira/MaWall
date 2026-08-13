@@ -417,10 +417,12 @@ describe('BackgroundJobsObservabilityService', () => {
     );
     const service = new BackgroundJobsObservabilityService(
       config({
-        NODE_ENV: 'production',
+        NODE_ENV: 'test',
         REDIS_URL: 'redis://localhost:6379',
         BACKGROUND_JOBS_MODE: 'queue',
         BACKGROUND_JOBS_ROLE: 'api',
+        AI_MODE: 'read-only',
+        AI_PROVIDER: 'openai',
         CONSOLIDATION_MONITOR_ENABLED: 'true',
         PATTERN_MONITOR_ENABLED: 'false',
         OUTCOME_MONITOR_ENABLED: 'false',
@@ -459,10 +461,12 @@ describe('BackgroundJobsObservabilityService', () => {
     );
     const service = new BackgroundJobsObservabilityService(
       config({
-        NODE_ENV: 'production',
+        NODE_ENV: 'test',
         REDIS_URL: 'redis://localhost:6379',
         BACKGROUND_JOBS_MODE: 'queue',
         BACKGROUND_JOBS_ROLE: 'api',
+        AI_MODE: 'read-only',
+        AI_PROVIDER: 'openai',
         CONSOLIDATION_MONITOR_ENABLED: 'true',
         PATTERN_MONITOR_ENABLED: 'false',
         OUTCOME_MONITOR_ENABLED: 'false',

@@ -1,7 +1,9 @@
 import { Prisma } from '@prisma/client';
+import type { ConfigService } from '@nestjs/config';
 import { TenantContextService } from './tenant-context.service';
 import {
   collectExplicitTenantIds,
+  createPrismaClientProbes,
   createTenantGuardHook,
   findForeignTenantId,
   loadInheritedTenantScopes,
@@ -18,17 +20,31 @@ import {
   withTenantScopedUniqueWhere,
   withTenantScopedWhere,
   type InheritedTenantScopes,
+  type TenantGuardMode,
   type TenantGuardProbes,
 } from './tenant-guard.extension';
 
 const silentLogger = { error: jest.fn(), warn: jest.fn() };
+const TENANT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const TENANT_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const BRANCH_B = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 function hook(
-  mode: 'off' | 'log' | 'enforce' = 'enforce',
+  mode: TenantGuardMode = 'enforce',
   probes?: TenantGuardProbes,
   inheritedScopes?: InheritedTenantScopes,
+  canaryScopes?: string,
 ) {
-  const tenantContext = new TenantContextService();
+  const tenantContext = new TenantContextService({
+    get: (key: string) =>
+      key === 'TENANT_GUARD_MODE'
+        ? mode
+        : key === 'TENANT_GUARD_CANARY_SCOPES'
+          ? canaryScopes
+          : key === 'NODE_ENV'
+            ? 'test'
+            : undefined,
+  } as ConfigService);
   const guard = createTenantGuardHook({
     tenantContext,
     mode,
@@ -133,7 +149,8 @@ describe('tenant-guard', () => {
   });
 
   describe('resolveTenantGuardMode', () => {
-    it('produção aceita somente enforce', () => {
+    it('produção aceita canary/enforce e recusa log/off', () => {
+      expect(resolveTenantGuardMode('canary', 'production')).toBe('canary');
       expect(resolveTenantGuardMode('enforce', 'production')).toBe('enforce');
       for (const mode of [undefined, 'log', 'off']) {
         expect(() => resolveTenantGuardMode(mode, 'production')).toThrow(
@@ -185,33 +202,43 @@ describe('tenant-guard', () => {
     });
   });
 
-  /**
-   * `TENANT_GUARD_MODE` é `log` em produção por causa da dívida de consultas sem
-   * escopo herdada das rotas autenticadas. A superfície pública anônima resolve
-   * o tenant a partir de entrada do visitante — o vetor exato que este guard
-   * existe para pegar — e não pode herdar essa tolerância.
-   */
-  describe('isolamento estrito por requisição', () => {
+  describe('seleção estrita somente pela policy', () => {
     const alheia = { id: 'x', tenantId: 'outro-tenant' };
 
-    it('lança em modo log quando a requisição pediu isolamento estrito', async () => {
+    it.each([
+      ['log', undefined],
+      [
+        'canary',
+        JSON.stringify({
+          version: 1,
+          change_id: 'CHG-20260813-001',
+          scopes: [{ tenant_id: TENANT_A, action: 'enforce' }],
+        }),
+      ],
+    ] as const)(
+      'lança em modo %s para public-store de controle forçado pela policy',
+      async (mode, canaryScopes) => {
+        const { guard, tenantContext } = hook(
+          mode,
+          undefined,
+          undefined,
+          canaryScopes,
+        );
+        const query = jest.fn().mockResolvedValue([alheia]);
+
+        await tenantContext.open(async () => {
+          tenantContext.bindPublicStoreTenant(TENANT_B, BRANCH_B);
+          await expect(
+            guard({ model: 'User', operation: 'findMany', args: {}, query }),
+          ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+        });
+      },
+    );
+
+    it('contraprova: a MESMA consulta HTTP interna apenas observa em log', async () => {
       const { guard, tenantContext } = hook('log');
       const query = jest.fn().mockResolvedValue([alheia]);
 
-      await tenantContext.runWithTenant('meu-tenant', async () => {
-        tenantContext.enforceStrictIsolation();
-        await expect(
-          guard({ model: 'User', operation: 'findMany', args: {}, query }),
-        ).rejects.toBeInstanceOf(TenantIsolationViolationError);
-      });
-    });
-
-    it('contraprova: a MESMA consulta apenas registra sem o pedido estrito', async () => {
-      const { guard, tenantContext } = hook('log');
-      const query = jest.fn().mockResolvedValue([alheia]);
-
-      // Sem esta contraprova, o teste acima passaria mesmo que o modo `log`
-      // tivesse virado `enforce` para todo mundo por engano.
       await tenantContext.runWithTenant('meu-tenant', async () => {
         await expect(
           guard({ model: 'User', operation: 'findMany', args: {}, query }),
@@ -267,13 +294,12 @@ describe('tenant-guard', () => {
       });
     });
 
-    it('estrito não afrouxa o SystemScope explícito de plataforma', async () => {
+    it('SystemScope explícito de plataforma ignora seleção tenant anterior', async () => {
       const { guard, tenantContext } = hook('log');
       const query = jest.fn().mockResolvedValue([alheia]);
 
       await tenantContext.runWithTenant('meu-tenant', async () => {
         tenantContext.elevateToPlatform('TestController.crossTenant');
-        tenantContext.enforceStrictIsolation();
         await expect(
           guard({ model: 'User', operation: 'findMany', args: {}, query }),
         ).resolves.toEqual([alheia]);
@@ -783,6 +809,162 @@ describe('tenant-guard', () => {
       );
     });
 
+    it('assimila PrismaPromise lazy dentro da capability e chega uma vez ao engine', async () => {
+      const tenantContext = new TenantContextService();
+      let currentClient: unknown = {};
+      const probes = createPrismaClientProbes(() => currentClient);
+      const guard = createTenantGuardHook({
+        tenantContext,
+        mode: 'enforce',
+        scopedModels: new Set(['User']),
+        probes,
+        logger: silentLogger,
+      });
+      const engine = jest
+        .fn<Promise<{ tenantId: string }>, [unknown]>()
+        .mockResolvedValue({ tenantId: 'tenant-a' });
+      const lazyFindUnique = jest.fn((args: unknown) =>
+        lazyPromise(() =>
+          guard({
+            model: 'User',
+            operation: 'findUnique',
+            args,
+            query: engine,
+          }),
+        ),
+      );
+      currentClient = { user: { findUnique: lazyFindUnique } };
+      const updateEngine = jest
+        .fn<Promise<{ id: string; tenantId: string }>, [unknown]>()
+        .mockResolvedValue({ id: 'user-a', tenantId: 'tenant-a' });
+
+      await expect(
+        tenantContext.runWithTenant('tenant-a', () =>
+          guard({
+            model: 'User',
+            operation: 'update',
+            args: { where: { id: 'user-a' }, data: { name: 'A' } },
+            query: updateEngine,
+          }),
+        ),
+      ).resolves.toMatchObject({ id: 'user-a' });
+
+      expect(lazyFindUnique).toHaveBeenCalledTimes(1);
+      expect(engine).toHaveBeenCalledTimes(1);
+      expect(updateEngine).toHaveBeenCalledTimes(1);
+    });
+
+    it('sonda pais no mesmo tx uma unica vez sem recursao e rejeita cada pai de B', async () => {
+      const kitchenScopes: InheritedTenantScopes = new Map([
+        [
+          'KitchenTicketItem',
+          [
+            {
+              relation: 'kitchenTicket',
+              foreignKey: 'kitchenTicketId',
+              target: 'KitchenTicket',
+            },
+            {
+              relation: 'orderItem',
+              foreignKey: 'orderItemId',
+              target: 'OrderItem',
+            },
+          ],
+        ],
+      ]);
+      const tenantContext = new TenantContextService();
+      const baseKitchenProbe = jest.fn().mockResolvedValue(null);
+      const baseOrderItemProbe = jest.fn().mockResolvedValue(null);
+      const kitchenEngine = jest.fn((args: unknown) => {
+        const where = (args as { where: { id: string; tenantId: string } })
+          .where;
+        return Promise.resolve(
+          where.id === 'ticket-a' && where.tenantId === 'tenant-a'
+            ? { id: where.id }
+            : null,
+        );
+      });
+      const orderItemEngine = jest.fn((args: unknown) => {
+        const where = (args as { where: { id: string; tenantId: string } })
+          .where;
+        return Promise.resolve(
+          where.id === 'item-a' && where.tenantId === 'tenant-a'
+            ? { id: where.id }
+            : null,
+        );
+      });
+      let currentClient: unknown = {
+        kitchenTicket: { findFirst: baseKitchenProbe },
+        orderItem: { findFirst: baseOrderItemProbe },
+      };
+      const probes = createPrismaClientProbes(() => currentClient);
+      const guard = createTenantGuardHook({
+        tenantContext,
+        mode: 'enforce',
+        scopedModels: new Set(['KitchenTicket', 'OrderItem']),
+        inheritedScopes: kitchenScopes,
+        probes,
+        logger: silentLogger,
+      });
+      const txKitchenProbe = jest.fn((args: unknown) =>
+        guard({
+          model: 'KitchenTicket',
+          operation: 'findFirst',
+          args,
+          query: kitchenEngine,
+        }),
+      );
+      const txOrderItemProbe = jest.fn((args: unknown) =>
+        guard({
+          model: 'OrderItem',
+          operation: 'findFirst',
+          args,
+          query: orderItemEngine,
+        }),
+      );
+      currentClient = {
+        kitchenTicket: { findFirst: txKitchenProbe },
+        orderItem: { findFirst: txOrderItemProbe },
+      };
+      const createQuery = jest.fn().mockResolvedValue({ count: 1 });
+
+      await expect(
+        tenantContext.runWithTenant('tenant-a', () =>
+          guard({
+            model: 'KitchenTicketItem',
+            operation: 'createMany',
+            args: {
+              data: [{ kitchenTicketId: 'ticket-a', orderItemId: 'item-a' }],
+            },
+            query: createQuery,
+          }),
+        ),
+      ).resolves.toEqual({ count: 1 });
+      expect(txKitchenProbe).toHaveBeenCalledTimes(1);
+      expect(txOrderItemProbe).toHaveBeenCalledTimes(1);
+      expect(kitchenEngine).toHaveBeenCalledTimes(1);
+      expect(orderItemEngine).toHaveBeenCalledTimes(1);
+      expect(baseKitchenProbe).not.toHaveBeenCalled();
+      expect(baseOrderItemProbe).not.toHaveBeenCalled();
+
+      for (const data of [
+        { kitchenTicketId: 'ticket-b', orderItemId: 'item-a' },
+        { kitchenTicketId: 'ticket-a', orderItemId: 'item-b' },
+      ]) {
+        await expect(
+          tenantContext.runWithTenant('tenant-a', () =>
+            guard({
+              model: 'KitchenTicketItem',
+              operation: 'createMany',
+              args: { data: [data] },
+              query: createQuery,
+            }),
+          ),
+        ).rejects.toBeInstanceOf(InheritedTenantScopeError);
+      }
+      expect(createQuery).toHaveBeenCalledTimes(1);
+    });
+
     it('contrato cobre exatamente toda a classe inherited', () => {
       expect([...loadInheritedTenantScopes().keys()].sort()).toEqual([
         'AccountActionToken',
@@ -991,3 +1173,16 @@ describe('tenant-guard', () => {
     });
   });
 });
+
+function lazyPromise<TResult>(
+  operation: () => Promise<TResult>,
+): Promise<TResult> {
+  return {
+    then: <TFulfilled = TResult, TRejected = never>(
+      onFulfilled?:
+        ((value: TResult) => TFulfilled | PromiseLike<TFulfilled>) | null,
+      onRejected?:
+        ((reason: unknown) => TRejected | PromiseLike<TRejected>) | null,
+    ) => operation().then(onFulfilled, onRejected),
+  } as unknown as Promise<TResult>;
+}

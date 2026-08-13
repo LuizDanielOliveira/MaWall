@@ -13,6 +13,11 @@ import type { RealtimeService } from '../realtime/realtime.service';
 import { OperationalConsistencyService } from '../reports/operational-consistency.service';
 import { ReportsService } from '../reports/reports.service';
 import type { SettingsService } from '../settings/settings.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { CashRegistersService } from './cash-registers.service';
 import { CashWalletService } from './cash-wallet.service';
 
@@ -45,7 +50,13 @@ describe('Cash wallet settlement', () => {
   let prismaA: PrismaService;
   let prismaB: PrismaService;
   let prismaControl: PrismaService;
-  const tenantIds = new Set<string>();
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -58,9 +69,9 @@ describe('Cash wallet settlement', () => {
       throw new Error('Disposable test database context is required');
     }
     const config = configService(databaseUrl);
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
-    prismaControl = new PrismaService(config);
+    prismaA = harness.createPrisma(config);
+    prismaB = harness.createPrisma(config);
+    prismaControl = harness.createPrisma(config);
     await Promise.all([
       prismaA.onModuleInit(),
       prismaB.onModuleInit(),
@@ -68,23 +79,33 @@ describe('Cash wallet settlement', () => {
     ]);
   });
 
-  afterEach(async () => {
-    if (tenantIds.size === 0) return;
-    const tenantId = { in: [...tenantIds] };
-    // O razão financeiro não é destrutível por efeito colateral: entrada da
-    // carteira -> pagamento, estorno -> pagamento e recebimento -> conta são
-    // RESTRICT. A limpeza desce a árvore na mão.
-    await prismaControl.cashWalletEntry.deleteMany({ where: { tenantId } });
-    await prismaControl.paymentReversal.deleteMany({ where: { tenantId } });
-    await prismaControl.externalPaymentRecord.deleteMany({
-      where: { tenantId },
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prismaControl, {
+      data: {
+        id: tenantId,
+        name: 'Cash wallet tenant',
+        slug: `cash-wallet-${randomUUID()}`,
+      },
     });
-    await prismaControl.cashRegister.deleteMany({ where: { tenantId } });
-    await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
-    await prismaControl.outboxEvent.deleteMany({ where: { tenantId } });
-    await prismaControl.eventStoreEntry.deleteMany({ where: { tenantId } });
-    await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
-    tenantIds.clear();
+  });
+
+  afterEach(async () => {
+    await tenantFixture.runInTenant(async () => {
+      // O razão financeiro não é destrutível por efeito colateral: entrada da
+      // carteira -> pagamento, estorno -> pagamento e recebimento -> conta são
+      // RESTRICT. A limpeza desce a árvore na mão.
+      await prismaControl.cashWalletEntry.deleteMany({ where: { tenantId } });
+      await prismaControl.paymentReversal.deleteMany({ where: { tenantId } });
+      await prismaControl.externalPaymentRecord.deleteMany({
+        where: { tenantId },
+      });
+      await prismaControl.cashRegister.deleteMany({ where: { tenantId } });
+      await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
+      await prismaControl.outboxEvent.deleteMany({ where: { tenantId } });
+      await prismaControl.eventStoreEntry.deleteMany({ where: { tenantId } });
+      await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
+    });
   });
 
   afterAll(async () => {
@@ -95,268 +116,324 @@ describe('Cash wallet settlement', () => {
     ]);
   });
 
-  it('duas varreduras concorrentes no mesmo caixa: a entrada é conquistada UMA vez', async () => {
-    const fixture = await seedWallet(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const gate = createGate();
-    const sideA = buildWallet(gatedPrisma(prismaA, gate, FIRST_WRITE));
-    const sideB = buildWallet(prismaB);
+  ti(
+    'duas varreduras concorrentes no mesmo caixa: a entrada é conquistada UMA vez',
+    async () => {
+      const fixture = await seedWallet(prismaControl, tenantId);
+      const gate = createGate();
+      const sideA = buildWallet(gatedPrisma(prismaA, gate, FIRST_WRITE));
+      const sideB = buildWallet(prismaB);
 
-    // A entra na transação e congela um instante antes da primeira consulta.
-    const sweepA = swallow(
-      sideA.wallet.settle(actor(fixture, 'operador-a'), fixture.registerAId, [
-        fixture.entryId,
-      ]),
-    );
-    await gate.hit;
+      // A entra na transação e congela um instante antes da primeira consulta.
+      const sweepA = swallow(
+        sideA.wallet.settle(actor(fixture, 'operador-a'), fixture.registerAId, [
+          fixture.entryId,
+        ]),
+      );
+      await gate.hit;
 
-    // B é a segunda tela do mesmo caixa aberto, sobre a mesma entrada.
-    const sweepB = swallow(
-      sideB.wallet.settle(actor(fixture, 'operador-b'), fixture.registerAId, [
-        fixture.entryId,
-      ]),
-    );
-    await settledWithin(sweepB, 1_500);
-    gate.release();
-    const outcomeA = expectSettlement(await sweepA);
-    const outcomeB = expectSettlement(await sweepB);
+      // B é a segunda tela do mesmo caixa aberto, sobre a mesma entrada.
+      const sweepB = swallow(
+        sideB.wallet.settle(actor(fixture, 'operador-b'), fixture.registerAId, [
+          fixture.entryId,
+        ]),
+      );
+      await settledWithin(sweepB, 1_500);
+      gate.release();
+      const outcomeA = expectSettlement(await sweepA);
+      const outcomeB = expectSettlement(await sweepB);
 
-    // Uma varredura leva a entrada. A outra chega e não acha nada.
-    expect(outcomeA.count + outcomeB.count).toBe(1);
-    expect(outcomeA.amountCents + outcomeB.amountCents).toBe(AMOUNT_CENTS);
-    expect(
-      sideA.audit.create.mock.calls.length +
-        sideB.audit.create.mock.calls.length,
-    ).toBe(1);
+      // Uma varredura leva a entrada. A outra chega e não acha nada.
+      expect(outcomeA.count + outcomeB.count).toBe(1);
+      expect(outcomeA.amountCents + outcomeB.amountCents).toBe(AMOUNT_CENTS);
+      expect(
+        sideA.audit.createWithin.mock.calls.length +
+          sideB.audit.createWithin.mock.calls.length,
+      ).toBe(1);
 
-    // O destino da ENTRADA e o destino do DINHEIRO são o mesmo caixa. Divergir
-    // aqui é a quebra de gaveta que ninguém consegue explicar depois.
-    const entry = await prismaControl.cashWalletEntry.findFirstOrThrow({
-      where: { id: fixture.entryId },
-    });
-    const payment = await prismaControl.externalPaymentRecord.findFirstOrThrow({
-      where: { id: fixture.paymentId },
-    });
-    expect(entry.status).toBe('SETTLED');
-    expect(entry.settledCashRegisterId).toBe(payment.cashRegisterId);
+      // O destino da ENTRADA e o destino do DINHEIRO são o mesmo caixa. Divergir
+      // aqui é a quebra de gaveta que ninguém consegue explicar depois.
+      const entry = await prismaControl.cashWalletEntry.findFirstOrThrow({
+        where: { id: fixture.entryId },
+      });
+      const payment =
+        await prismaControl.externalPaymentRecord.findFirstOrThrow({
+          where: { id: fixture.paymentId },
+        });
+      expect(entry.status).toBe('SETTLED');
+      expect(entry.settledCashRegisterId).toBe(payment.cashRegisterId);
 
-    // O ASSERT QUE FALTAVA: o caixa que recebeu tinha de estar ABERTO. Sem ele
-    // o teste passa igual quando o dinheiro cai numa gaveta já conferida.
-    const winner = await prismaControl.cashRegister.findFirstOrThrow({
-      where: { id: entry.settledCashRegisterId ?? '' },
-    });
-    expect(winner.status).toBe('OPEN');
+      // O ASSERT QUE FALTAVA: o caixa que recebeu tinha de estar ABERTO. Sem ele
+      // o teste passa igual quando o dinheiro cai numa gaveta já conferida.
+      const winner = await prismaControl.cashRegister.findFirstOrThrow({
+        where: { id: entry.settledCashRegisterId ?? '' },
+      });
+      expect(winner.status).toBe('OPEN');
 
-    const winnerTotal = await prismaControl.externalPaymentRecord.aggregate({
-      where: { cashRegisterId: entry.settledCashRegisterId },
-      _sum: { amountCents: true },
-    });
-    expect(winnerTotal._sum.amountCents).toBe(AMOUNT_CENTS);
+      const winnerTotal = await prismaControl.externalPaymentRecord.aggregate({
+        where: { cashRegisterId: entry.settledCashRegisterId },
+        _sum: { amountCents: true },
+      });
+      expect(winnerTotal._sum.amountCents).toBe(AMOUNT_CENTS);
 
-    const overview = await sideB.wallet.overview(actor(fixture, 'operador-b'));
-    expect(overview.balanceCents).toBe(0);
-  });
+      const overview = await sideB.wallet.overview(
+        actor(fixture, 'operador-b'),
+      );
+      expect(overview.balanceCents).toBe(0);
+    },
+  );
 
-  it('varredura pendurada na virada de turno não deposita no caixa que fechou', async () => {
-    const fixture = await seedWallet(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const gate = createGate();
-    const side = buildWallet(gatedPrisma(prismaA, gate, FIRST_WRITE));
+  ti(
+    'varredura pendurada na virada de turno não deposita no caixa que fechou',
+    async () => {
+      const fixture = await seedWallet(prismaControl, tenantId);
+      const gate = createGate();
+      const side = buildWallet(gatedPrisma(prismaA, gate, FIRST_WRITE));
 
-    // A varredura do caixa do dia entra na transação e congela.
-    const sweep = swallow(
-      side.wallet.settle(actor(fixture, 'operador-a'), fixture.registerAId, [
-        fixture.entryId,
-      ]),
-    );
-    await gate.hit;
+      // A varredura do caixa do dia entra na transação e congela.
+      const sweep = swallow(
+        side.wallet.settle(actor(fixture, 'operador-a'), fixture.registerAId, [
+          fixture.entryId,
+        ]),
+      );
+      await gate.hit;
 
-    // O turno vira enquanto ela está pendurada: a gaveta do dia é conferida e
-    // fechada, a da noite abre. Nada disso é anormal — é o expediente.
-    await prismaControl.cashRegister.update({
-      where: { id: fixture.registerAId },
-      data: {
-        status: 'CLOSED',
-        closedAt: new Date(),
-        closedBy: 'operador-a',
-        closingAmountCents: 0,
-        expectedCashCents: 0,
-        differenceCents: 0,
-      },
-    });
-    await prismaControl.cashRegister.update({
-      where: { id: fixture.registerBId },
-      data: { status: 'OPEN', openedAt: new Date(), openedBy: 'operador-b' },
-    });
+      // O turno vira enquanto ela está pendurada: a gaveta do dia é conferida e
+      // fechada, a da noite abre. Nada disso é anormal — é o expediente.
+      await prismaControl.cashRegister.update({
+        where: { id: fixture.registerAId },
+        data: {
+          status: 'CLOSED',
+          closedAt: new Date(),
+          closedBy: 'operador-a',
+          closingAmountCents: 0,
+          expectedCashCents: 0,
+          differenceCents: 0,
+        },
+      });
+      await prismaControl.cashRegister.update({
+        where: { id: fixture.registerBId },
+        data: { status: 'OPEN', openedAt: new Date(), openedBy: 'operador-b' },
+      });
 
-    // Ninguém disputa a entrada: a varredura congelada VENCE. É esse ramo que
-    // deposita dinheiro numa gaveta cuja conferência já foi assinada.
-    gate.release();
-    expectFailure(await sweep, /fechado|aberto/i);
+      // Ninguém disputa a entrada: a varredura congelada VENCE. É esse ramo que
+      // deposita dinheiro numa gaveta cuja conferência já foi assinada.
+      gate.release();
+      expectFailure(await sweep, /fechado|aberto/i);
 
-    const entry = await prismaControl.cashWalletEntry.findFirstOrThrow({
-      where: { id: fixture.entryId },
-    });
-    const payment = await prismaControl.externalPaymentRecord.findFirstOrThrow({
-      where: { id: fixture.paymentId },
-    });
-    // O dinheiro continua na carteira, esperando um caixa ABERTO.
-    expect(entry.status).toBe('HELD');
-    expect(entry.settledCashRegisterId).toBeNull();
-    expect(payment.cashRegisterId).toBeNull();
-    expect(side.audit.create).not.toHaveBeenCalled();
+      const entry = await prismaControl.cashWalletEntry.findFirstOrThrow({
+        where: { id: fixture.entryId },
+      });
+      const payment =
+        await prismaControl.externalPaymentRecord.findFirstOrThrow({
+          where: { id: fixture.paymentId },
+        });
+      // O dinheiro continua na carteira, esperando um caixa ABERTO.
+      expect(entry.status).toBe('HELD');
+      expect(entry.settledCashRegisterId).toBeNull();
+      expect(payment.cashRegisterId).toBeNull();
+      expect(side.audit.createWithin).not.toHaveBeenCalled();
 
-    const closedDrawer = await prismaControl.externalPaymentRecord.aggregate({
-      where: { cashRegisterId: fixture.registerAId },
-      _sum: { amountCents: true },
-    });
-    expect(closedDrawer._sum.amountCents ?? 0).toBe(0);
-    await expect(
-      side.wallet.overview(actor(fixture, 'operador-a')),
-    ).resolves.toMatchObject({ balanceCents: AMOUNT_CENTS });
-  });
+      const closedDrawer = await prismaControl.externalPaymentRecord.aggregate({
+        where: { cashRegisterId: fixture.registerAId },
+        _sum: { amountCents: true },
+      });
+      expect(closedDrawer._sum.amountCents ?? 0).toBe(0);
+      await expect(
+        side.wallet.overview(actor(fixture, 'operador-a')),
+      ).resolves.toMatchObject({ balanceCents: AMOUNT_CENTS });
+    },
+  );
 
-  it('dinheiro conferido fora do caixa não é varrido para a gaveta', async () => {
-    const fixture = await seedWallet(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const { wallet } = buildWallet(prismaControl);
-    const user = actor(fixture, 'gerente');
+  ti(
+    'falha da auditoria desfaz a baixa e o vínculo na mesma transação',
+    async () => {
+      const fixture = await seedWallet(prismaControl, tenantId);
+      const side = buildWallet(prismaControl);
+      side.audit.createWithin.mockRejectedValueOnce(
+        new Error('audit unavailable'),
+      );
 
-    // O operador assinou o pagamento como conferido FORA do caixa. É um destino
-    // tão final quanto a gaveta — e não escreve `cashRegisterId`.
-    await prismaControl.externalPaymentRecord.update({
-      where: { id: fixture.paymentId },
-      data: {
-        reviewedOutsideCashAt: new Date(),
-        reviewedOutsideCashBy: 'gerente',
-      },
-    });
+      await expect(
+        side.wallet.settle(actor(fixture, 'operador-a'), fixture.registerAId, [
+          fixture.entryId,
+        ]),
+      ).rejects.toThrow('audit unavailable');
 
-    await expect(
-      wallet.settle(user, fixture.registerAId, [fixture.entryId]),
-    ).rejects.toThrow(/destino/i);
+      const [entry, payment] = await Promise.all([
+        prismaControl.cashWalletEntry.findFirstOrThrow({
+          where: { id: fixture.entryId },
+        }),
+        prismaControl.externalPaymentRecord.findFirstOrThrow({
+          where: { id: fixture.paymentId },
+        }),
+      ]);
+      expect(entry.status).toBe('HELD');
+      expect(entry.settledCashRegisterId).toBeNull();
+      expect(payment.cashRegisterId).toBeNull();
+      expect(side.realtime.emitToBranch.mock.calls).toHaveLength(0);
+    },
+  );
 
-    const entry = await prismaControl.cashWalletEntry.findFirstOrThrow({
-      where: { id: fixture.entryId },
-    });
-    const payment = await prismaControl.externalPaymentRecord.findFirstOrThrow({
-      where: { id: fixture.paymentId },
-    });
-    expect(entry.status).toBe('HELD');
-    // Contar na gaveta o que já foi conferido fora dela conta o mesmo dinheiro
-    // duas vezes, sem corrida nenhuma: dois cliques bastam.
-    expect(payment.cashRegisterId).toBeNull();
-    expect(payment.reviewedOutsideCashAt).not.toBeNull();
-  });
+  ti(
+    'dinheiro conferido fora do caixa não é varrido para a gaveta',
+    async () => {
+      const fixture = await seedWallet(prismaControl, tenantId);
+      const { wallet } = buildWallet(prismaControl);
+      const user = actor(fixture, 'gerente');
 
-  it('dinheiro ignorado com justificativa não é varrido para a gaveta', async () => {
-    const fixture = await seedWallet(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const { wallet } = buildWallet(prismaControl);
-    const user = actor(fixture, 'gerente');
+      // O operador assinou o pagamento como conferido FORA do caixa. É um destino
+      // tão final quanto a gaveta — e não escreve `cashRegisterId`.
+      await prismaControl.externalPaymentRecord.update({
+        where: { id: fixture.paymentId },
+        data: {
+          reviewedOutsideCashAt: new Date(),
+          reviewedOutsideCashBy: 'gerente',
+        },
+      });
 
-    await prismaControl.externalPaymentRecord.update({
-      where: { id: fixture.paymentId },
-      data: {
-        ignoredAt: new Date(),
-        ignoredBy: 'gerente',
-        reviewNote: 'Lancado em duplicidade',
-      },
-    });
+      await expect(
+        wallet.settle(user, fixture.registerAId, [fixture.entryId]),
+      ).rejects.toThrow(/destino/i);
 
-    await expect(wallet.settle(user, fixture.registerAId, [])).rejects.toThrow(
-      /destino/i,
-    );
+      const entry = await prismaControl.cashWalletEntry.findFirstOrThrow({
+        where: { id: fixture.entryId },
+      });
+      const payment =
+        await prismaControl.externalPaymentRecord.findFirstOrThrow({
+          where: { id: fixture.paymentId },
+        });
+      expect(entry.status).toBe('HELD');
+      // Contar na gaveta o que já foi conferido fora dela conta o mesmo dinheiro
+      // duas vezes, sem corrida nenhuma: dois cliques bastam.
+      expect(payment.cashRegisterId).toBeNull();
+      expect(payment.reviewedOutsideCashAt).not.toBeNull();
+    },
+  );
 
-    const entry = await prismaControl.cashWalletEntry.findFirstOrThrow({
-      where: { id: fixture.entryId },
-    });
-    const payment = await prismaControl.externalPaymentRecord.findFirstOrThrow({
-      where: { id: fixture.paymentId },
-    });
-    expect(entry.status).toBe('HELD');
-    expect(payment.cashRegisterId).toBeNull();
-  });
+  ti(
+    'dinheiro ignorado com justificativa não é varrido para a gaveta',
+    async () => {
+      const fixture = await seedWallet(prismaControl, tenantId);
+      const { wallet } = buildWallet(prismaControl);
+      const user = actor(fixture, 'gerente');
 
-  it('dinheiro guardado na carteira não aceita um segundo destino pelo caixa', async () => {
-    const fixture = await seedWallet(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const registers = buildRegisters(prismaControl);
-    const user = actor(fixture, 'gerente');
+      await prismaControl.externalPaymentRecord.update({
+        where: { id: fixture.paymentId },
+        data: {
+          ignoredAt: new Date(),
+          ignoredBy: 'gerente',
+          reviewNote: 'Lancado em duplicidade',
+        },
+      });
 
-    // A entrada HELD é o destino atual do dinheiro. A caixa de diálogo dos
-    // órfãos não pode continuar oferecendo os outros três.
-    await expect(registers.findUnlinkedPayments(user)).resolves.toMatchObject({
-      count: 0,
-      amountCents: 0,
-    });
-    await expect(
-      registers.markReviewedOutside(user, [fixture.paymentId]),
-    ).resolves.toEqual({ reviewed: 0 });
-    await expect(
-      registers.ignorePayments(user, [fixture.paymentId], 'Conferido no cofre'),
-    ).resolves.toEqual({ ignored: 0 });
-    await expect(
-      registers.linkPayments(user, fixture.registerAId, [fixture.paymentId]),
-    ).resolves.toMatchObject({ linked: 0 });
+      await expect(
+        wallet.settle(user, fixture.registerAId, []),
+      ).rejects.toThrow(/destino/i);
 
-    const payment = await prismaControl.externalPaymentRecord.findFirstOrThrow({
-      where: { id: fixture.paymentId },
-    });
-    expect(payment.cashRegisterId).toBeNull();
-    expect(payment.reviewedOutsideCashAt).toBeNull();
-    expect(payment.ignoredAt).toBeNull();
-  });
+      const entry = await prismaControl.cashWalletEntry.findFirstOrThrow({
+        where: { id: fixture.entryId },
+      });
+      const payment =
+        await prismaControl.externalPaymentRecord.findFirstOrThrow({
+          where: { id: fixture.paymentId },
+        });
+      expect(entry.status).toBe('HELD');
+      expect(payment.cashRegisterId).toBeNull();
+    },
+  );
 
-  it('dinheiro na carteira sai das leituras de pendência e TROCA de coluna ao ser varrido', async () => {
-    const fixture = await seedWallet(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const registers = buildRegisters(prismaControl);
-    const consistency = new OperationalConsistencyService(prismaControl);
-    const reports = new ReportsService(prismaControl);
-    const { wallet } = buildWallet(prismaControl);
-    const user = actor(fixture, 'gerente');
+  ti(
+    'dinheiro guardado na carteira não aceita um segundo destino pelo caixa',
+    async () => {
+      const fixture = await seedWallet(prismaControl, tenantId);
+      const registers = buildRegisters(prismaControl);
+      const user = actor(fixture, 'gerente');
 
-    // A lista de pendências da tela de Caixa já enxergava a carteira — e ela é
-    // a ÚNICA ação que os outros avisos oferecem. Enquanto os outros contavam
-    // só as três colunas, acendiam apontando para uma caixa de diálogo vazia:
-    // alarme que nenhum gesto do operador apaga, exceto dar ao mesmo dinheiro
-    // um SEGUNDO destino — que é o que esta camada passou a impedir.
-    await expect(registers.findUnlinkedPayments(user)).resolves.toMatchObject({
-      count: 0,
-    });
+      // A entrada HELD é o destino atual do dinheiro. A caixa de diálogo dos
+      // órfãos não pode continuar oferecendo os outros três.
+      await expect(registers.findUnlinkedPayments(user)).resolves.toMatchObject(
+        {
+          count: 0,
+          amountCents: 0,
+        },
+      );
+      await expect(
+        registers.markReviewedOutside(user, [fixture.paymentId]),
+      ).resolves.toEqual({ reviewed: 0 });
+      await expect(
+        registers.ignorePayments(
+          user,
+          [fixture.paymentId],
+          'Conferido no cofre',
+        ),
+      ).resolves.toEqual({ ignored: 0 });
+      await expect(
+        registers.linkPayments(user, fixture.registerAId, [fixture.paymentId]),
+      ).resolves.toMatchObject({ linked: 0 });
 
-    const laudo = await consistency.check(user);
-    const semCaixa = laudo.checks.find(
-      (check) => check.key === 'payments_without_cash',
-    );
-    expect(semCaixa?.count).toBe(0);
+      const payment =
+        await prismaControl.externalPaymentRecord.findFirstOrThrow({
+          where: { id: fixture.paymentId },
+        });
+      expect(payment.cashRegisterId).toBeNull();
+      expect(payment.reviewedOutsideCashAt).toBeNull();
+      expect(payment.ignoredAt).toBeNull();
+    },
+  );
 
-    const antes = (await reports.payments(user, {})).reconciliation;
-    expect(antes.pendingOutsideCents).toBe(0);
-    // Tirar do pendente sem dar linha própria seria o dinheiro SUMIR do
-    // relatório em vez de mudar de coluna — mentira pior que a original.
-    expect(antes.inWalletCents).toBe(AMOUNT_CENTS);
-    expect(antes.receivedCents).toBe(
-      antes.inCashRegisterCents + antes.outsideCashCents,
-    );
+  ti(
+    'dinheiro na carteira sai das leituras de pendência e TROCA de coluna ao ser varrido',
+    async () => {
+      const fixture = await seedWallet(prismaControl, tenantId);
+      const registers = buildRegisters(prismaControl);
+      const consistency = new OperationalConsistencyService(prismaControl);
+      const reports = new ReportsService(prismaControl);
+      const { wallet } = buildWallet(prismaControl);
+      const user = actor(fixture, 'gerente');
 
-    // E a varredura é uma TROCA de coluna: nem some das duas, nem soma nas
-    // duas. É a mesma exclusão mútua, vista pelo relatório.
-    await wallet.settle(user, fixture.registerAId, [fixture.entryId]);
+      // A lista de pendências da tela de Caixa já enxergava a carteira — e ela é
+      // a ÚNICA ação que os outros avisos oferecem. Enquanto os outros contavam
+      // só as três colunas, acendiam apontando para uma caixa de diálogo vazia:
+      // alarme que nenhum gesto do operador apaga, exceto dar ao mesmo dinheiro
+      // um SEGUNDO destino — que é o que esta camada passou a impedir.
+      await expect(registers.findUnlinkedPayments(user)).resolves.toMatchObject(
+        {
+          count: 0,
+        },
+      );
 
-    const depois = (await reports.payments(user, {})).reconciliation;
-    expect(depois.inWalletCents).toBe(0);
-    expect(depois.pendingOutsideCents).toBe(0);
-    expect(depois.inCashRegisterCents).toBe(AMOUNT_CENTS);
-    expect(depois.receivedCents).toBe(
-      depois.inCashRegisterCents + depois.outsideCashCents,
-    );
-  });
+      const laudo = await consistency.check(user);
+      const semCaixa = laudo.checks.find(
+        (check) => check.key === 'payments_without_cash',
+      );
+      expect(semCaixa?.count).toBe(0);
 
-  it('entrada retirada não pode ser varrida para a gaveta', async () => {
-    const fixture = await seedWallet(prismaControl);
-    tenantIds.add(fixture.tenantId);
+      const antes = (await reports.payments(user, {})).reconciliation;
+      expect(antes.pendingOutsideCents).toBe(0);
+      // Tirar do pendente sem dar linha própria seria o dinheiro SUMIR do
+      // relatório em vez de mudar de coluna — mentira pior que a original.
+      expect(antes.inWalletCents).toBe(AMOUNT_CENTS);
+      expect(antes.receivedCents).toBe(
+        antes.inCashRegisterCents + antes.outsideCashCents,
+      );
+
+      // E a varredura é uma TROCA de coluna: nem some das duas, nem soma nas
+      // duas. É a mesma exclusão mútua, vista pelo relatório.
+      await wallet.settle(user, fixture.registerAId, [fixture.entryId]);
+
+      const depois = (await reports.payments(user, {})).reconciliation;
+      expect(depois.inWalletCents).toBe(0);
+      expect(depois.pendingOutsideCents).toBe(0);
+      expect(depois.inCashRegisterCents).toBe(AMOUNT_CENTS);
+      expect(depois.receivedCents).toBe(
+        depois.inCashRegisterCents + depois.outsideCashCents,
+      );
+    },
+  );
+
+  ti('entrada retirada não pode ser varrida para a gaveta', async () => {
+    const fixture = await seedWallet(prismaControl, tenantId);
     const gate = createGate();
     const sideA = buildWallet(gatedPrisma(prismaA, gate, FIRST_WRITE));
     const sideB = buildWallet(prismaB);
@@ -390,90 +467,94 @@ describe('Cash wallet settlement', () => {
     expect(payment.cashRegisterId).toBeNull();
   });
 
-  it('estorno total zera o saldo da carteira sem apagar a entrada original', async () => {
-    const fixture = await seedWallet(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const { wallet, bills } = buildWallet(prismaControl);
-    const user = actor(fixture, 'gerente');
+  ti(
+    'estorno total zera o saldo da carteira sem apagar a entrada original',
+    async () => {
+      const fixture = await seedWallet(prismaControl, tenantId);
+      const { wallet, bills } = buildWallet(prismaControl);
+      const user = actor(fixture, 'gerente');
 
-    await expect(wallet.overview(user)).resolves.toMatchObject({
-      balanceCents: AMOUNT_CENTS,
-    });
+      await expect(wallet.overview(user)).resolves.toMatchObject({
+        balanceCents: AMOUNT_CENTS,
+      });
 
-    await bills.reversePayment(
-      user,
-      fixture.billId,
-      fixture.paymentId,
-      {
-        kind: PaymentReversalKind.REFUND,
-        amountCents: AMOUNT_CENTS,
-        reason: 'Cliente desistiu do pedido',
-      },
-      `wallet-reversal-${randomUUID()}`,
-    );
+      await bills.reversePayment(
+        user,
+        fixture.billId,
+        fixture.paymentId,
+        {
+          kind: PaymentReversalKind.REFUND,
+          amountCents: AMOUNT_CENTS,
+          reason: 'Cliente desistiu do pedido',
+        },
+        `wallet-reversal-${randomUUID()}`,
+      );
 
-    const overview = await wallet.overview(user);
-    expect(overview.balanceCents).toBe(0);
-    expect(
-      overview.byMethod.reduce((total, row) => total + row.amountCents, 0),
-    ).toBe(0);
+      const overview = await wallet.overview(user);
+      expect(overview.balanceCents).toBe(0);
+      expect(
+        overview.byMethod.reduce((total, row) => total + row.amountCents, 0),
+      ).toBe(0);
 
-    // A entrada original continua no extrato, com o valor que realmente entrou.
-    // A compensação é uma linha NOVA, não uma correção da linha antiga.
-    const entry = await prismaControl.cashWalletEntry.findFirstOrThrow({
-      where: { id: fixture.entryId },
-    });
-    expect(entry.status).toBe('HELD');
-    expect(entry.amountCents).toBe(AMOUNT_CENTS);
+      // A entrada original continua no extrato, com o valor que realmente entrou.
+      // A compensação é uma linha NOVA, não uma correção da linha antiga.
+      const entry = await prismaControl.cashWalletEntry.findFirstOrThrow({
+        where: { id: fixture.entryId },
+      });
+      expect(entry.status).toBe('HELD');
+      expect(entry.amountCents).toBe(AMOUNT_CENTS);
 
-    const reversals = await prismaControl.paymentReversal.findMany({
-      where: { tenantId: fixture.tenantId, paymentId: fixture.paymentId },
-    });
-    expect(reversals).toHaveLength(1);
-    expect(reversals[0].amountCents).toBe(AMOUNT_CENTS);
+      const reversals = await prismaControl.paymentReversal.findMany({
+        where: { tenantId: fixture.tenantId, paymentId: fixture.paymentId },
+      });
+      expect(reversals).toHaveLength(1);
+      expect(reversals[0].amountCents).toBe(AMOUNT_CENTS);
 
-    const row = walletRow(overview, fixture.entryId);
-    expect(row.reversedCents).toBe(AMOUNT_CENTS);
-    expect(row.netAmountCents).toBe(0);
-  });
+      const row = walletRow(overview, fixture.entryId);
+      expect(row.reversedCents).toBe(AMOUNT_CENTS);
+      expect(row.netAmountCents).toBe(0);
+    },
+  );
 
-  it('estorno parcial: a varredura leva só o líquido para a gaveta', async () => {
-    const fixture = await seedWallet(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const { wallet, bills } = buildWallet(prismaControl);
-    const user = actor(fixture, 'gerente');
+  ti(
+    'estorno parcial: a varredura leva só o líquido para a gaveta',
+    async () => {
+      const fixture = await seedWallet(prismaControl, tenantId);
+      const { wallet, bills } = buildWallet(prismaControl);
+      const user = actor(fixture, 'gerente');
 
-    await bills.reversePayment(
-      user,
-      fixture.billId,
-      fixture.paymentId,
-      {
-        kind: PaymentReversalKind.REFUND,
-        amountCents: 400,
-        reason: 'Item devolvido',
-      },
-      `wallet-partial-${randomUUID()}`,
-    );
+      await bills.reversePayment(
+        user,
+        fixture.billId,
+        fixture.paymentId,
+        {
+          kind: PaymentReversalKind.REFUND,
+          amountCents: 400,
+          reason: 'Item devolvido',
+        },
+        `wallet-partial-${randomUUID()}`,
+      );
 
-    await expect(wallet.overview(user)).resolves.toMatchObject({
-      balanceCents: 600,
-    });
+      await expect(wallet.overview(user)).resolves.toMatchObject({
+        balanceCents: 600,
+      });
 
-    const settled = await wallet.settle(user, fixture.registerAId, []);
-    expect(settled).toEqual({ count: 1, amountCents: 600 });
+      const settled = await wallet.settle(user, fixture.registerAId, []);
+      expect(settled).toEqual({ count: 1, amountCents: 600 });
 
-    const payment = await prismaControl.externalPaymentRecord.findFirstOrThrow({
-      where: { id: fixture.paymentId },
-    });
-    expect(payment.cashRegisterId).toBe(fixture.registerAId);
-    await expect(wallet.overview(user)).resolves.toMatchObject({
-      balanceCents: 0,
-    });
-  });
+      const payment =
+        await prismaControl.externalPaymentRecord.findFirstOrThrow({
+          where: { id: fixture.paymentId },
+        });
+      expect(payment.cashRegisterId).toBe(fixture.registerAId);
+      await expect(wallet.overview(user)).resolves.toMatchObject({
+        balanceCents: 0,
+      });
+    },
+  );
 
-  it('estorno recusado não deixa compensação pela metade', async () => {
-    const fixture = await seedWallet(prismaControl);
-    tenantIds.add(fixture.tenantId);
+  ti('estorno recusado não deixa compensação pela metade', async () => {
+    const fixture = await seedWallet(prismaControl, tenantId);
     const { wallet, bills } = buildWallet(prismaControl);
     const user = actor(fixture, 'gerente');
 
@@ -501,62 +582,65 @@ describe('Cash wallet settlement', () => {
     });
   });
 
-  it('varredura concorrente ao estorno espera a compensação e leva o líquido', async () => {
-    const fixture = await seedWallet(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const gate = createGate();
-    const reversalSide = buildWallet(
-      gatedPrisma(prismaA, gate, [{ model: 'bill', method: 'findUnique' }]),
-    );
-    const sweepSide = buildWallet(prismaB);
-    const user = actor(fixture, 'gerente');
+  ti(
+    'varredura concorrente ao estorno espera a compensação e leva o líquido',
+    async () => {
+      const fixture = await seedWallet(prismaControl, tenantId);
+      const gate = createGate();
+      const reversalSide = buildWallet(
+        gatedPrisma(prismaA, gate, [{ model: 'bill', method: 'findUnique' }]),
+      );
+      const sweepSide = buildWallet(prismaB);
+      const user = actor(fixture, 'gerente');
 
-    // O estorno entra na transação, lança a compensação e congela antes de
-    // recalcular a conta — ou seja, com a compensação ainda NÃO confirmada.
-    const reversal = swallow(
-      reversalSide.bills.reversePayment(
-        user,
-        fixture.billId,
-        fixture.paymentId,
-        {
-          kind: PaymentReversalKind.REFUND,
-          amountCents: AMOUNT_CENTS,
-          reason: 'Cartão recusado na maquininha',
-        },
-        `wallet-race-${randomUUID()}`,
-      ),
-    );
-    await gate.hit;
+      // O estorno entra na transação, lança a compensação e congela antes de
+      // recalcular a conta — ou seja, com a compensação ainda NÃO confirmada.
+      const reversal = swallow(
+        reversalSide.bills.reversePayment(
+          user,
+          fixture.billId,
+          fixture.paymentId,
+          {
+            kind: PaymentReversalKind.REFUND,
+            amountCents: AMOUNT_CENTS,
+            reason: 'Cartão recusado na maquininha',
+          },
+          `wallet-race-${randomUUID()}`,
+        ),
+      );
+      await gate.hit;
 
-    const sweep = swallow(
-      sweepSide.wallet.settle(
-        actor(fixture, 'operador-b'),
-        fixture.registerAId,
-        [],
-      ),
-    );
-    let swept = false;
-    void sweep.then(() => {
-      swept = true;
-    });
-    await settledWithin(sweep, 800);
-    // Varrer AGORA levaria para a gaveta um dinheiro que já voltou ao cliente.
-    expect(swept).toBe(false);
+      const sweep = swallow(
+        sweepSide.wallet.settle(
+          actor(fixture, 'operador-b'),
+          fixture.registerAId,
+          [],
+        ),
+      );
+      let swept = false;
+      void sweep.then(() => {
+        swept = true;
+      });
+      await settledWithin(sweep, 800);
+      // Varrer AGORA levaria para a gaveta um dinheiro que já voltou ao cliente.
+      expect(swept).toBe(false);
 
-    gate.release();
-    expectNoFailure(await reversal);
-    const settled = expectSettlement(await sweep);
+      gate.release();
+      expectNoFailure(await reversal);
+      const settled = expectSettlement(await sweep);
 
-    expect(settled.count).toBe(1);
-    expect(settled.amountCents).toBe(0);
-    const payment = await prismaControl.externalPaymentRecord.findFirstOrThrow({
-      where: { id: fixture.paymentId },
-    });
-    expect(payment.cashRegisterId).toBe(fixture.registerAId);
-    await expect(
-      sweepSide.wallet.overview(actor(fixture, 'operador-b')),
-    ).resolves.toMatchObject({ balanceCents: 0 });
-  });
+      expect(settled.count).toBe(1);
+      expect(settled.amountCents).toBe(0);
+      const payment =
+        await prismaControl.externalPaymentRecord.findFirstOrThrow({
+          where: { id: fixture.paymentId },
+        });
+      expect(payment.cashRegisterId).toBe(fixture.registerAId);
+      await expect(
+        sweepSide.wallet.overview(actor(fixture, 'operador-b')),
+      ).resolves.toMatchObject({ balanceCents: 0 });
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -566,19 +650,56 @@ type Settlement = { count: number; amountCents: number };
 type WalletOverview = Awaited<ReturnType<CashWalletService['overview']>>;
 
 function buildWallet(prisma: PrismaService) {
-  const auditMock = { create: jest.fn().mockResolvedValue(undefined) };
+  const auditMock = {
+    create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
+  };
   const audit = auditMock as unknown as AuditLogService;
   const realtime = {
     emitToBranch: jest.fn(),
     emitToSession: jest.fn(),
   } as unknown as RealtimeService;
+  const branchSettings = {
+    timezone: 'America/Sao_Paulo',
+    currency: 'BRL',
+    locale: 'pt-BR',
+    blockBillRequestWithPendingProduction: false,
+    allowCourtesy: false,
+    requireCourtesyReason: true,
+    requireOpenCashRegisterForPayments: false,
+    allowPartialPayments: true,
+    allowOverpayment: false,
+    allowDiscounts: true,
+    requireDiscountReason: false,
+    defaultDiscountLimitPercent: 100,
+    serviceFeePercent: 0,
+  };
   const wallet = new CashWalletService(prisma, audit, realtime);
   const bills = new BillsService(
     prisma,
     audit,
     realtime,
     {
-      ensureBranchSettings: jest.fn().mockResolvedValue({}),
+      ensureBranchSettings: jest.fn().mockResolvedValue(branchSettings),
+      getBranchSettings: jest.fn((user: JwtPayload) =>
+        Promise.resolve({
+          ...branchSettings,
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          timeZone: 'America/Sao_Paulo',
+          currency: 'BRL',
+          locale: 'pt-BR',
+        }),
+      ),
+      getRegionalization: jest.fn((user: JwtPayload) =>
+        Promise.resolve({
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          timeZone: 'America/Sao_Paulo',
+          currency: 'BRL',
+          locale: 'pt-BR',
+        }),
+      ),
     } as unknown as SettingsService,
     {
       consumeOrderItemsAtTiming: jest.fn().mockResolvedValue([]),
@@ -587,7 +708,7 @@ function buildWallet(prisma: PrismaService) {
     NOOP_DOMAIN_EVENTS,
     new IdempotencyService(prisma),
   );
-  return { wallet, bills, audit: auditMock };
+  return { wallet, bills, audit: auditMock, realtime };
 }
 
 /**
@@ -598,6 +719,7 @@ function buildWallet(prisma: PrismaService) {
 function buildRegisters(prisma: PrismaService) {
   const audit = {
     create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
   } as unknown as AuditLogService;
   const realtime = {
     emitToBranch: jest.fn(),
@@ -779,8 +901,7 @@ async function settledWithin(promise: Promise<unknown>, ms: number) {
 
 // ---------------------------------------------------------------------------
 
-async function seedWallet(prisma: PrismaService) {
-  const tenantId = randomUUID();
+async function seedWallet(prisma: PrismaService, tenantId: string) {
   const branchId = randomUUID();
   const orderId = randomUUID();
   const billId = randomUUID();
@@ -789,18 +910,12 @@ async function seedWallet(prisma: PrismaService) {
   const registerAId = randomUUID();
   const registerBId = randomUUID();
 
-  await prisma.tenant.create({
+  await prisma.branch.create({
     data: {
-      id: tenantId,
-      name: 'Cash wallet tenant',
-      slug: `cash-wallet-${randomUUID()}`,
-      branches: {
-        create: {
-          id: branchId,
-          name: 'Principal',
-          slug: `cash-wallet-branch-${randomUUID()}`,
-        },
-      },
+      id: branchId,
+      tenantId,
+      name: 'Principal',
+      slug: `cash-wallet-branch-${randomUUID()}`,
     },
   });
   await prisma.order.create({

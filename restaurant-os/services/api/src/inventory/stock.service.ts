@@ -12,6 +12,7 @@ import {
   StockMovementType,
   WasteReason,
 } from '@prisma/client';
+import { MAX_MONEY_INPUT_CENTS, assertCents } from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import {
@@ -1051,10 +1052,14 @@ export class StockService {
   }
 
   private calculateTotalCost(quantity: Prisma.Decimal, unitCostCents: number) {
-    return Number(
-      quantity
-        .mul(unitCostCents)
-        .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP),
+    return assertCents(
+      Number(
+        quantity
+          .mul(unitCostCents)
+          .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP),
+      ),
+      { maxCents: MAX_MONEY_INPUT_CENTS },
+      'stock movement total',
     );
   }
 

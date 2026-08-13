@@ -1,4 +1,8 @@
-import { opaqueOperationalRef, safeErrorDescriptor } from './safe-log';
+import {
+  opaqueOperationalRef,
+  pseudonymousOperationalRef,
+  safeErrorDescriptor,
+} from './safe-log';
 
 describe('safe log fields', () => {
   it('nao devolve PII, mensagem ou identificador bruto', () => {
@@ -24,5 +28,24 @@ describe('safe log fields', () => {
     expect(safeErrorDescriptor(new Error(`${prefix}ignored`))).toEqual(
       safeErrorDescriptor(new Error(prefix)),
     );
+  });
+
+  it('pseudonimiza email e IP com HMAC estavel sem expor a entrada', () => {
+    const key = 'k'.repeat(32);
+    const email = 'Pessoa.Segredo@example.com';
+    const ip = '203.0.113.42';
+    const first = pseudonymousOperationalRef(email, key);
+
+    expect(first).toBe(
+      pseudonymousOperationalRef('  pessoa.segredo@example.com  ', key),
+    );
+    expect(first).not.toBe(pseudonymousOperationalRef(email, 'z'.repeat(32)));
+    const serialized = JSON.stringify({
+      emailRef: first,
+      ipRef: pseudonymousOperationalRef(ip, key),
+    });
+    expect(serialized).not.toContain(email);
+    expect(serialized).not.toContain(ip);
+    expect(first).toMatch(/^[0-9a-f]{24}$/);
   });
 });

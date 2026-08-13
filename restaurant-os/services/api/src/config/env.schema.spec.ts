@@ -530,6 +530,7 @@ describe('partner API, webhooks and secret vault validation', () => {
 
   it('limita concorrencia e resposta de webhooks por tenant', () => {
     const parsed = validateEnv(base);
+    expect(parsed.IFOOD_WEBHOOK_ACK_BUDGET_MS).toBe(2_500);
     expect(parsed.WEBHOOK_GLOBAL_CONCURRENCY).toBe(20);
     expect(parsed.WEBHOOK_TENANT_CONCURRENCY).toBe(2);
     expect(parsed.WEBHOOK_MAX_RESPONSE_BYTES).toBe(64 * 1_024);
@@ -542,6 +543,9 @@ describe('partner API, webhooks and secret vault validation', () => {
         WEBHOOK_TENANT_CONCURRENCY: 3,
       }),
     ).toThrow('capacidade global');
+    expect(() =>
+      validateEnv({ ...base, IFOOD_WEBHOOK_ACK_BUDGET_MS: 0 }),
+    ).toThrow('IFOOD_WEBHOOK_ACK_BUDGET_MS');
   });
 });
 
@@ -563,6 +567,7 @@ describe('storefront publico', () => {
     const env = validateEnv(base);
     expect(env.PUBLIC_STORE_ENABLED).toBe('false');
     expect(env.PUBLIC_STORE_TOKEN_SECRET).toBeUndefined();
+    expect(env.PUBLIC_STORE_HMAC_VERSION).toBe('1');
   });
 
   it('exige TRUST_PROXY ao ligar: sem ela o rate limit agrupa todos no proxy', () => {
@@ -604,6 +609,42 @@ describe('storefront publico', () => {
         PUBLIC_STORE_TOKEN_SECRET: tokenSecret,
       }),
     ).toThrow('dominios de confianca diferentes');
+  });
+
+  it('aceita keyring expand/contract e exige versoes distintas', () => {
+    const previous = 'cd'.repeat(32);
+    const rotated = validateEnv({
+      ...base,
+      PUBLIC_STORE_ENABLED: 'true',
+      TRUST_PROXY: '1',
+      PUBLIC_STORE_TOKEN_SECRET: tokenSecret,
+      PUBLIC_STORE_HMAC_VERSION: '2',
+      PUBLIC_STORE_TOKEN_SECRET_PREVIOUS: previous,
+      PUBLIC_STORE_HMAC_PREVIOUS_VERSION: '1',
+    });
+    expect(rotated.PUBLIC_STORE_TOKEN_SECRET_PREVIOUS).toBe(previous);
+
+    expect(() =>
+      validateEnv({
+        ...base,
+        PUBLIC_STORE_ENABLED: 'true',
+        TRUST_PROXY: '1',
+        PUBLIC_STORE_TOKEN_SECRET: tokenSecret,
+        PUBLIC_STORE_HMAC_VERSION: '1',
+        PUBLIC_STORE_TOKEN_SECRET_PREVIOUS: previous,
+      }),
+    ).toThrow('HMAC_PREVIOUS_VERSION');
+    expect(() =>
+      validateEnv({
+        ...base,
+        PUBLIC_STORE_ENABLED: 'true',
+        TRUST_PROXY: '1',
+        PUBLIC_STORE_TOKEN_SECRET: tokenSecret,
+        PUBLIC_STORE_HMAC_VERSION: '1',
+        PUBLIC_STORE_TOKEN_SECRET_PREVIOUS: tokenSecret,
+        PUBLIC_STORE_HMAC_PREVIOUS_VERSION: '1',
+      }),
+    ).toThrow();
   });
 
   it('NAO acopla Nominatim ao storefront — guardava a porta errada', () => {

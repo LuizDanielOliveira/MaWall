@@ -25,6 +25,7 @@ import {
   type IntegrationSyncRun,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { formatMoney, type Regionalization } from '@restaurant-os/money-core';
 import { PrismaService } from '../database/prisma.service';
 import { cancelDeliveryWithin } from '../delivery/cancel-delivery-within';
 import {
@@ -33,6 +34,7 @@ import {
 } from '../common/pagination/cursor-page';
 import { RealtimeService } from '../realtime/realtime.service';
 import { EntitlementsService } from '../commercial/entitlements.service';
+import { readBranchRegionalization } from '../settings/branch-regionalization';
 import { AdapterRegistryService } from './adapter-registry.service';
 import type {
   CanonicalEntityType,
@@ -3618,6 +3620,7 @@ async function materializePendingLinks(
  */
 export function buildChannelFulfillmentNote(
   plan: MaterializationPlan,
+  regionalization: Regionalization,
 ): string | null {
   const linhas: string[] = [];
   const { delivery } = plan;
@@ -3636,25 +3639,23 @@ export function buildChannelFulfillmentNote(
     linhas.push('Logistica do parceiro — entregador do iFood.');
   }
   if (delivery.feeCents !== null) {
-    linhas.push(`Taxa de entrega: ${formatCents(delivery.feeCents)}`);
+    linhas.push(
+      `Taxa de entrega: ${formatMoney(delivery.feeCents, regionalization, { whitespace: 'ascii' })}`,
+    );
   }
   if (delivery.pendingCents !== null) {
     linhas.push(
       delivery.pendingCents === 0
         ? 'Pago no aplicativo — NAO cobrar na entrega.'
-        : `A receber na entrega: ${formatCents(delivery.pendingCents)}`,
+        : `A receber na entrega: ${formatMoney(delivery.pendingCents, regionalization, { whitespace: 'ascii' })}`,
     );
   }
   if (plan.totalDivergenceCents) {
     linhas.push(
-      `Divergencia de ${formatCents(plan.totalDivergenceCents)} entre o total do parceiro e a soma dos itens.`,
+      `Divergencia de ${formatMoney(plan.totalDivergenceCents, regionalization, { whitespace: 'ascii' })} entre o total do parceiro e a soma dos itens.`,
     );
   }
   return linhas.length > 0 ? linhas.join('\n') : null;
-}
-
-function formatCents(cents: number): string {
-  return `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
 }
 
 /**
@@ -3780,17 +3781,23 @@ async function writeChannelOrder(
   // A estacao vem do PRODUTO local, nao do parceiro: e o cardapio daqui que
   // sabe se um item sai da cozinha ou do bar. Uma leitura so para todos os
   // produtos do pedido.
-  const products = await tx.product.findMany({
-    where: {
+  const [products, regionalization] = await Promise.all([
+    tx.product.findMany({
+      where: {
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        id: { in: [...new Set(plan.items.map((item) => item.productId))] },
+      },
+      // `name` entra junto com a estacao (mesma leitura, uma coluna a mais)
+      // porque `BillItem.nameSnapshot` e SNAPSHOT: renomear o produto no cardapio
+      // nao pode reescrever o que a conta de ontem dizia que foi vendido.
+      select: { id: true, kitchenStationId: true, name: true },
+    }),
+    readBranchRegionalization(tx, {
       tenantId: connection.tenantId,
       branchId: connection.branchId,
-      id: { in: [...new Set(plan.items.map((item) => item.productId))] },
-    },
-    // `name` entra junto com a estacao (mesma leitura, uma coluna a mais)
-    // porque `BillItem.nameSnapshot` e SNAPSHOT: renomear o produto no cardapio
-    // nao pode reescrever o que a conta de ontem dizia que foi vendido.
-    select: { id: true, kitchenStationId: true, name: true },
-  });
+    }),
+  ]);
   const stationByProduct = new Map(
     products.map((product) => [product.id, product.kitchenStationId]),
   );
@@ -3823,7 +3830,7 @@ async function writeChannelOrder(
       // nao-nula — que o parceiro nem sempre manda. Sem isto, um pedido de
       // entrega chegaria sem dizer PARA ONDE, e a informacao existia no
       // payload.
-      fulfillmentNote: buildChannelFulfillmentNote(plan),
+      fulfillmentNote: buildChannelFulfillmentNote(plan, regionalization),
     },
     select: { id: true },
   });

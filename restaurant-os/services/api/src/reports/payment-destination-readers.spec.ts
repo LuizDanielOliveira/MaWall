@@ -34,6 +34,20 @@ const USER = {
   branchId: 'branch-1',
 } as unknown as JwtPayload;
 
+function branchRegionalization() {
+  return {
+    branch: {
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'branch-1',
+        tenantId: 'tenant-1',
+        locale: 'pt-BR',
+        currency: 'BRL',
+        timezone: 'America/Sao_Paulo',
+      }),
+    },
+  };
+}
+
 /** Qual lado da carteira este filtro pediu — ou nenhum, que é o defeito. */
 function walletSide(where: Where): 'is' | 'isNot' | 'ignorou a carteira' {
   const relation = where.walletEntry;
@@ -81,6 +95,7 @@ describe('Leitores de pagamento sem destino', () => {
       });
       const count = jest.fn().mockResolvedValue(0);
       const prisma = {
+        ...branchRegionalization(),
         restaurantTable: { count },
         tableSession: { count },
         bill: { findMany: jest.fn().mockResolvedValue([]) },
@@ -141,7 +156,10 @@ describe('Leitores de pagamento sem destino', () => {
         }
         return Promise.resolve({ _sum: { amountCents: 50 } });
       });
-      const prisma = { externalPaymentRecord: { groupBy, aggregate } };
+      const prisma = {
+        ...branchRegionalization(),
+        externalPaymentRecord: { groupBy, aggregate },
+      };
       return { aggregate, service: new ReportsService(prisma as never) };
     }
 

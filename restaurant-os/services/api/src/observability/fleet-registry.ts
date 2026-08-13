@@ -133,6 +133,8 @@ export const FLEET_ROSTER_EXEMPT: Readonly<Record<string, string>> = {
     'Cron finito e independente; a prova vive no manifest R2 verificado e no watchdog de idade.',
   'db-backup-watchdog':
     'Cron finito de continuidade; prova o ultimo ciphertext no R2 e termina a cada verificacao.',
+  'synthetic-monitor':
+    'Cron finito e independente; executa sondas externas e termina ao concluir cada rodada.',
   web: 'Contêiner que serve estatico; a prova dele e /version.json, lido pela sonda.',
   menu: 'Contêiner que serve estatico; a prova dele e /version.json, lido pela sonda.',
   redpanda: 'Broker de terceiros; nao roda codigo deste repositorio.',
@@ -151,6 +153,8 @@ export type FleetMember = {
   configFingerprint: string | null;
   migrationHead: string | null;
   schemaFingerprint: string | null;
+  tenantGuardMode: 'off' | 'log' | 'canary' | 'enforce' | null;
+  tenantGuardScopeHash: string | null;
   /** Quando o processo subiu (ISO-8601). Nao e o instante do build. */
   startedAt: string;
   /** Quando esta declaracao foi escrita (ISO-8601). */
@@ -199,9 +203,26 @@ export function parseFleetMember(raw: string | null): FleetMember | null {
     configFingerprint: text(record.configFingerprint) || null,
     migrationHead: text(record.migrationHead) || null,
     schemaFingerprint: text(record.schemaFingerprint) || null,
+    tenantGuardMode: tenantGuardMode(record.tenantGuardMode),
+    tenantGuardScopeHash: safeScopeHash(record.tenantGuardScopeHash),
     startedAt: text(record.startedAt) || seenAt,
     seenAt,
   };
+}
+
+function tenantGuardMode(value: unknown): FleetMember['tenantGuardMode'] {
+  return value === 'off' ||
+    value === 'log' ||
+    value === 'canary' ||
+    value === 'enforce'
+    ? value
+    : null;
+}
+
+function safeScopeHash(value: unknown): string | null {
+  return typeof value === 'string' && /^sha256:[a-f0-9]{64}$/.test(value)
+    ? value
+    : null;
 }
 
 export type FleetProblem =

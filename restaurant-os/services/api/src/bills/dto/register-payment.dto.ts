@@ -1,4 +1,5 @@
 import { PaymentMethod } from '@prisma/client';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
   IsEnum,
   IsInt,
@@ -6,6 +7,7 @@ import {
   IsString,
   IsUUID,
   MaxLength,
+  Max,
   Min,
   MinLength,
 } from 'class-validator';
@@ -16,6 +18,7 @@ export class RegisterPaymentDto {
 
   @IsInt()
   @Min(1)
+  @Max(MAX_MONEY_INPUT_CENTS)
   amountCents!: number;
 
   @IsOptional()

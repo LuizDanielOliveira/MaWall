@@ -112,6 +112,12 @@ describe('MfaService concurrency and recovery', () => {
       1,
     );
     expect(tx.auditLog.create).toHaveBeenCalledTimes(1);
+    const auditPayload = tx.auditLog.create.mock.calls[0]?.[0];
+    expect(auditPayload?.data.metadata).toMatchObject({
+      ipRef: expect.stringMatching(/^[0-9a-f]{24}$/),
+    });
+    expect(JSON.stringify(auditPayload)).not.toContain('127.0.0.1');
+    expect(auditPayload?.data.metadata).not.toHaveProperty('ip');
   });
 
   it('rejects replay when the TOTP timestep CAS has already advanced', async () => {

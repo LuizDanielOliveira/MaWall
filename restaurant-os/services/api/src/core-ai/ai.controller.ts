@@ -5,6 +5,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
@@ -17,6 +18,12 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
+import { requireIdempotencyKey } from '../domain-events/idempotency-key';
+import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
 import { AssistantService } from './reasoning/assistant.service';
 import { FeedbackService } from './feedback/feedback.service';
 import { LearningService } from './learning/learning.service';
@@ -27,10 +34,14 @@ import { InterventionExposureService } from './exposure/intervention-exposure.se
 import { LaborService } from './labor/labor.service';
 import { AiFeedbackDto } from './dto/ai-feedback.dto';
 import { AutopilotToggleDto } from './dto/autopilot-toggle.dto';
-import { AssistantChatDto } from './dto/assistant-chat.dto';
+import {
+  AssistantChatDto,
+  ShareAssistantChatDto,
+} from './dto/assistant-chat.dto';
 
 @RequireTransactionalMutations('assistant')
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireReleaseCapability('AI_MODE', ['read-only', 'autonomous'])
+@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('assistant')
 export class AiController {
   constructor(
@@ -124,6 +135,7 @@ export class AiController {
 
   // Aplica com 1 clique: revalida estado + permissão do USUÁRIO no momento.
   @RequirePermissions('report.view')
+  @RequireReleaseCapability('AI_MODE', ['autonomous'])
   @Post('recommendations/:id/apply')
   applyRecommendation(
     @CurrentUser() user: JwtPayload,
@@ -134,6 +146,7 @@ export class AiController {
   }
 
   @RequirePermissions('report.view')
+  @RequireReleaseCapability('AI_MODE', ['autonomous'])
   @Post('recommendations/:id/dismiss')
   dismissRecommendation(
     @CurrentUser() user: JwtPayload,
@@ -153,6 +166,7 @@ export class AiController {
 
   // Liga/desliga a autonomia de uma ação. Exige gestão da operação + gate.
   @RequirePermissions('table.manage')
+  @RequireReleaseCapability('AI_MODE', ['autonomous'])
   @Post('autopilot')
   setAutopilot(
     @CurrentUser() user: JwtPayload,
@@ -164,6 +178,7 @@ export class AiController {
 
   // Kill switch por filial: um unico comando atomico, auditado e fail-closed.
   @RequirePermissions('table.manage')
+  @RequireReleaseCapability('AI_MODE', ['autonomous'])
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('autopilot/emergency-stop')
   emergencyStopAutopilot(@CurrentUser() user: JwtPayload) {
@@ -173,6 +188,7 @@ export class AiController {
 
   // Remove apenas o latch; nenhuma capacidade e religada automaticamente.
   @RequirePermissions('table.manage')
+  @RequireReleaseCapability('AI_MODE', ['autonomous'])
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @Delete('autopilot/emergency-stop')
   resumeAutopilotAfterEmergencyStop(@CurrentUser() user: JwtPayload) {
@@ -182,6 +198,14 @@ export class AiController {
 
   // "Pergunte ao cérebro" (Degrau 3): chat com tool-use sobre a evidência real.
   @RequirePermissions('report.view')
+  // O kernel de conversa possui journal/lease persistente por clientRequestId;
+  // manter o provider fora de uma transação HTTP de até 24 segundos faz parte
+  // do contrato, não é um bypass do recibo idempotente.
+  @RequireIdempotency({
+    scope: 'assistant.ask-chat',
+    receiptVersion: 1,
+    execution: 'domain',
+  })
   @Post('chat')
   askChat(
     @CurrentUser() user: JwtPayload,
@@ -189,20 +213,93 @@ export class AiController {
     @Req() request: AuthenticatedRequest,
   ) {
     const branchId = this.requireBranch(user);
-    return this.chat.ask(
-      user.tenantId,
-      branchId,
-      dto.question,
-      dto.history ?? [],
-      request.authUser?.permissions ?? [],
+    const idempotencyKey = requireIdempotencyKey(
+      request.header('idempotency-key'),
     );
+    if (idempotencyKey !== dto.clientRequestId) {
+      throw new BadRequestException(
+        'Idempotency-Key deve ser igual ao clientRequestId desta pergunta.',
+      );
+    }
+    return this.chat.ask({
+      tenantId: user.tenantId,
+      branchId,
+      subjectId: user.sub,
+      question: dto.question,
+      conversationId: dto.conversationId,
+      clientRequestId: dto.clientRequestId,
+      requestId: dto.clientRequestId,
+      idempotencyKey,
+      permissions: request.authUser?.permissions ?? [],
+    });
   }
 
   // Histórico das conversas com a Sinapse (perguntas/respostas anteriores).
   @RequirePermissions('report.view')
   @Get('chat/history')
   chatHistory(@CurrentUser() user: JwtPayload) {
-    return this.chat.history(user.tenantId, this.requireBranch(user));
+    return this.chat.history(user.tenantId, this.requireBranch(user), user.sub);
+  }
+
+  @RequirePermissions('report.view')
+  @Get('chat/conversations/:id/messages')
+  chatMessages(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.chat.messages(
+      user.tenantId,
+      this.requireBranch(user),
+      user.sub,
+      id,
+    );
+  }
+
+  @RequirePermissions('report.view')
+  @Post('chat/conversations/:id/share')
+  shareChat(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ShareAssistantChatDto,
+  ) {
+    return this.chat.share(
+      user.tenantId,
+      this.requireBranch(user),
+      user.sub,
+      id,
+      dto.targetUserId,
+    );
+  }
+
+  @RequirePermissions('report.view')
+  @Delete('chat/conversations/:id/share/:targetUserId')
+  revokeChatShare(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('targetUserId', ParseUUIDPipe) targetUserId: string,
+  ) {
+    return this.chat.revokeShare(
+      user.tenantId,
+      this.requireBranch(user),
+      user.sub,
+      id,
+      targetUserId,
+    );
+  }
+
+  @RequirePermissions('report.view')
+  @Delete('chat/requests/:requestId')
+  cancelChat(
+    @CurrentUser() user: JwtPayload,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+  ) {
+    const branchId = this.requireBranch(user);
+    return this.chat.cancel({
+      tenantId: user.tenantId,
+      branchId,
+      subjectId: user.sub,
+      requestId,
+    });
   }
 
   private requireBranch(user: JwtPayload): string {

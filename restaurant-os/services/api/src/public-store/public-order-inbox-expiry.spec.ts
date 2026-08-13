@@ -127,6 +127,7 @@ function buildHarness(
   const emitted: string[] = [];
 
   const prisma = {
+    deferAfterCommitIfActive: () => false,
     publicOrderTicket: {
       findFirst: ({ where }: { where: Record<string, unknown> }) =>
         Promise.resolve(
@@ -206,7 +207,10 @@ function buildHarness(
     },
   };
 
-  const audit = { create: () => Promise.resolve(undefined) };
+  const audit = {
+    create: () => Promise.resolve(undefined),
+    createWithin: () => Promise.resolve(undefined),
+  };
 
   const service = new PublicOrderInboxService(
     prisma as unknown as PrismaService,
@@ -226,7 +230,11 @@ function buildHarness(
     // RETIRADA, entao a promessa (§A3/F5) nao chega a medir rota — mas a
     // posicao do argumento precisa estar certa, senao o proximo caso de
     // entrega escrito aqui recebe `undefined` sem nenhum aviso.
-    { ticketRejectedByOperator: jest.fn() } as never,
+    {
+      ticketAccepted: jest.fn(),
+      ticketCancelledByCustomer: jest.fn(),
+      ticketRejectedByOperator: jest.fn(),
+    } as never,
     { route: jest.fn() } as never,
   );
 

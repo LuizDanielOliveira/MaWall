@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import { EmailSuppressionReason } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { FakeMailerAdapter } from './fake.mailer';
 import { MailSuppressionService } from './mail-suppression.service';
 import {
@@ -48,9 +53,16 @@ class ManualMailer implements MailerPort {
   }
 }
 
-async function waitFor(condition: () => boolean): Promise<void> {
+async function waitFor(
+  condition: () => boolean,
+  timeoutMs = 5_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
   while (!condition()) {
-    await new Promise((resolve) => setImmediate(resolve));
+    if (Date.now() >= deadline) {
+      throw new Error(`WAIT_FOR_CONDITION_TIMEOUT timeoutMs=${timeoutMs}`);
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
   }
 }
 
@@ -63,6 +75,12 @@ describe('mail journal e suppression — corridas reais (MAIL-001)', () => {
   let config: ConfigService;
   const tenantId = randomUUID();
   const recipients = new Set<string>();
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -75,8 +93,8 @@ describe('mail journal e suppression — corridas reais (MAIL-001)', () => {
       throw new Error('Disposable test database context is required');
     }
     config = configService(databaseUrl);
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
+    prismaA = fixture.createPrisma(config);
+    prismaB = fixture.createPrisma(config);
     await prismaA.onModuleInit();
     await prismaB.onModuleInit();
 
@@ -95,16 +113,18 @@ describe('mail journal e suppression — corridas reais (MAIL-001)', () => {
     );
   });
 
-  afterEach(async () => {
-    transport.reset();
-    await prismaA.emailDeliveryAttempt.deleteMany({ where: { tenantId } });
-    if (recipients.size > 0) {
-      await prismaA.emailSuppression.deleteMany({
-        where: { email: { in: [...recipients] } },
-      });
-      recipients.clear();
-    }
-  });
+  afterEach(() =>
+    tenantFixture.runInTenant(async () => {
+      transport.reset();
+      await prismaA.emailDeliveryAttempt.deleteMany({ where: { tenantId } });
+      if (recipients.size > 0) {
+        await prismaA.emailSuppression.deleteMany({
+          where: { email: { in: [...recipients] } },
+        });
+        recipients.clear();
+      }
+    }),
+  );
 
   afterAll(async () => {
     await prismaA.onModuleDestroy();
@@ -121,6 +141,8 @@ describe('mail journal e suppression — corridas reais (MAIL-001)', () => {
       tenantId,
       recipient,
       referenceId,
+      // MONEY-01: o chamador resolve a regionalizacao; o template nao adivinha.
+      regionalization: { locale: 'pt-BR', timeZone: 'America/Sao_Paulo' },
       data: {
         tenantName: 'Cantina Integrada',
         recipientName: 'Dona da Casa',
@@ -130,154 +152,163 @@ describe('mail journal e suppression — corridas reais (MAIL-001)', () => {
     };
   }
 
-  it('(A) corrida de N envios da mesma chave: um e-mail, uma linha SENT', async () => {
-    const recipient = `corrida-${randomUUID()}@exemplo.dev`;
-    const sendInput = input(recipient, 'token-corrida');
+  ti(
+    '(A) corrida de N envios da mesma chave: um e-mail, uma linha SENT',
+    async () => {
+      const recipient = `corrida-${randomUUID()}@exemplo.dev`;
+      const sendInput = input(recipient, 'token-corrida');
 
-    const outcomes = await Promise.all([
-      serviceA.send(sendInput),
-      serviceB.send(sendInput),
-      serviceA.send(sendInput),
-      serviceB.send(sendInput),
-      serviceA.send(sendInput),
-      serviceB.send(sendInput),
-    ]);
+      const outcomes = await Promise.all([
+        serviceA.send(sendInput),
+        serviceB.send(sendInput),
+        serviceA.send(sendInput),
+        serviceB.send(sendInput),
+        serviceA.send(sendInput),
+        serviceB.send(sendInput),
+      ]);
 
-    expect(transport.sentMessages).toHaveLength(1);
-    const rows = await prismaA.emailDeliveryAttempt.findMany({
-      where: { tenantId, recipient },
-    });
-    expect(rows).toHaveLength(1);
-    expect(rows[0].status).toBe('SENT');
-    expect(rows[0].sentAt).not.toBeNull();
+      expect(transport.sentMessages).toHaveLength(1);
+      const rows = await prismaA.emailDeliveryAttempt.findMany({
+        where: { tenantId, recipient },
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0].status).toBe('SENT');
+      expect(rows[0].sentAt).not.toBeNull();
 
-    const sent = outcomes.filter((outcome) => outcome.status === 'SENT');
-    expect(sent).toHaveLength(1);
-    for (const outcome of outcomes) {
-      expect(['SENT', 'DEDUPLICATED', 'IN_FLIGHT']).toContain(outcome.status);
-      expect(outcome.attemptId).toBe(rows[0].id);
-    }
+      const sent = outcomes.filter((outcome) => outcome.status === 'SENT');
+      expect(sent).toHaveLength(1);
+      for (const outcome of outcomes) {
+        expect(['SENT', 'DEDUPLICATED', 'IN_FLIGHT']).toContain(outcome.status);
+        expect(outcome.attemptId).toBe(rows[0].id);
+      }
 
-    // Replay depois do commit: deduplica sem reenviar.
-    const replay = await serviceB.send(sendInput);
-    expect(replay.status).toBe('DEDUPLICATED');
-    expect(transport.sentMessages).toHaveLength(1);
-  });
+      // Replay depois do commit: deduplica sem reenviar.
+      const replay = await serviceB.send(sendInput);
+      expect(replay.status).toBe('DEDUPLICATED');
+      expect(transport.sentMessages).toHaveLength(1);
+    },
+  );
 
-  it('(B) suppression em paralelo deduplica e bloqueia o envio seguinte', async () => {
-    const recipient = `suprimido-${randomUUID()}@exemplo.dev`;
-    recipients.add(recipient);
-    const suppressionA = new MailSuppressionService(prismaA);
-    const suppressionB = new MailSuppressionService(prismaB);
+  ti(
+    '(B) suppression em paralelo deduplica e bloqueia o envio seguinte',
+    async () => {
+      const recipient = `suprimido-${randomUUID()}@exemplo.dev`;
+      recipients.add(recipient);
+      const suppressionA = new MailSuppressionService(prismaA);
+      const suppressionB = new MailSuppressionService(prismaB);
 
-    await Promise.all([
-      suppressionA.suppress({
-        email: recipient,
-        reason: EmailSuppressionReason.BOUNCE,
-        source: 'spec-conexao-a',
-      }),
-      suppressionB.suppress({
-        email: recipient.toUpperCase(),
-        reason: EmailSuppressionReason.COMPLAINT,
-        source: 'spec-conexao-b',
-      }),
-      suppressionA.suppress({
-        email: ` ${recipient} `,
-        reason: EmailSuppressionReason.MANUAL,
-        source: 'spec-conexao-a',
-      }),
-    ]);
+      await Promise.all([
+        suppressionA.suppress({
+          email: recipient,
+          reason: EmailSuppressionReason.BOUNCE,
+          source: 'spec-conexao-a',
+        }),
+        suppressionB.suppress({
+          email: recipient.toUpperCase(),
+          reason: EmailSuppressionReason.COMPLAINT,
+          source: 'spec-conexao-b',
+        }),
+        suppressionA.suppress({
+          email: ` ${recipient} `,
+          reason: EmailSuppressionReason.MANUAL,
+          source: 'spec-conexao-a',
+        }),
+      ]);
 
-    const rows = await prismaA.emailSuppression.findMany({
-      where: { email: recipient },
-    });
-    expect(rows).toHaveLength(1);
+      const rows = await prismaA.emailSuppression.findMany({
+        where: { email: recipient },
+      });
+      expect(rows).toHaveLength(1);
 
-    const outcome = await serviceA.send(input(recipient, 'token-suprimido'));
-    expect(outcome.status).toBe('SUPPRESSED');
-    expect(transport.sentMessages).toHaveLength(0);
-  });
+      const outcome = await serviceA.send(input(recipient, 'token-suprimido'));
+      expect(outcome.status).toBe('SUPPRESSED');
+      expect(transport.sentMessages).toHaveLength(0);
+    },
+  );
 
-  it('(D) reclaim de PENDING orfao e cercado: o lento nao sobrescreve o vencedor', async () => {
-    const manual = new ManualMailer();
-    const slowService = new MailService(
-      prismaA,
-      config,
-      manual,
-      new MailSuppressionService(prismaA),
-    );
+  ti(
+    '(D) reclaim de PENDING orfao e cercado: o lento nao sobrescreve o vencedor',
+    async () => {
+      const manual = new ManualMailer();
+      const slowService = new MailService(
+        prismaA,
+        config,
+        manual,
+        new MailSuppressionService(prismaA),
+      );
 
-    // --- Desfecho 1: o send lento RESOLVE depois que o vencedor ja gravou.
-    const recipient = `cerca-${randomUUID()}@exemplo.dev`;
-    const sendInput = input(recipient, 'token-cerca');
+      // --- Desfecho 1: o send lento RESOLVE depois que o vencedor ja gravou.
+      const recipient = `cerca-${randomUUID()}@exemplo.dev`;
+      const sendInput = input(recipient, 'token-cerca');
 
-    const slowSend = slowService.send(sendInput);
-    await waitFor(() => manual.pending.length === 1);
+      const slowSend = slowService.send(sendInput);
+      await waitFor(() => manual.pending.length === 1);
 
-    // Envelhece o PENDING alem da janela de reclaim, como se o processo A
-    // estivesse pendurado ha mais de PENDING_STALE_MS (updatedAt explicito
-    // vence o @updatedAt do Prisma).
-    await prismaB.emailDeliveryAttempt.updateMany({
-      where: { tenantId, recipient },
-      data: { updatedAt: new Date(Date.now() - PENDING_STALE_MS - 60_000) },
-    });
+      // Envelhece o PENDING alem da janela de reclaim, como se o processo A
+      // estivesse pendurado ha mais de PENDING_STALE_MS (updatedAt explicito
+      // vence o @updatedAt do Prisma).
+      await prismaB.emailDeliveryAttempt.updateMany({
+        where: { tenantId, recipient },
+        data: { updatedAt: new Date(Date.now() - PENDING_STALE_MS - 60_000) },
+      });
 
-    const reclaimed = await serviceB.send(sendInput);
-    expect(reclaimed.status).toBe('SENT');
+      const reclaimed = await serviceB.send(sendInput);
+      expect(reclaimed.status).toBe('SENT');
 
-    manual.pending[0].resolve({
-      provider: 'manual',
-      providerMessageId: 'lento-integ',
-    });
-    const slowOutcome = await slowSend;
-    expect(slowOutcome.status).toBe('SUPERSEDED');
-    expect(slowOutcome.providerMessageId).toBeNull();
+      manual.pending[0].resolve({
+        provider: 'manual',
+        providerMessageId: 'lento-integ',
+      });
+      const slowOutcome = await slowSend;
+      expect(slowOutcome.status).toBe('SUPERSEDED');
+      expect(slowOutcome.providerMessageId).toBeNull();
 
-    const rows = await prismaA.emailDeliveryAttempt.findMany({
-      where: { tenantId, recipient },
-    });
-    expect(rows).toHaveLength(1);
-    expect(rows[0].status).toBe('SENT');
-    expect(rows[0].sentAt).not.toBeNull();
-    expect(rows[0].claimEpoch).toBe(1);
-    // O desfecho persistido e o do VENCEDOR (transporte fake do reclaim),
-    // nao o do processo lento.
-    expect(rows[0].provider).toBe('fake');
-    expect(rows[0].providerMessageId).toBe(reclaimed.providerMessageId);
+      const rows = await prismaA.emailDeliveryAttempt.findMany({
+        where: { tenantId, recipient },
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0].status).toBe('SENT');
+      expect(rows[0].sentAt).not.toBeNull();
+      expect(rows[0].claimEpoch).toBe(1);
+      // O desfecho persistido e o do VENCEDOR (transporte fake do reclaim),
+      // nao o do processo lento.
+      expect(rows[0].provider).toBe('fake');
+      expect(rows[0].providerMessageId).toBe(reclaimed.providerMessageId);
 
-    // --- Desfecho 2 (a variante pior do achado): o send lento FALHA depois
-    // do SENT do vencedor. Sem a cerca, o finalize FAILED tentaria gravar
-    // por cima da linha SENT sem limpar sentAt e o CHECK de shape viraria o
-    // unico guarda (erro cru de Prisma). Com a cerca: SUPERSEDED, nada muda.
-    const recipient2 = `cerca-${randomUUID()}@exemplo.dev`;
-    const sendInput2 = input(recipient2, 'token-cerca-2');
+      // --- Desfecho 2 (a variante pior do achado): o send lento FALHA depois
+      // do SENT do vencedor. Sem a cerca, o finalize FAILED tentaria gravar
+      // por cima da linha SENT sem limpar sentAt e o CHECK de shape viraria o
+      // unico guarda (erro cru de Prisma). Com a cerca: SUPERSEDED, nada muda.
+      const recipient2 = `cerca-${randomUUID()}@exemplo.dev`;
+      const sendInput2 = input(recipient2, 'token-cerca-2');
 
-    const slowSend2 = slowService.send(sendInput2);
-    await waitFor(() => manual.pending.length === 2);
-    await prismaB.emailDeliveryAttempt.updateMany({
-      where: { tenantId, recipient: recipient2 },
-      data: { updatedAt: new Date(Date.now() - PENDING_STALE_MS - 60_000) },
-    });
+      const slowSend2 = slowService.send(sendInput2);
+      await waitFor(() => manual.pending.length === 2);
+      await prismaB.emailDeliveryAttempt.updateMany({
+        where: { tenantId, recipient: recipient2 },
+        data: { updatedAt: new Date(Date.now() - PENDING_STALE_MS - 60_000) },
+      });
 
-    const reclaimed2 = await serviceB.send(sendInput2);
-    expect(reclaimed2.status).toBe('SENT');
+      const reclaimed2 = await serviceB.send(sendInput2);
+      expect(reclaimed2.status).toBe('SENT');
 
-    manual.pending[1].reject(
-      new Error('provedor caiu depois do vencedor gravar'),
-    );
-    const slowOutcome2 = await slowSend2;
-    expect(slowOutcome2.status).toBe('SUPERSEDED');
+      manual.pending[1].reject(
+        new Error('provedor caiu depois do vencedor gravar'),
+      );
+      const slowOutcome2 = await slowSend2;
+      expect(slowOutcome2.status).toBe('SUPERSEDED');
 
-    const rows2 = await prismaA.emailDeliveryAttempt.findMany({
-      where: { tenantId, recipient: recipient2 },
-    });
-    expect(rows2).toHaveLength(1);
-    expect(rows2[0].status).toBe('SENT');
-    expect(rows2[0].sentAt).not.toBeNull();
-    expect(rows2[0].error).toBeNull();
-  });
+      const rows2 = await prismaA.emailDeliveryAttempt.findMany({
+        where: { tenantId, recipient: recipient2 },
+      });
+      expect(rows2).toHaveLength(1);
+      expect(rows2[0].status).toBe('SENT');
+      expect(rows2[0].sentAt).not.toBeNull();
+      expect(rows2[0].error).toBeNull();
+    },
+  );
 
-  it('(C) o banco recusa endereco fora da forma normalizada', async () => {
+  ti('(C) o banco recusa endereco fora da forma normalizada', async () => {
     const recipient = `Maiusculo-${randomUUID()}@Exemplo.dev`;
     recipients.add(recipient.trim().toLowerCase());
     await expect(

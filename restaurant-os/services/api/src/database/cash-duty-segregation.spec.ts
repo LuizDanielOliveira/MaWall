@@ -440,6 +440,12 @@ function recordingClient(fixtures: Record<string, unknown> = {}): {
         if (property === '$transaction') {
           return (fn: (tx: unknown) => Promise<unknown>) => fn(client);
         }
+        if (property === '$queryRaw') {
+          return (...args: unknown[]) => {
+            calls.push({ model: '$raw', op: '$queryRaw', args });
+            return [];
+          };
+        }
         if (property === '$disconnect') return () => undefined;
         return new Proxy(
           {},
@@ -477,6 +483,7 @@ function planFor(argv: string[]): DestructiveScriptPlan {
 
 const MUNDO_NO_BANCO = {
   'tenant.findMany': [TENANT_ROW],
+  'tenant.findUniqueOrThrow': TENANT_ROW,
   'role.findMany': ROLE_ROWS,
   'permission.findMany': [
     { id: 'perm-adjust', key: CASH_ADJUST_KEY },
@@ -644,9 +651,9 @@ describe('CLI: com --execute, so DELETE escopado e trilha por revogacao', () => 
     ).toEqual([]);
   });
 
-  it('nada planejado (conta ja segregada) nao abre transacao nenhuma', async () => {
+  it('nada planejado revalida sob locks sem emitir escrita', async () => {
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    const { client, writes } = recordingClient({
+    const { client, calls, writes } = recordingClient({
       ...MUNDO_NO_BANCO,
       'role.findMany': [
         {
@@ -668,6 +675,9 @@ describe('CLI: com --execute, so DELETE escopado e trilha por revogacao', () => 
     );
 
     expect(report.revoked).toBe(0);
+    expect(
+      calls.filter((call) => call.model === '$raw' && call.op === '$queryRaw'),
+    ).toHaveLength(4);
     expect(writes()).toEqual([]);
   });
 });

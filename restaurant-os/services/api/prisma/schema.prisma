@@ -284,6 +284,18 @@ enum AiFeedbackVerdict {
   IGNORED
 }
 
+enum AiChatRole {
+  USER
+  ASSISTANT
+}
+
+enum AiChatRequestStatus {
+  CLAIMED
+  CANCEL_REQUESTED
+  ABORTED
+  COMPLETED
+}
+
 enum AlertSeverity {
   INFO
   WARNING
@@ -315,7 +327,6 @@ enum IdempotencyKeyStatus {
   IN_PROGRESS
   COMPLETED
   FAILED
-  FAILED_RETRYABLE
 }
 
 enum TenantFeatureFlagKey {
@@ -555,6 +566,7 @@ model Tenant {
   retentionRuns           DataRetentionRun[]
   eventStoreEntries       EventStoreEntry[]
   outboxEvents            OutboxEvent[]
+  refundIntents           RefundIntent[]
   inboxMessages           InboxMessage[]
   kafkaInboxAttempts      KafkaInboxAttempt[]
   idempotencyKeys         IdempotencyKey[]
@@ -567,6 +579,8 @@ model Tenant {
   onboardingRuns          OnboardingRun[]
   impactMetricRollups     ImpactMetricRollup[]
   aiInterventionExposures AiInterventionExposure[]
+  aiChatTenantSlots       AiChatTenantSlot[]
+  aiChatUserRateLimits    AiChatUserRateLimit[]
   partnerApplications     PartnerApplication[]
   apiCredentials          ApiCredential[]
   webhookEndpoints        WebhookEndpoint[]
@@ -584,6 +598,7 @@ model Branch {
   slug      String
   timezone  String   @default("America/Sao_Paulo")
   currency  String   @default("BRL")
+  locale    String   @default("pt-BR")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -619,13 +634,17 @@ model Branch {
   orders         Order[]
   bills          Bill[]
   paymentCharges PaymentCharge[]
+  refundIntents  RefundIntent[]
 
-  aiInsights         AiInsight[]
-  aiRecommendations  AiRecommendation[]
-  aiActionExecutions AiActionExecution[]
-  aiForecasts        AiForecast[]
-  aiPromptLogs       AiPromptLog[]
-  aiDecisionLogs     AiDecisionLog[]
+  aiInsights               AiInsight[]
+  aiRecommendations        AiRecommendation[]
+  aiActionExecutions       AiActionExecution[]
+  aiForecasts              AiForecast[]
+  aiPromptLogs             AiPromptLog[]
+  aiDecisionLogs           AiDecisionLog[]
+  aiChatConversations      AiChatConversation[]
+  aiChatMessages           AiChatMessage[]
+  aiChatConversationShares AiChatConversationShare[]
 
   operationalMetricSnapshots OperationalMetricSnapshot[]
 
@@ -827,19 +846,23 @@ enum PublicOrderOnlinePixMode {
 /// como esgotado para o SALAO INTEIRO. Entao o anonimo grava intencao, e so o
 /// aceite autenticado do operador materializa o pedido.
 model PublicOrderTicket {
-  id                String                  @id @default(uuid())
-  tenantId          String
-  branchId          String
+  id                 String                  @id @default(uuid())
+  tenantId           String
+  branchId           String
   /// Idempotencia do cliente. Ver @@unique abaixo.
-  clientRequestId   String
+  clientRequestId    String
   /// SHA-256 do token de acompanhamento. O token cru so existe na resposta e na
   /// URL do cliente: um dump de banco nao vira acesso a todos os pedidos.
-  trackingTokenHash String                  @unique
-  status            PublicOrderTicketStatus @default(PENDING_REVIEW)
-  channel           OrderChannel
-  customerName      String
-  customerPhone     String
-  customerNote      String?
+  trackingTokenHash  String                  @unique
+  /// Fingerprint canonico do comando publico (sem `elapsedMs`). O payload nao
+  /// fica em claro; a comparacao impede reutilizar a mesma chave para uma
+  /// sacola diferente que por acaso tenha o mesmo total.
+  requestFingerprint String?
+  status             PublicOrderTicketStatus @default(PENDING_REVIEW)
+  channel            OrderChannel
+  customerName       String
+  customerPhone      String
+  customerNote       String?
 
   /// Sem default de proposito: default silencioso e como o restaurante descobre
   /// na porta que ninguem sabe como o cliente vai pagar.
@@ -936,6 +959,7 @@ model PublicOrderTicket {
   /// Cobrancas Pix criadas ANTES do aceite (pre-pagamento do link). Ver o
   /// comentario de `PaymentCharge`: no aceite elas migram para a `Bill`.
   paymentCharges    PaymentCharge[]
+  refundIntents     RefundIntent[]
   couponRedemptions CouponRedemption[]
 
   coupon Coupon? @relation(fields: [tenantId, branchId, couponId], references: [tenantId, branchId, id], onDelete: NoAction, map: "PublicOrderTicket_coupon_scope_fkey")
@@ -1420,15 +1444,20 @@ model User {
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
 
-  roles               UserRole[]
-  refreshTokens       RefreshToken[]
-  notifications       Notification[]
-  pushSubscriptions   PushSubscription[]
-  mfaCredential       MultiFactorCredential?
-  mfaEnrollment       MfaEnrollment?
-  mfaRecoveryCodes    MfaRecoveryCode[]
-  mfaLoginChallenges  MfaLoginChallenge[]
-  accountActionTokens AccountActionToken[]
+  roles                UserRole[]
+  refreshTokens        RefreshToken[]
+  notifications        Notification[]
+  pushSubscriptions    PushSubscription[]
+  mfaCredential        MultiFactorCredential?
+  mfaEnrollment        MfaEnrollment?
+  mfaRecoveryCodes     MfaRecoveryCode[]
+  mfaLoginChallenges   MfaLoginChallenge[]
+  accountActionTokens  AccountActionToken[]
+  aiChatConversations  AiChatConversation[]      @relation("AiChatConversationCreator")
+  aiChatMessages       AiChatMessage[]           @relation("AiChatMessageCreator")
+  aiChatSharesCreated  AiChatConversationShare[] @relation("AiChatShareActor")
+  aiChatSharesReceived AiChatConversationShare[] @relation("AiChatShareRecipient")
+  aiChatUserRateLimit  AiChatUserRateLimit?      @relation("AiChatRateUser")
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -1988,6 +2017,10 @@ model DeliveryOrder {
   items                  Json? // [{ name, qty }]
   totalCents             Int            @default(0)
   status                 DeliveryStatus @default(PENDING)
+  /// ETag forte da mutacao operacional. Toda transicao CAS incrementa o valor;
+  /// clientes novos o devolvem em If-Match e clientes N-1 so podem fazer o
+  /// primeiro assign (PENDING/version=0), nunca sobrescrever uma atribuicao.
+  version                Int            @default(0)
   courierId              String?
   routeSeq               Int? // posição na rota otimizada do entregador
   /// DISTÂNCIA COBRADA — o número que sustentou o preço, imutável quando não nulo.
@@ -2063,7 +2096,9 @@ model DeliveryOrder {
   /// Sob Demanda: o pedido de entregador do parceiro para ESTA entrega (no
   /// máximo um — ver ChannelDriverRequest.deliveryOrderId).
   channelDriverRequest ChannelDriverRequest?
+  refundIntents        RefundIntent[]
 
+  @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
   @@index([tenantId, branchId, deliveredAt])
   @@index([status])
@@ -2533,6 +2568,7 @@ model Bill {
   payments       ExternalPaymentRecord[]
   reversals      PaymentReversal[]
   paymentCharges PaymentCharge[]
+  refundIntents  RefundIntent[]
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, tableSessionId])
@@ -2616,6 +2652,22 @@ enum PaymentChargeStatus {
   FAILED
 }
 
+/// Journal duravel da devolucao iniciada por uma decisao operacional.
+/// `SUCCEEDED` significa que existe prova autoritativa do PSP; o resultado
+/// distingue dinheiro devolvido de cobranca comprovadamente nao capturada.
+enum RefundIntentStatus {
+  PENDING
+  PROCESSING
+  RETRYING
+  SUCCEEDED
+  DEAD_LETTER
+}
+
+enum RefundIntentOutcome {
+  REFUNDED
+  NOT_CAPTURED
+}
+
 /// COBRANCA COM DOIS ALVOS POSSIVEIS — e exatamente um preenchido.
 ///
 /// POR QUE `billId` DEIXOU DE SER OBRIGATORIO (10/08/2026). Enquanto ele era,
@@ -2665,6 +2717,7 @@ model PaymentCharge {
   bill              Bill?              @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict)
   billSplit         BillSplit?         @relation(fields: [tenantId, branchId, billSplitId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_billSplit_scope_fkey")
   publicOrderTicket PublicOrderTicket? @relation(fields: [tenantId, branchId, publicOrderTicketId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_publicTicket_scope_fkey")
+  refundIntent      RefundIntent?
 
   @@unique([tenantId, branchId, id])
   @@unique([provider, providerChargeId])
@@ -2672,6 +2725,59 @@ model PaymentCharge {
   @@index([tenantId, branchId, publicOrderTicketId])
   @@index([billSplitId])
   @@index([tenantId, branchId, status])
+}
+
+/// PX-02 — uma intencao por cobranca e um unico valor: o total capturado.
+///
+/// Nenhum payload cru do provedor e persistido. O recibo e composto apenas por
+/// referencia opaca, valor confirmado, instante e digest do retrato sanitizado.
+/// Isso permite provar o estorno sem transformar um dump em vazamento do PSP.
+model RefundIntent {
+  id                    String               @id @default(uuid())
+  tenantId              String
+  branchId              String
+  paymentChargeId       String               @unique
+  billId                String?
+  deliveryOrderId       String?
+  publicOrderTicketId   String?
+  commandId             String
+  reason                String
+  amountCents           Int
+  currency              String               @default("BRL")
+  provider              String
+  providerChargeId      String?
+  status                RefundIntentStatus   @default(PENDING)
+  outcome               RefundIntentOutcome?
+  attempts              Int                  @default(0)
+  nextAttemptAt         DateTime             @default(now())
+  lockedAt              DateTime?
+  lockedBy              String?
+  lastErrorCode         String?
+  providerRefundId      String?
+  providerReceiptDigest String?
+  providerRefundedCents Int?
+  providerConfirmedAt   DateTime?
+  completedAt           DateTime?
+  deadLetteredAt        DateTime?
+  createdBy             String
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch            Branch             @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  paymentCharge     PaymentCharge      @relation(fields: [tenantId, branchId, paymentChargeId], references: [tenantId, branchId, id], onDelete: Restrict)
+  bill              Bill?              @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict)
+  deliveryOrder     DeliveryOrder?     @relation(fields: [tenantId, branchId, deliveryOrderId], references: [tenantId, branchId, id], onDelete: Restrict)
+  publicOrderTicket PublicOrderTicket? @relation(fields: [tenantId, branchId, publicOrderTicketId], references: [tenantId, branchId, id], onDelete: Restrict)
+
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, commandId])
+  @@unique([tenantId, branchId, paymentChargeId])
+  @@index([status, nextAttemptAt])
+  @@index([tenantId, branchId, status])
+  @@index([billId])
+  @@index([deliveryOrderId])
+  @@index([publicOrderTicketId])
 }
 
 model ExternalPaymentRecord {
@@ -3259,6 +3365,119 @@ model AiFeedback {
   @@index([tenantId, branchId, createdAt])
   @@index([tenantId, branchId, createdAt, id])
   @@index([decisionLogId])
+}
+
+/// Conversa privada por tenant, filial e usuario. O request inicial e uma
+/// chave idempotente duravel para retries que ainda nao conhecem conversationId.
+model AiChatConversation {
+  id                  String   @id @default(uuid())
+  tenantId            String
+  branchId            String
+  createdByUserId     String
+  initialRequestId    String   @db.Uuid
+  title               String   @db.VarChar(160)
+  /// Teto cumulativo de leitura. Cada resposta acrescenta as permissoes dos
+  /// dados que entrou na conversa; revogar um cargo revoga a leitura futura.
+  requiredPermissions String[] @default(["report.view"])
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  branch    Branch                    @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "AiChatConversation_branch_scope_fkey")
+  createdBy User                      @relation("AiChatConversationCreator", fields: [tenantId, createdByUserId], references: [tenantId, id], onDelete: Cascade, map: "AiChatConversation_created_by_scope_fkey")
+  messages  AiChatMessage[]
+  shares    AiChatConversationShare[]
+
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, createdByUserId, initialRequestId], map: "AiChatConversation_initial_request_key")
+  @@index([tenantId, branchId, createdByUserId, updatedAt, id], map: "AiChatConversation_owner_updated_idx")
+}
+
+/// Mensagens privadas. USER carrega a lease/idempotencia da pergunta;
+/// ASSISTANT referencia exatamente a pergunta que concluiu.
+model AiChatMessage {
+  id                    String               @id @default(uuid())
+  tenantId              String
+  branchId              String
+  conversationId        String
+  createdByUserId       String
+  role                  AiChatRole
+  content               String               @db.Text
+  source                String?              @db.VarChar(32)
+  metadata              Json?
+  clientRequestId       String?              @db.Uuid
+  replyToMessageId      String?
+  requestStatus         AiChatRequestStatus?
+  requestLeaseToken     String?              @db.Uuid
+  requestLeaseExpiresAt DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  branch       Branch             @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "AiChatMessage_branch_scope_fkey")
+  conversation AiChatConversation @relation(fields: [tenantId, branchId, conversationId], references: [tenantId, branchId, id], onDelete: Cascade, map: "AiChatMessage_conversation_scope_fkey")
+  createdBy    User               @relation("AiChatMessageCreator", fields: [tenantId, createdByUserId], references: [tenantId, id], onDelete: Cascade, map: "AiChatMessage_created_by_scope_fkey")
+  replyTo      AiChatMessage?     @relation("AiChatMessageReply", fields: [tenantId, branchId, conversationId, replyToMessageId], references: [tenantId, branchId, conversationId, id], onDelete: Cascade, map: "AiChatMessage_reply_scope_fkey")
+  replies      AiChatMessage[]    @relation("AiChatMessageReply")
+
+  @@unique([tenantId, branchId, conversationId, id])
+  @@unique([tenantId, branchId, createdByUserId, clientRequestId, role], map: "AiChatMessage_user_request_key")
+  @@unique([tenantId, branchId, conversationId, replyToMessageId, role], map: "AiChatMessage_assistant_reply_key")
+  @@index([tenantId, branchId, conversationId, createdAt, id], map: "AiChatMessage_conversation_created_idx")
+  @@index([tenantId, branchId, createdByUserId, clientRequestId], map: "AiChatMessage_request_owner_idx")
+}
+
+/// Compartilhamento e sempre opt-in, revogavel e auditado pelo servico.
+model AiChatConversationShare {
+  id               String    @id @default(uuid())
+  tenantId         String
+  branchId         String
+  conversationId   String
+  sharedWithUserId String
+  sharedByUserId   String
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  branch       Branch             @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "AiChatConversationShare_branch_scope_fkey")
+  conversation AiChatConversation @relation(fields: [tenantId, branchId, conversationId], references: [tenantId, branchId, id], onDelete: Cascade, map: "AiChatConversationShare_conversation_scope_fkey")
+  sharedWith   User               @relation("AiChatShareRecipient", fields: [tenantId, sharedWithUserId], references: [tenantId, id], onDelete: Cascade, map: "AiChatConversationShare_recipient_scope_fkey")
+  sharedBy     User               @relation("AiChatShareActor", fields: [tenantId, sharedByUserId], references: [tenantId, id], onDelete: Cascade, map: "AiChatConversationShare_actor_scope_fkey")
+
+  @@unique([tenantId, conversationId, sharedWithUserId], map: "AiChatConversationShare_recipient_key")
+  @@index([tenantId, branchId, sharedWithUserId, revokedAt], map: "AiChatConversationShare_recipient_active_idx")
+}
+
+/// Dois slots duraveis por tenant tornam o teto de concorrencia valido entre
+/// replicas. Nao contem prompt ou resposta, apenas coordenacao de lease.
+model AiChatTenantSlot {
+  tenantId       String
+  slot           Int
+  requestId      String?   @db.Uuid
+  leaseToken     String?   @db.Uuid
+  leaseExpiresAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, map: "AiChatTenantSlot_tenant_scope_fkey")
+
+  @@id([tenantId, slot])
+  @@index([leaseExpiresAt], map: "AiChatTenantSlot_lease_expiry_idx")
+}
+
+/// Janela compartilhada por usuario para impedir que varias replicas
+/// multipliquem a cota local.
+model AiChatUserRateLimit {
+  tenantId        String
+  userId          String
+  windowStartedAt DateTime
+  count           Int
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, map: "AiChatUserRateLimit_tenant_scope_fkey")
+  user   User   @relation("AiChatRateUser", fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade, map: "AiChatUserRateLimit_user_scope_fkey")
+
+  @@id([tenantId, userId])
+  @@index([windowStartedAt], map: "AiChatUserRateLimit_window_idx")
 }
 
 /**

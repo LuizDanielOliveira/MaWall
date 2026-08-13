@@ -109,17 +109,26 @@ export interface AiProviderResponse {
 
 export interface AiProviderInvocation extends AiProviderRequest {
   safetyIdentifier: string;
+  signal?: AbortSignal;
+}
+
+export interface AiProviderCapabilities {
+  toolUse: boolean;
+  structuredOutput: boolean;
+  cancellation: boolean;
 }
 
 export interface AiProviderDescriptor {
   id: AiProviderId;
   model: string;
+  capabilities: AiProviderCapabilities;
 }
 
 /** Network-only provider boundary. Quota, privacy and telemetry live above it. */
 export interface AiProviderPort {
   readonly id: AiProviderId;
   readonly enabled: boolean;
+  readonly capabilities: AiProviderCapabilities;
   modelFor(modelClass: AiModelClass): string;
   createResponse(input: AiProviderInvocation): Promise<AiProviderResponse>;
 }

@@ -80,6 +80,7 @@ type Opcoes = {
   pixMode?: PublicOrderOnlinePixMode;
   prepayAboveCents?: number;
   provedorForaDoAr?: boolean;
+  publicPixRelease?: boolean;
 };
 
 function servico(opcoes: Opcoes = {}) {
@@ -87,6 +88,9 @@ function servico(opcoes: Opcoes = {}) {
   const cobrancas: Array<Record<string, unknown>> = [];
 
   const prisma: Record<string, unknown> = {
+    branch: {
+      findUnique: jest.fn().mockResolvedValue({ timezone: STORE.timezone }),
+    },
     branchSettings: {
       findFirst: jest.fn().mockResolvedValue({
         publicOrderMaxItems: 30,
@@ -161,7 +165,20 @@ function servico(opcoes: Opcoes = {}) {
       }),
     } as never,
     { emitToBranch: jest.fn() } as never,
-    { get: jest.fn().mockReturnValue('segredo-de-teste') } as never,
+    {
+      get: jest.fn((key: string) => {
+        if (key === 'NODE_ENV') return 'test';
+        if (key === 'PUBLIC_STORE_ENABLED') return 'true';
+        if (key === 'PUBLIC_STOREFRONT') return 'true';
+        if (key === 'PUBLIC_PICKUP') return 'true';
+        if (key === 'DELIVERY_ENABLED') return 'true';
+        if (key === 'PUBLIC_DELIVERY') return 'true';
+        if (key === 'PUBLIC_PIX_ONLINE') {
+          return opcoes.publicPixRelease === false ? 'false' : 'true';
+        }
+        return 'segredo-de-teste';
+      }),
+    } as never,
     { verifyQuoteToken: jest.fn() } as never,
     { aceitarAutomaticamente } as never,
     {
@@ -426,6 +443,65 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
     await service.create(STORE, pedido(), '203.0.113.9');
 
     expect(createTicketPixCharge).not.toHaveBeenCalled();
+  });
+
+  it('release flag desligada recusa Pix mesmo se a filial ainda o oferece', async () => {
+    const { service, criados, createTicketPixCharge } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+      publicPixRelease: false,
+    });
+
+    await expect(
+      service.create(
+        STORE,
+        pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
+        '203.0.113.9',
+      ),
+    ).rejects.toThrow(/Pagamento pelo link|Pix online/);
+    expect(criados).toHaveLength(0);
+    expect(createTicketPixCharge).not.toHaveBeenCalled();
+  });
+
+  it('EXIGIDO com release desligada: recusa fail-closed com a frase estavel, sem degradar para pagar na entrega', async () => {
+    // O par que faltava nos specs: politica REQUIRED e PUBLIC_PIX_ONLINE off
+    // no release. A loja declarou que pedido so nasce pago; se a plataforma
+    // nao consegue cobrar, o pedido NAO pode nascer "pagando na entrega" em
+    // silencio — nem mesmo quando o cliente pediu exatamente isso.
+    const { service, criados, createTicketPixCharge } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.REQUIRED,
+      publicPixRelease: false,
+    });
+
+    await expect(
+      service.create(STORE, pedido(), '203.0.113.9'),
+    ).rejects.toThrow(
+      'A loja exige Pix online, mas essa modalidade esta indisponivel agora.',
+    );
+    // Barrou ANTES de gravar: nenhum ticket, nenhuma cobranca.
+    expect(criados).toHaveLength(0);
+    expect(createTicketPixCharge).not.toHaveBeenCalled();
+  });
+
+  it('EXIGIDO com release desligada recusa ate quem escolheu Pix online', async () => {
+    // Quem mandou intencao PIX_ONLINE cai ainda mais cedo, na porta de
+    // admissao da intencao — tambem fail-closed e tambem ANTES de gravar.
+    // Nenhum caminho degrada o REQUIRED para "pagar na entrega".
+    const { service, criados } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.REQUIRED,
+      publicPixRelease: false,
+    });
+
+    await expect(
+      service.create(
+        STORE,
+        pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
+        '203.0.113.9',
+      ),
+    ).rejects.toThrow('Pix online indisponivel neste momento');
+    expect(criados).toHaveLength(0);
   });
 
   it('EXIGIDO abaixo do piso: pagar na entrega continua valendo', async () => {

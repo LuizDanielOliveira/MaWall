@@ -26,10 +26,12 @@ type Harness = ReturnType<typeof harness>;
 function harness(
   options: {
     connection?: unknown;
+    connectionError?: unknown;
     verify?: (...args: unknown[]) => boolean | Promise<boolean>;
     adapterHasVerifier?: boolean;
     receiveWebhook?: jest.Mock;
     enabled?: boolean;
+    production?: boolean;
     /** Orcamento de espera do ack. Curto nos testes para nao somar segundos. */
     ackBudgetMs?: number;
   } = {},
@@ -41,10 +43,16 @@ function harness(
     options.adapterHasVerifier === false
       ? {}
       : { verifyWebhookSignature: verify };
+  const runWithTenantScope = jest.fn((_scope: unknown, run: () => unknown) =>
+    run(),
+  );
 
   const service = new IfoodPartnerWebhookService(
     {
       get: (key: string, fallback: string | number) => {
+        if (key === 'NODE_ENV') {
+          return options.production ? 'production' : 'test';
+        }
         if (key === 'IFOOD_WEBHOOK_ACK_BUDGET_MS') {
           return options.ackBudgetMs ?? 50;
         }
@@ -54,19 +62,19 @@ function harness(
     { get: () => adapter } as never,
     { context: (connection: unknown) => ({ connection }) } as never,
     { receiveWebhook } as never,
+    { runWithTenantScope } as never,
     {
-      runWithTenant: (_tenantId: string, run: () => unknown) => run(),
-    } as never,
-    {
-      resolveConnectionForSignature: jest
-        .fn()
-        .mockResolvedValue(
-          'connection' in options ? options.connection : CONNECTION,
-        ),
+      resolveConnectionForSignature: options.connectionError
+        ? jest.fn().mockRejectedValue(options.connectionError)
+        : jest
+            .fn()
+            .mockResolvedValue(
+              'connection' in options ? options.connection : CONNECTION,
+            ),
     } as never,
   );
 
-  return { service, verify, receiveWebhook };
+  return { service, verify, receiveWebhook, runWithTenantScope };
 }
 
 function request(overrides: Record<string, unknown> = {}) {
@@ -109,6 +117,14 @@ describe('webhook do iFood', () => {
         verifiedExecutionRevision: 7,
         verifiedWebhookSecretRevision: 2,
       }),
+    );
+    expect(test.runWithTenantScope).toHaveBeenCalledWith(
+      {
+        tenantId: CONNECTION.tenantId,
+        branchId: CONNECTION.branchId,
+        source: 'provider-webhook',
+      },
+      expect.any(Function),
     );
   });
 
@@ -158,6 +174,20 @@ describe('webhook do iFood', () => {
     );
   });
 
+  it('responde 503 quando o banco falha antes de resolver a conexao', async () => {
+    const test = harness({
+      connectionError: Object.assign(new Error('pool timeout'), {
+        code: 'P2024',
+      }),
+    });
+
+    await expect(test.service.receive(request())).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(test.verify).not.toHaveBeenCalled();
+    expect(test.receiveWebhook).not.toHaveBeenCalled();
+  });
+
   it('recusa corpo acima do teto ANTES de gastar HMAC nele', async () => {
     const test = harness();
     const rawBody = Buffer.alloc(MAX_IFOOD_WEBHOOK_BODY_BYTES + 1);
@@ -170,17 +200,47 @@ describe('webhook do iFood', () => {
     expect(test.receiveWebhook).not.toHaveBeenCalled();
   });
 
-  it('responde sem esperar a materializacao terminar quando ela passa do orcamento', async () => {
-    // O parceiro exige resposta em segundos e nao reenvia por falta de
-    // acknowledgment: segurar a resposta troca pedido atrasado por perdido.
+  it('responde 503 quando a ingestao nao prova commit dentro do orcamento', async () => {
+    // O timeout pode vencer antes ate do claim. Responder 202 nesse ponto
+    // perderia o evento se o processo morresse; 503 preserva a redelivery.
     const never = jest.fn().mockReturnValue(new Promise(() => {}));
     const test = harness({ receiveWebhook: never, ackBudgetMs: 20 });
+
+    await expect(test.service.receive(request())).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(never).toHaveBeenCalledTimes(1);
+  });
+
+  it('timeout seguido de commit tardio permite replay idempotente', async () => {
+    let commit: ((value: { duplicate: false }) => void) | undefined;
+    const receiveWebhook = jest
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ duplicate: false }>((resolve) => {
+            commit = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        duplicate: true,
+        inFlight: false,
+        receiptId: 'receipt-processed',
+      });
+    const test = harness({ receiveWebhook, ackBudgetMs: 5 });
+
+    await expect(test.service.receive(request())).rejects.toMatchObject({
+      status: 503,
+    });
+    if (!commit) throw new Error('ingestao nao iniciou');
+    commit({ duplicate: false });
+    await new Promise((resolve) => setImmediate(resolve));
 
     await expect(test.service.receive(request())).resolves.toEqual({
       received: true,
       events: 1,
     });
-    expect(never).toHaveBeenCalledTimes(1);
+    expect(receiveWebhook).toHaveBeenCalledTimes(2);
   });
 
   it('so devolve o 202 depois de a ingestao gravar, quando ela cabe no orcamento', async () => {
@@ -203,6 +263,35 @@ describe('webhook do iFood', () => {
     order.push('202');
 
     expect(order).toEqual(['recibo', '202']);
+  });
+
+  it('recusa 202 para replay cujo receipt ainda esta em voo', async () => {
+    const test = harness({
+      receiveWebhook: jest.fn().mockResolvedValue({
+        duplicate: true,
+        inFlight: true,
+        receiptId: 'receipt-processing',
+      }),
+    });
+
+    await expect(test.service.receive(request())).rejects.toMatchObject({
+      status: 503,
+    });
+  });
+
+  it('aceita replay somente quando o receipt anterior ja esta processado', async () => {
+    const test = harness({
+      receiveWebhook: jest.fn().mockResolvedValue({
+        duplicate: true,
+        inFlight: false,
+        receiptId: 'receipt-processed',
+      }),
+    });
+
+    await expect(test.service.receive(request())).resolves.toEqual({
+      received: true,
+      events: 1,
+    });
   });
 
   it('carimba o recibo com a porta do PARCEIRO', async () => {
@@ -235,7 +324,7 @@ describe('webhook do iFood', () => {
     errors.mockRestore();
   });
 
-  it('nao deixa a falha tardia da ingestao escapar como rejeicao nao tratada', async () => {
+  it('responde 503 e observa a falha tardia sem rejeicao nao tratada', async () => {
     const failing = jest.fn(
       () =>
         new Promise((_resolve, reject) =>
@@ -247,9 +336,8 @@ describe('webhook do iFood', () => {
       .mockImplementation(() => undefined);
     const test = harness({ receiveWebhook: failing, ackBudgetMs: 1 });
 
-    await expect(test.service.receive(request())).resolves.toEqual({
-      received: true,
-      events: 1,
+    await expect(test.service.receive(request())).rejects.toMatchObject({
+      status: 503,
     });
     await new Promise((resolve) => setTimeout(resolve, 60));
 
@@ -281,7 +369,16 @@ describe('webhook do iFood', () => {
     const test = harness({ enabled: false });
 
     await expect(test.service.receive(request())).rejects.toMatchObject({
-      status: 503,
+      status: 404,
+    });
+    expect(test.receiveWebhook).not.toHaveBeenCalled();
+  });
+
+  it('some no beta de producao mesmo com todas as envs cruas ligadas', async () => {
+    const test = harness({ production: true });
+
+    await expect(test.service.receive(request())).rejects.toMatchObject({
+      status: 404,
     });
     expect(test.receiveWebhook).not.toHaveBeenCalled();
   });
@@ -296,12 +393,16 @@ describe('webhook do iFood', () => {
       ),
     ).resolves.toEqual({ received: true, events: 2 });
 
-    expect(
-      test.receiveWebhook.mock.calls.map(([call]) => call.providerEventId),
-    ).toEqual(['evt-1', 'evt-2']);
+    const calls = test.receiveWebhook.mock.calls as unknown as Array<
+      [{ providerEventId: string; body: unknown }]
+    >;
+    expect(calls.map(([call]) => call.providerEventId)).toEqual([
+      'evt-1',
+      'evt-2',
+    ]);
     // Cada chamada leva o EVENTO, nao o lote: o parser do adapter recebe
     // sempre a mesma forma.
-    expect(test.receiveWebhook.mock.calls[0][0].body).toEqual({ id: 'evt-1' });
+    expect(calls[0][0].body).toEqual({ id: 'evt-1' });
   });
 });
 

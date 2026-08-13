@@ -19,6 +19,25 @@ import {
 } from '../observability/metrics.service';
 import { HealthController } from './health.controller';
 
+function asRecord(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object') {
+    throw new TypeError('Expected health response object.');
+  }
+  return value as Record<string, unknown>;
+}
+
+async function readinessFailure(
+  controller: HealthController,
+): Promise<Record<string, unknown>> {
+  try {
+    await controller.ready();
+  } catch (error) {
+    if (!(error instanceof ServiceUnavailableException)) throw error;
+    return asRecord(error.getResponse());
+  }
+  throw new Error('Expected readiness to fail.');
+}
+
 describe('HealthController', () => {
   const config = {
     get: (_key: string, fallback: number) => fallback,
@@ -190,6 +209,9 @@ describe('HealthController', () => {
     } as unknown as PrismaService;
     const fleet = fleetFixture();
     const jobs = backgroundJobsFixture();
+    const probeReadiness = jest.spyOn(prisma, 'probeReadiness');
+    const readFleet = jest.spyOn(fleet, 'readFleet');
+    const jobsStatus = jest.spyOn(jobs, 'status');
     const controller = new HealthController(
       prisma,
       new MetricsService(),
@@ -201,9 +223,9 @@ describe('HealthController', () => {
 
     expect(controller.check()).toMatchObject({ status: 'ok' });
     expect(controller.live()).toMatchObject({ status: 'ok' });
-    expect(prisma.probeReadiness).not.toHaveBeenCalled();
-    expect(fleet.readFleet).not.toHaveBeenCalled();
-    expect(jobs.status).not.toHaveBeenCalled();
+    expect(probeReadiness).not.toHaveBeenCalled();
+    expect(readFleet).not.toHaveBeenCalled();
+    expect(jobsStatus).not.toHaveBeenCalled();
   });
 
   it('reprova readiness da API quando o producer de jobs nao esta pronto', async () => {
@@ -231,13 +253,9 @@ describe('HealthController', () => {
       }),
     );
 
-    await expect(controller.ready()).rejects.toMatchObject({
-      response: expect.objectContaining({
-        checks: expect.objectContaining({
-          backgroundJobs: expect.objectContaining({ status: 'down' }),
-        }),
-      }),
-    });
+    const response = await readinessFailure(controller);
+    const checks = asRecord(response.checks);
+    expect(asRecord(checks.backgroundJobs).status).toBe('down');
     expect(metrics.renderPrometheus()).toContain(
       'restaurant_os_dependency_ready{dependency="background_jobs"} 0',
     );
@@ -277,14 +295,11 @@ describe('HealthController', () => {
     await expect(controller.ready()).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
-    await expect(
-      controller.fleet('Bearer certo', http.response),
-    ).resolves.toMatchObject({
-      ok: false,
-      problems: expect.arrayContaining([
-        expect.objectContaining({ kind: 'jobs-unready' }),
-      ]),
-    });
+    const fleet = await controller.fleet('Bearer certo', http.response);
+    expect(fleet.ok).toBe(false);
+    expect(
+      fleet.problems.some((problem) => problem.kind === 'jobs-unready'),
+    ).toBe(true);
     expect(http.status).toHaveBeenCalledWith(503);
   });
 
@@ -309,13 +324,9 @@ describe('HealthController', () => {
       backgroundJobsFixture(),
     );
 
-    await expect(controller.ready()).rejects.toMatchObject({
-      response: expect.objectContaining({
-        checks: expect.objectContaining({
-          fleet: expect.objectContaining({ status: 'down' }),
-        }),
-      }),
-    });
+    const response = await readinessFailure(controller);
+    const checks = asRecord(response.checks);
+    expect(asRecord(checks.fleet).status).toBe('down');
     expect(metrics.renderPrometheus()).toContain(
       'restaurant_os_dependency_ready{dependency="fleet"} 0',
     );
@@ -343,21 +354,22 @@ describe('HealthController', () => {
       backgroundJobsFixture(),
     );
 
-    await expect(controller.ready()).rejects.toMatchObject({
-      response: expect.objectContaining({
-        checks: expect.objectContaining({
-          fleet: expect.objectContaining({
-            status: 'down',
-            problems: expect.arrayContaining([
-              expect.objectContaining({
-                kind: 'stale',
-                component: 'worker-critical',
-              }),
-            ]),
-          }),
-        }),
+    const response = await readinessFailure(controller);
+    const checks = asRecord(response.checks);
+    const fleet = asRecord(checks.fleet);
+    expect(fleet.status).toBe('down');
+    const problems: unknown = fleet.problems;
+    if (!Array.isArray(problems)) {
+      throw new TypeError('Expected fleet problems array.');
+    }
+    expect(
+      (problems as unknown[]).some((problem) => {
+        const record = asRecord(problem);
+        return (
+          record.kind === 'stale' && record.component === 'worker-critical'
+        );
       }),
-    });
+    ).toBe(true);
   });
 
   it('aprova readiness de producao somente com DB, jobs e frota saudaveis', async () => {

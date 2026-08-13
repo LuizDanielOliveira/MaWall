@@ -13,6 +13,7 @@ import {
 } from '../config/build-identity';
 import { RedisConnectionFactory } from '../config/redis-connection';
 import { safeErrorDescriptor, type SafeErrorDescriptor } from './safe-log';
+import { TenantGuardPolicy } from '../database/tenant-guard.policy';
 import {
   FLEET_KEY_PATTERN,
   FLEET_PROCESS_ROLES,
@@ -138,6 +139,11 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
         '',
       ),
     });
+    const tenantGuard = new TenantGuardPolicy({
+      configuredMode: this.config.get<string>('TENANT_GUARD_MODE'),
+      nodeEnvironment: this.config.get<string>('NODE_ENV'),
+      canaryScopes: this.config.get<string>('TENANT_GUARD_CANARY_SCOPES'),
+    }).descriptor();
     return {
       component: this.component,
       role: resolveFleetRole(process.env),
@@ -148,6 +154,10 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
       configFingerprint: computeConfigFingerprint(process.env),
       migrationHead: identity.migrationHead,
       schemaFingerprint: identity.schemaFingerprint,
+      tenantGuardMode: tenantGuard.mode,
+      tenantGuardScopeHash: /^sha256:[a-f0-9]{64}$/.test(tenantGuard.scopeHash)
+        ? tenantGuard.scopeHash
+        : null,
       startedAt: this.startedAt,
       seenAt: new Date().toISOString(),
     };
@@ -265,9 +275,8 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
 
     await new Promise<void>((resolve, reject) => {
       const redis = this.redis!;
-      let timer: NodeJS.Timeout | undefined;
       const cleanup = () => {
-        if (timer) clearTimeout(timer);
+        clearTimeout(timer);
         redis.off('ready', onReady);
         redis.off('error', onError);
         redis.off('end', onEnd);
@@ -278,7 +287,13 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
       };
       const onError = (error: unknown) => {
         cleanup();
-        reject(error);
+        reject(
+          error instanceof Error
+            ? error
+            : new Error('Fleet registry Redis connection failed.', {
+                cause: error,
+              }),
+        );
       };
       const onEnd = () => {
         cleanup();
@@ -287,7 +302,7 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
       redis.once('ready', onReady);
       redis.once('error', onError);
       redis.once('end', onEnd);
-      timer = setTimeout(() => {
+      const timer = setTimeout(() => {
         cleanup();
         reject(new FleetRegistryTimeoutError());
       }, FLEET_OPERATION_TIMEOUT_MS);

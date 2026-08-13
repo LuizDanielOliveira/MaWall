@@ -11,6 +11,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { lockTenantAuthorityWithin } from '../database/tenant-authority-lock';
 
 /** Forma crua devolvida pela query de identidade (ver `findAuthUserById`). */
 type AuthUserRow = {
@@ -400,6 +401,9 @@ export class UsersService {
     }
     let grantsChanged = false;
     const updated = await this.prisma.$transaction(async (tx) => {
+      if (dto.operationalView !== undefined) {
+        await lockTenantAuthorityWithin(tx, user.tenantId);
+      }
       let result = await tx.user.update({
         where: { id },
         data: {
@@ -655,6 +659,7 @@ export class UsersService {
     const user = await this.getUser(actor.tenantId, id);
     await this.authorization.assertCanManageUser(actor, id);
     const updated = await this.prisma.$transaction(async (tx) => {
+      await lockTenantAuthorityWithin(tx, actor.tenantId);
       await this.lockLastActiveOwnerInvariantWithin(tx, actor.tenantId);
       const current = await this.getUserOwnerStateWithin(
         tx,
@@ -753,6 +758,7 @@ export class UsersService {
     await this.authorization.assertCanAssignRoles(actor, dto.roleIds, id);
 
     await this.prisma.$transaction(async (tx) => {
+      await lockTenantAuthorityWithin(tx, actor.tenantId);
       await this.lockLastActiveOwnerInvariantWithin(tx, actor.tenantId);
       await this.getUserOwnerStateWithin(tx, actor.tenantId, id);
       const resultingRoleKeys = await this.getRoleKeysWithin(

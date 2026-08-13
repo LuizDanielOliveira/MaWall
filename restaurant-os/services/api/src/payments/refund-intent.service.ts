@@ -1,0 +1,777 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  AlertSeverity,
+  PaymentReversalKind,
+  Prisma,
+  RefundIntentOutcome,
+  RefundIntentStatus,
+} from '@prisma/client';
+import { createHash, randomUUID } from 'node:crypto';
+import type { JwtPayload } from '../auth/auth.types';
+import { BillsService } from '../bills/bills.service';
+import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
+import { lockBillForUpdate } from '../database/transaction-locks';
+import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
+import { opaqueOperationalRef } from '../observability/safe-log';
+import { PagSeguroClient } from './pagseguro.client';
+
+const REFUND_TOPIC = 'restaurant.payments.v1';
+const MAX_ATTEMPTS = 8;
+const CLAIM_STALE_MS = 5 * 60_000;
+const MAX_BATCH = 50;
+
+type LockedCharge = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  billId: string | null;
+  publicOrderTicketId: string | null;
+  provider: string;
+  providerChargeId: string | null;
+  amountCents: number;
+  status: string;
+  paidAt: Date | null;
+};
+
+type ClaimedRefund = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  paymentChargeId: string;
+  deliveryOrderId: string | null;
+  publicOrderTicketId: string | null;
+  reason: string;
+  amountCents: number;
+  provider: string;
+  providerChargeId: string | null;
+  attempts: number;
+  lockedBy: string;
+};
+
+export type RefundIntentBatchResult = {
+  claimed: number;
+  succeeded: number;
+  retried: number;
+  deadLettered: number;
+};
+
+/**
+ * PX-02 — journal e executor da devolucao automatica.
+ *
+ * A decisao operacional chama apenas os metodos `create*Within`, passando a
+ * mesma TransactionClient que muda o pedido/entrega. Nenhum fio externo e
+ * tocado ali. O worker faz provider-first e, somente com recibo autoritativo,
+ * compensa o razao e conclui o intent.
+ */
+@Injectable()
+export class RefundIntentService {
+  private readonly logger = new Logger(RefundIntentService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pagseguro: PagSeguroClient,
+    private readonly bills: BillsService,
+    private readonly tenantContext: TenantContextService = new TenantContextService(),
+  ) {}
+
+  providerEnabled(): boolean {
+    return this.pagseguro.enabled();
+  }
+
+  /**
+   * Porta unica do endpoint autenticado. A transacao termina no journal e no
+   * outbox; nenhuma chamada ao PSP acontece no request. A unique por charge
+   * deduplica manual x cancelamento x expiracao.
+   */
+  async createForManualCharge(input: {
+    tenantId: string;
+    branchId: string;
+    paymentChargeId: string;
+    amountCents?: number;
+    reason: string;
+    createdBy: string;
+  }) {
+    const preflight = await this.prisma.paymentCharge.findFirst({
+      where: {
+        id: input.paymentChargeId,
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+      },
+      select: {
+        id: true,
+        billId: true,
+        publicOrderTicketId: true,
+        amountCents: true,
+        provider: true,
+      },
+    });
+    if (!preflight) throw new NotFoundException('Cobranca nao encontrada.');
+    const requestedAmount = input.amountCents ?? preflight.amountCents;
+    if (requestedAmount !== preflight.amountCents) {
+      throw new BadRequestException(
+        'O piloto aceita somente estorno total da cobranca.',
+      );
+    }
+    if (input.reason.trim().length < 3) {
+      throw new BadRequestException('Informe o motivo do estorno.');
+    }
+    if (preflight.provider !== 'pagseguro') {
+      throw new BadRequestException('Provedor sem estorno integrado.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      if (preflight.billId) {
+        const locked = await lockBillForUpdate(
+          tx,
+          input.tenantId,
+          input.branchId,
+          preflight.billId,
+        );
+        if (!locked) throw new NotFoundException('Conta nao encontrada.');
+      }
+      const rows = await tx.$queryRaw<LockedCharge[]>(Prisma.sql`
+        SELECT
+          "id", "tenantId", "branchId", "billId", "publicOrderTicketId",
+          "provider", "providerChargeId", "amountCents", "status", "paidAt"
+        FROM "PaymentCharge"
+        WHERE "id" = ${input.paymentChargeId}
+          AND "tenantId" = ${input.tenantId}
+          AND "branchId" = ${input.branchId}
+        FOR UPDATE
+      `);
+      const charge = rows[0];
+      if (!charge) throw new NotFoundException('Cobranca nao encontrada.');
+      if (!['PAID', 'SETTLED'].includes(charge.status)) {
+        const existing = await tx.refundIntent.findUnique({
+          where: {
+            tenantId_branchId_paymentChargeId: {
+              tenantId: input.tenantId,
+              branchId: input.branchId,
+              paymentChargeId: charge.id,
+            },
+          },
+        });
+        if (existing) return { intent: existing, replayed: true } as const;
+        throw new ConflictException(
+          'Somente cobranca paga aceita estorno integrado.',
+        );
+      }
+
+      const existing = await tx.refundIntent.findUnique({
+        where: {
+          tenantId_branchId_paymentChargeId: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            paymentChargeId: charge.id,
+          },
+        },
+      });
+      if (existing) return { intent: existing, replayed: true } as const;
+
+      let deliveryOrderId: string | null = null;
+      if (charge.billId) {
+        const bill = await tx.bill.findFirst({
+          where: {
+            id: charge.billId,
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+          },
+          select: { orderId: true },
+        });
+        if (!bill) throw new NotFoundException('Conta nao encontrada.');
+        if (bill.orderId) {
+          const delivery = await tx.deliveryOrder.findFirst({
+            where: {
+              tenantId: input.tenantId,
+              branchId: input.branchId,
+              orderId: bill.orderId,
+            },
+            select: { id: true },
+          });
+          deliveryOrderId = delivery?.id ?? null;
+        }
+      }
+
+      const intent = await this.createWithin(tx, charge, {
+        billId:
+          charge.billId && !deliveryOrderId && !charge.publicOrderTicketId
+            ? charge.billId
+            : null,
+        deliveryOrderId,
+        publicOrderTicketId: charge.publicOrderTicketId,
+        reason: input.reason,
+        createdBy: input.createdBy,
+      });
+      return { intent, replayed: false } as const;
+    });
+  }
+
+  /**
+   * Recusa, expiracao e cancelamento do cliente usam a mesma porta. A linha da
+   * charge e travada mesmo quando ainda esta PENDING: se o callback PAID chegar
+   * depois da decisao, o intent ja existe e o worker devolve o dinheiro.
+   */
+  async createForPublicOrderWithin(
+    tx: Prisma.TransactionClient,
+    input: {
+      tenantId: string;
+      branchId: string;
+      publicOrderTicketId: string;
+      reason: string;
+      createdBy: string;
+    },
+  ) {
+    const charges = await tx.$queryRaw<LockedCharge[]>(Prisma.sql`
+      SELECT
+        "id", "tenantId", "branchId", "billId", "publicOrderTicketId",
+        "provider", "providerChargeId", "amountCents", "status", "paidAt"
+      FROM "PaymentCharge"
+      WHERE "tenantId" = ${input.tenantId}
+        AND "branchId" = ${input.branchId}
+        AND "publicOrderTicketId" = ${input.publicOrderTicketId}
+        AND "status" IN (
+          'PENDING'::"PaymentChargeStatus",
+          'PAID'::"PaymentChargeStatus",
+          'SETTLED'::"PaymentChargeStatus"
+        )
+      ORDER BY "createdAt" ASC, "id" ASC
+      FOR UPDATE
+    `);
+
+    const intents = [];
+    for (const charge of charges) {
+      intents.push(
+        await this.createWithin(tx, charge, {
+          billId: null,
+          publicOrderTicketId: input.publicOrderTicketId,
+          deliveryOrderId: null,
+          reason: input.reason,
+          createdBy: input.createdBy,
+        }),
+      );
+    }
+    return intents;
+  }
+
+  /**
+   * Delivery pago so pode ser cancelado automaticamente quando UM Pix
+   * integrado explica o saldo inteiro. Dinheiro, maquininha ou mistura exige o
+   * fluxo humano de estorno; inventar um provider intent seria uma mentira.
+   */
+  async createForPaidDeliveryWithin(
+    tx: Prisma.TransactionClient,
+    input: {
+      tenantId: string;
+      branchId: string;
+      billId: string;
+      deliveryOrderId: string;
+      paidCents: number;
+      reason: string;
+      createdBy: string;
+    },
+  ) {
+    const charges = await tx.$queryRaw<LockedCharge[]>(Prisma.sql`
+      SELECT
+        "id", "tenantId", "branchId", "billId", "publicOrderTicketId",
+        "provider", "providerChargeId", "amountCents", "status", "paidAt"
+      FROM "PaymentCharge"
+      WHERE "tenantId" = ${input.tenantId}
+        AND "branchId" = ${input.branchId}
+        AND "billId" = ${input.billId}
+        AND "provider" = 'pagseguro'
+        AND "status" IN (
+          'PENDING'::"PaymentChargeStatus",
+          'PAID'::"PaymentChargeStatus",
+          'SETTLED'::"PaymentChargeStatus"
+        )
+      ORDER BY "createdAt" ASC, "id" ASC
+      FOR UPDATE
+    `);
+
+    if (charges.length === 0 && input.paidCents === 0) return null;
+    if (
+      charges.length !== 1 ||
+      (input.paidCents > 0 && charges[0].amountCents !== input.paidCents)
+    ) {
+      throw new ConflictException({
+        code: 'DELIVERY_CANCEL_REQUIRES_REFUND',
+        message:
+          'O pagamento desta entrega nao corresponde a um unico Pix integrado totalmente estornavel. Estorne os recebimentos no caixa antes de cancelar.',
+        billId: input.billId,
+        paidCents: input.paidCents,
+      });
+    }
+
+    return this.createWithin(tx, charges[0], {
+      billId: null,
+      publicOrderTicketId: null,
+      deliveryOrderId: input.deliveryOrderId,
+      reason: input.reason,
+      createdBy: input.createdBy,
+    });
+  }
+
+  /** Claim global com SKIP LOCKED; o I/O do PSP acontece fora da transacao. */
+  async processDue(limit = 10): Promise<RefundIntentBatchResult> {
+    const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), MAX_BATCH);
+    if (!this.providerEnabled()) {
+      return { claimed: 0, succeeded: 0, retried: 0, deadLettered: 0 };
+    }
+
+    const workerId = `refund-${process.pid}-${randomUUID()}`;
+    const now = new Date();
+    const staleBefore = new Date(now.getTime() - CLAIM_STALE_MS);
+    const claimed = await this.tenantContext.runWithSystemScope(
+      {
+        name: 'payment-reconciliation-sweep',
+        owner: 'RefundIntentService.processDue',
+        reason: 'Claim global allowlisted do worker PX-02',
+      },
+      () =>
+        this.prisma.$transaction((tx) =>
+          tx.$queryRaw<ClaimedRefund[]>(Prisma.sql`
+            WITH candidates AS (
+              SELECT "id"
+              FROM "RefundIntent"
+              WHERE (
+                ("status" IN (
+                  'PENDING'::"RefundIntentStatus",
+                  'RETRYING'::"RefundIntentStatus"
+                ) AND "nextAttemptAt" <= ${now})
+                OR
+                ("status" = 'PROCESSING'::"RefundIntentStatus"
+                  AND "lockedAt" < ${staleBefore})
+              )
+              ORDER BY "nextAttemptAt" ASC, "createdAt" ASC, "id" ASC
+              FOR UPDATE SKIP LOCKED
+              LIMIT ${safeLimit}
+            )
+            UPDATE "RefundIntent" AS intent
+            SET
+              "status" = 'PROCESSING'::"RefundIntentStatus",
+              "attempts" = intent."attempts" + 1,
+              "lockedAt" = ${now},
+              "lockedBy" = ${workerId},
+              "updatedAt" = ${now}
+            FROM candidates
+            WHERE intent."id" = candidates."id"
+            RETURNING
+              intent."id", intent."tenantId", intent."branchId",
+              intent."paymentChargeId", intent."deliveryOrderId",
+              intent."publicOrderTicketId", intent."reason",
+              intent."amountCents", intent."provider",
+              intent."providerChargeId", intent."attempts", intent."lockedBy"
+          `),
+        ),
+    );
+
+    const result: RefundIntentBatchResult = {
+      claimed: claimed.length,
+      succeeded: 0,
+      retried: 0,
+      deadLettered: 0,
+    };
+    for (const intent of claimed) {
+      try {
+        await this.tenantContext.runWithTenantScope(
+          {
+            tenantId: intent.tenantId,
+            branchId: intent.branchId,
+            source: 'internal',
+          },
+          () => this.executeClaimed(intent),
+        );
+        result.succeeded += 1;
+      } catch (error) {
+        const terminal = await this.recordFailure(intent, error);
+        if (terminal) result.deadLettered += 1;
+        else result.retried += 1;
+      }
+    }
+    return result;
+  }
+
+  private async createWithin(
+    tx: Prisma.TransactionClient,
+    charge: LockedCharge,
+    origin: {
+      billId: string | null;
+      deliveryOrderId: string | null;
+      publicOrderTicketId: string | null;
+      reason: string;
+      createdBy: string;
+    },
+  ) {
+    const existing = await tx.refundIntent.findUnique({
+      where: {
+        tenantId_branchId_paymentChargeId: {
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          paymentChargeId: charge.id,
+        },
+      },
+    });
+    if (existing) return existing;
+
+    const createdAt = new Date();
+    const intent = await tx.refundIntent.create({
+      data: {
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+        paymentChargeId: charge.id,
+        billId: origin.billId,
+        deliveryOrderId: origin.deliveryOrderId,
+        publicOrderTicketId: origin.publicOrderTicketId,
+        commandId: `refund:${charge.id}`,
+        reason: origin.reason.trim().slice(0, 280),
+        amountCents: charge.amountCents,
+        provider: charge.provider,
+        providerChargeId: charge.providerChargeId,
+        createdBy: origin.createdBy,
+        createdAt,
+        // `@updatedAt` e preenchido pelo Prisma, mas nao tem DEFAULT no banco.
+        // Deixar explicito preserva o contrato da migration para qualquer
+        // cliente N-1 que atravesse esta unica porta durante o rolling deploy.
+        updatedAt: createdAt,
+      },
+    });
+    await this.appendOutboxWithin(tx, intent, 'payment.refund.requested', {
+      refundIntentId: intent.id,
+      paymentChargeId: intent.paymentChargeId,
+      amountCents: intent.amountCents,
+      status: intent.status,
+    });
+    return intent;
+  }
+
+  private async executeClaimed(intent: ClaimedRefund): Promise<void> {
+    const charge = await this.prisma.paymentCharge.findFirst({
+      where: {
+        id: intent.paymentChargeId,
+        tenantId: intent.tenantId,
+        branchId: intent.branchId,
+      },
+    });
+    if (!charge) throw new RefundWorkerError('REFUND_CHARGE_MISSING');
+    if (charge.provider !== 'pagseguro' || intent.provider !== 'pagseguro') {
+      throw new RefundWorkerError('REFUND_PROVIDER_UNSUPPORTED');
+    }
+    const providerChargeId = intent.providerChargeId ?? charge.providerChargeId;
+    if (!providerChargeId) {
+      throw new RefundWorkerError('REFUND_PROVIDER_CHARGE_PENDING');
+    }
+
+    const consulted = await this.pagseguro.consultCharge(providerChargeId);
+    let outcome: RefundIntentOutcome;
+    let providerRefundId: string;
+    let refundedCents: number;
+    let providerStatus: string;
+
+    if (consulted.canceledChargeId) {
+      if (consulted.refundedCents !== intent.amountCents) {
+        throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+      }
+      outcome = RefundIntentOutcome.REFUNDED;
+      providerRefundId = consulted.canceledChargeId;
+      refundedCents = consulted.refundedCents;
+      providerStatus = 'CANCELED';
+    } else if (consulted.paid && consulted.paidChargeId) {
+      const refund = await this.pagseguro.refundPixCharge({
+        providerPaidChargeId: consulted.paidChargeId,
+        amountCents: intent.amountCents,
+        idempotencyKey: `refund-intent:${intent.id}`,
+      });
+      outcome = RefundIntentOutcome.REFUNDED;
+      providerRefundId = refund.providerRefundId;
+      refundedCents = refund.refundedCents;
+      providerStatus = refund.status;
+    } else if (
+      this.isProviderNotCapturedTerminal(consulted.providerStatus) &&
+      !charge.paidAt &&
+      charge.status !== 'PAID' &&
+      charge.status !== 'SETTLED'
+    ) {
+      outcome = RefundIntentOutcome.NOT_CAPTURED;
+      providerRefundId = providerChargeId;
+      refundedCents = 0;
+      providerStatus = consulted.providerStatus;
+    } else {
+      throw new RefundWorkerError('REFUND_PROVIDER_NOT_TERMINAL');
+    }
+
+    if (outcome === RefundIntentOutcome.REFUNDED && charge.billId) {
+      await this.bills.reversePayment(
+        this.refundActor(intent.tenantId, intent.branchId),
+        charge.billId,
+        await this.paymentIdForCharge(intent, charge.id),
+        {
+          kind: PaymentReversalKind.REFUND,
+          amountCents: intent.amountCents,
+          reason: intent.reason,
+          providerReference: providerRefundId,
+        },
+        `refund-intent:${intent.id}`,
+      );
+    }
+
+    const confirmedAt = new Date();
+    const receiptDigest = this.receiptDigest({
+      provider: intent.provider,
+      providerChargeId,
+      providerRefundId,
+      providerStatus,
+      refundedCents,
+      outcome,
+    });
+
+    await this.prisma.$transaction(async (tx) => {
+      if (charge.publicOrderTicketId) {
+        await tx.paymentCharge.updateMany({
+          where: {
+            id: charge.id,
+            tenantId: intent.tenantId,
+            branchId: intent.branchId,
+            status: { in: ['PENDING', 'PAID', 'SETTLED'] },
+          },
+          data: {
+            status:
+              outcome === RefundIntentOutcome.REFUNDED
+                ? 'CANCELLED'
+                : 'EXPIRED',
+            settleError: null,
+          },
+        });
+      }
+
+      const completed = await tx.refundIntent.updateMany({
+        where: {
+          id: intent.id,
+          tenantId: intent.tenantId,
+          branchId: intent.branchId,
+          status: RefundIntentStatus.PROCESSING,
+          lockedBy: intent.lockedBy,
+        },
+        data: {
+          status: RefundIntentStatus.SUCCEEDED,
+          outcome,
+          providerChargeId,
+          providerRefundId,
+          providerReceiptDigest: receiptDigest,
+          providerRefundedCents: refundedCents,
+          providerConfirmedAt: confirmedAt,
+          completedAt: confirmedAt,
+          lockedAt: null,
+          lockedBy: null,
+          lastErrorCode: null,
+        },
+      });
+      if (completed.count !== 1) {
+        throw new RefundWorkerError('REFUND_CLAIM_LOST');
+      }
+      await this.appendOutboxWithin(tx, intent, 'payment.refund.completed', {
+        refundIntentId: intent.id,
+        paymentChargeId: intent.paymentChargeId,
+        amountCents: intent.amountCents,
+        outcome,
+        status: RefundIntentStatus.SUCCEEDED,
+      });
+    });
+  }
+
+  private async paymentIdForCharge(
+    intent: ClaimedRefund,
+    chargeId: string,
+  ): Promise<string> {
+    const command = await this.prisma.idempotencyKey.findFirst({
+      where: {
+        tenantId: intent.tenantId,
+        branchId: intent.branchId,
+        scope: 'bill.register-payment',
+        key: `payment-charge:${chargeId}`,
+      },
+      select: { id: true },
+    });
+    if (!command) throw new RefundWorkerError('REFUND_PAYMENT_JOURNAL_MISSING');
+    const payment = await this.prisma.externalPaymentRecord.findFirst({
+      where: {
+        tenantId: intent.tenantId,
+        branchId: intent.branchId,
+        idempotencyKeyId: command.id,
+      },
+      select: { id: true },
+    });
+    if (!payment) throw new RefundWorkerError('REFUND_PAYMENT_RECORD_MISSING');
+    return payment.id;
+  }
+
+  private async recordFailure(
+    intent: ClaimedRefund,
+    error: unknown,
+  ): Promise<boolean> {
+    const errorCode = this.errorCode(error);
+    const terminal = intent.attempts >= MAX_ATTEMPTS;
+    const now = new Date();
+    const nextAttemptAt = new Date(
+      now.getTime() + this.backoffMs(intent.attempts),
+    );
+
+    await this.tenantContext.runWithTenantScope(
+      {
+        tenantId: intent.tenantId,
+        branchId: intent.branchId,
+        source: 'internal',
+      },
+      () =>
+        this.prisma.$transaction(async (tx) => {
+          const updated = await tx.refundIntent.updateMany({
+            where: {
+              id: intent.id,
+              tenantId: intent.tenantId,
+              branchId: intent.branchId,
+              status: RefundIntentStatus.PROCESSING,
+              lockedBy: intent.lockedBy,
+            },
+            data: terminal
+              ? {
+                  status: RefundIntentStatus.DEAD_LETTER,
+                  lastErrorCode: errorCode,
+                  deadLetteredAt: now,
+                  lockedAt: null,
+                  lockedBy: null,
+                }
+              : {
+                  status: RefundIntentStatus.RETRYING,
+                  lastErrorCode: errorCode,
+                  nextAttemptAt,
+                  lockedAt: null,
+                  lockedBy: null,
+                },
+          });
+          if (updated.count !== 1) return;
+
+          if (terminal) {
+            await tx.operationalAlert.create({
+              data: {
+                tenantId: intent.tenantId,
+                branchId: intent.branchId,
+                severity: AlertSeverity.CRITICAL,
+                type: 'PAYMENT_REFUND_DEAD_LETTER',
+                title: 'Estorno Pix exige conciliacao',
+                message:
+                  'A devolucao automatica esgotou as tentativas. Consulte o comprovante no PSP antes de qualquer redrive.',
+                entity: 'RefundIntent',
+                entityId: intent.id,
+                metadata: {
+                  module: 'billing',
+                  refundRef: opaqueOperationalRef(intent.id),
+                  attempts: intent.attempts,
+                  errorCode,
+                },
+              },
+            });
+            await this.appendOutboxWithin(
+              tx,
+              intent,
+              'payment.refund.dead_lettered',
+              {
+                refundIntentId: intent.id,
+                paymentChargeId: intent.paymentChargeId,
+                status: RefundIntentStatus.DEAD_LETTER,
+                attempts: intent.attempts,
+                errorCode,
+              },
+            );
+          }
+        }),
+    );
+
+    this.logger.warn(
+      JSON.stringify({
+        event: terminal
+          ? 'payment_refund_dead_lettered'
+          : 'payment_refund_retry_scheduled',
+        refundRef: opaqueOperationalRef(intent.id),
+        attempts: intent.attempts,
+        errorCode,
+      }),
+    );
+    return terminal;
+  }
+
+  private appendOutboxWithin(
+    tx: Prisma.TransactionClient,
+    intent: Pick<
+      ClaimedRefund,
+      'id' | 'tenantId' | 'branchId' | 'paymentChargeId' | 'amountCents'
+    >,
+    eventType: string,
+    payload: Prisma.InputJsonObject,
+  ) {
+    return tx.outboxEvent.create({
+      data: {
+        tenantId: intent.tenantId,
+        branchId: intent.branchId,
+        aggregateType: 'RefundIntent',
+        aggregateId: intent.id,
+        eventType,
+        topic: REFUND_TOPIC,
+        partitionKey: `${intent.tenantId}:${intent.branchId}:${intent.id}`,
+        payload,
+        metadata: {
+          source: 'RefundIntentService',
+          schemaVersion: 1,
+        },
+      },
+    });
+  }
+
+  private refundActor(tenantId: string, branchId: string): JwtPayload {
+    return {
+      sub: 'refund-saga',
+      tenantId,
+      branchId,
+      email: 'refunds@system',
+      authVersion: 1,
+    };
+  }
+
+  private receiptDigest(receipt: Record<string, unknown>): string {
+    return createHash('sha256').update(JSON.stringify(receipt)).digest('hex');
+  }
+
+  private isProviderNotCapturedTerminal(status: string): boolean {
+    return ['EXPIRED', 'CANCELED', 'CANCELLED', 'DECLINED', 'FAILED'].includes(
+      status.toUpperCase(),
+    );
+  }
+
+  private backoffMs(attempts: number): number {
+    return Math.min(5 * 60_000, 2_000 * 2 ** Math.max(0, attempts - 1));
+  }
+
+  private errorCode(error: unknown): string {
+    const raw =
+      error instanceof IntegrationAdapterError ||
+      error instanceof RefundWorkerError
+        ? error.code
+        : error instanceof Error
+          ? error.name
+          : 'UNKNOWN';
+    const sanitized = raw.toUpperCase().replace(/[^A-Z0-9_:-]/g, '_');
+    return (sanitized || 'UNKNOWN').slice(0, 120);
+  }
+}
+
+class RefundWorkerError extends Error {
+  constructor(readonly code: string) {
+    super(code);
+    this.name = 'RefundWorkerError';
+  }
+}

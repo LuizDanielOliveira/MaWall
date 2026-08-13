@@ -1,6 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
+import {
+  localDateKey,
+  resolveBranchDateRange,
+  type BranchDateRange,
+} from '@restaurant-os/money-core';
 
-const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MAX_WINDOW_DAYS = 93;
 
 export interface ImpactWindow {
@@ -24,167 +28,85 @@ export function resolveImpactWindows(input: {
   now?: Date;
 }): ImpactWindows {
   const now = input.now ?? new Date();
-  assertTimeZone(input.timezone);
-  const today = localDate(now, input.timezone);
-  const from = input.from ?? today;
-  const to = input.to ?? from;
-  const startDay = parseDateOnly(from);
-  const endDay = parseDateOnly(to);
-  const todayDay = parseDateOnly(today);
+  let current: BranchDateRange;
+  try {
+    current = resolveBranchDateRange({
+      from: input.from,
+      to: input.to,
+      timeZone: input.timezone,
+      now,
+      maxDays: MAX_WINDOW_DAYS,
+    });
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    if (error.message.includes('maximum')) {
+      throw new BadRequestException(
+        `O Cockpit de Impacto aceita no máximo ${MAX_WINDOW_DAYS} dias por consulta.`,
+      );
+    }
+    if (error.message.includes('after')) {
+      throw new BadRequestException(
+        'A data inicial não pode ser posterior à data final.',
+      );
+    }
+    if (error.message.includes('time zone')) {
+      throw new BadRequestException('Timezone da filial inválido.');
+    }
+    throw new BadRequestException(
+      error.message.includes('YYYY-MM-DD')
+        ? 'Datas devem usar o formato YYYY-MM-DD.'
+        : 'Data de calendário inválida.',
+    );
+  }
+  const today = localDateKey(now, input.timezone);
 
-  if (endDay.getTime() > todayDay.getTime()) {
+  if (current.to > today) {
     throw new BadRequestException(
       'O Cockpit de Impacto não aceita datas futuras.',
     );
   }
 
-  if (startDay.getTime() > endDay.getTime()) {
-    throw new BadRequestException(
-      'A data inicial não pode ser posterior à data final.',
-    );
-  }
-
-  const days = calendarDaysBetween(startDay, endDay) + 1;
-  if (days > MAX_WINDOW_DAYS) {
-    throw new BadRequestException(
-      `O Cockpit de Impacto aceita no máximo ${MAX_WINDOW_DAYS} dias por consulta.`,
-    );
-  }
-
-  const baselineEndDay = addCalendarDays(startDay, -1);
-  const baselineStartDay = addCalendarDays(startDay, -days);
+  const baselineFrom = shiftCalendarDate(current.from, -current.days);
+  const baselineTo = shiftCalendarDate(current.from, -1);
+  const baseline = resolveBranchDateRange({
+    from: baselineFrom,
+    to: baselineTo,
+    timeZone: input.timezone,
+  });
 
   return {
-    current: buildWindow(from, to, input.timezone, days),
-    baseline: buildWindow(
-      formatCalendarDate(baselineStartDay),
-      formatCalendarDate(baselineEndDay),
-      input.timezone,
-      days,
-    ),
+    current: asImpactWindow(current),
+    baseline: asImpactWindow(baseline),
   };
 }
 
 export function localDate(value: Date, timezone: string): string {
-  const parts = dateTimeParts(value, timezone);
-  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
-}
-
-function buildWindow(
-  from: string,
-  to: string,
-  timezone: string,
-  days: number,
-): ImpactWindow {
-  const startDay = parseDateOnly(from);
-  const endExclusiveDay = addCalendarDays(parseDateOnly(to), 1);
-  return {
-    from,
-    to,
-    timezone,
-    startAt: zonedMidnightToUtc(startDay, timezone),
-    endExclusiveAt: zonedMidnightToUtc(endExclusiveDay, timezone),
-    days,
-  };
-}
-
-function parseDateOnly(value: string): Date {
-  const match = DATE_ONLY.exec(value);
-  if (!match) {
-    throw new BadRequestException('Datas devem usar o formato YYYY-MM-DD.');
-  }
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  if (
-    parsed.getUTCFullYear() !== year ||
-    parsed.getUTCMonth() !== month - 1 ||
-    parsed.getUTCDate() !== day
-  ) {
-    throw new BadRequestException('Data de calendário inválida.');
-  }
-  return parsed;
-}
-
-function zonedMidnightToUtc(day: Date, timezone: string): Date {
-  const desired = Date.UTC(
-    day.getUTCFullYear(),
-    day.getUTCMonth(),
-    day.getUTCDate(),
-  );
-  let candidate = desired;
-
-  // Duas iterações resolvem offsets inteiros e transições de horário de verão
-  // sem depender do timezone do processo Node.
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const parts = dateTimeParts(new Date(candidate), timezone);
-    const representedAsUtc = Date.UTC(
-      parts.year,
-      parts.month - 1,
-      parts.day,
-      parts.hour,
-      parts.minute,
-      parts.second,
-    );
-    const correction = desired - representedAsUtc;
-    candidate += correction;
-    if (correction === 0) break;
-  }
-
-  return new Date(candidate);
-}
-
-function dateTimeParts(value: Date, timezone: string) {
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
-  const parts = Object.fromEntries(
-    formatter
-      .formatToParts(value)
-      .filter((part) => part.type !== 'literal')
-      .map((part) => [part.type, Number(part.value)]),
-  );
-  return {
-    year: parts.year,
-    month: parts.month,
-    day: parts.day,
-    hour: parts.hour,
-    minute: parts.minute,
-    second: parts.second,
-  };
-}
-
-function assertTimeZone(timezone: string): void {
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format();
-  } catch {
-    throw new BadRequestException('Timezone da filial inválido.');
+    return localDateKey(value, timezone);
+  } catch (error) {
+    if (
+      error instanceof RangeError &&
+      error.message.toLowerCase().includes('time zone')
+    ) {
+      throw new BadRequestException('Timezone da filial inválido.');
+    }
+    throw error;
   }
 }
 
-function addCalendarDays(value: Date, amount: number): Date {
-  const copy = new Date(value);
+function asImpactWindow(range: BranchDateRange): ImpactWindow {
+  return {
+    from: range.from,
+    to: range.to,
+    timezone: range.timeZone,
+    startAt: range.startAt,
+    endExclusiveAt: range.endExclusiveAt,
+    days: range.days,
+  };
+}
+
+function shiftCalendarDate(value: string, amount: number): string {
+  const copy = new Date(`${value}T00:00:00.000Z`);
   copy.setUTCDate(copy.getUTCDate() + amount);
-  return copy;
-}
-
-function calendarDaysBetween(start: Date, end: Date): number {
-  return Math.round((end.getTime() - start.getTime()) / 86_400_000);
-}
-
-function formatCalendarDate(value: Date): string {
-  return `${value.getUTCFullYear()}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())}`;
-}
-
-function pad(value: number): string {
-  return String(value).padStart(2, '0');
+  return copy.toISOString().slice(0, 10);
 }

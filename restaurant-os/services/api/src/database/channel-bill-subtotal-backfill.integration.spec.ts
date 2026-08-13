@@ -11,6 +11,11 @@ import {
 import { Client } from 'pg';
 import type { JwtPayload } from '../auth/auth.types';
 import { ReportsService } from '../reports/reports.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { PrismaService } from './prisma.service';
 
 /**
@@ -78,6 +83,12 @@ describe('channel bill subtotal backfill migration', () => {
   let sessionBillId: string;
   let updatedAtSeeded: Date;
   let updatedAtAfterRepair: Date;
+  const tenantHarness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      tenantHarness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   const auditor = (branchId: string): JwtPayload => ({
     sub: 'auditor-backfill',
@@ -97,7 +108,7 @@ describe('channel bill subtotal backfill migration', () => {
       throw new Error('Disposable test database context is required');
     }
 
-    prisma = new PrismaService(configService(databaseUrl));
+    prisma = tenantHarness.createPrisma(configService(databaseUrl));
     await prisma.onModuleInit();
     reports = new ReportsService(prisma);
 
@@ -110,90 +121,121 @@ describe('channel bill subtotal backfill migration', () => {
     await migrationRunner.connect();
     await migrationRunner.query(`SET search_path TO public`);
 
-    await seedHistoricalWorld();
-    updatedAtSeeded = (
-      await prisma.bill.findUniqueOrThrow({
-        where: { id: repairableBillId },
-        select: { updatedAt: true },
-      })
-    ).updatedAt;
+    tenantId = randomUUID();
+    const suffix = tenantId.slice(0, 8);
+    await tenantHarness.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: 'Backfill Proof',
+        slug: `backfill-proof-${suffix}`,
+      },
+    });
+    await tenantFixture.runInTenant(async () => {
+      await seedHistoricalWorld(suffix);
+      updatedAtSeeded = (
+        await prisma.bill.findUniqueOrThrow({
+          where: { id: repairableBillId },
+          select: { updatedAt: true },
+        })
+      ).updatedAt;
+    });
   });
 
   afterAll(async () => {
-    // FKs financeiras sao RESTRICT: dinheiro sai primeiro, depois as raizes.
-    await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
-    await prisma.bill.deleteMany({ where: { tenantId } });
-    await prisma.order.deleteMany({ where: { tenantId } });
-    await prisma.tableSession.deleteMany({ where: { tenantId } });
-    await prisma.restaurantTable.deleteMany({ where: { tenantId } });
-    await prisma.branch.deleteMany({ where: { tenantId } });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    await tenantFixture.runInTenant(async () => {
+      // FKs financeiras sao RESTRICT: dinheiro sai primeiro, depois as raizes.
+      await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
+      await prisma.bill.deleteMany({ where: { tenantId } });
+      await prisma.order.deleteMany({ where: { tenantId } });
+      await prisma.tableSession.deleteMany({ where: { tenantId } });
+      await prisma.restaurantTable.deleteMany({ where: { tenantId } });
+      await prisma.branch.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    });
     await migrationRunner.end();
     await prisma.onModuleDestroy();
   });
 
-  it('shows the historical symptom: a pre-fix delivery bill fails bills_integrity for its past period', async () => {
-    const before = await reports.reconciliation(auditor(branchFixedId), PERIOD);
+  ti(
+    'shows the historical symptom: a pre-fix delivery bill fails bills_integrity for its past period',
+    async () => {
+      const before = await reports.reconciliation(
+        auditor(branchFixedId),
+        PERIOD,
+      );
 
-    expect(before.allOk).toBe(false);
-    const integrity = getCheck(before, 'bills_integrity');
-    expect(integrity.ok).toBe(false);
-    // Ambos os invariantes quebrados pela MESMA semente antiga: subtotal nao
-    // e a soma das linhas (itens) e a formula do total nao fecha.
-    const note = 'note' in integrity ? integrity.note : undefined;
-    expect(note).toContain('fórmula: 1');
-    expect(note).toContain('itens: 1');
-  });
+      expect(before.allOk).toBe(false);
+      const integrity = getCheck(before, 'bills_integrity');
+      expect(integrity.ok).toBe(false);
+      // Ambos os invariantes quebrados pela MESMA semente antiga: subtotal nao
+      // e a soma das linhas (itens) e a formula do total nao fecha.
+      const note = 'note' in integrity ? integrity.note : undefined;
+      expect(note).toContain('fórmula: 1');
+      expect(note).toContain('itens: 1');
+    },
+  );
 
-  it('repairs exactly the seeded defect and turns the past-period reconciliation green', async () => {
-    await migrationRunner.query(MIGRATION_SQL);
+  ti(
+    'repairs exactly the seeded defect and turns the past-period reconciliation green',
+    async () => {
+      await migrationRunner.query(MIGRATION_SQL);
 
-    const repaired = await prisma.bill.findUniqueOrThrow({
-      where: { id: repairableBillId },
-      select: { subtotalCents: true, totalCents: true, updatedAt: true },
-    });
-    // Subtotal agora e a soma das linhas da conta; o total cobrado do
-    // cliente nao mudou um centavo.
-    expect(repaired.subtotalCents).toBe(TOTAL_CENTS);
-    expect(repaired.totalCents).toBe(TOTAL_CENTS);
-    expect(repaired.updatedAt.getTime()).toBeGreaterThan(
-      updatedAtSeeded.getTime(),
-    );
-    updatedAtAfterRepair = repaired.updatedAt;
+      const repaired = await prisma.bill.findUniqueOrThrow({
+        where: { id: repairableBillId },
+        select: { subtotalCents: true, totalCents: true, updatedAt: true },
+      });
+      // Subtotal agora e a soma das linhas da conta; o total cobrado do
+      // cliente nao mudou um centavo.
+      expect(repaired.subtotalCents).toBe(TOTAL_CENTS);
+      expect(repaired.totalCents).toBe(TOTAL_CENTS);
+      expect(repaired.updatedAt.getTime()).toBeGreaterThan(
+        updatedAtSeeded.getTime(),
+      );
+      updatedAtAfterRepair = repaired.updatedAt;
 
-    const after = await reports.reconciliation(auditor(branchFixedId), PERIOD);
-    expect(getCheck(after, 'bills_integrity').ok).toBe(true);
-    expect(after.allOk).toBe(true);
-  });
+      const after = await reports.reconciliation(
+        auditor(branchFixedId),
+        PERIOD,
+      );
+      expect(getCheck(after, 'bills_integrity').ok).toBe(true);
+      expect(after.allOk).toBe(true);
+    },
+  );
 
-  it('leaves a bill that diverges for any other reason flagged instead of "fixing" it blindly', async () => {
-    const divergent = await prisma.bill.findUniqueOrThrow({
-      where: { id: divergentBillId },
-      select: { subtotalCents: true, totalCents: true },
-    });
-    // Somar as linhas nao restauraria a formula do total (1300 != 1200):
-    // adotar a soma esconderia uma divergencia real. A migracao nao toca.
-    expect(divergent.subtotalCents).toBe(1_000);
-    expect(divergent.totalCents).toBe(1_200);
+  ti(
+    'leaves a bill that diverges for any other reason flagged instead of "fixing" it blindly',
+    async () => {
+      const divergent = await prisma.bill.findUniqueOrThrow({
+        where: { id: divergentBillId },
+        select: { subtotalCents: true, totalCents: true },
+      });
+      // Somar as linhas nao restauraria a formula do total (1300 != 1200):
+      // adotar a soma esconderia uma divergencia real. A migracao nao toca.
+      expect(divergent.subtotalCents).toBe(1_000);
+      expect(divergent.totalCents).toBe(1_200);
 
-    const report = await reports.reconciliation(
-      auditor(branchControlId),
-      PERIOD,
-    );
-    expect(getCheck(report, 'bills_integrity').ok).toBe(false);
-  });
+      const report = await reports.reconciliation(
+        auditor(branchControlId),
+        PERIOD,
+      );
+      expect(getCheck(report, 'bills_integrity').ok).toBe(false);
+    },
+  );
 
-  it('never touches a table-session bill, even in the repairable shape', async () => {
-    const sessionBill = await prisma.bill.findUniqueOrThrow({
-      where: { id: sessionBillId },
-      select: { subtotalCents: true },
-    });
-    // Forma identica a reparavel (soma das linhas fecharia a formula), mas
-    // conta de mesa e mantida por recalculateBill — fora do escopo.
-    expect(sessionBill.subtotalCents).toBe(1_500);
-  });
+  ti(
+    'never touches a table-session bill, even in the repairable shape',
+    async () => {
+      const sessionBill = await prisma.bill.findUniqueOrThrow({
+        where: { id: sessionBillId },
+        select: { subtotalCents: true },
+      });
+      // Forma identica a reparavel (soma das linhas fecharia a formula), mas
+      // conta de mesa e mantida por recalculateBill — fora do escopo.
+      expect(sessionBill.subtotalCents).toBe(1_500);
+    },
+  );
 
-  it('is idempotent: a second run touches nothing', async () => {
+  ti('is idempotent: a second run touches nothing', async () => {
     await migrationRunner.query(MIGRATION_SQL);
 
     const again = await prisma.bill.findUniqueOrThrow({
@@ -209,17 +251,7 @@ describe('channel bill subtotal backfill migration', () => {
   // Mundo historico (forma que o codigo atual nao produz mais)
   // -------------------------------------------------------------------------
 
-  async function seedHistoricalWorld() {
-    tenantId = randomUUID();
-    const suffix = tenantId.slice(0, 8);
-    await prisma.tenant.create({
-      data: {
-        id: tenantId,
-        name: 'Backfill Proof',
-        slug: `backfill-proof-${suffix}`,
-      },
-    });
-
+  async function seedHistoricalWorld(suffix: string) {
     branchFixedId = randomUUID();
     branchControlId = randomUUID();
     await prisma.branch.createMany({

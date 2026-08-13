@@ -76,6 +76,9 @@ function servico(opcoes: Opcoes = {}) {
   const ordem: string[] = [];
 
   const prisma: Record<string, unknown> = {
+    branch: {
+      findUnique: jest.fn().mockResolvedValue({ timezone: STORE.timezone }),
+    },
     branchSettings: {
       findFirst: jest.fn().mockResolvedValue({
         publicOrderMaxItems: 30,
@@ -144,7 +147,18 @@ function servico(opcoes: Opcoes = {}) {
       }),
     } as never,
     { emitToBranch: jest.fn() } as never,
-    { get: jest.fn().mockReturnValue('segredo-de-teste') } as never,
+    {
+      get: jest.fn((key: string) => {
+        if (key === 'NODE_ENV') return 'test';
+        if (key === 'PUBLIC_STORE_ENABLED') return 'true';
+        if (key === 'PUBLIC_STOREFRONT') return 'true';
+        if (key === 'PUBLIC_PICKUP') return 'true';
+        if (key === 'DELIVERY_ENABLED') return 'true';
+        if (key === 'PUBLIC_DELIVERY') return 'true';
+        if (key === 'PUBLIC_PIX_ONLINE') return 'true';
+        return 'segredo-de-teste';
+      }),
+    } as never,
     { verifyQuoteToken: jest.fn() } as never,
     { aceitarAutomaticamente: jest.fn().mockResolvedValue(undefined) } as never,
     // A porta de observabilidade: o falso precisa te-la porque o servico a

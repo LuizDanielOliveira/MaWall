@@ -64,7 +64,7 @@ export function resolveRedisConnection(
 
   const hostPort = hasHost
     ? {
-        host: validateHost(host as string),
+        host: validateHost(host),
         port: validatePort(rawPort),
       }
     : null;

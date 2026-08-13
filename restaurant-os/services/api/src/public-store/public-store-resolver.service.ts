@@ -26,6 +26,7 @@ export type ResolvedStore = {
   description: string | null;
   timezone: string;
   currency: string;
+  locale: string;
 };
 
 export type SlugResolution =
@@ -111,6 +112,7 @@ export class PublicStoreResolverService {
         name: true,
         timezone: true,
         currency: true,
+        locale: true,
         publicStoreLogoUrl: true,
         publicStoreCoverUrl: true,
         publicStoreDescription: true,
@@ -139,6 +141,7 @@ export class PublicStoreResolverService {
         contactPhone: branch.publicStoreContactPhone,
         timezone: branch.timezone,
         currency: branch.currency,
+        locale: branch.locale,
       },
     };
   }

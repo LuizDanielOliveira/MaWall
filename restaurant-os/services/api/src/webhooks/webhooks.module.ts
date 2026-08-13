@@ -15,6 +15,7 @@ import { IntegrationProviderWebhookService } from './integration-provider-webhoo
 import { IfoodPartnerWebhookController } from './ifood-partner-webhook.controller';
 import { IfoodPartnerWebhookService } from './ifood-partner-webhook.service';
 import { WebhookEventEffectRegistrar } from './webhook-event-effect.registrar';
+import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 
 @Module({
   imports: [AuthModule, CommercialModule, IntegrationsModule, SecretsModule],
@@ -25,6 +26,7 @@ import { WebhookEventEffectRegistrar } from './webhook-event-effect.registrar';
     IfoodPartnerWebhookController,
   ],
   providers: [
+    ReleaseCapabilityGuard,
     OpaqueCursorCodec,
     WebhookDeliveryService,
     WebhookHttpClient,

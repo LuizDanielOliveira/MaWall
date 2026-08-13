@@ -4,8 +4,14 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import { DatabaseModule } from '../database/database.module';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { ProjectionsModule } from '../projections/projections.module';
 import { ProjectionRunner } from '../projections/projection.runner';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { BILL_AGGREGATE_TYPE, BillEventType } from './bill-events';
 import { BillStateProjection } from './bill-state.projection';
 
@@ -22,6 +28,12 @@ describe('BillStateProjection (rebuild DoD)', () => {
   const tenantId = 'es-bill-tenant';
   const billId = `es-bill-${randomUUID()}`;
   const tableSessionId = `es-bill-session-${randomUUID()}`;
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     process.env.PROJECTIONS_SCHEDULER_ENABLED = 'false';
@@ -33,29 +45,34 @@ describe('BillStateProjection (rebuild DoD)', () => {
         ProjectionsModule,
       ],
       providers: [BillStateProjection],
-    }).compile();
+    })
+      .overrideProvider(TenantContextService)
+      .useValue(fixture.tenantContext)
+      .compile();
 
     await moduleRef.init();
     prisma = moduleRef.get(PrismaService);
     runner = moduleRef.get(ProjectionRunner);
     projection = moduleRef.get(BillStateProjection);
 
-    await prisma.tenant.create({
+    await fixture.createTenant(prisma, {
       data: {
         id: tenantId,
         name: 'Bill projection test tenant',
         slug: tenantId,
       },
     });
-    await seed();
+    await tenantFixture.runInTenant(seed);
   });
 
   afterAll(async () => {
-    await prisma.billStateView.deleteMany({ where: { billId } });
-    await prisma.eventStoreEntry.deleteMany({
-      where: { aggregateType: BILL_AGGREGATE_TYPE, aggregateId: billId },
+    await tenantFixture.runInTenant(async () => {
+      await prisma.billStateView.deleteMany({ where: { billId } });
+      await prisma.eventStoreEntry.deleteMany({
+        where: { aggregateType: BILL_AGGREGATE_TYPE, aggregateId: billId },
+      });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
     });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
     await moduleRef.close();
   });
 
@@ -134,19 +151,22 @@ describe('BillStateProjection (rebuild DoD)', () => {
     };
   }
 
-  it('catch-up reconstrói o lifecycle do Bill (aberto→pago→fechado)', async () => {
-    await runner.catchUp(projection);
-    const row = await prisma.billStateView.findUnique({ where: { billId } });
-    expect(meaningful(row)).toMatchObject({
-      status: 'CLOSED',
-      totalCents: 1000,
-      paidCents: 1000,
-    });
-    expect(row!.paidAt).not.toBeNull();
-    expect(row!.closedAt).not.toBeNull();
-  });
+  ti(
+    'catch-up reconstrói o lifecycle do Bill (aberto→pago→fechado)',
+    async () => {
+      await runner.catchUp(projection);
+      const row = await prisma.billStateView.findUnique({ where: { billId } });
+      expect(meaningful(row)).toMatchObject({
+        status: 'CLOSED',
+        totalCents: 1000,
+        paidCents: 1000,
+      });
+      expect(row!.paidAt).not.toBeNull();
+      expect(row!.closedAt).not.toBeNull();
+    },
+  );
 
-  it('rebuild produz estado idêntico ao catch-up', async () => {
+  ti('rebuild produz estado idêntico ao catch-up', async () => {
     await runner.catchUp(projection);
     const incremental = meaningful(
       await prisma.billStateView.findUnique({ where: { billId } }),

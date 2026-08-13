@@ -18,6 +18,7 @@ import type { AuthUser, JwtPayload } from '../auth/auth.types';
 import { isSuperAdminEmail } from '../auth/super-admin';
 import { featureMode, shouldUseRealtimeRedis } from '../config/runtime-flags';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { UsersService } from '../users/users.service';
 import { RealtimeService } from './realtime.service';
 
@@ -116,6 +117,7 @@ export class RealtimeGateway
     private readonly configService: ConfigService,
     private readonly usersService: UsersService,
     private readonly prisma: PrismaService,
+    private readonly tenantContext: TenantContextService,
   ) {}
 
   async afterInit(server: Namespace) {
@@ -154,6 +156,21 @@ export class RealtimeGateway
       const payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
         secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
       });
+
+      if (
+        payload.act !== undefined ||
+        payload.sessionKind !== undefined ||
+        payload.supportSessionId !== undefined ||
+        payload.supportTicketId !== undefined ||
+        payload.supportScope !== undefined
+      ) {
+        client.emit('realtime.error', {
+          code: 'SUPPORT_SESSION_READ_ONLY',
+          message: 'Sessão de suporte não permite conexão em tempo real.',
+        });
+        client.disconnect(true);
+        return;
+      }
 
       const expiresAtMs = this.tokenExpiryMs(payload);
       if (!expiresAtMs) {
@@ -288,13 +305,15 @@ export class RealtimeGateway
       };
     }
 
-    const tableExists = await this.prisma.restaurantTable.count({
-      where: {
-        id: payload.tableId,
-        tenantId: user.tenantId,
-        branchId: user.branchId,
-      },
-    });
+    const tableExists = await this.withSocketTenant(user, () =>
+      this.prisma.restaurantTable.count({
+        where: {
+          id: payload.tableId,
+          tenantId: user.tenantId,
+          branchId: user.branchId!,
+        },
+      }),
+    );
 
     if (tableExists === 0) {
       return {
@@ -366,13 +385,15 @@ export class RealtimeGateway
       };
     }
 
-    const sessionExists = await this.prisma.tableSession.count({
-      where: {
-        id: payload.tableSessionId,
-        tenantId: user.tenantId,
-        branchId: user.branchId,
-      },
-    });
+    const sessionExists = await this.withSocketTenant(user, () =>
+      this.prisma.tableSession.count({
+        where: {
+          id: payload.tableSessionId,
+          tenantId: user.tenantId,
+          branchId: user.branchId!,
+        },
+      }),
+    );
 
     if (sessionExists === 0) {
       return {
@@ -444,6 +465,17 @@ export class RealtimeGateway
 
   private hasPermission(user: AuthUser, permission: string) {
     return user.permissions.includes(permission);
+  }
+
+  private withSocketTenant<T>(user: AuthUser, operation: () => T): T {
+    return this.tenantContext.runWithTenantScope(
+      {
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        source: 'http-jwt',
+      },
+      operation,
+    );
   }
 
   private tokenExpiryMs(payload: JwtPayload) {

@@ -1,5 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 import { PublicOrderPaymentIntent } from '@prisma/client';
+import {
+  MAX_MONEY_INPUT_CENTS,
+  MAX_PUBLIC_ORDER_CENTS,
+  MoneyInvariantError,
+  assertCents,
+  formatMoney,
+  type Regionalization,
+} from '@restaurant-os/money-core';
 
 export type PaymentIntentInput = {
   paymentIntent: PublicOrderPaymentIntent;
@@ -26,9 +34,31 @@ export type ResolvedPaymentIntent = {
 export function resolvePaymentIntent(
   input: PaymentIntentInput,
   totalCents: number,
-  limits: { maxChangeCents: number; onlinePixEnabled: boolean },
+  limits: {
+    maxChangeCents: number;
+    onlinePixEnabled: boolean;
+    regionalization: Pick<Regionalization, 'locale' | 'currency'>;
+  },
 ): ResolvedPaymentIntent {
   const { paymentIntent } = input;
+
+  try {
+    assertCents(
+      totalCents,
+      { maxCents: MAX_PUBLIC_ORDER_CENTS },
+      'order total',
+    );
+    assertCents(
+      limits.maxChangeCents,
+      { maxCents: MAX_MONEY_INPUT_CENTS },
+      'maximum change',
+    );
+  } catch (error) {
+    if (error instanceof MoneyInvariantError) {
+      throw new BadRequestException('Valor monetário do pedido inválido');
+    }
+    throw error;
+  }
 
   if (paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE) {
     if (!limits.onlinePixEnabled) {
@@ -58,7 +88,11 @@ export function resolvePaymentIntent(
     return { paymentIntent, cashTenderedCents: null, cashChangeCents: null };
   }
 
-  if (!Number.isInteger(tendered) || tendered <= 0) {
+  if (
+    !Number.isSafeInteger(tendered) ||
+    tendered <= 0 ||
+    tendered > MAX_MONEY_INPUT_CENTS
+  ) {
     throw new BadRequestException('Informe com quanto voce vai pagar');
   }
 
@@ -73,7 +107,7 @@ export function resolvePaymentIntent(
 
   if (changeCents > limits.maxChangeCents) {
     throw new BadRequestException(
-      `Esta loja leva troco de ate ${formatBrl(limits.maxChangeCents)}`,
+      `Esta loja leva troco de ate ${formatMoney(limits.maxChangeCents, limits.regionalization)}`,
     );
   }
 
@@ -82,12 +116,4 @@ export function resolvePaymentIntent(
     cashTenderedCents: tendered,
     cashChangeCents: changeCents,
   };
-}
-
-/** Só para a mensagem de erro — o resto do sistema fala em centavos. */
-function formatBrl(cents: number) {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(cents / 100);
 }

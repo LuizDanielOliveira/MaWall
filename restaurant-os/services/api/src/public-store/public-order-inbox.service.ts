@@ -4,8 +4,10 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   OrderChannel,
   OrderOrigin,
@@ -44,6 +46,7 @@ import { preparationStartsInFuture } from '../integrations/channel-order-materia
 import { DirectOrderService } from '../orders/direct-order.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
+import { RefundIntentService } from '../payments/refund-intent.service';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 /*
  * O VOCABULARIO PUBLICO E A MARCA DO CANCELAMENTO vem do modulo puro da
@@ -57,6 +60,7 @@ import {
   MOTIVO_CANCELAMENTO_DO_CLIENTE,
   type JourneyStep,
 } from './public-order-tracking';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 
 /**
  * Quem consta como revisor quando ninguem clicou.
@@ -155,6 +159,9 @@ export class PublicOrderInboxService {
      */
     private readonly routing: RoutingProvider,
     private readonly events: DomainEventsService = NOOP_DOMAIN_EVENTS,
+    @Optional() private readonly config?: ConfigService,
+    /** Opcional somente para construtores manuais legados de specs. */
+    @Optional() private readonly refunds?: RefundIntentService,
   ) {}
 
   /**
@@ -491,62 +498,6 @@ export class PublicOrderInboxService {
   }
 
   /**
-   * Devolve o pre-pagamento de um ticket que nao virou pedido.
-   *
-   * Serve a recusa e a expiracao — os dois desfechos em que o cliente pagou e
-   * nao vai receber comida. O estorno em si e do `PaymentChargesService`, que
-   * ja faz provedor-primeiro, valida o comprovante por centavo e e idempotente
-   * por cobranca; aqui so se decide QUANDO.
-   *
-   * Falha nao propaga: a decisao operacional (recusar, expirar) ja aconteceu e
-   * nao pode ser desfeita por um erro de rede com o provedor. O que sobra vira
-   * log e cai na varredura do reconciliador de cobranca travada.
-   */
-  private async estornarPrePagamento(
-    user: JwtPayload,
-    branchId: string,
-    ticketId: string,
-    motivo: string,
-    /**
-     * O QUE ACONTECEU, na linha do estorno. Tem default para a recusa e a
-     * expiracao, que sempre foram os dois chamadores; o cancelamento do cliente
-     * (C3a) passa o proprio. Sem o parametro, o jornal financeiro registraria
-     * "recusado" para dinheiro devolvido porque o CLIENTE desistiu, e quem
-     * auditasse depois procuraria uma decisao da loja que nunca houve.
-     */
-    origem = 'Pedido do link recusado',
-  ): Promise<void> {
-    try {
-      const cobrancas = await this.prisma.paymentCharge.findMany({
-        where: {
-          tenantId: user.tenantId,
-          branchId,
-          publicOrderTicketId: ticketId,
-          status: { in: ['PAID', 'SETTLED'] },
-        },
-        select: { id: true, amountCents: true },
-      });
-
-      for (const cobranca of cobrancas) {
-        await this.charges.refundSettledCharge(user, cobranca.id, {
-          amountCents: cobranca.amountCents,
-          reason: `${origem}: ${motivo}`.slice(0, 280),
-        });
-      }
-    } catch (erro) {
-      this.logger.error(
-        JSON.stringify({
-          event: 'public_order_refund_failed',
-          ticketRef: ticketId,
-          motivo: erro instanceof Error ? erro.message : 'desconhecido',
-          consequencia:
-            'a recusa valeu; o estorno ficou pendente e precisa de conciliacao',
-        }),
-      );
-    }
-  }
-
-  /**
    * Quantos pedidos vieram do MESMO remetente na ultima hora, este incluso.
    *
    * Le `sourceIpHash` — o unico sinal de reincidencia que o sistema coleta, e
@@ -648,6 +599,23 @@ export class PublicOrderInboxService {
       // leitura é advisory e fica a um instante de distância da escrita. Quem
       // decide quem venceu é o CAS lá embaixo, dentro da transação.
       throw new ConflictException('Este pedido ja foi revisado');
+    }
+
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config?.get(key),
+    );
+    if (ticket.channel === OrderChannel.DELIVERY && !release.PUBLIC_DELIVERY) {
+      // Ticket legado nao atravessa a parede DL-01: a checagem ocorre antes de
+      // turno, cardapio, roteador, DirectOrder e qualquer escrita.
+      throw new ConflictException('Entrega indisponivel neste momento');
+    }
+    if (
+      ticket.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE &&
+      !release.PUBLIC_PIX_ONLINE
+    ) {
+      // Mesmo para uma cobranca antiga: sem PX-01/PX-02 certificado, aceitar
+      // nao pode materializar comida nem migrar dinheiro para uma conta.
+      throw new ConflictException('Pix online indisponivel neste momento');
     }
     /*
      * O TURNO DO PDV E CONDICAO DE ACEITE — e passou a ser SO isso (C1).
@@ -953,6 +921,30 @@ export class PublicOrderInboxService {
           });
         }
 
+        await this.audit.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: user.sub,
+          action: 'public_order.accepted',
+          entity: 'PublicOrderTicket',
+          entityId: ticket.id,
+          metadata: { orderId: order.orderId, totalCents: ticket.totalCents },
+        });
+        await this.events.appendWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          aggregateType: 'PublicOrderTicket',
+          aggregateId: ticket.id,
+          eventType: 'public_order.accepted',
+          payload: {
+            ticketId: ticket.id,
+            orderId: order.orderId,
+            status: PublicOrderTicketStatus.ACCEPTED,
+          },
+          metadata: { source: 'PublicOrderInboxService.aceitarTicket' },
+          createdBy: user.sub,
+        });
+
         if (!routable) return;
 
         await tx.deliveryOrder.create({
@@ -1067,26 +1059,20 @@ export class PublicOrderInboxService {
       );
     }
 
-    await this.audit.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'public_order.accepted',
-      entity: 'PublicOrderTicket',
-      entityId: ticket.id,
-      metadata: { orderId: created.order!.id, totalCents: ticket.totalCents },
-    });
-
-    this.realtime.emitToBranch(
-      user.tenantId,
-      branchId,
-      'public_order.accepted',
-      {
-        ticketId: ticket.id,
-        orderId: created.order!.id,
-        deliveryCreated: routable,
-      },
-    );
+    const publicarAceite = () => {
+      this.signals.ticketAccepted();
+      this.realtime.emitToBranch(
+        user.tenantId,
+        branchId,
+        'public_order.accepted',
+        {
+          ticketId: ticket.id,
+          orderId: created.order!.id,
+          deliveryCreated: routable,
+        },
+      );
+    };
+    if (!this.prisma.deferAfterCommitIfActive(publicarAceite)) publicarAceite();
 
     return {
       ticketId: ticket.id,
@@ -1115,24 +1101,57 @@ export class PublicOrderInboxService {
       throw new BadRequestException('Informe o motivo da recusa');
     }
 
-    const rejected = await this.prisma.publicOrderTicket.updateMany({
-      where: {
+    await this.prisma.$transaction(async (tx) => {
+      const rejected = await tx.publicOrderTicket.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          id: ticketId,
+          status: PublicOrderTicketStatus.PENDING_REVIEW,
+        },
+        data: {
+          status: PublicOrderTicketStatus.REJECTED,
+          rejectReason: trimmed.slice(0, 280),
+          reviewedBy: user.sub,
+          reviewedAt: new Date(),
+        },
+      });
+
+      if (rejected.count === 0) {
+        throw new ConflictException('Este pedido ja foi revisado');
+      }
+
+      await this.audit.createWithin(tx, {
         tenantId: user.tenantId,
         branchId,
-        id: ticketId,
-        status: PublicOrderTicketStatus.PENDING_REVIEW,
-      },
-      data: {
-        status: PublicOrderTicketStatus.REJECTED,
-        rejectReason: trimmed.slice(0, 280),
-        reviewedBy: user.sub,
-        reviewedAt: new Date(),
-      },
+        userId: user.sub,
+        action: 'public_order.rejected',
+        entity: 'PublicOrderTicket',
+        entityId: ticketId,
+        metadata: { reason: trimmed.slice(0, 280) },
+      });
+      await this.events.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'PublicOrderTicket',
+        aggregateId: ticketId,
+        eventType: 'public_order.rejected',
+        payload: {
+          ticketId,
+          status: PublicOrderTicketStatus.REJECTED,
+          reason: trimmed.slice(0, 280),
+        },
+        metadata: { source: 'PublicOrderInboxService.reject' },
+        createdBy: user.sub,
+      });
+      await this.refunds?.createForPublicOrderWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        publicOrderTicketId: ticketId,
+        reason: `Pedido do link recusado: ${trimmed}`.slice(0, 280),
+        createdBy: user.sub,
+      });
     });
-
-    if (rejected.count === 0) {
-      throw new ConflictException('Este pedido ja foi revisado');
-    }
 
     /*
      * PEDIDO PAGO E RECUSADO DEVOLVE O DINHEIRO NA HORA.
@@ -1153,26 +1172,18 @@ export class PublicOrderInboxService {
     // A TAXA de recusa do operador vira alerta na varredura: uma loja que de
     // repente recusa metade do que chega esta sob enxurrada, e o numero e o
     // unico jeito de saber isso antes de a cozinha reclamar.
-    this.signals.ticketRejectedByOperator();
-
-    await this.estornarPrePagamento(user, branchId, ticketId, trimmed);
-
-    await this.audit.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'public_order.rejected',
-      entity: 'PublicOrderTicket',
-      entityId: ticketId,
-      metadata: { reason: trimmed.slice(0, 280) },
-    });
-
-    this.realtime.emitToBranch(
-      user.tenantId,
-      branchId,
-      'public_order.rejected',
-      { ticketId },
-    );
+    const publicarRecusa = async () => {
+      this.signals.ticketRejectedByOperator();
+      this.realtime.emitToBranch(
+        user.tenantId,
+        branchId,
+        'public_order.rejected',
+        { ticketId },
+      );
+    };
+    if (!this.prisma.deferAfterCommitIfActive(publicarRecusa)) {
+      await publicarRecusa();
+    }
 
     return { ticketId };
   }
@@ -1249,6 +1260,26 @@ export class PublicOrderInboxService {
       select: { publicOrderHourlyCap: true },
     });
 
+    let cancelamentoPersistido = false;
+    const publicarCancelamento = async () => {
+      if (!cancelamentoPersistido) return;
+      this.signals.ticketCancelledByCustomer();
+      this.realtime.emitToBranch(
+        store.tenantId,
+        store.branchId,
+        'public_order.cancelled',
+        { ticketId: ticket.id },
+      );
+    };
+    /*
+     * Sob o kernel idempotente ja existe uma transacao ambiente: o callback
+     * precisa esperar o COMMIT do journal + ticket + audit + outbox. Em calls
+     * diretos nao ha unidade ambiente; nesse caso ele roda logo depois que a
+     * transacao local abaixo retorna (portanto, tambem depois do commit).
+     */
+    const herdouAfterCommit =
+      this.prisma.deferAfterCommitIfActive(publicarCancelamento);
+
     const resultado = await this.prisma.$transaction(async (tx) => {
       const teto = settings?.publicOrderHourlyCap ?? 0;
       if (teto > 0) {
@@ -1308,7 +1339,43 @@ export class PublicOrderInboxService {
         },
       });
 
-      if (claimed.count === 1) return 'cancelado' as const;
+      if (claimed.count === 1) {
+        /*
+         * A decisao, sua auditoria e o evento/outbox sao uma unica escrita.
+         * Se audit ou outbox falharem, o CAS volta para PENDING_REVIEW; nunca
+         * existe cancelamento confirmado sem trilha duravel para recuperacao.
+         */
+        await this.audit.createWithin(tx, {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          userId: CANCELADO_PELO_CLIENTE,
+          action: 'public_order.cancelled_by_customer',
+          entity: 'PublicOrderTicket',
+          entityId: ticket.id,
+        });
+        await this.events.appendWithin(tx, {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          aggregateType: 'PublicOrderTicket',
+          aggregateId: ticket.id,
+          eventType: 'public_order.cancelled_by_customer',
+          payload: {
+            ticketId: ticket.id,
+            status: PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER,
+          },
+          metadata: { source: 'PublicOrderInboxService.cancelarPeloCliente' },
+          createdBy: CANCELADO_PELO_CLIENTE,
+        });
+        await this.refunds?.createForPublicOrderWithin(tx, {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          publicOrderTicketId: ticket.id,
+          reason: MOTIVO_CANCELAMENTO_DO_CLIENTE,
+          createdBy: CANCELADO_PELO_CLIENTE,
+        });
+        cancelamentoPersistido = true;
+        return 'cancelado' as const;
+      }
 
       // Perdeu a corrida: alguem aceitou, recusou ou expirou o ticket entre a
       // leitura e a escrita. Uma leitura a mais SO neste caminho para devolver
@@ -1347,43 +1414,7 @@ export class PublicOrderInboxService {
      * O ATOR SINTETIZADO carrega a filial porque o caminho adiante chama
      * `requireBranch` — o mesmo padrao (e o mesmo motivo) do aceite automatico.
      */
-    const ator = {
-      tenantId: store.tenantId,
-      branchId: store.branchId,
-      sub: CANCELADO_PELO_CLIENTE,
-    } as JwtPayload;
-    await this.estornarPrePagamento(
-      ator,
-      store.branchId,
-      ticket.id,
-      MOTIVO_CANCELAMENTO_DO_CLIENTE,
-      'Pedido do link cancelado pelo cliente',
-    );
-
-    await this.audit.create({
-      tenantId: store.tenantId,
-      branchId: store.branchId,
-      // Nao ha usuario: quem agiu foi o portador do token. O sentinela e o
-      // mesmo que ficou em `reviewedBy`, entao a auditoria e a linha do ticket
-      // contam a mesma historia — e nenhuma das duas inventa um operador.
-      userId: CANCELADO_PELO_CLIENTE,
-      action: 'public_order.cancelled_by_customer',
-      entity: 'PublicOrderTicket',
-      entityId: ticket.id,
-    });
-    await this.events.append({
-      tenantId: store.tenantId,
-      branchId: store.branchId,
-      aggregateType: 'PublicOrderTicket',
-      aggregateId: ticket.id,
-      eventType: 'public_order.cancelled_by_customer',
-      payload: {
-        ticketId: ticket.id,
-        status: PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER,
-      },
-      metadata: { source: 'PublicOrderInboxService.cancelarPeloCliente' },
-      createdBy: CANCELADO_PELO_CLIENTE,
-    });
+    if (!herdouAfterCommit) await publicarCancelamento();
 
     /*
      * A FILA DO OPERADOR PRECISA PERDER O CARTAO NA HORA.
@@ -1395,13 +1426,6 @@ export class PublicOrderInboxService {
      * status), mas so depois do clique — e o cartao continuaria na fila
      * confundindo quem esta olhando.
      */
-    this.realtime.emitToBranch(
-      store.tenantId,
-      store.branchId,
-      'public_order.cancelled',
-      { ticketId: ticket.id },
-    );
-
     return { status: 'CANCELADO' };
   }
 

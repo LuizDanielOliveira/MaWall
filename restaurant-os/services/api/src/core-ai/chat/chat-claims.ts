@@ -1,0 +1,539 @@
+import type { AiStructuredOutput } from '../providers/ai-provider.port';
+
+export const CHAT_UNCERTAINTY_REASON_CODES = [
+  'WINDOW_LIMITED',
+  'DATA_INCOMPLETE',
+  'COST_UNKNOWN',
+  'FORECAST_UNCERTAIN',
+  'PROVIDER_LIMITATION',
+  'NO_CURRENT_EVIDENCE',
+] as const;
+
+export type ChatUncertaintyReasonCode =
+  (typeof CHAT_UNCERTAINTY_REASON_CODES)[number];
+export type ChatFigureKind =
+  'count' | 'number' | 'currency_minor' | 'percent' | 'duration';
+
+export type ChatClaimFigure = Readonly<{
+  ref: string;
+  path: string;
+  value: number;
+  display: string;
+  kind: ChatFigureKind;
+  unit: string | null;
+}>;
+
+export type ChatClaimEntity = Readonly<{
+  ref: string;
+  path: string;
+  label: string;
+}>;
+
+export type StructuredChatClaim = Readonly<{
+  text: string;
+  refs: readonly string[];
+  figures: readonly ChatClaimFigure[];
+  entities: readonly ChatClaimEntity[];
+}>;
+
+type StructuredChatAnswer = Readonly<{
+  claims: readonly StructuredChatClaim[];
+  uncertaintyReasons: readonly ChatUncertaintyReasonCode[];
+}>;
+
+const figureSchema = {
+  type: 'object',
+  properties: {
+    ref: { type: 'string' },
+    path: { type: 'string' },
+    value: { type: 'number' },
+    display: { type: 'string' },
+    kind: {
+      type: 'string',
+      enum: ['count', 'number', 'currency_minor', 'percent', 'duration'],
+    },
+    unit: { type: ['string', 'null'] },
+  },
+  required: ['ref', 'path', 'value', 'display', 'kind', 'unit'],
+  additionalProperties: false,
+} as const;
+
+export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
+  name: 'restaurant_operational_answer',
+  description:
+    'Claims grounded by exact JSON Pointer paths. Every factual number and entity in text must be declared. Uncertainty uses only server-known reason codes.',
+  strict: true,
+  schema: {
+    type: 'object',
+    properties: {
+      claims: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            text: { type: 'string' },
+            refs: { type: 'array', items: { type: 'string' } },
+            figures: { type: 'array', items: figureSchema },
+            entities: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  ref: { type: 'string' },
+                  path: { type: 'string' },
+                  label: { type: 'string' },
+                },
+                required: ['ref', 'path', 'label'],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ['text', 'refs', 'figures', 'entities'],
+          additionalProperties: false,
+        },
+      },
+      uncertaintyReasons: {
+        type: 'array',
+        items: { type: 'string', enum: [...CHAT_UNCERTAINTY_REASON_CODES] },
+      },
+    },
+    required: ['claims', 'uncertaintyReasons'],
+    additionalProperties: false,
+  },
+};
+
+export type ValidatedChatClaims = Readonly<{
+  answer: string;
+  claims: readonly StructuredChatClaim[];
+  refused: number;
+  uncertainty: string;
+}>;
+
+const UNCERTAINTY_TEXT: Readonly<Record<ChatUncertaintyReasonCode, string>> = {
+  WINDOW_LIMITED: 'A conclusao cobre somente a janela consultada.',
+  DATA_INCOMPLETE: 'Ha dados incompletos na fonte consultada.',
+  COST_UNKNOWN: 'Parte dos custos nao possui valor apurado.',
+  FORECAST_UNCERTAIN: 'A previsao possui incerteza medida.',
+  PROVIDER_LIMITATION: 'O provedor nao conseguiu concluir toda a analise.',
+  NO_CURRENT_EVIDENCE: 'Nao ha evidencia atual suficiente.',
+};
+
+const INLINE_REF_PATTERN =
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|source):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
+
+/**
+ * Fails closed unless every factual token is bound to an exact scalar at an
+ * exact JSON Pointer. The provider never controls citations or uncertainty
+ * prose: both are rendered below from validated structures.
+ */
+export function validateStructuredChatAnswer(
+  raw: string,
+  evidenceByRef: ReadonlyMap<string, unknown>,
+): ValidatedChatClaims {
+  const parsed = parseStructuredAnswer(raw);
+  if (!parsed) return invalidStructuredAnswer();
+
+  const supported: StructuredChatClaim[] = [];
+  let refused = 0;
+  for (const claim of parsed.claims) {
+    if (!validateClaim(claim, evidenceByRef)) {
+      refused += 1;
+      continue;
+    }
+    supported.push(claim);
+  }
+
+  const uncertainty = renderUncertainty(parsed.uncertaintyReasons);
+  const lines = supported.map((claim) => {
+    const citations = claim.refs.map((ref) => `(${ref})`).join(' ');
+    return `${claim.text.trim()} ${citations}`.trim();
+  });
+  if (uncertainty) lines.push(`Incerteza: ${uncertainty}`);
+
+  return {
+    answer:
+      lines.join('\n\n') ||
+      'Nao ha evidencia suficiente para sustentar a resposta.',
+    claims: supported,
+    refused,
+    uncertainty,
+  };
+}
+
+function validateClaim(
+  claim: StructuredChatClaim,
+  evidenceByRef: ReadonlyMap<string, unknown>,
+): boolean {
+  if (INLINE_REF_PATTERN.test(claim.text)) return false;
+  const refs = unique(claim.refs);
+  if (
+    refs.length !== claim.refs.length ||
+    refs.length === 0 ||
+    refs.some((ref) => !evidenceByRef.has(ref))
+  ) {
+    return false;
+  }
+  if (claim.figures.length === 0 && claim.entities.length === 0) return false;
+
+  const boundRefs = unique([
+    ...claim.figures.map((figure) => figure.ref),
+    ...claim.entities.map((entity) => entity.ref),
+  ]).sort();
+  if (!sameStrings([...refs].sort(), boundRefs)) return false;
+
+  const textFigures = unique(extractFigureTokens(claim.text)).sort();
+  const declaredDisplays = unique(
+    claim.figures.map((figure) => normalizeDisplay(figure.display)),
+  ).sort();
+  if (
+    declaredDisplays.length !== claim.figures.length ||
+    !sameStrings(textFigures, declaredDisplays)
+  ) {
+    return false;
+  }
+
+  for (const figure of claim.figures) {
+    if (!refs.includes(figure.ref)) return false;
+    const resolved = resolveJsonPointer(
+      evidenceByRef.get(figure.ref),
+      figure.path,
+    );
+    if (
+      typeof resolved !== 'number' ||
+      !Number.isFinite(resolved) ||
+      !Object.is(resolved, figure.value) ||
+      !displayMatchesFigure(figure)
+    ) {
+      return false;
+    }
+  }
+
+  const declaredEntities = new Set<string>();
+  for (const entity of claim.entities) {
+    if (
+      !refs.includes(entity.ref) ||
+      !containsExactText(claim.text, entity.label)
+    ) {
+      return false;
+    }
+    const resolved = resolveJsonPointer(
+      evidenceByRef.get(entity.ref),
+      entity.path,
+    );
+    if (typeof resolved !== 'string' || resolved !== entity.label) return false;
+    const identity = `${entity.ref}\u0000${entity.path}\u0000${entity.label}`;
+    if (declaredEntities.has(identity)) return false;
+    declaredEntities.add(identity);
+  }
+
+  // If provider prose repeats a string scalar from the cited payload, that
+  // entity also needs an exact path declaration. This catches undeclared
+  // product/customer names while ignoring ids, refs and tiny glue strings.
+  for (const ref of refs) {
+    for (const scalar of stringScalars(evidenceByRef.get(ref))) {
+      if (!isEntityCandidate(scalar.path, scalar.value)) continue;
+      if (!containsExactText(claim.text, scalar.value)) continue;
+      if (
+        !claim.entities.some(
+          (entity) =>
+            entity.ref === ref &&
+            entity.path === scalar.path &&
+            entity.label === scalar.value,
+        )
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function displayMatchesFigure(figure: ChatClaimFigure): boolean {
+  const display = normalizeDisplay(figure.display);
+  if (figure.kind === 'currency_minor') {
+    if (!Number.isSafeInteger(figure.value)) return false;
+    const currency = parseCurrency(display);
+    return (
+      currency !== null &&
+      currency.unit === figure.unit &&
+      Math.round(currency.major * 100) === figure.value
+    );
+  }
+  if (figure.kind === 'percent') {
+    if (figure.unit !== '%') return false;
+    const parsed = parseLocalizedNumber(display.replace(/%$/, ''));
+    return parsed !== null && parsed === figure.value && display.endsWith('%');
+  }
+  if (figure.kind === 'count' && !Number.isInteger(figure.value)) return false;
+  if (figure.kind === 'duration' && !figure.unit) return false;
+  if ((figure.kind === 'number' || figure.kind === 'count') && figure.unit) {
+    return false;
+  }
+  const parsed = parseLocalizedNumber(display);
+  return parsed !== null && parsed === figure.value;
+}
+
+function extractFigureTokens(text: string): string[] {
+  const expression =
+    /(?:R\$|US\$|\$|€)\s*-?\d(?:[\d.]*(?:,\d+)?|[\d,]*(?:\.\d+)?)|-?\d+(?:[.,]\d+)?%|-?\d+(?:[.,]\d+)?/gu;
+  return [...text.matchAll(expression)].map((match) =>
+    normalizeDisplay(match[0]),
+  );
+}
+
+function parseCurrency(
+  display: string,
+): { major: number; unit: 'BRL' | 'USD' | 'EUR' } | null {
+  const match = display.match(/^(R\$|US\$|\$|€)\s*(-?[\d.,]+)$/u);
+  if (!match) return null;
+  const symbol = match[1];
+  const raw = match[2];
+  const commaDecimal = symbol === 'R$' || symbol === '€';
+  const valid = commaDecimal
+    ? /^-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/u
+    : /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/u;
+  if (!valid.test(raw)) return null;
+  const canonical = commaDecimal
+    ? raw.replace(/\./g, '').replace(',', '.')
+    : raw.replace(/,/g, '');
+  const major = Number(canonical);
+  if (!Number.isFinite(major)) return null;
+  return {
+    major,
+    unit: symbol === 'R$' ? 'BRL' : symbol === '€' ? 'EUR' : 'USD',
+  };
+}
+
+function parseLocalizedNumber(value: string): number | null {
+  const compact = value.trim().replace(/\s+/g, '');
+  if (!/^-?[\d.,]+$/.test(compact)) return null;
+  const comma = compact.lastIndexOf(',');
+  const dot = compact.lastIndexOf('.');
+  let canonical = compact;
+  if (comma >= 0 && dot >= 0) {
+    const decimal = comma > dot ? ',' : '.';
+    const grouping = decimal === ',' ? /\./g : /,/g;
+    canonical = compact.replace(grouping, '').replace(decimal, '.');
+  } else if (comma >= 0) {
+    canonical = compact.replace(',', '.');
+  }
+  const parsed = Number(canonical);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function resolveJsonPointer(root: unknown, pointer: string): unknown {
+  if (pointer === '') return root;
+  if (!pointer.startsWith('/')) return undefined;
+  let current = root;
+  for (const encoded of pointer.slice(1).split('/')) {
+    const segment = encoded.replace(/~1/g, '/').replace(/~0/g, '~');
+    if (
+      segment === '__proto__' ||
+      segment === 'prototype' ||
+      segment === 'constructor'
+    ) {
+      return undefined;
+    }
+    if (Array.isArray(current)) {
+      if (!/^(0|[1-9]\d*)$/.test(segment)) return undefined;
+      current = current[Number(segment)];
+    } else if (isRecord(current) && Object.hasOwn(current, segment)) {
+      current = current[segment];
+    } else {
+      return undefined;
+    }
+  }
+  return current;
+}
+
+function stringScalars(
+  value: unknown,
+  path = '',
+): Array<{ path: string; value: string }> {
+  if (typeof value === 'string') return [{ path, value }];
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) =>
+      stringScalars(item, `${path}/${index}`),
+    );
+  }
+  if (!isRecord(value)) return [];
+  return Object.entries(value).flatMap(([key, item]) =>
+    stringScalars(item, `${path}/${escapeJsonPointer(key)}`),
+  );
+}
+
+function isEntityCandidate(path: string, value: string): boolean {
+  const normalized = value.trim();
+  return (
+    normalized.length >= 3 &&
+    /\p{L}/u.test(normalized) &&
+    !/(?:^|\/)ref$/i.test(path) &&
+    !/(?:^|\/)(?:id|tenantId|branchId|productId|orderId)$/i.test(path) &&
+    !INLINE_REF_PATTERN.test(normalized)
+  );
+}
+
+function containsExactText(text: string, candidate: string): boolean {
+  if (!candidate.trim()) return false;
+  const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`,
+    'iu',
+  ).test(text);
+}
+
+function parseStructuredAnswer(raw: string): StructuredChatAnswer | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ['claims', 'uncertaintyReasons']) ||
+    !Array.isArray(value.claims) ||
+    value.claims.length > 12 ||
+    !Array.isArray(value.uncertaintyReasons) ||
+    value.uncertaintyReasons.length > CHAT_UNCERTAINTY_REASON_CODES.length
+  ) {
+    return null;
+  }
+  const uncertaintyReasons = unique(value.uncertaintyReasons);
+  if (
+    uncertaintyReasons.length !== value.uncertaintyReasons.length ||
+    uncertaintyReasons.some(
+      (reason) =>
+        typeof reason !== 'string' ||
+        !CHAT_UNCERTAINTY_REASON_CODES.includes(
+          reason as ChatUncertaintyReasonCode,
+        ),
+    )
+  ) {
+    return null;
+  }
+
+  const claims: StructuredChatClaim[] = [];
+  for (const item of value.claims) {
+    const claim = parseClaim(item);
+    if (!claim) return null;
+    claims.push(claim);
+  }
+  return {
+    claims,
+    uncertaintyReasons: uncertaintyReasons as ChatUncertaintyReasonCode[],
+  };
+}
+
+function parseClaim(value: unknown): StructuredChatClaim | null {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ['text', 'refs', 'figures', 'entities']) ||
+    typeof value.text !== 'string' ||
+    !value.text.trim() ||
+    value.text.length > 4_000 ||
+    !arrayOfStrings(value.refs) ||
+    value.refs.length > 12 ||
+    !Array.isArray(value.figures) ||
+    value.figures.length > 20 ||
+    !Array.isArray(value.entities) ||
+    value.entities.length > 20
+  ) {
+    return null;
+  }
+  const figures = value.figures.map(parseFigure);
+  const entities = value.entities.map(parseEntity);
+  if (figures.some((item) => !item) || entities.some((item) => !item)) {
+    return null;
+  }
+  return {
+    text: value.text,
+    refs: value.refs,
+    figures: figures as ChatClaimFigure[],
+    entities: entities as ChatClaimEntity[],
+  };
+}
+
+function parseFigure(value: unknown): ChatClaimFigure | null {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ['ref', 'path', 'value', 'display', 'kind', 'unit']) ||
+    typeof value.ref !== 'string' ||
+    typeof value.path !== 'string' ||
+    typeof value.value !== 'number' ||
+    !Number.isFinite(value.value) ||
+    typeof value.display !== 'string' ||
+    !value.display ||
+    !['count', 'number', 'currency_minor', 'percent', 'duration'].includes(
+      String(value.kind),
+    ) ||
+    (value.unit !== null && typeof value.unit !== 'string')
+  ) {
+    return null;
+  }
+  return value as unknown as ChatClaimFigure;
+}
+
+function parseEntity(value: unknown): ChatClaimEntity | null {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ['ref', 'path', 'label']) ||
+    typeof value.ref !== 'string' ||
+    typeof value.path !== 'string' ||
+    typeof value.label !== 'string' ||
+    !value.ref ||
+    !value.label
+  ) {
+    return null;
+  }
+  return value as unknown as ChatClaimEntity;
+}
+
+function renderUncertainty(reasons: readonly ChatUncertaintyReasonCode[]) {
+  return reasons.map((reason) => UNCERTAINTY_TEXT[reason]).join(' ');
+}
+
+function invalidStructuredAnswer(): ValidatedChatClaims {
+  return {
+    answer: 'Nao ha evidencia suficiente para sustentar a resposta.',
+    claims: [],
+    refused: 1,
+    uncertainty: UNCERTAINTY_TEXT.PROVIDER_LIMITATION,
+  };
+}
+
+function escapeJsonPointer(value: string) {
+  return value.replace(/~/g, '~0').replace(/\//g, '~1');
+}
+
+function normalizeDisplay(value: string) {
+  return value.normalize('NFKC').trim().replace(/\s+/g, ' ');
+}
+
+function unique<T>(values: readonly T[]): T[] {
+  return [...new Set(values)];
+}
+
+function sameStrings(left: readonly string[], right: readonly string[]) {
+  return (
+    left.length === right.length &&
+    left.every((value, index) => value === right[index])
+  );
+}
+
+function hasExactKeys(
+  value: Record<string, unknown>,
+  expected: readonly string[],
+) {
+  return sameStrings(Object.keys(value).sort(), [...expected].sort());
+}
+
+function arrayOfStrings(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === 'string')
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { IntegrationsModule } from './integrations.module';
 import { IntegrationProductionReadinessController } from './integration-production-readiness.controller';
 import { IntegrationProductionReadinessService } from './integration-production-readiness.service';
+import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 
 /**
  * Modulo PROPRIO, separado do `IntegrationsModule`, para que a tela de
@@ -16,7 +17,7 @@ import { IntegrationProductionReadinessService } from './integration-production-
 @Module({
   imports: [IntegrationsModule],
   controllers: [IntegrationProductionReadinessController],
-  providers: [IntegrationProductionReadinessService],
+  providers: [IntegrationProductionReadinessService, ReleaseCapabilityGuard],
   exports: [IntegrationProductionReadinessService],
 })
 export class IntegrationReadinessModule {}

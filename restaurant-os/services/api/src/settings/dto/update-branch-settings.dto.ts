@@ -9,14 +9,19 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import {
+  SUPPORTED_CURRENCIES,
+  SUPPORTED_LOCALES,
+  SUPPORTED_TIME_ZONES,
+} from '@restaurant-os/money-core';
 
 export class UpdateBranchSettingsDto {
   // Regionalização
   @IsOptional()
-  @IsIn(['America/Sao_Paulo', 'America/Manaus', 'America/Rio_Branco'])
+  @IsIn(SUPPORTED_TIME_ZONES)
   timezone?: string;
-  @IsOptional() @IsIn(['BRL', 'USD', 'EUR']) currency?: string;
-  @IsOptional() @IsIn(['pt-BR', 'en-US']) locale?: string;
+  @IsOptional() @IsIn(SUPPORTED_CURRENCIES) currency?: string;
+  @IsOptional() @IsIn(SUPPORTED_LOCALES) locale?: string;
 
   // Financeiro
   @IsOptional() @IsNumber() @Min(0) @Max(100) serviceFeePercent?: number;

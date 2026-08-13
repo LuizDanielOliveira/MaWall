@@ -21,14 +21,13 @@ export type StoreRequest = Request & { store?: ResolvedStore };
  * Porta de entrada da superfície anônima. Faz três coisas, nessa ordem:
  *
  *   1. Recusa tudo se o storefront não estiver habilitado no ambiente.
- *   2. Resolve o slug e VINCULA o tenant ao contexto da requisição. Sem o
- *      `bindTenant`, o guard de isolamento do Prisma retorna cedo e fica
+ *   2. Resolve o slug e VINCULA tenant+filial ao contexto da requisição. Sem
+ *      `bindPublicStoreTenant`, o guard de isolamento do Prisma retorna cedo e fica
  *      INERTE — não em modo log, inerte. Todas as consultas seguintes
  *      passariam sem nenhuma verificação.
- *   3. Exige isolamento ESTRITO nesta requisição. `TENANT_GUARD_MODE` é `log`
- *      em produção por causa da dívida das rotas autenticadas; aqui o tenant
- *      vem de entrada do visitante, que é o vetor exato que o guard existe
- *      para pegar, então esta superfície não herda aquela tolerância.
+ *   3. Exige isolamento ESTRITO nesta requisição pela fonte server-authoritative
+ *      `public-store`, inclusive para a coorte de controle em `canary` e no modo
+ *      local `log`. O caller não recebe um override booleano da policy.
  */
 @Injectable()
 export class PublicStoreGuard implements CanActivate {
@@ -73,8 +72,10 @@ export class PublicStoreGuard implements CanActivate {
     }
 
     request.store = resolution.store;
-    this.tenantContext.bindTenant(resolution.store.tenantId);
-    this.tenantContext.enforceStrictIsolation();
+    this.tenantContext.bindPublicStoreTenant(
+      resolution.store.tenantId,
+      resolution.store.branchId,
+    );
 
     return true;
   }

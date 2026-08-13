@@ -17,7 +17,9 @@ import {
   TableSessionStatus,
   TableStatus,
 } from '@prisma/client';
+import { formatMoney } from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
+import { effectiveActorId, withAuditSubject } from '../auth/effective-actor';
 import { AuditLogService } from '../audit/audit.service';
 import {
   type AiActionLease,
@@ -27,6 +29,7 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import {
   lockBillForUpdate,
+  lockDeliveryForUpdate,
   lockOpenCashRegisterForPayment,
   lockRestaurantTableForUpdate,
 } from '../database/transaction-locks';
@@ -437,7 +440,7 @@ export class BillsService {
       }
     }
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       if (
         actionLease &&
         !(await lockCurrentAiActionLease(
@@ -617,20 +620,23 @@ export class BillsService {
         );
       }
 
-      return {
+      const result = {
         ...recalculated,
         status: nextStatus,
       };
-    });
-
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'bill.payment_requested',
-      entity: 'Bill',
-      entityId: bill.id,
-      after: this.toJson(updated),
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: effectiveActorId(user),
+        action: 'bill.payment_requested',
+        entity: 'Bill',
+        entityId: bill.id,
+        after: this.toJson(result),
+        ...(user.act
+          ? { metadata: this.toJson(withAuditSubject(user, {})) }
+          : {}),
+      });
+      return result;
     });
 
     const fullBill = await this.findOne(user, bill.id);
@@ -679,7 +685,7 @@ export class BillsService {
       throw new BadRequestException('Conta ja fechada');
     }
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       // Ordem global de locks financeiros: conta -> mesa. Pagamentos usam a
       // mesma ordem antes de atualizar o status da mesa.
       const recalculated = await this.recalculateBill(
@@ -790,18 +796,21 @@ export class BillsService {
         createdBy: user.sub,
       });
 
-      return resumedBill;
-    });
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: effectiveActorId(user),
+        action: 'bill.resumed',
+        entity: 'Bill',
+        entityId: bill.id,
+        before: this.toJson(bill),
+        after: this.toJson(resumedBill),
+        ...(user.act
+          ? { metadata: this.toJson(withAuditSubject(user, {})) }
+          : {}),
+      });
 
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'bill.resumed',
-      entity: 'Bill',
-      entityId: bill.id,
-      before: this.toJson(bill),
-      after: this.toJson(updated),
+      return resumedBill;
     });
 
     const fullBill = await this.findOne(user, bill.id);
@@ -838,10 +847,7 @@ export class BillsService {
 
     // Config da filial: desconto só vale se habilitado, com motivo (se exigido)
     // e dentro do limite percentual configurado.
-    const settings = await this.settingsService.ensureBranchSettings(
-      user.tenantId,
-      branchId,
-    );
+    const settings = await this.settingsService.getBranchSettings(user);
     if (!settings.allowDiscounts) {
       throw new BadRequestException(
         'Descontos estão desabilitados nas configurações da filial.',
@@ -850,7 +856,7 @@ export class BillsService {
     if (settings.requireDiscountReason && !dto.note?.trim()) {
       throw new BadRequestException('Informe o motivo do desconto.');
     }
-    const discountOutcome = await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       const locked = await lockBillForUpdate(
         tx,
         user.tenantId,
@@ -943,30 +949,29 @@ export class BillsService {
         });
       }
 
+      const before = {
+        discountCents: current.discountCents,
+        totalCents: current.totalCents,
+      };
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: effectiveActorId(user),
+        action: 'bill.discount_applied',
+        entity: 'Bill',
+        entityId: bill.id,
+        before: this.toJson(before),
+        after: this.toJson(recalculated),
+        metadata: this.toJson(
+          withAuditSubject(user, { note: dto.note ?? null }),
+        ),
+      });
+
       return {
         updated: recalculated,
-        before: {
-          discountCents: current.discountCents,
-          totalCents: current.totalCents,
-        },
+        before,
       };
     });
-    const { updated } = discountOutcome;
-
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'bill.discount_applied',
-      entity: 'Bill',
-      entityId: bill.id,
-      before: this.toJson(discountOutcome.before),
-      after: this.toJson(updated),
-      metadata: this.toJson({
-        note: dto.note ?? null,
-      }),
-    });
-
     const fullBill = await this.findOne(user, bill.id);
 
     this.realtimeService.emitToBranch(
@@ -1099,22 +1104,23 @@ export class BillsService {
         createdBy: user.sub,
       });
 
-      return { plans: lockedPlans, previousSplits: current.splits };
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: effectiveActorId(user),
+        action: 'bill.split_defined',
+        entity: 'Bill',
+        entityId: bill.id,
+        before: this.toJson({ splits: current.splits }),
+        after: this.toJson({ mode: dto.mode, plans: lockedPlans }),
+        ...(user.act
+          ? { metadata: this.toJson(withAuditSubject(user, {})) }
+          : {}),
+      });
+      return { billId: current.id };
     });
-    const { plans, previousSplits } = splitOutcome;
 
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'bill.split_defined',
-      entity: 'Bill',
-      entityId: bill.id,
-      before: this.toJson({ splits: previousSplits }),
-      after: this.toJson({ mode: dto.mode, plans }),
-    });
-
-    const fullBill = await this.findOne(user, bill.id);
+    const fullBill = await this.findOne(user, splitOutcome.billId);
     this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.updated', {
       bill: fullBill,
     });
@@ -1259,14 +1265,7 @@ export class BillsService {
       throw new BadRequestException('Informe o motivo da cortesia.');
     }
 
-    let linkedCashRegisterId: string | null = null;
-    let creditedAmountCents = 0;
-    let changeAmountCents = 0;
-    // Motivo de guardar na carteira. Decidido dentro da transação, porque
-    // depende de haver ou não caixa aberto NAQUELE instante — e o caixa pode
-    // ser aberto por outra pessoa entre a tela carregar e o botão ser clicado.
-    let walletReason: string | null = null;
-    const updated = await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       const lockedCommand = await tx.$queryRaw<Array<{ id: string }>>(
         Prisma.sql`SELECT "id"
           FROM "IdempotencyKey"
@@ -1306,6 +1305,44 @@ export class BillsService {
         );
       }
 
+      // A conta ja esta sob FOR UPDATE por `recalculateBill`. Entrega vem
+      // depois dela na hierarquia global; cancelamento usa a mesma ordem. A
+      // releitura sob as duas travas elimina os dois interleavings perigosos:
+      // pagamento depois de CANCELLED e cancelamento sem enxergar pagamento.
+      if (recalculatedBefore.orderId) {
+        const deliveryRef = await tx.deliveryOrder.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            orderId: recalculatedBefore.orderId,
+          },
+          select: { id: true },
+        });
+        if (deliveryRef) {
+          await lockDeliveryForUpdate(
+            tx,
+            user.tenantId,
+            branchId,
+            deliveryRef.id,
+          );
+          const delivery = await tx.deliveryOrder.findFirst({
+            where: {
+              id: deliveryRef.id,
+              tenantId: user.tenantId,
+              branchId,
+            },
+            select: { status: true },
+          });
+          if (delivery?.status === 'CANCELLED') {
+            throw new ConflictException({
+              code: 'DELIVERY_CANCELLED_PAYMENT_BLOCKED',
+              message:
+                'A entrega foi cancelada. Nenhum novo pagamento pode ser registrado nesta conta.',
+            });
+          }
+        }
+      }
+
       const activePixCharge = await tx.paymentCharge.findFirst({
         where: {
           tenantId: user.tenantId,
@@ -1331,7 +1368,6 @@ export class BillsService {
         user.tenantId,
         branchId,
       );
-      linkedCashRegisterId = openCashRegister?.id ?? null;
 
       // Para onde vai este dinheiro. A regra está em `payment-destination.ts`,
       // isolada e testável; aqui fica só a consequência de cada destino.
@@ -1351,7 +1387,10 @@ export class BillsService {
             'Não há caixa aberto. Abra o caixa ou registre o pagamento na carteira, informando o motivo.',
         });
       }
-      walletReason = destination.kind === 'WALLET' ? destination.reason : null;
+      // Motivo de guardar na carteira. Decidido dentro da transação, porque
+      // depende de haver ou não caixa aberto NAQUELE instante.
+      const walletReason =
+        destination.kind === 'WALLET' ? destination.reason : null;
 
       const remainingCents =
         recalculatedBefore.totalCents - recalculatedBefore.paidCents;
@@ -1476,7 +1515,7 @@ export class BillsService {
         !settings.allowOverpayment
       ) {
         throw new BadRequestException(
-          `Pagamento maior que o valor restante. Restante: ${this.formatMoney(targetRemainingCents)}.`,
+          `Pagamento maior que o valor restante. Restante: ${formatMoney(targetRemainingCents, settings)}.`,
         );
       }
       if (
@@ -1494,14 +1533,12 @@ export class BillsService {
         !settings.allowPartialPayments
       ) {
         throw new BadRequestException(
-          `Pagamento parcial está desabilitado. Registre o valor total. Restante: ${this.formatMoney(targetRemainingCents)}.`,
+          `Pagamento parcial está desabilitado. Registre o valor total. Restante: ${formatMoney(targetRemainingCents, settings)}.`,
         );
       }
 
       const creditedCents = Math.min(dto.amountCents, targetRemainingCents);
       const changeCents = Math.max(0, dto.amountCents - creditedCents);
-      creditedAmountCents = creditedCents;
-      changeAmountCents = changeCents;
 
       const paymentRecord = await tx.externalPaymentRecord.create({
         data: {
@@ -1604,6 +1641,26 @@ export class BillsService {
         createdBy: user.sub,
       });
 
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: effectiveActorId(user),
+        action: 'bill.payment_registered',
+        entity: 'Bill',
+        entityId: bill.id,
+        after: this.toJson(recalculatedAfter),
+        metadata: this.toJson(
+          withAuditSubject(user, {
+            method: dto.method,
+            amountCents: creditedCents,
+            tenderedCents: dto.amountCents,
+            changeCents,
+            cashRegisterId: openCashRegister?.id ?? null,
+            billSplitId: dto.billSplitId ?? null,
+          }),
+        ),
+      });
+
       const finalized = await tx.idempotencyKey.updateMany({
         where: {
           id: idempotencyKeyId,
@@ -1628,24 +1685,6 @@ export class BillsService {
       }
 
       return recalculatedAfter;
-    });
-
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'bill.payment_registered',
-      entity: 'Bill',
-      entityId: bill.id,
-      after: this.toJson(updated),
-      metadata: this.toJson({
-        method: dto.method,
-        amountCents: creditedAmountCents,
-        tenderedCents: dto.amountCents,
-        changeCents: changeAmountCents,
-        cashRegisterId: linkedCashRegisterId,
-        billSplitId: dto.billSplitId ?? null,
-      }),
     });
 
     const fullBill = await this.findOne(user, bill.id);
@@ -1694,12 +1733,10 @@ export class BillsService {
     const key = requireIdempotencyKey(idempotencyKey);
     const reason = dto.reason.trim();
     const providerReference = dto.providerReference?.trim() || null;
-    const bill = await this.getBillForAction(
-      user.tenantId,
-      branchId,
-      billId,
-      true,
-    );
+    const [bill, regionalization] = await Promise.all([
+      this.getBillForAction(user.tenantId, branchId, billId, true),
+      this.settingsService.getRegionalization(user),
+    ]);
 
     if (bill.status === BillStatus.CANCELLED) {
       throw new BadRequestException('Conta cancelada.');
@@ -1827,7 +1864,7 @@ export class BillsService {
         const reversibleCents = payment.amountCents - reversedCents;
         if (dto.amountCents > reversibleCents) {
           throw new BadRequestException(
-            `Estorno excede o saldo reversivel de ${this.formatMoney(reversibleCents)}.`,
+            `Estorno excede o saldo reversivel de ${formatMoney(reversibleCents, regionalization)}.`,
           );
         }
 
@@ -1915,6 +1952,25 @@ export class BillsService {
           createdBy: user.sub,
         });
 
+        await this.auditLogService.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: effectiveActorId(user),
+          action: 'bill.payment_reversed',
+          entity: 'PaymentReversal',
+          entityId: reversal.id,
+          before: this.toJson({ billId, paymentId }),
+          after: this.toJson({
+            kind: dto.kind,
+            amountCents: dto.amountCents,
+            reason,
+            providerReference,
+          }),
+          ...(user.act
+            ? { metadata: this.toJson(withAuditSubject(user, {})) }
+            : {}),
+        });
+
         return { reversalId: reversal.id, replayed: false } as const;
       });
     } catch (error) {
@@ -1953,22 +2009,6 @@ export class BillsService {
 
     const reversalId = reversalOutcome.reversalId;
 
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'bill.payment_reversed',
-      entity: 'PaymentReversal',
-      entityId: reversalId,
-      before: this.toJson({ billId, paymentId }),
-      after: this.toJson({
-        kind: dto.kind,
-        amountCents: dto.amountCents,
-        reason,
-        providerReference,
-      }),
-    });
-
     const fullBill = await this.findOne(user, billId);
     this.realtimeService.emitToBranch(
       user.tenantId,
@@ -1989,7 +2029,10 @@ export class BillsService {
   async close(user: JwtPayload, billId: string, dto: CloseBillDto) {
     const branchId = this.getBranchId(user);
 
-    const bill = await this.getBillForAction(user.tenantId, branchId, billId);
+    const [bill, regionalization] = await Promise.all([
+      this.getBillForAction(user.tenantId, branchId, billId),
+      this.settingsService.getRegionalization(user),
+    ]);
 
     if (bill.status === BillStatus.CANCELLED) {
       throw new BadRequestException('Conta cancelada');
@@ -2006,7 +2049,7 @@ export class BillsService {
       throw new BadRequestException('Solicite a conta antes de fechá-la.');
     }
 
-    const closed = await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       const recalculated = await this.recalculateBill(
         tx,
         bill.id,
@@ -2020,7 +2063,7 @@ export class BillsService {
           0,
         );
         throw new BadRequestException(
-          `Conta ainda não está paga. Registre o pagamento antes de fechar. Restante: ${this.formatMoney(remainingCents)}.`,
+          `Conta ainda não está paga. Registre o pagamento antes de fechar. Restante: ${formatMoney(remainingCents, regionalization)}.`,
         );
       }
 
@@ -2094,21 +2137,23 @@ export class BillsService {
         });
       }
 
-      return updatedBill;
-    });
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: effectiveActorId(user),
+        action: 'bill.closed',
+        entity: 'Bill',
+        entityId: bill.id,
+        before: this.toJson(bill),
+        after: this.toJson(updatedBill),
+        metadata: this.toJson(
+          withAuditSubject(user, {
+            force: dto.force ?? false,
+          }),
+        ),
+      });
 
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'bill.closed',
-      entity: 'Bill',
-      entityId: bill.id,
-      before: this.toJson(bill),
-      after: this.toJson(closed),
-      metadata: this.toJson({
-        force: dto.force ?? false,
-      }),
+      return updatedBill;
     });
 
     const fullBill = await this.findOne(user, bill.id);
@@ -2713,12 +2758,5 @@ export class BillsService {
 
   private toJson(value: unknown): Prisma.InputJsonValue {
     return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
-  }
-
-  private formatMoney(amountCents: number) {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-    }).format(amountCents / 100);
   }
 }

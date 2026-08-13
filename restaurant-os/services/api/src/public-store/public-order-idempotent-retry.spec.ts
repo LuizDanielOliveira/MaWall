@@ -1,5 +1,9 @@
 import { Prisma, PublicOrderPaymentIntent } from '@prisma/client';
-import { PublicOrderService, hashTrackingToken } from './public-order.service';
+import {
+  PublicOrderService,
+  derivedTrackingToken,
+  hashTrackingToken,
+} from './public-order.service';
 import type { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import type { ResolvedStore } from './public-store-resolver.service';
 
@@ -25,8 +29,13 @@ const STORE: ResolvedStore = {
   slug: 'loja',
   name: 'Loja',
   logoUrl: null,
+  addressLabel: null,
+  contactPhone: null,
+  coverUrl: null,
+  description: null,
   timezone: 'America/Sao_Paulo',
   currency: 'BRL',
+  locale: 'pt-BR',
 };
 
 const PRODUCT = {
@@ -37,7 +46,20 @@ const PRODUCT = {
   modifierGroups: [],
 };
 
-function dto(clientRequestId: string): CreatePublicOrderDto {
+const OTHER_PRODUCT = {
+  ...PRODUCT,
+  id: 'produto-2',
+  name: 'Outro burger do mesmo valor',
+};
+
+const TEST_SECRET = 'segredo-de-teste';
+const REQUEST_ID = '253f1258-3b43-4a6d-924c-593c59542ea9';
+const TICKET_ID = '934be9be-f756-4c6c-96fe-78adaf4086f7';
+
+function dto(
+  clientRequestId: string,
+  overrides: Partial<CreatePublicOrderDto> = {},
+): CreatePublicOrderDto {
   return {
     clientRequestId,
     customerName: 'Cliente Teste',
@@ -46,21 +68,30 @@ function dto(clientRequestId: string): CreatePublicOrderDto {
     fulfillment: 'PICKUP',
     paymentIntent: PublicOrderPaymentIntent.CARD_ON_DELIVERY,
     elapsedMs: 30_000,
+    ...overrides,
   };
 }
 
 /**
- * Banco em memoria com UMA linha: a do ticket ja aceito. `create` colide como o
- * Postgres colidiria, e `updateMany` altera o hash guardado — que e a unica
- * coisa que o rastreio consulta.
+ * Banco em memoria com UMA linha: a do ticket ja criado. `create` colide como o
+ * Postgres colidiria e o teste observa que nenhum retry escreve no hash — a
+ * unica credencial que o rastreio consulta.
  */
-function buildService(existing: {
-  id: string;
-  clientRequestId: string;
-  trackingTokenHash: string;
-  status: 'PENDING_REVIEW';
-  totalCents: number;
-}) {
+function buildService(
+  existing: {
+    id: string;
+    clientRequestId: string;
+    trackingTokenHash: string;
+    status: 'PENDING_REVIEW';
+    totalCents: number;
+    requestFingerprint: string | null;
+  },
+  options: {
+    secret?: string | null;
+    previousSecret?: string;
+    nodeEnv?: string;
+  } = {},
+) {
   const row = { ...existing };
   const updateCalls: Array<{ where: unknown; data: unknown }> = [];
 
@@ -75,6 +106,11 @@ function buildService(existing: {
         publicOrderHourlyCap: 0,
         publicOrderMaxChangeCents: 10_000,
         publicOrderChangeHourlyCapCents: 0,
+      }),
+    },
+    branch: {
+      findUnique: jest.fn().mockResolvedValue({
+        timezone: STORE.timezone,
       }),
     },
     shift: { count: jest.fn().mockResolvedValue(1) },
@@ -96,31 +132,21 @@ function buildService(existing: {
       ),
       findFirst: jest.fn().mockImplementation((args: unknown) => {
         const where = (args as { where: Record<string, unknown> }).where;
-        if (where.clientRequestId !== row.clientRequestId) return null;
         if (where.tenantId !== STORE.tenantId) return null;
         if (where.branchId !== STORE.branchId) return null;
-        return { ...row };
+        if (where.id !== undefined && where.id !== row.id) return null;
+        if (
+          where.clientRequestId !== undefined &&
+          where.clientRequestId !== row.clientRequestId
+        ) {
+          return null;
+        }
+        return { ...row, scheduledFor: null };
       }),
-      updateMany: jest
-        .fn()
-        .mockImplementation(
-          (args: {
-            where: Record<string, unknown>;
-            data: Record<string, unknown>;
-          }) => {
-            updateCalls.push(args);
-            if (
-              args.where.tenantId !== STORE.tenantId ||
-              args.where.branchId !== STORE.branchId
-            ) {
-              return { count: 0 };
-            }
-            if (typeof args.data.trackingTokenHash === 'string') {
-              row.trackingTokenHash = args.data.trackingTokenHash;
-            }
-            return { count: 1 };
-          },
-        ),
+      updateMany: jest.fn().mockImplementation((args: unknown) => {
+        updateCalls.push(args as { where: unknown; data: unknown });
+        return { count: 1 };
+      }),
     },
   };
 
@@ -135,11 +161,33 @@ function buildService(existing: {
   const menu = {
     build: jest.fn().mockResolvedValue({
       etag: 'etag-1',
-      categories: [{ id: 'cat', name: 'Cat', items: [PRODUCT] }],
+      categories: [{ id: 'cat', name: 'Cat', items: [PRODUCT, OTHER_PRODUCT] }],
     }),
   };
   const realtime = { emitToBranch: jest.fn() };
-  const config = { get: jest.fn().mockReturnValue('segredo-de-teste') };
+  const config = {
+    get: jest.fn((key: string) => {
+      const releaseValues: Record<string, unknown> = {
+        PUBLIC_STORE_ENABLED: 'true',
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_PICKUP: 'true',
+        DELIVERY_ENABLED: 'true',
+        PUBLIC_DELIVERY: 'true',
+        PUBLIC_PIX_ONLINE: 'false',
+      };
+      if (key in releaseValues) return releaseValues[key];
+      if (key === 'PUBLIC_STORE_TOKEN_SECRET') {
+        return options.secret === null
+          ? undefined
+          : (options.secret ?? TEST_SECRET);
+      }
+      if (key === 'PUBLIC_STORE_TOKEN_SECRET_PREVIOUS') {
+        return options.previousSecret;
+      }
+      if (key === 'NODE_ENV') return options.nodeEnv;
+      return undefined;
+    }),
+  };
   const quotes = { verifyQuoteToken: jest.fn() };
 
   const service = new PublicOrderService(
@@ -180,57 +228,244 @@ function buildService(existing: {
 }
 
 describe('PublicOrderService: retry de idempotencia', () => {
-  const originalToken = 'token-original-do-primeiro-envio';
-
-  it('devolve um token que RESOLVE no rastreio', async () => {
-    const { service, storedHash } = buildService({
-      id: 'ticket-1',
-      clientRequestId: 'req-1',
-      trackingTokenHash: hashTrackingToken(originalToken),
-      status: 'PENDING_REVIEW',
+  function exactExisting(request = dto(REQUEST_ID)) {
+    const derived = derivedTrackingToken(TICKET_ID, TEST_SECRET);
+    return {
+      id: TICKET_ID,
+      clientRequestId: request.clientRequestId,
+      trackingTokenHash: derived.hash,
+      requestFingerprint: PublicOrderService.requestFingerprint(request),
+      status: 'PENDING_REVIEW' as const,
       totalCents: 3_000,
-    });
+    };
+  }
 
-    const accepted = await service.create(STORE, dto('req-1'), '203.0.113.7');
+  it('devolve o mesmo token vivo sem escrever/rotacionar o hash', async () => {
+    const request = dto(REQUEST_ID);
+    const { service, storedHash, updateCalls } = buildService(
+      exactExisting(request),
+    );
+    const before = storedHash();
 
-    // A regra do controller: `findFirst({ trackingTokenHash: hash(token) })`.
-    // Se estes dois nao baterem, o cliente recebeu 202 e um 404 garantido.
+    const accepted = await service.create(STORE, request, '203.0.113.7');
+
+    expect(accepted.trackingToken).toBe(
+      derivedTrackingToken(TICKET_ID, TEST_SECRET).token,
+    );
     expect(hashTrackingToken(accepted.trackingToken)).toBe(storedHash());
+    expect(storedHash()).toBe(before);
+    expect(updateCalls).toHaveLength(0);
     expect(accepted.status).toBe('PENDING_REVIEW');
     expect(accepted.totalCents).toBe(3_000);
   });
 
-  it('a reemissao do hash e escopada por tenant, filial e clientRequestId', async () => {
-    const { service, updateCalls } = buildService({
-      id: 'ticket-1',
-      clientRequestId: 'req-1',
-      trackingTokenHash: hashTrackingToken(originalToken),
-      status: 'PENDING_REVIEW',
-      totalCents: 3_000,
-    });
+  it('dois retries concorrentes recebem exatamente o mesmo bearer', async () => {
+    const request = dto(REQUEST_ID);
+    const { service, storedHash, updateCalls } = buildService(
+      exactExisting(request),
+    );
 
-    await service.create(STORE, dto('req-1'), '203.0.113.7');
+    const [left, right] = await Promise.all([
+      service.create(STORE, request, '203.0.113.7'),
+      service.create(STORE, request, '203.0.113.7'),
+    ]);
 
-    expect(updateCalls).toHaveLength(1);
-    expect(updateCalls[0].where).toMatchObject({
-      tenantId: STORE.tenantId,
-      branchId: STORE.branchId,
-      clientRequestId: 'req-1',
-    });
+    expect(left).toEqual(right);
+    expect(hashTrackingToken(left.trackingToken)).toBe(storedHash());
+    expect(updateCalls).toHaveLength(0);
   });
 
-  it('token antigo deixa de valer: a linha guarda UM hash, o do ultimo envio', async () => {
-    const { service, storedHash } = buildService({
-      id: 'ticket-1',
-      clientRequestId: 'req-1',
-      trackingTokenHash: hashTrackingToken(originalToken),
-      status: 'PENDING_REVIEW',
-      totalCents: 3_000,
+  it('elapsedMs volatil nao muda a identidade semantica', async () => {
+    const original = dto(REQUEST_ID);
+    const retry = dto(REQUEST_ID, { elapsedMs: 91_000 });
+    const { service } = buildService(exactExisting(original));
+
+    await expect(
+      service.create(STORE, retry, '203.0.113.7'),
+    ).resolves.toMatchObject({ totalCents: 3_000 });
+  });
+
+  it('recusa mesma chave e mesmo total com item diferente', async () => {
+    const original = dto(REQUEST_ID);
+    const changed = dto(REQUEST_ID, {
+      items: [{ productId: OTHER_PRODUCT.id, quantity: 1 }],
+    });
+    const { service } = buildService(exactExisting(original));
+
+    await expect(
+      service.create(STORE, changed, '203.0.113.7'),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('ticket legado sem fingerprint falha fechado', async () => {
+    const existing = { ...exactExisting(), requestFingerprint: null };
+    const { service } = buildService(existing);
+
+    await expect(
+      service.create(STORE, dto(REQUEST_ID), '203.0.113.7'),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('rotacao sem previous falha sem alterar/inutilizar o link anterior', async () => {
+    const existing = {
+      ...exactExisting(),
+      trackingTokenHash: hashTrackingToken('bearer-legado-ainda-vivo'),
+    };
+    const { service, storedHash, updateCalls } = buildService(existing);
+    const before = storedHash();
+
+    await expect(
+      service.create(STORE, dto(REQUEST_ID), '203.0.113.7'),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(storedHash()).toBe(before);
+    expect(updateCalls).toHaveLength(0);
+  });
+
+  it('keyring current+previous recupera retry antigo sem rotacionar o token', async () => {
+    const oldSecret = 'segredo-anterior-de-teste';
+    const old = derivedTrackingToken(TICKET_ID, oldSecret);
+    const existing = {
+      ...exactExisting(),
+      trackingTokenHash: old.hash,
+    };
+    const { service, storedHash, updateCalls } = buildService(existing, {
+      secret: 'segredo-novo-de-teste',
+      previousSecret: oldSecret,
     });
 
-    const accepted = await service.create(STORE, dto('req-1'), '203.0.113.7');
+    await expect(
+      service.create(STORE, dto(REQUEST_ID), '203.0.113.7'),
+    ).resolves.toMatchObject({ trackingToken: old.token });
+    expect(storedHash()).toBe(old.hash);
+    expect(updateCalls).toHaveLength(0);
+  });
 
-    expect(accepted.trackingToken).not.toBe(originalToken);
-    expect(storedHash()).not.toBe(hashTrackingToken(originalToken));
+  it('receipt real persiste so referencia e remonta a resposta exata', async () => {
+    const request = dto(REQUEST_ID);
+    const { service } = buildService(exactExisting(request));
+    const accepted = await service.create(STORE, request, '203.0.113.7');
+    const receipt = service.serializePublicReceipt(accepted);
+    const persisted = JSON.parse(JSON.stringify(receipt)) as unknown;
+
+    expect(Object.keys(receipt)).toEqual([
+      'kind',
+      'ticketId',
+      'trackingTokenHash',
+      'synthetic',
+      'status',
+      'totalCents',
+    ]);
+    expect(JSON.stringify(receipt)).not.toContain(accepted.trackingToken);
+    expect(JSON.stringify(receipt)).not.toContain('"trackingToken":');
+    expect(receipt).toMatchObject({
+      trackingTokenHash: hashTrackingToken(accepted.trackingToken),
+    });
+    await expect(
+      service.replayPublicReceipt(STORE, persisted),
+    ).resolves.toEqual(accepted);
+  });
+
+  it('receipt 202 anti-bot nao persiste o decoy e e replayavel', async () => {
+    const { service, prisma } = buildService(exactExisting());
+    const automated = dto(REQUEST_ID, { elapsedMs: 1 });
+    const accepted = await service.create(STORE, automated, '203.0.113.7');
+    const receipt = service.serializePublicReceipt(accepted);
+
+    expect(receipt).toMatchObject({
+      synthetic: true,
+      status: 'PENDING_REVIEW',
+      totalCents: 0,
+    });
+    expect(JSON.stringify(receipt)).not.toContain(accepted.trackingToken);
+    await expect(
+      service.replayPublicReceipt(
+        STORE,
+        JSON.parse(JSON.stringify(receipt)) as unknown,
+      ),
+    ).resolves.toEqual(accepted);
+    expect(
+      (prisma.publicOrderTicket as { findFirst: jest.Mock }).findFirst,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('receipt real e anti-bot continuam replayaveis durante rotacao', async () => {
+    const originalRequest = dto(REQUEST_ID);
+    const originalWorld = buildService(exactExisting(originalRequest));
+    const real = await originalWorld.service.create(
+      STORE,
+      originalRequest,
+      '203.0.113.7',
+    );
+    const realReceipt = originalWorld.service.serializePublicReceipt(real);
+    const decoy = await originalWorld.service.create(
+      STORE,
+      dto(REQUEST_ID, { elapsedMs: 1 }),
+      '203.0.113.7',
+    );
+    const decoyReceipt = originalWorld.service.serializePublicReceipt(decoy);
+    const rotatedWorld = buildService(exactExisting(originalRequest), {
+      secret: 'segredo-novo-de-teste',
+      previousSecret: TEST_SECRET,
+    });
+
+    await expect(
+      rotatedWorld.service.replayPublicReceipt(STORE, realReceipt),
+    ).resolves.toEqual(real);
+    await expect(
+      rotatedWorld.service.replayPublicReceipt(STORE, decoyReceipt),
+    ).resolves.toEqual(decoy);
+  });
+
+  it('receipt ausente, parcial ou com chave bearer falha fechado', async () => {
+    const { service } = buildService(exactExisting());
+    const accepted = await service.create(
+      STORE,
+      dto(REQUEST_ID, { elapsedMs: 1 }),
+      '203.0.113.7',
+    );
+    const receipt = service.serializePublicReceipt(accepted);
+
+    await expect(service.replayPublicReceipt(STORE, null)).rejects.toThrow(
+      'PUBLIC_ORDER_RECEIPT_INVALID',
+    );
+    await expect(
+      service.replayPublicReceipt(STORE, { ...receipt, kind: 'v1' }),
+    ).rejects.toThrow('PUBLIC_ORDER_RECEIPT_INVALID');
+    await expect(
+      service.replayPublicReceipt(STORE, {
+        ...receipt,
+        trackingToken: accepted.trackingToken,
+      }),
+    ).rejects.toThrow('PUBLIC_ORDER_RECEIPT_INVALID');
+  });
+
+  it('producao sem segredo estavel falha antes de emitir qualquer bearer', async () => {
+    const { service } = buildService(exactExisting(), {
+      secret: null,
+      nodeEnv: 'production',
+    });
+
+    await expect(
+      service.create(STORE, dto(REQUEST_ID, { elapsedMs: 1 }), '203.0.113.7'),
+    ).rejects.toThrow('PUBLIC_STORE_TOKEN_SECRET_REQUIRED');
+  });
+
+  it('fingerprint e completo, estavel e nao contem o payload em claro', () => {
+    const base = dto(REQUEST_ID);
+    const reordered = dto(REQUEST_ID, {
+      elapsedMs: 999_000,
+      items: [...base.items].reverse(),
+    });
+    const changed = dto(REQUEST_ID, {
+      items: [{ productId: OTHER_PRODUCT.id, quantity: 1 }],
+    });
+
+    const fingerprint = PublicOrderService.requestFingerprint(base);
+    expect(fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(fingerprint).toBe(PublicOrderService.requestFingerprint(reordered));
+    expect(fingerprint).not.toBe(
+      PublicOrderService.requestFingerprint(changed),
+    );
+    expect(fingerprint).not.toContain(base.customerPhone);
   });
 });

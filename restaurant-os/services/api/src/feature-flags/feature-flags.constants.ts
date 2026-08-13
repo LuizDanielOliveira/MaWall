@@ -10,6 +10,17 @@ export type TenantFeatureFlagKey = (typeof TENANT_FEATURE_FLAG_KEYS)[number];
 
 export type EffectiveFeatureFlags = Record<TenantFeatureFlagKey, boolean>;
 
+/**
+ * Flags de tenant que nao pertencem ao primeiro beta em producao.
+ *
+ * Esta e uma trava de compilacao deliberada, nao uma env ou capacidade de
+ * manifest que possa ser ligada por engano. Remover uma entrada exige uma
+ * mudanca de codigo revisavel junto da evidencia que libera o recurso.
+ */
+export const BETA_BLOCKED_TENANT_FEATURE_FLAGS = {
+  HELP_CENTER_ENABLED: 'HELP_CONTENT_OWNER_AND_REVIEW_REQUIRED',
+} as const satisfies Partial<Record<TenantFeatureFlagKey, string>>;
+
 export function disabledFeatureFlags(): EffectiveFeatureFlags {
   return {
     AI_OPENAI_ENABLED: false,
@@ -38,9 +49,8 @@ export function defaultFeatureFlags(ambiente: {
     AI_CONVERSATIONS_V2_ENABLED: false,
     AI_CONTEXTUAL_DRAWER_ENABLED: false,
     INTEGRATION_HUB_V2_ENABLED: false,
-    // Ajuda e leitura: nao gasta dinheiro, nao muda dado e nao expoe superficie
-    // nova. Manter fechada so escondia a documentacao de quem precisava dela.
-    HELP_CENTER_ENABLED: true,
+    // Conteudo estrutural nao equivale a conteudo operacional revisado.
+    HELP_CENTER_ENABLED: false,
   };
 }
 

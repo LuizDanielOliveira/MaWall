@@ -8,6 +8,7 @@ import { CashMovementType } from '@prisma/client';
 import { Client } from 'pg';
 import type { AuthUser } from '../auth/auth.types';
 import { CashMovementAuthorityGuard } from '../cash-registers/cash-movement-authority.guard';
+import { TenantIntegrationHarness } from '../testing/tenant-integration-harness';
 import { PrismaService } from './prisma.service';
 
 /**
@@ -58,8 +59,10 @@ const NOVAS = [WITHDRAW, ADJUST];
 describe('cash register duty segregation migration', () => {
   let prisma: PrismaService;
   let migrationRunner: Client;
+  const tenantHarness = new TenantIntegrationHarness();
 
   const tenantIds: string[] = [];
+  const roleTenant = new Map<string, string>();
   let roleComManageA = '';
   let roleComManageB = '';
   let roleSemManage = '';
@@ -75,7 +78,7 @@ describe('cash register duty segregation migration', () => {
       throw new Error('Disposable test database context is required');
     }
 
-    prisma = new PrismaService(configService(databaseUrl));
+    prisma = tenantHarness.createPrisma(configService(databaseUrl));
     await prisma.onModuleInit();
 
     const url = new URL(databaseUrl);
@@ -88,14 +91,19 @@ describe('cash register duty segregation migration', () => {
     // provar a migração é preciso desfazer o mundo dela: apagar as duas
     // permissões (o cascade leva junto os vínculos) devolve o banco à forma
     // anterior ao deploy.
-    await prisma.permission.deleteMany({ where: { key: { in: NOVAS } } });
+    await migrationRunner.query(
+      `DELETE FROM "Permission" WHERE "key" = ANY($1::text[])`,
+      [NOVAS],
+    );
 
     await seedMundoAntigo();
   });
 
   afterAll(async () => {
-    if (tenantIds.length > 0) {
-      await prisma.tenant.deleteMany({ where: { id: { in: tenantIds } } });
+    for (const tenantId of tenantIds) {
+      await tenantHarness.runInTenant(tenantId, () =>
+        prisma.tenant.deleteMany({ where: { id: tenantId } }),
+      );
     }
     await migrationRunner.end();
     await prisma.onModuleDestroy();
@@ -103,7 +111,9 @@ describe('cash register duty segregation migration', () => {
 
   it('mede o risco: sem a migração, o cargo do mundo antigo perde a sangria', async () => {
     await expect(
-      prisma.permission.count({ where: { key: { in: NOVAS } } }),
+      tenantHarness.runInTenant(tenantIds[0], () =>
+        prisma.permission.count({ where: { key: { in: NOVAS } } }),
+      ),
     ).resolves.toBe(0);
 
     const guard = new CashMovementAuthorityGuard();
@@ -150,9 +160,14 @@ describe('cash register duty segregation migration', () => {
   it('renomeia a chave antiga para o que ela realmente autoriza', async () => {
     // "Gerenciar caixa" dizia, na tela de Cargos, o que deixou de ser verdade.
     await expect(
-      prisma.permission
-        .findUniqueOrThrow({ where: { key: MANAGE }, select: { name: true } })
-        .then(({ name }) => name),
+      tenantHarness.runInTenant(tenantIds[0], () =>
+        prisma.permission
+          .findUniqueOrThrow({
+            where: { key: MANAGE },
+            select: { name: true },
+          })
+          .then(({ name }) => name),
+      ),
     ).resolves.toBe('Abrir, fechar e conferir caixa');
   });
 
@@ -163,22 +178,34 @@ describe('cash register duty segregation migration', () => {
   });
 
   async function contagens() {
+    const permissoes = await tenantHarness.runInTenant(tenantIds[0], () =>
+      prisma.permission.count({ where: { key: { in: NOVAS } } }),
+    );
+    const vinculos = await Promise.all(
+      tenantIds.map((tenantId) =>
+        tenantHarness.runInTenant(tenantId, () =>
+          prisma.rolePermission.count({
+            where: { permission: { key: { in: NOVAS } } },
+          }),
+        ),
+      ),
+    );
     return {
-      permissoes: await prisma.permission.count({
-        where: { key: { in: NOVAS } },
-      }),
-      vinculos: await prisma.rolePermission.count({
-        where: { permission: { key: { in: NOVAS } } },
-      }),
+      permissoes,
+      vinculos: vinculos.reduce((sum, count) => sum + count, 0),
     };
   }
 
   async function permissionKeysOf(roleId: string) {
-    const rows = await prisma.rolePermission.findMany({
-      where: { roleId },
-      select: { permission: { select: { key: true } } },
+    const tenantId = roleTenant.get(roleId);
+    if (!tenantId) throw new Error(`Fixture role ${roleId} has no tenant`);
+    return tenantHarness.runInTenant(tenantId, async () => {
+      const rows = await prisma.rolePermission.findMany({
+        where: { roleId },
+        select: { permission: { select: { key: true } } },
+      });
+      return rows.map((row) => row.permission.key).sort();
     });
-    return rows.map((row) => row.permission.key).sort();
   }
 
   async function seedMundoAntigo() {
@@ -190,26 +217,29 @@ describe('cash register duty segregation migration', () => {
     ]);
     tenantIds.push(tenantA, tenantB);
 
-    const catalogo = await garantirPermissoes([MANAGE, VIEW]);
+    const catalogo = await tenantHarness.runInTenant(tenantA, () =>
+      garantirPermissoes([MANAGE, VIEW]),
+    );
 
-    roleComManageA = await criarCargo(
-      tenantA,
-      'cashier',
-      [MANAGE, VIEW],
-      catalogo,
+    roleComManageA = await tenantHarness.runInTenant(tenantA, () =>
+      criarCargo(tenantA, 'cashier', [MANAGE, VIEW], catalogo),
     );
-    roleComManageB = await criarCargo(
-      tenantB,
-      'cashier',
-      [MANAGE, VIEW],
-      catalogo,
+    roleComManageB = await tenantHarness.runInTenant(tenantB, () =>
+      criarCargo(tenantB, 'cashier', [MANAGE, VIEW], catalogo),
     );
-    roleSemManage = await criarCargo(tenantA, 'viewer', [VIEW], catalogo);
+    roleSemManage = await tenantHarness.runInTenant(tenantA, () =>
+      criarCargo(tenantA, 'viewer', [VIEW], catalogo),
+    );
   }
 
   async function criarTenant(prefixo: string) {
-    const tenant = await prisma.tenant.create({
-      data: { name: prefixo, slug: `${prefixo}-${randomUUID()}` },
+    const tenantId = randomUUID();
+    const tenant = await tenantHarness.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: prefixo,
+        slug: `${prefixo}-${randomUUID()}`,
+      },
     });
     return tenant.id;
   }
@@ -247,6 +277,7 @@ describe('cash register duty segregation migration', () => {
         permissionId: catalogo[permissionKey],
       })),
     });
+    roleTenant.set(role.id, tenantId);
     return role.id;
   }
 });

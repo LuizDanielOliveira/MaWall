@@ -9,6 +9,15 @@ export type RequestCorrelationContext = {
   traceparent: string;
 };
 
+const requestCorrelationStorage =
+  new AsyncLocalStorage<RequestCorrelationContext>();
+
+/** Read-only bridge used by the process logger without coupling it to Nest DI. */
+export function currentRequestCorrelation():
+  RequestCorrelationContext | undefined {
+  return requestCorrelationStorage.getStore();
+}
+
 /**
  * Contexto de correlação por requisição. O AsyncLocalStorage preserva os IDs
  * através de promises/timers sem precisar transportar parâmetros por todo o
@@ -16,13 +25,11 @@ export type RequestCorrelationContext = {
  */
 @Injectable()
 export class RequestContextService {
-  private readonly storage = new AsyncLocalStorage<RequestCorrelationContext>();
-
   run<T>(context: RequestCorrelationContext, callback: () => T): T {
-    return this.storage.run(context, callback);
+    return requestCorrelationStorage.run(context, callback);
   }
 
   current(): RequestCorrelationContext | undefined {
-    return this.storage.getStore();
+    return currentRequestCorrelation();
   }
 }

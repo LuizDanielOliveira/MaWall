@@ -15,6 +15,10 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { CatalogPublicationService } from './catalog-publication.service';
 
@@ -51,7 +55,8 @@ export class PublishCatalogDto {
  * so o cano.
  */
 @RequireTransactionalMutations('catalog-publication')
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('catalog-publication')
 export class CatalogPublicationController {
   constructor(private readonly publication: CatalogPublicationService) {}

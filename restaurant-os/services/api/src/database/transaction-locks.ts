@@ -43,6 +43,29 @@ export async function lockBillForUpdate(
   return rows[0] ?? null;
 }
 
+/**
+ * Trava pontual da entrega. Em fluxos financeiros que tambem tocam a conta, a
+ * ordem global continua Bill -> Delivery; este helper nao define nem inverte
+ * essa hierarquia.
+ */
+export async function lockDeliveryForUpdate(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  branchId: string,
+  deliveryId: string,
+) {
+  const rows = await tx.$queryRaw<LockedRow[]>(Prisma.sql`
+    SELECT "id"
+    FROM "DeliveryOrder"
+    WHERE "id" = ${deliveryId}
+      AND "tenantId" = ${tenantId}
+      AND "branchId" = ${branchId}
+    FOR UPDATE
+  `);
+
+  return rows[0] ?? null;
+}
+
 export async function lockCashRegisterForUpdate(
   tx: Prisma.TransactionClient,
   tenantId: string,

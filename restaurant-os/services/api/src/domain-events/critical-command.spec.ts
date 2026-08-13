@@ -5,7 +5,9 @@ import {
 
 describe('critical command boundary', () => {
   const handler = jest.fn().mockResolvedValue({ ok: true });
-  const runTransactional = jest.fn().mockResolvedValue({ ok: true });
+  const runTransactional = jest
+    .fn<Promise<{ ok: boolean }>, [Record<string, unknown>]>()
+    .mockResolvedValue({ ok: true });
   const idempotency = { runTransactional } as never;
 
   beforeEach(() => jest.clearAllMocks());
@@ -22,15 +24,38 @@ describe('critical command boundary', () => {
       },
     );
 
-    expect(runTransactional).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tenantId: 'tenant-1',
-        branchId: 'branch-1',
-        actorId: 'user-1',
-        scope: 'order.create',
-        key: 'critical-key-0001',
-      }),
-    );
+    expect(runTransactional.mock.calls.at(0)?.at(0)).toMatchObject({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      actorId: 'user-1',
+      scope: 'order.create',
+      key: 'critical-key-0001',
+    });
+  });
+
+  it('partitions two support agents impersonating the same subject by real actor', async () => {
+    for (const actorId of ['support-1', 'support-2']) {
+      await runCriticalBranchCommand(
+        idempotency,
+        {
+          sub: 'target-1',
+          act: { sub: actorId },
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+        } as never,
+        {
+          scope: 'bill.discount.apply',
+          key: 'critical-key-0001',
+          request: { discountCents: 100 },
+          handler,
+        },
+      );
+    }
+
+    expect(runTransactional.mock.calls.map(([call]) => call.actorId)).toEqual([
+      'support-1',
+      'support-2',
+    ]);
   });
 
   it('fails before journaling when an authenticated command has no branch', () => {
@@ -61,12 +86,10 @@ describe('critical command boundary', () => {
       },
     );
 
-    expect(runTransactional).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tenantId: 'tenant-1',
-        branchId: 'branch-1',
-        actorId: null,
-      }),
-    );
+    expect(runTransactional.mock.calls.at(0)?.at(0)).toMatchObject({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      actorId: null,
+    });
   });
 });

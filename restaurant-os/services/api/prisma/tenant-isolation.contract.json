@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 12,
   "scopeClasses": {
     "global": [
       "Tenant",
@@ -32,7 +32,9 @@
       "WebhookSubscription",
       "ProvisionAttempt",
       "EmailDeliveryAttempt",
-      "TenantFeatureFlagEvent"
+      "TenantFeatureFlagEvent",
+      "AiChatTenantSlot",
+      "AiChatUserRateLimit"
     ],
     "branchRequired": [
       "OperationalMetricSnapshot",
@@ -70,6 +72,7 @@
       "ExternalPaymentRecord",
       "PaymentReversal",
       "PaymentCharge",
+      "RefundIntent",
       "CashRegister",
       "CashMethodReconciliation",
       "CashMovement",
@@ -89,6 +92,9 @@
       "AiPromptLog",
       "AiDecisionLog",
       "AiFeedback",
+      "AiChatConversation",
+      "AiChatMessage",
+      "AiChatConversationShare",
       "OperationalAlert",
       "Notification",
       "IntegrationConnection",
@@ -630,6 +636,46 @@
       "fields": ["tenantId", "branchId"],
       "references": ["tenantId", "id"],
       "constraint": "KafkaInboxAttempt_tenantId_branchId_fkey"
+    },
+    {
+      "model": "AiChatConversation",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "AiChatConversation_branch_scope_fkey"
+    },
+    {
+      "model": "AiChatMessage",
+      "field": "conversation",
+      "target": "AiChatConversation",
+      "fields": ["tenantId", "branchId", "conversationId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "AiChatMessage_conversation_scope_fkey"
+    },
+    {
+      "model": "AiChatConversationShare",
+      "field": "conversation",
+      "target": "AiChatConversation",
+      "fields": ["tenantId", "branchId", "conversationId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "AiChatConversationShare_conversation_scope_fkey"
+    },
+    {
+      "model": "AiChatTenantSlot",
+      "field": "tenant",
+      "target": "Tenant",
+      "fields": ["tenantId"],
+      "references": ["id"],
+      "constraint": "AiChatTenantSlot_tenant_scope_fkey"
+    },
+    {
+      "model": "AiChatUserRateLimit",
+      "field": "user",
+      "target": "User",
+      "fields": ["tenantId", "userId"],
+      "references": ["tenantId", "id"],
+      "constraint": "AiChatUserRateLimit_user_scope_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -721,7 +767,27 @@
     "TenantFeatureFlagEvent_actorId_check",
     "TenantFeatureFlagEvent_reason_check",
     "SignupAttempt_fingerprint_check",
-    "SignupAttempt_status_shape_check"
+    "SignupAttempt_status_shape_check",
+    "AiChatConversation_branch_scope_fkey",
+    "AiChatConversation_created_by_scope_fkey",
+    "AiChatConversation_permission_footprint_check",
+    "AiChatMessage_branch_scope_fkey",
+    "AiChatMessage_conversation_scope_fkey",
+    "AiChatMessage_created_by_scope_fkey",
+    "AiChatMessage_reply_scope_fkey",
+    "AiChatMessage_role_shape_check",
+    "AiChatMessage_request_lease_shape_check",
+    "AiChatConversationShare_branch_scope_fkey",
+    "AiChatConversationShare_conversation_scope_fkey",
+    "AiChatConversationShare_recipient_scope_fkey",
+    "AiChatConversationShare_actor_scope_fkey",
+    "AiChatConversationShare_distinct_users_check",
+    "AiChatTenantSlot_tenant_scope_fkey",
+    "AiChatTenantSlot_slot_check",
+    "AiChatTenantSlot_lease_shape_check",
+    "AiChatUserRateLimit_tenant_scope_fkey",
+    "AiChatUserRateLimit_user_scope_fkey",
+    "AiChatUserRateLimit_count_check"
   ],
   "acceptedDebt": [
     {

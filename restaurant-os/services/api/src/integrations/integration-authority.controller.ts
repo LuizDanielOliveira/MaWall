@@ -24,6 +24,10 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
+import {
   AUTHORITY_MODES,
   IntegrationAuthorityPolicyService,
 } from './integration-authority-policy.service';
@@ -92,7 +96,8 @@ export class SaveIntegrationAuthorityDto {
  * integracoes. Escrever (que e mudar se a venda do canal baixa estoque e emite
  * nota) segue `settings.manage`.
  */
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('integrations')
 @RequireTransactionalMutations('integration-authority')
 export class IntegrationAuthorityController {

@@ -29,6 +29,20 @@ describe('computeConfigFingerprint', () => {
     ).not.toBe(computeConfigFingerprint(baseline));
   });
 
+  it('vincula o limite operacional de storage PostgreSQL ao deploy', () => {
+    expect(
+      computeConfigFingerprint({
+        ...baseline,
+        DATABASE_STORAGE_LIMIT_BYTES: 10_737_418_240,
+      }),
+    ).not.toBe(
+      computeConfigFingerprint({
+        ...baseline,
+        DATABASE_STORAGE_LIMIT_BYTES: 21_474_836_480,
+      }),
+    );
+  });
+
   /**
    * A garantia central: o hash viaja em resposta HTTP e log de boot, entao
    * NENHUM segredo pode influencia-lo — nem por presenca, nem por valor.

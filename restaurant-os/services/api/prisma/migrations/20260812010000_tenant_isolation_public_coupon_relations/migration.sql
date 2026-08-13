@@ -2,7 +2,8 @@
 --
 -- As linhas existentes são validadas antes de trocar as FKs. Se houver dívida,
 -- o deploy falha sem remover a proteção anterior; o operador corrige o dado e
--- repete. As novas constraints são adicionadas antes de derrubar as antigas.
+-- repete. As novas constraints são validadas antes de remover as FKs simples;
+-- a troca preserva o N-1 e elimina a semântica conflitante de ON DELETE SET NULL.
 
 CREATE UNIQUE INDEX "Coupon_tenantId_branchId_id_key"
   ON "Coupon"("tenantId", "branchId", "id");
@@ -35,6 +36,10 @@ ALTER TABLE "CouponRedemption"
 ALTER TABLE "PublicOrderTicket"
   VALIDATE CONSTRAINT "PublicOrderTicket_coupon_scope_fkey";
 
+-- As FKs simples antigas precisam sair: PublicOrderTicket_couponId_fkey tinha
+-- ON DELETE SET NULL e anularia a nova protecao composta NO ACTION. O N-1 nao
+-- possui rota de delete de Coupon (desativacao e por `active=false`), portanto
+-- esta troca de constraint nao quebra um writer antigo durante rollback.
 ALTER TABLE "CouponRedemption"
   DROP CONSTRAINT "CouponRedemption_couponId_fkey";
 ALTER TABLE "PublicOrderTicket"

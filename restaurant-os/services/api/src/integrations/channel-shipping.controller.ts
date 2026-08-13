@@ -17,6 +17,10 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { ChannelShippingService } from './channel-shipping.service';
 
@@ -109,7 +113,8 @@ export class SaveShippingExternalOrderDto {
  * estado do entregador do parceiro sem poder contratar outro.
  */
 @RequireTransactionalMutations('channel-shipping')
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('channel-shipping')
 export class ChannelShippingController {
   constructor(private readonly shipping: ChannelShippingService) {}

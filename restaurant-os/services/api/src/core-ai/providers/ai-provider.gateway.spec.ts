@@ -58,6 +58,11 @@ function harness(
   const provider = {
     id,
     enabled: true,
+    capabilities: {
+      toolUse: true,
+      structuredOutput: id === 'openai',
+      cancellation: true,
+    },
     modelFor: jest.fn(() => `${id}-model`),
     createResponse: jest.fn((input: AiProviderInvocation) => {
       events.push('network');
@@ -121,6 +126,48 @@ function harness(
 }
 
 describe('AiProviderGateway contract and fault handling', () => {
+  it('does not reserve quota or touch a provider for an already cancelled call', async () => {
+    const h = harness('openai', () => Promise.resolve(success('openai')), {
+      safetySecret: 's'.repeat(32),
+    });
+    const controller = new AbortController();
+    const reason = new Error('cancelled-before-admission');
+    controller.abort(reason);
+
+    await expect(
+      h.gateway.run({ tenantId: 'tenant-1', branchId: 'branch-1' }, request, {
+        signal: controller.signal,
+      }),
+    ).rejects.toBe(reason);
+    expect(h.quota.reserveCall).not.toHaveBeenCalled();
+    expect(h.provider.createResponse).not.toHaveBeenCalled();
+  });
+
+  it('blocks strict structured output on Anthropic before quota or network', async () => {
+    const h = harness('anthropic', () => Promise.resolve(success('anthropic')));
+
+    await expect(
+      h.gateway.run(
+        { tenantId: 'tenant-1', branchId: 'branch-1' },
+        {
+          ...request,
+          output: {
+            name: 'answer',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: { answer: { type: 'string' } },
+              required: ['answer'],
+              additionalProperties: false,
+            },
+          },
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'misconfigured', provider: 'anthropic' });
+    expect(h.quota.reserveCall).not.toHaveBeenCalled();
+    expect(h.provider.createResponse).not.toHaveBeenCalled();
+  });
+
   it.each(['openai', 'anthropic'] as const)(
     'uses the same port contract for %s and reserves before the network',
     async (id) => {
@@ -133,9 +180,18 @@ describe('AiProviderGateway contract and fault handling', () => {
         },
         { safetySecret: 's'.repeat(32) },
       );
+      const signal = new AbortController().signal;
 
       await expect(
-        h.gateway.run({ tenantId: 'tenant-1', branchId: 'branch-1' }, request),
+        h.gateway.run(
+          {
+            tenantId: 'tenant-1',
+            branchId: 'branch-1',
+            subjectId: 'server-owned-user-1',
+          },
+          request,
+          { signal },
+        ),
       ).resolves.toMatchObject({ provider: id, text: 'ok' });
 
       expect(h.events).toEqual(['reserve', 'network']);
@@ -147,6 +203,7 @@ describe('AiProviderGateway contract and fault handling', () => {
       expect(invocation?.safetyIdentifier).toEqual(
         id === 'openai' ? expect.stringMatching(/^[a-f0-9]{64}$/) : '',
       );
+      expect(invocation?.signal).toBe(signal);
       if (id === 'openai') {
         expect(h.featureFlags.isEnabled).toHaveBeenCalledWith(
           'tenant-1',

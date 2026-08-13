@@ -5,6 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, ReservationStatus, TableStatus } from '@prisma/client';
+import {
+  formatDateTime,
+  parseExplicitInstant,
+  resolveBranchDateRange,
+} from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
@@ -50,12 +55,19 @@ export class ReservationsService {
     };
 
     if (query.date) {
-      // Interpreta a data no fuso local do servidor (não UTC), evitando
-      // janela deslocada de um dia quando o cliente está em UTC-N.
-      const start = new Date(`${query.date}T00:00:00`);
-      const end = new Date(`${query.date}T23:59:59.999`);
-      if (!Number.isNaN(start.getTime())) {
-        where.startsAt = { gte: start, lte: end };
+      const regionalization =
+        await this.settingsService.getRegionalization(user);
+      try {
+        const range = resolveBranchDateRange({
+          from: query.date,
+          timeZone: regionalization.timeZone,
+        });
+        where.startsAt = {
+          gte: range.startAt,
+          lt: range.endExclusiveAt,
+        };
+      } catch {
+        throw new BadRequestException('Data de reserva inválida.');
       }
     }
 
@@ -107,10 +119,7 @@ export class ReservationsService {
       );
     }
 
-    const startsAt = new Date(dto.startsAt);
-    if (Number.isNaN(startsAt.getTime())) {
-      throw new BadRequestException('Data/hora da reserva inválida.');
-    }
+    const startsAt = this.parseReservationInstant(dto.startsAt);
     const settings = await this.settingsService.getEffectiveSettings(user);
 
     // Config da filial: exigir cliente cadastrado e/ou mesa definida na reserva.
@@ -168,7 +177,7 @@ export class ReservationsService {
     }
 
     const startsAt = dto.startsAt
-      ? new Date(dto.startsAt)
+      ? this.parseReservationInstant(dto.startsAt)
       : reservation.startsAt;
     const duration = dto.durationMinutes;
     const endsAt = duration
@@ -320,7 +329,9 @@ export class ReservationsService {
 
   async suggestTables(user: JwtPayload, query: SuggestTablesQueryDto) {
     const branchId = this.getBranchId(user);
-    const startsAt = query.startsAt ? new Date(query.startsAt) : new Date();
+    const startsAt = query.startsAt
+      ? this.parseReservationInstant(query.startsAt)
+      : new Date();
     const duration = query.durationMinutes ?? DEFAULT_DURATION_MINUTES;
     const endsAt = new Date(startsAt.getTime() + duration * 60_000);
 
@@ -396,11 +407,24 @@ export class ReservationsService {
       select: { id: true, startsAt: true, name: true },
     });
     if (conflict) {
+      const regionalization =
+        await this.settingsService.getRegionalization(user);
       throw new ConflictException(
-        `Já existe uma reserva para esta mesa neste horário (${conflict.name} às ${conflict.startsAt.toLocaleTimeString(
-          'pt-BR',
+        `Já existe uma reserva para esta mesa neste horário (${conflict.name} às ${formatDateTime(
+          conflict.startsAt,
+          regionalization,
           { hour: '2-digit', minute: '2-digit' },
         )}).`,
+      );
+    }
+  }
+
+  private parseReservationInstant(value: string): Date {
+    try {
+      return parseExplicitInstant(value);
+    } catch {
+      throw new BadRequestException(
+        'Data/hora da reserva inválida; informe um offset UTC explícito.',
       );
     }
   }

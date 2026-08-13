@@ -7,6 +7,7 @@ import { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { lockTenantAuthorityWithin } from '../database/tenant-authority-lock';
 import { RealtimeService } from '../realtime/realtime.service';
 import { UserAuthorizationService } from '../users/user-authorization.service';
 import {
@@ -148,6 +149,7 @@ export class RolesService {
     });
 
     await this.prisma.$transaction(async (tx) => {
+      await lockTenantAuthorityWithin(tx, actor.tenantId);
       await tx.rolePermission.deleteMany({ where: { roleId: id } });
       if (permissionIds.length > 0) {
         await tx.rolePermission.createMany({

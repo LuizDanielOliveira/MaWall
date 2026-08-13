@@ -1,8 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
+import { Client } from 'pg';
 import { PrismaService } from '../database/prisma.service';
 import { MetricsService } from '../observability/metrics.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+} from '../testing/tenant-integration-harness';
 import type { InboxDelivery } from './domain-events.types';
 import {
   InboxEnvelopeConflictError,
@@ -11,8 +16,16 @@ import {
 } from './inbox.service';
 
 describe('transactional Inbox database boundary', () => {
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixtureA = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantA, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixtureA);
   let prismaA: PrismaService;
   let prismaB: PrismaService;
+  let lockObserver: Client;
+  let disposableDb: string;
   let inboxA: InboxService;
   let inboxB: InboxService;
   let tenantA: string;
@@ -22,7 +35,7 @@ describe('transactional Inbox database boundary', () => {
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
-    const disposableDb = process.env.TEST_DATABASE_NAME;
+    disposableDb = process.env.TEST_DATABASE_NAME ?? '';
     if (
       !databaseUrl ||
       !disposableDb ||
@@ -33,9 +46,13 @@ describe('transactional Inbox database boundary', () => {
 
     const config = configService(databaseUrl);
     // Duas instancias e dois pools representam replicas independentes.
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
+    prismaA = fixture.createPrisma(config);
+    prismaB = fixture.createPrisma(config);
     await Promise.all([prismaA.onModuleInit(), prismaB.onModuleInit()]);
+    const pgUrl = new URL(databaseUrl);
+    pgUrl.searchParams.delete('schema');
+    lockObserver = new Client({ connectionString: pgUrl.toString() });
+    await lockObserver.connect();
     inboxA = new InboxService(prismaA, new MetricsService());
     inboxB = new InboxService(prismaB, new MetricsService());
 
@@ -43,43 +60,51 @@ describe('transactional Inbox database boundary', () => {
     tenantB = randomUUID();
     branchA = randomUUID();
     branchB = randomUUID();
-    await prismaA.tenant.createMany({
-      data: [
-        {
-          id: tenantA,
-          name: 'Inbox tenant A',
-          slug: `inbox-a-${randomUUID()}`,
-        },
-        {
-          id: tenantB,
-          name: 'Inbox tenant B',
-          slug: `inbox-b-${randomUUID()}`,
-        },
-      ],
+    await fixture.createTenant(prismaA, {
+      data: {
+        id: tenantA,
+        name: 'Inbox tenant A',
+        slug: `inbox-a-${randomUUID()}`,
+      },
     });
-    await prismaA.branch.createMany({
-      data: [
-        {
+    await fixture.createTenant(prismaA, {
+      data: {
+        id: tenantB,
+        name: 'Inbox tenant B',
+        slug: `inbox-b-${randomUUID()}`,
+      },
+    });
+    await fixture.runInTenant(tenantA, () =>
+      prismaA.branch.create({
+        data: {
           id: branchA,
           tenantId: tenantA,
           name: 'Inbox branch A',
           slug: `inbox-a-${randomUUID()}`,
         },
-        {
+      }),
+    );
+    await fixture.runInTenant(tenantB, () =>
+      prismaA.branch.create({
+        data: {
           id: branchB,
           tenantId: tenantB,
           name: 'Inbox branch B',
           slug: `inbox-b-${randomUUID()}`,
         },
-      ],
-    });
+      }),
+    );
   });
 
   afterAll(async () => {
-    await Promise.all([prismaA.onModuleDestroy(), prismaB.onModuleDestroy()]);
+    await Promise.all([
+      prismaA.onModuleDestroy(),
+      prismaB.onModuleDestroy(),
+      lockObserver.end(),
+    ]);
   });
 
-  it('serializa duas replicas e confirma somente um efeito', async () => {
+  ti('serializa duas replicas e confirma somente um efeito', async () => {
     const input = delivery(tenantA, branchA);
     const entered = deferred<void>();
     const release = deferred<void>();
@@ -98,7 +123,7 @@ describe('transactional Inbox database boundary', () => {
       handlerCalls += 1;
       return createEffect(tx, input, riskLevel);
     });
-    await waitForAdvisoryWaiter(prismaA);
+    await waitForAdvisoryWaiter(lockObserver, disposableDb);
     release.resolve();
 
     const [firstResult, secondResult] = await Promise.all([first, second]);
@@ -115,53 +140,61 @@ describe('transactional Inbox database boundary', () => {
     ).resolves.toBe(1);
   });
 
-  it('faz rollback do efeito e do recibo em falha, permitindo retry apos restart', async () => {
-    const input = delivery(tenantA, branchA);
-    const riskLevel = `inbox-crash-${randomUUID()}`;
+  ti(
+    'faz rollback do efeito e do recibo em falha, permitindo retry apos restart',
+    async () => {
+      const input = delivery(tenantA, branchA);
+      const riskLevel = `inbox-crash-${randomUUID()}`;
 
-    await expect(
-      inboxA.process(input, async (tx) => {
-        await createEffect(tx, input, riskLevel);
-        throw new Error('SIMULATED_PROCESS_CRASH');
-      }),
-    ).rejects.toThrow('SIMULATED_PROCESS_CRASH');
+      await expect(
+        inboxA.process(input, async (tx) => {
+          await createEffect(tx, input, riskLevel);
+          throw new Error('SIMULATED_PROCESS_CRASH');
+        }),
+      ).rejects.toThrow('SIMULATED_PROCESS_CRASH');
 
-    await expect(
-      prismaA.operationalMetricSnapshot.count({ where: { riskLevel } }),
-    ).resolves.toBe(0);
-    await expect(
-      prismaA.inboxMessage.count({
-        where: { consumer: input.consumer, eventId: input.event.id },
-      }),
-    ).resolves.toBe(0);
+      await expect(
+        prismaA.operationalMetricSnapshot.count({ where: { riskLevel } }),
+      ).resolves.toBe(0);
+      await expect(
+        prismaA.inboxMessage.count({
+          where: { consumer: input.consumer, eventId: input.event.id },
+        }),
+      ).resolves.toBe(0);
 
-    await expect(
-      inboxB.process(input, (tx) => createEffect(tx, input, riskLevel)),
-    ).resolves.toMatchObject({ outcome: 'processed' });
-    await expect(
-      prismaA.operationalMetricSnapshot.count({ where: { riskLevel } }),
-    ).resolves.toBe(1);
-  });
+      await expect(
+        inboxB.process(input, (tx) => createEffect(tx, input, riskLevel)),
+      ).resolves.toMatchObject({ outcome: 'processed' });
+      await expect(
+        prismaA.operationalMetricSnapshot.count({ where: { riskLevel } }),
+      ).resolves.toBe(1);
+    },
+  );
 
-  it('trata redelivery posterior ao commit como duplicata apos troca de replica', async () => {
-    const input = delivery(tenantA, branchA);
-    const riskLevel = `inbox-redelivery-${randomUUID()}`;
+  ti(
+    'trata redelivery posterior ao commit como duplicata apos troca de replica',
+    async () => {
+      const input = delivery(tenantA, branchA);
+      const riskLevel = `inbox-redelivery-${randomUUID()}`;
 
-    await inboxA.process(input, (tx) => createEffect(tx, input, riskLevel));
-    const handler = jest.fn();
-    await expect(inboxB.process(input, handler)).resolves.toMatchObject({
-      outcome: 'duplicate',
-    });
+      await inboxA.process(input, (tx) => createEffect(tx, input, riskLevel));
+      const handler = jest.fn();
+      await expect(inboxB.process(input, handler)).resolves.toMatchObject({
+        outcome: 'duplicate',
+      });
 
-    expect(handler).not.toHaveBeenCalled();
-    await expect(
-      prismaA.operationalMetricSnapshot.count({ where: { riskLevel } }),
-    ).resolves.toBe(1);
-  });
+      expect(handler).not.toHaveBeenCalled();
+      await expect(
+        prismaA.operationalMetricSnapshot.count({ where: { riskLevel } }),
+      ).resolves.toBe(1);
+    },
+  );
 
   it('rejeita reciclar o mesmo eventId em outro tenant', async () => {
     const original = delivery(tenantA, branchA);
-    await inboxA.process(original, () => Promise.resolve(undefined));
+    await tenantFixtureA.runInTenant(() =>
+      inboxA.process(original, () => Promise.resolve(undefined)),
+    );
     const forged = {
       ...original,
       event: {
@@ -172,24 +205,26 @@ describe('transactional Inbox database boundary', () => {
     };
     const handler = jest.fn();
 
-    await expect(inboxB.process(forged, handler)).rejects.toBeInstanceOf(
-      InboxEnvelopeConflictError,
-    );
+    await expect(
+      fixture.runInTenant(tenantB, () => inboxB.process(forged, handler)),
+    ).rejects.toBeInstanceOf(InboxEnvelopeConflictError);
     expect(handler).not.toHaveBeenCalled();
     await expect(
-      prismaA.inboxMessage.findUnique({
-        where: {
-          consumer_eventId: {
-            consumer: original.consumer,
-            eventId: original.event.id,
+      tenantFixtureA.runInTenant(() =>
+        prismaA.inboxMessage.findUnique({
+          where: {
+            consumer_eventId: {
+              consumer: original.consumer,
+              eventId: original.event.id,
+            },
           },
-        },
-        select: { tenantId: true },
-      }),
+          select: { tenantId: true },
+        }),
+      ),
     ).resolves.toEqual({ tenantId: tenantA });
   });
 
-  it('rejeita filial cross-tenant antes de executar o handler', async () => {
+  ti('rejeita filial cross-tenant antes de executar o handler', async () => {
     const forged = delivery(tenantA, branchB);
     const riskLevel = `inbox-cross-tenant-${randomUUID()}`;
     const handler = jest.fn((tx: Prisma.TransactionClient) =>
@@ -244,17 +279,19 @@ function createEffect(
   });
 }
 
-async function waitForAdvisoryWaiter(prisma: PrismaService) {
+async function waitForAdvisoryWaiter(client: Client, databaseName: string) {
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    const [row] = await prisma.$queryRaw<Array<{ waiters: number }>>`
-      SELECT COUNT(*)::int AS "waiters"
-      FROM pg_locks
-      WHERE locktype = 'advisory'
-        AND database = (
-          SELECT oid FROM pg_database WHERE datname = current_database()
-        )
-        AND granted = false
-    `;
+    const result = await client.query<{ waiters: number }>(
+      `SELECT COUNT(*)::int AS "waiters"
+       FROM pg_locks
+       WHERE locktype = 'advisory'
+         AND database = (
+           SELECT oid FROM pg_database WHERE datname = $1
+         )
+         AND granted = false`,
+      [databaseName],
+    );
+    const [row] = result.rows;
     if ((row?.waiters ?? 0) > 0) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }

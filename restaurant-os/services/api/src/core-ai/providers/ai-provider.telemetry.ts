@@ -72,7 +72,7 @@ export class AiProviderTelemetry {
 
   private async write(input: {
     context: AiProviderContext;
-    descriptor: AiProviderDescriptor;
+    descriptor: Pick<AiProviderDescriptor, 'id' | 'model'>;
     request: AiProviderRequest;
     latencyMs: number;
     costCents: number;

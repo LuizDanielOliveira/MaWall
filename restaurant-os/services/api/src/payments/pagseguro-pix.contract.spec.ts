@@ -514,7 +514,17 @@ function buildServiceHarness(options: {
             (row.status === 'SETTLED' &&
               (row.settleError?.startsWith('REFUND_ATTEMPT:') === true ||
                 row.settleError?.startsWith('REFUND_UNSETTLED:') === true)));
-        return Promise.resolve(sweepable && row ? [{ id: row.id }] : []);
+        return Promise.resolve(
+          sweepable && row
+            ? [
+                {
+                  id: row.id,
+                  tenantId: row.tenantId,
+                  branchId: row.branchId,
+                },
+              ]
+            : [],
+        );
       }),
     },
     $queryRaw: jest.fn().mockResolvedValue([{ id: 'bill-1' }]),

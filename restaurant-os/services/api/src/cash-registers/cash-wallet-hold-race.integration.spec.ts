@@ -7,6 +7,11 @@ import { PrismaService } from '../database/prisma.service';
 import type { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { CashRegistersService } from './cash-registers.service';
 import { CashWalletService } from './cash-wallet.service';
 
@@ -100,7 +105,13 @@ describe('Cash wallet hold race', () => {
   let prismaA: PrismaService;
   let prismaB: PrismaService;
   let prismaControl: PrismaService;
-  const tenantIds = new Set<string>();
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -113,9 +124,9 @@ describe('Cash wallet hold race', () => {
       throw new Error('Disposable test database context is required');
     }
     const config = configService(databaseUrl);
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
-    prismaControl = new PrismaService(config);
+    prismaA = harness.createPrisma(config);
+    prismaB = harness.createPrisma(config);
+    prismaControl = harness.createPrisma(config);
     await Promise.all([
       prismaA.onModuleInit(),
       prismaB.onModuleInit(),
@@ -123,23 +134,33 @@ describe('Cash wallet hold race', () => {
     ]);
   });
 
-  afterEach(async () => {
-    if (tenantIds.size === 0) return;
-    const tenantId = { in: [...tenantIds] };
-    // O razão financeiro não é destrutível por efeito colateral: entrada da
-    // carteira -> pagamento e recebimento -> conta são RESTRICT. A limpeza
-    // desce a árvore na mão.
-    await prismaControl.cashWalletEntry.deleteMany({ where: { tenantId } });
-    await prismaControl.paymentReversal.deleteMany({ where: { tenantId } });
-    await prismaControl.externalPaymentRecord.deleteMany({
-      where: { tenantId },
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prismaControl, {
+      data: {
+        id: tenantId,
+        name: 'Cash wallet race tenant',
+        slug: `wallet-race-${randomUUID()}`,
+      },
     });
-    await prismaControl.cashRegister.deleteMany({ where: { tenantId } });
-    await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
-    await prismaControl.outboxEvent.deleteMany({ where: { tenantId } });
-    await prismaControl.eventStoreEntry.deleteMany({ where: { tenantId } });
-    await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
-    tenantIds.clear();
+  });
+
+  afterEach(async () => {
+    await tenantFixture.runInTenant(async () => {
+      // O razão financeiro não é destrutível por efeito colateral: entrada da
+      // carteira -> pagamento e recebimento -> conta são RESTRICT. A limpeza
+      // desce a árvore na mão.
+      await prismaControl.cashWalletEntry.deleteMany({ where: { tenantId } });
+      await prismaControl.paymentReversal.deleteMany({ where: { tenantId } });
+      await prismaControl.externalPaymentRecord.deleteMany({
+        where: { tenantId },
+      });
+      await prismaControl.cashRegister.deleteMany({ where: { tenantId } });
+      await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
+      await prismaControl.outboxEvent.deleteMany({ where: { tenantId } });
+      await prismaControl.eventStoreEntry.deleteMany({ where: { tenantId } });
+      await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
+    });
   });
 
   afterAll(async () => {
@@ -150,20 +171,146 @@ describe('Cash wallet hold race', () => {
     ]);
   });
 
-  it.each(RIVALS)(
-    'hold x $label: exatamente UM destino vence, e o valor auditado e o conquistado',
-    async (rival) => {
-      const fixture = await seedRace(prismaControl);
-      tenantIds.add(fixture.tenantId);
+  for (const rival of RIVALS) {
+    ti(
+      `hold x ${rival.label}: exatamente UM destino vence, e o valor auditado e o conquistado`,
+      async () => {
+        const fixture = await seedRace(prismaControl, tenantId);
+        const gate = createGate();
+        const holdSide = buildWallet(
+          gatedClient(prismaA, gate, HOLD_BEFORE_WRITE),
+        );
+        const rivalSide = buildRegisters(prismaB);
+
+        // A carteira decide guardar e congela um instante antes de escrever.
+        const held = swallow(
+          holdSide.wallet.hold(
+            actor(fixture, 'operador-a'),
+            [fixture.paymentId],
+            'Pagamento fora do horario do caixa',
+          ),
+        );
+        await gate.hit;
+
+        // A outra tela escolhe outro destino para o MESMO dinheiro.
+        const disputed = swallow(
+          rival.run(rivalSide.registers, fixture, [fixture.paymentId]),
+        );
+        let rivalSettled = false;
+        void disputed.then(() => {
+          rivalSettled = true;
+        });
+        await settledWithin(disputed, 700);
+        // O RIVAL TEM DE ESPERAR. Decidir agora é decidir sobre um pagamento cujo
+        // destino outra transação já está escrevendo — e é exatamente o que
+        // acontecia enquanto a carteira lia fora de transação e sem trava.
+        expect(rivalSettled).toBe(false);
+        gate.release();
+
+        const holdOutcome = await held;
+        const rivalOutcome = await disputed;
+        const heldCount = holdOutcome instanceof Error ? 0 : holdOutcome.held;
+        const rivalCount = rivalOutcome instanceof Error ? 0 : rivalOutcome;
+
+        // UM PAGAMENTO, UM DESTINO. Somar dois aqui é o mesmo dinheiro entrando
+        // na conferência de gaveta e na carteira — contado duas vezes, com
+        // auditoria dos dois lados e sem ninguém para explicar a quebra.
+        const destinations = await destinationsOf(
+          prismaControl,
+          fixture.paymentId,
+        );
+        expect(destinations).toHaveLength(1);
+        expect(heldCount + rivalCount).toBe(1);
+        expect(destinations[0]).toBe(heldCount === 1 ? 'WALLET' : rival.column);
+
+        // O LIVRO TAMBÉM. Duas auditorias para um destino é a versão escrita da
+        // mesma contagem dupla; e o valor tem de ser o CONQUISTADO, nunca o lido
+        // antes da escrita.
+        const audits = [...holdSide.audits, ...rivalSide.audits];
+        expect(audits).toHaveLength(1);
+        expect(audits[0].metadata).toMatchObject({
+          paymentIds: [fixture.paymentId],
+          amountCents: AMOUNT_CENTS,
+        });
+      },
+    );
+  }
+
+  ti(
+    'conjuntos que se cruzam: cada pagamento termina com UM destino',
+    async () => {
+      const fixture = await seedRace(prismaControl, tenantId);
       const gate = createGate();
       const holdSide = buildWallet(
         gatedClient(prismaA, gate, HOLD_BEFORE_WRITE),
       );
       const rivalSide = buildRegisters(prismaB);
+      const both = [fixture.paymentId, fixture.secondPaymentId];
 
-      // A carteira decide guardar e congela um instante antes de escrever.
       const held = swallow(
         holdSide.wallet.hold(
+          actor(fixture, 'operador-a'),
+          both,
+          'Pagamentos fora do horario do caixa',
+        ),
+      );
+      await gate.hit;
+
+      // A ordem INVERTIDA é de propósito: duas chamadas que travam conjuntos
+      // cruzados em ordens opostas morrem de deadlock. Quem trava em ordem de id
+      // faz a segunda apenas esperar.
+      const disputed = swallow(
+        rivalSide.registers.linkPayments(
+          actor(fixture, 'operador-b'),
+          fixture.registerId,
+          [...both].reverse(),
+        ),
+      );
+      let rivalSettled = false;
+      void disputed.then(() => {
+        rivalSettled = true;
+      });
+      await settledWithin(disputed, 700);
+      expect(rivalSettled).toBe(false);
+      gate.release();
+
+      const holdOutcome = await held;
+      const rivalOutcome = await disputed;
+      // Deadlock aqui seria o defeito da ordem de trava, e chega como erro do
+      // Postgres nos dois lados — por isso ele reprova em vez de virar "0
+      // conquistados".
+      if (holdOutcome instanceof Error) throw holdOutcome;
+      if (rivalOutcome instanceof Error) throw rivalOutcome;
+
+      for (const paymentId of both) {
+        await expect(
+          destinationsOf(prismaControl, paymentId),
+        ).resolves.toHaveLength(1);
+      }
+      // Os dois lados juntos decidiram o destino dos dois pagamentos, sem
+      // sobreposição e sem nenhum ficar sem destino.
+      expect(holdOutcome.held + rivalOutcome.linked).toBe(2);
+
+      // E o livro soma exatamente o dinheiro que existe: nem um centavo contado
+      // duas vezes, nem um centavo sem dono.
+      const audited = [...holdSide.audits, ...rivalSide.audits].reduce(
+        (total, entry) => total + auditedCents(entry),
+        0,
+      );
+      expect(audited).toBe(AMOUNT_CENTS + SECOND_AMOUNT_CENTS);
+    },
+  );
+
+  ti(
+    'dois hold simultaneos: uma entrada, uma auditoria, um valor',
+    async () => {
+      const fixture = await seedRace(prismaControl, tenantId);
+      const gate = createGate();
+      const sideA = buildWallet(gatedClient(prismaA, gate, HOLD_BEFORE_WRITE));
+      const sideB = buildWallet(prismaB);
+
+      const first = swallow(
+        sideA.wallet.hold(
           actor(fixture, 'operador-a'),
           [fixture.paymentId],
           'Pagamento fora do horario do caixa',
@@ -171,194 +318,76 @@ describe('Cash wallet hold race', () => {
       );
       await gate.hit;
 
-      // A outra tela escolhe outro destino para o MESMO dinheiro.
-      const disputed = swallow(
-        rival.run(rivalSide.registers, fixture, [fixture.paymentId]),
+      // O segundo clique — a mesma tela, o mesmo botão, o mesmo dinheiro.
+      const second = swallow(
+        sideB.wallet.hold(
+          actor(fixture, 'operador-b'),
+          [fixture.paymentId],
+          'Pagamento fora do horario do caixa',
+        ),
       );
-      let rivalSettled = false;
-      void disputed.then(() => {
-        rivalSettled = true;
+      let secondSettled = false;
+      void second.then(() => {
+        secondSettled = true;
       });
-      await settledWithin(disputed, 700);
-      // O RIVAL TEM DE ESPERAR. Decidir agora é decidir sobre um pagamento cujo
-      // destino outra transação já está escrevendo — e é exatamente o que
-      // acontecia enquanto a carteira lia fora de transação e sem trava.
-      expect(rivalSettled).toBe(false);
+      await settledWithin(second, 700);
+      expect(secondSettled).toBe(false);
       gate.release();
 
-      const holdOutcome = await held;
-      const rivalOutcome = await disputed;
-      const heldCount = holdOutcome instanceof Error ? 0 : holdOutcome.held;
-      const rivalCount = rivalOutcome instanceof Error ? 0 : rivalOutcome;
-
-      // UM PAGAMENTO, UM DESTINO. Somar dois aqui é o mesmo dinheiro entrando
-      // na conferência de gaveta e na carteira — contado duas vezes, com
-      // auditoria dos dois lados e sem ninguém para explicar a quebra.
-      const destinations = await destinationsOf(
-        prismaControl,
-        fixture.paymentId,
+      const outcomes = [await first, await second];
+      const winners = outcomes.filter(
+        (outcome): outcome is { held: number; amountCents: number } =>
+          !(outcome instanceof Error),
       );
-      expect(destinations).toHaveLength(1);
-      expect(heldCount + rivalCount).toBe(1);
-      expect(destinations[0]).toBe(heldCount === 1 ? 'WALLET' : rival.column);
 
-      // O LIVRO TAMBÉM. Duas auditorias para um destino é a versão escrita da
-      // mesma contagem dupla; e o valor tem de ser o CONQUISTADO, nunca o lido
-      // antes da escrita.
-      const audits = [...holdSide.audits, ...rivalSide.audits];
+      expect(winners).toHaveLength(1);
+      expect(winners[0]).toEqual({ held: 1, amountCents: AMOUNT_CENTS });
+      await expect(
+        prismaControl.cashWalletEntry.count({
+          where: { tenantId: fixture.tenantId, paymentId: fixture.paymentId },
+        }),
+      ).resolves.toBe(1);
+
+      // O DEFEITO MAIS CARO ERA ESTE: quem perdia o índice único auditava
+      // `heldCount: 0` com `amountCents` cheio. O livro registrava uma guarda de
+      // mil reais que não guardou nada — e a conferência nunca fecha contra um
+      // livro assim.
+      const audits = [...sideA.audits, ...sideB.audits];
       expect(audits).toHaveLength(1);
       expect(audits[0].metadata).toMatchObject({
-        paymentIds: [fixture.paymentId],
+        heldCount: 1,
         amountCents: AMOUNT_CENTS,
       });
     },
   );
 
-  it('conjuntos que se cruzam: cada pagamento termina com UM destino', async () => {
-    const fixture = await seedRace(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const gate = createGate();
-    const holdSide = buildWallet(gatedClient(prismaA, gate, HOLD_BEFORE_WRITE));
-    const rivalSide = buildRegisters(prismaB);
-    const both = [fixture.paymentId, fixture.secondPaymentId];
+  for (const rival of RIVALS) {
+    ti(
+      `dinheiro que ja foi para ${rival.label} nao entra na carteira`,
+      async () => {
+        const fixture = await seedRace(prismaControl, tenantId);
+        const rivalSide = buildRegisters(prismaControl);
+        const holdSide = buildWallet(prismaControl);
 
-    const held = swallow(
-      holdSide.wallet.hold(
-        actor(fixture, 'operador-a'),
-        both,
-        'Pagamentos fora do horario do caixa',
-      ),
+        await rival.run(rivalSide.registers, fixture, [fixture.paymentId]);
+
+        // Sem corrida nenhuma: dois cliques bastam para o mesmo dinheiro ser
+        // conferido duas vezes se a carteira não reler o destino.
+        await expect(
+          holdSide.wallet.hold(
+            actor(fixture, 'operador-a'),
+            [fixture.paymentId],
+            'Pagamento fora do horario do caixa',
+          ),
+        ).rejects.toThrow(/destino/i);
+
+        await expect(
+          destinationsOf(prismaControl, fixture.paymentId),
+        ).resolves.toEqual([rival.column]);
+        expect(holdSide.audits).toHaveLength(0);
+      },
     );
-    await gate.hit;
-
-    // A ordem INVERTIDA é de propósito: duas chamadas que travam conjuntos
-    // cruzados em ordens opostas morrem de deadlock. Quem trava em ordem de id
-    // faz a segunda apenas esperar.
-    const disputed = swallow(
-      rivalSide.registers.linkPayments(
-        actor(fixture, 'operador-b'),
-        fixture.registerId,
-        [...both].reverse(),
-      ),
-    );
-    let rivalSettled = false;
-    void disputed.then(() => {
-      rivalSettled = true;
-    });
-    await settledWithin(disputed, 700);
-    expect(rivalSettled).toBe(false);
-    gate.release();
-
-    const holdOutcome = await held;
-    const rivalOutcome = await disputed;
-    // Deadlock aqui seria o defeito da ordem de trava, e chega como erro do
-    // Postgres nos dois lados — por isso ele reprova em vez de virar "0
-    // conquistados".
-    if (holdOutcome instanceof Error) throw holdOutcome;
-    if (rivalOutcome instanceof Error) throw rivalOutcome;
-
-    for (const paymentId of both) {
-      await expect(
-        destinationsOf(prismaControl, paymentId),
-      ).resolves.toHaveLength(1);
-    }
-    // Os dois lados juntos decidiram o destino dos dois pagamentos, sem
-    // sobreposição e sem nenhum ficar sem destino.
-    expect(holdOutcome.held + rivalOutcome.linked).toBe(2);
-
-    // E o livro soma exatamente o dinheiro que existe: nem um centavo contado
-    // duas vezes, nem um centavo sem dono.
-    const audited = [...holdSide.audits, ...rivalSide.audits].reduce(
-      (total, entry) => total + auditedCents(entry),
-      0,
-    );
-    expect(audited).toBe(AMOUNT_CENTS + SECOND_AMOUNT_CENTS);
-  });
-
-  it('dois hold simultaneos: uma entrada, uma auditoria, um valor', async () => {
-    const fixture = await seedRace(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const gate = createGate();
-    const sideA = buildWallet(gatedClient(prismaA, gate, HOLD_BEFORE_WRITE));
-    const sideB = buildWallet(prismaB);
-
-    const first = swallow(
-      sideA.wallet.hold(
-        actor(fixture, 'operador-a'),
-        [fixture.paymentId],
-        'Pagamento fora do horario do caixa',
-      ),
-    );
-    await gate.hit;
-
-    // O segundo clique — a mesma tela, o mesmo botão, o mesmo dinheiro.
-    const second = swallow(
-      sideB.wallet.hold(
-        actor(fixture, 'operador-b'),
-        [fixture.paymentId],
-        'Pagamento fora do horario do caixa',
-      ),
-    );
-    let secondSettled = false;
-    void second.then(() => {
-      secondSettled = true;
-    });
-    await settledWithin(second, 700);
-    expect(secondSettled).toBe(false);
-    gate.release();
-
-    const outcomes = [await first, await second];
-    const winners = outcomes.filter(
-      (outcome): outcome is { held: number; amountCents: number } =>
-        !(outcome instanceof Error),
-    );
-
-    expect(winners).toHaveLength(1);
-    expect(winners[0]).toEqual({ held: 1, amountCents: AMOUNT_CENTS });
-    await expect(
-      prismaControl.cashWalletEntry.count({
-        where: { tenantId: fixture.tenantId, paymentId: fixture.paymentId },
-      }),
-    ).resolves.toBe(1);
-
-    // O DEFEITO MAIS CARO ERA ESTE: quem perdia o índice único auditava
-    // `heldCount: 0` com `amountCents` cheio. O livro registrava uma guarda de
-    // mil reais que não guardou nada — e a conferência nunca fecha contra um
-    // livro assim.
-    const audits = [...sideA.audits, ...sideB.audits];
-    expect(audits).toHaveLength(1);
-    expect(audits[0].metadata).toMatchObject({
-      heldCount: 1,
-      amountCents: AMOUNT_CENTS,
-    });
-  });
-
-  it.each(RIVALS)(
-    'dinheiro que ja foi para $label nao entra na carteira',
-    async (rival) => {
-      const fixture = await seedRace(prismaControl);
-      tenantIds.add(fixture.tenantId);
-      const rivalSide = buildRegisters(prismaControl);
-      const holdSide = buildWallet(prismaControl);
-
-      await rival.run(rivalSide.registers, fixture, [fixture.paymentId]);
-
-      // Sem corrida nenhuma: dois cliques bastam para o mesmo dinheiro ser
-      // conferido duas vezes se a carteira não reler o destino.
-      await expect(
-        holdSide.wallet.hold(
-          actor(fixture, 'operador-a'),
-          [fixture.paymentId],
-          'Pagamento fora do horario do caixa',
-        ),
-      ).rejects.toThrow(/destino/i);
-
-      await expect(
-        destinationsOf(prismaControl, fixture.paymentId),
-      ).resolves.toEqual([rival.column]);
-      expect(holdSide.audits).toHaveLength(0);
-    },
-  );
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -392,7 +421,14 @@ function buildAudit() {
     audits.push(entry);
     return Promise.resolve(undefined);
   });
-  return { audits, service: { create } as unknown as AuditLogService };
+  const createWithin = jest.fn((_tx: unknown, entry: AuditEntry) => {
+    audits.push(entry);
+    return Promise.resolve(undefined);
+  });
+  return {
+    audits,
+    service: { create, createWithin } as unknown as AuditLogService,
+  };
 }
 
 function realtimeStub() {
@@ -557,8 +593,7 @@ async function settledWithin(promise: Promise<unknown>, ms: number) {
 
 // ---------------------------------------------------------------------------
 
-async function seedRace(prisma: PrismaService) {
-  const tenantId = randomUUID();
+async function seedRace(prisma: PrismaService, tenantId: string) {
   const branchId = randomUUID();
   const orderId = randomUUID();
   const billId = randomUUID();
@@ -567,18 +602,12 @@ async function seedRace(prisma: PrismaService) {
   const registerId = randomUUID();
   const total = AMOUNT_CENTS + SECOND_AMOUNT_CENTS;
 
-  await prisma.tenant.create({
+  await prisma.branch.create({
     data: {
-      id: tenantId,
-      name: 'Cash wallet race tenant',
-      slug: `wallet-race-${randomUUID()}`,
-      branches: {
-        create: {
-          id: branchId,
-          name: 'Principal',
-          slug: `wallet-race-branch-${randomUUID()}`,
-        },
-      },
+      id: branchId,
+      tenantId,
+      name: 'Principal',
+      slug: `wallet-race-branch-${randomUUID()}`,
     },
   });
   // `Bill_origin_check`: fora de DINE_IN a conta tem `orderId` e NÃO tem

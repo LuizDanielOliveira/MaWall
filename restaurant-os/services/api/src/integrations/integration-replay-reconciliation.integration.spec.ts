@@ -11,6 +11,15 @@ import {
   IntegrationSyncRunStatus,
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import {
+  readSystemScopeAudits,
+  resetSystemScopeAudits,
+} from '../database/tenant-context.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { IntegrationReconciliationService } from './integration-reconciliation.service';
 import {
@@ -25,6 +34,12 @@ describe('integration replay and reconciliation gate', () => {
   let branchId: string;
   let connectionId: string;
   let publicId: string;
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const connectionString = process.env.DATABASE_URL;
@@ -36,7 +51,7 @@ describe('integration replay and reconciliation gate', () => {
     ) {
       throw new Error('Disposable test database context is required');
     }
-    prisma = new PrismaService(configService(connectionString));
+    prisma = fixture.createPrisma(configService(connectionString));
     await prisma.onModuleInit();
     const url = new URL(connectionString);
     url.searchParams.delete('schema');
@@ -50,50 +65,54 @@ describe('integration replay and reconciliation gate', () => {
     branchId = randomUUID();
     connectionId = randomUUID();
     publicId = randomUUID();
-    await prisma.tenant.create({
+    await fixture.createTenant(prisma, {
       data: {
         id: tenantId,
         name: 'Integration replay tenant',
         slug: `integration-replay-${randomUUID()}`,
       },
     });
-    await prisma.branch.create({
-      data: {
-        id: branchId,
-        tenantId,
-        name: 'Principal',
-        slug: `principal-${randomUUID()}`,
-      },
+    await tenantFixture.runInTenant(async () => {
+      await prisma.branch.create({
+        data: {
+          id: branchId,
+          tenantId,
+          name: 'Principal',
+          slug: `principal-${randomUUID()}`,
+        },
+      });
+      await prisma.integrationConnection.create({
+        data: {
+          id: connectionId,
+          publicId,
+          tenantId,
+          branchId,
+          provider: 'fixture-br-pos',
+          adapterVersion: 1,
+          displayName: 'Fixture versionada',
+          mode: IntegrationMode.SHADOW_READ_ONLY,
+          status: IntegrationConnectionStatus.ACTIVE,
+          config: {},
+        },
+      });
+      await seedCompletedBaseline({ adapterVersion: 1, executionRevision: 1 });
     });
-    await prisma.integrationConnection.create({
-      data: {
-        id: connectionId,
-        publicId,
-        tenantId,
-        branchId,
-        provider: 'fixture-br-pos',
-        adapterVersion: 1,
-        displayName: 'Fixture versionada',
-        mode: IntegrationMode.SHADOW_READ_ONLY,
-        status: IntegrationConnectionStatus.ACTIVE,
-        config: {},
-      },
-    });
-    await seedCompletedBaseline({ adapterVersion: 1, executionRevision: 1 });
   });
 
   afterEach(async () => {
-    await prisma.auditLog.deleteMany({ where: { tenantId } });
-    await prisma.integrationConnection.deleteMany({ where: { tenantId } });
-    await prisma.orderItem.deleteMany({ where: { tenantId } });
-    // O razão financeiro deixou de cair junto com a raiz operacional: desde a
-    // migração `financial_cascade_restrict`, as FKs de dinheiro são RESTRICT.
-    // Apagar a filial sem antes remover o recebimento agora falha — que é
-    // exatamente o ponto. Este teardown declara a remoção do lançamento em vez
-    // de recebê-la como efeito colateral silencioso de um DELETE em cascata.
-    await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
-    await prisma.branch.deleteMany({ where: { tenantId } });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    await tenantFixture.runInTenant(async () => {
+      await prisma.auditLog.deleteMany({ where: { tenantId } });
+      await prisma.integrationConnection.deleteMany({ where: { tenantId } });
+      await prisma.orderItem.deleteMany({ where: { tenantId } });
+      // O razão financeiro deixou de cair junto com a raiz operacional: desde a
+      // migração `financial_cascade_restrict`, as FKs de dinheiro são RESTRICT.
+      // Apagar a filial sem antes remover o recebimento agora falha — que é
+      // exatamente o ponto. Este teardown declara a remoção do lançamento em vez
+      // de recebê-la como efeito colateral silencioso de um DELETE em cascata.
+      await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
+      await prisma.branch.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    });
   });
 
   afterAll(async () => {
@@ -101,951 +120,1044 @@ describe('integration replay and reconciliation gate', () => {
     if (prisma) await prisma.onModuleDestroy();
   });
 
-  it('resets the cursor, creates a version-bound run and audits replay atomically', async () => {
-    await prisma.integrationSyncCursor.create({
-      data: {
-        tenantId,
-        branchId,
-        connectionId,
-        stream: 'orders',
-        cursor: 'cursor-42',
-        watermark: new Date('2026-07-14T12:00:00.000Z'),
-        version: 7,
-      },
-    });
-    const service = replayService(prisma);
-
-    const run = await service.replay({
-      tenantId,
-      branchId,
-      publicId,
-      stream: 'orders',
-      trigger: 'test',
-      actorId: 'operator-1',
-      reason: 'Reprocessar após corrigir o mapeamento do catálogo.',
-    });
-
-    expect(run).toMatchObject({
-      status: 'PENDING',
-      adapterVersion: 1,
-      replayFromStart: true,
-      cursorBefore: 'cursor-42',
-    });
-    await expect(
-      prisma.integrationSyncCursor.findUniqueOrThrow({
-        where: { connectionId_stream: { connectionId, stream: 'orders' } },
-      }),
-    ).resolves.toMatchObject({ cursor: null, watermark: null, version: 8 });
-    await expect(
-      prisma.auditLog.findFirstOrThrow({
-        where: {
+  ti(
+    'resets the cursor, creates a version-bound run and audits replay atomically',
+    async () => {
+      await prisma.integrationSyncCursor.create({
+        data: {
           tenantId,
-          entityId: connectionId,
-          action: 'integration.sync.replay_requested',
+          branchId,
+          connectionId,
+          stream: 'orders',
+          cursor: 'cursor-42',
+          watermark: new Date('2026-07-14T12:00:00.000Z'),
+          version: 7,
         },
-      }),
-    ).resolves.toMatchObject({ userId: 'operator-1' });
-    await expect(
-      service.replay({
+      });
+      const service = replayService(prisma);
+
+      const run = await service.replay({
         tenantId,
         branchId,
         publicId,
         stream: 'orders',
         trigger: 'test',
         actorId: 'operator-1',
-        reason: 'Tentativa duplicada enquanto a execução permanece ativa.',
-      }),
-    ).rejects.toMatchObject({
-      response: { code: 'INTEGRATION_REPLAY_ALREADY_RUNNING' },
-    });
-  });
+        reason: 'Reprocessar após corrigir o mapeamento do catálogo.',
+      });
 
-  it('passes a null first cursor to the real processing path after a full replay', async () => {
-    await prisma.integrationSyncCursor.create({
-      data: {
+      expect(run).toMatchObject({
+        status: 'PENDING',
+        adapterVersion: 1,
+        replayFromStart: true,
+        cursorBefore: 'cursor-42',
+      });
+      await expect(
+        prisma.integrationSyncCursor.findUniqueOrThrow({
+          where: { connectionId_stream: { connectionId, stream: 'orders' } },
+        }),
+      ).resolves.toMatchObject({ cursor: null, watermark: null, version: 8 });
+      await expect(
+        prisma.auditLog.findFirstOrThrow({
+          where: {
+            tenantId,
+            entityId: connectionId,
+            action: 'integration.sync.replay_requested',
+          },
+        }),
+      ).resolves.toMatchObject({ userId: 'operator-1' });
+      await expect(
+        service.replay({
+          tenantId,
+          branchId,
+          publicId,
+          stream: 'orders',
+          trigger: 'test',
+          actorId: 'operator-1',
+          reason: 'Tentativa duplicada enquanto a execução permanece ativa.',
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'INTEGRATION_REPLAY_ALREADY_RUNNING' },
+      });
+    },
+  );
+
+  ti(
+    'passes a null first cursor to the real processing path after a full replay',
+    async () => {
+      await prisma.integrationSyncCursor.create({
+        data: {
+          tenantId,
+          branchId,
+          connectionId,
+          stream: 'orders',
+          cursor: 'cursor-that-must-not-be-reused',
+          version: 3,
+        },
+      });
+      const pull = jest.fn().mockResolvedValue({
+        records: [],
+        nextCursor: null,
+        watermark: '2026-07-14T12:00:00.000Z',
+      });
+      const service = replayService(prisma, pull);
+
+      await service.replay({
         tenantId,
         branchId,
-        connectionId,
+        publicId,
         stream: 'orders',
-        cursor: 'cursor-that-must-not-be-reused',
-        version: 3,
-      },
-    });
-    const pull = jest.fn().mockResolvedValue({
-      records: [],
-      nextCursor: null,
-      watermark: '2026-07-14T12:00:00.000Z',
-    });
-    const service = replayService(prisma, pull);
+        trigger: 'test',
+        actorId: 'operator-1',
+        reason: 'Validar replay integral desde o início da fonte.',
+      });
+      await processPendingAsScheduler(service);
 
-    await service.replay({
-      tenantId,
-      branchId,
-      publicId,
-      stream: 'orders',
-      trigger: 'test',
-      actorId: 'operator-1',
-      reason: 'Validar replay integral desde o início da fonte.',
-    });
-    await service.processPending(1);
+      expect(pull).toHaveBeenCalledTimes(1);
+      const calls = pull.mock.calls as unknown[][];
+      expect(calls[0]?.[1]).toMatchObject({ cursor: null });
+      await expect(
+        prisma.integrationSyncRun.findFirstOrThrow({
+          where: { connectionId, replayFromStart: true },
+        }),
+      ).resolves.toMatchObject({
+        status: 'SUCCEEDED',
+        cursorBefore: 'cursor-that-must-not-be-reused',
+        cursorAfter: null,
+        pagesProcessed: 1,
+        sourceExhausted: true,
+      });
+    },
+  );
 
-    expect(pull).toHaveBeenCalledTimes(1);
-    const calls = pull.mock.calls as unknown[][];
-    expect(calls[0]?.[1]).toMatchObject({ cursor: null });
-    await expect(
-      prisma.integrationSyncRun.findFirstOrThrow({
-        where: { connectionId, replayFromStart: true },
-      }),
-    ).resolves.toMatchObject({
-      status: 'SUCCEEDED',
-      cursorBefore: 'cursor-that-must-not-be-reused',
-      cursorAfter: null,
-      pagesProcessed: 1,
-      sourceExhausted: true,
-    });
-  });
-
-  it('resumes a replay from its durable page checkpoint after an expired lease', async () => {
-    await prisma.integrationSyncCursor.create({
-      data: {
+  ti(
+    'resumes a replay from its durable page checkpoint after an expired lease',
+    async () => {
+      await prisma.integrationSyncCursor.create({
+        data: {
+          tenantId,
+          branchId,
+          connectionId,
+          stream: 'orders',
+          cursor: 'cursor-before-replay',
+          version: 1,
+        },
+      });
+      const pull = jest.fn().mockResolvedValue({
+        records: [],
+        nextCursor: null,
+        watermark: '2026-07-14T12:02:00.000Z',
+      });
+      const service = replayService(prisma, pull);
+      const run = await service.replay({
         tenantId,
         branchId,
-        connectionId,
+        publicId,
         stream: 'orders',
-        cursor: 'cursor-before-replay',
-        version: 1,
-      },
-    });
-    const pull = jest.fn().mockResolvedValue({
-      records: [],
-      nextCursor: null,
-      watermark: '2026-07-14T12:02:00.000Z',
-    });
-    const service = replayService(prisma, pull);
-    const run = await service.replay({
-      tenantId,
-      branchId,
-      publicId,
-      stream: 'orders',
-      trigger: 'test',
-      actorId: 'operator-1',
-      reason: 'Comprovar retomada pelo checkpoint durável do replay.',
-    });
-    await prisma.$transaction([
-      prisma.integrationSyncCursor.update({
-        where: { connectionId_stream: { connectionId, stream: 'orders' } },
-        data: { cursor: 'cursor-page-1', version: { increment: 1 } },
-      }),
-      prisma.integrationSyncRun.update({
+        trigger: 'test',
+        actorId: 'operator-1',
+        reason: 'Comprovar retomada pelo checkpoint durável do replay.',
+      });
+      await prisma.$transaction([
+        prisma.integrationSyncCursor.update({
+          where: { connectionId_stream: { connectionId, stream: 'orders' } },
+          data: { cursor: 'cursor-page-1', version: { increment: 1 } },
+        }),
+        prisma.integrationSyncRun.update({
+          where: { id: run.id },
+          data: {
+            status: IntegrationSyncRunStatus.RUNNING,
+            attempts: 1,
+            leaseToken: 'expired-lease',
+            leaseUntil: new Date(Date.now() - 1_000),
+            startedAt: new Date(Date.now() - 2_000),
+            cursorAfter: 'cursor-page-1',
+            pagesProcessed: 1,
+          },
+        }),
+      ]);
+
+      await processPendingAsScheduler(service);
+
+      expect(pull).toHaveBeenCalledTimes(1);
+      const calls = pull.mock.calls as unknown[][];
+      expect(calls[0]?.[1]).toMatchObject({ cursor: 'cursor-page-1' });
+      await expect(
+        prisma.integrationSyncRun.findUniqueOrThrow({ where: { id: run.id } }),
+      ).resolves.toMatchObject({
+        status: 'SUCCEEDED',
+        pagesProcessed: 2,
+        sourceExhausted: true,
+      });
+    },
+  );
+
+  ti(
+    'finalizes a terminal page checkpoint after a crash without pulling from the source again',
+    async () => {
+      await prisma.integrationSyncCursor.create({
+        data: {
+          tenantId,
+          branchId,
+          connectionId,
+          stream: 'orders',
+          cursor: 'cursor-before-replay',
+          version: 1,
+        },
+      });
+      const pull = jest.fn();
+      const service = replayService(prisma, pull);
+      const run = await service.replay({
+        tenantId,
+        branchId,
+        publicId,
+        stream: 'orders',
+        trigger: 'test',
+        actorId: 'operator-1',
+        reason: 'Comprovar recuperação após o checkpoint terminal.',
+      });
+      await prisma.integrationSyncRun.update({
         where: { id: run.id },
         data: {
           status: IntegrationSyncRunStatus.RUNNING,
           attempts: 1,
-          leaseToken: 'expired-lease',
+          leaseToken: 'expired-terminal-lease',
           leaseUntil: new Date(Date.now() - 1_000),
           startedAt: new Date(Date.now() - 2_000),
-          cursorAfter: 'cursor-page-1',
+          cursorAfter: null,
           pagesProcessed: 1,
+          sourceExhausted: true,
         },
-      }),
-    ]);
+      });
 
-    await service.processPending(1);
+      await processPendingAsScheduler(service);
 
-    expect(pull).toHaveBeenCalledTimes(1);
-    const calls = pull.mock.calls as unknown[][];
-    expect(calls[0]?.[1]).toMatchObject({ cursor: 'cursor-page-1' });
-    await expect(
-      prisma.integrationSyncRun.findUniqueOrThrow({ where: { id: run.id } }),
-    ).resolves.toMatchObject({
-      status: 'SUCCEEDED',
-      pagesProcessed: 2,
-      sourceExhausted: true,
-    });
-  });
-
-  it('finalizes a terminal page checkpoint after a crash without pulling from the source again', async () => {
-    await prisma.integrationSyncCursor.create({
-      data: {
-        tenantId,
-        branchId,
-        connectionId,
-        stream: 'orders',
-        cursor: 'cursor-before-replay',
-        version: 1,
-      },
-    });
-    const pull = jest.fn();
-    const service = replayService(prisma, pull);
-    const run = await service.replay({
-      tenantId,
-      branchId,
-      publicId,
-      stream: 'orders',
-      trigger: 'test',
-      actorId: 'operator-1',
-      reason: 'Comprovar recuperação após o checkpoint terminal.',
-    });
-    await prisma.integrationSyncRun.update({
-      where: { id: run.id },
-      data: {
-        status: IntegrationSyncRunStatus.RUNNING,
-        attempts: 1,
-        leaseToken: 'expired-terminal-lease',
-        leaseUntil: new Date(Date.now() - 1_000),
-        startedAt: new Date(Date.now() - 2_000),
-        cursorAfter: null,
+      expect(pull).not.toHaveBeenCalled();
+      await expect(
+        prisma.integrationSyncRun.findUniqueOrThrow({ where: { id: run.id } }),
+      ).resolves.toMatchObject({
+        status: 'SUCCEEDED',
         pagesProcessed: 1,
         sourceExhausted: true,
-      },
-    });
+      });
+    },
+  );
 
-    await service.processPending(1);
-
-    expect(pull).not.toHaveBeenCalled();
-    await expect(
-      prisma.integrationSyncRun.findUniqueOrThrow({ where: { id: run.id } }),
-    ).resolves.toMatchObject({
-      status: 'SUCCEEDED',
-      pagesProcessed: 1,
-      sourceExhausted: true,
-    });
-  });
-
-  it('proves exact fiscal mirror and mapping coverage before passing 95 percent', async () => {
-    const localProduct = await prisma.product.create({
-      data: {
-        tenantId,
-        branchId,
-        name: 'Produto local reconciliado',
-        priceCents: 1_000,
-      },
-    });
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.PRODUCT,
-      externalId: 'product-1',
-      checksum: 'product-checksum',
-      payload: { name: 'Produto local reconciliado' },
-    });
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.FISCAL_DOCUMENT,
-      externalId: 'nfce-1',
-      checksum: 'fiscal-checksum',
-      sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
-      payload: {
-        type: 'NFCE',
-        status: 'AUTHORIZED',
-        environment: 'sandbox',
-        totalCents: 4_200,
-      },
-    });
-    await prisma.integrationMapping.create({
-      data: {
-        tenantId,
-        branchId,
-        connectionId,
-        externalEntityType: IntegrationEntityType.PRODUCT,
+  ti(
+    'proves exact fiscal mirror and mapping coverage before passing 95 percent',
+    async () => {
+      const localProduct = await prisma.product.create({
+        data: {
+          tenantId,
+          branchId,
+          name: 'Produto local reconciliado',
+          priceCents: 1_000,
+        },
+      });
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.PRODUCT,
         externalId: 'product-1',
-        localEntityType: 'Product',
-        localEntityId: localProduct.id,
-      },
-    });
-    await prisma.fiscalDocumentMirror.create({
-      data: {
-        tenantId,
-        branchId,
-        connectionId,
-        adapterVersion: 1,
+        checksum: 'product-checksum',
+        payload: { name: 'Produto local reconciliado' },
+      });
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.FISCAL_DOCUMENT,
         externalId: 'nfce-1',
-        type: FiscalDocumentType.NFCE,
-        status: FiscalDocumentStatus.AUTHORIZED,
-        environment: 'sandbox',
-        totalCents: 4_200,
+        checksum: 'fiscal-checksum',
         sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
-        sourceChecksum: 'fiscal-checksum',
-      },
-    });
-
-    const service = reconciliationService(prisma);
-    await expect(
-      service.reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({
-      totalExternalIdentities: 2,
-      reconciled: 2,
-      missing: 0,
-      drifted: 0,
-      coverage: 1,
-      targetCoverage: 0.95,
-      sampleSufficient: true,
-      fiscalCoverage: 1,
-      fiscalGatePassed: true,
-      gatePassed: true,
-      adapterVersion: 1,
-    });
-
-    await prisma.fiscalDocumentMirror.update({
-      where: {
-        connectionId_externalId: { connectionId, externalId: 'nfce-1' },
-      },
-      data: { totalCents: 9_999 },
-    });
-    await expect(
-      service.reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({
-      totalExternalIdentities: 2,
-      reconciled: 1,
-      drifted: 1,
-      coverage: 0.5,
-      gatePassed: false,
-    });
-    const health = await new IntegrationConnectionsService(
-      prisma,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    ).dataHealth(tenantId, branchId);
-    expect(health[0]?.reconciliation).toMatchObject({
-      status: 'BLOCKED',
-      gatePassed: false,
-    });
-    await expect(
-      prisma.integrationReconciliationIssue.findFirstOrThrow({
-        where: { connectionId, issueType: 'FISCAL_MIRROR_DRIFT' },
-      }),
-    ).resolves.toMatchObject({ severity: 'CRITICAL', status: 'OPEN' });
-    await expect(
-      prisma.integrationReconciliationAssessment.count({
-        where: { connectionId },
-      }),
-    ).resolves.toBe(2);
-  });
-
-  it('does not approve an empty sample or stale records from another adapter version', async () => {
-    const service = reconciliationService(prisma);
-    await expect(
-      service.reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({
-      totalExternalIdentities: 0,
-      coverage: 0,
-      sampleSufficient: false,
-      gatePassed: false,
-    });
-
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.PRODUCT,
-      externalId: 'legacy-product',
-      checksum: 'legacy-checksum',
-      adapterVersion: 1,
-    });
-    await prisma.integrationConnection.update({
-      where: { id: connectionId },
-      data: { adapterVersion: 2 },
-    });
-    await expect(
-      service.reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({
-      totalExternalIdentities: 0,
-      reconciled: 0,
-      drifted: 0,
-      coverage: 0,
-      gatePassed: false,
-      adapterVersion: 2,
-    });
-  });
-
-  it('rejects cross-branch mapping targets and resolves them through an audited operator workflow', async () => {
-    const otherBranch = await prisma.branch.create({
-      data: {
-        tenantId,
-        name: 'Outra filial',
-        slug: `outra-${randomUUID()}`,
-      },
-    });
-    const foreignProduct = await prisma.product.create({
-      data: {
-        tenantId,
-        branchId: otherBranch.id,
-        name: 'Produto de outra filial',
-        priceCents: 900,
-      },
-    });
-    const localProduct = await prisma.product.create({
-      data: {
-        tenantId,
-        branchId,
-        name: 'Produto correto',
-        sku: 'MAP-001',
-        priceCents: 1_000,
-      },
-    });
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.PRODUCT,
-      externalId: 'external-product-map',
-      checksum: 'mapping-checksum',
-      payload: { name: 'Produto correto' },
-    });
-    await expect(
-      prisma.integrationMapping.create({
+        payload: {
+          type: 'NFCE',
+          status: 'AUTHORIZED',
+          environment: 'sandbox',
+          totalCents: 4_200,
+        },
+      });
+      await prisma.integrationMapping.create({
         data: {
           tenantId,
           branchId,
           connectionId,
           externalEntityType: IntegrationEntityType.PRODUCT,
-          externalId: 'external-product-map',
+          externalId: 'product-1',
           localEntityType: 'Product',
-          localEntityId: foreignProduct.id,
+          localEntityId: localProduct.id,
         },
-      }),
-    ).rejects.toThrow();
-    const service = reconciliationService(prisma);
-    await expect(
-      service.reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({ gatePassed: false, missing: 1 });
-    const issue = await prisma.integrationReconciliationIssue.findFirstOrThrow({
-      where: { connectionId, issueType: 'MAPPING_MISSING' },
-    });
-
-    await expect(
-      service.mappingTargets(tenantId, branchId, 'PRODUCT', 'MAP-001'),
-    ).resolves.toEqual([
-      expect.objectContaining({
-        id: localProduct.id,
-        localEntityType: 'Product',
-      }),
-    ]);
-    await expect(
-      service.mapIssue({
-        tenantId,
-        branchId,
-        connectionId,
-        issueId: issue.id,
-        localEntityId: localProduct.id,
-        confirm: 'external-product-map',
-        actorId: 'operator-1',
-        reason: 'Vincular ao SKU validado na filial principal.',
-      }),
-    ).resolves.toMatchObject({
-      mapping: { localEntityId: localProduct.id },
-      assessment: { gatePassed: true, coverage: 1 },
-    });
-    await expect(
-      prisma.auditLog.findFirstOrThrow({
-        where: { tenantId, action: 'integration.mapping.resolved' },
-      }),
-    ).resolves.toMatchObject({ userId: 'operator-1' });
-  });
-
-  it('does not dilute a completely broken fiscal sample behind 95 percent mapped products', async () => {
-    const products = Array.from({ length: 19 }, (_, index) => ({
-      id: randomUUID(),
-      tenantId,
-      branchId,
-      name: `Produto ${index + 1}`,
-      priceCents: 100 + index,
-    }));
-    await prisma.product.createMany({ data: products });
-    await prisma.integrationExternalRecord.createMany({
-      data: [
-        ...products.map((product, index) => ({
+      });
+      await prisma.fiscalDocumentMirror.create({
+        data: {
           tenantId,
           branchId,
           connectionId,
-          entityType: IntegrationEntityType.PRODUCT,
-          externalId: `external-${index + 1}`,
-          operation: IntegrationRecordOperation.UPSERT,
           adapterVersion: 1,
-          schemaVersion: 1,
-          payload: { name: product.name },
-          checksum: `product-${String(index).padStart(2, '0')}`,
+          externalId: 'nfce-1',
+          type: FiscalDocumentType.NFCE,
+          status: FiscalDocumentStatus.AUTHORIZED,
+          environment: 'sandbox',
+          totalCents: 4_200,
           sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
-          committedAt: new Date('2026-07-14T12:00:01.000Z'),
-        })),
-        {
-          tenantId,
-          branchId,
-          connectionId,
-          entityType: IntegrationEntityType.FISCAL_DOCUMENT,
-          externalId: 'missing-fiscal-mirror',
-          operation: IntegrationRecordOperation.UPSERT,
-          adapterVersion: 1,
-          schemaVersion: 1,
-          payload: {
-            type: 'NFCE',
-            status: 'AUTHORIZED',
-            environment: 'sandbox',
-          },
-          checksum: 'missing-fiscal-checksum',
-          sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
-          committedAt: new Date('2026-07-14T12:00:01.000Z'),
+          sourceChecksum: 'fiscal-checksum',
         },
-      ],
-    });
-    await prisma.integrationMapping.createMany({
-      data: products.map((product, index) => ({
-        tenantId,
-        branchId,
-        connectionId,
-        externalEntityType: IntegrationEntityType.PRODUCT,
-        externalId: `external-${index + 1}`,
-        localEntityType: 'Product',
-        localEntityId: product.id,
-      })),
-    });
+      });
 
-    const result = await reconciliationService(prisma).reconcile(
-      tenantId,
-      branchId,
-      connectionId,
-    );
-    expect(result).toMatchObject({
-      coverage: 0.95,
-      fiscalTotal: 1,
-      fiscalReconciled: 0,
-      fiscalCoverage: 0,
-      fiscalGatePassed: false,
-      gatePassed: false,
-    });
-  });
-
-  it('uses the same deterministic fiscal winner for equal source timestamps', async () => {
-    const sourceUpdatedAt = new Date('2026-07-14T12:00:00.000Z');
-    const payload = {
-      type: 'NFCE',
-      status: 'AUTHORIZED',
-      environment: 'sandbox',
-      totalCents: 7_700,
-    };
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.FISCAL_DOCUMENT,
-      externalId: 'fiscal-tie',
-      checksum: 'z-winner',
-      sourceUpdatedAt,
-      payload: { ...payload, extension: 'first' },
-      committedAt: new Date('2026-07-14T12:00:01.000Z'),
-      ingestedAt: new Date('2026-07-14T12:00:02.000Z'),
-    });
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.FISCAL_DOCUMENT,
-      externalId: 'fiscal-tie',
-      checksum: 'a-loser',
-      sourceUpdatedAt,
-      payload: { ...payload, extension: 'second' },
-      committedAt: new Date('2026-07-14T12:00:01.000Z'),
-      ingestedAt: new Date('2026-07-14T12:00:02.000Z'),
-    });
-    await prisma.fiscalDocumentMirror.create({
-      data: {
-        tenantId,
-        branchId,
-        connectionId,
+      const service = reconciliationService(prisma);
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({
+        totalExternalIdentities: 2,
+        reconciled: 2,
+        missing: 0,
+        drifted: 0,
+        coverage: 1,
+        targetCoverage: 0.95,
+        sampleSufficient: true,
+        fiscalCoverage: 1,
+        fiscalGatePassed: true,
+        gatePassed: true,
         adapterVersion: 1,
-        externalId: 'fiscal-tie',
-        type: FiscalDocumentType.NFCE,
-        status: FiscalDocumentStatus.AUTHORIZED,
-        environment: 'sandbox',
-        totalCents: 7_700,
-        sourceUpdatedAt,
-        sourceChecksum: 'z-winner',
-      },
-    });
+      });
 
-    await expect(
-      reconciliationService(prisma).reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({ gatePassed: true, fiscalCoverage: 1 });
-  });
+      await prisma.fiscalDocumentMirror.update({
+        where: {
+          connectionId_externalId: { connectionId, externalId: 'nfce-1' },
+        },
+        data: { totalCents: 9_999 },
+      });
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({
+        totalExternalIdentities: 2,
+        reconciled: 1,
+        drifted: 1,
+        coverage: 0.5,
+        gatePassed: false,
+      });
+      const health = await new IntegrationConnectionsService(
+        prisma,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      ).dataHealth(tenantId, branchId);
+      expect(health[0]?.reconciliation).toMatchObject({
+        status: 'BLOCKED',
+        gatePassed: false,
+      });
+      await expect(
+        prisma.integrationReconciliationIssue.findFirstOrThrow({
+          where: { connectionId, issueType: 'FISCAL_MIRROR_DRIFT' },
+        }),
+      ).resolves.toMatchObject({ severity: 'CRITICAL', status: 'OPEN' });
+      await expect(
+        prisma.integrationReconciliationAssessment.count({
+          where: { connectionId },
+        }),
+      ).resolves.toBe(2);
+    },
+  );
 
-  it('reconciles order-item topology and does not drift when only the product name changes', async () => {
-    const product = await prisma.product.create({
-      data: {
-        tenantId,
-        branchId,
-        name: 'Nome original',
-        sku: 'REL-001',
-        priceCents: 2_500,
-      },
-    });
-    const order = await prisma.order.create({
-      data: {
-        tenantId,
-        branchId,
-        code: 'ORDER-REL-001',
-        createdBy: 'operator-1',
-        subtotalCents: 5_000,
-        totalCents: 5_000,
-      },
-    });
-    const item = await prisma.orderItem.create({
-      data: {
-        tenantId,
-        branchId,
-        orderId: order.id,
-        productId: product.id,
-        quantity: 2,
-        unitPriceCents: 2_500,
-      },
-    });
-    await prisma.integrationMapping.createMany({
-      data: [
-        {
+  ti(
+    'does not approve an empty sample or stale records from another adapter version',
+    async () => {
+      const service = reconciliationService(prisma);
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({
+        totalExternalIdentities: 0,
+        coverage: 0,
+        sampleSufficient: false,
+        gatePassed: false,
+      });
+
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.PRODUCT,
+        externalId: 'legacy-product',
+        checksum: 'legacy-checksum',
+        adapterVersion: 1,
+      });
+      await prisma.integrationConnection.update({
+        where: { id: connectionId },
+        data: { adapterVersion: 2 },
+      });
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({
+        totalExternalIdentities: 0,
+        reconciled: 0,
+        drifted: 0,
+        coverage: 0,
+        gatePassed: false,
+        adapterVersion: 2,
+      });
+    },
+  );
+
+  ti(
+    'rejects cross-branch mapping targets and resolves them through an audited operator workflow',
+    async () => {
+      const otherBranch = await prisma.branch.create({
+        data: {
+          tenantId,
+          name: 'Outra filial',
+          slug: `outra-${randomUUID()}`,
+        },
+      });
+      const foreignProduct = await prisma.product.create({
+        data: {
+          tenantId,
+          branchId: otherBranch.id,
+          name: 'Produto de outra filial',
+          priceCents: 900,
+        },
+      });
+      const localProduct = await prisma.product.create({
+        data: {
+          tenantId,
+          branchId,
+          name: 'Produto correto',
+          sku: 'MAP-001',
+          priceCents: 1_000,
+        },
+      });
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.PRODUCT,
+        externalId: 'external-product-map',
+        checksum: 'mapping-checksum',
+        payload: { name: 'Produto correto' },
+      });
+      await expect(
+        prisma.integrationMapping.create({
+          data: {
+            tenantId,
+            branchId,
+            connectionId,
+            externalEntityType: IntegrationEntityType.PRODUCT,
+            externalId: 'external-product-map',
+            localEntityType: 'Product',
+            localEntityId: foreignProduct.id,
+          },
+        }),
+      ).rejects.toThrow();
+      const service = reconciliationService(prisma);
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({ gatePassed: false, missing: 1 });
+      const issue =
+        await prisma.integrationReconciliationIssue.findFirstOrThrow({
+          where: { connectionId, issueType: 'MAPPING_MISSING' },
+        });
+
+      await expect(
+        service.mappingTargets(tenantId, branchId, 'PRODUCT', 'MAP-001'),
+      ).resolves.toEqual([
+        expect.objectContaining({
+          id: localProduct.id,
+          localEntityType: 'Product',
+        }),
+      ]);
+      await expect(
+        service.mapIssue({
           tenantId,
           branchId,
           connectionId,
-          externalEntityType: IntegrationEntityType.ORDER,
-          externalId: 'external-order-rel-1',
-          localEntityType: 'Order',
-          localEntityId: order.id,
-        },
-        {
+          issueId: issue.id,
+          localEntityId: localProduct.id,
+          confirm: 'external-product-map',
+          actorId: 'operator-1',
+          reason: 'Vincular ao SKU validado na filial principal.',
+        }),
+      ).resolves.toMatchObject({
+        mapping: { localEntityId: localProduct.id },
+        assessment: { gatePassed: true, coverage: 1 },
+      });
+      await expect(
+        prisma.auditLog.findFirstOrThrow({
+          where: { tenantId, action: 'integration.mapping.resolved' },
+        }),
+      ).resolves.toMatchObject({ userId: 'operator-1' });
+    },
+  );
+
+  ti(
+    'does not dilute a completely broken fiscal sample behind 95 percent mapped products',
+    async () => {
+      const products = Array.from({ length: 19 }, (_, index) => ({
+        id: randomUUID(),
+        tenantId,
+        branchId,
+        name: `Produto ${index + 1}`,
+        priceCents: 100 + index,
+      }));
+      await prisma.product.createMany({ data: products });
+      await prisma.integrationExternalRecord.createMany({
+        data: [
+          ...products.map((product, index) => ({
+            tenantId,
+            branchId,
+            connectionId,
+            entityType: IntegrationEntityType.PRODUCT,
+            externalId: `external-${index + 1}`,
+            operation: IntegrationRecordOperation.UPSERT,
+            adapterVersion: 1,
+            schemaVersion: 1,
+            payload: { name: product.name },
+            checksum: `product-${String(index).padStart(2, '0')}`,
+            sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
+            committedAt: new Date('2026-07-14T12:00:01.000Z'),
+          })),
+          {
+            tenantId,
+            branchId,
+            connectionId,
+            entityType: IntegrationEntityType.FISCAL_DOCUMENT,
+            externalId: 'missing-fiscal-mirror',
+            operation: IntegrationRecordOperation.UPSERT,
+            adapterVersion: 1,
+            schemaVersion: 1,
+            payload: {
+              type: 'NFCE',
+              status: 'AUTHORIZED',
+              environment: 'sandbox',
+            },
+            checksum: 'missing-fiscal-checksum',
+            sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
+            committedAt: new Date('2026-07-14T12:00:01.000Z'),
+          },
+        ],
+      });
+      await prisma.integrationMapping.createMany({
+        data: products.map((product, index) => ({
           tenantId,
           branchId,
           connectionId,
           externalEntityType: IntegrationEntityType.PRODUCT,
-          externalId: 'external-product-rel-1',
+          externalId: `external-${index + 1}`,
+          localEntityType: 'Product',
+          localEntityId: product.id,
+        })),
+      });
+
+      const result = await reconciliationService(prisma).reconcile(
+        tenantId,
+        branchId,
+        connectionId,
+      );
+      expect(result).toMatchObject({
+        coverage: 0.95,
+        fiscalTotal: 1,
+        fiscalReconciled: 0,
+        fiscalCoverage: 0,
+        fiscalGatePassed: false,
+        gatePassed: false,
+      });
+    },
+  );
+
+  ti(
+    'uses the same deterministic fiscal winner for equal source timestamps',
+    async () => {
+      const sourceUpdatedAt = new Date('2026-07-14T12:00:00.000Z');
+      const payload = {
+        type: 'NFCE',
+        status: 'AUTHORIZED',
+        environment: 'sandbox',
+        totalCents: 7_700,
+      };
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.FISCAL_DOCUMENT,
+        externalId: 'fiscal-tie',
+        checksum: 'z-winner',
+        sourceUpdatedAt,
+        payload: { ...payload, extension: 'first' },
+        committedAt: new Date('2026-07-14T12:00:01.000Z'),
+        ingestedAt: new Date('2026-07-14T12:00:02.000Z'),
+      });
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.FISCAL_DOCUMENT,
+        externalId: 'fiscal-tie',
+        checksum: 'a-loser',
+        sourceUpdatedAt,
+        payload: { ...payload, extension: 'second' },
+        committedAt: new Date('2026-07-14T12:00:01.000Z'),
+        ingestedAt: new Date('2026-07-14T12:00:02.000Z'),
+      });
+      await prisma.fiscalDocumentMirror.create({
+        data: {
+          tenantId,
+          branchId,
+          connectionId,
+          adapterVersion: 1,
+          externalId: 'fiscal-tie',
+          type: FiscalDocumentType.NFCE,
+          status: FiscalDocumentStatus.AUTHORIZED,
+          environment: 'sandbox',
+          totalCents: 7_700,
+          sourceUpdatedAt,
+          sourceChecksum: 'z-winner',
+        },
+      });
+
+      await expect(
+        reconciliationService(prisma).reconcile(
+          tenantId,
+          branchId,
+          connectionId,
+        ),
+      ).resolves.toMatchObject({ gatePassed: true, fiscalCoverage: 1 });
+    },
+  );
+
+  ti(
+    'reconciles order-item topology and does not drift when only the product name changes',
+    async () => {
+      const product = await prisma.product.create({
+        data: {
+          tenantId,
+          branchId,
+          name: 'Nome original',
+          sku: 'REL-001',
+          priceCents: 2_500,
+        },
+      });
+      const order = await prisma.order.create({
+        data: {
+          tenantId,
+          branchId,
+          code: 'ORDER-REL-001',
+          createdBy: 'operator-1',
+          subtotalCents: 5_000,
+          totalCents: 5_000,
+        },
+      });
+      const item = await prisma.orderItem.create({
+        data: {
+          tenantId,
+          branchId,
+          orderId: order.id,
+          productId: product.id,
+          quantity: 2,
+          unitPriceCents: 2_500,
+        },
+      });
+      await prisma.integrationMapping.createMany({
+        data: [
+          {
+            tenantId,
+            branchId,
+            connectionId,
+            externalEntityType: IntegrationEntityType.ORDER,
+            externalId: 'external-order-rel-1',
+            localEntityType: 'Order',
+            localEntityId: order.id,
+          },
+          {
+            tenantId,
+            branchId,
+            connectionId,
+            externalEntityType: IntegrationEntityType.PRODUCT,
+            externalId: 'external-product-rel-1',
+            localEntityType: 'Product',
+            localEntityId: product.id,
+          },
+          {
+            tenantId,
+            branchId,
+            connectionId,
+            externalEntityType: IntegrationEntityType.ORDER_ITEM,
+            externalId: 'external-item-rel-1',
+            localEntityType: 'OrderItem',
+            localEntityId: item.id,
+          },
+        ],
+      });
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.ORDER_ITEM,
+        externalId: 'external-item-rel-1',
+        checksum: 'item-topology-v1',
+        sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
+        payload: {
+          orderExternalId: 'external-order-rel-1',
+          productExternalId: 'external-product-rel-1',
+          quantity: 2,
+          unitPriceCents: 2_500,
+          totalCents: 5_000,
+        },
+      });
+      const service = reconciliationService(prisma);
+
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({ reconciled: 1, drifted: 0 });
+      await prisma.product.update({
+        where: { id: product.id },
+        data: { name: 'Nome alterado depois da venda' },
+      });
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({ reconciled: 1, drifted: 0 });
+
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.ORDER_ITEM,
+        externalId: 'external-item-rel-1',
+        checksum: 'item-topology-v2',
+        sourceUpdatedAt: new Date('2026-07-14T12:01:00.000Z'),
+        payload: {
+          orderExternalId: 'external-order-rel-1',
+          productExternalId: 'wrong-external-product',
+          quantity: 2,
+          unitPriceCents: 2_500,
+          totalCents: 5_000,
+        },
+      });
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({ reconciled: 0, drifted: 1 });
+      const issue =
+        await prisma.integrationReconciliationIssue.findFirstOrThrow({
+          where: {
+            connectionId,
+            entityType: IntegrationEntityType.ORDER_ITEM,
+            issueType: 'LOCAL_VALUE_DRIFT',
+            status: 'OPEN',
+          },
+        });
+      expect(issue.expected).toMatchObject({
+        productExternalId: 'wrong-external-product',
+      });
+      expect(issue.actual).toMatchObject({
+        productExternalId: 'external-product-rel-1',
+      });
+    },
+  );
+
+  ti(
+    'reconciles payment ownership and status instead of comparing amount alone',
+    async () => {
+      const order = await prisma.order.create({
+        data: {
+          tenantId,
+          branchId,
+          code: 'ORDER-PAYMENT-001',
+          channel: 'COUNTER',
+          createdBy: 'operator-1',
+          subtotalCents: 4_200,
+          totalCents: 4_200,
+        },
+      });
+      const bill = await prisma.bill.create({
+        data: {
+          tenantId,
+          branchId,
+          orderId: order.id,
+          channel: 'COUNTER',
+          subtotalCents: 4_200,
+          totalCents: 4_200,
+          paidCents: 4_200,
+        },
+      });
+      const paidAt = new Date('2026-07-14T12:05:00.000Z');
+      const payment = await prisma.externalPaymentRecord.create({
+        data: {
+          tenantId,
+          branchId,
+          billId: bill.id,
+          method: 'PIX_EXTERNAL',
+          amountCents: 4_200,
+          tenderedCents: 4_200,
+          createdBy: 'operator-1',
+          createdAt: paidAt,
+        },
+      });
+      await prisma.integrationMapping.createMany({
+        data: [
+          {
+            tenantId,
+            branchId,
+            connectionId,
+            externalEntityType: IntegrationEntityType.ORDER,
+            externalId: 'external-order-payment-1',
+            localEntityType: 'Order',
+            localEntityId: order.id,
+          },
+          {
+            tenantId,
+            branchId,
+            connectionId,
+            externalEntityType: IntegrationEntityType.PAYMENT,
+            externalId: 'external-payment-1',
+            localEntityType: 'ExternalPaymentRecord',
+            localEntityId: payment.id,
+          },
+        ],
+      });
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.PAYMENT,
+        externalId: 'external-payment-1',
+        checksum: 'payment-projection-v1',
+        sourceUpdatedAt: new Date('2026-07-14T12:05:01.000Z'),
+        payload: {
+          orderExternalId: 'external-order-payment-1',
+          method: 'PIX_EXTERNAL',
+          status: 'PAID',
+          amountCents: 4_200,
+          paidAt: paidAt.toISOString(),
+        },
+      });
+      const service = reconciliationService(prisma);
+
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({ reconciled: 1, drifted: 0 });
+      await prisma.externalPaymentRecord.update({
+        where: { id: payment.id },
+        data: {
+          ignoredAt: new Date('2026-07-14T12:06:00.000Z'),
+          ignoredBy: 'operator-2',
+        },
+      });
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({ reconciled: 0, drifted: 1 });
+      const issue =
+        await prisma.integrationReconciliationIssue.findFirstOrThrow({
+          where: {
+            connectionId,
+            entityType: IntegrationEntityType.PAYMENT,
+            issueType: 'LOCAL_VALUE_DRIFT',
+            status: 'OPEN',
+          },
+        });
+      expect(issue.expected).toMatchObject({ status: 'PAID' });
+      expect(issue.actual).toMatchObject({
+        orderExternalId: 'external-order-payment-1',
+        status: 'IGNORED',
+      });
+    },
+  );
+
+  ti(
+    'prefers records from the current adapter contract over newer legacy rows',
+    async () => {
+      const localProduct = await prisma.product.create({
+        data: { tenantId, branchId, name: 'Produto v2', priceCents: 1_000 },
+      });
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.PRODUCT,
+        externalId: 'versioned-product',
+        checksum: 'z-legacy',
+        adapterVersion: 1,
+        sourceUpdatedAt: new Date('2026-07-15T12:00:00.000Z'),
+      });
+      await prisma.integrationConnection.update({
+        where: { id: connectionId },
+        data: { adapterVersion: 2 },
+      });
+      await seedCompletedBaseline({ adapterVersion: 2, executionRevision: 2 });
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.PRODUCT,
+        externalId: 'versioned-product',
+        checksum: 'a-current',
+        adapterVersion: 2,
+        executionRevision: 2,
+        sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
+        payload: { name: 'Produto v2' },
+      });
+      await prisma.integrationMapping.create({
+        data: {
+          tenantId,
+          branchId,
+          connectionId,
+          executionRevision: 2,
+          externalEntityType: IntegrationEntityType.PRODUCT,
+          externalId: 'versioned-product',
+          localEntityType: 'Product',
+          localEntityId: localProduct.id,
+        },
+      });
+
+      await expect(
+        reconciliationService(prisma).reconcile(
+          tenantId,
+          branchId,
+          connectionId,
+        ),
+      ).resolves.toMatchObject({
+        adapterVersion: 2,
+        reconciled: 1,
+        drifted: 0,
+        gatePassed: true,
+      });
+    },
+  );
+
+  ti(
+    'bulk-materializes one thousand findings inside the bounded reconciliation transaction',
+    async () => {
+      await prisma.integrationExternalRecord.createMany({
+        data: Array.from({ length: 1_000 }, (_, index) => ({
+          tenantId,
+          branchId,
+          connectionId,
+          entityType: IntegrationEntityType.PRODUCT,
+          externalId: `bulk-${String(index).padStart(4, '0')}`,
+          operation: IntegrationRecordOperation.UPSERT,
+          adapterVersion: 1,
+          schemaVersion: 1,
+          payload: { name: `Produto externo ${index}` },
+          checksum: `bulk-checksum-${String(index).padStart(4, '0')}`,
+          sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
+          committedAt: new Date('2026-07-14T12:00:01.000Z'),
+        })),
+      });
+
+      await expect(
+        reconciliationService(prisma).reconcile(
+          tenantId,
+          branchId,
+          connectionId,
+        ),
+      ).resolves.toMatchObject({
+        totalExternalIdentities: 1_000,
+        missing: 1_000,
+        gatePassed: false,
+      });
+      await expect(
+        prisma.integrationReconciliationIssue.count({
+          where: { connectionId },
+        }),
+      ).resolves.toBe(1_000);
+    },
+  );
+
+  ti(
+    'ignores a deleted source identity and rejects mismatched new versions at the database boundary',
+    async () => {
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.PRODUCT,
+        externalId: 'removed-product',
+        checksum: 'upsert-checksum',
+        sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
+      });
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.PRODUCT,
+        externalId: 'removed-product',
+        checksum: 'delete-checksum',
+        operation: IntegrationRecordOperation.DELETE,
+        sourceUpdatedAt: new Date('2026-07-14T12:01:00.000Z'),
+      });
+
+      const service = reconciliationService(prisma);
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({
+        totalExternalIdentities: 0,
+        coverage: 0,
+        gatePassed: false,
+      });
+      const healthAfterDelete = await new IntegrationConnectionsService(
+        prisma,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      ).dataHealth(tenantId, branchId);
+      expect(healthAfterDelete[0]?.reconciliation.status).toBe('BLOCKED');
+
+      await expect(
+        client.query(
+          `INSERT INTO "IntegrationSyncRun"
+          ("id", "tenantId", "branchId", "connectionId", "stream", "trigger", "adapterVersion", "updatedAt")
+         VALUES ($1, $2, $3, $4, 'orders', 'invalid-version-test', 2, NOW())`,
+          [randomUUID(), tenantId, branchId, connectionId],
+        ),
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint:
+          'IntegrationSyncRun_adapter_version_matches_connection_check',
+      });
+      await expect(
+        client.query(
+          `INSERT INTO "IntegrationExternalRecord"
+          ("id", "tenantId", "branchId", "connectionId", "entityType", "externalId", "operation", "payload", "checksum")
+         VALUES ($1, $2, $3, $4, 'PRODUCT', 'invalid-delete', 'DELETE', '{}'::jsonb, 'invalid-delete-checksum')`,
+          [randomUUID(), tenantId, branchId, connectionId],
+        ),
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'IntegrationExternalRecord_delete_timestamp_check',
+      });
+    },
+  );
+
+  ti(
+    'archives an explicit DELETE only when it is the authoritative winner',
+    async () => {
+      const product = await prisma.product.create({
+        data: {
+          tenantId,
+          branchId,
+          name: 'Produto com ciclo externo',
+          priceCents: 1_000,
+        },
+      });
+      const externalId = 'explicit-delete-product';
+      await prisma.integrationMapping.create({
+        data: {
+          tenantId,
+          branchId,
+          connectionId,
+          externalEntityType: IntegrationEntityType.PRODUCT,
+          externalId,
           localEntityType: 'Product',
           localEntityId: product.id,
         },
-        {
+      });
+      await prisma.integrationExternalRecord.createMany({
+        data: [
+          {
+            tenantId,
+            branchId,
+            connectionId,
+            sourceStream: 'products',
+            entityType: IntegrationEntityType.PRODUCT,
+            externalId,
+            operation: IntegrationRecordOperation.UPSERT,
+            payload: { name: 'Produto vigente' },
+            checksum: 'winner-upsert',
+            sourceUpdatedAt: new Date('2026-07-14T12:02:00.000Z'),
+            committedAt: new Date('2026-07-14T12:02:01.000Z'),
+          },
+          {
+            tenantId,
+            branchId,
+            connectionId,
+            sourceStream: 'products',
+            entityType: IntegrationEntityType.PRODUCT,
+            externalId,
+            operation: IntegrationRecordOperation.DELETE,
+            payload: { reason: 'provider_deleted' },
+            checksum: 'older-delete',
+            sourceUpdatedAt: new Date('2026-07-14T12:01:00.000Z'),
+            committedAt: new Date('2026-07-14T12:03:00.000Z'),
+          },
+        ],
+      });
+
+      await expect(
+        archiveWinningDeletes(prisma, {
           tenantId,
           branchId,
           connectionId,
-          externalEntityType: IntegrationEntityType.ORDER_ITEM,
-          externalId: 'external-item-rel-1',
-          localEntityType: 'OrderItem',
-          localEntityId: item.id,
-        },
-      ],
-    });
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.ORDER_ITEM,
-      externalId: 'external-item-rel-1',
-      checksum: 'item-topology-v1',
-      sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
-      payload: {
-        orderExternalId: 'external-order-rel-1',
-        productExternalId: 'external-product-rel-1',
-        quantity: 2,
-        unitPriceCents: 2_500,
-        totalCents: 5_000,
-      },
-    });
-    const service = reconciliationService(prisma);
-
-    await expect(
-      service.reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({ reconciled: 1, drifted: 0 });
-    await prisma.product.update({
-      where: { id: product.id },
-      data: { name: 'Nome alterado depois da venda' },
-    });
-    await expect(
-      service.reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({ reconciled: 1, drifted: 0 });
-
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.ORDER_ITEM,
-      externalId: 'external-item-rel-1',
-      checksum: 'item-topology-v2',
-      sourceUpdatedAt: new Date('2026-07-14T12:01:00.000Z'),
-      payload: {
-        orderExternalId: 'external-order-rel-1',
-        productExternalId: 'wrong-external-product',
-        quantity: 2,
-        unitPriceCents: 2_500,
-        totalCents: 5_000,
-      },
-    });
-    await expect(
-      service.reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({ reconciled: 0, drifted: 1 });
-    const issue = await prisma.integrationReconciliationIssue.findFirstOrThrow({
-      where: {
-        connectionId,
-        entityType: IntegrationEntityType.ORDER_ITEM,
-        issueType: 'LOCAL_VALUE_DRIFT',
-        status: 'OPEN',
-      },
-    });
-    expect(issue.expected).toMatchObject({
-      productExternalId: 'wrong-external-product',
-    });
-    expect(issue.actual).toMatchObject({
-      productExternalId: 'external-product-rel-1',
-    });
-  });
-
-  it('reconciles payment ownership and status instead of comparing amount alone', async () => {
-    const order = await prisma.order.create({
-      data: {
-        tenantId,
-        branchId,
-        code: 'ORDER-PAYMENT-001',
-        channel: 'COUNTER',
-        createdBy: 'operator-1',
-        subtotalCents: 4_200,
-        totalCents: 4_200,
-      },
-    });
-    const bill = await prisma.bill.create({
-      data: {
-        tenantId,
-        branchId,
-        orderId: order.id,
-        channel: 'COUNTER',
-        subtotalCents: 4_200,
-        totalCents: 4_200,
-        paidCents: 4_200,
-      },
-    });
-    const paidAt = new Date('2026-07-14T12:05:00.000Z');
-    const payment = await prisma.externalPaymentRecord.create({
-      data: {
-        tenantId,
-        branchId,
-        billId: bill.id,
-        method: 'PIX_EXTERNAL',
-        amountCents: 4_200,
-        tenderedCents: 4_200,
-        createdBy: 'operator-1',
-        createdAt: paidAt,
-      },
-    });
-    await prisma.integrationMapping.createMany({
-      data: [
-        {
-          tenantId,
-          branchId,
-          connectionId,
-          externalEntityType: IntegrationEntityType.ORDER,
-          externalId: 'external-order-payment-1',
-          localEntityType: 'Order',
-          localEntityId: order.id,
-        },
-        {
-          tenantId,
-          branchId,
-          connectionId,
-          externalEntityType: IntegrationEntityType.PAYMENT,
-          externalId: 'external-payment-1',
-          localEntityType: 'ExternalPaymentRecord',
-          localEntityId: payment.id,
-        },
-      ],
-    });
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.PAYMENT,
-      externalId: 'external-payment-1',
-      checksum: 'payment-projection-v1',
-      sourceUpdatedAt: new Date('2026-07-14T12:05:01.000Z'),
-      payload: {
-        orderExternalId: 'external-order-payment-1',
-        method: 'PIX_EXTERNAL',
-        status: 'PAID',
-        amountCents: 4_200,
-        paidAt: paidAt.toISOString(),
-      },
-    });
-    const service = reconciliationService(prisma);
-
-    await expect(
-      service.reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({ reconciled: 1, drifted: 0 });
-    await prisma.externalPaymentRecord.update({
-      where: { id: payment.id },
-      data: {
-        ignoredAt: new Date('2026-07-14T12:06:00.000Z'),
-        ignoredBy: 'operator-2',
-      },
-    });
-    await expect(
-      service.reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({ reconciled: 0, drifted: 1 });
-    const issue = await prisma.integrationReconciliationIssue.findFirstOrThrow({
-      where: {
-        connectionId,
-        entityType: IntegrationEntityType.PAYMENT,
-        issueType: 'LOCAL_VALUE_DRIFT',
-        status: 'OPEN',
-      },
-    });
-    expect(issue.expected).toMatchObject({ status: 'PAID' });
-    expect(issue.actual).toMatchObject({
-      orderExternalId: 'external-order-payment-1',
-      status: 'IGNORED',
-    });
-  });
-
-  it('prefers records from the current adapter contract over newer legacy rows', async () => {
-    const localProduct = await prisma.product.create({
-      data: { tenantId, branchId, name: 'Produto v2', priceCents: 1_000 },
-    });
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.PRODUCT,
-      externalId: 'versioned-product',
-      checksum: 'z-legacy',
-      adapterVersion: 1,
-      sourceUpdatedAt: new Date('2026-07-15T12:00:00.000Z'),
-    });
-    await prisma.integrationConnection.update({
-      where: { id: connectionId },
-      data: { adapterVersion: 2 },
-    });
-    await seedCompletedBaseline({ adapterVersion: 2, executionRevision: 2 });
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.PRODUCT,
-      externalId: 'versioned-product',
-      checksum: 'a-current',
-      adapterVersion: 2,
-      executionRevision: 2,
-      sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
-      payload: { name: 'Produto v2' },
-    });
-    await prisma.integrationMapping.create({
-      data: {
-        tenantId,
-        branchId,
-        connectionId,
-        executionRevision: 2,
-        externalEntityType: IntegrationEntityType.PRODUCT,
-        externalId: 'versioned-product',
-        localEntityType: 'Product',
-        localEntityId: localProduct.id,
-      },
-    });
-
-    await expect(
-      reconciliationService(prisma).reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({
-      adapterVersion: 2,
-      reconciled: 1,
-      drifted: 0,
-      gatePassed: true,
-    });
-  });
-
-  it('bulk-materializes one thousand findings inside the bounded reconciliation transaction', async () => {
-    await prisma.integrationExternalRecord.createMany({
-      data: Array.from({ length: 1_000 }, (_, index) => ({
-        tenantId,
-        branchId,
-        connectionId,
-        entityType: IntegrationEntityType.PRODUCT,
-        externalId: `bulk-${String(index).padStart(4, '0')}`,
-        operation: IntegrationRecordOperation.UPSERT,
-        adapterVersion: 1,
-        schemaVersion: 1,
-        payload: { name: `Produto externo ${index}` },
-        checksum: `bulk-checksum-${String(index).padStart(4, '0')}`,
-        sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
-        committedAt: new Date('2026-07-14T12:00:01.000Z'),
-      })),
-    });
-
-    await expect(
-      reconciliationService(prisma).reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({
-      totalExternalIdentities: 1_000,
-      missing: 1_000,
-      gatePassed: false,
-    });
-    await expect(
-      prisma.integrationReconciliationIssue.count({ where: { connectionId } }),
-    ).resolves.toBe(1_000);
-  });
-
-  it('ignores a deleted source identity and rejects mismatched new versions at the database boundary', async () => {
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.PRODUCT,
-      externalId: 'removed-product',
-      checksum: 'upsert-checksum',
-      sourceUpdatedAt: new Date('2026-07-14T12:00:00.000Z'),
-    });
-    await seedExternalRecord({
-      entityType: IntegrationEntityType.PRODUCT,
-      externalId: 'removed-product',
-      checksum: 'delete-checksum',
-      operation: IntegrationRecordOperation.DELETE,
-      sourceUpdatedAt: new Date('2026-07-14T12:01:00.000Z'),
-    });
-
-    const service = reconciliationService(prisma);
-    await expect(
-      service.reconcile(tenantId, branchId, connectionId),
-    ).resolves.toMatchObject({
-      totalExternalIdentities: 0,
-      coverage: 0,
-      gatePassed: false,
-    });
-    const healthAfterDelete = await new IntegrationConnectionsService(
-      prisma,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    ).dataHealth(tenantId, branchId);
-    expect(healthAfterDelete[0]?.reconciliation.status).toBe('BLOCKED');
-
-    await expect(
-      client.query(
-        `INSERT INTO "IntegrationSyncRun"
-          ("id", "tenantId", "branchId", "connectionId", "stream", "trigger", "adapterVersion", "updatedAt")
-         VALUES ($1, $2, $3, $4, 'orders', 'invalid-version-test', 2, NOW())`,
-        [randomUUID(), tenantId, branchId, connectionId],
-      ),
-    ).rejects.toMatchObject({
-      code: '23514',
-      constraint: 'IntegrationSyncRun_adapter_version_matches_connection_check',
-    });
-    await expect(
-      client.query(
-        `INSERT INTO "IntegrationExternalRecord"
-          ("id", "tenantId", "branchId", "connectionId", "entityType", "externalId", "operation", "payload", "checksum")
-         VALUES ($1, $2, $3, $4, 'PRODUCT', 'invalid-delete', 'DELETE', '{}'::jsonb, 'invalid-delete-checksum')`,
-        [randomUUID(), tenantId, branchId, connectionId],
-      ),
-    ).rejects.toMatchObject({
-      code: '23514',
-      constraint: 'IntegrationExternalRecord_delete_timestamp_check',
-    });
-  });
-
-  it('archives an explicit DELETE only when it is the authoritative winner', async () => {
-    const product = await prisma.product.create({
-      data: {
-        tenantId,
-        branchId,
-        name: 'Produto com ciclo externo',
-        priceCents: 1_000,
-      },
-    });
-    const externalId = 'explicit-delete-product';
-    await prisma.integrationMapping.create({
-      data: {
-        tenantId,
-        branchId,
-        connectionId,
-        externalEntityType: IntegrationEntityType.PRODUCT,
-        externalId,
-        localEntityType: 'Product',
-        localEntityId: product.id,
-      },
-    });
-    await prisma.integrationExternalRecord.createMany({
-      data: [
-        {
-          tenantId,
-          branchId,
-          connectionId,
-          sourceStream: 'products',
-          entityType: IntegrationEntityType.PRODUCT,
           externalId,
-          operation: IntegrationRecordOperation.UPSERT,
-          payload: { name: 'Produto vigente' },
-          checksum: 'winner-upsert',
-          sourceUpdatedAt: new Date('2026-07-14T12:02:00.000Z'),
-          committedAt: new Date('2026-07-14T12:02:01.000Z'),
-        },
-        {
+        }),
+      ).resolves.toBe(0);
+      await expect(
+        prisma.integrationMapping.findFirstOrThrow({
+          where: { connectionId, externalId },
+        }),
+      ).resolves.toMatchObject({ archivedAt: null, archiveReason: null });
+
+      await prisma.integrationExternalRecord.create({
+        data: {
           tenantId,
           branchId,
           connectionId,
@@ -1054,59 +1166,29 @@ describe('integration replay and reconciliation gate', () => {
           externalId,
           operation: IntegrationRecordOperation.DELETE,
           payload: { reason: 'provider_deleted' },
-          checksum: 'older-delete',
-          sourceUpdatedAt: new Date('2026-07-14T12:01:00.000Z'),
-          committedAt: new Date('2026-07-14T12:03:00.000Z'),
+          checksum: 'newer-delete',
+          sourceUpdatedAt: new Date('2026-07-14T12:02:00.000Z'),
+          committedAt: new Date('2026-07-14T12:04:00.000Z'),
         },
-      ],
-    });
-
-    await expect(
-      archiveWinningDeletes(prisma, {
-        tenantId,
-        branchId,
-        connectionId,
-        externalId,
-      }),
-    ).resolves.toBe(0);
-    await expect(
-      prisma.integrationMapping.findFirstOrThrow({
-        where: { connectionId, externalId },
-      }),
-    ).resolves.toMatchObject({ archivedAt: null, archiveReason: null });
-
-    await prisma.integrationExternalRecord.create({
-      data: {
-        tenantId,
-        branchId,
-        connectionId,
-        sourceStream: 'products',
-        entityType: IntegrationEntityType.PRODUCT,
-        externalId,
-        operation: IntegrationRecordOperation.DELETE,
-        payload: { reason: 'provider_deleted' },
-        checksum: 'newer-delete',
-        sourceUpdatedAt: new Date('2026-07-14T12:02:00.000Z'),
-        committedAt: new Date('2026-07-14T12:04:00.000Z'),
-      },
-    });
-    await expect(
-      archiveWinningDeletes(prisma, {
-        tenantId,
-        branchId,
-        connectionId,
-        externalId,
-      }),
-    ).resolves.toBe(1);
-    await expect(
-      prisma.integrationMapping.findFirstOrThrow({
-        where: { connectionId, externalId },
-      }),
-    ).resolves.toMatchObject({
-      archivedAt: new Date('2026-07-14T12:04:00.000Z'),
-      archiveReason: 'source_delete',
-    });
-  });
+      });
+      await expect(
+        archiveWinningDeletes(prisma, {
+          tenantId,
+          branchId,
+          connectionId,
+          externalId,
+        }),
+      ).resolves.toBe(1);
+      await expect(
+        prisma.integrationMapping.findFirstOrThrow({
+          where: { connectionId, externalId },
+        }),
+      ).resolves.toMatchObject({
+        archivedAt: new Date('2026-07-14T12:04:00.000Z'),
+        archiveReason: 'source_delete',
+      });
+    },
+  );
 
   function seedExternalRecord(input: {
     entityType: IntegrationEntityType;
@@ -1164,6 +1246,28 @@ describe('integration replay and reconciliation gate', () => {
         finishedAt: new Date('2026-07-14T11:00:00.000Z'),
       },
     });
+  }
+
+  async function processPendingAsScheduler(service: IntegrationSyncService) {
+    resetSystemScopeAudits();
+    const result = await fixture.tenantContext.runWithSystemScope(
+      {
+        name: 'background-job-execution',
+        owner: 'BackgroundJobProcessor.process',
+        subject: 'integration.sync',
+        reason:
+          'Executar o scheduler global de sincronizacao no gate PostgreSQL',
+      },
+      () => service.processPending(1),
+    );
+    expect(readSystemScopeAudits()).toContainEqual({
+      name: 'background-job-execution',
+      owner: 'BackgroundJobProcessor.process',
+      subject: 'integration.sync',
+      reason: 'Executar o scheduler global de sincronizacao no gate PostgreSQL',
+      count: 1,
+    });
+    return result;
   }
 });
 

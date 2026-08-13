@@ -6,6 +6,11 @@ import {
 } from './demand-intel';
 
 const NOW = new Date('2026-07-04T20:00:00Z');
+const REGION = {
+  locale: 'pt-BR',
+  currency: 'BRL',
+  timeZone: 'America/Sao_Paulo',
+};
 
 function ing(
   over: Partial<IngredientInput> & { ingredientId: string },
@@ -90,12 +95,27 @@ describe('demand-intel (núcleo puro)', () => {
       30,
       NOW,
     );
-    const ev = stockEvidence(f, 3);
+    const ev = stockEvidence(f, REGION, 3);
     expect(ev.length).toBe(1);
     expect(ev[0].ref).toBe('stock:carne');
     expect(ev[0].severity).toBe('critical');
     expect(ev[0].summary).toContain('Sugestão: comprar');
     expect(stockSummary(f)).toContain('ruptura');
+  });
+
+  it('formata a compra sugerida pela moeda da filial', () => {
+    const f = assessStock(
+      [ing({ ingredientId: 'flour', currentStock: 1, consumedInWindow: 60 })],
+      30,
+      NOW,
+    );
+    const ev = stockEvidence(f, {
+      ...REGION,
+      locale: 'en-US',
+      currency: 'USD',
+    });
+    expect(ev[0]?.summary).toContain('$');
+    expect(ev[0]?.summary).not.toContain('R$');
   });
 
   it('ordena por urgência (ruptura antes de watch)', () => {

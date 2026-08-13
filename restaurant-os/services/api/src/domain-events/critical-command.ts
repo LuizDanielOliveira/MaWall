@@ -3,6 +3,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
+import { effectiveActorId } from '../auth/effective-actor';
 import { requireIdempotencyKey } from './idempotency-key';
 import {
   IdempotencyService,
@@ -16,6 +17,15 @@ type CriticalCommandOptions<TResult> = {
   resourceType?: string;
   resourceId?: string;
   unorderedArrayPaths?: readonly string[];
+  /**
+   * Recibos publicos podem conter credenciais bearer reconstruiveis (por
+   * exemplo, o token de acompanhamento). O kernel persiste somente a forma
+   * reduzida e usa este codec para remontar a resposta no primeiro retorno e
+   * em todo replay, sem gravar o segredo no JSON do journal.
+   */
+  receiptVersion?: number;
+  serializeResult?: (result: TResult) => unknown;
+  replayResult?: (stored: unknown) => TResult | Promise<TResult>;
   handler: (
     command: TransactionalIdempotencyCommandContext,
   ) => Promise<TResult>;
@@ -42,13 +52,16 @@ export function runCriticalBranchCommand<TResult>(
   return idempotency.runTransactional({
     tenantId: user.tenantId,
     branchId: user.branchId,
-    actorId: user.sub,
+    actorId: effectiveActorId(user),
     scope: options.scope,
     key: requireIdempotencyKey(options.key),
     request: options.request,
     resourceType: options.resourceType,
     resourceId: options.resourceId,
     unorderedArrayPaths: options.unorderedArrayPaths,
+    receiptVersion: options.receiptVersion,
+    serializeResult: options.serializeResult,
+    replayResult: options.replayResult,
     handler: options.handler,
   });
 }
@@ -70,6 +83,9 @@ export function runCriticalPublicCommand<TResult>(
     resourceType: options.resourceType,
     resourceId: options.resourceId,
     unorderedArrayPaths: options.unorderedArrayPaths,
+    receiptVersion: options.receiptVersion,
+    serializeResult: options.serializeResult,
+    replayResult: options.replayResult,
     handler: options.handler,
   });
 }

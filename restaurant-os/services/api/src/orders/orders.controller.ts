@@ -37,6 +37,7 @@ import { OrdersService } from './orders.service';
 import { OrderStateQueryService } from './order-state.query';
 import { DirectOrderService } from './direct-order.service';
 import { OrderChannel } from '@prisma/client';
+import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.decorator';
 
 const ORDER_IDEMPOTENCY = {
   createDirect: {
@@ -214,6 +215,7 @@ export class OrdersController {
   }
 
   @RequirePermissions('order.create')
+  @RateLimitFailClosed()
   @RequireIdempotency(ORDER_IDEMPOTENCY.createDirect)
   @Post('direct')
   createDirect(
@@ -247,6 +249,7 @@ export class OrdersController {
   }
 
   @RequirePermissions('order.create')
+  @RateLimitFailClosed()
   @RequireIdempotency(ORDER_IDEMPOTENCY.create)
   @Post()
   create(
@@ -264,6 +267,7 @@ export class OrdersController {
   }
 
   @RequirePermissions('order.item.add')
+  @RateLimitFailClosed()
   @RequireIdempotency(ORDER_IDEMPOTENCY.addItem)
   @Post(':id/items')
   addItem(
@@ -283,6 +287,7 @@ export class OrdersController {
   }
 
   @RequirePermissions('order.item.add')
+  @RateLimitFailClosed()
   @RequireIdempotency(ORDER_IDEMPOTENCY.updateItem)
   @Patch(':id/items/:itemId')
   updateItem(
@@ -303,6 +308,7 @@ export class OrdersController {
   }
 
   @RequirePermissions('order.item.cancel')
+  @RateLimitFailClosed()
   @RequireIdempotency(ORDER_IDEMPOTENCY.cancelItem)
   @Patch(':id/items/:itemId/cancel')
   cancelItem(
@@ -323,6 +329,7 @@ export class OrdersController {
   }
 
   @RequirePermissions('order.send_to_kitchen')
+  @RateLimitFailClosed()
   @RequireIdempotency(ORDER_IDEMPOTENCY.send)
   @Patch(':id/send')
   send(
@@ -342,6 +349,7 @@ export class OrdersController {
   }
 
   @RequirePermissions('order.item.cancel')
+  @RateLimitFailClosed()
   @RequireIdempotency(ORDER_IDEMPOTENCY.cancel)
   @Patch(':id/cancel')
   cancel(

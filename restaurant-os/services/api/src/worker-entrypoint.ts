@@ -12,6 +12,7 @@ import {
 } from './telemetry/graceful-shutdown';
 import { startTelemetry, type TelemetryHandle } from './telemetry/telemetry';
 import { configureWorkerEnvironment } from './worker-environment';
+import { assertTenantGuardEntrypoint } from './config/tenant-guard-entrypoint';
 
 type WorkerApplication = { close(): Promise<void> };
 type WorkerModule = { bootstrapWorker(): Promise<WorkerApplication> };
@@ -37,6 +38,10 @@ export async function startWorker(
 ) {
   // Configura role e service.name antes de carregar Nest, Prisma ou pg.
   configureWorkerEnvironment(environment);
+  assertTenantGuardEntrypoint(
+    environment,
+    environment.KAFKA_CONSUMER_ENABLED === 'true' ? 'consumer' : 'worker',
+  );
   const startTracing = dependencies.startTracing ?? startTelemetry;
   const loadWorker =
     dependencies.loadWorker ?? (() => import('./worker-bootstrap.js'));

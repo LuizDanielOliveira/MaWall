@@ -13,6 +13,11 @@ function adapter(id: 'openai' | 'anthropic', enabled: boolean) {
   return {
     id,
     enabled,
+    capabilities: {
+      toolUse: true,
+      structuredOutput: id === 'openai',
+      cancellation: true,
+    },
     modelFor: jest.fn(() => `${id}-model`),
     createResponse: jest.fn(),
   };

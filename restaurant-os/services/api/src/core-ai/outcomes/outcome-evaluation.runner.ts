@@ -9,6 +9,9 @@ import {
 } from './outcome.service';
 
 export type OutcomeEvaluationCycleResult = OutcomeEvaluationResult & {
+  expiredRecommendations: number;
+  expiryFailures: number;
+  expiryFailed: boolean;
   recoveredExecutions: number;
   recoveryFailures: number;
   recoveryFailed: boolean;
@@ -43,32 +46,54 @@ export class OutcomeEvaluationRunner {
   ): Promise<OutcomeEvaluationCycleResult> {
     options.execution?.signal.throwIfAborted();
     // Os subciclos sao independentes. Promise.resolve().then(...) tambem
-    // protege contra uma implementacao/moc que lance de forma sincrona: ambos
+    // protege contra uma implementacao/moc que lance de forma sincrona: todos
     // ficam agendados antes de qualquer falha ser observada.
-    const [evaluationAttempt, recoveryAttempt] = await Promise.allSettled([
-      Promise.resolve().then(() =>
-        this.outcomes.evaluatePending(
-          scheduledAt,
-          options.execution
-            ? {
-                // O runner agrega falhas e aplica o modo estrito somente depois
-                // de tentar a recuperacao, evitando starvation de execucoes orfas.
-                throwOnFailure: false,
-                execution: options.execution,
-              }
-            : { throwOnFailure: false },
+    const [evaluationAttempt, expiryAttempt, recoveryAttempt] =
+      await Promise.allSettled([
+        Promise.resolve().then(() =>
+          this.outcomes.evaluatePending(
+            scheduledAt,
+            options.execution
+              ? {
+                  // O runner agrega falhas e aplica o modo estrito somente depois
+                  // de tentar a recuperacao, evitando starvation de execucoes orfas.
+                  throwOnFailure: false,
+                  execution: options.execution,
+                }
+              : { throwOnFailure: false },
+          ),
         ),
-      ),
-      Promise.resolve().then(() =>
-        options.execution
-          ? this.actions.recoverStaleExecutions(scheduledAt, options.execution)
-          : this.actions.recoverStaleExecutions(scheduledAt),
-      ),
-    ]);
+        Promise.resolve().then(() =>
+          options.execution
+            ? this.actions.expireDueRecommendations(
+                scheduledAt,
+                options.execution,
+              )
+            : this.actions.expireDueRecommendations(scheduledAt),
+        ),
+        Promise.resolve().then(() =>
+          options.execution
+            ? this.actions.recoverStaleExecutions(
+                scheduledAt,
+                options.execution,
+              )
+            : this.actions.recoverStaleExecutions(scheduledAt),
+        ),
+      ]);
     options.execution?.signal.throwIfAborted();
 
     const evaluation = this.evaluationResult(evaluationAttempt);
+    const expiryResult = this.expiryResult(expiryAttempt);
     const recoveryResult = this.recoveryResult(recoveryAttempt);
+    const expiryFailed = expiryResult.failed > 0;
+    if (expiryFailed) {
+      this.logFailure(
+        'expiry',
+        expiryAttempt.status === 'rejected'
+          ? expiryAttempt.reason
+          : new Error('AI recommendation expiry reported failed items'),
+      );
+    }
     const recoveryFailed = recoveryResult.failed > 0;
     if (recoveryFailed) {
       this.logFailure(
@@ -81,6 +106,9 @@ export class OutcomeEvaluationRunner {
 
     const result: OutcomeEvaluationCycleResult = {
       ...evaluation,
+      expiredRecommendations: expiryResult.expiredRecommendations,
+      expiryFailures: expiryResult.failed,
+      expiryFailed,
       recoveredExecutions: recoveryResult.recoveredExecutions,
       recoveryFailures: recoveryResult.failed,
       recoveryFailed,
@@ -88,11 +116,21 @@ export class OutcomeEvaluationRunner {
 
     if (
       options.throwOnFailure &&
-      (result.failed > 0 || result.recoveryFailed)
+      (result.failed > 0 || result.expiryFailed || result.recoveryFailed)
     ) {
       throw new OutcomeEvaluationCycleError(result);
     }
     return result;
+  }
+
+  private expiryResult(attempt: PromiseSettledResult<number>): {
+    expiredRecommendations: number;
+    failed: number;
+  } {
+    if (attempt.status === 'fulfilled') {
+      return { expiredRecommendations: attempt.value, failed: 0 };
+    }
+    return { expiredRecommendations: 0, failed: 1 };
   }
 
   private recoveryResult(attempt: PromiseSettledResult<number>): {
@@ -126,7 +164,10 @@ export class OutcomeEvaluationRunner {
     };
   }
 
-  private logFailure(stage: 'evaluation' | 'recovery', error: unknown): void {
+  private logFailure(
+    stage: 'evaluation' | 'expiry' | 'recovery',
+    error: unknown,
+  ): void {
     this.logger.error(
       JSON.stringify({
         event: 'sinapse_outcome_cycle_stage_failed',

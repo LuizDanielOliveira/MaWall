@@ -282,6 +282,42 @@ describe('HttpIdempotencyInterceptor', () => {
     expect(next.handle).toHaveBeenCalledTimes(1);
   });
 
+  it('attributes an impersonated HTTP command to the real support actor', async () => {
+    const idempotencyService = {
+      runTransactional: jest.fn(
+        ({ handler }: { handler: () => Promise<unknown> }) => handler(),
+      ),
+    };
+    const interceptor = new HttpIdempotencyInterceptor(
+      idempotencyService as never,
+      reflector({
+        [REQUIRE_IDEMPOTENCY]: {
+          scope: 'bill.discount.apply',
+          receiptVersion: 1,
+          execution: 'http',
+        },
+      }) as never,
+    );
+
+    await firstValueFrom(
+      interceptor.intercept(
+        createContext({
+          user: {
+            sub: 'target-1',
+            act: { sub: 'support-1' },
+            tenantId: 'tenant-1',
+            branchId: 'branch-1',
+          },
+        }),
+        { handle: jest.fn().mockReturnValue(of({ ok: true })) } as never,
+      ),
+    );
+
+    expect(idempotencyService.runTransactional).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: 'support-1' }),
+    );
+  });
+
   it('fails closed when an HTTP-owned policy has no authenticated tenant context', () => {
     const idempotencyService = { runTransactional: jest.fn() };
     const interceptor = new HttpIdempotencyInterceptor(

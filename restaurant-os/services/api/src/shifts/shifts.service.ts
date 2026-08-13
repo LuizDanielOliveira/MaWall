@@ -12,10 +12,12 @@ import {
   Prisma,
   ShiftStatus,
 } from '@prisma/client';
+import { formatDateTime } from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { readBranchRegionalization } from '../settings/branch-regionalization';
 import { CloseShiftDto, OpenShiftDto } from './dto/shift.dto';
 
 @Injectable()
@@ -58,14 +60,20 @@ export class ShiftsService {
 
   async open(user: JwtPayload, dto: OpenShiftDto) {
     const branchId = this.getBranchId(user);
-    const existing = await this.prisma.shift.findFirst({
-      where: {
+    const [existing, regionalization] = await Promise.all([
+      this.prisma.shift.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          status: ShiftStatus.OPEN,
+        },
+        select: { id: true },
+      }),
+      readBranchRegionalization(this.prisma, {
         tenantId: user.tenantId,
         branchId,
-        status: ShiftStatus.OPEN,
-      },
-      select: { id: true },
-    });
+      }),
+    ]);
     if (existing) {
       throw new ConflictException('Já existe um turno aberto nesta filial.');
     }
@@ -77,7 +85,9 @@ export class ShiftsService {
           data: {
             tenantId: user.tenantId,
             branchId,
-            name: this.normalizeText(dto.name) ?? this.defaultShiftName(),
+            name:
+              this.normalizeText(dto.name) ??
+              this.defaultShiftName(regionalization),
             status: ShiftStatus.OPEN,
             openedBy: user.sub,
             note: this.normalizeText(dto.note),
@@ -281,8 +291,13 @@ export class ShiftsService {
     return shift;
   }
 
-  private defaultShiftName() {
-    return `Turno ${new Date().toLocaleDateString('pt-BR')}`;
+  private defaultShiftName(regionalization: {
+    locale: string;
+    timeZone: string;
+  }) {
+    return `Turno ${formatDateTime(new Date(), regionalization, {
+      dateStyle: 'short',
+    })}`;
   }
 
   private normalizeText(value?: string | null) {

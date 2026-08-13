@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import { SignupAttemptStatus } from '@prisma/client';
 import request from 'supertest';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { MailService } from '../mail/mail.service';
 import { TenantsService } from '../tenants/tenants.service';
 import { SelfSignupController } from './self-signup.controller';
@@ -81,15 +82,28 @@ describe('POST /public/v1/signup — isca atravessa o ValidationPipe real', () =
       findUnique: jest.fn(),
       update: jest.fn().mockResolvedValue(undefined),
     },
+    branch: {
+      // MONEY-01: o convite resolve locale/fuso na primeira filial do tenant.
+      findFirst: jest.fn().mockResolvedValue({
+        locale: 'pt-BR',
+        timezone: 'America/Sao_Paulo',
+      }),
+    },
   };
   const provision = jest.fn();
   const mailSend = jest.fn();
 
   function configWith(flag: string | undefined): ConfigService {
     return {
-      get: jest.fn((key: string, fallback?: unknown) =>
-        key === 'SELF_SIGNUP_ENABLED' ? (flag ?? fallback) : fallback,
-      ),
+      get: jest.fn((key: string, fallback?: unknown) => {
+        if (
+          key === 'SELF_SERVICE_ONBOARDING' ||
+          key === 'SELF_SIGNUP_ENABLED'
+        ) {
+          return flag ?? fallback;
+        }
+        return fallback;
+      }),
     } as unknown as ConfigService;
   }
 
@@ -101,6 +115,7 @@ describe('POST /public/v1/signup — isca atravessa o ValidationPipe real', () =
         SelfSignupGuard,
         { provide: ConfigService, useValue: configWith(flag) },
         { provide: PrismaService, useValue: prisma },
+        TenantContextService,
         { provide: TenantsService, useValue: { provision } },
         { provide: MailService, useValue: { send: mailSend } },
       ],

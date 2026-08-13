@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { IntegrationConnectionStatus } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { webhookSecretScope } from '../webhooks/webhook-delivery.service';
 import {
   SecretResolverService,
@@ -66,6 +67,8 @@ export interface RewrapTargetReport {
 
 export interface RewrapRunReport {
   executed: boolean;
+  /** null = todos os tenants; UUID = somente a fatia informada. */
+  tenantFilter: string | null;
   currentKeyVersion: number;
   previousKeyVersion: number | null;
   tenantsScanned: number;
@@ -113,8 +116,17 @@ const DEFAULT_BATCH_SIZE = 100;
  * CLI roda uma segunda passada sem filtro quando `--tenant` esta presente).
  */
 export function drainGateFailure(
-  report: Pick<RewrapRunReport, 'previousKeyDrained' | 'previousKeyVersion'>,
+  report: Pick<
+    RewrapRunReport,
+    'tenantFilter' | 'previousKeyDrained' | 'previousKeyVersion'
+  >,
 ): string | null {
+  if (report.tenantFilter !== null) {
+    return (
+      'Gate de drenagem exige relatorio GLOBAL sobre TODOS os tenants: ' +
+      'uma fatia filtrada por tenant nao autoriza revogar o env global.'
+    );
+  }
   if (report.previousKeyVersion === null) {
     return (
       'Gate de drenagem exige SECRETS_MASTER_KEY_PREVIOUS(_VERSION) no ambiente: ' +
@@ -177,6 +189,7 @@ export class SecretRewrapService {
     private readonly prisma: PrismaService,
     private readonly secrets: SecretResolverService,
     private readonly audit: AuditLogService,
+    private readonly tenantContext: TenantContextService,
   ) {}
 
   async run(input: RewrapRunInput): Promise<RewrapRunReport> {
@@ -201,64 +214,69 @@ export class SecretRewrapService {
       REWRAP_TARGETS.map((target) => [target, new TargetStats()]),
     );
 
-    const tenants = await this.prisma.tenant.findMany({
-      where: input.tenantId ? { id: input.tenantId } : undefined,
-      select: { id: true },
-      orderBy: { id: 'asc' },
-    });
+    const tenantIds = await this.listTenantIds(input.tenantId);
 
-    for (const tenant of tenants) {
-      const tenantRewrapped = new Map<RewrapTarget, number>();
-      let tenantDeferred = 0;
+    for (const tenantId of tenantIds) {
+      await this.tenantContext.runWithTenant(tenantId, async () => {
+        const tenantRewrapped = new Map<RewrapTarget, number>();
+        let tenantDeferred = 0;
 
-      const connectionResult = await this.processConnections(
-        tenant.id,
-        input.execute,
-        batchSize,
-        stats,
-      );
-      tenantDeferred += connectionResult.deferred;
-      for (const [target, count] of connectionResult.rewrapped) {
-        tenantRewrapped.set(target, (tenantRewrapped.get(target) ?? 0) + count);
-      }
+        const connectionResult = await this.processConnections(
+          tenantId,
+          input.execute,
+          batchSize,
+          stats,
+        );
+        tenantDeferred += connectionResult.deferred;
+        for (const [target, count] of connectionResult.rewrapped) {
+          tenantRewrapped.set(
+            target,
+            (tenantRewrapped.get(target) ?? 0) + count,
+          );
+        }
 
-      const endpointResult = await this.processEndpoints(
-        tenant.id,
-        input.execute,
-        batchSize,
-        stats,
-      );
-      for (const [target, count] of endpointResult.rewrapped) {
-        tenantRewrapped.set(target, (tenantRewrapped.get(target) ?? 0) + count);
-      }
+        const endpointResult = await this.processEndpoints(
+          tenantId,
+          input.execute,
+          batchSize,
+          stats,
+        );
+        for (const [target, count] of endpointResult.rewrapped) {
+          tenantRewrapped.set(
+            target,
+            (tenantRewrapped.get(target) ?? 0) + count,
+          );
+        }
 
-      const totalRewrapped = [...tenantRewrapped.values()].reduce(
-        (sum, count) => sum + count,
-        0,
-      );
-      if (input.execute && totalRewrapped > 0) {
-        // Trilha de acesso privilegiado: o rewrap abriu segredos deste tenant
-        // em memoria. Registra contagens e versoes — nunca valores nem refs.
-        await this.audit.create({
-          tenantId: tenant.id,
-          action: 'secret.rewrapped',
-          entity: 'SecretRef',
-          metadata: {
-            requestedBy: input.requestedBy,
-            fromVersion: previousVersion,
-            toVersion: currentVersion,
-            rewrapped: Object.fromEntries(tenantRewrapped),
-            deferredBusy: tenantDeferred,
-          },
-        });
-      }
+        const totalRewrapped = [...tenantRewrapped.values()].reduce(
+          (sum, count) => sum + count,
+          0,
+        );
+        if (input.execute && totalRewrapped > 0) {
+          // Trilha de acesso privilegiado: o rewrap abriu segredos deste tenant
+          // em memoria. Registra contagens e versoes — nunca valores nem refs.
+          await this.audit.create({
+            tenantId,
+            action: 'secret.rewrapped',
+            entity: 'SecretRef',
+            metadata: {
+              requestedBy: input.requestedBy,
+              fromVersion: previousVersion,
+              toVersion: currentVersion,
+              rewrapped: Object.fromEntries(tenantRewrapped),
+              deferredBusy: tenantDeferred,
+            },
+          });
+        }
+      });
     }
 
     const report = this.buildReport(
       input.execute,
+      input.tenantId ?? null,
       currentVersion,
       previousVersion,
-      tenants.length,
+      tenantIds.length,
       stats,
     );
     this.logger.log(
@@ -266,6 +284,41 @@ export class SecretRewrapService {
         `${report.totals.deferredBusy} adiada(s), drained=${report.previousKeyDrained}`,
     );
     return report;
+  }
+
+  /**
+   * Descobre apenas identificadores-raiz. Uma execução filtrada já conhece o
+   * tenant do operador e valida sua existência dentro desse TenantScope. A
+   * execução global usa a capability mínima abaixo somente durante o SELECT;
+   * todas as leituras, escritas e auditorias posteriores entram novamente em
+   * TenantScope, um tenant por vez.
+   */
+  private async listTenantIds(
+    requestedTenantId: string | null | undefined,
+  ): Promise<string[]> {
+    if (requestedTenantId) {
+      return this.tenantContext.runWithTenant(requestedTenantId, async () => {
+        const tenants = await this.prisma.tenant.findMany({
+          where: { id: requestedTenantId },
+          select: { id: true },
+        });
+        return tenants.map(({ id }) => id);
+      });
+    }
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'secret-rewrap-discovery',
+        owner: 'SecretRewrapService.listTenantIds',
+        reason: 'Listar IDs raiz para particionar o rewrap por TenantScope',
+      },
+      async () => {
+        const tenants = await this.prisma.tenant.findMany({
+          select: { id: true },
+          orderBy: { id: 'asc' },
+        });
+        return tenants.map(({ id }) => id);
+      },
+    );
   }
 
   private classify(ref: string): RefClassification {
@@ -654,6 +707,7 @@ export class SecretRewrapService {
 
   private buildReport(
     executed: boolean,
+    tenantFilter: string | null,
     currentVersion: number,
     previousVersion: number | null,
     tenantsScanned: number,
@@ -706,6 +760,7 @@ export class SecretRewrapService {
         : (totals.byVersionAfter[previousKey] ?? 0) === 0;
     return {
       executed,
+      tenantFilter,
       currentKeyVersion: currentVersion,
       previousKeyVersion: previousVersion,
       tenantsScanned,

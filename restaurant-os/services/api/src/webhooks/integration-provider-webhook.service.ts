@@ -2,7 +2,10 @@ import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
+  NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -14,6 +17,8 @@ import { LIVE_CONNECTION_STATUSES } from '../integrations/integration-kill-switc
 import { IntegrationSyncService } from '../integrations/integration-sync.service';
 import { verifyProviderWebhookPayloadSignature } from '../partner-api/partner-api.crypto';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import { TenantContextService } from '../database/tenant-context.service';
 
 @Injectable()
 export class IntegrationProviderWebhookService {
@@ -23,6 +28,8 @@ export class IntegrationProviderWebhookService {
     private readonly secrets: SecretResolverService,
     private readonly sync: IntegrationSyncService,
     private readonly audit: AuditLogService,
+    @Optional()
+    private readonly tenantContext: TenantContextService = new TenantContextService(),
   ) {}
 
   async receive(input: {
@@ -36,10 +43,21 @@ export class IntegrationProviderWebhookService {
     body: unknown;
   }) {
     this.assertEnabled();
-    const connection = await this.resolveConnectionForSignature(
-      input.provider,
-      input.publicId,
-    );
+    let connection: Awaited<
+      ReturnType<
+        IntegrationProviderWebhookService['resolveConnectionForSignature']
+      >
+    >;
+    try {
+      connection = await this.resolveConnectionForSignature(
+        input.provider,
+        input.publicId,
+      );
+    } catch {
+      // Sem conseguir consultar a conexao, nenhum receipt foi provado. O
+      // provedor precisa reenviar; 202/201 ou 401 esconderiam a indisponibilidade.
+      throw ingestionUnavailable();
+    }
     // A mesma resposta cobre conexão inexistente, versão obsoleta e assinatura inválida.
     if (
       !connection ||
@@ -79,20 +97,38 @@ export class IntegrationProviderWebhookService {
     if (!valid) throw invalidSignature();
 
     try {
-      return await this.sync.receiveWebhook({
-        tenantId: connection.tenantId,
-        branchId: connection.branchId,
-        publicId: input.publicId,
-        providerEventId: input.providerEventId,
-        headers: input.headers,
-        body: input.body,
-        verifiedAdapterVersion: connection.adapterVersion,
-        verifiedExecutionRevision: connection.executionRevision,
-        verifiedWebhookSecretRevision: connection.webhookSecretRevision,
-      });
+      const result = await this.tenantContext.runWithTenantScope(
+        {
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          source: 'provider-webhook',
+        },
+        () =>
+          this.sync.receiveWebhook({
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            publicId: input.publicId,
+            providerEventId: input.providerEventId,
+            headers: input.headers,
+            body: input.body,
+            verifiedAdapterVersion: connection.adapterVersion,
+            verifiedExecutionRevision: connection.executionRevision,
+            verifiedWebhookSecretRevision: connection.webhookSecretRevision,
+          }),
+      );
+      // Um receipt PROCESSING tem apenas hash+lease, nao o payload necessario
+      // para recuperar de um crash. A redelivery aguarda o owner concluir ou o
+      // lease expirar; somente PROCESSED pode receber o ACK definitivo.
+      if (isReceiptInFlight(result)) throw ingestionUnavailable();
+      return result;
     } catch (error) {
       if (isRevisionFence(error)) throw invalidSignature();
-      throw error;
+      if (error instanceof HttpException && error.getStatus() < 500) {
+        throw error;
+      }
+      // Timeout/erro de banco ou falha interna antes do commit precisam ser
+      // retryable para o provedor. Nao expomos o erro cru na porta publica.
+      throw ingestionUnavailable();
     }
   }
 
@@ -112,30 +148,39 @@ export class IntegrationProviderWebhookService {
    * qual dos dois e.
    */
   resolveConnectionForSignature(provider: string, publicId: string) {
-    return this.prisma.integrationConnection.findFirst({
-      where: {
-        publicId,
-        provider,
-        // A definicao de "viva" e a do kill switch — a MESMA que o drain e a
-        // materializacao consultam. Um webhook aceito aqui com um status que o
-        // resto do kernel considera morto seria uma porta com regra propria.
-        status: { in: [...LIVE_CONNECTION_STATUSES] },
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'integration-webhook-lookup',
+        owner:
+          'IntegrationProviderWebhookService.resolveConnectionForSignature',
+        reason: 'Resolver somente o tenant dono do callback de integracao',
       },
-      select: {
-        id: true,
-        tenantId: true,
-        branchId: true,
-        provider: true,
-        mode: true,
-        adapterVersion: true,
-        executionRevision: true,
-        secretRef: true,
-        config: true,
-        webhookSecretRef: true,
-        webhookSignatureVersion: true,
-        webhookSecretRevision: true,
-      },
-    });
+      () =>
+        this.prisma.integrationConnection.findFirst({
+          where: {
+            publicId,
+            provider,
+            // A definicao de "viva" e a do kill switch — a MESMA que o drain e a
+            // materializacao consultam. Um webhook aceito aqui com um status que o
+            // resto do kernel considera morto seria uma porta com regra propria.
+            status: { in: [...LIVE_CONNECTION_STATUSES] },
+          },
+          select: {
+            id: true,
+            tenantId: true,
+            branchId: true,
+            provider: true,
+            mode: true,
+            adapterVersion: true,
+            executionRevision: true,
+            secretRef: true,
+            config: true,
+            webhookSecretRef: true,
+            webhookSignatureVersion: true,
+            webhookSecretRevision: true,
+          },
+        }),
+    );
   }
 
   async rotateSecret(user: JwtPayload, publicId: string) {
@@ -200,8 +245,16 @@ export class IntegrationProviderWebhookService {
   }
 
   private assertEnabled() {
-    if (this.config.get<string>('WEBHOOKS_ENABLED', 'false') !== 'true') {
-      throw new ServiceUnavailableException('Webhooks não habilitados');
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config.get(key),
+    );
+    if (
+      !release.INTEGRATION_WRITES_ENABLED ||
+      this.config.get<string>('WEBHOOKS_ENABLED', 'false') !== 'true'
+    ) {
+      // Webhook condicional desligado nao confirma que a superficie existe.
+      // A recusa acontece antes de resolver conexao, segredo ou parser.
+      throw new NotFoundException('Recurso indisponivel');
     }
   }
 }
@@ -217,4 +270,19 @@ function isRevisionFence(error: unknown) {
 
 function invalidSignature() {
   return new UnauthorizedException('Assinatura de webhook inválida');
+}
+
+function isReceiptInFlight(value: unknown): boolean {
+  return Boolean(
+    value &&
+    typeof value === 'object' &&
+    'inFlight' in value &&
+    (value as { inFlight?: unknown }).inFlight === true,
+  );
+}
+
+function ingestionUnavailable() {
+  return new ServiceUnavailableException(
+    'Evento nao pode ser confirmado de forma duravel agora.',
+  );
 }

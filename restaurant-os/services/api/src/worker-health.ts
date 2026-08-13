@@ -45,75 +45,88 @@ export async function startWorkerHealthServer(
   const processRole = resolveComponent(environment);
   const role = resolveFleetRole(environment);
 
-  const server = createServer(async (request, response) => {
-    if (request.method !== 'GET') {
-      response.writeHead(405).end();
-      return;
-    }
-    if (request.url === '/health/live') {
-      json(response, 200, { status: 'live' });
-      return;
-    }
-    if (request.url === '/health/version') {
-      // Esta rota vive FORA do Nest, portanto fora do JwtAuthGuard global e do
-      // contrato de rotas publicas (route-authentication-contract.spec.ts).
-      // Isso NAO e um furo do fail-closed: a politica e a MESMA funcao usada
-      // pelo HealthController da API (observabilityAccessGranted) — em
-      // producao sem METRICS_TOKEN a rota responde 404 como se nao existisse,
-      // porque commit exato em producao diz a um terceiro quais
-      // vulnerabilidades conhecidas se aplicam.
-      if (
-        !observabilityAccessGranted({
-          authorization: request.headers.authorization,
-          configuredToken: environment.METRICS_TOKEN,
-          nodeEnv: environment.NODE_ENV,
-        })
-      ) {
+  const server = createServer((request, response) => {
+    void (async () => {
+      if (request.method !== 'GET') {
+        response.writeHead(405).end();
+        return;
+      }
+      if (request.url === '/health/live') {
+        json(response, 200, { status: 'live' });
+        return;
+      }
+      if (request.url === '/health/version') {
+        // Esta rota vive FORA do Nest, portanto fora do JwtAuthGuard global e do
+        // contrato de rotas publicas (route-authentication-contract.spec.ts).
+        // Isso NAO e um furo do fail-closed: a politica e a MESMA funcao usada
+        // pelo HealthController da API (observabilityAccessGranted) — em
+        // producao sem METRICS_TOKEN a rota responde 404 como se nao existisse,
+        // porque commit exato em producao diz a um terceiro quais
+        // vulnerabilidades conhecidas se aplicam.
+        if (
+          !observabilityAccessGranted({
+            authorization: request.headers.authorization,
+            configuredToken: environment.METRICS_TOKEN,
+            nodeEnv: environment.NODE_ENV,
+          })
+        ) {
+          response.writeHead(404).end();
+          return;
+        }
+        const identity = resolveBuildIdentity(environment);
+        json(response, 200, {
+          service: 'restaurant-os-worker',
+          component: processRole,
+          processRole,
+          role,
+          commit: identity.commit,
+          commitSource: identity.commitSource,
+          builtAt: identity.builtAt,
+          migrationHead: identity.migrationHead,
+          schemaFingerprint: identity.schemaFingerprint,
+          // Sobre o process.env CRU (o worker nao reexpoe o env validado do
+          // Nest aqui): comparavel consigo mesmo entre restarts, que e o que a
+          // deteccao de deriva precisa. A allowlist garante que segredo nao
+          // entra mesmo passando o env inteiro.
+          configFingerprint: computeConfigFingerprint(environment),
+          featureFlags: resolveReleaseCapabilities(environment),
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+      if (request.url !== '/health/ready') {
         response.writeHead(404).end();
         return;
       }
-      const identity = resolveBuildIdentity(environment);
-      json(response, 200, {
-        service: 'restaurant-os-worker',
-        component: processRole,
-        processRole,
-        role,
-        commit: identity.commit,
-        commitSource: identity.commitSource,
-        builtAt: identity.builtAt,
-        migrationHead: identity.migrationHead,
-        schemaFingerprint: identity.schemaFingerprint,
-        // Sobre o process.env CRU (o worker nao reexpoe o env validado do
-        // Nest aqui): comparavel consigo mesmo entre restarts, que e o que a
-        // deteccao de deriva precisa. A allowlist garante que segredo nao
-        // entra mesmo passando o env inteiro.
-        configFingerprint: computeConfigFingerprint(environment),
-        featureFlags: resolveReleaseCapabilities(environment),
-        timestamp: new Date().toISOString(),
-      });
-      return;
-    }
-    if (request.url !== '/health/ready') {
-      response.writeHead(404).end();
-      return;
-    }
 
-    const processReadiness = workerReadiness({
-      kafkaProfile,
-      kafkaState: kafkaConsumer.status().state,
-      realtimeReady: realtime.isReady(),
-      backgroundReady: background.status().ready,
-    });
-    const databaseReady = await probeDatabase(prisma, databaseTimeoutMs);
-    const ready = databaseReady && processReadiness.ready;
-    json(response, ready ? 200 : 503, {
-      status: ready ? 'ready' : 'not-ready',
-      component: processRole,
-      role,
-      checks: {
-        database: databaseReady ? 'up' : 'down',
-        ...processReadiness.checks,
-      },
+      const processReadiness = workerReadiness({
+        kafkaProfile,
+        kafkaState: kafkaConsumer.status().state,
+        realtimeReady: realtime.isReady(),
+        backgroundReady: background.status().ready,
+      });
+      const databaseReady = await probeDatabase(prisma, databaseTimeoutMs);
+      const ready = databaseReady && processReadiness.ready;
+      json(response, ready ? 200 : 503, {
+        status: ready ? 'ready' : 'not-ready',
+        component: processRole,
+        role,
+        checks: {
+          database: databaseReady ? 'up' : 'down',
+          ...processReadiness.checks,
+        },
+      });
+    })().catch(() => {
+      if (response.headersSent) {
+        response.destroy();
+        return;
+      }
+      json(response, 503, {
+        status: 'not-ready',
+        component: processRole,
+        role,
+        checks: { workerHealthHandler: 'down' },
+      });
     });
   });
   await listen(server, port);

@@ -8,6 +8,10 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import {
+  MAX_MONEY_INPUT_CENTS,
+  MAX_PUBLIC_ORDER_CENTS,
+} from '@restaurant-os/money-core';
 
 export class UpdateStorefrontDto {
   @IsOptional()
@@ -40,7 +44,7 @@ export class UpdateStorefrontDto {
   @IsOptional()
   @IsInt()
   @Min(0)
-  @Max(100_000)
+  @Max(MAX_PUBLIC_ORDER_CENTS)
   minOrderCents?: number;
 
   @IsOptional()
@@ -122,14 +126,14 @@ export class UpdateStorefrontDto {
   @IsOptional()
   @IsInt()
   @Min(0)
-  @Max(100_000_000)
+  @Max(MAX_MONEY_INPUT_CENTS)
   hourlyValueCapCents?: number;
 
   /** `1` e nao `0`: ver o bloco acima — zero aqui fecha a loja, nao desliga. */
   @IsOptional()
   @IsInt()
   @Min(1)
-  @Max(10_000_000)
+  @Max(MAX_PUBLIC_ORDER_CENTS)
   maxOrderCents?: number;
 
   @IsOptional()
@@ -147,7 +151,7 @@ export class UpdateStorefrontDto {
   @IsOptional()
   @IsInt()
   @Min(0)
-  @Max(10_000_000)
+  @Max(MAX_PUBLIC_ORDER_CENTS)
   changeHourlyCapCents?: number;
 
   @IsOptional()

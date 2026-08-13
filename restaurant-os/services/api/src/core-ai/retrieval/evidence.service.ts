@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { formatMoney, type Regionalization } from '@restaurant-os/money-core';
 import { PrismaService } from '../../database/prisma.service';
 import { KitchenRankingService } from '../../kitchen/kitchen-ranking.service';
 import type { Evidence } from '../guard/truth-guard';
@@ -10,6 +11,7 @@ import { CrmService } from '../crm/crm.service';
 import { EpisodeService } from '../memory/episode.service';
 import { recallSummary } from '../memory/episode.recall';
 import { ConsolidationService } from '../consolidation/consolidation.service';
+import { readBranchRegionalization } from '../../settings/branch-regionalization';
 
 const WEEKDAY_NAMES = [
   'domingo',
@@ -52,19 +54,21 @@ export class EvidenceService {
     branchId: string,
     now: Date = new Date(),
   ): Promise<RetrievedEvidence> {
-    const [snapshot, breached, ranked, tables] = await Promise.all([
-      this.prisma.operationalMetricSnapshot.findFirst({
-        where: { tenantId, branchId },
-        orderBy: { capturedAt: 'desc' },
-      }),
-      this.prisma.operationalDeadline.findMany({
-        where: { tenantId, branchId, status: 'BREACHED' },
-        orderBy: { breachedAt: 'desc' },
-        take: 10,
-      }),
-      this.ranking.rank(tenantId, branchId, now),
-      this.gatherTables(tenantId, branchId),
-    ]);
+    const [snapshot, breached, ranked, tables, regionalization] =
+      await Promise.all([
+        this.prisma.operationalMetricSnapshot.findFirst({
+          where: { tenantId, branchId },
+          orderBy: { capturedAt: 'desc' },
+        }),
+        this.prisma.operationalDeadline.findMany({
+          where: { tenantId, branchId, status: 'BREACHED' },
+          orderBy: { breachedAt: 'desc' },
+          take: 10,
+        }),
+        this.ranking.rank(tenantId, branchId, now),
+        this.gatherTables(tenantId, branchId),
+        readBranchRegionalization(this.prisma, { tenantId, branchId }),
+      ]);
 
     const evidence: Evidence[] = [];
 
@@ -92,7 +96,9 @@ export class EvidenceService {
       });
     }
 
-    evidence.push(...this.buildTableEvidence(branchId, tables, now));
+    evidence.push(
+      ...this.buildTableEvidence(branchId, tables, now, regionalization),
+    );
     evidence.push(
       ...(await this.buildTemporalEvidence(tenantId, branchId, tables, now)),
     );
@@ -327,8 +333,8 @@ export class EvidenceService {
 
     try {
       const [profile, forecast] = await Promise.all([
-        this.patterns.getProfile(tenantId, branchId, now),
-        this.forecastService.latest(tenantId, branchId, now),
+        this.patterns.peekProfile(tenantId, branchId),
+        this.forecastService.peekLatest(tenantId, branchId),
       ]);
 
       const curve = curveAverage(profile, now.getDay(), now.getHours());
@@ -393,6 +399,7 @@ export class EvidenceService {
     branchId: string,
     tables: Awaited<ReturnType<EvidenceService['gatherTables']>>,
     now: Date,
+    regionalization: Regionalization,
   ): Evidence[] {
     type TableSignal = { urgency: number; evidence: Evidence };
     const signals: TableSignal[] = [];
@@ -486,7 +493,7 @@ export class EvidenceService {
             kind: 'table_payment',
             summary: `${label} aguardando fechamento há ${formatMinutes(elapsedMin)}${
               remainingCents > 0
-                ? ` — ${formatCents(remainingCents)} a receber`
+                ? ` — ${formatMoney(remainingCents, regionalization)} a receber`
                 : ''
             }`,
           },
@@ -517,8 +524,4 @@ function formatMinutes(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours >= 24) return `mais de ${Math.floor(hours / 24)} dia(s)`;
   return `${hours}h${String(minutes % 60).padStart(2, '0')}`;
-}
-
-function formatCents(cents: number): string {
-  return `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
 }

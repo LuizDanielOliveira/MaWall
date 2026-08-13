@@ -59,6 +59,15 @@ describe('DemandService persistence', () => {
       return Promise.resolve(legacyRow);
     });
     const prisma = {
+      branch: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: branchId,
+          tenantId,
+          locale: 'pt-BR',
+          currency: 'BRL',
+          timezone: 'America/Sao_Paulo',
+        }),
+      },
       ingredient: { findMany: jest.fn().mockResolvedValue([]) },
       recipe: { findMany: jest.fn().mockResolvedValue([]) },
       orderItem: { groupBy: jest.fn().mockResolvedValue([]) },

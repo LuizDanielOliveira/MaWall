@@ -4,10 +4,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, WaitlistStatus } from '@prisma/client';
+import { resolveBranchDateRange } from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { readBranchRegionalization } from '../settings/branch-regionalization';
 import { TableSessionsService } from '../table-sessions/table-sessions.service';
 import {
   CreateWaitlistDto,
@@ -30,21 +32,28 @@ export class WaitlistService {
     query: WaitlistQueryDto = new WaitlistQueryDto(),
   ) {
     const branchId = this.getBranchId(user);
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
     const where: Prisma.WaitlistEntryWhereInput = {
       tenantId: user.tenantId,
       branchId,
-      ...(query.status
-        ? { status: query.status }
-        : { createdAt: { gte: startOfDay } }),
+      ...(query.status ? { status: query.status } : {}),
     };
 
-    if (query.date) {
-      const start = new Date(`${query.date}T00:00:00`);
-      const end = new Date(`${query.date}T23:59:59.999`);
-      if (!Number.isNaN(start.getTime())) {
-        where.createdAt = { gte: start, lte: end };
+    if (query.date || !query.status) {
+      const regionalization = await readBranchRegionalization(this.prisma, {
+        tenantId: user.tenantId,
+        branchId,
+      });
+      try {
+        const range = resolveBranchDateRange({
+          from: query.date,
+          timeZone: regionalization.timeZone,
+        });
+        where.createdAt = {
+          gte: range.startAt,
+          lt: range.endExclusiveAt,
+        };
+      } catch {
+        throw new BadRequestException('Data da fila de espera inválida.');
       }
     }
 

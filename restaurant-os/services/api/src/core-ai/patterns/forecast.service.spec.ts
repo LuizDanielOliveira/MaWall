@@ -264,4 +264,35 @@ describe('ForecastService (slot idempotente)', () => {
     );
     expect(tx.aiForecast.findUnique).toHaveBeenCalledTimes(1);
   });
+
+  it('peekLatest reads without recomputing or writing', async () => {
+    const persisted = buildOccupancyForecast({
+      now: new Date('2026-06-01T12:00:00.000Z'),
+      totalTables: 10,
+      activeSessions: [],
+      reservations: [],
+      profile: null,
+    });
+    const upsert = jest.fn();
+    const findFirst = jest.fn().mockResolvedValue({ prediction: persisted });
+    const service = new ForecastService(
+      { aiForecast: { findFirst, upsert } } as never,
+      { getProfile: jest.fn() } as never,
+    );
+
+    await expect(service.peekLatest('tenant-a', 'branch-a')).resolves.toEqual(
+      persisted,
+    );
+
+    expect(findFirst).toHaveBeenCalledWith({
+      where: {
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        targetType: 'occupancy',
+      },
+      orderBy: { startsAt: 'desc' },
+      select: { prediction: true },
+    });
+    expect(upsert).not.toHaveBeenCalled();
+  });
 });

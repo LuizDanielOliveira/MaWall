@@ -53,6 +53,7 @@ describe('HttpObservabilityInterceptor', () => {
     const request = {
       method: 'GET',
       route: { path: '/orders/:id' },
+      user: { tenantId: 'tenant-secret' },
       header: (name: string) =>
         name === 'x-request-id'
           ? '123e4567-e89b-42d3-a456-426614174000'
@@ -62,7 +63,12 @@ describe('HttpObservabilityInterceptor', () => {
     const requestContext = new RequestContextService();
     const metrics = new MetricsService();
     const config = {
-      get: (_key: string, fallback: string) => fallback,
+      get: (key: string, fallback: string) =>
+        key === 'APP_GIT_SHA'
+          ? 'a'.repeat(40)
+          : key === 'LOG_PSEUDONYM_KEY'
+            ? 'k'.repeat(32)
+            : fallback,
     } as ConfigService;
     const interceptor = new HttpObservabilityInterceptor(
       requestContext,
@@ -104,8 +110,11 @@ describe('HttpObservabilityInterceptor', () => {
         requestId: '123e4567-e89b-42d3-a456-426614174000',
         route: '/orders/:id',
         statusCode: 200,
+        releaseSha: 'a'.repeat(40),
+        tenantRef: expect.stringMatching(/^[0-9a-f]{24}$/),
       }),
     );
+    expect(String(loggedMessage)).not.toContain('tenant-secret');
   });
 
   it('classifica HttpException sem depender do exception filter', async () => {

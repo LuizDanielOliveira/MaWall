@@ -75,6 +75,64 @@ describe('MetricsService', () => {
     expect(output).not.toContain('user_id');
   });
 
+  it('expoe armazenamento, conexoes e pool PostgreSQL com cardinalidade fixa', () => {
+    const now = Date.now();
+    jest.useFakeTimers({ now });
+    try {
+      const metrics = new MetricsService();
+      metrics.observeDatabase({
+        observedAtMs: now,
+        maxSnapshotAgeSeconds: 60,
+        probeReady: true,
+        databaseSizeBytes: 800,
+        storageLimitBytes: 1_000,
+        serverConnectionsUsed: 72,
+        databaseConnectionsUsed: 18,
+        serverConnectionLimit: 100,
+        poolTotal: 10,
+        poolIdle: 2,
+        poolWaiting: 3,
+        poolLimit: 10,
+      });
+
+      const output = metrics.renderPrometheus();
+      expect(output).toContain('restaurant_os_postgres_observability_ready 1');
+      expect(output).toContain(
+        'restaurant_os_postgres_storage_usage_ratio 0.800000',
+      );
+      expect(output).toContain(
+        'restaurant_os_postgres_connections_used{scope="server"} 72',
+      );
+      expect(output).toContain(
+        'restaurant_os_postgres_connections_used{scope="database"} 18',
+      );
+      expect(output).toContain(
+        'restaurant_os_postgres_pool_connections{state="busy"} 8',
+      );
+      expect(output).toContain(
+        'restaurant_os_postgres_pool_waiting_requests 3',
+      );
+      expect(output).not.toMatch(/database_url|postgres:\/\//i);
+
+      jest.setSystemTime(now + 61_000);
+      expect(metrics.renderPrometheus()).toContain(
+        'restaurant_os_postgres_observability_ready 0',
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('emite sentinelas fail-closed antes do primeiro snapshot PostgreSQL', () => {
+    const output = new MetricsService().renderPrometheus();
+    expect(output).toContain('restaurant_os_postgres_observability_ready 0');
+    expect(output).toContain(
+      'restaurant_os_postgres_snapshot_age_seconds -1.000',
+    );
+    expect(output).not.toContain(' NaN');
+    expect(output).not.toContain(' Infinity');
+  });
+
   it('escapa labels no formato de exposição', () => {
     const metrics = new MetricsService();
     metrics.requestStarted();

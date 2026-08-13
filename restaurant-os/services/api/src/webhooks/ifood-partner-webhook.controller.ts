@@ -11,6 +11,7 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
+import { NonCookieMutation } from '../auth/decorators/csrf-transport.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { IfoodPartnerWebhookService } from './ifood-partner-webhook.service';
 
@@ -33,6 +34,7 @@ const IFOOD_HEADER_ALLOWLIST = new Set([
     'ausente, invalida ou conexao desconhecida recebem a mesma recusa 401.',
 )
 @ApiExcludeController()
+@NonCookieMutation('signed-webhook')
 @Controller('webhooks/providers')
 export class IfoodPartnerWebhookController {
   constructor(private readonly webhooks: IfoodPartnerWebhookService) {}
@@ -40,8 +42,8 @@ export class IfoodPartnerWebhookController {
   /**
    * O parceiro espera 202 em ate 5 segundos e nao reenvia por falta de
    * acknowledgment — o 202 tambem e o sinal que mantem a loja marcada como
-   * online. Por isso o handler so autentica e devolve; a ingestao corre
-   * depois, pelo caminho unico de sempre.
+   * online. O handler autentica e espera a ingestao provar o receipt duravel;
+   * timeout/falha antes dessa prova devolve 503 para redelivery, nunca 202.
    */
   @Throttle({ default: { limit: 600, ttl: 60_000 } })
   @SkipHttpIdempotency({

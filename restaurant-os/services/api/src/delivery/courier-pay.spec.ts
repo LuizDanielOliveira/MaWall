@@ -237,6 +237,22 @@ describe('pagamento do entregador', () => {
         ),
       ).toMatchObject({ calculado: true, cents: 1234 });
     });
+
+    it('apresenta a base na moeda e no locale explícitos da filial', () => {
+      const resultado = courierPayForDelivery(
+        config({
+          payModel: CourierPayModel.PERCENT_OF_FEE,
+          payPercentBps: 1250,
+        }),
+        entrega({ deliveryFeeCents: 123_456 }),
+        null,
+        { locale: 'en-US', currency: 'USD' },
+      );
+      expect(resultado).toMatchObject({
+        calculado: true,
+        base: '12.5% de $1,234.56',
+      });
+    });
   });
 
   describe('total do turno', () => {

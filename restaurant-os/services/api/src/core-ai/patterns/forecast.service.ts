@@ -289,6 +289,19 @@ export class ForecastService {
   }
 
   /** Última previsão persistida; recalcula on-demand se velha (>10min). */
+  /** Read-only view for request paths that must never compute or persist. */
+  async peekLatest(
+    tenantId: string,
+    branchId: string,
+  ): Promise<OccupancyForecast | null> {
+    const row = await this.prisma.aiForecast.findFirst({
+      where: { tenantId, branchId, targetType: FORECAST_TARGET },
+      orderBy: { startsAt: 'desc' },
+      select: { prediction: true },
+    });
+    return row ? (row.prediction as unknown as OccupancyForecast) : null;
+  }
+
   async latest(
     tenantId: string,
     branchId: string,

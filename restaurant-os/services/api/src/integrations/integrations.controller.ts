@@ -25,6 +25,10 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
+import {
   isCursorRequest,
   OpaqueCursorCodec,
 } from '../common/pagination/cursor-page';
@@ -43,7 +47,8 @@ interface CreateConnectionBody {
 }
 
 @RequireTransactionalMutations('integration')
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @RequirePermissions('settings.manage')
 @Controller('integrations')
 export class IntegrationsController {

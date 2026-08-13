@@ -10,10 +10,13 @@
  * (fallback = esta função). Zero I/O aqui.
  */
 
+import { formatMoney, type Regionalization } from '@restaurant-os/money-core';
+
 export const DAILY_TITLE = 'daily-summary';
-export const DAILY_VERSION = 1;
+export const DAILY_VERSION = 2;
 
 export interface DailyInputs {
+  regionalization: Regionalization;
   date: string; // YYYY-MM-DD (dia local da filial)
   revenueCents: number;
   bills: number;
@@ -36,6 +39,7 @@ export interface DailyInputs {
 
 export interface DailySummary {
   version: number;
+  regionalization: Regionalization;
   date: string;
   computedAt: string;
   revenue: {
@@ -66,11 +70,6 @@ export interface DailySummary {
   source: 'llm' | 'deterministic';
 }
 
-const money = (cents: number) =>
-  `R$ ${(cents / 100).toLocaleString('pt-BR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 export function assembleDaily(inputs: DailyInputs, now: Date): DailySummary {
@@ -113,6 +112,7 @@ export function assembleDaily(inputs: DailyInputs, now: Date): DailySummary {
 
   return {
     version: DAILY_VERSION,
+    regionalization: inputs.regionalization,
     date: inputs.date,
     computedAt: now.toISOString(),
     revenue: {
@@ -160,14 +160,14 @@ function buildNarrative(
   if (i.revenueCents > 0 || i.bills > 0) {
     const vs =
       vsRefPct !== null
-        ? ` (ticket médio ${money(avgTicketCents)}, ${
+        ? ` (ticket médio ${formatMoney(avgTicketCents, i.regionalization)}, ${
             vsRefPct >= 0 ? `+${vsRefPct}%` : `${vsRefPct}%`
           } vs o normal da casa)`
         : avgTicketCents > 0
-          ? ` (ticket médio ${money(avgTicketCents)})`
+          ? ` (ticket médio ${formatMoney(avgTicketCents, i.regionalization)})`
           : '';
     parts.push(
-      `faturamento de ${money(i.revenueCents)} em ${i.bills} conta${i.bills === 1 ? '' : 's'}${vs}`,
+      `faturamento de ${formatMoney(i.revenueCents, i.regionalization)} em ${i.bills} conta${i.bills === 1 ? '' : 's'}${vs}`,
     );
   }
 
@@ -195,12 +195,12 @@ function buildNarrative(
     aiBits.push(`${pct(i.aiResolutionRate)} resolvidas no mundo real`);
   const cost =
     i.aiCostCents > 0
-      ? ` custando ${money(i.aiCostCents)}${cacheHitRate !== null ? ` (${pct(cacheHitRate)} de cache)` : ''}`
+      ? ` custando ${formatMoney(i.aiCostCents, i.regionalization)}${cacheHitRate !== null ? ` (${pct(cacheHitRate)} de cache)` : ''}`
       : '';
   const aiSentence = aiBits.length
     ? `A Sinapse registrou ${aiBits.join(', ')}${cost}.`
     : i.aiCostCents > 0
-      ? `A IA custou ${money(i.aiCostCents)} no dia.`
+      ? `A IA custou ${formatMoney(i.aiCostCents, i.regionalization)} no dia.`
       : '';
 
   const head = parts.length
@@ -211,7 +211,7 @@ function buildNarrative(
 
 export function dailySummaryText(summary: DailySummary): string {
   // resumo curto p/ AiInsight.summary
-  return `${summary.date}: ${money(summary.revenue.cents)} · ${summary.operation.sessionsClosed} mesas · ${
+  return `${summary.date}: ${formatMoney(summary.revenue.cents, summary.regionalization)} · ${summary.operation.sessionsClosed} mesas · ${
     summary.ai.decisions
   } decisões IA`;
 }

@@ -39,8 +39,51 @@ export type JwtPayload = Record<string, unknown> & {
    * o funcionário do restaurante. Presente apenas em sessões criadas por
    * `AuthService.impersonate`.
    */
-  act?: { sub: string; email: string };
+  act?: { sub: string };
+  /** Sessao access-only de suporte; nunca aparece em login/refresh normais. */
+  sessionKind?: 'SUPPORT';
+  supportSessionId?: string;
+  supportTicketId?: string;
+  supportScope?: 'READ_ONLY';
+  exp?: number;
 };
+
+export type SupportSessionPayload = JwtPayload & {
+  act: { sub: string };
+  sessionKind: 'SUPPORT';
+  supportSessionId: string;
+  supportTicketId: string;
+  supportScope: 'READ_ONLY';
+  exp: number;
+};
+
+export function isSupportSessionPayload(
+  payload: JwtPayload,
+): payload is SupportSessionPayload {
+  return (
+    typeof payload.sub === 'string' &&
+    payload.sub.trim().length > 0 &&
+    typeof payload.tenantId === 'string' &&
+    payload.tenantId.trim().length > 0 &&
+    (payload.branchId === null || typeof payload.branchId === 'string') &&
+    typeof payload.email === 'string' &&
+    payload.email.trim().length > 0 &&
+    typeof payload.authVersion === 'number' &&
+    Number.isInteger(payload.authVersion) &&
+    payload.authVersion > 0 &&
+    payload.sessionKind === 'SUPPORT' &&
+    typeof payload.act?.sub === 'string' &&
+    payload.act.sub.trim().length > 0 &&
+    payload.act.sub !== payload.sub &&
+    typeof payload.supportSessionId === 'string' &&
+    payload.supportSessionId.trim().length > 0 &&
+    typeof payload.supportTicketId === 'string' &&
+    payload.supportTicketId.trim().length > 0 &&
+    payload.supportScope === 'READ_ONLY' &&
+    typeof payload.exp === 'number' &&
+    Number.isSafeInteger(payload.exp)
+  );
+}
 
 export type AuthenticatedRequest = Request & {
   user: JwtPayload;

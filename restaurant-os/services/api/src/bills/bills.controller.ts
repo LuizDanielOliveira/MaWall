@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
@@ -28,6 +29,7 @@ import { ReversePaymentDto } from './dto/reverse-payment.dto';
 import { RequestPaymentDto } from './dto/request-payment.dto';
 import { SplitBillDto } from './dto/split-bill.dto';
 import { BillsService } from './bills.service';
+import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
 
 const PAYMENT_IDEMPOTENCY = {
   register: { scope: 'bill.payment.register' },
@@ -41,6 +43,7 @@ export class BillsController {
   constructor(
     private readonly billsService: BillsService,
     @Optional() private readonly idempotency?: IdempotencyService,
+    @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
   ) {}
 
   @RequirePermissions('bill.view')
@@ -91,11 +94,17 @@ export class BillsController {
 
   @RequirePermissions('bill.discount.apply')
   @Patch(':id/discount')
-  applyDiscount(
+  async applyDiscount(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: ApplyDiscountDto,
   ) {
+    const isHigh =
+      this.financialStepUp?.isHighDiscount(dto.discountCents) ??
+      dto.discountCents >= 5_000;
+    if (isHigh) {
+      await this.requireFinancialPolicy().require(user, 'bill.discount.high');
+    }
     return this.billsService.applyDiscount(user, id, dto);
   }
 
@@ -151,14 +160,19 @@ export class BillsController {
       request: { billId: id, paymentId, ...dto },
       resourceType: 'Bill',
       resourceId: id,
-      handler: () =>
-        this.billsService.reversePayment(
+      handler: async () => {
+        await this.requireFinancialPolicy().require(
+          user,
+          'bill.payment.reverse',
+        );
+        return this.billsService.reversePayment(
           user,
           id,
           paymentId,
           dto,
           idempotencyKey,
-        ),
+        );
+      },
     });
   }
 
@@ -170,5 +184,13 @@ export class BillsController {
     @Body() dto: CloseBillDto,
   ) {
     return this.billsService.close(user, id, dto);
+  }
+
+  private requireFinancialPolicy(): FinancialStepUpPolicy {
+    if (this.financialStepUp) return this.financialStepUp;
+    throw new ServiceUnavailableException({
+      code: 'FINANCIAL_STEP_UP_POLICY_UNAVAILABLE',
+      message: 'Politica de seguranca financeira indisponivel.',
+    });
   }
 }

@@ -26,6 +26,7 @@ import { CashMovementAuthorityGuard } from '../cash-registers/cash-movement-auth
 import { CashRegistersController } from '../cash-registers/cash-registers.controller';
 import { DeliveryController } from '../delivery/delivery.controller';
 import { PublicOrderInboxController } from '../public-store/public-order-inbox.controller';
+import { defineTenantIntegrationTest } from '../testing/tenant-integration-harness';
 import { createJourneyWorld, type JourneyWorld } from './journey-harness';
 
 jest.setTimeout(240_000);
@@ -135,6 +136,7 @@ function networkError(): Error {
 
 describe('G2 §9.6 — dimensões da matriz: offline/reconexão, timeout/retry e permissão', () => {
   let world: JourneyWorld;
+  const ti = defineTenantIntegrationTest(() => world);
   let queue: OfflineQueue;
   let scope: OfflineSyncScope;
   const transport = { mode: 'online' as TransportMode };
@@ -258,216 +260,241 @@ describe('G2 §9.6 — dimensões da matriz: offline/reconexão, timeout/retry e
   // OFFLINE / RECONEXÃO
   // -------------------------------------------------------------------------
 
-  it('OFFLINE: as mutações ficam presas na fila e o banco NÃO ganha efeito', async () => {
-    const garcom = world.actors.garcom.payload;
-    const session = await world.services.tableSessions.open(garcom, {
-      tableId: world.tables[0].id,
-      partySize: 2,
-    });
-    state.mainSessionId = session.id;
-    const order = await world.services.orders.create(garcom, {
-      tableSessionId: session.id,
-    });
-    state.mainOrderId = order.id;
+  ti(
+    'OFFLINE: as mutações ficam presas na fila e o banco NÃO ganha efeito',
+    async () => {
+      const garcom = world.actors.garcom.payload;
+      const session = await world.services.tableSessions.open(garcom, {
+        tableId: world.tables[0].id,
+        partySize: 2,
+      });
+      state.mainSessionId = session.id;
+      const order = await world.services.orders.create(garcom, {
+        tableSessionId: session.id,
+      });
+      state.mainOrderId = order.id;
 
-    transport.mode = 'offline';
-    const addResult = await queue.execute(
-      TOKEN,
-      scope,
-      'waiter.offline.addItem',
-      {
-        path: `/orders/${order.id}/items`,
-        method: 'POST',
-        body: { productId: world.menu.products.burgerId, quantity: 1 },
-      },
-    );
-    const sendResult = await queue.execute(
-      TOKEN,
-      scope,
-      'waiter.offline.sendOrder',
-      {
-        path: `/orders/${order.id}/send`,
-        method: 'PATCH',
-        body: { note: 'Enviado na reconexao' },
-      },
-    );
-    expect(addResult.queued).toBe(true);
-    expect(sendResult.queued).toBe(true);
-    expect(queue.getSnapshot(scope).pending).toHaveLength(2);
+      transport.mode = 'offline';
+      const addResult = await queue.execute(
+        TOKEN,
+        scope,
+        'waiter.offline.addItem',
+        {
+          path: `/orders/${order.id}/items`,
+          method: 'POST',
+          body: { productId: world.menu.products.burgerId, quantity: 1 },
+        },
+      );
+      const sendResult = await queue.execute(
+        TOKEN,
+        scope,
+        'waiter.offline.sendOrder',
+        {
+          path: `/orders/${order.id}/send`,
+          method: 'PATCH',
+          body: { note: 'Enviado na reconexao' },
+        },
+      );
+      expect(addResult.queued).toBe(true);
+      expect(sendResult.queued).toBe(true);
+      expect(queue.getSnapshot(scope).pending).toHaveLength(2);
 
-    // Nada atravessou: pedido em rascunho, zero itens, zero envio no journal.
-    const dbOrder = await world.services.prisma.order.findFirstOrThrow({
-      where: { id: order.id, tenantId: world.tenantId },
-      include: { items: true },
-    });
-    expect(dbOrder.status).toBe(OrderStatus.DRAFT);
-    expect(dbOrder.items).toHaveLength(0);
-    await world.effects.expectNotJournaled({
-      aggregateType: 'Order',
-      aggregateId: order.id,
-      eventType: 'order.sent',
-    });
-  });
+      // Nada atravessou: pedido em rascunho, zero itens, zero envio no journal.
+      const dbOrder = await world.services.prisma.order.findFirstOrThrow({
+        where: { id: order.id, tenantId: world.tenantId },
+        include: { items: true },
+      });
+      expect(dbOrder.status).toBe(OrderStatus.DRAFT);
+      expect(dbOrder.items).toHaveLength(0);
+      await world.effects.expectNotJournaled({
+        aggregateType: 'Order',
+        aggregateId: order.id,
+        eventType: 'order.sent',
+      });
+    },
+  );
 
-  it('RECONEXÃO: o flush aplica NA ORDEM, com efeito no banco e no journal', async () => {
-    transport.mode = 'online';
-    await queue.flush(TOKEN, scope);
+  ti(
+    'RECONEXÃO: o flush aplica NA ORDEM, com efeito no banco e no journal',
+    async () => {
+      transport.mode = 'online';
+      await queue.flush(TOKEN, scope);
 
-    const snapshot = queue.getSnapshot(scope);
-    expect(snapshot.pending).toHaveLength(0);
-    expect(snapshot.appliedCount).toBe(2);
-    expect(snapshot.droppedCount).toBe(0);
+      const snapshot = queue.getSnapshot(scope);
+      expect(snapshot.pending).toHaveLength(0);
+      expect(snapshot.appliedCount).toBe(2);
+      expect(snapshot.droppedCount).toBe(0);
 
-    const dbOrder = await world.services.prisma.order.findFirstOrThrow({
-      where: { id: state.mainOrderId, tenantId: world.tenantId },
-      include: { items: true },
-    });
-    expect(dbOrder.status).toBe(OrderStatus.IN_PREPARATION);
-    expect(dbOrder.items).toHaveLength(1);
-    await world.effects.expectJournaled({
-      aggregateType: 'Order',
-      aggregateId: state.mainOrderId,
-      eventType: 'order.sent',
-      correlationId: state.mainSessionId,
-    });
-  });
+      const dbOrder = await world.services.prisma.order.findFirstOrThrow({
+        where: { id: state.mainOrderId, tenantId: world.tenantId },
+        include: { items: true },
+      });
+      expect(dbOrder.status).toBe(OrderStatus.IN_PREPARATION);
+      expect(dbOrder.items).toHaveLength(1);
+      await world.effects.expectJournaled({
+        aggregateType: 'Order',
+        aggregateId: state.mainOrderId,
+        eventType: 'order.sent',
+        correlationId: state.mainSessionId,
+      });
+    },
+  );
 
   // -------------------------------------------------------------------------
   // TIMEOUT / RETRY
   // -------------------------------------------------------------------------
 
-  it('TIMEOUT: resposta perdida DEPOIS do efeito — o replay com a MESMA chave não duplica', async () => {
-    const garcom = world.actors.garcom.payload;
-    const session = await world.services.tableSessions.open(garcom, {
-      tableId: world.tables[1].id,
-      partySize: 2,
-    });
-    state.draftSessionId = session.id;
-    const order = await world.services.orders.create(garcom, {
-      tableSessionId: session.id,
-    });
-    state.draftOrderId = order.id;
+  ti(
+    'TIMEOUT: resposta perdida DEPOIS do efeito — o replay com a MESMA chave não duplica',
+    async () => {
+      const garcom = world.actors.garcom.payload;
+      const session = await world.services.tableSessions.open(garcom, {
+        tableId: world.tables[1].id,
+        partySize: 2,
+      });
+      state.draftSessionId = session.id;
+      const order = await world.services.orders.create(garcom, {
+        tableSessionId: session.id,
+      });
+      state.draftOrderId = order.id;
 
-    // O servidor conclui a escrita e grava a resposta idempotente; a rede cai
-    // ANTES de a resposta chegar. Para o garçom é um timeout como outro
-    // qualquer — a mutação fica na fila com a chave ORIGINAL.
-    transport.mode = 'commit-then-drop';
-    const result = await queue.execute(TOKEN, scope, 'waiter.offline.addItem', {
-      path: `/orders/${order.id}/items`,
-      method: 'POST',
-      body: { productId: world.menu.products.burgerId, quantity: 1 },
-    });
-    expect(result.queued).toBe(true);
-
-    const itemsAfterTimeout = await world.services.prisma.orderItem.count({
-      where: { tenantId: world.tenantId, orderId: order.id },
-    });
-    expect(itemsAfterTimeout).toBe(1);
-    expect(queue.getSnapshot(scope).pending).toHaveLength(1);
-
-    // Reconexão: o replay usa a MESMA chave, o journal de idempotência
-    // devolve a resposta gravada e o efeito NÃO se repete.
-    await queue.flush(TOKEN, scope);
-    expect(queue.getSnapshot(scope).pending).toHaveLength(0);
-    await expect(
-      world.services.prisma.orderItem.count({
-        where: { tenantId: world.tenantId, orderId: order.id },
-      }),
-    ).resolves.toBe(1);
-    // E o comando ficou registrado UMA vez, concluído.
-    await expect(
-      world.services.prisma.idempotencyKey.count({
-        where: {
-          tenantId: world.tenantId,
-          scope: `http:${world.actors.garcom.userId}:POST:/orders/${order.id}/items`,
+      // O servidor conclui a escrita e grava a resposta idempotente; a rede cai
+      // ANTES de a resposta chegar. Para o garçom é um timeout como outro
+      // qualquer — a mutação fica na fila com a chave ORIGINAL.
+      transport.mode = 'commit-then-drop';
+      const result = await queue.execute(
+        TOKEN,
+        scope,
+        'waiter.offline.addItem',
+        {
+          path: `/orders/${order.id}/items`,
+          method: 'POST',
+          body: { productId: world.menu.products.burgerId, quantity: 1 },
         },
-      }),
-    ).resolves.toBe(1);
-  });
+      );
+      expect(result.queued).toBe(true);
 
-  it('RETRY: 429 transitório NÃO vira dead-letter — re-tenta sozinho com backoff e aplica', async () => {
-    transport.mode = 'offline';
-    const result = await queue.execute(TOKEN, scope, 'waiter.offline.addItem', {
-      path: `/orders/${state.draftOrderId}/items`,
-      method: 'POST',
-      body: { productId: world.menu.products.sucoId, quantity: 1 },
-    });
-    expect(result.queued).toBe(true);
+      const itemsAfterTimeout = await world.services.prisma.orderItem.count({
+        where: { tenantId: world.tenantId, orderId: order.id },
+      });
+      expect(itemsAfterTimeout).toBe(1);
+      expect(queue.getSnapshot(scope).pending).toHaveLength(1);
 
-    // O servidor volta, mas sobrecarregado: 429. O item PERMANECE na fila e o
-    // kernel agenda o retry — que só dispara para a identidade registrada.
-    transport.mode = 'reject-429';
-    queue.registerFlushContext(TOKEN, scope);
-    await queue.flush(TOKEN, scope);
-    const afterRejection = queue.getSnapshot(scope);
-    expect(afterRejection.pending).toHaveLength(1);
-    expect(afterRejection.droppedCount).toBe(0);
+      // Reconexão: o replay usa a MESMA chave, o journal de idempotência
+      // devolve a resposta gravada e o efeito NÃO se repete.
+      await queue.flush(TOKEN, scope);
+      expect(queue.getSnapshot(scope).pending).toHaveLength(0);
+      await expect(
+        world.services.prisma.orderItem.count({
+          where: { tenantId: world.tenantId, orderId: order.id },
+        }),
+      ).resolves.toBe(1);
+      // E o comando ficou registrado UMA vez, concluído.
+      await expect(
+        world.services.prisma.idempotencyKey.count({
+          where: {
+            tenantId: world.tenantId,
+            scope: `http:${world.actors.garcom.userId}:POST:/orders/${order.id}/items`,
+          },
+        }),
+      ).resolves.toBe(1);
+    },
+  );
 
-    // A sobrecarga passa; o backoff (40 ms) dispara o flush sozinho.
-    transport.mode = 'online';
-    await waitUntil(
-      () => queue.getSnapshot(scope).pending.length === 0,
-      'retry automático aplicar a mutação',
-    );
-    queue.registerFlushContext(null, null);
+  ti(
+    'RETRY: 429 transitório NÃO vira dead-letter — re-tenta sozinho com backoff e aplica',
+    async () => {
+      transport.mode = 'offline';
+      const result = await queue.execute(
+        TOKEN,
+        scope,
+        'waiter.offline.addItem',
+        {
+          path: `/orders/${state.draftOrderId}/items`,
+          method: 'POST',
+          body: { productId: world.menu.products.sucoId, quantity: 1 },
+        },
+      );
+      expect(result.queued).toBe(true);
 
-    await expect(
-      world.services.prisma.orderItem.count({
-        where: { tenantId: world.tenantId, orderId: state.draftOrderId },
-      }),
-    ).resolves.toBe(2);
-    expect(queue.getSnapshot(scope).droppedCount).toBe(0);
-  });
+      // O servidor volta, mas sobrecarregado: 429. O item PERMANECE na fila e o
+      // kernel agenda o retry — que só dispara para a identidade registrada.
+      transport.mode = 'reject-429';
+      queue.registerFlushContext(TOKEN, scope);
+      await queue.flush(TOKEN, scope);
+      const afterRejection = queue.getSnapshot(scope);
+      expect(afterRejection.pending).toHaveLength(1);
+      expect(afterRejection.droppedCount).toBe(0);
+
+      // A sobrecarga passa; o backoff (40 ms) dispara o flush sozinho.
+      transport.mode = 'online';
+      await waitUntil(
+        () => queue.getSnapshot(scope).pending.length === 0,
+        'retry automático aplicar a mutação',
+      );
+      queue.registerFlushContext(null, null);
+
+      await expect(
+        world.services.prisma.orderItem.count({
+          where: { tenantId: world.tenantId, orderId: state.draftOrderId },
+        }),
+      ).resolves.toBe(2);
+      expect(queue.getSnapshot(scope).droppedCount).toBe(0);
+    },
+  );
 
   // -------------------------------------------------------------------------
   // ESTADOS DE ERRO (o mundo mudou enquanto o garçom estava offline)
   // -------------------------------------------------------------------------
 
-  it('ERRO PERMANENTE: recusa 4xx vira dead-letter explicável, sem efeito e sem retry', async () => {
-    const garcom = world.actors.garcom.payload;
+  ti(
+    'ERRO PERMANENTE: recusa 4xx vira dead-letter explicável, sem efeito e sem retry',
+    async () => {
+      const garcom = world.actors.garcom.payload;
 
-    // O garçom enfileira o envio SEM rede...
-    transport.mode = 'offline';
-    const queued = await queue.execute(
-      TOKEN,
-      scope,
-      'waiter.offline.sendOrder',
-      {
-        path: `/orders/${state.draftOrderId}/send`,
-        method: 'PATCH',
-        body: { note: 'Envio enfileirado offline' },
-      },
-    );
-    expect(queued.queued).toBe(true);
+      // O garçom enfileira o envio SEM rede...
+      transport.mode = 'offline';
+      const queued = await queue.execute(
+        TOKEN,
+        scope,
+        'waiter.offline.sendOrder',
+        {
+          path: `/orders/${state.draftOrderId}/send`,
+          method: 'PATCH',
+          body: { note: 'Envio enfileirado offline' },
+        },
+      );
+      expect(queued.queued).toBe(true);
 
-    // ...e enquanto isso outro colega envia o MESMO pedido online.
-    await world.services.orders.send(garcom, state.draftOrderId, {});
-    await world.effects.expectJournaled({
-      aggregateType: 'Order',
-      aggregateId: state.draftOrderId,
-      eventType: 'order.sent',
-      correlationId: state.draftSessionId,
-    });
+      // ...e enquanto isso outro colega envia o MESMO pedido online.
+      await world.services.orders.send(garcom, state.draftOrderId, {});
+      await world.effects.expectJournaled({
+        aggregateType: 'Order',
+        aggregateId: state.draftOrderId,
+        eventType: 'order.sent',
+        correlationId: state.draftSessionId,
+      });
 
-    // Reconexão: o servidor recusa (400 — o pedido já não é rascunho). O item
-    // NÃO fica re-tentando para sempre: vira dead-letter com o status
-    // preservado, para reconciliação humana.
-    transport.mode = 'online';
-    await queue.flush(TOKEN, scope);
-    const snapshot = queue.getSnapshot(scope);
-    expect(snapshot.pending).toHaveLength(0);
-    expect(snapshot.droppedCount).toBe(1);
-    expect(snapshot.rejectedCount).toBe(1);
-    expect(snapshot.conflictCount).toBe(0);
+      // Reconexão: o servidor recusa (400 — o pedido já não é rascunho). O item
+      // NÃO fica re-tentando para sempre: vira dead-letter com o status
+      // preservado, para reconciliação humana.
+      transport.mode = 'online';
+      await queue.flush(TOKEN, scope);
+      const snapshot = queue.getSnapshot(scope);
+      expect(snapshot.pending).toHaveLength(0);
+      expect(snapshot.droppedCount).toBe(1);
+      expect(snapshot.rejectedCount).toBe(1);
+      expect(snapshot.conflictCount).toBe(0);
 
-    // O efeito continua sendo UM envio: o journal não ganhou segundo evento.
-    await world.effects.expectJournaled({
-      aggregateType: 'Order',
-      aggregateId: state.draftOrderId,
-      eventType: 'order.sent',
-      correlationId: state.draftSessionId,
-    });
-  });
+      // O efeito continua sendo UM envio: o journal não ganhou segundo evento.
+      await world.effects.expectJournaled({
+        aggregateType: 'Order',
+        aggregateId: state.draftOrderId,
+        eventType: 'order.sent',
+        correlationId: state.draftSessionId,
+      });
+    },
+  );
 
   // -------------------------------------------------------------------------
   // PERMISSÃO INSUFICIENTE (PermissionGuard de produção + handlers reais)
@@ -560,85 +587,98 @@ describe('G2 §9.6 — dimensões da matriz: offline/reconexão, timeout/retry e
     return new CashMovementAuthorityGuard().canActivate(context);
   }
 
-  it('PERMISSÃO: garçom e cozinha levam 403 limpo em CADA passo de dinheiro — antes de qualquer serviço', async () => {
-    for (const actor of [world.actors.garcom, world.actors.cozinha]) {
-      for (const step of MONEY_STEPS) {
-        const failure = await runGuards(step, actor.payload).then(
-          () => null,
-          (error: unknown) => error,
-        );
-        if (!(failure instanceof ForbiddenException)) {
-          throw new Error(
-            `${actor.kind} deveria ser recusado em "${step.label}" e não foi`,
+  ti(
+    'PERMISSÃO: garçom e cozinha levam 403 limpo em CADA passo de dinheiro — antes de qualquer serviço',
+    async () => {
+      for (const actor of [world.actors.garcom, world.actors.cozinha]) {
+        for (const step of MONEY_STEPS) {
+          const failure = await runGuards(step, actor.payload).then(
+            () => null,
+            (error: unknown) => error,
           );
+          if (!(failure instanceof ForbiddenException)) {
+            throw new Error(
+              `${actor.kind} deveria ser recusado em "${step.label}" e não foi`,
+            );
+          }
+          expect(failure.message).toBe('Permissão insuficiente');
         }
-        expect(failure.message).toBe('Permissão insuficiente');
       }
-    }
 
-    // Recusa LIMPA: o guard barra antes do serviço, então o mundo financeiro
-    // continua exatamente como estava — sem pagamento e sem caixa.
-    expect({
-      pagamentos: await world.services.prisma.externalPaymentRecord.count({
-        where: { tenantId: world.tenantId },
-      }),
-      caixas: await world.services.prisma.cashRegister.count({
-        where: { tenantId: world.tenantId },
-      }),
-    }).toEqual({ pagamentos: 0, caixas: 0 });
-  });
+      // Recusa LIMPA: o guard barra antes do serviço, então o mundo financeiro
+      // continua exatamente como estava — sem pagamento e sem caixa.
+      expect({
+        pagamentos: await world.services.prisma.externalPaymentRecord.count({
+          where: { tenantId: world.tenantId },
+        }),
+        caixas: await world.services.prisma.cashRegister.count({
+          where: { tenantId: world.tenantId },
+        }),
+      }).toEqual({ pagamentos: 0, caixas: 0 });
+    },
+  );
 
-  it('PERMISSÃO: o caixa PASSA nos passos de dinheiro e é recusado no despacho — a régua é o papel, não o ator', async () => {
-    const guard = permissionGuard();
-    for (const step of MONEY_STEPS) {
-      await expect(runGuards(step, world.actors.caixa.payload)).resolves.toBe(
-        true,
+  ti(
+    'PERMISSÃO: o caixa PASSA nos passos de dinheiro e é recusado no despacho — a régua é o papel, não o ator',
+    async () => {
+      const guard = permissionGuard();
+      for (const step of MONEY_STEPS) {
+        await expect(runGuards(step, world.actors.caixa.payload)).resolves.toBe(
+          true,
+        );
+      }
+
+      // O MESMO caixa não despacha entrega (delivery.dispatch é do gerente):
+      // a recusa é por permissão, não por identidade.
+      const dispatchStep: MoneyStep = {
+        label: 'despachar entrega',
+        controller: DeliveryController,
+        handler: 'dispatch',
+      };
+      await expect(
+        guard.canActivate(
+          httpContext(dispatchStep, world.actors.caixa.payload),
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(
+        guard.canActivate(
+          httpContext(dispatchStep, world.actors.gerente.payload),
+        ),
+      ).resolves.toBe(true);
+    },
+  );
+
+  ti(
+    'PERMISSÃO: usuário inexistente e sessão revogada caem em 401, nunca em 500',
+    async () => {
+      const guard = permissionGuard();
+      const step = MONEY_STEPS[0];
+
+      const ghost: JwtPayload = {
+        sub: randomUUID(),
+        tenantId: world.tenantId,
+        branchId: world.branchId,
+        email: 'fantasma@mawall.invalid',
+        authVersion: 1,
+      };
+      await expect(
+        guard.canActivate(httpContext(step, ghost)),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+
+      // Token antigo de um usuário real (authVersion defasado) = sessão
+      // revogada — recusa de autenticação, não de autorização.
+      const stale: JwtPayload = {
+        ...world.actors.caixa.payload,
+        authVersion: 99,
+      };
+      const failure = await guard.canActivate(httpContext(step, stale)).then(
+        () => null,
+        (error: unknown) => error,
       );
-    }
-
-    // O MESMO caixa não despacha entrega (delivery.dispatch é do gerente):
-    // a recusa é por permissão, não por identidade.
-    const dispatchStep: MoneyStep = {
-      label: 'despachar entrega',
-      controller: DeliveryController,
-      handler: 'dispatch',
-    };
-    await expect(
-      guard.canActivate(httpContext(dispatchStep, world.actors.caixa.payload)),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(
-      guard.canActivate(
-        httpContext(dispatchStep, world.actors.gerente.payload),
-      ),
-    ).resolves.toBe(true);
-  });
-
-  it('PERMISSÃO: usuário inexistente e sessão revogada caem em 401, nunca em 500', async () => {
-    const guard = permissionGuard();
-    const step = MONEY_STEPS[0];
-
-    const ghost: JwtPayload = {
-      sub: randomUUID(),
-      tenantId: world.tenantId,
-      branchId: world.branchId,
-      email: 'fantasma@mawall.invalid',
-      authVersion: 1,
-    };
-    await expect(
-      guard.canActivate(httpContext(step, ghost)),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
-
-    // Token antigo de um usuário real (authVersion defasado) = sessão
-    // revogada — recusa de autenticação, não de autorização.
-    const stale: JwtPayload = {
-      ...world.actors.caixa.payload,
-      authVersion: 99,
-    };
-    const failure = await guard.canActivate(httpContext(step, stale)).then(
-      () => null,
-      (error: unknown) => error,
-    );
-    expect(failure).toBeInstanceOf(UnauthorizedException);
-    expect((failure as UnauthorizedException).message).toBe('Sessão revogada');
-  });
+      expect(failure).toBeInstanceOf(UnauthorizedException);
+      expect((failure as UnauthorizedException).message).toBe(
+        'Sessão revogada',
+      );
+    },
+  );
 });

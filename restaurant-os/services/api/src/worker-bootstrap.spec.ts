@@ -97,7 +97,10 @@ describe('worker bootstrap', () => {
 
     expect(roleSeenDuringImport).toBe('worker');
     expect(modeSeenDuringImport).toBe('queue');
-    expect(createApplicationContext).toHaveBeenCalledWith(TestAppModule);
+    expect(createApplicationContext).toHaveBeenCalledWith(
+      TestAppModule,
+      expect.objectContaining({ logger: expect.any(Object) }),
+    );
   });
 
   it('preserves an explicit off mode while keeping the worker role', () => {

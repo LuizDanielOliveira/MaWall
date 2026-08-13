@@ -5,7 +5,17 @@ import { AuditLogService } from '../audit/audit.service';
 import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import {
+  readBranchRegionalization,
+  type BranchRegionalization,
+} from './branch-regionalization';
 import { UpdateBranchSettingsDto } from './dto/update-branch-settings.dto';
+
+type EffectiveBranchSettings = BranchSettings & {
+  timezone: string;
+  currency: string;
+  locale: string;
+};
 
 @Injectable()
 export class SettingsService {
@@ -15,69 +25,226 @@ export class SettingsService {
     private readonly realtimeService: RealtimeService,
   ) {}
 
-  /** Garante que a filial tenha configurações, criando com os padrões se faltar. */
+  /** Ensures operational settings exist without inventing regional defaults. */
   async ensureBranchSettings(
     tenantId: string,
     branchId: string,
     execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<BranchSettings> {
     execution?.signal.throwIfAborted();
-    const existing = await this.prisma.branchSettings.findUnique({
-      where: { branchId },
-    });
-    if (existing) return existing;
     if (execution) {
       return this.prisma.$transaction(async (tx) => {
         await execution.assertOwnedWithin(tx);
         execution.signal.throwIfAborted();
+        const regionalization = await readBranchRegionalization(tx, {
+          tenantId,
+          branchId,
+        });
         return tx.branchSettings.upsert({
-          where: { branchId },
-          create: { tenantId, branchId },
+          where: { tenantId_branchId: { tenantId, branchId } },
+          create: this.settingsCreateData(regionalization),
           update: {},
         });
       });
     }
-    return this.prisma.branchSettings.create({
-      data: { tenantId, branchId },
+
+    const regionalization = await readBranchRegionalization(this.prisma, {
+      tenantId,
+      branchId,
+    });
+    return this.prisma.branchSettings.upsert({
+      where: { tenantId_branchId: { tenantId, branchId } },
+      create: this.settingsCreateData(regionalization),
+      update: {},
     });
   }
 
-  async getBranchSettings(user: JwtPayload) {
+  async getBranchSettings(user: JwtPayload): Promise<EffectiveBranchSettings> {
     const branchId = this.getBranchId(user);
-    return this.ensureBranchSettings(user.tenantId, branchId);
+    const [settings, regionalization] = await Promise.all([
+      this.ensureBranchSettings(user.tenantId, branchId),
+      this.getRegionalization(user),
+    ]);
+    return this.mergeRegionalization(settings, regionalization);
   }
 
-  /** Configurações efetivas (hoje = filial; preparado para camada de tenant). */
+  /** Minimal non-sensitive branch context available to any authenticated user. */
+  async getRegionalization(user: JwtPayload): Promise<BranchRegionalization> {
+    return this.getRegionalizationByScope(
+      user.tenantId,
+      this.getBranchId(user),
+    );
+  }
+
+  async getRegionalizationByScope(
+    tenantId: string,
+    branchId: string,
+  ): Promise<BranchRegionalization> {
+    return readBranchRegionalization(this.prisma, { tenantId, branchId });
+  }
+
   async getEffectiveSettings(user: JwtPayload) {
     return this.getBranchSettings(user);
   }
 
-  /**
-   * Flags operacionais que a UI precisa para esconder/mostrar ações (cortesia,
-   * desconto, pagamento parcial...). Disponível a qualquer usuário autenticado
-   * (não exige settings.view), pois é a experiência da operação.
-   */
   async getOperationalFlags(user: JwtPayload) {
-    const s = await this.getBranchSettings(user);
+    const settings = await this.getBranchSettings(user);
     return {
-      allowCourtesy: s.allowCourtesy,
-      requireCourtesyReason: s.requireCourtesyReason,
-      allowDiscounts: s.allowDiscounts,
-      requireDiscountReason: s.requireDiscountReason,
-      allowPartialPayments: s.allowPartialPayments,
-      allowOverpayment: s.allowOverpayment,
-      requireOpenCashRegisterForPayments: s.requireOpenCashRegisterForPayments,
+      allowCourtesy: settings.allowCourtesy,
+      requireCourtesyReason: settings.requireCourtesyReason,
+      allowDiscounts: settings.allowDiscounts,
+      requireDiscountReason: settings.requireDiscountReason,
+      allowPartialPayments: settings.allowPartialPayments,
+      allowOverpayment: settings.allowOverpayment,
+      requireOpenCashRegisterForPayments:
+        settings.requireOpenCashRegisterForPayments,
       blockBillRequestWithPendingProduction:
-        s.blockBillRequestWithPendingProduction,
-      allowNewOrdersAfterBillRequested: s.allowNewOrdersAfterBillRequested,
-      allowNegativeStock: s.allowNegativeStock,
+        settings.blockBillRequestWithPendingProduction,
+      allowNewOrdersAfterBillRequested:
+        settings.allowNewOrdersAfterBillRequested,
+      allowNegativeStock: settings.allowNegativeStock,
     };
   }
 
   async updateBranchSettings(user: JwtPayload, dto: UpdateBranchSettingsDto) {
     const branchId = this.getBranchId(user);
-    const current = await this.ensureBranchSettings(user.tenantId, branchId);
+    const changedFields = Object.keys(this.pickDefined(dto));
+    if (changedFields.length === 0) return this.getBranchSettings(user);
 
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // Expand-window lock order: BranchSettings -> Branch. Old binaries still
+      // write BranchSettings and the compatibility trigger then reaches Branch;
+      // using the same order prevents a cross-version deadlock during rollout.
+      const existingSettings = await tx.branchSettings.findUnique({
+        where: {
+          tenantId_branchId: { tenantId: user.tenantId, branchId },
+        },
+      });
+      if (!existingSettings) {
+        const seedBranch = await tx.branch.findUnique({
+          where: {
+            tenantId_id: { tenantId: user.tenantId, id: branchId },
+          },
+          select: { timezone: true, currency: true, locale: true },
+        });
+        if (!seedBranch) {
+          throw new BadRequestException('Filial ativa não encontrada.');
+        }
+        await tx.branchSettings.upsert({
+          where: {
+            tenantId_branchId: { tenantId: user.tenantId, branchId },
+          },
+          create: {
+            tenantId: user.tenantId,
+            branchId,
+            timezone: seedBranch.timezone,
+            currency: seedBranch.currency,
+            locale: seedBranch.locale,
+          },
+          update: {},
+        });
+      }
+
+      await tx.$queryRaw(Prisma.sql`
+        SELECT "id"
+        FROM "BranchSettings"
+        WHERE "tenantId" = ${user.tenantId} AND "branchId" = ${branchId}
+        FOR UPDATE
+      `);
+      const rows = await tx.$queryRaw<
+        Array<{
+          id: string;
+          tenantId: string;
+          timezone: string;
+          currency: string;
+          locale: string;
+        }>
+      >(Prisma.sql`
+        SELECT "id", "tenantId", "timezone", "currency", "locale"
+        FROM "Branch"
+        WHERE "tenantId" = ${user.tenantId} AND "id" = ${branchId}
+        FOR UPDATE
+      `);
+      const branch = rows[0];
+      if (!branch) {
+        throw new BadRequestException('Filial ativa não encontrada.');
+      }
+
+      const currentSettings = await tx.branchSettings.findUniqueOrThrow({
+        where: {
+          tenantId_branchId: { tenantId: user.tenantId, branchId },
+        },
+      });
+      const current = this.mergeRegionalization(currentSettings, {
+        tenantId: user.tenantId,
+        branchId,
+        timeZone: branch.timezone,
+        currency: branch.currency,
+        locale: branch.locale,
+      });
+      this.validateSettings(dto, current);
+
+      const branchData: Prisma.BranchUpdateInput = {};
+      if (dto.timezone !== undefined) branchData.timezone = dto.timezone;
+      if (dto.currency !== undefined) branchData.currency = dto.currency;
+      if (dto.locale !== undefined) branchData.locale = dto.locale;
+      const updatedBranch =
+        Object.keys(branchData).length > 0
+          ? await tx.branch.update({
+              where: {
+                tenantId_id: { tenantId: user.tenantId, id: branchId },
+              },
+              data: branchData,
+              select: { timezone: true, currency: true, locale: true },
+            })
+          : branch;
+
+      const settingsData = this.pickOperationalSettings(dto);
+      // Compatibility mirror for old binaries during the expand window.
+      settingsData.timezone = updatedBranch.timezone;
+      settingsData.currency = updatedBranch.currency;
+      settingsData.locale = updatedBranch.locale;
+      const updatedSettings = await tx.branchSettings.update({
+        where: {
+          tenantId_branchId: { tenantId: user.tenantId, branchId },
+        },
+        data: settingsData,
+      });
+      const composite = this.mergeRegionalization(updatedSettings, {
+        tenantId: user.tenantId,
+        branchId,
+        timeZone: updatedBranch.timezone,
+        currency: updatedBranch.currency,
+        locale: updatedBranch.locale,
+      });
+
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: user.sub,
+        action: 'settings.branch.updated',
+        entity: 'BranchSettings',
+        entityId: updatedSettings.id,
+        before: this.toJson(this.subset(current, changedFields)),
+        after: this.toJson(this.subset(composite, changedFields)),
+        metadata: this.toJson({ changedFields }),
+      });
+      return composite;
+    });
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'settings.updated',
+      { changedFields },
+    );
+    return updated;
+  }
+
+  private validateSettings(
+    dto: UpdateBranchSettingsDto,
+    current: EffectiveBranchSettings,
+  ): void {
     const late =
       dto.lateOrderThresholdMinutes ?? current.lateOrderThresholdMinutes;
     const critical =
@@ -89,13 +256,13 @@ export class SettingsService {
       );
     }
 
-    const reservationTolerance =
+    const tolerance =
       dto.reservationArrivalToleranceMinutes ??
       current.reservationArrivalToleranceMinutes;
     const noShowAfter =
       dto.reservationNoShowAfterMinutes ??
       current.reservationNoShowAfterMinutes;
-    if (noShowAfter < reservationTolerance) {
+    if (noShowAfter < tolerance) {
       throw new BadRequestException(
         'O prazo de no-show deve ser maior ou igual à tolerância de chegada.',
       );
@@ -127,48 +294,52 @@ export class SettingsService {
         'Ative a impressão do bar antes da auto-impressão.',
       );
     }
+  }
 
-    const data = this.pickDefined(dto);
-    const changedFields = Object.keys(data);
+  private settingsCreateData(regionalization: BranchRegionalization) {
+    return {
+      tenantId: regionalization.tenantId,
+      branchId: regionalization.branchId,
+      timezone: regionalization.timeZone,
+      currency: regionalization.currency,
+      locale: regionalization.locale,
+    };
+  }
 
-    const updated = await this.prisma.branchSettings.update({
-      where: { branchId },
-      data,
-    });
-
-    if (changedFields.length > 0) {
-      await this.auditLogService.create({
-        tenantId: user.tenantId,
-        branchId,
-        userId: user.sub,
-        action: 'settings.branch.updated',
-        entity: 'BranchSettings',
-        entityId: updated.id,
-        before: this.toJson(this.subset(current, changedFields)),
-        after: this.toJson(this.subset(updated, changedFields)),
-        metadata: this.toJson({ changedFields }),
-      });
-      this.realtimeService.emitToBranch(
-        user.tenantId,
-        branchId,
-        'settings.updated',
-        { changedFields },
-      );
-    }
-
-    return updated;
+  private mergeRegionalization(
+    settings: BranchSettings,
+    regionalization: BranchRegionalization,
+  ): EffectiveBranchSettings {
+    return {
+      ...settings,
+      timezone: regionalization.timeZone,
+      currency: regionalization.currency,
+      locale: regionalization.locale,
+    };
   }
 
   private pickDefined(dto: UpdateBranchSettingsDto): Record<string, unknown> {
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(dto)) {
-      if (value !== undefined) result[key] = value;
-    }
-    return result;
+    return Object.fromEntries(
+      Object.entries(dto).filter(([, value]) => value !== undefined),
+    );
   }
 
-  private subset(settings: BranchSettings, keys: string[]) {
-    const record = settings as unknown as Record<string, unknown>;
+  private pickOperationalSettings(
+    dto: UpdateBranchSettingsDto,
+  ): Prisma.BranchSettingsUpdateInput {
+    return Object.fromEntries(
+      Object.entries(dto).filter(
+        ([key, value]) =>
+          value !== undefined &&
+          key !== 'timezone' &&
+          key !== 'currency' &&
+          key !== 'locale',
+      ),
+    );
+  }
+
+  private subset(settings: object, keys: string[]) {
+    const record = settings as Record<string, unknown>;
     return Object.fromEntries(keys.map((key) => [key, record[key]]));
   }
 

@@ -21,6 +21,7 @@ import {
   redactPostgresSpan,
   shouldIgnoreIncomingRequest,
 } from './telemetry-hooks';
+import { resolveBuildIdentity } from '../config/build-identity';
 
 export type TelemetryRuntimeReason = TelemetryDisabledReason | 'startup-failed';
 
@@ -52,7 +53,11 @@ function defaultLog(
   event: string,
   details: Record<string, string | number | boolean> = {},
 ) {
-  const serialized = JSON.stringify({ event, ...details });
+  const serialized = JSON.stringify({
+    event,
+    releaseSha: resolveBuildIdentity(process.env).commit,
+    ...details,
+  });
   if (level === 'warn') console.warn(serialized);
   else console.info(serialized);
 }

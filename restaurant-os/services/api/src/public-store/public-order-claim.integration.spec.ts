@@ -61,6 +61,11 @@ describe('aceite do ticket publico sob corrida', () => {
   let realtime: RealtimeMock;
   const tenantIds = new Set<string>();
 
+  /** Teste de integração inteiro sob um TenantScope exclusivo. */
+  function ti(name: string, callback: () => Promise<void>) {
+    it(name, () => tenantContext.runWithTenant(randomUUID(), callback));
+  }
+
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
     const disposableDb = process.env.TEST_DATABASE_NAME;
@@ -84,20 +89,25 @@ describe('aceite do ticket publico sob corrida', () => {
 
   afterEach(async () => {
     if (tenantIds.size === 0) return;
-    const scope = { tenantId: { in: [...tenantIds] } };
-    // O event store e o outbox seguram o tenant por `onDelete: Restrict`, e
-    // `StockMovement.ingredient` tambem e Restrict: a ordem abaixo e obrigatoria,
-    // senao o tenant vaza para o teste seguinte.
-    await prismaB.outboxEvent.deleteMany({ where: scope });
-    await prismaB.eventStoreEntry.deleteMany({ where: scope });
-    await prismaB.stockMovement.deleteMany({ where: scope });
-    await prismaB.order.deleteMany({ where: scope });
-    await prismaB.recipeItem.deleteMany({ where: scope });
-    await prismaB.recipe.deleteMany({ where: scope });
-    await prismaB.product.deleteMany({ where: scope });
-    await prismaB.operationalAlert.deleteMany({ where: scope });
-    await prismaB.ingredient.deleteMany({ where: scope });
-    await prismaB.tenant.deleteMany({ where: { id: { in: [...tenantIds] } } });
+    for (const tenantId of tenantIds) {
+      await tenantContext.runWithTenant(tenantId, async () => {
+        const scope = { tenantId };
+        // O event store e o outbox seguram o tenant por `onDelete: Restrict`, e
+        // `StockMovement.ingredient` tambem e Restrict: a ordem abaixo e obrigatoria,
+        // senao o tenant vaza para o teste seguinte.
+        await prismaB.outboxEvent.deleteMany({ where: scope });
+        await prismaB.eventStoreEntry.deleteMany({ where: scope });
+        await prismaB.auditLog.deleteMany({ where: scope });
+        await prismaB.stockMovement.deleteMany({ where: scope });
+        await prismaB.order.deleteMany({ where: scope });
+        await prismaB.recipeItem.deleteMany({ where: scope });
+        await prismaB.recipe.deleteMany({ where: scope });
+        await prismaB.product.deleteMany({ where: scope });
+        await prismaB.operationalAlert.deleteMany({ where: scope });
+        await prismaB.ingredient.deleteMany({ where: scope });
+        await prismaB.tenant.deleteMany({ where: { id: tenantId } });
+      });
+    }
     tenantIds.clear();
   });
 
@@ -105,156 +115,379 @@ describe('aceite do ticket publico sob corrida', () => {
     await Promise.all([prismaA.onModuleDestroy(), prismaB.onModuleDestroy()]);
   });
 
-  it('accept x accept: o perdedor nao materializa NADA nem notifica a cozinha', async () => {
+  ti(
+    'accept x accept: o perdedor nao materializa NADA nem notifica a cozinha',
+    async () => {
+      const store = await seedTicket(prismaB);
+      tenantIds.add(store.tenantId);
+
+      const gate = createGate();
+      const inboxA = buildInbox(prismaA, realtime, config, gate);
+      const inboxB = buildInbox(prismaB, realtime, config);
+      const operatorA = operator(store, 'gerente.a@loja.tld');
+      const operatorB = operator(store, 'gerente.b@loja.tld');
+
+      // A ja leu o ticket como PENDING_REVIEW e esta parado na porta da
+      // materializacao — exatamente o intervalo que o codigo atual deixa aberto.
+      const sideA = swallow(
+        tenantContext.runWithTenant(store.tenantId, () =>
+          inboxA.accept(operatorA, store.ticketId),
+        ),
+      );
+      await gate.hit;
+
+      // B roda inteiro nesse intervalo: aceita, materializa e VENCE o ticket.
+      const sideB = await tenantContext.runWithTenant(store.tenantId, () =>
+        inboxB.accept(operatorB, store.ticketId),
+      );
+
+      gate.release();
+      const resultA = await sideA;
+
+      // 1. O perdedor recebe conflito.
+      expect(resultA.failure).toBeInstanceOf(ConflictException);
+      expect((resultA.failure as ConflictException).getStatus()).toBe(409);
+
+      // 2. E, sobretudo, o perdedor nao deixa rastro. Este e o coracao do teste:
+      //    um segundo Order/Bill/KitchenTicket aqui e comida saindo da cozinha
+      //    para um pedido que ticket nenhum reconhece.
+      const scope = { tenantId: store.tenantId, branchId: store.branchId };
+      expect({
+        pedidos: await prismaB.order.count({ where: scope }),
+        itens: await prismaB.orderItem.count({ where: scope }),
+        comandas: await prismaB.kitchenTicket.count({ where: scope }),
+        contas: await prismaB.bill.count({ where: scope }),
+        movimentos: await prismaB.stockMovement.count({ where: scope }),
+      }).toEqual({
+        pedidos: 1,
+        itens: 1,
+        comandas: 1,
+        contas: 1,
+        movimentos: 1,
+      });
+
+      // 3. Estoque baixado UMA vez. Duas baixas fazem o inventario mentir em
+      //    silencio ate a contagem fisica do mes seguinte.
+      const ingredient = await prismaB.ingredient.findUniqueOrThrow({
+        where: { id: store.ingredientId },
+        select: { currentStock: true },
+      });
+      expect(Number(ingredient.currentStock)).toBe(8);
+
+      // 4. O ticket aponta para o pedido do VENCEDOR, e o token de acompanhamento
+      //    do cliente continua o mesmo — o link que ele guardou nao pode morrer
+      //    porque dois gerentes clicaram junto.
+      const ticket = await prismaB.publicOrderTicket.findUniqueOrThrow({
+        where: { id: store.ticketId },
+        select: {
+          status: true,
+          orderId: true,
+          reviewedBy: true,
+          rejectReason: true,
+          trackingTokenHash: true,
+        },
+      });
+      expect(ticket).toEqual({
+        status: PublicOrderTicketStatus.ACCEPTED,
+        orderId: sideB.orderId,
+        reviewedBy: operatorB.sub,
+        rejectReason: null,
+        trackingTokenHash: store.trackingTokenHash,
+      });
+
+      // 5. Nem notificacao. O KDS pos-commit e irreversivel: uma comanda anunciada
+      //    para um pedido que nao existe mais e um cozinheiro trabalhando de graca.
+      expect({
+        cozinha: realtime.emitToKitchen.mock.calls.length,
+        pedidoEnviado: branchEmissions(realtime, 'order.sent'),
+        aceite: branchEmissions(realtime, 'public_order.accepted'),
+      }).toEqual({ cozinha: 1, pedidoEnviado: 1, aceite: 1 });
+    },
+  );
+
+  ti(
+    'accept x reject: recusar durante o aceite nao deixa comida na cozinha',
+    async () => {
+      const store = await seedTicket(prismaB);
+      tenantIds.add(store.tenantId);
+
+      const gate = createGate();
+      const inboxA = buildInbox(prismaA, realtime, config, gate);
+      const inboxB = buildInbox(prismaB, realtime, config);
+      const operatorA = operator(store, 'gerente.a@loja.tld');
+      const operatorB = operator(store, 'gerente.b@loja.tld');
+
+      const sideA = swallow(
+        tenantContext.runWithTenant(store.tenantId, () =>
+          inboxA.accept(operatorA, store.ticketId),
+        ),
+      );
+      await gate.hit;
+
+      // A recusa vence a corrida: o cliente ja viu REJECTED no acompanhamento.
+      await tenantContext.runWithTenant(store.tenantId, () =>
+        inboxB.reject(operatorB, store.ticketId, 'Fora da area de entrega'),
+      );
+
+      gate.release();
+      const resultA = await sideA;
+
+      expect(resultA.failure).toBeInstanceOf(ConflictException);
+      expect((resultA.failure as ConflictException).getStatus()).toBe(409);
+
+      // Pedido recusado nao pode virar comida. Se algum destes contadores subir,
+      // a cozinha esta preparando um pedido que o cliente ja sabe que foi negado.
+      const scope = { tenantId: store.tenantId, branchId: store.branchId };
+      expect({
+        pedidos: await prismaB.order.count({ where: scope }),
+        comandas: await prismaB.kitchenTicket.count({ where: scope }),
+        contas: await prismaB.bill.count({ where: scope }),
+        movimentos: await prismaB.stockMovement.count({ where: scope }),
+      }).toEqual({ pedidos: 0, comandas: 0, contas: 0, movimentos: 0 });
+
+      const ingredient = await prismaB.ingredient.findUniqueOrThrow({
+        where: { id: store.ingredientId },
+        select: { currentStock: true },
+      });
+      expect(Number(ingredient.currentStock)).toBe(10);
+
+      const ticket = await prismaB.publicOrderTicket.findUniqueOrThrow({
+        where: { id: store.ticketId },
+        select: { status: true, orderId: true, rejectReason: true },
+      });
+      expect(ticket).toEqual({
+        status: PublicOrderTicketStatus.REJECTED,
+        orderId: null,
+        rejectReason: 'Fora da area de entrega',
+      });
+
+      expect({
+        cozinha: realtime.emitToKitchen.mock.calls.length,
+        pedidoEnviado: branchEmissions(realtime, 'order.sent'),
+        aceite: branchEmissions(realtime, 'public_order.accepted'),
+        recusa: branchEmissions(realtime, 'public_order.rejected'),
+      }).toEqual({ cozinha: 0, pedidoEnviado: 0, aceite: 0, recusa: 1 });
+    },
+  );
+
+  ti(
+    'cancel x accept: se o cliente vence, nao nasce Order/KDS/conta/estoque e a trilha sai uma vez',
+    async () => {
+      const store = await seedTicket(prismaB);
+      tenantIds.add(store.tenantId);
+
+      const gate = createGate();
+      const inboxA = buildInbox(prismaA, realtime, config, gate);
+      const refundSettledCharge = jest.fn();
+      const inboxB = buildInbox(prismaB, realtime, config, undefined, {
+        charges: {
+          refundSettledCharge,
+          settleMigratedCharges: jest.fn(),
+        } as never,
+      });
+
+      const sideA = swallow(
+        tenantContext.runWithTenant(store.tenantId, () =>
+          inboxA.accept(operator(store, 'gerente@loja.tld'), store.ticketId),
+        ),
+      );
+      await gate.hit;
+
+      await expect(
+        tenantContext.runWithTenant(store.tenantId, () =>
+          inboxB.cancelarPeloCliente(store, store.trackingTokenHash),
+        ),
+      ).resolves.toEqual({ status: 'CANCELADO' });
+
+      gate.release();
+      const resultA = await sideA;
+      expect(resultA.failure).toBeInstanceOf(ConflictException);
+
+      const scope = { tenantId: store.tenantId, branchId: store.branchId };
+      expect({
+        pedidos: await prismaB.order.count({ where: scope }),
+        comandas: await prismaB.kitchenTicket.count({ where: scope }),
+        contas: await prismaB.bill.count({ where: scope }),
+        movimentos: await prismaB.stockMovement.count({ where: scope }),
+      }).toEqual({ pedidos: 0, comandas: 0, contas: 0, movimentos: 0 });
+      expect(
+        Number(
+          (
+            await prismaB.ingredient.findUniqueOrThrow({
+              where: { id: store.ingredientId },
+              select: { currentStock: true },
+            })
+          ).currentStock,
+        ),
+      ).toBe(10);
+
+      await expect(
+        prismaB.publicOrderTicket.findUniqueOrThrow({
+          where: { id: store.ticketId },
+          select: { status: true, orderId: true },
+        }),
+      ).resolves.toEqual({
+        status: PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER,
+        orderId: null,
+      });
+
+      expect({
+        audit: await prismaB.auditLog.count({
+          where: { ...scope, action: 'public_order.cancelled_by_customer' },
+        }),
+        eventos: await prismaB.eventStoreEntry.count({
+          where: {
+            ...scope,
+            aggregateId: store.ticketId,
+            eventType: 'public_order.cancelled_by_customer',
+          },
+        }),
+        outbox: await prismaB.outboxEvent.count({
+          where: {
+            ...scope,
+            aggregateId: store.ticketId,
+            eventType: 'public_order.cancelled_by_customer',
+          },
+        }),
+        realtime: branchEmissions(realtime, 'public_order.cancelled'),
+        aceite: branchEmissions(realtime, 'public_order.accepted'),
+        cozinha: realtime.emitToKitchen.mock.calls.length,
+        estornos: refundSettledCharge.mock.calls.length,
+      }).toEqual({
+        audit: 1,
+        eventos: 1,
+        outbox: 1,
+        realtime: 1,
+        aceite: 0,
+        cozinha: 0,
+        estornos: 0,
+      });
+
+      // Retry pelo segundo pool: mesmo desfecho, nenhuma segunda trilha/notify.
+      await expect(
+        tenantContext.runWithTenant(store.tenantId, () =>
+          inboxB.cancelarPeloCliente(store, store.trackingTokenHash),
+        ),
+      ).resolves.toEqual({ status: 'CANCELADO' });
+      expect(
+        await prismaB.eventStoreEntry.count({
+          where: {
+            ...scope,
+            aggregateId: store.ticketId,
+            eventType: 'public_order.cancelled_by_customer',
+          },
+        }),
+      ).toBe(1);
+      expect(branchEmissions(realtime, 'public_order.cancelled')).toBe(1);
+    },
+  );
+
+  ti(
+    'accept x cancel: se o aceite vence, cancelar devolve 409 sem estorno nem segunda trilha',
+    async () => {
+      const store = await seedTicket(prismaB);
+      tenantIds.add(store.tenantId);
+      const inboxA = buildInbox(prismaA, realtime, config);
+      const refundSettledCharge = jest.fn();
+      const inboxB = buildInbox(prismaB, realtime, config, undefined, {
+        charges: {
+          refundSettledCharge,
+          settleMigratedCharges: jest.fn(),
+        } as never,
+      });
+
+      await tenantContext.runWithTenant(store.tenantId, () =>
+        inboxA.accept(operator(store, 'gerente@loja.tld'), store.ticketId),
+      );
+      await expect(
+        tenantContext.runWithTenant(store.tenantId, () =>
+          inboxB.cancelarPeloCliente(store, store.trackingTokenHash),
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      const scope = { tenantId: store.tenantId, branchId: store.branchId };
+      expect({
+        pedidos: await prismaB.order.count({ where: scope }),
+        comandas: await prismaB.kitchenTicket.count({ where: scope }),
+        contas: await prismaB.bill.count({ where: scope }),
+        aceiteAudit: await prismaB.auditLog.count({
+          where: { ...scope, action: 'public_order.accepted' },
+        }),
+        aceiteEvento: await prismaB.eventStoreEntry.count({
+          where: {
+            ...scope,
+            aggregateId: store.ticketId,
+            eventType: 'public_order.accepted',
+          },
+        }),
+        cancelAudit: await prismaB.auditLog.count({
+          where: { ...scope, action: 'public_order.cancelled_by_customer' },
+        }),
+        cancelOutbox: await prismaB.outboxEvent.count({
+          where: {
+            ...scope,
+            aggregateId: store.ticketId,
+            eventType: 'public_order.cancelled_by_customer',
+          },
+        }),
+        cancelRealtime: branchEmissions(realtime, 'public_order.cancelled'),
+        estornos: refundSettledCharge.mock.calls.length,
+      }).toEqual({
+        pedidos: 1,
+        comandas: 1,
+        contas: 1,
+        aceiteAudit: 1,
+        aceiteEvento: 1,
+        cancelAudit: 0,
+        cancelOutbox: 0,
+        cancelRealtime: 0,
+        estornos: 0,
+      });
+    },
+  );
+
+  ti('falha entre CAS e outbox reverte tambem ticket e auditoria', async () => {
     const store = await seedTicket(prismaB);
     tenantIds.add(store.tenantId);
+    const inbox = buildInbox(prismaB, realtime, config, undefined, {
+      events: {
+        appendWithin: jest
+          .fn()
+          .mockRejectedValue(new Error('simulated-outbox-crash')),
+      } as never,
+    });
 
-    const gate = createGate();
-    const inboxA = buildInbox(prismaA, realtime, config, gate);
-    const inboxB = buildInbox(prismaB, realtime, config);
-    const operatorA = operator(store, 'gerente.a@loja.tld');
-    const operatorB = operator(store, 'gerente.b@loja.tld');
-
-    // A ja leu o ticket como PENDING_REVIEW e esta parado na porta da
-    // materializacao — exatamente o intervalo que o codigo atual deixa aberto.
-    const sideA = swallow(
+    await expect(
       tenantContext.runWithTenant(store.tenantId, () =>
-        inboxA.accept(operatorA, store.ticketId),
+        inbox.cancelarPeloCliente(store, store.trackingTokenHash),
       ),
-    );
-    await gate.hit;
+    ).rejects.toThrow('simulated-outbox-crash');
 
-    // B roda inteiro nesse intervalo: aceita, materializa e VENCE o ticket.
-    const sideB = await tenantContext.runWithTenant(store.tenantId, () =>
-      inboxB.accept(operatorB, store.ticketId),
-    );
-
-    gate.release();
-    const resultA = await sideA;
-
-    // 1. O perdedor recebe conflito.
-    expect(resultA.failure).toBeInstanceOf(ConflictException);
-    expect((resultA.failure as ConflictException).getStatus()).toBe(409);
-
-    // 2. E, sobretudo, o perdedor nao deixa rastro. Este e o coracao do teste:
-    //    um segundo Order/Bill/KitchenTicket aqui e comida saindo da cozinha
-    //    para um pedido que ticket nenhum reconhece.
     const scope = { tenantId: store.tenantId, branchId: store.branchId };
+    await expect(
+      prismaB.publicOrderTicket.findUniqueOrThrow({
+        where: { id: store.ticketId },
+        select: { status: true, reviewedAt: true },
+      }),
+    ).resolves.toEqual({
+      status: PublicOrderTicketStatus.PENDING_REVIEW,
+      reviewedAt: null,
+    });
     expect({
-      pedidos: await prismaB.order.count({ where: scope }),
-      itens: await prismaB.orderItem.count({ where: scope }),
-      comandas: await prismaB.kitchenTicket.count({ where: scope }),
-      contas: await prismaB.bill.count({ where: scope }),
-      movimentos: await prismaB.stockMovement.count({ where: scope }),
-    }).toEqual({
-      pedidos: 1,
-      itens: 1,
-      comandas: 1,
-      contas: 1,
-      movimentos: 1,
-    });
-
-    // 3. Estoque baixado UMA vez. Duas baixas fazem o inventario mentir em
-    //    silencio ate a contagem fisica do mes seguinte.
-    const ingredient = await prismaB.ingredient.findUniqueOrThrow({
-      where: { id: store.ingredientId },
-      select: { currentStock: true },
-    });
-    expect(Number(ingredient.currentStock)).toBe(8);
-
-    // 4. O ticket aponta para o pedido do VENCEDOR, e o token de acompanhamento
-    //    do cliente continua o mesmo — o link que ele guardou nao pode morrer
-    //    porque dois gerentes clicaram junto.
-    const ticket = await prismaB.publicOrderTicket.findUniqueOrThrow({
-      where: { id: store.ticketId },
-      select: {
-        status: true,
-        orderId: true,
-        reviewedBy: true,
-        rejectReason: true,
-        trackingTokenHash: true,
-      },
-    });
-    expect(ticket).toEqual({
-      status: PublicOrderTicketStatus.ACCEPTED,
-      orderId: sideB.orderId,
-      reviewedBy: operatorB.sub,
-      rejectReason: null,
-      trackingTokenHash: store.trackingTokenHash,
-    });
-
-    // 5. Nem notificacao. O KDS pos-commit e irreversivel: uma comanda anunciada
-    //    para um pedido que nao existe mais e um cozinheiro trabalhando de graca.
-    expect({
-      cozinha: realtime.emitToKitchen.mock.calls.length,
-      pedidoEnviado: branchEmissions(realtime, 'order.sent'),
-      aceite: branchEmissions(realtime, 'public_order.accepted'),
-    }).toEqual({ cozinha: 1, pedidoEnviado: 1, aceite: 1 });
+      audit: await prismaB.auditLog.count({
+        where: { ...scope, action: 'public_order.cancelled_by_customer' },
+      }),
+      eventos: await prismaB.eventStoreEntry.count({
+        where: { ...scope, aggregateId: store.ticketId },
+      }),
+      outbox: await prismaB.outboxEvent.count({
+        where: { ...scope, aggregateId: store.ticketId },
+      }),
+      realtime: branchEmissions(realtime, 'public_order.cancelled'),
+    }).toEqual({ audit: 0, eventos: 0, outbox: 0, realtime: 0 });
   });
 
-  it('accept x reject: recusar durante o aceite nao deixa comida na cozinha', async () => {
-    const store = await seedTicket(prismaB);
-    tenantIds.add(store.tenantId);
-
-    const gate = createGate();
-    const inboxA = buildInbox(prismaA, realtime, config, gate);
-    const inboxB = buildInbox(prismaB, realtime, config);
-    const operatorA = operator(store, 'gerente.a@loja.tld');
-    const operatorB = operator(store, 'gerente.b@loja.tld');
-
-    const sideA = swallow(
-      tenantContext.runWithTenant(store.tenantId, () =>
-        inboxA.accept(operatorA, store.ticketId),
-      ),
-    );
-    await gate.hit;
-
-    // A recusa vence a corrida: o cliente ja viu REJECTED no acompanhamento.
-    await tenantContext.runWithTenant(store.tenantId, () =>
-      inboxB.reject(operatorB, store.ticketId, 'Fora da area de entrega'),
-    );
-
-    gate.release();
-    const resultA = await sideA;
-
-    expect(resultA.failure).toBeInstanceOf(ConflictException);
-    expect((resultA.failure as ConflictException).getStatus()).toBe(409);
-
-    // Pedido recusado nao pode virar comida. Se algum destes contadores subir,
-    // a cozinha esta preparando um pedido que o cliente ja sabe que foi negado.
-    const scope = { tenantId: store.tenantId, branchId: store.branchId };
-    expect({
-      pedidos: await prismaB.order.count({ where: scope }),
-      comandas: await prismaB.kitchenTicket.count({ where: scope }),
-      contas: await prismaB.bill.count({ where: scope }),
-      movimentos: await prismaB.stockMovement.count({ where: scope }),
-    }).toEqual({ pedidos: 0, comandas: 0, contas: 0, movimentos: 0 });
-
-    const ingredient = await prismaB.ingredient.findUniqueOrThrow({
-      where: { id: store.ingredientId },
-      select: { currentStock: true },
-    });
-    expect(Number(ingredient.currentStock)).toBe(10);
-
-    const ticket = await prismaB.publicOrderTicket.findUniqueOrThrow({
-      where: { id: store.ticketId },
-      select: { status: true, orderId: true, rejectReason: true },
-    });
-    expect(ticket).toEqual({
-      status: PublicOrderTicketStatus.REJECTED,
-      orderId: null,
-      rejectReason: 'Fora da area de entrega',
-    });
-
-    expect({
-      cozinha: realtime.emitToKitchen.mock.calls.length,
-      pedidoEnviado: branchEmissions(realtime, 'order.sent'),
-      aceite: branchEmissions(realtime, 'public_order.accepted'),
-      recusa: branchEmissions(realtime, 'public_order.rejected'),
-    }).toEqual({ cozinha: 0, pedidoEnviado: 0, aceite: 0, recusa: 1 });
-  });
-
-  it('duas conexoes aceitando ao mesmo tempo produzem UM pedido', async () => {
+  ti('duas conexoes aceitando ao mesmo tempo produzem UM pedido', async () => {
     const store = await seedTicket(prismaB);
     tenantIds.add(store.tenantId);
 
@@ -304,7 +537,7 @@ describe('aceite do ticket publico sob corrida', () => {
    * senao um erro de cadastro consome o pedido do cliente para sempre, sem
    * pedido, sem recusa e sem motivo para mostrar a ele.
    */
-  it('materializacao que falha devolve o ticket para a fila', async () => {
+  ti('materializacao que falha devolve o ticket para a fila', async () => {
     const store = await seedTicket(prismaB, { kitchenStation: false });
     tenantIds.add(store.tenantId);
     const inbox = buildInbox(prismaB, realtime, config);
@@ -331,37 +564,40 @@ describe('aceite do ticket publico sob corrida', () => {
     ).toBe(0);
   });
 
-  it('reaceitar o mesmo ticket devolve 409 sem segundo conjunto de agregados', async () => {
-    const store = await seedTicket(prismaB);
-    tenantIds.add(store.tenantId);
-    const inbox = buildInbox(prismaB, realtime, config);
-    const user = operator(store, 'gerente@loja.tld');
+  ti(
+    'reaceitar o mesmo ticket devolve 409 sem segundo conjunto de agregados',
+    async () => {
+      const store = await seedTicket(prismaB);
+      tenantIds.add(store.tenantId);
+      const inbox = buildInbox(prismaB, realtime, config);
+      const user = operator(store, 'gerente@loja.tld');
 
-    const first = await tenantContext.runWithTenant(store.tenantId, () =>
-      inbox.accept(user, store.ticketId),
-    );
-    await expect(
-      tenantContext.runWithTenant(store.tenantId, () =>
+      const first = await tenantContext.runWithTenant(store.tenantId, () =>
         inbox.accept(user, store.ticketId),
-      ),
-    ).rejects.toBeInstanceOf(ConflictException);
+      );
+      await expect(
+        tenantContext.runWithTenant(store.tenantId, () =>
+          inbox.accept(user, store.ticketId),
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
 
-    const scope = { tenantId: store.tenantId, branchId: store.branchId };
-    expect({
-      pedidos: await prismaB.order.count({ where: scope }),
-      contas: await prismaB.bill.count({ where: scope }),
-      movimentos: await prismaB.stockMovement.count({ where: scope }),
-    }).toEqual({ pedidos: 1, contas: 1, movimentos: 1 });
+      const scope = { tenantId: store.tenantId, branchId: store.branchId };
+      expect({
+        pedidos: await prismaB.order.count({ where: scope }),
+        contas: await prismaB.bill.count({ where: scope }),
+        movimentos: await prismaB.stockMovement.count({ where: scope }),
+      }).toEqual({ pedidos: 1, contas: 1, movimentos: 1 });
 
-    const ticket = await prismaB.publicOrderTicket.findUniqueOrThrow({
-      where: { id: store.ticketId },
-      select: { orderId: true, trackingTokenHash: true },
-    });
-    expect(ticket).toEqual({
-      orderId: first.orderId,
-      trackingTokenHash: store.trackingTokenHash,
-    });
-  });
+      const ticket = await prismaB.publicOrderTicket.findUniqueOrThrow({
+        where: { id: store.ticketId },
+        select: { orderId: true, trackingTokenHash: true },
+      });
+      expect(ticket).toEqual({
+        orderId: first.orderId,
+        trackingTokenHash: store.trackingTokenHash,
+      });
+    },
+  );
 });
 
 type RealtimeMock = {
@@ -450,12 +686,16 @@ function buildInbox(
   realtime: RealtimeMock,
   config: ConfigService,
   gate?: Gate,
+  overrides: {
+    charges?: PaymentChargesService;
+    events?: DomainEventsService;
+  } = {},
 ): PublicOrderInboxService {
   const emitter = realtime as unknown as RealtimeService;
   const audit = new AuditLogService(prisma);
   const settings = new SettingsService(prisma, audit, emitter);
   const stock = new StockService(prisma, audit, emitter, settings);
-  const events = new DomainEventsService(prisma, config);
+  const events = overrides.events ?? new DomainEventsService(prisma, config);
   const directOrders = new DirectOrderService(
     prisma,
     stock,
@@ -479,19 +719,20 @@ function buildInbox(
     // Sao os objetos de PRODUCAO de proposito: um duble com `jest.fn()` faria
     // esta corrida passar por um caminho mais curto que o real, e o que esta
     // suite prova e exatamente o comportamento sob concorrencia.
-    new PaymentChargesService(
-      prisma,
-      new PagSeguroClient(config),
-      new BillsService(
+    overrides.charges ??
+      new PaymentChargesService(
         prisma,
-        audit,
-        emitter,
-        settings,
-        stock,
-        new CashWalletService(prisma, audit, emitter),
-        events,
+        new PagSeguroClient(config),
+        new BillsService(
+          prisma,
+          audit,
+          emitter,
+          settings,
+          stock,
+          new CashWalletService(prisma, audit, emitter),
+          events,
+        ),
       ),
-    ),
     new PublicStorefrontSignalsService(new MetricsService()),
     // O roteirizador da promessa congelada (§A3/F5). Duble determinstico: esta
     // suite prova CONCORRENCIA no aceite, e uma chamada de rede aqui tornaria
@@ -508,6 +749,8 @@ function buildInbox(
           liveTraffic: false,
         }),
     } as never,
+    events,
+    config,
   );
 }
 
@@ -537,7 +780,10 @@ async function seedTicket(
   prisma: PrismaService,
   options: { kitchenStation?: boolean } = {},
 ) {
-  const tenantId = randomUUID();
+  const scope = new TenantContextService().current()?.scope;
+  if (scope?.kind !== 'tenant')
+    throw new Error('TenantScope de fixture ausente');
+  const tenantId = scope.tenantId;
   const branchId = randomUUID();
   const productId = randomUUID();
   const categoryId = randomUUID();
@@ -546,9 +792,17 @@ async function seedTicket(
   const recipeId = randomUUID();
   const withStation = options.kitchenStation !== false;
 
-  await prisma.tenant.create({
-    data: { id: tenantId, name: 'Restaurante', slug: `t-${randomUUID()}` },
-  });
+  await new TenantContextService().runWithSystemScope(
+    {
+      name: 'test-fixture',
+      owner: 'TenantIsolationTestHarness',
+      reason: 'Criar tenant global da fixture no banco descartavel',
+    },
+    () =>
+      prisma.tenant.create({
+        data: { id: tenantId, name: 'Restaurante', slug: `t-${randomUUID()}` },
+      }),
+  );
   await prisma.branch.create({
     data: {
       id: branchId,

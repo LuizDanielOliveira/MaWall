@@ -72,6 +72,9 @@ function servico(opcoes: { hourlyCap?: number; jaNaHora?: number } = {}) {
     teste passar por um caminho que producao nao percorre.
   */
   const prisma: Record<string, unknown> = {
+    branch: {
+      findUnique: jest.fn().mockResolvedValue({ timezone: STORE.timezone }),
+    },
     branchSettings: {
       findFirst: jest.fn().mockResolvedValue({
         publicOrderMaxItems: 30,
@@ -133,7 +136,21 @@ function servico(opcoes: { hourlyCap?: number; jaNaHora?: number } = {}) {
     prisma as never,
     menu as never,
     { emitToBranch: jest.fn() } as never,
-    { get: jest.fn().mockReturnValue('segredo-de-teste') } as never,
+    {
+      get: jest.fn((key: string) => {
+        const values: Record<string, unknown> = {
+          NODE_ENV: 'test',
+          PUBLIC_STORE_TOKEN_SECRET: 'segredo-de-teste',
+          PUBLIC_STORE_ENABLED: 'true',
+          PUBLIC_STOREFRONT: 'true',
+          PUBLIC_PICKUP: 'true',
+          DELIVERY_ENABLED: 'true',
+          PUBLIC_DELIVERY: 'true',
+          PUBLIC_PIX_ONLINE: 'false',
+        };
+        return values[key];
+      }),
+    } as never,
     { verifyQuoteToken: jest.fn() } as never,
     inbox as never,
     // A porta de observabilidade: o falso precisa te-la porque o servico a

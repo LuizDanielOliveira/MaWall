@@ -5,10 +5,15 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
 import { IntegrationConnectionsService } from './integration-connections.service';
 
 @RequireTransactionalMutations('integration-platform')
-@UseGuards(JwtAuthGuard, SuperAdminGuard)
+@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+@UseGuards(JwtAuthGuard, SuperAdminGuard, ReleaseCapabilityGuard)
 @Controller('platform/tenants/:tenantId/integrations')
 export class IntegrationsPlatformController {
   constructor(private readonly connections: IntegrationConnectionsService) {}

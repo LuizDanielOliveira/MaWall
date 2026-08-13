@@ -13,6 +13,7 @@ import { MfaCryptoService } from './mfa-crypto.service';
 import { MfaService } from './mfa.service';
 import { TotpProviderService } from './totp-provider.service';
 import { IdentityActionService } from './identity-action.service';
+import { FinancialStepUpPolicy } from './financial-step-up-policy.service';
 
 @Global()
 @Module({
@@ -48,6 +49,7 @@ import { IdentityActionService } from './identity-action.service';
     PermissionGuard,
     SuperAdminGuard,
     StepUpGuard,
+    FinancialStepUpPolicy,
   ],
   exports: [
     AuthService,
@@ -55,6 +57,7 @@ import { IdentityActionService } from './identity-action.service';
     JwtAuthGuard,
     PermissionGuard,
     StepUpGuard,
+    FinancialStepUpPolicy,
     JwtModule,
     UsersModule,
     IdentityActionService,

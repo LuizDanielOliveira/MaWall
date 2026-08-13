@@ -11,6 +11,11 @@ describe('DailySummaryService read/refresh contract', () => {
 
   function summary() {
     const inputs: DailyInputs = {
+      regionalization: {
+        locale: 'pt-BR',
+        currency: 'BRL',
+        timeZone: 'America/Sao_Paulo',
+      },
       date: '2026-07-24',
       revenueCents: 10000,
       bills: 2,
@@ -40,14 +45,24 @@ describe('DailySummaryService read/refresh contract', () => {
             data,
           },
     );
-    const prisma = { aiInsight: { findFirst } };
+    const branchFindUnique = jest.fn().mockResolvedValue({
+      id: branchId,
+      tenantId,
+      locale: 'pt-BR',
+      currency: 'BRL',
+      timezone: 'America/Sao_Paulo',
+    });
+    const prisma = {
+      aiInsight: { findFirst },
+      branch: { findUnique: branchFindUnique },
+    };
     const service = new DailySummaryService(
       prisma as never,
       {} as never,
       {} as never,
       {} as never,
     );
-    return { service, findFirst };
+    return { service, findFirst, branchFindUnique };
   }
 
   it('latest only reads the persisted summary and never computes or narrates', async () => {
@@ -70,6 +85,20 @@ describe('DailySummaryService read/refresh contract', () => {
       select: { data: true },
     });
     expect(compute).not.toHaveBeenCalled();
+  });
+
+  it('does not serve a summary materialized under obsolete branch regionalization', async () => {
+    const persisted = summary();
+    const { service, branchFindUnique } = build(persisted);
+    branchFindUnique.mockResolvedValue({
+      id: branchId,
+      tenantId,
+      locale: 'en-US',
+      currency: 'USD',
+      timezone: 'America/Manaus',
+    });
+
+    await expect(service.latest(tenantId, branchId)).resolves.toBeNull();
   });
 
   it('returns null for an absent materialized summary', async () => {

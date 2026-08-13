@@ -41,12 +41,22 @@ describe('retention policy', () => {
     }
   });
 
-  it('sets raw AI data to a 30-day minimization window', () => {
+  it('minimizes prompt logs and archives private chat atomically', () => {
     expect(resourcesForClass('AI_RAW')).toEqual([
       expect.objectContaining({
         model: 'AiPromptLog',
         retentionDays: 30,
         disposition: 'DELETE',
+      }),
+      expect.objectContaining({
+        model: 'AiChatConversation',
+        retentionDays: 180,
+        disposition: 'ARCHIVE_ONLY',
+      }),
+      expect.objectContaining({
+        model: 'AiChatMessage',
+        retentionDays: 180,
+        disposition: 'ARCHIVE_ONLY',
       }),
     ]);
   });
@@ -94,5 +104,24 @@ describe('retention policy', () => {
     ]) {
       expect(managed.has(model)).toBe(true);
     }
+  });
+
+  it('catalogs private AI conversations without enabling isolated purge', () => {
+    const chat = RETENTION_RESOURCES.filter((resource) =>
+      resource.model.startsWith('AiChat'),
+    );
+    expect(chat.map(({ model }) => model)).toEqual([
+      'AiChatConversation',
+      'AiChatMessage',
+      'AiChatConversationShare',
+    ]);
+    expect(
+      chat.every(({ disposition }) => disposition === 'ARCHIVE_ONLY'),
+    ).toBe(true);
+    expect(
+      chat.every(
+        ({ containsPotentialPersonalData }) => containsPotentialPersonalData,
+      ),
+    ).toBe(true);
   });
 });

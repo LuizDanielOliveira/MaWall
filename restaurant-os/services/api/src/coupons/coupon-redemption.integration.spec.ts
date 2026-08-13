@@ -56,7 +56,13 @@ describe('cupom: debito sob concorrencia e conta fechada', () => {
   let prismaA: PrismaService;
   let prismaB: PrismaService;
   let config: ConfigService;
+  let tenantContext: TenantContextService;
   const tenantIds = new Set<string>();
+
+  /** Teste de integração inteiro sob um TenantScope exclusivo. */
+  function ti(name: string, callback: () => Promise<void>) {
+    it(name, () => tenantContext.runWithTenant(randomUUID(), callback));
+  }
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -69,7 +75,7 @@ describe('cupom: debito sob concorrencia e conta fechada', () => {
       throw new Error('Disposable test database context is required');
     }
     config = configService(databaseUrl);
-    const tenantContext = new TenantContextService();
+    tenantContext = new TenantContextService();
     // Duas instancias = dois pools = duas conexoes Postgres de verdade. Uma so
     // serializaria as duas transacoes no mesmo cliente e a corrida nao
     // existiria.
@@ -80,17 +86,21 @@ describe('cupom: debito sob concorrencia e conta fechada', () => {
 
   afterEach(async () => {
     if (tenantIds.size === 0) return;
-    const scope = { tenantId: { in: [...tenantIds] } };
-    await prismaB.couponRedemption.deleteMany({ where: scope });
-    await prismaB.outboxEvent.deleteMany({ where: scope });
-    await prismaB.eventStoreEntry.deleteMany({ where: scope });
-    await prismaB.stockMovement.deleteMany({ where: scope });
-    await prismaB.publicOrderTicket.deleteMany({ where: scope });
-    await prismaB.order.deleteMany({ where: scope });
-    await prismaB.coupon.deleteMany({ where: scope });
-    await prismaB.product.deleteMany({ where: scope });
-    await prismaB.ingredient.deleteMany({ where: scope });
-    await prismaB.tenant.deleteMany({ where: { id: { in: [...tenantIds] } } });
+    for (const tenantId of tenantIds) {
+      await tenantContext.runWithTenant(tenantId, async () => {
+        const scope = { tenantId };
+        await prismaB.couponRedemption.deleteMany({ where: scope });
+        await prismaB.outboxEvent.deleteMany({ where: scope });
+        await prismaB.eventStoreEntry.deleteMany({ where: scope });
+        await prismaB.stockMovement.deleteMany({ where: scope });
+        await prismaB.publicOrderTicket.deleteMany({ where: scope });
+        await prismaB.order.deleteMany({ where: scope });
+        await prismaB.coupon.deleteMany({ where: scope });
+        await prismaB.product.deleteMany({ where: scope });
+        await prismaB.ingredient.deleteMany({ where: scope });
+        await prismaB.tenant.deleteMany({ where: { id: tenantId } });
+      });
+    }
     tenantIds.clear();
   });
 
@@ -98,166 +108,175 @@ describe('cupom: debito sob concorrencia e conta fechada', () => {
     await Promise.all([prismaA.onModuleDestroy(), prismaB.onModuleDestroy()]);
   });
 
-  it('o ULTIMO cupom vai para um so: o perdedor nao debita e nao materializa', async () => {
-    const loja = await seed(prismaB, { maxRedemptions: 1 });
-    tenantIds.add(loja.tenantId);
+  ti(
+    'o ULTIMO cupom vai para um so: o perdedor nao debita e nao materializa',
+    async () => {
+      const loja = await seed(prismaB, { maxRedemptions: 1 });
+      tenantIds.add(loja.tenantId);
 
-    const ticketA = await seedTicket(prismaB, loja, '11988887777');
-    const ticketB = await seedTicket(prismaB, loja, '11977776666');
+      const ticketA = await seedTicket(prismaB, loja, '11988887777');
+      const ticketB = await seedTicket(prismaB, loja, '11977776666');
 
-    // Os dois aceites saem ao mesmo tempo, em conexoes diferentes, contra um
-    // cupom que so tem UM uso.
-    const [ladoA, ladoB] = await Promise.allSettled([
-      aceitar(prismaA, config, loja, ticketA),
-      aceitar(prismaB, config, loja, ticketB),
-    ]);
+      // Os dois aceites saem ao mesmo tempo, em conexoes diferentes, contra um
+      // cupom que so tem UM uso.
+      const [ladoA, ladoB] = await Promise.allSettled([
+        aceitar(prismaA, config, loja, ticketA),
+        aceitar(prismaB, config, loja, ticketB),
+      ]);
 
-    const vencedores = [ladoA, ladoB].filter((r) => r.status === 'fulfilled');
-    const perdedores = [ladoA, ladoB].filter((r) => r.status === 'rejected');
-    expect(vencedores).toHaveLength(1);
-    expect(perdedores).toHaveLength(1);
+      const vencedores = [ladoA, ladoB].filter((r) => r.status === 'fulfilled');
+      const perdedores = [ladoA, ladoB].filter((r) => r.status === 'rejected');
+      expect(vencedores).toHaveLength(1);
+      expect(perdedores).toHaveLength(1);
 
-    const cupom = await prismaB.coupon.findFirst({
-      where: {
-        tenantId: loja.tenantId,
-        branchId: loja.branchId,
-        id: loja.couponId,
-      },
-      select: { redeemedCount: true },
-    });
-    // A CONTA CERTA: um debito, nao dois. Sem o CAS os dois `UPDATE` liam 0,
-    // escreviam 1, e o cupom de uso unico teria sido usado duas vezes com o
-    // contador dizendo que foi uma.
-    expect(cupom?.redeemedCount).toBe(1);
+      const cupom = await prismaB.coupon.findFirst({
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          id: loja.couponId,
+        },
+        select: { redeemedCount: true },
+      });
+      // A CONTA CERTA: um debito, nao dois. Sem o CAS os dois `UPDATE` liam 0,
+      // escreviam 1, e o cupom de uso unico teria sido usado duas vezes com o
+      // contador dizendo que foi uma.
+      expect(cupom?.redeemedCount).toBe(1);
 
-    const redencoes = await prismaB.couponRedemption.count({
-      where: {
-        tenantId: loja.tenantId,
-        branchId: loja.branchId,
-        couponId: loja.couponId,
-      },
-    });
-    expect(redencoes).toBe(1);
+      const redencoes = await prismaB.couponRedemption.count({
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          couponId: loja.couponId,
+        },
+      });
+      expect(redencoes).toBe(1);
 
-    // O PERDEDOR NAO DEIXOU RASTRO. O `throw` do debito reverte pedido,
-    // comanda, conta e baixa de estoque no mesmo rollback: comida sendo
-    // preparada por um aceite que falhou seria pior que a promocao perdida.
-    const pedidos = await prismaB.order.count({
-      where: { tenantId: loja.tenantId, branchId: loja.branchId },
-    });
-    expect(pedidos).toBe(1);
-  });
+      // O PERDEDOR NAO DEIXOU RASTRO. O `throw` do debito reverte pedido,
+      // comanda, conta e baixa de estoque no mesmo rollback: comida sendo
+      // preparada por um aceite que falhou seria pior que a promocao perdida.
+      const pedidos = await prismaB.order.count({
+        where: { tenantId: loja.tenantId, branchId: loja.branchId },
+      });
+      expect(pedidos).toBe(1);
+    },
+  );
 
-  it('o teto por TELEFONE recusa o segundo pedido da mesma pessoa', async () => {
-    const loja = await seed(prismaB, {
-      maxRedemptions: 0,
-      maxRedemptionsPerPhone: 1,
-    });
-    tenantIds.add(loja.tenantId);
+  ti(
+    'o teto por TELEFONE recusa o segundo pedido da mesma pessoa',
+    async () => {
+      const loja = await seed(prismaB, {
+        maxRedemptions: 0,
+        maxRedemptionsPerPhone: 1,
+      });
+      tenantIds.add(loja.tenantId);
 
-    const primeiro = await seedTicket(prismaB, loja, '11988887777');
-    await aceitar(prismaB, config, loja, primeiro);
+      const primeiro = await seedTicket(prismaB, loja, '11988887777');
+      await aceitar(prismaB, config, loja, primeiro);
 
-    // Mesma pessoa, cupom sem teto global. O teto pessoal e o unico freio — e
-    // ele e lido de `CouponRedemption`, nao varrendo pedido por telefone.
-    await expect(
-      coupons(prismaB).resolveForOrder(loja, {
-        couponId: loja.couponId,
-        fulfillment: 'PICKUP',
-        subtotalCents: 10_000,
-        deliveryFeeCents: 0,
-        customerPhone: '11988887777',
-      }),
-    ).rejects.toMatchObject({ status: 422 });
+      // Mesma pessoa, cupom sem teto global. O teto pessoal e o unico freio — e
+      // ele e lido de `CouponRedemption`, nao varrendo pedido por telefone.
+      await expect(
+        coupons(prismaB).resolveForOrder(loja, {
+          couponId: loja.couponId,
+          fulfillment: 'PICKUP',
+          subtotalCents: 10_000,
+          deliveryFeeCents: 0,
+          customerPhone: '11988887777',
+        }),
+      ).rejects.toMatchObject({ status: 422 });
 
-    // Outra pessoa continua conseguindo.
-    await expect(
-      coupons(prismaB).resolveForOrder(loja, {
-        couponId: loja.couponId,
-        fulfillment: 'PICKUP',
-        subtotalCents: 10_000,
-        deliveryFeeCents: 0,
-        customerPhone: '11977776666',
-      }),
-    ).resolves.toMatchObject({ discountCents: 1_000 });
-  });
+      // Outra pessoa continua conseguindo.
+      await expect(
+        coupons(prismaB).resolveForOrder(loja, {
+          couponId: loja.couponId,
+          fulfillment: 'PICKUP',
+          subtotalCents: 10_000,
+          deliveryFeeCents: 0,
+          customerPhone: '11977776666',
+        }),
+      ).resolves.toMatchObject({ discountCents: 1_000 });
+    },
+  );
 
-  it('a Bill fecha com subtotal + taxa - desconto, e bate com o total do ticket', async () => {
-    const loja = await seed(prismaB, { maxRedemptions: 0 });
-    tenantIds.add(loja.tenantId);
+  ti(
+    'a Bill fecha com subtotal + taxa - desconto, e bate com o total do ticket',
+    async () => {
+      const loja = await seed(prismaB, { maxRedemptions: 0 });
+      tenantIds.add(loja.tenantId);
 
-    const ticket = await seedTicket(prismaB, loja, '11988887777', {
-      deliveryFeeCents: 800,
-      discountCents: 1_000,
-    });
+      const ticket = await seedTicket(prismaB, loja, '11988887777', {
+        deliveryFeeCents: 800,
+        discountCents: 1_000,
+      });
 
-    const criado = await aceitar(prismaB, config, loja, ticket, {
-      extraFeeCents: 800,
-    });
+      const criado = await aceitar(prismaB, config, loja, ticket, {
+        extraFeeCents: 800,
+      });
 
-    const bill = await prismaB.bill.findFirst({
-      where: {
-        tenantId: loja.tenantId,
-        branchId: loja.branchId,
-        id: criado.billId,
-      },
-      select: {
-        subtotalCents: true,
-        serviceFeeCents: true,
-        discountCents: true,
-        totalCents: true,
-      },
-    });
-    const linhas = await prismaB.billItem.findMany({
-      where: {
-        tenantId: loja.tenantId,
-        branchId: loja.branchId,
-        billId: criado.billId,
-      },
-      select: { nameSnapshot: true, totalCents: true },
-    });
+      const bill = await prismaB.bill.findFirst({
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          id: criado.billId,
+        },
+        select: {
+          subtotalCents: true,
+          serviceFeeCents: true,
+          discountCents: true,
+          totalCents: true,
+        },
+      });
+      const linhas = await prismaB.billItem.findMany({
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          billId: criado.billId,
+        },
+        select: { nameSnapshot: true, totalCents: true },
+      });
 
-    const somaDasLinhas = linhas.reduce(
-      (total, linha) => total + linha.totalCents,
-      0,
-    );
+      const somaDasLinhas = linhas.reduce(
+        (total, linha) => total + linha.totalCents,
+        0,
+      );
 
-    // R$ 100 de comida + R$ 8 de entrega, as duas como LINHA da conta.
-    expect(somaDasLinhas).toBe(10_800);
-    expect(linhas.map((linha) => linha.nameSnapshot)).toContain(
-      'Taxa de entrega',
-    );
-    // O desconto NAO e linha: se fosse, ele entraria no subtotal e a formula do
-    // total o subtrairia de novo — a mesma promocao contada duas vezes.
-    expect(linhas.every((linha) => linha.totalCents > 0)).toBe(true);
+      // R$ 100 de comida + R$ 8 de entrega, as duas como LINHA da conta.
+      expect(somaDasLinhas).toBe(10_800);
+      expect(linhas.map((linha) => linha.nameSnapshot)).toContain(
+        'Taxa de entrega',
+      );
+      // O desconto NAO e linha: se fosse, ele entraria no subtotal e a formula do
+      // total o subtrairia de novo — a mesma promocao contada duas vezes.
+      expect(linhas.every((linha) => linha.totalCents > 0)).toBe(true);
 
-    // Invariante 1: subtotal = soma das linhas.
-    expect(bill?.subtotalCents).toBe(somaDasLinhas);
-    // Invariante 2: total = subtotal + taxa de servico - desconto.
-    expect(bill?.totalCents).toBe(
-      (bill?.subtotalCents ?? 0) +
-        (bill?.serviceFeeCents ?? 0) -
-        (bill?.discountCents ?? 0),
-    );
-    expect(bill?.discountCents).toBe(1_000);
-    expect(bill?.totalCents).toBe(9_800);
+      // Invariante 1: subtotal = soma das linhas.
+      expect(bill?.subtotalCents).toBe(somaDasLinhas);
+      // Invariante 2: total = subtotal + taxa de servico - desconto.
+      expect(bill?.totalCents).toBe(
+        (bill?.subtotalCents ?? 0) +
+          (bill?.serviceFeeCents ?? 0) -
+          (bill?.discountCents ?? 0),
+      );
+      expect(bill?.discountCents).toBe(1_000);
+      expect(bill?.totalCents).toBe(9_800);
 
-    // E o numero que o CLIENTE fechou na tela, congelado no ticket, e o mesmo
-    // que a conta cobra. Divergir aqui e como o caixa fecha o dia com uma
-    // diferenca exatamente do tamanho das promocoes.
-    const gravado = await prismaB.publicOrderTicket.findFirst({
-      where: {
-        tenantId: loja.tenantId,
-        branchId: loja.branchId,
-        id: ticket.id,
-      },
-      select: { totalCents: true, discountCents: true },
-    });
-    expect(gravado?.totalCents).toBe(bill?.totalCents);
-    expect(gravado?.discountCents).toBe(bill?.discountCents);
-  });
+      // E o numero que o CLIENTE fechou na tela, congelado no ticket, e o mesmo
+      // que a conta cobra. Divergir aqui e como o caixa fecha o dia com uma
+      // diferenca exatamente do tamanho das promocoes.
+      const gravado = await prismaB.publicOrderTicket.findFirst({
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          id: ticket.id,
+        },
+        select: { totalCents: true, discountCents: true },
+      });
+      expect(gravado?.totalCents).toBe(bill?.totalCents);
+      expect(gravado?.discountCents).toBe(bill?.discountCents);
+    },
+  );
 
-  it('cupom sem teto nunca e recusado por teto', async () => {
+  ti('cupom sem teto nunca e recusado por teto', async () => {
     const loja = await seed(prismaB, { maxRedemptions: 0 });
     tenantIds.add(loja.tenantId);
 
@@ -383,15 +402,26 @@ async function seed(
     maxRedemptionsPerPhone?: number;
   },
 ): Promise<Loja> {
-  const tenantId = randomUUID();
+  const scope = new TenantContextService().current()?.scope;
+  if (scope?.kind !== 'tenant')
+    throw new Error('TenantScope de fixture ausente');
+  const tenantId = scope.tenantId;
   const branchId = randomUUID();
   const categoryId = randomUUID();
   const productId = randomUUID();
   const couponId = randomUUID();
 
-  await prisma.tenant.create({
-    data: { id: tenantId, name: 'Restaurante', slug: `t-${randomUUID()}` },
-  });
+  await new TenantContextService().runWithSystemScope(
+    {
+      name: 'test-fixture',
+      owner: 'TenantIsolationTestHarness',
+      reason: 'Criar tenant global da fixture no banco descartavel',
+    },
+    () =>
+      prisma.tenant.create({
+        data: { id: tenantId, name: 'Restaurante', slug: `t-${randomUUID()}` },
+      }),
+  );
   await prisma.branch.create({
     data: {
       id: branchId,

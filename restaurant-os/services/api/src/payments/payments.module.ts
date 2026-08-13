@@ -6,6 +6,7 @@ import { PagSeguroClient } from './pagseguro.client';
 import { PaymentChargesService } from './payment-charges.service';
 import { PaymentsController } from './payments.controller';
 import { PixChargeReconcilerMonitor } from './pix-charge-reconciler.monitor';
+import { RefundIntentService } from './refund-intent.service';
 
 /** M3 — Pix integrado (PagSeguro): jornal de cobranças + settle exactly-once. */
 @Module({
@@ -14,8 +15,9 @@ import { PixChargeReconcilerMonitor } from './pix-charge-reconciler.monitor';
   providers: [
     PagSeguroClient,
     PaymentChargesService,
+    RefundIntentService,
     PixChargeReconcilerMonitor,
   ],
-  exports: [PaymentChargesService],
+  exports: [PaymentChargesService, RefundIntentService],
 })
 export class PaymentsModule {}

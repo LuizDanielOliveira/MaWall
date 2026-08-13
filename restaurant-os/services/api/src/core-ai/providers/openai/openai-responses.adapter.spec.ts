@@ -67,7 +67,7 @@ function response(output: unknown[], outputText = '') {
 function harness(result: Promise<unknown>) {
   const create = jest.fn<
     { withResponse: () => Promise<unknown> },
-    [CapturedOpenAiRequest]
+    [CapturedOpenAiRequest, { signal?: AbortSignal }?]
   >(() => ({ withResponse: () => result }));
   const config = {
     get: jest.fn((key: string, fallback?: unknown) => {
@@ -99,7 +99,10 @@ describe('OpenAiResponsesAdapter', () => {
       ),
     );
 
-    await expect(adapter.createResponse(invocation)).resolves.toMatchObject({
+    const signal = new AbortController().signal;
+    await expect(
+      adapter.createResponse({ ...invocation, signal }),
+    ).resolves.toMatchObject({
       provider: 'openai',
       requestId: 'req-1',
       toolCalls: [
@@ -130,6 +133,7 @@ describe('OpenAiResponsesAdapter', () => {
     });
     expect(request.tools[0].parameters.required).toEqual(['scope']);
     expect(request.tools[0].parameters.additionalProperties).toBe(false);
+    expect(create.mock.calls[0][1]).toEqual({ signal });
   });
 
   it.each([

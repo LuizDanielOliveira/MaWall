@@ -307,6 +307,8 @@ try {
     'pending',
     'deduplicated',
     'failed',
+    'expiredRecommendations',
+    'expiryFailures',
     'recoveredExecutions',
     'recoveryFailures',
   ]);

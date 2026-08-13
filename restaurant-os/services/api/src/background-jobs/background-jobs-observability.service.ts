@@ -578,7 +578,11 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
       case BackgroundJobName.OutboxRelay:
         return shouldScheduleOutboxRelay(this.config);
       case BackgroundJobName.WebhookDelivery:
-        return this.config.get<string>('WEBHOOKS_ENABLED', 'false') === 'true';
+        return (
+          resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
+            .INTEGRATION_WRITES_ENABLED &&
+          this.config.get<string>('WEBHOOKS_ENABLED', 'false') === 'true'
+        );
       case BackgroundJobName.IntegrationSync:
         return (
           resolveReleaseCapabilitiesFrom((key) => this.config.get(key))

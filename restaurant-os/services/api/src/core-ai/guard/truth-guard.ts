@@ -183,21 +183,28 @@ function tokenize(value: string) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Guard v2 — entailment numérico (%/R$)                                       */
+/* Guard v2 — entailment numérico (%/moeda)                                    */
 /* Foca no que o LLM mais alucina: FIGURAS. Contagens/minutos ficam de fora    */
-/* (têm derivação/arredondamento legítimos); %/R$ são específicos e, quando    */
+/* (têm derivação/arredondamento legítimos); %/moeda é específico e, quando    */
 /* verdadeiros, aparecem literalmente na evidência que os sustenta.            */
 /* -------------------------------------------------------------------------- */
 
 export interface Figures {
   percents: number[];
-  money: number[]; // em reais
+  money: number[]; // unidade monetária principal da filial
 }
 
-/** BR: milhar '.', decimal ',' → número. Ex.: "1.234,56" → 1234.56. */
-function parseBrNumber(raw: string): number {
-  const cleaned = raw.replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
-  return Number(cleaned);
+function parseLocalizedNumber(raw: string): number {
+  const compact = raw.replace(/\s/g, '');
+  const lastComma = compact.lastIndexOf(',');
+  const lastDot = compact.lastIndexOf('.');
+  const decimalIndex = Math.max(lastComma, lastDot);
+  const hasMinorUnits =
+    decimalIndex >= 0 && compact.length - decimalIndex - 1 === 2;
+  const normalized = hasMinorUnits
+    ? `${compact.slice(0, decimalIndex).replace(/[.,]/g, '')}.${compact.slice(decimalIndex + 1)}`
+    : compact.replace(/[.,]/g, '');
+  return Number(normalized);
 }
 
 export function extractFigures(text: string): Figures {
@@ -208,12 +215,14 @@ export function extractFigures(text: string): Figures {
     const v = Number(m[1].replace(',', '.'));
     if (Number.isFinite(v)) percents.push(v);
   }
-  // Dinheiro: "R$ 89,59", "R$1.234,56".
+  // Dinheiro nos formatos suportados pela filial: R$/BRL, $/USD e €/EUR.
   for (const m of text.matchAll(
-    /R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/g,
+    /(-?)\s*(?:R\$|US\$|\$|€|BRL|USD|EUR)\s*(-?)\s*(\d+(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/gi,
   )) {
-    const v = parseBrNumber(m[1]);
-    if (Number.isFinite(v)) money.push(v);
+    const v = parseLocalizedNumber(m[3]);
+    if (Number.isFinite(v)) {
+      money.push(m[1] === '-' || m[2] === '-' ? -v : v);
+    }
   }
   return { percents, money };
 }
@@ -234,7 +243,8 @@ function supported(
 
 /**
  * Devolve a 1ª figura da afirmação SEM lastro na evidência citada (ou null se
- * todas conferem). Absência OU contradição de um %/R$ = alucinação. Não checa
+ * todas conferem). Ausência ou contradição de percentual/moeda = alucinação.
+ * Não checa
  * contagens/minutos para não recusar derivações/arredondamentos legítimos.
  */
 export function ungroundedFigure(
@@ -252,7 +262,7 @@ export function ungroundedFigure(
   }
   for (const v of claim.money) {
     if (!supported(v, evi.money, 0.5, 0.05)) {
-      return `R$ ${v.toFixed(2).replace('.', ',')}`;
+      return v.toFixed(2);
     }
   }
   return null;

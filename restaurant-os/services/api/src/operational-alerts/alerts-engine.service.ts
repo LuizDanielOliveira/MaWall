@@ -409,7 +409,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       await execution?.assertOwnedWithin(tx);
       execution?.signal.throwIfAborted();
       await this.lockBranchScan(tx, lockIdentity);
-      const databaseNow = await this.databaseNow(tx);
+      const databaseNow = await this.databaseNow(tx, tenantId, branchId);
       const [watermark, currentLease] = await Promise.all([
         tx.backgroundJobWatermark.findUnique({
           where: { name: watermarkName },
@@ -514,7 +514,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         tx.backgroundJobLease.findUnique({
           where: { name: claim.leaseName },
         }),
-        this.databaseNow(tx),
+        this.databaseNow(tx, claim.tenantId, claim.branchId),
       ]);
       if (
         !watermark ||
@@ -602,7 +602,11 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     renew: boolean,
   ): Promise<Date> {
     await this.lockBranchScan(tx, claim.lockIdentity);
-    const databaseNow = await this.databaseNow(tx);
+    const databaseNow = await this.databaseNow(
+      tx,
+      claim.tenantId,
+      claim.branchId,
+    );
     const [watermark, lease] = await Promise.all([
       tx.backgroundJobWatermark.findUnique({
         where: {
@@ -653,9 +657,17 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  private async databaseNow(tx: Prisma.TransactionClient): Promise<Date> {
+  private async databaseNow(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+  ): Promise<Date> {
     const rows = await tx.$queryRaw<Array<{ now: Date }>>`
       SELECT CURRENT_TIMESTAMP AS "now"
+      FROM "Branch"
+      WHERE "tenantId" = ${tenantId}
+        AND "id" = ${branchId}
+      LIMIT 1
     `;
     const now = rows[0]?.now;
     if (!(now instanceof Date)) throw new Error('Database clock unavailable');

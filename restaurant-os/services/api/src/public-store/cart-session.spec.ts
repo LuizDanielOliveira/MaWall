@@ -26,7 +26,7 @@ const VIZINHA: Pick<ResolvedStore, 'tenantId' | 'branchId'> = {
   branchId: 'branch-2',
 };
 
-function servico(segredo = 'segredo-de-teste') {
+function servico(segredo = 'segredo-de-teste', anterior?: string) {
   // A ordem e (prisma, routing, config, coupons): so o terceiro importa aqui,
   // porque a assinatura nao toca banco, roteador nem cupom — e e isso que a
   // torna barata o bastante para rodar antes do geocoder, que e quem custa
@@ -40,7 +40,11 @@ function servico(segredo = 'segredo-de-teste') {
     {} as never,
     {} as never,
     {
-      get: jest.fn().mockReturnValue(segredo),
+      get: jest.fn((key: string) => {
+        if (key === 'PUBLIC_STORE_TOKEN_SECRET') return segredo;
+        if (key === 'PUBLIC_STORE_TOKEN_SECRET_PREVIOUS') return anterior;
+        return undefined;
+      }),
     } as never,
     {} as never,
   );
@@ -93,6 +97,17 @@ describe('sessao de carrinho do storefront', () => {
     expect(
       daqui.verifyCartSession(outroServidor.issueCartSession(LOJA), LOJA),
     ).toBe(false);
+  });
+
+  it('rotacao emite somente com current e verifica current+previous', () => {
+    const antiga = servico('chave-antiga');
+    const sessaoAntiga = antiga.issueCartSession(LOJA);
+    const rotacionada = servico('chave-nova', 'chave-antiga');
+    const sessaoNova = rotacionada.issueCartSession(LOJA);
+
+    expect(rotacionada.verifyCartSession(sessaoAntiga, LOJA)).toBe(true);
+    expect(rotacionada.verifyCartSession(sessaoNova, LOJA)).toBe(true);
+    expect(antiga.verifyCartSession(sessaoNova, LOJA)).toBe(false);
   });
 
   it('lixo nao derruba a verificacao — ela devolve false, nunca lanca', () => {

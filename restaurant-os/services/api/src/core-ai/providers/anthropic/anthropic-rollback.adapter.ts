@@ -15,6 +15,13 @@ import type {
 @Injectable()
 export class AnthropicRollbackAdapter implements AiProviderPort {
   readonly id = 'anthropic' as const;
+  readonly capabilities = {
+    toolUse: true,
+    // The rollback adapter must stay blocked for strict JSON until it maps and
+    // validates Anthropic structured output with the same contract as OpenAI.
+    structuredOutput: false,
+    cancellation: true,
+  } as const;
   private readonly client: Anthropic | null;
   private readonly model: string;
 
@@ -46,19 +53,22 @@ export class AnthropicRollbackAdapter implements AiProviderPort {
       throw new AiProviderError('misconfigured', this.id, false);
     }
     try {
-      const response = await this.client.messages.create({
-        model: this.model,
-        max_tokens: input.maxOutputTokens,
-        system: input.instructions,
-        messages: this.toAnthropicMessages(input.input),
-        tools: (input.tools ?? []).map((tool) => ({
-          name: tool.name,
-          description: tool.description,
-          input_schema: tool.parameters as Anthropic.Tool.InputSchema,
-        })),
-        tool_choice:
-          input.toolChoice === 'none' ? { type: 'none' } : { type: 'auto' },
-      });
+      const response = await this.client.messages.create(
+        {
+          model: this.model,
+          max_tokens: input.maxOutputTokens,
+          system: input.instructions,
+          messages: this.toAnthropicMessages(input.input),
+          tools: (input.tools ?? []).map((tool) => ({
+            name: tool.name,
+            description: tool.description,
+            input_schema: tool.parameters as Anthropic.Tool.InputSchema,
+          })),
+          tool_choice:
+            input.toolChoice === 'none' ? { type: 'none' } : { type: 'auto' },
+        },
+        { signal: input.signal },
+      );
 
       const items: AiProviderInputItem[] = [];
       const toolCalls: AiToolCallItem[] = [];

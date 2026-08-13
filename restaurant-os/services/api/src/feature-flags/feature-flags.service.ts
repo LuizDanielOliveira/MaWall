@@ -5,6 +5,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { PrismaService } from '../database/prisma.service';
 import {
+  BETA_BLOCKED_TENANT_FEATURE_FLAGS,
   defaultFeatureFlags,
   isTenantFeatureFlagKey,
   TENANT_FEATURE_FLAG_KEYS,
@@ -43,6 +44,16 @@ export class FeatureFlagsService {
   }
 
   private globalmentePermitida(key: TenantFeatureFlagKey): boolean {
+    if (
+      this.config.get<string>('NODE_ENV') === 'production' &&
+      Object.prototype.hasOwnProperty.call(
+        BETA_BLOCKED_TENANT_FEATURE_FLAGS,
+        key,
+      )
+    ) {
+      return false;
+    }
+
     const release = this.capacidadesDoRelease();
     switch (key) {
       case 'AI_OPENAI_ENABLED':

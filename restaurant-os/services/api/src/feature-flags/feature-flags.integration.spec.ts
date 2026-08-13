@@ -5,6 +5,7 @@ import type { ConfigService } from '@nestjs/config';
 import { Client } from 'pg';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantIntegrationHarness } from '../testing/tenant-integration-harness';
 import { defaultFeatureFlags } from './feature-flags.constants';
 import { FeatureFlagsService } from './feature-flags.service';
 
@@ -17,6 +18,7 @@ const PADRAO = defaultFeatureFlags(AMBIENTE);
 jest.setTimeout(20_000);
 
 describe('tenant feature flag database invariants', () => {
+  const fixture = new TenantIntegrationHarness();
   let prismaA: PrismaService;
   let prismaB: PrismaService;
   let serviceA: FeatureFlagsService;
@@ -34,8 +36,8 @@ describe('tenant feature flag database invariants', () => {
       throw new Error('Disposable test database context is required');
     }
     const config = configService(databaseUrl);
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
+    prismaA = fixture.createPrisma(config);
+    prismaB = fixture.createPrisma(config);
     await Promise.all([prismaA.onModuleInit(), prismaB.onModuleInit()]);
     serviceA = new FeatureFlagsService(
       prismaA,
@@ -67,91 +69,111 @@ describe('tenant feature flag database invariants', () => {
     expect(PADRAO.AI_OPENAI_ENABLED).toBe(false);
     expect(PADRAO.INTEGRATION_HUB_V2_ENABLED).toBe(false);
 
-    const tenantA = await createTenant(prismaA, 'flags-a');
-    const tenantB = await createTenant(prismaA, 'flags-b');
-    await serviceB.recordMutation({
-      tenantId: tenantB,
-      actorId: 'actor-b',
-      key: 'INTEGRATION_HUB_V2_ENABLED',
-      enabled: true,
-      reason: 'tenant B canary',
-    });
+    const tenantA = await createTenant(fixture, prismaA, 'flags-a');
+    const tenantB = await createTenant(fixture, prismaA, 'flags-b');
+    await fixture.runInTenant(tenantB, () =>
+      serviceB.recordMutation({
+        tenantId: tenantB,
+        actorId: 'actor-b',
+        key: 'INTEGRATION_HUB_V2_ENABLED',
+        enabled: true,
+        reason: 'tenant B canary',
+      }),
+    );
 
-    await expect(serviceA.getEffective(tenantA)).resolves.toEqual({
+    await expect(
+      fixture.runInTenant(tenantA, () => serviceA.getEffective(tenantA)),
+    ).resolves.toEqual({
       flags: PADRAO,
       releaseCapabilities: expect.any(Object),
     });
-    await expect(serviceB.getEffective(tenantB)).resolves.toEqual({
+    await expect(
+      fixture.runInTenant(tenantB, () => serviceB.getEffective(tenantB)),
+    ).resolves.toEqual({
       flags: { ...PADRAO, INTEGRATION_HUB_V2_ENABLED: true },
       releaseCapabilities: expect.any(Object),
     });
   });
 
   it('records enabling a default-off flag as a real audited change', async () => {
-    const tenantId = await createTenant(prismaA, 'flags-default-off');
+    const tenantId = await createTenant(fixture, prismaA, 'flags-default-off');
 
     await expect(
-      serviceA.isEnabled(tenantId, 'AI_OPENAI_ENABLED'),
+      fixture.runInTenant(tenantId, () =>
+        serviceA.isEnabled(tenantId, 'AI_OPENAI_ENABLED'),
+      ),
     ).resolves.toBe(false);
 
-    const resultado = await serviceA.recordMutation({
-      tenantId,
-      actorId: 'actor-a',
-      key: 'AI_OPENAI_ENABLED',
-      enabled: true,
-      reason: 'canario de IA aprovado pelo dono',
-    });
+    const resultado = await fixture.runInTenant(tenantId, () =>
+      serviceA.recordMutation({
+        tenantId,
+        actorId: 'actor-a',
+        key: 'AI_OPENAI_ENABLED',
+        enabled: true,
+        reason: 'canario de IA aprovado pelo dono',
+      }),
+    );
     expect(resultado.changed).toBe(true);
 
     await expect(
-      serviceA.isEnabled(tenantId, 'AI_OPENAI_ENABLED'),
+      fixture.runInTenant(tenantId, () =>
+        serviceA.isEnabled(tenantId, 'AI_OPENAI_ENABLED'),
+      ),
     ).resolves.toBe(true);
 
-    const [evento] = await prismaA.tenantFeatureFlagEvent.findMany({
-      where: { tenantId, key: 'AI_OPENAI_ENABLED' },
-      select: { beforeEnabled: true, afterEnabled: true },
-    });
+    const [evento] = await fixture.runInTenant(tenantId, () =>
+      prismaA.tenantFeatureFlagEvent.findMany({
+        where: { tenantId, key: 'AI_OPENAI_ENABLED' },
+        select: { beforeEnabled: true, afterEnabled: true },
+      }),
+    );
     expect(evento).toMatchObject({ beforeEnabled: false, afterEnabled: true });
 
-    const [auditoria] = await prismaA.auditLog.findMany({
-      where: { tenantId, entity: 'TenantFeatureFlag' },
-      select: { action: true },
-    });
+    const [auditoria] = await fixture.runInTenant(tenantId, () =>
+      prismaA.auditLog.findMany({
+        where: { tenantId, entity: 'TenantFeatureFlag' },
+        select: { action: true },
+      }),
+    );
     expect(auditoria?.action).toBe('feature_flag.changed');
   });
 
   it('serializes concurrent attempts and records the second as an audited no-op', async () => {
-    const tenantId = await createTenant(prismaA, 'flags-race');
-    const results = await Promise.all([
-      serviceA.recordMutation({
-        tenantId,
-        actorId: 'actor-a',
-        key: 'INTEGRATION_HUB_V2_ENABLED',
-        enabled: true,
-        reason: 'enable from replica A',
-      }),
-      serviceB.recordMutation({
-        tenantId,
-        actorId: 'actor-b',
-        key: 'INTEGRATION_HUB_V2_ENABLED',
-        enabled: true,
-        reason: 'enable from replica B',
-      }),
-    ]);
+    const tenantId = await createTenant(fixture, prismaA, 'flags-race');
+    const results = await fixture.runInTenant(tenantId, () =>
+      Promise.all([
+        serviceA.recordMutation({
+          tenantId,
+          actorId: 'actor-a',
+          key: 'INTEGRATION_HUB_V2_ENABLED',
+          enabled: true,
+          reason: 'enable from replica A',
+        }),
+        serviceB.recordMutation({
+          tenantId,
+          actorId: 'actor-b',
+          key: 'INTEGRATION_HUB_V2_ENABLED',
+          enabled: true,
+          reason: 'enable from replica B',
+        }),
+      ]),
+    );
 
     expect(results.map(({ changed }) => changed).sort()).toEqual([false, true]);
-    const events = await prismaA.tenantFeatureFlagEvent.findMany({
-      where: { tenantId, key: 'INTEGRATION_HUB_V2_ENABLED' },
-      orderBy: { revision: 'asc' },
-      select: {
-        revision: true,
-        beforeEnabled: true,
-        afterEnabled: true,
-        actorId: true,
-        reason: true,
-        createdAt: true,
-      },
-    });
+    const events = await fixture.runInTenant(tenantId, () =>
+      prismaA.tenantFeatureFlagEvent.findMany({
+        where: { tenantId, key: 'INTEGRATION_HUB_V2_ENABLED' },
+        orderBy: { revision: 'asc' },
+        select: {
+          revision: true,
+          beforeEnabled: true,
+          afterEnabled: true,
+          actorId: true,
+          reason: true,
+          createdAt: true,
+        },
+      }),
+    );
     expect(events).toHaveLength(2);
     expect(events[0]).toMatchObject({
       revision: 1,
@@ -167,17 +189,19 @@ describe('tenant feature flag database invariants', () => {
       true,
     );
 
-    const audits = await prismaA.auditLog.findMany({
-      where: { tenantId, entity: 'TenantFeatureFlag' },
-      select: {
-        action: true,
-        userId: true,
-        before: true,
-        after: true,
-        metadata: true,
-        createdAt: true,
-      },
-    });
+    const audits = await fixture.runInTenant(tenantId, () =>
+      prismaA.auditLog.findMany({
+        where: { tenantId, entity: 'TenantFeatureFlag' },
+        select: {
+          action: true,
+          userId: true,
+          before: true,
+          after: true,
+          metadata: true,
+          createdAt: true,
+        },
+      }),
+    );
     expect(audits).toHaveLength(2);
     expect(audits.map(({ action }) => action).sort()).toEqual([
       'feature_flag.changed',
@@ -189,14 +213,16 @@ describe('tenant feature flag database invariants', () => {
   });
 
   it('rejects mutation and truncation against the append-only ledger in PostgreSQL', async () => {
-    const tenantId = await createTenant(prismaA, 'flags-trigger');
-    await serviceA.recordMutation({
-      tenantId,
-      actorId: 'actor-a',
-      key: 'AI_CONTEXTUAL_DRAWER_ENABLED',
-      enabled: true,
-      reason: 'trigger proof',
-    });
+    const tenantId = await createTenant(fixture, prismaA, 'flags-trigger');
+    await fixture.runInTenant(tenantId, () =>
+      serviceA.recordMutation({
+        tenantId,
+        actorId: 'actor-a',
+        key: 'AI_CONTEXTUAL_DRAWER_ENABLED',
+        enabled: true,
+        reason: 'trigger proof',
+      }),
+    );
 
     await expect(
       client.query(
@@ -216,12 +242,14 @@ describe('tenant feature flag database invariants', () => {
       client.query(`TRUNCATE TABLE "TenantFeatureFlagEvent"`),
     ).rejects.toMatchObject({ code: '55000' });
     await expect(
-      prismaA.tenantFeatureFlagEvent.count({ where: { tenantId } }),
+      fixture.runInTenant(tenantId, () =>
+        prismaA.tenantFeatureFlagEvent.count({ where: { tenantId } }),
+      ),
     ).resolves.toBe(1);
   });
 
   it('enforces actor, reason and positive revision evidence in PostgreSQL', async () => {
-    const tenantId = await createTenant(prismaA, 'flags-evidence');
+    const tenantId = await createTenant(fixture, prismaA, 'flags-evidence');
 
     await expect(
       client.query(
@@ -232,7 +260,9 @@ describe('tenant feature flag database invariants', () => {
       ),
     ).rejects.toMatchObject({ code: '23514' });
     await expect(
-      prismaA.tenantFeatureFlagEvent.count({ where: { tenantId } }),
+      fixture.runInTenant(tenantId, () =>
+        prismaA.tenantFeatureFlagEvent.count({ where: { tenantId } }),
+      ),
     ).resolves.toBe(0);
   });
 
@@ -258,9 +288,13 @@ describe('tenant feature flag database invariants', () => {
   });
 });
 
-async function createTenant(prisma: PrismaService, prefix: string) {
+async function createTenant(
+  fixture: TenantIntegrationHarness,
+  prisma: PrismaService,
+  prefix: string,
+) {
   const id = randomUUID();
-  await prisma.tenant.create({
+  await fixture.createTenant(prisma, {
     data: { id, name: prefix, slug: `${prefix}-${randomUUID()}` },
   });
   return id;
@@ -273,6 +307,7 @@ function configService(databaseUrl: string): ConfigService {
       if (key === 'DATABASE_POOL_SIZE') return 2;
       if (key === 'NODE_ENV') return 'test';
       if (key === 'AI_PROVIDER') return AMBIENTE.aiProvider;
+      if (key === 'AI_MODE') return 'read-only';
       return fallback;
     }),
     getOrThrow: jest.fn((key: string) => {

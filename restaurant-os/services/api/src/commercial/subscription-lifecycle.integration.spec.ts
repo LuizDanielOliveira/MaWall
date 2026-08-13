@@ -3,6 +3,11 @@ import type { ConfigService } from '@nestjs/config';
 import { SubscriptionStatus } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { FixedBillingClock } from './billing-clock';
 import { CommercialAdminService } from './commercial-admin.service';
 import { EntitlementsService } from './entitlements.service';
@@ -25,12 +30,6 @@ import {
  */
 
 const T0 = new Date('2026-08-01T12:00:00.000Z');
-const CURRENT_STATUSES = [
-  SubscriptionStatus.TRIAL,
-  SubscriptionStatus.ACTIVE,
-  SubscriptionStatus.PAST_DUE,
-  SubscriptionStatus.SUSPENDED,
-] as const;
 
 describe('Subscription lifecycle (clock-driven)', () => {
   let prisma: PrismaService;
@@ -38,6 +37,13 @@ describe('Subscription lifecycle (clock-driven)', () => {
   let clock: FixedBillingClock;
   let service: SubscriptionLifecycleService;
   let entitlements: EntitlementsService;
+  let tenantId: string;
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const connectionString = process.env.DATABASE_URL;
@@ -49,28 +55,19 @@ describe('Subscription lifecycle (clock-driven)', () => {
     ) {
       throw new Error('Disposable test database context is required');
     }
-    prisma = new PrismaService(configService(connectionString));
+    prisma = fixture.createPrisma(configService(connectionString));
     await prisma.onModuleInit();
     entitlements = new EntitlementsService(prisma);
   });
 
   beforeEach(async () => {
-    // O tick varre o schema inteiro (plano de controle da plataforma), entao
-    // qualquer assinatura viva deixada por outro spec entraria no relatorio.
-    // Neutraliza: cancela sobras e anula faturas abertas antes de cada caso.
-    await prisma.tenantSubscription.updateMany({
-      where: { status: { in: [...CURRENT_STATUSES] } },
+    tenantId = randomUUID();
+    await fixture.createTenant(prisma, {
       data: {
-        status: SubscriptionStatus.CANCELLED,
-        cancelledAt: new Date(),
-        graceEndsAt: null,
-        nextChargeAt: null,
-        cancelAtPeriodEnd: false,
+        id: tenantId,
+        name: 'Lifecycle tenant',
+        slug: `lifecycle-${randomUUID()}`,
       },
-    });
-    await prisma.billingInvoice.updateMany({
-      where: { status: 'OPEN' },
-      data: { status: 'VOID' },
     });
     fake = new FakeBillingChargeProvider();
     clock = new FixedBillingClock(T0);
@@ -87,588 +84,634 @@ describe('Subscription lifecycle (clock-driven)', () => {
     if (prisma) await prisma.onModuleDestroy();
   });
 
-  it('converte trial em ativo cobrando a primeira fatura do ciclo', async () => {
-    const { tenantId, subscription } = await seedSubscription({
-      priceCents: 9_900,
-      status: SubscriptionStatus.TRIAL,
-      startsAt: addDays(T0, -14),
-      trialEndsAt: T0,
-      periodStart: addDays(T0, -14),
-      periodEnd: T0,
-    });
-    clock.set(addHours(T0, 1));
-
-    const report = await service.tick();
-    expect(report).toMatchObject({
-      enabled: true,
-      cyclesOpened: 1,
-      chargesSucceeded: 1,
-      chargesFailed: 0,
-      cancelled: 0,
-      suspended: 0,
-    });
-
-    const updated = await prisma.tenantSubscription.findUniqueOrThrow({
-      where: { id: subscription.id },
-    });
-    expect(updated).toMatchObject({
-      status: SubscriptionStatus.ACTIVE,
-      trialEndsAt: null,
-      graceEndsAt: null,
-      dunningAttempts: 0,
-      nextChargeAt: null,
-    });
-    expect(updated.currentPeriodStart).toEqual(T0);
-    expect(updated.currentPeriodEnd).toEqual(addDays(T0, BILLING_CYCLE_DAYS));
-
-    const invoice = await prisma.billingInvoice.findFirstOrThrow({
-      where: { tenantId, subscriptionId: subscription.id },
-      include: { payments: true },
-    });
-    expect(invoice).toMatchObject({
-      provider: 'fake-charge',
-      externalInvoiceId: cycleInvoiceExternalId(subscription.id, T0),
-      status: 'PAID',
-      amountCents: 9_900,
-      currency: 'BRL',
-    });
-    expect(invoice.payments).toHaveLength(1);
-    expect(invoice.payments[0]).toMatchObject({
-      status: 'SUCCEEDED',
-      amountCents: 9_900,
-    });
-    expect(fake.charges).toHaveLength(1);
-  });
-
-  it('rodar o relogio duas vezes no mesmo instante nao cobra duas vezes', async () => {
-    const { tenantId, subscription } = await seedSubscription({
-      priceCents: 9_900,
-      status: SubscriptionStatus.TRIAL,
-      startsAt: addDays(T0, -14),
-      trialEndsAt: T0,
-      periodStart: addDays(T0, -14),
-      periodEnd: T0,
-    });
-    clock.set(addHours(T0, 1));
-
-    await service.tick();
-    const second = await service.tick();
-
-    expect(second).toMatchObject({
-      cyclesOpened: 0,
-      chargesSucceeded: 0,
-      chargesFailed: 0,
-    });
-    // Nenhuma segunda cobranca sequer chegou ao provider.
-    expect(fake.charges).toHaveLength(1);
-    expect(fake.calls).toBe(1);
-    await expect(
-      prisma.billingInvoice.count({
-        where: { tenantId, subscriptionId: subscription.id },
-      }),
-    ).resolves.toBe(1);
-    await expect(
-      prisma.billingPayment.count({
-        where: { tenantId, invoice: { subscriptionId: subscription.id } },
-      }),
-    ).resolves.toBe(1);
-  });
-
-  it('dois ticks concorrentes renovam o ciclo e cobram exatamente uma vez', async () => {
-    const { tenantId, subscription } = await seedSubscription({
-      priceCents: 12_900,
-      status: SubscriptionStatus.ACTIVE,
-      startsAt: addDays(T0, -30),
-      periodStart: addDays(T0, -30),
-      periodEnd: T0,
-    });
-    clock.set(addHours(T0, 1));
-
-    const [first, second] = await Promise.all([service.tick(), service.tick()]);
-
-    expect(first.cyclesOpened + second.cyclesOpened).toBe(1);
-    // O provider pode ter recebido replays, mas EXECUTOU uma unica cobranca.
-    expect(fake.charges).toHaveLength(1);
-    const invoices = await prisma.billingInvoice.findMany({
-      where: { tenantId, subscriptionId: subscription.id },
-      include: { payments: true },
-    });
-    expect(invoices).toHaveLength(1);
-    expect(invoices[0]).toMatchObject({ status: 'PAID', amountCents: 12_900 });
-    expect(invoices[0].payments).toHaveLength(1);
-    const updated = await prisma.tenantSubscription.findUniqueOrThrow({
-      where: { id: subscription.id },
-    });
-    expect(updated).toMatchObject({ status: SubscriptionStatus.ACTIVE });
-    expect(updated.currentPeriodStart).toEqual(T0);
-    expect(updated.currentPeriodEnd).toEqual(addDays(T0, BILLING_CYCLE_DAYS));
-  });
-
-  it('falha de cobranca abre dunning, degrada entitlements e reativa apos pagar', async () => {
-    const { tenantId, subscription } = await seedSubscription({
-      priceCents: 9_900,
-      status: SubscriptionStatus.TRIAL,
-      startsAt: addDays(T0, -14),
-      trialEndsAt: T0,
-      periodStart: addDays(T0, -14),
-      periodEnd: T0,
-    });
-    fake.failNextFor(subscription.id, 'card_declined');
-    const tickNow = addHours(T0, 1);
-    clock.set(tickNow);
-
-    const report = await service.tick();
-    expect(report).toMatchObject({ cyclesOpened: 1, chargesFailed: 1 });
-
-    const pastDue = await prisma.tenantSubscription.findUniqueOrThrow({
-      where: { id: subscription.id },
-    });
-    expect(pastDue).toMatchObject({
-      status: SubscriptionStatus.PAST_DUE,
-      dunningAttempts: 1,
-    });
-    expect(pastDue.graceEndsAt).toEqual(addDays(tickNow, 7));
-    expect(pastDue.nextChargeAt).toEqual(addDays(tickNow, 1));
-
-    // Inadimplente degrada: capability marcada com dunningRestricted desliga,
-    // as demais continuam durante a carencia.
-    const restricted = await entitlements.resolve(
-      tenantId,
-      'reports.advanced',
-      clock.now(),
-    );
-    expect(restricted).toMatchObject({ enabled: false, degraded: true });
-    const core = await entitlements.resolve(tenantId, 'pos.core', clock.now());
-    expect(core).toMatchObject({ enabled: true, source: 'PLAN' });
-
-    // Mesmo instante, segundo tick: degrau ainda no futuro, nada e cobrado.
-    await service.tick();
-    expect(fake.charges).toHaveLength(1);
-
-    // Degrau D+1 vence e a recobranca aprova: reativa e limpa o dunning.
-    clock.set(addHours(addDays(tickNow, 1), 1));
-    const retryReport = await service.tick();
-    expect(retryReport).toMatchObject({ chargesSucceeded: 1 });
-    const reactivated = await prisma.tenantSubscription.findUniqueOrThrow({
-      where: { id: subscription.id },
-    });
-    expect(reactivated).toMatchObject({
-      status: SubscriptionStatus.ACTIVE,
-      graceEndsAt: null,
-      dunningAttempts: 0,
-      nextChargeAt: null,
-    });
-    await expect(
-      prisma.billingInvoice.findFirstOrThrow({
-        where: { tenantId, subscriptionId: subscription.id },
-      }),
-    ).resolves.toMatchObject({ status: 'PAID' });
-    const restored = await entitlements.resolve(
-      tenantId,
-      'reports.advanced',
-      clock.now(),
-    );
-    expect(restored).toMatchObject({ enabled: true, source: 'PLAN' });
-    expect(restored.degraded).toBeUndefined();
-  });
-
-  it('esgota os degraus, suspende no fim da carencia e preserva os dados', async () => {
-    const { tenantId, subscription } = await seedSubscription({
-      priceCents: 9_900,
-      status: SubscriptionStatus.TRIAL,
-      startsAt: addDays(T0, -14),
-      trialEndsAt: T0,
-      periodStart: addDays(T0, -14),
-      periodEnd: T0,
-    });
-    fake.failAlwaysWith('card_declined');
-    const conversionNow = addHours(T0, 1);
-
-    clock.set(conversionNow);
-    await service.tick(); // tentativa 1 (abertura do ciclo)
-    clock.set(addHours(addDays(conversionNow, 1), 1));
-    await service.tick(); // degrau D+1 -> tentativa 2
-    clock.set(addHours(addDays(conversionNow, 3), 1));
-    await service.tick(); // degrau D+3 -> tentativa 3
-    clock.set(addHours(addDays(conversionNow, 5), 1));
-    await service.tick(); // degrau D+5 -> tentativa 4 (esgota)
-
-    const exhausted = await prisma.tenantSubscription.findUniqueOrThrow({
-      where: { id: subscription.id },
-    });
-    expect(exhausted).toMatchObject({
-      status: SubscriptionStatus.PAST_DUE,
-      dunningAttempts: 4,
-      nextChargeAt: null,
-    });
-    expect(fake.charges).toHaveLength(4);
-
-    clock.set(addHours(addDays(conversionNow, 7), 1));
-    const suspensionReport = await service.tick();
-    expect(suspensionReport).toMatchObject({ suspended: 1, chargesFailed: 0 });
-    expect(fake.charges).toHaveLength(4);
-
-    const suspended = await prisma.tenantSubscription.findUniqueOrThrow({
-      where: { id: subscription.id },
-    });
-    expect(suspended).toMatchObject({
-      status: SubscriptionStatus.SUSPENDED,
-      cancelledAt: null,
-    });
-    // Suspensao nao apaga nada: fatura continua aberta (divida existe) e o
-    // acesso e bloqueado por entitlement, nao por delecao.
-    await expect(
-      prisma.billingInvoice.count({
-        where: { tenantId, subscriptionId: subscription.id, status: 'OPEN' },
-      }),
-    ).resolves.toBe(1);
-    const blocked = await entitlements.resolve(
-      tenantId,
-      'pos.core',
-      clock.now(),
-    );
-    expect(blocked).toMatchObject({ enabled: false, source: 'NONE' });
-  });
-
-  it('reativacao manual apos suspensao cobra FRESCO no provider, sem replay de recusa', async () => {
-    // Cenario do achado BILL-SAAS-001: as chaves #a1..#a4 da fatura foram
-    // queimadas como FAILED no provider; o super-admin reativa sem quitar a
-    // fatura OPEN. A proxima cobranca TEM de chegar ao provider com chave
-    // virgem (#a5) — replayar uma recusa antiga suspenderia o tenant em loop
-    // eterno mesmo com cartao novo valido.
-    const { tenantId, subscription } = await seedSubscription({
-      priceCents: 9_900,
-      status: SubscriptionStatus.TRIAL,
-      startsAt: addDays(T0, -14),
-      trialEndsAt: T0,
-      periodStart: addDays(T0, -14),
-      periodEnd: T0,
-    });
-    fake.failAlwaysWith('card_declined');
-    const conversionNow = addHours(T0, 1);
-    clock.set(conversionNow);
-    await service.tick(); // tentativa 1 (abertura do ciclo)
-    clock.set(addHours(addDays(conversionNow, 1), 1));
-    await service.tick(); // degrau D+1 -> tentativa 2
-    clock.set(addHours(addDays(conversionNow, 3), 1));
-    await service.tick(); // degrau D+3 -> tentativa 3
-    clock.set(addHours(addDays(conversionNow, 5), 1));
-    await service.tick(); // degrau D+5 -> tentativa 4 (esgota)
-    clock.set(addHours(addDays(conversionNow, 7), 1));
-    await service.tick(); // carencia expira -> SUSPENDED
-    expect(fake.charges).toHaveLength(4);
-    await expect(
-      prisma.tenantSubscription.findUniqueOrThrow({
-        where: { id: subscription.id },
-      }),
-    ).resolves.toMatchObject({ status: SubscriptionStatus.SUSPENDED });
-
-    // Tenant trocou o cartao: cobrancas NOVAS aprovariam. Replays de chave
-    // queimada continuam devolvendo a recusa gravada, como num provider real.
-    fake.clearDefaultFailure();
-
-    // Super-admin reativa na mao SEM quitar/anular a fatura OPEN.
-    const admin = new CommercialAdminService(
-      prisma,
-      new AuditLogService(prisma),
-    );
-    await admin.updateSubscription({
-      tenantId,
-      actorId: 'super-admin-1',
-      status: SubscriptionStatus.ACTIVE,
-    });
-
-    clock.set(addHours(addDays(conversionNow, 8), 1));
-    const report = await service.tick();
-    expect(report).toMatchObject({ chargesSucceeded: 1, chargesFailed: 0 });
-
-    // A quinta tentativa saiu com chave FRESCA por fatura, nao um replay.
-    expect(fake.charges).toHaveLength(5);
-    const fresh = fake.charges[4];
-    expect(fresh.request.idempotencyKey).toBe(
-      chargeIdempotencyKey(cycleInvoiceExternalId(subscription.id, T0), 5),
-    );
-    expect(fresh.outcome.status).toBe('SUCCEEDED');
-
-    const invoice = await prisma.billingInvoice.findFirstOrThrow({
-      where: { tenantId, subscriptionId: subscription.id },
-      include: { payments: true },
-    });
-    expect(invoice).toMatchObject({ status: 'PAID', amountCents: 9_900 });
-    expect(invoice.payments).toHaveLength(1);
-    const settled = await prisma.tenantSubscription.findUniqueOrThrow({
-      where: { id: subscription.id },
-    });
-    expect(settled).toMatchObject({
-      status: SubscriptionStatus.ACTIVE,
-      dunningAttempts: 0,
-      graceEndsAt: null,
-      nextChargeAt: null,
-    });
-
-    // E o loop nao volta: novo tick no mesmo estado nao cobra nada.
-    const idle = await service.tick();
-    expect(idle).toMatchObject({ chargesSucceeded: 0, chargesFailed: 0 });
-    expect(fake.charges).toHaveLength(5);
-  });
-
-  it('reset de dunning por sucesso nao rearma chaves queimadas de OUTRA fatura aberta', async () => {
-    // Variante do achado: recordChargeSuccess zera dunningAttempts da
-    // assinatura enquanto OUTRA fatura (ex.: pro-rata antiga) segue OPEN com
-    // tentativas ja queimadas no provider. Este teste materializa esse
-    // estado final: assinatura ACTIVE com dunningAttempts=0 e fatura OPEN
-    // cujas chaves #a1/#a2 ja foram gravadas como recusa. A proxima cobranca
-    // deve derivar do contador DA FATURA (#a3, fresca) — nunca do da
-    // assinatura (#a1, replay de recusa).
-    const { tenantId, subscription } = await seedSubscription({
-      priceCents: 9_900,
-      status: SubscriptionStatus.ACTIVE,
-      startsAt: addDays(T0, -10),
-      periodStart: addDays(T0, -10),
-      periodEnd: addDays(T0, 20),
-    });
-    const externalInvoiceId = prorationInvoiceExternalId(
-      subscription.id,
-      'upgrade-antigo-01',
-    );
-    fake.failAlwaysWith('card_declined');
-    for (const attempt of [1, 2]) {
-      await fake.charge({
-        tenantId,
-        subscriptionId: subscription.id,
-        externalInvoiceId,
-        amountCents: 5_000,
-        currency: 'BRL',
-        attempt,
-        idempotencyKey: chargeIdempotencyKey(externalInvoiceId, attempt),
+  ti(
+    'converte trial em ativo cobrando a primeira fatura do ciclo',
+    async () => {
+      const { tenantId, subscription } = await seedSubscription({
+        priceCents: 9_900,
+        status: SubscriptionStatus.TRIAL,
+        startsAt: addDays(T0, -14),
+        trialEndsAt: T0,
+        periodStart: addDays(T0, -14),
+        periodEnd: T0,
       });
-    }
-    fake.clearDefaultFailure();
-    expect(fake.charges).toHaveLength(2);
-    await prisma.billingInvoice.create({
-      data: {
-        tenantId,
-        subscriptionId: subscription.id,
-        provider: fake.provider,
-        externalInvoiceId,
-        status: 'OPEN',
-        amountCents: 5_000,
+      clock.set(addHours(T0, 1));
+
+      const report = await service.tick();
+      expect(report).toMatchObject({
+        enabled: true,
+        cyclesOpened: 1,
+        chargesSucceeded: 1,
+        chargesFailed: 0,
+        cancelled: 0,
+        suspended: 0,
+      });
+
+      const updated = await prisma.tenantSubscription.findUniqueOrThrow({
+        where: { id: subscription.id },
+      });
+      expect(updated).toMatchObject({
+        status: SubscriptionStatus.ACTIVE,
+        trialEndsAt: null,
+        graceEndsAt: null,
+        dunningAttempts: 0,
+        nextChargeAt: null,
+      });
+      expect(updated.currentPeriodStart).toEqual(T0);
+      expect(updated.currentPeriodEnd).toEqual(addDays(T0, BILLING_CYCLE_DAYS));
+
+      const invoice = await prisma.billingInvoice.findFirstOrThrow({
+        where: { tenantId, subscriptionId: subscription.id },
+        include: { payments: true },
+      });
+      expect(invoice).toMatchObject({
+        provider: 'fake-charge',
+        externalInvoiceId: cycleInvoiceExternalId(subscription.id, T0),
+        status: 'PAID',
+        amountCents: 9_900,
         currency: 'BRL',
-        chargeAttempts: 2,
-        dueAt: addDays(T0, -5),
+      });
+      expect(invoice.payments).toHaveLength(1);
+      expect(invoice.payments[0]).toMatchObject({
+        status: 'SUCCEEDED',
+        amountCents: 9_900,
+      });
+      expect(fake.charges).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'rodar o relogio duas vezes no mesmo instante nao cobra duas vezes',
+    async () => {
+      const { tenantId, subscription } = await seedSubscription({
+        priceCents: 9_900,
+        status: SubscriptionStatus.TRIAL,
+        startsAt: addDays(T0, -14),
+        trialEndsAt: T0,
+        periodStart: addDays(T0, -14),
+        periodEnd: T0,
+      });
+      clock.set(addHours(T0, 1));
+
+      await service.tick();
+      const second = await service.tick();
+
+      expect(second).toMatchObject({
+        cyclesOpened: 0,
+        chargesSucceeded: 0,
+        chargesFailed: 0,
+      });
+      // Nenhuma segunda cobranca sequer chegou ao provider.
+      expect(fake.charges).toHaveLength(1);
+      expect(fake.calls).toBe(1);
+      await expect(
+        prisma.billingInvoice.count({
+          where: { tenantId, subscriptionId: subscription.id },
+        }),
+      ).resolves.toBe(1);
+      await expect(
+        prisma.billingPayment.count({
+          where: { tenantId, invoice: { subscriptionId: subscription.id } },
+        }),
+      ).resolves.toBe(1);
+    },
+  );
+
+  ti(
+    'dois ticks concorrentes renovam o ciclo e cobram exatamente uma vez',
+    async () => {
+      const { tenantId, subscription } = await seedSubscription({
+        priceCents: 12_900,
+        status: SubscriptionStatus.ACTIVE,
+        startsAt: addDays(T0, -30),
+        periodStart: addDays(T0, -30),
+        periodEnd: T0,
+      });
+      clock.set(addHours(T0, 1));
+
+      const [first, second] = await Promise.all([
+        service.tick(),
+        service.tick(),
+      ]);
+
+      expect(first.cyclesOpened + second.cyclesOpened).toBe(1);
+      // O provider pode ter recebido replays, mas EXECUTOU uma unica cobranca.
+      expect(fake.charges).toHaveLength(1);
+      const invoices = await prisma.billingInvoice.findMany({
+        where: { tenantId, subscriptionId: subscription.id },
+        include: { payments: true },
+      });
+      expect(invoices).toHaveLength(1);
+      expect(invoices[0]).toMatchObject({
+        status: 'PAID',
+        amountCents: 12_900,
+      });
+      expect(invoices[0].payments).toHaveLength(1);
+      const updated = await prisma.tenantSubscription.findUniqueOrThrow({
+        where: { id: subscription.id },
+      });
+      expect(updated).toMatchObject({ status: SubscriptionStatus.ACTIVE });
+      expect(updated.currentPeriodStart).toEqual(T0);
+      expect(updated.currentPeriodEnd).toEqual(addDays(T0, BILLING_CYCLE_DAYS));
+    },
+  );
+
+  ti(
+    'falha de cobranca abre dunning, degrada entitlements e reativa apos pagar',
+    async () => {
+      const { tenantId, subscription } = await seedSubscription({
+        priceCents: 9_900,
+        status: SubscriptionStatus.TRIAL,
+        startsAt: addDays(T0, -14),
+        trialEndsAt: T0,
+        periodStart: addDays(T0, -14),
+        periodEnd: T0,
+      });
+      fake.failNextFor(subscription.id, 'card_declined');
+      const tickNow = addHours(T0, 1);
+      clock.set(tickNow);
+
+      const report = await service.tick();
+      expect(report).toMatchObject({ cyclesOpened: 1, chargesFailed: 1 });
+
+      const pastDue = await prisma.tenantSubscription.findUniqueOrThrow({
+        where: { id: subscription.id },
+      });
+      expect(pastDue).toMatchObject({
+        status: SubscriptionStatus.PAST_DUE,
+        dunningAttempts: 1,
+      });
+      expect(pastDue.graceEndsAt).toEqual(addDays(tickNow, 7));
+      expect(pastDue.nextChargeAt).toEqual(addDays(tickNow, 1));
+
+      // Inadimplente degrada: capability marcada com dunningRestricted desliga,
+      // as demais continuam durante a carencia.
+      const restricted = await entitlements.resolve(
+        tenantId,
+        'reports.advanced',
+        clock.now(),
+      );
+      expect(restricted).toMatchObject({ enabled: false, degraded: true });
+      const core = await entitlements.resolve(
+        tenantId,
+        'pos.core',
+        clock.now(),
+      );
+      expect(core).toMatchObject({ enabled: true, source: 'PLAN' });
+
+      // Mesmo instante, segundo tick: degrau ainda no futuro, nada e cobrado.
+      await service.tick();
+      expect(fake.charges).toHaveLength(1);
+
+      // Degrau D+1 vence e a recobranca aprova: reativa e limpa o dunning.
+      clock.set(addHours(addDays(tickNow, 1), 1));
+      const retryReport = await service.tick();
+      expect(retryReport).toMatchObject({ chargesSucceeded: 1 });
+      const reactivated = await prisma.tenantSubscription.findUniqueOrThrow({
+        where: { id: subscription.id },
+      });
+      expect(reactivated).toMatchObject({
+        status: SubscriptionStatus.ACTIVE,
+        graceEndsAt: null,
+        dunningAttempts: 0,
+        nextChargeAt: null,
+      });
+      await expect(
+        prisma.billingInvoice.findFirstOrThrow({
+          where: { tenantId, subscriptionId: subscription.id },
+        }),
+      ).resolves.toMatchObject({ status: 'PAID' });
+      const restored = await entitlements.resolve(
+        tenantId,
+        'reports.advanced',
+        clock.now(),
+      );
+      expect(restored).toMatchObject({ enabled: true, source: 'PLAN' });
+      expect(restored.degraded).toBeUndefined();
+    },
+  );
+
+  ti(
+    'esgota os degraus, suspende no fim da carencia e preserva os dados',
+    async () => {
+      const { tenantId, subscription } = await seedSubscription({
+        priceCents: 9_900,
+        status: SubscriptionStatus.TRIAL,
+        startsAt: addDays(T0, -14),
+        trialEndsAt: T0,
+        periodStart: addDays(T0, -14),
+        periodEnd: T0,
+      });
+      fake.failAlwaysWith('card_declined');
+      const conversionNow = addHours(T0, 1);
+
+      clock.set(conversionNow);
+      await service.tick(); // tentativa 1 (abertura do ciclo)
+      clock.set(addHours(addDays(conversionNow, 1), 1));
+      await service.tick(); // degrau D+1 -> tentativa 2
+      clock.set(addHours(addDays(conversionNow, 3), 1));
+      await service.tick(); // degrau D+3 -> tentativa 3
+      clock.set(addHours(addDays(conversionNow, 5), 1));
+      await service.tick(); // degrau D+5 -> tentativa 4 (esgota)
+
+      const exhausted = await prisma.tenantSubscription.findUniqueOrThrow({
+        where: { id: subscription.id },
+      });
+      expect(exhausted).toMatchObject({
+        status: SubscriptionStatus.PAST_DUE,
+        dunningAttempts: 4,
+        nextChargeAt: null,
+      });
+      expect(fake.charges).toHaveLength(4);
+
+      clock.set(addHours(addDays(conversionNow, 7), 1));
+      const suspensionReport = await service.tick();
+      expect(suspensionReport).toMatchObject({
+        suspended: 1,
+        chargesFailed: 0,
+      });
+      expect(fake.charges).toHaveLength(4);
+
+      const suspended = await prisma.tenantSubscription.findUniqueOrThrow({
+        where: { id: subscription.id },
+      });
+      expect(suspended).toMatchObject({
+        status: SubscriptionStatus.SUSPENDED,
+        cancelledAt: null,
+      });
+      // Suspensao nao apaga nada: fatura continua aberta (divida existe) e o
+      // acesso e bloqueado por entitlement, nao por delecao.
+      await expect(
+        prisma.billingInvoice.count({
+          where: { tenantId, subscriptionId: subscription.id, status: 'OPEN' },
+        }),
+      ).resolves.toBe(1);
+      const blocked = await entitlements.resolve(
+        tenantId,
+        'pos.core',
+        clock.now(),
+      );
+      expect(blocked).toMatchObject({ enabled: false, source: 'NONE' });
+    },
+  );
+
+  ti(
+    'reativacao manual apos suspensao cobra FRESCO no provider, sem replay de recusa',
+    async () => {
+      // Cenario do achado BILL-SAAS-001: as chaves #a1..#a4 da fatura foram
+      // queimadas como FAILED no provider; o super-admin reativa sem quitar a
+      // fatura OPEN. A proxima cobranca TEM de chegar ao provider com chave
+      // virgem (#a5) — replayar uma recusa antiga suspenderia o tenant em loop
+      // eterno mesmo com cartao novo valido.
+      const { tenantId, subscription } = await seedSubscription({
+        priceCents: 9_900,
+        status: SubscriptionStatus.TRIAL,
+        startsAt: addDays(T0, -14),
+        trialEndsAt: T0,
+        periodStart: addDays(T0, -14),
+        periodEnd: T0,
+      });
+      fake.failAlwaysWith('card_declined');
+      const conversionNow = addHours(T0, 1);
+      clock.set(conversionNow);
+      await service.tick(); // tentativa 1 (abertura do ciclo)
+      clock.set(addHours(addDays(conversionNow, 1), 1));
+      await service.tick(); // degrau D+1 -> tentativa 2
+      clock.set(addHours(addDays(conversionNow, 3), 1));
+      await service.tick(); // degrau D+3 -> tentativa 3
+      clock.set(addHours(addDays(conversionNow, 5), 1));
+      await service.tick(); // degrau D+5 -> tentativa 4 (esgota)
+      clock.set(addHours(addDays(conversionNow, 7), 1));
+      await service.tick(); // carencia expira -> SUSPENDED
+      expect(fake.charges).toHaveLength(4);
+      await expect(
+        prisma.tenantSubscription.findUniqueOrThrow({
+          where: { id: subscription.id },
+        }),
+      ).resolves.toMatchObject({ status: SubscriptionStatus.SUSPENDED });
+
+      // Tenant trocou o cartao: cobrancas NOVAS aprovariam. Replays de chave
+      // queimada continuam devolvendo a recusa gravada, como num provider real.
+      fake.clearDefaultFailure();
+
+      // Super-admin reativa na mao SEM quitar/anular a fatura OPEN.
+      const admin = new CommercialAdminService(
+        prisma,
+        new AuditLogService(prisma),
+      );
+      await admin.updateSubscription({
+        tenantId,
+        actorId: 'super-admin-1',
+        status: SubscriptionStatus.ACTIVE,
+      });
+
+      clock.set(addHours(addDays(conversionNow, 8), 1));
+      const report = await service.tick();
+      expect(report).toMatchObject({ chargesSucceeded: 1, chargesFailed: 0 });
+
+      // A quinta tentativa saiu com chave FRESCA por fatura, nao um replay.
+      expect(fake.charges).toHaveLength(5);
+      const fresh = fake.charges[4];
+      expect(fresh.request.idempotencyKey).toBe(
+        chargeIdempotencyKey(cycleInvoiceExternalId(subscription.id, T0), 5),
+      );
+      expect(fresh.outcome.status).toBe('SUCCEEDED');
+
+      const invoice = await prisma.billingInvoice.findFirstOrThrow({
+        where: { tenantId, subscriptionId: subscription.id },
+        include: { payments: true },
+      });
+      expect(invoice).toMatchObject({ status: 'PAID', amountCents: 9_900 });
+      expect(invoice.payments).toHaveLength(1);
+      const settled = await prisma.tenantSubscription.findUniqueOrThrow({
+        where: { id: subscription.id },
+      });
+      expect(settled).toMatchObject({
+        status: SubscriptionStatus.ACTIVE,
+        dunningAttempts: 0,
+        graceEndsAt: null,
+        nextChargeAt: null,
+      });
+
+      // E o loop nao volta: novo tick no mesmo estado nao cobra nada.
+      const idle = await service.tick();
+      expect(idle).toMatchObject({ chargesSucceeded: 0, chargesFailed: 0 });
+      expect(fake.charges).toHaveLength(5);
+    },
+  );
+
+  ti(
+    'reset de dunning por sucesso nao rearma chaves queimadas de OUTRA fatura aberta',
+    async () => {
+      // Variante do achado: recordChargeSuccess zera dunningAttempts da
+      // assinatura enquanto OUTRA fatura (ex.: pro-rata antiga) segue OPEN com
+      // tentativas ja queimadas no provider. Este teste materializa esse
+      // estado final: assinatura ACTIVE com dunningAttempts=0 e fatura OPEN
+      // cujas chaves #a1/#a2 ja foram gravadas como recusa. A proxima cobranca
+      // deve derivar do contador DA FATURA (#a3, fresca) — nunca do da
+      // assinatura (#a1, replay de recusa).
+      const { tenantId, subscription } = await seedSubscription({
+        priceCents: 9_900,
+        status: SubscriptionStatus.ACTIVE,
+        startsAt: addDays(T0, -10),
         periodStart: addDays(T0, -10),
         periodEnd: addDays(T0, 20),
-        metadata: { kind: 'proration' },
-      },
-    });
-
-    clock.set(T0);
-    const report = await service.tick();
-    expect(report).toMatchObject({ chargesSucceeded: 1, chargesFailed: 0 });
-
-    expect(fake.charges).toHaveLength(3);
-    const fresh = fake.charges[2];
-    expect(fresh.request.idempotencyKey).toBe(
-      chargeIdempotencyKey(externalInvoiceId, 3),
-    );
-    expect(fresh.outcome.status).toBe('SUCCEEDED');
-    await expect(
-      prisma.billingInvoice.findFirstOrThrow({
-        where: { tenantId, externalInvoiceId },
-      }),
-    ).resolves.toMatchObject({ status: 'PAID' });
-    await expect(
-      prisma.tenantSubscription.findUniqueOrThrow({
-        where: { id: subscription.id },
-      }),
-    ).resolves.toMatchObject({
-      status: SubscriptionStatus.ACTIVE,
-      dunningAttempts: 0,
-    });
-  });
-
-  it('cancela no fim do ciclo sem cobrar renovacao e preservando o historico', async () => {
-    const { tenantId, subscription } = await seedSubscription({
-      priceCents: 9_900,
-      status: SubscriptionStatus.ACTIVE,
-      startsAt: addDays(T0, -30),
-      periodStart: addDays(T0, -30),
-      periodEnd: T0,
-    });
-    clock.set(addDays(T0, -10));
-    await service.requestCancellation({ tenantId, actorId: 'owner-1' });
-
-    // Antes do fim do ciclo: nada muda, o servico continua inteiro.
-    const midCycle = await service.tick();
-    expect(midCycle).toMatchObject({ cancelled: 0, cyclesOpened: 0 });
-    await expect(
-      entitlements.resolve(tenantId, 'pos.core', clock.now()),
-    ).resolves.toMatchObject({ enabled: true });
-
-    clock.set(addHours(T0, 1));
-    const report = await service.tick();
-    expect(report).toMatchObject({ cancelled: 1, cyclesOpened: 0 });
-    expect(fake.charges).toHaveLength(0);
-
-    const cancelled = await prisma.tenantSubscription.findUniqueOrThrow({
-      where: { id: subscription.id },
-    });
-    expect(cancelled).toMatchObject({ status: SubscriptionStatus.CANCELLED });
-    expect(cancelled.cancelledAt).toEqual(T0);
-    await expect(
-      prisma.billingInvoice.count({
-        where: { tenantId, subscriptionId: subscription.id },
-      }),
-    ).resolves.toBe(0);
-    // Cancelado bloqueia: sem assinatura efetiva, tudo desliga.
-    await expect(
-      entitlements.resolve(tenantId, 'pos.core', clock.now()),
-    ).resolves.toMatchObject({ enabled: false, source: 'NONE' });
-    // E nada foi apagado.
-    await expect(
-      prisma.tenantSubscription.count({ where: { tenantId } }),
-    ).resolves.toBe(1);
-  });
-
-  it('revogar o cancelamento antes do fim do ciclo mantem a renovacao', async () => {
-    const { tenantId, subscription } = await seedSubscription({
-      priceCents: 9_900,
-      status: SubscriptionStatus.ACTIVE,
-      startsAt: addDays(T0, -30),
-      periodStart: addDays(T0, -30),
-      periodEnd: T0,
-    });
-    clock.set(addDays(T0, -10));
-    await service.requestCancellation({ tenantId, actorId: 'owner-1' });
-    await service.revokeCancellation({ tenantId, actorId: 'owner-1' });
-
-    clock.set(addHours(T0, 1));
-    const report = await service.tick();
-    expect(report).toMatchObject({ cancelled: 0, cyclesOpened: 1 });
-    await expect(
-      prisma.tenantSubscription.findUniqueOrThrow({
-        where: { id: subscription.id },
-      }),
-    ).resolves.toMatchObject({ status: SubscriptionStatus.ACTIVE });
-    expect(fake.charges).toHaveLength(1);
-  });
-
-  it('upgrade no meio do ciclo cobra pro-rata uma unica vez (idempotente)', async () => {
-    const { tenantId, subscription } = await seedSubscription({
-      priceCents: 10_000,
-      status: SubscriptionStatus.ACTIVE,
-      startsAt: T0,
-      periodStart: T0,
-      periodEnd: addDays(T0, 30),
-    });
-    const premium = await seedPlan(20_000);
-    clock.set(addDays(T0, 15));
-
-    const result = await service.changePlan({
-      tenantId,
-      actorId: 'owner-1',
-      planCode: premium.code,
-      idempotencyKey: 'upgrade-0001',
-    });
-    expect(result).toMatchObject({
-      replay: false,
-      deltaCents: 5_000,
-      amountDueCents: 5_000,
-    });
-    expect(result.subscription?.planVersionId).toBe(premium.planVersionId);
-
-    const invoice = await prisma.billingInvoice.findFirstOrThrow({
-      where: { tenantId, subscriptionId: subscription.id },
-      include: { payments: true },
-    });
-    expect(invoice).toMatchObject({
-      externalInvoiceId: prorationInvoiceExternalId(
+      });
+      const externalInvoiceId = prorationInvoiceExternalId(
         subscription.id,
-        'upgrade-0001',
-      ),
-      status: 'PAID',
-      amountCents: 5_000,
-    });
-    expect(invoice.payments).toHaveLength(1);
-    expect(fake.charges).toHaveLength(1);
+        'upgrade-antigo-01',
+      );
+      fake.failAlwaysWith('card_declined');
+      for (const attempt of [1, 2]) {
+        await fake.charge({
+          tenantId,
+          subscriptionId: subscription.id,
+          externalInvoiceId,
+          amountCents: 5_000,
+          currency: 'BRL',
+          attempt,
+          idempotencyKey: chargeIdempotencyKey(externalInvoiceId, attempt),
+        });
+      }
+      fake.clearDefaultFailure();
+      expect(fake.charges).toHaveLength(2);
+      await prisma.billingInvoice.create({
+        data: {
+          tenantId,
+          subscriptionId: subscription.id,
+          provider: fake.provider,
+          externalInvoiceId,
+          status: 'OPEN',
+          amountCents: 5_000,
+          currency: 'BRL',
+          chargeAttempts: 2,
+          dueAt: addDays(T0, -5),
+          periodStart: addDays(T0, -10),
+          periodEnd: addDays(T0, 20),
+          metadata: { kind: 'proration' },
+        },
+      });
 
-    // Replay da mesma chave: nenhum invoice ou cobranca a mais.
-    const replay = await service.changePlan({
-      tenantId,
-      actorId: 'owner-1',
-      planCode: premium.code,
-      idempotencyKey: 'upgrade-0001',
-    });
-    expect(replay.replay).toBe(true);
-    expect(fake.charges).toHaveLength(1);
-    await expect(
-      prisma.billingInvoice.count({
-        where: { tenantId, subscriptionId: subscription.id },
-      }),
-    ).resolves.toBe(1);
+      clock.set(T0);
+      const report = await service.tick();
+      expect(report).toMatchObject({ chargesSucceeded: 1, chargesFailed: 0 });
 
-    // Mesma chave com outro payload: conflito, nunca aplicacao dupla.
-    await expect(
-      service.changePlan({
+      expect(fake.charges).toHaveLength(3);
+      const fresh = fake.charges[2];
+      expect(fresh.request.idempotencyKey).toBe(
+        chargeIdempotencyKey(externalInvoiceId, 3),
+      );
+      expect(fresh.outcome.status).toBe('SUCCEEDED');
+      await expect(
+        prisma.billingInvoice.findFirstOrThrow({
+          where: { tenantId, externalInvoiceId },
+        }),
+      ).resolves.toMatchObject({ status: 'PAID' });
+      await expect(
+        prisma.tenantSubscription.findUniqueOrThrow({
+          where: { id: subscription.id },
+        }),
+      ).resolves.toMatchObject({
+        status: SubscriptionStatus.ACTIVE,
+        dunningAttempts: 0,
+      });
+    },
+  );
+
+  ti(
+    'cancela no fim do ciclo sem cobrar renovacao e preservando o historico',
+    async () => {
+      const { tenantId, subscription } = await seedSubscription({
+        priceCents: 9_900,
+        status: SubscriptionStatus.ACTIVE,
+        startsAt: addDays(T0, -30),
+        periodStart: addDays(T0, -30),
+        periodEnd: T0,
+      });
+      clock.set(addDays(T0, -10));
+      await service.requestCancellation({ tenantId, actorId: 'owner-1' });
+
+      // Antes do fim do ciclo: nada muda, o servico continua inteiro.
+      const midCycle = await service.tick();
+      expect(midCycle).toMatchObject({ cancelled: 0, cyclesOpened: 0 });
+      await expect(
+        entitlements.resolve(tenantId, 'pos.core', clock.now()),
+      ).resolves.toMatchObject({ enabled: true });
+
+      clock.set(addHours(T0, 1));
+      const report = await service.tick();
+      expect(report).toMatchObject({ cancelled: 1, cyclesOpened: 0 });
+      expect(fake.charges).toHaveLength(0);
+
+      const cancelled = await prisma.tenantSubscription.findUniqueOrThrow({
+        where: { id: subscription.id },
+      });
+      expect(cancelled).toMatchObject({ status: SubscriptionStatus.CANCELLED });
+      expect(cancelled.cancelledAt).toEqual(T0);
+      await expect(
+        prisma.billingInvoice.count({
+          where: { tenantId, subscriptionId: subscription.id },
+        }),
+      ).resolves.toBe(0);
+      // Cancelado bloqueia: sem assinatura efetiva, tudo desliga.
+      await expect(
+        entitlements.resolve(tenantId, 'pos.core', clock.now()),
+      ).resolves.toMatchObject({ enabled: false, source: 'NONE' });
+      // E nada foi apagado.
+      await expect(
+        prisma.tenantSubscription.count({ where: { tenantId } }),
+      ).resolves.toBe(1);
+    },
+  );
+
+  ti(
+    'revogar o cancelamento antes do fim do ciclo mantem a renovacao',
+    async () => {
+      const { tenantId, subscription } = await seedSubscription({
+        priceCents: 9_900,
+        status: SubscriptionStatus.ACTIVE,
+        startsAt: addDays(T0, -30),
+        periodStart: addDays(T0, -30),
+        periodEnd: T0,
+      });
+      clock.set(addDays(T0, -10));
+      await service.requestCancellation({ tenantId, actorId: 'owner-1' });
+      await service.revokeCancellation({ tenantId, actorId: 'owner-1' });
+
+      clock.set(addHours(T0, 1));
+      const report = await service.tick();
+      expect(report).toMatchObject({ cancelled: 0, cyclesOpened: 1 });
+      await expect(
+        prisma.tenantSubscription.findUniqueOrThrow({
+          where: { id: subscription.id },
+        }),
+      ).resolves.toMatchObject({ status: SubscriptionStatus.ACTIVE });
+      expect(fake.charges).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'upgrade no meio do ciclo cobra pro-rata uma unica vez (idempotente)',
+    async () => {
+      const { tenantId, subscription } = await seedSubscription({
+        priceCents: 10_000,
+        status: SubscriptionStatus.ACTIVE,
+        startsAt: T0,
+        periodStart: T0,
+        periodEnd: addDays(T0, 30),
+      });
+      const premium = await seedPlan(20_000);
+      clock.set(addDays(T0, 15));
+
+      const result = await service.changePlan({
         tenantId,
         actorId: 'owner-1',
-        planCode: 'OUTRO_PLANO',
+        planCode: premium.code,
         idempotencyKey: 'upgrade-0001',
-      }),
-    ).rejects.toMatchObject({
-      response: { code: 'COMMERCIAL_IDEMPOTENCY_KEY_REUSED' },
-    });
-  });
+      });
+      expect(result).toMatchObject({
+        replay: false,
+        deltaCents: 5_000,
+        amountDueCents: 5_000,
+      });
+      expect(result.subscription?.planVersionId).toBe(premium.planVersionId);
 
-  it('downgrade gera credito e a proxima renovacao cobra o valor descontado', async () => {
-    const { tenantId, subscription } = await seedSubscription({
-      priceCents: 20_000,
-      status: SubscriptionStatus.ACTIVE,
-      startsAt: T0,
-      periodStart: T0,
-      periodEnd: addDays(T0, 30),
-    });
-    const basic = await seedPlan(10_000);
-    clock.set(addDays(T0, 15));
-
-    const result = await service.changePlan({
-      tenantId,
-      actorId: 'owner-1',
-      planCode: basic.code,
-      idempotencyKey: 'downgrade-01',
-    });
-    expect(result).toMatchObject({
-      replay: false,
-      deltaCents: -5_000,
-      amountDueCents: 0,
-    });
-    expect(result.subscription?.creditCents).toBe(5_000);
-    expect(fake.charges).toHaveLength(0);
-    await expect(
-      prisma.billingInvoice.count({
+      const invoice = await prisma.billingInvoice.findFirstOrThrow({
         where: { tenantId, subscriptionId: subscription.id },
-      }),
-    ).resolves.toBe(0);
+        include: { payments: true },
+      });
+      expect(invoice).toMatchObject({
+        externalInvoiceId: prorationInvoiceExternalId(
+          subscription.id,
+          'upgrade-0001',
+        ),
+        status: 'PAID',
+        amountCents: 5_000,
+      });
+      expect(invoice.payments).toHaveLength(1);
+      expect(fake.charges).toHaveLength(1);
 
-    clock.set(addHours(addDays(T0, 30), 1));
-    const report = await service.tick();
-    expect(report).toMatchObject({ cyclesOpened: 1, chargesSucceeded: 1 });
-    const renewal = await prisma.billingInvoice.findFirstOrThrow({
-      where: { tenantId, subscriptionId: subscription.id },
-    });
-    expect(renewal).toMatchObject({ status: 'PAID', amountCents: 5_000 });
-    expect(renewal.metadata).toMatchObject({
-      priceCents: 10_000,
-      creditAppliedCents: 5_000,
-    });
-    await expect(
-      prisma.tenantSubscription.findUniqueOrThrow({
-        where: { id: subscription.id },
-      }),
-    ).resolves.toMatchObject({ creditCents: 0 });
-    expect(fake.charges).toHaveLength(1);
-    expect(fake.charges[0].request.amountCents).toBe(5_000);
-  });
+      // Replay da mesma chave: nenhum invoice ou cobranca a mais.
+      const replay = await service.changePlan({
+        tenantId,
+        actorId: 'owner-1',
+        planCode: premium.code,
+        idempotencyKey: 'upgrade-0001',
+      });
+      expect(replay.replay).toBe(true);
+      expect(fake.charges).toHaveLength(1);
+      await expect(
+        prisma.billingInvoice.count({
+          where: { tenantId, subscriptionId: subscription.id },
+        }),
+      ).resolves.toBe(1);
+
+      // Mesma chave com outro payload: conflito, nunca aplicacao dupla.
+      await expect(
+        service.changePlan({
+          tenantId,
+          actorId: 'owner-1',
+          planCode: 'OUTRO_PLANO',
+          idempotencyKey: 'upgrade-0001',
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'COMMERCIAL_IDEMPOTENCY_KEY_REUSED' },
+      });
+    },
+  );
+
+  ti(
+    'downgrade gera credito e a proxima renovacao cobra o valor descontado',
+    async () => {
+      const { tenantId, subscription } = await seedSubscription({
+        priceCents: 20_000,
+        status: SubscriptionStatus.ACTIVE,
+        startsAt: T0,
+        periodStart: T0,
+        periodEnd: addDays(T0, 30),
+      });
+      const basic = await seedPlan(10_000);
+      clock.set(addDays(T0, 15));
+
+      const result = await service.changePlan({
+        tenantId,
+        actorId: 'owner-1',
+        planCode: basic.code,
+        idempotencyKey: 'downgrade-01',
+      });
+      expect(result).toMatchObject({
+        replay: false,
+        deltaCents: -5_000,
+        amountDueCents: 0,
+      });
+      expect(result.subscription?.creditCents).toBe(5_000);
+      expect(fake.charges).toHaveLength(0);
+      await expect(
+        prisma.billingInvoice.count({
+          where: { tenantId, subscriptionId: subscription.id },
+        }),
+      ).resolves.toBe(0);
+
+      clock.set(addHours(addDays(T0, 30), 1));
+      const report = await service.tick();
+      expect(report).toMatchObject({ cyclesOpened: 1, chargesSucceeded: 1 });
+      const renewal = await prisma.billingInvoice.findFirstOrThrow({
+        where: { tenantId, subscriptionId: subscription.id },
+      });
+      expect(renewal).toMatchObject({ status: 'PAID', amountCents: 5_000 });
+      expect(renewal.metadata).toMatchObject({
+        priceCents: 10_000,
+        creditAppliedCents: 5_000,
+      });
+      await expect(
+        prisma.tenantSubscription.findUniqueOrThrow({
+          where: { id: subscription.id },
+        }),
+      ).resolves.toMatchObject({ creditCents: 0 });
+      expect(fake.charges).toHaveLength(1);
+      expect(fake.charges[0].request.amountCents).toBe(5_000);
+    },
+  );
 
   // ── Fixtures ─────────────────────────────────────────────────────────────
 
@@ -710,14 +753,6 @@ describe('Subscription lifecycle (clock-driven)', () => {
     periodStart: Date;
     periodEnd: Date;
   }) {
-    const tenantId = randomUUID();
-    await prisma.tenant.create({
-      data: {
-        id: tenantId,
-        name: 'Lifecycle tenant',
-        slug: `lifecycle-${randomUUID()}`,
-      },
-    });
     const plan = await seedPlan(input.priceCents);
     const subscription = await prisma.tenantSubscription.create({
       data: {

@@ -56,7 +56,10 @@ describe('BillsService workflow guards', () => {
       },
       ...overrides,
     };
-    const audit = { create: jest.fn().mockResolvedValue(undefined) };
+    const audit = {
+      create: jest.fn().mockResolvedValue(undefined),
+      createWithin: jest.fn().mockResolvedValue(undefined),
+    };
     const realtime = {
       emitToBranch: jest.fn(),
       emitToSession: jest.fn(),
@@ -79,6 +82,13 @@ describe('BillsService workflow guards', () => {
       audit as never,
       realtime as never,
       {
+        getRegionalization: jest.fn().mockResolvedValue({
+          branchId: user.branchId,
+          tenantId: user.tenantId,
+          locale: 'pt-BR',
+          currency: 'BRL',
+          timeZone: 'America/Sao_Paulo',
+        }),
         ensureBranchSettings: jest.fn().mockResolvedValue({
           blockBillRequestWithPendingProduction: true,
           allowCourtesy: false,
@@ -611,7 +621,7 @@ describe('BillsService workflow guards', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
-    const { domainEvents, service } = createService({
+    const { audit, domainEvents, service } = createService({
       $transaction: jest.fn(
         (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
       ),
@@ -623,7 +633,45 @@ describe('BillsService workflow guards', () => {
 
     await service.requestPayment(user as never, bill.id, {}, lease);
 
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(3);
+    expect(audit.createWithin.mock.lastCall?.[0]).toBe(tx);
+    expect(audit.createWithin.mock.lastCall?.[1]).toEqual(
+      expect.objectContaining({ userId: user.sub }),
+    );
+    expect(audit.createWithin.mock.lastCall?.[1]).not.toHaveProperty(
+      'metadata.subjectUserId',
+    );
+
+    audit.createWithin.mockClear();
+    tx.$queryRaw
+      .mockResolvedValueOnce([
+        {
+          id: lease.executionId,
+          status: 'EXECUTING',
+          leaseToken: lease.leaseToken,
+          leaseExpiresAt: new Date(Date.now() + 60_000),
+          effectCommittedAt: null,
+        },
+      ])
+      .mockResolvedValueOnce([{ id: bill.id }])
+      .mockResolvedValueOnce([{ id: bill.session.tableId }]);
+    await service.requestPayment(
+      { ...user, act: { sub: 'support-1' } } as never,
+      bill.id,
+      {},
+      lease,
+    );
+    expect(audit.createWithin).toHaveBeenLastCalledWith(
+      tx,
+      expect.objectContaining({
+        userId: 'support-1',
+        metadata: { subjectUserId: user.sub },
+      }),
+    );
+    expect(JSON.stringify(audit.createWithin.mock.calls)).not.toMatch(
+      /token|password|@/i,
+    );
+
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(6);
     expect(tx.tableStatusHistory.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         fromStatus: bill.session.table.status,
@@ -1172,6 +1220,7 @@ describe('BillsService workflow guards', () => {
 
     expect(results.every((result) => result.status === 'fulfilled')).toBe(true);
     expect(tx.paymentReversal.create).toHaveBeenCalledTimes(1);
-    expect(audit.create).toHaveBeenCalledTimes(1);
+    expect(audit.createWithin).toHaveBeenCalledTimes(1);
+    expect(audit.createWithin.mock.calls[0]?.[0]).toBe(tx);
   });
 });

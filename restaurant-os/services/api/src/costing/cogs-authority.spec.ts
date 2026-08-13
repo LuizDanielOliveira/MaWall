@@ -46,6 +46,20 @@ describe('autoridade única de COGS — um custo em todos os pontos de leitura',
   const RECIPE_UNIT_COST_CENTS = 500;
   const MANUAL_COST_CENTS = 1_200;
 
+  function branchRegionalization() {
+    return {
+      branch: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: BRANCH,
+          tenantId: TENANT,
+          locale: 'pt-BR',
+          currency: 'BRL',
+          timezone: 'America/Sao_Paulo',
+        }),
+      },
+    };
+  }
+
   const recipeItems = [
     {
       id: 'recipe-item-carne',
@@ -119,6 +133,7 @@ describe('autoridade única de COGS — um custo em todos os pontos de leitura',
   it('relatório de produtos, relatório de canais, ficha técnica, engenharia de cardápio, tela do cardápio e razão do estoque concordam', async () => {
     // ---- 1. Relatório de produtos ----------------------------------------
     const reports = new ReportsService({
+      ...branchRegionalization(),
       orderItem: { findMany: jest.fn().mockResolvedValue([soldItem]) },
       order: {
         findMany: jest.fn().mockResolvedValue([
@@ -156,6 +171,7 @@ describe('autoridade única de COGS — um custo em todos os pontos de leitura',
     // ---- 4. Engenharia de cardápio ---------------------------------------
     let storedMatrix: { items: Array<{ costCents: number }> } | null = null;
     const menuIntel = new MenuIntelService({
+      ...branchRegionalization(),
       product: {
         findMany: jest.fn().mockResolvedValue([
           {
@@ -325,6 +341,7 @@ describe('autoridade única de COGS — um custo em todos os pontos de leitura',
     };
 
     const reports = new ReportsService({
+      ...branchRegionalization(),
       orderItem: { findMany: jest.fn().mockResolvedValue([frozenItem]) },
       order: {
         findMany: jest.fn().mockResolvedValue([
@@ -389,6 +406,7 @@ describe('autoridade única de COGS — um custo em todos os pontos de leitura',
       },
     };
     const reports = new ReportsService({
+      ...branchRegionalization(),
       orderItem: { findMany: jest.fn().mockResolvedValue([semPrecoNaReceita]) },
     } as never);
 
@@ -429,6 +447,7 @@ describe('autoridade única de COGS — um custo em todos os pontos de leitura',
       },
     };
     const reports = new ReportsService({
+      ...branchRegionalization(),
       orderItem: { findMany: jest.fn().mockResolvedValue([parcial]) },
     } as never);
 
@@ -455,6 +474,7 @@ describe('autoridade única de COGS — um custo em todos os pontos de leitura',
       },
     };
     const reports = new ReportsService({
+      ...branchRegionalization(),
       orderItem: { findMany: jest.fn().mockResolvedValue([semCusto]) },
     } as never);
 
@@ -489,6 +509,7 @@ describe('autoridade única de COGS — um custo em todos os pontos de leitura',
     it('(1) products() só enxerga venda com sessão de mesa; o CMV não tem esse recorte', async () => {
       let capturedWhere: Record<string, unknown> = {};
       const reports = new ReportsService({
+        ...branchRegionalization(),
         orderItem: {
           findMany: jest
             .fn()
@@ -524,6 +545,7 @@ describe('autoridade única de COGS — um custo em todos os pontos de leitura',
         },
       };
       const reports = new ReportsService({
+        ...branchRegionalization(),
         orderItem: { findMany: jest.fn().mockResolvedValue([semReceita]) },
       } as never);
       const row = (await reports.products(user, query)).products[0];

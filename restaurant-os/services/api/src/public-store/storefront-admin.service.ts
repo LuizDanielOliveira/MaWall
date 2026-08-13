@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { StorefrontSlugStatus } from '@prisma/client';
+import { localDateKey } from '@restaurant-os/money-core';
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
@@ -534,6 +535,16 @@ export class StorefrontAdminService {
    */
   async openingHours(user: JwtPayload) {
     const branchId = this.requireBranch(user);
+    const branch = await this.prisma.branch.findUnique({
+      where: {
+        tenantId_id: { tenantId: user.tenantId, id: branchId },
+      },
+      select: { timezone: true },
+    });
+    if (!branch) throw new NotFoundException('Filial nao encontrada');
+    const today = new Date(
+      `${localDateKey(new Date(), branch.timezone)}T00:00:00.000Z`,
+    );
 
     const [windows, exceptions, settings] = await Promise.all([
       this.prisma.branchOpeningHours.findMany({
@@ -548,7 +559,7 @@ export class StorefrontAdminService {
           // So o que ainda decide alguma coisa. Feriado do ano passado e
           // historia, e uma lista que cresce para sempre vira uma tela que
           // ninguem consegue usar.
-          date: { gte: startOfTodayUtc() },
+          date: { gte: today },
         },
         select: {
           id: true,
@@ -563,7 +574,6 @@ export class StorefrontAdminService {
       this.prisma.branchSettings.findFirst({
         where: { tenantId: user.tenantId, branchId },
         select: {
-          timezone: true,
           publicStorePausedUntil: true,
           publicStorePauseReason: true,
         },
@@ -572,7 +582,7 @@ export class StorefrontAdminService {
 
     const pausedUntil = settings?.publicStorePausedUntil ?? null;
     return {
-      timezone: settings?.timezone ?? 'America/Sao_Paulo',
+      timezone: branch.timezone,
       windows,
       exceptions: exceptions.map((exception) => ({
         ...exception,
@@ -782,17 +792,3 @@ export type OpeningExceptionInput = {
   closesAt?: string;
   note?: string;
 };
-
-/**
- * Meia-noite UTC de hoje — o corte da lista de excecoes.
- *
- * A coluna e `@db.Date` e o Prisma a devolve em meia-noite UTC; comparar com um
- * instante local esconderia o feriado de hoje para as lojas a oeste de
- * Greenwich exatamente no dia em que ele importa.
- */
-function startOfTodayUtc(): Date {
-  const now = new Date();
-  return new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-  );
-}

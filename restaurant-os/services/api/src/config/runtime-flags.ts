@@ -1,5 +1,6 @@
 import type { ConfigService } from '@nestjs/config';
 import { RedisConfigurationError, redisConfigured } from './redis-connection';
+import { resolveReleaseCapabilitiesFrom } from './release-capabilities';
 
 export type FeatureMode = 'auto' | 'true' | 'false';
 
@@ -195,43 +196,58 @@ export function shouldScheduleAlertsEngine(configService: ConfigService) {
 }
 
 export function shouldRunPatternMonitor(configService: ConfigService) {
-  return shouldRunConfiguredTimer(configService, 'PATTERN_MONITOR_ENABLED');
+  return (
+    aiModeAllowsBackgroundWork(configService) &&
+    shouldRunConfiguredTimer(configService, 'PATTERN_MONITOR_ENABLED')
+  );
 }
 
 export function shouldSchedulePatternMonitor(configService: ConfigService) {
-  return shouldScheduleConfiguredTimer(
-    configService,
-    'PATTERN_MONITOR_ENABLED',
-    true,
+  return (
+    aiModeAllowsBackgroundWork(configService) &&
+    shouldScheduleConfiguredTimer(
+      configService,
+      'PATTERN_MONITOR_ENABLED',
+      true,
+    )
   );
 }
 
 export function shouldRunOutcomeMonitor(configService: ConfigService) {
-  return shouldRunConfiguredTimer(configService, 'OUTCOME_MONITOR_ENABLED');
+  return (
+    aiModeAllowsBackgroundWork(configService) &&
+    shouldRunConfiguredTimer(configService, 'OUTCOME_MONITOR_ENABLED')
+  );
 }
 
 export function shouldScheduleOutcomeMonitor(configService: ConfigService) {
-  return shouldScheduleConfiguredTimer(
-    configService,
-    'OUTCOME_MONITOR_ENABLED',
-    true,
+  return (
+    aiModeAllowsBackgroundWork(configService) &&
+    shouldScheduleConfiguredTimer(
+      configService,
+      'OUTCOME_MONITOR_ENABLED',
+      true,
+    )
   );
 }
 
 export function shouldRunConsolidationMonitor(configService: ConfigService) {
-  return shouldRunConfiguredTimer(
-    configService,
-    'CONSOLIDATION_MONITOR_ENABLED',
+  return (
+    aiModeAllowsBackgroundWork(configService) &&
+    shouldRunConfiguredTimer(configService, 'CONSOLIDATION_MONITOR_ENABLED')
   );
 }
 
 export function shouldScheduleConsolidationMonitor(
   configService: ConfigService,
 ) {
-  return shouldScheduleConfiguredTimer(
-    configService,
-    'CONSOLIDATION_MONITOR_ENABLED',
-    true,
+  return (
+    aiModeAllowsBackgroundWork(configService) &&
+    shouldScheduleConfiguredTimer(
+      configService,
+      'CONSOLIDATION_MONITOR_ENABLED',
+      true,
+    )
   );
 }
 
@@ -241,6 +257,7 @@ export function shouldScheduleConsolidationMonitor(
  * `auto` por acidente.
  */
 export function shouldRunInitiativeMonitor(configService: ConfigService) {
+  if (!aiModeAllowsAutonomy(configService)) return false;
   if (
     featureMode(configService, 'INITIATIVE_ROLLOUT_ENABLED', 'false') !== 'true'
   ) {
@@ -254,6 +271,7 @@ export function shouldRunInitiativeMonitor(configService: ConfigService) {
 }
 
 export function shouldScheduleInitiativeMonitor(configService: ConfigService) {
+  if (!aiModeAllowsAutonomy(configService)) return false;
   if (
     featureMode(configService, 'INITIATIVE_ROLLOUT_ENABLED', 'false') !== 'true'
   ) {
@@ -273,7 +291,7 @@ export function shouldScheduleInitiativeMonitor(configService: ConfigService) {
  */
 export function shouldRunEventCognition(configService: ConfigService) {
   const mode = featureMode(configService, 'EVENT_COGNITION_ENABLED', 'auto');
-  if (mode === 'true') return true;
+  if (mode === 'true') return aiModeAllowsBackgroundWork(configService);
   if (mode === 'false') return false;
   return (
     shouldRunOutcomeMonitor(configService) ||
@@ -323,6 +341,20 @@ function shouldRunConfiguredTimer(
   const mode = featureMode(configService, key, 'auto');
   const enabled = explicitOptIn ? mode === 'true' : mode !== 'false';
   return enabled && resolveBackgroundJobsRuntime(configService).legacyTimers;
+}
+
+function aiModeAllowsBackgroundWork(configService: ConfigService) {
+  return (
+    resolveReleaseCapabilitiesFrom((key) => configService.get(key)).AI_MODE !==
+    'off'
+  );
+}
+
+function aiModeAllowsAutonomy(configService: ConfigService) {
+  return (
+    resolveReleaseCapabilitiesFrom((key) => configService.get(key)).AI_MODE ===
+    'autonomous'
+  );
 }
 
 function shouldScheduleConfiguredTimer(

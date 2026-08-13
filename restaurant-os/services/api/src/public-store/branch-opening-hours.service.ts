@@ -4,7 +4,7 @@ import {
   decideStoreOpen,
   localDateKey,
   scheduleAcceptsAt,
-  storeClosedMessage,
+  storeStatusStaleAfter,
   type StoreOpenInput,
   type StoreOpenState,
 } from './branch-opening-hours';
@@ -12,14 +12,38 @@ import {
 export type PublicStoreScope = { tenantId: string; branchId: string };
 
 /** O que a rota anonima devolve. Tres chaves, e o `reason` e enum fechado. */
+export const PUBLIC_STORE_STATUS_FRESHNESS_MS = 25_000;
+
 export type PublicStoreStatus = {
   open: boolean;
   reason: StoreOpenState['reason'];
   /** ISO em UTC. A tela formata no fuso da filial, que ela ja recebe em `GET /s/:slug`. */
   nextOpenAt: string | null;
-  /** A MESMA frase que o `POST /orders` devolve no 409. Vazia quando aberta. */
-  message: string;
+  /** Relogio autoritativo que ancora a janela de frescor no cliente. */
+  serverNow: string;
+  /** Depois deste instante um `open: true` nao autoriza mais um envio. */
+  staleAfter: string;
 };
+
+export async function readPublicStoreStatus(
+  prisma: PrismaService,
+  scope: PublicStoreScope,
+  now: Date = new Date(),
+): Promise<PublicStoreStatus> {
+  const input = await readStoreOpenInput(prisma, scope, now);
+  const state = decideStoreOpen(input);
+  return {
+    open: state.open,
+    reason: state.reason,
+    nextOpenAt: state.nextOpenAt ? state.nextOpenAt.toISOString() : null,
+    serverNow: now.toISOString(),
+    staleAfter: storeStatusStaleAfter(
+      input,
+      state,
+      PUBLIC_STORE_STATUS_FRESHNESS_MS,
+    ).toISOString(),
+  };
+}
 
 /**
  * Quantos dias de excecao a leitura carrega.
@@ -60,10 +84,16 @@ export async function readStoreOpenInput(
    * linhas de topo, e um registro trazido por relacao viaja como filho e passa
    * direto pelo isolamento entre clientes.
    */
-  const [settings, windows, exceptions] = await Promise.all([
+  const [branch, settings, windows, exceptions] = await Promise.all([
+    prisma.branch.findUnique({
+      where: {
+        tenantId_id: { tenantId: scope.tenantId, id: scope.branchId },
+      },
+      select: { timezone: true },
+    }),
     prisma.branchSettings.findFirst({
       where: { tenantId: scope.tenantId, branchId: scope.branchId },
-      select: { timezone: true, publicStorePausedUntil: true },
+      select: { publicStorePausedUntil: true },
     }),
     prisma.branchOpeningHours.findMany({
       where: { tenantId: scope.tenantId, branchId: scope.branchId },
@@ -83,7 +113,8 @@ export async function readStoreOpenInput(
     }),
   ]);
 
-  const timezone = settings?.timezone ?? 'America/Sao_Paulo';
+  if (!branch) throw new Error('PUBLIC_STORE_BRANCH_NOT_FOUND');
+  const timezone = branch.timezone;
 
   /*
    * O TURNO SO E CONSULTADO QUANDO DECIDE ALGUMA COISA — a filial que cadastrou
@@ -155,14 +186,7 @@ export class BranchOpeningHoursService {
     scope: PublicStoreScope,
     now: Date = new Date(),
   ): Promise<PublicStoreStatus> {
-    const input = await readStoreOpenInput(this.prisma, scope, now);
-    const state = decideStoreOpen(input);
-    return {
-      open: state.open,
-      reason: state.reason,
-      nextOpenAt: state.nextOpenAt ? state.nextOpenAt.toISOString() : null,
-      message: storeClosedMessage(state, input.timezone, now),
-    };
+    return readPublicStoreStatus(this.prisma, scope, now);
   }
 
   /** A agenda aceita um pedido PARA aquele instante? Ver `scheduleAcceptsAt`. */
@@ -179,10 +203,13 @@ export class BranchOpeningHoursService {
 
   /** "AAAA-MM-DD" no fuso da filial — o formato das excecoes por data. */
   async localDate(scope: PublicStoreScope, at: Date = new Date()) {
-    const settings = await this.prisma.branchSettings.findFirst({
-      where: { tenantId: scope.tenantId, branchId: scope.branchId },
+    const branch = await this.prisma.branch.findUnique({
+      where: {
+        tenantId_id: { tenantId: scope.tenantId, id: scope.branchId },
+      },
       select: { timezone: true },
     });
-    return localDateKey(at, settings?.timezone ?? 'America/Sao_Paulo');
+    if (!branch) throw new Error('PUBLIC_STORE_BRANCH_NOT_FOUND');
+    return localDateKey(at, branch.timezone);
   }
 }

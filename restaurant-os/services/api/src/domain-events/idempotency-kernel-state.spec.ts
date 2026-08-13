@@ -68,11 +68,11 @@ describe('idempotency kernel state machine', () => {
     ).toEqual({ action: 'EXECUTE_RECLAIM' });
   });
 
-  it('retries only the explicit retryable state, never legacy FAILED', () => {
+  it('retries only versioned FAILED, never legacy FAILED', () => {
     expect(
       decideKernelJournal(
         {
-          status: 'FAILED_RETRYABLE',
+          status: 'FAILED',
           requestHash: expected.requestHash,
           fingerprintVersion: 1,
           leaseExpiresAt: null,

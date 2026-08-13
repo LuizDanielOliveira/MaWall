@@ -1,5 +1,10 @@
 import { CourierPayModel } from '@prisma/client';
 import {
+  checkedAddCents,
+  formatMoney,
+  type Regionalization,
+} from '@restaurant-os/money-core';
+import {
   feeForDistance,
   normalizeConfig,
   type DeliveryConfig,
@@ -68,6 +73,7 @@ export function courierPayForDelivery(
   courier: CourierPayConfig,
   delivery: DeliveryPayInput,
   branchConfig?: DeliveryConfig | null,
+  regionalization?: Pick<Regionalization, 'locale' | 'currency'>,
 ): CourierPayResult {
   switch (courier.payModel) {
     case CourierPayModel.UNSET:
@@ -98,7 +104,7 @@ export function courierPayForDelivery(
       return {
         calculado: true,
         cents: Math.round(km * porKm),
-        base: `${km.toLocaleString('pt-BR')} km rodados`,
+        base: `${formatDecimal(km, regionalization?.locale)} km rodados`,
       };
     }
 
@@ -155,7 +161,9 @@ export function courierPayForDelivery(
       return {
         calculado: true,
         cents: Math.round((taxa * bps) / 10000),
-        base: `${(bps / 100).toLocaleString('pt-BR')}% de ${(taxa / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`,
+        base: regionalization
+          ? `${formatDecimal(bps / 100, regionalization.locale)}% de ${formatMoney(taxa, regionalization)}`
+          : `${bps} pontos-base de ${taxa} centavos`,
       };
     }
   }
@@ -183,7 +191,7 @@ export function courierPayTotal(
 
   for (const resultado of resultados) {
     if (resultado.calculado) {
-      cents += resultado.cents;
+      cents = checkedAddCents([cents, resultado.cents]);
       calculadas += 1;
     } else {
       motivos.add(resultado.motivo);
@@ -196,4 +204,10 @@ export function courierPayTotal(
     pendentes: resultados.length - calculadas,
     motivos: [...motivos],
   };
+}
+
+function formatDecimal(value: number, locale?: string): string {
+  return locale
+    ? new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)
+    : String(value);
 }

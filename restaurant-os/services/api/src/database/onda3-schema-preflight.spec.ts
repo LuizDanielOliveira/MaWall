@@ -4,13 +4,23 @@ import { resolve } from 'node:path';
 import { onda3SchemaPreflightCli } from './onda3-schema-preflight.cli';
 import {
   evaluateOnda3ConstraintCatalog,
+  evaluateOnda3EnumCatalog,
+  evaluateOnda3FunctionCatalog,
   evaluateOnda3IndexCatalog,
   evaluateOnda3TriggerCatalog,
+  inspectOnda3IdempotencyStatusDomain,
+  ONDA3_FORBIDDEN_LEGACY_CONSTRAINTS,
+  ONDA3_REQUIRED_ENUMS,
+  ONDA3_REQUIRED_FUNCTIONS,
   ONDA3_REQUIRED_CONSTRAINTS,
+  ONDA3_REQUIRED_COLUMNS,
   ONDA3_REQUIRED_INDEXES,
   ONDA3_REQUIRED_MIGRATIONS,
+  ONDA3_REQUIRED_TABLES,
   ONDA3_REQUIRED_TRIGGERS,
   type Onda3ConstraintCatalogRow,
+  type Onda3EnumCatalogRow,
+  type Onda3FunctionCatalogRow,
   type Onda3IndexCatalogRow,
   type Onda3SchemaPreflightResult,
   type Onda3TriggerCatalogRow,
@@ -30,6 +40,214 @@ const READY: Onda3SchemaPreflightResult = {
 };
 
 describe('Onda 3 schema preflight', () => {
+  it('blocks binaries when TEN/IDEM/MONEY/PUB/PX/DL/AI production-read columns are absent', () => {
+    expect(ONDA3_REQUIRED_TABLES).toContain('RefundIntent');
+    expect(ONDA3_REQUIRED_TABLES).toEqual(
+      expect.arrayContaining([
+        'AiChatConversation',
+        'AiChatMessage',
+        'AiChatConversationShare',
+        'AiChatTenantSlot',
+        'AiChatUserRateLimit',
+      ]),
+    );
+    expect(ONDA3_REQUIRED_COLUMNS).toEqual(
+      expect.arrayContaining([
+        ['IdempotencyKey', 'fingerprintVersion'],
+        ['IdempotencyKey', 'receiptVersion'],
+        ['IdempotencyKey', 'leaseOwner'],
+        ['IdempotencyKey', 'attemptCount'],
+        ['IdempotencyKey', 'completedAt'],
+        ['IdempotencyKey', 'failedAt'],
+        ['IdempotencyKey', 'lastFailureCode'],
+        ['Branch', 'locale'],
+        ['PublicOrderTicket', 'requestFingerprint'],
+        ['DeliveryOrder', 'version'],
+        ['RefundIntent', 'paymentChargeId'],
+        ['RefundIntent', 'commandId'],
+        ['RefundIntent', 'status'],
+        ['RefundIntent', 'nextAttemptAt'],
+        ['RefundIntent', 'providerReceiptDigest'],
+        ['AiChatConversation', 'initialRequestId'],
+        ['AiChatMessage', 'requestStatus'],
+        ['AiChatMessage', 'requestLeaseToken'],
+        ['AiChatConversationShare', 'revokedAt'],
+        ['AiChatTenantSlot', 'leaseExpiresAt'],
+        ['AiChatUserRateLimit', 'count'],
+      ]),
+    );
+  });
+
+  it('pins every new TEN/IDEM/MONEY/PUB/PX/DL catalog edge used at runtime', () => {
+    expect(ONDA3_REQUIRED_ENUMS).toEqual([
+      {
+        name: 'IdempotencyKeyStatus',
+        labels: ['IN_PROGRESS', 'COMPLETED', 'FAILED'],
+      },
+      {
+        name: 'RefundIntentStatus',
+        labels: [
+          'PENDING',
+          'PROCESSING',
+          'RETRYING',
+          'SUCCEEDED',
+          'DEAD_LETTER',
+        ],
+      },
+      {
+        name: 'RefundIntentOutcome',
+        labels: ['REFUNDED', 'NOT_CAPTURED'],
+      },
+      {
+        name: 'AiChatRole',
+        labels: ['USER', 'ASSISTANT'],
+      },
+      {
+        name: 'AiChatRequestStatus',
+        labels: ['CLAIMED', 'CANCEL_REQUESTED', 'ABORTED', 'COMPLETED'],
+      },
+    ]);
+    expect(ONDA3_REQUIRED_INDEXES.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        'Coupon_tenantId_branchId_id_key',
+        'IdempotencyKey_tenant_status_lease_idx',
+        'DeliveryOrder_tenantId_branchId_id_key',
+        'RefundIntent_paymentChargeId_key',
+        'RefundIntent_tenantId_branchId_commandId_key',
+        'RefundIntent_status_nextAttemptAt_idx',
+        'AiChatConversation_initial_request_key',
+        'AiChatMessage_user_request_key',
+        'AiChatMessage_assistant_reply_key',
+        'AiChatConversationShare_recipient_key',
+        'AiChatConversationShare_recipient_active_idx',
+        'AiChatTenantSlot_lease_expiry_idx',
+        'AiChatUserRateLimit_window_idx',
+      ]),
+    );
+    expect(ONDA3_REQUIRED_CONSTRAINTS.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        'PublicOrderTicket_coupon_scope_fkey',
+        'CouponRedemption_coupon_scope_fkey',
+        'CouponRedemption_ticket_scope_fkey',
+        'IdempotencyKey_fingerprint_version_check',
+        'IdempotencyKey_receipt_version_check',
+        'IdempotencyKey_versioned_hash_check',
+        'IdempotencyKey_attempt_count_check',
+        'IdempotencyKey_lease_owner_check',
+        'IdempotencyKey_failure_code_check',
+        'IdempotencyKey_versioned_partition_check',
+        'IdempotencyKey_versioned_state_check',
+        'RefundIntent_payment_scope_fkey',
+        'RefundIntent_delivery_scope_fkey',
+        'RefundIntent_exactly_one_origin',
+        'RefundIntent_receipt_digest_shape',
+        'RefundIntent_terminal_shape',
+        'AiChatConversation_branch_scope_fkey',
+        'AiChatConversation_created_by_scope_fkey',
+        'AiChatMessage_conversation_scope_fkey',
+        'AiChatMessage_reply_scope_fkey',
+        'AiChatMessage_role_shape_check',
+        'AiChatMessage_request_lease_shape_check',
+        'AiChatConversationShare_distinct_users_check',
+        'AiChatTenantSlot_lease_shape_check',
+        'AiChatUserRateLimit_count_check',
+      ]),
+    );
+    expect(ONDA3_FORBIDDEN_LEGACY_CONSTRAINTS).toEqual(
+      expect.arrayContaining([
+        'CouponRedemption_couponId_fkey',
+        'PublicOrderTicket_couponId_fkey',
+      ]),
+    );
+    expect(ONDA3_REQUIRED_TRIGGERS.map(({ name }) => name)).toContain(
+      'BranchSettings_money01_regionalization_compat',
+    );
+    expect(ONDA3_REQUIRED_FUNCTIONS.map(({ name }) => name)).toContain(
+      'money01_sync_branch_regionalization_from_settings',
+    );
+  });
+
+  it('fails closed on the draft FAILED_RETRYABLE enum label', () => {
+    const authoritative: Onda3EnumCatalogRow[] = ONDA3_REQUIRED_ENUMS.map(
+      ({ name, labels }) => ({ name, labels: [...labels] }),
+    );
+    expect(evaluateOnda3EnumCatalog(authoritative)).toEqual([]);
+    expect(
+      evaluateOnda3EnumCatalog(
+        authoritative.map((row) =>
+          row.name === 'IdempotencyKeyStatus'
+            ? { ...row, labels: [...row.labels, 'FAILED_RETRYABLE'] }
+            : row,
+        ),
+      ),
+    ).toEqual([
+      {
+        edge: 'catalog.enum.IdempotencyKeyStatus',
+        violations: 1,
+      },
+    ]);
+  });
+
+  it('fails closed when any idempotency row is outside the authoritative status domain', async () => {
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ inspectable: true }] })
+      .mockResolvedValueOnce({ rows: [{ violations: '2' }] });
+
+    await expect(
+      inspectOnda3IdempotencyStatusDomain({ query } as never),
+    ).resolves.toEqual([
+      {
+        edge: 'data.IdempotencyKey.status.authoritative-domain',
+        violations: 2,
+      },
+    ]);
+    expect(query).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('"status"::text = ANY($1::text[])'),
+      [['IN_PROGRESS', 'COMPLETED', 'FAILED']],
+    );
+  });
+
+  it('blocks boot when a MONEY/PUB integrity constraint is missing', () => {
+    const valid = validConstraints();
+    for (const name of [
+      'Branch_locale_supported_check',
+      'PublicOrderTicket_requestFingerprint_format_check',
+      'IdempotencyKey_public_order_receipt_no_bearer_check',
+      'PublicOrderTicket_amounts_money01_check',
+      'BranchSettings_public_money_money01_check',
+      'RefundIntent_positive_amount',
+      'RefundIntent_terminal_shape',
+    ]) {
+      expect(
+        evaluateOnda3ConstraintCatalog(
+          valid.filter((constraint) => constraint.name !== name),
+        ),
+      ).toContainEqual({
+        edge: `catalog.constraint.${name}`,
+        violations: 1,
+      });
+    }
+  });
+
+  it('accepts NOT VALID MONEY checks but keeps validated PUB checks strict', () => {
+    const money = validConstraints().map((row) =>
+      row.name.endsWith('_money01_check') ? { ...row, validated: false } : row,
+    );
+    expect(evaluateOnda3ConstraintCatalog(money)).toEqual([]);
+
+    const publicReceipt = validConstraints().map((row) =>
+      row.name === 'IdempotencyKey_public_order_receipt_no_bearer_check'
+        ? { ...row, validated: false }
+        : row,
+    );
+    expect(evaluateOnda3ConstraintCatalog(publicReceipt)).toContainEqual({
+      edge: 'catalog.constraint.IdempotencyKey_public_order_receipt_no_bearer_check',
+      violations: 1,
+    });
+  });
+
   it('fails closed without a valid mode or database URL', async () => {
     await expect(onda3SchemaPreflightCli([], {})).resolves.toBe(1);
     await expect(onda3SchemaPreflightCli(['strict'], {})).resolves.toBe(1);
@@ -131,7 +349,41 @@ describe('Onda 3 schema preflight', () => {
       expect(createHash('sha256').update(source).digest('hex')).toBe(
         migration.checksum,
       );
+      if (
+        /^202608(?:120(?:10000|20000|43000|44000|45000)|130(?:10000|20000))_/u.test(
+          migration.name,
+        )
+      ) {
+        expect(source.includes(13)).toBe(false);
+      }
     }
+  });
+
+  it('installs PUB bearer checks before scrub and validates only afterward', () => {
+    const source = readFileSync(
+      resolve(
+        __dirname,
+        '../../prisma/migrations/20260812045000_pub01_public_order_idempotency/migration.sql',
+      ),
+      'utf8',
+    );
+    const guard = source.indexOf(
+      'ADD CONSTRAINT "IdempotencyKey_public_order_receipt_no_bearer_check"',
+    );
+    const scrub = source.indexOf('UPDATE "IdempotencyKey"');
+    const validation = source.indexOf(
+      'VALIDATE CONSTRAINT "IdempotencyKey_public_order_receipt_no_bearer_check"',
+    );
+    const scrubStatement = source.slice(scrub, source.indexOf(';', scrub) + 1);
+
+    expect(guard).toBeGreaterThanOrEqual(0);
+    expect(scrub).toBeGreaterThan(guard);
+    expect(validation).toBeGreaterThan(scrub);
+    expect(scrubStatement).toContain('"fingerprintVersion" = NULL');
+    expect(scrubStatement).toContain('"updatedAt" = CURRENT_TIMESTAMP');
+    expect(source.trimEnd()).toMatch(
+      /VALIDATE CONSTRAINT "IdempotencyKey_public_order_receipt_no_bearer_check";$/u,
+    );
   });
 
   it('rejects a valid homonymous index on the wrong table or definition', () => {
@@ -206,6 +458,28 @@ describe('Onda 3 schema preflight', () => {
     expect(evaluateOnda3ConstraintCatalog(rows)).toEqual([]);
   });
 
+  it('accepts PostgreSQL canonical rewrites of bounded text checks', () => {
+    const rows = validConstraints().map((row) => {
+      if (row.name === 'IdempotencyKey_lease_owner_check') {
+        return {
+          ...row,
+          definition:
+            'CHECK ("leaseOwner" IS NULL OR char_length("leaseOwner") >= 8 AND char_length("leaseOwner") <= 200)',
+        };
+      }
+      if (row.name === 'IdempotencyKey_failure_code_check') {
+        return {
+          ...row,
+          definition:
+            'CHECK ("lastFailureCode" IS NULL OR char_length("lastFailureCode") >= 2 AND char_length("lastFailureCode") <= 64)',
+        };
+      }
+      return row;
+    });
+
+    expect(evaluateOnda3ConstraintCatalog(rows)).toEqual([]);
+  });
+
   it('accepts the PostgreSQL column order and definition for the lease check', () => {
     const rows = validConstraints().map((row) =>
       row.name === 'IdempotencyKey_lease_window_check'
@@ -253,6 +527,25 @@ describe('Onda 3 schema preflight', () => {
     );
     expect(evaluateOnda3TriggerCatalog(drifted)).toContainEqual({
       edge: `catalog.trigger.${ONDA3_REQUIRED_TRIGGERS[0].name}`,
+      violations: 1,
+    });
+  });
+
+  it('rejects a MONEY compatibility function with the right name but weaker body', () => {
+    const valid = validFunctions();
+    expect(evaluateOnda3FunctionCatalog(valid)).toEqual([]);
+
+    const drifted = valid.map((row, index) =>
+      index === 0
+        ? {
+            ...row,
+            definition:
+              'CREATE FUNCTION money01_sync_branch_regionalization_from_settings() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$',
+          }
+        : row,
+    );
+    expect(evaluateOnda3FunctionCatalog(drifted)).toContainEqual({
+      edge: 'catalog.function.money01_sync_branch_regionalization_from_settings',
       violations: 1,
     });
   });
@@ -308,5 +601,27 @@ function validTriggers(): Onda3TriggerCatalogRow[] {
     tableName: expected.tableName,
     functionName: expected.functionName,
     enabled: 'O',
+  }));
+}
+
+function validFunctions(): Onda3FunctionCatalogRow[] {
+  return ONDA3_REQUIRED_FUNCTIONS.map((expected) => ({
+    name: expected.name,
+    argumentCount: expected.argumentCount,
+    returnType: expected.returnType,
+    definition: `CREATE OR REPLACE FUNCTION public.${expected.name}()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  UPDATE "Branch"
+  SET "timezone" = NEW."timezone",
+      "currency" = NEW."currency",
+      "locale" = NEW."locale"
+  WHERE "id" = NEW."branchId"
+    AND "tenantId" = NEW."tenantId";
+  RETURN NEW;
+END;
+$function$`,
   }));
 }

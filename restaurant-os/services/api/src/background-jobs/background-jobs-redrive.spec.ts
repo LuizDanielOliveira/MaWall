@@ -260,6 +260,9 @@ function build(
       NODE_ENV: 'production',
       BACKGROUND_JOBS_MODE: 'queue',
       BACKGROUND_JOBS_ROLE: 'api',
+      // O runtime de producao recusa queue sem configuracao Redis. A fila e o
+      // cliente abaixo sao fakes, mas o deployment simulado deve ser valido.
+      REDIS_URL: 'redis://background-jobs-unit.test:6379',
       BACKGROUND_JOBS_REDRIVE_ENABLED: 'true',
       BACKGROUND_JOBS_DISCARD_ENABLED: 'true',
       ...options.config,

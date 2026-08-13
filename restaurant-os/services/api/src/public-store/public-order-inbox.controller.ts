@@ -15,6 +15,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { PublicOrderInboxService } from './public-order-inbox.service';
+import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.decorator';
 
 /**
  * Caixa de entrada dos pedidos vindos do link — o lado AUTENTICADO.
@@ -51,12 +52,14 @@ export class PublicOrderInboxController {
   }
 
   @RequirePermissions('order.create')
+  @RateLimitFailClosed()
   @Post(':id/accept')
   accept(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.inbox.accept(user, id);
   }
 
   @RequirePermissions('order.create')
+  @RateLimitFailClosed()
   @Post(':id/reject')
   reject(
     @CurrentUser() user: JwtPayload,

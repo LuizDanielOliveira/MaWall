@@ -9,10 +9,12 @@ import { Test } from '@nestjs/testing';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import request from 'supertest';
+import type { JwtPayload } from '../auth/auth.types';
 import { handlerOf } from '../testing/controller-metadata';
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 import { IntegrationAuthorityPolicyService } from './integration-authority-policy.service';
 import {
   IntegrationAuthorityController,
@@ -33,12 +35,22 @@ import {
  * 4. O corpo NAO exige os interruptores (mesclagem), mas exige o motivo.
  */
 describe('IntegrationAuthorityController', () => {
+  const metadata = (key: string, target: object): unknown =>
+    Reflect.getMetadata(key, target) as unknown;
+
   const handler = (method: keyof IntegrationAuthorityController) =>
     handlerOf(IntegrationAuthorityController.prototype, method);
 
-  const permissionFor = (method: keyof IntegrationAuthorityController) =>
-    Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler(method)) as
-      string[] | undefined;
+  const permissionFor = (method: keyof IntegrationAuthorityController) => {
+    const value = metadata(REQUIRED_PERMISSIONS_KEY, handler(method));
+    if (!Array.isArray(value)) return undefined;
+    const permissions: unknown[] = value;
+    return permissions.every(
+      (entry): entry is string => typeof entry === 'string',
+    )
+      ? permissions
+      : undefined;
+  };
 
   it.each([
     ['find', 'settings.view'],
@@ -51,19 +63,19 @@ describe('IntegrationAuthorityController', () => {
   );
 
   it('as rotas sao exatamente as do contrato com a tela', () => {
-    expect(
-      Reflect.getMetadata(PATH_METADATA, IntegrationAuthorityController),
-    ).toBe('integrations');
+    expect(metadata(PATH_METADATA, IntegrationAuthorityController)).toBe(
+      'integrations',
+    );
     expect({
-      method: Reflect.getMetadata(METHOD_METADATA, handler('find')),
-      path: Reflect.getMetadata(PATH_METADATA, handler('find')),
+      method: metadata(METHOD_METADATA, handler('find')),
+      path: metadata(PATH_METADATA, handler('find')),
     }).toEqual({
       method: RequestMethod.GET,
       path: 'connections/:publicId/authority',
     });
     expect({
-      method: Reflect.getMetadata(METHOD_METADATA, handler('save')),
-      path: Reflect.getMetadata(PATH_METADATA, handler('save')),
+      method: metadata(METHOD_METADATA, handler('save')),
+      path: metadata(PATH_METADATA, handler('save')),
     }).toEqual({
       method: RequestMethod.PUT,
       path: 'connections/:publicId/authority',
@@ -71,11 +83,12 @@ describe('IntegrationAuthorityController', () => {
   });
 
   it('a classe inteira fica atras de autenticacao E permissao', () => {
-    const guards = Reflect.getMetadata(
-      '__guards__',
-      IntegrationAuthorityController,
-    ) as unknown[];
-    expect(guards).toEqual([JwtAuthGuard, PermissionGuard]);
+    const guards = metadata('__guards__', IntegrationAuthorityController);
+    expect(guards).toEqual([
+      JwtAuthGuard,
+      PermissionGuard,
+      ReleaseCapabilityGuard,
+    ]);
   });
 
   describe('SaveIntegrationAuthorityDto', () => {
@@ -165,7 +178,16 @@ describe('IntegrationAuthorityController', () => {
  */
 describe('PUT /integrations/connections/:publicId/authority (HTTP real)', () => {
   let app: INestApplication;
-  const policies = { find: jest.fn(), save: jest.fn() };
+  type SaveInput = Parameters<IntegrationAuthorityPolicyService['save']>[2];
+  const policies = {
+    find: jest.fn<Promise<unknown>, [JwtPayload, string]>(),
+    save: jest.fn<Promise<unknown>, [JwtPayload, string, SaveInput]>(),
+  };
+
+  const httpServer = () => {
+    const server: unknown = app.getHttpServer();
+    return server as Parameters<typeof request>[0];
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -177,7 +199,10 @@ describe('PUT /integrations/connections/:publicId/authority (HTTP real)', () => 
       .overrideGuard(JwtAuthGuard)
       .useValue({
         canActivate: (context: ExecutionContext) => {
-          context.switchToHttp().getRequest().user = {
+          const httpRequest = context
+            .switchToHttp()
+            .getRequest<{ user: JwtPayload }>();
+          httpRequest.user = {
             sub: 'user-1',
             tenantId: 'tenant-1',
             branchId: 'branch-1',
@@ -187,6 +212,8 @@ describe('PUT /integrations/connections/:publicId/authority (HTTP real)', () => 
         },
       })
       .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(ReleaseCapabilityGuard)
       .useValue({ canActivate: () => true })
       .compile();
 
@@ -213,19 +240,20 @@ describe('PUT /integrations/connections/:publicId/authority (HTTP real)', () => 
   });
 
   it('GET responde 200 e passa o publicId escapado da rota', async () => {
-    await request(app.getHttpServer())
+    await request(httpServer())
       .get('/integrations/connections/pub%201/authority')
       .expect(200);
-    expect(policies.find.mock.calls[0][1]).toBe('pub 1');
+    expect(policies.find.mock.calls.at(0)?.at(1)).toBe('pub 1');
   });
 
   it('campo ausente chega como undefined, nunca como false', async () => {
-    await request(app.getHttpServer())
+    await request(httpServer())
       .put('/integrations/connections/pub-1/authority')
       .send({ ownsFiscal: true, reason: 'Emitimos a nota do canal aqui.' })
       .expect(200);
 
-    const input = policies.save.mock.calls[0][2];
+    const input = policies.save.mock.calls.at(0)?.at(2);
+    if (!input) throw new Error('Expected policy save input.');
     expect(input.ownsFiscal).toBe(true);
     for (const absent of [
       'authorityMode',
@@ -241,18 +269,18 @@ describe('PUT /integrations/connections/:publicId/authority (HTTP real)', () => 
   });
 
   it('expectedUpdatedAt null sobrevive a pipe (e uma afirmacao, nao ausencia)', async () => {
-    await request(app.getHttpServer())
+    await request(httpServer())
       .put('/integrations/connections/pub-1/authority')
       .send({
         reason: 'Li o padrao e estou decidindo agora.',
         expectedUpdatedAt: null,
       })
       .expect(200);
-    expect(policies.save.mock.calls[0][2].expectedUpdatedAt).toBeNull();
+    expect(policies.save.mock.calls.at(0)?.at(2)?.expectedUpdatedAt).toBeNull();
   });
 
   it('campo desconhecido e recusado antes de chegar ao servico', async () => {
-    await request(app.getHttpServer())
+    await request(httpServer())
       .put('/integrations/connections/pub-1/authority')
       .send({ reason: 'Decisao registrada.', ownsEverything: true })
       .expect(400);
@@ -260,11 +288,11 @@ describe('PUT /integrations/connections/:publicId/authority (HTTP real)', () => 
   });
 
   it('motivo curto e modo inventado morrem na porta', async () => {
-    await request(app.getHttpServer())
+    await request(httpServer())
       .put('/integrations/connections/pub-1/authority')
       .send({ reason: 'curto' })
       .expect(400);
-    await request(app.getHttpServer())
+    await request(httpServer())
       .put('/integrations/connections/pub-1/authority')
       .send({ reason: 'Decisao registrada.', authorityMode: 'TOTAL' })
       .expect(400);
@@ -272,11 +300,11 @@ describe('PUT /integrations/connections/:publicId/authority (HTTP real)', () => 
   });
 
   it('nao existe POST nem DELETE nesta rota', async () => {
-    await request(app.getHttpServer())
+    await request(httpServer())
       .post('/integrations/connections/pub-1/authority')
       .send({ reason: 'Decisao registrada.' })
       .expect(404);
-    await request(app.getHttpServer())
+    await request(httpServer())
       .delete('/integrations/connections/pub-1/authority')
       .expect(404);
   });

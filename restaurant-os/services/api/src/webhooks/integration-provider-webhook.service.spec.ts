@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { JwtPayload } from '../auth/auth.types';
 import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
@@ -19,7 +19,10 @@ describe('IntegrationProviderWebhookService secret scope', () => {
     webhookSecretRevision: 3,
   };
   const config = new ConfigService({
+    NODE_ENV: 'test',
     WEBHOOKS_ENABLED: 'true',
+    INTEGRATION_WRITES_ENABLED: 'true',
+    INTEGRATION_SYNC_ENABLED: 'true',
     WEBHOOK_SIGNING_TOLERANCE_SECONDS: 300,
     SECRETS_MASTER_KEY: '11'.repeat(32),
     SECRETS_MASTER_KEY_VERSION: 1,
@@ -28,6 +31,47 @@ describe('IntegrationProviderWebhookService secret scope', () => {
 
   beforeEach(() => {
     secrets = new SecretResolverService(config);
+  });
+
+  it('some em producao antes de consultar conexao mesmo com envs cruas ligadas', async () => {
+    const findFirst = jest.fn();
+    const productionConfig = new ConfigService({
+      NODE_ENV: 'production',
+      WEBHOOKS_ENABLED: 'true',
+      INTEGRATION_WRITES_ENABLED: 'true',
+      INTEGRATION_SYNC_ENABLED: 'true',
+    });
+    const service = new IntegrationProviderWebhookService(
+      { integrationConnection: { findFirst } } as never,
+      productionConfig,
+      {} as never,
+      { receiveWebhook: jest.fn() } as never,
+      {} as never,
+    );
+
+    await expect(service.receive(unsignedRequest())).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(findFirst).not.toHaveBeenCalled();
+  });
+
+  it('responde 503 quando o banco falha antes de criar qualquer receipt', async () => {
+    const findFirst = jest.fn().mockRejectedValue(
+      Object.assign(new Error('pool timeout'), {
+        code: 'P2024',
+      }),
+    );
+    const service = new IntegrationProviderWebhookService(
+      { integrationConnection: { findFirst } } as never,
+      config,
+      secrets,
+      { receiveWebhook: jest.fn() } as never,
+      {} as never,
+    );
+
+    await expect(service.receive(unsignedRequest())).rejects.toMatchObject({
+      status: 503,
+    });
   });
 
   it('accepts a provider secret only in its tenant, branch, provider and revision scope', async () => {
@@ -69,6 +113,68 @@ describe('IntegrationProviderWebhookService secret scope', () => {
         verifiedWebhookSecretRevision: revision.webhookSecretRevision,
       }),
     );
+  });
+
+  it('responde 503 para replay cujo receipt ainda esta em voo', async () => {
+    const secret = 'provider-webhook-secret';
+    const receiveWebhook = jest.fn().mockResolvedValue({
+      duplicate: true,
+      inFlight: true,
+      receiptId: 'receipt-processing',
+    });
+    const service = serviceWithConnection(
+      {
+        ...owner,
+        ...revision,
+        webhookSecretRef: secrets.sealScoped(secret, owner),
+      },
+      receiveWebhook,
+    );
+
+    await expect(service.receive(signedRequest(secret))).rejects.toMatchObject({
+      status: 503,
+    });
+  });
+
+  it('aceita replay somente quando o receipt anterior esta processado', async () => {
+    const secret = 'provider-webhook-secret';
+    const processed = {
+      duplicate: true,
+      inFlight: false,
+      receiptId: 'receipt-processed',
+    };
+    const service = serviceWithConnection(
+      {
+        ...owner,
+        ...revision,
+        webhookSecretRef: secrets.sealScoped(secret, owner),
+      },
+      jest.fn().mockResolvedValue(processed),
+    );
+
+    await expect(service.receive(signedRequest(secret))).resolves.toEqual(
+      processed,
+    );
+  });
+
+  it('normaliza timeout de banco da ingestao como 503 para redelivery', async () => {
+    const secret = 'provider-webhook-secret';
+    const service = serviceWithConnection(
+      {
+        ...owner,
+        ...revision,
+        webhookSecretRef: secrets.sealScoped(secret, owner),
+      },
+      jest
+        .fn()
+        .mockRejectedValue(
+          Object.assign(new Error('transaction timeout'), { code: 'P2024' }),
+        ),
+    );
+
+    await expect(service.receive(signedRequest(secret))).rejects.toMatchObject({
+      status: 503,
+    });
   });
 
   it('rejects a foreign scoped reference before invoking the sync parser', async () => {
@@ -240,6 +346,28 @@ describe('IntegrationProviderWebhookService secret scope', () => {
       { receiveWebhook } as never,
       {} as never,
     );
+  }
+
+  function signedRequest(secret: string) {
+    const rawBody = Buffer.from('{"event":"product.updated"}', 'utf8');
+    const timestampSeconds = Math.floor(Date.now() / 1_000);
+    return {
+      provider: owner.provider,
+      publicId: 'connection-public-a',
+      providerEventId: 'event-a',
+      timestamp: String(timestampSeconds),
+      signature: `v1=${signProviderWebhookPayload({
+        timestampSeconds,
+        provider: owner.provider,
+        publicId: 'connection-public-a',
+        providerEventId: 'event-a',
+        rawBody,
+        secret,
+      })}`,
+      headers: {},
+      rawBody,
+      body: { event: 'product.updated' },
+    };
   }
 
   function unsignedRequest() {

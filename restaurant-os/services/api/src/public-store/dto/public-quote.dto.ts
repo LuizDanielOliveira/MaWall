@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
   IsIn,
   IsInt,
@@ -136,7 +137,7 @@ export class PublicQuoteDto {
   @IsOptional()
   @IsInt()
   @Min(0)
-  @Max(100_000_000)
+  @Max(MAX_MONEY_INPUT_CENTS)
   subtotalCents?: number;
 
   @IsOptional()

@@ -15,6 +15,7 @@ import {
   UserStatus,
   WaitlistStatus,
 } from '@prisma/client';
+import { localDateKey } from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
 import { AlertDeliveryService } from './alert-delivery.service';
 import type { AssignAlertDto } from './dto/assign-alert.dto';
@@ -804,7 +805,17 @@ export class OperationalAlertsService {
             select: { status: true, startsAt: true, name: true },
           })
         : null;
-      if (reservation) target.date = localDate(reservation.startsAt);
+      if (reservation) {
+        const regionalization =
+          await this.settingsService.getRegionalizationByScope(
+            user.tenantId,
+            branchId,
+          );
+        target.date = localDateKey(
+          reservation.startsAt,
+          regionalization.timeZone,
+        );
+      }
       const diffMinutes = reservation
         ? Math.round((reservation.startsAt.getTime() - Date.now()) / 60_000)
         : 0;
@@ -1017,15 +1028,6 @@ export class OperationalAlertsService {
 
 function minutesSince(date: Date): number {
   return Math.max(0, Math.floor((Date.now() - date.getTime()) / 60_000));
-}
-
-function localDate(date: Date): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date);
 }
 
 function isPrismaUniqueViolation(error: unknown): boolean {

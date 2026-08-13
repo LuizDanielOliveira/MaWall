@@ -22,11 +22,16 @@ describe('production deploy preflight', () => {
     // Um contrato de producao COMPLETO declara os dois controles cujo defeito e
     // silencioso: sem eles nada quebra visivelmente, e o ambiente sobe com o
     // rate limit num bucket global e o isolamento de tenant sem bloqueio.
-    TRUST_PROXY: '1',
+    // TEST-NET-1: fixture deliberadamente nao roteavel, nunca sugestao de prod.
+    TRUST_PROXY: '192.0.2.0/24',
+    CORS_ORIGIN: 'https://admin.restaurant.example',
     TENANT_GUARD_MODE: 'enforce',
     // Sem este segredo a producao nao publica metrica nem versao do release, e
     // falha com 404: para quem coleta, indistinguivel de rota inexistente.
     METRICS_TOKEN: 'm'.repeat(32),
+    METRICS_ENABLED: 'true',
+    DATABASE_STORAGE_LIMIT_BYTES: 10_737_418_240,
+    LOG_PSEUDONYM_KEY: 'l'.repeat(32),
     PUBLIC_STOREFRONT: 'false',
     PUBLIC_PICKUP: 'false',
     PUBLIC_DELIVERY: 'false',
@@ -45,6 +50,102 @@ describe('production deploy preflight', () => {
     expect(checkProductionDeploy(base, 'api')).toEqual({
       ok: true,
       issues: [],
+    });
+  });
+
+  it('aceita canario somente no processo API sem consumidor local', () => {
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        TENANT_GUARD_MODE: 'canary',
+        BACKGROUND_JOB_SCHEDULERS_ENABLED: 'false',
+        TENANT_GUARD_CANARY_SCOPES: JSON.stringify({
+          version: 1,
+          change_id: 'CHG-20260813-001',
+          scopes: [
+            {
+              tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+              action: 'enforce',
+            },
+          ],
+        }),
+      },
+      'api',
+    );
+    expect(result).toEqual({ ok: true, issues: [] });
+  });
+
+  it.each(['worker', 'consumer'] as const)(
+    'recusa canario no profile %s',
+    (profile) => {
+      const environment = {
+        ...base,
+        TENANT_GUARD_MODE: 'canary',
+        BACKGROUND_JOB_SCHEDULERS_ENABLED: 'false',
+        TENANT_GUARD_CANARY_SCOPES: JSON.stringify({
+          version: 1,
+          change_id: 'CHG-20260813-001',
+          scopes: [
+            {
+              tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+              action: 'enforce',
+            },
+          ],
+        }),
+      };
+      expect(checkProductionDeploy(environment, profile).issues).toContainEqual(
+        {
+          code: 'TENANT_GUARD_CANARY_API_ONLY',
+          name: 'TENANT_GUARD_MODE',
+        },
+      );
+    },
+  );
+
+  it('recusa canario sem JSON canonico sem serializar os IDs', () => {
+    const secretIdentifier = 'not-a-canonical-tenant-id';
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        TENANT_GUARD_MODE: 'canary',
+        BACKGROUND_JOB_SCHEDULERS_ENABLED: 'false',
+        TENANT_GUARD_CANARY_SCOPES: JSON.stringify({
+          version: 1,
+          change_id: 'CHG-20260813-001',
+          scopes: [{ tenant_id: secretIdentifier, action: 'enforce' }],
+        }),
+      },
+      'api',
+    );
+    expect(result.issues).toContainEqual({
+      code: 'TENANT_GUARD_CANARY_SCOPES_INVALID',
+      name: 'TENANT_GUARD_CANARY_SCOPES',
+    });
+    expect(JSON.stringify(result)).not.toContain(secretIdentifier);
+  });
+
+  it('recusa candidate API que ainda possui ownership de schedulers', () => {
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        TENANT_GUARD_MODE: 'canary',
+        BACKGROUND_JOB_SCHEDULERS_ENABLED: 'true',
+        TENANT_GUARD_CANARY_SCOPES: JSON.stringify({
+          version: 1,
+          change_id: 'CHG-20260813-001',
+          scopes: [
+            {
+              tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+              action: 'enforce',
+            },
+          ],
+        }),
+      },
+      'api',
+    );
+    expect(result.issues).toContainEqual({
+      code: 'TENANT_GUARD_CANARY_PROCESS_UNSAFE',
+      name: 'TENANT_GUARD_MODE',
     });
   });
 
@@ -82,6 +183,23 @@ describe('production deploy preflight', () => {
       }),
     ]);
     expect(lines.join('')).not.toContain(token);
+  });
+
+  it('mantem Pix do storefront default-off ate existir refund intent duravel', () => {
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_PICKUP: 'true',
+        PUBLIC_PIX_ONLINE: 'true',
+      },
+      'api',
+    );
+
+    expect(result.issues).toContainEqual({
+      code: 'PUBLIC_PIX_REFUND_DURABILITY_REQUIRED',
+      name: 'PUBLIC_PIX_ONLINE',
+    });
   });
 
   it('recusa escritas em provider sem journal idempotente duravel', () => {
@@ -129,7 +247,7 @@ describe('production deploy preflight', () => {
     });
   });
 
-  it('accepts a fully bounded OpenAI provider contract', () => {
+  it('recusa ate um provider OpenAI completamente configurado no beta', () => {
     const result = checkProductionDeploy(
       {
         ...base,
@@ -140,7 +258,138 @@ describe('production deploy preflight', () => {
       },
       'api',
     );
-    expect(result).toEqual({ ok: true, issues: [] });
+    expect(result.ok).toBe(false);
+    expect(result.issues).toEqual(
+      expect.arrayContaining([
+        {
+          code: 'AI_EXTERNAL_PROVIDER_NOT_CERTIFIED',
+          name: 'AI_PROVIDER',
+        },
+        {
+          code: 'AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED',
+          name: 'OPENAI_API_KEY',
+        },
+      ]),
+    );
+  });
+
+  it.each([
+    ['PUBLIC_DELIVERY', { DELIVERY_ENABLED: 'true', PUBLIC_DELIVERY: 'true' }],
+    ['DELIVERY_ENABLED', { DELIVERY_ENABLED: 'true' }],
+    [
+      'PUBLIC_PIX_ONLINE',
+      {
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_PIX_ONLINE: 'true',
+      },
+    ],
+    [
+      'AI_MODE',
+      {
+        AI_MODE: 'read-only',
+        AI_PROVIDER: 'openai',
+        OPENAI_API_KEY: `sk-${'x'.repeat(32)}`,
+        AI_SAFETY_IDENTIFIER_SECRET: 's'.repeat(32),
+        AI_DAILY_COST_CAP_CENTS: 5_000,
+      },
+    ],
+    [
+      'IFOOD_ENABLED',
+      {
+        IFOOD_ENABLED: 'true',
+        INTEGRATION_WRITES_ENABLED: 'true',
+        INTEGRATION_SYNC_ENABLED: 'true',
+      },
+    ],
+    [
+      'INTEGRATION_WRITES_ENABLED',
+      {
+        INTEGRATION_WRITES_ENABLED: 'true',
+        INTEGRATION_SYNC_ENABLED: 'true',
+      },
+    ],
+    [
+      'WEBHOOKS_ENABLED',
+      {
+        WEBHOOKS_ENABLED: 'true',
+        SECRETS_MASTER_KEY: '11'.repeat(32),
+        KAFKA_ENABLED: 'true',
+        KAFKA_BROKERS: 'kafka.internal:9092',
+        KAFKA_SSL: 'true',
+        OUTBOX_RELAY_ENABLED: 'true',
+      },
+    ],
+    ['IMPERSONATION_ENABLED', { IMPERSONATION_ENABLED: 'true' }],
+    [
+      'SELF_SERVICE_ONBOARDING',
+      {
+        SELF_SERVICE_ONBOARDING: 'true',
+      },
+    ],
+  ] as const)(
+    'recusa ativacao do pacote condicional %s no perfil beta',
+    (name, overrides) => {
+      expect(
+        checkProductionDeploy({ ...base, ...overrides }, 'api').issues,
+      ).toContainEqual(expect.objectContaining({ name }));
+    },
+  );
+
+  it('trata o perfil como producao mesmo se o chamador omitir NODE_ENV', () => {
+    const environment: Record<string, unknown> = {
+      ...base,
+      DELIVERY_ENABLED: 'true',
+    };
+    delete environment.NODE_ENV;
+
+    expect(checkProductionDeploy(environment, 'api').issues).toContainEqual({
+      code: 'DL_01_NOT_CERTIFIED',
+      name: 'DELIVERY_ENABLED',
+    });
+  });
+
+  it('nomeia a parede condicional mesmo quando o schema tambem falha', () => {
+    const environment: Record<string, unknown> = {
+      ...base,
+      WEBHOOKS_ENABLED: 'true',
+    };
+
+    expect(checkProductionDeploy(environment, 'api').issues).toEqual(
+      expect.arrayContaining([
+        { code: 'INT_01_NOT_CERTIFIED', name: 'WEBHOOKS_ENABLED' },
+        { code: 'SECRETS_MASTER_KEY_REQUIRED', name: 'SECRETS_MASTER_KEY' },
+      ]),
+    );
+  });
+
+  it('recusa chaves de IA e webhook iFood mesmo sem a flag principal', () => {
+    const openAiKey = `sk-${'z'.repeat(32)}`;
+    const anthropicKey = `sk-ant-${'y'.repeat(32)}`;
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        OPENAI_API_KEY: openAiKey,
+        ANTHROPIC_API_KEY: anthropicKey,
+        IFOOD_WEBHOOK_ENABLED: 'true',
+      },
+      'api',
+    );
+
+    expect(result.issues).toEqual(
+      expect.arrayContaining([
+        {
+          code: 'AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED',
+          name: 'OPENAI_API_KEY',
+        },
+        {
+          code: 'AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED',
+          name: 'ANTHROPIC_API_KEY',
+        },
+        { code: 'INT_01_NOT_CERTIFIED', name: 'IFOOD_WEBHOOK_ENABLED' },
+      ]),
+    );
+    expect(JSON.stringify(result)).not.toContain(openAiKey);
+    expect(JSON.stringify(result)).not.toContain(anthropicKey);
   });
 
   it('reports actionable AI provider preflight failures without values', () => {
@@ -190,8 +439,8 @@ describe('production deploy preflight', () => {
     }
   });
 
-  it('accepts the hop-count and allowlist forms of TRUST_PROXY', () => {
-    for (const value of ['1', '2', 'true', '10.0.0.0/8', 'loopback']) {
+  it('accepts only explicit IP/CIDR allowlists for production TRUST_PROXY', () => {
+    for (const value of ['192.0.2.1', '192.0.2.0/24', '2001:db8::/32']) {
       const result = checkProductionDeploy(
         { ...base, TRUST_PROXY: value },
         'api',
@@ -200,7 +449,58 @@ describe('production deploy preflight', () => {
         code: 'TRUST_PROXY_REQUIRED',
         name: 'TRUST_PROXY',
       });
+      expect(result.issues).not.toContainEqual({
+        code: 'TRUST_PROXY_INVALID',
+        name: 'TRUST_PROXY',
+      });
     }
+  });
+
+  it.each([
+    '1',
+    '2',
+    'true',
+    '0',
+    '-1',
+    'loopback',
+    '0.0.0.0/0',
+    '::/0',
+    '10.0.0.0/99',
+  ])('refuses an unsafe TRUST_PROXY value: %s', (value) => {
+    expect(
+      checkProductionDeploy({ ...base, TRUST_PROXY: value }, 'api').issues,
+    ).toContainEqual({ code: 'TRUST_PROXY_INVALID', name: 'TRUST_PROXY' });
+  });
+
+  it('requires a canonical HTTPS administrative origin', () => {
+    const absent = { ...base } as Record<string, unknown>;
+    delete absent.CORS_ORIGIN;
+    expect(checkProductionDeploy(absent, 'api').issues).toContainEqual({
+      code: 'BROWSER_ADMIN_ORIGIN_REQUIRED',
+      name: 'CORS_ORIGIN',
+    });
+
+    for (const value of [
+      'http://localhost:5173',
+      '*',
+      'https://host.test/path',
+    ]) {
+      expect(
+        checkProductionDeploy({ ...base, CORS_ORIGIN: value }, 'api').issues,
+      ).toContainEqual({ code: 'BROWSER_ORIGIN_INVALID', name: 'CORS_ORIGIN' });
+    }
+  });
+
+  it('keeps live Partner Swagger default-off', () => {
+    expect(
+      checkProductionDeploy(
+        { ...base, PARTNER_API_DOCS_ENABLED: 'true' },
+        'api',
+      ).issues,
+    ).toContainEqual({
+      code: 'PARTNER_API_DOCS_PRODUCTION_FORBIDDEN',
+      name: 'PARTNER_API_DOCS_ENABLED',
+    });
   });
 
   it('does not demand TRUST_PROXY from processes without HTTP', () => {
@@ -231,7 +531,7 @@ describe('production deploy preflight', () => {
     });
   });
 
-  it('accepts only enforce and refuses log/off in every production profile', () => {
+  it('accepts enforce and refuses log/off in every production profile', () => {
     for (const mode of ['log', 'off']) {
       const result = checkProductionDeploy(
         { ...base, TENANT_GUARD_MODE: mode },
@@ -265,6 +565,24 @@ describe('production deploy preflight', () => {
         name: 'METRICS_TOKEN',
       });
     }
+  });
+
+  it('recusa API sem endpoint de metricas e sem limite de storage', () => {
+    const disabled = checkProductionDeploy(
+      { ...base, METRICS_ENABLED: 'false' },
+      'api',
+    );
+    expect(disabled.issues).toContainEqual({
+      code: 'METRICS_ENABLED_REQUIRED',
+      name: 'METRICS_ENABLED',
+    });
+
+    const missing = { ...base } as Record<string, unknown>;
+    delete missing.DATABASE_STORAGE_LIMIT_BYTES;
+    expect(checkProductionDeploy(missing, 'api').issues).toContainEqual({
+      code: 'DATABASE_STORAGE_LIMIT_REQUIRED',
+      name: 'DATABASE_STORAGE_LIMIT_BYTES',
+    });
   });
 
   it('recusa METRICS_TOKEN abaixo de 32 caracteres, inclusive depois do trim', () => {

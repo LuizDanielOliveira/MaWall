@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  GeocodePrecisionSource,
   OrderChannel,
   Prisma,
   PublicOrderOnlinePixMode,
@@ -30,6 +31,7 @@ import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
 } from '../domain-events/domain-events.service';
+import { canonicalizeCommand } from '../domain-events/canonical-command-fingerprint';
 import { PaymentChargesService } from '../payments/payment-charges.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
@@ -58,6 +60,8 @@ import {
   sanitizePhone,
   sanitizeText,
 } from './sanitize';
+import { publicStoreTokenKeyring } from './public-store-token-keyring';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 
 /** Tempo mínimo de preenchimento aceito. Ver `elapsedMs` no DTO. */
 const MIN_FILL_MS = 3_000;
@@ -165,6 +169,27 @@ export type PublicOrderAccepted = {
   payment?: PublicOrderPrepayment;
 };
 
+const PUBLIC_ORDER_RECEIPT_KIND = 'mawall.public-order-receipt.v2';
+const receiptTicketId = Symbol('public-order-receipt-ticket-id');
+const syntheticReceipt = Symbol('public-order-synthetic-receipt');
+
+type PublicOrderAcceptedInternal = PublicOrderAccepted & {
+  [receiptTicketId]: string;
+  [syntheticReceipt]: boolean;
+};
+
+type StoredPublicOrderReceipt = {
+  kind: typeof PUBLIC_ORDER_RECEIPT_KIND;
+  ticketId: string;
+  /** Hash publico de verificacao; nunca o bearer e nunca a chave HMAC. */
+  trackingTokenHash: string;
+  synthetic: boolean;
+  status: PublicOrderTicketStatus;
+  totalCents: number;
+  scheduledFor?: string;
+  paymentChargeId?: string;
+};
+
 type SnapshotLine = {
   productId: string;
   name: string;
@@ -240,19 +265,165 @@ export class PublicOrderService {
     private readonly audit: AuditLogService = NOOP_AUDIT_LOG,
   ) {}
 
+  /**
+   * Identidade semantica do POST publico. `elapsedMs` e deliberadamente
+   * excluido: mede a tela, nao o pedido, e cresce entre uma tentativa e outra.
+   * Todo campo de negocio presente ou futuro continua entrando por default.
+   */
+  static canonicalIdempotencyRequest(dto: CreatePublicOrderDto) {
+    const stable = { ...dto };
+    delete stable.elapsedMs;
+    return stable;
+  }
+
+  /** Hash persistido no ticket, sem PII ou payload em claro. */
+  static requestFingerprint(dto: CreatePublicOrderDto): string {
+    return createHash('sha256')
+      .update(
+        canonicalizeCommand(
+          PublicOrderService.canonicalIdempotencyRequest(dto),
+          {
+            unorderedArrayPaths: ['/items', '/items/*/modifiers'],
+          },
+        ),
+      )
+      .digest('hex');
+  }
+
+  serializePublicReceipt(
+    result: PublicOrderAccepted,
+  ): StoredPublicOrderReceipt {
+    const internal = result as PublicOrderAcceptedInternal;
+    if (!internal[receiptTicketId]) {
+      throw new Error('PUBLIC_ORDER_RECEIPT_TICKET_REQUIRED');
+    }
+    return {
+      kind: PUBLIC_ORDER_RECEIPT_KIND,
+      ticketId: internal[receiptTicketId],
+      trackingTokenHash: hashTrackingToken(result.trackingToken),
+      synthetic: internal[syntheticReceipt] === true,
+      status: result.status,
+      totalCents: result.totalCents,
+      ...(result.scheduledFor ? { scheduledFor: result.scheduledFor } : {}),
+      ...(result.payment ? { paymentChargeId: result.payment.chargeId } : {}),
+    };
+  }
+
+  async replayPublicReceipt(
+    store: ResolvedStore,
+    stored: unknown,
+  ): Promise<PublicOrderAccepted> {
+    const receipt = parseStoredPublicOrderReceipt(stored);
+    const derived = derivedTrackingTokenForHash(
+      receipt.ticketId,
+      receipt.trackingTokenHash,
+      this.tokenKeyring().verification,
+    );
+    if (!derived) throw new Error('PUBLIC_ORDER_RECEIPT_TOKEN_UNAVAILABLE');
+    const response: PublicOrderAccepted = {
+      trackingToken: derived.token,
+      status: receipt.status,
+      totalCents: receipt.totalCents,
+      ...(receipt.scheduledFor ? { scheduledFor: receipt.scheduledFor } : {}),
+    };
+    if (receipt.synthetic) return response;
+
+    // O recibo reduzido aponta para uma linha real e imutavel. Conferir o hash
+    // derivado, o total e o agendamento impede que um JSON incompleto/corrompido
+    // produza um bearer valido ou uma resposta parcial. O status nao entra na
+    // comparacao porque ele muda depois do aceite; o replay precisa devolver o
+    // snapshot exato que o POST confirmou, nao o estado atual do tracking.
+    const ticket = await this.prisma.publicOrderTicket.findFirst({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        id: receipt.ticketId,
+      },
+      select: {
+        trackingTokenHash: true,
+        requestFingerprint: true,
+        totalCents: true,
+        scheduledFor: true,
+      },
+    });
+    if (
+      !ticket ||
+      ticket.trackingTokenHash !== derived.hash ||
+      ticket.trackingTokenHash !== receipt.trackingTokenHash ||
+      !/^[0-9a-f]{64}$/.test(ticket.requestFingerprint ?? '') ||
+      ticket.totalCents !== receipt.totalCents ||
+      (ticket.scheduledFor?.toISOString() ?? undefined) !== receipt.scheduledFor
+    ) {
+      throw new Error('PUBLIC_ORDER_RECEIPT_TICKET_MISMATCH');
+    }
+
+    if (!receipt.paymentChargeId) return response;
+
+    const charge = await this.prisma.paymentCharge.findFirst({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        id: receipt.paymentChargeId,
+        publicOrderTicketId: receipt.ticketId,
+      },
+      select: {
+        id: true,
+        qrText: true,
+        qrImageUrl: true,
+        expiresAt: true,
+      },
+    });
+    if (!charge?.qrText || !charge.expiresAt) {
+      throw new Error('PUBLIC_ORDER_RECEIPT_PAYMENT_UNAVAILABLE');
+    }
+    return {
+      ...response,
+      payment: {
+        chargeId: charge.id,
+        qrCodeText: charge.qrText,
+        qrCodeImageUrl: charge.qrImageUrl ?? null,
+        expiresAt: charge.expiresAt.toISOString(),
+      },
+    };
+  }
+
   async create(
     store: ResolvedStore,
     dto: CreatePublicOrderDto,
     sourceIp: string,
   ): Promise<PublicOrderAccepted> {
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config.get(key),
+    );
+    if (dto.fulfillment === 'PICKUP' && !release.PUBLIC_PICKUP) {
+      throw new ConflictException('Retirada indisponivel neste momento');
+    }
+    if (dto.fulfillment === 'DELIVERY' && !release.PUBLIC_DELIVERY) {
+      throw new ConflictException('Entrega indisponivel neste momento');
+    }
+    if (
+      dto.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE &&
+      !release.PUBLIC_PIX_ONLINE
+    ) {
+      throw new ConflictException('Pix online indisponivel neste momento');
+    }
+
     if (this.looksAutomated(dto)) {
       // Resposta indistinguível de sucesso, com token que não resolve em lugar
       // nenhum. Recusar explicitamente ensinaria o autor do robô a contornar.
-      return {
-        trackingToken: newTrackingToken().token,
-        status: PublicOrderTicketStatus.PENDING_REVIEW,
-        totalCents: 0,
-      };
+      const syntheticId = randomUUID();
+      return withReceiptIdentity(
+        {
+          trackingToken: derivedTrackingToken(
+            syntheticId,
+            this.tokenKeyring().current,
+          ).token,
+          status: PublicOrderTicketStatus.PENDING_REVIEW,
+          totalCents: 0,
+        },
+        syntheticId,
+        true,
+      );
     }
 
     const customerName = sanitizeName(dto.customerName);
@@ -302,6 +473,19 @@ export class PublicOrderService {
     // pedido que nao tem para onde ir nao deve deixar rastro nem custar uma
     // leitura do menu.
     const quote = wantsDelivery ? this.requireQuote(store, dto) : null;
+    if (
+      quote &&
+      !release.PUBLIC_ADDRESS_MAP &&
+      (quote.precisionSource === GeocodePrecisionSource.PIN_CONFIRMED ||
+        quote.precisionSource === GeocodePrecisionSource.GPS)
+    ) {
+      // A capacidade pode ser revogada entre a cotacao e o envio. A assinatura
+      // prova que o token e autentico; nao concede eternamente uma capacidade
+      // que agora esta off. Recuse antes de cardapio, ticket ou coordenadas.
+      throw new ConflictException(
+        'Mapa de endereco indisponivel. Confirme o endereco novamente.',
+      );
+    }
     /*
      * A RETIRADA TAMBEM PODE TRAZER UM TOKEN — e ele so carrega o cupom.
      *
@@ -476,6 +660,9 @@ export class PublicOrderService {
      * resto deste bloco.
      */
     const couponToken = quote ?? pickupQuote;
+    if (couponToken?.couponId && !release.PUBLIC_COUPON) {
+      throw new ConflictException('Cupons indisponiveis neste momento');
+    }
     const coupon = couponToken?.couponId
       ? await this.coupons.resolveForOrder(store, {
           couponId: couponToken.couponId,
@@ -509,10 +696,21 @@ export class PublicOrderService {
      *
      * `DISABLED` e o default e mantem exatamente o comportamento anterior.
      */
+    const onlinePixReleaseEnabled = release.PUBLIC_PIX_ONLINE;
+    if (
+      settings.publicOrderOnlinePixMode === PublicOrderOnlinePixMode.REQUIRED &&
+      !onlinePixReleaseEnabled
+    ) {
+      throw new ConflictException(
+        'A loja exige Pix online, mas essa modalidade esta indisponivel agora.',
+      );
+    }
     const payment = resolvePaymentIntent(dto, totalCents, {
       maxChangeCents: settings.publicOrderMaxChangeCents,
       onlinePixEnabled:
+        onlinePixReleaseEnabled &&
         settings.publicOrderOnlinePixMode !== PublicOrderOnlinePixMode.DISABLED,
+      regionalization: store,
     });
 
     /*
@@ -524,6 +722,7 @@ export class PublicOrderService {
      * filial, que e onde o prejuizo de um trote deixa de ser suportavel.
      */
     const exigePrePagamento =
+      onlinePixReleaseEnabled &&
       settings.publicOrderOnlinePixMode === PublicOrderOnlinePixMode.REQUIRED &&
       totalCents > settings.publicOrderPrepayAboveCents;
     if (
@@ -547,7 +746,10 @@ export class PublicOrderService {
     // e o que permite ao operador remontar o link do cliente depois, sem que o
     // banco guarde o token cru. Ver `derivedTrackingToken`.
     const ticketId = randomUUID();
-    const { token, hash } = derivedTrackingToken(ticketId, this.tokenSecret());
+    const { token, hash } = derivedTrackingToken(
+      ticketId,
+      this.tokenKeyring().current,
+    );
     /*
      * O PRAZO DO TICKET AGENDADO E RELATIVO A JANELA (D2, e K2 pelo mesmo
      * motivo): quem conta o prazo a partir do ENVIO expira o pedido de sabado
@@ -566,6 +768,7 @@ export class PublicOrderService {
       : new Date(agora.getTime() + TICKET_TTL_HOURS * 3_600_000);
 
     const sourceIpHash = this.hashIp(sourceIp, store.branchId);
+    const requestFingerprint = PublicOrderService.requestFingerprint(dto);
 
     try {
       const ticket = await this.admitirEEscrever(store, settings, totalCents, {
@@ -577,6 +780,7 @@ export class PublicOrderService {
         id: ticketId,
         clientRequestId: dto.clientRequestId,
         trackingTokenHash: hash,
+        requestFingerprint,
         channel: wantsDelivery ? OrderChannel.DELIVERY : OrderChannel.TAKEAWAY,
         customerName,
         customerPhone,
@@ -586,7 +790,7 @@ export class PublicOrderService {
         cashChangeCents: payment.cashChangeCents,
         paymentIntentNote:
           sanitizeText(dto.paymentIntentNote, ITEM_NOTE_MAX) || null,
-        ...addressColumns(quote),
+        ...addressColumns(quote, release.PUBLIC_ADDRESS_MAP),
         itemsSnapshot: lines,
         subtotalCents,
         // CONGELADOS AQUI, os dois. O aceite reconfere a VALIDADE do cupom e
@@ -685,17 +889,20 @@ export class PublicOrderService {
         scheduleAfterCommit(autoAccept);
       }
 
-      return {
-        trackingToken: token,
-        status: ticket.status,
-        totalCents: ticket.totalCents,
-        ...(scheduledFor ? { scheduledFor: scheduledFor.toISOString() } : {}),
-        ...(await this.emitirPrePagamento(
-          store,
-          ticket,
-          payment.paymentIntent,
-        )),
-      };
+      return withReceiptIdentity(
+        {
+          trackingToken: token,
+          status: ticket.status,
+          totalCents: ticket.totalCents,
+          ...(scheduledFor ? { scheduledFor: scheduledFor.toISOString() } : {}),
+          ...(await this.emitirPrePagamento(
+            store,
+            ticket,
+            payment.paymentIntent,
+          )),
+        },
+        ticket.id,
+      );
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -703,48 +910,33 @@ export class PublicOrderService {
       ) {
         // Duplo-toque ou reenvio: devolve o pedido que já existe em vez de
         // criar um segundo.
-        return this.resumeExistingTicket(store, dto, totalCents);
+        return this.resumeExistingTicket(
+          store,
+          dto,
+          totalCents,
+          requestFingerprint,
+        );
       }
       throw error;
     }
   }
 
   /**
-   * O retry devolve um token VIVO — não um token de aparência perfeita.
+   * Compatibilidade do guard de unicidade que continua protegendo chamadas
+   * diretas fora do controller. O kernel serializa o caminho HTTP; se ainda
+   * houver uma colisao aqui, so a linha existente manda. Fingerprint completo
+   * (nao apenas total) precisa bater e o HMAC derivado precisa corresponder ao
+   * hash ja gravado. O retry nunca escreve/rotaciona credencial.
    *
-   * O defeito que isto corrige: a colisão da unique abortava a transação, então
-   * o hash do token recém-sorteado nunca chegava ao banco; mesmo assim a
-   * resposta devolvia esse token. O cliente recebia 202 e um 404 garantido em
-   * `GET /t/:token`, e o comentário desta linha afirmava "o token não é
-   * reemitido" — descrevendo uma intenção que o código não implementava.
-   *
-   * O token original NÃO é recuperável: a coluna guarda o SHA-256, de propósito.
-   * Então a saída honesta é REEMITIR: a linha passa a guardar o hash do token
-   * que está sendo devolvido agora. Consequência declarada: a coluna é única, um
-   * ticket tem UM token vivo, e o último envio bem-sucedido é quem fica com o
-   * link. Numa dupla submissão simultânea do mesmo aparelho, quem perder a
-   * corrida fica com um token morto — situação estritamente melhor que a
-   * anterior, em que TODO retry saía com um.
-   *
-   * Duas condições antes de reemitir:
-   *
-   *   - o ticket alvo é o do MESMO tenant e da MESMA filial (o `where` carrega
-   *     os dois, como todo acesso deste módulo);
-   *   - o total recalculado bate com o total gravado. `clientRequestId` vem do
-   *     navegador do cliente e a tela sorteia um novo a cada envio concluído,
-   *     então um retry legítimo reproduz a mesma sacola. Quem chegar com o id de
-   *     outra pessoa e uma sacola diferente não gira o token dela: recebe 409.
-   */
-  /*
-   * O token do INSERT QUE PERDEU nao entra mais aqui, e nao deveria ter
-   * entrado: ele era derivado de um id que nunca chegou ao banco. Quem manda e
-   * o id da linha que EXISTE — e dele o token sai por derivacao, entao a
-   * retentativa devolve exatamente o mesmo link da primeira resposta.
+   * Ticket legado sem fingerprint ou criado com outro segredo falha fechado.
+   * Essa escolha preserva o link antigo — que continua resolvendo por seu hash
+   * — em vez de invalida-lo silenciosamente para fabricar uma nova resposta.
    */
   private async resumeExistingTicket(
     store: ResolvedStore,
     dto: CreatePublicOrderDto,
     totalCents: number,
+    requestFingerprint: string,
   ): Promise<PublicOrderAccepted> {
     const existing = await this.prisma.publicOrderTicket.findFirst({
       where: {
@@ -752,7 +944,13 @@ export class PublicOrderService {
         branchId: store.branchId,
         clientRequestId: dto.clientRequestId,
       },
-      select: { id: true, status: true, totalCents: true },
+      select: {
+        id: true,
+        status: true,
+        totalCents: true,
+        trackingTokenHash: true,
+        requestFingerprint: true,
+      },
     });
 
     // A unique disparou e a linha não está lá: só acontece se algo a removeu
@@ -764,41 +962,41 @@ export class PublicOrderService {
       );
     }
 
-    if (existing.totalCents !== totalCents) {
+    if (
+      existing.totalCents !== totalCents ||
+      existing.requestFingerprint !== requestFingerprint
+    ) {
       throw new ConflictException(
         'Este pedido ja foi enviado com outro conteudo',
       );
     }
 
-    // Derivado do id da linha QUE EXISTE. Antes rotacionava para o token do
-    // insert que perdeu a corrida — um token derivado de um id que nunca chegou
-    // ao banco, e que o operador nunca conseguiria remontar.
-    const { token, hash } = derivedTrackingToken(
+    // Derivado do id da linha QUE EXISTE. O hash armazenado precisa ser o mesmo:
+    // jamais atualizamos a credencial durante retry. Isso mantem todos os
+    // callers concorrentes no mesmo bearer e faz uma rotacao de segredo falhar
+    // fechado, sem invalidar silenciosamente o link antigo que ainda resolve
+    // pelo hash persistido.
+    const derived = derivedTrackingTokenForHash(
       existing.id,
-      this.tokenSecret(),
+      existing.trackingTokenHash,
+      this.tokenKeyring().verification,
     );
 
-    const rotated = await this.prisma.publicOrderTicket.updateMany({
-      where: {
-        tenantId: store.tenantId,
-        branchId: store.branchId,
-        clientRequestId: dto.clientRequestId,
-        id: existing.id,
-      },
-      data: { trackingTokenHash: hash },
-    });
-
-    if (rotated.count === 0) {
+    if (!derived) {
       throw new ConflictException(
-        'Nao foi possivel confirmar este pedido. Tente novamente.',
+        'Este pedido existe, mas o link original nao pode ser reemitido.',
       );
     }
+    const { token } = derived;
 
-    return {
-      trackingToken: token,
-      status: existing.status,
-      totalCents: existing.totalCents,
-    };
+    return withReceiptIdentity(
+      {
+        trackingToken: token,
+        status: existing.status,
+        totalCents: existing.totalCents,
+      },
+      existing.id,
+    );
   }
 
   /**
@@ -958,6 +1156,22 @@ export class PublicOrderService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`public-order-admission:${store.tenantId}:${store.branchId}`}, 0)) IS NULL AS "locked"`;
+
+      // A autoridade e relida dentro da mesma transacao que grava o ticket.
+      // O GET /status e este fence usam exatamente o mesmo leitor e a mesma
+      // maquina de estados; erro de leitura/fuso/config nunca vira "aberto".
+      const commitNow = new Date();
+      const commitInput = await readStoreOpenInput(
+        tx as unknown as PrismaService,
+        store,
+        commitNow,
+      );
+      const commitState = decideStoreOpen(commitInput);
+      if (!commitState.open) {
+        throw new ConflictException(
+          storeClosedMessage(commitState, commitInput.timezone, commitNow),
+        );
+      }
 
       /*
        * O ESCOPO E REPETIDO EM CADA QUERY, e nao extraido para uma variavel.
@@ -1242,13 +1456,13 @@ export class PublicOrderService {
    */
   private hashIp(ip: string, branchId: string) {
     return createHash('sha256')
-      .update(`${this.tokenSecret()}:${branchId}:${ip}`)
+      .update(`${this.tokenKeyring().current}:${branchId}:${ip}`)
       .digest('hex');
   }
 
-  /** O mesmo segredo do token de cotacao e da sessao de carrinho. */
-  private tokenSecret() {
-    return this.config.get<string>('PUBLIC_STORE_TOKEN_SECRET') ?? 'dev-only';
+  /** O mesmo keyring do token de cotacao e da sessao de carrinho. */
+  private tokenKeyring() {
+    return publicStoreTokenKeyring(this.config);
   }
 }
 
@@ -1259,7 +1473,10 @@ export class PublicOrderService {
  * cliente vem buscar produziria uma comanda que parece entrega e um pedido que
  * o entregador poderia pegar por engano.
  */
-function addressColumns(quote: QuoteTokenPayload | null) {
+function addressColumns(
+  quote: QuoteTokenPayload | null,
+  addressMapEnabled = true,
+) {
   if (!quote) return {};
 
   const address = quote.address;
@@ -1284,10 +1501,10 @@ function addressColumns(quote: QuoteTokenPayload | null) {
     addressState: address.state || null,
     addressPostalCode: address.postalCode || null,
     addressReference: address.reference,
-    latitude: quote.latitude,
-    longitude: quote.longitude,
-    precisionSource: quote.precisionSource,
-    precisionMeters: quote.precisionMeters,
+    latitude: addressMapEnabled ? quote.latitude : null,
+    longitude: addressMapEnabled ? quote.longitude : null,
+    precisionSource: addressMapEnabled ? quote.precisionSource : null,
+    precisionMeters: addressMapEnabled ? quote.precisionMeters : null,
     distanceMeters: quote.distanceMeters,
     deliveryFeeCents: quote.feeCents,
     // Vem do token ASSINADO: o cliente nao consegue esconder que a taxa dele
@@ -1335,13 +1552,97 @@ export function derivedTrackingToken(ticketId: string, secret: string) {
   return { token, hash: hashTrackingToken(token) };
 }
 
+/** Resolve current/previous sem revelar qual chave validou. */
+export function derivedTrackingTokenForHash(
+  ticketId: string,
+  expectedHash: string,
+  secrets: readonly string[],
+) {
+  for (const secret of secrets) {
+    const candidate = derivedTrackingToken(ticketId, secret);
+    if (trackingTokenHashesMatch(candidate.hash, expectedHash)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 export function hashTrackingToken(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
 
 /** Comparação em tempo constante, mesmo padrão do `METRICS_TOKEN`. */
 export function trackingTokenMatches(candidate: string, storedHash: string) {
-  const a = Buffer.from(hashTrackingToken(candidate), 'hex');
+  return trackingTokenHashesMatch(hashTrackingToken(candidate), storedHash);
+}
+
+function trackingTokenHashesMatch(candidateHash: string, storedHash: string) {
+  const a = Buffer.from(candidateHash, 'hex');
   const b = Buffer.from(storedHash, 'hex');
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function withReceiptIdentity(
+  response: PublicOrderAccepted,
+  ticketId: string,
+  synthetic = false,
+): PublicOrderAccepted {
+  Object.defineProperties(response, {
+    [receiptTicketId]: { value: ticketId, enumerable: false },
+    [syntheticReceipt]: { value: synthetic, enumerable: false },
+  });
+  return response;
+}
+
+function parseStoredPublicOrderReceipt(
+  value: unknown,
+): StoredPublicOrderReceipt {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('PUBLIC_ORDER_RECEIPT_INVALID');
+  }
+  const receipt = value as Partial<StoredPublicOrderReceipt>;
+  const allowedKeys = new Set([
+    'kind',
+    'ticketId',
+    'trackingTokenHash',
+    'synthetic',
+    'status',
+    'totalCents',
+    'scheduledFor',
+    'paymentChargeId',
+  ]);
+  if (
+    Object.keys(receipt).some((key) => !allowedKeys.has(key)) ||
+    receipt.kind !== PUBLIC_ORDER_RECEIPT_KIND ||
+    !isUuid(receipt.ticketId) ||
+    typeof receipt.trackingTokenHash !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(receipt.trackingTokenHash) ||
+    typeof receipt.synthetic !== 'boolean' ||
+    receipt.status !== PublicOrderTicketStatus.PENDING_REVIEW ||
+    !Number.isSafeInteger(receipt.totalCents) ||
+    (receipt.totalCents as number) < 0 ||
+    (receipt.scheduledFor !== undefined &&
+      (typeof receipt.scheduledFor !== 'string' ||
+        !Number.isFinite(Date.parse(receipt.scheduledFor)) ||
+        new Date(receipt.scheduledFor).toISOString() !==
+          receipt.scheduledFor)) ||
+    (receipt.paymentChargeId !== undefined &&
+      !isUuid(receipt.paymentChargeId)) ||
+    (receipt.synthetic === true &&
+      (receipt.totalCents !== 0 ||
+        receipt.scheduledFor !== undefined ||
+        receipt.paymentChargeId !== undefined))
+  ) {
+    throw new Error('PUBLIC_ORDER_RECEIPT_INVALID');
+  }
+  return receipt as StoredPublicOrderReceipt;
+}
+
+function isUuid(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      value,
+    )
+  );
 }

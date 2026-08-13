@@ -52,6 +52,9 @@ type PublicRoute = {
 // falha e obriga a decisão em vez de herdar uma aprovação antiga.
 const EXPECTED_PUBLIC_ROUTES = [
   'GET /health',
+  // Alias de liveness para o balanceador. Assim como `/health`, nao consulta
+  // banco/fila, nao recebe identificador e nao expoe qualquer dado de tenant.
+  'GET /health/live',
   'GET /health/background-jobs',
   // Identidade de release da FROTA (API + os quatro workers) numa resposta só.
   // Mesma justificativa e mesmo METRICS_TOKEN de `/health/version`, com um
@@ -77,6 +80,9 @@ const EXPECTED_PUBLIC_ROUTES = [
   'POST /auth/mfa/login/complete',
   'POST /auth/password-reset/request',
   'POST /auth/refresh',
+  // Encerra somente a sessao support curta. A autenticacao propria e o access
+  // token assinado dessa mesma sessao; refresh e authVersion ficam intactos.
+  'POST /auth/support/stop',
   'POST /integrations/v1/providers/:provider/connections/:publicId/events',
   'POST /payments/webhooks/pagseguro',
   // Webhook do iFood. Porta SEPARADA da de cima porque o segredo é do outro
@@ -133,10 +139,22 @@ describe('contrato de autenticação das rotas', () => {
     // e a API inteira fica aberta: as rotas seguem "não marcadas como
     // públicas", mas não haveria nada exigindo credencial delas. É a única
     // asserção aqui que olha a ligação em vez do metadado.
-    const providers = Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AppModule);
+    const providers: unknown = Reflect.getMetadata(
+      MODULE_METADATA.PROVIDERS,
+      AppModule,
+    );
 
-    const globalGuards = (providers as Array<Record<string, unknown>>)
-      .filter((provider) => provider?.provide === APP_GUARD)
+    const providerList: unknown[] = Array.isArray(providers)
+      ? (providers as unknown[])
+      : [];
+    const globalGuards = providerList
+      .filter(
+        (provider): provider is Record<string, unknown> =>
+          !!provider &&
+          typeof provider === 'object' &&
+          'provide' in provider &&
+          provider.provide === APP_GUARD,
+      )
       .map((provider) => (provider.useClass as { name?: string })?.name);
 
     expect(globalGuards).toContain(JwtAuthGuard.name);
@@ -207,9 +225,7 @@ describe('contrato de autenticação das rotas', () => {
     expect(writes.length).toBeGreaterThan(0);
 
     for (const route of writes) {
-      expect({ route: route.route, reason: route.reason }).toMatchObject({
-        reason: expect.stringMatching(evidence),
-      });
+      expect(evidence.test(route.reason)).toBe(true);
     }
   });
 });
@@ -235,14 +251,16 @@ function collectRoutes() {
       const handler = prototype[name];
       if (typeof handler !== 'function') continue;
 
-      const methodMetadata = Reflect.getMetadata(METHOD_METADATA, handler);
-      if (methodMetadata === undefined) continue;
+      const methodMetadata: unknown = Reflect.getMetadata(
+        METHOD_METADATA,
+        handler,
+      );
+      if (typeof methodMetadata !== 'number') continue;
 
       const handlerPath = normalize(
         Reflect.getMetadata(PATH_METADATA, handler),
       );
-      const verb =
-        RequestMethod[methodMetadata as number] ?? String(methodMetadata);
+      const verb = RequestMethod[methodMetadata] ?? methodMetadata.toString();
       const path = joinPath(controllerPath, handlerPath);
 
       collected.push({
@@ -317,18 +335,24 @@ function collectControllers(root: unknown) {
     if (!current || visited.has(current)) continue;
     visited.add(current);
 
-    const own = Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, current);
+    const own: unknown = Reflect.getMetadata(
+      MODULE_METADATA.CONTROLLERS,
+      current,
+    );
     if (Array.isArray(own)) {
-      for (const controller of own) {
+      for (const controller of own as unknown[]) {
         if (typeof controller === 'function') {
           controllers.add(controller as new (...args: never[]) => unknown);
         }
       }
     }
 
-    const imports = Reflect.getMetadata(MODULE_METADATA.IMPORTS, current);
+    const imports: unknown = Reflect.getMetadata(
+      MODULE_METADATA.IMPORTS,
+      current,
+    );
     if (Array.isArray(imports)) {
-      queue.push(...imports);
+      queue.push(...(imports as unknown[]));
     }
   }
 
@@ -350,7 +374,10 @@ function unwrapModule(entry: unknown) {
 }
 
 function readReason(target: unknown): string | null {
-  const reason = Reflect.getMetadata(PUBLIC_ROUTE_KEY, target as object);
+  const reason: unknown = Reflect.getMetadata(
+    PUBLIC_ROUTE_KEY,
+    target as object,
+  );
   return typeof reason === 'string' && reason.length > 0 ? reason : null;
 }
 

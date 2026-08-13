@@ -59,6 +59,7 @@ describe('M4 — renderização de documentos térmicos', () => {
     name: 'Célula Zero',
     timezone: 'America/Sao_Paulo',
     currency: 'BRL',
+    locale: 'pt-BR',
   };
 
   it('comanda de cozinha: mesa em destaque, itens com modificadores e obs', () => {

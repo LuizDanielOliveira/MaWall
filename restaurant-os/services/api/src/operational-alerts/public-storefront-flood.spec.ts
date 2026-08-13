@@ -52,16 +52,29 @@ describe('alerta de enxurrada no link publico', () => {
     const createOrUpdate = jest
       .fn<Promise<{ id: string }>, [AlertInput]>()
       .mockResolvedValue({ id: 'a' });
-    const ensureBranchSettings = jest
-      .fn<Promise<{ timezone: string }>, []>()
-      .mockResolvedValue({ timezone });
+    const getRegionalizationByScope = jest
+      .fn<
+        Promise<{ locale: string; currency: string; timeZone: string }>,
+        [string, string]
+      >()
+      .mockResolvedValue({
+        locale: 'pt-BR',
+        currency: 'BRL',
+        timeZone: timezone,
+      });
     const flood = new PublicStorefrontFloodService(
       signals,
       { createOrUpdate } as never,
-      { ensureBranchSettings } as never,
+      { getRegionalizationByScope } as never,
     );
     flood.onModuleInit();
-    return { metrics, signals, createOrUpdate, ensureBranchSettings, flood };
+    return {
+      metrics,
+      signals,
+      createOrUpdate,
+      getRegionalizationByScope,
+      flood,
+    };
   }
 
   it('abre alerta critico com a hora de reabertura quando a cota de cotacao fecha', async () => {
@@ -155,13 +168,14 @@ describe('alerta de enxurrada no link publico', () => {
   it('escreve o alerta ainda que a leitura do fuso falhe', async () => {
     // O aviso e mais importante que o fuso: sem esta garantia, um banco lento
     // apagaria justamente o alerta que existe para uma hora ruim.
-    const { signals, createOrUpdate, ensureBranchSettings } = build();
-    ensureBranchSettings.mockRejectedValue(new Error('db down'));
+    const { signals, createOrUpdate, getRegionalizationByScope } = build();
+    getRegionalizationByScope.mockRejectedValue(new Error('db down'));
 
     signals.deliveryQuoteQuotaExhausted(loja, 600_000);
     await drenar();
 
     expect(createOrUpdate).toHaveBeenCalledTimes(1);
+    expect(createOrUpdate.mock.calls[0][0].message).toContain('UTC');
   });
 
   it('nao derruba a recusa quando a central de alertas esta fora do ar', async () => {

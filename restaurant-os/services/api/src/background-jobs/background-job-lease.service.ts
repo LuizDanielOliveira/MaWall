@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 
 type LeaseClaim = { fence: bigint };
 type LeaseHeartbeat = { name: string };
@@ -61,6 +62,10 @@ export class BackgroundJobLeaseService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    @Optional()
+    private readonly tenantContext: TenantContextService = new TenantContextService(
+      config,
+    ),
   ) {}
 
   async runExclusive<T>(
@@ -176,15 +181,18 @@ export class BackgroundJobLeaseService {
     ownerToken: string,
     fence: bigint,
   ): Promise<boolean> {
-    const rows = await tx.$queryRaw<LeaseHeartbeat[]>`
-      SELECT "name"
-      FROM "BackgroundJobLease"
-      WHERE "name" = ${name}
-        AND "ownerToken" = ${ownerToken}
-        AND "fence" = ${fence}
-        AND "leaseExpiresAt" > CURRENT_TIMESTAMP
-      FOR UPDATE
-    `;
+    const rows = await this.databaseBoundary(
+      () =>
+        tx.$queryRaw<LeaseHeartbeat[]>`
+        SELECT "name"
+        FROM "BackgroundJobLease"
+        WHERE "name" = ${name}
+          AND "ownerToken" = ${ownerToken}
+          AND "fence" = ${fence}
+          AND "leaseExpiresAt" > CURRENT_TIMESTAMP
+        FOR UPDATE
+      `,
+    );
     return rows.length === 1;
   }
 
@@ -193,26 +201,29 @@ export class BackgroundJobLeaseService {
     ownerToken: string,
     ttlMs: number,
   ): Promise<LeaseClaim | null> {
-    const rows = await this.prisma.$queryRaw<LeaseClaim[]>`
-      INSERT INTO "BackgroundJobLease" (
-        "name", "ownerToken", "fence", "heartbeatAt", "leaseExpiresAt", "updatedAt"
-      ) VALUES (
-        ${name},
-        ${ownerToken},
-        1,
-        CURRENT_TIMESTAMP,
-        CURRENT_TIMESTAMP + ${ttlMs}::double precision * INTERVAL '1 millisecond',
-        CURRENT_TIMESTAMP
-      )
-      ON CONFLICT ("name") DO UPDATE SET
-        "ownerToken" = EXCLUDED."ownerToken",
-        "fence" = "BackgroundJobLease"."fence" + 1,
-        "heartbeatAt" = CURRENT_TIMESTAMP,
-        "leaseExpiresAt" = CURRENT_TIMESTAMP + ${ttlMs}::double precision * INTERVAL '1 millisecond',
-        "updatedAt" = CURRENT_TIMESTAMP
-      WHERE "BackgroundJobLease"."leaseExpiresAt" <= CURRENT_TIMESTAMP
-      RETURNING "fence"
-    `;
+    const rows = await this.databaseBoundary(
+      () =>
+        this.prisma.$queryRaw<LeaseClaim[]>`
+        INSERT INTO "BackgroundJobLease" (
+          "name", "ownerToken", "fence", "heartbeatAt", "leaseExpiresAt", "updatedAt"
+        ) VALUES (
+          ${name},
+          ${ownerToken},
+          1,
+          CURRENT_TIMESTAMP,
+          CURRENT_TIMESTAMP + ${ttlMs}::double precision * INTERVAL '1 millisecond',
+          CURRENT_TIMESTAMP
+        )
+        ON CONFLICT ("name") DO UPDATE SET
+          "ownerToken" = EXCLUDED."ownerToken",
+          "fence" = "BackgroundJobLease"."fence" + 1,
+          "heartbeatAt" = CURRENT_TIMESTAMP,
+          "leaseExpiresAt" = CURRENT_TIMESTAMP + ${ttlMs}::double precision * INTERVAL '1 millisecond',
+          "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "BackgroundJobLease"."leaseExpiresAt" <= CURRENT_TIMESTAMP
+        RETURNING "fence"
+      `,
+    );
     return rows[0] ?? null;
   }
 
@@ -222,18 +233,21 @@ export class BackgroundJobLeaseService {
     fence: bigint,
     ttlMs: number,
   ): Promise<boolean> {
-    const rows = await this.prisma.$queryRaw<LeaseHeartbeat[]>`
-      UPDATE "BackgroundJobLease"
-      SET
-        "heartbeatAt" = CURRENT_TIMESTAMP,
-        "leaseExpiresAt" = CURRENT_TIMESTAMP + ${ttlMs}::double precision * INTERVAL '1 millisecond',
-        "updatedAt" = CURRENT_TIMESTAMP
-      WHERE "name" = ${name}
-        AND "ownerToken" = ${ownerToken}
-        AND "fence" = ${fence}
-        AND "leaseExpiresAt" > CURRENT_TIMESTAMP
-      RETURNING "name"
-    `;
+    const rows = await this.databaseBoundary(
+      () =>
+        this.prisma.$queryRaw<LeaseHeartbeat[]>`
+        UPDATE "BackgroundJobLease"
+        SET
+          "heartbeatAt" = CURRENT_TIMESTAMP,
+          "leaseExpiresAt" = CURRENT_TIMESTAMP + ${ttlMs}::double precision * INTERVAL '1 millisecond',
+          "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "name" = ${name}
+          AND "ownerToken" = ${ownerToken}
+          AND "fence" = ${fence}
+          AND "leaseExpiresAt" > CURRENT_TIMESTAMP
+        RETURNING "name"
+      `,
+    );
     return rows.length === 1;
   }
 
@@ -242,17 +256,31 @@ export class BackgroundJobLeaseService {
     ownerToken: string,
     fence: bigint,
   ): Promise<boolean> {
-    const rows = await this.prisma.$queryRaw<LeaseHeartbeat[]>`
-      UPDATE "BackgroundJobLease"
-      SET
-        "heartbeatAt" = CURRENT_TIMESTAMP,
-        "leaseExpiresAt" = CURRENT_TIMESTAMP,
-        "updatedAt" = CURRENT_TIMESTAMP
-      WHERE "name" = ${name}
-        AND "ownerToken" = ${ownerToken}
-        AND "fence" = ${fence}
-      RETURNING "name"
-    `;
+    const rows = await this.databaseBoundary(
+      () =>
+        this.prisma.$queryRaw<LeaseHeartbeat[]>`
+        UPDATE "BackgroundJobLease"
+        SET
+          "heartbeatAt" = CURRENT_TIMESTAMP,
+          "leaseExpiresAt" = CURRENT_TIMESTAMP,
+          "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "name" = ${name}
+          AND "ownerToken" = ${ownerToken}
+          AND "fence" = ${fence}
+        RETURNING "name"
+      `,
+    );
     return rows.length === 1;
+  }
+
+  private databaseBoundary<T>(callback: () => T): T {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'background-job-coordination',
+        owner: 'BackgroundJobLeaseService.databaseBoundary',
+        reason: 'Coordenar exclusivamente o journal global de leases duraveis',
+      },
+      callback,
+    );
   }
 }

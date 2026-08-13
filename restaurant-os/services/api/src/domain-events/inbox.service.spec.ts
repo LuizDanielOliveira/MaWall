@@ -56,7 +56,7 @@ function fixture(existing: Record<string, unknown> | null = null) {
   const tx = {
     $queryRaw: queryRaw,
     inboxMessage: {
-      findUnique: jest.fn().mockResolvedValue(existing),
+      findFirst: jest.fn().mockResolvedValue(existing),
       create: createReceipt,
     },
   };
@@ -159,6 +159,55 @@ describe('InboxService', () => {
     );
     expect(metrics.renderPrometheus()).toContain(
       'restaurant_os_inbox_deliveries_total{consumer="orders.projection-v1",outcome="conflict"} 1',
+    );
+  });
+
+  it('traduz a unicidade global em conflito sem enumerar recibo estrangeiro', async () => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { service, tx } = fixture();
+    const handler = jest.fn();
+    tx.inboxMessage.create.mockRejectedValueOnce(
+      Object.assign(new Error('unique violation'), {
+        code: 'P2002',
+        meta: {
+          driverAdapterError: {
+            cause: {
+              constraint: { fields: ['consumer', '"eventId"'] },
+            },
+          },
+        },
+      }),
+    );
+
+    await expect(service.process(delivery(), handler)).rejects.toBeInstanceOf(
+      InboxEnvelopeConflictError,
+    );
+    expect(tx.inboxMessage.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          consumer: 'orders.projection-v1',
+          eventId: 'event-01',
+          tenantId: 'tenant-01',
+        },
+      }),
+    );
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('nao mascara P2002 de outra constraint do receipt', async () => {
+    const otherUnique = Object.assign(new Error('primary key collision'), {
+      code: 'P2002',
+      meta: {
+        driverAdapterError: {
+          cause: { constraint: { fields: ['id'] } },
+        },
+      },
+    });
+    const { service, tx } = fixture();
+    tx.inboxMessage.create.mockRejectedValueOnce(otherUnique);
+
+    await expect(service.process(delivery(), jest.fn())).rejects.toBe(
+      otherUnique,
     );
   });
 

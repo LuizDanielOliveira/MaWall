@@ -146,6 +146,16 @@ export class PublicStorefrontSignalsService {
     this.metrics.observePublicOrderTicket('created');
   }
 
+  /** O operador venceu o CAS e o pedido passou a existir no dominio interno. */
+  ticketAccepted() {
+    this.metrics.observePublicOrderTicket('accepted');
+  }
+
+  /** O cliente venceu o CAS de cancelamento. */
+  ticketCancelledByCustomer() {
+    this.metrics.observePublicOrderTicket('cancelled');
+  }
+
   /** O operador recusou na caixa de entrada. A TAXA disso vira alerta na varredura. */
   ticketRejectedByOperator() {
     this.metrics.observePublicOrderTicket('rejected');
@@ -219,7 +229,7 @@ export class PublicStorefrontSignalsService {
     const now = Date.now();
     this.sweep(now);
 
-    const key = `${scope.tenantId} ${scope.branchId} ${kind}`;
+    const key = `${scope.tenantId}\u0000${scope.branchId}\u0000${kind}`;
     const current = this.windows.get(key);
     const open = current && current.expiresAtMs > now ? current : null;
     // Janela ancorada na PRIMEIRA recusa dela, e nao no relogio de parede: com

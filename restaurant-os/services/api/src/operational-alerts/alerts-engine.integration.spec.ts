@@ -13,6 +13,11 @@ import {
   type CreateAuditLogInput,
 } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { OperationalAlertsService } from './operational-alerts.service';
 import {
   AlertsEngineScanError,
@@ -68,6 +73,12 @@ describe('AlertsEngine transactional database boundary', () => {
   let auditA: AuditLogService;
   let auditB: AuditLogService;
   let tenantId: string;
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -81,14 +92,14 @@ describe('AlertsEngine transactional database boundary', () => {
     }
 
     const config = configService(databaseUrl);
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
+    prismaA = fixture.createPrisma(config);
+    prismaB = fixture.createPrisma(config);
     await Promise.all([prismaA.onModuleInit(), prismaB.onModuleInit()]);
     auditA = new AuditLogService(prismaA);
     auditB = new AuditLogService(prismaB);
 
     tenantId = randomUUID();
-    await prismaA.tenant.create({
+    await fixture.createTenant(prismaA, {
       data: {
         id: tenantId,
         name: 'Alerts transaction tenant',
@@ -101,144 +112,150 @@ describe('AlertsEngine transactional database boundary', () => {
     await Promise.all([prismaA.onModuleDestroy(), prismaB.onModuleDestroy()]);
   });
 
-  it('rolls reservation and inserted audit back, then commits one retry', async () => {
-    const branchId = await createBranch();
-    const reservation = await prismaA.reservation.create({
-      data: {
-        tenantId,
+  ti(
+    'rolls reservation and inserted audit back, then commits one retry',
+    async () => {
+      const branchId = await createBranch();
+      const reservation = await prismaA.reservation.create({
+        data: {
+          tenantId,
+          branchId,
+          name: 'Reservation rollback proof',
+          partySize: 2,
+          status: ReservationStatus.CONFIRMED,
+          startsAt: staleAt,
+        },
+      });
+      const failingEngine = buildEngine(
+        prismaA,
+        auditThatThrowsAfterInsert(auditA, 'reservation.auto_no_show'),
         branchId,
-        name: 'Reservation rollback proof',
-        partySize: 2,
-        status: ReservationStatus.CONFIRMED,
-        startsAt: staleAt,
-      },
-    });
-    const failingEngine = buildEngine(
-      prismaA,
-      auditThatThrowsAfterInsert(auditA, 'reservation.auto_no_show'),
-      branchId,
-    );
-    const failingClaim = await claimOrThrow(
-      failingEngine,
-      branchId,
-      scheduledAt,
-    );
+      );
+      const failingClaim = await claimOrThrow(
+        failingEngine,
+        branchId,
+        scheduledAt,
+      );
 
-    await expect(
-      internals(failingEngine).checkReservations(
+      await expect(
+        internals(failingEngine).checkReservations(
+          { tenantId, branchId },
+          reservationSettings(),
+          scheduledAt,
+          failingClaim,
+        ),
+      ).rejects.toThrow('SIMULATED_AUDIT_FAILURE_AFTER_INSERT');
+      await expect(
+        prismaA.reservation.findUniqueOrThrow({
+          where: { id: reservation.id },
+          select: { status: true },
+        }),
+      ).resolves.toEqual({ status: ReservationStatus.CONFIRMED });
+      await expect(
+        auditCount('reservation.auto_no_show', reservation.id),
+      ).resolves.toBe(0);
+
+      await internals(failingEngine).abandonBranchScan(failingClaim);
+      const retryEngine = buildEngine(prismaB, auditB, branchId);
+      const retryClaim = await claimOrThrow(retryEngine, branchId, scheduledAt);
+      await internals(retryEngine).checkReservations(
         { tenantId, branchId },
         reservationSettings(),
         scheduledAt,
-        failingClaim,
-      ),
-    ).rejects.toThrow('SIMULATED_AUDIT_FAILURE_AFTER_INSERT');
-    await expect(
-      prismaA.reservation.findUniqueOrThrow({
-        where: { id: reservation.id },
-        select: { status: true },
-      }),
-    ).resolves.toEqual({ status: ReservationStatus.CONFIRMED });
-    await expect(
-      auditCount('reservation.auto_no_show', reservation.id),
-    ).resolves.toBe(0);
+        retryClaim,
+      );
+      await internals(retryEngine).checkReservations(
+        { tenantId, branchId },
+        reservationSettings(),
+        scheduledAt,
+        retryClaim,
+      );
 
-    await internals(failingEngine).abandonBranchScan(failingClaim);
-    const retryEngine = buildEngine(prismaB, auditB, branchId);
-    const retryClaim = await claimOrThrow(retryEngine, branchId, scheduledAt);
-    await internals(retryEngine).checkReservations(
-      { tenantId, branchId },
-      reservationSettings(),
-      scheduledAt,
-      retryClaim,
-    );
-    await internals(retryEngine).checkReservations(
-      { tenantId, branchId },
-      reservationSettings(),
-      scheduledAt,
-      retryClaim,
-    );
+      await expect(
+        prismaA.reservation.findUniqueOrThrow({
+          where: { id: reservation.id },
+          select: { status: true },
+        }),
+      ).resolves.toEqual({ status: ReservationStatus.NO_SHOW });
+      await expect(
+        auditCount('reservation.auto_no_show', reservation.id),
+      ).resolves.toBe(1);
+    },
+  );
 
-    await expect(
-      prismaA.reservation.findUniqueOrThrow({
-        where: { id: reservation.id },
-        select: { status: true },
-      }),
-    ).resolves.toEqual({ status: ReservationStatus.NO_SHOW });
-    await expect(
-      auditCount('reservation.auto_no_show', reservation.id),
-    ).resolves.toBe(1);
-  });
-
-  it('rolls waitlist status and inserted audit back, then commits one retry', async () => {
-    const branchId = await createBranch();
-    const entry = await prismaA.waitlistEntry.create({
-      data: {
-        tenantId,
+  ti(
+    'rolls waitlist status and inserted audit back, then commits one retry',
+    async () => {
+      const branchId = await createBranch();
+      const entry = await prismaA.waitlistEntry.create({
+        data: {
+          tenantId,
+          branchId,
+          name: 'Waitlist rollback proof',
+          partySize: 3,
+          status: WaitlistStatus.WAITING,
+          quotedWaitMinutes: 30,
+          createdAt: staleAt,
+        },
+      });
+      const failingEngine = buildEngine(
+        prismaA,
+        auditThatThrowsAfterInsert(auditA, 'waitlist.auto_expired'),
         branchId,
-        name: 'Waitlist rollback proof',
-        partySize: 3,
-        status: WaitlistStatus.WAITING,
-        quotedWaitMinutes: 30,
-        createdAt: staleAt,
-      },
-    });
-    const failingEngine = buildEngine(
-      prismaA,
-      auditThatThrowsAfterInsert(auditA, 'waitlist.auto_expired'),
-      branchId,
-    );
-    const failingClaim = await claimOrThrow(
-      failingEngine,
-      branchId,
-      scheduledAt,
-    );
+      );
+      const failingClaim = await claimOrThrow(
+        failingEngine,
+        branchId,
+        scheduledAt,
+      );
 
-    await expect(
-      internals(failingEngine).checkWaitlist(
+      await expect(
+        internals(failingEngine).checkWaitlist(
+          { tenantId, branchId },
+          {},
+          scheduledAt,
+          failingClaim,
+        ),
+      ).rejects.toThrow('SIMULATED_AUDIT_FAILURE_AFTER_INSERT');
+      await expect(
+        prismaA.waitlistEntry.findUniqueOrThrow({
+          where: { id: entry.id },
+          select: { status: true },
+        }),
+      ).resolves.toEqual({ status: WaitlistStatus.WAITING });
+      await expect(auditCount('waitlist.auto_expired', entry.id)).resolves.toBe(
+        0,
+      );
+
+      await internals(failingEngine).abandonBranchScan(failingClaim);
+      const retryEngine = buildEngine(prismaB, auditB, branchId);
+      const retryClaim = await claimOrThrow(retryEngine, branchId, scheduledAt);
+      await internals(retryEngine).checkWaitlist(
         { tenantId, branchId },
         {},
         scheduledAt,
-        failingClaim,
-      ),
-    ).rejects.toThrow('SIMULATED_AUDIT_FAILURE_AFTER_INSERT');
-    await expect(
-      prismaA.waitlistEntry.findUniqueOrThrow({
-        where: { id: entry.id },
-        select: { status: true },
-      }),
-    ).resolves.toEqual({ status: WaitlistStatus.WAITING });
-    await expect(auditCount('waitlist.auto_expired', entry.id)).resolves.toBe(
-      0,
-    );
+        retryClaim,
+      );
+      await internals(retryEngine).checkWaitlist(
+        { tenantId, branchId },
+        {},
+        scheduledAt,
+        retryClaim,
+      );
 
-    await internals(failingEngine).abandonBranchScan(failingClaim);
-    const retryEngine = buildEngine(prismaB, auditB, branchId);
-    const retryClaim = await claimOrThrow(retryEngine, branchId, scheduledAt);
-    await internals(retryEngine).checkWaitlist(
-      { tenantId, branchId },
-      {},
-      scheduledAt,
-      retryClaim,
-    );
-    await internals(retryEngine).checkWaitlist(
-      { tenantId, branchId },
-      {},
-      scheduledAt,
-      retryClaim,
-    );
+      await expect(
+        prismaA.waitlistEntry.findUniqueOrThrow({
+          where: { id: entry.id },
+          select: { status: true },
+        }),
+      ).resolves.toEqual({ status: WaitlistStatus.EXPIRED });
+      await expect(auditCount('waitlist.auto_expired', entry.id)).resolves.toBe(
+        1,
+      );
+    },
+  );
 
-    await expect(
-      prismaA.waitlistEntry.findUniqueOrThrow({
-        where: { id: entry.id },
-        select: { status: true },
-      }),
-    ).resolves.toEqual({ status: WaitlistStatus.EXPIRED });
-    await expect(auditCount('waitlist.auto_expired', entry.id)).resolves.toBe(
-      1,
-    );
-  });
-
-  it('fences an old failed slot after a newer replica completes', async () => {
+  ti('fences an old failed slot after a newer replica completes', async () => {
     const branchId = await createBranch();
     const t1 = new Date('2026-07-14T03:00:00.000Z');
     const t2 = new Date('2026-07-14T03:10:00.000Z');
@@ -312,88 +329,93 @@ describe('AlertsEngine transactional database boundary', () => {
     ).resolves.toBe(1);
   });
 
-  it('makes the same slot exclusive and fences an overlapping older owner', async () => {
-    const branchId = await createBranch();
-    const t1 = new Date('2026-07-14T04:00:00.000Z');
-    const t2 = new Date('2026-07-14T04:10:00.000Z');
-    const table = await prismaA.restaurantTable.create({
-      data: {
-        tenantId,
-        branchId,
-        code: `FENCE-${randomUUID()}`,
-        capacity: 4,
-        status: TableStatus.DIRTY,
-        updatedAt: new Date(t1.getTime() - 30 * 60_000),
-      },
-    });
-    const firstEntered = deferred<void>();
-    const releaseFirst = deferred<void>();
-    const firstSettings: TestSettingsService = {
-      ensureBranchSettings: jest.fn(async () => {
-        firstEntered.resolve();
-        await releaseFirst.promise;
-        return operationalSettings();
-      }),
-    };
-    const secondSettings: TestSettingsService = {
-      ensureBranchSettings: jest.fn().mockResolvedValue(operationalSettings()),
-    };
-    const engineA = buildEngine(prismaA, auditA, branchId, firstSettings);
-    const engineB = buildEngine(prismaB, auditB, branchId, secondSettings);
+  ti(
+    'makes the same slot exclusive and fences an overlapping older owner',
+    async () => {
+      const branchId = await createBranch();
+      const t1 = new Date('2026-07-14T04:00:00.000Z');
+      const t2 = new Date('2026-07-14T04:10:00.000Z');
+      const table = await prismaA.restaurantTable.create({
+        data: {
+          tenantId,
+          branchId,
+          code: `FENCE-${randomUUID()}`,
+          capacity: 4,
+          status: TableStatus.DIRTY,
+          updatedAt: new Date(t1.getTime() - 30 * 60_000),
+        },
+      });
+      const firstEntered = deferred<void>();
+      const releaseFirst = deferred<void>();
+      const firstSettings: TestSettingsService = {
+        ensureBranchSettings: jest.fn(async () => {
+          firstEntered.resolve();
+          await releaseFirst.promise;
+          return operationalSettings();
+        }),
+      };
+      const secondSettings: TestSettingsService = {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue(operationalSettings()),
+      };
+      const engineA = buildEngine(prismaA, auditA, branchId, firstSettings);
+      const engineB = buildEngine(prismaB, auditB, branchId, secondSettings);
 
-    const olderActive = engineA.runAllChecks({
-      throwOnFailure: true,
-      now: t1,
-    });
-    await firstEntered.promise;
+      const olderActive = engineA.runAllChecks({
+        throwOnFailure: true,
+        now: t1,
+      });
+      await firstEntered.promise;
 
-    await expect(
-      engineB.runAllChecks({ throwOnFailure: true, now: t1 }),
-    ).resolves.toMatchObject({ checked: 0, failed: 0, superseded: 1 });
-    expect(secondSettings.ensureBranchSettings).not.toHaveBeenCalled();
+      await expect(
+        engineB.runAllChecks({ throwOnFailure: true, now: t1 }),
+      ).resolves.toMatchObject({ checked: 0, failed: 0, superseded: 1 });
+      expect(secondSettings.ensureBranchSettings).not.toHaveBeenCalled();
 
-    await expect(
-      engineB.runAllChecks({ throwOnFailure: true, now: t2 }),
-    ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
-    const winner = await prismaA.operationalAlert.findFirstOrThrow({
-      where: {
-        tenantId,
-        branchId,
-        type: 'TABLE_DIRTY_TOO_LONG',
-        entity: 'RestaurantTable',
-        entityId: table.id,
-        status: AlertStatus.OPEN,
-      },
-      select: { id: true, message: true, updatedAt: true },
-    });
-    expect(winner.message).toContain('40 min');
-
-    releaseFirst.resolve();
-    await expect(olderActive).resolves.toMatchObject({
-      checked: 0,
-      failed: 0,
-      superseded: 1,
-    });
-    await expect(
-      prismaA.operationalAlert.findUniqueOrThrow({
-        where: { id: winner.id },
-        select: { message: true, updatedAt: true },
-      }),
-    ).resolves.toEqual({
-      message: winner.message,
-      updatedAt: winner.updatedAt,
-    });
-    await expect(
-      prismaA.operationalAlert.count({
+      await expect(
+        engineB.runAllChecks({ throwOnFailure: true, now: t2 }),
+      ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
+      const winner = await prismaA.operationalAlert.findFirstOrThrow({
         where: {
           tenantId,
           branchId,
           type: 'TABLE_DIRTY_TOO_LONG',
+          entity: 'RestaurantTable',
           entityId: table.id,
+          status: AlertStatus.OPEN,
         },
-      }),
-    ).resolves.toBe(1);
-  });
+        select: { id: true, message: true, updatedAt: true },
+      });
+      expect(winner.message).toContain('40 min');
+
+      releaseFirst.resolve();
+      await expect(olderActive).resolves.toMatchObject({
+        checked: 0,
+        failed: 0,
+        superseded: 1,
+      });
+      await expect(
+        prismaA.operationalAlert.findUniqueOrThrow({
+          where: { id: winner.id },
+          select: { message: true, updatedAt: true },
+        }),
+      ).resolves.toEqual({
+        message: winner.message,
+        updatedAt: winner.updatedAt,
+      });
+      await expect(
+        prismaA.operationalAlert.count({
+          where: {
+            tenantId,
+            branchId,
+            type: 'TABLE_DIRTY_TOO_LONG',
+            entityId: table.id,
+          },
+        }),
+      ).resolves.toBe(1);
+    },
+  );
 
   function buildEngine(
     prisma: PrismaService,

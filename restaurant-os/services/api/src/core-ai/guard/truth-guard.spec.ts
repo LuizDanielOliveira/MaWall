@@ -115,6 +115,18 @@ describe('Guard v2 — entailment numérico (%/R$)', () => {
     expect(f.money).toContain(1234.56);
   });
 
+  it('extrai valores BRL, USD e EUR sem assumir um único locale', () => {
+    const f = extractFigures('R$ 1.234,56; USD 1,234.56; EUR 12,34; € 9.99');
+    expect(f.money).toEqual([1234.56, 1234.56, 12.34, 9.99]);
+  });
+
+  it('preserva o sinal de evidência monetária negativa', () => {
+    expect(extractFigures('-R$ 12,34; USD -9.99')).toEqual({
+      percents: [],
+      money: [-12.34, -9.99],
+    });
+  });
+
   it('aceita afirmação cuja figura CONFERE com a evidência', () => {
     const s: Statement[] = [
       { text: 'No almoço o ticket é 34% maior', evidenceRefs: ['hyp:1'] },

@@ -13,6 +13,8 @@
  * ficaram de fora, para o gestor cadastrar o custo.
  */
 
+import { formatMoney, type Regionalization } from '@restaurant-os/money-core';
+
 export const MENU_TITLE = 'menu-engineering';
 export const MENU_VERSION = 1;
 
@@ -179,14 +181,9 @@ export interface MenuEvidenceItem {
  */
 export function menuEvidence(
   matrix: MenuMatrix,
+  regionalization: Regionalization,
   limit = 3,
 ): MenuEvidenceItem[] {
-  const money = (cents: number) =>
-    `R$ ${(cents / 100).toLocaleString('pt-BR', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-
   const notable = matrix.items.filter(
     (i) =>
       i.hasCost &&
@@ -213,11 +210,11 @@ export function menuEvidence(
     const cls = MENU_CLASS_LABEL[i.classification].toLowerCase();
     let summary: string;
     if (i.classification === 'plowhorse') {
-      summary = `${i.name}: popular mas margem baixa (${cls}) — ${i.unitsSold} vendas, contribuição ${money(i.marginCents)}/un. Subir preço ou baixar custo.`;
+      summary = `${i.name}: popular mas margem baixa (${cls}) — ${i.unitsSold} vendas, contribuição ${formatMoney(i.marginCents, regionalization)}/un. Subir preço ou baixar custo.`;
     } else if (i.classification === 'dog') {
       summary = `${i.name}: pouca saída e margem baixa (${cls}) — só ${i.unitsSold} vendas. Repensar ou remover.`;
     } else {
-      summary = `${i.name}: margem alta mas vende pouco (${cls}) — ${money(i.marginCents)}/un em ${i.unitsSold} vendas. Promover/reposicionar.`;
+      summary = `${i.name}: margem alta mas vende pouco (${cls}) — ${formatMoney(i.marginCents, regionalization)}/un em ${i.unitsSold} vendas. Promover/reposicionar.`;
     }
     return {
       ref: `menu:${i.productId}`,

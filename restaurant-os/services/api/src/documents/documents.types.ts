@@ -14,6 +14,7 @@ export interface DocumentBranchInfo {
   name: string;
   timezone: string;
   currency: string;
+  locale: string;
 }
 
 export interface DocumentEnvelope<T = unknown> {

@@ -9,6 +9,15 @@ import type { MaterializationPlan } from './channel-order-materializer';
  * cobrar de novo um pedido ja pago — ou sair sem saber o endereco.
  */
 describe('buildChannelFulfillmentNote', () => {
+  const REGION = {
+    locale: 'pt-BR',
+    currency: 'BRL',
+    timeZone: 'America/Sao_Paulo',
+  };
+
+  const note = (value: MaterializationPlan) =>
+    buildChannelFulfillmentNote(value, REGION);
+
   function plan(
     delivery: Partial<MaterializationPlan['delivery']> = {},
     overrides: Partial<MaterializationPlan> = {},
@@ -51,7 +60,7 @@ describe('buildChannelFulfillmentNote', () => {
   }
 
   it('abre pelo endereco, com complemento e bairro juntos', () => {
-    const nota = buildChannelFulfillmentNote(
+    const nota = note(
       plan({
         addressLine: 'Rua TESTE, 999',
         complement: 'Ap 12',
@@ -69,13 +78,13 @@ describe('buildChannelFulfillmentNote', () => {
    * marketplace ja recebeu do cliente.
    */
   it('avisa explicitamente quando o pedido ja foi pago no aplicativo', () => {
-    const nota = buildChannelFulfillmentNote(plan({ pendingCents: 0 }));
+    const nota = note(plan({ pendingCents: 0 }));
 
     expect(nota).toContain('NAO cobrar na entrega');
   });
 
   it('informa o valor a receber quando ainda ha saldo', () => {
-    const nota = buildChannelFulfillmentNote(plan({ pendingCents: 2_700 }));
+    const nota = note(plan({ pendingCents: 2_700 }));
 
     expect(nota).toContain('A receber na entrega: R$ 27,00');
     expect(nota).not.toContain('NAO cobrar');
@@ -86,28 +95,26 @@ describe('buildChannelFulfillmentNote', () => {
    * "pago" nesse caso mandaria o entregador embora sem cobrar.
    */
   it('nao afirma nada sobre pagamento quando o parceiro nao informou', () => {
-    const nota = buildChannelFulfillmentNote(
-      plan({ addressLine: 'Rua TESTE, 999' }),
-    );
+    const nota = note(plan({ addressLine: 'Rua TESTE, 999' }));
 
     expect(nota).not.toContain('cobrar');
     expect(nota).not.toContain('A receber');
   });
 
   it('marca quando a logistica e do parceiro, nao da casa', () => {
-    const nota = buildChannelFulfillmentNote(plan({ deliveredBy: 'IFOOD' }));
+    const nota = note(plan({ deliveredBy: 'IFOOD' }));
 
     expect(nota).toContain('entregador do iFood');
   });
 
   it('nao marca logistica de parceiro quando a entrega e propria', () => {
-    const nota = buildChannelFulfillmentNote(plan({ deliveredBy: 'MERCHANT' }));
+    const nota = note(plan({ deliveredBy: 'MERCHANT' }));
 
     expect(nota ?? '').not.toContain('entregador do iFood');
   });
 
   it('preserva a divergencia de total ja em reais', () => {
-    const nota = buildChannelFulfillmentNote(
+    const nota = note(
       plan(
         {},
         {
@@ -120,6 +127,15 @@ describe('buildChannelFulfillmentNote', () => {
   });
 
   it('devolve nada quando nao ha o que dizer', () => {
-    expect(buildChannelFulfillmentNote(plan())).toBeNull();
+    expect(note(plan())).toBeNull();
+  });
+
+  it('usa a moeda e o locale da filial', () => {
+    const nota = buildChannelFulfillmentNote(plan({ pendingCents: 2_700 }), {
+      ...REGION,
+      locale: 'en-US',
+      currency: 'USD',
+    });
+    expect(nota).toContain('A receber na entrega: $27.00');
   });
 });

@@ -36,8 +36,13 @@ describe('cotacao de entrega do storefront', () => {
     name: 'Loja A',
     slug: 'loja-a',
     logoUrl: null,
+    addressLabel: null,
+    contactPhone: null,
+    coverUrl: null,
+    description: null,
     timezone: 'America/Sao_Paulo',
     currency: 'BRL',
+    locale: 'pt-BR',
   };
 
   const outraLoja: ResolvedStore = {
@@ -47,7 +52,10 @@ describe('cotacao de entrega do storefront', () => {
     slug: 'loja-b',
   };
 
-  function build(route: Partial<RealRoute> | Error | null) {
+  function build(
+    route: Partial<RealRoute> | Error | null,
+    secrets: { current?: string; previous?: string } = {},
+  ) {
     const prisma = {
       branch: {
         findFirst: jest.fn().mockResolvedValue({
@@ -85,9 +93,15 @@ describe('cotacao de entrega do storefront', () => {
     } as unknown as RoutingProvider;
 
     const config = {
-      get: jest.fn((key: string) =>
-        key === 'PUBLIC_STORE_TOKEN_SECRET' ? 'ab'.repeat(32) : undefined,
-      ),
+      get: jest.fn((key: string) => {
+        if (key === 'PUBLIC_STORE_TOKEN_SECRET') {
+          return secrets.current ?? 'ab'.repeat(32);
+        }
+        if (key === 'PUBLIC_STORE_TOKEN_SECRET_PREVIOUS') {
+          return secrets.previous;
+        }
+        return undefined;
+      }),
     } as unknown as ConfigService;
 
     // O quarto argumento e o servico de cupom. Ele so e tocado quando a
@@ -175,6 +189,24 @@ describe('cotacao de entrega do storefront', () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+
+    it('rotacao verifica quote anterior e emite somente com current', async () => {
+      const antiga = build(null, { current: 'aa'.repeat(32) });
+      const tokenAntigo = await antiga.quote(store, request());
+      const rotacionada = build(null, {
+        current: 'bb'.repeat(32),
+        previous: 'aa'.repeat(32),
+      });
+      const tokenNovo = await rotacionada.quote(store, request());
+
+      expect(
+        rotacionada.verifyQuoteToken(tokenAntigo.quoteToken, store),
+      ).not.toBeNull();
+      expect(
+        rotacionada.verifyQuoteToken(tokenNovo.quoteToken, store),
+      ).not.toBeNull();
+      expect(antiga.verifyQuoteToken(tokenNovo.quoteToken, store)).toBeNull();
     });
 
     it('recusa lixo, token sem assinatura e valor que nao e string', () => {
@@ -303,9 +335,16 @@ describe('cotacao de entrega do storefront', () => {
  * retirada para queimar a cota dela em cotacoes que o pedido recusaria depois.
  */
 describe('cotacao gasta geocoder pago', () => {
-  function buildController(acceptsDelivery: boolean) {
+  function buildController(
+    acceptsDelivery: boolean,
+    releaseOverrides: Record<string, unknown> = {},
+  ) {
     const geocoding = { resolve: jest.fn() };
-    const quotes = { quote: jest.fn() };
+    const quotes = {
+      quote: jest.fn(),
+      quotePickup: jest.fn(),
+      reuse: jest.fn(),
+    };
     const prisma = {
       branchSettings: {
         findFirst: jest.fn().mockResolvedValue(
@@ -325,6 +364,20 @@ describe('cotacao gasta geocoder pago', () => {
     // `signals.quoteWithoutCartSession` no caminho sem sessao, e um duble com
     // `jest.fn()` faria este teste passar por um caminho mais curto que o real.
     const metrics = new MetricsService();
+    const releaseConfig = {
+      get: jest.fn((key: string) => {
+        const values: Record<string, unknown> = {
+          NODE_ENV: 'test',
+          PUBLIC_STORE_ENABLED: 'true',
+          PUBLIC_STOREFRONT: 'true',
+          PUBLIC_PICKUP: 'true',
+          DELIVERY_ENABLED: 'true',
+          PUBLIC_DELIVERY: 'true',
+          ...releaseOverrides,
+        };
+        return values[key];
+      }),
+    } as unknown as ConfigService;
     const controller = new PublicStoreController(
       null as never,
       null as never,
@@ -339,6 +392,7 @@ describe('cotacao gasta geocoder pago', () => {
       // argumento a menos viraria `undefined` em silencio e o proximo caso a
       // chamar `cancel` quebraria longe daqui.
       null as never,
+      releaseConfig,
     );
 
     return { controller, geocoding, quotes };
@@ -380,5 +434,61 @@ describe('cotacao gasta geocoder pago', () => {
 
     expect(geocoding.resolve).toHaveBeenCalledTimes(1);
     expect(quotes.quote).toHaveBeenCalledTimes(1);
+  });
+
+  it('PUBLIC_COUPON off nao encaminha subtotal para promocao automatica', async () => {
+    const { controller, geocoding, quotes } = buildController(true, {
+      PUBLIC_COUPON: 'false',
+    });
+    geocoding.resolve.mockResolvedValue({ address: null, coordinate: null });
+
+    await controller.quote(store, {
+      fulfillment: 'DELIVERY',
+      postalCode: '01310100',
+      number: '1578',
+      subtotalCents: 10_000,
+    } as never);
+
+    expect(quotes.quote).toHaveBeenCalledWith(
+      store,
+      expect.objectContaining({
+        couponCode: undefined,
+        subtotalCents: undefined,
+      }),
+    );
+  });
+
+  it('PUBLIC_COUPON off fecha tambem a cotacao de retirada', async () => {
+    const { controller, quotes } = buildController(true, {
+      PUBLIC_COUPON: 'false',
+    });
+
+    await controller.quote(store, {
+      fulfillment: 'PICKUP',
+      subtotalCents: 10_000,
+    } as never);
+
+    expect(quotes.quotePickup).toHaveBeenCalledWith(store, {
+      couponCode: undefined,
+      subtotalCents: undefined,
+    });
+  });
+
+  it('PUBLIC_DELIVERY continua fechado em producao antes do geocoder', async () => {
+    const { controller, geocoding, quotes } = buildController(true, {
+      NODE_ENV: 'production',
+      PUBLIC_DELIVERY: 'true',
+      DELIVERY_ENABLED: 'true',
+    });
+
+    await expect(
+      controller.quote(store, {
+        fulfillment: 'DELIVERY',
+        postalCode: '01310100',
+        number: '1578',
+      }),
+    ).rejects.toThrow('Entrega indisponivel');
+    expect(geocoding.resolve).not.toHaveBeenCalled();
+    expect(quotes.quote).not.toHaveBeenCalled();
   });
 });

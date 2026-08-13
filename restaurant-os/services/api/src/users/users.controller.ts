@@ -18,6 +18,7 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import type { JwtPayload } from '../auth/auth.types';
+import { requireDirectAccountSession } from '../auth/effective-actor';
 import {
   CreateUserDto,
   ResetPasswordDto,
@@ -145,6 +146,7 @@ export class UsersController {
   @Post(':id/revoke-sessions')
   @HttpCode(HttpStatus.OK)
   revokeSessions(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    requireDirectAccountSession(user);
     return this.usersService.revokeSessions(user, id);
   }
 }

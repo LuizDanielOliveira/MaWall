@@ -12,6 +12,11 @@ import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { StockService } from './stock.service';
 
 jest.setTimeout(30_000);
@@ -32,7 +37,13 @@ const INITIAL_STOCK = 10;
 describe('StockService concurrent balance writes', () => {
   let prismaA: PrismaService;
   let prismaB: PrismaService;
-  const tenantIds = new Set<string>();
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -46,36 +57,45 @@ describe('StockService concurrent balance writes', () => {
     }
     const config = configService(databaseUrl);
     // Duas instancias = dois pools = concorrencia real, nao simulada.
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
+    prismaA = harness.createPrisma(config);
+    prismaB = harness.createPrisma(config);
     await Promise.all([prismaA.onModuleInit(), prismaB.onModuleInit()]);
   });
 
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prismaB, {
+      data: {
+        id: tenantId,
+        name: 'Stock concurrency tenant',
+        slug: `stock-concurrency-${randomUUID()}`,
+      },
+    });
+  });
+
   afterEach(async () => {
-    if (tenantIds.size === 0) return;
-    const tenantId = { in: [...tenantIds] };
-    // StockMovement.ingredient e RecipeItem.ingredient sao Restrict: a ordem
-    // de limpeza e obrigatoria.
-    await prismaB.stockMovement.deleteMany({ where: { tenantId } });
-    await prismaB.orderItem.deleteMany({ where: { tenantId } });
-    await prismaB.order.deleteMany({ where: { tenantId } });
-    await prismaB.recipeItem.deleteMany({ where: { tenantId } });
-    await prismaB.recipe.deleteMany({ where: { tenantId } });
-    await prismaB.product.deleteMany({ where: { tenantId } });
-    await prismaB.operationalAlert.deleteMany({ where: { tenantId } });
-    await prismaB.wasteRecord.deleteMany({ where: { tenantId } });
-    await prismaB.ingredient.deleteMany({ where: { tenantId } });
-    await prismaB.tenant.deleteMany({ where: { id: tenantId } });
-    tenantIds.clear();
+    await tenantFixture.runInTenant(async () => {
+      // StockMovement.ingredient e RecipeItem.ingredient sao Restrict: a ordem
+      // de limpeza e obrigatoria.
+      await prismaB.stockMovement.deleteMany({ where: { tenantId } });
+      await prismaB.orderItem.deleteMany({ where: { tenantId } });
+      await prismaB.order.deleteMany({ where: { tenantId } });
+      await prismaB.recipeItem.deleteMany({ where: { tenantId } });
+      await prismaB.recipe.deleteMany({ where: { tenantId } });
+      await prismaB.product.deleteMany({ where: { tenantId } });
+      await prismaB.operationalAlert.deleteMany({ where: { tenantId } });
+      await prismaB.wasteRecord.deleteMany({ where: { tenantId } });
+      await prismaB.ingredient.deleteMany({ where: { tenantId } });
+      await prismaB.tenant.deleteMany({ where: { id: tenantId } });
+    });
   });
 
   afterAll(async () => {
     await Promise.all([prismaA.onModuleDestroy(), prismaB.onModuleDestroy()]);
   });
 
-  it('duas vendas concorrentes do mesmo insumo baixam as duas', async () => {
-    const fixture = await seedIngredient(prismaB);
-    tenantIds.add(fixture.tenantId);
+  ti('duas vendas concorrentes do mesmo insumo baixam as duas', async () => {
+    const fixture = await seedIngredient(prismaB, tenantId);
     const user = actor(fixture.tenantId, fixture.branchId);
     const recipe = await seedRecipeAndOrder(prismaB, fixture, [2, 3]);
     const service = stockService(prismaB);
@@ -103,9 +123,8 @@ describe('StockService concurrent balance writes', () => {
     await expectLedgerMatchesBalance(prismaB, fixture.ingredientId);
   });
 
-  it('duas saidas manuais concorrentes baixam as duas', async () => {
-    const fixture = await seedIngredient(prismaB);
-    tenantIds.add(fixture.tenantId);
+  ti('duas saidas manuais concorrentes baixam as duas', async () => {
+    const fixture = await seedIngredient(prismaB, tenantId);
     const user = actor(fixture.tenantId, fixture.branchId);
     const gate = createGate();
     const serviceA = stockService(gatedPrisma(prismaA, gate));
@@ -138,9 +157,8 @@ describe('StockService concurrent balance writes', () => {
    * grava um valor ABSOLUTO decidido a partir da leitura. Nenhuma forma de
    * escrita atomica salva um SET absoluto — so a trava da linha.
    */
-  it('ajuste de inventario nao apaga a saida concorrente', async () => {
-    const fixture = await seedIngredient(prismaB);
-    tenantIds.add(fixture.tenantId);
+  ti('ajuste de inventario nao apaga a saida concorrente', async () => {
+    const fixture = await seedIngredient(prismaB, tenantId);
     const user = actor(fixture.tenantId, fixture.branchId);
     const gate = createGate();
     const serviceA = stockService(gatedPrisma(prismaA, gate));
@@ -168,84 +186,88 @@ describe('StockService concurrent balance writes', () => {
     await expectLedgerMatchesBalance(prismaB, fixture.ingredientId);
   });
 
-  it('perda registrada durante uma venda nao apaga a baixa da venda', async () => {
-    const fixture = await seedIngredient(prismaB);
-    tenantIds.add(fixture.tenantId);
-    const user = actor(fixture.tenantId, fixture.branchId);
-    const recipe = await seedRecipeAndOrder(prismaB, fixture, [2]);
-    const gate = createGate();
-    const serviceA = stockService(gatedPrisma(prismaA, gate));
-    const serviceB = stockService(prismaB);
+  ti(
+    'perda registrada durante uma venda nao apaga a baixa da venda',
+    async () => {
+      const fixture = await seedIngredient(prismaB, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
+      const recipe = await seedRecipeAndOrder(prismaB, fixture, [2]);
+      const gate = createGate();
+      const serviceA = stockService(gatedPrisma(prismaA, gate));
+      const serviceB = stockService(prismaB);
 
-    const sideA = serviceA.createWaste(user, {
-      ingredientId: fixture.ingredientId,
-      quantity: 1,
-      reason: WasteReason.SPILLAGE,
-    });
-    await gate.hit;
+      const sideA = serviceA.createWaste(user, {
+        ingredientId: fixture.ingredientId,
+        quantity: 1,
+        reason: WasteReason.SPILLAGE,
+      });
+      await gate.hit;
 
-    const sideB = swallow(
-      prismaB.$transaction(async (tx) =>
-        serviceB.consumeOrderItems(tx, user, [recipe.orderItemIds[0]]),
-      ),
-    );
-    await settledWithin(sideB, 800);
-    gate.release();
-    await sideA;
-    expectNoFailure(await sideB);
+      const sideB = swallow(
+        prismaB.$transaction(async (tx) =>
+          serviceB.consumeOrderItems(tx, user, [recipe.orderItemIds[0]]),
+        ),
+      );
+      await settledWithin(sideB, 800);
+      gate.release();
+      await sideA;
+      expectNoFailure(await sideB);
 
-    await expectLedgerMatchesBalance(prismaB, fixture.ingredientId);
-  });
+      await expectLedgerMatchesBalance(prismaB, fixture.ingredientId);
+    },
+  );
 
   /**
    * As duas ENTRADAS. Alem do saldo, elas decidem o custo medio ponderado a
    * partir da leitura — um lost update aqui nao mente so na quantidade, mente
    * tambem no custo, que e o numero que vira margem no relatorio do dono.
    */
-  it('recebimento de compra e entrada manual concorrentes somam saldo e custo', async () => {
-    const fixture = await seedIngredient(prismaB);
-    tenantIds.add(fixture.tenantId);
-    const user = actor(fixture.tenantId, fixture.branchId);
-    const gate = createGate();
-    const gatedPrismaA = gatedPrisma(prismaA, gate);
-    const serviceA = stockService(gatedPrismaA);
-    const serviceB = stockService(prismaB);
+  ti(
+    'recebimento de compra e entrada manual concorrentes somam saldo e custo',
+    async () => {
+      const fixture = await seedIngredient(prismaB, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
+      const gate = createGate();
+      const gatedPrismaA = gatedPrisma(prismaA, gate);
+      const serviceA = stockService(gatedPrismaA);
+      const serviceB = stockService(prismaB);
 
-    const sideA = gatedPrismaA.$transaction(async (tx) =>
-      serviceA.receivePurchaseItem(tx, user, {
-        purchaseOrderId: randomUUID(),
-        purchaseOrderItemId: randomUUID(),
-        ingredientId: fixture.ingredientId,
-        quantity: new Prisma.Decimal(5),
-        unitCostCents: 4_000,
-      }),
-    );
-    await gate.hit;
+      const sideA = gatedPrismaA.$transaction(async (tx) =>
+        serviceA.receivePurchaseItem(tx, user, {
+          purchaseOrderId: randomUUID(),
+          purchaseOrderItemId: randomUUID(),
+          ingredientId: fixture.ingredientId,
+          quantity: new Prisma.Decimal(5),
+          unitCostCents: 4_000,
+        }),
+      );
+      await gate.hit;
 
-    const sideB = swallow(
-      serviceB.manualIn(user, {
-        ingredientId: fixture.ingredientId,
-        quantity: 5,
-        unitCostCents: 5_000,
-        reason: 'Entrada durante o recebimento',
-      }),
-    );
-    await settledWithin(sideB, 800);
-    gate.release();
-    await sideA;
-    expectNoFailure(await sideB);
+      const sideB = swallow(
+        serviceB.manualIn(user, {
+          ingredientId: fixture.ingredientId,
+          quantity: 5,
+          unitCostCents: 5_000,
+          reason: 'Entrada durante o recebimento',
+        }),
+      );
+      await settledWithin(sideB, 800);
+      gate.release();
+      await sideA;
+      expectNoFailure(await sideB);
 
-    await expectLedgerMatchesBalance(prismaB, fixture.ingredientId);
+      await expectLedgerMatchesBalance(prismaB, fixture.ingredientId);
 
-    // 10 x 3000 + 5 x 4000 + 5 x 5000 = 75000 em 20 unidades = 3750/un. Os dois
-    // arredondamentos intermediarios cabem em um centavo; o lost update cairia
-    // em 3333 ou 3667, longe da faixa.
-    const ingredient = await prismaB.ingredient.findFirstOrThrow({
-      where: { id: fixture.ingredientId },
-    });
-    expect(ingredient.averageCostCents).toBeGreaterThanOrEqual(3_749);
-    expect(ingredient.averageCostCents).toBeLessThanOrEqual(3_751);
-  });
+      // 10 x 3000 + 5 x 4000 + 5 x 5000 = 75000 em 20 unidades = 3750/un. Os dois
+      // arredondamentos intermediarios cabem em um centavo; o lost update cairia
+      // em 3333 ou 3667, longe da faixa.
+      const ingredient = await prismaB.ingredient.findFirstOrThrow({
+        where: { id: fixture.ingredientId },
+      });
+      expect(ingredient.averageCostCents).toBeGreaterThanOrEqual(3_749);
+      expect(ingredient.averageCostCents).toBeLessThanOrEqual(3_751);
+    },
+  );
 });
 
 async function expectLedgerMatchesBalance(
@@ -362,23 +384,16 @@ async function settledWithin(promise: Promise<unknown>, ms: number) {
 
 // ---------------------------------------------------------------------------
 
-async function seedIngredient(prisma: PrismaService) {
-  const tenantId = randomUUID();
+async function seedIngredient(prisma: PrismaService, tenantId: string) {
   const branchId = randomUUID();
   const ingredientId = randomUUID();
 
-  await prisma.tenant.create({
+  await prisma.branch.create({
     data: {
-      id: tenantId,
-      name: 'Stock concurrency tenant',
-      slug: `stock-concurrency-${randomUUID()}`,
-      branches: {
-        create: {
-          id: branchId,
-          name: 'Principal',
-          slug: `stock-concurrency-branch-${randomUUID()}`,
-        },
-      },
+      id: branchId,
+      tenantId,
+      name: 'Principal',
+      slug: `stock-concurrency-branch-${randomUUID()}`,
     },
   });
   await prisma.ingredient.create({

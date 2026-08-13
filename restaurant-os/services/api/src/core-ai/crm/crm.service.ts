@@ -5,6 +5,7 @@ import {
   type CrmEvidenceItem,
   type GuestArrival,
 } from './crm-intel';
+import { readBranchRegionalization } from '../../settings/branch-regionalization';
 
 /**
  * CRM (Degrau 4) — serviço. Para as reservas confirmadas chegando na próxima
@@ -119,7 +120,11 @@ export class CrmService {
       };
     });
 
-    return crmEvidence(guests, {}, 3);
+    const regionalization = await readBranchRegionalization(this.prisma, {
+      tenantId,
+      branchId,
+    });
+    return crmEvidence(guests, regionalization, {}, 3);
   }
 }
 

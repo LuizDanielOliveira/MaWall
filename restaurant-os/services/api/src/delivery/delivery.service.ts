@@ -5,6 +5,8 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  PreconditionFailedException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
   BillStatus,
@@ -14,9 +16,15 @@ import {
   Prisma,
   type DeliveryStatus,
 } from '@prisma/client';
+import {
+  formatMoney,
+  parseExplicitInstant,
+  resolveBranchDateRange,
+} from '@restaurant-os/money-core';
 import { PrismaService } from '../database/prisma.service';
 import {
   lockBillForUpdate,
+  lockDeliveryForUpdate,
   lockOpenCashRegisterForPayment,
 } from '../database/transaction-locks';
 import { IdempotencyService } from '../domain-events/idempotency.service';
@@ -47,6 +55,7 @@ import { BillsService } from '../bills/bills.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import { RefundIntentService } from '../payments/refund-intent.service';
 import {
   applyDeliveryCancellation,
   cancelDeliveryWithin,
@@ -99,6 +108,7 @@ export interface DeliverySettlementResult {
 
 export interface DeliveryDto {
   id: string;
+  version: number;
   code: string;
   customerName: string;
   phone: string | null;
@@ -161,6 +171,7 @@ export interface DeliveryDto {
 
 interface DeliveryRow {
   id: string;
+  version: number;
   code: string;
   customerName: string;
   phone: string | null;
@@ -229,20 +240,29 @@ export class DeliveryService {
     private readonly bills: BillsService,
     @Optional()
     private readonly idempotency?: IdempotencyService,
+    @Optional()
+    private readonly refunds?: RefundIntentService,
   ) {}
 
   async overview(tenantId: string, branchId: string, now: Date = new Date()) {
-    const [branch, couriers, deliveries] = await Promise.all([
-      this.prisma.branch.findFirst({
-        where: { id: branchId, tenantId },
-        select: {
-          name: true,
-          latitude: true,
-          longitude: true,
-          addressLabel: true,
-          deliveryConfig: true,
-        },
-      }),
+    const branch = await this.prisma.branch.findFirst({
+      where: { tenantId, id: branchId },
+      select: {
+        name: true,
+        latitude: true,
+        longitude: true,
+        addressLabel: true,
+        deliveryConfig: true,
+        timezone: true,
+      },
+    });
+    if (!branch) throw new NotFoundException('Filial não encontrada');
+    const localDay = resolveBranchDateRange({
+      timeZone: branch.timezone,
+      now,
+    });
+
+    const [couriers, deliveries] = await Promise.all([
       this.prisma.courier.findMany({
         where: { tenantId, branchId, isActive: true },
         orderBy: { name: 'asc' },
@@ -253,7 +273,10 @@ export class DeliveryService {
           branchId,
           OR: [
             { status: { in: ACTIVE_STATUSES } },
-            { status: 'DELIVERED', deliveredAt: { gte: startOfDay(now) } },
+            {
+              status: 'DELIVERED',
+              deliveredAt: { gte: localDay.startAt },
+            },
           ],
         },
         // Só o status: o resto do Sob Demanda (cotação, rastreio, score) tem
@@ -265,7 +288,7 @@ export class DeliveryService {
     ]);
 
     const origin =
-      branch?.latitude != null && branch?.longitude != null
+      branch.latitude != null && branch.longitude != null
         ? { lat: branch.latitude, lng: branch.longitude, name: branch.name }
         : null;
 
@@ -318,6 +341,7 @@ export class DeliveryService {
         }
         return {
           id: d.id,
+          version: d.version,
           code: d.code,
           customerName: d.customerName,
           phone: d.phone,
@@ -409,7 +433,7 @@ export class DeliveryService {
         : 0,
       // Taxas de entrega coletadas HOJE (pedidos de hoje com taxa calculada).
       feesTodayCents: deliveryDtos
-        .filter((d) => Date.parse(d.placedAt) >= startOfDay(now).getTime())
+        .filter((d) => Date.parse(d.placedAt) >= localDay.startAt.getTime())
         .reduce((s, d) => s + (d.deliveryFeeCents ?? 0), 0),
     };
 
@@ -419,7 +443,7 @@ export class DeliveryService {
 
     // Cobertura por ZONA (distância em linha reta origem→cliente, coerente com
     // os anéis do mapa) + nota honesta da Sinapse sobre o desenho das zonas.
-    const cfg = normalizeConfig(branch?.deliveryConfig);
+    const cfg = normalizeConfig(branch.deliveryConfig);
     const zoneStats = cfg.zones.map((z) => ({
       maxKm: z.maxKm,
       feeCents: z.feeCents,
@@ -705,6 +729,25 @@ export class DeliveryService {
     query: CourierSummaryQueryDto,
     now: Date = new Date(),
   ) {
+    const branch = await this.prisma.branch.findFirst({
+      where: { tenantId, id: branchId },
+      select: {
+        deliveryConfig: true,
+        timezone: true,
+        currency: true,
+        locale: true,
+      },
+    });
+    if (!branch) throw new NotFoundException('Filial não encontrada');
+    const regionalization = {
+      timeZone: branch.timezone,
+      currency: branch.currency,
+      locale: branch.locale,
+    };
+    const localDay = resolveBranchDateRange({
+      timeZone: branch.timezone,
+      now,
+    });
     let source: 'DAY' | 'CUSTOM' | 'CASH_REGISTER' = 'DAY';
     let cashRegister: {
       id: string;
@@ -712,7 +755,7 @@ export class DeliveryService {
       openedAt: Date | null;
       closedAt: Date | null;
     } | null = null;
-    let from = startOfDay(now);
+    let from = localDay.startAt;
     let to = now;
     if (query.cashRegisterId) {
       cashRegister = await this.prisma.cashRegister.findFirst({
@@ -726,97 +769,93 @@ export class DeliveryService {
       to = cashRegister.closedAt ?? now;
     } else if (query.from || query.to) {
       source = 'CUSTOM';
-      from = query.from ? new Date(query.from) : from;
-      to = query.to ? new Date(query.to) : to;
+      from = query.from
+        ? courierRangeBoundary(query.from, 'start', branch.timezone)
+        : from;
+      to = query.to
+        ? courierRangeBoundary(query.to, 'end', branch.timezone)
+        : to;
     }
     if (from >= to) throw new BadRequestException('Período inválido');
 
     const inRange = { gte: from, lte: to };
-    const [branchParaFaixas, couriers, deliveries, payments] =
-      await Promise.all([
-        // As faixas da filial entram porque o modelo PER_ZONE paga pela MESMA
-        // faixa que cobra do cliente. Sem elas, o calculo devolve "faixas nao
-        // configuradas" em vez de escolher uma.
-        this.prisma.branch.findFirst({
-          where: { tenantId, id: branchId },
-          select: { deliveryConfig: true },
-        }),
-        this.prisma.courier.findMany({
-          where: { tenantId, branchId },
-          orderBy: { name: 'asc' },
-        }),
-        this.prisma.deliveryOrder.findMany({
-          where: {
-            tenantId,
-            branchId,
-            courierId: { not: null },
-            OR: [
-              { assignedAt: inRange },
-              { dispatchedAt: inRange },
-              { deliveredAt: inRange },
-            ],
-          },
-          select: {
-            id: true,
-            code: true,
-            courierId: true,
-            status: true,
-            totalCents: true,
-            deliveryFeeCents: true,
-            distanceMeters: true,
-            // A ida medida por maquina. Entra no relatorio porque, com a
-            // distancia cobrada congelada, ela e a UNICA ida que existe em
-            // pedido nascido sem cotacao previa — sem ela o entregador do
-            // canal do parceiro apareceria com zero km rodado.
-            plannedLegMeters: true,
-            assignedAt: true,
-            dispatchedAt: true,
-            deliveredAt: true,
-            arrivedAt: true,
-            settledAt: true,
-            returnedAt: true,
-            etaMinutes: true,
-            // O prazo congelado no aceite. Sem ele a pontualidade compara o
-            // ETA do despacho com ele mesmo.
-            promisedDeadlineAt: true,
-            returnDistanceMeters: true,
-            totalTravelMeters: true,
-            paymentStatus: true,
-            paymentMethod: true,
-            amountReceivedCents: true,
-            changeCents: true,
-          },
-        }),
-        this.prisma.externalPaymentRecord.findMany({
-          where: {
-            tenantId,
-            branchId,
-            createdAt: inRange,
-            ...(query.cashRegisterId
-              ? { cashRegisterId: query.cashRegisterId }
-              : {}),
-            bill: { order: { delivery: { courierId: { not: null } } } },
-          },
-          select: {
-            id: true,
-            amountCents: true,
-            tenderedCents: true,
-            changeCents: true,
-            method: true,
-            createdAt: true,
-            cashRegisterId: true,
-            bill: {
-              select: {
-                order: {
-                  select: {
-                    delivery: { select: { id: true, courierId: true } },
-                  },
+    const [couriers, deliveries, payments] = await Promise.all([
+      this.prisma.courier.findMany({
+        where: { tenantId, branchId },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.deliveryOrder.findMany({
+        where: {
+          tenantId,
+          branchId,
+          courierId: { not: null },
+          OR: [
+            { assignedAt: inRange },
+            { dispatchedAt: inRange },
+            { deliveredAt: inRange },
+          ],
+        },
+        select: {
+          id: true,
+          code: true,
+          courierId: true,
+          status: true,
+          totalCents: true,
+          deliveryFeeCents: true,
+          distanceMeters: true,
+          // A ida medida por maquina. Entra no relatorio porque, com a
+          // distancia cobrada congelada, ela e a UNICA ida que existe em
+          // pedido nascido sem cotacao previa — sem ela o entregador do
+          // canal do parceiro apareceria com zero km rodado.
+          plannedLegMeters: true,
+          assignedAt: true,
+          dispatchedAt: true,
+          deliveredAt: true,
+          arrivedAt: true,
+          settledAt: true,
+          returnedAt: true,
+          etaMinutes: true,
+          // O prazo congelado no aceite. Sem ele a pontualidade compara o
+          // ETA do despacho com ele mesmo.
+          promisedDeadlineAt: true,
+          returnDistanceMeters: true,
+          totalTravelMeters: true,
+          paymentStatus: true,
+          paymentMethod: true,
+          amountReceivedCents: true,
+          changeCents: true,
+        },
+      }),
+      this.prisma.externalPaymentRecord.findMany({
+        where: {
+          tenantId,
+          branchId,
+          createdAt: inRange,
+          ...(query.cashRegisterId
+            ? { cashRegisterId: query.cashRegisterId }
+            : {}),
+          bill: { order: { delivery: { courierId: { not: null } } } },
+        },
+        select: {
+          id: true,
+          amountCents: true,
+          tenderedCents: true,
+          changeCents: true,
+          method: true,
+          createdAt: true,
+          cashRegisterId: true,
+          bill: {
+            select: {
+              order: {
+                select: {
+                  delivery: { select: { id: true, courierId: true } },
                 },
               },
             },
           },
-        }),
-      ]);
+        },
+      }),
+    ]);
 
     const paymentsByCourier = new Map<
       string,
@@ -842,7 +881,8 @@ export class DeliveryService {
       }
     }
 
-    const faixasDaFilial = branchParaFaixas?.deliveryConfig ?? null;
+    // The same frozen bands used to charge the customer determine zone pay.
+    const faixasDaFilial = branch.deliveryConfig;
 
     const rows = couriers.map((courier) => {
       const own = deliveries.filter(
@@ -997,6 +1037,7 @@ export class DeliveryService {
                   deliveryFeeCents: delivery.deliveryFeeCents,
                 },
                 faixasDaFilial as never,
+                regionalization,
               ),
             ),
           );
@@ -1086,10 +1127,13 @@ export class DeliveryService {
         ? {
             status: 'ATTENTION' as const,
             title: 'Sinapse encontrou valor ainda não conciliado',
-            message: `Há ${formatDeliveryMoney(reconciliationDifferenceCents)} entre vendas entregues e recebimentos vinculados ao período. Revise baixas, pré-pagamentos e caixa.`,
+            message: `Há ${formatMoney(reconciliationDifferenceCents, regionalization)} entre vendas entregues e recebimentos vinculados ao período. Revise baixas, pré-pagamentos e caixa.`,
             evidence: [
               `${rows.reduce((sum, row) => sum + row.delivered, 0)} entrega(s) concluída(s)`,
-              `${formatDeliveryMoney(rows.reduce((sum, row) => sum + row.receivedCents, 0))} recebido(s)`,
+              `${formatMoney(
+                rows.reduce((sum, row) => sum + row.receivedCents, 0),
+                regionalization,
+              )} recebido(s)`,
             ],
           }
         : awaitingReturn > 0
@@ -1266,69 +1310,112 @@ export class DeliveryService {
     deliveryId: string,
     courierId: string,
     actorId?: string,
+    expectedVersion: number | null = null,
   ) {
-    const [delivery, courier, partnerDriver] = await Promise.all([
-      this.find(tenantId, branchId, deliveryId),
-      this.prisma.courier.findFirst({
-        where: { id: courierId, tenantId, branchId },
-      }),
-      // Sob Demanda em andamento nesta MESMA entrega. Sem esta leitura, um
-      // tablet chama o entregador do iFood e outro atribui o entregador da
-      // casa: duas motos no mesmo endereço, e a casa paga o frete do parceiro
-      // por uma entrega que a própria equipe levou.
-      this.prisma.channelDriverRequest.findFirst({
-        where: {
-          tenantId,
-          branchId,
-          deliveryOrderId: deliveryId,
-          status: { in: ['REQUESTED', 'ASSIGNED'] },
-        },
-        select: { status: true },
-      }),
-    ]);
-    if (!courier) throw new NotFoundException('Entregador não encontrado');
-    if (!courier.isActive || courier.status === CourierStatus.OFFLINE) {
-      throw new BadRequestException(
-        'Entregador precisa estar ativo e disponível',
-      );
-    }
-    if (partnerDriver) {
-      throw new ConflictException({
-        code: 'DELIVERY_PARTNER_DRIVER_LIVE',
-        message:
-          'Esta entrega já tem entregador do iFood em andamento. Cancele o entregador do parceiro antes de atribuir alguém da casa.',
-      });
-    }
-    if (delivery.status !== 'PENDING' && delivery.status !== 'ASSIGNED') {
-      throw new BadRequestException(
-        'Só dá para atribuir entregas pendentes/atribuídas',
-      );
-    }
-    // Mesma classe do despacho: atribuir tambem escreve status, e um update
-    // incondicional aqui traria de volta para `ASSIGNED` uma entrega que ja
-    // avancou. O WHERE repete o guard lido acima, agora sob a trava da linha.
-    const assigned = await this.prisma.deliveryOrder.updateMany({
-      where: {
-        id: deliveryId,
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const locked = await lockDeliveryForUpdate(
+        tx,
         tenantId,
         branchId,
-        status: { in: ['PENDING', 'ASSIGNED'] },
-      },
-      data: { status: 'ASSIGNED', courierId, assignedAt: new Date() },
-    });
-    if (assigned.count !== 1) {
-      throw new ConflictException(
-        'Esta entrega mudou de estado durante a atribuição. Recarregue a Central de Rotas.',
+        deliveryId,
       );
-    }
-    await this.audit.create({
-      tenantId,
-      branchId,
-      userId: actorId,
-      action: 'delivery.assigned',
-      entity: 'DeliveryOrder',
-      entityId: deliveryId,
-      metadata: { courierId },
+      if (!locked) throw new NotFoundException('Entrega não encontrada');
+
+      const delivery = await tx.deliveryOrder.findFirst({
+        where: { id: deliveryId, tenantId, branchId },
+        select: { status: true, courierId: true, version: true },
+      });
+      if (!delivery) throw new NotFoundException('Entrega não encontrada');
+      if (expectedVersion !== null && delivery.version !== expectedVersion) {
+        throw new PreconditionFailedException({
+          code: 'DELIVERY_VERSION_MISMATCH',
+          message: 'A entrega mudou. Recarregue antes de atribuir.',
+          currentVersion: delivery.version,
+        });
+      }
+      if (delivery.status === 'ASSIGNED') {
+        if (delivery.courierId === courierId) {
+          return { version: delivery.version, replayed: true } as const;
+        }
+        throw new ConflictException({
+          code: 'DELIVERY_REASSIGN_REQUIRED',
+          message:
+            'A entrega já tem outro entregador. Use a troca explícita, com motivo e a versão atual.',
+          currentVersion: delivery.version,
+          currentCourierId: delivery.courierId,
+        });
+      }
+      if (delivery.status !== 'PENDING') {
+        throw new BadRequestException(
+          'Só dá para atribuir uma entrega pendente',
+        );
+      }
+
+      const [courier, partnerDriver] = await Promise.all([
+        tx.courier.findFirst({
+          where: { id: courierId, tenantId, branchId },
+        }),
+        tx.channelDriverRequest.findFirst({
+          where: {
+            tenantId,
+            branchId,
+            deliveryOrderId: deliveryId,
+            status: { in: ['REQUESTED', 'ASSIGNED'] },
+          },
+          select: { status: true },
+        }),
+      ]);
+      if (!courier) throw new NotFoundException('Entregador não encontrado');
+      if (!courier.isActive || courier.status === CourierStatus.OFFLINE) {
+        throw new BadRequestException(
+          'Entregador precisa estar ativo e disponível',
+        );
+      }
+      if (partnerDriver) {
+        throw new ConflictException({
+          code: 'DELIVERY_PARTNER_DRIVER_LIVE',
+          message:
+            'Esta entrega já tem entregador do iFood em andamento. Cancele o entregador do parceiro antes de atribuir alguém da casa.',
+        });
+      }
+
+      const assigned = await tx.deliveryOrder.updateMany({
+        where: {
+          id: deliveryId,
+          tenantId,
+          branchId,
+          status: 'PENDING',
+          courierId: null,
+          version: delivery.version,
+        },
+        data: {
+          status: 'ASSIGNED',
+          courierId,
+          assignedAt: new Date(),
+          version: { increment: 1 },
+        },
+      });
+      if (assigned.count !== 1) {
+        throw new ConflictException({
+          code: 'DELIVERY_ASSIGN_RACE',
+          message:
+            'Outro entregador venceu esta atribuição. Recarregue a Central de Rotas.',
+        });
+      }
+      await this.audit.createWithin(tx, {
+        tenantId,
+        branchId,
+        userId: actorId,
+        action: 'delivery.assigned',
+        entity: 'DeliveryOrder',
+        entityId: deliveryId,
+        metadata: {
+          courierId,
+          previousVersion: delivery.version,
+          version: delivery.version + 1,
+        },
+      });
+      return { version: delivery.version + 1, replayed: false } as const;
     });
     // O aviso sai DEPOIS da otimizacao, que tambem escreve (`routeSeq`,
     // `etaMinutes`): avisar antes faria a outra tela buscar uma rota com a
@@ -1339,7 +1426,138 @@ export class DeliveryService {
       courierId,
     );
     this.announce(tenantId, branchId, deliveryId, 'assign');
-    return optimized;
+    return { ...optimized, ...outcome };
+  }
+
+  async reassign(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+    courierId: string,
+    rawReason: string,
+    actorId: string | undefined,
+    expectedVersion: number,
+  ) {
+    const reason = rawReason.trim();
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const locked = await lockDeliveryForUpdate(
+        tx,
+        tenantId,
+        branchId,
+        deliveryId,
+      );
+      if (!locked) throw new NotFoundException('Entrega não encontrada');
+      const delivery = await tx.deliveryOrder.findFirst({
+        where: { id: deliveryId, tenantId, branchId },
+        select: { status: true, courierId: true, version: true },
+      });
+      if (!delivery) throw new NotFoundException('Entrega não encontrada');
+      if (delivery.version !== expectedVersion) {
+        throw new PreconditionFailedException({
+          code: 'DELIVERY_VERSION_MISMATCH',
+          message: 'A entrega mudou. Recarregue antes de trocar o entregador.',
+          currentVersion: delivery.version,
+        });
+      }
+      if (delivery.status !== 'ASSIGNED' || !delivery.courierId) {
+        throw new ConflictException({
+          code: 'DELIVERY_REASSIGN_INVALID_STATE',
+          message: 'Somente uma entrega atribuída pode trocar de entregador.',
+          currentVersion: delivery.version,
+        });
+      }
+      if (delivery.courierId === courierId) {
+        return {
+          previousCourierId: delivery.courierId,
+          version: delivery.version,
+          replayed: true,
+        } as const;
+      }
+
+      const [courier, partnerDriver] = await Promise.all([
+        tx.courier.findFirst({
+          where: { id: courierId, tenantId, branchId },
+        }),
+        tx.channelDriverRequest.findFirst({
+          where: {
+            tenantId,
+            branchId,
+            deliveryOrderId: deliveryId,
+            status: { in: ['REQUESTED', 'ASSIGNED'] },
+          },
+          select: { id: true },
+        }),
+      ]);
+      if (!courier) throw new NotFoundException('Entregador não encontrado');
+      if (!courier.isActive || courier.status === CourierStatus.OFFLINE) {
+        throw new BadRequestException(
+          'Entregador precisa estar ativo e disponível',
+        );
+      }
+      if (partnerDriver) {
+        throw new ConflictException({
+          code: 'DELIVERY_PARTNER_DRIVER_LIVE',
+          message:
+            'Cancele o entregador do parceiro antes de trocar o entregador da casa.',
+        });
+      }
+
+      const changed = await tx.deliveryOrder.updateMany({
+        where: {
+          id: deliveryId,
+          tenantId,
+          branchId,
+          status: 'ASSIGNED',
+          courierId: delivery.courierId,
+          version: delivery.version,
+        },
+        data: {
+          courierId,
+          assignedAt: new Date(),
+          version: { increment: 1 },
+        },
+      });
+      if (changed.count !== 1) {
+        throw new ConflictException({
+          code: 'DELIVERY_REASSIGN_RACE',
+          message: 'A troca perdeu a disputa para outra alteração da entrega.',
+        });
+      }
+      await releaseCourierIfIdle(
+        tx,
+        tenantId,
+        branchId,
+        delivery.courierId,
+        deliveryId,
+      );
+      await this.audit.createWithin(tx, {
+        tenantId,
+        branchId,
+        userId: actorId,
+        action: 'delivery.reassigned',
+        entity: 'DeliveryOrder',
+        entityId: deliveryId,
+        metadata: {
+          fromCourierId: delivery.courierId,
+          toCourierId: courierId,
+          reason,
+          previousVersion: delivery.version,
+          version: delivery.version + 1,
+        },
+      });
+      return {
+        previousCourierId: delivery.courierId,
+        version: delivery.version + 1,
+        replayed: false,
+      } as const;
+    });
+
+    const [, optimized] = await Promise.all([
+      this.optimizeCourierRoute(tenantId, branchId, outcome.previousCourierId),
+      this.optimizeCourierRoute(tenantId, branchId, courierId),
+    ]);
+    this.announce(tenantId, branchId, deliveryId, 'reassign');
+    return { ...optimized, ...outcome };
   }
 
   async dispatch(
@@ -1450,7 +1668,12 @@ export class DeliveryService {
     // duplicado que aquele claim existe para fechar.
     const dispatched = await this.prisma.deliveryOrder.updateMany({
       where: { id: deliveryId, tenantId, branchId, status: 'ASSIGNED' },
-      data: { status: 'DISPATCHED', dispatchedAt: new Date(), ...routeData },
+      data: {
+        status: 'DISPATCHED',
+        dispatchedAt: new Date(),
+        version: { increment: 1 },
+        ...routeData,
+      },
     });
     if (dispatched.count !== 1) {
       throw new ConflictException(
@@ -1593,27 +1816,34 @@ export class DeliveryService {
   ): Promise<DeliverySettlementResult> {
     const actorId = actor.sub;
     const now = new Date();
+    // A leitura externa descobre a conta; ela nunca autoriza a baixa. Dentro
+    // da transacao as duas linhas sao travadas e relidas na ordem global.
+    const preflight = await this.prisma.deliveryOrder.findFirst({
+      where: { id: deliveryId, tenantId, branchId },
+      select: { order: { select: { bill: { select: { id: true } } } } },
+    });
+    if (!preflight) throw new NotFoundException('Entrega não encontrada');
+    const preflightBillId = preflight.order?.bill?.id;
+    if (!preflightBillId) {
+      throw new BadRequestException('A entrega não possui uma conta vinculada');
+    }
+
     const settlement = await this.prisma.$transaction(async (tx) => {
-      // 1. CLAIM ATÔMICO — primeira escrita da transação. `DISPATCHED` no WHERE
-      // é o que some para quem chega depois: o perdedor espera a trava da
-      // linha, relê a linha já baixada e afeta 0 linhas.
-      const claimed = await tx.deliveryOrder.updateMany({
-        where: { id: deliveryId, tenantId, branchId, status: 'DISPATCHED' },
-        data: {
-          status: 'DELIVERED',
-          arrivedAt: now,
-          deliveredAt: now,
-          settledAt: now,
-        },
-      });
-      if (claimed.count !== 1) {
-        await this.rejectLostSettlementClaim(
-          tx,
-          tenantId,
-          branchId,
-          deliveryId,
-        );
-      }
+      const lockedBill = await lockBillForUpdate(
+        tx,
+        tenantId,
+        branchId,
+        preflightBillId,
+      );
+      if (!lockedBill) throw new NotFoundException('Conta não encontrada');
+      const lockedDelivery = await lockDeliveryForUpdate(
+        tx,
+        tenantId,
+        branchId,
+        deliveryId,
+      );
+      if (!lockedDelivery)
+        throw new NotFoundException('Entrega não encontrada');
 
       const delivery = await tx.deliveryOrder.findFirstOrThrow({
         where: { id: deliveryId, tenantId, branchId },
@@ -1625,12 +1855,36 @@ export class DeliveryService {
           'A entrega não possui uma conta vinculada',
         );
       }
+      if (billRef.id !== preflightBillId) {
+        throw new ConflictException({
+          code: 'DELIVERY_BILL_CHANGED',
+          message: 'A conta da entrega mudou. Recarregue antes de baixar.',
+        });
+      }
 
-      // 2. O DINHEIRO É RELIDO AQUI DENTRO, sob a trava da conta. O saldo lido
-      // antes de abrir a transação pode ser de uma conta que outro caixa
-      // acabou de receber — cobrar o cliente duas vezes na porta é pior do que
-      // recusar a baixa.
-      await lockBillForUpdate(tx, tenantId, branchId, billRef.id);
+      // O CAS continua sendo a prova de um vencedor, mesmo com as linhas
+      // travadas: qualquer caminho novo que ignore o lock ainda perde no WHERE.
+      const claimed = await tx.deliveryOrder.updateMany({
+        where: { id: deliveryId, tenantId, branchId, status: 'DISPATCHED' },
+        data: {
+          status: 'DELIVERED',
+          arrivedAt: now,
+          deliveredAt: now,
+          settledAt: now,
+          version: { increment: 1 },
+        },
+      });
+      if (claimed.count !== 1) {
+        await this.rejectLostSettlementClaim(
+          tx,
+          tenantId,
+          branchId,
+          deliveryId,
+        );
+      }
+
+      // O DINHEIRO É RELIDO AQUI DENTRO, sob a trava da conta adquirida antes
+      // da entrega. Cancelamento e pagamento seguem a mesma ordem.
       const bill = await tx.bill.findFirstOrThrow({
         where: { id: billRef.id, tenantId, branchId },
         select: { id: true, status: true, totalCents: true, paidCents: true },
@@ -1872,60 +2126,87 @@ export class DeliveryService {
     input: ConfirmCourierReturnDto,
     actorId?: string,
   ) {
-    const delivery = await this.find(tenantId, branchId, deliveryId);
-    if (delivery.status !== 'DELIVERED' || !delivery.settledAt) {
-      throw new BadRequestException(
-        'A entrega precisa estar recebida e baixada antes do retorno',
-      );
-    }
-    if (delivery.returnedAt)
-      throw new BadRequestException(
-        'O retorno desta entrega já foi confirmado',
-      );
-
-    const returnMeters =
-      input.actualReturnMeters ??
-      delivery.returnDistanceMeters ??
-      delivery.distanceMeters ??
-      0;
-    const totalTravelMeters = (delivery.distanceMeters ?? 0) + returnMeters;
     const returnedAt = new Date();
-    await this.prisma.deliveryOrder.update({
-      where: { id: deliveryId },
-      data: {
-        returnedAt,
-        returnDistanceMeters: returnMeters,
-        totalTravelMeters,
-      },
-    });
-
-    if (delivery.courierId) {
-      // A MESMA regra do cancelamento e da desatribuicao, escrita uma vez so:
-      // so volta a `AVAILABLE` quem nao tem outra entrega ativa nem retorno
-      // pendente. Duas copias divergiriam na primeira mudanca, e a divergencia
-      // apareceria como entregador "disponivel" com entrega na mao.
-      await releaseCourierIfIdle(
-        this.prisma,
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const locked = await lockDeliveryForUpdate(
+        tx,
         tenantId,
         branchId,
-        delivery.courierId,
         deliveryId,
       );
-    }
+      if (!locked) throw new NotFoundException('Entrega não encontrada');
+      const delivery = await tx.deliveryOrder.findFirst({
+        where: { id: deliveryId, tenantId, branchId },
+      });
+      if (!delivery) throw new NotFoundException('Entrega não encontrada');
+      if (delivery.status !== 'DELIVERED' || !delivery.settledAt) {
+        throw new BadRequestException(
+          'A entrega precisa estar recebida e baixada antes do retorno',
+        );
+      }
+      if (delivery.returnedAt) {
+        throw new ConflictException({
+          code: 'DELIVERY_RETURN_ALREADY_CONFIRMED',
+          message: 'O retorno desta entrega já foi confirmado',
+          returnedAt: delivery.returnedAt.toISOString(),
+        });
+      }
 
-    await this.audit.create({
-      tenantId,
-      branchId,
-      userId: actorId,
-      action: 'delivery.courier_returned',
-      entity: 'DeliveryOrder',
-      entityId: deliveryId,
-      metadata: {
-        courierId: delivery.courierId,
-        returnMeters,
-        totalTravelMeters,
-        note: input.note?.trim() || null,
-      },
+      const returnMeters =
+        input.actualReturnMeters ??
+        delivery.returnDistanceMeters ??
+        delivery.distanceMeters ??
+        0;
+      const totalTravelMeters = (delivery.distanceMeters ?? 0) + returnMeters;
+      const returned = await tx.deliveryOrder.updateMany({
+        where: {
+          id: deliveryId,
+          tenantId,
+          branchId,
+          status: 'DELIVERED',
+          settledAt: { not: null },
+          returnedAt: null,
+          version: delivery.version,
+        },
+        data: {
+          returnedAt,
+          returnDistanceMeters: returnMeters,
+          totalTravelMeters,
+          version: { increment: 1 },
+        },
+      });
+      if (returned.count !== 1) {
+        throw new ConflictException({
+          code: 'DELIVERY_RETURN_RACE',
+          message: 'Outro operador já confirmou o retorno desta entrega.',
+        });
+      }
+      if (delivery.courierId) {
+        await releaseCourierIfIdle(
+          tx,
+          tenantId,
+          branchId,
+          delivery.courierId,
+          deliveryId,
+        );
+      }
+      await this.audit.createWithin(tx, {
+        tenantId,
+        branchId,
+        userId: actorId,
+        action: 'delivery.courier_returned',
+        entity: 'DeliveryOrder',
+        entityId: deliveryId,
+        metadata: {
+          courierId: delivery.courierId,
+          returnMeters,
+          totalTravelMeters,
+          note: input.note?.trim() || null,
+          previousVersion: delivery.version,
+          version: delivery.version + 1,
+        },
+      });
+      return { returnMeters, totalTravelMeters };
     });
     // O retorno e a transicao que LIBERA o entregador. Sem o aviso, a outra
     // tela continuava mostrando a moto na rua e o proximo pedido ia para
@@ -1934,8 +2215,8 @@ export class DeliveryService {
     return {
       ok: true,
       returnedAt: returnedAt.toISOString(),
-      returnMeters,
-      totalTravelMeters,
+      returnMeters: outcome.returnMeters,
+      totalTravelMeters: outcome.totalTravelMeters,
     };
   }
 
@@ -1972,13 +2253,79 @@ export class DeliveryService {
     actorId?: string,
   ) {
     const reason = input.reason.trim();
-    const [delivery, partnerDriver] = await Promise.all([
-      this.find(tenantId, branchId, deliveryId),
-      // Mesma exclusao mutua da atribuicao: com entregador do parceiro a
-      // caminho, cancelar so a corrida da casa deixaria uma moto contratada
-      // indo para um endereco que a loja acabou de desistir de atender — e a
-      // casa pagando por ela.
-      this.prisma.channelDriverRequest.findFirst({
+    // Esta leitura so descobre qual Bill deve ser a primeira trava. A decisao
+    // inteira e refeita dentro da transacao, depois de Bill -> Delivery.
+    const preflight = await this.prisma.deliveryOrder.findFirst({
+      where: { id: deliveryId, tenantId, branchId },
+      select: { order: { select: { bill: { select: { id: true } } } } },
+    });
+    if (!preflight) throw new NotFoundException('Entrega não encontrada');
+    const preflightBillId = preflight.order?.bill?.id ?? null;
+    const requestedAt = new Date();
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      if (preflightBillId) {
+        const lockedBill = await lockBillForUpdate(
+          tx,
+          tenantId,
+          branchId,
+          preflightBillId,
+        );
+        if (!lockedBill) throw new NotFoundException('Conta não encontrada');
+      }
+      const lockedDelivery = await lockDeliveryForUpdate(
+        tx,
+        tenantId,
+        branchId,
+        deliveryId,
+      );
+      if (!lockedDelivery)
+        throw new NotFoundException('Entrega não encontrada');
+
+      const delivery = await tx.deliveryOrder.findFirst({
+        where: { id: deliveryId, tenantId, branchId },
+        include: { order: { select: { bill: { select: { id: true } } } } },
+      });
+      if (!delivery) throw new NotFoundException('Entrega não encontrada');
+      const currentBillId = delivery.order?.bill?.id ?? null;
+      if (currentBillId !== preflightBillId) {
+        throw new ConflictException({
+          code: 'DELIVERY_BILL_CHANGED',
+          message: 'A conta da entrega mudou. Tente o cancelamento novamente.',
+        });
+      }
+
+      const bill = currentBillId
+        ? await tx.bill.findFirst({
+            where: { id: currentBillId, tenantId, branchId },
+            select: {
+              id: true,
+              status: true,
+              paidCents: true,
+              totalCents: true,
+            },
+          })
+        : null;
+      if (currentBillId && !bill) {
+        throw new NotFoundException('Conta não encontrada');
+      }
+      if (delivery.status === 'CANCELLED') {
+        return {
+          replayed: true,
+          cancelledAt: delivery.cancelledAt,
+          courierReleased: false,
+          bill,
+          refundIntentId: null as string | null,
+        };
+      }
+      if (delivery.settledAt || delivery.status === 'DELIVERED') {
+        throw new ConflictException({
+          code: 'DELIVERY_ALREADY_SETTLED',
+          message:
+            'Esta entrega já foi baixada. Devolver o dinheiro é estorno da conta, no caixa — cancelar aqui não desfaria o recebimento.',
+        });
+      }
+      const partnerDriver = await tx.channelDriverRequest.findFirst({
         where: {
           tenantId,
           branchId,
@@ -1986,62 +2333,35 @@ export class DeliveryService {
           status: { in: ['REQUESTED', 'ASSIGNED'] },
         },
         select: { status: true },
-      }),
-    ]);
-
-    if (delivery.status === 'CANCELLED') {
-      // Segundo clique (ou segundo tablet): a transicao ja aconteceu uma vez.
-      // Recusar aqui obrigaria o operador a recarregar para descobrir que deu
-      // certo.
-      return {
-        ok: true as const,
-        deliveryId,
-        cancelledAt: delivery.cancelledAt?.toISOString() ?? null,
-        courierReleased: false,
-        billStillOpen: null as boolean | null,
-      };
-    }
-    if (delivery.settledAt || delivery.status === 'DELIVERED') {
-      throw new ConflictException({
-        code: 'DELIVERY_ALREADY_SETTLED',
-        message:
-          'Esta entrega já foi baixada. Devolver o dinheiro é estorno da conta, no caixa — cancelar aqui não desfaria o recebimento.',
       });
-    }
-    if (partnerDriver) {
-      throw new ConflictException({
-        code: 'DELIVERY_PARTNER_DRIVER_LIVE',
-        message:
-          'Esta entrega tem entregador do iFood em andamento. Cancele o entregador do parceiro antes de cancelar a entrega.',
-      });
-    }
+      if (partnerDriver) {
+        throw new ConflictException({
+          code: 'DELIVERY_PARTNER_DRIVER_LIVE',
+          message:
+            'Esta entrega tem entregador do iFood em andamento. Cancele o entregador do parceiro antes de cancelar a entrega.',
+        });
+      }
 
-    /*
-     * O DINHEIRO QUE JA ENTROU MANDA NA DECISAO.
-     *
-     * `paidCents > 0` numa conta que ainda nao foi estornada significa que o
-     * cliente pagou (PIX antecipado do link publico, pagamento no caixa antes
-     * da saida). Sem esta porta, "cancelar" seria a forma mais rapida de fazer
-     * um pagamento perder o dono.
-     */
-    const bill = delivery.orderId
-      ? await this.prisma.bill.findFirst({
-          where: { tenantId, branchId, orderId: delivery.orderId },
-          select: { id: true, status: true, paidCents: true, totalCents: true },
-        })
-      : null;
-    if (bill && bill.paidCents > 0) {
-      throw new ConflictException({
-        code: 'DELIVERY_CANCEL_REQUIRES_REFUND',
-        message:
-          'Esta entrega já tem pagamento registrado. Estorne o pagamento na conta (caixa) antes de cancelar — a entrega volta com a mercadoria, o dinheiro volta pelo caixa.',
-        billId: bill.id,
-        paidCents: bill.paidCents,
-      });
-    }
+      let refundIntentId: string | null = null;
+      if (bill && this.refunds) {
+        const intent = await this.refunds.createForPaidDeliveryWithin(tx, {
+          tenantId,
+          branchId,
+          billId: bill.id,
+          deliveryOrderId: deliveryId,
+          paidCents: bill.paidCents,
+          reason,
+          createdBy: actorId ?? 'system',
+        });
+        refundIntentId = intent?.id ?? null;
+      } else if (bill && bill.paidCents > 0) {
+        throw new ServiceUnavailableException({
+          code: 'REFUND_SAGA_UNAVAILABLE',
+          message:
+            'O cancelamento pago está bloqueado até o journal de estorno estar disponível.',
+        });
+      }
 
-    const cancelledAt = new Date();
-    const outcome = await this.prisma.$transaction(async (tx) => {
       const applied = await applyDeliveryCancellation(tx, {
         tenantId,
         branchId,
@@ -2049,41 +2369,51 @@ export class DeliveryService {
         courierId: delivery.courierId,
         reason,
         cancelledById: actorId ?? null,
-        cancelledAt,
+        cancelledAt: requestedAt,
       });
       if (!applied.cancelled) {
-        throw new ConflictException(
-          'Esta entrega mudou de estado durante o cancelamento. Recarregue a Central de Rotas.',
-        );
+        throw new ConflictException({
+          code: 'DELIVERY_CANCEL_RACE',
+          message:
+            'Esta entrega mudou de estado durante o cancelamento. Recarregue a Central de Rotas.',
+        });
       }
-      return applied;
+      await this.audit.createWithin(tx, {
+        tenantId,
+        branchId,
+        userId: actorId,
+        action: 'delivery.cancelled',
+        entity: 'DeliveryOrder',
+        entityId: deliveryId,
+        metadata: {
+          reason,
+          previousStatus: delivery.status,
+          courierId: delivery.courierId,
+          courierReleased: applied.courierReleased,
+          billId: bill?.id ?? null,
+          refundIntentId,
+        },
+      });
+      return {
+        replayed: false,
+        cancelledAt: requestedAt,
+        courierReleased: applied.courierReleased,
+        bill,
+        refundIntentId,
+      };
     });
-
-    await this.audit.create({
-      tenantId,
-      branchId,
-      userId: actorId,
-      action: 'delivery.cancelled',
-      entity: 'DeliveryOrder',
-      entityId: deliveryId,
-      metadata: {
-        reason,
-        previousStatus: delivery.status,
-        courierId: delivery.courierId,
-        courierReleased: outcome.courierReleased,
-        billId: bill?.id ?? null,
-      },
-    });
-    this.announce(tenantId, branchId, deliveryId, 'cancel');
+    if (!outcome.replayed) {
+      this.announce(tenantId, branchId, deliveryId, 'cancel');
+    }
     return {
       ok: true as const,
       deliveryId,
-      cancelledAt: cancelledAt.toISOString(),
+      cancelledAt: outcome.cancelledAt?.toISOString() ?? null,
       courierReleased: outcome.courierReleased,
-      // A conta segue viva: a venda pode ser refeita, transferida ou cancelada
-      // em Pedidos. A tela precisa dizer isso, senao o operador cancela a
-      // corrida e o pedido fica aberto no caixa ate o fechamento do turno.
-      billStillOpen: bill ? bill.status !== BillStatus.CLOSED : null,
+      billStillOpen: outcome.bill
+        ? outcome.bill.status !== BillStatus.CLOSED
+        : null,
+      refundIntentId: outcome.refundIntentId,
     };
   }
 
@@ -2132,6 +2462,7 @@ export class DeliveryService {
           assignedAt: null,
           dispatchedAt: null,
           routeSeq: null,
+          version: { increment: 1 },
         },
       });
       if (released.count !== 1) {
@@ -2798,7 +3129,13 @@ export class DeliveryService {
     branchId: string,
     deliveryId: string,
     transition:
-      'assign' | 'unassign' | 'dispatch' | 'settle' | 'return' | 'cancel',
+      | 'assign'
+      | 'reassign'
+      | 'unassign'
+      | 'dispatch'
+      | 'settle'
+      | 'return'
+      | 'cancel',
   ) {
     try {
       this.realtime.emitToBranch(tenantId, branchId, 'delivery.updated', {
@@ -2884,10 +3221,24 @@ function thinGeometry(
   return result;
 }
 
-function startOfDay(now: Date): Date {
-  const d = new Date(now);
-  d.setHours(0, 0, 0, 0);
-  return d;
+function courierRangeBoundary(
+  value: string,
+  boundary: 'start' | 'end',
+  timeZone: string,
+): Date {
+  try {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const day = resolveBranchDateRange({ from: value, timeZone });
+      return boundary === 'start'
+        ? day.startAt
+        : new Date(day.endExclusiveAt.getTime() - 1);
+    }
+    return parseExplicitInstant(value);
+  } catch {
+    throw new BadRequestException(
+      'Período inválido; use uma data local ou um instante com offset explícito.',
+    );
+  }
 }
 
 /** Uma forma de pagamento da baixa, ja conferida contra o saldo. */
@@ -3081,13 +3432,6 @@ function deliveryDeadline(delivery: {
     };
   }
   return { at: null, source: null };
-}
-
-function formatDeliveryMoney(cents: number): string {
-  return (cents / 100).toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  });
 }
 
 function emptyIntel() {

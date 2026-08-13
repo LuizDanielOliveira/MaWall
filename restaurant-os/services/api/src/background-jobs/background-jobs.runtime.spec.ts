@@ -75,7 +75,11 @@ describe('background jobs runtime', () => {
   });
 
   it('preserva timers apenas como fallback local', () => {
-    const input = config({ NODE_ENV: 'development' });
+    const input = config({
+      NODE_ENV: 'development',
+      AI_MODE: 'read-only',
+      AI_PROVIDER: 'openai',
+    });
     const runtime = resolveBackgroundJobsRuntime(input);
 
     expect(runtime).toMatchObject({
@@ -185,21 +189,23 @@ describe('background jobs runtime', () => {
     expect(shouldScheduleAlertsEngine(input)).toBe(false);
   });
 
-  it('delega ciclos analiticos da Sinapse para a fila em producao', () => {
+  it('nao agenda ciclos da Sinapse no beta de producao mesmo com opt-ins crus', () => {
     const input = config({
       NODE_ENV: 'production',
       REDIS_URL: 'redis://redis:6379',
       PATTERN_MONITOR_ENABLED: 'true',
       OUTCOME_MONITOR_ENABLED: 'true',
       CONSOLIDATION_MONITOR_ENABLED: 'true',
+      AI_MODE: 'autonomous',
+      AI_PROVIDER: 'openai',
     });
 
     expect(shouldRunPatternMonitor(input)).toBe(false);
     expect(shouldRunOutcomeMonitor(input)).toBe(false);
     expect(shouldRunConsolidationMonitor(input)).toBe(false);
-    expect(shouldSchedulePatternMonitor(input)).toBe(true);
-    expect(shouldScheduleOutcomeMonitor(input)).toBe(true);
-    expect(shouldScheduleConsolidationMonitor(input)).toBe(true);
+    expect(shouldSchedulePatternMonitor(input)).toBe(false);
+    expect(shouldScheduleOutcomeMonitor(input)).toBe(false);
+    expect(shouldScheduleConsolidationMonitor(input)).toBe(false);
   });
 
   it('nao transforma auto em rollout implicito da Sinapse na fila', () => {
@@ -225,15 +231,22 @@ describe('background jobs runtime', () => {
     expect(shouldScheduleInitiativeMonitor(config(base))).toBe(false);
     expect(
       shouldScheduleInitiativeMonitor(
-        config({ ...base, INITIATIVE_ROLLOUT_ENABLED: 'true' }),
+        config({
+          ...base,
+          INITIATIVE_ROLLOUT_ENABLED: 'true',
+          AI_MODE: 'autonomous',
+          AI_PROVIDER: 'openai',
+        }),
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       shouldRunInitiativeMonitor(
         config({
           NODE_ENV: 'development',
           INITIATIVE_MONITOR_ENABLED: 'true',
           INITIATIVE_ROLLOUT_ENABLED: 'true',
+          AI_MODE: 'autonomous',
+          AI_PROVIDER: 'openai',
         }),
       ),
     ).toBe(true);

@@ -26,6 +26,7 @@ describe('DeliveryController permissions', () => {
     ['create', 'delivery.create'],
     ['routeOptions', 'delivery.dispatch'],
     ['assign', 'delivery.assign'],
+    ['reassign', 'delivery.assign'],
     // Tirar o entregador e a mesma autoridade de atribuir: quem pode decidir
     // quem leva pode decidir que essa pessoa nao leva mais.
     ['unassign', 'delivery.assign'],
@@ -46,7 +47,12 @@ describe('DeliveryController permissions', () => {
   it('does not grant delivery commands through generic order/report permissions', () => {
     const forbiddenAliases = new Set(['order.create', 'report.view']);
     const methods = Object.getOwnPropertyNames(DeliveryController.prototype)
-      .filter((name) => name !== 'constructor' && name !== 'branch')
+      .filter(
+        (name) =>
+          name !== 'constructor' &&
+          name !== 'branch' &&
+          name !== 'deliveryVersion',
+      )
       .map((name) => name as keyof DeliveryController);
 
     for (const method of methods) {

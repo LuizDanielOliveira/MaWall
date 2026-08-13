@@ -1,5 +1,4 @@
-export type KernelJournalStatus =
-  'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'FAILED_RETRYABLE';
+export type KernelJournalStatus = 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
 
 export type KernelJournalSnapshot = {
   status: KernelJournalStatus;
@@ -26,11 +25,13 @@ export function decideKernelJournal(
   now: Date,
 ): KernelJournalDecision {
   if (!snapshot) return { action: 'EXECUTE_NEW' };
-  // FAILED pertence ao journal legado: seu efeito pode ter confirmado antes da
-  // falha de resposta e nao existe fencing suficiente para decidir pelo hash.
-  // Portanto ele nunca e reexecutado, mesmo quando a versao do fingerprint e
-  // ausente ou diferente.
-  if (snapshot.status === 'FAILED') return { action: 'OUTCOME_UNKNOWN' };
+  // FAILED sem versao pertence ao journal legado: seu efeito pode ter
+  // confirmado antes da falha de resposta e nao existe fencing suficiente.
+  // O kernel novo reutiliza o mesmo valor do enum para manter compatibilidade
+  // N-1, mas sempre grava fingerprintVersion e pode entao retomar com fencing.
+  if (snapshot.status === 'FAILED' && snapshot.fingerprintVersion === null) {
+    return { action: 'OUTCOME_UNKNOWN' };
+  }
   if (
     snapshot.requestHash !== expected.requestHash ||
     snapshot.fingerprintVersion !== expected.fingerprintVersion
@@ -38,7 +39,7 @@ export function decideKernelJournal(
     return { action: 'CONFLICT_FINGERPRINT' };
   }
   if (snapshot.status === 'COMPLETED') return { action: 'REPLAY' };
-  if (snapshot.status === 'FAILED_RETRYABLE') {
+  if (snapshot.status === 'FAILED') {
     return { action: 'EXECUTE_RECLAIM' };
   }
 

@@ -12,6 +12,11 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import type { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import type { CompleteDeliveryDto } from './delivery.dto';
 import { DeliveryService } from './delivery.service';
 
@@ -35,7 +40,13 @@ describe('DeliveryService settlement concurrency', () => {
   let prismaA: PrismaService;
   let prismaB: PrismaService;
   let prismaControl: PrismaService;
-  const tenantIds = new Set<string>();
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -48,9 +59,9 @@ describe('DeliveryService settlement concurrency', () => {
       throw new Error('Disposable test database context is required');
     }
     const config = configService(databaseUrl);
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
-    prismaControl = new PrismaService(config);
+    prismaA = harness.createPrisma(config);
+    prismaB = harness.createPrisma(config);
+    prismaControl = harness.createPrisma(config);
     await Promise.all([
       prismaA.onModuleInit(),
       prismaB.onModuleInit(),
@@ -58,19 +69,29 @@ describe('DeliveryService settlement concurrency', () => {
     ]);
   });
 
-  afterEach(async () => {
-    if (tenantIds.size === 0) return;
-    const tenantId = { in: [...tenantIds] };
-    // O razao financeiro nao e destrutivel por efeito colateral: recebimento
-    // -> conta, recebimento -> chave e caixa -> filial sao RESTRICT. A limpeza
-    // desce a arvore na mao; contar com o cascade do tenant quebra na FK.
-    await prismaControl.externalPaymentRecord.deleteMany({
-      where: { tenantId },
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prismaControl, {
+      data: {
+        id: tenantId,
+        name: 'Delivery settlement tenant',
+        slug: `delivery-settlement-${randomUUID()}`,
+      },
     });
-    await prismaControl.cashRegister.deleteMany({ where: { tenantId } });
-    await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
-    await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
-    tenantIds.clear();
+  });
+
+  afterEach(async () => {
+    await tenantFixture.runInTenant(async () => {
+      // O razao financeiro nao e destrutivel por efeito colateral: recebimento
+      // -> conta, recebimento -> chave e caixa -> filial sao RESTRICT. A limpeza
+      // desce a arvore na mao; contar com o cascade do tenant quebra na FK.
+      await prismaControl.externalPaymentRecord.deleteMany({
+        where: { tenantId },
+      });
+      await prismaControl.cashRegister.deleteMany({ where: { tenantId } });
+      await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
+      await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
+    });
   });
 
   afterAll(async () => {
@@ -81,109 +102,118 @@ describe('DeliveryService settlement concurrency', () => {
     ]);
   });
 
-  it('duas baixas concorrentes gravam UM recebimento e o perdedor conflita', async () => {
-    const fixture = await seedDispatchedDelivery(prismaControl, 0);
-    tenantIds.add(fixture.tenantId);
-    const gate = createGate();
-    const winner = buildService(
-      gatedPrisma(prismaA, gate, 'externalPaymentRecord', 'create'),
-    );
-    const loser = buildService(prismaB);
-    const input: CompleteDeliveryDto = {
-      paymentMethod: PaymentMethod.PIX_EXTERNAL,
-    };
+  ti(
+    'duas baixas concorrentes gravam UM recebimento e o perdedor conflita',
+    async () => {
+      const fixture = await seedDispatchedDelivery(prismaControl, tenantId, 0);
+      const gate = createGate();
+      const winner = buildService(
+        gatedPrisma(prismaA, gate, 'externalPaymentRecord', 'create'),
+      );
+      const loser = buildService(prismaB);
+      const input: CompleteDeliveryDto = {
+        paymentMethod: PaymentMethod.PIX_EXTERNAL,
+      };
 
-    // A entra na transacao e congela um instante antes de gravar o dinheiro.
-    const sideA = swallow(
-      winner.settle(fixture, input, 'operador-a', `settle-a-${randomUUID()}`),
-    );
-    await gate.hit;
+      // A entra na transacao e congela um instante antes de gravar o dinheiro.
+      const sideA = swallow(
+        winner.settle(fixture, input, 'operador-a', `settle-a-${randomUUID()}`),
+      );
+      await gate.hit;
 
-    // B e o segundo clique: outra tela, outra chave de idempotencia.
-    const sideB = swallow(
-      loser.settle(fixture, input, 'operador-b', `settle-b-${randomUUID()}`),
-    );
-    await settledWithin(sideB, 800);
-    gate.release();
-    const outcomeA = await sideA;
-    const outcomeB = await sideB;
+      // B e o segundo clique: outra tela, outra chave de idempotencia.
+      const sideB = swallow(
+        loser.settle(fixture, input, 'operador-b', `settle-b-${randomUUID()}`),
+      );
+      await settledWithin(sideB, 800);
+      gate.release();
+      const outcomeA = await sideA;
+      const outcomeB = await sideB;
 
-    const payments = await prismaControl.externalPaymentRecord.findMany({
-      where: { tenantId: fixture.tenantId, branchId: fixture.branchId },
-      select: { id: true, amountCents: true, cashRegisterId: true },
-    });
-    expect(payments).toHaveLength(1);
-    expect(payments[0].amountCents).toBe(TOTAL_CENTS);
-    expect(payments[0].cashRegisterId).toBe(fixture.cashRegisterId);
+      const payments = await prismaControl.externalPaymentRecord.findMany({
+        where: { tenantId: fixture.tenantId, branchId: fixture.branchId },
+        select: { id: true, amountCents: true, cashRegisterId: true },
+      });
+      expect(payments).toHaveLength(1);
+      expect(payments[0].amountCents).toBe(TOTAL_CENTS);
+      expect(payments[0].cashRegisterId).toBe(fixture.cashRegisterId);
 
-    // O razao do caixa e onde a duplicata vira quebra.
-    const registerTotal = await prismaControl.externalPaymentRecord.aggregate({
-      where: { cashRegisterId: fixture.cashRegisterId },
-      _sum: { amountCents: true },
-    });
-    expect(registerTotal._sum.amountCents).toBe(TOTAL_CENTS);
+      // O razao do caixa e onde a duplicata vira quebra.
+      const registerTotal = await prismaControl.externalPaymentRecord.aggregate(
+        {
+          where: { cashRegisterId: fixture.cashRegisterId },
+          _sum: { amountCents: true },
+        },
+      );
+      expect(registerTotal._sum.amountCents).toBe(TOTAL_CENTS);
 
-    expectNoFailure(outcomeA);
-    expectConflict(outcomeB);
-    expect(loser.audit.create).not.toHaveBeenCalled();
+      expectNoFailure(outcomeA);
+      expectConflict(outcomeB);
+      expect(loser.audit.create).not.toHaveBeenCalled();
 
-    const delivery = await prismaControl.deliveryOrder.findFirstOrThrow({
-      where: { id: fixture.deliveryId },
-    });
-    expect(delivery.status).toBe('DELIVERED');
-    expect(delivery.paymentStatus).toBe('PAID_AT_DOOR');
-    expect(delivery.settlementPaymentId).toBe(payments[0].id);
-    expect(delivery.amountReceivedCents).toBe(TOTAL_CENTS);
+      const delivery = await prismaControl.deliveryOrder.findFirstOrThrow({
+        where: { id: fixture.deliveryId },
+      });
+      expect(delivery.status).toBe('DELIVERED');
+      expect(delivery.paymentStatus).toBe('PAID_AT_DOOR');
+      expect(delivery.settlementPaymentId).toBe(payments[0].id);
+      expect(delivery.amountReceivedCents).toBe(TOTAL_CENTS);
 
-    const bill = await prismaControl.bill.findFirstOrThrow({
-      where: { id: fixture.billId },
-    });
-    expect(bill.paidCents).toBe(TOTAL_CENTS);
-    expect(bill.status).toBe('CLOSED');
-  });
+      const bill = await prismaControl.bill.findFirstOrThrow({
+        where: { id: fixture.billId },
+      });
+      expect(bill.paidCents).toBe(TOTAL_CENTS);
+      expect(bill.status).toBe('CLOSED');
+    },
+  );
 
-  it('entrega ja paga fecha a conta uma vez e o perdedor conflita sem efeito', async () => {
-    const fixture = await seedDispatchedDelivery(prismaControl, TOTAL_CENTS);
-    tenantIds.add(fixture.tenantId);
-    const gate = createGate();
-    const winner = buildService(gatedPrisma(prismaA, gate, 'bill', 'update'));
-    const loser = buildService(prismaB);
+  ti(
+    'entrega ja paga fecha a conta uma vez e o perdedor conflita sem efeito',
+    async () => {
+      const fixture = await seedDispatchedDelivery(
+        prismaControl,
+        tenantId,
+        TOTAL_CENTS,
+      );
+      const gate = createGate();
+      const winner = buildService(gatedPrisma(prismaA, gate, 'bill', 'update'));
+      const loser = buildService(prismaB);
 
-    const sideA = swallow(
-      winner.settle(fixture, {}, 'operador-a', `prepaid-a-${randomUUID()}`),
-    );
-    await gate.hit;
+      const sideA = swallow(
+        winner.settle(fixture, {}, 'operador-a', `prepaid-a-${randomUUID()}`),
+      );
+      await gate.hit;
 
-    const sideB = swallow(
-      loser.settle(fixture, {}, 'operador-b', `prepaid-b-${randomUUID()}`),
-    );
-    await settledWithin(sideB, 800);
-    gate.release();
-    const outcomeA = await sideA;
-    const outcomeB = await sideB;
+      const sideB = swallow(
+        loser.settle(fixture, {}, 'operador-b', `prepaid-b-${randomUUID()}`),
+      );
+      await settledWithin(sideB, 800);
+      gate.release();
+      const outcomeA = await sideA;
+      const outcomeB = await sideB;
 
-    // Entrega pre-paga nao cria recebimento nenhum: o dinheiro ja entrou.
-    await expect(
-      prismaControl.externalPaymentRecord.count({
-        where: { tenantId: fixture.tenantId },
-      }),
-    ).resolves.toBe(0);
+      // Entrega pre-paga nao cria recebimento nenhum: o dinheiro ja entrou.
+      await expect(
+        prismaControl.externalPaymentRecord.count({
+          where: { tenantId: fixture.tenantId },
+        }),
+      ).resolves.toBe(0);
 
-    expectNoFailure(outcomeA);
-    expectConflict(outcomeB);
-    expect(winner.audit.create).toHaveBeenCalledTimes(1);
-    expect(loser.audit.create).not.toHaveBeenCalled();
+      expectNoFailure(outcomeA);
+      expectConflict(outcomeB);
+      expect(winner.audit.create).toHaveBeenCalledTimes(1);
+      expect(loser.audit.create).not.toHaveBeenCalled();
 
-    const delivery = await prismaControl.deliveryOrder.findFirstOrThrow({
-      where: { id: fixture.deliveryId },
-    });
-    expect(delivery.paymentStatus).toBe('PREPAID');
-    expect(delivery.settlementPaymentId).toBeNull();
-  });
+      const delivery = await prismaControl.deliveryOrder.findFirstOrThrow({
+        where: { id: fixture.deliveryId },
+      });
+      expect(delivery.paymentStatus).toBe('PREPAID');
+      expect(delivery.settlementPaymentId).toBeNull();
+    },
+  );
 
-  it('repetir a mesma Idempotency-Key devolve a mesma baixa', async () => {
-    const fixture = await seedDispatchedDelivery(prismaControl, 0);
-    tenantIds.add(fixture.tenantId);
+  ti('repetir a mesma Idempotency-Key devolve a mesma baixa', async () => {
+    const fixture = await seedDispatchedDelivery(prismaControl, tenantId, 0);
     const service = buildService(prismaControl);
     const key = `settle-retry-${randomUUID()}`;
     const input: CompleteDeliveryDto = {
@@ -263,6 +293,7 @@ function billsService(prisma: PrismaService) {
     prisma,
     {
       create: jest.fn().mockResolvedValue(undefined),
+      createWithin: jest.fn().mockResolvedValue(undefined),
     } as unknown as AuditLogService,
     {
       emitToBranch: jest.fn(),
@@ -401,27 +432,21 @@ async function settledWithin(promise: Promise<unknown>, ms: number) {
 
 async function seedDispatchedDelivery(
   prisma: PrismaService,
+  tenantId: string,
   paidCents: number,
 ) {
-  const tenantId = randomUUID();
   const branchId = randomUUID();
   const orderId = randomUUID();
   const billId = randomUUID();
   const deliveryId = randomUUID();
   const cashRegisterId = randomUUID();
 
-  await prisma.tenant.create({
+  await prisma.branch.create({
     data: {
-      id: tenantId,
-      name: 'Delivery settlement tenant',
-      slug: `delivery-settlement-${randomUUID()}`,
-      branches: {
-        create: {
-          id: branchId,
-          name: 'Principal',
-          slug: `delivery-settlement-branch-${randomUUID()}`,
-        },
-      },
+      id: branchId,
+      tenantId,
+      name: 'Principal',
+      slug: `delivery-settlement-branch-${randomUUID()}`,
     },
   });
   await prisma.order.create({

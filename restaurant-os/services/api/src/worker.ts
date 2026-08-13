@@ -1,4 +1,5 @@
 import { loadRuntimeEnvironment } from './config/runtime-environment';
+import { resolveBuildIdentity } from './config/build-identity';
 import { configureWorkerProfileFromArguments } from './worker-environment';
 
 configureWorkerProfileFromArguments();
@@ -34,6 +35,7 @@ export function workerBootstrapFailure(
       : undefined;
   return {
     event: 'worker.bootstrap.failed',
+    releaseSha: resolveBuildIdentity(environment).commit,
     errorType,
     ...(errorCode ? { errorCode } : {}),
     ...(debugMessage ? { debugMessage } : {}),

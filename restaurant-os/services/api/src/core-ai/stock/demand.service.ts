@@ -16,6 +16,7 @@ import {
   type StockEvidenceItem,
   type StockForecast,
 } from './demand-intel';
+import { readBranchRegionalization } from '../../settings/branch-regionalization';
 
 export const STOCK_STATE_KEY = 'stock-risk';
 
@@ -164,7 +165,11 @@ export class DemandService {
     ).catch(() => null);
     const forecast = current?.state ?? null;
     if (!forecast) return [];
-    return stockEvidence(forecast, limit);
+    const regionalization = await readBranchRegionalization(this.prisma, {
+      tenantId,
+      branchId,
+    });
+    return stockEvidence(forecast, regionalization, limit);
   }
 
   private parse(data: unknown): StockForecast | null {

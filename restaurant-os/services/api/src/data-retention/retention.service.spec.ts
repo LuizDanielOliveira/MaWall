@@ -38,13 +38,13 @@ describe('RetentionService', () => {
 
     const report = await context.service.dryRun({
       ...SCOPE,
-      dataClass: 'AI_RAW',
+      dataClass: 'OPERATIONAL_SNAPSHOT',
     });
 
     expect(report.totals.eligibleRows).toBe('2');
     expect(report.resources[0]).toEqual(
       expect.objectContaining({
-        resource: 'ai-prompt-log',
+        resource: 'operational-metric-snapshot',
         disposition: 'DELETE',
         blockedByHoldIds: [],
       }),
@@ -84,7 +84,7 @@ describe('RetentionService', () => {
       {
         id: 'hold-1',
         branchId: null,
-        dataClass: 'AI_RAW',
+        dataClass: 'OPERATIONAL_SNAPSHOT',
         reason: 'incident response',
         expiresAt: null,
       },
@@ -96,10 +96,10 @@ describe('RetentionService', () => {
 
     const result = await context.service.purge({
       ...SCOPE,
-      dataClass: 'AI_RAW',
+      dataClass: 'OPERATIONAL_SNAPSHOT',
       batchSize: 100,
       purgeEnabled: true,
-      confirmation: retentionPurgeConfirmation(SCOPE, 'AI_RAW'),
+      confirmation: retentionPurgeConfirmation(SCOPE, 'OPERATIONAL_SNAPSHOT'),
     });
 
     expect(result.skippedByLegalHold).toBe(true);
@@ -120,13 +120,15 @@ describe('RetentionService', () => {
 
     const result = await context.service.purge({
       ...SCOPE,
-      dataClass: 'AI_RAW',
+      dataClass: 'OPERATIONAL_SNAPSHOT',
       batchSize: 2,
       purgeEnabled: true,
-      confirmation: retentionPurgeConfirmation(SCOPE, 'AI_RAW'),
+      confirmation: retentionPurgeConfirmation(SCOPE, 'OPERATIONAL_SNAPSHOT'),
     });
 
-    expect(result.deletedByResource).toEqual({ 'ai-prompt-log': 2 });
+    expect(result.deletedByResource).toEqual({
+      'operational-metric-snapshot': 2,
+    });
     expect(rawSql(context)).toContain('FOR UPDATE SKIP LOCKED');
     expect(rawSql(context)).toContain('LIMIT $4');
     expect(context.tx.auditLog.create.mock.calls[0]?.[0].data.action).toBe(
@@ -134,8 +136,13 @@ describe('RetentionService', () => {
     );
   });
 
-  it('has no purge path for event store, audit or AI decisions', async () => {
-    for (const dataClass of ['DOMAIN_EVENT', 'AUDIT', 'AI_DECISION'] as const) {
+  it('has no purge path for private AI raw, event store, audit or AI decisions', async () => {
+    for (const dataClass of [
+      'AI_RAW',
+      'DOMAIN_EVENT',
+      'AUDIT',
+      'AI_DECISION',
+    ] as const) {
       const context = createContext();
       await expect(
         context.service.purge({
@@ -164,10 +171,10 @@ describe('RetentionService', () => {
     await expect(
       context.service.purge({
         ...SCOPE,
-        dataClass: 'AI_RAW',
+        dataClass: 'OPERATIONAL_SNAPSHOT',
         batchSize: 1,
         purgeEnabled: true,
-        confirmation: retentionPurgeConfirmation(SCOPE, 'AI_RAW'),
+        confirmation: retentionPurgeConfirmation(SCOPE, 'OPERATIONAL_SNAPSHOT'),
       }),
     ).rejects.toThrow('audit unavailable');
     expect(

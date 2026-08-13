@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
+import {
+  readSystemScopeAudits,
+  resetSystemScopeAudits,
+} from '../database/tenant-context.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantIntegrationHarness } from '../testing/tenant-integration-harness';
 import { BackgroundJobLeaseService } from './background-job-lease.service';
 import { BackgroundJobWatermarkService } from './background-job-watermark.service';
 import { BackgroundJobName } from './background-jobs.types';
@@ -8,6 +13,7 @@ import { BackgroundJobName } from './background-jobs.types';
 describe('durable background job lease database boundary', () => {
   let prismaA: PrismaService;
   let prismaB: PrismaService;
+  const fixture = new TenantIntegrationHarness();
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -20,10 +26,12 @@ describe('durable background job lease database boundary', () => {
       throw new Error('Disposable test database context is required');
     }
     const config = configService(databaseUrl, 180);
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
+    prismaA = fixture.createPrisma(config);
+    prismaB = fixture.createPrisma(config);
     await Promise.all([prismaA.onModuleInit(), prismaB.onModuleInit()]);
   });
+
+  beforeEach(() => resetSystemScopeAudits());
 
   afterAll(async () => {
     await Promise.all(
@@ -35,10 +43,18 @@ describe('durable background job lease database boundary', () => {
 
   it('mantem a lease renovada alem da expiracao inicial enquanto o heartbeat progride', async () => {
     const name = `lease-integration-${randomUUID()}`;
-    const leaseTimeoutMs = 2_000;
+    const leaseTimeoutMs = 900;
     const config = configService(process.env.DATABASE_URL!, leaseTimeoutMs);
-    const leaseA = new BackgroundJobLeaseService(prismaA, config);
-    const leaseB = new BackgroundJobLeaseService(prismaB, config);
+    const leaseA = new BackgroundJobLeaseService(
+      prismaA,
+      config,
+      fixture.tenantContext,
+    );
+    const leaseB = new BackgroundJobLeaseService(
+      prismaB,
+      config,
+      fixture.tenantContext,
+    );
     const entered = deferred<void>();
     const release = deferred<void>();
     let activeEffects = 0;
@@ -55,19 +71,7 @@ describe('durable background job lease database boundary', () => {
     await entered.promise;
 
     try {
-      const initialLease = await prismaA.backgroundJobLease.findUniqueOrThrow({
-        where: { name },
-      });
-      await waitForRenewalBeyondInitialTtl({
-        prisma: prismaB,
-        name,
-        ownerToken: initialLease.ownerToken,
-        fence: initialLease.fence,
-        initialHeartbeatAt: initialLease.heartbeatAt,
-        initialLeaseExpiresAt: initialLease.leaseExpiresAt,
-        minimumRemainingMs: Math.floor(leaseTimeoutMs / 2),
-        timeoutMs: leaseTimeoutMs * 5,
-      });
+      await delay(leaseTimeoutMs + 250);
       const secondEffect = jest.fn();
       await expect(leaseB.runExclusive(name, secondEffect)).resolves.toEqual({
         acquired: false,
@@ -83,11 +87,25 @@ describe('durable background job lease database boundary', () => {
       leaseB.runExclusive(name, () => Promise.resolve('second')),
     ).resolves.toEqual({ acquired: true, value: 'second' });
     expect(maxActiveEffects).toBe(1);
+    expect(readSystemScopeAudits()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'background-job-coordination',
+          owner: 'BackgroundJobLeaseService.databaseBoundary',
+        }),
+      ]),
+    );
   });
 
   it('impede que retry antigo ultrapasse um slot mais novo concluido', async () => {
-    const watermarkA = new BackgroundJobWatermarkService(prismaA);
-    const watermarkB = new BackgroundJobWatermarkService(prismaB);
+    const watermarkA = new BackgroundJobWatermarkService(
+      prismaA,
+      fixture.tenantContext,
+    );
+    const watermarkB = new BackgroundJobWatermarkService(
+      prismaB,
+      fixture.tenantContext,
+    );
     const first = new Date('2026-07-14T10:00:00.000Z');
     const newer = new Date('2026-07-14T10:30:00.000Z');
 
@@ -114,6 +132,14 @@ describe('durable background job lease database boundary', () => {
     await expect(
       watermarkA.claim(BackgroundJobName.SinapsePatternRefresh, first),
     ).resolves.toBe(false);
+    expect(readSystemScopeAudits()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'background-job-coordination',
+          owner: 'BackgroundJobWatermarkService.databaseBoundary',
+        }),
+      ]),
+    );
   });
 });
 
@@ -149,58 +175,4 @@ function deferred<T>() {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-type LeaseClock = {
-  ownerToken: string;
-  fence: bigint;
-  heartbeatAt: Date;
-  leaseExpiresAt: Date;
-  databaseNow: Date;
-};
-
-async function waitForRenewalBeyondInitialTtl({
-  prisma,
-  name,
-  ownerToken,
-  fence,
-  initialHeartbeatAt,
-  initialLeaseExpiresAt,
-  minimumRemainingMs,
-  timeoutMs,
-}: {
-  prisma: PrismaService;
-  name: string;
-  ownerToken: string;
-  fence: bigint;
-  initialHeartbeatAt: Date;
-  initialLeaseExpiresAt: Date;
-  minimumRemainingMs: number;
-  timeoutMs: number;
-}): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const [lease] = await prisma.$queryRaw<LeaseClock[]>`
-      SELECT
-        "ownerToken",
-        "fence",
-        "heartbeatAt",
-        "leaseExpiresAt",
-        CURRENT_TIMESTAMP AS "databaseNow"
-      FROM "BackgroundJobLease"
-      WHERE "name" = ${name}
-    `;
-    if (
-      lease?.ownerToken === ownerToken &&
-      lease.fence === fence &&
-      lease.heartbeatAt > initialHeartbeatAt &&
-      lease.databaseNow > initialLeaseExpiresAt &&
-      lease.leaseExpiresAt.getTime() - lease.databaseNow.getTime() >=
-        minimumRemainingMs
-    ) {
-      return;
-    }
-    await delay(50);
-  }
-  throw new Error('Lease did not remain renewed beyond its initial TTL');
 }

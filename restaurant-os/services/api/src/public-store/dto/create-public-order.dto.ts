@@ -1,4 +1,5 @@
 import { PublicOrderPaymentIntent } from '@prisma/client';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -10,6 +11,7 @@ import {
   IsISO8601,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Max,
   Min,
@@ -67,8 +69,7 @@ export class CreatePublicOrderDto {
    * fluxo de pagamento. Aqui a colisão bate numa `@@unique` e devolve a linha
    * que já existe.
    */
-  @IsString()
-  @MaxLength(64)
+  @IsUUID('4')
   clientRequestId!: string;
 
   @IsString()
@@ -134,7 +135,7 @@ export class CreatePublicOrderDto {
   @IsOptional()
   @IsInt()
   @Min(1)
-  @Max(100_000)
+  @Max(MAX_MONEY_INPUT_CENTS)
   cashTenderedCents?: number;
 
   /** Ex.: "vou pagar com nota de 100". Texto livre, sanitizado. */

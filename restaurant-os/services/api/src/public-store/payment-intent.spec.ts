@@ -2,7 +2,11 @@ import { BadRequestException } from '@nestjs/common';
 import { PublicOrderPaymentIntent } from '@prisma/client';
 import { resolvePaymentIntent } from './payment-intent';
 
-const LIMITS = { maxChangeCents: 10_000, onlinePixEnabled: false };
+const LIMITS = {
+  maxChangeCents: 10_000,
+  onlinePixEnabled: false,
+  regionalization: { locale: 'pt-BR', currency: 'BRL' },
+};
 
 /**
  * Troco é a única parte do pedido que o cliente não pode calcular sozinho — não
@@ -90,6 +94,22 @@ describe('intenção de pagamento do link público', () => {
         LIMITS,
       ),
     ).toThrow(BadRequestException);
+  });
+
+  it('formata o teto com locale e moeda explícitos da filial', () => {
+    expect(() =>
+      resolvePaymentIntent(
+        {
+          paymentIntent: PublicOrderPaymentIntent.CASH_ON_DELIVERY,
+          cashTenderedCents: 20_000,
+        },
+        500,
+        {
+          ...LIMITS,
+          regionalization: { locale: 'en-US', currency: 'USD' },
+        },
+      ),
+    ).toThrow('$100.00');
   });
 
   it('não grava troco quando o pagamento não é em dinheiro', () => {

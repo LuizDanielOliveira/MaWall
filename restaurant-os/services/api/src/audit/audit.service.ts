@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { AuditActorContextService } from './audit-actor-context.service';
 
 export type CreateAuditLogInput = {
+  id?: string;
   tenantId: string;
   branchId?: string | null;
   userId?: string | null;
@@ -16,7 +18,10 @@ export type CreateAuditLogInput = {
 
 @Injectable()
 export class AuditLogService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly actorContext: AuditActorContextService = new AuditActorContextService(),
+  ) {}
 
   async create(input: CreateAuditLogInput) {
     return this.createWithin(this.prisma, input);
@@ -26,17 +31,19 @@ export class AuditLogService {
     tx: Prisma.TransactionClient | PrismaService,
     input: CreateAuditLogInput,
   ) {
+    const attributed = this.actorContext.attribute(input);
     return tx.auditLog.create({
       data: {
-        tenantId: input.tenantId,
-        branchId: input.branchId ?? null,
-        userId: input.userId ?? null,
-        action: input.action,
-        entity: input.entity,
-        entityId: input.entityId ?? null,
-        before: input.before,
-        after: input.after,
-        metadata: input.metadata,
+        ...(attributed.id ? { id: attributed.id } : {}),
+        tenantId: attributed.tenantId,
+        branchId: attributed.branchId ?? null,
+        userId: attributed.userId ?? null,
+        action: attributed.action,
+        entity: attributed.entity,
+        entityId: attributed.entityId ?? null,
+        before: attributed.before,
+        after: attributed.after,
+        metadata: attributed.metadata,
       },
     });
   }

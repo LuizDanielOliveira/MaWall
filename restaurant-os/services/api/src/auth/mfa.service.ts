@@ -9,6 +9,7 @@ import { Prisma, UserStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import { pseudonymousOperationalRef } from '../observability/safe-log';
 import type { JwtPayload } from './auth.types';
 import { MfaFactorType, type VerifyMfaFactorDto } from './dto/mfa.dto';
 import {
@@ -424,7 +425,7 @@ export class MfaService {
           metadata: {
             mfa: true,
             factor: prepared.kind,
-            ip: challenge.ip ?? null,
+            ipRef: challenge.ip ? this.identityRef(challenge.ip) : null,
           },
         },
       });
@@ -590,6 +591,13 @@ export class MfaService {
 
   private hashOpaqueToken(raw: string) {
     return createHash('sha256').update(raw).digest('hex');
+  }
+
+  private identityRef(value: string) {
+    return pseudonymousOperationalRef(
+      value,
+      this.configService.get<string>('LOG_PSEUDONYM_KEY'),
+    );
   }
 
   private createAudit(

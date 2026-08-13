@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { CookieOptions } from 'express';
 import { AuthController } from './auth.controller';
 
@@ -25,7 +25,7 @@ describe('AuthController', () => {
       }),
       impersonate: jest.fn().mockResolvedValue({
         accessToken: 'impersonated-access-token',
-        refreshToken: 'impersonated-refresh-token',
+        expiresInSeconds: 300,
         user,
       }),
       refresh: jest.fn().mockResolvedValue({
@@ -34,7 +34,9 @@ describe('AuthController', () => {
         user,
       }),
       logout: jest.fn().mockResolvedValue(undefined),
+      stopSupportSessionFromAccessToken: jest.fn().mockResolvedValue(false),
       getMe: jest.fn().mockResolvedValue(user),
+      stepUp: jest.fn(),
     };
     const configService = {
       get: jest.fn((key: string, fallback?: string) =>
@@ -48,6 +50,13 @@ describe('AuthController', () => {
         .fn()
         .mockResolvedValue({ accepted: true, message: 'generic' }),
       complete: jest.fn().mockResolvedValue({ success: true }),
+    };
+    const mfaService = {
+      status: jest.fn(),
+      startEnrollment: jest.fn(),
+      confirmEnrollment: jest.fn(),
+      regenerateRecoveryCodes: jest.fn(),
+      disable: jest.fn(),
     };
     const res = {
       cookie: jest.fn(
@@ -64,10 +73,11 @@ describe('AuthController', () => {
       controller: new AuthController(
         authService as never,
         configService as never,
-        {} as never,
+        mfaService as never,
         identityActions as never,
       ),
       identityActions,
+      mfaService,
       cookieCalls,
       res,
     };
@@ -86,6 +96,56 @@ describe('AuthController', () => {
       'owner@example.com',
       '127.0.0.1',
     );
+  });
+
+  it('blocks every authenticated MFA/account-security surface while impersonating', async () => {
+    const { authService, controller, mfaService, res } = setup();
+    const impersonated = {
+      sub: 'target-1',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      email: 'target@example.com',
+      act: { sub: 'support-1' },
+      sessionKind: 'SUPPORT',
+      supportSessionId: 'support-session-1',
+      supportTicketId: 'SUP-1',
+      supportScope: 'READ_ONLY',
+      exp: Math.floor(Date.now() / 1000) + 300,
+    } as never;
+
+    expect(() => controller.mfaStatus(impersonated)).toThrow(
+      ForbiddenException,
+    );
+    expect(() =>
+      controller.startMfaEnrollment(impersonated, {
+        currentPassword: 'not-used',
+      }),
+    ).toThrow(ForbiddenException);
+    await expect(
+      controller.confirmMfaEnrollment(
+        impersonated,
+        { code: '123456' },
+        res as never,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(() => controller.regenerateRecoveryCodes(impersonated)).toThrow(
+      ForbiddenException,
+    );
+    await expect(
+      controller.disableMfa(impersonated, res as never),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      controller.stepUp(
+        impersonated,
+        { type: 'totp', code: '123456' } as never,
+        { cookies: {} } as never,
+        res as never,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(
+      Object.values(mfaService).every((method) => !method.mock.calls.length),
+    ).toBe(true);
+    expect(authService.stepUp).not.toHaveBeenCalled();
   });
 
   it('returns the csrf token that was issued as the readable csrf cookie', async () => {
@@ -152,9 +212,7 @@ describe('AuthController', () => {
     );
 
     for (const [, , options] of cookieCalls) {
-      expect(options).toEqual(
-        expect.not.objectContaining({ maxAge: expect.anything() }),
-      );
+      expect(options).not.toHaveProperty('maxAge');
     }
   });
 
@@ -184,7 +242,7 @@ describe('AuthController', () => {
 
     expect(accessCookieCall?.[2]).toEqual(
       expect.objectContaining({
-        sameSite: 'none',
+        sameSite: 'lax',
         secure: true,
       }),
     );
@@ -215,8 +273,15 @@ describe('AuthController', () => {
 
     await expect(
       controller.impersonate(
-        { userId: 'user-1', reason: 'ticket SUP-1' },
+        {
+          userId: 'user-1',
+          reason: 'Diagnóstico autorizado pelo cliente.',
+          ticketId: 'SUP-1',
+          consentGranted: true,
+          consentReference: 'consent-1',
+        },
         { sub: 'platform-1', email: 'platform@example.com' } as never,
+        { cookies: { csrf_token: 'actor-csrf' } } as never,
         res as never,
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
@@ -234,15 +299,149 @@ describe('AuthController', () => {
 
     await expect(
       controller.impersonate(
-        { userId: 'user-1', reason: 'ticket SUP-1' },
+        {
+          userId: 'user-1',
+          reason: 'Diagnóstico autorizado pelo cliente.',
+          ticketId: 'SUP-1',
+          consentGranted: true,
+          consentReference: 'consent-1',
+        },
         actor,
+        { cookies: { csrf_token: 'actor-csrf' } } as never,
         res as never,
       ),
-    ).resolves.toEqual(expect.objectContaining({ user, impersonating: true }));
-    expect(authService.impersonate).toHaveBeenCalledWith(
-      'user-1',
-      actor,
-      'ticket SUP-1',
+    ).resolves.toEqual(
+      expect.objectContaining({
+        user,
+        impersonating: true,
+        csrfToken: 'actor-csrf',
+      }),
     );
+    expect(authService.impersonate).toHaveBeenCalledWith('user-1', actor, {
+      reason: 'Diagnóstico autorizado pelo cliente.',
+      ticketId: 'SUP-1',
+      consentGranted: true,
+      consentReference: 'consent-1',
+    });
+    expect(res.cookie).toHaveBeenCalledWith(
+      'access_token',
+      'impersonated-access-token',
+      expect.objectContaining({ maxAge: 300_000 }),
+    );
+    expect(res.cookie).not.toHaveBeenCalledWith(
+      'refresh_token',
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(res.cookie).not.toHaveBeenCalledWith(
+      'csrf_token',
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it('stops a support session idempotently without clearing the actor refresh', async () => {
+    const { authService, controller, res } = setup();
+    authService.stopSupportSessionFromAccessToken.mockResolvedValue(true);
+    const req = {
+      cookies: {
+        access_token: 'support-access',
+        refresh_token: 'actor-refresh',
+      },
+    } as never;
+
+    await expect(
+      controller.stopSupportSession(req, res as never),
+    ).resolves.toEqual({ success: true, supportSessionStopped: true });
+    await expect(
+      controller.stopSupportSession(req, res as never),
+    ).resolves.toEqual({ success: true, supportSessionStopped: true });
+
+    expect(authService.stopSupportSessionFromAccessToken).toHaveBeenCalledWith(
+      'support-access',
+      'explicit_stop',
+    );
+    expect(res.clearCookie).toHaveBeenCalledWith(
+      'access_token',
+      expect.objectContaining({ path: '/' }),
+    );
+    expect(res.clearCookie).not.toHaveBeenCalledWith(
+      'refresh_token',
+      expect.anything(),
+    );
+    expect(res.clearCookie).not.toHaveBeenCalledWith(
+      'session_persistent',
+      expect.anything(),
+    );
+    expect(res.clearCookie).not.toHaveBeenCalledWith(
+      'csrf_token',
+      expect.anything(),
+    );
+  });
+
+  it('treats logout inside support as stop-only and keeps the customer session untouched', async () => {
+    const { authService, controller, res } = setup();
+    authService.stopSupportSessionFromAccessToken.mockResolvedValueOnce(true);
+
+    await expect(
+      controller.logout(
+        {
+          cookies: {
+            access_token: 'support-access',
+            refresh_token: 'actor-refresh',
+          },
+        } as never,
+        res as never,
+      ),
+    ).resolves.toEqual({ success: true, supportSessionStopped: true });
+
+    expect(authService.logout).not.toHaveBeenCalled();
+    expect(res.clearCookie).not.toHaveBeenCalledWith(
+      'refresh_token',
+      expect.anything(),
+    );
+  });
+
+  it('stops even expired support before rotating the still-valid actor refresh', async () => {
+    const { authService, controller, res } = setup();
+    authService.stopSupportSessionFromAccessToken.mockResolvedValueOnce(true);
+
+    await controller.refresh(
+      {
+        cookies: {
+          access_token: 'support-access',
+          refresh_token: 'actor-refresh',
+          session_persistent: '1',
+        },
+      } as never,
+      res as never,
+    );
+
+    expect(authService.stopSupportSessionFromAccessToken).toHaveBeenCalledWith(
+      'support-access',
+      'refresh',
+    );
+    expect(authService.refresh).toHaveBeenCalledWith('actor-refresh');
+  });
+
+  it('preserves the full support actor and subject claims in /me', async () => {
+    const { authService, controller } = setup();
+    const supportPayload = {
+      sub: 'subject-1',
+      tenantId: 'tenant-1',
+      branchId: null,
+      email: 'subject@example.com',
+      authVersion: 1,
+      act: { sub: 'actor-1' },
+      sessionKind: 'SUPPORT',
+      supportSessionId: 'session-1',
+      supportTicketId: 'SUP-1',
+      supportScope: 'READ_ONLY',
+      exp: Math.floor(Date.now() / 1000) + 300,
+    } as const;
+
+    await controller.me(supportPayload);
+
+    expect(authService.getMe).toHaveBeenCalledWith(supportPayload);
   });
 });

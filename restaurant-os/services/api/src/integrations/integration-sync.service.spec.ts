@@ -268,6 +268,17 @@ function channelTx(
   const billCreates: CreateArgs[] = [];
   const billItemCreates: Args[] = [];
   const tx = {
+    branch: {
+      findUnique: jest.fn(() =>
+        Promise.resolve({
+          id: CONNECTION.branchId,
+          tenantId: CONNECTION.tenantId,
+          timezone: 'America/Sao_Paulo',
+          currency: 'BRL',
+          locale: 'pt-BR',
+        }),
+      ),
+    },
     integrationAuthorityPolicy: {
       findUnique: jest.fn<Promise<PolicyRow | null>, [FindArgs]>(() =>
         Promise.resolve(
@@ -1721,17 +1732,13 @@ describe('a disputa e lida pela chave da CONEXAO, nunca pelo disputeId global', 
       [],
     );
 
-    expect(h.tx.channelOrderDispute.findUnique).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          connectionId_disputeId: {
-            connectionId: 'conn-1',
-            disputeId: 'd-9f3a',
-          },
-          tenantId: 'tenant-1',
-        }),
-      }),
-    );
+    const lookup = h.tx.channelOrderDispute.findUnique.mock.calls.at(0)?.at(0);
+    const where = lookup?.where;
+    expect(where?.tenantId).toBe('tenant-1');
+    expect(asRecord(where?.connectionId_disputeId)).toEqual({
+      connectionId: 'conn-1',
+      disputeId: 'd-9f3a',
+    });
   });
 });
 
@@ -2136,27 +2143,38 @@ describe('promotePartnerConfirmed: varredura dos CFM deixados para tras', () => 
     //     passou por aceite nenhum: sem entrega na Central de Rotas e sem
     //     baixa de estoque, que so existem dentro dos `accept*`. Filtrar so
     //     DRAFT deixava esse pedido de fora para sempre.
-    expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          tenantId: 'tenant-1',
-          connectionId: 'conn-1',
-          externalStatus: { in: expect.arrayContaining(['CFM', 'CONFIRMED']) },
-          order: expect.objectContaining({
-            OR: expect.arrayContaining([
-              { status: OrderStatus.DRAFT },
-              expect.objectContaining({
-                channel: 'DELIVERY',
-                delivery: { is: null },
-                status: expect.objectContaining({
-                  in: expect.arrayContaining([OrderStatus.SENT]),
-                }),
-              }),
-            ]),
-          }),
-        }),
-      }),
+    const sweep = findMany.mock.calls.at(0)?.at(0);
+    const where = sweep?.where;
+    expect(where?.tenantId).toBe('tenant-1');
+    expect(where?.connectionId).toBe('conn-1');
+    const confirmedStatuses: unknown = asRecord(where?.externalStatus).in;
+    if (!Array.isArray(confirmedStatuses)) {
+      throw new Error('Expected confirmed status list.');
+    }
+    const confirmedStatusList: unknown[] = confirmedStatuses;
+    expect(confirmedStatusList).toContain('CFM');
+    expect(confirmedStatusList).toContain('CONFIRMED');
+    const order = asRecord(where?.order);
+    const alternatives: unknown = order.OR;
+    if (!Array.isArray(alternatives)) {
+      throw new Error('Expected confirmed-order sweep alternatives.');
+    }
+    const alternativeList = alternatives as unknown[];
+    expect(alternativeList).toContainEqual({ status: OrderStatus.DRAFT });
+    const sentDelivery = alternativeList.find(
+      (alternative) =>
+        typeof alternative === 'object' &&
+        alternative !== null &&
+        (alternative as Record<string, unknown>).channel === 'DELIVERY',
     );
+    const sentDeliveryRecord = asRecord(sentDelivery);
+    expect(sentDeliveryRecord.delivery).toEqual({ is: null });
+    const sentStatuses: unknown = asRecord(sentDeliveryRecord.status).in;
+    if (!Array.isArray(sentStatuses)) {
+      throw new Error('Expected sent delivery status list.');
+    }
+    const sentStatusList: unknown[] = sentStatuses;
+    expect(sentStatusList).toContain(OrderStatus.SENT);
     const promoted = acceptFromPartner.mock.calls.map(([call]) => call.orderId);
     expect(promoted.sort()).toEqual(['order-do-run', 'order-esquecido']);
   });
@@ -2361,14 +2379,9 @@ describe('autoAcceptMaterializedOrders (gancho pos-commit do aceite automatico)'
       branchId: 'branch-1',
       orderId: 'order-perdido',
     });
-    expect(findManyLinks).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          tenantId: 'tenant-1',
-          connectionId: 'conn-1',
-        }),
-      }),
-    );
+    const sweep = findManyLinks.mock.calls.at(0)?.at(0);
+    expect(sweep?.where?.tenantId).toBe('tenant-1');
+    expect(sweep?.where?.connectionId).toBe('conn-1');
   });
 
   it('a varredura nao repete o pedido que ja veio no lote', async () => {

@@ -61,6 +61,8 @@ describe('Sinapse timer ownership', () => {
     const services = monitors(
       config({
         NODE_ENV: 'development',
+        AI_MODE: 'autonomous',
+        AI_PROVIDER: 'openai',
         PATTERN_MONITOR_ENABLED: 'true',
         OUTCOME_MONITOR_ENABLED: 'true',
         CONSOLIDATION_MONITOR_ENABLED: 'true',

@@ -6,7 +6,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "build": "pnpm --filter @restaurant-os/contracts build && nest build",
+    "build": "pnpm --filter @restaurant-os/contracts build && pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build && nest build",
     "ifood:map-sandbox": "node ./scripts/map-sandbox-channel-products.mjs",
     "seed:demo": "tsx prisma/seed.ts",
     "seed:delivery": "tsx prisma/seed-delivery.ts",
@@ -35,9 +35,10 @@
     "deploy:preflight:api": "node dist/config/production-deploy-preflight.js api",
     "deploy:preflight:worker": "node dist/config/production-deploy-preflight.js worker",
     "deploy:preflight:consumer": "node dist/config/production-deploy-preflight.js consumer",
+    "prelint": "pnpm --filter @restaurant-os/money-core build",
     "lint": "node ./scripts/lint-budget.mjs",
     "lint:fix": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
-    "pretypecheck": "pnpm --filter @restaurant-os/contracts build",
+    "pretypecheck": "pnpm --filter @restaurant-os/contracts build && pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
     "typecheck": "tsc --noEmit -p tsconfig.build.json",
     "check:mfa-runtime": "node ./scripts/check-mfa-runtime.mjs",
     "check:provider-goldens": "node ./scripts/check-provider-goldens.mjs",
@@ -47,18 +48,25 @@
     "secrets:rewrap": "tsx src/secrets/secret-rewrap.cli.ts",
     "reset:operational": "tsx prisma/reset-operational-data.ts",
     "rbac:segregate-cash": "tsx prisma/segregate-cash-duty.ts",
+    "pretest": "pnpm --filter @restaurant-os/money-core build",
     "test": "jest --config ./test/jest-unit.json --runInBand",
+    "pretest:unit": "pnpm --filter @restaurant-os/money-core build",
     "test:unit": "jest --config ./test/jest-unit.json --runInBand",
+    "pretest:watch": "pnpm --filter @restaurant-os/money-core build",
     "test:watch": "jest --config ./test/jest-unit.json --watch",
+    "pretest:cov": "pnpm --filter @restaurant-os/money-core build",
     "test:cov": "jest --config ./test/jest-unit.json --coverage --runInBand",
-    "test:integration": "node ./test/run-db-suite.mjs ./test/jest-integration.json",
-    "test:kafka-inbox:integration": "node ./test/run-db-suite.mjs ./test/jest-kafka-inbox.json",
-    "test:background-jobs:process": "node ./test/background-jobs-process-proof.mjs",
-    "test:background-jobs:resolution": "node ./test/run-db-suite.mjs ./test/jest-background-jobs-resolution.json",
-    "test:quote-quota:redis": "node ./test/run-db-suite.mjs ./test/jest-quote-quota-redis.json",
-    "test:outbox-kafka:process": "node ./test/outbox-kafka-process-proof.mjs",
+    "test:db-suite": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build && node ./test/run-db-suite.mjs",
+    "test:integration": "pnpm test:db-suite ./test/jest-integration.json",
+    "test:money01:postgres": "pnpm test:db-suite ./test/jest-money01.json",
+    "test:kafka-inbox:integration": "pnpm test:db-suite ./test/jest-kafka-inbox.json",
+    "test:background-jobs:process": "pnpm --filter @restaurant-os/money-core build && node ./test/background-jobs-process-proof.mjs",
+    "test:background-jobs:resolution": "pnpm test:db-suite ./test/jest-background-jobs-resolution.json",
+    "test:quote-quota:redis": "pnpm test:db-suite ./test/jest-quote-quota-redis.json",
+    "test:outbox-kafka:process": "pnpm --filter @restaurant-os/money-core build && node ./test/outbox-kafka-process-proof.mjs",
+    "pretest:debug": "pnpm --filter @restaurant-os/money-core build",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --config ./test/jest-unit.json --runInBand",
-    "test:e2e": "node ./test/run-db-suite.mjs ./test/jest-e2e.json",
+    "test:e2e": "pnpm test:db-suite ./test/jest-e2e.json",
     "lint:raw": "eslint \"{src,apps,libs,test}/**/*.ts\"",
     "gerar:chaves-vapid": "ts-node -r tsconfig-paths/register prisma/gerar-chaves-vapid.ts"
   },
@@ -84,6 +92,8 @@
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",
     "@restaurant-os/contracts": "workspace:*",
+    "@restaurant-os/help-catalog": "workspace:*",
+    "@restaurant-os/money-core": "workspace:*",
     "@socket.io/redis-adapter": "^8.3.0",
     "@socket.io/redis-emitter": "5.1.0",
     "@zxcvbn-ts/core": "^4.1.2",
@@ -112,6 +122,20 @@
     "web-push": "^3.6.7",
     "zod": "^4.4.3"
   },
+  "dependenciesMeta": {
+    "@restaurant-os/contracts": {
+      "injected": true
+    },
+    "@restaurant-os/help-catalog": {
+      "injected": true
+    },
+    "@restaurant-os/money-core": {
+      "injected": true
+    },
+    "@restaurant-os/offline-sync": {
+      "injected": true
+    }
+  },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
     "@eslint/js": "^9.18.0",
@@ -132,6 +156,7 @@
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
     "eslint-plugin-prettier": "^5.2.2",
+    "express": "5.2.1",
     "globals": "^17.0.0",
     "jest": "^30.0.0",
     "prettier": "3.9.6",

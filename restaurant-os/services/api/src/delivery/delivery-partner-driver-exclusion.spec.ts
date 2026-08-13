@@ -14,7 +14,8 @@ import { DeliveryService } from './delivery.service';
  * channel-shipping.service.spec.ts (`CHANNEL_SHIPPING_OWN_COURIER_ASSIGNED`).
  */
 
-type AnyRecord = Record<string, any>;
+type DriverRequest = { status: string };
+type FindFirstArgs = { where: Record<string, unknown> };
 
 const DELIVERY = {
   id: 'delivery-1',
@@ -22,6 +23,7 @@ const DELIVERY = {
   branchId: 'branch-1',
   status: DeliveryStatus.PENDING,
   courierId: null,
+  version: 0,
 };
 
 const COURIER = {
@@ -32,21 +34,45 @@ const COURIER = {
   status: CourierStatus.AVAILABLE,
 };
 
-function buildService(driverRequest: AnyRecord | null) {
+function buildService(driverRequest: DriverRequest | null) {
   // A atribuicao escreve por `updateMany` com o status esperado no WHERE: ela
   // tambem e uma reivindicacao, nao um carimbo. O duplo precisa devolver a
   // contagem, porque e `count !== 1` que o servico le como "perdi a corrida".
-  const update = jest.fn(async () => ({ count: 1 }));
-  const prisma: AnyRecord = {
+  const update = jest
+    .fn<Promise<{ count: number }>, [Record<string, unknown>]>()
+    .mockResolvedValue({ count: 1 });
+  const findDriverRequest = jest
+    .fn<Promise<DriverRequest | null>, [FindFirstArgs]>()
+    .mockResolvedValue(driverRequest);
+  const database = {
     deliveryOrder: {
-      findFirst: jest.fn(async () => DELIVERY),
+      findFirst: jest.fn().mockResolvedValue(DELIVERY),
       updateMany: update,
-      findMany: jest.fn(async () => []),
+      findMany: jest.fn().mockResolvedValue([]),
     },
-    courier: { findFirst: jest.fn(async () => COURIER) },
-    channelDriverRequest: { findFirst: jest.fn(async () => driverRequest) },
+    courier: { findFirst: jest.fn().mockResolvedValue(COURIER) },
+    channelDriverRequest: {
+      findFirst: findDriverRequest,
+    },
+    branch: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ latitude: -23.55, longitude: -46.63 }),
+    },
   };
-  const audit: AnyRecord = { create: jest.fn(async () => undefined) };
+  const queryRaw = jest.fn().mockResolvedValue([{ id: DELIVERY.id }]);
+  const transactionClient = { ...database, $queryRaw: queryRaw };
+  const prisma = {
+    ...transactionClient,
+    $transaction: jest.fn(
+      (run: (tx: typeof transactionClient) => Promise<unknown>) =>
+        run(transactionClient),
+    ),
+  };
+  const audit = {
+    create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new DeliveryService(
     prisma as never,
     {} as never,
@@ -62,7 +88,7 @@ function buildService(driverRequest: AnyRecord | null) {
     // exercitado por este caminho.
     {} as never,
   );
-  return { service, prisma, update };
+  return { service, findDriverRequest, update };
 }
 
 describe('atribuir entregador da casa x Sob Demanda do parceiro', () => {
@@ -91,9 +117,7 @@ describe('atribuir entregador da casa x Sob Demanda do parceiro', () => {
       .assign('tenant-1', 'branch-1', 'delivery-1', 'courier-1')
       .catch(() => undefined);
 
-    expect(
-      h.prisma.channelDriverRequest.findFirst.mock.calls[0][0].where,
-    ).toMatchObject({
+    expect(h.findDriverRequest.mock.calls.at(0)?.at(0)?.where).toMatchObject({
       tenantId: 'tenant-1',
       branchId: 'branch-1',
       deliveryOrderId: 'delivery-1',

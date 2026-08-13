@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -7,17 +8,24 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { SignOptions } from 'jsonwebtoken';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { UsersService } from '../users/users.service';
-import type { JwtPayload } from './auth.types';
+import {
+  isSupportSessionPayload,
+  type JwtPayload,
+  type SupportSessionPayload,
+} from './auth.types';
+import { requireDirectAccountSession } from './effective-actor';
 import type { VerifyMfaFactorDto } from './dto/mfa.dto';
 import { parseDurationMs } from './duration.util';
 import { MfaService } from './mfa.service';
 import { isSuperAdminEmail } from './super-admin';
+import { pseudonymousOperationalRef } from '../observability/safe-log';
+import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from './jwt.constants';
 
 type TokenSubject = {
   id: string;
@@ -25,6 +33,29 @@ type TokenSubject = {
   branchId: string | null;
   email: string;
   authVersion: number;
+};
+
+export type SupportSessionAuthorization = {
+  reason: string;
+  ticketId: string;
+  consentGranted: true;
+  consentReference: string;
+};
+
+type SupportSessionClaims = Pick<
+  SupportSessionPayload,
+  | 'act'
+  | 'sessionKind'
+  | 'supportSessionId'
+  | 'supportTicketId'
+  | 'supportScope'
+>;
+
+type SupportJournalEntry = {
+  id: string;
+  action: string;
+  userId: string | null;
+  metadata: unknown;
 };
 
 /**
@@ -76,8 +107,10 @@ export class AuthService {
     ip?: string,
     user?: { id: string; tenantId: string; branchId: string | null } | null,
   ) {
+    const emailRef = this.identityRef(email);
+    const ipRef = ip ? this.identityRef(ip) : null;
     this.logger.warn(
-      `Login falhou (${reason}) para "${email}" de ${ip ?? '?'}`,
+      JSON.stringify({ event: 'auth.login_failed', reason, emailRef, ipRef }),
     );
     if (!user) return;
     await this.auditLogService
@@ -88,7 +121,7 @@ export class AuthService {
         action: 'auth.login_failed',
         entity: 'auth',
         entityId: user.id,
-        metadata: { email, reason, ip: ip ?? null },
+        metadata: { emailRef, reason, ipRef },
       })
       .catch(() => {
         /* auditoria é best-effort — nunca deve quebrar o fluxo de login */
@@ -146,7 +179,8 @@ export class AuthService {
   private async signAccessToken(
     subject: TokenSubject,
     secondFactor?: { verifiedAt: number },
-    actOnBehalfOf?: { sub: string; email: string },
+    supportSession?: SupportSessionClaims,
+    expiresInOverride?: SignOptions['expiresIn'],
   ) {
     const payload: JwtPayload = {
       sub: subject.id,
@@ -156,13 +190,15 @@ export class AuthService {
       authVersion: subject.authVersion,
       amr: secondFactor ? ['pwd', 'mfa'] : ['pwd'],
       ...(secondFactor ? { mfaVerifiedAt: secondFactor.verifiedAt } : {}),
-      ...(actOnBehalfOf ? { act: actOnBehalfOf } : {}),
+      ...(supportSession ?? {}),
     };
 
-    const expiresIn = this.configService.get<string>(
-      'JWT_ACCESS_EXPIRES_IN',
-      '15m',
-    ) as SignOptions['expiresIn'];
+    const expiresIn =
+      expiresInOverride ??
+      (this.configService.get<string>(
+        'JWT_ACCESS_EXPIRES_IN',
+        '15m',
+      ) as SignOptions['expiresIn']);
 
     return this.jwtService.signAsync(payload, {
       secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
@@ -208,7 +244,7 @@ export class AuthService {
 
     // A busca global por e-mail termina aqui. Toda leitura/escrita seguinte já
     // pertence inequivocamente ao tenant da identidade resolvida.
-    this.tenantContext.bindTenant(user.tenantId);
+    this.tenantContext.bindAuthenticatedTenant(user.tenantId, user.branchId);
 
     // Lockout por conta: checado ANTES de verificar a senha para que, durante
     // a janela de bloqueio, o atacante não receba feedback de acerto/erro.
@@ -277,7 +313,10 @@ export class AuthService {
         action: 'auth.login',
         entity: 'auth',
         entityId: user.id,
-        metadata: { email: user.email, ip: ip ?? null },
+        metadata: {
+          emailRef: this.identityRef(user.email),
+          ipRef: ip ? this.identityRef(ip) : null,
+        },
       })
       .catch(() => {
         /* auditoria é best-effort */
@@ -308,7 +347,10 @@ export class AuthService {
       },
       () => this.mfaService.completeLoginChallenge(challengeToken, factor),
     );
-    this.tenantContext.bindTenant(completed.user.tenantId);
+    this.tenantContext.bindAuthenticatedTenant(
+      completed.user.tenantId,
+      completed.user.branchId,
+    );
     const accessToken = await this.signAccessToken(completed.user, {
       verifiedAt: completed.verifiedAt,
     });
@@ -335,6 +377,7 @@ export class AuthService {
   }
 
   async stepUp(actor: JwtPayload, factor: VerifyMfaFactorDto) {
+    requireDirectAccountSession(actor);
     const authUser = await this.usersService.findAuthUserById(actor.sub);
     if (
       !authUser ||
@@ -354,23 +397,36 @@ export class AuthService {
   }
 
   /**
-   * Impersonação pelo super-admin: emite um par de tokens para `targetUserId`
-   * (qualquer tenant). SEMPRE auditado. O controller (super-admin guard) seta os
-   * cookies — o super-admin passa a "ser" o usuário até deslogar.
+   * Impersonação access-only, curta e não renovável. O refresh do operador não
+   * é substituído nem associado ao alvo; renovar a sessão encerra o acesso de
+   * suporte e volta ao ator real.
    */
-  async impersonate(targetUserId: string, actor: JwtPayload, reason?: string) {
-    const target = await this.prisma.user.findUnique({
-      where: { id: targetUserId },
-      select: {
-        id: true,
-        tenantId: true,
-        branchId: true,
-        email: true,
-        name: true,
-        status: true,
-        authVersion: true,
+  async impersonate(
+    targetUserId: string,
+    actor: JwtPayload,
+    authorization: SupportSessionAuthorization,
+  ) {
+    const grant = this.normalizeSupportAuthorization(authorization);
+    const target = await this.tenantContext.runWithSystemScope(
+      {
+        name: 'identity-resolution',
+        owner: 'AuthService.resolveIdentity',
+        reason: 'Resolver o sujeito global da sessao de suporte',
       },
-    });
+      () =>
+        this.prisma.user.findUnique({
+          where: { id: targetUserId },
+          select: {
+            id: true,
+            tenantId: true,
+            branchId: true,
+            email: true,
+            name: true,
+            status: true,
+            authVersion: true,
+          },
+        }),
+    );
 
     if (!target) {
       throw new UnauthorizedException('Usuário alvo não encontrado.');
@@ -393,35 +449,330 @@ export class AuthService {
       );
     }
 
-    // A sessão nasce marcada com o ator real. Sem isso, tudo que o super-admin
-    // fizer aqui dentro fica indistinguível de ação do próprio cliente.
-    const accessToken = await this.signAccessToken(target, undefined, {
-      sub: actor.sub,
-      email: actor.email,
-    });
-    const refreshToken = await this.issueRefreshToken(target.id);
-
-    // Auditoria de acesso privilegiado é obrigatória: falha fechada.
-    await this.auditLogService.create({
-      tenantId: target.tenantId,
-      branchId: target.branchId,
-      userId: target.id,
-      action: 'platform.impersonation_started',
-      entity: 'User',
-      entityId: target.id,
-      metadata: {
-        impersonatedByUserId: actor.sub,
-        impersonatedByEmail: actor.email,
-        targetEmail: target.email,
-        reason: reason?.trim() || 'support_access',
+    // A sessão nasce marcada com o ator real. Sem isso, qualquer leitura fica
+    // indistinguível de uma ação do próprio cliente.
+    const ttlSeconds = this.configService.get<number>(
+      'IMPERSONATION_ACCESS_TTL_SECONDS',
+      300,
+    );
+    const supportSessionId = randomUUID();
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1_000);
+    const accessToken = await this.signAccessToken(
+      target,
+      undefined,
+      {
+        act: { sub: actor.sub },
+        sessionKind: 'SUPPORT',
+        supportSessionId,
+        supportTicketId: grant.ticketId,
+        supportScope: 'READ_ONLY',
       },
-    });
+      `${ttlSeconds}s` as SignOptions['expiresIn'],
+    );
+
+    // O START é ao mesmo tempo auditoria e journal de autorização. Falha
+    // fechada: sem registro consultável, o token nunca chega ao navegador.
+    await this.tenantContext.runWithTenantScope(
+      {
+        tenantId: target.tenantId,
+        branchId: target.branchId,
+        source: 'http-jwt',
+      },
+      () =>
+        this.auditLogService.create({
+          tenantId: target.tenantId,
+          branchId: target.branchId,
+          userId: actor.sub,
+          action: 'platform.support_session_started',
+          entity: 'SupportSession',
+          entityId: supportSessionId,
+          metadata: {
+            supportSessionId,
+            actorUserId: actor.sub,
+            actorTenantId: actor.tenantId,
+            actorAuthVersion: actor.authVersion,
+            subjectUserId: target.id,
+            actorEmailRef: this.identityRef(actor.email),
+            subjectEmailRef: this.identityRef(target.email),
+            ticketId: grant.ticketId,
+            reason: grant.reason,
+            consentGranted: true,
+            consentReference: grant.consentReference,
+            consentRecordedAt: new Date().toISOString(),
+            expiresAt: expiresAt.toISOString(),
+            scope: 'READ_ONLY',
+          },
+        }),
+    );
 
     return {
       accessToken,
-      refreshToken,
+      expiresInSeconds: ttlSeconds,
       user: { id: target.id, name: target.name, email: target.email },
+      supportSession: {
+        id: supportSessionId,
+        actorUserId: actor.sub,
+        subjectUserId: target.id,
+        ticketId: grant.ticketId,
+        expiresAt: expiresAt.toISOString(),
+        scope: 'READ_ONLY' as const,
+      },
     };
+  }
+
+  /**
+   * Valida o journal em toda request support. O exp assinado é apenas uma das
+   * travas: START, ausência de STOP e expiresAt persistido também precisam
+   * conferir antes de o JwtAuthGuard vincular o tenant ao request.
+   */
+  async assertSupportSessionActive(payload: SupportSessionPayload) {
+    const now = Date.now();
+    if (payload.exp * 1_000 <= now) {
+      throw new UnauthorizedException('Sessão de suporte encerrada.');
+    }
+
+    const journal = await this.readSupportSessionJournal(payload);
+    const start = this.matchingSupportStart(payload, journal);
+    const persistedExpiry = this.supportExpiry(start?.metadata);
+    const stopped = journal.some(
+      (entry) => entry.action === 'platform.support_session_stopped',
+    );
+
+    if (!start || !persistedExpiry || persistedExpiry <= now || stopped) {
+      throw new UnauthorizedException('Sessão de suporte encerrada.');
+    }
+
+    if (!(await this.isCurrentSupportActor(payload.act.sub, start.metadata))) {
+      throw new UnauthorizedException('Sessão de suporte encerrada.');
+    }
+  }
+
+  /**
+   * Revoga somente o supportSessionId apresentado. Não consulta nem altera
+   * RefreshToken/User/authVersion do sujeito ou do ator.
+   */
+  async stopSupportSessionFromAccessToken(
+    rawAccessToken: string | undefined,
+    reason: 'explicit_stop' | 'logout' | 'refresh',
+  ) {
+    const payload = await this.verifySupportTokenForStop(rawAccessToken);
+    if (!payload) return false;
+
+    return this.tenantContext.runWithTenantScope(
+      {
+        tenantId: payload.tenantId,
+        branchId: payload.branchId,
+        source: 'http-jwt',
+      },
+      async () => {
+        let journal = await this.readSupportSessionJournalWithinTenant(payload);
+        const start = this.matchingSupportStart(payload, journal);
+        if (!start) {
+          throw new UnauthorizedException('Sessão de suporte inválida.');
+        }
+
+        if (
+          journal.some(
+            (entry) => entry.action === 'platform.support_session_stopped',
+          )
+        ) {
+          return true;
+        }
+
+        try {
+          await this.auditLogService.create({
+            // O id determinístico torna retries concorrentes idempotentes entre
+            // réplicas sem introduzir estado em memória ou alterar o schema.
+            id: payload.supportSessionId,
+            tenantId: payload.tenantId,
+            branchId: payload.branchId,
+            userId: payload.act.sub,
+            action: 'platform.support_session_stopped',
+            entity: 'SupportSession',
+            entityId: payload.supportSessionId,
+            metadata: {
+              supportSessionId: payload.supportSessionId,
+              actorUserId: payload.act.sub,
+              subjectUserId: payload.sub,
+              ticketId: payload.supportTicketId,
+              reason,
+              stoppedAt: new Date().toISOString(),
+            },
+          });
+        } catch (error) {
+          // Outra réplica pode ter vencido a corrida pelo mesmo id. Só absorve a
+          // falha se o STOP realmente estiver persistido; qualquer outra falha
+          // continua fechando o fluxo.
+          journal = await this.readSupportSessionJournalWithinTenant(payload);
+          if (
+            journal.some(
+              (entry) => entry.action === 'platform.support_session_stopped',
+            )
+          ) {
+            return true;
+          }
+          throw error;
+        }
+
+        return true;
+      },
+    );
+  }
+
+  private normalizeSupportAuthorization(
+    authorization: SupportSessionAuthorization,
+  ): SupportSessionAuthorization {
+    const reason = authorization?.reason?.trim();
+    const ticketId = authorization?.ticketId?.trim();
+    const consentReference = authorization?.consentReference?.trim();
+    const validTicket =
+      typeof ticketId === 'string' &&
+      /^[A-Za-z0-9][A-Za-z0-9._/-]{2,79}$/.test(ticketId);
+
+    if (
+      typeof reason !== 'string' ||
+      reason.length < 12 ||
+      reason.length > 500 ||
+      !validTicket ||
+      authorization?.consentGranted !== true ||
+      typeof consentReference !== 'string' ||
+      consentReference.length < 4 ||
+      consentReference.length > 160
+    ) {
+      throw new BadRequestException({
+        code: 'SUPPORT_SESSION_AUTHORIZATION_REQUIRED',
+        message:
+          'Ticket, motivo e referência de consentimento são obrigatórios.',
+      });
+    }
+
+    return {
+      reason,
+      ticketId,
+      consentGranted: true,
+      consentReference,
+    };
+  }
+
+  private async verifySupportTokenForStop(rawAccessToken?: string) {
+    if (!rawAccessToken) return null;
+
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<JwtPayload>(rawAccessToken, {
+        secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
+        algorithms: [JWT_ALGORITHM],
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+        ignoreExpiration: true,
+      });
+    } catch {
+      return null;
+    }
+
+    return isSupportSessionPayload(payload) ? payload : null;
+  }
+
+  private readSupportSessionJournal(payload: SupportSessionPayload) {
+    return this.tenantContext.runWithTenantScope(
+      {
+        tenantId: payload.tenantId,
+        branchId: payload.branchId,
+        source: 'http-jwt',
+      },
+      () => this.readSupportSessionJournalWithinTenant(payload),
+    );
+  }
+
+  private async readSupportSessionJournalWithinTenant(
+    payload: SupportSessionPayload,
+  ): Promise<SupportJournalEntry[]> {
+    const entries = await this.prisma.auditLog.findMany({
+      where: {
+        tenantId: payload.tenantId,
+        entity: 'SupportSession',
+        entityId: payload.supportSessionId,
+        action: {
+          in: [
+            'platform.support_session_started',
+            'platform.support_session_stopped',
+          ],
+        },
+      },
+      select: { id: true, action: true, userId: true, metadata: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return entries;
+  }
+
+  private matchingSupportStart(
+    payload: SupportSessionPayload,
+    journal: SupportJournalEntry[],
+  ) {
+    return journal.find((entry) => {
+      if (
+        entry.action !== 'platform.support_session_started' ||
+        entry.userId !== payload.act.sub
+      ) {
+        return false;
+      }
+      const metadata = this.jsonObject(entry.metadata);
+      return (
+        metadata?.supportSessionId === payload.supportSessionId &&
+        metadata.actorUserId === payload.act.sub &&
+        metadata.subjectUserId === payload.sub &&
+        metadata.ticketId === payload.supportTicketId &&
+        metadata.scope === payload.supportScope
+      );
+    });
+  }
+
+  private supportExpiry(metadata: unknown) {
+    const expiresAt = this.jsonObject(metadata)?.expiresAt;
+    if (typeof expiresAt !== 'string') return null;
+    const value = Date.parse(expiresAt);
+    return Number.isFinite(value) ? value : null;
+  }
+
+  private async isCurrentSupportActor(actorUserId: string, metadata: unknown) {
+    const journal = this.jsonObject(metadata);
+    const actorAuthVersion = journal?.actorAuthVersion;
+    const actorTenantId = journal?.actorTenantId;
+    if (
+      !Number.isInteger(actorAuthVersion) ||
+      typeof actorTenantId !== 'string' ||
+      actorTenantId.length === 0
+    ) {
+      return false;
+    }
+
+    const actor = await this.tenantContext.runWithSystemScope(
+      {
+        name: 'identity-resolution',
+        owner: 'AuthService.resolveIdentity',
+        reason: 'Revalidar o ator da sessao support antes da leitura',
+      },
+      () =>
+        this.prisma.user.findUnique({
+          where: { id: actorUserId, tenantId: actorTenantId },
+          select: { status: true, authVersion: true, email: true },
+        }),
+    );
+
+    return (
+      actor?.status === 'ACTIVE' &&
+      actor.authVersion === actorAuthVersion &&
+      isSuperAdminEmail(
+        actor.email,
+        this.configService.get<string>('SUPER_ADMIN_EMAILS'),
+      )
+    );
+  }
+
+  private jsonObject(value: unknown): Record<string, unknown> | null {
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
   }
 
   /**
@@ -445,7 +796,7 @@ export class AuthService {
       () =>
         this.prisma.refreshToken.findFirst({
           where: { tokenHash },
-          include: { user: { select: { tenantId: true } } },
+          include: { user: { select: { tenantId: true, branchId: true } } },
         }),
     );
 
@@ -471,7 +822,10 @@ export class AuthService {
     // O refresh token herdou seu tenant da relação obrigatória com User.
     // A partir daqui, inclusive no caminho de limpeza de usuário inativo,
     // toda mutação volta ao TenantScope normal.
-    this.tenantContext.bindTenant(stored.user.tenantId);
+    this.tenantContext.bindAuthenticatedTenant(
+      stored.user.tenantId,
+      stored.user.branchId,
+    );
 
     // findAuthUserById devolve null se o usuário foi desativado/bloqueado.
     const authUser = await this.usersService.findAuthUserById(stored.userId);
@@ -479,7 +833,10 @@ export class AuthService {
       await this.prisma.refreshToken.deleteMany({ where: { tokenHash } });
       throw new UnauthorizedException('Sessão expirada');
     }
-    this.tenantContext.bindTenant(authUser.tenantId);
+    this.tenantContext.bindAuthenticatedTenant(
+      authUser.tenantId,
+      authUser.branchId,
+    );
 
     // Rotaciona com compare-and-SET: continua atômico (refresh concorrente vira
     // 401, não 500), mas MARCA em vez de apagar — é a marca que permite detectar
@@ -614,12 +971,25 @@ export class AuthService {
     return { success: true };
   }
 
-  async getMe(userId: string) {
-    const user = await this.usersService.findAuthUserById(userId);
+  async getMe(payload: JwtPayload) {
+    const user = await this.usersService.findAuthUserById(payload.sub);
 
     if (!user) {
       throw new UnauthorizedException('Usuário não encontrado');
     }
+
+    const supportSession = isSupportSessionPayload(payload)
+      ? {
+          id: payload.supportSessionId,
+          actorUserId: payload.act.sub,
+          subjectUserId: payload.sub,
+          subjectName: user.name,
+          subjectEmail: user.email,
+          ticketId: payload.supportTicketId,
+          expiresAt: new Date(payload.exp * 1_000).toISOString(),
+          scope: payload.supportScope,
+        }
+      : undefined;
 
     return {
       ...user,
@@ -627,6 +997,14 @@ export class AuthService {
         user.email,
         this.configService.get<string>('SUPER_ADMIN_EMAILS'),
       ),
+      ...(supportSession ? { supportSession } : {}),
     };
+  }
+
+  private identityRef(value: string) {
+    return pseudonymousOperationalRef(
+      value,
+      this.configService.get<string>('LOG_PSEUDONYM_KEY'),
+    );
   }
 }

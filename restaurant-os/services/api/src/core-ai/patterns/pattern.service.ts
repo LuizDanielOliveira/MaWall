@@ -428,6 +428,24 @@ export class PatternService {
   }
 
   /** Lê o perfil vigente; se ausente ou velho (>24h), recalcula on-demand. */
+  /** Read-only view for request paths that must never refresh persisted state. */
+  async peekProfile(
+    tenantId: string,
+    branchId: string,
+  ): Promise<OperatingProfile | null> {
+    const row = await this.prisma.aiInsight.findUnique({
+      where: {
+        tenantId_branchId_stateKey: {
+          tenantId,
+          branchId,
+          stateKey: PROFILE_STATE_KEY,
+        },
+      },
+      select: { data: true },
+    });
+    return parseProfile(row?.data);
+  }
+
   async getProfile(
     tenantId: string,
     branchId: string,

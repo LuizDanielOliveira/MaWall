@@ -16,6 +16,7 @@ import {
 import {
   MAIL_TEMPLATE_VERSIONS,
   renderMailTemplate,
+  type MailRegionalization,
   type MailRenderRequest,
 } from './templates/mail-templates';
 
@@ -44,6 +45,12 @@ export type SendTransactionalMailInput = MailRenderRequest & {
   recipient: string;
   /** Identificador estavel da origem (token de convite, invoice, alerta). */
   referenceId: string;
+  /**
+   * MONEY-01: locale/timeZone resolvidos PELO CHAMADOR a partir da
+   * regionalizacao da filial (branch-regionalization) — o template nao tem
+   * acesso a filial e nunca deve cair num default hardcoded.
+   */
+  regionalization: MailRegionalization;
 };
 
 export type MailOutcomeStatus =
@@ -162,7 +169,7 @@ export class MailService {
       );
     }
 
-    const rendered = renderMailTemplate(input);
+    const rendered = renderMailTemplate(input, input.regionalization);
     const from =
       this.config.get<string>('MAIL_FROM_ADDRESS') ?? 'nao-responda@localhost';
     const fromName = this.config.get<string>('MAIL_FROM_NAME');

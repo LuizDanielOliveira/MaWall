@@ -1,6 +1,7 @@
 import {
   AssistantChatService,
   CHAT_SYSTEM_PROMPT,
+  boundChatToolContext,
   canExposeChatEvidence,
   chatToolNamesForPermissions,
   guardChatAnswer,
@@ -10,19 +11,38 @@ import type {
   AiProviderRequest,
   AiProviderResponse,
 } from '../providers/ai-provider.port';
+import { ChatExecutionGovernorService } from './chat-execution-governor.service';
+import { AI_CHAT_DEADLINE_MS } from './chat-execution.policy';
 
 interface DecisionCreateArgs {
   data: { decisionData: unknown };
 }
 
+type AppendAssistantInput = Readonly<{
+  reply: unknown;
+  requiredPermissions: readonly string[];
+  decisionLog: Readonly<{
+    questionChars: number;
+    answerChars: number;
+    source: string;
+    toolsUsed: readonly string[];
+    refs: readonly string[];
+    latencyMs: number;
+  }>;
+}>;
+
 function textResponse(text: string): AiProviderResponse {
+  const structured = JSON.stringify({
+    claims: [],
+    uncertaintyReasons: text ? ['DATA_INCOMPLETE'] : [],
+  });
   return {
     provider: 'openai',
     model: 'gpt-test',
     responseId: 'response-text',
     requestId: 'request-text',
-    text,
-    items: [{ type: 'message', role: 'assistant', content: text }],
+    text: structured,
+    items: [{ type: 'message', role: 'assistant', content: structured }],
     toolCalls: [],
     usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
   };
@@ -41,28 +61,93 @@ function toolResponse(name: string): AiProviderResponse {
   };
 }
 
-function makeService(responses: AiProviderResponse[]) {
+function validStructuredResponse(): AiProviderResponse {
+  const structured = JSON.stringify({
+    claims: [],
+    uncertaintyReasons: [],
+  });
+  return {
+    provider: 'openai',
+    model: 'gpt-test',
+    responseId: 'response-valid-late',
+    requestId: 'request-valid-late',
+    text: structured,
+    items: [{ type: 'message', role: 'assistant', content: structured }],
+    toolCalls: [],
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  };
+}
+
+function makeService(
+  responses: AiProviderResponse[],
+  serverHistory: Array<{ role: 'user' | 'assistant'; content: string }> = [],
+  evidence: { gather?: jest.Mock } = {},
+) {
   const providerRun = jest.fn<
     Promise<AiProviderResponse>,
-    [AiProviderContext, AiProviderRequest]
+    [AiProviderContext, AiProviderRequest, { signal?: AbortSignal }?]
   >();
   for (const response of responses) {
     providerRun.mockResolvedValueOnce(response);
   }
   const prisma = {
+    branch: {
+      findUnique: jest.fn().mockResolvedValue({
+        locale: 'pt-BR',
+        currency: 'BRL',
+        timezone: 'America/Sao_Paulo',
+      }),
+    },
     aiDecisionLog: {
       create: jest
-        .fn<Promise<unknown>, [DecisionCreateArgs]>()
-        .mockResolvedValue({}),
+        .fn<Promise<{ id: string }>, [DecisionCreateArgs]>()
+        .mockResolvedValue({ id: 'decision-1' }),
     },
     deliveryOrder: {
       findMany: jest.fn(),
     },
   };
   const provider = { enabled: true, run: providerRun };
+  const conversations = {
+    resolveOwnedConversation: jest
+      .fn()
+      .mockResolvedValue({ id: 'conversation-1' }),
+    context: jest.fn().mockResolvedValue(serverHistory),
+    appendUserMessage: jest.fn().mockResolvedValue({
+      message: { id: 'message-user-1' },
+      replay: null,
+      requestLeaseToken: 'lease-1',
+    }),
+    appendAssistantMessage: jest.fn<
+      Promise<{
+        message: { id: string };
+        reply: unknown;
+        created: boolean;
+      }>,
+      [AppendAssistantInput]
+    >((input) =>
+      Promise.resolve({
+        message: { id: 'message-ai-1' },
+        reply: input.reply,
+        created: true,
+      }),
+    ),
+    abortRequest: jest.fn().mockResolvedValue({ count: 1 }),
+    isCancellationRequested: jest.fn().mockResolvedValue(false),
+  };
+  const governor = {
+    run: jest.fn(
+      (
+        _input: unknown,
+        operation: (signal: AbortSignal, deadlineAt: Date) => Promise<unknown>,
+      ) =>
+        operation(new AbortController().signal, new Date(Date.now() + 24_000)),
+    ),
+    cancel: jest.fn().mockReturnValue(false),
+  };
   const service = new AssistantChatService(
     prisma as never,
-    {} as never,
+    evidence as never,
     {} as never,
     {} as never,
     {} as never,
@@ -74,11 +159,41 @@ function makeService(responses: AiProviderResponse[]) {
     {} as never,
     {} as never,
     provider as never,
+    conversations as never,
+    governor as never,
+    { search: jest.fn().mockResolvedValue([]) } as never,
   );
-  return { service, providerRun, prisma };
+  return { service, providerRun, prisma, conversations };
+}
+
+function askInput(question: string) {
+  return {
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+    subjectId: 'user-1',
+    question,
+    clientRequestId: 'request-1',
+    requestId: 'request-1',
+    idempotencyKey: 'request-1',
+    permissions: ['report.view'],
+  };
 }
 
 describe('AssistantChatService security boundary', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('bounds provider context by width, depth and serialized size', () => {
+    const oversized = Array.from({ length: 200 }, (_, index) => ({
+      ref: `sales:${index}`,
+      nested: { value: 'x'.repeat(5_000) },
+    }));
+
+    const bounded = boundChatToolContext(oversized);
+
+    expect(JSON.stringify(bounded).length).toBeLessThanOrEqual(24_000);
+    expect(Array.isArray(bounded) ? bounded.length : 0).toBeLessThanOrEqual(20);
+  });
+
   it('only exposes tools covered by the authoritative permission set', () => {
     const reportOnly = chatToolNamesForPermissions(['report.view']);
     expect(reportOnly).toContain('get_current_situation');
@@ -106,6 +221,36 @@ describe('AssistantChatService security boundary', () => {
     expect(canExposeChatEvidence('customer', ['report.view'])).toBe(false);
     expect(canExposeChatEvidence('stock', ['report.view'])).toBe(false);
     expect(canExposeChatEvidence('table_service', ['report.view'])).toBe(true);
+  });
+
+  it('adds dynamically visible customer evidence to the persisted permission footprint', async () => {
+    const evidence = {
+      gather: jest.fn().mockResolvedValue({
+        riskLevel: 'low',
+        evidence: [
+          {
+            ref: 'customer:customer-1',
+            kind: 'customer',
+            summary: 'Cliente recorrente',
+          },
+        ],
+      }),
+    };
+    const { service, conversations } = makeService(
+      [toolResponse('get_current_situation'), textResponse('janela curta')],
+      [],
+      evidence,
+    );
+
+    await service.ask({
+      ...askInput('Ha informacao de clientes?'),
+      permissions: ['report.view', 'customer.view'],
+    });
+
+    const appendInput = conversations.appendAssistantMessage.mock.calls[0][0];
+    expect(appendInput.requiredPermissions).toEqual(
+      expect.arrayContaining(['report.view', 'customer.view']),
+    );
   });
 
   it('treats tool output as untrusted data in the system instruction', () => {
@@ -166,13 +311,7 @@ describe('AssistantChatService security boundary', () => {
       textResponse('Delivery indisponível para esta sessão.'),
     ]);
 
-    const reply = await service.ask(
-      'tenant-1',
-      'branch-1',
-      'Como está o delivery?',
-      [],
-      ['report.view'],
-    );
+    const reply = await service.ask(askInput('Como está o delivery?'));
 
     const firstRequest = providerRun.mock.calls[0][1];
     const advertisedTools = (firstRequest.tools ?? []).map(
@@ -186,22 +325,16 @@ describe('AssistantChatService security boundary', () => {
     expect(reply.toolsUsed).not.toContain('get_delivery_ops');
   });
 
-  it('redacts free-text PII before provider calls and persisted chat logs', async () => {
-    const { service, providerRun, prisma } = makeService([
-      textResponse('Resposta operacional segura.'),
-    ]);
+  it('redacts provider context and never copies chat content into decision logs', async () => {
+    const { service, providerRun, prisma, conversations } = makeService(
+      [textResponse('Resposta operacional segura.')],
+      [{ role: 'user', content: 'Entregar na Rua Augusta, 2100' }],
+    );
 
     await service.ask(
-      'tenant-1',
-      'branch-1',
-      'Cliente Marina Alves, telefone 11 99876-5432, marina@example.com',
-      [
-        {
-          role: 'user',
-          content: 'Entregar na Rua Augusta, 2100',
-        },
-      ],
-      ['report.view'],
+      askInput(
+        'Cliente Marina Alves, telefone 11 99876-5432, marina@example.com',
+      ),
     );
 
     const outbound = JSON.stringify(providerRun.mock.calls[0][1].input);
@@ -210,11 +343,86 @@ describe('AssistantChatService security boundary', () => {
     expect(outbound).not.toContain('marina@example.com');
     expect(outbound).not.toContain('Rua Augusta');
 
-    const persisted = JSON.stringify(
-      prisma.aiDecisionLog.create.mock.calls[0][0].data.decisionData,
-    );
+    expect(prisma.aiDecisionLog.create).not.toHaveBeenCalled();
+    const appendInput = conversations.appendAssistantMessage.mock.calls[0][0];
+    const persisted = JSON.stringify(appendInput.decisionLog);
     expect(persisted).not.toContain('Marina Alves');
     expect(persisted).not.toContain('99876-5432');
     expect(persisted).not.toContain('marina@example.com');
+    expect(persisted).not.toContain('Cliente');
+    expect(persisted).not.toContain('Resposta operacional segura');
+    expect(typeof appendInput.decisionLog.questionChars).toBe('number');
+    expect(typeof appendInput.decisionLog.answerChars).toBe('number');
+  });
+
+  it('fences a valid provider response that arrives after cancellation', async () => {
+    const response = validStructuredResponse();
+    let resolveProvider!: (value: AiProviderResponse) => void;
+    const providerPromise = new Promise<AiProviderResponse>((resolve) => {
+      resolveProvider = resolve;
+    });
+    const { service, providerRun, prisma, conversations } = makeService([]);
+    providerRun.mockImplementationOnce(async (_context, _request, options) => {
+      options?.signal?.addEventListener(
+        'abort',
+        () => {
+          resolveProvider(response);
+        },
+        { once: true },
+      );
+      return providerPromise;
+    });
+    const governor = (service as unknown as { governor: unknown }).governor as {
+      run: jest.Mock;
+    };
+    governor.run.mockImplementationOnce(
+      async (
+        _input: unknown,
+        operation: (signal: AbortSignal) => Promise<unknown>,
+      ) => {
+        const controller = new AbortController();
+        const running = operation(controller.signal);
+        controller.abort(new Error('AI_CHAT_DEADLINE_EXCEEDED'));
+        return running;
+      },
+    );
+
+    await expect(service.ask(askInput('Resposta tardia'))).rejects.toThrow();
+    expect(prisma.aiDecisionLog.create).not.toHaveBeenCalled();
+    expect(conversations.appendAssistantMessage).not.toHaveBeenCalled();
+  });
+
+  it('times out at 24s and fences a valid provider response resolving at 24s+1 while ignoring abort', async () => {
+    jest.useFakeTimers();
+    const { service, providerRun, prisma, conversations } = makeService([]);
+    providerRun.mockImplementationOnce(
+      () =>
+        new Promise<AiProviderResponse>((resolve) => {
+          setTimeout(
+            () => resolve(validStructuredResponse()),
+            AI_CHAT_DEADLINE_MS + 1,
+          );
+        }),
+    );
+    (
+      service as unknown as { governor: ChatExecutionGovernorService }
+    ).governor = new ChatExecutionGovernorService();
+
+    const running = service.ask(askInput('Resposta valida depois do prazo'));
+    const rejected = expect(running).rejects.toMatchObject({
+      response: { code: 'AI_CHAT_DEADLINE_EXCEEDED' },
+    });
+    await jest.advanceTimersByTimeAsync(AI_CHAT_DEADLINE_MS);
+    await rejected;
+
+    expect(conversations.abortRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ requestLeaseToken: 'lease-1' }),
+    );
+    expect(prisma.aiDecisionLog.create).not.toHaveBeenCalled();
+    expect(conversations.appendAssistantMessage).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(1);
+    await Promise.resolve();
+    expect(conversations.appendAssistantMessage).not.toHaveBeenCalled();
   });
 });

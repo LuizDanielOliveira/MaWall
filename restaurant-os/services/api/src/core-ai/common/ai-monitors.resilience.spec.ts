@@ -10,6 +10,11 @@ type TestMonitor = {
   tick(now?: Date): Promise<void>;
 };
 
+function spyOnMonitorErrors(monitor: TestMonitor): jest.SpyInstance {
+  const logger = (monitor as TestMonitor & { logger: Logger }).logger;
+  return jest.spyOn(logger, 'error').mockImplementation();
+}
+
 type LeaderLockMock = {
   runExclusive: jest.Mock;
 };
@@ -22,9 +27,16 @@ type MonitorCase = {
 };
 
 function configMock(values: Record<string, string> = {}) {
+  const configured: Record<string, string> = {
+    NODE_ENV: 'test',
+    BACKGROUND_JOBS_MODE: 'inline',
+    AI_MODE: 'shadow',
+    AI_PROVIDER: 'test-provider',
+    ...values,
+  };
   return {
     get: jest.fn(
-      (key: string, defaultValue?: unknown) => values[key] ?? defaultValue,
+      (key: string, defaultValue?: unknown) => configured[key] ?? defaultValue,
     ),
   };
 }
@@ -48,6 +60,7 @@ const cases: MonitorCase[] = [
     create: (leaderLock) =>
       new InitiativeMonitor(
         configMock({
+          AI_MODE: 'autonomous',
           INITIATIVE_MONITOR_ENABLED: 'true',
           INITIATIVE_ROLLOUT_ENABLED: 'true',
         }) as never,
@@ -81,18 +94,13 @@ const cases: MonitorCase[] = [
 ];
 
 describe.each(cases)('$name resilience', (monitorCase) => {
-  let errorSpy: jest.SpyInstance;
-  let logSpy: jest.SpyInstance;
-
   beforeEach(() => {
-    errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();
-    logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    jest.spyOn(Logger.prototype, 'log').mockImplementation();
   });
 
   afterEach(() => {
     jest.useRealTimers();
-    errorSpy.mockRestore();
-    logSpy.mockRestore();
+    jest.restoreAllMocks();
   });
 
   it('consome a rejeição do tick e libera a proteção de reentrância', async () => {
@@ -100,6 +108,7 @@ describe.each(cases)('$name resilience', (monitorCase) => {
       runExclusive: jest.fn().mockRejectedValue(new Error('database offline')),
     };
     const monitor = monitorCase.create(leaderLock);
+    const errorSpy = spyOnMonitorErrors(monitor);
 
     await expect(monitor.tick()).resolves.toBeUndefined();
     await expect(monitor.tick()).resolves.toBeUndefined();
@@ -131,6 +140,7 @@ describe.each(cases)('$name resilience', (monitorCase) => {
       runExclusive: jest.fn().mockResolvedValue(false),
     };
     const monitor = monitorCase.create(leaderLock);
+    const errorSpy = spyOnMonitorErrors(monitor);
     jest.spyOn(monitor, 'tick').mockRejectedValue(new Error(sentinel));
 
     monitor.onModuleInit();

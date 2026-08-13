@@ -31,6 +31,7 @@ import type {
 import { WebhookHttpClient } from './webhook-http.client';
 import { parseWebhookUrl } from './webhook-url.policy';
 import { isPublicWebhookEventType } from './public-webhook-events';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 
 const LOCK_TIMEOUT_MS = 2 * 60_000;
 
@@ -183,7 +184,6 @@ export class WebhookDeliveryService {
     endpointId: string,
     query: ListWebhookDeliveriesQueryDto,
   ) {
-    this.assertEnabled();
     await this.requireScopedEndpoint(user, endpointId);
     return this.prisma.webhookDelivery.findMany({
       where: {
@@ -218,7 +218,6 @@ export class WebhookDeliveryService {
     query: ListWebhookDeliveriesQueryDto,
     request: PreparedCursorRequest,
   ) {
-    this.assertEnabled();
     await this.requireScopedEndpoint(user, endpointId);
     return this.prisma.webhookDelivery.findMany({
       where: {
@@ -924,7 +923,11 @@ export class WebhookDeliveryService {
   }
 
   private enabled() {
-    return this.config.get<string>('WEBHOOKS_ENABLED', 'false') === 'true';
+    return (
+      resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
+        .INTEGRATION_WRITES_ENABLED &&
+      this.config.get<string>('WEBHOOKS_ENABLED', 'false') === 'true'
+    );
   }
 
   private assertEnabled() {

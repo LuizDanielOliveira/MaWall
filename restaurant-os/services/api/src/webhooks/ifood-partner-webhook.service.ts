@@ -3,6 +3,7 @@ import {
   BadRequestException,
   Injectable,
   Logger,
+  NotFoundException,
   PayloadTooLargeException,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -83,11 +84,22 @@ export class IfoodPartnerWebhookService {
       throw new PayloadTooLargeException('Corpo do webhook excede o limite.');
     }
 
-    const connection =
-      await this.providerWebhooks.resolveConnectionForSignature(
+    let connection: Awaited<
+      ReturnType<
+        IntegrationProviderWebhookService['resolveConnectionForSignature']
+      >
+    >;
+    try {
+      connection = await this.providerWebhooks.resolveConnectionForSignature(
         IFOOD_PROVIDER,
         input.publicId,
       );
+    } catch {
+      // Uma falha de banco antes de resolver a conexao significa que nenhum
+      // receipt foi provado. 401 seria mentira (nao conferimos a assinatura) e
+      // 202 perderia o evento; 503 pede a redelivery segura do parceiro.
+      throw ingestionUnavailable();
+    }
     // Conexao inexistente, desligada ou fora de politica respondem igual a
     // assinatura errada: quem esta do lado de fora nao aprende nada sobre
     // quais publicIds existem.
@@ -137,9 +149,9 @@ export class IfoodPartnerWebhookService {
     // apagar o evento da existencia. Falha conhecida dentro do orcamento vira
     // 5xx e o parceiro reentrega.
     //
-    // Estourado o orcamento manda a regra do parceiro (resposta em poucos
-    // segundos, senao a loja e marcada offline): 202 agora e a ingestao segue
-    // destacada, com o log cobrindo o que sobrar.
+    // Estourar o orcamento NAO autoriza 202. O claim pode ainda nem ter
+    // commitado, ou pode ter gravado apenas um lease sem o payload. Em ambos os
+    // casos so a redelivery preserva o evento depois de um crash.
     const ingestions = events.map((event) =>
       this.ingest(connection, input.publicId, event, input.headers),
     );
@@ -147,23 +159,28 @@ export class IfoodPartnerWebhookService {
       Promise.allSettled(ingestions),
       this.ackBudgetMs(),
     );
-    if (settled && settled.some((result) => result.status === 'rejected')) {
+    if (
+      !settled ||
+      settled.some(
+        (result) =>
+          result.status === 'rejected' ||
+          (result.status === 'fulfilled' && isReceiptInFlight(result.value)),
+      )
+    ) {
       // 503, nao o erro cru: o parceiro decide reentregar pelo status, e
       // detalhar a causa numa rota publica entregaria configuracao de graca.
-      throw new ServiceUnavailableException(
-        'Evento aceito mas nao pode ser processado agora.',
-      );
+      throw ingestionUnavailable();
     }
 
     return { received: true, events: events.length };
   }
 
-  /** Orcamento de espera do ack, em ms. `0` volta ao 202 imediato. */
+  /** Orcamento de espera do ack duravel, em ms. Nunca admite 202 imediato. */
   private ackBudgetMs(): number {
     const raw = Number(
       this.config.get<string | number>('IFOOD_WEBHOOK_ACK_BUDGET_MS', 2_500),
     );
-    return Number.isFinite(raw) ? Math.min(4_500, Math.max(0, raw)) : 2_500;
+    return Number.isFinite(raw) ? Math.min(4_500, Math.max(1, raw)) : 2_500;
   }
 
   private ingest(
@@ -178,23 +195,29 @@ export class IfoodPartnerWebhookService {
     event: { providerEventId: string; body: unknown },
     headers: Record<string, string>,
   ) {
-    const running = this.tenantContext.runWithTenant(connection.tenantId, () =>
-      this.sync.receiveWebhook({
+    const running = this.tenantContext.runWithTenantScope(
+      {
         tenantId: connection.tenantId,
         branchId: connection.branchId,
-        publicId,
-        providerEventId: event.providerEventId,
-        headers,
-        body: event.body,
-        verifiedAdapterVersion: connection.adapterVersion,
-        verifiedExecutionRevision: connection.executionRevision,
-        verifiedWebhookSecretRevision: connection.webhookSecretRevision,
-        // Recibo carimbado com a PORTA: o checklist de prontidao precisa
-        // provar que foi o PARCEIRO que alcancou a URL publica — recibo da
-        // porta generica (assinada com o nosso segredo) nao prova nada
-        // sobre o cadastro no Portal.
-        source: 'PARTNER',
-      }),
+        source: 'provider-webhook',
+      },
+      () =>
+        this.sync.receiveWebhook({
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          publicId,
+          providerEventId: event.providerEventId,
+          headers,
+          body: event.body,
+          verifiedAdapterVersion: connection.adapterVersion,
+          verifiedExecutionRevision: connection.executionRevision,
+          verifiedWebhookSecretRevision: connection.webhookSecretRevision,
+          // Recibo carimbado com a PORTA: o checklist de prontidao precisa
+          // provar que foi o PARCEIRO que alcancou a URL publica — recibo da
+          // porta generica (assinada com o nosso segredo) nao prova nada
+          // sobre o cadastro no Portal.
+          source: 'PARTNER',
+        }),
     );
     // A rede de seguranca fica presa a promise que devolvemos: se o orcamento
     // estourar, ela continua correndo destacada e o erro ainda e registrado em
@@ -224,7 +247,7 @@ export class IfoodPartnerWebhookService {
       // allowlist de IP no proxy. Ate la ela fica fechada, e o polling de
       // eventos que ja roda continua sendo a fonte — o parceiro nao depende
       // desta porta para operar.
-      throw new ServiceUnavailableException('Webhook do iFood nao habilitado.');
+      throw new NotFoundException('Recurso indisponivel');
     }
   }
 }
@@ -233,8 +256,7 @@ export class IfoodPartnerWebhookService {
  * Espera `work` por no maximo `budgetMs` e devolve `null` quando o prazo
  * vence — `work` NAO e cancelado, so deixa de ser esperado.
  *
- * Orcamento zero e o caminho antigo (nunca espera), e existe para o ambiente
- * que precisar priorizar latencia sobre durabilidade sem mudar codigo.
+ * O chamador transforma `null` em 503: expirar este timer nunca prova commit.
  */
 async function withinBudget<T>(
   work: Promise<T>,
@@ -252,6 +274,15 @@ async function withinBudget<T>(
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+function isReceiptInFlight(value: unknown): boolean {
+  return Boolean(
+    value &&
+    typeof value === 'object' &&
+    'inFlight' in value &&
+    (value as { inFlight?: unknown }).inFlight === true,
+  );
 }
 
 /** Extrai os eventos do corpo ja verificado, cada um com sua chave de dedupe. */
@@ -319,4 +350,10 @@ function errorCode(error: unknown) {
  */
 function rejected() {
   return new UnauthorizedException('Webhook recusado.');
+}
+
+function ingestionUnavailable() {
+  return new ServiceUnavailableException(
+    'Evento nao pode ser confirmado de forma duravel agora.',
+  );
 }

@@ -303,7 +303,10 @@ describe('Onda 3 online migration contract', () => {
 });
 
 function sql(migration: string): string {
-  return readFileSync(join(migrationsRoot, migration, 'migration.sql'), 'utf8');
+  return readFileSync(
+    join(migrationsRoot, migration, 'migration.sql'),
+    'utf8',
+  ).replace(/\r\n?/g, '\n');
 }
 
 function sqlStatements(source: string): string[] {

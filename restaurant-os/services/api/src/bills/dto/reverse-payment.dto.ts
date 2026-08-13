@@ -1,10 +1,12 @@
 import { PaymentReversalKind } from '@prisma/client';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
   IsEnum,
   IsInt,
   IsOptional,
   IsString,
   MaxLength,
+  Max,
   Min,
   MinLength,
 } from 'class-validator';
@@ -15,6 +17,7 @@ export class ReversePaymentDto {
 
   @IsInt()
   @Min(1)
+  @Max(MAX_MONEY_INPUT_CENTS)
   amountCents!: number;
 
   @IsString()

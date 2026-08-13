@@ -219,9 +219,16 @@ class ManualMailer implements MailerPort {
   }
 }
 
-async function waitFor(condition: () => boolean): Promise<void> {
+async function waitFor(
+  condition: () => boolean,
+  timeoutMs = 5_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
   while (!condition()) {
-    await new Promise((resolve) => setImmediate(resolve));
+    if (Date.now() >= deadline) {
+      throw new Error(`WAIT_FOR_CONDITION_TIMEOUT timeoutMs=${timeoutMs}`);
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
   }
 }
 
@@ -250,6 +257,8 @@ function inviteInput(referenceId = 'token-1') {
     tenantId: TENANT_A,
     recipient: 'Dona@Exemplo.dev',
     referenceId,
+    // MONEY-01: o chamador resolve a regionalizacao; o template nao adivinha.
+    regionalization: { locale: 'pt-BR', timeZone: 'America/Sao_Paulo' },
     data: {
       tenantName: 'Cantina da Alice',
       recipientName: 'Alice Prado',

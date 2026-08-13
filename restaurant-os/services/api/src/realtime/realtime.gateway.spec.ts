@@ -53,6 +53,10 @@ describe('RealtimeGateway', () => {
       configService as never,
       usersService as never,
       prisma as never,
+      {
+        runWithTenantScope: (_scope: unknown, operation: () => unknown) =>
+          operation(),
+      } as never,
     );
     const namespace = {
       server: {
@@ -154,6 +158,36 @@ describe('RealtimeGateway', () => {
     expect(jwtService.verifyAsync).not.toHaveBeenCalled();
     expect(client.disconnect).toHaveBeenCalledWith(true);
     expect(client.join).not.toHaveBeenCalled();
+  });
+
+  it('rejects support sessions before user bind, subscriptions or room joins', async () => {
+    const { gateway, jwtService, usersService } = createGateway();
+    const client = createClient();
+    jwtService.verifyAsync.mockResolvedValueOnce({
+      sub: authUser.id,
+      tenantId: authUser.tenantId,
+      branchId: authUser.branchId,
+      email: authUser.email,
+      authVersion: authUser.authVersion,
+      exp: Math.floor(Date.now() / 1000) + 300,
+      act: { sub: 'support-actor' },
+      sessionKind: 'SUPPORT',
+      supportSessionId: 'support-session-1',
+      supportTicketId: 'SUP-1',
+      supportScope: 'READ_ONLY',
+    });
+
+    await gateway.handleConnection(client as never);
+
+    expect(client.emit).toHaveBeenCalledWith('realtime.error', {
+      code: 'SUPPORT_SESSION_READ_ONLY',
+      message: 'Sessão de suporte não permite conexão em tempo real.',
+    });
+    expect(client.disconnect).toHaveBeenCalledWith(true);
+    expect(usersService.findAuthUserById).not.toHaveBeenCalled();
+    expect(client.use).not.toHaveBeenCalled();
+    expect(client.join).not.toHaveBeenCalled();
+    expect(client.data).toEqual({});
   });
 
   it('disconnects a token that has no valid future expiration', async () => {

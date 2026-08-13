@@ -2,6 +2,7 @@ import {
   Controller,
   Header,
   Headers,
+  HttpCode,
   Param,
   Post,
   Req,
@@ -13,6 +14,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { NonCookieMutation } from '../auth/decorators/csrf-transport.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
@@ -27,6 +29,7 @@ import { IntegrationProviderWebhookService } from './integration-provider-webhoo
     'e deduplicacao por x-provider-event-id.',
 )
 @ApiExcludeController()
+@NonCookieMutation('signed-webhook')
 @Controller('integrations/v1/providers')
 export class IntegrationProviderWebhookController {
   constructor(private readonly webhooks: IntegrationProviderWebhookService) {}
@@ -37,6 +40,7 @@ export class IntegrationProviderWebhookController {
     justification:
       'Callback externo autentica corpo cru por HMAC, limita timestamp e deduplica pelo x-provider-event-id.',
   })
+  @HttpCode(202)
   @Post(':provider/connections/:publicId/events')
   receive(
     @Param('provider') provider: string,

@@ -20,6 +20,7 @@ function build() {
     evaluatePending: jest.fn().mockResolvedValue(successfulEvaluation),
   };
   const actions = {
+    expireDueRecommendations: jest.fn().mockResolvedValue(4),
     recoverStaleExecutions: jest.fn().mockResolvedValue(2),
   };
   return {
@@ -32,13 +33,16 @@ function build() {
 describe('OutcomeEvaluationRunner resilience', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it('executa os dois subciclos e agrega o resultado de sucesso', async () => {
+  it('executa os tres subciclos e agrega o resultado de sucesso', async () => {
     const { outcomes, actions, runner } = build();
 
     await expect(
       runner.run(scheduledAt, { throwOnFailure: true }),
     ).resolves.toEqual({
       ...successfulEvaluation,
+      expiredRecommendations: 4,
+      expiryFailures: 0,
+      expiryFailed: false,
       recoveredExecutions: 2,
       recoveryFailures: 0,
       recoveryFailed: false,
@@ -47,6 +51,7 @@ describe('OutcomeEvaluationRunner resilience', () => {
       throwOnFailure: false,
     });
     expect(actions.recoverStaleExecutions).toHaveBeenCalledWith(scheduledAt);
+    expect(actions.expireDueRecommendations).toHaveBeenCalledWith(scheduledAt);
   });
 
   it('propaga o mesmo fence para outcomes e recuperacao de acoes', async () => {
@@ -65,6 +70,10 @@ describe('OutcomeEvaluationRunner resilience', () => {
       execution,
     });
     expect(actions.recoverStaleExecutions).toHaveBeenCalledWith(
+      scheduledAt,
+      execution,
+    );
+    expect(actions.expireDueRecommendations).toHaveBeenCalledWith(
       scheduledAt,
       execution,
     );
@@ -88,6 +97,9 @@ describe('OutcomeEvaluationRunner resilience', () => {
       name: 'OutcomeEvaluationCycleError',
       result: {
         ...failedEvaluation,
+        expiredRecommendations: 4,
+        expiryFailures: 0,
+        expiryFailed: false,
         recoveredExecutions: 3,
         recoveryFailures: 0,
         recoveryFailed: false,
@@ -116,6 +128,9 @@ describe('OutcomeEvaluationRunner resilience', () => {
       name: 'OutcomeEvaluationCycleError',
       result: {
         ...partial,
+        expiredRecommendations: 4,
+        expiryFailures: 0,
+        expiryFailed: false,
         recoveredExecutions: 2,
         recoveryFailures: 0,
         recoveryFailed: false,
@@ -137,6 +152,9 @@ describe('OutcomeEvaluationRunner resilience', () => {
       message: 'Outcome evaluation cycle failed',
       result: {
         ...successfulEvaluation,
+        expiredRecommendations: 4,
+        expiryFailures: 0,
+        expiryFailed: false,
         recoveredExecutions: 0,
         recoveryFailures: 1,
         recoveryFailed: true,
@@ -152,6 +170,31 @@ describe('OutcomeEvaluationRunner resilience', () => {
     expect(logged).not.toContain('never-log');
   });
 
+  it('torna falha do job de expiracao estrita sem impedir os outros ciclos', async () => {
+    const { outcomes, actions, runner } = build();
+    jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    actions.expireDueRecommendations.mockRejectedValue(
+      new Error('expiry failed'),
+    );
+
+    await expect(
+      runner.run(scheduledAt, { throwOnFailure: true }),
+    ).rejects.toMatchObject({
+      name: 'OutcomeEvaluationCycleError',
+      result: {
+        ...successfulEvaluation,
+        expiredRecommendations: 0,
+        expiryFailures: 1,
+        expiryFailed: true,
+        recoveredExecutions: 2,
+        recoveryFailures: 0,
+        recoveryFailed: false,
+      },
+    });
+    expect(outcomes.evaluatePending).toHaveBeenCalledTimes(1);
+    expect(actions.recoverStaleExecutions).toHaveBeenCalledTimes(1);
+  });
+
   it('preserva recuperacoes parciais e torna falhas por item estritas', async () => {
     const { actions, runner } = build();
     jest.spyOn(Logger.prototype, 'error').mockImplementation();
@@ -165,6 +208,9 @@ describe('OutcomeEvaluationRunner resilience', () => {
       name: 'OutcomeEvaluationCycleError',
       result: {
         ...successfulEvaluation,
+        expiredRecommendations: 4,
+        expiryFailures: 0,
+        expiryFailed: false,
         recoveredExecutions: 2,
         recoveryFailures: 1,
         recoveryFailed: true,

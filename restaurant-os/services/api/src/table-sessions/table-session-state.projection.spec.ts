@@ -4,8 +4,14 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import { DatabaseModule } from '../database/database.module';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { ProjectionsModule } from '../projections/projections.module';
 import { ProjectionRunner } from '../projections/projection.runner';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import {
   TABLE_SESSION_AGGREGATE_TYPE,
   TableSessionEventType,
@@ -25,6 +31,12 @@ describe('TableSessionStateProjection (rebuild DoD)', () => {
   const tenantId = 'es-ts-tenant';
   const sessionId = `es-ts-${randomUUID()}`;
   const tableId = `es-ts-table-${randomUUID()}`;
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     process.env.PROJECTIONS_SCHEDULER_ENABLED = 'false';
@@ -36,34 +48,39 @@ describe('TableSessionStateProjection (rebuild DoD)', () => {
         ProjectionsModule,
       ],
       providers: [TableSessionStateProjection],
-    }).compile();
+    })
+      .overrideProvider(TenantContextService)
+      .useValue(fixture.tenantContext)
+      .compile();
 
     await moduleRef.init();
     prisma = moduleRef.get(PrismaService);
     runner = moduleRef.get(ProjectionRunner);
     projection = moduleRef.get(TableSessionStateProjection);
 
-    await prisma.tenant.create({
+    await fixture.createTenant(prisma, {
       data: {
         id: tenantId,
         name: 'Table session projection test tenant',
         slug: tenantId,
       },
     });
-    await seed();
+    await tenantFixture.runInTenant(seed);
   });
 
   afterAll(async () => {
-    await prisma.tableSessionStateView.deleteMany({
-      where: { tableSessionId: sessionId },
+    await tenantFixture.runInTenant(async () => {
+      await prisma.tableSessionStateView.deleteMany({
+        where: { tableSessionId: sessionId },
+      });
+      await prisma.eventStoreEntry.deleteMany({
+        where: {
+          aggregateType: TABLE_SESSION_AGGREGATE_TYPE,
+          aggregateId: sessionId,
+        },
+      });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
     });
-    await prisma.eventStoreEntry.deleteMany({
-      where: {
-        aggregateType: TABLE_SESSION_AGGREGATE_TYPE,
-        aggregateId: sessionId,
-      },
-    });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
     await moduleRef.close();
   });
 
@@ -128,7 +145,7 @@ describe('TableSessionStateProjection (rebuild DoD)', () => {
     };
   }
 
-  it('catch-up reconstrói a sessão (aberta→fechada)', async () => {
+  ti('catch-up reconstrói a sessão (aberta→fechada)', async () => {
     await runner.catchUp(projection);
     const row = await prisma.tableSessionStateView.findUnique({
       where: { tableSessionId: sessionId },
@@ -141,7 +158,7 @@ describe('TableSessionStateProjection (rebuild DoD)', () => {
     expect(row!.closedAt).not.toBeNull();
   });
 
-  it('rebuild produz estado idêntico ao catch-up', async () => {
+  ti('rebuild produz estado idêntico ao catch-up', async () => {
     await runner.catchUp(projection);
     const incremental = meaningful(
       await prisma.tableSessionStateView.findUnique({

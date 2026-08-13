@@ -5,7 +5,11 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { shouldRunEventCognition } from '../../config/runtime-flags';
+import {
+  shouldRunEventCognition,
+  shouldRunInitiativeMonitor,
+  shouldRunOutcomeMonitor,
+} from '../../config/runtime-flags';
 import {
   OutboxPublishedObserver,
   type PublishedDomainEvent,
@@ -99,7 +103,17 @@ export class EventCognitionService implements OnModuleInit, OnModuleDestroy {
       if (!match) continue;
       for (const target of match[1]) targets.add(target);
     }
-    for (const target of targets) this.scheduleTrigger(target);
+    for (const target of targets) {
+      if (
+        (target === 'outcome' &&
+          !shouldRunOutcomeMonitor(this.configService)) ||
+        (target === 'initiative' &&
+          !shouldRunInitiativeMonitor(this.configService))
+      ) {
+        continue;
+      }
+      this.scheduleTrigger(target);
+    }
   }
 
   /** Um único disparo pendente por alvo: max(debounce, resto do cooldown). */

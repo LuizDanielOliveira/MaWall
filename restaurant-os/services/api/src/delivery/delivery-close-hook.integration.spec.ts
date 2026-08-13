@@ -11,6 +11,11 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { DeliveryService } from './delivery.service';
 
 jest.setTimeout(45_000);
@@ -44,7 +49,13 @@ const EXPECTED_CONSUMPTION = RECIPE_QTY * ITEM_QTY;
  */
 describe('DeliveryService bill close hook', () => {
   let prisma: PrismaService;
-  const tenantIds = new Set<string>();
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -56,239 +67,258 @@ describe('DeliveryService bill close hook', () => {
     ) {
       throw new Error('Disposable test database context is required');
     }
-    prisma = new PrismaService(configService(databaseUrl));
+    prisma = harness.createPrisma(configService(databaseUrl));
     await prisma.onModuleInit();
   });
 
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: 'Delivery close hook tenant',
+        slug: `delivery-close-hook-${randomUUID()}`,
+      },
+    });
+  });
+
   afterEach(async () => {
-    if (tenantIds.size === 0) return;
-    const tenantId = { in: [...tenantIds] };
-    // O razão financeiro e o razão de estoque não são destrutíveis por efeito
-    // colateral: recebimento -> conta, caixa -> filial, movimento -> insumo e
-    // evento -> tenant são RESTRICT. A limpeza desce a árvore na mão.
-    await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
-    await prisma.cashRegister.deleteMany({ where: { tenantId } });
-    await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
-    await prisma.stockMovement.deleteMany({ where: { tenantId } });
-    await prisma.recipeItem.deleteMany({ where: { tenantId } });
-    await prisma.orderItem.deleteMany({ where: { tenantId } });
-    await prisma.ingredient.deleteMany({ where: { tenantId } });
-    await prisma.outboxEvent.deleteMany({ where: { tenantId } });
-    await prisma.eventStoreEntry.deleteMany({ where: { tenantId } });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
-    tenantIds.clear();
+    await tenantFixture.runInTenant(async () => {
+      // O razão financeiro e o razão de estoque não são destrutíveis por efeito
+      // colateral: recebimento -> conta, caixa -> filial, movimento -> insumo e
+      // evento -> tenant são RESTRICT. A limpeza desce a árvore na mão.
+      await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
+      await prisma.cashRegister.deleteMany({ where: { tenantId } });
+      await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
+      await prisma.stockMovement.deleteMany({ where: { tenantId } });
+      await prisma.recipeItem.deleteMany({ where: { tenantId } });
+      await prisma.orderItem.deleteMany({ where: { tenantId } });
+      await prisma.ingredient.deleteMany({ where: { tenantId } });
+      await prisma.outboxEvent.deleteMany({ where: { tenantId } });
+      await prisma.eventStoreEntry.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    });
   });
 
   afterAll(async () => {
     await prisma.onModuleDestroy();
   });
 
-  it('baixa o insumo do pedido de entrega quando a filial consome no fechamento', async () => {
-    const fixture = await seedDispatchedDelivery(prisma, {
-      timing: 'ON_BILL_CLOSED',
-      paidCents: 0,
-    });
-    tenantIds.add(fixture.tenantId);
-    const { delivery } = buildServices(prisma);
+  ti(
+    'baixa o insumo do pedido de entrega quando a filial consome no fechamento',
+    async () => {
+      const fixture = await seedDispatchedDelivery(prisma, tenantId, {
+        timing: 'ON_BILL_CLOSED',
+        paidCents: 0,
+      });
+      const { delivery } = buildServices(prisma);
 
-    await delivery.completeDelivery(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      { paymentMethod: PaymentMethod.PIX_EXTERNAL },
-      actor(fixture),
-      `close-hook-${randomUUID()}`,
-    );
+      await delivery.completeDelivery(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        { paymentMethod: PaymentMethod.PIX_EXTERNAL },
+        actor(fixture),
+        `close-hook-${randomUUID()}`,
+      );
 
-    const movements = await prisma.stockMovement.findMany({
-      where: {
-        tenantId: fixture.tenantId,
-        type: StockMovementType.SALE_CONSUMPTION,
-      },
-    });
-    expect(movements).toHaveLength(1);
-    expect(movements[0].ingredientId).toBe(fixture.ingredientId);
-    expect(movements[0].referenceType).toBe('ORDER_ITEM');
-    expect(movements[0].referenceId).toBe(fixture.orderItemId);
-    expect(Number(movements[0].quantity)).toBe(-EXPECTED_CONSUMPTION);
-
-    const ingredient = await prisma.ingredient.findFirstOrThrow({
-      where: { id: fixture.ingredientId },
-    });
-    expect(Number(ingredient.currentStock)).toBe(
-      OPENING_STOCK - EXPECTED_CONSUMPTION,
-    );
-
-    const orderItem = await prisma.orderItem.findFirstOrThrow({
-      where: { id: fixture.orderItemId },
-    });
-    expect(orderItem.stockConsumedAt).not.toBeNull();
-
-    const bill = await prisma.bill.findFirstOrThrow({
-      where: { id: fixture.billId },
-    });
-    expect(bill.status).toBe('CLOSED');
-    expect(bill.paidCents).toBe(TOTAL_CENTS);
-  });
-
-  it('apenda bill.closed no event store e no outbox pela baixa da entrega', async () => {
-    const fixture = await seedDispatchedDelivery(prisma, {
-      timing: 'ON_BILL_CLOSED',
-      paidCents: 0,
-    });
-    tenantIds.add(fixture.tenantId);
-    const { delivery } = buildServices(prisma);
-
-    await delivery.completeDelivery(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      { paymentMethod: PaymentMethod.PIX_EXTERNAL },
-      actor(fixture),
-      `close-event-${randomUUID()}`,
-    );
-
-    const events = await prisma.eventStoreEntry.findMany({
-      where: { tenantId: fixture.tenantId, eventType: 'bill.closed' },
-    });
-    expect(events).toHaveLength(1);
-    expect(events[0].aggregateType).toBe('Bill');
-    expect(events[0].aggregateId).toBe(fixture.billId);
-    expect(events[0].metadata).toMatchObject({
-      source: 'DeliveryService.completeDelivery',
-    });
-
-    // Sem a linha no outbox, a projeção (BillStateView) nunca vê o fechamento.
-    const outbox = await prisma.outboxEvent.findMany({
-      where: { tenantId: fixture.tenantId, eventType: 'bill.closed' },
-    });
-    expect(outbox).toHaveLength(1);
-    expect(outbox[0].aggregateId).toBe(fixture.billId);
-  });
-
-  it('não baixa duas vezes: replay da mesma chave e segundo fechamento canônico', async () => {
-    const fixture = await seedDispatchedDelivery(prisma, {
-      timing: 'ON_BILL_CLOSED',
-      paidCents: 0,
-    });
-    tenantIds.add(fixture.tenantId);
-    const { delivery, bills } = buildServices(prisma);
-    const key = `close-replay-${randomUUID()}`;
-    const input = { paymentMethod: PaymentMethod.PIX_EXTERNAL };
-
-    const first = await delivery.completeDelivery(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      input,
-      actor(fixture),
-      key,
-    );
-    const replay = await delivery.completeDelivery(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      input,
-      actor(fixture),
-      key,
-    );
-    expect(replay).toEqual(first);
-
-    // O retry de rede não é a única forma de fechar duas vezes. A garantia forte
-    // mora no gatilho (stockConsumedAt + unique do movimento), então chamamos o
-    // fechamento canônico DE NOVO, direto, e ele também não pode duplicar.
-    await prisma.$transaction((tx) =>
-      bills.closeBillWithin(tx, actor(fixture), {
-        billId: fixture.billId,
-        orderId: fixture.orderId,
-        tableSessionId: null,
-        source: 'test.second-close',
-      }),
-    );
-
-    const movements = await prisma.stockMovement.findMany({
-      where: {
-        tenantId: fixture.tenantId,
-        type: StockMovementType.SALE_CONSUMPTION,
-      },
-    });
-    expect(movements).toHaveLength(1);
-
-    const ingredient = await prisma.ingredient.findFirstOrThrow({
-      where: { id: fixture.ingredientId },
-    });
-    expect(Number(ingredient.currentStock)).toBe(
-      OPENING_STOCK - EXPECTED_CONSUMPTION,
-    );
-  });
-
-  it('dispara o gatilho também na entrega já paga, que só fecha a conta', async () => {
-    const fixture = await seedDispatchedDelivery(prisma, {
-      timing: 'ON_BILL_CLOSED',
-      paidCents: TOTAL_CENTS,
-    });
-    tenantIds.add(fixture.tenantId);
-    const { delivery } = buildServices(prisma);
-
-    const result = await delivery.completeDelivery(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      {},
-      actor(fixture),
-      `close-prepaid-${randomUUID()}`,
-    );
-    expect(result.paymentStatus).toBe('PREPAID');
-
-    // Nenhum recebimento nasce (o dinheiro já entrou), mas o insumo sai.
-    await expect(
-      prisma.externalPaymentRecord.count({
-        where: { tenantId: fixture.tenantId },
-      }),
-    ).resolves.toBe(0);
-    const movements = await prisma.stockMovement.findMany({
-      where: {
-        tenantId: fixture.tenantId,
-        type: StockMovementType.SALE_CONSUMPTION,
-      },
-    });
-    expect(movements).toHaveLength(1);
-    expect(Number(movements[0].quantity)).toBe(-EXPECTED_CONSUMPTION);
-  });
-
-  it('respeita o momento da filial: quem baixa na entrega do item não baixa de novo na porta', async () => {
-    const fixture = await seedDispatchedDelivery(prisma, {
-      timing: 'ON_ITEM_DELIVERED',
-      paidCents: 0,
-    });
-    tenantIds.add(fixture.tenantId);
-    const { delivery } = buildServices(prisma);
-
-    await delivery.completeDelivery(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      { paymentMethod: PaymentMethod.PIX_EXTERNAL },
-      actor(fixture),
-      `close-timing-${randomUUID()}`,
-    );
-
-    await expect(
-      prisma.stockMovement.count({
+      const movements = await prisma.stockMovement.findMany({
         where: {
           tenantId: fixture.tenantId,
           type: StockMovementType.SALE_CONSUMPTION,
         },
-      }),
-    ).resolves.toBe(0);
-  });
+      });
+      expect(movements).toHaveLength(1);
+      expect(movements[0].ingredientId).toBe(fixture.ingredientId);
+      expect(movements[0].referenceType).toBe('ORDER_ITEM');
+      expect(movements[0].referenceId).toBe(fixture.orderItemId);
+      expect(Number(movements[0].quantity)).toBe(-EXPECTED_CONSUMPTION);
 
-  it('baixa recusada não fecha a conta nem consome insumo', async () => {
-    const fixture = await seedDispatchedDelivery(prisma, {
+      const ingredient = await prisma.ingredient.findFirstOrThrow({
+        where: { id: fixture.ingredientId },
+      });
+      expect(Number(ingredient.currentStock)).toBe(
+        OPENING_STOCK - EXPECTED_CONSUMPTION,
+      );
+
+      const orderItem = await prisma.orderItem.findFirstOrThrow({
+        where: { id: fixture.orderItemId },
+      });
+      expect(orderItem.stockConsumedAt).not.toBeNull();
+
+      const bill = await prisma.bill.findFirstOrThrow({
+        where: { id: fixture.billId },
+      });
+      expect(bill.status).toBe('CLOSED');
+      expect(bill.paidCents).toBe(TOTAL_CENTS);
+    },
+  );
+
+  ti(
+    'apenda bill.closed no event store e no outbox pela baixa da entrega',
+    async () => {
+      const fixture = await seedDispatchedDelivery(prisma, tenantId, {
+        timing: 'ON_BILL_CLOSED',
+        paidCents: 0,
+      });
+      const { delivery } = buildServices(prisma);
+
+      await delivery.completeDelivery(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        { paymentMethod: PaymentMethod.PIX_EXTERNAL },
+        actor(fixture),
+        `close-event-${randomUUID()}`,
+      );
+
+      const events = await prisma.eventStoreEntry.findMany({
+        where: { tenantId: fixture.tenantId, eventType: 'bill.closed' },
+      });
+      expect(events).toHaveLength(1);
+      expect(events[0].aggregateType).toBe('Bill');
+      expect(events[0].aggregateId).toBe(fixture.billId);
+      expect(events[0].metadata).toMatchObject({
+        source: 'DeliveryService.completeDelivery',
+      });
+
+      // Sem a linha no outbox, a projeção (BillStateView) nunca vê o fechamento.
+      const outbox = await prisma.outboxEvent.findMany({
+        where: { tenantId: fixture.tenantId, eventType: 'bill.closed' },
+      });
+      expect(outbox).toHaveLength(1);
+      expect(outbox[0].aggregateId).toBe(fixture.billId);
+    },
+  );
+
+  ti(
+    'não baixa duas vezes: replay da mesma chave e segundo fechamento canônico',
+    async () => {
+      const fixture = await seedDispatchedDelivery(prisma, tenantId, {
+        timing: 'ON_BILL_CLOSED',
+        paidCents: 0,
+      });
+      const { delivery, bills } = buildServices(prisma);
+      const key = `close-replay-${randomUUID()}`;
+      const input = { paymentMethod: PaymentMethod.PIX_EXTERNAL };
+
+      const first = await delivery.completeDelivery(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        input,
+        actor(fixture),
+        key,
+      );
+      const replay = await delivery.completeDelivery(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        input,
+        actor(fixture),
+        key,
+      );
+      expect(replay).toEqual(first);
+
+      // O retry de rede não é a única forma de fechar duas vezes. A garantia forte
+      // mora no gatilho (stockConsumedAt + unique do movimento), então chamamos o
+      // fechamento canônico DE NOVO, direto, e ele também não pode duplicar.
+      await prisma.$transaction((tx) =>
+        bills.closeBillWithin(tx, actor(fixture), {
+          billId: fixture.billId,
+          orderId: fixture.orderId,
+          tableSessionId: null,
+          source: 'test.second-close',
+        }),
+      );
+
+      const movements = await prisma.stockMovement.findMany({
+        where: {
+          tenantId: fixture.tenantId,
+          type: StockMovementType.SALE_CONSUMPTION,
+        },
+      });
+      expect(movements).toHaveLength(1);
+
+      const ingredient = await prisma.ingredient.findFirstOrThrow({
+        where: { id: fixture.ingredientId },
+      });
+      expect(Number(ingredient.currentStock)).toBe(
+        OPENING_STOCK - EXPECTED_CONSUMPTION,
+      );
+    },
+  );
+
+  ti(
+    'dispara o gatilho também na entrega já paga, que só fecha a conta',
+    async () => {
+      const fixture = await seedDispatchedDelivery(prisma, tenantId, {
+        timing: 'ON_BILL_CLOSED',
+        paidCents: TOTAL_CENTS,
+      });
+      const { delivery } = buildServices(prisma);
+
+      const result = await delivery.completeDelivery(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        {},
+        actor(fixture),
+        `close-prepaid-${randomUUID()}`,
+      );
+      expect(result.paymentStatus).toBe('PREPAID');
+
+      // Nenhum recebimento nasce (o dinheiro já entrou), mas o insumo sai.
+      await expect(
+        prisma.externalPaymentRecord.count({
+          where: { tenantId: fixture.tenantId },
+        }),
+      ).resolves.toBe(0);
+      const movements = await prisma.stockMovement.findMany({
+        where: {
+          tenantId: fixture.tenantId,
+          type: StockMovementType.SALE_CONSUMPTION,
+        },
+      });
+      expect(movements).toHaveLength(1);
+      expect(Number(movements[0].quantity)).toBe(-EXPECTED_CONSUMPTION);
+    },
+  );
+
+  ti(
+    'respeita o momento da filial: quem baixa na entrega do item não baixa de novo na porta',
+    async () => {
+      const fixture = await seedDispatchedDelivery(prisma, tenantId, {
+        timing: 'ON_ITEM_DELIVERED',
+        paidCents: 0,
+      });
+      const { delivery } = buildServices(prisma);
+
+      await delivery.completeDelivery(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        { paymentMethod: PaymentMethod.PIX_EXTERNAL },
+        actor(fixture),
+        `close-timing-${randomUUID()}`,
+      );
+
+      await expect(
+        prisma.stockMovement.count({
+          where: {
+            tenantId: fixture.tenantId,
+            type: StockMovementType.SALE_CONSUMPTION,
+          },
+        }),
+      ).resolves.toBe(0);
+    },
+  );
+
+  ti('baixa recusada não fecha a conta nem consome insumo', async () => {
+    const fixture = await seedDispatchedDelivery(prisma, tenantId, {
       timing: 'ON_BILL_CLOSED',
       paidCents: 0,
     });
-    tenantIds.add(fixture.tenantId);
     const { delivery } = buildServices(prisma);
 
     // Saldo em aberto sem forma de pagamento: a transação inteira reverte.
@@ -324,92 +354,93 @@ describe('DeliveryService bill close hook', () => {
    * entrega ficava inconsistente: a venda aparecia no caixa e a corrida ficava
    * em `awaitingSettlement` para sempre.
    */
-  it('fecha a conta uma vez só com dois recebimentos, e o troco sai só do dinheiro', async () => {
-    const fixture = await seedDispatchedDelivery(prisma, {
+  ti(
+    'fecha a conta uma vez só com dois recebimentos, e o troco sai só do dinheiro',
+    async () => {
+      const fixture = await seedDispatchedDelivery(prisma, tenantId, {
+        timing: 'ON_BILL_CLOSED',
+        paidCents: 0,
+      });
+      const { delivery } = buildServices(prisma);
+
+      const result = await delivery.completeDelivery(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        {
+          payments: [
+            { method: PaymentMethod.PIX_EXTERNAL, amountCents: 2_500 },
+            {
+              method: PaymentMethod.CASH,
+              amountCents: 1_500,
+              tenderedCents: 2_000,
+            },
+          ],
+        },
+        actor(fixture),
+        `close-split-${randomUUID()}`,
+      );
+      expect(result.paymentStatus).toBe('PAID_AT_DOOR');
+      expect(result.changeCents).toBe(500);
+
+      const payments = await prisma.externalPaymentRecord.findMany({
+        where: { tenantId: fixture.tenantId },
+        orderBy: { amountCents: 'desc' },
+      });
+      expect(payments).toHaveLength(2);
+      expect(payments.map((payment) => payment.method)).toEqual([
+        PaymentMethod.PIX_EXTERNAL,
+        PaymentMethod.CASH,
+      ]);
+      expect(payments.map((payment) => payment.amountCents)).toEqual([
+        2_500, 1_500,
+      ]);
+      expect(payments.map((payment) => payment.changeCents)).toEqual([0, 500]);
+      // As duas parcelas entram no MESMO caixa aberto: é o fechamento do turno
+      // que precisa somar as duas, e não uma delas ficar fora da gaveta.
+      expect(
+        new Set(payments.map((payment) => payment.cashRegisterId)).size,
+      ).toBe(1);
+      /*
+       * SÓ UMA parcela carrega a chave de idempotência, e isso é da estrutura:
+       * `ExternalPaymentRecord` tem unique [tenantId, branchId, idempotencyKeyId].
+       * O que amarra as duas é a transação — ou entram as duas, ou nenhuma.
+       */
+      expect(
+        payments.filter((payment) => payment.idempotencyKeyId !== null),
+      ).toHaveLength(1);
+
+      const bill = await prisma.bill.findFirstOrThrow({
+        where: { id: fixture.billId },
+      });
+      expect(bill.status).toBe('CLOSED');
+      expect(bill.paidCents).toBe(TOTAL_CENTS);
+
+      const deliveryRow = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: fixture.deliveryId },
+      });
+      // Pagamento dividido não tem UM método: nomear um dos dois na entrega
+      // apresentaria como forma de pagamento algo que cobriu metade dela.
+      expect(deliveryRow.paymentMethod).toBeNull();
+      expect(deliveryRow.amountReceivedCents).toBe(TOTAL_CENTS);
+      expect(deliveryRow.changeCents).toBe(500);
+
+      // O gatilho de estoque continua disparando uma vez só.
+      const movements = await prisma.stockMovement.findMany({
+        where: {
+          tenantId: fixture.tenantId,
+          type: StockMovementType.SALE_CONSUMPTION,
+        },
+      });
+      expect(movements).toHaveLength(1);
+    },
+  );
+
+  ti('soma menor que o saldo não grava nada — nem meia baixa', async () => {
+    const fixture = await seedDispatchedDelivery(prisma, tenantId, {
       timing: 'ON_BILL_CLOSED',
       paidCents: 0,
     });
-    tenantIds.add(fixture.tenantId);
-    const { delivery } = buildServices(prisma);
-
-    const result = await delivery.completeDelivery(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      {
-        payments: [
-          { method: PaymentMethod.PIX_EXTERNAL, amountCents: 2_500 },
-          {
-            method: PaymentMethod.CASH,
-            amountCents: 1_500,
-            tenderedCents: 2_000,
-          },
-        ],
-      },
-      actor(fixture),
-      `close-split-${randomUUID()}`,
-    );
-    expect(result.paymentStatus).toBe('PAID_AT_DOOR');
-    expect(result.changeCents).toBe(500);
-
-    const payments = await prisma.externalPaymentRecord.findMany({
-      where: { tenantId: fixture.tenantId },
-      orderBy: { amountCents: 'desc' },
-    });
-    expect(payments).toHaveLength(2);
-    expect(payments.map((payment) => payment.method)).toEqual([
-      PaymentMethod.PIX_EXTERNAL,
-      PaymentMethod.CASH,
-    ]);
-    expect(payments.map((payment) => payment.amountCents)).toEqual([
-      2_500, 1_500,
-    ]);
-    expect(payments.map((payment) => payment.changeCents)).toEqual([0, 500]);
-    // As duas parcelas entram no MESMO caixa aberto: é o fechamento do turno
-    // que precisa somar as duas, e não uma delas ficar fora da gaveta.
-    expect(
-      new Set(payments.map((payment) => payment.cashRegisterId)).size,
-    ).toBe(1);
-    /*
-     * SÓ UMA parcela carrega a chave de idempotência, e isso é da estrutura:
-     * `ExternalPaymentRecord` tem unique [tenantId, branchId, idempotencyKeyId].
-     * O que amarra as duas é a transação — ou entram as duas, ou nenhuma.
-     */
-    expect(
-      payments.filter((payment) => payment.idempotencyKeyId !== null),
-    ).toHaveLength(1);
-
-    const bill = await prisma.bill.findFirstOrThrow({
-      where: { id: fixture.billId },
-    });
-    expect(bill.status).toBe('CLOSED');
-    expect(bill.paidCents).toBe(TOTAL_CENTS);
-
-    const deliveryRow = await prisma.deliveryOrder.findFirstOrThrow({
-      where: { id: fixture.deliveryId },
-    });
-    // Pagamento dividido não tem UM método: nomear um dos dois na entrega
-    // apresentaria como forma de pagamento algo que cobriu metade dela.
-    expect(deliveryRow.paymentMethod).toBeNull();
-    expect(deliveryRow.amountReceivedCents).toBe(TOTAL_CENTS);
-    expect(deliveryRow.changeCents).toBe(500);
-
-    // O gatilho de estoque continua disparando uma vez só.
-    const movements = await prisma.stockMovement.findMany({
-      where: {
-        tenantId: fixture.tenantId,
-        type: StockMovementType.SALE_CONSUMPTION,
-      },
-    });
-    expect(movements).toHaveLength(1);
-  });
-
-  it('soma menor que o saldo não grava nada — nem meia baixa', async () => {
-    const fixture = await seedDispatchedDelivery(prisma, {
-      timing: 'ON_BILL_CLOSED',
-      paidCents: 0,
-    });
-    tenantIds.add(fixture.tenantId);
     const { delivery } = buildServices(prisma);
 
     await expect(
@@ -455,6 +486,7 @@ type Fixture = Awaited<ReturnType<typeof seedDispatchedDelivery>>;
 function buildServices(prisma: PrismaService) {
   const audit = {
     create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
   } as unknown as AuditLogService;
   const realtime = {
     emitToBranch: jest.fn(),
@@ -502,9 +534,9 @@ function actor(fixture: Fixture): JwtPayload {
 
 async function seedDispatchedDelivery(
   prisma: PrismaService,
+  tenantId: string,
   options: { timing: string; paidCents: number },
 ) {
-  const tenantId = randomUUID();
   const branchId = randomUUID();
   const productId = randomUUID();
   const recipeId = randomUUID();
@@ -515,18 +547,12 @@ async function seedDispatchedDelivery(
   const deliveryId = randomUUID();
   const cashRegisterId = randomUUID();
 
-  await prisma.tenant.create({
+  await prisma.branch.create({
     data: {
-      id: tenantId,
-      name: 'Delivery close hook tenant',
-      slug: `delivery-close-hook-${randomUUID()}`,
-      branches: {
-        create: {
-          id: branchId,
-          name: 'Principal',
-          slug: `delivery-close-hook-branch-${randomUUID()}`,
-        },
-      },
+      id: branchId,
+      tenantId,
+      name: 'Principal',
+      slug: `delivery-close-hook-branch-${randomUUID()}`,
     },
   });
   // O momento da baixa é a configuração que decide o teste inteiro.

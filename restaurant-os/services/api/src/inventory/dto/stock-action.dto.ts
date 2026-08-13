@@ -1,10 +1,12 @@
 import { WasteReason } from '@prisma/client';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
   IsEnum,
   IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   Min,
   MinLength,
 } from 'class-validator';
@@ -20,6 +22,7 @@ export class ManualStockInDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
   unitCostCents?: number;
 
   @IsOptional()

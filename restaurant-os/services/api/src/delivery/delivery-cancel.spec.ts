@@ -53,6 +53,11 @@ function cenario(options: CenarioOpcoes = {}) {
     settledAt: options.settledAt ?? null,
     cancelledAt: options.cancelledAt ?? null,
     orderId: options.orderId === undefined ? 'order-1' : options.orderId,
+    order:
+      options.orderId === null
+        ? null
+        : { bill: { id: options.bill?.id ?? 'bill-1' } },
+    version: 0,
     routeGeometry: [
       [-46.63, -23.55],
       [-46.63, -23.52],
@@ -77,12 +82,26 @@ function cenario(options: CenarioOpcoes = {}) {
   });
   const findFirstNoTx = jest.fn().mockResolvedValue(delivery);
   const tx: AnyRecord = {
+    $queryRaw: jest.fn().mockResolvedValue([{ id: DELIVERY_ID }]),
     deliveryOrder: {
       updateMany: updateManyEntrega,
       count: jest.fn().mockResolvedValue(options.outrasAtivas ?? 0),
       findFirst: findFirstNoTx,
     },
     courier: { updateMany: updateManyEntregador },
+    channelDriverRequest: {
+      findFirst: jest.fn().mockResolvedValue(options.partnerDriver ?? null),
+    },
+    bill: {
+      findFirst: jest.fn().mockResolvedValue(
+        options.bill ?? {
+          id: 'bill-1',
+          status: 'PAYMENT_REQUESTED',
+          paidCents: 0,
+          totalCents: 5_000,
+        },
+      ),
+    },
   };
   const prisma: AnyRecord = {
     deliveryOrder: {
@@ -108,7 +127,15 @@ function cenario(options: CenarioOpcoes = {}) {
       run(tx),
     ),
   };
-  const audit: AnyRecord = { create: jest.fn().mockResolvedValue(undefined) };
+  const audit: AnyRecord = {
+    create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
+  };
+  const createForPaidDeliveryWithin = jest
+    .fn()
+    .mockImplementation((_tx: AnyRecord, input: { paidCents: number }) =>
+      Promise.resolve(input.paidCents > 0 ? { id: 'refund-intent-1' } : null),
+    );
   const emitToBranch = jest.fn();
   const service = new DeliveryService(
     prisma as never,
@@ -119,6 +146,8 @@ function cenario(options: CenarioOpcoes = {}) {
     audit as never,
     { emitToBranch } as never,
     {} as never,
+    undefined,
+    { createForPaidDeliveryWithin } as never,
   );
   return {
     service,
@@ -130,6 +159,7 @@ function cenario(options: CenarioOpcoes = {}) {
     escritasDoEntregador,
     updateManyEntrega,
     updateManyEntregador,
+    createForPaidDeliveryWithin,
     trocarBuscaNoTx: (valor: unknown) => findFirstNoTx.mockResolvedValue(valor),
   };
 }
@@ -192,7 +222,7 @@ describe('cancelar a corrida', () => {
    * Devolver dinheiro tem caminho canonico (estorno da conta, no caixa, com
    * permissao e chave propria) e ele nao pode ser reimplementado aqui.
    */
-  it('recusa cancelar conta ja paga e manda estornar pelo caixa', async () => {
+  it('cancela conta paga somente com RefundIntent atomico', async () => {
     const h = cenario({
       bill: {
         id: 'bill-1',
@@ -204,13 +234,25 @@ describe('cancelar a corrida', () => {
 
     await expect(
       h.service.cancelDelivery(TENANT, BRANCH, DELIVERY_ID, { reason: MOTIVO }),
-    ).rejects.toMatchObject({
-      response: { code: 'DELIVERY_CANCEL_REQUIRES_REFUND' },
-    });
+    ).resolves.toMatchObject({ refundIntentId: 'refund-intent-1' });
 
-    expect(h.updateManyEntrega).not.toHaveBeenCalled();
-    expect(h.updateManyEntregador).not.toHaveBeenCalled();
-    expect(h.audit.create).not.toHaveBeenCalled();
+    expect(h.createForPaidDeliveryWithin).toHaveBeenCalledWith(
+      h.tx,
+      expect.objectContaining({
+        billId: 'bill-1',
+        deliveryOrderId: DELIVERY_ID,
+        paidCents: 5_000,
+      }),
+    );
+    expect(h.updateManyEntrega).toHaveBeenCalledTimes(1);
+    expect(h.audit.createWithin).toHaveBeenCalledWith(
+      h.tx,
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          refundIntentId: 'refund-intent-1',
+        }),
+      }),
+    );
   });
 
   it('recusa cancelar entrega ja baixada', async () => {
@@ -287,6 +329,7 @@ describe('tirar o entregador', () => {
       assignedAt: null,
       dispatchedAt: null,
       routeSeq: null,
+      version: { increment: 1 },
     });
     // Origem e destino nao mudaram: recalcular rota so gastaria cota paga.
     expect(escrita.data).not.toHaveProperty('routeGeometry');

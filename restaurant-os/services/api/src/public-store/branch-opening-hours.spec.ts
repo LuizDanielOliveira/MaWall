@@ -3,6 +3,7 @@ import {
   localDateKey,
   scheduleAcceptsAt,
   storeClosedMessage,
+  storeStatusStaleAfter,
   type StoreOpenInput,
 } from './branch-opening-hours';
 
@@ -50,6 +51,30 @@ describe('horario de funcionamento (modulo puro)', () => {
       open: true,
       reason: null,
       nextOpenAt: null,
+    });
+  });
+
+  describe('janela de frescor do status publico', () => {
+    it('open nunca permanece autorizativo depois do fechamento da faixa', () => {
+      const nearClose = input({
+        // Segunda 22:59:50 em Sao Paulo; a faixa termina em dez segundos.
+        now: new Date('2026-08-11T01:59:50.000Z'),
+      });
+      const state = decideStoreOpen(nearClose);
+
+      expect(state.open).toBe(true);
+      expect(
+        storeStatusStaleAfter(nearClose, state, 25_000).toISOString(),
+      ).toBe('2026-08-11T02:00:00.000Z');
+    });
+
+    it('fora da faixa usa TTL curto ancorado no relogio do servidor', () => {
+      const closed = input({ now: new Date('2026-08-10T14:00:00.000Z') });
+      const state = decideStoreOpen(closed);
+
+      expect(storeStatusStaleAfter(closed, state, 25_000).toISOString()).toBe(
+        '2026-08-10T14:00:25.000Z',
+      );
     });
   });
 
@@ -318,12 +343,10 @@ describe('horario de funcionamento (modulo puro)', () => {
       ).toMatchObject({ open: false, reason: 'CLOSED_BY_SCHEDULE' });
     });
 
-    it('fuso invalido gravado na filial nao derruba a decisao', () => {
-      // O custo de cair no fuso padrao e uma hora errada; o custo de lancar
-      // seria a loja inteira fora do ar por um campo de texto mal preenchido.
+    it('fuso invalido falha fechado em vez de assumir outra filial', () => {
       expect(() =>
         decideStoreOpen(input({ timezone: 'Marte/Olympus' })),
-      ).not.toThrow();
+      ).toThrow(RangeError);
     });
 
     it('localDateKey usa o dia da filial', () => {

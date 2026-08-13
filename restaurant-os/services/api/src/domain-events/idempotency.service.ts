@@ -31,7 +31,7 @@ const DEFAULT_KERNEL_WAIT_MS = 5_000;
 const DEFAULT_KERNEL_POLL_MS = 25;
 const DEFAULT_KERNEL_TRANSACTION_TIMEOUT_MS = 30_000;
 const PERMANENT_IDEMPOTENCY_EXPIRY = new Date('9999-12-31T23:59:59.999Z');
-const FAILED_RETRYABLE = 'FAILED_RETRYABLE' as const;
+const KERNEL_RETRYABLE_STATUS = IdempotencyKeyStatus.FAILED;
 const RECONCILED_OUTCOME = 'RECONCILED_NO_REEXECUTE';
 const RECONCILED_RESPONSE = {
   _idempotencyOutcome: RECONCILED_OUTCOME,
@@ -79,6 +79,8 @@ export type TransactionalIdempotencyRunOptions<TResult> =
     transactionTimeoutMs?: number;
     resourceType?: string;
     resourceId?: string;
+    serializeResult?: (result: TResult) => unknown;
+    replayResult?: (stored: unknown) => TResult | Promise<TResult>;
     handler: (
       command: TransactionalIdempotencyCommandContext,
     ) => Promise<TResult>;
@@ -136,6 +138,8 @@ type NormalizedTransactionalOptions<TResult> = {
   transactionTimeoutMs: number;
   resourceType: string | null;
   resourceId: string | null;
+  serializeResult: (result: TResult) => unknown;
+  replayResult: (stored: unknown) => TResult | Promise<TResult>;
   handler: (
     command: TransactionalIdempotencyCommandContext,
   ) => Promise<TResult>;
@@ -228,6 +232,7 @@ export class IdempotencyService {
           const ambiguous = await tx.idempotencyKey.count({
             where: {
               tenantId: options.tenantId,
+              fingerprintVersion: null,
               status: {
                 in: [
                   IdempotencyKeyStatus.IN_PROGRESS,
@@ -286,7 +291,9 @@ export class IdempotencyService {
    * O advisory lock compartilha a identidade entre replicas. Dentro da mesma
    * transacao, a linha e bloqueada, o handler recebe o `tx`, o efeito e criado,
    * e o recibo passa a COMPLETED. Se qualquer passo falhar, efeito e conclusao
-   * sofrem rollback juntos; apenas o estado FAILED_RETRYABLE e gravado depois.
+   * sofrem rollback juntos; apenas FAILED versionado e gravado depois. O valor
+   * do enum continua legivel pelo N-1; fingerprintVersion separa este marcador
+   * retryable de um FAILED legado com resultado ambiguo.
    */
   async runTransactional<TResult>(
     options: TransactionalIdempotencyRunOptions<TResult>,
@@ -366,10 +373,19 @@ export class IdempotencyService {
               try {
                 return {
                   outcome: 'RESULT',
-                  result: decodeIdempotencyCommandReceipt(journal?.response, {
-                    commandId: journal?.id ?? '',
-                    version: normalized.receiptVersion,
-                  }) as TResult,
+                  result: await this.prisma.runWithTransaction(
+                    tx,
+                    () =>
+                      Promise.resolve(
+                        normalized.replayResult(
+                          decodeIdempotencyCommandReceipt(journal?.response, {
+                            commandId: journal?.id ?? '',
+                            version: normalized.receiptVersion,
+                          }),
+                        ),
+                      ),
+                    [],
+                  ),
                   afterCommit: [],
                 };
               } catch {
@@ -464,10 +480,15 @@ export class IdempotencyService {
                 }),
               afterCommit,
             );
+            const storedResult = await this.prisma.runWithTransaction(
+              tx,
+              () => Promise.resolve(normalized.serializeResult(result)),
+              afterCommit,
+            );
             const receipt = encodeIdempotencyCommandReceipt(
               commandId,
               normalized.receiptVersion,
-              result,
+              storedResult,
             );
             const completed = await kernelJournalDelegate(tx).updateMany({
               where: {
@@ -502,10 +523,19 @@ export class IdempotencyService {
               outcome: 'RESULT',
               // O primeiro caller recebe o MESMO JSON que os replays, nunca um
               // objeto rico diferente do que foi persistido.
-              result: decodeIdempotencyCommandReceipt(receipt, {
-                commandId,
-                version: normalized.receiptVersion,
-              }) as TResult,
+              result: await this.prisma.runWithTransaction(
+                tx,
+                () =>
+                  Promise.resolve(
+                    normalized.replayResult(
+                      decodeIdempotencyCommandReceipt(receipt, {
+                        commandId,
+                        version: normalized.receiptVersion,
+                      }),
+                    ),
+                  ),
+                afterCommit,
+              ),
               afterCommit,
             };
           },
@@ -518,7 +548,9 @@ export class IdempotencyService {
 
         if (attempt.outcome === 'RESULT') {
           await Promise.allSettled(
-            attempt.afterCommit.map((operation) => operation()),
+            attempt.afterCommit.map((operation) =>
+              Promise.resolve(operation()),
+            ),
           );
           return attempt.result;
         }
@@ -618,6 +650,8 @@ export class IdempotencyService {
         'resourceType',
       ),
       resourceId: optionalKernelIdentity(options.resourceId, 'resourceId'),
+      serializeResult: options.serializeResult ?? ((result) => result),
+      replayResult: options.replayResult ?? ((stored) => stored as TResult),
       handler: options.handler,
     };
   }
@@ -723,7 +757,7 @@ export class IdempotencyService {
               requestHash: fingerprint.digest,
               fingerprintVersion: fingerprint.version,
               receiptVersion: options.receiptVersion,
-              status: FAILED_RETRYABLE,
+              status: KERNEL_RETRYABLE_STATUS,
               resourceType: options.resourceType,
               resourceId: options.resourceId,
               expiresAt: options.expiresAt,
@@ -748,10 +782,12 @@ export class IdempotencyService {
             key: options.key,
             requestHash: fingerprint.digest,
             fingerprintVersion: fingerprint.version,
-            status: { in: ['IN_PROGRESS', FAILED_RETRYABLE] },
+            status: {
+              in: [IdempotencyKeyStatus.IN_PROGRESS, KERNEL_RETRYABLE_STATUS],
+            },
           },
           data: {
-            status: FAILED_RETRYABLE,
+            status: KERNEL_RETRYABLE_STATUS,
             receiptVersion: options.receiptVersion,
             leaseOwner: null,
             leaseExpiresAt: null,
@@ -807,6 +843,10 @@ export class IdempotencyService {
       where: {
         tenantId,
         ...(branchId ? { branchId } : {}),
+        // Journals transacionais versionados possuem fencing e dreno
+        // automatico. Somente o boundary legado, sem fingerprint versionado,
+        // representa resultado ambiguo que consome este teto operacional.
+        fingerprintVersion: null,
         status: {
           in: [IdempotencyKeyStatus.IN_PROGRESS, IdempotencyKeyStatus.FAILED],
         },
@@ -825,6 +865,7 @@ export class IdempotencyService {
       where: {
         tenantId,
         branchId,
+        fingerprintVersion: null,
         status: {
           in: [IdempotencyKeyStatus.IN_PROGRESS, IdempotencyKeyStatus.FAILED],
         },
@@ -931,6 +972,7 @@ export class IdempotencyService {
           WHERE "id" = ${input.id}
             AND "tenantId" = ${input.tenantId}
             AND "branchId" = ${input.branchId}
+            AND "fingerprintVersion" IS NULL
           FOR UPDATE`,
       );
       if (locked.length !== 1) {
@@ -941,6 +983,7 @@ export class IdempotencyService {
           id: input.id,
           tenantId: input.tenantId,
           branchId: input.branchId,
+          fingerprintVersion: null,
         },
       });
       if (!command) {
@@ -1007,6 +1050,7 @@ export class IdempotencyService {
           id: command.id,
           tenantId: input.tenantId,
           branchId: input.branchId,
+          fingerprintVersion: null,
           status: {
             in: [IdempotencyKeyStatus.IN_PROGRESS, IdempotencyKeyStatus.FAILED],
           },
@@ -1217,7 +1261,7 @@ export function reconciliationConfirmation(
 function kernelJournalDelegate(
   client: Prisma.TransactionClient,
 ): KernelJournalDelegate {
-  return client.idempotencyKey as unknown as KernelJournalDelegate;
+  return client.idempotencyKey;
 }
 
 function partitionKernelScope(scope: string, branchId: string | null) {

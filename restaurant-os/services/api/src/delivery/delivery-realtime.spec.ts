@@ -90,7 +90,14 @@ function subscribedBranch() {
 
 function buildService(prisma: AnyRecord, extras: AnyRecord = {}) {
   const { realtime, received, semPermissao } = subscribedBranch();
-  const audit: AnyRecord = { create: jest.fn().mockResolvedValue(undefined) };
+  prisma.$queryRaw ??= jest.fn().mockResolvedValue([{ id: DELIVERY_ID }]);
+  prisma.$transaction ??= jest.fn(
+    async (run: (tx: AnyRecord) => Promise<unknown>) => run(prisma),
+  );
+  const audit: AnyRecord = {
+    create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new DeliveryService(
     prisma as never,
     (extras.routing ?? {}) as never,
@@ -139,6 +146,7 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
           branchId: BRANCH,
           status: DeliveryStatus.PENDING,
           courierId: null,
+          version: 0,
         }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         // Sem paradas a otimizacao retorna cedo: o que este spec mede e o
@@ -258,7 +266,14 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
         }),
       },
     };
-    const prisma: AnyRecord = {};
+    const prisma: AnyRecord = {
+      deliveryOrder: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: DELIVERY_ID,
+          order: { bill: { id: 'bill-1' } },
+        }),
+      },
+    };
     const h = buildService(prisma, {
       bills: { closeBillWithin: jest.fn().mockResolvedValue(undefined) },
     });
@@ -306,8 +321,9 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
           courierId: COURIER_ID,
           distanceMeters: 4_200,
           returnDistanceMeters: 4_100,
+          version: 0,
         }),
-        update: jest.fn().mockResolvedValue(undefined),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         count: jest.fn().mockResolvedValue(0),
       },
       // `updateMany` com tenant/filial no WHERE: a liberacao do entregador e a

@@ -55,13 +55,83 @@ describe('IdempotencyService transactional kernel', () => {
     });
   });
 
+  it('persists a reduced receipt and reconstructs the same bearer on first return and replay', async () => {
+    const database = fakeDatabase();
+    const service = new IdempotencyService(database.prisma as never);
+    const handler = jest.fn().mockResolvedValue({
+      ticketId: 'ticket-1',
+      trackingToken: 'bearer-must-never-be-journaled',
+      totalCents: 4_500,
+    });
+    const codec = {
+      receiptVersion: 2,
+      serializeResult: (result: {
+        ticketId: string;
+        trackingToken: string;
+        totalCents: number;
+      }) => ({ ticketId: result.ticketId, totalCents: result.totalCents }),
+      replayResult: (stored: unknown) => {
+        const receipt = stored as { ticketId: string; totalCents: number };
+        return {
+          ticketId: receipt.ticketId,
+          trackingToken: `derived:${receipt.ticketId}`,
+          totalCents: receipt.totalCents,
+        };
+      },
+    };
+
+    const first = await service.runTransactional({
+      ...base,
+      ...codec,
+      handler,
+    });
+    const replay = await service.runTransactional({
+      ...base,
+      ...codec,
+      handler,
+    });
+
+    expect(first).toEqual(replay);
+    expect(first.trackingToken).toBe('derived:ticket-1');
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(database.rows()[0].response)).not.toContain(
+      'bearer-must-never-be-journaled',
+    );
+    expect(JSON.stringify(database.rows()[0].response)).not.toContain(
+      'trackingToken',
+    );
+  });
+
+  it('wrong receipt version fails closed without handler reexecution', async () => {
+    const database = fakeDatabase();
+    const service = new IdempotencyService(database.prisma as never);
+    const handler = jest.fn().mockResolvedValue({ secret: 'not-stored' });
+    const codec = {
+      receiptVersion: 2,
+      serializeResult: () => ({ reference: 'resource-1' }),
+      replayResult: () => ({ secret: 'reconstructed' }),
+    };
+
+    await service.runTransactional({ ...base, ...codec, handler });
+    const response = database.rows()[0].response as Record<string, unknown>;
+    database.rows()[0].response = { ...response, version: 1 };
+
+    await expect(
+      service.runTransactional({ ...base, ...codec, handler }),
+    ).rejects.toMatchObject({
+      status: 503,
+      response: { code: 'IDEMPOTENCY_RECEIPT_INVALID' },
+    });
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
   it('runs deferred effects only after the first successful commit', async () => {
     const database = fakeDatabase();
     const service = new IdempotencyService(database.prisma as never);
     const afterCommit = jest.fn();
-    const handler = jest.fn(async () => {
+    const handler = jest.fn(() => {
       database.prisma.deferAfterCommit(afterCommit);
-      return { orderId: 'order-1' };
+      return Promise.resolve({ orderId: 'order-1' });
     });
 
     await service.runTransactional({ ...base, handler });
@@ -79,9 +149,9 @@ describe('IdempotencyService transactional kernel', () => {
     await expect(
       service.runTransactional({
         ...base,
-        handler: async () => {
+        handler: () => {
           database.prisma.deferAfterCommit(afterCommit);
-          throw new Error('rollback');
+          return Promise.reject(new Error('rollback'));
         },
       }),
     ).rejects.toThrow('rollback');
@@ -94,14 +164,14 @@ describe('IdempotencyService transactional kernel', () => {
     const service = new IdempotencyService(database.prisma as never);
     await service.runTransactional({
       ...base,
-      handler: async () => ({ orderId: 'order-1' }),
+      handler: () => Promise.resolve({ orderId: 'order-1' }),
     });
 
     await expect(
       service.runTransactional({
         ...base,
         request: { items: [{ productId: 'pasta', quantity: 1 }] },
-        handler: async () => ({ orderId: 'order-2' }),
+        handler: () => Promise.resolve({ orderId: 'order-2' }),
       }),
     ).rejects.toMatchObject({
       status: 409,
@@ -115,13 +185,13 @@ describe('IdempotencyService transactional kernel', () => {
     const service = new IdempotencyService(database.prisma as never);
     await service.runTransactional({
       ...base,
-      handler: async () => ({ orderId: 'order-1' }),
+      handler: () => Promise.resolve({ orderId: 'order-1' }),
     });
     await service.runTransactional({
       ...base,
       branchId: 'branch-2',
       actorId: 'actor-2',
-      handler: async () => ({ orderId: 'order-2' }),
+      handler: () => Promise.resolve({ orderId: 'order-2' }),
     });
 
     expect(
@@ -135,7 +205,7 @@ describe('IdempotencyService transactional kernel', () => {
     );
   });
 
-  it('persists FAILED_RETRYABLE after rollback and fences the retry as attempt 2', async () => {
+  it('persists versioned FAILED after rollback and fences the retry as attempt 2', async () => {
     const database = fakeDatabase();
     const service = new IdempotencyService(database.prisma as never);
     const error = new Error('effect transaction rolled back');
@@ -143,13 +213,11 @@ describe('IdempotencyService transactional kernel', () => {
     await expect(
       service.runTransactional({
         ...base,
-        handler: async () => {
-          throw error;
-        },
+        handler: () => Promise.reject(error),
       }),
     ).rejects.toBe(error);
     expect(database.rows()[0]).toMatchObject({
-      status: 'FAILED_RETRYABLE',
+      status: 'FAILED',
       attemptCount: 1,
       lastFailureCode: 'COMMAND_FAILED',
       leaseOwner: null,
@@ -157,7 +225,8 @@ describe('IdempotencyService transactional kernel', () => {
 
     const retry = await service.runTransactional({
       ...base,
-      handler: async ({ attempt }) => ({ orderId: 'order-1', attempt }),
+      handler: ({ attempt }) =>
+        Promise.resolve({ orderId: 'order-1', attempt }),
     });
     expect(retry).toEqual({ orderId: 'order-1', attempt: 2 });
     expect(database.rows()[0]).toMatchObject({
@@ -173,7 +242,7 @@ describe('IdempotencyService transactional kernel', () => {
       service.runTransactional({
         ...base,
         waitTimeoutMs: 0,
-        handler: async () => ({ orderId: 'order-1' }),
+        handler: () => Promise.resolve({ orderId: 'order-1' }),
       }),
     ).resolves.toEqual({ orderId: 'order-1' });
     const completed = database.rows()[0];
@@ -203,7 +272,7 @@ function fakeDatabase() {
     $transaction: jest.fn(
       <T>(operation: (tx: Prisma.TransactionClient) => Promise<T>) => {
         const execute = async () => {
-          const workingRows = structuredClone(committedRows) as Row[];
+          const workingRows = structuredClone(committedRows);
           const tx = transactionClient(workingRows);
           const result = await operation(tx as never);
           committedRows = workingRows;
@@ -245,17 +314,16 @@ function transactionClient(rows: Row[]) {
   return {
     $queryRaw: jest.fn().mockResolvedValue([{ acquired: true }]),
     idempotencyKey: {
-      findFirst: jest.fn(
-        async ({ where }: { where: Record<string, unknown> }) =>
-          rows.find((row) => matches(row, where)),
+      findFirst: jest.fn(({ where }: { where: Record<string, unknown> }) =>
+        Promise.resolve(rows.find((row) => matches(row, where))),
       ),
-      create: jest.fn(async ({ data }: { data: Row }) => {
+      create: jest.fn(({ data }: { data: Row }) => {
         const row = structuredClone(data);
         rows.push(row);
-        return row;
+        return Promise.resolve(row);
       }),
       updateMany: jest.fn(
-        async ({
+        ({
           where,
           data,
         }: {
@@ -264,7 +332,7 @@ function transactionClient(rows: Row[]) {
         }) => {
           const targets = rows.filter((row) => matches(row, where));
           for (const row of targets) applyData(row, data);
-          return { count: targets.length };
+          return Promise.resolve({ count: targets.length });
         },
       ),
     },

@@ -7,6 +7,7 @@ import {
   seedFloorDemo,
   type FloorDemoPlan,
 } from '../../prisma/seed-floor-demo';
+import { TenantIntegrationHarness } from '../testing/tenant-integration-harness';
 import { PrismaService } from './prisma.service';
 
 /**
@@ -522,6 +523,7 @@ describe('floor demo seed environment gate', () => {
  */
 describe('floor demo seed against a real database', () => {
   let prisma: PrismaService;
+  const tenantHarness = new TenantIntegrationHarness();
   const tenantIds = new Set<string>();
 
   beforeAll(async () => {
@@ -534,22 +536,33 @@ describe('floor demo seed against a real database', () => {
     ) {
       throw new Error('Disposable test database context is required');
     }
-    prisma = new PrismaService(configService(databaseUrl));
+    prisma = tenantHarness.createPrisma(configService(databaseUrl));
     await prisma.onModuleInit();
   });
 
   afterEach(async () => {
     if (tenantIds.size === 0) return;
-    const tenantId = { in: [...tenantIds] };
-    // Ordem explicita: com as FKs financeiras em RESTRICT, apagar o tenant nao
-    // arrasta mais o dinheiro — que e exatamente o ponto deste arquivo.
-    await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
-    await prisma.bill.deleteMany({ where: { tenantId } });
-    await prisma.tableSession.deleteMany({ where: { tenantId } });
-    await prisma.restaurantTable.deleteMany({ where: { tenantId } });
-    await prisma.user.deleteMany({ where: { tenantId } });
-    await prisma.branch.deleteMany({ where: { tenantId } });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    for (const scopedTenantId of tenantIds) {
+      await tenantHarness.runInTenant(scopedTenantId, async () => {
+        // Ordem explicita: com as FKs financeiras em RESTRICT, apagar o tenant
+        // nao arrasta mais o dinheiro — que e exatamente o ponto deste arquivo.
+        await prisma.externalPaymentRecord.deleteMany({
+          where: { tenantId: scopedTenantId },
+        });
+        await prisma.bill.deleteMany({ where: { tenantId: scopedTenantId } });
+        await prisma.tableSession.deleteMany({
+          where: { tenantId: scopedTenantId },
+        });
+        await prisma.restaurantTable.deleteMany({
+          where: { tenantId: scopedTenantId },
+        });
+        await prisma.user.deleteMany({ where: { tenantId: scopedTenantId } });
+        await prisma.branch.deleteMany({
+          where: { tenantId: scopedTenantId },
+        });
+        await prisma.tenant.deleteMany({ where: { id: scopedTenantId } });
+      });
+    }
     tenantIds.clear();
   });
 
@@ -560,68 +573,79 @@ describe('floor demo seed against a real database', () => {
   it('refuses to free a table whose session already took money, without deleting anything', async () => {
     const fixture = await seedDemoBranch({ withPayment: true });
 
-    await expect(
-      seedFloorDemo(prisma, plan(fixture, { destructive: true, reset: true })),
-    ).rejects.toThrow(/lancamento\(s\) financeiro\(s\)/);
+    await tenantHarness.runInTenant(fixture.tenantId, async () => {
+      await expect(
+        seedFloorDemo(
+          prisma,
+          plan(fixture, { destructive: true, reset: true }),
+        ),
+      ).rejects.toThrow(/lancamento\(s\) financeiro\(s\)/);
 
-    expect(
-      await prisma.tableSession.count({ where: { id: fixture.sessionId } }),
-    ).toBe(1);
-    expect(
-      await prisma.externalPaymentRecord.count({
-        where: { id: fixture.paymentId },
-      }),
-    ).toBe(1);
+      expect(
+        await prisma.tableSession.count({ where: { id: fixture.sessionId } }),
+      ).toBe(1);
+      expect(
+        await prisma.externalPaymentRecord.count({
+          where: { id: fixture.paymentId },
+        }),
+      ).toBe(1);
+    });
   });
 
   it('writes nothing at all in dry-run mode', async () => {
     const fixture = await seedDemoBranch({ withPayment: false });
 
-    await seedFloorDemo(prisma, plan(fixture, { destructive: false }));
+    await tenantHarness.runInTenant(fixture.tenantId, async () => {
+      await seedFloorDemo(prisma, plan(fixture, { destructive: false }));
 
-    expect(
-      await prisma.tableSession.count({ where: { id: fixture.sessionId } }),
-    ).toBe(1);
+      expect(
+        await prisma.tableSession.count({ where: { id: fixture.sessionId } }),
+      ).toBe(1);
+    });
   });
 
   it('frees the target tables only when the destruction flag is explicit', async () => {
     const fixture = await seedDemoBranch({ withPayment: false });
 
-    await seedFloorDemo(
-      prisma,
-      plan(fixture, { destructive: true, reset: true }),
-    );
+    await tenantHarness.runInTenant(fixture.tenantId, async () => {
+      await seedFloorDemo(
+        prisma,
+        plan(fixture, { destructive: true, reset: true }),
+      );
 
-    expect(
-      await prisma.tableSession.count({ where: { id: fixture.sessionId } }),
-    ).toBe(0);
-    expect(
-      await prisma.restaurantTable.findUniqueOrThrow({
-        where: { id: fixture.tableId },
-        select: { status: true, currentSessionId: true },
-      }),
-    ).toEqual({ status: 'AVAILABLE', currentSessionId: null });
+      expect(
+        await prisma.tableSession.count({ where: { id: fixture.sessionId } }),
+      ).toBe(0);
+      expect(
+        await prisma.restaurantTable.findUniqueOrThrow({
+          where: { id: fixture.tableId },
+          select: { status: true, currentSessionId: true },
+        }),
+      ).toEqual({ status: 'AVAILABLE', currentSessionId: null });
+    });
   });
 
   it('refuses a tenant or branch slug that does not exist here', async () => {
     const fixture = await seedDemoBranch({ withPayment: false });
 
-    await expect(
-      seedFloorDemo(prisma, {
-        ...plan(fixture, { destructive: true, reset: true }),
-        branchSlug: 'filial-que-nao-existe',
-      }),
-    ).rejects.toThrow(/filial-que-nao-existe/);
-    await expect(
-      seedFloorDemo(prisma, {
-        ...plan(fixture, { destructive: true, reset: true }),
-        tenantSlug: 'tenant-que-nao-existe',
-      }),
-    ).rejects.toThrow(/tenant-que-nao-existe/);
+    await tenantHarness.runInTenant(fixture.tenantId, async () => {
+      await expect(
+        seedFloorDemo(prisma, {
+          ...plan(fixture, { destructive: true, reset: true }),
+          branchSlug: 'filial-que-nao-existe',
+        }),
+      ).rejects.toThrow(/filial-que-nao-existe/);
+      await expect(
+        seedFloorDemo(prisma, {
+          ...plan(fixture, { destructive: true, reset: true }),
+          tenantSlug: 'tenant-que-nao-existe',
+        }),
+      ).rejects.toThrow(/tenant-que-nao-existe/);
 
-    expect(
-      await prisma.tableSession.count({ where: { id: fixture.sessionId } }),
-    ).toBe(1);
+      expect(
+        await prisma.tableSession.count({ where: { id: fixture.sessionId } }),
+      ).toBe(1);
+    });
   });
 
   type DemoFixture = {
@@ -653,82 +677,89 @@ describe('floor demo seed against a real database', () => {
     withPayment: boolean;
   }): Promise<DemoFixture> {
     const suffix = randomUUID();
-    const tenant = await prisma.tenant.create({
-      data: { name: 'Seed gate tenant', slug: `seed-gate-${suffix}` },
+    const tenantId = randomUUID();
+    const tenant = await tenantHarness.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: 'Seed gate tenant',
+        slug: `seed-gate-${suffix}`,
+      },
     });
     tenantIds.add(tenant.id);
-    const branch = await prisma.branch.create({
-      data: {
-        tenantId: tenant.id,
-        name: 'Seed gate branch',
-        slug: `seed-gate-branch-${suffix}`,
-      },
-    });
-    await prisma.user.create({
-      data: {
-        tenantId: tenant.id,
-        name: 'Seed gate operator',
-        email: `${suffix}@seed-gate.test`,
-        passwordHash: 'not-a-real-hash',
-      },
-    });
-    // '02' e uma das mesas-alvo do seed.
-    const table = await prisma.restaurantTable.create({
-      data: {
-        tenantId: tenant.id,
-        branchId: branch.id,
-        code: '02',
-        capacity: 4,
-      },
-    });
-    const session = await prisma.tableSession.create({
-      data: {
-        tenantId: tenant.id,
-        branchId: branch.id,
-        tableId: table.id,
-        status: 'OPEN',
-        openedBy: 'seed-gate-test',
-      },
-    });
-    await prisma.restaurantTable.update({
-      where: { id: table.id },
-      data: { status: 'OCCUPIED', currentSessionId: session.id },
-    });
-    const bill = await prisma.bill.create({
-      data: {
-        tenantId: tenant.id,
-        branchId: branch.id,
-        tableSessionId: session.id,
-        subtotalCents: 5_000,
-        totalCents: 5_000,
-      },
-    });
-
-    let paymentId = '';
-    if (options.withPayment) {
-      const payment = await prisma.externalPaymentRecord.create({
+    return tenantHarness.runInTenant(tenant.id, async () => {
+      const branch = await prisma.branch.create({
+        data: {
+          tenantId: tenant.id,
+          name: 'Seed gate branch',
+          slug: `seed-gate-branch-${suffix}`,
+        },
+      });
+      await prisma.user.create({
+        data: {
+          tenantId: tenant.id,
+          name: 'Seed gate operator',
+          email: `${suffix}@seed-gate.test`,
+          passwordHash: 'not-a-real-hash',
+        },
+      });
+      // '02' e uma das mesas-alvo do seed.
+      const table = await prisma.restaurantTable.create({
         data: {
           tenantId: tenant.id,
           branchId: branch.id,
-          billId: bill.id,
-          method: 'PIX_EXTERNAL',
-          amountCents: 5_000,
-          tenderedCents: 5_000,
-          createdBy: 'seed-gate-test',
+          code: '02',
+          capacity: 4,
         },
       });
-      paymentId = payment.id;
-    }
+      const session = await prisma.tableSession.create({
+        data: {
+          tenantId: tenant.id,
+          branchId: branch.id,
+          tableId: table.id,
+          status: 'OPEN',
+          openedBy: 'seed-gate-test',
+        },
+      });
+      await prisma.restaurantTable.update({
+        where: { id: table.id },
+        data: { status: 'OCCUPIED', currentSessionId: session.id },
+      });
+      const bill = await prisma.bill.create({
+        data: {
+          tenantId: tenant.id,
+          branchId: branch.id,
+          tableSessionId: session.id,
+          subtotalCents: 5_000,
+          totalCents: 5_000,
+        },
+      });
 
-    return {
-      tenantId: tenant.id,
-      tenantSlug: tenant.slug,
-      branchSlug: branch.slug,
-      tableId: table.id,
-      sessionId: session.id,
-      billId: bill.id,
-      paymentId,
-    };
+      let paymentId = '';
+      if (options.withPayment) {
+        const payment = await prisma.externalPaymentRecord.create({
+          data: {
+            tenantId: tenant.id,
+            branchId: branch.id,
+            billId: bill.id,
+            method: 'PIX_EXTERNAL',
+            amountCents: 5_000,
+            tenderedCents: 5_000,
+            createdBy: 'seed-gate-test',
+          },
+        });
+        paymentId = payment.id;
+      }
+
+      return {
+        tenantId: tenant.id,
+        tenantSlug: tenant.slug,
+        branchSlug: branch.slug,
+        tableId: table.id,
+        sessionId: session.id,
+        billId: bill.id,
+        paymentId,
+      };
+    });
   }
 });
 

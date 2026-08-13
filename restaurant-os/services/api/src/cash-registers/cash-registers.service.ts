@@ -14,7 +14,9 @@ import {
   ShiftStatus,
   TableSessionStatus,
 } from '@prisma/client';
+import { formatMoney } from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
+import { effectiveActorId, withAuditSubject } from '../auth/effective-actor';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { lockCashRegisterForUpdate } from '../database/transaction-locks';
@@ -247,6 +249,27 @@ export class CashRegistersService {
           paymentIds,
           destination: { kind: 'CASH_REGISTER', cashRegisterId },
         });
+        if (claimed.length > 0) {
+          await this.auditLogService.createWithin(tx, {
+            tenantId: user.tenantId,
+            branchId,
+            userId: effectiveActorId(user),
+            action: 'cash_register.payments_linked',
+            entity: 'CashRegister',
+            entityId: cashRegisterId,
+            metadata: withAuditSubject(user, {
+              cashRegisterName: cashRegister.name,
+              // Os pagamentos CONQUISTADOS, não os pedidos: o livro registra o
+              // que entrou nesta gaveta, e quem perdeu a corrida não é auditado.
+              paymentIds: claimed.map((payment) => payment.paymentId),
+              linkedCount: claimed.length,
+              amountCents: claimed.reduce(
+                (total, payment) => total + payment.amountCents,
+                0,
+              ),
+            }),
+          });
+        }
         return { claimed, statusAtLink: current.status };
       },
     );
@@ -257,26 +280,6 @@ export class CashRegistersService {
       if (statusAtLink === CashRegisterStatus.CLOSED) {
         await this.recomputeClosedRegister(cashRegisterId);
       }
-      await this.auditLogService.create({
-        tenantId: user.tenantId,
-        branchId,
-        userId: user.sub,
-        action: 'cash_register.payments_linked',
-        entity: 'CashRegister',
-        entityId: cashRegisterId,
-        metadata: {
-          cashRegisterName: cashRegister.name,
-          // Os pagamentos CONQUISTADOS, não os pedidos: o livro registra o que
-          // entrou nesta gaveta, e o que perdeu a corrida está no livro de
-          // quem venceu.
-          paymentIds: claimed.map((payment) => payment.paymentId),
-          linkedCount: claimed.length,
-          amountCents: claimed.reduce(
-            (total, payment) => total + payment.amountCents,
-            0,
-          ),
-        },
-      });
       this.realtimeService.emitToBranch(
         user.tenantId,
         branchId,
@@ -335,31 +338,34 @@ export class CashRegistersService {
       return { reviewed: 0 };
     }
 
-    const claimed = await this.prisma.$transaction((tx) =>
-      claimPaymentDestination(tx, {
+    const claimed = await this.prisma.$transaction(async (tx) => {
+      const claimed = await claimPaymentDestination(tx, {
         tenantId: user.tenantId,
         branchId,
         paymentIds,
         destination: { kind: 'REVIEWED_OUTSIDE', reviewedBy: user.sub },
-      }),
-    );
+      });
+      if (claimed.length > 0) {
+        await this.auditLogService.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: effectiveActorId(user),
+          action: 'cash_register.payments_reviewed_outside',
+          entity: 'ExternalPaymentRecord',
+          metadata: withAuditSubject(user, {
+            paymentIds: claimed.map((payment) => payment.paymentId),
+            reviewedCount: claimed.length,
+            amountCents: claimed.reduce(
+              (total, payment) => total + payment.amountCents,
+              0,
+            ),
+          }),
+        });
+      }
+      return claimed;
+    });
 
     if (claimed.length > 0) {
-      await this.auditLogService.create({
-        tenantId: user.tenantId,
-        branchId,
-        userId: user.sub,
-        action: 'cash_register.payments_reviewed_outside',
-        entity: 'ExternalPaymentRecord',
-        metadata: {
-          paymentIds: claimed.map((payment) => payment.paymentId),
-          reviewedCount: claimed.length,
-          amountCents: claimed.reduce(
-            (total, payment) => total + payment.amountCents,
-            0,
-          ),
-        },
-      });
       this.realtimeService.emitToBranch(
         user.tenantId,
         branchId,
@@ -382,32 +388,35 @@ export class CashRegistersService {
       return { ignored: 0 };
     }
 
-    const claimed = await this.prisma.$transaction((tx) =>
-      claimPaymentDestination(tx, {
+    const claimed = await this.prisma.$transaction(async (tx) => {
+      const claimed = await claimPaymentDestination(tx, {
         tenantId: user.tenantId,
         branchId,
         paymentIds,
         destination: { kind: 'IGNORED', ignoredBy: user.sub, reason },
-      }),
-    );
+      });
+      if (claimed.length > 0) {
+        await this.auditLogService.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: effectiveActorId(user),
+          action: 'cash_register.payments_ignored',
+          entity: 'ExternalPaymentRecord',
+          metadata: withAuditSubject(user, {
+            paymentIds: claimed.map((payment) => payment.paymentId),
+            ignoredCount: claimed.length,
+            amountCents: claimed.reduce(
+              (total, payment) => total + payment.amountCents,
+              0,
+            ),
+            reason,
+          }),
+        });
+      }
+      return claimed;
+    });
 
     if (claimed.length > 0) {
-      await this.auditLogService.create({
-        tenantId: user.tenantId,
-        branchId,
-        userId: user.sub,
-        action: 'cash_register.payments_ignored',
-        entity: 'ExternalPaymentRecord',
-        metadata: {
-          paymentIds: claimed.map((payment) => payment.paymentId),
-          ignoredCount: claimed.length,
-          amountCents: claimed.reduce(
-            (total, payment) => total + payment.amountCents,
-            0,
-          ),
-          reason,
-        },
-      });
       this.realtimeService.emitToBranch(
         user.tenantId,
         branchId,
@@ -536,6 +545,19 @@ export class CashRegistersService {
           createdBy: user.sub,
         });
 
+        await this.auditLogService.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: effectiveActorId(user),
+          action: 'cash_register.opened',
+          entity: 'CashRegister',
+          entityId: created.id,
+          after: this.toJson(created),
+          ...(user.act
+            ? { metadata: this.toJson(withAuditSubject(user, {})) }
+            : {}),
+        });
+
         return created;
       });
     } catch (error) {
@@ -548,15 +570,6 @@ export class CashRegistersService {
       throw error;
     }
 
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'cash_register.opened',
-      entity: 'CashRegister',
-      entityId: cashRegister.id,
-      after: this.toJson(cashRegister),
-    });
     this.emit(user, branchId, 'cash_register.opened', {
       cashRegisterId: cashRegister.id,
     });
@@ -659,17 +672,20 @@ export class CashRegistersService {
         createdBy: user.sub,
       });
 
-      return created;
-    });
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: effectiveActorId(user),
+        action: 'cash_register.movement_created',
+        entity: 'CashMovement',
+        entityId: created.id,
+        after: this.toJson(created),
+        ...(user.act
+          ? { metadata: this.toJson(withAuditSubject(user, {})) }
+          : {}),
+      });
 
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'cash_register.movement_created',
-      entity: 'CashMovement',
-      entityId: movement.id,
-      after: this.toJson(movement),
+      return created;
     });
     this.emit(user, branchId, 'cash_register.movement_created', {
       cashRegisterId: cashRegister.id,
@@ -829,41 +845,36 @@ export class CashRegistersService {
         createdBy: user.sub,
       });
 
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: effectiveActorId(user),
+        action: 'cash_register.closed',
+        entity: 'CashRegister',
+        entityId: id,
+        before: this.toJson(cashRegister),
+        after: this.toJson(updated),
+        metadata: this.toJson(
+          withAuditSubject(user, {
+            openingAmountCents: cashRegister.openingAmountCents,
+            expectedCashCents,
+            countedCashCents: dto.countedCashCents,
+            differenceCents,
+            paymentsSummary: before.payments,
+            movementsSummary: before.cash,
+            reconciliations,
+          }),
+        ),
+      });
+
       return {
         closed: updated,
-        before,
         expectedCashCents,
         differenceCents,
-        reconciliations,
       };
     });
-    const {
-      closed,
-      before,
-      expectedCashCents,
-      differenceCents,
-      reconciliations,
-    } = closeResult;
+    const { closed, expectedCashCents, differenceCents } = closeResult;
 
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'cash_register.closed',
-      entity: 'CashRegister',
-      entityId: id,
-      before: this.toJson(cashRegister),
-      after: this.toJson(closed),
-      metadata: this.toJson({
-        openingAmountCents: cashRegister.openingAmountCents,
-        expectedCashCents,
-        countedCashCents: dto.countedCashCents,
-        differenceCents,
-        paymentsSummary: before.payments,
-        movementsSummary: before.cash,
-        reconciliations,
-      }),
-    });
     this.emit(user, branchId, 'cash_register.closed', {
       cashRegisterId: id,
       expectedCashCents,
@@ -880,7 +891,7 @@ export class CashRegistersService {
         severity:
           absDiff >= 5000 ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
         title: 'Caixa fechado com diferença',
-        message: `Caixa fechado com ${differenceCents < 0 ? 'falta' : 'sobra'} de ${this.formatMoney(absDiff)}.`,
+        message: `Caixa fechado com ${differenceCents < 0 ? 'falta' : 'sobra'} de ${formatMoney(absDiff, settings)}.`,
         entity: 'CashRegister',
         entityId: id,
         metadata: {
@@ -986,6 +997,20 @@ export class CashRegistersService {
           createdBy: user.sub,
         });
 
+        await this.auditLogService.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: effectiveActorId(user),
+          action: 'cash_register.reopened',
+          entity: 'CashRegister',
+          entityId: id,
+          before: this.toJson(current),
+          after: this.toJson(updated),
+          ...(user.act
+            ? { metadata: this.toJson(withAuditSubject(user, {})) }
+            : {}),
+        });
+
         return { previous: current, reopened: updated };
       });
     } catch (error) {
@@ -1000,30 +1025,12 @@ export class CashRegistersService {
       throw error;
     }
 
-    const { previous, reopened } = reopenOutcome;
-
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'cash_register.reopened',
-      entity: 'CashRegister',
-      entityId: id,
-      before: this.toJson(previous),
-      after: this.toJson(reopened),
-    });
+    const { reopened } = reopenOutcome;
     this.emit(user, branchId, 'cash_register.reopened', {
       cashRegisterId: id,
     });
 
     return this.calculateSummary(user, reopened);
-  }
-
-  private formatMoney(cents: number) {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-    }).format(cents / 100);
   }
 
   private async calculateFinancialSnapshot(

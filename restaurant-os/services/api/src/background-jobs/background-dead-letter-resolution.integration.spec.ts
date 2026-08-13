@@ -6,6 +6,11 @@ import {
 import { randomUUID } from 'node:crypto';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { BackgroundDeadLetterResolutionStore } from './background-dead-letter-resolution.store';
 
 describe('durable dead-letter resolution journal', () => {
@@ -13,6 +18,13 @@ describe('durable dead-letter resolution journal', () => {
   let prismaB: PrismaService;
   let storeA: BackgroundDeadLetterResolutionStore;
   let storeB: BackgroundDeadLetterResolutionStore;
+  let tenantId: string;
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -25,8 +37,8 @@ describe('durable dead-letter resolution journal', () => {
       throw new Error('Disposable test database context is required');
     }
     const config = configService(databaseUrl);
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
+    prismaA = fixture.createPrisma(config);
+    prismaB = fixture.createPrisma(config);
     await Promise.all([prismaA.onModuleInit(), prismaB.onModuleInit()]);
     storeA = new BackgroundDeadLetterResolutionStore(
       prismaA,
@@ -38,6 +50,27 @@ describe('durable dead-letter resolution journal', () => {
     );
   });
 
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await fixture.createTenant(prismaA, {
+      data: {
+        id: tenantId,
+        name: 'Dead-letter resolution tenant',
+        slug: `dead-letter-resolution-${randomUUID()}`,
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await tenantFixture.runInTenant(async () => {
+      await prismaA.backgroundDeadLetterResolution.deleteMany({
+        where: { actorTenantId: tenantId },
+      });
+      await prismaA.auditLog.deleteMany({ where: { tenantId } });
+      await prismaA.tenant.deleteMany({ where: { id: tenantId } });
+    });
+  });
+
   afterAll(async () => {
     await Promise.all(
       [prismaA, prismaB]
@@ -46,88 +79,91 @@ describe('durable dead-letter resolution journal', () => {
     );
   });
 
-  it('persiste intencao, fence e conclusao idempotente com auditoria atomica', async () => {
-    const input = resolutionInput();
-    const begun = await storeA.begin(input);
+  ti(
+    'persiste intencao, fence e conclusao idempotente com auditoria atomica',
+    async () => {
+      const input = resolutionInput(tenantId);
+      const begun = await storeA.begin(input);
 
-    expect(begun.created).toBe(true);
-    expect(begun.record.status).toBe(
-      BackgroundDeadLetterResolutionStatus.REQUESTED,
-    );
-    await expect(
-      prismaA.auditLog.count({
-        where: {
-          entityId: input.requestedDeadLetterId,
-          action: 'background_job.discard_requested',
-        },
-      }),
-    ).resolves.toBe(1);
+      expect(begun.created).toBe(true);
+      expect(begun.record.status).toBe(
+        BackgroundDeadLetterResolutionStatus.REQUESTED,
+      );
+      await expect(
+        prismaA.auditLog.count({
+          where: {
+            entityId: input.requestedDeadLetterId,
+            action: 'background_job.discard_requested',
+          },
+        }),
+      ).resolves.toBe(1);
 
-    const retried = await storeA.begin(input);
-    expect(retried.created).toBe(false);
-    expect(retried.record.id).toBe(begun.record.id);
-    await expect(
-      prismaA.auditLog.count({
-        where: {
-          entityId: input.requestedDeadLetterId,
-          action: 'background_job.discard_requested',
-        },
-      }),
-    ).resolves.toBe(1);
+      const retried = await storeA.begin(input);
+      expect(retried.created).toBe(false);
+      expect(retried.record.id).toBe(begun.record.id);
+      await expect(
+        prismaA.auditLog.count({
+          where: {
+            entityId: input.requestedDeadLetterId,
+            action: 'background_job.discard_requested',
+          },
+        }),
+      ).resolves.toBe(1);
 
-    const fenced = await storeA.markRedisFenced(begun.record.id);
-    expect(fenced.status).toBe(
-      BackgroundDeadLetterResolutionStatus.REDIS_FENCED,
-    );
-    expect(fenced.fencedAt).toBeInstanceOf(Date);
+      const fenced = await storeA.markRedisFenced(begun.record.id);
+      expect(fenced.status).toBe(
+        BackgroundDeadLetterResolutionStatus.REDIS_FENCED,
+      );
+      expect(fenced.fencedAt).toBeInstanceOf(Date);
 
-    const [completed, concurrentCompletion] = await Promise.all([
-      storeA.complete({
-        resolutionId: begun.record.id,
+      const [completed, concurrentCompletion] = await Promise.all([
+        storeA.complete({
+          resolutionId: begun.record.id,
+          removedDeadLetterCount: 2,
+          removedSourceCount: 1,
+          actor: input.actor,
+        }),
+        storeB.complete({
+          resolutionId: begun.record.id,
+          removedDeadLetterCount: 2,
+          removedSourceCount: 1,
+          actor: input.actor,
+        }),
+      ]);
+      expect(completed).toMatchObject({
+        status: BackgroundDeadLetterResolutionStatus.COMPLETED,
         removedDeadLetterCount: 2,
         removedSourceCount: 1,
-        actor: input.actor,
-      }),
-      storeB.complete({
+      });
+      expect(completed.completedAt).toBeInstanceOf(Date);
+      expect(concurrentCompletion.id).toBe(completed.id);
+
+      const completedRetry = await storeA.complete({
         resolutionId: begun.record.id,
+        removedDeadLetterCount: 99,
+        removedSourceCount: 99,
+        actor: input.actor,
+      });
+      expect(completedRetry).toMatchObject({
         removedDeadLetterCount: 2,
         removedSourceCount: 1,
-        actor: input.actor,
-      }),
-    ]);
-    expect(completed).toMatchObject({
-      status: BackgroundDeadLetterResolutionStatus.COMPLETED,
-      removedDeadLetterCount: 2,
-      removedSourceCount: 1,
-    });
-    expect(completed.completedAt).toBeInstanceOf(Date);
-    expect(concurrentCompletion.id).toBe(completed.id);
+      });
+      await expect(
+        prismaA.auditLog.count({
+          where: {
+            entityId: input.requestedDeadLetterId,
+            action: 'background_job.discard_completed',
+          },
+        }),
+      ).resolves.toBe(1);
+      await expect(
+        storeB.findByDeadLetterId(input.items[1].deadLetterId),
+      ).resolves.toMatchObject({ id: begun.record.id });
+    },
+  );
 
-    const completedRetry = await storeA.complete({
-      resolutionId: begun.record.id,
-      removedDeadLetterCount: 99,
-      removedSourceCount: 99,
-      actor: input.actor,
-    });
-    expect(completedRetry).toMatchObject({
-      removedDeadLetterCount: 2,
-      removedSourceCount: 1,
-    });
-    await expect(
-      prismaA.auditLog.count({
-        where: {
-          entityId: input.requestedDeadLetterId,
-          action: 'background_job.discard_completed',
-        },
-      }),
-    ).resolves.toBe(1);
-    await expect(
-      storeB.findByDeadLetterId(input.items[1].deadLetterId),
-    ).resolves.toMatchObject({ id: begun.record.id });
-  });
-
-  it('serializa duas criacoes concorrentes pelo groupKey unico', async () => {
-    const input = resolutionInput();
+  ti('serializa duas criacoes concorrentes pelo groupKey unico', async () => {
+    const input = resolutionInput(tenantId);
     const [left, right] = await Promise.all([
       storeA.begin(input),
       storeB.begin(input),
@@ -150,8 +186,8 @@ describe('durable dead-letter resolution journal', () => {
     ).resolves.toBe(1);
   });
 
-  it('retoma e conclui um reparo concorrente com auditoria unica', async () => {
-    const input = resolutionInput();
+  ti('retoma e conclui um reparo concorrente com auditoria unica', async () => {
+    const input = resolutionInput(tenantId);
     const begun = await storeA.begin(input);
     await storeA.markRedisFenced(begun.record.id);
     await storeA.complete({
@@ -223,7 +259,7 @@ describe('durable dead-letter resolution journal', () => {
   });
 });
 
-function resolutionInput() {
+function resolutionInput(tenantId: string) {
   const suffix = randomUUID().replaceAll('-', '');
   const sourceJobRef = suffix.slice(0, 24);
   const requestedDeadLetterId = `dlq-operational-load-capture-${sourceJobRef}-5`;
@@ -240,7 +276,7 @@ function resolutionInput() {
     category: 'DEPLOYMENT_VERSION_SKEW',
     reason: 'Incompatibilidade comprovada entre API e worker no deploy',
     actor: {
-      tenantId: randomUUID(),
+      tenantId,
       branchId: null,
       userId: randomUUID(),
     },

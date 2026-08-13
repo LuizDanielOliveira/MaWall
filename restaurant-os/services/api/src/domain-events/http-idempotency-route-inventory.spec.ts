@@ -11,11 +11,11 @@ import {
  * familia migrada reduz legacy e atualiza este checkpoint na mesma revisao.
  */
 const EXPECTED_UNSAFE_INVENTORY = {
-  total: 229,
-  required: 182,
-  explicitSkip: 47,
+  total: 234,
+  required: 186,
+  explicitSkip: 48,
   legacy: 0,
-  sha256: 'a16ac4766738dda893fd88e81ba80c3f3995e92d911cf3cd7899458d9b696d1c',
+  sha256: 'a92c616538251279dc9efaa96a43f05cbd0114df91d310869958866e647dfb49',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -34,6 +34,7 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /auth/mfa/step-up': 'AUTH_PROTOCOL',
   'POST /auth/password-reset/request': 'AUTH_PROTOCOL',
   'POST /auth/refresh': 'AUTH_PROTOCOL',
+  'POST /auth/support/stop': 'AUTH_PROTOCOL',
   'POST /catalog-publication/connections/:publicId/publish':
     'CANONICAL_DEFAULT_OFF',
   'POST /channel-orders/:id/validate-pickup-code': 'CANONICAL_DEFAULT_OFF',
@@ -113,6 +114,7 @@ const APPROVED_DEFAULT_OFF_CAPABILITIES = {
 } as const;
 
 const CRITICAL_COMMAND_ROUTES = {
+  'POST /assistant/chat': 'assistant.ask-chat',
   'PATCH /orders/:id/cancel': 'order.cancel',
   'PATCH /orders/:id/items/:itemId': 'order.item.update',
   'PATCH /orders/:id/items/:itemId/cancel': 'order.item.cancel',

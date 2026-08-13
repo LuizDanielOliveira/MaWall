@@ -47,11 +47,13 @@ describe('BackgroundJobProcessor', () => {
         (key: string, fallback?: string) =>
           configValues[key] ??
           ({
-            NODE_ENV: 'production',
+            NODE_ENV: 'test',
             REDIS_URL: 'redis://redis:6379',
             BACKGROUND_JOBS_MODE: 'queue',
             BACKGROUND_JOBS_ROLE: 'worker',
             KAFKA_BROKERS: 'kafka:9092',
+            AI_MODE: 'read-only',
+            AI_PROVIDER: 'openai',
             PATTERN_MONITOR_ENABLED: 'true',
             OUTCOME_MONITOR_ENABLED: 'true',
             CONSOLIDATION_MONITOR_ENABLED: 'false',
@@ -113,7 +115,10 @@ describe('BackgroundJobProcessor', () => {
         pending: 1,
         deduplicated: 0,
         failed: 0,
+        expiredRecommendations: 4,
+        expiryFailures: 0,
         recoveredExecutions: 1,
+        recoveryFailures: 0,
       }),
     };
     const consolidationCycle = {
@@ -251,6 +256,8 @@ describe('BackgroundJobProcessor', () => {
   it('processa entregas webhook somente pela lane outbound', async () => {
     const { processor, webhookDelivery } = build(true, {
       WEBHOOKS_ENABLED: 'true',
+      INTEGRATION_WRITES_ENABLED: 'true',
+      INTEGRATION_SYNC_ENABLED: 'true',
     });
 
     await expect(
@@ -416,6 +423,31 @@ describe('BackgroundJobProcessor', () => {
     );
   });
 
+  it('descarta jobs Sinapse e integracao residuais no beta de producao', async () => {
+    const services = build(true, {
+      NODE_ENV: 'production',
+      AI_MODE: 'autonomous',
+      AI_PROVIDER: 'openai',
+      INTEGRATION_WRITES_ENABLED: 'true',
+      INTEGRATION_SYNC_ENABLED: 'true',
+      WEBHOOKS_ENABLED: 'true',
+    });
+
+    await expect(
+      services.processor.process(
+        job(BackgroundJobName.SinapsePatternRefresh) as never,
+      ),
+    ).resolves.toEqual({ executed: false, reason: 'disabled' });
+    await expect(
+      services.processor.process(
+        job(BackgroundJobName.IntegrationSync) as never,
+      ),
+    ).resolves.toEqual({ executed: false, reason: 'disabled' });
+    expect(services.patternCycle.tick).not.toHaveBeenCalled();
+    expect(services.integrationSync.processPending).not.toHaveBeenCalled();
+    expect(services.webhookDelivery.processDue).not.toHaveBeenCalled();
+  });
+
   it('avalia outcomes sem depender do autopilot ou da autonomia', async () => {
     const { processor, outcomeEvaluation, leaseExecutions } = build();
 
@@ -423,7 +455,11 @@ describe('BackgroundJobProcessor', () => {
       processor.process(job(BackgroundJobName.SinapseOutcomeEvaluate) as never),
     ).resolves.toMatchObject({
       executed: true,
-      detail: { finalized: 2, recoveredExecutions: 1 },
+      detail: {
+        finalized: 2,
+        expiredRecommendations: 4,
+        recoveredExecutions: 1,
+      },
     });
     expect(outcomeEvaluation.run).toHaveBeenCalledWith(scheduledAt, {
       throwOnFailure: true,

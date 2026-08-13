@@ -8,6 +8,8 @@ import { GeocodingProvider } from './geocoding-provider';
 import { AddressSearchService } from './address-search.service';
 import { OrdersModule } from '../orders/orders.module';
 import { RealtimeModule } from '../realtime/realtime.module';
+import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
+import { PaymentsModule } from '../payments/payments.module';
 
 /**
  * Rotas & Entregas (delivery): módulo da nova Central de entregas com mapa real.
@@ -25,9 +27,16 @@ import { RealtimeModule } from '../realtime/realtime.module';
  * `GET /delivery/overview`, que e a consulta mais cara do modulo.
  */
 @Module({
-  imports: [AuthModule, OrdersModule, BillsModule, RealtimeModule],
+  imports: [
+    AuthModule,
+    OrdersModule,
+    BillsModule,
+    RealtimeModule,
+    PaymentsModule,
+  ],
   controllers: [DeliveryController],
   providers: [
+    ReleaseCapabilityGuard,
     DeliveryService,
     RoutingProvider,
     GeocodingProvider,

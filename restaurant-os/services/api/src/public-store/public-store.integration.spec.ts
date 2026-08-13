@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { HttpException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { GeocodePrecisionSource, StorefrontSlugStatus } from '@prisma/client';
@@ -9,6 +9,7 @@ import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import type { RoutingProvider } from '../delivery/routing-provider';
 import { DomainEventsService } from '../domain-events/domain-events.service';
+import { IdempotencyService } from '../domain-events/idempotency.service';
 import { StockService } from '../inventory/stock.service';
 import { DirectOrderService } from '../orders/direct-order.service';
 import type { PaymentChargesService } from '../payments/payment-charges.service';
@@ -23,6 +24,10 @@ import {
 import { PublicMenuService } from './public-menu.service';
 import { PublicOrderInboxService } from './public-order-inbox.service';
 import { PublicOrderService } from './public-order.service';
+import type {
+  GeocodeRequest,
+  ResolvedLocation,
+} from './public-geocoding.service';
 import { PublicStoreResolverService } from './public-store-resolver.service';
 import { PublicStoreController } from './public-store.controller';
 import { QuoteQuotaService } from './quote-quota.service';
@@ -30,6 +35,23 @@ import { MemoryQuoteQuotaStore } from './quote-quota.store';
 import { StorefrontAdminService } from './storefront-admin.service';
 
 jest.setTimeout(45_000);
+
+const tenantIds = new Set<string>();
+
+function httpStatus(value: unknown): number {
+  if (!value || typeof value !== 'object') {
+    throw new TypeError('Expected an HTTP exception object.');
+  }
+  const getStatus: unknown = Reflect.get(value, 'getStatus');
+  if (typeof getStatus !== 'function') {
+    throw new TypeError('Expected an HTTP exception status method.');
+  }
+  const status: unknown = Reflect.apply(getStatus, value, []);
+  if (typeof status !== 'number') {
+    throw new TypeError('Expected a numeric HTTP exception status.');
+  }
+  return status;
+}
 
 /**
  * O storefront é a primeira superfície ANÔNIMA de escrita do sistema. Estes
@@ -56,9 +78,15 @@ describe('storefront publico', () => {
   let quoteQuota: QuoteQuotaService;
   let inbox: PublicOrderInboxService;
   let storefront: StorefrontAdminService;
+  let idempotency: IdempotencyService;
   /** O dublê dos contadores, para as rotas montadas dentro dos casos. */
   let storefrontSignals: PublicStorefrontSignalsService;
-  const tenantIds = new Set<string>();
+  let config: ConfigService;
+
+  /** Teste de integração inteiro sob um TenantScope exclusivo. */
+  function ti(name: string, callback: () => Promise<void>) {
+    it(name, () => tenantContext.runWithTenant(randomUUID(), callback));
+  }
 
   /**
    * O roteador é o único ponto que sai da máquina. Fixado em 2 km de RUA para
@@ -94,7 +122,7 @@ describe('storefront publico', () => {
     resolver = new PublicStoreResolverService(prisma);
     menu = new PublicMenuService(prisma);
 
-    const config = configService(databaseUrl);
+    config = configService(databaseUrl);
     const realtime = {
       emitToBranch: jest.fn(),
       emitToTenant: jest.fn(),
@@ -119,6 +147,7 @@ describe('storefront publico', () => {
       onPressure: jest.fn(),
       quoteWithoutCartSession: jest.fn(),
       ticketCreated: jest.fn(),
+      ticketAccepted: jest.fn(),
       ticketRejectedByOperator: jest.fn(),
       orderRefusedByCap: jest.fn(),
       deliveryQuoteQuotaExhausted: jest.fn(),
@@ -149,6 +178,7 @@ describe('storefront publico', () => {
     const settings = new SettingsService(prisma, audit, realtime);
     const stock = new StockService(prisma, audit, realtime, settings);
     const events = new DomainEventsService(prisma, config);
+    idempotency = new IdempotencyService(prisma);
     const directOrders = new DirectOrderService(
       prisma,
       stock,
@@ -172,6 +202,8 @@ describe('storefront publico', () => {
       // precificou a entrega, e um segundo dublê aqui poderia devolver 2 km
       // para a taxa e outra coisa para o prazo.
       routing,
+      undefined,
+      config,
     );
     // O aceite automatico do link chama o MESMO caminho do aceite humano, entao
     // o servico de pedido publico recebe o inbox REAL. Um duble aqui esconderia
@@ -206,20 +238,25 @@ describe('storefront publico', () => {
 
   afterEach(async () => {
     if (tenantIds.size > 0) {
-      const scope = { tenantId: { in: [...tenantIds] } };
-      // O event store e o outbox seguram o tenant por `onDelete: Restrict` — de
-      // propósito: apagar um restaurante não pode apagar o histórico do que
-      // aconteceu nele. Os testes de aceite escrevem nas duas tabelas (o
-      // `Order` nasce de um evento), então a limpeza tem que passar por aqui
-      // antes. Sem isto, o `deleteMany` abaixo falha e vaza tenant para o
-      // teste seguinte.
-      await prisma.outboxEvent.deleteMany({ where: scope });
-      await prisma.eventStoreEntry.deleteMany({ where: scope });
-      // `OrderItem` prende o `Product` por `Restrict`: um produto vendido não
-      // some do catálogo por baixo de um pedido já emitido. Apagar os pedidos
-      // primeiro é o que libera a cascata do tenant.
-      await prisma.order.deleteMany({ where: scope });
-      await prisma.tenant.deleteMany({ where: { id: { in: [...tenantIds] } } });
+      for (const tenantId of tenantIds) {
+        await tenantContext.runWithTenant(tenantId, async () => {
+          const scope = { tenantId };
+          // O event store e o outbox seguram o tenant por `onDelete: Restrict` — de
+          // propósito: apagar um restaurante não pode apagar o histórico do que
+          // aconteceu nele. Os testes de aceite escrevem nas duas tabelas (o
+          // `Order` nasce de um evento), então a limpeza tem que passar por aqui
+          // antes. Sem isto, o `deleteMany` abaixo falha e vaza tenant para o
+          // teste seguinte.
+          await prisma.outboxEvent.deleteMany({ where: scope });
+          await prisma.eventStoreEntry.deleteMany({ where: scope });
+          // `OrderItem` prende o `Product` por `Restrict`: um produto vendido não
+          // some do catálogo por baixo de um pedido já emitido. Apagar os pedidos
+          // primeiro é o que libera a cascata do tenant.
+          await prisma.order.deleteMany({ where: scope });
+          await prisma.idempotencyKey.deleteMany({ where: scope });
+          await prisma.tenant.deleteMany({ where: { id: tenantId } });
+        });
+      }
       tenantIds.clear();
     }
   });
@@ -229,35 +266,37 @@ describe('storefront publico', () => {
   });
 
   describe('isolamento entre restaurantes', () => {
-    it('serve apenas o cardapio da loja do slug, com filiais homonimas', async () => {
-      // Os dois restaurantes têm `Branch.slug = 'centro'`. Isso é LEGAL: o
-      // unique é `[tenantId, slug]`. É exatamente por isso que o endereço
-      // público não pode ser derivado de `Branch.slug`.
-      const a = await seedStore(prisma, 'pizzaria-do-ze', 'Pizza da casa');
-      const b = await seedStore(prisma, 'pizzaria-da-ana', 'Pizza secreta');
-      tenantIds.add(a.tenantId);
-      tenantIds.add(b.tenantId);
+    ti(
+      'serve apenas o cardapio da loja do slug, com filiais homonimas',
+      async () => {
+        // Os dois restaurantes têm `Branch.slug = 'centro'`. Isso é LEGAL: o
+        // unique é `[tenantId, slug]`. É exatamente por isso que o endereço
+        // público não pode ser derivado de `Branch.slug`.
+        const a = await seedStore(prisma, 'pizzaria-do-ze', 'Pizza da casa');
+        const b = await seedStore(prisma, 'pizzaria-da-ana', 'Pizza secreta');
+        tenantIds.add(a.tenantId);
+        tenantIds.add(b.tenantId);
 
-      const resolution = await resolver.resolve('pizzaria-do-ze');
-      expect(resolution.kind).toBe('store');
-      if (resolution.kind !== 'store') return;
+        const resolution = await resolver.resolve('pizzaria-do-ze');
+        expect(resolution.kind).toBe('store');
+        if (resolution.kind !== 'store') return;
 
-      const served = await tenantContext.runWithTenant(
-        resolution.store.tenantId,
-        async () => {
-          tenantContext.enforceStrictIsolation();
-          return menu.build(resolution.store);
-        },
-      );
+        const served = await tenantContext.runWithTenant(
+          resolution.store.tenantId,
+          async () => {
+            return menu.build(resolution.store);
+          },
+        );
 
-      const names = served.categories.flatMap((category) =>
-        category.items.map((item) => item.name),
-      );
-      expect(names).toEqual(['Pizza da casa']);
-      expect(names).not.toContain('Pizza secreta');
-    });
+        const names = served.categories.flatMap((category) =>
+          category.items.map((item) => item.name),
+        );
+        expect(names).toEqual(['Pizza da casa']);
+        expect(names).not.toContain('Pizza secreta');
+      },
+    );
 
-    it('mostra produto SEM categoria em vez de esconder', async () => {
+    ti('mostra produto SEM categoria em vez de esconder', async () => {
       const a = await seedStore(prisma, 'loja-sem-cat', 'Item solto');
       tenantIds.add(a.tenantId);
       // O sistema permite vender produto sem categoria — a tela de Cardápio diz
@@ -272,7 +311,6 @@ describe('storefront publico', () => {
       const resolution = await resolver.resolve('loja-sem-cat');
       if (resolution.kind !== 'store') throw new Error('loja nao resolveu');
       const served = await tenantContext.runWithTenant(a.tenantId, async () => {
-        tenantContext.enforceStrictIsolation();
         return menu.build(resolution.store);
       });
 
@@ -288,7 +326,7 @@ describe('storefront publico', () => {
       ]);
     });
 
-    it('nao distingue slug inexistente de loja despublicada', async () => {
+    ti('nao distingue slug inexistente de loja despublicada', async () => {
       const a = await seedStore(prisma, 'loja-fechada', 'Item');
       tenantIds.add(a.tenantId);
       await prisma.branch.update({
@@ -309,7 +347,7 @@ describe('storefront publico', () => {
       expect(despublicada.message).toBe(inexistente.message);
     });
 
-    it('mantem o link antigo valido depois da troca de nome', async () => {
+    ti('mantem o link antigo valido depois da troca de nome', async () => {
       const a = await seedStore(prisma, 'nome-antigo', 'Item');
       tenantIds.add(a.tenantId);
       await prisma.branchStorefrontSlug.updateMany({
@@ -333,31 +371,36 @@ describe('storefront publico', () => {
       });
     });
 
-    it('impede um restaurante de reivindicar o slug aposentado de outro', async () => {
-      const a = await seedStore(prisma, 'slug-disputado', 'Item');
-      const b = await seedStore(prisma, 'outra-loja', 'Item');
-      tenantIds.add(a.tenantId);
-      tenantIds.add(b.tenantId);
-      await prisma.branchStorefrontSlug.updateMany({
-        where: { branchId: a.branchId },
-        data: { status: StorefrontSlugStatus.RETIRED, retiredAt: new Date() },
-      });
+    ti(
+      'impede um restaurante de reivindicar o slug aposentado de outro',
+      async () => {
+        const a = await seedStore(prisma, 'slug-disputado', 'Item');
+        const b = await seedStore(prisma, 'outra-loja', 'Item');
+        tenantIds.add(a.tenantId);
+        tenantIds.add(b.tenantId);
+        await prisma.branchStorefrontSlug.updateMany({
+          where: { branchId: a.branchId },
+          data: { status: StorefrontSlugStatus.RETIRED, retiredAt: new Date() },
+        });
 
-      // Se isto passasse, os pedidos, telefones e endereços dos clientes de A
-      // chegariam ao concorrente.
-      await expect(
-        prisma.branchStorefrontSlug.create({
-          data: {
-            slug: 'slug-disputado',
-            tenantId: b.tenantId,
-            branchId: b.branchId,
-            createdBy: 'invasor',
-          },
-        }),
-      ).rejects.toThrow();
-    });
+        // Se isto passasse, os pedidos, telefones e endereços dos clientes de A
+        // chegariam ao concorrente.
+        await expect(
+          tenantContext.runWithTenant(b.tenantId, () =>
+            prisma.branchStorefrontSlug.create({
+              data: {
+                slug: 'slug-disputado',
+                tenantId: b.tenantId,
+                branchId: b.branchId,
+                createdBy: 'invasor',
+              },
+            }),
+          ),
+        ).rejects.toThrow();
+      },
+    );
 
-    it('so permite um slug ativo por filial', async () => {
+    ti('so permite um slug ativo por filial', async () => {
       const a = await seedStore(prisma, 'loja-unica', 'Item');
       tenantIds.add(a.tenantId);
 
@@ -384,7 +427,6 @@ describe('storefront publico', () => {
       const resolution = await resolver.resolve(store.slug);
       if (resolution.kind !== 'store') throw new Error('loja nao resolveu');
       return tenantContext.runWithTenant(store.tenantId, async () => {
-        tenantContext.enforceStrictIsolation();
         return orders.create(
           resolution.store,
           {
@@ -403,7 +445,7 @@ describe('storefront publico', () => {
       });
     }
 
-    it('NAO cria pedido, comanda, conta nem movimento de estoque', async () => {
+    ti('NAO cria pedido, comanda, conta nem movimento de estoque', async () => {
       const a = await seedStore(prisma, 'loja-intake', 'Hamburguer');
       tenantIds.add(a.tenantId);
 
@@ -431,7 +473,7 @@ describe('storefront publico', () => {
       });
     });
 
-    it('recusa produto de outro restaurante sem gravar nada', async () => {
+    ti('recusa produto de outro restaurante sem gravar nada', async () => {
       const a = await seedStore(prisma, 'loja-alvo', 'Item A');
       const b = await seedStore(prisma, 'loja-vizinha', 'Item B');
       tenantIds.add(a.tenantId);
@@ -448,7 +490,7 @@ describe('storefront publico', () => {
       ).toBe(0);
     });
 
-    it('a isca responde como sucesso e nao grava', async () => {
+    ti('a isca responde como sucesso e nao grava', async () => {
       const a = await seedStore(prisma, 'loja-isca', 'Item');
       tenantIds.add(a.tenantId);
 
@@ -465,7 +507,7 @@ describe('storefront publico', () => {
       ).toBe(0);
     });
 
-    it('preenchimento rapido demais tambem cai na isca', async () => {
+    ti('preenchimento rapido demais tambem cai na isca', async () => {
       const a = await seedStore(prisma, 'loja-rapida', 'Item');
       tenantIds.add(a.tenantId);
 
@@ -478,30 +520,33 @@ describe('storefront publico', () => {
       ).toBe(0);
     });
 
-    it('duplo-toque em paralelo cria UM ticket, sem tocar IdempotencyKey', async () => {
-      const a = await seedStore(prisma, 'loja-duplo', 'Item');
-      tenantIds.add(a.tenantId);
-      const clientRequestId = randomUUID();
+    ti(
+      'duplo-toque em paralelo cria UM ticket, sem tocar IdempotencyKey',
+      async () => {
+        const a = await seedStore(prisma, 'loja-duplo', 'Item');
+        tenantIds.add(a.tenantId);
+        const clientRequestId = randomUUID();
 
-      const antes = await prisma.idempotencyKey.count();
-      await Promise.all(
-        Array.from({ length: 5 }, () =>
-          place(a, { clientRequestId }).catch(() => null),
-        ),
-      );
+        const antes = await prisma.idempotencyKey.count();
+        await Promise.all(
+          Array.from({ length: 5 }, () =>
+            place(a, { clientRequestId }).catch(() => null),
+          ),
+        );
 
-      expect({
-        tickets: await prisma.publicOrderTicket.count({
-          where: { tenantId: a.tenantId, branchId: a.branchId },
-        }),
-        // O caminho anônimo fica FORA do IdempotencyService de propósito:
-        // aquele conta chaves ambíguas por tenant e, no teto, passa a recusar
-        // TODO comando idempotente do tenant — inclusive pagamento.
-        idempotencyKeys: (await prisma.idempotencyKey.count()) - antes,
-      }).toEqual({ tickets: 1, idempotencyKeys: 0 });
-    });
+        expect({
+          tickets: await prisma.publicOrderTicket.count({
+            where: { tenantId: a.tenantId, branchId: a.branchId },
+          }),
+          // O caminho anônimo fica FORA do IdempotencyService de propósito:
+          // aquele conta chaves ambíguas por tenant e, no teto, passa a recusar
+          // TODO comando idempotente do tenant — inclusive pagamento.
+          idempotencyKeys: (await prisma.idempotencyKey.count()) - antes,
+        }).toEqual({ tickets: 1, idempotencyKeys: 0 });
+      },
+    );
 
-    it('para de aceitar ao estourar o teto por hora da filial', async () => {
+    ti('para de aceitar ao estourar o teto por hora da filial', async () => {
       const a = await seedStore(prisma, 'loja-teto', 'Item');
       tenantIds.add(a.tenantId);
       await prisma.branchSettings.updateMany({
@@ -525,7 +570,7 @@ describe('storefront publico', () => {
       ).toBe(2);
     });
 
-    it('teto zerado significa sem limite, nao bloqueio total', async () => {
+    ti('teto zerado significa sem limite, nao bloqueio total', async () => {
       const a = await seedStore(prisma, 'loja-sem-teto', 'Item');
       tenantIds.add(a.tenantId);
       await prisma.branchSettings.updateMany({
@@ -538,7 +583,7 @@ describe('storefront publico', () => {
       await expect(place(a)).resolves.toMatchObject({ totalCents: 4_580 });
     });
 
-    it('recusa pedido com a loja de turno fechado', async () => {
+    ti('recusa pedido com a loja de turno fechado', async () => {
       const a = await seedStore(prisma, 'loja-sem-turno', 'Item', {
         openShift: false,
       });
@@ -549,37 +594,40 @@ describe('storefront publico', () => {
       await expect(place(a)).rejects.toThrow('fechada');
     });
 
-    it('grava o troco calculado pelo servidor, nao o pedido pelo cliente', async () => {
-      const a = await seedStore(prisma, 'loja-troco', 'Item');
-      tenantIds.add(a.tenantId);
+    ti(
+      'grava o troco calculado pelo servidor, nao o pedido pelo cliente',
+      async () => {
+        const a = await seedStore(prisma, 'loja-troco', 'Item');
+        tenantIds.add(a.tenantId);
 
-      await place(a, {
-        paymentIntent: 'CASH_ON_DELIVERY',
-        cashTenderedCents: 10_000,
-        // Campo forjado: nem existe no DTO, e o `forbidNonWhitelisted` global
-        // rejeitaria via HTTP. Aqui provamos que nem chamando o serviço direto
-        // ele influencia o valor gravado.
-        cashChangeCents: 9_500,
-      });
+        await place(a, {
+          paymentIntent: 'CASH_ON_DELIVERY',
+          cashTenderedCents: 10_000,
+          // Campo forjado: nem existe no DTO, e o `forbidNonWhitelisted` global
+          // rejeitaria via HTTP. Aqui provamos que nem chamando o serviço direto
+          // ele influencia o valor gravado.
+          cashChangeCents: 9_500,
+        });
 
-      const ticket = await prisma.publicOrderTicket.findFirst({
-        where: { tenantId: a.tenantId, branchId: a.branchId },
-        select: {
-          paymentIntent: true,
-          cashTenderedCents: true,
-          cashChangeCents: true,
-        },
-      });
+        const ticket = await prisma.publicOrderTicket.findFirst({
+          where: { tenantId: a.tenantId, branchId: a.branchId },
+          select: {
+            paymentIntent: true,
+            cashTenderedCents: true,
+            cashChangeCents: true,
+          },
+        });
 
-      // 2 x R$22,90 = R$45,80. Pagando com R$100, o troco é R$54,20.
-      expect(ticket).toEqual({
-        paymentIntent: 'CASH_ON_DELIVERY',
-        cashTenderedCents: 10_000,
-        cashChangeCents: 5_420,
-      });
-    });
+        // 2 x R$22,90 = R$45,80. Pagando com R$100, o troco é R$54,20.
+        expect(ticket).toEqual({
+          paymentIntent: 'CASH_ON_DELIVERY',
+          cashTenderedCents: 10_000,
+          cashChangeCents: 5_420,
+        });
+      },
+    );
 
-    it('nao guarda troco quando o pagamento e cartao', async () => {
+    ti('nao guarda troco quando o pagamento e cartao', async () => {
       const a = await seedStore(prisma, 'loja-cartao', 'Item');
       tenantIds.add(a.tenantId);
 
@@ -597,7 +645,7 @@ describe('storefront publico', () => {
       ).resolves.toEqual({ cashTenderedCents: null, cashChangeCents: null });
     });
 
-    it('recusa entrega quando a filial nao entrega', async () => {
+    ti('recusa entrega quando a filial nao entrega', async () => {
       const a = await seedStore(prisma, 'loja-so-retirada', 'Item');
       tenantIds.add(a.tenantId);
 
@@ -668,32 +716,26 @@ describe('storefront publico', () => {
       function quoteRoute(a: Awaited<ReturnType<typeof seedStore>>) {
         const geocoding = {
           /*
-           * ESTE FICA `async`, e o roteirizador la em cima nao — a diferenca
-           * nao e descuido.
-           *
-           * `jest.fn().mockResolvedValue(x)` devolve um mock SEM tipo de
-           * retorno, e este dublê e passado ao controller: com ele, o tipo do
-           * que `quote()` devolve deixa de ser resolvivel e SEIS chamadas nos
-           * testes de cotacao viram `no-unsafe-call`. Trocar uma violacao de
-           * `require-await` por seis de outra regra e piorar o orcamento com
-           * aparencia de arrumacao. O roteirizador nao tem esse problema porque
-           * ja e convertido para `RoutingProvider` na saida.
+           * Entrada e retorno explícitos preservam o tipo de `quote()` quando
+           * este dublê é injetado no controller.
            */
-          resolve: jest.fn(async () => ({
-            address: {
-              postalCode: '01310100',
-              street: 'Avenida Paulista',
-              district: 'Bela Vista',
-              city: 'Sao Paulo',
-              state: 'SP',
-            },
-            coordinate: {
-              latitude: -23.5551,
-              longitude: -46.6521,
-              source: GeocodePrecisionSource.PIN_CONFIRMED,
-              meters: 10,
-            },
-          })),
+          resolve: jest.fn<Promise<ResolvedLocation>, [GeocodeRequest]>(() =>
+            Promise.resolve({
+              address: {
+                postalCode: '01310100',
+                street: 'Avenida Paulista',
+                district: 'Bela Vista',
+                city: 'Sao Paulo',
+                state: 'SP',
+              },
+              coordinate: {
+                latitude: -23.5551,
+                longitude: -46.6521,
+                source: GeocodePrecisionSource.PIN_CONFIRMED,
+                meters: 10,
+              },
+            }),
+          ),
         };
 
         const controller = new PublicStoreController(
@@ -705,6 +747,7 @@ describe('storefront publico', () => {
           quoteQuota,
           storefrontSignals,
           inbox,
+          config,
         );
 
         return controller.quote(resolvedStore(a), {
@@ -747,7 +790,7 @@ describe('storefront publico', () => {
        * testes provam o caminho de escrita e as três recusas que ele carrega.
        */
       describe('ligar e desligar pela tela do dono', () => {
-        it('a cotacao recusa enquanto a entrega esta desligada', async () => {
+        ti('a cotacao recusa enquanto a entrega esta desligada', async () => {
           const a = await seedStore(prisma, 'loja-cota-fechada', 'Item');
           tenantIds.add(a.tenantId);
 
@@ -757,43 +800,49 @@ describe('storefront publico', () => {
 
           // 409 e não 400: a sacola do cliente está certa, quem não aceita
           // entrega é a loja.
-          expect(recusa.getStatus()).toBe(409);
+          expect(httpStatus(recusa)).toBe(409);
           expect(recusa.message).toContain('nao esta entregando');
         });
 
-        it('a mesma cotacao passa depois que o dono liga a entrega', async () => {
-          const a = await seedStore(prisma, 'loja-cota-aberta', 'Item');
-          tenantIds.add(a.tenantId);
-          await enableDelivery(a);
+        ti(
+          'a mesma cotacao passa depois que o dono liga a entrega',
+          async () => {
+            const a = await seedStore(prisma, 'loja-cota-aberta', 'Item');
+            tenantIds.add(a.tenantId);
+            await enableDelivery(a);
 
-          // O par do teste acima, e a prova de ponta a ponta do R9: a única
-          // diferença entre o 409 e este 200 é a escrita que passou a existir.
-          const cotado = await quoteRoute(a);
-          expect(cotado.delivery).toMatchObject({
-            distanceMeters: 2_000,
-            feeCents: 500,
-            withinRange: true,
-          });
-        });
+            // O par do teste acima, e a prova de ponta a ponta do R9: a única
+            // diferença entre o 409 e este 200 é a escrita que passou a existir.
+            const cotado = await quoteRoute(a);
+            expect(cotado.delivery).toMatchObject({
+              distanceMeters: 2_000,
+              feeCents: 500,
+              withinRange: true,
+            });
+          },
+        );
 
-        it('o toggle aparece ligado na propria tela depois de salvar', async () => {
-          const a = await seedStore(prisma, 'loja-toggle', 'Item');
-          tenantIds.add(a.tenantId);
-          await enableDelivery(a);
+        ti(
+          'o toggle aparece ligado na propria tela depois de salvar',
+          async () => {
+            const a = await seedStore(prisma, 'loja-toggle', 'Item');
+            tenantIds.add(a.tenantId);
+            await enableDelivery(a);
 
-          // Sem o campo no `get()` o toggle nasceria desligado a cada abertura
-          // da tela, e o dono ligaria a entrega para sempre.
-          await expect(
-            tenantContext.runWithTenant(a.tenantId, async () =>
-              storefront.get(manager(a)),
-            ),
-          ).resolves.toMatchObject({
-            acceptsDelivery: true,
-            acceptsPickup: true,
-          });
-        });
+            // Sem o campo no `get()` o toggle nasceria desligado a cada abertura
+            // da tela, e o dono ligaria a entrega para sempre.
+            await expect(
+              tenantContext.runWithTenant(a.tenantId, async () =>
+                storefront.get(manager(a)),
+              ),
+            ).resolves.toMatchObject({
+              acceptsDelivery: true,
+              acceptsPickup: true,
+            });
+          },
+        );
 
-        it('recusa ligar entrega sem a filial ter coordenada', async () => {
+        ti('recusa ligar entrega sem a filial ter coordenada', async () => {
           const a = await seedStore(prisma, 'loja-sem-pino', 'Item');
           tenantIds.add(a.tenantId);
 
@@ -806,7 +855,7 @@ describe('storefront publico', () => {
             )
             .catch((error: unknown) => error as HttpException);
 
-          expect(recusa.getStatus()).toBe(400);
+          expect(httpStatus(recusa)).toBe(400);
           expect(recusa.message).toContain('Marque no mapa onde a filial fica');
 
           await expect(
@@ -817,31 +866,34 @@ describe('storefront publico', () => {
           ).resolves.toEqual({ publicOrderAcceptsDelivery: false });
         });
 
-        it('recusa ligar entrega com o aceite automatico ja ligado', async () => {
-          const a = await seedStore(prisma, 'loja-auto-antes', 'Item');
-          tenantIds.add(a.tenantId);
-          await prisma.branch.update({
-            where: { id: a.branchId },
-            data: { latitude: -23.5613, longitude: -46.6565 },
-          });
-          await tenantContext.runWithTenant(a.tenantId, async () =>
-            storefront.update(manager(a), { autoAccept: true }),
-          );
+        ti(
+          'recusa ligar entrega com o aceite automatico ja ligado',
+          async () => {
+            const a = await seedStore(prisma, 'loja-auto-antes', 'Item');
+            tenantIds.add(a.tenantId);
+            await prisma.branch.update({
+              where: { id: a.branchId },
+              data: { latitude: -23.5613, longitude: -46.6565 },
+            });
+            await tenantContext.runWithTenant(a.tenantId, async () =>
+              storefront.update(manager(a), { autoAccept: true }),
+            );
 
-          // A guarda antiga só olhava o outro sentido (ligar autoaceite com
-          // entrega ligada), e por isso era inalcançável: a entrega nunca
-          // ligava.
-          const recusa = await tenantContext
-            .runWithTenant(a.tenantId, async () =>
-              storefront.update(manager(a), { acceptsDelivery: true }),
-            )
-            .catch((error: unknown) => error as HttpException);
+            // A guarda antiga só olhava o outro sentido (ligar autoaceite com
+            // entrega ligada), e por isso era inalcançável: a entrega nunca
+            // ligava.
+            const recusa = await tenantContext
+              .runWithTenant(a.tenantId, async () =>
+                storefront.update(manager(a), { acceptsDelivery: true }),
+              )
+              .catch((error: unknown) => error as HttpException);
 
-          expect(recusa.getStatus()).toBe(400);
-          expect(recusa.message).toContain('Aceite automatico e entrega');
-        });
+            expect(httpStatus(recusa)).toBe(400);
+            expect(recusa.message).toContain('Aceite automatico e entrega');
+          },
+        );
 
-        it('recusa aceite automatico e entrega no MESMO corpo', async () => {
+        ti('recusa aceite automatico e entrega no MESMO corpo', async () => {
           const a = await seedStore(prisma, 'loja-auto-junto', 'Item');
           tenantIds.add(a.tenantId);
           await prisma.branch.update({
@@ -862,7 +914,7 @@ describe('storefront publico', () => {
             )
             .catch((error: unknown) => error as HttpException);
 
-          expect(recusa.getStatus()).toBe(400);
+          expect(httpStatus(recusa)).toBe(400);
 
           await expect(
             prisma.branchSettings.findFirst({
@@ -878,7 +930,7 @@ describe('storefront publico', () => {
           });
         });
 
-        it('desliga a retirada quando a loja passa a so entregar', async () => {
+        ti('desliga a retirada quando a loja passa a so entregar', async () => {
           const a = await seedStore(prisma, 'loja-so-entrega', 'Item');
           tenantIds.add(a.tenantId);
           await enableDelivery(a);
@@ -895,33 +947,36 @@ describe('storefront publico', () => {
           );
         });
 
-        it('grava na filial que ainda nao tem linha de configuracao', async () => {
-          const a = await seedStore(prisma, 'loja-sem-settings', 'Item');
-          tenantIds.add(a.tenantId);
-          await prisma.branchSettings.deleteMany({
-            where: { tenantId: a.tenantId, branchId: a.branchId },
-          });
-          await prisma.branch.update({
-            where: { id: a.branchId },
-            data: { latitude: -23.5613, longitude: -46.6565 },
-          });
-
-          await tenantContext.runWithTenant(a.tenantId, async () =>
-            storefront.update(manager(a), { acceptsDelivery: true }),
-          );
-
-          // A linha de settings nasce sob demanda, em outro serviço. Com
-          // `updateMany` o toggle de uma filial recém-criada não gravava nada,
-          // não reclamava, e voltava sozinho ao recarregar a tela.
-          await expect(
-            prisma.branchSettings.findFirst({
+        ti(
+          'grava na filial que ainda nao tem linha de configuracao',
+          async () => {
+            const a = await seedStore(prisma, 'loja-sem-settings', 'Item');
+            tenantIds.add(a.tenantId);
+            await prisma.branchSettings.deleteMany({
               where: { tenantId: a.tenantId, branchId: a.branchId },
-              select: { publicOrderAcceptsDelivery: true },
-            }),
-          ).resolves.toEqual({ publicOrderAcceptsDelivery: true });
-        });
+            });
+            await prisma.branch.update({
+              where: { id: a.branchId },
+              data: { latitude: -23.5613, longitude: -46.6565 },
+            });
 
-        it('recusa desligar as duas modalidades de uma vez', async () => {
+            await tenantContext.runWithTenant(a.tenantId, async () =>
+              storefront.update(manager(a), { acceptsDelivery: true }),
+            );
+
+            // A linha de settings nasce sob demanda, em outro serviço. Com
+            // `updateMany` o toggle de uma filial recém-criada não gravava nada,
+            // não reclamava, e voltava sozinho ao recarregar a tela.
+            await expect(
+              prisma.branchSettings.findFirst({
+                where: { tenantId: a.tenantId, branchId: a.branchId },
+                select: { publicOrderAcceptsDelivery: true },
+              }),
+            ).resolves.toEqual({ publicOrderAcceptsDelivery: true });
+          },
+        );
+
+        ti('recusa desligar as duas modalidades de uma vez', async () => {
           const a = await seedStore(prisma, 'loja-sem-modo', 'Item');
           tenantIds.add(a.tenantId);
 
@@ -934,34 +989,37 @@ describe('storefront publico', () => {
             )
             .catch((error: unknown) => error as HttpException);
 
-          expect(recusa.getStatus()).toBe(400);
+          expect(httpStatus(recusa)).toBe(400);
           expect(recusa.message).toContain('retirada ou entrega');
         });
       });
 
-      it('grava DELIVERY quando a loja entrega — o canal nao e mais fixo', async () => {
-        const a = await seedStore(prisma, 'loja-entrega', 'Item');
-        tenantIds.add(a.tenantId);
-        await enableDelivery(a);
+      ti(
+        'grava DELIVERY quando a loja entrega — o canal nao e mais fixo',
+        async () => {
+          const a = await seedStore(prisma, 'loja-entrega', 'Item');
+          tenantIds.add(a.tenantId);
+          await enableDelivery(a);
 
-        const quoted = await quoteFor(a);
-        await place(a, {
-          fulfillment: 'DELIVERY',
-          quoteToken: quoted.quoteToken,
-        });
+          const quoted = await quoteFor(a);
+          await place(a, {
+            fulfillment: 'DELIVERY',
+            quoteToken: quoted.quoteToken,
+          });
 
-        // Antes disto o canal era `TAKEAWAY` fixo: o pedido de entrega nascia
-        // como retirada, sumia da Central de Rotas, e o cliente esperava em casa
-        // por comida parada no balcão.
-        await expect(
-          prisma.publicOrderTicket.findFirst({
-            where: { tenantId: a.tenantId, branchId: a.branchId },
-            select: { channel: true },
-          }),
-        ).resolves.toEqual({ channel: 'DELIVERY' });
-      });
+          // Antes disto o canal era `TAKEAWAY` fixo: o pedido de entrega nascia
+          // como retirada, sumia da Central de Rotas, e o cliente esperava em casa
+          // por comida parada no balcão.
+          await expect(
+            prisma.publicOrderTicket.findFirst({
+              where: { tenantId: a.tenantId, branchId: a.branchId },
+              select: { channel: true },
+            }),
+          ).resolves.toEqual({ channel: 'DELIVERY' });
+        },
+      );
 
-      it('recusa entrega sem quoteToken', async () => {
+      ti('recusa entrega sem quoteToken', async () => {
         const a = await seedStore(prisma, 'loja-sem-cotacao', 'Item');
         tenantIds.add(a.tenantId);
         await enableDelivery(a);
@@ -980,7 +1038,7 @@ describe('storefront publico', () => {
         // problema de ENDEREÇO: com 400 o cliente releria uma sacola correta
         // enquanto o botão continua recusando, sem nunca chegar ao passo que
         // resolve.
-        expect(recusa.getStatus()).toBe(422);
+        expect(httpStatus(recusa)).toBe(422);
 
         expect(
           await prisma.publicOrderTicket.count({
@@ -989,15 +1047,17 @@ describe('storefront publico', () => {
         ).toBe(0);
       });
 
-      it('recusa cotacao de outra loja', async () => {
+      ti('recusa cotacao de outra loja', async () => {
         const a = await seedStore(prisma, 'loja-destino', 'Item');
         const b = await seedStore(prisma, 'loja-origem', 'Item');
         tenantIds.add(a.tenantId);
         tenantIds.add(b.tenantId);
         await enableDelivery(a);
-        await enableDelivery(b);
+        await tenantContext.runWithTenant(b.tenantId, () => enableDelivery(b));
 
-        const alheia = await quoteFor(b);
+        const alheia = await tenantContext.runWithTenant(b.tenantId, () =>
+          quoteFor(b),
+        );
 
         // A assinatura confere — o segredo é da plataforma. O que não confere é
         // o destinatário: a cotação barata de uma loja não paga a entrega de
@@ -1010,74 +1070,77 @@ describe('storefront publico', () => {
         ).rejects.toThrow('cotacao de entrega expirou');
       });
 
-      it('grava endereco, coordenada, precisao e taxa vindos do token', async () => {
-        const a = await seedStore(prisma, 'loja-cotada', 'Item');
-        tenantIds.add(a.tenantId);
-        await enableDelivery(a);
+      ti(
+        'grava endereco, coordenada, precisao e taxa vindos do token',
+        async () => {
+          const a = await seedStore(prisma, 'loja-cotada', 'Item');
+          tenantIds.add(a.tenantId);
+          await enableDelivery(a);
 
-        const quoted = await quoteFor(a);
-        expect(quoted.delivery).toMatchObject({
-          // 2 km de RUA (o roteador dublê), não os ~820 m de linha reta entre
-          // os dois pontos. A faixa de 3 km cobra R$ 5.
-          distanceMeters: 2_000,
-          feeCents: 500,
-          withinRange: true,
-          estimated: false,
-        });
+          const quoted = await quoteFor(a);
+          expect(quoted.delivery).toMatchObject({
+            // 2 km de RUA (o roteador dublê), não os ~820 m de linha reta entre
+            // os dois pontos. A faixa de 3 km cobra R$ 5.
+            distanceMeters: 2_000,
+            feeCents: 500,
+            withinRange: true,
+            estimated: false,
+          });
 
-        const placed = await place(a, {
-          fulfillment: 'DELIVERY',
-          quoteToken: quoted.quoteToken,
-        });
+          const placed = await place(a, {
+            fulfillment: 'DELIVERY',
+            quoteToken: quoted.quoteToken,
+          });
 
-        // 2 x R$ 22,90 de comida + R$ 5,00 de entrega.
-        expect(placed.totalCents).toBe(5_080);
+          // 2 x R$ 22,90 de comida + R$ 5,00 de entrega.
+          expect(placed.totalCents).toBe(5_080);
 
-        await expect(
-          prisma.publicOrderTicket.findFirst({
-            where: { tenantId: a.tenantId, branchId: a.branchId },
-            select: {
-              channel: true,
-              addressStreet: true,
-              addressNumber: true,
-              addressComplement: true,
-              addressDistrict: true,
-              addressCity: true,
-              addressState: true,
-              addressPostalCode: true,
-              addressReference: true,
-              latitude: true,
-              longitude: true,
-              precisionSource: true,
-              precisionMeters: true,
-              distanceMeters: true,
-              deliveryFeeCents: true,
-              subtotalCents: true,
-              totalCents: true,
-            },
-          }),
-        ).resolves.toEqual({
-          channel: 'DELIVERY',
-          addressStreet: 'Avenida Paulista',
-          addressNumber: '1578',
-          addressComplement: 'apto 91',
-          addressDistrict: 'Bela Vista',
-          addressCity: 'Sao Paulo',
-          addressState: 'SP',
-          addressPostalCode: '01310100',
-          addressReference: 'portao verde',
-          latitude: -23.5551,
-          longitude: -46.6521,
-          precisionSource: 'PIN_CONFIRMED',
-          precisionMeters: 10,
-          distanceMeters: 2_000,
-          deliveryFeeCents: 500,
-          subtotalCents: 4_580,
-          totalCents: 5_080,
-        });
-      });
+          await expect(
+            prisma.publicOrderTicket.findFirst({
+              where: { tenantId: a.tenantId, branchId: a.branchId },
+              select: {
+                channel: true,
+                addressStreet: true,
+                addressNumber: true,
+                addressComplement: true,
+                addressDistrict: true,
+                addressCity: true,
+                addressState: true,
+                addressPostalCode: true,
+                addressReference: true,
+                latitude: true,
+                longitude: true,
+                precisionSource: true,
+                precisionMeters: true,
+                distanceMeters: true,
+                deliveryFeeCents: true,
+                subtotalCents: true,
+                totalCents: true,
+              },
+            }),
+          ).resolves.toEqual({
+            channel: 'DELIVERY',
+            addressStreet: 'Avenida Paulista',
+            addressNumber: '1578',
+            addressComplement: 'apto 91',
+            addressDistrict: 'Bela Vista',
+            addressCity: 'Sao Paulo',
+            addressState: 'SP',
+            addressPostalCode: '01310100',
+            addressReference: 'portao verde',
+            latitude: -23.5551,
+            longitude: -46.6521,
+            precisionSource: 'PIN_CONFIRMED',
+            precisionMeters: 10,
+            distanceMeters: 2_000,
+            deliveryFeeCents: 500,
+            subtotalCents: 4_580,
+            totalCents: 5_080,
+          });
+        },
+      );
 
-      it('o troco sai do total COM a entrega, nao so da comida', async () => {
+      ti('o troco sai do total COM a entrega, nao so da comida', async () => {
         const a = await seedStore(prisma, 'loja-troco-entrega', 'Item');
         tenantIds.add(a.tenantId);
         await enableDelivery(a);
@@ -1100,7 +1163,7 @@ describe('storefront publico', () => {
         ).resolves.toEqual({ cashChangeCents: 4_920 });
       });
 
-      it('o aceite cria a corrida na Central de Rotas', async () => {
+      ti('o aceite cria a corrida na Central de Rotas', async () => {
         const a = await seedStore(prisma, 'loja-corrida', 'Item', {
           kitchenStation: true,
         });
@@ -1173,7 +1236,7 @@ describe('storefront publico', () => {
         });
       });
 
-      it('o aceite de RETIRADA nao cria corrida', async () => {
+      ti('o aceite de RETIRADA nao cria corrida', async () => {
         const a = await seedStore(prisma, 'loja-balcao', 'Item', {
           kitchenStation: true,
         });
@@ -1239,6 +1302,8 @@ describe('storefront publico', () => {
             quoteQuota,
             storefrontSignals,
             inbox,
+            config,
+            idempotency,
           );
         }
 
@@ -1248,7 +1313,6 @@ describe('storefront publico', () => {
           token: string,
         ) {
           return tenantContext.runWithTenant(a.tenantId, async () => {
-            tenantContext.enforceStrictIsolation();
             return publicController().track(resolvedStore(a) as never, token);
           });
         }
@@ -1258,9 +1322,15 @@ describe('storefront publico', () => {
           a: Awaited<ReturnType<typeof seedStore>>,
           token: string,
         ) {
+          const idempotencyKey = createHash('sha256')
+            .update(token)
+            .digest('hex');
           return tenantContext.runWithTenant(a.tenantId, async () => {
-            tenantContext.enforceStrictIsolation();
-            return publicController().cancel(resolvedStore(a) as never, token);
+            return publicController().cancel(
+              resolvedStore(a) as never,
+              token,
+              `cancel:${idempotencyKey}`,
+            );
           });
         }
 
@@ -1280,69 +1350,77 @@ describe('storefront publico', () => {
           });
         }
 
-        it('a resposta tem SEIS campos, e a lista é escrita à mão', async () => {
-          const a = await seedStore(prisma, 'loja-track-chaves', 'Item');
-          tenantIds.add(a.tenantId);
+        ti(
+          'a resposta tem OITO campos, e a lista é escrita à mão',
+          async () => {
+            const a = await seedStore(prisma, 'loja-track-chaves', 'Item');
+            tenantIds.add(a.tenantId);
 
-          const placed = await place(a);
-          const body = await trackRoute(a, placed.trackingToken);
+            const placed = await place(a);
+            const body = await trackRoute(a, placed.trackingToken);
 
-          // Conjunto EXATO. Uma chave a mais quebra este teste de propósito: é
-          // o que transforma "alarguei a projeção" em erro no commit em vez de
-          // vazamento em produção.
-          expect(Object.keys(body)).toEqual([
-            'journeyStep',
-            'promisedWindow',
-            'totalCents',
-            'placedAt',
-            'rejectReason',
-            'paymentStatus',
-          ]);
-          // Pedido que paga na entrega não tem cobrança: o campo existe e é
-          // nulo, em vez de aparecer só às vezes — chave que some conforme o
-          // caso é o que faz a tela do cliente virar `undefined`.
-          expect(body.paymentStatus).toBeNull();
-        });
+            // Conjunto EXATO. Uma chave a mais quebra este teste de propósito: é
+            // o que transforma "alarguei a projeção" em erro no commit em vez de
+            // vazamento em produção.
+            expect(Object.keys(body)).toEqual([
+              'journeyStep',
+              'fulfillment',
+              'promisedWindow',
+              'totalCents',
+              'placedAt',
+              'serverNow',
+              'rejectReason',
+              'paymentStatus',
+            ]);
+            // Pedido que paga na entrega não tem cobrança: o campo existe e é
+            // nulo, em vez de aparecer só às vezes — chave que some conforme o
+            // caso é o que faz a tela do cliente virar `undefined`.
+            expect(body.paymentStatus).toBeNull();
+          },
+        );
 
-        it('nao devolve endereco, telefone nem id interno em NENHUM estado', async () => {
-          const a = await seedStore(prisma, 'loja-track-vazamento', 'Item', {
-            kitchenStation: true,
-          });
-          tenantIds.add(a.tenantId);
-          await enableDelivery(a);
+        ti(
+          'nao devolve endereco, telefone nem id interno em NENHUM estado',
+          async () => {
+            const a = await seedStore(prisma, 'loja-track-vazamento', 'Item', {
+              kitchenStation: true,
+            });
+            tenantIds.add(a.tenantId);
+            await enableDelivery(a);
 
-          const quoted = await quoteFor(a);
-          const placed = await place(a, {
-            fulfillment: 'DELIVERY',
-            quoteToken: quoted.quoteToken,
-            customerName: 'Maria',
-            customerPhone: '11987654321',
-          });
+            const quoted = await quoteFor(a);
+            const placed = await place(a, {
+              fulfillment: 'DELIVERY',
+              quoteToken: quoted.quoteToken,
+              customerName: 'Maria',
+              customerPhone: '11987654321',
+            });
 
-          const ticket = await ticketOf(a);
-          await tenantContext.runWithTenant(a.tenantId, async () =>
-            inbox.accept(operatorOf(a), ticket.id),
-          );
+            const ticket = await ticketOf(a);
+            await tenantContext.runWithTenant(a.tenantId, async () =>
+              inbox.accept(operatorOf(a), ticket.id),
+            );
 
-          const corpo = JSON.stringify(
-            await trackRoute(a, placed.trackingToken),
-          );
+            const corpo = JSON.stringify(
+              await trackRoute(a, placed.trackingToken),
+            );
 
-          // Asserção sobre o corpo SERIALIZADO, e não sobre as chaves de topo:
-          // um campo aninhado (dentro da janela prometida, por exemplo) passaria
-          // pela contagem de chaves e chegaria ao cliente do mesmo jeito.
-          for (const proibido of [
-            'Paulista',
-            '11987654321',
-            'Maria',
-            '-23.5551',
-            ticket.id,
-          ]) {
-            expect(corpo).not.toContain(proibido);
-          }
-        });
+            // Asserção sobre o corpo SERIALIZADO, e não sobre as chaves de topo:
+            // um campo aninhado (dentro da janela prometida, por exemplo) passaria
+            // pela contagem de chaves e chegaria ao cliente do mesmo jeito.
+            for (const proibido of [
+              'Paulista',
+              '11987654321',
+              'Maria',
+              '-23.5551',
+              ticket.id,
+            ]) {
+              expect(corpo).not.toContain(proibido);
+            }
+          },
+        );
 
-        it('a jornada anda: aceite, despacho e baixa', async () => {
+        ti('a jornada anda: aceite, despacho e baixa', async () => {
           const a = await seedStore(prisma, 'loja-track-jornada', 'Item', {
             kitchenStation: true,
           });
@@ -1441,98 +1519,104 @@ describe('storefront publico', () => {
           ).resolves.toBe('ENTREGUE');
         });
 
-        it('a janela da retirada nao muda quando o dono mexe no preparo depois', async () => {
-          const a = await seedStore(prisma, 'loja-retirada-congela', 'Item', {
-            kitchenStation: true,
-          });
-          tenantIds.add(a.tenantId);
+        ti(
+          'a janela da retirada nao muda quando o dono mexe no preparo depois',
+          async () => {
+            const a = await seedStore(prisma, 'loja-retirada-congela', 'Item', {
+              kitchenStation: true,
+            });
+            tenantIds.add(a.tenantId);
 
-          const placed = await place(a);
-          const ticket = await ticketOf(a);
-          await tenantContext.runWithTenant(a.tenantId, async () =>
-            inbox.accept(operatorOf(a), ticket.id),
-          );
+            const placed = await place(a);
+            const ticket = await ticketOf(a);
+            await tenantContext.runWithTenant(a.tenantId, async () =>
+              inbox.accept(operatorOf(a), ticket.id),
+            );
 
-          const antes = await trackRoute(a, placed.trackingToken);
-          expect(antes.promisedWindow).not.toBeNull();
+            const antes = await trackRoute(a, placed.trackingToken);
+            expect(antes.promisedWindow).not.toBeNull();
 
-          // A RETIRADA CONGELA NO PEDIDO — a entrega congela na corrida, e quem
-          // retira não tem corrida nenhuma.
-          const pedido = await prisma.order.findFirstOrThrow({
-            where: { tenantId: a.tenantId, branchId: a.branchId },
-            select: { promisedAt: true, promisedDeadlineAt: true },
-          });
-          expect(pedido.promisedDeadlineAt).not.toBeNull();
-          // `promisedAt` NULO num pedido imediato, e isso é a asserção — não
-          // uma omissão. Naquela coluna `null` significa "para agora" e um
-          // valor significa hora AGENDADA, exatamente como o canal do parceiro
-          // já a usa; repetir ali o instante do aceite apagaria a única forma
-          // de distinguir o pedido de agora do pedido de amanhã às 20h.
-          expect(pedido.promisedAt).toBeNull();
-          // E o fim da janela que o cliente lê É o prazo gravado, ao
-          // milissegundo: se a tela mostrasse um número e o banco guardasse
-          // outro, a promessa não seria congelada coisa nenhuma.
-          expect(antes.promisedWindow!.to).toBe(
-            pedido.promisedDeadlineAt!.toISOString(),
-          );
+            // A RETIRADA CONGELA NO PEDIDO — a entrega congela na corrida, e quem
+            // retira não tem corrida nenhuma.
+            const pedido = await prisma.order.findFirstOrThrow({
+              where: { tenantId: a.tenantId, branchId: a.branchId },
+              select: { promisedAt: true, promisedDeadlineAt: true },
+            });
+            expect(pedido.promisedDeadlineAt).not.toBeNull();
+            // `promisedAt` NULO num pedido imediato, e isso é a asserção — não
+            // uma omissão. Naquela coluna `null` significa "para agora" e um
+            // valor significa hora AGENDADA, exatamente como o canal do parceiro
+            // já a usa; repetir ali o instante do aceite apagaria a única forma
+            // de distinguir o pedido de agora do pedido de amanhã às 20h.
+            expect(pedido.promisedAt).toBeNull();
+            // E o fim da janela que o cliente lê É o prazo gravado, ao
+            // milissegundo: se a tela mostrasse um número e o banco guardasse
+            // outro, a promessa não seria congelada coisa nenhuma.
+            expect(antes.promisedWindow!.to).toBe(
+              pedido.promisedDeadlineAt!.toISOString(),
+            );
 
-          /*
-           * O DONO MEXE NO PREPARO DEPOIS — e é isto que a coluna existe para
-           * impedir.
-           *
-           * Enquanto o prazo era recalculado a cada leitura contra a faixa
-           * ATUAL da filial, trocar "20–40" por "20–60" às 20h reescrevia o que
-           * a loja prometeu a quem pediu às 19h: o cliente abria a mesma tela do
-           * mesmo pedido e lia outro horário, sem que nada tivesse acontecido
-           * com a comida dele. Com o prazo congelado, mudar a configuração vale
-           * do próximo pedido em diante — que é o único momento em que uma
-           * política nova pode valer.
-           *
-           * O TETO É O QUE MUDA AQUI, e o piso fica de fora de propósito: o
-           * COMEÇO da janela continua sendo derivado (`reviewedAt +
-           * prepMinutesMin`), porque congelá-lo exigiria uma terceira coluna e
-           * `promisedAt` já tem dono semântico. Ou seja: mexer no PISO ainda
-           * move o início da janela de um pedido já aceito. Fica dito em vez de
-           * escondido — e é o teto que carrega a promessa que a pontualidade
-           * mede.
-           */
-          await prisma.branchSettings.updateMany({
-            where: { tenantId: a.tenantId, branchId: a.branchId },
-            data: { publicStorePrepMinutesMax: 60 },
-          });
+            /*
+             * O DONO MEXE NO PREPARO DEPOIS — e é isto que a coluna existe para
+             * impedir.
+             *
+             * Enquanto o prazo era recalculado a cada leitura contra a faixa
+             * ATUAL da filial, trocar "20–40" por "20–60" às 20h reescrevia o que
+             * a loja prometeu a quem pediu às 19h: o cliente abria a mesma tela do
+             * mesmo pedido e lia outro horário, sem que nada tivesse acontecido
+             * com a comida dele. Com o prazo congelado, mudar a configuração vale
+             * do próximo pedido em diante — que é o único momento em que uma
+             * política nova pode valer.
+             *
+             * O TETO É O QUE MUDA AQUI, e o piso fica de fora de propósito: o
+             * COMEÇO da janela continua sendo derivado (`reviewedAt +
+             * prepMinutesMin`), porque congelá-lo exigiria uma terceira coluna e
+             * `promisedAt` já tem dono semântico. Ou seja: mexer no PISO ainda
+             * move o início da janela de um pedido já aceito. Fica dito em vez de
+             * escondido — e é o teto que carrega a promessa que a pontualidade
+             * mede.
+             */
+            await prisma.branchSettings.updateMany({
+              where: { tenantId: a.tenantId, branchId: a.branchId },
+              data: { publicStorePrepMinutesMax: 60 },
+            });
 
-          const depois = await trackRoute(a, placed.trackingToken);
-          expect(depois.promisedWindow).toEqual(antes.promisedWindow);
-        });
+            const depois = await trackRoute(a, placed.trackingToken);
+            expect(depois.promisedWindow).toEqual(antes.promisedWindow);
+          },
+        );
 
-        it('a retirada termina em PRONTO PARA RETIRAR, e nao em "saiu"', async () => {
-          const a = await seedStore(prisma, 'loja-track-balcao', 'Item', {
-            kitchenStation: true,
-          });
-          tenantIds.add(a.tenantId);
+        ti(
+          'a retirada termina em PRONTO PARA RETIRAR, e nao em "saiu"',
+          async () => {
+            const a = await seedStore(prisma, 'loja-track-balcao', 'Item', {
+              kitchenStation: true,
+            });
+            tenantIds.add(a.tenantId);
 
-          const placed = await place(a);
-          const ticket = await ticketOf(a);
-          await tenantContext.runWithTenant(a.tenantId, async () =>
-            inbox.accept(operatorOf(a), ticket.id),
-          );
+            const placed = await place(a);
+            const ticket = await ticketOf(a);
+            await tenantContext.runWithTenant(a.tenantId, async () =>
+              inbox.accept(operatorOf(a), ticket.id),
+            );
 
-          // A cozinha termina o pedido. Quem vem buscar precisa da palavra que
-          // manda ele SAIR DE CASA — "pronto" sem mais nada não faz ninguém ir
-          // ao balcão.
-          await prisma.order.updateMany({
-            where: { tenantId: a.tenantId, branchId: a.branchId },
-            data: { status: 'READY' },
-          });
+            // A cozinha termina o pedido. Quem vem buscar precisa da palavra que
+            // manda ele SAIR DE CASA — "pronto" sem mais nada não faz ninguém ir
+            // ao balcão.
+            await prisma.order.updateMany({
+              where: { tenantId: a.tenantId, branchId: a.branchId },
+              data: { status: 'READY' },
+            });
 
-          await expect(
-            trackRoute(a, placed.trackingToken).then(
-              (body) => body.journeyStep,
-            ),
-          ).resolves.toBe('PRONTO_PARA_RETIRAR');
-        });
+            await expect(
+              trackRoute(a, placed.trackingToken).then(
+                (body) => body.journeyStep,
+              ),
+            ).resolves.toBe('PRONTO_PARA_RETIRAR');
+          },
+        );
 
-        it('o motivo da recusa chega a quem foi recusado', async () => {
+        ti('o motivo da recusa chega a quem foi recusado', async () => {
           const a = await seedStore(prisma, 'loja-track-recusa', 'Item');
           tenantIds.add(a.tenantId);
 
@@ -1551,7 +1635,7 @@ describe('storefront publico', () => {
           expect(body.promisedWindow).toBeNull();
         });
 
-        it('motivo com HTML sai sem marcacao nenhuma', async () => {
+        ti('motivo com HTML sai sem marcacao nenhuma', async () => {
           const a = await seedStore(prisma, 'loja-track-html', 'Item');
           tenantIds.add(a.tenantId);
 
@@ -1573,7 +1657,7 @@ describe('storefront publico', () => {
           expect(body.rejectReason).toContain('Sem estoque');
         });
 
-        it('token de outra loja continua devolvendo o mesmo 404', async () => {
+        ti('token de outra loja continua devolvendo o mesmo 404', async () => {
           const a = await seedStore(prisma, 'loja-track-a', 'Item');
           const b = await seedStore(prisma, 'loja-track-b', 'Item');
           tenantIds.add(a.tenantId);
@@ -1588,7 +1672,7 @@ describe('storefront publico', () => {
           const negado = await trackRoute(b, placed.trackingToken).catch(
             (error: unknown) => error as HttpException,
           );
-          expect(negado.getStatus()).toBe(404);
+          expect(httpStatus(negado)).toBe(404);
         });
 
         /**
@@ -1619,98 +1703,117 @@ describe('storefront publico', () => {
             );
           }
 
-          it('desiste antes de a loja olhar, e a jornada diz CANCELADO', async () => {
-            const a = await seedStore(prisma, 'loja-cancela', 'Item');
-            tenantIds.add(a.tenantId);
+          ti(
+            'desiste antes de a loja olhar, e a jornada diz CANCELADO',
+            async () => {
+              const a = await seedStore(prisma, 'loja-cancela', 'Item');
+              tenantIds.add(a.tenantId);
 
-            const placed = await place(a);
+              const placed = await place(a);
 
-            await expect(cancelRoute(a, placed.trackingToken)).resolves.toEqual(
-              { status: 'CANCELADO' },
-            );
+              await expect(
+                cancelRoute(a, placed.trackingToken),
+              ).resolves.toEqual({ status: 'CANCELADO' });
 
-            const body = await trackRoute(a, placed.trackingToken);
-            // CANCELADO e não RECUSADO. O enum do banco tem os dois desfechos
-            // na MESMA linha (`REJECTED`), e sem a marca de autoria a tela
-            // diria "a loja não pôde aceitar" para quem apertou Cancelar — o
-            // sistema culpando a loja por uma decisão do cliente.
-            expect(body.journeyStep).toBe('CANCELADO');
-            // A frase gravada é para a fila do operador. Devolvê-la aqui faria
-            // a tela do cliente explicar a ele o que ele mesmo acabou de
-            // fazer, com um texto que a projeção só entrega na recusa.
-            expect(body.rejectReason).toBeNull();
-            expect(body.promisedWindow).toBeNull();
-
-            // A CONSEQUÊNCIA QUE IMPORTA PARA A LOJA: o cartão sai da fila. Um
-            // ticket cancelado que continua na caixa de entrada é comida sendo
-            // produzida para quem já desistiu.
-            const fila = await tenantContext.runWithTenant(
-              a.tenantId,
-              async () => inbox.list(operatorOf(a)),
-            );
-            expect(fila).toHaveLength(0);
-          });
-
-          it('o segundo clique devolve o mesmo corpo, sem uma segunda transicao', async () => {
-            const a = await seedStore(prisma, 'loja-cancela-2x', 'Item');
-            tenantIds.add(a.tenantId);
-
-            const placed = await place(a);
-
-            const primeiro = await cancelRoute(a, placed.trackingToken);
-            const decidido = await prisma.publicOrderTicket.findFirstOrThrow({
-              where: { tenantId: a.tenantId, branchId: a.branchId },
-              select: { reviewedAt: true, status: true },
-            });
-
-            const segundo = await cancelRoute(a, placed.trackingToken);
-            const depois = await prisma.publicOrderTicket.findFirstOrThrow({
-              where: { tenantId: a.tenantId, branchId: a.branchId },
-              select: { reviewedAt: true, status: true },
-            });
-
-            // Mesmo corpo: o cliente que tocou duas vezes (ou recarregou a
-            // aba) não pode ver erro na segunda.
-            expect(segundo).toEqual(primeiro);
-            // E UMA transição só. Sem o CAS, a segunda escrita reescreveria
-            // `reviewedAt` — e o instante do cancelamento, que é o que conta no
-            // teto por hora e na auditoria, passaria a ser o do último clique.
-            expect(depois).toEqual(decidido);
-          });
-
-          it('depois do aceite recusa com 409 e manda ligar para a loja', async () => {
-            const a = await seedStore(prisma, 'loja-cancela-tarde', 'Item', {
-              kitchenStation: true,
-            });
-            tenantIds.add(a.tenantId);
-
-            const placed = await place(a);
-            const ticket = await ticketOf(a);
-            await tenantContext.runWithTenant(a.tenantId, async () =>
-              inbox.accept(operatorOf(a), ticket.id),
-            );
-
-            const negado = await recusaDe(cancelRoute(a, placed.trackingToken));
-
-            // 409 e não 403: quem tem o token tem o direito de pedir; o que
-            // mudou foi o estado do mundo — a comida está sendo feita.
-            expect(negado.getStatus()).toBe(409);
-            expect(JSON.stringify(negado.getResponse())).toContain(
-              'Ligue para a loja',
-            );
-
-            // O QUE A ROTA NÃO PODE FAZER. Se ela cancelasse produção, quem
-            // tem o link (que circula em grupo de família) poderia derrubar
-            // comanda, conta e baixa de estoque de um pedido já aceito.
-            await expect(
-              prisma.order.findFirstOrThrow({
+              const journal = await prisma.idempotencyKey.findFirstOrThrow({
                 where: { tenantId: a.tenantId, branchId: a.branchId },
-                select: { status: true },
-              }),
-            ).resolves.not.toMatchObject({ status: 'CANCELLED' });
-          });
+                select: { key: true, requestHash: true, response: true },
+              });
+              expect(JSON.stringify(journal)).not.toContain(
+                placed.trackingToken,
+              );
 
-          it('token de outra loja nao cancela pedido nenhum', async () => {
+              const body = await trackRoute(a, placed.trackingToken);
+              // CANCELADO e não RECUSADO. O enum do banco tem os dois desfechos
+              // na MESMA linha (`REJECTED`), e sem a marca de autoria a tela
+              // diria "a loja não pôde aceitar" para quem apertou Cancelar — o
+              // sistema culpando a loja por uma decisão do cliente.
+              expect(body.journeyStep).toBe('CANCELADO');
+              // A frase gravada é para a fila do operador. Devolvê-la aqui faria
+              // a tela do cliente explicar a ele o que ele mesmo acabou de
+              // fazer, com um texto que a projeção só entrega na recusa.
+              expect(body.rejectReason).toBeNull();
+              expect(body.promisedWindow).toBeNull();
+
+              // A CONSEQUÊNCIA QUE IMPORTA PARA A LOJA: o cartão sai da fila. Um
+              // ticket cancelado que continua na caixa de entrada é comida sendo
+              // produzida para quem já desistiu.
+              const fila = await tenantContext.runWithTenant(
+                a.tenantId,
+                async () => inbox.list(operatorOf(a)),
+              );
+              expect(fila).toHaveLength(0);
+            },
+          );
+
+          ti(
+            'o segundo clique devolve o mesmo corpo, sem uma segunda transicao',
+            async () => {
+              const a = await seedStore(prisma, 'loja-cancela-2x', 'Item');
+              tenantIds.add(a.tenantId);
+
+              const placed = await place(a);
+
+              const primeiro = await cancelRoute(a, placed.trackingToken);
+              const decidido = await prisma.publicOrderTicket.findFirstOrThrow({
+                where: { tenantId: a.tenantId, branchId: a.branchId },
+                select: { reviewedAt: true, status: true },
+              });
+
+              const segundo = await cancelRoute(a, placed.trackingToken);
+              const depois = await prisma.publicOrderTicket.findFirstOrThrow({
+                where: { tenantId: a.tenantId, branchId: a.branchId },
+                select: { reviewedAt: true, status: true },
+              });
+
+              // Mesmo corpo: o cliente que tocou duas vezes (ou recarregou a
+              // aba) não pode ver erro na segunda.
+              expect(segundo).toEqual(primeiro);
+              // E UMA transição só. Sem o CAS, a segunda escrita reescreveria
+              // `reviewedAt` — e o instante do cancelamento, que é o que conta no
+              // teto por hora e na auditoria, passaria a ser o do último clique.
+              expect(depois).toEqual(decidido);
+            },
+          );
+
+          ti(
+            'depois do aceite recusa com 409 e manda ligar para a loja',
+            async () => {
+              const a = await seedStore(prisma, 'loja-cancela-tarde', 'Item', {
+                kitchenStation: true,
+              });
+              tenantIds.add(a.tenantId);
+
+              const placed = await place(a);
+              const ticket = await ticketOf(a);
+              await tenantContext.runWithTenant(a.tenantId, async () =>
+                inbox.accept(operatorOf(a), ticket.id),
+              );
+
+              const negado = await recusaDe(
+                cancelRoute(a, placed.trackingToken),
+              );
+
+              // 409 e não 403: quem tem o token tem o direito de pedir; o que
+              // mudou foi o estado do mundo — a comida está sendo feita.
+              expect(negado.getStatus()).toBe(409);
+              expect(JSON.stringify(negado.getResponse())).toContain(
+                'Ligue para a loja',
+              );
+
+              // O QUE A ROTA NÃO PODE FAZER. Se ela cancelasse produção, quem
+              // tem o link (que circula em grupo de família) poderia derrubar
+              // comanda, conta e baixa de estoque de um pedido já aceito.
+              await expect(
+                prisma.order.findFirstOrThrow({
+                  where: { tenantId: a.tenantId, branchId: a.branchId },
+                  select: { status: true },
+                }),
+              ).resolves.not.toMatchObject({ status: 'CANCELLED' });
+            },
+          );
+
+          ti('token de outra loja nao cancela pedido nenhum', async () => {
             const a = await seedStore(prisma, 'loja-cancela-a', 'Item');
             const b = await seedStore(prisma, 'loja-cancela-b', 'Item');
             tenantIds.add(a.tenantId);
@@ -1732,52 +1835,55 @@ describe('storefront publico', () => {
             ).resolves.toEqual({ status: 'PENDING_REVIEW' });
           });
 
-          it('o teto agregado da filial vale tambem para o cancelamento', async () => {
-            const a = await seedStore(prisma, 'loja-cancela-teto', 'Item');
-            tenantIds.add(a.tenantId);
+          ti(
+            'o teto agregado da filial vale tambem para o cancelamento',
+            async () => {
+              const a = await seedStore(prisma, 'loja-cancela-teto', 'Item');
+              tenantIds.add(a.tenantId);
 
-            const primeiro = await place(a);
-            const segundo = await place(a);
+              const primeiro = await place(a);
+              const segundo = await place(a);
 
-            // O teto é apertado DEPOIS dos envios de propósito: o mesmo número
-            // governa as duas rotas, e apertá-lo antes barraria a criação em
-            // vez do cancelamento — o teste ficaria verde provando outra coisa.
-            await prisma.branchSettings.updateMany({
-              where: { tenantId: a.tenantId, branchId: a.branchId },
-              data: { publicOrderHourlyCap: 1 },
-            });
+              // O teto é apertado DEPOIS dos envios de propósito: o mesmo número
+              // governa as duas rotas, e apertá-lo antes barraria a criação em
+              // vez do cancelamento — o teste ficaria verde provando outra coisa.
+              await prisma.branchSettings.updateMany({
+                where: { tenantId: a.tenantId, branchId: a.branchId },
+                data: { publicOrderHourlyCap: 1 },
+              });
 
-            await expect(
-              cancelRoute(a, primeiro.trackingToken),
-            ).resolves.toEqual({ status: 'CANCELADO' });
+              await expect(
+                cancelRoute(a, primeiro.trackingToken),
+              ).resolves.toEqual({ status: 'CANCELADO' });
 
-            const negado = await recusaDe(
-              cancelRoute(a, segundo.trackingToken),
-            );
-            // 503 e não 429 pelo mesmo motivo do envio: o problema não é a
-            // taxa DESTE cliente, é a capacidade da loja.
-            expect(negado.getStatus()).toBe(503);
-            expect(JSON.stringify(negado.getResponse())).toContain(
-              'Ligue para a loja',
-            );
+              const negado = await recusaDe(
+                cancelRoute(a, segundo.trackingToken),
+              );
+              // 503 e não 429 pelo mesmo motivo do envio: o problema não é a
+              // taxa DESTE cliente, é a capacidade da loja.
+              expect(negado.getStatus()).toBe(503);
+              expect(JSON.stringify(negado.getResponse())).toContain(
+                'Ligue para a loja',
+              );
 
-            // E o teto recusa sem transicionar nada: o segundo ticket segue na
-            // fila, que é o único estado do qual o cliente pode tentar de novo.
-            expect(
-              await prisma.publicOrderTicket.count({
-                where: {
-                  tenantId: a.tenantId,
-                  branchId: a.branchId,
-                  status: 'PENDING_REVIEW',
-                },
-              }),
-            ).toBe(1);
-          });
+              // E o teto recusa sem transicionar nada: o segundo ticket segue na
+              // fila, que é o único estado do qual o cliente pode tentar de novo.
+              expect(
+                await prisma.publicOrderTicket.count({
+                  where: {
+                    tenantId: a.tenantId,
+                    branchId: a.branchId,
+                    status: 'PENDING_REVIEW',
+                  },
+                }),
+              ).toBe(1);
+            },
+          );
         });
       });
     });
 
-    it('ignora preco vindo do cliente', async () => {
+    ti('ignora preco vindo do cliente', async () => {
       const a = await seedStore(prisma, 'loja-preco', 'Item');
       tenantIds.add(a.tenantId);
 
@@ -1809,70 +1915,85 @@ async function seedStore(
   productName: string,
   options: { openShift?: boolean; kitchenStation?: boolean } = {},
 ) {
-  const tenantId = randomUUID();
+  const outerScope = new TenantContextService().current()?.scope;
+  const tenantId =
+    outerScope?.kind === 'tenant' && !tenantIds.has(outerScope.tenantId)
+      ? outerScope.tenantId
+      : randomUUID();
   const branchId = randomUUID();
   const productId = randomUUID();
   const categoryId = randomUUID();
   const kitchenStationId = randomUUID();
 
-  await prisma.tenant.create({
-    data: { id: tenantId, name: 'Restaurante', slug: `t-${randomUUID()}` },
-  });
-  await prisma.branch.create({
-    // Slug de filial HOMÔNIMO entre tenants de propósito: é legal, e é a razão
-    // de o endereço público morar noutra tabela.
-    data: {
-      id: branchId,
-      tenantId,
-      name: 'Centro',
-      slug: 'centro',
-      publicOrderingEnabled: true,
+  tenantIds.add(tenantId);
+  await new TenantContextService().runWithSystemScope(
+    {
+      name: 'test-fixture',
+      owner: 'TenantIsolationTestHarness',
+      reason: 'Criar tenant global da fixture no banco descartavel',
     },
-  });
-  await prisma.branchSettings.create({
-    data: { tenantId, branchId, publicOrderAcceptsPickup: true },
-  });
-  await prisma.branchStorefrontSlug.create({
-    data: { slug, tenantId, branchId, createdBy: 'seed' },
-  });
-  await prisma.category.create({
-    data: { id: categoryId, tenantId, branchId, name: 'Principais' },
-  });
-
-  // Praça de produção só onde o teste chega a ACEITAR o ticket:
-  // `DirectOrderService` recusa produto sem praça, e os testes que param na
-  // intenção não precisam dela.
-  if (options.kitchenStation) {
-    await prisma.kitchenStation.create({
-      data: { id: kitchenStationId, tenantId, branchId, name: 'Cozinha' },
-    });
-  }
-
-  await prisma.product.create({
-    data: {
-      id: productId,
-      tenantId,
-      branchId,
-      categoryId,
-      kitchenStationId: options.kitchenStation ? kitchenStationId : null,
-      name: productName,
-      priceCents: 2_290,
-    },
-  });
-
-  if (options.openShift !== false) {
-    await prisma.shift.create({
+    () =>
+      prisma.tenant.create({
+        data: { id: tenantId, name: 'Restaurante', slug: `t-${randomUUID()}` },
+      }),
+  );
+  return new TenantContextService().runWithTenant(tenantId, async () => {
+    await prisma.branch.create({
+      // Slug de filial HOMÔNIMO entre tenants de propósito: é legal, e é a razão
+      // de o endereço público morar noutra tabela.
       data: {
+        id: branchId,
         tenantId,
-        branchId,
-        status: 'OPEN',
-        openedAt: new Date(),
-        openedBy: randomUUID(),
+        name: 'Centro',
+        slug: 'centro',
+        publicOrderingEnabled: true,
       },
     });
-  }
+    await prisma.branchSettings.create({
+      data: { tenantId, branchId, publicOrderAcceptsPickup: true },
+    });
+    await prisma.branchStorefrontSlug.create({
+      data: { slug, tenantId, branchId, createdBy: 'seed' },
+    });
+    await prisma.category.create({
+      data: { id: categoryId, tenantId, branchId, name: 'Principais' },
+    });
 
-  return { tenantId, branchId, productId, slug };
+    // Praça de produção só onde o teste chega a ACEITAR o ticket:
+    // `DirectOrderService` recusa produto sem praça, e os testes que param na
+    // intenção não precisam dela.
+    if (options.kitchenStation) {
+      await prisma.kitchenStation.create({
+        data: { id: kitchenStationId, tenantId, branchId, name: 'Cozinha' },
+      });
+    }
+
+    await prisma.product.create({
+      data: {
+        id: productId,
+        tenantId,
+        branchId,
+        categoryId,
+        kitchenStationId: options.kitchenStation ? kitchenStationId : null,
+        name: productName,
+        priceCents: 2_290,
+      },
+    });
+
+    if (options.openShift !== false) {
+      await prisma.shift.create({
+        data: {
+          tenantId,
+          branchId,
+          status: 'OPEN',
+          openedAt: new Date(),
+          openedBy: randomUUID(),
+        },
+      });
+    }
+
+    return { tenantId, branchId, productId, slug };
+  });
 }
 
 function configService(databaseUrl: string): ConfigService {
@@ -1881,6 +2002,13 @@ function configService(databaseUrl: string): ConfigService {
       if (key === 'DATABASE_URL') return databaseUrl;
       if (key === 'DATABASE_POOL_SIZE') return 3;
       if (key === 'NODE_ENV') return 'test';
+      if (key === 'PUBLIC_STORE_ENABLED') return 'true';
+      if (key === 'PUBLIC_STOREFRONT') return 'true';
+      if (key === 'PUBLIC_PICKUP') return 'true';
+      if (key === 'DELIVERY_ENABLED') return 'true';
+      if (key === 'PUBLIC_DELIVERY') return 'true';
+      if (key === 'PUBLIC_ADDRESS_MAP') return 'true';
+      if (key === 'PUBLIC_PIX_ONLINE') return 'false';
       if (key === 'PUBLIC_STORE_TOKEN_SECRET') return 'ab'.repeat(32);
       return fallback;
     }),

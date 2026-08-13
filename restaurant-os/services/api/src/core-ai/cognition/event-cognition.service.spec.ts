@@ -9,6 +9,12 @@ const COOLDOWN_MS = 10_000;
 
 function buildConfig(overrides: Record<string, unknown> = {}) {
   const values: Record<string, unknown> = {
+    NODE_ENV: 'test',
+    AI_MODE: 'autonomous',
+    AI_PROVIDER: 'openai',
+    OUTCOME_MONITOR_ENABLED: 'true',
+    INITIATIVE_MONITOR_ENABLED: 'true',
+    INITIATIVE_ROLLOUT_ENABLED: 'true',
     EVENT_COGNITION_ENABLED: 'true',
     EVENT_COGNITION_DEBOUNCE_MS: DEBOUNCE_MS,
     EVENT_COGNITION_COOLDOWN_MS: COOLDOWN_MS,
@@ -144,6 +150,32 @@ describe('EventCognitionService', () => {
     jest.advanceTimersByTime(DEBOUNCE_MS + COOLDOWN_MS);
 
     expect(outcomeMonitor.tick).not.toHaveBeenCalled();
+    service.onModuleDestroy();
+  });
+
+  it('AI_MODE=off nao assina nem dispara mesmo com event cognition true', () => {
+    const { service, observer, outcomeMonitor, initiativeMonitor } =
+      buildService({ AI_MODE: 'off' });
+    service.onModuleInit();
+
+    observer.notify([publishedEvent('order.created')]);
+    jest.advanceTimersByTime(DEBOUNCE_MS + COOLDOWN_MS);
+
+    expect(outcomeMonitor.tick).not.toHaveBeenCalled();
+    expect(initiativeMonitor.tick).not.toHaveBeenCalled();
+    service.onModuleDestroy();
+  });
+
+  it('shadow permite somente outcome e nunca acorda iniciativa', () => {
+    const { service, observer, outcomeMonitor, initiativeMonitor } =
+      buildService({ AI_MODE: 'shadow' });
+    service.onModuleInit();
+
+    observer.notify([publishedEvent('order.created')]);
+    jest.advanceTimersByTime(DEBOUNCE_MS);
+
+    expect(outcomeMonitor.tick).toHaveBeenCalledTimes(1);
+    expect(initiativeMonitor.tick).not.toHaveBeenCalled();
     service.onModuleDestroy();
   });
 

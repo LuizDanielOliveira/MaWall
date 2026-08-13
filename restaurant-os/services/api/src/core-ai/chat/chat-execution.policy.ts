@@ -1,0 +1,6 @@
+export const AI_CHAT_DEADLINE_MS = 24_000;
+export const AI_CHAT_TOOL_TIMEOUT_MS = 5_000;
+export const AI_CHAT_USER_RATE_LIMIT = 8;
+export const AI_CHAT_USER_RATE_WINDOW_MS = 60_000;
+export const AI_CHAT_TENANT_CONCURRENCY = 2;
+export const AI_CHAT_CANCELLATION_POLL_MS = 500;

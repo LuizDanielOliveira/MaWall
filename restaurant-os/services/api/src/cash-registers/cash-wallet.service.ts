@@ -11,6 +11,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
+import { effectiveActorId, withAuditSubject } from '../auth/effective-actor';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { lockOpenCashRegisterForPayment } from '../database/transaction-locks';
@@ -232,8 +233,8 @@ export class CashWalletService {
     }
     if (paymentIds.length === 0) return { held: 0, amountCents: 0 };
 
-    const claimed = await this.prisma.$transaction((tx) =>
-      claimPaymentDestination(tx, {
+    const held = await this.prisma.$transaction(async (tx) => {
+      const claimed = await claimPaymentDestination(tx, {
         tenantId: user.tenantId,
         branchId,
         paymentIds,
@@ -242,35 +243,38 @@ export class CashWalletService {
           reason: trimmed,
           createdBy: user.sub,
         },
-      }),
-    );
-    if (claimed.length === 0) {
+      });
+      if (claimed.length === 0) {
+        return { claimed, amountCents: 0 };
+      }
+      const amountCents = claimed.reduce(
+        (total, entry) => total + entry.amountCents,
+        0,
+      );
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: effectiveActorId(user),
+        action: 'cash_wallet.held',
+        entity: 'CashWalletEntry',
+        metadata: withAuditSubject(user, {
+          paymentIds: claimed.map((entry) => entry.paymentId),
+          heldCount: claimed.length,
+          amountCents,
+          reason: trimmed,
+        }),
+      });
+      return { claimed, amountCents };
+    });
+    if (held.claimed.length === 0) {
       throw new BadRequestException(
         'Nenhum destes pagamentos está sem destino. Recarregue a lista.',
       );
     }
 
-    const amountCents = claimed.reduce(
-      (total, entry) => total + entry.amountCents,
-      0,
-    );
-
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'cash_wallet.held',
-      entity: 'CashWalletEntry',
-      metadata: {
-        paymentIds: claimed.map((entry) => entry.paymentId),
-        heldCount: claimed.length,
-        amountCents,
-        reason: trimmed,
-      },
-    });
     this.emit(user.tenantId, branchId);
 
-    return { held: claimed.length, amountCents };
+    return { held: held.claimed.length, amountCents: held.amountCents };
   }
 
   /**
@@ -489,30 +493,33 @@ export class CashWalletService {
         0,
       );
 
-      return {
+      const result = {
         count: claimed.length,
         amountCents,
         grossCents,
         reversedCents: grossCents - amountCents,
       };
+      if (result.count > 0) {
+        await this.auditLogService.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: effectiveActorId(user),
+          action: 'cash_wallet.settled',
+          entity: 'CashRegister',
+          entityId: cashRegisterId,
+          metadata: withAuditSubject(user, {
+            cashRegisterName: register.name,
+            settledCount: result.count,
+            amountCents: result.amountCents,
+            grossCents: result.grossCents,
+            reversedCents: result.reversedCents,
+          }),
+        });
+      }
+      return result;
     });
 
     if (settled.count > 0) {
-      await this.auditLogService.create({
-        tenantId: user.tenantId,
-        branchId,
-        userId: user.sub,
-        action: 'cash_wallet.settled',
-        entity: 'CashRegister',
-        entityId: cashRegisterId,
-        metadata: {
-          cashRegisterName: register.name,
-          settledCount: settled.count,
-          amountCents: settled.amountCents,
-          grossCents: settled.grossCents,
-          reversedCents: settled.reversedCents,
-        },
-      });
       this.emit(user.tenantId, branchId, { cashRegisterId });
     }
 
@@ -559,7 +566,7 @@ export class CashWalletService {
         branchId,
         claimed.map((entry) => entry.paymentId),
       );
-      return {
+      const result = {
         claimed,
         amountCents: claimed.reduce(
           (total, entry) =>
@@ -571,6 +578,20 @@ export class CashWalletService {
           0,
         ),
       };
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: effectiveActorId(user),
+        action: 'cash_wallet.withdrawn',
+        entity: 'CashWalletEntry',
+        metadata: withAuditSubject(user, {
+          entryIds: claimed.map((entry) => entry.id),
+          withdrawnCount: claimed.length,
+          amountCents: result.amountCents,
+          reason,
+        }),
+      });
+      return result;
     });
 
     if (withdrawn.claimed.length === 0) {
@@ -579,19 +600,6 @@ export class CashWalletService {
       );
     }
 
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'cash_wallet.withdrawn',
-      entity: 'CashWalletEntry',
-      metadata: {
-        entryIds: withdrawn.claimed.map((entry) => entry.id),
-        withdrawnCount: withdrawn.claimed.length,
-        amountCents: withdrawn.amountCents,
-        reason,
-      },
-    });
     this.emit(user.tenantId, branchId);
 
     return {

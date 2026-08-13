@@ -9,6 +9,7 @@ import { CommercialModule } from '../commercial/commercial.module';
 import { ProductsModule } from '../products/products.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
+import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 import { AiController } from './ai.controller';
 import { EvidenceService } from './retrieval/evidence.service';
 import { AssistantService } from './reasoning/assistant.service';
@@ -28,6 +29,9 @@ import { OutcomeEvaluationRunner } from './outcomes/outcome-evaluation.runner';
 import { ActionService } from './actions/action.service';
 import { AutopilotService } from './actions/autopilot.service';
 import { AssistantChatService } from './chat/assistant-chat.service';
+import { ChatConversationService } from './chat/chat-conversation.service';
+import { ChatExecutionGovernorService } from './chat/chat-execution-governor.service';
+import { ChatDistributedAdmissionService } from './chat/chat-distributed-admission.service';
 import { AgentsService } from './agents/agents.service';
 import { CouncilService } from './council/council.service';
 import { MenuIntelService } from './menu/menu-intel.service';
@@ -55,6 +59,7 @@ import { AnthropicRollbackAdapter } from './providers/anthropic/anthropic-rollba
 import { ProviderRouterService } from './providers/provider-router.service';
 import { AiProviderTelemetry } from './providers/ai-provider.telemetry';
 import { AiProviderGateway } from './providers/ai-provider.gateway';
+import { ReviewedHelpService } from './help/reviewed-help.service';
 
 /**
  * CoreAI (Fase 6): retrieval de evidência do spine + reasoning + guard da
@@ -81,6 +86,7 @@ import { AiProviderGateway } from './providers/ai-provider.gateway';
   ],
   controllers: [AiController],
   providers: [
+    ReleaseCapabilityGuard,
     LeaderLockService,
     CostGuardService,
     AiUsageQuotaService,
@@ -89,6 +95,7 @@ import { AiProviderGateway } from './providers/ai-provider.gateway';
     ProviderRouterService,
     AiProviderTelemetry,
     AiProviderGateway,
+    ReviewedHelpService,
     EvidenceService,
     AssistantService,
     ProviderComposer,
@@ -106,6 +113,9 @@ import { AiProviderGateway } from './providers/ai-provider.gateway';
     OutcomeEvaluationRunner,
     ActionService,
     AutopilotService,
+    ChatConversationService,
+    ChatDistributedAdmissionService,
+    ChatExecutionGovernorService,
     AssistantChatService,
     AgentsService,
     CouncilService,
@@ -128,6 +138,7 @@ import { AiProviderGateway } from './providers/ai-provider.gateway';
     AutonomyService,
   ],
   exports: [
+    ReleaseCapabilityGuard,
     AssistantService,
     FeedbackService,
     LearningService,

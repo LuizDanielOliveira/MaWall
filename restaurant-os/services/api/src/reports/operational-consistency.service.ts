@@ -1,7 +1,9 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { formatMoney } from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
 import { PAYMENT_WITHOUT_DESTINATION } from '../cash-registers/payment-destination';
 import { PrismaService } from '../database/prisma.service';
+import { readBranchRegionalization } from '../settings/branch-regionalization';
 
 type Severity = 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
@@ -44,6 +46,10 @@ export class OperationalConsistencyService {
     const branchId = this.getBranchId(user);
     const where = { tenantId: user.tenantId, branchId };
     const staleCutoff = new Date(Date.now() - STALE_MIN * 60_000);
+    const regionalization = await readBranchRegionalization(this.prisma, {
+      tenantId: user.tenantId,
+      branchId,
+    });
 
     const checks: Check[] = [];
 
@@ -139,7 +145,7 @@ export class OperationalConsistencyService {
       count: pending._count._all,
       message:
         pending._count._all > 0
-          ? `${pending._count._all} pagamento(s) (R$ ${((pending._sum.amountCents ?? 0) / 100).toFixed(2)}) fora de conferência de caixa.`
+          ? `${pending._count._all} pagamento(s) (${formatMoney(pending._sum.amountCents ?? 0, regionalization)}) fora de conferência de caixa.`
           : 'Todos os pagamentos estão conferidos.',
       action: 'cash',
     });

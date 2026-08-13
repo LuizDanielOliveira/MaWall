@@ -58,6 +58,9 @@ type PrismaMock = {
     findUnique: jest.Mock;
     update: jest.Mock;
   };
+  branch: {
+    findFirst: jest.Mock;
+  };
 };
 
 function buildService(overrides?: {
@@ -69,6 +72,14 @@ function buildService(overrides?: {
       create: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn().mockResolvedValue(undefined),
+    },
+    branch: {
+      // MONEY-01: a regionalizacao do convite vem da primeira filial do
+      // tenant provisionado, nunca de um default do processo.
+      findFirst: jest.fn().mockResolvedValue({
+        locale: 'pt-BR',
+        timezone: 'America/Sao_Paulo',
+      }),
     },
   };
   const provision =

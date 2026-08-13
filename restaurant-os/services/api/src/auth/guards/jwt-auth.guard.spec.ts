@@ -1,4 +1,8 @@
-import { SetMetadata, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  SetMetadata,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { TenantContextService } from '../../database/tenant-context.service';
 import type { AuthUser, JwtPayload } from '../auth.types';
@@ -27,6 +31,8 @@ describe('JwtAuthGuard', () => {
   function setup(currentUser: AuthUser | null = authUser) {
     const request = {
       headers: { authorization: 'Bearer signed-token' },
+      method: 'GET',
+      path: '/orders',
     } as Record<string, unknown>;
     const jwtService = {
       verifyAsync: jest.fn().mockResolvedValue(payload),
@@ -37,6 +43,13 @@ describe('JwtAuthGuard', () => {
     const usersService = {
       findAuthUserById: jest.fn().mockResolvedValue(currentUser),
     };
+    const authService = {
+      assertSupportSessionActive: jest.fn().mockResolvedValue(undefined),
+    };
+    const auditActorContext = {
+      bindSupportSession: jest.fn(),
+    };
+    const tenantContext = new TenantContextService();
     // Handlers distintos para que o Reflector consiga diferenciar a rota
     // marcada da rota comum — é assim que o Nest resolve no runtime real.
     const guardedHandler = () => undefined;
@@ -69,12 +82,17 @@ describe('JwtAuthGuard', () => {
         jwtService as never,
         configService as never,
         usersService as never,
-        new TenantContextService(),
+        tenantContext,
+        authService as never,
+        auditActorContext as never,
         new Reflector(),
       ),
       request,
       jwtService,
       usersService,
+      authService,
+      auditActorContext,
+      tenantContext,
       context,
       publicContext,
       wsContext,
@@ -88,6 +106,37 @@ describe('JwtAuthGuard', () => {
 
     expect(usersService.findAuthUserById).toHaveBeenCalledWith('user-1');
     expect(request).toMatchObject({ user: payload, authUser });
+  });
+
+  it('ignora branch/source/selection forjados e vincula somente o estado do banco', async () => {
+    const { guard, context, request, jwtService, tenantContext } = setup();
+    Object.assign(request, {
+      headers: {
+        authorization: 'Bearer signed-token',
+        'x-tenant-id': 'tenant-attacker',
+        'x-branch-id': 'branch-attacker',
+        'x-tenant-guard-source': 'public-store',
+        'x-tenant-guard-selection': 'observe',
+      },
+    });
+    jwtService.verifyAsync.mockResolvedValueOnce({
+      ...payload,
+      source: 'public-store',
+      selection: { action: 'observe' },
+    });
+
+    await tenantContext.open(async () => {
+      await expect(guard.canActivate(context as never)).resolves.toBe(true);
+      expect(tenantContext.current()).toMatchObject({
+        tenantId: authUser.tenantId,
+        branchId: authUser.branchId,
+        source: 'http-jwt',
+        scope: {
+          kind: 'tenant',
+          selection: { action: 'enforce', matched: 'global' },
+        },
+      });
+    });
   });
 
   it('revokes a valid JWT when the user was deactivated', async () => {
@@ -118,6 +167,101 @@ describe('JwtAuthGuard', () => {
     await expect(guard.canActivate(context as never)).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
+  });
+
+  describe('support session read-only', () => {
+    const supportPayload = {
+      ...payload,
+      act: { sub: 'support-actor' },
+      sessionKind: 'SUPPORT' as const,
+      supportSessionId: 'support-session-1',
+      supportTicketId: 'SUP-101',
+      supportScope: 'READ_ONLY' as const,
+      exp: Math.floor(Date.now() / 1000) + 300,
+    };
+
+    it('checks the journal before binding actor and subject on a GET', async () => {
+      const { guard, context, jwtService, authService, auditActorContext } =
+        setup();
+      jwtService.verifyAsync.mockResolvedValueOnce(supportPayload);
+
+      await expect(guard.canActivate(context as never)).resolves.toBe(true);
+
+      expect(authService.assertSupportSessionActive).toHaveBeenCalledWith(
+        supportPayload,
+      );
+      expect(auditActorContext.bindSupportSession).toHaveBeenCalledWith({
+        sessionId: supportPayload.supportSessionId,
+        actorUserId: supportPayload.act.sub,
+        subjectUserId: supportPayload.sub,
+      });
+    });
+
+    it('recusa branch support stale antes de consultar journal tenant-scoped', async () => {
+      const { guard, context, jwtService, authService } = setup();
+      jwtService.verifyAsync.mockResolvedValueOnce({
+        ...supportPayload,
+        branchId: 'branch-forjada-ou-antiga',
+      });
+
+      await expect(guard.canActivate(context as never)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(authService.assertSupportSessionActive).not.toHaveBeenCalled();
+    });
+
+    it.each(['POST', 'PATCH', 'DELETE'])(
+      'rejects %s after checking revocation, without binding an audit actor',
+      async (method) => {
+        const {
+          guard,
+          context,
+          request,
+          jwtService,
+          authService,
+          auditActorContext,
+        } = setup();
+        request.method = method;
+        jwtService.verifyAsync.mockResolvedValueOnce(supportPayload);
+
+        await expect(guard.canActivate(context as never)).rejects.toMatchObject(
+          {
+            response: {
+              code: 'SUPPORT_SESSION_READ_ONLY',
+              message: 'A sessão de suporte permite apenas leitura.',
+            },
+          },
+        );
+        expect(authService.assertSupportSessionActive).toHaveBeenCalledTimes(1);
+        expect(auditActorContext.bindSupportSession).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['/graphql', '/batch', '/socket.io/', '/realtime'])(
+      'fails closed for a GET multiplexing or socket path: %s',
+      async (path) => {
+        const { guard, context, request, jwtService } = setup();
+        request.path = path;
+        jwtService.verifyAsync.mockResolvedValueOnce(supportPayload);
+
+        await expect(
+          guard.canActivate(context as never),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      },
+    );
+
+    it('rejects a signed act claim without the complete support contract', async () => {
+      const { guard, context, jwtService, authService } = setup();
+      jwtService.verifyAsync.mockResolvedValueOnce({
+        ...payload,
+        act: { sub: 'support-actor' },
+      });
+
+      await expect(guard.canActivate(context as never)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(authService.assertSupportSessionActive).not.toHaveBeenCalled();
+    });
   });
 
   /**

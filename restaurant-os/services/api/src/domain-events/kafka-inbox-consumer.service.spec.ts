@@ -192,7 +192,7 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
       ),
     };
     const tenantContext = new TenantContextService();
-    const runWithTenant = jest.spyOn(tenantContext, 'runWithTenant');
+    const runWithTenantScope = jest.spyOn(tenantContext, 'runWithTenantScope');
     const service = new KafkaInboxConsumerService(
       config as never,
       inbox as never,
@@ -224,7 +224,7 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
       attempts,
       quarantinePersisted,
       realtime,
-      runWithTenant,
+      runWithTenantScope,
       tenantContext,
     };
   }
@@ -262,7 +262,7 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
       inbox,
       attempts,
       realtime,
-      runWithTenant,
+      runWithTenantScope,
     } = fixture();
 
     await internals.consume(
@@ -289,16 +289,23 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
     expect(inbox.process).not.toHaveBeenCalled();
     expect(attempts.recordFailure).not.toHaveBeenCalled();
     expect(realtime.publishIntegrationInvalidation).not.toHaveBeenCalled();
-    expect(runWithTenant).not.toHaveBeenCalled();
+    expect(runWithTenantScope).not.toHaveBeenCalled();
   });
 
   it('abre TenantScope somente depois de validar envelope e roteamento', async () => {
-    const { internals, inbox, runWithTenant, tenantContext, commitOffsets } =
-      fixture();
+    const {
+      internals,
+      inbox,
+      runWithTenantScope,
+      tenantContext,
+      commitOffsets,
+    } = fixture();
     inbox.process.mockImplementationOnce(async () => {
-      expect(tenantContext.current()?.scope).toEqual({
+      expect(tenantContext.current()?.scope).toMatchObject({
         kind: 'tenant',
         tenantId: envelope.tenantId,
+        branchId: envelope.branchId,
+        source: 'kafka',
       });
       return { outcome: 'processed' };
     });
@@ -310,8 +317,12 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
       jest.fn().mockResolvedValue(undefined),
     );
 
-    expect(runWithTenant).toHaveBeenCalledWith(
-      envelope.tenantId,
+    expect(runWithTenantScope).toHaveBeenCalledWith(
+      {
+        tenantId: envelope.tenantId,
+        branchId: envelope.branchId,
+        source: 'kafka',
+      },
       expect.any(Function),
     );
     expect(commitOffsets).toHaveBeenCalledWith([

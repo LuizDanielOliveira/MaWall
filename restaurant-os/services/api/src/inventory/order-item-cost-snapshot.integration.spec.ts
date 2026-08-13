@@ -13,6 +13,11 @@ import { resolveOrderItemCogs } from '../costing/cogs';
 import { PrismaService } from '../database/prisma.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { StockService } from './stock.service';
 
 jest.setTimeout(30_000);
@@ -39,7 +44,13 @@ jest.setTimeout(30_000);
  */
 describe('congelamento de receita, timing e custo no item do pedido', () => {
   let prisma: PrismaService;
-  const tenantIds = new Set<string>();
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -51,23 +62,33 @@ describe('congelamento de receita, timing e custo no item do pedido', () => {
     ) {
       throw new Error('Disposable test database context is required');
     }
-    prisma = new PrismaService(configService(databaseUrl));
+    prisma = harness.createPrisma(configService(databaseUrl));
     await prisma.onModuleInit();
   });
 
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: 'COGS snapshot tenant',
+        slug: `cogs-snapshot-${randomUUID()}`,
+      },
+    });
+  });
+
   afterEach(async () => {
-    if (tenantIds.size === 0) return;
-    const tenantId = { in: [...tenantIds] };
-    await prisma.stockMovement.deleteMany({ where: { tenantId } });
-    await prisma.orderItem.deleteMany({ where: { tenantId } });
-    await prisma.order.deleteMany({ where: { tenantId } });
-    await prisma.recipeItem.deleteMany({ where: { tenantId } });
-    await prisma.recipe.deleteMany({ where: { tenantId } });
-    await prisma.product.deleteMany({ where: { tenantId } });
-    await prisma.operationalAlert.deleteMany({ where: { tenantId } });
-    await prisma.ingredient.deleteMany({ where: { tenantId } });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
-    tenantIds.clear();
+    await tenantFixture.runInTenant(async () => {
+      await prisma.stockMovement.deleteMany({ where: { tenantId } });
+      await prisma.orderItem.deleteMany({ where: { tenantId } });
+      await prisma.order.deleteMany({ where: { tenantId } });
+      await prisma.recipeItem.deleteMany({ where: { tenantId } });
+      await prisma.recipe.deleteMany({ where: { tenantId } });
+      await prisma.product.deleteMany({ where: { tenantId } });
+      await prisma.operationalAlert.deleteMany({ where: { tenantId } });
+      await prisma.ingredient.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    });
   });
 
   afterAll(async () => {
@@ -81,147 +102,149 @@ describe('congelamento de receita, timing e custo no item do pedido', () => {
    * frango é mais caro. O fechamento tem de baixar CARNE, ao custo de quando
    * o prato foi vendido.
    */
-  it('a baixa no fechamento usa a receita e o custo do ENVIO, não os de agora', async () => {
-    const scope = await seedBranch(prisma);
-    tenantIds.add(scope.tenantId);
-    const carne = await seedIngredient(prisma, scope, {
-      name: 'Carne',
-      stock: 10,
-      costCents: 3_000,
-    });
-    const frango = await seedIngredient(prisma, scope, {
-      name: 'Frango',
-      stock: 10,
-      costCents: 1_800,
-    });
-    const pao = await seedIngredient(prisma, scope, {
-      name: 'Pão',
-      stock: 100,
-      unit: UnitOfMeasure.UNIT,
-      costCents: 50,
-    });
-    const { productId, recipeId } = await seedProduct(prisma, scope, [
-      { ingredientId: carne, quantity: 0.15 },
-      { ingredientId: pao, quantity: 1 },
-    ]);
-    const [orderItemId] = await seedOrder(prisma, scope, [
-      { productId, quantity: 2 },
-    ]);
-    const user = actor(scope);
-    const service = stockService(prisma, {
-      allowNegativeStock: true,
-      blockSaleWithoutStock: false,
-      autoMarkProductUnavailableWithoutStock: false,
-      stockConsumptionTiming: 'ON_BILL_CLOSED',
-    });
+  ti(
+    'a baixa no fechamento usa a receita e o custo do ENVIO, não os de agora',
+    async () => {
+      const scope = await seedBranch(prisma, tenantId);
+      const carne = await seedIngredient(prisma, scope, {
+        name: 'Carne',
+        stock: 10,
+        costCents: 3_000,
+      });
+      const frango = await seedIngredient(prisma, scope, {
+        name: 'Frango',
+        stock: 10,
+        costCents: 1_800,
+      });
+      const pao = await seedIngredient(prisma, scope, {
+        name: 'Pão',
+        stock: 100,
+        unit: UnitOfMeasure.UNIT,
+        costCents: 50,
+      });
+      const { productId, recipeId } = await seedProduct(prisma, scope, [
+        { ingredientId: carne, quantity: 0.15 },
+        { ingredientId: pao, quantity: 1 },
+      ]);
+      const [orderItemId] = await seedOrder(prisma, scope, [
+        { productId, quantity: 2 },
+      ]);
+      const user = actor(scope);
+      const service = stockService(prisma, {
+        allowNegativeStock: true,
+        blockSaleWithoutStock: false,
+        autoMarkProductUnavailableWithoutStock: false,
+        stockConsumptionTiming: 'ON_BILL_CLOSED',
+      });
 
-    // ---- ENVIO: nada baixa (a filial baixa no fechamento), mas CONGELA ----
-    await prisma.$transaction(async (tx) => {
-      const changes = await service.consumeOrderItemsAtTiming(
-        tx,
-        user,
-        [orderItemId],
-        'ON_ORDER_SENT',
+      // ---- ENVIO: nada baixa (a filial baixa no fechamento), mas CONGELA ----
+      await prisma.$transaction(async (tx) => {
+        const changes = await service.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          [orderItemId],
+          'ON_ORDER_SENT',
+        );
+        expect(changes).toEqual([]);
+      });
+
+      const frozen = await prisma.orderItem.findFirstOrThrow({
+        where: { id: orderItemId },
+      });
+      expect(frozen.costFrozenAt).not.toBeNull();
+      expect(frozen.stockTimingSnapshot).toBe('ON_BILL_CLOSED');
+      // 0,15 kg × R$ 30,00 + 1 × R$ 0,50 = R$ 5,00 por unidade.
+      expect(frozen.unitCostSnapshotCents).toBe(500);
+      expect(frozen.costSourceSnapshot).toBe('RECIPE');
+
+      // ---- MEIO DO TURNO: trocam a receita e o custo dos ingredientes ------
+      await prisma.recipeItem.deleteMany({
+        where: { recipeId, ingredientId: carne },
+      });
+      await prisma.recipeItem.create({
+        data: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          recipeId,
+          ingredientId: frango,
+          quantity: new Prisma.Decimal(0.15),
+        },
+      });
+      // E uma compra cara reprecificou o pão depois da venda.
+      await prisma.ingredient.update({
+        where: { id: pao },
+        data: { averageCostCents: 400 },
+      });
+
+      // ---- FECHAMENTO DA CONTA ---------------------------------------------
+      await prisma.$transaction(async (tx) => {
+        await service.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          [orderItemId],
+          'ON_BILL_CLOSED',
+        );
+      });
+
+      const movements = await prisma.stockMovement.findMany({
+        where: { referenceId: orderItemId, type: 'SALE_CONSUMPTION' },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      // Saiu CARNE, não frango. Este é o RED: antes saía frango.
+      const porIngrediente = new Map(
+        movements.map((movement) => [movement.ingredientId, movement]),
       );
-      expect(changes).toEqual([]);
-    });
+      expect([...porIngrediente.keys()].sort()).toEqual([carne, pao].sort());
+      expect(porIngrediente.has(frango)).toBe(false);
 
-    const frozen = await prisma.orderItem.findFirstOrThrow({
-      where: { id: orderItemId },
-    });
-    expect(frozen.costFrozenAt).not.toBeNull();
-    expect(frozen.stockTimingSnapshot).toBe('ON_BILL_CLOSED');
-    // 0,15 kg × R$ 30,00 + 1 × R$ 0,50 = R$ 5,00 por unidade.
-    expect(frozen.unitCostSnapshotCents).toBe(500);
-    expect(frozen.costSourceSnapshot).toBe('RECIPE');
+      expect(Number(porIngrediente.get(carne)!.quantity)).toBeCloseTo(-0.3, 6);
+      expect(porIngrediente.get(carne)!.unitCostCents).toBe(3_000);
+      // O pão saiu ao custo do ENVIO (R$ 0,50), não ao de agora (R$ 4,00).
+      expect(porIngrediente.get(pao)!.unitCostCents).toBe(50);
 
-    // ---- MEIO DO TURNO: trocam a receita e o custo dos ingredientes ------
-    await prisma.recipeItem.deleteMany({
-      where: { recipeId, ingredientId: carne },
-    });
-    await prisma.recipeItem.create({
-      data: {
-        tenantId: scope.tenantId,
-        branchId: scope.branchId,
-        recipeId,
-        ingredientId: frango,
-        quantity: new Prisma.Decimal(0.15),
-      },
-    });
-    // E uma compra cara reprecificou o pão depois da venda.
-    await prisma.ingredient.update({
-      where: { id: pao },
-      data: { averageCostCents: 400 },
-    });
+      // O saldo físico bate com o que foi realmente consumido.
+      const saldoCarne = await prisma.ingredient.findFirstOrThrow({
+        where: { id: carne },
+      });
+      const saldoFrango = await prisma.ingredient.findFirstOrThrow({
+        where: { id: frango },
+      });
+      expect(Number(saldoCarne.currentStock)).toBeCloseTo(9.7, 6);
+      expect(Number(saldoFrango.currentStock)).toBe(10);
 
-    // ---- FECHAMENTO DA CONTA ---------------------------------------------
-    await prisma.$transaction(async (tx) => {
-      await service.consumeOrderItemsAtTiming(
-        tx,
-        user,
-        [orderItemId],
-        'ON_BILL_CLOSED',
+      // ---- ITEM 8: UMA BASE DE CUSTO POR UNIDADE ----------------------------
+      // O custo unitário que o razão gravou (e que soma em
+      // `overview.inventory.cmvCents`) é o MESMO COGS congelado que
+      // `products[].costCents` usa. Era esta a divergência.
+      //
+      // Escopo da garantia: a BASE POR UNIDADE, não os agregados. Aqui os dois
+      // fecham porque é UM item, com receita, na mesma janela. Os agregados
+      // continuam diferindo por escopo e cobertura — ver o cabeçalho de
+      // `src/costing/cogs.ts` e o describe "os agregados divergem" em
+      // `cogs-authority.spec.ts`.
+      const cmvDoRazao = movements.reduce(
+        (total, movement) => total + (movement.totalCostCents ?? 0),
+        0,
       );
-    });
-
-    const movements = await prisma.stockMovement.findMany({
-      where: { referenceId: orderItemId, type: 'SALE_CONSUMPTION' },
-      orderBy: { createdAt: 'asc' },
-    });
-
-    // Saiu CARNE, não frango. Este é o RED: antes saía frango.
-    const porIngrediente = new Map(
-      movements.map((movement) => [movement.ingredientId, movement]),
-    );
-    expect([...porIngrediente.keys()].sort()).toEqual([carne, pao].sort());
-    expect(porIngrediente.has(frango)).toBe(false);
-
-    expect(Number(porIngrediente.get(carne)!.quantity)).toBeCloseTo(-0.3, 6);
-    expect(porIngrediente.get(carne)!.unitCostCents).toBe(3_000);
-    // O pão saiu ao custo do ENVIO (R$ 0,50), não ao de agora (R$ 4,00).
-    expect(porIngrediente.get(pao)!.unitCostCents).toBe(50);
-
-    // O saldo físico bate com o que foi realmente consumido.
-    const saldoCarne = await prisma.ingredient.findFirstOrThrow({
-      where: { id: carne },
-    });
-    const saldoFrango = await prisma.ingredient.findFirstOrThrow({
-      where: { id: frango },
-    });
-    expect(Number(saldoCarne.currentStock)).toBeCloseTo(9.7, 6);
-    expect(Number(saldoFrango.currentStock)).toBe(10);
-
-    // ---- ITEM 8: UMA BASE DE CUSTO POR UNIDADE ----------------------------
-    // O custo unitário que o razão gravou (e que soma em
-    // `overview.inventory.cmvCents`) é o MESMO COGS congelado que
-    // `products[].costCents` usa. Era esta a divergência.
-    //
-    // Escopo da garantia: a BASE POR UNIDADE, não os agregados. Aqui os dois
-    // fecham porque é UM item, com receita, na mesma janela. Os agregados
-    // continuam diferindo por escopo e cobertura — ver o cabeçalho de
-    // `src/costing/cogs.ts` e o describe "os agregados divergem" em
-    // `cogs-authority.spec.ts`.
-    const cmvDoRazao = movements.reduce(
-      (total, movement) => total + (movement.totalCostCents ?? 0),
-      0,
-    );
-    const item = await prisma.orderItem.findFirstOrThrow({
-      where: { id: orderItemId },
-      select: {
-        quantity: true,
-        unitCostSnapshotCents: true,
-        costSourceSnapshot: true,
-        product: {
-          select: {
-            costCents: true,
-            recipe: {
-              select: {
-                items: {
-                  select: {
-                    ingredientId: true,
-                    quantity: true,
-                    ingredient: {
-                      select: { name: true, averageCostCents: true },
+      const item = await prisma.orderItem.findFirstOrThrow({
+        where: { id: orderItemId },
+        select: {
+          quantity: true,
+          unitCostSnapshotCents: true,
+          costSourceSnapshot: true,
+          product: {
+            select: {
+              costCents: true,
+              recipe: {
+                select: {
+                  items: {
+                    select: {
+                      ingredientId: true,
+                      quantity: true,
+                      ingredient: {
+                        select: { name: true, averageCostCents: true },
+                      },
                     },
                   },
                 },
@@ -229,13 +252,13 @@ describe('congelamento de receita, timing e custo no item do pedido', () => {
             },
           },
         },
-      },
-    });
-    const cogs = resolveOrderItemCogs(item);
-    expect(cogs.source).toBe('FROZEN');
-    expect(cogs.unitCostCents * item.quantity).toBe(cmvDoRazao);
-    expect(cmvDoRazao).toBe(1_000);
-  });
+      });
+      const cogs = resolveOrderItemCogs(item);
+      expect(cogs.source).toBe('FROZEN');
+      expect(cogs.unitCostCents * item.quantity).toBe(cmvDoRazao);
+      expect(cmvDoRazao).toBe(1_000);
+    },
+  );
 
   /**
    * TIMING TROCADO NO MEIO DO TURNO. Filial baixa no ENVIO; o item é enviado
@@ -243,68 +266,70 @@ describe('congelamento de receita, timing e custo no item do pedido', () => {
    * baixar de novo — antes, o gate lia a config viva e o segundo evento
    * casava.
    */
-  it('trocar o momento da baixa depois do envio não rebaixa nem some com o item', async () => {
-    const scope = await seedBranch(prisma);
-    tenantIds.add(scope.tenantId);
-    const carne = await seedIngredient(prisma, scope, {
-      name: 'Carne',
-      stock: 10,
-      costCents: 3_000,
-    });
-    const { productId } = await seedProduct(prisma, scope, [
-      { ingredientId: carne, quantity: 0.2 },
-    ]);
-    const [orderItemId] = await seedOrder(prisma, scope, [
-      { productId, quantity: 1 },
-    ]);
-    const user = actor(scope);
+  ti(
+    'trocar o momento da baixa depois do envio não rebaixa nem some com o item',
+    async () => {
+      const scope = await seedBranch(prisma, tenantId);
+      const carne = await seedIngredient(prisma, scope, {
+        name: 'Carne',
+        stock: 10,
+        costCents: 3_000,
+      });
+      const { productId } = await seedProduct(prisma, scope, [
+        { ingredientId: carne, quantity: 0.2 },
+      ]);
+      const [orderItemId] = await seedOrder(prisma, scope, [
+        { productId, quantity: 1 },
+      ]);
+      const user = actor(scope);
 
-    // Turno começa baixando no ENVIO.
-    const noEnvio = stockService(prisma, {
-      allowNegativeStock: true,
-      blockSaleWithoutStock: false,
-      autoMarkProductUnavailableWithoutStock: false,
-      stockConsumptionTiming: 'ON_ORDER_SENT',
-    });
-    await prisma.$transaction(async (tx) => {
-      const changes = await noEnvio.consumeOrderItemsAtTiming(
-        tx,
-        user,
-        [orderItemId],
-        'ON_ORDER_SENT',
-      );
-      expect(changes).toHaveLength(1);
-    });
+      // Turno começa baixando no ENVIO.
+      const noEnvio = stockService(prisma, {
+        allowNegativeStock: true,
+        blockSaleWithoutStock: false,
+        autoMarkProductUnavailableWithoutStock: false,
+        stockConsumptionTiming: 'ON_ORDER_SENT',
+      });
+      await prisma.$transaction(async (tx) => {
+        const changes = await noEnvio.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          [orderItemId],
+          'ON_ORDER_SENT',
+        );
+        expect(changes).toHaveLength(1);
+      });
 
-    // Dono troca a configuração da filial no meio do turno.
-    const noFechamento = stockService(prisma, {
-      allowNegativeStock: true,
-      blockSaleWithoutStock: false,
-      autoMarkProductUnavailableWithoutStock: false,
-      stockConsumptionTiming: 'ON_BILL_CLOSED',
-    });
-    await prisma.$transaction(async (tx) => {
-      const changes = await noFechamento.consumeOrderItemsAtTiming(
-        tx,
-        user,
-        [orderItemId],
-        'ON_BILL_CLOSED',
-      );
-      expect(changes).toEqual([]);
-    });
+      // Dono troca a configuração da filial no meio do turno.
+      const noFechamento = stockService(prisma, {
+        allowNegativeStock: true,
+        blockSaleWithoutStock: false,
+        autoMarkProductUnavailableWithoutStock: false,
+        stockConsumptionTiming: 'ON_BILL_CLOSED',
+      });
+      await prisma.$transaction(async (tx) => {
+        const changes = await noFechamento.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          [orderItemId],
+          'ON_BILL_CLOSED',
+        );
+        expect(changes).toEqual([]);
+      });
 
-    const movements = await prisma.stockMovement.count({
-      where: {
-        referenceId: orderItemId,
-        type: StockMovementType.SALE_CONSUMPTION,
-      },
-    });
-    expect(movements).toBe(1);
-    const saldo = await prisma.ingredient.findFirstOrThrow({
-      where: { id: carne },
-    });
-    expect(Number(saldo.currentStock)).toBeCloseTo(9.8, 6);
-  });
+      const movements = await prisma.stockMovement.count({
+        where: {
+          referenceId: orderItemId,
+          type: StockMovementType.SALE_CONSUMPTION,
+        },
+      });
+      expect(movements).toBe(1);
+      const saldo = await prisma.ingredient.findFirstOrThrow({
+        where: { id: carne },
+      });
+      expect(Number(saldo.currentStock)).toBeCloseTo(9.8, 6);
+    },
+  );
 
   /**
    * O CAMINHO INVERSO, que era o pior: filial baixa no FECHAMENTO, o item é
@@ -313,112 +338,117 @@ describe('congelamento de receita, timing e custo no item do pedido', () => {
    * o ingrediente nunca saía do razão. Com o timing congelado, o item continua
    * respondendo ao fechamento, que é o regime sob o qual ele foi vendido.
    */
-  it('item vendido sob ON_BILL_CLOSED ainda baixa depois de a filial mudar para ON_ORDER_SENT', async () => {
-    const scope = await seedBranch(prisma);
-    tenantIds.add(scope.tenantId);
-    const carne = await seedIngredient(prisma, scope, {
-      name: 'Carne',
-      stock: 10,
-      costCents: 3_000,
-    });
-    const { productId } = await seedProduct(prisma, scope, [
-      { ingredientId: carne, quantity: 0.25 },
-    ]);
-    const [orderItemId] = await seedOrder(prisma, scope, [
-      { productId, quantity: 1 },
-    ]);
-    const user = actor(scope);
+  ti(
+    'item vendido sob ON_BILL_CLOSED ainda baixa depois de a filial mudar para ON_ORDER_SENT',
+    async () => {
+      const scope = await seedBranch(prisma, tenantId);
+      const carne = await seedIngredient(prisma, scope, {
+        name: 'Carne',
+        stock: 10,
+        costCents: 3_000,
+      });
+      const { productId } = await seedProduct(prisma, scope, [
+        { ingredientId: carne, quantity: 0.25 },
+      ]);
+      const [orderItemId] = await seedOrder(prisma, scope, [
+        { productId, quantity: 1 },
+      ]);
+      const user = actor(scope);
 
-    const noFechamento = stockService(prisma, {
-      allowNegativeStock: true,
-      blockSaleWithoutStock: false,
-      autoMarkProductUnavailableWithoutStock: false,
-      stockConsumptionTiming: 'ON_BILL_CLOSED',
-    });
-    await prisma.$transaction(async (tx) => {
-      await noFechamento.consumeOrderItemsAtTiming(
-        tx,
-        user,
-        [orderItemId],
-        'ON_ORDER_SENT',
-      );
-    });
+      const noFechamento = stockService(prisma, {
+        allowNegativeStock: true,
+        blockSaleWithoutStock: false,
+        autoMarkProductUnavailableWithoutStock: false,
+        stockConsumptionTiming: 'ON_BILL_CLOSED',
+      });
+      await prisma.$transaction(async (tx) => {
+        await noFechamento.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          [orderItemId],
+          'ON_ORDER_SENT',
+        );
+      });
 
-    const noEnvio = stockService(prisma, {
-      allowNegativeStock: true,
-      blockSaleWithoutStock: false,
-      autoMarkProductUnavailableWithoutStock: false,
-      stockConsumptionTiming: 'ON_ORDER_SENT',
-    });
-    await prisma.$transaction(async (tx) => {
-      const changes = await noEnvio.consumeOrderItemsAtTiming(
-        tx,
-        user,
-        [orderItemId],
-        'ON_BILL_CLOSED',
-      );
-      expect(changes).toHaveLength(1);
-    });
+      const noEnvio = stockService(prisma, {
+        allowNegativeStock: true,
+        blockSaleWithoutStock: false,
+        autoMarkProductUnavailableWithoutStock: false,
+        stockConsumptionTiming: 'ON_ORDER_SENT',
+      });
+      await prisma.$transaction(async (tx) => {
+        const changes = await noEnvio.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          [orderItemId],
+          'ON_BILL_CLOSED',
+        );
+        expect(changes).toHaveLength(1);
+      });
 
-    const saldo = await prisma.ingredient.findFirstOrThrow({
-      where: { id: carne },
-    });
-    expect(Number(saldo.currentStock)).toBeCloseTo(9.75, 6);
-  });
+      const saldo = await prisma.ingredient.findFirstOrThrow({
+        where: { id: carne },
+      });
+      expect(Number(saldo.currentStock)).toBeCloseTo(9.75, 6);
+    },
+  );
 
   /** Reenviar não recongela: o primeiro congelamento vence, sempre. */
-  it('o primeiro congelamento vence — reenvio não reescreve o snapshot', async () => {
-    const scope = await seedBranch(prisma);
-    tenantIds.add(scope.tenantId);
-    const carne = await seedIngredient(prisma, scope, {
-      name: 'Carne',
-      stock: 10,
-      costCents: 3_000,
-    });
-    const { productId } = await seedProduct(prisma, scope, [
-      { ingredientId: carne, quantity: 0.1 },
-    ]);
-    const [orderItemId] = await seedOrder(prisma, scope, [
-      { productId, quantity: 1 },
-    ]);
-    const user = actor(scope);
-    const service = stockService(prisma, {
-      allowNegativeStock: true,
-      blockSaleWithoutStock: false,
-      autoMarkProductUnavailableWithoutStock: false,
-      stockConsumptionTiming: 'ON_BILL_CLOSED',
-    });
+  ti(
+    'o primeiro congelamento vence — reenvio não reescreve o snapshot',
+    async () => {
+      const scope = await seedBranch(prisma, tenantId);
+      const carne = await seedIngredient(prisma, scope, {
+        name: 'Carne',
+        stock: 10,
+        costCents: 3_000,
+      });
+      const { productId } = await seedProduct(prisma, scope, [
+        { ingredientId: carne, quantity: 0.1 },
+      ]);
+      const [orderItemId] = await seedOrder(prisma, scope, [
+        { productId, quantity: 1 },
+      ]);
+      const user = actor(scope);
+      const service = stockService(prisma, {
+        allowNegativeStock: true,
+        blockSaleWithoutStock: false,
+        autoMarkProductUnavailableWithoutStock: false,
+        stockConsumptionTiming: 'ON_BILL_CLOSED',
+      });
 
-    await prisma.$transaction((tx) =>
-      service.freezeConsumptionSnapshot(tx, user, [orderItemId]),
-    );
-    const primeiro = await prisma.orderItem.findFirstOrThrow({
-      where: { id: orderItemId },
-    });
+      await prisma.$transaction((tx) =>
+        service.freezeConsumptionSnapshot(tx, user, [orderItemId]),
+      );
+      const primeiro = await prisma.orderItem.findFirstOrThrow({
+        where: { id: orderItemId },
+      });
 
-    await prisma.ingredient.update({
-      where: { id: carne },
-      data: { averageCostCents: 9_000 },
-    });
-    await prisma.$transaction((tx) =>
-      service.freezeConsumptionSnapshot(tx, user, [orderItemId]),
-    );
+      await prisma.ingredient.update({
+        where: { id: carne },
+        data: { averageCostCents: 9_000 },
+      });
+      await prisma.$transaction((tx) =>
+        service.freezeConsumptionSnapshot(tx, user, [orderItemId]),
+      );
 
-    const segundo = await prisma.orderItem.findFirstOrThrow({
-      where: { id: orderItemId },
-    });
-    expect(segundo.unitCostSnapshotCents).toBe(primeiro.unitCostSnapshotCents);
-    expect(segundo.costFrozenAt).toEqual(primeiro.costFrozenAt);
-    expect(segundo.unitCostSnapshotCents).toBe(300);
-  });
+      const segundo = await prisma.orderItem.findFirstOrThrow({
+        where: { id: orderItemId },
+      });
+      expect(segundo.unitCostSnapshotCents).toBe(
+        primeiro.unitCostSnapshotCents,
+      );
+      expect(segundo.costFrozenAt).toEqual(primeiro.costFrozenAt);
+      expect(segundo.unitCostSnapshotCents).toBe(300);
+    },
+  );
 
   /**
    * Prato sem receita e sem custo manual congela DESCONHECIDO — nunca zero.
    * Custo zero vira margem de 100% no relatório do dono.
    */
-  it('prato sem custo em nenhum degrau congela DESCONHECIDO', async () => {
-    const scope = await seedBranch(prisma);
-    tenantIds.add(scope.tenantId);
+  ti('prato sem custo em nenhum degrau congela DESCONHECIDO', async () => {
+    const scope = await seedBranch(prisma, tenantId);
     const productId = randomUUID();
     await prisma.product.create({
       data: {
@@ -470,70 +500,68 @@ describe('congelamento de receita, timing e custo no item do pedido', () => {
    * receita corrigida amanhã alcançaria aquele item. Aqui, ponta a ponta e com
    * banco de verdade, o congelamento tem que cair para MANUAL.
    */
-  it('receita com ingredientes sem preço congela o custo MANUAL, não um zero', async () => {
-    const scope = await seedBranch(prisma);
-    tenantIds.add(scope.tenantId);
-    const carne = await seedIngredient(prisma, scope, {
-      name: 'Carne sem preço',
-      stock: 10,
-      costCents: 0,
-    });
-    const { productId } = await seedProduct(
-      prisma,
-      scope,
-      [{ ingredientId: carne, quantity: 0.2 }],
-      1_200,
-    );
-    const [orderItemId] = await seedOrder(prisma, scope, [
-      { productId, quantity: 1 },
-    ]);
-    const user = actor(scope);
-    const service = stockService(prisma, {
-      allowNegativeStock: true,
-      blockSaleWithoutStock: false,
-      autoMarkProductUnavailableWithoutStock: false,
-      stockConsumptionTiming: 'ON_ORDER_SENT',
-    });
+  ti(
+    'receita com ingredientes sem preço congela o custo MANUAL, não um zero',
+    async () => {
+      const scope = await seedBranch(prisma, tenantId);
+      const carne = await seedIngredient(prisma, scope, {
+        name: 'Carne sem preço',
+        stock: 10,
+        costCents: 0,
+      });
+      const { productId } = await seedProduct(
+        prisma,
+        scope,
+        [{ ingredientId: carne, quantity: 0.2 }],
+        1_200,
+      );
+      const [orderItemId] = await seedOrder(prisma, scope, [
+        { productId, quantity: 1 },
+      ]);
+      const user = actor(scope);
+      const service = stockService(prisma, {
+        allowNegativeStock: true,
+        blockSaleWithoutStock: false,
+        autoMarkProductUnavailableWithoutStock: false,
+        stockConsumptionTiming: 'ON_ORDER_SENT',
+      });
 
-    await prisma.$transaction((tx) =>
-      service.consumeOrderItemsAtTiming(
-        tx,
-        user,
-        [orderItemId],
-        'ON_ORDER_SENT',
-      ),
-    );
+      await prisma.$transaction((tx) =>
+        service.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          [orderItemId],
+          'ON_ORDER_SENT',
+        ),
+      );
 
-    const item = await prisma.orderItem.findFirstOrThrow({
-      where: { id: orderItemId },
-    });
-    expect(item.costSourceSnapshot).toBe('MANUAL');
-    expect(item.unitCostSnapshotCents).toBe(1_200);
-    // As LINHAS continuam congeladas: a baixa precisa saber O QUE consumir,
-    // mesmo sem saber quanto custou.
-    expect(item.recipeSnapshot).not.toBeNull();
-  });
+      const item = await prisma.orderItem.findFirstOrThrow({
+        where: { id: orderItemId },
+      });
+      expect(item.costSourceSnapshot).toBe('MANUAL');
+      expect(item.unitCostSnapshotCents).toBe(1_200);
+      // As LINHAS continuam congeladas: a baixa precisa saber O QUE consumir,
+      // mesmo sem saber quanto custou.
+      expect(item.recipeSnapshot).not.toBeNull();
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
 
 type Scope = { tenantId: string; branchId: string };
 
-async function seedBranch(prisma: PrismaService): Promise<Scope> {
-  const tenantId = randomUUID();
+async function seedBranch(
+  prisma: PrismaService,
+  tenantId: string,
+): Promise<Scope> {
   const branchId = randomUUID();
-  await prisma.tenant.create({
+  await prisma.branch.create({
     data: {
-      id: tenantId,
-      name: 'COGS snapshot tenant',
-      slug: `cogs-snapshot-${randomUUID()}`,
-      branches: {
-        create: {
-          id: branchId,
-          name: 'Principal',
-          slug: `cogs-snapshot-branch-${randomUUID()}`,
-        },
-      },
+      id: branchId,
+      tenantId,
+      name: 'Principal',
+      slug: `cogs-snapshot-branch-${randomUUID()}`,
     },
   });
   return { tenantId, branchId };

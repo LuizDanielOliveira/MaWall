@@ -97,12 +97,16 @@ export class InboxService {
             Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
           );
 
-          const existing = await tx.inboxMessage.findUnique({
+          // O lookup e sempre local ao tenant do envelope. A unicidade global
+          // consumer/eventId continua serializada pelo advisory lock e pelo
+          // indice, mas um caller de B nunca enumera o recibo que ja existe em
+          // A. Nesse caso o INSERT abaixo recebe P2002 e o converte no mesmo
+          // conflito de envelope sem revelar nenhuma linha estrangeira.
+          const existing = await tx.inboxMessage.findFirst({
             where: {
-              consumer_eventId: {
-                consumer: delivery.consumer,
-                eventId: delivery.event.id,
-              },
+              consumer: delivery.consumer,
+              eventId: delivery.event.id,
+              tenantId: delivery.event.tenantId,
             },
             select: {
               id: true,
@@ -362,6 +366,31 @@ function isPrismaForeignKeyViolation(error: unknown): boolean {
   return 'code' in error && (error as { code?: unknown }).code === 'P2003';
 }
 
+function isInboxIdentityUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as {
+    code?: unknown;
+    meta?: {
+      target?: unknown;
+      driverAdapterError?: {
+        cause?: { constraint?: { fields?: unknown } };
+      };
+    };
+  };
+  if (candidate.code !== 'P2002') return false;
+  const target = Array.isArray(candidate.meta?.target)
+    ? candidate.meta.target
+    : candidate.meta?.driverAdapterError?.cause?.constraint?.fields;
+  if (!Array.isArray(target) || target.length !== 2) return false;
+  // adapter-pg 7.8 extrai os nomes do detail do PostgreSQL. Identificadores
+  // camelCase podem chegar quoted (`"eventId"`); normalize apenas essas aspas
+  // de identificador, sem aceitar alvo adicional ou nome aproximado.
+  const fields = target.map((field) =>
+    typeof field === 'string' ? field.replace(/^"(.*)"$/, '$1') : null,
+  );
+  return fields.includes('consumer') && fields.includes('eventId');
+}
+
 async function createInboxReceipt(
   tx: Prisma.TransactionClient,
   delivery: InboxDelivery,
@@ -379,6 +408,12 @@ async function createInboxReceipt(
       select: { id: true },
     });
   } catch (error) {
+    // O target consumer/eventId (validado nos metadados do adapter) e a
+    // identidade global serializada pelo lock. Nao mascara uma P2002 de outra
+    // constraint, como uma colisao do UUID primario gerado pelo banco.
+    if (isInboxIdentityUniqueViolation(error)) {
+      throw new InboxEnvelopeConflictError();
+    }
     // P2003 neste callsite so pode vir das FKs tenant/branch do receipt. Um
     // P2003 do handler nao passa por este catch e permanece retryable.
     if (isPrismaForeignKeyViolation(error)) {

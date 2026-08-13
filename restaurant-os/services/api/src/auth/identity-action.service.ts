@@ -10,6 +10,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { pseudonymousOperationalRef } from '../observability/safe-log';
 import {
   isPrivilegedRoleKey,
   privilegedPasswordIssue,
@@ -137,8 +138,8 @@ export class IdentityActionService {
         entity: 'User',
         entityId: userId,
         metadata: {
-          by: actorEmail,
-          targetEmail: user.email,
+          actorEmailRef: this.identityRef(actorEmail),
+          targetEmailRef: this.identityRef(user.email),
           expiresAt: issue.expiresAt.toISOString(),
         },
       });
@@ -216,7 +217,7 @@ export class IdentityActionService {
         entityId: user.id,
         metadata: {
           expiresAt: issued.expiresAt.toISOString(),
-          requestedIp: requestedIp ?? null,
+          requestedIpRef: requestedIp ? this.identityRef(requestedIp) : null,
         },
       });
       return issued;
@@ -355,6 +356,13 @@ export class IdentityActionService {
       fallback,
     );
     return minutes * 60_000;
+  }
+
+  private identityRef(value: string) {
+    return pseudonymousOperationalRef(
+      value,
+      this.config.get<string>('LOG_PSEUDONYM_KEY'),
+    );
   }
 }
 

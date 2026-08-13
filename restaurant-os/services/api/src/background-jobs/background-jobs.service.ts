@@ -492,7 +492,17 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       startups.push(producer.waitUntilReady());
     }
     await this.withStartupTimeout(Promise.all(startups), 'producer-connect');
-    await this.withStartupTimeout(this.syncSchedulers(), 'scheduler-sync');
+    if (this.ownsSchedulers()) {
+      await this.withStartupTimeout(this.syncSchedulers(), 'scheduler-sync');
+    } else {
+      // O candidate API do canario continua aceitando enqueues HTTP duraveis,
+      // mas nao cria, remove nem assume ownership dos schedulers compartilhados
+      // com a frota N-1. O deployment anterior segue como scheduler owner.
+      this.producerState = 'up';
+      this.logger.log(
+        'Background scheduler ownership desabilitado neste processo',
+      );
+    }
   }
 
   private async startWorker(): Promise<void> {
@@ -2360,7 +2370,14 @@ return 0
   }
 
   private requestSchedulerSync(): void {
-    if (this.closing || !this.producerQueue || this.schedulerSync) return;
+    if (
+      this.closing ||
+      !this.ownsSchedulers() ||
+      !this.producerQueue ||
+      this.schedulerSync
+    ) {
+      return;
+    }
     this.schedulerSync = this.syncSchedulers()
       .catch(() => undefined)
       .finally(() => {
@@ -2369,6 +2386,7 @@ return 0
   }
 
   private async syncSchedulers(): Promise<void> {
+    if (!this.ownsSchedulers()) return;
     const queues = this.availableProducerQueues();
     if (queues.size === 0) return;
 
@@ -2943,7 +2961,11 @@ return 0
       case BackgroundJobName.OutboxRelay:
         return shouldScheduleOutboxRelay(this.config);
       case BackgroundJobName.WebhookDelivery:
-        return this.config.get<string>('WEBHOOKS_ENABLED', 'false') === 'true';
+        return (
+          resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
+            .INTEGRATION_WRITES_ENABLED &&
+          this.config.get<string>('WEBHOOKS_ENABLED', 'false') === 'true'
+        );
       case BackgroundJobName.IntegrationSync:
         return (
           resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
@@ -2969,6 +2991,13 @@ return 0
           'false'
         );
     }
+  }
+
+  private ownsSchedulers(): boolean {
+    return (
+      this.config.get<string>('BACKGROUND_JOB_SCHEDULERS_ENABLED', 'true') ===
+      'true'
+    );
   }
 
   private parseCanonicalTimestamp(value: unknown): number | null {
@@ -3013,7 +3042,7 @@ return 0
       connectTimeout: 2_000,
       maxRetriesPerRequest: kind === 'worker' ? null : 1,
       enableOfflineQueue: kind === 'worker',
-    }) as ConnectionOptions;
+    });
   }
 
   private queuePrefix(): string {

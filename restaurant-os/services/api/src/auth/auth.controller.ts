@@ -9,6 +9,7 @@ import {
   Post,
   Req,
   Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -19,9 +20,11 @@ import type { CookieOptions, Request, Response } from 'express';
 import { randomBytes } from 'node:crypto';
 import { AuthService } from './auth.service';
 import type { JwtPayload } from './auth.types';
+import { requireDirectAccountSession } from './effective-actor';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { PublicRoute } from './decorators/public-route.decorator';
 import { LoginDto } from './dto/login.dto';
+import { StartSupportSessionDto } from './dto/support-session.dto';
 import {
   CompleteAccountActionDto,
   RequestPasswordResetDto,
@@ -38,6 +41,10 @@ import { SuperAdminGuard } from './guards/super-admin.guard';
 import { MfaService } from './mfa.service';
 import { IdentityActionService } from './identity-action.service';
 import { parseDurationMs } from './duration.util';
+import {
+  RateLimitAllowDegraded,
+  RateLimitFailClosed,
+} from '../rate-limit/rate-limit-failure-policy.decorator';
 
 const ACCESS_COOKIE = 'access_token';
 const REFRESH_COOKIE = 'refresh_token';
@@ -51,6 +58,7 @@ const DEFAULT_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
   justification:
     'Rotas de sessao alteram cookies ou consomem tokens de identidade; o receipt de corpo nao reproduz Set-Cookie com seguranca.',
 })
+@RateLimitFailClosed()
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -87,7 +95,7 @@ export class AuthController {
     const configuredSameSite = this.configService.get<
       'lax' | 'strict' | 'none'
     >('AUTH_COOKIE_SAME_SITE');
-    const sameSite = configuredSameSite ?? (isProd ? 'none' : 'lax');
+    const sameSite = configuredSameSite ?? 'lax';
     const partitioned =
       this.configService.get<string>('AUTH_COOKIE_PARTITIONED') === 'true';
 
@@ -157,12 +165,44 @@ export class AuthController {
     });
   }
 
+  private setImpersonationCookies(
+    res: Response,
+    accessToken: string,
+    expiresInSeconds: number,
+    existingCsrfToken?: string,
+  ) {
+    const base = this.cookieBase();
+    const maxAge = expiresInSeconds * 1_000;
+    res.cookie(ACCESS_COOKIE, accessToken, { ...base, path: '/', maxAge });
+    const csrfToken =
+      existingCsrfToken?.trim() || randomBytes(32).toString('base64url');
+    // A sessão support substitui apenas o access. Sobrescrever o CSRF do ator
+    // com o TTL curto deixaria seu refresh utilizável mas impossível de chamar
+    // depois que o cookie support expirasse. Bearer sem cookie recebe um CSRF
+    // de sessão; navegador autenticado preserva exatamente o cookie existente.
+    if (!existingCsrfToken?.trim()) {
+      res.cookie(CSRF_COOKIE, csrfToken, {
+        ...base,
+        httpOnly: false,
+        path: '/',
+      });
+    }
+    return csrfToken;
+  }
+
   private clearAuthCookies(res: Response) {
     const base = this.cookieBase();
     res.clearCookie(ACCESS_COOKIE, { ...base, path: '/' });
     res.clearCookie(REFRESH_COOKIE, { ...base, path: REFRESH_PATH });
     res.clearCookie(PERSISTENCE_COOKIE, { ...base, path: REFRESH_PATH });
     res.clearCookie(CSRF_COOKIE, { ...base, httpOnly: false, path: '/' });
+  }
+
+  private clearSupportCookies(res: Response) {
+    const base = this.cookieBase();
+    res.clearCookie(ACCESS_COOKIE, { ...base, path: '/' });
+    // Preserva refresh, persistência e CSRF do ator. A próxima leitura recebe
+    // 401 pelo access ausente e usa esse par para restaurar a conta de suporte.
   }
 
   @PublicRoute(
@@ -223,8 +263,10 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @RateLimitAllowDegraded()
   @Get('mfa')
   mfaStatus(@CurrentUser() user: JwtPayload) {
+    requireDirectAccountSession(user);
     return this.mfaService.status(user.sub);
   }
 
@@ -241,6 +283,7 @@ export class AuthController {
     @CurrentUser() user: JwtPayload,
     @Body() dto: StartMfaEnrollmentDto,
   ) {
+    requireDirectAccountSession(user);
     return this.mfaService.startEnrollment(user.sub, dto.currentPassword);
   }
 
@@ -258,6 +301,7 @@ export class AuthController {
     @Body() dto: ConfirmMfaEnrollmentDto,
     @Res({ passthrough: true }) res: Response,
   ) {
+    requireDirectAccountSession(user);
     const result = await this.mfaService.confirmEnrollment(user.sub, dto.code);
     this.clearAuthCookies(res);
     return result;
@@ -273,6 +317,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
+    requireDirectAccountSession(user);
     const { accessToken, verifiedAt } = await this.authService.stepUp(
       user,
       dto,
@@ -295,6 +340,7 @@ export class AuthController {
   })
   @Post('mfa/recovery-codes/regenerate')
   regenerateRecoveryCodes(@CurrentUser() user: JwtPayload) {
+    requireDirectAccountSession(user);
     return this.mfaService.regenerateRecoveryCodes(user);
   }
 
@@ -305,21 +351,24 @@ export class AuthController {
     @CurrentUser() user: JwtPayload,
     @Res({ passthrough: true }) res: Response,
   ) {
+    requireDirectAccountSession(user);
     const result = await this.mfaService.disable(user);
     this.clearAuthCookies(res);
     return result;
   }
 
   /**
-   * Super-admin "entra" como um usuario de qualquer cliente.
-   * Substitui a sessao atual pelos cookies do alvo. Sempre auditado.
+   * Super-admin recebe acesso curto como um usuario de qualquer cliente.
+   * Somente o access cookie muda; o refresh continua pertencendo ao ator real,
+   * portanto a sessao do alvo nao e renovavel. Sempre auditado e com step-up.
    */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @UseGuards(JwtAuthGuard, SuperAdminGuard, StepUpGuard)
   @Post('impersonate')
   async impersonate(
-    @Body() body: { userId?: string; reason?: string },
+    @Body() body: StartSupportSessionDto,
     @CurrentUser() actor: JwtPayload,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const release = resolveReleaseCapabilitiesFrom((key) =>
@@ -330,19 +379,26 @@ export class AuthController {
       // merely disabled or unavailable. SUP-01 owns the eventual safe model.
       throw new NotFoundException();
     }
-    const { accessToken, refreshToken, user } =
-      await this.authService.impersonate(
-        String(body?.userId ?? ''),
-        actor,
-        body?.reason,
-      );
-    const csrfToken = this.setAuthCookies(
+    const { accessToken, expiresInSeconds, user, supportSession } =
+      await this.authService.impersonate(body.userId, actor, {
+        reason: body.reason,
+        ticketId: body.ticketId,
+        consentGranted: body.consentGranted,
+        consentReference: body.consentReference,
+      });
+    const csrfToken = this.setImpersonationCookies(
       res,
       accessToken,
-      refreshToken,
-      false,
+      expiresInSeconds,
+      req.cookies?.[CSRF_COOKIE] as string | undefined,
     );
-    return { user, impersonating: true, csrfToken };
+    return {
+      user,
+      supportSession,
+      impersonating: true,
+      expiresInSeconds,
+      csrfToken,
+    };
   }
 
   @PublicRoute(
@@ -356,6 +412,11 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
+    const supportAccess = req.cookies?.[ACCESS_COOKIE] as string | undefined;
+    await this.authService.stopSupportSessionFromAccessToken(
+      supportAccess,
+      'refresh',
+    );
     const current = req.cookies?.[REFRESH_COOKIE] as string | undefined;
     const persistent = req.cookies?.[PERSISTENCE_COOKIE] === '1';
     const { accessToken, refreshToken, user } =
@@ -370,12 +431,46 @@ export class AuthController {
   }
 
   @PublicRoute(
+    'Encerramento idempotente autenticado pelo access token assinado da propria ' +
+      'sessao support. Nao usa refresh nem altera authVersion do cliente.',
+  )
+  @RateLimitAllowDegraded()
+  @Post('support/stop')
+  async stopSupportSession(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const current = req.cookies?.[ACCESS_COOKIE] as string | undefined;
+    const stopped = await this.authService.stopSupportSessionFromAccessToken(
+      current,
+      'explicit_stop',
+    );
+    if (!stopped) {
+      throw new UnauthorizedException('Sessão de suporte inválida.');
+    }
+    this.clearSupportCookies(res);
+    return { success: true, supportSessionStopped: true };
+  }
+
+  @PublicRoute(
     'Encerrar sessao precisa funcionar com token ja expirado ou invalido — caso ' +
       'contrario o usuario fica preso numa sessao que nao consegue derrubar. ' +
       'Opera apenas sobre o refresh apresentado e sempre limpa os cookies.',
   )
+  @RateLimitAllowDegraded()
   @Post('logout')
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const supportAccess = req.cookies?.[ACCESS_COOKIE] as string | undefined;
+    const supportStopped =
+      await this.authService.stopSupportSessionFromAccessToken(
+        supportAccess,
+        'logout',
+      );
+    if (supportStopped) {
+      this.clearSupportCookies(res);
+      return { success: true, supportSessionStopped: true };
+    }
+
     const current = req.cookies?.[REFRESH_COOKIE] as string | undefined;
     await this.authService.logout(current);
     this.clearAuthCookies(res);
@@ -383,8 +478,9 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @RateLimitAllowDegraded()
   @Get('me')
   me(@CurrentUser() user: JwtPayload) {
-    return this.authService.getMe(user.sub);
+    return this.authService.getMe(user);
   }
 }

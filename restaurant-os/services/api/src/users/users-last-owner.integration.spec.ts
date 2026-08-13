@@ -2,15 +2,20 @@ import { randomUUID } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { Prisma, UserStatus } from '@prisma/client';
+import { Client } from 'pg';
 import type { JwtPayload } from '../auth/auth.types';
 import type { AuditLogService } from '../audit/audit.service';
 import type { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
+import { tenantAuthorityLockIdentity } from '../database/tenant-authority-lock';
 import type { RealtimeService } from '../realtime/realtime.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import type { UserAuthorizationService } from './user-authorization.service';
 import { UsersService } from './users.service';
-
-const OWNER_LOCK_PREFIX = 'users:last-active-owner';
 
 jest.setTimeout(20_000);
 
@@ -18,13 +23,20 @@ describe('UsersService last active owner invariant', () => {
   let prismaA: PrismaService;
   let prismaB: PrismaService;
   let prismaControl: PrismaService;
+  let lockObserver: Client;
   let serviceA: UsersService;
-  let serviceB: UsersService;
-  const tenantIds = new Set<string>();
+  let tenantId: string;
+  let disposableDb: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
-    const disposableDb = process.env.TEST_DATABASE_NAME;
+    disposableDb = process.env.TEST_DATABASE_NAME ?? '';
     if (
       !databaseUrl ||
       !disposableDb ||
@@ -34,25 +46,36 @@ describe('UsersService last active owner invariant', () => {
     }
 
     const config = configService(databaseUrl);
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
-    prismaControl = new PrismaService(config);
+    prismaA = harness.createPrisma(config);
+    prismaB = harness.createPrisma(config);
+    prismaControl = harness.createPrisma(config);
     await Promise.all([
       prismaA.onModuleInit(),
       prismaB.onModuleInit(),
       prismaControl.onModuleInit(),
     ]);
+    const pgUrl = new URL(databaseUrl);
+    pgUrl.searchParams.delete('schema');
+    lockObserver = new Client({ connectionString: pgUrl.toString() });
+    await lockObserver.connect();
     serviceA = usersService(prismaA);
-    serviceB = usersService(prismaB);
+  });
+
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prismaControl, {
+      data: {
+        id: tenantId,
+        name: 'Last owner integration tenant',
+        slug: `last-owner-${randomUUID()}`,
+      },
+    });
   });
 
   afterEach(async () => {
-    if (tenantIds.size > 0) {
-      await prismaControl.tenant.deleteMany({
-        where: { id: { in: [...tenantIds] } },
-      });
-      tenantIds.clear();
-    }
+    await tenantFixture.runInTenant(() =>
+      prismaControl.tenant.deleteMany({ where: { id: tenantId } }),
+    );
   });
 
   afterAll(async () => {
@@ -60,140 +83,172 @@ describe('UsersService last active owner invariant', () => {
       prismaA.onModuleDestroy(),
       prismaB.onModuleDestroy(),
       prismaControl.onModuleDestroy(),
+      lockObserver.end(),
     ]);
   });
 
-  it('rejeita desativar o unico owner ativo e preserva seu estado', async () => {
-    const fixture = await seedTenant(prismaControl, 1);
-    tenantIds.add(fixture.tenantId);
+  ti(
+    'rejeita desativar o unico owner ativo e preserva seu estado',
+    async () => {
+      const fixture = await seedTenant(prismaControl, tenantId, 1);
 
-    await expect(
-      serviceA.setStatus(
-        actor(fixture.tenantId, fixture.branchId, fixture.ownerIds[0]),
-        fixture.ownerIds[0],
-        UserStatus.INACTIVE,
-      ),
-    ).rejects.toThrow(lastOwnerMessage());
+      await expect(
+        serviceA.setStatus(
+          actor(fixture.tenantId, fixture.branchId, fixture.ownerIds[0]),
+          fixture.ownerIds[0],
+          UserStatus.INACTIVE,
+        ),
+      ).rejects.toThrow(lastOwnerMessage());
 
-    await expect(
-      prismaControl.user.findUnique({
-        where: { id: fixture.ownerIds[0] },
-        select: { status: true, authVersion: true },
-      }),
-    ).resolves.toEqual({ status: UserStatus.ACTIVE, authVersion: 1 });
-  });
+      await expect(
+        prismaControl.user.findUnique({
+          where: { id: fixture.ownerIds[0] },
+          select: { status: true, authVersion: true },
+        }),
+      ).resolves.toEqual({ status: UserStatus.ACTIVE, authVersion: 1 });
+    },
+  );
 
-  it('rejeita retirar o cargo do unico owner ativo e preserva seus papeis', async () => {
-    const fixture = await seedTenant(prismaControl, 1);
-    tenantIds.add(fixture.tenantId);
+  ti(
+    'rejeita retirar o cargo do unico owner ativo e preserva seus papeis',
+    async () => {
+      const fixture = await seedTenant(prismaControl, tenantId, 1);
 
-    await expect(
-      serviceA.setRoles(
-        actor(fixture.tenantId, fixture.branchId, fixture.ownerIds[0]),
-        fixture.ownerIds[0],
-        { roleIds: [fixture.staffRoleId] },
-      ),
-    ).rejects.toThrow(lastOwnerMessage());
+      await expect(
+        serviceA.setRoles(
+          actor(fixture.tenantId, fixture.branchId, fixture.ownerIds[0]),
+          fixture.ownerIds[0],
+          { roleIds: [fixture.staffRoleId] },
+        ),
+      ).rejects.toThrow(lastOwnerMessage());
 
-    await expect(
-      prismaControl.userRole.findMany({
-        where: { userId: fixture.ownerIds[0] },
-        select: { role: { select: { key: true } } },
-      }),
-    ).resolves.toEqual([{ role: { key: 'owner' } }]);
-  });
+      await expect(
+        prismaControl.userRole.findMany({
+          where: { userId: fixture.ownerIds[0] },
+          select: { role: { select: { key: true } } },
+        }),
+      ).resolves.toEqual([{ role: { key: 'owner' } }]);
+    },
+  );
 
-  it('serializa setStatus e setRoles entre replicas e mantem um owner ativo', async () => {
-    const fixture = await seedTenant(prismaControl, 2);
-    tenantIds.add(fixture.tenantId);
-    const acquired = deferred<void>();
-    const release = deferred<void>();
-    const lockIdentity = `${OWNER_LOCK_PREFIX}:${fixture.tenantId}`;
-    const holder = prismaControl.$transaction(
-      async (tx) => {
-        await tx.$queryRaw(
-          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
+  ti(
+    'serializa setStatus e setRoles entre replicas e mantem um owner ativo',
+    async () => {
+      const fixture = await seedTenant(prismaControl, tenantId, 2);
+      const acquired = deferred<void>();
+      const release = deferred<void>();
+      const lockIdentity = tenantAuthorityLockIdentity(fixture.tenantId);
+      const holder = prismaControl.$transaction(
+        async (tx) => {
+          await tx.$queryRaw(
+            Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
+          );
+          acquired.resolve();
+          await release.promise;
+        },
+        { timeout: 10_000 },
+      );
+      await acquired.promise;
+
+      const outcomesPromise = Promise.allSettled([
+        usersService(prismaA).setStatus(
+          actor(fixture.tenantId, fixture.branchId, fixture.ownerIds[0]),
+          fixture.ownerIds[0],
+          UserStatus.INACTIVE,
+        ),
+        usersService(prismaB).setRoles(
+          actor(fixture.tenantId, fixture.branchId, fixture.ownerIds[1]),
+          fixture.ownerIds[1],
+          { roleIds: [fixture.staffRoleId] },
+        ),
+      ]);
+
+      // Prova no PostgreSQL que AS DUAS replicas chegaram ao lock COMUM de
+      // autoridade e estao realmente bloqueadas atras do holder. Observar so a
+      // chamada local de `$queryRaw` daria verde antes de o servidor conceder
+      // ou enfileirar o lock, escondendo uma serializacao quebrada.
+      let observationError: unknown;
+      let holderError: unknown;
+      let outcomes!: Awaited<typeof outcomesPromise>;
+      try {
+        await waitForAdvisoryWaiters(lockObserver, disposableDb, 2);
+      } catch (error) {
+        observationError = error;
+      } finally {
+        // Mesmo quando a observacao falha, nenhum holder/waiter pode ficar
+        // pendurado no Jest ou sobreviver ate o DROP do banco descartavel.
+        release.resolve();
+        const [holderOutcome, settledOutcomes] = await Promise.all([
+          holder.then(
+            () => ({ status: 'fulfilled' as const }),
+            (reason: unknown) => ({ status: 'rejected' as const, reason }),
+          ),
+          outcomesPromise,
+        ]);
+        outcomes = settledOutcomes;
+        if (holderOutcome.status === 'rejected') {
+          holderError = holderOutcome.reason;
+        }
+      }
+      // O erro primario da prova nao pode ser mascarado por cleanup.
+      if (observationError !== undefined) {
+        if (observationError instanceof Error) throw observationError;
+        throw new Error(
+          'Falha nao-Error ao observar waiters do advisory lock',
+          {
+            cause: observationError,
+          },
         );
-        acquired.resolve();
-        await release.promise;
-      },
-      { timeout: 10_000 },
-    );
-    await acquired.promise;
+      }
+      if (holderError !== undefined) {
+        if (holderError instanceof Error) throw holderError;
+        throw new Error('Falha nao-Error no holder do advisory lock', {
+          cause: holderError,
+        });
+      }
 
-    const outcomesPromise = Promise.allSettled([
-      serviceA.setStatus(
-        actor(fixture.tenantId, fixture.branchId, fixture.ownerIds[0]),
-        fixture.ownerIds[0],
-        UserStatus.INACTIVE,
-      ),
-      serviceB.setRoles(
-        actor(fixture.tenantId, fixture.branchId, fixture.ownerIds[1]),
-        fixture.ownerIds[1],
-        { roleIds: [fixture.staffRoleId] },
-      ),
-    ]);
+      expect(
+        outcomes.filter(({ status }) => status === 'fulfilled'),
+      ).toHaveLength(1);
+      const [rejected] = outcomes.filter(
+        (result): result is PromiseRejectedResult =>
+          result.status === 'rejected',
+      );
+      expect(rejected?.reason).toBeInstanceOf(BadRequestException);
+      expect((rejected?.reason as Error).message).toBe(lastOwnerMessage());
 
-    let waitError: unknown;
-    try {
-      await waitForAdvisoryWaiters(prismaControl, 2);
-    } catch (error) {
-      waitError = error;
-    } finally {
-      release.resolve();
-      await holder;
-    }
-
-    const outcomes = await outcomesPromise;
-    if (waitError) {
-      throw waitError instanceof Error
-        ? waitError
-        : new Error('Falha ao observar os waiters do advisory lock.');
-    }
-    expect(
-      outcomes.filter(({ status }) => status === 'fulfilled'),
-    ).toHaveLength(1);
-    const [rejected] = outcomes.filter(
-      (result): result is PromiseRejectedResult => result.status === 'rejected',
-    );
-    expect(rejected?.reason).toBeInstanceOf(BadRequestException);
-    expect((rejected?.reason as Error).message).toBe(lastOwnerMessage());
-
-    await expect(
-      activeOwnerCount(prismaControl, fixture.tenantId),
-    ).resolves.toBe(1);
-    const users = await prismaControl.user.findMany({
-      where: { id: { in: fixture.ownerIds } },
-      orderBy: { id: 'asc' },
-      select: {
-        id: true,
-        status: true,
-        roles: { select: { role: { select: { key: true } } } },
-      },
-    });
-    const destructiveChanges = users.filter(
-      (user) =>
-        user.status !== UserStatus.ACTIVE ||
-        !user.roles.some(({ role }) => role.key === 'owner'),
-    );
-    expect(destructiveChanges).toHaveLength(1);
-  });
+      await expect(
+        activeOwnerCount(prismaControl, fixture.tenantId),
+      ).resolves.toBe(1);
+      const users = await prismaControl.user.findMany({
+        where: { id: { in: fixture.ownerIds } },
+        orderBy: { id: 'asc' },
+        select: {
+          id: true,
+          status: true,
+          roles: { select: { role: { select: { key: true } } } },
+        },
+      });
+      const destructiveChanges = users.filter(
+        (user) =>
+          user.status !== UserStatus.ACTIVE ||
+          !user.roles.some(({ role }) => role.key === 'owner'),
+      );
+      expect(destructiveChanges).toHaveLength(1);
+    },
+  );
 });
 
-async function seedTenant(prisma: PrismaService, ownerCount: number) {
-  const tenantId = randomUUID();
+async function seedTenant(
+  prisma: PrismaService,
+  tenantId: string,
+  ownerCount: number,
+) {
   const branchId = randomUUID();
   const ownerRoleId = randomUUID();
   const staffRoleId = randomUUID();
   const ownerIds = Array.from({ length: ownerCount }, () => randomUUID());
 
-  await prisma.tenant.create({
-    data: {
-      id: tenantId,
-      name: 'Last owner integration tenant',
-      slug: `last-owner-${randomUUID()}`,
-    },
-  });
   await prisma.branch.create({
     data: {
       id: branchId,
@@ -280,22 +335,28 @@ function activeOwnerCount(prisma: PrismaService, tenantId: string) {
   });
 }
 
-async function waitForAdvisoryWaiters(prisma: PrismaService, expected: number) {
-  for (let attempt = 0; attempt < 150; attempt += 1) {
-    const [row] = await prisma.$queryRaw<Array<{ waiters: number }>>`
-      SELECT COUNT(*)::int AS "waiters"
-      FROM pg_locks
-      WHERE locktype = 'advisory'
-        AND database = (
-          SELECT oid FROM pg_database WHERE datname = current_database()
-        )
-        AND granted = false
-    `;
+async function waitForAdvisoryWaiters(
+  client: Client,
+  databaseName: string,
+  expected: number,
+) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const result = await client.query<{ waiters: number }>(
+      `SELECT COUNT(*)::int AS "waiters"
+       FROM pg_locks
+       WHERE locktype = 'advisory'
+         AND database = (
+           SELECT oid FROM pg_database WHERE datname = $1
+         )
+         AND granted = false`,
+      [databaseName],
+    );
+    const [row] = result.rows;
     if ((row?.waiters ?? 0) >= expected) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   throw new Error(
-    `Expected ${expected} transactions waiting on the tenant owner lock`,
+    `${expected} replicas did not wait on the advisory owner lock`,
   );
 }
 

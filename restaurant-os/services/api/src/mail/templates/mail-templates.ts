@@ -1,3 +1,9 @@
+import {
+  formatDateTime,
+  formatMoney,
+  type Regionalization,
+} from '@restaurant-os/money-core';
+
 /**
  * MAIL-001 — templates transacionais tipados e VERSIONADOS.
  *
@@ -11,7 +17,15 @@
  *   passa por sanitizacao de header (CR/LF) contra header injection.
  * - `version` acompanha cada template e e persistida no journal de envio:
  *   mudar o texto exige subir a versao, e o historico fica auditavel.
+ * - MONEY-01: locale e timeZone vem da REGIONALIZACAO resolvida pelo chamador
+ *   (branch-regionalization), nunca de constante hardcoded; dinheiro passa
+ *   pelo formatMoney canonico de money-core (inteiro em cents, sem divisao
+ *   float). A moeda da fatura continua colada ao valor (BillingInvoiceMailData
+ *   .currency), porque moeda e propriedade do montante, nao do leitor.
  */
+
+/** Regionalizacao minima que o render precisa; a moeda viaja com o valor. */
+export type MailRegionalization = Pick<Regionalization, 'locale' | 'timeZone'>;
 
 export type MailTemplateKey =
   | 'owner-invite'
@@ -97,19 +111,27 @@ function headerSafe(value: string): string {
   return cleaned.replace(/\s+/g, ' ').trim();
 }
 
-function formatDateTime(value: Date): string {
-  return new Intl.DateTimeFormat('pt-BR', {
+/** Data/hora no locale e fuso DA FILIAL/TENANT, resolvidos pelo chamador. */
+function formatMailDateTime(
+  value: Date,
+  regionalization: MailRegionalization,
+): string {
+  return formatDateTime(value, regionalization, {
     dateStyle: 'short',
     timeStyle: 'short',
-    timeZone: 'America/Sao_Paulo',
-  }).format(value);
+  });
 }
 
-function formatMoney(cents: number, currency: string): string {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency,
-  }).format(cents / 100);
+/**
+ * Dinheiro pelo helper canonico: cents inteiros, sem `cents / 100` de float.
+ * A moeda vem junto com o valor (fatura); o locale vem da regionalizacao.
+ */
+function formatMailMoney(
+  cents: number,
+  currency: string,
+  regionalization: MailRegionalization,
+): string {
+  return formatMoney(cents, { locale: regionalization.locale, currency });
 }
 
 /**
@@ -127,10 +149,13 @@ function htmlLayout(title: string, bodyHtml: string): string {
   ].join('');
 }
 
-function renderOwnerInvite(data: OwnerInviteMailData): RenderedMail {
+function renderOwnerInvite(
+  data: OwnerInviteMailData,
+  regionalization: MailRegionalization,
+): RenderedMail {
   const tenantName = headerSafe(data.tenantName);
   const recipientName = headerSafe(data.recipientName);
-  const expiresAt = formatDateTime(data.expiresAt);
+  const expiresAt = formatMailDateTime(data.expiresAt, regionalization);
   const subject = `Convite para administrar ${tenantName} no Restaurant OS`;
   const text = [
     `Ola, ${recipientName}.`,
@@ -162,9 +187,12 @@ function renderOwnerInvite(data: OwnerInviteMailData): RenderedMail {
   };
 }
 
-function renderPasswordRecovery(data: PasswordRecoveryMailData): RenderedMail {
+function renderPasswordRecovery(
+  data: PasswordRecoveryMailData,
+  regionalization: MailRegionalization,
+): RenderedMail {
   const recipientName = headerSafe(data.recipientName);
-  const expiresAt = formatDateTime(data.expiresAt);
+  const expiresAt = formatMailDateTime(data.expiresAt, regionalization);
   const subject = 'Recuperacao de senha do Restaurant OS';
   const text = [
     `Ola, ${recipientName}.`,
@@ -196,11 +224,18 @@ function renderPasswordRecovery(data: PasswordRecoveryMailData): RenderedMail {
   };
 }
 
-function renderBillingInvoice(data: BillingInvoiceMailData): RenderedMail {
+function renderBillingInvoice(
+  data: BillingInvoiceMailData,
+  regionalization: MailRegionalization,
+): RenderedMail {
   const tenantName = headerSafe(data.tenantName);
   const invoiceNumber = headerSafe(data.invoiceNumber);
-  const amount = formatMoney(data.amountDueCents, data.currency);
-  const dueDate = formatDateTime(data.dueDate);
+  const amount = formatMailMoney(
+    data.amountDueCents,
+    data.currency,
+    regionalization,
+  );
+  const dueDate = formatMailDateTime(data.dueDate, regionalization);
   const subject = `Fatura ${invoiceNumber} de ${tenantName} — vencimento ${headerSafe(dueDate)}`;
   const textLines = [
     `Fatura ${invoiceNumber} — ${tenantName}`,
@@ -250,12 +285,15 @@ const SEVERITY_LABELS: Record<OperationalAlertSeverity, string> = {
   CRITICAL: 'Critico',
 };
 
-function renderOperationalAlert(data: OperationalAlertMailData): RenderedMail {
+function renderOperationalAlert(
+  data: OperationalAlertMailData,
+  regionalization: MailRegionalization,
+): RenderedMail {
   const tenantName = headerSafe(data.tenantName);
   const branchName = headerSafe(data.branchName);
   const alertTitle = headerSafe(data.alertTitle);
   const severity = SEVERITY_LABELS[data.severity];
-  const occurredAt = formatDateTime(data.occurredAt);
+  const occurredAt = formatMailDateTime(data.occurredAt, regionalization);
   const subject = `[${severity}] ${alertTitle} — ${branchName}`;
   const text = [
     `Alerta operacional — ${tenantName} / ${branchName}`,
@@ -286,15 +324,18 @@ function renderOperationalAlert(data: OperationalAlertMailData): RenderedMail {
   };
 }
 
-export function renderMailTemplate(request: MailRenderRequest): RenderedMail {
+export function renderMailTemplate(
+  request: MailRenderRequest,
+  regionalization: MailRegionalization,
+): RenderedMail {
   switch (request.template) {
     case 'owner-invite':
-      return renderOwnerInvite(request.data);
+      return renderOwnerInvite(request.data, regionalization);
     case 'password-recovery':
-      return renderPasswordRecovery(request.data);
+      return renderPasswordRecovery(request.data, regionalization);
     case 'billing-invoice':
-      return renderBillingInvoice(request.data);
+      return renderBillingInvoice(request.data, regionalization);
     case 'operational-alert':
-      return renderOperationalAlert(request.data);
+      return renderOperationalAlert(request.data, regionalization);
   }
 }

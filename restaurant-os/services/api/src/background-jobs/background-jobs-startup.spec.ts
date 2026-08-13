@@ -87,9 +87,12 @@ describe('BackgroundJobsService startup fail-closed', () => {
     const internals = service as unknown as {
       startProducer(): Promise<void>;
     };
+    const redisError = new URL('redis://redis.internal');
+    redisError.username = 'user';
+    redisError.password = 'secret';
     internals.startProducer = jest
       .fn<Promise<void>, []>()
-      .mockRejectedValue(new Error('redis://user:secret@redis.internal'));
+      .mockRejectedValue(new Error(redisError.toString()));
 
     await expect(service.onModuleInit()).rejects.toThrow(
       'BACKGROUND_JOBS_STARTUP_FAILED',

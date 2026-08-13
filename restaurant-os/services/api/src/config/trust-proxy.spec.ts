@@ -19,6 +19,30 @@ const SINGLE_HOP = CLIENT_IP;
 /** Dois proxies encadeados: o cliente fica a DOIS saltos do servidor. */
 const TWO_HOPS = `${CLIENT_IP}, 70.41.3.18`;
 
+type ProbeBody = {
+  ip: string;
+  ips: string[];
+};
+
+function probeBody(response: { body: unknown }): ProbeBody {
+  const body = response.body;
+  if (!body || typeof body !== 'object') {
+    throw new TypeError('Probe response must be an object.');
+  }
+  const record = body as Record<string, unknown>;
+  const ips: unknown[] | null = Array.isArray(record.ips)
+    ? (record.ips as unknown[])
+    : null;
+  if (
+    typeof record.ip !== 'string' ||
+    !ips ||
+    !ips.every((ip) => typeof ip === 'string')
+  ) {
+    throw new TypeError('Probe response must contain a valid ip and ips.');
+  }
+  return { ip: record.ip, ips };
+}
+
 function appWith(trustProxy: string | null) {
   const app = express();
   if (trustProxy !== null) {
@@ -36,22 +60,31 @@ describe('trust proxy', () => {
       .get('/probe')
       .set('X-Forwarded-For', SINGLE_HOP);
 
-    expect(response.body.ip).toBe(CLIENT_IP);
+    expect(probeBody(response).ip).toBe(CLIENT_IP);
+  });
+
+  it('proves a direct client can forge req.ip when a numeric hop is trusted', async () => {
+    const forged = '198.51.100.77';
+    const response = await request(appWith('1'))
+      .get('/probe')
+      .set('X-Forwarded-For', forged);
+
+    expect(probeBody(response).ip).toBe(forged);
   });
 
   it('needs the hop count to match the chain length', async () => {
-    // O valor de TRUST_PROXY e o numero de saltos CONFIAVEIS a partir do
-    // servidor. Com dois proxies, `1` ainda entrega o proxy intermediario —
-    // por isso o .env.example manda casar o numero com a topologia real.
+    // Hop count permanece util somente em dev/test. Com dois proxies, `1`
+    // ainda entrega o proxy intermediario; producao recusa essa forma porque
+    // caminhos publicos de comprimentos diferentes tornam o cliente forjavel.
     const short = await request(appWith('1'))
       .get('/probe')
       .set('X-Forwarded-For', TWO_HOPS);
-    expect(short.body.ip).toBe('70.41.3.18');
+    expect(probeBody(short).ip).toBe('70.41.3.18');
 
     const exact = await request(appWith('2'))
       .get('/probe')
       .set('X-Forwarded-For', TWO_HOPS);
-    expect(exact.body.ip).toBe(CLIENT_IP);
+    expect(probeBody(exact).ip).toBe(CLIENT_IP);
   });
 
   it('reports the proxy — not the client — when TRUST_PROXY is absent', async () => {
@@ -61,8 +94,8 @@ describe('trust proxy', () => {
 
     // Este e o estado que o preflight agora impede. O IP do cliente esta no
     // cabecalho e e ignorado; todos os clientes colapsam num tracker so.
-    expect(response.body.ip).not.toBe(CLIENT_IP);
-    expect(response.body.ips).toEqual([]);
+    expect(probeBody(response).ip).not.toBe(CLIENT_IP);
+    expect(probeBody(response).ips).toEqual([]);
   });
 
   it('treats an explicit false the same as absent', async () => {
@@ -70,23 +103,39 @@ describe('trust proxy', () => {
       .get('/probe')
       .set('X-Forwarded-For', SINGLE_HOP);
 
-    expect(response.body.ip).not.toBe(CLIENT_IP);
+    expect(probeBody(response).ip).not.toBe(CLIENT_IP);
+  });
+
+  it('ignores a forged X-Forwarded-For chain from an untrusted peer', async () => {
+    const response = await request(appWith('10.0.0.0/8'))
+      .get('/probe')
+      .set('X-Forwarded-For', `${CLIENT_IP}, 10.10.10.10`);
+
+    // O socket do supertest e loopback, fora do CIDR permitido. O Express nao
+    // pode atravessar o primeiro peer nao confiavel e escolher o valor forjado.
+    expect(probeBody(response).ip).not.toBe(CLIENT_IP);
+    expect(probeBody(response).ips).toEqual([]);
   });
 
   describe('parseTrustProxy', () => {
     it('maps the documented forms', () => {
       expect(parseTrustProxy('')).toBe(false);
       expect(parseTrustProxy('false')).toBe(false);
-      expect(parseTrustProxy('true')).toBe(1);
       expect(parseTrustProxy('1')).toBe(1);
       expect(parseTrustProxy('2')).toBe(2);
-      // Formas de allowlist seguem como string para o Express interpretar.
-      expect(parseTrustProxy('loopback')).toBe('loopback');
-      expect(parseTrustProxy('10.0.0.0/8')).toBe('10.0.0.0/8');
+      expect(parseTrustProxy('10.0.0.0/8')).toEqual(['10.0.0.0/8']);
     });
 
-    it('never yields a negative hop count', () => {
-      expect(parseTrustProxy('-1')).toBe('-1');
+    it('rejects numeric hop counts at the production parser boundary', () => {
+      expect(() => parseTrustProxy('1', { allowHopCount: false })).toThrow(
+        'TRUST_PROXY_INVALID',
+      );
+    });
+
+    it('fails closed on broad or invalid values', () => {
+      for (const value of ['true', '0', '-1', 'loopback', '*']) {
+        expect(() => parseTrustProxy(value)).toThrow('TRUST_PROXY_INVALID');
+      }
     });
   });
 });

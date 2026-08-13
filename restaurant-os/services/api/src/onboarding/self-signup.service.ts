@@ -309,8 +309,22 @@ export class SelfSignupService {
       // journal nenhum (segredo de uso unico).
       const mailOutcome = await this.tenantContext.runWithTenant(
         provisioned.id,
-        () =>
-          this.mail.send({
+        async () => {
+          // MONEY-01: o vencimento do convite e formatado no locale/fuso da
+          // primeira filial do tenant recem-provisionado (o provision cria a
+          // filial no mesmo run). Filial ausente e violacao de invariante e
+          // falha fechado — nunca um default de processo.
+          const mainBranch = await this.prisma.branch.findFirst({
+            where: { tenantId: provisioned.id },
+            orderBy: { createdAt: 'asc' },
+            select: { locale: true, timezone: true },
+          });
+          if (!mainBranch) {
+            throw new ConflictException(
+              'PROVISION_BRANCH_MISSING: tenant provisionado sem filial.',
+            );
+          }
+          return this.mail.send({
             tenantId: provisioned.id,
             recipient: row.email,
             referenceId: `self-signup:${row.clientRequestId}:${activation.expiresAt.getTime()}`,
@@ -321,7 +335,12 @@ export class SelfSignupService {
               actionUrl: activation.actionUrl,
               expiresAt: activation.expiresAt,
             },
-          }),
+            regionalization: {
+              locale: mainBranch.locale,
+              timeZone: mainBranch.timezone,
+            },
+          });
+        },
       );
       entries.push(
         journalEntry('verification_mail.recorded', {

@@ -4,9 +4,15 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import { DatabaseModule } from '../database/database.module';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { ProjectionsModule } from '../projections/projections.module';
 import { ProjectionRunner } from '../projections/projection.runner';
 import { ProjectionScheduler } from '../projections/projection.scheduler';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { ORDER_AGGREGATE_TYPE, OrderEventType } from './order-events';
 import { OrderStateProjection } from './order-state.projection';
 import { OrderItemStateProjection } from './order-item-state.projection';
@@ -29,6 +35,12 @@ describe('OrderStateProjection (rebuild DoD)', () => {
   const orderId = `es-test-order-${randomUUID()}`;
   const tableSessionId = `es-test-session-${randomUUID()}`;
   const items = [randomUUID(), randomUUID(), randomUUID()];
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     // Desliga o worker de projeções: o teste dirige catch-up/rebuild manualmente.
@@ -41,7 +53,10 @@ describe('OrderStateProjection (rebuild DoD)', () => {
         ProjectionsModule,
       ],
       providers: [OrderStateProjection, OrderItemStateProjection],
-    }).compile();
+    })
+      .overrideProvider(TenantContextService)
+      .useValue(fixture.tenantContext)
+      .compile();
 
     await moduleRef.init();
     prisma = moduleRef.get(PrismaService);
@@ -49,23 +64,25 @@ describe('OrderStateProjection (rebuild DoD)', () => {
     projection = moduleRef.get(OrderStateProjection);
     itemProjection = moduleRef.get(OrderItemStateProjection);
 
-    await prisma.tenant.create({
+    await fixture.createTenant(prisma, {
       data: {
         id: tenantId,
         name: 'Order projection test tenant',
         slug: tenantId,
       },
     });
-    await seedOrderStream();
+    await tenantFixture.runInTenant(seedOrderStream);
   });
 
   afterAll(async () => {
-    await prisma.orderItemStateView.deleteMany({ where: { orderId } });
-    await prisma.orderStateView.deleteMany({ where: { orderId } });
-    await prisma.eventStoreEntry.deleteMany({
-      where: { aggregateType: ORDER_AGGREGATE_TYPE, aggregateId: orderId },
+    await tenantFixture.runInTenant(async () => {
+      await prisma.orderItemStateView.deleteMany({ where: { orderId } });
+      await prisma.orderStateView.deleteMany({ where: { orderId } });
+      await prisma.eventStoreEntry.deleteMany({
+        where: { aggregateType: ORDER_AGGREGATE_TYPE, aggregateId: orderId },
+      });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
     });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
     await moduleRef.close();
   });
 
@@ -205,7 +222,7 @@ describe('OrderStateProjection (rebuild DoD)', () => {
     };
   }
 
-  it('catch-up incremental reconstrói o estado esperado', async () => {
+  ti('catch-up incremental reconstrói o estado esperado', async () => {
     await runner.catchUp(projection);
     const row = await prisma.orderStateView.findUnique({ where: { orderId } });
 
@@ -218,26 +235,34 @@ describe('OrderStateProjection (rebuild DoD)', () => {
     expect(row!.sentAt).not.toBeNull();
   });
 
-  it('serializa catch-ups concorrentes antes de aplicar incrementos', async () => {
-    await prisma.$transaction(async (tx) => {
-      await projection.reset(tx);
-      await tx.projectionCheckpoint.upsert({
-        where: { name: projection.name },
-        create: { name: projection.name, lastGlobalSeq: 0n },
-        update: { lastGlobalSeq: 0n },
+  ti(
+    'serializa catch-ups concorrentes antes de aplicar incrementos',
+    async () => {
+      await prisma.$transaction(async (tx) => {
+        await projection.reset(tx);
+        await tx.projectionCheckpoint.upsert({
+          where: { name: projection.name },
+          create: { name: projection.name, lastGlobalSeq: 0n },
+          update: { lastGlobalSeq: 0n },
+        });
       });
-    });
-    await Promise.all([runner.catchUp(projection), runner.catchUp(projection)]);
-    const row = await prisma.orderStateView.findUnique({ where: { orderId } });
+      await Promise.all([
+        runner.catchUp(projection),
+        runner.catchUp(projection),
+      ]);
+      const row = await prisma.orderStateView.findUnique({
+        where: { orderId },
+      });
 
-    expect(meaningful(row)).toMatchObject({
-      status: 'DELIVERED',
-      itemCount: 2,
-      cancelledItems: 1,
-    });
-  });
+      expect(meaningful(row)).toMatchObject({
+        status: 'DELIVERED',
+        itemCount: 2,
+        cancelledItems: 1,
+      });
+    },
+  );
 
-  it('rebuild (drop + replay) produz estado idêntico ao catch-up', async () => {
+  ti('rebuild (drop + replay) produz estado idêntico ao catch-up', async () => {
     await runner.catchUp(projection);
     const incremental = meaningful(
       await prisma.orderStateView.findUnique({ where: { orderId } }),
@@ -251,20 +276,23 @@ describe('OrderStateProjection (rebuild DoD)', () => {
     expect(rebuilt).toEqual(incremental);
   });
 
-  it('projeção item-level reconstrói status por item e é idêntica no rebuild', async () => {
-    await runner.catchUp(itemProjection);
-    const incremental = await itemStatuses();
+  ti(
+    'projeção item-level reconstrói status por item e é idêntica no rebuild',
+    async () => {
+      await runner.catchUp(itemProjection);
+      const incremental = await itemStatuses();
 
-    await runner.rebuild(itemProjection);
-    const rebuilt = await itemStatuses();
+      await runner.rebuild(itemProjection);
+      const rebuilt = await itemStatuses();
 
-    expect(incremental).toEqual({
-      [items[0]]: 'DELIVERED',
-      [items[1]]: 'CANCELLED',
-      [items[2]]: 'DELIVERED',
-    });
-    expect(rebuilt).toEqual(incremental);
-  });
+      expect(incremental).toEqual({
+        [items[0]]: 'DELIVERED',
+        [items[1]]: 'CANCELLED',
+        [items[2]]: 'DELIVERED',
+      });
+      expect(rebuilt).toEqual(incremental);
+    },
+  );
 
   async function itemStatuses(): Promise<Record<string, string>> {
     const rows = await prisma.orderItemStateView.findMany({
@@ -274,21 +302,24 @@ describe('OrderStateProjection (rebuild DoD)', () => {
     return Object.fromEntries(rows.map((r) => [r.orderItemId, r.status]));
   }
 
-  it('scheduler dirige o read model via registry (auto-registro + tick + rebuild por nome)', async () => {
-    const scheduler = moduleRef.get(ProjectionScheduler);
+  ti(
+    'scheduler dirige o read model via registry (auto-registro + tick + rebuild por nome)',
+    async () => {
+      const scheduler = moduleRef.get(ProjectionScheduler);
 
-    // onModuleInit da projeção registrou-se sozinha → tick faz catch-up dela.
-    await scheduler.tick();
-    const afterTick = meaningful(
-      await prisma.orderStateView.findUnique({ where: { orderId } }),
-    );
-    expect(afterTick).toMatchObject({ status: 'DELIVERED', itemCount: 2 });
+      // onModuleInit da projeção registrou-se sozinha → tick faz catch-up dela.
+      await scheduler.tick();
+      const afterTick = meaningful(
+        await prisma.orderStateView.findUnique({ where: { orderId } }),
+      );
+      expect(afterTick).toMatchObject({ status: 'DELIVERED', itemCount: 2 });
 
-    // Comando operacional rebuild(name) reproduz o mesmo estado.
-    await scheduler.rebuild('order_state');
-    const afterRebuild = meaningful(
-      await prisma.orderStateView.findUnique({ where: { orderId } }),
-    );
-    expect(afterRebuild).toEqual(afterTick);
-  });
+      // Comando operacional rebuild(name) reproduz o mesmo estado.
+      await scheduler.rebuild('order_state');
+      const afterRebuild = meaningful(
+        await prisma.orderStateView.findUnique({ where: { orderId } }),
+      );
+      expect(afterRebuild).toEqual(afterTick);
+    },
+  );
 });

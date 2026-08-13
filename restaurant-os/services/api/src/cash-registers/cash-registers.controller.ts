@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Query,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
@@ -32,6 +33,7 @@ import { CreateCashMovementDto } from './dto/create-cash-movement.dto';
 import { IgnorePaymentsDto } from './dto/ignore-payments.dto';
 import { LinkPaymentsDto } from './dto/link-payments.dto';
 import { OpenCashRegisterDto } from './dto/open-cash-register.dto';
+import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
 
 const CASH_IDEMPOTENCY = {
   open: { scope: 'cash-register.open' },
@@ -57,6 +59,7 @@ export class CashRegistersController {
     private readonly cashRegistersService: CashRegistersService,
     private readonly cashWalletService: CashWalletService,
     @Optional() private readonly idempotency?: IdempotencyService,
+    @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
   ) {}
 
   @RequirePermissions('cash_register.view')
@@ -119,10 +122,11 @@ export class CashRegistersController {
    */
   @RequirePermissions('cash_register.withdraw')
   @Post('wallet/withdraw')
-  withdrawWallet(
+  async withdrawWallet(
     @CurrentUser() user: JwtPayload,
     @Body() dto: WithdrawWalletDto,
   ) {
+    await this.requireFinancialPolicy().require(user, 'cash.wallet.withdraw');
     return this.cashWalletService.withdraw(user, dto.entryIds, dto.note);
   }
 
@@ -214,7 +218,13 @@ export class CashRegistersController {
       request: { cashRegisterId: id, ...dto },
       resourceType: 'CashRegister',
       resourceId: id,
-      handler: () => this.cashRegistersService.createMovement(user, id, dto),
+      handler: async () => {
+        const policy = this.requireFinancialPolicy();
+        if (policy.requiresCashMovement(dto.type)) {
+          await policy.require(user, 'cash.movement.withdraw');
+        }
+        return this.cashRegistersService.createMovement(user, id, dto);
+      },
     });
   }
 
@@ -251,7 +261,21 @@ export class CashRegistersController {
       request: { cashRegisterId: id },
       resourceType: 'CashRegister',
       resourceId: id,
-      handler: () => this.cashRegistersService.reopen(user, id),
+      handler: async () => {
+        await this.requireFinancialPolicy().require(
+          user,
+          'cash-register.reopen',
+        );
+        return this.cashRegistersService.reopen(user, id);
+      },
+    });
+  }
+
+  private requireFinancialPolicy(): FinancialStepUpPolicy {
+    if (this.financialStepUp) return this.financialStepUp;
+    throw new ServiceUnavailableException({
+      code: 'FINANCIAL_STEP_UP_POLICY_UNAVAILABLE',
+      message: 'Politica de seguranca financeira indisponivel.',
     });
   }
 }

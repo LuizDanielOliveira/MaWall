@@ -41,6 +41,29 @@ describe('StepUpGuard', () => {
     expect(isEnabled).not.toHaveBeenCalled();
   });
 
+  it('rejects even a recent proof carried by an impersonated session', async () => {
+    const { guard, isEnabled } = montar(true);
+
+    await expect(
+      guard.canActivate(
+        context(
+          {
+            sub: 'target-1',
+            act: { sub: 'support-1' },
+            amr: ['pwd', 'mfa'],
+            mfaVerifiedAt: agora(),
+          },
+          { id: 'target-1' },
+        ),
+      ),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'IMPERSONATION_ACCOUNT_SECURITY_FORBIDDEN',
+      }),
+    });
+    expect(isEnabled).not.toHaveBeenCalled();
+  });
+
   it('rejects missing and expired proofs with a machine-readable response', async () => {
     const { guard } = montar(true);
 

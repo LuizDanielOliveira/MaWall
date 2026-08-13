@@ -9,6 +9,7 @@ import {
   MIN_OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS,
   outboxDatabaseTiming,
 } from './outbox-database-timeout';
+import { parseTenantGuardCanaryConfig } from '../database/tenant-guard.policy';
 
 const optionalMfaEncryptionKey = z.preprocess(
   (value) => (value === '' ? undefined : value),
@@ -36,6 +37,14 @@ const optionalHexKey = z.preprocess(
   z
     .string()
     .regex(/^[a-fA-F0-9]{64}$/)
+    .optional(),
+);
+
+const tokenKeyVersion = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9._-]{0,31}$/)
     .optional(),
 );
 
@@ -129,6 +138,12 @@ export const envSchema = z
     IFOOD_ENABLED: z.enum(['true', 'false']).optional(),
     INTEGRATION_WRITES_ENABLED: z.enum(['true', 'false']).optional(),
     IMPERSONATION_ENABLED: z.enum(['true', 'false']).optional(),
+    IMPERSONATION_ACCESS_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(60)
+      .max(900)
+      .default(300),
     SELF_SERVICE_ONBOARDING: z.enum(['true', 'false']).optional(),
     DELIVERY_ENABLED: z.enum(['true', 'false']).optional(),
     PUBLIC_COUPON: z.enum(['true', 'false']).optional(),
@@ -146,9 +161,10 @@ export const envSchema = z
       .min(1)
       .max(1440)
       .default(15),
-    // S1 fase 2 — guard runtime de isolamento de tenant no Prisma.
-    // Ausente: 'enforce' em dev/test, 'log' em produção (rollout seguro).
-    TENANT_GUARD_MODE: z.enum(['off', 'log', 'enforce']).optional(),
+    // Guard runtime de isolamento de tenant no Prisma. Em produção o
+    // preflight exige `canary` (API candidate) ou `enforce` (frota inteira).
+    TENANT_GUARD_MODE: z.enum(['off', 'log', 'canary', 'enforce']).optional(),
+    TENANT_GUARD_CANARY_SCOPES: z.string().max(8_192).optional(),
     // ENTREGA DE ALERTA fora da tela (Web Push). As tres sao opcionais e o canal
     // fica DESLIGADO sem elas — de propósito: um servidor sem chave nao deve
     // fingir que avisa. Gere o par com `pnpm --filter api gerar:chaves-vapid`;
@@ -160,6 +176,13 @@ export const envSchema = z
     VAPID_PRIVATE_KEY: z.string().min(40).optional(),
     VAPID_SUBJECT: z.string().min(5).optional(),
     DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(10),
+    /** Limite contratado/operacional usado para alertar 80% e 90%. */
+    DATABASE_STORAGE_LIMIT_BYTES: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(Number.MAX_SAFE_INTEGER)
+      .optional(),
     // Teto por statement na conexão. 0 desliga (padrão do PostgreSQL), o que
     // deixa uma query patológica segurar um slot do pool indefinidamente —
     // inclusive o slot que /health/ready usa. Jobs longos elevam por transação.
@@ -186,6 +209,7 @@ export const envSchema = z
     // obrigatórios quando a capacidade é habilitada, evitando crash de deploy
     // em ambientes que ainda não a promovem.
     PARTNER_API_ENABLED: z.enum(['true', 'false']).default('false'),
+    PARTNER_API_DOCS_ENABLED: z.enum(['true', 'false']).default('false'),
     PARTNER_API_KEY_PEPPER: optionalLongSecret,
     PARTNER_CURSOR_SECRET: optionalLongSecret,
     PARTNER_API_MAX_PAGE_SIZE: z.coerce
@@ -217,21 +241,18 @@ export const envSchema = z
      */
     IFOOD_WEBHOOK_ENABLED: z.enum(['true', 'false']).default('false'),
     /**
-     * Quanto tempo a rota do iFood espera a INGESTAO antes de devolver 202.
+     * Quanto tempo a rota do iFood espera a INGESTAO duravel.
      *
      * Existe porque o 202 e um acknowledgment definitivo: o parceiro nao
      * reentrega evento confirmado. Responder antes de qualquer escrita durar
      * transformaria um restart no meio da requisicao em evento que nunca
-     * existiu. Dentro deste orcamento a resposta so sai depois do recibo, e
-     * uma falha conhecida vira 5xx (o parceiro reentrega). Estourado o
-     * orcamento vale a regra do parceiro — 202 agora, ingestao seguindo
-     * destacada — porque pedido atrasado ainda e melhor que a loja marcada
-     * offline por resposta lenta.
+     * existiu. A resposta so sai depois do recibo processado; falha ou timeout
+     * vira 503 para redelivery. Nunca existe budget zero/202 imediato.
      */
     IFOOD_WEBHOOK_ACK_BUDGET_MS: z.coerce
       .number()
       .int()
-      .min(0)
+      .min(1)
       .max(4_500)
       .default(2_500),
     WEBHOOK_SIGNING_TOLERANCE_SECONDS: z.coerce
@@ -386,6 +407,9 @@ export const envSchema = z
       .default(3),
     BACKGROUND_JOBS_REDRIVE_ENABLED: z.enum(['true', 'false']).default('false'),
     BACKGROUND_JOBS_DISCARD_ENABLED: z.enum(['true', 'false']).default('false'),
+    BACKGROUND_JOB_SCHEDULERS_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true'),
     PROJECTIONS_SCHEDULER_ENABLED: z
       .enum(['auto', 'true', 'false'])
       .default('auto'),
@@ -715,6 +739,12 @@ export const envSchema = z
       .min(60)
       .max(900)
       .default(300),
+    FINANCIAL_STEP_UP_DISCOUNT_CENTS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(10_000_000)
+      .default(5_000),
 
     CORS_ORIGIN: z.string().default('http://localhost:5173'),
     FRONTEND_URL: z.string().optional(),
@@ -726,10 +756,9 @@ export const envSchema = z
     /**
      * Origem do app `apps/menu`, que em produção tem domínio próprio.
      *
-     * Entra no CORS sem ressalva e no `CsrfOriginGuard` **apenas nas rotas
-     * `/api/public/v1/*`**. A loja é anônima: torná-la origem confiável em
-     * todo o resto ampliaria o alcance de um XSS nela até as rotas de sessão.
-     * A justificativa completa está em `csrf-origin.guard.ts`.
+     * Recebe CORS sem credenciais somente em `/api/public/v1/*`. Nunca entra
+     * na allowlist administrativa: um XSS na loja não pode ler uma sessão do
+     * backoffice nem mesmo por um GET protegido.
      */
     PUBLIC_STORE_ORIGIN: z.string().optional(),
     /**
@@ -739,6 +768,11 @@ export const envSchema = z
      * qualquer um. Aqui a obrigatoriedade é verificada no superRefine.
      */
     PUBLIC_STORE_TOKEN_SECRET: optionalHexKey,
+    /** Identificador nao secreto incluido no fingerprint de configuracao. */
+    PUBLIC_STORE_HMAC_VERSION: tokenKeyVersion.default('1'),
+    /** Chave anterior aceita somente para verify/replay durante rotacao. */
+    PUBLIC_STORE_TOKEN_SECRET_PREVIOUS: optionalHexKey,
+    PUBLIC_STORE_HMAC_PREVIOUS_VERSION: tokenKeyVersion,
     /** Teto por IP+loja para criação de pedido anônimo. */
     PUBLIC_STORE_ORDER_LIMIT: z.coerce.number().int().min(1).max(60).default(5),
     PUBLIC_STORE_ORDER_WINDOW_SECONDS: z.coerce
@@ -763,6 +797,7 @@ export const envSchema = z
         'METRICS_TOKEN muito curto',
       )
       .optional(),
+    LOG_PSEUDONYM_KEY: optionalLongSecret,
     AUTH_COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).optional(),
     AUTH_COOKIE_PARTITIONED: z.enum(['true', 'false']).optional(),
 
@@ -946,6 +981,38 @@ export const envSchema = z
       .default('UNVERIFIED'),
   })
   .superRefine((env, ctx) => {
+    if (env.TENANT_GUARD_MODE === 'canary') {
+      try {
+        parseTenantGuardCanaryConfig(env.TENANT_GUARD_CANARY_SCOPES);
+      } catch {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['TENANT_GUARD_CANARY_SCOPES'],
+          message: 'TENANT_GUARD_CANARY_SCOPES invalido',
+        });
+      }
+      if (
+        env.NODE_ENV === 'production' &&
+        (env.FLEET_PROCESS_ROLE !== 'api' ||
+          env.BACKGROUND_JOBS_ROLE !== 'api' ||
+          env.BACKGROUND_JOBS_MODE !== 'queue' ||
+          env.BACKGROUND_JOB_SCHEDULERS_ENABLED !== 'false' ||
+          env.KAFKA_CONSUMER_ENABLED === 'true')
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['TENANT_GUARD_MODE'],
+          message:
+            'TENANT_GUARD_MODE=canary e exclusivo do processo API sem consumidores locais',
+        });
+      }
+    } else if (env.TENANT_GUARD_CANARY_SCOPES) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TENANT_GUARD_CANARY_SCOPES'],
+        message: 'TENANT_GUARD_CANARY_SCOPES exige TENANT_GUARD_MODE=canary',
+      });
+    }
     try {
       resolveRedisConnection({
         get: <T = unknown>(key: string) =>
@@ -1085,6 +1152,51 @@ export const envSchema = z
           path: ['PUBLIC_STORE_TOKEN_SECRET'],
           message:
             'PUBLIC_STORE_TOKEN_SECRET nao pode ser igual a SECRETS_MASTER_KEY: sao dominios de confianca diferentes',
+        });
+      }
+
+      if (env.PUBLIC_STORE_TOKEN_SECRET_PREVIOUS) {
+        if (
+          env.PUBLIC_STORE_TOKEN_SECRET_PREVIOUS ===
+          env.PUBLIC_STORE_TOKEN_SECRET
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['PUBLIC_STORE_TOKEN_SECRET_PREVIOUS'],
+            message:
+              'PUBLIC_STORE_TOKEN_SECRET_PREVIOUS deve ser diferente da chave atual',
+          });
+        }
+        if (env.PUBLIC_STORE_TOKEN_SECRET_PREVIOUS === env.SECRETS_MASTER_KEY) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['PUBLIC_STORE_TOKEN_SECRET_PREVIOUS'],
+            message:
+              'PUBLIC_STORE_TOKEN_SECRET_PREVIOUS nao pode reutilizar SECRETS_MASTER_KEY',
+          });
+        }
+        if (!env.PUBLIC_STORE_HMAC_PREVIOUS_VERSION) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['PUBLIC_STORE_HMAC_PREVIOUS_VERSION'],
+            message:
+              'PUBLIC_STORE_HMAC_PREVIOUS_VERSION e obrigatoria durante rotacao',
+          });
+        } else if (
+          env.PUBLIC_STORE_HMAC_PREVIOUS_VERSION ===
+          env.PUBLIC_STORE_HMAC_VERSION
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['PUBLIC_STORE_HMAC_PREVIOUS_VERSION'],
+            message: 'As versoes current e previous devem ser diferentes',
+          });
+        }
+      } else if (env.PUBLIC_STORE_HMAC_PREVIOUS_VERSION) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['PUBLIC_STORE_HMAC_PREVIOUS_VERSION'],
+          message: 'PUBLIC_STORE_HMAC_PREVIOUS_VERSION exige a chave previous',
         });
       }
     }

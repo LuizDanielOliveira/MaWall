@@ -9,12 +9,72 @@ import {
 
 function queue() {
   return {
+    add: jest.fn().mockResolvedValue({ id: 'queued-job' }),
     removeJobScheduler: jest.fn().mockResolvedValue(undefined),
     upsertJobScheduler: jest.fn().mockResolvedValue(undefined),
   };
 }
 
 describe('BackgroundJobsService lane scheduler ownership', () => {
+  it('candidate API nao registra schedulers e preserva enqueue HTTP duravel', async () => {
+    const values: Record<string, string> = {
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://redis:6379',
+      BACKGROUND_JOBS_MODE: 'queue',
+      BACKGROUND_JOBS_ROLE: 'api',
+      BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+      BACKGROUND_JOB_SCHEDULERS_ENABLED: 'false',
+    };
+    const config = {
+      get: jest.fn(
+        (key: string, fallback?: unknown) => values[key] ?? fallback,
+      ),
+    } as unknown as ConfigService;
+    const observability = {
+      refreshNow: jest.fn().mockResolvedValue(undefined),
+      status: jest.fn().mockReturnValue({
+        ready: true,
+        state: 'up',
+        workerLanes: {
+          critical: { required: true, activeWorkers: 1 },
+        },
+      }),
+    };
+    const service = new BackgroundJobsService(
+      config,
+      {} as never,
+      observability as never,
+      {} as never,
+    );
+    const critical = queue();
+    const internal = service as unknown as {
+      producerQueues: Map<BackgroundSourceQueueName, ReturnType<typeof queue>>;
+      producerQueue: ReturnType<typeof queue>;
+      producerState: 'up';
+      syncSchedulers(): Promise<void>;
+    };
+    internal.producerQueues.set(BACKGROUND_LANE_QUEUE_NAMES.critical, critical);
+    internal.producerQueue = critical;
+    internal.producerState = 'up';
+
+    await internal.syncSchedulers();
+    expect(critical.upsertJobScheduler).not.toHaveBeenCalled();
+    expect(critical.removeJobScheduler).not.toHaveBeenCalled();
+
+    await expect(
+      service.enqueueCritical(BackgroundJobName.ProjectionCatchUp, {
+        schemaVersion: 2,
+        source: 'manual-redrive',
+        scheduledAt: null,
+      }),
+    ).resolves.toEqual({ id: 'queued-job' });
+    expect(critical.add).toHaveBeenCalledWith(
+      BackgroundJobName.ProjectionCatchUp,
+      expect.objectContaining({ source: 'manual-redrive' }),
+      expect.any(Object),
+    );
+  });
+
   it('cria projection somente em critical e remove copias das demais filas', async () => {
     const values: Record<string, string> = {
       NODE_ENV: 'production',

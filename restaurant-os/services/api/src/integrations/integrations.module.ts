@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 import { ConfigService } from '@nestjs/config';
 import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
@@ -70,6 +71,7 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     IntegrationAuthorityController,
   ],
   providers: [
+    ReleaseCapabilityGuard,
     OpaqueCursorCodec,
     MenuStockService,
     CatalogPublicationService,
@@ -173,6 +175,7 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     },
   ],
   exports: [
+    ReleaseCapabilityGuard,
     AdapterRegistryService,
     ChannelOrderReviewService,
     MenuStockService,

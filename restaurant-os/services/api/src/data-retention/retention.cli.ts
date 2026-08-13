@@ -2,6 +2,10 @@ import 'dotenv/config';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import {
+  TenantContextService,
+  type SystemScopeRequest,
+} from '../database/tenant-context.service';
+import {
   decodeRetentionArchiveKey,
   verifyRetentionArchive,
 } from './retention-archive';
@@ -19,8 +23,44 @@ type ParsedArguments = {
   options: Map<string, string>;
 };
 
-async function main(): Promise<void> {
-  const args = parseArguments(process.argv.slice(2));
+/**
+ * TEN-01 — o CLI de retencao roda fora de requisicao HTTP e, com o tenant
+ * guard em enforce, nenhuma consulta anda sem TenantScope/SystemScope ativo.
+ * A ferramenta e deliberadamente administrativa (estimativas via pg_class,
+ * RetentionRun, legal hold), entao ela entra num SystemScope EXPLICITO e
+ * allowlisted: nome, dono e motivo vao para o log estruturado de auditoria a
+ * cada execucao, e o subject registra QUAL comando rodou.
+ */
+export const RETENTION_CLI_SYSTEM_SCOPE = {
+  name: 'data-retention-administration',
+  owner: 'RetentionCli.main',
+  reason:
+    'Executar retencao/LGPD administrativa (relatorio, arquivo, purga e legal hold) via CLI operado por humano',
+} as const satisfies SystemScopeRequest;
+
+export type RetentionCliDependencies = {
+  tenantContext: TenantContextService;
+  prisma: Pick<PrismaService, 'onModuleInit' | 'onModuleDestroy'>;
+  service: Pick<
+    RetentionService,
+    'dryRun' | 'archive' | 'purge' | 'createLegalHold' | 'releaseLegalHold'
+  >;
+};
+
+function productionDependencies(): RetentionCliDependencies {
+  const config = new ConfigService(process.env);
+  // O MESMO TenantContextService entra no PrismaService e no escopo do CLI:
+  // o guard de runtime decide com exatamente o escopo que o CLI declarou.
+  const tenantContext = new TenantContextService(config);
+  const prisma = new PrismaService(config, tenantContext);
+  return { tenantContext, prisma, service: new RetentionService(prisma) };
+}
+
+export async function runRetentionCli(
+  argv: readonly string[],
+  createDependencies: () => RetentionCliDependencies = productionDependencies,
+): Promise<void> {
+  const args = parseArguments([...argv]);
 
   if (args.command === 'archive:verify') {
     const manifestPath = required(args, 'manifest');
@@ -42,114 +82,130 @@ async function main(): Promise<void> {
     return;
   }
 
-  const tenantId = required(args, 'tenant');
-  const branchId = optional(args, 'branch');
-  const requestedBy = required(args, 'requested-by');
+  const actor = {
+    tenantId: required(args, 'tenant'),
+    branchId: optional(args, 'branch'),
+    requestedBy: required(args, 'requested-by'),
+  };
 
   if (args.command === 'confirmation') {
     const dataClass = requiredDataClass(args);
     print({
       confirmation: retentionPurgeConfirmation(
-        { tenantId, branchId },
+        { tenantId: actor.tenantId, branchId: actor.branchId },
         dataClass,
       ),
     });
     return;
   }
 
-  const prisma = new PrismaService(new ConfigService(process.env));
+  const { tenantContext, prisma, service } = createDependencies();
   await prisma.onModuleInit();
-  const service = new RetentionService(prisma);
   try {
-    switch (args.command) {
-      case 'report': {
-        const rawClass = optional(args, 'data-class');
-        const dataClass = rawClass ? parseDataClass(rawClass) : null;
-        print(
-          await service.dryRun({
-            tenantId,
-            branchId,
-            requestedBy,
-            dataClass,
-          }),
-        );
-        break;
-      }
-      case 'archive': {
-        const dataClass = requiredDataClass(args);
-        const key = decodeRetentionArchiveKey(
-          process.env.RETENTION_ARCHIVE_KEY_BASE64,
-        );
-        const result = await service.archive({
+    // Todo comando que toca o banco roda DENTRO do escopo nomeado — inclusive
+    // as consultas administrativas de pg_class do estimador de tabelas, que
+    // nao tem (nem podem ter) predicado de tenant.
+    await tenantContext.runWithSystemScope(
+      { ...RETENTION_CLI_SYSTEM_SCOPE, subject: args.command },
+      () => runDatabaseCommand(args, actor, service),
+    );
+  } finally {
+    await prisma.onModuleDestroy();
+  }
+}
+
+async function runDatabaseCommand(
+  args: ParsedArguments,
+  actor: { tenantId: string; branchId: string | null; requestedBy: string },
+  service: RetentionCliDependencies['service'],
+): Promise<void> {
+  const { tenantId, branchId, requestedBy } = actor;
+  switch (args.command) {
+    case 'report': {
+      const rawClass = optional(args, 'data-class');
+      const dataClass = rawClass ? parseDataClass(rawClass) : null;
+      print(
+        await service.dryRun({
           tenantId,
           branchId,
           requestedBy,
           dataClass,
-          outputDirectory: required(args, 'output-dir'),
-          encryptionKey: key,
-          keyVersion: process.env.RETENTION_ARCHIVE_KEY_VERSION?.trim() || '1',
-        });
-        print({
-          report: result.report,
-          archive: {
-            archivePath: result.archivePath,
-            manifestPath: result.manifestPath,
-            sha256: result.manifest.sha256,
-            rows: result.manifest.rowCount,
-          },
-        });
-        break;
-      }
-      case 'purge': {
-        const dataClass = requiredDataClass(args);
-        print(
-          await service.purge({
-            tenantId,
-            branchId,
-            requestedBy,
-            dataClass,
-            batchSize: parseInteger(optional(args, 'batch-size') ?? '500'),
-            purgeEnabled: process.env.RETENTION_PURGE_ENABLED === 'true',
-            confirmation: required(args, 'confirm'),
-          }),
-        );
-        break;
-      }
-      case 'hold:create': {
-        const rawClass = optional(args, 'data-class');
-        const expiresAt = optional(args, 'expires-at');
-        print(
-          await service.createLegalHold({
-            tenantId,
-            branchId,
-            requestedBy,
-            dataClass: rawClass ? parseDataClass(rawClass) : null,
-            reason: required(args, 'reason'),
-            legalReference: optional(args, 'legal-reference'),
-            expiresAt: expiresAt ? parseDate(expiresAt) : null,
-          }),
-        );
-        break;
-      }
-      case 'hold:release': {
-        print(
-          await service.releaseLegalHold({
-            tenantId,
-            branchId,
-            requestedBy,
-            holdId: required(args, 'hold-id'),
-            reason: required(args, 'reason'),
-          }),
-        );
-        break;
-      }
-      default:
-        throw new Error(
-          `Unknown command ${args.command}. Use report, archive, archive:verify, confirmation, purge, hold:create or hold:release.`,
-        );
+        }),
+      );
+      break;
     }
-  } finally {
-    await prisma.onModuleDestroy();
+    case 'archive': {
+      const dataClass = requiredDataClass(args);
+      const key = decodeRetentionArchiveKey(
+        process.env.RETENTION_ARCHIVE_KEY_BASE64,
+      );
+      const result = await service.archive({
+        tenantId,
+        branchId,
+        requestedBy,
+        dataClass,
+        outputDirectory: required(args, 'output-dir'),
+        encryptionKey: key,
+        keyVersion: process.env.RETENTION_ARCHIVE_KEY_VERSION?.trim() || '1',
+      });
+      print({
+        report: result.report,
+        archive: {
+          archivePath: result.archivePath,
+          manifestPath: result.manifestPath,
+          sha256: result.manifest.sha256,
+          rows: result.manifest.rowCount,
+        },
+      });
+      break;
+    }
+    case 'purge': {
+      const dataClass = requiredDataClass(args);
+      print(
+        await service.purge({
+          tenantId,
+          branchId,
+          requestedBy,
+          dataClass,
+          batchSize: parseInteger(optional(args, 'batch-size') ?? '500'),
+          purgeEnabled: process.env.RETENTION_PURGE_ENABLED === 'true',
+          confirmation: required(args, 'confirm'),
+        }),
+      );
+      break;
+    }
+    case 'hold:create': {
+      const rawClass = optional(args, 'data-class');
+      const expiresAt = optional(args, 'expires-at');
+      print(
+        await service.createLegalHold({
+          tenantId,
+          branchId,
+          requestedBy,
+          dataClass: rawClass ? parseDataClass(rawClass) : null,
+          reason: required(args, 'reason'),
+          legalReference: optional(args, 'legal-reference'),
+          expiresAt: expiresAt ? parseDate(expiresAt) : null,
+        }),
+      );
+      break;
+    }
+    case 'hold:release': {
+      print(
+        await service.releaseLegalHold({
+          tenantId,
+          branchId,
+          requestedBy,
+          holdId: required(args, 'hold-id'),
+          reason: required(args, 'reason'),
+        }),
+      );
+      break;
+    }
+    default:
+      throw new Error(
+        `Unknown command ${args.command}. Use report, archive, archive:verify, confirmation, purge, hold:create or hold:release.`,
+      );
   }
 }
 
@@ -212,9 +268,12 @@ function print(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 
-main().catch((error: unknown) => {
-  const message =
-    error instanceof Error ? error.message : 'Unknown retention error';
-  process.stderr.write(`[retention] ${message}\n`);
-  process.exitCode = 1;
-});
+/* istanbul ignore next -- entrada de processo; specs chamam runRetentionCli */
+if (require.main === module) {
+  runRetentionCli(process.argv.slice(2)).catch((error: unknown) => {
+    const message =
+      error instanceof Error ? error.message : 'Unknown retention error';
+    process.stderr.write(`[retention] ${message}\n`);
+    process.exitCode = 1;
+  });
+}

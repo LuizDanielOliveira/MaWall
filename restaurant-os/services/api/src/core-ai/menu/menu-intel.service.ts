@@ -17,6 +17,7 @@ import {
   type MenuItemInput,
   type MenuMatrix,
 } from './menu-intel';
+import { readBranchRegionalization } from '../../settings/branch-regionalization';
 
 export const MENU_STATE_KEY = 'menu-engineering';
 
@@ -171,7 +172,11 @@ export class MenuIntelService {
     ).catch(() => null);
     const matrix = current?.state ?? null;
     if (!matrix) return [];
-    return menuEvidence(matrix, limit);
+    const regionalization = await readBranchRegionalization(this.prisma, {
+      tenantId,
+      branchId,
+    });
+    return menuEvidence(matrix, regionalization, limit);
   }
 
   private parse(data: unknown): MenuMatrix | null {

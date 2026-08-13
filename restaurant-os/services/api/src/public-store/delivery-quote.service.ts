@@ -11,6 +11,7 @@ import { RoutingProvider } from '../delivery/routing-provider';
 import { isPreciseEnough, type PrecisionCandidate } from './address-precision';
 import type { BrazilianAddress } from './brazilian-address';
 import type { ResolvedStore } from './public-store-resolver.service';
+import { publicStoreTokenKeyring } from './public-store-token-keyring';
 
 /** Cotacao vale 30 min: o suficiente para escolher a comida, nao para o CEP mudar de faixa. */
 const QUOTE_TTL_MS = 30 * 60_000;
@@ -450,12 +451,19 @@ export class DeliveryQuoteService {
     request: { couponCode?: string | null; subtotalCents?: number },
   ): Promise<PublicDeliveryQuote> {
     const subtotalCents = Math.max(0, Math.trunc(request.subtotalCents ?? 0));
-    const coupon = await this.coupons.resolveForQuote(store, {
-      code: request.couponCode,
-      fulfillment: 'PICKUP',
-      subtotalCents,
-      deliveryFeeCents: 0,
-    });
+    // `subtotalCents` ausente e a autoridade explicita para NAO consultar
+    // cupons. O controller usa isso quando PUBLIC_COUPON esta off; assim nem
+    // codigo digitado, nem promocao automatica/free-shipping escapam pela rota
+    // de cotacao.
+    const coupon =
+      request.subtotalCents !== undefined
+        ? await this.coupons.resolveForQuote(store, {
+            code: request.couponCode,
+            fulfillment: 'PICKUP',
+            subtotalCents,
+            deliveryFeeCents: 0,
+          })
+        : null;
     const discountCents = coupon?.discountCents ?? 0;
 
     const address: QuoteAddress = {
@@ -563,10 +571,14 @@ export class DeliveryQuoteService {
     token: unknown,
     inputsFingerprint: string,
     text: { complement: string | null; reference: string | null },
+    couponsEnabled = true,
   ): PublicDeliveryQuote | null {
     const payload = this.verifyQuoteToken(token, store);
     if (!payload?.inputsFingerprint) return null;
     if (!safeEquals(payload.inputsFingerprint, inputsFingerprint)) return null;
+    // Um token assinado antes de PUBLIC_COUPON ser desligado nao pode
+    // reativar o desconto pelo caminho degradado de quota.
+    if (!couponsEnabled && payload.couponId) return null;
 
     const address: QuoteAddress = {
       ...payload.address,
@@ -694,7 +706,7 @@ export class DeliveryQuoteService {
     const signature = token.slice(separator + 1);
     if (!signature) return null;
 
-    if (!safeEquals(signature, this.sign(body))) return null;
+    if (!this.signatureMatches(body, signature)) return null;
 
     let payload: QuoteTokenPayload;
     try {
@@ -769,7 +781,7 @@ export class DeliveryQuoteService {
     if (separator <= 0) return false;
 
     const body = session.slice(0, separator);
-    if (!safeEquals(session.slice(separator + 1), this.sign(body)))
+    if (!this.signatureMatches(body, session.slice(separator + 1)))
       return false;
 
     try {
@@ -787,8 +799,14 @@ export class DeliveryQuoteService {
     }
   }
 
-  private sign(body: string) {
-    return createHmac('sha256', this.secret).update(body).digest('base64url');
+  private sign(body: string, secret = this.tokenKeyring.current) {
+    return createHmac('sha256', secret).update(body).digest('base64url');
+  }
+
+  private signatureMatches(body: string, signature: string) {
+    return this.tokenKeyring.verification.some((secret) =>
+      safeEquals(signature, this.sign(body, secret)),
+    );
   }
 
   /**
@@ -796,8 +814,8 @@ export class DeliveryQuoteService {
    * desenvolvimento existe para o `pnpm dev` subir sem `.env` completo; em
    * producao a variavel e obrigatoria pela configuracao de ambiente.
    */
-  private get secret() {
-    return this.config.get<string>('PUBLIC_STORE_TOKEN_SECRET') ?? 'dev-only';
+  private get tokenKeyring() {
+    return publicStoreTokenKeyring(this.config);
   }
 }
 

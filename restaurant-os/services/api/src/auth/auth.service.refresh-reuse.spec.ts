@@ -60,7 +60,7 @@ describe('AuthService refresh reuse', () => {
   const validToken = {
     id: 'refresh-1',
     userId: authUser.id,
-    user: { tenantId: authUser.tenantId },
+    user: { tenantId: authUser.tenantId, branchId: authUser.branchId },
     revokedAt: null,
     expiresAt: new Date(Date.now() + 60_000),
   };

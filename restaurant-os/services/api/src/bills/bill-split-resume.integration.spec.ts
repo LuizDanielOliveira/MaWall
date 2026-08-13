@@ -15,6 +15,11 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import type { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { BillsService } from './bills.service';
 import { BillSplitInputMode } from './dto/split-bill.dto';
 
@@ -38,7 +43,13 @@ describe('BillsService divided bill vs. bill total', () => {
   let prisma: PrismaService;
   let prismaControl: PrismaService;
   let service: BillsService;
-  const tenantIds = new Set<string>();
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -52,23 +63,33 @@ describe('BillsService divided bill vs. bill total', () => {
     }
 
     const config = configService(databaseUrl);
-    prisma = new PrismaService(config);
-    prismaControl = new PrismaService(config);
+    prisma = harness.createPrisma(config);
+    prismaControl = harness.createPrisma(config);
     await Promise.all([prisma.onModuleInit(), prismaControl.onModuleInit()]);
     service = billsService(prisma);
   });
 
-  afterEach(async () => {
-    if (tenantIds.size === 0) return;
-    const tenantId = { in: [...tenantIds] };
-    // ExternalPaymentRecord restringe IdempotencyKey e BillSplit, e
-    // IdempotencyKey restringe Tenant: a ordem de limpeza e obrigatoria.
-    await prismaControl.externalPaymentRecord.deleteMany({
-      where: { tenantId },
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prismaControl, {
+      data: {
+        id: tenantId,
+        name: 'Bill split resume tenant',
+        slug: `bill-split-resume-${randomUUID()}`,
+      },
     });
-    await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
-    await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
-    tenantIds.clear();
+  });
+
+  afterEach(async () => {
+    await tenantFixture.runInTenant(async () => {
+      // ExternalPaymentRecord restringe IdempotencyKey e BillSplit, e
+      // IdempotencyKey restringe Tenant: a ordem de limpeza e obrigatoria.
+      await prismaControl.externalPaymentRecord.deleteMany({
+        where: { tenantId },
+      });
+      await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
+      await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
+    });
   });
 
   afterAll(async () => {
@@ -78,69 +99,70 @@ describe('BillsService divided bill vs. bill total', () => {
     ]);
   });
 
-  it('mantem a conta quitavel depois de dividir, pagar uma parte e retomar o consumo', async () => {
-    const fixture = await seedOccupiedTable(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const user = actor(fixture.tenantId, fixture.branchId);
+  ti(
+    'mantem a conta quitavel depois de dividir, pagar uma parte e retomar o consumo',
+    async () => {
+      const fixture = await seedOccupiedTable(prismaControl, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
 
-    // 1. Cliente pede a conta da primeira rodada.
-    const requested = await service.requestPayment(user, fixture.billId, {});
-    expect(requested.status).toBe(BillStatus.PAYMENT_REQUESTED);
-    expect(requested.totalCents).toBe(FIRST_ROUND_CENTS);
+      // 1. Cliente pede a conta da primeira rodada.
+      const requested = await service.requestPayment(user, fixture.billId, {});
+      expect(requested.status).toBe(BillStatus.PAYMENT_REQUESTED);
+      expect(requested.totalCents).toBe(FIRST_ROUND_CENTS);
 
-    // 2. A mesa divide em duas partes iguais.
-    const divided = await service.split(user, fixture.billId, {
-      mode: BillSplitInputMode.EQUAL,
-      count: 2,
-    });
-    expect(divided.splits).toHaveLength(2);
+      // 2. A mesa divide em duas partes iguais.
+      const divided = await service.split(user, fixture.billId, {
+        mode: BillSplitInputMode.EQUAL,
+        count: 2,
+      });
+      expect(divided.splits).toHaveLength(2);
 
-    // 3. Uma das partes paga a sua.
-    const firstPart = divided.splits[0];
-    await service.registerPayment(
-      user,
-      fixture.billId,
-      {
-        method: PaymentMethod.CASH,
-        amountCents: firstPart.totalCents,
-        billSplitId: firstPart.id,
-      },
-      `pay-part-${randomUUID()}`,
-    );
+      // 3. Uma das partes paga a sua.
+      const firstPart = divided.splits[0];
+      await service.registerPayment(
+        user,
+        fixture.billId,
+        {
+          method: PaymentMethod.CASH,
+          amountCents: firstPart.totalCents,
+          billSplitId: firstPart.id,
+        },
+        `pay-part-${randomUUID()}`,
+      );
 
-    // 4. A mesa desiste de ir embora e volta a consumir.
-    const resumed = await service.resume(user, fixture.billId);
-    expect(resumed.status).toBe(BillStatus.OPEN);
+      // 4. A mesa desiste de ir embora e volta a consumir.
+      const resumed = await service.resume(user, fixture.billId);
+      expect(resumed.status).toBe(BillStatus.OPEN);
 
-    // 5. Chega a segunda rodada (o que a comanda faz ao confirmar um pedido).
-    await addRound(prismaControl, fixture, SECOND_ROUND_CENTS);
+      // 5. Chega a segunda rodada (o que a comanda faz ao confirmar um pedido).
+      await addRound(prismaControl, fixture, SECOND_ROUND_CENTS);
 
-    // 6. A conta e pedida de novo, agora com o consumo novo dentro dela.
-    const requestedAgain = await service.requestPayment(
-      user,
-      fixture.billId,
-      {},
-    );
-    expect(requestedAgain.totalCents).toBe(
-      FIRST_ROUND_CENTS + SECOND_ROUND_CENTS,
-    );
-    expect(requestedAgain.paidCents).toBe(firstPart.totalCents);
+      // 6. A conta e pedida de novo, agora com o consumo novo dentro dela.
+      const requestedAgain = await service.requestPayment(
+        user,
+        fixture.billId,
+        {},
+      );
+      expect(requestedAgain.totalCents).toBe(
+        FIRST_ROUND_CENTS + SECOND_ROUND_CENTS,
+      );
+      expect(requestedAgain.paidCents).toBe(firstPart.totalCents);
 
-    // 7. O operador quita tudo o que a conta ainda deve — e a mesa libera.
-    await settleOutstanding(service, user, fixture.billId);
+      // 7. O operador quita tudo o que a conta ainda deve — e a mesa libera.
+      await settleOutstanding(service, user, fixture.billId);
 
-    const settled = await service.findOne(user, fixture.billId);
-    expect(settled.paidCents).toBe(FIRST_ROUND_CENTS + SECOND_ROUND_CENTS);
-    expect(settled.status).toBe(BillStatus.PAID);
+      const settled = await service.findOne(user, fixture.billId);
+      expect(settled.paidCents).toBe(FIRST_ROUND_CENTS + SECOND_ROUND_CENTS);
+      expect(settled.status).toBe(BillStatus.PAID);
 
-    const closed = await service.close(user, fixture.billId, {});
-    expect(closed.status).toBe(BillStatus.CLOSED);
-    expect(closed.closedAt).not.toBeNull();
-  });
+      const closed = await service.close(user, fixture.billId, {});
+      expect(closed.status).toBe(BillStatus.CLOSED);
+      expect(closed.closedAt).not.toBeNull();
+    },
+  );
 
-  it('nao deixa cobrar o consumo retomado duas vezes', async () => {
-    const fixture = await seedOccupiedTable(prismaControl);
-    tenantIds.add(fixture.tenantId);
+  ti('nao deixa cobrar o consumo retomado duas vezes', async () => {
+    const fixture = await seedOccupiedTable(prismaControl, tenantId);
     const user = actor(fixture.tenantId, fixture.branchId);
 
     await service.requestPayment(user, fixture.billId, {});
@@ -205,184 +227,192 @@ describe('BillsService divided bill vs. bill total', () => {
     expect(settled.status).toBe(BillStatus.PAID);
   });
 
-  it('conta dividida que nao foi retomada continua exigindo o quinhao', async () => {
-    const fixture = await seedOccupiedTable(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const user = actor(fixture.tenantId, fixture.branchId);
+  ti(
+    'conta dividida que nao foi retomada continua exigindo o quinhao',
+    async () => {
+      const fixture = await seedOccupiedTable(prismaControl, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
 
-    await service.requestPayment(user, fixture.billId, {});
-    await service.split(user, fixture.billId, {
-      mode: BillSplitInputMode.EQUAL,
-      count: 2,
-    });
+      await service.requestPayment(user, fixture.billId, {});
+      await service.split(user, fixture.billId, {
+        mode: BillSplitInputMode.EQUAL,
+        count: 2,
+      });
 
-    await expect(
-      service.registerPayment(
-        user,
-        fixture.billId,
-        { method: PaymentMethod.CASH, amountCents: FIRST_ROUND_CENTS },
-        `pay-whole-${randomUUID()}`,
-      ),
-    ).rejects.toThrow(
-      'Selecione uma parte da divisao para registrar o pagamento.',
-    );
+      await expect(
+        service.registerPayment(
+          user,
+          fixture.billId,
+          { method: PaymentMethod.CASH, amountCents: FIRST_ROUND_CENTS },
+          `pay-whole-${randomUUID()}`,
+        ),
+      ).rejects.toThrow(
+        'Selecione uma parte da divisao para registrar o pagamento.',
+      );
 
-    const untouched = await service.findOne(user, fixture.billId);
-    expect(untouched.paidCents).toBe(0);
-  });
+      const untouched = await service.findOne(user, fixture.billId);
+      expect(untouched.paidCents).toBe(0);
+    },
+  );
 
-  it('reparte o desconto entre as partes em vez de cobrar o valor antigo', async () => {
-    const fixture = await seedOccupiedTable(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const user = actor(fixture.tenantId, fixture.branchId);
+  ti(
+    'reparte o desconto entre as partes em vez de cobrar o valor antigo',
+    async () => {
+      const fixture = await seedOccupiedTable(prismaControl, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
 
-    await service.requestPayment(user, fixture.billId, {});
-    const divided = await service.split(user, fixture.billId, {
-      mode: BillSplitInputMode.EQUAL,
-      count: 2,
-    });
-    const staleFirstPart = divided.splits[0];
-    expect(staleFirstPart.totalCents).toBe(FIRST_ROUND_CENTS / 2);
+      await service.requestPayment(user, fixture.billId, {});
+      const divided = await service.split(user, fixture.billId, {
+        mode: BillSplitInputMode.EQUAL,
+        count: 2,
+      });
+      const staleFirstPart = divided.splits[0];
+      expect(staleFirstPart.totalCents).toBe(FIRST_ROUND_CENTS / 2);
 
-    // O gerente da desconto DEPOIS de dividir. O total encolhe — e cada quinhao
-    // tem de encolher junto, senao o desconto cai inteiro sobre quem pagar por
-    // ultimo (ou vira cobranca a maior).
-    const discounted = await service.applyDiscount(user, fixture.billId, {
-      discountCents: 1_000,
-      note: 'Cortesia do gerente',
-    });
-    expect(discounted.totalCents).toBe(FIRST_ROUND_CENTS - 1_000);
-    expect(sumSplits(discounted)).toBe(discounted.totalCents);
-    expect(discounted.splits.map((split) => split.totalCents)).toEqual([
-      1_500, 1_500,
-    ]);
+      // O gerente da desconto DEPOIS de dividir. O total encolhe — e cada quinhao
+      // tem de encolher junto, senao o desconto cai inteiro sobre quem pagar por
+      // ultimo (ou vira cobranca a maior).
+      const discounted = await service.applyDiscount(user, fixture.billId, {
+        discountCents: 1_000,
+        note: 'Cortesia do gerente',
+      });
+      expect(discounted.totalCents).toBe(FIRST_ROUND_CENTS - 1_000);
+      expect(sumSplits(discounted)).toBe(discounted.totalCents);
+      expect(discounted.splits.map((split) => split.totalCents)).toEqual([
+        1_500, 1_500,
+      ]);
 
-    // A tela que ainda mostra o valor velho nao consegue cobrar a maior.
-    await expect(
-      service.registerPayment(
-        user,
-        fixture.billId,
-        {
-          method: PaymentMethod.CASH,
-          amountCents: staleFirstPart.totalCents,
-          billSplitId: staleFirstPart.id,
-        },
-        `overcollect-${randomUUID()}`,
-      ),
-    ).rejects.toThrow('Pagamento maior que o valor restante');
+      // A tela que ainda mostra o valor velho nao consegue cobrar a maior.
+      await expect(
+        service.registerPayment(
+          user,
+          fixture.billId,
+          {
+            method: PaymentMethod.CASH,
+            amountCents: staleFirstPart.totalCents,
+            billSplitId: staleFirstPart.id,
+          },
+          `overcollect-${randomUUID()}`,
+        ),
+      ).rejects.toThrow('Pagamento maior que o valor restante');
 
-    for (const split of discounted.splits) {
+      for (const split of discounted.splits) {
+        await service.registerPayment(
+          user,
+          fixture.billId,
+          {
+            method: PaymentMethod.CASH,
+            amountCents: split.totalCents,
+            billSplitId: split.id,
+          },
+          `pay-part-${randomUUID()}`,
+        );
+      }
+
+      const settled = await service.findOne(user, fixture.billId);
+      expect(settled.totalCents).toBe(FIRST_ROUND_CENTS - 1_000);
+      expect(settled.paidCents).toBe(settled.totalCents);
+      expect(settled.status).toBe(BillStatus.PAID);
+    },
+  );
+
+  ti(
+    'joga o desconto sobre quem ainda deve, sem mexer na parte ja paga',
+    async () => {
+      const fixture = await seedOccupiedTable(prismaControl, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
+
+      await service.requestPayment(user, fixture.billId, {});
+      const divided = await service.split(user, fixture.billId, {
+        mode: BillSplitInputMode.EQUAL,
+        count: 2,
+      });
+      const [firstPart, secondPart] = divided.splits;
+
       await service.registerPayment(
         user,
         fixture.billId,
         {
           method: PaymentMethod.CASH,
-          amountCents: split.totalCents,
-          billSplitId: split.id,
+          amountCents: firstPart.totalCents,
+          billSplitId: firstPart.id,
         },
         `pay-part-${randomUUID()}`,
       );
-    }
 
-    const settled = await service.findOne(user, fixture.billId);
-    expect(settled.totalCents).toBe(FIRST_ROUND_CENTS - 1_000);
-    expect(settled.paidCents).toBe(settled.totalCents);
-    expect(settled.status).toBe(BillStatus.PAID);
-  });
+      const discounted = await service.applyDiscount(user, fixture.billId, {
+        discountCents: 1_000,
+        note: 'Cortesia do gerente',
+      });
 
-  it('joga o desconto sobre quem ainda deve, sem mexer na parte ja paga', async () => {
-    const fixture = await seedOccupiedTable(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const user = actor(fixture.tenantId, fixture.branchId);
+      // Dinheiro recebido e piso: a parte paga nao encolhe (isso seria prometer
+      // um troco que ninguem devolveu). O desconto inteiro vai para a que deve.
+      expect(sumSplits(discounted)).toBe(discounted.totalCents);
+      expect(splitById(discounted, firstPart.id).totalCents).toBe(
+        firstPart.totalCents,
+      );
+      expect(splitById(discounted, secondPart.id).totalCents).toBe(
+        secondPart.totalCents - 1_000,
+      );
 
-    await service.requestPayment(user, fixture.billId, {});
-    const divided = await service.split(user, fixture.billId, {
-      mode: BillSplitInputMode.EQUAL,
-      count: 2,
-    });
-    const [firstPart, secondPart] = divided.splits;
+      await service.registerPayment(
+        user,
+        fixture.billId,
+        {
+          method: PaymentMethod.CASH,
+          amountCents: splitById(discounted, secondPart.id).totalCents,
+          billSplitId: secondPart.id,
+        },
+        `pay-second-part-${randomUUID()}`,
+      );
 
-    await service.registerPayment(
-      user,
-      fixture.billId,
-      {
-        method: PaymentMethod.CASH,
-        amountCents: firstPart.totalCents,
-        billSplitId: firstPart.id,
-      },
-      `pay-part-${randomUUID()}`,
-    );
+      const settled = await service.findOne(user, fixture.billId);
+      expect(settled.paidCents).toBe(settled.totalCents);
+      expect(settled.status).toBe(BillStatus.PAID);
+    },
+  );
 
-    const discounted = await service.applyDiscount(user, fixture.billId, {
-      discountCents: 1_000,
-      note: 'Cortesia do gerente',
-    });
+  ti(
+    'recusa o desconto que exigiria devolver dinheiro ja recebido',
+    async () => {
+      const fixture = await seedOccupiedTable(prismaControl, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
 
-    // Dinheiro recebido e piso: a parte paga nao encolhe (isso seria prometer
-    // um troco que ninguem devolveu). O desconto inteiro vai para a que deve.
-    expect(sumSplits(discounted)).toBe(discounted.totalCents);
-    expect(splitById(discounted, firstPart.id).totalCents).toBe(
-      firstPart.totalCents,
-    );
-    expect(splitById(discounted, secondPart.id).totalCents).toBe(
-      secondPart.totalCents - 1_000,
-    );
+      await service.requestPayment(user, fixture.billId, {});
+      const divided = await service.split(user, fixture.billId, {
+        mode: BillSplitInputMode.EQUAL,
+        count: 2,
+      });
+      const [firstPart] = divided.splits;
 
-    await service.registerPayment(
-      user,
-      fixture.billId,
-      {
-        method: PaymentMethod.CASH,
-        amountCents: splitById(discounted, secondPart.id).totalCents,
-        billSplitId: secondPart.id,
-      },
-      `pay-second-part-${randomUUID()}`,
-    );
+      await service.registerPayment(
+        user,
+        fixture.billId,
+        {
+          method: PaymentMethod.CASH,
+          amountCents: firstPart.totalCents,
+          billSplitId: firstPart.id,
+        },
+        `pay-part-${randomUUID()}`,
+      );
 
-    const settled = await service.findOne(user, fixture.billId);
-    expect(settled.paidCents).toBe(settled.totalCents);
-    expect(settled.status).toBe(BillStatus.PAID);
-  });
+      // 2500 de desconto deixaria a conta em 1500 — abaixo dos 2000 que ja
+      // entraram no caixa. Isso e um estorno disfarcado, e tem de ser pedido
+      // como estorno.
+      await expect(
+        service.applyDiscount(user, fixture.billId, {
+          discountCents: 2_500,
+          note: 'Desconto grande demais',
+        }),
+      ).rejects.toThrow('abaixo do que ja foi recebido');
 
-  it('recusa o desconto que exigiria devolver dinheiro ja recebido', async () => {
-    const fixture = await seedOccupiedTable(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const user = actor(fixture.tenantId, fixture.branchId);
-
-    await service.requestPayment(user, fixture.billId, {});
-    const divided = await service.split(user, fixture.billId, {
-      mode: BillSplitInputMode.EQUAL,
-      count: 2,
-    });
-    const [firstPart] = divided.splits;
-
-    await service.registerPayment(
-      user,
-      fixture.billId,
-      {
-        method: PaymentMethod.CASH,
-        amountCents: firstPart.totalCents,
-        billSplitId: firstPart.id,
-      },
-      `pay-part-${randomUUID()}`,
-    );
-
-    // 2500 de desconto deixaria a conta em 1500 — abaixo dos 2000 que ja
-    // entraram no caixa. Isso e um estorno disfarcado, e tem de ser pedido
-    // como estorno.
-    await expect(
-      service.applyDiscount(user, fixture.billId, {
-        discountCents: 2_500,
-        note: 'Desconto grande demais',
-      }),
-    ).rejects.toThrow('abaixo do que ja foi recebido');
-
-    // E a recusa nao deixa rastro: o desconto nao entrou pela metade.
-    const untouched = await service.findOne(user, fixture.billId);
-    expect(untouched.discountCents).toBe(0);
-    expect(untouched.totalCents).toBe(FIRST_ROUND_CENTS);
-    expect(sumSplits(untouched)).toBe(FIRST_ROUND_CENTS);
-  });
+      // E a recusa nao deixa rastro: o desconto nao entrou pela metade.
+      const untouched = await service.findOne(user, fixture.billId);
+      expect(untouched.discountCents).toBe(0);
+      expect(untouched.totalCents).toBe(FIRST_ROUND_CENTS);
+      expect(sumSplits(untouched)).toBe(FIRST_ROUND_CENTS);
+    },
+  );
 
   /**
    * O caminho INDIVISO, que e o do dia a dia. A regra "o que ja foi recebido e
@@ -390,31 +420,33 @@ describe('BillsService divided bill vs. bill total', () => {
    * partes — entao a conta comum ficava de fora e o desconto podia deixar o
    * total ABAIXO do que ja entrou no caixa, sem troco e sem estorno.
    */
-  it('recusa o desconto que deixaria a conta comum abaixo do que ja foi recebido', async () => {
-    const fixture = await seedOccupiedTable(prismaControl);
-    tenantIds.add(fixture.tenantId);
-    const user = actor(fixture.tenantId, fixture.branchId);
+  ti(
+    'recusa o desconto que deixaria a conta comum abaixo do que ja foi recebido',
+    async () => {
+      const fixture = await seedOccupiedTable(prismaControl, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
 
-    await service.requestPayment(user, fixture.billId, {});
-    await service.registerPayment(
-      user,
-      fixture.billId,
-      { method: PaymentMethod.CASH, amountCents: 3_900 },
-      `pay-most-${randomUUID()}`,
-    );
+      await service.requestPayment(user, fixture.billId, {});
+      await service.registerPayment(
+        user,
+        fixture.billId,
+        { method: PaymentMethod.CASH, amountCents: 3_900 },
+        `pay-most-${randomUUID()}`,
+      );
 
-    await expect(
-      service.applyDiscount(user, fixture.billId, {
-        discountCents: 800,
-        note: 'Desconto depois de quase tudo pago',
-      }),
-    ).rejects.toThrow('abaixo do que ja foi recebido');
+      await expect(
+        service.applyDiscount(user, fixture.billId, {
+          discountCents: 800,
+          note: 'Desconto depois de quase tudo pago',
+        }),
+      ).rejects.toThrow('abaixo do que ja foi recebido');
 
-    const untouched = await service.findOne(user, fixture.billId);
-    expect(untouched.discountCents).toBe(0);
-    expect(untouched.totalCents).toBe(FIRST_ROUND_CENTS);
-    expect(untouched.paidCents).toBe(3_900);
-  });
+      const untouched = await service.findOne(user, fixture.billId);
+      expect(untouched.discountCents).toBe(0);
+      expect(untouched.totalCents).toBe(FIRST_ROUND_CENTS);
+      expect(untouched.paidCents).toBe(3_900);
+    },
+  );
 });
 
 function sumSplits(bill: { splits: Array<{ totalCents: number }> }) {
@@ -497,25 +529,18 @@ async function addRound(
   });
 }
 
-async function seedOccupiedTable(prisma: PrismaService) {
-  const tenantId = randomUUID();
+async function seedOccupiedTable(prisma: PrismaService, tenantId: string) {
   const branchId = randomUUID();
   const tableId = randomUUID();
   const tableSessionId = randomUUID();
   const billId = randomUUID();
 
-  await prisma.tenant.create({
+  await prisma.branch.create({
     data: {
-      id: tenantId,
-      name: 'Bill split resume tenant',
-      slug: `bill-split-resume-${randomUUID()}`,
-      branches: {
-        create: {
-          id: branchId,
-          name: 'Principal',
-          slug: `bill-split-resume-branch-${randomUUID()}`,
-        },
-      },
+      id: branchId,
+      tenantId,
+      name: 'Principal',
+      slug: `bill-split-resume-branch-${randomUUID()}`,
     },
   });
   await prisma.restaurantTable.create({
@@ -571,24 +596,48 @@ async function seedOccupiedTable(prisma: PrismaService) {
 function billsService(prisma: PrismaService) {
   const audit = {
     create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
   } as unknown as AuditLogService;
   const realtime = {
     emitToBranch: jest.fn(),
     emitToSession: jest.fn(),
   } as unknown as RealtimeService;
+  const branchSettings = {
+    timezone: 'America/Sao_Paulo',
+    currency: 'BRL',
+    locale: 'pt-BR',
+    blockBillRequestWithPendingProduction: false,
+    allowCourtesy: false,
+    requireCourtesyReason: true,
+    requireOpenCashRegisterForPayments: false,
+    allowPartialPayments: true,
+    allowOverpayment: false,
+    allowDiscounts: true,
+    requireDiscountReason: false,
+    defaultDiscountLimitPercent: 100,
+    serviceFeePercent: 0,
+  };
   const settings = {
-    ensureBranchSettings: jest.fn().mockResolvedValue({
-      blockBillRequestWithPendingProduction: false,
-      allowCourtesy: false,
-      requireCourtesyReason: true,
-      requireOpenCashRegisterForPayments: false,
-      allowPartialPayments: true,
-      allowOverpayment: false,
-      allowDiscounts: true,
-      requireDiscountReason: false,
-      defaultDiscountLimitPercent: 100,
-      serviceFeePercent: 0,
-    }),
+    ensureBranchSettings: jest.fn().mockResolvedValue(branchSettings),
+    getBranchSettings: jest.fn((user: JwtPayload) =>
+      Promise.resolve({
+        ...branchSettings,
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        timeZone: 'America/Sao_Paulo',
+        currency: 'BRL',
+        locale: 'pt-BR',
+      }),
+    ),
+    getRegionalization: jest.fn((user: JwtPayload) =>
+      Promise.resolve({
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        timeZone: 'America/Sao_Paulo',
+        currency: 'BRL',
+        locale: 'pt-BR',
+      }),
+    ),
   } as unknown as SettingsService;
   const stock = {
     consumeOrderItemsAtTiming: jest.fn().mockResolvedValue(undefined),

@@ -1,4 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+
+const EPHEMERAL_PSEUDONYM_KEY = randomBytes(32);
 
 export interface SafeErrorDescriptor {
   errorType: string;
@@ -9,6 +11,21 @@ export interface SafeErrorDescriptor {
 /** Referencia irreversivel e curta; nunca use o identificador bruto em logs. */
 export function opaqueOperationalRef(value: string): string {
   return createHash('sha256').update(value).digest('hex').slice(0, 24);
+}
+
+/** HMAC prevents offline dictionary attacks against low-entropy emails/IPs. */
+export function pseudonymousOperationalRef(
+  value: string,
+  configuredKey?: string,
+): string {
+  const key =
+    configuredKey && Buffer.byteLength(configuredKey) >= 32
+      ? configuredKey
+      : EPHEMERAL_PSEUDONYM_KEY;
+  return createHmac('sha256', key)
+    .update(value.trim().toLowerCase())
+    .digest('hex')
+    .slice(0, 24);
 }
 
 /**

@@ -7,6 +7,11 @@ import type { AuditLogService } from '../audit/audit.service';
 import type { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
 import type { RealtimeService } from '../realtime/realtime.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { UserAuthorizationService } from './user-authorization.service';
 import { UsersService } from './users.service';
 
@@ -47,7 +52,13 @@ const CEILING_MESSAGE =
 describe('operationalView STREET — teto de permissao e invalidacao de sessao', () => {
   let prisma: PrismaService;
   let config: ConfigService;
-  const tenantIds = new Set<string>();
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -60,137 +71,156 @@ describe('operationalView STREET — teto de permissao e invalidacao de sessao',
       throw new Error('Disposable test database context is required');
     }
     config = configService(databaseUrl);
-    prisma = new PrismaService(config);
+    prisma = harness.createPrisma(config);
     await prisma.onModuleInit();
   });
 
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: 'Street ceiling tenant',
+        slug: `street-ceiling-${randomUUID()}`,
+      },
+    });
+  });
+
   afterEach(async () => {
-    if (tenantIds.size > 0) {
-      await prisma.tenant.deleteMany({ where: { id: { in: [...tenantIds] } } });
-      tenantIds.clear();
-    }
+    await tenantFixture.runInTenant(() =>
+      prisma.tenant.deleteMany({ where: { id: tenantId } }),
+    );
   });
 
   afterAll(async () => {
     await prisma.onModuleDestroy();
   });
 
-  it('recusa ligar a visao STREET quando o cargo excede o teto do ator, sem gravar nada', async () => {
-    const fixture = await seed(prisma);
-    tenantIds.add(fixture.tenantId);
-    const { service, realtime } = usersService(prisma, config);
+  ti(
+    'recusa ligar a visao STREET quando o cargo excede o teto do ator, sem gravar nada',
+    async () => {
+      const fixture = await seed(prisma, tenantId);
+      const { service, realtime } = usersService(prisma, config);
 
-    await expect(
-      service.update(fixture.limitedActor, fixture.targetId, {
+      await expect(
+        service.update(fixture.limitedActor, fixture.targetId, {
+          operationalView: OperationalView.STREET,
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      const target = await prisma.user.findUniqueOrThrow({
+        where: { id: fixture.targetId },
+        select: { operationalView: true, authVersion: true },
+      });
+      expect(target.operationalView).toBe(OperationalView.FULL);
+      expect(target.authVersion).toBe(1);
+      await expect(
+        prisma.role.count({
+          where: { tenantId: fixture.tenantId, key: 'street_vendor' },
+        }),
+      ).resolves.toBe(0);
+      await expect(
+        prisma.userRole.count({ where: { userId: fixture.targetId } }),
+      ).resolves.toBe(0);
+      expect(realtime.disconnectUser).not.toHaveBeenCalled();
+    },
+  );
+
+  ti(
+    'recusa o auto-atendimento: ator sem as permissoes do cargo nao liga a visao em si mesmo',
+    async () => {
+      const fixture = await seed(prisma, tenantId);
+      const { service } = usersService(prisma, config);
+
+      await expect(
+        service.update(fixture.limitedActor, fixture.limitedActor.sub, {
+          operationalView: OperationalView.STREET,
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      const actor = await prisma.user.findUniqueOrThrow({
+        where: { id: fixture.limitedActor.sub },
+        select: {
+          operationalView: true,
+          authVersion: true,
+          roles: { select: { role: { select: { key: true } } } },
+        },
+      });
+      expect(actor.operationalView).toBe(OperationalView.FULL);
+      expect(actor.authVersion).toBe(1);
+      expect(actor.roles.map(({ role }) => role.key)).toEqual([
+        'limited-manager',
+      ]);
+      await expect(
+        prisma.role.count({
+          where: { tenantId: fixture.tenantId, key: 'street_vendor' },
+        }),
+      ).resolves.toBe(0);
+    },
+  );
+
+  ti(
+    'recusa quando o cargo street_vendor ja existe com permissao extra fora do teto (drift)',
+    async () => {
+      const fixture = await seed(prisma, tenantId);
+      await createStreetVendorRole(prisma, fixture.tenantId, [
+        ...STREET_VENDOR_PERMISSION_KEYS,
+        'tenant.manage',
+      ]);
+      const { service } = usersService(prisma, config);
+
+      // Ator PLENO: cobre todas as chaves da constante, mas nao a extra que o
+      // cargo ganhou pela tela de cargos. O teto vale sobre o cargo REAL.
+      await expect(
+        service.update(fixture.fullActor, fixture.targetId, {
+          operationalView: OperationalView.STREET,
+        }),
+      ).rejects.toThrow(CEILING_MESSAGE);
+
+      await expect(
+        prisma.userRole.count({ where: { userId: fixture.targetId } }),
+      ).resolves.toBe(0);
+    },
+  );
+
+  ti(
+    'ligar a visao com teto suficiente concede o cargo E invalida a credencial antiga',
+    async () => {
+      const fixture = await seed(prisma, tenantId);
+      await seedRefreshToken(prisma, fixture.targetId);
+      const { service, realtime } = usersService(prisma, config);
+
+      await service.update(fixture.fullActor, fixture.targetId, {
         operationalView: OperationalView.STREET,
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+      });
 
-    const target = await prisma.user.findUniqueOrThrow({
-      where: { id: fixture.targetId },
-      select: { operationalView: true, authVersion: true },
-    });
-    expect(target.operationalView).toBe(OperationalView.FULL);
-    expect(target.authVersion).toBe(1);
-    await expect(
-      prisma.role.count({
-        where: { tenantId: fixture.tenantId, key: 'street_vendor' },
-      }),
-    ).resolves.toBe(0);
-    await expect(
-      prisma.userRole.count({ where: { userId: fixture.targetId } }),
-    ).resolves.toBe(0);
-    expect(realtime.disconnectUser).not.toHaveBeenCalled();
-  });
+      const target = await prisma.user.findUniqueOrThrow({
+        where: { id: fixture.targetId },
+        select: {
+          operationalView: true,
+          authVersion: true,
+          roles: { select: { role: { select: { key: true } } } },
+        },
+      });
+      expect(target.operationalView).toBe(OperationalView.STREET);
+      expect(target.roles.map(({ role }) => role.key)).toEqual([
+        'street_vendor',
+      ]);
+      // A credencial emitida antes do cargo novo precisa morrer: o guard compara
+      // `payload.authVersion` com o banco.
+      expect(target.authVersion).toBe(2);
+      await expect(
+        prisma.refreshToken.count({ where: { userId: fixture.targetId } }),
+      ).resolves.toBe(0);
+      expect(realtime.disconnectUser).toHaveBeenCalledWith(
+        fixture.targetId,
+        'roles_changed',
+      );
+    },
+  );
 
-  it('recusa o auto-atendimento: ator sem as permissoes do cargo nao liga a visao em si mesmo', async () => {
-    const fixture = await seed(prisma);
-    tenantIds.add(fixture.tenantId);
-    const { service } = usersService(prisma, config);
-
-    await expect(
-      service.update(fixture.limitedActor, fixture.limitedActor.sub, {
-        operationalView: OperationalView.STREET,
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-
-    const actor = await prisma.user.findUniqueOrThrow({
-      where: { id: fixture.limitedActor.sub },
-      select: {
-        operationalView: true,
-        authVersion: true,
-        roles: { select: { role: { select: { key: true } } } },
-      },
-    });
-    expect(actor.operationalView).toBe(OperationalView.FULL);
-    expect(actor.authVersion).toBe(1);
-    expect(actor.roles.map(({ role }) => role.key)).toEqual([
-      'limited-manager',
-    ]);
-    await expect(
-      prisma.role.count({
-        where: { tenantId: fixture.tenantId, key: 'street_vendor' },
-      }),
-    ).resolves.toBe(0);
-  });
-
-  it('recusa quando o cargo street_vendor ja existe com permissao extra fora do teto (drift)', async () => {
-    const fixture = await seed(prisma);
-    tenantIds.add(fixture.tenantId);
-    await createStreetVendorRole(prisma, fixture.tenantId, [
-      ...STREET_VENDOR_PERMISSION_KEYS,
-      'tenant.manage',
-    ]);
-    const { service } = usersService(prisma, config);
-
-    // Ator PLENO: cobre todas as chaves da constante, mas nao a extra que o
-    // cargo ganhou pela tela de cargos. O teto vale sobre o cargo REAL.
-    await expect(
-      service.update(fixture.fullActor, fixture.targetId, {
-        operationalView: OperationalView.STREET,
-      }),
-    ).rejects.toThrow(CEILING_MESSAGE);
-
-    await expect(
-      prisma.userRole.count({ where: { userId: fixture.targetId } }),
-    ).resolves.toBe(0);
-  });
-
-  it('ligar a visao com teto suficiente concede o cargo E invalida a credencial antiga', async () => {
-    const fixture = await seed(prisma);
-    tenantIds.add(fixture.tenantId);
-    await seedRefreshToken(prisma, fixture.targetId);
-    const { service, realtime } = usersService(prisma, config);
-
-    await service.update(fixture.fullActor, fixture.targetId, {
-      operationalView: OperationalView.STREET,
-    });
-
-    const target = await prisma.user.findUniqueOrThrow({
-      where: { id: fixture.targetId },
-      select: {
-        operationalView: true,
-        authVersion: true,
-        roles: { select: { role: { select: { key: true } } } },
-      },
-    });
-    expect(target.operationalView).toBe(OperationalView.STREET);
-    expect(target.roles.map(({ role }) => role.key)).toEqual(['street_vendor']);
-    // A credencial emitida antes do cargo novo precisa morrer: o guard compara
-    // `payload.authVersion` com o banco.
-    expect(target.authVersion).toBe(2);
-    await expect(
-      prisma.refreshToken.count({ where: { userId: fixture.targetId } }),
-    ).resolves.toBe(0);
-    expect(realtime.disconnectUser).toHaveBeenCalledWith(
-      fixture.targetId,
-      'roles_changed',
-    );
-  });
-
-  it('desligar a visao revoga o cargo e invalida a credencial', async () => {
-    const fixture = await seed(prisma);
-    tenantIds.add(fixture.tenantId);
+  ti('desligar a visao revoga o cargo e invalida a credencial', async () => {
+    const fixture = await seed(prisma, tenantId);
     const { service, realtime } = usersService(prisma, config);
 
     await service.update(fixture.fullActor, fixture.targetId, {
@@ -223,53 +253,54 @@ describe('operationalView STREET — teto de permissao e invalidacao de sessao',
     );
   });
 
-  it('nao invalida sessao quando a troca de visao nao muda vinculo algum', async () => {
-    const fixture = await seed(prisma);
-    tenantIds.add(fixture.tenantId);
-    const { service, realtime } = usersService(prisma, config);
+  ti(
+    'nao invalida sessao quando a troca de visao nao muda vinculo algum',
+    async () => {
+      const fixture = await seed(prisma, tenantId);
+      const { service, realtime } = usersService(prisma, config);
 
-    // Desligar quem nunca teve: no-op puro.
-    await service.update(fixture.fullActor, fixture.targetId, {
-      operationalView: OperationalView.FULL,
-    });
-    expect(realtime.disconnectUser).not.toHaveBeenCalled();
-    await expect(
-      prisma.user
-        .findUniqueOrThrow({
-          where: { id: fixture.targetId },
-          select: { authVersion: true },
-        })
-        .then(({ authVersion }) => authVersion),
-    ).resolves.toBe(1);
+      // Desligar quem nunca teve: no-op puro.
+      await service.update(fixture.fullActor, fixture.targetId, {
+        operationalView: OperationalView.FULL,
+      });
+      expect(realtime.disconnectUser).not.toHaveBeenCalled();
+      await expect(
+        prisma.user
+          .findUniqueOrThrow({
+            where: { id: fixture.targetId },
+            select: { authVersion: true },
+          })
+          .then(({ authVersion }) => authVersion),
+      ).resolves.toBe(1);
 
-    // Ligar duas vezes: a segunda nao derruba ninguem.
-    await service.update(fixture.fullActor, fixture.targetId, {
-      operationalView: OperationalView.STREET,
-    });
-    realtime.disconnectUser.mockClear();
-    await seedRefreshToken(prisma, fixture.targetId);
+      // Ligar duas vezes: a segunda nao derruba ninguem.
+      await service.update(fixture.fullActor, fixture.targetId, {
+        operationalView: OperationalView.STREET,
+      });
+      realtime.disconnectUser.mockClear();
+      await seedRefreshToken(prisma, fixture.targetId);
 
-    await service.update(fixture.fullActor, fixture.targetId, {
-      operationalView: OperationalView.STREET,
-    });
+      await service.update(fixture.fullActor, fixture.targetId, {
+        operationalView: OperationalView.STREET,
+      });
 
-    expect(realtime.disconnectUser).not.toHaveBeenCalled();
-    await expect(
-      prisma.user
-        .findUniqueOrThrow({
-          where: { id: fixture.targetId },
-          select: { authVersion: true },
-        })
-        .then(({ authVersion }) => authVersion),
-    ).resolves.toBe(2);
-    await expect(
-      prisma.refreshToken.count({ where: { userId: fixture.targetId } }),
-    ).resolves.toBe(1);
-  });
+      expect(realtime.disconnectUser).not.toHaveBeenCalled();
+      await expect(
+        prisma.user
+          .findUniqueOrThrow({
+            where: { id: fixture.targetId },
+            select: { authVersion: true },
+          })
+          .then(({ authVersion }) => authVersion),
+      ).resolves.toBe(2);
+      await expect(
+        prisma.refreshToken.count({ where: { userId: fixture.targetId } }),
+      ).resolves.toBe(1);
+    },
+  );
 });
 
-async function seed(prisma: PrismaService) {
-  const tenantId = randomUUID();
+async function seed(prisma: PrismaService, tenantId: string) {
   const branchId = randomUUID();
   const limitedRoleId = randomUUID();
   const fullRoleId = randomUUID();
@@ -279,13 +310,6 @@ async function seed(prisma: PrismaService) {
   const limitedEmail = `street-limited-${randomUUID()}@mawall.invalid`;
   const fullEmail = `street-full-${randomUUID()}@mawall.invalid`;
 
-  await prisma.tenant.create({
-    data: {
-      id: tenantId,
-      name: 'Street ceiling tenant',
-      slug: `street-ceiling-${randomUUID()}`,
-    },
-  });
   await prisma.branch.create({
     data: {
       id: branchId,

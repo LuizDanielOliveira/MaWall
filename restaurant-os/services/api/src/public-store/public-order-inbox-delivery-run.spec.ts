@@ -1,4 +1,8 @@
-import { OrderChannel, PublicOrderTicketStatus } from '@prisma/client';
+import {
+  OrderChannel,
+  PublicOrderPaymentIntent,
+  PublicOrderTicketStatus,
+} from '@prisma/client';
 import type { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import type { PrismaService } from '../database/prisma.service';
@@ -42,6 +46,9 @@ type TicketRow = {
   longitude: number | null;
   distanceMeters: number | null;
   deliveryFeeCents: number;
+  paymentIntent: PublicOrderPaymentIntent;
+  cashTenderedCents: number | null;
+  cashChangeCents: number | null;
   orderId?: string | null;
 };
 
@@ -83,17 +90,25 @@ function ticketDeEntrega(overrides: Partial<TicketRow> = {}): TicketRow {
     longitude: null,
     distanceMeters: 4200,
     deliveryFeeCents: 700,
+    paymentIntent: PublicOrderPaymentIntent.CARD_ON_DELIVERY,
+    cashTenderedCents: null,
+    cashChangeCents: null,
     orderId: null,
     ...overrides,
   };
 }
 
-function harness(row: TicketRow, turnosAbertos = 1) {
+function harness(
+  row: TicketRow,
+  turnosAbertos = 1,
+  nodeEnv: 'test' | 'production' = 'test',
+) {
   const store = { row };
   const entregas: Array<Record<string, unknown>> = [];
   const eventos: Array<Record<string, unknown>> = [];
 
   const prisma = {
+    deferAfterCommitIfActive: () => false,
     publicOrderTicket: {
       findFirst: () => Promise.resolve({ ...store.row }),
       updateMany: ({ data }: { data: Partial<TicketRow> }) => {
@@ -166,12 +181,19 @@ function harness(row: TicketRow, turnosAbertos = 1) {
         eventos.push({ evento, ...corpo });
       },
     } as unknown as RealtimeService,
-    { create: () => Promise.resolve(undefined) } as unknown as AuditLogService,
+    {
+      create: () => Promise.resolve(undefined),
+      createWithin: () => Promise.resolve(undefined),
+    } as unknown as AuditLogService,
     {
       refundSettledCharge: jest.fn(),
       settleMigratedCharges: jest.fn().mockResolvedValue(undefined),
     } as never,
-    { ticketRejectedByOperator: jest.fn() } as never,
+    {
+      ticketAccepted: jest.fn(),
+      ticketCancelledByCustomer: jest.fn(),
+      ticketRejectedByOperator: jest.fn(),
+    } as never,
     // O roteirizador da promessa congelada (§A3/F5): 2 km em 12 min, fixo, para
     // o prazo do teste ser verificavel. Sem ele o aceite de ENTREGA — que e
     // exatamente o que este arquivo exercita — chamaria `undefined.route`.
@@ -184,12 +206,55 @@ function harness(row: TicketRow, turnosAbertos = 1) {
         liveTraffic: true,
       }),
     } as never,
+    undefined,
+    {
+      get: (key: string) =>
+        ({
+          NODE_ENV: nodeEnv,
+          PUBLIC_STORE_ENABLED: 'true',
+          PUBLIC_STOREFRONT: 'true',
+          PUBLIC_PICKUP: 'true',
+          DELIVERY_ENABLED: 'true',
+          PUBLIC_DELIVERY: 'true',
+          PUBLIC_PIX_ONLINE: 'false',
+        })[key],
+    } as never,
   );
 
   return { service, store, entregas, eventos, directOrders };
 }
 
 describe('A1 — o aceite diz se a corrida nasceu', () => {
+  it('beta de producao recusa ticket legado antes de materializar comida ou corrida', async () => {
+    const { service, entregas, directOrders } = harness(
+      ticketDeEntrega({ latitude: -23.55, longitude: -46.63 }),
+      1,
+      'production',
+    );
+
+    await expect(service.accept(USER, 'ticket-1')).rejects.toThrow(
+      'Entrega indisponivel',
+    );
+    expect(directOrders.create).not.toHaveBeenCalled();
+    expect(entregas).toHaveLength(0);
+  });
+
+  it('beta de producao recusa Pix legado antes de materializar comida ou dinheiro', async () => {
+    const { service, directOrders } = harness(
+      ticketDeEntrega({
+        channel: OrderChannel.TAKEAWAY,
+        paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
+      }),
+      1,
+      'production',
+    );
+
+    await expect(service.accept(USER, 'ticket-1')).rejects.toThrow(
+      'Pix online indisponivel',
+    );
+    expect(directOrders.create).not.toHaveBeenCalled();
+  });
+
   it('entrega SEM coordenada: aceita, materializa a comida e NAO cria corrida', async () => {
     const { service, entregas, store } = harness(ticketDeEntrega());
 

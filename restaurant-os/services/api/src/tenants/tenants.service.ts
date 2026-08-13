@@ -19,6 +19,7 @@ import { CommercialProvisioningService } from '../commercial/commercial-provisio
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { lockTenantAuthorityWithin } from '../database/tenant-authority-lock';
 import { seedDefaultFloorMap } from '../floor-maps/default-floor-map';
 import { cloneTemplateRoles } from './clone-template-roles';
 
@@ -797,6 +798,9 @@ export class TenantsService {
                 'Run de provisionamento nao encontrado.',
               );
             }
+            // Ordem global: lock do run identifica o tenant; o lock comum vem
+            // antes de qualquer remocao de User/Role por cascade.
+            await lockTenantAuthorityWithin(tx, attempt.tenantId);
             if (attempt.status === ProvisionAttemptStatus.ROLLED_BACK) {
               return {
                 onboardingRunId,

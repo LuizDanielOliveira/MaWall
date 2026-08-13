@@ -162,7 +162,17 @@ function cotador(cupons: CupomFalso[]) {
       .fn()
       .mockResolvedValue({ distanceMeters: 2_000, durationMinutes: 12 }),
   };
-  const config = new ConfigService({ PUBLIC_STORE_TOKEN_SECRET: SEGREDO });
+  const config = new ConfigService({
+    NODE_ENV: 'test',
+    PUBLIC_STORE_TOKEN_SECRET: SEGREDO,
+    PUBLIC_STORE_ENABLED: 'true',
+    PUBLIC_STOREFRONT: 'true',
+    PUBLIC_PICKUP: 'true',
+    PUBLIC_COUPON: 'true',
+    DELIVERY_ENABLED: 'true',
+    PUBLIC_DELIVERY: 'true',
+    PUBLIC_PIX_ONLINE: 'false',
+  });
   const coupons = new CouponsService(prisma as never);
   const quotes = new DeliveryQuoteService(
     prisma as never,
@@ -170,7 +180,7 @@ function cotador(cupons: CupomFalso[]) {
     config,
     coupons,
   );
-  return { quotes, coupons, banco, prisma };
+  return { quotes, coupons, banco, prisma, config };
 }
 
 function pedido(
@@ -196,11 +206,14 @@ function pedido(
  * dublado devolveria o payload combinado com o teste e a adulteracao passaria.
  */
 function servicoDePedido(cupons: CupomFalso[]) {
-  const { quotes, coupons, banco } = cotador(cupons);
+  const { quotes, coupons, banco, config } = cotador(cupons);
   const criados: Array<Record<string, unknown>> = [];
 
   const prisma: Record<string, unknown> = {
     ...banco,
+    branch: {
+      findUnique: jest.fn().mockResolvedValue({ timezone: STORE.timezone }),
+    },
     branchSettings: {
       findFirst: jest.fn().mockResolvedValue({
         publicOrderMaxItems: 30,
@@ -244,7 +257,7 @@ function servicoDePedido(cupons: CupomFalso[]) {
       }),
     } as never,
     { emitToBranch: jest.fn() } as never,
-    { get: jest.fn().mockReturnValue(SEGREDO) } as never,
+    config,
     quotes,
     { aceitarAutomaticamente: jest.fn().mockResolvedValue(undefined) } as never,
     {
@@ -571,5 +584,124 @@ describe('a tela que nao sabe mostrar desconto nao recebe desconto', () => {
     expect(cotacao.coupon).toBeNull();
     expect(banco.coupon.findFirst).not.toHaveBeenCalled();
     expect(banco.coupon.findMany).not.toHaveBeenCalled();
+  });
+
+  it('retirada sem subtotal tambem nao consulta promocao automatica', async () => {
+    const { quotes, banco } = cotador([DEZ_PORCENTO]);
+
+    const cotacao = await quotes.quotePickup(STORE, {});
+
+    expect(cotacao.coupon).toBeNull();
+    expect(cotacao.totals.discountCents).toBe(0);
+    expect(banco.coupon.findFirst).not.toHaveBeenCalled();
+    expect(banco.coupon.findMany).not.toHaveBeenCalled();
+  });
+
+  it('capacidade desligada nao reaproveita token antigo com cupom', async () => {
+    const { quotes } = cotador([
+      {
+        id: 'cupom-frete',
+        code: 'FRETEGRATIS80',
+        type: CouponType.FREE_SHIPPING,
+        minSubtotalCents: 8_000,
+      },
+    ]);
+    const inputsFingerprint = 'fingerprint-reuse-off';
+    const cotacao = await quotes.quote(STORE, {
+      address: null,
+      number: '100',
+      complement: null,
+      reference: null,
+      coordinate: {
+        latitude: -23.56,
+        longitude: -46.64,
+        source: 'GEOCODE',
+        meters: 15,
+      } as never,
+      inputsFingerprint,
+      subtotalCents: 8_000,
+    });
+    expect(cotacao.coupon?.applied).toBe(true);
+
+    expect(
+      quotes.reuse(
+        STORE,
+        cotacao.quoteToken,
+        inputsFingerprint,
+        { complement: null, reference: null },
+        false,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('revogacao do mapa entre cotacao e pedido', () => {
+  it('recusa token antigo de PIN antes de persistir coordenadas', async () => {
+    const { service, quotes, criados } = servicoDePedido([]);
+    const cotacao = await quotes.quote(STORE, {
+      address: {
+        street: 'Rua da Prova',
+        district: 'Centro',
+        city: 'Sao Paulo',
+        state: 'SP',
+        postalCode: '01310100',
+      },
+      number: '100',
+      complement: null,
+      reference: null,
+      coordinate: {
+        latitude: -23.56,
+        longitude: -46.64,
+        source: 'PIN_CONFIRMED',
+        meters: 15,
+      } as never,
+      inputsFingerprint: 'fingerprint-pin-revogado',
+    });
+
+    await expect(
+      service.create(
+        STORE,
+        pedido({ fulfillment: 'DELIVERY', quoteToken: cotacao.quoteToken }),
+        '203.0.113.7',
+      ),
+    ).rejects.toThrow('Mapa de endereco indisponivel');
+    expect(criados).toHaveLength(0);
+  });
+
+  it('aceita endereco textual sem persistir coordenadas quando o mapa esta off', async () => {
+    const { service, quotes, criados } = servicoDePedido([]);
+    const cotacao = await quotes.quote(STORE, {
+      address: {
+        street: 'Rua da Prova',
+        district: 'Centro',
+        city: 'Sao Paulo',
+        state: 'SP',
+        postalCode: '01310100',
+      },
+      number: '100',
+      complement: null,
+      reference: null,
+      coordinate: {
+        latitude: -23.56,
+        longitude: -46.64,
+        source: 'GEOCODE',
+        meters: 15,
+      } as never,
+      inputsFingerprint: 'fingerprint-geocode-sem-mapa',
+    });
+
+    await service.create(
+      STORE,
+      pedido({ fulfillment: 'DELIVERY', quoteToken: cotacao.quoteToken }),
+      '203.0.113.7',
+    );
+
+    expect(criados).toHaveLength(1);
+    expect(criados[0]).toMatchObject({
+      latitude: null,
+      longitude: null,
+      precisionSource: null,
+      precisionMeters: null,
+    });
   });
 });

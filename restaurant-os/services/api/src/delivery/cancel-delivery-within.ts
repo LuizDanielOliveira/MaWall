@@ -137,6 +137,7 @@ export async function applyDeliveryCancellation(
       cancelledAt: params.cancelledAt,
       cancelledById: params.cancelledById,
       cancelReason: params.reason,
+      version: { increment: 1 },
     },
   });
   if (cancelled.count !== 1) {

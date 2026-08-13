@@ -4,6 +4,8 @@ import {
   OrderStatus,
   PaymentChargeStatus,
   PublicOrderTicketStatus,
+  RefundIntentOutcome,
+  RefundIntentStatus,
 } from '@prisma/client';
 import { sanitizeText } from './sanitize';
 
@@ -19,7 +21,7 @@ import { sanitizeText } from './sanitize';
  * que circula em grupo de família. Aqui o vazamento tem de ser escrito à mão,
  * dentro de um tipo fechado, e o teste de conjunto exato quebra na hora.
  *
- * A ALLOW-LIST É ESTE ARQUIVO. `PublicTrackingView` tem seis campos e o
+ * A ALLOW-LIST É ESTE ARQUIVO. `PublicTrackingView` tem oito campos e o
  * mapeador é a única fábrica deles. O que NÃO sai, e por quê:
  *
  *   - nome/telefone/placa do entregador → o link é compartilhado; rastrear
@@ -111,14 +113,18 @@ export type PromisedWindow = { from: string; to: string };
  * nada disso atravessa: `SETTLED` é "pago" para quem pediu, e a diferença entre
  * pago e conciliado é problema do caixa, não de quem está com fome.
  */
-export type PublicPaymentStatus = 'PENDING' | 'PAID' | 'EXPIRED' | 'REFUNDED';
+export type PublicPaymentStatus =
+  'PENDING' | 'PAID' | 'REFUND_PENDING' | 'EXPIRED' | 'REFUNDED';
 
-/** O corpo inteiro do `GET /t/:token`. Seis campos, nem um a mais. */
+/** O corpo inteiro do `GET /t/:token`. Oito campos, nem um a mais. */
 export type PublicTrackingView = {
   journeyStep: JourneyStep;
+  /** Modalidade publica fechada; nunca exponha o enum interno inteiro. */
+  fulfillment: 'PICKUP' | 'DELIVERY';
   promisedWindow: PromisedWindow | null;
   totalCents: number;
   placedAt: string;
+  serverNow: string;
   rejectReason: string | null;
   /** `null` quando o pedido não tem cobrança online — o caso comum. */
   paymentStatus: PublicPaymentStatus | null;
@@ -164,6 +170,11 @@ export type TrackingSnapshot = {
   prepMinutes: { min: number; max: number } | null;
   /** A cobrança do pré-pagamento, quando o pedido teve uma. */
   charge: { status: PaymentChargeStatus; paidAt: Date | null } | null;
+  /** Journal sanitizado; nenhum recibo ou identificador do PSP atravessa. */
+  refundIntent?: {
+    status: RefundIntentStatus;
+    outcome: RefundIntentOutcome | null;
+  } | null;
 };
 
 /** Teto de gravação do motivo (`public-order-inbox.service.ts`), repetido aqui. */
@@ -171,6 +182,7 @@ export const REJECT_REASON_MAX = 280;
 
 export function projectPublicTracking(
   snapshot: TrackingSnapshot,
+  serverNow: Date = new Date(),
 ): PublicTrackingView {
   const step = journeyStepOf(snapshot);
 
@@ -180,16 +192,22 @@ export function projectPublicTracking(
   // produção.
   return {
     journeyStep: step,
+    fulfillment:
+      snapshot.ticket.channel === OrderChannel.DELIVERY ? 'DELIVERY' : 'PICKUP',
     promisedWindow: promisedWindowOf(snapshot, step),
     totalCents: snapshot.ticket.totalCents,
     placedAt: snapshot.ticket.createdAt.toISOString(),
+    serverNow: serverNow.toISOString(),
     // Só no desfecho que tem motivo. Motivo em pedido aceito seria resto de
     // uma recusa anterior do mesmo ticket aparecendo por baixo do aceite.
     rejectReason:
       step === 'RECUSADO'
         ? publicRejectReason(snapshot.ticket.rejectReason)
         : null,
-    paymentStatus: publicPaymentStatus(snapshot.charge),
+    paymentStatus: publicPaymentStatus(
+      snapshot.charge,
+      snapshot.refundIntent ?? null,
+    ),
   };
 }
 
@@ -210,8 +228,17 @@ export function projectPublicTracking(
  */
 export function publicPaymentStatus(
   charge: TrackingSnapshot['charge'],
+  refundIntent: TrackingSnapshot['refundIntent'] = null,
 ): PublicPaymentStatus | null {
   if (!charge) return null;
+  if (refundIntent) {
+    if (refundIntent.status !== RefundIntentStatus.SUCCEEDED) {
+      return 'REFUND_PENDING';
+    }
+    return refundIntent.outcome === RefundIntentOutcome.REFUNDED
+      ? 'REFUNDED'
+      : 'EXPIRED';
+  }
   switch (charge.status) {
     case PaymentChargeStatus.PAID:
     case PaymentChargeStatus.SETTLED:

@@ -92,10 +92,15 @@ describe('CashRegistersService', () => {
           callback(prisma),
       );
     }
+    const audit = {
+      create: jest.fn().mockResolvedValue(undefined),
+      createWithin: jest.fn().mockResolvedValue(undefined),
+    };
+    const realtime = { emitToBranch: jest.fn() };
     const service = new CashRegistersService(
       prisma as never,
-      { create: jest.fn() } as never,
-      { emitToBranch: jest.fn() } as never,
+      audit as never,
+      realtime as never,
       {
         getEffectiveSettings: jest.fn().mockResolvedValue({
           blockCashCloseWithPendingBills: true,
@@ -106,7 +111,7 @@ describe('CashRegistersService', () => {
       } as never,
       { createOrUpdate: jest.fn() } as never,
     );
-    return { prisma, service };
+    return { audit, prisma, realtime, service };
   }
 
   it('calculates expected physical cash without card and Pix payments', async () => {
@@ -281,6 +286,25 @@ describe('CashRegistersService', () => {
     expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       prisma.cashMovement.create.mock.invocationCallOrder[0],
     );
+  });
+
+  it('rejects the financial command before publish when transactional audit fails', async () => {
+    const { audit, prisma, realtime, service } = createService();
+    audit.createWithin.mockRejectedValueOnce(new Error('audit unavailable'));
+
+    await expect(
+      service.createMovement(user as never, cashRegister.id, {
+        type: CashMovementType.IN,
+        amountCents: 1_000,
+      }),
+    ).rejects.toThrow('audit unavailable');
+
+    expect(prisma.cashMovement.create).toHaveBeenCalledTimes(1);
+    expect(audit.createWithin).toHaveBeenCalledWith(
+      prisma,
+      expect.objectContaining({ action: 'cash_register.movement_created' }),
+    );
+    expect(realtime.emitToBranch).not.toHaveBeenCalled();
   });
 
   it('uses the financial snapshot taken after the close lock', async () => {

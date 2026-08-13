@@ -17,7 +17,7 @@
  * O FUSO E O DA FILIAL, NUNCA O DO SERVIDOR. O restaurante le a hora do relogio
  * da parede dele. Um servidor em UTC decidindo "18:00" fecharia uma loja
  * brasileira as 15h. Toda conversao deste arquivo passa por
- * `BranchSettings.timezone`.
+ * `Branch.timezone`.
  *
  * A EXCECAO VENCE O DIA INTEIRO. Feriado nao e "uma faixa a menos": e o dia
  * todo. Se a excecao pudesse conviver com as faixas semanais, uma segunda-feira
@@ -75,8 +75,6 @@ export type StoreOpenInput = {
   hasOpenShift: boolean;
 };
 
-const FALLBACK_TIMEZONE = 'America/Sao_Paulo';
-
 /**
  * Oito dias de horizonte, e nao sete.
  *
@@ -111,35 +109,11 @@ const formatters = new Map<string, Intl.DateTimeFormat>();
 function formatterFor(timeZone: string): Intl.DateTimeFormat {
   const cached = formatters.get(timeZone);
   if (cached) return cached;
-  let created: Intl.DateTimeFormat;
-  try {
-    created = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      // `hourCycle` explicito: com `hour12: false` sozinho, algumas versoes de
-      // ICU devolvem "24" para a meia-noite e o calculo de minutos erraria por
-      // um dia inteiro exatamente na virada.
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    // Fuso invalido gravado na filial nao pode derrubar a loja inteira: a
-    // resposta honesta e decidir pelo fuso padrao e continuar servindo. O custo
-    // e uma hora errada; o custo da alternativa e a loja fora do ar.
-    created =
-      timeZone === FALLBACK_TIMEZONE
-        ? fallbackFormatter()
-        : formatterFor(FALLBACK_TIMEZONE);
-  }
-  formatters.set(timeZone, created);
-  return created;
-}
-
-function fallbackFormatter(): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat('en-US', {
+  const created = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    // `hourCycle` explicito: com `hour12: false` sozinho, algumas versoes de
+    // ICU devolvem "24" para a meia-noite e o calculo de minutos erraria por
+    // um dia inteiro exatamente na virada.
     hourCycle: 'h23',
     year: 'numeric',
     month: '2-digit',
@@ -147,6 +121,8 @@ function fallbackFormatter(): Intl.DateTimeFormat {
     hour: '2-digit',
     minute: '2-digit',
   });
+  formatters.set(timeZone, created);
+  return created;
 }
 
 function partsIn(timeZone: string, ms: number): LocalParts {
@@ -203,7 +179,7 @@ function pad(value: number): string {
 
 /** "AAAA-MM-DD" da data local — a chave com que a excecao e procurada. */
 export function localDateKey(date: Date, timeZone: string): string {
-  const local = partsIn(timeZone || FALLBACK_TIMEZONE, date.getTime());
+  const local = partsIn(timeZone, date.getTime());
   return `${local.year}-${pad(local.month)}-${pad(local.day)}`;
 }
 
@@ -239,7 +215,7 @@ function windowsOfDay(
  * e somar 86.400.000 pularia ou repetiria uma data.
  */
 function faixasAoRedor(input: StoreOpenInput, anchorMs: number): Faixa[] {
-  const timeZone = input.timezone || FALLBACK_TIMEZONE;
+  const timeZone = input.timezone;
   const base = partsIn(timeZone, anchorMs);
   const faixas: Faixa[] = [];
 
@@ -357,6 +333,25 @@ export function decideStoreOpen(input: StoreOpenInput): StoreOpenState {
 }
 
 /**
+ * Limite de frescor de uma decisao publica. Quando a loja esta aberta por uma
+ * faixa, a resposta nunca continua autorizando submit depois do fechamento,
+ * mesmo que o TTL normal ainda nao tenha acabado.
+ */
+export function storeStatusStaleAfter(
+  input: StoreOpenInput,
+  state: StoreOpenState,
+  freshnessMs: number,
+): Date {
+  const cap = input.now.getTime() + freshnessMs;
+  if (!state.open || input.windows.length === 0) return new Date(cap);
+  const nowMs = input.now.getTime();
+  const activeEnd = faixasAoRedor(input, nowMs)
+    .filter((faixa) => faixa.startMs <= nowMs && nowMs < faixa.endMs)
+    .reduce((earliest, faixa) => Math.min(earliest, faixa.endMs), cap);
+  return new Date(Math.min(cap, activeEnd));
+}
+
+/**
  * A agenda aceitaria um pedido PARA aquele instante?
  *
  * Serve ao pedido agendado (D2), que precisa perguntar sobre o FUTURO e nao
@@ -415,7 +410,7 @@ export function storeClosedMessage(
 }
 
 function quandoReabre(nextOpenAt: Date, timeZone: string, now: Date): string {
-  const zone = timeZone || FALLBACK_TIMEZONE;
+  const zone = timeZone;
   const alvo = partsIn(zone, nextOpenAt.getTime());
   const hora = `${pad(Math.floor(alvo.minutes / 60))}:${pad(alvo.minutes % 60)}`;
 

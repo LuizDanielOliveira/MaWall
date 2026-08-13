@@ -8,6 +8,7 @@
  */
 
 import { aiPseudonym } from '../common/ai-privacy';
+import { formatMoney, type Regionalization } from '@restaurant-os/money-core';
 
 export type CustomerTier = 'vip' | 'recorrente' | 'novo';
 
@@ -57,15 +58,10 @@ export interface CrmEvidenceItem {
 /** Evidência `customer:` para o briefing — só clientes notáveis (VIP/recorrente). */
 export function crmEvidence(
   guests: GuestArrival[],
+  regionalization: Regionalization,
   thresholds: CrmThresholds = {},
   limit = 3,
 ): CrmEvidenceItem[] {
-  const money = (cents: number) =>
-    `R$ ${(cents / 100).toLocaleString('pt-BR', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-
   return guests
     .map((g) => ({ g, tier: classifyGuest(g, thresholds) }))
     .filter((x) => x.tier !== 'novo')
@@ -75,7 +71,9 @@ export function crmEvidence(
       const when =
         g.minutesUntil <= 0 ? 'chegando agora' : `em ~${g.minutesUntil}min`;
       const ticket =
-        g.avgTicketCents > 0 ? `, ticket médio ${money(g.avgTicketCents)}` : '';
+        g.avgTicketCents > 0
+          ? `, ticket médio ${formatMoney(g.avgTicketCents, regionalization)}`
+          : '';
       const fav = g.favoriteTable ? `, mesa favorita ${g.favoriteTable}` : '';
       const label = tier === 'vip' ? 'VIP' : 'Cliente recorrente';
       return {

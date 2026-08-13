@@ -192,6 +192,12 @@ describe('IdempotencyService conservative HTTP boundary', () => {
     });
     expect(prisma.idempotencyKey.create).not.toHaveBeenCalled();
     expect(handler).not.toHaveBeenCalled();
+    expect(prisma.idempotencyKey.count).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        tenantId: options.tenantId,
+        fingerprintVersion: null,
+      }) as unknown,
+    });
   });
 
   it('stores a minimal result and rebuilds the replay response when requested', async () => {
@@ -273,6 +279,7 @@ describe('IdempotencyService conservative HTTP boundary', () => {
         where: expect.objectContaining({
           tenantId: options.tenantId,
           branchId: options.branchId,
+          fingerprintVersion: null,
         }) as unknown,
       }),
     );
@@ -291,6 +298,71 @@ describe('IdempotencyService conservative HTTP boundary', () => {
     );
   });
 
+  it('keeps a versioned retryable FAILED outside the ambiguous operator lane', async () => {
+    const command = {
+      id: 'kernel-retryable-1',
+      tenantId: options.tenantId,
+      branchId: options.branchId,
+      scope: `branch:${options.branchId}:proof.retryable`,
+      key: options.key,
+      requestHash,
+      fingerprintVersion: 1,
+      receiptVersion: 1,
+      status: IdempotencyKeyStatus.FAILED,
+      response: null,
+      resourceType: null,
+      resourceId: null,
+      expiresAt: new Date('9999-12-31T23:59:59.999Z'),
+      failedAt: new Date(0),
+      lastFailureCode: 'COMMAND_FAILED',
+    };
+    const { service, prisma } = fixture(command);
+
+    await service.ambiguousLoad(options.tenantId, options.branchId);
+    await service.listAmbiguous(options.tenantId, options.branchId);
+
+    expect(prisma.idempotencyKey.count).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        fingerprintVersion: null,
+      }) as unknown,
+    });
+    expect(prisma.idempotencyKey.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          fingerprintVersion: null,
+        }) as unknown,
+      }),
+    );
+
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ locked: true }])
+      .mockResolvedValueOnce([]);
+    await expect(
+      service.reconcileAmbiguous({
+        tenantId: options.tenantId,
+        branchId: options.branchId,
+        actorId: 'owner-1',
+        id: command.id,
+        confirmation: 'RECONCILE_IDEMPOTENCY|never-visible',
+        reason: 'Journal versionado deve retornar somente ao kernel.',
+      }),
+    ).rejects.toThrow('Comando idempotente nao encontrado.');
+
+    const rawCalls = prisma.$queryRaw.mock.calls as unknown as Array<
+      [
+        {
+          strings: readonly string[];
+        },
+      ]
+    >;
+    expect(rawCalls.at(-1)?.[0].strings.join(' ')).toContain(
+      '"fingerprintVersion" IS NULL',
+    );
+    expect(prisma.idempotencyKey.findFirst).not.toHaveBeenCalled();
+    expect(prisma.idempotencyKey.updateMany).not.toHaveBeenCalled();
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
+
   it('reconciles an ambiguous command into a permanent non-replay sentinel and audits it', async () => {
     const command = {
       id: 'key-1',
@@ -299,6 +371,7 @@ describe('IdempotencyService conservative HTTP boundary', () => {
       scope: options.scope,
       key: options.key,
       requestHash,
+      fingerprintVersion: null,
       status: IdempotencyKeyStatus.IN_PROGRESS,
       response: null,
       resourceType: 'Role',

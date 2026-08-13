@@ -13,6 +13,10 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
 import { BrainService } from './brain.service';
 import { PatternService } from '../core-ai/patterns/pattern.service';
 import { ForecastService } from '../core-ai/patterns/forecast.service';
@@ -33,7 +37,8 @@ import { ObservationalAssociationService } from '../core-ai/learning/causal.serv
 import { EconomicsService } from '../core-ai/economics/economics.service';
 import { AutonomyService } from '../core-ai/autonomy/autonomy.service';
 
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireReleaseCapability('AI_MODE', ['read-only', 'autonomous'])
+@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @RequireTransactionalMutations('brain')
 @Controller('brain')
 export class BrainController {
@@ -219,6 +224,7 @@ export class BrainController {
 
   // Governança "não incomodar": limite/hora, silêncio, limiar, opt-out.
   @RequirePermissions('settings.manage')
+  @RequireReleaseCapability('AI_MODE', ['autonomous'])
   @Post('initiative/config')
   setInitiativeConfig(
     @CurrentUser() user: JwtPayload,

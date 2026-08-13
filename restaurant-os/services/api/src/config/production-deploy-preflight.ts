@@ -6,6 +6,9 @@ import {
   resolveRedisConnection,
 } from './redis-connection';
 import { releaseCapabilityIssues } from './release-capabilities';
+import { configuredOrigins } from '../security/browser-origin-policy';
+import { isValidProductionTrustProxy } from './trust-proxy';
+import { tenantGuardEntrypointIssues } from './tenant-guard-entrypoint';
 
 export type ProductionDeployProfile = 'api' | 'worker' | 'consumer';
 
@@ -59,6 +62,20 @@ export function checkProductionDeploy(
       'MFA_ENCRYPTION_KEY_VERSION_REQUIRED',
       'MFA_ENCRYPTION_KEY_VERSION',
     );
+  }
+
+  // As paredes condicionais sao avaliadas sobre o env cru antes do schema.
+  // Assim uma ativacao proibida nao fica escondida por uma segunda falha de
+  // configuracao (por exemplo, provider sem chave ou webhook sem Kafka).
+  checkConditionalExternalProviders(environment, issues);
+  checkPublicPixDurability(environment, issues);
+  checkProviderIdempotency(environment, issues);
+  checkTenantGuardRollout(environment, profile, issues);
+  for (const issue of releaseCapabilityIssues({
+    ...environment,
+    NODE_ENV: 'production',
+  })) {
+    addIssue(issues, issue.code, issue.name);
   }
 
   const parsed = envSchema.safeParse({
@@ -142,6 +159,37 @@ export function checkProductionDeploy(
         addIssue(issues, 'METRICS_TOKEN_REQUIRED', 'METRICS_TOKEN');
         continue;
       }
+      if (name === 'TENANT_GUARD_CANARY_SCOPES') {
+        addIssue(
+          issues,
+          'TENANT_GUARD_CANARY_SCOPES_INVALID',
+          'TENANT_GUARD_CANARY_SCOPES',
+        );
+        continue;
+      }
+      if (name === 'TENANT_GUARD_MODE') {
+        addIssue(
+          issues,
+          'TENANT_GUARD_CANARY_PROCESS_UNSAFE',
+          'TENANT_GUARD_MODE',
+        );
+        continue;
+      }
+      if (name === 'PUBLIC_STORE_TOKEN_SECRET_PREVIOUS') {
+        addIssue(
+          issues,
+          'PUBLIC_STORE_TOKEN_KEYRING_INVALID',
+          'PUBLIC_STORE_TOKEN_SECRET_PREVIOUS',
+        );
+        continue;
+      }
+      if (
+        name === 'PUBLIC_STORE_HMAC_VERSION' ||
+        name === 'PUBLIC_STORE_HMAC_PREVIOUS_VERSION'
+      ) {
+        addIssue(issues, 'PUBLIC_STORE_TOKEN_KEYRING_VERSION_INVALID', name);
+        continue;
+      }
       addIssue(issues, 'ENV_SCHEMA_INVALID', name);
     }
 
@@ -153,18 +201,15 @@ export function checkProductionDeploy(
   // schema". `TRUST_PROXY` e `TENANT_GUARD_MODE` sao ambos `.optional()`, entao
   // `parsed.data` nao consegue provar que o operador os declarou.
   checkProxyAndIsolation(environment, profile, issues);
+  checkBrowserBoundary(environment, profile, issues);
   checkRedis(parsed.data, issues);
   checkObservability(parsed.data, profile, issues);
   checkKafkaAndOutbox(parsed.data, issues);
   checkKafkaConsumer(environment, profile, issues);
   checkPagSeguroIdempotency(environment, issues);
-  checkProviderIdempotency(environment, issues);
   checkPausedAutonomy(parsed.data, issues);
   checkSinapseQueueCapacity(parsed.data, issues);
   checkReleaseIdentity(environment, issues);
-  for (const issue of releaseCapabilityIssues(environment)) {
-    addIssue(issues, issue.code, issue.name);
-  }
 
   return result(issues);
 }
@@ -180,6 +225,37 @@ function checkReleaseIdentity(
   }
   if (explicit && platform && explicit !== platform) {
     addIssue(issues, 'RELEASE_SHA_CONFLICT', 'APP_GIT_SHA');
+  }
+}
+
+function checkTenantGuardRollout(
+  environment: Record<string, unknown>,
+  profile: ProductionDeployProfile,
+  issues: ProductionDeployIssue[],
+) {
+  const mode = text(environment.TENANT_GUARD_MODE);
+  if (mode !== 'enforce' && mode !== 'canary') {
+    addIssue(issues, 'TENANT_GUARD_MODE_ENFORCE_REQUIRED', 'TENANT_GUARD_MODE');
+    return;
+  }
+  if (mode !== 'canary') {
+    if (text(environment.TENANT_GUARD_CANARY_SCOPES)) {
+      addIssue(
+        issues,
+        'TENANT_GUARD_CANARY_SCOPES_FORBIDDEN',
+        'TENANT_GUARD_CANARY_SCOPES',
+      );
+    }
+    return;
+  }
+  for (const code of tenantGuardEntrypointIssues(environment, profile)) {
+    addIssue(
+      issues,
+      code,
+      code === 'TENANT_GUARD_CANARY_SCOPES_INVALID'
+        ? 'TENANT_GUARD_CANARY_SCOPES'
+        : 'TENANT_GUARD_MODE',
+    );
   }
 }
 
@@ -204,6 +280,59 @@ function checkPagSeguroIdempotency(
 ) {
   if (text(environment.PAGSEGURO_TOKEN)) {
     addIssue(issues, 'PAGSEGURO_IDEMPOTENCY_REQUIRED', 'PAGSEGURO_TOKEN');
+  }
+}
+
+/**
+ * Credencial ou ativacao de provider tambem e uma ativacao parcial: mesmo com
+ * AI_MODE efetivamente off, deixa o processo pronto para enviar dados por uma
+ * refatoracao que leia apenas o provider. O beta aceita somente o adapter
+ * deterministico e nenhuma chave de rede.
+ */
+function checkConditionalExternalProviders(
+  environment: Record<string, unknown>,
+  issues: ProductionDeployIssue[],
+) {
+  const provider = text(environment.AI_PROVIDER);
+  if (provider && provider !== 'deterministic') {
+    addIssue(issues, 'AI_EXTERNAL_PROVIDER_NOT_CERTIFIED', 'AI_PROVIDER');
+  }
+  for (const name of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'] as const) {
+    if (text(environment[name])) {
+      addIssue(issues, 'AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED', name);
+    }
+  }
+  if (environment.AI_ANTHROPIC_ROLLBACK_ENABLED === 'true') {
+    addIssue(
+      issues,
+      'AI_EXTERNAL_PROVIDER_NOT_CERTIFIED',
+      'AI_ANTHROPIC_ROLLBACK_ENABLED',
+    );
+  }
+  if (environment.IFOOD_WEBHOOK_ENABLED === 'true') {
+    addIssue(issues, 'INT_01_NOT_CERTIFIED', 'IFOOD_WEBHOOK_ENABLED');
+  }
+  if (environment.WEBHOOKS_ENABLED === 'true') {
+    addIssue(issues, 'INT_01_NOT_CERTIFIED', 'WEBHOOKS_ENABLED');
+  }
+}
+
+/**
+ * O cancelamento/recusa do ticket ja e CAS e grava audit + outbox junto da
+ * decisao. O estorno do provedor, porem, ainda nao tem RefundIntent atomico
+ * anterior ao fio. Ate existir intent persistido e consumidor de retomada, o
+ * Pix do storefront permanece uma parede externa explicitamente default-off.
+ */
+function checkPublicPixDurability(
+  environment: Record<string, unknown>,
+  issues: ProductionDeployIssue[],
+) {
+  if (environment.PUBLIC_PIX_ONLINE === 'true') {
+    addIssue(
+      issues,
+      'PUBLIC_PIX_REFUND_DURABILITY_REQUIRED',
+      'PUBLIC_PIX_ONLINE',
+    );
   }
 }
 
@@ -292,9 +421,9 @@ export function productionDeployPreflightCli(
  * plataforma inteira, e a auditoria grava o balanceador no lugar do cliente.
  * Todas as defesas por IP (lockout, throttle, enumeracao) ficam sobre chao falso.
  *
- * TENANT_GUARD_MODE — produção aceita somente `enforce`. `log` entrega a
- * resposta após observar a violação e `off` remove o guard; ambos são estados
- * incompatíveis com um candidato público.
+ * TENANT_GUARD_MODE — produção aceita `canary` apenas no candidate API seguro,
+ * ou `enforce` na frota promovida. `log` entrega a resposta após observar a
+ * violação e `off` remove o guard; ambos são incompatíveis com produção.
  */
 function checkProxyAndIsolation(
   environment: Record<string, unknown>,
@@ -312,15 +441,85 @@ function checkProxyAndIsolation(
     // (desligado), que e exatamente o estado silenciosamente quebrado.
     if (!trustProxy || trustProxy.toLowerCase() === 'false') {
       addIssue(issues, 'TRUST_PROXY_REQUIRED', 'TRUST_PROXY');
+    } else if (!isValidProductionTrustProxy(trustProxy)) {
+      addIssue(issues, 'TRUST_PROXY_INVALID', 'TRUST_PROXY');
     }
   }
+}
 
-  const guardMode =
-    typeof environment.TENANT_GUARD_MODE === 'string'
-      ? environment.TENANT_GUARD_MODE.trim()
-      : '';
-  if (guardMode !== 'enforce') {
-    addIssue(issues, 'TENANT_GUARD_MODE_ENFORCE_REQUIRED', 'TENANT_GUARD_MODE');
+function checkBrowserBoundary(
+  environment: Record<string, unknown>,
+  profile: ProductionDeployProfile,
+  issues: ProductionDeployIssue[],
+) {
+  if (profile !== 'api') return;
+
+  if (!text(environment.LOG_PSEUDONYM_KEY)) {
+    addIssue(issues, 'LOG_PSEUDONYM_KEY_REQUIRED', 'LOG_PSEUDONYM_KEY');
+  }
+
+  if (environment.PARTNER_API_DOCS_ENABLED === 'true') {
+    addIssue(
+      issues,
+      'PARTNER_API_DOCS_PRODUCTION_FORBIDDEN',
+      'PARTNER_API_DOCS_ENABLED',
+    );
+  }
+
+  const adminSources: Array<[string, string]> = [
+    ['CORS_ORIGIN', text(environment.CORS_ORIGIN)],
+    ['FRONTEND_URL', text(environment.FRONTEND_URL)],
+  ];
+  const adminOrigins = productionOrigins(adminSources, issues);
+  if (adminOrigins.length === 0) {
+    addIssue(issues, 'BROWSER_ADMIN_ORIGIN_REQUIRED', 'CORS_ORIGIN');
+  }
+
+  const publicOrigins = productionOrigins(
+    [['PUBLIC_STORE_ORIGIN', text(environment.PUBLIC_STORE_ORIGIN)]],
+    issues,
+  );
+  if (environment.PUBLIC_STORE_ENABLED === 'true') {
+    if (publicOrigins.length === 0) {
+      addIssue(issues, 'PUBLIC_STORE_ORIGIN_REQUIRED', 'PUBLIC_STORE_ORIGIN');
+    }
+    if (publicOrigins.some((origin) => adminOrigins.includes(origin))) {
+      addIssue(
+        issues,
+        'PUBLIC_STORE_ORIGIN_NOT_ISOLATED',
+        'PUBLIC_STORE_ORIGIN',
+      );
+    }
+  }
+}
+
+function productionOrigins(
+  sources: Array<[string, string]>,
+  issues: ProductionDeployIssue[],
+): string[] {
+  const origins: string[] = [];
+  for (const [name, raw] of sources) {
+    if (!raw) continue;
+    try {
+      const configured = configuredOrigins(raw, name);
+      if (configured.some((origin) => !isProductionHttpsOrigin(origin))) {
+        addIssue(issues, 'BROWSER_ORIGIN_INVALID', name);
+        continue;
+      }
+      origins.push(...configured);
+    } catch {
+      addIssue(issues, 'BROWSER_ORIGIN_INVALID', name);
+    }
+  }
+  return [...new Set(origins)];
+}
+
+function isProductionHttpsOrigin(origin: string): boolean {
+  try {
+    const url = new URL(origin);
+    return url.protocol === 'https:' && !LOCAL_HOSTNAMES.has(url.hostname);
+  } catch {
+    return false;
   }
 }
 
@@ -522,8 +721,23 @@ function checkObservability(
   issues: ProductionDeployIssue[],
 ) {
   if (profile !== 'api') return;
+  if (env.METRICS_ENABLED !== 'true') {
+    addIssue(issues, 'METRICS_ENABLED_REQUIRED', 'METRICS_ENABLED');
+  }
   if ((env.METRICS_TOKEN?.trim() ?? '').length < 32) {
     addIssue(issues, 'METRICS_TOKEN_REQUIRED', 'METRICS_TOKEN');
+  }
+  const storageLimitBytes = env.DATABASE_STORAGE_LIMIT_BYTES;
+  if (
+    typeof storageLimitBytes !== 'number' ||
+    !Number.isSafeInteger(storageLimitBytes) ||
+    storageLimitBytes <= 0
+  ) {
+    addIssue(
+      issues,
+      'DATABASE_STORAGE_LIMIT_REQUIRED',
+      'DATABASE_STORAGE_LIMIT_BYTES',
+    );
   }
 }
 

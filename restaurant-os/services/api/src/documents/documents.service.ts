@@ -37,16 +37,10 @@ export class DocumentsService {
     const branchId = this.getBranchId(user);
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, tenantId: user.tenantId },
-      select: { name: true, timezone: true, currency: true },
+      select: { name: true, timezone: true, currency: true, locale: true },
     });
-
-    return (
-      branch ?? {
-        name: 'Restaurante',
-        timezone: 'America/Sao_Paulo',
-        currency: 'BRL',
-      }
-    );
+    if (!branch) throw new NotFoundException('Filial não encontrada');
+    return branch;
   }
 
   private code(prefix: string, id: string) {

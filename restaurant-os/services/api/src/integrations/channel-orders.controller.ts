@@ -25,6 +25,10 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import {
   isCursorRequest,
@@ -33,6 +37,7 @@ import {
 import { ChannelOrderReviewService } from './channel-order-review.service';
 import { AwaitingChannelOrdersQueryDto } from './dto/awaiting-channel-orders-query.dto';
 import { MenuStockService } from './menu-stock.service';
+import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.decorator';
 
 export class RejectChannelOrderDto {
   @IsString()
@@ -86,7 +91,8 @@ export class ChannelOrderCodeDto {
  * pedido do iFood parado esperando um administrador.
  */
 @RequireTransactionalMutations('channel-order')
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('channel-orders')
 export class ChannelOrdersController {
   constructor(
@@ -147,6 +153,7 @@ export class ChannelOrdersController {
   }
 
   /** Mesma permissao de mandar para a cozinha: e exatamente o que o aceite faz. */
+  @RateLimitFailClosed()
   @Post(':id/accept')
   @HttpCode(200)
   @RequirePermissions('order.send_to_kitchen')
@@ -154,6 +161,7 @@ export class ChannelOrdersController {
     return this.review.accept(user, id);
   }
 
+  @RateLimitFailClosed()
   @Post(':id/reject')
   @HttpCode(200)
   @RequirePermissions('order.item.cancel')
@@ -191,6 +199,7 @@ export class ChannelOrdersController {
    * dinheiro e estado no parceiro: mesma permissao de cancelar item, nunca
    * leitura.
    */
+  @RateLimitFailClosed()
   @Post('disputes/:disputeId/respond')
   @HttpCode(200)
   @SkipHttpIdempotency({
@@ -221,6 +230,7 @@ export class ChannelOrdersController {
    * conseguia disparar por caminho nenhum: o sinal obrigatorio de TAKEOUT
    * simplesmente nao acontecia, e a sacola esperava no balcao.
    */
+  @RateLimitFailClosed()
   @Post(':id/ready')
   @HttpCode(202)
   @RequirePermissions('order.notify_ready')
@@ -242,6 +252,7 @@ export class ChannelOrdersController {
    * progresso enfileira o mesmo comando com a mesma chave quando a entrega vai
    * a DISPATCHED, e chamar os dois nao duplica nada.
    */
+  @RateLimitFailClosed()
   @Post(':id/dispatch')
   @HttpCode(202)
   @RequirePermissions('delivery.dispatch')
@@ -263,6 +274,7 @@ export class ChannelOrdersController {
   }
 
   /** Confere o codigo que o entregador informa na COLETA. */
+  @RateLimitFailClosed()
   @Post(':id/validate-pickup-code')
   @HttpCode(200)
   @SkipHttpIdempotency({
@@ -289,6 +301,7 @@ export class ChannelOrdersController {
    * somente-leitura — que nao pode nem aceitar o pedido — nao pode
    * conclui-lo no marketplace.
    */
+  @RateLimitFailClosed()
   @Post(':id/verify-delivery-code')
   @HttpCode(200)
   @SkipHttpIdempotency({

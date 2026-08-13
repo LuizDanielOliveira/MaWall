@@ -18,6 +18,7 @@ function buildHarness(overrides: {
   const tx = {
     aiRecommendation: {
       findFirst: jest.fn().mockResolvedValue(null),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       create: jest.fn(
         ({ data }: RecommendationCreateArgs): Promise<{ id: string }> => {
           created.push(data);
@@ -29,6 +30,7 @@ function buildHarness(overrides: {
   const prisma = {
     aiRecommendation: {
       findMany: jest.fn().mockResolvedValue(overrides.alive ?? []),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     operationalDeadline: {
       findFirst: jest.fn().mockResolvedValue(overrides.deadline ?? null),
@@ -66,6 +68,7 @@ function buildHarness(overrides: {
   const demand = {
     currentForecast: jest.fn().mockResolvedValue(overrides.forecast ?? null),
   };
+  const exposure = { markExposed: jest.fn().mockResolvedValue(undefined) };
 
   const service = new ActionService(
     prisma as never,
@@ -79,14 +82,56 @@ function buildHarness(overrides: {
     { createPurchaseOrder: jest.fn() } as never,
     menuIntel as never,
     demand as never,
+    undefined,
+    exposure as never,
   );
 
-  return { service, created, prisma };
+  return { service, created, prisma, tx, exposure };
 }
 
 const NOW = new Date('2026-07-18T12:00:00Z');
 
 describe('A2 — materialização do catálogo v2', () => {
+  it('peekPending e leitura pura e omite recomendacoes vencidas', async () => {
+    const { service, prisma, exposure } = buildHarness({ alive: [] });
+
+    await service.peekPending('t1', 'b1', NOW);
+
+    expect(prisma.aiRecommendation.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          tenantId: 't1',
+          branchId: 'b1',
+          status: 'PENDING',
+          expiresAt: { gt: NOW },
+        }),
+      }),
+    );
+    expect(prisma.aiRecommendation.updateMany).not.toHaveBeenCalled();
+    expect(exposure.markExposed).not.toHaveBeenCalled();
+  });
+
+  it('job expira recomendacoes vencidas sob o mesmo fence', async () => {
+    const { service, tx, exposure } = buildHarness({ alive: [] });
+    const execution = {
+      signal: new AbortController().signal,
+      assertOwnedWithin: jest.fn().mockResolvedValue(undefined),
+    };
+
+    await service.expireDueRecommendations(NOW, execution as never);
+
+    expect(execution.assertOwnedWithin).toHaveBeenCalledTimes(1);
+    expect(tx.aiRecommendation.updateMany).toHaveBeenCalledWith({
+      where: {
+        tenantId: { not: '' },
+        status: 'PENDING',
+        expiresAt: { lte: NOW },
+      },
+      data: { status: 'EXPIRED' },
+    });
+    expect(exposure.markExposed).not.toHaveBeenCalled();
+  });
+
   it('deadline estourado vira "priorizar preparo" com snapshot do ticket', async () => {
     const { service, created } = buildHarness({
       deadline: { streamId: 'oi-1' },

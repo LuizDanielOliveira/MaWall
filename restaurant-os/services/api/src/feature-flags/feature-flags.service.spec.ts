@@ -57,6 +57,7 @@ describe('FeatureFlagsService', () => {
   it('mantem as capacidades condicionais fechadas sem decisao do tenant', async () => {
     const harness = setup();
 
+    expect(PADRAO.HELP_CENTER_ENABLED).toBe(false);
     // Rollout de verdade continua fechado.
     await expect(
       harness.service.isEnabled('tenant-a', 'AI_CONVERSATIONS_V2_ENABLED'),
@@ -110,6 +111,33 @@ describe('FeatureFlagsService', () => {
         reason: 'tentar ligar',
       }),
     ).rejects.toThrow(BadRequestException);
+    expect(harness.transaction).not.toHaveBeenCalled();
+  });
+
+  it('mantem Help hard-off no beta produtivo mesmo com evento positivo do tenant', async () => {
+    const harness = setup({ nodeEnv: 'production' });
+    harness.readLatest.mockImplementation(({ where }: LatestReadQuery) =>
+      where.key === 'HELP_CENTER_ENABLED'
+        ? Promise.resolve({ key: where.key, afterEnabled: true })
+        : Promise.resolve(null),
+    );
+
+    await expect(
+      harness.service.isEnabled('tenant-a', 'HELP_CENTER_ENABLED'),
+    ).resolves.toBe(false);
+    await expect(harness.service.getEffective('tenant-a')).resolves.toEqual({
+      flags: PADRAO,
+      releaseCapabilities: expect.any(Object),
+    });
+    await expect(
+      harness.service.recordMutation({
+        tenantId: 'tenant-a',
+        actorId: 'actor-a',
+        key: 'HELP_CENTER_ENABLED',
+        enabled: true,
+        reason: 'tentar ligar Help no beta',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(harness.transaction).not.toHaveBeenCalled();
   });
 
@@ -278,11 +306,16 @@ describe('FeatureFlagsService', () => {
 });
 
 function setup(
-  ambiente: { aiProvider?: string | null; aiMode?: string | null } = {},
+  ambiente: {
+    aiProvider?: string | null;
+    aiMode?: string | null;
+    nodeEnv?: string | null;
+  } = {},
 ) {
   const aiProvider =
     ambiente.aiProvider === undefined ? 'openai' : ambiente.aiProvider;
   const aiMode = ambiente.aiMode === undefined ? 'read-only' : ambiente.aiMode;
+  const nodeEnv = ambiente.nodeEnv === undefined ? 'test' : ambiente.nodeEnv;
   const readLatest = jest.fn(
     (query: LatestReadQuery): Promise<LatestReadResult> => {
       void query;
@@ -333,6 +366,7 @@ function setup(
     get: jest.fn((key: string) => {
       if (key === 'AI_PROVIDER') return aiProvider;
       if (key === 'AI_MODE') return aiMode;
+      if (key === 'NODE_ENV') return nodeEnv;
       return null;
     }),
   } as unknown as ConfigService;

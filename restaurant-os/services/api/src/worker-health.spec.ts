@@ -100,12 +100,20 @@ describe('GET /health/version do worker', () => {
       kafkaState?: 'disabled' | 'connecting' | 'up' | 'down' | 'closing';
       realtimeReady?: boolean;
       databaseReady?: boolean;
+      backgroundThrows?: boolean;
     } = {},
   ) {
     const services = new Map<unknown, unknown>([
       [
         BackgroundJobsService,
-        { status: () => ({ ready: options.backgroundReady ?? true }) },
+        {
+          status: () => {
+            if (options.backgroundThrows) {
+              throw new Error('background status failed');
+            }
+            return { ready: options.backgroundReady ?? true };
+          },
+        },
       ],
       [
         KafkaInboxConsumerService,
@@ -255,6 +263,29 @@ describe('GET /health/version do worker', () => {
       component: 'worker-outbound',
       role: 'outbound',
       checks: { database: 'down', backgroundJobs: 'up' },
+    });
+  });
+
+  it('converte falha inesperada do handler em 503 sem rejeicao solta', async () => {
+    const { port } = await startServer(
+      {
+        NODE_ENV: 'production',
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_MODE: 'queue',
+        BACKGROUND_JOBS_WORKER_LANES: 'critical',
+        FLEET_PROCESS_ROLE: 'critical',
+      },
+      { backgroundThrows: true },
+    );
+
+    const response = await fetch(`http://127.0.0.1:${port}/health/ready`);
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      status: 'not-ready',
+      component: 'worker-critical',
+      role: 'critical',
+      checks: { workerHealthHandler: 'down' },
     });
   });
 });

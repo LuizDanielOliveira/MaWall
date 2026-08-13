@@ -18,6 +18,10 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { CourierStatus, PaymentMethod } from '@prisma/client';
+import {
+  MAX_MONEY_INPUT_CENTS,
+  MAX_PUBLIC_ORDER_CENTS,
+} from '@restaurant-os/money-core';
 
 export class DeliveryAddressDto {
   @IsString()
@@ -134,6 +138,14 @@ export class AssignDeliveryDto {
   courierId!: string;
 }
 
+/** Trocar um entregador e uma decisao propria, nunca um segundo assign. */
+export class ReassignDeliveryDto extends AssignDeliveryDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  reason!: string;
+}
+
 export class DispatchDeliveryDto {
   @IsOptional()
   @Type(() => Number)
@@ -163,14 +175,14 @@ export class DeliveryPaymentPartDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100_000_000)
+  @Max(MAX_MONEY_INPUT_CENTS)
   amountCents!: number;
 
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100_000_000)
+  @Max(MAX_MONEY_INPUT_CENTS)
   tenderedCents?: number;
 }
 
@@ -188,7 +200,7 @@ export class CompleteDeliveryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100_000_000)
+  @Max(MAX_MONEY_INPUT_CENTS)
   tenderedCents?: number;
 
   /**
@@ -252,7 +264,7 @@ export class DeliveryZoneDto {
   @Type(() => Number)
   @IsInt()
   @Min(0)
-  @Max(10_000_000)
+  @Max(MAX_PUBLIC_ORDER_CENTS)
   feeCents!: number;
 }
 

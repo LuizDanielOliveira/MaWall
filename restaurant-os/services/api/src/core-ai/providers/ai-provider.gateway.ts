@@ -58,17 +58,33 @@ export class AiProviderGateway {
   async run(
     context: AiProviderContext,
     request: AiProviderRequest,
+    options: { signal?: AbortSignal } = {},
   ): Promise<AiProviderResponse> {
+    options.signal?.throwIfAborted();
     const provider = this.router.active();
     if (!provider) {
       throw new AiProviderError('disabled', 'deterministic', false);
     }
+    if (request.output && !provider.capabilities.structuredOutput) {
+      throw new AiProviderError('misconfigured', provider.id, false);
+    }
+    if ((request.tools?.length ?? 0) > 0 && !provider.capabilities.toolUse) {
+      throw new AiProviderError('misconfigured', provider.id, false);
+    }
+    if (options.signal && !provider.capabilities.cancellation) {
+      throw new AiProviderError('misconfigured', provider.id, false);
+    }
     await this.assertTenantProviderEnabled(context, provider.id);
+    options.signal?.throwIfAborted();
     this.assertRequest(request);
     const safetyIdentifier = this.safetyIdentifier(context, provider.id);
     const safeRequest = sanitizeRequest(request);
     const model = provider.modelFor(safeRequest.modelClass);
-    const descriptor = { id: provider.id, model } as const;
+    const descriptor = {
+      id: provider.id,
+      model,
+      capabilities: provider.capabilities,
+    } as const;
     const maximumCostCents = maximumProviderAiCostCents({
       provider: provider.id,
       model,
@@ -80,6 +96,7 @@ export class AiProviderGateway {
     ) {
       throw new AiProviderError('budget_exceeded', provider.id, false);
     }
+    options.signal?.throwIfAborted();
     let lease;
     try {
       lease = await this.quota.reserveCall({
@@ -96,6 +113,7 @@ export class AiProviderGateway {
       const response = await provider.createResponse({
         ...safeRequest,
         safetyIdentifier,
+        signal: options.signal,
       });
       const actualCostCents = estimateProviderAiCostCents({
         provider: response.provider,

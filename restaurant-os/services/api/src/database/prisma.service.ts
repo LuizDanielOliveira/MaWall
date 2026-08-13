@@ -30,12 +30,65 @@ type AmbientTransaction = {
   afterCommit: Array<() => void | Promise<void>>;
 };
 
+type PrismaTransactionInvoker = (
+  ...args: [operation: unknown] | [operation: unknown, options: unknown]
+) => unknown;
+
+/**
+ * Preserva as duas APIs de `$transaction`. Arrays seguem intocados; callbacks
+ * recebem o mesmo client guardado que o Prisma forneceu e apenas registram esse
+ * tx no contexto privado usado pelas sondas.
+ */
+export function createTenantGuardTransactionInvoker(
+  transaction: PrismaTransactionInvoker,
+  runWithProbeTransaction: (
+    tx: Prisma.TransactionClient,
+    operation: () => unknown,
+  ) => unknown,
+): PrismaTransactionInvoker {
+  return (...args) => {
+    const operation = args[0];
+    if (typeof operation !== 'function') {
+      return transaction(...args);
+    }
+
+    const guardedOperation = operation as (
+      tx: Prisma.TransactionClient,
+    ) => unknown;
+    const wrappedOperation = (tx: Prisma.TransactionClient) =>
+      runWithProbeTransaction(tx, () => guardedOperation(tx));
+    return args.length === 1
+      ? transaction(wrappedOperation)
+      : transaction(wrappedOperation, args[1]);
+  };
+}
+
+export type DatabaseObservabilityProbe = {
+  databaseSizeBytes: number;
+  serverConnectionsUsed: number;
+  databaseConnectionsUsed: number;
+  serverConnectionLimit: number;
+  poolTotal: number;
+  poolIdle: number;
+  poolWaiting: number;
+  poolLimit: number;
+};
+
 export class DatabaseStartupUnavailableError extends Error {
   constructor(maxAttempts: number) {
     super(
       `PostgreSQL indisponivel apos ${maxAttempts} tentativas de inicializacao.`,
     );
     this.name = 'DatabaseStartupUnavailableError';
+  }
+}
+
+export class TenantGuardCanaryDatabaseScopeError extends Error {
+  readonly code = 'TENANT_GUARD_CANARY_DATABASE_SCOPE_INVALID';
+
+  constructor(readonly scopeIndex: number) {
+    super(`TENANT_GUARD_CANARY_DATABASE_SCOPE_INVALID index=${scopeIndex}`);
+    this.name = 'TenantGuardCanaryDatabaseScopeError';
   }
 }
 
@@ -80,6 +133,8 @@ const SERVICE_OWN_PROPS = new Set<string | symbol>([
   'onModuleInit',
   'onModuleDestroy',
   'probeReadiness',
+  'probeDatabaseObservability',
+  'databasePoolObservability',
   'pgPool',
   'tenantContext',
   'transactionContext',
@@ -103,6 +158,13 @@ export class PrismaService
    */
   private readonly transactionContext =
     new AsyncLocalStorage<AmbientTransaction>();
+  /**
+   * Client da transacao interativa visivel apenas pelas sondas do tenant guard.
+   * O guard continua fechando a operacao do consumidor; esta referencia evita
+   * que a validacao de FK consulte outra conexao e perca pais ainda sem commit.
+   */
+  private readonly tenantGuardProbeTransaction =
+    new AsyncLocalStorage<Prisma.TransactionClient>();
 
   constructor(
     configService: ConfigService,
@@ -175,6 +237,8 @@ export class PrismaService
             tenantContext,
             mode,
             scopedModels: loadTenantScopedModels(),
+            probeClient: () =>
+              this.tenantGuardProbeTransaction.getStore() ?? this,
           }),
         )) as unknown as Record<string | symbol, unknown>;
 
@@ -210,6 +274,18 @@ export class PrismaService
           }
         }
 
+        if (prop === '$transaction') {
+          const transaction = extended[prop];
+          if (typeof transaction !== 'function') {
+            return Reflect.get(target, prop, receiver);
+          }
+          return createTenantGuardTransactionInvoker(
+            transaction.bind(extended) as PrismaTransactionInvoker,
+            (tx, operation) =>
+              target.tenantGuardProbeTransaction.run(tx, operation),
+          );
+        }
+
         if (typeof extended[prop] === 'undefined') {
           return Reflect.get(target, prop, receiver);
         }
@@ -226,7 +302,9 @@ export class PrismaService
     operation: () => Promise<TResult>,
     afterCommit: Array<() => void | Promise<void>> = [],
   ): Promise<TResult> {
-    return this.transactionContext.run({ tx, afterCommit }, operation);
+    return this.tenantGuardProbeTransaction.run(tx, () =>
+      this.transactionContext.run({ tx, afterCommit }, operation),
+    );
   }
 
   /** Agenda notificações/processos que só podem começar depois do COMMIT. */
@@ -265,6 +343,30 @@ export class PrismaService
           await this.$queryRaw`SELECT 1`;
         }, DATABASE_READINESS_POLICY),
     );
+    await this.tenantContext.runWithSystemScope(
+      {
+        name: 'database-bootstrap',
+        owner: 'PrismaService.onModuleInit',
+        reason: 'Validar ownership dos escopos do canario antes do trafego',
+      },
+      async () => {
+        const scopes = this.tenantContext.canaryScopesForStartupValidation();
+        for (const [index, scope] of scopes.entries()) {
+          const tenant = await this.tenant.findUnique({
+            where: { id: scope.tenantId },
+            select: { id: true },
+          });
+          if (!tenant) throw new TenantGuardCanaryDatabaseScopeError(index);
+          if (scope.branchId) {
+            const branch = await this.branch.findFirst({
+              where: { id: scope.branchId, tenantId: scope.tenantId },
+              select: { id: true },
+            });
+            if (!branch) throw new TenantGuardCanaryDatabaseScopeError(index);
+          }
+        }
+      },
+    );
   }
 
   /** Readiness global explícita; não expõe `$queryRaw` sem escopo ao caller. */
@@ -276,6 +378,59 @@ export class PrismaService
         reason: 'Confirmar disponibilidade do banco no healthcheck interno',
       },
       () => this.$queryRaw`SELECT 1`,
+    );
+  }
+
+  databasePoolObservability() {
+    return {
+      poolTotal: this.pgPool.totalCount,
+      poolIdle: this.pgPool.idleCount,
+      poolWaiting: this.pgPool.waitingCount,
+      poolLimit: this.pgPool.options.max ?? 10,
+    };
+  }
+
+  /**
+   * Snapshot global, sem tenant nem texto SQL na resposta. O mesmo pool usado
+   * pelo Prisma fornece total/idle/waiting; o PostgreSQL fornece tamanho e
+   * saturacao do servidor. O caller nunca recebe DATABASE_URL ou nomes.
+   */
+  async probeDatabaseObservability(): Promise<DatabaseObservabilityProbe> {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'database-observability',
+        owner: 'PrismaService.probeDatabaseObservability',
+        reason: 'Medir armazenamento e saturacao PostgreSQL para alertas',
+      },
+      async () => {
+        const rows = await this.$queryRaw<
+          Array<{
+            databaseSizeBytes: number;
+            serverConnectionsUsed: number;
+            databaseConnectionsUsed: number;
+            serverConnectionLimit: number;
+          }>
+        >(Prisma.sql`
+          SELECT
+            pg_database_size(current_database())::double precision AS "databaseSizeBytes",
+            (SELECT count(*)::integer FROM pg_stat_activity) AS "serverConnectionsUsed",
+            (
+              SELECT count(*)::integer
+              FROM pg_stat_activity
+              WHERE datname = current_database()
+            ) AS "databaseConnectionsUsed",
+            current_setting('max_connections')::integer AS "serverConnectionLimit"
+        `);
+        const row = rows[0];
+        if (!row) throw new Error('DATABASE_OBSERVABILITY_EMPTY');
+        return {
+          databaseSizeBytes: Number(row.databaseSizeBytes),
+          serverConnectionsUsed: Number(row.serverConnectionsUsed),
+          databaseConnectionsUsed: Number(row.databaseConnectionsUsed),
+          serverConnectionLimit: Number(row.serverConnectionLimit),
+          ...this.databasePoolObservability(),
+        };
+      },
     );
   }
 

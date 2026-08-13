@@ -7,7 +7,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AuthenticatedRequest } from '../auth.types';
+import { requireDirectAccountSession } from '../effective-actor';
 import { MfaService } from '../mfa.service';
+import { hasRecentStepUpProof } from '../step-up-proof';
 
 /**
  * Exige segundo fator RECENTE para ações sensíveis (mexer em gente, em dinheiro
@@ -34,22 +36,15 @@ export class StepUpGuard implements CanActivate {
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const payload = request.user;
+    if (payload?.sub && request.authUser) {
+      requireDirectAccountSession(payload);
+    }
     if (!payload?.sub || !request.authUser) {
       throw new UnauthorizedException('Usuário não autenticado.');
     }
 
-    const verifiedAt = payload.mfaVerifiedAt;
-    const amr = payload.amr;
-    const now = Math.floor(Date.now() / 1000);
     const ttl = this.configService.get<number>('MFA_STEP_UP_TTL_SECONDS', 300);
-    const validTimestamp =
-      typeof verifiedAt === 'number' &&
-      Number.isInteger(verifiedAt) &&
-      verifiedAt <= now + 30 &&
-      verifiedAt > now - ttl;
-    const usedMfa = Array.isArray(amr) && amr.includes('mfa');
-
-    if (!validTimestamp || !usedMfa) {
+    if (!hasRecentStepUpProof(payload, ttl)) {
       // Quem nunca cadastrou não tem o que confirmar. Mandá-lo confirmar é o
       // beco; mandá-lo cadastrar é a saída.
       const temSegundoFator = await this.mfa.isEnabled(payload.sub);

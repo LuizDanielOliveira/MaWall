@@ -1,32 +1,26 @@
-import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize,
-  IsArray,
-  IsIn,
   IsOptional,
   IsString,
+  IsUUID,
+  Matches,
   MaxLength,
-  ValidateNested,
 } from 'class-validator';
-
-export class ChatMessageDto {
-  @IsIn(['user', 'assistant'])
-  role!: 'user' | 'assistant';
-
-  @IsString()
-  @MaxLength(4000)
-  content!: string;
-}
 
 export class AssistantChatDto {
   @IsString()
+  @Matches(/\S/u, { message: 'question must contain visible text' })
   @MaxLength(1000)
   question!: string;
 
   @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(12)
-  @ValidateNested({ each: true })
-  @Type(() => ChatMessageDto)
-  history?: ChatMessageDto[];
+  @IsUUID('4')
+  conversationId?: string;
+
+  @IsUUID('4')
+  clientRequestId!: string;
+}
+
+export class ShareAssistantChatDto {
+  @IsUUID('4')
+  targetUserId!: string;
 }

@@ -1,4 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import {
+  checkedAddCents,
+  formatMoney,
+  resolveBranchDateRange,
+  type Regionalization,
+} from '@restaurant-os/money-core';
 import { resolveProductCogs } from '../../costing/cogs';
 import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
@@ -25,6 +31,17 @@ import type {
   AiToolDefinition,
 } from '../providers/ai-provider.port';
 import {
+  CHAT_STRUCTURED_OUTPUT,
+  validateStructuredChatAnswer,
+  type StructuredChatClaim,
+} from './chat-claims';
+import {
+  ChatExecutionGovernorService,
+  withAiToolTimeout,
+} from './chat-execution-governor.service';
+import { ChatConversationService } from './chat-conversation.service';
+import {
+  aiChatRequiredPermissions,
   aiChatToolsForPermissions,
   canUseAiChatTool,
 } from '../tools/ai-tool.registry';
@@ -33,6 +50,9 @@ import {
   type Evidence,
   type Statement,
 } from '../guard/truth-guard';
+import { readBranchRegionalization } from '../../settings/branch-regionalization';
+import { ReviewedHelpService } from '../help/reviewed-help.service';
+import { readClosedProductSales } from './sales-read-model';
 
 /**
  * "Pergunte ao cérebro" (Degrau 3). O provider selecionado responde com
@@ -61,18 +81,29 @@ export interface ChatReply {
   source: 'llm' | 'deterministic';
   toolsUsed: string[];
   sources: ChatSource[];
+  claims: readonly StructuredChatClaim[];
+  uncertainty: string;
+  feedbackDecisionId: string | null;
+  conversationId?: string;
+  messageId?: string;
+  requestId?: string;
 }
 
-export interface ChatHistoryItem {
-  id: string;
+export interface AssistantChatInput {
+  tenantId: string;
+  branchId: string;
+  subjectId: string;
   question: string;
-  answer: string;
-  source: 'llm' | 'deterministic';
-  createdAt: string;
+  conversationId?: string;
+  clientRequestId: string;
+  requestId: string;
+  idempotencyKey: string;
+  permissions: readonly string[];
 }
 
-const MAX_TOOL_ROUNDS = 5;
-const MAX_HISTORY = 6;
+const MAX_TOOL_ROUNDS = 2;
+const MAX_HISTORY = 10;
+const MAX_PROVIDER_TOOL_OUTPUT_CHARS = 24_000;
 
 /**
  * As frases moram em `providers/ai-fallback-reason.ts` porque o briefing da
@@ -90,9 +121,9 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 };
 
 const CHAT_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning):[A-Za-z0-9][A-Za-z0-9._-]*/g;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
 const CHAT_UNGROUNDED_FIGURE_PATTERN =
-  /(?:R\$\s*\d|\b\d[\d.,]*\s*%|\b\d[\d.,]*\s*(?:pedidos?|mesas?|clientes?|entregas?|itens?|vendas?|pessoas?|min(?:uto)?s?|horas?)\b|\b(?:ticket|receita|faturamento|margem|custo|preço|ocupação|taxa|tempo|fila|vendas?|pedidos?|mesas?|clientes?|entregas?|itens?)\b[^.\n]{0,40}\b\d[\d.,]*)/i;
+  /(?:(?:R\$|US\$|\$|€|BRL|USD|EUR)\s*\d|\b\d[\d.,]*\s*%|\b\d[\d.,]*\s*(?:pedidos?|mesas?|clientes?|entregas?|itens?|vendas?|pessoas?|min(?:uto)?s?|horas?)\b|\b(?:ticket|receita|faturamento|margem|custo|preço|ocupação|taxa|tempo|fila|vendas?|pedidos?|mesas?|clientes?|entregas?|itens?)\b[^.\n]{0,40}\b\d[\d.,]*)/i;
 const CHAT_EXPLICIT_PROPOSAL_PATTERN =
   /^\s*(?:[-*]\s*)?(?:sugest[aã]o|proposta|hip[oó]tese|simula[cç][aã]o|cen[aá]rio|recomenda[cç][aã]o|experimento|teste|considere|poderia|se\b)/i;
 
@@ -115,6 +146,10 @@ export function canExposeChatEvidence(
 ): boolean {
   const required = EVIDENCE_KIND_PERMISSION[kind] ?? 'report.view';
   return permissions.includes(required);
+}
+
+export function permissionForChatEvidence(kind: string): string {
+  return EVIDENCE_KIND_PERMISSION[kind] ?? 'report.view';
 }
 
 /**
@@ -165,52 +200,66 @@ function collectToolEvidence(
   value: unknown,
   toolName: string,
   target: Map<string, Evidence>,
+  regionalization: Regionalization,
+  payloadByRef?: Map<string, unknown>,
 ): void {
   if (Array.isArray(value)) {
-    for (const item of value) collectToolEvidence(item, toolName, target);
+    for (const item of value) {
+      collectToolEvidence(
+        item,
+        toolName,
+        target,
+        regionalization,
+        payloadByRef,
+      );
+    }
     return;
   }
   if (!value || typeof value !== 'object') return;
 
   const record = value as Record<string, unknown>;
   if (typeof record.ref === 'string') {
+    payloadByRef?.set(record.ref, record);
     target.set(record.ref, {
       ref: record.ref,
       kind: typeof record.kind === 'string' ? record.kind : toolName,
       summary:
         typeof record.summary === 'string'
           ? record.summary
-          : summarizeToolEvidence(record),
+          : summarizeToolEvidence(record, '', regionalization),
     });
   }
   for (const item of Object.values(record)) {
-    collectToolEvidence(item, toolName, target);
+    collectToolEvidence(item, toolName, target, regionalization, payloadByRef);
   }
 }
 
-function summarizeToolEvidence(value: unknown, key = ''): string {
+function summarizeToolEvidence(
+  value: unknown,
+  key: string,
+  regionalization: Regionalization,
+): string {
   if (value === null || value === undefined) return '';
   if (Array.isArray(value)) {
     return value
       .slice(0, 50)
-      .map((item) => summarizeToolEvidence(item, key))
+      .map((item) => summarizeToolEvidence(item, key, regionalization))
       .filter(Boolean)
       .join(' ');
   }
   if (typeof value === 'object') {
     return Object.entries(value)
       .filter(([entryKey]) => entryKey !== 'ref')
-      .map(([entryKey, item]) => summarizeToolEvidence(item, entryKey))
+      .map(([entryKey, item]) =>
+        summarizeToolEvidence(item, entryKey, regionalization),
+      )
       .filter(Boolean)
       .join(' ')
       .slice(0, 8_000);
   }
   if (typeof value === 'number') {
     if (/Cents$/i.test(key)) {
-      return `${key} R$ ${(value / 100).toFixed(2).replace('.', ',')}`;
-    }
-    if (/Reais$/i.test(key)) {
-      return `${key} R$ ${value.toFixed(2).replace('.', ',')}`;
+      return `${key} ${formatMoney(value, regionalization)}`;
     }
     if (/Pct$/i.test(key)) return `${key} ${value}%`;
   }
@@ -285,6 +334,35 @@ function restoreChatRefs(
   return restored;
 }
 
+/** Top-N deterministic bound before tool JSON enters provider context. */
+export function boundChatToolContext(value: unknown): unknown {
+  for (const width of [20, 10, 5, 2]) {
+    const bounded = boundValue(value, width, 0);
+    if (JSON.stringify(bounded).length <= MAX_PROVIDER_TOOL_OUTPUT_CHARS) {
+      return bounded;
+    }
+  }
+  return { truncated: true, reason: 'context_budget_exceeded' };
+}
+
+function boundValue(value: unknown, width: number, depth: number): unknown {
+  if (depth >= 6) return '[depth-limited]';
+  if (typeof value === 'string') return value.slice(0, 1_000);
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, width)
+      .map((item) => boundValue(item, width, depth + 1));
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .slice(0, width)
+        .map(([key, item]) => [key, boundValue(item, width, depth + 1)]),
+    );
+  }
+  return value;
+}
+
 export const CHAT_SYSTEM_PROMPT =
   'Você é a SINAPSE — o cérebro operacional E ESTRATÉGICO de um restaurante, ' +
   'conversando com o gestor. Você conhece a operação ao vivo (salão, cozinha, ' +
@@ -314,7 +392,12 @@ export const CHAT_SYSTEM_PROMPT =
   'Cite refs quando existirem (ex.: "Picanha (menu:abc)"). Responda em português ' +
   'do Brasil, bem estruturado (títulos e listas em markdown), específico e prático — ' +
   'nada de respostas vagas ou "não posso ajudar". Se faltar dado, diga o que falta ' +
-  'e responda com o que dá.';
+  'e responda com o que dá. A saída é estruturada em claims: cada claim factual ' +
+  'declara refs existentes e ao menos uma figure ou entity. Toda figure deve ' +
+  'declarar ref + JSON Pointer path + value exato + display literal + kind/unit; ' +
+  'toda entity declara ref + path + label. Todo numero e nome factual do texto ' +
+  'precisa estar declarado. Nao escreva refs no texto: o servidor adiciona as ' +
+  'citacoes. Incerteza usa somente uncertaintyReasons aceitos pelo schema.';
 
 @Injectable()
 export class AssistantChatService {
@@ -334,18 +417,128 @@ export class AssistantChatService {
     private readonly bandit: BanditService,
     private readonly economics: EconomicsService,
     private readonly provider: AiProviderGateway,
+    private readonly conversations: ChatConversationService,
+    private readonly governor: ChatExecutionGovernorService,
+    private readonly reviewedHelp: ReviewedHelpService,
   ) {}
 
-  async ask(
-    tenantId: string,
-    branchId: string,
-    question: string,
-    history: ChatMessage[] = [],
-    permissions: readonly string[] = [],
+  ask(input: AssistantChatInput): Promise<ChatReply> {
+    let requestLeaseToken: string | null = null;
+    return this.governor.run(
+      {
+        tenantId: input.tenantId,
+        subjectId: input.subjectId,
+        requestId: input.requestId,
+        idempotencyKey: input.idempotencyKey,
+      },
+      (signal, deadlineAt) =>
+        this.executeAsk(input, signal, deadlineAt, (leaseToken) => {
+          requestLeaseToken = leaseToken;
+        }),
+      () =>
+        this.conversations.isCancellationRequested({
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          subjectId: input.subjectId,
+          clientRequestId: input.clientRequestId,
+        }),
+      async () => {
+        if (!requestLeaseToken) return;
+        await this.conversations.abortRequest({
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          subjectId: input.subjectId,
+          clientRequestId: input.clientRequestId,
+          requestLeaseToken,
+        });
+      },
+    );
+  }
+
+  async cancel(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    requestId: string;
+  }) {
+    const persisted = await this.conversations.requestCancellation({
+      tenantId: input.tenantId,
+      branchId: input.branchId,
+      subjectId: input.subjectId,
+      clientRequestId: input.requestId,
+    });
+    const local = this.governor.cancel(input);
+    return { cancelled: local || persisted.count > 0 };
+  }
+
+  private async executeAsk(
+    input: AssistantChatInput,
+    signal: AbortSignal,
+    deadlineAt: Date,
+    registerLeaseToken: (leaseToken: string) => void,
   ): Promise<ChatReply> {
+    const {
+      tenantId,
+      branchId,
+      subjectId,
+      question,
+      clientRequestId,
+      requestId,
+      permissions,
+    } = input;
+    const conversation = await this.conversations.resolveOwnedConversation({
+      tenantId,
+      branchId,
+      subjectId,
+      conversationId: input.conversationId,
+      clientRequestId,
+      question,
+    });
+    signal.throwIfAborted();
+    const history = await this.conversations.context({
+      tenantId,
+      branchId,
+      subjectId,
+      conversationId: conversation.id,
+    });
+    signal.throwIfAborted();
+    const userMessage = await this.conversations.appendUserMessage({
+      tenantId,
+      branchId,
+      subjectId,
+      conversationId: conversation.id,
+      clientRequestId,
+      question,
+      deadlineAt,
+    });
+    if (userMessage.requestLeaseToken) {
+      registerLeaseToken(userMessage.requestLeaseToken);
+    }
+    signal.throwIfAborted();
+    if (userMessage.replay) {
+      return {
+        ...userMessage.replay,
+        conversationId: conversation.id,
+        requestId,
+      };
+    }
+    if (!userMessage.requestLeaseToken) {
+      throw new ConflictException({
+        code: 'AI_CHAT_REQUEST_LEASE_MISSING',
+        message: 'A pergunta nao possui um lease de processamento valido.',
+      });
+    }
+
+    const regionalization = await readBranchRegionalization(this.prisma, {
+      tenantId,
+      branchId,
+    });
+    signal.throwIfAborted();
     const sourceRefs = new Map<string, string>();
     const guardEvidence = new Map<string, Evidence>();
+    const claimEvidence = new Map<string, unknown>();
     const toolsUsed = new Set<string>();
+    const requiredPermissions = new Set<string>(['report.view']);
     const availableTools = aiChatToolsForPermissions(permissions);
 
     // Coletor de refs: tudo que uma ferramenta devolve alimenta as "fontes"
@@ -357,140 +550,187 @@ export class AssistantChatService {
       if (!canUseChatTool(name, permissions)) {
         return { error: 'ferramenta indisponível para esta sessão' };
       }
-      toolsUsed.add(name);
-      const now = new Date();
-      let output: unknown;
-      switch (name) {
-        case 'get_current_situation': {
-          const gathered = await this.evidence.gather(tenantId, branchId, now);
-          const visibleEvidence = gathered.evidence.filter((item) =>
-            canExposeChatEvidence(item.kind, permissions),
-          );
-          for (const item of visibleEvidence) {
-            sourceRefs.set(item.ref, item.summary);
-            guardEvidence.set(item.ref, item);
-          }
-          output = {
-            riskLevel: gathered.riskLevel,
-            evidence: visibleEvidence,
-          };
-          break;
+      const result = await withAiToolTimeout(signal, async () => {
+        toolsUsed.add(name);
+        for (const permission of aiChatRequiredPermissions(name)) {
+          requiredPermissions.add(permission);
         }
-        case 'get_forecast': {
-          const [forecast, accuracy] = await Promise.all([
-            this.forecast.latest(tenantId, branchId, now),
-            this.forecastAccuracy.latest(tenantId, branchId),
-          ]);
-          const ref = `forecast:${branchId}`;
-          sourceRefs.set(ref, 'Previsão de ocupação');
-          output = { ref, forecast, accuracy };
-          break;
-        }
-        case 'get_operating_profile': {
-          const ref = `profile:${branchId}`;
-          sourceRefs.set(ref, 'Perfil operacional');
-          output = {
-            ref,
-            profile: await this.patterns.getProfile(tenantId, branchId, now),
-          };
-          break;
-        }
-        case 'get_ai_performance': {
-          const ref = `ai-performance:${branchId}`;
-          sourceRefs.set(ref, 'Desempenho da IA');
-          output = {
-            ref,
-            performance: await this.feedback.evaluate(tenantId, branchId),
-          };
-          break;
-        }
-        case 'get_pending_actions': {
-          const pending = await this.actions.pending(tenantId, branchId, now);
-          for (const rec of pending) {
-            const data = rec.actionData as { ref?: string } | null;
-            if (data?.ref) sourceRefs.set(data.ref, rec.title);
-          }
-          output = { actions: pending };
-          break;
-        }
-        case 'get_menu': {
-          output = await this.toolMenu(tenantId, branchId, now, sourceRefs);
-          break;
-        }
-        case 'get_sales': {
-          const ref = `sales:${branchId}`;
-          sourceRefs.set(ref, 'Vendas por produto');
-          output = withToolRef(
-            ref,
-            await this.toolSales(
+        const now = new Date();
+        let output: unknown;
+        switch (name) {
+          case 'get_current_situation': {
+            const gathered = await this.evidence.gather(
               tenantId,
               branchId,
               now,
-              Number(input.days) || 30,
-            ),
-          );
-          break;
+            );
+            const visibleEvidence = gathered.evidence.filter((item) =>
+              canExposeChatEvidence(item.kind, permissions),
+            );
+            for (const item of visibleEvidence) {
+              requiredPermissions.add(permissionForChatEvidence(item.kind));
+              sourceRefs.set(item.ref, item.summary);
+              guardEvidence.set(item.ref, item);
+            }
+            output = {
+              riskLevel: gathered.riskLevel,
+              evidence: visibleEvidence,
+            };
+            break;
+          }
+          case 'get_forecast': {
+            const [forecast, accuracy] = await Promise.all([
+              this.forecast.peekLatest(tenantId, branchId),
+              this.forecastAccuracy.latest(tenantId, branchId),
+            ]);
+            const ref = `forecast:${branchId}`;
+            sourceRefs.set(ref, 'Previsão de ocupação');
+            output = { ref, forecast, accuracy };
+            break;
+          }
+          case 'get_operating_profile': {
+            const ref = `profile:${branchId}`;
+            sourceRefs.set(ref, 'Perfil operacional');
+            output = {
+              ref,
+              profile: await this.patterns.peekProfile(tenantId, branchId),
+            };
+            break;
+          }
+          case 'get_ai_performance': {
+            const ref = `ai-performance:${branchId}`;
+            sourceRefs.set(ref, 'Desempenho da IA');
+            output = {
+              ref,
+              performance: await this.feedback.evaluate(tenantId, branchId),
+            };
+            break;
+          }
+          case 'get_pending_actions': {
+            const pending = await this.actions.peekPending(
+              tenantId,
+              branchId,
+              now,
+            );
+            for (const rec of pending) {
+              const data = rec.actionData as { ref?: string } | null;
+              if (data?.ref) sourceRefs.set(data.ref, rec.title);
+            }
+            output = { actions: pending };
+            break;
+          }
+          case 'get_reviewed_help': {
+            const procedures = await this.reviewedHelp.search({
+              tenantId,
+              query:
+                typeof input.query === 'string' && input.query.trim()
+                  ? input.query
+                  : question,
+              permissions,
+            });
+            for (const procedure of procedures) {
+              for (const step of procedure.steps) {
+                sourceRefs.set(step.ref, procedure.title);
+              }
+            }
+            output = { procedures };
+            break;
+          }
+          case 'get_menu': {
+            output = await this.toolMenu(tenantId, branchId, now, sourceRefs);
+            break;
+          }
+          case 'get_sales': {
+            const ref = `sales:${branchId}`;
+            sourceRefs.set(ref, 'Vendas por produto');
+            output = withToolRef(
+              ref,
+              await this.toolSales(
+                tenantId,
+                branchId,
+                now,
+                Number(input.days) || 30,
+              ),
+            );
+            break;
+          }
+          case 'get_inventory': {
+            const ref = `inventory:${branchId}`;
+            sourceRefs.set(ref, 'Estoque de insumos');
+            output = withToolRef(
+              ref,
+              await this.toolInventory(tenantId, branchId),
+            );
+            break;
+          }
+          case 'get_learned_patterns': {
+            const hyp = await this.consolidation
+              .latest(tenantId, branchId)
+              .catch(() => null);
+            const ref = `learning:${branchId}`;
+            sourceRefs.set(ref, 'Padrões observados');
+            output = {
+              ref,
+              patterns: (hyp?.items ?? []).map((h) => h.statement),
+            };
+            break;
+          }
+          case 'get_ai_impact': {
+            const ref = `ai-impact:${branchId}`;
+            sourceRefs.set(ref, 'Impacto medido da IA');
+            output = {
+              ref,
+              impact: await this.economics.report(tenantId, branchId, 7, now),
+            };
+            break;
+          }
+          case 'get_what_works': {
+            const ref = `learning:${branchId}`;
+            sourceRefs.set(ref, 'Crédito das recomendações');
+            output = {
+              ref,
+              arms: await this.bandit.report(tenantId, branchId),
+            };
+            break;
+          }
+          case 'get_delivery_ops': {
+            const ref = `delivery:${branchId}`;
+            sourceRefs.set(ref, 'Operação de delivery');
+            output = withToolRef(
+              ref,
+              await this.toolDelivery(
+                tenantId,
+                branchId,
+                now,
+                sourceRefs,
+                regionalization,
+              ),
+            );
+            break;
+          }
+          default:
+            output = { error: 'ferramenta desconhecida' };
         }
-        case 'get_inventory': {
-          const ref = `inventory:${branchId}`;
-          sourceRefs.set(ref, 'Estoque de insumos');
-          output = withToolRef(
-            ref,
-            await this.toolInventory(tenantId, branchId, now),
-          );
-          break;
-        }
-        case 'get_learned_patterns': {
-          const hyp = await this.consolidation
-            .latest(tenantId, branchId)
-            .catch(() => null);
-          const ref = `learning:${branchId}`;
-          sourceRefs.set(ref, 'Padrões observados');
-          output = {
-            ref,
-            patterns: (hyp?.items ?? []).map((h) => h.statement),
-          };
-          break;
-        }
-        case 'get_ai_impact': {
-          const ref = `ai-impact:${branchId}`;
-          sourceRefs.set(ref, 'Impacto medido da IA');
-          output = {
-            ref,
-            impact: await this.economics.report(tenantId, branchId, 7, now),
-          };
-          break;
-        }
-        case 'get_what_works': {
-          const ref = `learning:${branchId}`;
-          sourceRefs.set(ref, 'Crédito das recomendações');
-          output = {
-            ref,
-            arms: await this.bandit.report(tenantId, branchId),
-          };
-          break;
-        }
-        case 'get_delivery_ops': {
-          const ref = `delivery:${branchId}`;
-          sourceRefs.set(ref, 'Operação de delivery');
-          output = withToolRef(
-            ref,
-            await this.toolDelivery(tenantId, branchId, now, sourceRefs),
-          );
-          break;
-        }
-        default:
-          output = { error: 'ferramenta desconhecida' };
-      }
 
-      const safeOutput = sanitizeAiPayload(output);
-      collectToolEvidence(safeOutput, name, guardEvidence);
-      return safeOutput;
+        const safeOutput = sanitizeAiPayload(output);
+        collectToolEvidence(
+          safeOutput,
+          name,
+          guardEvidence,
+          regionalization,
+          claimEvidence,
+        );
+        return safeOutput;
+      });
+      signal.throwIfAborted();
+      return result;
     };
 
     const startedAt = Date.now();
     let answer: string;
     let source: 'llm' | 'deterministic';
+    let claims: readonly StructuredChatClaim[] = [];
+    let uncertainty = '';
 
     if (this.provider.enabled) {
       try {
@@ -501,10 +741,20 @@ export class AssistantChatService {
           history,
           runTool,
           availableTools,
+          subjectId,
+          signal,
         );
-        answer = result.answer;
+        signal.throwIfAborted();
+        const validated = validateStructuredChatAnswer(
+          result.answer,
+          claimEvidence,
+        );
+        answer = validated.answer;
+        claims = validated.claims;
+        uncertainty = validated.uncertainty;
         source = 'llm';
       } catch (error) {
+        signal.throwIfAborted();
         const providerError =
           error instanceof AiProviderError ? error.code : 'upstream_failure';
         this.logger.warn(
@@ -514,6 +764,8 @@ export class AssistantChatService {
           runTool,
           this.motivoDoFallback(providerError),
         );
+        signal.throwIfAborted();
+        uncertainty = this.motivoDoFallback(providerError);
         source = 'deterministic';
       }
     } else {
@@ -521,6 +773,8 @@ export class AssistantChatService {
         runTool,
         this.motivoDoFallback('misconfigured'),
       );
+      signal.throwIfAborted();
+      uncertainty = this.motivoDoFallback('misconfigured');
       source = 'deterministic';
     }
 
@@ -530,67 +784,115 @@ export class AssistantChatService {
         answer =
           guarded.answer ||
           'Não há evidência suficiente para sustentar a resposta.';
+        claims = claims.filter((claim) => answer.includes(claim.text.trim()));
       }
     }
 
-    // Fonte = ref citado na resposta (robusto à truncagem de id pelo modelo)
-    // OU sinal agregado de salão. Nunca surge ref que a resposta não mencionou.
+    // LLM: somente refs das claims que sobreviveram aos dois guards. Fallback:
+    // refs literais do template determinístico (com o sinal agregado de salão).
+    const citedClaimRefs = new Set(claims.flatMap((claim) => claim.refs));
     const shortToken = (ref: string) => ref.split(':')[1]?.slice(0, 8) ?? ref;
     const sources: ChatSource[] = [...sourceRefs.entries()]
       .filter(
         ([ref]) =>
-          answer.includes(ref) ||
-          ref.startsWith('salon:') ||
-          answer.includes(shortToken(ref)),
+          (source === 'llm' && citedClaimRefs.has(ref)) ||
+          (source === 'deterministic' &&
+            (answer.includes(ref) ||
+              ref.startsWith('salon:') ||
+              answer.includes(shortToken(ref)))),
       )
       .slice(0, 8)
       .map(([ref, label]) => ({ ref, label }));
 
-    await this.log(tenantId, branchId, {
-      question: redactAiText(question),
-      answer: redactAiText(answer),
+    const reply: ChatReply = {
+      answer,
       source,
       toolsUsed: [...toolsUsed],
-      refs: sources.map((s) => s.ref),
-      latencyMs: Date.now() - startedAt,
+      sources,
+      claims,
+      uncertainty,
+      feedbackDecisionId: null,
+    };
+    signal.throwIfAborted();
+    const persisted = await this.conversations.appendAssistantMessage({
+      tenantId,
+      branchId,
+      subjectId,
+      conversationId: conversation.id,
+      replyToMessageId: userMessage.message.id,
+      requestLeaseToken: userMessage.requestLeaseToken,
+      reply,
+      requiredPermissions: [...requiredPermissions],
+      decisionLog: {
+        questionChars: question.length,
+        answerChars: answer.length,
+        source,
+        toolsUsed: [...toolsUsed],
+        refs: sources.map((sourceEntry) => sourceEntry.ref),
+        latencyMs: Date.now() - startedAt,
+      },
     });
 
-    return { answer, source, toolsUsed: [...toolsUsed], sources };
+    return {
+      ...persisted.reply,
+      conversationId: conversation.id,
+      messageId: persisted.message.id,
+      requestId,
+    };
   }
 
   /**
-   * Histórico de conversas desta filial — as perguntas/respostas anteriores já
-   * ficam gravadas em AiDecisionLog (decisionType 'chat'). Só leitura.
+   * Histórico privado por tenant, filial e usuário. Compartilhamentos precisam
+   * existir explicitamente no journal próprio da conversa.
    */
-  async history(
+  history(tenantId: string, branchId: string, subjectId: string) {
+    return this.conversations.list({ tenantId, branchId, subjectId });
+  }
+
+  messages(
     tenantId: string,
     branchId: string,
-    limit = 25,
-  ): Promise<ChatHistoryItem[]> {
-    const rows = await this.prisma.aiDecisionLog
-      .findMany({
-        where: { tenantId, branchId, decisionType: 'chat' },
-        orderBy: { createdAt: 'desc' },
-        take: Math.min(Math.max(limit, 1), 50),
-        select: { id: true, createdAt: true, decisionData: true },
-      })
-      .catch(() => []);
-    return rows
-      .map((row): ChatHistoryItem => {
-        const d = (row.decisionData ?? {}) as {
-          question?: string;
-          answer?: string;
-          source?: string;
-        };
-        return {
-          id: row.id,
-          question: (d.question ?? '').trim(),
-          answer: d.answer ?? '',
-          source: d.source === 'deterministic' ? 'deterministic' : 'llm',
-          createdAt: row.createdAt.toISOString(),
-        };
-      })
-      .filter((h) => h.question.length > 0);
+    subjectId: string,
+    conversationId: string,
+  ) {
+    return this.conversations.messages({
+      tenantId,
+      branchId,
+      subjectId,
+      conversationId,
+    });
+  }
+
+  share(
+    tenantId: string,
+    branchId: string,
+    subjectId: string,
+    conversationId: string,
+    targetUserId: string,
+  ) {
+    return this.conversations.share({
+      tenantId,
+      branchId,
+      subjectId,
+      conversationId,
+      targetUserId,
+    });
+  }
+
+  revokeShare(
+    tenantId: string,
+    branchId: string,
+    subjectId: string,
+    conversationId: string,
+    targetUserId: string,
+  ) {
+    return this.conversations.revokeShare({
+      tenantId,
+      branchId,
+      subjectId,
+      conversationId,
+      targetUserId,
+    });
   }
 
   /** Loop de tool-use neutro, limitado a poucas rodadas. */
@@ -604,6 +906,8 @@ export class AssistantChatService {
       input?: Record<string, unknown>,
     ) => Promise<unknown>,
     availableTools: AiToolDefinition[],
+    subjectId: string,
+    signal: AbortSignal,
   ): Promise<{ answer: string }> {
     const input: AiProviderInputItem[] = [
       ...history.slice(-MAX_HISTORY).map((message): AiProviderInputItem => ({
@@ -621,19 +925,23 @@ export class AssistantChatService {
     const aliasByOriginalRef = new Map<string, string>();
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+      signal.throwIfAborted();
       const response = await this.provider.run(
-        { tenantId, branchId },
+        { tenantId, branchId, subjectId },
         {
           workload: 'chat',
-          promptVersion: 'chat-v2',
+          promptVersion: 'chat-v3-claims',
           modelClass: 'default',
           instructions: CHAT_SYSTEM_PROMPT,
           input,
-          tools: availableTools,
-          toolChoice: 'auto',
+          tools: round === 0 ? availableTools : [],
+          toolChoice: round === 0 ? 'auto' : 'none',
           maxOutputTokens: 2_200,
+          output: CHAT_STRUCTURED_OUTPUT,
         },
+        { signal },
       );
+      signal.throwIfAborted();
 
       if (response.toolCalls.length === 0) {
         if (response.text) {
@@ -641,14 +949,19 @@ export class AssistantChatService {
             answer: restoreChatRefs(response.text, originalRefByAlias),
           };
         }
-        break;
+        throw new AiProviderError('invalid_response', response.provider, false);
+      }
+
+      if (round + 1 >= MAX_TOOL_ROUNDS || response.toolCalls.length > 4) {
+        throw new AiProviderError('invalid_tool', response.provider, false);
       }
 
       input.push(...response.items);
       for (const toolCall of response.toolCalls) {
         const output = await runTool(toolCall.name, toolCall.arguments);
+        signal.throwIfAborted();
         const providerOutput = aliasToolRefsForProvider(
-          sanitizeAiPayload(output),
+          boundChatToolContext(sanitizeAiPayload(output)),
           originalRefByAlias,
           aliasByOriginalRef,
         );
@@ -659,34 +972,19 @@ export class AssistantChatService {
           output: JSON.stringify(providerOutput),
         });
       }
+      input.push({
+        type: 'message',
+        role: 'user',
+        content:
+          'Conclua agora sem novas ferramentas. Em cada claim, declare apenas ' +
+          'refs existentes; cada claim precisa de uma figure ou entity. Toda ' +
+          'figure declara ref, JSON Pointer path, value exato, display literal, ' +
+          'kind e unit. Toda entity declara ref, path e label. Nao escreva refs ' +
+          'no texto; o servidor renderiza citacoes. uncertaintyReasons aceita ' +
+          'somente os codigos definidos pelo schema.',
+      });
     }
-
-    const final = await this.provider.run(
-      { tenantId, branchId },
-      {
-        workload: 'chat',
-        promptVersion: 'chat-v2-final',
-        modelClass: 'default',
-        instructions: CHAT_SYSTEM_PROMPT,
-        input: [
-          ...input,
-          {
-            type: 'message',
-            role: 'user',
-            content:
-              'Agora responda o gestor de forma completa e prática com base em ' +
-              'tudo que já foi coletado. Não solicite novas ferramentas.',
-          },
-        ],
-        toolChoice: 'none',
-        maxOutputTokens: 2_000,
-      },
-    );
-    return {
-      answer: final.text
-        ? restoreChatRefs(final.text, originalRefByAlias)
-        : 'Não consegui concluir a análise.',
-    };
+    throw new AiProviderError('invalid_response', 'deterministic', false);
   }
 
   /** Ver `MOTIVO_DO_FALLBACK`. */
@@ -751,7 +1049,7 @@ export class AssistantChatService {
         orderBy: [{ name: 'asc' }],
         take: 150,
       }),
-      this.menu.latest(tenantId, branchId).catch(() => null),
+      this.menu.currentMatrix(tenantId, branchId).catch(() => null),
     ]);
     const items = products.map((p) => {
       sourceRefs.set(`menu:${p.id}`, p.name);
@@ -760,8 +1058,8 @@ export class AssistantChatService {
         ref: `menu:${p.id}`,
         name: p.name,
         category: p.category?.name ?? 'Sem categoria',
-        priceReais: +(p.priceCents / 100).toFixed(2),
-        costReais: cogs.known ? +(cogs.unitCostCents / 100).toFixed(2) : null,
+        priceCents: p.priceCents,
+        costCents: cogs.known ? cogs.unitCostCents : null,
         costSource: cogs.source,
         marginPct:
           cogs.known && p.priceCents > 0
@@ -782,61 +1080,19 @@ export class AssistantChatService {
   ): Promise<unknown> {
     const window = Math.max(1, Math.min(90, Math.round(days)));
     const since = new Date(now.getTime() - window * 24 * 60 * 60 * 1000);
-    const [grouped, products] = await Promise.all([
-      this.prisma.orderItem.groupBy({
-        by: ['productId'],
-        where: {
-          tenantId,
-          branchId,
-          cancelledAt: null,
-          createdAt: { gte: since },
-        },
-        _sum: { quantity: true },
-      }),
-      this.prisma.product.findMany({
-        where: { tenantId, branchId, isActive: true },
-        select: {
-          id: true,
-          name: true,
-          priceCents: true,
-          category: { select: { name: true } },
-        },
-      }),
-    ]);
-    const byId = new Map(products.map((p) => [p.id, p]));
-    const soldIds = new Set(grouped.map((g) => g.productId));
-    const sold = grouped
-      .map((g) => {
-        const p = byId.get(g.productId);
-        const qty = g._sum.quantity ?? 0;
-        return {
-          name: p?.name ?? '—',
-          category: p?.category?.name ?? '—',
-          qty,
-          revenueReais: p ? +((qty * p.priceCents) / 100).toFixed(2) : 0,
-        };
-      })
-      .sort((a, b) => b.qty - a.qty);
-    const neverSold = products
-      .filter((p) => !soldIds.has(p.id))
-      .map((p) => p.name);
-    return {
+    return readClosedProductSales(this.prisma, {
+      tenantId,
+      branchId,
+      since,
+      through: now,
       windowDays: window,
-      totalUnits: sold.reduce((s, x) => s + x.qty, 0),
-      totalRevenueReais: +sold
-        .reduce((s, x) => s + x.revenueReais, 0)
-        .toFixed(2),
-      topSellers: sold.slice(0, 25),
-      neverSold: neverSold.slice(0, 40),
-      neverSoldCount: neverSold.length,
-    };
+    });
   }
 
   /** Estoque de insumos: saldo/mínimo/unidade + os em risco de ruptura. */
   private async toolInventory(
     tenantId: string,
     branchId: string,
-    now: Date,
   ): Promise<unknown> {
     const [ingredients, risk] = await Promise.all([
       this.prisma.ingredient.findMany({
@@ -850,7 +1106,7 @@ export class AssistantChatService {
         orderBy: { name: 'asc' },
         take: 120,
       }),
-      this.demand.latest(tenantId, branchId, now).catch(() => null),
+      this.demand.currentForecast(tenantId, branchId).catch(() => null),
     ]);
     return {
       totalActive: ingredients.length,
@@ -864,51 +1120,18 @@ export class AssistantChatService {
     };
   }
 
-  private async log(
-    tenantId: string,
-    branchId: string,
-    entry: {
-      question: string;
-      answer: string;
-      source: string;
-      toolsUsed: string[];
-      refs: string[];
-      latencyMs: number;
-    },
-  ): Promise<void> {
-    try {
-      await this.prisma.aiDecisionLog.create({
-        data: {
-          tenantId,
-          branchId,
-          decisionType: 'chat',
-          decisionData: {
-            question: entry.question.slice(0, 500),
-            answer: entry.answer.slice(0, 4_000),
-            source: entry.source,
-            toolsUsed: entry.toolsUsed,
-            refs: entry.refs,
-            latencyMs: entry.latencyMs,
-          },
-        },
-      });
-    } catch (error) {
-      const errorType = error instanceof Error ? error.name : 'unknown';
-      this.logger.warn(
-        JSON.stringify({ event: 'ai_chat_decision_log_failed', errorType }),
-      );
-    }
-  }
-
   /** Read-only delivery state exposed to the chat tool. */
   private async toolDelivery(
     tenantId: string,
     branchId: string,
     now: Date,
     sourceRefs: Map<string, string>,
+    regionalization: Regionalization,
   ): Promise<unknown> {
-    const startOfDay = new Date(now);
-    startOfDay.setHours(0, 0, 0, 0);
+    const { startAt: startOfDay } = resolveBranchDateRange({
+      timeZone: regionalization.timeZone,
+      now,
+    });
     const [branch, couriers, active, deliveredToday] = await Promise.all([
       this.prisma.branch.findFirst({
         where: { id: branchId, tenantId },
@@ -977,11 +1200,10 @@ export class AssistantChatService {
         atrasoMin: lateMin,
       };
     });
-    const feesTodayCents =
-      deliveries
-        .filter((d) => d.taxaCents != null)
-        .reduce((s, d) => s + (d.taxaCents ?? 0), 0) +
-      deliveredToday.reduce((s, d) => s + (d.deliveryFeeCents ?? 0), 0);
+    const feesTodayCents = checkedAddCents([
+      ...deliveries.map((delivery) => delivery.taxaCents ?? 0),
+      ...deliveredToday.map((delivery) => delivery.deliveryFeeCents ?? 0),
+    ]);
 
     return {
       pendentes: deliveries.filter((d) => d.status === 'PENDING').length,

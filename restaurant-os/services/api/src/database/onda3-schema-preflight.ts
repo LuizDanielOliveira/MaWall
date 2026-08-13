@@ -136,9 +136,44 @@ export const ONDA3_REQUIRED_MIGRATIONS = [
     checksum:
       '061b3913d1d16d7eb8dd641ad26173269a99c1645bac349cf7f9f9582dda75aa',
   },
+  {
+    name: '20260812010000_tenant_isolation_public_coupon_relations',
+    checksum:
+      'f7c64d835ed1ce8f17708cf6ab5a5e5d5a0e27b31c738e528367f08e1e7adc2f',
+  },
+  {
+    name: '20260812020000_idempotency_transaction_kernel',
+    checksum:
+      '5df0b765c17e53b76b90f98d7e49de4b1790f20a5346b4cc94759d8e4e6aad5b',
+  },
+  {
+    name: '20260812043000_money01_regionalization_expand',
+    checksum:
+      'ace5319dc12d18d900801d072701a1686d8ff06c2c4045cdba9af6a5bc5e3417',
+  },
+  {
+    name: '20260812044000_money01_money_constraints_expand',
+    checksum:
+      '4cc64aa4779ea4525f2ce730155f5c75fccd467758f3e1a8b64761204d9750f9',
+  },
+  {
+    name: '20260812045000_pub01_public_order_idempotency',
+    checksum:
+      '632e048efab521761b08fd0a445488ffb55d95e8d01cbeb58b30196167946f43',
+  },
+  {
+    name: '20260813010000_px02_refund_intent_dl01_delivery_cas',
+    checksum:
+      '08b74aed3d6703c7aece6c082d2dc7287de89468802628bc68dbb46803456f0a',
+  },
+  {
+    name: '20260813020000_ai01_ai02_private_chat',
+    checksum:
+      '5046d0e3ea05270d5a605118068212579f383e25945fdf1d1da082d01eab63bc',
+  },
 ] as const;
 
-const REQUIRED_TABLES = [
+export const ONDA3_REQUIRED_TABLES = [
   'Plan',
   'PlanVersion',
   'TenantSubscription',
@@ -157,11 +192,69 @@ const REQUIRED_TABLES = [
   'BranchStorefrontSlug',
   'StorefrontReservedSlug',
   'PublicOrderTicket',
+  'RefundIntent',
+  'AiChatConversation',
+  'AiChatMessage',
+  'AiChatConversationShare',
+  'AiChatTenantSlot',
+  'AiChatUserRateLimit',
 ] as const;
 
-const REQUIRED_COLUMNS = [
+export const ONDA3_REQUIRED_ENUMS = [
+  {
+    name: 'IdempotencyKeyStatus',
+    labels: ['IN_PROGRESS', 'COMPLETED', 'FAILED'],
+  },
+  {
+    name: 'RefundIntentStatus',
+    labels: ['PENDING', 'PROCESSING', 'RETRYING', 'SUCCEEDED', 'DEAD_LETTER'],
+  },
+  {
+    name: 'RefundIntentOutcome',
+    labels: ['REFUNDED', 'NOT_CAPTURED'],
+  },
+  {
+    name: 'AiChatRole',
+    labels: ['USER', 'ASSISTANT'],
+  },
+  {
+    name: 'AiChatRequestStatus',
+    labels: ['CLAIMED', 'CANCEL_REQUESTED', 'ABORTED', 'COMPLETED'],
+  },
+] as const;
+
+export const ONDA3_REQUIRED_COLUMNS = [
   ['DeliveryOrder', 'promisedAt'],
   ['DeliveryOrder', 'promisedDeadlineAt'],
+  ['DeliveryOrder', 'version'],
+  ['RefundIntent', 'tenantId'],
+  ['RefundIntent', 'branchId'],
+  ['RefundIntent', 'paymentChargeId'],
+  ['RefundIntent', 'billId'],
+  ['RefundIntent', 'deliveryOrderId'],
+  ['RefundIntent', 'publicOrderTicketId'],
+  ['RefundIntent', 'commandId'],
+  ['RefundIntent', 'reason'],
+  ['RefundIntent', 'amountCents'],
+  ['RefundIntent', 'currency'],
+  ['RefundIntent', 'provider'],
+  ['RefundIntent', 'providerChargeId'],
+  ['RefundIntent', 'status'],
+  ['RefundIntent', 'outcome'],
+  ['RefundIntent', 'attempts'],
+  ['RefundIntent', 'nextAttemptAt'],
+  ['RefundIntent', 'lockedAt'],
+  ['RefundIntent', 'lockedBy'],
+  ['RefundIntent', 'lastErrorCode'],
+  ['RefundIntent', 'providerRefundId'],
+  ['RefundIntent', 'providerReceiptDigest'],
+  ['RefundIntent', 'providerRefundedCents'],
+  ['RefundIntent', 'providerConfirmedAt'],
+  ['RefundIntent', 'completedAt'],
+  ['RefundIntent', 'deadLetteredAt'],
+  ['RefundIntent', 'createdBy'],
+  ['RefundIntent', 'createdAt'],
+  ['RefundIntent', 'updatedAt'],
   ['IntegrationConnection', 'adapterVersion'],
   ['IntegrationConnection', 'executionRevision'],
   ['IntegrationConnection', 'reconciliationRevision'],
@@ -186,10 +279,20 @@ const REQUIRED_COLUMNS = [
   ['KafkaInboxAttempt', 'status'],
   ['KafkaInboxAttempt', 'quarantinedAt'],
   ['IdempotencyKey', 'leaseExpiresAt'],
+  ['IdempotencyKey', 'fingerprintVersion'],
+  ['IdempotencyKey', 'receiptVersion'],
+  ['IdempotencyKey', 'leaseOwner'],
+  ['IdempotencyKey', 'attemptCount'],
+  ['IdempotencyKey', 'completedAt'],
+  ['IdempotencyKey', 'failedAt'],
+  ['IdempotencyKey', 'lastFailureCode'],
   ['ExternalPaymentRecord', 'idempotencyKeyId'],
   // Storefront publico: o DADO e o portao. Se `publicOrderingEnabled` sumir num
   // rollback parcial, o resolvedor perde a checagem que impede loja exposta.
   ['Branch', 'publicOrderingEnabled'],
+  // MONEY-01 regionaliza leitura/escrita operacional por Branch; subir o
+  // binario antes desta coluna transforma qualquer formatacao em erro Prisma.
+  ['Branch', 'locale'],
   ['BranchSettings', 'publicOrderAutoAccept'],
   ['BranchSettings', 'publicOrderMaxTotalCents'],
   ['BranchSettings', 'publicOrderMaxItems'],
@@ -202,13 +305,106 @@ const REQUIRED_COLUMNS = [
   ['PublicOrderTicket', 'clientRequestId'],
   ['PublicOrderTicket', 'itemsSnapshot'],
   ['PublicOrderTicket', 'expiresAt'],
+  // PUB-01 compara o fingerprint canonico do request em create/replay. Sem a
+  // coluna, idempotencia publica falha somente na primeira requisicao real.
+  ['PublicOrderTicket', 'requestFingerprint'],
   // FK composta que impede vincular produto de um restaurante ao grupo de
   // precos de outro. Sem estas colunas a garantia volta a ser so do codigo.
   ['ProductModifierGroup', 'tenantId'],
   ['ProductModifierGroup', 'branchId'],
+  ['AiChatConversation', 'tenantId'],
+  ['AiChatConversation', 'branchId'],
+  ['AiChatConversation', 'createdByUserId'],
+  ['AiChatConversation', 'initialRequestId'],
+  ['AiChatConversation', 'title'],
+  ['AiChatConversation', 'requiredPermissions'],
+  ['AiChatConversation', 'createdAt'],
+  ['AiChatConversation', 'updatedAt'],
+  ['AiChatMessage', 'tenantId'],
+  ['AiChatMessage', 'branchId'],
+  ['AiChatMessage', 'conversationId'],
+  ['AiChatMessage', 'createdByUserId'],
+  ['AiChatMessage', 'role'],
+  ['AiChatMessage', 'content'],
+  ['AiChatMessage', 'source'],
+  ['AiChatMessage', 'metadata'],
+  ['AiChatMessage', 'clientRequestId'],
+  ['AiChatMessage', 'replyToMessageId'],
+  ['AiChatMessage', 'requestStatus'],
+  ['AiChatMessage', 'requestLeaseToken'],
+  ['AiChatMessage', 'requestLeaseExpiresAt'],
+  ['AiChatMessage', 'createdAt'],
+  ['AiChatMessage', 'updatedAt'],
+  ['AiChatConversationShare', 'tenantId'],
+  ['AiChatConversationShare', 'branchId'],
+  ['AiChatConversationShare', 'conversationId'],
+  ['AiChatConversationShare', 'sharedWithUserId'],
+  ['AiChatConversationShare', 'sharedByUserId'],
+  ['AiChatConversationShare', 'revokedAt'],
+  ['AiChatConversationShare', 'createdAt'],
+  ['AiChatConversationShare', 'updatedAt'],
+  ['AiChatTenantSlot', 'tenantId'],
+  ['AiChatTenantSlot', 'slot'],
+  ['AiChatTenantSlot', 'requestId'],
+  ['AiChatTenantSlot', 'leaseToken'],
+  ['AiChatTenantSlot', 'leaseExpiresAt'],
+  ['AiChatTenantSlot', 'createdAt'],
+  ['AiChatTenantSlot', 'updatedAt'],
+  ['AiChatUserRateLimit', 'tenantId'],
+  ['AiChatUserRateLimit', 'userId'],
+  ['AiChatUserRateLimit', 'windowStartedAt'],
+  ['AiChatUserRateLimit', 'count'],
+  ['AiChatUserRateLimit', 'createdAt'],
+  ['AiChatUserRateLimit', 'updatedAt'],
 ] as const;
 
 export const ONDA3_REQUIRED_INDEXES = [
+  index(
+    'DeliveryOrder_tenantId_branchId_id_key',
+    'DeliveryOrder',
+    ['tenantId', 'branchId', 'id'],
+    true,
+  ),
+  index(
+    'RefundIntent_paymentChargeId_key',
+    'RefundIntent',
+    ['paymentChargeId'],
+    true,
+  ),
+  index(
+    'RefundIntent_tenantId_branchId_id_key',
+    'RefundIntent',
+    ['tenantId', 'branchId', 'id'],
+    true,
+  ),
+  index(
+    'RefundIntent_tenantId_branchId_commandId_key',
+    'RefundIntent',
+    ['tenantId', 'branchId', 'commandId'],
+    true,
+  ),
+  index(
+    'RefundIntent_tenantId_branchId_paymentChargeId_key',
+    'RefundIntent',
+    ['tenantId', 'branchId', 'paymentChargeId'],
+    true,
+  ),
+  index('RefundIntent_status_nextAttemptAt_idx', 'RefundIntent', [
+    'status',
+    'nextAttemptAt',
+  ]),
+  index('RefundIntent_tenantId_branchId_status_idx', 'RefundIntent', [
+    'tenantId',
+    'branchId',
+    'status',
+  ]),
+  index('RefundIntent_deliveryOrderId_idx', 'RefundIntent', [
+    'deliveryOrderId',
+  ]),
+  index('RefundIntent_billId_idx', 'RefundIntent', ['billId']),
+  index('RefundIntent_publicOrderTicketId_idx', 'RefundIntent', [
+    'publicOrderTicketId',
+  ]),
   index(
     'DeliveryOrder_tenantId_branchId_promisedDeadlineAt_idx',
     'DeliveryOrder',
@@ -324,6 +520,17 @@ export const ONDA3_REQUIRED_INDEXES = [
     ['tenantId', 'branchId', 'id'],
     true,
   ),
+  index('IdempotencyKey_tenant_status_lease_idx', 'IdempotencyKey', [
+    'tenantId',
+    'status',
+    'leaseExpiresAt',
+  ]),
+  index(
+    'Coupon_tenantId_branchId_id_key',
+    'Coupon',
+    ['tenantId', 'branchId', 'id'],
+    true,
+  ),
   index(
     'ExternalPaymentRecord_tenant_branch_idempotency_key',
     'ExternalPaymentRecord',
@@ -378,9 +585,154 @@ export const ONDA3_REQUIRED_INDEXES = [
     'tenantId',
     'branchId',
   ]),
+  index(
+    'AiChatConversation_tenantId_branchId_id_key',
+    'AiChatConversation',
+    ['tenantId', 'branchId', 'id'],
+    true,
+  ),
+  index(
+    'AiChatConversation_initial_request_key',
+    'AiChatConversation',
+    ['tenantId', 'branchId', 'createdByUserId', 'initialRequestId'],
+    true,
+  ),
+  index('AiChatConversation_owner_updated_idx', 'AiChatConversation', [
+    'tenantId',
+    'branchId',
+    'createdByUserId',
+    'updatedAt',
+    'id',
+  ]),
+  index(
+    'AiChatMessage_tenantId_branchId_conversationId_id_key',
+    'AiChatMessage',
+    ['tenantId', 'branchId', 'conversationId', 'id'],
+    true,
+  ),
+  index(
+    'AiChatMessage_user_request_key',
+    'AiChatMessage',
+    ['tenantId', 'branchId', 'createdByUserId', 'clientRequestId', 'role'],
+    true,
+  ),
+  index(
+    'AiChatMessage_assistant_reply_key',
+    'AiChatMessage',
+    ['tenantId', 'branchId', 'conversationId', 'replyToMessageId', 'role'],
+    true,
+  ),
+  index('AiChatMessage_conversation_created_idx', 'AiChatMessage', [
+    'tenantId',
+    'branchId',
+    'conversationId',
+    'createdAt',
+    'id',
+  ]),
+  index('AiChatMessage_request_owner_idx', 'AiChatMessage', [
+    'tenantId',
+    'branchId',
+    'createdByUserId',
+    'clientRequestId',
+  ]),
+  index(
+    'AiChatConversationShare_recipient_key',
+    'AiChatConversationShare',
+    ['tenantId', 'conversationId', 'sharedWithUserId'],
+    true,
+  ),
+  index(
+    'AiChatConversationShare_recipient_active_idx',
+    'AiChatConversationShare',
+    ['tenantId', 'branchId', 'sharedWithUserId', 'revokedAt'],
+  ),
+  index('AiChatTenantSlot_lease_expiry_idx', 'AiChatTenantSlot', [
+    'leaseExpiresAt',
+  ]),
+  index('AiChatUserRateLimit_window_idx', 'AiChatUserRateLimit', [
+    'windowStartedAt',
+  ]),
 ] as const;
 
 export const ONDA3_REQUIRED_CONSTRAINTS = [
+  foreignKey(
+    'RefundIntent_tenantId_fkey',
+    'RefundIntent',
+    ['tenantId'],
+    'Tenant',
+    ['id'],
+    'r',
+  ),
+  foreignKey(
+    'RefundIntent_branch_scope_fkey',
+    'RefundIntent',
+    ['tenantId', 'branchId'],
+    'Branch',
+    ['tenantId', 'id'],
+    'r',
+  ),
+  foreignKey(
+    'RefundIntent_payment_scope_fkey',
+    'RefundIntent',
+    ['tenantId', 'branchId', 'paymentChargeId'],
+    'PaymentCharge',
+    ['tenantId', 'branchId', 'id'],
+    'r',
+  ),
+  foreignKey(
+    'RefundIntent_bill_scope_fkey',
+    'RefundIntent',
+    ['tenantId', 'branchId', 'billId'],
+    'Bill',
+    ['tenantId', 'branchId', 'id'],
+    'r',
+  ),
+  foreignKey(
+    'RefundIntent_delivery_scope_fkey',
+    'RefundIntent',
+    ['tenantId', 'branchId', 'deliveryOrderId'],
+    'DeliveryOrder',
+    ['tenantId', 'branchId', 'id'],
+    'r',
+  ),
+  foreignKey(
+    'RefundIntent_public_ticket_scope_fkey',
+    'RefundIntent',
+    ['tenantId', 'branchId', 'publicOrderTicketId'],
+    'PublicOrderTicket',
+    ['tenantId', 'branchId', 'id'],
+    'r',
+  ),
+  checkConstraint(
+    'RefundIntent_positive_amount',
+    'RefundIntent',
+    ['amountCents'],
+    ['amountcents > 0'],
+  ),
+  checkConstraint(
+    'RefundIntent_nonnegative_attempts',
+    'RefundIntent',
+    ['attempts'],
+    ['attempts >= 0'],
+  ),
+  checkConstraint(
+    'RefundIntent_exactly_one_origin',
+    'RefundIntent',
+    ['billId', 'deliveryOrderId', 'publicOrderTicketId'],
+    ['num_nonnulls', 'billid', 'deliveryorderid', 'publicorderticketid', '= 1'],
+  ),
+  checkConstraint(
+    'RefundIntent_receipt_digest_shape',
+    'RefundIntent',
+    ['providerReceiptDigest'],
+    ['providerreceiptdigest is null', 'providerreceiptdigest ~', 'a-f', '{64}'],
+  ),
+  checkConstraint(
+    'RefundIntent_terminal_shape',
+    'RefundIntent',
+    ['status', 'outcome', 'completedAt', 'deadLetteredAt'],
+    ['succeeded', 'dead_letter', 'outcome', 'completedat', 'deadletteredat'],
+  ),
   foreignKey(
     'IntegrationConnection_tenantId_branchId_fkey',
     'IntegrationConnection',
@@ -522,6 +874,621 @@ export const ONDA3_REQUIRED_CONSTRAINTS = [
     ['leaseExpiresAt', 'lockedAt'],
     ['leaseexpiresat is null', 'leaseexpiresat >= lockedat'],
   ),
+  foreignKey(
+    'PublicOrderTicket_coupon_scope_fkey',
+    'PublicOrderTicket',
+    ['tenantId', 'branchId', 'couponId'],
+    'Coupon',
+    ['tenantId', 'branchId', 'id'],
+    'a',
+  ),
+  foreignKey(
+    'CouponRedemption_coupon_scope_fkey',
+    'CouponRedemption',
+    ['tenantId', 'branchId', 'couponId'],
+    'Coupon',
+    ['tenantId', 'branchId', 'id'],
+    'c',
+  ),
+  foreignKey(
+    'CouponRedemption_ticket_scope_fkey',
+    'CouponRedemption',
+    ['tenantId', 'branchId', 'ticketId'],
+    'PublicOrderTicket',
+    ['tenantId', 'branchId', 'id'],
+    'c',
+  ),
+  checkConstraint(
+    'IdempotencyKey_fingerprint_version_check',
+    'IdempotencyKey',
+    ['fingerprintVersion'],
+    ['fingerprintversion is null', 'fingerprintversion > 0'],
+  ),
+  checkConstraint(
+    'IdempotencyKey_receipt_version_check',
+    'IdempotencyKey',
+    ['receiptVersion'],
+    ['receiptversion is null', 'receiptversion > 0'],
+  ),
+  checkConstraint(
+    'IdempotencyKey_versioned_hash_check',
+    'IdempotencyKey',
+    ['fingerprintVersion', 'requestHash'],
+    ['fingerprintversion is null', 'requesthash is not null', 'a-f0-9', '{64}'],
+  ),
+  checkConstraint(
+    'IdempotencyKey_attempt_count_check',
+    'IdempotencyKey',
+    ['attemptCount'],
+    ['attemptcount >= 0'],
+  ),
+  checkConstraint(
+    'IdempotencyKey_lease_owner_check',
+    'IdempotencyKey',
+    ['leaseOwner'],
+    [
+      'leaseowner is null',
+      'char_length leaseowner >= 8',
+      'char_length leaseowner <= 200',
+    ],
+  ),
+  checkConstraint(
+    'IdempotencyKey_failure_code_check',
+    'IdempotencyKey',
+    ['lastFailureCode'],
+    [
+      'lastfailurecode is null',
+      'char_length lastfailurecode >= 2',
+      'char_length lastfailurecode <= 64',
+    ],
+  ),
+  checkConstraint(
+    'IdempotencyKey_versioned_partition_check',
+    'IdempotencyKey',
+    [
+      'fingerprintVersion',
+      'receiptVersion',
+      'attemptCount',
+      'branchId',
+      'scope',
+    ],
+    [
+      'fingerprintversion is null',
+      'receiptversion is not null',
+      'attemptcount > 0',
+      'tenant:%',
+      'branch:',
+      'branchid',
+    ],
+  ),
+  checkConstraint(
+    'IdempotencyKey_versioned_state_check',
+    'IdempotencyKey',
+    [
+      'fingerprintVersion',
+      'status',
+      'leaseOwner',
+      'leaseExpiresAt',
+      'lockedAt',
+      'completedAt',
+      'failedAt',
+      'lastFailureCode',
+      'response',
+    ],
+    [
+      'fingerprintversion is null',
+      'in_progress',
+      'completed',
+      'failed',
+      'leaseowner',
+      'leaseexpiresat',
+      'completedat',
+      'failedat',
+      'lastfailurecode',
+      'response',
+    ],
+  ),
+  checkConstraint(
+    'Branch_timezone_supported_check',
+    'Branch',
+    ['timezone'],
+    ['timezone', 'america/sao_paulo', 'america/manaus', 'america/rio_branco'],
+  ),
+  checkConstraint(
+    'Branch_currency_supported_check',
+    'Branch',
+    ['currency'],
+    ['currency', 'brl', 'usd', 'eur'],
+  ),
+  checkConstraint(
+    'Branch_locale_supported_check',
+    'Branch',
+    ['locale'],
+    ['locale', 'pt-br', 'en-us'],
+  ),
+  checkConstraint(
+    'PublicOrderTicket_requestFingerprint_format_check',
+    'PublicOrderTicket',
+    ['requestFingerprint'],
+    ['requestfingerprint is null', 'requestfingerprint ~', 'a-f', '{64}'],
+  ),
+  checkConstraint(
+    'IdempotencyKey_public_order_receipt_no_bearer_check',
+    'IdempotencyKey',
+    ['scope', 'response'],
+    ['public-order', 'trackingtoken', 'qrcodetext', 'position', 'response'],
+  ),
+  // MONEY-01 cria estas constraints como NOT VALID para proteger toda escrita
+  // nova sem transformar drift historico em downtime de deploy. Por isso o
+  // preflight exige nome, tabela, colunas e predicado, mas aceita tanto
+  // convalidated=false quanto true. As constraints acima foram validadas na
+  // propria migration e continuam exigindo `convalidated=true`.
+  checkConstraint(
+    'Product_priceCents_money01_check',
+    'Product',
+    ['priceCents'],
+    ['pricecents', '0', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'Product_costCents_money01_check',
+    'Product',
+    ['costCents'],
+    ['costcents', '0', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'Modifier_priceCents_money01_check',
+    'Modifier',
+    ['priceCents'],
+    ['pricecents', '0', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'Ingredient_averageCostCents_money01_check',
+    'Ingredient',
+    ['averageCostCents'],
+    ['averagecostcents', '0', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'Bill_cents_nonnegative_money01_check',
+    'Bill',
+    [
+      'subtotalCents',
+      'serviceFeeCents',
+      'discountCents',
+      'totalCents',
+      'paidCents',
+    ],
+    [
+      'subtotalcents',
+      'servicefeecents',
+      'discountcents',
+      'totalcents',
+      'paidcents',
+      '100000000',
+    ],
+    false,
+  ),
+  checkConstraint(
+    'BillItem_cents_money01_check',
+    'BillItem',
+    ['quantity', 'unitPriceCents', 'totalCents'],
+    ['quantity > 0', 'unitpricecents', 'totalcents', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'BillSplit_totalCents_money01_check',
+    'BillSplit',
+    ['totalCents'],
+    ['totalcents', '0', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'BillSplitItem_cents_money01_check',
+    'BillSplitItem',
+    ['quantity', 'totalCents'],
+    ['quantity > 0', 'totalcents', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'PublicOrderTicket_amounts_money01_check',
+    'PublicOrderTicket',
+    [
+      'subtotalCents',
+      'discountCents',
+      'deliveryFeeCents',
+      'totalCents',
+      'cashTenderedCents',
+      'cashChangeCents',
+    ],
+    [
+      'subtotalcents',
+      'discountcents',
+      'deliveryfeecents',
+      'totalcents = subtotalcents + deliveryfeecents - discountcents',
+      'cashtenderedcents',
+      'cashchangecents = cashtenderedcents - totalcents',
+      '10000000',
+    ],
+    false,
+  ),
+  checkConstraint(
+    'Coupon_amounts_money01_check',
+    'Coupon',
+    ['amountOffCents', 'minSubtotalCents'],
+    ['amountoffcents', 'minsubtotalcents', '10000000'],
+    false,
+  ),
+  checkConstraint(
+    'BranchSettings_public_money_money01_check',
+    'BranchSettings',
+    [
+      'publicOrderMinTotalCents',
+      'publicOrderMaxTotalCents',
+      'publicOrderMaxChangeCents',
+      'publicOrderChangeHourlyCapCents',
+      'publicOrderHourlyValueCapCents',
+      'publicOrderPrepayAboveCents',
+    ],
+    [
+      'publicordermintotalcents',
+      'publicordermaxtotalcents',
+      'publicordermintotalcents <= publicordermaxtotalcents',
+      'publicordermaxchangecents',
+      'publicorderchangehourlycapcents',
+      'publicorderhourlyvaluecapcents',
+      'publicorderprepayabovecents',
+      '100000000',
+    ],
+    false,
+  ),
+  checkConstraint(
+    'Courier_pay_money01_check',
+    'Courier',
+    ['payFixedCents', 'payPerKmCents', 'payZoneCents'],
+    [
+      'payfixedcents',
+      'payperkmcents',
+      'payzonecents',
+      '0 <= all',
+      '100000000 >= all',
+    ],
+    false,
+  ),
+  checkConstraint(
+    'Order_amounts_money01_check',
+    'Order',
+    ['subtotalCents', 'totalCents'],
+    ['subtotalcents', 'totalcents', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'OrderItem_amounts_money01_check',
+    'OrderItem',
+    ['quantity', 'unitPriceCents', 'unitCostSnapshotCents'],
+    ['quantity > 0', 'unitpricecents', 'unitcostsnapshotcents', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'OrderItemModifier_amounts_money01_check',
+    'OrderItemModifier',
+    ['quantity', 'priceCents'],
+    ['quantity > 0', 'pricecents', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'MenuVersionProduct_price_money01_check',
+    'MenuVersionProduct',
+    ['priceCents'],
+    ['pricecents is null', 'pricecents', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'ProductChannelPrice_price_money01_check',
+    'ProductChannelPrice',
+    ['priceCents'],
+    ['pricecents', '0', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'PaymentCharge_amount_money01_check',
+    'PaymentCharge',
+    ['amountCents'],
+    ['amountcents', '1', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'WasteRecord_cost_money01_check',
+    'WasteRecord',
+    ['costCents'],
+    ['costcents', '0', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'AiPromptLog_cost_money01_check',
+    'AiPromptLog',
+    ['costCents'],
+    ['costcents is null', 'costcents', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'ExternalPaymentRecord_amount_money01_check',
+    'ExternalPaymentRecord',
+    ['amountCents'],
+    ['amountcents', '1', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'ExternalPaymentRecord_tendered_money01_check',
+    'ExternalPaymentRecord',
+    ['tenderedCents', 'amountCents'],
+    ['tenderedcents', 'amountcents', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'ExternalPaymentRecord_change_money01_check',
+    'ExternalPaymentRecord',
+    ['changeCents', 'tenderedCents', 'amountCents'],
+    ['changecents = tenderedcents - amountcents'],
+    false,
+  ),
+  checkConstraint(
+    'PaymentReversal_amount_money01_check',
+    'PaymentReversal',
+    ['amountCents'],
+    ['amountcents', '1', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'CashRegister_amounts_money01_check',
+    'CashRegister',
+    [
+      'openingAmountCents',
+      'closingAmountCents',
+      'expectedCashCents',
+      'differenceCents',
+    ],
+    [
+      'openingamountcents',
+      'closingamountcents',
+      'expectedcashcents',
+      'differencecents',
+      '-100000000',
+      '100000000',
+    ],
+    false,
+  ),
+  checkConstraint(
+    'CashWalletEntry_amount_money01_check',
+    'CashWalletEntry',
+    ['amountCents'],
+    ['amountcents', '1', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'CashMethodReconciliation_amounts_money01_check',
+    'CashMethodReconciliation',
+    ['systemAmountCents', 'confirmedAmountCents', 'differenceCents'],
+    [
+      'systemamountcents',
+      'confirmedamountcents',
+      'differencecents',
+      '-100000000',
+      '100000000',
+    ],
+    false,
+  ),
+  checkConstraint(
+    'CashMovement_amount_money01_check',
+    'CashMovement',
+    ['amountCents'],
+    ['amountcents', '1', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'DeliveryOrder_amounts_money01_check',
+    'DeliveryOrder',
+    ['totalCents', 'deliveryFeeCents', 'amountReceivedCents', 'changeCents'],
+    [
+      'totalcents',
+      'deliveryfeecents',
+      'amountreceivedcents',
+      'changecents',
+      '100000000',
+    ],
+    false,
+  ),
+  checkConstraint(
+    'StockMovement_costs_money01_check',
+    'StockMovement',
+    ['unitCostCents', 'totalCostCents'],
+    ['unitcostcents', 'totalcostcents', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'PurchaseOrder_total_money01_check',
+    'PurchaseOrder',
+    ['totalCents'],
+    ['totalcents', '0', '100000000'],
+    false,
+  ),
+  checkConstraint(
+    'PurchaseOrderItem_costs_money01_check',
+    'PurchaseOrderItem',
+    ['unitCostCents', 'totalCents'],
+    ['unitcostcents', 'totalcents', '100000000'],
+    false,
+  ),
+  foreignKey(
+    'AiChatConversation_branch_scope_fkey',
+    'AiChatConversation',
+    ['tenantId', 'branchId'],
+    'Branch',
+    ['tenantId', 'id'],
+    'c',
+  ),
+  foreignKey(
+    'AiChatConversation_created_by_scope_fkey',
+    'AiChatConversation',
+    ['tenantId', 'createdByUserId'],
+    'User',
+    ['tenantId', 'id'],
+    'c',
+  ),
+  checkConstraint(
+    'AiChatConversation_permission_footprint_check',
+    'AiChatConversation',
+    ['requiredPermissions'],
+    ['requiredpermissions', 'report.view'],
+  ),
+  foreignKey(
+    'AiChatMessage_branch_scope_fkey',
+    'AiChatMessage',
+    ['tenantId', 'branchId'],
+    'Branch',
+    ['tenantId', 'id'],
+    'c',
+  ),
+  foreignKey(
+    'AiChatMessage_conversation_scope_fkey',
+    'AiChatMessage',
+    ['tenantId', 'branchId', 'conversationId'],
+    'AiChatConversation',
+    ['tenantId', 'branchId', 'id'],
+    'c',
+  ),
+  foreignKey(
+    'AiChatMessage_created_by_scope_fkey',
+    'AiChatMessage',
+    ['tenantId', 'createdByUserId'],
+    'User',
+    ['tenantId', 'id'],
+    'c',
+  ),
+  foreignKey(
+    'AiChatMessage_reply_scope_fkey',
+    'AiChatMessage',
+    ['tenantId', 'branchId', 'conversationId', 'replyToMessageId'],
+    'AiChatMessage',
+    ['tenantId', 'branchId', 'conversationId', 'id'],
+    'c',
+  ),
+  checkConstraint(
+    'AiChatMessage_role_shape_check',
+    'AiChatMessage',
+    [
+      'role',
+      'clientRequestId',
+      'requestStatus',
+      'replyToMessageId',
+      'source',
+      'requestLeaseToken',
+      'requestLeaseExpiresAt',
+    ],
+    [
+      'user',
+      'assistant',
+      'clientrequestid',
+      'replytomessageid',
+      'llm',
+      'deterministic',
+    ],
+  ),
+  checkConstraint(
+    'AiChatMessage_request_lease_shape_check',
+    'AiChatMessage',
+    ['requestStatus', 'requestLeaseToken', 'requestLeaseExpiresAt'],
+    [
+      'claimed',
+      'cancel_requested',
+      'aborted',
+      'completed',
+      'requestleasetoken',
+      'requestleaseexpiresat',
+    ],
+  ),
+  foreignKey(
+    'AiChatConversationShare_branch_scope_fkey',
+    'AiChatConversationShare',
+    ['tenantId', 'branchId'],
+    'Branch',
+    ['tenantId', 'id'],
+    'c',
+  ),
+  foreignKey(
+    'AiChatConversationShare_conversation_scope_fkey',
+    'AiChatConversationShare',
+    ['tenantId', 'branchId', 'conversationId'],
+    'AiChatConversation',
+    ['tenantId', 'branchId', 'id'],
+    'c',
+  ),
+  foreignKey(
+    'AiChatConversationShare_recipient_scope_fkey',
+    'AiChatConversationShare',
+    ['tenantId', 'sharedWithUserId'],
+    'User',
+    ['tenantId', 'id'],
+    'c',
+  ),
+  foreignKey(
+    'AiChatConversationShare_actor_scope_fkey',
+    'AiChatConversationShare',
+    ['tenantId', 'sharedByUserId'],
+    'User',
+    ['tenantId', 'id'],
+    'c',
+  ),
+  checkConstraint(
+    'AiChatConversationShare_distinct_users_check',
+    'AiChatConversationShare',
+    ['sharedWithUserId', 'sharedByUserId'],
+    ['sharedwithuserid <> sharedbyuserid'],
+  ),
+  foreignKey(
+    'AiChatTenantSlot_tenant_scope_fkey',
+    'AiChatTenantSlot',
+    ['tenantId'],
+    'Tenant',
+    ['id'],
+    'c',
+  ),
+  checkConstraint(
+    'AiChatTenantSlot_slot_check',
+    'AiChatTenantSlot',
+    ['slot'],
+    ['slot', '0', '1'],
+  ),
+  checkConstraint(
+    'AiChatTenantSlot_lease_shape_check',
+    'AiChatTenantSlot',
+    ['requestId', 'leaseToken', 'leaseExpiresAt'],
+    ['requestid', 'leasetoken', 'leaseexpiresat'],
+  ),
+  foreignKey(
+    'AiChatUserRateLimit_tenant_scope_fkey',
+    'AiChatUserRateLimit',
+    ['tenantId'],
+    'Tenant',
+    ['id'],
+    'c',
+  ),
+  foreignKey(
+    'AiChatUserRateLimit_user_scope_fkey',
+    'AiChatUserRateLimit',
+    ['tenantId', 'userId'],
+    'User',
+    ['tenantId', 'id'],
+    'c',
+  ),
+  checkConstraint(
+    'AiChatUserRateLimit_count_check',
+    'AiChatUserRateLimit',
+    ['count'],
+    ['count >= 1', 'count <= 8'],
+  ),
 ] as const;
 
 export const ONDA3_FORBIDDEN_LEGACY_CONSTRAINTS = [
@@ -548,9 +1515,16 @@ export const ONDA3_FORBIDDEN_LEGACY_CONSTRAINTS = [
   'TableSession_tableId_fkey',
   'UserRole_roleId_fkey',
   'UserRole_userId_fkey',
+  'CouponRedemption_couponId_fkey',
+  'PublicOrderTicket_couponId_fkey',
 ] as const;
 
 export const ONDA3_REQUIRED_TRIGGERS = [
+  trigger(
+    'BranchSettings_money01_regionalization_compat',
+    'BranchSettings',
+    'money01_sync_branch_regionalization_from_settings',
+  ),
   trigger(
     'IntegrationConnection_terminal_state_trigger',
     'IntegrationConnection',
@@ -613,6 +1587,29 @@ export const ONDA3_REQUIRED_TRIGGERS = [
   ),
 ] as const;
 
+// O trigger sozinho nao prova que a rotina continua sendo a ponte de
+// compatibilidade MONEY-01: uma funcao homonima pode ser recriada com um corpo
+// vazio ou escrever na filial errada. O preflight prende assinatura, schema e
+// os invariantes de escrita da funcao que o trigger executa.
+export const ONDA3_REQUIRED_FUNCTIONS = [
+  functionContract(
+    'money01_sync_branch_regionalization_from_settings',
+    0,
+    'trigger',
+    [
+      'returns trigger',
+      'language plpgsql',
+      'update branch',
+      'timezone = new.timezone',
+      'currency = new.currency',
+      'locale = new.locale',
+      'where id = new.branchid',
+      'tenantid = new.tenantid',
+      'return new',
+    ],
+  ),
+] as const;
+
 export interface Onda3IndexCatalogRow {
   name: string;
   tableName: string;
@@ -642,6 +1639,18 @@ export interface Onda3TriggerCatalogRow {
   tableName: string;
   functionName: string;
   enabled: string;
+}
+
+export interface Onda3EnumCatalogRow {
+  name: string;
+  labels: string[];
+}
+
+export interface Onda3FunctionCatalogRow {
+  name: string;
+  argumentCount: number;
+  returnType: string;
+  definition: string;
 }
 
 const SAFE_SCHEMA = /^[a-z_][a-z0-9_]{0,62}$/;
@@ -777,8 +1786,11 @@ export async function inspectOnda3Schema(
   await inspectMigrationLedger(client, findings);
   await inspectTables(client, findings);
   await inspectColumns(client, findings);
+  await inspectEnums(client, findings);
+  findings.push(...(await inspectOnda3IdempotencyStatusDomain(client)));
   await inspectIndexes(client, findings);
   await inspectConstraints(client, findings);
+  await inspectFunctions(client, findings);
   await inspectTriggers(client, findings);
 
   const missingCatalog = findings.some((finding) =>
@@ -875,12 +1887,12 @@ async function inspectTables(
   const rows = await client.query<{ relation: string; present: boolean }>(
     `SELECT relation, to_regclass(format('%I', relation)) IS NOT NULL AS present
      FROM unnest($1::text[]) AS relation`,
-    [[...REQUIRED_TABLES]],
+    [[...ONDA3_REQUIRED_TABLES]],
   );
   const present = new Set(
     rows.rows.filter((row) => row.present).map((row) => row.relation),
   );
-  for (const table of REQUIRED_TABLES) {
+  for (const table of ONDA3_REQUIRED_TABLES) {
     if (!present.has(table)) {
       findings.push({ edge: `catalog.table.${table}`, violations: 1 });
     }
@@ -900,14 +1912,14 @@ async function inspectColumns(
          FROM unnest($1::text[], $2::text[]) AS required(table_name, column_name)
        )`,
     [
-      REQUIRED_COLUMNS.map(([table]) => table),
-      REQUIRED_COLUMNS.map(([, column]) => column),
+      ONDA3_REQUIRED_COLUMNS.map(([table]) => table),
+      ONDA3_REQUIRED_COLUMNS.map(([, column]) => column),
     ],
   );
   const present = new Set(
     rows.rows.map((row) => `${row.tableName}.${row.columnName}`),
   );
-  for (const [table, column] of REQUIRED_COLUMNS) {
+  for (const [table, column] of ONDA3_REQUIRED_COLUMNS) {
     if (!present.has(`${table}.${column}`)) {
       findings.push({
         edge: `catalog.column.${table}.${column}`,
@@ -915,6 +1927,56 @@ async function inspectColumns(
       });
     }
   }
+}
+
+async function inspectEnums(client: Queryable, findings: Onda3SchemaFinding[]) {
+  const rows = await client.query<Onda3EnumCatalogRow>(
+    `SELECT type_state.typname AS name,
+            array_agg(enum_state.enumlabel::text ORDER BY enum_state.enumsortorder) AS labels
+     FROM pg_type AS type_state
+     JOIN pg_enum AS enum_state ON enum_state.enumtypid = type_state.oid
+     JOIN pg_namespace AS namespace ON namespace.oid = type_state.typnamespace
+     WHERE namespace.nspname = current_schema()
+       AND type_state.typname = ANY($1::text[])
+     GROUP BY type_state.typname`,
+    [ONDA3_REQUIRED_ENUMS.map(({ name }) => name)],
+  );
+  findings.push(...evaluateOnda3EnumCatalog(rows.rows));
+}
+
+export async function inspectOnda3IdempotencyStatusDomain(
+  client: Queryable,
+): Promise<Onda3SchemaFinding[]> {
+  const findings: Onda3SchemaFinding[] = [];
+  const availability = await client.query<{ inspectable: boolean }>(
+    `SELECT
+       to_regclass(format('%I.%I', current_schema(), 'IdempotencyKey')) IS NOT NULL
+       AND EXISTS (
+         SELECT 1
+         FROM information_schema.columns
+         WHERE table_schema = current_schema()
+           AND table_name = 'IdempotencyKey'
+           AND column_name = 'status'
+       ) AS inspectable`,
+  );
+  if (!availability.rows[0]?.inspectable) return findings;
+
+  const allowed = ONDA3_REQUIRED_ENUMS[0].labels;
+  const rows = await client.query<{ violations: string }>(
+    `SELECT COUNT(*)::text AS violations
+     FROM "IdempotencyKey"
+     WHERE "status" IS NULL
+        OR NOT ("status"::text = ANY($1::text[]))`,
+    [[...allowed]],
+  );
+  const violations = Number(rows.rows[0]?.violations ?? 0);
+  if (violations > 0) {
+    findings.push({
+      edge: 'data.IdempotencyKey.status.authoritative-domain',
+      violations,
+    });
+  }
+  return findings;
 }
 
 async function inspectIndexes(
@@ -995,6 +2057,26 @@ async function inspectConstraints(
   findings.push(...evaluateOnda3ConstraintCatalog(rows.rows));
 }
 
+async function inspectFunctions(
+  client: Queryable,
+  findings: Onda3SchemaFinding[],
+) {
+  const rows = await client.query<Onda3FunctionCatalogRow>(
+    `SELECT procedure_state.proname AS name,
+            procedure_state.pronargs AS "argumentCount",
+            pg_get_function_result(procedure_state.oid)::text AS "returnType",
+            pg_get_functiondef(procedure_state.oid) AS definition
+     FROM pg_proc AS procedure_state
+     JOIN pg_namespace AS namespace
+       ON namespace.oid = procedure_state.pronamespace
+     WHERE namespace.nspname = current_schema()
+       AND procedure_state.prokind = 'f'
+       AND procedure_state.proname = ANY($1::text[])`,
+    [ONDA3_REQUIRED_FUNCTIONS.map(({ name }) => name)],
+  );
+  findings.push(...evaluateOnda3FunctionCatalog(rows.rows));
+}
+
 async function inspectTriggers(
   client: Queryable,
   findings: Onda3SchemaFinding[],
@@ -1043,6 +2125,25 @@ export function evaluateOnda3IndexCatalog(
   return findings;
 }
 
+export function evaluateOnda3EnumCatalog(
+  rows: readonly Onda3EnumCatalogRow[],
+): Onda3SchemaFinding[] {
+  const findings: Onda3SchemaFinding[] = [];
+  for (const expected of ONDA3_REQUIRED_ENUMS) {
+    const named = rows.filter((row) => row.name === expected.name);
+    const matches = named.filter((row) =>
+      sameStrings(row.labels, expected.labels),
+    );
+    if (named.length !== 1 || matches.length !== 1) {
+      findings.push({
+        edge: `catalog.enum.${expected.name}`,
+        violations: 1,
+      });
+    }
+  }
+  return findings;
+}
+
 export function evaluateOnda3ConstraintCatalog(
   rows: readonly Onda3ConstraintCatalogRow[],
 ): Onda3SchemaFinding[] {
@@ -1053,8 +2154,10 @@ export function evaluateOnda3ConstraintCatalog(
       if (
         row.tableName !== expected.tableName ||
         row.type !== expected.type ||
-        !sameStrings(row.columns, expected.columns) ||
-        !row.validated
+        (expected.type === 'c'
+          ? !sameStringSet(row.columns, expected.columns)
+          : !sameStrings(row.columns, expected.columns)) ||
+        (expected.requiresValidation && !row.validated)
       ) {
         return false;
       }
@@ -1102,6 +2205,28 @@ export function evaluateOnda3TriggerCatalog(
     if (named.length !== 1 || matches.length !== 1) {
       findings.push({
         edge: `catalog.trigger.${expected.name}`,
+        violations: 1,
+      });
+    }
+  }
+  return findings;
+}
+
+export function evaluateOnda3FunctionCatalog(
+  rows: readonly Onda3FunctionCatalogRow[],
+): Onda3SchemaFinding[] {
+  const findings: Onda3SchemaFinding[] = [];
+  for (const expected of ONDA3_REQUIRED_FUNCTIONS) {
+    const named = rows.filter((row) => row.name === expected.name);
+    const matches = named.filter(
+      (row) =>
+        row.argumentCount === expected.argumentCount &&
+        row.returnType === expected.returnType &&
+        predicateMatches(row.definition, expected.definitionTokens),
+    );
+    if (named.length !== 1 || matches.length !== 1) {
+      findings.push({
+        edge: `catalog.function.${expected.name}`,
         violations: 1,
       });
     }
@@ -1209,7 +2334,7 @@ function foreignKey(
   columns: readonly string[],
   referencedTable: string,
   referencedColumns: readonly string[],
-  deleteAction: 'c' | 'r',
+  deleteAction: 'a' | 'c' | 'r',
 ) {
   return {
     type: 'f' as const,
@@ -1219,6 +2344,7 @@ function foreignKey(
     referencedTable,
     referencedColumns,
     deleteAction,
+    requiresValidation: true,
   };
 }
 
@@ -1227,6 +2353,7 @@ function checkConstraint(
   tableName: string,
   columns: readonly string[],
   definitionTokens: readonly string[],
+  requiresValidation = true,
 ) {
   return {
     type: 'c' as const,
@@ -1234,11 +2361,34 @@ function checkConstraint(
     tableName,
     columns,
     definitionTokens,
+    requiresValidation,
   };
+}
+
+function sameStringSet(
+  actual: readonly string[],
+  expected: readonly string[],
+): boolean {
+  if (actual.length !== expected.length) {
+    return false;
+  }
+
+  const sortedActual = [...actual].sort();
+  const sortedExpected = [...expected].sort();
+  return sortedActual.every((value, index) => value === sortedExpected[index]);
 }
 
 function trigger(name: string, tableName: string, functionName: string) {
   return { name, tableName, functionName };
+}
+
+function functionContract(
+  name: string,
+  argumentCount: number,
+  returnType: string,
+  definitionTokens: readonly string[],
+) {
+  return { name, argumentCount, returnType, definitionTokens };
 }
 
 function sameStrings(
@@ -1259,7 +2409,10 @@ function predicateMatches(
   if (!actual) return false;
   const normalized = actual
     .toLowerCase()
-    .replace(/["'()]/g, ' ')
+    // Aspas duplas delimitam identificadores e devem desaparecer sem abrir
+    // espaco: `NEW."branchId"` precisa canonizar para `new.branchid`.
+    .replace(/"/g, '')
+    .replace(/['()]/g, ' ')
     .replace(/\s+/g, ' ')
     .replace(/\s*::\s*/g, '::')
     .trim();

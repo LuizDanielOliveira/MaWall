@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Optional,
+  Param,
+  Post,
+  ServiceUnavailableException,
+  UseGuards,
+} from '@nestjs/common';
 import {
   IsInt,
   IsOptional,
@@ -15,6 +24,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { PaymentChargesService } from './payment-charges.service';
+import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
 
 export class CreatePixChargeDto {
   @IsInt()
@@ -43,7 +53,10 @@ export class RefundPixChargeDto {
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('payments')
 export class PaymentsController {
-  constructor(private readonly charges: PaymentChargesService) {}
+  constructor(
+    private readonly charges: PaymentChargesService,
+    @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
+  ) {}
 
   @RequirePermissions('bill.payment.register')
   @SkipHttpIdempotency({
@@ -91,11 +104,12 @@ export class PaymentsController {
       'PagSeguro permanece desligado sem token; refund requer identidade do provedor e receipt especializado.',
   })
   @Post('charges/:id/refund')
-  refund(
+  async refund(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: RefundPixChargeDto,
   ) {
+    await this.requireFinancialPolicy().require(user, 'payment.charge.refund');
     return this.charges.refundSettledCharge(user, id, dto);
   }
 
@@ -111,5 +125,13 @@ export class PaymentsController {
   @Post('charges/reconcile')
   reconcile(@CurrentUser() user: JwtPayload) {
     return this.charges.reconcileForUser(user);
+  }
+
+  private requireFinancialPolicy(): FinancialStepUpPolicy {
+    if (this.financialStepUp) return this.financialStepUp;
+    throw new ServiceUnavailableException({
+      code: 'FINANCIAL_STEP_UP_POLICY_UNAVAILABLE',
+      message: 'Politica de seguranca financeira indisponivel.',
+    });
   }
 }

@@ -3,11 +3,13 @@ import {
   Logger,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { shouldRunPixChargeReconciler } from '../config/runtime-flags';
 import { safeErrorDescriptor } from '../observability/safe-log';
 import { PaymentChargesService } from './payment-charges.service';
+import { RefundIntentService } from './refund-intent.service';
 
 const DEFAULT_INTERVAL_MS = 60_000;
 
@@ -30,6 +32,8 @@ export class PixChargeReconcilerMonitor
   constructor(
     private readonly configService: ConfigService,
     private readonly charges: PaymentChargesService,
+    @Optional()
+    private readonly refunds?: RefundIntentService,
   ) {}
 
   onModuleInit() {
@@ -72,6 +76,21 @@ export class PixChargeReconcilerMonitor
       this.logger.error(
         JSON.stringify({
           event: 'pix_charge_reconcile_failed',
+          ...safeErrorDescriptor(error),
+        }),
+      );
+    }
+    try {
+      const refunds = await this.refunds?.processDue(10);
+      if (refunds?.claimed) {
+        this.logger.log(
+          JSON.stringify({ event: 'payment_refund_process', ...refunds }),
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        JSON.stringify({
+          event: 'payment_refund_process_failed',
           ...safeErrorDescriptor(error),
         }),
       );

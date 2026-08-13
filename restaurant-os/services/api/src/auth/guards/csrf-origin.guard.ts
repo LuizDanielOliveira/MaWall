@@ -5,6 +5,14 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
+import { timingSafeEqual } from 'node:crypto';
+import { BrowserOriginPolicy } from '../../security/browser-origin-policy';
+import {
+  CSRF_TRANSPORT_KEY,
+  type NonCookieMutationTransport,
+} from '../decorators/csrf-transport.decorator';
+import { PUBLIC_ROUTE_KEY } from '../decorators/public-route.decorator';
 
 const CSRF_COOKIE = 'csrf_token';
 const CSRF_HEADER = 'x-csrf-token';
@@ -23,9 +31,19 @@ type CookieRequest = {
 
 @Injectable()
 export class CsrfOriginGuard implements CanActivate {
-  constructor(private readonly configService: ConfigService) {}
+  private readonly origins: BrowserOriginPolicy;
+
+  constructor(
+    configService: ConfigService,
+    private readonly reflector?: Reflector,
+  ) {
+    this.origins = new BrowserOriginPolicy(configService);
+  }
 
   canActivate(context: ExecutionContext) {
+    if (typeof context.getType === 'function' && context.getType() !== 'http') {
+      return true;
+    }
     const request = context.switchToHttp().getRequest<CookieRequest>();
     const method = request.method.toUpperCase();
 
@@ -33,78 +51,99 @@ export class CsrfOriginGuard implements CanActivate {
       return true;
     }
 
-    const hasTrustedOrigin = this.assertTrustedOrigin(request);
-    if (this.isAuthSessionRoute(request)) {
-      return true;
-    }
+    const usesCookieSession = this.usesCookieSession(request);
+    this.assertTrustedOrigin(context, request, usesCookieSession);
 
-    this.assertCsrfToken(request, hasTrustedOrigin);
+    // These public bootstrap routes do not authenticate with a stale cookie.
+    // They still require a trusted Origin when a browser sends session cookies,
+    // but cannot require a CSRF cookie before a session exists.
+    if (this.isSessionBootstrapRoute(request)) return true;
+
+    if (usesCookieSession) this.assertCsrfToken(request);
 
     return true;
   }
 
-  private assertTrustedOrigin(request: CookieRequest) {
-    const origin = this.originFromRequest(request);
-
-    // CLI/integracoes server-to-server com Bearer normalmente nao enviam Origin.
+  private assertTrustedOrigin(
+    context: ExecutionContext,
+    request: CookieRequest,
+    usesCookieSession: boolean,
+  ) {
+    const origin = request.header('origin');
     if (!origin) {
-      return false;
+      if (usesCookieSession) {
+        throw new ForbiddenException(
+          'Origin obrigatoria para sessao por cookie.',
+        );
+      }
+      // A falta de Origin nao prova que a chamada veio de servidor. Somente
+      // uma credencial Bearer explicita ou um handler que declara e valida um
+      // callback assinado pode sair da fronteira de navegador. Rotas publicas
+      // anonimas (login, reset, pedido/quote) continuam exigindo a origem real.
+      if (this.isExplicitNonCookieTransport(context, request)) return;
+      throw new ForbiddenException(
+        'Origin obrigatoria para mutacao sem transporte assinado.',
+      );
     }
 
-    if (!this.allowedOrigins(request).has(origin)) {
+    const allowed = this.origins.isAdministrativeOrigin(origin)
+      ? true
+      : !usesCookieSession &&
+        this.origins.isPublicApiPath(this.pathOf(request)) &&
+        this.origins.isPublicOrigin(origin);
+    if (!allowed) {
       throw new ForbiddenException('Origem da requisicao nao autorizada.');
     }
 
-    return true;
+    if (
+      usesCookieSession &&
+      request.header('sec-fetch-site')?.toLowerCase() === 'cross-site'
+    ) {
+      throw new ForbiddenException('Contexto cross-site nao autorizado.');
+    }
   }
 
-  private assertCsrfToken(request: CookieRequest, hasTrustedOrigin: boolean) {
-    const usesCookieSession = Boolean(
-      request.cookies?.access_token || request.cookies?.refresh_token,
+  private isExplicitNonCookieTransport(
+    context: ExecutionContext,
+    request: CookieRequest,
+  ): boolean {
+    const authorization = request.header('authorization')?.trim() ?? '';
+    const targets = [context.getHandler(), context.getClass()];
+    const publicReason = this.reflector?.getAllAndOverride<string>(
+      PUBLIC_ROUTE_KEY,
+      targets,
     );
-
-    if (!usesCookieSession) {
-      return;
+    // Em rota protegida o JwtAuthGuard que roda depois valida a assinatura e o
+    // contexto do Bearer. Em rota publica ele seria apenas texto controlado
+    // pelo navegador e nao pode virar passe para remover Origin.
+    if (
+      this.reflector &&
+      !publicReason &&
+      /^Bearer\s+\S+$/i.test(authorization)
+    ) {
+      return true;
     }
 
+    const transport =
+      this.reflector?.getAllAndOverride<NonCookieMutationTransport>(
+        CSRF_TRANSPORT_KEY,
+        targets,
+      );
+    return transport === 'signed-webhook' || transport === 'provider-callback';
+  }
+
+  private assertCsrfToken(request: CookieRequest) {
     const cookieToken = request.cookies?.[CSRF_COOKIE];
     const headerToken = request.header(CSRF_HEADER);
-
-    if (cookieToken && headerToken && cookieToken === headerToken) {
-      return;
-    }
-
-    if (
-      !cookieToken &&
-      hasTrustedOrigin &&
-      this.looksLikeIssuedCsrfToken(headerToken)
-    ) {
-      return;
-    }
+    if (constantTimeEqual(cookieToken, headerToken)) return;
 
     throw new ForbiddenException('Token CSRF invalido ou ausente.');
   }
 
-  private looksLikeIssuedCsrfToken(token: string | undefined) {
-    return Boolean(token && /^[A-Za-z0-9_-]{32,256}$/.test(token));
-  }
-
-  private originFromRequest(request: CookieRequest) {
-    const origin = request.header('origin');
-    if (origin) {
-      return this.normalizeOrigin(origin);
-    }
-
-    const referer = request.header('referer');
-    if (!referer) {
-      return null;
-    }
-
-    try {
-      return this.normalizeOrigin(new URL(referer).origin);
-    } catch {
-      return null;
-    }
+  private usesCookieSession(request: CookieRequest) {
+    return Boolean(
+      request.cookies?.access_token || request.cookies?.refresh_token,
+    );
   }
 
   private pathOf(request: CookieRequest) {
@@ -113,72 +152,27 @@ export class CsrfOriginGuard implements CanActivate {
     );
   }
 
-  /**
-   * Superficie da loja publica.
-   *
-   * E o unico consumidor legitimo vindo de OUTRA origem, e e anonima: nenhuma
-   * rota daqui le sessao, e o cliente manda `credentials: 'omit'`. Sem
-   * autoridade ambiente nao ha o que um CSRF sequestrar — o que protege o
-   * pedido publico e o teto por IP, o token de cotacao e a chave de
-   * idempotencia, nao este guarda.
-   *
-   * O escopo e estreito de proposito. `PUBLIC_STORE_ORIGIN` vale AQUI e so
-   * aqui; promove-la a origem confiavel global faria um XSS na pagina publica
-   * alcancar `/auth/refresh` com a mesma bencao que o admin tem, que e
-   * exatamente o raio de explosao que separar os dois apps evita.
-   */
-  private isPublicStoreRoute(request: CookieRequest) {
-    const path = this.pathOf(request);
-    return path === '/api/public/v1' || path.startsWith('/api/public/v1/');
-  }
-
-  private isAuthSessionRoute(request: CookieRequest) {
+  private isSessionBootstrapRoute(request: CookieRequest) {
     const path = this.pathOf(request);
 
     return (
       path.endsWith('/auth/login') ||
-      path.endsWith('/auth/refresh') ||
-      path.endsWith('/auth/logout') ||
+      path.endsWith('/auth/mfa/login/complete') ||
       path.endsWith('/auth/password-reset/request') ||
       path.endsWith('/auth/account-action/complete')
     );
   }
+}
 
-  private allowedOrigins(request: CookieRequest) {
-    const out = new Set<string>();
-    const configured = [
-      this.configService.get<string>('CORS_ORIGIN', ''),
-      this.configService.get<string>('FRONTEND_URL', ''),
-      // Escopo estreito: so vale na superficie publica. Veja isPublicStoreRoute.
-      this.isPublicStoreRoute(request)
-        ? this.configService.get<string>('PUBLIC_STORE_ORIGIN', '')
-        : '',
-    ];
-
-    for (const raw of configured) {
-      raw
-        ?.split(',')
-        .map((value) => value.trim())
-        .filter(Boolean)
-        .forEach((value) => out.add(this.normalizeOrigin(value)));
-    }
-
-    const host = request.header('x-forwarded-host') ?? request.header('host');
-    if (host) {
-      const proto =
-        request.header('x-forwarded-proto') ??
-        (request.secure ? 'https' : request.protocol);
-      out.add(this.normalizeOrigin(`${proto}://${host}`));
-    }
-
-    return out;
-  }
-
-  private normalizeOrigin(value: string) {
-    try {
-      return new URL(value).origin;
-    } catch {
-      return value.replace(/\/+$/, '');
-    }
-  }
+function constantTimeEqual(
+  left: string | undefined,
+  right: string | undefined,
+) {
+  if (!left || !right) return false;
+  const leftBuffer = Buffer.from(left);
+  const rightBuffer = Buffer.from(right);
+  return (
+    leftBuffer.length === rightBuffer.length &&
+    timingSafeEqual(leftBuffer, rightBuffer)
+  );
 }

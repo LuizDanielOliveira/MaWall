@@ -6,6 +6,7 @@ import { CommercialProvisioningService } from './commercial-provisioning.service
 import { BillingService } from './billing.service';
 import { FixtureBrPosAdapter } from '../integrations/adapters/fixture-br-pos.adapter';
 import { IntegrationSyncService } from '../integrations/integration-sync.service';
+import { TenantIntegrationHarness } from '../testing/tenant-integration-harness';
 import { EntitlementsService } from './entitlements.service';
 import { ResourceCapacityService } from './resource-capacity.service';
 
@@ -15,6 +16,28 @@ describe('Onda 3 database invariants', () => {
   let tenantId: string;
   let branchId: string;
   let connectionId: string;
+  const tenantHarness = new TenantIntegrationHarness();
+  const pti = (
+    name: string,
+    callback: (scopedTenantId: string) => void | Promise<void>,
+  ) => {
+    it(name, () => {
+      const scopedTenantId = randomUUID();
+      return tenantHarness
+        .createTenant(prisma, {
+          data: {
+            id: scopedTenantId,
+            name: 'Onda 3 Prisma invariant tenant',
+            slug: `onda3-prisma-${randomUUID()}`,
+          },
+        })
+        .then(() =>
+          tenantHarness.runInTenant(scopedTenantId, () =>
+            callback(scopedTenantId),
+          ),
+        );
+    });
+  };
 
   beforeAll(async () => {
     const connectionString = process.env.DATABASE_URL;
@@ -34,7 +57,7 @@ describe('Onda 3 database invariants', () => {
     // aponta para o banco certo. Fixar search_path num nome de schema que nao
     // existe mais deixaria a conexao cega para as proprias tabelas.
     await client.query(`SET search_path TO public`);
-    prisma = new PrismaService(configService(connectionString));
+    prisma = tenantHarness.createPrisma(configService(connectionString));
     await prisma.onModuleInit();
   });
 
@@ -736,638 +759,629 @@ describe('Onda 3 database invariants', () => {
   });
 
   it('provisions one trial idempotently and rolls tenant plus subscription back together', async () => {
-    const provisioning = new CommercialProvisioningService();
-    const provisionedTenantId = randomUUID();
-    const slug = `trial-${randomUUID()}`;
-    const trialStart = await trialCatalogStart(prisma);
-    await expect(
-      prisma.$transaction(async (tx) => {
-        await tx.tenant.create({
-          data: {
-            id: provisionedTenantId,
-            name: 'Trial atomico',
-            slug,
-          },
-        });
-        const first = await provisioning.provisionTrialWithin(
-          tx,
-          provisionedTenantId,
-          'integration-test',
-          trialStart,
-        );
-        const replay = await provisioning.provisionTrialWithin(
-          tx,
-          provisionedTenantId,
-          'integration-test',
-          addDays(trialStart, 1),
-        );
-        expect(replay.id).toBe(first.id);
-        expect(
-          await tx.tenantSubscription.count({
+    await tenantHarness.tenantContext.runWithSystemScope(
+      {
+        name: 'tenant-provisioning',
+        owner: 'TenantsService.provision',
+        reason: 'Provar rollback atomico de tenant e trial provisionado',
+      },
+      async () => {
+        const provisioning = new CommercialProvisioningService();
+        const provisionedTenantId = randomUUID();
+        const slug = `trial-${randomUUID()}`;
+        const trialStart = await trialCatalogStart(prisma);
+        await expect(
+          prisma.$transaction(async (tx) => {
+            await tx.tenant.create({
+              data: {
+                id: provisionedTenantId,
+                name: 'Trial atomico',
+                slug,
+              },
+            });
+            const first = await provisioning.provisionTrialWithin(
+              tx,
+              provisionedTenantId,
+              'integration-test',
+              trialStart,
+            );
+            const replay = await provisioning.provisionTrialWithin(
+              tx,
+              provisionedTenantId,
+              'integration-test',
+              addDays(trialStart, 1),
+            );
+            expect(replay.id).toBe(first.id);
+            expect(
+              await tx.tenantSubscription.count({
+                where: { tenantId: provisionedTenantId },
+              }),
+            ).toBe(1);
+            throw new Error('ROLLBACK_PROVISIONING_PROOF');
+          }),
+        ).rejects.toThrow('ROLLBACK_PROVISIONING_PROOF');
+        await expect(
+          prisma.tenant.findUnique({ where: { id: provisionedTenantId } }),
+        ).resolves.toBeNull();
+        await expect(
+          prisma.tenantSubscription.count({
             where: { tenantId: provisionedTenantId },
           }),
-        ).toBe(1);
-        throw new Error('ROLLBACK_PROVISIONING_PROOF');
-      }),
-    ).rejects.toThrow('ROLLBACK_PROVISIONING_PROOF');
-    await expect(
-      prisma.tenant.findUnique({ where: { id: provisionedTenantId } }),
-    ).resolves.toBeNull();
-    await expect(
-      prisma.tenantSubscription.count({
-        where: { tenantId: provisionedTenantId },
-      }),
-    ).resolves.toBe(0);
+        ).resolves.toBe(0);
+      },
+    );
   });
 
-  it('processes billing events idempotently and reconciles invoice/payment state', async () => {
-    const billing = new BillingService(prisma, {
-      createWithin: jest.fn().mockResolvedValue({}),
-    } as never);
-    const billingTenantId = randomUUID();
-    await prisma.tenant.create({
-      data: {
-        id: billingTenantId,
-        name: 'Billing sandbox',
-        slug: `billing-${randomUUID()}`,
-      },
-    });
-    const trialStart = await trialCatalogStart(prisma);
-    const subscription = await prisma.$transaction((tx) =>
-      new CommercialProvisioningService().provisionTrialWithin(
-        tx,
-        billingTenantId,
-        'integration-test',
-        trialStart,
-      ),
-    );
-    const invoice = {
-      type: 'invoice.opened',
-      tenantId: billingTenantId,
-      subscriptionId: subscription.id,
-      invoiceId: `invoice-${randomUUID()}`,
-      amountCents: 12900,
-      currency: 'BRL',
-      dueAt: addDays(trialStart, 6).toISOString(),
-      periodStart: trialStart.toISOString(),
-      periodEnd: addDays(trialStart, 30).toISOString(),
-    };
-    const first = await billing.ingest(
-      'manual-sandbox',
-      'event-invoice-1',
-      invoice,
-      'actor-1',
-    );
-    expect(first.duplicate).toBe(false);
-    await expect(
-      billing.ingest('manual-sandbox', 'event-invoice-1', invoice, 'actor-1'),
-    ).resolves.toMatchObject({ duplicate: true });
-    await expect(
-      billing.ingest(
+  pti(
+    'processes billing events idempotently and reconciles invoice/payment state',
+    async (billingTenantId) => {
+      const billing = new BillingService(prisma, {
+        createWithin: jest.fn().mockResolvedValue({}),
+      } as never);
+      const trialStart = await trialCatalogStart(prisma);
+      const subscription = await prisma.$transaction((tx) =>
+        new CommercialProvisioningService().provisionTrialWithin(
+          tx,
+          billingTenantId,
+          'integration-test',
+          trialStart,
+        ),
+      );
+      const invoice = {
+        type: 'invoice.opened',
+        tenantId: billingTenantId,
+        subscriptionId: subscription.id,
+        invoiceId: `invoice-${randomUUID()}`,
+        amountCents: 12900,
+        currency: 'BRL',
+        dueAt: addDays(trialStart, 6).toISOString(),
+        periodStart: trialStart.toISOString(),
+        periodEnd: addDays(trialStart, 30).toISOString(),
+      };
+      const first = await billing.ingest(
         'manual-sandbox',
         'event-invoice-1',
-        { ...invoice, amountCents: 1 },
+        invoice,
         'actor-1',
-      ),
-    ).rejects.toMatchObject({
-      response: { code: 'BILLING_EVENT_ID_REUSED' },
-    });
-
-    await billing.ingest(
-      'manual-sandbox',
-      'event-payment-1',
-      {
-        type: 'payment.succeeded',
-        tenantId: billingTenantId,
-        subscriptionId: subscription.id,
-        invoiceId: invoice.invoiceId,
-        paymentId: `payment-${randomUUID()}`,
-        amountCents: invoice.amountCents,
-        occurredAt: addDays(trialStart, 1).toISOString(),
-      },
-      'actor-1',
-    );
-    const paidInvoice = await prisma.billingInvoice.findUnique({
-      where: {
-        provider_externalInvoiceId: {
-          provider: 'manual-sandbox',
-          externalInvoiceId: invoice.invoiceId,
-        },
-      },
-    });
-    expect(paidInvoice?.status).toBe('PAID');
-    expect(paidInvoice?.paidAt).toBeInstanceOf(Date);
-    await expect(
-      billing.reconcile(billingTenantId, 'actor-1', addDays(trialStart, 2)),
-    ).resolves.toEqual({ inspected: 1, paid: 0, overdue: 0 });
-  });
-
-  it('serializes distinct partial payments for the same invoice and settles it exactly once', async () => {
-    const billing = new BillingService(prisma, {
-      createWithin: jest.fn().mockResolvedValue({}),
-    } as never);
-    const billingTenantId = randomUUID();
-    await prisma.tenant.create({
-      data: {
-        id: billingTenantId,
-        name: 'Concurrent billing sandbox',
-        slug: `concurrent-billing-${randomUUID()}`,
-      },
-    });
-    const trialStart = await trialCatalogStart(prisma);
-    const subscription = await prisma.$transaction((tx) =>
-      new CommercialProvisioningService().provisionTrialWithin(
-        tx,
-        billingTenantId,
-        'integration-test',
-        trialStart,
-      ),
-    );
-    const externalInvoiceId = `invoice-concurrent-${randomUUID()}`;
-    await billing.ingest(
-      'manual-sandbox',
-      `event-open-${randomUUID()}`,
-      {
-        type: 'invoice.opened',
-        tenantId: billingTenantId,
-        subscriptionId: subscription.id,
-        invoiceId: externalInvoiceId,
-        amountCents: 12_900,
-      },
-      'actor-1',
-    );
-
-    const invoiceLock = `billing-invoice:manual-sandbox:${externalInvoiceId}`;
-    await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [
-      invoiceLock,
-    ]);
-    let settled = false;
-    const firstEventId = `event-partial-${randomUUID()}`;
-    const secondEventId = `event-partial-${randomUUID()}`;
-    const eventIds = [firstEventId, secondEventId];
-    const settlement = Promise.all([
-      billing.ingest(
-        'manual-sandbox',
-        firstEventId,
-        {
-          type: 'payment.succeeded',
-          tenantId: billingTenantId,
-          subscriptionId: subscription.id,
-          invoiceId: externalInvoiceId,
-          paymentId: `payment-partial-${randomUUID()}`,
-          amountCents: 6_400,
-        },
-        'actor-1',
-      ),
-      billing.ingest(
-        'manual-sandbox',
-        secondEventId,
-        {
-          type: 'payment.succeeded',
-          tenantId: billingTenantId,
-          subscriptionId: subscription.id,
-          invoiceId: externalInvoiceId,
-          paymentId: `payment-partial-${randomUUID()}`,
-          amountCents: 6_500,
-        },
-        'actor-1',
-      ),
-    ]).finally(() => {
-      settled = true;
-    });
-
-    let waitError: unknown;
-    try {
-      await waitForAdvisoryWaiters(client, 2);
-    } catch (error) {
-      waitError = error;
-    } finally {
-      await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [
-        invoiceLock,
-      ]);
-    }
-    await expect(settlement).resolves.toHaveLength(2);
-    if (waitError) {
-      throw new Error(
-        'Falha ao aguardar os concorrentes bloqueados na fatura.',
-        { cause: waitError },
       );
-    }
-    expect(settled).toBe(true);
+      expect(first.duplicate).toBe(false);
+      await expect(
+        billing.ingest('manual-sandbox', 'event-invoice-1', invoice, 'actor-1'),
+      ).resolves.toMatchObject({ duplicate: true });
+      await expect(
+        billing.ingest(
+          'manual-sandbox',
+          'event-invoice-1',
+          { ...invoice, amountCents: 1 },
+          'actor-1',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'BILLING_EVENT_ID_REUSED' },
+      });
 
-    const invoice = await prisma.billingInvoice.findUniqueOrThrow({
-      where: {
-        provider_externalInvoiceId: {
-          provider: 'manual-sandbox',
-          externalInvoiceId,
-        },
-      },
-      include: { payments: true },
-    });
-    expect(invoice).toMatchObject({ status: 'PAID' });
-    expect(invoice.paidAt).toBeInstanceOf(Date);
-    expect(invoice.payments).toHaveLength(2);
-    expect(
-      invoice.payments.reduce(
-        (total, payment) => total + payment.amountCents,
-        0,
-      ),
-    ).toBe(invoice.amountCents);
-    await expect(
-      prisma.billingEventReceipt.count({
-        where: {
-          provider: 'manual-sandbox',
-          eventId: { in: eventIds },
-          status: 'PROCESSED',
-        },
-      }),
-    ).resolves.toBe(2);
-    await expect(
-      prisma.tenantSubscription.findUniqueOrThrow({
-        where: { id: subscription.id },
-      }),
-    ).resolves.toMatchObject({ status: 'ACTIVE', graceEndsAt: null });
-  });
-
-  it('rolls back a payment that would overcollect an invoice', async () => {
-    const billing = new BillingService(prisma, {
-      createWithin: jest.fn().mockResolvedValue({}),
-    } as never);
-    const billingTenantId = randomUUID();
-    await prisma.tenant.create({
-      data: {
-        id: billingTenantId,
-        name: 'Overpayment billing sandbox',
-        slug: `overpayment-billing-${randomUUID()}`,
-      },
-    });
-    const trialStart = await trialCatalogStart(prisma);
-    const subscription = await prisma.$transaction((tx) =>
-      new CommercialProvisioningService().provisionTrialWithin(
-        tx,
-        billingTenantId,
-        'integration-test',
-        trialStart,
-      ),
-    );
-    const externalInvoiceId = `invoice-overpayment-${randomUUID()}`;
-    await billing.ingest(
-      'manual-sandbox',
-      `event-open-${randomUUID()}`,
-      {
-        type: 'invoice.opened',
-        tenantId: billingTenantId,
-        subscriptionId: subscription.id,
-        invoiceId: externalInvoiceId,
-        amountCents: 12_900,
-      },
-      'actor-1',
-    );
-    await billing.ingest(
-      'manual-sandbox',
-      `event-first-partial-${randomUUID()}`,
-      {
-        type: 'payment.succeeded',
-        tenantId: billingTenantId,
-        subscriptionId: subscription.id,
-        invoiceId: externalInvoiceId,
-        paymentId: `payment-first-partial-${randomUUID()}`,
-        amountCents: 6_400,
-      },
-      'actor-1',
-    );
-    const rejectedEventId = `event-overpayment-${randomUUID()}`;
-    await expect(
-      billing.ingest(
+      await billing.ingest(
         'manual-sandbox',
-        rejectedEventId,
+        'event-payment-1',
         {
           type: 'payment.succeeded',
           tenantId: billingTenantId,
           subscriptionId: subscription.id,
-          invoiceId: externalInvoiceId,
-          paymentId: `payment-overpayment-${randomUUID()}`,
-          amountCents: 6_600,
+          invoiceId: invoice.invoiceId,
+          paymentId: `payment-${randomUUID()}`,
+          amountCents: invoice.amountCents,
+          occurredAt: addDays(trialStart, 1).toISOString(),
         },
         'actor-1',
-      ),
-    ).rejects.toMatchObject({
-      response: { code: 'BILLING_INVOICE_OVERPAYMENT' },
-    });
-
-    const invoice = await prisma.billingInvoice.findUniqueOrThrow({
-      where: {
-        provider_externalInvoiceId: {
-          provider: 'manual-sandbox',
-          externalInvoiceId,
-        },
-      },
-      include: { payments: true },
-    });
-    expect(invoice.status).toBe('OPEN');
-    expect(invoice.paidAt).toBeNull();
-    expect(invoice.payments).toHaveLength(1);
-    expect(invoice.payments[0]?.amountCents).toBe(6_400);
-    await expect(
-      prisma.billingEventReceipt.findUniqueOrThrow({
+      );
+      const paidInvoice = await prisma.billingInvoice.findUnique({
         where: {
-          provider_eventId: {
+          provider_externalInvoiceId: {
             provider: 'manual-sandbox',
-            eventId: rejectedEventId,
+            externalInvoiceId: invoice.invoiceId,
           },
         },
-      }),
-    ).resolves.toMatchObject({
-      status: 'FAILED',
-      errorCode: 'BILLING_INVOICE_OVERPAYMENT',
-    });
-  });
+      });
+      expect(paidInvoice?.status).toBe('PAID');
+      expect(paidInvoice?.paidAt).toBeInstanceOf(Date);
+      await expect(
+        billing.reconcile(billingTenantId, 'actor-1', addDays(trialStart, 2)),
+      ).resolves.toEqual({ inspected: 1, paid: 0, overdue: 0 });
+    },
+  );
 
-  it('moves a queued fixture sync from PENDING to SUCCEEDED durably', async () => {
-    const syncTenantId = randomUUID();
-    const syncBranchId = randomUUID();
-    await prisma.tenant.create({
-      data: {
-        id: syncTenantId,
-        name: 'Sync fixture',
-        slug: `sync-${randomUUID()}`,
-      },
-    });
-    await prisma.branch.create({
-      data: {
-        id: syncBranchId,
-        tenantId: syncTenantId,
-        name: 'Matriz',
-        slug: `matriz-${randomUUID()}`,
-      },
-    });
-    const connection = await prisma.integrationConnection.create({
-      data: {
-        tenantId: syncTenantId,
-        branchId: syncBranchId,
-        provider: 'fixture-br-pos',
-        displayName: 'Fixture proof',
-        status: 'ACTIVE',
-        config: {},
-      },
-    });
-    const fixture = new FixtureBrPosAdapter();
-    const connections = {
-      findScoped: jest.fn().mockResolvedValue(connection),
-      assertConnectionSecretScope: jest.fn(),
-      assertConnectionExecutionPolicy: jest.fn(),
-      context: jest.fn((value: typeof connection) => ({
-        tenantId: value.tenantId,
-        branchId: value.branchId,
-        connectionId: value.id,
-        secretRef: value.secretRef,
-        config: {},
-      })),
-    };
-    const registry = { get: jest.fn().mockReturnValue(fixture) };
-    const entitlements = {
-      resolveMany: jest.fn().mockResolvedValue([
+  pti(
+    'serializes distinct partial payments for the same invoice and settles it exactly once',
+    async (billingTenantId) => {
+      const billing = new BillingService(prisma, {
+        createWithin: jest.fn().mockResolvedValue({}),
+      } as never);
+      const trialStart = await trialCatalogStart(prisma);
+      const subscription = await prisma.$transaction((tx) =>
+        new CommercialProvisioningService().provisionTrialWithin(
+          tx,
+          billingTenantId,
+          'integration-test',
+          trialStart,
+        ),
+      );
+      const externalInvoiceId = `invoice-concurrent-${randomUUID()}`;
+      await billing.ingest(
+        'manual-sandbox',
+        `event-open-${randomUUID()}`,
         {
-          capability: 'integrations.connections.max',
-          enabled: true,
+          type: 'invoice.opened',
+          tenantId: billingTenantId,
+          subscriptionId: subscription.id,
+          invoiceId: externalInvoiceId,
+          amountCents: 12_900,
         },
-      ]),
-    };
-    const service = new IntegrationSyncService(
-      prisma,
-      connections as never,
-      registry as never,
-      entitlements as never,
-    );
-    const queued = await service.start({
-      tenantId: syncTenantId,
-      branchId: syncBranchId,
-      publicId: connection.publicId,
-      stream: 'products',
-      trigger: 'integration-test',
-    });
-    expect(queued.status).toBe('PENDING');
-    await expect(service.processPending(1)).resolves.toEqual([
-      expect.objectContaining({ id: queued.id, status: 'SUCCEEDED' }),
-    ]);
-    const persistedRun = await prisma.integrationSyncRun.findUnique({
-      where: { id: queued.id },
-    });
-    expect(persistedRun).toMatchObject({
-      status: 'SUCCEEDED',
-      received: 1,
-      persisted: 1,
-      deduplicated: 0,
-      leaseToken: null,
-      leaseUntil: null,
-    });
-    expect(persistedRun?.finishedAt).toBeInstanceOf(Date);
-    await expect(
-      prisma.integrationExternalRecord.count({
-        where: { connectionId: connection.id, syncRunId: queued.id },
-      }),
-    ).resolves.toBe(1);
-  });
+        'actor-1',
+      );
 
-  it('settles an old invoice without resurrecting its cancelled subscription', async () => {
-    const billing = new BillingService(prisma, {
-      createWithin: jest.fn().mockResolvedValue({}),
-    } as never);
-    const lateTenantId = randomUUID();
-    await prisma.tenant.create({
-      data: {
-        id: lateTenantId,
-        name: 'Late billing',
-        slug: `late-${randomUUID()}`,
-      },
-    });
-    const trialStart = await trialCatalogStart(prisma);
-    const oldSubscription = await prisma.$transaction((tx) =>
-      new CommercialProvisioningService().provisionTrialWithin(
-        tx,
-        lateTenantId,
-        'integration-test',
-        trialStart,
-      ),
-    );
-    const externalInvoiceId = `old-invoice-${randomUUID()}`;
-    await billing.ingest(
-      'manual-sandbox',
-      `old-open-${randomUUID()}`,
-      {
-        type: 'invoice.opened',
-        tenantId: lateTenantId,
-        subscriptionId: oldSubscription.id,
-        invoiceId: externalInvoiceId,
-        amountCents: 9900,
-      },
-      'actor-1',
-    );
-    await prisma.tenantSubscription.update({
-      where: { id: oldSubscription.id },
-      data: { status: 'CANCELLED', cancelledAt: new Date() },
-    });
-    const replacement = await prisma.tenantSubscription.create({
-      data: {
-        tenantId: lateTenantId,
-        planVersionId: oldSubscription.planVersionId,
-        status: 'ACTIVE',
-        startsAt: addDays(trialStart, 31),
-        currentPeriodStart: addDays(trialStart, 31),
-        currentPeriodEnd: addDays(trialStart, 61),
-        createdBy: 'integration-test',
-      },
-    });
-    await billing.ingest(
-      'manual-sandbox',
-      `old-paid-${randomUUID()}`,
-      {
-        type: 'payment.succeeded',
-        tenantId: lateTenantId,
-        subscriptionId: oldSubscription.id,
-        invoiceId: externalInvoiceId,
-        paymentId: `late-payment-${randomUUID()}`,
-        amountCents: 9900,
-      },
-      'actor-1',
-    );
-    await expect(
-      prisma.tenantSubscription.findUnique({
-        where: { id: oldSubscription.id },
-      }),
-    ).resolves.toMatchObject({ status: 'CANCELLED' });
-    await expect(
-      prisma.tenantSubscription.findUnique({ where: { id: replacement.id } }),
-    ).resolves.toMatchObject({ status: 'ACTIVE' });
-    await expect(
-      prisma.billingInvoice.findUnique({
+      const invoiceLock = `billing-invoice:manual-sandbox:${externalInvoiceId}`;
+      await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [
+        invoiceLock,
+      ]);
+      let settled = false;
+      const firstEventId = `event-partial-${randomUUID()}`;
+      const secondEventId = `event-partial-${randomUUID()}`;
+      const eventIds = [firstEventId, secondEventId];
+      const settlement = Promise.all([
+        billing.ingest(
+          'manual-sandbox',
+          firstEventId,
+          {
+            type: 'payment.succeeded',
+            tenantId: billingTenantId,
+            subscriptionId: subscription.id,
+            invoiceId: externalInvoiceId,
+            paymentId: `payment-partial-${randomUUID()}`,
+            amountCents: 6_400,
+          },
+          'actor-1',
+        ),
+        billing.ingest(
+          'manual-sandbox',
+          secondEventId,
+          {
+            type: 'payment.succeeded',
+            tenantId: billingTenantId,
+            subscriptionId: subscription.id,
+            invoiceId: externalInvoiceId,
+            paymentId: `payment-partial-${randomUUID()}`,
+            amountCents: 6_500,
+          },
+          'actor-1',
+        ),
+      ]).finally(() => {
+        settled = true;
+      });
+
+      let waitError: unknown;
+      try {
+        await waitForAdvisoryWaiters(client, 2);
+      } catch (error) {
+        waitError = error;
+      } finally {
+        await client.query(
+          'SELECT pg_advisory_unlock(hashtextextended($1, 0))',
+          [invoiceLock],
+        );
+      }
+      await expect(settlement).resolves.toHaveLength(2);
+      if (waitError) {
+        throw new Error(
+          'Falha ao aguardar os concorrentes bloqueados na fatura.',
+          { cause: waitError },
+        );
+      }
+      expect(settled).toBe(true);
+
+      const invoice = await prisma.billingInvoice.findUniqueOrThrow({
         where: {
           provider_externalInvoiceId: {
             provider: 'manual-sandbox',
             externalInvoiceId,
           },
         },
-      }),
-    ).resolves.toMatchObject({ status: 'PAID' });
-  });
-
-  it('serializes concurrent branch capacity checks at the trial limit', async () => {
-    const limitedTenantId = randomUUID();
-    await prisma.tenant.create({
-      data: {
-        id: limitedTenantId,
-        name: 'Limited branches',
-        slug: `limited-branches-${randomUUID()}`,
-      },
-    });
-    const trialStart = await trialCatalogStart(prisma);
-    await prisma.$transaction((tx) =>
-      new CommercialProvisioningService().provisionTrialWithin(
-        tx,
-        limitedTenantId,
-        'integration-test',
-        trialStart,
-      ),
-    );
-    const capacity = new ResourceCapacityService(
-      new EntitlementsService(prisma),
-    );
-
-    const attempts = await Promise.allSettled(
-      ['first', 'second'].map((suffix) =>
-        prisma.$transaction(async (tx) => {
-          await capacity.assertBranchCreationAllowedWithin(tx, limitedTenantId);
-          return tx.branch.create({
-            data: {
-              tenantId: limitedTenantId,
-              name: suffix,
-              slug: `${suffix}-${randomUUID()}`,
-            },
-          });
+        include: { payments: true },
+      });
+      expect(invoice).toMatchObject({ status: 'PAID' });
+      expect(invoice.paidAt).toBeInstanceOf(Date);
+      expect(invoice.payments).toHaveLength(2);
+      expect(
+        invoice.payments.reduce(
+          (total, payment) => total + payment.amountCents,
+          0,
+        ),
+      ).toBe(invoice.amountCents);
+      await expect(
+        prisma.billingEventReceipt.count({
+          where: {
+            provider: 'manual-sandbox',
+            eventId: { in: eventIds },
+            status: 'PROCESSED',
+          },
         }),
-      ),
-    );
-
-    expect(
-      attempts.filter((result) => result.status === 'fulfilled'),
-    ).toHaveLength(1);
-    expect(
-      attempts.filter((result) => result.status === 'rejected'),
-    ).toHaveLength(1);
-    await expect(
-      prisma.branch.count({ where: { tenantId: limitedTenantId } }),
-    ).resolves.toBe(1);
-  });
-
-  it('serializes concurrent active-user creation at the trial limit', async () => {
-    const limitedTenantId = randomUUID();
-    const limitedBranchId = randomUUID();
-    await prisma.tenant.create({
-      data: {
-        id: limitedTenantId,
-        name: 'Limited users',
-        slug: `limited-users-${randomUUID()}`,
-      },
-    });
-    const trialStart = await trialCatalogStart(prisma);
-    await prisma.$transaction((tx) =>
-      new CommercialProvisioningService().provisionTrialWithin(
-        tx,
-        limitedTenantId,
-        'integration-test',
-        trialStart,
-      ),
-    );
-    await prisma.branch.create({
-      data: {
-        id: limitedBranchId,
-        tenantId: limitedTenantId,
-        name: 'Matriz',
-        slug: `limited-users-branch-${randomUUID()}`,
-      },
-    });
-    await prisma.user.createMany({
-      data: Array.from({ length: 9 }, (_, index) => ({
-        tenantId: limitedTenantId,
-        branchId: limitedBranchId,
-        name: `Existing ${index}`,
-        email: `existing-${index}-${randomUUID()}@mawall.invalid`,
-        passwordHash: 'not-used-in-test',
-      })),
-    });
-    const capacity = new ResourceCapacityService(
-      new EntitlementsService(prisma),
-    );
-
-    const attempts = await Promise.allSettled(
-      ['first', 'second'].map((suffix) =>
-        prisma.$transaction(async (tx) => {
-          await capacity.assertUserActivationAllowedWithin(tx, limitedTenantId);
-          return tx.user.create({
-            data: {
-              tenantId: limitedTenantId,
-              branchId: limitedBranchId,
-              name: suffix,
-              email: `${suffix}-${randomUUID()}@mawall.invalid`,
-              passwordHash: 'not-used-in-test',
-            },
-          });
+      ).resolves.toBe(2);
+      await expect(
+        prisma.tenantSubscription.findUniqueOrThrow({
+          where: { id: subscription.id },
         }),
-      ),
-    );
+      ).resolves.toMatchObject({ status: 'ACTIVE', graceEndsAt: null });
+    },
+  );
 
-    expect(
-      attempts.filter((result) => result.status === 'fulfilled'),
-    ).toHaveLength(1);
-    expect(
-      attempts.filter((result) => result.status === 'rejected'),
-    ).toHaveLength(1);
-    await expect(
-      prisma.user.count({
-        where: { tenantId: limitedTenantId, status: 'ACTIVE' },
-      }),
-    ).resolves.toBe(10);
-  });
+  pti(
+    'rolls back a payment that would overcollect an invoice',
+    async (billingTenantId) => {
+      const billing = new BillingService(prisma, {
+        createWithin: jest.fn().mockResolvedValue({}),
+      } as never);
+      const trialStart = await trialCatalogStart(prisma);
+      const subscription = await prisma.$transaction((tx) =>
+        new CommercialProvisioningService().provisionTrialWithin(
+          tx,
+          billingTenantId,
+          'integration-test',
+          trialStart,
+        ),
+      );
+      const externalInvoiceId = `invoice-overpayment-${randomUUID()}`;
+      await billing.ingest(
+        'manual-sandbox',
+        `event-open-${randomUUID()}`,
+        {
+          type: 'invoice.opened',
+          tenantId: billingTenantId,
+          subscriptionId: subscription.id,
+          invoiceId: externalInvoiceId,
+          amountCents: 12_900,
+        },
+        'actor-1',
+      );
+      await billing.ingest(
+        'manual-sandbox',
+        `event-first-partial-${randomUUID()}`,
+        {
+          type: 'payment.succeeded',
+          tenantId: billingTenantId,
+          subscriptionId: subscription.id,
+          invoiceId: externalInvoiceId,
+          paymentId: `payment-first-partial-${randomUUID()}`,
+          amountCents: 6_400,
+        },
+        'actor-1',
+      );
+      const rejectedEventId = `event-overpayment-${randomUUID()}`;
+      await expect(
+        billing.ingest(
+          'manual-sandbox',
+          rejectedEventId,
+          {
+            type: 'payment.succeeded',
+            tenantId: billingTenantId,
+            subscriptionId: subscription.id,
+            invoiceId: externalInvoiceId,
+            paymentId: `payment-overpayment-${randomUUID()}`,
+            amountCents: 6_600,
+          },
+          'actor-1',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'BILLING_INVOICE_OVERPAYMENT' },
+      });
+
+      const invoice = await prisma.billingInvoice.findUniqueOrThrow({
+        where: {
+          provider_externalInvoiceId: {
+            provider: 'manual-sandbox',
+            externalInvoiceId,
+          },
+        },
+        include: { payments: true },
+      });
+      expect(invoice.status).toBe('OPEN');
+      expect(invoice.paidAt).toBeNull();
+      expect(invoice.payments).toHaveLength(1);
+      expect(invoice.payments[0]?.amountCents).toBe(6_400);
+      await expect(
+        prisma.billingEventReceipt.findUniqueOrThrow({
+          where: {
+            provider_eventId: {
+              provider: 'manual-sandbox',
+              eventId: rejectedEventId,
+            },
+          },
+        }),
+      ).resolves.toMatchObject({
+        status: 'FAILED',
+        errorCode: 'BILLING_INVOICE_OVERPAYMENT',
+      });
+    },
+  );
+
+  pti(
+    'moves a queued fixture sync from PENDING to SUCCEEDED durably',
+    async (syncTenantId) => {
+      const syncBranchId = randomUUID();
+      await prisma.branch.create({
+        data: {
+          id: syncBranchId,
+          tenantId: syncTenantId,
+          name: 'Matriz',
+          slug: `matriz-${randomUUID()}`,
+        },
+      });
+      const connection = await prisma.integrationConnection.create({
+        data: {
+          tenantId: syncTenantId,
+          branchId: syncBranchId,
+          provider: 'fixture-br-pos',
+          displayName: 'Fixture proof',
+          status: 'ACTIVE',
+          config: {},
+        },
+      });
+      const fixture = new FixtureBrPosAdapter();
+      const connections = {
+        findScoped: jest.fn().mockResolvedValue(connection),
+        assertConnectionSecretScope: jest.fn(),
+        assertConnectionExecutionPolicy: jest.fn(),
+        context: jest.fn((value: typeof connection) => ({
+          tenantId: value.tenantId,
+          branchId: value.branchId,
+          connectionId: value.id,
+          secretRef: value.secretRef,
+          config: {},
+        })),
+      };
+      const registry = { get: jest.fn().mockReturnValue(fixture) };
+      const entitlements = {
+        resolveMany: jest.fn().mockResolvedValue([
+          {
+            capability: 'integrations.connections.max',
+            enabled: true,
+          },
+        ]),
+      };
+      const service = new IntegrationSyncService(
+        prisma,
+        connections as never,
+        registry as never,
+        entitlements as never,
+      );
+      const queued = await service.start({
+        tenantId: syncTenantId,
+        branchId: syncBranchId,
+        publicId: connection.publicId,
+        stream: 'products',
+        trigger: 'integration-test',
+      });
+      expect(queued.status).toBe('PENDING');
+      await expect(
+        tenantHarness.tenantContext.runWithSystemScope(
+          {
+            name: 'background-job-execution',
+            owner: 'BackgroundJobProcessor.process',
+            reason: 'Executar job global allowlisted integration.sync',
+            subject: 'integration.sync',
+          },
+          () => service.processPending(1),
+        ),
+      ).resolves.toEqual([
+        expect.objectContaining({ id: queued.id, status: 'SUCCEEDED' }),
+      ]);
+      const persistedRun = await prisma.integrationSyncRun.findUnique({
+        where: { id: queued.id },
+      });
+      expect(persistedRun).toMatchObject({
+        status: 'SUCCEEDED',
+        received: 1,
+        persisted: 1,
+        deduplicated: 0,
+        leaseToken: null,
+        leaseUntil: null,
+      });
+      expect(persistedRun?.finishedAt).toBeInstanceOf(Date);
+      await expect(
+        prisma.integrationExternalRecord.count({
+          where: { connectionId: connection.id, syncRunId: queued.id },
+        }),
+      ).resolves.toBe(1);
+    },
+  );
+
+  pti(
+    'settles an old invoice without resurrecting its cancelled subscription',
+    async (lateTenantId) => {
+      const billing = new BillingService(prisma, {
+        createWithin: jest.fn().mockResolvedValue({}),
+      } as never);
+      const trialStart = await trialCatalogStart(prisma);
+      const oldSubscription = await prisma.$transaction((tx) =>
+        new CommercialProvisioningService().provisionTrialWithin(
+          tx,
+          lateTenantId,
+          'integration-test',
+          trialStart,
+        ),
+      );
+      const externalInvoiceId = `old-invoice-${randomUUID()}`;
+      await billing.ingest(
+        'manual-sandbox',
+        `old-open-${randomUUID()}`,
+        {
+          type: 'invoice.opened',
+          tenantId: lateTenantId,
+          subscriptionId: oldSubscription.id,
+          invoiceId: externalInvoiceId,
+          amountCents: 9900,
+        },
+        'actor-1',
+      );
+      await prisma.tenantSubscription.update({
+        where: { id: oldSubscription.id },
+        data: { status: 'CANCELLED', cancelledAt: new Date() },
+      });
+      const replacement = await prisma.tenantSubscription.create({
+        data: {
+          tenantId: lateTenantId,
+          planVersionId: oldSubscription.planVersionId,
+          status: 'ACTIVE',
+          startsAt: addDays(trialStart, 31),
+          currentPeriodStart: addDays(trialStart, 31),
+          currentPeriodEnd: addDays(trialStart, 61),
+          createdBy: 'integration-test',
+        },
+      });
+      await billing.ingest(
+        'manual-sandbox',
+        `old-paid-${randomUUID()}`,
+        {
+          type: 'payment.succeeded',
+          tenantId: lateTenantId,
+          subscriptionId: oldSubscription.id,
+          invoiceId: externalInvoiceId,
+          paymentId: `late-payment-${randomUUID()}`,
+          amountCents: 9900,
+        },
+        'actor-1',
+      );
+      await expect(
+        prisma.tenantSubscription.findUnique({
+          where: { id: oldSubscription.id },
+        }),
+      ).resolves.toMatchObject({ status: 'CANCELLED' });
+      await expect(
+        prisma.tenantSubscription.findUnique({ where: { id: replacement.id } }),
+      ).resolves.toMatchObject({ status: 'ACTIVE' });
+      await expect(
+        prisma.billingInvoice.findUnique({
+          where: {
+            provider_externalInvoiceId: {
+              provider: 'manual-sandbox',
+              externalInvoiceId,
+            },
+          },
+        }),
+      ).resolves.toMatchObject({ status: 'PAID' });
+    },
+  );
+
+  pti(
+    'serializes concurrent branch capacity checks at the trial limit',
+    async (limitedTenantId) => {
+      const trialStart = await trialCatalogStart(prisma);
+      await prisma.$transaction((tx) =>
+        new CommercialProvisioningService().provisionTrialWithin(
+          tx,
+          limitedTenantId,
+          'integration-test',
+          trialStart,
+        ),
+      );
+      const capacity = new ResourceCapacityService(
+        new EntitlementsService(prisma),
+      );
+
+      const attempts = await Promise.allSettled(
+        ['first', 'second'].map((suffix) =>
+          prisma.$transaction(async (tx) => {
+            await capacity.assertBranchCreationAllowedWithin(
+              tx,
+              limitedTenantId,
+            );
+            return tx.branch.create({
+              data: {
+                tenantId: limitedTenantId,
+                name: suffix,
+                slug: `${suffix}-${randomUUID()}`,
+              },
+            });
+          }),
+        ),
+      );
+
+      expect(
+        attempts.filter((result) => result.status === 'fulfilled'),
+      ).toHaveLength(1);
+      expect(
+        attempts.filter((result) => result.status === 'rejected'),
+      ).toHaveLength(1);
+      await expect(
+        prisma.branch.count({ where: { tenantId: limitedTenantId } }),
+      ).resolves.toBe(1);
+    },
+  );
+
+  pti(
+    'serializes concurrent active-user creation at the trial limit',
+    async (limitedTenantId) => {
+      const limitedBranchId = randomUUID();
+      const trialStart = await trialCatalogStart(prisma);
+      await prisma.$transaction((tx) =>
+        new CommercialProvisioningService().provisionTrialWithin(
+          tx,
+          limitedTenantId,
+          'integration-test',
+          trialStart,
+        ),
+      );
+      await prisma.branch.create({
+        data: {
+          id: limitedBranchId,
+          tenantId: limitedTenantId,
+          name: 'Matriz',
+          slug: `limited-users-branch-${randomUUID()}`,
+        },
+      });
+      await prisma.user.createMany({
+        data: Array.from({ length: 9 }, (_, index) => ({
+          tenantId: limitedTenantId,
+          branchId: limitedBranchId,
+          name: `Existing ${index}`,
+          email: `existing-${index}-${randomUUID()}@mawall.invalid`,
+          passwordHash: 'not-used-in-test',
+        })),
+      });
+      const capacity = new ResourceCapacityService(
+        new EntitlementsService(prisma),
+      );
+
+      const attempts = await Promise.allSettled(
+        ['first', 'second'].map((suffix) =>
+          prisma.$transaction(async (tx) => {
+            await capacity.assertUserActivationAllowedWithin(
+              tx,
+              limitedTenantId,
+            );
+            return tx.user.create({
+              data: {
+                tenantId: limitedTenantId,
+                branchId: limitedBranchId,
+                name: suffix,
+                email: `${suffix}-${randomUUID()}@mawall.invalid`,
+                passwordHash: 'not-used-in-test',
+              },
+            });
+          }),
+        ),
+      );
+
+      expect(
+        attempts.filter((result) => result.status === 'fulfilled'),
+      ).toHaveLength(1);
+      expect(
+        attempts.filter((result) => result.status === 'rejected'),
+      ).toHaveLength(1);
+      await expect(
+        prisma.user.count({
+          where: { tenantId: limitedTenantId, status: 'ACTIVE' },
+        }),
+      ).resolves.toBe(10);
+    },
+  );
 });
 
 async function trialCatalogStart(prisma: PrismaService) {

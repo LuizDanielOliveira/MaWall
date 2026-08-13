@@ -38,6 +38,25 @@ describe('release capabilities', () => {
     ).toHaveLength(RELEASE_CAPABILITY_KEYS.length);
   });
 
+  it('nao transforma valor canonico invalido em fallback legado ligado', () => {
+    const values = {
+      PUBLIC_STORE_ENABLED: 'true',
+      PUBLIC_STOREFRONT: 'INVALID',
+      PUBLIC_PICKUP: 'INVALID',
+    };
+
+    expect(resolveReleaseCapabilities(values)).toMatchObject({
+      PUBLIC_STOREFRONT: false,
+      PUBLIC_PICKUP: false,
+    });
+    expect(releaseCapabilityIssues(values)).toEqual(
+      expect.arrayContaining([
+        { code: 'RELEASE_CAPABILITY_INVALID', name: 'PUBLIC_STOREFRONT' },
+        { code: 'RELEASE_CAPABILITY_INVALID', name: 'PUBLIC_PICKUP' },
+      ]),
+    );
+  });
+
   it('aceita o perfil explicitamente fechado', () => {
     expect(releaseCapabilityIssues(explicitOff)).toEqual([]);
   });
@@ -90,5 +109,61 @@ describe('release capabilities', () => {
       SELF_SERVICE_ONBOARDING: false,
       AI_MODE: 'off',
     });
+  });
+
+  it('congela todos os pacotes condicionais no processo beta de producao', () => {
+    const requested = {
+      ...explicitOff,
+      NODE_ENV: 'production',
+      PUBLIC_STORE_ENABLED: 'true',
+      PUBLIC_STOREFRONT: 'true',
+      PUBLIC_PICKUP: 'true',
+      PUBLIC_DELIVERY: 'true',
+      PUBLIC_PIX_ONLINE: 'true',
+      AI_MODE: 'autonomous',
+      AI_PROVIDER: 'openai',
+      IFOOD_ENABLED: 'true',
+      INTEGRATION_WRITES_ENABLED: 'true',
+      INTEGRATION_SYNC_ENABLED: 'true',
+      IMPERSONATION_ENABLED: 'true',
+      SELF_SERVICE_ONBOARDING: 'true',
+      SELF_SIGNUP_ENABLED: 'true',
+      DELIVERY_ENABLED: 'true',
+    } as const;
+
+    expect(resolveReleaseCapabilities(requested)).toMatchObject({
+      PUBLIC_STOREFRONT: true,
+      PUBLIC_PICKUP: true,
+      PUBLIC_DELIVERY: false,
+      PUBLIC_PIX_ONLINE: false,
+      AI_MODE: 'off',
+      IFOOD_ENABLED: false,
+      INTEGRATION_WRITES_ENABLED: false,
+      IMPERSONATION_ENABLED: false,
+      SELF_SERVICE_ONBOARDING: false,
+      DELIVERY_ENABLED: false,
+      PUBLIC_ADDRESS_MAP: false,
+    });
+    expect(releaseCapabilityIssues(requested)).toEqual(
+      expect.arrayContaining([
+        { code: 'DL_01_NOT_CERTIFIED', name: 'PUBLIC_DELIVERY' },
+        { code: 'DL_01_NOT_CERTIFIED', name: 'DELIVERY_ENABLED' },
+        {
+          code: 'PX_01_PX_02_NOT_CERTIFIED',
+          name: 'PUBLIC_PIX_ONLINE',
+        },
+        { code: 'AI_01_AI_02_NOT_CERTIFIED', name: 'AI_MODE' },
+        { code: 'INT_01_NOT_CERTIFIED', name: 'IFOOD_ENABLED' },
+        {
+          code: 'INT_01_NOT_CERTIFIED',
+          name: 'INTEGRATION_WRITES_ENABLED',
+        },
+        { code: 'SUP_01_NOT_CERTIFIED', name: 'IMPERSONATION_ENABLED' },
+        {
+          code: 'SELF_SERVICE_ONBOARDING_NOT_CERTIFIED',
+          name: 'SELF_SERVICE_ONBOARDING',
+        },
+      ]),
+    );
   });
 });

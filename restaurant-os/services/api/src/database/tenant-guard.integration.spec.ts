@@ -7,6 +7,7 @@ import {
   RawSqlTenantScopeError,
   TenantIsolationViolationError,
   TenantScopeRequiredError,
+  readTenantGuardActions,
   readTenantGuardViolations,
   resetTenantGuardViolations,
 } from './tenant-guard.extension';
@@ -96,9 +97,29 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
 
   afterAll(async () => {
     if (tenantIds.size > 0) {
-      await withTestSystemScope(tenantContext, () =>
-        prisma.tenant.deleteMany({ where: { id: { in: [...tenantIds] } } }),
-      );
+      const ids = [...tenantIds];
+      await withTestSystemScope(tenantContext, async () => {
+        await prisma.kitchenTicketItem.deleteMany({
+          where: {
+            OR: [
+              { kitchenTicket: { tenantId: { in: ids } } },
+              { orderItem: { tenantId: { in: ids } } },
+            ],
+          },
+        });
+        await prisma.kitchenTicket.deleteMany({
+          where: { tenantId: { in: ids } },
+        });
+        await prisma.orderItem.deleteMany({
+          where: { tenantId: { in: ids } },
+        });
+        await prisma.order.deleteMany({ where: { tenantId: { in: ids } } });
+        await prisma.product.deleteMany({ where: { tenantId: { in: ids } } });
+        await prisma.kitchenStation.deleteMany({
+          where: { tenantId: { in: ids } },
+        });
+        await prisma.tenant.deleteMany({ where: { id: { in: ids } } });
+      });
     }
     await prisma.onModuleDestroy();
   });
@@ -187,6 +208,83 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
       await expect(
         prisma.user.findUnique({ where: { id: tenantB.userId } }),
       ).resolves.toMatchObject({ id: tenantB.userId });
+    });
+  });
+
+  describe('modo canary: PostgreSQL selecionado e controle', () => {
+    let canaryPrisma: PrismaService;
+    let canaryContext: TenantContextService;
+
+    beforeAll(async () => {
+      const canaryConfig = configService(databaseUrl, {
+        TENANT_GUARD_MODE: 'canary',
+        DATABASE_POOL_SIZE: 2,
+        TENANT_GUARD_CANARY_SCOPES: JSON.stringify({
+          version: 1,
+          change_id: 'CHG-20260813-PG',
+          scopes: [
+            {
+              tenant_id: tenantA.tenantId,
+              branch_id: branchA1,
+              action: 'enforce',
+            },
+            { tenant_id: tenantB.tenantId, action: 'observe' },
+          ],
+        }),
+      });
+      canaryContext = new TenantContextService(canaryConfig);
+      canaryPrisma = new PrismaService(canaryConfig, canaryContext);
+      await canaryPrisma.onModuleInit();
+    });
+
+    afterAll(async () => {
+      await canaryPrisma.onModuleDestroy();
+    });
+
+    beforeEach(() => resetTenantGuardViolations());
+
+    it('bloqueia a contradicao no tenant/branch selecionado', async () => {
+      await canaryContext.runWithTenantScope(
+        {
+          tenantId: tenantA.tenantId,
+          branchId: branchA1,
+          source: 'test',
+        },
+        async () => {
+          await expect(
+            canaryPrisma.user.findUnique({ where: { id: tenantB.userId } }),
+          ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+        },
+      );
+      expect(readTenantGuardActions()).toContainEqual({
+        action: 'enforce',
+        count: 1,
+      });
+    });
+
+    it('controle nao selecionado observa sem entregar linha cross-tenant', async () => {
+      await canaryContext.runWithTenantScope(
+        {
+          tenantId: tenantB.tenantId,
+          branchId: branchB,
+          source: 'test',
+        },
+        async () => {
+          await expect(
+            canaryPrisma.user.findUnique({ where: { id: tenantA.userId } }),
+          ).resolves.toBeNull();
+        },
+      );
+      expect(readTenantGuardActions()).toContainEqual({
+        action: 'observe',
+        count: 1,
+      });
+    });
+
+    it('falha antes da query se a porta omite branch do canario de filial', () => {
+      expect(() =>
+        canaryContext.runWithTenant(tenantA.tenantId, () => undefined),
+      ).toThrow('TENANT_GUARD_CANARY_BRANCH_CONTEXT_REQUIRED');
     });
   });
 
@@ -532,15 +630,12 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     });
   });
 
-  it('LIMITAÇÃO: mismatch de FILIAL dentro do mesmo tenant não é detectado', async () => {
-    // O contexto não carrega filial — só `tenantId`, `bypass`, contagem e
-    // `strictIsolation`. Não existe valor contra o qual comparar `branchId`,
-    // então o guard entrega a categoria da OUTRA filial do mesmo tenant sem
-    // registrar nada. Isolamento por filial hoje é responsabilidade do serviço.
+  it('LIMITAÇÃO: branch ausente não transforma o guard em isolamento de filial', async () => {
+    // O contexto agora carrega `branchId`, mas o fluxo legado abaixo o vincula
+    // como `null`. O Prisma guard continua impondo tenant; isolamento de dados
+    // entre filiais pertence ao contrato/query-scoping separado do serviço.
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
-      expect(Object.keys(tenantContext.current() ?? {})).not.toContain(
-        'branchId',
-      );
+      expect(tenantContext.current()?.branchId).toBeNull();
       resetTenantGuardViolations();
       await expect(
         prisma.category.findMany({
@@ -652,6 +747,152 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     ).resolves.toEqual({ revokedAt: null });
   });
 
+  it('PROTECAO: filho herdado enxerga pais criados no mesmo tx e recusa cada ID de B', async () => {
+    const stationA = await tenantContext.runWithTenant(tenantA.tenantId, () =>
+      prisma.kitchenStation.create({
+        data: {
+          tenantId: tenantA.tenantId,
+          branchId: branchA1,
+          name: `Guard station A ${randomUUID()}`,
+        },
+      }),
+    );
+    const productA = await tenantContext.runWithTenant(tenantA.tenantId, () =>
+      prisma.product.create({
+        data: {
+          tenantId: tenantA.tenantId,
+          branchId: branchA1,
+          kitchenStationId: stationA.id,
+          name: `Guard product A ${randomUUID()}`,
+          priceCents: 1_000,
+        },
+      }),
+    );
+    const stationB = await tenantContext.runWithTenant(tenantB.tenantId, () =>
+      prisma.kitchenStation.create({
+        data: {
+          tenantId: tenantB.tenantId,
+          branchId: branchB,
+          name: `Guard station B ${randomUUID()}`,
+        },
+      }),
+    );
+    const productB = await tenantContext.runWithTenant(tenantB.tenantId, () =>
+      prisma.product.create({
+        data: {
+          tenantId: tenantB.tenantId,
+          branchId: branchB,
+          kitchenStationId: stationB.id,
+          name: `Guard product B ${randomUUID()}`,
+          priceCents: 1_000,
+        },
+      }),
+    );
+    const foreign = await tenantContext.runWithTenant(tenantB.tenantId, () =>
+      prisma.$transaction(async (tx) => {
+        const order = await tx.order.create({
+          data: {
+            tenantId: tenantB.tenantId,
+            branchId: branchB,
+            createdBy: tenantB.userId,
+          },
+        });
+        const item = await tx.orderItem.create({
+          data: {
+            tenantId: tenantB.tenantId,
+            branchId: branchB,
+            orderId: order.id,
+            productId: productB.id,
+            kitchenStationId: stationB.id,
+            quantity: 1,
+            unitPriceCents: productB.priceCents,
+          },
+        });
+        const ticket = await tx.kitchenTicket.create({
+          data: {
+            tenantId: tenantB.tenantId,
+            branchId: branchB,
+            orderId: order.id,
+            kitchenStationId: stationB.id,
+          },
+        });
+        return { itemId: item.id, ticketId: ticket.id };
+      }),
+    );
+
+    const local = await tenantContext.runWithTenant(tenantA.tenantId, () =>
+      prisma.$transaction(
+        async (tx) => {
+          const order = await tx.order.create({
+            data: {
+              tenantId: tenantA.tenantId,
+              branchId: branchA1,
+              createdBy: tenantA.userId,
+            },
+          });
+          const item = await tx.orderItem.create({
+            data: {
+              tenantId: tenantA.tenantId,
+              branchId: branchA1,
+              orderId: order.id,
+              productId: productA.id,
+              kitchenStationId: stationA.id,
+              quantity: 1,
+              unitPriceCents: productA.priceCents,
+            },
+          });
+          const ticket = await tx.kitchenTicket.create({
+            data: {
+              tenantId: tenantA.tenantId,
+              branchId: branchA1,
+              orderId: order.id,
+              kitchenStationId: stationA.id,
+            },
+          });
+
+          await expect(
+            tx.kitchenTicketItem.createMany({
+              data: [{ kitchenTicketId: ticket.id, orderItemId: item.id }],
+            }),
+          ).resolves.toEqual({ count: 1 });
+          await expect(
+            tx.kitchenTicketItem.createMany({
+              data: [
+                {
+                  kitchenTicketId: foreign.ticketId,
+                  orderItemId: item.id,
+                },
+              ],
+            }),
+          ).rejects.toBeInstanceOf(InheritedTenantScopeError);
+          await expect(
+            tx.kitchenTicketItem.createMany({
+              data: [
+                {
+                  kitchenTicketId: ticket.id,
+                  orderItemId: foreign.itemId,
+                },
+              ],
+            }),
+          ).rejects.toBeInstanceOf(InheritedTenantScopeError);
+          return { itemId: item.id, ticketId: ticket.id };
+        },
+        { isolationLevel: 'Serializable', timeout: 15_000 },
+      ),
+    );
+
+    await expect(
+      tenantContext.runWithTenant(tenantA.tenantId, () =>
+        prisma.kitchenTicketItem.findMany({
+          where: { kitchenTicketId: local.ticketId },
+          select: { kitchenTicketId: true, orderItemId: true },
+        }),
+      ),
+    ).resolves.toEqual([
+      { kitchenTicketId: local.ticketId, orderItemId: local.itemId },
+    ]);
+  });
+
   it('PROTEÇÃO: SQL bruto exige tenantId parametrizado e não lê B por id real', async () => {
     resetTenantGuardViolations();
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
@@ -701,15 +942,15 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
    */
   describe('modo `log`: registra, mas mantém filtros estruturais', () => {
     let logPrisma: PrismaService;
+    let logTenantContext: TenantContextService;
 
     beforeAll(async () => {
-      logPrisma = new PrismaService(
-        configService(databaseUrl, {
-          TENANT_GUARD_MODE: 'log',
-          DATABASE_POOL_SIZE: 2,
-        }),
-        tenantContext,
-      );
+      const logConfig = configService(databaseUrl, {
+        TENANT_GUARD_MODE: 'log',
+        DATABASE_POOL_SIZE: 2,
+      });
+      logTenantContext = new TenantContextService(logConfig);
+      logPrisma = new PrismaService(logConfig, logTenantContext);
       await logPrisma.onModuleInit();
     });
 
@@ -719,11 +960,11 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
 
     it('ID real de B vira null e a tentativa é contabilizada', async () => {
       resetTenantGuardViolations();
-      await tenantContext.runWithTenant(tenantA.tenantId, async () => {
+      await logTenantContext.runWithTenant(tenantA.tenantId, async () => {
         await expect(
           logPrisma.user.findUnique({ where: { id: tenantB.userId } }),
         ).resolves.toBeNull();
-        expect(tenantContext.isolationViolations()).toBe(1);
+        expect(logTenantContext.isolationViolations()).toBe(1);
       });
       expect(readTenantGuardViolations()).toEqual([
         { model: 'User', operation: 'findUnique', kind: 'result', count: 1 },
@@ -732,7 +973,7 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
 
     it('filtro contraditório retorna vazio, sem entregar B', async () => {
       resetTenantGuardViolations();
-      await tenantContext.runWithTenant(tenantA.tenantId, async () => {
+      await logTenantContext.runWithTenant(tenantA.tenantId, async () => {
         await expect(
           logPrisma.user.findMany({
             where: { tenantId: tenantB.tenantId, id: tenantB.userId },
@@ -752,14 +993,14 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
         'log-mass',
       );
       resetTenantGuardViolations();
-      await tenantContext.runWithTenant(tenantA.tenantId, async () => {
+      await logTenantContext.runWithTenant(tenantA.tenantId, async () => {
         await expect(
           logPrisma.user.updateMany({
             where: { id: victim.userId },
             data: { name: 'observado' },
           }),
         ).resolves.toEqual({ count: 0 });
-        expect(tenantContext.isolationViolations()).toBe(1);
+        expect(logTenantContext.isolationViolations()).toBe(1);
       });
       expect(readTenantGuardViolations()).toEqual([
         { model: 'User', operation: 'updateMany', kind: 'write', count: 1 },
@@ -774,13 +1015,19 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
       ).resolves.toEqual({ name: victim.name });
     });
 
-    it('strictIsolation na requisição derruba a tolerância do modo `log`', async () => {
-      await tenantContext.runWithTenant(tenantA.tenantId, async () => {
-        tenantContext.enforceStrictIsolation();
-        await expect(
-          logPrisma.user.findUnique({ where: { id: tenantB.userId } }),
-        ).rejects.toBeInstanceOf(TenantIsolationViolationError);
-      });
+    it('public-store permanece enforce pela policy mesmo no modo `log`', async () => {
+      await logTenantContext.runWithTenantScope(
+        {
+          tenantId: tenantA.tenantId,
+          branchId: branchA1,
+          source: 'public-store',
+        },
+        async () => {
+          await expect(
+            logPrisma.user.findUnique({ where: { id: tenantB.userId } }),
+          ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+        },
+      );
     });
   });
 });

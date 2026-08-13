@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
   ArrayMinSize,
   ArrayUnique,
@@ -7,6 +8,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -21,6 +23,7 @@ export class PurchaseOrderItemInputDto {
 
   @IsInt()
   @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
   unitCostCents!: number;
 }
 

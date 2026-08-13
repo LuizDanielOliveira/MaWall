@@ -4,11 +4,18 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { DeadlineStatus } from '@prisma/client';
 import { DatabaseModule } from '../database/database.module';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { DomainEventsModule } from '../domain-events/domain-events.module';
 import { DomainEventsService } from '../domain-events/domain-events.service';
+import { RedisRealtimeEffectPublisher } from '../domain-events/redis-realtime-effect.publisher';
 import { ProjectionsModule } from '../projections/projections.module';
 import { ProjectionRunner } from '../projections/projection.runner';
 import { ORDER_AGGREGATE_TYPE, OrderEventType } from '../orders/order-events';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { DeadlineProjection } from './deadline.projection';
 import { DeadlineService } from './deadline.service';
 import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
@@ -33,6 +40,12 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
   const orderId = `es-dl-order-${randomUUID()}`;
   const item1 = randomUUID();
   const item2 = randomUUID();
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     process.env.PROJECTIONS_SCHEDULER_ENABLED = 'false';
@@ -57,7 +70,12 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
           },
         },
       ],
-    }).compile();
+    })
+      .overrideProvider(TenantContextService)
+      .useValue(fixture.tenantContext)
+      .overrideProvider(RedisRealtimeEffectPublisher)
+      .useValue({ isReady: jest.fn().mockReturnValue(false) })
+      .compile();
 
     await moduleRef.init();
     prisma = moduleRef.get(PrismaService);
@@ -65,7 +83,7 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
     projection = moduleRef.get(DeadlineProjection);
     deadlineService = moduleRef.get(DeadlineService);
 
-    await prisma.tenant.create({
+    await fixture.createTenant(prisma, {
       data: {
         id: tenantId,
         name: 'Deadline projection integration fixture',
@@ -73,45 +91,49 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
       },
     });
 
-    // order.sent emitido 60min atrás → prazos (prep 5min) já vencidos.
-    await prisma.eventStoreEntry.create({
-      data: {
-        tenantId,
-        aggregateType: ORDER_AGGREGATE_TYPE,
-        aggregateId: orderId,
-        aggregateVersion: 1,
-        eventType: OrderEventType.Sent,
-        payload: {
-          orderId,
-          tableSessionId: 'es-dl-session',
-          billId: 'es-dl-bill',
-          status: 'SENT',
-          itemsCount: 2,
-          hasProductionItems: true,
-          items: [
-            { orderItemId: item1, status: 'IN_PREPARATION', prepMinutes: 5 },
-            { orderItemId: item2, status: 'IN_PREPARATION', prepMinutes: 5 },
-          ],
+    await tenantFixture.runInTenant(async () => {
+      // order.sent emitido 60min atrás → prazos (prep 5min) já vencidos.
+      await prisma.eventStoreEntry.create({
+        data: {
+          tenantId,
+          aggregateType: ORDER_AGGREGATE_TYPE,
+          aggregateId: orderId,
+          aggregateVersion: 1,
+          eventType: OrderEventType.Sent,
+          payload: {
+            orderId,
+            tableSessionId: 'es-dl-session',
+            billId: 'es-dl-bill',
+            status: 'SENT',
+            itemsCount: 2,
+            hasProductionItems: true,
+            items: [
+              { orderItemId: item1, status: 'IN_PREPARATION', prepMinutes: 5 },
+              { orderItemId: item2, status: 'IN_PREPARATION', prepMinutes: 5 },
+            ],
+          },
+          occurredAt: new Date(Date.now() - 60 * 60_000),
+          correlationId: orderId,
         },
-        occurredAt: new Date(Date.now() - 60 * 60_000),
-        correlationId: orderId,
-      },
+      });
     });
   });
 
   afterAll(async () => {
-    await prisma.operationalDeadline.deleteMany({
-      where: { streamId: { in: [item1, item2] } },
+    await tenantFixture.runInTenant(async () => {
+      await prisma.operationalDeadline.deleteMany({
+        where: { streamId: { in: [item1, item2] } },
+      });
+      await prisma.outboxEvent.deleteMany({ where: { tenantId } });
+      await prisma.eventStoreEntry.deleteMany({
+        where: { tenantId },
+      });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
     });
-    await prisma.outboxEvent.deleteMany({ where: { tenantId } });
-    await prisma.eventStoreEntry.deleteMany({
-      where: { tenantId },
-    });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
     await moduleRef.close();
   });
 
-  it('order.sent abre um prazo PENDING por item de produção', async () => {
+  ti('order.sent abre um prazo PENDING por item de produção', async () => {
     await runner.catchUp(projection);
     const deadlines = await prisma.operationalDeadline.findMany({
       where: { streamId: { in: [item1, item2] } },
@@ -125,7 +147,7 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
     ).toBe(true);
   });
 
-  it('order.item.ready resolve o prazo do item', async () => {
+  ti('order.item.ready resolve o prazo do item', async () => {
     await prisma.eventStoreEntry.create({
       data: {
         tenantId,
@@ -155,128 +177,134 @@ describe('DeadlineProjection + breach scan (Fase 2)', () => {
     expect(d2?.status).toBe(DeadlineStatus.PENDING);
   });
 
-  it('o scan marca o prazo vencido como BREACHED e emite deadline.breached', async () => {
-    const now = new Date();
-    await deadlineService.scanBreaches(now);
+  ti(
+    'o scan marca o prazo vencido como BREACHED e emite deadline.breached',
+    async () => {
+      const now = new Date();
+      await deadlineService.scanBreaches(now);
 
-    const d2 = await prisma.operationalDeadline.findFirst({
-      where: { streamId: item2 },
-    });
-    expect(d2?.status).toBe(DeadlineStatus.BREACHED);
-    expect(d2?.breachedAt).not.toBeNull();
+      const d2 = await prisma.operationalDeadline.findFirst({
+        where: { streamId: item2 },
+      });
+      expect(d2?.status).toBe(DeadlineStatus.BREACHED);
+      expect(d2?.breachedAt).not.toBeNull();
 
-    const breachEvent = await prisma.eventStoreEntry.findFirst({
-      where: {
-        aggregateType: 'Deadline',
-        aggregateId: d2!.id,
-        eventType: 'deadline.breached',
-      },
-    });
-    expect(breachEvent).not.toBeNull();
-  });
-
-  it('reverte deadline, evento, outbox e alerta quando o alerta falha', async () => {
-    const branchId = randomUUID();
-    const deadlineId = `atomic-${randomUUID()}`;
-    const streamId = `atomic-item-${randomUUID()}`;
-    await prisma.branch.create({
-      data: {
-        id: branchId,
-        tenantId,
-        name: 'Atomic deadline branch',
-        slug: `atomic-${randomUUID()}`,
-      },
-    });
-    await prisma.operationalDeadline.create({
-      data: {
-        id: deadlineId,
-        tenantId,
-        branchId,
-        streamType: 'OrderItem',
-        streamId,
-        eventType: OrderEventType.ItemReady,
-        triggeredBy: `event-${randomUUID()}`,
-        expectedAt: new Date(Date.now() - 60_000),
-      },
-    });
-    const realtime = { emitToBranch: jest.fn() };
-    const alerts = new OperationalAlertsService(
-      prisma,
-      {} as never,
-      realtime as never,
-      {} as never,
-    );
-    const failingAlerts = {
-      createOrUpdate: jest.fn(
-        async (
-          ...args: Parameters<OperationalAlertsService['createOrUpdate']>
-        ) => {
-          await alerts.createOrUpdate(...args);
-          throw new Error('forced alert failure');
+      const breachEvent = await prisma.eventStoreEntry.findFirst({
+        where: {
+          aggregateType: 'Deadline',
+          aggregateId: d2!.id,
+          eventType: 'deadline.breached',
         },
-      ),
-      publishUpsert: jest.fn(),
-    };
-    const events = moduleRef.get(DomainEventsService);
-    const scopedPrisma = {
-      operationalDeadline: {
-        findMany: () =>
-          prisma.operationalDeadline.findMany({ where: { id: deadlineId } }),
-      },
-      $transaction: prisma.$transaction.bind(prisma),
-    };
-    const failingService = new DeadlineService(
-      scopedPrisma as never,
-      events,
-      failingAlerts as never,
-    );
+      });
+      expect(breachEvent).not.toBeNull();
+    },
+  );
 
-    try {
-      await expect(failingService.scanBreaches(new Date())).rejects.toThrow(
-        'forced alert failure',
+  ti(
+    'reverte deadline, evento, outbox e alerta quando o alerta falha',
+    async () => {
+      const branchId = randomUUID();
+      const deadlineId = `atomic-${randomUUID()}`;
+      const streamId = `atomic-item-${randomUUID()}`;
+      await prisma.branch.create({
+        data: {
+          id: branchId,
+          tenantId,
+          name: 'Atomic deadline branch',
+          slug: `atomic-${randomUUID()}`,
+        },
+      });
+      await prisma.operationalDeadline.create({
+        data: {
+          id: deadlineId,
+          tenantId,
+          branchId,
+          streamType: 'OrderItem',
+          streamId,
+          eventType: OrderEventType.ItemReady,
+          triggeredBy: `event-${randomUUID()}`,
+          expectedAt: new Date(Date.now() - 60_000),
+        },
+      });
+      const realtime = { emitToBranch: jest.fn() };
+      const alerts = new OperationalAlertsService(
+        prisma,
+        {} as never,
+        realtime as never,
+        {} as never,
       );
-      await expect(
-        prisma.operationalDeadline.findUnique({ where: { id: deadlineId } }),
-      ).resolves.toMatchObject({ status: DeadlineStatus.PENDING });
-      await expect(
-        prisma.eventStoreEntry.count({
-          where: { aggregateType: 'Deadline', aggregateId: deadlineId },
-        }),
-      ).resolves.toBe(0);
-      await expect(
-        prisma.outboxEvent.count({
-          where: { aggregateType: 'Deadline', aggregateId: deadlineId },
-        }),
-      ).resolves.toBe(0);
-      await expect(
-        prisma.operationalAlert.count({ where: { entityId: streamId } }),
-      ).resolves.toBe(0);
-
-      const service = new DeadlineService(
+      const failingAlerts = {
+        createOrUpdate: jest.fn(
+          async (
+            ...args: Parameters<OperationalAlertsService['createOrUpdate']>
+          ) => {
+            await alerts.createOrUpdate(...args);
+            throw new Error('forced alert failure');
+          },
+        ),
+        publishUpsert: jest.fn(),
+      };
+      const events = moduleRef.get(DomainEventsService);
+      const scopedPrisma = {
+        operationalDeadline: {
+          findMany: () =>
+            prisma.operationalDeadline.findMany({ where: { id: deadlineId } }),
+        },
+        $transaction: prisma.$transaction.bind(prisma),
+      };
+      const failingService = new DeadlineService(
         scopedPrisma as never,
         events,
-        alerts,
+        failingAlerts as never,
       );
-      await expect(service.scanBreaches(new Date())).resolves.toMatchObject({
-        breached: 1,
-      });
-      await expect(
-        prisma.operationalAlert.count({ where: { entityId: streamId } }),
-      ).resolves.toBe(1);
-    } finally {
-      await prisma.operationalAlert.deleteMany({
-        where: { entityId: streamId },
-      });
-      await prisma.outboxEvent.deleteMany({
-        where: { aggregateType: 'Deadline', aggregateId: deadlineId },
-      });
-      await prisma.eventStoreEntry.deleteMany({
-        where: { aggregateType: 'Deadline', aggregateId: deadlineId },
-      });
-      await prisma.operationalDeadline.deleteMany({
-        where: { id: deadlineId },
-      });
-      await prisma.branch.deleteMany({ where: { id: branchId } });
-    }
-  });
+
+      try {
+        await expect(failingService.scanBreaches(new Date())).rejects.toThrow(
+          'forced alert failure',
+        );
+        await expect(
+          prisma.operationalDeadline.findUnique({ where: { id: deadlineId } }),
+        ).resolves.toMatchObject({ status: DeadlineStatus.PENDING });
+        await expect(
+          prisma.eventStoreEntry.count({
+            where: { aggregateType: 'Deadline', aggregateId: deadlineId },
+          }),
+        ).resolves.toBe(0);
+        await expect(
+          prisma.outboxEvent.count({
+            where: { aggregateType: 'Deadline', aggregateId: deadlineId },
+          }),
+        ).resolves.toBe(0);
+        await expect(
+          prisma.operationalAlert.count({ where: { entityId: streamId } }),
+        ).resolves.toBe(0);
+
+        const service = new DeadlineService(
+          scopedPrisma as never,
+          events,
+          alerts,
+        );
+        await expect(service.scanBreaches(new Date())).resolves.toMatchObject({
+          breached: 1,
+        });
+        await expect(
+          prisma.operationalAlert.count({ where: { entityId: streamId } }),
+        ).resolves.toBe(1);
+      } finally {
+        await prisma.operationalAlert.deleteMany({
+          where: { entityId: streamId },
+        });
+        await prisma.outboxEvent.deleteMany({
+          where: { aggregateType: 'Deadline', aggregateId: deadlineId },
+        });
+        await prisma.eventStoreEntry.deleteMany({
+          where: { aggregateType: 'Deadline', aggregateId: deadlineId },
+        });
+        await prisma.operationalDeadline.deleteMany({
+          where: { id: deadlineId },
+        });
+        await prisma.branch.deleteMany({ where: { id: branchId } });
+      }
+    },
+  );
 });

@@ -50,7 +50,11 @@ export class ProviderRouterService {
   ): AiProviderDescriptor | null {
     const provider = this.active();
     return provider
-      ? { id: provider.id, model: provider.modelFor(modelClass) }
+      ? {
+          id: provider.id,
+          model: provider.modelFor(modelClass),
+          capabilities: provider.capabilities,
+        }
       : null;
   }
 }

@@ -20,6 +20,12 @@ export class SettingsController {
     return this.settingsService.getBranchSettings(user);
   }
 
+  /** Minimal, non-sensitive branch context for every authenticated surface. */
+  @Get('regionalization')
+  getRegionalization(@CurrentUser() user: JwtPayload) {
+    return this.settingsService.getRegionalization(user);
+  }
+
   @RequirePermissions('settings.view')
   @Get('effective')
   getEffective(@CurrentUser() user: JwtPayload) {

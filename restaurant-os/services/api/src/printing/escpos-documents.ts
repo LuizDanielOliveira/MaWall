@@ -1,4 +1,12 @@
-import type { DocumentEnvelope } from '../documents/documents.types';
+import {
+  formatDateTime,
+  formatMoney,
+  parseExplicitInstant,
+} from '@restaurant-os/money-core';
+import type {
+  DocumentBranchInfo,
+  DocumentEnvelope,
+} from '../documents/documents.types';
 import { EscPosBuilder, THERMAL_COLUMNS, wrapText } from './escpos-encoder';
 
 /**
@@ -44,20 +52,22 @@ interface BillData {
   payments?: Array<{ method: string; amountCents: number }>;
 }
 
-function money(cents: number, currency: string): string {
-  const symbol = currency === 'BRL' ? 'R$' : currency;
-  return `${symbol} ${(cents / 100).toFixed(2).replace('.', ',')}`;
+function money(cents: number, branch: DocumentBranchInfo): string {
+  return formatMoney(cents, branch, { whitespace: 'ascii' });
 }
 
-function clock(iso: string, timezone: string): string {
+function clock(iso: string, branch: DocumentBranchInfo): string {
   try {
-    return new Intl.DateTimeFormat('pt-BR', {
-      timeZone: timezone,
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(iso));
+    return formatDateTime(
+      parseExplicitInstant(iso),
+      { locale: branch.locale, timeZone: branch.timezone },
+      {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      },
+    );
   } catch {
     return iso;
   }
@@ -73,7 +83,7 @@ function header(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
     .bold(true)
     .line(envelope.title)
     .bold(false)
-    .line(clock(envelope.issuedAt, envelope.branch.timezone))
+    .line(clock(envelope.issuedAt, envelope.branch))
     .align('left')
     .hr();
 }
@@ -103,7 +113,7 @@ function renderTicket(
     .row(data.ticketCode, data.orderCode)
     .row(`Estação: ${data.station}`, '')
     .row(
-      `Envio: ${clock(data.sentAt, envelope.branch.timezone)}`,
+      `Envio: ${clock(data.sentAt, envelope.branch)}`,
       data.attendant ? `Atend: ${data.attendant}`.slice(0, 20) : '',
     )
     .hr();
@@ -132,13 +142,12 @@ function renderTicket(
 
 function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
   const data = envelope.data as BillData;
-  const currency = envelope.branch.currency;
   builder.row(`Mesa/canal: ${data.table}`, '');
   if (data.billCode) builder.row('Conta', data.billCode);
-  builder.row('Abertura', clock(data.openedAt, envelope.branch.timezone)).hr();
+  builder.row('Abertura', clock(data.openedAt, envelope.branch)).hr();
 
   for (const item of data.items) {
-    const total = money(item.totalCents, currency);
+    const total = money(item.totalCents, envelope.branch);
     for (const [index, line] of wrapText(
       `${item.quantity}x ${item.name}`,
       THERMAL_COLUMNS - total.length - 1,
@@ -148,24 +157,24 @@ function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
     }
   }
 
-  builder.hr().row('Subtotal', money(data.subtotalCents, currency));
+  builder.hr().row('Subtotal', money(data.subtotalCents, envelope.branch));
   if (data.serviceFeeCents > 0) {
-    builder.row('Serviço', money(data.serviceFeeCents, currency));
+    builder.row('Serviço', money(data.serviceFeeCents, envelope.branch));
   }
   if (data.discountCents > 0) {
-    builder.row('Desconto', `-${money(data.discountCents, currency)}`);
+    builder.row('Desconto', `-${money(data.discountCents, envelope.branch)}`);
   }
   builder
     .bold(true)
     .doubleSize(true)
-    .row('TOTAL', money(data.totalCents, currency))
+    .row('TOTAL', money(data.totalCents, envelope.branch))
     .doubleSize(false)
     .bold(false);
 
   if (data.payments && data.payments.length > 0) {
     builder.hr();
     for (const payment of data.payments) {
-      builder.row(payment.method, money(payment.amountCents, currency));
+      builder.row(payment.method, money(payment.amountCents, envelope.branch));
     }
   }
 }

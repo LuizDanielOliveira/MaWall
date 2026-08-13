@@ -82,7 +82,7 @@ const HELD_ENTRY = {
 };
 
 type MockDelegate = { findMany: jest.Mock };
-type MockAudit = { create: jest.Mock };
+type MockAudit = { create: jest.Mock; createWithin: jest.Mock };
 
 /** A consulta que perguntou pelo quarto destino, tipada. */
 function walletLookup(prisma: { cashWalletEntry: MockDelegate }) {
@@ -94,7 +94,8 @@ function walletLookup(prisma: { cashWalletEntry: MockDelegate }) {
 
 /** A entrada que a auditoria recebeu, tipada. */
 function auditedEntry(audit: MockAudit) {
-  const [entry] = audit.create.mock.calls[0] as [
+  const [, entry] = audit.createWithin.mock.calls[0] as [
+    unknown,
     { action: string; metadata: Record<string, unknown> },
   ];
   return entry;
@@ -150,7 +151,10 @@ describe('CashWalletService', () => {
       (callback: (tx: unknown) => unknown) => callback(prisma),
     );
 
-    const audit = { create: jest.fn().mockResolvedValue(undefined) };
+    const audit = {
+      create: jest.fn().mockResolvedValue(undefined),
+      createWithin: jest.fn().mockResolvedValue(undefined),
+    };
     const realtime = { emitToBranch: jest.fn() };
 
     return {
@@ -269,7 +273,7 @@ describe('CashWalletService', () => {
       await expect(
         service.hold(user as never, ['pay-1'], 'Fora do horario'),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(audit.create).not.toHaveBeenCalled();
+      expect(audit.createWithin).not.toHaveBeenCalled();
     });
 
     it('registra o motivo na auditoria', async () => {
@@ -533,6 +537,27 @@ describe('CashWalletService', () => {
       const claim = statementOf(prisma.$queryRaw.mock.calls[0]);
       expect(claim).toContain(`"status" = 'HELD'::"CashWalletEntryStatus"`);
       expect(claim).toContain(`'WITHDRAWN'::"CashWalletEntryStatus"`);
+    });
+
+    it('rejects before publish when transactional audit fails after the claim', async () => {
+      const { audit, prisma, realtime, service } = createService({
+        $queryRaw: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'entry-1', paymentId: 'pay-1', amountCents: 2_500 },
+          ]),
+      });
+      audit.createWithin.mockRejectedValueOnce(new Error('audit unavailable'));
+
+      await expect(
+        service.withdraw(user as never, ['entry-1'], 'Deposito no banco'),
+      ).rejects.toThrow('audit unavailable');
+
+      expect(audit.createWithin).toHaveBeenCalledWith(
+        prisma,
+        expect.objectContaining({ action: 'cash_wallet.withdrawn' }),
+      );
+      expect(realtime.emitToBranch).not.toHaveBeenCalled();
     });
 
     it('avisa quando a entrada ja saiu por outra porta', async () => {

@@ -13,7 +13,9 @@ import {
   type IntegrationReconciliationIssue,
 } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
+import { formatMoney } from '@restaurant-os/money-core';
 import { PrismaService } from '../database/prisma.service';
+import { readBranchRegionalization } from '../settings/branch-regionalization';
 import {
   descendingDateIdWhere,
   type PreparedCursorRequest,
@@ -542,35 +544,38 @@ export class IntegrationReconciliationService {
       }));
     }
     if (entityType === IntegrationEntityType.ORDER) {
-      const rows = await this.prisma.order.findMany({
-        where: {
-          tenantId,
-          branchId,
-          ...(contains
-            ? {
-                OR: [
-                  { id: contains },
-                  { code: contains },
-                  { customerName: contains },
-                ],
-              }
-            : {}),
-        },
-        select: {
-          id: true,
-          code: true,
-          customerName: true,
-          status: true,
-          totalCents: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 25,
-      });
+      const [regionalization, rows] = await Promise.all([
+        readBranchRegionalization(this.prisma, { tenantId, branchId }),
+        this.prisma.order.findMany({
+          where: {
+            tenantId,
+            branchId,
+            ...(contains
+              ? {
+                  OR: [
+                    { id: contains },
+                    { code: contains },
+                    { customerName: contains },
+                  ],
+                }
+              : {}),
+          },
+          select: {
+            id: true,
+            code: true,
+            customerName: true,
+            status: true,
+            totalCents: true,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 25,
+        }),
+      ]);
       return rows.map((row) => ({
         id: row.id,
         localEntityType,
         label: row.code || `Pedido ${row.id.slice(0, 8)}`,
-        description: `${row.customerName || 'sem cliente'} · ${row.status} · ${formatCents(row.totalCents)}`,
+        description: `${row.customerName || 'sem cliente'} · ${row.status} · ${formatMoney(row.totalCents, regionalization)}`,
       }));
     }
     if (entityType === IntegrationEntityType.ORDER_ITEM) {
@@ -605,25 +610,28 @@ export class IntegrationReconciliationService {
         description: `${row.order.code || 'pedido sem código'} · ${row.status}`,
       }));
     }
-    const rows = await this.prisma.externalPaymentRecord.findMany({
-      where: {
-        tenantId,
-        branchId,
-        ...(contains ? { OR: [{ id: contains }, { note: contains }] } : {}),
-      },
-      select: {
-        id: true,
-        method: true,
-        amountCents: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 25,
-    });
+    const [regionalization, rows] = await Promise.all([
+      readBranchRegionalization(this.prisma, { tenantId, branchId }),
+      this.prisma.externalPaymentRecord.findMany({
+        where: {
+          tenantId,
+          branchId,
+          ...(contains ? { OR: [{ id: contains }, { note: contains }] } : {}),
+        },
+        select: {
+          id: true,
+          method: true,
+          amountCents: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+      }),
+    ]);
     return rows.map((row) => ({
       id: row.id,
       localEntityType,
-      label: `${row.method} · ${formatCents(row.amountCents)}`,
+      label: `${row.method} · ${formatMoney(row.amountCents, regionalization)}`,
       description: row.createdAt.toISOString(),
     }));
   }
@@ -747,14 +755,20 @@ export class IntegrationReconciliationService {
               },
             })),
           );
-          await tx.$executeRaw(Prisma.sql`
-          INSERT INTO "IntegrationMapping" (
+          const mapped = await tx.$executeRaw(Prisma.sql`
+          WITH scope AS (
+            SELECT
+              ${input.tenantId}::text AS "tenantId",
+              ${input.branchId}::text AS "branchId",
+              ${input.connectionId}::text AS "connectionId"
+          )
+          INSERT INTO "IntegrationMapping" AS existing (
             "id", "tenantId", "branchId", "connectionId", "executionRevision",
             "externalEntityType", "externalId", "localEntityType", "localEntityId",
             "confidence", "metadata", "createdBy", "updatedAt"
           )
           SELECT
-            item."id", ${input.tenantId}, ${input.branchId}, ${input.connectionId},
+            item."id", scope."tenantId", scope."branchId", scope."connectionId",
             ${connection.executionRevision},
             item."externalEntityType"::"IntegrationEntityType", item."externalId",
             item."localEntityType", item."localEntityId", item."confidence",
@@ -768,6 +782,10 @@ export class IntegrationReconciliationService {
             "confidence" numeric,
             "metadata" jsonb
           )
+          CROSS JOIN scope
+          WHERE scope."tenantId" = ${input.tenantId}
+            AND scope."branchId" = ${input.branchId}
+            AND scope."connectionId" = ${input.connectionId}
           ON CONFLICT (
             "connectionId", "executionRevision", "externalEntityType", "externalId"
           ) WHERE "archivedAt" IS NULL
@@ -778,7 +796,17 @@ export class IntegrationReconciliationService {
             "metadata" = EXCLUDED."metadata",
             "createdBy" = EXCLUDED."createdBy",
             "updatedAt" = EXCLUDED."updatedAt"
+          WHERE existing."tenantId" = EXCLUDED."tenantId"
+            AND existing."branchId" = EXCLUDED."branchId"
+            AND existing."connectionId" = EXCLUDED."connectionId"
         `);
+          if (mapped !== current.length) {
+            throw new ConflictException({
+              code: 'INTEGRATION_MAPPING_SCOPE_CONFLICT',
+              message:
+                'Um mapeamento existente pertence a outro escopo; revise a conexao.',
+            });
+          }
           const resolved = await tx.integrationReconciliationIssue.updateMany({
             where: {
               id: { in: current.map(({ issueId }) => issueId) },
@@ -1319,10 +1347,10 @@ function currentRecords(
       if (baseline?.runId && baseline.finishedAt) {
         return Prisma.sql`(
           record."entityType" IN (${Prisma.join(entityTypes)})
-          AND (
-            record."syncRunId" = ${baseline.runId}
-            OR record."committedAt" > ${new Date(baseline.finishedAt)}
-          )
+          AND TRUE = ANY(ARRAY[
+            record."syncRunId" = ${baseline.runId},
+            record."committedAt" > ${new Date(baseline.finishedAt)}
+          ])
         )`;
       }
       return Prisma.sql`record."entityType" IN (${Prisma.join(entityTypes)})`;
@@ -1351,7 +1379,7 @@ function currentRecords(
       AND record."adapterVersion" = ${adapterVersion}
       AND record."executionRevision" = ${executionRevision}
       AND record."committedAt" IS NOT NULL
-      AND (${Prisma.join(eligibility, ' OR ')})
+      AND TRUE = ANY(ARRAY[${Prisma.join(eligibility, ', ')}])
     ORDER BY
       record."entityType" ASC,
       record."externalId" ASC,
@@ -1620,14 +1648,21 @@ async function upsertFindings(
     actual: finding.actual ?? null,
   }));
   const serialized = JSON.stringify(rows);
-  await tx.$executeRaw(Prisma.sql`
-    INSERT INTO "IntegrationReconciliationIssue" (
+  const materialized = await tx.$executeRaw(Prisma.sql`
+    WITH scope AS (
+      SELECT
+        ${tenantId}::text AS "tenantId",
+        ${branchId}::text AS "branchId",
+        ${connectionId}::text AS "connectionId"
+    )
+    INSERT INTO "IntegrationReconciliationIssue" AS existing (
       "id", "tenantId", "branchId", "connectionId", "executionRevision", "issueKey",
       "issueType", "severity", "entityType", "externalId",
       "localEntityType", "localEntityId", "expected", "actual", "updatedAt"
     )
     SELECT
-      item."id", ${tenantId}, ${branchId}, ${connectionId}, ${executionRevision}, item."issueKey",
+      item."id", scope."tenantId", scope."branchId", scope."connectionId",
+      ${executionRevision}, item."issueKey",
       item."issueType", item."severity",
       item."entityType"::"IntegrationEntityType", item."externalId",
       item."localEntityType", item."localEntityId", item."expected", item."actual", NOW()
@@ -1643,6 +1678,10 @@ async function upsertFindings(
       "expected" jsonb,
       "actual" jsonb
     )
+    CROSS JOIN scope
+    WHERE scope."tenantId" = ${tenantId}
+      AND scope."branchId" = ${branchId}
+      AND scope."connectionId" = ${connectionId}
     ON CONFLICT ("connectionId", "executionRevision", "issueKey") DO UPDATE SET
       "issueType" = EXCLUDED."issueType",
       "severity" = EXCLUDED."severity",
@@ -1658,7 +1697,15 @@ async function upsertFindings(
       "resolutionNote" = NULL,
       "resolvedBy" = NULL,
       "updatedAt" = NOW()
+    WHERE existing."tenantId" = EXCLUDED."tenantId"
+      AND existing."branchId" = EXCLUDED."branchId"
+      AND existing."connectionId" = EXCLUDED."connectionId"
   `);
+  if (materialized !== findings.length) {
+    throw new ConflictException(
+      'Uma pendencia de reconciliacao existente pertence a outro escopo.',
+    );
+  }
 }
 
 function reconciliationIssueKey(finding: ReconciliationFinding) {
@@ -1755,13 +1802,6 @@ function postgresErrorCode(error: unknown) {
   return meta && typeof meta === 'object' && 'code' in meta
     ? String(meta.code)
     : null;
-}
-
-function formatCents(value: number) {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(value / 100);
 }
 
 /**

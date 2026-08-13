@@ -24,24 +24,32 @@ describe('AiController chat permission context', () => {
       email: 'operator@example.com',
     };
     const request = {
+      header: jest.fn().mockReturnValue('11111111-1111-4111-8111-111111111111'),
       authUser: {
         permissions: ['report.view', 'delivery.view'],
       },
     } as unknown as AuthenticatedRequest;
 
-    controller.askChat(
+    void controller.askChat(
       user,
-      { question: 'Como está o delivery?', history: [] },
+      {
+        question: 'Como está o delivery?',
+        clientRequestId: '11111111-1111-4111-8111-111111111111',
+      },
       request,
     );
 
-    expect(chat.ask).toHaveBeenCalledWith(
-      'tenant-1',
-      'branch-1',
-      'Como está o delivery?',
-      [],
-      ['report.view', 'delivery.view'],
-    );
+    expect(chat.ask).toHaveBeenCalledWith({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      subjectId: 'user-1',
+      question: 'Como está o delivery?',
+      conversationId: undefined,
+      clientRequestId: '11111111-1111-4111-8111-111111111111',
+      requestId: '11111111-1111-4111-8111-111111111111',
+      idempotencyKey: '11111111-1111-4111-8111-111111111111',
+      permissions: ['report.view', 'delivery.view'],
+    });
   });
 });
 

@@ -21,6 +21,11 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import type { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { BillsService } from '../bills/bills.service';
 import { OrdersService } from './orders.service';
 
@@ -33,7 +38,13 @@ describe('OrdersService cancellation financial floor', () => {
   let prisma: PrismaService;
   let bills: BillsService;
   let orders: OrdersService;
-  const tenantIds = new Set<string>();
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -46,11 +57,12 @@ describe('OrdersService cancellation financial floor', () => {
       throw new Error('Disposable test database context is required');
     }
 
-    prisma = new PrismaService(configService(databaseUrl));
+    prisma = harness.createPrisma(configService(databaseUrl));
     await prisma.onModuleInit();
 
     const audit = {
       create: jest.fn().mockResolvedValue(undefined),
+      createWithin: jest.fn().mockResolvedValue(undefined),
     } as unknown as AuditLogService;
     const realtime = {
       emitToBranch: jest.fn(),
@@ -99,210 +111,218 @@ describe('OrdersService cancellation financial floor', () => {
     );
   });
 
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: 'Orders financial floor tenant',
+        slug: `orders-financial-floor-${randomUUID()}`,
+      },
+    });
+  });
+
   afterEach(async () => {
-    if (tenantIds.size === 0) return;
-    const tenantId = { in: [...tenantIds] };
-    await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
-    await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
-    await prisma.order.deleteMany({ where: { tenantId } });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
-    tenantIds.clear();
+    await tenantFixture.runInTenant(async () => {
+      await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
+      await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
+      await prisma.order.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    });
   });
 
   afterAll(async () => {
     await prisma.onModuleDestroy();
   });
 
-  it('recusa cancelar pedido enviado quando remover seus itens deixaria a conta abaixo do recebido', async () => {
-    const fixture = await seedSentOrder(prisma);
-    tenantIds.add(fixture.tenantId);
-    const user = actor(fixture.tenantId, fixture.branchId);
+  ti(
+    'recusa cancelar pedido enviado quando remover seus itens deixaria a conta abaixo do recebido',
+    async () => {
+      const fixture = await seedSentOrder(prisma, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
 
-    await bills.requestPayment(user, fixture.billId, {});
-    await bills.registerPayment(
-      user,
-      fixture.billId,
-      {
-        method: PaymentMethod.CASH,
-        amountCents: PARTIAL_PAYMENT_CENTS,
-      },
-      `partial-payment-${randomUUID()}`,
-    );
-
-    const partiallyPaid = await bills.findOne(user, fixture.billId);
-    expect(partiallyPaid.status).toBe(BillStatus.PARTIALLY_PAID);
-    expect(partiallyPaid.totalCents).toBe(ORDER_TOTAL_CENTS);
-    expect(partiallyPaid.paidCents).toBe(PARTIAL_PAYMENT_CENTS);
-
-    await expect(
-      orders.cancel(user, fixture.orderId, {
-        reason: 'Cliente desistiu antes do preparo',
-      }),
-    ).rejects.toThrow('abaixo do que ja foi recebido');
-
-    const [order, bill, billItem] = await Promise.all([
-      prisma.order.findUniqueOrThrow({
-        where: { id: fixture.orderId },
-        include: { items: true },
-      }),
-      prisma.bill.findUniqueOrThrow({ where: { id: fixture.billId } }),
-      prisma.billItem.findUniqueOrThrow({ where: { id: fixture.billItemId } }),
-    ]);
-
-    expect(order.status).toBe(OrderStatus.SENT);
-    expect(order.items).toHaveLength(1);
-    expect(order.items[0].status).toBe(OrderItemStatus.SENT);
-    expect(billItem.orderItemId).toBe(fixture.orderItemId);
-    expect(bill.totalCents).toBe(ORDER_TOTAL_CENTS);
-    expect(bill.paidCents).toBe(PARTIAL_PAYMENT_CENTS);
-    expect(bill.status).toBe(BillStatus.PARTIALLY_PAID);
-  });
-
-  it('pagina 101 candidatos de auto-print e congela insert posterior ao asOf', async () => {
-    const tenantId = randomUUID();
-    const branchId = randomUUID();
-    const stationId = randomUUID();
-    const asOf = new Date(Date.now() - 1_000);
-    const since = new Date(asOf.getTime() - 5 * 60_000);
-    const scheduledOrderId = randomUUID();
-    const candidates = Array.from({ length: 101 }, (_, index) => ({
-      id: index === 0 ? scheduledOrderId : randomUUID(),
-      ticketId: randomUUID(),
-      ticketCreatedAt: new Date(asOf.getTime() - (101 - index) * 1_000),
-    }));
-    tenantIds.add(tenantId);
-    await prisma.tenant.create({
-      data: {
-        id: tenantId,
-        name: 'Auto print tenant',
-        slug: `auto-print-${randomUUID()}`,
-        branches: {
-          create: {
-            id: branchId,
-            name: 'Principal',
-            slug: `auto-print-branch-${randomUUID()}`,
-          },
+      await bills.requestPayment(user, fixture.billId, {});
+      await bills.registerPayment(
+        user,
+        fixture.billId,
+        {
+          method: PaymentMethod.CASH,
+          amountCents: PARTIAL_PAYMENT_CENTS,
         },
-      },
-    });
-    await prisma.kitchenStation.create({
-      data: {
-        id: stationId,
-        tenantId,
-        branchId,
-        name: 'Kitchen',
-        type: StationType.KITCHEN,
-      },
-    });
-    await prisma.order.createMany({
-      data: candidates.map((order, index) => ({
-        id: order.id,
-        tenantId,
-        branchId,
-        channel: OrderChannel.DELIVERY,
-        origin: OrderOrigin.IFOOD,
-        originRef: `candidate-${index}`,
-        status: OrderStatus.SENT,
-        createdBy: 'integration-actor',
-        sentAt:
-          order.id === scheduledOrderId
-            ? new Date(since.getTime() - 24 * 60 * 60_000)
-            : order.ticketCreatedAt,
-      })),
-    });
-    await prisma.kitchenTicket.createMany({
-      data: candidates.map((order) => ({
-        id: order.ticketId,
-        tenantId,
-        branchId,
-        orderId: order.id,
-        kitchenStationId: stationId,
-        createdAt: order.ticketCreatedAt,
-      })),
-    });
+        `partial-payment-${randomUUID()}`,
+      );
 
-    const codec = new OpaqueCursorCodec({
-      getOrThrow: () => 'auto-print-database-cursor-secret-32-bytes',
-    } as unknown as ConfigService);
-    const scope = {
-      tenantId,
-      branchId,
-      resource: 'orders-auto-print-candidates',
-      filters: { since: since.toISOString() },
-    };
-    const firstRequest = codec.prepare({ limit: 100 }, scope, asOf);
-    const firstRows = await orders.findAutoPrintCandidatePage(
-      actor(tenantId, branchId),
-      since,
-      firstRequest,
-    );
-    const firstPage = codec.page(
-      firstRows,
-      firstRequest,
-      ({ cursorPosition }) => cursorPosition,
-    );
-    expect(firstPage.items).toHaveLength(100);
-    expect(firstPage.hasMore).toBe(true);
+      const partiallyPaid = await bills.findOne(user, fixture.billId);
+      expect(partiallyPaid.status).toBe(BillStatus.PARTIALLY_PAID);
+      expect(partiallyPaid.totalCents).toBe(ORDER_TOTAL_CENTS);
+      expect(partiallyPaid.paidCents).toBe(PARTIAL_PAYMENT_CENTS);
 
-    const concurrentOrderId = randomUUID();
-    const concurrentTicketId = randomUUID();
-    await prisma.order.create({
-      data: {
-        id: concurrentOrderId,
+      await expect(
+        orders.cancel(user, fixture.orderId, {
+          reason: 'Cliente desistiu antes do preparo',
+        }),
+      ).rejects.toThrow('abaixo do que ja foi recebido');
+
+      const [order, bill, billItem] = await Promise.all([
+        prisma.order.findUniqueOrThrow({
+          where: { id: fixture.orderId },
+          include: { items: true },
+        }),
+        prisma.bill.findUniqueOrThrow({ where: { id: fixture.billId } }),
+        prisma.billItem.findUniqueOrThrow({
+          where: { id: fixture.billItemId },
+        }),
+      ]);
+
+      expect(order.status).toBe(OrderStatus.SENT);
+      expect(order.items).toHaveLength(1);
+      expect(order.items[0].status).toBe(OrderItemStatus.SENT);
+      expect(billItem.orderItemId).toBe(fixture.orderItemId);
+      expect(bill.totalCents).toBe(ORDER_TOTAL_CENTS);
+      expect(bill.paidCents).toBe(PARTIAL_PAYMENT_CENTS);
+      expect(bill.status).toBe(BillStatus.PARTIALLY_PAID);
+    },
+  );
+
+  ti(
+    'pagina 101 candidatos de auto-print e congela insert posterior ao asOf',
+    async () => {
+      const branchId = randomUUID();
+      const stationId = randomUUID();
+      const asOf = new Date(Date.now() - 1_000);
+      const since = new Date(asOf.getTime() - 5 * 60_000);
+      const scheduledOrderId = randomUUID();
+      const candidates = Array.from({ length: 101 }, (_, index) => ({
+        id: index === 0 ? scheduledOrderId : randomUUID(),
+        ticketId: randomUUID(),
+        ticketCreatedAt: new Date(asOf.getTime() - (101 - index) * 1_000),
+      }));
+      await prisma.branch.create({
+        data: {
+          id: branchId,
+          tenantId,
+          name: 'Principal',
+          slug: `auto-print-branch-${randomUUID()}`,
+        },
+      });
+      await prisma.kitchenStation.create({
+        data: {
+          id: stationId,
+          tenantId,
+          branchId,
+          name: 'Kitchen',
+          type: StationType.KITCHEN,
+        },
+      });
+      await prisma.order.createMany({
+        data: candidates.map((order, index) => ({
+          id: order.id,
+          tenantId,
+          branchId,
+          channel: OrderChannel.DELIVERY,
+          origin: OrderOrigin.IFOOD,
+          originRef: `candidate-${index}`,
+          status: OrderStatus.SENT,
+          createdBy: 'integration-actor',
+          sentAt:
+            order.id === scheduledOrderId
+              ? new Date(since.getTime() - 24 * 60 * 60_000)
+              : order.ticketCreatedAt,
+        })),
+      });
+      await prisma.kitchenTicket.createMany({
+        data: candidates.map((order) => ({
+          id: order.ticketId,
+          tenantId,
+          branchId,
+          orderId: order.id,
+          kitchenStationId: stationId,
+          createdAt: order.ticketCreatedAt,
+        })),
+      });
+
+      const codec = new OpaqueCursorCodec({
+        getOrThrow: () => 'auto-print-database-cursor-secret-32-bytes',
+      } as unknown as ConfigService);
+      const scope = {
         tenantId,
         branchId,
-        channel: OrderChannel.DELIVERY,
-        origin: OrderOrigin.IFOOD,
-        originRef: 'candidate-concurrent',
-        status: OrderStatus.SENT,
-        createdBy: 'integration-actor',
-        sentAt: new Date(asOf.getTime() + 1),
-      },
-    });
-    await prisma.kitchenTicket.create({
-      data: {
-        id: concurrentTicketId,
-        tenantId,
-        branchId,
-        orderId: concurrentOrderId,
-        kitchenStationId: stationId,
-        createdAt: new Date(asOf.getTime() + 1),
-      },
-    });
+        resource: 'orders-auto-print-candidates',
+        filters: { since: since.toISOString() },
+      };
+      const firstRequest = codec.prepare({ limit: 100 }, scope, asOf);
+      const firstRows = await orders.findAutoPrintCandidatePage(
+        actor(tenantId, branchId),
+        since,
+        firstRequest,
+      );
+      const firstPage = codec.page(
+        firstRows,
+        firstRequest,
+        ({ cursorPosition }) => cursorPosition,
+      );
+      expect(firstPage.items).toHaveLength(100);
+      expect(firstPage.hasMore).toBe(true);
 
-    const secondRequest = codec.prepare(
-      { limit: 100, cursor: firstPage.nextCursor! },
-      scope,
-      new Date(),
-    );
-    const secondRows = await orders.findAutoPrintCandidatePage(
-      actor(tenantId, branchId),
-      since,
-      secondRequest,
-    );
-    const secondPage = codec.page(
-      secondRows,
-      secondRequest,
-      ({ cursorPosition }) => cursorPosition,
-    );
-    const all = [...firstPage.items, ...secondPage.items];
+      const concurrentOrderId = randomUUID();
+      const concurrentTicketId = randomUUID();
+      await prisma.order.create({
+        data: {
+          id: concurrentOrderId,
+          tenantId,
+          branchId,
+          channel: OrderChannel.DELIVERY,
+          origin: OrderOrigin.IFOOD,
+          originRef: 'candidate-concurrent',
+          status: OrderStatus.SENT,
+          createdBy: 'integration-actor',
+          sentAt: new Date(asOf.getTime() + 1),
+        },
+      });
+      await prisma.kitchenTicket.create({
+        data: {
+          id: concurrentTicketId,
+          tenantId,
+          branchId,
+          orderId: concurrentOrderId,
+          kitchenStationId: stationId,
+          createdAt: new Date(asOf.getTime() + 1),
+        },
+      });
 
-    expect(secondPage.items).toHaveLength(1);
-    expect(secondPage.hasMore).toBe(false);
-    expect(secondPage.asOf).toBe(firstPage.asOf);
-    expect(new Set(all.map((item) => item.ticketId)).size).toBe(101);
-    expect(all.some((item) => item.ticketId === concurrentTicketId)).toBe(
-      false,
-    );
-    const scheduled = all.find((item) => item.order.id === scheduledOrderId);
-    expect(scheduled?.candidateAt).toBe(
-      candidates[0].ticketCreatedAt.toISOString(),
-    );
-  });
+      const secondRequest = codec.prepare(
+        { limit: 100, cursor: firstPage.nextCursor! },
+        scope,
+        new Date(),
+      );
+      const secondRows = await orders.findAutoPrintCandidatePage(
+        actor(tenantId, branchId),
+        since,
+        secondRequest,
+      );
+      const secondPage = codec.page(
+        secondRows,
+        secondRequest,
+        ({ cursorPosition }) => cursorPosition,
+      );
+      const all = [...firstPage.items, ...secondPage.items];
+
+      expect(secondPage.items).toHaveLength(1);
+      expect(secondPage.hasMore).toBe(false);
+      expect(secondPage.asOf).toBe(firstPage.asOf);
+      expect(new Set(all.map((item) => item.ticketId)).size).toBe(101);
+      expect(all.some((item) => item.ticketId === concurrentTicketId)).toBe(
+        false,
+      );
+      const scheduled = all.find((item) => item.order.id === scheduledOrderId);
+      expect(scheduled?.candidateAt).toBe(
+        candidates[0].ticketCreatedAt.toISOString(),
+      );
+    },
+  );
 });
 
-async function seedSentOrder(prisma: PrismaService) {
-  const tenantId = randomUUID();
+async function seedSentOrder(prisma: PrismaService, tenantId: string) {
   const branchId = randomUUID();
   const tableId = randomUUID();
   const tableSessionId = randomUUID();
@@ -313,18 +333,12 @@ async function seedSentOrder(prisma: PrismaService) {
   const billItemId = randomUUID();
   const sentAt = new Date();
 
-  await prisma.tenant.create({
+  await prisma.branch.create({
     data: {
-      id: tenantId,
-      name: 'Order cancellation financial floor tenant',
-      slug: `order-cancel-floor-${randomUUID()}`,
-      branches: {
-        create: {
-          id: branchId,
-          name: 'Principal',
-          slug: `order-cancel-floor-branch-${randomUUID()}`,
-        },
-      },
+      id: branchId,
+      tenantId,
+      name: 'Principal',
+      slug: `order-cancel-floor-branch-${randomUUID()}`,
     },
   });
   await prisma.restaurantTable.create({

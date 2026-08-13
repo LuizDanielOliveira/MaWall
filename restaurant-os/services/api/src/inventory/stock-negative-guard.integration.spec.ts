@@ -11,6 +11,11 @@ import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { StockService } from './stock.service';
 
 jest.setTimeout(30_000);
@@ -31,7 +36,13 @@ jest.setTimeout(30_000);
 describe('StockService floor under blockSaleWithoutStock', () => {
   let prismaA: PrismaService;
   let prismaB: PrismaService;
-  const tenantIds = new Set<string>();
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -45,36 +56,45 @@ describe('StockService floor under blockSaleWithoutStock', () => {
     }
     const config = configService(databaseUrl);
     // Duas instancias = dois pools = concorrencia real, nao simulada.
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
+    prismaA = harness.createPrisma(config);
+    prismaB = harness.createPrisma(config);
     await Promise.all([prismaA.onModuleInit(), prismaB.onModuleInit()]);
   });
 
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prismaB, {
+      data: {
+        id: tenantId,
+        name: 'Stock floor tenant',
+        slug: `stock-floor-${randomUUID()}`,
+      },
+    });
+  });
+
   afterEach(async () => {
-    if (tenantIds.size === 0) return;
-    const tenantId = { in: [...tenantIds] };
-    // StockMovement.ingredient e RecipeItem.ingredient sao Restrict: a ordem
-    // de limpeza e obrigatoria.
-    await prismaB.stockMovement.deleteMany({ where: { tenantId } });
-    await prismaB.orderItem.deleteMany({ where: { tenantId } });
-    await prismaB.order.deleteMany({ where: { tenantId } });
-    await prismaB.recipeItem.deleteMany({ where: { tenantId } });
-    await prismaB.recipe.deleteMany({ where: { tenantId } });
-    await prismaB.product.deleteMany({ where: { tenantId } });
-    await prismaB.operationalAlert.deleteMany({ where: { tenantId } });
-    await prismaB.wasteRecord.deleteMany({ where: { tenantId } });
-    await prismaB.ingredient.deleteMany({ where: { tenantId } });
-    await prismaB.tenant.deleteMany({ where: { id: tenantId } });
-    tenantIds.clear();
+    await tenantFixture.runInTenant(async () => {
+      // StockMovement.ingredient e RecipeItem.ingredient sao Restrict: a ordem
+      // de limpeza e obrigatoria.
+      await prismaB.stockMovement.deleteMany({ where: { tenantId } });
+      await prismaB.orderItem.deleteMany({ where: { tenantId } });
+      await prismaB.order.deleteMany({ where: { tenantId } });
+      await prismaB.recipeItem.deleteMany({ where: { tenantId } });
+      await prismaB.recipe.deleteMany({ where: { tenantId } });
+      await prismaB.product.deleteMany({ where: { tenantId } });
+      await prismaB.operationalAlert.deleteMany({ where: { tenantId } });
+      await prismaB.wasteRecord.deleteMany({ where: { tenantId } });
+      await prismaB.ingredient.deleteMany({ where: { tenantId } });
+      await prismaB.tenant.deleteMany({ where: { id: tenantId } });
+    });
   });
 
   afterAll(async () => {
     await Promise.all([prismaA.onModuleDestroy(), prismaB.onModuleDestroy()]);
   });
 
-  it('a ultima unidade so pode ser vendida uma vez', async () => {
-    const scope = await seedBranch(prismaB);
-    tenantIds.add(scope.tenantId);
+  ti('a ultima unidade so pode ser vendida uma vez', async () => {
+    const scope = await seedBranch(prismaB, tenantId);
     const ingredientId = await seedIngredient(prismaB, scope, { stock: 1 });
     const productId = await seedProduct(prismaB, scope, ingredientId);
     const orderItemIds = await seedOrder(prismaB, scope, [
@@ -134,9 +154,8 @@ describe('StockService floor under blockSaleWithoutStock', () => {
    * venda drenar o saldo no intervalo para o `decrement` incondicional cruzar
    * o zero sozinho.
    */
-  it('baixa sem lastro falha e nao move o saldo', async () => {
-    const scope = await seedBranch(prismaB);
-    tenantIds.add(scope.tenantId);
+  ti('baixa sem lastro falha e nao move o saldo', async () => {
+    const scope = await seedBranch(prismaB, tenantId);
     const ingredientId = await seedIngredient(prismaB, scope, { stock: 0 });
     const productId = await seedProduct(prismaB, scope, ingredientId);
     const [orderItemId] = await seedOrder(prismaB, scope, [
@@ -173,44 +192,45 @@ describe('StockService floor under blockSaleWithoutStock', () => {
    * travam em circulo. O lote abaixo pede o ingrediente de id MAIOR primeiro;
    * a escrita tem que sair do menor para o maior.
    */
-  it('baixa os ingredientes em ordem crescente de id, nao na ordem do lote', async () => {
-    const scope = await seedBranch(prismaB);
-    tenantIds.add(scope.tenantId);
-    const [lowerId, higherId] = [randomUUID(), randomUUID()].sort();
-    await seedIngredient(prismaB, scope, {
-      id: lowerId,
-      stock: 10,
-      name: 'Alface',
-    });
-    await seedIngredient(prismaB, scope, {
-      id: higherId,
-      stock: 10,
-      name: 'Bacon',
-    });
-    const lowerProductId = await seedProduct(prismaB, scope, lowerId);
-    const higherProductId = await seedProduct(prismaB, scope, higherId);
-    const orderItemIds = await seedOrder(prismaB, scope, [
-      { productId: higherProductId, quantity: 1 },
-      { productId: lowerProductId, quantity: 1 },
-    ]);
-    const user = actor(scope);
-    const service = stockService(prismaB);
-    const written: string[] = [];
+  ti(
+    'baixa os ingredientes em ordem crescente de id, nao na ordem do lote',
+    async () => {
+      const scope = await seedBranch(prismaB, tenantId);
+      const [lowerId, higherId] = [randomUUID(), randomUUID()].sort();
+      await seedIngredient(prismaB, scope, {
+        id: lowerId,
+        stock: 10,
+        name: 'Alface',
+      });
+      await seedIngredient(prismaB, scope, {
+        id: higherId,
+        stock: 10,
+        name: 'Bacon',
+      });
+      const lowerProductId = await seedProduct(prismaB, scope, lowerId);
+      const higherProductId = await seedProduct(prismaB, scope, higherId);
+      const orderItemIds = await seedOrder(prismaB, scope, [
+        { productId: higherProductId, quantity: 1 },
+        { productId: lowerProductId, quantity: 1 },
+      ]);
+      const user = actor(scope);
+      const service = stockService(prismaB);
+      const written: string[] = [];
 
-    await prismaB.$transaction(async (tx) =>
-      service.consumeOrderItems(recordingTx(tx, written), user, orderItemIds),
-    );
+      await prismaB.$transaction(async (tx) =>
+        service.consumeOrderItems(recordingTx(tx, written), user, orderItemIds),
+      );
 
-    expect(written).toEqual([lowerId, higherId]);
-  });
+      expect(written).toEqual([lowerId, higherId]);
+    },
+  );
 
   /**
    * REGRESSAO: com a trava DESLIGADA a filial escolheu conviver com saldo
    * negativo (allowNegativeStock). O piso nao pode vazar para esse caminho.
    */
-  it('sem a trava a filial continua podendo cruzar o zero', async () => {
-    const scope = await seedBranch(prismaB);
-    tenantIds.add(scope.tenantId);
+  ti('sem a trava a filial continua podendo cruzar o zero', async () => {
+    const scope = await seedBranch(prismaB, tenantId);
     const ingredientId = await seedIngredient(prismaB, scope, { stock: 1 });
     const productId = await seedProduct(prismaB, scope, ingredientId);
     const orderItemIds = await seedOrder(prismaB, scope, [
@@ -346,21 +366,17 @@ async function settledWithin(promise: Promise<unknown>, ms: number) {
 
 type Scope = { tenantId: string; branchId: string };
 
-async function seedBranch(prisma: PrismaService): Promise<Scope> {
-  const tenantId = randomUUID();
+async function seedBranch(
+  prisma: PrismaService,
+  tenantId: string,
+): Promise<Scope> {
   const branchId = randomUUID();
-  await prisma.tenant.create({
+  await prisma.branch.create({
     data: {
-      id: tenantId,
-      name: 'Stock floor tenant',
-      slug: `stock-floor-${randomUUID()}`,
-      branches: {
-        create: {
-          id: branchId,
-          name: 'Principal',
-          slug: `stock-floor-branch-${randomUUID()}`,
-        },
-      },
+      id: branchId,
+      tenantId,
+      name: 'Principal',
+      slug: `stock-floor-branch-${randomUUID()}`,
     },
   });
   return { tenantId, branchId };

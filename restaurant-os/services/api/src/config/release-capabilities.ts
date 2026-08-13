@@ -65,6 +65,26 @@ export type ReleaseCapabilityIssue = {
   name: ReleaseCapabilityKey;
 };
 
+/**
+ * Pacotes condicionais que NAO pertencem ao primeiro beta.
+ *
+ * Esta lista e uma trava de compilacao deliberada, nao mais uma env capaz de
+ * ser ligada por engano. Enquanto o pacote indicado nao for certificado, um
+ * processo de producao resolve a capacidade como desligada mesmo que alguem
+ * tenha configurado `true`; o preflight tambem nomeia a contradicao e recusa o
+ * boot. Remover uma entrada exige, portanto, uma mudanca de codigo revisavel.
+ */
+export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
+  PUBLIC_DELIVERY: 'DL_01_NOT_CERTIFIED',
+  PUBLIC_PIX_ONLINE: 'PX_01_PX_02_NOT_CERTIFIED',
+  AI_MODE: 'AI_01_AI_02_NOT_CERTIFIED',
+  IFOOD_ENABLED: 'INT_01_NOT_CERTIFIED',
+  INTEGRATION_WRITES_ENABLED: 'INT_01_NOT_CERTIFIED',
+  IMPERSONATION_ENABLED: 'SUP_01_NOT_CERTIFIED',
+  SELF_SERVICE_ONBOARDING: 'SELF_SERVICE_ONBOARDING_NOT_CERTIFIED',
+  DELIVERY_ENABLED: 'DL_01_NOT_CERTIFIED',
+} as const satisfies Partial<Record<ReleaseCapabilityKey, string>>;
+
 const AI_MODES = new Set<AiMode>(['off', 'shadow', 'read-only', 'autonomous']);
 
 /**
@@ -79,19 +99,24 @@ const AI_MODES = new Set<AiMode>(['off', 'shadow', 'read-only', 'autonomous']);
 export function resolveReleaseCapabilities(
   values: Record<string, unknown>,
 ): ReleaseCapabilities {
-  const legacyStorefront = strictBoolean(values.PUBLIC_STORE_ENABLED) ?? false;
-  const storefrontRequested =
-    strictBoolean(values.PUBLIC_STOREFRONT) ?? legacyStorefront;
+  const legacyStorefront = configuredBoolean(
+    values.PUBLIC_STORE_ENABLED,
+    false,
+  );
+  const storefrontRequested = configuredBoolean(
+    values.PUBLIC_STOREFRONT,
+    legacyStorefront,
+  );
   // O preflight nomeia contradicoes para o operador, mas o estado efetivo
   // tambem falha fechado se um consumidor for iniciado fora daquele caminho.
   const storefront = storefrontRequested && legacyStorefront;
-  const deliveryEnabled = strictBoolean(values.DELIVERY_ENABLED) ?? false;
+  const deliveryEnabled = configuredBoolean(values.DELIVERY_ENABLED, false);
   const publicDelivery =
-    (strictBoolean(values.PUBLIC_DELIVERY) ?? false) &&
+    configuredBoolean(values.PUBLIC_DELIVERY, false) &&
     storefront &&
     deliveryEnabled;
   const integrationWrites =
-    (strictBoolean(values.INTEGRATION_WRITES_ENABLED) ?? false) &&
+    configuredBoolean(values.INTEGRATION_WRITES_ENABLED, false) &&
     values.INTEGRATION_SYNC_ENABLED === 'true';
   const requestedAiMode = aiMode(values.AI_MODE);
   const effectiveAiMode =
@@ -102,26 +127,58 @@ export function resolveReleaseCapabilities(
       ? requestedAiMode
       : 'off';
 
-  return {
+  const resolved: ReleaseCapabilities = {
     PUBLIC_STOREFRONT: storefront,
     PUBLIC_PICKUP:
-      (strictBoolean(values.PUBLIC_PICKUP) ?? legacyStorefront) && storefront,
+      configuredBoolean(values.PUBLIC_PICKUP, legacyStorefront) && storefront,
     PUBLIC_DELIVERY: publicDelivery,
     PUBLIC_PIX_ONLINE:
-      (strictBoolean(values.PUBLIC_PIX_ONLINE) ?? false) && storefront,
+      configuredBoolean(values.PUBLIC_PIX_ONLINE, false) && storefront,
     AI_MODE: effectiveAiMode,
     IFOOD_ENABLED:
-      (strictBoolean(values.IFOOD_ENABLED) ?? false) && integrationWrites,
+      configuredBoolean(values.IFOOD_ENABLED, false) && integrationWrites,
     INTEGRATION_WRITES_ENABLED: integrationWrites,
-    IMPERSONATION_ENABLED: strictBoolean(values.IMPERSONATION_ENABLED) ?? false,
+    IMPERSONATION_ENABLED: configuredBoolean(
+      values.IMPERSONATION_ENABLED,
+      false,
+    ),
     SELF_SERVICE_ONBOARDING:
-      (strictBoolean(values.SELF_SERVICE_ONBOARDING) ?? false) &&
+      configuredBoolean(values.SELF_SERVICE_ONBOARDING, false) &&
       values.SELF_SIGNUP_ENABLED === 'true',
     DELIVERY_ENABLED: deliveryEnabled,
-    PUBLIC_COUPON: (strictBoolean(values.PUBLIC_COUPON) ?? false) && storefront,
+    PUBLIC_COUPON: configuredBoolean(values.PUBLIC_COUPON, false) && storefront,
     PUBLIC_ADDRESS_MAP:
-      (strictBoolean(values.PUBLIC_ADDRESS_MAP) ?? false) && publicDelivery,
+      configuredBoolean(values.PUBLIC_ADDRESS_MAP, false) && publicDelivery,
   };
+
+  // REL-00 e o primeiro beta. Em producao, os pacotes da secao 28 nao podem
+  // ser ativados por uma env isolada; homologacao futura remove a entrada do
+  // catalogo no mesmo change que entrega a prova do pacote.
+  if (values.NODE_ENV === 'production') {
+    for (const capability of Object.keys(
+      BETA_BLOCKED_CONDITIONAL_CAPABILITIES,
+    ) as Array<keyof typeof BETA_BLOCKED_CONDITIONAL_CAPABILITIES>) {
+      if (capability === 'AI_MODE') resolved.AI_MODE = 'off';
+      else resolved[capability] = false;
+    }
+  }
+
+  // Recalcule dependencias DEPOIS da parede beta. Antes desta etapa,
+  // `PUBLIC_ADDRESS_MAP=true` sobrevivia ao hard-off de PUBLIC_DELIVERY e o
+  // resolver devolvia um contrato impossivel para consumidores que nao passam
+  // pelo preflight de boot.
+  resolved.PUBLIC_PICKUP = resolved.PUBLIC_PICKUP && resolved.PUBLIC_STOREFRONT;
+  resolved.PUBLIC_DELIVERY =
+    resolved.PUBLIC_DELIVERY &&
+    resolved.PUBLIC_STOREFRONT &&
+    resolved.DELIVERY_ENABLED;
+  resolved.PUBLIC_PIX_ONLINE =
+    resolved.PUBLIC_PIX_ONLINE && resolved.PUBLIC_STOREFRONT;
+  resolved.PUBLIC_COUPON = resolved.PUBLIC_COUPON && resolved.PUBLIC_STOREFRONT;
+  resolved.PUBLIC_ADDRESS_MAP =
+    resolved.PUBLIC_ADDRESS_MAP && resolved.PUBLIC_DELIVERY;
+
+  return resolved;
 }
 
 /**
@@ -135,6 +192,7 @@ export function resolveReleaseCapabilitiesFrom(
   const values: Record<string, unknown> = {};
   for (const key of RELEASE_CAPABILITY_KEYS) values[key] = getValue(key);
   for (const dependency of [
+    'NODE_ENV',
     'PUBLIC_STORE_ENABLED',
     'SELF_SIGNUP_ENABLED',
     'INTEGRATION_SYNC_ENABLED',
@@ -157,10 +215,26 @@ export function releaseCapabilityIssues(
     const value = values[key];
     if (typeof value !== 'string' || value.trim() === '') {
       addIssue(issues, 'RELEASE_CAPABILITY_REQUIRED', key);
+    } else if (
+      (key === 'AI_MODE' && !AI_MODES.has(value as AiMode)) ||
+      (key !== 'AI_MODE' && strictBoolean(value) === null)
+    ) {
+      addIssue(issues, 'RELEASE_CAPABILITY_INVALID', key);
     }
   }
 
   const flags = requestedReleaseCapabilities(values);
+
+  if (values.NODE_ENV === 'production') {
+    for (const [name, code] of Object.entries(
+      BETA_BLOCKED_CONDITIONAL_CAPABILITIES,
+    ) as Array<[keyof typeof BETA_BLOCKED_CONDITIONAL_CAPABILITIES, string]>) {
+      const requested =
+        name === 'AI_MODE' ? flags.AI_MODE !== 'off' : flags[name];
+      if (requested) addIssue(issues, code, name);
+    }
+  }
+
   if (flags.PUBLIC_STOREFRONT && values.PUBLIC_STORE_ENABLED !== 'true') {
     addIssue(
       issues,
@@ -223,24 +297,45 @@ export function releaseCapabilityIssues(
 function requestedReleaseCapabilities(
   values: Record<string, unknown>,
 ): ReleaseCapabilities {
-  const legacyStorefront = strictBoolean(values.PUBLIC_STORE_ENABLED) ?? false;
+  const legacyStorefront = configuredBoolean(
+    values.PUBLIC_STORE_ENABLED,
+    false,
+  );
   return {
-    PUBLIC_STOREFRONT:
-      strictBoolean(values.PUBLIC_STOREFRONT) ?? legacyStorefront,
-    PUBLIC_PICKUP: strictBoolean(values.PUBLIC_PICKUP) ?? legacyStorefront,
-    PUBLIC_DELIVERY: strictBoolean(values.PUBLIC_DELIVERY) ?? false,
-    PUBLIC_PIX_ONLINE: strictBoolean(values.PUBLIC_PIX_ONLINE) ?? false,
+    PUBLIC_STOREFRONT: configuredBoolean(
+      values.PUBLIC_STOREFRONT,
+      legacyStorefront,
+    ),
+    PUBLIC_PICKUP: configuredBoolean(values.PUBLIC_PICKUP, legacyStorefront),
+    PUBLIC_DELIVERY: configuredBoolean(values.PUBLIC_DELIVERY, false),
+    PUBLIC_PIX_ONLINE: configuredBoolean(values.PUBLIC_PIX_ONLINE, false),
     AI_MODE: aiMode(values.AI_MODE),
-    IFOOD_ENABLED: strictBoolean(values.IFOOD_ENABLED) ?? false,
-    INTEGRATION_WRITES_ENABLED:
-      strictBoolean(values.INTEGRATION_WRITES_ENABLED) ?? false,
-    IMPERSONATION_ENABLED: strictBoolean(values.IMPERSONATION_ENABLED) ?? false,
-    SELF_SERVICE_ONBOARDING:
-      strictBoolean(values.SELF_SERVICE_ONBOARDING) ?? false,
-    DELIVERY_ENABLED: strictBoolean(values.DELIVERY_ENABLED) ?? false,
-    PUBLIC_COUPON: strictBoolean(values.PUBLIC_COUPON) ?? false,
-    PUBLIC_ADDRESS_MAP: strictBoolean(values.PUBLIC_ADDRESS_MAP) ?? false,
+    IFOOD_ENABLED: configuredBoolean(values.IFOOD_ENABLED, false),
+    INTEGRATION_WRITES_ENABLED: configuredBoolean(
+      values.INTEGRATION_WRITES_ENABLED,
+      false,
+    ),
+    IMPERSONATION_ENABLED: configuredBoolean(
+      values.IMPERSONATION_ENABLED,
+      false,
+    ),
+    SELF_SERVICE_ONBOARDING: configuredBoolean(
+      values.SELF_SERVICE_ONBOARDING,
+      false,
+    ),
+    DELIVERY_ENABLED: configuredBoolean(values.DELIVERY_ENABLED, false),
+    PUBLIC_COUPON: configuredBoolean(values.PUBLIC_COUPON, false),
+    PUBLIC_ADDRESS_MAP: configuredBoolean(values.PUBLIC_ADDRESS_MAP, false),
   };
+}
+
+/**
+ * Ausencia pode usar um fallback de compatibilidade. Presenca invalida nunca:
+ * `INVALID`, string vazia e null sao configuracoes explicitas e falham off.
+ */
+function configuredBoolean(value: unknown, absentFallback: boolean): boolean {
+  if (value === undefined) return absentFallback;
+  return strictBoolean(value) ?? false;
 }
 
 function strictBoolean(value: unknown): boolean | null {

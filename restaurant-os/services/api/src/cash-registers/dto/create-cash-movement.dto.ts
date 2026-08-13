@@ -1,10 +1,12 @@
 import { CashMovementType } from '@prisma/client';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
   IsEnum,
   IsIn,
   IsInt,
   IsOptional,
   IsString,
+  Max,
   Min,
 } from 'class-validator';
 
@@ -14,6 +16,7 @@ export class CreateCashMovementDto {
 
   @IsInt()
   @Min(1)
+  @Max(MAX_MONEY_INPUT_CENTS)
   amountCents!: number;
 
   @IsOptional()

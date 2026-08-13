@@ -1,9 +1,5 @@
 {
-  "moduleFileExtensions": [
-    "js",
-    "json",
-    "ts"
-  ],
+  "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": "../src",
   "testEnvironment": "node",
   "testMatch": [
@@ -28,6 +24,7 @@
     "<rootDir>/operational-alerts/alerts-engine.integration.spec.ts",
     "<rootDir>/core-ai/ai-state-idempotency.integration.spec.ts",
     "<rootDir>/core-ai/outcomes/outcome-feedback.integration.spec.ts",
+    "<rootDir>/core-ai/chat/chat-conversation.integration.spec.ts",
     "<rootDir>/database/ai-operational-boundary.integration.spec.ts",
     "<rootDir>/database/tenant-isolation.integration.spec.ts",
     "<rootDir>/database/tenant-guard.integration.spec.ts",
@@ -45,11 +42,13 @@
     "<rootDir>/webhooks/webhook-delivery.fairness.integration.spec.ts",
     "<rootDir>/integrations/channel-order-review.integration.spec.ts",
     "<rootDir>/delivery/delivery-settlement-concurrency.integration.spec.ts",
+    "<rootDir>/delivery/refund-delivery-cas.integration.spec.ts",
     "<rootDir>/delivery/delivery-close-hook.integration.spec.ts",
     "<rootDir>/delivery/delivery-charged-distance.integration.spec.ts",
     "<rootDir>/cash-registers/cash-wallet-settlement.integration.spec.ts",
     "<rootDir>/cash-registers/cash-wallet-hold-race.integration.spec.ts",
     "<rootDir>/public-store/public-order-claim.integration.spec.ts",
+    "<rootDir>/settings/money01-regionalization.integration.spec.ts",
     "<rootDir>/coupons/coupon-redemption.integration.spec.ts",
     "<rootDir>/inventory/stock-negative-guard.integration.spec.ts",
     "<rootDir>/inventory/order-item-cost-snapshot.integration.spec.ts",
@@ -69,7 +68,6 @@
     "<rootDir>/feature-flags/feature-flags.integration.spec.ts"
   ],
   "transform": {
-    "offline-sync[\\\\/]src[\\\\/].+\\.ts$": "<rootDir>/../test/offline-sync-cjs-transform.cjs",
     "^.+\\.(t|j)s$": "ts-jest"
   }
 }

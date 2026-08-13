@@ -3,6 +3,17 @@ import type { TelemetryHandle } from './telemetry/telemetry';
 import { startApi } from './api-entrypoint';
 
 describe('API entrypoint', () => {
+  const canaryScopes = JSON.stringify({
+    version: 1,
+    change_id: 'CHG-20260813-001',
+    scopes: [
+      {
+        tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        action: 'enforce',
+      },
+    ],
+  });
+
   it('inicia tracing antes de importar Nest e AppModule', async () => {
     const order: string[] = [];
     const telemetry: TelemetryHandle = {
@@ -61,5 +72,29 @@ describe('API entrypoint', () => {
     ).rejects.toThrow('database secret');
 
     expect(telemetryShutdown).toHaveBeenCalledTimes(1);
+  });
+
+  it('falha antes de tracing/Nest se o candidate API ainda possui schedulers', async () => {
+    const startTracing = jest.fn();
+    const loadApi = jest.fn();
+
+    await expect(
+      startApi(
+        {
+          TENANT_GUARD_MODE: 'canary',
+          TENANT_GUARD_CANARY_SCOPES: canaryScopes,
+          FLEET_PROCESS_ROLE: 'api',
+          BACKGROUND_JOBS_ROLE: 'api',
+          BACKGROUND_JOBS_MODE: 'queue',
+          BACKGROUND_JOB_SCHEDULERS_ENABLED: 'true',
+          KAFKA_CONSUMER_ENABLED: 'false',
+        },
+        { startTracing, loadApi },
+      ),
+    ).rejects.toMatchObject({
+      code: 'TENANT_GUARD_CANARY_PROCESS_UNSAFE',
+    });
+    expect(startTracing).not.toHaveBeenCalled();
+    expect(loadApi).not.toHaveBeenCalled();
   });
 });

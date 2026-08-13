@@ -1,4 +1,4 @@
-export const RETENTION_POLICY_VERSION = '2026-07-14.v5';
+export const RETENTION_POLICY_VERSION = '2026-08-13.v6';
 
 export const RETENTION_DATA_CLASSES = [
   'AI_RAW',
@@ -133,6 +133,45 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     containsPotentialPersonalData: true,
     rationale:
       'Feedback humano e dataset de avaliacao; requer pseudonimizacao antes de uso longo.',
+  },
+  {
+    key: 'ai-chat-conversation',
+    dataClass: 'AI_RAW',
+    model: 'AiChatConversation',
+    table: 'AiChatConversation',
+    timestampColumn: 'createdAt',
+    retentionDays: 180,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Titulo de conversa pode conter texto humano; qualquer descarte futuro exige arquivo coordenado com mensagens e compartilhamentos.',
+  },
+  {
+    key: 'ai-chat-message',
+    dataClass: 'AI_RAW',
+    model: 'AiChatMessage',
+    table: 'AiChatMessage',
+    timestampColumn: 'createdAt',
+    retentionDays: 180,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Perguntas e respostas privadas exigem politica explicita; purge isolado permanece bloqueado para nao quebrar a trilha da conversa.',
+  },
+  {
+    key: 'ai-chat-conversation-share',
+    dataClass: 'AUDIT',
+    model: 'AiChatConversationShare',
+    table: 'AiChatConversationShare',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Concessao e revogacao de acesso a conversa privada sao evidencia de autorizacao e devem permanecer auditaveis.',
   },
   {
     key: 'audit-log',

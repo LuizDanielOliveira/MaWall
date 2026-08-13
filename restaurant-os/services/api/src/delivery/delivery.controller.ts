@@ -8,10 +8,16 @@ import {
   Post,
   Get,
   Query,
+  HttpException,
+  HttpStatus,
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -30,6 +36,7 @@ import {
   DeliveryAddressDto,
   DeliveryConfigDto,
   DispatchDeliveryDto,
+  ReassignDeliveryDto,
   UpdateCourierDto,
   UpdateCourierStatusDto,
 } from './delivery.dto';
@@ -41,7 +48,8 @@ import {
  * ação administrativa herda implicitamente o poder genérico de criar pedidos.
  */
 @RequireTransactionalMutations('delivery')
-@UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireReleaseCapability('DELIVERY_ENABLED')
+@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('delivery')
 export class DeliveryController {
   constructor(private readonly delivery: DeliveryService) {}
@@ -220,6 +228,7 @@ export class DeliveryController {
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() body: AssignDeliveryDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
     return this.delivery.assign(
       user.tenantId,
@@ -227,6 +236,27 @@ export class DeliveryController {
       id,
       body.courierId,
       user.sub,
+      this.deliveryVersion(ifMatch, false),
+    );
+  }
+
+  /** Troca explicita: courier diferente nunca e um replay de assign. */
+  @RequirePermissions('delivery.assign')
+  @Post(':id/reassign')
+  reassign(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: ReassignDeliveryDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return this.delivery.reassign(
+      user.tenantId,
+      this.branch(user),
+      id,
+      body.courierId,
+      body.reason,
+      user.sub,
+      this.deliveryVersion(ifMatch, true)!,
     );
   }
 
@@ -343,5 +373,28 @@ export class DeliveryController {
     if (!user.branchId)
       throw new BadRequestException('Usuário sem filial ativa');
     return user.branchId;
+  }
+
+  private deliveryVersion(
+    raw: string | undefined,
+    required: boolean,
+  ): number | null {
+    if (!raw) {
+      if (required) {
+        throw new HttpException(
+          'Envie If-Match com a versao atual da entrega.',
+          HttpStatus.PRECONDITION_REQUIRED,
+        );
+      }
+      return null;
+    }
+    // ETag forte apenas. W/"3" admite uma representacao que pode ter mudado e
+    // nao serve como precondicao de uma troca de entregador.
+    const match = raw.trim().match(/^(?:"(0|[1-9]\d*)"|(0|[1-9]\d*))$/u);
+    const value = Number(match?.[1] ?? match?.[2]);
+    if (!match || !Number.isSafeInteger(value)) {
+      throw new BadRequestException('If-Match de entrega invalido.');
+    }
+    return value;
   }
 }

@@ -1,0 +1,326 @@
+import { RefundIntentOutcome, RefundIntentStatus } from '@prisma/client';
+import { loadTenantScopedModels } from '../database/tenant-guard.extension';
+import { RefundIntentService } from './refund-intent.service';
+
+const TENANT = 'tenant-px02';
+const BRANCH = 'branch-px02';
+
+type DataCall = { data: Record<string, unknown> };
+type RefundRequest = { idempotencyKey?: string; amountCents?: number };
+
+function intent(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'refund-1',
+    tenantId: TENANT,
+    branchId: BRANCH,
+    paymentChargeId: 'charge-1',
+    billId: null,
+    deliveryOrderId: null,
+    publicOrderTicketId: 'ticket-1',
+    commandId: 'refund:charge-1',
+    reason: 'pedido recusado',
+    amountCents: 4200,
+    currency: 'BRL',
+    provider: 'pagseguro',
+    providerChargeId: 'ORDE_1',
+    status: RefundIntentStatus.PENDING,
+    outcome: null,
+    attempts: 0,
+    nextAttemptAt: new Date(),
+    lockedAt: null,
+    lockedBy: null,
+    lastErrorCode: null,
+    providerRefundId: null,
+    providerReceiptDigest: null,
+    providerRefundedCents: null,
+    providerConfirmedAt: null,
+    completedAt: null,
+    deadLetteredAt: null,
+    createdBy: 'operator-1',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides,
+  };
+}
+
+type RefundIntentPrivateApi = {
+  executeClaimed(claim: unknown): Promise<void>;
+  recordFailure(claim: unknown, error: unknown): Promise<boolean>;
+};
+
+function privateApi(service: RefundIntentService): RefundIntentPrivateApi {
+  return service as unknown as RefundIntentPrivateApi;
+}
+
+describe('RefundIntentService (PX-02)', () => {
+  it('permanece classificado no guard como modelo tenant/branch scoped', () => {
+    expect(loadTenantScopedModels().has('RefundIntent')).toBe(true);
+  });
+
+  it('grava intent e outbox na mesma transacao e nao toca o PSP no request manual', async () => {
+    const created = intent({ billId: 'bill-1', publicOrderTicketId: null });
+    const tx = {
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValueOnce([{ id: 'bill-1' }])
+        .mockResolvedValueOnce([
+          {
+            id: 'charge-1',
+            tenantId: TENANT,
+            branchId: BRANCH,
+            billId: 'bill-1',
+            publicOrderTicketId: null,
+            provider: 'pagseguro',
+            providerChargeId: 'ORDE_1',
+            amountCents: 4200,
+            status: 'SETTLED',
+            paidAt: new Date(),
+          },
+        ]),
+      refundIntent: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest
+          .fn<Promise<typeof created>, [DataCall]>()
+          .mockResolvedValue(created),
+      },
+      bill: { findFirst: jest.fn().mockResolvedValue({ orderId: null }) },
+      deliveryOrder: { findFirst: jest.fn() },
+      outboxEvent: {
+        create: jest
+          .fn<Promise<{ id: string }>, [DataCall]>()
+          .mockResolvedValue({ id: 'outbox-1' }),
+      },
+    };
+    const prisma = {
+      paymentCharge: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'charge-1',
+          billId: 'bill-1',
+          publicOrderTicketId: null,
+          amountCents: 4200,
+          provider: 'pagseguro',
+        }),
+      },
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+        Promise.resolve(callback(tx)),
+      ),
+    };
+    const pagseguro = {
+      enabled: jest.fn(() => true),
+      consultCharge: jest.fn(),
+      refundPixCharge: jest.fn(),
+    };
+    const service = new RefundIntentService(
+      prisma as never,
+      pagseguro as never,
+      {} as never,
+    );
+
+    await expect(
+      service.createForManualCharge({
+        tenantId: TENANT,
+        branchId: BRANCH,
+        paymentChargeId: 'charge-1',
+        reason: 'cliente desistiu',
+        createdBy: 'operator-1',
+      }),
+    ).resolves.toMatchObject({ intent: { id: 'refund-1' }, replayed: false });
+
+    expect(tx.refundIntent.findUnique).toHaveBeenCalledWith({
+      where: {
+        tenantId_branchId_paymentChargeId: {
+          tenantId: TENANT,
+          branchId: BRANCH,
+          paymentChargeId: 'charge-1',
+        },
+      },
+    });
+    const refundCreate = tx.refundIntent.create.mock.calls.at(0)?.at(0);
+    expect(refundCreate?.data).toMatchObject({
+      paymentChargeId: 'charge-1',
+      billId: 'bill-1',
+      commandId: 'refund:charge-1',
+    });
+    const outboxCreate = tx.outboxEvent.create.mock.calls.at(0)?.at(0);
+    expect(outboxCreate?.data).toMatchObject({
+      aggregateType: 'RefundIntent',
+      aggregateId: 'refund-1',
+      eventType: 'payment.refund.requested',
+    });
+    expect(pagseguro.consultCharge).not.toHaveBeenCalled();
+    expect(pagseguro.refundPixCharge).not.toHaveBeenCalled();
+  });
+
+  it('apos crash entre PSP e commit, consulta o recibo e nao faz segundo refund', async () => {
+    const claimed = {
+      id: 'refund-1',
+      tenantId: TENANT,
+      branchId: BRANCH,
+      paymentChargeId: 'charge-1',
+      deliveryOrderId: null,
+      publicOrderTicketId: 'ticket-1',
+      reason: 'pedido recusado',
+      amountCents: 4200,
+      provider: 'pagseguro',
+      providerChargeId: 'ORDE_1',
+      attempts: 1,
+      lockedBy: 'worker-1',
+    };
+    const charge = {
+      id: 'charge-1',
+      tenantId: TENANT,
+      branchId: BRANCH,
+      billId: null,
+      publicOrderTicketId: 'ticket-1',
+      provider: 'pagseguro',
+      providerChargeId: 'ORDE_1',
+      amountCents: 4200,
+      status: 'PAID',
+      paidAt: new Date(),
+    };
+    const completedTx = {
+      paymentCharge: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      refundIntent: {
+        updateMany: jest
+          .fn<Promise<{ count: number }>, [DataCall]>()
+          .mockResolvedValue({ count: 1 }),
+      },
+      outboxEvent: { create: jest.fn().mockResolvedValue({ id: 'outbox-2' }) },
+    };
+    const prisma = {
+      paymentCharge: { findFirst: jest.fn().mockResolvedValue(charge) },
+      $transaction: jest
+        .fn()
+        .mockRejectedValueOnce(new Error('crash-before-local-commit'))
+        .mockImplementationOnce(
+          (callback: (client: typeof completedTx) => unknown) =>
+            Promise.resolve(callback(completedTx)),
+        ),
+    };
+    const pagseguro = {
+      enabled: jest.fn(() => true),
+      consultCharge: jest
+        .fn()
+        .mockResolvedValueOnce({
+          paid: true,
+          providerStatus: 'PAID',
+          paidChargeId: 'CHAR_1',
+          canceledChargeId: null,
+          refundedCents: 0,
+        })
+        .mockResolvedValueOnce({
+          paid: false,
+          providerStatus: 'CANCELED',
+          paidChargeId: null,
+          canceledChargeId: 'CANC_1',
+          refundedCents: 4200,
+        }),
+      refundPixCharge: jest
+        .fn<Promise<Record<string, unknown>>, [RefundRequest]>()
+        .mockResolvedValue({
+          providerRefundId: 'CANC_1',
+          refundedCents: 4200,
+          status: 'CANCELED',
+        }),
+    };
+    const service = new RefundIntentService(
+      prisma as never,
+      pagseguro as never,
+      {} as never,
+    );
+
+    await expect(privateApi(service).executeClaimed(claimed)).rejects.toThrow(
+      'crash-before-local-commit',
+    );
+    await expect(
+      privateApi(service).executeClaimed(claimed),
+    ).resolves.toBeUndefined();
+
+    expect(pagseguro.refundPixCharge).toHaveBeenCalledTimes(1);
+    const refundRequest = pagseguro.refundPixCharge.mock.calls.at(0)?.at(0);
+    expect(refundRequest?.idempotencyKey).toBe('refund-intent:refund-1');
+    const completion = completedTx.refundIntent.updateMany.mock.calls
+      .at(0)
+      ?.at(0);
+    expect(completion?.data).toMatchObject({
+      status: RefundIntentStatus.SUCCEEDED,
+      outcome: RefundIntentOutcome.REFUNDED,
+      providerRefundId: 'CANC_1',
+      providerRefundedCents: 4200,
+    });
+    const receiptDigest = completion?.data.providerReceiptDigest;
+    expect(typeof receiptDigest).toBe('string');
+    expect(receiptDigest).toMatch(/^[0-9a-f]{64}$/);
+    expect(
+      JSON.stringify(completedTx.refundIntent.updateMany.mock.calls),
+    ).not.toContain('providerStatus');
+  });
+
+  it('move para DLQ, abre alerta critico e emite outbox ao esgotar tentativas', async () => {
+    const tx = {
+      refundIntent: {
+        updateMany: jest
+          .fn<Promise<{ count: number }>, [DataCall]>()
+          .mockResolvedValue({ count: 1 }),
+      },
+      operationalAlert: {
+        create: jest
+          .fn<Promise<{ id: string }>, [DataCall]>()
+          .mockResolvedValue({ id: 'alert-1' }),
+      },
+      outboxEvent: {
+        create: jest
+          .fn<Promise<{ id: string }>, [DataCall]>()
+          .mockResolvedValue({ id: 'outbox-dlq' }),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+        Promise.resolve(callback(tx)),
+      ),
+    };
+    const tenantContext = {
+      runWithTenantScope: jest.fn((_scope: unknown, callback: () => unknown) =>
+        Promise.resolve(callback()),
+      ),
+    };
+    const service = new RefundIntentService(
+      prisma as never,
+      { enabled: () => true } as never,
+      {} as never,
+      tenantContext as never,
+    );
+
+    await expect(
+      privateApi(service).recordFailure(
+        {
+          ...intent(),
+          attempts: 8,
+          lockedBy: 'worker-1',
+        },
+        new Error('provider unavailable'),
+      ),
+    ).resolves.toBe(true);
+
+    expect(tenantContext.runWithTenantScope).toHaveBeenCalledWith(
+      {
+        tenantId: TENANT,
+        branchId: BRANCH,
+        source: 'internal',
+      },
+      expect.any(Function),
+    );
+
+    const deadLetter = tx.refundIntent.updateMany.mock.calls.at(0)?.at(0);
+    expect(deadLetter?.data.status).toBe(RefundIntentStatus.DEAD_LETTER);
+    expect(deadLetter?.data.deadLetteredAt).toBeInstanceOf(Date);
+    const alert = tx.operationalAlert.create.mock.calls.at(0)?.at(0);
+    expect(alert?.data).toMatchObject({
+      severity: 'CRITICAL',
+      type: 'PAYMENT_REFUND_DEAD_LETTER',
+      entityId: 'refund-1',
+    });
+    const outbox = tx.outboxEvent.create.mock.calls.at(0)?.at(0);
+    expect(outbox?.data.eventType).toBe('payment.refund.dead_lettered');
+  });
+});

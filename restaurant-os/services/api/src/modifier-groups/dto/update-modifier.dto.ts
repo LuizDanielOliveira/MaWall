@@ -1,8 +1,10 @@
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
   IsBoolean,
   IsInt,
   IsOptional,
   IsString,
+  Max,
   Min,
   MinLength,
 } from 'class-validator';
@@ -20,6 +22,7 @@ export class UpdateModifierDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
   priceCents?: number;
 
   @IsOptional()

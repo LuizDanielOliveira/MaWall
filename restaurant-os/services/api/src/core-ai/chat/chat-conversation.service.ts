@@ -1,0 +1,997 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
+import { AuditLogService } from '../../audit/audit.service';
+import { PrismaService } from '../../database/prisma.service';
+import { redactAiText } from '../common/ai-privacy';
+import type { ChatMessage, ChatReply } from './assistant-chat.service';
+import type { StructuredChatClaim } from './chat-claims';
+import { AI_CHAT_DEADLINE_MS } from './chat-execution.policy';
+
+const MAX_CONTEXT_MESSAGES = 10;
+const MAX_CONTEXT_CHARS = 12_000;
+const REQUEST_LEASE_MS = AI_CHAT_DEADLINE_MS;
+
+type ChatRow = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  createdByUserId: string;
+  title: string;
+  requiredPermissions: unknown;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type MessageRow = {
+  id: string;
+  conversationId: string;
+  createdByUserId: string;
+  role: string;
+  content: string;
+  source: string | null;
+  metadata: unknown;
+  requestStatus?: string | null;
+  requestLeaseToken?: string | null;
+  requestLeaseExpiresAt?: Date | null;
+  createdAt: Date;
+};
+
+type ChatPrisma = {
+  aiChatConversation: {
+    upsert(args: unknown): Promise<ChatRow>;
+    updateMany(args: unknown): Promise<{ count: number }>;
+    findFirst(args: unknown): Promise<ChatRow | null>;
+    findMany(args: unknown): Promise<ChatRow[]>;
+  };
+  aiChatMessage: {
+    create(args: unknown): Promise<MessageRow>;
+    findFirst(args: unknown): Promise<MessageRow | null>;
+    findMany(args: unknown): Promise<MessageRow[]>;
+    updateMany(args: unknown): Promise<{ count: number }>;
+  };
+  aiChatConversationShare: {
+    upsert(args: unknown): Promise<{ id: string }>;
+    updateMany(args: unknown): Promise<{ count: number }>;
+  };
+  aiDecisionLog: {
+    create(args: unknown): Promise<{ id: string }>;
+  };
+  user: {
+    findFirst(args: unknown): Promise<PermissionUserRow | null>;
+  };
+  $transaction<T>(operation: (tx: ChatPrisma) => Promise<T>): Promise<T>;
+};
+
+type PermissionUserRow = {
+  id: string;
+  roles?: Array<{
+    role?: { permissions?: Array<{ permission?: { key?: string } }> };
+  }>;
+};
+
+export type ChatConversationSummary = Readonly<{
+  id: string;
+  title: string;
+  createdByUserId: string;
+  shared: boolean;
+  createdAt: string;
+  updatedAt: string;
+  preview: string;
+}>;
+
+@Injectable()
+export class ChatConversationService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  async resolveOwnedConversation(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    conversationId?: string;
+    clientRequestId?: string;
+    question: string;
+  }): Promise<ChatRow> {
+    const db = this.db();
+    if (!input.conversationId) {
+      if (!input.clientRequestId) {
+        throw new BadRequestException('clientRequestId obrigatorio.');
+      }
+      const permissions = await this.currentPermissionKeys(input);
+      if (!permissions.has('report.view')) {
+        throw new ForbiddenException({
+          code: 'AI_CHAT_PERMISSION_FOOTPRINT_MISMATCH',
+          message: 'As permissoes atuais nao permitem criar esta conversa.',
+        });
+      }
+      return db.aiChatConversation.upsert({
+        where: {
+          tenantId_branchId_createdByUserId_initialRequestId: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            createdByUserId: input.subjectId,
+            initialRequestId: input.clientRequestId,
+          },
+        },
+        create: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          createdByUserId: input.subjectId,
+          initialRequestId: input.clientRequestId,
+          title: titleFromQuestion(input.question),
+        },
+        update: {},
+      });
+    }
+    const conversation = await db.aiChatConversation.findFirst({
+      where: {
+        id: input.conversationId,
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        createdByUserId: input.subjectId,
+      },
+    });
+    if (!conversation) {
+      throw new NotFoundException({
+        code: 'AI_CHAT_CONVERSATION_NOT_FOUND',
+        message: 'Conversa nao encontrada.',
+      });
+    }
+    await this.assertCurrentPermissions(input, conversation);
+    return conversation;
+  }
+
+  async list(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+  }): Promise<ChatConversationSummary[]> {
+    const permissions = await this.currentPermissionKeys(input).catch(
+      () => null,
+    );
+    if (!permissions) return [];
+    const db = this.db();
+    const rows = await db.aiChatConversation.findMany({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        OR: [
+          { createdByUserId: input.subjectId },
+          {
+            shares: {
+              some: { sharedWithUserId: input.subjectId, revokedAt: null },
+            },
+          },
+        ],
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: 50,
+    });
+    const readable = rows.filter((row) => hasFootprint(row, permissions));
+    const previews = await Promise.all(
+      readable.map((row) =>
+        db.aiChatMessage.findFirst({
+          where: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            conversationId: row.id,
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        }),
+      ),
+    );
+    // Final authorization fence: a role/share revocation or a future answer
+    // may have changed the footprint while previews were being fetched.
+    const finalPermissions = await this.currentPermissionKeys(input).catch(
+      () => null,
+    );
+    if (!finalPermissions || readable.length === 0) return [];
+    const finalRows = await db.aiChatConversation.findMany({
+      where: {
+        id: { in: readable.map((row) => row.id) },
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        OR: [
+          { createdByUserId: input.subjectId },
+          {
+            shares: {
+              some: { sharedWithUserId: input.subjectId, revokedAt: null },
+            },
+          },
+        ],
+      },
+    });
+    const finalById = new Map(
+      finalRows
+        .filter((row) => hasFootprint(row, finalPermissions))
+        .map((row) => [row.id, row]),
+    );
+    return readable.flatMap((row, index) => {
+      const current = finalById.get(row.id);
+      if (!current) return [];
+      return [
+        {
+          id: current.id,
+          title: current.title,
+          createdByUserId: current.createdByUserId,
+          shared: current.createdByUserId !== input.subjectId,
+          createdAt: current.createdAt.toISOString(),
+          updatedAt: current.updatedAt.toISOString(),
+          preview: previews[index]?.content.slice(0, 180) ?? '',
+        },
+      ];
+    });
+  }
+
+  async messages(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    conversationId: string;
+  }): Promise<Array<ChatMessage & { id: string; createdAt: string }>> {
+    await this.requireReadable(input);
+    const rows = await this.db().aiChatMessage.findMany({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        conversationId: input.conversationId,
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: 200,
+    });
+    await this.requireReadable(input);
+    return rows
+      .filter((row) => row.role === 'USER' || row.role === 'ASSISTANT')
+      .map((row) => ({
+        id: row.id,
+        role: row.role === 'USER' ? 'user' : 'assistant',
+        content: row.content,
+        createdAt: row.createdAt.toISOString(),
+      }));
+  }
+
+  async context(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    conversationId: string;
+  }): Promise<ChatMessage[]> {
+    const conversation = await this.resolveOwnedConversation({
+      ...input,
+      question: '',
+    });
+    const rows = await this.db().aiChatMessage.findMany({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        conversationId: conversation.id,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: MAX_CONTEXT_MESSAGES,
+    });
+    let remaining = MAX_CONTEXT_CHARS;
+    const bounded: ChatMessage[] = [];
+    for (const row of rows) {
+      if (row.role !== 'USER' && row.role !== 'ASSISTANT') continue;
+      if (remaining <= 0) break;
+      const content = redactAiText(row.content).slice(0, remaining);
+      remaining -= content.length;
+      bounded.push({
+        role: row.role === 'USER' ? 'user' : 'assistant',
+        content,
+      });
+    }
+    await this.assertCurrentPermissions(input, conversation);
+    return bounded.reverse();
+  }
+
+  async appendUserMessage(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    conversationId: string;
+    clientRequestId: string;
+    question: string;
+    deadlineAt?: Date;
+  }): Promise<{
+    message: MessageRow;
+    replay: ChatReply | null;
+    requestLeaseToken: string | null;
+  }> {
+    const db = this.db();
+    const now = new Date();
+    const requestLeaseToken = randomUUID();
+    try {
+      const message = await db.aiChatMessage.create({
+        data: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          conversationId: input.conversationId,
+          createdByUserId: input.subjectId,
+          role: 'USER',
+          content: redactAiText(input.question).slice(0, 1_000),
+          clientRequestId: input.clientRequestId,
+          requestStatus: 'CLAIMED',
+          requestLeaseToken,
+          requestLeaseExpiresAt: requestLeaseExpiry(now, input.deadlineAt),
+        },
+      });
+      await db.aiChatConversation.updateMany({
+        where: {
+          id: input.conversationId,
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          createdByUserId: input.subjectId,
+        },
+        data: { updatedAt: new Date() },
+      });
+      return { message, replay: null, requestLeaseToken };
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      const message = await db.aiChatMessage.findFirst({
+        where: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          conversationId: input.conversationId,
+          createdByUserId: input.subjectId,
+          clientRequestId: input.clientRequestId,
+          role: 'USER',
+        },
+      });
+      if (!message) throw error;
+      const reply = await db.aiChatMessage.findFirst({
+        where: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          conversationId: input.conversationId,
+          replyToMessageId: message.id,
+          role: 'ASSISTANT',
+        },
+      });
+      if (reply) {
+        return {
+          message,
+          replay: replyFromRow(reply),
+          requestLeaseToken: null,
+        };
+      }
+      const reclaimed = await db.aiChatMessage.updateMany({
+        where: {
+          id: message.id,
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          conversationId: input.conversationId,
+          role: 'USER',
+          OR: [
+            { requestStatus: 'CANCEL_REQUESTED' },
+            { requestStatus: 'ABORTED' },
+            {
+              requestStatus: 'CLAIMED',
+              requestLeaseExpiresAt: { lte: now },
+            },
+          ],
+        },
+        data: {
+          requestStatus: 'CLAIMED',
+          requestLeaseToken,
+          requestLeaseExpiresAt: requestLeaseExpiry(now, input.deadlineAt),
+        },
+      });
+      if (reclaimed.count !== 1) {
+        throw new ConflictException({
+          code: 'AI_CHAT_REQUEST_IN_PROGRESS',
+          message: 'Esta pergunta ainda esta sendo processada.',
+        });
+      }
+      return { message, replay: null, requestLeaseToken };
+    }
+  }
+
+  async appendAssistantMessage(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    conversationId: string;
+    replyToMessageId: string;
+    requestLeaseToken: string;
+    reply: ChatReply;
+    requiredPermissions: readonly string[];
+    decisionLog: {
+      questionChars: number;
+      answerChars: number;
+      source: string;
+      toolsUsed: string[];
+      refs: string[];
+      latencyMs: number;
+    };
+  }): Promise<{ message: MessageRow; reply: ChatReply; created: boolean }> {
+    const db = this.db();
+    const existing = await db.aiChatMessage.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        conversationId: input.conversationId,
+        replyToMessageId: input.replyToMessageId,
+        role: 'ASSISTANT',
+      },
+    });
+    if (existing) {
+      return {
+        message: existing,
+        reply: replyFromRow(existing),
+        created: false,
+      };
+    }
+    try {
+      return await db.$transaction(async (tx) => {
+        const conversation = await tx.aiChatConversation.findFirst({
+          where: {
+            id: input.conversationId,
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            createdByUserId: input.subjectId,
+          },
+        });
+        if (!conversation) {
+          throw new ConflictException({
+            code: 'AI_CHAT_CONVERSATION_SCOPE_LOST',
+            message: 'A conversa saiu do escopo autorizado.',
+          });
+        }
+        const currentPermissions = footprintOf(conversation);
+        if (!currentPermissions) {
+          throw new ForbiddenException({
+            code: 'AI_CHAT_PERMISSION_FOOTPRINT_MALFORMED',
+            message: 'A conversa nao possui metadados de acesso validos.',
+          });
+        }
+        const requiredPermissions = normalizePermissionFootprint([
+          ...currentPermissions,
+          ...input.requiredPermissions,
+        ]);
+        const actor = await tx.user.findFirst({
+          where: {
+            id: input.subjectId,
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            status: 'ACTIVE',
+          },
+          select: permissionUserSelect,
+        });
+        if (
+          !actor ||
+          requiredPermissions.some(
+            (permission) => !permissionKeysFromUser(actor).has(permission),
+          )
+        ) {
+          throw new ForbiddenException({
+            code: 'AI_CHAT_PERMISSION_FOOTPRINT_MISMATCH',
+            message: 'As permissoes atuais nao cobrem os dados desta resposta.',
+          });
+        }
+        const permissionsToAppend = requiredPermissions.filter(
+          (permission) => !currentPermissions.includes(permission),
+        );
+        const decision = await tx.aiDecisionLog.create({
+          data: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            decidedBy: input.subjectId,
+            decisionType: 'chat',
+            decisionData: input.decisionLog,
+          },
+          select: { id: true },
+        });
+        const reply = {
+          ...input.reply,
+          feedbackDecisionId: decision.id,
+        };
+        const message = await tx.aiChatMessage.create({
+          data: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            conversationId: input.conversationId,
+            createdByUserId: input.subjectId,
+            role: 'ASSISTANT',
+            content: reply.answer.slice(0, 8_000),
+            source: reply.source,
+            replyToMessageId: input.replyToMessageId,
+            metadata: {
+              toolsUsed: reply.toolsUsed,
+              sources: reply.sources,
+              claims: reply.claims,
+              uncertainty: reply.uncertainty,
+              feedbackDecisionId: reply.feedbackDecisionId,
+            } as unknown as Prisma.InputJsonValue,
+          },
+        });
+        const updated = await tx.aiChatConversation.updateMany({
+          where: {
+            id: input.conversationId,
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            createdByUserId: input.subjectId,
+          },
+          data: {
+            updatedAt: new Date(),
+            requiredPermissions: { push: permissionsToAppend },
+          },
+        });
+        if (updated.count !== 1) {
+          throw new ConflictException({
+            code: 'AI_CHAT_CONVERSATION_SCOPE_LOST',
+            message: 'A conversa saiu do escopo autorizado.',
+          });
+        }
+        // Commit fence LAST: if deadline/cancellation won while any external
+        // or persistence await was in flight, this CAS fails and the whole
+        // transaction (decision, answer and footprint) rolls back.
+        const claimed = await tx.aiChatMessage.updateMany({
+          where: {
+            id: input.replyToMessageId,
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            conversationId: input.conversationId,
+            createdByUserId: input.subjectId,
+            role: 'USER',
+            requestStatus: 'CLAIMED',
+            requestLeaseToken: input.requestLeaseToken,
+            requestLeaseExpiresAt: { gt: new Date() },
+          },
+          data: {
+            requestStatus: 'COMPLETED',
+            requestLeaseToken: null,
+            requestLeaseExpiresAt: null,
+          },
+        });
+        if (claimed.count !== 1) {
+          throw new ConflictException({
+            code: 'AI_CHAT_REQUEST_LEASE_LOST',
+            message: 'O processamento desta pergunta perdeu o lease.',
+          });
+        }
+        return { message, reply, created: true };
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      const message = await db.aiChatMessage.findFirst({
+        where: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          conversationId: input.conversationId,
+          replyToMessageId: input.replyToMessageId,
+          role: 'ASSISTANT',
+        },
+      });
+      if (!message) throw error;
+      return { message, reply: replyFromRow(message), created: false };
+    }
+  }
+
+  requestCancellation(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    clientRequestId: string;
+  }) {
+    return this.db().aiChatMessage.updateMany({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        createdByUserId: input.subjectId,
+        clientRequestId: input.clientRequestId,
+        role: 'USER',
+        requestStatus: 'CLAIMED',
+      },
+      data: {
+        requestStatus: 'CANCEL_REQUESTED',
+        requestLeaseToken: null,
+        requestLeaseExpiresAt: null,
+      },
+    });
+  }
+
+  abortRequest(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    clientRequestId: string;
+    requestLeaseToken: string;
+  }) {
+    return this.db().aiChatMessage.updateMany({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        createdByUserId: input.subjectId,
+        clientRequestId: input.clientRequestId,
+        role: 'USER',
+        requestStatus: 'CLAIMED',
+        requestLeaseToken: input.requestLeaseToken,
+      },
+      data: {
+        requestStatus: 'ABORTED',
+        requestLeaseToken: null,
+        requestLeaseExpiresAt: null,
+      },
+    });
+  }
+
+  async isCancellationRequested(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    clientRequestId: string;
+  }) {
+    const row = await this.db().aiChatMessage.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        createdByUserId: input.subjectId,
+        clientRequestId: input.clientRequestId,
+        role: 'USER',
+        requestStatus: 'CANCEL_REQUESTED',
+      },
+      select: { id: true },
+    });
+    return Boolean(row);
+  }
+
+  async share(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    conversationId: string;
+    targetUserId: string;
+  }) {
+    await this.resolveOwnedConversation({
+      ...input,
+      question: '',
+    });
+    if (input.targetUserId === input.subjectId) {
+      throw new ForbiddenException('Nao e necessario compartilhar consigo.');
+    }
+    return this.db().$transaction(async (tx) => {
+      const conversation = await tx.aiChatConversation.findFirst({
+        where: {
+          id: input.conversationId,
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          createdByUserId: input.subjectId,
+        },
+      });
+      if (!conversation) {
+        throw new NotFoundException('Conversa nao encontrada.');
+      }
+      const actor = await tx.user.findFirst({
+        where: {
+          id: input.subjectId,
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          status: 'ACTIVE',
+        },
+        select: permissionUserSelect,
+      });
+      if (!actor) {
+        throw new ForbiddenException('Usuario sem acesso atual a conversa.');
+      }
+      this.assertFootprint(conversation, permissionKeysFromUser(actor));
+      const target = await tx.user.findFirst({
+        where: {
+          id: input.targetUserId,
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          status: 'ACTIVE',
+        },
+        select: permissionUserSelect,
+      });
+      if (!target) {
+        throw new NotFoundException('Usuario de destino nao encontrado.');
+      }
+      this.assertFootprint(conversation, permissionKeysFromUser(target));
+      const share = await tx.aiChatConversationShare.upsert({
+        where: {
+          tenantId_conversationId_sharedWithUserId: {
+            tenantId: input.tenantId,
+            conversationId: input.conversationId,
+            sharedWithUserId: input.targetUserId,
+          },
+        },
+        create: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          conversationId: input.conversationId,
+          sharedWithUserId: input.targetUserId,
+          sharedByUserId: input.subjectId,
+        },
+        update: { revokedAt: null, sharedByUserId: input.subjectId },
+      });
+      await this.audit.createWithin(tx as never, {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        userId: input.subjectId,
+        action: 'ai.chat.conversation.shared',
+        entity: 'AiChatConversation',
+        entityId: conversation.id,
+        metadata: { targetUserId: input.targetUserId },
+      });
+      return { id: share.id, shared: true as const };
+    });
+  }
+
+  async revokeShare(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    conversationId: string;
+    targetUserId: string;
+  }) {
+    const conversation = await this.resolveOwnedConversation({
+      ...input,
+      question: '',
+    });
+    return this.db().$transaction(async (tx) => {
+      const revokedAt = new Date();
+      const revoked = await tx.aiChatConversationShare.updateMany({
+        where: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          conversationId: input.conversationId,
+          sharedWithUserId: input.targetUserId,
+          revokedAt: null,
+        },
+        data: { revokedAt },
+      });
+      if (revoked.count > 0) {
+        await this.audit.createWithin(tx as never, {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          userId: input.subjectId,
+          action: 'ai.chat.conversation.share_revoked',
+          entity: 'AiChatConversation',
+          entityId: conversation.id,
+          metadata: { targetUserId: input.targetUserId },
+        });
+      }
+      return { revoked: revoked.count > 0 };
+    });
+  }
+
+  private async requireReadable(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    conversationId: string;
+  }) {
+    const conversation = await this.db().aiChatConversation.findFirst({
+      where: {
+        id: input.conversationId,
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        OR: [
+          { createdByUserId: input.subjectId },
+          {
+            shares: {
+              some: { sharedWithUserId: input.subjectId, revokedAt: null },
+            },
+          },
+        ],
+      },
+    });
+    if (!conversation) throw new NotFoundException('Conversa nao encontrada.');
+    await this.assertCurrentPermissions(input, conversation);
+    return conversation;
+  }
+
+  private async currentPermissionKeys(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+  }): Promise<Set<string>> {
+    const user = await this.db().user.findFirst({
+      where: {
+        id: input.subjectId,
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        status: 'ACTIVE',
+      },
+      select: permissionUserSelect,
+    });
+    if (!user) {
+      throw new ForbiddenException({
+        code: 'AI_CHAT_READER_INACTIVE',
+        message: 'Usuario sem acesso atual a esta conversa.',
+      });
+    }
+    return permissionKeysFromUser(user);
+  }
+
+  private async assertCurrentPermissions(
+    input: { tenantId: string; branchId: string; subjectId: string },
+    conversation: ChatRow,
+  ) {
+    this.assertFootprint(conversation, await this.currentPermissionKeys(input));
+  }
+
+  private assertFootprint(conversation: ChatRow, permissions: Set<string>) {
+    if (!hasFootprint(conversation, permissions)) {
+      throw new ForbiddenException({
+        code: 'AI_CHAT_PERMISSION_FOOTPRINT_MISMATCH',
+        message: 'As permissoes atuais nao cobrem os dados desta conversa.',
+      });
+    }
+  }
+
+  private db(): ChatPrisma {
+    return this.prisma;
+  }
+}
+
+const permissionUserSelect = {
+  id: true,
+  roles: {
+    select: {
+      role: {
+        select: {
+          permissions: {
+            select: { permission: { select: { key: true } } },
+          },
+        },
+      },
+    },
+  },
+} as const;
+
+function permissionKeysFromUser(user: PermissionUserRow): Set<string> {
+  const keys = new Set<string>();
+  for (const link of user.roles ?? []) {
+    for (const entry of link.role?.permissions ?? []) {
+      const key = entry.permission?.key;
+      if (typeof key === 'string' && key.length > 0) keys.add(key);
+    }
+  }
+  return keys;
+}
+
+function footprintOf(conversation: ChatRow): readonly string[] | null {
+  if (!Array.isArray(conversation.requiredPermissions)) return null;
+  if (
+    conversation.requiredPermissions.length === 0 ||
+    conversation.requiredPermissions.some(
+      (permission) => typeof permission !== 'string' || !permission,
+    ) ||
+    !conversation.requiredPermissions.includes('report.view')
+  ) {
+    return null;
+  }
+  return conversation.requiredPermissions as string[];
+}
+
+function hasFootprint(conversation: ChatRow, permissions: Set<string>) {
+  const required = footprintOf(conversation);
+  return Boolean(
+    required && required.every((permission) => permissions.has(permission)),
+  );
+}
+
+function normalizePermissionFootprint(
+  permissions: readonly string[],
+): string[] {
+  return [...new Set(['report.view', ...permissions])]
+    .filter((permission) => typeof permission === 'string' && permission)
+    .sort();
+}
+
+function titleFromQuestion(question: string) {
+  return (
+    redactAiText(question).replace(/\s+/g, ' ').trim().slice(0, 80) ||
+    'Nova conversa'
+  );
+}
+
+function requestLeaseExpiry(now: Date, absoluteDeadline?: Date) {
+  return new Date(
+    Math.min(
+      now.getTime() + REQUEST_LEASE_MS,
+      absoluteDeadline?.getTime() ?? Number.POSITIVE_INFINITY,
+    ),
+  );
+}
+
+function isUniqueViolation(error: unknown) {
+  return Boolean(
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 'P2002',
+  );
+}
+
+function replyFromRow(row: MessageRow): ChatReply {
+  const metadata =
+    row.metadata &&
+    typeof row.metadata === 'object' &&
+    !Array.isArray(row.metadata)
+      ? (row.metadata as Record<string, unknown>)
+      : {};
+  return {
+    answer: row.content,
+    source: row.source === 'llm' ? 'llm' : 'deterministic',
+    toolsUsed: arrayOfStrings(metadata.toolsUsed),
+    sources: Array.isArray(metadata.sources)
+      ? metadata.sources.filter(isChatSource)
+      : [],
+    claims: Array.isArray(metadata.claims)
+      ? metadata.claims.filter(isStructuredChatClaim)
+      : [],
+    uncertainty:
+      typeof metadata.uncertainty === 'string' ? metadata.uncertainty : '',
+    feedbackDecisionId:
+      typeof metadata.feedbackDecisionId === 'string'
+        ? metadata.feedbackDecisionId
+        : null,
+  };
+}
+
+function isStructuredChatClaim(value: unknown): value is StructuredChatClaim {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const claim = value as Record<string, unknown>;
+  return (
+    typeof claim.text === 'string' &&
+    arrayOfStrings(claim.refs).length ===
+      (Array.isArray(claim.refs) ? claim.refs.length : -1) &&
+    Array.isArray(claim.figures) &&
+    claim.figures.every(isChatClaimFigure) &&
+    Array.isArray(claim.entities) &&
+    claim.entities.every(
+      (entity) =>
+        Boolean(entity) &&
+        typeof entity === 'object' &&
+        !Array.isArray(entity) &&
+        typeof (entity as Record<string, unknown>).ref === 'string' &&
+        typeof (entity as Record<string, unknown>).path === 'string' &&
+        typeof (entity as Record<string, unknown>).label === 'string',
+    )
+  );
+}
+
+function isChatClaimFigure(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const figure = value as Record<string, unknown>;
+  return (
+    typeof figure.ref === 'string' &&
+    typeof figure.path === 'string' &&
+    typeof figure.value === 'number' &&
+    Number.isFinite(figure.value) &&
+    typeof figure.display === 'string' &&
+    ['count', 'number', 'currency_minor', 'percent', 'duration'].includes(
+      String(figure.kind),
+    ) &&
+    (figure.unit === null || typeof figure.unit === 'string')
+  );
+}
+
+function arrayOfStrings(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
+
+function isChatSource(value: unknown): value is { ref: string; label: string } {
+  return Boolean(
+    value &&
+    typeof value === 'object' &&
+    'ref' in value &&
+    typeof value.ref === 'string' &&
+    'label' in value &&
+    typeof value.label === 'string',
+  );
+}

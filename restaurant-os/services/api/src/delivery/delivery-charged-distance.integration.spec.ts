@@ -3,6 +3,11 @@ import type { ConfigService } from '@nestjs/config';
 import type { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import type { RealtimeService } from '../realtime/realtime.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
 import { DeliveryService } from './delivery.service';
 
 jest.setTimeout(45_000);
@@ -27,7 +32,13 @@ const MEDIDA_NO_DESPACHO = 5_100;
 
 describe('distancia cobrada x distancia de planejamento', () => {
   let prisma: PrismaService;
-  const tenantIds = new Set<string>();
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -39,100 +50,115 @@ describe('distancia cobrada x distancia de planejamento', () => {
     ) {
       throw new Error('Disposable test database context is required');
     }
-    prisma = new PrismaService(configService(databaseUrl));
+    prisma = harness.createPrisma(configService(databaseUrl));
     await prisma.onModuleInit();
   });
 
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: 'Distancia cobrada tenant',
+        slug: `charged-distance-${randomUUID()}`,
+      },
+    });
+  });
+
   afterEach(async () => {
-    if (tenantIds.size === 0) return;
-    const tenantId = { in: [...tenantIds] };
-    await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
-    await prisma.courier.deleteMany({ where: { tenantId } });
-    await prisma.order.deleteMany({ where: { tenantId } });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
-    tenantIds.clear();
+    await tenantFixture.runInTenant(async () => {
+      await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+      await prisma.courier.deleteMany({ where: { tenantId } });
+      await prisma.order.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    });
   });
 
   afterAll(async () => {
     await prisma.onModuleDestroy();
   });
 
-  it('atribuir e despachar nao apagam o numero que sustentou a taxa', async () => {
-    const fixture = await seedPendingDelivery(prisma);
-    tenantIds.add(fixture.tenantId);
-    const delivery = buildService(prisma);
+  ti(
+    'atribuir e despachar nao apagam o numero que sustentou a taxa',
+    async () => {
+      const fixture = await seedPendingDelivery(prisma, tenantId);
+      const delivery = buildService(prisma);
 
-    await delivery.assign(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      fixture.courierId,
-      'operador-integration',
-    );
+      await delivery.assign(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        fixture.courierId,
+        'operador-integration',
+      );
 
-    const depoisDoAssign = await prisma.deliveryOrder.findFirstOrThrow({
-      where: { id: fixture.deliveryId },
-    });
-    expect(depoisDoAssign.distanceMeters).toBe(COBRADA);
-    expect(depoisDoAssign.plannedLegMeters).toBeGreaterThan(0);
-    expect(depoisDoAssign.routeSeq).toBe(1);
+      const depoisDoAssign = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: fixture.deliveryId },
+      });
+      expect(depoisDoAssign.distanceMeters).toBe(COBRADA);
+      expect(depoisDoAssign.plannedLegMeters).toBeGreaterThan(0);
+      expect(depoisDoAssign.routeSeq).toBe(1);
 
-    await delivery.dispatch(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      0,
-      'operador-integration',
-    );
+      await delivery.dispatch(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        0,
+        'operador-integration',
+      );
 
-    const depoisDoDispatch = await prisma.deliveryOrder.findFirstOrThrow({
-      where: { id: fixture.deliveryId },
-    });
-    // A prova do preco, intacta depois dos dois cliques.
-    expect(depoisDoDispatch.distanceMeters).toBe(COBRADA);
-    // E a medicao real da ida, que antes nao tinha coluna nenhuma para morar.
-    expect(depoisDoDispatch.plannedLegMeters).toBe(MEDIDA_NO_DESPACHO);
-    expect(depoisDoDispatch.etaMinutes).toBe(15);
-    expect(depoisDoDispatch.status).toBe('DISPATCHED');
-  });
+      const depoisDoDispatch = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: fixture.deliveryId },
+      });
+      // A prova do preco, intacta depois dos dois cliques.
+      expect(depoisDoDispatch.distanceMeters).toBe(COBRADA);
+      // E a medicao real da ida, que antes nao tinha coluna nenhuma para morar.
+      expect(depoisDoDispatch.plannedLegMeters).toBe(MEDIDA_NO_DESPACHO);
+      expect(depoisDoDispatch.etaMinutes).toBe(15);
+      expect(depoisDoDispatch.status).toBe('DISPATCHED');
+    },
+  );
 
-  it('o pedido que nasceu sem cotacao ganha a ida medida no despacho', async () => {
-    const fixture = await seedPendingDelivery(prisma, { distanceMeters: null });
-    tenantIds.add(fixture.tenantId);
-    const delivery = buildService(prisma);
+  ti(
+    'o pedido que nasceu sem cotacao ganha a ida medida no despacho',
+    async () => {
+      const fixture = await seedPendingDelivery(prisma, tenantId, {
+        distanceMeters: null,
+      });
+      const delivery = buildService(prisma);
 
-    await delivery.assign(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      fixture.courierId,
-    );
-    const depoisDoAssign = await prisma.deliveryOrder.findFirstOrThrow({
-      where: { id: fixture.deliveryId },
-    });
-    // O otimizador NAO preenche: a haversine dele congelaria o numero pior,
-    // e a coluna nao aceita segunda escrita.
-    expect(depoisDoAssign.distanceMeters).toBeNull();
+      await delivery.assign(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        fixture.courierId,
+      );
+      const depoisDoAssign = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: fixture.deliveryId },
+      });
+      // O otimizador NAO preenche: a haversine dele congelaria o numero pior,
+      // e a coluna nao aceita segunda escrita.
+      expect(depoisDoAssign.distanceMeters).toBeNull();
 
-    await delivery.dispatch(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-    );
-    const depoisDoDispatch = await prisma.deliveryOrder.findFirstOrThrow({
-      where: { id: fixture.deliveryId },
-    });
-    expect(depoisDoDispatch.distanceMeters).toBe(MEDIDA_NO_DESPACHO);
-  });
+      await delivery.dispatch(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+      );
+      const depoisDoDispatch = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: fixture.deliveryId },
+      });
+      expect(depoisDoDispatch.distanceMeters).toBe(MEDIDA_NO_DESPACHO);
+    },
+  );
 
   /*
    * A entrega cancelada SAI das contas da Central. Era isto que nao existia:
    * sem escritor de `CANCELLED`, a corrida do cliente que desistiu ficava em
    * `stats.pending` e em `awaitingSettlement` para sempre.
    */
-  it('a entrega cancelada some da Central e devolve o entregador', async () => {
-    const fixture = await seedPendingDelivery(prisma);
-    tenantIds.add(fixture.tenantId);
+  ti('a entrega cancelada some da Central e devolve o entregador', async () => {
+    const fixture = await seedPendingDelivery(prisma, tenantId);
     const delivery = buildService(prisma);
 
     await delivery.assign(
@@ -178,49 +204,51 @@ describe('distancia cobrada x distancia de planejamento', () => {
     expect(overview.deliveries).toHaveLength(0);
   });
 
-  it('tirar o entregador devolve a entrega para a fila de pendentes', async () => {
-    const fixture = await seedPendingDelivery(prisma);
-    tenantIds.add(fixture.tenantId);
-    const delivery = buildService(prisma);
+  ti(
+    'tirar o entregador devolve a entrega para a fila de pendentes',
+    async () => {
+      const fixture = await seedPendingDelivery(prisma, tenantId);
+      const delivery = buildService(prisma);
 
-    await delivery.assign(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      fixture.courierId,
-    );
-    await delivery.dispatch(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-    );
+      await delivery.assign(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        fixture.courierId,
+      );
+      await delivery.dispatch(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+      );
 
-    await delivery.unassign(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-    );
+      await delivery.unassign(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+      );
 
-    const solta = await prisma.deliveryOrder.findFirstOrThrow({
-      where: { id: fixture.deliveryId },
-    });
-    expect(solta.status).toBe('PENDING');
-    expect(solta.courierId).toBeNull();
-    expect(solta.dispatchedAt).toBeNull();
-    // A geometria continua: origem e destino nao mudaram.
-    expect(solta.routeGeometry).not.toBeNull();
-    expect(solta.distanceMeters).toBe(COBRADA);
+      const solta = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: fixture.deliveryId },
+      });
+      expect(solta.status).toBe('PENDING');
+      expect(solta.courierId).toBeNull();
+      expect(solta.dispatchedAt).toBeNull();
+      // A geometria continua: origem e destino nao mudaram.
+      expect(solta.routeGeometry).not.toBeNull();
+      expect(solta.distanceMeters).toBe(COBRADA);
 
-    const overview = await delivery.overview(
-      fixture.tenantId,
-      fixture.branchId,
-    );
-    expect(overview.stats.pending).toBe(1);
-    const courier = await prisma.courier.findFirstOrThrow({
-      where: { id: fixture.courierId },
-    });
-    expect(courier.status).toBe('AVAILABLE');
-  });
+      const overview = await delivery.overview(
+        fixture.tenantId,
+        fixture.branchId,
+      );
+      expect(overview.stats.pending).toBe(1);
+      const courier = await prisma.courier.findFirstOrThrow({
+        where: { id: fixture.courierId },
+      });
+      expect(courier.status).toBe('AVAILABLE');
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -256,6 +284,7 @@ function routingStub() {
 function buildService(prisma: PrismaService) {
   const audit = {
     create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
   } as unknown as AuditLogService;
   const realtime = {
     emitToBranch: jest.fn(),
@@ -275,30 +304,24 @@ function buildService(prisma: PrismaService) {
 
 async function seedPendingDelivery(
   prisma: PrismaService,
+  tenantId: string,
   options: { distanceMeters?: number | null } = {},
 ) {
-  const tenantId = randomUUID();
   const branchId = randomUUID();
   const courierId = randomUUID();
   const orderId = randomUUID();
   const deliveryId = randomUUID();
 
-  await prisma.tenant.create({
+  await prisma.branch.create({
     data: {
-      id: tenantId,
-      name: 'Distancia cobrada tenant',
-      slug: `charged-distance-${randomUUID()}`,
-      branches: {
-        create: {
-          id: branchId,
-          name: 'Principal',
-          slug: `charged-distance-branch-${randomUUID()}`,
-          // Sem coordenada da filial o despacho recusa (e o otimizador tambem):
-          // este cenario e o da loja configurada.
-          latitude: -23.55,
-          longitude: -46.63,
-        },
-      },
+      id: branchId,
+      tenantId,
+      name: 'Principal',
+      slug: `charged-distance-branch-${randomUUID()}`,
+      // Sem coordenada da filial o despacho recusa (e o otimizador tambem):
+      // este cenario e o da loja configurada.
+      latitude: -23.55,
+      longitude: -46.63,
     },
   });
   await prisma.courier.create({
