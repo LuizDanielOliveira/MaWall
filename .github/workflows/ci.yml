@@ -174,6 +174,18 @@ jobs:
       - name: Validate operations contract
         run: pnpm check:operations-contract
 
+      - name: Validate active production observability contract
+        run: pnpm check:production-observability
+
+      - name: Prove backup and restore contracts
+        run: pnpm test:db-backup
+
+      - name: Prove synthetic monitor contract
+        run: pnpm test:synthetic-monitor
+
+      - name: Prove external watchdog contract
+        run: pnpm test:external-watchdog
+
       # RECUPERACAO. Duas catracas puras, sem banco e sem dump — e por isso elas
       # cabem aqui enquanto o drill de restore em si (que exige PostgreSQL e um
       # dump real) continua sendo um procedimento local documentado em
@@ -262,8 +274,13 @@ jobs:
           echo "FIREFOX_BIN=$binary" >> "$GITHUB_ENV"
           "$binary" --version
 
-      - name: Enforce frontend bundle, security and accessibility budgets
-        run: pnpm check:web:quality
+      # The two 178-case Chromium matrices run in independent fail-closed
+      # shards below. Keeping them here as well would duplicate 356 cases and
+      # would make the old single process the timeout authority again.
+      - name: Enforce non-sharded frontend quality gates
+        run: >-
+          node ./scripts/check-web-quality.mjs
+          --only=bundle,security,secrets,release-identity,a11y,design,tokens,i18n,integration-budget,journey,firefox
 
       # INFORMATIVO POR DESENHO — nunca reprova o CI.
       #
@@ -417,3 +434,137 @@ jobs:
 
       - name: Kafka inbox integration tests in disposable schema
         run: pnpm --filter api test:kafka-inbox:integration
+
+  browser-quality-build:
+    name: Build exact web candidate for Chromium shards
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: restaurant-os
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.9.0
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.1
+          cache: pnpm
+          cache-dependency-path: restaurant-os/pnpm-lock.yaml
+
+      - name: Install immutable dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the web candidate once
+        run: pnpm --filter @restaurant-os/web build
+
+      - name: Publish the exact dist consumed by every shard
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-browser-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          path: restaurant-os/apps/web/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  browser-quality-shard:
+    name: Chromium ${{ matrix.theme }} shard ${{ matrix.shard }}/4
+    needs: browser-quality-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        theme: [light, dark]
+        shard: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: restaurant-os
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.1
+
+      - name: Download the exact web dist
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: web-browser-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          path: restaurant-os/apps/web/dist
+
+      - name: Run deterministic browser-quality shard
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: >-
+          node ./scripts/check-web-browser-quality.mjs
+          --theme=${{ matrix.theme }}
+          --shard=${{ matrix.shard }}/4
+          --evidence-dir=browser-quality-evidence
+          --run-id=${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          --progress
+
+      - name: Publish atomic case and shard evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-browser-quality-evidence-${{ matrix.theme }}-${{ matrix.shard }}
+          path: restaurant-os/browser-quality-evidence
+          if-no-files-found: warn
+          retention-days: 7
+
+  browser-quality-aggregate:
+    name: Aggregate exact 356-case Chromium evidence
+    if: ${{ always() }}
+    needs: [browser-quality-build, browser-quality-shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: restaurant-os
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.1
+
+      - name: Download the exact web dist
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: web-browser-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          path: restaurant-os/apps/web/dist
+
+      - name: Download all shard evidence without overwriting identities
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: web-browser-quality-evidence-*
+          path: restaurant-os/browser-quality-evidence
+          merge-multiple: true
+
+      - name: Validate and publish the final two-theme evidence atomically
+        run: >-
+          node ./scripts/aggregate-web-browser-quality-evidence.mjs
+          --evidence-dir=browser-quality-evidence
+          --run-id=${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          --expected-source-sha=${{ github.sha }}
+          --progress
+
+      - name: Retain aggregate and rejection diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-browser-quality-final-${{ github.run_id }}-${{ github.run_attempt }}
+          path: restaurant-os/browser-quality-evidence
+          if-no-files-found: error
+          retention-days: 14
