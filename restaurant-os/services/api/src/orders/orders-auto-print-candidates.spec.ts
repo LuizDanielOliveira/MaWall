@@ -140,7 +140,12 @@ describe('OrdersController auto-print cursor contract', () => {
       limit: 1,
     });
     const cursor = first.nextCursor!;
-    const tampered = `${cursor.slice(0, -1)}${cursor.endsWith('x') ? 'y' : 'x'}`;
+    // Adulterar o ULTIMO caractere e loteria: em base64url sem padding os
+    // bits excedentes do fim sao descartados na decodificacao, e a troca pode
+    // produzir os MESMOS bytes (assinatura segue valida). Um caractere do
+    // meio sempre altera os bytes decodificados.
+    const at = 10;
+    const tampered = `${cursor.slice(0, at)}${cursor[at] === 'x' ? 'y' : 'x'}${cursor.slice(at + 1)}`;
 
     await expect(
       controller.autoPrintCandidates(user(), {
