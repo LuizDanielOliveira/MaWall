@@ -116,6 +116,20 @@ const enUS: TranslationResource = {
     section: "Area",
     retry: "Try again",
   },
+  /** Per-section 403 screen (SectionAccessDenied). One message per reason. */
+  sectionAccess: {
+    permission: {
+      body: "You don't have permission to access this area.",
+    },
+    capability: {
+      title: "Feature not enabled",
+      body: "This module is turned off in this environment. It is not a permission issue with your user.",
+    },
+    profile: {
+      title: "Outside your operating view",
+      body: "This area is not part of your current operating view. It is not a permission issue with your user.",
+    },
+  },
   supportSession: {
     bannerLabel: "Read-only support session",
     readOnlyTitle: "Support access is active",
@@ -5606,6 +5620,7 @@ const enUS: TranslationResource = {
       noticeEta_one: "It should arrive in about {{count}} minute.",
       noticeEta_other: "It should arrive in about {{count}} minutes.",
       mapDegraded: "Simplified map: the map service did not respond.",
+      mapRetry: "Try full map",
       reachToggle: "Real reach",
       reachToggleTitle:
         "Area reachable in 10, 20 and 30 minutes driving the real streets, with traffic",

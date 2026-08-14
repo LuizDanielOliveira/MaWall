@@ -382,9 +382,12 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
     const mapKindRef = useRef(mapKind);
     const activeStyleRef = useRef(MAP_KIND_STYLE[mapKind]);
     const lastReachSignature = useRef("");
-    // F13(a): a desistencia e IRREVERSIVEL na vida da tela. Se o pai pudesse
-    // voltar para o Mapbox a cada refetch, uma CDN intermitente ficaria
-    // trocando o motor debaixo do dedo do operador no meio do despacho.
+    // F13(a): a desistencia derruba o motor por toda a vida desta montagem —
+    // a volta ao Mapbox e por ACAO EXPLICITA do operador (o pai ganha um botao
+    // de retry em outra frente), nunca por refetch: uma CDN intermitente nao
+    // pode ficar trocando o motor debaixo do dedo do operador no meio do
+    // despacho. E os prazos que levam ate aqui nao correm as escuras — aba
+    // oculta ou host 0x0 pausam o relogio (ver arm() no effect do Map).
     const failedRef = useRef(false);
     const onFailRef = useRef(onFail);
     useEffect(() => { clockOffsetRef.current = clockOffsetMs; }, [clockOffsetMs]);
@@ -406,17 +409,28 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
     // Carrega o script/CSS do CDN uma unica vez (Promise cacheada no loader).
     useEffect(() => {
       let disposed = false;
+      // F13(a): a fase do script tambem tem prazo. Num proxy que aceita a
+      // conexao e nunca responde, o <script> fica pendurado por minutos sem
+      // disparar onerror — 10 s sem resolver nem rejeitar e desistencia (o
+      // loader limpa o cache na rejeicao; a volta e por acao explicita do
+      // operador, via retry do pai).
+      const scriptDeadline = window.setTimeout(() => {
+        if (!disposed) giveUp();
+      }, 10_000);
       loadMapboxGl(token).then(
         (loaded) => {
-          if (disposed) return;
+          window.clearTimeout(scriptDeadline);
+          if (disposed || failedRef.current) return;
           setGl(loaded);
         },
         () => {
+          window.clearTimeout(scriptDeadline);
           if (!disposed) giveUp();
         },
       );
       return () => {
         disposed = true;
+        window.clearTimeout(scriptDeadline);
       };
     }, [token, giveUp]);
 
@@ -458,28 +472,68 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
        * Bloqueio corporativo de `api.mapbox.com`, proxy da loja e token publico
        * recusado (403) produzem o mesmo quadro: `mapbox-gl.js` na memoria, Map
        * criado, e nenhum `style.load` — tela cinza no meio do despacho. Duas
-       * redes de seguranca, ambas com prazo: um erro antes do estilo encurta a
-       * espera para 1,5 s (erro nessa fase quase nunca e tile faltando), e um
-       * teto de 8 s cobre o caso em que a requisicao do estilo nem responde.
+       * redes de seguranca, ambas com prazo: um erro do DOCUMENTO do estilo (ou
+       * de um import dele) encurta a espera para 1,5 s, e um teto de 8 s cobre
+       * o caso em que a requisicao do estilo nem responde.
+       *
+       * Nenhum prazo corre as escuras: aba oculta (visibilityState) ou canvas
+       * 0x0 (painel oculto com documento 'visible' — gotcha real do projeto)
+       * limpam o timer pendente, e a volta a luz re-arma o prazo VIGENTE por
+       * inteiro — o navegador pausa rede/render em background e um timer que
+       * corre nessas condicoes condenaria o motor sem culpa. O holder mutavel
+       * existe para o cleanup limpar o timer ATUAL: um `const` capturado por
+       * closure apontaria para o id antigo apos um re-arme.
        */
       const styleLoaded = { done: false };
-      let errorGrace = 0;
-      const watchdog = window.setTimeout(() => {
-        if (!styleLoaded.done) giveUp();
-      }, 8_000);
-      created.on("error", () => {
-        if (styleLoaded.done || errorGrace) return;
-        errorGrace = window.setTimeout(() => {
+      // Prazo vigente: id do timer armado + duracao a re-armar (8s = teto;
+      // 1,5s = grace apos erro classificado do estilo).
+      const deadline = { id: 0, ms: 8_000 };
+      // A grace arma UMA vez — um temporal de erros nao re-estica o prazo.
+      const graceArmed = { value: false };
+      // Area do canvas (o ResizeObserver abaixo mantem): 0x0 conta como oculto.
+      const canvasHasArea = { value: canvas.clientWidth > 0 && canvas.clientHeight > 0 };
+      const arm = (ms: number) => {
+        window.clearTimeout(deadline.id);
+        deadline.id = 0;
+        deadline.ms = ms;
+        if (styleLoaded.done || failedRef.current) return;
+        if (document.visibilityState !== "visible" || !canvasHasArea.value) return;
+        deadline.id = window.setTimeout(() => {
           if (!styleLoaded.done) giveUp();
-        }, 1_500);
+        }, ms);
+      };
+      // Rearbitra apos mudanca de visibilidade (aba OU area do canvas): oculto
+      // limpa o timer; visivel re-arma o prazo vigente CHEIO. Auto-neutraliza
+      // quando o estilo carregou (ou o motor ja desistiu).
+      const refreshDeadline = () => {
+        if (styleLoaded.done || failedRef.current) {
+          window.clearTimeout(deadline.id);
+          deadline.id = 0;
+          return;
+        }
+        arm(deadline.ms);
+      };
+      document.addEventListener("visibilitychange", refreshDeadline);
+      arm(8_000);
+      created.on("error", (event) => {
+        if (styleLoaded.done || graceArmed.value) return;
+        // Classificacao: so a falha do documento do ESTILO (ou de um import
+        // dele) justifica encurtar a espera — com qualquer status, ou sem
+        // status (o AJAXError do mapbox-gl carrega a url do recurso). Sprite,
+        // glyph e tile falhando nao provam nada sobre o estilo: esses casos
+        // ficam para o teto de 8 s.
+        const err = (event as { error?: { url?: unknown } } | undefined)?.error;
+        const url = typeof err?.url === "string" ? err.url : "";
+        if (!url.includes("/styles/v1/")) return;
+        graceArmed.value = true;
+        arm(1_500);
       });
       // style.load dispara a CADA setStyle (troca de tipo de mapa): sources e
       // layers proprios morrem com o estilo antigo — purga os registros para o
       // reconcile reconstruir tudo, e reaplica a config do tipo atual.
       created.on("style.load", () => {
         styleLoaded.done = true;
-        window.clearTimeout(watchdog);
-        window.clearTimeout(errorGrace);
+        window.clearTimeout(deadline.id);
         applyMapKindConfig(created, mapKindRef.current);
         for (const [, entry] of mountedVehicles) removeVehicleEntry(created, entry);
         mountedVehicles.clear();
@@ -498,12 +552,27 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
        * O ResizeObserver dispara tambem na primeira observacao, entao ele ja
        * corrige o tamanho inicial errado sem precisar de um resize manual.
        */
-      const resizeObserver = new ResizeObserver(() => created.resize());
+      // O contrato de fluidez pina a forma `new ResizeObserver(() => X.resize())`;
+      // este proxy preserva a forma e aproveita o MESMO observador para manter
+      // o estado de area do canvas — 0x0 e "oculto" para o arm() acima.
+      const watchedCanvas = {
+        resize() {
+          created.resize();
+          const hasArea = canvas.clientWidth > 0 && canvas.clientHeight > 0;
+          if (hasArea !== canvasHasArea.value) {
+            canvasHasArea.value = hasArea;
+            refreshDeadline();
+          }
+        },
+      };
+      const resizeObserver = new ResizeObserver(() => watchedCanvas.resize());
       resizeObserver.observe(canvas);
       setMap(created);
       return () => {
-        window.clearTimeout(watchdog);
-        window.clearTimeout(errorGrace);
+        // Holder mutavel: limpa o timer VIGENTE (nao o id de quando o effect
+        // rodou) e desregistra o arbitro de visibilidade.
+        window.clearTimeout(deadline.id);
+        document.removeEventListener("visibilitychange", refreshDeadline);
         resizeObserver.disconnect();
         setMap(null);
         setStyleReady(false);

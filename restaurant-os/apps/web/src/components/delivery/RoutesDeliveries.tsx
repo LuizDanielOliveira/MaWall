@@ -249,7 +249,9 @@ export function RoutesDeliveries({
   /** F13(b): a camada de alcance real e OPT-IN — nao gasta cota sem pedido. */
   const [showReach, setShowReach] = useState(false);
   /**
-   * F13(a): o motor Mapbox desistiu nesta sessao. Uma via so — ver `onFail`.
+   * F13(a): o motor Mapbox desistiu nesta sessao. A ida e automatica (ver
+   * `onFail`); a volta so acontece por acao explicita do operador, no botao do
+   * selo degradado — nunca por refetch.
    */
   const [mapboxFailed, setMapboxFailed] = useState(false);
   // Tipo de mapa funcional (operacional/foco/satelite), lembrado por operador.
@@ -331,7 +333,14 @@ export function RoutesDeliveries({
   // Motor preferido: Mapbox GL v3 quando o backend expoe o token publico; sem
   // token — OU quando o motor Mapbox desistiu (F13a) — o Leaflet abaixo
   // permanece intacto como fallback permanente.
-  const mapboxToken = data?.mapboxToken ?? null;
+  // Latch do token: "ultimo nao-nulo vence". Um refetch que volte SEM o token
+  // (backend reiniciando, resposta parcial) nao pode rebaixar o motor em
+  // silencio no meio do turno; ja um token ROTACIONADO chega nao-nulo e faz o
+  // hot-swap normalmente.
+  const serverMapboxToken = data?.mapboxToken ?? null;
+  const mapboxTokenLatch = useRef<string | null>(null);
+  if (serverMapboxToken) mapboxTokenLatch.current = serverMapboxToken;
+  const mapboxToken = mapboxTokenLatch.current;
   const usingMapbox = Boolean(mapboxToken) && !mapboxFailed;
   const onMapboxFail = useCallback(() => setMapboxFailed(true), []);
 
@@ -1233,11 +1242,19 @@ export function RoutesDeliveries({
           <div ref={mapRef} className="rd-map" />
         )}
         {/* F13(a): degradado com SELO, nunca em silencio. O operador precisa
-            saber que esta vendo o mapa simples antes de decidir por ele. */}
+            saber que esta vendo o mapa simples antes de decidir por ele — e a
+            volta ao motor completo e este botao, nunca um refetch por baixo. */}
         {mapboxFailed && (
           <p className="rd-map-degraded" role="status">
             <TriangleAlert size={13} aria-hidden="true" />{" "}
-            {t("delivery.routes.mapDegraded")}
+            {t("delivery.routes.mapDegraded")}{" "}
+            <button
+              type="button"
+              className="rd-map-retry"
+              onClick={() => setMapboxFailed(false)}
+            >
+              {t("delivery.routes.mapRetry")}
+            </button>
           </p>
         )}
         <div

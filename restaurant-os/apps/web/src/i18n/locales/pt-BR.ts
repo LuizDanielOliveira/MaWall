@@ -114,6 +114,25 @@ const ptBR = {
     section: "Área",
     retry: "Tentar novamente",
   },
+  /**
+   * Tela 403 por seção (SectionAccessDenied). Uma mensagem por razão da
+   * decisão: "permission" reaproveita o título comum "Acesso restrito" e só
+   * tem corpo próprio; "capability" e "profile" dizem explicitamente que NÃO
+   * é falta de permissão do usuário, porque não é.
+   */
+  sectionAccess: {
+    permission: {
+      body: "Você não tem permissão para acessar esta área.",
+    },
+    capability: {
+      title: "Recurso não habilitado",
+      body: "Este módulo está desativado neste ambiente. Não é falta de permissão do seu usuário.",
+    },
+    profile: {
+      title: "Fora da sua visão de operação",
+      body: "Esta área não faz parte da sua visão de operação atual. Não é falta de permissão do seu usuário.",
+    },
+  },
   supportSession: {
     bannerLabel: "Sessão de leitura de suporte",
     readOnlyTitle: "Leitura de suporte ativa",
@@ -5650,6 +5669,7 @@ const ptBR = {
       noticeEta_one: "Chega em cerca de {{count}} minuto.",
       noticeEta_other: "Chega em cerca de {{count}} minutos.",
       mapDegraded: "Mapa simplificado: o serviço de mapas não respondeu.",
+      mapRetry: "Tentar mapa completo",
       reachToggle: "Alcance real",
       reachToggleTitle:
         "Área alcançável em 10, 20 e 30 minutos dirigindo pelas ruas, com trânsito",

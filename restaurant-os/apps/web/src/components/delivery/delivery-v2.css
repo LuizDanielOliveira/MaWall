@@ -1406,6 +1406,25 @@
   inset-inline-start: 0.8rem;
 }
 
+/* F13(a) — a volta do motor completo mora DENTRO do selo: refetch nao religa o
+   Mapbox sozinho (ver o latch do token no componente); quem tenta de novo e o
+   operador. Botao pequeno de proposito — e um convite ao lado do aviso, nao a
+   acao primaria da tela. */
+.rd-map-degraded .rd-map-retry {
+  margin-inline-start: 0.35rem;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--ros-warning-strong);
+  border-radius: 0.5rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-warning-strong);
+  font: inherit;
+  cursor: pointer;
+}
+
+.rd-map-degraded .rd-map-retry:hover {
+  background: color-mix(in srgb, var(--ros-warning-strong) 12%, transparent);
+}
+
 .rd-legend-reach {
   inline-size: 0.45rem;
   block-size: 0.45rem;
