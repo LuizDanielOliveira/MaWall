@@ -84,6 +84,24 @@ export class RedisRealtimeEffectPublisher
   }
 
   /**
+   * Espera limitada pelo estado 'ready'. O connect() do ioredis pode resolver
+   * antes do ready-check do servidor e o Redis costuma piscar no boot;
+   * consumidores que dependem deste publisher aguardam aqui em vez de correr
+   * contra o lifecycle. Sem client algum (publisher desabilitado ou destruido)
+   * falha imediatamente — fail-closed, sem espera inutil.
+   */
+  async whenReady(timeoutMs: number): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      if (this.isReady()) return;
+      if (!this.client || Date.now() >= deadline) {
+        throw new Error('Realtime Redis effect publisher is not ready.');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+
+  /**
    * Publica apenas uma dica de invalidacao sanitizada. O payload de dominio
    * nunca atravessa este caminho; o browser refaz a leitura autorizada via API.
    */

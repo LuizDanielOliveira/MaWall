@@ -133,11 +133,21 @@ export class InboxService {
           // O INSERT valida tenant/filial/unique antes de qualquer handler. O
           // efeito continua obrigado a usar somente este TransactionClient.
           const handlerResult = await handler(tx, delivery.event);
+          // Um relogio so decide a ordem dos carimbos: o do PostgreSQL. Sob
+          // driver adapter (Prisma 7 + adapter-pg), o @default(now()) de
+          // receivedAt e preenchido NO CLIENTE — o INSERT do receipt carrega o
+          // relogio do container do worker — enquanto esta conclusao roda com
+          // o relogio do banco. Bastava o app adiantar milissegundos sobre o
+          // Postgres para clock_timestamp() ficar atras de receivedAt e TODA
+          // conclusao morrer com 23514 (InboxMessage_processing_timestamps):
+          // foi o crash-loop de producao em orders.v1 p1 offset 127. GREATEST
+          // mantem o banco como autoridade e garante processedAt >= receivedAt
+          // por construcao, inclusive sob skew persistente ou passo de NTP.
           const [completion] = await tx.$queryRaw<
             Array<{ processedAt: Date }>
           >(Prisma.sql`
             UPDATE "InboxMessage"
-            SET "processedAt" = clock_timestamp()
+            SET "processedAt" = GREATEST("receivedAt", clock_timestamp())
             WHERE "id" = ${receipt.id}
               AND "tenantId" = ${delivery.event.tenantId}
             RETURNING "processedAt"

@@ -11,6 +11,7 @@ import {
   Kafka,
   logLevel,
   type Consumer,
+  type EachMessagePayload,
   type KafkaMessage,
   type Producer,
   type SASLOptions,
@@ -66,6 +67,8 @@ export class KafkaInboxConsumerService
   private lastCommittedAt: string | null = null;
   private lastQuarantinedAt: string | null = null;
   private lastErrorAt: string | null = null;
+  /** Falhas consecutivas por topico:particao, para o backoff do park. */
+  private readonly parkStreaks = new Map<string, number>();
 
   constructor(
     private readonly config: ConfigService,
@@ -83,7 +86,17 @@ export class KafkaInboxConsumerService
     if (brokers.length === 0) {
       throw new Error('KAFKA_CONSUMER_ENABLED=true exige KAFKA_BROKERS.');
     }
-    if (!this.realtime.isReady()) {
+    // O publisher conecta em onModuleInit e este hook roda depois, mas o
+    // 'ready' do ioredis pode chegar instantes apos o connect() e o Redis
+    // costuma piscar exatamente no boot. Comecar a consumir antes do publisher
+    // pronto transformava cada efeito realtime em excecao dentro do
+    // eachMessage (billing.v1 p2 offset 46). Espera limitada e fail-closed:
+    // sem publisher dentro do prazo, o boot falha como antes.
+    try {
+      await this.realtime.whenReady(
+        this.number('KAFKA_CONSUMER_REALTIME_READY_TIMEOUT_MS', 10_000),
+      );
+    } catch {
       throw new Error('Kafka consumer requires the realtime Redis publisher.');
     }
 
@@ -182,24 +195,7 @@ export class KafkaInboxConsumerService
           'KAFKA_CONSUMER_PARTITIONS_CONCURRENTLY',
           1,
         ),
-        eachMessage: async (delivery) => {
-          try {
-            await this.consume(
-              delivery.topic,
-              delivery.partition,
-              delivery.message,
-              () => delivery.heartbeat(),
-            );
-          } catch (error) {
-            // KafkaJS reinicia internamente o runner quando eachMessage falha e
-            // pode manter a Promise de consumer.run pendente. Reiniciar o
-            // processo aqui impede um loop ruidoso e preserva o offset para a
-            // restart policy repetir a entrega depois que a dependencia voltar.
-            this.state = 'down';
-            this.scheduleFatalRestart();
-            throw error;
-          }
-        },
+        eachMessage: (delivery) => this.deliver(delivery),
       })
       .catch((error: unknown) => {
         this.state = 'down';
@@ -240,6 +236,106 @@ export class KafkaInboxConsumerService
       lastQuarantinedAt: this.lastQuarantinedAt,
       lastErrorAt: this.lastErrorAt,
     };
+  }
+
+  /**
+   * JOB-01: nenhuma excecao pode escapar do eachMessage. Antes deste guard, a
+   * falha derrubava o runner do KafkaJS, o processo saia com status 1 e a
+   * restart policy reentregava o MESMO offset — com uma causa deterministica
+   * (o 23514 de orders.v1 p1 offset 127) isso virou crash-loop ate CRASHED no
+   * deployment ade5742. O contrato fail-closed nao muda: a falha NAO avanca o
+   * offset; a particao volta (seek) para a mesma posicao e espera com backoff
+   * ate a dependencia sarar, com o processo vivo para as demais particoes,
+   * para o healthcheck e para um shutdown limpo.
+   */
+  private async deliver(delivery: EachMessagePayload): Promise<void> {
+    const parkKey = `${delivery.topic}:${delivery.partition}`;
+    try {
+      await this.consume(
+        delivery.topic,
+        delivery.partition,
+        delivery.message,
+        () => delivery.heartbeat(),
+      );
+      this.parkStreaks.delete(parkKey);
+    } catch {
+      // O consume ja registrou kafka_inbox_delivery_failed com tipo/codigo.
+      await this.parkDelivery(delivery);
+    }
+  }
+
+  private async parkDelivery(delivery: EachMessagePayload): Promise<void> {
+    const parkKey = `${delivery.topic}:${delivery.partition}`;
+    const streak = (this.parkStreaks.get(parkKey) ?? 0) + 1;
+    this.parkStreaks.set(parkKey, streak);
+    const initialMs = this.number(
+      'KAFKA_CONSUMER_PARK_BACKOFF_INITIAL_MS',
+      1_000,
+    );
+    const maximumMs = this.number('KAFKA_CONSUMER_PARK_BACKOFF_MAX_MS', 30_000);
+    const backoffMs = Math.min(
+      initialMs * 2 ** Math.min(streak - 1, 16),
+      maximumMs,
+    );
+    this.logger.warn(
+      JSON.stringify({
+        event: 'kafka_inbox_delivery_parked',
+        sourceTopic: delivery.topic,
+        sourcePartition: delivery.partition,
+        sourceOffset: delivery.message.offset,
+        consecutiveFailures: streak,
+        backoffMs,
+      }),
+    );
+    await this.sleepKeepingSessionAlive(backoffMs, () => delivery.heartbeat());
+    const consumer = this.consumer;
+    // Shutdown em andamento: o offset parked nunca foi commitado, entao o
+    // proximo boot retoma exatamente nesta posicao.
+    if (!consumer) return;
+    try {
+      consumer.seek({
+        topic: delivery.topic,
+        partition: delivery.partition,
+        offset: delivery.message.offset,
+      });
+    } catch (seekError) {
+      // Sem o seek o runner processaria offsets posteriores da particao sem
+      // este resolvido. Restart controlado (comportamento antigo) e preferivel
+      // a furar a ordem fail-closed; na pratica seek() so falha com o consumer
+      // ja parado, e ai o restart e inofensivo.
+      this.logError('kafka_inbox_park_seek_failed', seekError);
+      this.state = 'down';
+      this.scheduleFatalRestart();
+    }
+  }
+
+  /** Segura o eachMessage aberto sem deixar a sessao do grupo expirar. */
+  private async sleepKeepingSessionAlive(
+    durationMs: number,
+    heartbeat: () => Promise<void>,
+  ): Promise<void> {
+    const intervalMs = Math.max(
+      50,
+      Math.min(
+        this.number('KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS', 3_000),
+        durationMs,
+      ),
+    );
+    const deadline = Date.now() + durationMs;
+    for (;;) {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0 || !this.consumer) return;
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(intervalMs, remainingMs)),
+      );
+      try {
+        await heartbeat();
+      } catch {
+        // Rebalance ou desconexao encerram o backoff mais cedo; o runner e o
+        // coordinator decidem o destino da particao.
+        return;
+      }
+    }
   }
 
   private async consume(
@@ -361,10 +457,9 @@ export class KafkaInboxConsumerService
             return;
           }
 
-          // A receipt e o handler sao confirmados na mesma transacao PostgreSQL.
-          // O realtime acontece depois do commit. Se Redis falhar, o offset nao e
-          // confirmado; a redelivery encontra Inbox=duplicate e tenta Redis outra
-          // vez, fechando a janela commit-do-DB -> crash-do-processo.
+          // A receipt e o handler sao confirmados na mesma transacao
+          // PostgreSQL; o hint realtime acontece depois do commit e e
+          // best-effort (veja o publish adiante).
           try {
             await this.inbox.process(
               { consumer: groupId, topic, partitionKey, event },
@@ -478,7 +573,18 @@ export class KafkaInboxConsumerService
               attemptKey,
             );
           }
-          await this.realtime.publishIntegrationInvalidation(event);
+          // Efeito realtime best-effort DEPOIS do commit duravel da Inbox: o
+          // front ressincroniza (resync) ao reconectar, entao um hint perdido
+          // nao corrompe estado. Ja uma excecao aqui mataria o eachMessage —
+          // e, antes do guard do deliver, o processo inteiro: foi o crash de
+          // billing.v1 p2 offset 46, com o publisher Redis ainda alcancando o
+          // 'ready' logo apos o boot e desconectado durante o SIGTERM.
+          // Degrada com evento estruturado e confirma o offset mesmo assim.
+          try {
+            await this.realtime.publishIntegrationInvalidation(event);
+          } catch (realtimeError) {
+            this.logError('kafka_realtime_effect_degraded', realtimeError);
+          }
           await this.commit(consumer, topic, partition, message.offset);
           this.lastCommittedAt = new Date().toISOString();
           await Promise.all([heartbeat(), this.writeHeartbeat()]);
@@ -604,10 +710,17 @@ export class KafkaInboxConsumerService
     if (!this.groupId) return;
     const ttlMs = this.number('KAFKA_CONSUMER_HEARTBEAT_TTL_MS', 15_000);
     const prefix = this.raw('BACKGROUND_JOBS_QUEUE_PREFIX', 'restaurant-os');
-    await this.realtime.writeHeartbeat(
-      `${prefix}:ops:kafka-consumer-v1:${this.groupId}`,
-      ttlMs,
-    );
+    try {
+      await this.realtime.writeHeartbeat(
+        `${prefix}:ops:kafka-consumer-v1:${this.groupId}`,
+        ttlMs,
+      );
+    } catch (error) {
+      // Heartbeat operacional e best-effort: a chave expira sozinha por TTL e
+      // a ausencia dela ja e o sinal de degradacao para o ops. Um blip do
+      // Redis nao pode competir com o consumo nem derrubar o worker.
+      this.logError('kafka_consumer_heartbeat_degraded', error);
+    }
   }
 
   private enabled(): boolean {

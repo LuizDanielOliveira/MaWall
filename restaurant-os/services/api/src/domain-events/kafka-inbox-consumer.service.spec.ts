@@ -155,6 +155,7 @@ describe('KafkaInboxConsumer Inbox error classification', () => {
 describe('KafkaInboxConsumer poison-pill handling', () => {
   function fixture(unknownFailureLimit = 3) {
     const commitOffsets = jest.fn().mockResolvedValue(undefined);
+    const seek = jest.fn();
     const send = jest.fn().mockResolvedValue([]);
     const inbox = {
       process: jest.fn().mockResolvedValue({ outcome: 'processed' }),
@@ -185,11 +186,15 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
       writeHeartbeat: jest.fn().mockResolvedValue(undefined),
     };
     const config = {
-      get: jest.fn((key: string) =>
-        key === 'KAFKA_CONSUMER_UNKNOWN_FAILURE_LIMIT'
-          ? unknownFailureLimit
-          : undefined,
-      ),
+      get: jest.fn((key: string) => {
+        if (key === 'KAFKA_CONSUMER_UNKNOWN_FAILURE_LIMIT') {
+          return unknownFailureLimit;
+        }
+        // Backoff minimo para o park nao segurar a suite.
+        if (key === 'KAFKA_CONSUMER_PARK_BACKOFF_INITIAL_MS') return 1;
+        if (key === 'KAFKA_CONSUMER_PARK_BACKOFF_MAX_MS') return 2;
+        return undefined;
+      }),
     };
     const tenantContext = new TenantContextService();
     const runWithTenantScope = jest.spyOn(tenantContext, 'runWithTenantScope');
@@ -200,8 +205,14 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
       realtime as never,
       tenantContext,
     );
+    const fatalRestart = jest
+      .spyOn(
+        service as unknown as { scheduleFatalRestart(): void },
+        'scheduleFatalRestart' as never,
+      )
+      .mockImplementation((() => undefined) as never);
     const internals = service as unknown as {
-      consumer: { commitOffsets: typeof commitOffsets };
+      consumer: { commitOffsets: typeof commitOffsets; seek: typeof seek };
       deadLetterProducer: { send: typeof send };
       groupId: string;
       dlqTopic: string;
@@ -211,14 +222,21 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
         message: Record<string, unknown>,
         heartbeat: () => Promise<void>,
       ): Promise<void>;
+      deliver(delivery: {
+        topic: string;
+        partition: number;
+        message: Record<string, unknown>;
+        heartbeat: () => Promise<void>;
+      }): Promise<void>;
     };
-    internals.consumer = { commitOffsets };
+    internals.consumer = { commitOffsets, seek };
     internals.deadLetterProducer = { send };
     internals.groupId = 'restaurant-os.realtime-v1';
     internals.dlqTopic = 'restaurant.consumer.dlq.v1';
     return {
       internals,
       commitOffsets,
+      seek,
       send,
       inbox,
       attempts,
@@ -226,6 +244,7 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
       realtime,
       runWithTenantScope,
       tenantContext,
+      fatalRestart,
     };
   }
 
@@ -622,24 +641,15 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
     );
   });
 
-  it('falha Redis nao toca contador/DLQ/commit e redelivery tenta Redis outra vez', async () => {
+  it('falha Redis degrada o efeito realtime e commita sem reter o offset', async () => {
+    // O hint realtime e best-effort: a Inbox ja confirmou o efeito duravel e
+    // o front ressincroniza via resync ao reconectar. Redis instavel (boot ou
+    // SIGTERM) nao pode matar o eachMessage nem paralisar a particao.
     const { internals, commitOffsets, send, inbox, attempts, realtime } =
       fixture();
     realtime.publishIntegrationInvalidation.mockRejectedValueOnce(
       new Error('redis unavailable'),
     );
-
-    await expect(
-      internals.consume(
-        'orders.v1',
-        0,
-        validMessage('15'),
-        jest.fn().mockResolvedValue(undefined),
-      ),
-    ).rejects.toThrow('redis unavailable');
-    expect(attempts.recordFailure).not.toHaveBeenCalled();
-    expect(send).not.toHaveBeenCalled();
-    expect(commitOffsets).not.toHaveBeenCalled();
 
     await internals.consume(
       'orders.v1',
@@ -647,9 +657,35 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
       validMessage('15'),
       jest.fn().mockResolvedValue(undefined),
     );
-    expect(inbox.process).toHaveBeenCalledTimes(2);
-    expect(realtime.publishIntegrationInvalidation).toHaveBeenCalledTimes(2);
-    expect(commitOffsets).toHaveBeenCalledTimes(1);
+
+    expect(inbox.process).toHaveBeenCalledTimes(1);
+    expect(attempts.recordFailure).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(commitOffsets).toHaveBeenCalledWith([
+      { topic: 'orders.v1', partition: 0, offset: '16' },
+    ]);
+  });
+
+  it('publisher nao-pronto nao derruba o consumo nem o offset', async () => {
+    const { internals, commitOffsets, send, inbox, attempts, realtime } =
+      fixture();
+    realtime.publishIntegrationInvalidation.mockRejectedValueOnce(
+      new Error('Realtime Redis effect publisher is not ready.'),
+    );
+
+    await internals.consume(
+      'orders.v1',
+      0,
+      validMessage('15'),
+      jest.fn().mockResolvedValue(undefined),
+    );
+
+    expect(inbox.process).toHaveBeenCalledTimes(1);
+    expect(attempts.recordFailure).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(commitOffsets).toHaveBeenCalledWith([
+      { topic: 'orders.v1', partition: 0, offset: '16' },
+    ]);
   });
 
   it('falha no DLQ nao marca quarentena nem confirma offset', async () => {
@@ -747,6 +783,98 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
     ]);
     expect(inbox.process).not.toHaveBeenCalled();
     expect(attempts.recordFailure).not.toHaveBeenCalled();
+  });
+
+  it('23514 no bookkeeping da Inbox parkeia no offset sem derrubar o processo', async () => {
+    // Classe do crash-loop de producao (orders.v1 p1 offset 127): o UPDATE de
+    // conclusao do recibo violava InboxMessage_processing_timestamps e o
+    // P2010 escapava do eachMessage, derrubando o worker com status 1.
+    const { internals, commitOffsets, seek, send, inbox, fatalRestart } =
+      fixture();
+    inbox.process.mockRejectedValueOnce(
+      Object.assign(
+        new Error(
+          'Raw query failed. Code: `23514`. Message: `new row for relation "InboxMessage" violates check constraint "InboxMessage_processing_timestamps"`',
+        ),
+        { name: 'PrismaClientKnownRequestError', code: 'P2010' },
+      ),
+    );
+
+    await expect(
+      internals.deliver({
+        topic: 'orders.v1',
+        partition: 1,
+        message: validMessage('127'),
+        heartbeat: jest.fn().mockResolvedValue(undefined),
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(seek).toHaveBeenCalledWith({
+      topic: 'orders.v1',
+      partition: 1,
+      offset: '127',
+    });
+    expect(commitOffsets).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(fatalRestart).not.toHaveBeenCalled();
+  });
+
+  it('falha do PROPRIO registro de tentativa tambem nao escapa do eachMessage', async () => {
+    const { internals, commitOffsets, seek, inbox, attempts, fatalRestart } =
+      fixture();
+    inbox.process.mockRejectedValueOnce(new Error('unknown handler bug'));
+    attempts.recordFailure.mockRejectedValueOnce(
+      Object.assign(new Error('attempt bookkeeping constraint'), {
+        code: 'P2010',
+      }),
+    );
+
+    await expect(
+      internals.deliver({
+        topic: 'orders.v1',
+        partition: 0,
+        message: validMessage('19'),
+        heartbeat: jest.fn().mockResolvedValue(undefined),
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(attempts.recordFailure).toHaveBeenCalledTimes(1);
+    expect(seek).toHaveBeenCalledWith({
+      topic: 'orders.v1',
+      partition: 0,
+      offset: '19',
+    });
+    expect(commitOffsets).not.toHaveBeenCalled();
+    expect(fatalRestart).not.toHaveBeenCalled();
+  });
+
+  it('sucesso apos park zera o streak e nao reposiciona a particao', async () => {
+    const { internals, commitOffsets, seek, inbox } = fixture();
+    inbox.process
+      .mockRejectedValueOnce(new Error('transient-ish bug'))
+      .mockResolvedValueOnce({ outcome: 'processed' });
+
+    await internals.deliver({
+      topic: 'orders.v1',
+      partition: 0,
+      message: validMessage('20'),
+      heartbeat: jest.fn().mockResolvedValue(undefined),
+    });
+    await internals.deliver({
+      topic: 'orders.v1',
+      partition: 0,
+      message: validMessage('20'),
+      heartbeat: jest.fn().mockResolvedValue(undefined),
+    });
+
+    expect(seek).toHaveBeenCalledTimes(1);
+    expect(commitOffsets).toHaveBeenCalledWith([
+      { topic: 'orders.v1', partition: 0, offset: '21' },
+    ]);
+    expect(
+      (internals as unknown as { parkStreaks: Map<string, number> }).parkStreaks
+        .size,
+    ).toBe(0);
   });
 });
 

@@ -172,6 +172,60 @@ describe('transactional Inbox database boundary', () => {
   );
 
   ti(
+    'conclui o recibo com o relogio do app adiantado sobre o do banco',
+    async () => {
+      // Prisma 7 + driver adapter preenche @default(now()) NO CLIENTE, entao
+      // receivedAt carrega o relogio do container do worker. A conclusao do
+      // recibo roda com o relogio do PostgreSQL. Este teste reproduz a classe
+      // do crash-loop de producao (orders.v1 p1 offset 127): app 60s
+      // adiantado => antes da correcao, TODO process() morria com P2010/23514
+      // em InboxMessage_processing_timestamps.
+      const input = delivery(tenantA, branchA);
+      const riskLevel = `inbox-clock-skew-${randomUUID()}`;
+      const RealDate = Date;
+      const skewMs = 60_000;
+      class SkewedDate extends RealDate {
+        constructor(value?: number | string | Date) {
+          if (value === undefined) super(RealDate.now() + skewMs);
+          else super(value);
+        }
+        static now(): number {
+          return RealDate.now() + skewMs;
+        }
+      }
+      globalThis.Date = SkewedDate as DateConstructor;
+      try {
+        await expect(
+          inboxA.process(input, (tx) => createEffect(tx, input, riskLevel)),
+        ).resolves.toMatchObject({ outcome: 'processed' });
+      } finally {
+        globalThis.Date = RealDate;
+      }
+
+      const receipt = await prismaA.inboxMessage.findUnique({
+        where: {
+          consumer_eventId: {
+            consumer: input.consumer,
+            eventId: input.event.id,
+          },
+        },
+        select: { receivedAt: true, processedAt: true },
+      });
+      expect(receipt).not.toBeNull();
+      expect(receipt!.processedAt.getTime()).toBeGreaterThanOrEqual(
+        receipt!.receivedAt.getTime(),
+      );
+
+      // A reentrega do mesmo envelope continua duplicata inerte.
+      const handler = jest.fn();
+      await expect(inboxB.process(input, handler)).resolves.toMatchObject({
+        outcome: 'duplicate',
+      });
+      expect(handler).not.toHaveBeenCalled();
+    },
+  );
+
+  ti(
     'trata redelivery posterior ao commit como duplicata apos troca de replica',
     async () => {
       const input = delivery(tenantA, branchA);
