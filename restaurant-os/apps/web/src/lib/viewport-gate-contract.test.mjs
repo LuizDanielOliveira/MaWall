@@ -233,8 +233,14 @@ test("a oferta de modo garçom depende de permissão", () => {
 
 test("App monta a trava antes de qualquer superfície administrativa", () => {
   const gateIndex = app.indexOf("if (!access.allowed)");
-  const platformIndex = app.indexOf('path.startsWith("/platform")');
-  const waiterIndex = app.indexOf('path.startsWith("/waiter")');
+  // As âncoras miram a MONTAGEM (loader={...}), não o fork de strings de rota:
+  // o aquecimento pré-login em App.tsx reusa `path.startsWith(...)` ANTES da
+  // trava para baixar o chunk do destino enquanto a senha é digitada — e
+  // baixar não é montar. O que a trava protege continua protegido: nenhuma
+  // superfície administrativa monta antes dela, e são os `loader={...}` que
+  // marcam onde cada superfície de fato monta.
+  const platformIndex = app.indexOf("loader={loadPlatformAccountsPage}");
+  const waiterIndex = app.indexOf("loader={loadWaiterApp}");
   const dashboardIndex = app.indexOf("loader={loadOperationalDashboard}");
 
   assert.ok(gateIndex > 0, "App precisa consultar a decisão da trava");

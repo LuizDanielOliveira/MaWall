@@ -1,6 +1,7 @@
 import {
   Suspense,
   useCallback,
+  useEffect,
   useState,
   type ComponentType,
   type ReactNode,
@@ -23,6 +24,7 @@ import {
   sectionRequiresCapability,
 } from "../lib/section-access";
 import { SectionAccessDenied } from "../components/errors/SectionAccessDenied";
+import { shouldWarmModules } from "../lib/should-warm-modules";
 import {
   createRetryableLazyState,
   retryLazyState,
@@ -102,6 +104,49 @@ export function App() {
     user,
     allowedSections: mobileSections,
   });
+
+  // Aquecimento pre-login: enquanto a pessoa digita a senha a rede esta ociosa
+  // e o destino pos-login ja e conhecido pela URL — o MESMO fork do render
+  // autenticado abaixo. Aqui so se BAIXA o chunk (void loader(), que tambem
+  // traz a parte de locale via withLocalePart); montar componente continua
+  // sendo decisao exclusiva do render autorizado, entao o ramo negado do deep
+  // link segue sem montar nada — o warm nao passa de cache de rede quente.
+  useEffect(() => {
+    if (initializing || token || !shouldWarmModules()) return;
+
+    const warmDestinationRoute = () => {
+      const loader = path.startsWith("/waiter")
+        ? loadWaiterApp
+        : path.startsWith("/kds")
+          ? loadKdsKioskPage
+          : path.startsWith("/platform")
+            ? loadPlatformAccountsPage
+            : loadOperationalDashboard;
+      void loader().catch(() => {
+        // Falha aqui e invisivel de proposito: o carregamento real da rota
+        // (pos-login) tem o proprio retry via LazyScreen.
+      });
+    };
+
+    // Mesmo padrao do warm de secoes do dashboard: ceder a vez para o trabalho
+    // urgente e ainda garantir o aquecimento com o fallback de ~900ms.
+    const idleWindow = window as Window & {
+      cancelIdleCallback?: (id: number) => void;
+      requestIdleCallback?: (
+        callback: () => void,
+        options?: { timeout: number },
+      ) => number;
+    };
+    if (idleWindow.requestIdleCallback) {
+      const idleId = idleWindow.requestIdleCallback(warmDestinationRoute, {
+        timeout: 1_800,
+      });
+      return () => idleWindow.cancelIdleCallback?.(idleId);
+    }
+
+    const timer = window.setTimeout(warmDestinationRoute, 900);
+    return () => window.clearTimeout(timer);
+  }, [initializing, token, path]);
 
   if (recoveryCodes) {
     return <RecoveryCodesPage />;

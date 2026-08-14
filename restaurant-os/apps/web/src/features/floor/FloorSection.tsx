@@ -31,17 +31,18 @@ import {
   useOnlineStatus,
 } from "../../components/remote-data/RemoteDataBoundary";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
+// SalonView e estatico DE PROPOSITO: FloorSection sem SalonView e um frame de
+// esqueleto — os dois sempre carregavam juntos, mas como chunks separados eram
+// DUAS idas a rede em serie no caminho critico do salao. Import estatico funde
+// tudo no proprio chunk da secao (uma ida so). O editor (FloorMapCanvas)
+// continua lazy: ele e pesado e so entra quando alguem edita o mapa.
+import { SalonView } from "../../components/floor-map/SalonView";
 
 const loadFloorMapCanvas = () =>
   import("../../components/floor-map/FloorMapCanvas");
 const FloorMapCanvas = retryableLazyComponent(() =>
   loadFloorMapCanvas().then(({ FloorMapCanvas }) => ({
     default: FloorMapCanvas,
-  })),
-);
-const SalonView = retryableLazyComponent(() =>
-  import("../../components/floor-map/SalonView").then(({ SalonView }) => ({
-    default: SalonView,
   })),
 );
 

@@ -247,6 +247,76 @@ function buildIdentityPlugin(
   };
 }
 
+/**
+ * Preload do catalogo base pt-BR. main.tsx aguarda initI18n() antes do
+ * primeiro render, entao o chunk do catalogo (~197kB) esta no caminho critico
+ * do boot — mas o navegador so o descobre depois de baixar e EXECUTAR o entry.
+ * Declarar o <link rel="modulepreload"> no HTML poe as duas descidas (entry +
+ * catalogo) em paralelo. `crossorigin` e obrigatorio: scripts de modulo sao
+ * buscados no modo CORS com credenciais, e um preload sem o atributo nao casa
+ * com a busca real — o navegador ignora o preload e baixa o arquivo DUAS vezes.
+ *
+ * O realtime-transport fica de fora de proposito: ele so carrega depois do
+ * token (ver realtime-loading-contract.test.mjs) e nao ajuda o primeiro render.
+ */
+function localeModulePreloadPlugin(): Plugin {
+  return {
+    name: 'html-locale-modulepreload',
+    apply: 'build',
+    transformIndexHtml(html, ctx) {
+      const catalog = Object.keys(ctx.bundle ?? {}).find((fileName) =>
+        /^assets\/pt-BR-[^/]+\.js$/.test(fileName),
+      );
+      // Falha ALTA: se o nome do chunk mudar, um preload silenciosamente
+      // ausente viraria regressao de boot que nenhum gate mede.
+      if (!catalog) throw new Error('LOCALE_PRELOAD_CHUNK_NOT_FOUND');
+      return html.replace(
+        '</title>',
+        `</title>\n    <link rel="modulepreload" crossorigin href="/${catalog}" />`,
+      );
+    },
+  };
+}
+
+/**
+ * Preload das duas fontes que pintam o primeiro frame (Hanken Grotesk no corpo,
+ * Space Grotesk no display). Sem o preload o navegador so as descobre depois de
+ * baixar e PARSEAR o CSS do entry — tarde demais para o primeiro texto. Apenas
+ * o subset latin: os demais (latin-ext, vietnamese) continuam sob demanda via
+ * unicode-range. `crossorigin` mesmo same-origin e regra de preload de fonte:
+ * fontes sao sempre buscadas em modo CORS anonimo, e sem o atributo o preload
+ * nao casa com a busca real (download duplo).
+ */
+function fontPreloadPlugin(): Plugin {
+  return {
+    name: 'html-font-preload',
+    apply: 'build',
+    transformIndexHtml(html, ctx) {
+      const fonts = Object.keys(ctx.bundle ?? {})
+        .filter((fileName) =>
+          /^assets\/(hanken-grotesk|space-grotesk)-latin-wght-normal-[^/]+\.woff2$/.test(
+            fileName,
+          ),
+        )
+        .sort();
+      // Mesma razao do catalogo: renomear o asset nao pode apagar o preload
+      // em silencio (ex.: troca de versao do @fontsource muda o padrao).
+      if (fonts.length !== 2) {
+        throw new Error(`FONT_PRELOAD_ASSETS_NOT_FOUND:${fonts.join(',')}`);
+      }
+      return html.replace(
+        '</title>',
+        `</title>${fonts
+          .map(
+            (fileName) =>
+              `\n    <link rel="preload" as="font" type="font/woff2" crossorigin href="/${fileName}" />`,
+          )
+          .join('')}`,
+      );
+    },
+  };
+}
+
 function applicationChunk(id: string): string | undefined {
   const normalized = id.replaceAll('\\', '/');
   if (
@@ -276,6 +346,12 @@ type WorkboxManifestEntry = {
  * caminhador abaixo so segue import RELATIVO ESTATICO lido do texto do bundle,
  * e as partes entram por import() dinamico. Esquecer a parte deixa o app do
  * garcom abrir offline mostrando chave crua — e nenhum gate acusa isso.
+ *
+ * `motion-features` entra pela mesma razao: o LazyMotion do provider raiz o
+ * busca por import() dinamico (para tirar o pacote de animacoes do entry), e o
+ * caminhador NAO segue import dinamico — por design, senao ele arrastaria as
+ * areas administrativas inteiras para o precache. Sem esta entrada, uma
+ * instalacao nova offline abre o garcom com as animacoes mortas para sempre.
  */
 function criticalOfflineManifest(manifest: WorkboxManifestEntry[]) {
   const entries = new Map(manifest.map((entry) => [entry.url, entry]));
@@ -283,7 +359,7 @@ function criticalOfflineManifest(manifest: WorkboxManifestEntry[]) {
   const pending = manifest
     .map((entry) => entry.url)
     .filter((url) =>
-      /^(?:index\.html|registerSW\.js|theme-boot\.js|assets\/index-[^/]+\.(?:js|css)|assets\/pt-BR-[^/]+\.js|assets\/pt-BR\.waiter-[^/]+\.js|assets\/WaiterApp-[^/]+\.(?:js|css))$/.test(
+      /^(?:index\.html|registerSW\.js|theme-boot\.js|assets\/index-[^/]+\.(?:js|css)|assets\/pt-BR-[^/]+\.js|assets\/pt-BR\.waiter-[^/]+\.js|assets\/motion-features-[^/]+\.js|assets\/WaiterApp-[^/]+\.(?:js|css))$/.test(
         url,
       ),
     );
@@ -450,6 +526,8 @@ export default defineConfig(({ mode }) => {
       }),
       cspPlugin(csp),
       buildIdentityPlugin('restaurant-os-web', stamp),
+      localeModulePreloadPlugin(),
+      fontPreloadPlugin(),
     ],
     // Remove o polyfill inline de modulepreload para manter script-src 'self'.
     build: {
