@@ -308,6 +308,27 @@ describe('cancelar a corrida', () => {
       h.service.cancelDelivery(TENANT, BRANCH, DELIVERY_ID, { reason: MOTIVO }),
     ).rejects.toThrow(/mudou de estado/);
   });
+
+  /*
+   * DL-01: a releitura DENTRO da transacao decide, nao o preflight. Se a conta
+   * da entrega trocou entre a leitura de fora e o lock Bill -> Delivery, a
+   * trava foi tirada na conta ERRADA — cancelar assim poderia gravar
+   * CANCELLED ao lado de um pagamento que entrou na conta nova.
+   */
+  it('conta trocada entre o preflight e o lock derruba o cancelamento', async () => {
+    const h = cenario();
+    h.trocarBuscaNoTx({
+      ...h.delivery,
+      order: { bill: { id: 'bill-2' } },
+    });
+
+    await expect(
+      h.service.cancelDelivery(TENANT, BRANCH, DELIVERY_ID, { reason: MOTIVO }),
+    ).rejects.toMatchObject({ response: { code: 'DELIVERY_BILL_CHANGED' } });
+
+    expect(h.updateManyEntrega).not.toHaveBeenCalled();
+    expect(h.createForPaidDeliveryWithin).not.toHaveBeenCalled();
+  });
 });
 
 describe('tirar o entregador', () => {

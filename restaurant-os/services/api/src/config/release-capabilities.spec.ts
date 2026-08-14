@@ -68,7 +68,7 @@ describe('release capabilities', () => {
         PUBLIC_DELIVERY: 'true',
         PUBLIC_ADDRESS_MAP: 'true',
         IFOOD_ENABLED: 'true',
-        AI_MODE: 'read-only',
+        AI_MODE: 'shadow',
       }),
     ).toEqual(
       expect.arrayContaining([
@@ -95,7 +95,7 @@ describe('release capabilities', () => {
         IFOOD_ENABLED: 'true',
         INTEGRATION_WRITES_ENABLED: 'true',
         SELF_SERVICE_ONBOARDING: 'true',
-        AI_MODE: 'read-only',
+        AI_MODE: 'shadow',
       }),
     ).toMatchObject({
       PUBLIC_STOREFRONT: false,
@@ -111,7 +111,7 @@ describe('release capabilities', () => {
     });
   });
 
-  it('congela todos os pacotes condicionais no processo beta de producao', () => {
+  it('congela os pacotes condicionais ainda nao certificados no beta de producao', () => {
     const requested = {
       ...explicitOff,
       NODE_ENV: 'production',
@@ -141,13 +141,13 @@ describe('release capabilities', () => {
       INTEGRATION_WRITES_ENABLED: false,
       IMPERSONATION_ENABLED: false,
       SELF_SERVICE_ONBOARDING: false,
-      DELIVERY_ENABLED: false,
+      // DL-01 certificado para o modulo admin: a env passa a valer.
+      DELIVERY_ENABLED: true,
       PUBLIC_ADDRESS_MAP: false,
     });
     expect(releaseCapabilityIssues(requested)).toEqual(
       expect.arrayContaining([
         { code: 'DL_01_NOT_CERTIFIED', name: 'PUBLIC_DELIVERY' },
-        { code: 'DL_01_NOT_CERTIFIED', name: 'DELIVERY_ENABLED' },
         {
           code: 'PX_01_PX_02_NOT_CERTIFIED',
           name: 'PUBLIC_PIX_ONLINE',
@@ -165,5 +165,67 @@ describe('release capabilities', () => {
         },
       ]),
     );
+    expect(releaseCapabilityIssues(requested)).not.toEqual(
+      expect.arrayContaining([
+        { code: 'DL_01_NOT_CERTIFIED', name: 'DELIVERY_ENABLED' },
+      ]),
+    );
+  });
+
+  it('producao aceita entregas admin e IA read-only sobre o adapter deterministico', () => {
+    const values = {
+      ...explicitOff,
+      NODE_ENV: 'production',
+      DELIVERY_ENABLED: 'true',
+      AI_MODE: 'read-only',
+      AI_PROVIDER: 'deterministic',
+    } as const;
+
+    expect(resolveReleaseCapabilities(values)).toMatchObject({
+      DELIVERY_ENABLED: true,
+      AI_MODE: 'read-only',
+      // O link publico de entrega NAO abre junto com o modulo admin.
+      PUBLIC_DELIVERY: false,
+    });
+    expect(releaseCapabilityIssues(values)).toEqual([]);
+  });
+
+  it('read-only funciona sem AI_PROVIDER declarado (default deterministico)', () => {
+    expect(
+      resolveReleaseCapabilities({ ...explicitOff, AI_MODE: 'read-only' }),
+    ).toMatchObject({ AI_MODE: 'read-only' });
+    expect(
+      releaseCapabilityIssues({ ...explicitOff, AI_MODE: 'read-only' }),
+    ).toEqual([]);
+  });
+
+  it('read-only com provider de rede resolve off em producao (parede da credencial)', () => {
+    expect(
+      resolveReleaseCapabilities({
+        ...explicitOff,
+        NODE_ENV: 'production',
+        AI_MODE: 'read-only',
+        AI_PROVIDER: 'openai',
+      }),
+    ).toMatchObject({ AI_MODE: 'off' });
+  });
+
+  it('shadow e autonomous continuam congelados em producao mesmo com provider real', () => {
+    for (const mode of ['shadow', 'autonomous'] as const) {
+      const values = {
+        ...explicitOff,
+        NODE_ENV: 'production',
+        AI_MODE: mode,
+        AI_PROVIDER: 'openai',
+      };
+      expect(resolveReleaseCapabilities(values)).toMatchObject({
+        AI_MODE: 'off',
+      });
+      expect(releaseCapabilityIssues(values)).toEqual(
+        expect.arrayContaining([
+          { code: 'AI_01_AI_02_NOT_CERTIFIED', name: 'AI_MODE' },
+        ]),
+      );
+    }
   });
 });

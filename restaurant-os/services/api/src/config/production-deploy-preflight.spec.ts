@@ -275,7 +275,6 @@ describe('production deploy preflight', () => {
 
   it.each([
     ['PUBLIC_DELIVERY', { DELIVERY_ENABLED: 'true', PUBLIC_DELIVERY: 'true' }],
-    ['DELIVERY_ENABLED', { DELIVERY_ENABLED: 'true' }],
     [
       'PUBLIC_PIX_ONLINE',
       {
@@ -286,7 +285,7 @@ describe('production deploy preflight', () => {
     [
       'AI_MODE',
       {
-        AI_MODE: 'read-only',
+        AI_MODE: 'shadow',
         AI_PROVIDER: 'openai',
         OPENAI_API_KEY: `sk-${'x'.repeat(32)}`,
         AI_SAFETY_IDENTIFIER_SECRET: 's'.repeat(32),
@@ -338,14 +337,33 @@ describe('production deploy preflight', () => {
   it('trata o perfil como producao mesmo se o chamador omitir NODE_ENV', () => {
     const environment: Record<string, unknown> = {
       ...base,
-      DELIVERY_ENABLED: 'true',
+      IMPERSONATION_ENABLED: 'true',
     };
     delete environment.NODE_ENV;
 
     expect(checkProductionDeploy(environment, 'api').issues).toContainEqual({
-      code: 'DL_01_NOT_CERTIFIED',
-      name: 'DELIVERY_ENABLED',
+      code: 'SUP_01_NOT_CERTIFIED',
+      name: 'IMPERSONATION_ENABLED',
     });
+  });
+
+  it('aceita entregas admin e IA read-only deterministica no contrato de producao', () => {
+    // DL-01 (modulo admin) e AI-01 read-only deterministico certificados em
+    // 14/08/2026 — docs/releases/dl01-certification-2026-08-14.md e
+    // docs/releases/ai01-readonly-certification-2026-08-14.md. A parede da
+    // credencial externa (AI_EXTERNAL_PROVIDER_*) continua coberta pelos
+    // testes vizinhos.
+    expect(
+      checkProductionDeploy(
+        {
+          ...base,
+          DELIVERY_ENABLED: 'true',
+          AI_MODE: 'read-only',
+          AI_PROVIDER: 'deterministic',
+        },
+        'api',
+      ),
+    ).toEqual({ ok: true, issues: [] });
   });
 
   it('nomeia a parede condicional mesmo quando o schema tambem falha', () => {

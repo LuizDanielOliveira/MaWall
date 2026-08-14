@@ -21,12 +21,17 @@ export const BETA_PROFILE = Object.freeze({
   PUBLIC_PICKUP: "true",
   PUBLIC_DELIVERY: "false",
   PUBLIC_PIX_ONLINE: "false",
-  AI_MODE: "off",
+  // Certificados em 14/08/2026: AI read-only SOMENTE sobre o adapter
+  // deterministico (docs/releases/ai01-readonly-certification-2026-08-14.md)
+  // e o modulo admin de entregas via DL-01
+  // (docs/releases/dl01-certification-2026-08-14.md). O preflight continua
+  // recusando credencial/provider de rede de IA e o delivery do link publico.
+  AI_MODE: "read-only",
   IFOOD_ENABLED: "false",
   INTEGRATION_WRITES_ENABLED: "false",
   IMPERSONATION_ENABLED: "false",
   SELF_SERVICE_ONBOARDING: "false",
-  DELIVERY_ENABLED: "false",
+  DELIVERY_ENABLED: "true",
   PUBLIC_COUPON: "false",
   PUBLIC_ADDRESS_MAP: "false",
 });

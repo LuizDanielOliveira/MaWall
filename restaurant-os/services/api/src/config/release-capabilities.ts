@@ -75,15 +75,35 @@ export type ReleaseCapabilityIssue = {
  * boot. Remover uma entrada exige, portanto, uma mudanca de codigo revisavel.
  */
 export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
+  // PUBLIC_DELIVERY (delivery no LINK PUBLICO) segue bloqueado: os aceites de
+  // DL-01 especificos do storefront (422 na cotacao publica sem origem/zona,
+  // paymentMethods por modalidade, piloto dedicado de delivery e geocoding)
+  // continuam abertos. DELIVERY_ENABLED (modulo ADMIN de entregas) foi
+  // certificado e removido desta parede em 14/08/2026 — evidencia item a item
+  // em docs/releases/dl01-certification-2026-08-14.md.
   PUBLIC_DELIVERY: 'DL_01_NOT_CERTIFIED',
   PUBLIC_PIX_ONLINE: 'PX_01_PX_02_NOT_CERTIFIED',
-  AI_MODE: 'AI_01_AI_02_NOT_CERTIFIED',
   IFOOD_ENABLED: 'INT_01_NOT_CERTIFIED',
   INTEGRATION_WRITES_ENABLED: 'INT_01_NOT_CERTIFIED',
   IMPERSONATION_ENABLED: 'SUP_01_NOT_CERTIFIED',
   SELF_SERVICE_ONBOARDING: 'SELF_SERVICE_ONBOARDING_NOT_CERTIFIED',
-  DELIVERY_ENABLED: 'DL_01_NOT_CERTIFIED',
 } as const satisfies Partial<Record<ReleaseCapabilityKey, string>>;
+
+/**
+ * Teto de AI_MODE no beta de producao.
+ *
+ * `read-only` foi certificado em 14/08/2026 SOMENTE sobre o adapter
+ * deterministico (sem provider de rede) — evidencia item a item em
+ * docs/releases/ai01-readonly-certification-2026-08-14.md. `shadow` e
+ * `autonomous` continuam bloqueados ate AI-01 completo com provider real e
+ * AI-02; a parede do preflight que recusa credencial externa
+ * (AI_EXTERNAL_PROVIDER_*_NOT_CERTIFIED) tambem continua de pe.
+ */
+export const BETA_BLOCKED_AI_MODES: ReadonlySet<AiMode> = new Set<AiMode>([
+  'shadow',
+  'autonomous',
+]);
+export const BETA_BLOCKED_AI_MODE_CODE = 'AI_01_AI_02_NOT_CERTIFIED';
 
 const AI_MODES = new Set<AiMode>(['off', 'shadow', 'read-only', 'autonomous']);
 
@@ -119,13 +139,19 @@ export function resolveReleaseCapabilities(
     configuredBoolean(values.INTEGRATION_WRITES_ENABLED, false) &&
     values.INTEGRATION_SYNC_ENABLED === 'true';
   const requestedAiMode = aiMode(values.AI_MODE);
-  const effectiveAiMode =
-    requestedAiMode !== 'off' &&
+  // AI_PROVIDER ausente/vazio equivale ao default do schema: 'deterministic'.
+  const externalAiProvider =
     typeof values.AI_PROVIDER === 'string' &&
     values.AI_PROVIDER !== '' &&
-    values.AI_PROVIDER !== 'deterministic'
+    values.AI_PROVIDER !== 'deterministic';
+  // 'read-only' e servido pelo adapter deterministico e nao exige provider de
+  // rede; 'shadow' e 'autonomous' so existem com um provider real configurado.
+  const effectiveAiMode =
+    requestedAiMode === 'off' || requestedAiMode === 'read-only'
       ? requestedAiMode
-      : 'off';
+      : externalAiProvider
+        ? requestedAiMode
+        : 'off';
 
   const resolved: ReleaseCapabilities = {
     PUBLIC_STOREFRONT: storefront,
@@ -158,8 +184,16 @@ export function resolveReleaseCapabilities(
     for (const capability of Object.keys(
       BETA_BLOCKED_CONDITIONAL_CAPABILITIES,
     ) as Array<keyof typeof BETA_BLOCKED_CONDITIONAL_CAPABILITIES>) {
-      if (capability === 'AI_MODE') resolved.AI_MODE = 'off';
-      else resolved[capability] = false;
+      resolved[capability] = false;
+    }
+    // Teto de IA do beta: 'read-only' certificado SOMENTE sobre o adapter
+    // deterministico. Modo acima do teto OU provider de rede resolve 'off'
+    // mesmo fora do preflight — que, por sua vez, ja recusa a credencial.
+    if (
+      BETA_BLOCKED_AI_MODES.has(resolved.AI_MODE) ||
+      (resolved.AI_MODE !== 'off' && externalAiProvider)
+    ) {
+      resolved.AI_MODE = 'off';
     }
   }
 
@@ -229,9 +263,13 @@ export function releaseCapabilityIssues(
     for (const [name, code] of Object.entries(
       BETA_BLOCKED_CONDITIONAL_CAPABILITIES,
     ) as Array<[keyof typeof BETA_BLOCKED_CONDITIONAL_CAPABILITIES, string]>) {
-      const requested =
-        name === 'AI_MODE' ? flags.AI_MODE !== 'off' : flags[name];
-      if (requested) addIssue(issues, code, name);
+      if (flags[name]) addIssue(issues, code, name);
+    }
+    // 'read-only' e permitido em producao; provider de rede junto dele e
+    // recusado pelo preflight (AI_EXTERNAL_PROVIDER_*_NOT_CERTIFIED), que
+    // nomeia a credencial — a contradicao real — e nao o modo.
+    if (BETA_BLOCKED_AI_MODES.has(flags.AI_MODE)) {
+      addIssue(issues, BETA_BLOCKED_AI_MODE_CODE, 'AI_MODE');
     }
   }
 
@@ -280,8 +318,10 @@ export function releaseCapabilityIssues(
       'INTEGRATION_WRITES_ENABLED',
     );
   }
+  // 'read-only' roda sobre o adapter deterministico (default do schema), sem
+  // exigir provider. 'shadow'/'autonomous' continuam exigindo provider real.
   if (
-    flags.AI_MODE !== 'off' &&
+    (flags.AI_MODE === 'shadow' || flags.AI_MODE === 'autonomous') &&
     (typeof values.AI_PROVIDER !== 'string' ||
       values.AI_PROVIDER === '' ||
       values.AI_PROVIDER === 'deterministic')

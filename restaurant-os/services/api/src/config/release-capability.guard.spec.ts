@@ -25,37 +25,73 @@ const context = {
 } as ExecutionContext;
 
 describe('ReleaseCapabilityGuard', () => {
-  it.each([
-    ['DELIVERY_ENABLED', { DELIVERY_ENABLED: 'true' }],
-    [
-      'INTEGRATION_WRITES_ENABLED',
+  it('mantem INTEGRATION_WRITES_ENABLED invisivel em producao mesmo com opt-in cru', () => {
+    const releaseGuard = guard(
+      { capability: 'INTEGRATION_WRITES_ENABLED' },
       {
+        NODE_ENV: 'production',
         INTEGRATION_WRITES_ENABLED: 'true',
         INTEGRATION_SYNC_ENABLED: 'true',
       },
-    ],
-  ] as const)(
-    'mantem %s invisivel em producao mesmo com opt-in cru',
-    (capability, configured) => {
+    );
+    expect(() => releaseGuard.canActivate(context)).toThrow(
+      'Recurso indisponivel',
+    );
+  });
+
+  // DL-01 certificado em 14/08/2026 para o modulo admin
+  // (docs/releases/dl01-certification-2026-08-14.md): em producao a env passa
+  // a decidir — e a ausencia dela continua fechando a rota.
+  it('DELIVERY_ENABLED certificado responde a env em producao, fail-closed sem ela', () => {
+    expect(
+      guard(
+        { capability: 'DELIVERY_ENABLED' },
+        { NODE_ENV: 'production', DELIVERY_ENABLED: 'true' },
+      ).canActivate(context),
+    ).toBe(true);
+    expect(() =>
+      guard(
+        { capability: 'DELIVERY_ENABLED' },
+        { NODE_ENV: 'production' },
+      ).canActivate(context),
+    ).toThrow('Recurso indisponivel');
+  });
+
+  it('AI read-only deterministico abre a rota de leitura em producao', () => {
+    expect(
+      guard(
+        { capability: 'AI_MODE', aiModes: ['read-only', 'autonomous'] },
+        {
+          NODE_ENV: 'production',
+          AI_MODE: 'read-only',
+          AI_PROVIDER: 'deterministic',
+        },
+      ).canActivate(context),
+    ).toBe(true);
+  });
+
+  it('AI read-only com provider de rede continua invisivel em producao', () => {
+    const releaseGuard = guard(
+      { capability: 'AI_MODE', aiModes: ['read-only', 'autonomous'] },
+      { NODE_ENV: 'production', AI_MODE: 'read-only', AI_PROVIDER: 'openai' },
+    );
+    expect(() => releaseGuard.canActivate(context)).toThrow(
+      'Recurso indisponivel',
+    );
+  });
+
+  it.each(['production', 'test'] as const)(
+    'nao transforma AI_MODE=shadow em rota interativa (%s)',
+    (nodeEnv) => {
       const releaseGuard = guard(
-        { capability },
-        { NODE_ENV: 'production', ...configured },
+        { capability: 'AI_MODE', aiModes: ['read-only', 'autonomous'] },
+        { NODE_ENV: nodeEnv, AI_MODE: 'shadow', AI_PROVIDER: 'openai' },
       );
       expect(() => releaseGuard.canActivate(context)).toThrow(
         'Recurso indisponivel',
       );
     },
   );
-
-  it('nao transforma AI_MODE=shadow em rota interativa', () => {
-    const releaseGuard = guard(
-      { capability: 'AI_MODE', aiModes: ['read-only', 'autonomous'] },
-      { NODE_ENV: 'test', AI_MODE: 'shadow', AI_PROVIDER: 'openai' },
-    );
-    expect(() => releaseGuard.canActivate(context)).toThrow(
-      'Recurso indisponivel',
-    );
-  });
 
   it('permite exercitar o pacote somente fora de producao e com dependencias', () => {
     expect(
