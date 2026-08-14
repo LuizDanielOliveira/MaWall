@@ -674,6 +674,14 @@ function processEnvironment(databaseUrl, redis) {
     INITIATIVE_MONITOR_ENABLED: 'false',
     INITIATIVE_ROLLOUT_ENABLED: 'false',
     KAFKA_ENABLED: 'false',
+    // Esta prova afirma a METADE hard-off do contrato de IA (jobs da Sinapse
+    // barrados pela parede) e precisa ser hermetica nesse eixo: o .env do
+    // desenvolvedor pode espelhar o perfil read-only de producao (14/08/2026,
+    // paredes DL-01 + IA leitura abertas) e o ConfigModule o carrega por
+    // baixo. O read-only deterministico tem certificacao propria em
+    // assistant-chat.deterministic.spec.ts; aqui o pino garante que a parede
+    // off segue provada independente do ambiente da maquina.
+    AI_MODE: 'off',
     AUTOPILOT_ENABLED: 'false',
     OTEL_ENABLED: 'false',
     HTTP_ACCESS_LOG_ENABLED: 'false',
