@@ -52,6 +52,7 @@ import {
   sectionsAllowQuery,
   type SectionAccessContext,
 } from "../lib/section-access";
+import { shouldWarmModules } from "../lib/should-warm-modules";
 import { SectionAccessDenied } from "../components/errors/SectionAccessDenied";
 import { RemoteDataBoundary } from "../components/remote-data/RemoteDataBoundary";
 import { getOperationalProfile } from "./operational-shared";
@@ -198,19 +199,6 @@ const HelpDrawer = retryableLazyComponent(() =>
 
 const warmedSectionModules = new Set<AppSection>();
 
-function shouldWarmSectionModules() {
-  const connection = (
-    navigator as Navigator & {
-      connection?: { effectiveType?: string; saveData?: boolean };
-    }
-  ).connection;
-  return (
-    !connection?.saveData &&
-    connection?.effectiveType !== "slow-2g" &&
-    connection?.effectiveType !== "2g"
-  );
-}
-
 function warmSectionModule(
   section: AppSection,
   accessContext: SectionAccessContext,
@@ -218,7 +206,7 @@ function warmSectionModule(
   if (
     !sectionAccessDecision(section, accessContext).allowed ||
     warmedSectionModules.has(section) ||
-    !shouldWarmSectionModules()
+    !shouldWarmModules()
   ) {
     return;
   }
@@ -521,7 +509,7 @@ export function OperationalDashboard() {
       (section) =>
         visibleSections.includes(section) && section !== activeSection,
     );
-    if (candidates.length === 0 || !shouldWarmSectionModules()) return;
+    if (candidates.length === 0 || !shouldWarmModules()) return;
 
     const idleWindow = window as Window & {
       cancelIdleCallback?: (id: number) => void;
@@ -603,8 +591,10 @@ export function OperationalDashboard() {
     // O fetch segue em background; apenas floor/tables aguardam seu loading.
     enabled: Boolean(token && canQueryTables),
     // Cadencia garantida < staleAfterMs (30s): o socket invalida em evento,
-    // mas o polling W/2 fica de retaguarda para silencio de eventos.
-    refetchInterval: connected ? 15_000 : 3_000,
+    // mas o polling W/2 fica de retaguarda para silencio de eventos. FIXO:
+    // com socket caido, o ramo de 3s alimentava o ciclo banner+inert quase
+    // continuo — 15s mantem a retaguarda sem martelar a tela.
+    refetchInterval: 15_000,
     refetchIntervalInBackground: false,
   });
 
@@ -619,14 +609,15 @@ export function OperationalDashboard() {
     queryKey: ["table-sessions", "open"],
     queryFn: () => api.openSessions(token as string),
     enabled: Boolean(token && overviewActive && canQuerySessions),
-    refetchInterval: connected ? false : 3_000,
+    // Sem socket, retaguarda de 15s: 3s alimentava o ciclo banner+inert.
+    refetchInterval: connected ? false : 15_000,
   });
 
   const kitchenQuery = useQuery({
     queryKey: ["kitchen", "tickets"],
     queryFn: () => api.kitchenTickets(token as string),
     enabled: Boolean(token && canQueryKitchen),
-    refetchInterval: connected ? 15_000 : 3_000,
+    refetchInterval: 15_000,
     refetchIntervalInBackground: false,
   });
 
@@ -634,7 +625,7 @@ export function OperationalDashboard() {
     queryKey: ["bar", "tickets"],
     queryFn: () => api.barTickets(token as string),
     enabled: Boolean(token && canQueryBar),
-    refetchInterval: connected ? 15_000 : 3_000,
+    refetchInterval: 15_000,
     refetchIntervalInBackground: false,
   });
 
@@ -642,7 +633,7 @@ export function OperationalDashboard() {
     queryKey: ["cash-register-current"],
     queryFn: () => api.cashRegisterCurrent(token as string),
     enabled: Boolean(token && overviewActive && canQueryOverviewCash),
-    refetchInterval: connected ? false : 5_000,
+    refetchInterval: connected ? false : 15_000,
   });
 
   const cashHistoryQuery = useQuery({
@@ -655,7 +646,7 @@ export function OperationalDashboard() {
       }),
     enabled: Boolean(token && overviewActive && canQueryOverviewCashHistory),
     staleTime: 1000 * 60,
-    refetchInterval: connected ? false : 10_000,
+    refetchInterval: connected ? false : 15_000,
   });
 
   const deliveryQuery = useQuery({

@@ -3071,9 +3071,10 @@ function ChannelMerchantPanel({
     queryKey: hoursKey,
     queryFn: () => api.fetchMerchantOpeningHours(token, connection.publicId),
     staleTime: 60_000,
-    // `refetchOnWindowFocus` e falso no app inteiro: sem intervalo, a aba
-    // aberta desde de manha guardaria o horario das 10h para sempre — e
-    // salvar dali fecha os dias criados no Portal do Parceiro depois.
+    // O focus refetch global so dispara quando a aba e REfocada: a aba
+    // deixada focada desde de manha guardaria o horario das 10h para
+    // sempre sem este intervalo — e salvar dali fecha os dias criados no
+    // Portal do Parceiro depois.
     refetchInterval: 5 * 60_000,
   });
 

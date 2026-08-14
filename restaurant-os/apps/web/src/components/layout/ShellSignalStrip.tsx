@@ -1,9 +1,51 @@
 import { Database, Radio, Wifi, WifiOff } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RemoteDataState } from "../../lib/remote-data-state";
 import { formatDateTime } from "../../ui/formatters";
 import type { LiveConnectionState } from "./LiveShiftChip";
 import "./shell-signal-strip.css";
+
+/**
+ * Janela de histerese do rebaixamento para "stale-refetch": um poll saudável
+ * de qualquer fonte não deve piscar "Atualização pendente" no chip a cada
+ * refetch. A frente kernel-stale já elimina a maior parte do pisca na origem;
+ * esta janela cobre o refetch legítimo pós-expiração.
+ */
+const STALE_DOWNGRADE_HYSTERESIS_MS = 2000;
+
+/**
+ * Histerese SÓ de exibição sobre o resultado agregado que o AppShell entrega
+ * via `dataState`: o rebaixamento para "stale-refetch" precisa de ~2s
+ * contínuos nesse estado antes de aparecer; failed/unavailable/offline-stale/
+ * initial-loading passam imediatos, assim como a volta para ready. O kernel de
+ * estados remotos e o updatedAt/title seguem sem debounce — muda apenas o
+ * instante em que o chip troca rótulo e cor (ambos derivam do MESMO estado
+ * retornado aqui).
+ */
+function useSettledDataState(
+  dataState?: RemoteDataState,
+): RemoteDataState | undefined {
+  const [settled, setSettled] = useState(dataState);
+
+  useEffect(() => {
+    if (dataState === "stale-refetch") {
+      // Só promove o rebaixamento se ele se sustentar pela janela inteira;
+      // qualquer transição antes disso cancela o timer no cleanup e o chip
+      // nem chega a piscar.
+      const timer = window.setTimeout(() => {
+        setSettled("stale-refetch");
+      }, STALE_DOWNGRADE_HYSTERESIS_MS);
+      return () => window.clearTimeout(timer);
+    }
+    setSettled(dataState);
+    return undefined;
+  }, [dataState]);
+
+  // Fora do rebaixamento em espera, o estado atual passa imediato — inclusive
+  // no render anterior ao commit do efeito (falha nunca espera a histerese).
+  return dataState === "stale-refetch" ? settled : dataState;
+}
 
 export function ShellSignalStrip({
   networkOnline,
@@ -17,6 +59,9 @@ export function ShellSignalStrip({
   dataUpdatedAt?: number;
 }) {
   const { t } = useTranslation();
+  // Rótulo e classe is-* derivam do MESMO estado com histerese; o title de
+  // updatedAt continua lendo a prop crua, sem debounce.
+  const settledDataState = useSettledDataState(dataState);
   const eventLabel: Record<LiveConnectionState, string> = {
     connected: t("shell.signals.eventsConnected"),
     syncing: t("shell.signals.eventsSyncing"),
@@ -67,7 +112,7 @@ export function ShellSignalStrip({
         </span>
       </span>
       <span
-        className={`shell-signal is-${dataState ?? "unknown"}`}
+        className={`shell-signal is-${settledDataState ?? "unknown"}`}
         data-signal="data"
         title={
           updatedLabel
@@ -81,7 +126,9 @@ export function ShellSignalStrip({
         <span>
           <small>{t("shell.signals.data")}</small>
           <b>
-            {dataState ? dataLabel[dataState] : t("shell.signals.dataUnknown")}
+            {settledDataState
+              ? dataLabel[settledDataState]
+              : t("shell.signals.dataUnknown")}
           </b>
         </span>
       </span>

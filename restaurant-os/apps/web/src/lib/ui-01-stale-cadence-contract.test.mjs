@@ -311,6 +311,36 @@ test("UI-01: toda query sob staleAfterMs = W tem cadencia garantida < W", () => 
   );
 });
 
+test("Providers: focus refetch ligado e staleTime global <= 30s (premissa executada)", () => {
+  // O teste principal aceita refetchIntervalInBackground: false com a
+  // justificativa de que "o focus refetch cobre o retorno" — premissa que so
+  // vale com o default global LIGADO. Ate 14/08/2026 ela era enunciada aqui e
+  // negada em providers.tsx (refetchOnWindowFocus: false): voltar para a aba
+  // deixava o salao em "Atualizacao pendente" ate o proximo poll (60s).
+  const providers = readFileSync(
+    path.join(SRC_DIR, "app", "providers.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(
+    providers,
+    /refetchOnWindowFocus\s*:\s*false/,
+    "O default GLOBAL de refetchOnWindowFocus nao pode voltar a false — o " +
+      "focus refetch e a cobertura do retorno de aba que este contrato " +
+      "assume. Pins locais por query continuam permitidos; o global nao.",
+  );
+  // E o staleTime global nao pode passar da menor janela de autoridade do
+  // app (30s): acima disso, o refetch de foco encontra dado "fresco" para o
+  // cache, vira no-op, e a superficie de janela 30s regride para stale.
+  const staleExpr = propertyExpression(providers, "staleTime");
+  assert.ok(staleExpr, "providers.tsx sem staleTime global declarado");
+  const staleMs = evalNumeric(staleExpr, {}, "app/providers.tsx#staleTime");
+  assert.ok(
+    staleMs <= 30_000,
+    `staleTime global de ${staleMs}ms excede a menor janela de autoridade ` +
+      "(30_000ms) — o focus refetch deixa de revalidar as superficies de 30s.",
+  );
+});
+
 test("FloorSection: o mapa ativo poll a W/2 da autoridade de 2min (caso do print)", () => {
   // Regressao medida em producao (print do dono, 14/08/2026): a query
   // ["floor-map","active"] tinha staleTime 60s, retry:false e NENHUM

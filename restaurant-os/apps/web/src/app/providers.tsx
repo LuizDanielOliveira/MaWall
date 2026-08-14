@@ -13,9 +13,17 @@ import { SettingsProvider } from "./settings-context";
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      refetchOnWindowFocus: false,
+      // Voltar para a aba revalida NA HORA: com o default em `false`, o
+      // operador que alternava de janela via "Atualizacao pendente" no salao
+      // por ate 60s, esperando o proximo poll. Pins locais por query (ex.:
+      // CatalogPublicationPanel) continuam podendo desligar onde fizer sentido.
+      refetchOnWindowFocus: true,
       retry: 1,
-      staleTime: 1000 * 15,
+      // 30s = a MENOR janela de autoridade do app (staleAfterMs de 30s nas
+      // superficies operacionais). Subir para 60s regrediria essas telas:
+      // dado "fresco" para o cache ja estaria velho para a autoridade, e o
+      // focus refetch acima viraria no-op exatamente onde mais importa.
+      staleTime: 30_000,
       gcTime: 1000 * 60 * 15,
     },
   },

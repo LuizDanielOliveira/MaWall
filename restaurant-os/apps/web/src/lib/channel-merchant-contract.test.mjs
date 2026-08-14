@@ -112,7 +112,9 @@ test("the whole-week PUT carries the baseline it edited (or it closes days silen
     /disabled=\{saveHours\.isPending \|\| !weekTouched \|\| hoursStale\}/,
     "com o horario mudado por fora, salvar o rascunho velho fecha dias",
   );
-  // E a re-leitura precisa acontecer: refetchOnWindowFocus e falso no app.
+  // E a re-leitura precisa ser GARANTIDA por intervalo: o focus refetch
+  // global (ligado em 14/08/2026) so dispara quando a aba e refocada — a
+  // aba deixada focada o dia todo nunca o veria.
   assert.match(center, /refetchInterval: 5 \* 60_000/);
 });
 

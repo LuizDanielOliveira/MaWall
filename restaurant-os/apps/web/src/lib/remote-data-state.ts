@@ -106,6 +106,12 @@ export function deriveRemoteDataState({
   const expired = Boolean(
     hasData && staleAfterMs && updatedAt > 0 && now - updatedAt > staleAfterMs,
   );
+  // "Fresco" exige autoridade declarada E confirmada: janela staleAfterMs
+  // explicita, dataUpdatedAt real (> 0) e relogio dentro da janela. Faltando
+  // qualquer uma das tres, o refetch em voo segue rebaixando (fail-closed).
+  const fresh = Boolean(
+    staleAfterMs && updatedAt > 0 && now - updatedAt <= staleAfterMs,
+  );
 
   // Any authoritative response wins over cache. This includes revoked access,
   // removed resources, validation and conflicts. A mixed multi-query surface
@@ -114,11 +120,12 @@ export function deriveRemoteDataState({
 
   if (hasData) {
     if (!online) return "offline-stale";
-    // A healthy background poll does not revoke the last confirmed authority.
-    // While a read is in flight the cache is useful, but it is not the answer
-    // to the current request. Expose it explicitly as stale until that request
-    // settles, even when React Query did not mark it as placeholder data.
-    if (availabilityFailure || placeholder || expired || fetching) {
+    // Um poll de fundo saudavel nao revoga a ultima autoridade confirmada:
+    // dado DENTRO da janela declarada continua "ready" durante o refetch.
+    // Sem janela declarada, sem timestamp confirmado ou fora da janela, o
+    // cache e util mas nao e a resposta ao pedido atual — fica exposto como
+    // stale ate o pedido assentar, mesmo sem marca de placeholder.
+    if (availabilityFailure || placeholder || expired || (fetching && !fresh)) {
       return "stale-refetch";
     }
     if (allSucceeded && isEmpty) return "ready-empty";

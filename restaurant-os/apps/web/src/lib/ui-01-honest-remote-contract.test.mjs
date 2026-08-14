@@ -8,6 +8,7 @@ import { CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE } from "./effective-feature-fla
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
+const kernel = read("./remote-data-state.ts");
 const boundary = read("../components/remote-data/RemoteDataBoundary.tsx");
 const shell = read("../components/layout/AppShell.tsx");
 const signals = read("../components/layout/ShellSignalStrip.tsx");
@@ -334,6 +335,115 @@ test("each surface inherits the mandatory failure matrix from the kernel", () =>
       );
     }
   }
+});
+
+test("um poll de fundo saudavel dentro da janela de autoridade nao e stale", () => {
+  // Mesmo principio do refetchIntervalInBackground:false do contrato de
+  // cadencia: o poll de fundo existe para MANTER a autoridade confirmada,
+  // nao para revoga-la. Se todo isFetching rebaixasse para "stale-refetch",
+  // cada poll saudavel piscaria "Atualizacao pendente" + inert em quase
+  // todas as telas. Dado DENTRO da janela declarada (staleAfterMs) e
+  // confirmado (updatedAt > 0) continua "ready" durante o refetch; sem
+  // janela declarada, sem timestamp ou fora da janela, o rebaixamento
+  // permanece (fail-closed).
+  assert.match(
+    kernel,
+    /availabilityFailure \|\| placeholder \|\| expired \|\| \(fetching && !fresh\)/,
+    "o kernel deve usar a forma endurecida (fetching && !fresh) — fetching " +
+      "sozinho rebaixa todo poll saudavel para stale-refetch",
+  );
+  assert.match(
+    kernel,
+    /const fresh = Boolean\(\s*staleAfterMs && updatedAt > 0 && now - updatedAt <= staleAfterMs,?\s*\)/,
+    "fresh exige as tres condicoes: janela staleAfterMs declarada, " +
+      "dataUpdatedAt confirmado (> 0) e relogio dentro da janela",
+  );
+
+  const inFlight = { isSuccess: true, isFetching: true, dataUpdatedAt: 1_000 };
+
+  // Autoridade em janela + refetch em voo = ready (sem banner, sem inert).
+  assert.equal(
+    deriveRemoteDataState({
+      signals: [inFlight],
+      hasData: true,
+      isEmpty: false,
+      online: true,
+      staleAfterMs: 60_000,
+      now: 30_000,
+    }),
+    "ready",
+  );
+
+  // Sem janela declarada: comportamento fail-closed original permanece.
+  assert.equal(
+    deriveRemoteDataState({
+      signals: [inFlight],
+      hasData: true,
+      isEmpty: false,
+      online: true,
+    }),
+    "stale-refetch",
+  );
+
+  // Sem timestamp confirmado: nada prova a autoridade, rebaixa.
+  assert.equal(
+    deriveRemoteDataState({
+      signals: [{ isSuccess: true, isFetching: true }],
+      hasData: true,
+      isEmpty: false,
+      online: true,
+      staleAfterMs: 60_000,
+      now: 30_000,
+    }),
+    "stale-refetch",
+  );
+
+  // Fora da janela: expired continua mandando, refetch em voo nao salva.
+  assert.equal(
+    deriveRemoteDataState({
+      signals: [inFlight],
+      hasData: true,
+      isEmpty: false,
+      online: true,
+      staleAfterMs: 60_000,
+      now: 120_000,
+    }),
+    "stale-refetch",
+  );
+
+  // A janela NAO afrouxa placeholder: dado sintetico nunca vira ready.
+  assert.equal(
+    deriveRemoteDataState({
+      signals: [{ ...inFlight, isPlaceholderData: true }],
+      hasData: true,
+      isEmpty: false,
+      online: true,
+      staleAfterMs: 60_000,
+      now: 30_000,
+    }),
+    "stale-refetch",
+  );
+
+  // A janela NAO afrouxa availabilityFailure: outage recente rebaixa mesmo
+  // com cache dentro da janela.
+  assert.equal(
+    deriveRemoteDataState({
+      signals: [
+        { isSuccess: true, dataUpdatedAt: 1_000 },
+        {
+          isError: true,
+          dataUpdatedAt: 1_000,
+          error: { kind: "timeout", status: 0 },
+        },
+      ],
+      hasData: true,
+      isEmpty: false,
+      online: true,
+      staleAfterMs: 60_000,
+      now: 30_000,
+    }),
+    "stale-refetch",
+  );
 });
 
 test("socket health cannot override REST failure on KDS or alerts", () => {

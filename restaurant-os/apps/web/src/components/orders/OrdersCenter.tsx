@@ -456,6 +456,16 @@ export function OrdersCenter({
     queryKey: ["orders", "detail", selectedOrderId],
     queryFn: () => api.order(token as string, selectedOrderId as string),
     enabled: Boolean(token && canView && selectedOrderId),
+    // Semente da lista: abrir o painel ja pinta o pedido sem esqueleto,
+    // datada pelo instante em que a LISTA foi buscada (nao "agora").
+    initialData: () =>
+      listQuery.data?.data.find((order) => order.id === selectedOrderId),
+    initialDataUpdatedAt: () => listQuery.dataUpdatedAt,
+    // staleTime: 0 e OBRIGATORIO com a semente acima: sem ele, a projecao da
+    // lista contaria como "fresca", o refetch de complemento seria pulado e
+    // os gates de comando abririam sobre projecao nao confirmada pelo
+    // detalhe. Com 0, a semente e pintura imediata + refetch imediato.
+    staleTime: 0,
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
   });
