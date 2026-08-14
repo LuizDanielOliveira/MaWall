@@ -27,6 +27,32 @@ ID abaixo (imagem já construída; sem rebuild).
 | synthetic-monitor | — | serviço ainda não provisionado | — |
 | redpanda | restaurant-os-kafka | broker de terceiros; rollback não se aplica a release da aplicação | — |
 
+## Onda 2 — paredes abertas: DL-01 admin + IA somente-leitura (`ade5742`)
+
+Mesma janela, horas depois do GO. Ordem executada: bateria 49/49 PASS no
+catálogo novo (`c5e68de`, que remove DELIVERY_ENABLED das condicionais
+bloqueadas e admite AI_MODE=read-only sem provedor de rede) → push → 6/7
+watchers rebuildados (menu corretamente SKIPPED) → `DELIVERY_ENABLED=true` +
+`AI_MODE=read-only` aplicados nos 5 processos Node (env novo só depois do
+código novo) → onda selada `ade5742` para alinhar o roster inteiro →
+`release:smoke --expected-sha ade5742…` PASS (api, admin, menu) →
+`/api/health/fleet` unânime: 5 papéis, um commit, uma migração, um schema.
+
+| Serviço (roster) | Serviço Railway | Deployment ID (SUCCESS) | SHA servido |
+| --- | --- | --- | --- |
+| api | intelligent-charm | `c58e49b3-3923-41d7-ba03-0daa1f08f589` | `ade5742` |
+| web | MaWall | `48e1d82b-b3eb-4807-a2bf-2083e5826bf4` | `ade5742` |
+| menu | storefront | `381b4e46-5eeb-4587-910d-088e6ee3efa2` | `ade5742` |
+| worker | restaurant-os-worker | `4631033c-b608-40d5-89b3-14fcbbcc4ecf` | `ade5742` |
+| worker-outbound | restaurant-os-worker-outbound | `918caa83-3f49-4590-84aa-d57f71df8806` | `ade5742` |
+| worker-analytics | restaurant-os-worker-analytics | `f5c180ad-e45d-4365-b529-22d6ce05031c` | `ade5742` |
+| kafka-consumer | restaurant-os-kafka-consumer | `2e6137d5-b1d1-4cac-bcc5-ce3b9d188a92` | `ade5742` |
+
+Nota de leitura do painel: o deployment anterior do kafka-consumer
+(`c5e68de` + env novo) consta CRASHED no histórico — é o processo antigo
+recebendo SIGTERM durante o drain da substituição, não uma falha do novo; o
+substituto está SUCCESS com heartbeats no grupo.
+
 Defeitos reais do handshake corrigidos nesta janela (todos commitados na main):
 template Go do Railpack × Caddyfile, dist do help-catalog × dockerignore,
 TRUST_PROXY legado × parser SEC-01, paredes do preflight (chave de IA presente,
