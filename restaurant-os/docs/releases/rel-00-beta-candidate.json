@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "releaseId": "rel-00-beta-foundation",
   "candidate": {
-    "branch": "codex/rel-00-20260811",
+    "branch": "main",
     "baseSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
     "shaBinding": "operator-supplied-full-sha"
   },
