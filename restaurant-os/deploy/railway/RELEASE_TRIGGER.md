@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-08-14-rel-00-go-sealed`
+Release: `2026-08-14-rel-00-walls-open-dl01-ai-ro`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -50,6 +50,15 @@ the API on 2026-08-07.
   uma transacao extra porque o marcador comum de release mudou.
 
 ## Historico de gatilhos
+
+- 2026-08-14 (2): release trigger — abre as duas paredes certificadas: Entregas
+  no admin (DL-01, prova CAS 412/409/428) e IA somente-leitura sobre o motor
+  deterministico (sem provedor de rede). Catalogo novo ja no ar em `c5e68de`
+  com `DELIVERY_ENABLED=true` e `AI_MODE=read-only` aplicados nos 5 processos
+  Node depois do codigo (nunca env novo sobre codigo velho). Esta selagem
+  existe porque o push deixou o `menu` corretamente SKIPPED servindo o SHA
+  anterior — a onda leva o roster inteiro ao mesmo commit para o
+  `release:smoke` aferir uma identidade unica.
 
 - 2026-08-13: release trigger — candidato REL-00 consolidado no schema de 195
   migrations (`20260813020000_ai01_ai02_private_chat`), com saga duravel de
