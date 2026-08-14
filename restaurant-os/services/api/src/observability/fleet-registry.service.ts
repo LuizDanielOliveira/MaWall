@@ -237,15 +237,20 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
     if (!this.redis) return [];
     const found = new Set<string>();
     let cursor = '0';
-    // Teto de iteracoes: um cursor que nunca fecha (keyspace enorme, ou um
-    // Redis se comportando mal) nao pode segurar a requisicao para sempre.
-    for (let round = 0; round < 50; round += 1) {
+    // Teto de iteracoes: um cursor que nunca fecha (Redis se comportando mal)
+    // nao pode segurar a requisicao para sempre — mas quem limita TEMPO e o
+    // withOperationDeadline. O teto anterior (50 rodadas x COUNT 100 = ~5k
+    // posicoes) parava antes de 6% do keyspace real de producao (87k chaves,
+    // compartilhado com BullMQ) e a frota ficava invisivel: readiness via
+    // "missing" com todos os processos vivos (medido em 14/08/2026). 200
+    // rodadas x COUNT 1000 cobrem 2M de posicoes com o deadline de guarda.
+    for (let round = 0; round < 200; round += 1) {
       const [next, keys] = await this.redis.scan(
         cursor,
         'MATCH',
         FLEET_KEY_PATTERN,
         'COUNT',
-        100,
+        1000,
       );
       for (const key of keys) found.add(key);
       cursor = next;
