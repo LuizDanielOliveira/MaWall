@@ -25,9 +25,15 @@ export const MOTIVO_DO_FALLBACK: Readonly<Record<AiProviderErrorCode, string>> =
     disabled:
       'A IA textual está desligada para esta conta. Ligue em Administração › ' +
       'Recursos › IA com modelo de linguagem.',
+    // No beta em modo leitura este estado e o DESENHO, nao um defeito: a parede
+    // de producao exige o servidor sem provedor de rede, e as analises vem do
+    // motor deterministico. A frase precisa dizer isso, senao o dono le como
+    // sistema quebrado — a mesma armadilha que este arquivo existe para evitar.
     misconfigured:
-      'O servidor não tem provedor de IA configurado: faltam as variáveis ' +
-      'AI_PROVIDER e OPENAI_API_KEY.',
+      'As análises vêm do motor determinístico, sem provedor de linguagem — ' +
+      'no modo leitura do beta este é o comportamento esperado. O assistente ' +
+      'completo volta quando AI_PROVIDER e OPENAI_API_KEY entrarem no deploy ' +
+      'com crédito na conta do provedor.',
     budget_exceeded:
       'O orçamento de IA desta conta se esgotou no período. Ele volta na ' +
       'virada, ou pode ser ampliado nas configurações.',
@@ -62,7 +68,7 @@ export const MOTIVO_DO_FALLBACK: Readonly<Record<AiProviderErrorCode, string>> =
  */
 export const MOTIVO_CURTO: Readonly<Record<AiProviderErrorCode, string>> = {
   disabled: 'Desligada para esta conta',
-  misconfigured: 'Servidor sem provedor',
+  misconfigured: 'Motor determinístico',
   budget_exceeded: 'Orçamento do período esgotado',
   quota_denied: 'Cota negada',
   rate_limited: 'Provedor congestionado',
