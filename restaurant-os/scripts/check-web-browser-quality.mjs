@@ -1890,6 +1890,42 @@ function authenticatedQualityFixtureScript() {
     "/api/table-sessions/open": waiterSessionDetails,
     "/api/categories": [qualityCategory],
     "/api/products": qualityProducts,
+    // MONEY-01: o cliente recusa moeda/fuso presumidos — sem este endpoint o
+    // app do garcom renderiza a tela fail-closed "Regionalizacao da filial
+    // indisponivel" (comportamento de producao CORRETO; o harness fornece o
+    // que producao fornece, nunca contorna).
+    "/api/settings/regionalization": {
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      timeZone: "America/Sao_Paulo",
+      currency: "BRL",
+      locale: "pt-BR",
+    },
+    // O provider de flags roda em toda sessao autenticada, inclusive /waiter.
+    // Capacidades fechadas: o garcom nao exercita IA/integracoes/delivery.
+    "/api/feature-flags/effective": {
+      flags: {
+        AI_OPENAI_ENABLED: false,
+        AI_CONVERSATIONS_V2_ENABLED: false,
+        AI_CONTEXTUAL_DRAWER_ENABLED: false,
+        INTEGRATION_HUB_V2_ENABLED: false,
+        HELP_CENTER_ENABLED: false,
+      },
+      releaseCapabilities: {
+        PUBLIC_STOREFRONT: false,
+        PUBLIC_PICKUP: false,
+        PUBLIC_DELIVERY: false,
+        PUBLIC_PIX_ONLINE: false,
+        AI_MODE: "off",
+        IFOOD_ENABLED: false,
+        INTEGRATION_WRITES_ENABLED: false,
+        IMPERSONATION_ENABLED: false,
+        SELF_SERVICE_ONBOARDING: false,
+        DELIVERY_ENABLED: false,
+        PUBLIC_COUPON: false,
+        PUBLIC_ADDRESS_MAP: false,
+      },
+    },
   };
   for (const product of qualityProducts) {
     waiterFixtures[`/api/products/${product.id}`] = product;
@@ -1908,10 +1944,22 @@ function authenticatedQualityFixtureScript() {
       email: "quality@example.invalid",
       name: "Auditoria de qualidade",
       roles: ["owner"],
+      // Espelha o papel "Proprietário" do seed (services/api/src/auth/
+      // rbac-catalog.ts: owner = catálogo inteiro). AUTHZ-01 fez o manifesto
+      // SECTION_ACCESS consultar a chave EXATA por seção/query/ação — chaves
+      // que faltavam aqui (system.access, order.item.add, bill.request_payment,
+      // shift.view...) reprovavam o gate auditando um 403 ou um workspace de
+      // mesa sem produtos, coisa que o dono real nunca vê.
       permissions: [
+        "system.access",
         "floor_map.view",
+        "floor_map.edit",
         "table.view",
         "table.manage",
+        "table.status.update",
+        "table.session.open",
+        "table.session.close",
+        "table.session.transfer",
         "kitchen.queue.view",
         "kitchen.item.start",
         "kitchen.item.ready",
@@ -1921,10 +1969,21 @@ function authenticatedQualityFixtureScript() {
         "order.view",
         "order.create",
         "order.manage",
+        "order.item.add",
+        "order.item.cancel",
+        "order.send_to_kitchen",
+        "order.notify_ready",
         "bill.view",
         "bill.manage",
+        "bill.request_payment",
+        "bill.payment.register",
+        "bill.payment.reverse",
+        "bill.discount.apply",
+        "bill.close",
         "cash_register.view",
         "cash_register.manage",
+        "shift.view",
+        "shift.manage",
         // Segregacao de funcao no caixa: sangria/saida e ajuste tem chave
         // propria. Esta sessao e do DONO (roles: ["owner"]), que fica com as
         // duas — o cargo Caixa de fabrica nasce sem `adjust` desde a postura de
@@ -1944,15 +2003,19 @@ function authenticatedQualityFixtureScript() {
         "document.print_bill",
         "reservation.view",
         "reservation.manage",
+        "waitlist.manage",
         "alert.view",
+        "alert.manage",
         "report.view",
         "report.export",
+        "menu.manage",
         // Sem `delivery.view` a secao nao entra em `visibleSections`
         // (pages/operational-shared.ts:128) e /app/delivery cai no fallback —
         // a rota respondia, mas renderizava o Mapa do salao. As demais liberam
         // as acoes que as checagens de interacao do gate exercitam.
         "delivery.view",
         "delivery.create",
+        "delivery.manage",
         "delivery.assign",
         "delivery.dispatch",
         "delivery.deliver",
@@ -1967,6 +2030,7 @@ function authenticatedQualityFixtureScript() {
         "user.manage",
         "role.view",
         "role.manage",
+        "tenant.manage",
       ],
       isSuperAdmin: false,
     },
@@ -2336,6 +2400,89 @@ function authenticatedQualityFixtureScript() {
     },
     "/api/kitchen/tickets": [],
     "/api/bar/tickets": [],
+    // A sessao do dono (AUTHZ-01) liga tres vigias de shell que antes nao
+    // rodavam com o fixture de permissoes parciais. Sem estas respostas o
+    // contrato UI-01 bloqueia a tela com "Dados indisponiveis agora" — que e
+    // o comportamento certo do produto diante de 503, nao o estado a auditar.
+    "/api/modifier-groups": [qualityModifierGroup],
+    "/api/channel-orders/awaiting": {
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+      asOf: now,
+      summary: {
+        total: 0,
+        oldestCreatedAt: null,
+        overdueCount: 0,
+        overdueAfterSeconds: 300,
+      },
+    },
+    "/api/brain/initiative": {
+      config: {
+        version: 1,
+        enabled: false,
+        minPriority: 3,
+        maxPerHour: 2,
+        quietHours: [],
+        mutedCategories: [],
+      },
+      nudges: [],
+    },
+    // UI-01 fez o salao agregar as fontes da Sinapse num aviso honesto de
+    // estado remoto: com estes endpoints em 503 o aviso terminal roubava
+    // ~67px do mapa DEPOIS do primeiro uso, o fit re-ajustava o zoom e o
+    // contrato de "translacao minima na selecao" reprovava por consequencia.
+    "/api/assistant/briefing": {
+      decisionId: "quality-briefing-decision",
+      riskLevel: "NORMAL",
+      generatedAt: now,
+      source: "deterministic",
+      engine: {
+        configured: false,
+        reasonCode: null,
+        reasonShort: null,
+        reason: null,
+        fix: null,
+        since: null,
+      },
+      evidenceCount: 0,
+      recommendations: [],
+      refused: [],
+      refusedAll: false,
+    },
+    "/api/assistant/learning": {
+      windowDays: 14,
+      decisions: 0,
+      feedbacks: 0,
+      memorySize: 0,
+      kinds: [],
+      recentNotes: [],
+      lastAdjustments: [],
+      resolution: {
+        observed: 0,
+        resolved: 0,
+        rate: null,
+        avgMinutes: null,
+        byKind: {},
+      },
+    },
+    "/api/assistant/eval": {
+      total: 0,
+      accepted: 0,
+      rejected: 0,
+      ignored: 0,
+      acceptanceRate: null,
+      resolution: {
+        observed: 0,
+        resolved: 0,
+        rate: null,
+        avgMinutes: null,
+        byKind: {},
+      },
+    },
+    "/api/assistant/recommendations": [],
+    "/api/brain/profile": null,
+    "/api/brain/forecast": null,
     "/api/orders": { data: [], total: 0, page: 1, limit: 50 },
     __integrationOrders: integrationOrdersFixture,
     "/api/feature-flags/effective": {
@@ -2345,6 +2492,24 @@ function authenticatedQualityFixtureScript() {
         AI_CONTEXTUAL_DRAWER_ENABLED: false,
         INTEGRATION_HUB_V2_ENABLED: true,
         HELP_CENTER_ENABLED: true,
+      },
+      // Producao responde flags + releaseCapabilities (feature-flags.service
+      // getEffective). Sem o segundo campo o cliente fecha AI_MODE/DELIVERY/
+      // INTEGRATION_WRITES (fail-closed correto do produto) e o gate passa a
+      // auditar TRES cartoes de acesso negado no lugar das telas reais.
+      releaseCapabilities: {
+        PUBLIC_STOREFRONT: false,
+        PUBLIC_PICKUP: false,
+        PUBLIC_DELIVERY: false,
+        PUBLIC_PIX_ONLINE: false,
+        AI_MODE: "read-only",
+        IFOOD_ENABLED: false,
+        INTEGRATION_WRITES_ENABLED: true,
+        IMPERSONATION_ENABLED: false,
+        SELF_SERVICE_ONBOARDING: false,
+        DELIVERY_ENABLED: true,
+        PUBLIC_COUPON: false,
+        PUBLIC_ADDRESS_MAP: false,
       },
     },
     "/api/webhook-endpoints": [],
@@ -2356,6 +2521,20 @@ function authenticatedQualityFixtureScript() {
       count: 0,
       amountCents: 0,
       records: [],
+    },
+    // Segregacao de caixa (748c147): o CashCenter soma pendencias e carteira
+    // no kernel de estado remoto; um 503 aqui vira "falha honesta" e a tela
+    // esconde o gatilho "Abrir caixa" que o gate audita.
+    "/api/cash-registers/pending-bills": {
+      count: 0,
+      remainingCents: 0,
+      bills: [],
+    },
+    "/api/cash-registers/wallet": {
+      balanceCents: 0,
+      heldCount: 0,
+      byMethod: [],
+      entries: [],
     },
     "/api/shifts/current": null,
     "/api/shifts": [],
@@ -2748,6 +2927,10 @@ function authenticatedQualityFixtureScript() {
               INTEGRATION_HUB_V2_ENABLED: false,
               HELP_CENTER_ENABLED: false,
             },
+            // AUTHZ-01: sem a capability o App nega a secao inteira (403)
+            // antes de qualquer fallback — o caso "flag false" precisa dela
+            // concedida para exercitar o centro LEGADO, que e o que se prova.
+            releaseCapabilities: { INTEGRATION_WRITES_ENABLED: true },
           };
           if (qualityFeatureFlagStatus !== null) {
             return respond(payload, qualityFeatureFlagStatus);
@@ -3655,9 +3838,32 @@ class CdpClient {
     this.socket = socket;
     this.sequence = 0;
     this.pending = new Map();
+    // Rastro de rede para autopsia: pedido sem loadingFinished/loadingFailed
+    // e a assinatura de um fetch pendurado que o Resource Timing nao mostra.
+    this.networkTrace = new Map();
     socket.addEventListener("message", (event) => {
       const message = JSON.parse(String(event.data));
-      if (!message.id) return;
+      if (!message.id) {
+        const { method, params } = message;
+        if (method === "Network.requestWillBeSent") {
+          this.networkTrace.set(params.requestId, {
+            url: params.request.url,
+            state: "sent",
+          });
+        } else if (method === "Network.responseReceived") {
+          const entry = this.networkTrace.get(params.requestId);
+          if (entry) entry.state = `response:${params.response.status}`;
+        } else if (method === "Network.loadingFinished") {
+          const entry = this.networkTrace.get(params.requestId);
+          if (entry) entry.state = `finished(${entry.state})`;
+        } else if (method === "Network.loadingFailed") {
+          const entry = this.networkTrace.get(params.requestId);
+          if (entry) {
+            entry.state = `failed:${params.errorText}${params.blockedReason ? `:${params.blockedReason}` : ""}`;
+          }
+        }
+        return;
+      }
       const request = this.pending.get(message.id);
       if (!request) return;
       this.pending.delete(message.id);
@@ -4758,8 +4964,16 @@ async function browserInteractionAudit(pathname) {
     const dashboardStillVisible = isVisible(
       document.querySelector(".syn-center"),
     );
-    const composerVisible = isVisible(
-      document.querySelector(".syn-chat-dock .bchat-composer"),
+    // HTTP-01 fez o BrainChat virar chunk lazy montado SO com a gaveta aberta:
+    // o compositor chega um instante depois da gaveta. Esperar nao afrouxa —
+    // a regua continua "compositor alcancavel", com o mesmo teto da gaveta.
+    const composerVisible = Boolean(
+      await waitFor(() => {
+        const candidate = document.querySelector(
+          ".syn-chat-dock .bchat-composer",
+        );
+        return isVisible(candidate) ? candidate : null;
+      }, 5_000),
     );
     result.checks.push({
       name: "sinapse-chat-dock",
@@ -5317,6 +5531,8 @@ async function browserInteractionAudit(pathname) {
       afterScale: afterSecondSelection.stageScale,
       beforeCamera: before.camera,
       afterCamera: afterSecondSelection.camera,
+      firstCamera: afterFirstSelection.camera,
+      closeCamera: afterInspectorClose.camera,
       inspectorVisible: inspector instanceof Element,
     });
     if (!secondSafety.contained || secondSafety.overlapsInspector) {
@@ -6937,6 +7153,71 @@ async function browserInteractionAudit(pathname) {
         }
         pendingWindow.__resolveQualityFeatureFlags(flagCase.status);
 
+        if (flagCase.label === "error") {
+          // AUTHZ-01: decisao de capability INDISPONIVEL falha fechado — a
+          // secao vira 403 sem montar arvore nem fan-out. O fallback legado e
+          // reservado para a decisao RESOLVIDA com o Hub v2 desligado; um 500
+          // que rendesse o centro legado seria porta pintada.
+          const deniedWindow = await waitFor(() => {
+            const candidate = legacyFrame.contentWindow;
+            return candidate?.document.querySelector(
+              '[data-access-denied="true"] [data-access-reason="capability"]',
+            )
+              ? candidate
+              : null;
+          }, 8_000);
+          if (!deniedWindow) {
+            failures.push(
+              `integration error flag decision did not fail closed: ${JSON.stringify(
+                {
+                  pathname: legacyFrame.contentWindow?.location.pathname,
+                  body:
+                    legacyFrame.contentWindow?.document.body?.innerText?.slice(
+                      0,
+                      300,
+                    ) ?? "",
+                },
+              )}`,
+            );
+            legacyFrame.remove();
+            continue;
+          }
+          const deniedRequests =
+            deniedWindow.__restaurantOsQuality?.requests ?? [];
+          const deniedIntegrationRequests = deniedRequests.filter(
+            (request) =>
+              request.path.startsWith("/api/integrations") ||
+              request.path.startsWith("/api/webhook") ||
+              request.path.startsWith("/api/orders"),
+          );
+          const deniedFlagRequests = deniedRequests.filter(
+            (request) => request.path === "/api/feature-flags/effective",
+          );
+          const deniedState = {
+            flagCase: flagCase.label,
+            pendingIntegrationRequestCount: prematureIntegrationRequests.length,
+            failClosed: true,
+            integrationRequestCount: deniedIntegrationRequests.length,
+            integrationShellMounted: Boolean(
+              deniedWindow.document.querySelector(".integration-shell"),
+            ),
+            flagRequestCount: deniedFlagRequests.length,
+          };
+          legacyCases.push(deniedState);
+          if (
+            deniedState.integrationRequestCount > 0 ||
+            deniedState.integrationShellMounted ||
+            // retry: 1 do provider — pedido original + uma repeticao.
+            deniedState.flagRequestCount !== 2
+          ) {
+            failures.push(
+              "integration error flag denial mounted the workspace or fanned out requests",
+            );
+          }
+          legacyFrame.remove();
+          continue;
+        }
+
         const legacyWindow = await waitFor(() => {
           const candidate = legacyFrame.contentWindow;
           return candidate?.document.querySelector(
@@ -6976,9 +7257,15 @@ async function browserInteractionAudit(pathname) {
           5_000,
         );
         const legacyDocument = legacyWindow.document;
+        // Cursor SO condena quando e superficie do Hub v2 (/api/orders,
+        // /api/integrations). O vigia de aceite do canal (StorefrontAlert)
+        // mora na SHELL, pagina por cursor em /api/channel-orders/awaiting em
+        // QUALQUER rota de quem tem a permissao, e nao e fan-out do legado.
         const legacyCursorRequests = legacyRequests.filter(
           (request) =>
-            request.search.includes("pagination=cursor") ||
+            ((request.path.startsWith("/api/orders") ||
+              request.path.startsWith("/api/integrations")) &&
+              request.search.includes("pagination=cursor")) ||
             request.path.endsWith("/receipts") ||
             request.path.endsWith("/commands") ||
             request.path === "/api/orders/summary",
@@ -7514,11 +7801,21 @@ async function waitForSelector(
     ),
     body: document.body?.innerText?.replace(/\s+/g, " ").trim().slice(0, 500),
     runtimeErrors: globalThis.__restaurantQuality?.runtimeErrors ?? [],
+    // Sem isto, "preso no fallback" e indistinguivel de "fixture nao serviu":
+    // o pedido que ficou sem resposta (status null) ou fora do fixture (503)
+    // aponta o endpoint exato que a tela espera.
+    apiRequests: (globalThis.__restaurantOsQuality?.requests ?? [])
+      .slice(-40)
+      .map((request) => `${request.method} ${request.path} ${request.status}`),
   })).catch((error) => ({
     diagnosticError: error instanceof Error ? error.message : String(error),
   }));
+  const unfinishedRequests = [...(cdp.networkTrace?.values() ?? [])]
+    .filter((entry) => !entry.state.startsWith("finished"))
+    .map((entry) => `${entry.state} ${entry.url.split("/").slice(-1)[0].slice(0, 90)}`)
+    .slice(0, 30);
   throw new Error(
-    `WEB_READY_SELECTOR_TIMEOUT:${selector}:${JSON.stringify(diagnostics)}`,
+    `WEB_READY_SELECTOR_TIMEOUT:${selector}:${JSON.stringify({ ...diagnostics, unfinishedRequests })}`,
   );
 }
 

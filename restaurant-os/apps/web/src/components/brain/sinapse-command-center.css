@@ -196,7 +196,9 @@
 }
 
 .syn-state.is-degraded {
-  color: var(--syn-failed);
+  /* Texto usa o tom "strong" (600 nao passa de 4.36:1 sobre o marfim; o
+     strong e text-grade nos DOIS temas — 6.2:1 claro, 7.8:1 escuro). */
+  color: var(--ros-danger-strong);
   border-color: color-mix(in srgb, var(--syn-failed) 35%, var(--syn-border));
   background: var(--syn-failed-soft);
 }
@@ -226,7 +228,10 @@
 }
 
 .syn-head-meta .is-degraded {
-  color: var(--syn-waiting);
+  /* "Fallback deterministico" e TEXTO informativo: o laranja de espera
+     (#d46d31) rende 3.04:1 sobre o marfim; o warning-strong e text-grade
+     nos dois temas sem mudar a semantica de cor do aviso. */
+  color: var(--ros-warning-strong);
 }
 
 .syn-head-actions {

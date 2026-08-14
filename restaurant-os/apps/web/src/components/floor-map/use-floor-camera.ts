@@ -188,7 +188,18 @@ export function useFloorCamera(input: {
     if (viewport.width <= 0 || viewport.height <= 0) return;
     const key = storageKey(input.storageIdentity, viewport);
     if (activeStorageKeyRef.current !== key) {
+      // Chave nova por dois motivos MUITO diferentes: a superficie acabou de
+      // nascer (ref vazia) ou o viewport cruzou um limiar de balde no meio do
+      // uso — o drawer de contexto tira ~20px de altura e o balde
+      // "desktop"/"compact" vira exatamente em 520px. Tratar o segundo caso
+      // como nascimento refazia o fit por cima de selecao e de zoom manual
+      // (0.647 → 0.571 medido no gate, bombeando o zoom a cada abrir/fechar).
+      // Superficie ja inicializada sem camera guardada no balde novo cai nas
+      // regras normais logo abaixo: selecao traduz, ajuste manual sobrevive e
+      // o resto segue o fit animado.
+      const initialized = activeStorageKeyRef.current !== "";
       activeStorageKeyRef.current = key;
+      let storedApplied = false;
       try {
         const parsed = JSON.parse(localStorage.getItem(key) ?? "null");
         if (validStoredCamera(parsed)) {
@@ -198,14 +209,17 @@ export function useFloorCamera(input: {
             centerY: parsed.centerY,
             zoom: parsed.zoom,
           });
-          return;
+          storedApplied = true;
         }
       } catch {
         // Persistência de câmera nunca pode bloquear o mapa.
       }
-      manuallyAdjustedRef.current = false;
-      commitCamera(fittedCamera);
-      return;
+      if (storedApplied) return;
+      if (!initialized) {
+        manuallyAdjustedRef.current = false;
+        commitCamera(fittedCamera);
+        return;
+      }
     }
 
     if (input.selectedBounds) {

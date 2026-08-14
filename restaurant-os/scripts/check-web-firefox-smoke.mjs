@@ -96,7 +96,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -681,6 +681,13 @@ function findFirefoxExecutable() {
     "/snap/bin/firefox",
     "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
     "C:\\Program Files (x86)\\Mozilla Firefox\\firefox.exe",
+    // Firefox PORTATIL (sem instalacao no sistema): convencao da maquina de
+    // desenvolvimento, ~/Documents/mawall-tools/firefox extraido do
+    // instalador oficial da Mozilla. Fica em Documents e nao em
+    // AppData\Local\mawall-tools porque la o carregador de DLL e bloqueado
+    // (erro side-by-side "mozglue nao localizado" — politica de caminho da
+    // maquina), enquanto o binario identico roda em Documents e em Temp.
+    join(homedir(), "Documents", "mawall-tools", "firefox", "firefox.exe"),
     "/Applications/Firefox.app/Contents/MacOS/firefox",
   ].filter(Boolean);
   for (const candidate of candidates) {

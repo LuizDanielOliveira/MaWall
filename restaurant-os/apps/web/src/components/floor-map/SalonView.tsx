@@ -2155,6 +2155,13 @@ export function SalonView({
         className={`salon-page ros-floor-v2 ros-floor-v3 view-${viewMode}`}
         data-ui-version="4"
       >
+        {/*
+          Fontes AUXILIARES so anunciam desfecho (falha, indisponivel, stale)
+          — nunca o proprio carregamento. A faixa de "carregando" destas
+          fontes aparecia por ~1s no boot e sumia, roubando ~76px do mapa nos
+          dois sentidos: CLS acima do orcamento e re-fit da camera. O mapa,
+          fonte primaria, ja comunica o proprio loading no boundary externo.
+        */}
         <div className="salon-remote-source-notices" aria-live="polite">
           <RemoteDataGroup
             layout="parallel"
@@ -2167,7 +2174,8 @@ export function SalonView({
                 enabled:
                   reservationsSourceEnabled &&
                   reservationsState !== "ready" &&
-                  reservationsState !== "ready-empty",
+                  reservationsState !== "ready-empty" &&
+                  reservationsState !== "initial-loading",
               },
               {
                 state: waitlistState,
@@ -2177,7 +2185,8 @@ export function SalonView({
                 enabled:
                   waitlistSourceEnabled &&
                   waitlistState !== "ready" &&
-                  waitlistState !== "ready-empty",
+                  waitlistState !== "ready-empty" &&
+                  waitlistState !== "initial-loading",
               },
               {
                 state: aiState,
@@ -2188,7 +2197,8 @@ export function SalonView({
                 enabled:
                   aiSourceEnabled &&
                   aiState !== "ready" &&
-                  aiState !== "ready-empty",
+                  aiState !== "ready-empty" &&
+                  aiState !== "initial-loading",
               },
             ]}
           >

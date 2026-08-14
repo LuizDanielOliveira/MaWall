@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { createRetryableLazyState, retryLazyState } from "./retryable-lazy.ts";
+import {
+  createRetryableLazySource,
+  createRetryableLazyState,
+  retryLazyState,
+} from "./retryable-lazy.ts";
 
 async function initializeLazy(component) {
   try {
@@ -36,6 +40,48 @@ test("retry creates a fresh React.lazy payload after a cached rejection", async 
   assert.notEqual(retried.Component, first.Component);
   assert.equal(retried.generation, 1);
   assert.equal(await initializeLazy(retried.Component), Screen);
+  assert.equal(loads, 2);
+});
+
+test("shared source keeps ONE lazy identity across mounts while the loader succeeds", async () => {
+  // Regressao do loop infinito de Suspense: um lazy() novo por montagem nunca
+  // converge quando a tentativa suspensa e descartada antes do commit — cada
+  // remontagem recriava um payload pendente (medido no gate de navegador: 101
+  // payloads em 12s, fallback para sempre). Enquanto o carregador resolve, a
+  // identidade tem de ser a MESMA em todas as aquisicoes.
+  let loads = 0;
+  const Screen = () => null;
+  const source = createRetryableLazySource(async () => {
+    loads += 1;
+    return { default: Screen };
+  });
+
+  const first = source.acquire();
+  assert.equal(source.acquire(), first, "identidade estavel antes de resolver");
+  assert.equal(await initializeLazy(first), Screen);
+  assert.equal(
+    source.acquire(),
+    first,
+    "identidade estavel depois de resolver",
+  );
+  assert.equal(loads, 1, "um unico carregamento serve todas as montagens");
+});
+
+test("shared source recreates the lazy identity only after a real rejection", async () => {
+  let loads = 0;
+  const Screen = () => null;
+  const source = createRetryableLazySource(async () => {
+    loads += 1;
+    if (loads === 1) throw new Error("chunk_unavailable");
+    return { default: Screen };
+  });
+
+  const first = source.acquire();
+  await assert.rejects(initializeLazy(first), /chunk_unavailable/);
+  const retried = source.acquire();
+  assert.notEqual(retried, first, "rejeicao descarta a identidade congelada");
+  assert.equal(await initializeLazy(retried), Screen);
+  assert.equal(source.acquire(), retried, "sucesso volta a estabilizar");
   assert.equal(loads, 2);
 });
 
