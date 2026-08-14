@@ -5,17 +5,17 @@
 > decide qual é o candidato; o evaluator decide se alguma prova ainda é ativa.
 
 ```yaml
-baseline_sha: 39acdc23d36bf5013beb656b762e7cddc3ac887e
-generated_at: 2026-08-13
+baseline_sha: d213dfedffbdaff778f251ff780f215961d8fd30
+generated_at: 2026-08-14
 p0_total: 26
 p0_open: 26
 ```
 
-| Fonte canônica | Retrato relido em 13/08/2026 |
+| Fonte canônica | Retrato relido em 14/08/2026 |
 | --- | --- |
-| Candidato técnico de produto (pré-projeção) | `39acdc23d36bf5013beb656b762e7cddc3ac887e` (`39acdc23`), branch `codex/rel-00-20260811` |
-| Control plane externo observado nesta releitura | baseline `e80bdbb4c06a68afdfc4489adb3f7d049d640e19`, 56 commits atrás do candidato |
-| Snapshot histórico de registry, blockers e drift | `2864e6a8d1e93f0aad27672c94d3366317cbda55`, 65 commits atrás do candidato |
+| Candidato técnico de produto (pré-projeção) | `d213dfedffbdaff778f251ff780f215961d8fd30` (`d213dfed`), branch `main` |
+| Control plane externo observado nesta releitura | baseline `e80bdbb4c06a68afdfc4489adb3f7d049d640e19`, 82 commits atrás do candidato |
+| Snapshot histórico de registry, blockers e drift | `2864e6a8d1e93f0aad27672c94d3366317cbda55`, 91 commits atrás do candidato |
 | Registry | 119 capabilities |
 | Blockers | 25, todos `resolution_state: OPEN` |
 | Risks | 12: 8 P0 e 4 P1, todos ativos (`OPEN` ou `BLOCKED`) |
@@ -61,8 +61,8 @@ primeiro sem fingir o segundo.
 
 ## (a) Qual é o SHA candidato técnico
 
-**`39acdc23d36bf5013beb656b762e7cddc3ac887e`** (`39acdc23`), na branch
-`codex/rel-00-20260811`, em 13/08/2026.
+**`d213dfedffbdaff778f251ff780f215961d8fd30`** (`d213dfed`), na branch
+`main`, em 14/08/2026 — o candidato passou a viver em `main` após o merge GO.
 
 ```powershell
 git rev-parse HEAD
@@ -70,18 +70,19 @@ git log -1 --format=%cs
 git rev-list --count 2864e6a8d1e93f0aad27672c94d3366317cbda55..HEAD
 ```
 
-O candidato está 56 commits à frente do baseline operacional `e80bdbb4` do
-control plane e 65 à frente do snapshot histórico `2864e6a8` do registry e dos
-blockers. O delta desde `e80bdbb4` mede 1.049 arquivos, 169.249 adições e
-46.299 remoções; inclui mudanças de produto, dados, UX, observabilidade, build
-e deploy. Os 27 commits desde a projeção anterior (`8545cd71`) respondem à
-auditoria de 11/08: segurança/regionalização/money-core, idempotência em toda
-mutação, escopos de tenant, backup criptografado e observabilidade, e2e/canário
-modernizados, gates de navegador verdes e pipeline manual de release. Isso é
+O candidato está 82 commits à frente do baseline operacional `e80bdbb4` do
+control plane e 91 à frente do snapshot histórico `2864e6a8` do registry e dos
+blockers. O delta desde `e80bdbb4` mede 1.062 arquivos, 172.240 adições e
+46.423 remoções; inclui mudanças de produto, dados, UX, observabilidade, build
+e deploy. Os 26 commits desde a projeção anterior (`39acdc23`) são a onda GO
+de REL-00: correções de deploy/build (Caddy, help-catalog, ondas coordenadas),
+endurecimento de produção (frota Redis, readiness, backup pg18, inbox Kafka),
+resiliência do frontend, certificação por processo de DL-01 admin e IA
+read-only, e o candidato movido para `main`. Isso é
 evidência de mudança de código, não promoção de maturidade. O evaluator foi
 executado contra a árvore commitada do candidato
 (`subject_tree_hash`
-`sha256:c5b44819bfd1573dc2f8747c28a615e6e54dafaf2f0c2635227ec55048142207`)
+`sha256:4a0c85c5fd348e36e5288126c10d75ce185740f7a2c646ff98cfac4f91f0fce1`)
 e devolveu todas as 119 capabilities como `UNPROVEN`.
 
 Alterações não commitadas não pertencem à attestation do evaluator. Qualquer
@@ -110,15 +111,15 @@ avaliação ativa confiável. Ambos contam como abertos; somente o literal
 | `PGM-EVIDENCE-001` | UNPROVEN | G-1 | READY | — | Validar schema e índice de evidências |
 | `PGM-GIT-GOV-001` | UNPROVEN | G-1 | BLOCKED_AUTHORITY | — | `BLK-GITHUB-GOV-001` |
 | `PILOT-JOURNEY-001` | UNPROVEN | G2 | BLOCKED_DEPENDENCY | — | `BLK-BACKUP-001`, `BLK-DESIGN-PARTNERS-001` |
-| `PAY-FINANCIAL-FLOOR-001` | UNPROVEN | G0 | READY | EVIDENCE_ADDED · `c2a6e78d` · Δ119 | Reexecutar e anexar evidence same-tree |
-| `MNY-SEED-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ65 | Revalidar guards/cascatas no candidato |
-| `PAY-DLV-SETTLE-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ65 | Revalidar concorrência e claim atômico |
-| `INV-DLV-CLOSE-HOOK-001` | UNPROVEN | G0 | BLOCKED_DEPENDENCY | BASELINE_DRIFT · `2864e6a8` · Δ65 | Revalidar fechamento canônico e hook |
-| `PAY-WALLET-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ65 | Revalidar settle/link/reversão concorrentes |
-| `ORD-PUBLIC-CAS-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ65 | Revalidar CAS antes da materialização |
-| `INV-NEGATIVE-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ65 | Revalidar writers e saldo sob corrida |
-| `RBAC-STREET-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ65 | Revalidar ceiling e matriz negativa |
-| `TEN-GUARD-001` | UNPROVEN | G1 | BLOCKED_AUTHORITY | EVIDENCE_ADDED · `c2a6e78d` · Δ119 | `BLK-TENANT-ENFORCE-001` |
+| `PAY-FINANCIAL-FLOOR-001` | UNPROVEN | G0 | READY | EVIDENCE_ADDED · `c2a6e78d` · Δ145 | Reexecutar e anexar evidence same-tree |
+| `MNY-SEED-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ91 | Revalidar guards/cascatas no candidato |
+| `PAY-DLV-SETTLE-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ91 | Revalidar concorrência e claim atômico |
+| `INV-DLV-CLOSE-HOOK-001` | UNPROVEN | G0 | BLOCKED_DEPENDENCY | BASELINE_DRIFT · `2864e6a8` · Δ91 | Revalidar fechamento canônico e hook |
+| `PAY-WALLET-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ91 | Revalidar settle/link/reversão concorrentes |
+| `ORD-PUBLIC-CAS-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ91 | Revalidar CAS antes da materialização |
+| `INV-NEGATIVE-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ91 | Revalidar writers e saldo sob corrida |
+| `RBAC-STREET-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ91 | Revalidar ceiling e matriz negativa |
+| `TEN-GUARD-001` | UNPROVEN | G1 | BLOCKED_AUTHORITY | EVIDENCE_ADDED · `c2a6e78d` · Δ145 | `BLK-TENANT-ENFORCE-001` |
 | `OPS-ALERT-001` | UNPROVEN | G1 | BLOCKED_DECISION | — | `BLK-ALERT-OWNER-001` |
 | `OPS-DLQ-001` | UNPROVEN | G1 | BLOCKED_AUTHORITY | — | `BLK-DLQ-AUTH-001` |
 | `OPS-BACKUP-001` | UNPROVEN | G1 | BLOCKED_BACKUP_OWNER | — | `BLK-BACKUP-001` |
