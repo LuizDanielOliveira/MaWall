@@ -580,10 +580,10 @@ function validateBackupCronManifest({
   );
   invariant(
     requiresRestoreTools
-      ? /postgres:16-bookworm@sha256:[a-f0-9]{64}/u.test(dockerfile) &&
+      ? /postgres:18-bookworm@sha256:[a-f0-9]{64}/u.test(dockerfile) &&
           /\bage\b/u.test(dockerfile) &&
           /\bawscli\b/u.test(dockerfile)
-      : !dockerfile.includes("postgres:16") &&
+      : !dockerfile.includes("postgres:18") &&
           !/\bage\b/u.test(dockerfile) &&
           /\bawscli\b/u.test(dockerfile),
     `${prefix}_TOOLING_CONTRACT_INVALID`,

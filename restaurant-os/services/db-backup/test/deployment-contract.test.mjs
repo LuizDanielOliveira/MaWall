@@ -73,7 +73,7 @@ test("watchdog is a separate hourly read-only-oriented cron", () => {
   assert.match(watchdogDockerfile, /CMD \["watchdog"\]/u);
   assert.match(watchdogDockerfile, /USER 10002:10002/u);
   assert.doesNotMatch(watchdogDockerfile, /\bage\b/u);
-  assert.doesNotMatch(watchdogDockerfile, /postgres:16/u);
+  assert.doesNotMatch(watchdogDockerfile, /postgres:18/u);
 });
 
 test("Railway contract is a domainless 06:15 UTC cron with Never restart", () => {
@@ -88,7 +88,7 @@ test("Railway contract is a domainless 06:15 UTC cron with Never restart", () =>
 
 test("container has PostgreSQL 16, age, AWS CLI, Node 22.23.1 and a non-root runtime", () => {
   assert.match(dockerfile, /node:22\.23\.1-bookworm-slim@sha256:[a-f0-9]{64}/u);
-  assert.match(dockerfile, /postgres:16-bookworm@sha256:[a-f0-9]{64}/u);
+  assert.match(dockerfile, /postgres:18-bookworm@sha256:[a-f0-9]{64}/u);
   assert.match(dockerfile, /\bage\b/u);
   assert.match(dockerfile, /\bawscli\b/u);
   assert.match(dockerfile, /USER 10001:10001/u);
