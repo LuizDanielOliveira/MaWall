@@ -682,6 +682,17 @@ try {
   await assertWorkerReady(activeInboxWorker);
 
   stage = 'inbox-transient-database-failure';
+  // CONTRATO NOVO (incidente de 14/08/2026). O contrato antigo deste stage —
+  // worker sai com status != 0 e a restart policy da plataforma reentrega —
+  // foi exatamente o que virou desastre em producao: com uma causa
+  // deterministica no mesmo offset, cada restart repetia a falha, o budget de
+  // restart do Railway esgotou e o consumer ficou CRASHED, morto para TODAS
+  // as particoes. Agora o eachMessage nunca derruba o processo: a particao
+  // fica PARKED — evento estruturado kafka_inbox_delivery_parked com backoff,
+  // seek de volta ao MESMO offset (nada commitado, nada quarentenado), o
+  // worker segue vivo respondendo readiness — e quando a dependencia volta o
+  // consumo recupera SOZINHO, sem restart. A recuperacao automatica e a
+  // metade que o contrato antigo nunca provou.
   const transientEvent = integrationEvent({
     id: `transient-${runId}`,
     deliveryId: `transient-delivery-${runId}`,
@@ -700,15 +711,29 @@ try {
   );
   inboxTableRenamed = true;
   await produceIntegrationEvent(directProducer, partitionKey, transientEvent);
-  const transientExit = await withTimeout(
-    activeInboxWorker.closed,
-    PHASE_TIMEOUT_MS,
-    'KAFKA_TRANSIENT_DB_WORKER_DID_NOT_EXIT',
+  // (b) O park e observavel: evento estruturado com backoff explicito.
+  await waitForWorkerLog(
+    activeInboxWorker,
+    '"event":"kafka_inbox_delivery_parked"',
+    'KAFKA_TRANSIENT_DB_PARK_NOT_OBSERVED',
   );
   invariant(
-    transientExit.code !== 0 || transientExit.signal,
-    'KAFKA_TRANSIENT_DB_WORKER_EXITED_SUCCESSFULLY',
+    /"event":"kafka_inbox_delivery_parked"[^\n]*"backoffMs":\d+/.test(
+      stripAnsi(activeInboxWorker.output),
+    ),
+    'KAFKA_TRANSIENT_DB_PARK_BACKOFF_MISSING',
   );
+  // O ciclo park -> seek -> redelivery -> park de fato gira no MESMO offset:
+  // a segunda passada so existe se o seek reentregou a mesma mensagem.
+  await waitForWorkerLog(
+    activeInboxWorker,
+    '"consecutiveFailures":2',
+    'KAFKA_TRANSIENT_DB_PARK_DID_NOT_REDELIVER',
+  );
+  // (a) O worker NAO sai e continua respondendo readiness durante o park.
+  assertWorkerRunning(activeInboxWorker, 'KAFKA_TRANSIENT_DB_WORKER_EXITED');
+  await assertWorkerReady(activeInboxWorker);
+  // (c) O offset NAO avanca e nada vai para a quarentena durante o park.
   invariant(
     (await fetchConsumerOffset(kafkaAdmin, inboxConsumerGroup, topic)) ===
       poisonOffset,
@@ -732,13 +757,9 @@ try {
   await restoreInboxTable(testClient);
 
   stage = 'inbox-transient-database-recovery';
-  activeInboxWorker = await startKafkaInboxWorker({
-    brokers,
-    databaseUrl: isolatedDatabaseUrl.toString(),
-    groupId: inboxConsumerGroup,
-    redisUrl: redisPublishGate.url,
-  });
-  await waitForKafkaGroupMember(kafkaAdmin, inboxConsumerGroup);
+  // (d) MESMO processo, sem restart: com o banco de volta, o proximo ciclo do
+  // park reentrega via seek e a mensagem completa (Inbox processed + realtime
+  // + offset commitado).
   const finalOffset = addOffset(sourceStartOffset, 4);
   await Promise.all([
     transientRealtime.promise,
@@ -747,6 +768,12 @@ try {
     ),
     waitForConsumerOffset(kafkaAdmin, inboxConsumerGroup, topic, finalOffset),
   ]);
+  // O worker atravessou a falha e a recuperacao inteiras sem sair.
+  assertWorkerRunning(
+    activeInboxWorker,
+    'KAFKA_TRANSIENT_DB_WORKER_EXITED_DURING_RECOVERY',
+  );
+  await assertWorkerReady(activeInboxWorker);
   const inboxReceipts = await withTenantScope(tenant.id, () =>
     prisma.inboxMessage.count({
       where: {
@@ -801,6 +828,8 @@ try {
     restartDeduplicatedAndRepublished: true,
     poisonQuarantinedSanitized: true,
     transientDatabaseFailureRetriedWithoutDlq: true,
+    transientDatabaseParkedWithoutExit: true,
+    transientDatabaseSelfRecoveredWithoutRestart: true,
     traceparentCanonical: true,
     producerTraceContinued: true,
     payloadAbsentFromFailureOutput: true,
@@ -1263,6 +1292,15 @@ function kafkaInboxWorkerEnvironment({
     KAFKA_CONSUMER_SESSION_TIMEOUT_MS: '6000',
     KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS: '1000',
     KAFKA_CONSUMER_HEARTBEAT_TTL_MS: '5000',
+    // Stage de outage (park): backoff curto para o ciclo seek->redelivery ser
+    // observavel dentro do prazo da fase, e limite de falhas desconhecidas no
+    // teto do schema (100) — a indisponibilidade do banco nao pode virar
+    // quarentena antes de o harness restaurar a tabela (com backoff <=2s, 100
+    // tentativas dao ~200s de folga). O caminho do limite (DLQ + QUARANTINED
+    // + commit) e provado por spec unitario do consumer.
+    KAFKA_CONSUMER_PARK_BACKOFF_INITIAL_MS: '250',
+    KAFKA_CONSUMER_PARK_BACKOFF_MAX_MS: '2000',
+    KAFKA_CONSUMER_UNKNOWN_FAILURE_LIMIT: '100',
     REALTIME_REDIS_ADAPTER_ENABLED: 'true',
     REALTIME_REDIS_EMITTER_ENABLED: 'true',
     WORKER_HEALTH_ENABLED: 'true',

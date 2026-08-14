@@ -629,6 +629,29 @@ export const envSchema = z
       .min(3_000)
       .max(5 * 60_000)
       .default(15_000),
+    // Park de particao (incidente de 14/08/2026): falha dentro do eachMessage
+    // nao derruba mais o processo; a particao espera com backoff exponencial
+    // e refaz seek para o MESMO offset ate a dependencia voltar.
+    KAFKA_CONSUMER_PARK_BACKOFF_INITIAL_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(60_000)
+      .default(1_000),
+    KAFKA_CONSUMER_PARK_BACKOFF_MAX_MS: z.coerce
+      .number()
+      .int()
+      .min(500)
+      .max(5 * 60_000)
+      .default(30_000),
+    // Espera limitada pelo publisher realtime antes de o consumer assinar os
+    // topicos; expirado o prazo, o boot falha fail-closed como antes.
+    KAFKA_CONSUMER_REALTIME_READY_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(120_000)
+      .default(10_000),
 
     WEBHOOK_DELIVERY_INTERVAL_MS: z.coerce
       .number()
