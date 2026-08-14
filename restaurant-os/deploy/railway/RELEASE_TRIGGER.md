@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-08-14-rel-00-walls-open-dl01-ai-ro`
+Release: `2026-08-14-rel-00-hardening-map-loading-inbox`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -50,6 +50,19 @@ the API on 2026-08-07.
   uma transacao extra porque o marcador comum de release mudou.
 
 ## Historico de gatilhos
+
+- 2026-08-14 (3): release trigger — endurecimento pos-abertura, tudo defeito
+  REAL visto em producao na mesma noite: crash-loop do kafka-consumer (relogio
+  do cliente Prisma 7 × clock_timestamp() do banco violava o CHECK do inbox em
+  toda entrega; agora GREATEST + park com seek em vez de derrubar o processo,
+  e o publisher realtime vira best-effort com whenReady), motor Mapbox
+  condenado ao Leaflet quando a aba/painel ficava oculto no boot (prazos
+  cientes de visibilidade + botao de retry explicito), banner "Atualizacao
+  pendente" piscando a cada poll saudavel (kernel remote-data-state so rebaixa
+  sem autoridade em janela), realtime reagindo na hora ao acordar do idle,
+  403 de secao dizendo capability quando e capability, copy da IA leitura
+  dizendo que o motor deterministico e desenho, e boot mais rapido (preload
+  de locale/fontes, motion fora do entry, warm do chunk da rota no login).
 
 - 2026-08-14 (2): release trigger — abre as duas paredes certificadas: Entregas
   no admin (DL-01, prova CAS 412/409/428) e IA somente-leitura sobre o motor
