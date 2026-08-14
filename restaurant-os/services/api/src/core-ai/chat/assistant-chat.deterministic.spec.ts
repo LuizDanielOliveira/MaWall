@@ -94,9 +94,7 @@ function makeService(options: {
     }),
   };
   const actions = {
-    peekPending: jest
-      .fn()
-      .mockResolvedValue(options.pendingActions ?? []),
+    peekPending: jest.fn().mockResolvedValue(options.pendingActions ?? []),
     pending: jest.fn(),
   };
   const provider = { enabled: options.providerEnabled, run: providerRun };

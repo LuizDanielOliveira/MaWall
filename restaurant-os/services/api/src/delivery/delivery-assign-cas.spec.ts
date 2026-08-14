@@ -68,7 +68,11 @@ describe('DL-01: CAS de versao no assign/reassign', () => {
   });
 
   it('assign sobre entrega ja atribuida a OUTRO exige a troca explicita', async () => {
-    const h = cenario({ status: 'ASSIGNED', courierId: 'courier-1', version: 2 });
+    const h = cenario({
+      status: 'ASSIGNED',
+      courierId: 'courier-1',
+      version: 2,
+    });
 
     await expect(
       h.service.assign(TENANT, BRANCH, DELIVERY_ID, 'courier-2', 'gerente'),
@@ -83,7 +87,11 @@ describe('DL-01: CAS de versao no assign/reassign', () => {
   });
 
   it('reassign com versao velha devolve 412 antes de tocar o entregador novo', async () => {
-    const h = cenario({ status: 'ASSIGNED', courierId: 'courier-1', version: 4 });
+    const h = cenario({
+      status: 'ASSIGNED',
+      courierId: 'courier-1',
+      version: 4,
+    });
 
     await expect(
       h.service.reassign(
@@ -138,7 +146,7 @@ describe('DL-01: If-Match na borda HTTP', () => {
     await controllerCom({ assign }).assign(
       user,
       DELIVERY_ID,
-      { courierId: 'courier-2' } as never,
+      { courierId: 'courier-2' },
       '"7"',
     );
     expect(assign).toHaveBeenCalledWith(
@@ -156,7 +164,7 @@ describe('DL-01: If-Match na borda HTTP', () => {
     await controllerCom({ assign }).assign(
       user,
       DELIVERY_ID,
-      { courierId: 'courier-2' } as never,
+      { courierId: 'courier-2' },
       undefined,
     );
     expect(assign).toHaveBeenCalledWith(
@@ -176,7 +184,7 @@ describe('DL-01: If-Match na borda HTTP', () => {
       controllerCom({ reassign }).reassign(
         user,
         DELIVERY_ID,
-        { courierId: 'courier-2', reason: 'Moto quebrou' } as never,
+        { courierId: 'courier-2', reason: 'Moto quebrou' },
         undefined,
       );
     } catch (error) {
@@ -194,7 +202,7 @@ describe('DL-01: If-Match na borda HTTP', () => {
         controllerCom({ reassign }).reassign(
           user,
           DELIVERY_ID,
-          { courierId: 'courier-2', reason: 'Moto quebrou' } as never,
+          { courierId: 'courier-2', reason: 'Moto quebrou' },
           ifMatch,
         ),
       ).toThrow('If-Match de entrega invalido.');
