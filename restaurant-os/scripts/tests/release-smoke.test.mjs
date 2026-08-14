@@ -199,7 +199,7 @@ function healthyFetcher({ apiCommit = SHA, storefrontHtml } = {}) {
       }),
     ],
     [
-      "https://api.example.com/health/version",
+      "https://api.example.com/api/health/version",
       json({
         service: "restaurant-os-api",
         commit: apiCommit,

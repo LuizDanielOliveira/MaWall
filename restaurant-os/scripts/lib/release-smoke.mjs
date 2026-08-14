@@ -280,7 +280,7 @@ async function probeFrontendHealthz({
 }
 
 async function probeApi({ fetcher, apiUrl, expectedSha, metricsToken, now }) {
-  const url = `${apiUrl}/health/version`;
+  const url = `${apiUrl}/api/health/version`;
   let outcome;
   try {
     const response = await fetcher(url, {
@@ -291,7 +291,7 @@ async function probeApi({ fetcher, apiUrl, expectedSha, metricsToken, now }) {
     });
     if (response.status !== 200) {
       outcome = {
-        problem: `GET /health/version respondeu ${response.status}`,
+        problem: `GET /api/health/version respondeu ${response.status}`,
       };
     } else {
       const body = await response.json();
@@ -313,7 +313,7 @@ async function probeApi({ fetcher, apiUrl, expectedSha, metricsToken, now }) {
       }
     }
   } catch (error) {
-    outcome = { problem: `falha de rede em /health/version: ${errorName(error)}` };
+    outcome = { problem: `falha de rede em /api/health/version: ${errorName(error)}` };
   }
   return {
     status: outcome.problem ? "FAIL" : "PASS",
