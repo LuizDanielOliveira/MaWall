@@ -1,18 +1,18 @@
 # Paredes externas — 25 blockers abertos
 
 ```yaml
-generated_at: 2026-08-12
+generated_at: 2026-08-13
 blockers_total: 25
 source: blockers.yml (control plane, somente leitura)
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 38
+source_snapshot_drift: 65
 ```
 
 > **Projeção, não fonte.** Esta página foi relida item a item de
 > `\\wsl.localhost\Ubuntu\home\luiz\mawall-programa-mestre-v3\blockers.yml`.
 > Esse SHA é o snapshot histórico declarado por `blockers.yml`, não o baseline
-> operacional corrente do pacote. Ele está 38 commits atrás do candidato Git
-> `8545cd71`, mas já contém os 25 blockers permanentes das frentes GPT/Sinapse,
+> operacional corrente do pacote. Ele está 65 commits atrás do candidato Git
+> `39acdc23`, mas já contém os 25 blockers permanentes das frentes GPT/Sinapse,
 > Help e Integration Hub.
 
 Todos os 25 têm `resolution_state: OPEN`. Nenhum fecha apenas com código. O

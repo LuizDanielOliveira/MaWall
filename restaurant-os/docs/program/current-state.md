@@ -5,10 +5,10 @@
 > evaluator vencem.
 
 ```yaml
-baseline_sha: 8545cd717d0fd493be9640f9ac725846b6d024cb
-baseline_short: 8545cd71
-generated_at: 2026-08-12
-derived_digest: f4a7ed15e8ffc6df
+baseline_sha: 39acdc23d36bf5013beb656b762e7cddc3ac887e
+baseline_short: 39acdc23
+generated_at: 2026-08-13
+derived_digest: a5968af77d7a1ca2
 control_plane_baseline_observed_sha: e80bdbb4c06a68afdfc4489adb3f7d049d640e19
 historical_source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
 ledger_events: 211
@@ -23,29 +23,36 @@ queue_total: 47
 
 - **Repositório:** `LuizDanielOliveira/MaWall`
 - **Branch:** `codex/rel-00-20260811`
-- **Candidato técnico (pré-projeção):** `8545cd717d0fd493be9640f9ac725846b6d024cb`
-- **Tree:** `sha256:a0be542166ea9308e4f02add5376845cc98cf8564f85ae17921acb5a613ba934`
-- **Data do candidato:** 2026-08-12
+- **Candidato técnico (pré-projeção):** `39acdc23d36bf5013beb656b762e7cddc3ac887e`
+- **Tree:** `sha256:c5b44819bfd1573dc2f8747c28a615e6e54dafaf2f0c2635227ec55048142207`
+- **Data do candidato:** 2026-08-13
 - **Decisão:** `NO_GO`
 - **Gate corrente:** `G-1`; **próximo:** `G0`
 
-Esta projeção substitui a ancorada em `6f73c8f8`. Ela não faz um bump cego: o
-reducer e o evaluator foram reexecutados contra o Git real. O control plane
-observado nesta releitura declara baseline `e80bdbb4`, 119 capabilities, 25
-blockers, 12 riscos e fila de 47 itens; o candidato técnico está 29 commits à
-frente dele. O snapshot histórico `2864e6a8`, preservado pelo registry e por
-`blockers.yml`, está 38 commits atrás do candidato.
+Esta projeção substitui a ancorada em `8545cd71`. Ela não faz um bump cego: o
+reducer e o evaluator foram reexecutados contra o Git real em 13/08/2026. O
+control plane observado nesta releitura declara baseline `e80bdbb4`, 119
+capabilities, 25 blockers, 12 riscos e fila de 47 itens; o candidato técnico
+está 56 commits à frente dele. O snapshot histórico `2864e6a8`, preservado pelo
+registry e por `blockers.yml`, está 65 commits atrás do candidato.
 
-Entre `e80bdbb4` e `8545cd71`, o Git mede 29 commits e 360 arquivos alterados
-(50.263 adições e 7.994 remoções). O delta inclui produto, dados, UX,
-observabilidade e deploy: IA/flags e Help, operação de mesa, impressão,
-entregas, link/loja pública, tempo real tenant-scoped e correções de build. Ele
-também registra a decisão operacional de desligar os disparos automáticos dos
-workflows enquanto a cota de GitHub Actions estiver esgotada, mantendo apenas
-`workflow_dispatch` e a bateria local antes do push. Os quatro commits finais
-de REL-00 adicionam capabilities canônicas, identidade de build/frontends,
-verificação fail-closed do candidato de release e resolução efetivamente `OFF`
-para configurações contraditórias.
+Entre `e80bdbb4` e `39acdc23`, o Git mede 56 commits e 1.049 arquivos alterados
+(169.249 adições e 46.299 remoções). Além do delta já descrito pela projeção
+anterior (IA/flags e Help, operação de mesa, impressão, entregas, link/loja
+pública, tempo real tenant-scoped, capabilities canônicas de REL-00 e
+verificação fail-closed do candidato de release), os 27 commits novos — 8 de
+12/08 e 19 de 13/08 — respondem à auditoria de 11/08: espinha de segurança,
+regionalização e `money-core` canônico; idempotência aplicada a toda mutação e
+famílias críticas de comando migradas; escopos de tenant e saúde da frota de
+workers Redis; backup criptografado de banco, watchdog externo e monitor
+sintético; lacunas de enforce-guard fechadas depois da primeira execução e2e
+real, com e2e/canário modernizados (canário JOB-01, eventos estruturados de
+prontidão, DLQ fake corrigida); gates de navegador determinísticos verdes no
+candidato; pipeline manual de release com comandos nomeados e verificador
+consolidado; estados remotos honestos na UI e fail-closed no frontend; e
+correções de deploy (Railway/cron, imagem de validação do Caddy). Permanece a
+decisão operacional de manter os workflows só em `workflow_dispatch` enquanto a
+cota de GitHub Actions estiver esgotada, com a bateria local antes do push.
 
 Mudança de código e gate local não viram maturidade por narrativa. O registry
 continua sendo o retrato auditado em `2864e6a8`; o evaluator foi executado
@@ -56,7 +63,9 @@ projeção não herda o hash da árvore anterior como se fosse nova prova de pro
 
 ## 1. Resultado medido do evaluator
 
-Comando executado em 12/08/2026, usando Python com `-B` e o repo root real:
+Comando executado em 13/08/2026, usando Python com `-B` e o repo root real. O
+evaluator atestou exatamente este candidato (`subject_sha` `39acdc23`, tree
+`sha256:c5b44819…`):
 
 ```text
 event_count                         211
@@ -73,8 +82,16 @@ PROGRAM-COMPLETE-001                INCOMPLETE
 active_blockers                     25
 active_P0_P1_risks                  12
 incomplete_capabilities             119
-evaluator_record_sha256             sha256:d6b54a47dfcc55d4b164db474e39f0b0fd5129f869ed3b48173a940dadf3bba8
+evaluator_record_sha256             sha256:d2515088782641fce9576bd49a98f3fe846644992a18354ca20e12bc2051ff9a
 ```
+
+`event_count`, `validation_errors`, `evidence_manifest_count`,
+`trusted_accepted`, `verified_maturity` e `evaluator_record_sha256` vêm do JSON
+do evaluator desta releitura. `invalidated_by_BASELINE_DRIFT`,
+`active_gate_result` e `historical_gate_results` vêm do reducer sobre o ledger
+append-only, que não ganhou eventos desde a leitura de 12/08 (seguem 211
+eventos e 19 itens; o estado operacional bruto no evaluator confere: 7
+`REOPENED` + 10 `CI_PROVEN` histórico = 17 em drift, 2 `IMPLEMENTING`).
 
 Não há `ACCEPTED` vigente. Existem avaliações e aceitações históricas, mas a
 última transição dos 17 itens avaliados é `BASELINE_DRIFT`, com
@@ -140,7 +157,7 @@ rodadas dos sete itens W0 e 10 à rodada W1. Zero deles está em
 
 ## 4. Provas invalidadas e churn desde a prova
 
-`Δ` é `git rev-list --count <sha_da_última_avaliação>..8545cd71`. “Churn” conta
+`Δ` é `git rev-list --count <sha_da_última_avaliação>..39acdc23`. “Churn” conta
 commits que tocaram os `paths` declarados pela capability. Ausência de `paths`
 torna a forma forte de invalidação não mensurável; o drift same-SHA continua
 suficiente para invalidar.
@@ -149,28 +166,28 @@ suficiente para invalidar.
 
 | Capability | Histórico | SHA da avaliação | Δ | Churn nos `paths` declarados | Estado no candidato |
 | --- | --- | --- | ---: | --- | --- |
-| `MNY-SEED-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 39 | 7 commits: `2864e6a8`, `d3f6b9b9`, `bf7ae8a`, `9a04796`, `68ca091`, `4d9de51`, `d23baa8` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `PAY-DLV-SETTLE-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 39 | 5 commits: `c332760`, `77ce4d9`, `9a04796`, `4d9de51`, `d23baa8` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `INV-DLV-CLOSE-HOOK-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 39 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `PAY-WALLET-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 39 | 1 commit: `4d9de51` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `ORD-PUBLIC-CAS-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 39 | 6 commits: `77ce4d9`, `fe2d255`, `acdaab0`, `68ca091`, `4d9de51`, `d23baa8` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `INV-NEGATIVE-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 39 | 4 commits: `3195bd60`, `bf7ae8a`, `a3e32a5`, `d23baa8` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `RBAC-STREET-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 39 | 2 commits: `bf7ae8a`, `4d439a9` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `INT-KERNEL-001` | CI_PROVEN histórico | `5630e08b` | 77 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `SEC-VAULT-001` | CI_PROVEN histórico | `5630e08b` | 77 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `QA-PROVIDER-001` | CI_PROVEN histórico | `5630e08b` | 77 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `MAIL-001` | CI_PROVEN histórico | `5630e08b` | 77 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `ONB-ASSISTED-001` | CI_PROVEN histórico | `5630e08b` | 77 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `ONB-SELF-001` | CI_PROVEN histórico | `5630e08b` | 77 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `BILL-SAAS-001` | CI_PROVEN histórico | `5630e08b` | 77 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `PAY-PIX-PILOT-001` | CI_PROVEN histórico | `5630e08b` | 77 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `EDGE-PRINT-FOUNDATION-001` | CI_PROVEN histórico | `5630e08b` | 77 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `OFF-SYNC-001` | CI_PROVEN histórico | `5630e08b` | 77 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `MNY-SEED-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 66 | 9 commits: `2864e6a8`, `d3f6b9b9`, `bf7ae8a`, `9a04796`, `68ca091`, `4d9de51`, `d23baa8`, `88e1a57`, `7ce2b35` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `PAY-DLV-SETTLE-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 66 | 7 commits: `c332760`, `77ce4d9`, `9a04796`, `4d9de51`, `d23baa8`, `1e2f5b2`, `7ce2b35` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `INV-DLV-CLOSE-HOOK-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 66 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `PAY-WALLET-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 66 | 3 commits: `4d9de51`, `1e2f5b2`, `7ce2b35` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `ORD-PUBLIC-CAS-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 66 | 8 commits: `77ce4d9`, `fe2d255`, `acdaab0`, `68ca091`, `4d9de51`, `d23baa8`, `1e2f5b2`, `7ce2b35` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `INV-NEGATIVE-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 66 | 6 commits: `3195bd60`, `bf7ae8a`, `a3e32a5`, `d23baa8`, `1e2f5b2`, `7ce2b35` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `RBAC-STREET-001` | CI_PROVEN / aceito historicamente | `2d0e6900` | 66 | 4 commits: `bf7ae8a`, `4d439a9`, `88e1a57`, `7ce2b35` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `INT-KERNEL-001` | CI_PROVEN histórico | `5630e08b` | 104 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `SEC-VAULT-001` | CI_PROVEN histórico | `5630e08b` | 104 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `QA-PROVIDER-001` | CI_PROVEN histórico | `5630e08b` | 104 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `MAIL-001` | CI_PROVEN histórico | `5630e08b` | 104 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `ONB-ASSISTED-001` | CI_PROVEN histórico | `5630e08b` | 104 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `ONB-SELF-001` | CI_PROVEN histórico | `5630e08b` | 104 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `BILL-SAAS-001` | CI_PROVEN histórico | `5630e08b` | 104 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `PAY-PIX-PILOT-001` | CI_PROVEN histórico | `5630e08b` | 104 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `EDGE-PRINT-FOUNDATION-001` | CI_PROVEN histórico | `5630e08b` | 104 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `OFF-SYNC-001` | CI_PROVEN histórico | `5630e08b` | 104 | não mensurável: sem `paths` | UNPROVEN; invalidada por BASELINE_DRIFT |
 
 <!-- stale-table:end -->
 
 `TEN-GUARD-001` e `PAY-FINANCIAL-FLOOR-001` não entram na tabela: não possuem
-avaliação histórica a invalidar, somente evidence anexada em `c2a6e78d` (Δ92).
+avaliação histórica a invalidar, somente evidence anexada em `c2a6e78d` (Δ119).
 
 ## 5. O que mudou desde o baseline externo sem virar promoção
 
