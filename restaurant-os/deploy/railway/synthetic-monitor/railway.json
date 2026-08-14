@@ -12,7 +12,6 @@
     "cronSchedule": "*/15 * * * *",
     "requiredMountPath": "/var/lib/mawall-synthetic",
     "restartPolicyType": "NEVER",
-    "restartPolicyMaxRetries": 0,
     "numReplicas": 1
   }
 }

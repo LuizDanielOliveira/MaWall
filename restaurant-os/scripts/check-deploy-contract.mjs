@@ -549,7 +549,10 @@ function validateBackupCronManifest({
   invariant(
     deploy.cronSchedule === cronSchedule &&
       deploy.restartPolicyType === "NEVER" &&
-      deploy.restartPolicyMaxRetries === 0 &&
+      // O schema do Railway passou a exigir maxRetries >= 1; com politica
+      // NEVER o campo e ruido e o parser do painel recusa `0` (medido em
+      // 13/08/2026 no deploy do mawall-backup). Ausente e o unico valor valido.
+      deploy.restartPolicyMaxRetries === undefined &&
       deploy.numReplicas === 1 &&
       deploy.startCommand === undefined &&
       deploy.healthcheckPath === undefined &&
@@ -559,14 +562,7 @@ function validateBackupCronManifest({
   );
   invariant(
     Object.keys(deploy).sort().join(",") ===
-      [
-        "cronSchedule",
-        "numReplicas",
-        "restartPolicyMaxRetries",
-        "restartPolicyType",
-      ]
-        .sort()
-        .join(","),
+      ["cronSchedule", "numReplicas", "restartPolicyType"].sort().join(","),
     `${prefix}_UNREVIEWED_DEPLOY_SETTING`,
   );
 
@@ -626,7 +622,9 @@ function validateSyntheticMonitorManifest({
     deploy.cronSchedule === "*/15 * * * *" &&
       deploy.requiredMountPath === "/var/lib/mawall-synthetic" &&
       deploy.restartPolicyType === "NEVER" &&
-      deploy.restartPolicyMaxRetries === 0 &&
+      // Railway recusa maxRetries `0` (schema exige >= 1); com NEVER o campo
+      // fica ausente — mesma medicao de 13/08/2026 do deploy do mawall-backup.
+      deploy.restartPolicyMaxRetries === undefined &&
       deploy.numReplicas === 1 &&
       deploy.startCommand === undefined &&
       deploy.healthcheckPath === undefined &&
@@ -635,13 +633,7 @@ function validateSyntheticMonitorManifest({
   );
   invariant(
     Object.keys(deploy).sort().join(",") ===
-      [
-        "cronSchedule",
-        "numReplicas",
-        "requiredMountPath",
-        "restartPolicyMaxRetries",
-        "restartPolicyType",
-      ]
+      ["cronSchedule", "numReplicas", "requiredMountPath", "restartPolicyType"]
         .sort()
         .join(","),
     "SYNTHETIC_MONITOR_UNREVIEWED_DEPLOY_SETTING",

@@ -66,7 +66,8 @@ test("real adapter encodes the mandatory dump and restore safety flags", () => {
 test("watchdog is a separate hourly read-only-oriented cron", () => {
   assert.equal(watchdogRailway.deploy.cronSchedule, "45 * * * *");
   assert.equal(watchdogRailway.deploy.restartPolicyType, "NEVER");
-  assert.equal(watchdogRailway.deploy.restartPolicyMaxRetries, 0);
+  // Railway recusa maxRetries 0 (schema exige >= 1); com NEVER, ausente.
+  assert.equal("restartPolicyMaxRetries" in watchdogRailway.deploy, false);
   assert.equal("healthcheckPath" in watchdogRailway.deploy, false);
   assert.equal(JSON.stringify(watchdogRailway).includes("domain"), false);
   assert.match(watchdogDockerfile, /CMD \["watchdog"\]/u);
@@ -78,7 +79,8 @@ test("watchdog is a separate hourly read-only-oriented cron", () => {
 test("Railway contract is a domainless 06:15 UTC cron with Never restart", () => {
   assert.equal(railway.deploy.cronSchedule, "15 6 * * *");
   assert.equal(railway.deploy.restartPolicyType, "NEVER");
-  assert.equal(railway.deploy.restartPolicyMaxRetries, 0);
+  // Railway recusa maxRetries 0 (schema exige >= 1); com NEVER, ausente.
+  assert.equal("restartPolicyMaxRetries" in railway.deploy, false);
   assert.equal("healthcheckPath" in railway.deploy, false);
   assert.equal("startCommand" in railway.deploy, false);
   assert.equal(JSON.stringify(railway).includes("domain"), false);
