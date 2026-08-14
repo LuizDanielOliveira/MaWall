@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Headers,
+  Logger,
   NotFoundException,
   Res,
   ServiceUnavailableException,
@@ -39,6 +40,8 @@ import { PublicRoute } from '../auth/decorators/public-route.decorator';
 )
 @Controller('health')
 export class HealthController {
+  private readonly logger = new Logger(HealthController.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly metrics: MetricsService,
@@ -146,6 +149,32 @@ export class HealthController {
     };
 
     if (!backgroundJobsReady || fleetCheck.status === 'down') {
+      // Um healthcheck reprovando some com o deployment antes de qualquer
+      // sonda externa alcancar o corpo do 503 — sem este evento, o motivo da
+      // reprova e indiagnosticavel pelos logs (medido no handover de
+      // 14/08/2026). Apenas estados e reasons; nada de payload/PII.
+      // Achatado de proposito: o structured logger reduz objetos aninhados a
+      // contagens de campos; cada chave abaixo esta na allowlist de texto.
+      this.logger.warn(
+        JSON.stringify({
+          event: 'readiness_failed',
+          mode: jobs.mode,
+          role: jobs.role,
+          reason: jobs.reason,
+          jobsReady: backgroundJobsReady,
+          producerEnabled: jobs.producer.enabled,
+          producerState: jobs.producer.state,
+          workerEnabled: jobs.worker.enabled,
+          workerState: jobs.worker.state,
+          operationalReady: jobs.operational.ready,
+          fleetStatus: fleetCheck.status,
+          fleetConfigured: fleetCheck.registryConfigured,
+          problemKinds:
+            fleetCheck.problems
+              .map((problem) => `${problem.kind}:${problem.component ?? ''}`)
+              .join(' ') || 'none',
+        }),
+      );
       throw new ServiceUnavailableException({
         status: 'error',
         service: 'restaurant-os-api',

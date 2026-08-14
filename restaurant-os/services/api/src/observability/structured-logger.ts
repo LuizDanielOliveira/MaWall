@@ -28,8 +28,11 @@ const SAFE_TEXT_FIELDS = new Set([
   'lane',
   'method',
   'migrationHead',
+  'mode',
   'outcome',
+  'problemKinds',
   'processRole',
+  'producerState',
   'provider',
   'queue',
   'reason',
@@ -41,6 +44,8 @@ const SAFE_TEXT_FIELDS = new Set([
   'state',
   'status',
   'traceId',
+  'workerState',
+  'fleetStatus',
 ]);
 
 const IDENTIFIER_FIELD =
