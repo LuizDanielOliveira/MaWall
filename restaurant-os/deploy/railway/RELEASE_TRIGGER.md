@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-08-14-rel-00-beta-candidate-go`
+Release: `2026-08-14-rel-00-go-sealed`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
