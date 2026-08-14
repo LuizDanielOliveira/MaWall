@@ -160,6 +160,34 @@ describe('veredito da frota', () => {
     );
   });
 
+  it('predecessor em drenagem com role legado NAO reprova quando o slot esta coberto', () => {
+    // Handover de deploy: a Railway mantem o container antigo vivo ate o novo
+    // passar no healthcheck. O build anterior bate heartbeat sem role; se isso
+    // fosse role-mismatch operacional, nenhum deploy completaria (medido em
+    // producao em 14/08/2026).
+    const frota = [
+      ...frotaSaudavel(),
+      membro({
+        component: 'api',
+        instance: 'i-predecessor',
+        role: undefined as never,
+      }),
+    ];
+
+    const verdict = fleetVerdict({ members: frota, now: AGORA });
+
+    expect(verdict.problems).not.toContainEqual(
+      expect.objectContaining({ kind: 'role-mismatch' }),
+    );
+    expect(verdict.problems).toContainEqual(
+      expect.objectContaining({
+        kind: 'unexpected',
+        component: 'api',
+        detail: expect.stringContaining('predecessor em drenagem'),
+      }),
+    );
+  });
+
   it('componente fora do elenco aparece como inesperado, nao como silencio', () => {
     const frota = [
       ...frotaSaudavel(),

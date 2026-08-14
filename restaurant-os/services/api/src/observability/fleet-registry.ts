@@ -336,12 +336,32 @@ export function fleetVerdict(input: {
   for (const member of fresh) {
     const expectedRole = expectedRoles.get(member.component);
     if (expectedRole && member.role !== expectedRole) {
-      problems.push({
-        kind: 'role-mismatch',
-        component: member.component,
-        instance: member.instance,
-        detail: `componente "${member.component}" declarou role="${member.role}", esperado role="${expectedRole}"`,
-      });
+      // Durante o handover de deploy a Railway mantem o container antigo vivo
+      // ate o novo passar no healthcheck; um build anterior (heartbeat de
+      // schema legado, sem role) coexiste por ate TTL+drain. Se um membro
+      // FRESCO com o role correto ja cobre o componente, o intruso e ruido de
+      // drenagem e nao pode reprovar readiness — senao nenhum deploy futuro
+      // completa o aperto de mao (medido em producao, 14/08/2026).
+      const covered = fresh.some(
+        (other) =>
+          other.component === member.component &&
+          other.instance !== member.instance &&
+          other.role === expectedRole,
+      );
+      problems.push(
+        covered
+          ? {
+              kind: 'unexpected',
+              component: member.component,
+              detail: `instancia ${member.instance} com role="${member.role}" coexiste com membro valido do roster — predecessor em drenagem`,
+            }
+          : {
+              kind: 'role-mismatch',
+              component: member.component,
+              instance: member.instance,
+              detail: `componente "${member.component}" declarou role="${member.role}", esperado role="${expectedRole}"`,
+            },
+      );
     }
   }
 
