@@ -1,6 +1,11 @@
 import { CircleHelp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+// O gatilho vive no shell, mas seus estilos moravam so no chunk lazy da
+// Ajuda: ate alguem abrir a Ajuda, o botao renderizava com o estilo UA cru
+// do navegador (cor dependente de plataforma — o gate de navegador pegou).
+import "./help.css";
+
 export function HelpButton({
   onClick,
   compact = false,

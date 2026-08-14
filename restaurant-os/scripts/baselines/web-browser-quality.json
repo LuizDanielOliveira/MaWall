@@ -5,7 +5,7 @@
   "updateCommand": "pnpm check:web:browser:update",
   "entries": {
     "compact:/app/ai": {
-      "signatureSha256": "dbaf698f2530c2d8b4c3f7ea1cfae3177130720e735e692aa595eacfd0b77474",
+      "signatureSha256": "5838cba0acfbb716258b652d00ec9607f5e0e1659983589e47aa66ca01269215",
       "contract": {
         "path": "/app/ai",
         "viewport": "compact",
@@ -494,15 +494,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -734,7 +734,7 @@
       }
     },
     "compact:/app/alerts": {
-      "signatureSha256": "ec143500ceb887efd4265bdfa1a85ad1eb9ef59139b9818f08ac6cdd7a90fde6",
+      "signatureSha256": "27bb0b09e3793240d2f7354760b3ae21aefd1d3929e37443a6e14a99f935a5aa",
       "contract": {
         "path": "/app/alerts",
         "viewport": "compact",
@@ -1124,15 +1124,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -1435,7 +1435,7 @@
       }
     },
     "compact:/app/bar": {
-      "signatureSha256": "c401c3e43f271230bf8f84a806967d71feee934f0e49adc312a1452cc431901b",
+      "signatureSha256": "8f0b836e4bc471c747bcfb6f7cafb62e801dd45aed4c2e8fc5efb302a7dcc702",
       "contract": {
         "path": "/app/bar",
         "viewport": "compact",
@@ -1792,15 +1792,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -2176,7 +2176,7 @@
       }
     },
     "compact:/app/billing": {
-      "signatureSha256": "1bd4d06bfd9b27a010b3a23ca83efc327468c4483f91b2a8ba4d18fadbc77368",
+      "signatureSha256": "8a8b69a25eecedc9c958ca5b9c0b4da4537b311f5b03e010db44fefc1b2be502",
       "contract": {
         "path": "/app/billing",
         "viewport": "compact",
@@ -2553,15 +2553,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -2711,7 +2711,7 @@
       }
     },
     "compact:/app/cash": {
-      "signatureSha256": "83a0b5b60107bccf8831641c73fb5f75383796a652f92a41574f1ea765bd1d84",
+      "signatureSha256": "e728b75dcb3f2f392210ec91acbbc9bd52f83da37c0861646e0f869ad2586c14",
       "contract": {
         "path": "/app/cash",
         "viewport": "compact",
@@ -3117,15 +3117,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -3260,7 +3260,7 @@
       }
     },
     "compact:/app/customers": {
-      "signatureSha256": "65e1e22f17a8fa683e3826effab1fff386a084b80a6129f2fb917660c8736009",
+      "signatureSha256": "f271bdd54c2f2a6776f5f822c3e029059930fc2d13173309caa9fd9f8011d64d",
       "contract": {
         "path": "/app/customers",
         "viewport": "compact",
@@ -3649,15 +3649,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -3747,7 +3747,7 @@
       }
     },
     "compact:/app/delivery": {
-      "signatureSha256": "dc31aaac1793c5302cae802824da78e91bdf4ff57679bcdb94027ab9fa20ea58",
+      "signatureSha256": "b62ebc5e52ee9d33ff944585d7aac10b862b7146a7ff22c039549a7e58eb5b82",
       "contract": {
         "path": "/app/delivery",
         "viewport": "compact",
@@ -4153,15 +4153,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -4568,7 +4568,7 @@
       }
     },
     "compact:/app/floor": {
-      "signatureSha256": "e83715f20279dee6b20969ccf62fccb71056ba01c1dbe6cec4dc76630a7f1e72",
+      "signatureSha256": "91c96bf33b10412d40fd9faa35bd7fd2fb040eecfb23c2f401d28473cf71170c",
       "contract": {
         "path": "/app/floor",
         "viewport": "compact",
@@ -4912,15 +4912,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -5730,7 +5730,7 @@
       }
     },
     "compact:/app/integrations": {
-      "signatureSha256": "663204fa73084165ba56b7f4c5b271539a0cd5ac02e584d0d0bbb5650d08e7fc",
+      "signatureSha256": "d19d837536f65b008a60266b6db748bf61e60f13c5657a229ec379c6bb69529a",
       "contract": {
         "path": "/app/integrations",
         "viewport": "compact",
@@ -6119,15 +6119,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -6249,7 +6249,7 @@
       }
     },
     "compact:/app/inventory": {
-      "signatureSha256": "12c61d50d9dda54fd20ec3b345d1a0c67a36ca6ea3510a1c9b02794e7d160ec1",
+      "signatureSha256": "80111c6910d4fd2b0441481b95be066a579a7bc200ff1937f5a37048d7dabc81",
       "contract": {
         "path": "/app/inventory",
         "viewport": "compact",
@@ -6671,15 +6671,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -6953,7 +6953,7 @@
       }
     },
     "compact:/app/kitchen": {
-      "signatureSha256": "b8b3615513c049c2c6e05e5dde70edc7ae3e38c2397c7960dd57bee5fc24ca22",
+      "signatureSha256": "c7d068e850b2571174c3b0925ee7eb3ae1210d3e186aeb3b31d4936e87f4131c",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "compact",
@@ -7310,15 +7310,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -7694,7 +7694,7 @@
       }
     },
     "compact:/app/menu": {
-      "signatureSha256": "f9b9c6a63f614f4c5c4d32c21646f88b56a24235c4628ed3a3bd924dc205d2a1",
+      "signatureSha256": "26f07681403203b55a5b954d0c17a4b8ab3f816a3047ab04f684c76c342180ab",
       "contract": {
         "path": "/app/menu",
         "viewport": "compact",
@@ -8101,15 +8101,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -8534,7 +8534,7 @@
       }
     },
     "compact:/app/onboarding": {
-      "signatureSha256": "9318ff7001aca91644917d379c3425e29d4b1135794ff4496e6b61d1870f8512",
+      "signatureSha256": "c24ce6a28d0bec7be6a7ccf29f29a60c5278b0bd8fefdd1016ab9b2156503ef6",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "compact",
@@ -9011,15 +9011,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -9315,7 +9315,7 @@
       }
     },
     "compact:/app/orders": {
-      "signatureSha256": "b125bc34237ae8a8518bd64cce4586cdeeb895a8129f6308d203e64e45f02f3c",
+      "signatureSha256": "7655e531ed9f0d1863d36cdcec6e7aaa7060787803cf4aeccc3297b6ccee573a",
       "contract": {
         "path": "/app/orders",
         "viewport": "compact",
@@ -9726,15 +9726,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -9931,7 +9931,7 @@
       }
     },
     "compact:/app/overview": {
-      "signatureSha256": "80c9462de80027f85f5bbf6967a86f3fe313d13a84c770ef4e9858e852eef241",
+      "signatureSha256": "6dd49597fa26233055e902f989a9f54a0ee4bb02d66e270cc96393354b9de825",
       "contract": {
         "path": "/app/overview",
         "viewport": "compact",
@@ -10677,15 +10677,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -10744,7 +10744,7 @@
       }
     },
     "compact:/app/reports/impact": {
-      "signatureSha256": "9ab0d306f272e0d8996e8d518dc91573ef80080c22ffa4ab220aff74960b2cbc",
+      "signatureSha256": "f0d6dce01c6d5d348f36fc3f601e0ace44e9160d6817560a24356e1bca119a84",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "compact",
@@ -11215,15 +11215,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -11562,7 +11562,7 @@
       }
     },
     "compact:/app/reservations": {
-      "signatureSha256": "4877d4f842d94fff203e511806cdca1cecddf7a0117bfb47ec342e424a703959",
+      "signatureSha256": "066042616c22068e39b604bbf973db5b4f6ed8d51738d8a1ead7e707a19fcc51",
       "contract": {
         "path": "/app/reservations",
         "viewport": "compact",
@@ -12056,15 +12056,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -12319,7 +12319,7 @@
       }
     },
     "compact:/app/settings": {
-      "signatureSha256": "8f8169e0ca006f25d73d5f7bd4032362810159b3140aa931a20c36e70b1d804b",
+      "signatureSha256": "f5f427e5438b7335a0a2362ae35891d9f0b50566549601f148df558932c9c2f4",
       "contract": {
         "path": "/app/settings",
         "viewport": "compact",
@@ -12708,15 +12708,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -13123,7 +13123,7 @@
       }
     },
     "compact:/app/settings/subscription": {
-      "signatureSha256": "36e1fccab3e287ecdb981c59c539da9376b23be88b3700a3b643113cb1a253fd",
+      "signatureSha256": "1aa59073aff4bcfa2ffc28a3e2e7a2aa4f47b409d1240f751318534fd9529c3d",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "compact",
@@ -13632,15 +13632,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -13921,7 +13921,7 @@
       }
     },
     "compact:/app/tables": {
-      "signatureSha256": "f340033a809616209800028f691996e11b620626c8c6d5c4bcedb52c387b4b55",
+      "signatureSha256": "b33e85fcde95be79660976824ef6b960dbec372820fd55b63012319fcb836ca5",
       "contract": {
         "path": "/app/tables",
         "viewport": "compact",
@@ -14551,15 +14551,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 976,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -14977,7 +14977,7 @@
       }
     },
     "compact:/platform": {
-      "signatureSha256": "f4f391ae210088782b369455658bbc2b65a66317365bab307c32b1527cabb583",
+      "signatureSha256": "0cc8ae6a81b1ec68432d1381457880206247543f804c0914abd0da85ee3a939f",
       "contract": {
         "path": "/platform",
         "viewport": "compact",
@@ -15161,15 +15161,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 972,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -15271,7 +15271,7 @@
       }
     },
     "compact:/platform/tenants/quality-tenant/plan": {
-      "signatureSha256": "cf96b1b0050a922cede1a6068af818828ab40b6600a5080ebfc6183c538d9d21",
+      "signatureSha256": "b35113411d08ae3364b07f7373b5f489dd00476ca775279c66f826b9803b88b4",
       "contract": {
         "path": "/platform/tenants/quality-tenant/plan",
         "viewport": "compact",
@@ -15660,15 +15660,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 980,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 972,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -17158,7 +17158,7 @@
       }
     },
     "desktop:/app/ai": {
-      "signatureSha256": "4682c033d7ac4302d73af1e56a27da6d816425d110546bef8702fb77a32fabfb",
+      "signatureSha256": "e1be6db48f1aa30daa9c181ae9adea4b5f614a064cb789ee5d326095c9539d3d",
       "contract": {
         "path": "/app/ai",
         "viewport": "desktop",
@@ -17647,15 +17647,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -17887,7 +17887,7 @@
       }
     },
     "desktop:/app/alerts": {
-      "signatureSha256": "0da1e000062dc20b1e39908d5294ff209c6b0edabd41e6d88d3982b9045b37ca",
+      "signatureSha256": "65a6d79b5f5ad97435c9783c8b69667a3bd68e390a00315c4467ed08b2382514",
       "contract": {
         "path": "/app/alerts",
         "viewport": "desktop",
@@ -18277,15 +18277,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -18588,7 +18588,7 @@
       }
     },
     "desktop:/app/bar": {
-      "signatureSha256": "0a056e46bd31fc4e46061ff0c90b298cc5363008bc28a0c31ae80b50bc6d02df",
+      "signatureSha256": "21dc9ca6a34aa673d83e816a7314579e7c6780752df346ac466c0afc44fa9590",
       "contract": {
         "path": "/app/bar",
         "viewport": "desktop",
@@ -18945,15 +18945,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -19329,7 +19329,7 @@
       }
     },
     "desktop:/app/billing": {
-      "signatureSha256": "2c723a71f3e3fbb57ce75dda480b9b8409625030e1ca25ea99326fc155650d83",
+      "signatureSha256": "ae2c5ae9252ec41ef5b1c75c51cace3357b569ae6e3cc57e4b606ef43e70a871",
       "contract": {
         "path": "/app/billing",
         "viewport": "desktop",
@@ -19706,15 +19706,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -19864,7 +19864,7 @@
       }
     },
     "desktop:/app/cash": {
-      "signatureSha256": "e5917b3da0ea99fff62f81b7dde2c8bad58e089a70e7874d9129460bb6a3fa45",
+      "signatureSha256": "46d02c933b6a9b60b4007b338e56018a4549757c521825553f8596c3e55706ea",
       "contract": {
         "path": "/app/cash",
         "viewport": "desktop",
@@ -20270,15 +20270,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -20413,7 +20413,7 @@
       }
     },
     "desktop:/app/customers": {
-      "signatureSha256": "5d3e3790c6224556c2a587c3754b83b91445ed12d9f10dd630c0b331834c1cd7",
+      "signatureSha256": "a7cdcdebad6cc2f86f3a065a2fa2c52335e456a9e0c6d7179964c490cc1fac33",
       "contract": {
         "path": "/app/customers",
         "viewport": "desktop",
@@ -20802,15 +20802,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -20900,7 +20900,7 @@
       }
     },
     "desktop:/app/delivery": {
-      "signatureSha256": "73785fa142b55342176ebb6f7916abd525fc7d071b0a8348a52c11845cf90c08",
+      "signatureSha256": "5df68e00adb7087bb90dc1968197ee7edb50cc9554b6f7e9e2d5fe0729401cb2",
       "contract": {
         "path": "/app/delivery",
         "viewport": "desktop",
@@ -21306,15 +21306,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -21721,7 +21721,7 @@
       }
     },
     "desktop:/app/floor": {
-      "signatureSha256": "65eb2eb08c6193022f6c2b783c695d1e52084414f844c60c77411e81dc49eaf2",
+      "signatureSha256": "524d3146e1c9a64f9fee7103e2d334387b2ac08187e3260c76437aa83f885848",
       "contract": {
         "path": "/app/floor",
         "viewport": "desktop",
@@ -22065,15 +22065,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -22883,7 +22883,7 @@
       }
     },
     "desktop:/app/integrations": {
-      "signatureSha256": "fbf0f53f769ee92e1e8adddd241f9761f593f1a5b04c7a72de20ef7390bcd214",
+      "signatureSha256": "2ff456a9f68bba24020f56f054f3b6f8cfe346b297120b5b9199b6d2a57b2dde",
       "contract": {
         "path": "/app/integrations",
         "viewport": "desktop",
@@ -23272,15 +23272,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -23402,7 +23402,7 @@
       }
     },
     "desktop:/app/inventory": {
-      "signatureSha256": "fbdb5f954a4521b4bc08320336f1ee2b0d9abaabe40660629bf3bea6e0d52656",
+      "signatureSha256": "d54c94e605a2d730854363ae639a31093ae998cb01257342dd728fe23f7edb00",
       "contract": {
         "path": "/app/inventory",
         "viewport": "desktop",
@@ -23824,15 +23824,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -24106,7 +24106,7 @@
       }
     },
     "desktop:/app/kitchen": {
-      "signatureSha256": "920c75821435e237157bc44388be3b9008d7a1f3eee5d2f439505e84631e001f",
+      "signatureSha256": "cc3cde9d5a7e63e5cf9bc4112466efd8b4fee65d2fb0a02e7562328c3176ffa8",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "desktop",
@@ -24463,15 +24463,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -24847,7 +24847,7 @@
       }
     },
     "desktop:/app/menu": {
-      "signatureSha256": "66956feaf6b9e774590d4cce2b8875bea5bc997a7b755d935db48966eeba75f0",
+      "signatureSha256": "6b4826ee6670ae2fdfa3b912ee6f429032cc9050f4769f02b48d85858beaa7fc",
       "contract": {
         "path": "/app/menu",
         "viewport": "desktop",
@@ -25254,15 +25254,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -25687,7 +25687,7 @@
       }
     },
     "desktop:/app/onboarding": {
-      "signatureSha256": "a4f90053a1dd7f3f64414f06125d11d84dacb9fc2880ebf2afe952becd0637b8",
+      "signatureSha256": "146191addc21b6736dbfe12cf96df89fab3ea917b3833bc219e4ca79ee466971",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "desktop",
@@ -26164,15 +26164,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -26468,7 +26468,7 @@
       }
     },
     "desktop:/app/orders": {
-      "signatureSha256": "94403e39d8626947ddfb7162eb3cd8c4058e9712a357bdf579439407ed4c1944",
+      "signatureSha256": "9b33cc7ce9c057cf0f7d977cbb48dcf07d672cdcde3994ad20af087bc8e2da2e",
       "contract": {
         "path": "/app/orders",
         "viewport": "desktop",
@@ -26879,15 +26879,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -27084,7 +27084,7 @@
       }
     },
     "desktop:/app/overview": {
-      "signatureSha256": "e23afcbd662ecd223190337d589d9a57a77d96617caa8db4223c0e3e65fc9ed6",
+      "signatureSha256": "2c47a4113c06857eba9847a5cdfaa99f9994a6a1862d2387b9a65f38f7f71c84",
       "contract": {
         "path": "/app/overview",
         "viewport": "desktop",
@@ -27830,15 +27830,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -27897,7 +27897,7 @@
       }
     },
     "desktop:/app/reports/impact": {
-      "signatureSha256": "a68c3050c1f39d01e4d43a0ba6d570d08a014a79a2b4e2725300ae8911e39e66",
+      "signatureSha256": "e88af7afa9e2a76bb15d76ba790585efd468ca48d2b187e44f112d80eaf477ce",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "desktop",
@@ -28368,15 +28368,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -28715,7 +28715,7 @@
       }
     },
     "desktop:/app/reservations": {
-      "signatureSha256": "82f7015d1fa29ef456e52c748fb1a0fb42f821688fd0030b97c408cfda540748",
+      "signatureSha256": "8103cc4ebc468e6f26080296d915b7b2fa25a42e364be3fc749dec03ca21b231",
       "contract": {
         "path": "/app/reservations",
         "viewport": "desktop",
@@ -29209,15 +29209,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -29472,7 +29472,7 @@
       }
     },
     "desktop:/app/settings": {
-      "signatureSha256": "4c0c557f835daa9b4d7c401f41049412c47096e05710eab6612d279bc359c469",
+      "signatureSha256": "d97897c004c13d65baaa26a7c0b28dec5f27c522102164c98c7185d1ef118d6b",
       "contract": {
         "path": "/app/settings",
         "viewport": "desktop",
@@ -29861,15 +29861,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -30276,7 +30276,7 @@
       }
     },
     "desktop:/app/settings/subscription": {
-      "signatureSha256": "cf5f02f472a379ed8dcf6a04e5342d3cbf6b4cfe6c05baa8dc16897679f3b8ee",
+      "signatureSha256": "3ce5d2631c071c349e8104692f653ff553b70ba534e7512f208be5a7e1dd0295",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "desktop",
@@ -30785,15 +30785,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -31074,7 +31074,7 @@
       }
     },
     "desktop:/app/tables": {
-      "signatureSha256": "9d2ec50ffa965ad50f7add3cc67dc9568d75f0855fa94883c73b07610d9ed9e0",
+      "signatureSha256": "2b86dddc9ce1c1b90039680b426b2074971015603e1899d26f78e9041385c708",
       "contract": {
         "path": "/app/tables",
         "viewport": "desktop",
@@ -31704,15 +31704,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1056,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -32130,7 +32130,7 @@
       }
     },
     "desktop:/platform": {
-      "signatureSha256": "e108241569fc94ca5104cb0a16f8683c535556e22e14122c0aa675d5a3a46185",
+      "signatureSha256": "4d99b4e51b52a30e32edf94184cc296a2942835c354f1e158fd5816e437261ee",
       "contract": {
         "path": "/platform",
         "viewport": "desktop",
@@ -32314,15 +32314,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1052,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -32424,7 +32424,7 @@
       }
     },
     "desktop:/platform/tenants/quality-tenant/plan": {
-      "signatureSha256": "0cb8e2e015a99d2b0562f9e43f8d1009c70f8279aa6840f8626c8a0b3d2864b8",
+      "signatureSha256": "777b3544f79a5cde873e6b0b2ea6801a3bf2771c61421b86b475e3cef67ab760",
       "contract": {
         "path": "/platform/tenants/quality-tenant/plan",
         "viewport": "desktop",
@@ -32813,15 +32813,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1052,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 1048,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -34311,7 +34311,7 @@
       }
     },
     "mobile:/app/customers": {
-      "signatureSha256": "2202f39c5dd1b8fb838e19967d6381c50544cd76882f1f16c2983793fe74da88",
+      "signatureSha256": "69e3760e4e3a235e7bc0aa929234e9315d01eb314d34c22040d5e768dee3c358",
       "contract": {
         "path": "/app/customers",
         "viewport": "mobile",
@@ -34476,15 +34476,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 172,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 168,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -35066,7 +35066,7 @@
       }
     },
     "mobile:/app/reports/impact": {
-      "signatureSha256": "d0e529f94f94bb25608467e21029d63e91d3cbd275841c03a436172dffca3f24",
+      "signatureSha256": "108e82fe1f947750ee26b06bdd1427a9affae06c13f7c4b5af7e4fe2346f3683",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "mobile",
@@ -35313,15 +35313,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 172,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 168,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -35857,7 +35857,7 @@
       }
     },
     "mobile:/app/settings": {
-      "signatureSha256": "c7ac0a92c3aa2d8232f7a2e3b557a243a7117c9ea79e8a8d09834b4eae0b5948",
+      "signatureSha256": "de4bb1152d188d5f38d5010473d65c583f11415739378b5c4c93182e9b8e8897",
       "contract": {
         "path": "/app/settings",
         "viewport": "mobile",
@@ -36022,15 +36022,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 172,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 168,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -36642,7 +36642,7 @@
       }
     },
     "mobile:/app/settings/subscription": {
-      "signatureSha256": "f02f977e0d22165f6f7eaf86525edc47588ee168f12b01ec5504f85e730bd79d",
+      "signatureSha256": "abb59c609f10215cea374039a9100278bde83e71ad84719e4c8426e363e6461b",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "mobile",
@@ -36927,15 +36927,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 172,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 168,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -40093,7 +40093,7 @@
       }
     },
     "short:/app/ai": {
-      "signatureSha256": "5937ee2f909022ee6cae514d4bd1fc55080d53d04d1ad24f872909a2a105d346",
+      "signatureSha256": "4d27fd1002d323576e878a020e09375543bb963acc312cf0f36057284fb313cc",
       "contract": {
         "path": "/app/ai",
         "viewport": "short",
@@ -40582,15 +40582,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -40822,7 +40822,7 @@
       }
     },
     "short:/app/alerts": {
-      "signatureSha256": "9c9a0843391e153ee9927113529956847b209053cef32966fc77509ccc8dc1ba",
+      "signatureSha256": "86e16347c92cfc24731401d3833edcb8d73974b059b8c9499f0d24c7bd85ff1c",
       "contract": {
         "path": "/app/alerts",
         "viewport": "short",
@@ -41212,15 +41212,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -41523,7 +41523,7 @@
       }
     },
     "short:/app/bar": {
-      "signatureSha256": "6d9836f64c5b6e88da308adde6d18bcfa269eb71b02c77b659837d5c63f7c19e",
+      "signatureSha256": "d0594d3b919f20f43bd10ce1e78e252504d1fe8a9a2324bcd366e9ad1a352f21",
       "contract": {
         "path": "/app/bar",
         "viewport": "short",
@@ -41880,15 +41880,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -42264,7 +42264,7 @@
       }
     },
     "short:/app/billing": {
-      "signatureSha256": "a7e0b117e8af82eb3675be5bd4824b5ec3fe22f481ac807c22c4e67c2c0486ee",
+      "signatureSha256": "8a03599335bd8d13b59df4c898a066e3dfb593658840a9548f0683284801ef44",
       "contract": {
         "path": "/app/billing",
         "viewport": "short",
@@ -42641,15 +42641,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -42799,7 +42799,7 @@
       }
     },
     "short:/app/cash": {
-      "signatureSha256": "dacf98f1880d9ef5783dadc351e49cb221aa01bb2ce3bf7fe0df0985d3dabf8b",
+      "signatureSha256": "6721b3d498b4cff1b83718a321413b36472476fbe1183fbe363ba48b3711e9c8",
       "contract": {
         "path": "/app/cash",
         "viewport": "short",
@@ -43205,15 +43205,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -43348,7 +43348,7 @@
       }
     },
     "short:/app/customers": {
-      "signatureSha256": "6b8ee127f7516a51d1319f582854d9314862d83700936da522c746f37c59ac4a",
+      "signatureSha256": "52577cb2b5f9a20f2dbf3f81454ddc8c6aaa91ac52cb16b382eb5982b938bb9a",
       "contract": {
         "path": "/app/customers",
         "viewport": "short",
@@ -43737,15 +43737,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -43835,7 +43835,7 @@
       }
     },
     "short:/app/delivery": {
-      "signatureSha256": "a874d8ac03ad9bb1a47c2cbec6f7b2897c797682128a2196e9ff14a7d3951c12",
+      "signatureSha256": "9c82c30fa430dd359a9c2696c94b3d071fc4271b5f0f65970c83bf1166947b83",
       "contract": {
         "path": "/app/delivery",
         "viewport": "short",
@@ -44241,15 +44241,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -44656,7 +44656,7 @@
       }
     },
     "short:/app/floor": {
-      "signatureSha256": "65944248f93d0bedecaf0dd8a97def25ed22eea72b39630160c33c483b55428e",
+      "signatureSha256": "dd763b532f5e088453258c99582d3fc67272299fe7964462f2544579775e27d6",
       "contract": {
         "path": "/app/floor",
         "viewport": "short",
@@ -45000,15 +45000,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -45818,7 +45818,7 @@
       }
     },
     "short:/app/integrations": {
-      "signatureSha256": "3ad8630133ee5aed4a85ef8c2e4abae4eeae2c9f72bc99d77374ae14584d36c1",
+      "signatureSha256": "9d714e78bed6652c4c467eec0093cc9e17b6f2b44ee1a76723100189d6d3854e",
       "contract": {
         "path": "/app/integrations",
         "viewport": "short",
@@ -46207,15 +46207,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -46337,7 +46337,7 @@
       }
     },
     "short:/app/inventory": {
-      "signatureSha256": "e6faa4c1058ddf87535669d39d7d8205a54fd87cdb72bf5bb7c6bf8787a7b456",
+      "signatureSha256": "ddb3fda1ae63dc4a6c1f470d96f207946d76ca62b7ce5a519b9b3a69f33ad00f",
       "contract": {
         "path": "/app/inventory",
         "viewport": "short",
@@ -46759,15 +46759,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -47041,7 +47041,7 @@
       }
     },
     "short:/app/kitchen": {
-      "signatureSha256": "436038395a93b0ec8d211fa0af4d670e0c1fc269097725927ea3c88247441038",
+      "signatureSha256": "5a73fdbc83e3856e434bc11c6d2f0a15c39e3f3797ac526b6dd4b1658e5ba721",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "short",
@@ -47398,15 +47398,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -47782,7 +47782,7 @@
       }
     },
     "short:/app/menu": {
-      "signatureSha256": "78515d880a30cdea8e484d6e8e4c8c4ec21e5b58a1e1cf54b5c5ecc9a6264512",
+      "signatureSha256": "ec18324a574fad9af90dcd4af7fc381b2b1937ab6241cd7e7f57ed241df24518",
       "contract": {
         "path": "/app/menu",
         "viewport": "short",
@@ -48189,15 +48189,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -48622,7 +48622,7 @@
       }
     },
     "short:/app/onboarding": {
-      "signatureSha256": "2f7cce1aeb6e301df644a409091e74b2aa10866e2232b9188f37ff7789b83412",
+      "signatureSha256": "d3bdf9ac278ad1378a7f136d1560fe1a99888c1a4741873876fcd277fb2f1c1c",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "short",
@@ -49099,15 +49099,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -49403,7 +49403,7 @@
       }
     },
     "short:/app/orders": {
-      "signatureSha256": "f8d5a629fbad0fce2a1bf788d99d74cf3ce7ecfb914fed182fc9eb2dc22a3f9f",
+      "signatureSha256": "cdca51ed1cc390c4233d2a4534c3320f5bc5852f381e23b2896543ccddd0bb67",
       "contract": {
         "path": "/app/orders",
         "viewport": "short",
@@ -49814,15 +49814,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -50019,7 +50019,7 @@
       }
     },
     "short:/app/overview": {
-      "signatureSha256": "e27556d84a14918cd0a8ff2e5a25fadc97c5043d80dc40462387a4457b621cb9",
+      "signatureSha256": "9526339db6813360f8bb375530b8c9d35d56973c319db92f11184a01be04c41f",
       "contract": {
         "path": "/app/overview",
         "viewport": "short",
@@ -50765,15 +50765,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -50832,7 +50832,7 @@
       }
     },
     "short:/app/reports/impact": {
-      "signatureSha256": "2ca07acac008a789deab93d47f1b725b2535a9a23b230d3e0e85d1237e161ba9",
+      "signatureSha256": "e71978dfa4dc291c1dd56782bdf2c31df2f031a6b06c3b46706fb4575d7b1b79",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "short",
@@ -51303,15 +51303,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -51650,7 +51650,7 @@
       }
     },
     "short:/app/reservations": {
-      "signatureSha256": "154282f87a018cfaa91056ec35f75443bc2d13c0acc4e24b81e06d6c41b3cfa0",
+      "signatureSha256": "40c837f260eacb9ca77e40220a077829aeb72f8f83080272712d31b900493f36",
       "contract": {
         "path": "/app/reservations",
         "viewport": "short",
@@ -52144,15 +52144,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -52407,7 +52407,7 @@
       }
     },
     "short:/app/settings": {
-      "signatureSha256": "f58891de3617bbfe0f9e7001c3d2e429156e2387172884deee6ecf39fd41f282",
+      "signatureSha256": "4f3f6df6e67d380c19e09c765ac125c8e1e72e318ff959bfaaa64640bb375527",
       "contract": {
         "path": "/app/settings",
         "viewport": "short",
@@ -52796,15 +52796,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -53211,7 +53211,7 @@
       }
     },
     "short:/app/settings/subscription": {
-      "signatureSha256": "1824e6a167f556ccf38e3490a580a5665c8ce514b629fcde605cca2f6883c1ce",
+      "signatureSha256": "f80839f745e9614492034de8e02ae672692294ece4c016917454c399c851d6fa",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "short",
@@ -53720,15 +53720,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -54009,7 +54009,7 @@
       }
     },
     "short:/app/tables": {
-      "signatureSha256": "0da56afa177a1ef409ef250b5da1401fb420b02cf48383dd9a7c99a27fcfee91",
+      "signatureSha256": "4a2769e86c958b67b2c5d08e72132416ea5e0d32bbfbccfacf09d0a45ff034d7",
       "contract": {
         "path": "/app/tables",
         "viewport": "short",
@@ -54639,15 +54639,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -55065,7 +55065,7 @@
       }
     },
     "short:/platform": {
-      "signatureSha256": "757c74505b518230b6cdd43aa40d4a84ba174e3133018ea8d8a5f8e27010fc12",
+      "signatureSha256": "6dffaa1c2793c3d74cfa21436c6c1e4acee5494ec43c05f56a5f60480c9236d3",
       "contract": {
         "path": "/platform",
         "viewport": "short",
@@ -55249,15 +55249,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -55359,7 +55359,7 @@
       }
     },
     "short:/platform/tenants/quality-tenant/plan": {
-      "signatureSha256": "c01300b262a6b4fe3d5e611d397d536fd5e1a2b9d7a5de354d3d20dab6709997",
+      "signatureSha256": "11d8e908e35b607e6f1f3009704c4d756c59cd4ab3ddc2bffce4b423f3088274",
       "contract": {
         "path": "/platform/tenants/quality-tenant/plan",
         "viewport": "short",
@@ -55748,15 +55748,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 896,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 892,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -57246,7 +57246,7 @@
       }
     },
     "tablet-landscape:/app/ai": {
-      "signatureSha256": "c0f23d1ed9817656e4c0e928cefebdcfecf1b46d8857f0d0424c340a951a7651",
+      "signatureSha256": "741a8ad235a13a849d9cfc5b337df7102faa063b58f6f1ca1386f0fafb325be8",
       "contract": {
         "path": "/app/ai",
         "viewport": "tablet-landscape",
@@ -57735,15 +57735,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -57975,7 +57975,7 @@
       }
     },
     "tablet-landscape:/app/alerts": {
-      "signatureSha256": "8506013fc3b5725bcadbd2a710d10ecbb693d53b965a5135bd85d251d484b87d",
+      "signatureSha256": "f0a60ea141cd69c078891713c9bd5847054463e435bb3c7dc996bdc0ab2d0c09",
       "contract": {
         "path": "/app/alerts",
         "viewport": "tablet-landscape",
@@ -58348,15 +58348,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -58659,7 +58659,7 @@
       }
     },
     "tablet-landscape:/app/bar": {
-      "signatureSha256": "40731bfab044db45d46546f8446d2134326925285771c0b3c61993276825ef12",
+      "signatureSha256": "22da2703306ff9ebb1573c14471e6da77563f22a75a3c36c56a4f37bd9d9ea17",
       "contract": {
         "path": "/app/bar",
         "viewport": "tablet-landscape",
@@ -59016,15 +59016,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -59400,7 +59400,7 @@
       }
     },
     "tablet-landscape:/app/billing": {
-      "signatureSha256": "b2f765c3c25a4987838f5915b414134c9afd291b91de742767c0c6afa85e9668",
+      "signatureSha256": "a65df9cd8f76dbebb8cf024c13c128ca41b11a059a5ce4bf2f5e245b2366deb9",
       "contract": {
         "path": "/app/billing",
         "viewport": "tablet-landscape",
@@ -59777,15 +59777,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -59935,7 +59935,7 @@
       }
     },
     "tablet-landscape:/app/cash": {
-      "signatureSha256": "d81b1836cec3a14dace151fce6ff7a0a818aac9b91de431ec7a4d0ca6da3f405",
+      "signatureSha256": "8343e1f2feb9715a9973743e306800feac3ef184ac4f0e968eab343ce11f803c",
       "contract": {
         "path": "/app/cash",
         "viewport": "tablet-landscape",
@@ -60341,15 +60341,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -60484,7 +60484,7 @@
       }
     },
     "tablet-landscape:/app/customers": {
-      "signatureSha256": "71f8ca9817db91e49baa7e6e9f769439191e25a1c558f52598b84740a22c64d5",
+      "signatureSha256": "bffa62109c8c9cb19e3b6746c314be12dcee1f1cd899ffbf78268799c8059d52",
       "contract": {
         "path": "/app/customers",
         "viewport": "tablet-landscape",
@@ -60873,15 +60873,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -60971,7 +60971,7 @@
       }
     },
     "tablet-landscape:/app/delivery": {
-      "signatureSha256": "e51e44098bf521a5e7af800c06eb9527a78ea5bcc311032f416c55b89503ef75",
+      "signatureSha256": "364ac719c37ea373343a595162196f3d924077a018fa21503cb608347d0e1e69",
       "contract": {
         "path": "/app/delivery",
         "viewport": "tablet-landscape",
@@ -61377,15 +61377,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -61792,7 +61792,7 @@
       }
     },
     "tablet-landscape:/app/floor": {
-      "signatureSha256": "33d3762ce06b183c23eb5352df4710dc90f452ad1fe0af21a02562b64bb410fe",
+      "signatureSha256": "7309bb6f44176c0e10e87956e6f573cb88f060ff8843341e9e64b3c72186b436",
       "contract": {
         "path": "/app/floor",
         "viewport": "tablet-landscape",
@@ -62136,15 +62136,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -62954,7 +62954,7 @@
       }
     },
     "tablet-landscape:/app/integrations": {
-      "signatureSha256": "2c041ee72e0e0f97d4e72bfdeec4877f2ea89853f48b9de5a12877d3b47e63c3",
+      "signatureSha256": "9c8ac0aa21e4b73e119d3df89806c970ceec2bc0b8c572dd5f42b03b2b8289f9",
       "contract": {
         "path": "/app/integrations",
         "viewport": "tablet-landscape",
@@ -63343,15 +63343,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -63473,7 +63473,7 @@
       }
     },
     "tablet-landscape:/app/inventory": {
-      "signatureSha256": "a45a692d58591bf2884e9d88e398e7e20e288e5b6560fabd14ffd142802366b9",
+      "signatureSha256": "e98667b7709971c08d28dc76e442884fccd067a94a45321cda66763789dc7f53",
       "contract": {
         "path": "/app/inventory",
         "viewport": "tablet-landscape",
@@ -63895,15 +63895,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -64177,7 +64177,7 @@
       }
     },
     "tablet-landscape:/app/kitchen": {
-      "signatureSha256": "f308da94ed202f63e9891a111b66879e24a76bc626b242d87be8136d4fe313e2",
+      "signatureSha256": "80c6a4d2799387edb071b20011ea28b0adba8730cf6fe417da1bc55b2073d3ea",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "tablet-landscape",
@@ -64534,15 +64534,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -64918,7 +64918,7 @@
       }
     },
     "tablet-landscape:/app/menu": {
-      "signatureSha256": "23239c8631e4f008ef3c02450e9d0ae52c17f155fc58fc33232a08c4366d025b",
+      "signatureSha256": "63c5f5b3c9b7a32b29ceb64bebea4912006b517767203e851a193ca1a64ec3ea",
       "contract": {
         "path": "/app/menu",
         "viewport": "tablet-landscape",
@@ -65325,15 +65325,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -65758,7 +65758,7 @@
       }
     },
     "tablet-landscape:/app/onboarding": {
-      "signatureSha256": "88b2c7aff086d99061b1ced4808eadacd8902296891c95326fac8f77129cf777",
+      "signatureSha256": "24838f064a04d436d3a6c1cfeb3e4c72e3b62a319256fd0f580a2aa0ef363555",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "tablet-landscape",
@@ -66235,15 +66235,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -66539,7 +66539,7 @@
       }
     },
     "tablet-landscape:/app/orders": {
-      "signatureSha256": "e00ca0f82d687820fcd90bcbb9cbfaea7c885814e220b6c8dcfbe6b9fde8ac66",
+      "signatureSha256": "a4ca8fccf3b7b2c2788111b85382a817e7bc1d8fa7cbd9d5daa31f68de009115",
       "contract": {
         "path": "/app/orders",
         "viewport": "tablet-landscape",
@@ -66950,15 +66950,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -67155,7 +67155,7 @@
       }
     },
     "tablet-landscape:/app/overview": {
-      "signatureSha256": "6d3d1c29ccb14e193b2f1408e07ab30a35bf72ff4ec7cf1ead58167245de6a3a",
+      "signatureSha256": "6506726c63d7bfba6934544c5a18cd3ff284fcbda20537a1ccdcb66872d0334c",
       "contract": {
         "path": "/app/overview",
         "viewport": "tablet-landscape",
@@ -67901,15 +67901,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -67968,7 +67968,7 @@
       }
     },
     "tablet-landscape:/app/reports/impact": {
-      "signatureSha256": "ca946f85b1c76f145c3d982d5a3cad099181906a5f0b6a90da3c3c02c542bcb7",
+      "signatureSha256": "a650bdbc26c4b0ce95207a7bc71ba2b627172842570195f2233816eb1e09c4f0",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "tablet-landscape",
@@ -68439,15 +68439,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -68786,7 +68786,7 @@
       }
     },
     "tablet-landscape:/app/reservations": {
-      "signatureSha256": "1d1b54c990ec0143461fe46e40020a9121c7bcf86b71e98a5407b718fab1828d",
+      "signatureSha256": "f1e8eb9133d20397667aa157e08603c639b0434567a42f275fa601544c8c9c6c",
       "contract": {
         "path": "/app/reservations",
         "viewport": "tablet-landscape",
@@ -69280,15 +69280,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -69543,7 +69543,7 @@
       }
     },
     "tablet-landscape:/app/settings": {
-      "signatureSha256": "3d14b6cdb93c4714bfda37021e1147a2bf56715d9bfd3ce7ba230acd705486d8",
+      "signatureSha256": "362b18d68946351db52b57ff67b06b78f57c8346a23ab0e22453902f4e2b647b",
       "contract": {
         "path": "/app/settings",
         "viewport": "tablet-landscape",
@@ -69932,15 +69932,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -70347,7 +70347,7 @@
       }
     },
     "tablet-landscape:/app/settings/subscription": {
-      "signatureSha256": "37b248259044128d4e2a48787c4f8cb7575480e9d7a22fcbae758109f4776ee4",
+      "signatureSha256": "ed6013cf551ca3fc97ae770d41205b58cc56a180e3a7f04bf03dcc20e30a717b",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "tablet-landscape",
@@ -70856,15 +70856,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -71145,7 +71145,7 @@
       }
     },
     "tablet-landscape:/app/tables": {
-      "signatureSha256": "5897afc05b29f8a5e8178c849ca98b5797acd44d76b35c15a78d0725c6d07b9a",
+      "signatureSha256": "eb4c5a625c69187e209ce7726061c2793212f2c7806b6192da8b2216bdf16700",
       "contract": {
         "path": "/app/tables",
         "viewport": "tablet-landscape",
@@ -71775,15 +71775,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 680,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 676,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -72201,7 +72201,7 @@
       }
     },
     "tablet-landscape:/platform": {
-      "signatureSha256": "ace65b3dba80b594f09b66b1a5fe66549acac2462f485356955e96671a4c7677",
+      "signatureSha256": "7049fd61f8f3af63864a8bd50cda6558db44beba546b4b52443b89e8888f3816",
       "contract": {
         "path": "/platform",
         "viewport": "tablet-landscape",
@@ -72385,15 +72385,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 648,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 640,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -72495,7 +72495,7 @@
       }
     },
     "tablet-landscape:/platform/tenants/quality-tenant/plan": {
-      "signatureSha256": "7a61bb8788d1efacde67d2b1f9fcd9bd19767ddd5401c787f9d20d13286f29e4",
+      "signatureSha256": "91b186d3851c6f009f8824c9f42f373bba7aa1415e8ef17e0b0c169ee3ea337d",
       "contract": {
         "path": "/platform/tenants/quality-tenant/plan",
         "viewport": "tablet-landscape",
@@ -72884,15 +72884,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 648,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 640,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -74382,7 +74382,7 @@
       }
     },
     "tablet-portrait:/app/ai": {
-      "signatureSha256": "928aef7bd9e67a39423a9dd66d4b6578afd3d46da06c5b1a24feb33212474a7f",
+      "signatureSha256": "73e4b9441b4cd46449366737425f3b80ab8b43d55b8f7c880d0c6f330417936f",
       "contract": {
         "path": "/app/ai",
         "viewport": "tablet-portrait",
@@ -74871,15 +74871,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -75111,7 +75111,7 @@
       }
     },
     "tablet-portrait:/app/alerts": {
-      "signatureSha256": "a55a648717ab06548ac3a098384ae4d5cbda8c4a73f1d6c9d2c876ffba6d57f4",
+      "signatureSha256": "1d56f1d6317e9dae8dc388142450aad89034078491b1185394fa477d830bd260",
       "contract": {
         "path": "/app/alerts",
         "viewport": "tablet-portrait",
@@ -75484,15 +75484,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -75795,7 +75795,7 @@
       }
     },
     "tablet-portrait:/app/bar": {
-      "signatureSha256": "81e9000edd45a83a4dbb55973e9b9028ec1f38cd276409d4db7b6f65fd4cec66",
+      "signatureSha256": "5aab1a4160ed9e7ed213d800dcca1b67adb636aab061135bf6da196efff8c726",
       "contract": {
         "path": "/app/bar",
         "viewport": "tablet-portrait",
@@ -76152,15 +76152,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -76536,7 +76536,7 @@
       }
     },
     "tablet-portrait:/app/billing": {
-      "signatureSha256": "f1c3bc887632ecba04a1d6e8a985e96625a7a066de393a83c55cb6160130e295",
+      "signatureSha256": "ae07fb4f78b07c7272d20b2ded844b19d892794ccfe8d56f480160e6e7651748",
       "contract": {
         "path": "/app/billing",
         "viewport": "tablet-portrait",
@@ -76913,15 +76913,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -77071,7 +77071,7 @@
       }
     },
     "tablet-portrait:/app/cash": {
-      "signatureSha256": "d609273585d6e1cace70fd6f3632912d57ac592133c9fbc68cb432382505ce61",
+      "signatureSha256": "42868c3c8e5489b9c2012c36c2406d8c0ed89ddb503886dbf680f2d10b210b9d",
       "contract": {
         "path": "/app/cash",
         "viewport": "tablet-portrait",
@@ -77477,15 +77477,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -77620,7 +77620,7 @@
       }
     },
     "tablet-portrait:/app/customers": {
-      "signatureSha256": "818213058ff8cbf65eb08f033451208a864db874e47b6d01480000735007a13c",
+      "signatureSha256": "8e86a6e7d5f1898c088c8a7b88aea92cb3d6ec4fe43e96b1676c37a3018e3054",
       "contract": {
         "path": "/app/customers",
         "viewport": "tablet-portrait",
@@ -78009,15 +78009,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -78107,7 +78107,7 @@
       }
     },
     "tablet-portrait:/app/delivery": {
-      "signatureSha256": "7eee5f4b672b964b3cb0d95a6bd05815d717de9a56b2bdd05bed23053b15c29d",
+      "signatureSha256": "086694845d80ac4aee093e09aa36a02c22b2b0b1fa9eace93098cbdfb4f334f2",
       "contract": {
         "path": "/app/delivery",
         "viewport": "tablet-portrait",
@@ -78513,15 +78513,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -78928,7 +78928,7 @@
       }
     },
     "tablet-portrait:/app/floor": {
-      "signatureSha256": "ec5ce980e809376256d645fad40fe2dd4491a3f32fbd2530fc109ef598b4e66f",
+      "signatureSha256": "7d9b4f7aee8c0e992a5dc92ed0e075fc2d6ca1db74446933d24f7758f15bb0e4",
       "contract": {
         "path": "/app/floor",
         "viewport": "tablet-portrait",
@@ -79272,15 +79272,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -80090,7 +80090,7 @@
       }
     },
     "tablet-portrait:/app/integrations": {
-      "signatureSha256": "18a1374b8c280be96587108d97756a2e01d963c5b078295ae55b21ad2c900bbc",
+      "signatureSha256": "397af97df063ba37394317cb782c90c549eeae2353bb9f875b61b241512181d4",
       "contract": {
         "path": "/app/integrations",
         "viewport": "tablet-portrait",
@@ -80479,15 +80479,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -80609,7 +80609,7 @@
       }
     },
     "tablet-portrait:/app/inventory": {
-      "signatureSha256": "8805a380d4da74630f249c5a718fa02215f274438f38339d39f4017313bcbaa9",
+      "signatureSha256": "dec776614d90eff5b58251482a16ce4a7f7245cd7be238b6c4c1697eebcd4447",
       "contract": {
         "path": "/app/inventory",
         "viewport": "tablet-portrait",
@@ -81031,15 +81031,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -81313,7 +81313,7 @@
       }
     },
     "tablet-portrait:/app/kitchen": {
-      "signatureSha256": "13578e144de43492b6ea5f61df3e54719030f7a20ba8333a28aec79ad9d5dcc9",
+      "signatureSha256": "cde6ac924fe1c4d2d62612acaa7089bfe1a002ba3833c04d907a1c7a5889db9e",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "tablet-portrait",
@@ -81670,15 +81670,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -82054,7 +82054,7 @@
       }
     },
     "tablet-portrait:/app/menu": {
-      "signatureSha256": "32ac7cb5f6d44efa56adcb6794eda84bc863eff90f17f30b77838508e97b53b1",
+      "signatureSha256": "1b5075b7973c34e3a5c2a49cb3dab50c23aa574b99f0a84bafcb025ef9f49351",
       "contract": {
         "path": "/app/menu",
         "viewport": "tablet-portrait",
@@ -82426,15 +82426,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -82893,7 +82893,7 @@
       }
     },
     "tablet-portrait:/app/onboarding": {
-      "signatureSha256": "0cc856d1841ea1aaa3cc65547a49feda657a0763456921278a02df0b54280346",
+      "signatureSha256": "69c5e983848e88ad79dc8200f72ab5a82cd729cae6916d54594ad02900aae18d",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "tablet-portrait",
@@ -83370,15 +83370,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -83674,7 +83674,7 @@
       }
     },
     "tablet-portrait:/app/orders": {
-      "signatureSha256": "3dabd6c76eb76f00f92b660d527ba26f955bfa5b0fc24892ac12d9eb64deb380",
+      "signatureSha256": "c8b6fe992323f18cefd6f377f98fc9603b8c1d7e082afa5ae7a2a57f5ac3cdc9",
       "contract": {
         "path": "/app/orders",
         "viewport": "tablet-portrait",
@@ -84085,15 +84085,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -84290,7 +84290,7 @@
       }
     },
     "tablet-portrait:/app/overview": {
-      "signatureSha256": "db8dd8871c07d3beae84c353be6071f7e62f3f352af7beb9096fadbc55478a3b",
+      "signatureSha256": "30f11ba6e555f2169727f2dba5afd9b972c76ebae9942dde40631f0f17b87c5a",
       "contract": {
         "path": "/app/overview",
         "viewport": "tablet-portrait",
@@ -85036,15 +85036,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -85103,7 +85103,7 @@
       }
     },
     "tablet-portrait:/app/reports/impact": {
-      "signatureSha256": "b65026085b3924623cf0c5d1f9e857f0dc6fb6f9cb514ea90c493f0b6c182d2c",
+      "signatureSha256": "c00be2a4f4f2064e9d4b3a11322a21dbb1375748c70997d127ec76cd6658c9ec",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "tablet-portrait",
@@ -85574,15 +85574,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -85921,7 +85921,7 @@
       }
     },
     "tablet-portrait:/app/reservations": {
-      "signatureSha256": "07e6b547e23bfe54cbb95e21f7f70e4e57d7de2f6307adbe7c77bbc188b0a7a1",
+      "signatureSha256": "41a7fbf26a82ab000ec08df48b67e6c90c000420943c46530abf339439d03a68",
       "contract": {
         "path": "/app/reservations",
         "viewport": "tablet-portrait",
@@ -86415,15 +86415,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -86678,7 +86678,7 @@
       }
     },
     "tablet-portrait:/app/settings": {
-      "signatureSha256": "6b216a823385f29efbdfbece156f9daeab9f40581afec5c0701626a216d4c7c8",
+      "signatureSha256": "f8ebcca0f77dba7d602ecd19b73709a159460316f80a13a68deab526b95dc749",
       "contract": {
         "path": "/app/settings",
         "viewport": "tablet-portrait",
@@ -87067,15 +87067,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -87482,7 +87482,7 @@
       }
     },
     "tablet-portrait:/app/settings/subscription": {
-      "signatureSha256": "57065733f06bca9fb7f5a288910f51ab19e1e2975baad49d4694aa72dbfbe22c",
+      "signatureSha256": "d0f26676512e44b747f5bc8cf36af61fec2614f963b0864da7a93ea9757dda6e",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "tablet-portrait",
@@ -87991,15 +87991,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -88280,7 +88280,7 @@
       }
     },
     "tablet-portrait:/app/tables": {
-      "signatureSha256": "7c3204c387929c3844859ee4615217e043ffb5e0337d0e55a7470986afb4a4b2",
+      "signatureSha256": "58d1fb1c188109d310f156b596c07a356fc760363e205bc9b88123ef9e34638d",
       "contract": {
         "path": "/app/tables",
         "viewport": "tablet-portrait",
@@ -88910,15 +88910,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 540,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 532,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -89319,7 +89319,7 @@
       }
     },
     "tablet-portrait:/platform": {
-      "signatureSha256": "dea4e47bde96901f1d93c04d87d680ae2f82dfb4375c5b50c58d9572e46b6f42",
+      "signatureSha256": "b513f9e9a973af53a3de085b20c8617d97af7c21792f652cc73e68750daba412",
       "contract": {
         "path": "/platform",
         "viewport": "tablet-portrait",
@@ -89503,15 +89503,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 396,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 392,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -89613,7 +89613,7 @@
       }
     },
     "tablet-portrait:/platform/tenants/quality-tenant/plan": {
-      "signatureSha256": "89a95210768ab7776be9d2a5b71341f799e740ef0d303b36e7c4ab3cd29bc231",
+      "signatureSha256": "4c9f3e4eb6577124ae71ab65b66e36aa163072e2b052da270496602eca686a5f",
       "contract": {
         "path": "/platform/tenants/quality-tenant/plan",
         "viewport": "tablet-portrait",
@@ -90002,15 +90002,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 396,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 392,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -96468,7 +96468,7 @@
       }
     },
     "wide:/app/ai": {
-      "signatureSha256": "d61c0363a0ac1f4ffc6558359c64d4781e85fe2b1ed329f83d48bb7f1829bca6",
+      "signatureSha256": "ce3bea541d9a26adc781692b8688662c1dfdfd744b71b86712d61d57ff25fcb6",
       "contract": {
         "path": "/app/ai",
         "viewport": "wide",
@@ -96957,15 +96957,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -97197,7 +97197,7 @@
       }
     },
     "wide:/app/alerts": {
-      "signatureSha256": "3304929d6fac83b4dba5af704c16c72923e82b1e8885e81fe1fee0c02d8b4c9b",
+      "signatureSha256": "e7720800194d6e6a29e35e549348c8e55b67a854c655a5a12d7ad4d8f11aa37f",
       "contract": {
         "path": "/app/alerts",
         "viewport": "wide",
@@ -97587,15 +97587,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -97898,7 +97898,7 @@
       }
     },
     "wide:/app/bar": {
-      "signatureSha256": "ef93f53d105cc98921e1c45f7b4e3199124d8a98a21b17c01cd227578381146b",
+      "signatureSha256": "58c26173512ec2fc10a6bc97aee593a2ce24c9e99aa75b40e47d84ad8e8556e3",
       "contract": {
         "path": "/app/bar",
         "viewport": "wide",
@@ -98255,15 +98255,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -98639,7 +98639,7 @@
       }
     },
     "wide:/app/billing": {
-      "signatureSha256": "5d67e4dea962975d2aeb8786cb4221b9dd01b47576b9eb60d5afd009c39b53b0",
+      "signatureSha256": "6a7e87ca699f09973055008997f9da361bc7b651a7a5d1573382fee2688e5b5a",
       "contract": {
         "path": "/app/billing",
         "viewport": "wide",
@@ -99016,15 +99016,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -99174,7 +99174,7 @@
       }
     },
     "wide:/app/cash": {
-      "signatureSha256": "e883343533774928910e16fbf980b3a393867b388c0850e42fcfef48e0e05391",
+      "signatureSha256": "c42f35369d8172ea0e70385dae9955c34e206fad76876fc9ddf585f29f5dc677",
       "contract": {
         "path": "/app/cash",
         "viewport": "wide",
@@ -99580,15 +99580,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -99723,7 +99723,7 @@
       }
     },
     "wide:/app/customers": {
-      "signatureSha256": "51144801ca0cad03070248bbca316d0b9238422cc3f176662f3371694a0a0d7d",
+      "signatureSha256": "25dca71966b67662f5a2bc7c3f971cbaa3a31a44c610b9016373d4a4e5d67931",
       "contract": {
         "path": "/app/customers",
         "viewport": "wide",
@@ -100112,15 +100112,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -100210,7 +100210,7 @@
       }
     },
     "wide:/app/delivery": {
-      "signatureSha256": "f225ccf77612ff2e34c672406c1a34c3dffc6d795d2af50e40c149e0027b9ca8",
+      "signatureSha256": "2eb675e0b4bb9dbd1106cbb406a42dc469a9e8a1d0cc66d987ec542df476d745",
       "contract": {
         "path": "/app/delivery",
         "viewport": "wide",
@@ -100616,15 +100616,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -101031,7 +101031,7 @@
       }
     },
     "wide:/app/floor": {
-      "signatureSha256": "1e1db334450f0ff1dad0eed628c6aa7e5e75f31b4f75d1d5b73ba695a6e18129",
+      "signatureSha256": "4e74a267adc92756fd9fb3215c36811f50c3ed99bf91c8a74675671a23cb5390",
       "contract": {
         "path": "/app/floor",
         "viewport": "wide",
@@ -101375,15 +101375,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -102193,7 +102193,7 @@
       }
     },
     "wide:/app/integrations": {
-      "signatureSha256": "1e4d9d392263b84e0be0a9ae4ef303b8f15576b796a93edccb2dea0b2dd6eba5",
+      "signatureSha256": "ecb5f65adbd14497e979a0521d119d7304ef9dd904e05ef3dad768443cf65b4c",
       "contract": {
         "path": "/app/integrations",
         "viewport": "wide",
@@ -102582,15 +102582,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -102712,7 +102712,7 @@
       }
     },
     "wide:/app/inventory": {
-      "signatureSha256": "e8eda3677eec1a37cb2cbfbb828181138a99df89559a4ffe34bb8b411086ee63",
+      "signatureSha256": "28403fb573ea08a42d7e62eeecf96fb18b1025a915948a7c2b1c7541c73612b4",
       "contract": {
         "path": "/app/inventory",
         "viewport": "wide",
@@ -103134,15 +103134,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -103416,7 +103416,7 @@
       }
     },
     "wide:/app/kitchen": {
-      "signatureSha256": "5e1bae9de3af9fe7b3b0f3a35e9be83b9e5716e2eaf7a3e940da825ac91c1a6b",
+      "signatureSha256": "c32c5f399b69bfdcab5272ba8a764147824f87b6ac406cdef139f00c354dcde5",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "wide",
@@ -103773,15 +103773,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -104157,7 +104157,7 @@
       }
     },
     "wide:/app/menu": {
-      "signatureSha256": "6f19abcaa8e68ee77d0d161316b2b91e2879b4ee88c84df7640b7d043f1fbd3c",
+      "signatureSha256": "2b769f226ec3d59b5a1fe9f991c118a4abf5f6045500297c91263f5e9067ab29",
       "contract": {
         "path": "/app/menu",
         "viewport": "wide",
@@ -104564,15 +104564,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -104997,7 +104997,7 @@
       }
     },
     "wide:/app/onboarding": {
-      "signatureSha256": "91f38aa8e2546ba2973e3862b4c0ccfbd86d49d362423341bcc8c29b76458174",
+      "signatureSha256": "d1d42313e2f14816d37ae01c6a38899abd03b195b96749dc91565d65de856b4b",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "wide",
@@ -105474,15 +105474,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -105778,7 +105778,7 @@
       }
     },
     "wide:/app/orders": {
-      "signatureSha256": "c75a4a56f098083a0b7b8d6f43f3de8cd1005e498c34c1533a3e28a2af49466d",
+      "signatureSha256": "157937d090014a4a993ddbae9bd49f0f16a7370cd407bb941ce5aebba0dddb01",
       "contract": {
         "path": "/app/orders",
         "viewport": "wide",
@@ -106189,15 +106189,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -106394,7 +106394,7 @@
       }
     },
     "wide:/app/overview": {
-      "signatureSha256": "994913c3516cf114817489d075a0871594cac0899c118c6c2c15ffc61eae572a",
+      "signatureSha256": "993187aaf2983818bb5a1887fa9e3fe12e1f5b173ee19bd74f9344b6966a715c",
       "contract": {
         "path": "/app/overview",
         "viewport": "wide",
@@ -107140,15 +107140,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -107207,7 +107207,7 @@
       }
     },
     "wide:/app/reports/impact": {
-      "signatureSha256": "42674aae22e4c9576fe25aeb1f373675335400693773af13c9adf39982e447e6",
+      "signatureSha256": "e31dffa1b9a5a1837257454827d93abc5b7217b4ed67d200984b77e43a562ab9",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "wide",
@@ -107678,15 +107678,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -108025,7 +108025,7 @@
       }
     },
     "wide:/app/reservations": {
-      "signatureSha256": "adf9482a0a8d2082d69f6a1b2ca3edd533fd8041dc598be010f4cb72170c8814",
+      "signatureSha256": "90ae2b42ab43ff8c816df9189208dc065cb9d01998aa3a32f5575d689aaabf93",
       "contract": {
         "path": "/app/reservations",
         "viewport": "wide",
@@ -108519,15 +108519,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -108782,7 +108782,7 @@
       }
     },
     "wide:/app/settings": {
-      "signatureSha256": "be78f970240f04599fef50399d22a74b6a46e54363bd1fb17f3ee222b08eb6f3",
+      "signatureSha256": "6ad7d74c1eab875759510f6762b01e3063428b0b97461f42c552b0fe72e2b2ce",
       "contract": {
         "path": "/app/settings",
         "viewport": "wide",
@@ -109171,15 +109171,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -109586,7 +109586,7 @@
       }
     },
     "wide:/app/settings/subscription": {
-      "signatureSha256": "164d8a4f6f52aa911b21cd124c8f8d54a565892a535b564634ac009cf8943959",
+      "signatureSha256": "663b54070d8c8032b816f89cb2de812977c231381e018b288e8681f66c85e619",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "wide",
@@ -110095,15 +110095,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -110384,7 +110384,7 @@
       }
     },
     "wide:/app/tables": {
-      "signatureSha256": "8e0d0900512b06787a4bbc21ef3774e44231e4601003b9a135b71c5765d54989",
+      "signatureSha256": "cb90b6f6dbbace68a0044b35ef66ed9f1191122c78bc628e52cac3643adeb5c8",
       "contract": {
         "path": "/app/tables",
         "viewport": "wide",
@@ -111014,15 +111014,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1536,
-              "y": 28,
-              "width": 36,
-              "height": 24
+              "x": 1528,
+              "y": 20,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -111440,7 +111440,7 @@
       }
     },
     "wide:/platform": {
-      "signatureSha256": "5f9a7b7b856b7f51adf0d33c931d3692ecd8fef059a1353f3944fbfccbab3494",
+      "signatureSha256": "51e2cae74f9d8efeb22a0235e19ba642ec472b2f786415c40cb8306eef0dcb57",
       "contract": {
         "path": "/platform",
         "viewport": "wide",
@@ -111624,15 +111624,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1528,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 1524,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -111734,7 +111734,7 @@
       }
     },
     "wide:/platform/tenants/quality-tenant/plan": {
-      "signatureSha256": "6975b7b77979b9e7a4137956295bfe4047318d9fc8613aef0bc8f7555dad549d",
+      "signatureSha256": "f7746e0123d1e840635f1a6efc4d61f6601c53544959c45df94f78b8e814de20",
       "contract": {
         "path": "/platform/tenants/quality-tenant/plan",
         "viewport": "wide",
@@ -112123,15 +112123,15 @@
               "is-compact"
             ],
             "rect4": {
-              "x": 1528,
-              "y": 24,
-              "width": 36,
-              "height": 24
+              "x": 1524,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(239, 239, 239)",
+            "backgroundColor": "color(srgb 1 1 1 / 0.92)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "rgb(0, 0, 0)",
-            "borderRadius": "0px"
+            "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
