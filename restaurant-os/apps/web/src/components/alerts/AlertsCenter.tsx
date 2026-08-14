@@ -157,7 +157,11 @@ export function AlertsCenter({
     queryKey: ["operational-alerts", "control", "active"],
     queryFn: () => api.operationalAlerts(token as string, {}),
     enabled: Boolean(token && canView),
-    refetchInterval: connected ? false : 20_000,
+    // Cadencia garantida < staleAfterMs (60s): mesmo com socket saudavel o
+    // polling W/2 fica de retaguarda — silencio de eventos nao pode virar
+    // bloqueio de comandos por "stale-refetch" eterno.
+    refetchInterval: connected ? 30_000 : 20_000,
+    refetchIntervalInBackground: false,
     placeholderData: (previous) => previous,
   });
 
@@ -166,7 +170,8 @@ export function AlertsCenter({
     queryFn: () =>
       api.operationalAlerts(token as string, { status: "RESOLVED" }),
     enabled: Boolean(token && canView),
-    refetchInterval: connected ? false : 60_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
     placeholderData: (previous) => previous,
   });
 
@@ -359,6 +364,8 @@ export function AlertsCenter({
     queryKey: ["operational-alerts", "context", selectedId],
     queryFn: () => api.alertContext(token as string, selectedId as string),
     enabled: Boolean(token && canView && selectedId),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
   const contextState = selectedId
     ? deriveRemoteDataState({

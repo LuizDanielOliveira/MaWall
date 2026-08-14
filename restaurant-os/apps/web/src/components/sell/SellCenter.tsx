@@ -60,6 +60,10 @@ export function SellCenter({
     enabled: Boolean(token),
     // `limit` NAO e aceito por /products (forbidNonWhitelisted devolve 400).
     queryFn: () => api.products(token as string, { isActive: true }),
+    // Cadencia garantida < staleAfterMs (5min): W/2 impede o stale-refetch
+    // permanente no balcao parado.
+    refetchInterval: 150_000,
+    refetchIntervalInBackground: false,
   });
 
   const products = useMemo(() => {

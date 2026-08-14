@@ -137,25 +137,30 @@ export function ReservationsCenter({
   const [dialog, setDialog] = useState<Dialog>(null);
   const [banner, setBanner] = useState<string | null>(null);
 
+  // Cadencia garantida < staleAfterMs (60s no estado agregado): retaguarda
+  // W/2 mesmo com realtime — silencio de eventos nao pode virar bloqueio.
   const reservationsQuery = useQuery({
     queryKey: ["reservations", date],
     queryFn: () => api.reservations(token as string, { date }),
     enabled: Boolean(token && canManageReservations),
-    refetchInterval: realtimeActive ? false : 5_000,
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
+    refetchIntervalInBackground: false,
   });
 
   const waitlistQuery = useQuery({
     queryKey: ["waitlist", date],
     queryFn: () => api.waitlist(token as string, { date }),
     enabled: Boolean(token && canManageWaitlist),
-    refetchInterval: realtimeActive ? false : 5_000,
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
+    refetchIntervalInBackground: false,
   });
 
   const tablesQuery = useQuery({
     queryKey: ["tables"],
     queryFn: () => api.tables(token as string),
     enabled: Boolean(token && canViewTables),
-    refetchInterval: realtimeActive ? false : 8_000,
+    refetchInterval: realtimeActive ? 30_000 : 8_000,
+    refetchIntervalInBackground: false,
   });
 
   const reservationAction = useMutation({
@@ -1404,6 +1409,9 @@ function SeatDialog({
     queryFn: () =>
       api.reservationTableSuggestions(token, { partySize, startsAt }),
     enabled: suggestionsOverride === undefined,
+    // Cadencia garantida < staleAfterMs (60s): o dialogo pode ficar aberto.
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
   const suggestions = suggestionsOverride ?? suggestionsQuery.data ?? [];
@@ -1590,6 +1598,9 @@ function ReservationFormDialog({
       });
     },
     enabled: Boolean(token && startsAt && partySize > 0),
+    // Cadencia garantida < staleAfterMs (60s): o formulario pode ficar aberto.
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
   const tableOptions = useMemo(

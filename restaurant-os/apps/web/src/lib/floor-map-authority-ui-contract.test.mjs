@@ -23,6 +23,13 @@ test("one active-map query owns HTTP classification for Floor, Canvas and Salon"
   assert.match(floorSection, /retry: false/);
   assert.match(floorSection, /deriveFloorMapAuthorityState\(\{/);
   assert.match(floorSection, /staleAfterMs: 2 \* 60_000/);
+  // Caso do print de 14/08/2026: sem cadencia garantida MENOR que a janela de
+  // 2min, dataUpdatedAt envelhecia alem dela e "stale-refetch" (comandos
+  // bloqueados) ficava permanente no salao. W/2 com pausa em aba oculta.
+  assert.match(
+    floorSection,
+    /queryKey: \["floor-map", "active"\][\s\S]*?refetchInterval: 60_000,\s*refetchIntervalInBackground: false/,
+  );
   assert.doesNotMatch(canvas, /queryKey: \["floor-map", "active"\]/);
   assert.doesNotMatch(salon, /queryKey: \["floor-map", "active"\]/);
   for (const child of [canvas, salon]) {

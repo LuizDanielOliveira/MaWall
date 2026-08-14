@@ -167,7 +167,11 @@ export function ReportsCenter({
     queryKey: ["report", tab, range.from, range.to],
     queryFn: () => fetchReport(token as string, tab, range),
     enabled: Boolean(token && canView),
-    refetchInterval: autoRefresh ? LIVE_REFRESH_MS : false,
+    // Periodo aberto atualiza no ritmo "ao vivo"; periodo fechado mantem a
+    // retaguarda W/2 da janela de autoridade (5min) — sem cadencia garantida
+    // o derive expira e a faixa "atualizacao pendente" vira permanente.
+    refetchInterval: autoRefresh ? LIVE_REFRESH_MS : 150_000,
+    refetchIntervalInBackground: false,
     // Volta a aba, volta o numero: quem sai para atender e retorna nao deve
     // tomar decisao com o dado de dez minutos atras.
     refetchOnWindowFocus: autoRefresh,

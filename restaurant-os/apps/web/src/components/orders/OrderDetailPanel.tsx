@@ -235,13 +235,16 @@ export function OrderDetailPanel({
     order?.origin !== "PUBLIC_LINK";
 
   // A chave e invalidada pelo roteador realtime em todo `order.*` (o backend
-  // emite `order.updated` pos-commit quando courier/timeline mudam) — por isso
-  // nao ha polling proprio aqui.
+  // emite `order.updated` pos-commit quando courier/timeline mudam). Mesmo
+  // assim o polling W/2 fica de retaguarda: a autoridade abaixo usa
+  // staleAfterMs de 60s e silencio de eventos nao pode revogar comandos.
   const logisticsQuery = useQuery({
     queryKey: ["channel-orders", "logistics", orderId],
     queryFn: () =>
       api.fetchChannelOrderLogistics(token as string, orderId as string),
     enabled: Boolean(token && orderId) && isChannelOrder,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
   const logisticsState = isChannelOrder
     ? deriveRemoteDataState({

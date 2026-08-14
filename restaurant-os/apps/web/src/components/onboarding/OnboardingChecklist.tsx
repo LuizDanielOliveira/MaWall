@@ -63,6 +63,10 @@ export function OnboardingChecklist({
     queryFn: () => api.onboardingCurrent(token as string),
     enabled: Boolean(token && canManage),
     staleTime: 30_000,
+    // Cadencia garantida < staleAfterMs (5min): sem invalidacao realtime aqui,
+    // W/2 impede o stale-refetch permanente na tela parada.
+    refetchInterval: 150_000,
+    refetchIntervalInBackground: false,
   });
   const onboardingState = deriveRemoteDataState({
     signals: [query],

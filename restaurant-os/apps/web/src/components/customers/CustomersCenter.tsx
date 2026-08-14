@@ -93,6 +93,10 @@ export function CustomersCenter({
     queryFn: () =>
       api.customers(token as string, debounced ? { search: debounced } : {}),
     enabled: Boolean(token && canView),
+    // Cadencia garantida < staleAfterMs (5min): sem invalidacao realtime para
+    // clientes, W/2 impede o stale-refetch permanente na tela parada.
+    refetchInterval: 150_000,
+    refetchIntervalInBackground: false,
   });
 
   const customers = listQuery.data ?? [];
@@ -116,12 +120,16 @@ export function CustomersCenter({
     queryKey: ["customer-detail", selectedId],
     queryFn: () => api.customer(token as string, selectedId as string),
     enabled: Boolean(token && selectedId),
+    refetchInterval: 150_000,
+    refetchIntervalInBackground: false,
   });
 
   const historyQuery = useQuery({
     queryKey: ["customer-history", selectedId],
     queryFn: () => api.customerHistory(token as string, selectedId as string),
     enabled: Boolean(token && selectedId),
+    refetchInterval: 150_000,
+    refetchIntervalInBackground: false,
   });
   const detailState = selectedId
     ? deriveRemoteDataState({

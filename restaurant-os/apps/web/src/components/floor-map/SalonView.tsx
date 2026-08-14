@@ -1013,18 +1013,26 @@ export function SalonView({
     // Passo 1: dirigido por evento (realtime-query-router invalida ["assistant"]);
     // o intervalo e so heartbeat lento, e o backend dedupa a decisao por hash.
     refetchInterval: realtimeActive ? 2 * 60_000 : 45_000,
+    refetchIntervalInBackground: false,
   });
+  // Cadencia garantida < staleAfterMs (5min) para toda fonte do aiState:
+  // W/2 de retaguarda impede o "stale-refetch" permanente quando nenhum
+  // evento invalida estas chaves. Fonte desabilitada nao poll (enabled).
   const learningQuery = useQuery({
     queryKey: ["ai-learning"],
     queryFn: () => api.assistantLearning(token as string),
     enabled: Boolean(token) && canUseAi && mapDataVisible,
     staleTime: 60_000,
+    refetchInterval: 150_000,
+    refetchIntervalInBackground: false,
   });
   const evalQuery = useQuery({
     queryKey: ["assistant", "eval"],
     queryFn: () => api.assistantEval(token as string),
     enabled: Boolean(token) && canUseAi && mapDataVisible,
     staleTime: 60_000,
+    refetchInterval: 150_000,
+    refetchIntervalInBackground: false,
   });
 
   // Memoria temporal (Fase 8-A): perfil aprendido + previsao de ocupacao.
@@ -1033,13 +1041,16 @@ export function SalonView({
     queryFn: () => api.brainProfile(token as string),
     enabled: Boolean(token) && canUseAi && mapDataVisible,
     staleTime: 5 * 60_000,
+    refetchInterval: 150_000,
+    refetchIntervalInBackground: false,
   });
   const forecastQuery = useQuery({
     queryKey: ["brain", "forecast"],
     queryFn: () => api.brainForecast(token as string),
     enabled: Boolean(token) && canUseAi && mapDataVisible,
     staleTime: 60_000,
-    refetchInterval: 5 * 60_000,
+    refetchInterval: 150_000,
+    refetchIntervalInBackground: false,
   });
 
   // Acoes com um clique (Fase 8-C): recomendacoes executaveis do catalogo.
@@ -1049,6 +1060,7 @@ export function SalonView({
     enabled: Boolean(token) && canUseAi && mapDataVisible,
     staleTime: 20_000,
     refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
   const aiSourceEnabled = Boolean(token) && canUseAi && mapDataVisible;
   const aiSignals = [
@@ -1300,6 +1312,9 @@ export function SalonView({
     queryFn: () => api.reservations(token as string, { status: "CONFIRMED" }),
     enabled: reservationsSourceEnabled,
     staleTime: 60_000,
+    // Cadencia garantida < staleAfterMs (2min); fonte desligada nao poll.
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const waitlistQuery = useQuery({
@@ -1307,6 +1322,9 @@ export function SalonView({
     queryFn: () => api.waitlist(token as string),
     enabled: waitlistSourceEnabled,
     staleTime: 20_000,
+    // Cadencia garantida < staleAfterMs (60s); fonte desligada nao poll.
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
   const reservationsState = deriveRemoteDataState({
     signals: [reservationsQuery],

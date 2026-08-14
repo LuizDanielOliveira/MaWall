@@ -337,6 +337,10 @@ function SettingsPanel({
   const settingsQuery = useQuery({
     queryKey: ["branch-settings"],
     queryFn: () => api.branchSettings(token),
+    // Cadencia garantida < staleAfterMs (5min): W/2 impede o stale-refetch
+    // permanente com a tela de configuracoes aberta.
+    refetchInterval: 150_000,
+    refetchIntervalInBackground: false,
   });
 
   const settings = settingsQuery.data;

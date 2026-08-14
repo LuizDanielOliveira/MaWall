@@ -87,6 +87,13 @@ export function FloorSection({
     enabled: Boolean(token),
     retry: false,
     staleTime: 60_000,
+    // Regra UI-01 de cadencia: a autoridade abaixo usa staleAfterMs = 2min e o
+    // mapa nao tem invalidacao realtime. Sem refetch garantido MENOR que essa
+    // janela, dataUpdatedAt envelhece alem dela e "stale-refetch" (comandos
+    // bloqueados) vira permanente no salao. W/2 mantem o dado sempre dentro da
+    // janela; em aba oculta o intervalo pausa e o focus refetch cobre a volta.
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
   const activeMapAuthority = deriveFloorMapAuthorityState({
     signal: activeMapQuery,

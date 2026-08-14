@@ -372,7 +372,10 @@ export function OrdersCenter({
     queryKey: ["orders", "center", listQueryParams],
     queryFn: () => api.orders(token as string, listQueryParams),
     enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? false : 5_000,
+    // Cadencia garantida < staleAfterMs (60s): retaguarda W/2 mesmo com
+    // realtime — silencio de eventos nao pode congelar a fila em stale.
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
+    refetchIntervalInBackground: false,
     placeholderData: (previous) => previous,
   });
 
@@ -383,6 +386,7 @@ export function OrdersCenter({
     // `lateCount` changes when the wall clock crosses the SLA even when no
     // order event is emitted. Realtime alone therefore cannot keep it fresh.
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
     placeholderData: (previous) => previous,
   });
 
@@ -452,6 +456,8 @@ export function OrdersCenter({
     queryKey: ["orders", "detail", selectedOrderId],
     queryFn: () => api.order(token as string, selectedOrderId as string),
     enabled: Boolean(token && canView && selectedOrderId),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
   // Disputas ABERTAS da Plataforma de Negociacao: tem prazo em minutos e o

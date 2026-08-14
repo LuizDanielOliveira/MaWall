@@ -784,6 +784,10 @@ export function FloorMapCanvas({
     queryFn: () => api.reservations(token as string, { status: "CONFIRMED" }),
     enabled: reservationSourceEnabled,
     staleTime: 60_000,
+    // Cadencia garantida < staleAfterMs (2min). Fonte desabilitada nao poll:
+    // `enabled: false` tambem desliga o intervalo.
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
   const reservationsState = deriveRemoteDataState({
     signals: [reservationsQuery],

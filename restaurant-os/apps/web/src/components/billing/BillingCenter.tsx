@@ -95,7 +95,10 @@ export function BillingCenter({
     queryKey: ["bills", "center", listQueryParams],
     queryFn: () => api.bills(token as string, listQueryParams),
     enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? false : 5_000,
+    // Cadencia garantida < staleAfterMs (60s): retaguarda W/2 mesmo com
+    // realtime — silencio de eventos nao pode congelar a tela em stale.
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
+    refetchIntervalInBackground: false,
     placeholderData: (previous) => previous,
   });
 
@@ -109,7 +112,8 @@ export function BillingCenter({
         sort: "recent",
       }),
     enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? false : 5_000,
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
+    refetchIntervalInBackground: false,
     placeholderData: (previous) => previous,
   });
 
@@ -117,13 +121,16 @@ export function BillingCenter({
     queryKey: ["bills", "detail", selectedBillId],
     queryFn: () => api.bill(token as string, selectedBillId as string),
     enabled: Boolean(token && canView && selectedBillId),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
   const currentCashQuery = useQuery({
     queryKey: ["cash-register-current"],
     queryFn: () => api.cashRegisterCurrent(token as string),
     enabled: Boolean(token && canViewCash),
-    refetchInterval: realtimeActive ? false : 5_000,
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
+    refetchIntervalInBackground: false,
     placeholderData: (previous) => previous,
   });
 

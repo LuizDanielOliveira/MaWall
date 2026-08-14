@@ -124,34 +124,45 @@ export function InventoryCenter({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  // Cadencia garantida < staleAfterMs: o agregado do estoque usa 2min, entao
+  // TODA fonte dele (inclusive fornecedores, cuja propria janela e 5min)
+  // precisa de retaguarda W/2 da janela mais apertada que alimenta.
   const ingredientsQuery = useQuery({
     queryKey: ["ingredients", "inventory"],
     queryFn: () =>
       api.ingredients(token as string, { limit: 200, sort: "low-stock" }),
     enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? false : 30_000,
+    refetchInterval: realtimeActive ? 60_000 : 30_000,
+    refetchIntervalInBackground: false,
   });
   const detailQuery = useQuery({
     queryKey: ["ingredient-detail", selectedIngredientId],
     queryFn: () =>
       api.ingredient(token as string, selectedIngredientId as string),
     enabled: Boolean(token && canView && selectedIngredientId),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
   const movementsQuery = useQuery({
     queryKey: ["stock-movements"],
     queryFn: () => api.stockMovements(token as string, { limit: 200 }),
     enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? false : 30_000,
+    refetchInterval: realtimeActive ? 60_000 : 30_000,
+    refetchIntervalInBackground: false,
   });
   const suppliersQuery = useQuery({
     queryKey: ["suppliers"],
     queryFn: () => api.suppliers(token as string),
     enabled: Boolean(token && canView),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
   const purchasesQuery = useQuery({
     queryKey: ["purchase-orders"],
     queryFn: () => api.purchaseOrders(token as string),
     enabled: Boolean(token && canView),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const ingredients = ingredientsQuery.data?.data ?? [];

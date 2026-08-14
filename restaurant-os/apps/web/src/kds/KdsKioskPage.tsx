@@ -52,7 +52,9 @@ export function KdsKioskPage() {
     queryKey: [queueKey, "tickets"],
     queryFn: () => queue.tickets(token as string),
     enabled: Boolean(token && permissions.canView),
-    refetchInterval: connected ? false : 3_000,
+    // Cadencia garantida < staleAfterMs (30s): retaguarda W/2 mesmo com socket.
+    refetchInterval: connected ? 15_000 : 3_000,
+    refetchIntervalInBackground: false,
   });
 
   const tickets = ticketsQuery.data ?? [];

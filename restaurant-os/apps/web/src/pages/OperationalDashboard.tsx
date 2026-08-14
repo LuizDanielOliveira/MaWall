@@ -602,7 +602,10 @@ export function OperationalDashboard() {
     // Mesas alimentam o badge operacional de cobrança em todas as rotas.
     // O fetch segue em background; apenas floor/tables aguardam seu loading.
     enabled: Boolean(token && canQueryTables),
-    refetchInterval: connected ? false : 3_000,
+    // Cadencia garantida < staleAfterMs (30s): o socket invalida em evento,
+    // mas o polling W/2 fica de retaguarda para silencio de eventos.
+    refetchInterval: connected ? 15_000 : 3_000,
+    refetchIntervalInBackground: false,
   });
 
   const productsQuery = useQuery({
@@ -623,14 +626,16 @@ export function OperationalDashboard() {
     queryKey: ["kitchen", "tickets"],
     queryFn: () => api.kitchenTickets(token as string),
     enabled: Boolean(token && canQueryKitchen),
-    refetchInterval: connected ? false : 3_000,
+    refetchInterval: connected ? 15_000 : 3_000,
+    refetchIntervalInBackground: false,
   });
 
   const barQuery = useQuery({
     queryKey: ["bar", "tickets"],
     queryFn: () => api.barTickets(token as string),
     enabled: Boolean(token && canQueryBar),
-    refetchInterval: connected ? false : 3_000,
+    refetchInterval: connected ? 15_000 : 3_000,
+    refetchIntervalInBackground: false,
   });
 
   const cashCurrentQuery = useQuery({
