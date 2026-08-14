@@ -14,6 +14,9 @@ export const CLOSED_EFFECTIVE_FEATURE_FLAGS = Object.freeze(
 
 export const CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE = Object.freeze({
   flags: CLOSED_EFFECTIVE_FEATURE_FLAGS,
+  // "Fechado" aqui e um default de seguranca, nao uma decisao do servidor:
+  // ninguem pode tratar estas capacidades como autoridade conhecida.
+  releaseCapabilitiesKnown: false,
   releaseCapabilities: Object.freeze({
     PUBLIC_STOREFRONT: false,
     PUBLIC_PICKUP: false,
@@ -49,13 +52,17 @@ export function normalizeEffectiveFeatureFlagsResponse(value) {
     ),
   );
 
-  const releaseSource =
+  const hasReleaseSource =
     value !== null &&
     typeof value === "object" &&
     value.releaseCapabilities !== null &&
-    typeof value.releaseCapabilities === "object"
-      ? value.releaseCapabilities
-      : {};
+    typeof value.releaseCapabilities === "object";
+  const releaseSource = hasReleaseSource ? value.releaseCapabilities : {};
+  // Uma resposta de API antiga NAO envia o mapa: os valores fechados abaixo
+  // sao apenas defaults, nunca "o servidor disse que esta off". O bit `known`
+  // preserva essa diferenca e sobrevive a uma re-normalizacao (idempotente).
+  const releaseCapabilitiesKnown =
+    hasReleaseSource && value.releaseCapabilitiesKnown !== false;
   const booleanReleaseKeys = [
     "PUBLIC_STOREFRONT",
     "PUBLIC_PICKUP",
@@ -80,7 +87,11 @@ export function normalizeEffectiveFeatureFlagsResponse(value) {
       : "off",
   });
 
-  return Object.freeze({ flags, releaseCapabilities });
+  return Object.freeze({
+    flags,
+    releaseCapabilitiesKnown,
+    releaseCapabilities,
+  });
 }
 
 export function effectiveFeatureFlagsQueryKey({
@@ -118,8 +129,40 @@ export function resolveEffectiveFeatureFlagsState({
   return Object.freeze({
     status,
     flags: normalized.flags,
+    releaseCapabilitiesKnown: normalized.releaseCapabilitiesKnown,
     releaseCapabilities: normalized.releaseCapabilities,
   });
+}
+
+/**
+ * UI-01, tabela de estados: capability/feature desligada = `unavailable`,
+ * "nao montar consulta". O guard fail-closed do servidor responde 404 para
+ * modulo fora do perfil de release; consultar mesmo assim pintaria FALHA para
+ * uma decisao deliberada de produto.
+ *
+ * - `mount`: consultar normalmente. Inclui o fallback honesto: resposta sem
+ *   `releaseCapabilities` (API antiga), estado de erro do proprio mapa de
+ *   flags e chave desconhecida — nunca esconda uma falha real como se fosse
+ *   capability off.
+ * - `hold`: o mapa ainda esta chegando; segure a consulta sem declarar nada.
+ * - `unavailable`: o servidor DISSE que a capability esta off; a consulta nao
+ *   monta e a fonte reporta indisponibilidade, jamais falha.
+ */
+export function releaseCapabilityQueryPolicy(state, key, allowed = [true]) {
+  if (state === null || typeof state !== "object") return "mount";
+  if (state.status === "pending") return "hold";
+  if (state.status !== "ready" || state.releaseCapabilitiesKnown !== true) {
+    return "mount";
+  }
+  const capabilities = state.releaseCapabilities;
+  if (
+    capabilities === null ||
+    typeof capabilities !== "object" ||
+    !Object.hasOwn(capabilities, key)
+  ) {
+    return "mount";
+  }
+  return allowed.includes(capabilities[key]) ? "mount" : "unavailable";
 }
 
 /**

@@ -48,6 +48,8 @@ import {
   type TableStatus,
 } from "../../lib/api";
 import { usePermissions } from "../../auth/permissions";
+import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import {
   buildFloorCockpit,
   buildSalonInsights,
@@ -990,7 +992,19 @@ export function SalonView({
 
   // Cerebro operacional: mesmo queryKey da aba IA → decisao compartilhada,
   // sem duplicar chamadas ao Claude nem inflar o AiDecisionLog.
-  const canUseAi = can("report.view");
+  //
+  // AI_MODE fora de read-only/autonomous (a MESMA lista que o guard de
+  // /assistant e /brain cobra no servidor) = modulo desligado pelo release:
+  // nenhuma destas consultas monta e a fonte reporta `unavailable` — 404 do
+  // guard nao e falha de dados. Resposta sem `releaseCapabilities` mantem o
+  // comportamento atual (consultar; falha real segue visivel).
+  const effectiveFlags = useEffectiveFeatureFlags();
+  const aiReleasePolicy = releaseCapabilityQueryPolicy(
+    effectiveFlags,
+    "AI_MODE",
+    ["read-only", "autonomous"],
+  );
+  const canUseAi = can("report.view") && aiReleasePolicy === "mount";
   const briefingQuery = useQuery({
     queryKey: ["assistant", "briefing"],
     queryFn: () => api.assistantBriefing(token as string),

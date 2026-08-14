@@ -11,6 +11,8 @@ import {
 } from "../../lib/api";
 import { Handshake, Plus, Printer } from "lucide-react";
 import { usePermissions } from "../../auth/permissions";
+import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import { PrintButton } from "../documents/PrintButton";
 import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
 import { NewOrderIntakeModal } from "./NewOrderIntakeModal";
@@ -288,6 +290,15 @@ export function OrdersCenter({
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
   const { can } = usePermissions();
+  // INTEGRATION_WRITES_ENABLED off = todo /channel-orders atras do guard 404
+  // fail-closed. As consultas de canal (disputas, fila de aceite) nem montam;
+  // resposta sem `releaseCapabilities` (API antiga) mantem o comportamento
+  // atual e nunca esconde uma falha real.
+  const channelReleasePolicy = releaseCapabilityQueryPolicy(
+    useEffectiveFeatureFlags(),
+    "INTEGRATION_WRITES_ENABLED",
+  );
+  const canQueryChannel = channelReleasePolicy === "mount";
   const canPrintKitchen = can("document.print_kitchen");
   const canPrintBar = can("document.print_bar");
   const canAutoPrint = canPrintKitchen || canPrintBar;
@@ -449,7 +460,7 @@ export function OrdersCenter({
   const disputesQuery = useQuery({
     queryKey: ["channel-orders", "disputes"],
     queryFn: () => api.channelDisputes(token as string),
-    enabled: Boolean(token && canView),
+    enabled: Boolean(token && canView && canQueryChannel),
     refetchInterval: 60_000,
   });
   const openDisputes = disputesQuery.data ?? [];
@@ -482,7 +493,7 @@ export function OrdersCenter({
         limit: 100,
         sort: "oldest",
       }),
-    enabled: Boolean(token && canView && canReview),
+    enabled: Boolean(token && canView && canReview && canQueryChannel),
     refetchInterval: 30_000,
   });
   const scheduledByOrderId = useMemo(() => {

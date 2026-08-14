@@ -23,6 +23,12 @@ export type { EffectiveFeatureFlagsStatus };
 export type EffectiveFeatureFlagsContextValue = Readonly<{
   status: EffectiveFeatureFlagsStatus;
   flags: EffectiveFeatureFlags;
+  /**
+   * True apenas quando o servidor respondeu `releaseCapabilities` de verdade.
+   * Consumidores que gateiam consultas por capability usam este bit para NAO
+   * tratar o default fechado (API antiga / estado nao-ready) como "off".
+   */
+  releaseCapabilitiesKnown: boolean;
   releaseCapabilities: ReleaseCapabilities;
   isEnabled: (key: EffectiveFeatureFlagKey) => boolean;
 }>;
@@ -60,22 +66,29 @@ export function EffectiveFeatureFlagsProvider({
     refetchOnReconnect: false,
   });
 
-  const { status, flags, releaseCapabilities } = useMemo(
-    () =>
-      resolveEffectiveFeatureFlagsState({
-        authenticated,
-        queryStatus: query.status,
-        response: query.data,
-      }),
-    [authenticated, query.data, query.status],
-  );
+  const { status, flags, releaseCapabilitiesKnown, releaseCapabilities } =
+    useMemo(
+      () =>
+        resolveEffectiveFeatureFlagsState({
+          authenticated,
+          queryStatus: query.status,
+          response: query.data,
+        }),
+      [authenticated, query.data, query.status],
+    );
   const isEnabled = useCallback(
     (key: EffectiveFeatureFlagKey) => status === "ready" && flags[key] === true,
     [flags, status],
   );
   const value = useMemo<EffectiveFeatureFlagsContextValue>(
-    () => ({ status, flags, releaseCapabilities, isEnabled }),
-    [flags, isEnabled, releaseCapabilities, status],
+    () => ({
+      status,
+      flags,
+      releaseCapabilitiesKnown,
+      releaseCapabilities,
+      isEnabled,
+    }),
+    [flags, isEnabled, releaseCapabilities, releaseCapabilitiesKnown, status],
   );
 
   return (

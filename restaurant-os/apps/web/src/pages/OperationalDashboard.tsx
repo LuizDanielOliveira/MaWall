@@ -36,6 +36,7 @@ import {
 } from "../lib/dashboard-route";
 import { enabledHelpFlags } from "../components/help/help-feature";
 import { useEffectiveFeatureFlags } from "../app/feature-flags-context";
+import { releaseCapabilityQueryPolicy } from "../lib/effective-feature-flags";
 import {
   deriveRemoteDataState,
   type RemoteDataSourceState,
@@ -271,6 +272,19 @@ export function OperationalDashboard() {
     "INTEGRATION_HUB_V2_ENABLED",
   );
   const releaseCapabilities = effectiveFlags.releaseCapabilities;
+  // UI-01: modulo desligado por parede de release = `unavailable`, "nao montar
+  // consulta". O guard fail-closed do servidor responderia 404 e a tela
+  // pintaria FALHA para uma decisao deliberada do perfil beta. Resposta sem
+  // `releaseCapabilities` (API antiga) devolve "mount" e preserva o
+  // comportamento atual: falha real continua visivel.
+  const deliveryReleasePolicy = releaseCapabilityQueryPolicy(
+    effectiveFlags,
+    "DELIVERY_ENABLED",
+  );
+  const channelReleasePolicy = releaseCapabilityQueryPolicy(
+    effectiveFlags,
+    "INTEGRATION_WRITES_ENABLED",
+  );
   const sectionAccessContext = useMemo<SectionAccessContext>(
     () => ({
       permissions,
@@ -563,11 +577,16 @@ export function OperationalDashboard() {
   const canQueryOverviewCashHistory =
     visibleSections.includes("overview") &&
     sectionAllowsQuery("overview", "cash-history", sectionAccessContext);
-  const canQueryDelivery = sectionsAllowQuery(
-    visibleSections,
-    "delivery-overview",
-    sectionAccessContext,
-  );
+  // A permissao (delivery.view) e a capability sao paredes DIFERENTES: a
+  // primeira e autoridade do usuario, a segunda e o kill switch do release.
+  // Qualquer uma fechada segura a consulta na origem.
+  const canQueryDelivery =
+    deliveryReleasePolicy === "mount" &&
+    sectionsAllowQuery(
+      visibleSections,
+      "delivery-overview",
+      sectionAccessContext,
+    );
   const canQueryAlerts = sectionsAllowQuery(
     visibleSections,
     "alerts",
@@ -1098,17 +1117,22 @@ export function OperationalDashboard() {
                   : cashCurrentQuery.isError
                     ? "error"
                     : "ready",
-              delivery: !sectionAllowsQuery(
-                "overview",
-                "delivery-overview",
-                sectionAccessContext,
-              )
-                ? "unavailable"
-                : deliveryQuery.isLoading
-                  ? "loading"
-                  : deliveryQuery.isError
-                    ? "error"
-                    : "ready",
+              delivery:
+                // Capability off e um estado deliberado do release, nunca uma
+                // falha; sem ela a consulta nem montou, entao isLoading/isError
+                // do observer nao dizem nada aqui.
+                deliveryReleasePolicy === "unavailable" ||
+                !sectionAllowsQuery(
+                  "overview",
+                  "delivery-overview",
+                  sectionAccessContext,
+                )
+                  ? "unavailable"
+                  : deliveryReleasePolicy === "hold" || deliveryQuery.isLoading
+                    ? "loading"
+                    : deliveryQuery.isError
+                      ? "error"
+                      : "ready",
             }}
             onRetry={() => {
               void refreshOperationalData();
@@ -1745,11 +1769,13 @@ export function OperationalDashboard() {
             "storefront-inbox",
             sectionAccessContext,
           )}
-          canAcceptChannel={sectionAllowsAction(
-            "orders",
-            "order-send",
-            sectionAccessContext,
-          )}
+          // INTEGRATION_WRITES_ENABLED off = /channel-orders inteiro esta
+          // atras do guard 404; sem a capability a campainha opera so com o
+          // link publico e nem monta a consulta de canal.
+          canAcceptChannel={
+            channelReleasePolicy === "mount" &&
+            sectionAllowsAction("orders", "order-send", sectionAccessContext)
+          }
           onOpenInbox={() => setActiveSection("orders")}
         />
       ) : null}

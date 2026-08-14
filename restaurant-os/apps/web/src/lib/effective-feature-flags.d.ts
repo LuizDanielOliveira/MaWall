@@ -15,6 +15,12 @@ export type EffectiveFeatureFlags = Readonly<
 
 export type EffectiveFeatureFlagsResponse = Readonly<{
   flags: EffectiveFeatureFlags;
+  /**
+   * True somente quando a resposta do servidor trouxe `releaseCapabilities`.
+   * False = os valores abaixo sao defaults fechados de seguranca (API antiga
+   * ou estado nao-ready), nunca uma decisao conhecida do servidor.
+   */
+  releaseCapabilitiesKnown: boolean;
   releaseCapabilities: ReleaseCapabilities;
 }>;
 
@@ -56,6 +62,7 @@ export type EffectiveFeatureFlagsStatus =
 export type EffectiveFeatureFlagsState = Readonly<{
   status: EffectiveFeatureFlagsStatus;
   flags: EffectiveFeatureFlags;
+  releaseCapabilitiesKnown: boolean;
   releaseCapabilities: ReleaseCapabilities;
 }>;
 
@@ -69,3 +76,14 @@ export function releaseCapabilitiesAllowDashboardSection(
   section: string,
   releaseCapabilities: ReleaseCapabilities,
 ): boolean;
+
+export type ReleaseCapabilityQueryPolicy = "mount" | "hold" | "unavailable";
+
+export function releaseCapabilityQueryPolicy(
+  state: Pick<
+    EffectiveFeatureFlagsState,
+    "status" | "releaseCapabilitiesKnown" | "releaseCapabilities"
+  >,
+  key: keyof ReleaseCapabilities,
+  allowed?: readonly unknown[],
+): ReleaseCapabilityQueryPolicy;
