@@ -176,6 +176,8 @@ export const I18N_NAMESPACES = [
   "remoteData",
   "reservations",
   "safeError",
+  // Telas 403 por razao (permissao x capability x perfil) — ver SectionAccessDenied.
+  "sectionAccess",
   "sell",
   "settings",
   "shell",

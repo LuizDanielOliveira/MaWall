@@ -212,6 +212,22 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           setStatus("connecting");
         };
 
+        // Acordar do idle nao pode esperar backoff: depois de sleep ou aba de
+        // fundo prolongada o navegador congela os timers, e a volta do operador
+        // ficava presa no proximo tick de reconexao — chip caido na frente de
+        // quem acabou de abrir a tela. Religar na hora e seguro: connect() e
+        // no-op se ja esta conectado e nao duplica tentativa em curso.
+        const handleWakeFromIdle = () => {
+          if (activeSocket.connected) return;
+          connectionNeedsResync = true;
+          setStatus("connecting");
+          activeSocket.connect();
+        };
+
+        const handleVisibilityWake = () => {
+          if (document.visibilityState === "visible") handleWakeFromIdle();
+        };
+
         const handleAnyEvent = (
           event: string,
           payload?: { emittedAt?: string; data?: unknown },
@@ -245,6 +261,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         activeSocket.on("realtime.error", handleRealtimeError);
         activeSocket.io.on("reconnect_attempt", handleReconnectAttempt);
         activeSocket.onAny(handleAnyEvent);
+        document.addEventListener("visibilitychange", handleVisibilityWake);
+        window.addEventListener("online", handleWakeFromIdle);
 
         connectTimer = window.setTimeout(() => {
           connectTimer = null;
@@ -259,6 +277,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           activeSocket.off("realtime.error", handleRealtimeError);
           activeSocket.io.off("reconnect_attempt", handleReconnectAttempt);
           activeSocket.offAny(handleAnyEvent);
+          document.removeEventListener("visibilitychange", handleVisibilityWake);
+          window.removeEventListener("online", handleWakeFromIdle);
           activeSocket.disconnect();
         };
       } catch (error) {
