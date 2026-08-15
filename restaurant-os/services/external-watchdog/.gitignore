@@ -1,0 +1,5 @@
+# Estado LOCAL do wrangler (miniflare): a simulacao de KV/cache desta maquina,
+# nunca a producao. Confundir os dois custou tempo em 15/08/2026 — o comando de
+# listar chaves le o estado LOCAL por padrao e devolve vazio enquanto a producao
+# tem dados; para falar com a Cloudflare de verdade e preciso passar --remote.
+.wrangler/
