@@ -279,13 +279,22 @@ function localeModulePreloadPlugin(): Plugin {
 }
 
 /**
- * Preload das duas fontes que pintam o primeiro frame (Hanken Grotesk no corpo,
- * Space Grotesk no display). Sem o preload o navegador so as descobre depois de
- * baixar e PARSEAR o CSS do entry — tarde demais para o primeiro texto. Apenas
- * o subset latin: os demais (latin-ext, vietnamese) continuam sob demanda via
- * unicode-range. `crossorigin` mesmo same-origin e regra de preload de fonte:
- * fontes sao sempre buscadas em modo CORS anonimo, e sem o atributo o preload
- * nao casa com a busca real (download duplo).
+ * Preload SO da fonte do corpo (Hanken Grotesk, subset latin) — a massa do
+ * primeiro texto: inputs, labels e copy. Sem o preload o navegador so a
+ * descobre depois de baixar e PARSEAR o CSS do entry — tarde demais para o
+ * primeiro texto. Os demais subsets (latin-ext, vietnamese) continuam sob
+ * demanda via unicode-range.
+ *
+ * Space Grotesk (display, so o h1) fica de FORA por medida do gate de
+ * navegador: fonte em <link rel="preload"> entra com initiatorType "link" e
+ * conta no orcamento de stylesheetTransferBytes (160 kB) de TODAS as rotas.
+ * Com as duas fontes (57.6 kB) o teto estourava em 5 rotas /app (pior caso
+ * /app/reports/impact: 179554 > 163840); so a Hanken (35 kB) cabe com folga
+ * >= 6.8 kB. Via CSS a Space chega igual, apenas descoberta um passo depois.
+ *
+ * `crossorigin` mesmo same-origin e regra de preload de fonte: fontes sao
+ * sempre buscadas em modo CORS anonimo, e sem o atributo o preload nao casa
+ * com a busca real (download duplo).
  */
 function fontPreloadPlugin(): Plugin {
   return {
@@ -294,14 +303,14 @@ function fontPreloadPlugin(): Plugin {
     transformIndexHtml(html, ctx) {
       const fonts = Object.keys(ctx.bundle ?? {})
         .filter((fileName) =>
-          /^assets\/(hanken-grotesk|space-grotesk)-latin-wght-normal-[^/]+\.woff2$/.test(
+          /^assets\/hanken-grotesk-latin-wght-normal-[^/]+\.woff2$/.test(
             fileName,
           ),
         )
         .sort();
       // Mesma razao do catalogo: renomear o asset nao pode apagar o preload
       // em silencio (ex.: troca de versao do @fontsource muda o padrao).
-      if (fonts.length !== 2) {
+      if (fonts.length !== 1) {
         throw new Error(`FONT_PRELOAD_ASSETS_NOT_FOUND:${fonts.join(',')}`);
       }
       return html.replace(

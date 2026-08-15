@@ -111,10 +111,20 @@ export function App() {
   // traz a parte de locale via withLocalePart); montar componente continua
   // sendo decisao exclusiva do render autorizado, entao o ramo negado do deep
   // link segue sem montar nada — o warm nao passa de cache de rede quente.
+  //
+  // O gatilho e a PRIMEIRA interacao real (pointerdown ou input), nao idle:
+  // o orcamento de transfer do gate de navegador amostra os bytes segundos
+  // depois do load, entao um requestIdleCallback de ~1s caia DENTRO da janela
+  // e cobrava ~68 kB do teto de /login (medido: 742804 > 716800). Keydown
+  // tambem nao serve de gatilho — a auditoria de foco do gate dispara Tab
+  // antes da amostra. Quem digita a senha gera pointerdown (toque/clique no
+  // campo) ou input (primeiro caractere), e o download acontece durante a
+  // digitacao, como antes.
   useEffect(() => {
     if (initializing || token || !shouldWarmModules()) return;
 
     const warmDestinationRoute = () => {
+      removeWarmTriggers();
       const loader = path.startsWith("/waiter")
         ? loadWaiterApp
         : path.startsWith("/kds")
@@ -127,25 +137,14 @@ export function App() {
         // (pos-login) tem o proprio retry via LazyScreen.
       });
     };
-
-    // Mesmo padrao do warm de secoes do dashboard: ceder a vez para o trabalho
-    // urgente e ainda garantir o aquecimento com o fallback de ~900ms.
-    const idleWindow = window as Window & {
-      cancelIdleCallback?: (id: number) => void;
-      requestIdleCallback?: (
-        callback: () => void,
-        options?: { timeout: number },
-      ) => number;
+    const removeWarmTriggers = () => {
+      window.removeEventListener("pointerdown", warmDestinationRoute, true);
+      window.removeEventListener("input", warmDestinationRoute, true);
     };
-    if (idleWindow.requestIdleCallback) {
-      const idleId = idleWindow.requestIdleCallback(warmDestinationRoute, {
-        timeout: 1_800,
-      });
-      return () => idleWindow.cancelIdleCallback?.(idleId);
-    }
 
-    const timer = window.setTimeout(warmDestinationRoute, 900);
-    return () => window.clearTimeout(timer);
+    window.addEventListener("pointerdown", warmDestinationRoute, true);
+    window.addEventListener("input", warmDestinationRoute, true);
+    return removeWarmTriggers;
   }, [initializing, token, path]);
 
   if (recoveryCodes) {

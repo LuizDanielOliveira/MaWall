@@ -9,10 +9,10 @@ export interface RosMotionProviderProps {
 const loadMotionFeatures = () =>
   import("./motion-features").then((module) => module.default);
 
-// Uma segunda tentativa após falha, espelhando retryableLazyComponent: uma
-// queda transitória de rede não pode congelar as animações até o reload. Se a
-// segunda também falhar, os elementos `m` seguem renderizando estáticos — o
-// app continua utilizável, só sem movimento.
+// Uma segunda tentativa apos falha, espelhando retryableLazyComponent: uma
+// queda transitoria de rede nao pode congelar as animacoes ate o reload. Se a
+// segunda tambem falhar, os elementos `m` seguem renderizando estaticos — o
+// app continua utilizavel, so sem movimento.
 const motionFeatures = () =>
   loadMotionFeatures().catch(() => loadMotionFeatures());
 
@@ -20,9 +20,9 @@ const motionFeatures = () =>
  * Opt-in V2 provider. It is deliberately not mounted by this module; consumers
  * can introduce it around a V2 subtree without altering the existing app root.
  *
- * As features vão por import() dinâmico (motion-features.ts) para tirar o
- * pacote de animações do entry; o LazyMotion aceita o carregador e ativa as
- * animações quando o chunk chega.
+ * As features vao por import() dinamico (motion-features.ts) para tirar o
+ * pacote de animacoes do entry; o LazyMotion aceita o carregador e ativa as
+ * animacoes quando o chunk chega.
  */
 export function RosMotionProvider({ children }: RosMotionProviderProps) {
   return (

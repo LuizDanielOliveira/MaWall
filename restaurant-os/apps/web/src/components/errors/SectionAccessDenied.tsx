@@ -9,12 +9,12 @@ type Props = {
   fullScreen?: boolean;
 };
 
-// Cada razão conhecida fala a verdade sobre o bloqueio: "capability" é módulo
-// desligado no ambiente (não é o usuário), "profile" é o recorte da visão de
-// operação sobre uma seção que o RBAC até permite. Qualquer outra razão —
+// Cada razao conhecida fala a verdade sobre o bloqueio: "capability" e modulo
+// desligado no ambiente (nao e o usuario), "profile" e o recorte da visao de
+// operacao sobre uma secao que o RBAC ate permite. Qualquer outra razao —
 // inclusive a defensiva "unknown-section", que nunca chega a renderizar aqui
-// porque uma seção fora do manifesto não tem telemetry nem rótulo — cai no
-// texto de permissão, o fechamento padrão.
+// porque uma secao fora do manifesto nao tem telemetry nem rotulo — cai no
+// texto de permissao, o fechamento padrao.
 const REASON_COPY: Record<string, { title: string; body: string }> = {
   capability: {
     title: "sectionAccess.capability.title",
@@ -26,9 +26,9 @@ const REASON_COPY: Record<string, { title: string; body: string }> = {
   },
 };
 
-// O título de permissão continua sendo o "Acesso restrito" compartilhado; só o
-// corpo é próprio, porque settings.noPermission pertence à tela de
-// Configurações e mentia ("as configurações") nas demais seções.
+// O titulo de permissao continua sendo o "Acesso restrito" compartilhado; so o
+// corpo e proprio, porque settings.noPermission pertence a tela de
+// Configuracoes e mentia ("as configuracoes") nas demais secoes.
 const PERMISSION_COPY = {
   title: "common.accessRestricted",
   body: "sectionAccess.permission.body",

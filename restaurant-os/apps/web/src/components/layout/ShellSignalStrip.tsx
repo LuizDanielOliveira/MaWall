@@ -7,20 +7,20 @@ import type { LiveConnectionState } from "./LiveShiftChip";
 import "./shell-signal-strip.css";
 
 /**
- * Janela de histerese do rebaixamento para "stale-refetch": um poll saudável
- * de qualquer fonte não deve piscar "Atualização pendente" no chip a cada
- * refetch. A frente kernel-stale já elimina a maior parte do pisca na origem;
- * esta janela cobre o refetch legítimo pós-expiração.
+ * Janela de histerese do rebaixamento para "stale-refetch": um poll saudavel
+ * de qualquer fonte nao deve piscar "Atualizacao pendente" no chip a cada
+ * refetch. A frente kernel-stale ja elimina a maior parte do pisca na origem;
+ * esta janela cobre o refetch legitimo pos-expiracao.
  */
 const STALE_DOWNGRADE_HYSTERESIS_MS = 2000;
 
 /**
- * Histerese SÓ de exibição sobre o resultado agregado que o AppShell entrega
+ * Histerese SO de exibicao sobre o resultado agregado que o AppShell entrega
  * via `dataState`: o rebaixamento para "stale-refetch" precisa de ~2s
- * contínuos nesse estado antes de aparecer; failed/unavailable/offline-stale/
+ * continuos nesse estado antes de aparecer; failed/unavailable/offline-stale/
  * initial-loading passam imediatos, assim como a volta para ready. O kernel de
  * estados remotos e o updatedAt/title seguem sem debounce — muda apenas o
- * instante em que o chip troca rótulo e cor (ambos derivam do MESMO estado
+ * instante em que o chip troca rotulo e cor (ambos derivam do MESMO estado
  * retornado aqui).
  */
 function useSettledDataState(
@@ -30,8 +30,8 @@ function useSettledDataState(
 
   useEffect(() => {
     if (dataState === "stale-refetch") {
-      // Só promove o rebaixamento se ele se sustentar pela janela inteira;
-      // qualquer transição antes disso cancela o timer no cleanup e o chip
+      // So promove o rebaixamento se ele se sustentar pela janela inteira;
+      // qualquer transicao antes disso cancela o timer no cleanup e o chip
       // nem chega a piscar.
       const timer = window.setTimeout(() => {
         setSettled("stale-refetch");
@@ -59,7 +59,7 @@ export function ShellSignalStrip({
   dataUpdatedAt?: number;
 }) {
   const { t } = useTranslation();
-  // Rótulo e classe is-* derivam do MESMO estado com histerese; o title de
+  // Rotulo e classe is-* derivam do MESMO estado com histerese; o title de
   // updatedAt continua lendo a prop crua, sem debounce.
   const settledDataState = useSettledDataState(dataState);
   const eventLabel: Record<LiveConnectionState, string> = {

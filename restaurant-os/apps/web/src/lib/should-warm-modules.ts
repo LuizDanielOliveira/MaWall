@@ -1,8 +1,8 @@
 /**
- * Aquecer chunk é cortesia, não necessidade: em conexão econômica (Save-Data)
- * ou 2G, baixar código por especulação disputa banda com o que o usuário de
- * fato pediu. Extraído de OperationalDashboard para ser compartilhado com o
- * aquecimento pré-login da rota destino em App.tsx.
+ * Aquecer chunk e cortesia, nao necessidade: em conexao economica (Save-Data)
+ * ou 2G, baixar codigo por especulacao disputa banda com o que o usuario de
+ * fato pediu. Extraido de OperationalDashboard para ser compartilhado com o
+ * aquecimento pre-login da rota destino em App.tsx.
  */
 export function shouldWarmModules(): boolean {
   const connection = (
