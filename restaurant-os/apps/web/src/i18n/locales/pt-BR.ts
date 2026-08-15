@@ -6573,6 +6573,7 @@ const ptBR = {
       cashIn: "Entradas",
       cashOut: "Saídas",
       withdrawals: "Sangrias",
+      adjustments: "Ajustes líquidos",
       expected: "Esperado",
       counted: "Contado",
       difference: "Diferença",

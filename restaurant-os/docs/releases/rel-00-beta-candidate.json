@@ -7,9 +7,9 @@
     "shaBinding": "operator-supplied-full-sha"
   },
   "schema": {
-    "migrationHead": "20260815160000_bill_courtesy_authority",
-    "schemaFingerprint": "sha256:770875323c8986de",
-    "migrationCount": 198
+    "migrationHead": "20260815170000_money01_cash_adjustment_signed_amount",
+    "schemaFingerprint": "sha256:06a15efa82f12a20",
+    "migrationCount": 199
   },
   "betaProfile": {
     "PUBLIC_STOREFRONT": "true",

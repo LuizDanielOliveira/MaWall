@@ -232,7 +232,9 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // o dono sem impressao num cargo protegido que a tela nao corrige (15/08).
   // Da 10a a 12a: a separacao da autoridade de cortesia (bill.courtesy.apply)
   // — catalogo, compatibilidade por cargo e rotulo (15/08).
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 12);
+  // A 13a NAO e escrita de dado: e o DROP+ADD da checagem MONEY-01 de
+  // CashMovement, que devolve vida ao ajuste negativo de caixa (15/08).
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 13);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

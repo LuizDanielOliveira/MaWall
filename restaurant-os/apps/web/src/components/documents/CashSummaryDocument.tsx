@@ -72,6 +72,10 @@ export function CashSummaryDocument({
           <dt>{t("documents.cash.withdrawals")}</dt>
           <dd>{formatMoney(drawer.sangrias, currency)}</dd>
         </div>
+        <div>
+          <dt>{t("documents.cash.adjustments")}</dt>
+          <dd>{formatMoney(drawer.ajustes, currency)}</dd>
+        </div>
         <div className="doc-totals-grand">
           <dt>{t("documents.cash.expected")}</dt>
           <dd>{formatMoney(drawer.expected, currency)}</dd>

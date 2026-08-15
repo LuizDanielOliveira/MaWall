@@ -194,14 +194,15 @@ describe('cash register commands through the real HTTP command boundary', () => 
   /**
    * SO A DIRECAO `IN` E EXERCIDA AQUI, E ISSO NAO E DESCUIDO.
    *
-   * `adjustmentDirection: 'OUT'` grava `amountCents` NEGATIVO e a checagem
-   * `CashMovement_amount_money01_check` (migracao 20260812044000) exige
-   * `BETWEEN 1 AND 100000000`. A opcao "Reduzir esperado" do dialogo de caixa
-   * morre em erro de banco desde 12/08/2026 — outro recurso morto que
-   * sobreviveu porque nenhuma prova atravessava a rota. Consertar isso muda a
-   * checagem no banco (migracao + reatestacao de schema) ou a semantica do
-   * razao, decisao que nao cabe a este contrato; a lacuna esta reportada em
-   * vez de escondida atras de um teste que afirmasse o defeito como regra.
+   * A direcao `OUT` grava `amountCents` NEGATIVO, e essa escrita morria na
+   * checagem `CashMovement_amount_money01_check` (migracao 20260812044000)
+   * ate 15/08/2026 — a opcao "Reduzir esperado" do dialogo de caixa estava
+   * morta ha tres dias. O conserto e a migracao
+   * `20260815170000_money01_cash_adjustment_signed_amount`, e a prova mora em
+   * `cash-adjustment-signed-amount.integration.spec.ts`, que escreve o ajuste
+   * negativo no banco e confere o esperado. Aqui fica o contrato da ROTA (o
+   * escopo particionado no journal e o nao-duplicar), que a direcao `IN` ja
+   * exercita por inteiro.
    */
   ti('o ajuste aumenta o esperado pela rota real, sem duplicar', async () => {
     const branchId = await seedBranch(prismaControl, tenantId);

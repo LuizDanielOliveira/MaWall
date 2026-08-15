@@ -10,6 +10,7 @@
     "<rootDir>/bills/waiter-payment-command.integration.spec.ts",
     "<rootDir>/bills/bill-payment-reversal-command.integration.spec.ts",
     "<rootDir>/cash-registers/cash-register-command.integration.spec.ts",
+    "<rootDir>/cash-registers/cash-adjustment-signed-amount.integration.spec.ts",
     "<rootDir>/orders/order-cancel-financial-floor.integration.spec.ts",
     "<rootDir>/orders/order-cancel-payment-race.integration.spec.ts",
     "<rootDir>/cash-registers/cash-register-state.projection.spec.ts",

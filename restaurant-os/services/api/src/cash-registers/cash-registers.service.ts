@@ -317,12 +317,18 @@ export class CashRegistersService {
       reg.movements
         .filter((m) => m.type === type)
         .reduce((s, m) => s + m.amountCents, 0);
+    // ADJUSTMENT entra com o PROPRIO sinal, igual as outras duas somas do
+    // esperado (`calculateFinancialSnapshot` e `calculateSummary`). Sem esta
+    // parcela, vincular um pagamento a um caixa ja fechado recalculava o
+    // esperado JOGANDO FORA todo ajuste do turno — o numero da tela mudava
+    // sozinho depois do fechamento.
     const expected =
       reg.openingAmountCents +
       cash +
       sum('IN') -
       sum('OUT') -
-      sum('WITHDRAWAL');
+      sum('WITHDRAWAL') +
+      sum('ADJUSTMENT');
     const difference = reg.closingAmountCents - expected;
     await this.prisma.cashRegister.update({
       where: { id },
@@ -609,6 +615,15 @@ export class CashRegistersService {
     if (cashRegister.status !== CashRegisterStatus.OPEN) {
       throw new BadRequestException('Este caixa já foi fechado.');
     }
+    // O AJUSTE E UM DELTA, E O DELTA CARREGA O SINAL NO VALOR.
+    //
+    // O corpo da requisicao sempre traz `amountCents` positivo mais a direcao;
+    // quem grava a linha e que decide o sinal. Toda soma do esperado
+    // (`calculateFinancialSnapshot`, `calculateSummary`,
+    // `recomputeClosedRegister`) soma ADJUSTMENT com o proprio sinal, e a tela
+    // ja desenha valor negativo em vermelho com o modulo ao lado. A checagem
+    // `CashMovement_amount_money01_check` acompanha esse contrato desde
+    // 20260815170000: negativo so no ajuste, e zero em nenhum tipo.
     const storedAmount =
       dto.type === CashMovementType.ADJUSTMENT &&
       dto.adjustmentDirection === 'OUT'

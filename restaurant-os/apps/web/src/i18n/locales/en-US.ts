@@ -6506,6 +6506,7 @@ const enUS: TranslationResource = {
       cashIn: "Cash in",
       cashOut: "Cash out",
       withdrawals: "Withdrawals",
+      adjustments: "Net adjustments",
       expected: "Expected",
       counted: "Counted",
       difference: "Difference",

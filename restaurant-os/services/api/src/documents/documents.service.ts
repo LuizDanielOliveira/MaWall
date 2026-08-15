@@ -335,10 +335,15 @@ export class DocumentsService {
     const entradas = sumMovement(CashMovementType.IN);
     const saidas = sumMovement(CashMovementType.OUT);
     const sangrias = sumMovement(CashMovementType.WITHDRAWAL);
+    // ADJUSTMENT ja soma com o proprio sinal no dominio (positivo aumenta o
+    // esperado, negativo reduz). Fora desta conta, o resumo PARCIAL impresso
+    // divergia da tela em todo caixa que tivesse um ajuste — e a folha de papel
+    // e justamente o numero que o operador confere contra a gaveta.
+    const ajustes = sumMovement(CashMovementType.ADJUSTMENT);
 
     const expected =
       register.expectedCashCents ??
-      opening + cashReceived + entradas - saidas - sangrias;
+      opening + cashReceived + entradas - saidas - sangrias + ajustes;
     const counted = partial ? null : register.closingAmountCents;
     const difference =
       register.differenceCents ??
@@ -367,6 +372,7 @@ export class DocumentsService {
         entradas,
         saidas,
         sangrias,
+        ajustes,
         expected,
         counted,
         difference,

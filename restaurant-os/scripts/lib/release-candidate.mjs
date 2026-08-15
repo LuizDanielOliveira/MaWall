@@ -150,6 +150,20 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "renomeia o rotulo da chave antiga, que passou a abranger menos do que dizia na tela de Cargos; guardado pelo proprio WHERE, reexecucao nao atualiza linha",
   },
+  // AJUSTE NEGATIVO DE CAIXA. A checagem de 20260812044000 exigia
+  // `amountCents BETWEEN 1 AND 1e8` para TODO CashMovement, e o dominio grava
+  // valor NEGATIVO no ADJUSTMENT que reduz o esperado. "Reduzir esperado"
+  // morria em erro cru do PostgreSQL desde 12/08/2026. O DROP abaixo so existe
+  // porque PostgreSQL nao tem ALTER CONSTRAINT para CHECK: o par DROP+ADD roda
+  // na MESMA transacao e o nome nao muda.
+  {
+    path: "services/api/prisma/migrations/20260815170000_money01_cash_adjustment_signed_amount/migration.sql",
+    rule: "drop-constraint",
+    statementSha256:
+      "49e6764aed66916ccd9c700fad733368b86e607ccc68ab15d9598461d8648990",
+    rationale:
+      "derruba a checagem MONEY-01 de CashMovement so para recria-la com o MESMO nome na mesma transacao, em versao estritamente mais forte: os demais tipos seguem em 1..1e8 e o ADJUSTMENT ganha o sinal do delta e perde o zero",
+  },
 ]);
 
 export const RELEASE_SERVICES = Object.freeze([

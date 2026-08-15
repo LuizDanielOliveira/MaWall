@@ -5126,6 +5126,10 @@ export type CashSummaryDocumentData = {
     entradas: number;
     saidas: number;
     sangrias: number;
+    // Ajuste liquido do turno. Vem COM sinal: positivo aumenta o esperado,
+    // negativo reduz. Sem esta linha, a folha impressa mostrava um esperado que
+    // nao fechava com as proprias parcelas em todo caixa que teve ajuste.
+    ajustes: number;
     expected: number;
     counted: number | null;
     difference: number | null;

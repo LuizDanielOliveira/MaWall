@@ -1280,11 +1280,23 @@ export const ONDA3_REQUIRED_CONSTRAINTS = [
     ],
     false,
   ),
+  // O AJUSTE de caixa e um DELTA: `adjustmentDirection = 'OUT'` grava
+  // `amountCents` negativo e as somas do esperado ja respeitam esse sinal. A
+  // checagem passou a ler o `type` (20260815170000) e por isso a constraint
+  // cobre DUAS colunas. Os tokens fixam as duas metades: o ramo do ajuste, que
+  // aceita o sinal mas recusa o zero, e o ramo dos demais tipos, que continua
+  // exigindo valor positivo — sem isso um afrouxamento geral passaria batido.
   checkConstraint(
     'CashMovement_amount_money01_check',
     'CashMovement',
-    ['amountCents'],
-    ['amountcents', '1', '100000000'],
+    ['amountCents', 'type'],
+    [
+      'adjustment::cashmovementtype',
+      '-100000000::integer',
+      'amountcents <> 0',
+      'else amountcents >= 1',
+      '100000000',
+    ],
     false,
   ),
   checkConstraint(
