@@ -39622,7 +39622,7 @@
       }
     },
     "mobile:/waiter/tables/quality-waiter-table-6/checkout": {
-      "signatureSha256": "f9db90ce09ddcde6d52b7ea0baf6b25e0fb062a75a0473b91d4b37a66089a352",
+      "signatureSha256": "1a5ff590280e31bff4d7f9b4a72c8c099ae5103252117fb9da6f67bc262c8b0d",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-6/checkout",
         "viewport": "mobile",
@@ -39638,8 +39638,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mesa 06 · Pagamento",
-        "stableVisibleTextLengthBand": 480,
-        "visibleInteractiveCount": 20,
+        "stableVisibleTextLengthBand": 448,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 3,
@@ -39896,36 +39896,6 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 584,
-              "width": 112,
-              "height": 52
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 144,
-              "y": 584,
-              "width": 112,
-              "height": 52
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 260,
               "y": 584,
               "width": 112,
               "height": 52
@@ -76536,7 +76506,7 @@
       }
     },
     "tablet-portrait:/app/billing": {
-      "signatureSha256": "3a103de29422a6f579df0068b6066f5e685e8357fc10532982e8572b266ce157",
+      "signatureSha256": "d69ecf73f6460e0a5ad9bb4b40cbb07c605a0dff55cb5d1c5b0fdcd5f088314e",
       "contract": {
         "path": "/app/billing",
         "viewport": "tablet-portrait",
@@ -77058,7 +77028,7 @@
             ],
             "rect4": {
               "x": 684,
-              "y": 936,
+              "y": 948,
               "width": 52,
               "height": 52
             },
@@ -93497,7 +93467,7 @@
       }
     },
     "waiter-360:/waiter/tables/quality-waiter-table-6/checkout": {
-      "signatureSha256": "8339f139b76d1c1d904ef2bf3bccae1f063159b279b1ebeaaf2c2fe9f1046fd1",
+      "signatureSha256": "b1053314478aa61dc0b02b3c3fff9ef5be78c23399a6afea0d1fb02a556ee372",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-6/checkout",
         "viewport": "waiter-360",
@@ -93513,8 +93483,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mesa 06 · Pagamento",
-        "stableVisibleTextLengthBand": 480,
-        "visibleInteractiveCount": 20,
+        "stableVisibleTextLengthBand": 448,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 3,
@@ -93771,36 +93741,6 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 580,
-              "width": 112,
-              "height": 52
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 144,
-              "y": 580,
-              "width": 112,
-              "height": 52
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 260,
               "y": 580,
               "width": 112,
               "height": 52
@@ -95997,7 +95937,7 @@
       }
     },
     "waiter-430:/waiter/tables/quality-waiter-table-6/checkout": {
-      "signatureSha256": "a54256c28765d548bf2363b8e39e3ee83b2eb56e3a2a7fb3d1f3859dbd2dea25",
+      "signatureSha256": "b1a2eb0f03d544578fec55f46c3cd3e3f221dddbd930e5d762707e6d9e67b4d4",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-6/checkout",
         "viewport": "waiter-430",
@@ -96013,8 +95953,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mesa 06 · Pagamento",
-        "stableVisibleTextLengthBand": 480,
-        "visibleInteractiveCount": 20,
+        "stableVisibleTextLengthBand": 448,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 3,
@@ -96271,36 +96211,6 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 588,
-              "width": 120,
-              "height": 52
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 156,
-              "y": 588,
-              "width": 120,
-              "height": 52
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 284,
               "y": 588,
               "width": 120,
               "height": 52
