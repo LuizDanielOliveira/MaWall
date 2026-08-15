@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-08-14-rel-00-hardening-map-loading-inbox`
+Release: `2026-08-15-rel-00-fresh-tenant-complete`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -50,6 +50,19 @@ the API on 2026-08-07.
   uma transacao extra porque o marcador comum de release mudou.
 
 ## Historico de gatilhos
+
+- 2026-08-15: release trigger — conta recem-criada nasce COMPLETA e suas telas
+  seguem honestas. Incidente com cliente real ao vivo: o fingerprint canonico
+  do kernel idempotente caminhava dentro do Decimal do Prisma e derrubava com
+  TypeError TODA mutacao cujo resultado tem campo decimal (a planta do salao
+  respondia 500 em toda gravacao); o adapter Express responde `null` de handler
+  com corpo VAZIO, que o cliente fail-closed le como resposta truncada, entao
+  "nenhum caixa aberto" e "nenhum turno aberto" degradavam Caixa e Conta
+  inteiras para "Dados indisponiveis" com a API 100% saudavel; e o
+  provisionamento nascia sem os FloorObjects vinculados. Esta onda leva a
+  correcao dos tres MAIS a migracao idempotente que faz o backfill das contas
+  ja nascidas incompletas — o deploy conserta o tenant do cliente sozinho, sem
+  ninguem tocar no banco de producao.
 
 - 2026-08-14 (3): release trigger — endurecimento pos-abertura, tudo defeito
   REAL visto em producao na mesma noite: crash-loop do kafka-consumer (relogio
