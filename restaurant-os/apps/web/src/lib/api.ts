@@ -429,12 +429,27 @@ export type LoginMfaChallenge = {
 
 export type LoginResponse = LoginSuccessResponse | LoginMfaChallenge;
 
-export type PasswordResetRequestResult = {
-  accepted: true;
-  message: string;
-  previewUrl?: string;
-  expiresAt?: string;
-};
+/**
+ * Duas respostas possiveis, e o booleano e o que separa uma da outra.
+ *
+ * `accepted: false` nao e erro: e o servidor dizendo que nao existe canal de
+ * envio, portanto ninguem recebera e-mail nenhum. Antes de 15/08/2026 o tipo so
+ * tinha o ramo `true` e a tela prometia o envio sempre — inclusive em producao,
+ * onde nada era enviado. A uniao obriga quem consome a decidir qual das duas
+ * frases mostrar.
+ */
+export type PasswordResetRequestResult =
+  | {
+      accepted: true;
+      message: string;
+      previewUrl?: string;
+      expiresAt?: string;
+    }
+  | {
+      accepted: false;
+      code: "PASSWORD_RESET_EMAIL_UNAVAILABLE";
+      message: string;
+    };
 
 export type OneTimeActionLink = {
   success: true;

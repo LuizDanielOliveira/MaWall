@@ -4003,6 +4003,10 @@ const ptBR = {
       forgot: "Esqueci a senha",
       forgotInfo:
         "Se a conta estiver ativa, as instruções de recuperação serão enviadas.",
+      forgotUnavailable:
+        "A recuperação por e-mail ainda não está ativa neste servidor. Peça ao dono ou ao gerente para redefinir sua senha em Configurações, na aba de usuários.",
+      forgotFailed:
+        "Não foi possível concluir o pedido agora. Tente de novo em instantes.",
       forgotDevInfo: "Link de desenvolvimento: {{url}}",
       recoveryEmailRequired:
         "Informe o e-mail da conta para recuperar o acesso.",

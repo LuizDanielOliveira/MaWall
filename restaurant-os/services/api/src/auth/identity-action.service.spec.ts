@@ -197,6 +197,71 @@ describe('IdentityActionService', () => {
     expect(tx.accountActionToken.create).not.toHaveBeenCalled();
   });
 
+  /**
+   * O defeito nao era o token que nao nasce — era a FRASE que dizia que nasceu.
+   *
+   * Sem provedor de e-mail, nao emitir e a decisao certa; afirmar que "as
+   * instrucoes serao enviadas" e o que deixava um funcionario esperando um
+   * e-mail inexistente em vez de procurar o gerente. Este teste trava a
+   * honestidade da resposta, e nao o formato dela.
+   */
+  it('em producao nao promete envio: diz que a recuperacao por e-mail nao esta ativa', async () => {
+    const { service } = setup({
+      NODE_ENV: 'production',
+      FRONTEND_URL: 'https://app.example.com',
+    });
+
+    const result = await service.requestPasswordReset(
+      'user@example.com',
+      '127.0.0.1',
+    );
+
+    expect(result.accepted).toBe(false);
+    expect(result).toMatchObject({ code: 'PASSWORD_RESET_EMAIL_UNAVAILABLE' });
+    // Nenhuma variacao de "enviado/enviaremos" pode sobrar na frase: e
+    // exatamente a promessa que nao pode ser cumprida.
+    expect(result.message).not.toMatch(/enviad|enviar|enviare/i);
+    // E a saida que existe DE VERDADE tem de estar dita, senao a tela troca uma
+    // mentira por um beco sem saida.
+    expect(result.message).toMatch(/redefinir sua senha/i);
+  });
+
+  /**
+   * Honestidade NAO pode custar a nao-enumeracao.
+   *
+   * `GENERIC_ACCEPTED` existia para impedir que esta tela virasse um oraculo de
+   * "este e-mail tem conta aqui?". A resposta honesta e devolvida antes de
+   * qualquer consulta, entao ela e identica para conta ativa e para endereco
+   * inventado — inclusive quando o mock de usuario responderia com um registro.
+   */
+  it('a resposta de producao e identica para conta existente e inexistente', async () => {
+    const existente = setup({ NODE_ENV: 'production' });
+    existente.prisma.user.findFirst.mockResolvedValue({
+      id: 'user-1',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      status: 'ACTIVE',
+    });
+    const inexistente = setup({ NODE_ENV: 'production' });
+    inexistente.prisma.tenant.findFirst.mockResolvedValue(null);
+    inexistente.prisma.user.findFirst.mockResolvedValue(null);
+
+    const comConta = await existente.service.requestPasswordReset(
+      'user@example.com',
+      '127.0.0.1',
+    );
+    const semConta = await inexistente.service.requestPasswordReset(
+      'ninguem@example.com',
+      '127.0.0.1',
+    );
+
+    expect(JSON.stringify(comConta)).toBe(JSON.stringify(semConta));
+    // E nenhum dos dois caminhos toca o banco: sem consulta nao ha nem sequer
+    // diferenca de TEMPO de resposta para medir.
+    expect(existente.prisma.user.findFirst).not.toHaveBeenCalled();
+    expect(inexistente.prisma.user.findFirst).not.toHaveBeenCalled();
+  });
+
   it('consumes the token exactly once and revokes every active session', async () => {
     const { service, tx, audit } = setup();
     tx.accountActionToken.findUnique.mockResolvedValue({

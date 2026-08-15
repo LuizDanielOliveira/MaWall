@@ -17,6 +17,7 @@ import {
   MetricsService,
   type OutboxReadinessStatus,
 } from '../observability/metrics.service';
+import type { WebPushTransport } from '../operational-alerts/alert-push.transport';
 import { HealthController } from './health.controller';
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -58,6 +59,28 @@ describe('HealthController', () => {
     return {
       readFleet: jest.fn(() => Promise.resolve(snapshot)),
     } as unknown as FleetRegistryService;
+  }
+
+  /**
+   * O canal de aviso do restaurante, como a sonda o enxerga.
+   *
+   * O default e PRONTO porque a maioria dos testes desta suite fala de outra
+   * coisa; os que falam do canal passam o estado explicitamente.
+   */
+  function alertPushFixture(
+    diagnostico: {
+      estado: 'PRONTO' | 'SEM_CHAVE' | 'CHAVE_INVALIDA';
+      ausentes: string[];
+    } = { estado: 'PRONTO', ausentes: [] },
+  ): WebPushTransport {
+    return {
+      nome: 'WEB_PUSH',
+      configurado: diagnostico.estado === 'PRONTO',
+      diagnostico: () => ({
+        ...diagnostico,
+        configurado: diagnostico.estado === 'PRONTO',
+      }),
+    } as unknown as WebPushTransport;
   }
 
   function backgroundJobsFixture(
@@ -163,6 +186,7 @@ describe('HealthController', () => {
       outbox.service,
       fleetFixture(),
       backgroundJobsFixture(),
+      alertPushFixture(),
     );
 
     const result = await controller.ready();
@@ -175,6 +199,68 @@ describe('HealthController', () => {
     expect(metrics.renderPrometheus()).toContain(
       'restaurant_os_dependency_ready{dependency="database"} 1',
     );
+  });
+
+  /**
+   * O CANAL DE AVISO FICA VISIVEL — sem derrubar o conteiner.
+   *
+   * Ate 15/08/2026 a unica forma de descobrir que as chaves VAPID nunca
+   * existiram em producao era ler o codigo: o transporte nascia desligado em
+   * silencio e nenhuma rota respondia "o restaurante consegue avisar alguem?".
+   *
+   * E ele NAO reprova a readiness de proposito. Um canal de aviso desligado nao
+   * impede ninguem de vender; derrubar o processo por causa dele trocaria
+   * "ninguem e avisado" por "ninguem e atendido" — que e um estrago maior, e
+   * numa sexta a noite.
+   */
+  it('publica o canal de aviso desligado sem reprovar a readiness', async () => {
+    const prisma = {
+      probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+    } as unknown as PrismaService;
+    const controller = new HealthController(
+      prisma,
+      new MetricsService(),
+      config,
+      outboxFixture().service,
+      fleetFixture(),
+      backgroundJobsFixture(),
+      alertPushFixture({
+        estado: 'SEM_CHAVE',
+        ausentes: ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'],
+      }),
+    );
+
+    const result = await controller.ready();
+
+    expect(result.status).toBe('ok');
+    expect(result.checks.alertChannel).toEqual({
+      status: 'down',
+      state: 'SEM_CHAVE',
+      missing: ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'],
+    });
+  });
+
+  it('reporta o canal de aviso pronto quando as chaves existem', async () => {
+    const prisma = {
+      probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+    } as unknown as PrismaService;
+    const controller = new HealthController(
+      prisma,
+      new MetricsService(),
+      config,
+      outboxFixture().service,
+      fleetFixture(),
+      backgroundJobsFixture(),
+      alertPushFixture(),
+    );
+
+    const result = await controller.ready();
+
+    expect(result.checks.alertChannel).toEqual({
+      status: 'up',
+      state: 'PRONTO',
+      missing: [],
+    });
   });
 
   it('publica o último estado indisponível e responde 503', async () => {
@@ -190,6 +276,7 @@ describe('HealthController', () => {
       outbox.service,
       fleetFixture(),
       backgroundJobsFixture(),
+      alertPushFixture(),
     );
 
     await expect(controller.ready()).rejects.toBeInstanceOf(
@@ -219,6 +306,7 @@ describe('HealthController', () => {
       outboxFixture().service,
       fleet,
       jobs,
+      alertPushFixture(),
     );
 
     expect(controller.check()).toMatchObject({ status: 'ok' });
@@ -251,6 +339,7 @@ describe('HealthController', () => {
         ready: false,
         producer: { enabled: true, state: 'down' },
       }),
+      alertPushFixture(),
     );
 
     const response = await readinessFailure(controller);
@@ -289,6 +378,7 @@ describe('HealthController', () => {
         reason: 'explicitly-disabled',
         producer: { enabled: false, state: 'not-applicable' },
       }),
+      alertPushFixture(),
     );
     const http = responseFixture();
 
@@ -322,6 +412,7 @@ describe('HealthController', () => {
       outboxFixture().service,
       fleetFixture({ configured: true, members: incomplete, error: null }),
       backgroundJobsFixture(),
+      alertPushFixture(),
     );
 
     const response = await readinessFailure(controller);
@@ -352,6 +443,7 @@ describe('HealthController', () => {
       outboxFixture().service,
       fleetFixture({ configured: true, members: stale, error: null }),
       backgroundJobsFixture(),
+      alertPushFixture(),
     );
 
     const response = await readinessFailure(controller);
@@ -392,6 +484,7 @@ describe('HealthController', () => {
         error: null,
       }),
       backgroundJobsFixture(),
+      alertPushFixture(),
     );
 
     await expect(controller.ready()).resolves.toMatchObject({
@@ -422,6 +515,7 @@ describe('HealthController', () => {
       outbox.service,
       fleetFixture(),
       backgroundJobsFixture(),
+      alertPushFixture(),
     );
 
     let failure: unknown;
@@ -464,6 +558,7 @@ describe('HealthController', () => {
           outbox.service,
           fleetFixture(),
           backgroundJobsFixture(),
+          alertPushFixture(),
         ),
         outbox,
       };
@@ -528,6 +623,7 @@ describe('HealthController', () => {
         outboxFixture().service,
         fleetFixture(),
         backgroundJobsFixture(),
+        alertPushFixture(),
       );
     }
 
@@ -698,6 +794,7 @@ describe('HealthController', () => {
         outboxFixture().service,
         fleetFixture(snapshot),
         jobs,
+        alertPushFixture(),
       );
     }
 

@@ -159,6 +159,18 @@ export function checkProductionDeploy(
         addIssue(issues, 'METRICS_TOKEN_REQUIRED', 'METRICS_TOKEN');
         continue;
       }
+      // Chave VAPID curta demais e chave VAPID ausente tem a MESMA correcao —
+      // gerar o par com `pnpm --filter api gerar:chaves-vapid` e regravar as
+      // duas linhas. Um unico codigo evita que o operador procure dois defeitos
+      // diferentes onde ha um so.
+      if (
+        name === 'VAPID_PUBLIC_KEY' ||
+        name === 'VAPID_PRIVATE_KEY' ||
+        name === 'VAPID_SUBJECT'
+      ) {
+        addIssue(issues, 'ALERT_PUSH_CHANNEL_REQUIRED', name);
+        continue;
+      }
       if (name === 'TENANT_GUARD_CANARY_SCOPES') {
         addIssue(
           issues,
@@ -202,6 +214,7 @@ export function checkProductionDeploy(
   // `parsed.data` nao consegue provar que o operador os declarou.
   checkProxyAndIsolation(environment, profile, issues);
   checkBrowserBoundary(environment, profile, issues);
+  checkAlertChannel(environment, profile, issues);
   checkRedis(parsed.data, issues);
   checkObservability(parsed.data, profile, issues);
   checkKafkaAndOutbox(parsed.data, issues);
@@ -489,6 +502,53 @@ function checkBrowserBoundary(
         'PUBLIC_STORE_ORIGIN_NOT_ISOLATED',
         'PUBLIC_STORE_ORIGIN',
       );
+    }
+  }
+}
+
+/**
+ * DETECTOR LIGADO EXIGE SIRENE LIGADA.
+ *
+ * O estado que este check torna impossivel foi medido em producao em
+ * 15/08/2026 e e o pior dos tres: o motor de alertas escrevendo problema de
+ * caixa, comanda e estoque no banco enquanto `VAPID_PUBLIC_KEY`,
+ * `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` nao existem no servico — ou seja, um
+ * detector rodando com a sirene desconectada, sem uma linha de log dizendo
+ * isso. O dono acredita que sera avisado no telefone e nao sera; o alerta morre
+ * dentro da tabela e so aparece se alguem abrir a Central Operacional.
+ *
+ * A CONDICAO E O PROPRIO MOTOR, e nao mais uma env de acknowledgement. Com
+ * `ALERTS_ENGINE_ENABLED=false` o operador ja declarou, por escrito e de forma
+ * visivel, que este servidor nao avisa ninguem — nao ha promessa quebrada, e o
+ * arranque do transporte grita a mesma coisa de qualquer jeito
+ * (`alert_push_channel_disabled`). Com `true` ou `auto` a promessa existe, e ai
+ * a chave passa a ser condicao de deploy. Nao ha terceiro estado.
+ *
+ * `VAPID_SUBJECT` entra na exigencia mesmo tendo default no transporte: o
+ * default e `mailto:ops@mawall.local`, um dominio que nao existe, e o servico
+ * de push de cada navegador tem o direito de recusar entrega por isso. Uma
+ * recusa dessas chega como falha por aparelho, meses depois — exatamente o tipo
+ * de silencio que este preflight existe para nao deixar nascer.
+ */
+function checkAlertChannel(
+  environment: Record<string, unknown>,
+  profile: ProductionDeployProfile,
+  issues: ProductionDeployIssue[],
+) {
+  // Somente a API instancia o transporte de push; worker e consumer criam
+  // alerta pelo mesmo servico, mas a entrega sai do processo que serve HTTP.
+  if (profile !== 'api') return;
+  // `auto` e a ausencia da variavel resolvem para ligado num processo de
+  // producao (BACKGROUND_JOBS_MODE=queue). So o `false` explicito desliga.
+  if (text(environment.ALERTS_ENGINE_ENABLED) === 'false') return;
+
+  for (const name of [
+    'VAPID_PUBLIC_KEY',
+    'VAPID_PRIVATE_KEY',
+    'VAPID_SUBJECT',
+  ] as const) {
+    if (!text(environment[name])) {
+      addIssue(issues, 'ALERT_PUSH_CHANNEL_REQUIRED', name);
     }
   }
 }

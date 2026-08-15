@@ -30,6 +30,13 @@ describe('production deploy preflight', () => {
     // falha com 404: para quem coleta, indistinguivel de rota inexistente.
     METRICS_TOKEN: 'm'.repeat(32),
     METRICS_ENABLED: 'true',
+    // O motor de alertas ligado sem chave VAPID e um detector com a sirene
+    // desconectada: o problema vira registro no banco e nao alcanca telefone
+    // nenhum. Um contrato COMPLETO declara os dois lados juntos.
+    ALERTS_ENGINE_ENABLED: 'true',
+    VAPID_PUBLIC_KEY: 'v'.repeat(87),
+    VAPID_PRIVATE_KEY: 'p'.repeat(43),
+    VAPID_SUBJECT: 'mailto:ops@restaurant.example',
     DATABASE_STORAGE_LIMIT_BYTES: 10_737_418_240,
     LOG_PSEUDONYM_KEY: 'l'.repeat(32),
     PUBLIC_STOREFRONT: 'false',
@@ -46,12 +53,112 @@ describe('production deploy preflight', () => {
     PUBLIC_ADDRESS_MAP: 'false',
   };
 
+  /** O mesmo contrato, sem as tres variaveis do canal de aviso. */
+  function semCanalDeAviso(extra: Record<string, unknown> = {}) {
+    const environment: Record<string, unknown> = { ...base, ...extra };
+    delete environment.VAPID_PUBLIC_KEY;
+    delete environment.VAPID_PRIVATE_KEY;
+    delete environment.VAPID_SUBJECT;
+    return environment;
+  }
+
   it('accepts a complete API production contract', () => {
     expect(checkProductionDeploy(base, 'api')).toEqual({
       ok: true,
       issues: [],
     });
   });
+
+  /**
+   * DETECTOR LIGADO EXIGE SIRENE LIGADA.
+   *
+   * O estado recusado aqui foi medido em producao em 15/08/2026: as tres
+   * variaveis VAPID ausentes no servico da API. Enquanto o preflight passava
+   * feliz, todo alerta operacional — caixa que nao bate, comanda parada,
+   * estoque no negativo — era gravado e morria dentro do banco. E por isso que
+   * ele nunca foi configurado: nada nunca reclamou.
+   */
+  it('recusa o motor de alertas ligado sem o canal de aviso', () => {
+    const result = checkProductionDeploy(semCanalDeAviso(), 'api');
+
+    expect(result.ok).toBe(false);
+    expect(result.issues).toEqual([
+      { code: 'ALERT_PUSH_CHANNEL_REQUIRED', name: 'VAPID_PRIVATE_KEY' },
+      { code: 'ALERT_PUSH_CHANNEL_REQUIRED', name: 'VAPID_PUBLIC_KEY' },
+      { code: 'ALERT_PUSH_CHANNEL_REQUIRED', name: 'VAPID_SUBJECT' },
+    ]);
+  });
+
+  /**
+   * `auto` e a ausencia da variavel resolvem para LIGADO num processo de
+   * producao (BACKGROUND_JOBS_MODE=queue). Um default silencioso nao pode virar
+   * a porta dos fundos do contrato.
+   */
+  it.each(['auto', undefined] as const)(
+    'ALERTS_ENGINE_ENABLED=%s conta como motor ligado e exige o canal',
+    (modo) => {
+      const result = checkProductionDeploy(
+        semCanalDeAviso({ ALERTS_ENGINE_ENABLED: modo }),
+        'api',
+      );
+
+      expect(
+        result.issues.filter(
+          (issue) => issue.code === 'ALERT_PUSH_CHANNEL_REQUIRED',
+        ),
+      ).toHaveLength(3);
+    },
+  );
+
+  /**
+   * A UNICA saida legitima: desligar o motor por escrito. Ai nao ha promessa
+   * quebrada — o operador declarou que este servidor nao avisa ninguem, e o
+   * arranque do transporte grita a mesma coisa de qualquer jeito.
+   */
+  it('aceita a ausencia do canal quando o motor esta desligado por escrito', () => {
+    const result = checkProductionDeploy(
+      semCanalDeAviso({ ALERTS_ENGINE_ENABLED: 'false' }),
+      'api',
+    );
+
+    expect(result).toEqual({ ok: true, issues: [] });
+  });
+
+  /**
+   * Chave curta demais e chave ausente tem a MESMA correcao. O schema so sabe
+   * dizer "muito curto"; sem este mapeamento o operador procuraria dois
+   * defeitos diferentes onde ha um so.
+   */
+  it('chave VAPID truncada cai no mesmo codigo da ausente', () => {
+    const result = checkProductionDeploy(
+      { ...base, VAPID_PRIVATE_KEY: 'p'.repeat(12) },
+      'api',
+    );
+
+    expect(result.issues).toEqual([
+      { code: 'ALERT_PUSH_CHANNEL_REQUIRED', name: 'VAPID_PRIVATE_KEY' },
+    ]);
+  });
+
+  /** Worker e consumer criam alerta; quem ENTREGA e o processo que serve HTTP. */
+  it.each(['worker', 'consumer'] as const)(
+    'nao exige o canal de aviso no profile %s',
+    (profile) => {
+      const result = checkProductionDeploy(
+        semCanalDeAviso({
+          BACKGROUND_JOBS_ROLE: 'worker',
+          BACKGROUND_JOBS_MODE: profile === 'consumer' ? 'off' : 'queue',
+        }),
+        profile,
+      );
+
+      expect(
+        result.issues.some(
+          (issue) => issue.code === 'ALERT_PUSH_CHANNEL_REQUIRED',
+        ),
+      ).toBe(false);
+    },
+  );
 
   it('aceita canario somente no processo API sem consumidor local', () => {
     const result = checkProductionDeploy(

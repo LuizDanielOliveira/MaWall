@@ -2,6 +2,7 @@
   "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": "../src",
   "testEnvironment": "node",
+  "globalSetup": "<rootDir>/../test/onda3-preflight.global-setup.ts",
   "testMatch": [
     "<rootDir>/deadlines/deadline.projection.spec.ts",
     "<rootDir>/forensics/forensics.service.spec.ts",
@@ -64,6 +65,7 @@
     "<rootDir>/database/default-floor-objects-backfill.integration.spec.ts",
     "<rootDir>/database/cash-register-duty-segregation.integration.spec.ts",
     "<rootDir>/database/cash-duty-segregation-cli.integration.spec.ts",
+    "<rootDir>/database/onda3-tenant-subscription-coverage.integration.spec.ts",
     "<rootDir>/tenants/tenant-provision-idempotency.integration.spec.ts",
     "<rootDir>/secrets/secret-vault-rotation.integration.spec.ts",
     "<rootDir>/payments/pix-charge-lifecycle.integration.spec.ts",

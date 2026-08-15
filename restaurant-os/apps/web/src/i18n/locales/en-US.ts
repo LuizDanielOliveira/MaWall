@@ -3960,6 +3960,9 @@ const enUS: TranslationResource = {
       forgot: "Forgot my password",
       forgotInfo:
         "If the account is active, recovery instructions will be sent.",
+      forgotUnavailable:
+        "Email recovery is not active on this server yet. Ask the owner or the manager to reset your password under Settings, in the users tab.",
+      forgotFailed: "Could not complete the request now. Try again shortly.",
       forgotDevInfo: "Development link: {{url}}",
       recoveryEmailRequired: "Enter the account email to recover access.",
       recoverySending: "Sending…",

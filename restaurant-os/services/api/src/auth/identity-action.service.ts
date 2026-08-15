@@ -27,6 +27,45 @@ const GENERIC_ACCEPTED = {
     'Se a conta estiver ativa, as instrucoes de recuperacao serao enviadas.',
 };
 
+/**
+ * A VERDADE quando nao ha por onde enviar nada.
+ *
+ * O DEFEITO QUE ISTO CORRIGE (medido em 15/08/2026). Em producao,
+ * `requestPasswordReset` devolvia `GENERIC_ACCEPTED` — "as instrucoes de
+ * recuperacao serao enviadas" — sem emitir token, sem transportador de e-mail e
+ * sem nunca ter enviado coisa alguma. Um garcom que perdesse a senha as 19h de
+ * uma sexta ficava esperando um e-mail que nao existe, sem motivo para procurar
+ * o gerente, ate desistir. A tela nao estava quebrada: estava MENTINDO, que e
+ * pior, porque a mentira consome o tempo em que a pessoa poderia estar
+ * resolvendo o problema de verdade.
+ *
+ * POR QUE NAO VAZA EXISTENCIA DE CONTA — a razao de `GENERIC_ACCEPTED` existir.
+ * Esta resposta e devolvida ANTES de qualquer consulta, e por isso nao depende
+ * do e-mail recebido: mesmo corpo, mesmo codigo e mesmo custo de tempo para uma
+ * conta ativa, uma conta suspensa e um endereco inventado. Ela e MAIS uniforme
+ * que a anterior, que ainda chegava a resolver tenant e usuario no caminho de
+ * desenvolvimento. Honestidade e nao-enumeracao nao estavam em conflito; o que
+ * havia era uma promessa desnecessaria colada numa resposta uniforme.
+ *
+ * A SAIDA REAL EXISTE e esta nomeada na mensagem: um usuario com `user.manage`
+ * (dono ou gerente) redefine a senha em Configuracoes > Usuarios
+ * (`PATCH /users/:id/password`, com step-up). Nao e um consolo — e o caminho que
+ * funciona hoje, e dizer qual e ele custa a mesma linha que a mentira custava.
+ *
+ * QUANDO O PROVEDOR DE E-MAIL CHEGAR, esta constante para de ser alcancada: o
+ * caminho passa a existir e a resposta volta a ser `GENERIC_ACCEPTED`, agora
+ * verdadeira. Ate la, `accepted: false` e o contrato — a tela le o booleano e
+ * nao tem como exibir "enviamos" por engano.
+ */
+const RECOVERY_UNAVAILABLE = {
+  accepted: false as const,
+  code: 'PASSWORD_RESET_EMAIL_UNAVAILABLE' as const,
+  message:
+    'A recuperacao por e-mail ainda nao esta ativa neste servidor. ' +
+    'Peca ao dono ou ao gerente para redefinir sua senha em Configuracoes, ' +
+    'na aba de usuarios.',
+};
+
 @Injectable()
 export class IdentityActionService {
   constructor(
@@ -165,7 +204,11 @@ export class IdentityActionService {
     const exposePreview =
       this.config.get<string>('NODE_ENV') !== 'production' &&
       this.config.get<string>('AUTH_ACTION_LINK_DEV_EXPOSE') === 'true';
-    if (!exposePreview) return GENERIC_ACCEPTED;
+    // A regra nao mudou — continua sem emitir token sem transportador. O que
+    // mudou foi a FRASE: antes esta linha afirmava um envio que nunca ocorreu.
+    // O `email` e ignorado de proposito daqui para tras; ler o parametro seria
+    // a unica forma de a resposta variar, e e justamente o que nao pode.
+    if (!exposePreview) return RECOVERY_UNAVAILABLE;
 
     return this.tenantContext.runWithSystemScope(
       {

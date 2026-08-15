@@ -94,10 +94,20 @@ export class AlertDeliveryService {
       // Fato registrado, e nao silencio. Sem VAPID o canal simplesmente nao
       // existe, e quem le o log precisa saber que o alerta foi "entregue" a
       // ninguem POR CONFIGURACAO — nao por falha nem por politica.
-      this.logger.warn(
+      //
+      // ERROR, e nao WARN, desde 15/08/2026: um alerta operacional que nao
+      // alcanca ninguem E uma falha, e num painel que filtra por nivel — que e
+      // como todo mundo le log de producao — WARN some junto com o ruido de
+      // rotina. O `reason` nomeia as variaveis que faltam para que a linha
+      // carregue a correcao, e nao so o diagnostico.
+      const diagnostico = this.transporte.diagnostico();
+      this.logger.error(
         JSON.stringify({
           event: 'alert_delivery_transport_unconfigured',
           alertRef: alerta.id.slice(0, 8),
+          severity: alerta.severity,
+          state: diagnostico.estado,
+          reason: diagnostico.ausentes.join(' ') || 'VAPID_KEYPAIR_REJECTED',
         }),
       );
       return {

@@ -6,7 +6,6 @@ import type { JwtPayload } from '../auth/auth.types';
 import { BillsService } from '../bills/bills.service';
 import type { CashWalletService } from '../cash-registers/cash-wallet.service';
 import { PrismaService } from '../database/prisma.service';
-import { runOnda3SchemaPreflight } from '../database/onda3-schema-preflight';
 import { TenantContextService } from '../database/tenant-context.service';
 import { NOOP_DOMAIN_EVENTS } from '../domain-events/domain-events.service';
 import { IdempotencyService } from '../domain-events/idempotency.service';
@@ -14,6 +13,7 @@ import type { StockService } from '../inventory/stock.service';
 import { RefundIntentService } from '../payments/refund-intent.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import { onda3PreflightSnapshot } from '../testing/onda3-preflight-snapshot';
 import { DeliveryService } from './delivery.service';
 
 jest.setTimeout(90_000);
@@ -132,12 +132,13 @@ describe('PX-02 + DL-01 durable refund and delivery CAS', () => {
     ]);
   });
 
-  it('pins the applied migrations and accepts the full PostgreSQL preflight', async () => {
-    const result = await runOnda3SchemaPreflight(
-      process.env.DATABASE_URL as string,
-    );
-
-    expect(result).toEqual({
+  it('pins the applied migrations and accepts the full PostgreSQL preflight', () => {
+    // A foto e tirada pelo globalSetup logo apos `prisma migrate deploy`, com o
+    // banco descartavel ainda vazio. Medir aqui dentro era medir o banco DEPOIS
+    // de N fixtures alheias: o veredito virava sorteio de ordem do Jest. A
+    // exigencia continua identica, inclusive a aresta de dados.
+    // Ver src/testing/onda3-preflight-snapshot.ts.
+    expect(onda3PreflightSnapshot()).toEqual({
       ready: true,
       databaseMode: 'existing-database',
       findings: [],

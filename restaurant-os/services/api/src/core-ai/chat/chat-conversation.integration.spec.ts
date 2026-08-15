@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { AuditLogService } from '../../audit/audit.service';
-import { inspectOnda3Schema } from '../../database/onda3-schema-preflight';
 import { PrismaService } from '../../database/prisma.service';
 import { TenantContextService } from '../../database/tenant-context.service';
+import { onda3PreflightSnapshot } from '../../testing/onda3-preflight-snapshot';
 import { Client } from 'pg';
 import { ChatConversationService } from './chat-conversation.service';
 import { ChatDistributedAdmissionService } from './chat-distributed-admission.service';
@@ -25,7 +25,6 @@ type Fixture = {
 describe('AI private conversation PostgreSQL boundary', () => {
   let prisma: PrismaService;
   let catalogClient: Client;
-  let schemaPreflight: Awaited<ReturnType<typeof inspectOnda3Schema>>;
   let tenantContext: TenantContextService;
   let service: ChatConversationService;
   let admission: ChatDistributedAdmissionService;
@@ -50,7 +49,6 @@ describe('AI private conversation PostgreSQL boundary', () => {
     catalogUrl.searchParams.delete('schema');
     catalogClient = new Client({ connectionString: catalogUrl.toString() });
     await catalogClient.connect();
-    schemaPreflight = await inspectOnda3Schema(catalogClient);
     service = new ChatConversationService(prisma, new AuditLogService(prisma));
     admission = new ChatDistributedAdmissionService(prisma);
     tenantA = await seedFixture('a');
@@ -75,17 +73,18 @@ describe('AI private conversation PostgreSQL boundary', () => {
   });
 
   it('passes the strict production schema preflight after all migrations', () => {
-    // O banco descartavel e compartilhado pela suite inteira: suites vizinhas
-    // mantem tenants-fixture SEM TenantSubscription vivos enquanto rodam, e o
-    // scan global data.tenant.current-subscription vira loteria de ordem de
-    // execucao. A reivindicacao DESTA prova e que migrations + seeds produzem
-    // um schema estruturalmente limpo — so essa aresta volatil de dados de
-    // fixtures alheias e tolerada aqui; em producao ela continua bloqueando.
-    const stableFindings = schemaPreflight.findings.filter(
-      (finding) => finding.edge !== 'data.tenant.current-subscription',
-    );
-    expect(stableFindings).toEqual([]);
-    expect(schemaPreflight.databaseMode).toBe('existing-database');
+    // Ate 15/08/2026 esta prova media o preflight aqui dentro, no meio da suite,
+    // e por isso TOLERAVA a aresta `data.tenant.current-subscription`: fixtures
+    // de suites vizinhas deixam tenants sem assinatura vivos, e o scan global
+    // virava loteria de ordem de execucao. A tolerancia sumiu porque a medicao
+    // mudou de lugar: o globalSetup fotografa o banco recem-migrado, antes de
+    // qualquer fixture, entao a aresta de DADO volta a ser exigida aqui — o
+    // mesmo que producao exige em `db:preflight:onda3:strict`.
+    expect(onda3PreflightSnapshot()).toEqual({
+      ready: true,
+      databaseMode: 'existing-database',
+      findings: [],
+    });
   });
 
   it('is private by default, explicitly shareable and revocable with audit', async () => {

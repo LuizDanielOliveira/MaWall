@@ -31,6 +31,7 @@ import {
 import { resolveComponent } from '../observability/fleet-registry.service';
 import { resolveReleaseCapabilities } from '../config/release-capabilities';
 import { MetricsService } from '../observability/metrics.service';
+import { WebPushTransport } from '../operational-alerts/alert-push.transport';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
 
 @PublicRoute(
@@ -49,6 +50,7 @@ export class HealthController {
     private readonly outboxObservability: OutboxObservabilityService,
     private readonly fleetRegistry: FleetRegistryService,
     private readonly backgroundJobs: BackgroundJobsService,
+    private readonly alertPush: WebPushTransport,
   ) {}
 
   /** Liveness: responde sem tocar no banco (barato, para load balancers). */
@@ -133,6 +135,7 @@ export class HealthController {
       this.metrics.observeDependency('fleet', fleetReady, 0);
     }
 
+    const alertChannel = this.alertPush.diagnostico();
     const checks = {
       database: {
         status: 'up' as const,
@@ -146,6 +149,24 @@ export class HealthController {
         reason: jobs.reason,
       },
       fleet: fleetCheck,
+      // O CANAL DE AVISO, visivel sem reiniciar o processo.
+      //
+      // Ele NAO reprova a readiness de proposito, e a distincao importa: um
+      // canal de aviso desligado nao impede o restaurante de vender, e derrubar
+      // o container por causa dele trocaria "ninguem e avisado" por "ninguem
+      // atende". O que ele nao pode continuar sendo e invisivel — ate 15/08/2026
+      // a unica forma de descobrir que as chaves VAPID nunca existiram era ler o
+      // codigo. Aqui a sonda externa pergunta e recebe resposta.
+      //
+      // `missing` sao NOMES de variavel. O corpo desta rota e publico.
+      alertChannel: {
+        status:
+          alertChannel.estado === 'PRONTO'
+            ? ('up' as const)
+            : ('down' as const),
+        state: alertChannel.estado,
+        missing: [...alertChannel.ausentes],
+      },
     };
 
     if (!backgroundJobsReady || fleetCheck.status === 'down') {

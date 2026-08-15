@@ -2296,6 +2296,16 @@ async function inspectSeedAndTenantCoverage(
     });
   }
 
+  // A aresta que esta sendo verificada e "todo tenant nasceu com vida comercial",
+  // que e o buraco que o backfill da Onda 3 fechou. Ela NAO e "todo tenant tem
+  // assinatura viva agora": um cliente que cancela encerra a vida comercial dele
+  // legitimamente, e CANCELLED e terminal por decisao declarada em
+  // commercial.types.ts. Como este preflight roda no startCommand de todos os
+  // servicos no Railway, encadeado com &&, contar CANCELLED como violacao fazia o
+  // primeiro churn armar uma bomba: a frota inteira recusava a partida no proximo
+  // deploy ou restart, e o sintoma parecia "deploy quebrado" em vez de "um cliente
+  // cancelou". Por isso a cobertura olha a EXISTENCIA de uma linha de assinatura,
+  // qualquer que seja o status; o tenant sem nenhuma linha continua bloqueando.
   const tenantsWithoutSubscription = await client.query<{
     violations: string;
   }>(
@@ -2305,12 +2315,6 @@ async function inspectSeedAndTenantCoverage(
        SELECT 1
        FROM "TenantSubscription" AS subscription
        WHERE subscription."tenantId" = tenant."id"
-         AND subscription."status" IN (
-           'TRIAL'::"SubscriptionStatus",
-           'ACTIVE'::"SubscriptionStatus",
-           'PAST_DUE'::"SubscriptionStatus",
-           'SUSPENDED'::"SubscriptionStatus"
-         )
      )`,
   );
   const uncovered = Number(tenantsWithoutSubscription.rows[0]?.violations ?? 0);

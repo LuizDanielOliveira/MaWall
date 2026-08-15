@@ -148,15 +148,25 @@ export function LoginPage() {
     setRecoveryPending(true);
     try {
       const result = await api.requestPasswordReset(normalizedEmail);
+      if (!result.accepted) {
+        // O servidor nao tem por onde enviar. Dizer "enviamos" aqui era o
+        // defeito: quem perdeu a senha ficava esperando um e-mail inexistente
+        // em vez de procurar o gerente, que e o caminho que funciona hoje.
+        setInfo(t("auth.login.forgotUnavailable"));
+        return;
+      }
       setInfo(
         result.previewUrl
           ? t("auth.login.forgotDevInfo", { url: result.previewUrl })
           : t("auth.login.forgotInfo"),
       );
     } catch {
-      // A resposta visual continua generica para nao transformar esta tela em
-      // um oraculo de existencia de contas.
-      setInfo(t("auth.login.forgotInfo"));
+      // Falha de rede ou teto de tentativas — nada disso depende do e-mail
+      // digitado, entao a frase nao transforma esta tela num oraculo de
+      // existencia de contas. O que ela NAO pode voltar a ser e a promessa de
+      // envio: um erro exibido como "instrucoes enviadas" e a mesma mentira,
+      // agora sem nem o pedido ter chegado ao servidor.
+      setInfo(t("auth.login.forgotFailed"));
     } finally {
       setRecoveryPending(false);
     }

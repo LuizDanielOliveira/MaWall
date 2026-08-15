@@ -35,6 +35,10 @@ import { PushSubscriptionController } from './push-subscription.controller';
     OperationalAlertsService,
     AlertsEngineService,
     AlertDeliveryService,
+    // Exportado para a sonda de saude, e so para ela: `/health/ready` publica o
+    // veredito do canal de aviso para que "o restaurante consegue avisar
+    // alguem?" tenha resposta sem reiniciar o processo e ler o log do arranque.
+    WebPushTransport,
   ],
 })
 export class OperationalAlertsModule {}

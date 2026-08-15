@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { AlertSeverity, UserStatus } from '@prisma/client';
 import { AlertDeliveryService } from './alert-delivery.service';
 
@@ -27,10 +28,20 @@ function montar(opcoes: {
   enviar?: jest.Mock;
 }) {
   const enviar = opcoes.enviar ?? jest.fn().mockResolvedValue('ENTREGUE');
+  const configurado = opcoes.configurado ?? true;
   const transporte = {
     nome: 'WEB_PUSH',
-    configurado: opcoes.configurado ?? true,
+    configurado,
     enviar,
+    // O diagnostico e o que faz o log do alerta perdido nomear as variaveis que
+    // faltam, em vez de so dizer "nao configurado" e deixar o operador adivinhar.
+    diagnostico: () => ({
+      estado: configurado ? ('PRONTO' as const) : ('SEM_CHAVE' as const),
+      configurado,
+      ausentes: configurado
+        ? []
+        : ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'],
+    }),
   };
   const prisma = {
     branchSettings: { findUnique: jest.fn().mockResolvedValue(null) },
@@ -124,6 +135,40 @@ describe('AlertDeliveryService', () => {
     expect(resumo.entregue).toBe(0);
     // E nao gasta consulta nenhuma: sem canal, nao ha o que resolver.
     expect(prisma.user.findMany).not.toHaveBeenCalled();
+  });
+
+  /**
+   * O LOG DO ALERTA PERDIDO TEM DE CARREGAR A CORRECAO, e sair em ERROR.
+   *
+   * Ate 15/08/2026 esta linha era WARN e dizia apenas "transporte nao
+   * configurado". Num painel de producao — que se le com filtro de nivel —
+   * WARN some junto com o ruido de rotina, e mesmo lida a linha nao dizia O QUE
+   * configurar. Um alerta que nao alcanca ninguem E uma falha: e o momento em
+   * que o dono deixa de ser avisado de um problema de dinheiro.
+   */
+  it('o alerta perdido sai em ERROR nomeando as variaveis que faltam', async () => {
+    const erro = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const aviso = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    const { service } = montar({ configurado: false });
+
+    await service.entregar(ALERTA);
+
+    const linha = JSON.parse(String(erro.mock.calls[0]?.[0])) as Record<
+      string,
+      unknown
+    >;
+    expect(linha).toMatchObject({
+      event: 'alert_delivery_transport_unconfigured',
+      state: 'SEM_CHAVE',
+      severity: AlertSeverity.CRITICAL,
+      reason: 'VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT',
+    });
+    expect(aviso).not.toHaveBeenCalled();
+    // O corpo do alerta nao entra no log: o que se perde e a entrega, nao a
+    // privacidade de quem esta na comanda.
+    expect(String(erro.mock.calls[0]?.[0])).not.toContain(ALERTA.message);
+    erro.mockRestore();
+    aviso.mockRestore();
   });
 
   it('so procura destinatario com a permissao de alerta, ativo e da filial', async () => {

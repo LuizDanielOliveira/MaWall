@@ -14,10 +14,10 @@ Cron quanto os receivers respondem sem acessar rede, KV ou R2.
 
 | Check                            | Recurso                                           | Frequencia |
 | -------------------------------- | ------------------------------------------------- | ---------: |
-| `api-live`                       | `GET /health/live`                                |      5 min |
-| `api-ready`                      | `GET /health/ready`                               |      5 min |
-| `api-fleet`                      | `GET /health/fleet` com Bearer                    |      5 min |
-| `api-version`                    | `GET /health/version` com Bearer                  |      5 min |
+| `api-live`                       | `GET {API_PATH_PREFIX}/health/live`               |      5 min |
+| `api-ready`                      | `GET {API_PATH_PREFIX}/health/ready`              |      5 min |
+| `api-fleet`                      | `GET {API_PATH_PREFIX}/health/fleet` com Bearer   |      5 min |
+| `api-version`                    | `GET {API_PATH_PREFIX}/health/version` com Bearer |      5 min |
 | `admin-health` / `admin-version` | `/healthz`, `/version.json`                       |     15 min |
 | `menu-health` / `menu-version`   | `/healthz`, `/version.json`                       |     15 min |
 | `menu-status`                    | status publico de uma vitrine sandbox publicada   |     15 min |
@@ -40,9 +40,29 @@ primeira observacao.
 Demais falhas alertam na segunda observacao consecutiva. KV deduplica por
 `environment/check`; a volta ao normal emite `RECOVERED`. Nenhuma resposta HTTP,
 annotation, URL, slug ou valor de label desconhecido e persistido ou enviado.
-O alerta de saida contem somente `severity`, `environment`, `check`,
-`observedAt`, SHA abreviado, `code`, `firstFailureAt`,
-`consecutiveFailures` e o identificador de runbook.
+
+Um `404` numa rota de saude nao e queda: e endereco errado. Ele tem codigo
+proprio (`HTTP_ROUTE_NOT_FOUND`) e uma mensagem que manda conferir a
+configuracao do vigia em vez de anunciar que o restaurante parou.
+
+## Formato do alerta
+
+Quem le o alerta e o dono do restaurante, nao um plantonista. A mensagem sai em
+portugues, em cinco linhas e nesta ordem — o detalhe tecnico e a ULTIMA:
+
+```
+🔴 URGENTE — O sistema não está conseguindo salvar
+O sistema responde, mas perdeu a ligação com o banco de dados. Pedido lançado agora pode não ser gravado.
+Desde 15/08 às 16:10, há 2 horas e 40 min.
+O que fazer: Pare de lançar pedidos novos no sistema, anote no papel e chame o suporte. Não feche o caixa até normalizar.
+Detalhe técnico: verificação=api-ready | erro=HTTP_UNAVAILABLE | gravidade=SEV1 | ambiente=production | falhas seguidas=2 | guia=observability-watchdog
+```
+
+Marcadores: 🔴 SEV1, 🟡 SEV2, 🔵 SEV3, 🟢 recuperacao. Horario no fuso
+`America/Sao_Paulo`. O texto e limitado aos 2000 caracteres do Discord e continua
+sem URL, slug, body ou label desconhecido — o conteudo dos campos e o mesmo de
+antes, so a apresentacao mudou. `src/message.mjs` e o unico lugar com texto
+para o dono.
 
 ## Bindings e valores
 
@@ -61,6 +81,15 @@ Configurar como vars do Worker, sem query string e sempre HTTPS:
   ela a sonda `site` nao roda e aparece como `SITE_NOT_CONFIGURED` no cron e
   `status="not-configured"` no `/metrics` — explicita, nunca verde silencioso.
   Com ela, o Worker faz `GET /` e exige 200 com documento HTML completo;
+- `API_PATH_PREFIX` (opcional): prefixo global que a API aplica, um unico
+  segmento e sem barra final. A API do MaWall roda com
+  `app.setGlobalPrefix('api')`, entao producao exige `/api` — sem ele as quatro
+  sondas de API batem em 404 e acusam queda com o sistema de pe. Ausente ou `/`
+  significa API servida na raiz;
+- `WATCHDOG_DEADMAN_SOURCES` (opcional): lista separada por virgula, aceitando
+  `synthetic-monitor` e/ou `alertmanager`. Declara uma fonte como obrigatoria
+  ANTES do primeiro heartbeat dela. Vazio (o padrao) significa que o dead-man de
+  uma fonte so passa a valer depois que ela bate ponto pela primeira vez;
 - `BACKUP_PREFIX=mawall-production/daily/` ou
   `mawall-staging/daily/`.
 
@@ -175,10 +204,44 @@ KV durante build/CI.
 
 ## Deadman
 
-Cada Cron verifica a ultima execucao do proprio Worker e os heartbeats
+Cada Cron verifica a ultima execucao do proprio Worker e os heartbeats de
 `synthetic-monitor` e `alertmanager`. Ausencia por mais de 25 horas abre alerta
-imediato e a retomada resolve. No primeiro deploy existe uma janela de graca de
-25 horas para configurar os emissores.
+imediato e a retomada resolve.
+
+Uma fonte que NUNCA existiu nao e cobrada. O dead-man de `synthetic-monitor` e
+`alertmanager` so entra em vigor depois do primeiro heartbeat de cada uma, ou
+quando a fonte e declarada em `WATCHDOG_DEADMAN_SOURCES`. Esta e a unica regra
+fail-safe do vigia, e o motivo e operacional: cobrar por decreto fazia o dono
+receber, ~25 h depois da ativacao, dois alertas vermelhos de "coracao parado" de
+duas coisas que nunca foram instaladas. Alarme falso na estreia ensina a pessoa
+a ignorar o canal — e um canal ignorado ja esta morto quando vier o incidente
+real. Depois do primeiro heartbeat o silencio volta a ser defeito e alerta.
+
+## Quando o proprio Cron falha
+
+O Cron roda dentro de `waitUntil`, onde uma excecao morre sem log, sem estado e
+sem alerta — e `readWatchdogConfig` lanca na primeira linha, entao qualquer
+variavel errada apagava a execucao inteira e o vigia parecia saudavel por nao
+reclamar de nada. Hoje a falha de configuracao:
+
+1. sai no log do Worker como `WATCHDOG_SCHEDULED_FAILED code=<CODIGO>`;
+2. grava `cron:<ambiente>:last-error` em KV com codigo, instante e o NOME do
+   erro (nunca o texto, que pode carregar segredo);
+3. alerta o dono dizendo que o silencio a partir dali nao e boa noticia,
+   repetindo no maximo uma vez por hora e imediatamente quando o codigo muda.
+
+Diagnostico rapido sem abrir o painel:
+
+```
+wrangler kv key get "cron:production:last-error" --namespace-id <id> --remote
+wrangler kv key get "delivery:production:latest"  --namespace-id <id> --remote
+```
+
+A entrega guarda `status`, `channel`, `code` e um `detail` limitado. Os codigos
+distinguem a causa em vez de agrupar tudo como rede: `DELIVERED`,
+`RECEIVER_HTTP_ERROR` (com `status=<codigo>`), `RECEIVER_REDIRECTED`,
+`RECEIVER_TIMEOUT`, `RECEIVER_REQUEST_REJECTED` (o runtime recusou a
+requisicao) e `RECEIVER_NETWORK_ERROR` (apenas o que sobra).
 
 Um Worker nao consegue enviar mensagem enquanto a propria plataforma
 Cloudflare esta totalmente indisponivel. O deadman implementado detecta e
