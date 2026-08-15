@@ -5,12 +5,12 @@
   "testRegex": ".*\\.spec\\.ts$",
   "testPathIgnorePatterns": [
     "\\.integration\\.spec\\.ts$",
-    "deadline\\.projection\\.spec\\.ts$",
-    "forensics\\.service\\.spec\\.ts$",
-    "bill-state\\.projection\\.spec\\.ts$",
-    "cash-register-state\\.projection\\.spec\\.ts$",
-    "table-session-state\\.projection\\.spec\\.ts$",
-    "order-state\\.projection\\.spec\\.ts$"
+    "[\\\\/]deadline\\.projection\\.spec\\.ts$",
+    "[\\\\/]forensics\\.service\\.spec\\.ts$",
+    "[\\\\/]bill-state\\.projection\\.spec\\.ts$",
+    "[\\\\/]cash-register-state\\.projection\\.spec\\.ts$",
+    "[\\\\/]table-session-state\\.projection\\.spec\\.ts$",
+    "[\\\\/]order-state\\.projection\\.spec\\.ts$"
   ],
   "setupFiles": ["<rootDir>/../test/unit-env.ts"],
   "transform": {

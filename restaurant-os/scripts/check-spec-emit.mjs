@@ -27,10 +27,12 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(
-  /^\/([A-Za-z]:)/,
-  "$1",
-);
+// `decodeURIComponent` antes do replace: `URL#pathname` vem percent-encoded, e
+// sem isto um checkout debaixo de "C:\Users\Joao Silva\" vira ".../Joao%20Silva"
+// e o gate morre com ENOENT apontando para um caminho que existe.
+const ROOT = decodeURIComponent(
+  new URL("..", import.meta.url).pathname,
+).replace(/^\/([A-Za-z]:)/, "$1");
 
 const specs = execFileSync(
   "git",

@@ -66,6 +66,7 @@ export const REL00_REQUIRED_PHASES = Object.freeze([
   "api-postgres-integration",
   "api-postgres-e2e",
   "job01-process-canary",
+  "fresh-account-gate",
   "backup-contract",
   "synthetic-monitor-contract",
   "external-watchdog-contract",

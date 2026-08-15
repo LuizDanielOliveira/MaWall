@@ -1224,7 +1224,7 @@ function validateKafkaConsumerManifest(manifest) {
  * dia) enquanto `security.yml` pedia `22.23.1` e `package.json` fixava
  * `engines.node = 22.23.1`. Consequencia: o MESMO commit era compilado e
  * testado em runtimes diferentes conforme o workflow, e a imagem que grava as
- * baselines visuais (`scripts/record-browser-baseline.sh`, `FROM
+ * baselines visuais (`scripts/Dockerfile.browser-gate`, `FROM
  * node:22-bookworm-slim`) podia flutuar sozinha — a baseline e comparada com
  * tolerancia de 8px, entao trocar a minor do Node por baixo dos panos e uma
  * fonte de vermelho que nao aponta para nenhuma mudanca de codigo.

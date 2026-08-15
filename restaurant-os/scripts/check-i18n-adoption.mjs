@@ -13,7 +13,10 @@ import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from "
 import { join, relative } from "node:path";
 import process from "node:process";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+// `decodeURIComponent` antes do replace: `URL#pathname` vem percent-encoded, e
+// sem isto um checkout debaixo de "C:\Users\Joao Silva\" vira ".../Joao%20Silva"
+// e o gate morre com ENOENT apontando para um caminho que existe.
+const ROOT = decodeURIComponent(new URL("..", import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, "$1");
 const WEB_SRC = join(ROOT, "apps", "web", "src");
 const BASELINE_PATH = join(ROOT, "scripts", "baselines", "i18n-adoption.json");
 const UPDATE = process.argv.includes("--update-baseline");

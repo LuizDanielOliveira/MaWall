@@ -112,6 +112,7 @@ const evidence = {
       "API lint, typecheck, build, unit, integration and end-to-end suites",
       "database-backed MONEY-01 coverage through the canonical integration suite",
       "JOB-01 process canaries with disposable PostgreSQL/Redis/Redpanda state",
+      "fresh-account gate: a tenant provisioned from zero through the production route, then read and mutated over HTTP",
       "admin lint, typecheck and complete contract suite",
       "storefront typecheck and complete pure/DOM contract suite",
       "hermetic encrypted-backup and restore contracts",
@@ -320,6 +321,10 @@ try {
   ]);
   await pnpmPhase("api-postgres-e2e", ["--filter", "api", "test:e2e"]);
   await pnpmPhase("job01-process-canary", ["test:job01:canary"]);
+  // A jornada da conta RECEM-PROVISIONADA. As demais suites rodam sobre o
+  // tenant demo cheio de dados; esta cria um tenant do zero pelo caminho real
+  // de producao e exercita as superficies principais pela rota HTTP.
+  await pnpmPhase("fresh-account-gate", ["test:fresh-account:gate"]);
   await commandPhase("backup-contract", process.execPath, [
     "--test",
     "services/db-backup/test/backup-restore.test.mjs",

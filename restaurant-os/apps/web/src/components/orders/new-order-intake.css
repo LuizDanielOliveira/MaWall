@@ -70,13 +70,28 @@
 }
 
 /*
- * O X que descarta a linha configurada. A regra e mantida com a mesma
- * especificidade de origem (uma classe) DE PROPOSITO: o botao vive dentro de
- * `.ndl-stepper`, e `.ndl-stepper button` (0,1,1) ja pinta `color` e vence
- * esta (0,1,0) — ou seja, hoje ela nao aplica nada. Subir a especificidade
- * aqui mudaria a cor do icone, e o que este commit move nao pode mudar
- * aparencia. Fica registrado como defeito cosmetico a decidir em separado.
+ * O X que descarta a linha configurada.
+ *
+ * A regra existia como `.ndl-drop` (0,1,0) e NAO APLICAVA NADA: o botao vive
+ * dentro de `.ndl-stepper`, e `.ndl-stepper button` em `styles.css` e (0,1,1),
+ * entao pintava o icone com `--text` e vencia esta por especificidade — ordem
+ * de importacao nem chegava a importar. Uma regra que nao aplica nada nao e
+ * neutra: ela mente para quem le o arquivo procurando "de onde vem esta cor".
+ *
+ * O seletor agora e (0,2,1), estritamente acima do vizinho legado, e por isso
+ * o conserto nao depende de qual folha o bundler emite primeiro. Nao rebaixe
+ * para uma classe so achando que "simplifica" — isso reintroduz o defeito.
+ *
+ * MUDA A APARENCIA, de proposito: o X passa de `--ros-text` para
+ * `--ros-text-muted`, que e a intencao original — descartar e a acao
+ * secundaria ao lado de +/-. Medido no Chromium, sobre `--ros-surface`:
+ *   claro  rgb(32,28,24) 16,93:1  ->  rgba(32,28,24,.62) sobre #fff = 4,78:1
+ *   escuro rgb(245,241,235) 13,57:1 -> rgba(245,241,235,.66) sobre #252529 = 6,74:1
+ * Os dois ficam acima do 3:1 que a WCAG pede para componente nao textual (e
+ * acima de 4,5:1). As baselines `check:web:browser`/`:dark` nao gravam nenhum
+ * elemento `.ndl-*` — o modal nasce fechado nas rotas baselinadas —, entao esta
+ * mudanca nao pede regravacao; verificado rodando os dois gates no container.
  */
-.ndl-drop {
+.ndl-stepper button.ndl-drop {
   color: var(--ros-text-muted);
 }

@@ -20,7 +20,7 @@
  *    ficam de fora do caminho padrao porque exigem servico de pe. Use
  *    `--com-banco` quando a mudanca tocar schema, migracao ou consulta;
  *  - os gates de navegador exigem o container Linux (a geometria da baseline e
- *    gravada la). Rode `bash scripts/record-browser-baseline.sh` quando mexer em
+ *    gravada la). Rode `pnpm check:web:browser:rebaseline` quando mexer em
  *    layout.
  */
 
@@ -39,6 +39,14 @@ const ETAPAS = [
   { nome: 'build da API (typecheck do back)', comando: 'pnpm', args: ['--filter', 'api', 'build'] },
   { nome: 'escopo de tenant', comando: 'node', args: ['./scripts/check-tenant-query-scoping.mjs'] },
   { nome: 'specs de integracao registrados', comando: 'node', args: ['./scripts/check-integration-specs-registered.mjs'] },
+  // Ate 15/08/2026 este contrato existia e NAO era executado por lugar nenhum:
+  // so aparecia como comando avulso no README de packages/help-catalog. Gate que
+  // ninguem roda tem exatamente o mesmo valor de um teste fora da suite.
+  { nome: 'catalogo de ajuda', comando: 'node', args: ['./scripts/check-help-catalog.mjs'] },
+  // Mesma historia: existia o script e o atalho `check:provider-goldens`, e
+  // nenhum runner o chamava — nem gate:local, nem release:verify, nem o CI da
+  // raiz. Golden de provedor que ninguem confere e fixture que envelhece calada.
+  { nome: 'goldens de provedor de IA', comando: 'node', args: ['./services/api/scripts/check-provider-goldens.mjs'] },
   { nome: 'adocao de i18n', comando: 'node', args: ['./scripts/check-i18n-adoption.mjs'] },
   { nome: 'adocao de tokens', comando: 'node', args: ['./scripts/check-token-adoption.mjs'] },
   { nome: 'contrato de design', comando: 'node', args: ['./scripts/check-web-design-contract.mjs'] },
@@ -56,6 +64,16 @@ if (comBanco) {
     nome: 'integracao (Postgres real)',
     comando: 'pnpm',
     args: ['--filter', 'api', 'test:integration'],
+    exigeBanco: true,
+  });
+  // A jornada da conta RECEM-PROVISIONADA. Toda suite acima roda sobre o tenant
+  // demo, cheio de dados; esta cria um tenant do zero pelo caminho real de
+  // producao e o opera pela rota HTTP. Exige tambem REDIS_URL — sem ele o
+  // proprio processo recusa a partida em vez de pular calado.
+  ETAPAS.push({
+    nome: 'conta nova ponta a ponta (Postgres + Redis reais)',
+    comando: 'pnpm',
+    args: ['test:fresh-account:gate'],
     exigeBanco: true,
   });
 }
@@ -103,5 +121,5 @@ if (!comBanco) {
   );
 }
 console.log(
-  '[gate:local] Lembrete: mexeu em layout? regrave a baseline no container (scripts/record-browser-baseline.sh).',
+  '[gate:local] Lembrete: mexeu em layout? regrave a baseline no container (pnpm check:web:browser:rebaseline).',
 );

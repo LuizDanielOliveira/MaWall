@@ -54,10 +54,12 @@ import { join, relative } from "node:path";
 import process from "node:process";
 import ts from "typescript";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(
-  /^\/([A-Za-z]:)/,
-  "$1",
-);
+// `decodeURIComponent` antes do replace: `URL#pathname` vem percent-encoded, e
+// sem isto um checkout debaixo de "C:\Users\Joao Silva\" vira ".../Joao%20Silva"
+// e o gate morre com ENOENT apontando para um caminho que existe.
+const ROOT = decodeURIComponent(
+  new URL("..", import.meta.url).pathname,
+).replace(/^\/([A-Za-z]:)/, "$1");
 const MODULE_DIR = join(ROOT, "services", "api", "src", "public-store");
 const CONTRACT_PATH = join(
   ROOT,

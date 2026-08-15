@@ -1,0 +1,64 @@
+/**
+ * Escopos dos comandos idempotentes que MOVEM DINHEIRO da conta.
+ *
+ * Existe uma unica lista porque o nome ja divergiu uma vez, com prejuizo real:
+ * ate 15/08/2026 `bills.service` reliia o journal por `bill.register-payment`
+ * enquanto o kernel gravava `branch:<filial>:bill.payment.register`, e TODO
+ * pagamento do garcom morria em 409 `IDEMPOTENCY_COMMAND_NOT_EXECUTABLE` antes
+ * de tocar em dinheiro. Qualquer guarda que precise reconhecer "isto e um
+ * comando de dinheiro" importa daqui em vez de reescrever a string.
+ *
+ * ATENCAO ao formato gravado: o kernel PARTICIONA o escopo declarado antes de
+ * persistir (`branch:<filial>:<nome>` quando ha filial, `tenant:<nome>` quando
+ * nao ha). O caminho legado (`IdempotencyService.run`) grava o nome CRU. Logo,
+ * comparar `scope` com o nome puro so casa em metade dos casos — use
+ * `moneyCommandScopeSqlGuard` para SQL ou tolere o prefixo explicitamente.
+ */
+export const MONEY_COMMAND_SCOPES = {
+  /** Rota HTTP real: POST bills/:id/payments (kernel transacional). */
+  registerPayment: 'bill.payment.register',
+  /** Rota HTTP real: POST bills/:id/payments/:paymentId/reversals. */
+  reversePayment: 'bill.payment.reverse',
+  /**
+   * Caminho LEGADO (`IdempotencyService.run`, sem particao). Continua VIVO:
+   * a liquidacao de cobranca Pix chama `bills.registerPayment` por dentro e
+   * grava com este nome, e `RefundIntentService` releia o journal por ele.
+   * Rows historicas de pagamento tambem carregam este escopo.
+   */
+  legacyRegisterPayment: 'bill.register-payment',
+} as const;
+
+export const MONEY_COMMAND_SCOPE_NAMES = Object.freeze(
+  Object.values(MONEY_COMMAND_SCOPES),
+) as readonly string[];
+
+/**
+ * Predicado SQL que reconhece um journal de dinheiro pela coluna `scope`,
+ * independente da particao que o kernel prefixou.
+ *
+ * `%<nome>%` em vez de `<nome>%` porque o valor gravado pode vir prefixado
+ * (`branch:<filial>:`, `tenant:`) ou cru. O erro possivel e proteger DEMAIS
+ * (um escopo que apenas contenha o nome tambem fica retido) — que e o lado
+ * seguro para uma guarda de dinheiro.
+ *
+ * @param columnRef referencia SQL ja citada da coluna, ex.: `"scope"`.
+ * @param negate true devolve "NAO e comando de dinheiro" (uso em retencao).
+ */
+export function moneyCommandScopeSqlGuard(
+  columnRef: string,
+  negate: boolean,
+): string {
+  const operator = negate ? 'NOT LIKE' : 'LIKE';
+  const joiner = negate ? ' AND ' : ' OR ';
+  return MONEY_COMMAND_SCOPE_NAMES.map((name) => {
+    // O kernel so aceita escopo /^[a-z][a-z0-9.-]{2,119}$/, entao nenhum nome
+    // pode conter os curingas de LIKE. A checagem impede que uma edicao futura
+    // introduza `%` ou `_` e afrouxe o filtro silenciosamente.
+    if (/[%_\\']/.test(name)) {
+      throw new Error(
+        `Escopo de dinheiro "${name}" tem curinga de LIKE; o guarda de retencao ficaria mais fraco do que parece.`,
+      );
+    }
+    return `${columnRef} ${operator} '%${name}%'`;
+  }).join(joiner);
+}

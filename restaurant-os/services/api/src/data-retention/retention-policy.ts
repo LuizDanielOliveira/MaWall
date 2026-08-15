@@ -1,4 +1,21 @@
-export const RETENTION_POLICY_VERSION = '2026-08-13.v6';
+import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
+
+export const RETENTION_POLICY_VERSION = '2026-08-15.v7';
+
+/**
+ * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
+ * expirar.
+ *
+ * Ate 15/08/2026 esta guarda estava escrita a mao como
+ * `"scope" NOT LIKE 'bill.register-payment%'`: o mesmo nome defasado que fez
+ * todo pagamento do garcom morrer em 409. O escopo REAL da rota HTTP e
+ * `branch:<filial>:bill.payment.register`, que o prefixo antigo nunca casava —
+ * a guarda de dinheiro protegia zero linha do caminho vivo. Era inocuo apenas
+ * porque essas linhas nascem com `expiresAt` em 9999 e o corte por data nunca
+ * as alcancava; bastava alguem dar TTL real a comandos para virar apagamento
+ * de receipt financeiro. Agora o nome vem de MONEY_COMMAND_SCOPES.
+ */
+const NON_MONEY_COMMAND_PREDICATE = moneyCommandScopeSqlGuard('"scope"', true);
 
 export const RETENTION_DATA_CLASSES = [
   'AI_RAW',
@@ -249,8 +266,7 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     disposition: 'DELETE',
     partitionStrategy: 'MONTHLY_CANDIDATE',
     containsPotentialPersonalData: true,
-    extraPredicate:
-      "\"status\" = 'COMPLETED' AND \"scope\" NOT LIKE 'bill.register-payment%' AND (\"response\"->>'_idempotencyOutcome' IS NULL OR \"response\"->>'_idempotencyOutcome' <> 'RECONCILED_NO_REEXECUTE')",
+    extraPredicate: `"status" = 'COMPLETED' AND ${NON_MONEY_COMMAND_PREDICATE} AND ("response"->>'_idempotencyOutcome' IS NULL OR "response"->>'_idempotencyOutcome' <> 'RECONCILED_NO_REEXECUTE')`,
     rationale:
       'Somente respostas COMPLETED nao financeiras e nao reconciliadas podem expirar. Pagamentos e comandos consumidos sem reexecucao permanecem para impedir duplicatas.',
   },

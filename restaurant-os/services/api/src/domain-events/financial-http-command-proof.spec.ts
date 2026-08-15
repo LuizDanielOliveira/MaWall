@@ -1,0 +1,336 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { AppModule } from '../app.module';
+import {
+  collectIdempotencyRoutes,
+  IDEMPOTENCY_UNSAFE_METHODS,
+} from './http-idempotency-route-inventory';
+
+/**
+ * O TESTE CHAMA O SERVICE, A PRODUCAO CHAMA A ROTA.
+ *
+ * Em 15/08/2026 o recebimento do garcom respondeu 409 em TODA tentativa, para
+ * todos os tenants, com 4200 testes verdes. A causa nao estava no dinheiro:
+ * o controller havia migrado para o kernel transacional, que particiona o
+ * escopo do journal por filial (`branch:<filial>:<escopo>`), enquanto o
+ * dominio ainda relia a propria linha pelo nome literal antigo. A rota morreu
+ * antes de tocar em dinheiro e NENHUM teste percebeu, porque toda prova de
+ * dinheiro do repositorio chamava `bills.registerPayment` — o metodo — e
+ * nenhuma falava com o `BillsController`.
+ *
+ * Este contrato fecha a classe. Ele e DECLARATIVO: lista as rotas da
+ * superficie de dinheiro contra a prova que as exerce e reprova quando
+ *
+ *   1. uma rota nova de dinheiro entra sem classificacao;
+ *   2. uma rota que o controller entrega ao kernel a mao (execution `domain`)
+ *      nao tem prova pelo caminho HTTP — inclusive quando ela CHEGA la por
+ *      migracao, que e exatamente o movimento que matou o pagamento;
+ *   3. a prova declarada nao existe, nao roda na suite com banco, nao
+ *      constroi o controller/servico/kernel reais, ou nao afirma o escopo
+ *      particionado que o kernel grava.
+ *
+ * A regra em uma frase: quem entrega o comando ao kernel dentro do controller
+ * paga o preco de uma prova que atravessa o controller.
+ */
+
+/**
+ * A superficie de DINHEIRO. Toda mutacao destes controllers precisa cair em
+ * um dos tres mapas abaixo; nao existe rota de dinheiro sem classificacao.
+ */
+const MONEY_SURFACE_CONTROLLERS = new Set([
+  'BillsController',
+  'CashRegistersController',
+  'PagSeguroWebhookController',
+  'PaymentsController',
+]);
+
+type HttpCommandProof = {
+  /** Escopo declarado na rota (o kernel o particiona por filial ao gravar). */
+  scope: string;
+  controller: string;
+  handler: string;
+  /** Servico de dominio que a prova precisa instanciar de verdade. */
+  service: string;
+  /** Spec que exerce a rota, relativo a `src/`. */
+  proof: string;
+};
+
+/**
+ * TIER 1 — o controller abre o comando no kernel a mao
+ * (`runCriticalBranchCommand`, execution `domain`) e o dominio precisa
+ * cooperar com o contexto que o kernel entrega. Foi aqui que o pagamento
+ * morreu, e e aqui que a prova pelo controller e obrigatoria.
+ */
+const KERNEL_OWNED_MONEY_ROUTES: Record<string, HttpCommandProof> = {
+  'POST /bills/:id/payments': {
+    scope: 'bill.payment.register',
+    controller: 'BillsController',
+    handler: 'registerPayment',
+    service: 'BillsService',
+    proof: 'bills/waiter-payment-command.integration.spec.ts',
+  },
+  'POST /bills/:id/payments/:paymentId/reversals': {
+    scope: 'bill.payment.reverse',
+    controller: 'BillsController',
+    handler: 'reversePayment',
+    service: 'BillsService',
+    proof: 'bills/bill-payment-reversal-command.integration.spec.ts',
+  },
+  'POST /cash-registers/open': {
+    scope: 'cash-register.open',
+    controller: 'CashRegistersController',
+    handler: 'open',
+    service: 'CashRegistersService',
+    proof: 'cash-registers/cash-register-command.integration.spec.ts',
+  },
+  'POST /cash-registers/:id/movements': {
+    scope: 'cash-register.movement.create',
+    controller: 'CashRegistersController',
+    handler: 'createMovement',
+    service: 'CashRegistersService',
+    proof: 'cash-registers/cash-register-command.integration.spec.ts',
+  },
+  'POST /cash-registers/:id/close': {
+    scope: 'cash-register.close',
+    controller: 'CashRegistersController',
+    handler: 'close',
+    service: 'CashRegistersService',
+    proof: 'cash-registers/cash-register-command.integration.spec.ts',
+  },
+  'POST /cash-registers/:id/reopen': {
+    scope: 'cash-register.reopen',
+    controller: 'CashRegistersController',
+    handler: 'reopen',
+    service: 'CashRegistersService',
+    proof: 'cash-registers/cash-register-command.integration.spec.ts',
+  },
+};
+
+/**
+ * TIER 2 — quem abre a unidade de trabalho e o interceptor generico
+ * (`HttpIdempotencyInterceptor`, execution `http`). O controller nao reescreve
+ * o escopo, entao a divergencia que matou o pagamento nao tem onde nascer, e a
+ * fronteira ja e provada uma vez em `http-idempotency.interceptor.spec.ts`.
+ *
+ * Este mapa NAO e uma anistia: no dia em que qualquer uma destas rotas passar
+ * a chamar o kernel dentro do controller, o teste "as rotas entregues ao
+ * kernel a mao sao exatamente as declaradas com prova" fica vermelho ate que a
+ * prova pela rota exista. Essa e a migracao que precisa doer.
+ */
+const INTERCEPTOR_OWNED_MONEY_ROUTES: Record<string, string> = {
+  'PATCH /bills/:id/close': 'bill.close',
+  'PATCH /bills/:id/discount': 'bill.apply-discount',
+  'PATCH /bills/:id/request-payment': 'bill.request-payment',
+  'PATCH /bills/:id/resume': 'bill.resume',
+  'POST /bills/session/:tableSessionId/recalculate':
+    'bill.recalculate-by-session',
+  'PUT /bills/:id/splits': 'bill.split',
+  'POST /cash-registers/:id/link-payments': 'cash-register.link-payments',
+  'POST /cash-registers/payments/ignore': 'cash-register.ignore-payments',
+  'POST /cash-registers/payments/mark-reviewed-outside':
+    'cash-register.mark-reviewed-outside',
+  'POST /cash-registers/wallet/hold': 'cash-register.hold-in-wallet',
+  'POST /cash-registers/wallet/settle': 'cash-register.settle-wallet',
+  'POST /cash-registers/wallet/withdraw': 'cash-register.withdraw-wallet',
+};
+
+/**
+ * TIER 3 — rotas de dinheiro fora do kernel por politica explicita, ja
+ * revisadas em `http-idempotency-route-inventory.spec.ts`. Ficam declaradas
+ * aqui para que a superficie de dinheiro seja COMPLETA: se uma delas perder o
+ * skip e entrar no kernel, cai no tier certo e cobra a prova de la.
+ */
+const KERNEL_SKIPPED_MONEY_ROUTES: Record<string, string> = {
+  'POST /payments/bills/:billId/pix-charges': 'CANONICAL_DEFAULT_OFF',
+  'POST /payments/charges/:id/refresh': 'CANONICAL_DEFAULT_OFF',
+  'POST /payments/charges/:id/refund': 'CANONICAL_DEFAULT_OFF',
+  'POST /payments/charges/reconcile': 'CANONICAL_DEFAULT_OFF',
+  'POST /payments/webhooks/pagseguro': 'SIGNED_CALLBACK',
+};
+
+const API_ROOT = join(__dirname, '..', '..');
+const SRC_ROOT = join(__dirname, '..');
+const INTEGRATION_SUITE = 'test/jest-integration.json';
+
+describe('financial HTTP command proof contract', () => {
+  const moneyRoutes = collectIdempotencyRoutes(AppModule)
+    .filter((route) => IDEMPOTENCY_UNSAFE_METHODS.has(route.method))
+    .filter((route) => MONEY_SURFACE_CONTROLLERS.has(route.controller));
+  const integrationTestMatch = readIntegrationTestMatch();
+  const proofSources = new Map<string, string>();
+  for (const command of Object.values(KERNEL_OWNED_MONEY_ROUTES)) {
+    if (proofSources.has(command.proof)) continue;
+    const absolute = join(SRC_ROOT, command.proof);
+    proofSources.set(
+      command.proof,
+      existsSync(absolute) ? readFileSync(absolute, 'utf8') : '',
+    );
+  }
+
+  it('enxerga a superficie de dinheiro pelo grafo real de modulos', () => {
+    expect(moneyRoutes.length).toBeGreaterThanOrEqual(20);
+    expect(
+      [...new Set(moneyRoutes.map((route) => route.controller))].sort(),
+    ).toEqual([...MONEY_SURFACE_CONTROLLERS].sort());
+  });
+
+  it('classifica toda mutacao de dinheiro: nenhuma rota nova entra muda', () => {
+    const actual = Object.fromEntries(
+      moneyRoutes.map((route) => [route.route, tierOf(route)]),
+    );
+    const expected: Record<string, string> = {};
+    for (const route of Object.keys(KERNEL_OWNED_MONEY_ROUTES)) {
+      expected[route] = 'KERNEL_OWNED';
+    }
+    for (const route of Object.keys(INTERCEPTOR_OWNED_MONEY_ROUTES)) {
+      expected[route] = 'INTERCEPTOR_OWNED';
+    }
+    for (const route of Object.keys(KERNEL_SKIPPED_MONEY_ROUTES)) {
+      expected[route] = 'KERNEL_SKIPPED';
+    }
+
+    expect(actual).toEqual(expected);
+  });
+
+  it('nunca declara a mesma rota em dois tiers', () => {
+    const seen = new Map<string, number>();
+    for (const route of [
+      ...Object.keys(KERNEL_OWNED_MONEY_ROUTES),
+      ...Object.keys(INTERCEPTOR_OWNED_MONEY_ROUTES),
+      ...Object.keys(KERNEL_SKIPPED_MONEY_ROUTES),
+    ]) {
+      seen.set(route, (seen.get(route) ?? 0) + 1);
+    }
+
+    expect([...seen].filter(([, count]) => count > 1)).toEqual([]);
+  });
+
+  it('as rotas entregues ao kernel dentro do controller sao exatamente as declaradas com prova', () => {
+    const actual = moneyRoutes
+      .filter((route) => route.required?.execution === 'domain')
+      .map((route) => route.route)
+      .sort();
+
+    // Uma rota que MIGRA de `http` para `domain` aparece aqui e derruba o
+    // gate ate ganhar prova pela rota. Foi exatamente essa migracao, sem
+    // prova, que matou o recebimento do garcom em producao.
+    expect(actual).toEqual(Object.keys(KERNEL_OWNED_MONEY_ROUTES).sort());
+  });
+
+  it('mantem escopo, controller e handler declarados iguais aos da rota viva', () => {
+    const actual = Object.fromEntries(
+      moneyRoutes
+        .filter((route) => route.route in KERNEL_OWNED_MONEY_ROUTES)
+        .map((route) => [
+          route.route,
+          `${route.required?.scope}|${route.controller}.${route.handler}`,
+        ]),
+    );
+    const expected = Object.fromEntries(
+      Object.entries(KERNEL_OWNED_MONEY_ROUTES).map(([route, command]) => [
+        route,
+        `${command.scope}|${command.controller}.${command.handler}`,
+      ]),
+    );
+
+    expect(actual).toEqual(expected);
+  });
+
+  it('cada rota do kernel tem prova que RODA na suite com banco real', () => {
+    const violations: string[] = [];
+    for (const [route, command] of Object.entries(KERNEL_OWNED_MONEY_ROUTES)) {
+      const absolute = join(SRC_ROOT, command.proof);
+      if (!existsSync(absolute)) {
+        violations.push(`${route}: prova inexistente (${command.proof})`);
+        continue;
+      }
+      if (!command.proof.endsWith('.integration.spec.ts')) {
+        violations.push(
+          `${route}: prova de dinheiro precisa rodar contra Postgres real (*.integration.spec.ts)`,
+        );
+      }
+      if (!integrationTestMatch.has(`<rootDir>/${command.proof}`)) {
+        violations.push(
+          `${route}: prova nao registrada em ${INTEGRATION_SUITE} — um spec que nao roda nao e prova`,
+        );
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('cada prova atravessa o controller com o servico e o kernel REAIS', () => {
+    const violations: string[] = [];
+    for (const [route, command] of Object.entries(KERNEL_OWNED_MONEY_ROUTES)) {
+      const source = proofSources.get(command.proof) ?? '';
+      if (!source) continue;
+      if (!source.includes(`new ${command.controller}(`)) {
+        violations.push(
+          `${route}: a prova nao constroi ${command.controller} — chamar o service nao exercita a rota`,
+        );
+      }
+      if (!source.includes(`.${command.handler}(`)) {
+        violations.push(
+          `${route}: a prova nao chama o handler ${command.handler}`,
+        );
+      }
+      if (!source.includes(`new ${command.service}(`)) {
+        violations.push(
+          `${route}: a prova nao constroi ${command.service} real — um duble esconde a costura kernel/dominio`,
+        );
+      }
+      if (!source.includes('new IdempotencyService(')) {
+        violations.push(
+          `${route}: a prova nao usa o kernel real (IdempotencyService)`,
+        );
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('cada prova afirma o escopo PARTICIONADO que o kernel grava', () => {
+    const violations: string[] = [];
+    for (const [route, command] of Object.entries(KERNEL_OWNED_MONEY_ROUTES)) {
+      const source = proofSources.get(command.proof) ?? '';
+      if (!source) continue;
+      // O fato exato que o defeito quebrou: a linha gravada e
+      // `branch:<filial>:<escopo>`. Uma prova que nao le esse nome do banco
+      // deixaria a divergencia passar de novo.
+      if (!/branch:\$\{/.test(source)) {
+        violations.push(
+          `${route}: a prova nao afirma o prefixo de filial do escopo do journal`,
+        );
+      }
+      if (!source.includes(command.scope)) {
+        violations.push(
+          `${route}: a prova nao afirma o escopo declarado ${command.scope}`,
+        );
+      }
+      if (!source.includes('idempotencyKey.find')) {
+        violations.push(`${route}: a prova nao le a linha do journal no banco`);
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+});
+
+function tierOf(route: {
+  required: { execution?: 'domain' | 'http' } | null;
+  skip: unknown;
+}) {
+  if (route.required) {
+    return route.required.execution === 'domain'
+      ? 'KERNEL_OWNED'
+      : 'INTERCEPTOR_OWNED';
+  }
+  if (route.skip) return 'KERNEL_SKIPPED';
+  return 'UNCLASSIFIED';
+}
+
+function readIntegrationTestMatch(): Set<string> {
+  const raw = readFileSync(join(API_ROOT, INTEGRATION_SUITE), 'utf8');
+  const parsed = JSON.parse(raw) as { testMatch?: string[] };
+  return new Set(parsed.testMatch ?? []);
+}

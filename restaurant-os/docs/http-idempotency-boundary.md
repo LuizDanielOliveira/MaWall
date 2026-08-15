@@ -55,15 +55,27 @@ mutacoes financeiras ou operacionais criticas devem seguir esse modelo:
 O wrapper global e uma barreira conservadora contra reexecucao, nao uma
 declaracao de atomicidade universal nem de exactly-once.
 
-`bill.register-payment` possui uma politica financeira especifica: exige
+O registro de pagamento possui uma politica financeira especifica: exige
 `Idempotency-Key` com 8 a 200 caracteres seguros, ignora o cache HTTP externo,
 grava somente `{ billId }` na resposta do journal e usa
 `9999-12-31T23:59:59.999Z` como expiracao. Assim a chave de pagamento nao entra
-no purge normal; a politica tambem exclui todos os scopes
-`bill.register-payment%`, protegendo receipts historicos. A migration
-`20260714121700_onda3_payment_idempotency_redaction` reduz respostas legadas ao
-identificador da conta e remove o payload completo que poderia conter PII. O
-replay reconstrui a conta atual sem persistir novamente esse payload.
+no purge normal.
+
+**Cuidado com o NOME do escopo.** O kernel PARTICIONA o escopo declarado antes
+de persistir: a rota HTTP real grava `branch:<filial>:bill.payment.register`,
+enquanto o caminho legado (`IdempotencyService.run`, usado pela liquidacao de
+cobranca Pix) grava `bill.register-payment` cru. Ate 15/08/2026 a guarda de
+retencao estava escrita a mao como `"scope" NOT LIKE 'bill.register-payment%'`
+— o mesmo nome defasado que fez todo pagamento do garcom morrer em 409 — e por
+isso protegia zero linha do caminho vivo. Hoje a lista canonica mora em
+`services/api/src/domain-events/money-command-scopes.ts` e a politica de
+retencao deriva o predicado dela, tolerando o prefixo de particao. Quem
+precisar reconhecer "isto e um comando de dinheiro" importa de la, nunca
+reescreve a string.
+
+A migration `20260714121700_onda3_payment_idempotency_redaction` reduz respostas
+legadas ao identificador da conta e remove o payload completo que poderia conter
+PII. O replay reconstrui a conta atual sem persistir novamente esse payload.
 
 Uma reconciliacao administrativa e persistida como resposta-sentinel sem PII e
 tambem fica fora da retencao. Ela libera a capacidade de admissao, mas nao torna

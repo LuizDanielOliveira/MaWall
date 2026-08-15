@@ -1,4 +1,8 @@
 import {
+  MONEY_COMMAND_SCOPES,
+  MONEY_COMMAND_SCOPE_NAMES,
+} from '../domain-events/money-command-scopes';
+import {
   REBUILDABLE_PROJECTION_MODELS,
   RETENTION_RESOURCES,
   resourcesForClass,
@@ -67,10 +71,34 @@ describe('retention policy', () => {
     );
     expect(policy).toMatchObject({ model: 'IdempotencyKey' });
     expect(policy?.extraPredicate).toContain('"status" = \'COMPLETED\'');
-    expect(policy?.extraPredicate).toContain(
-      '"scope" NOT LIKE \'bill.register-payment%\'',
-    );
     expect(policy?.extraPredicate).toContain('RECONCILED_NO_REEXECUTE');
+
+    // A guarda de dinheiro sai de MONEY_COMMAND_SCOPES, e nao de uma string
+    // escrita aqui: era exatamente uma copia a mao (`bill.register-payment%`)
+    // que envelheceu e deixou de casar com o escopo REAL da rota HTTP.
+    for (const name of MONEY_COMMAND_SCOPE_NAMES) {
+      expect(policy?.extraPredicate).toContain(`"scope" NOT LIKE '%${name}%'`);
+    }
+    expect(MONEY_COMMAND_SCOPE_NAMES).toContain('bill.payment.register');
+  });
+
+  it('protege o escopo PARTICIONADO que o kernel realmente grava', () => {
+    const policy = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'idempotency-expired',
+    );
+    // O kernel prefixa `branch:<filial>:` antes de persistir. O padrao antigo
+    // (`'bill.register-payment%'`) ancorava no INICIO da string, entao protegia
+    // ZERO linha do caminho vivo; o novo (`'%...%'`) tolera a particao.
+    // Semantica do LIKE em texto puro, sem inventar um motor: `'x%'` e
+    // startsWith, `'%x%'` e includes. A prova contra o Postgres de verdade esta
+    // em bills/waiter-payment-command.integration.spec.ts.
+    const written =
+      'branch:11111111-2222-3333-4444-555555555555:bill.payment.register';
+    expect(written.startsWith('bill.register-payment')).toBe(false);
+    expect(written.includes(MONEY_COMMAND_SCOPES.registerPayment)).toBe(true);
+    expect(policy?.extraPredicate).toContain(
+      '"scope" NOT LIKE \'%bill.payment.register%\'',
+    );
   });
 
   it('purges somente tentativas Kafka ja confirmadas em quarentena', () => {

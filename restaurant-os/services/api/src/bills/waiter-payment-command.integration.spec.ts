@@ -11,6 +11,8 @@ import type { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import type { CashWalletService } from '../cash-registers/cash-wallet.service';
 import { PrismaService } from '../database/prisma.service';
+import { RETENTION_CLI_SYSTEM_SCOPE } from '../data-retention/retention.cli';
+import { RETENTION_RESOURCES } from '../data-retention/retention-policy';
 import { NOOP_DOMAIN_EVENTS } from '../domain-events/domain-events.service';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import type { StockService } from '../inventory/stock.service';
@@ -218,7 +220,143 @@ describe('waiter payment through the real HTTP command boundary', () => {
       ).resolves.toBe(1);
     },
   );
+
+  /**
+   * A politica de retencao carrega uma guarda de DINHEIRO: um journal de
+   * pagamento nunca pode ser elegivel para purge. Ela estava escrita a mao com
+   * o nome DEFASADO (`bill.register-payment%`) — o mesmo que causou o 409 — e
+   * por isso nao casava com nada que a rota real grava. Aqui a linha e a que o
+   * controller escreveu, e o predicado e o do catalogo, sem copia.
+   */
+  ti(
+    'a retencao nunca elege o journal de dinheiro escrito pela rota real',
+    async () => {
+      const fixture = await seedRequestedBill(prismaControl, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
+      const key = `waiter-retencao-${randomUUID()}`;
+
+      await controller.registerPayment(
+        user,
+        fixture.billId,
+        { method: PaymentMethod.CASH, amountCents: BILL_TOTAL_CENTS },
+        key,
+      );
+
+      const [journal] = await prismaControl.idempotencyKey.findMany({
+        where: { tenantId, key },
+        select: { id: true, scope: true },
+      });
+      expect(journal.scope).toBe(
+        `branch:${fixture.branchId}:bill.payment.register`,
+      );
+
+      // Um comando NAO financeiro serve de controle. Sem ele, um predicado que
+      // simplesmente nao elege nada passaria neste teste.
+      const controlId = randomUUID();
+      await prismaControl.idempotencyKey.create({
+        data: {
+          id: controlId,
+          tenantId,
+          branchId: fixture.branchId,
+          scope: `branch:${fixture.branchId}:order.create`,
+          key: `controle-${randomUUID()}`,
+          status: IdempotencyKeyStatus.COMPLETED,
+          expiresAt: LONG_EXPIRED_AT,
+        },
+      });
+
+      // Em producao o journal de dinheiro nasce com expiracao em 9999, e so por
+      // isso o nome defasado nunca apagou receipt: o corte por data protegia a
+      // linha ANTES do filtro por escopo. Vencer a data aqui e o que torna a
+      // guarda de NOME observavel — e a torna o que ela deve ser: a defesa que
+      // sobrevive a alguem dar TTL real aos comandos.
+      await prismaControl.idempotencyKey.update({
+        where: { id: journal.id },
+        data: { expiresAt: LONG_EXPIRED_AT },
+      });
+
+      const eligible = await eligibleForPurge(
+        harness,
+        prismaControl,
+        tenantId,
+        fixture.branchId,
+        currentRetentionPredicate(),
+      );
+      expect(eligible).toContain(controlId);
+      expect(eligible).not.toContain(journal.id);
+
+      // Evidencia do defeito, nao decoracao: o predicado antigo elegia para
+      // apagamento ESTA MESMA linha de pagamento.
+      const staleEligible = await eligibleForPurge(
+        harness,
+        prismaControl,
+        tenantId,
+        fixture.branchId,
+        STALE_RETENTION_PREDICATE,
+      );
+      expect(staleEligible).toContain(journal.id);
+    },
+  );
 });
+
+/** Bem antes de qualquer corte de retencao plausivel. */
+const LONG_EXPIRED_AT = new Date('2020-01-01T00:00:00.000Z');
+const RETENTION_CUTOFF = new Date('2026-08-15T00:00:00.000Z');
+
+/**
+ * O predicado que vigorou ate 15/08/2026, preservado APENAS como evidencia de
+ * que o nome defasado abria a porta. Nao copie isto para producao.
+ */
+const STALE_RETENTION_PREDICATE =
+  '"status" = \'COMPLETED\' AND "scope" NOT LIKE \'bill.register-payment%\'' +
+  ' AND ("response"->>\'_idempotencyOutcome\' IS NULL' +
+  " OR \"response\"->>'_idempotencyOutcome' <> 'RECONCILED_NO_REEXECUTE')";
+
+function currentRetentionPredicate(): string {
+  const policy = RETENTION_RESOURCES.find(
+    ({ key }) => key === 'idempotency-expired',
+  );
+  if (!policy?.extraPredicate) {
+    throw new Error(
+      'politica idempotency-expired sumiu do catalogo de retencao',
+    );
+  }
+  return policy.extraPredicate;
+}
+
+/**
+ * Mesma forma que `RetentionService` monta a consulta de candidatos: alias `t`,
+ * escopo de tenant/filial, corte por `expiresAt` e o `extraPredicate` colado.
+ *
+ * Roda em SystemScope pelo mesmo motivo que a retencao real: o predicado tem
+ * `OR`, e o classificador de SQL cru do tenant guard e fail-closed com `OR`.
+ * A retencao e administrativa e entra por `RETENTION_CLI_SYSTEM_SCOPE`.
+ */
+async function eligibleForPurge(
+  harness: TenantIntegrationHarness,
+  prisma: PrismaService,
+  tenantId: string,
+  branchId: string,
+  extraPredicate: string,
+): Promise<string[]> {
+  const rows = await harness.tenantContext.runWithSystemScope(
+    // O MESMO escopo allowlisted que o CLI de retencao usa em producao.
+    RETENTION_CLI_SYSTEM_SCOPE,
+    () =>
+      prisma.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT t."id"::text AS "id"
+       FROM "IdempotencyKey" t
+      WHERE t."tenantId" = $1
+        AND t."branchId" = $2
+        AND t."expiresAt" < $3
+        AND (${extraPredicate})`,
+        tenantId,
+        branchId,
+        RETENTION_CUTOFF,
+      ),
+  );
+  return rows.map((row) => row.id);
+}
 
 async function seedRequestedBill(prisma: PrismaService, tenantId: string) {
   const branchId = randomUUID();

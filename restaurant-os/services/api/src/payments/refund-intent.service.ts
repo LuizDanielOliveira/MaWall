@@ -18,6 +18,7 @@ import { BillsService } from '../bills/bills.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { lockBillForUpdate } from '../database/transaction-locks';
+import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
 import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
 import { opaqueOperationalRef } from '../observability/safe-log';
 import { PagSeguroClient } from './pagseguro.client';
@@ -593,7 +594,11 @@ export class RefundIntentService {
       where: {
         tenantId: intent.tenantId,
         branchId: intent.branchId,
-        scope: 'bill.register-payment',
+        // Escopo CRU: a liquidacao da cobranca entra pelo caminho legado
+        // (`IdempotencyService.run`), que nao particiona por filial. Ler daqui
+        // impede que a releitura envelheca em silencio como envelheceu no
+        // caminho HTTP (409 em todo pagamento ate 15/08/2026).
+        scope: MONEY_COMMAND_SCOPES.legacyRegisterPayment,
         key: `payment-charge:${chargeId}`,
       },
       select: { id: true },

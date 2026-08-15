@@ -47,6 +47,7 @@ import {
 } from '../domain-events/domain-events.service';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { requireIdempotencyKey } from '../domain-events/idempotency-key';
+import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
 import { assertBillTotalCoversPaid } from './bill-financial-floor';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto, BillSortMode } from './dto/bill-query.dto';
@@ -66,7 +67,7 @@ const PERMANENT_PAYMENT_IDEMPOTENCY_EXPIRY = new Date(
  * recebe o escopo verdadeiro pelo contexto do comando — nunca por esta
  * constante.
  */
-const LEGACY_PAYMENT_COMMAND_SCOPE = 'bill.register-payment';
+const LEGACY_PAYMENT_COMMAND_SCOPE = MONEY_COMMAND_SCOPES.legacyRegisterPayment;
 
 /**
  * Identidade da linha de journal que o registro de pagamento esta executando.

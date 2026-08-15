@@ -12,23 +12,33 @@
  *  1. `legacyVarRefs` e `tsxHexLiterals` por área nunca podem exceder a baseline.
  *  2. Área nova (fora da baseline) nasce obrigatoriamente com zero legado.
  *  3. O substrato legado (styles.css, theme-*.css, design-system.css,
- *     design-100.css) não pode crescer em bytes (tolerância de 1 KiB).
+ *     design-100.css) não pode crescer em bytes NORMALIZADOS em LF
+ *     (tolerância de 1 KiB) — veja `normalizedByteLength`.
  *  4. --update-baseline só aceita PIORA explícita com --allow-regression.
  */
 
-import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
+import {
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+  existsSync,
+} from "node:fs";
+import { Buffer } from "node:buffer";
 import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import process from "node:process";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const WEB_SRC = join(ROOT, "apps", "web", "src");
-const BASELINE_PATH = join(ROOT, "scripts", "baselines", "token-adoption.json");
+export const WEB_SRC = join(ROOT, "apps", "web", "src");
+export const BASELINE_PATH = join(ROOT, "scripts", "baselines", "token-adoption.json");
 
 const UPDATE_BASELINE = process.argv.includes("--update-baseline");
 const ALLOW_REGRESSION = process.argv.includes("--allow-regression");
 
 /** Substrato legado: gate por bytes, excluído da contagem de refs por área. */
-const SUBSTRATE_FILES = [
+export const SUBSTRATE_FILES = [
   "styles.css",
   "theme-command.css",
   "theme-ember.css",
@@ -59,6 +69,27 @@ const HEX_LITERAL_EXCLUDE = new Set([
 ]);
 
 const BYTE_TOLERANCE = 1024;
+
+/**
+ * Tamanho do arquivo em bytes com o fim de linha normalizado para LF.
+ *
+ * POR QUE ISTO EXISTE — não "otimize" de volta para `statSync().size`:
+ * o repositório é clonado no Windows com `core.autocrlf=true`, então o MESMO
+ * conteúdo ocupa um byte a mais por linha na worktree do que no objeto do git,
+ * do que no checkout do Linux (CI) e do que dentro do container do gate. Só no
+ * substrato legado isso vale ~17,4 KB — mais de 17× a tolerância de 1 KiB —
+ * então `statSync().size` faz a catraca decidir por FIM DE LINHA em vez de por
+ * CSS. Pior: a worktree fica com EOL MISTO (arquivo reescrito por editor vira
+ * LF, arquivo restaurado pelo git vira CRLF), então a penalidade fantasma varia
+ * sozinha, sem uma linha de CSS mudar. Em 15/08/2026 o substrato tinha
+ * ENCOLHIDO 15 KB e o gate reportou crescimento por causa disso.
+ *
+ * Contando o texto normalizado, a mesma árvore mede igual em Windows, Linux,
+ * worktree recém-criada e container — e a baseline volta a significar CSS.
+ */
+export function normalizedByteLength(file) {
+  return Buffer.byteLength(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8");
+}
 
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir)) {
@@ -122,10 +153,11 @@ function main() {
   const substrateSet = new Set(SUBSTRATE_FILES);
   const excludeSet = new Set([...SUBSTRATE_FILES, ...SCAN_EXCLUDE]);
 
+  // Bytes normalizados em LF: a catraca mede CSS, nunca fim de linha.
   let substrateBytes = 0;
   for (const rel of SUBSTRATE_FILES) {
     const file = join(WEB_SRC, rel);
-    if (existsSync(file)) substrateBytes += statSync(file).size;
+    if (existsSync(file)) substrateBytes += normalizedByteLength(file);
   }
 
   /** @type {Map<string, {v2VarRefs:number, legacyVarRefs:number, tsxHexLiterals:number, cssHexLiterals:number, legacyNames:Map<string,number>}>} */
@@ -218,6 +250,9 @@ function main() {
   // ---------- Baseline / catraca ----------
   const current = {
     generatedBy: "scripts/check-token-adoption.mjs",
+    // Unidade declarada para que ninguém compare esta baseline com bytes crus
+    // de disco (CRLF no Windows) — veja `normalizedByteLength`.
+    substrateBytesUnit: "lf-normalized",
     substrateBytes,
     areas: Object.fromEntries(
       report.map((r) => [r.area, { legacyVarRefs: r.legacyVarRefs, tsxHexLiterals: r.tsxHexLiterals }]),
@@ -236,7 +271,7 @@ function main() {
 
   if (substrateBytes > (baseline.substrateBytes ?? 0) + BYTE_TOLERANCE) {
     failures.push(
-      `substrato legado cresceu: ${substrateBytes} bytes > baseline ${baseline.substrateBytes} (+${BYTE_TOLERANCE} tolerância). O CSS legado só pode encolher — novo estilo pertence ao V2.`,
+      `substrato legado cresceu: ${substrateBytes} bytes (normalizados em LF) > baseline ${baseline.substrateBytes} (+${BYTE_TOLERANCE} tolerância). O CSS legado só pode encolher — novo estilo pertence ao V2.`,
     );
   } else if (substrateBytes < (baseline.substrateBytes ?? 0)) {
     improvements.push(`substrato: ${baseline.substrateBytes} → ${substrateBytes} bytes`);
@@ -289,4 +324,8 @@ function main() {
   console.log("\n[token-adoption] OK — nenhuma regressão de adoção V2.");
 }
 
-main();
+// Executa só como CLI. Importado (pelo contrato em scripts/tests) o módulo
+// expõe a medição sem rodar o gate nem reescrever a baseline.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  main();
+}

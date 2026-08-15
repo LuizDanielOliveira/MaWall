@@ -19,6 +19,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { runCriticalBranchCommand } from '../domain-events/critical-command';
 import { IdempotencyService } from '../domain-events/idempotency.service';
+import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { isCourtesyPayment } from './bill-payment-authority';
@@ -34,8 +35,8 @@ import { BillsService } from './bills.service';
 import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
 
 const PAYMENT_IDEMPOTENCY = {
-  register: { scope: 'bill.payment.register' },
-  reverse: { scope: 'bill.payment.reverse' },
+  register: { scope: MONEY_COMMAND_SCOPES.registerPayment },
+  reverse: { scope: MONEY_COMMAND_SCOPES.reversePayment },
 } as const;
 
 @RequireTransactionalMutations('bill')
