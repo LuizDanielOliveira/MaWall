@@ -7,9 +7,9 @@
     "shaBinding": "operator-supplied-full-sha"
   },
   "schema": {
-    "migrationHead": "20260813020000_ai01_ai02_private_chat",
-    "schemaFingerprint": "sha256:a79bd382ec08ed3b",
-    "migrationCount": 195
+    "migrationHead": "20260815060000_backfill_default_floor_objects",
+    "schemaFingerprint": "sha256:418d1bb62104f167",
+    "migrationCount": 196
   },
   "betaProfile": {
     "PUBLIC_STOREFRONT": "true",
