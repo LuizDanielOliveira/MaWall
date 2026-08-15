@@ -3,7 +3,18 @@ const ACTIVATION_BY_ENVIRONMENT = Object.freeze({
   staging: "staging:enabled:v1",
 });
 
+// As unicas fontes externas que o ingest aceita — e portanto as unicas que um
+// dead-man pode cobrar. Cobrar so faz sentido para fonte que existe: ver
+// `deadman.mjs`.
+export const DEADMAN_SOURCES = Object.freeze([
+  "synthetic-monitor",
+  "alertmanager",
+]);
+
 const SAFE_PREFIX = /^mawall-(production|staging)\/daily\/$/u;
+// Um unico segmento em minusculas, comecando com barra e sem barra final:
+// `/api` passa, `/api/` ou `/api/../admin` nao.
+const SAFE_PATH_PREFIX = /^\/[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 // O prefixo `/api` e OPCIONAL porque a API real o aplica globalmente: em
 // producao a vitrine responde em `/api/public/v1/s/<slug>/status`. Sem tolerar
 // o prefixo, NENHUMA url valida de producao passava e o Worker morria em
@@ -45,6 +56,12 @@ export function readWatchdogConfig(environment) {
     environment.API_BASE_URL,
     "API_BASE_URL_INVALID",
   );
+  // A API real aplica um prefixo global (`app.setGlobalPrefix('api')`), entao em
+  // producao a saude mora em `/api/health/*`. Sem o prefixo, as QUATRO sondas de
+  // API batiam em 404 e reportavam "sistema fora do ar" com o sistema de pe —
+  // mesmo defeito que `MENU_STATUS_URL` teve. Prefixo vazio continua valido para
+  // instalacoes que servem na raiz.
+  const apiPathPrefix = readApiPathPrefix(environment);
   const adminOrigin = httpsOrigin(
     environment.ADMIN_BASE_URL,
     "ADMIN_BASE_URL_INVALID",
@@ -89,6 +106,7 @@ export function readWatchdogConfig(environment) {
     "WATCHDOG_INGEST_TOKEN_REQUIRED",
   );
   const alertChannel = readAlertChannel(environment);
+  const deadmanSources = readDeadmanSources(environment);
   assertKv(environment.WATCHDOG_STATE);
   assertR2(environment.BACKUPS);
 
@@ -96,6 +114,7 @@ export function readWatchdogConfig(environment) {
     enabled: true,
     environment: deploymentEnvironment,
     apiOrigin,
+    apiPathPrefix,
     adminOrigin,
     menuOrigin,
     siteOrigin,
@@ -105,6 +124,7 @@ export function readWatchdogConfig(environment) {
     apiObservabilityToken,
     ingestToken,
     alertChannel,
+    deadmanSources,
     backupPrefix,
     backupMaxAgeMs: 30 * 60 * 60 * 1_000,
     requestTimeoutMs: 4_000,
@@ -113,7 +133,39 @@ export function readWatchdogConfig(environment) {
   });
 }
 
-function readAlertChannel(environment) {
+function readApiPathPrefix(environment) {
+  const raw = optionalString(environment.API_PATH_PREFIX);
+  if (!raw || raw === "/") return "";
+  if (!SAFE_PATH_PREFIX.test(raw)) {
+    throw new WatchdogConfigError("API_PATH_PREFIX_INVALID");
+  }
+  return raw;
+}
+
+/**
+ * Fontes que o dono DECLARA como obrigatorias desde o primeiro dia. Vazio por
+ * padrao: o dead-man de uma fonte nao declarada so passa a valer depois que
+ * essa fonte bate ponto pela primeira vez. Declarar aqui e o jeito de dizer
+ * "ja instalei, quero ser avisado se calar".
+ */
+function readDeadmanSources(environment) {
+  const raw = optionalString(environment.WATCHDOG_DEADMAN_SOURCES);
+  if (!raw) return Object.freeze([]);
+  const declared = raw
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (
+    declared.length === 0 ||
+    new Set(declared).size !== declared.length ||
+    declared.some((source) => !DEADMAN_SOURCES.includes(source))
+  ) {
+    throw new WatchdogConfigError("WATCHDOG_DEADMAN_SOURCES_INVALID");
+  }
+  return Object.freeze(declared);
+}
+
+export function readAlertChannel(environment) {
   const discord = optionalString(environment.DISCORD_WEBHOOK_URL);
   const telegramToken = optionalString(environment.TELEGRAM_BOT_TOKEN);
   const telegramChatId = optionalString(environment.TELEGRAM_CHAT_ID);

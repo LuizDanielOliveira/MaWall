@@ -243,21 +243,17 @@ test("ordinary outage alerts on the second failure, deduplicates, then recovers"
     force: true,
   });
   assert.equal(deliveries.length, 1);
-  const alert = JSON.parse(deliveries[0].content);
-  assert.deepEqual(Object.keys(alert), [
-    "severity",
-    "environment",
-    "check",
-    "observedAt",
-    "releaseSha",
-    "code",
-    "firstFailureAt",
-    "consecutiveFailures",
-    "runbook",
-  ]);
-  assert.equal(alert.check, "api-ready");
-  assert.equal(alert.consecutiveFailures, 2);
-  assert.doesNotMatch(deliveries[0].content, /https?:|sandbox|body|slug/iu);
+  const alert = deliveries[0].content;
+  // O dono le a consequencia primeiro; o detalhe tecnico fica na ultima linha.
+  const lines = alert.split("\n");
+  assert.match(lines[0], /URGENTE/u);
+  assert.match(lines[0], /não está conseguindo salvar/u);
+  assert.match(lines[3], /^O que fazer: /u);
+  assert.match(lines.at(-1), /^Detalhe técnico: /u);
+  assert.match(alert, /verificação=api-ready/u);
+  assert.match(alert, /falhas seguidas=2/u);
+  assert.doesNotMatch(alert, /https?:|sandbox|body|slug/iu);
+  assert.ok(alert.length <= 2_000);
 
   probeNow = new Date(NOW.getTime() + 10 * 60 * 1_000);
   await runDueProbes(config, {
@@ -275,7 +271,8 @@ test("ordinary outage alerts on the second failure, deduplicates, then recovers"
     force: true,
   });
   assert.equal(deliveries.length, 2);
-  assert.equal(JSON.parse(deliveries[1].content).code, "RECOVERED");
+  assert.match(deliveries[1].content, /NORMALIZADO/u);
+  assert.match(deliveries[1].content, /erro=RECOVERED/u);
 });
 
 test("manifest leak or missing ciphertext alerts immediately with no raw value", async () => {
@@ -357,28 +354,105 @@ test("financial evidence checksum mismatch is immediate backup corruption", asyn
   assert.equal(deliveries.length, 1);
 });
 
-test("deadman pages after a daily gap for worker and each external source", async () => {
+test("a fonte que nunca foi instalada nunca dispara alarme falso na estreia", async () => {
   const environment = enabledEnvironment();
   const config = readWatchdogConfig(environment);
   const deliveries = [];
-  const fetcher = healthyFetcher({
-    override: async (url, init) => {
-      if (!url.includes("discord.com")) return null;
-      deliveries.push(JSON.parse(init.body));
-      return new Response(null, { status: 204 });
-    },
+  const fetcher = deliveryCollector(deliveries);
+
+  await runDeadmen(config, { now: NOW, fetcher });
+  assert.equal(deliveries.length, 0);
+
+  // 26h depois da ativacao: antes desta correcao o dono recebia DOIS alertas
+  // vermelhos de "coracao parado" de `synthetic-monitor` e `alertmanager`, que
+  // nunca foram instalados. Alarme falso na estreia treina a pessoa a ignorar
+  // o canal — e o canal ignorado esta morto quando o incidente for real.
+  await runDeadmen(config, {
+    now: new Date(NOW.getTime() + 26 * 60 * 60 * 1_000),
+    fetcher,
   });
+  assert.deepEqual(alertedChecks(deliveries), ["deadman-watchdog"]);
+
+  // E continua calado indefinidamente, nao apenas no primeiro dia.
+  await runDeadmen(config, {
+    now: new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1_000),
+    fetcher,
+  });
+  assert.equal(
+    alertedChecks(deliveries).includes("deadman-synthetic-monitor"),
+    false,
+  );
+});
+
+test("a fonte que ja bateu ponto e depois calou continua cobrada", async () => {
+  const environment = enabledEnvironment();
+  const config = readWatchdogConfig(environment);
+  const deliveries = [];
+  const fetcher = deliveryCollector(deliveries);
+
+  // Bateu ponto uma vez: a partir daqui o silencio dela e defeito, nao ausencia.
+  environment.WATCHDOG_STATE.values.set(
+    "heartbeat:production:synthetic-monitor",
+    JSON.stringify({
+      version: 1,
+      source: "synthetic-monitor",
+      receivedAt: NOW.toISOString(),
+      observedAt: NOW.toISOString(),
+      status: "healthy",
+      releaseSha: null,
+      code: null,
+      stage: null,
+    }),
+  );
+
   await runDeadmen(config, { now: NOW, fetcher });
   assert.equal(deliveries.length, 0);
   await runDeadmen(config, {
     now: new Date(NOW.getTime() + 26 * 60 * 60 * 1_000),
     fetcher,
   });
-  assert.deepEqual(
-    deliveries.map(({ content }) => JSON.parse(content).check).sort(),
-    ["deadman-alertmanager", "deadman-synthetic-monitor", "deadman-watchdog"],
-  );
+  assert.deepEqual(alertedChecks(deliveries), [
+    "deadman-synthetic-monitor",
+    "deadman-watchdog",
+  ]);
 });
+
+test("a fonte declarada e cobrada mesmo sem nunca ter batido ponto", async () => {
+  const environment = enabledEnvironment({
+    WATCHDOG_DEADMAN_SOURCES: "alertmanager",
+  });
+  const config = readWatchdogConfig(environment);
+  assert.deepEqual(config.deadmanSources, ["alertmanager"]);
+  const deliveries = [];
+  const fetcher = deliveryCollector(deliveries);
+
+  await runDeadmen(config, { now: NOW, fetcher });
+  assert.equal(deliveries.length, 0);
+  await runDeadmen(config, {
+    now: new Date(NOW.getTime() + 26 * 60 * 60 * 1_000),
+    fetcher,
+  });
+  assert.deepEqual(alertedChecks(deliveries), [
+    "deadman-alertmanager",
+    "deadman-watchdog",
+  ]);
+});
+
+function deliveryCollector(deliveries) {
+  return healthyFetcher({
+    override: async (url, init) => {
+      if (!url.includes("discord.com")) return null;
+      deliveries.push(JSON.parse(init.body));
+      return new Response(null, { status: 204 });
+    },
+  });
+}
+
+function alertedChecks(deliveries) {
+  return deliveries
+    .map(({ content }) => /verificação=([a-z0-9-]+)/u.exec(content)?.[1])
+    .sort();
+}
 
 test("receiver outage during deadman never prevents the health probes", async () => {
   const environment = enabledEnvironment();

@@ -109,7 +109,8 @@ test("failed synthetic heartbeat alerts immediately, stores only enum stage, ded
   );
   assert.equal(recovery.status, 202);
   assert.equal(deliveries.length, 2);
-  assert.equal(JSON.parse(deliveries[1].content).code, "RECOVERED");
+  assert.match(deliveries[1].content, /NORMALIZADO/u);
+  assert.match(deliveries[1].content, /erro=RECOVERED/u);
 });
 
 test("Alertmanager receiver discards annotations and unknown labels before forwarding", async () => {
@@ -175,7 +176,8 @@ test("Alertmanager maps the repository severity labels to the watchdog contract"
   );
 
   assert.equal(result.status, 202);
-  assert.equal(JSON.parse(deliveries[0].content).severity, "SEV1");
+  assert.match(deliveries[0].content, /gravidade=SEV1/u);
+  assert.match(deliveries[0].content, /URGENTE/u);
 });
 
 test("Alertmanager accepts only the versioned logical receiver allowlist", async () => {
@@ -302,20 +304,20 @@ test("Alertmanager rejects sensitive label keys and records receiver delivery fa
     },
   );
   assert.equal(networkResponse.status, 502);
-  assert.deepEqual(
-    JSON.parse(
-      networkEnvironment.WATCHDOG_STATE.values.get(
-        "delivery:production:latest",
-      ),
-    ),
-    {
-      version: 1,
-      observedAt: NOW.toISOString(),
-      status: "failed",
-      channel: "discord",
-      code: "RECEIVER_NETWORK_ERROR",
-    },
+  const persisted = networkEnvironment.WATCHDOG_STATE.values.get(
+    "delivery:production:latest",
   );
+  assert.deepEqual(JSON.parse(persisted), {
+    version: 1,
+    observedAt: NOW.toISOString(),
+    status: "failed",
+    channel: "discord",
+    // `detail` e limitado ao NOME do erro. O texto da mensagem continua sem
+    // poder virar estado: e a unica parte que pode carregar a URL do webhook.
+    detail: "name=Error",
+    code: "RECEIVER_NETWORK_ERROR",
+  });
+  assert.doesNotMatch(persisted, /must not escape/u);
 });
 
 function heartbeat(overrides = {}) {

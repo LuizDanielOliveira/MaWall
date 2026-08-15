@@ -1,4 +1,4 @@
-import { recordObservation } from "./alerts.mjs";
+import { REDIRECT_MODE, recordObservation, sanitizeDetail } from "./alerts.mjs";
 import {
   CheckError,
   parseJsonBytes,
@@ -14,6 +14,7 @@ import {
 
 const MINUTE = 60 * 1_000;
 const HOUR = 60 * MINUTE;
+const DUE_TOLERANCE_MS = 30 * 1_000;
 
 export const PROBES = Object.freeze([
   httpProbe("api-live", 5 * MINUTE, "/health/live", validateApiLive),
@@ -220,7 +221,7 @@ function httpProbe(check, intervalMs, path, validator, authorized = false) {
     intervalMs,
     code: `${check.replaceAll("-", "_").toUpperCase()}_UNAVAILABLE`,
     async run(config, context) {
-      const body = await fetchJson(`${config.apiOrigin}${path}`, {
+      const body = await fetchJson(`${config.apiOrigin}${config.apiPathPrefix}${path}`, {
         fetcher: context.fetcher,
         timeoutMs: config.requestTimeoutMs,
         authorization: authorized ? config.apiObservabilityToken : undefined,
@@ -256,12 +257,21 @@ async function fetchJson(
     response = await fetcher(url, {
       method: "GET",
       headers,
-      redirect: "error",
+      redirect: REDIRECT_MODE,
       signal: AbortSignal.timeout(timeoutMs),
     });
-  } catch {
-    throw new CheckError("HTTP_UNAVAILABLE");
+  } catch (error) {
+    throw unavailable(error);
   }
+  // Com `manual` o 3xx volta como resposta em vez de excecao. Um redirect numa
+  // rota de saude e regressao de roteamento, nao saude: continua fail-closed,
+  // agora com nome proprio em vez de virar "indisponivel" generico.
+  if (isRedirect(response.status)) throw new CheckError("HTTP_REDIRECTED");
+  // 404 numa rota de saude nunca significa "o servico caiu": significa que o
+  // vigia esta perguntando no endereco errado. Separar os dois evita gritar
+  // "o sistema saiu do ar" para o dono quando o restaurante esta funcionando e
+  // quem esta errado e a configuracao do proprio vigia.
+  if (response.status === 404) throw new CheckError("HTTP_ROUTE_NOT_FOUND");
   if (!response.ok) throw new CheckError("HTTP_UNAVAILABLE");
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > 64 * 1_024) {
@@ -279,12 +289,13 @@ async function fetchHtml(url, { fetcher, timeoutMs }) {
     response = await fetcher(url, {
       method: "GET",
       headers: { Accept: "text/html" },
-      redirect: "error",
+      redirect: REDIRECT_MODE,
       signal: AbortSignal.timeout(timeoutMs),
     });
-  } catch {
-    throw new CheckError("HTTP_UNAVAILABLE");
+  } catch (error) {
+    throw unavailable(error);
   }
+  if (isRedirect(response.status)) throw new CheckError("HTTP_REDIRECTED");
   // Exatamente 200: um 204/206 ou redirect no documento principal do site
   // institucional e regressao de publicacao, nao pagina viva.
   if (response.status !== 200) throw new CheckError("HTTP_UNAVAILABLE");
@@ -299,13 +310,41 @@ async function fetchHtml(url, { fetcher, timeoutMs }) {
   return new TextDecoder().decode(bytes);
 }
 
+function isRedirect(status) {
+  return status >= 300 && status < 400;
+}
+
+/**
+ * O codigo que chega ao dono continua sendo `HTTP_UNAVAILABLE` — para ele a
+ * consequencia e a mesma. O motivo tecnico, que o `catch` engolia inteiro, vai
+ * para o log do Worker: foi um `TypeError` do runtime engolido assim que fez
+ * TODAS as sondas mentirem que os servicos estavam fora.
+ */
+function unavailable(error) {
+  const timedOut =
+    error?.name === "TimeoutError" || error?.name === "AbortError";
+  console.error(
+    `WATCHDOG_PROBE_FETCH_FAILED name=${error?.name ?? "Error"} detail=${sanitizeDetail(error?.message)}`,
+  );
+  return new CheckError(timedOut ? "HTTP_TIMEOUT" : "HTTP_UNAVAILABLE");
+}
+
 async function isDue(config, probe, now) {
   const previous = await config.state.get(
     scheduleKey(config.environment, probe.check),
   );
   if (typeof previous !== "string") return true;
   const last = Date.parse(previous);
-  return !Number.isFinite(last) || now.getTime() - last >= probe.intervalMs;
+  // Tolerancia obrigatoria: o Cron dispara a cada 5 minutos com alguns
+  // milissegundos de jitter, entao uma comparacao exata contra 5 minutos
+  // reprovava metade das execucoes por diferenca de 1 ms e as sondas de 5
+  // minutos rodavam, na pratica, a cada 10 — dobrando o tempo ate o dono ser
+  // avisado. Medido em producao: schedule 21:50:44.533 contra tick
+  // 21:55:44.532.
+  return (
+    !Number.isFinite(last) ||
+    now.getTime() - last >= probe.intervalMs - DUE_TOLERANCE_MS
+  );
 }
 
 function scheduleKey(environment, check) {

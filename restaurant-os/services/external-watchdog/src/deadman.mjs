@@ -1,7 +1,7 @@
 import { recordObservation, writeState } from "./alerts.mjs";
+import { DEADMAN_SOURCES } from "./config.mjs";
 
 const DEADMAN_AFTER_MS = 25 * 60 * 60 * 1_000;
-const SOURCES = Object.freeze(["synthetic-monitor", "alertmanager"]);
 
 export async function runDeadmen(
   config,
@@ -35,17 +35,32 @@ export async function runDeadmen(
     stage: null,
   });
 
-  for (const source of SOURCES) {
+  for (const source of DEADMAN_SOURCES) {
     const heartbeat = await config.state.get(
       `heartbeat:${config.environment}:${source}`,
       "json",
     );
+    // FAIL-SAFE, e so aqui: uma fonte que NUNCA existiu nao pode gritar. Antes,
+    // `synthetic-monitor` e `alertmanager` eram cobrados por decreto, e como
+    // nenhum dos dois esta no ar, ~25h depois da ativacao o dono receberia dois
+    // alertas vermelhos de "coracao parado" de coisas que nunca foram
+    // instaladas. Alarme falso na estreia ensina a pessoa a ignorar o canal — e
+    // um canal ignorado ja esta morto quando vier o incidente de verdade. So
+    // vigia quem ja bateu ponto ao menos uma vez (o KV guarda o batimento) ou
+    // quem o dono declarou explicitamente em `WATCHDOG_DEADMAN_SOURCES`.
+    if (!everReported(heartbeat) && !config.deadmanSources.includes(source)) {
+      continue;
+    }
     await observeDeadman(config, source, heartbeat, {
       now,
       fetcher,
       allowMissingUntil: installedAt + DEADMAN_AFTER_MS,
     });
   }
+}
+
+function everReported(heartbeat) {
+  return Number.isFinite(Date.parse(heartbeat?.receivedAt ?? ""));
 }
 
 async function observeDeadman(

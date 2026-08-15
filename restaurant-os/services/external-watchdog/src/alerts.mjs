@@ -1,5 +1,18 @@
+import { renderAlertMessage } from "./message.mjs";
+
 const STATE_VERSION = 1;
 const SAFE_CODE = /^[A-Z][A-Z0-9_]{0,63}$/u;
+const SAFE_ERROR_NAME = /^[A-Za-z][A-Za-z0-9]{0,31}$/u;
+// `redirect: "error"` NAO EXISTE no runtime de Workers. O workerd rejeita a
+// opcao com TypeError ANTES de abrir conexao ("Invalid redirect value, must be
+// one of follow or manual"), e como TODO fetch deste Worker usava esse modo,
+// nenhuma sonda e nenhum alerta jamais saiu da maquina: as sondas registravam
+// HTTP_UNAVAILABLE (outage falso de servicos que estavam de pe) e a entrega
+// registrava RECEIVER_NETWORK_ERROR (o Discord do dono mudo desde a ativacao).
+// Em Node/undici a opcao e valida, por isso a suite ficava verde. "manual" e o
+// modo suportado; quem chama trata 3xx como falha explicita, entao o
+// fail-closed contra seguir redirecionamento continua de pe.
+export const REDIRECT_MODE = "manual";
 const SAFE_CHECK = /^[a-z][a-z0-9-]{0,63}$/u;
 const SHA_40 = /^[a-f0-9]{40}$/u;
 const SAFE_DEPLOYMENT_ID = /^[A-Za-z0-9._:-]{1,80}$/u;
@@ -102,60 +115,129 @@ export async function recordObservation(
 }
 
 export async function deliverAlert(config, alert, { fetcher = fetch } = {}) {
-  const serialized = `${JSON.stringify(alert)}\n`;
-  let response;
-  let channel;
-  try {
-    if (config.alertChannel.kind === "discord") {
-      channel = "discord";
-      response = await fetcher(config.alertChannel.url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: serialized.trim() }),
-        redirect: "error",
-        signal: AbortSignal.timeout(config.requestTimeoutMs),
-      });
-    } else {
-      channel = "telegram";
-      response = await fetcher(
-        `https://api.telegram.org/bot${config.alertChannel.token}/sendMessage`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            chat_id: config.alertChannel.chatId,
-            text: serialized.trim(),
-            disable_web_page_preview: true,
-          }),
-          redirect: "error",
-          signal: AbortSignal.timeout(config.requestTimeoutMs),
-        },
-      );
-    }
-  } catch {
-    await writeDelivery(config, alert, channel ?? "unknown", {
-      status: "failed",
-      code: "RECEIVER_NETWORK_ERROR",
-    });
-    throw new Error("RECEIVER_DELIVERY_FAILED");
-  }
-
-  await writeDelivery(config, alert, channel, {
-    status: response.ok ? "delivered" : "failed",
-    code: response.ok ? "DELIVERED" : "RECEIVER_HTTP_ERROR",
-  });
-  if (!response.ok) {
+  const outcome = await sendToChannel(
+    config.alertChannel,
+    renderAlertMessage(alert),
+    { fetcher, timeoutMs: config.requestTimeoutMs },
+  );
+  await writeDelivery(config, alert.observedAt, outcome);
+  if (!outcome.delivered) {
+    // O Worker roda com observabilidade ligada: registrar aqui e a diferenca
+    // entre "o vigia esta quieto porque esta tudo bem" e "o vigia esta quieto
+    // porque nao consegue falar". O texto cru do erro fica SO no log, nunca em
+    // KV: e a unica coisa nesta funcao que pode carregar uma URL com token.
+    console.error(
+      `WATCHDOG_DELIVERY_FAILED channel=${outcome.channel} code=${outcome.code} ${outcome.detail} reason=${outcome.reason}`,
+    );
     throw new Error("RECEIVER_DELIVERY_FAILED");
   }
 }
 
-async function writeDelivery(config, alert, channel, result) {
+/**
+ * Envia um texto ja pronto para o canal do dono e DESCREVE a falha em vez de
+ * agrupar tudo em "erro de rede". Toda falha volta classificada: quem le
+ * `delivery:<ambiente>:latest` precisa saber se o receiver recusou, demorou,
+ * redirecionou, ou se o proprio runtime rejeitou a requisicao.
+ *
+ * Dois campos, de proposito: `detail` e limitado (nome do erro ou status HTTP)
+ * porque vai para KV; `reason` e o texto do erro, so para log. Mensagem de erro
+ * e texto arbitrario do runtime e pode carregar a URL do webhook — que carrega
+ * o token no caminho — entao ela nunca vira estado persistido.
+ */
+export async function sendToChannel(
+  channel,
+  text,
+  { fetcher = fetch, timeoutMs = 4_000 } = {},
+) {
+  const kind = channel?.kind === "telegram" ? "telegram" : "discord";
+  let response;
+  try {
+    response =
+      kind === "discord"
+        ? await fetcher(channel.url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content: text }),
+            redirect: REDIRECT_MODE,
+            signal: AbortSignal.timeout(timeoutMs),
+          })
+        : await fetcher(
+            `https://api.telegram.org/bot${channel.token}/sendMessage`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                chat_id: channel.chatId,
+                text,
+                disable_web_page_preview: true,
+              }),
+              redirect: REDIRECT_MODE,
+              signal: AbortSignal.timeout(timeoutMs),
+            },
+          );
+  } catch (error) {
+    return { delivered: false, channel: kind, ...classifyThrow(error) };
+  }
+  const status = Number.isInteger(response.status) ? response.status : 0;
+  if (status >= 300 && status < 400) {
+    return failure(kind, "RECEIVER_REDIRECTED", `status=${status}`);
+  }
+  if (!response.ok) {
+    return failure(kind, "RECEIVER_HTTP_ERROR", `status=${status}`);
+  }
+  return {
+    delivered: true,
+    channel: kind,
+    code: "DELIVERED",
+    detail: null,
+    reason: null,
+  };
+}
+
+function classifyThrow(error) {
+  const name = SAFE_ERROR_NAME.test(error?.name ?? "") ? error.name : "Error";
+  const detail = `name=${name}`;
+  const reason = sanitizeDetail(error?.message);
+  if (name === "TimeoutError" || name === "AbortError") {
+    return { code: "RECEIVER_TIMEOUT", detail, reason };
+  }
+  // O runtime recusar a requisicao (opcao invalida de fetch, por exemplo) nunca
+  // foi "erro de rede" — e foi assim, disfarcado, que o canal do dono ficou
+  // mudo. Um nome proprio para essa familia aponta para o lugar certo.
+  if (name === "TypeError") {
+    return { code: "RECEIVER_REQUEST_REJECTED", detail, reason };
+  }
+  return { code: "RECEIVER_NETWORK_ERROR", detail, reason };
+}
+
+function failure(channel, code, detail) {
+  return { delivered: false, channel, code, detail, reason: detail };
+}
+
+/**
+ * O texto do erro vai para o log do Worker — nunca para o dono e nunca para KV
+ * — e mesmo assim passa por aqui antes: nenhuma URL (a do webhook carrega o
+ * token no caminho), nenhuma sequencia longa que possa ser segredo colado numa
+ * mensagem, nenhum caractere de controle.
+ */
+export function sanitizeDetail(message) {
+  if (typeof message !== "string" || !message.trim()) return "sem detalhe";
+  return message
+    .replaceAll(/[\u0000-\u001f\u007f]/gu, " ")
+    .replaceAll(/[a-z][a-z0-9+.-]*:\/\/\S*/giu, "[url]")
+    .replaceAll(/[A-Za-z0-9._-]{24,}/gu, "[redigido]")
+    .trim()
+    .slice(0, 200);
+}
+
+async function writeDelivery(config, observedAt, outcome) {
   await writeState(config.state, `delivery:${config.environment}:latest`, {
     version: STATE_VERSION,
-    observedAt: alert.observedAt,
-    status: result.status,
-    channel,
-    code: result.code,
+    observedAt,
+    status: outcome.delivered ? "delivered" : "failed",
+    channel: outcome.channel,
+    code: outcome.code,
+    detail: outcome.detail,
   });
 }
 
