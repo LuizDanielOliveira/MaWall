@@ -1901,6 +1901,25 @@ function authenticatedQualityFixtureScript() {
       currency: "BRL",
       locale: "pt-BR",
     },
+    // As telas do garcom LEEM as flags da filial (`useOperationalFlags`):
+    // `allowOverpayment` decide o troco no recebimento e
+    // `blockBillRequestWithPendingProduction` decide a faixa da regra de
+    // producao na mesa. Sem esta entrada o gate respondia 503 num endpoint que
+    // producao sempre serve, e as duas telas passavam a auditoria inteira lendo
+    // o fallback de erro. Os valores espelham `/api/settings/branch` do fixture
+    // administrativo — a MESMA filial, respondida por rotas diferentes.
+    "/api/settings/operational-flags": {
+      allowCourtesy: true,
+      requireCourtesyReason: true,
+      allowDiscounts: true,
+      requireDiscountReason: true,
+      allowPartialPayments: true,
+      allowOverpayment: false,
+      requireOpenCashRegisterForPayments: true,
+      blockBillRequestWithPendingProduction: true,
+      allowNewOrdersAfterBillRequested: false,
+      allowNegativeStock: false,
+    },
     // O provider de flags roda em toda sessao autenticada, inclusive /waiter.
     // Capacidades fechadas: o garcom nao exercita IA/integracoes/delivery.
     "/api/feature-flags/effective": {
@@ -6276,6 +6295,25 @@ async function browserInteractionAudit(pathname) {
         ? candidate
         : null;
     });
+    /*
+      O ESTADO DE CHEGADA DA TELA, fotografado ANTES do clique.
+
+      "não recebeu resposta" cobria dois mundos opostos: "a CTA nunca ficou
+      clicável" e "cliquei e nada saiu". Foi exatamente o que aconteceu quando
+      dois efeitos disputaram o campo de valor e ele nasceu vazio — a CTA fica
+      cinza por `amountCents === null`, e o gate reprovava três vezes sem
+      apontar o campo. Estes três campos nomeiam a causa na própria evidência:
+      o valor com que a tela nasceu, o rótulo da CTA e o motivo visível do
+      bloqueio, se houver.
+    */
+    const arrivalAmount =
+      document.querySelector(".wt-money-input input")?.value ?? null;
+    const ctaLabel =
+      document
+        .querySelector(".wt-actions-fixed .wt-btn-primary")
+        ?.textContent?.trim() ?? null;
+    const blockedReason =
+      document.querySelector(".wt-blocked-reason")?.textContent?.trim() ?? null;
     if (payButton instanceof HTMLElement) payButton.click();
     const paymentResponse = await waitFor(() => {
       const request = globalThis.__waiterQuality?.requests.find(
@@ -6292,12 +6330,29 @@ async function browserInteractionAudit(pathname) {
     const stayedOnCheckout = window.location.pathname === originalPathname;
     result.checks.push({
       name: "waiter-checkout-confirmation",
+      arrivalAmount,
+      ctaLabel,
+      blockedReason,
+      payButtonReady: payButton instanceof HTMLElement,
       paymentStatus: paymentResponse?.status ?? null,
       paymentSucceeded: paymentResponse?.ok === true,
       receiptVisible: receipt instanceof HTMLElement,
       receiptAmount: receiptAmount ?? null,
       stayedOnCheckout,
     });
+    /*
+      A TELA DE RECEBER NASCE PRONTA PARA COBRAR.
+
+      O gate clica na CTA e mais nada — que é o que o garçom faz. Se o campo
+      chega vazio, a CTA nasce cinza e o dinheiro só entra para quem adivinhar
+      tocar num atalho de valor. Afirmar isto separado do clique é o que impede
+      a falha de aparecer três passos à frente da causa.
+    */
+    if (!arrivalAmount || !arrivalAmount.replace(/\D/g, "").includes("132")) {
+      failures.push(
+        `waiter checkout arrives without the amount to charge (field: ${JSON.stringify(arrivalAmount)})`,
+      );
+    }
     if (!(payButton instanceof HTMLElement) || !paymentResponse) {
       failures.push(
         "waiter checkout payment interaction did not receive a response",

@@ -664,6 +664,23 @@ async function driveJourney(context) {
     return "mesa mostra o item lançado, o total da conta e a regra de produção pendente";
   });
 
+  /*
+    A REGRA É DITA ANTES DA VIAGEM, e o dinheiro não se move.
+
+    Este passo afirmava o contrário: tocar em «Fechar conta» com prato em
+    produção, levar 400 do servidor (bills.service.ts:402) e ler a recusa numa
+    faixa vermelha. A tela mudou de postura — a mesma regra que o servidor
+    aplica ela agora consulta na filial (`blockBillRequestWithPendingProduction`)
+    e ENUNCIA: a ação continua listada, desabilitada, com o motivo escrito ao
+    lado dela, e a faixa do passo 06 explica a regra. Levar o cliente até um
+    botão que devolve 400 deixou de ser o comportamento correto.
+
+    O que se prova aqui NÃO afrouxou; mudou de lugar. Antes: «a recusa chega».
+    Agora: «a recusa é anunciada, o motivo é legível na tela — não em tooltip,
+    que numa PWA de toque ninguém dispara — NENHUMA requisição de fechamento
+    sai do navegador, e a conta continua OPEN». A prova de que o servidor
+    também recusa é do servidor, e vive nos testes dele.
+  */
   await step(context, "07-bill-blocked-by-production", "ui", async () => {
     await tap(context.cdp, ".wt-secondary-actions summary");
     const actions = await textsOf(
@@ -672,21 +689,59 @@ async function driveJourney(context) {
     );
     assertIncludes(actions, anchors["detail.closeBill"], "ação «pedir conta»");
     context.run.anchors["detail.closeBill"] = anchors["detail.closeBill"];
-    await tapByText(
+    const tile = await evaluate(
       context.cdp,
-      ".wt-secondary-action-list .wt-action-tile",
-      anchors["detail.closeBill"],
+      ({ needle }) => {
+        const element = [
+          ...document.querySelectorAll(
+            ".wt-secondary-action-list .wt-action-tile",
+          ),
+        ].find((candidate) =>
+          (candidate.textContent ?? "").replace(/\s+/g, " ").includes(needle),
+        );
+        if (!element) return null;
+        const hint = element.querySelector(".wt-action-tile-hint");
+        return {
+          disabled: element.disabled === true,
+          hint: (hint?.textContent ?? "").trim(),
+        };
+      },
+      { needle: anchors["detail.closeBill"] },
     );
-    await waitForSelector(context.cdp, ".wt-toast-error");
-    const toast = await text(context.cdp, ".wt-toast-error");
-    assertIncludes([toast], "produção", "recusa do servidor na tela");
+    assertEqual(Boolean(tile), true, "ação «pedir conta» na lista");
+    assertEqual(
+      tile.disabled,
+      true,
+      "«pedir conta» com produção pendente continua clicável e leva 400 na frente do cliente",
+    );
+    assertEqual(
+      tile.hint.length > 0,
+      true,
+      "«pedir conta» está bloqueada sem dizer por quê (motivo visível ao lado da ação)",
+    );
+    assertEqual(
+      detectRawI18nKeys([tile.hint]).length,
+      0,
+      `motivo do bloqueio mostra chave crua de i18n: ${JSON.stringify(tile.hint)}`,
+    );
+    // A regra que o servidor aplica está enunciada na tela ANTES da tentativa.
+    await waitForSelector(context.cdp, ".wt-business-rule");
+    const calls = await evaluate(
+      context.cdp,
+      () =>
+        (globalThis.__journey?.log ?? []).filter((entry) =>
+          entry.path.includes("/request-payment"),
+        ).length,
+      undefined,
+    );
+    assertEqual(calls, 0, "requisições de fechamento de conta emitidas");
     const world = await world_(context.cdp);
     assertEqual(
       world.bills[0].status,
       "OPEN",
-      "conta continua OPEN depois da recusa",
+      "conta continua OPEN com produção pendente",
     );
-    return "pedir conta com produção pendente é recusado e a recusa aparece na tela (bills.service.ts:402)";
+    return "produção pendente bloqueia «pedir conta» NA TELA, com motivo legível, sem requisição e com a conta ainda OPEN";
   });
 
   await step(context, "08-kitchen-ready", "double", async () => {
@@ -2004,8 +2059,29 @@ function journeyApiDouble(seed) {
         });
       }
       if (url.pathname === "/api/settings/branch") return reply(seed.settings);
+      /*
+        AS FLAGS DA FILIAL SAO AS MESMAS QUE `/api/settings/branch` ja afirma.
+        Este dublê devolvia `{}` — um corpo que producao nunca envia. A tela
+        lia cada flag como `undefined`, e a regra de producao pendente sumia da
+        mesa exatamente no passo em que ela morde. O gate media uma filial que
+        nao existe.
+      */
       if (url.pathname === "/api/settings/operational-flags") {
-        return reply({});
+        return reply({
+          allowCourtesy: seed.settings.allowCourtesy,
+          requireCourtesyReason: seed.settings.requireCourtesyReason,
+          allowDiscounts: seed.settings.allowDiscounts,
+          requireDiscountReason: seed.settings.requireDiscountReason,
+          allowPartialPayments: seed.settings.allowPartialPayments,
+          allowOverpayment: seed.settings.allowOverpayment,
+          requireOpenCashRegisterForPayments:
+            seed.settings.requireOpenCashRegisterForPayments,
+          blockBillRequestWithPendingProduction:
+            seed.settings.blockBillRequestWithPendingProduction,
+          allowNewOrdersAfterBillRequested:
+            seed.settings.allowNewOrdersAfterBillRequested,
+          allowNegativeStock: seed.settings.allowNegativeStock,
+        });
       }
       if (url.pathname === "/api/tables") {
         return reply(state.tables.map((table) => tablePayload(table)));

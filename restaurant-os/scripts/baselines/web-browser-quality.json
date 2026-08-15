@@ -15955,7 +15955,7 @@
       }
     },
     "compact:/waiter/orders": {
-      "signatureSha256": "277fbecb755a050f6e226a81afd623fdcaf013887cc10dc7cbc244f692dc6d57",
+      "signatureSha256": "08f3837e0c6da4f5160161d76ee8b8ff1227db142cb7d3a57786663e85c6e7d2",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "compact",
@@ -15986,9 +15986,9 @@
             ],
             "rect4": {
               "x": 304,
-              "y": 60,
+              "y": 132,
               "width": 744,
-              "height": 1100
+              "height": 1200
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -16003,9 +16003,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 1356,
-              "height": 1184
+              "height": 1284
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -16038,7 +16038,7 @@
             ],
             "rect4": {
               "x": 320,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 76
             },
@@ -16072,9 +16072,9 @@
             ],
             "rect4": {
               "x": 320,
-              "y": 232,
+              "y": 304,
               "width": 712,
-              "height": 912
+              "height": 1012
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -16135,7 +16135,7 @@
             ],
             "rect4": {
               "x": 320,
-              "y": 168,
+              "y": 240,
               "width": 100,
               "height": 44
             },
@@ -16152,7 +16152,7 @@
             ],
             "rect4": {
               "x": 424,
-              "y": 168,
+              "y": 240,
               "width": 108,
               "height": 44
             },
@@ -16169,7 +16169,7 @@
             ],
             "rect4": {
               "x": 540,
-              "y": 168,
+              "y": 240,
               "width": 124,
               "height": 44
             },
@@ -16186,7 +16186,7 @@
             ],
             "rect4": {
               "x": 668,
-              "y": 168,
+              "y": 240,
               "width": 104,
               "height": 44
             },
@@ -16203,7 +16203,7 @@
             ],
             "rect4": {
               "x": 780,
-              "y": 168,
+              "y": 240,
               "width": 112,
               "height": 44
             },
@@ -16220,7 +16220,7 @@
             ],
             "rect4": {
               "x": 896,
-              "y": 168,
+              "y": 240,
               "width": 116,
               "height": 44
             },
@@ -16237,7 +16237,7 @@
             ],
             "rect4": {
               "x": 1020,
-              "y": 168,
+              "y": 240,
               "width": 132,
               "height": 44
             },
@@ -16252,9 +16252,9 @@
             "classes": [],
             "rect4": {
               "x": 372,
-              "y": 312,
+              "y": 384,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -16269,7 +16269,7 @@
             ],
             "rect4": {
               "x": 916,
-              "y": 268,
+              "y": 348,
               "width": 104,
               "height": 48
             },
@@ -16284,56 +16284,56 @@
             "classes": [],
             "rect4": {
               "x": 372,
-              "y": 444,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 916,
-              "y": 400,
-              "width": 104,
-              "height": 48
-            },
-            "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
-            "color": "rgb(89, 74, 169)",
-            "borderColor": "color(srgb 0.299624 0.247857 0.516574 / 0.349961)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 372,
-              "y": 576,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 916,
               "y": 532,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 916,
+              "y": 492,
+              "width": 104,
+              "height": 48
+            },
+            "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
+            "color": "rgb(89, 74, 169)",
+            "borderColor": "color(srgb 0.299624 0.247857 0.516574 / 0.349961)",
+            "borderRadius": "11.2px"
+          },
+          {
+            "tag": "summary",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 372,
+              "y": 676,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 916,
+              "y": 640,
               "width": 104,
               "height": 48
             },
@@ -16348,9 +16348,9 @@
             "classes": [],
             "rect4": {
               "x": 372,
-              "y": 708,
+              "y": 820,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -16365,39 +16365,7 @@
             ],
             "rect4": {
               "x": 916,
-              "y": 664,
-              "width": 104,
-              "height": 48
-            },
-            "backgroundColor": "color(srgb 0.768627 0.258824 0.243137 / 0.07)",
-            "color": "rgb(196, 66, 62)",
-            "borderColor": "color(srgb 0.611368 0.224549 0.20483 / 0.349961)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 372,
-              "y": 836,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 916,
-              "y": 796,
+              "y": 784,
               "width": 104,
               "height": 48
             },
@@ -16414,7 +16382,7 @@
               "x": 372,
               "y": 968,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -16429,7 +16397,39 @@
             ],
             "rect4": {
               "x": 916,
-              "y": 928,
+              "y": 932,
+              "width": 104,
+              "height": 48
+            },
+            "backgroundColor": "color(srgb 0.768627 0.258824 0.243137 / 0.07)",
+            "color": "rgb(196, 66, 62)",
+            "borderColor": "color(srgb 0.611368 0.224549 0.20483 / 0.349961)",
+            "borderRadius": "11.2px"
+          },
+          {
+            "tag": "summary",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 372,
+              "y": 1112,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 916,
+              "y": 1076,
               "width": 104,
               "height": 48
             },
@@ -16444,9 +16444,9 @@
             "classes": [],
             "rect4": {
               "x": 372,
-              "y": 1100,
+              "y": 1260,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -16461,7 +16461,7 @@
             ],
             "rect4": {
               "x": 916,
-              "y": 1056,
+              "y": 1220,
               "width": 104,
               "height": 48
             },
@@ -16509,7 +16509,7 @@
       }
     },
     "compact:/waiter/tables": {
-      "signatureSha256": "3b2457b2a8b7650986d93d7cfac7aa0315afb7b5e6816ae91b58e34c3ae30e13",
+      "signatureSha256": "c1393f7789b046fee3f5b4010ff5fad5d06a13714c1fb5b1edec195fb2ba6cf4",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "compact",
@@ -16540,7 +16540,7 @@
             ],
             "rect4": {
               "x": 304,
-              "y": 60,
+              "y": 132,
               "width": 744,
               "height": 1164
             },
@@ -16557,7 +16557,7 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 1356,
               "height": 1248
             },
@@ -16592,7 +16592,7 @@
             ],
             "rect4": {
               "x": 320,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 56
             },
@@ -16609,7 +16609,7 @@
             ],
             "rect4": {
               "x": 340,
-              "y": 232,
+              "y": 304,
               "width": 680,
               "height": 44
             },
@@ -16626,7 +16626,7 @@
             ],
             "rect4": {
               "x": 320,
-              "y": 548,
+              "y": 620,
               "width": 712,
               "height": 48
             },
@@ -16660,7 +16660,7 @@
             ],
             "rect4": {
               "x": 320,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 372
             },
@@ -16677,7 +16677,7 @@
             ],
             "rect4": {
               "x": 320,
-              "y": 464,
+              "y": 536,
               "width": 712,
               "height": 68
             },
@@ -16694,9 +16694,9 @@
             ],
             "rect4": {
               "x": 320,
-              "y": 548,
+              "y": 620,
               "width": 712,
-              "height": 660
+              "height": 664
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -16756,7 +16756,7 @@
             ],
             "rect4": {
               "x": 984,
-              "y": 80,
+              "y": 152,
               "width": 48,
               "height": 44
             },
@@ -16775,7 +16775,7 @@
             ],
             "rect4": {
               "x": 860,
-              "y": 168,
+              "y": 240,
               "width": 160,
               "height": 44
             },
@@ -16790,7 +16790,7 @@
             "classes": [],
             "rect4": {
               "x": 324,
-              "y": 304,
+              "y": 376,
               "width": 712,
               "height": 48
             },
@@ -16805,7 +16805,7 @@
             "classes": [],
             "rect4": {
               "x": 324,
-              "y": 352,
+              "y": 424,
               "width": 712,
               "height": 48
             },
@@ -16820,7 +16820,7 @@
             "classes": [],
             "rect4": {
               "x": 324,
-              "y": 400,
+              "y": 472,
               "width": 712,
               "height": 48
             },
@@ -16837,7 +16837,7 @@
             ],
             "rect4": {
               "x": 988,
-              "y": 548,
+              "y": 620,
               "width": 44,
               "height": 44
             },
@@ -16855,7 +16855,7 @@
             ],
             "rect4": {
               "x": 320,
-              "y": 604,
+              "y": 676,
               "width": 96,
               "height": 44
             },
@@ -16872,7 +16872,7 @@
             ],
             "rect4": {
               "x": 424,
-              "y": 604,
+              "y": 676,
               "width": 84,
               "height": 44
             },
@@ -16889,7 +16889,7 @@
             ],
             "rect4": {
               "x": 512,
-              "y": 604,
+              "y": 676,
               "width": 56,
               "height": 44
             },
@@ -16906,7 +16906,7 @@
             ],
             "rect4": {
               "x": 572,
-              "y": 604,
+              "y": 676,
               "width": 56,
               "height": 44
             },
@@ -16923,7 +16923,7 @@
             ],
             "rect4": {
               "x": 324,
-              "y": 664,
+              "y": 736,
               "width": 600,
               "height": 84
             },
@@ -16940,7 +16940,7 @@
             ],
             "rect4": {
               "x": 920,
-              "y": 664,
+              "y": 736,
               "width": 112,
               "height": 84
             },
@@ -16957,7 +16957,7 @@
             ],
             "rect4": {
               "x": 324,
-              "y": 756,
+              "y": 828,
               "width": 600,
               "height": 84
             },
@@ -16974,7 +16974,7 @@
             ],
             "rect4": {
               "x": 920,
-              "y": 756,
+              "y": 828,
               "width": 112,
               "height": 84
             },
@@ -16991,7 +16991,7 @@
             ],
             "rect4": {
               "x": 324,
-              "y": 848,
+              "y": 920,
               "width": 600,
               "height": 84
             },
@@ -17008,7 +17008,7 @@
             ],
             "rect4": {
               "x": 920,
-              "y": 848,
+              "y": 920,
               "width": 112,
               "height": 84
             },
@@ -17025,7 +17025,7 @@
             ],
             "rect4": {
               "x": 324,
-              "y": 940,
+              "y": 1012,
               "width": 600,
               "height": 84
             },
@@ -17042,7 +17042,7 @@
             ],
             "rect4": {
               "x": 920,
-              "y": 940,
+              "y": 1012,
               "width": 112,
               "height": 84
             },
@@ -17059,7 +17059,7 @@
             ],
             "rect4": {
               "x": 324,
-              "y": 1032,
+              "y": 1104,
               "width": 600,
               "height": 84
             },
@@ -17076,7 +17076,7 @@
             ],
             "rect4": {
               "x": 920,
-              "y": 1032,
+              "y": 1104,
               "width": 112,
               "height": 84
             },
@@ -17093,7 +17093,7 @@
             ],
             "rect4": {
               "x": 324,
-              "y": 1124,
+              "y": 1196,
               "width": 600,
               "height": 84
             },
@@ -17110,7 +17110,7 @@
             ],
             "rect4": {
               "x": 920,
-              "y": 1124,
+              "y": 1196,
               "width": 112,
               "height": 84
             },
@@ -33108,7 +33108,7 @@
       }
     },
     "desktop:/waiter/orders": {
-      "signatureSha256": "989360ae833257c351f85d6b91c6d8ba95e214bd250386b1576fd861d47a245b",
+      "signatureSha256": "851431138741ffd4ddf149b3e2cb5f23a41475deeb508129b3d18990119bbef7",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "desktop",
@@ -33139,9 +33139,9 @@
             ],
             "rect4": {
               "x": 344,
-              "y": 60,
+              "y": 132,
               "width": 744,
-              "height": 1100
+              "height": 1200
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -33156,9 +33156,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 1428,
-              "height": 1184
+              "height": 1284
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -33191,7 +33191,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 76
             },
@@ -33225,9 +33225,9 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 232,
+              "y": 304,
               "width": 712,
-              "height": 912
+              "height": 1012
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -33288,7 +33288,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 168,
+              "y": 240,
               "width": 100,
               "height": 44
             },
@@ -33305,7 +33305,7 @@
             ],
             "rect4": {
               "x": 464,
-              "y": 168,
+              "y": 240,
               "width": 108,
               "height": 44
             },
@@ -33322,7 +33322,7 @@
             ],
             "rect4": {
               "x": 576,
-              "y": 168,
+              "y": 240,
               "width": 124,
               "height": 44
             },
@@ -33339,7 +33339,7 @@
             ],
             "rect4": {
               "x": 704,
-              "y": 168,
+              "y": 240,
               "width": 104,
               "height": 44
             },
@@ -33356,7 +33356,7 @@
             ],
             "rect4": {
               "x": 816,
-              "y": 168,
+              "y": 240,
               "width": 112,
               "height": 44
             },
@@ -33373,7 +33373,7 @@
             ],
             "rect4": {
               "x": 932,
-              "y": 168,
+              "y": 240,
               "width": 116,
               "height": 44
             },
@@ -33390,7 +33390,7 @@
             ],
             "rect4": {
               "x": 1056,
-              "y": 168,
+              "y": 240,
               "width": 132,
               "height": 44
             },
@@ -33405,9 +33405,9 @@
             "classes": [],
             "rect4": {
               "x": 408,
-              "y": 312,
+              "y": 384,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -33422,7 +33422,7 @@
             ],
             "rect4": {
               "x": 952,
-              "y": 268,
+              "y": 348,
               "width": 104,
               "height": 48
             },
@@ -33437,56 +33437,56 @@
             "classes": [],
             "rect4": {
               "x": 408,
-              "y": 444,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 952,
-              "y": 400,
-              "width": 104,
-              "height": 48
-            },
-            "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
-            "color": "rgb(89, 74, 169)",
-            "borderColor": "color(srgb 0.299624 0.247857 0.516574 / 0.349961)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 408,
-              "y": 576,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 952,
               "y": 532,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 952,
+              "y": 492,
+              "width": 104,
+              "height": 48
+            },
+            "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
+            "color": "rgb(89, 74, 169)",
+            "borderColor": "color(srgb 0.299624 0.247857 0.516574 / 0.349961)",
+            "borderRadius": "11.2px"
+          },
+          {
+            "tag": "summary",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 408,
+              "y": 676,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 952,
+              "y": 640,
               "width": 104,
               "height": 48
             },
@@ -33501,9 +33501,9 @@
             "classes": [],
             "rect4": {
               "x": 408,
-              "y": 708,
+              "y": 820,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -33518,39 +33518,7 @@
             ],
             "rect4": {
               "x": 952,
-              "y": 664,
-              "width": 104,
-              "height": 48
-            },
-            "backgroundColor": "color(srgb 0.768627 0.258824 0.243137 / 0.07)",
-            "color": "rgb(196, 66, 62)",
-            "borderColor": "color(srgb 0.611368 0.224549 0.20483 / 0.349961)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 408,
-              "y": 836,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 952,
-              "y": 796,
+              "y": 784,
               "width": 104,
               "height": 48
             },
@@ -33567,7 +33535,7 @@
               "x": 408,
               "y": 968,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -33582,7 +33550,39 @@
             ],
             "rect4": {
               "x": 952,
-              "y": 928,
+              "y": 932,
+              "width": 104,
+              "height": 48
+            },
+            "backgroundColor": "color(srgb 0.768627 0.258824 0.243137 / 0.07)",
+            "color": "rgb(196, 66, 62)",
+            "borderColor": "color(srgb 0.611368 0.224549 0.20483 / 0.349961)",
+            "borderRadius": "11.2px"
+          },
+          {
+            "tag": "summary",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 408,
+              "y": 1112,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 952,
+              "y": 1076,
               "width": 104,
               "height": 48
             },
@@ -33597,9 +33597,9 @@
             "classes": [],
             "rect4": {
               "x": 408,
-              "y": 1100,
+              "y": 1260,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -33614,7 +33614,7 @@
             ],
             "rect4": {
               "x": 952,
-              "y": 1056,
+              "y": 1220,
               "width": 104,
               "height": 48
             },
@@ -33662,7 +33662,7 @@
       }
     },
     "desktop:/waiter/tables": {
-      "signatureSha256": "21791e2b2063bb16e6e12e14a393a2e6e41d729ee369c42a805ad3fef04c8fdd",
+      "signatureSha256": "3cf733474f8331c3f25faf2098de7c1ee1765cf48dbc51b76f209ed6513c4f40",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "desktop",
@@ -33693,7 +33693,7 @@
             ],
             "rect4": {
               "x": 344,
-              "y": 60,
+              "y": 132,
               "width": 744,
               "height": 1164
             },
@@ -33710,7 +33710,7 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 1428,
               "height": 1248
             },
@@ -33745,7 +33745,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 56
             },
@@ -33762,7 +33762,7 @@
             ],
             "rect4": {
               "x": 376,
-              "y": 232,
+              "y": 304,
               "width": 680,
               "height": 44
             },
@@ -33779,7 +33779,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 548,
+              "y": 620,
               "width": 712,
               "height": 48
             },
@@ -33813,7 +33813,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 372
             },
@@ -33830,7 +33830,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 464,
+              "y": 536,
               "width": 712,
               "height": 68
             },
@@ -33847,9 +33847,9 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 548,
+              "y": 620,
               "width": 712,
-              "height": 660
+              "height": 664
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -33909,7 +33909,7 @@
             ],
             "rect4": {
               "x": 1020,
-              "y": 80,
+              "y": 152,
               "width": 48,
               "height": 44
             },
@@ -33928,7 +33928,7 @@
             ],
             "rect4": {
               "x": 896,
-              "y": 168,
+              "y": 240,
               "width": 160,
               "height": 44
             },
@@ -33943,7 +33943,7 @@
             "classes": [],
             "rect4": {
               "x": 360,
-              "y": 304,
+              "y": 376,
               "width": 712,
               "height": 48
             },
@@ -33958,7 +33958,7 @@
             "classes": [],
             "rect4": {
               "x": 360,
-              "y": 352,
+              "y": 424,
               "width": 712,
               "height": 48
             },
@@ -33973,7 +33973,7 @@
             "classes": [],
             "rect4": {
               "x": 360,
-              "y": 400,
+              "y": 472,
               "width": 712,
               "height": 48
             },
@@ -33990,7 +33990,7 @@
             ],
             "rect4": {
               "x": 1028,
-              "y": 548,
+              "y": 620,
               "width": 44,
               "height": 44
             },
@@ -34008,7 +34008,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 604,
+              "y": 676,
               "width": 96,
               "height": 44
             },
@@ -34025,7 +34025,7 @@
             ],
             "rect4": {
               "x": 460,
-              "y": 604,
+              "y": 676,
               "width": 84,
               "height": 44
             },
@@ -34042,7 +34042,7 @@
             ],
             "rect4": {
               "x": 552,
-              "y": 604,
+              "y": 676,
               "width": 56,
               "height": 44
             },
@@ -34059,7 +34059,7 @@
             ],
             "rect4": {
               "x": 612,
-              "y": 604,
+              "y": 676,
               "width": 56,
               "height": 44
             },
@@ -34076,7 +34076,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 664,
+              "y": 736,
               "width": 600,
               "height": 84
             },
@@ -34093,7 +34093,7 @@
             ],
             "rect4": {
               "x": 956,
-              "y": 664,
+              "y": 736,
               "width": 112,
               "height": 84
             },
@@ -34110,7 +34110,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 756,
+              "y": 828,
               "width": 600,
               "height": 84
             },
@@ -34127,7 +34127,7 @@
             ],
             "rect4": {
               "x": 956,
-              "y": 756,
+              "y": 828,
               "width": 112,
               "height": 84
             },
@@ -34144,7 +34144,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 848,
+              "y": 920,
               "width": 600,
               "height": 84
             },
@@ -34161,7 +34161,7 @@
             ],
             "rect4": {
               "x": 956,
-              "y": 848,
+              "y": 920,
               "width": 112,
               "height": 84
             },
@@ -34178,7 +34178,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 940,
+              "y": 1012,
               "width": 600,
               "height": 84
             },
@@ -34195,7 +34195,7 @@
             ],
             "rect4": {
               "x": 956,
-              "y": 940,
+              "y": 1012,
               "width": 112,
               "height": 84
             },
@@ -34212,7 +34212,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 1032,
+              "y": 1104,
               "width": 600,
               "height": 84
             },
@@ -34229,7 +34229,7 @@
             ],
             "rect4": {
               "x": 956,
-              "y": 1032,
+              "y": 1104,
               "width": 112,
               "height": 84
             },
@@ -34246,7 +34246,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 1124,
+              "y": 1196,
               "width": 600,
               "height": 84
             },
@@ -34263,7 +34263,7 @@
             ],
             "rect4": {
               "x": 956,
-              "y": 1124,
+              "y": 1196,
               "width": 112,
               "height": 84
             },
@@ -37593,7 +37593,7 @@
       }
     },
     "mobile:/waiter/orders": {
-      "signatureSha256": "467be68c223b0b6e5e653ce2e4852f97258810165b4c343b3582a2fab6a7a735",
+      "signatureSha256": "25aea84c718ec2437d1b3dad5119b5ce32d280c961438b3280eb53c9c542db78",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "mobile",
@@ -37624,9 +37624,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 392,
-              "height": 1136
+              "height": 1236
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -37641,9 +37641,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 392,
-              "height": 1220
+              "height": 1320
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -37676,7 +37676,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 152,
               "width": 368,
               "height": 76
             },
@@ -37710,9 +37710,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 224,
+              "y": 304,
               "width": 368,
-              "height": 960
+              "height": 1064
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -37773,7 +37773,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 164,
+              "y": 244,
               "width": 100,
               "height": 44
             },
@@ -37790,7 +37790,7 @@
             ],
             "rect4": {
               "x": 116,
-              "y": 164,
+              "y": 244,
               "width": 108,
               "height": 44
             },
@@ -37807,7 +37807,7 @@
             ],
             "rect4": {
               "x": 232,
-              "y": 164,
+              "y": 244,
               "width": 124,
               "height": 44
             },
@@ -37824,7 +37824,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 164,
+              "y": 244,
               "width": 104,
               "height": 44
             },
@@ -37841,7 +37841,7 @@
             ],
             "rect4": {
               "x": 472,
-              "y": 164,
+              "y": 244,
               "width": 112,
               "height": 44
             },
@@ -37858,7 +37858,7 @@
             ],
             "rect4": {
               "x": 588,
-              "y": 164,
+              "y": 244,
               "width": 116,
               "height": 44
             },
@@ -37875,7 +37875,7 @@
             ],
             "rect4": {
               "x": 712,
-              "y": 164,
+              "y": 244,
               "width": 132,
               "height": 44
             },
@@ -37890,9 +37890,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 304,
+              "y": 388,
               "width": 188,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -37907,7 +37907,7 @@
             ],
             "rect4": {
               "x": 260,
-              "y": 260,
+              "y": 348,
               "width": 104,
               "height": 48
             },
@@ -37922,9 +37922,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 436,
+              "y": 532,
               "width": 188,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -37939,7 +37939,7 @@
             ],
             "rect4": {
               "x": 260,
-              "y": 392,
+              "y": 496,
               "width": 104,
               "height": 48
             },
@@ -37954,9 +37954,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 568,
+              "y": 676,
               "width": 188,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -37971,7 +37971,7 @@
             ],
             "rect4": {
               "x": 260,
-              "y": 524,
+              "y": 640,
               "width": 104,
               "height": 48
             },
@@ -37986,9 +37986,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 716,
+              "y": 840,
               "width": 188,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -38003,7 +38003,7 @@
             ],
             "rect4": {
               "x": 260,
-              "y": 664,
+              "y": 796,
               "width": 104,
               "height": 48
             },
@@ -38018,9 +38018,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 864,
+              "y": 1004,
               "width": 188,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -38035,7 +38035,7 @@
             ],
             "rect4": {
               "x": 260,
-              "y": 812,
+              "y": 956,
               "width": 104,
               "height": 48
             },
@@ -38050,9 +38050,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 1012,
+              "y": 1164,
               "width": 188,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -38067,7 +38067,7 @@
             ],
             "rect4": {
               "x": 260,
-              "y": 960,
+              "y": 1120,
               "width": 104,
               "height": 48
             },
@@ -38082,9 +38082,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 1144,
+              "y": 1312,
               "width": 188,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -38099,7 +38099,7 @@
             ],
             "rect4": {
               "x": 260,
-              "y": 1100,
+              "y": 1272,
               "width": 104,
               "height": 48
             },
@@ -38147,7 +38147,7 @@
       }
     },
     "mobile:/waiter/tables": {
-      "signatureSha256": "e55ffa0dd046279c86a6f9dea8290221e76c93f35cf804790c07794f552d0c6a",
+      "signatureSha256": "77ddd52885fe1e5b1c62c2bc522f5aaf6fb9785c8473c865c324e1babef51467",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "mobile",
@@ -38178,9 +38178,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 392,
-              "height": 1276
+              "height": 1280
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -38195,9 +38195,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 392,
-              "height": 1360
+              "height": 1364
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -38230,7 +38230,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 152,
               "width": 368,
               "height": 48
             },
@@ -38247,7 +38247,7 @@
             ],
             "rect4": {
               "x": 28,
-              "y": 280,
+              "y": 360,
               "width": 336,
               "height": 44
             },
@@ -38264,7 +38264,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 664,
+              "y": 748,
               "width": 368,
               "height": 48
             },
@@ -38298,7 +38298,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 152,
               "width": 368,
               "height": 420
             },
@@ -38315,7 +38315,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 504,
+              "y": 588,
               "width": 368,
               "height": 144
             },
@@ -38332,9 +38332,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 664,
+              "y": 748,
               "width": 368,
-              "height": 660
+              "height": 664
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -38394,7 +38394,7 @@
             ],
             "rect4": {
               "x": 328,
-              "y": 76,
+              "y": 156,
               "width": 48,
               "height": 44
             },
@@ -38413,7 +38413,7 @@
             ],
             "rect4": {
               "x": 28,
-              "y": 224,
+              "y": 304,
               "width": 336,
               "height": 44
             },
@@ -38428,7 +38428,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 348,
+              "y": 428,
               "width": 364,
               "height": 48
             },
@@ -38443,7 +38443,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 396,
+              "y": 476,
               "width": 364,
               "height": 48
             },
@@ -38458,7 +38458,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 444,
+              "y": 524,
               "width": 364,
               "height": 48
             },
@@ -38475,7 +38475,7 @@
             ],
             "rect4": {
               "x": 336,
-              "y": 664,
+              "y": 748,
               "width": 44,
               "height": 44
             },
@@ -38493,7 +38493,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 720,
+              "y": 804,
               "width": 96,
               "height": 44
             },
@@ -38510,7 +38510,7 @@
             ],
             "rect4": {
               "x": 116,
-              "y": 720,
+              "y": 804,
               "width": 84,
               "height": 44
             },
@@ -38527,7 +38527,7 @@
             ],
             "rect4": {
               "x": 204,
-              "y": 720,
+              "y": 804,
               "width": 56,
               "height": 44
             },
@@ -38544,7 +38544,7 @@
             ],
             "rect4": {
               "x": 264,
-              "y": 720,
+              "y": 804,
               "width": 56,
               "height": 44
             },
@@ -38561,7 +38561,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 780,
+              "y": 860,
               "width": 252,
               "height": 84
             },
@@ -38578,7 +38578,7 @@
             ],
             "rect4": {
               "x": 264,
-              "y": 780,
+              "y": 860,
               "width": 112,
               "height": 84
             },
@@ -38595,7 +38595,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 872,
+              "y": 952,
               "width": 252,
               "height": 84
             },
@@ -38612,7 +38612,7 @@
             ],
             "rect4": {
               "x": 264,
-              "y": 872,
+              "y": 952,
               "width": 112,
               "height": 84
             },
@@ -38629,7 +38629,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 964,
+              "y": 1048,
               "width": 252,
               "height": 84
             },
@@ -38646,7 +38646,7 @@
             ],
             "rect4": {
               "x": 264,
-              "y": 964,
+              "y": 1048,
               "width": 112,
               "height": 84
             },
@@ -38663,7 +38663,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 1056,
+              "y": 1140,
               "width": 252,
               "height": 84
             },
@@ -38680,7 +38680,7 @@
             ],
             "rect4": {
               "x": 264,
-              "y": 1056,
+              "y": 1140,
               "width": 112,
               "height": 84
             },
@@ -38697,7 +38697,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 1148,
+              "y": 1232,
               "width": 252,
               "height": 84
             },
@@ -38714,7 +38714,7 @@
             ],
             "rect4": {
               "x": 264,
-              "y": 1148,
+              "y": 1232,
               "width": 112,
               "height": 84
             },
@@ -38731,7 +38731,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 1240,
+              "y": 1324,
               "width": 252,
               "height": 84
             },
@@ -38748,7 +38748,7 @@
             ],
             "rect4": {
               "x": 264,
-              "y": 1240,
+              "y": 1324,
               "width": 112,
               "height": 84
             },
@@ -38796,7 +38796,7 @@
       }
     },
     "mobile:/waiter/tables/quality-waiter-table-3/order": {
-      "signatureSha256": "da61c0afd93e41a466c60f244e464c54d9163982b00c9379d2c458a5e54f3fbb",
+      "signatureSha256": "546ab24bbb7d2b4ee9ab2052eb2aeb554740eb28100a157531bf96151893b1bb",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-3/order",
         "viewport": "mobile",
@@ -38827,9 +38827,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 392,
-              "height": 980
+              "height": 988
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -38844,9 +38844,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 392,
-              "height": 1064
+              "height": 1072
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -38897,7 +38897,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 244,
+              "y": 324,
               "width": 368,
               "height": 208
             },
@@ -38914,9 +38914,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 468,
+              "y": 548,
               "width": 368,
-              "height": 104
+              "height": 108
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -38976,7 +38976,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 68,
+              "y": 152,
               "width": 44,
               "height": 44
             },
@@ -38991,7 +38991,7 @@
             "classes": [],
             "rect4": {
               "x": 52,
-              "y": 120,
+              "y": 204,
               "width": 312,
               "height": 44
             },
@@ -39009,7 +39009,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 176,
+              "y": 256,
               "width": 56,
               "height": 44
             },
@@ -39026,7 +39026,7 @@
             ],
             "rect4": {
               "x": 72,
-              "y": 176,
+              "y": 256,
               "width": 120,
               "height": 44
             },
@@ -39041,7 +39041,7 @@
             "classes": [],
             "rect4": {
               "x": 212,
-              "y": 324,
+              "y": 404,
               "width": 44,
               "height": 44
             },
@@ -39056,7 +39056,7 @@
             "classes": [],
             "rect4": {
               "x": 272,
-              "y": 324,
+              "y": 404,
               "width": 44,
               "height": 44
             },
@@ -39073,7 +39073,7 @@
             ],
             "rect4": {
               "x": 320,
-              "y": 324,
+              "y": 404,
               "width": 44,
               "height": 44
             },
@@ -39090,7 +39090,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 396,
+              "y": 480,
               "width": 124,
               "height": 44
             },
@@ -39105,9 +39105,9 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 520,
+              "y": 604,
               "width": 116,
-              "height": 40
+              "height": 44
             },
             "backgroundColor": "rgb(250, 248, 243)",
             "color": "rgb(198, 56, 23)",
@@ -39122,26 +39122,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 584,
-              "width": 368,
-              "height": 76
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(32, 28, 24)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
-            "borderRadius": "16px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-product"
-            ],
-            "rect4": {
-              "x": 12,
               "y": 672,
               "width": 368,
-              "height": 76
+              "height": 80
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -39156,9 +39139,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 756,
+              "y": 760,
               "width": 368,
-              "height": 76
+              "height": 80
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -39173,9 +39156,26 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 840,
+              "y": 844,
               "width": 368,
-              "height": 76
+              "height": 80
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgba(40, 32, 24, 0.12)",
+            "borderRadius": "16px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-product"
+            ],
+            "rect4": {
+              "x": 12,
+              "y": 928,
+              "width": 368,
+              "height": 80
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -39239,7 +39239,7 @@
       }
     },
     "mobile:/waiter/tables/quality-waiter-table-5": {
-      "signatureSha256": "73783d5af0ea5befa125f32694c338f500acd1dd204b744015d2021071b8dc41",
+      "signatureSha256": "e3c234b5c7535a731f613493ce257b691e1ad731feb8a1bd8db357756d5d4980",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-5",
         "viewport": "mobile",
@@ -39255,8 +39255,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mesa 05",
-        "stableVisibleTextLengthBand": 608,
-        "visibleInteractiveCount": 12,
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 11,
         "visibleSectionCount": 5,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 3,
@@ -39270,9 +39270,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 392,
-              "height": 892
+              "height": 988
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -39287,9 +39287,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 392,
-              "height": 976
+              "height": 1072
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -39339,7 +39339,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 132,
+              "y": 212,
               "width": 368,
               "height": 64
             },
@@ -39356,9 +39356,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 208,
+              "y": 292,
               "width": 368,
-              "height": 188
+              "height": 192
             },
             "backgroundColor": "color(srgb 0.943451 0.955255 0.970353)",
             "color": "rgb(32, 28, 24)",
@@ -39375,7 +39375,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 540,
+              "y": 632,
               "width": 368,
               "height": 140
             },
@@ -39394,9 +39394,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 696,
+              "y": 784,
               "width": 368,
-              "height": 116
+              "height": 124
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -39412,7 +39412,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 876,
+              "y": 972,
               "width": 364,
               "height": 192
             },
@@ -39474,7 +39474,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 156,
               "width": 44,
               "height": 44
             },
@@ -39493,7 +39493,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 332,
+              "y": 416,
               "width": 340,
               "height": 52
             },
@@ -39508,7 +39508,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 828,
+              "y": 924,
               "width": 364,
               "height": 48
             },
@@ -39523,7 +39523,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 892,
+              "y": 984,
               "width": 364,
               "height": 48
             },
@@ -39540,7 +39540,7 @@
             ],
             "rect4": {
               "x": 20,
-              "y": 948,
+              "y": 1040,
               "width": 352,
               "height": 48
             },
@@ -39557,24 +39557,7 @@
             ],
             "rect4": {
               "x": 20,
-              "y": 1000,
-              "width": 352,
-              "height": 48
-            },
-            "backgroundColor": "rgb(250, 248, 243)",
-            "color": "rgb(32, 28, 24)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-action-tile"
-            ],
-            "rect4": {
-              "x": 20,
-              "y": 1052,
+              "y": 1172,
               "width": 352,
               "height": 48
             },
@@ -39622,7 +39605,7 @@
       }
     },
     "mobile:/waiter/tables/quality-waiter-table-6/checkout": {
-      "signatureSha256": "c687a785d3e4e39888b9e60f97ed846375169659570d064fe71303fcf79ba6b0",
+      "signatureSha256": "f7ea8f5fd04dea2f0915fe0b639985bec3ca37dea03f383df10f82631abf670d",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-6/checkout",
         "viewport": "mobile",
@@ -39653,9 +39636,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 392,
-              "height": 940
+              "height": 1040
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -39670,9 +39653,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 392,
-              "height": 1024
+              "height": 1124
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -39723,7 +39706,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 132,
+              "y": 212,
               "width": 372,
               "height": 124
             },
@@ -39740,9 +39723,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 268,
+              "y": 352,
               "width": 372,
-              "height": 380
+              "height": 384
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -39757,7 +39740,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 660,
+              "y": 748,
               "width": 372,
               "height": 212
             },
@@ -39819,7 +39802,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 156,
               "width": 44,
               "height": 44
             },
@@ -39836,7 +39819,7 @@
             ],
             "rect4": {
               "x": 284,
-              "y": 332,
+              "y": 416,
               "width": 76,
               "height": 44
             },
@@ -39851,7 +39834,7 @@
             "classes": [],
             "rect4": {
               "x": 40,
-              "y": 412,
+              "y": 492,
               "width": 316,
               "height": 44
             },
@@ -39866,7 +39849,7 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 472,
+              "y": 556,
               "width": 168,
               "height": 44
             },
@@ -39881,7 +39864,7 @@
             "classes": [],
             "rect4": {
               "x": 200,
-              "y": 472,
+              "y": 556,
               "width": 168,
               "height": 44
             },
@@ -39896,7 +39879,7 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 584,
+              "y": 668,
               "width": 112,
               "height": 52
             },
@@ -39914,7 +39897,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 712,
+              "y": 800,
               "width": 168,
               "height": 44
             },
@@ -39931,7 +39914,7 @@
             ],
             "rect4": {
               "x": 200,
-              "y": 712,
+              "y": 800,
               "width": 168,
               "height": 44
             },
@@ -39948,7 +39931,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 764,
+              "y": 852,
               "width": 168,
               "height": 44
             },
@@ -39965,7 +39948,7 @@
             ],
             "rect4": {
               "x": 200,
-              "y": 764,
+              "y": 852,
               "width": 168,
               "height": 44
             },
@@ -39982,7 +39965,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 816,
+              "y": 904,
               "width": 168,
               "height": 44
             },
@@ -39997,9 +39980,9 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 912,
+              "y": 996,
               "width": 372,
-              "height": 76
+              "height": 100
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgba(32, 28, 24, 0.62)",
@@ -56013,7 +55996,7 @@
       }
     },
     "short:/waiter/orders": {
-      "signatureSha256": "5c1310395497db6ec6ed6f4d346b7d09517ad155859a06e7d7ec701c3d6bc3b4",
+      "signatureSha256": "be62e0f0eae9b4f6e3f0755456729a381aee2739f659f8378af61b508780e598",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "short",
@@ -56044,9 +56027,9 @@
             ],
             "rect4": {
               "x": 264,
-              "y": 60,
+              "y": 132,
               "width": 744,
-              "height": 1100
+              "height": 1200
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -56061,9 +56044,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 1268,
-              "height": 1184
+              "height": 1284
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -56096,7 +56079,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 76
             },
@@ -56130,9 +56113,9 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 232,
+              "y": 304,
               "width": 712,
-              "height": 912
+              "height": 1012
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -56193,7 +56176,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 168,
+              "y": 240,
               "width": 100,
               "height": 44
             },
@@ -56210,7 +56193,7 @@
             ],
             "rect4": {
               "x": 384,
-              "y": 168,
+              "y": 240,
               "width": 108,
               "height": 44
             },
@@ -56227,7 +56210,7 @@
             ],
             "rect4": {
               "x": 496,
-              "y": 168,
+              "y": 240,
               "width": 124,
               "height": 44
             },
@@ -56244,7 +56227,7 @@
             ],
             "rect4": {
               "x": 624,
-              "y": 168,
+              "y": 240,
               "width": 104,
               "height": 44
             },
@@ -56261,7 +56244,7 @@
             ],
             "rect4": {
               "x": 736,
-              "y": 168,
+              "y": 240,
               "width": 112,
               "height": 44
             },
@@ -56278,7 +56261,7 @@
             ],
             "rect4": {
               "x": 852,
-              "y": 168,
+              "y": 240,
               "width": 116,
               "height": 44
             },
@@ -56295,7 +56278,7 @@
             ],
             "rect4": {
               "x": 976,
-              "y": 168,
+              "y": 240,
               "width": 132,
               "height": 44
             },
@@ -56310,9 +56293,9 @@
             "classes": [],
             "rect4": {
               "x": 328,
-              "y": 312,
+              "y": 384,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -56327,7 +56310,7 @@
             ],
             "rect4": {
               "x": 872,
-              "y": 268,
+              "y": 348,
               "width": 104,
               "height": 48
             },
@@ -56342,56 +56325,56 @@
             "classes": [],
             "rect4": {
               "x": 328,
-              "y": 444,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 872,
-              "y": 400,
-              "width": 104,
-              "height": 48
-            },
-            "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
-            "color": "rgb(89, 74, 169)",
-            "borderColor": "color(srgb 0.299624 0.247857 0.516574 / 0.349961)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 328,
-              "y": 576,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 872,
               "y": 532,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 872,
+              "y": 492,
+              "width": 104,
+              "height": 48
+            },
+            "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
+            "color": "rgb(89, 74, 169)",
+            "borderColor": "color(srgb 0.299624 0.247857 0.516574 / 0.349961)",
+            "borderRadius": "11.2px"
+          },
+          {
+            "tag": "summary",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 328,
+              "y": 676,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 872,
+              "y": 640,
               "width": 104,
               "height": 48
             },
@@ -56406,9 +56389,9 @@
             "classes": [],
             "rect4": {
               "x": 328,
-              "y": 708,
+              "y": 820,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -56423,39 +56406,7 @@
             ],
             "rect4": {
               "x": 872,
-              "y": 664,
-              "width": 104,
-              "height": 48
-            },
-            "backgroundColor": "color(srgb 0.768627 0.258824 0.243137 / 0.07)",
-            "color": "rgb(196, 66, 62)",
-            "borderColor": "color(srgb 0.611368 0.224549 0.20483 / 0.349961)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 328,
-              "y": 836,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 872,
-              "y": 796,
+              "y": 784,
               "width": 104,
               "height": 48
             },
@@ -56472,7 +56423,7 @@
               "x": 328,
               "y": 968,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -56487,7 +56438,39 @@
             ],
             "rect4": {
               "x": 872,
-              "y": 928,
+              "y": 932,
+              "width": 104,
+              "height": 48
+            },
+            "backgroundColor": "color(srgb 0.768627 0.258824 0.243137 / 0.07)",
+            "color": "rgb(196, 66, 62)",
+            "borderColor": "color(srgb 0.611368 0.224549 0.20483 / 0.349961)",
+            "borderRadius": "11.2px"
+          },
+          {
+            "tag": "summary",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 328,
+              "y": 1112,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 872,
+              "y": 1076,
               "width": 104,
               "height": 48
             },
@@ -56502,9 +56485,9 @@
             "classes": [],
             "rect4": {
               "x": 328,
-              "y": 1100,
+              "y": 1260,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -56519,7 +56502,7 @@
             ],
             "rect4": {
               "x": 872,
-              "y": 1056,
+              "y": 1220,
               "width": 104,
               "height": 48
             },
@@ -56567,7 +56550,7 @@
       }
     },
     "short:/waiter/tables": {
-      "signatureSha256": "f902153d459b9f0cb109dbee7b7844d482bbb9eb753999d4735dcbfd5f3d0639",
+      "signatureSha256": "8c7c595b9689fc961720957ddb956ee31ca94ec228c7b047518871f3e299daec",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "short",
@@ -56598,7 +56581,7 @@
             ],
             "rect4": {
               "x": 264,
-              "y": 60,
+              "y": 132,
               "width": 744,
               "height": 1164
             },
@@ -56615,7 +56598,7 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 1268,
               "height": 1248
             },
@@ -56650,7 +56633,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 56
             },
@@ -56667,7 +56650,7 @@
             ],
             "rect4": {
               "x": 296,
-              "y": 232,
+              "y": 304,
               "width": 680,
               "height": 44
             },
@@ -56684,7 +56667,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 548,
+              "y": 620,
               "width": 712,
               "height": 48
             },
@@ -56718,7 +56701,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 372
             },
@@ -56735,7 +56718,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 464,
+              "y": 536,
               "width": 712,
               "height": 68
             },
@@ -56752,9 +56735,9 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 548,
+              "y": 620,
               "width": 712,
-              "height": 660
+              "height": 664
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -56814,7 +56797,7 @@
             ],
             "rect4": {
               "x": 940,
-              "y": 80,
+              "y": 152,
               "width": 48,
               "height": 44
             },
@@ -56833,7 +56816,7 @@
             ],
             "rect4": {
               "x": 816,
-              "y": 168,
+              "y": 240,
               "width": 160,
               "height": 44
             },
@@ -56848,7 +56831,7 @@
             "classes": [],
             "rect4": {
               "x": 280,
-              "y": 304,
+              "y": 376,
               "width": 712,
               "height": 48
             },
@@ -56863,7 +56846,7 @@
             "classes": [],
             "rect4": {
               "x": 280,
-              "y": 352,
+              "y": 424,
               "width": 712,
               "height": 48
             },
@@ -56878,7 +56861,7 @@
             "classes": [],
             "rect4": {
               "x": 280,
-              "y": 400,
+              "y": 472,
               "width": 712,
               "height": 48
             },
@@ -56895,7 +56878,7 @@
             ],
             "rect4": {
               "x": 948,
-              "y": 548,
+              "y": 620,
               "width": 44,
               "height": 44
             },
@@ -56913,7 +56896,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 604,
+              "y": 676,
               "width": 96,
               "height": 44
             },
@@ -56930,7 +56913,7 @@
             ],
             "rect4": {
               "x": 380,
-              "y": 604,
+              "y": 676,
               "width": 84,
               "height": 44
             },
@@ -56947,7 +56930,7 @@
             ],
             "rect4": {
               "x": 472,
-              "y": 604,
+              "y": 676,
               "width": 56,
               "height": 44
             },
@@ -56964,7 +56947,7 @@
             ],
             "rect4": {
               "x": 532,
-              "y": 604,
+              "y": 676,
               "width": 56,
               "height": 44
             },
@@ -56981,7 +56964,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 664,
+              "y": 736,
               "width": 600,
               "height": 84
             },
@@ -56998,7 +56981,7 @@
             ],
             "rect4": {
               "x": 876,
-              "y": 664,
+              "y": 736,
               "width": 112,
               "height": 84
             },
@@ -57015,7 +56998,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 756,
+              "y": 828,
               "width": 600,
               "height": 84
             },
@@ -57032,7 +57015,7 @@
             ],
             "rect4": {
               "x": 876,
-              "y": 756,
+              "y": 828,
               "width": 112,
               "height": 84
             },
@@ -57049,7 +57032,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 848,
+              "y": 920,
               "width": 600,
               "height": 84
             },
@@ -57066,7 +57049,7 @@
             ],
             "rect4": {
               "x": 876,
-              "y": 848,
+              "y": 920,
               "width": 112,
               "height": 84
             },
@@ -57083,7 +57066,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 940,
+              "y": 1012,
               "width": 600,
               "height": 84
             },
@@ -57100,7 +57083,7 @@
             ],
             "rect4": {
               "x": 876,
-              "y": 940,
+              "y": 1012,
               "width": 112,
               "height": 84
             },
@@ -57117,7 +57100,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 1032,
+              "y": 1104,
               "width": 600,
               "height": 84
             },
@@ -57134,7 +57117,7 @@
             ],
             "rect4": {
               "x": 876,
-              "y": 1032,
+              "y": 1104,
               "width": 112,
               "height": 84
             },
@@ -57151,7 +57134,7 @@
             ],
             "rect4": {
               "x": 280,
-              "y": 1124,
+              "y": 1196,
               "width": 600,
               "height": 84
             },
@@ -57168,7 +57151,7 @@
             ],
             "rect4": {
               "x": 876,
-              "y": 1124,
+              "y": 1196,
               "width": 112,
               "height": 84
             },
@@ -73149,7 +73132,7 @@
       }
     },
     "tablet-landscape:/waiter/orders": {
-      "signatureSha256": "a6d16af6bcd1fad64c4f799a0989f0a0f05d04f4166e2d5e9592132e1e7d0689",
+      "signatureSha256": "fd2ea896520c2bbb873127c97b9cec1f0e89c92be9445f1739fd5b3799aee61f",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "tablet-landscape",
@@ -73180,9 +73163,9 @@
             ],
             "rect4": {
               "x": 136,
-              "y": 60,
+              "y": 132,
               "width": 744,
-              "height": 1100
+              "height": 1200
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -73197,9 +73180,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 1012,
-              "height": 1184
+              "height": 1284
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -73232,7 +73215,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 76
             },
@@ -73266,9 +73249,9 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 232,
+              "y": 304,
               "width": 712,
-              "height": 912
+              "height": 1012
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -73329,7 +73312,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 168,
+              "y": 240,
               "width": 100,
               "height": 44
             },
@@ -73346,7 +73329,7 @@
             ],
             "rect4": {
               "x": 256,
-              "y": 168,
+              "y": 240,
               "width": 108,
               "height": 44
             },
@@ -73363,7 +73346,7 @@
             ],
             "rect4": {
               "x": 368,
-              "y": 168,
+              "y": 240,
               "width": 124,
               "height": 44
             },
@@ -73380,7 +73363,7 @@
             ],
             "rect4": {
               "x": 496,
-              "y": 168,
+              "y": 240,
               "width": 104,
               "height": 44
             },
@@ -73397,7 +73380,7 @@
             ],
             "rect4": {
               "x": 608,
-              "y": 168,
+              "y": 240,
               "width": 112,
               "height": 44
             },
@@ -73414,7 +73397,7 @@
             ],
             "rect4": {
               "x": 724,
-              "y": 168,
+              "y": 240,
               "width": 116,
               "height": 44
             },
@@ -73431,7 +73414,7 @@
             ],
             "rect4": {
               "x": 848,
-              "y": 168,
+              "y": 240,
               "width": 132,
               "height": 44
             },
@@ -73446,9 +73429,9 @@
             "classes": [],
             "rect4": {
               "x": 200,
-              "y": 312,
+              "y": 384,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -73463,7 +73446,7 @@
             ],
             "rect4": {
               "x": 744,
-              "y": 268,
+              "y": 348,
               "width": 104,
               "height": 48
             },
@@ -73478,56 +73461,56 @@
             "classes": [],
             "rect4": {
               "x": 200,
-              "y": 444,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 744,
-              "y": 400,
-              "width": 104,
-              "height": 48
-            },
-            "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
-            "color": "rgb(89, 74, 169)",
-            "borderColor": "color(srgb 0.299624 0.247857 0.516574 / 0.349961)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 200,
-              "y": 576,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 744,
               "y": 532,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 744,
+              "y": 492,
+              "width": 104,
+              "height": 48
+            },
+            "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
+            "color": "rgb(89, 74, 169)",
+            "borderColor": "color(srgb 0.299624 0.247857 0.516574 / 0.349961)",
+            "borderRadius": "11.2px"
+          },
+          {
+            "tag": "summary",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 200,
+              "y": 676,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 744,
+              "y": 640,
               "width": 104,
               "height": 48
             },
@@ -73542,9 +73525,9 @@
             "classes": [],
             "rect4": {
               "x": 200,
-              "y": 708,
+              "y": 820,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -73559,39 +73542,7 @@
             ],
             "rect4": {
               "x": 744,
-              "y": 664,
-              "width": 104,
-              "height": 48
-            },
-            "backgroundColor": "color(srgb 0.768627 0.258824 0.243137 / 0.07)",
-            "color": "rgb(196, 66, 62)",
-            "borderColor": "color(srgb 0.611368 0.224549 0.20483 / 0.349961)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 200,
-              "y": 836,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 744,
-              "y": 796,
+              "y": 784,
               "width": 104,
               "height": 48
             },
@@ -73608,7 +73559,7 @@
               "x": 200,
               "y": 968,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -73623,7 +73574,39 @@
             ],
             "rect4": {
               "x": 744,
-              "y": 928,
+              "y": 932,
+              "width": 104,
+              "height": 48
+            },
+            "backgroundColor": "color(srgb 0.768627 0.258824 0.243137 / 0.07)",
+            "color": "rgb(196, 66, 62)",
+            "borderColor": "color(srgb 0.611368 0.224549 0.20483 / 0.349961)",
+            "borderRadius": "11.2px"
+          },
+          {
+            "tag": "summary",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 200,
+              "y": 1112,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 744,
+              "y": 1076,
               "width": 104,
               "height": 48
             },
@@ -73638,9 +73621,9 @@
             "classes": [],
             "rect4": {
               "x": 200,
-              "y": 1100,
+              "y": 1260,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -73655,7 +73638,7 @@
             ],
             "rect4": {
               "x": 744,
-              "y": 1056,
+              "y": 1220,
               "width": 104,
               "height": 48
             },
@@ -73703,7 +73686,7 @@
       }
     },
     "tablet-landscape:/waiter/tables": {
-      "signatureSha256": "14837d38221ee07f344e357557ee952302c707806cc4e6f247bce47425ea2823",
+      "signatureSha256": "5057c078ff876d5a9848d38d04b546e0352731c7f38994ae4aa95e50c277118b",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "tablet-landscape",
@@ -73734,7 +73717,7 @@
             ],
             "rect4": {
               "x": 136,
-              "y": 60,
+              "y": 132,
               "width": 744,
               "height": 1164
             },
@@ -73751,7 +73734,7 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 1012,
               "height": 1248
             },
@@ -73786,7 +73769,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 56
             },
@@ -73803,7 +73786,7 @@
             ],
             "rect4": {
               "x": 168,
-              "y": 232,
+              "y": 304,
               "width": 680,
               "height": 44
             },
@@ -73820,7 +73803,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 548,
+              "y": 620,
               "width": 712,
               "height": 48
             },
@@ -73854,7 +73837,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 372
             },
@@ -73871,7 +73854,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 464,
+              "y": 536,
               "width": 712,
               "height": 68
             },
@@ -73888,9 +73871,9 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 548,
+              "y": 620,
               "width": 712,
-              "height": 660
+              "height": 664
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -73950,7 +73933,7 @@
             ],
             "rect4": {
               "x": 812,
-              "y": 80,
+              "y": 152,
               "width": 48,
               "height": 44
             },
@@ -73969,7 +73952,7 @@
             ],
             "rect4": {
               "x": 688,
-              "y": 168,
+              "y": 240,
               "width": 160,
               "height": 44
             },
@@ -73984,7 +73967,7 @@
             "classes": [],
             "rect4": {
               "x": 152,
-              "y": 304,
+              "y": 376,
               "width": 712,
               "height": 48
             },
@@ -73999,7 +73982,7 @@
             "classes": [],
             "rect4": {
               "x": 152,
-              "y": 352,
+              "y": 424,
               "width": 712,
               "height": 48
             },
@@ -74014,7 +73997,7 @@
             "classes": [],
             "rect4": {
               "x": 152,
-              "y": 400,
+              "y": 472,
               "width": 712,
               "height": 48
             },
@@ -74031,7 +74014,7 @@
             ],
             "rect4": {
               "x": 820,
-              "y": 548,
+              "y": 620,
               "width": 44,
               "height": 44
             },
@@ -74049,7 +74032,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 604,
+              "y": 676,
               "width": 96,
               "height": 44
             },
@@ -74066,7 +74049,7 @@
             ],
             "rect4": {
               "x": 252,
-              "y": 604,
+              "y": 676,
               "width": 84,
               "height": 44
             },
@@ -74083,7 +74066,7 @@
             ],
             "rect4": {
               "x": 344,
-              "y": 604,
+              "y": 676,
               "width": 56,
               "height": 44
             },
@@ -74100,7 +74083,7 @@
             ],
             "rect4": {
               "x": 404,
-              "y": 604,
+              "y": 676,
               "width": 56,
               "height": 44
             },
@@ -74117,7 +74100,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 664,
+              "y": 736,
               "width": 600,
               "height": 84
             },
@@ -74134,7 +74117,7 @@
             ],
             "rect4": {
               "x": 748,
-              "y": 664,
+              "y": 736,
               "width": 112,
               "height": 84
             },
@@ -74151,7 +74134,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 756,
+              "y": 828,
               "width": 600,
               "height": 84
             },
@@ -74168,7 +74151,7 @@
             ],
             "rect4": {
               "x": 748,
-              "y": 756,
+              "y": 828,
               "width": 112,
               "height": 84
             },
@@ -74185,7 +74168,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 848,
+              "y": 920,
               "width": 600,
               "height": 84
             },
@@ -74202,7 +74185,7 @@
             ],
             "rect4": {
               "x": 748,
-              "y": 848,
+              "y": 920,
               "width": 112,
               "height": 84
             },
@@ -74219,7 +74202,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 940,
+              "y": 1012,
               "width": 600,
               "height": 84
             },
@@ -74236,7 +74219,7 @@
             ],
             "rect4": {
               "x": 748,
-              "y": 940,
+              "y": 1012,
               "width": 112,
               "height": 84
             },
@@ -74253,7 +74236,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 1032,
+              "y": 1104,
               "width": 600,
               "height": 84
             },
@@ -74270,7 +74253,7 @@
             ],
             "rect4": {
               "x": 748,
-              "y": 1032,
+              "y": 1104,
               "width": 112,
               "height": 84
             },
@@ -74287,7 +74270,7 @@
             ],
             "rect4": {
               "x": 152,
-              "y": 1124,
+              "y": 1196,
               "width": 600,
               "height": 84
             },
@@ -74304,7 +74287,7 @@
             ],
             "rect4": {
               "x": 748,
-              "y": 1124,
+              "y": 1196,
               "width": 112,
               "height": 84
             },
@@ -76506,7 +76489,7 @@
       }
     },
     "tablet-portrait:/app/billing": {
-      "signatureSha256": "671d9f16d9420c46a3b677f9395a5647c4dd65586ace0a53d72a6008de7e22e1",
+      "signatureSha256": "ae07fb4f78b07c7272d20b2ded844b19d892794ccfe8d56f480160e6e7651748",
       "contract": {
         "path": "/app/billing",
         "viewport": "tablet-portrait",
@@ -77028,7 +77011,7 @@
             ],
             "rect4": {
               "x": 684,
-              "y": 936,
+              "y": 948,
               "width": 52,
               "height": 52
             },
@@ -90267,7 +90250,7 @@
       }
     },
     "tablet-portrait:/waiter/orders": {
-      "signatureSha256": "3ea35b394deb8230e33651a908d97e4f82e4fa34a56c8fed89055731df485fda",
+      "signatureSha256": "3b4b68999e5f6c7de6cb527917f0c6ae667743cafab9ba3fac412ef9135b103b",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "tablet-portrait",
@@ -90298,9 +90281,9 @@
             ],
             "rect4": {
               "x": 8,
-              "y": 60,
+              "y": 132,
               "width": 744,
-              "height": 1100
+              "height": 1200
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -90315,9 +90298,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 756,
-              "height": 1184
+              "height": 1284
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -90350,7 +90333,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 76
             },
@@ -90384,9 +90367,9 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 232,
+              "y": 304,
               "width": 712,
-              "height": 912
+              "height": 1012
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -90447,7 +90430,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 168,
+              "y": 240,
               "width": 100,
               "height": 44
             },
@@ -90464,7 +90447,7 @@
             ],
             "rect4": {
               "x": 128,
-              "y": 168,
+              "y": 240,
               "width": 108,
               "height": 44
             },
@@ -90481,7 +90464,7 @@
             ],
             "rect4": {
               "x": 240,
-              "y": 168,
+              "y": 240,
               "width": 124,
               "height": 44
             },
@@ -90498,7 +90481,7 @@
             ],
             "rect4": {
               "x": 368,
-              "y": 168,
+              "y": 240,
               "width": 104,
               "height": 44
             },
@@ -90515,7 +90498,7 @@
             ],
             "rect4": {
               "x": 480,
-              "y": 168,
+              "y": 240,
               "width": 112,
               "height": 44
             },
@@ -90532,7 +90515,7 @@
             ],
             "rect4": {
               "x": 596,
-              "y": 168,
+              "y": 240,
               "width": 116,
               "height": 44
             },
@@ -90549,7 +90532,7 @@
             ],
             "rect4": {
               "x": 720,
-              "y": 168,
+              "y": 240,
               "width": 132,
               "height": 44
             },
@@ -90564,9 +90547,9 @@
             "classes": [],
             "rect4": {
               "x": 72,
-              "y": 312,
+              "y": 384,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -90581,7 +90564,7 @@
             ],
             "rect4": {
               "x": 616,
-              "y": 268,
+              "y": 348,
               "width": 104,
               "height": 48
             },
@@ -90596,56 +90579,56 @@
             "classes": [],
             "rect4": {
               "x": 72,
-              "y": 444,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 616,
-              "y": 400,
-              "width": 104,
-              "height": 48
-            },
-            "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
-            "color": "rgb(89, 74, 169)",
-            "borderColor": "color(srgb 0.299624 0.247857 0.516574 / 0.349961)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 72,
-              "y": 576,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 616,
               "y": 532,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 616,
+              "y": 492,
+              "width": 104,
+              "height": 48
+            },
+            "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
+            "color": "rgb(89, 74, 169)",
+            "borderColor": "color(srgb 0.299624 0.247857 0.516574 / 0.349961)",
+            "borderRadius": "11.2px"
+          },
+          {
+            "tag": "summary",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 72,
+              "y": 676,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 616,
+              "y": 640,
               "width": 104,
               "height": 48
             },
@@ -90660,9 +90643,9 @@
             "classes": [],
             "rect4": {
               "x": 72,
-              "y": 708,
+              "y": 820,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -90677,39 +90660,7 @@
             ],
             "rect4": {
               "x": 616,
-              "y": 664,
-              "width": 104,
-              "height": 48
-            },
-            "backgroundColor": "color(srgb 0.768627 0.258824 0.243137 / 0.07)",
-            "color": "rgb(196, 66, 62)",
-            "borderColor": "color(srgb 0.611368 0.224549 0.20483 / 0.349961)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 72,
-              "y": 836,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 616,
-              "y": 796,
+              "y": 784,
               "width": 104,
               "height": 48
             },
@@ -90726,7 +90677,7 @@
               "x": 72,
               "y": 968,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -90741,7 +90692,39 @@
             ],
             "rect4": {
               "x": 616,
-              "y": 928,
+              "y": 932,
+              "width": 104,
+              "height": 48
+            },
+            "backgroundColor": "color(srgb 0.768627 0.258824 0.243137 / 0.07)",
+            "color": "rgb(196, 66, 62)",
+            "borderColor": "color(srgb 0.611368 0.224549 0.20483 / 0.349961)",
+            "borderRadius": "11.2px"
+          },
+          {
+            "tag": "summary",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 72,
+              "y": 1112,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 616,
+              "y": 1076,
               "width": 104,
               "height": 48
             },
@@ -90756,9 +90739,9 @@
             "classes": [],
             "rect4": {
               "x": 72,
-              "y": 1100,
+              "y": 1260,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -90773,7 +90756,7 @@
             ],
             "rect4": {
               "x": 616,
-              "y": 1056,
+              "y": 1220,
               "width": 104,
               "height": 48
             },
@@ -90821,7 +90804,7 @@
       }
     },
     "tablet-portrait:/waiter/tables": {
-      "signatureSha256": "1dcf6d0e78d4d93200cf173e7f02d896f823573d3f6842ac8c4e0af1a3a7164a",
+      "signatureSha256": "255dd3d437b49d824dd6df467ef506771acccede00b856f081ebdc9694eacb51",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "tablet-portrait",
@@ -90852,7 +90835,7 @@
             ],
             "rect4": {
               "x": 8,
-              "y": 60,
+              "y": 132,
               "width": 744,
               "height": 1164
             },
@@ -90869,7 +90852,7 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 756,
               "height": 1248
             },
@@ -90904,7 +90887,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 56
             },
@@ -90921,7 +90904,7 @@
             ],
             "rect4": {
               "x": 40,
-              "y": 232,
+              "y": 304,
               "width": 680,
               "height": 44
             },
@@ -90938,7 +90921,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 548,
+              "y": 620,
               "width": 712,
               "height": 48
             },
@@ -90972,7 +90955,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 372
             },
@@ -90989,7 +90972,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 464,
+              "y": 536,
               "width": 712,
               "height": 68
             },
@@ -91006,9 +90989,9 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 548,
+              "y": 620,
               "width": 712,
-              "height": 660
+              "height": 664
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -91068,7 +91051,7 @@
             ],
             "rect4": {
               "x": 684,
-              "y": 80,
+              "y": 152,
               "width": 48,
               "height": 44
             },
@@ -91087,7 +91070,7 @@
             ],
             "rect4": {
               "x": 560,
-              "y": 168,
+              "y": 240,
               "width": 160,
               "height": 44
             },
@@ -91102,7 +91085,7 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 304,
+              "y": 376,
               "width": 712,
               "height": 48
             },
@@ -91117,7 +91100,7 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 352,
+              "y": 424,
               "width": 712,
               "height": 48
             },
@@ -91132,7 +91115,7 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 400,
+              "y": 472,
               "width": 712,
               "height": 48
             },
@@ -91149,7 +91132,7 @@
             ],
             "rect4": {
               "x": 692,
-              "y": 548,
+              "y": 620,
               "width": 44,
               "height": 44
             },
@@ -91167,7 +91150,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 604,
+              "y": 676,
               "width": 96,
               "height": 44
             },
@@ -91184,7 +91167,7 @@
             ],
             "rect4": {
               "x": 124,
-              "y": 604,
+              "y": 676,
               "width": 84,
               "height": 44
             },
@@ -91201,7 +91184,7 @@
             ],
             "rect4": {
               "x": 216,
-              "y": 604,
+              "y": 676,
               "width": 56,
               "height": 44
             },
@@ -91218,7 +91201,7 @@
             ],
             "rect4": {
               "x": 276,
-              "y": 604,
+              "y": 676,
               "width": 56,
               "height": 44
             },
@@ -91235,7 +91218,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 664,
+              "y": 736,
               "width": 600,
               "height": 84
             },
@@ -91252,7 +91235,7 @@
             ],
             "rect4": {
               "x": 620,
-              "y": 664,
+              "y": 736,
               "width": 112,
               "height": 84
             },
@@ -91269,7 +91252,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 756,
+              "y": 828,
               "width": 600,
               "height": 84
             },
@@ -91286,7 +91269,7 @@
             ],
             "rect4": {
               "x": 620,
-              "y": 756,
+              "y": 828,
               "width": 112,
               "height": 84
             },
@@ -91303,7 +91286,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 848,
+              "y": 920,
               "width": 600,
               "height": 84
             },
@@ -91320,7 +91303,7 @@
             ],
             "rect4": {
               "x": 620,
-              "y": 848,
+              "y": 920,
               "width": 112,
               "height": 84
             },
@@ -91337,7 +91320,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 940,
+              "y": 1012,
               "width": 600,
               "height": 84
             },
@@ -91354,7 +91337,7 @@
             ],
             "rect4": {
               "x": 620,
-              "y": 940,
+              "y": 1012,
               "width": 112,
               "height": 84
             },
@@ -91371,7 +91354,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 1032,
+              "y": 1104,
               "width": 600,
               "height": 84
             },
@@ -91388,7 +91371,7 @@
             ],
             "rect4": {
               "x": 620,
-              "y": 1032,
+              "y": 1104,
               "width": 112,
               "height": 84
             },
@@ -91405,7 +91388,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 1124,
+              "y": 1196,
               "width": 600,
               "height": 84
             },
@@ -91422,7 +91405,7 @@
             ],
             "rect4": {
               "x": 620,
-              "y": 1124,
+              "y": 1196,
               "width": 112,
               "height": 84
             },
@@ -91470,7 +91453,7 @@
       }
     },
     "waiter-360:/waiter/orders": {
-      "signatureSha256": "a8bf23d2abfa7e72753d1a90ffe3391b94af4a8133b938d3822571553d8e6c8e",
+      "signatureSha256": "21d5cc56d73a267996d23aab4c7f2314cc1595fdd1c1ccfcb0a49ac0829bb51d",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "waiter-360",
@@ -91501,9 +91484,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 360,
-              "height": 1508
+              "height": 1608
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -91518,9 +91501,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 360,
-              "height": 1592
+              "height": 1692
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -91553,7 +91536,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 152,
               "width": 336,
               "height": 76
             },
@@ -91587,9 +91570,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 224,
+              "y": 304,
               "width": 336,
-              "height": 1332
+              "height": 1432
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -91650,7 +91633,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 164,
+              "y": 244,
               "width": 100,
               "height": 44
             },
@@ -91667,7 +91650,7 @@
             ],
             "rect4": {
               "x": 116,
-              "y": 164,
+              "y": 244,
               "width": 108,
               "height": 44
             },
@@ -91684,7 +91667,7 @@
             ],
             "rect4": {
               "x": 232,
-              "y": 164,
+              "y": 244,
               "width": 124,
               "height": 44
             },
@@ -91701,7 +91684,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 164,
+              "y": 244,
               "width": 104,
               "height": 44
             },
@@ -91718,7 +91701,7 @@
             ],
             "rect4": {
               "x": 472,
-              "y": 164,
+              "y": 244,
               "width": 112,
               "height": 44
             },
@@ -91735,7 +91718,7 @@
             ],
             "rect4": {
               "x": 588,
-              "y": 164,
+              "y": 244,
               "width": 116,
               "height": 44
             },
@@ -91752,7 +91735,7 @@
             ],
             "rect4": {
               "x": 712,
-              "y": 164,
+              "y": 244,
               "width": 132,
               "height": 44
             },
@@ -91767,9 +91750,9 @@
             "classes": [],
             "rect4": {
               "x": 60,
-              "y": 304,
+              "y": 388,
               "width": 276,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -91784,7 +91767,7 @@
             ],
             "rect4": {
               "x": 60,
-              "y": 344,
+              "y": 440,
               "width": 276,
               "height": 48
             },
@@ -91799,9 +91782,9 @@
             "classes": [],
             "rect4": {
               "x": 60,
-              "y": 492,
+              "y": 588,
               "width": 276,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -91816,7 +91799,7 @@
             ],
             "rect4": {
               "x": 60,
-              "y": 532,
+              "y": 644,
               "width": 276,
               "height": 48
             },
@@ -91831,9 +91814,9 @@
             "classes": [],
             "rect4": {
               "x": 60,
-              "y": 680,
+              "y": 792,
               "width": 276,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -91848,7 +91831,7 @@
             ],
             "rect4": {
               "x": 60,
-              "y": 720,
+              "y": 848,
               "width": 276,
               "height": 48
             },
@@ -91863,9 +91846,9 @@
             "classes": [],
             "rect4": {
               "x": 60,
-              "y": 872,
+              "y": 996,
               "width": 276,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -91880,7 +91863,7 @@
             ],
             "rect4": {
               "x": 60,
-              "y": 912,
+              "y": 1048,
               "width": 276,
               "height": 48
             },
@@ -91895,9 +91878,9 @@
             "classes": [],
             "rect4": {
               "x": 60,
-              "y": 1060,
+              "y": 1200,
               "width": 276,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -91912,7 +91895,7 @@
             ],
             "rect4": {
               "x": 60,
-              "y": 1100,
+              "y": 1252,
               "width": 276,
               "height": 48
             },
@@ -91927,9 +91910,9 @@
             "classes": [],
             "rect4": {
               "x": 60,
-              "y": 1264,
+              "y": 1420,
               "width": 276,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -91944,7 +91927,7 @@
             ],
             "rect4": {
               "x": 60,
-              "y": 1304,
+              "y": 1472,
               "width": 276,
               "height": 48
             },
@@ -91959,9 +91942,9 @@
             "classes": [],
             "rect4": {
               "x": 60,
-              "y": 1456,
+              "y": 1624,
               "width": 276,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -91976,7 +91959,7 @@
             ],
             "rect4": {
               "x": 60,
-              "y": 1496,
+              "y": 1676,
               "width": 276,
               "height": 48
             },
@@ -92024,7 +92007,7 @@
       }
     },
     "waiter-360:/waiter/tables": {
-      "signatureSha256": "22dee585178d8ed371d2b2f70a6e5f13483b0136bfadd55be5857363a2c6146f",
+      "signatureSha256": "494c652a25adbb07ca142f6d56f0da6842a107d0df30a1372793d1da82580f2c",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "waiter-360",
@@ -92055,7 +92038,7 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 360,
               "height": 1276
             },
@@ -92072,7 +92055,7 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 360,
               "height": 1360
             },
@@ -92107,7 +92090,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 152,
               "width": 336,
               "height": 48
             },
@@ -92124,7 +92107,7 @@
             ],
             "rect4": {
               "x": 28,
-              "y": 276,
+              "y": 360,
               "width": 304,
               "height": 44
             },
@@ -92141,7 +92124,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 664,
+              "y": 744,
               "width": 336,
               "height": 48
             },
@@ -92175,7 +92158,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 152,
               "width": 336,
               "height": 420
             },
@@ -92192,7 +92175,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 504,
+              "y": 588,
               "width": 336,
               "height": 144
             },
@@ -92209,9 +92192,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 664,
+              "y": 744,
               "width": 336,
-              "height": 660
+              "height": 664
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -92271,7 +92254,7 @@
             ],
             "rect4": {
               "x": 300,
-              "y": 76,
+              "y": 156,
               "width": 48,
               "height": 44
             },
@@ -92290,7 +92273,7 @@
             ],
             "rect4": {
               "x": 28,
-              "y": 224,
+              "y": 304,
               "width": 304,
               "height": 44
             },
@@ -92305,7 +92288,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 348,
+              "y": 428,
               "width": 336,
               "height": 48
             },
@@ -92320,7 +92303,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 396,
+              "y": 476,
               "width": 336,
               "height": 48
             },
@@ -92335,7 +92318,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 444,
+              "y": 524,
               "width": 336,
               "height": 48
             },
@@ -92352,7 +92335,7 @@
             ],
             "rect4": {
               "x": 304,
-              "y": 664,
+              "y": 748,
               "width": 44,
               "height": 44
             },
@@ -92370,7 +92353,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 720,
+              "y": 804,
               "width": 96,
               "height": 44
             },
@@ -92387,7 +92370,7 @@
             ],
             "rect4": {
               "x": 116,
-              "y": 720,
+              "y": 804,
               "width": 84,
               "height": 44
             },
@@ -92404,7 +92387,7 @@
             ],
             "rect4": {
               "x": 204,
-              "y": 720,
+              "y": 804,
               "width": 56,
               "height": 44
             },
@@ -92421,7 +92404,7 @@
             ],
             "rect4": {
               "x": 264,
-              "y": 720,
+              "y": 804,
               "width": 56,
               "height": 44
             },
@@ -92438,8 +92421,8 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 780,
-              "width": 252,
+              "y": 860,
+              "width": 232,
               "height": 84
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -92454,9 +92437,9 @@
               "wt-table-row-action"
             ],
             "rect4": {
-              "x": 264,
-              "y": 780,
-              "width": 84,
+              "x": 244,
+              "y": 860,
+              "width": 104,
               "height": 84
             },
             "backgroundColor": "color(srgb 0.529412 0.345098 0.0509804 / 0.07)",
@@ -92472,8 +92455,8 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 872,
-              "width": 252,
+              "y": 952,
+              "width": 232,
               "height": 84
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -92488,9 +92471,9 @@
               "wt-table-row-action"
             ],
             "rect4": {
-              "x": 264,
-              "y": 872,
-              "width": 84,
+              "x": 244,
+              "y": 952,
+              "width": 104,
               "height": 84
             },
             "backgroundColor": "color(srgb 0.156863 0.392157 0.560784 / 0.07)",
@@ -92506,8 +92489,8 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 964,
-              "width": 252,
+              "y": 1048,
+              "width": 232,
               "height": 84
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -92522,9 +92505,9 @@
               "wt-table-row-action"
             ],
             "rect4": {
-              "x": 264,
-              "y": 964,
-              "width": 84,
+              "x": 244,
+              "y": 1048,
+              "width": 104,
               "height": 84
             },
             "backgroundColor": "color(srgb 0.156863 0.392157 0.560784 / 0.07)",
@@ -92540,8 +92523,8 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 1056,
-              "width": 252,
+              "y": 1140,
+              "width": 232,
               "height": 84
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -92556,9 +92539,9 @@
               "wt-table-row-action"
             ],
             "rect4": {
-              "x": 264,
-              "y": 1056,
-              "width": 84,
+              "x": 244,
+              "y": 1140,
+              "width": 104,
               "height": 84
             },
             "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
@@ -92574,8 +92557,8 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 1148,
-              "width": 252,
+              "y": 1232,
+              "width": 232,
               "height": 84
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -92590,9 +92573,9 @@
               "wt-table-row-action"
             ],
             "rect4": {
-              "x": 264,
-              "y": 1148,
-              "width": 84,
+              "x": 244,
+              "y": 1232,
+              "width": 104,
               "height": 84
             },
             "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
@@ -92608,8 +92591,8 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 1240,
-              "width": 252,
+              "y": 1324,
+              "width": 232,
               "height": 84
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -92624,9 +92607,9 @@
               "wt-table-row-action"
             ],
             "rect4": {
-              "x": 264,
-              "y": 1240,
-              "width": 84,
+              "x": 244,
+              "y": 1324,
+              "width": 104,
               "height": 84
             },
             "backgroundColor": "color(srgb 0.658824 0.215686 0.188235 / 0.07)",
@@ -92673,7 +92656,7 @@
       }
     },
     "waiter-360:/waiter/tables/quality-waiter-table-3/order": {
-      "signatureSha256": "fdd81c4f31e6bcc817cfa052c63d42559436640e9bf408536354793bc7e6cee5",
+      "signatureSha256": "594cae133a947a1c5a8ccc261466f527fb263fa99ec65d222d0aa2371bc2948e",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-3/order",
         "viewport": "waiter-360",
@@ -92704,9 +92687,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 360,
-              "height": 860
+              "height": 864
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -92721,9 +92704,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 360,
-              "height": 944
+              "height": 948
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -92774,7 +92757,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 244,
+              "y": 324,
               "width": 336,
               "height": 208
             },
@@ -92836,7 +92819,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 68,
+              "y": 152,
               "width": 44,
               "height": 44
             },
@@ -92851,7 +92834,7 @@
             "classes": [],
             "rect4": {
               "x": 52,
-              "y": 120,
+              "y": 204,
               "width": 284,
               "height": 44
             },
@@ -92869,7 +92852,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 176,
+              "y": 256,
               "width": 56,
               "height": 44
             },
@@ -92886,7 +92869,7 @@
             ],
             "rect4": {
               "x": 72,
-              "y": 176,
+              "y": 256,
               "width": 120,
               "height": 44
             },
@@ -92901,7 +92884,7 @@
             "classes": [],
             "rect4": {
               "x": 180,
-              "y": 324,
+              "y": 404,
               "width": 44,
               "height": 44
             },
@@ -92916,7 +92899,7 @@
             "classes": [],
             "rect4": {
               "x": 244,
-              "y": 324,
+              "y": 404,
               "width": 44,
               "height": 44
             },
@@ -92933,7 +92916,7 @@
             ],
             "rect4": {
               "x": 292,
-              "y": 324,
+              "y": 404,
               "width": 44,
               "height": 44
             },
@@ -92950,7 +92933,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 396,
+              "y": 480,
               "width": 124,
               "height": 44
             },
@@ -92967,26 +92950,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 468,
+              "y": 548,
               "width": 336,
-              "height": 76
-            },
-            "backgroundColor": "rgb(255, 255, 255)",
-            "color": "rgb(32, 28, 24)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
-            "borderRadius": "16px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-product"
-            ],
-            "rect4": {
-              "x": 12,
-              "y": 552,
-              "width": 336,
-              "height": 76
+              "height": 80
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -93003,7 +92969,7 @@
               "x": 12,
               "y": 636,
               "width": 336,
-              "height": 76
+              "height": 80
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -93018,9 +92984,26 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 724,
+              "y": 720,
               "width": 336,
-              "height": 76
+              "height": 80
+            },
+            "backgroundColor": "rgb(255, 255, 255)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgba(40, 32, 24, 0.12)",
+            "borderRadius": "16px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-product"
+            ],
+            "rect4": {
+              "x": 12,
+              "y": 808,
+              "width": 336,
+              "height": 80
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -93084,7 +93067,7 @@
       }
     },
     "waiter-360:/waiter/tables/quality-waiter-table-5": {
-      "signatureSha256": "ca0f4f1aab3849c61f561facc7110e661e045a7e5792bbc0dad870d2d47bdf66",
+      "signatureSha256": "165f00e22fd53c3e26aba2f838b0f2fd2ed36d7e478b6c58c7bca55670b46660",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-5",
         "viewport": "waiter-360",
@@ -93100,8 +93083,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mesa 05",
-        "stableVisibleTextLengthBand": 608,
-        "visibleInteractiveCount": 12,
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 11,
         "visibleSectionCount": 5,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 3,
@@ -93115,9 +93098,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 360,
-              "height": 956
+              "height": 1052
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -93132,9 +93115,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 360,
-              "height": 1040
+              "height": 1136
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -93184,7 +93167,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 132,
+              "y": 212,
               "width": 336,
               "height": 64
             },
@@ -93201,9 +93184,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 208,
+              "y": 292,
               "width": 336,
-              "height": 188
+              "height": 192
             },
             "backgroundColor": "color(srgb 0.943451 0.955255 0.970353)",
             "color": "rgb(32, 28, 24)",
@@ -93220,7 +93203,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 604,
+              "y": 692,
               "width": 336,
               "height": 140
             },
@@ -93239,9 +93222,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 756,
+              "y": 848,
               "width": 336,
-              "height": 116
+              "height": 124
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -93257,7 +93240,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 936,
+              "y": 1032,
               "width": 336,
               "height": 192
             },
@@ -93319,7 +93302,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 156,
               "width": 44,
               "height": 44
             },
@@ -93338,7 +93321,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 332,
+              "y": 416,
               "width": 308,
               "height": 52
             },
@@ -93353,7 +93336,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 888,
+              "y": 984,
               "width": 336,
               "height": 48
             },
@@ -93368,7 +93351,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 952,
+              "y": 1048,
               "width": 336,
               "height": 48
             },
@@ -93385,7 +93368,7 @@
             ],
             "rect4": {
               "x": 20,
-              "y": 1008,
+              "y": 1104,
               "width": 320,
               "height": 48
             },
@@ -93402,24 +93385,7 @@
             ],
             "rect4": {
               "x": 20,
-              "y": 1060,
-              "width": 320,
-              "height": 48
-            },
-            "backgroundColor": "rgb(250, 248, 243)",
-            "color": "rgb(32, 28, 24)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-action-tile"
-            ],
-            "rect4": {
-              "x": 20,
-              "y": 1112,
+              "y": 1236,
               "width": 320,
               "height": 48
             },
@@ -93467,7 +93433,7 @@
       }
     },
     "waiter-360:/waiter/tables/quality-waiter-table-6/checkout": {
-      "signatureSha256": "83089da195dc7921080fde30f1ea3682f3bc580132441fcd6622645b7748a176",
+      "signatureSha256": "f123b18be5b12bd93b5caa85fb8dd6a673d8f7c1ffc3c4d1f5cbf10cbe6800cc",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-6/checkout",
         "viewport": "waiter-360",
@@ -93498,9 +93464,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 360,
-              "height": 936
+              "height": 1040
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -93515,9 +93481,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 140,
               "width": 360,
-              "height": 1020
+              "height": 1124
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -93568,7 +93534,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 132,
+              "y": 212,
               "width": 372,
               "height": 120
             },
@@ -93585,9 +93551,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 264,
+              "y": 348,
               "width": 372,
-              "height": 380
+              "height": 384
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -93602,7 +93568,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 660,
+              "y": 744,
               "width": 372,
               "height": 212
             },
@@ -93664,7 +93630,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 156,
               "width": 44,
               "height": 44
             },
@@ -93681,7 +93647,7 @@
             ],
             "rect4": {
               "x": 284,
-              "y": 328,
+              "y": 412,
               "width": 76,
               "height": 44
             },
@@ -93696,7 +93662,7 @@
             "classes": [],
             "rect4": {
               "x": 40,
-              "y": 408,
+              "y": 488,
               "width": 316,
               "height": 44
             },
@@ -93711,7 +93677,7 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 468,
+              "y": 552,
               "width": 168,
               "height": 44
             },
@@ -93726,7 +93692,7 @@
             "classes": [],
             "rect4": {
               "x": 200,
-              "y": 468,
+              "y": 552,
               "width": 168,
               "height": 44
             },
@@ -93741,7 +93707,7 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 580,
+              "y": 664,
               "width": 112,
               "height": 52
             },
@@ -93759,7 +93725,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 708,
+              "y": 796,
               "width": 168,
               "height": 44
             },
@@ -93776,7 +93742,7 @@
             ],
             "rect4": {
               "x": 200,
-              "y": 708,
+              "y": 796,
               "width": 168,
               "height": 44
             },
@@ -93793,7 +93759,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 760,
+              "y": 848,
               "width": 168,
               "height": 44
             },
@@ -93810,7 +93776,7 @@
             ],
             "rect4": {
               "x": 200,
-              "y": 760,
+              "y": 848,
               "width": 168,
               "height": 44
             },
@@ -93827,7 +93793,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 812,
+              "y": 900,
               "width": 168,
               "height": 44
             },
@@ -93842,9 +93808,9 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 908,
+              "y": 996,
               "width": 372,
-              "height": 76
+              "height": 100
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgba(32, 28, 24, 0.62)",
@@ -93908,7 +93874,7 @@
       }
     },
     "waiter-430:/waiter/orders": {
-      "signatureSha256": "8c7dcb341ea2bb20c6637e3df3eb0c38aae95ac2ef42774289e0c03cf5c4bc30",
+      "signatureSha256": "ab7b311ea07257555aa87e1e6923c46497ece365284cb30a5052d5c457492ad2",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "waiter-430",
@@ -93939,9 +93905,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 432,
-              "height": 1120
+              "height": 1220
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -93956,9 +93922,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 432,
-              "height": 1204
+              "height": 1304
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -93991,7 +93957,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 144,
               "width": 408,
               "height": 76
             },
@@ -94025,9 +93991,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 224,
+              "y": 296,
               "width": 408,
-              "height": 944
+              "height": 1044
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -94088,7 +94054,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 164,
+              "y": 236,
               "width": 100,
               "height": 44
             },
@@ -94105,7 +94071,7 @@
             ],
             "rect4": {
               "x": 116,
-              "y": 164,
+              "y": 236,
               "width": 108,
               "height": 44
             },
@@ -94122,7 +94088,7 @@
             ],
             "rect4": {
               "x": 232,
-              "y": 164,
+              "y": 236,
               "width": 124,
               "height": 44
             },
@@ -94139,7 +94105,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 164,
+              "y": 236,
               "width": 104,
               "height": 44
             },
@@ -94156,7 +94122,7 @@
             ],
             "rect4": {
               "x": 472,
-              "y": 164,
+              "y": 236,
               "width": 112,
               "height": 44
             },
@@ -94173,7 +94139,7 @@
             ],
             "rect4": {
               "x": 588,
-              "y": 164,
+              "y": 236,
               "width": 116,
               "height": 44
             },
@@ -94190,7 +94156,7 @@
             ],
             "rect4": {
               "x": 712,
-              "y": 164,
+              "y": 236,
               "width": 132,
               "height": 44
             },
@@ -94205,9 +94171,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 304,
+              "y": 376,
               "width": 228,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -94222,7 +94188,7 @@
             ],
             "rect4": {
               "x": 300,
-              "y": 260,
+              "y": 340,
               "width": 104,
               "height": 48
             },
@@ -94237,9 +94203,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 436,
+              "y": 520,
               "width": 228,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -94254,7 +94220,7 @@
             ],
             "rect4": {
               "x": 300,
-              "y": 392,
+              "y": 484,
               "width": 104,
               "height": 48
             },
@@ -94269,9 +94235,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 568,
+              "y": 668,
               "width": 228,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -94286,7 +94252,7 @@
             ],
             "rect4": {
               "x": 300,
-              "y": 524,
+              "y": 632,
               "width": 104,
               "height": 48
             },
@@ -94301,9 +94267,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 716,
+              "y": 828,
               "width": 228,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -94318,7 +94284,7 @@
             ],
             "rect4": {
               "x": 300,
-              "y": 664,
+              "y": 784,
               "width": 104,
               "height": 48
             },
@@ -94333,9 +94299,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 844,
+              "y": 976,
               "width": 228,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -94350,7 +94316,7 @@
             ],
             "rect4": {
               "x": 300,
-              "y": 804,
+              "y": 940,
               "width": 104,
               "height": 48
             },
@@ -94365,9 +94331,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 996,
+              "y": 1136,
               "width": 228,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -94382,7 +94348,7 @@
             ],
             "rect4": {
               "x": 300,
-              "y": 944,
+              "y": 1092,
               "width": 104,
               "height": 48
             },
@@ -94397,9 +94363,9 @@
             "classes": [],
             "rect4": {
               "x": 64,
-              "y": 1124,
+              "y": 1284,
               "width": 228,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -94414,7 +94380,7 @@
             ],
             "rect4": {
               "x": 300,
-              "y": 1084,
+              "y": 1248,
               "width": 104,
               "height": 48
             },
@@ -94462,7 +94428,7 @@
       }
     },
     "waiter-430:/waiter/tables": {
-      "signatureSha256": "3c85a45616314df373b44107ebe2313bcd0ffeca2da38d76bc9467c740f1bd7a",
+      "signatureSha256": "c69928cab8cc64cdccfc4b8ed78b9cc7e2e138b8c142164cc7aa3a7db7401bb7",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "waiter-430",
@@ -94493,9 +94459,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 432,
-              "height": 1276
+              "height": 1280
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -94510,9 +94476,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 432,
-              "height": 1360
+              "height": 1364
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -94545,7 +94511,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 144,
               "width": 408,
               "height": 52
             },
@@ -94562,7 +94528,7 @@
             ],
             "rect4": {
               "x": 28,
-              "y": 280,
+              "y": 352,
               "width": 376,
               "height": 44
             },
@@ -94579,7 +94545,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 664,
+              "y": 740,
               "width": 408,
               "height": 48
             },
@@ -94613,7 +94579,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 144,
               "width": 408,
               "height": 424
             },
@@ -94630,7 +94596,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 508,
+              "y": 580,
               "width": 408,
               "height": 144
             },
@@ -94647,9 +94613,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 664,
+              "y": 740,
               "width": 408,
-              "height": 660
+              "height": 664
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -94709,7 +94675,7 @@
             ],
             "rect4": {
               "x": 368,
-              "y": 76,
+              "y": 148,
               "width": 48,
               "height": 44
             },
@@ -94728,7 +94694,7 @@
             ],
             "rect4": {
               "x": 28,
-              "y": 224,
+              "y": 296,
               "width": 376,
               "height": 44
             },
@@ -94743,7 +94709,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 348,
+              "y": 420,
               "width": 404,
               "height": 48
             },
@@ -94758,7 +94724,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 396,
+              "y": 468,
               "width": 404,
               "height": 48
             },
@@ -94773,7 +94739,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 444,
+              "y": 516,
               "width": 404,
               "height": 48
             },
@@ -94790,7 +94756,7 @@
             ],
             "rect4": {
               "x": 376,
-              "y": 668,
+              "y": 740,
               "width": 44,
               "height": 44
             },
@@ -94808,7 +94774,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 724,
+              "y": 796,
               "width": 96,
               "height": 44
             },
@@ -94825,7 +94791,7 @@
             ],
             "rect4": {
               "x": 116,
-              "y": 724,
+              "y": 796,
               "width": 84,
               "height": 44
             },
@@ -94842,7 +94808,7 @@
             ],
             "rect4": {
               "x": 204,
-              "y": 724,
+              "y": 796,
               "width": 56,
               "height": 44
             },
@@ -94859,7 +94825,7 @@
             ],
             "rect4": {
               "x": 264,
-              "y": 724,
+              "y": 796,
               "width": 56,
               "height": 44
             },
@@ -94876,7 +94842,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 780,
+              "y": 852,
               "width": 292,
               "height": 84
             },
@@ -94893,7 +94859,7 @@
             ],
             "rect4": {
               "x": 304,
-              "y": 780,
+              "y": 852,
               "width": 112,
               "height": 84
             },
@@ -94910,7 +94876,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 872,
+              "y": 944,
               "width": 292,
               "height": 84
             },
@@ -94927,7 +94893,7 @@
             ],
             "rect4": {
               "x": 304,
-              "y": 872,
+              "y": 944,
               "width": 112,
               "height": 84
             },
@@ -94944,7 +94910,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 964,
+              "y": 1040,
               "width": 292,
               "height": 84
             },
@@ -94961,7 +94927,7 @@
             ],
             "rect4": {
               "x": 304,
-              "y": 964,
+              "y": 1040,
               "width": 112,
               "height": 84
             },
@@ -94978,7 +94944,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 1056,
+              "y": 1132,
               "width": 292,
               "height": 84
             },
@@ -94995,7 +94961,7 @@
             ],
             "rect4": {
               "x": 304,
-              "y": 1056,
+              "y": 1132,
               "width": 112,
               "height": 84
             },
@@ -95012,7 +94978,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 1148,
+              "y": 1224,
               "width": 292,
               "height": 84
             },
@@ -95029,7 +94995,7 @@
             ],
             "rect4": {
               "x": 304,
-              "y": 1148,
+              "y": 1224,
               "width": 112,
               "height": 84
             },
@@ -95046,7 +95012,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 1244,
+              "y": 1316,
               "width": 292,
               "height": 84
             },
@@ -95063,7 +95029,7 @@
             ],
             "rect4": {
               "x": 304,
-              "y": 1244,
+              "y": 1316,
               "width": 112,
               "height": 84
             },
@@ -95111,7 +95077,7 @@
       }
     },
     "waiter-430:/waiter/tables/quality-waiter-table-3/order": {
-      "signatureSha256": "218a868d5af83621ab909e1d8276937beddcf07a663795d33b216fee4a2595ea",
+      "signatureSha256": "6baaf0ee58918678a81dec3ddcbb82059191568f0c9eac7b807a790059c91ecb",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-3/order",
         "viewport": "waiter-430",
@@ -95142,9 +95108,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 432,
-              "height": 980
+              "height": 988
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -95159,9 +95125,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 432,
-              "height": 1064
+              "height": 1072
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -95212,7 +95178,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 244,
+              "y": 316,
               "width": 408,
               "height": 208
             },
@@ -95229,9 +95195,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 468,
+              "y": 540,
               "width": 408,
-              "height": 104
+              "height": 108
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -95291,7 +95257,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 68,
+              "y": 140,
               "width": 44,
               "height": 44
             },
@@ -95306,7 +95272,7 @@
             "classes": [],
             "rect4": {
               "x": 52,
-              "y": 120,
+              "y": 192,
               "width": 352,
               "height": 44
             },
@@ -95324,7 +95290,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 176,
+              "y": 248,
               "width": 56,
               "height": 44
             },
@@ -95341,7 +95307,7 @@
             ],
             "rect4": {
               "x": 72,
-              "y": 176,
+              "y": 248,
               "width": 120,
               "height": 44
             },
@@ -95356,7 +95322,7 @@
             "classes": [],
             "rect4": {
               "x": 252,
-              "y": 324,
+              "y": 396,
               "width": 44,
               "height": 44
             },
@@ -95371,7 +95337,7 @@
             "classes": [],
             "rect4": {
               "x": 312,
-              "y": 324,
+              "y": 396,
               "width": 44,
               "height": 44
             },
@@ -95388,7 +95354,7 @@
             ],
             "rect4": {
               "x": 360,
-              "y": 324,
+              "y": 396,
               "width": 44,
               "height": 44
             },
@@ -95405,7 +95371,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 396,
+              "y": 468,
               "width": 124,
               "height": 44
             },
@@ -95420,9 +95386,9 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 520,
+              "y": 592,
               "width": 116,
-              "height": 40
+              "height": 44
             },
             "backgroundColor": "rgb(250, 248, 243)",
             "color": "rgb(198, 56, 23)",
@@ -95437,9 +95403,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 584,
+              "y": 664,
               "width": 408,
-              "height": 76
+              "height": 80
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -95454,9 +95420,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 672,
+              "y": 748,
               "width": 408,
-              "height": 76
+              "height": 80
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -95471,9 +95437,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 756,
+              "y": 832,
               "width": 408,
-              "height": 76
+              "height": 80
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -95488,9 +95454,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 840,
+              "y": 920,
               "width": 408,
-              "height": 76
+              "height": 80
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -95554,7 +95520,7 @@
       }
     },
     "waiter-430:/waiter/tables/quality-waiter-table-5": {
-      "signatureSha256": "8571a6c3a995fa01b6d3726908fca9c5ba4b9fe11a7879d7e75c50548667d02c",
+      "signatureSha256": "c9d8b55ab87071c4f4b95b958d16655396fbb6c4d8bb76896750c9fe12d3fdde",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-5",
         "viewport": "waiter-430",
@@ -95570,8 +95536,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mesa 05",
-        "stableVisibleTextLengthBand": 608,
-        "visibleInteractiveCount": 12,
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 11,
         "visibleSectionCount": 5,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 3,
@@ -95585,9 +95551,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 432,
-              "height": 892
+              "height": 988
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -95602,9 +95568,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 432,
-              "height": 976
+              "height": 1072
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -95654,7 +95620,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 132,
+              "y": 200,
               "width": 408,
               "height": 64
             },
@@ -95671,9 +95637,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 208,
+              "y": 280,
               "width": 408,
-              "height": 188
+              "height": 192
             },
             "backgroundColor": "color(srgb 0.943451 0.955255 0.970353)",
             "color": "rgb(32, 28, 24)",
@@ -95690,7 +95656,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 540,
+              "y": 620,
               "width": 408,
               "height": 140
             },
@@ -95709,9 +95675,9 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 696,
+              "y": 776,
               "width": 408,
-              "height": 116
+              "height": 124
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -95727,7 +95693,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 876,
+              "y": 960,
               "width": 404,
               "height": 192
             },
@@ -95789,7 +95755,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 144,
               "width": 44,
               "height": 44
             },
@@ -95808,7 +95774,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 332,
+              "y": 408,
               "width": 380,
               "height": 52
             },
@@ -95823,7 +95789,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 828,
+              "y": 912,
               "width": 404,
               "height": 48
             },
@@ -95838,7 +95804,7 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 892,
+              "y": 976,
               "width": 404,
               "height": 48
             },
@@ -95855,7 +95821,7 @@
             ],
             "rect4": {
               "x": 20,
-              "y": 948,
+              "y": 1032,
               "width": 392,
               "height": 48
             },
@@ -95872,24 +95838,7 @@
             ],
             "rect4": {
               "x": 20,
-              "y": 1000,
-              "width": 392,
-              "height": 48
-            },
-            "backgroundColor": "rgb(250, 248, 243)",
-            "color": "rgb(32, 28, 24)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-action-tile"
-            ],
-            "rect4": {
-              "x": 20,
-              "y": 1052,
+              "y": 1164,
               "width": 392,
               "height": 48
             },
@@ -95937,7 +95886,7 @@
       }
     },
     "waiter-430:/waiter/tables/quality-waiter-table-6/checkout": {
-      "signatureSha256": "412aa71da0dc512a92d407ee70a6fe2d15e1ad21dd563b9c622829716b9f1c74",
+      "signatureSha256": "bbd1dd03a77b1fba8681a9c748bc93d0ce4a45875e6359b9d407bf17fd40df54",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-6/checkout",
         "viewport": "waiter-430",
@@ -95968,9 +95917,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 432,
-              "height": 944
+              "height": 1044
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -95985,9 +95934,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 432,
-              "height": 1028
+              "height": 1128
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -96038,7 +95987,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 132,
+              "y": 200,
               "width": 408,
               "height": 128
             },
@@ -96055,7 +96004,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 272,
+              "y": 344,
               "width": 408,
               "height": 380
             },
@@ -96072,7 +96021,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 664,
+              "y": 740,
               "width": 408,
               "height": 212
             },
@@ -96134,7 +96083,7 @@
             ],
             "rect4": {
               "x": 12,
-              "y": 72,
+              "y": 144,
               "width": 44,
               "height": 44
             },
@@ -96151,7 +96100,7 @@
             ],
             "rect4": {
               "x": 316,
-              "y": 336,
+              "y": 408,
               "width": 76,
               "height": 44
             },
@@ -96166,7 +96115,7 @@
             "classes": [],
             "rect4": {
               "x": 40,
-              "y": 412,
+              "y": 484,
               "width": 352,
               "height": 44
             },
@@ -96181,7 +96130,7 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 476,
+              "y": 548,
               "width": 188,
               "height": 44
             },
@@ -96196,7 +96145,7 @@
             "classes": [],
             "rect4": {
               "x": 220,
-              "y": 476,
+              "y": 548,
               "width": 188,
               "height": 44
             },
@@ -96211,7 +96160,7 @@
             "classes": [],
             "rect4": {
               "x": 24,
-              "y": 588,
+              "y": 660,
               "width": 120,
               "height": 52
             },
@@ -96229,7 +96178,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 716,
+              "y": 792,
               "width": 188,
               "height": 44
             },
@@ -96246,7 +96195,7 @@
             ],
             "rect4": {
               "x": 220,
-              "y": 716,
+              "y": 792,
               "width": 188,
               "height": 44
             },
@@ -96263,7 +96212,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 768,
+              "y": 844,
               "width": 188,
               "height": 44
             },
@@ -96280,7 +96229,7 @@
             ],
             "rect4": {
               "x": 220,
-              "y": 768,
+              "y": 844,
               "width": 188,
               "height": 44
             },
@@ -96297,7 +96246,7 @@
             ],
             "rect4": {
               "x": 24,
-              "y": 820,
+              "y": 892,
               "width": 188,
               "height": 44
             },
@@ -96312,9 +96261,9 @@
             "classes": [],
             "rect4": {
               "x": 12,
-              "y": 916,
+              "y": 988,
               "width": 408,
-              "height": 76
+              "height": 100
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgba(32, 28, 24, 0.62)",
@@ -112328,7 +112277,7 @@
       }
     },
     "wide:/waiter/orders": {
-      "signatureSha256": "78db36aee9619cf6e7ce73fa92cdca04b6ad04cc93336825b4576d162358c431",
+      "signatureSha256": "39bbc143078179da6a6c2c391394f2e2620b33b433a6532fd0e06ccd0da2ac8d",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "wide",
@@ -112359,9 +112308,9 @@
             ],
             "rect4": {
               "x": 584,
-              "y": 60,
+              "y": 132,
               "width": 744,
-              "height": 1100
+              "height": 1200
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -112376,9 +112325,9 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 1908,
-              "height": 1184
+              "height": 1284
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -112411,7 +112360,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 76
             },
@@ -112445,9 +112394,9 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 232,
+              "y": 304,
               "width": 712,
-              "height": 912
+              "height": 1012
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -112508,7 +112457,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 168,
+              "y": 240,
               "width": 100,
               "height": 44
             },
@@ -112525,7 +112474,7 @@
             ],
             "rect4": {
               "x": 704,
-              "y": 168,
+              "y": 240,
               "width": 108,
               "height": 44
             },
@@ -112542,7 +112491,7 @@
             ],
             "rect4": {
               "x": 816,
-              "y": 168,
+              "y": 240,
               "width": 124,
               "height": 44
             },
@@ -112559,7 +112508,7 @@
             ],
             "rect4": {
               "x": 944,
-              "y": 168,
+              "y": 240,
               "width": 104,
               "height": 44
             },
@@ -112576,7 +112525,7 @@
             ],
             "rect4": {
               "x": 1056,
-              "y": 168,
+              "y": 240,
               "width": 112,
               "height": 44
             },
@@ -112593,7 +112542,7 @@
             ],
             "rect4": {
               "x": 1172,
-              "y": 168,
+              "y": 240,
               "width": 116,
               "height": 44
             },
@@ -112610,7 +112559,7 @@
             ],
             "rect4": {
               "x": 1296,
-              "y": 168,
+              "y": 240,
               "width": 132,
               "height": 44
             },
@@ -112625,9 +112574,9 @@
             "classes": [],
             "rect4": {
               "x": 648,
-              "y": 312,
+              "y": 384,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -112642,7 +112591,7 @@
             ],
             "rect4": {
               "x": 1192,
-              "y": 268,
+              "y": 348,
               "width": 104,
               "height": 48
             },
@@ -112657,56 +112606,56 @@
             "classes": [],
             "rect4": {
               "x": 648,
-              "y": 444,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 1192,
-              "y": 400,
-              "width": 104,
-              "height": 48
-            },
-            "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
-            "color": "rgb(89, 74, 169)",
-            "borderColor": "color(srgb 0.299624 0.247857 0.516574 / 0.349961)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 648,
-              "y": 576,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 1192,
               "y": 532,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 1192,
+              "y": 492,
+              "width": 104,
+              "height": 48
+            },
+            "backgroundColor": "color(srgb 0.34902 0.290196 0.662745 / 0.07)",
+            "color": "rgb(89, 74, 169)",
+            "borderColor": "color(srgb 0.299624 0.247857 0.516574 / 0.349961)",
+            "borderRadius": "11.2px"
+          },
+          {
+            "tag": "summary",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 648,
+              "y": 676,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 1192,
+              "y": 640,
               "width": 104,
               "height": 48
             },
@@ -112721,9 +112670,9 @@
             "classes": [],
             "rect4": {
               "x": 648,
-              "y": 708,
+              "y": 820,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -112738,39 +112687,7 @@
             ],
             "rect4": {
               "x": 1192,
-              "y": 664,
-              "width": 104,
-              "height": 48
-            },
-            "backgroundColor": "color(srgb 0.768627 0.258824 0.243137 / 0.07)",
-            "color": "rgb(196, 66, 62)",
-            "borderColor": "color(srgb 0.611368 0.224549 0.20483 / 0.349961)",
-            "borderRadius": "11.2px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 648,
-              "y": 836,
-              "width": 536,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(49, 92, 147)",
-            "borderColor": "rgb(49, 92, 147)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "wt-priority-action"
-            ],
-            "rect4": {
-              "x": 1192,
-              "y": 796,
+              "y": 784,
               "width": 104,
               "height": 48
             },
@@ -112787,7 +112704,7 @@
               "x": 648,
               "y": 968,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -112802,7 +112719,39 @@
             ],
             "rect4": {
               "x": 1192,
-              "y": 928,
+              "y": 932,
+              "width": 104,
+              "height": 48
+            },
+            "backgroundColor": "color(srgb 0.768627 0.258824 0.243137 / 0.07)",
+            "color": "rgb(196, 66, 62)",
+            "borderColor": "color(srgb 0.611368 0.224549 0.20483 / 0.349961)",
+            "borderRadius": "11.2px"
+          },
+          {
+            "tag": "summary",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 648,
+              "y": 1112,
+              "width": 536,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "rgb(49, 92, 147)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "wt-priority-action"
+            ],
+            "rect4": {
+              "x": 1192,
+              "y": 1076,
               "width": 104,
               "height": 48
             },
@@ -112817,9 +112766,9 @@
             "classes": [],
             "rect4": {
               "x": 648,
-              "y": 1100,
+              "y": 1260,
               "width": 536,
-              "height": 32
+              "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(49, 92, 147)",
@@ -112834,7 +112783,7 @@
             ],
             "rect4": {
               "x": 1192,
-              "y": 1056,
+              "y": 1220,
               "width": 104,
               "height": 48
             },
@@ -112882,7 +112831,7 @@
       }
     },
     "wide:/waiter/tables": {
-      "signatureSha256": "a9c36ea5dff9515196c72e51905c24e32cc6343ad61f8bb10062a44e50517afe",
+      "signatureSha256": "24dff7cb423f683b82fd16cfb71a2e8b3d64c972c7128d94aa06ef0ece78ef26",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "wide",
@@ -112913,7 +112862,7 @@
             ],
             "rect4": {
               "x": 584,
-              "y": 60,
+              "y": 132,
               "width": 744,
               "height": 1164
             },
@@ -112930,7 +112879,7 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 60,
+              "y": 132,
               "width": 1908,
               "height": 1248
             },
@@ -112965,7 +112914,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 56
             },
@@ -112982,7 +112931,7 @@
             ],
             "rect4": {
               "x": 616,
-              "y": 232,
+              "y": 304,
               "width": 680,
               "height": 44
             },
@@ -112999,7 +112948,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 548,
+              "y": 620,
               "width": 712,
               "height": 48
             },
@@ -113033,7 +112982,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 76,
+              "y": 148,
               "width": 712,
               "height": 372
             },
@@ -113050,7 +112999,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 464,
+              "y": 536,
               "width": 712,
               "height": 68
             },
@@ -113067,9 +113016,9 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 548,
+              "y": 620,
               "width": 712,
-              "height": 660
+              "height": 664
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -113129,7 +113078,7 @@
             ],
             "rect4": {
               "x": 1260,
-              "y": 80,
+              "y": 152,
               "width": 48,
               "height": 44
             },
@@ -113148,7 +113097,7 @@
             ],
             "rect4": {
               "x": 1136,
-              "y": 168,
+              "y": 240,
               "width": 160,
               "height": 44
             },
@@ -113163,7 +113112,7 @@
             "classes": [],
             "rect4": {
               "x": 600,
-              "y": 304,
+              "y": 376,
               "width": 712,
               "height": 48
             },
@@ -113178,7 +113127,7 @@
             "classes": [],
             "rect4": {
               "x": 600,
-              "y": 352,
+              "y": 424,
               "width": 712,
               "height": 48
             },
@@ -113193,7 +113142,7 @@
             "classes": [],
             "rect4": {
               "x": 600,
-              "y": 400,
+              "y": 472,
               "width": 712,
               "height": 48
             },
@@ -113210,7 +113159,7 @@
             ],
             "rect4": {
               "x": 1268,
-              "y": 548,
+              "y": 620,
               "width": 44,
               "height": 44
             },
@@ -113228,7 +113177,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 604,
+              "y": 676,
               "width": 96,
               "height": 44
             },
@@ -113245,7 +113194,7 @@
             ],
             "rect4": {
               "x": 700,
-              "y": 604,
+              "y": 676,
               "width": 84,
               "height": 44
             },
@@ -113262,7 +113211,7 @@
             ],
             "rect4": {
               "x": 792,
-              "y": 604,
+              "y": 676,
               "width": 56,
               "height": 44
             },
@@ -113279,7 +113228,7 @@
             ],
             "rect4": {
               "x": 852,
-              "y": 604,
+              "y": 676,
               "width": 56,
               "height": 44
             },
@@ -113296,7 +113245,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 664,
+              "y": 736,
               "width": 600,
               "height": 84
             },
@@ -113313,7 +113262,7 @@
             ],
             "rect4": {
               "x": 1196,
-              "y": 664,
+              "y": 736,
               "width": 112,
               "height": 84
             },
@@ -113330,7 +113279,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 756,
+              "y": 828,
               "width": 600,
               "height": 84
             },
@@ -113347,7 +113296,7 @@
             ],
             "rect4": {
               "x": 1196,
-              "y": 756,
+              "y": 828,
               "width": 112,
               "height": 84
             },
@@ -113364,7 +113313,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 848,
+              "y": 920,
               "width": 600,
               "height": 84
             },
@@ -113381,7 +113330,7 @@
             ],
             "rect4": {
               "x": 1196,
-              "y": 848,
+              "y": 920,
               "width": 112,
               "height": 84
             },
@@ -113398,7 +113347,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 940,
+              "y": 1012,
               "width": 600,
               "height": 84
             },
@@ -113415,7 +113364,7 @@
             ],
             "rect4": {
               "x": 1196,
-              "y": 940,
+              "y": 1012,
               "width": 112,
               "height": 84
             },
@@ -113432,7 +113381,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 1032,
+              "y": 1104,
               "width": 600,
               "height": 84
             },
@@ -113449,7 +113398,7 @@
             ],
             "rect4": {
               "x": 1196,
-              "y": 1032,
+              "y": 1104,
               "width": 112,
               "height": 84
             },
@@ -113466,7 +113415,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 1124,
+              "y": 1196,
               "width": 600,
               "height": 84
             },
@@ -113483,7 +113432,7 @@
             ],
             "rect4": {
               "x": 1196,
-              "y": 1124,
+              "y": 1196,
               "width": 112,
               "height": 84
             },

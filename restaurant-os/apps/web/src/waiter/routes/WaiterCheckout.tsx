@@ -30,6 +30,11 @@ import {
 } from "../../lib/payment-error-code";
 import { useOperationalFlags } from "../../lib/use-operational-flags";
 import {
+  EMPTY_CHECKOUT_ANCHOR,
+  nextCheckoutAnchor,
+  type CheckoutAnchor,
+} from "../../lib/waiter-checkout-anchor";
+import {
   MAX_MONEY_INPUT_CENTS,
   formatCurrency,
   moneyInputErrorKey,
@@ -248,8 +253,11 @@ export function WaiterCheckout() {
    */
   const [walletPrompt, setWalletPrompt] = useState(false);
   const [walletReason, setWalletReason] = useState("");
-  /** A conta cuja semeadura automatica ja aconteceu. Ver o efeito abaixo. */
-  const seededBillIdRef = useRef<string | null>(null);
+  /**
+   * Sessao e conta que a tela JA ancorou. Ver o efeito unico mais abaixo e
+   * `lib/waiter-checkout-anchor`, onde a decisao mora.
+   */
+  const anchorRef = useRef<CheckoutAnchor>(EMPTY_CHECKOUT_ANCHOR);
   /** O restante que valia quando o valor do campo foi estabelecido. */
   const [seededRemaining, setSeededRemaining] = useState<number | null>(null);
   const [confirmRelease, setConfirmRelease] = useState(false);
@@ -454,43 +462,49 @@ export function WaiterCheckout() {
     (unallocatedItemUnits > 0 ? 1 : 0);
 
   /**
-   * O valor digitado pelo garcom NAO e sobrescrito por leitura de fundo.
+   * UM efeito ancora a tela no alvo de cobranca. Nunca dois.
    *
-   * A dependencia era `[bill?.id, remaining]`: qualquer refetch que mudasse o
-   * restante — voltar ao foco depois da maquininha, outro operador lancando um
-   * item — reescrevia o campo por baixo do dedo. O cliente entrega R$ 200 numa
-   * conta de R$ 137,40, o garcom digita 200,00, o efeito troca para o novo
-   * restante, ele aperta Registrar achando que cobra 200 e o troco que devolve
-   * sai errado.
+   * Aqui existiam dois: um semeava o campo por `[bill?.id]`, outro limpava a
+   * tela por `[tableSession?.id]`. Como `GET /api/tables` traz a conta EMBUTIDA
+   * na sessao aberta, os dois ids nascem no MESMO commit — o de semeadura
+   * escrevia o valor, o de reset apagava logo atras, e nenhuma dependencia
+   * mudava depois para qualquer um voltar a rodar. O garcom chegava em
+   * «Receber» com o campo vazio e a CTA cinza, sem motivo na tela.
    *
-   * A semeadura automatica agora acontece UMA vez por conta, guardada por
-   * `seededBillIdRef` (ref, e nao dependencia, justamente para poder manter
-   * `remaining` nas deps sem re-semear a cada mudanca dele). Toda outra
-   * semeadura passa a exigir ACAO EXPLICITA do garcom, via `seedAmount`.
+   * A decisao — semear, limpar, ou nao tocar — e pura e vive em
+   * `lib/waiter-checkout-anchor`, com teste de comportamento. O que sobra aqui
+   * e aplica-la; nao ha ordem implicita entre efeitos para alguem quebrar
+   * depois. As duas garantias que motivaram os efeitos originais continuam de
+   * pe: leitura de fundo que so move o restante NAO reescreve o campo (a faixa
+   * `remainingChanged` avisa e bloqueia), e trocar de mesa nao carrega o valor
+   * digitado na mesa anterior.
    */
   useEffect(() => {
-    const id = bill?.id ?? null;
-    if (!id || seededBillIdRef.current === id) return;
-    seededBillIdRef.current = id;
-    setAmountText(amountToInput(remaining));
-    setSeededRemaining(remaining);
-  }, [bill?.id, remaining]);
-
-  useEffect(() => {
-    if (!tableSession?.id) return;
-    setDemoBillOverride(null);
-    setReceipt(null);
-    setReleaseComplete(false);
-    setReleaseSnapshot(null);
-    setConfirmRelease(false);
-    setSplitBuilderOpen(false);
-    setItemGroups([]);
-    setCurrentItemGroup({});
-    // Trocar de mesa carregava o valor digitado da mesa ANTERIOR para a nova.
-    setAmountText("");
-    setSeededRemaining(null);
-    seededBillIdRef.current = null;
-  }, [tableSession?.id]);
+    const decision = nextCheckoutAnchor(anchorRef.current, {
+      sessionId: tableSession?.id ?? null,
+      billId: bill?.id ?? null,
+      remainingCents: remaining,
+    });
+    if (!decision.changed) return;
+    anchorRef.current = decision.anchor;
+    if (decision.resetSession) {
+      setDemoBillOverride(null);
+      setReceipt(null);
+      setReleaseComplete(false);
+      setReleaseSnapshot(null);
+      setConfirmRelease(false);
+      setSplitBuilderOpen(false);
+      setItemGroups([]);
+      setCurrentItemGroup({});
+    }
+    if (decision.seedCents !== null) {
+      setAmountText(amountToInput(decision.seedCents));
+      setSeededRemaining(decision.seedCents);
+    } else if (decision.clearAmount) {
+      setAmountText("");
+      setSeededRemaining(null);
+    }
+  }, [tableSession?.id, bill?.id, remaining]);
 
   useEffect(() => {
     if (session?.partySize && session.partySize >= SPLIT_MIN) {

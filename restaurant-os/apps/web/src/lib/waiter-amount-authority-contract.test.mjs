@@ -35,40 +35,62 @@ const EN = readFileSync(join(raiz, "i18n/locales/parts/en-US.waiter.ts"), "utf8"
  * `remaining` muda junto, a mesma guarda pega esse caso.
  */
 
-test("a semeadura automatica do valor acontece uma vez por conta", () => {
-  // A guarda e um ref, e nao a lista de dependencias: assim `remaining` pode
-  // continuar nas deps (exhaustive-deps feliz) sem re-semear a cada leitura de
-  // fundo. Tirar o ref devolve o defeito inteiro.
+/**
+ * UM EFEITO ANCORA A TELA. NUNCA DOIS.
+ *
+ * Este teste congelava a forma ANTERIOR — dois efeitos, `seededBillIdRef` e
+ * `[tableSession?.id]` — e passou verde enquanto o campo de valor nascia
+ * VAZIO em producao. As duas regras que ele exigia estavam escritas e
+ * corretas; o que ninguem escreveu foi que `GET /api/tables` traz a conta
+ * EMBUTIDA na sessao, entao os dois efeitos disparavam no MESMO commit e o de
+ * reset apagava a semeadura do de cima. Nenhuma dependencia mudava depois, e
+ * nenhum voltava a rodar: CTA cinza no caminho do dinheiro.
+ *
+ * O que se exige agora e ESTRUTURAL — existir uma unica decisao — e o
+ * comportamento dela vive em `waiter-checkout-anchor.test.mjs`, que simula a
+ * sequencia real. Um contrato de texto-fonte nao consegue ver dois efeitos se
+ * desfazendo; por isso ele deixa de ser a unica prova desta area.
+ */
+test("uma unica decisao ancora sessao, conta e valor", () => {
   assert.match(
     CHECKOUT,
-    /seededBillIdRef\s*=\s*useRef<string \| null>\(null\)/,
-    "`seededBillIdRef` sumiu: sem ele o efeito volta a semear a cada mudanca do restante e o valor digitado e sobrescrito por leitura de fundo",
+    /anchorRef\s*=\s*useRef<CheckoutAnchor>\(EMPTY_CHECKOUT_ANCHOR\)/,
+    "`anchorRef` sumiu: a tela voltou a guardar sessao e conta em refs separados, que foi como um efeito passou a desfazer o outro",
   );
   assert.match(
     CHECKOUT,
-    /if \(!id \|\| seededBillIdRef\.current === id\) return;[\s\S]{0,200}setAmountText\(amountToInput\(remaining\)\)/,
-    "o efeito de semeadura perdeu a guarda por conta ja semeada",
+    /nextCheckoutAnchor\(anchorRef\.current, \{[\s\S]{0,240}sessionId: tableSession\?\.id \?\? null,[\s\S]{0,120}billId: bill\?\.id \?\? null,/,
+    "o efeito parou de consultar `nextCheckoutAnchor` com a sessao E a conta juntas",
   );
 
-  // Trocar de mesa nao pode carregar o valor digitado da mesa anterior.
+  // A decisao e uma so: um efeito, com os tres sinais nas deps.
+  const efeitos = CHECKOUT.match(/\}, \[[^\]]*tableSession\?\.id[^\]]*\]\)/g) ?? [];
+  assert.equal(
+    efeitos.length,
+    1,
+    `ha ${efeitos.length} efeitos guardados por \`tableSession?.id\`; com mais de um eles voltam a disputar o mesmo estado no mesmo commit (${JSON.stringify(efeitos)})`,
+  );
+  assert.match(
+    efeitos[0],
+    /\[tableSession\?\.id, bill\?\.id, remaining\]/,
+    "o efeito de ancoragem perdeu uma das tres entradas da decisao",
+  );
+
+  // As duas acoes que a decisao pode mandar executar continuam ligadas.
   assert.match(
     CHECKOUT,
-    /\}, \[tableSession\?\.id\]\)/,
-    "o efeito de reset por sessao sumiu",
+    /if \(decision\.seedCents !== null\) \{\s*setAmountText\(amountToInput\(decision\.seedCents\)\);\s*setSeededRemaining\(decision\.seedCents\);/,
+    "a tela parou de semear o campo com o valor que a decisao mandou: a CTA nasce cinza",
   );
-  const reset = /if \(!tableSession\?\.id\) return;[\s\S]*?\}, \[tableSession\?\.id\]\)/.exec(
+  assert.match(
     CHECKOUT,
-  );
-  assert.ok(reset, "o corpo do reset por sessao nao foi encontrado");
-  assert.match(
-    reset[0],
-    /setAmountText\(""\)/,
-    "trocar de mesa mantem o valor digitado da mesa anterior no campo",
+    /\} else if \(decision\.clearAmount\) \{\s*setAmountText\(""\);\s*setSeededRemaining\(null\);/,
+    "trocar para uma mesa sem conta mantem o valor digitado da mesa anterior no campo",
   );
   assert.match(
-    reset[0],
-    /seededBillIdRef\.current = null/,
-    "o reset por sessao nao libera a semeadura da proxima conta",
+    CHECKOUT,
+    /if \(decision\.resetSession\) \{[\s\S]{0,400}setReceipt\(null\);[\s\S]{0,400}setReleaseComplete\(false\)/,
+    "trocar de mesa parou de limpar o recibo e a liberacao da mesa anterior",
   );
 });
 
