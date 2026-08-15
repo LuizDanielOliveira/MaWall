@@ -1,6 +1,6 @@
 {
   "generatedBy": "scripts/check-token-adoption.mjs",
-  "substrateBytes": 493075,
+  "substrateBytes": 475046,
   "areas": {
     "legacy-css/admin.css": {
       "legacyVarRefs": 0,
@@ -36,7 +36,7 @@
     },
     "components/brain": {
       "legacyVarRefs": 0,
-      "tsxHexLiterals": 32
+      "tsxHexLiterals": 15
     },
     "components/cash": {
       "legacyVarRefs": 0,
@@ -62,7 +62,15 @@
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
+    "components/errors": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
     "components/floor-map": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/help": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
@@ -106,6 +114,10 @@
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
+    "components/remote-data": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
     "components/reports": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
@@ -114,11 +126,19 @@
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
+    "components/sell": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
     "components/settings": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
     "components/table-action": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/ui": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
@@ -159,6 +179,10 @@
       "tsxHexLiterals": 0
     },
     "i18n": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "kds": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },

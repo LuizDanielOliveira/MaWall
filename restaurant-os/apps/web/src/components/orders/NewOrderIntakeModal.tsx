@@ -31,6 +31,7 @@ import {
   type DirectCartEntry,
   type DirectCartLine,
 } from "./direct-cart";
+import "./new-order-intake.css";
 
 type DirectChannel = Extract<OrderChannel, "COUNTER" | "TAKEAWAY">;
 

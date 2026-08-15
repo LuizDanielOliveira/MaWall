@@ -1,0 +1,82 @@
+/*
+ * Restaurant OS — Nova comanda (balcao/retirada): superficie de escolha
+ *
+ * O modal inteiro ainda mora no substrato legado (`styles.css`, familia
+ * `.ndl-*`): migra-lo por completo e uma refatoracao propria, porque a
+ * familia divide um grupo de `:focus-visible` e duas media queries com
+ * `.order-channel-*` e `.addr-*`. O que nasce novo, porem, nasce aqui — na
+ * camada V2, falando `--ros-*` — que e a regra que o gate `token-adoption`
+ * defende: o legado so encolhe.
+ *
+ * Os valores sao os mesmos de antes, nao equivalentes aproximados: o portal
+ * do modal carrega `data-ui-version="2"`, e a ponte de compatibilidade em
+ * `design-system/v2/tokens.css` define, nesse mesmo elemento, `--accent:
+ * var(--ros-brand-action)`, `--surface: var(--ros-surface)`, `--text:
+ * var(--ros-text)`, `--muted: var(--ros-text-muted)` e `--border:
+ * var(--ros-border)`. Ler o token V2 direto pula a ponte e chega no mesmo
+ * valor computado — inclusive com o accent injetado em runtime por
+ * `accent-runtime.ts`, que escreve os dois nomes com a mesma cor.
+ *
+ * Sem @layer de proposito, como `waiter-v3.css`: as regras irmas da familia
+ * `.ndl-*` sao unlayered em `styles.css`, e declaracao unlayered vence
+ * QUALQUER @layer. Entrar num layer aqui rebaixaria estas regras abaixo das
+ * vizinhas e mudaria a pintura.
+ */
+
+/* Produto que pede complemento: em vez do passo direto (que gerava um pedido
+   recusado pelo servidor), um botao que abre a escolha. O numero ao lado conta
+   quantas unidades ja foram configuradas. */
+.ndl-choose {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--ros-brand-action);
+  background: color-mix(in srgb, var(--ros-brand-action) 10%, var(--ros-surface));
+  color: var(--ros-text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ndl-choose b {
+  font-variant-numeric: tabular-nums;
+}
+
+.ndl-picked {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 4px;
+}
+
+.ndl-picked > strong {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ros-text-muted);
+}
+
+.ndl-picked-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px dashed var(--ros-border);
+  background: var(--ros-surface);
+}
+
+/*
+ * O X que descarta a linha configurada. A regra e mantida com a mesma
+ * especificidade de origem (uma classe) DE PROPOSITO: o botao vive dentro de
+ * `.ndl-stepper`, e `.ndl-stepper button` (0,1,1) ja pinta `color` e vence
+ * esta (0,1,0) — ou seja, hoje ela nao aplica nada. Subir a especificidade
+ * aqui mudaria a cor do icone, e o que este commit move nao pode mudar
+ * aparencia. Fica registrado como defeito cosmetico a decidir em separado.
+ */
+.ndl-drop {
+  color: var(--ros-text-muted);
+}
