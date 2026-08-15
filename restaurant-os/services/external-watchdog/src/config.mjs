@@ -4,8 +4,15 @@ const ACTIVATION_BY_ENVIRONMENT = Object.freeze({
 });
 
 const SAFE_PREFIX = /^mawall-(production|staging)\/daily\/$/u;
+// O prefixo `/api` e OPCIONAL porque a API real o aplica globalmente: em
+// producao a vitrine responde em `/api/public/v1/s/<slug>/status`. Sem tolerar
+// o prefixo, NENHUMA url valida de producao passava e o Worker morria em
+// `MENU_STATUS_URL_INVALID` — silenciosamente, porque o cron roda dentro de
+// waitUntil. Mesmo defeito que o runner de smoke teve em 14/08/2026 ao sondar
+// `/health/version` sem o prefixo. O resto do caminho segue estrito: slug em
+// minusculas com hifen, terminando em /status, sem query e sem porta.
 const PUBLIC_STATUS_PATH =
-  /^\/public\/v1\/s\/[a-z0-9]+(?:-[a-z0-9]+)*\/status$/u;
+  /^(?:\/api)?\/public\/v1\/s\/[a-z0-9]+(?:-[a-z0-9]+)*\/status$/u;
 
 export class WatchdogConfigError extends Error {
   constructor(code) {

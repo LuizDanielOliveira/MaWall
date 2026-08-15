@@ -68,6 +68,28 @@ test("activation, origins, private status URL, bindings and one receiver fail cl
       }),
     { code: "MENU_STATUS_URL_INVALID" },
   );
+  // A API real monta tudo sob o prefixo global `/api`: em producao a vitrine
+  // responde em `/api/public/v1/s/<slug>/status`. Ate 15/08/2026 o padrao
+  // recusava essa forma, entao NENHUMA url de producao era aceita e o Worker
+  // morria em MENU_STATUS_URL_INVALID dentro do cron — sem log, porque o
+  // scheduled roda em waitUntil. As duas formas passam; o resto segue estrito.
+  assert.equal(
+    readWatchdogConfig({
+      ...valid,
+      MENU_STATUS_URL:
+        "https://api.example.invalid/api/public/v1/s/sandbox/status",
+    }).menuStatusUrl,
+    "https://api.example.invalid/api/public/v1/s/sandbox/status",
+  );
+  assert.throws(
+    () =>
+      readWatchdogConfig({
+        ...valid,
+        MENU_STATUS_URL:
+          "https://api.example.invalid/api/public/v1/s/sandbox/statuses",
+      }),
+    { code: "MENU_STATUS_URL_INVALID" },
+  );
   assert.throws(
     () => readWatchdogConfig({ ...valid, WATCHDOG_STATE: undefined }),
     { code: "WATCHDOG_STATE_BINDING_REQUIRED" },

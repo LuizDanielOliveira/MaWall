@@ -7,16 +7,40 @@
   "triggers": {
     "crons": ["*/5 * * * *"],
   },
+  // Um vigia sem log e inoperavel: quando ele deixa de alertar, a unica
+  // pergunta que importa e "ele rodou e achou tudo bem, ou nao rodou?" — e sem
+  // observabilidade as duas respostas parecem iguais.
+  "observability": {
+    "enabled": true,
+  },
+  // Enderecos publicos de producao. Nao sao segredo: sao as mesmas URLs que
+  // qualquer navegador ve. Quem decide se o Worker AGE e o segredo de ativacao,
+  // gravado por `wrangler secret put` e ausente ate a ativacao explicita — um
+  // deploy novo nasce inerte de proposito. Nenhum NOME de segredo aparece neste
+  // arquivo: o teste de placeholders varre o texto cru, comentarios inclusive.
+  "vars": {
+    "WATCHDOG_ENVIRONMENT": "production",
+    "API_BASE_URL": "https://intelligent-charm-production-277c.up.railway.app",
+    "ADMIN_BASE_URL": "https://restaurant-os.up.railway.app",
+    "MENU_BASE_URL": "https://storefront-production-aa20.up.railway.app",
+    "BACKUP_PREFIX": "mawall-production/daily/",
+  },
   "kv_namespaces": [
     {
       "binding": "WATCHDOG_STATE",
-      "id": "REPLACE_WITH_KV_NAMESPACE_ID",
+      // Namespace criado em 15/08/2026. Guarda so o ULTIMO veredito por
+      // ambiente (idade do manifesto, resultado, quando alertou) para o Worker
+      // nao repetir o mesmo alerta a cada 5 minutos nem esquecer que ja alertou.
+      "id": "71b844ca77a84ff59e50ea7ca49c4310",
     },
   ],
   "r2_buckets": [
     {
       "binding": "BACKUPS",
-      "bucket_name": "REPLACE_WITH_PRIVATE_BACKUP_BUCKET",
+      // Bucket PRIVADO de backup criado em 13/08/2026 (lifecycle 14/42/124,
+      // object lock 7/28/93). O Worker so LE daqui: ele audita a existencia e
+      // a idade do manifesto, nunca escreve nem apaga.
+      "bucket_name": "mawall-backups",
     },
   ],
 }
