@@ -568,3 +568,137 @@
     padding: 14px;
   }
 }
+
+/* Ativacao de conta: a politica de senha antes do submit ------------------- */
+
+/*
+ * O cartao reusa as classes do formulario de login (`login-field-group`,
+ * `login-message`, `login-submit`), mas NAO nasce dentro de `.login-shell` —
+ * e la, e so la, que as variaveis `--login-*` sao declaradas. Sem este bloco
+ * todas caem em `var()` invalido, e o estrago nao e cosmetico:
+ * `.login-submit` fica com `background` transparente e `color` branco (o
+ * botao "Salvar senha" some no cartao claro) e `.login-message.is-error`
+ * perde a cor de erro — na exata tela onde o dono do tenant novo precisava
+ * LER a recusa do servidor e apertar o botao.
+ *
+ * Os valores repetem os de `.login-shell` em `login.css` de proposito: uma
+ * unica origem de verdade seria melhor, mas duas superficies pintadas iguais
+ * e infinitamente melhor que uma delas apagada. O contrato em
+ * `privileged-password-policy.test.mjs` reprova se `login.css` passar a
+ * consumir uma variavel que este bloco nao declara.
+ */
+.identity-action-card {
+  --login-ink: var(--ros-color-graphite-950);
+  --login-paper-deep: var(--ros-canvas-soft);
+  --login-surface: var(--ros-surface);
+  --login-text: var(--ros-text);
+  --login-text-muted: var(--ros-text-muted);
+  --login-border: var(--ros-border);
+  --login-border-strong: var(--ros-border-strong);
+  --login-action: var(--ros-brand-strong);
+  --login-action-hover: var(--ros-color-forest-800);
+  --login-signal: var(--ros-brand-action);
+  --login-danger: var(--ros-danger);
+  --login-danger-soft: var(--ros-danger-soft);
+  --login-info: var(--ros-info);
+  --login-info-soft: var(--ros-info-soft);
+  --login-font: var(--ros-font-ui);
+  --login-font-mono: var(--ros-font-mono);
+  --login-radius-sm: var(--ros-radius-sm);
+  --login-focus: 0 0 0 2px var(--ros-focus-color);
+}
+
+.identity-policy {
+  margin: -4px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+
+.identity-policy__intro {
+  margin: 0 0 9px;
+  color: var(--ros-text-soft);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.identity-policy__level {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 9px;
+  color: var(--ros-text-muted);
+  font-size: 11.5px;
+}
+
+.identity-policy__level strong {
+  color: var(--ros-text);
+}
+
+.identity-policy__meter {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 3px;
+}
+
+.identity-policy__meter > span {
+  width: 22px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--ros-border);
+}
+
+.identity-policy__meter > span[data-on="true"] {
+  background: var(--ros-warning);
+}
+
+.identity-policy__meter[data-level="risky"] > span[data-on="true"] {
+  background: var(--ros-danger);
+}
+
+.identity-policy__meter[data-level="likelyStrong"] > span[data-on="true"],
+.identity-policy__meter[data-level="ok"] > span[data-on="true"] {
+  background: var(--ros-success);
+}
+
+.identity-policy__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.identity-policy__list li {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 8px;
+  align-items: start;
+  color: var(--ros-text-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.identity-policy__list li > span:first-child {
+  display: flex;
+  align-items: center;
+  height: 17px;
+  color: var(--ros-text-muted);
+}
+
+.identity-policy__list li[data-status="MET"] {
+  color: var(--ros-text-soft);
+}
+
+.identity-policy__list li[data-status="MET"] > span:first-child {
+  color: var(--ros-success);
+}
+
+.identity-policy__note {
+  margin: 9px 0 0;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}

@@ -82,6 +82,10 @@ const kdsQueue = createOfflineQueue({
   maxQueue: 30,
   maxDeadLetters: 30,
   invalidPayloadLabelKey: "kds.offline.invalidPayload",
+  // Janela util de uma acao de COZINHA, muito menor que a de salao: um passe
+  // de duas horas atras nao descreve mais o que esta na bancada. Passou disso,
+  // a acao vai para revisao humana em vez de reabrir um ticket ja resolvido.
+  maxAgeMs: 2 * 60 * 60 * 1_000,
   newId: newIdempotencyKey,
   allowlist: kdsOfflineAllowlist,
   transport: {

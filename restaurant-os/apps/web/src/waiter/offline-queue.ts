@@ -61,12 +61,24 @@ export function isNetworkError(error: unknown): boolean {
   return error instanceof TypeError;
 }
 
+const WAITER_QUEUE_STORAGE_KEY = "ros-waiter-offline-queue";
+const WAITER_DEAD_LETTER_STORAGE_KEY = "ros-waiter-offline-dead-letter";
+
+/**
+ * Janela util de uma acao de SALAO: 12 h cobrem uma virada de turno inteira
+ * sem cobrir uma virada de dia. Passou disso, a intencao vai para revisao
+ * humana em vez de a comanda de sabado imprimir na segunda de manha e a mesa
+ * 12 — ja limpa e reaberta — voltar para OCCUPIED.
+ */
+const WAITER_MAX_AGE_MS = 12 * 60 * 60 * 1_000;
+
 const waiterOfflineQueue = createOfflineQueue({
-  queueStorageKey: "ros-waiter-offline-queue",
-  deadLetterStorageKey: "ros-waiter-offline-dead-letter",
+  queueStorageKey: WAITER_QUEUE_STORAGE_KEY,
+  deadLetterStorageKey: WAITER_DEAD_LETTER_STORAGE_KEY,
   maxQueue: 60,
   maxDeadLetters: 60,
   invalidPayloadLabelKey: "waiter.offline.invalidPayload",
+  maxAgeMs: WAITER_MAX_AGE_MS,
   newId: newIdempotencyKey,
   allowlist: waiterOfflineAllowlist,
   transport: {
@@ -123,6 +135,94 @@ export function registerOfflineFlushToken(
   scope: OfflineQueueScope | null,
 ): void {
   waiterOfflineQueue.registerFlushContext(token, scope);
+}
+
+/**
+ * Leitura IMPERATIVA do snapshot, para decisoes que acontecem depois de um
+ * `await` — o valor entregue pelo hook e o do render que chamou, e um flush
+ * que acabou de rodar ja o tornou obsoleto.
+ */
+export function offlineQueueSnapshot(
+  scope: OfflineQueueScope | null,
+): Snapshot {
+  return waiterOfflineQueue.getSnapshot(scope);
+}
+
+export type OrphanQueueReport = {
+  /** Quantas filas de OUTROS operadores existem neste aparelho e filial. */
+  operators: number;
+  /** Total de acoes presas nessas filas. */
+  items: number;
+  /** ISO da acao mais antiga, para o aviso poder dizer "de ontem 22h". */
+  oldestAt: string | null;
+};
+
+/**
+ * FILAS ORFAS DO MESMO APARELHO.
+ *
+ * O escopo da fila inclui o usuario (`...:user=Z`), e o logout nao limpa o
+ * localStorage. Entao a fila do turno anterior sobrevive — mas o snapshot de
+ * quem entra depois calcula OUTRO scopeId e mostra 0 pendentes. Os itens do
+ * cliente ficam invisiveis para o restaurante inteiro ate exatamente aquele
+ * operador voltar a logar exatamente neste aparelho.
+ *
+ * Este relatorio e ESTRITAMENTE READ-ONLY e nao oferece drenagem: a
+ * autenticacao e por cookie, entao replayar a fila de outro operador sob a
+ * sessao atual executaria o trabalho dele com a identidade de quem esta logado
+ * — que e exatamente o que o guard de identidade do kernel existe para
+ * impedir. O aviso serve para CHAMAR aquele operador, nunca para forcar envio.
+ *
+ * Tambem nao devolve userId cru nem corpo de pedido: contagem e horario, a
+ * mesma disciplina que o kernel ja segue nos dead-letters.
+ */
+export function orphanOfflineQueues(
+  scope: OfflineQueueScope | null,
+): OrphanQueueReport {
+  const empty: OrphanQueueReport = { operators: 0, items: 0, oldestAt: null };
+  if (!scope || typeof localStorage === "undefined") return empty;
+  const branchPart =
+    scope.branchId === null
+      ? "branch-null"
+      : `branch=${encodeURIComponent(scope.branchId)}`;
+  const prefix = `${WAITER_QUEUE_STORAGE_KEY}:v1:tenant=${encodeURIComponent(
+    scope.tenantId,
+  )}:${branchPart}:user=`;
+  const ownKey = `${prefix}${encodeURIComponent(scope.userId)}`;
+
+  let operators = 0;
+  let items = 0;
+  let oldestAt: string | null = null;
+  try {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key || key === ownKey || !key.startsWith(prefix)) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(parsed) || parsed.length === 0) continue;
+      operators += 1;
+      items += parsed.length;
+      for (const entry of parsed) {
+        const createdAt =
+          entry && typeof entry === "object"
+            ? (entry as { createdAt?: unknown }).createdAt
+            : null;
+        if (typeof createdAt !== "string") continue;
+        if (!Number.isFinite(Date.parse(createdAt))) continue;
+        if (!oldestAt || Date.parse(createdAt) < Date.parse(oldestAt)) {
+          oldestAt = createdAt;
+        }
+      }
+    }
+  } catch {
+    return empty;
+  }
+  return { operators, items, oldestAt };
 }
 
 /** Estado reativo da fila para a UI (badge do shell). */

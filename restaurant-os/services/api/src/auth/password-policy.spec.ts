@@ -1,6 +1,12 @@
 import {
   isPrivilegedRoleKey,
+  MIN_PRIVILEGED_SCORE,
+  PRIVILEGED_COMFORT_LENGTH,
+  PRIVILEGED_MIN_WORDS,
+  PRIVILEGED_PASSWORD_CODE,
+  PRIVILEGED_PASSWORD_REQUIREMENTS,
   privilegedPasswordIssue,
+  privilegedPasswordVerdict,
 } from './password-policy';
 
 describe('password-policy', () => {
@@ -47,6 +53,50 @@ describe('password-policy', () => {
     it('mensagem é pt-BR e cita conta privilegiada', () => {
       const issue = privilegedPasswordIssue('abc12345');
       expect(issue).toContain('conta privilegiada');
+    });
+  });
+
+  /*
+   * O 400 que o dono viu ao vivo dizia apenas "senha fraca". A tela prometia
+   * "pelo menos 8 caracteres" e ele nao tinha como descobrir o que faltava:
+   * duas tentativas, duas recusas. A mensagem agora carrega a nota apurada, o
+   * minimo exigido e a lista executavel — e o veredito carrega um codigo de
+   * maquina para a tela ligar os requisitos sem interpretar texto.
+   */
+  describe('privilegedPasswordVerdict', () => {
+    it('diz a nota, o minimo e o que falta — nao apenas "senha fraca"', () => {
+      const verdict = privilegedPasswordVerdict('admin123', [
+        'dono@demo.com',
+        'Dono Demo',
+      ]);
+      expect(verdict).not.toBeNull();
+      expect(verdict?.code).toBe(PRIVILEGED_PASSWORD_CODE);
+      expect(verdict?.minScore).toBe(MIN_PRIVILEGED_SCORE);
+      expect(verdict?.score).toBeLessThan(MIN_PRIVILEGED_SCORE);
+      expect(verdict?.message).toContain(`força ${verdict?.score} de 4`);
+      expect(verdict?.message).toContain(`mínimo é ${MIN_PRIVILEGED_SCORE}`);
+      expect(verdict?.requirements).toEqual([
+        ...PRIVILEGED_PASSWORD_REQUIREMENTS,
+      ]);
+      // Os requisitos tambem viajam DENTRO da frase: quem chama por curl (ou
+      // por um cliente que so mostra `message`) recebe a mesma verdade.
+      for (const requirement of PRIVILEGED_PASSWORD_REQUIREMENTS) {
+        expect(verdict?.message).toContain(requirement);
+      }
+    });
+
+    it('publica os numeros que a tela de ativacao repete', () => {
+      expect(PRIVILEGED_MIN_WORDS).toBe(4);
+      expect(PRIVILEGED_COMFORT_LENGTH).toBe(14);
+      const [phrase] = PRIVILEGED_PASSWORD_REQUIREMENTS;
+      expect(phrase).toContain(String(PRIVILEGED_MIN_WORDS));
+      expect(phrase).toContain(String(PRIVILEGED_COMFORT_LENGTH));
+    });
+
+    it('senha aceitavel nao gera veredito', () => {
+      expect(
+        privilegedPasswordVerdict('tulipa-vapor-89-canoa', ['dono@demo.com']),
+      ).toBeNull();
     });
   });
 });

@@ -12,6 +12,10 @@
  *
  * Politica de retry do flush:
  * - erro de REDE (sem resposta) para a passada e aguarda reconexao;
+ * - 401/403 (sessao expirada/CSRF) NAO sao recusa do pedido: o item fica na
+ *   fila, a passada para e o replay retoma no proximo login da MESMA
+ *   identidade. Trata-los como 4xx permanente drenava a fila inteira numa
+ *   passada e transformava pedido do cliente em dead-letter irrecuperavel;
  * - 4xx PERMANENTE vira dead-letter com status preservado (409/412 continuam
  *   contabilizados como conflito para reconciliacao humana);
  * - 408/425/429 sao TRANSITORIOS: o item permanece na fila e um retry com
@@ -20,6 +24,11 @@
  *   identidade seguir registrada via registerFlushContext (logout ou troca
  *   de usuario o neutraliza, e o item aguarda o proximo login do dono);
  * - 5xx mantem a fila e aguarda a proxima janela, como rede.
+ *
+ * Prazo de validade: intencao com mais de `maxAgeMs` (ou com `createdAt` no
+ * futuro/ilegivel — fail-closed) nunca e reenviada como se fosse de agora.
+ * Ela sai de `pending` para o balde de revisao humana com motivo "stale", em
+ * vez de virar cabeca eterna bloqueando as acoes novas atras dela.
  */
 
 // ---------------------------------------------------------------------------
@@ -442,7 +451,9 @@ export type DroppedMutationReason =
   | "queue_full"
   | "storage_unavailable"
   | "identity_mismatch"
-  | "invalid_payload";
+  | "invalid_payload"
+  /** Intencao antiga demais para ser reenviada como se fosse de agora. */
+  | "stale";
 
 export type DroppedMutation = {
   id: string;
@@ -470,6 +481,16 @@ export type OfflineQueueSnapshot = {
   conflictCount: number;
   /** Demais recusas 4xx do servidor, separadas dos conflitos. */
   rejectedCount: number;
+  /** Itens retirados por idade: nunca chegaram ao servidor, e a UI deve dizer
+   *  que a intencao e ANTIGA, nao que o servidor recusou. */
+  staleCount: number;
+  /**
+   * O aparelho recusa gravar (quota estourada, navegacao privada). A fila em
+   * disco parou de refletir a verdade: o que foi aplicado no servidor ja saiu
+   * de `pending` em memoria, mas continua no localStorage. Estado proprio
+   * porque "aguardando confirmacao" seria mentira e "nao aplicada" seria pior.
+   */
+  storageBlocked: boolean;
 };
 
 export type OfflineMutationResult<T> =
@@ -496,13 +517,22 @@ export type OfflineTransport = {
 export type OfflineRetryPolicy = {
   /** Status 4xx que NUNCA viram dead-letter: re-tentam com backoff. */
   transientStatuses?: readonly number[];
+  /**
+   * Status de AUTENTICACAO. Sessao expirada nao e recusa do pedido: o item
+   * fica na fila, a passada para e retoma no proximo login da mesma
+   * identidade. Nunca vira dead-letter nem agenda retry cego.
+   */
+  authStatuses?: readonly number[];
   baseDelayMs?: number;
   maxDelayMs?: number;
 };
 
 export const DEFAULT_TRANSIENT_STATUSES: readonly number[] = [408, 425, 429];
+export const DEFAULT_AUTH_STATUSES: readonly number[] = [401, 403];
 const DEFAULT_BASE_DELAY_MS = 2_000;
 const DEFAULT_MAX_DELAY_MS = 60_000;
+/** 12 h: cobre uma virada de turno sem cobrir uma virada de dia. */
+const DEFAULT_MAX_AGE_MS = 12 * 60 * 60 * 1_000;
 
 export type OfflineQueueConfig<
   TOperation extends string = string,
@@ -514,6 +544,12 @@ export type OfflineQueueConfig<
   maxDeadLetters?: number;
   /** Chave i18n usada nos dead-letters de payload persistido invalido. */
   invalidPayloadLabelKey: string;
+  /**
+   * Janela util da intencao, por app: a de uma acao de cozinha e MUITO menor
+   * que a de uma acao de salao. Passou disso, a acao vai para revisao humana
+   * em vez de ser replayada como se tivesse acabado de acontecer.
+   */
+  maxAgeMs?: number;
   newId: () => string;
   allowlist: OfflineAllowlist<TOperation, TResource>;
   transport: OfflineTransport;
@@ -556,6 +592,7 @@ const VALID_DROP_REASONS: readonly DroppedMutationReason[] = [
   "storage_unavailable",
   "identity_mismatch",
   "invalid_payload",
+  "stale",
 ];
 
 const VALID_INVALID_CODES: readonly InvalidPersistedMutationCode[] = [
@@ -590,8 +627,12 @@ export function createOfflineQueue<
   } = config;
   const maxQueue = config.maxQueue ?? DEFAULT_MAX_QUEUE_ITEMS;
   const maxDeadLetters = config.maxDeadLetters ?? DEFAULT_MAX_DEAD_LETTERS;
+  const maxAgeMs = config.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
   const transientStatuses = new Set(
     config.retry?.transientStatuses ?? DEFAULT_TRANSIENT_STATUSES,
+  );
+  const authStatuses = new Set(
+    config.retry?.authStatuses ?? DEFAULT_AUTH_STATUSES,
   );
   const baseDelayMs = config.retry?.baseDelayMs ?? DEFAULT_BASE_DELAY_MS;
   const maxDelayMs = config.retry?.maxDelayMs ?? DEFAULT_MAX_DELAY_MS;
@@ -604,6 +645,15 @@ export function createOfflineQueue<
   const listeners = new Set<() => void>();
   const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const retryAttempts = new Map<string, number>();
+  /**
+   * Ids que ja sairam do mundo (aplicados no servidor ou dead-letterados) mas
+   * que o storage se recusou a remover. Sem isto, um aparelho que nao grava
+   * reenvia os MESMOS itens em toda passada e a tela promete "aguardam
+   * confirmacao" para sempre — foi assim que 5 lancamentos ja aplicados
+   * viraram 5 relancamentos manuais e o cliente recebeu tudo em dobro.
+   */
+  const unpersistedRemovals = new Map<string, Set<string>>();
+  const storageBlockedScopes = new Set<string>();
 
   let onlineFlushContext: {
     token: string;
@@ -637,18 +687,23 @@ export function createOfflineQueue<
         return parsed.queue;
       }
 
-      // Substitui o payload por sua parte validada antes de notificar
-      // listeners. Mesmo que o storage negue a escrita, somente
-      // `parsed.queue` segue para replay nesta sessao.
+      // A quarentena que importa e a EM MEMORIA: somente `parsed.queue` volta
+      // daqui, entao o item reprovado ja nunca vira fetch. Aqui MORAVA uma
+      // escrita que substituia a chave pela parte aprovada. Na primeira
+      // pintura depois de um deploy que muda o payload, ela apagava do disco
+      // — irreversivelmente e sem uma palavra na tela — os pedidos do cliente
+      // gravados pela versao anterior. Nao acrescentava seguranca nenhuma; so
+      // destruia.
+      //
+      // Em vez de apagar, PRESERVA: o raw reprovado vai para um slot de
+      // quarentena por escopo (limitado por bytes), material de recuperacao e
+      // suporte. Ele NUNCA e realimentado no replay automatico — o unico
+      // caminho de fetch continua sendo o item aprovado pela allowlist.
       const fingerprint = fingerprintRaw(raw);
       const firstObservation = invalidQueueFingerprints.get(id) !== fingerprint;
       invalidQueueFingerprints.set(id, fingerprint);
-      try {
-        localStorage.setItem(key, JSON.stringify(parsed.queue));
-      } catch {
-        // A quarentena em memoria ainda impede qualquer fetch do item invalido.
-      }
       if (firstObservation) {
+        quarantineRaw(normalizedScope, raw);
         recordInvalidPersistedMutations(
           normalizedScope,
           parsed.invalid.slice(0, maxDeadLetters),
@@ -660,22 +715,84 @@ export function createOfflineQueue<
     }
   }
 
+  /**
+   * Fila pendente REAL: o disco menos as remocoes que o storage recusou a
+   * gravar. Sem este filtro, um aparelho que nao grava replayaria para sempre
+   * o que o servidor ja aplicou.
+   */
+  function readPendingQueue(scope: OfflineSyncScope): QueuedMutation[] {
+    const queue = readQueue(scope);
+    const removed = unpersistedRemovals.get(scopeId(requireScope(scope)));
+    if (!removed || removed.size === 0) return queue;
+    return queue.filter((entry) => !removed.has(entry.id));
+  }
+
+  function quarantineRaw(scope: OfflineSyncScope, raw: string): void {
+    if (typeof localStorage === "undefined") return;
+    // Teto de bytes: `payload_too_large`/`invalid_json` nao podem virar vetor
+    // de estouro de quota. Um slot por escopo — o mais antigo cede lugar.
+    if (raw.length > DEFAULT_MAX_PERSISTED_BYTES) return;
+    try {
+      localStorage.setItem(
+        `${queueStorageKey}:quarantine:${scopeId(scope)}`,
+        raw,
+      );
+    } catch {
+      // Sem espaco para a copia: a quarentena em memoria ja impede o replay.
+    }
+  }
+
   function writeQueue(
     scope: OfflineSyncScope,
     queue: QueuedMutation[],
   ): boolean {
     if (typeof localStorage === "undefined") return false;
+    const id = scopeId(requireScope(scope));
     try {
       localStorage.setItem(
         storageKey(queueStorageKey, scope),
         JSON.stringify(queue),
       );
     } catch {
+      storageBlockedScopes.add(id);
       notify();
       return false;
     }
+    // A escrita passou: tudo o que estava so em memoria acabou de virar disco.
+    unpersistedRemovals.delete(id);
+    storageBlockedScopes.delete(id);
     notify();
     return true;
+  }
+
+  /**
+   * Remove a CABECA relendo o storage, nunca a partir da copia em memoria.
+   *
+   * O `flush` faz `await` no meio do laco. Uma mutacao enfileirada nesse
+   * intervalo (o garcom toca em mais um produto enquanto o replay esta em voo)
+   * entra no localStorage; gravar de volta o `rest` calculado ANTES do await
+   * apagava esse item sem dead-letter, sem contador e sem alerta — comida
+   * pedida pelo cliente sumindo em silencio.
+   *
+   * Quando o storage recusa a escrita, o item removido e marcado em memoria em
+   * vez de re-tentado: ele ja saiu do mundo (foi aplicado no servidor ou foi
+   * dead-letterado) e repeti-lo seria duplicar.
+   */
+  function dropHead(
+    scope: OfflineSyncScope,
+    head: QueuedMutation,
+  ): QueuedMutation[] {
+    const id = scopeId(requireScope(scope));
+    const remaining = readPendingQueue(scope).filter(
+      (entry) => entry.id !== head.id,
+    );
+    if (!writeQueue(scope, remaining)) {
+      const removed = unpersistedRemovals.get(id) ?? new Set<string>();
+      removed.add(head.id);
+      unpersistedRemovals.set(id, removed);
+      notify();
+    }
+    return remaining;
   }
 
   function isDroppedMutation(value: unknown): value is DroppedMutation {
@@ -879,7 +996,7 @@ export function createOfflineQueue<
       idempotencyKey,
       scope: normalizedScope,
     };
-    const queue = readQueue(normalizedScope);
+    const queue = readPendingQueue(normalizedScope);
     if (queue.length >= maxQueue) {
       recordDroppedMutation(normalizedScope, entry, "queue_full");
       throw new Error("offline_queue_full");
@@ -933,9 +1050,16 @@ export function createOfflineQueue<
     flushingScopes.add(id);
     notify();
     try {
-      let queue = readQueue(normalizedScope);
+      let queue = readPendingQueue(normalizedScope);
+      if (unpersistedRemovals.has(id)) {
+        // O aparelho pode ter voltado a aceitar escrita. Reconcilia o disco
+        // com o que ja saiu do mundo ANTES de replayar qualquer coisa: sem
+        // isto, a remocao viveria so nesta aba e um reload ressuscitaria
+        // itens que o servidor ja aplicou.
+        writeQueue(normalizedScope, queue);
+      }
       while (queue.length > 0) {
-        const [head, ...rest] = queue;
+        const [head] = queue;
         const entryScope = head.scope
           ? normalizeOfflineScope(head.scope)
           : null;
@@ -943,19 +1067,36 @@ export function createOfflineQueue<
           // Defesa contra dados legados/adulterados: nunca executa uma
           // operacao sob o cookie de uma identidade diferente da que a criou.
           recordDroppedMutation(normalizedScope, head, "identity_mismatch");
-          queue = rest;
-          writeQueue(normalizedScope, queue);
+          queue = dropHead(normalizedScope, head);
+          continue;
+        }
+        // Prazo de validade, fail-closed: `createdAt` e escrito pelo proprio
+        // aparelho e mora num storage que este pacote ja trata como
+        // adulteravel, entao idade ilegivel ou NEGATIVA (relogio no futuro)
+        // conta como velha. Sai da fila para revisao humana com motivo
+        // proprio — segurar como cabeca eterna travaria as acoes novas atras.
+        const age = Date.now() - Date.parse(head.createdAt);
+        if (!Number.isFinite(age) || age < 0 || age > maxAgeMs) {
+          recordDroppedMutation(normalizedScope, head, "stale");
+          queue = dropHead(normalizedScope, head);
           continue;
         }
         try {
           await transport.replay(token, head.spec, head.idempotencyKey);
           retryAttempts.delete(id);
-          queue = rest;
-          if (writeQueue(normalizedScope, queue)) {
-            recordAppliedMutation(normalizedScope);
-          }
+          // A aplicacao aconteceu no SERVIDOR. Contar so quando o disco local
+          // aceita gravar era a inversao que produzia a mentira "nada foi
+          // enviado" sobre itens que o servidor ja tinha.
+          recordAppliedMutation(normalizedScope);
+          queue = dropHead(normalizedScope, head);
         } catch (error) {
           const status = transport.errorStatus(error);
+          if (status !== null && authStatuses.has(status)) {
+            // Sessao expirada nao e recusa do pedido: o item FICA e a passada
+            // para. Descartar aqui drenava a fila inteira num 401 e o pedido
+            // do cliente virava dead-letter sem corpo, irrecuperavel.
+            break;
+          }
           const isPermanentRejection =
             status !== null &&
             status >= 400 &&
@@ -969,8 +1110,7 @@ export function createOfflineQueue<
               "server_rejected",
               status,
             );
-            queue = rest;
-            writeQueue(normalizedScope, queue);
+            queue = dropHead(normalizedScope, head);
             continue;
           }
           if (status !== null && transientStatuses.has(status)) {
@@ -1052,6 +1192,8 @@ export function createOfflineQueue<
     droppedCount: 0,
     conflictCount: 0,
     rejectedCount: 0,
+    staleCount: 0,
+    storageBlocked: false,
   };
 
   function getSnapshot(scope: OfflineSyncScope | null): OfflineQueueSnapshot {
@@ -1061,12 +1203,18 @@ export function createOfflineQueue<
     const id = scopeId(normalizedScope);
     let snapshot = cachedSnapshots.get(id);
     if (!snapshot) {
+      // A FILA E LIDA PRIMEIRO, de proposito: ler a fila e o que descobre
+      // payload invalido e registra os dead-letters correspondentes. Lendo os
+      // descartes antes, o snapshot cacheado nascia com droppedCount ZERO e a
+      // faixa "N acoes nao foram aplicadas" nao aparecia nessa pintura — era
+      // isso que tornava a perda por deploy invisivel para o garcom.
+      const pending = readPendingQueue(normalizedScope);
       const deadLetters = readDeadLetters(normalizedScope);
       const isConflict = (entry: DroppedMutation) =>
         entry.reason === "server_rejected" &&
         (entry.status === 409 || entry.status === 412);
       snapshot = {
-        pending: readQueue(normalizedScope),
+        pending,
         flushing: flushingScopes.has(id),
         appliedCount: volatileAppliedCounts.get(id) ?? 0,
         droppedCount: deadLetters.length + (volatileDroppedCounts.get(id) ?? 0),
@@ -1074,6 +1222,9 @@ export function createOfflineQueue<
         rejectedCount: deadLetters.filter(
           (entry) => entry.reason === "server_rejected" && !isConflict(entry),
         ).length,
+        staleCount: deadLetters.filter((entry) => entry.reason === "stale")
+          .length,
+        storageBlocked: storageBlockedScopes.has(id),
       };
       cachedSnapshots.set(id, snapshot);
     }

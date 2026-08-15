@@ -62,6 +62,27 @@ const ptBRWaiter = {
           "{{count}} ações conflitaram com alterações mais recentes. Revise as mesas e refaça manualmente se necessário.",
         pendingBody_one: "{{count}} ação aguarda confirmação do servidor.",
         pendingBody_other: "{{count}} ações aguardam confirmação do servidor.",
+        staleBody_one:
+          "{{count}} ação ficou parada tempo demais e não foi reenviada — refaça agora se ainda fizer sentido.",
+        staleBody_other:
+          "{{count}} ações ficaram paradas tempo demais e não foram reenviadas — refaça agora as que ainda fizerem sentido.",
+        storageBlocked: "Aparelho sem gravação",
+        storageBlockedBody:
+          "Este aparelho não está conseguindo gravar. Pare de lançar por aqui e chame o suporte — o que já foi enviado está salvo no servidor.",
+        orphanQueueBody_one:
+          "{{count}} ação de outro operador ficou presa neste aparelho. Só quem a criou consegue enviá-la: chame essa pessoa para entrar aqui.",
+        orphanQueueBody_other:
+          "{{count}} ações de outros operadores ficaram presas neste aparelho. Só quem as criou consegue enviá-las: chame essas pessoas para entrar aqui.",
+        logoutFlushing: "Enviando pendências...",
+        logoutPendingTitle: "Ainda há ações não enviadas",
+        logoutPendingBody_one:
+          "{{count}} ação não chegou ao servidor. Se você sair agora, ela fica presa neste aparelho.",
+        logoutPendingBody_other:
+          "{{count}} ações não chegaram ao servidor. Se você sair agora, elas ficam presas neste aparelho.",
+        logoutPendingWarning:
+          "Estas ações só serão enviadas quando VOCÊ entrar de novo NESTE aparelho. Ninguém mais consegue enviá-las.",
+        logoutStay: "Continuar no app",
+        logoutAnyway: "Sair mesmo assim",
         realtimeBody:
           "A internet está disponível, mas as atualizações em tempo real estão reconectando.",
         syncingBody: "Confirmando suas últimas ações.",
@@ -393,10 +414,23 @@ const ptBRWaiter = {
         sending: "Enviando...",
         send: "Enviar para preparo",
         sendQueued: "Pedido aguardando conexão para ser enviado.",
+        addQueued:
+          "Item na fila — ele aparece abaixo com o selo de espera. Não toque de novo.",
+        itemQueued: "Aguardando rede",
         cancelQueued:
           "Cancelamento aguardando conexão. O rascunho fica bloqueado até a confirmação.",
         pendingSync_one: "{{count}} alteração aguarda sincronização.",
         pendingSync_other: "{{count}} alterações aguardam sincronização.",
+        sendWaitingSync_one:
+          "Envio liberado após sincronizar {{count}} alteração",
+        sendWaitingSync_other:
+          "Envio liberado após sincronizar {{count}} alterações",
+        catalogError:
+          "Não foi possível carregar o cardápio desta filial. Isso é falha de leitura, não cardápio vazio.",
+        catalogEmpty:
+          "Nenhum produto ativo nesta filial. Peça ao gerente para cadastrar o cardápio.",
+        noResults: "Nenhum produto corresponde à busca ou à categoria.",
+        clearFilters: "Limpar busca e categoria",
         recent: "Recentes",
         recentDetail: "atalhos deste aparelho",
         soldOut: "Esgotado",

@@ -57,6 +57,14 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
     }
   }, [configQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /*
+   * As faixas so podem ser SALVAS depois de terem sido LIDAS. Enquanto
+   * `configQuery` nao resolve (ou rejeita), `zones` continua null e o corpo do
+   * POST seria `{ maxKm: 10, zones: [] }` — o padrao do componente, nao o da
+   * filial. Um clique nesse estado apagaria a tabela de taxas real sem que
+   * ninguem tivesse editado uma linha.
+   */
+  const zonesLoaded = zones !== null;
   const [zoneOk, setZoneOk] = useState(false);
   const [invalidFeeIndexes, setInvalidFeeIndexes] = useState<Set<number>>(
     () => new Set(),
@@ -125,7 +133,16 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
           </button>
         </div>
       )}
-      {save.isError && <p className="dloc-err">{t("delivery.location.notFound")}</p>}
+      {/* O motivo REAL do servidor: "Endereco nao encontrado" so vale quando foi
+          isso mesmo. Um 403 de permissao ou um 500 tambem caiam aqui e a tela
+          mandava o operador reescrever um endereco que estava certo. */}
+      {save.isError && (
+        <p className="dloc-err" role="alert">
+          {save.error instanceof Error && save.error.message
+            ? save.error.message
+            : t("delivery.location.notFound")}
+        </p>
+      )}
 
       {/* Zonas de entrega: raio + taxa por distancia */}
       <div className="dloc-zones">
@@ -171,14 +188,37 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
             </div>
           ))}
         </div>
+        {configQuery.isError && (
+          <p className="dloc-err" role="alert">
+            {t("delivery.location.zonesLoadError")}{" "}
+            <button
+              type="button"
+              className="dloc-zone-add"
+              onClick={() => void configQuery.refetch()}
+            >
+              {t("common.retry")}
+            </button>
+          </p>
+        )}
         {canManage && (
           <div className="dloc-zone-actions">
-            <button className="dloc-zone-add" onClick={addZone}><Plus size={13} /> {t("delivery.location.addZone")}</button>
-            <button className="dloc-save" disabled={saveZones.isPending || invalidFeeIndexes.size > 0} onClick={() => saveZones.mutate()}>
+            <button className="dloc-zone-add" onClick={addZone} disabled={!zonesLoaded}><Plus size={13} /> {t("delivery.location.addZone")}</button>
+            <button className="dloc-save" disabled={saveZones.isPending || !zonesLoaded || invalidFeeIndexes.size > 0} onClick={() => saveZones.mutate()}>
               {saveZones.isPending ? <Loader2 size={13} className="dloc-spin" /> : zoneOk ? <Check size={13} /> : <CircleDollarSign size={13} />}
               {saveZones.isPending ? t("delivery.location.savingZones") : zoneOk ? t("delivery.location.saved") : t("delivery.location.saveZones")}
             </button>
           </div>
+        )}
+        {/* Configuracao de dinheiro que falha em silencio faz a filial cobrar as
+            faixas antigas enquanto a tela mostra as editadas. O motivo real do
+            servidor entra aqui; o botao volta a "Salvar zonas", nunca a
+            "Salvo!". */}
+        {saveZones.isError && (
+          <p className="dloc-err" role="alert">
+            {saveZones.error instanceof Error && saveZones.error.message
+              ? saveZones.error.message
+              : t("delivery.location.zonesSaveError")}
+          </p>
         )}
       </div>
     </section>

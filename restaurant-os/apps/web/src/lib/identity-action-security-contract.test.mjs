@@ -67,6 +67,22 @@ test("the application never leaks a path in the referrer", () => {
   );
 });
 
+/**
+ * A tela de ativacao nao pode prometer uma politica e o servidor aplicar outra.
+ * Era o que acontecia: "Use pelo menos 8 caracteres" na tela, zxcvbn >= 3 no
+ * servidor para dono/admin/gerente — e o convite do dono do tenant novo morria
+ * em 400 sem dizer o que faltava. O detalhe fica em
+ * privileged-password-policy.test.mjs; aqui fica a costura das duas pontas.
+ */
+test("the activation screen states the real password policy before the submit", () => {
+  assert.match(setPasswordSource, /privileged-password-policy\.js/);
+  assert.match(setPasswordSource, /evaluatePassword/);
+  assert.match(setPasswordSource, /auth\.accountAction\.requirements\./);
+  assert.match(identityServiceSource, /privilegedPasswordVerdict/);
+  assert.match(identityServiceSource, /code: verdict\.code/);
+  assert.match(identityServiceSource, /requirements: verdict\.requirements/);
+});
+
 test("one-time invite and recovery links stay outside React Query caches", () => {
   assert.match(platformSource, /await api\.provisionTenant/);
   assert.match(platformSource, /await api\.platformPasswordResetLink/);

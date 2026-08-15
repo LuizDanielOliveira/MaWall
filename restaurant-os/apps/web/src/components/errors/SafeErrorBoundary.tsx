@@ -4,6 +4,10 @@ import {
   reportClientError,
   type ClientErrorDiagnostic,
 } from "../../lib/client-error-telemetry";
+import {
+  isStaleBundleError,
+  recoverFromStaleBundle,
+} from "../../lib/stale-bundle-recovery";
 import "./safe-error-boundary.css";
 
 type SafeFailureScreenProps = {
@@ -11,6 +15,8 @@ type SafeFailureScreenProps = {
   onRetry: () => void;
   contactHref?: string;
   bootstrap?: boolean;
+  /** Falha de carregamento de modulo cuja recarga ja foi gasta. */
+  staleBundleExhausted?: boolean;
 };
 
 function releaseLabel(
@@ -26,6 +32,7 @@ export function SafeFailureScreen({
   onRetry,
   contactHref = "/app/help",
   bootstrap = false,
+  staleBundleExhausted = false,
 }: SafeFailureScreenProps) {
   const { t } = useTranslation();
   return (
@@ -42,10 +49,17 @@ export function SafeFailureScreen({
           })}
         </h1>
         <p>
-          {t("safeError.body", {
-            defaultValue:
-              "The screen stopped before running new actions. Server-confirmed data remains preserved; review local drafts after trying again.",
-          })}
+          {staleBundleExhausted
+            ? // A recarga ja foi tentada e a rota continua morta. Repetir o
+              // mesmo botao seria prometer uma recuperacao que nao existe.
+              t("safeError.staleBundleBody", {
+                defaultValue:
+                  "The app was updated while this tab was open and this screen no longer loads. Close the app and open it again.",
+              })
+            : t("safeError.body", {
+                defaultValue:
+                  "The screen stopped before running new actions. Server-confirmed data remains preserved; review local drafts after trying again.",
+              })}
         </p>
         <div className="ros-safe-error__actions">
           <button type="button" onClick={onRetry}>
@@ -87,11 +101,17 @@ type SafeErrorBoundaryProps = {
 type SafeErrorBoundaryState = {
   failed: boolean;
   diagnostic: ClientErrorDiagnostic | null;
+  /** A falha capturada foi de carregamento de modulo (bundle velho). */
+  staleBundle: boolean;
+  /** A recarga de recuperacao ja foi gasta para esta superficie. */
+  staleBundleExhausted: boolean;
 };
 
 const INITIAL_STATE: SafeErrorBoundaryState = {
   failed: false,
   diagnostic: null,
+  staleBundle: false,
+  staleBundleExhausted: false,
 };
 
 export class SafeErrorBoundary extends Component<
@@ -100,13 +120,16 @@ export class SafeErrorBoundary extends Component<
 > {
   state: SafeErrorBoundaryState = INITIAL_STATE;
 
-  static getDerivedStateFromError(): SafeErrorBoundaryState {
-    return { failed: true, diagnostic: null };
+  static getDerivedStateFromError(
+    error: unknown,
+  ): Partial<SafeErrorBoundaryState> {
+    return { failed: true, diagnostic: null, staleBundle: isStaleBundleError(error) };
   }
 
   componentDidCatch(error: unknown, _info: ErrorInfo) {
     this.setState({
       failed: true,
+      staleBundle: isStaleBundleError(error),
       diagnostic: reportClientError(error, this.props.surface),
     });
   }
@@ -118,6 +141,15 @@ export class SafeErrorBoundary extends Component<
   }
 
   private retry = () => {
+    // Bundle velho depois de um deploy: refazer o MESMO loader e comprovadamente
+    // inutil (o module map devolve o registro que ja falhou, sem requisicao
+    // nova). A recuperacao real e recarregar; quando o orcamento de recarga
+    // acaba, a tela passa a dizer a verdade em vez de repetir o botao.
+    if (this.state.staleBundle) {
+      if (recoverFromStaleBundle(this.props.surface)) return;
+      this.setState({ staleBundleExhausted: true });
+      return;
+    }
     if (this.props.onRetry) {
       this.props.onRetry();
       return;
@@ -133,6 +165,7 @@ export class SafeErrorBoundary extends Component<
           onRetry={this.retry}
           contactHref={this.props.contactHref}
           bootstrap={this.props.bootstrap}
+          staleBundleExhausted={this.state.staleBundleExhausted}
         />
       );
     }

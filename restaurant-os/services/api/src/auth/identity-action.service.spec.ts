@@ -254,6 +254,48 @@ describe('IdentityActionService', () => {
     expect(auditCall?.at(1)?.action).toBe('auth.password_reset_completed');
   });
 
+  it('refuses a weak owner password with the missing requirements, without burning the invite', async () => {
+    const { service, tx } = setup();
+    tx.accountActionToken.findUnique.mockResolvedValue({
+      id: 'action-1',
+      userId: 'user-1',
+      type: AccountActionTokenType.OWNER_INVITE,
+      expiresAt: new Date(Date.now() + 60_000),
+      consumedAt: null,
+      revokedAt: null,
+      user: {
+        id: 'user-1',
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        email: 'dono@demo.com',
+        name: 'Dono Demo',
+        status: 'ACTIVE',
+        roles: [{ role: { key: 'owner' } }],
+      },
+    });
+
+    // 8 caracteres: passa na regra que a tela antiga prometia e reprova na
+    // politica real. O corpo do 400 precisa dizer o que falta.
+    const refusal = await service
+      .complete('C'.repeat(64), 'admin123')
+      .catch((error: unknown) => error);
+
+    expect(refusal).toBeInstanceOf(BadRequestException);
+    const response = (refusal as BadRequestException).getResponse() as {
+      code?: string;
+      message?: string;
+      requirements?: string[];
+    };
+    expect(response.code).toBe('PRIVILEGED_PASSWORD_WEAK');
+    expect(response.message).toContain('conta privilegiada');
+    expect(response.message).toContain('mínimo é 3');
+    expect(response.requirements?.length).toBeGreaterThan(0);
+    // O convite continua valido: senha fraca nao pode consumir o token e
+    // deixar o dono sem caminho de volta.
+    expect(tx.accountActionToken.updateMany).not.toHaveBeenCalled();
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+
   it('rejects an expired token without changing the password', async () => {
     const { service, tx } = setup();
     tx.accountActionToken.findUnique.mockResolvedValue({

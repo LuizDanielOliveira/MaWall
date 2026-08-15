@@ -104,6 +104,19 @@
 .sell-product-name { font-size: .88rem; font-weight: 700; }
 .sell-product-price { font-size: .84rem; color: var(--ros-text-muted); }
 
+/* Selo de "este item pede escolha": avisa ANTES do toque, para o operador nao
+   descobrir o passo extra so quando o dialogo abrir. */
+.sell-product-choice {
+  padding: .1rem .35rem;
+  border-radius: .35rem;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-size: .66rem;
+  font-weight: 760;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
 .sell-cart {
   border: 1px solid var(--ros-border-strong);
   border-radius: .9rem;
@@ -123,7 +136,18 @@
 }
 
 .sell-cart li:last-child { border-block-end: 0; }
-.sell-cart-name { font-size: .88rem; font-weight: 650; color: var(--ros-text); }
+
+.sell-cart-name {
+  display: flex;
+  flex-direction: column;
+  gap: .1rem;
+  font-size: .88rem;
+  font-weight: 650;
+  color: var(--ros-text);
+}
+
+/* A escolha e o que separa duas linhas do mesmo produto. */
+.sell-cart-choice { font-size: .74rem; font-weight: 600; color: var(--ros-text-muted); }
 
 .sell-cart-controls {
   display: inline-flex;

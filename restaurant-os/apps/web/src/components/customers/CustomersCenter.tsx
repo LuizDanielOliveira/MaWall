@@ -476,20 +476,37 @@ function CustomerDetail({
   const [noteDraft, setNoteDraft] = useState("");
   const [important, setImportant] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
 
   useEffect(() => {
     setNoteDraft("");
     setImportant(false);
+    setNoteError(null);
   }, [customer.id]);
 
   async function submitNote(event: FormEvent) {
     event.preventDefault();
     if (!noteDraft.trim()) return;
     setSavingNote(true);
+    setNoteError(null);
     try {
       await onAddNote(noteDraft.trim(), important);
       setNoteDraft("");
       setImportant(false);
+    } catch (error) {
+      // Sem este catch a falha virava unhandled rejection: o botao reabilitava,
+      // o campo esvaziava e o operador ia embora achando que a nota estava
+      // salva. Agora o motivo aparece e o rascunho FICA no campo para reenvio.
+      const payload =
+        error instanceof ApiError
+          ? (error.payload as { message?: string } | undefined)
+          : undefined;
+      setNoteError(
+        payload?.message ??
+          (error instanceof Error
+            ? error.message
+            : t("customers.notes.saveError")),
+      );
     } finally {
       setSavingNote(false);
     }
@@ -585,6 +602,12 @@ function CustomerDetail({
                 <Plus size={15} />
               </button>
             </form>
+          )}
+
+          {noteError && (
+            <div className="cust-form-error" role="alert">
+              {noteError}
+            </div>
           )}
 
           <div className="cust-notes">

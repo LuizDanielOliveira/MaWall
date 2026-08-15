@@ -23,6 +23,18 @@ export async function seedDefaultFloorMap(
     });
   }
 
+  // UM mapa ativo por filial. Sem esta desativacao, duas pessoas na janela
+  // stale do editor (uma criando o mapa vazio por POST /floor-maps, outra
+  // clicando em "Criar salao padrao") deixavam DOIS FloorMap com isActive
+  // true, e findActive podia carregar o vazio enquanto as mesas moravam no
+  // outro — planta "sem mesas" persistente, sem erro nenhum. E a mesma regra
+  // que create() ja aplica, agora tambem no caminho do kit padrao (usado pelo
+  // botao e pelo provisionamento de conta nova).
+  await tx.floorMap.updateMany({
+    where: { tenantId, branchId, isActive: true },
+    data: { isActive: false },
+  });
+
   const floorMap = await tx.floorMap.create({
     data: {
       tenantId,

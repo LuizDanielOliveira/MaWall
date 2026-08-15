@@ -13,6 +13,7 @@ import {
   SafeFailureScreen,
 } from "./components/errors/SafeErrorBoundary";
 import { reportClientError } from "./lib/client-error-telemetry";
+import { installStaleBundleRecovery } from "./lib/stale-bundle-recovery";
 import "./design-system/v2";
 import { initTheme } from "./design-system/v2/theme";
 import "./styles.css";
@@ -24,6 +25,11 @@ import "./ui/components.css";
 import "./design-system/v2/design-100.css";
 
 initTheme();
+// Deploy no meio do servico: o SW novo (skipWaiting/clientsClaim) apaga os
+// chunks com hash antigo enquanto a aba continua rodando o JS velho. Registrar
+// isto antes do primeiro render cobre tambem os imports que nao passam pelo
+// boundary de rota.
+installStaleBundleRecovery();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

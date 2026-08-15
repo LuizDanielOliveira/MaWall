@@ -62,6 +62,7 @@ import {
   type KdsTicketVM,
   type KdsView,
 } from "./kds-model";
+import { EMPTY_KDS_SNAPSHOT, resolvePinnedStation } from "./kds-station-pin";
 import { loadKdsPrefs, saveKdsPrefs } from "./kds-prefs";
 import {
   getKdsSoundSettings,
@@ -184,8 +185,13 @@ export function KdsBoard({
 }: KdsBoardProps) {
   const { t } = useTranslation();
   const realtime = useRealtime();
-  const { settings } = useBranchSettingsContext();
-  const locale = getActiveFormatting().locale;
+  const { settings, regionalization } = useBranchSettingsContext();
+  // Sessao sem filial ativa (branchId null: super-admin de plataforma, troca de
+  // filial) nao tem regionalizacao. Ler getActiveFormatting() aqui LANCAVA
+  // FormattingNotConfiguredError no corpo do render e derrubava /kds inteiro no
+  // SafeErrorBoundary generico. O locale agora e opcional e a falta dele vira
+  // um estado honesto no early-return abaixo.
+  const locale = regionalization?.locale ?? null;
   const { user } = useAuth();
   const boardRef = useRef<HTMLElement | null>(null);
   const prefs = useRef(loadKdsPrefs(kind));
@@ -225,6 +231,8 @@ export function KdsBoard({
   const [stationId, setStationIdState] = useState<string>(
     () => pinnedStation ?? prefs.current.stationId ?? "ALL",
   );
+  // Operador soltou a praca pinada pela URL depois do aviso de "nao encontrada".
+  const [pinReleased, setPinReleased] = useState(false);
   const [extra, setExtra] = useState<KdsExtraFilters>(EMPTY_EXTRA_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [pressureOpen, setPressureOpen] = useState(false);
@@ -303,7 +311,10 @@ export function KdsBoard({
   const coarseNow = useCoarseNow(deadlines);
 
   const snapshot: KdsSnapshot = useMemo(
-    () => buildSnapshot(sourceTickets, coarseNow, fallbackPrep, locale),
+    () =>
+      locale === null
+        ? EMPTY_KDS_SNAPSHOT
+        : buildSnapshot(sourceTickets, coarseNow, fallbackPrep, locale),
     [sourceTickets, coarseNow, fallbackPrep, locale],
   );
 
@@ -328,20 +339,38 @@ export function KdsBoard({
 
   // Praça pinada via URL vence a preferência local. Aceita id OU nome
   // ("grelha") e resolve contra o dataset exibido (real ou demo).
-  const resolvedPinnedStation = useMemo(() => {
-    if (!pinnedStation) return null;
-    const normalized = pinnedStation.trim().toLowerCase();
-    const match = snapshot.stations.find(
-      (station) =>
-        station.id.toLowerCase() === normalized ||
-        station.name.toLowerCase() === normalized,
-    );
-    return match?.id ?? pinnedStation;
-  }, [pinnedStation, snapshot.stations]);
+  const pinResolution = useMemo(
+    () =>
+      resolvePinnedStation(
+        pinReleased ? null : pinnedStation,
+        snapshot.stations,
+      ),
+    [pinReleased, pinnedStation, snapshot.stations],
+  );
+  const resolvedPinnedStation = pinResolution.stationId;
+  /** A URL esta travando a praca — controles de praca ficam fora do alcance. */
+  const pinnedStationLocked = resolvedPinnedStation !== null;
+
+  /**
+   * A praca da URL nao existe entre as comandas da fila.
+   *
+   * So acusa quando HA comanda ativa: com a fila vazia nenhuma praca aparece no
+   * snapshot e o aviso seria falso. Antes disso o monitor mentia por omissao —
+   * fila vazia, som calado (cueMatchesStation nunca casa) e "Limpar filtros"
+   * que nao limpava a praca travada.
+   */
+  const pinnedStationUnknown =
+    pinnedStationLocked && !pinResolution.known && snapshot.tickets.length > 0;
 
   useEffect(() => {
     if (resolvedPinnedStation) setStationIdState(resolvedPinnedStation);
   }, [resolvedPinnedStation]);
+
+  /** Saida explicita do monitor preso numa praca que nao existe mais. */
+  const releasePinnedStation = useCallback(() => {
+    setPinReleased(true);
+    setStationId("ALL");
+  }, [setStationId]);
 
   // Fonte única da praça em vigor: resolvida SINCRONAMENTE no mesmo render
   // (o state pode atrasar um commit — o primeiro ticket da praça perderia o som).
@@ -539,12 +568,7 @@ export function KdsBoard({
         return;
       }
       if (!ticketCommandsAllowed) {
-        setMessage(
-          t("remoteData.authorityRequired", {
-            defaultValue:
-              "Atualize a fila antes de alterar uma comanda de produÃ§Ã£o.",
-          }),
-        );
+        setMessage(t("kds.board.authorityQueue"));
         return;
       }
       setBusyTicketId(vm.id);
@@ -578,12 +602,7 @@ export function KdsBoard({
     (vm: KdsTicketVM, action: "start" | "ready" | "deliver") => {
       if (demo) return;
       if (!ticketCommandsAllowed) {
-        setMessage(
-          t("remoteData.authorityRequired", {
-            defaultValue:
-              "Atualize a fila antes de alterar uma comanda de produÃ§Ã£o.",
-          }),
-        );
+        setMessage(t("kds.board.authorityQueue"));
         return;
       }
       if (action === "start") {
@@ -648,12 +667,7 @@ export function KdsBoard({
     async (order: { orderId: string }) => {
       if (demo || !token) return;
       if (!directCommandsAllowed) {
-        setMessage(
-          t("remoteData.authorityRequired", {
-            defaultValue:
-              "Atualize a fila antes de avisar o canal sobre este pedido.",
-          }),
-        );
+        setMessage(t("kds.board.authorityChannel"));
         return;
       }
       if (signalledOrderIds.has(order.orderId)) return;
@@ -678,12 +692,7 @@ export function KdsBoard({
     async (vm: KdsTicketVM, orderItemId: string) => {
       if (demo || !token) return;
       if (!ticketCommandsAllowed) {
-        setMessage(
-          t("remoteData.authorityRequired", {
-            defaultValue:
-              "Atualize a fila antes de alterar uma comanda de produÃ§Ã£o.",
-          }),
-        );
+        setMessage(t("kds.board.authorityQueue"));
         return;
       }
       setBusyTicketId(vm.id);
@@ -780,7 +789,7 @@ export function KdsBoard({
       const stationsCycle = ["ALL", ...snapshot.stations.map((s) => s.id)];
       if (event.key >= "1" && event.key <= "5") {
         const index = Number(event.key) - 1;
-        if (index < stationsCycle.length && !pinnedStation) {
+        if (index < stationsCycle.length && !pinnedStationLocked) {
           setStationId(stationsCycle[index]);
         }
         return;
@@ -847,7 +856,7 @@ export function KdsBoard({
     filtered,
     selectedTicketId,
     snapshot.stations,
-    pinnedStation,
+    pinnedStationLocked,
     mode,
     pending,
     runAction,
@@ -945,6 +954,20 @@ export function KdsBoard({
 
   const audioBlocked =
     soundEnabled && !soundSettings.muted && isKdsAudioBlocked();
+
+  // Sem filial ativa nao existe relogio, locale nem fila desta filial: a tela
+  // diz isso. Vem ANTES de qualquer render que toque formatters (KdsColumns,
+  // KdsTicketCard e KdsHistory leem a regionalizacao da filial sem fallback).
+  if (!regionalization) {
+    return (
+      <section className={`kds-board mode-${mode}`} data-kds-empty="no-branch">
+        <div className="kds-forbidden">
+          <strong>{t("kds.empty.noBranchTitle")}</strong>
+          <p>{t("kds.empty.noBranchBody")}</p>
+        </div>
+      </section>
+    );
+  }
 
   if (!permissions.canView) {
     return (
@@ -1237,7 +1260,7 @@ export function KdsBoard({
                 </button>
               ))}
             </div>
-            {!pinnedStation && snapshot.stations.length > 0 && (
+            {!pinnedStationLocked && snapshot.stations.length > 0 && (
               <div
                 className="kds-kiosk-stations"
                 role="group"
@@ -1273,6 +1296,24 @@ export function KdsBoard({
               {t("kds.board.demoExit")}
             </button>
           </p>
+        )}
+
+        {/*
+          Monitor pinado numa praca que nao existe na fila: sem este aviso a
+          tela ficava vazia e muda enquanto os pedidos corriam nas outras
+          pracas. O botao devolve a fila inteira ao operador.
+        */}
+        {pinnedStationUnknown && (
+          <div className="kds-station-warning" role="alert">
+            <span>
+              {t("kds.board.pinnedStationMissing", {
+                station: pinnedStation ?? "",
+              })}
+            </span>
+            <button type="button" onClick={releasePinnedStation}>
+              {t("kds.board.pinnedStationRelease")}
+            </button>
+          </div>
         )}
 
         {audioBlocked && (
@@ -1350,12 +1391,18 @@ export function KdsBoard({
               type="button"
               onClick={() => {
                 setStatus("ALL");
-                if (!pinnedStation) setStationId("ALL");
+                if (!pinnedStationLocked) setStationId("ALL");
                 setExtra(EMPTY_EXTRA_FILTERS);
               }}
             >
               {t("kds.filterbar.clear")}
             </button>
+            {/*
+              Com a praca travada pela URL o botao acima NAO mexe na praca:
+              dizer isso evita o clique que nao muda nada. A saida real fica no
+              aviso de praca nao encontrada, acima da fila.
+            */}
+            {pinnedStationLocked && <p>{t("kds.board.pinnedStationLocked")}</p>}
           </div>
         ) : view === "pass" ? (
           <KdsPassView

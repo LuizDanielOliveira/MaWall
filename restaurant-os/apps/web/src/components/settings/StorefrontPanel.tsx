@@ -61,7 +61,14 @@ export function StorefrontPanel({ token, canManage }: Props) {
   const [copied, setCopied] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const {
+    data,
+    isLoading,
+    isError,
+    error: loadError,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ["storefront-config"],
     queryFn: () => api.storefront.config(token as string),
     enabled: Boolean(token),
@@ -120,8 +127,42 @@ export function StorefrontPanel({ token, canManage }: Props) {
       ),
   });
 
-  if (isLoading || !data) {
+  if (isLoading) {
     return <p className="sfp__loading">{t("settings.storefront.loading")}</p>;
+  }
+
+  /*
+   * CARGA QUE FALHOU NAO E CARGA QUE CONTINUA.
+   *
+   * Antes, `isLoading || !data` reaproveitava o texto de "Carregando" para o
+   * caso em que a leitura JA TERMINOU e falhou (500, 403, sessao expirada): o
+   * painel ficava carregando para sempre, sem erro e sem botao. E esta e a
+   * UNICA tela onde o endereco publico da loja e criado, entao o dono de uma
+   * conta recem-provisionada ficava sem caminho nenhum, olhando uma tela que
+   * mentia sobre o proprio estado. Falha de leitura agora aparece como falha,
+   * com o motivo que o servidor deu e um botao de tentar de novo.
+   */
+  if (isError || !data) {
+    const detail = loadError instanceof Error ? loadError.message : null;
+    return (
+      <div className="sfp">
+        <header className="sfp__head">
+          <h3>{t("settings.storefront.title")}</h3>
+        </header>
+        <p className="sfp__failure" role="alert">
+          <TriangleAlert size={14} /> {t("settings.storefront.loadFailed")}
+        </p>
+        {detail ? <p className="sfp__hint">{detail}</p> : null}
+        <button
+          type="button"
+          className="sfp__btn sfp__btn--primary sfp__retry"
+          onClick={() => void refetch()}
+          disabled={isFetching}
+        >
+          {isFetching ? t("settings.storefront.loading") : t("common.retry")}
+        </button>
+      </div>
+    );
   }
 
   const normalized = normalize(slugDraft);

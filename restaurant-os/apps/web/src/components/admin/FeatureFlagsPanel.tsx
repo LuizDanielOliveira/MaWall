@@ -103,11 +103,52 @@ export function FeatureFlagsPanel({ token, canManage, onNotify }: Props) {
     );
   }
 
+  /*
+   * ERRO DE LEITURA NAO PODE VIRAR "TUDO DESLIGADO".
+   *
+   * O painel so tratava `isLoading`. Com a leitura falhando (rede caida, 5xx,
+   * timeout), `flagsQuery.data?.flags ?? {}` desenhava a lista INTEIRA como
+   * desligada: o dono abria a tela para conferir se a IA estava ligada e lia
+   * um estado que ninguem leu do servidor. Pior que informar errado, ele
+   * convidava a agir sobre a mentira — o clique manda `enabled: !ligado`, e
+   * sobre um mapa vazio esse `!ligado` e sempre `true`, entao o recurso que
+   * estava LIGADO seria "ligado" de novo (ou, na direcao oposta, o dono
+   * clicaria achando que desliga algo que a tela nunca leu).
+   *
+   * Sem leitura confirmada nao ha interruptor: so o erro, o motivo e o botao
+   * de tentar de novo.
+   */
+  if (flagsQuery.isError || !flagsQuery.data) {
+    const detail =
+      flagsQuery.error instanceof Error && flagsQuery.error.message
+        ? flagsQuery.error.message
+        : t("admin.flags.loadFailedHint");
+    return (
+      <div className="cc-empty-card adm-flags-error" role="alert">
+        <AlertTriangle size={26} />
+        <strong>{t("admin.flags.loadFailed")}</strong>
+        <span>{detail}</span>
+        <button
+          type="button"
+          className="adm-btn is-primary"
+          onClick={() => void flagsQuery.refetch()}
+          disabled={flagsQuery.isFetching}
+        >
+          {flagsQuery.isFetching ? (
+            <Loader2 size={14} className="adm-spin" aria-hidden="true" />
+          ) : null}
+          {t("common.retry")}
+        </button>
+      </div>
+    );
+  }
+
   // Tipado como mapa aberto de proposito: a lista de chaves vem do pacote
   // compartilhado e pode crescer no servidor antes de a tipagem do cliente
   // acompanhar. Chave desconhecida cai em `undefined`, que o `=== true` abaixo
-  // trata como desligada — o lado seguro de errar.
-  const flags: Record<string, boolean | undefined> = flagsQuery.data?.flags ?? {};
+  // trata como desligada — o lado seguro de errar DENTRO de uma resposta que o
+  // servidor de fato entregou (o ramo acima ja barrou o caso sem resposta).
+  const flags: Record<string, boolean | undefined> = flagsQuery.data.flags ?? {};
 
   return (
     <section className="adm-flags">

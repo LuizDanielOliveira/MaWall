@@ -4,32 +4,44 @@ import { useTranslation } from 'react-i18next';
 import type {
   Category,
   KitchenStation,
-  Product,
   ProductInput,
   ProductType,
 } from '../../lib/api';
 import { moneyInputErrorKey } from '../../ui/formatters';
+import type { ProductFormValues } from './menu.types';
 import {
   formatMenuMoney,
   moneyInputValue,
   parseMenuMoney,
 } from './menu.utils';
 
+/**
+ * O formulario nao conhece IDENTIDADE.
+ *
+ * `values` diz o que exibir e `editing` diz o que o botao vai fazer — duas
+ * perguntas diferentes, e confundi-las era o bug de duplicar: a copia chegava
+ * com valores preenchidos e SEM produto no servidor, e um formulario que
+ * deduzia "existe produto porque tem valores" ou abria em branco ou salvava por
+ * cima de um id vazio.
+ */
 export function ProductForm({
-  product,
+  values,
+  editing,
   categories,
   stations,
   saving,
   onSave,
   onCancel,
 }: {
-  product: Product | null;
+  values: ProductFormValues | null;
+  editing: boolean;
   categories: Category[];
   stations: KitchenStation[];
   saving: boolean;
   onSave: (input: ProductInput) => Promise<boolean>;
   onCancel: () => void;
 }) {
+  const product = values;
   const { t } = useTranslation();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -141,7 +153,7 @@ export function ProductForm({
       <header>
         <div>
           <span>
-            {product
+            {editing
               ? t('menu.productForm.editTitle')
               : t('menu.productForm.newTitle')}
           </span>

@@ -23,6 +23,8 @@ import {
   clearDroppedCount,
   flushOfflineQueue,
   offlineQueueScopeFor,
+  offlineQueueSnapshot,
+  orphanOfflineQueues,
   registerOfflineFlushToken,
   useOfflineQueue,
 } from "./offline-queue";
@@ -40,7 +42,11 @@ type ConnectionState =
   | "offline"
   | "degraded"
   | "conflict"
-  | "failed";
+  | "failed"
+  /** O aparelho recusa gravar: nem pendencia nem falha, e um defeito local. */
+  | "blocked";
+
+type LogoutGuard = "idle" | "flushing" | "confirm";
 
 export function WaiterShell() {
   const { t } = useTranslation();
@@ -55,19 +61,25 @@ export function WaiterShell() {
   const previousAppliedRef = useRef(offline.appliedCount);
   const [syncConfirmation, setSyncConfirmation] = useState<number | null>(null);
 
-  const connectivityState: ConnectionState = !browserOnline
-    ? "offline"
-    : offline.conflictCount > 0
-      ? "conflict"
-      : offline.droppedCount > 0
-        ? "failed"
-        : offline.flushing || realtime.connecting
-          ? "syncing"
-          : offline.pending.length > 0
-            ? "pending"
-            : !realtime.connected
-              ? "degraded"
-              : "synced";
+  // `blocked` vem ANTES de tudo que fala de rede: um aparelho que nao grava
+  // nao tem pendencia nem falha de sincronizacao, tem defeito local. Cair em
+  // `pending` deixava a faixa "N aguardam confirmacao" eterna sobre acoes que
+  // o servidor JA aplicou — e o garcom relancava tudo na mao, em dobro.
+  const connectivityState: ConnectionState = offline.storageBlocked
+    ? "blocked"
+    : !browserOnline
+      ? "offline"
+      : offline.conflictCount > 0
+        ? "conflict"
+        : offline.droppedCount > 0
+          ? "failed"
+          : offline.flushing || realtime.connecting
+            ? "syncing"
+            : offline.pending.length > 0
+              ? "pending"
+              : !realtime.connected
+                ? "degraded"
+                : "synced";
 
   const connectionLabel =
     connectivityState === "offline"
@@ -82,13 +94,15 @@ export function WaiterShell() {
           ? t("waiter.offline.pending", {
               count: offline.pending.length,
             })
-          : connectivityState === "conflict"
-            ? t("waiter.shell.syncConflict")
-            : connectivityState === "failed"
-              ? t("waiter.shell.syncFailed")
-              : connectivityState === "degraded"
-                ? t("waiter.shell.reconnecting")
-                : t("waiter.shell.online");
+          : connectivityState === "blocked"
+            ? t("waiter.shell.storageBlocked")
+            : connectivityState === "conflict"
+              ? t("waiter.shell.syncConflict")
+              : connectivityState === "failed"
+                ? t("waiter.shell.syncFailed")
+                : connectivityState === "degraded"
+                  ? t("waiter.shell.reconnecting")
+                  : t("waiter.shell.online");
 
   const ownOnly = isWaiterOnly(user);
   const priorities = useMemo(
@@ -130,6 +144,60 @@ export function WaiterShell() {
     if (!realtime.connected) realtime.reconnect();
   };
 
+  const [logoutGuard, setLogoutGuard] = useState<LogoutGuard>("idle");
+  const pendingByLabel = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const entry of offline.pending) {
+      totals.set(entry.labelKey, (totals.get(entry.labelKey) ?? 0) + 1);
+    }
+    return [...totals.entries()];
+  }, [offline.pending]);
+
+  /**
+   * Sair com fila pendente NAO pode ser silencioso.
+   *
+   * O `logout` nao limpa o localStorage, entao a fila sobrevive — mas escopada
+   * no usuario que saiu. Quem entra depois calcula outro escopo e ve 0
+   * pendentes: os itens do cliente ficam invisiveis para o restaurante inteiro.
+   *
+   * O flush e AGUARDADO antes do logout, nunca disparado em paralelo: a
+   * passada nao reconsulta o contexto dentro do laco, entao ela continuaria
+   * depois de o cookie ser limpo. (401 hoje mantem o item na fila em vez de
+   * dead-letterar, mas correr contra o logout ainda produziria uma passada
+   * inutil e um estado que a tela nao consegue explicar.)
+   */
+  const handleLogout = async () => {
+    if (offline.pending.length === 0) {
+      logout();
+      return;
+    }
+    if (browserOnline && token && offlineScope) {
+      setLogoutGuard("flushing");
+      try {
+        await flushOfflineQueue(token, offlineScope);
+      } catch {
+        // Rede caiu no meio: a decisao continua sendo do snapshot real.
+      }
+    }
+    // Snapshot RELIDO: o valor do render que abriu o menu ja envelheceu.
+    if (offlineQueueSnapshot(offlineScope).pending.length === 0) {
+      setLogoutGuard("idle");
+      logout();
+      return;
+    }
+    setLogoutGuard("confirm");
+  };
+
+  // Filas de OUTROS operadores neste mesmo aparelho e filial. Read-only por
+  // construcao: drenar a fila alheia sob a sessao atual executaria o trabalho
+  // de um sob a identidade de outro. O aviso serve para CHAMAR aquele operador.
+  const orphans = useMemo(
+    () => orphanOfflineQueues(offlineScope),
+    // A fila alheia so muda quando aquele operador loga; recalcular junto com
+    // a propria pendencia e barato e mantem o aviso vivo apos um logout local.
+    [offlineScope, offline.pending.length],
+  );
+
   const connectionIcon =
     connectivityState === "synced" ? (
       <Wifi size={15} />
@@ -165,7 +233,9 @@ export function WaiterShell() {
               connectivityState === "synced" ||
               connectivityState === "offline" ||
               connectivityState === "failed" ||
-              connectivityState === "conflict"
+              connectivityState === "conflict" ||
+              // Nada a re-tentar: o problema e o armazenamento do aparelho.
+              connectivityState === "blocked"
             }
             aria-label={connectionLabel}
             title={connectionLabel}
@@ -200,9 +270,15 @@ export function WaiterShell() {
                   {t("waiter.demo.exit")}
                 </button>
               )}
-              <button type="button" onClick={logout}>
+              <button
+                type="button"
+                disabled={logoutGuard === "flushing"}
+                onClick={() => void handleLogout()}
+              >
                 <LogOut size={17} />
-                {t("waiter.shell.logout")}
+                {logoutGuard === "flushing"
+                  ? t("waiter.shell.logoutFlushing")
+                  : t("waiter.shell.logout")}
               </button>
             </div>
           </details>
@@ -227,9 +303,22 @@ export function WaiterShell() {
           pending={offline.pending.length}
           dropped={offline.droppedCount}
           conflicts={offline.conflictCount}
+          stale={offline.staleCount}
           onRetry={retryConnection}
           onAcknowledge={() => offlineScope && clearDroppedCount(offlineScope)}
         />
+      )}
+
+      {orphans.items > 0 && (
+        <div className="wt-connection-notice is-conflict" role="alert">
+          <AlertTriangle size={17} />
+          <span>
+            {t("waiter.shell.orphanQueueBody", {
+              count: orphans.items,
+              operators: orphans.operators,
+            })}
+          </span>
+        </div>
       )}
 
       {syncConfirmation !== null && (
@@ -244,6 +333,59 @@ export function WaiterShell() {
       <main className="wt-main" id="waiter-main">
         <Outlet />
       </main>
+
+      {logoutGuard === "confirm" && (
+        <div className="wt-sheet-backdrop">
+          <div
+            className="wt-sheet wt-sheet-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="wt-logout-guard-title"
+          >
+            <div className="wt-sheet-body">
+              <strong id="wt-logout-guard-title">
+                {t("waiter.shell.logoutPendingTitle")}
+              </strong>
+              <p>
+                {t("waiter.shell.logoutPendingBody", {
+                  count: offline.pending.length,
+                })}
+              </p>
+              <ul className="wt-logout-guard-list">
+                {pendingByLabel.map(([labelKey, count]) => (
+                  <li key={labelKey}>
+                    {t(labelKey)} · {count}
+                  </li>
+                ))}
+              </ul>
+              {/* A verdade operacional que ate agora so existia no comentario
+                  do kernel. Prometer a MESA seria mentira: o item guarda o
+                  path com orderId, e offline o nome da mesa pode nem estar em
+                  cache. Contagem e rotulo sao o maximo honesto. */}
+              <p>{t("waiter.shell.logoutPendingWarning")}</p>
+            </div>
+            <div className="wt-sheet-foot">
+              <button
+                type="button"
+                className="wt-link-danger"
+                onClick={() => {
+                  setLogoutGuard("idle");
+                  logout();
+                }}
+              >
+                {t("waiter.shell.logoutAnyway")}
+              </button>
+              <button
+                type="button"
+                className="wt-btn wt-btn-primary"
+                onClick={() => setLogoutGuard("idle")}
+              >
+                {t("waiter.shell.logoutStay")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <nav className="wt-bottomnav" aria-label={t("waiter.shell.mainNavAria")}>
         <NavLink
@@ -275,6 +417,7 @@ function ConnectionNotice({
   pending,
   dropped,
   conflicts,
+  stale,
   onRetry,
   onAcknowledge,
 }: {
@@ -282,29 +425,38 @@ function ConnectionNotice({
   pending: number;
   dropped: number;
   conflicts: number;
+  stale: number;
   onRetry: () => void;
   onAcknowledge: () => void;
 }) {
   const { t } = useTranslation();
   const canRetry = state === "pending" || state === "degraded";
   const body =
-    state === "offline"
-      ? t("waiter.shell.offlineBody")
-      : state === "conflict"
-        ? t("waiter.shell.conflictBody", {
-            count: conflicts,
-          })
-        : state === "failed"
-          ? t("waiter.shell.failedBody", {
-              count: dropped,
+    state === "blocked"
+      ? t("waiter.shell.storageBlockedBody")
+      : state === "offline"
+        ? t("waiter.shell.offlineBody")
+        : state === "conflict"
+          ? t("waiter.shell.conflictBody", {
+              count: conflicts,
             })
-          : state === "pending"
-            ? t("waiter.shell.pendingBody", {
-                count: pending,
-              })
-            : state === "degraded"
-              ? t("waiter.shell.realtimeBody")
-              : t("waiter.shell.syncingBody");
+          : state === "failed"
+            ? // Acao ANTIGA e acao RECUSADA nao sao a mesma noticia: uma foi
+              // retirada por idade e pode ser refeita agora; a outra o servidor
+              // negou. Dizer "nao foi aplicada" para as duas apaga a diferenca
+              // que decide o que o garcom faz em seguida.
+              stale > 0 && stale === dropped
+              ? t("waiter.shell.staleBody", { count: stale })
+              : t("waiter.shell.failedBody", {
+                  count: dropped,
+                })
+            : state === "pending"
+              ? t("waiter.shell.pendingBody", {
+                  count: pending,
+                })
+              : state === "degraded"
+                ? t("waiter.shell.realtimeBody")
+                : t("waiter.shell.syncingBody");
 
   return (
     // Volatil pelo mesmo motivo do selo do shell: o estado de conexao troca
@@ -313,11 +465,15 @@ function ConnectionNotice({
     <div
       className={`wt-connection-notice is-${state}`}
       data-visual-volatile="true"
-      role={state === "failed" || state === "conflict" ? "alert" : "status"}
+      role={
+        state === "failed" || state === "conflict" || state === "blocked"
+          ? "alert"
+          : "status"
+      }
     >
       {state === "offline" ? (
         <CloudOff size={17} />
-      ) : state === "failed" || state === "conflict" ? (
+      ) : state === "failed" || state === "conflict" || state === "blocked" ? (
         <AlertTriangle size={17} />
       ) : (
         <RefreshCw size={17} />

@@ -263,3 +263,75 @@ test("sem rede (status 0) para a passada sem descartar nada", async (t) => {
   assert.equal(readPersistedQueue(queueKey).length, 1);
   assert.equal(readPersistedDeadLetters(deadLetterKey).length, 0);
 });
+
+test("sessao expirada (401) no adapter do garcom: 3 mutacoes sobrevivem e chegam apos re-login", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { scope, queueKey, deadLetterKey } = makeScope("sessao-expirada");
+  apiStub.resetReplayCalls();
+  for (const orderId of ["order-1", "order-2", "order-3"]) {
+    offlineQueue.enqueueOfflineMutation(scope, "waiter.offline.sendOrder", {
+      ...sendOrderSpec,
+      path: `/orders/${orderId}/send`,
+    });
+  }
+  // Aparelho idle: o cookie de acesso expirou e o refresh tambem falhou, entao
+  // o ApiError 401 ORIGINAL chega ao flush.
+  apiStub.setReplayImplementation(() => {
+    throw new apiStub.ApiError("sessao expirada", 401, null);
+  });
+
+  await offlineQueue.flushOfflineQueue("token-expirado", scope);
+
+  assert.equal(
+    readPersistedQueue(queueKey).length,
+    3,
+    "as 3 acoes do garcom continuam recuperaveis — 401 nao e recusa do pedido",
+  );
+  assert.equal(
+    readPersistedDeadLetters(deadLetterKey).length,
+    0,
+    "nada vira dead-letter sem corpo (que seria perda irreversivel do pedido)",
+  );
+
+  apiStub.setReplayImplementation(() => ({}));
+  await offlineQueue.flushOfflineQueue("token-relogado", scope);
+
+  assert.equal(readPersistedQueue(queueKey).length, 0, "re-login entrega tudo");
+  assert.equal(
+    offlineQueue.useOfflineQueue === undefined,
+    false,
+    "o adapter continua expondo a superficie usada pelo shell",
+  );
+});
+
+test("fila presa na chave de outro operador e VISIVEL para quem entra depois", () => {
+  const turnoAnterior = makeScope("orfa-anterior");
+  const turnoNovo = {
+    tenantId: turnoAnterior.scope.tenantId,
+    branchId: turnoAnterior.scope.branchId,
+    userId: "waiter-orfa-novo",
+  };
+  offlineQueue.enqueueOfflineMutation(
+    turnoAnterior.scope,
+    "waiter.offline.sendOrder",
+    sendOrderSpec,
+  );
+
+  // Quem entra depois calcula OUTRO scopeId: o snapshot dele mostra zero.
+  assert.equal(offlineQueue.offlineQueueSnapshot(turnoNovo).pending.length, 0);
+
+  const relatorio = offlineQueue.orphanOfflineQueues(turnoNovo);
+  assert.equal(relatorio.operators, 1);
+  assert.equal(relatorio.items, 1);
+  assert.ok(
+    Number.isFinite(Date.parse(relatorio.oldestAt ?? "")),
+    "o aviso precisa poder dizer DESDE QUANDO o pedido esta preso",
+  );
+
+  // A propria fila nunca conta como orfa.
+  assert.equal(
+    offlineQueue.orphanOfflineQueues(turnoAnterior.scope).items,
+    0,
+    "o operador dono ve a fila dele como pendencia normal, nao como orfa",
+  );
+});

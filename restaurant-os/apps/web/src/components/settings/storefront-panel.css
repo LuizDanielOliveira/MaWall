@@ -28,6 +28,12 @@
   color: var(--ros-ink-muted);
 }
 
+/* O botao do estado de falha de carga: dentro do grid `.sfp` ele esticaria
+   pelas 44rem inteiras e pareceria uma barra, nao um botao. */
+.sfp__retry {
+  justify-self: start;
+}
+
 .sfp__head h3 {
   margin: 0 0 0.375rem;
   font-family: var(--ros-font-display);

@@ -5,6 +5,12 @@ import {
   clearPaymentIntentIdempotencyKey,
   paymentIntentIdempotencyKey,
 } from "./payment-intent-idempotency.js";
+import {
+  MalformedCursorPageError,
+  parseCursorPage,
+  type CursorCompatiblePayload,
+  type CursorPageEnvelope,
+} from "./cursor-page.js";
 import { shouldEndSessionAfterRefreshFailure } from "./auth-refresh-policy.js";
 import type { EffectiveFeatureFlagsResponse } from "./effective-feature-flags.js";
 import {
@@ -770,64 +776,38 @@ export type IntegrationConnectionStatus =
 export type IntegrationSyncStatus =
   "PENDING" | "RUNNING" | "SUCCEEDED" | "PARTIAL" | "FAILED" | "CANCELLED";
 
-export type CursorPage<T> = {
-  items: T[];
-  nextCursor: string | null;
-  hasMore: boolean;
-  /** Snapshot boundary held stable across every page in the cursor chain. */
-  asOf: string;
-};
-
-type CursorCompatiblePayload<T> = CursorPage<T> | T[] | { data: T[] };
+export type CursorPage<T> = CursorPageEnvelope<T>;
 
 /**
- * Keeps additive cursor reads compatible with the immediately previous API
- * during an API-first rolling deploy. The fallback is deliberately one page:
- * it never invents a continuation token or claims a server snapshot it did
- * not receive.
+ * Adapta o defeito de forma da fronteira de cursor ao erro de transporte.
+ *
+ * O que mudou: um envelope irreconhecivel deixou de virar
+ * `ApiError("Invalid cursor response", 502)`. Aquele 502 era FABRICADO no
+ * cliente — nenhum gateway respondeu isso — e, por `kindForHttpStatus(502)`,
+ * carimbava kind "unavailable": a tela prometia indisponibilidade transitoria
+ * ("tente de novo") para um defeito deterministico de contrato, que responde
+ * igual em toda tentativa. Agora o erro carrega o status REAL da resposta
+ * (200), kind "malformed", code "cursor_shape_mismatch" e o schemaId
+ * diagnosticavel, alem da mensagem traduzida de resposta incompativel em vez
+ * do literal em ingles que vazava para o operador.
  */
 function normalizeCursorPage<T>(
   payload: CursorCompatiblePayload<T>,
 ): CursorPage<T> {
-  const fallbackAsOf = new Date().toISOString();
-  if (Array.isArray(payload)) {
-    return {
-      items: payload,
-      nextCursor: null,
-      hasMore: false,
-      asOf: fallbackAsOf,
-    };
+  try {
+    return parseCursorPage<T>(payload);
+  } catch (error) {
+    if (!(error instanceof MalformedCursorPageError)) throw error;
+    throw new ApiError(
+      i18n.t("api.errors.malformed"),
+      error.status,
+      error.payload,
+      error.kind,
+      error.code,
+      null,
+      error.schemaId,
+    );
   }
-
-  if (payload && typeof payload === "object" && "items" in payload) {
-    const page = payload as Partial<CursorPage<T>>;
-    if (!Array.isArray(page.items)) {
-      throw new ApiError("Invalid cursor response", 502, payload);
-    }
-    const nextCursor =
-      typeof page.nextCursor === "string" ? page.nextCursor : null;
-    return {
-      items: page.items,
-      nextCursor,
-      hasMore:
-        typeof page.hasMore === "boolean" ? page.hasMore : nextCursor !== null,
-      asOf: typeof page.asOf === "string" ? page.asOf : fallbackAsOf,
-    };
-  }
-
-  if (payload && typeof payload === "object" && "data" in payload) {
-    const data = (payload as { data?: unknown }).data;
-    if (Array.isArray(data)) {
-      return {
-        items: data as T[],
-        nextCursor: null,
-        hasMore: false,
-        asOf: fallbackAsOf,
-      };
-    }
-  }
-
-  throw new ApiError("Invalid cursor response", 502, payload);
 }
 
 export type CursorQuery = {
@@ -6294,7 +6274,19 @@ export const api = {
       customerName?: string;
       customerPhone?: string;
       fulfillmentNote?: string;
-      items: Array<{ productId: string; quantity: number }>;
+      items: Array<{
+        productId: string;
+        quantity: number;
+        /**
+         * Complementos escolhidos NESTA linha. So ids e quantidades: o preco
+         * sai das linhas do banco (`resolveModifiers`), nunca daqui.
+         *
+         * Sem eles, todo produto com grupo obrigatorio devolvia 400 ("Ponto da
+         * carne: escolha 1 opcao.") em Vender e em Novo Pedido — a venda de
+         * balcao nao tinha caminho feliz para o hamburguer da casa.
+         */
+        modifiers?: Array<{ modifierId: string; quantity: number }>;
+      }>;
     },
   ) {
     return apiFetch<{ order: Order }>("/orders/direct", {

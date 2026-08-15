@@ -1029,6 +1029,43 @@
   font-size: 11px;
 }
 
+/* FALHA DE CARGA COM SAIDA. Usada onde uma consulta que alimenta um painel
+   inteiro rejeita: diz o motivo real e oferece o retry, em vez de deixar o
+   painel eternamente em "carregando" ou fingindo lista vazia. */
+.rd-load-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--ros-danger-soft);
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+}
+
+.rd-load-alert > svg {
+  flex: 0 0 auto;
+  color: var(--ros-danger-strong);
+}
+
+.rd-load-alert > span {
+  flex: 1 1 12rem;
+}
+
+.rd-load-alert > button {
+  min-block-size: 2.1rem;
+  padding-inline: 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .rd-ifood-cancel {
   display: grid;
   gap: 8px;

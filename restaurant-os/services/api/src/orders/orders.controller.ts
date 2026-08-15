@@ -42,7 +42,11 @@ import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.dec
 const ORDER_IDEMPOTENCY = {
   createDirect: {
     scope: 'order.direct.create',
-    unorderedArrayPaths: ['/items'],
+    // `/items/*/modifiers` pela mesma razao de `/items`: reordenar as escolhas
+    // do mesmo item nao e outro pedido. Sem isso, um retry cujo cliente serializa
+    // "bacon, cheddar" na ordem inversa geraria fingerprint novo — e uma segunda
+    // venda de balcao para o mesmo cliente.
+    unorderedArrayPaths: ['/items', '/items/*/modifiers'],
   },
   create: { scope: 'order.create' },
   addItem: {
@@ -243,7 +247,19 @@ export class OrdersController {
           customerName: dto.customerName,
           customerPhone: dto.customerPhone,
           fulfillmentNote: dto.fulfillmentNote,
-          items: dto.items,
+          items: dto.items.map((item) => ({
+            productId: item.productId,
+            quantity: item.quantity,
+            // Omitir a lista e diferente de mandar lista vazia so quando o
+            // servico decide; aqui `undefined` segue como `undefined` para que
+            // `resolveModifiers` receba exatamente o que o cliente escolheu.
+            // Quantidade ausente e UMA unidade — quem escolhe "mal passado" nao
+            // digita numero.
+            modifiers: item.modifiers?.map((modifier) => ({
+              modifierId: modifier.modifierId,
+              quantity: modifier.quantity ?? 1,
+            })),
+          })),
         }),
     });
   }

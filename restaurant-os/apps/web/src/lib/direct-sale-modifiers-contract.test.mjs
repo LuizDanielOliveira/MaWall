@@ -1,0 +1,325 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import {
+  addCartLine,
+  cartItemCount,
+  cartQuantityOfProduct,
+  cartToDirectItems,
+  cartTotalCents,
+  changeCartQuantity,
+  choosableGroups,
+  describeSelections,
+  groupsWithoutOption,
+  productNeedsChoice,
+  removeCartLine,
+  selectionSignature,
+} from "../components/orders/direct-cart.js";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const sell = read("../components/sell/SellCenter.tsx");
+const intake = read("../components/orders/NewOrderIntakeModal.tsx");
+const dialog = read("../components/modifiers/ProductChoiceDialog.tsx");
+const api = read("./api.ts");
+const dto = read(
+  "../../../../services/api/src/orders/dto/create-direct-order.dto.ts",
+);
+const controller = read(
+  "../../../../services/api/src/orders/orders.controller.ts",
+);
+
+const burger = {
+  id: "prod-burger",
+  name: "X-Burger",
+  priceCents: 3200,
+  modifierGroups: [
+    {
+      id: "link-1",
+      modifierGroup: {
+        id: "grp-point",
+        name: "Ponto da carne",
+        isActive: true,
+        isRequired: true,
+        minSelected: 1,
+        maxSelected: 1,
+        modifiers: [
+          { id: "opt-rare", name: "Mal passada", priceCents: 0, isActive: true },
+          { id: "opt-well", name: "Bem passada", priceCents: 0, isActive: true },
+        ],
+      },
+    },
+    {
+      id: "link-2",
+      modifierGroup: {
+        id: "grp-extra",
+        name: "Adicionais",
+        isActive: true,
+        isRequired: false,
+        minSelected: 0,
+        maxSelected: 3,
+        modifiers: [
+          { id: "opt-bacon", name: "Bacon", priceCents: 400, isActive: true },
+        ],
+      },
+    },
+  ],
+};
+
+const water = { id: "prod-water", name: "Agua", priceCents: 600 };
+
+/**
+ * DEFEITO REAL: um produto com grupo obrigatorio entrava na sacola de Vender e
+ * de Novo Pedido, e `POST /orders/direct` devolvia 400 ("Ponto da carne:
+ * escolha 1 opcao.") em TODA tentativa — nao havia onde escolher, nem no corpo
+ * que o cliente enviava, nem na porta do servidor. O balcao nao vendia o
+ * hamburguer da casa por esses caminhos.
+ */
+test("a tela sabe QUANDO precisa perguntar", () => {
+  assert.equal(productNeedsChoice(burger), true);
+  assert.equal(productNeedsChoice(water), false);
+  assert.equal(productNeedsChoice(null), false);
+
+  const groups = choosableGroups(burger);
+  assert.deepEqual(
+    groups.map((group) => group.id),
+    ["grp-point", "grp-extra"],
+    "obrigatorio primeiro: quem esta com o cliente responde de cima para baixo",
+  );
+  // Grupo inativo nao entra na validacao do pedido, entao nao entra na tela.
+  const inactive = {
+    modifierGroups: [
+      { modifierGroup: { id: "grp-off", isActive: false, modifiers: [] } },
+    ],
+  };
+  assert.deepEqual(choosableGroups(inactive), []);
+});
+
+test("mesma escolha soma na linha; escolha diferente e outra linha", () => {
+  const rare = [{ modifierId: "opt-rare", quantity: 1 }];
+  const well = [{ modifierId: "opt-well", quantity: 1 }];
+
+  let lines = addCartLine([], {
+    productId: burger.id,
+    name: burger.name,
+    unitPriceCents: 3200,
+    modifiers: rare,
+    modifierSummary: "Mal passada",
+  });
+  lines = addCartLine(lines, {
+    productId: burger.id,
+    name: burger.name,
+    unitPriceCents: 3200,
+    modifiers: rare,
+    modifierSummary: "Mal passada",
+  });
+  assert.equal(lines.length, 1, "a mesma escolha e a mesma linha");
+  assert.equal(lines[0].quantity, 2);
+
+  lines = addCartLine(lines, {
+    productId: burger.id,
+    name: burger.name,
+    unitPriceCents: 3200,
+    modifiers: well,
+    modifierSummary: "Bem passada",
+  });
+  assert.equal(lines.length, 2, "dois pontos de carne sao duas linhas");
+  assert.equal(cartItemCount(lines), 3);
+  assert.equal(cartQuantityOfProduct(lines, burger.id), 3);
+  assert.equal(cartTotalCents(lines), 9600);
+});
+
+test("a ordem dos toques nao cria linha duplicada", () => {
+  const first = selectionSignature("prod-burger", [
+    { modifierId: "opt-bacon", quantity: 1 },
+    { modifierId: "opt-rare", quantity: 1 },
+  ]);
+  const second = selectionSignature("prod-burger", [
+    { modifierId: "opt-rare", quantity: 1 },
+    { modifierId: "opt-bacon", quantity: 1 },
+  ]);
+  assert.equal(first, second);
+  // Item sem escolha continua identificado pelo proprio produto: o passo de
+  // quantidade da grade segue funcionando com um toque.
+  assert.equal(selectionSignature("prod-water", []), "prod-water");
+});
+
+test("zerar a quantidade remove a linha, sem fantasma na sacola", () => {
+  let lines = addCartLine([], {
+    productId: water.id,
+    name: water.name,
+    unitPriceCents: 600,
+  });
+  lines = changeCartQuantity(lines, water.id, -1);
+  assert.deepEqual(lines, []);
+
+  lines = addCartLine([], {
+    productId: water.id,
+    name: water.name,
+    unitPriceCents: 600,
+    quantity: 3,
+  });
+  assert.deepEqual(removeCartLine(lines, water.id), []);
+});
+
+test("o corpo enviado carrega as escolhas, e so quando existem", () => {
+  const lines = addCartLine(
+    addCartLine([], {
+      productId: burger.id,
+      name: burger.name,
+      unitPriceCents: 3600,
+      modifiers: [
+        { modifierId: "opt-rare", quantity: 1 },
+        { modifierId: "opt-bacon", quantity: 1 },
+      ],
+    }),
+    { productId: water.id, name: water.name, unitPriceCents: 600 },
+  );
+
+  assert.deepEqual(cartToDirectItems(lines), [
+    {
+      productId: "prod-burger",
+      quantity: 1,
+      modifiers: [
+        { modifierId: "opt-rare", quantity: 1 },
+        { modifierId: "opt-bacon", quantity: 1 },
+      ],
+    },
+    // Sem escolha, sem a chave: ausencia e lista vazia dizem o mesmo ao
+    // servidor, e omitir mantem o fingerprint de idempotencia de antes.
+    { productId: "prod-water", quantity: 1 },
+  ]);
+});
+
+test("a linha diz qual escolha ela carrega", () => {
+  const groups = choosableGroups(burger);
+  assert.equal(
+    describeSelections(groups, [
+      { modifierId: "opt-rare", quantity: 1 },
+      { modifierId: "opt-bacon", quantity: 2 },
+    ]),
+    "Mal passada · 2x Bacon",
+  );
+  // Opcao que nao pertence ao produto nao vira promessa na tela.
+  assert.equal(
+    describeSelections(groups, [{ modifierId: "opt-alheia", quantity: 1 }]),
+    "",
+  );
+});
+
+test("Vender abre a escolha em vez de mandar um pedido que sera recusado", () => {
+  assert.match(sell, /import \{ ProductChoiceDialog \}/);
+  assert.match(sell, /if \(productNeedsChoice\(product\)\) \{\s*setChoosing\(product\);/);
+  assert.match(sell, /items: cartToDirectItems\(lines\)/);
+  assert.doesNotMatch(
+    sell,
+    /items: lines\.map\(\(line\) => \(\{\s*productId: line\.productId,\s*quantity: line\.quantity,\s*\}\)\)/,
+  );
+  assert.match(sell, /<ProductChoiceDialog[\s\S]*?onConfirm=\{addChosen\}/);
+});
+
+test("Novo Pedido tambem escolhe, e mostra o que foi escolhido", () => {
+  assert.match(intake, /import \{ ProductChoiceDialog \}/);
+  assert.match(intake, /items: cartToDirectItems\(lines\)/);
+  assert.match(intake, /needsChoice \?[\s\S]*?onClick=\{\(\) => setChoosing\(product\)\}/);
+  // A linha configurada precisa de controle proprio: ela nao cabe no passo da
+  // grade, que soma por produto.
+  assert.match(intake, /\{configured\.length > 0 && \(/);
+  assert.match(intake, /line\.modifierSummary/);
+  assert.doesNotMatch(intake, /useState<Record<string, number>>/);
+});
+
+test("grupo obrigatorio sem opcao ativa e dito, nao disfarcado de escolha", () => {
+  const groups = choosableGroups(burger);
+  assert.deepEqual(groupsWithoutOption(groups), []);
+
+  const empty = choosableGroups({
+    modifierGroups: [
+      {
+        modifierGroup: {
+          id: "grp-point",
+          name: "Ponto da carne",
+          isActive: true,
+          isRequired: true,
+          minSelected: 1,
+          maxSelected: 1,
+          // Cadastrada, porem inativa: o servidor nao aceita a escolha dela.
+          modifiers: [{ id: "opt-off", name: "Mal passada", isActive: false }],
+        },
+      },
+    ],
+  });
+  assert.deepEqual(
+    groupsWithoutOption(empty).map((group) => group.name),
+    ["Ponto da carne"],
+  );
+  // Grupo opcional vazio nao bloqueia venda nenhuma.
+  assert.deepEqual(
+    groupsWithoutOption([
+      { name: "Extras", isRequired: false, minSelected: 0, modifiers: [] },
+    ]),
+    [],
+  );
+
+  assert.match(dialog, /const blockedGroups = groupsWithoutOption\(groups\);/);
+  assert.match(dialog, /t\("modifiers\.choice\.groupWithoutOption"/);
+  assert.match(dialog, /blockedGroups\.length > 0\s*\n?\s*\}/);
+});
+
+test("o seletor e honesto sobre a carga das opcoes", () => {
+  // A lista de opcoes NAO vem no endpoint de produtos: falha de carga aqui nao
+  // pode virar "este produto nao tem complemento" e devolver o operador ao 400.
+  assert.match(dialog, /detailQuery\.isError \? \(/);
+  assert.match(dialog, /t\("modifiers\.choice\.loadError"\)/);
+  assert.match(dialog, /onClick=\{\(\) => void detailQuery\.refetch\(\)\}/);
+  assert.match(
+    dialog,
+    /disabled=\{\s*detailQuery\.isLoading \|\|\s*detailQuery\.isError/,
+  );
+  // Escolha incompleta e bloqueada NA TELA, com o motivo por grupo.
+  assert.match(
+    dialog,
+    /if \(missing\.length > 0 \|\| blockedGroups\.length > 0\) return;/,
+  );
+  assert.match(dialog, /t\("modifiers\.choice\.blocked"\)/);
+});
+
+test("o cliente HTTP e a porta do servidor aceitam as escolhas", () => {
+  assert.match(
+    api,
+    /modifiers\?: Array<\{ modifierId: string; quantity: number \}>;/,
+  );
+  assert.match(dto, /export class DirectOrderModifierDto/);
+  assert.match(dto, /modifiers\?: DirectOrderModifierDto\[\];/);
+  // Teto por opcao igual ao do nucleo puro do servidor (MAX_PER_OPTION).
+  assert.match(dto, /@Max\(10\)\s*\n\s*quantity\?: number;/);
+  // O controller precisa REPASSAR: montar o input campo a campo sem `modifiers`
+  // recriaria o 400 mesmo com o DTO aberto.
+  assert.match(controller, /modifiers: item\.modifiers\?\.map\(\(modifier\) => \(\{/);
+  assert.match(controller, /quantity: modifier\.quantity \?\? 1,/);
+  // Reordenar as escolhas nao pode virar uma segunda venda no retry.
+  assert.match(controller, /unorderedArrayPaths: \['\/items', '\/items\/\*\/modifiers'\]/);
+});
+
+test("os dois catalogos falam do seletor", () => {
+  for (const locale of ["pt-BR", "en-US"]) {
+    const catalog = read(`../i18n/locales/${locale}.ts`);
+    for (const key of [
+      "subtitle",
+      "unitPrice",
+      "add",
+      "blocked",
+      "groupWithoutOption",
+      "loading",
+      "loadError",
+    ]) {
+      assert.match(
+        catalog,
+        new RegExp(`${key}:`),
+        `${locale} sem modifiers.choice.${key}`,
+      );
+    }
+    assert.match(catalog, /chosenTitle:/, `${locale} sem orders.intake.chosenTitle`);
+    assert.match(catalog, /dropLine:/, `${locale} sem orders.intake.dropLine`);
+    assert.match(catalog, /needsChoice:/, `${locale} sem sell.needsChoice`);
+  }
+});

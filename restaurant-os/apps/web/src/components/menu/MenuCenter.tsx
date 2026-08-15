@@ -35,6 +35,12 @@ import { ProductForm } from "./ProductForm";
 import { ProductInspector } from "./ProductInspector";
 import { ProductRow } from "./ProductTable";
 import type { MenuPanelState, WorkspaceFilters } from "./menu.types";
+import {
+  duplicateProductPanel,
+  editProductPanel,
+  newProductPanel,
+  productSaveTarget,
+} from "./menu.panel";
 import { emptyFilters, filterProducts, sortProducts } from "./menu.filters";
 import { getMenuErrorMessage } from "./menu.utils";
 import { useOnlineStatus } from "../remote-data/RemoteDataBoundary";
@@ -255,14 +261,18 @@ export function MenuCenter({
     setSaving(true);
     setMessage(null);
     try {
-      const current = panel.mode === "product-form" ? panel.product : null;
-      const product = current
-        ? await api.updateProduct(token, current.id, input)
-        : await api.createProduct(token, input);
+      // A decisao criar/atualizar sai de `productSaveTarget`, que le a
+      // IDENTIDADE do painel. Decidir pela existencia de valores no formulario
+      // era o que transformava toda duplicacao em PATCH sem id (404).
+      const target = productSaveTarget(panel);
+      const product =
+        target.action === "update"
+          ? await api.updateProduct(token, target.productId, input)
+          : await api.createProduct(token, input);
       await refresh();
       setPanel({ mode: "detail", productId: product.id });
       setMessage(
-        current
+        target.action === "update"
           ? t("menu.center.toasts.productUpdated")
           : t("menu.center.toasts.productCreated"),
       );
@@ -402,17 +412,16 @@ export function MenuCenter({
   }
 
   function duplicate(product: Product) {
-    // Abre o editor pré-preenchido em vez de gravar uma cópia silenciosa: um
-    // "Bife ancho (cópia)" criado sem ninguém ver é lixo no catálogo alheio.
-    setPanel({
-      mode: "product-form",
-      product: {
-        ...product,
-        id: "",
-        name: `${product.name} (cópia)`,
-        sku: null,
-      },
-    });
+    // Abre o editor pre-preenchido em vez de gravar uma copia silenciosa: um
+    // "Bife ancho (copia)" criado sem ninguem ver e lixo no catalogo alheio.
+    // O nome da copia sai do catalogo de traducao, e a identidade fica de fora
+    // — e o que faz o Salvar CRIAR em vez de tentar um PATCH sem id.
+    setPanel(
+      duplicateProductPanel(
+        product,
+        t("menu.center.duplicateName", { name: product.name }),
+      ),
+    );
   }
 
   if (!canView) {
@@ -432,7 +441,7 @@ export function MenuCenter({
     tab === "products"
       ? {
           label: t("menu.workspace.create.product"),
-          run: () => setPanel({ mode: "product-form", product: null }),
+          run: () => setPanel(newProductPanel()),
         }
       : tab === "modifiers"
         ? { label: t("menu.workspace.create.group"), run: () => undefined }
@@ -788,14 +797,15 @@ export function MenuCenter({
                     })
                   }
                   onOpenActions={(product) =>
-                    setPanel({ mode: "product-form", product })
+                    setPanel(editProductPanel(product))
                   }
                 />
               </section>
 
               {panel.mode === "product-form" ? (
                 <ProductForm
-                  product={panel.product?.id ? panel.product : null}
+                  values={panel.values}
+                  editing={panel.productId !== null}
                   categories={categories}
                   stations={stations}
                   saving={saving}
@@ -827,10 +837,7 @@ export function MenuCenter({
                   }
                   canManage={canManage}
                   busy={busyId === selected?.id}
-                  onEdit={() =>
-                    selected &&
-                    setPanel({ mode: "product-form", product: selected })
-                  }
+                  onEdit={() => selected && setPanel(editProductPanel(selected))}
                   onToggleAvailability={() =>
                     selected &&
                     void setAvailability(selected, !selected.isAvailable)

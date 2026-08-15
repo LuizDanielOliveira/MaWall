@@ -58,6 +58,27 @@ const enUSWaiter: WaiterResource = {
           "{{count}} actions conflict with newer changes. Review the tables and perform them manually if needed.",
         pendingBody_one: "{{count}} action is awaiting server confirmation.",
         pendingBody_other: "{{count}} actions are awaiting server confirmation.",
+        staleBody_one:
+          "{{count}} action sat unsent for too long and was not replayed — redo it now if it still applies.",
+        staleBody_other:
+          "{{count}} actions sat unsent for too long and were not replayed — redo now the ones that still apply.",
+        storageBlocked: "Device cannot save",
+        storageBlockedBody:
+          "This device is refusing to save. Stop entering orders here and call support — whatever already reached the server is safe.",
+        orphanQueueBody_one:
+          "{{count}} action from another operator is stuck on this device. Only its author can send it: ask that person to sign in here.",
+        orphanQueueBody_other:
+          "{{count}} actions from other operators are stuck on this device. Only their authors can send them: ask those people to sign in here.",
+        logoutFlushing: "Sending pending actions...",
+        logoutPendingTitle: "Some actions were never sent",
+        logoutPendingBody_one:
+          "{{count}} action never reached the server. If you sign out now, it stays stuck on this device.",
+        logoutPendingBody_other:
+          "{{count}} actions never reached the server. If you sign out now, they stay stuck on this device.",
+        logoutPendingWarning:
+          "These actions will only be sent when YOU sign in again ON THIS device. Nobody else can send them.",
+        logoutStay: "Stay in the app",
+        logoutAnyway: "Sign out anyway",
         realtimeBody:
           "Internet is available, but realtime updates are reconnecting.",
         syncingBody: "Confirming your latest actions.",
@@ -385,10 +406,21 @@ const enUSWaiter: WaiterResource = {
         sending: "Sending...",
         send: "Send to preparation",
         sendQueued: "Order waiting for connection before it can be sent.",
+        addQueued:
+          "Item queued — it is listed below with a waiting tag. Do not tap again.",
+        itemQueued: "Waiting for network",
         cancelQueued:
           "Cancellation is waiting for a connection. The draft is locked until confirmation.",
         pendingSync_one: "{{count}} change is waiting to sync.",
         pendingSync_other: "{{count}} changes are waiting to sync.",
+        sendWaitingSync_one: "Sending unlocks after {{count}} change syncs",
+        sendWaitingSync_other: "Sending unlocks after {{count}} changes sync",
+        catalogError:
+          "Could not load this branch's menu. This is a read failure, not an empty menu.",
+        catalogEmpty:
+          "No active products in this branch. Ask the manager to set up the menu.",
+        noResults: "No product matches the search or category.",
+        clearFilters: "Clear search and category",
         recent: "Recent",
         recentDetail: "shortcuts on this device",
         soldOut: "Sold out",

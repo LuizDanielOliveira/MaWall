@@ -17098,6 +17098,15 @@ textarea:focus-visible {
 .ndl-stepper button:disabled { opacity: 0.4; cursor: default; }
 .ndl-stepper b { min-width: 16px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ndl-muted { font-size: 12px; color: var(--muted); padding: 8px 0; }
+/* Produto que pede complemento: em vez do passo direto (que gerava um pedido
+   recusado pelo servidor), um botao que abre a escolha. O numero ao lado conta
+   quantas unidades ja foram configuradas. */
+.ndl-choose { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 9px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; }
+.ndl-choose b { font-variant-numeric: tabular-nums; }
+.ndl-picked { display: flex; flex-direction: column; gap: 5px; padding-top: 4px; }
+.ndl-picked > strong { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.ndl-picked-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 11px; border-radius: 9px; border: 1px dashed var(--border); background: var(--surface); }
+.ndl-drop { color: var(--muted); }
 .ndl-foot { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--border); background: var(--surface); }
 .ndl-total { display: flex; flex-direction: column; }
 .ndl-total span { font-size: 11px; color: var(--muted); }

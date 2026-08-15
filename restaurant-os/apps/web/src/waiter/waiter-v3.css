@@ -2535,6 +2535,48 @@ section.wt-now-action[data-state="production"] {
   width: 100%;
 }
 
+/* Linha do carrinho que ainda esta na FILA: existe para o garcom, nao existe
+   no servidor. O selo e a razao de a linha existir — sem ele o toque parecia
+   nao ter pego e o mesmo item era lancado duas vezes. */
+.wt-cart-item.is-queued {
+  border-top-style: dashed;
+  border-top-color: var(--wt-warning, #b45309);
+}
+
+.wt-cart-item .wt-cart-queued-tag {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--wt-warning, #b45309);
+  font-size: 0.62rem;
+  font-weight: 820;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* `.wt-empty` e grid de item unico; com mensagem + acao os dois precisam de
+   respiro. O erro de carga fala em tom de alerta, e nunca pode ser confundido
+   com "esta filial nao tem cardapio". */
+.wt-empty-action,
+.wt-empty-error {
+  gap: 0.6rem;
+}
+
+.wt-empty-error {
+  border-color: var(--ros-danger, #b91c1c);
+  color: var(--ros-danger, #b91c1c);
+}
+
+.wt-logout-guard-list {
+  display: grid;
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  gap: 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 760;
+}
+
 .wt-modifier-notes {
   display: grid;
   margin-top: 0.75rem;

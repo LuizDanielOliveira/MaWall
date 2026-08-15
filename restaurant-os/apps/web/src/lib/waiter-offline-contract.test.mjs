@@ -12,6 +12,9 @@ const shell = await read("../waiter/WaiterShell.tsx");
 const order = await read("../waiter/routes/WaiterOrder.tsx");
 const tableDetail = await read("../waiter/routes/WaiterTableDetail.tsx");
 const api = await read("./api.ts");
+const boundary = await read("../components/errors/SafeErrorBoundary.tsx");
+const staleBundle = await read("./stale-bundle-recovery.ts");
+const kdsQueue = await read("../kds/offline-queue.ts");
 const printButton = await read("../components/documents/PrintButton.tsx");
 const modal = await read("../components/documents/DocumentPreviewModal.tsx");
 const thermal = await read("./thermal-printer.ts");
@@ -65,15 +68,32 @@ test("fila e dead-letter sao isoladas por tenant, filial e usuario", () => {
     "payload adulterado nunca e executado com o cookie da identidade atual",
   );
   assert.match(core, /volatileDroppedCounts = new Map<string, number>/);
+  // CONTRATO ATUALIZADO JUNTO COM O FIX das filas orfas: as duas chaves
+  // fisicas continuam sendo exatamente as mesmas (nenhuma migracao), mas
+  // deixaram de ser literais soltos no objeto de config porque o varredor de
+  // filas de OUTROS operadores (`orphanOfflineQueues`) precisa montar o
+  // prefixo a partir da MESMA fonte. Pinar a constante e o uso e mais forte
+  // que pinar o literal: agora o teste tambem impede que as duas fontes
+  // divirjam.
   assert.match(
     queue,
-    /queueStorageKey: "ros-waiter-offline-queue"/,
+    /const WAITER_QUEUE_STORAGE_KEY = "ros-waiter-offline-queue"/,
     "a chave fisica do storage do waiter nao muda com a extracao",
+  );
+  assert.match(queue, /queueStorageKey: WAITER_QUEUE_STORAGE_KEY/);
+  assert.match(
+    queue,
+    /const WAITER_DEAD_LETTER_STORAGE_KEY = "ros-waiter-offline-dead-letter"/,
+    "a dead-letter persistida sobrevive a extracao sem migracao",
   );
   assert.match(
     queue,
-    /deadLetterStorageKey: "ros-waiter-offline-dead-letter"/,
-    "a dead-letter persistida sobrevive a extracao sem migracao",
+    /deadLetterStorageKey: WAITER_DEAD_LETTER_STORAGE_KEY/,
+  );
+  assert.match(
+    queue,
+    /\$\{WAITER_QUEUE_STORAGE_KEY\}:v1:tenant=/,
+    "o prefixo do sweep de orfas sai da mesma constante da fila",
   );
   assert.match(shell, /offlineQueueScopeFor\(user\)/);
   assert.match(order, /offlineQueueScopeFor\(user\)/);
@@ -325,6 +345,183 @@ test("rejeicoes permanentes ficam visiveis ate confirmacao humana", () => {
     shell,
     /state !== "offline" && state !== "syncing"/,
     "dead-letter e conflito nao podem prometer um replay que nao existe",
+  );
+});
+
+// ---------------------------------------------------------------------------
+// PEDIDO DO CLIENTE NUNCA PODE SER PERDIDO NEM DUPLICADO.
+//
+// Cada asserçao abaixo fecha um caminho por onde trabalho do garcom sumia em
+// silencio ou voltava em dobro. Sao contratos de TEXTO: a prova de
+// comportamento vive em packages/offline-sync/src/index.test.mjs.
+
+test("a remocao da fila e relida do storage, nunca escrita de uma copia obsoleta", () => {
+  assert.match(
+    core,
+    /function dropHead\([\s\S]*?readPendingQueue\(scope\)\.filter\(\s*\(entry\) => entry\.id !== head\.id,?\s*\)/,
+    "o flush remove POR ID relendo o disco — o item enfileirado durante o await sobrevive",
+  );
+  assert.doesNotMatch(
+    core,
+    /queue = rest;\s*\n\s*writeQueue\(/,
+    "gravar o `rest` calculado antes do await apagava mutacao nova sem rastro",
+  );
+  assert.match(
+    core,
+    /const unpersistedRemovals = new Map<string, Set<string>>\(\)/,
+    "storage que recusa a escrita nao pode fazer o item ja aplicado voltar ao replay",
+  );
+});
+
+test("401/403 mantem a fila e aguardam re-autenticacao", () => {
+  assert.match(
+    core,
+    /DEFAULT_AUTH_STATUSES[\s\S]*?\[401, 403\]/,
+    "sessao expirada tem classe propria, separada de 4xx permanente",
+  );
+  assert.match(
+    core,
+    /if \(status !== null && authStatuses\.has\(status\)\) \{[\s\S]*?break;/,
+    "o 401 PARA a passada e preserva o item — nunca dead-lettera a fila inteira",
+  );
+  const permanent = core.slice(core.indexOf("const isPermanentRejection"));
+  assert.ok(
+    core.indexOf("authStatuses.has(status)") < core.indexOf(permanent),
+    "a guarda de autenticacao precisa vir ANTES da classificacao de permanente",
+  );
+});
+
+test("payload reprovado nao e apagado do disco e o descarte aparece no mesmo snapshot", () => {
+  assert.doesNotMatch(
+    core,
+    /localStorage\.setItem\(key, JSON\.stringify\(parsed\.queue\)\)/,
+    "a leitura NUNCA reescreve a fila com a parte aprovada: isso destruia pedido",
+  );
+  assert.match(
+    core,
+    /quarantineRaw\(normalizedScope, raw\)/,
+    "o payload reprovado e preservado para recuperacao, nao descartado",
+  );
+  assert.match(
+    core,
+    /const pending = readPendingQueue\(normalizedScope\);\s*\n\s*const deadLetters = readDeadLetters\(normalizedScope\);/,
+    "ler a fila ANTES dos dead-letters e o que faz droppedCount nascer honesto",
+  );
+});
+
+test("aplicacao e contada pelo servidor, e o aparelho que nao grava tem estado proprio", () => {
+  assert.match(
+    core,
+    /await transport\.replay\(token, head\.spec, head\.idempotencyKey\);[\s\S]{0,600}?recordAppliedMutation\(normalizedScope\);\s*\n\s*queue = dropHead/,
+    "o contador sobe com a confirmacao do SERVIDOR, nao com a escrita local",
+  );
+  assert.match(core, /storageBlocked: boolean/);
+  assert.match(
+    shell,
+    /offline\.storageBlocked\s*\n?\s*\?\s*"blocked"[\s\S]*?connectivityState === "pending"/,
+    "o ramo do storage bloqueado vem ANTES de pending, senao a faixa mente",
+  );
+  assert.match(shell, /waiter\.shell\.storageBlockedBody/);
+});
+
+test("intencao antiga nao volta como nova, com teto por app", () => {
+  assert.match(core, /"stale"/);
+  assert.match(
+    core,
+    /const age = Date\.now\(\) - Date\.parse\(head\.createdAt\);[\s\S]*?age < 0[\s\S]*?age > maxAgeMs/,
+    "idade ilegivel ou negativa conta como velha (fail-closed)",
+  );
+  assert.match(queue, /maxAgeMs: WAITER_MAX_AGE_MS/);
+  assert.match(kdsQueue, /maxAgeMs: 2 \* 60 \* 60 \* 1_000/);
+  assert.match(shell, /waiter\.shell\.staleBody/);
+});
+
+test("item adicionado offline aparece no carrinho e diz que esta na fila", () => {
+  assert.match(
+    order,
+    /setNotice\(result\.queued \? t\("waiter\.order\.addQueued"\) : null\)/,
+    "a adicao precisa nomear o enfileiramento no momento do toque",
+  );
+  assert.match(
+    order,
+    /const queuedAddLines = useMemo\([\s\S]*?entry\.spec\.method === "POST" && entry\.spec\.path === addPath/,
+    "a linha otimista vem da FILA, nao do servidor — a adicao nao tem itemId",
+  );
+  assert.match(
+    order,
+    /key=\{line\.entryId\}/,
+    "a chave de render e a entrada da fila, nunca um id de item inexistente",
+  );
+  assert.match(order, /waiter\.order\.itemQueued/);
+  const queuedRow = order.slice(
+    order.indexOf("{queuedAddLines.map((line) => ("),
+    order.indexOf("{canCancelItem &&"),
+  );
+  assert.ok(queuedRow.length > 0, "o bloco da linha enfileirada precisa existir");
+  assert.doesNotMatch(
+    queuedRow,
+    /<button/,
+    "linha enfileirada nao pode oferecer PATCH sobre um id que o servidor nao tem",
+  );
+  assert.match(queuedRow, /waiter\.order\.itemQueued/);
+  assert.match(
+    order,
+    /draftOrder\?\.id \?\? compactDraftOrder\?\.id \?\? createdDraftId/,
+    "o rascunho recem-criado continua sendo alvo mesmo se a rede cair em seguida",
+  );
+});
+
+test("sair com fila pendente avisa, e o flush termina ANTES do logout", () => {
+  assert.match(
+    shell,
+    /await flushOfflineQueue\(token, offlineScope\)/,
+    "flush em paralelo com o logout roda sob cookie limpo",
+  );
+  assert.match(
+    shell,
+    /offlineQueueSnapshot\(offlineScope\)\.pending\.length === 0/,
+    "a decisao usa o snapshot RELIDO, nao o do render que abriu o menu",
+  );
+  assert.match(shell, /role="alertdialog"/);
+  assert.match(shell, /waiter\.shell\.logoutPendingWarning/);
+  assert.doesNotMatch(
+    shell,
+    /window\.confirm/,
+    "PWA de tablet nao decide perda de pedido com confirm nativo",
+  );
+  assert.match(
+    queue,
+    /export function orphanOfflineQueues/,
+    "fila presa na chave de outro operador precisa ser visivel para quem entra",
+  );
+  assert.doesNotMatch(
+    queue,
+    /orphanOfflineQueues[\s\S]*?localStorage\.removeItem/,
+    "o sweep de orfas e READ-ONLY: nunca apaga a fila de outra pessoa",
+  );
+});
+
+test("deploy no meio do servico: chunk morto recarrega uma vez e depois diz a verdade", () => {
+  assert.match(staleBundle, /dynamically imported module/);
+  assert.match(
+    staleBundle,
+    /window\.location\.reload\(\)/,
+    "refazer o mesmo loader nao emite requisicao nova — so a recarga recupera",
+  );
+  assert.match(
+    staleBundle,
+    /sessionStorage\.getItem\(marker\)[\s\S]*?return false/,
+    "orcamento de UMA recarga por chave evita loop",
+  );
+  assert.match(staleBundle, /vite:preloadError/);
+  assert.match(
+    boundary,
+    /if \(this\.state\.staleBundle\) \{[\s\S]*?recoverFromStaleBundle\(this\.props\.surface\)/,
+  );
+  assert.match(
+    boundary,
+    /staleBundleExhausted[\s\S]*?safeError\.staleBundleBody/,
+    "recarga gasta e rota ainda morta = mensagem honesta, nao o mesmo botao",
   );
 });
 

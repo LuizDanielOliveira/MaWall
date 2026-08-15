@@ -570,6 +570,43 @@
   cursor: pointer;
 }
 
+/*
+  Praca pinada pela URL que nao existe na fila. Tom de aviso (nao de erro):
+  a fila continua correndo nas outras pracas, so este monitor esta cego.
+*/
+.kds-station-warning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--ros-warning) 45%, transparent);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-warning-soft);
+  color: var(--ros-text);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+}
+
+.kds-station-warning button {
+  flex: none;
+  margin-left: auto;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kds-filtered-empty p:last-of-type {
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+}
+
 /* ---- Palco / colunas ------------------------------------------------------ */
 
 .kds-stage {

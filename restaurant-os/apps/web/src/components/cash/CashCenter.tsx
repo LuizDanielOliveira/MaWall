@@ -61,9 +61,11 @@ import {
   useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
 import {
+  aggregateRemoteDataSources,
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
   oldestRemoteUpdate,
+  type RemoteDataState,
 } from "../../lib/remote-data-state";
 
 type CashTab = "current" | "history" | "shifts";
@@ -201,35 +203,69 @@ export function CashCenter({
   const history = historyQuery.data?.data ?? [];
   const currentShift = currentShiftQuery.data ?? null;
   const shifts = shiftsQuery.data ?? [];
-  const cashSignals = [
-    currentQuery,
-    historyQuery,
-    unlinkedPaymentsQuery,
-    pendingBillsQuery,
-    walletQuery,
-    ...(canViewShifts ? [currentShiftQuery, shiftsQuery] : []),
-  ];
+  /**
+   * AUTORIDADE POR PAINEL. Antes, as sete queries dividiam um boundary unico:
+   * um timeout na carteira, nas pendencias, nos orfaos ou nos turnos derrubava
+   * `cashState` para "unavailable" e o boundary substituia TODA a tela —
+   * inclusive o painel NoOpenCash, que carrega o unico botao de abrir o
+   * primeiro caixa. Beco sem saida: a acao que destrava o dia sumia por causa
+   * de um painel acessorio. Agora o estado principal (abrir/fechar caixa) sai
+   * apenas de currentQuery+historyQuery, e cada acessorio responde pela SUA
+   * fonte. requireCashAuthority() continua sendo o gate dos COMANDOS, so que
+   * cada comando pergunta a autoridade da fonte que ele usa.
+   */
+  const cashSignals = [currentQuery, historyQuery];
   const cashHasData =
-    currentQuery.dataUpdatedAt > 0 &&
-    historyQuery.data !== undefined &&
-    unlinkedPaymentsQuery.data !== undefined &&
-    pendingBillsQuery.data !== undefined &&
-    walletQuery.data !== undefined &&
-    (!canViewShifts ||
-      (currentShiftQuery.dataUpdatedAt > 0 && shiftsQuery.data !== undefined));
+    currentQuery.dataUpdatedAt > 0 && historyQuery.data !== undefined;
   const cashState = deriveRemoteDataState({
     signals: cashSignals,
     hasData: cashHasData,
-    isEmpty:
-      cashHasData &&
-      current === null &&
-      history.length === 0 &&
-      shifts.length === 0,
+    isEmpty: cashHasData && current === null && history.length === 0,
     online,
     staleAfterMs: 30_000,
   });
   const cashAuthorityKnown = isRemoteAuthorityKnown(cashState);
   const cashUpdatedAt = oldestRemoteUpdate(cashSignals);
+
+  // Cada acessorio deriva do SEU proprio signal, com a mesma janela de 30s do
+  // painel principal (a cadencia de cada query e W/2, conferida pelo contrato
+  // ui-01-stale-cadence).
+  const unlinkedState = deriveRemoteDataState({
+    signals: [unlinkedPaymentsQuery],
+    hasData: unlinkedPaymentsQuery.data !== undefined,
+    isEmpty: false,
+    online,
+    staleAfterMs: 30_000,
+  });
+  const unlinkedAuthorityKnown = isRemoteAuthorityKnown(unlinkedState);
+  const pendingBillsState = deriveRemoteDataState({
+    signals: [pendingBillsQuery],
+    hasData: pendingBillsQuery.data !== undefined,
+    isEmpty: false,
+    online,
+    staleAfterMs: 30_000,
+  });
+  const pendingBillsAuthorityKnown = isRemoteAuthorityKnown(pendingBillsState);
+  const walletState = deriveRemoteDataState({
+    signals: [walletQuery],
+    hasData: walletQuery.data !== undefined,
+    isEmpty: false,
+    online,
+    staleAfterMs: 30_000,
+  });
+  const walletAuthorityKnown = isRemoteAuthorityKnown(walletState);
+  const shiftSignals = [currentShiftQuery, shiftsQuery];
+  const shiftsState = deriveRemoteDataState({
+    signals: shiftSignals,
+    hasData:
+      currentShiftQuery.dataUpdatedAt > 0 && shiftsQuery.data !== undefined,
+    isEmpty: false,
+    online,
+    staleAfterMs: 30_000,
+  });
+  const shiftsAuthorityKnown =
+    canViewShifts && isRemoteAuthorityKnown(shiftsState);
+
   const selectedCashState = selectedCashId
     ? deriveRemoteDataState({
         signals: [selectedQuery],
@@ -240,12 +276,34 @@ export function CashCenter({
       })
     : "ready-empty";
 
-  useEffect(() => {
-    onRemoteStateChange?.(cashState, cashUpdatedAt);
-  }, [cashState, cashUpdatedAt, onRemoteStateChange]);
+  // O sinal "Dados" do AppShell continua falando pela tela INTEIRA: separar os
+  // boundaries nao pode fazer um painel saudavel esconder um painel quebrado.
+  const shellState = aggregateRemoteDataSources([
+    { state: cashState, updatedAt: cashUpdatedAt },
+    { state: unlinkedState, updatedAt: unlinkedPaymentsQuery.dataUpdatedAt },
+    { state: pendingBillsState, updatedAt: pendingBillsQuery.dataUpdatedAt },
+    { state: walletState, updatedAt: walletQuery.dataUpdatedAt },
+    {
+      state: shiftsState,
+      updatedAt: oldestRemoteUpdate(shiftSignals),
+      enabled: canViewShifts,
+    },
+  ]) ?? { state: cashState, updatedAt: cashUpdatedAt };
+  const shellRemoteState = shellState.state;
+  const shellUpdatedAt = shellState.updatedAt;
 
-  function requireCashAuthority(): boolean {
-    if (cashAuthorityKnown) return true;
+  useEffect(() => {
+    onRemoteStateChange?.(shellRemoteState, shellUpdatedAt);
+  }, [shellRemoteState, shellUpdatedAt, onRemoteStateChange]);
+
+  /**
+   * Gate dos comandos financeiros. O padrao e a autoridade do caixa (abrir,
+   * fechar, movimentar); cada comando acessorio passa a autoridade da fonte
+   * que ele de fato manipula, para nao bloquear uma acao por causa de um
+   * painel que nem participa dela.
+   */
+  function requireCashAuthority(known: boolean = cashAuthorityKnown): boolean {
+    if (known) return true;
     setMessage(
       t("remoteData.authorityRequired", {
         defaultValue:
@@ -313,7 +371,7 @@ export function CashCenter({
   }
 
   async function linkPayments(cashRegisterId: string, paymentIds: string[]) {
-    if (!token || !requireCashAuthority()) return;
+    if (!token || !requireCashAuthority(unlinkedAuthorityKnown)) return;
     setLinkingBusy(true);
     try {
       const result = await api.linkCashRegisterPayments(
@@ -332,7 +390,7 @@ export function CashCenter({
   }
 
   async function reviewOutside(paymentIds: string[]) {
-    if (!token || !requireCashAuthority()) return;
+    if (!token || !requireCashAuthority(unlinkedAuthorityKnown)) return;
     setLinkingBusy(true);
     try {
       const result = await api.markPaymentsReviewedOutside(token, paymentIds);
@@ -347,7 +405,7 @@ export function CashCenter({
   }
 
   async function ignorePayments(paymentIds: string[], note: string) {
-    if (!token || !requireCashAuthority()) return;
+    if (!token || !requireCashAuthority(unlinkedAuthorityKnown)) return;
     setLinkingBusy(true);
     try {
       const result = await api.ignorePayments(token, paymentIds, note);
@@ -373,7 +431,7 @@ export function CashCenter({
    * pagamento passou.
    */
   async function settlePendingBill(billId: string, method: PaymentMethod) {
-    if (!token || !requireCashAuthority()) return;
+    if (!token || !requireCashAuthority(pendingBillsAuthorityKnown)) return;
     const bill = pendingBillsQuery.data?.bills.find(
       (candidate) => candidate.id === billId,
     );
@@ -409,7 +467,7 @@ export function CashCenter({
   /* ----------------------------------------------------------- carteira */
 
   async function holdInWallet(paymentIds: string[], reason: string) {
-    if (!token || !requireCashAuthority()) return;
+    if (!token || !requireCashAuthority(unlinkedAuthorityKnown)) return;
     setLinkingBusy(true);
     try {
       const result = await api.cashWalletHold(token, paymentIds, reason);
@@ -430,7 +488,14 @@ export function CashCenter({
 
   /** Varre a carteira para o caixa ABERTO — o gesto de abrir o dia seguinte. */
   async function settleWallet() {
-    if (!token || !current || !requireCashAuthority()) return;
+    // Varredura le a carteira E escreve no caixa aberto: as duas autoridades.
+    if (
+      !token ||
+      !current ||
+      !requireCashAuthority(cashAuthorityKnown && walletAuthorityKnown)
+    ) {
+      return;
+    }
     setLinkingBusy(true);
     try {
       const result = await api.cashWalletSettle(
@@ -453,7 +518,7 @@ export function CashCenter({
   }
 
   async function withdrawWallet(entryIds: string[], note: string) {
-    if (!token || !requireCashAuthority()) return;
+    if (!token || !requireCashAuthority(walletAuthorityKnown)) return;
     setLinkingBusy(true);
     try {
       const result = await api.cashWalletWithdraw(token, entryIds, note);
@@ -546,7 +611,7 @@ export function CashCenter({
   }
 
   async function openShift(input: { name?: string; note?: string }) {
-    if (!token || !requireCashAuthority()) return false;
+    if (!token || !requireCashAuthority(shiftsAuthorityKnown)) return false;
     setSaving(true);
     try {
       await api.openShift(token, input);
@@ -562,7 +627,8 @@ export function CashCenter({
   }
 
   async function closeShift() {
-    if (!token || !currentShift || !requireCashAuthority()) return;
+    if (!token || !currentShift || !requireCashAuthority(shiftsAuthorityKnown))
+      return;
     setSaving(true);
     try {
       await api.closeShift(token, currentShift.shift.id);
@@ -646,11 +712,12 @@ export function CashCenter({
         )}
       </nav>
 
-      <RemoteDataBoundary
-        state={cashState}
-        updatedAt={cashUpdatedAt}
-        surface="cash"
-        onRetry={refresh}
+      {/* Pagamentos orfaos: fonte propria, boundary propria. */}
+      <CashPanelBoundary
+        state={unlinkedState}
+        updatedAt={unlinkedPaymentsQuery.dataUpdatedAt}
+        surface="cash-unlinked-payments"
+        onRetry={() => unlinkedPaymentsQuery.refetch()}
       >
         {(unlinkedPaymentsQuery.data?.count ?? 0) > 0 && (
           <div className="cash-unlinked-warning">
@@ -669,7 +736,7 @@ export function CashCenter({
                 })}
               </span>
             </div>
-            {canManage && cashAuthorityKnown && (
+            {canManage && unlinkedAuthorityKnown && (
               <button
                 type="button"
                 className="cash-unlinked-review-btn"
@@ -680,34 +747,39 @@ export function CashCenter({
             )}
           </div>
         )}
+      </CashPanelBoundary>
 
-        {reviewOpen && (
-          <UnlinkedPaymentsDialog
-            records={unlinkedPaymentsQuery.data?.records ?? []}
-            registers={registerOptions}
-            busy={linkingBusy}
-            onLink={(cashRegisterId, paymentIds) =>
-              void linkPayments(cashRegisterId, paymentIds)
-            }
-            onReviewOutside={(paymentIds) => void reviewOutside(paymentIds)}
-            onHoldInWallet={(paymentIds, reason) =>
-              void holdInWallet(paymentIds, reason)
-            }
-            onIgnore={(paymentIds, note) =>
-              void ignorePayments(paymentIds, note)
-            }
-            onClose={() => setReviewOpen(false)}
-          />
-        )}
+      {reviewOpen && (
+        <UnlinkedPaymentsDialog
+          records={unlinkedPaymentsQuery.data?.records ?? []}
+          registers={registerOptions}
+          busy={linkingBusy}
+          onLink={(cashRegisterId, paymentIds) =>
+            void linkPayments(cashRegisterId, paymentIds)
+          }
+          onReviewOutside={(paymentIds) => void reviewOutside(paymentIds)}
+          onHoldInWallet={(paymentIds, reason) =>
+            void holdInWallet(paymentIds, reason)
+          }
+          onIgnore={(paymentIds, note) => void ignorePayments(paymentIds, note)}
+          onClose={() => setReviewOpen(false)}
+        />
+      )}
 
-        {/* As contas que travam o fechamento, com o caminho para resolver cada
-          uma. Substitui o aviso que dizia "resolva" sem dizer o que. */}
+      {/* As contas que travam o fechamento, com o caminho para resolver cada
+        uma. Substitui o aviso que dizia "resolva" sem dizer o que. */}
+      <CashPanelBoundary
+        state={pendingBillsState}
+        updatedAt={pendingBillsQuery.dataUpdatedAt}
+        surface="cash-pending-bills"
+        onRetry={() => pendingBillsQuery.refetch()}
+      >
         {pendingBillsQuery.data && pendingBillsQuery.data.count > 0 && (
           <PendingBillsPanel
             bills={pendingBillsQuery.data.bills}
             remainingCents={pendingBillsQuery.data.remainingCents}
             busy={linkingBusy}
-            canManage={canManage && cashAuthorityKnown}
+            canManage={canManage && pendingBillsAuthorityKnown}
             onSettle={(billId, method) =>
               void settlePendingBill(billId, method)
             }
@@ -722,100 +794,130 @@ export function CashCenter({
             }}
           />
         )}
+      </CashPanelBoundary>
 
+      <CashPanelBoundary
+        state={walletState}
+        updatedAt={walletQuery.dataUpdatedAt}
+        surface="cash-wallet"
+        onRetry={() => walletQuery.refetch()}
+      >
         {walletQuery.data && (
           <CashWalletPanel
             wallet={walletQuery.data}
             busy={linkingBusy}
-            canManage={canManage && cashAuthorityKnown}
-            canRemoveCash={canWithdraw && cashAuthorityKnown}
+            canManage={canManage && walletAuthorityKnown}
+            canRemoveCash={canWithdraw && walletAuthorityKnown}
             hasOpenRegister={current !== null}
             onSettle={() => void settleWallet()}
             onWithdraw={(entryIds, note) => void withdrawWallet(entryIds, note)}
           />
         )}
+      </CashPanelBoundary>
 
-        {tab === "current" &&
-          (currentQuery.isLoading ? (
-            <CashEmpty
-              icon={<RefreshCcw size={22} />}
-              title={t("cash.center.loadingTitle")}
-              description={t("cash.center.loadingBody")}
-            />
-          ) : current ? (
-            <CurrentCashView
-              summary={current}
-              currentShift={currentShift}
-              canManage={canManage && cashAuthorityKnown}
-              canWithdraw={canWithdraw && cashAuthorityKnown}
-              canAdjust={canAdjust && cashAuthorityKnown}
-              onMovement={(movementType) =>
-                setDialog({ type: "movement", movementType })
+      {/* Painel principal: abrir/fechar caixa e historico. Depende SO de
+        currentQuery+historyQuery — nenhum acessorio pode apagar o botao de
+        abrir o primeiro caixa. */}
+      {tab !== "shifts" && (
+        <RemoteDataBoundary
+          state={cashState}
+          updatedAt={cashUpdatedAt}
+          surface="cash"
+          onRetry={refresh}
+        >
+          {tab === "current" &&
+            (currentQuery.isLoading ? (
+              <CashEmpty
+                icon={<RefreshCcw size={22} />}
+                title={t("cash.center.loadingTitle")}
+                description={t("cash.center.loadingBody")}
+              />
+            ) : current ? (
+              <CurrentCashView
+                summary={current}
+                currentShift={currentShift}
+                canManage={canManage && cashAuthorityKnown}
+                canWithdraw={canWithdraw && cashAuthorityKnown}
+                canAdjust={canAdjust && cashAuthorityKnown}
+                onMovement={(movementType) =>
+                  setDialog({ type: "movement", movementType })
+                }
+                onClose={() => setDialog({ type: "close" })}
+              />
+            ) : (
+              <NoOpenCash
+                currentShift={currentShift}
+                lastCash={history[0] ?? null}
+                canManage={canManage && cashAuthorityKnown}
+                onOpen={() => setDialog({ type: "open" })}
+              />
+            ))}
+
+          {tab === "history" && (
+            <CashHistory
+              history={history}
+              selected={
+                selectedCashId
+                  ? (selectedQuery.data ?? null)
+                  : (history[0] ?? null)
               }
-              onClose={() => setDialog({ type: "close" })}
+              selectedId={selectedCashId}
+              loading={historyQuery.isLoading}
+              detailState={selectedCashState}
+              detailUpdatedAt={selectedQuery.dataUpdatedAt}
+              onRetryDetail={() => selectedQuery.refetch()}
+              onSelect={setSelectedCashId}
             />
-          ) : (
-            <NoOpenCash
-              currentShift={currentShift}
-              lastCash={history[0] ?? null}
-              canManage={canManage && cashAuthorityKnown}
-              onOpen={() => setDialog({ type: "open" })}
+          )}
+
+          {dialog?.type === "open" && (
+            <OpenCashDialog
+              saving={saving}
+              onSave={openCash}
+              onClose={() => setDialog(null)}
             />
-          ))}
+          )}
+          {dialog?.type === "movement" && (
+            <CashMovementDialog
+              initialType={dialog.movementType}
+              saving={saving}
+              onSave={createMovement}
+              onClose={() => setDialog(null)}
+            />
+          )}
+          {dialog?.type === "close" && current && (
+            <CloseCashDialog
+              summary={current}
+              saving={saving}
+              onSave={closeCash}
+              onClose={() => setDialog(null)}
+            />
+          )}
+        </RemoteDataBoundary>
+      )}
 
-        {tab === "history" && (
-          <CashHistory
-            history={history}
-            selected={
-              selectedCashId
-                ? (selectedQuery.data ?? null)
-                : (history[0] ?? null)
-            }
-            selectedId={selectedCashId}
-            loading={historyQuery.isLoading}
-            detailState={selectedCashState}
-            detailUpdatedAt={selectedQuery.dataUpdatedAt}
-            onRetryDetail={() => selectedQuery.refetch()}
-            onSelect={setSelectedCashId}
-          />
-        )}
-
-        {tab === "shifts" && canViewShifts && (
+      {/* Turnos: aba propria, fonte propria. A falha do caixa nao apaga o
+        turno, e a falha do turno nao apaga o caixa. */}
+      {tab === "shifts" && canViewShifts && (
+        <RemoteDataBoundary
+          state={shiftsState}
+          updatedAt={oldestRemoteUpdate(shiftSignals)}
+          surface="cash-shifts"
+          onRetry={() =>
+            Promise.all([currentShiftQuery.refetch(), shiftsQuery.refetch()])
+          }
+        >
           <ShiftView
             current={currentShift}
             shifts={shifts}
             cashOpen={Boolean(current)}
-            canManage={canManageShifts && cashAuthorityKnown}
+            canManage={canManageShifts && shiftsAuthorityKnown}
             saving={saving}
             onOpen={openShift}
             onClose={() => void closeShift()}
           />
-        )}
-
-        {dialog?.type === "open" && (
-          <OpenCashDialog
-            saving={saving}
-            onSave={openCash}
-            onClose={() => setDialog(null)}
-          />
-        )}
-        {dialog?.type === "movement" && (
-          <CashMovementDialog
-            initialType={dialog.movementType}
-            saving={saving}
-            onSave={createMovement}
-            onClose={() => setDialog(null)}
-          />
-        )}
-        {dialog?.type === "close" && current && (
-          <CloseCashDialog
-            summary={current}
-            saving={saving}
-            onSave={closeCash}
-            onClose={() => setDialog(null)}
-          />
-        )}
-      </RemoteDataBoundary>
+        </RemoteDataBoundary>
+      )}
 
       {message && (
         <div className="cash-message" role="status">
@@ -830,6 +932,42 @@ export function CashCenter({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Boundary de painel ACESSORIO (orfaos, pendencias, carteira).
+ *
+ * Cada painel responde pela sua fonte: falha/indisponibilidade/stale aparecem
+ * com Retry no lugar do proprio painel, em vez de derrubarem a tela inteira.
+ * A unica excecao e "initial-loading": um painel que NUNCA carregou nao afirma
+ * nada, e empilhar tres caixas de "carregando" acima das abas seria ruido, nao
+ * honestidade — o painel principal ja mostra o carregamento da tela. Assim que
+ * a primeira resposta chega (ou falha), o estado passa a ser exibido.
+ */
+function CashPanelBoundary({
+  state,
+  updatedAt,
+  surface,
+  onRetry,
+  children,
+}: {
+  state: RemoteDataState;
+  updatedAt: number;
+  surface: string;
+  onRetry: () => Promise<unknown> | unknown;
+  children: ReactNode;
+}) {
+  if (state === "initial-loading") return null;
+  return (
+    <RemoteDataBoundary
+      state={state}
+      updatedAt={updatedAt}
+      surface={surface}
+      onRetry={onRetry}
+    >
+      {children}
+    </RemoteDataBoundary>
   );
 }
 

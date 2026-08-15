@@ -39,6 +39,9 @@ export function OrderCard({
   const late = isOrderLate(order, now);
   const critical = isOrderCritical(order, now);
   const stations = getOrderStations(order);
+  // `null` = o payload nao permite saber o total (mesa sem a lista de itens).
+  // O card diz isso; o R$ 0,00 antigo era uma afirmacao falsa sobre dinheiro.
+  const totalCents = getOrderTotalCents(order);
 
   return (
     <button
@@ -88,7 +91,11 @@ export function OrderCard({
           {getOrderElapsedMinutes(order, now)} min
         </span>
         <span>{t("orders.common.items", { count: getOrderItemsCount(order) })}</span>
-        <span>{formatOrderMoney(getOrderTotalCents(order))}</span>
+        <span title={totalCents === null ? t("orders.common.totalUnknownHint") : undefined}>
+          {totalCents === null
+            ? t("orders.common.totalUnknown")
+            : formatOrderMoney(totalCents)}
+        </span>
       </div>
 
       <div className="order-card-footer">

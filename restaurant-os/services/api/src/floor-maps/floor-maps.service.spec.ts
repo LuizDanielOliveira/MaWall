@@ -254,3 +254,95 @@ describe('FloorMapsService optimistic layout saves', () => {
     });
   });
 });
+
+describe('FloorMapsService single active map', () => {
+  const user = {
+    sub: 'user-1',
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+  } as JwtPayload;
+
+  it('findActive resolve o empate por ordem explicita, nao pela sorte do banco', async () => {
+    // findFirst sem orderBy deixava a escolha para o plano do Postgres: com
+    // dois mapas ativos, o salao podia carregar a planta VAZIA numa
+    // requisicao e a planta com mesas na seguinte, sem erro nenhum.
+    const prisma = {
+      floorMap: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'map-1', objects: [] }),
+      },
+    };
+    const service = new FloorMapsService(
+      prisma as never,
+      { create: jest.fn() } as never,
+    );
+
+    await service.findActive(user);
+
+    expect(prisma.floorMap.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          isActive: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      }),
+    );
+  });
+
+  it('seedDefault desativa o mapa ativo anterior dentro da MESMA transacao', async () => {
+    // Regressao da conta nova: A criou um mapa ativo vazio pelo editor e a
+    // tela de B, com autoridade stale, ainda oferecia "Criar salao padrao".
+    // O seed nao conferia FloorMap (so mesas), entao nasciam DOIS ativos.
+    let tableSequence = 0;
+    const tx = {
+      kitchenStation: {
+        count: jest.fn().mockResolvedValue(2),
+        createMany: jest.fn(),
+      },
+      floorMap: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        create: jest.fn().mockResolvedValue({ id: 'map-seeded' }),
+      },
+      floorArea: { create: jest.fn().mockResolvedValue({ id: 'area-1' }) },
+      restaurantTable: {
+        create: jest.fn().mockImplementation(() => {
+          tableSequence += 1;
+          return Promise.resolve({ id: `table-${tableSequence}` });
+        }),
+      },
+      floorObject: { createMany: jest.fn().mockResolvedValue({ count: 11 }) },
+    };
+    const prisma = {
+      restaurantTable: { count: jest.fn().mockResolvedValue(0) },
+      floorMap: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 'map-seeded', isActive: true, objects: [] }),
+      },
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+        Promise.resolve(callback(tx)),
+      ),
+    };
+    const audit = { create: jest.fn().mockResolvedValue(undefined) };
+    const service = new FloorMapsService(prisma as never, audit as never);
+
+    const active = await service.seedDefault(user);
+
+    expect(tx.floorMap.updateMany).toHaveBeenCalledWith({
+      where: {
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        isActive: true,
+      },
+      data: { isActive: false },
+    });
+    // A desativacao e a criacao vivem na MESMA transacao (o mesmo `tx`), logo
+    // nenhuma leitura concorrente enxerga dois mapas ativos.
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(tx.floorMap.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.floorMap.create.mock.invocationCallOrder[0],
+    );
+    expect(active).toMatchObject({ id: 'map-seeded' });
+  });
+});

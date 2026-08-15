@@ -15,9 +15,22 @@ import {
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { api, type OrderChannel } from "../../lib/api";
+import { api, type OrderChannel, type Product } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { formatCurrency, getActiveFormatting } from "../../ui/formatters";
+import { ProductChoiceDialog } from "../modifiers/ProductChoiceDialog";
+import {
+  addCartLine,
+  cartItemCount,
+  cartQuantityOfProduct,
+  cartToDirectItems,
+  cartTotalCents,
+  changeCartQuantity,
+  productNeedsChoice,
+  removeCartLine,
+  type DirectCartEntry,
+  type DirectCartLine,
+} from "./direct-cart";
 
 type DirectChannel = Extract<OrderChannel, "COUNTER" | "TAKEAWAY">;
 
@@ -45,7 +58,16 @@ export function NewOrderIntakeModal({
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [search, setSearch] = useState("");
-  const [qty, setQty] = useState<Record<string, number>>({});
+  /**
+   * A sacola e uma lista de LINHAS, nao um mapa produto -> quantidade.
+   *
+   * Enquanto era mapa, complemento nao cabia: dois hamburgueres com pontos
+   * diferentes sao duas linhas com precos diferentes. E enquanto nao cabia, o
+   * produto com grupo obrigatorio entrava no pedido e o `POST /orders/direct`
+   * devolvia 400 em toda tentativa, sem lugar nenhum na tela para escolher.
+   */
+  const [lines, setLines] = useState<DirectCartLine[]>([]);
+  const [choosing, setChoosing] = useState<Product | null>(null);
   useDialogLifecycle(dialogRef, () => onClose());
 
   const productsQuery = useQuery({
@@ -68,16 +90,10 @@ export function NewOrderIntakeModal({
         )
       : products;
   }, [locale, products, search]);
-  const prices = useMemo(
-    () => new Map(products.map((product) => [product.id, product.priceCents])),
-    [products],
-  );
-  const itemCount = Object.values(qty).reduce((sum, value) => sum + value, 0);
-  const total = Object.entries(qty).reduce(
-    (sum, [productId, quantity]) =>
-      sum + (prices.get(productId) ?? 0) * quantity,
-    0,
-  );
+  const itemCount = cartItemCount(lines);
+  const total = cartTotalCents(lines);
+  /** Linhas configuradas: so elas precisam de controle proprio na lista. */
+  const configured = lines.filter((line) => line.modifiers.length > 0);
 
   const create = useMutation({
     mutationFn: () =>
@@ -86,10 +102,7 @@ export function NewOrderIntakeModal({
         customerName: customerName.trim() || undefined,
         customerPhone: phone.trim() || undefined,
         fulfillmentNote: note.trim() || undefined,
-        items: Object.entries(qty).map(([productId, quantity]) => ({
-          productId,
-          quantity,
-        })),
+        items: cartToDirectItems(lines),
       }),
     onSuccess: async () => {
       await Promise.all([
@@ -101,14 +114,25 @@ export function NewOrderIntakeModal({
     },
   });
 
-  const bump = (id: string, delta: number) =>
-    setQty((current) => {
-      const next = Math.max(0, (current[id] ?? 0) + delta);
-      const copy = { ...current };
-      if (next === 0) delete copy[id];
-      else copy[id] = next;
-      return copy;
-    });
+  /**
+   * Passo do produto SEM complemento: a linha dele e identificada pelo proprio
+   * id do produto, entao somar e tirar continua sendo um toque.
+   */
+  const bump = (product: Product, delta: number) =>
+    setLines((current) =>
+      delta > 0
+        ? addCartLine(current, {
+            productId: product.id,
+            name: product.name,
+            unitPriceCents: product.priceCents,
+          })
+        : changeCartQuantity(current, product.id, delta),
+    );
+
+  const addChosen = (entry: DirectCartEntry) => {
+    setChoosing(null);
+    setLines((current) => addCartLine(current, entry));
+  };
 
   const title =
     channel === "COUNTER"
@@ -264,43 +288,119 @@ export function NewOrderIntakeModal({
                       {t("orders.intake.loadingMenu")}
                     </p>
                   )}
-                  {filtered.map((product) => (
-                    <div
-                      key={product.id}
-                      className={`ndl-prod${qty[product.id] ? " is-picked" : ""}`}
-                    >
-                      <div className="ndl-prod-info">
-                        <strong>{product.name}</strong>
-                        <span>{formatCurrency(product.priceCents)}</span>
+                  {filtered.map((product) => {
+                    const picked = cartQuantityOfProduct(lines, product.id);
+                    const needsChoice = productNeedsChoice(product);
+                    return (
+                      <div
+                        key={product.id}
+                        className={`ndl-prod${picked ? " is-picked" : ""}`}
+                      >
+                        <div className="ndl-prod-info">
+                          <strong>{product.name}</strong>
+                          <span>{formatCurrency(product.priceCents)}</span>
+                        </div>
+                        {/* Produto com grupo de complemento NAO tem passo
+                            direto: cada escolha e uma linha propria, e o passo
+                            dela vive na lista de itens escolhidos abaixo. */}
+                        {needsChoice ? (
+                          <button
+                            type="button"
+                            className="ndl-choose"
+                            onClick={() => setChoosing(product)}
+                          >
+                            <Plus size={13} />
+                            {t("orders.intake.choose")}
+                            {picked > 0 && <b>{picked}</b>}
+                          </button>
+                        ) : (
+                          <div className="ndl-stepper">
+                            <button
+                              type="button"
+                              onClick={() => bump(product, -1)}
+                              disabled={picked === 0}
+                              aria-label={t("orders.intake.removeProduct", {
+                                name: product.name,
+                              })}
+                            >
+                              <Minus size={13} />
+                            </button>
+                            <b aria-live="polite">{picked}</b>
+                            <button
+                              type="button"
+                              onClick={() => bump(product, 1)}
+                              aria-label={t("orders.intake.addProduct", {
+                                name: product.name,
+                              })}
+                            >
+                              <Plus size={13} />
+                            </button>
+                          </div>
+                        )}
                       </div>
-                      <div className="ndl-stepper">
-                        <button
-                          type="button"
-                          onClick={() => bump(product.id, -1)}
-                          disabled={!qty[product.id]}
-                          aria-label={t("orders.intake.removeProduct", {
-                            name: product.name,
-                          })}
-                        >
-                          <Minus size={13} />
-                        </button>
-                        <b aria-live="polite">{qty[product.id] ?? 0}</b>
-                        <button
-                          type="button"
-                          onClick={() => bump(product.id, 1)}
-                          aria-label={t("orders.intake.addProduct", {
-                            name: product.name,
-                          })}
-                        >
-                          <Plus size={13} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                   {!productsQuery.isLoading && filtered.length === 0 && (
                     <p className="ndl-muted">{t("orders.intake.emptyMenu")}</p>
                   )}
                 </div>
+
+                {configured.length > 0 && (
+                  <div className="ndl-picked">
+                    <strong>{t("orders.intake.chosenTitle")}</strong>
+                    {configured.map((line) => (
+                      <div key={line.id} className="ndl-picked-line">
+                        <div className="ndl-prod-info">
+                          <strong>{line.name}</strong>
+                          <span>{line.modifierSummary}</span>
+                        </div>
+                        <div className="ndl-stepper">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLines((current) =>
+                                changeCartQuantity(current, line.id, -1),
+                              )
+                            }
+                            aria-label={t("orders.intake.removeProduct", {
+                              name: line.name,
+                            })}
+                          >
+                            <Minus size={13} />
+                          </button>
+                          <b aria-live="polite">{line.quantity}</b>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLines((current) =>
+                                changeCartQuantity(current, line.id, 1),
+                              )
+                            }
+                            aria-label={t("orders.intake.addProduct", {
+                              name: line.name,
+                            })}
+                          >
+                            <Plus size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="ndl-drop"
+                            onClick={() =>
+                              setLines((current) =>
+                                removeCartLine(current, line.id),
+                              )
+                            }
+                            aria-label={t("orders.intake.dropLine", {
+                              name: line.name,
+                            })}
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -335,6 +435,15 @@ export function NewOrderIntakeModal({
           </>
         )}
       </div>
+
+      {choosing && (
+        <ProductChoiceDialog
+          token={token}
+          product={choosing}
+          onClose={() => setChoosing(null)}
+          onConfirm={addChosen}
+        />
+      )}
     </div>,
     document.body,
   );

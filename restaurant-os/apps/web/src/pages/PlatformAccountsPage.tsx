@@ -35,6 +35,7 @@ import {
 } from "../components/platform/PlatformTenantPanels";
 import { api, ApiError } from "../lib/api";
 import { config } from "../lib/config";
+import { platformKpiValue } from "../lib/platform-kpi";
 import { isQualityAuditMode } from "../realtime/quality-audit-mode";
 import { clearSessionQueryCache } from "../lib/session-query-isolation";
 import { retryableLazyComponent } from "../lib/retryable-lazy";
@@ -770,7 +771,9 @@ export function PlatformAccountsPage() {
     /.+@.+\..+/.test(form.ownerEmail);
 
   const ov = overviewQuery.data;
-  const dash = (v: number | undefined) => ((v ?? v === 0) ? v : "—");
+  // Zero e um fato lido; travessao e "nao li". Ver `platform-kpi.ts` para o
+  // defeito de precedencia que fazia os dois virarem a mesma coisa.
+  const dash = platformKpiValue;
 
   return (
     <div className="pc-shell" data-ui-version="2" data-density="comfortable">

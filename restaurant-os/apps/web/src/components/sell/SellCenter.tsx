@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check, Minus, Plus, Search, ShoppingBag, Trash2 } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, type Product } from "../../lib/api";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
@@ -12,6 +12,17 @@ import {
   RemoteDataBoundary,
   useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
+import {
+  addCartLine,
+  cartItemCount,
+  cartToDirectItems,
+  cartTotalCents,
+  changeCartQuantity,
+  productNeedsChoice,
+  type DirectCartEntry,
+  type DirectCartLine,
+} from "../orders/direct-cart";
+import { ProductChoiceDialog } from "../modifiers/ProductChoiceDialog";
 import "./sell.css";
 
 /**
@@ -34,8 +45,14 @@ import "./sell.css";
  * - nome do cliente e opcional e fica por ultimo: pedir cadastro antes de
  *   cobrar e o jeito mais rapido de perder a venda;
  * - o botao de registrar mostra o valor, para a pessoa conferir sem rolar.
+ *
+ * COMPLEMENTO E PARTE DA VENDA, nao um extra do salao. Produto com grupo
+ * obrigatorio ("Ponto da carne") entrava na sacola e o registro devolvia 400 em
+ * toda tentativa, porque nao havia onde escolher: o balcao nao vendia o
+ * hamburguer da casa por este caminho. O toque agora abre o seletor quando o
+ * produto tem grupo vinculado, e a sacola passou a ser uma lista de LINHAS —
+ * dois pontos de carne diferentes sao duas linhas com precos diferentes.
  */
-type CartLine = { productId: string; name: string; priceCents: number; quantity: number };
 
 export function SellCenter({
   token,
@@ -51,9 +68,11 @@ export function SellCenter({
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
   const [search, setSearch] = useState("");
-  const [lines, setLines] = useState<CartLine[]>([]);
+  const [lines, setLines] = useState<DirectCartLine[]>([]);
   const [customerName, setCustomerName] = useState("");
   const [lastSale, setLastSale] = useState<string | null>(null);
+  /** Produto aguardando escolha de complemento. `null` = nenhum dialogo. */
+  const [choosing, setChoosing] = useState<Product | null>(null);
 
   const productsQuery = useQuery({
     queryKey: ["sell", "products"],
@@ -89,40 +108,35 @@ export function SellCenter({
     productsState,
   ]);
 
-  const totalCents = useMemo(
-    () => lines.reduce((sum, line) => sum + line.priceCents * line.quantity, 0),
-    [lines],
-  );
-  const itemCount = useMemo(
-    () => lines.reduce((sum, line) => sum + line.quantity, 0),
-    [lines],
-  );
+  const totalCents = useMemo(() => cartTotalCents(lines), [lines]);
+  const itemCount = useMemo(() => cartItemCount(lines), [lines]);
 
-  const add = (productId: string, name: string, priceCents: number) => {
+  /**
+   * Um toque no produto. Com grupo vinculado, abre o seletor; sem grupo, soma
+   * direto — pedir confirmacao para uma agua seria um toque a mais em pe.
+   */
+  const pick = (product: Product) => {
     setLastSale(null);
-    setLines((current) => {
-      const existing = current.find((line) => line.productId === productId);
-      if (existing) {
-        return current.map((line) =>
-          line.productId === productId
-            ? { ...line, quantity: line.quantity + 1 }
-            : line,
-        );
-      }
-      return [...current, { productId, name, priceCents, quantity: 1 }];
-    });
+    if (productNeedsChoice(product)) {
+      setChoosing(product);
+      return;
+    }
+    setLines((current) =>
+      addCartLine(current, {
+        productId: product.id,
+        name: product.name,
+        unitPriceCents: product.priceCents,
+      }),
+    );
   };
 
-  const changeQuantity = (productId: string, delta: number) => {
-    setLines((current) =>
-      current
-        .map((line) =>
-          line.productId === productId
-            ? { ...line, quantity: line.quantity + delta }
-            : line,
-        )
-        .filter((line) => line.quantity > 0),
-    );
+  const addChosen = (entry: DirectCartEntry) => {
+    setChoosing(null);
+    setLines((current) => addCartLine(current, entry));
+  };
+
+  const changeQuantity = (lineId: string, delta: number) => {
+    setLines((current) => changeCartQuantity(current, lineId, delta));
   };
 
   const sale = useMutation({
@@ -130,10 +144,7 @@ export function SellCenter({
       api.createDirectOrder(token as string, {
         channel: "COUNTER",
         customerName: customerName.trim() || undefined,
-        items: lines.map((line) => ({
-          productId: line.productId,
-          quantity: line.quantity,
-        })),
+        items: cartToDirectItems(lines),
       }),
     onSuccess: (result) => {
       // O comprovante fica na tela ate a proxima venda comecar: quem vende na
@@ -194,12 +205,19 @@ export function SellCenter({
               <button
                 type="button"
                 className="sell-product"
-                onClick={() => add(product.id, product.name, product.priceCents)}
+                onClick={() => pick(product)}
               >
                 <span className="sell-product-name">{product.name}</span>
                 <span className="sell-product-price">
                   {formatCurrency(product.priceCents)}
                 </span>
+                {/* Avisa ANTES do toque que este item pede escolha: quem esta
+                    com o cliente na frente decide por onde comecar. */}
+                {productNeedsChoice(product) && (
+                  <span className="sell-product-choice">
+                    {t("sell.needsChoice")}
+                  </span>
+                )}
               </button>
             </li>
           ))}
@@ -210,12 +228,21 @@ export function SellCenter({
         <section className="sell-cart" aria-label={t("sell.cartAria")}>
           <ul>
             {lines.map((line) => (
-              <li key={line.productId}>
-                <span className="sell-cart-name">{line.name}</span>
+              <li key={line.id}>
+                <span className="sell-cart-name">
+                  {line.name}
+                  {/* Duas linhas do mesmo produto so se distinguem pela
+                      escolha: sem esta frase o operador nao sabe qual e qual. */}
+                  {line.modifierSummary && (
+                    <small className="sell-cart-choice">
+                      {line.modifierSummary}
+                    </small>
+                  )}
+                </span>
                 <span className="sell-cart-controls">
                   <button
                     type="button"
-                    onClick={() => changeQuantity(line.productId, -1)}
+                    onClick={() => changeQuantity(line.id, -1)}
                     aria-label={t("sell.decrease", { name: line.name })}
                   >
                     {line.quantity === 1 ? <Trash2 size={16} /> : <Minus size={16} />}
@@ -223,14 +250,14 @@ export function SellCenter({
                   <b aria-live="polite">{line.quantity}</b>
                   <button
                     type="button"
-                    onClick={() => changeQuantity(line.productId, 1)}
+                    onClick={() => changeQuantity(line.id, 1)}
                     aria-label={t("sell.increase", { name: line.name })}
                   >
                     <Plus size={16} />
                   </button>
                 </span>
                 <span className="sell-cart-total">
-                  {formatCurrency(line.priceCents * line.quantity)}
+                  {formatCurrency(line.unitPriceCents * line.quantity)}
                 </span>
               </li>
             ))}
@@ -267,6 +294,15 @@ export function SellCenter({
         <p className="sell-error" role="alert">
           {sale.error instanceof Error ? sale.error.message : t("sell.failed")}
         </p>
+      )}
+
+      {choosing && token && (
+        <ProductChoiceDialog
+          token={token}
+          product={choosing}
+          onClose={() => setChoosing(null)}
+          onConfirm={addChosen}
+        />
       )}
       </div>
     </RemoteDataBoundary>

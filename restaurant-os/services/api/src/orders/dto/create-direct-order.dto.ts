@@ -15,6 +15,30 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+/**
+ * UMA ESCOLHA DE COMPLEMENTO.
+ *
+ * Só id e quantidade: o PREÇO sai das linhas do banco em `resolveModifiers`,
+ * nunca do corpo da requisição. `quantity` é opcional porque "escolhi o ponto
+ * mal passado" é uma unidade — quem manda `2x bacon` diz o número.
+ */
+export class DirectOrderModifierDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  modifierId!: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  // Mesmo teto de `MAX_PER_OPTION` em modifier-selection.ts: "2x bacon" é real,
+  // "40x bacon" é engano ou abuso. Recusar aqui devolve erro de campo em vez de
+  // uma frase solta do serviço.
+  @Max(10)
+  quantity?: number;
+}
+
 export class DirectOrderItemDto {
   @IsString()
   @MinLength(1)
@@ -26,6 +50,23 @@ export class DirectOrderItemDto {
   @Min(1)
   @Max(100)
   quantity!: number;
+
+  /**
+   * COMPLEMENTOS DA LINHA — a razão de esta lista existir no DTO.
+   *
+   * `DirectOrderService` sempre soube resolvê-los (é como o link público vende
+   * hambúrguer com ponto da carne), mas o DTO não os declarava: com
+   * `forbidNonWhitelisted`, qualquer tela que os enviasse levava 400, e qualquer
+   * tela que os omitisse levava 400 do próprio `resolveModifiers` ("Ponto da
+   * carne: escolha 1 opção."). Balcão e retirada simplesmente não vendiam esses
+   * produtos por este caminho.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => DirectOrderModifierDto)
+  modifiers?: DirectOrderModifierDto[];
 }
 
 export class CreateDirectOrderDto {

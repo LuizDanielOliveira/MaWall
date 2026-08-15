@@ -17,6 +17,7 @@ import {
   useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
 import {
+  aggregateRemoteDataSources,
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
   oldestRemoteUpdate,
@@ -137,19 +138,28 @@ export function BillingCenter({
   const bills = listQuery.data?.data ?? [];
   const total = listQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 30));
-  const billingSignals = [
-    listQuery,
-    metricsQuery,
-    ...(canViewCash ? [currentCashQuery] : []),
-  ];
+  /**
+   * A Conta e feita de bills. `currentCashQuery` e o endpoint AUXILIAR do
+   * caixa, usado apenas para avisar que a gaveta esta fechada — mas ele estava
+   * dentro do mesmo boundary, entao um 500 em /cash-registers/current
+   * derrubava a superficie inteira: sem lista, sem metricas, sem detalhe, sem
+   * registrar pagamento. Agora a Conta deriva de listQuery+metricsQuery e o
+   * caixa vira fonte propria, com estado e Retry proprios no lugar do aviso.
+   */
+  const billingSignals = [listQuery, metricsQuery];
   const billingHasData =
-    listQuery.data !== undefined &&
-    metricsQuery.data !== undefined &&
-    (!canViewCash || currentCashQuery.dataUpdatedAt > 0);
+    listQuery.data !== undefined && metricsQuery.data !== undefined;
   const billingState = deriveRemoteDataState({
     signals: billingSignals,
     hasData: billingHasData,
     isEmpty: billingHasData && total === 0,
+    online,
+    staleAfterMs: 60_000,
+  });
+  const cashNoticeState = deriveRemoteDataState({
+    signals: [currentCashQuery],
+    hasData: currentCashQuery.dataUpdatedAt > 0,
+    isEmpty: false,
     online,
     staleAfterMs: 60_000,
   });
@@ -167,9 +177,22 @@ export function BillingCenter({
     (!selectedBillId || isRemoteAuthorityKnown(detailState));
   const billingUpdatedAt = oldestRemoteUpdate(billingSignals);
 
+  // O sinal "Dados" do AppShell continua falando pela tela INTEIRA: separar os
+  // boundaries nao pode fazer a lista saudavel esconder o caixa quebrado.
+  const shellState = aggregateRemoteDataSources([
+    { state: billingState, updatedAt: billingUpdatedAt },
+    {
+      state: cashNoticeState,
+      updatedAt: currentCashQuery.dataUpdatedAt,
+      enabled: canViewCash,
+    },
+  ]) ?? { state: billingState, updatedAt: billingUpdatedAt };
+  const shellRemoteState = shellState.state;
+  const shellUpdatedAt = shellState.updatedAt;
+
   useEffect(() => {
-    onRemoteStateChange?.(billingState, billingUpdatedAt);
-  }, [billingState, billingUpdatedAt, onRemoteStateChange]);
+    onRemoteStateChange?.(shellRemoteState, shellUpdatedAt);
+  }, [shellRemoteState, shellUpdatedAt, onRemoteStateChange]);
 
   useEffect(() => {
     if (!selectedBillId && !detailClosed && bills[0]) {
@@ -277,27 +300,34 @@ export function BillingCenter({
         updatedAt={billingUpdatedAt}
         surface="billing"
         onRetry={() =>
-          Promise.all([
-            listQuery.refetch(),
-            metricsQuery.refetch(),
-            ...(canViewCash ? [currentCashQuery.refetch()] : []),
-          ])
+          Promise.all([listQuery.refetch(), metricsQuery.refetch()])
         }
       >
-        {canViewCash &&
-          currentCashQuery.dataUpdatedAt > 0 &&
-          currentCashQuery.data === null && (
-            <div className="billing-cash-warning">
-              <span>
-                <ShieldAlert size={17} />
-              </span>
-              <div>
-                <strong>{t("billing.center.cashClosedTitle")}</strong>
-                <small>{t("billing.center.cashClosedBody")}</small>
-              </div>
-              <Landmark size={18} />
-            </div>
-          )}
+        {/* Aviso do caixa: fonte propria. Enquanto nunca respondeu nao afirma
+          nada (o painel principal ja mostra o carregamento da tela); quando
+          falha, diz que falhou e oferece Retry em vez de sumir em silencio. */}
+        {canViewCash && cashNoticeState !== "initial-loading" && (
+          <RemoteDataBoundary
+            state={cashNoticeState}
+            updatedAt={currentCashQuery.dataUpdatedAt}
+            surface="billing-cash-notice"
+            onRetry={() => currentCashQuery.refetch()}
+          >
+            {currentCashQuery.dataUpdatedAt > 0 &&
+              currentCashQuery.data === null && (
+                <div className="billing-cash-warning">
+                  <span>
+                    <ShieldAlert size={17} />
+                  </span>
+                  <div>
+                    <strong>{t("billing.center.cashClosedTitle")}</strong>
+                    <small>{t("billing.center.cashClosedBody")}</small>
+                  </div>
+                  <Landmark size={18} />
+                </div>
+              )}
+          </RemoteDataBoundary>
+        )}
 
         <BillingToolbar
           filters={filters}

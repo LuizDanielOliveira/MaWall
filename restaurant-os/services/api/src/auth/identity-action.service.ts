@@ -13,7 +13,7 @@ import { TenantContextService } from '../database/tenant-context.service';
 import { pseudonymousOperationalRef } from '../observability/safe-log';
 import {
   isPrivilegedRoleKey,
-  privilegedPasswordIssue,
+  privilegedPasswordVerdict,
 } from './password-policy';
 
 type TokenIssue = {
@@ -285,11 +285,23 @@ export class IdentityActionService {
         isPrivilegedRoleKey(role.key),
       );
       if (privileged) {
-        const issue = privilegedPasswordIssue(password, [
+        const verdict = privilegedPasswordVerdict(password, [
           action.user.email,
           action.user.name,
         ]);
-        if (issue) throw new BadRequestException(issue);
+        // Corpo estruturado, e nao so a frase: a tela de ativacao liga a lista
+        // de requisitos pelo CODIGO (o link de recuperacao de admin/gerente
+        // tambem cai aqui, e ali a tela nao tem como saber o cargo sozinha).
+        // A recusa acontece ANTES de consumir o token — senha fraca nao pode
+        // queimar o convite e deixar o dono sem caminho de volta.
+        if (verdict) {
+          throw new BadRequestException({
+            statusCode: 400,
+            code: verdict.code,
+            message: verdict.message,
+            requirements: verdict.requirements,
+          });
+        }
       }
 
       const consumed = await tx.accountActionToken.updateMany({

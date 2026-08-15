@@ -449,6 +449,13 @@
   color: var(--ros-text-inverse);
 }
 
+/* Falha de leitura reaproveita a caixa centralizada do estado vazio, mas NAO
+   pode se parecer com "nada aqui": o icone diz que houve erro. Dois seletores
+   de classe para vencer `.cc-empty-card svg`, que pinta o icone de cinza. */
+.cc-empty-card.adm-flags-error svg {
+  color: var(--ros-danger-strong);
+}
+
 .adm-loading {
   display: grid;
   place-items: center;

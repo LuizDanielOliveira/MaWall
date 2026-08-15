@@ -399,7 +399,10 @@ export function OrderDetailPanel({
         minCents: 1,
         maxCents: Math.min(
           MAX_MONEY_INPUT_CENTS,
-          Math.max(1, order ? getOrderTotalCents(order) : 1),
+          // Total desconhecido nao vira teto zero (que bloquearia todo estorno)
+          // nem teto infinito: cai no mesmo piso de 1 centavo que ja valia para
+          // o pedido ausente, e o servidor continua sendo quem recusa o excesso.
+          Math.max(1, (order ? getOrderTotalCents(order) : null) ?? 1),
         ),
       }),
     [order, refundInput],
@@ -532,6 +535,9 @@ export function OrderDetailPanel({
 
   const table = order.session?.table;
   const bill = order.bill ?? order.session?.bill;
+  // `null` = nao da para saber (pedido de mesa sem a lista de itens no
+  // payload). Nunca zero: a coluna `Order.totalCents` nao e mantida no dine-in.
+  const orderTotalCents = getOrderTotalCents(order);
   const hasKitchen = (order.kitchenTickets ?? []).some(
     (ticket) => ticket.kitchenStation?.type !== "BAR",
   );
@@ -1075,7 +1081,13 @@ export function OrderDetailPanel({
         </div>
         <div>
           <span>{t("orders.detail.orderTotal")}</span>
-          <strong>{formatOrderMoney(getOrderTotalCents(order))}</strong>
+          {/* Total desconhecido aparece COMO desconhecido: um R$ 0,00 no lugar
+              onde o operador confere a venda e pior que um travessao. */}
+          <strong title={orderTotalCents === null ? t("orders.common.totalUnknownHint") : undefined}>
+            {orderTotalCents === null
+              ? t("orders.common.totalUnknown")
+              : formatOrderMoney(orderTotalCents)}
+          </strong>
         </div>
         <div>
           <span>{t("orders.detail.createdBy")}</span>

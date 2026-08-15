@@ -1290,6 +1290,47 @@
   font-size: 12px;
   font-weight: 800;
 }
+/* Linha do carrinho que ainda esta na FILA: o item existe para o garcom, mas
+   nao existe no servidor. O selo e a razao de a linha existir — sem ele o
+   toque parecia nao ter pego e o garcom relancava o mesmo pedido. */
+.wt-cart-item.is-queued {
+  border-style: dashed;
+  background: var(--ros-warning-soft, rgba(180, 83, 9, 0.08));
+}
+.wt-cart-item .wt-cart-queued-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ros-warning, #b45309);
+  font-size: 11.5px;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.wt-logout-guard-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.wt-empty-action,
+.wt-empty-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.wt-empty-error {
+  color: var(--ros-danger, #b91c1c);
+}
+.wt-empty .wt-btn {
+  width: auto;
+  padding: 0 20px;
+}
 .wt-link-danger {
   width: fit-content;
   display: inline-flex;

@@ -16,6 +16,7 @@ describe('seedDefaultFloorMap', () => {
         createMany: jest.fn().mockResolvedValue({ count: 2 }),
       },
       floorMap: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         create: jest.fn().mockResolvedValue({ id: 'map-1' }),
       },
       floorArea: {
@@ -90,6 +91,25 @@ describe('seedDefaultFloorMap', () => {
       'entrance',
       'kitchen',
     ]);
+  });
+
+  it('desativa qualquer mapa ativo ANTES de criar o kit — nunca deixa dois ativos', async () => {
+    // Cenario real da conta nova: o operador A ja criou um mapa ativo VAZIO
+    // pelo editor; a tela do operador B, com autoridade stale, ainda oferece
+    // "Criar salao padrao". Antes, o seed criava um segundo FloorMap com
+    // isActive true e o salao podia carregar a planta vazia.
+    const tx = harness();
+    tx.floorMap.updateMany.mockResolvedValue({ count: 1 });
+
+    await seedDefaultFloorMap(tx as never, 'tenant-1', 'branch-1', 8);
+
+    expect(tx.floorMap.updateMany).toHaveBeenCalledWith({
+      where: { tenantId: 'tenant-1', branchId: 'branch-1', isActive: true },
+      data: { isActive: false },
+    });
+    expect(tx.floorMap.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.floorMap.create.mock.invocationCallOrder[0],
+    );
   });
 
   it('does not duplicate kitchen stations when the branch already has them', async () => {

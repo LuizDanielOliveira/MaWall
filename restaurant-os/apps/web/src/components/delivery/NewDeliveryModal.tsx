@@ -220,6 +220,29 @@ export function NewDeliveryModal({
                 {productsQuery.isLoading && (
                   <p className="ndl-muted">{t("delivery.new.loadingMenu")}</p>
                 )}
+                {/* CARDAPIO QUE NAO CARREGOU NAO E CARDAPIO VAZIO. Sem este
+                    ramo, um GET /products rejeitado caia na mesma frase do
+                    tenant sem produtos: o operador com o cliente na linha lia
+                    "nenhum produto" numa loja que TEM cardapio, sem motivo e
+                    sem saida. */}
+                {productsQuery.isError && (
+                  <div className="ndl-quote is-out" role="alert">
+                    <AlertTriangle size={14} />
+                    <span>
+                      {productsQuery.error instanceof ApiError &&
+                      productsQuery.error.message
+                        ? productsQuery.error.message
+                        : t("delivery.new.menuLoadError")}
+                    </span>
+                    <button
+                      type="button"
+                      className="ndl-quote-btn"
+                      onClick={() => void productsQuery.refetch()}
+                    >
+                      {t("common.retry")}
+                    </button>
+                  </div>
+                )}
                 {filtered.map((p) => (
                   <div
                     key={p.id}
@@ -253,9 +276,15 @@ export function NewDeliveryModal({
                     </div>
                   </div>
                 ))}
-                {!productsQuery.isLoading && filtered.length === 0 && (
-                  <p className="ndl-muted">{t("delivery.new.noProducts")}</p>
-                )}
+                {!productsQuery.isLoading &&
+                  !productsQuery.isError &&
+                  filtered.length === 0 && (
+                    <p className="ndl-muted">
+                      {search.trim()
+                        ? t("delivery.new.noSearchResults")
+                        : t("delivery.new.noProducts")}
+                    </p>
+                  )}
               </div>
             </div>
           </section>

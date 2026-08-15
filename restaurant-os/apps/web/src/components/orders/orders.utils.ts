@@ -6,6 +6,7 @@ import type {
   OrderChannel,
 } from "../../lib/api";
 import type { OrderTimelineEntry, OrdersPeriod } from "./orders.types";
+import { orderItemTotalCents, resolveOrderTotal } from "./orders.money";
 import { formatCurrency, formatDate, formatTime } from "../../ui/formatters";
 
 /** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
@@ -136,14 +137,19 @@ export function getOrderItemsCount(order: Order) {
 }
 
 export function getOrderItemTotalCents(item: OrderItem) {
-  return item.unitPriceCents * item.quantity;
+  return orderItemTotalCents(item);
 }
 
-export function getOrderTotalCents(order: Order) {
-  if (typeof order.totalCents === "number") return order.totalCents;
-  return (order.items ?? [])
-    .filter((item) => item.status !== "CANCELLED")
-    .reduce((total, item) => total + getOrderItemTotalCents(item), 0);
+/**
+ * `null` quando NAO da para saber o total (pedido de mesa cujo payload veio sem
+ * itens). Zero e um valor de dinheiro legitimo e nao pode ser usado como
+ * "desconhecido": era exatamente assim que todo pedido de salao aparecia como
+ * R$ 0,00. Quem renderiza precisa tratar o `null` como ausencia explicita.
+ *
+ * A regra por canal mora em `orders.money.js`, com teste proprio.
+ */
+export function getOrderTotalCents(order: Order): number | null {
+  return resolveOrderTotal(order).cents;
 }
 
 export function getOrderStations(order: Order) {

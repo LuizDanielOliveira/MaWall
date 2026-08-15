@@ -223,6 +223,7 @@ const enUS: TranslationResource = {
     failed: "Could not register the sale.",
     increase: "Add one more {{name}}",
     decrease: "Remove one {{name}}",
+    needsChoice: "Choose",
   },
   settings: {
     kicker: "Branch settings",
@@ -261,6 +262,8 @@ const enUS: TranslationResource = {
         "An address of your own to share with customers. Whoever opens it sees the menu and orders without an account.",
       loading: "Loading…",
       saveFailed: "Could not save.",
+      loadFailed:
+        "Could not load the public link settings. Nothing here was changed — try again.",
       address: {
         label: "Link address",
         placeholder: "your-restaurant-name",
@@ -892,6 +895,15 @@ const enUS: TranslationResource = {
     },
     board: {
       sessionExpired: "Your session expired. Sign in again.",
+      authorityQueue:
+        "Refresh the queue before changing a production ticket.",
+      authorityChannel:
+        "Refresh the queue before telling the channel about this order.",
+      pinnedStationMissing:
+        'Station "{{station}}" does not appear in this queue\'s tickets. Check this monitor\'s address or view every station.',
+      pinnedStationRelease: "View every station",
+      pinnedStationLocked:
+        "This monitor's station is locked by the address (?station=) and is not part of clearing filters.",
       delivered: "{{table}} delivered",
       deliveryConfirmed: "Delivery confirmed",
       closeMessage: "Close message",
@@ -949,6 +961,9 @@ const enUS: TranslationResource = {
     empty: {
       forbiddenTitle: "Access restricted",
       forbiddenBody: "Your profile cannot view this production queue.",
+      noBranchTitle: "No active branch",
+      noBranchBody:
+        "This session is not tied to a branch, so there is no production queue to show. Sign in with a branch user to open the KDS.",
       filteredTitle: "No tickets match this filter",
       filteredBody: "Adjust the status or station to see other preparations.",
       kitchenClear: "Kitchen all clear",
@@ -2805,6 +2820,10 @@ const enUS: TranslationResource = {
       items_one: "{{count}} item",
       items_other: "{{count}} items",
       createdAtTime: "Created at {{time}}",
+      /** Total the screen cannot compute. Never "$0.00": zero is real money. */
+      totalUnknown: "—",
+      totalUnknownHint:
+        "Total unavailable: this order's items were not in the response.",
     },
     timelineEvents: {
       created: "Order created",
@@ -2859,6 +2878,9 @@ const enUS: TranslationResource = {
       removeProduct: "Remove {{name}}",
       addProduct: "Add {{name}}",
       emptyMenu: "No products available.",
+      choose: "Choose",
+      chosenTitle: "Items with choices",
+      dropLine: "Remove the {{name}} line",
       sending: "Sending…",
       submit: "Create and produce",
       createError: "Could not create the order.",
@@ -3957,8 +3979,35 @@ const enUS: TranslationResource = {
       invalidLink: "The link is missing or invalid.",
       passwordLabel: "New password",
       confirmLabel: "Confirm the new password",
-      passwordMin: "Use at least 8 characters.",
+      passwordMin: "Use between {{min}} and {{max}} characters.",
       passwordMismatch: "The passwords do not match.",
+      requirements: {
+        privilegedIntro:
+          "This account controls money and users: the server requires a password that is hard to guess, not merely long.",
+        standardIntro: "What the server requires to finish:",
+        length: "Between {{min}} and {{max}} characters",
+        phrase:
+          "A phrase with {{words}} or more unrelated words (or {{chars}}+ characters mixing letters, numbers and symbols)",
+        noPattern: "No sequences (123456, qwerty) and no repeated letters",
+        noIdentity: "No parts of your name, e-mail or the restaurant name",
+        serverNote:
+          "The ticked items are checked here. The last one only the server can check, because it is the side that knows your name and e-mail — the final word is its own.",
+        status: {
+          MET: "met",
+          UNMET: "still missing",
+          UNVERIFIABLE: "only the server can check",
+        },
+      },
+      strength: {
+        label: "Estimated strength",
+        empty: "type to see",
+        short: "too short",
+        long: "too long",
+        risky: "easy to guess",
+        uncertain: "may be refused",
+        likelyStrong: "likely to pass",
+        ok: "meets the requirement",
+      },
       failed: "The change could not be completed.",
       saving: "Saving…",
       save: "Save password",
@@ -4664,6 +4713,8 @@ const enUS: TranslationResource = {
       sortedHint: "Sorted by category and name",
       clearFilters: "Clear filters",
       closeMessage: "Close message",
+      /** Name the copy carries into the form; nothing is saved until the operator does. */
+      duplicateName: "{{name}} (copy)",
     },
     ops: {
       panelAria: "Menu operations",
@@ -4840,6 +4891,17 @@ const enUS: TranslationResource = {
       cancel: "Cancel",
       saving: "Saving...",
       closeForm: "Close form",
+    },
+    /** Modifier picker for direct sales (Sell / New order). */
+    choice: {
+      subtitle: "Choose the add-ons for this item",
+      unitPrice: "Price with the choices",
+      add: "Add · {{price}}",
+      blocked: "Complete the required choices to add.",
+      groupWithoutOption:
+        "“{{name}}” is required and has no active option. Create one in Menu › Modifiers to sell this product.",
+      loading: "Loading add-ons…",
+      loadError: "Could not load the add-ons for this product.",
     },
     selection: {
       chooseOne: "Choose 1 option.",
@@ -5701,6 +5763,9 @@ const enUS: TranslationResource = {
         fixed: "Amount per delivery",
         perKm: "Amount per km travelled, round trip",
         percent: "Percentage of the fee charged to the customer (%)",
+        percentEmpty: "Enter the percentage of the delivery fee.",
+        percentFormat: "Use digits only for the percentage (e.g. 12.5).",
+        percentRange: "The percentage must be between 0 and 100.",
         zonesHint:
           "One amount per band, in the same order as the branch delivery bands.",
         zone: "Band {{numero}}",
@@ -5740,6 +5805,8 @@ const enUS: TranslationResource = {
         people_one: "{{count}} person",
         people_other: "{{count}} people",
         loading: "Loading team...",
+        loadError: "Could not load the courier team.",
+        countUnknown: "Team not loaded",
         noContact: "No plate/phone",
         activeCount_one: "{{count}} active",
         activeCount_other: "{{count}} active",
@@ -5759,6 +5826,8 @@ const enUS: TranslationResource = {
         closed: "closed",
         open: "open",
         loadingPeriod: "Loading period...",
+        periodUnavailable: "Period unavailable",
+        loadError: "Could not load the period summary.",
         insightKicker: "Sinapse · explainable decision",
         kpiCouriers: "Couriers operating",
         kpiDelivered: "Completed deliveries",
@@ -5832,6 +5901,9 @@ const enUS: TranslationResource = {
       addZone: "Add zone",
       savingZones: "Saving…",
       saveZones: "Save zones",
+      zonesLoadError:
+        "Could not load the current bands. Saving now would erase the branch configuration — reload before editing.",
+      zonesSaveError: "Could not save the delivery bands.",
     },
     new: {
       title: "New delivery",
@@ -5854,9 +5926,11 @@ const enUS: TranslationResource = {
         "The reason stays on the order; the outermost band fee applies.",
       searchPlaceholder: "Search the menu…",
       loadingMenu: "Loading menu…",
+      menuLoadError: "Could not load the menu.",
       removeItemAria: "Remove {{name}}",
       addItemAria: "Add {{name}}",
-      noProducts: "No products.",
+      noProducts: "No product registered in the menu.",
+      noSearchResults: "No product matches this search.",
       items_one: "{{count}} item",
       items_other: "{{count}} items",
       feePart: "+ {{fee}} delivery",
@@ -5929,6 +6003,7 @@ const enUS: TranslationResource = {
       placeholder: "E.g.: prefers a window table, shrimp allergy…",
       markImportant: "Mark as important",
       empty: "No notes yet.",
+      saveError: "Could not save the note. Try again.",
     },
     visits: {
       kicker: "Recent visits",
@@ -5960,6 +6035,14 @@ const enUS: TranslationResource = {
     seatDialog: {
       subtitle_one: "Compatible tables for {{count}} person",
       subtitle_other: "Compatible tables for {{count}} people",
+      authorityRequired: "Confirm the available tables before continuing.",
+      pickTable: "Pick the table where the guest will be seated.",
+      pickTableHint: "Pick a table to enable the button.",
+      pickTableBlocked:
+        "Seating without a table is impossible: the server would reject it.",
+      noCompatibleTable: "No free compatible table right now.",
+      noTablesRegistered:
+        "No tables registered in this branch. Create the tables in the floor map before seating.",
     },
     form: {
       subtitle: "Time, party size and suggested table",
@@ -6447,6 +6530,9 @@ const enUS: TranslationResource = {
       turnedOff: "{{feature}} turned off.",
       needsTenantManage:
         "Only who manages the company can turn features on and off.",
+      loadFailed: "Could not read this account's features",
+      loadFailedHint:
+        "Without that read there is no way to show what is on — and showing everything as off would be made up. Try again.",
       items: {
         AI_OPENAI_ENABLED: {
           title: "AI with a language model",

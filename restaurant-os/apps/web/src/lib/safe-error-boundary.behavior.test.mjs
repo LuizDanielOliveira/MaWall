@@ -107,10 +107,25 @@ test("erro no filho entra em estado de captura sem rethrow e sem vazar a mensage
   const boom = new TypeError("segredo-operacional jamais-neste-log");
 
   // Contrato estático que o React invoca primeiro ao capturar o throw.
+  //
+  // CONTRATO ATUALIZADO junto com a recuperação de bundle velho (deploy no meio
+  // do serviço com skipWaiting): o boundary passou a classificar, já aqui, se a
+  // falha foi de carregamento de módulo. Precisa ser neste gancho porque é o
+  // único que recebe o erro antes do primeiro render do fallback — e sem a
+  // classificação o botão "Tentar novamente" refazia o mesmo import morto para
+  // sempre. `staleBundle` é FALSE para um TypeError comum, como este.
   assert.deepEqual(SafeErrorBoundary.getDerivedStateFromError(boom), {
     failed: true,
     diagnostic: null,
+    staleBundle: false,
   });
+  assert.equal(
+    SafeErrorBoundary.getDerivedStateFromError(
+      new TypeError("Failed to fetch dynamically imported module: /assets/x.js"),
+    ).staleBundle,
+    true,
+    "chunk apagado pelo service worker novo precisa ser reconhecido como tal",
+  );
 
   const children = createElement("section", { id: "app" }, "conteúdo");
   const instance = mounted(
@@ -172,8 +187,15 @@ test("estado de captura rende a tela segura com retry e identidade de release �
   );
 
   // Retry padrão: volta ao estado inicial e o filho é renderizado de novo.
+  // O estado inicial ganhou os dois campos da recuperação de bundle velho —
+  // ambos falsos aqui, porque este erro não é de carregamento de módulo.
   fallback.props.onRetry();
-  assert.deepEqual(instance.state, { failed: false, diagnostic: null });
+  assert.deepEqual(instance.state, {
+    failed: false,
+    diagnostic: null,
+    staleBundle: false,
+    staleBundleExhausted: false,
+  });
   assert.equal(instance.render(), children);
 
   // resetKey novo (navegação) também limpa a falha.
@@ -181,6 +203,69 @@ test("estado de captura rende a tela segura com retry e identidade de release �
   instance.props = { ...instance.props, resetKey: "rota-2" };
   instance.componentDidUpdate({ ...instance.props, resetKey: "rota-1" });
   assert.equal(instance.state.failed, false);
+});
+
+test("bundle velho depois do deploy: retry recarrega UMA vez e depois assume a falha", (t) => {
+  t.mock.method(console, "error", () => {});
+  // Deploy no meio do serviço: o SW novo apagou o chunk que esta aba ainda
+  // pede. Refazer o mesmo loader é comprovadamente inútil — o module map do
+  // HTML devolve o registro que já falhou, sem nova requisição —, então o
+  // "Tentar novamente" precisa recarregar.
+  const store = new Map();
+  let reloads = 0;
+  const previousWindow = globalThis.window;
+  globalThis.window = {
+    location: {
+      reload: () => {
+        reloads += 1;
+      },
+    },
+    sessionStorage: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => store.set(key, String(value)),
+    },
+    addEventListener: () => {},
+    dispatchEvent: () => true,
+  };
+
+  try {
+    let delegated = 0;
+    const instance = mounted(
+      new SafeErrorBoundary({
+        children: createElement("div"),
+        surface: "lazy-route",
+        onRetry: () => {
+          delegated += 1;
+        },
+      }),
+    );
+    const dead = new TypeError(
+      "Failed to fetch dynamically imported module: /assets/WaiterApp-abc.js",
+    );
+    instance.state = {
+      ...instance.state,
+      ...SafeErrorBoundary.getDerivedStateFromError(dead),
+    };
+    instance.componentDidCatch(dead, { componentStack: "" });
+
+    instance.render().props.onRetry();
+    assert.equal(reloads, 1, "a primeira tentativa recarrega de verdade");
+    assert.equal(
+      delegated,
+      0,
+      "refazer o mesmo loader morto nunca pode ser o caminho",
+    );
+
+    // A recarga não resolveu (asset 404 no servidor também): a tela precisa
+    // parar de prometer e mandar fechar e reabrir o app.
+    instance.render().props.onRetry();
+    assert.equal(reloads, 1, "orçamento de UMA recarga por superfície");
+    assert.equal(instance.state.staleBundleExhausted, true);
+    const markup = renderToStaticMarkup(instance.render());
+    assert.match(markup, /Close the app and open it again/);
+  } finally {
+    globalThis.window = previousWindow;
+  }
 });
 
 test("onRetry externo é delegado (rota lazy) e a identidade de release publicada sai truncada em 12 hexas", (t) => {

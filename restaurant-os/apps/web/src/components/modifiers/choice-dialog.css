@@ -1,0 +1,93 @@
+/* Seletor de complementos da venda direta (balcao/retirada).
+   Estrutura minima: o corpo reaproveita .modifier-selector, que ja existe para
+   o compositor de mesa. Aqui moram so a moldura, o preco ao vivo e o rodape. */
+
+.choice-dialog-v2.ds-modal {
+  width: min(560px, 100%);
+  max-height: min(760px, calc(100dvh - 24px));
+}
+
+.choice-dialog-body {
+  display: grid;
+  gap: 12px;
+}
+
+.choice-dialog-price {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 12.5px;
+}
+
+.choice-dialog-price strong {
+  color: var(--ros-text);
+  font-size: 15px;
+}
+
+.choice-dialog-state {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 13px;
+}
+
+.choice-dialog-foot {
+  flex-wrap: wrap;
+}
+
+.choice-dialog-foot > button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.choice-dialog-foot > button.is-primary {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+.choice-dialog-foot > button[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Serve no rodape (escolha incompleta) e no corpo (grupo obrigatorio sem opcao
+   ativa, que nenhuma escolha resolve). */
+.choice-dialog-blocked {
+  flex: 1 1 100%;
+  order: -1;
+  margin: 0;
+  color: var(--ros-danger);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+@media (max-width: 640px) {
+  .choice-dialog-v2.ds-modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 16px);
+  }
+
+  .choice-dialog-foot > button {
+    flex: 1 1 10rem;
+  }
+}

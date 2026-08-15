@@ -6,6 +6,7 @@ import {
   Plus,
   Power,
   Sparkles,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -67,13 +68,38 @@ const emptyForm: FormState = {
 
 const COURIER_PAY_MAX_CENTS = 100_000;
 
-/** Texto "12,5" → 1250 pontos-base. Inteiro, porque dinheiro nao usa float. */
-function paraPontosBase(texto: string): number | undefined {
+type PercentErrorCode = "EMPTY" | "FORMAT" | "RANGE";
+type PercentParse =
+  | { ok: true; bps: number }
+  | { ok: false; code: PercentErrorCode };
+
+/**
+ * Texto "12,5" → 1250 pontos-base. Inteiro, porque dinheiro nao usa float.
+ *
+ * Devolve o MOTIVO da recusa em vez de um `undefined` mudo. Com `undefined` o
+ * ramo PERCENT_OF_FEE simplesmente omitia `payPercentBps` do corpo; o servidor
+ * revalidava o percentual VELHO (`input.payPercentBps ?? before.payPercentBps`)
+ * e o update passava. A tela dizia "atualizado" e o entregador continuava
+ * ganhando os 10% de antes: erro de validacao disfarcado de sucesso.
+ */
+function parsePercentInput(texto: string): PercentParse {
   const limpo = texto.trim().replace(",", ".");
-  if (limpo === "") return undefined;
+  if (limpo === "") return { ok: false, code: "EMPTY" };
   const valor = Number(limpo);
-  if (!Number.isFinite(valor) || valor < 0 || valor > 100) return undefined;
-  return Math.round(valor * 100);
+  if (!Number.isFinite(valor)) return { ok: false, code: "FORMAT" };
+  if (valor < 0 || valor > 100) return { ok: false, code: "RANGE" };
+  return { ok: true, bps: Math.round(valor * 100) };
+}
+
+function percentErrorKey(code: PercentErrorCode): string {
+  if (code === "EMPTY") return "delivery.couriers.pay.percentEmpty";
+  if (code === "RANGE") return "delivery.couriers.pay.percentRange";
+  return "delivery.couriers.pay.percentFormat";
+}
+
+/** Motivo real da falha de carga; nunca uma frase generica quando ha uma. */
+function loadFailureText(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
 }
 
 const centavosParaTexto = (cents: number | null | undefined) =>
@@ -248,6 +274,7 @@ export function CourierOperationsModal({
     minCents: 0,
     maxCents: COURIER_PAY_MAX_CENTS,
   });
+  const percentResult = parsePercentInput(form.payPercent);
   const activePayZones =
     form.payZones.length > 0 ? form.payZones : ["", "", ""];
   const zoneResults = activePayZones.map((value) =>
@@ -279,7 +306,11 @@ export function CourierOperationsModal({
       }
       pagamento.payPerKmCents = perKmResult.cents;
     } else if (form.payModel === "PERCENT_OF_FEE") {
-      pagamento.payPercentBps = paraPontosBase(form.payPercent);
+      if (!percentResult.ok) {
+        setMessage(t(percentErrorKey(percentResult.code)));
+        return;
+      }
+      pagamento.payPercentBps = percentResult.bps;
     } else if (form.payModel === "PER_ZONE") {
       const invalidZone = zoneResults.find((result) => !result.ok);
       if (invalidZone && !invalidZone.ok) {
@@ -553,10 +584,19 @@ export function CourierOperationsModal({
                         inputMode="decimal"
                         placeholder="0"
                         value={form.payPercent}
+                        aria-invalid={!percentResult.ok}
                         onChange={(e) =>
-                          setForm({ ...form, payPercent: e.target.value })
+                          setForm({
+                            ...form,
+                            payPercent: e.target.value.slice(0, 128),
+                          })
                         }
                       />
+                      {!percentResult.ok && (
+                        <small role="alert">
+                          {t(percentErrorKey(percentResult.code))}
+                        </small>
+                      )}
                     </label>
                   )}
 
@@ -630,13 +670,34 @@ export function CourierOperationsModal({
                 <header>
                   <strong>{t("delivery.couriers.team.title")}</strong>
                   <span>
-                    {t("delivery.couriers.team.people", {
-                      count: couriersQuery.data?.length ?? 0,
-                    })}
+                    {/* Sem dado nao existe contagem: "0 pessoas" numa falha de
+                        carga inventa uma equipe vazia que ninguem apagou. */}
+                    {couriersQuery.data
+                      ? t("delivery.couriers.team.people", {
+                          count: couriersQuery.data.length,
+                        })
+                      : t("delivery.couriers.team.countUnknown")}
                   </span>
                 </header>
                 {couriersQuery.isLoading && (
                   <p>{t("delivery.couriers.team.loading")}</p>
+                )}
+                {couriersQuery.isError && (
+                  <div className="rd-load-alert" role="alert">
+                    <TriangleAlert size={15} aria-hidden="true" />
+                    <span>
+                      {loadFailureText(
+                        couriersQuery.error,
+                        t("delivery.couriers.team.loadError"),
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void couriersQuery.refetch()}
+                    >
+                      {t("common.retry")}
+                    </button>
+                  </div>
                 )}
                 {couriersQuery.data?.map((courier) => (
                   <article
@@ -743,11 +804,34 @@ export function CourierOperationsModal({
                   </select>
                 </label>
                 <span>
+                  {/* Tres estados distintos, nunca um so: periodo conhecido,
+                      periodo que a consulta NAO trouxe (falha) e carga em
+                      andamento. Antes a falha herdava o texto de carregamento
+                      e o painel ficava "Carregando periodo..." para sempre. */}
                   {summary
                     ? `${formatDateTime(summary.from)} — ${formatDateTime(summary.to)}`
-                    : t("delivery.couriers.summary.loadingPeriod")}
+                    : summaryQuery.isError
+                      ? t("delivery.couriers.summary.periodUnavailable")
+                      : t("delivery.couriers.summary.loadingPeriod")}
                 </span>
               </div>
+              {summaryQuery.isError && (
+                <div className="rd-load-alert" role="alert">
+                  <TriangleAlert size={15} aria-hidden="true" />
+                  <span>
+                    {loadFailureText(
+                      summaryQuery.error,
+                      t("delivery.couriers.summary.loadError"),
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void summaryQuery.refetch()}
+                  >
+                    {t("common.retry")}
+                  </button>
+                </div>
+              )}
               {summary && (
                 <>
                   <div

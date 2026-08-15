@@ -1,7 +1,23 @@
-import { CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole } from "lucide-react";
+import {
+  CheckCircle2,
+  Circle,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  KeyRound,
+  LockKeyhole,
+} from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
+import {
+  evaluatePassword,
+  isPrivilegedPasswordRejection,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  PRIVILEGED_COMFORT_LENGTH,
+  PRIVILEGED_MIN_WORDS,
+} from "../lib/privileged-password-policy.js";
 
 export function SetPasswordPage() {
   const { t } = useTranslation();
@@ -31,6 +47,13 @@ export function SetPasswordPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [complete, setComplete] = useState(false);
+  // Ligado quando o servidor RECUSA por politica de conta privilegiada. Todo
+  // convite (OWNER_INVITE) e de dono e ja nasce com a lista aberta; um link de
+  // recuperacao de admin/gerente cai na mesma politica e a tela so descobre
+  // pelo codigo do 400 — sem chutar pelo texto da mensagem.
+  const [serverDemandsStrong, setServerDemandsStrong] = useState(false);
+  const privileged = invite || serverDemandsStrong;
+  const evaluation = evaluatePassword(password, { privileged });
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,8 +62,16 @@ export function SetPasswordPage() {
       setError(t("auth.accountAction.invalidLink"));
       return;
     }
-    if (password.length < 8) {
-      setError(t("auth.accountAction.passwordMin"));
+    // Barra SO a regra dura do servidor. As orientacoes de forca avisam e nunca
+    // bloqueiam: uma senha aleatoria curta pode ser aceita pelo estimador, e
+    // inventar aqui uma politica mais dura que a real seria outro beco.
+    if (!evaluation.canSubmit) {
+      setError(
+        t("auth.accountAction.passwordMin", {
+          min: PASSWORD_MIN_LENGTH,
+          max: PASSWORD_MAX_LENGTH,
+        }),
+      );
       return;
     }
     if (password !== confirmation) {
@@ -54,6 +85,7 @@ export function SetPasswordPage() {
       setPassword("");
       setConfirmation("");
     } catch (cause) {
+      if (isPrivilegedPasswordRejection(cause)) setServerDemandsStrong(true);
       setError(
         cause instanceof ApiError
           ? cause.message
@@ -110,10 +142,11 @@ export function SetPasswordPage() {
                   type={showPassword ? "text" : "password"}
                   value={password}
                   autoComplete="new-password"
-                  minLength={8}
-                  maxLength={128}
+                  minLength={PASSWORD_MIN_LENGTH}
+                  maxLength={PASSWORD_MAX_LENGTH}
                   required
                   autoFocus
+                  aria-describedby="identity-password-policy"
                   onChange={(event) => setPassword(event.target.value)}
                 />
                 <button
@@ -130,6 +163,75 @@ export function SetPasswordPage() {
                 </button>
               </div>
             </div>
+
+            {/* A politica REAL, antes do submit. O que o servidor cobra desta
+                conta fica na tela desde o primeiro caractere; o que so o
+                servidor consegue conferir aparece marcado como tal. */}
+            <div className="identity-policy" id="identity-password-policy">
+              <p className="identity-policy__intro">
+                {privileged
+                  ? t("auth.accountAction.requirements.privilegedIntro")
+                  : t("auth.accountAction.requirements.standardIntro")}
+              </p>
+              {privileged && (
+                <p className="identity-policy__level">
+                  <span
+                    className="identity-policy__meter"
+                    aria-hidden="true"
+                    data-level={evaluation.level}
+                  >
+                    {Array.from({ length: evaluation.totalSteps }).map(
+                      (_, index) => (
+                        <span
+                          key={index}
+                          data-on={index < evaluation.filledSteps}
+                        />
+                      ),
+                    )}
+                  </span>
+                  <span>
+                    {t("auth.accountAction.strength.label")}:{" "}
+                    <strong>
+                      {t(`auth.accountAction.strength.${evaluation.level}`)}
+                    </strong>
+                  </span>
+                </p>
+              )}
+              <ul className="identity-policy__list">
+                {evaluation.checks.map((check) => (
+                  <li key={check.id} data-status={check.status}>
+                    <span aria-hidden="true">
+                      {check.status === "MET" ? (
+                        <CheckCircle2 size={15} />
+                      ) : check.status === "UNVERIFIABLE" ? (
+                        <HelpCircle size={15} />
+                      ) : (
+                        <Circle size={15} />
+                      )}
+                    </span>
+                    <span>
+                      {t(`auth.accountAction.requirements.${check.id}`, {
+                        min: PASSWORD_MIN_LENGTH,
+                        max: PASSWORD_MAX_LENGTH,
+                        words: PRIVILEGED_MIN_WORDS,
+                        chars: PRIVILEGED_COMFORT_LENGTH,
+                      })}
+                    </span>
+                    <span className="sr-only">
+                      {t(
+                        `auth.accountAction.requirements.status.${check.status}`,
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {privileged && (
+                <p className="identity-policy__note">
+                  {t("auth.accountAction.requirements.serverNote")}
+                </p>
+              )}
+            </div>
+
             <div className="login-field-group">
               <label htmlFor="confirm-password">
                 {t("auth.accountAction.confirmLabel")}
@@ -141,8 +243,8 @@ export function SetPasswordPage() {
                   type="password"
                   value={confirmation}
                   autoComplete="new-password"
-                  minLength={8}
-                  maxLength={128}
+                  minLength={PASSWORD_MIN_LENGTH}
+                  maxLength={PASSWORD_MAX_LENGTH}
                   required
                   onChange={(event) => setConfirmation(event.target.value)}
                 />

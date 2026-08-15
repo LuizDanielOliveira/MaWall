@@ -41,6 +41,11 @@ export class FloorMapsService {
         branchId,
         isActive: true,
       },
+      // Sem ordenacao, "o mapa ativo" era o que o banco entregasse primeiro:
+      // se dois mapas ativos coexistirem por qualquer caminho, o salao podia
+      // alternar entre a planta certa e uma planta vazia entre requisicoes.
+      // O mais recente vence, que e a intencao de quem ativou por ultimo.
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         areas: {
           orderBy: {

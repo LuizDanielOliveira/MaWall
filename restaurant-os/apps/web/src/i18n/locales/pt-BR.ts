@@ -231,6 +231,7 @@ const ptBR = {
     failed: "Não foi possível registrar a venda.",
     increase: "Adicionar mais um de {{name}}",
     decrease: "Remover um de {{name}}",
+    needsChoice: "Escolher",
   },
   settings: {
     kicker: "Configurações da filial",
@@ -270,6 +271,8 @@ const ptBR = {
         "Um endereço só seu para compartilhar com seus clientes. Quem abrir vê o cardápio e faz o pedido sem precisar de conta.",
       loading: "Carregando…",
       saveFailed: "Não foi possível salvar.",
+      loadFailed:
+        "Não foi possível carregar as configurações do link público. Nada aqui foi alterado — tente de novo.",
       address: {
         label: "Endereço do link",
         placeholder: "nome-do-seu-restaurante",
@@ -895,6 +898,18 @@ const ptBR = {
     },
     board: {
       sessionExpired: "Sua sessão expirou. Entre novamente.",
+      // Comando bloqueado porque a fila na tela não é autoritativa (dado
+      // parado, falha de carga). Antes isto era `remoteData.authorityRequired`,
+      // chave que não existe em catálogo nenhum: o operador lia o defaultValue
+      // do componente, e ele estava com os acentos corrompidos.
+      authorityQueue: "Atualize a fila antes de alterar uma comanda de produção.",
+      authorityChannel:
+        "Atualize a fila antes de avisar o canal sobre este pedido.",
+      pinnedStationMissing:
+        'A praça "{{station}}" não aparece nas comandas desta fila. Confira o endereço deste monitor ou veja todas as praças.',
+      pinnedStationRelease: "Ver todas as praças",
+      pinnedStationLocked:
+        "A praça deste monitor está travada pelo endereço (?station=) e não entra no limpar filtros.",
       delivered: "{{table}} entregue",
       deliveryConfirmed: "Entrega confirmada",
       closeMessage: "Fechar mensagem",
@@ -953,6 +968,9 @@ const ptBR = {
     empty: {
       forbiddenTitle: "Acesso restrito",
       forbiddenBody: "Seu perfil não pode visualizar esta fila de produção.",
+      noBranchTitle: "Sem filial ativa",
+      noBranchBody:
+        "Esta sessão não está vinculada a uma filial, então não existe fila de produção para exibir. Entre com um usuário da filial para abrir o KDS.",
       filteredTitle: "Nenhum ticket neste filtro",
       filteredBody: "Ajuste o status ou a estação para ver outros preparos.",
       kitchenClear: "Cozinha em dia",
@@ -2837,6 +2855,13 @@ const ptBR = {
       items_one: "{{count}} item",
       items_other: "{{count}} itens",
       createdAtTime: "Criado às {{time}}",
+      /**
+       * Total que a tela NÃO tem como calcular (pedido de mesa cujo payload
+       * veio sem os itens). Nunca "R$ 0,00": zero é um valor de dinheiro real.
+       */
+      totalUnknown: "—",
+      totalUnknownHint:
+        "Total indisponível: os itens deste pedido não vieram na resposta.",
     },
     timelineEvents: {
       created: "Pedido criado",
@@ -2891,6 +2916,9 @@ const ptBR = {
       removeProduct: "Remover {{name}}",
       addProduct: "Adicionar {{name}}",
       emptyMenu: "Nenhum produto disponível.",
+      choose: "Escolher",
+      chosenTitle: "Itens com escolhas",
+      dropLine: "Remover a linha de {{name}}",
       sending: "Enviando…",
       submit: "Criar e produzir",
       createError: "Não foi possível criar o pedido.",
@@ -3993,8 +4021,35 @@ const ptBR = {
       invalidLink: "O link está ausente ou inválido.",
       passwordLabel: "Nova senha",
       confirmLabel: "Confirme a nova senha",
-      passwordMin: "Use pelo menos 8 caracteres.",
+      passwordMin: "Use entre {{min}} e {{max}} caracteres.",
       passwordMismatch: "As senhas não coincidem.",
+      requirements: {
+        privilegedIntro:
+          "Esta conta comanda dinheiro e usuários: o servidor exige uma senha difícil de adivinhar, não apenas longa.",
+        standardIntro: "O que o servidor exige para concluir:",
+        length: "Entre {{min}} e {{max}} caracteres",
+        phrase:
+          "Uma frase com {{words}} ou mais palavras não relacionadas (ou {{chars}}+ caracteres misturando letras, números e símbolos)",
+        noPattern: "Sem sequências (123456, qwerty) e sem letras repetidas",
+        noIdentity: "Sem seu nome, seu e-mail ou o nome do restaurante",
+        serverNote:
+          "Os itens com marca são conferidos aqui. O último só o servidor verifica, porque é ele quem conhece seu nome e seu e-mail — a palavra final é dele.",
+        status: {
+          MET: "atendido",
+          UNMET: "ainda falta",
+          UNVERIFIABLE: "só o servidor verifica",
+        },
+      },
+      strength: {
+        label: "Força estimada",
+        empty: "digite para ver",
+        short: "curta demais",
+        long: "longa demais",
+        risky: "fácil de adivinhar",
+        uncertain: "pode ser recusada",
+        likelyStrong: "provavelmente passa",
+        ok: "atende o exigido",
+      },
       failed: "Não foi possível concluir a alteração.",
       saving: "Salvando…",
       save: "Salvar senha",
@@ -4707,6 +4762,11 @@ const ptBR = {
       sortedHint: "Ordenados por categoria e nome",
       clearFilters: "Limpar filtros",
       closeMessage: "Fechar mensagem",
+      /**
+       * Nome que a cópia leva para o formulário. O produto só passa a existir
+       * quando o operador salvar — duplicar abre o editor, não grava nada.
+       */
+      duplicateName: "{{name}} (cópia)",
     },
     ops: {
       panelAria: "Operacao do cardapio",
@@ -4883,6 +4943,21 @@ const ptBR = {
       cancel: "Cancelar",
       saving: "Salvando...",
       closeForm: "Fechar formulário",
+    },
+    /**
+     * Seletor de complementos da venda direta (Vender / Novo Pedido). Sem ele o
+     * produto com grupo obrigatório entrava na sacola e o registro devolvia 400
+     * em toda tentativa.
+     */
+    choice: {
+      subtitle: "Escolha os complementos deste item",
+      unitPrice: "Preço com as escolhas",
+      add: "Adicionar · {{price}}",
+      blocked: "Complete as escolhas obrigatórias para adicionar.",
+      groupWithoutOption:
+        "“{{name}}” é obrigatório e não tem nenhuma opção ativa. Cadastre uma opção em Cardápio › Modificadores para vender este produto.",
+      loading: "Carregando complementos…",
+      loadError: "Não foi possível carregar os complementos deste produto.",
     },
     selection: {
       chooseOne: "Escolha 1 opção.",
@@ -5751,6 +5826,9 @@ const ptBR = {
         fixed: "Valor por entrega",
         perKm: "Valor por km rodado, ida e volta",
         percent: "Percentual da taxa cobrada do cliente (%)",
+        percentEmpty: "Informe o percentual da taxa de entrega.",
+        percentFormat: "Use apenas números no percentual (ex.: 12,5).",
+        percentRange: "O percentual precisa ficar entre 0 e 100.",
         zonesHint:
           "Um valor por faixa, na mesma ordem das faixas de entrega da filial.",
         zone: "Faixa {{numero}}",
@@ -5790,6 +5868,8 @@ const ptBR = {
         people_one: "{{count}} pessoa",
         people_other: "{{count}} pessoas",
         loading: "Carregando equipe...",
+        loadError: "Não foi possível carregar a equipe de entregadores.",
+        countUnknown: "Equipe não carregada",
         noContact: "Sem placa/telefone",
         activeCount_one: "{{count}} ativa",
         activeCount_other: "{{count}} ativas",
@@ -5809,6 +5889,8 @@ const ptBR = {
         closed: "fechado",
         open: "aberto",
         loadingPeriod: "Carregando período...",
+        periodUnavailable: "Período indisponível",
+        loadError: "Não foi possível carregar o resumo do período.",
         insightKicker: "Sinapse · decisão explicável",
         kpiCouriers: "Motoboys operando",
         kpiDelivered: "Entregas concluídas",
@@ -5883,6 +5965,9 @@ const ptBR = {
       addZone: "Adicionar faixa",
       savingZones: "Salvando…",
       saveZones: "Salvar zonas",
+      zonesLoadError:
+        "Não foi possível carregar as faixas atuais. Salvar agora apagaria a configuração da filial — recarregue antes de mexer.",
+      zonesSaveError: "Não foi possível salvar as faixas de entrega.",
     },
     new: {
       title: "Nova entrega",
@@ -5904,9 +5989,11 @@ const ptBR = {
       overrideHelp: "O motivo fica no pedido; cobra-se a faixa mais distante.",
       searchPlaceholder: "Buscar no cardápio…",
       loadingMenu: "Carregando cardápio…",
+      menuLoadError: "Não foi possível carregar o cardápio.",
       removeItemAria: "Remover {{name}}",
       addItemAria: "Adicionar {{name}}",
-      noProducts: "Nenhum produto.",
+      noProducts: "Nenhum produto cadastrado no cardápio.",
+      noSearchResults: "Nenhum produto para esta busca.",
       items_one: "{{count}} item",
       items_other: "{{count}} itens",
       feePart: "+ {{fee}} entrega",
@@ -5979,6 +6066,7 @@ const ptBR = {
       placeholder: "Ex: prefere mesa na janela, alergia a camarão…",
       markImportant: "Marcar como importante",
       empty: "Sem notas ainda.",
+      saveError: "Não foi possível salvar a nota. Tente novamente.",
     },
     visits: {
       kicker: "Visitas recentes",
@@ -6010,6 +6098,14 @@ const ptBR = {
     seatDialog: {
       subtitle_one: "Mesas compatíveis para {{count}} pessoa",
       subtitle_other: "Mesas compatíveis para {{count}} pessoas",
+      authorityRequired: "Confirme as mesas disponíveis antes de continuar.",
+      pickTable: "Escolha a mesa para sentar o cliente.",
+      pickTableHint: "Escolha uma mesa para liberar o botão.",
+      pickTableBlocked:
+        "Sem mesa não dá para sentar: o pedido seria recusado pelo servidor.",
+      noCompatibleTable: "Nenhuma mesa livre compatível agora.",
+      noTablesRegistered:
+        "Nenhuma mesa cadastrada nesta filial. Crie as mesas no mapa do salão antes de sentar.",
     },
     form: {
       subtitle: "Horário, tamanho do grupo e mesa sugerida",
@@ -6498,6 +6594,9 @@ const ptBR = {
       turnedOff: "{{feature}} desligado.",
       needsTenantManage:
         "Só quem gerencia a empresa pode ligar e desligar recursos.",
+      loadFailed: "Não foi possível ler os recursos da conta",
+      loadFailedHint:
+        "Sem essa leitura não dá para mostrar o que está ligado — e mostrar tudo desligado seria inventar. Tente de novo.",
       items: {
         AI_OPENAI_ENABLED: {
           title: "IA com modelo de linguagem",

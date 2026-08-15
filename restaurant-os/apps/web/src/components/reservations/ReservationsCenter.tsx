@@ -51,6 +51,12 @@ import {
   oldestRemoteUpdate,
 } from "../../lib/remote-data-state";
 import {
+  canSubmitSeat,
+  dialogBelongsToTab,
+  seatBlockReason,
+  selectionBelongsToTab,
+} from "../../lib/reservations-flow";
+import {
   RemoteDataBoundary,
   useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
@@ -276,6 +282,9 @@ export function ReservationsCenter({
     reservationsUpdatedAt,
   ]);
 
+  // Perda de permissao empurra a aba de volta para a que o operador ainda pode
+  // ver. Este efeito NAO mexe mais em selecao/dialogo: fazer isso aqui apagava
+  // a selecao que a propria acao acabara de definir.
   useEffect(() => {
     if (tab === "reservations" && !canManageReservations && canManageWaitlist) {
       setTab("waitlist");
@@ -286,9 +295,21 @@ export function ReservationsCenter({
     ) {
       setTab("reservations");
     }
-    setDialog(null);
-    setSelection(null);
   }, [canManageReservations, canManageWaitlist, tab]);
+
+  // Trocar de aba nao pode ser um setSelection(null) cego: o card de
+  // Prioridades reais e o deep-link de alerta escrevem selecao e aba no MESMO
+  // commit, e o efeito antigo anulava justamente o que o clique tinha feito
+  // (painel voltava para "Selecione uma pessoa", sem erro nenhum). Sai de cena
+  // apenas o que deixou de pertencer a aba ativa.
+  useEffect(() => {
+    setSelection((current) =>
+      current && !selectionBelongsToTab(current.kind, tab) ? null : current,
+    );
+    setDialog((current) =>
+      current && !dialogBelongsToTab(current.kind, tab) ? null : current,
+    );
+  }, [tab]);
 
   useEffect(() => {
     if (!focusedEntity?.entityId) return;
@@ -322,6 +343,12 @@ export function ReservationsCenter({
   ]);
 
   const tableMetrics = useMemo(() => getTableMetrics(tables), [tables]);
+  // "Esta filial nao tem mesa cadastrada" so pode ser afirmado quando a lista
+  // de mesas e autoritativa. Sem permissao de ver mesas, ou com a carga
+  // falhando, nao sabemos — e chutar seria trocar uma tela vazia por uma frase
+  // errada.
+  const tablesKnownEmpty =
+    canViewTables && isRemoteAuthorityKnown(tablesState) && tables.length === 0;
   const resMetrics = useMemo(
     () => getReservationMetrics(reservations),
     [reservations],
@@ -816,6 +843,7 @@ export function ReservationsCenter({
           startsAt={dialog.reservation.startsAt}
           preselectTableId={dialog.reservation.tableId ?? null}
           title={`Sentar ${dialog.reservation.name}`}
+          tablesKnownEmpty={tablesKnownEmpty}
           onClose={() => setDialog(null)}
           onSeat={async (tableId) => {
             await api.seatReservation(
@@ -837,7 +865,7 @@ export function ReservationsCenter({
             token={token as string}
             partySize={dialog.entry.partySize}
             title={`Sentar ${dialog.entry.name}`}
-            requireTable
+            tablesKnownEmpty={tablesKnownEmpty}
             suggestionsOverride={tables
               .filter((table) => table.capacity >= dialog.entry.partySize)
               .map((table) => ({
@@ -853,7 +881,6 @@ export function ReservationsCenter({
               }))}
             onClose={() => setDialog(null)}
             onSeat={async (tableId) => {
-              if (!tableId) return;
               await api.seatWaitlist(token as string, dialog.entry.id, tableId);
               setDialog(null);
               refresh();
@@ -1381,7 +1408,7 @@ function SeatDialog({
   startsAt,
   preselectTableId,
   title,
-  requireTable,
+  tablesKnownEmpty,
   suggestionsOverride,
   onClose,
   onSeat,
@@ -1391,10 +1418,11 @@ function SeatDialog({
   startsAt?: string;
   preselectTableId?: string | null;
   title: string;
-  requireTable?: boolean;
+  /** Autoritativo: a filial nao tem NENHUMA mesa cadastrada. */
+  tablesKnownEmpty?: boolean;
   suggestionsOverride?: TableSuggestion[];
   onClose: () => void;
-  onSeat: (tableId?: string) => Promise<void>;
+  onSeat: (tableId: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const online = useOnlineStatus();
@@ -1428,22 +1456,30 @@ function SeatDialog({
           staleAfterMs: 60_000,
         });
 
+  // Sentar SEM mesa e um 400 garantido no servidor
+  // (reservations.service.ts: "Informe a mesa para sentar o cliente."), entao a
+  // mesa e pre-condicao dos dois fluxos — reserva e fila. Reserva que ja veio
+  // com mesa chega aqui com `selected` preenchido pelo preselect.
+  const blockReason = seatBlockReason({
+    authorityKnown:
+      suggestionsOverride !== undefined ||
+      isRemoteAuthorityKnown(suggestionsState),
+    selectedTableId: selected,
+  });
+
   async function confirm() {
-    if (
-      suggestionsOverride === undefined &&
-      !isRemoteAuthorityKnown(suggestionsState)
-    ) {
-      setError("Confirme as mesas disponiveis antes de continuar.");
+    if (blockReason === "authority") {
+      setError(t("reservations.seatDialog.authorityRequired"));
       return;
     }
-    if (requireTable && !selected) {
-      setError("Escolha uma mesa.");
+    if (blockReason === "table" || !selected) {
+      setError(t("reservations.seatDialog.pickTable"));
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      await onSeat(selected ?? undefined);
+      await onSeat(selected);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -1469,7 +1505,7 @@ function SeatDialog({
             type="button"
             className="cust-primary"
             onClick={() => void confirm()}
-            disabled={saving || (requireTable && !selected)}
+            disabled={!canSubmitSeat({ selectedTableId: selected, saving })}
           >
             {saving ? "Sentando..." : "Sentar e abrir mesa"}
           </button>
@@ -1494,7 +1530,11 @@ function SeatDialog({
         {suggestionsOverride === undefined && suggestionsQuery.isLoading ? (
           <div className="cust-muted">Buscando mesas...</div>
         ) : suggestions.length === 0 ? (
-          <div className="cust-muted">Nenhuma mesa livre compativel agora.</div>
+          <div className="cust-muted">
+            {tablesKnownEmpty
+              ? t("reservations.seatDialog.noTablesRegistered")
+              : t("reservations.seatDialog.noCompatibleTable")}
+          </div>
         ) : (
           <div className="rsv-table-grid">
             {suggestions.map((table) => (
@@ -1505,6 +1545,16 @@ function SeatDialog({
                 onClick={() => setSelected(table.id)}
               />
             ))}
+          </div>
+        )}
+        {/* Botao desabilitado sem explicacao e outro beco sem saida: a razao do
+            bloqueio fica ao lado da lista, e nao so depois do clique. Espelha
+            exatamente a condicao de `canSubmitSeat`. */}
+        {!selected && (
+          <div className="cust-muted" role="status">
+            {suggestions.length === 0
+              ? t("reservations.seatDialog.pickTableBlocked")
+              : t("reservations.seatDialog.pickTableHint")}
           </div>
         )}
         {error && (
