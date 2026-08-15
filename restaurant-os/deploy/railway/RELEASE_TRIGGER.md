@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-08-15-rel-00-fresh-tenant-complete`
+Release: `2026-08-15-rel-00-waiter-journey-and-authority`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -50,6 +50,19 @@ the API on 2026-08-07.
   uma transacao extra porque o marcador comum de release mudou.
 
 ## Historico de gatilhos
+
+- 2026-08-15 (2): release trigger — a onda do garcom e da autoridade. Catorze
+  becos sem saida viraram caminho (recibo que escondia a rodada seguinte,
+  conta nao encontrada, caixa fechado que agora pergunta o motivo e guarda na
+  carteira, entrega parcial que informa os numeros); a cortesia deixou de
+  morar dentro da chave de receber pagamento; as 9 chaves document.* passaram
+  a existir em migracao em vez de script manual. Junto vao as DUAS regressoes
+  que a bateria pegou antes de producao: o checkout que nascia com campo vazio
+  e botao morto (dois efeitos disputando o mesmo estado) e a configuracao de
+  filial que se desligava por omissao com corpo parcial. Esta selagem existe
+  porque o `menu` ficou corretamente SKIPPED — a onda nao tocou nos arquivos
+  que ele observa — e o roster precisa servir um SHA unico para o smoke aferir
+  uma identidade so.
 
 - 2026-08-15: release trigger — conta recem-criada nasce COMPLETA e suas telas
   seguem honestas. Incidente com cliente real ao vivo: o fingerprint canonico
