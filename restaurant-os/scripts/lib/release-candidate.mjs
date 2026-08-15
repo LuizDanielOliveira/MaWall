@@ -92,6 +92,14 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "scrub fail-closed transforma receipt publico com bearer em FAILED legado sem abrir a lane retryable versionada",
   },
+  {
+    path: "services/api/prisma/migrations/20260815060000_backfill_default_floor_objects/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "bdf016a14c9eb7fdfc4f16aa983ea4173b88e8490aa6bb805b650520e6dcfb19",
+    rationale:
+      "materializa o FloorObject que faltava nas plantas ATIVAS sem nenhuma linha, so a partir da geometria legada do proprio mapa e de mesa REAL da filial; idempotente pelo guard NOT EXISTS e executado verbatim por default-floor-objects-backfill.integration.spec.ts",
+  },
 ]);
 
 export const RELEASE_SERVICES = Object.freeze([
