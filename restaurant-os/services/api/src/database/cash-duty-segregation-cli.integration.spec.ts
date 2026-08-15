@@ -218,6 +218,13 @@ describe('rbac:segregate-cash contra o banco', () => {
   });
 
   it('serializa Users.update FULL (User -> UserRole) e replana fail-closed', async () => {
+    // A fixture da a este usuario DOIS cargos: `street_vendor` (o que a visao
+    // desanexa) e um cargo sem caixa que segura o piso de cargo -- sem ele, a
+    // regra que impede deixar alguem sem nenhum cargo recusaria a escrita e o
+    // teste passaria a provar a recusa, nao a serializacao. As assercoes
+    // continuam identicas porque o cargo do piso nao tem chave de caixa: quem
+    // decide `blocked` e `revoked` continua sendo o par `street_vendor` (perde
+    // o portador ao virar FULL) + `cashier` (o alvo da revogacao).
     const adversarial = await semearTenantComDoisCargos(
       'duty-cli-view-race',
       UserStatus.ACTIVE,
@@ -587,6 +594,25 @@ describe('rbac:segregate-cash contra o banco', () => {
         ownerStatus,
         options.alternateView,
       );
+      // PISO DE CARGO (`UsersService.assertStillHasRoleWithin`). Desligar a
+      // visao de rua DESANEXA o cargo `street_vendor`; se ele fosse o unico
+      // cargo da pessoa, a escrita inteira seria recusada e a corrida que este
+      // arquivo prova nunca chegaria a acontecer. O segundo cargo existe para
+      // que o desligamento seja legitimo -- e nasce SEM nenhuma chave de caixa
+      // de proposito: cargo sem chave revogavel nao entra como candidato nem
+      // como portador sobrevivente no planejador (`planCashSegregation` pula
+      // quem tem `held.length === 0`), entao `revoked` e `blocked` continuam
+      // sendo decididos exatamente pelos mesmos cargos de antes.
+      if (options.alternateView === OperationalView.STREET) {
+        const piso = await criarCargo(
+          tenant.id,
+          'floor_keeper',
+          'Cargo sem caixa',
+        );
+        await prisma.userRole.create({
+          data: { tenantId: tenant.id, userId: ownerUserId, roleId: piso.id },
+        });
+      }
       const cashierUserId = await criarUsuario(tenant.id, cashier.id);
       return {
         tenantId: tenant.id,
