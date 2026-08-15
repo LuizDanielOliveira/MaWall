@@ -50,6 +50,7 @@ import { DeliveryModule } from './delivery/delivery.module';
 import { CsrfOriginGuard } from './auth/guards/csrf-origin.guard';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.storage';
+import { JsonNullResponseInterceptor } from './common/json-null-response.interceptor';
 import { HttpObservabilityInterceptor } from './observability/http-observability.interceptor';
 import { ObservabilityModule } from './observability/observability.module';
 import { BackgroundJobsModule } from './background-jobs/background-jobs.module';
@@ -155,6 +156,9 @@ import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
     // Ordem importa: CSRF e rate limit rejeitam origem cruzada e enxurrada
     // ANTES de este guard tocar o banco para recarregar o usuario.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // O interceptor mais externo: `null` de handler vira o literal JSON `null`
+    // no fio (nunca corpo vazio ambíguo). Ver json-null-response.interceptor.ts.
+    { provide: APP_INTERCEPTOR, useClass: JsonNullResponseInterceptor },
     // Correlaciona, mede e registra toda requisição antes dos demais interceptors.
     { provide: APP_INTERCEPTOR, useClass: HttpObservabilityInterceptor },
     // Aplica Idempotency-Key a comandos HTTP autenticados e evita retries duplicados.

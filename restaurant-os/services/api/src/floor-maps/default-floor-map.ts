@@ -91,18 +91,75 @@ export async function seedDefaultFloorMap(
     },
   });
 
-  await tx.restaurantTable.createMany({
-    data: Array.from({ length: tableCount }).map((_, index) => ({
-      tenantId,
-      branchId,
-      floorAreaId: mainArea.id,
-      code: String(index + 1).padStart(2, '0'),
-      name: `Mesa ${index + 1}`,
-      capacity: 4,
-      minCapacity: 1,
-      sortOrder: index + 1,
-    })),
+  // Mesas criadas uma a uma porque o kit precisa dos ids: a planta so e
+  // completa quando cada mesa tem seu FloorObject VINCULADO (tableId), como no
+  // gabarito do seed demo. Sem as linhas, a conta nova dependia da geometria
+  // legada em `data.objects` — uma planta que renderiza mas nao e o que toda
+  // conta nova deveria ter.
+  const tables = [];
+  for (let index = 0; index < tableCount; index += 1) {
+    tables.push(
+      await tx.restaurantTable.create({
+        data: {
+          tenantId,
+          branchId,
+          floorAreaId: mainArea.id,
+          code: String(index + 1).padStart(2, '0'),
+          name: `Mesa ${index + 1}`,
+          capacity: 4,
+          minCapacity: 1,
+          sortOrder: index + 1,
+        },
+        select: { id: true },
+      }),
+    );
+  }
+
+  await tx.floorObject.createMany({
+    data: [
+      ...tables.map((table, index) => ({
+        tenantId,
+        branchId,
+        floorMapId: floorMap.id,
+        tableId: table.id,
+        type: 'table',
+        label: `Mesa ${String(index + 1).padStart(2, '0')}`,
+        x: 80 + (index % 4) * 160,
+        y: 100 + Math.floor(index / 4) * 140,
+        width: 86,
+        height: 86,
+        rotation: 0,
+        zIndex: 10,
+        metadata: { shape: 'round', capacity: 4 },
+      })),
+      ...DEFAULT_FIXED_OBJECTS.map((object) => ({
+        tenantId,
+        branchId,
+        floorMapId: floorMap.id,
+        type: object.type,
+        label: object.label,
+        x: object.x,
+        y: object.y,
+        width: object.width,
+        height: object.height,
+        rotation: 0,
+        zIndex: 2,
+      })),
+    ],
   });
 
   return floorMap;
 }
+
+const DEFAULT_FIXED_OBJECTS = [
+  { type: 'bar', label: 'Bar', x: 40, y: 20, width: 300, height: 54 },
+  { type: 'kitchen', label: 'Cozinha', x: 560, y: 20, width: 260, height: 80 },
+  {
+    type: 'entrance',
+    label: 'Entrada',
+    x: 380,
+    y: 560,
+    width: 140,
+    height: 40,
+  },
+] as const;

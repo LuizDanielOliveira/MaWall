@@ -1,4 +1,5 @@
 import type { JwtPayload } from '../auth/auth.types';
+import { encodeIdempotencyCommandReceipt } from '../domain-events/idempotency-command-receipt';
 import { FloorMapsService } from './floor-maps.service';
 
 describe('FloorMapsService optimistic layout saves', () => {
@@ -103,6 +104,118 @@ describe('FloorMapsService optimistic layout saves', () => {
     expect(tx.floorObject.deleteMany).not.toHaveBeenCalled();
     expect(tx.floorObject.create).not.toHaveBeenCalled();
     expect(audit.create).not.toHaveBeenCalled();
+  });
+
+  it('first save of a provisioned (empty) map returns a result the idempotency receipt can encode', async () => {
+    // Regressao do 500 em producao: planta recem-provisionada (versao 1, zero
+    // FloorObject) salva pela primeira vez. O caminho HTTP embrulha saveLayout
+    // no kernel idempotente, que serializa o RESULTADO para o receipt — e o
+    // resultado e a planta relida com campos Decimal do Prisma. O encode
+    // precisa aceitar essa forma; antes, TypeError derrubava TODA gravacao.
+    class DecimalLike {
+      constructor(private readonly text: string) {}
+      toJSON() {
+        return this.text;
+      }
+    }
+    const decimal = (text: string) => new DecimalLike(text);
+    const freshMap = {
+      id: 'map-fresh',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      version: 1,
+      data: { version: 1, width: 900, height: 620 },
+      areas: [],
+      objects: [] as unknown[],
+    };
+    const savedObjects = [
+      {
+        id: 'object-1',
+        tableId: 'table-1',
+        type: 'table',
+        label: 'Mesa 1',
+        x: decimal('80'),
+        y: decimal('100'),
+        width: decimal('86'),
+        height: decimal('86'),
+        rotation: decimal('0'),
+        zIndex: 10,
+        locked: false,
+        metadata: { shape: 'round' },
+        createdAt: new Date('2026-08-15T00:00:00Z'),
+        updatedAt: new Date('2026-08-15T00:00:00Z'),
+        table: {
+          id: 'table-1',
+          code: '01',
+          name: 'Mesa 1',
+          capacity: 4,
+          status: 'AVAILABLE',
+          currentSessionId: null,
+        },
+      },
+    ];
+    const tx = {
+      floorMap: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findFirst: jest.fn().mockResolvedValue({ version: 1 }),
+      },
+      floorObject: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        create: jest.fn().mockResolvedValue({ id: 'object-1' }),
+      },
+    };
+    const prisma = {
+      floorMap: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValueOnce(freshMap)
+          .mockResolvedValue({
+            ...freshMap,
+            version: 2,
+            objects: savedObjects,
+          }),
+      },
+      restaurantTable: {
+        count: jest.fn().mockResolvedValue(1),
+      },
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+        Promise.resolve(callback(tx)),
+      ),
+    };
+    const audit = { create: jest.fn().mockResolvedValue(undefined) };
+    const service = new FloorMapsService(prisma as never, audit as never);
+
+    const result = await service.saveLayout(user, 'map-fresh', {
+      expectedVersion: 1,
+      objects: [
+        {
+          tableId: 'table-1',
+          type: 'table',
+          label: 'Mesa 1',
+          x: 80,
+          y: 100,
+          width: 86,
+          height: 86,
+          rotation: 0,
+          zIndex: 10,
+          locked: false,
+          metadata: { shape: 'round' },
+        },
+      ],
+      data: { version: 2, width: 900, height: 620 },
+    });
+
+    const createdData = (
+      tx.floorObject.create.mock.calls[0] as Array<{
+        data: { tableId?: string | null; type: string };
+      }>
+    )[0].data;
+    expect(createdData).toMatchObject({ tableId: 'table-1', type: 'table' });
+    // O contrato que faltava: o resultado devolvido ao interceptor HTTP e
+    // serializavel no receipt idempotente, Decimals e Dates inclusos.
+    expect(() =>
+      encodeIdempotencyCommandReceipt('command-1', 1, result),
+    ).not.toThrow();
   });
 
   it('keeps layout data and version out of the generic metadata update', async () => {

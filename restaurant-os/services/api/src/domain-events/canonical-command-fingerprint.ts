@@ -122,6 +122,33 @@ function serialize(
     throw new TypeError(`Objeto nao JSON em ${display(pointer)}.`);
   }
 
+  // Semantica identica ao JSON de rede: um objeto que declara a propria
+  // projecao JSON (Prisma Decimal, value objects) serializa por ela, exatamente
+  // como JSON.stringify faria com a resposta HTTP. Sem isto, o receipt
+  // idempotente caminhava pelas propriedades internas do Decimal e derrubava
+  // com TypeError toda mutacao cujo RESULTADO contem um campo Decimal —
+  // `PUT /floor-maps/:id/layout` devolvia 500 em TODA gravacao de planta.
+  // O guard de ciclo continua fechado: um toJSON que devolve o proprio objeto
+  // e rejeitado como referencia circular em vez de recursar para sempre.
+  const toJson = (value as { toJSON?: unknown }).toJSON;
+  if (typeof toJson === 'function') {
+    if (active.has(value)) {
+      throw new TypeError(`Referencia circular em ${display(pointer)}.`);
+    }
+    active.add(value);
+    try {
+      return serialize(
+        toJson.call(value),
+        pointer,
+        unorderedPaths,
+        active,
+        arrayElement,
+      );
+    } finally {
+      active.delete(value);
+    }
+  }
+
   if (active.has(value)) {
     throw new TypeError(`Referencia circular em ${display(pointer)}.`);
   }

@@ -147,6 +147,43 @@ describe('canonical command fingerprint', () => {
     );
   });
 
+  it('serializes objects through their own toJSON projection, like JSON.stringify', () => {
+    // Forma minima do Prisma Decimal: instancia de classe com estado interno
+    // enumeravel e uma projecao JSON propria. Antes da correcao, o serializer
+    // caminhava pelas propriedades internas e estourava TypeError no primeiro
+    // valor de funcao — todo resultado de mutacao com campo Decimal virava 500.
+    class DecimalLike {
+      constructor(private readonly text: string) {}
+      toJSON() {
+        return this.text;
+      }
+    }
+
+    expect(
+      canonicalizeCommand({ height: new DecimalLike('86'), width: 94 }),
+    ).toBe(canonicalizeCommand({ height: '86', width: 94 }));
+  });
+
+  it('keeps pure JSON payload text identical with the toJSON support in place', () => {
+    // O texto canonico de comandos JSON puros (todo request HTTP) nao muda:
+    // fingerprints existentes permanecem validos sem bump de versao.
+    expect(canonicalizeCommand({ b: [1, 'x', null], a: { c: true } })).toBe(
+      '{"a":{"c":true},"b":[1,"x",null]}',
+    );
+  });
+
+  it('rejects a toJSON that returns the same object instead of recursing forever', () => {
+    const selfReferential = {
+      toJSON() {
+        return selfReferential;
+      },
+    };
+
+    expect(() => canonicalizeCommand({ value: selfReferential })).toThrow(
+      'Referencia circular',
+    );
+  });
+
   it('accepts enumerable DTO instances produced by the global ValidationPipe', () => {
     class CreateOrderDto {
       note = 'sem cebola';

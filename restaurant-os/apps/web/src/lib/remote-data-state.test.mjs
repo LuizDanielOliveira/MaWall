@@ -84,6 +84,44 @@ test("500, timeout and malformed HTML 502 never become ready-empty", () => {
   }
 });
 
+test("fresh tenant journey: successful null reads settle as ready-empty by DATA, while an empty body stays unavailable", () => {
+  // Regressao das telas Caixa/Conta com conta recem-provisionada. O servidor
+  // agora responde `null` JSON (nunca corpo vazio) para "sem caixa/turno
+  // aberto": todas as queries confirmam sucesso, os dados sao nulos/vazios e a
+  // superficie assenta em ready-empty — pelos dados.
+  const settled = { isSuccess: true, dataUpdatedAt: 1_000 };
+  assert.equal(
+    deriveRemoteDataState({
+      signals: [settled, settled, settled],
+      hasData: true,
+      isEmpty: true,
+      online: true,
+      staleAfterMs: 30_000,
+      now: 2_000,
+    }),
+    "ready-empty",
+  );
+
+  // O fail-closed permanece: um 200 com corpo VAZIO (empty_success_body) e
+  // indistinguivel de truncamento e continua derrubando para unavailable —
+  // nunca pode ser "aliviado" para ready-empty por excecao engolida.
+  assert.equal(
+    deriveRemoteDataState({
+      signals: [
+        settled,
+        {
+          isError: true,
+          error: { kind: "malformed", status: 200, code: "empty_success_body" },
+        },
+      ],
+      hasData: false,
+      isEmpty: true,
+      online: true,
+    }),
+    "unavailable",
+  );
+});
+
 test("403 revocation hides cached data instead of exposing a stale payload", () => {
   assert.equal(
     deriveRemoteDataState({

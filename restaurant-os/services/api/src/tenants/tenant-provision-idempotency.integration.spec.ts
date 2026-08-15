@@ -212,6 +212,66 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
     ).resolves.toBe(1);
   });
 
+  it('conta nova nasce com o kit operacional completo (planta com FloorObject vinculado, estacoes, cargos, trial)', async () => {
+    const service = tenantsService(guardedPrismaA, config);
+    const onboardingRunId = `run-${randomUUID()}`;
+    const input = provisionInput(onboardingRunId);
+
+    const result = await service.provision(input, 'admin@mawall.invalid');
+    tenantIds.add(result.id);
+
+    const branch = await prismaA.branch.findFirstOrThrow({
+      where: { tenantId: result.id },
+      select: { id: true },
+    });
+
+    // Planta: mapa ativo + area + 8 mesas, e — o que faltava ate esta onda —
+    // um FloorObject VINCULADO por mesa mais os fixos (bar/cozinha/entrada).
+    // Sem as linhas, a conta nova dependia da geometria legada de
+    // `FloorMap.data` e nao tinha a forma do gabarito de conta nova.
+    const map = await prismaA.floorMap.findFirstOrThrow({
+      where: { tenantId: result.id, branchId: branch.id, isActive: true },
+      select: { id: true, version: true },
+    });
+    expect(map.version).toBe(1);
+    await expect(
+      prismaA.floorArea.count({ where: { floorMapId: map.id } }),
+    ).resolves.toBe(1);
+    const tables = await prismaA.restaurantTable.findMany({
+      where: { tenantId: result.id, branchId: branch.id },
+      select: { id: true },
+    });
+    expect(tables).toHaveLength(8);
+    const objects = await prismaA.floorObject.findMany({
+      where: { floorMapId: map.id },
+      select: { type: true, tableId: true },
+    });
+    const tableObjects = objects.filter((object) => object.type === 'table');
+    expect(new Set(tableObjects.map((object) => object.tableId))).toEqual(
+      new Set(tables.map((table) => table.id)),
+    );
+    expect(
+      objects
+        .filter((object) => object.type !== 'table')
+        .map((object) => object.type)
+        .sort(),
+    ).toEqual(['bar', 'entrance', 'kitchen']);
+
+    // Restante do kit: estacoes de producao, cargos clonados, dono e trial.
+    await expect(
+      prismaA.kitchenStation.count({ where: { branchId: branch.id } }),
+    ).resolves.toBe(2);
+    await expect(
+      prismaA.role.count({ where: { tenantId: result.id } }),
+    ).resolves.toBeGreaterThan(0);
+    await expect(
+      prismaA.user.count({ where: { tenantId: result.id } }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.tenantSubscription.count({ where: { tenantId: result.id } }),
+    ).resolves.toBe(1);
+  });
+
   it('replay aborta a reemissao se o titular ativa a conta durante a transacao (TOCTOU)', async () => {
     const { service, identity } = tenantsServiceParts(guardedPrismaA, config);
     const onboardingRunId = `run-${randomUUID()}`;

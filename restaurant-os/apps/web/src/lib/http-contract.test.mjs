@@ -95,6 +95,27 @@ for (const [name, response, code] of [
   });
 }
 
+test("leitura legitimamente nula: corpo JSON `null` resolve para null, sem virar malformed", async () => {
+  // Contrato do fio com o servidor (JsonNullResponseInterceptor): "nao ha
+  // caixa/turno aberto" trafega como o literal JSON `null`, nunca como corpo
+  // vazio. O corpo vazio continua malformed (teste acima) porque e
+  // indistinguivel de truncamento de proxy — o null legitimo vira ready-empty
+  // PELOS DADOS nas telas, nao por excecao engolida.
+  const value = await fetchJson(
+    "https://api.invalid/cash-registers/current",
+    {},
+    {
+      timeoutMs: 100,
+      fetcher: async () =>
+        new Response("null", {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    },
+  );
+  assert.equal(value, null);
+});
+
 test("schema runtime versionado recusa 200 estruturalmente incompatível", async () => {
   const error = await failureOf(
     fetchJson(
