@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import {
   ForbiddenException,
   UnauthorizedException,
+  type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { OrderStatus } from '@prisma/client';
+import { OrderStatus, PaymentMethod } from '@prisma/client';
 import {
   createOfflineAllowlist,
   createOfflineQueue,
@@ -21,13 +22,19 @@ import {
 } from '@restaurant-os/offline-sync';
 import type { JwtPayload } from '../auth/auth.types';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { BillPaymentAuthorityGuard } from '../bills/bill-payment-authority.guard';
 import { BillsController } from '../bills/bills.controller';
 import { CashMovementAuthorityGuard } from '../cash-registers/cash-movement-authority.guard';
 import { CashRegistersController } from '../cash-registers/cash-registers.controller';
 import { DeliveryController } from '../delivery/delivery.controller';
 import { PublicOrderInboxController } from '../public-store/public-order-inbox.controller';
 import { defineTenantIntegrationTest } from '../testing/tenant-integration-harness';
-import { createJourneyWorld, type JourneyWorld } from './journey-harness';
+import {
+  createJourneyWorld,
+  type JourneyActor,
+  type JourneyActorKind,
+  type JourneyWorld,
+} from './journey-harness';
 
 jest.setTimeout(240_000);
 
@@ -54,7 +61,9 @@ jest.setTimeout(240_000);
  *    handlers REAIS dos controllers de dinheiro, com usuários reais e cargos
  *    reais do mundo: quem não tem o papel leva 403 limpo ANTES de qualquer
  *    serviço; quem tem, passa. A prova é de RBAC, não de catálogo: o mesmo
- *    caixa que passa no recebimento é recusado no despacho de entrega.
+ *    caixa que passa no recebimento é recusado no despacho de entrega, e o
+ *    garçom que recebe cartão é recusado na cortesia — a MESMA rota, decidida
+ *    pelo método do corpo.
  *
  * As dimensões de UI da matriz (pt-BR/en-US, light/dark) NÃO moram aqui — ver
  * a seção "FORA DO ALCANCE DESTE HARNESS" em journey-harness.ts.
@@ -498,6 +507,19 @@ describe('G2 §9.6 — dimensões da matriz: offline/reconexão, timeout/retry e
 
   // -------------------------------------------------------------------------
   // PERMISSÃO INSUFICIENTE (PermissionGuard de produção + handlers reais)
+  //
+  // A AUTORIDADE DOS ATORES E A DE FABRICA, NAO A DESTE ARQUIVO. Desde
+  // `tenants/factory-roles.ts`, `TenantsService.provision` monta os cargos de
+  // uma conta nova a partir de `SEED_ROLES` (auth/rbac-catalog.ts) em vez de
+  // clonar "o tenant mais antigo que por acaso tem cargos" -- que era o molde
+  // que este harness semeava. O mundo da jornada nasce por esse MESMO caminho,
+  // entao o que cada ator pode aqui e o que o PRODUTO concede ao cargo dele.
+  //
+  // Por isso cada passo declara `autorizados`, e a matriz afirma os DOIS lados:
+  // quem passa passa, quem nao tem a chave leva 403. Cargo de fabrica que ganhe
+  // ou perca chave de dinheiro reprova aqui, nos dois sentidos -- que e mais do
+  // que "o garcom e recusado em tudo" provava, porque o garcom de fabrica
+  // RECEBE pagamento (`bill.payment.register`) de proposito.
   // -------------------------------------------------------------------------
 
   type MoneyStep = {
@@ -505,49 +527,88 @@ describe('G2 §9.6 — dimensões da matriz: offline/reconexão, timeout/retry e
     controller: { prototype: object };
     handler: string;
     /**
-     * Corpo mínimo quando a autoridade do passo depende do que se pede, não
-     * só da rota. A sangria é o caso: `POST /:id/movements` recebe quatro
-     * tipos e a chave sai do `type` (ver `cash-authority.ts`).
+     * Corpo minimo quando a autoridade do passo depende do que se pede, nao so
+     * da rota. A sangria e um caso: `POST /:id/movements` recebe quatro tipos e
+     * a chave sai do `type` (ver `cash-authority.ts`). O pagamento e o outro:
+     * `POST /:id/payments` recebe o metodo no corpo, e `COURTESY` perdoa em vez
+     * de receber (ver `bills/bill-payment-authority.ts`).
      */
     body?: Record<string, unknown>;
+    /**
+     * O segundo guard da rota REAL, quando o `@RequirePermissions` estatico nao
+     * decide sozinho. Declarado por passo em vez de inferido da presenca de
+     * `body`: inferir casaria a sangria com o pagamento e julgaria um pelo
+     * guard do outro.
+     */
+    authority?: new () => CanActivate;
+    /** Cargos de FABRICA que devem PASSAR. Todo o resto leva 403 limpo. */
+    autorizados: readonly JourneyActorKind[];
   };
 
   const MONEY_STEPS: MoneyStep[] = [
     {
-      label: 'registrar pagamento da conta',
+      label: 'registrar pagamento recebido da conta',
       controller: BillsController,
       handler: 'registerPayment',
+      body: { method: PaymentMethod.CASH },
+      authority: BillPaymentAuthorityGuard,
+      // O garcom RECEBE: e a chave que ele precisa ter para fechar a mesa com
+      // cartao na mao, e a separacao da cortesia existe justamente para nao
+      // tira-la dele.
+      autorizados: ['gerente', 'garcom', 'caixa'],
+    },
+    {
+      label: 'conceder cortesia (perdoar a conta)',
+      controller: BillsController,
+      handler: 'registerPayment',
+      body: { method: PaymentMethod.COURTESY },
+      authority: BillPaymentAuthorityGuard,
+      // MESMA rota do passo acima, outra autoridade: `bill.courtesy.apply`. O
+      // garcom sai daqui -- perdoar ate 100% da conta nunca foi recebimento.
+      autorizados: ['gerente', 'caixa'],
     },
     {
       label: 'fechar a conta',
       controller: BillsController,
       handler: 'close',
+      autorizados: ['gerente', 'garcom', 'caixa'],
     },
     {
       label: 'abrir o caixa',
       controller: CashRegistersController,
       handler: 'open',
+      autorizados: ['gerente', 'caixa'],
     },
     {
       label: 'movimentar o caixa (sangria)',
       controller: CashRegistersController,
       handler: 'createMovement',
       body: { type: 'WITHDRAWAL' },
+      authority: CashMovementAuthorityGuard,
+      autorizados: ['gerente', 'caixa'],
     },
     {
       label: 'fechar o caixa',
       controller: CashRegistersController,
       handler: 'close',
+      autorizados: ['gerente', 'caixa'],
     },
     {
+      // `delivery.deliver` e de quem recebe na porta. O Caixa de fabrica NAO a
+      // tem (ver `SEED_ROLES`), e o dono concede na tela de Cargos se a casa
+      // dele opera assim -- por isso ele e recusado aqui, e nao por identidade.
       label: 'baixar a entrega na porta',
       controller: DeliveryController,
       handler: 'deliver',
+      autorizados: ['gerente'],
     },
     {
+      // Aceitar do link publico assume compromisso comercial: sai de
+      // `order.create`, que o Caixa de fabrica tambem nao tem.
       label: 'aceitar pedido do link público',
       controller: PublicOrderInboxController,
       handler: 'accept',
+      autorizados: ['gerente', 'garcom'],
     },
   ];
 
@@ -574,39 +635,87 @@ describe('G2 §9.6 — dimensões da matriz: offline/reconexão, timeout/retry e
   }
 
   /**
-   * A cadeia REAL do passo: `PermissionGuard` e, quando o handler declara,
-   * o `CashMovementAuthorityGuard`. Sem o segundo, a sangria seria julgada só
-   * pela chave de leitura da rota — que é o defeito que a separação de função
-   * fechou (P0-06, item 10).
+   * A cadeia REAL do passo: `PermissionGuard` e, quando a rota declara um, o
+   * guard que le a autoridade do CORPO. Sem o segundo, a sangria seria julgada
+   * so pela chave de leitura da rota (defeito que a segregacao de funcao no
+   * caixa fechou) e a cortesia seria julgada pela chave de RECEBER dinheiro
+   * (defeito que a separacao da cortesia fechou). Sao a mesma forma de
+   * problema, e por isso a mesma costura.
    */
   async function runGuards(step: MoneyStep, payload: JwtPayload) {
     const context = httpContext(step, payload);
     const allowed = await permissionGuard().canActivate(context);
     if (allowed !== true) return allowed;
-    if (!step.body) return allowed;
-    return new CashMovementAuthorityGuard().canActivate(context);
+    if (!step.authority) return allowed;
+    return new step.authority().canActivate(context);
+  }
+
+  /**
+   * Veredito legivel de CADA passo para um ator — a matriz inteira em UMA
+   * comparacao, para o diff dizer qual passo mudou de lado em vez de morrer no
+   * primeiro.
+   */
+  async function moneyVerdicts(actor: JourneyActor) {
+    const verdicts: Record<string, string> = {};
+    for (const step of MONEY_STEPS) {
+      const outcome = await runGuards(step, actor.payload).then(
+        (result: unknown) => result,
+        (error: unknown) => error,
+      );
+      verdicts[step.label] =
+        outcome === true
+          ? 'passa'
+          : outcome instanceof ForbiddenException &&
+              outcome.message === 'Permissão insuficiente'
+            ? '403'
+            : `inesperado: ${String(outcome)}`;
+    }
+    return verdicts;
+  }
+
+  /** O que a matriz EXIGE de um cargo, lido de `autorizados`. */
+  function expectedVerdicts(kind: JourneyActorKind) {
+    return Object.fromEntries(
+      MONEY_STEPS.map((step) => [
+        step.label,
+        step.autorizados.includes(kind) ? 'passa' : '403',
+      ]),
+    );
   }
 
   ti(
-    'PERMISSÃO: garçom e cozinha levam 403 limpo em CADA passo de dinheiro — antes de qualquer serviço',
+    'PERMISSÃO: a cozinha leva 403 em CADA passo de dinheiro e o garçom em cada passo fora do cargo — antes de qualquer serviço',
     async () => {
-      for (const actor of [world.actors.garcom, world.actors.cozinha]) {
-        for (const step of MONEY_STEPS) {
-          const failure = await runGuards(step, actor.payload).then(
-            () => null,
-            (error: unknown) => error,
-          );
-          if (!(failure instanceof ForbiddenException)) {
-            throw new Error(
-              `${actor.kind} deveria ser recusado em "${step.label}" e não foi`,
-            );
-          }
-          expect(failure.message).toBe('Permissão insuficiente');
-        }
-      }
+      // A COZINHA e o ator sem NENHUMA chave de dinheiro: ela nao aparece em
+      // `autorizados` de passo nenhum. A afirmacao e sobre a TABELA, entao ela
+      // reprova mesmo que alguem por engano conceda um passo a ela aqui.
+      expect(new Set(Object.values(expectedVerdicts('cozinha')))).toEqual(
+        new Set(['403']),
+      );
+      expect(await moneyVerdicts(world.actors.cozinha)).toEqual(
+        expectedVerdicts('cozinha'),
+      );
+
+      // O GARCOM de fabrica nao e "o ator sem papel": ele recebe pagamento,
+      // fecha a conta e aceita pedido do link. O que ele NAO faz e mexer na
+      // gaveta, baixar entrega na porta e perdoar a conta — e a lista fica
+      // escrita aqui para que ampliar o cargo dele em silencio reprove.
+      expect(
+        MONEY_STEPS.filter((step) => step.autorizados.includes('garcom')).map(
+          (step) => step.label,
+        ),
+      ).toEqual([
+        'registrar pagamento recebido da conta',
+        'fechar a conta',
+        'aceitar pedido do link público',
+      ]);
+      expect(await moneyVerdicts(world.actors.garcom)).toEqual(
+        expectedVerdicts('garcom'),
+      );
 
       // Recusa LIMPA: o guard barra antes do serviço, então o mundo financeiro
-      // continua exatamente como estava — sem pagamento e sem caixa.
+      // continua exatamente como estava — sem pagamento e sem caixa. Vale
+      // tambem para os passos que PASSARAM: guard que autoriza nao executa.
       expect({
         pagamentos: await world.services.prisma.externalPaymentRecord.count({
           where: { tenantId: world.tenantId },
@@ -619,14 +728,68 @@ describe('G2 §9.6 — dimensões da matriz: offline/reconexão, timeout/retry e
   );
 
   ti(
-    'PERMISSÃO: o caixa PASSA nos passos de dinheiro e é recusado no despacho — a régua é o papel, não o ator',
+    'PERMISSÃO: o garçom RECEBE dinheiro mas NÃO PERDOA a conta — mesma rota, autoridade separada',
+    async () => {
+      const [receber, perdoar] = MONEY_STEPS;
+      // A rota e literalmente a MESMA: so o `method` do corpo muda. Se um dia
+      // a cortesia ganhar rota propria, esta linha avisa antes do resto.
+      expect(perdoar.controller).toBe(receber.controller);
+      expect(perdoar.handler).toBe(receber.handler);
+
+      await expect(
+        runGuards(receber, world.actors.garcom.payload),
+      ).resolves.toBe(true);
+      const negado = await runGuards(perdoar, world.actors.garcom.payload).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(negado).toBeInstanceOf(ForbiddenException);
+      expect((negado as ForbiddenException).message).toBe(
+        'Permissão insuficiente',
+      );
+
+      // E a prova de que a separacao NAO mora no decorator: o
+      // `PermissionGuard` sozinho deixa o garcom passar, porque a chave
+      // estatica da rota continua sendo `bill.payment.register` — a que ele
+      // precisa ter para receber cartao. Quem recusa e o guard que le o
+      // metodo do corpo.
+      await expect(
+        permissionGuard().canActivate(
+          httpContext(perdoar, world.actors.garcom.payload),
+        ),
+      ).resolves.toBe(true);
+
+      // A separacao tirou poder de UM cargo, nao da operacao: quem perdoava
+      // ontem continua perdoando.
+      for (const actor of [world.actors.caixa, world.actors.gerente]) {
+        await expect(runGuards(receber, actor.payload)).resolves.toBe(true);
+        await expect(runGuards(perdoar, actor.payload)).resolves.toBe(true);
+      }
+
+      // E quem nao tem nem a chave de receber nao ganha a de perdoar por tabela.
+      await expect(
+        runGuards(receber, world.actors.cozinha.payload),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(
+        runGuards(perdoar, world.actors.cozinha.payload),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    },
+  );
+
+  ti(
+    'PERMISSÃO: o caixa PASSA nos passos do cargo dele e é recusado nos outros — a régua é o papel, não o ator',
     async () => {
       const guard = permissionGuard();
-      for (const step of MONEY_STEPS) {
-        await expect(runGuards(step, world.actors.caixa.payload)).resolves.toBe(
-          true,
-        );
-      }
+      expect(await moneyVerdicts(world.actors.caixa)).toEqual(
+        expectedVerdicts('caixa'),
+      );
+      // O caixa PASSA em dinheiro de verdade — a matriz acima nao pode virar
+      // "recusado em tudo" sem ninguem notar.
+      expect(
+        Object.values(expectedVerdicts('caixa')).filter(
+          (verdict) => verdict === 'passa',
+        ),
+      ).toHaveLength(6);
 
       // O MESMO caixa não despacha entrega (delivery.dispatch é do gerente):
       // a recusa é por permissão, não por identidade.
@@ -634,6 +797,7 @@ describe('G2 §9.6 — dimensões da matriz: offline/reconexão, timeout/retry e
         label: 'despachar entrega',
         controller: DeliveryController,
         handler: 'dispatch',
+        autorizados: ['gerente'],
       };
       await expect(
         guard.canActivate(

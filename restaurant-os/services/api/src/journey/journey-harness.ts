@@ -554,6 +554,22 @@ const PERMISSION_KEYS = [
   'delivery.return',
 ] as const;
 
+/**
+ * O MOLDE DA CONTA-MODELO — QUE NAO DECIDE MAIS A AUTORIDADE DO MUNDO.
+ *
+ * Ate `tenants/factory-roles.ts` existir, `TenantsService.provision` clonava os
+ * cargos do tenant MAIS ANTIGO que tivesse qualquer cargo, e era este molde que
+ * o mundo da jornada herdava. Hoje a fabrica e `SEED_ROLES`
+ * (`auth/rbac-catalog.ts`): o gerente, o garcom, o caixa e a cozinha do mundo
+ * nascem com o poder que o PRODUTO da a cada cargo, e as listas abaixo nao
+ * mudam nada disso.
+ *
+ * Elas continuam aqui de proposito: a conta-modelo backdatada e o que prova que
+ * o provisionamento NAO le mais o vizinho — ela existe, e mais antiga, tem
+ * cargos com outro conjunto de chaves, e mesmo assim a conta nova sai igual a
+ * `SEED_ROLES`. Quem for afirmar autoridade de ator (ver a matriz de permissao
+ * em `journey-matrix.integration.spec.ts`) le `SEED_ROLES`, nunca isto.
+ */
 const TEMPLATE_ROLES: Array<{
   key: string;
   name: string;
@@ -566,8 +582,10 @@ const TEMPLATE_ROLES: Array<{
     permissions: PERMISSION_KEYS.filter((key) => key !== 'user.manage'),
   },
   {
-    // Deliberadamente SEM chave de dinheiro: o garçom é o ator "sem papel"
-    // da prova de permissão insuficiente nos passos financeiros.
+    // Sem chave de dinheiro DE PROPOSITO, e diferente do garcom de fabrica (que
+    // tem `bill.payment.register`): a diferenca e o que denuncia um clone do
+    // vizinho se ele voltar. Nao confunda com a autoridade do ator `garcom` do
+    // mundo — essa vem de `SEED_ROLES`.
     key: 'waiter',
     name: 'Garçom',
     permissions: [
@@ -594,10 +612,9 @@ const TEMPLATE_ROLES: Array<{
       'cash.manage',
       'cash_register.view',
       'cash_register.manage',
-      // Postura de FÁBRICA do Caixa (a mesma de `rbac-catalog.ts`): confere,
-      // fecha e sangra; NÃO ajusta o saldo esperado. O mundo da jornada é uma
-      // conta nova — semear aqui o Caixa permissivo dos tenants antigos faria a
-      // jornada provar um cargo que o produto não cria mais.
+      // Confere, fecha e sangra; NAO ajusta o saldo esperado — a mesma postura
+      // de `rbac-catalog.ts`, ainda que o conjunto inteiro nao seja igual ao do
+      // Caixa de fabrica (este molde e uma conta-modelo, nao a fabrica).
       'cash_register.withdraw',
       'order.create',
       'delivery.view',
