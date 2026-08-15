@@ -100,6 +100,28 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "materializa o FloorObject que faltava nas plantas ATIVAS sem nenhuma linha, so a partir da geometria legada do proprio mapa e de mesa REAL da filial; idempotente pelo guard NOT EXISTS e executado verbatim por default-floor-objects-backfill.integration.spec.ts",
   },
+  // PERMISSOES DE DOCUMENTO (document.*). As 9 chaves nasciam de um script
+  // manual e nunca de migracao: conta cujo cargo owner foi clonado antes de
+  // alguem rodar o script fica sem elas, o dono leva 403 ao imprimir, e como
+  // owner e cargo protegido a tela recusa devolver a chave. Sem isto, a tela
+  // honesta (que passou a LER o dado em vez de desenhar tudo marcado) exibiria
+  // corretamente um buraco que o produto se recusa a fechar.
+  {
+    path: "services/api/prisma/migrations/20260815130000_document_permissions_backfill/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "9bc9c3f6bb03c0ec876d394ba4f85711a84ab471a154604e3ea086cf58d51f49",
+    rationale:
+      "insere as 9 chaves document.* no catalogo GLOBAL de Permission com ids deterministicos, idempotente por ON CONFLICT (key) DO UPDATE apenas de rotulo/modulo",
+  },
+  {
+    path: "services/api/prisma/migrations/20260815130000_document_permissions_backfill/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "8183592f24b2ec8ca7ea433dc74e82f5354165fdf2e19d17f8a2c7128ad90fad",
+    rationale:
+      "vincula as chaves de documento SOMENTE aos cargos owner e admin (os que a tela nao deixa corrigir), alcancando tambem a conta-modelo para consertar clones futuros; cargos operacionais ficam de fora de proposito e idempotente por ON CONFLICT DO NOTHING",
+  },
   // AUTORIDADE DE CORTESIA (bill.courtesy.apply). Perdoar ate 100% da conta
   // morava dentro de "bill.payment.register", a chave que o garcom precisa ter
   // para receber cartao. As tres escritas abaixo separam as duas autoridades
