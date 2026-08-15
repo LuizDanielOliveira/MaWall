@@ -11,11 +11,11 @@ import {
  * familia migrada reduz legacy e atualiza este checkpoint na mesma revisao.
  */
 const EXPECTED_UNSAFE_INVENTORY = {
-  total: 234,
-  required: 186,
+  total: 235,
+  required: 187,
   explicitSkip: 48,
   legacy: 0,
-  sha256: 'a92c616538251279dc9efaa96a43f05cbd0114df91d310869958866e647dfb49',
+  sha256: '1c13633254cf43b9c8d768ba0446e90ce554675975693921ac77d41933a43ff1',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

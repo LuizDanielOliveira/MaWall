@@ -133,13 +133,14 @@ export class BillsController {
       request: { billId: id, ...dto },
       resourceType: 'Bill',
       resourceId: id,
-      handler: ({ id: commandId }) =>
+      handler: ({ id: commandId, journalScope }) =>
         this.billsService.registerPaymentWithinCommand(
           user,
           id,
           dto,
           commandId,
           idempotencyKey,
+          journalScope,
         ),
     });
   }

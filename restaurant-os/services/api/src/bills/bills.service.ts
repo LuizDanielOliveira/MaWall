@@ -60,6 +60,33 @@ const PERMANENT_PAYMENT_IDEMPOTENCY_EXPIRY = new Date(
   '9999-12-31T23:59:59.999Z',
 );
 
+/**
+ * Escopo do journal escrito pelo caminho LEGADO (`IdempotencyService.run`), que
+ * nao particiona por filial. O caminho HTTP real usa o kernel transacional e
+ * recebe o escopo verdadeiro pelo contexto do comando — nunca por esta
+ * constante.
+ */
+const LEGACY_PAYMENT_COMMAND_SCOPE = 'bill.register-payment';
+
+/**
+ * Identidade da linha de journal que o registro de pagamento esta executando.
+ *
+ * `scope` e o nome REAL gravado (o kernel particiona por filial) e `finalizedBy`
+ * diz QUEM conclui a linha. Os dois vinham hardcoded aqui e os dois estavam
+ * errados no caminho HTTP: o escopo derrubava o comando antes do efeito com 409
+ * `IDEMPOTENCY_COMMAND_NOT_EXECUTABLE`, e a conclusao pelo dominio roubaria a
+ * cerca do kernel (`IDEMPOTENCY_FENCE_LOST`) depois do efeito.
+ */
+type PaymentCommandJournal = {
+  scope: string;
+  finalizedBy: 'DOMAIN' | 'KERNEL';
+};
+
+const LEGACY_PAYMENT_COMMAND_JOURNAL: PaymentCommandJournal = {
+  scope: LEGACY_PAYMENT_COMMAND_SCOPE,
+  finalizedBy: 'DOMAIN',
+};
+
 type BillSplitPlan = {
   name: string;
   totalCents: number;
@@ -1147,7 +1174,7 @@ export class BillsService {
       return this.idempotencyService.run({
         tenantId: user.tenantId,
         branchId,
-        scope: 'bill.register-payment',
+        scope: LEGACY_PAYMENT_COMMAND_SCOPE,
         key,
         request: {
           billId,
@@ -1161,7 +1188,15 @@ export class BillsService {
         recoverResult: ({ id }) =>
           this.recoverRegisteredPayment(user, billId, branchId, id),
         handler: ({ id }) =>
-          this.registerPaymentInternal(user, billId, dto, branchId, id, key),
+          this.registerPaymentInternal(
+            user,
+            billId,
+            dto,
+            branchId,
+            id,
+            key,
+            LEGACY_PAYMENT_COMMAND_JOURNAL,
+          ),
       });
     }
 
@@ -1174,6 +1209,16 @@ export class BillsService {
    * Entrada usada pelo kernel IDEM-02. O `commandId` já é a linha versionada do
    * journal criada e bloqueada na transação ambiente; o pagamento mantém seu
    * FK histórico para que conciliação e investigação apontem ao mesmo comando.
+   *
+   * `commandScope` vem do CONTEXTO do kernel (`journalScope`), nunca de uma
+   * constante local. O kernel particiona o escopo por filial e a copia literal
+   * que existia aqui envelheceu: entre a migracao para o kernel e 15/08/2026,
+   * a releitura procurava `bill.register-payment` enquanto a linha gravada era
+   * `branch:<filial>:bill.payment.register`, e TODO pagamento morria em 409
+   * `IDEMPOTENCY_COMMAND_NOT_EXECUTABLE` antes de tocar em dinheiro.
+   *
+   * Quem conclui a linha aqui e o KERNEL, na mesma transacao e com a cerca do
+   * `leaseOwner`. O dominio nao pode escrever COMPLETED por fora dessa cerca.
    */
   async registerPaymentWithinCommand(
     user: JwtPayload,
@@ -1181,6 +1226,7 @@ export class BillsService {
     dto: RegisterPaymentDto,
     commandId: string,
     idempotencyKey: unknown,
+    commandScope: string,
   ) {
     const branchId = this.getBranchId(user);
     const key = requireIdempotencyKey(idempotencyKey);
@@ -1191,6 +1237,7 @@ export class BillsService {
       branchId,
       commandId,
       key,
+      { scope: commandScope, finalizedBy: 'KERNEL' },
     );
   }
 
@@ -1226,6 +1273,7 @@ export class BillsService {
     branchId: string,
     idempotencyKeyId: string,
     requestIdempotencyKey: string,
+    commandJournal: PaymentCommandJournal,
   ) {
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
 
@@ -1272,7 +1320,7 @@ export class BillsService {
           WHERE "id" = ${idempotencyKeyId}
             AND "tenantId" = ${user.tenantId}
             AND "branchId" = ${branchId}
-            AND "scope" = 'bill.register-payment'
+            AND "scope" = ${commandJournal.scope}
             AND "status" = 'IN_PROGRESS'
           FOR UPDATE`,
       );
@@ -1358,9 +1406,14 @@ export class BillsService {
         activePixCharge &&
         requestIdempotencyKey !== `payment-charge:${activePixCharge.id}`
       ) {
-        throw new ConflictException(
-          'Existe uma cobranca Pix ativa para este saldo. Concilie-a antes de registrar outro pagamento.',
-        );
+        // Com `code`, a tela do garcom explica a saida (conciliar ou cancelar a
+        // cobranca) em vez de repetir a frase do servidor. Reconhecer a FRASE
+        // quebraria na primeira traducao.
+        throw new ConflictException({
+          code: 'PIX_CHARGE_ACTIVE',
+          message:
+            'Existe uma cobranca Pix ativa para este saldo. Concilie-a antes de registrar outro pagamento.',
+        });
       }
 
       const openCashRegister = await lockOpenCashRegisterForPayment(
@@ -1661,27 +1714,34 @@ export class BillsService {
         ),
       });
 
-      const finalized = await tx.idempotencyKey.updateMany({
-        where: {
-          id: idempotencyKeyId,
-          tenantId: user.tenantId,
-          branchId,
-          scope: 'bill.register-payment',
-          status: IdempotencyKeyStatus.IN_PROGRESS,
-        },
-        data: {
-          status: IdempotencyKeyStatus.COMPLETED,
-          response: this.toJson({ billId: bill.id }),
-          resourceType: 'Bill',
-          resourceId: bill.id,
-        },
-      });
-      if (finalized.count !== 1) {
-        throw new ConflictException({
-          code: 'IDEMPOTENCY_COMMAND_FINALIZATION_RACE',
-          message:
-            'O comando mudou durante o pagamento; a transacao foi revertida com seguranca.',
+      // Sob o kernel transacional, quem conclui a linha e o proprio kernel,
+      // nesta mesma transacao e sob a cerca do `leaseOwner`. Concluir aqui
+      // roubaria essa cerca (`IDEMPOTENCY_FENCE_LOST`) e gravaria uma resposta
+      // fora do formato de recibo, quebrando todo replay futuro. No caminho
+      // legado nao existe cerca: a conclusao TEM de ser atomica com o efeito.
+      if (commandJournal.finalizedBy === 'DOMAIN') {
+        const finalized = await tx.idempotencyKey.updateMany({
+          where: {
+            id: idempotencyKeyId,
+            tenantId: user.tenantId,
+            branchId,
+            scope: commandJournal.scope,
+            status: IdempotencyKeyStatus.IN_PROGRESS,
+          },
+          data: {
+            status: IdempotencyKeyStatus.COMPLETED,
+            response: this.toJson({ billId: bill.id }),
+            resourceType: 'Bill',
+            resourceId: bill.id,
+          },
         });
+        if (finalized.count !== 1) {
+          throw new ConflictException({
+            code: 'IDEMPOTENCY_COMMAND_FINALIZATION_RACE',
+            message:
+              'O comando mudou durante o pagamento; a transacao foi revertida com seguranca.',
+          });
+        }
       }
 
       return recalculatedAfter;

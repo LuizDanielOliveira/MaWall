@@ -455,6 +455,8 @@ const enUSWaiter: WaiterResource = {
         splitCreateItems: "Split by item",
         applied: "Amount applied to the bill",
         changeToCustomer: "Change for the customer",
+        changeDisabled:
+          "This branch does not allow change: collect the exact amount.",
         cashAuditNote: "Received {{received}} · change {{change}}",
         quickExact: "Exact",
         quickNext10: "Next {{amount}}",
@@ -489,11 +491,37 @@ const enUSWaiter: WaiterResource = {
         partialPayment: "Partial payment",
         confirmationPending:
           "The payment was recorded; the supplemental confirmation will retry automatically.",
+        paymentErrors: {
+          cashRegisterRequired:
+            "No cash register is open at this branch. Open it (or ask someone with permission) and record the payment right after — nothing was charged.",
+          pixChargeActive:
+            "There is an open Pix charge for this amount. Confirm or cancel it in Cash before collecting another way — nothing was charged.",
+          deliveryCancelled:
+            "The delivery for this bill was cancelled, so it no longer accepts payment. Check the order with your manager before collecting.",
+          commandPending:
+            "This payment is still being processed. Wait a few seconds and tap Record again with the same amount — it will not be charged twice.",
+          commandUnknown:
+            "The outcome of this payment could not be confirmed. Check the bill's payments: if the amount is already there, move on; if not, record it again.",
+          commandReconciled:
+            "This payment was closed manually by management and will not be replayed. Check the bill and record again only if the amount is still missing.",
+          commandFingerprintMismatch:
+            "This attempt changed something about the payment. Review amount, method and note, then tap Record again.",
+          commandEffectConflict:
+            "This payment is linked to another bill. Do not retry: ask your manager to check it first.",
+          commandAmbiguousLimit:
+            "Too many payments on this account are awaiting reconciliation. Management must clear them in Cash before new payments.",
+          activeBranchRequired:
+            "Your session has no active branch. Sign out and back in choosing the branch before collecting.",
+          kernelUnavailable:
+            "Payment recording is unavailable right now. Nothing was charged — try again shortly.",
+        },
         errors: {
           noBill: "Bill not found.",
           noAmount: "Enter an amount to collect.",
           overCash:
             "An amount above the remaining balance is only allowed in cash for change calculation.",
+          overpaymentDisabled:
+            "This branch does not allow change. Collect exactly {{amount}}.",
           notRequested: "Request the bill before recording a payment.",
           split: "Could not split the bill.",
           splitLocked: "The bill cannot be split again after a payment.",

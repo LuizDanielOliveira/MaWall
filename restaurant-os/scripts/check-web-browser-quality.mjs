@@ -2849,11 +2849,15 @@ function authenticatedQualityFixtureScript() {
       const waiterRoute = globalThis.location.pathname.startsWith("/waiter/");
       const activeFixtures = waiterRoute ? waiterFixtures : fixtures;
       fixtures["/api/auth/me"].isSuperAdmin = globalThis.location.pathname.startsWith("/platform");
-      if (waiterRoute) {
-        try {
-          sessionStorage.setItem("ros-waiter-table-filter", "all");
-        } catch {}
-      }
+      // NAO semeie \`ros-waiter-table-filter\` aqui. A chave existiu enquanto a
+      // sonda de /waiter/tables lia esse nome LITERAL; a tela passou a escopar a
+      // chave por tenant/filial/usuario e a sonda passou a varrer o PREFIXO
+      // (browserInteractionAudit). A semente virou entao um chamariz: duas
+      // chaves casam com o prefixo, a ordem de \`sessionStorage.key(i)\` nao e
+      // especificada, e o valor semeado e justamente "all" — o valor que uma das
+      // assercoes procura. Ler a semente e afirmar sobre uma escolha que o app
+      // nunca fez. Sem ela, a varredura encontra exatamente a chave que a tela
+      // mantem.
       const waiterAudit = {
         scenarioCount: waiterFixtures["/api/tables"].length,
         requests: [],
@@ -4222,12 +4226,35 @@ async function browserInteractionAudit(pathname) {
     result.viewportGate = true;
     return result;
   }
+  // ESPERA DOIS QUADROS, MAS NAO REFEM DELES.
+  //
+  // Interacao que mexe em layout so pode ser medida depois do segundo quadro —
+  // por isso a espera continua ancorada em `requestAnimationFrame`. O que muda
+  // aqui e a escotilha: quando o Chromium PARA de produzir quadros (a aba
+  // auditada perde a visibilidade por um instante, a janela e considerada
+  // ocluida, uma pausa longa de GC), o rAF simplesmente nao chega e esta
+  // promessa nunca resolvia. Sem escotilha isso tem dois efeitos, os dois
+  // ruins: a auditoria inteira PENDURA se os quadros nao voltarem, e a janela
+  // de um `waitFor` e consumida por UMA unica espera (ver o comentario do
+  // `waitFor` logo abaixo, com a medicao).
+  //
+  // O temporizador so decide quando o quadro nao vem, entao o caminho saudavel
+  // segue identico ao de antes: quem resolve e o rAF.
   const settle = () =>
-    new Promise((resolvePromise) =>
+    new Promise((resolvePromise) => {
+      let escape = 0;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(escape);
+        resolvePromise();
+      };
       requestAnimationFrame(() =>
-        requestAnimationFrame(() => setTimeout(resolvePromise, 40)),
-      ),
-    );
+        requestAnimationFrame(() => setTimeout(finish, 40)),
+      );
+      escape = window.setTimeout(finish, 1_000);
+    });
 
   const rect = (element) => {
     if (!(element instanceof Element)) return null;
@@ -4258,16 +4285,36 @@ async function browserInteractionAudit(pathname) {
     // The fixture deliberately freezes Date for deterministic UI output.
     // performance.now() remains monotonic, so failed interaction probes still
     // honor their timeout instead of looping forever.
+    //
+    // O VEREDITO E DADO DEPOIS DA ESPERA, NUNCA ANTES DELA.
+    //
+    // A forma antiga (`while (agora < prazo) { avalia; espera }`) jogava fora a
+    // ultima espera que ela mesma pagou: se uma pausa na producao de quadros
+    // fizesse UM `settle` durar mais que a janela inteira, a condicao era
+    // avaliada uma unica vez — logo depois do `click()`, quando o React ja
+    // aplicou o DOM do evento discreto mas o efeito PASSIVO (o que grava o
+    // sessionStorage) ainda nao rodou. O gate entao reprovava o app por uma
+    // gravacao que aconteceu 3ms depois de ele desistir de olhar.
+    //
+    // Isto nao e hipotese: com uma pausa de 700ms nos quadros na janela do
+    // clique "todas", este arquivo reproduz exatamente o relatorio de campo —
+    // `rows: 1`, `allFilterSelected: false`, e no MESMO relatorio
+    // `attentionFilterSelected: true` com `filteredRows: 7`, ou seja, a lista
+    // que "nao respondia" respondia a todos os outros cliques.
+    //
+    // O que se exige nao mudou nem um caractere: a condicao e a mesma, o prazo
+    // e o mesmo. O que muda e que o prazo passa a decidir quando PARAR de
+    // esperar, e nao se a ultima observacao conta.
     const deadline = performance.now() + timeoutMs;
-    while (performance.now() < deadline) {
+    for (;;) {
       const value = resolveValue();
       if (value) return value;
+      if (performance.now() >= deadline) return null;
       await settle();
       await new Promise((resolvePromise) =>
         window.setTimeout(resolvePromise, 35),
       );
     }
-    return null;
   };
   const isVisible = (element) => {
     if (!(element instanceof HTMLElement)) return false;

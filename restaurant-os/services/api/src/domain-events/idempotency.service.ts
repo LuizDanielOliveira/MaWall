@@ -61,6 +61,14 @@ export type TransactionalIdempotencyCommandContext = {
   attempt: number;
   leaseOwner: string;
   tx: Prisma.TransactionClient;
+  /**
+   * Escopo REAL da linha de journal que este comando esta segurando. O kernel
+   * particiona o escopo declarado por filial (`branch:<id>:<scope>`), portanto
+   * um handler que precise reler a propria linha NAO pode reescrever esse nome
+   * a mao: quem sabe o escopo gravado e quem gravou. Em 15/08/2026 essa copia
+   * literal no dominio ficou defasada e derrubou 100% dos pagamentos com 409.
+   */
+  journalScope: string;
 };
 
 export type TransactionalIdempotencyRunOptions<TResult> =
@@ -477,6 +485,7 @@ export class IdempotencyService {
                   attempt: attemptNumber,
                   leaseOwner,
                   tx,
+                  journalScope,
                 }),
               afterCommit,
             );

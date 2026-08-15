@@ -28,6 +28,15 @@ function canonicalIntent(intent) {
   // Preserva o hash v1 de pagamentos integrais ja persistidos. A parte entra
   // somente quando existe, evitando colisao entre dois splits do mesmo valor.
   if (intent.billSplitId) identity.push(intent.billSplitId);
+  // "Guardar na carteira porque o caixa esta fechado" e OUTRO comando, nao o
+  // mesmo com um detalhe a mais: o servidor calcula a impressao digital sobre
+  // o corpo INTEIRO. Sem isto, a tentativa sem motivo falhava com
+  // CASH_REGISTER_REQUIRED e a retentativa com o motivo reusava a chave da
+  // primeira, sendo recusada com 409 IDEMPOTENCY_FINGERPRINT_MISMATCH — a
+  // saida de emergencia do caixa fechado ficava fechada tambem.
+  if (intent.walletReason?.trim()) {
+    identity.push(`wallet:${intent.walletReason.trim()}`);
+  }
   return JSON.stringify(identity);
 }
 

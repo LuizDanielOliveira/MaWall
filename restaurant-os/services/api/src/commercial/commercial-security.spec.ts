@@ -15,6 +15,9 @@ describe('Onda 3 privileged boundaries', () => {
   it.each([
     'assignSubscription',
     'updateSubscription',
+    // Reativar devolve acesso a uma conta bloqueada: mesma classe de
+    // autoridade das demais mutacoes comerciais, mesmo step-up.
+    'reactivateSubscription',
     'grantOverride',
     'revokeOverride',
   ])('requires step-up for CommercialPlatformController.%s', (method) => {

@@ -28,6 +28,9 @@ jest.setTimeout(60_000);
  *  (E) POSTURA DE FABRICA — o clone dos cargos aplica a segregacao de funcao no
  *      caixa: a conta nova nasce com o Caixa SEM `cash_register.adjust` mesmo
  *      que a conta-modelo (mundo pre-separacao) tenha a chave.
+ *  (F) INTERRUPCAO — falha no meio da transacao nao deixa conta meio-criada, e
+ *      um POST que commitou depois de o cliente desistir continua enderecavel:
+ *      o 409 da repeticao devolve a chave do run que criou a conta.
  */
 
 /**
@@ -46,6 +49,7 @@ const EXPECTED_JOURNAL_STEPS = [
   'tenant.created',
   'trial.provisioned',
   'branch.created',
+  'branch_settings.created',
   'floor_map.seeded',
   'roles.cloned',
   'owner.created',
@@ -210,6 +214,11 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
     await expect(
       prismaA.tenantSubscription.count({ where: { tenantId: original.id } }),
     ).resolves.toBe(1);
+    // Inclusive a linha operacional da filial: o `upsert` do provisionamento e
+    // idempotente, e reprovisionar nao pode gerar uma segunda.
+    await expect(
+      prismaA.branchSettings.count({ where: { tenantId: original.id } }),
+    ).resolves.toBe(1);
   });
 
   it('conta nova nasce com o kit operacional completo (planta com FloorObject vinculado, estacoes, cargos, trial)', async () => {
@@ -222,7 +231,23 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
 
     const branch = await prismaA.branch.findFirstOrThrow({
       where: { tenantId: result.id },
-      select: { id: true },
+      select: { id: true, timezone: true, currency: true, locale: true },
+    });
+
+    // Configuracoes operacionais da filial: a conta NASCE com a linha, com a
+    // mesma receita de `ensureBranchSettings` (regionalizacao lida da filial).
+    // Sem ela os verificadores de onboarding cobravam da conta nova um
+    // pre-requisito que o proprio provisionamento nunca criava.
+    const settings = await prismaA.branchSettings.findUniqueOrThrow({
+      where: {
+        tenantId_branchId: { tenantId: result.id, branchId: branch.id },
+      },
+      select: { timezone: true, currency: true, locale: true },
+    });
+    expect(settings).toEqual({
+      timezone: branch.timezone,
+      currency: branch.currency,
+      locale: branch.locale,
     });
 
     // Planta: mapa ativo + area + 8 mesas, e — o que faltava ate esta onda —
@@ -269,6 +294,141 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
     ).resolves.toBe(1);
     await expect(
       prismaA.tenantSubscription.count({ where: { tenantId: result.id } }),
+    ).resolves.toBe(1);
+  });
+
+  /**
+   * (F1) A metade "ou o rollback e integral" do invariante de interrupcao.
+   *
+   * A falha e injetada no ULTIMO instante util da transacao — depois de tenant,
+   * trial, filial, configuracoes da filial, planta, cargos e dono ja escritos.
+   * E o pior momento possivel para a conexao cair, e e exatamente o momento em
+   * que uma conta meio-criada seria mais convincente.
+   */
+  it('interrupcao no meio da transacao nao deixa conta meio-criada, e a mesma chave retoma do zero', async () => {
+    const { service, identity } = tenantsServiceParts(guardedPrismaA, config);
+    const onboardingRunId = `run-${randomUUID()}`;
+    const input = provisionInput(onboardingRunId);
+
+    jest.spyOn(identity, 'issueWithin').mockImplementationOnce(() => {
+      throw new Error('conexao caiu ao emitir o convite');
+    });
+    await expect(
+      service.provision(input, 'admin@mawall.invalid'),
+    ).rejects.toThrow('conexao caiu ao emitir o convite');
+
+    // Nada meio-criado: nem conta, nem dono, nem filial, nem configuracoes da
+    // filial, nem registro do run.
+    await expect(
+      prismaA.tenant.count({ where: { name: input.name } }),
+    ).resolves.toBe(0);
+    await expect(
+      prismaA.user.count({ where: { email: input.ownerEmail } }),
+    ).resolves.toBe(0);
+    await expect(
+      prismaA.branch.count({ where: { tenant: { name: input.name } } }),
+    ).resolves.toBe(0);
+    await expect(
+      prismaA.branchSettings.count({
+        where: { branch: { tenant: { name: input.name } } },
+      }),
+    ).resolves.toBe(0);
+    await expect(
+      prismaA.provisionAttempt.count({ where: { onboardingRunId } }),
+    ).resolves.toBe(0);
+
+    // E a MESMA chave retoma: como nada sobreviveu, o run nasce agora inteiro —
+    // um tenant, um dono, uma linha de configuracoes, um convite valido.
+    const retomado = await service.provision(input, 'admin@mawall.invalid');
+    tenantIds.add(retomado.id);
+    expect(retomado.replayed).toBe(false);
+    expect(retomado.activation?.actionUrl).toContain('token=');
+    await expect(
+      prismaA.provisionAttempt.count({ where: { onboardingRunId } }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.user.count({ where: { email: input.ownerEmail } }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.branchSettings.count({ where: { tenantId: retomado.id } }),
+    ).resolves.toBe(1);
+  });
+
+  /**
+   * (F2) A metade "ou existe um jeito de enxergar/retomar a tentativa".
+   *
+   * O caso de campo: o console aborta em 25s, o servidor tem ate 30s e COMMITA
+   * a conta depois. A resposta — com a chave do run e o link de ativacao de uso
+   * unico — foi para o lixo. O operador repete o formulario identico.
+   *
+   * Sem a chave, o servidor NAO cria duplicata: recusa. O que muda nesta onda e
+   * que a recusa deixou de ser um beco — ela devolve a chave do run que criou a
+   * conta, e com essa chave o mesmo POST vira replay (conta original + convite
+   * novo) e o journal fica enderecavel.
+   */
+  it('POST que commitou depois do cliente desistir: a repeticao recusa sem duplicar e devolve a chave do run', async () => {
+    const service = tenantsService(guardedPrismaA, config);
+    const suffix = randomUUID();
+    // Sem `onboardingRunId`: e assim que o console envia hoje.
+    const form = {
+      name: `Conta Interrompida ${suffix}`,
+      ownerName: 'Dona Fundadora',
+      ownerEmail: `owner-${suffix}@mawall.invalid`,
+    };
+
+    const perdido = await service.provision(form, 'admin@mawall.invalid');
+    tenantIds.add(perdido.id);
+
+    const erro = await service
+      .provision(form, 'admin@mawall.invalid')
+      .then(() => null)
+      .catch((caught: unknown) => caught);
+    expect(erro).toBeInstanceOf(ConflictException);
+    const payload = (erro as ConflictException).getResponse() as Record<
+      string,
+      unknown
+    >;
+    expect(payload).toMatchObject({
+      code: 'PROVISION_OWNER_EMAIL_TAKEN',
+      onboardingRunId: perdido.onboardingRunId,
+      tenantId: perdido.id,
+      tenantName: perdido.name,
+      runStatus: ProvisionAttemptStatus.COMPLETED,
+    });
+
+    // A segunda tentativa nao criou nada: um tenant, um dono, um run.
+    await expect(
+      prismaA.tenant.count({ where: { name: form.name } }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.user.count({ where: { email: form.ownerEmail } }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.provisionAttempt.count({ where: { tenantId: perdido.id } }),
+    ).resolves.toBe(1);
+
+    // Com a chave que o proprio 409 entregou, a conta orfa volta a ser
+    // alcancavel: journal legivel e convite de ativacao novo.
+    // O escopo aqui existe porque em producao a leitura chega dentro do escopo
+    // aberto pela requisicao autenticada do super-admin.
+    const chave = String(payload.onboardingRunId);
+    await expect(
+      new TenantContextService().runWithTenant(perdido.id, () =>
+        service.provisionRun(chave),
+      ),
+    ).resolves.toMatchObject({
+      tenantId: perdido.id,
+      status: ProvisionAttemptStatus.COMPLETED,
+    });
+    const retomado = await service.provision(
+      { ...form, onboardingRunId: chave },
+      'admin@mawall.invalid',
+    );
+    expect(retomado.id).toBe(perdido.id);
+    expect(retomado.replayed).toBe(true);
+    expect(retomado.activation?.actionUrl).toContain('token=');
+    await expect(
+      prismaA.tenant.count({ where: { name: form.name } }),
     ).resolves.toBe(1);
   });
 

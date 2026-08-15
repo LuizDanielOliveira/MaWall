@@ -1854,13 +1854,29 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
    * apontando para a linha que deixou de ser suficiente.
    */
   async function seedGoLiveFacts() {
-    // `branch_operations` + `payments_setup`: politicas da filial salvas.
+    // `branch_operations`: a linha operacional da filial existe.
     await prisma.branchSettings.upsert({
       where: {
         tenantId_branchId: { tenantId: TENANT_A_ID, branchId: BRANCH_A_ID },
       },
       update: {},
       create: { tenantId: TENANT_A_ID, branchId: BRANCH_A_ID },
+    });
+    // `payments_setup`: a REVISAO das politicas, e nao a mera existencia da
+    // linha. Desde que o provisionamento cria `BranchSettings` junto com a
+    // conta, existir deixou de distinguir filial revisada de filial recem
+    // nascida — o verificador passou a ler o registro que `updateBranchSettings`
+    // grava ao salvar.
+    await prisma.auditLog.create({
+      data: {
+        tenantId: TENANT_A_ID,
+        branchId: BRANCH_A_ID,
+        userId: MANAGER_ID,
+        action: 'settings.branch.updated',
+        entity: 'BranchSettings',
+        entityId: BRANCH_A_ID,
+        metadata: { changedFields: ['allowOverpayment'] },
+      },
     });
     // `branch_operations`: mapa do salao salvo.
     await prisma.floorMap.create({

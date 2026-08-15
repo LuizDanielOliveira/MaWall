@@ -323,6 +323,7 @@ export class UsersService {
     if (emailTaken > 0) {
       throw new ConflictException('Já existe um usuário com este email.');
     }
+    this.assertKeepsAtLeastOneRole(dto.roleIds);
     await this.assertRolesInTenant(actor.tenantId, dto.roleIds);
     await this.authorization.assertCanAssignRoles(actor, dto.roleIds);
     await this.assertPasswordStrength(actor, dto.password, {
@@ -426,6 +427,15 @@ export class UsersService {
           id,
           dto.operationalView,
         );
+        // MESMO PISO DE CARGO, OUTRA PORTA. Desligar a visao DESANEXA o cargo
+        // dedicado; quando ele era o unico cargo da pessoa, o desligamento a
+        // deixa com nenhum — o mesmo usuario preso que `setRoles` passou a
+        // recusar, entrando por `PATCH /users/:id`. O COUNT so roda quando um
+        // vinculo morreu de verdade (ligar nunca zera), e o throw derruba a
+        // transacao inteira: ou a visao e o cargo mudam juntos, ou nada muda.
+        if (grantsChanged) {
+          await this.assertStillHasRoleWithin(tx, user.tenantId, id);
+        }
       }
       // A visao em si e recorte de tela; o CARGO que ela anexa/desanexa nao e.
       // Quando o vinculo muda de verdade, a credencial emitida antes precisa
@@ -754,6 +764,7 @@ export class UsersService {
   async setRoles(actor: JwtPayload, id: string, dto: SetUserRolesDto) {
     const user = await this.getUser(actor.tenantId, id);
     await this.authorization.assertCanManageUser(actor, id);
+    this.assertKeepsAtLeastOneRole(dto.roleIds);
     await this.assertRolesInTenant(actor.tenantId, dto.roleIds);
     await this.authorization.assertCanAssignRoles(actor, dto.roleIds, id);
 
@@ -870,6 +881,61 @@ export class UsersService {
       return links.map((link) => link.role.key);
     }
     return [];
+  }
+
+  /**
+   * PISO DE CARGO: nenhum usuario fica com a lista de cargos vazia.
+   *
+   * GEMEA DA REGRA QUE JA EXISTE DO LADO DO CARGO. `RolesService.withBaseAccess`
+   * devolve `system.access` a qualquer cargo salvo sem ele — o sistema ja se
+   * recusa a produzir cargo que nao abre nada. Faltava a metade do lado do
+   * USUARIO: salvar cargos com nenhum marcado gravava zero `UserRole`, e a
+   * pessoa continuava entrando (o login so checa `status = ACTIVE`) num produto
+   * onde toda secao responde acesso negado. Preso por dentro, sem gesto de
+   * saida, e sem nada ter avisado o admin.
+   *
+   * VALE PARA QUALQUER STATUS, nao so para quem esta ACTIVE. Desativar e
+   * bloquear sao PORTAO, nao demolicao: o cargo tem de sobreviver ao portao
+   * fechado para que reativar devolva acesso de verdade no mesmo instante. Se a
+   * lista pudesse esvaziar enquanto a conta esta desativada, "reativar"
+   * entregaria uma conta viva e vazia — o mesmo usuario preso, com atraso.
+   *
+   * OLHA SO A ENTRADA, entao dispensa transacao e leitura: nao existe estado
+   * para correr contra ela, e a recusa acontece antes de qualquer escrita. A
+   * invariante do ULTIMO DONO continua sendo outra coisa e continua onde
+   * estava (`assertNotLastOwnerWithin`, dentro da transacao com lock): aquela
+   * depende do resto do tenant, esta depende so do que foi pedido.
+   *
+   * A mensagem NOMEIA o gesto certo (`Desativar`/`Bloquear`, que existem em
+   * `users.controller.ts`): erro que so diz "nao pode" empurra o admin a tentar
+   * de novo do mesmo jeito. E nao reatribuimos cargo padrao por conta propria —
+   * seria o servidor decidindo autoridade que ninguem pediu.
+   */
+  private assertKeepsAtLeastOneRole(roleIds: string[]) {
+    if (roleIds.length > 0) return;
+    throw new BadRequestException(
+      'Um usuário precisa de pelo menos um cargo. Para tirar o acesso sem apagar a conta, use Desativar ou Bloquear — os cargos ficam salvos e voltam quando você reativar.',
+    );
+  }
+
+  /**
+   * Mesmo piso, cobrado sobre o ESTADO ja gravado dentro da transacao.
+   *
+   * Serve o caminho em que os cargos nao vem na requisicao: o sync do cargo da
+   * visao de rua remove um vinculo que o ator nem citou. Roda depois da escrita
+   * e dentro da mesma transacao, entao o `throw` faz rollback do desligamento
+   * junto — a visao nao pode ficar desligada com a pessoa sem cargo nenhum.
+   */
+  private async assertStillHasRoleWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    userId: string,
+  ) {
+    const links = await tx.userRole.count({ where: { tenantId, userId } });
+    if (links > 0) return;
+    throw new BadRequestException(
+      'Desligar a visão de rua deixaria este usuário sem nenhum cargo. Dê outro cargo a ele antes de desligar a visão — ou use Desativar/Bloquear para tirar o acesso sem apagar a conta.',
+    );
   }
 
   private async assertRolesInTenant(tenantId: string, roleIds: string[]) {

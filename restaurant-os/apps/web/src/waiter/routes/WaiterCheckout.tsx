@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import {
   ArrowLeft,
   Banknote,
@@ -23,6 +24,8 @@ import {
   type PaymentMethod,
 } from "../../lib/api";
 import { haptic } from "../../lib/haptics";
+import { paymentErrorMessageName } from "../../lib/payment-error-code";
+import { useOperationalFlags } from "../../lib/use-operational-flags";
 import {
   MAX_MONEY_INPUT_CENTS,
   formatCurrency,
@@ -101,6 +104,23 @@ function canonicalReceiptAmounts(payment: ExternalPaymentRecord) {
     changeCents:
       payment.changeCents ?? Math.max(0, receivedCents - payment.amountCents),
   };
+}
+
+/**
+ * O que o garcom le quando o servidor recusa.
+ *
+ * Cada recusa do caminho de pagamento carrega um `code`. Sem traduzi-lo, a tela
+ * mostrava o texto interno do backend ("O comando de pagamento nao esta mais
+ * executavel") — verdadeiro, inutil e sem saida para quem esta com o cliente
+ * na frente. O `code` vira frase com CAMINHO DE SAIDA; quando o backend nao
+ * classificou o motivo, a mensagem dele continua sendo a melhor informacao
+ * disponivel e e mostrada como esta.
+ */
+function paymentErrorText(error: unknown, t: TFunction) {
+  const name = paymentErrorMessageName(error);
+  if (name) return t(`waiter.checkout.paymentErrors.${name}`);
+  if (error instanceof ApiError || error instanceof Error) return error.message;
+  return t("waiter.checkout.errors.generic");
 }
 
 function demoSplitBill(bill: Bill, request: SplitRequest): Bill {
@@ -225,6 +245,7 @@ export function WaiterCheckout() {
     method: PaymentMethod;
   } | null>(null);
 
+  const { allowOverpayment } = useOperationalFlags(token);
   const canRegisterPayment = Boolean(
     user?.permissions.includes("bill.payment.register"),
   );
@@ -267,8 +288,12 @@ export function WaiterCheckout() {
     maxCents: MAX_MONEY_INPUT_CENTS,
   });
   const amountCents = amountResult.ok ? amountResult.cents : null;
+  // Troco e uma REGRA DA FILIAL, nao um detalhe visual. Com `allowOverpayment`
+  // desligado o servidor recusa qualquer valor acima do restante; oferecer o
+  // arredondamento e mostrar "troco" ali era prometer o que ele vai negar, e o
+  // garcom so descobria depois de tocar em Registrar.
   const changeCents =
-    method === "CASH" && amountCents !== null
+    method === "CASH" && allowOverpayment && amountCents !== null
       ? Math.max(0, amountCents - remaining)
       : 0;
   const quickAmounts = useMemo(
@@ -276,21 +301,25 @@ export function WaiterCheckout() {
       method === "CASH"
         ? [
             { label: t("waiter.checkout.quickExact"), value: remaining },
-            {
-              label: t("waiter.checkout.quickNext10", {
-                amount: money(1000),
-              }),
-              value: Math.ceil(remaining / 1000) * 1000,
-            },
-            {
-              label: t("waiter.checkout.quickNext50", {
-                amount: money(5000),
-              }),
-              value: Math.ceil(remaining / 5000) * 5000,
-            },
+            ...(allowOverpayment
+              ? [
+                  {
+                    label: t("waiter.checkout.quickNext10", {
+                      amount: money(1000),
+                    }),
+                    value: Math.ceil(remaining / 1000) * 1000,
+                  },
+                  {
+                    label: t("waiter.checkout.quickNext50", {
+                      amount: money(5000),
+                    }),
+                    value: Math.ceil(remaining / 5000) * 5000,
+                  },
+                ]
+              : []),
           ]
         : [],
-    [remaining, method, t],
+    [remaining, method, allowOverpayment, t],
   );
 
   const closedItemAllocation = useMemo(() => {
@@ -389,11 +418,7 @@ export function WaiterCheckout() {
     },
     onError: (err) => {
       haptic("error");
-      setError(
-        err instanceof ApiError || err instanceof Error
-          ? err.message
-          : t("waiter.checkout.errors.split"),
-      );
+      setError(paymentErrorText(err, t) || t("waiter.checkout.errors.split"));
     },
   });
 
@@ -464,6 +489,13 @@ export function WaiterCheckout() {
       const registeredAmountCents = amountResult.cents;
       if (registeredAmountCents > remaining && method !== "CASH")
         throw new Error(t("waiter.checkout.errors.overCash"));
+      // Mesma regra do servidor (`allowOverpayment`), dita antes da viagem.
+      if (registeredAmountCents > remaining && !allowOverpayment)
+        throw new Error(
+          t("waiter.checkout.errors.overpaymentDisabled", {
+            amount: money(remaining),
+          }),
+        );
 
       if (
         bill.status !== "PAYMENT_REQUESTED" &&
@@ -587,11 +619,7 @@ export function WaiterCheckout() {
     },
     onError: (err) => {
       haptic("error");
-      setError(
-        err instanceof ApiError || err instanceof Error
-          ? err.message
-          : t("waiter.checkout.errors.generic"),
-      );
+      setError(paymentErrorText(err, t));
     },
   });
 
@@ -667,11 +695,7 @@ export function WaiterCheckout() {
     onError: (err) => {
       haptic("error");
       setConfirmRelease(false);
-      setError(
-        err instanceof ApiError || err instanceof Error
-          ? err.message
-          : t("waiter.checkout.errors.release"),
-      );
+      setError(paymentErrorText(err, t) || t("waiter.checkout.errors.release"));
     },
   });
 
@@ -1178,10 +1202,14 @@ export function WaiterCheckout() {
                   : money(Math.min(amountCents, remaining))}
               </strong>
             </span>
-            <span>
-              {t("waiter.checkout.changeToCustomer")}{" "}
-              <strong>{money(changeCents)}</strong>
-            </span>
+            {allowOverpayment ? (
+              <span>
+                {t("waiter.checkout.changeToCustomer")}{" "}
+                <strong>{money(changeCents)}</strong>
+              </span>
+            ) : (
+              <span>{t("waiter.checkout.changeDisabled")}</span>
+            )}
           </div>
         )}
         {quickAmounts.length > 0 && (

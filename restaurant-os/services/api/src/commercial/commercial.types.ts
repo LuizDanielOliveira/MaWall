@@ -3,6 +3,15 @@ import { SubscriptionStatus, type Prisma } from '@prisma/client';
 
 export type EntitlementSource = 'PLAN' | 'OVERRIDE' | 'NONE';
 
+/**
+ * Ciclo padrao de faturamento, em dias. Fonte unica compartilhada pelos tres
+ * caminhos que abrem janela de acesso — lifecycle dirigido por relogio,
+ * liquidacao de fatura paga e reativacao manual do super-admin. Se cada um
+ * inventasse o proprio tamanho, o mesmo cliente receberia janelas diferentes
+ * dependendo de por onde o dinheiro entrou.
+ */
+export const BILLING_CYCLE_DAYS = 30;
+
 export interface ResolvedEntitlement {
   capability: string;
   enabled: boolean;

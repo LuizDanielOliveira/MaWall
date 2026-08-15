@@ -7065,6 +7065,8 @@ export const api = {
       amountCents: number;
       note?: string;
       billSplitId?: string;
+      /** Faz parte da identidade do intent; sem ele a chave limpa e outra. */
+      walletReason?: string;
     },
     idempotencyKey: string,
   ) {

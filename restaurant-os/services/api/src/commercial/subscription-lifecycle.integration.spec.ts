@@ -395,9 +395,14 @@ describe('Subscription lifecycle (clock-driven)', () => {
       fake.clearDefaultFailure();
 
       // Super-admin reativa na mao SEM quitar/anular a fatura OPEN.
+      // O admin recebe o MESMO relogio fixo do lifecycle: a invariante de
+      // reativacao ("status que concede acesso exige periodo vigente") mede o
+      // periodo contra o instante do teste, nao contra a data em que o teste
+      // roda — senao o caso passaria hoje e reprovaria sozinho depois de T0+30.
       const admin = new CommercialAdminService(
         prisma,
         new AuditLogService(prisma),
+        clock,
       );
       await admin.updateSubscription({
         tenantId,

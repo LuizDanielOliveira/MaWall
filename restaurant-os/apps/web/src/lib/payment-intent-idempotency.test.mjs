@@ -118,6 +118,45 @@ test("two equal-value bill splits receive distinct financial intents", async () 
   assert.notEqual(first, second);
 });
 
+/**
+ * NOVO EM 15/08/2026 (contrato alterado de proposito).
+ *
+ * "Guardar na carteira porque o caixa esta fechado" e um comando financeiro
+ * DIFERENTE do mesmo recebimento sem motivo: o servidor calcula a impressao
+ * digital sobre o corpo inteiro. Enquanto `walletReason` ficou de fora da
+ * identidade, a tentativa recusada com CASH_REGISTER_REQUIRED prendia a chave,
+ * e a retentativa pela carteira — a unica saida com o cliente na frente —
+ * levava 409 IDEMPOTENCY_FINGERPRINT_MISMATCH. O campo entra SO quando existe,
+ * exatamente como `billSplitId`, para preservar o hash v1 de tudo que ja foi
+ * persistido (o teste do digest abaixo continua valendo sem alteracao).
+ */
+test("holding the payment in the wallet is a different financial intent", async () => {
+  const storage = storageFixture();
+  const options = { storage, cryptoImpl: webcrypto, locks: null, settleMs: 0 };
+  const refused = await paymentIntentIdempotencyKey(baseIntent, options);
+  const heldInWallet = await paymentIntentIdempotencyKey(
+    { ...baseIntent, walletReason: "caixa fechado no fim do turno" },
+    options,
+  );
+  assert.notEqual(heldInWallet, refused);
+
+  // Espaco em branco nao cria comando novo, e o mesmo motivo reusa a chave.
+  assert.equal(
+    await paymentIntentIdempotencyKey(
+      { ...baseIntent, walletReason: "  " },
+      options,
+    ),
+    refused,
+  );
+  assert.equal(
+    await paymentIntentIdempotencyKey(
+      { ...baseIntent, walletReason: "caixa fechado no fim do turno" },
+      options,
+    ),
+    heldInWallet,
+  );
+});
+
 test("two tabs converge on one key and the portable hash remains persistent", async () => {
   const storage = storageFixture();
   const options = {

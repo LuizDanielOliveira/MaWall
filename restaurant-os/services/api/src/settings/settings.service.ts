@@ -9,6 +9,7 @@ import {
   readBranchRegionalization,
   type BranchRegionalization,
 } from './branch-regionalization';
+import { ensureBranchSettingsWithin } from './ensure-branch-settings';
 import { UpdateBranchSettingsDto } from './dto/update-branch-settings.dto';
 
 type EffectiveBranchSettings = BranchSettings & {
@@ -36,27 +37,11 @@ export class SettingsService {
       return this.prisma.$transaction(async (tx) => {
         await execution.assertOwnedWithin(tx);
         execution.signal.throwIfAborted();
-        const regionalization = await readBranchRegionalization(tx, {
-          tenantId,
-          branchId,
-        });
-        return tx.branchSettings.upsert({
-          where: { tenantId_branchId: { tenantId, branchId } },
-          create: this.settingsCreateData(regionalization),
-          update: {},
-        });
+        return ensureBranchSettingsWithin(tx, { tenantId, branchId });
       });
     }
 
-    const regionalization = await readBranchRegionalization(this.prisma, {
-      tenantId,
-      branchId,
-    });
-    return this.prisma.branchSettings.upsert({
-      where: { tenantId_branchId: { tenantId, branchId } },
-      create: this.settingsCreateData(regionalization),
-      update: {},
-    });
+    return ensureBranchSettingsWithin(this.prisma, { tenantId, branchId });
   }
 
   async getBranchSettings(user: JwtPayload): Promise<EffectiveBranchSettings> {
@@ -121,27 +106,11 @@ export class SettingsService {
         },
       });
       if (!existingSettings) {
-        const seedBranch = await tx.branch.findUnique({
-          where: {
-            tenantId_id: { tenantId: user.tenantId, id: branchId },
-          },
-          select: { timezone: true, currency: true, locale: true },
-        });
-        if (!seedBranch) {
-          throw new BadRequestException('Filial ativa não encontrada.');
-        }
-        await tx.branchSettings.upsert({
-          where: {
-            tenantId_branchId: { tenantId: user.tenantId, branchId },
-          },
-          create: {
-            tenantId: user.tenantId,
-            branchId,
-            timezone: seedBranch.timezone,
-            currency: seedBranch.currency,
-            locale: seedBranch.locale,
-          },
-          update: {},
+        // Mesma receita do provisionamento e do `ensureBranchSettings`: linha
+        // nova de filial nasce em UM lugar so.
+        await ensureBranchSettingsWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
         });
       }
 
@@ -294,16 +263,6 @@ export class SettingsService {
         'Ative a impressão do bar antes da auto-impressão.',
       );
     }
-  }
-
-  private settingsCreateData(regionalization: BranchRegionalization) {
-    return {
-      tenantId: regionalization.tenantId,
-      branchId: regionalization.branchId,
-      timezone: regionalization.timeZone,
-      currency: regionalization.currency,
-      locale: regionalization.locale,
-    };
   }
 
   private mergeRegionalization(

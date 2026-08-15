@@ -6,6 +6,11 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { ResolvedEntitlement } from './commercial.types';
+import {
+  isSubscriptionEffective,
+  subscriptionAccess,
+  type SubscriptionAccess,
+} from './subscription-access';
 
 type DbClient = Prisma.TransactionClient | PrismaService;
 type SubscriptionWithPlan = TenantSubscription & {
@@ -62,12 +67,24 @@ export class EntitlementsService {
     );
   }
 
+  /**
+   * Resumo comercial do tenant — INCLUSIVO POR PADRAO.
+   *
+   * `subscription` continua sendo a assinatura EFETIVA (null quando o portao
+   * esta fechado): nenhum consumidor de autoridade muda de comportamento.
+   * `current` e a assinatura que existe no banco AGORA, inclusive SUSPENDED e
+   * CANCELLED, e `access` diz por que ela nao concede acesso. Antes desta
+   * mudanca o painel da plataforma recebia `subscription: null` e apagava o
+   * cartao do plano junto com o botao de mudar status — o super-admin perdia
+   * a conta de vista exatamente no unico estado em que precisa dela.
+   */
   async subscriptionSummary(tenantId: string, now = new Date()) {
     const subscription = await this.findEffectiveSubscription(
       this.prisma,
       tenantId,
       now,
     );
+    const current = await this.findCurrentSubscription(this.prisma, tenantId);
     const overrides = await this.prisma.subscriptionOverride.findMany({
       where: {
         tenantId,
@@ -86,20 +103,21 @@ export class EntitlementsService {
         createdAt: true,
       },
     });
-    if (!subscription)
-      return { subscription: null, entitlements: [], overrides };
+    const access = accessSummary(subscription ?? current, now);
     return {
-      subscription: {
-        id: subscription.id,
-        status: subscription.status,
-        planCode: subscription.planVersion.plan.code,
-        periodStart: subscription.currentPeriodStart,
-        periodEnd: subscription.currentPeriodEnd,
-        trialEndsAt: subscription.trialEndsAt,
-        graceEndsAt: subscription.graceEndsAt,
-        cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
-      },
-      entitlements: subscription.planVersion.entitlements
+      // Contrato antigo, intocado: `subscription` e a EFETIVA.
+      subscription: subscription ? describeSubscription(subscription) : null,
+      // Novo, so para exibir/administrar: a assinatura que existe no banco,
+      // inclusive suspensa, vencida ou cancelada.
+      current: current
+        ? {
+            ...describeSubscription(current),
+            cancelledAt: current.cancelledAt,
+            access: subscriptionAccess(current, now),
+          }
+        : null,
+      access,
+      entitlements: (subscription?.planVersion.entitlements ?? [])
         .map((entry) => ({
           capability: entry.capability,
           enabled: entry.enabled,
@@ -292,21 +310,88 @@ export class EntitlementsService {
     });
 
     return (
-      candidates.find((candidate) => {
-        if (candidate.status === SubscriptionStatus.TRIAL) {
-          return Boolean(
-            candidate.trialEndsAt &&
-            candidate.trialEndsAt > now &&
-            candidate.currentPeriodEnd > now,
-          );
-        }
-        if (candidate.status === SubscriptionStatus.PAST_DUE) {
-          return Boolean(candidate.graceEndsAt && candidate.graceEndsAt > now);
-        }
-        return candidate.currentPeriodEnd > now;
-      }) ?? null
+      candidates.find((candidate) => isSubscriptionEffective(candidate, now)) ??
+      null
     );
   }
+
+  /**
+   * Assinatura CORRENTE do tenant — a linha que o super-admin administra.
+   *
+   * Mesma selecao do CommercialAdminService (CURRENT_STATUSES, mais recente
+   * por createdAt), para que o painel mostre exatamente a assinatura que o
+   * PATCH/reativacao vai tocar. Quando nao ha nenhuma corrente, devolve a
+   * ultima CANCELADA: a conta nao pode sumir da tela so porque o portao
+   * fechou — desaparecer do painel e perder o caminho de volta.
+   */
+  private async findCurrentSubscription(
+    db: DbClient,
+    tenantId: string,
+  ): Promise<SubscriptionWithPlan | null> {
+    const include = {
+      planVersion: { include: { plan: true, entitlements: true } },
+    } as const;
+    const current = await db.tenantSubscription.findFirst({
+      where: {
+        tenantId,
+        status: {
+          in: [
+            SubscriptionStatus.TRIAL,
+            SubscriptionStatus.ACTIVE,
+            SubscriptionStatus.PAST_DUE,
+            SubscriptionStatus.SUSPENDED,
+          ],
+        },
+      },
+      include,
+      orderBy: { createdAt: 'desc' },
+    });
+    if (current) return current;
+    return db.tenantSubscription.findFirst({
+      where: { tenantId, status: SubscriptionStatus.CANCELLED },
+      include,
+      orderBy: [{ cancelledAt: 'desc' }, { createdAt: 'desc' }],
+    });
+  }
+}
+
+function describeSubscription(subscription: SubscriptionWithPlan) {
+  return {
+    id: subscription.id,
+    status: subscription.status,
+    planCode: subscription.planVersion.plan.code,
+    periodStart: subscription.currentPeriodStart,
+    periodEnd: subscription.currentPeriodEnd,
+    trialEndsAt: subscription.trialEndsAt,
+    graceEndsAt: subscription.graceEndsAt,
+    cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+  };
+}
+
+/**
+ * Estado do acesso da CONTA (nao de uma linha): diz se ha acesso agora, por
+ * que nao ha, e se existe caminho de volta sem criar assinatura nova.
+ */
+function accessSummary(
+  subscription: SubscriptionWithPlan | null,
+  now: Date,
+): SubscriptionAccess & { hasSubscription: boolean; now: Date } {
+  if (!subscription) {
+    return {
+      effective: false,
+      state: 'NONE',
+      blockedBy: null,
+      blockedAt: null,
+      repairable: false,
+      hasSubscription: false,
+      now,
+    };
+  }
+  return {
+    ...subscriptionAccess(subscription, now),
+    hasSubscription: true,
+    now,
+  };
 }
 
 function isDunningRestricted(config: Prisma.JsonValue | null): boolean {

@@ -14,6 +14,7 @@ import {
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { EntitlementsService } from '../commercial/entitlements.service';
+import { ensureBranchSettingsWithin } from '../settings/ensure-branch-settings';
 
 export const STANDARD_ONBOARDING_STEPS = [
   { key: 'business_profile', label: 'Perfil do restaurante', required: true },
@@ -491,33 +492,39 @@ export class OnboardingService {
     }
 
     if (input.key === 'branch_operations') {
-      const [settings, floorMap] = branchId
-        ? await Promise.all([
-            tx.branchSettings.findUnique({
-              where: {
-                tenantId_branchId: { tenantId: input.tenantId, branchId },
-              },
-            }),
-            tx.floorMap.findFirst({
-              where: { tenantId: input.tenantId, branchId },
-              select: { id: true, version: true },
-            }),
-          ])
-        : [null, null];
+      // `ensure` e nao `find`: a linha de BranchSettings e criada sob demanda
+      // por praticamente todo o resto do sistema (conta, pedido, estoque,
+      // alertas), entao a ausencia dela nunca disse nada sobre a filial — dizia
+      // so em que ordem alguem abriu as telas. Conta nova ja nasce com a linha
+      // no proprio provisionamento; aqui e a reconciliacao das que nasceram
+      // antes disso, para o verificador nao cobrar um pre-requisito que o
+      // cliente nao tem como ter deixado de cumprir.
+      const settings = branchId
+        ? await ensureBranchSettingsWithin(tx, {
+            tenantId: input.tenantId,
+            branchId,
+          })
+        : null;
+      const floorMap = branchId
+        ? await tx.floorMap.findFirst({
+            where: { tenantId: input.tenantId, branchId },
+            select: { id: true, version: true },
+          })
+        : null;
       const passed = Boolean(branchId && settings && floorMap);
-      return verification(
-        passed,
-        'branch.operations.v1',
-        passed
-          ? 'Configuracoes operacionais e mapa do salao encontrados.'
-          : 'Configure a filial e salve o mapa do salao antes de continuar.',
-        {
-          branchId: branchId ?? null,
-          settingsConfigured: Boolean(settings),
-          floorMapId: floorMap?.id ?? null,
-          floorMapVersion: floorMap?.version ?? null,
-        },
-      );
+      // Uma frase por causa: "nao existe filial" e "existe filial sem planta"
+      // exigem gestos diferentes de quem le.
+      const summary = passed
+        ? 'Configuracoes operacionais e mapa do salao encontrados.'
+        : !branchId
+          ? 'Nenhuma filial encontrada para esta conta: crie a filial principal antes de continuar.'
+          : 'Filial configurada, mas sem mapa do salao salvo: desenhe e salve a planta da filial.';
+      return verification(passed, 'branch.operations.v2', summary, {
+        branchId: branchId ?? null,
+        settingsConfigured: Boolean(settings),
+        floorMapId: floorMap?.id ?? null,
+        floorMapVersion: floorMap?.version ?? null,
+      });
     }
 
     if (input.key === 'catalog') {
@@ -573,34 +580,49 @@ export class OnboardingService {
     }
 
     if (input.key === 'payments_setup') {
-      const settings = branchId
-        ? await tx.branchSettings.findUnique({
-            where: {
-              tenantId_branchId: { tenantId: input.tenantId, branchId },
-            },
-            select: {
-              allowPartialPayments: true,
-              allowOverpayment: true,
-              requireOpenCashRegisterForPayments: true,
-            },
-          })
-        : null;
-      const passed = Boolean(settings);
-      return verification(
-        passed,
-        'payments.settings.v1',
-        passed
-          ? 'Politicas de pagamento da filial confirmadas.'
-          : 'Revise e salve as politicas de pagamento da filial.',
-        {
-          branchId: branchId ?? null,
-          configured: Boolean(settings),
-          allowPartialPayments: settings?.allowPartialPayments ?? null,
-          allowOverpayment: settings?.allowOverpayment ?? null,
-          requireOpenCashRegister:
-            settings?.requireOpenCashRegisterForPayments ?? null,
-        },
-      );
+      // Esta etapa pede REVISAO humana, entao o fato lido tem de ser uma
+      // revisao. "A linha de BranchSettings existe" nunca provou isso — e desde
+      // que o provisionamento cria a linha junto com a conta, deixou de
+      // distinguir qualquer coisa: passaria sozinha no segundo zero da conta.
+      // O que distingue e a gravacao registrada por `updateBranchSettings`.
+      const [settings, reviews] = branchId
+        ? await Promise.all([
+            tx.branchSettings.findUnique({
+              where: {
+                tenantId_branchId: { tenantId: input.tenantId, branchId },
+              },
+              select: {
+                allowPartialPayments: true,
+                allowOverpayment: true,
+                requireOpenCashRegisterForPayments: true,
+              },
+            }),
+            tx.auditLog.count({
+              where: {
+                tenantId: input.tenantId,
+                branchId,
+                action: 'settings.branch.updated',
+              },
+            }),
+          ])
+        : [null, 0];
+      const passed = Boolean(settings) && reviews > 0;
+      const summary = passed
+        ? 'Politicas de pagamento da filial revisadas e salvas.'
+        : !branchId
+          ? 'Nenhuma filial encontrada para esta conta: crie a filial principal antes de revisar os pagamentos.'
+          : !settings
+            ? 'A filial ainda nao tem configuracoes operacionais: abra as configuracoes da filial e salve.'
+            : 'As politicas de pagamento estao nos valores de fabrica: abra as configuracoes da filial, revise e salve.';
+      return verification(passed, 'payments.settings.v2', summary, {
+        branchId: branchId ?? null,
+        configured: Boolean(settings),
+        reviewedSaves: reviews,
+        allowPartialPayments: settings?.allowPartialPayments ?? null,
+        allowOverpayment: settings?.allowOverpayment ?? null,
+        requireOpenCashRegister:
+          settings?.requireOpenCashRegisterForPayments ?? null,
+      });
     }
 
     if (input.key === 'fiscal_setup') {

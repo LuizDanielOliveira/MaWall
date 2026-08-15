@@ -885,7 +885,14 @@ describe('Onda 3 database invariants', () => {
       expect(paidInvoice?.paidAt).toBeInstanceOf(Date);
       await expect(
         billing.reconcile(billingTenantId, 'actor-1', addDays(trialStart, 2)),
-      ).resolves.toEqual({ inspected: 1, paid: 0, overdue: 0 });
+      ).resolves.toEqual({
+        inspected: 1,
+        paid: 0,
+        overdue: 0,
+        reactivated: 0,
+        paidButNotReactivated: 0,
+        dunned: 0,
+      });
     },
   );
 

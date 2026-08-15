@@ -18,10 +18,20 @@ import {
   type NormalizedBillingEvent,
 } from './billing-provider';
 import { commercialOperationFingerprint } from './commercial-idempotency';
+import { assertSubscriptionTransition } from './commercial.types';
+import {
+  type InvoicePeriod,
+  settleSubscriptionAfterPayment,
+  settlementAuditMetadata,
+  type SubscriptionSettlement,
+} from './subscription-settlement';
 
 const PROVIDERS: BillingProviderAdapter[] = [
   new ManualSandboxBillingProvider(),
 ];
+
+/** Carencia aberta quando uma fatura vence sem quitacao (dias). */
+const RECONCILE_GRACE_DAYS = 7;
 
 @Injectable()
 export class BillingService {
@@ -35,6 +45,7 @@ export class BillingService {
     eventId: string,
     body: unknown,
     actorId: string,
+    now = new Date(),
   ) {
     const provider = providerFor(providerCode);
     const event = provider.normalize(body);
@@ -83,7 +94,7 @@ export class BillingService {
                 bodyHash,
               },
             });
-        const result = await this.applyEvent(tx, provider.provider, event);
+        const result = await this.applyEvent(tx, provider.provider, event, now);
         await tx.billingEventReceipt.update({
           where: { id: receipt.id },
           data: {
@@ -102,6 +113,12 @@ export class BillingService {
             provider: provider.provider,
             eventId: normalizedEventId,
             eventType: event.type,
+            // Desfecho na assinatura declarado no proprio audit: um pagamento
+            // que NAO reabriu o acesso (divida restante, assinatura
+            // cancelada) precisa ser legivel, nunca silencioso.
+            ...(result.settlement
+              ? { settlement: settlementAuditMetadata(result.settlement) }
+              : {}),
           },
         });
         return { duplicate: false, receiptId: receipt.id, ...result };
@@ -127,6 +144,16 @@ export class BillingService {
     });
   }
 
+  /**
+   * Reconciliacao manual do super-admin — DESFECHO DECLARADO, nunca inferido.
+   *
+   * `paid` conta faturas que mudaram para PAID; `reactivated` conta contas que
+   * voltaram a ter acesso; `paidButNotReactivated` conta o caso que antes era
+   * invisivel: o dinheiro entrou e a conta continuou trancada. Antes disto uma
+   * assinatura SUSPENDED que quitava a fatura era contada como sucesso
+   * (`paid += 1`) enquanto o restaurante seguia sem acesso, porque a
+   * atualizacao da assinatura filtrava SUSPENDED fora e casava zero linhas.
+   */
   async reconcile(tenantId: string, actorId: string, now = new Date()) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw(
@@ -139,9 +166,16 @@ export class BillingService {
             in: [BillingInvoiceStatus.OPEN, BillingInvoiceStatus.PAID],
           },
         },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
       let paid = 0;
       let overdue = 0;
+      // O efeito na ASSINATURA e decidido DEPOIS do laco. Aplicar dentro dele
+      // fazia o estado final depender da ordem das faturas no banco
+      // (suspende-depois-reativa x reativa-depois-suspende) para o mesmo
+      // tenant com uma fatura quitada e outra vencida.
+      const settledPeriods = new Map<string, InvoicePeriod>();
+      const overdueSubscriptions = new Set<string>();
       for (const invoice of invoices) {
         await lockBillingInvoiceWithin(
           tx,
@@ -189,77 +223,114 @@ export class BillingService {
             where: { id: currentInvoice.id },
             data: { status: BillingInvoiceStatus.PAID, paidAt: now },
           });
-          await tx.tenantSubscription.updateMany({
-            where: {
-              id: currentInvoice.subscriptionId,
-              tenantId,
-              status: {
-                in: [
-                  SubscriptionStatus.TRIAL,
-                  SubscriptionStatus.ACTIVE,
-                  SubscriptionStatus.PAST_DUE,
-                ],
-              },
-            },
-            data: {
-              status: SubscriptionStatus.ACTIVE,
-              graceEndsAt: null,
-              ...(currentInvoice.periodStart && currentInvoice.periodEnd
-                ? {
-                    currentPeriodStart: currentInvoice.periodStart,
-                    currentPeriodEnd: currentInvoice.periodEnd,
-                  }
-                : {}),
-            },
-          });
           paid += 1;
+          settledPeriods.set(
+            currentInvoice.subscriptionId,
+            longestInvoicePeriod(
+              settledPeriods.get(currentInvoice.subscriptionId),
+              currentInvoice,
+            ),
+          );
         } else if (currentInvoice.dueAt && currentInvoice.dueAt <= now) {
-          const subscription = await tx.tenantSubscription.findUniqueOrThrow({
-            where: { id: currentInvoice.subscriptionId },
-          });
-          const graceEndsAt =
-            subscription.graceEndsAt ??
-            new Date(now.getTime() + 7 * 24 * 60 * 60_000);
-          await tx.tenantSubscription.updateMany({
-            where: {
-              id: subscription.id,
-              tenantId,
-              status: {
-                in: [
-                  SubscriptionStatus.TRIAL,
-                  SubscriptionStatus.ACTIVE,
-                  SubscriptionStatus.PAST_DUE,
-                ],
-              },
-            },
-            data: {
-              status:
-                graceEndsAt <= now
-                  ? SubscriptionStatus.SUSPENDED
-                  : SubscriptionStatus.PAST_DUE,
-              graceEndsAt,
-            },
-          });
           overdue += 1;
+          overdueSubscriptions.add(currentInvoice.subscriptionId);
         }
       }
+
+      let reactivated = 0;
+      let paidButNotReactivated = 0;
+      for (const [subscriptionId, invoicePeriod] of settledPeriods) {
+        // A liquidacao reabre o portao (inclusive de SUSPENDED), recusa
+        // reabrir enquanto restar fatura vencida em aberto e devolve o
+        // desfecho — os contadores abaixo apenas transcrevem o que ocorreu.
+        const settlement = await settleSubscriptionAfterPayment(tx, {
+          tenantId,
+          subscriptionId,
+          invoicePeriod,
+          now,
+        });
+        if (settlement.reactivated) reactivated += 1;
+        else if (!settlement.accessRestored) paidButNotReactivated += 1;
+      }
+      let dunned = 0;
+      for (const subscriptionId of overdueSubscriptions) {
+        const applied = await this.applyDunningWithin(
+          tx,
+          tenantId,
+          subscriptionId,
+          now,
+        );
+        if (applied) dunned += 1;
+      }
+
+      const report = {
+        inspected: invoices.length,
+        paid,
+        overdue,
+        reactivated,
+        paidButNotReactivated,
+        dunned,
+      };
       await this.audit.createWithin(tx, {
         tenantId,
         userId: actorId,
         action: 'commercial.billing.reconciled',
         entity: 'Tenant',
         entityId: tenantId,
-        metadata: { inspected: invoices.length, paid, overdue },
+        metadata: report,
       });
-      return { inspected: invoices.length, paid, overdue };
+      return report;
     });
+  }
+
+  /**
+   * Fatura vencida e nao quitada: carencia primeiro, suspensao quando ela
+   * expira. Aplicado UMA vez por assinatura (ja com todas as faturas do tenant
+   * conhecidas) e passando pela maquina de estados declarada, em vez de usar o
+   * filtro do updateMany como substituto informal de transicao valida.
+   */
+  private async applyDunningWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    subscriptionId: string,
+    now: Date,
+  ) {
+    const subscription = await tx.tenantSubscription.findFirst({
+      where: { id: subscriptionId, tenantId },
+    });
+    if (!subscription) return false;
+    if (
+      subscription.status !== SubscriptionStatus.TRIAL &&
+      subscription.status !== SubscriptionStatus.ACTIVE &&
+      subscription.status !== SubscriptionStatus.PAST_DUE
+    ) {
+      return false;
+    }
+    const graceEndsAt =
+      subscription.graceEndsAt ??
+      new Date(now.getTime() + RECONCILE_GRACE_DAYS * 24 * 60 * 60_000);
+    const target =
+      graceEndsAt <= now
+        ? SubscriptionStatus.SUSPENDED
+        : SubscriptionStatus.PAST_DUE;
+    assertSubscriptionTransition(subscription.status, target);
+    await tx.tenantSubscription.update({
+      where: { tenantId_id: { tenantId, id: subscription.id } },
+      data: { status: target, graceEndsAt },
+    });
+    return true;
   }
 
   private async applyEvent(
     tx: Prisma.TransactionClient,
     provider: string,
     event: NormalizedBillingEvent,
-  ) {
+    now: Date,
+  ): Promise<{
+    invoiceId: string;
+    paymentId?: string;
+    settlement?: SubscriptionSettlement;
+  }> {
     await lockBillingInvoiceWithin(tx, provider, event.invoiceId);
     const subscription = await tx.tenantSubscription.findFirst({
       where: { id: event.subscriptionId, tenantId: event.tenantId },
@@ -411,6 +482,7 @@ export class BillingService {
             failureCode: event.failureCode,
           },
         });
+    let settlement: SubscriptionSettlement | undefined;
     if (nextPayment === BillingPaymentStatus.SUCCEEDED && paymentStateChanged) {
       const aggregate = await tx.billingPayment.aggregate({
         where: {
@@ -436,32 +508,27 @@ export class BillingService {
             paidAt: event.occurredAt,
           },
         });
-        await tx.tenantSubscription.updateMany({
-          where: {
-            id: subscription.id,
-            tenantId: event.tenantId,
-            status: {
-              in: [
-                SubscriptionStatus.TRIAL,
-                SubscriptionStatus.ACTIVE,
-                SubscriptionStatus.PAST_DUE,
-              ],
-            },
+        // Fatura quitada reabre o portao pela lei unica de liquidacao: inclui
+        // SUSPENDED (antes o filtro do updateMany casava zero linhas e a conta
+        // paga ficava trancada), nunca encurta a janela vigente e nunca deixa
+        // um periodo ja vencido no lugar. `now` (relogio do processamento) e
+        // nao `occurredAt`: webhook atrasado precisa devolver acesso HOJE.
+        settlement = await settleSubscriptionAfterPayment(tx, {
+          tenantId: event.tenantId,
+          subscriptionId: subscription.id,
+          invoicePeriod: {
+            periodStart: invoice.periodStart,
+            periodEnd: invoice.periodEnd,
           },
-          data: {
-            status: SubscriptionStatus.ACTIVE,
-            graceEndsAt: null,
-            ...(invoice.periodStart && invoice.periodEnd
-              ? {
-                  currentPeriodStart: invoice.periodStart,
-                  currentPeriodEnd: invoice.periodEnd,
-                }
-              : {}),
-          },
+          now,
         });
       }
     }
-    return { invoiceId: invoice.id, paymentId: payment.id };
+    return {
+      invoiceId: invoice.id,
+      paymentId: payment.id,
+      ...(settlement ? { settlement } : {}),
+    };
   }
 
   private async recordFailure(
@@ -506,6 +573,23 @@ export class BillingService {
       }
     });
   }
+}
+
+/**
+ * Entre varias faturas quitadas da MESMA assinatura no mesmo reconcile, quem
+ * decide o ciclo e a que cobre mais longe — nunca a ultima linha lida.
+ */
+function longestInvoicePeriod(
+  previous: InvoicePeriod | undefined,
+  invoice: { periodStart: Date | null; periodEnd: Date | null },
+): InvoicePeriod {
+  const candidate: InvoicePeriod = {
+    periodStart: invoice.periodStart,
+    periodEnd: invoice.periodEnd,
+  };
+  if (!previous?.periodEnd) return candidate;
+  if (!candidate.periodEnd) return previous;
+  return candidate.periodEnd > previous.periodEnd ? candidate : previous;
 }
 
 async function lockBillingInvoiceWithin(

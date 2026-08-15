@@ -64,7 +64,20 @@ export class ResetPasswordDto {
 }
 
 export class SetUserRolesDto {
+  /**
+   * `@ArrayNotEmpty` espelha o `CreateUserDto` (linha 27-30): nascer sem cargo
+   * ja era proibido, mas SALVAR ate zerar nao era. Sem esta linha, desmarcar
+   * todos os cargos na tela gravava um usuario com nenhum `UserRole` — que
+   * continua entrando (o login so olha `status = ACTIVE`) e nao alcanca secao
+   * nenhuma. Preso por dentro, e sem nada ter avisado o admin.
+   *
+   * Isto e defesa em profundidade, NAO a regra: fecha em 400 antes de abrir
+   * transacao para quem entra por HTTP. A invariante que vale para TODO
+   * chamador — seed, job, provisionamento de conta nova — mora no servico
+   * (`UsersService.setRoles`), porque nenhum deles encosta neste DTO.
+   */
   @IsArray()
+  @ArrayNotEmpty()
   @IsString({ each: true })
   roleIds!: string[];
 }

@@ -464,6 +464,7 @@ const ptBRWaiter = {
         splitCreateItems: "Criar por item",
         applied: "Valor que baixa a conta",
         changeToCustomer: "Troco ao cliente",
+        changeDisabled: "Esta filial não permite troco: receba o valor exato.",
         cashAuditNote: "Recebido {{received}} · troco {{change}}",
         quickExact: "Exato",
         quickNext10: "Próx. {{amount}}",
@@ -499,11 +500,37 @@ const ptBRWaiter = {
         partialPayment: "Pagamento parcial",
         confirmationPending:
           "O pagamento foi registrado; a confirmação complementar será retomada automaticamente.",
+        paymentErrors: {
+          cashRegisterRequired:
+            "Não há caixa aberto nesta filial. Abra o caixa (ou peça a quem tem permissão) e registre o recebimento em seguida — nada foi cobrado.",
+          pixChargeActive:
+            "Existe uma cobrança Pix aberta para este valor. Confirme ou cancele a cobrança no Caixa antes de receber por outra forma — nada foi cobrado.",
+          deliveryCancelled:
+            "A entrega desta conta foi cancelada, então ela não aceita mais pagamento. Confira o pedido com a gerência antes de receber.",
+          commandPending:
+            "Este recebimento ainda está sendo processado. Aguarde alguns segundos e toque em Registrar de novo com o mesmo valor — não será cobrado duas vezes.",
+          commandUnknown:
+            "Não deu para confirmar o desfecho deste recebimento. Confira os pagamentos da conta: se o valor já estiver lá, siga; se não estiver, registre novamente.",
+          commandReconciled:
+            "Este recebimento foi encerrado manualmente pela gerência e não será repetido. Confira a conta e registre de novo só se o valor ainda faltar.",
+          commandFingerprintMismatch:
+            "Esta tentativa mudou algum dado do recebimento. Confira valor, forma e observação e toque em Registrar de novo.",
+          commandEffectConflict:
+            "Este recebimento está vinculado a outra conta. Não tente de novo: chame a gerência para verificar antes.",
+          commandAmbiguousLimit:
+            "Existem recebimentos pendentes de conferência demais nesta conta. A gerência precisa conciliá-los no Caixa antes de novos pagamentos.",
+          activeBranchRequired:
+            "Seu acesso está sem filial ativa. Saia e entre de novo escolhendo a filial antes de receber.",
+          kernelUnavailable:
+            "O registro de pagamentos está indisponível neste momento. Nada foi cobrado — tente de novo em instantes.",
+        },
         errors: {
           noBill: "Conta não encontrada.",
           noAmount: "Informe um valor para receber.",
           overCash:
             "Valor acima do restante só é permitido em dinheiro para cálculo de troco.",
+          overpaymentDisabled:
+            "Esta filial não permite troco. Receba exatamente {{amount}}.",
           notRequested: "Feche a conta antes de registrar pagamento.",
           split: "Não foi possível dividir a conta.",
           splitLocked: "A conta não pode ser redividida depois de um pagamento.",

@@ -1,12 +1,28 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  InternalServerErrorException,
+  Optional,
+} from '@nestjs/common';
 import { Prisma, SubscriptionStatus } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  BILLING_CLOCK,
+  SystemBillingClock,
+  type BillingClock,
+} from './billing-clock';
 import {
   assertCommercialReplay,
   commercialOperationFingerprint,
 } from './commercial-idempotency';
 import { assertSubscriptionTransition } from './commercial.types';
+import {
+  DEFAULT_REACTIVATION_DAYS,
+  reactivationPeriodEnd,
+  subscriptionAccess,
+} from './subscription-access';
 
 const CURRENT_STATUSES = [
   SubscriptionStatus.TRIAL,
@@ -15,11 +31,20 @@ const CURRENT_STATUSES = [
   SubscriptionStatus.SUSPENDED,
 ] as const;
 
+/** Status que CONCEDEM acesso e por isso exigem periodo vigente. */
+const ACCESS_GRANTING_STATUSES = [
+  SubscriptionStatus.TRIAL,
+  SubscriptionStatus.ACTIVE,
+] as const;
+
 @Injectable()
 export class CommercialAdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
+    @Optional()
+    @Inject(BILLING_CLOCK)
+    private readonly clock: BillingClock = new SystemBillingClock(),
   ) {}
 
   listPlans() {
@@ -48,6 +73,25 @@ export class CommercialAdminService {
   }) {
     validateOperationKey(input.idempotencyKey);
     validatePeriod(input.currentPeriodStart, input.currentPeriodEnd);
+    // Atribuir plano com periodo INTEIRO no passado fabrica em um clique a
+    // conta morta que a reativacao existe para consertar: a linha nasce
+    // "ACTIVE", o painel escreve sucesso e findEffectiveSubscription devolve
+    // null. Tapar so a saida (updateSubscription) deixaria a entrada aberta.
+    const now = this.clock.now();
+    if (input.currentPeriodEnd <= now) {
+      throw new BadRequestException(
+        'Periodo contratado ja vencido: informe currentPeriodEnd no futuro.',
+      );
+    }
+    if (
+      input.status === SubscriptionStatus.TRIAL &&
+      input.trialEndsAt &&
+      input.trialEndsAt <= now
+    ) {
+      throw new BadRequestException(
+        'Trial ja vencido: informe trialEndsAt no futuro.',
+      );
+    }
     if (
       !Number.isFinite(input.startsAt.getTime()) ||
       input.startsAt > input.currentPeriodStart
@@ -198,6 +242,33 @@ export class CommercialAdminService {
       const periodEnd = input.currentPeriodEnd ?? current.currentPeriodEnd;
       validatePeriod(periodStart, periodEnd);
       assertSubscriptionTransition(current.status, input.status);
+      // INVARIANTE DE REATIVACAO (do servidor, nao do formulario): status que
+      // concede acesso exige periodo cobrindo AGORA. Sem isto, marcar ACTIVE
+      // numa assinatura com currentPeriodEnd no passado grava "Ativo",
+      // escreve auditoria de sucesso, fecha o editor na cara do super-admin
+      // — e o cliente continua trancado, porque findEffectiveSubscription
+      // segue devolvendo null. Recusar e a unica resposta honesta; derivar um
+      // periodo aqui inventaria um ciclo de faturamento que ninguem escolheu.
+      const now = this.clock.now();
+      if (
+        (ACCESS_GRANTING_STATUSES as readonly SubscriptionStatus[]).includes(
+          input.status,
+        ) &&
+        periodEnd <= now
+      ) {
+        throw new BadRequestException(
+          'Reativar exige um periodo vigente: informe currentPeriodEnd no ' +
+            'futuro ou use a reativacao (POST commercial/subscription/reactivate).',
+        );
+      }
+      if (
+        input.status === SubscriptionStatus.TRIAL &&
+        (!current.trialEndsAt || current.trialEndsAt <= now)
+      ) {
+        throw new BadRequestException(
+          'Trial ja vencido: reative ou atribua um plano em vez de remarcar TRIAL.',
+        );
+      }
       const graceEndsAt =
         input.graceEndsAt === undefined
           ? current.graceEndsAt
@@ -250,6 +321,194 @@ export class CommercialAdminService {
         after: auditJson(updated),
       });
       return updated;
+    });
+  }
+
+  /**
+   * REATIVACAO — devolve acesso de verdade, na hora.
+   *
+   * Regra de produto do dono: suspensao e expiracao sao um PORTAO que fecha e
+   * reabre, nunca uma exclusao. Pagar (ou reativar pelo painel) tem de devolver
+   * acesso imediatamente, e nenhum dado da conta pode ser tocado no caminho.
+   *
+   * O que esta operacao garante, tudo dentro da mesma transacao com lock por
+   * tenant:
+   *
+   * 1. ACESSO DE VERDADE. Status que concede acesso E periodo cobrindo agora.
+   *    Marcar "ACTIVE" sem mexer no periodo vencido — o que a UI fazia — grava
+   *    um rotulo verde sobre um portao fechado. Aqui a pos-condicao e checada
+   *    contra a MESMA regra que decide capability: se o acesso nao voltou, a
+   *    transacao aborta em vez de reportar sucesso.
+   * 2. NUNCA ENCURTA. O fim de periodo resultante e o MAIOR entre o que a
+   *    assinatura ja tinha e a janela concedida agora.
+   * 3. IDEMPOTENTE SEM CHAVE. Quando o portao ja esta aberto a operacao NAO
+   *    escreve nada e devolve `reactivated: false`. Dois cliques (ou dois
+   *    operadores) nao empilham 30 + 30 dias.
+   * 4. CANCELADA E TERMINAL, MAS NAO E BECO. CANCELLED nao aceita transicao
+   *    (commercial.types), entao a reativacao cria uma assinatura NOVA na
+   *    mesma versao de plano e PRESERVA a cancelada como historico — a conta
+   *    e os dados do cliente nunca sao tocados.
+   *
+   * A carencia (graceEndsAt) so e zerada DEPOIS de garantido o periodo futuro:
+   * como era ela que sustentava o acesso em PAST_DUE, limpar antes seria a
+   * propria transacao de "reativar" removendo o acesso.
+   */
+  async reactivateSubscription(input: {
+    tenantId: string;
+    actorId: string;
+    /** Opcional: ate quando conceder. Ausente = janela padrao a partir de agora. */
+    currentPeriodEnd?: Date | null;
+    reason?: string;
+  }) {
+    const reason = (input.reason ?? '').trim();
+    if (reason.length > 500) {
+      throw new BadRequestException('Motivo da reativacao invalido.');
+    }
+    const requestedPeriodEnd = input.currentPeriodEnd ?? null;
+    if (requestedPeriodEnd && !Number.isFinite(requestedPeriodEnd.getTime())) {
+      throw new BadRequestException('Fim de periodo da reativacao invalido.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await lockCommercialTenant(tx, input.tenantId);
+      const now = this.clock.now();
+      if (requestedPeriodEnd && requestedPeriodEnd <= now) {
+        throw new BadRequestException(
+          'Reativar exige um periodo vigente: currentPeriodEnd precisa ser futuro.',
+        );
+      }
+      const current = await tx.tenantSubscription.findFirst({
+        where: {
+          tenantId: input.tenantId,
+          status: { in: [...CURRENT_STATUSES] },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      if (current) {
+        const before = subscriptionAccess(current, now);
+        if (before.effective) {
+          // Portao ja aberto: nada a consertar. Nao escrever aqui e o que
+          // torna a operacao idempotente sem chave de idempotencia.
+          return {
+            subscription: current,
+            reactivated: false,
+            created: false,
+            access: before,
+          };
+        }
+        assertSubscriptionTransition(current.status, SubscriptionStatus.ACTIVE);
+        const periodEnd = reactivationPeriodEnd({
+          now,
+          currentPeriodEnd: current.currentPeriodEnd,
+          requestedPeriodEnd,
+        });
+        // Janela so alarga: um inicio no futuro tornaria a assinatura
+        // inefetiva mesmo com fim de periodo correto.
+        const periodStart =
+          current.currentPeriodStart <= now ? current.currentPeriodStart : now;
+        const startsAt = current.startsAt <= now ? current.startsAt : now;
+        const updated = await tx.tenantSubscription.update({
+          where: { tenantId_id: { tenantId: input.tenantId, id: current.id } },
+          data: {
+            status: SubscriptionStatus.ACTIVE,
+            startsAt,
+            currentPeriodStart: periodStart,
+            currentPeriodEnd: periodEnd,
+            // Trial vencido vira assinatura ativa: a conta do cliente e a
+            // mesma, com os mesmos dados. Nada e recriado.
+            trialEndsAt: null,
+            graceEndsAt: null,
+            cancelledAt: null,
+            // Sem isto o lifecycle cancelaria de novo no fim do ciclo e a
+            // reativacao teria prazo de validade silencioso.
+            cancelAtPeriodEnd: false,
+            // Mesmo efeito (e mesma seguranca) documentados em
+            // updateSubscription: a chave de cobranca deriva do contador POR
+            // FATURA, entao a proxima tentativa chega fresca ao provider.
+            dunningAttempts: 0,
+            nextChargeAt: null,
+          },
+        });
+        const access = assertAccessRestored(updated, now);
+        await this.audit.createWithin(tx, {
+          tenantId: input.tenantId,
+          userId: input.actorId,
+          action: 'commercial.subscription.reactivated',
+          entity: 'TenantSubscription',
+          entityId: updated.id,
+          before: auditJson(current),
+          after: auditJson(updated),
+          metadata: {
+            blockedBy: before.blockedBy,
+            previousState: before.state,
+            derivedPeriod: requestedPeriodEnd === null,
+            windowDays: DEFAULT_REACTIVATION_DAYS,
+            ...(reason ? { reason } : {}),
+          },
+        });
+        return {
+          subscription: updated,
+          reactivated: true,
+          created: false,
+          access,
+        };
+      }
+
+      // Sem assinatura corrente: a ultima e CANCELADA (terminal) ou a conta
+      // nunca teve plano. Nos dois casos nada e apagado; a diferenca e se ha
+      // versao de plano para reabrir sem escolha nova do operador.
+      const cancelled = await tx.tenantSubscription.findFirst({
+        where: {
+          tenantId: input.tenantId,
+          status: SubscriptionStatus.CANCELLED,
+        },
+        orderBy: [{ cancelledAt: 'desc' }, { createdAt: 'desc' }],
+      });
+      if (!cancelled) {
+        throw new BadRequestException(
+          'Conta sem assinatura para reativar: atribua um plano.',
+        );
+      }
+      const periodEnd = reactivationPeriodEnd({
+        now,
+        currentPeriodEnd: cancelled.currentPeriodEnd,
+        requestedPeriodEnd,
+      });
+      const created = await tx.tenantSubscription.create({
+        data: {
+          tenantId: input.tenantId,
+          planVersionId: cancelled.planVersionId,
+          status: SubscriptionStatus.ACTIVE,
+          startsAt: now,
+          currentPeriodStart: now,
+          currentPeriodEnd: periodEnd,
+          createdBy: input.actorId,
+        },
+      });
+      const access = assertAccessRestored(created, now);
+      await this.audit.createWithin(tx, {
+        tenantId: input.tenantId,
+        userId: input.actorId,
+        action: 'commercial.subscription.reactivated',
+        entity: 'TenantSubscription',
+        entityId: created.id,
+        before: auditJson(cancelled),
+        after: auditJson(created),
+        metadata: {
+          previousSubscriptionId: cancelled.id,
+          previousState: 'CANCELLED',
+          derivedPeriod: requestedPeriodEnd === null,
+          windowDays: DEFAULT_REACTIVATION_DAYS,
+          ...(reason ? { reason } : {}),
+        },
+      });
+      return {
+        subscription: created,
+        reactivated: true,
+        created: true,
+        access,
+      };
     });
   }
 
@@ -390,6 +649,26 @@ export async function lockCommercialTenant(
   await tx.$queryRaw(
     Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`commercial:${tenantId}`}, 0)) IS NULL AS "locked"`,
   );
+}
+
+/**
+ * Pos-condicao da reativacao, medida com a MESMA regra que decide capability.
+ *
+ * E o que separa "reativado" de "rotulo verde": a operacao so pode dizer que
+ * devolveu acesso se a linha gravada realmente concede acesso agora. Falhar
+ * aqui aborta a transacao — nada e escrito, nada e auditado como sucesso.
+ */
+function assertAccessRestored(
+  subscription: Parameters<typeof subscriptionAccess>[0],
+  now: Date,
+) {
+  const access = subscriptionAccess(subscription, now);
+  if (!access.effective) {
+    throw new InternalServerErrorException(
+      `Reativacao nao devolveu acesso (${access.state}/${access.blockedBy ?? 'desconhecido'}).`,
+    );
+  }
+  return access;
 }
 
 function validatePeriod(start: Date, end: Date) {

@@ -26,7 +26,10 @@ import {
   assertCommercialReplay,
   commercialOperationFingerprint,
 } from './commercial-idempotency';
-import { assertSubscriptionTransition } from './commercial.types';
+import {
+  assertSubscriptionTransition,
+  BILLING_CYCLE_DAYS,
+} from './commercial.types';
 
 /**
  * BILL-SAAS-001 — lifecycle de assinatura dirigido por RELOGIO INJETADO.
@@ -53,7 +56,9 @@ import { assertSubscriptionTransition } from './commercial.types';
  * ciclo e nunca apaga dados; suspensao tambem nao.
  */
 
-export const BILLING_CYCLE_DAYS = 30;
+// O tamanho do ciclo mora em commercial.types: o lifecycle, a liquidacao de
+// fatura paga e a reativacao manual precisam da MESMA janela.
+export { BILLING_CYCLE_DAYS };
 export const DUNNING_GRACE_DAYS = 7;
 export const DUNNING_RETRY_OFFSETS_DAYS: readonly number[] = [1, 3, 5];
 

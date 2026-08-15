@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { Prisma, UserStatus } from '@prisma/client';
+import { OperationalView, Prisma, UserStatus } from '@prisma/client';
 import { Client } from 'pg';
 import type { JwtPayload } from '../auth/auth.types';
 import type { AuditLogService } from '../audit/audit.service';
@@ -128,6 +128,117 @@ describe('UsersService last active owner invariant', () => {
           select: { role: { select: { key: true } } },
         }),
       ).resolves.toEqual([{ role: { key: 'owner' } }]);
+    },
+  );
+
+  /*
+   * PISO DE CARGO, contra banco real.
+   *
+   * A invariante do ultimo dono protege o TENANT (sempre sobra alguem com
+   * autoridade); esta protege a PESSOA (ninguem fica com zero cargos, logando
+   * num produto que nega tudo). Sao regras diferentes e as duas precisam valer
+   * ao mesmo tempo — por isso vivem no mesmo arquivo de prova.
+   */
+  ti(
+    'recusa salvar cargos com a lista vazia e preserva o vinculo do usuario',
+    async () => {
+      const fixture = await seedTenant(prismaControl, tenantId, 1);
+      const staffId = await seedStaffUser(prismaControl, fixture);
+
+      await expect(
+        serviceA.setRoles(
+          actor(fixture.tenantId, fixture.branchId, fixture.ownerIds[0]),
+          staffId,
+          { roleIds: [] },
+        ),
+      ).rejects.toThrow(roleFloorMessage());
+
+      // Nada foi apagado e nenhuma credencial foi invalidada: a recusa acontece
+      // antes da transacao que troca os vinculos.
+      await expect(
+        prismaControl.userRole.findMany({
+          where: { userId: staffId },
+          select: { role: { select: { key: true } } },
+        }),
+      ).resolves.toEqual([{ role: { key: 'staff' } }]);
+      await expect(
+        prismaControl.user.findUnique({
+          where: { id: staffId },
+          select: { status: true, authVersion: true },
+        }),
+      ).resolves.toEqual({ status: UserStatus.ACTIVE, authVersion: 1 });
+    },
+  );
+
+  ti(
+    'o piso nao bloqueia troca legitima: um cargo por outro continua gravando',
+    async () => {
+      const fixture = await seedTenant(prismaControl, tenantId, 1);
+      const staffId = await seedStaffUser(prismaControl, fixture);
+      const managerRoleId = randomUUID();
+      await prismaControl.role.create({
+        data: {
+          id: managerRoleId,
+          tenantId: fixture.tenantId,
+          name: 'Gerente',
+          key: 'manager',
+        },
+      });
+
+      await serviceA.setRoles(
+        actor(fixture.tenantId, fixture.branchId, fixture.ownerIds[0]),
+        staffId,
+        { roleIds: [managerRoleId] },
+      );
+
+      await expect(
+        prismaControl.userRole.findMany({
+          where: { userId: staffId },
+          select: { role: { select: { key: true } } },
+        }),
+      ).resolves.toEqual([{ role: { key: 'manager' } }]);
+      await expect(
+        prismaControl.user
+          .findUniqueOrThrow({
+            where: { id: staffId },
+            select: { authVersion: true },
+          })
+          .then(({ authVersion }) => authVersion),
+      ).resolves.toBe(2);
+    },
+  );
+
+  ti(
+    'desligar a visao de rua nao pode deixar o usuario sem nenhum cargo',
+    async () => {
+      const fixture = await seedTenant(prismaControl, tenantId, 1);
+      const vendorId = await seedStreetOnlyUser(prismaControl, fixture);
+
+      await expect(
+        serviceA.update(
+          actor(fixture.tenantId, fixture.branchId, fixture.ownerIds[0]),
+          vendorId,
+          { operationalView: OperationalView.FULL },
+        ),
+      ).rejects.toThrow(streetFloorMessage());
+
+      // O throw derruba a transacao inteira: o cargo continua vinculado E a
+      // visao continua ligada. Meio caminho aqui seria o pior estado possivel.
+      await expect(
+        prismaControl.user.findUnique({
+          where: { id: vendorId },
+          select: { operationalView: true, authVersion: true },
+        }),
+      ).resolves.toEqual({
+        operationalView: OperationalView.STREET,
+        authVersion: 1,
+      });
+      await expect(
+        prismaControl.userRole.findMany({
+          where: { userId: vendorId },
+          select: { role: { select: { key: true } } },
+        }),
+      ).resolves.toEqual([{ role: { key: 'street_vendor' } }]);
     },
   );
 
@@ -297,6 +408,71 @@ async function seedTenant(
   return { tenantId, branchId, ownerIds, ownerRoleId, staffRoleId };
 }
 
+/** Usuario comum ACTIVE, nao-owner, com exatamente um cargo. */
+async function seedStaffUser(
+  prisma: PrismaService,
+  fixture: Awaited<ReturnType<typeof seedTenant>>,
+) {
+  const userId = randomUUID();
+  await prisma.user.create({
+    data: {
+      id: userId,
+      tenantId: fixture.tenantId,
+      branchId: fixture.branchId,
+      name: 'Operador',
+      email: `role-floor-${randomUUID()}@mawall.invalid`,
+      passwordHash: 'integration-test-password-hash',
+      status: UserStatus.ACTIVE,
+    },
+  });
+  await prisma.userRole.create({
+    data: {
+      tenantId: fixture.tenantId,
+      userId,
+      roleId: fixture.staffRoleId,
+    },
+  });
+  return userId;
+}
+
+/**
+ * O caso do vendedor de rua "puro": visao ligada e o cargo dedicado como UNICO
+ * cargo. E o estado que transforma um simples desligar-visao no mesmo usuario
+ * preso do `setRoles`.
+ */
+async function seedStreetOnlyUser(
+  prisma: PrismaService,
+  fixture: Awaited<ReturnType<typeof seedTenant>>,
+) {
+  const userId = randomUUID();
+  const roleId = randomUUID();
+  await prisma.role.create({
+    data: {
+      id: roleId,
+      tenantId: fixture.tenantId,
+      name: 'Vendedor de rua',
+      key: 'street_vendor',
+      isSystem: true,
+    },
+  });
+  await prisma.user.create({
+    data: {
+      id: userId,
+      tenantId: fixture.tenantId,
+      branchId: fixture.branchId,
+      name: 'Vendedor',
+      email: `street-floor-${randomUUID()}@mawall.invalid`,
+      passwordHash: 'integration-test-password-hash',
+      status: UserStatus.ACTIVE,
+      operationalView: OperationalView.STREET,
+    },
+  });
+  await prisma.userRole.create({
+    data: { tenantId: fixture.tenantId, userId, roleId },
+  });
+  return userId;
+}
+
 function usersService(prisma: PrismaService) {
   const audit = {
     create: jest.fn().mockResolvedValue(undefined),
@@ -308,6 +484,7 @@ function usersService(prisma: PrismaService) {
   const authorization = {
     assertCanManageUser: jest.fn().mockResolvedValue(undefined),
     assertCanAssignRoles: jest.fn().mockResolvedValue(undefined),
+    assertCanGrantPermissionKeys: jest.fn().mockResolvedValue(undefined),
   } as unknown as UserAuthorizationService;
   const capacity = {
     assertUserActivationAllowedWithin: jest.fn().mockResolvedValue(undefined),
@@ -372,6 +549,14 @@ function deferred<T>() {
 
 function lastOwnerMessage() {
   return 'Não é possível remover o último administrador ativo do sistema.';
+}
+
+function roleFloorMessage() {
+  return 'Um usuário precisa de pelo menos um cargo. Para tirar o acesso sem apagar a conta, use Desativar ou Bloquear — os cargos ficam salvos e voltam quando você reativar.';
+}
+
+function streetFloorMessage() {
+  return 'Desligar a visão de rua deixaria este usuário sem nenhum cargo. Dê outro cargo a ele antes de desligar a visão — ou use Desativar/Bloquear para tirar o acesso sem apagar a conta.';
 }
 
 function configService(databaseUrl: string): ConfigService {

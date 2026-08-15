@@ -113,6 +113,37 @@ export class CommercialPlatformController {
     });
   }
 
+  /**
+   * Reativacao: devolve acesso de verdade (status + periodo cobrindo agora),
+   * sem tocar em nenhum dado da conta. Idempotente por construcao — com o
+   * portao ja aberto ela nao escreve nada e responde `reactivated: false`.
+   *
+   * Existe separada do PATCH de status porque mudar status NAO reabre o
+   * portao: era o defeito que fazia o painel dizer "Ativo" com o cliente
+   * ainda trancado.
+   */
+  @UseGuards(StepUpGuard)
+  @Post('subscription/reactivate')
+  reactivateSubscription(
+    @Param('tenantId') tenantId: string,
+    @CurrentUser() user: JwtPayload,
+    @Body()
+    body: {
+      currentPeriodEnd?: string | null;
+      reason?: string;
+    },
+  ) {
+    return this.admin.reactivateSubscription({
+      tenantId,
+      actorId: user.sub,
+      currentPeriodEnd: optionalDate(
+        body?.currentPeriodEnd,
+        'currentPeriodEnd',
+      ),
+      reason: body?.reason,
+    });
+  }
+
   @UseGuards(StepUpGuard)
   @Post('overrides')
   grantOverride(

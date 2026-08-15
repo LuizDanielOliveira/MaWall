@@ -10,6 +10,7 @@ import {
   OnboardingRunStatus,
   Prisma,
   ProvisionAttemptStatus,
+  SubscriptionStatus,
 } from '@prisma/client';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { AuditLogService } from '../audit/audit.service';
@@ -17,10 +18,12 @@ import { IdentityActionService } from '../auth/identity-action.service';
 import { commercialOperationFingerprint } from '../commercial/commercial-idempotency';
 import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
+import { subscriptionAccess } from '../commercial/subscription-access';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { lockTenantAuthorityWithin } from '../database/tenant-authority-lock';
 import { seedDefaultFloorMap } from '../floor-maps/default-floor-map';
+import { ensureBranchSettingsWithin } from '../settings/ensure-branch-settings';
 import { cloneTemplateRoles } from './clone-template-roles';
 
 type ProvisionTenantInput = {
@@ -171,9 +174,18 @@ export class TenantsService {
     return tenant;
   }
 
-  /** Lista todas as contas (somente super-admin da plataforma). */
+  /**
+   * Lista todas as contas (somente super-admin da plataforma).
+   *
+   * INCLUSIVA POR PADRAO e com o estado do portao EXPLICITO. Nenhuma conta e
+   * filtrada por status de assinatura: suspensa, vencida e cancelada aparecem
+   * como qualquer outra, carregando `subscription.state` e se a reativacao
+   * conserta a assinatura atual (`repairable`) ou exige plano novo. Sumir do
+   * painel e perder o caminho de volta — e a regra do dono e que o portao
+   * fecha e reabre, nunca apaga a conta.
+   */
   async listAll() {
-    return this.prisma.tenant.findMany({
+    const tenants = await this.prisma.tenant.findMany({
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,
@@ -183,6 +195,69 @@ export class TenantsService {
         _count: { select: { users: true, branches: true } },
       },
     });
+    if (tenants.length === 0) return [];
+    const states = await this.subscriptionStates(
+      tenants.map((tenant) => tenant.id),
+    );
+    return tenants.map((tenant) => ({
+      ...tenant,
+      subscription: states.get(tenant.id) ?? null,
+    }));
+  }
+
+  /**
+   * Estado comercial por conta em UMA consulta (nunca N+1). A assinatura
+   * escolhida e a mesma que o painel administra: a corrente mais recente e,
+   * quando so restam canceladas, a ultima cancelada.
+   */
+  private async subscriptionStates(tenantIds: string[]) {
+    const rows = await this.prisma.tenantSubscription.findMany({
+      where: { tenantId: { in: tenantIds } },
+      orderBy: [{ createdAt: 'desc' }],
+      select: {
+        id: true,
+        tenantId: true,
+        status: true,
+        startsAt: true,
+        trialEndsAt: true,
+        currentPeriodStart: true,
+        currentPeriodEnd: true,
+        graceEndsAt: true,
+        planVersion: { select: { plan: { select: { code: true } } } },
+      },
+    });
+    const now = new Date();
+    const byTenant = new Map<string, (typeof rows)[number]>();
+    for (const row of rows) {
+      const chosen = byTenant.get(row.tenantId);
+      // CANCELLED so vence se nao houver nenhuma corrente; entre iguais, a
+      // mais recente (a lista ja chega ordenada por createdAt desc).
+      if (!chosen) {
+        byTenant.set(row.tenantId, row);
+        continue;
+      }
+      if (
+        chosen.status === SubscriptionStatus.CANCELLED &&
+        row.status !== SubscriptionStatus.CANCELLED
+      ) {
+        byTenant.set(row.tenantId, row);
+      }
+    }
+    return new Map(
+      [...byTenant.entries()].map(([tenantId, row]) => [
+        tenantId,
+        {
+          id: row.id,
+          status: row.status,
+          planCode: row.planVersion.plan.code,
+          periodStart: row.currentPeriodStart,
+          periodEnd: row.currentPeriodEnd,
+          trialEndsAt: row.trialEndsAt,
+          graceEndsAt: row.graceEndsAt,
+          ...subscriptionAccess(row, now),
+        },
+      ]),
+    );
   }
 
   /** Relatório geral: contagens agregadas de toda a plataforma. */
@@ -357,15 +432,13 @@ export class TenantsService {
 
     const existingUser = await this.prisma.user.findUnique({
       where: { email },
+      select: { id: true, tenantId: true },
     });
     if (existingUser) {
       // Codigo estavel de proposito: o funil publico de signup (ONB-SELF-001)
       // precisa distinguir "e-mail ja em uso" (desfecho terminal, REJECTED no
       // journal) de conflito transitorio de corrida — sem casar mensagem.
-      throw new ConflictException({
-        code: 'PROVISION_OWNER_EMAIL_TAKEN',
-        message: 'Já existe um usuário com esse e-mail.',
-      });
+      throw await this.ownerEmailTakenConflict(existingUser.tenantId);
     }
 
     // Conta-modelo: a mais antiga que tenha cargos (a conta semeada).
@@ -504,6 +577,22 @@ export class TenantsService {
     });
     record('branch.created', { branchId: branch.id, name: branch.name });
 
+    // A linha operacional da filial nasce COM a conta, na mesma transacao e com
+    // a mesma receita de `ensureBranchSettings`. Antes disso ela so aparecia
+    // quando alguem abria uma tela que a criava sob demanda, e ate la os
+    // verificadores de onboarding (`branch_operations`, `payments_setup`)
+    // cobravam um pre-requisito que o provisionamento nunca tinha criado.
+    const branchSettings = await ensureBranchSettingsWithin(tx, {
+      tenantId: tenant.id,
+      branchId: branch.id,
+    });
+    record('branch_settings.created', {
+      branchSettingsId: branchSettings.id,
+      timezone: branchSettings.timezone,
+      currency: branchSettings.currency,
+      locale: branchSettings.locale,
+    });
+
     // Conta nova já nasce operacional: estações + mapa do salão padrão.
     await seedDefaultFloorMap(tx, tenant.id, branch.id);
     record('floor_map.seeded', { branchId: branch.id });
@@ -593,6 +682,48 @@ export class TenantsService {
     });
 
     return { tenant, branch, owner, invite };
+  }
+
+  /**
+   * 409 de e-mail ja em uso — carregando o run que criou aquela conta.
+   *
+   * O caso real: o POST anterior estourou o tempo do CLIENTE e commitou no
+   * SERVIDOR. O operador repete o formulario e, ate esta onda, recebia so "ja
+   * existe um usuario com esse e-mail" — nada ligava esse e-mail a uma conta
+   * que ele acredita nao existir, e a chave do run tinha ido embora junto com a
+   * resposta descartada. Devolver a chave transforma a repeticao em caminho de
+   * recuperacao: o mesmo POST com `onboardingRunId` faz o replay (tenant
+   * original + convite novo, sem duplicar nada) e
+   * `POST /platform/provision-runs/:id/rollback` desfaz.
+   *
+   * Sem oraculo de enumeracao: a rota e de super-admin com step-up, e o funil
+   * publico de signup converte este erro no recibo generico antes de responder.
+   */
+  private async ownerEmailTakenConflict(tenantId: string) {
+    const attempt = await this.prisma.provisionAttempt.findUnique({
+      where: { tenantId },
+      select: {
+        onboardingRunId: true,
+        status: true,
+        tenantName: true,
+        createdAt: true,
+      },
+    });
+    if (!attempt) {
+      return new ConflictException({
+        code: 'PROVISION_OWNER_EMAIL_TAKEN',
+        message: 'Já existe um usuário com esse e-mail.',
+      });
+    }
+    return new ConflictException({
+      code: 'PROVISION_OWNER_EMAIL_TAKEN',
+      message: `Já existe um usuário com esse e-mail: a conta "${attempt.tenantName}" foi criada pelo run de onboarding ${attempt.onboardingRunId}. Reenvie com esse onboardingRunId para retomar o run, ou faça o rollback dele.`,
+      onboardingRunId: attempt.onboardingRunId,
+      tenantId,
+      tenantName: attempt.tenantName,
+      runStatus: attempt.status,
+      provisionedAt: attempt.createdAt.toISOString(),
+    });
   }
 
   /** Journal do run de onboarding: etapas com timestamp e ator. */

@@ -221,6 +221,12 @@ describe('operationalView STREET — teto de permissao e invalidacao de sessao',
 
   ti('desligar a visao revoga o cargo e invalida a credencial', async () => {
     const fixture = await seed(prisma, tenantId);
+    // O alvo precisa de um cargo PROPRIO antes de ligar a visao. Com o
+    // `street_vendor` como unico cargo, desligar deixaria a pessoa sem nenhum e
+    // o piso de cargo do `UsersService` recusa a operacao inteira — regra
+    // provada em `users-last-owner.integration.spec.ts`. O que esta em prova
+    // AQUI e a revogacao do cargo da visao, nao o piso.
+    await grantBaseRole(prisma, fixture.tenantId, fixture.targetId);
     const { service, realtime } = usersService(prisma, config);
 
     await service.update(fixture.fullActor, fixture.targetId, {
@@ -242,7 +248,8 @@ describe('operationalView STREET — teto de permissao e invalidacao de sessao',
       },
     });
     expect(target.operationalView).toBe(OperationalView.FULL);
-    expect(target.roles).toEqual([]);
+    // So o cargo da visao morre; o cargo proprio do alvo fica intacto.
+    expect(target.roles.map(({ role }) => role.key)).toEqual(['base-operator']);
     expect(target.authVersion).toBe(3);
     await expect(
       prisma.refreshToken.count({ where: { userId: fixture.targetId } }),
@@ -407,6 +414,24 @@ async function seed(prisma: PrismaService, tenantId: string) {
     ),
     fullActor: actorPayload(tenantId, branchId, fullActorId, fullEmail),
   };
+}
+
+/**
+ * Cargo sem nenhuma permissao, so para o alvo nao ficar dependente do cargo da
+ * visao. Sem permissao alguma ele nao mexe no teto de privilegio do ator.
+ */
+async function grantBaseRole(
+  prisma: PrismaService,
+  tenantId: string,
+  userId: string,
+) {
+  const role = await prisma.role.create({
+    data: { tenantId, key: 'base-operator', name: 'Operador base' },
+  });
+  await prisma.userRole.create({
+    data: { tenantId, userId, roleId: role.id },
+  });
+  return role.id;
 }
 
 async function createStreetVendorRole(

@@ -1,0 +1,381 @@
+import { randomUUID } from 'node:crypto';
+import type { ConfigService } from '@nestjs/config';
+import {
+  BillStatus,
+  IdempotencyKeyStatus,
+  PaymentMethod,
+  TableSessionStatus,
+  TableStatus,
+} from '@prisma/client';
+import type { AuditLogService } from '../audit/audit.service';
+import type { JwtPayload } from '../auth/auth.types';
+import type { CashWalletService } from '../cash-registers/cash-wallet.service';
+import { PrismaService } from '../database/prisma.service';
+import { NOOP_DOMAIN_EVENTS } from '../domain-events/domain-events.service';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import type { StockService } from '../inventory/stock.service';
+import type { RealtimeService } from '../realtime/realtime.service';
+import type { SettingsService } from '../settings/settings.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
+import { BillsController } from './bills.controller';
+import { BillsService } from './bills.service';
+
+jest.setTimeout(30_000);
+
+const BILL_TOTAL_CENTS = 4_000;
+
+/**
+ * O CAMINHO QUE O GARCOM REALMENTE PERCORRE.
+ *
+ * Todas as provas de dinheiro do repositorio chamavam `bills.registerPayment` —
+ * o metodo LEGADO, que nenhuma requisicao HTTP usa. O controller migrou para o
+ * kernel transacional (`runCriticalBranchCommand` -> `registerPaymentWithinCommand`)
+ * e ninguem exercitava essa fronteira. Em 15/08/2026 a copia literal do escopo
+ * dentro do dominio (`bill.register-payment`) deixou de coincidir com o escopo
+ * particionado que o kernel grava (`branch:<filial>:bill.payment.register`) e
+ * TODO pagamento passou a morrer em 409 `IDEMPOTENCY_COMMAND_NOT_EXECUTABLE`,
+ * em producao, em todos os tenants — com a suite inteira verde.
+ *
+ * Por isso este spec fala com o CONTROLLER, e nao com o servico.
+ */
+describe('waiter payment through the real HTTP command boundary', () => {
+  let prisma: PrismaService;
+  let prismaControl: PrismaService;
+  let controller: BillsController;
+  let branchSettings: Record<string, unknown>;
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
+
+  beforeAll(async () => {
+    const databaseUrl = process.env.DATABASE_URL;
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
+      throw new Error('Disposable test database context is required');
+    }
+    const config = configService(databaseUrl);
+    prisma = harness.createPrisma(config);
+    prismaControl = harness.createPrisma(config);
+    await Promise.all([prisma.onModuleInit(), prismaControl.onModuleInit()]);
+  });
+
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    branchSettings = defaultBranchSettings();
+    controller = billsController(prisma, () => branchSettings);
+    await harness.createTenant(prismaControl, {
+      data: {
+        id: tenantId,
+        name: 'Waiter payment tenant',
+        slug: `waiter-payment-${randomUUID()}`,
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await tenantFixture.runInTenant(async () => {
+      await prismaControl.externalPaymentRecord.deleteMany({
+        where: { tenantId },
+      });
+      await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
+      await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
+    });
+  });
+
+  afterAll(async () => {
+    await Promise.all([
+      prisma.onModuleDestroy(),
+      prismaControl.onModuleDestroy(),
+    ]);
+  });
+
+  ti('registra o pagamento do garcom pela rota real', async () => {
+    const fixture = await seedRequestedBill(prismaControl, tenantId);
+    const user = actor(fixture.tenantId, fixture.branchId);
+
+    const paid = await controller.registerPayment(
+      user,
+      fixture.billId,
+      { method: PaymentMethod.CASH, amountCents: BILL_TOTAL_CENTS },
+      `waiter-${randomUUID()}`,
+    );
+
+    expect(paid.paidCents).toBe(BILL_TOTAL_CENTS);
+    expect(paid.status).toBe(BillStatus.PAID);
+    await expect(
+      prismaControl.externalPaymentRecord.count({
+        where: { tenantId, billId: fixture.billId },
+      }),
+    ).resolves.toBe(1);
+  });
+
+  ti(
+    'uma tentativa que falhou SEM efeito nao envenena a chave: o operador tenta de novo e recebe',
+    async () => {
+      const fixture = await seedRequestedBill(prismaControl, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
+      // O intent do cliente (conta+forma+valor+nota) nao mudou entre as duas
+      // tentativas, entao a chave e EXATAMENTE a mesma — como no navegador.
+      const key = `waiter-retry-${randomUUID()}`;
+      const payment = {
+        method: PaymentMethod.CASH,
+        amountCents: BILL_TOTAL_CENTS,
+      };
+
+      // 1. Sem caixa aberto e com a filial exigindo caixa: recusa sem efeito.
+      branchSettings.requireOpenCashRegisterForPayments = true;
+      await expect(
+        controller.registerPayment(user, fixture.billId, payment, key),
+      ).rejects.toMatchObject({
+        response: { code: 'CASH_REGISTER_REQUIRED' },
+      });
+      await expect(
+        prismaControl.externalPaymentRecord.count({
+          where: { tenantId, billId: fixture.billId },
+        }),
+      ).resolves.toBe(0);
+
+      // 2. O caixa abre (ou a exigencia sai) e o garcom tenta de novo. Nao pode
+      //    haver 409: a tentativa anterior nao cobrou nada de ninguem.
+      branchSettings.requireOpenCashRegisterForPayments = false;
+      const paid = await controller.registerPayment(
+        user,
+        fixture.billId,
+        payment,
+        key,
+      );
+
+      expect(paid.paidCents).toBe(BILL_TOTAL_CENTS);
+      await expect(
+        prismaControl.externalPaymentRecord.count({
+          where: { tenantId, billId: fixture.billId },
+        }),
+      ).resolves.toBe(1);
+    },
+  );
+
+  ti(
+    'uma tentativa COM efeito nunca e reexecutada: o replay devolve o mesmo estado sem cobrar de novo',
+    async () => {
+      const fixture = await seedRequestedBill(prismaControl, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
+      const key = `waiter-replay-${randomUUID()}`;
+      const payment = {
+        method: PaymentMethod.CASH,
+        amountCents: BILL_TOTAL_CENTS / 2,
+      };
+
+      const first = await controller.registerPayment(
+        user,
+        fixture.billId,
+        payment,
+        key,
+      );
+      const replay = await controller.registerPayment(
+        user,
+        fixture.billId,
+        payment,
+        key,
+      );
+
+      expect(first.paidCents).toBe(BILL_TOTAL_CENTS / 2);
+      expect(replay.paidCents).toBe(BILL_TOTAL_CENTS / 2);
+      await expect(
+        prismaControl.externalPaymentRecord.count({
+          where: { tenantId, billId: fixture.billId },
+        }),
+      ).resolves.toBe(1);
+
+      // O journal e quem sustenta a promessa: uma linha, COMPLETED, ligada ao
+      // pagamento que existe.
+      const journal = await prismaControl.idempotencyKey.findMany({
+        where: { tenantId, key },
+        select: { id: true, scope: true, status: true },
+      });
+      expect(journal).toHaveLength(1);
+      expect(journal[0].status).toBe(IdempotencyKeyStatus.COMPLETED);
+      // O escopo gravado e o PARTICIONADO. Quando o dominio releu a propria
+      // linha com um nome diferente deste, o pagamento parou de existir.
+      expect(journal[0].scope).toBe(
+        `branch:${fixture.branchId}:bill.payment.register`,
+      );
+      await expect(
+        prismaControl.externalPaymentRecord.count({
+          where: { tenantId, idempotencyKeyId: journal[0].id },
+        }),
+      ).resolves.toBe(1);
+    },
+  );
+});
+
+async function seedRequestedBill(prisma: PrismaService, tenantId: string) {
+  const branchId = randomUUID();
+  const tableId = randomUUID();
+  const tableSessionId = randomUUID();
+  const billId = randomUUID();
+
+  await prisma.branch.create({
+    data: {
+      id: branchId,
+      tenantId,
+      name: 'Principal',
+      slug: `waiter-payment-branch-${randomUUID()}`,
+    },
+  });
+  await prisma.restaurantTable.create({
+    data: {
+      id: tableId,
+      tenantId,
+      branchId,
+      code: `M-${randomUUID().slice(0, 8)}`,
+      capacity: 4,
+      status: TableStatus.OCCUPIED,
+    },
+  });
+  await prisma.tableSession.create({
+    data: {
+      id: tableSessionId,
+      tenantId,
+      branchId,
+      tableId,
+      status: TableSessionStatus.OPEN,
+      openedBy: 'integration-actor',
+    },
+  });
+  await prisma.restaurantTable.update({
+    where: { id: tableId },
+    data: { currentSessionId: tableSessionId },
+  });
+  await prisma.bill.create({
+    data: {
+      id: billId,
+      tenantId,
+      branchId,
+      tableSessionId,
+      status: BillStatus.PAYMENT_REQUESTED,
+      subtotalCents: BILL_TOTAL_CENTS,
+      totalCents: BILL_TOTAL_CENTS,
+    },
+  });
+  await prisma.billItem.create({
+    data: {
+      tenantId,
+      branchId,
+      billId,
+      nameSnapshot: 'Rodada unica',
+      quantity: 1,
+      unitPriceCents: BILL_TOTAL_CENTS,
+      totalCents: BILL_TOTAL_CENTS,
+    },
+  });
+
+  return { tenantId, branchId, tableId, tableSessionId, billId };
+}
+
+function defaultBranchSettings(): Record<string, unknown> {
+  return {
+    timezone: 'America/Sao_Paulo',
+    currency: 'BRL',
+    locale: 'pt-BR',
+    blockBillRequestWithPendingProduction: false,
+    allowCourtesy: false,
+    requireCourtesyReason: true,
+    requireOpenCashRegisterForPayments: false,
+    allowPartialPayments: true,
+    allowOverpayment: false,
+    allowDiscounts: true,
+    requireDiscountReason: false,
+    defaultDiscountLimitPercent: 100,
+    serviceFeePercent: 0,
+  };
+}
+
+function billsController(
+  prisma: PrismaService,
+  currentSettings: () => Record<string, unknown>,
+) {
+  const audit = {
+    create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
+  } as unknown as AuditLogService;
+  const realtime = {
+    emitToBranch: jest.fn(),
+    emitToSession: jest.fn(),
+  } as unknown as RealtimeService;
+  const settings = {
+    ensureBranchSettings: jest.fn(() => Promise.resolve(currentSettings())),
+    getBranchSettings: jest.fn((user: JwtPayload) =>
+      Promise.resolve({
+        ...currentSettings(),
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        timeZone: 'America/Sao_Paulo',
+      }),
+    ),
+    getRegionalization: jest.fn((user: JwtPayload) =>
+      Promise.resolve({
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        timeZone: 'America/Sao_Paulo',
+        currency: 'BRL',
+        locale: 'pt-BR',
+      }),
+    ),
+  } as unknown as SettingsService;
+  const stock = {
+    consumeOrderItemsAtTiming: jest.fn().mockResolvedValue(undefined),
+  } as unknown as StockService;
+  const wallet = {
+    holdWithin: jest.fn().mockResolvedValue(undefined),
+  } as unknown as CashWalletService;
+  const idempotency = new IdempotencyService(prisma);
+
+  const service = new BillsService(
+    prisma,
+    audit,
+    realtime,
+    settings,
+    stock,
+    wallet,
+    NOOP_DOMAIN_EVENTS,
+    idempotency,
+  );
+  return new BillsController(service, idempotency);
+}
+
+function actor(tenantId: string, branchId: string): JwtPayload {
+  return {
+    sub: 'integration-actor',
+    tenantId,
+    branchId,
+    email: 'garcom@mawall.invalid',
+    authVersion: 1,
+  };
+}
+
+function configService(databaseUrl: string): ConfigService {
+  return {
+    get: jest.fn((key: string, fallback?: unknown) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      if (key === 'DATABASE_POOL_SIZE') return 2;
+      if (key === 'NODE_ENV') return 'test';
+      return fallback;
+    }),
+    getOrThrow: jest.fn((key: string) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      throw new Error(`Missing test configuration ${key}`);
+    }),
+  } as unknown as ConfigService;
+}

@@ -4,6 +4,8 @@ export type PaymentIntent = {
   amountCents: number;
   note?: string;
   billSplitId?: string;
+  /** Guardar na carteira (caixa fechado) e um comando financeiro distinto. */
+  walletReason?: string;
 };
 
 type StorageLike = Pick<
