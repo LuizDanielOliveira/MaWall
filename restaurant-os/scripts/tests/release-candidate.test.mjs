@@ -225,7 +225,10 @@ test("migration policy barra operacoes destrutivas inclusive em ALTER multiacao"
 });
 
 test("migration exceptions are exact path, rule and statement digests", () => {
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 6);
+  // A contagem e travada de proposito: abrir excecao para uma migracao exige
+  // tocar este teste, entao nenhuma escrita de dados entra sem revisao. A 7a
+  // e o backfill dos FloorObject das plantas nascidas incompletas (15/08).
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 7);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(
