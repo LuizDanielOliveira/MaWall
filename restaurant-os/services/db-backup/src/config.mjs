@@ -8,6 +8,15 @@ import { isAbsolute } from "node:path";
 
 const SHA_PATTERN = /^[a-f0-9]{40}$/u;
 const SAFE_SEGMENT_PATTERN = /^[a-z0-9][a-z0-9._-]{0,62}$/u;
+// Hosts EXATOS que falam o protocolo de webhook do Discord. Lista fechada de
+// proposito: casar por sufixo (`endsWith(".discord.com")`) faria um host
+// parecido de terceiro receber um corpo no formato do Discord.
+const DISCORD_HOSTS = new Set([
+  "discord.com",
+  "discordapp.com",
+  "ptb.discord.com",
+  "canary.discord.com",
+]);
 
 export function readBackupConfig(environment = process.env) {
   rejectPrivateAgeKey(environment);
@@ -281,11 +290,47 @@ function readCommonConfig(
     alert:
       alertMode === "none"
         ? null
-        : Object.freeze({
-            url: httpsUrl(required(environment, "BACKUP_ALERT_WEBHOOK_URL")),
-            token: required(environment, "BACKUP_ALERT_WEBHOOK_TOKEN"),
-          }),
+        : alertTarget(
+            httpsUrl(required(environment, "BACKUP_ALERT_WEBHOOK_URL")),
+            required(environment, "BACKUP_ALERT_WEBHOOK_TOKEN"),
+          ),
   });
+}
+
+/**
+ * O canal declara QUAL protocolo ele fala, e o protocolo sai do proprio host.
+ *
+ * Ate 15/08/2026 o alvo era so {url, token} e o adapter postava o payload
+ * estruturado cru em qualquer endpoint. Para um receptor generico isso serve;
+ * para o Discord, nao: a API dele exige `content` (ou `embeds`/`components`/
+ * `file`/`poll`) e responde 400 `50006 Cannot send an empty message` a um corpo
+ * que so tem campos desconhecidos. O alerta saia do processo e morria na porta
+ * do Discord, sem nunca aparecer no canal do dono.
+ *
+ * Reconhecer o host aqui — e nao adivinhar dentro do adapter — mantem a decisao
+ * junto do resto da configuracao e deixa o adapter com um enum fechado.
+ */
+function alertTarget(url, token) {
+  return Object.freeze({
+    url,
+    token,
+    kind: isDiscordWebhookUrl(url) ? "discord" : "generic",
+  });
+}
+
+/**
+ * Exportada porque o adapter tambem consulta: um alvo montado sem `kind` (config
+ * feita a mao, teste, refactor futuro) nao pode voltar a mandar corpo generico
+ * para o Discord — seria o defeito de 15/08/2026 de novo, e em silencio.
+ */
+export function isDiscordWebhookUrl(url) {
+  let host;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return DISCORD_HOSTS.has(host);
 }
 
 /**
@@ -337,7 +382,7 @@ function readDrillAlert(environment, incidentUrl) {
     "DRILL_ALERT_URL_MUST_DIFFER",
     "O canal de ensaio nao pode ser o mesmo endpoint do canal de incidente.",
   );
-  return Object.freeze({ url: parsed, token });
+  return alertTarget(parsed, token);
 }
 
 function readGitSha(environment) {

@@ -78,34 +78,34 @@ Sua imagem é menor: Node 22.23.1, AWS CLI e certificados, sem PostgreSQL nem
 Configure em **Railway > mawall-backup > Variables**. Valores secretos nunca
 entram em Git, manifest, evidência ou log.
 
-| Variável                         | Destino/origem                               | Segredo | Valor/contrato                               |
-| -------------------------------- | -------------------------------------------- | ------- | -------------------------------------------- |
-| `DATABASE_URL`                   | Reference Variable do PostgreSQL de produção | sim     | URL privada libpq                            |
-| `R2_ENDPOINT`                    | Cloudflare R2 > S3 API                       | não     | `https://<account>.r2.cloudflarestorage.com` |
-| `R2_BUCKET`                      | bucket R2                                    | não     | `mawall-backups`                             |
-| `R2_ACCESS_KEY_ID`               | token Object Read & Write limitado ao bucket | sim     | access key                                   |
-| `R2_SECRET_ACCESS_KEY`           | mesmo token                                  | sim     | secret key                                   |
-| `R2_REGION`                      | configuração do cliente S3                   | não     | `auto`                                       |
-| `BACKUP_PREFIX`                  | variável do serviço                          | não     | `production`                                 |
-| `BACKUP_ENVIRONMENT`             | variável do serviço                          | não     | `production`                                 |
-| `BACKUP_AGE_RECIPIENT`           | parte pública da chave age                   | não     | começa com `age1`                            |
-| `BACKUP_RETENTION_DAILY`         | variável do serviço                          | não     | `7`                                          |
-| `BACKUP_RETENTION_WEEKLY`        | variável do serviço                          | não     | `4`                                          |
-| `BACKUP_RETENTION_MONTHLY`       | variável do serviço                          | não     | `3`                                          |
-| `BACKUP_TIMEOUT_SECONDS`         | variável do serviço                          | não     | `900`                                        |
-| `RESTORE_TIMEOUT_SECONDS`        | sessão local de restore                      | não     | `3600` (máximo configurável `7200`)          |
-| `VERIFY_TIMEOUT_SECONDS`         | sessão de conferência (`verify`)             | não     | `900` (máximo configurável `3600`)           |
-| `BACKUP_MAX_AGE_HOURS`           | variável do serviço/watchdog                 | não     | `30`                                         |
-| `BACKUP_ALERT_WEBHOOK_URL`       | endpoint do canal de incidente               | sim     | HTTPS                                        |
-| `BACKUP_ALERT_WEBHOOK_TOKEN`     | token do canal de incidente                  | sim     | Bearer token                                 |
-| `BACKUP_MANIFEST_SCHEMA_VERSION` | variável do serviço                          | não     | `1`                                          |
-| `APP_GIT_SHA`                    | referência do release, se definida           | não     | SHA Git completo de 40 chars                 |
-| `RESTORE_DATABASE_URL`           | somente sessão local do drill                | sim     | URL do banco vazio via túnel                 |
-| `RESTORE_CONFIRM_DATABASE`       | somente sessão local do drill                | não     | nome exato do banco contido na URL           |
-| `RESTORE_ALLOWED_HOSTS`          | opcional, somente sessão local do drill      | não     | hosts exatos fora de loopback, sem curinga   |
-| `BACKUP_EXECUTION_MODE`          | somente sessão local do drill                | não     | `live` (padrão) ou `drill`                   |
-| `BACKUP_DRILL_ALERT_WEBHOOK_URL` | opcional, canal separado de ensaio           | sim     | HTTPS, obrigatoriamente diferente do de incidente |
-| `BACKUP_DRILL_ALERT_WEBHOOK_TOKEN` | par obrigatório da variável acima          | sim     | Bearer token                                 |
+| Variável                           | Destino/origem                               | Segredo | Valor/contrato                                                                  |
+| ---------------------------------- | -------------------------------------------- | ------- | ------------------------------------------------------------------------------- |
+| `DATABASE_URL`                     | Reference Variable do PostgreSQL de produção | sim     | URL privada libpq                                                               |
+| `R2_ENDPOINT`                      | Cloudflare R2 > S3 API                       | não     | `https://<account>.r2.cloudflarestorage.com`                                    |
+| `R2_BUCKET`                        | bucket R2                                    | não     | `mawall-backups`                                                                |
+| `R2_ACCESS_KEY_ID`                 | token Object Read & Write limitado ao bucket | sim     | access key                                                                      |
+| `R2_SECRET_ACCESS_KEY`             | mesmo token                                  | sim     | secret key                                                                      |
+| `R2_REGION`                        | configuração do cliente S3                   | não     | `auto`                                                                          |
+| `BACKUP_PREFIX`                    | variável do serviço                          | não     | `production`                                                                    |
+| `BACKUP_ENVIRONMENT`               | variável do serviço                          | não     | `production`                                                                    |
+| `BACKUP_AGE_RECIPIENT`             | parte pública da chave age                   | não     | começa com `age1`                                                               |
+| `BACKUP_RETENTION_DAILY`           | variável do serviço                          | não     | `7`                                                                             |
+| `BACKUP_RETENTION_WEEKLY`          | variável do serviço                          | não     | `4`                                                                             |
+| `BACKUP_RETENTION_MONTHLY`         | variável do serviço                          | não     | `3`                                                                             |
+| `BACKUP_TIMEOUT_SECONDS`           | variável do serviço                          | não     | `900`                                                                           |
+| `RESTORE_TIMEOUT_SECONDS`          | sessão local de restore                      | não     | `3600` (máximo configurável `7200`)                                             |
+| `VERIFY_TIMEOUT_SECONDS`           | sessão de conferência (`verify`)             | não     | `900` (máximo configurável `3600`)                                              |
+| `BACKUP_MAX_AGE_HOURS`             | variável do serviço/watchdog                 | não     | `30`                                                                            |
+| `BACKUP_ALERT_WEBHOOK_URL`         | endpoint do canal de incidente               | sim     | HTTPS                                                                           |
+| `BACKUP_ALERT_WEBHOOK_TOKEN`       | token do canal de incidente                  | sim     | Bearer token (só usado em canal `generic`; num webhook do Discord fica sem uso) |
+| `BACKUP_MANIFEST_SCHEMA_VERSION`   | variável do serviço                          | não     | `1`                                                                             |
+| `APP_GIT_SHA`                      | referência do release, se definida           | não     | SHA Git completo de 40 chars                                                    |
+| `RESTORE_DATABASE_URL`             | somente sessão local do drill                | sim     | URL do banco vazio via túnel                                                    |
+| `RESTORE_CONFIRM_DATABASE`         | somente sessão local do drill                | não     | nome exato do banco contido na URL                                              |
+| `RESTORE_ALLOWED_HOSTS`            | opcional, somente sessão local do drill      | não     | hosts exatos fora de loopback, sem curinga                                      |
+| `BACKUP_EXECUTION_MODE`            | somente sessão local do drill                | não     | `live` (padrão) ou `drill`                                                      |
+| `BACKUP_DRILL_ALERT_WEBHOOK_URL`   | opcional, canal separado de ensaio           | sim     | HTTPS, obrigatoriamente diferente do de incidente                               |
+| `BACKUP_DRILL_ALERT_WEBHOOK_TOKEN` | par obrigatório da variável acima            | sim     | Bearer token                                                                    |
 
 O código também aceita `RAILWAY_GIT_COMMIT_SHA`,
 `RAILWAY_DEPLOYMENT_ID`, `RAILWAY_ENVIRONMENT_NAME` e
@@ -238,11 +238,11 @@ disco cheio no download do ciphertext, e só um harness importando `core.mjs`
 revelou a verdade. Desde então, log, alerta e a linha de erro do CLI trazem três
 campos:
 
-| Campo         | Significado                                                    |
-| ------------- | -------------------------------------------------------------- |
-| `code`        | o código lançado (o wrapper, quando existe um)                  |
-| `primaryCode` | o código do fato primário que derrubou a operação               |
-| `causes`      | a cadeia achatada, do mais próximo ao mais profundo             |
+| Campo         | Significado                                         |
+| ------------- | --------------------------------------------------- |
+| `code`        | o código lançado (o wrapper, quando existe um)      |
+| `primaryCode` | o código do fato primário que derrubou a operação   |
+| `causes`      | a cadeia achatada, do mais próximo ao mais profundo |
 
 O ensaio de disco cheio sai assim, em uma linha:
 
@@ -251,8 +251,13 @@ O ensaio de disco cheio sai assim, em uma linha:
   "event": "db_backup_cli_failed",
   "code": "OPERATION_CLEANUP_INCOMPLETE",
   "primaryCode": "CIPHERTEXT_DOWNLOAD_FAILED",
-  "causes": ["CIPHERTEXT_DOWNLOAD_FAILED", "COMMAND_FAILED", "DISK_FULL",
-             "TEMP_CLEANUP_FAILED", "ENOTEMPTY"]
+  "causes": [
+    "CIPHERTEXT_DOWNLOAD_FAILED",
+    "COMMAND_FAILED",
+    "DISK_FULL",
+    "TEMP_CLEANUP_FAILED",
+    "ENOTEMPTY"
+  ]
 }
 ```
 
@@ -326,6 +331,46 @@ limites de 8 GB/550 MB saem non-zero e alertam. O Cron versionado
 falhas transitórias podem ser agregadas pelo canal externo; corrupção, ausência
 de manifest/ciphertext ou idade vencida são críticas.
 
+## Entrega do alerta
+
+Um alerta que não chega não existe. O canal declara **qual protocolo fala**, e o
+protocolo sai do host de `BACKUP_ALERT_WEBHOOK_URL`:
+
+| Host                                                           | `kind`    | Corpo enviado                                       | Header `Authorization` |
+| -------------------------------------------------------------- | --------- | --------------------------------------------------- | ---------------------- |
+| `discord.com`, `discordapp.com`, `ptb.` e `canary.discord.com` | `discord` | `{"content": "<texto legível, ≤ 2000 chars>"}`      | **não enviado**        |
+| qualquer outro                                                 | `generic` | payload estruturado (`code`, `severity`, `causes`…) | `Bearer <token>`       |
+
+Por que a distinção existe: a API do Discord exige `content` (ou `embeds`,
+`components`, `file`, `poll`) e responde `400 50006 Cannot send an empty
+message` a qualquer outro corpo. Até 15/08/2026 o serviço postava o payload
+estruturado cru em qualquer endpoint — contra o Discord isso **nunca** poderia
+funcionar, e nenhum alerta deste serviço chegou ao canal do dono.
+
+A rota de webhook do Discord **não pede** header `Authorization` (o token já está
+no path da URL). Por isso ele não é mais enviado para lá:
+`BACKUP_ALERT_WEBHOOK_TOKEN` continua obrigatório na configuração e é usado
+apenas por canais `generic`. Num canal Discord ele fica sem uso — não é enviado
+a lugar nenhum.
+
+Falha de entrega **nunca é silenciosa**. Ela vira a linha
+`event="alert_delivery_failed"` com `alertStatus` (o código HTTP) e
+`alertFailureCode` (`ALERT_RECEIVER_HTTP_ERROR` ou `ALERT_NETWORK_ERROR`), o que
+separa "o receptor recusou" de "a rede caiu". Rede e `429`/`5xx` são reenviados
+até 3 vezes; `4xx` não é reenviado, porque recusa de formato não melhora com
+insistência.
+
+Teste que prova tudo isso sem tocar no Discord real (sobe um servidor local que
+aplica as regras da API oficial):
+
+```powershell
+node --test services/db-backup/test/alert-delivery.test.mjs
+```
+
+> **Alerta é só de falha.** Backup bem-sucedido e watchdog saudável **não**
+> mandam nada. Silêncio no Discord é o estado normal — o sinal de vida vem do
+> vigia externo, não deste serviço.
+
 ## Conferir um backup sem restaurar
 
 Até 15/08/2026 conferir **um backup específico** só tinha o caminho caro:
@@ -337,10 +382,10 @@ caro deixa de ser feito, que é o pior resultado possível para um backup.
 O comando `verify` responde a mesma pergunta em duas profundidades, e declara em
 qual delas respondeu:
 
-| Profundidade                | O que faz                                                                                                                     | Custo                              | Precisa de banco? |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------- |
-| raso (padrão)               | baixa só o manifest; revalida schema, chave canônica e os SHA-256 do catálogo/fingerprint; confere idade; `HeadObject` do ciphertext (bytes + `backup-id` + sha do cifrado) | 1 LIST opcional + 1 GET de KB + 2 HEAD | não               |
-| profundo (`--deep`)         | tudo acima + baixa o ciphertext, confere o sha256 do cifrado, decifra com a identidade age local, confere o sha256 do **claro** e roda `pg_restore --list` | download de um dump                | não               |
+| Profundidade        | O que faz                                                                                                                                                                   | Custo                                  | Precisa de banco? |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ----------------- |
+| raso (padrão)       | baixa só o manifest; revalida schema, chave canônica e os SHA-256 do catálogo/fingerprint; confere idade; `HeadObject` do ciphertext (bytes + `backup-id` + sha do cifrado) | 1 LIST opcional + 1 GET de KB + 2 HEAD | não               |
+| profundo (`--deep`) | tudo acima + baixa o ciphertext, confere o sha256 do cifrado, decifra com a identidade age local, confere o sha256 do **claro** e roda `pg_restore --list`                  | download de um dump                    | não               |
 
 ```powershell
 pnpm backup:check --latest daily
@@ -369,9 +414,19 @@ O relatório sai com `status: VERIFIED`, `depth` (`manifest` ou `plaintext`),
 `checks` e — deliberadamente — `notProven`, a lista do que **não** foi provado:
 
 ```json
-{"status":"VERIFIED","depth":"manifest","ageHours":1.02,"maxAgeHours":30,
- "notProven":["CIPHERTEXT_BYTES","AGE_DECRYPTION","ARCHIVE_STRUCTURE",
-              "PG_RESTORE_INTO_DATABASE","RESTORED_DATA_RECONCILIATION"]}
+{
+  "status": "VERIFIED",
+  "depth": "manifest",
+  "ageHours": 1.02,
+  "maxAgeHours": 30,
+  "notProven": [
+    "CIPHERTEXT_BYTES",
+    "AGE_DECRYPTION",
+    "ARCHIVE_STRUCTURE",
+    "PG_RESTORE_INTO_DATABASE",
+    "RESTORED_DATA_RECONCILIATION"
+  ]
+}
 ```
 
 Nenhuma profundidade substitui o ensaio: reconciliar migration, sentinelas e
@@ -399,17 +454,24 @@ Detalhes que decidem em campo:
 
 O drill roda com `BACKUP_ENVIRONMENT=production` — o prefixo dos objetos precisa
 bater com o backup que está sendo ensaiado. Por isso o ambiente **nunca** poderia
-distinguir ensaio de produção, e em 15/08/2026 uma falha de ensaio chegou ao
-Discord do dono como `severity: critical, environment: production`.
+distinguir ensaio de produção, e em 15/08/2026 uma falha de ensaio foi **enviada**
+ao canal de incidente como `severity: critical, environment: production`.
+
+> Correção de 15/08/2026: aquele alerta foi _enviado_, mas **não chegou** ao
+> Discord. O corpo era o payload estruturado cru, sem o campo `content` que a
+> API do Discord exige, então a resposta foi `400 50006 Cannot send an empty
+message` e nada apareceu no canal. Ou seja: a marcação de ensaio abaixo
+> continua necessária, mas nenhum alerta deste serviço jamais foi entregue no
+> Discord até o formato ser corrigido. Ver "Entrega do alerta" mais abaixo.
 
 A distinção passou a ser declarada na origem, em `BACKUP_EXECUTION_MODE`:
 
-| Situação                                            | Canal de incidente | Payload                                                              |
-| --------------------------------------------------- | ------------------ | --------------------------------------------------------------------- |
-| variável ausente (padrão)                            | **alerta**         | `severity: critical`, `mode: live`, `environment: production`          |
-| `live` explícito                                     | **alerta**         | idem                                                                  |
-| `drill` sem canal próprio                            | intocado           | nenhum alerta; a falha fica no exit code, no log e no relatório       |
-| `drill` com `BACKUP_DRILL_ALERT_WEBHOOK_*`           | intocado           | vai ao canal de ensaio: `severity: info`, `mode: drill`, `drill: true`, `environment: drill`, `rehearsalOf: production`, `notice: ENSAIO ...` |
+| Situação                                   | Canal de incidente | Payload                                                                                                                                       |
+| ------------------------------------------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| variável ausente (padrão)                  | **alerta**         | `severity: critical`, `mode: live`, `environment: production`                                                                                 |
+| `live` explícito                           | **alerta**         | idem                                                                                                                                          |
+| `drill` sem canal próprio                  | intocado           | nenhum alerta; a falha fica no exit code, no log e no relatório                                                                               |
+| `drill` com `BACKUP_DRILL_ALERT_WEBHOOK_*` | intocado           | vai ao canal de ensaio: `severity: info`, `mode: drill`, `drill: true`, `environment: drill`, `rehearsalOf: production`, `notice: ENSAIO ...` |
 
 A regra é fail-closed nas duas direções, em três camadas:
 

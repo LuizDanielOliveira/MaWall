@@ -13,6 +13,7 @@ import { createReadStream } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 
+import { isDiscordWebhookUrl } from "./config.mjs";
 import { BackupError } from "./errors.mjs";
 import {
   buildFinancialCatalogSql,
@@ -33,6 +34,13 @@ const SENTINELS_EXPRESSION = `json_build_object(
   'auditLogs', (SELECT count(*)::text FROM "AuditLog")
 )`;
 const SENTINELS_SQL = `SELECT (${SENTINELS_EXPRESSION})::text;`;
+// Um alerta que nao chega nao existe: vale reenviar em falha transitoria, mas
+// dentro de um teto curto — o cron nao pode ficar preso tentando avisar.
+const ALERT_ATTEMPTS = 3;
+const ALERT_RETRY_DELAY_MS = 500;
+// Limite duro de `content` da API do Discord. Passar dele e 400, ou seja,
+// silencio pela mesma porta que este conserto fecha.
+const DISCORD_CONTENT_LIMIT = 2000;
 const MAX_COMMAND_STDOUT_BYTES = 8 * 1024 * 1024;
 const MAX_SNAPSHOT_STDOUT_BYTES = 4 * 1024 * 1024;
 const STDERR_CLASSIFY_WINDOW = 2 * 1024;
@@ -520,29 +528,135 @@ export function createProcessAdapter() {
     },
 
     async sendAlert({ alert, payload }) {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10_000);
-      timeout.unref?.();
-      try {
-        const response = await fetch(alert.url, {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${alert.token}`,
-            "content-type": "application/json",
-          },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          throw new BackupError(
-            "ALERT_DELIVERY_FAILED",
-            "O endpoint de alerta recusou a notificacao.",
-          );
-        }
-      } finally {
-        clearTimeout(timeout);
+      const request = alertRequest(alert, payload);
+      let lastFailure = null;
+      for (let attempt = 1; attempt <= ALERT_ATTEMPTS; attempt += 1) {
+        const outcome = await postAlert(request);
+        if (outcome.delivered) return;
+        lastFailure = outcome;
+        // 4xx nunca melhora repetindo: o receptor entendeu e recusou. Insistir
+        // so atrasaria a linha de log que diz ao operador o que houve.
+        if (!outcome.retryable || attempt === ALERT_ATTEMPTS) break;
+        await delay(ALERT_RETRY_DELAY_MS * attempt);
       }
+      const failure = new BackupError(
+        "ALERT_DELIVERY_FAILED",
+        "O endpoint de alerta recusou a notificacao.",
+      );
+      // O status viaja no erro para que o log do core diga POR QUE o alerta nao
+      // chegou. Sem ele, uma recusa do receptor virava a mesma linha muda de
+      // uma queda de rede, e ninguem tinha o que investigar.
+      failure.alertStatus = lastFailure?.status ?? null;
+      failure.alertFailureCode = lastFailure?.code ?? "ALERT_NETWORK_ERROR";
+      throw failure;
     },
+  });
+}
+
+async function postAlert({ url, headers, body }) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+  timeout.unref?.();
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers,
+      body,
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (response.ok) return { delivered: true };
+    return {
+      delivered: false,
+      status: response.status,
+      code: "ALERT_RECEIVER_HTTP_ERROR",
+      // 429 e 5xx sao transitorios; o resto e recusa definitiva do receptor.
+      retryable: response.status === 429 || response.status >= 500,
+    };
+  } catch {
+    // O texto do erro de rede pode carregar a URL do webhook (com o token no
+    // path), entao ele nunca sai daqui: so a classe da falha viaja.
+    return {
+      delivered: false,
+      status: null,
+      code: "ALERT_NETWORK_ERROR",
+      retryable: true,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Monta a requisicao no protocolo que o canal fala.
+ *
+ * Discord: a API exige `content` (ou embeds/components/file/poll) e responde
+ * 400 `50006 Cannot send an empty message` a qualquer outro corpo — era
+ * exatamente o que acontecia com o payload estruturado cru. O token do webhook
+ * ja esta no path da URL e a rota nao pede header Authorization: mandar um
+ * `Bearer` ali so exporta um segredo nosso para um terceiro sem necessidade.
+ *
+ * Generico: mantem o corpo estruturado e o Bearer, que e o contrato de um
+ * receptor proprio.
+ */
+function alertRequest(alert, payload) {
+  // O host tem a ultima palavra: um alvo que chegue aqui sem `kind` (ou com o
+  // kind errado) apontando para o Discord ainda sai no formato do Discord. Uma
+  // declaracao esquecida nao pode virar silencio no canal do dono.
+  if (alert.kind === "discord" || isDiscordWebhookUrl(alert.url)) {
+    return {
+      url: alert.url,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content: discordContent(payload) }),
+    };
+  }
+  return {
+    url: alert.url,
+    headers: {
+      authorization: `Bearer ${alert.token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  };
+}
+
+/**
+ * O texto que o dono le no celular as 3h da manha. Sem jargao de JSON, com o
+ * fato primeiro e o codigo depois, e SEMPRE dentro do limite de 2000 chars do
+ * Discord — um corpo maior seria recusado com 400 e viraria silencio de novo.
+ */
+function discordContent(payload) {
+  const drill = payload.drill === true;
+  const head = drill
+    ? "ENSAIO (nao e incidente): falha em um teste de restore"
+    : "FALHA NO BACKUP DO BANCO - o backup automatico nao concluiu";
+  const lines = [
+    `${drill ? "[ENSAIO]" : "[CRITICO]"} ${head}`,
+    `operacao: ${payload.operation}`,
+    `codigo: ${payload.code}`,
+  ];
+  if (payload.primaryCode && payload.primaryCode !== payload.code) {
+    lines.push(`causa primaria: ${payload.primaryCode}`);
+  }
+  if (Array.isArray(payload.causes) && payload.causes.length > 0) {
+    lines.push(`cadeia: ${payload.causes.join(" <- ")}`);
+  }
+  lines.push(
+    `ambiente: ${payload.environment}`,
+    `quando: ${payload.occurredAt}`,
+    `id: ${payload.backupId}`,
+    "o que fazer: docs/runbooks/backup-r2.md",
+  );
+  const text = lines.join("\n");
+  return text.length <= DISCORD_CONTENT_LIMIT
+    ? text
+    : `${text.slice(0, DISCORD_CONTENT_LIMIT - 3)}...`;
+}
+
+function delay(milliseconds) {
+  return new Promise((resolvePromise) => {
+    const timer = setTimeout(resolvePromise, milliseconds);
+    timer.unref?.();
   });
 }
 

@@ -73,6 +73,8 @@ export function backupConfig(overrides = {}) {
     alert: {
       url: "https://alerts.example.invalid/backup",
       token: "test-alert-token",
+      // O canal declara o protocolo que fala; este host nao e o do Discord.
+      kind: "generic",
     },
     databaseUrl: "postgresql://test@127.0.0.1:5432/source",
     ageRecipient:

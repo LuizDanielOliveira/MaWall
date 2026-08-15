@@ -17,8 +17,10 @@ import { backupConfig, FakeAdapter, restoreConfig } from "./fake-adapter.mjs";
  * BKP — o ensaio para de acordar o time (defeito 5 do ensaio de 15/08/2026).
  *
  * Um restore drill que falhou disparou `severity: critical,
- * environment: production` no canal de incidente real: o Discord do dono
- * recebeu a falha do ENSAIO como se producao estivesse caindo. Como o drill
+ * environment: production` no canal de incidente real, como se producao
+ * estivesse caindo. (Aquele envio nao chegou a aparecer no Discord por um
+ * SEGUNDO defeito, de formato, corrigido em alert-delivery.test.mjs; o de
+ * roteamento tratado aqui e independente e continua valendo.) Como o drill
  * roda com BACKUP_ENVIRONMENT=production (o prefixo dos objetos precisa bater),
  * o ambiente sozinho nunca poderia distinguir os dois.
  *

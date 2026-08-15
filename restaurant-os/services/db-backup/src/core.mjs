@@ -1419,7 +1419,10 @@ async function withOperationBoundary({
             drill,
           }),
         });
-      } catch {
+      } catch (alertError) {
+        // A entrega do alerta NUNCA passa silenciosa: o operador precisa poder
+        // distinguir "o receptor recusou com 400" de "a rede caiu", porque a
+        // primeira e um defeito nosso de formato e a segunda e transitoria.
         adapter.log(
           event(
             "error",
@@ -1430,6 +1433,8 @@ async function withOperationBoundary({
             {
               code: "ALERT_DELIVERY_FAILED",
               alertChannel: channel,
+              alertStatus: safeAlertStatus(alertError),
+              alertFailureCode: safeAlertFailureCode(alertError),
             },
           ),
         );
@@ -1439,6 +1444,26 @@ async function withOperationBoundary({
   } finally {
     clearTimeout(timeout);
   }
+}
+
+/**
+ * O status so entra no log se for um codigo HTTP plausivel. Um adapter que
+ * devolvesse texto livre neste campo poderia empurrar para o log algo vindo de
+ * um erro de rede — e mensagem de rede pode conter a URL do webhook inteira,
+ * token no path incluso.
+ */
+function safeAlertStatus(error) {
+  const value = error?.alertStatus;
+  return Number.isInteger(value) && value >= 100 && value <= 599
+    ? value
+    : undefined;
+}
+
+function safeAlertFailureCode(error) {
+  const value = error?.alertFailureCode;
+  return typeof value === "string" && /^[A-Z][A-Z0-9_]{1,63}$/u.test(value)
+    ? value
+    : "ALERT_DELIVERY_FAILED";
 }
 
 function isDrill(config) {
@@ -1569,6 +1594,8 @@ function event(level, name, config, backupId, at, detail = {}) {
     "primaryCode",
     "causes",
     "alertChannel",
+    "alertStatus",
+    "alertFailureCode",
     "manifestKey",
     "objectKey",
     "finishedAt",

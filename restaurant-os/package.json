@@ -17,7 +17,7 @@
     "backup:run": "node ./scripts/backup-run.mjs",
     "backup:check": "node ./scripts/backup-check.mjs",
     "backup:verify": "node ./scripts/backup-verify.mjs",
-    "test:db-backup": "node --test services/db-backup/test/backup-restore.test.mjs services/db-backup/test/deployment-contract.test.mjs services/db-backup/test/watchdog-config.test.mjs services/db-backup/test/storage-budget.test.mjs services/db-backup/test/restore-guards.test.mjs services/db-backup/test/verify.test.mjs services/db-backup/test/failure-diagnostics.test.mjs services/db-backup/test/drill-mode.test.mjs",
+    "test:db-backup": "node --test services/db-backup/test/backup-restore.test.mjs services/db-backup/test/deployment-contract.test.mjs services/db-backup/test/watchdog-config.test.mjs services/db-backup/test/storage-budget.test.mjs services/db-backup/test/restore-guards.test.mjs services/db-backup/test/verify.test.mjs services/db-backup/test/failure-diagnostics.test.mjs services/db-backup/test/drill-mode.test.mjs services/db-backup/test/alert-delivery.test.mjs",
     "test:db-backup:postgres": "node --test services/db-backup/test/integration/postgres-snapshot.integration.test.mjs",
     "test:db-backup:full": "node --test services/db-backup/test/integration/full-backup-minio.integration.test.mjs",
     "test:synthetic-monitor": "node --test services/synthetic-monitor/test/synthetic-monitor.test.mjs",
