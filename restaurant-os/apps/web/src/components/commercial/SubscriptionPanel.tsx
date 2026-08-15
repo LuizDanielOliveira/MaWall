@@ -12,6 +12,13 @@ import { useTranslation } from "react-i18next";
 import { api, type CommercialEntitlement } from "../../lib/api";
 import { clampUsageForAria } from "../../lib/commercial-ui";
 import {
+  daysUntil,
+  gateBlockedReasonKey,
+  readSubscriptionGate,
+  subscriptionDeadline,
+  type SubscriptionGate,
+} from "../../lib/subscription-gate";
+import {
   formatDate as formatBranchDate,
   formatDateTime as formatBranchDateTime,
   formatNumber,
@@ -69,7 +76,11 @@ export function SubscriptionPanel({ token }: Props) {
     );
   }
 
-  const current = subscription.data.subscription;
+  // A conta continua existindo depois que o portao fecha. Ler so a assinatura
+  // EFETIVA fazia a tela dizer "nenhum plano efetivo" para quem tem plano
+  // suspenso por falta de pagamento — sem estado, sem prazo, sem proximo passo.
+  const gate = readSubscriptionGate(subscription.data);
+  const current = gate.line;
   const updatedAt = Math.min(subscription.dataUpdatedAt, usage.dataUpdatedAt);
 
   return (
@@ -89,7 +100,9 @@ export function SubscriptionPanel({ token }: Props) {
       </header>
 
       {current ? (
-        <div className={`commerce-plan is-${current.status.toLowerCase()}`}>
+        <div
+          className={`commerce-plan is-${current.status.toLowerCase()}${gate.open ? "" : " is-gate-closed"}`}
+        >
           <div>
             <span>{t("commercial.subscription.currentPlan")}</span>
             <strong>{current.planCode}</strong>
@@ -102,6 +115,16 @@ export function SubscriptionPanel({ token }: Props) {
               to: formatDate(current.periodEnd),
             })}
           </div>
+          {gate.open ? (
+            <SubscriptionDeadlineNotice gate={gate} />
+          ) : (
+            <p className="commerce-gate-reason" role="status">
+              {t(gateBlockedReasonKey(gate.state, gate.blockedAt), {
+                date: gate.blockedAt ? formatDate(gate.blockedAt) : "",
+              })}{" "}
+              {t("commercial.subscription.blockedNextStep")}
+            </p>
+          )}
         </div>
       ) : (
         <div className="commerce-empty">
@@ -163,6 +186,40 @@ export function SubscriptionPanel({ token }: Props) {
         })}
       </footer>
     </section>
+  );
+}
+
+/**
+ * PRAZO QUE DESLIGA A CONTA.
+ *
+ * O backend ja mandava `trialEndsAt`, `graceEndsAt` e `cancelAtPeriodEnd`; a
+ * tela imprimia planCode, status e o intervalo do periodo e mais nada. Quem
+ * estava em trial nao via a contagem regressiva, quem estava em carencia nao
+ * sabia ate quando podia pagar, e quem tinha cancelamento agendado descobria no
+ * dia. Nada aqui e alarme de conta saudavel: sem um desses tres relogios
+ * (`subscriptionDeadline` devolve null) nao ha faixa nenhuma.
+ */
+function SubscriptionDeadlineNotice({ gate }: { gate: SubscriptionGate }) {
+  const { t } = useTranslation();
+  const deadline = subscriptionDeadline(gate);
+  if (!deadline) return null;
+  const days = daysUntil(deadline.at);
+  if (!Number.isFinite(days)) return null;
+  const remaining =
+    days <= 0
+      ? t("commercial.gate.deadline.today")
+      : t("commercial.gate.deadline.daysLeft", { count: days });
+  return (
+    <p
+      className={`commerce-deadline${days <= 3 ? " is-urgent" : ""}`}
+      role="status"
+    >
+      <CalendarRange size={15} aria-hidden="true" />
+      {t(`commercial.gate.deadline.${deadline.kind}`, {
+        date: formatDate(deadline.at),
+        days: remaining,
+      })}
+    </p>
   );
 }
 

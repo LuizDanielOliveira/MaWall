@@ -77,6 +77,13 @@
 .commerce-plan.is-suspended .commerce-plan-status,
 .commerce-plan.is-cancelled .commerce-plan-status { background: var(--ros-danger-soft); color: var(--ros-danger); }
 .commerce-period { display: flex; align-items: center; gap: 7px; color: var(--ros-text-soft); font-size: 12px; }
+/* Portao fechado: o cartao do plano nao pode continuar vestido de conta sadia. */
+.commerce-plan.is-gate-closed { border-color: color-mix(in srgb, var(--ros-danger) 38%, var(--ros-border)); background: var(--ros-danger-soft); box-shadow: inset 4px 0 var(--ros-danger); }
+.commerce-gate-reason { grid-column: 1 / -1; margin: 0; color: var(--ros-danger); font-size: 12px; font-weight: 700; line-height: 1.45; }
+/* Prazo que desliga a conta: aviso, nao alarme — so aparece quando existe. */
+.commerce-deadline { display: flex; grid-column: 1 / -1; align-items: center; gap: 7px; margin: 0; color: var(--ros-warning); font-size: 12px; font-weight: 700; }
+.commerce-deadline.is-urgent { color: var(--ros-danger); }
+.commerce-deadline svg { flex: 0 0 auto; }
 
 .usage-grid {
   display: grid;

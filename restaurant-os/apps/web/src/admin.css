@@ -487,3 +487,49 @@
     align-items: stretch;
   }
 }
+
+/* ========================================================================== */
+/* Estado honesto de leitura — erro, vazio impossivel, regra dita antes do    */
+/* gesto. Um bloco so para os quatro paineis, para nao existir uma quinta     */
+/* variacao de "deu ruim" com aparencia propria.                              */
+/* ========================================================================== */
+
+.adm-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  margin: var(--ros-space-2) 0 0;
+  padding: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-color-ivory-100);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  text-align: left;
+}
+
+.adm-state strong {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  color: var(--ros-text);
+}
+
+.adm-state.is-error {
+  border-color: color-mix(in srgb, var(--ros-danger) 30%, transparent);
+  background: var(--ros-danger-soft);
+}
+
+.adm-state.is-error strong {
+  color: var(--ros-danger-strong);
+}
+
+.adm-state button {
+  align-self: flex-start;
+}
+
+.adm-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+}

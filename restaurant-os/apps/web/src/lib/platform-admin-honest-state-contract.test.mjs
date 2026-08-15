@@ -52,8 +52,15 @@ test("KPI da plataforma: zero e um fato lido, travessao e ausencia de leitura", 
   );
   assert.equal(PLATFORM_KPI_UNKNOWN, "—");
 
-  // E a tela usa a funcao, em vez de recriar a expressao quebrada.
-  assert.ok(has(platformPage, 'import { platformKpiValue } from "../lib/platform-kpi";'));
+  // E a tela usa a funcao, em vez de recriar a expressao quebrada. A pagina
+  // importa tambem o simbolo do travessao, porque a contagem de clientes passou
+  // a usar o MESMO vocabulario de ausencia de leitura.
+  assert.ok(
+    has(
+      platformPage,
+      'import { PLATFORM_KPI_UNKNOWN, platformKpiValue } from "../lib/platform-kpi";',
+    ),
+  );
   assert.ok(has(platformPage, "const dash = platformKpiValue;"));
   assert.ok(
     !/\(v \?\? v === 0\)/.test(platformPage),
@@ -111,11 +118,23 @@ test("FeatureFlagsPanel nao inventa 'tudo desligado' quando a leitura falha", ()
     "o `?.` na atribuicao de flags nao pode voltar",
   );
 
+  // A guarda nao pode ser so `isError`. A rota vai sem schema e `fetchJson`
+  // devolve o payload cru: um 200 com forma errada (`{}`, `{"flags": null}` —
+  // gateway, API antiga, resposta parcial) chega como `status === "success"` e
+  // reproduziria exatamente a mesma mentira que este contrato existe para
+  // impedir. O criterio e "leitura bem-sucedida E bem-formada".
+  assert.ok(
+    has(featureFlagsPanel, "const leituraConfirmada") &&
+      has(featureFlagsPanel, "flagsQuery.isSuccess") &&
+      has(featureFlagsPanel, 'typeof flagsMap === "object"'),
+    "a guarda precisa exigir resposta bem-formada, nao apenas ausencia de erro",
+  );
+
   const guardaDeErro = featureFlagsPanel.indexOf(
-    "if (flagsQuery.isError || !flagsQuery.data) {",
+    "if (flagsQuery.isError || !leituraConfirmada) {",
   );
   const mapaDeFlags = featureFlagsPanel.indexOf(
-    "const flags: Record<string, boolean | undefined> = flagsQuery.data.flags",
+    "const flags = flagsMap as Record<string, boolean | undefined>",
   );
   const listaDeInterruptores = featureFlagsPanel.indexOf(
     "EFFECTIVE_FEATURE_FLAG_KEYS.map",

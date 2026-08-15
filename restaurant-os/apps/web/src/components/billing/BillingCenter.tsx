@@ -74,6 +74,7 @@ export function BillingCenter({
     canRegisterPayment: permissions.includes("bill.payment.register"),
     canSplit: permissions.includes("bill.payment.register"),
     canApplyDiscount: permissions.includes("bill.discount.apply"),
+    canApplyCourtesy: permissions.includes("bill.courtesy.apply"),
     canReversePayment: permissions.includes("bill.payment.reverse"),
     canCloseBill: permissions.includes("bill.close"),
     canCloseSession: permissions.includes("table.session.close"),
@@ -407,7 +408,9 @@ export function BillingCenter({
                 canCloseSession:
                   billingAuthorityKnown && billingPermissions.canCloseSession,
               }}
-              allowCourtesy={flags.allowCourtesy}
+              allowCourtesy={
+                flags.allowCourtesy && billingPermissions.canApplyCourtesy
+              }
               onCreateSplit={(input) =>
                 runAction(
                   "split-bill",

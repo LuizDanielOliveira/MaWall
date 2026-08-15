@@ -100,6 +100,34 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "materializa o FloorObject que faltava nas plantas ATIVAS sem nenhuma linha, so a partir da geometria legada do proprio mapa e de mesa REAL da filial; idempotente pelo guard NOT EXISTS e executado verbatim por default-floor-objects-backfill.integration.spec.ts",
   },
+  // AUTORIDADE DE CORTESIA (bill.courtesy.apply). Perdoar ate 100% da conta
+  // morava dentro de "bill.payment.register", a chave que o garcom precisa ter
+  // para receber cartao. As tres escritas abaixo separam as duas autoridades
+  // sem interromper turno de ninguem.
+  {
+    path: "services/api/prisma/migrations/20260815160000_bill_courtesy_authority/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "8add4a3a9ea39203690243407d241374547fb402a7d2ff0be7a07c0355cd8085",
+    rationale:
+      "insere a chave nova no catalogo GLOBAL de Permission (sem tenantId no schema), idempotente por ON CONFLICT (key) DO NOTHING",
+  },
+  {
+    path: "services/api/prisma/migrations/20260815160000_bill_courtesy_authority/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "f39bafe0f3b5604cc229faa4e1ea81b85c376f79f6ade4efe86826babc5de209",
+    rationale:
+      "compatibilidade: concede a chave nova somente a cargo que JA tinha bill.payment.register, excluindo o cargo de sistema 'waiter' que e o defeito relatado; idempotente por ON CONFLICT (roleId, permissionId) DO NOTHING",
+  },
+  {
+    path: "services/api/prisma/migrations/20260815160000_bill_courtesy_authority/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "9a3be5abeb14101982e1613bd84b77696958971269ad132b5279b870e96a2826",
+    rationale:
+      "renomeia o rotulo da chave antiga, que passou a abranger menos do que dizia na tela de Cargos; guardado pelo proprio WHERE, reexecucao nao atualiza linha",
+  },
 ]);
 
 export const RELEASE_SERVICES = Object.freeze([

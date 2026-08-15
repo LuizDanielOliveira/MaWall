@@ -16,6 +16,18 @@ const dashboard = await readFile(
   new URL("../pages/OperationalDashboard.tsx", import.meta.url),
   "utf8",
 );
+const waiterAppAccess = await readFile(
+  new URL("./waiter-app-access.js", import.meta.url),
+  "utf8",
+);
+const waiterData = await readFile(
+  new URL("../waiter/waiter-data.ts", import.meta.url),
+  "utf8",
+);
+const viewportAccess = await readFile(
+  new URL("./use-viewport-access.ts", import.meta.url),
+  "utf8",
+);
 
 test("street view is decided before any role branch", () => {
   // A visao e um eixo PROPRIO: o dono liga e desliga em usuario ja ativo sem
@@ -62,6 +74,38 @@ test("street view only restricts — it can never grant a section", () => {
     /sections: STREET_SECTIONS\b/,
     "devolver STREET_SECTIONS sem filtrar transformaria a visao em concessao de acesso",
   );
+});
+
+test("street view reaches EVERY surface, /waiter included", () => {
+  // O buraco que este teste fecha: o recorte valia so no shell administrativo.
+  // O dono ligava a visao no AdminCenter, o salao sumia da navegacao — e o
+  // operador abria /waiter (ou era ATIVAMENTE mandado para la pela tela de
+  // contencao em celular, SmallScreenGate) e recebia o app de salao completo:
+  // mesas, sessoes, comandas, abrir/transferir, receber pagamento.
+  //
+  // A causa raiz era a decisao existir DUAS vezes, em dois arquivos, sem fonte
+  // comum. Este teste guarda a fonte comum, e nao cada copia: e assim que o
+  // proximo eixo de recorte nao reabre o defeito silenciosamente.
+  assert.match(
+    waiterAppAccess,
+    /operationalView === "STREET"/,
+    "o app de salao precisa avaliar a visao, nao so as permissoes",
+  );
+  for (const [name, source] of [
+    ["waiter-data.ts", waiterData],
+    ["use-viewport-access.ts", viewportAccess],
+  ]) {
+    assert.match(
+      source,
+      /waiter-app-access/,
+      `${name} precisa derivar do predicado unico`,
+    );
+    assert.doesNotMatch(
+      source,
+      /includes\("table\.view"\)/,
+      `${name} nao pode reescrever a regra a mao — foi assim que o bug nasceu`,
+    );
+  }
 });
 
 test("every street section is a real section and is mapped by SECTION_ACCESS", () => {

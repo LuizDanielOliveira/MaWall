@@ -358,6 +358,15 @@ test("envio em fila e confirmacao do servidor tem desfechos distintos", () => {
     /queued:\s*false/,
     "a confirmacao do servidor precisa gerar um recibo diferente da fila",
   );
+
+  // O recibo fala de UMA rodada. Enquanto a barra dependia so de `!sendReceipt`,
+  // a segunda rodada da mesma mesa nao tinha como ser enviada: o item entrava no
+  // rascunho novo e o botao nao existia mais.
+  assert.match(
+    order,
+    /sendReceipt\.orderId !== draftOrderId/,
+    "a barra de envio precisa reabrir quando o rascunho passa a ser outro",
+  );
 });
 
 test("replay offline do envio so vira sucesso depois da leitura canonica", () => {

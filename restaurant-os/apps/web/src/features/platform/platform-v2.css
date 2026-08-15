@@ -378,3 +378,96 @@
   --ros-text-inverse: #faf7f2;
   --ros-color-green-200: #f6cdbe;
 }
+
+/* ============================================================================
+   ESTADOS HONESTOS DO CONSOLE DA PLATAFORMA (camada V2, tokens --ros-*)
+   ==========================================================================*/
+
+/* O link de convite/recuperacao e o UNICO exemplar do segredo: so o hash fica
+   no banco. Sem `user-select: all` e com `nowrap` em fonte 10px, a caixa virava
+   uma linha com rolagem horizontal — e o proprio fallback "copie manualmente"
+   apontava para algo que nao dava para selecionar a mao. */
+[data-ui-version="2"] .pc-action-link code {
+  user-select: all;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+}
+
+[data-ui-version="2"] .pc-copy-failed {
+  display: block;
+  color: var(--ros-danger);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* Erro de provisionamento com run pendente: a tentativa pode ter sido
+   concluida no servidor, e a saida e reconsultar o run — nao repetir no
+   escuro. */
+[data-ui-version="2"] .pc-provision-form .pc-error {
+  display: grid;
+  gap: 0.5rem;
+}
+
+[data-ui-version="2"] .pc-run-recovery {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .pc-run-recovery button {
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.65rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .pc-run-recovery button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+[data-ui-version="2"] .pc-run-verdict {
+  color: var(--ros-text);
+  font-weight: 600;
+}
+
+/* Falha de leitura da carteira de clientes e do panorama: nunca vazio, nunca
+   mudo — motivo do servidor + saida. */
+[data-ui-version="2"] .pc-clients-error,
+[data-ui-version="2"] .pc-kpis-error {
+  display: grid;
+  gap: 0.45rem;
+  justify-items: start;
+  margin-block: 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--ros-danger);
+  border-radius: 0.7rem;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger);
+  font-size: 0.8125rem;
+}
+
+[data-ui-version="2"] .pc-clients-error span,
+[data-ui-version="2"] .pc-kpis-error span {
+  color: var(--ros-text);
+  font-weight: 500;
+}
+
+[data-ui-version="2"] .pc-clients-error button,
+[data-ui-version="2"] .pc-kpis-error button {
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.65rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

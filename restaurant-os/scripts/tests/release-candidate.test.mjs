@@ -228,7 +228,9 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // A contagem e travada de proposito: abrir excecao para uma migracao exige
   // tocar este teste, entao nenhuma escrita de dados entra sem revisao. A 7a
   // e o backfill dos FloorObject das plantas nascidas incompletas (15/08).
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 7);
+  // Da 8a a 10a: a separacao da autoridade de cortesia (bill.courtesy.apply)
+  // — catalogo, compatibilidade por cargo e rotulo (15/08).
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 10);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

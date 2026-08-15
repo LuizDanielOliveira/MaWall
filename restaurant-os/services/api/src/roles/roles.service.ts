@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, UserStatus } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
@@ -17,6 +17,19 @@ import {
 } from './dto/role.dto';
 
 const PROTECTED_ROLE_KEYS = ['owner', 'admin'];
+
+/**
+ * O QUE DEFINE "ADMINISTRAR" NESTA CONTA — por PERMISSAO, nunca por chave de
+ * cargo.
+ *
+ * `assertNotLastOwnerWithin` conta `role.key in ('owner','admin')` e por isso e
+ * derrotavel por um cargo chamado "Admin" que nao tem nada dentro. A invariante
+ * daqui pergunta o que importa de verdade: sobrou alguem ATIVO capaz de mexer
+ * em cargo e em usuario? Sem `role.manage` ninguem devolve permissao a ninguem;
+ * sem `user.manage` ninguem troca o cargo de ninguem. Zerar qualquer uma das
+ * duas deixa a conta so recuperavel por acesso ao banco.
+ */
+const ADMINISTRATION_PERMISSION_KEYS = ['role.manage', 'user.manage'] as const;
 
 @Injectable()
 export class RolesService {
@@ -150,6 +163,15 @@ export class RolesService {
 
     await this.prisma.$transaction(async (tx) => {
       await lockTenantAuthorityWithin(tx, actor.tenantId);
+      // Fotografia ANTES da escrita: uma conta que já estava sem administrador
+      // (o último foi desativado por outro caminho) não pode ficar com todo
+      // `setPermissions` travado — isso seria transformar um estado ruim em
+      // estado irreparável pela UI. A invariante defende a TRANSIÇÃO, não o
+      // estado herdado.
+      const administrationBefore = await this.countAdministrationHoldersWithin(
+        tx,
+        actor.tenantId,
+      );
       await tx.rolePermission.deleteMany({ where: { roleId: id } });
       if (permissionIds.length > 0) {
         await tx.rolePermission.createMany({
@@ -158,6 +180,24 @@ export class RolesService {
             permissionId,
           })),
         });
+      }
+      // A contagem tem de rodar DEPOIS do `createMany` e DENTRO da transação:
+      // medir antes responderia a pergunta errada (o cargo que está encolhendo
+      // ainda apareceria como administrador) e medir fora não faria rollback.
+      // O `lockTenantAuthorityWithin` acima serializa contra
+      // `UsersService.setStatus`/`setRoles`, que tomam a mesma identidade de
+      // lock — então dois writers não conseguem esvaziar a administração cada
+      // um de um lado ao mesmo tempo.
+      const administrationAfter = await this.countAdministrationHoldersWithin(
+        tx,
+        actor.tenantId,
+      );
+      for (const key of ADMINISTRATION_PERMISSION_KEYS) {
+        if (administrationBefore[key] > 0 && administrationAfter[key] === 0) {
+          throw new BadRequestException(
+            'Esta alteração deixaria o sistema sem nenhum administrador ativo. Dê a permissão a outro cargo ou usuário antes de removê-la daqui.',
+          );
+        }
       }
       // Quem usa este cargo deve recarregar a sessão para refletir as permissões.
       await tx.refreshToken.deleteMany({
@@ -186,6 +226,41 @@ export class RolesService {
     const role = await this.prisma.role.findFirst({ where: { id, tenantId } });
     if (!role) throw new NotFoundException('Cargo não encontrado.');
     return role;
+  }
+
+  /**
+   * Quantos usuários ATIVOS desta conta portam cada chave de administração.
+   *
+   * Conta usuário, não cargo: a pergunta é "sobrou gente capaz de administrar",
+   * e um cargo cheio sem ninguém vestindo não administra nada.
+   */
+  private async countAdministrationHoldersWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+  ): Promise<Record<(typeof ADMINISTRATION_PERMISSION_KEYS)[number], number>> {
+    const entries = await Promise.all(
+      ADMINISTRATION_PERMISSION_KEYS.map(async (key) => {
+        const holders = await tx.user.count({
+          where: {
+            tenantId,
+            status: UserStatus.ACTIVE,
+            roles: {
+              some: {
+                role: {
+                  tenantId,
+                  permissions: { some: { permission: { key } } },
+                },
+              },
+            },
+          },
+        });
+        return [key, holders] as const;
+      }),
+    );
+    return Object.fromEntries(entries) as Record<
+      (typeof ADMINISTRATION_PERMISSION_KEYS)[number],
+      number
+    >;
   }
 
   /** Garante a permissão base de acesso ao sistema, evitando travar o usuário. */
@@ -221,11 +296,17 @@ export class RolesService {
         .replace(/^_+|_+$/g, '') || 'cargo';
     let key = base;
     let suffix = 1;
+    // CHAVE RESERVADA CONTA COMO OCUPADA, mesmo que o cargo ainda não exista.
+    // Sem isto, um tenant sem o cargo clonado que criasse "Owner" ou "Admin"
+    // pela tela nasceria com uma chave que `PROTECTED_ROLE_KEYS` trata como
+    // cargo do sistema: imune à edição e ao apagamento por acidente de nome, e
+    // com o poder de derrotar qualquer invariante que ainda olhe `role.key`.
     while (
-      await this.prisma.role.findFirst({
+      PROTECTED_ROLE_KEYS.includes(key) ||
+      (await this.prisma.role.findFirst({
         where: { tenantId, key },
         select: { id: true },
-      })
+      }))
     ) {
       key = `${base}_${suffix++}`;
     }

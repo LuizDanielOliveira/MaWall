@@ -14,6 +14,7 @@ import {
   minutesSince,
 } from "../ui/formatters";
 import i18n from "../i18n";
+import { isActiveProductionTicket } from "../lib/kitchen-production-status";
 import { demoSessionById, useWaiterDemo } from "./waiter-demo";
 
 /** Garcom "puro": tem o papel de garcom e nao e dono/gerente. */
@@ -28,11 +29,17 @@ export function isWaiterOnly(user: AuthUser | null): boolean {
   );
 }
 
-/** Permissao minima para operar o salao pelo app. */
-export function canUseWaiterApp(user: AuthUser | null): boolean {
-  const perms = user?.permissions ?? [];
-  return perms.includes("table.view");
-}
+/**
+ * Permissao minima para operar o salao pelo app.
+ *
+ * A decisao mora em `lib/waiter-app-access` — um lugar so, compartilhado com a
+ * tela de contencao (`lib/use-viewport-access`). Duas copias da mesma regra
+ * foram o que deixou o cargo "Visualizador" entrar no app operacional e a
+ * "visao de rua" nao alcancar /waiter. Este reexport existe para os
+ * consumidores de dentro de `waiter/` nao precisarem saber onde a politica
+ * mora; a regra em si nunca e reescrita aqui.
+ */
+export { canOperateFloorApp as canUseWaiterApp } from "../lib/waiter-app-access";
 
 export type WaiterTone =
   | "available"
@@ -97,13 +104,21 @@ export function useWaiterClock(intervalMs = 30_000) {
   }, [intervalMs]);
 }
 
-/** Ha itens em producao (ticket aberto/preparando) na mesa? */
+/**
+ * Ha itens em producao na mesa?
+ *
+ * READY conta. Prato pronto no balcao ainda nao chegou ao cliente, e o servidor
+ * bloqueia solicitar a conta nesse estado — a lista vem de
+ * `lib/kitchen-production-status`, que espelha a consulta do backend. A copia
+ * local que existia aqui omitia READY: a tela oferecia "Fechar conta" e
+ * escondia a faixa da regra exatamente quando a regra mordia.
+ */
 export function tableHasPendingProduction(table: RestaurantTable): boolean {
   const session = openSessionOf(table);
   if (!session?.orders) return false;
   return session.orders.some((order) =>
-    (order.kitchenTickets ?? []).some(
-      (t) => t.status === "OPEN" || t.status === "IN_PREPARATION",
+    (order.kitchenTickets ?? []).some((ticket) =>
+      isActiveProductionTicket(ticket.status),
     ),
   );
 }
@@ -173,6 +188,47 @@ export type WaiterTableResolution = {
   /** 0..1. Cai quando o payload compacto nao traz o timestamp/dado decisivo. */
   confidence: number;
 };
+
+/**
+ * Permissao ausente -> frase que o operador entende.
+ *
+ * Nunca imprima a CHAVE. "Sem permissao: bill.payment.register" nao diz nada a
+ * um garcom e ainda expoe o catalogo interno; o que resolve o dia dele e saber
+ * que a acao existe, que o perfil dele nao a tem, e a quem pedir.
+ */
+const PERMISSION_REASON_KEYS: Readonly<Record<string, string>> = {
+  "table.manage": "waiter.permissions.tableManage",
+  "table.session.open": "waiter.permissions.sessionOpen",
+  "table.session.close": "waiter.permissions.sessionClose",
+  "order.create": "waiter.permissions.orderCreate",
+  "order.item.add": "waiter.permissions.orderItemAdd",
+  "order.item.cancel": "waiter.permissions.orderItemCancel",
+  "bill.payment.register": "waiter.permissions.paymentRegister",
+  "bill.request_payment": "waiter.permissions.billRequest",
+};
+
+/**
+ * Por que esta acao esta apagada — ou `null` quando ela nao esta.
+ *
+ * A guarda de `allowed` mora AQUI, dentro do helper, e nao em cada consumidor,
+ * por um motivo concreto: `operationalAction` preenche `requiredPermission` com
+ * `missing ?? requiredPermissions[0]`, entao o campo tem valor mesmo quando a
+ * acao E permitida — ali ele aponta uma permissao que o usuario TEM. Qualquer
+ * tela que fizesse `{action.requiredPermission && <Motivo/>}` carimbaria "sem
+ * permissao" em botao que funciona. Com a decisao centralizada, esse erro nao
+ * tem onde acontecer.
+ */
+export function waiterActionDenialReason(
+  action: WaiterPrimaryAction,
+): string | null {
+  if (action.allowed) return null;
+  const key = action.requiredPermission
+    ? PERMISSION_REASON_KEYS[action.requiredPermission]
+    : undefined;
+  // Chave nova no catalogo de permissoes sem frase propria ainda cai numa
+  // explicacao verdadeira, nunca num botao mudo.
+  return i18n.t(key ?? "waiter.permissions.generic");
+}
 
 export type WaiterPermissionSet = readonly string[] | ReadonlySet<string>;
 
@@ -440,16 +496,78 @@ export function resolveWaiterTable(
     );
   }
 
-  // Estados que exigiriam uma sessao nao podem disparar mutacoes sem ela.
+  /**
+   * Mesa ocupada SEM sessao aberta — e o que fazer com ela.
+   *
+   * Antes, os quatro status que chegam aqui sem sessao caiam todos em
+   * `inspect`: um botao "Acompanhar" que imprime um aviso e acaba. Nao havia
+   * abrir (o painel exige AVAILABLE), nao havia liberar, nao havia cancelar
+   * atendimento (todas as acoes secundarias vivem dentro de `{session && ...}`).
+   * A mesa ficava morta ate alguem entrar pelo admin.
+   *
+   * As transicoes aqui sao as LEGAIS do servidor, nao as convenientes:
+   *
+   * - `WAITING_SERVICE` sem sessao e um chamado em mesa livre. A saida nao e
+   *   liberar, e ABRIR — que o backend aceita.
+   * - Para os demais, `AVAILABLE` nao esta na lista de destino de
+   *   `ORDER_IN_PROGRESS` nem de `WAITING_SERVICE`: um botao unico mandando
+   *   AVAILABLE devolveria 400 "Transicao invalida". `DIRTY` esta em TODAS as
+   *   listas e nao tem guarda de `currentSessionId`, entao e a unica saida
+   *   segura para os quatro — e de la o "Mesa limpa" que ja existe leva a
+   *   AVAILABLE.
+   * - Com `currentSessionId` preenchido e nenhuma sessao OPEN, o app nao tem
+   *   conserto: `AVAILABLE` e barrado pelo guard do servidor, e close/cancel/
+   *   transfer exigem sessao OPEN. Nem o gerente resolve pela UI. Entao NAO se
+   *   oferece botao, e o texto diz a verdade — pedir "chame o gerente" sugeriria
+   *   um gesto que nao existe.
+   */
   if (!session) {
+    if (table.status === "WAITING_SERVICE" && !table.currentSessionId) {
+      return build(
+        "call",
+        "attention",
+        "call",
+        3,
+        [i18n.t("waiter.priorities.callDetail")],
+        0.9,
+        operationalAction(
+          permissions,
+          "open",
+          i18n.t("waiter.tables.action.open"),
+          `/tables/${table.id}`,
+          ["table.session.open"],
+        ),
+      );
+    }
+    if (table.currentSessionId) {
+      return build(
+        "no-order",
+        "attention",
+        "incident",
+        3,
+        [
+          i18n.t("waiter.tables.stuckSession", {
+            id: table.currentSessionId.slice(0, 8),
+          }),
+        ],
+        0.35,
+        inspectAction(table, permissions),
+      );
+    }
     return build(
       "no-order",
       "attention",
       "incident",
       3,
-      [i18n.t("waiter.detail.errors.noSession")],
-      0.35,
-      inspectAction(table, permissions),
+      [i18n.t("waiter.tables.recoverBody")],
+      0.6,
+      operationalAction(
+        permissions,
+        "clean",
+        i18n.t("waiter.tables.action.recover"),
+        `/tables/${table.id}`,
+        ["table.manage"],
+      ),
     );
   }
 

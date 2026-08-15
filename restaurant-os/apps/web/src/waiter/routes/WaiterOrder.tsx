@@ -22,6 +22,7 @@ import {
   type ProductModifierGroup,
 } from "../../lib/api";
 import { haptic } from "../../lib/haptics";
+import { blockingModifierGroups } from "../../lib/waiter-modifier-gate";
 import { getActiveFormatting } from "../../ui/formatters";
 import {
   executeOfflineMutation,
@@ -67,7 +68,13 @@ export function WaiterOrder() {
   const offline = useOfflineQueue(offlineScope);
   const queryClient = useQueryClient();
 
-  const { data: tables, isLoading: tablesLoading } = useWaiterTables();
+  const {
+    data: tables,
+    isPending: tablesPending,
+    isFetching: tablesFetching,
+    isError: tablesError,
+    refetch: refetchTables,
+  } = useWaiterTables();
   const table = (tables ?? []).find((candidate) => candidate.id === tableId);
   const session = table ? openSessionOf(table) : null;
   const {
@@ -437,6 +444,20 @@ export function WaiterOrder() {
       )
         .filter((g) => g.modifierGroup.isActive)
         .sort((a, b) => a.sortOrder - b.sortOrder);
+      // A resposta do toque JA traz as opcoes de cada grupo, entao da para
+      // decidir aqui, sem nenhuma requisicao nova, se este produto e
+      // vendavel. Abrir a folha com um grupo obrigatorio sem opcao ativa
+      // entregava um "Adicionar" desabilitado para sempre e nenhuma
+      // explicacao: o produto simplesmente nao saia, e o garcom nao sabia por
+      // que. Nomear o grupo transforma o beco num recado para o gerente.
+      const blocked = blockingModifierGroups(groups);
+      if (blocked.length > 0) {
+        haptic("warning");
+        setNotice(
+          t("waiter.order.modifierGroupEmpty", { name: blocked.join(", ") }),
+        );
+        return;
+      }
       if (groups.length === 0) {
         addItem.mutate({ productId: product.id });
       } else {
@@ -579,6 +600,30 @@ export function WaiterOrder() {
     if (draftOrder?.id || compactDraftOrder?.id) setCreatedDraftId(null);
   }, [compactDraftOrder?.id, draftOrder?.id]);
 
+  /**
+   * O recibo fala de UMA rodada.
+   *
+   * Enviada a primeira rodada, o cliente pede mais uma cerveja e o garcom toca
+   * no produto sem sair da tela: o item entra num rascunho NOVO e aparece no
+   * painel, mas a barra "Enviar para preparo" nao existia mais, porque
+   * `sendReceipt` continuava preenchido. A cozinha nunca recebia a segunda
+   * rodada e nada na tela dizia que era preciso voltar para a mesa e reentrar.
+   *
+   * Quando o servidor abre outro rascunho, o recibo deixou de ser verdade: nem
+   * pode esconder o envio da rodada seguinte, nem pode dizer "enviado" sobre
+   * itens que ninguem recebeu. A fila offline e a EXCECAO — la o rascunho ainda
+   * e o mesmo pedido, e apagar o recibo enfileirado derrubaria
+   * `queuedSendPending` e mataria a reconciliacao canonica, escondendo uma
+   * rejeicao do replay. Por isso o recibo em fila so morre na reconciliacao.
+   */
+  useEffect(() => {
+    if (!sendReceipt || sendReceipt.queued) return;
+    if (draftOrderId && draftOrderId !== sendReceipt.orderId) {
+      setSendReceipt(null);
+      setNotice(t("waiter.order.nextRoundOpen"));
+    }
+  }, [draftOrderId, sendReceipt, t]);
+
   const quantityFor = (item: OrderItem) =>
     quantityShadow[item.id] ?? queuedQuantities[item.id] ?? item.quantity;
   const cartItems = draftItems.filter((item) => quantityFor(item) > 0);
@@ -696,7 +741,52 @@ export function WaiterOrder() {
     [recentProductIds, visibleProducts],
   );
 
-  if (tablesLoading && !table) {
+  /**
+   * UM motivo para a vitrine inteira estar cinza, com PRECEDENCIA.
+   *
+   * O `disabled` do botao de produto acumulava seis causas sem relacao entre
+   * si, e nenhuma delas chegava ao garcom: ele via todos os produtos cinzas,
+   * concluia que o app travou e ligava para o suporte. Uma faixa unica dizendo
+   * "sem permissao" seria pior que o silencio quando a causa real e o detalhe
+   * ainda carregando ou um cancelamento na fila — mentira e defeito de classe
+   * 2. Por isso a ordem aqui e explicita (fila > carregando > permissao) e o
+   * `disabled` de cada botao passa a DERIVAR deste motivo, nunca o contrario.
+   *
+   * `detailLoading` NAO ganha faixa: ele dura um frame e uma caixa que nasce e
+   * morre acima do cardapio e exatamente o deslocamento que o orcamento de CLS
+   * documentado mais abaixo pagou para matar. Esse caso ja e dito, sem custo de
+   * layout, dentro da caixa de altura fixa do painel do rascunho.
+   *
+   * Esgotado fica de fora de proposito: e por produto, e o proprio card ja diz.
+   */
+  const catalogBlockReason = cancelQueued
+    ? t("waiter.order.blocked.cancelQueued")
+    : detailLoading
+      ? null
+      : !canAddItem
+        ? t("waiter.order.blocked.noPermission")
+        : !draftOrderId && !canCreateOrder
+          ? t("waiter.order.blocked.noOrderPermission")
+          : null;
+  const catalogBlocked = cancelQueued || detailLoading || !canAddItem ||
+    (!draftOrderId && !canCreateOrder);
+
+  /**
+   * TRES portas, nao uma.
+   *
+   * O guard antigo era `tablesLoading && !table` seguido de `!session`, e
+   * conflacia "ainda nao carregou" com "mesa sem sessao". Logo depois de abrir
+   * a mesa o garcom era levado para ca antes de a lista voltar do servidor, lia
+   * o cache antigo e recebia "Abra a mesa antes de lancar pedidos" — o oposto
+   * do que ele acabara de fazer. Pior: com `isLoading && !data` (que em
+   * react-query v5 nunca dispara em refetch de fundo) uma falha de leitura
+   * tambem virava a mesma frase, sem nenhum caminho de volta.
+   *
+   * Agora: carregando diz que esta carregando; falha de leitura diz que falhou
+   * e oferece nova tentativa; e so o silencio confirmado do servidor autoriza
+   * afirmar que a mesa nao tem atendimento aberto.
+   */
+  if (!session && (tablesPending || tablesFetching)) {
     return (
       <div className="wt-page">
         <div className="wt-empty" role="status">
@@ -719,7 +809,20 @@ export function WaiterOrder() {
           </button>
           <h1>{t("waiter.order.title")}</h1>
         </div>
-        <div className="wt-empty">{t("waiter.order.openFirst")}</div>
+        {tablesError ? (
+          <div className="wt-empty wt-empty-error" role="alert">
+            <span>{t("waiter.order.tablesUnavailable")}</span>
+            <button
+              type="button"
+              className="wt-btn"
+              onClick={() => void refetchTables()}
+            >
+              {t("waiter.shell.retry")}
+            </button>
+          </div>
+        ) : (
+          <div className="wt-empty">{t("waiter.order.openFirst")}</div>
+        )}
       </div>
     );
   }
@@ -972,12 +1075,7 @@ export function WaiterOrder() {
                 key={product.id}
                 type="button"
                 disabled={
-                  !product.isAvailable ||
-                  addItem.isPending ||
-                  !canAddItem ||
-                  (!draftOrderId && !canCreateOrder) ||
-                  detailLoading ||
-                  cancelQueued
+                  !product.isAvailable || addItem.isPending || catalogBlocked
                 }
                 onClick={() => onTapProduct(product)}
               >
@@ -1004,6 +1102,12 @@ export function WaiterOrder() {
         undefined; o par negado mentiria "sem produtos cadastrados" para uma
         requisicao que nunca correu. Por fim, o filtro sem resultado.
       */}
+      {catalogBlockReason && (
+        <p className="wt-blocked-reason" role="status">
+          {catalogBlockReason}
+        </p>
+      )}
+
       <div className="wt-products wt-product-list">
         {!demoMode && (productsError || categoriesError) && (
           <div className="wt-empty wt-empty-error" role="alert">
@@ -1059,10 +1163,7 @@ export function WaiterOrder() {
               !p.isAvailable ||
               addItem.isPending ||
               tappedId === p.id ||
-              !canAddItem ||
-              (!draftOrderId && !canCreateOrder) ||
-              detailLoading ||
-              cancelQueued
+              catalogBlocked
             }
             onClick={() => onTapProduct(p)}
           >
@@ -1118,7 +1219,16 @@ export function WaiterOrder() {
         </section>
       )}
 
-      {cartCount > 0 && !sendReceipt && (
+      {/*
+        Cinto e suspensorio do recibo de rodada: protege a janela entre a
+        chegada do rascunho novo e o efeito acima, e mantem o bloqueio de duplo
+        envio enquanto a fila roda (no caso enfileirado o recibo aponta para o
+        MESMO rascunho, entao a barra continua escondida). `cartCount > 0`
+        implica rascunho existente, entao a condicao nova nunca abre um envio
+        sem alvo.
+      */}
+      {cartCount > 0 &&
+        (!sendReceipt || sendReceipt.orderId !== draftOrderId) && (
         <div className="wt-cartbar">
           <div className="wt-cartbar-info">
             <span>
@@ -1161,6 +1271,24 @@ export function WaiterOrder() {
           product={pending.product}
           groups={pending.groups}
           busy={addItem.isPending}
+          /*
+            O erro do "Adicionar" precisa nascer DENTRO da folha.
+            Encaminha-lo ao toast da pagina (ou ao toast global do design
+            system, cujo z-index e 120) o enterra sob o backdrop do modal: a
+            folha continuava aberta, o botao voltava a habilitar e nenhuma
+            mensagem aparecia. Alimentar com `addItem.error`, e nao com o
+            `error` compartilhado da pagina, evita a corrida em que uma
+            mutacao de quantidade falha depois da folha abrir e a folha passa
+            a exibir "falha ao alterar quantidade" como se fosse a falha do
+            "Adicionar".
+          */
+          error={
+            addItem.isError
+              ? addItem.error instanceof ApiError
+                ? addItem.error.message
+                : t("waiter.order.errors.add")
+              : null
+          }
           onClose={() => setPending(null)}
           onConfirm={(mods, notes) =>
             addItem.mutate({

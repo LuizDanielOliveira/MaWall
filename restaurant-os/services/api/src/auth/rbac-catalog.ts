@@ -176,8 +176,30 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   { key: 'bill.close', name: 'Fechar conta', module: 'bill' },
   { key: 'bill.discount.apply', name: 'Aplicar desconto', module: 'bill' },
   {
+    // O rótulo mudou junto com o escopo: esta chave deixou de abranger tudo que
+    // se faz com dinheiro na conta. Quem for revisar a cortesia na tela de
+    // Cargos precisa ler o que sobra aqui. A migração atualiza o nome no banco.
     key: 'bill.payment.register',
-    name: 'Registrar pagamento externo',
+    name: 'Registrar pagamento recebido',
+    module: 'bill',
+  },
+  /**
+   * PERDOAR DINHEIRO É OUTRA AUTORIDADE — não é uma forma de receber.
+   *
+   * Cortesia liquida a conta sem que nada entre no caixa: é desconto de até
+   * 100%, com outro nome. Ela vivia sob `bill.payment.register`, a chave que o
+   * garçom PRECISA ter para receber cartão — então um cargo que não podia dar
+   * R$ 1,00 de desconto podia zerar uma conta de R$ 500,00, sem step-up e sem
+   * segunda aprovação. Bastava a filial ligar `allowCourtesy`, o que qualquer
+   * restaurante faz para tratar reclamação de mesa.
+   *
+   * A rota recebe o método no CORPO, então nenhum `@RequirePermissions`
+   * estático decide sozinho: quem cobra esta chave é o
+   * `BillPaymentAuthorityGuard`, no mesmo molde do movimento manual de caixa.
+   */
+  {
+    key: 'bill.courtesy.apply',
+    name: 'Conceder cortesia (perdoar a conta)',
     module: 'bill',
   },
   {
@@ -442,6 +464,10 @@ export const SEED_ROLES: readonly SeedRoleDefinition[] = [
       'bill.close',
       'bill.discount.apply',
       'bill.payment.register',
+      // Quem já pode descontar deliberadamente também pode perdoar: a cortesia
+      // é a mesma autoridade em grau máximo, e separá-las AQUI só criaria
+      // atrito sem proteger ninguém. O corte que importa é o do garçom.
+      'bill.courtesy.apply',
       'cash_register.view',
       'cash_register.manage',
       /**
@@ -550,6 +576,16 @@ export const FACTORY_WITHHELD_PERMISSIONS: Readonly<
   Record<string, readonly string[]>
 > = {
   cashier: ['cash_register.adjust'],
+  /**
+   * O Garçom de conta nova não herda a cortesia da conta-modelo.
+   *
+   * Numa instalação viva a conta-modelo é uma conta REAL, alcançada pela
+   * migração de compatibilidade — e um clone traria de volta, para toda conta
+   * criada amanhã, exatamente o perdão de 100% que esta mudança tirou do
+   * garçom. Sem esta linha, a retirada seria decorativa a partir do segundo
+   * tenant.
+   */
+  waiter: ['bill.courtesy.apply'],
 };
 
 /** Chaves retidas para um cargo — vazio para quem não tem retenção declarada. */

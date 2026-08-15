@@ -15,7 +15,7 @@ import {
   WalletCards,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -25,6 +25,8 @@ import {
   type BillSplit,
   type PaymentMethod,
 } from "../../lib/api";
+import { useAuth } from "../../auth/auth-context";
+import { useOperationalFlags } from "../../lib/use-operational-flags";
 import {
   MAX_MONEY_INPUT_CENTS,
   formatCurrency,
@@ -142,7 +144,22 @@ export function PaymentPanel({
 }) {
   const { t } = useTranslation();
 
+  // Cortesia e desconto sao REGRAS DA FILIAL, nao decoracao. Numa conta nova
+  // `allowCourtesy` nasce false e o botao de presente ficava la, colorido e
+  // indistinguivel dos que funcionam, ate o 400 "Cortesia esta desabilitada".
+  const flags = useOperationalFlags(token);
+  const { user } = useAuth();
+  const requireCourtesyReason = flags.requireCourtesyReason;
+  // Duas condicoes independentes: a filial precisa PERMITIR a cortesia e o
+  // perfil precisa TER a chave de perdao. Perdoar ate 100% da conta deixou de
+  // morar em `bill.payment.register` — sem esta metade o operador escolheria
+  // "Cortesia" e levaria 403 sem explicacao.
+  const allowCourtesy =
+    flags.allowCourtesy &&
+    Boolean(user?.permissions?.includes("bill.courtesy.apply"));
+
   const [method, setMethod] = useState<PaymentMethod>("PIX_EXTERNAL");
+  const [courtesyReason, setCourtesyReason] = useState("");
   const [amountMode, setAmountMode] = useState<AmountMode>("REMAINING");
   const [evenCount, setEvenCount] = useState(EVEN_MIN);
   const [customText, setCustomText] = useState("");
@@ -281,6 +298,29 @@ export function PaymentPanel({
     },
   ];
 
+  /**
+   * O que o operador PODE escolher agora. Derivada, e nao um filtro sobre
+   * `methodOptions`, de proposito: `methodMeta` le a lista COMPLETA para
+   * rotular pagamentos ja registrados. Filtrar a lista original faria uma
+   * cortesia lancada antes de o dono desligar a flag reaparecer no historico
+   * como "Pendente" — historico falsificado, defeito pior que o que estamos
+   * consertando.
+   */
+  const selectableMethods = methodOptions.filter(
+    (option) => option.value !== "COURTESY" || allowCourtesy,
+  );
+
+  // O metodo selecionado nao pode sobreviver ao desaparecimento do proprio
+  // botao. Sem isto, um refetch que desliga a cortesia deixaria o operador com
+  // COURTESY ativo e NENHUM botao marcado na barra — estado invisivel que so se
+  // revela no 400 do servidor.
+  useEffect(() => {
+    if (method === "COURTESY" && !allowCourtesy) {
+      setMethod("PIX_EXTERNAL");
+      setCourtesyReason("");
+    }
+  }, [allowCourtesy, method]);
+
   function methodMeta(value: PaymentMethod): { label: string; Icon: LucideIcon } {
     const option = methodOptions.find((candidate) => candidate.value === value);
     if (option) return { label: option.label, Icon: option.Icon };
@@ -300,6 +340,27 @@ export function PaymentPanel({
 
   async function register() {
     if (!token || locked || !canRegister || settled) return;
+    // Cinto e suspensorio para a corrida: as flags chegam por refetch, e o
+    // metodo vive em `useState`. Entre o refetch que desliga a cortesia e o
+    // efeito que troca a selecao existe uma janela em que COURTESY continua
+    // selecionado. O servidor recusaria; recusar aqui devolve uma frase util.
+    if (method === "COURTESY" && !allowCourtesy) {
+      // Sem `defaultValue` de proposito: a chave existe nos DOIS catalogos e o
+      // namespace `tableOps` e do nucleo (sempre carregado), entao nao ha risco
+      // de chave crua — e a catraca de i18n conta caractere acentuado em TSX.
+      onNotify(t("tableOps.paypanel.courtesyDisabled"), "danger");
+      return;
+    }
+    if (method === "COURTESY" && requireCourtesyReason && !courtesyReason.trim()) {
+      onNotify(
+        t(
+          "tableOps.paypanel.courtesyReasonRequired",
+          "Informe o motivo da cortesia.",
+        ),
+        "danger",
+      );
+      return;
+    }
     if (wholeBillLocked) {
       onNotify(
         t(
@@ -357,6 +418,8 @@ export function PaymentPanel({
       return;
     }
 
+    // CASH e COURTESY sao mutuamente exclusivos, entao a nota do troco e o
+    // motivo da cortesia nunca competem pelo mesmo campo.
     const note =
       method === "CASH" && receivedCents !== null
         ? t("tableOps.paypanel.cashNote", {
@@ -364,7 +427,9 @@ export function PaymentPanel({
             received: formatCurrency(receivedCents),
             change: formatCurrency(changeCents),
           })
-        : undefined;
+        : method === "COURTESY"
+          ? courtesyReason.trim() || undefined
+          : undefined;
     const payment = {
       method,
       amountCents,
@@ -1013,7 +1078,7 @@ export function PaymentPanel({
             role="group"
             aria-label={t("tableOps.paypanel.methodLabel", "Método")}
           >
-            {methodOptions.map(({ value, label, Icon }) => (
+            {selectableMethods.map(({ value, label, Icon }) => (
               <button
                 key={value}
                 type="button"
@@ -1030,6 +1095,34 @@ export function PaymentPanel({
               </button>
             ))}
           </div>
+
+          {/*
+            Perdoar dinheiro tem de deixar rastro. A filial exige o motivo por
+            padrao (`requireCourtesyReason` nasce true), e sem este campo a
+            cortesia falhava em 100% das tentativas com "Informe o motivo da
+            cortesia" — um metodo oferecido que nunca podia dar certo.
+            Reusa `paypanel-field`, que ja carrega a fonte de 16px que impede o
+            iPad de dar zoom ao focar.
+          */}
+          {method === "COURTESY" && requireCourtesyReason && (
+            <label className="paypanel-field">
+              <span>
+                {t("tableOps.paypanel.courtesyReasonLabel", "Motivo da cortesia")}
+              </span>
+              <input
+                type="text"
+                autoComplete="off"
+                value={courtesyReason}
+                disabled={locked}
+                title={disabledHint}
+                placeholder={t(
+                  "tableOps.paypanel.courtesyReasonPlaceholder",
+                  "Ex.: prato servido frio",
+                )}
+                onChange={(event) => setCourtesyReason(event.target.value)}
+              />
+            </label>
+          )}
 
           <span className="paypanel-label">
             {t("tableOps.paypanel.amountLabel", "Valor")}

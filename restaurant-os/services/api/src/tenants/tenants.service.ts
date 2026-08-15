@@ -24,7 +24,11 @@ import { TenantContextService } from '../database/tenant-context.service';
 import { lockTenantAuthorityWithin } from '../database/tenant-authority-lock';
 import { seedDefaultFloorMap } from '../floor-maps/default-floor-map';
 import { ensureBranchSettingsWithin } from '../settings/ensure-branch-settings';
-import { cloneTemplateRoles } from './clone-template-roles';
+import {
+  cloneTemplateRoles,
+  type TemplateRoleToClone,
+} from './clone-template-roles';
+import { resolveFactoryRoles } from './factory-roles';
 
 type ProvisionTenantInput = {
   name: string;
@@ -100,6 +104,15 @@ function isUniqueViolation(error: unknown): boolean {
     error.code === 'P2002'
   );
 }
+
+/**
+ * Conflito TRANSITORIO de provisionamento: duas conexoes colidiram num indice
+ * unico (slug ou e-mail) sem que o run desta chamada tenha materializado nada.
+ * O unico 409 de `provision` que uma nova tentativa resolve — e por isso ele
+ * precisa de codigo proprio, para que quem classifica nao dependa da ausencia
+ * de codigo (fail-open) nem da mensagem.
+ */
+export const PROVISION_CONCURRENT_RETRY = 'PROVISION_CONCURRENT_RETRY';
 
 function provisionRunRolledBack() {
   return new ConflictException({
@@ -441,19 +454,12 @@ export class TenantsService {
       throw await this.ownerEmailTakenConflict(existingUser.tenantId);
     }
 
-    // Conta-modelo: a mais antiga que tenha cargos (a conta semeada).
-    const template = await this.prisma.tenant.findFirst({
-      where: { roles: { some: {} } },
-      orderBy: { createdAt: 'asc' },
-      include: { roles: { include: { permissions: true } } },
-    });
-    if (!template) {
-      throw new BadRequestException(
-        'Não há conta-modelo para clonar os cargos.',
-      );
-    }
-    const ownerRoleTemplate =
-      template.roles.find((role) => role.key === 'owner') ?? template.roles[0];
+    // Fábrica de cargos: `SEED_ROLES` versionado, NUNCA o tenant mais antigo
+    // que por acaso tenha cargos. Ver `factory-roles.ts` para o defeito que
+    // essa consulta escondia (conta de cliente real virando molde da
+    // plataforma inteira).
+    const template = await resolveFactoryRoles(this.prisma);
+    const ownerRoleTemplate = template.ownerRoleTemplate;
 
     let slug = slugify(name);
     if (await this.prisma.tenant.findUnique({ where: { slug } })) {
@@ -514,9 +520,14 @@ export class TenantsService {
         if (attempt) {
           return this.replayProvision(attempt, fingerprint, actorEmail);
         }
-        throw new ConflictException(
-          'Provisionamento concorrente detectado; tente novamente.',
-        );
+        // Codigo explicito: o funil publico classificava conflito por AUSENCIA
+        // de code, entao QUALQUER 409 novo em `provision` caia, por padrao, no
+        // ramo "transitorio, responde sucesso" e a solicitacao ficava presa em
+        // RECEIVED para sempre. Com o code, o default do funil vira fail-closed.
+        throw new ConflictException({
+          code: PROVISION_CONCURRENT_RETRY,
+          message: 'Provisionamento concorrente detectado; tente novamente.',
+        });
       }
       throw error;
     }
@@ -531,16 +542,7 @@ export class TenantsService {
       email: string;
       ownerName: string;
       passwordHash: string;
-      template: {
-        roles: Array<{
-          id: string;
-          key: string;
-          name: string;
-          description: string | null;
-          isSystem: boolean;
-          permissions: Array<{ permissionId: string }>;
-        }>;
-      };
+      template: { roles: readonly TemplateRoleToClone[] };
       ownerRoleTemplate: { id: string };
       actorEmail: string;
       onboardingRunId: string;
@@ -597,11 +599,10 @@ export class TenantsService {
     await seedDefaultFloorMap(tx, tenant.id, branch.id);
     record('floor_map.seeded', { branchId: branch.id });
 
-    // Clona cada cargo do template + suas permissões para o novo tenant,
-    // retendo as chaves cuja postura de fábrica é "não" (segregação de função
-    // no caixa). A conta-modelo de uma instalação viva vem do mundo anterior à
-    // separação: copiá-la inteira seria copiar o defeito. Ver
-    // `clone-template-roles.ts`.
+    // Materializa cada cargo de FÁBRICA (`SEED_ROLES`, resolvido em
+    // `factory-roles.ts`) + suas permissões para o novo tenant, retendo as
+    // chaves cuja postura de fábrica é "não" (segregação de função no caixa).
+    // Ver `clone-template-roles.ts`.
     const { ownerRoleId, withheld } = await cloneTemplateRoles(tx, {
       tenantId: tenant.id,
       roles: input.template.roles,
@@ -627,16 +628,22 @@ export class TenantsService {
       },
     });
     record('owner.created', { userId: owner.id, email });
-    if (ownerRoleId) {
-      await tx.userRole.create({
-        data: {
-          tenantId: tenant.id,
-          userId: owner.id,
-          roleId: ownerRoleId,
-        },
-      });
-      record('owner_role.assigned', { roleId: ownerRoleId });
+    // Fail-closed: `if (ownerRoleId)` deixava nascer conta com dono SEM cargo,
+    // em silencio — a conta abria e nenhum botao respondia. A transacao inteira
+    // reverte em vez de entregar uma conta mutilada.
+    if (!ownerRoleId) {
+      throw new BadRequestException(
+        'O cargo de dono nao foi criado para esta conta; provisionamento abortado.',
+      );
     }
+    await tx.userRole.create({
+      data: {
+        tenantId: tenant.id,
+        userId: owner.id,
+        roleId: ownerRoleId,
+      },
+    });
+    record('owner_role.assigned', { roleId: ownerRoleId });
 
     const invite = await this.identityActions.issueWithin(tx, {
       userId: owner.id,

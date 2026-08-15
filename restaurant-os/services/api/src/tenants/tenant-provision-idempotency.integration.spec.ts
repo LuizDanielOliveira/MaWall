@@ -4,6 +4,7 @@ import type { ConfigService } from '@nestjs/config';
 import { Prisma, ProvisionAttemptStatus } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { IdentityActionService } from '../auth/identity-action.service';
+import { SEED_ROLES, seedRolePermissionKeys } from '../auth/rbac-catalog';
 import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
 import type { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
@@ -43,6 +44,13 @@ const CAIXA_TEMPLATE_KEYS = [
   'cash_register.withdraw',
   'cash_register.adjust',
 ] as const;
+
+/**
+ * Cargo que SO o tenant mais antigo tem. Ele e a prova direta de que a conta
+ * nova nao copia mais o vizinho: se a consulta por `createdAt asc` voltar, este
+ * cargo reaparece na conta recem-criada.
+ */
+const TEMPLATE_ONLY_ROLE_KEY = 'cargo-inventado-pelo-vizinho';
 
 const EXPECTED_JOURNAL_STEPS = [
   'run.accepted',
@@ -571,20 +579,24 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
   });
 
   /**
-   * SEGREGACAO DE FUNCAO NO CAIXA (P0-06, item 10) — no unico caminho que
-   * importa para uma instalacao viva.
+   * SEGREGACAO DE FUNCAO NO CAIXA (P0-06, item 10) + A FABRICA E CODIGO, NAO O
+   * VIZINHO MAIS ANTIGO.
    *
-   * A migracao compativel deixou a conta-modelo com o Caixa permissivo do mundo
-   * antigo (`manage` + `withdraw` + `adjust`), e a conta nova COPIA os cargos
-   * dela. Sem retencao no clone, tirar a chave de `SEED_ROLES` seria cosmetico:
-   * toda conta criada amanha nasceria de novo com um par de maos que confere a
-   * gaveta, tira dinheiro dela e reescreve o saldo esperado.
+   * Ate a onda anterior, o molde de uma conta nova era `tenant.findFirst({
+   * orderBy: { createdAt: 'asc' } })` entre TODOS os tenants com cargos. O
+   * `seedTemplateTenant` deste arquivo e exatamente esse vizinho: backdatado
+   * para 2000-01-01, com um Caixa permissivo do mundo pre-separacao
+   * (`manage`+`withdraw`+`adjust`) e um cargo de fantasia que nenhuma conta
+   * deveria herdar. Bastava a conta semeada sair do banco para que um CLIENTE
+   * REAL ocupasse esse lugar e os cargos dele nascessem em toda conta nova da
+   * plataforma — inclusive nas dos concorrentes dele.
    *
-   * O molde deste teste tem `adjust` DE PROPOSITO (ver `seedTemplateTenant`):
-   * se a retencao sumir, o cargo clonado volta a te-lo e este teste fica
-   * vermelho.
+   * As duas afirmacoes deste teste:
+   *  1. o Caixa da conta nova e o de `SEED_ROLES` (sem `cash_register.adjust`);
+   *  2. NADA do vizinho mais antigo atravessa — nem o `adjust` que ele tem no
+   *     Caixa, nem o cargo de fantasia que so ele tem.
    */
-  it('conta nova nasce segregada: o Caixa clonado perde o ajuste, mantendo conferir e sangrar', async () => {
+  it('conta nova nasce da fabrica versionada: Caixa segregado e nada do tenant mais antigo', async () => {
     const service = tenantsService(guardedPrismaA, config);
     const onboardingRunId = `run-${randomUUID()}`;
 
@@ -609,14 +621,31 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
       .map((permission) => permission.key)
       .sort();
 
-    expect(chaves).toEqual([
-      'cash_register.manage',
-      'cash_register.view',
-      'cash_register.withdraw',
-    ]);
+    // A postura de fabrica, chave por chave — nao um subconjunto qualquer.
+    expect(chaves).toEqual([...seedRolePermissionKeys('cashier')].sort());
+    expect(chaves).not.toContain('cash_register.adjust');
+    expect(chaves).toContain('cash_register.manage');
+    expect(chaves).toContain('cash_register.withdraw');
 
-    // O molde continua como estava: a retencao vale para a conta que NASCE,
-    // nunca para quem ja opera.
+    // 2. O vizinho mais antigo nao e mais molde de ninguem: o cargo que so ele
+    // tem nao existe na conta nova.
+    await expect(
+      prismaA.role.count({
+        where: { tenantId: created.id, key: TEMPLATE_ONLY_ROLE_KEY },
+      }),
+    ).resolves.toBe(0);
+    // E os cargos da conta nova sao EXATAMENTE os de `SEED_ROLES`.
+    const cargos = (
+      await prismaA.role.findMany({
+        where: { tenantId: created.id },
+        select: { key: true },
+      })
+    )
+      .map((role) => role.key)
+      .sort();
+    expect(cargos).toEqual(SEED_ROLES.map((role) => role.key).sort());
+
+    // O vizinho continua como estava: a fabrica nunca reescreve quem ja opera.
     const moldeCaixa = await prismaA.role.findFirstOrThrow({
       where: { tenantId: templateTenantId, key: 'cashier' },
       select: { permissions: { select: { permissionId: true } } },
@@ -630,8 +659,9 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
       }),
     ).resolves.toBe(1);
 
-    // E o journal do run diz o que foi retido, para quem auditar a conta depois
-    // nao concluir que a chave "sumiu".
+    // O journal continua registrando o passo; `withheld` agora e vazio porque a
+    // fabrica ja nasce segregada — a retencao do clone virou cinto sobre
+    // suspensorio, nao a unica linha de defesa.
     const attempt = await prismaA.provisionAttempt.findUniqueOrThrow({
       where: { onboardingRunId },
       select: { journal: true },
@@ -640,10 +670,11 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
     // vive DENTRO de `details`, nunca no topo da entrada.
     const journal = attempt.journal as Array<{
       step: string;
-      details?: { withheld?: string[] };
+      details?: { withheld?: string[]; count?: number };
     }>;
     const cloned = journal.find((entry) => entry.step === 'roles.cloned');
-    expect(cloned?.details?.withheld).toEqual(['cashier:cash_register.adjust']);
+    expect(cloned?.details?.withheld).toEqual([]);
+    expect(cloned?.details?.count).toBe(SEED_ROLES.length);
   });
 
   it('rollback remove o provisionamento nunca ativado, registra o journal e e idempotente', async () => {
@@ -807,6 +838,16 @@ async function seedTemplateTenant(prisma: PrismaService) {
   });
   await prisma.role.create({
     data: { tenantId, key: 'waiter', name: 'Garcom', isSystem: true },
+  });
+  // Cargo de fantasia: nenhuma conta nova pode herda-lo. Ele existe para que a
+  // volta da consulta por `createdAt asc` fique VERMELHA em vez de silenciosa.
+  await prisma.role.create({
+    data: {
+      tenantId,
+      key: TEMPLATE_ONLY_ROLE_KEY,
+      name: 'Cargo do vizinho',
+      isSystem: false,
+    },
   });
   // O Caixa do MUNDO ANTIGO dentro do molde: e assim que a conta-modelo de uma
   // instalacao viva fica depois da migracao compativel 20260807230000 (quem

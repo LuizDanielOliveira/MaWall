@@ -1936,6 +1936,11 @@ const ptBR = {
       methodVoucher: "Voucher",
       methodCourtesy: "Cortesia",
       methodPending: "Pendente",
+      courtesyReasonLabel: "Motivo da cortesia",
+      courtesyReasonPlaceholder: "Ex.: prato servido frio",
+      courtesyReasonRequired: "Informe o motivo da cortesia.",
+      courtesyDisabled:
+        "Cortesia está desabilitada nas configurações da filial.",
       amountLabel: "Valor",
       presetRemaining: "Restante",
       presetSplit: "Dividir igualmente",
@@ -6117,6 +6122,43 @@ const ptBR = {
     },
   },
   commercial: {
+    /**
+     * Portao de assinatura: o MOTIVO de a conta estar sem acesso, em linguagem
+     * de operador. Sem estes textos a tela dizia apenas "nenhum plano efetivo"
+     * e o dono nao sabia se estava suspenso, vencido ou cancelado, nem com quem
+     * falar.
+     */
+    gate: {
+      blocked: {
+        suspended:
+          "Assinatura suspensa — o acesso está fechado até a regularização.",
+        cancelled:
+          "Assinatura cancelada — reabrir cria uma assinatura nova; a atual fica como histórico.",
+        periodExpired: "Período contratado vencido — o acesso está fechado.",
+        periodExpiredAt:
+          "Período contratado vencido em {{date}} — o acesso está fechado.",
+        trialExpired: "Trial encerrado — o acesso está fechado.",
+        trialExpiredAt: "Trial encerrado em {{date}} — o acesso está fechado.",
+        graceExpired:
+          "Prazo de carência esgotado — o acesso está fechado por falta de pagamento.",
+        graceExpiredAt:
+          "Prazo de carência esgotado em {{date}} — o acesso está fechado por falta de pagamento.",
+        notStarted: "Assinatura ainda não entrou em vigência.",
+        notStartedAt: "Assinatura entra em vigência em {{date}}.",
+        none: "Esta conta não tem assinatura registrada.",
+        unknown:
+          "Sem acesso. Esta versão do servidor não informou o motivo; consulte a assinatura antes de agir.",
+      },
+      deadline: {
+        trial: "Trial termina em {{date}} ({{days}}).",
+        grace: "Prazo para pagar termina em {{date}} ({{days}}).",
+        cancelAtPeriodEnd:
+          "Cancelamento agendado: o acesso termina em {{date}} ({{days}}).",
+        daysLeft_one: "falta {{count}} dia",
+        daysLeft_other: "faltam {{count}} dias",
+        today: "termina hoje",
+      },
+    },
     subscription: {
       loading: "Carregando plano e consumo…",
       loadError: "Não foi possível consultar o contrato comercial.",
@@ -6129,9 +6171,11 @@ const ptBR = {
       refresh: "Atualizar",
       currentPlan: "Plano atual",
       periodRange: "{{from}} a {{to}}",
-      noPlanTitle: "Nenhum plano efetivo",
+      noPlanTitle: "Nenhum plano cobrindo esta conta agora",
       noPlanBody:
-        "O backend não encontrou assinatura ativa, trial válido ou período de carência.",
+        "Não há assinatura ativa, trial válido nem período de carência. Nenhum dado da conta foi apagado: fale com o responsável pelo plano para reativar o acesso.",
+      blockedNextStep:
+        "Nenhum dado da conta foi apagado. Fale com o responsável pelo plano para reativar o acesso.",
       noCapabilities: "Não há capacidades vinculadas ao plano atual.",
       overrides_one: "{{count}} ajuste comercial ativo",
       overrides_other: "{{count}} ajustes comerciais ativos",
@@ -6669,7 +6713,36 @@ const ptBR = {
     users: {
       count_one: "{{count}} usuário",
       count_other: "{{count}} usuários",
-      empty: "Nenhum usuário cadastrado.",
+      countUnknown: "Usuários",
+      loadError: "Não foi possível carregar os usuários",
+      detailLoadError: "Não foi possível carregar este usuário",
+      // Toda conta tem pelo menos o dono, então lista vazia com leitura OK não
+      // é "nenhum usuário cadastrado" — é uma leitura que não bate com o
+      // sistema. A tela precisa dizer isso em vez de inventar um fato.
+      unexpectedEmpty:
+        "A leitura funcionou, mas não veio nenhum usuário — e toda conta tem pelo menos o dono. Tente de novo; se continuar assim, fale com o suporte.",
+      noRoles: "Nenhum cargo neste usuário.",
+      rolesNeedRoleView:
+        "Editar cargos exige a permissão de ver cargos (role.view). Abaixo, os cargos que esta pessoa tem hoje.",
+      rolesLoadError:
+        "Não foi possível carregar a lista de cargos. Abaixo, os cargos que esta pessoa tem hoje.",
+      createNeedsRoles:
+        "Criar usuário exige a lista de cargos, e ela não está disponível agora. Recarregue os cargos antes de criar.",
+      createNeedsRoleView:
+        "Criar usuário exige ao menos um cargo, e escolher cargo exige a permissão de ver cargos (role.view). Peça a permissão a um administrador.",
+      selfRoleLocked:
+        "A alteração do próprio cargo exige outro administrador autorizado.",
+      selfNotice:
+        "Este é o seu usuário: você não pode trocar o próprio cargo nem se bloquear. Para essas mudanças, peça a outro administrador.",
+      rolesFloor:
+        "Um usuário precisa de pelo menos um cargo. Para tirar o acesso sem apagar a conta, use Desativar ou Bloquear — os cargos ficam salvos e voltam quando você reativar.",
+      blockSelf:
+        "Bloquear a si mesmo tira o seu acesso na hora e só outro administrador desfaz.",
+      revokeSessionsSelf: "Encerrar minhas sessões",
+      revokeSessionsSelfConfirmTitle: "Isto encerra também esta sessão",
+      revokeSessionsSelfConfirmBody:
+        "O sistema apaga todas as suas sessões, inclusive a que está aberta aqui. Você sai agora e entra de novo com a mesma senha.",
+      revokeSessionsSelfConfirmYes: "Encerrar e sair",
       selectTitle: "Selecione um usuário",
       selectBody: "Escolha um usuário para ver detalhes e cargos.",
       created: "Usuário criado.",
@@ -6705,6 +6778,18 @@ const ptBR = {
     roles: {
       count_one: "{{count}} cargo",
       count_other: "{{count}} cargos",
+      countUnknown: "Cargos",
+      loadError: "Não foi possível carregar os cargos",
+      detailLoadError: "Não foi possível carregar este cargo",
+      permissionsLoadError: "Não foi possível carregar as permissões",
+      // O provisionamento aborta sem conta-modelo COM cargos, então nenhum
+      // tenant nasce sem cargo: "0 cargos" com leitura OK é impossível.
+      unexpectedEmpty:
+        "A leitura funcionou, mas não veio nenhum cargo — e toda conta nasce com os cargos do modelo. Tente de novo; se continuar assim, fale com o suporte.",
+      selfRoleConfirmTitle: "Você está editando o cargo que você mesmo usa",
+      selfRoleConfirmBody:
+        "Salvar encerra a sua sessão e aplica estas permissões a você também. Se você remover a administração daqui, pode não conseguir devolvê-la sozinho.",
+      selfRoleConfirmYes: "Salvar mesmo assim",
       usersCount_one: "{{count}} usuário",
       usersCount_other: "{{count}} usuários",
       permissionsCount_one: "{{count}} permissão",
@@ -6718,8 +6803,12 @@ const ptBR = {
       saving: "Salvando…",
       savePermissions: "Salvar permissões",
       savePermissionsDone: "Permissões atualizadas.",
+      // A nota precisa cobrir o que a caixinha honesta agora deixa ver. Antes
+      // ela dizia "sempre tem acesso total" enquanto a tela desenhava tudo
+      // marcado sem ler o dado; com a leitura real, uma lacuna pode aparecer —
+      // e o dono precisa saber que não é ele quem fecha, e que o sistema fecha.
       protectedNote:
-        "O cargo de administrador é protegido e sempre tem acesso total.",
+        "Este cargo é mantido pelo sistema e não pode ser editado aqui. As marcações abaixo mostram o que ele tem de verdade hoje; se faltar alguma, a atualização do sistema recompõe o cargo — não é preciso fazer nada.",
       sensitiveTitle: "Ação financeira ou administrativa sensível",
       cashSegregationTitle: "Este cargo confere e reescreve o caixa",
       cashSegregationBody:

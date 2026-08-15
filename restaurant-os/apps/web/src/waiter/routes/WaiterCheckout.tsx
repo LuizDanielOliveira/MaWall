@@ -10,7 +10,7 @@ import {
   ReceiptText,
   Users,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
@@ -24,7 +24,10 @@ import {
   type PaymentMethod,
 } from "../../lib/api";
 import { haptic } from "../../lib/haptics";
-import { paymentErrorMessageName } from "../../lib/payment-error-code";
+import {
+  isCashRegisterRequired,
+  paymentErrorMessageName,
+} from "../../lib/payment-error-code";
 import { useOperationalFlags } from "../../lib/use-operational-flags";
 import {
   MAX_MONEY_INPUT_CENTS,
@@ -209,6 +212,8 @@ export function WaiterCheckout() {
     data: sessionBill,
     isLoading: billLoading,
     isError: billError,
+    error: billErrorDetail,
+    refetch: refetchBill,
   } = useBillBySession(tableSession?.id);
   const session = detail ?? tableSession;
   const canonicalBill = (sessionBill ??
@@ -231,6 +236,22 @@ export function WaiterCheckout() {
   const [itemGroups, setItemGroups] = useState<ItemAllocation[]>([]);
   const [currentItemGroup, setCurrentItemGroup] = useState<ItemAllocation>({});
   const [error, setError] = useState<string | null>(null);
+  /**
+   * "Nao ha caixa aberto" nao pode ser o fim da conversa.
+   *
+   * Com `requireOpenCashRegisterForPayments` ligado e nenhum caixa aberto —
+   * situacao natural de inicio de turno — cada toque em Registrar repetia a
+   * mesma frase vermelha propondo duas acoes que o app do garcom nao oferece
+   * (abrir o caixa, ir na carteira). O dinheiro simplesmente nao entrava. Aqui
+   * o codigo do erro vira PERGUNTA: informe o motivo e o valor entra na
+   * carteira, para a gerencia conciliar no Caixa depois.
+   */
+  const [walletPrompt, setWalletPrompt] = useState(false);
+  const [walletReason, setWalletReason] = useState("");
+  /** A conta cuja semeadura automatica ja aconteceu. Ver o efeito abaixo. */
+  const seededBillIdRef = useRef<string | null>(null);
+  /** O restante que valia quando o valor do campo foi estabelecido. */
+  const [seededRemaining, setSeededRemaining] = useState<number | null>(null);
   const [confirmRelease, setConfirmRelease] = useState(false);
   const [releaseComplete, setReleaseComplete] = useState(false);
   const [releaseSnapshot, setReleaseSnapshot] = useState<{
@@ -282,7 +303,35 @@ export function WaiterCheckout() {
   const selectedSplit =
     unpaidSplits.find((split) => split.id === effectiveBillSplitId) ?? null;
   const billRemaining = billRemainingCents(bill);
-  const remaining = selectedSplit?.remainingCents ?? billRemaining;
+  const hasSplits = (bill?.splits?.length ?? 0) > 0;
+  /**
+   * O que sobra da conta FORA das divisoes.
+   *
+   * Conta dividida em 4, todos pagam, o cliente pede mais uma rodada: o total
+   * sobe, o restante volta a ser maior que zero, mas nenhuma divisao tem saldo
+   * — `unpaidSplits` fica vazio, `effectiveBillSplitId` vira null e o botao
+   * Registrar ficava desabilitado PARA SEMPRE, sem uma linha de explicacao, com
+   * o redividir tambem bloqueado. O dinheiro nao entrava pelo app.
+   *
+   * O servidor aceita pagamento sem parte enquanto houver excedente nao
+   * alocado, limitando o alvo a `min(nao alocado, restante)`; so recusa quando
+   * isso chega a zero. Habilitar por `billRemaining > 0` sozinho reabriria o
+   * botao no unico caso em que ele ainda leva 400 — trocaria beco silencioso
+   * por erro depois de o garcom ja ter dito o valor ao cliente.
+   */
+  const unallocatedRemaining = Math.max(
+    0,
+    billRemaining -
+      (bill?.splits ?? []).reduce(
+        (total, split) => total + splitRemainingCents(split),
+        0,
+      ),
+  );
+  const wholeBillLocked =
+    hasSplits && !effectiveBillSplitId && unallocatedRemaining <= 0;
+  const remaining =
+    selectedSplit?.remainingCents ??
+    (hasSplits ? unallocatedRemaining : billRemaining);
   const amountResult = parseMoneyInput(amountText, {
     minCents: 1,
     maxCents: MAX_MONEY_INPUT_CENTS,
@@ -322,6 +371,63 @@ export function WaiterCheckout() {
     [remaining, method, allowOverpayment, t],
   );
 
+  /**
+   * Por que a CTA de receber esta cinza — UM motivo, com precedencia explicita.
+   *
+   * `grep title=|aria-describedby` neste arquivo nao devolvia nada para NENHUM
+   * dos ramos que desabilitam o botao: nem falta de permissao, nem status
+   * errado, nem divisao sem alvo. O operador chegava ao fim do fluxo, com o
+   * cliente na frente, e encontrava um botao morto e mudo. A precedencia segue
+   * a mesma ordem do `disabled`, senao a frase mente sobre a causa.
+   */
+  const wrongBillStatus = Boolean(
+    bill &&
+    bill.status !== "PAYMENT_REQUESTED" &&
+    bill.status !== "PARTIALLY_PAID",
+  );
+  const registerBlocked =
+    !bill ||
+    !canRegisterPayment ||
+    wrongBillStatus ||
+    wholeBillLocked ||
+    remaining <= 0;
+  const registerBlockReason = !bill
+    ? null
+    : !canRegisterPayment
+      ? t("waiter.checkout.blocked.noPermission")
+      : wrongBillStatus
+        ? t("waiter.checkout.errors.notRequested")
+        : wholeBillLocked
+          ? t("waiter.checkout.blocked.splitsSettled")
+          : hasSplits && !effectiveBillSplitId
+            ? t("waiter.checkout.blocked.splitSurplus")
+            : null;
+
+  /**
+   * A conta mudou DEPOIS que este valor foi estabelecido.
+   *
+   * Nao sobrescrever o campo e necessario, mas nao basta: a mutacao le o
+   * `remaining` VIVO no clique (`Math.min(registeredAmountCents, remaining)` e
+   * a recusa de valor acima do restante), e o proprio rotulo do botao ja
+   * re-renderizou com o numero novo. Registrar aqui aplicaria o pagamento
+   * contra um estado que o garcom nunca viu. Enquanto isto for verdade a CTA
+   * fica desabilitada e a tela oferece o novo valor — o valor digitado nao
+   * some sozinho e nao e aplicado as escondidas.
+   *
+   * Cobre tambem o retarget silencioso de quinhao: quando outro aparelho quita
+   * a divisao selecionada, `effectiveBillSplitId` cai para `unpaidSplits[0]` e
+   * o `remaining` muda junto — sem esta guarda o pagamento iria para a parte de
+   * OUTRA pessoa sem ninguem ser avisado.
+   */
+  const remainingChanged =
+    seededRemaining !== null && seededRemaining !== remaining;
+
+  /** Semeadura por ACAO EXPLICITA: reancora o campo e o restante observado. */
+  const seedAmount = (cents: number) => {
+    setAmountText(amountToInput(cents));
+    setSeededRemaining(remaining);
+  };
+
   const closedItemAllocation = useMemo(() => {
     const allocation: ItemAllocation = {};
     itemGroups.forEach((group) => {
@@ -347,10 +453,27 @@ export function WaiterCheckout() {
     (currentItemUnits > 0 ? 1 : 0) +
     (unallocatedItemUnits > 0 ? 1 : 0);
 
+  /**
+   * O valor digitado pelo garcom NAO e sobrescrito por leitura de fundo.
+   *
+   * A dependencia era `[bill?.id, remaining]`: qualquer refetch que mudasse o
+   * restante — voltar ao foco depois da maquininha, outro operador lancando um
+   * item — reescrevia o campo por baixo do dedo. O cliente entrega R$ 200 numa
+   * conta de R$ 137,40, o garcom digita 200,00, o efeito troca para o novo
+   * restante, ele aperta Registrar achando que cobra 200 e o troco que devolve
+   * sai errado.
+   *
+   * A semeadura automatica agora acontece UMA vez por conta, guardada por
+   * `seededBillIdRef` (ref, e nao dependencia, justamente para poder manter
+   * `remaining` nas deps sem re-semear a cada mudanca dele). Toda outra
+   * semeadura passa a exigir ACAO EXPLICITA do garcom, via `seedAmount`.
+   */
   useEffect(() => {
-    if (bill?.id) {
-      setAmountText(amountToInput(remaining));
-    }
+    const id = bill?.id ?? null;
+    if (!id || seededBillIdRef.current === id) return;
+    seededBillIdRef.current = id;
+    setAmountText(amountToInput(remaining));
+    setSeededRemaining(remaining);
   }, [bill?.id, remaining]);
 
   useEffect(() => {
@@ -363,6 +486,10 @@ export function WaiterCheckout() {
     setSplitBuilderOpen(false);
     setItemGroups([]);
     setCurrentItemGroup({});
+    // Trocar de mesa carregava o valor digitado da mesa ANTERIOR para a nova.
+    setAmountText("");
+    setSeededRemaining(null);
+    seededBillIdRef.current = null;
   }, [tableSession?.id]);
 
   useEffect(() => {
@@ -482,7 +609,8 @@ export function WaiterCheckout() {
   };
 
   const pay = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (options?: { walletReason?: string }) => {
+      const reason = options?.walletReason?.trim() || undefined;
       if (!bill) throw new Error(t("waiter.checkout.errors.noBill"));
       if (!amountResult.ok)
         throw new Error(t(moneyInputErrorKey(amountResult.code)));
@@ -510,6 +638,11 @@ export function WaiterCheckout() {
         amountCents: registeredAmountCents,
         ...(effectiveBillSplitId ? { billSplitId: effectiveBillSplitId } : {}),
         note: note.trim() || undefined,
+        // O motivo faz parte da IDENTIDADE do comando, nao e um detalhe a mais:
+        // o servidor calcula a impressao digital sobre o corpo inteiro e
+        // `payment-intent-idempotency` ja o inclui na chave, senao o reenvio
+        // com motivo reusaria a chave da tentativa bloqueada e voltaria 409.
+        ...(reason ? { walletReason: reason } : {}),
       };
       if (demoMode) {
         const paidNow = appliedAmountCents;
@@ -589,13 +722,19 @@ export function WaiterCheckout() {
     }) => {
       haptic("success");
       setError(null);
+      setWalletPrompt(false);
+      setWalletReason("");
       const nextRemaining = billRemainingCents(updated);
       if (demo) {
         setDemoBillOverride(updated);
       } else if (session?.id) {
         queryClient.setQueryData(["bill", "session", session.id], updated);
       }
+      // Re-semeadura legitima: o proprio garcom acabou de mover a conta. Sem
+      // reancorar `seededRemaining` aqui, o pagamento seguinte nasceria ja
+      // marcado como "a conta mudou" e a CTA nasceria travada.
       setAmountText(amountToInput(nextRemaining));
+      setSeededRemaining(nextRemaining);
       setReceipt({
         receivedCents: payment.amountCents,
         appliedCents: receiptAmounts.appliedCents,
@@ -619,6 +758,10 @@ export function WaiterCheckout() {
     },
     onError: (err) => {
       haptic("error");
+      // Caixa fechado nao encerra a tentativa: abre a escolha. A frase continua
+      // visivel para o garcom entender o que houve, mas agora ela vem com um
+      // caminho que este app consegue percorrer.
+      if (isCashRegisterRequired(err)) setWalletPrompt(true);
       setError(paymentErrorText(err, t));
     },
   });
@@ -699,20 +842,78 @@ export function WaiterCheckout() {
     },
   });
 
+  const goBackToTable = () => navigate(`/tables/${tableId}`);
+
   if (tablesLoading && !table && !releaseComplete) {
-    return <CheckoutState message={t("waiter.tables.loading")} />;
+    return (
+      <CheckoutState title={t("waiter.tables.loading")} onBack={goBackToTable} />
+    );
   }
   if (!table && !releaseComplete) {
-    return <CheckoutState message={t("waiter.detail.notFound")} />;
+    return (
+      <CheckoutState
+        title={t("waiter.detail.notFound")}
+        onBack={() => navigate("/tables")}
+      />
+    );
   }
   if (!tableSession && !releaseComplete) {
-    return <CheckoutState message={t("waiter.detail.errors.noSession")} />;
+    return (
+      <CheckoutState
+        title={t("waiter.detail.errors.noSession")}
+        tableCode={table?.code}
+        onBack={goBackToTable}
+      />
+    );
   }
   if ((detailLoading || billLoading) && !sessionBill && !releaseComplete) {
-    return <CheckoutState message={t("waiter.tables.loading")} />;
+    return (
+      <CheckoutState
+        title={t("waiter.tables.loading")}
+        tableCode={table?.code}
+        onBack={goBackToTable}
+      />
+    );
   }
-  if ((billError || !bill) && !releaseComplete) {
-    return <CheckoutState message={t("waiter.checkout.errors.noBill")} />;
+  /**
+   * O beco sem saida da madrugada.
+   *
+   * Uma unica frase — "Conta nao encontrada." — cobria dois mundos opostos:
+   * sessao aberta sem conta (404 legitimo) e /bills/session/:id devolvendo 500,
+   * corpo vazio ou timeout. Sem botao de voltar, sem tentar de novo, sem dizer
+   * que o problema era do servidor. Agora o `status` do ApiError separa os dois,
+   * e a tela substituta SEMPRE carrega o cabecalho com o botao de voltar que
+   * antes so existia no caminho de sucesso.
+   *
+   * A condicao tambem deixou de comer dado bom: `billError` COM `bill` em cache
+   * vira faixa de "pode estar desatualizado" sobre a tela normal (mais abaixo),
+   * nunca um return que apaga um recibo ja mostrado.
+   */
+  if (!bill && !releaseComplete && !receipt) {
+    const status =
+      billErrorDetail instanceof ApiError ? billErrorDetail.status : null;
+    const serverFailed = billError && status !== 404;
+    return (
+      <CheckoutState
+        title={
+          serverFailed
+            ? t("waiter.checkout.errors.billUnavailable")
+            : t("waiter.checkout.errors.sessionWithoutBill")
+        }
+        detail={
+          serverFailed
+            ? billErrorDetail instanceof Error
+              ? billErrorDetail.message
+              : undefined
+            : t("waiter.checkout.errors.sessionWithoutBillHint")
+        }
+        tableCode={table?.code}
+        onBack={goBackToTable}
+        onRetry={() => void refetchBill()}
+        retryLabel={t("waiter.shell.retry")}
+        tone={serverFailed ? "error" : "info"}
+      />
+    );
   }
 
   if (receipt || releaseComplete || (bill && billRemaining <= 0)) {
@@ -852,6 +1053,13 @@ export function WaiterCheckout() {
                   setError(null);
                   setConfirmRelease(true);
                 } else {
+                  // "Continuar recebimento" e ACAO EXPLICITA: reancora o campo
+                  // no alvo atual. Sem isto, numa conta DIVIDIDA a volta do
+                  // recibo nasceria com a faixa "a conta mudou" e a CTA
+                  // travada — porque `pay.onSuccess` ancorou no restante da
+                  // CONTA INTEIRA e aqui o alvo e o restante do QUINHAO, dois
+                  // numeros legitimamente diferentes.
+                  seedAmount(remaining);
                   setReceipt(null);
                 }
               }}
@@ -880,6 +1088,24 @@ export function WaiterCheckout() {
         </button>
         <h1>{t("waiter.checkout.header", { code: table?.code })}</h1>
       </div>
+
+      {/*
+        Leitura falhou, mas ha conta em cache: a tela continua operavel e diz
+        que os numeros podem estar velhos. Trocar isso por uma tela substituta
+        apagaria dado bom e o recibo que o garcom acabou de ler.
+      */}
+      {billError && (
+        <div className="wt-toast-error" role="alert">
+          <span>{t("waiter.checkout.errors.staleBill")}</span>
+          <button
+            type="button"
+            className="wt-btn"
+            onClick={() => void refetchBill()}
+          >
+            {t("waiter.shell.retry")}
+          </button>
+        </div>
+      )}
 
       <section className="wt-hero wt-hero-payment">
         <span>{t("waiter.checkout.heroRemaining")}</span>
@@ -1146,7 +1372,13 @@ export function WaiterCheckout() {
                   split.id === effectiveBillSplitId ? "is-active" : ""
                 }`}
                 aria-pressed={split.id === effectiveBillSplitId}
-                onClick={() => setBillSplitId(split.id)}
+                onClick={() => {
+                  // Escolher o quinhao E acao explicita: re-semeia o campo com
+                  // o restante daquela parte e reancora o que foi observado.
+                  setBillSplitId(split.id);
+                  setAmountText(amountToInput(split.remainingCents));
+                  setSeededRemaining(split.remainingCents);
+                }}
               >
                 <span>{split.displayName}</span>
                 <strong>{money(split.remainingCents)}</strong>
@@ -1173,19 +1405,14 @@ export function WaiterCheckout() {
           className="wt-payment-split"
           aria-label={t("waiter.checkout.amountMode")}
         >
-          <button
-            type="button"
-            onClick={() => setAmountText(amountToInput(remaining))}
-          >
+          <button type="button" onClick={() => seedAmount(remaining)}>
             {t("waiter.checkout.totalPayment")}
           </button>
           <button
             type="button"
             onClick={() => {
               if (amountCents === null || amountCents >= remaining) {
-                setAmountText(
-                  amountToInput(Math.max(1, Math.ceil(remaining / 2))),
-                );
+                seedAmount(Math.max(1, Math.ceil(remaining / 2)));
               }
             }}
           >
@@ -1219,7 +1446,7 @@ export function WaiterCheckout() {
                 key={item.label}
                 type="button"
                 disabled={item.value <= 0}
-                onClick={() => setAmountText(amountToInput(item.value))}
+                onClick={() => seedAmount(item.value)}
               >
                 <strong>{item.label}</strong>
                 <span>{money(item.value)}</span>
@@ -1273,23 +1500,94 @@ export function WaiterCheckout() {
         </div>
       )}
 
+      {walletPrompt && (
+        <section className="wt-wallet-prompt" role="group">
+          <strong>{t("waiter.checkout.wallet.title")}</strong>
+          <span>{t("waiter.checkout.wallet.body")}</span>
+          <label>
+            <span>{t("waiter.checkout.wallet.reasonLabel")}</span>
+            <textarea
+              value={walletReason}
+              onChange={(event) =>
+                setWalletReason(event.target.value.slice(0, 240))
+              }
+              placeholder={t("waiter.checkout.wallet.reasonPlaceholder")}
+              rows={2}
+            />
+          </label>
+          <div className="wt-wallet-prompt-actions">
+            <button
+              type="button"
+              className="wt-btn wt-btn-secondary"
+              onClick={() => {
+                setWalletPrompt(false);
+                setWalletReason("");
+              }}
+            >
+              {t("waiter.checkout.wallet.cancel")}
+            </button>
+            <button
+              type="button"
+              className="wt-btn wt-btn-primary"
+              disabled={pay.isPending || walletReason.trim().length < 3}
+              onClick={() =>
+                pay.mutate({ walletReason: walletReason.trim() })
+              }
+            >
+              {pay.isPending
+                ? t("waiter.checkout.registering")
+                : t("waiter.checkout.wallet.confirm")}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/*
+        UMA linha de motivo acima da CTA, com a mesma precedencia do `disabled`.
+        Oito ramos desabilitavam este botao e nenhum deles dizia nada — e ele e
+        o ponto exato onde o garcom encalha depois de percorrer o fluxo inteiro.
+      */}
+      {registerBlockReason && (
+        <p className="wt-blocked-reason" role="status">
+          {registerBlockReason}
+        </p>
+      )}
+
+      {/*
+        A conta se moveu debaixo do valor que esta no campo. A faixa nao e
+        decorativa: enquanto ela estiver na tela a CTA fica cinza, porque
+        registrar aqui aplicaria contra um restante que o garcom nunca viu.
+      */}
+      {remainingChanged && (
+        <div className="wt-toast-error wt-amount-stale" role="alert">
+          <span>
+            {t("waiter.checkout.remainingChanged", {
+              amount: money(remaining),
+            })}
+          </span>
+          <button
+            type="button"
+            className="wt-btn"
+            onClick={() => seedAmount(remaining)}
+          >
+            {t("waiter.checkout.useNewRemaining")}
+          </button>
+        </div>
+      )}
+
       <div className="wt-actions wt-actions-fixed">
         <button
           type="button"
           className="wt-btn wt-btn-primary"
           disabled={
-            remaining <= 0 ||
+            registerBlocked ||
             amountCents === null ||
             pay.isPending ||
             splitBill.isPending ||
-            !bill ||
-            ((bill.splits?.length ?? 0) > 0 && !effectiveBillSplitId) ||
-            !canRegisterPayment ||
-            (method !== "CASH" && amountCents > remaining) ||
-            (bill.status !== "PAYMENT_REQUESTED" &&
-              bill.status !== "PARTIALLY_PAID")
+            remainingChanged ||
+            (method !== "CASH" && amountCents > remaining)
           }
-          onClick={() => pay.mutate()}
+          onClick={() => pay.mutate({})}
         >
           {pay.isPending
             ? t("waiter.checkout.registering")
@@ -1305,11 +1603,59 @@ export function WaiterCheckout() {
   );
 }
 
-function CheckoutState({ message }: { message: string }) {
+/**
+ * A tela substituta do pagamento — e ela NUNCA e um beco.
+ *
+ * Antes era so `<div className="wt-empty">{message}</div>`: sem cabecalho, sem
+ * botao de voltar, sem nova tentativa. O garcom que caia aqui dependia da barra
+ * inferior para escapar, e nas telas em que ela nao aparece nao escapava. O
+ * cabecalho com o botao de voltar existia apenas no caminho de SUCESSO — que e
+ * exatamente quando ele menos precisa.
+ */
+function CheckoutState({
+  title,
+  detail,
+  tableCode,
+  tone = "info",
+  onBack,
+  onRetry,
+  retryLabel,
+}: {
+  title: string;
+  detail?: string;
+  tableCode?: string;
+  tone?: "info" | "error";
+  onBack?: () => void;
+  onRetry?: () => void;
+  retryLabel?: string;
+}) {
+  const { t } = useTranslation();
   return (
     <div className="wt-page wt-checkout-page">
-      <div className="wt-empty" role="status">
-        {message}
+      {onBack && (
+        <div className="wt-backbar">
+          <button
+            type="button"
+            className="wt-iconbtn"
+            aria-label={t("waiter.detail.backAria")}
+            onClick={onBack}
+          >
+            <ArrowLeft size={20} />
+          </button>
+          <h1>{t("waiter.checkout.header", { code: tableCode ?? "" })}</h1>
+        </div>
+      )}
+      <div
+        className={`wt-empty ${tone === "error" ? "wt-empty-error" : ""}`}
+        role={tone === "error" ? "alert" : "status"}
+      >
+        <span>{title}</span>
+        {detail && <small>{detail}</small>}
+        {onRetry && retryLabel && (
+          <button type="button" className="wt-btn" onClick={onRetry}>
+            {retryLabel}
+          </button>
+        )}
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ import {
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import { canViewBillAmounts } from '../bills/bill-visibility';
 import {
   type AiActionLease,
   lockCurrentAiActionLease,
@@ -45,8 +46,16 @@ export class TablesService {
     return user.branchId;
   }
 
-  async findAll(user: JwtPayload) {
+  /**
+   * `permissions` vem de `request.authUser` (decorator `@CurrentPermissions`),
+   * NAO do `JwtPayload` — que nao carrega autoridade nenhuma. A rota exige
+   * `table.view`; os valores da conta exigem `bill.view` a mais, e sem esta
+   * separacao o payload compacto entregava total/pago/restante de cada mesa a
+   * um cargo montado de proposito para nao ver dinheiro.
+   */
+  async findAll(user: JwtPayload, permissions?: readonly string[]) {
     const branchId = this.getBranchId(user);
+    const showBill = canViewBillAmounts(permissions);
 
     return this.prisma.restaurantTable.findMany({
       where: {
@@ -107,14 +116,20 @@ export class TablesService {
                 name: true,
               },
             },
-            bill: {
-              select: {
-                id: true,
-                status: true,
-                totalCents: true,
-                paidCents: true,
-              },
-            },
+            // Sem `bill.view` a conta simplesmente NAO viaja. O `id`/`status`
+            // tambem saem: manter a casca com os valores fora deixaria a tela
+            // imprimindo "R$ 0,00" numa mesa que deve dinheiro — trocar
+            // vazamento por mentira e piorar, nao consertar.
+            bill: showBill
+              ? {
+                  select: {
+                    id: true,
+                    status: true,
+                    totalCents: true,
+                    paidCents: true,
+                  },
+                }
+              : false,
             orders: {
               where: {
                 status: {
@@ -154,8 +169,9 @@ export class TablesService {
     });
   }
 
-  async findOne(user: JwtPayload, id: string) {
+  async findOne(user: JwtPayload, id: string, permissions?: readonly string[]) {
     const branchId = this.getBranchId(user);
+    const showBill = canViewBillAmounts(permissions);
 
     const table = await this.prisma.restaurantTable.findFirst({
       where: {
@@ -182,7 +198,8 @@ export class TablesService {
           },
           take: 10,
           include: {
-            bill: true,
+            // Mesma regra da lista: dinheiro so viaja com `bill.view`.
+            bill: showBill,
             orders: {
               orderBy: {
                 createdAt: 'desc',

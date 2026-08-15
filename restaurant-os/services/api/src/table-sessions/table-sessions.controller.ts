@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
+import { CurrentPermissions } from '../auth/decorators/current-permissions.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -33,16 +34,27 @@ export class TableSessionsController {
     private readonly kitchenService: KitchenService,
   ) {}
 
+  // `@CurrentPermissions()` e obrigatorio aqui: `JwtPayload` nao carrega
+  // permissao nenhuma, entao a decisao de mostrar dinheiro nao tem como sair de
+  // `@CurrentUser()`. A rota abre com `table.view`; a conta so entra no corpo
+  // com `bill.view`.
   @RequirePermissions('table.view')
   @Get('open')
-  findOpen(@CurrentUser() user: JwtPayload) {
-    return this.tableSessionsService.findOpen(user);
+  findOpen(
+    @CurrentUser() user: JwtPayload,
+    @CurrentPermissions() permissions: string[],
+  ) {
+    return this.tableSessionsService.findOpen(user, permissions);
   }
 
   @RequirePermissions('table.view')
   @Get(':id')
-  findOne(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.tableSessionsService.findOne(user, id);
+  findOne(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @CurrentPermissions() permissions: string[],
+  ) {
+    return this.tableSessionsService.findOne(user, id, permissions);
   }
 
   @RequirePermissions('bill.view')

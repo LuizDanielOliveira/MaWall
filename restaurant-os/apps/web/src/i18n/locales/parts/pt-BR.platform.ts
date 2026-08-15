@@ -111,6 +111,7 @@ const ptBRPlatform = {
         title: "Plano e consumo do tenant",
         adminActionsAria: "Administração comercial",
         assign: "Atribuir plano",
+        reactivate: "Reativar acesso",
         changeStatus: "Alterar status",
         newOverride: "Novo override",
         mfaNote: "Alterações exigem step-up MFA e são auditadas no backend.",
@@ -148,9 +149,32 @@ const ptBRPlatform = {
         reasonLabel: "Motivo auditável",
         granting: "Concedendo…",
         confirmOverrideCta: "Confirmar override",
+        reactivateNote:
+          "Reativar devolve o acesso de verdade: grava status ativo E um período cobrindo agora. Nenhum dado da conta é tocado e nada é recriado quando a assinatura ainda existe.",
+        reactivateUntilLabel: "Acesso liberado até",
+        reactivateReasonLabel: "Motivo auditável (opcional)",
+        reactivating: "Reativando…",
+        confirmReactivateCta: "Confirmar reativação",
+        confirmReactivate:
+          "Devolver acesso ao tenant {{tenant}} (plano {{plan}}) até {{until}}?",
+        confirmReactivateNew:
+          "A assinatura de {{tenant}} está cancelada. Reativar abre uma assinatura NOVA no plano {{plan}}, com acesso até {{until}}; a anterior fica como histórico. Confirmar?",
+        reactivateDone: "Acesso devolvido.",
+        reactivateDoneBody: "O tenant voltou a ter acesso até {{until}}.",
+        reactivateCreatedBody:
+          "Assinatura nova aberta no mesmo plano, com acesso até {{until}}. A anterior ficou como histórico.",
+        reactivateNoop: "Nada foi alterado.",
+        reactivateNoopBody:
+          "O acesso já estava liberado até {{until}}; nenhuma escrita foi feita.",
+        reactivateStillBlocked: "A reativação não devolveu acesso.",
+        reactivateStillBlockedBody:
+          "O servidor respondeu, mas a conta continua sem acesso. Não avise o cliente ainda: atualize o painel e verifique o estado da assinatura.",
+        dismissOutcome: "Dispensar o resultado da reativação",
         effectivePlan: "Plano efetivo",
+        contractedPlan: "Plano contratado (sem acesso)",
         noSubscriptionTitle: "Sem assinatura efetiva",
-        noSubscriptionBody: "Nenhum limite foi estimado pela interface.",
+        noSubscriptionBody:
+          "Esta conta não tem nenhuma assinatura registrada — nem suspensa, nem cancelada. Use “Atribuir plano” para abrir a primeira.",
         noCapabilities: "Nenhuma capacidade vinculada ao plano.",
         overridesTitle: "Overrides ativos",
         enabledInherited: "enabled herdado",
@@ -187,6 +211,11 @@ const ptBRPlatform = {
         metricOpenIssues: "Pendências abertas",
         emptyTitle: "Nenhuma conexão configurada",
         emptyBody: "O endpoint retornou zero filiais com integração.",
+        // Desligado por decisão de release não é falha de carregamento: o
+        // guard responde 404 de propósito, e "Repetir" nunca funcionaria.
+        unavailable: "Integrações desligadas neste release",
+        unavailableBody:
+          "A capability INTEGRATION_WRITES_ENABLED está desativada nesta versão. Nada falhou: não há dado de integração a consultar até que ela seja liberada.",
         branch: "Filial {{id}}",
         connections_one: "{{count}} conexão",
         connections_other: "{{count}} conexões",
@@ -222,9 +251,16 @@ const ptBRPlatform = {
         updateEmail: "Falha ao trocar e-mail.",
         impersonate: "Falha ao impersonar.",
         tenantLoad: "Não foi possível carregar o cliente.",
+        // Falha de leitura tem texto PRÓPRIO: reaproveitar o estado vazio
+        // fazia a plataforma negar a existência dos clientes que pagam.
+        tenantsLoad: "Não foi possível ler a carteira de clientes.",
+        overviewLoad: "Não foi possível ler os indicadores da plataforma.",
         supportAuthorization:
           "Ticket, motivo e consentimento são obrigatórios.",
       },
+      copied: "Copiado",
+      copyFailed:
+        "O navegador bloqueou a cópia. Selecione o link acima e copie manualmente — ele não será exibido de novo.",
       passwordReset:
         "Link de recuperação emitido. Compartilhe-o somente com o titular.",
       emailUpdated: "E-mail atualizado.",
@@ -286,8 +322,23 @@ const ptBRPlatform = {
         emailLabel: "E-mail de acesso",
         emailPlaceholder: "dono@conta.com",
         created: "Conta criada: {{name}}",
+        // Replay do mesmo run: a conta já existia e foi recuperada, não criada
+        // de novo. Dizer "criada" faria o operador acreditar em duas contas.
+        recovered: "Conta recuperada: {{name}}",
         inviteReady: "Convite de uso único válido até {{date}}.",
+        noInviteNeeded:
+          "O dono desta conta já definiu a senha — não há convite novo a emitir. Use o link de recuperação no painel do cliente, se ele precisar de acesso.",
         copyInvite: "Copiar convite",
+        // A falha do POST não prova que nada foi criado: o servidor commita até
+        // depois de o cliente desistir. Reconsultar o run é a leitura honesta.
+        runPending:
+          "Esta tentativa pode ter sido concluída no servidor depois do erro (run {{id}}).",
+        runCheck: "Verificar o que foi criado",
+        runChecking: "Verificando…",
+        runFound:
+          "A conta {{name}} ({{email}}) EXISTE: a tentativa foi concluída no servidor. Provisione de novo com os mesmos dados para reemitir o convite, ou desfaça o run.",
+        runMissing:
+          "Nada foi criado por esta tentativa. Pode provisionar de novo com segurança.",
         provisioning: "Provisionando…",
         cta: "Provisionar cliente",
         note: "O dono define a própria senha por um convite de uso único. Ação auditada.",

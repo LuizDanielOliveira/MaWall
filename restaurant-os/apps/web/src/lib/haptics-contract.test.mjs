@@ -9,7 +9,6 @@ const shell = await read("../waiter/WaiterShell.tsx");
 const order = await read("../waiter/routes/WaiterOrder.tsx");
 const checkout = await read("../waiter/routes/WaiterCheckout.tsx");
 const detail = await read("../waiter/routes/WaiterTableDetail.tsx");
-const css = await read("../waiter/waiter.css");
 
 test("haptics module guards support and never throws", () => {
   assert.match(
@@ -126,9 +125,27 @@ test("waiter shell exposes an accessible vibration toggle", () => {
     /setHapticsEnabled\(next\)/,
     "the toggle must persist the preference via setHapticsEnabled",
   );
+
+  /*
+   * RE-DERIVADO em 2026-08. A assercao anterior exigia
+   * `.wt-haptics-btn[aria-pressed="true"]` pintado com `--ros-brand-action` — e
+   * a lia em `waiter/waiter.css`, folha morta que nenhum modulo importa. No app
+   * vivo esse seletor NAO EXISTE: o toggle e um botao do popover de perfil, e o
+   * estado ligado/desligado e dito por icone (Vibrate / VibrateOff) e por
+   * TEXTO. Exigir a cor de volta seria pedir uma tela que ninguem tem.
+   *
+   * O que importa e que o estado continue VISIVEL sem depender de cor sozinha —
+   * WCAG 1.4.1, e no salao a meia-luz cor sozinha nao resolve mesmo. Entao a
+   * garantia passa a ser sobre o par icone + texto, que e o mecanismo real.
+   */
   assert.match(
-    css,
-    /\.wt-haptics-btn\[aria-pressed="true"\]\s*\{[\s\S]*?var\(--ros-brand-action/,
-    "the header toggle ON state must use the --ros-brand-action token",
+    shell,
+    /enabled \? <Vibrate size=\{17\} \/> : <VibrateOff size=\{17\} \/>/,
+    "the toggle must swap the icon between states: colour alone cannot carry it",
+  );
+  assert.match(
+    shell,
+    /t\("waiter\.haptics\.feedbackOn"\)[\s\S]{0,80}t\("waiter\.haptics\.feedbackOff"\)/,
+    "the toggle must spell the state out in words (feedbackOn / feedbackOff)",
   );
 });

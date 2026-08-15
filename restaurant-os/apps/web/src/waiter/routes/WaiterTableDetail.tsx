@@ -44,6 +44,7 @@ import {
   type TableStatus,
 } from "../../lib/api";
 import { haptic } from "../../lib/haptics";
+import { useOperationalFlags } from "../../lib/use-operational-flags";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { paymentMethodLabel } from "../../ui/status";
 import { executeOfflineMutation, offlineQueueScopeFor } from "../offline-queue";
@@ -55,6 +56,7 @@ import {
   resolveWaiterTable,
   tableStatusInfo,
   tableHasPendingProduction,
+  waiterActionDenialReason,
   useBillBySession,
   useSessionDetail,
   useWaiterClock,
@@ -108,6 +110,7 @@ export function WaiterTableDetail() {
   const { demoMode } = useWaiterDemo();
   const offlineScope = useMemo(() => offlineQueueScopeFor(user), [user]);
   const queryClient = useQueryClient();
+  const { blockBillRequestWithPendingProduction } = useOperationalFlags(token);
   const { data: tables, isLoading: tablesLoading } = useWaiterTables();
   const table = (tables ?? []).find((candidate) => candidate.id === tableId);
   const tableSession = table ? openSessionOf(table) : null;
@@ -132,6 +135,16 @@ export function WaiterTableDetail() {
   const [notice, setNotice] = useState<string | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferTargetId, setTransferTargetId] = useState("");
+  /**
+   * Erro da transferencia, e SO dela.
+   *
+   * O `error` da pagina e escrito por nove mutacoes. Passar ele para dentro da
+   * folha faria a folha nascer exibindo um erro herdado de outra acao ("nao foi
+   * possivel entregar") como se fosse falha da transferencia — trocaria um erro
+   * invisivel por um erro MENTIROSO. Estado proprio, limpo ao abrir, ao fechar
+   * e ao trocar a mesa de destino.
+   */
+  const [transferError, setTransferError] = useState<string | null>(null);
   const canViewCustomers = Boolean(user?.permissions.includes("customer.view"));
   const {
     data: customerResults = [],
@@ -183,9 +196,16 @@ export function WaiterTableDetail() {
     bill.status !== "CLOSED" &&
     bill.status !== "CANCELLED",
   );
+  // O servidor omite a conta de quem nao tem `bill.view`. O ramo `!bill` de
+  // `canFinish` significa "esta mesa nao tem conta"; para este usuario ele
+  // passaria a significar "eu nao posso ver a conta", e a tela concluiria "pode
+  // finalizar" numa mesa em aberto. Sem permissao de ver dinheiro, nao ha como
+  // afirmar nada sobre dinheiro.
+  const canViewBill = Boolean(user?.permissions.includes("bill.view"));
   const canFinish =
     Boolean(session) &&
     !draftOrder &&
+    canViewBill &&
     (!bill ||
       total === 0 ||
       bill.status === "CLOSED" ||
@@ -220,8 +240,57 @@ export function WaiterTableDetail() {
         customerId: selectedCustomer?.id ?? null,
       });
     },
-    onSuccess: () => {
+    /**
+     * O primeiro quadro depois de abrir a mesa ja e VERDADE.
+     *
+     * A navegacao acontecia antes de a lista de mesas voltar do servidor, entao
+     * a tela de pedido lia o cache antigo (mesa AVAILABLE, sem sessao) e dizia
+     * "Abra a mesa antes de lancar pedidos" — o oposto do que o garcom acabara
+     * de fazer. O endpoint ja devolve a sessao completa: semear a lista custa
+     * zero requisicao e o `refresh()` logo abaixo continua reconciliando.
+     *
+     * `status` e `currentSessionId` NAO sao opcionais aqui. Semear so o
+     * `sessions[]` deixaria a mesa AVAILABLE-com-sessao, que `resolveWaiterTable`
+     * classifica como incidente de severidade 3 — o garcom que voltasse antes do
+     * refetch veria a mesa recem-aberta como ocorrencia grave. O servidor grava
+     * exatamente estes dois campos ao abrir.
+     */
+    onSuccess: (created) => {
       haptic("success");
+      queryClient.setQueryData<RestaurantTable[]>(["tables"], (previous) =>
+        previous?.map((candidate) =>
+          candidate.id === tableId
+            ? {
+                ...candidate,
+                status: "OCCUPIED",
+                currentSessionId: created.id,
+                sessions: [
+                  ...(candidate.sessions ?? []).filter(
+                    (existing) => existing.status !== "OPEN",
+                  ),
+                  {
+                    id: created.id,
+                    partySize: created.partySize,
+                    waiterId: created.waiterId ?? null,
+                    openedAt: created.openedAt,
+                    status: created.status,
+                    customer: created.customer
+                      ? {
+                          id: created.customer.id,
+                          name: created.customer.name,
+                        }
+                      : null,
+                    bill: created.bill ?? null,
+                    // Sessao recem-aberta nao tem pedido. A lista compacta e a
+                    // semente do primeiro quadro, nao um espelho: o refetch
+                    // logo abaixo traz a verdade completa.
+                    orders: [],
+                  },
+                ],
+              }
+            : candidate,
+        ),
+      );
       refresh();
       navigate(`/tables/${tableId}/order`);
     },
@@ -300,6 +369,7 @@ export function WaiterTableDetail() {
     onSuccess: (result) => {
       setTransferOpen(false);
       setTransferTargetId("");
+      setTransferError(null);
       setError(null);
       if (result.queued) {
         // A origem continua sendo a verdade visual ate o replay confirmar a
@@ -311,16 +381,48 @@ export function WaiterTableDetail() {
       refresh();
       navigate(`/tables/${result.value.tableId}`);
     },
-    onError: mutationError(t("waiter.detail.errors.transfer")),
+    // A folha CONTINUA aberta e a mensagem nasce dentro dela: o backdrop opaco
+    // enterrava o toast da pagina, o botao voltava de "Transferindo..." para
+    // "Confirmar" e mais nada acontecia — o garcom tocava de novo, e de novo.
+    // Manter a folha preserva a mesa ja escolhida e o contexto.
+    onError: (err) => {
+      haptic("error");
+      setTransferError(
+        err instanceof ApiError
+          ? err.message
+          : t("waiter.detail.errors.transfer"),
+      );
+    },
   });
 
+  /**
+   * Finalizar decide sobre a VERDADE DO SERVIDOR, nao sobre o cache.
+   *
+   * O caminho antigo lia o `bill` da tela. Se a resposta do `closeBill` se
+   * perdesse (rede caindo no meio) ou o `closeTableSession` falhasse em
+   * seguida, a mensagem era "Nao foi possivel finalizar a mesa" e a mesa
+   * continuava ocupada com a conta JA FECHADA — estado de onde o app do garcom
+   * nao saia, porque com a conta CLOSED nem receber nem pedir de novo e
+   * possivel, e cada nova tentativa reexecutava um passo ja concluido.
+   *
+   * Reler a conta e a sessao antes de agir mata o beco na origem: a etapa ja
+   * confirmada e simplesmente pulada. O catch/verifica cobre o resto — a
+   * resposta perdida de uma escrita que o servidor aplicou.
+   */
   const finishTable = useMutation({
     mutationFn: async () => {
       if (!session) throw new Error(t("waiter.detail.errors.noSession"));
       if (draftOrder) throw new Error(t("waiter.detail.hintDraft"));
-      let currentBill = bill;
+      if (demoMode) return;
 
-      if (currentBill && currentBill.totalCents > currentBill.paidCents) {
+      const currentSession = await api.tableSession(token ?? "", session.id);
+      if (currentSession.status === "CLOSED") return;
+
+      let currentBill = bill
+        ? await api.billBySession(token ?? "", session.id).catch(() => bill)
+        : null;
+
+      if (currentBill && billRemainingCents(currentBill) > 0) {
         throw new Error(t("waiter.detail.errors.openAmount"));
       }
 
@@ -339,14 +441,26 @@ export function WaiterTableDetail() {
         currentBill.status !== "CLOSED" &&
         currentBill.totalCents > 0
       ) {
-        await api.closeBill(token ?? "", currentBill.id, {
-          note: t("waiter.reasons.billClosed"),
-        });
+        currentBill = await commitOrVerify(
+          () =>
+            api.closeBill(token ?? "", currentBill!.id, {
+              note: t("waiter.reasons.billClosed"),
+            }),
+          () => api.bill(token ?? "", currentBill!.id),
+          (value) => value.status === "CLOSED",
+          currentBill,
+        );
       }
 
-      await api.closeTableSession(token ?? "", session.id, {
-        note: t("waiter.reasons.sessionClosed"),
-      });
+      await commitOrVerify(
+        () =>
+          api.closeTableSession(token ?? "", session.id, {
+            note: t("waiter.reasons.sessionClosed"),
+          }),
+        () => api.tableSession(token ?? "", session.id),
+        (value) => value.status === "CLOSED",
+        currentSession,
+      );
     },
     onSuccess: () => {
       haptic("success");
@@ -354,23 +468,72 @@ export function WaiterTableDetail() {
       navigate("/tables");
     },
     onError: mutationError(t("waiter.detail.errors.finish")),
+    // Falha deixando a tela mostrando uma conta que o servidor ja fechou e o
+    // que criava o retry impossivel. Reconciliar sempre, como a entrega faz.
+    onSettled: refresh,
   });
 
+  /**
+   * Entrega parcial e um RESULTADO, nao uma falha total.
+   *
+   * Mesa com 3 tickets prontos: os dois primeiros eram entregues, o terceiro
+   * falhava, e a tela dizia apenas "Nao foi possivel confirmar a entrega." O
+   * garcom acreditava que nada saiu, ia buscar de novo o que ja estava na mesa
+   * e o cliente recebia em duplicidade. Pior: o `throw` no meio do laco
+   * abandonava todos os tickets DEPOIS do que falhou, que continuavam READY e
+   * nao entregues — subentrega silenciosa na mesma linha de codigo.
+   *
+   * O laco continua SEQUENCIAL de proposito. `Promise.allSettled` paralelizaria
+   * requisicoes que travam as mesmas linhas de Order e Table (`FOR UPDATE` +
+   * recalculo de status por ticket), invertendo a ordem de lock: trocaria um
+   * defeito de mensagem por 500 de verdade.
+   */
   const deliverReady = useMutation({
     mutationFn: async () => {
       if (!session) throw new Error(t("waiter.detail.errors.noSession"));
-      if (demoMode) return;
-      const tickets = orders
+      if (demoMode) return { delivered: 0, total: 0, failed: 0 };
+      const tickets = activeOrders
         .flatMap((order) => order.kitchenTickets ?? [])
         .filter((ticket) => ticket.status === "READY");
       if (tickets.length === 0) {
         throw new Error(t("waiter.detail.errors.noReadyTicket"));
       }
+      let delivered = 0;
+      let firstError: unknown = null;
       for (const ticket of tickets) {
-        await api.deliverWaiterTicket(token ?? "", session.id, ticket.id);
+        try {
+          await api.deliverWaiterTicket(token ?? "", session.id, ticket.id);
+          delivered += 1;
+        } catch (err) {
+          firstError = firstError ?? err;
+        }
       }
+      if (delivered === 0) {
+        throw firstError ?? new Error(t("waiter.detail.errors.deliver"));
+      }
+      return {
+        delivered,
+        total: tickets.length,
+        failed: tickets.length - delivered,
+      };
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if (result && result.failed > 0) {
+        // Resultado parcial e item de acao, nao um aviso passivo: vai para o
+        // canal assertivo, com os numeros reais.
+        haptic("warning");
+        setNotice(null);
+        setError(
+          t("waiter.detail.deliverPartial", {
+            count: result.failed,
+            delivered: result.delivered,
+            total: result.total,
+            failed: result.failed,
+          }),
+        );
+        refresh();
+        return;
+      }
       haptic("success");
       setError(null);
       setNotice(
@@ -410,6 +573,10 @@ export function WaiterTableDetail() {
 
   const info = tableStatusInfo(table.status);
   const resolved = resolveWaiterTable(table, user?.permissions);
+  // Motivo do CTA apagado. `null` quando a acao E permitida, entao um botao em
+  // andamento (`isPending`) nunca ganha a frase de permissao — a precedencia
+  // sai de graca de a frase existir apenas para o caso realmente negado.
+  const primaryDenialReason = waiterActionDenialReason(resolved.primaryAction);
   const sessionWaiterName =
     session && "waiterName" in session ? session.waiterName : null;
   const canManageTable = Boolean(user?.permissions.includes("table.manage"));
@@ -423,6 +590,20 @@ export function WaiterTableDetail() {
   const canRegisterPayment = Boolean(
     user?.permissions.includes("bill.payment.register"),
   );
+  // Mesmo nome de WaiterOrder.tsx de proposito: as duas telas cancelam com a
+  // MESMA chave, e um grep unico tem de encontrar as duas. Sem esta guarda o
+  // botao vermelho "Cancelar" aparecia para qualquer cargo com `table.view` —
+  // Caixa de fabrica, Visualizador, cargo custom do dono — e o toque terminava
+  // em 403 depois da confirmacao, uma acao destrutiva prometida e negada.
+  const canCancelItem = Boolean(
+    user?.permissions.includes("order.item.cancel"),
+  );
+  // A regra de producao pendente e um TOGGLE da filial, nao uma lei. Desabilitar
+  // "Fechar conta" incondicionalmente roubaria uma acao legitima de quem
+  // desligou a regra; nao consultar a flag oferece um botao que o servidor
+  // recusa com 400. O default do hook e conservador (bloqueia) enquanto carrega.
+  const closeBillBlocked =
+    blockBillRequestWithPendingProduction && pendingProduction;
 
   const readOnlyAction = () => {
     haptic("warning");
@@ -665,20 +846,40 @@ export function WaiterTableDetail() {
         </section>
       )}
 
+      {/*
+        Duas mesas caem aqui, e a transicao NAO e a mesma.
+        A suja de verdade vai para AVAILABLE ("Mesa limpa"). A mesa presa em
+        OCCUPIED/ORDER_IN_PROGRESS/WAITING_PAYMENT sem sessao vai para DIRTY, e
+        so de la para AVAILABLE: `ORDER_IN_PROGRESS -> AVAILABLE` nao esta na
+        tabela de transicoes do servidor, entao um botao unico mandando
+        AVAILABLE trocaria a mesa morta por um 400 garantido.
+      */}
       {dedicatedClean && (
         <section className="wt-panel wt-state-action" data-state="dirty">
           <Sparkles size={26} />
-          <strong>{t("waiter.detail.dirtyTitle")}</strong>
-          <span>{t("waiter.detail.dirtyBody")}</span>
+          <strong>
+            {table.status === "DIRTY"
+              ? t("waiter.detail.dirtyTitle")
+              : t("waiter.detail.recoverTitle")}
+          </strong>
+          <span>
+            {table.status === "DIRTY"
+              ? t("waiter.detail.dirtyBody")
+              : t("waiter.detail.recoverBody")}
+          </span>
           <button
             type="button"
             className="wt-btn wt-btn-primary"
             disabled={updateStatus.isPending || !canManageTable}
             onClick={() =>
-              runStatus("AVAILABLE", t("waiter.reasons.tableCleaned"))
+              table.status === "DIRTY"
+                ? runStatus("AVAILABLE", t("waiter.reasons.tableCleaned"))
+                : runStatus("DIRTY", t("waiter.reasons.tableRecovered"))
             }
           >
-            {t("waiter.detail.cleanAction")}
+            {table.status === "DIRTY"
+              ? t("waiter.detail.cleanAction")
+              : t("waiter.detail.recoverAction")}
           </button>
         </section>
       )}
@@ -731,6 +932,11 @@ export function WaiterTableDetail() {
             {primaryLabel}
             <ChevronRight size={18} />
           </button>
+          {primaryDenialReason && (
+            <p className="wt-denial-reason" role="status">
+              {primaryDenialReason}
+            </p>
+          )}
         </section>
       )}
 
@@ -742,6 +948,7 @@ export function WaiterTableDetail() {
             paid={paid}
             remaining={remaining}
             ordersCount={activeOrders.length}
+            canViewBill={canViewBill}
           />
 
           <OrderItemsPanel orders={activeOrders} />
@@ -795,7 +1002,14 @@ export function WaiterTableDetail() {
                         ? t("waiter.detail.closing")
                         : t("waiter.detail.closeBill")
                     }
-                    disabled={requestBill.isPending || demoMode}
+                    hint={
+                      closeBillBlocked
+                        ? t("waiter.detail.closeBillBlocked")
+                        : undefined
+                    }
+                    disabled={
+                      requestBill.isPending || demoMode || closeBillBlocked
+                    }
                     onClick={() => requestBill.mutate()}
                   />
                 )}
@@ -844,10 +1058,13 @@ export function WaiterTableDetail() {
                   icon={<ArrowRightLeft size={19} />}
                   label={t("waiter.detail.transferTable")}
                   disabled={demoMode}
-                  onClick={() => setTransferOpen(true)}
+                  onClick={() => {
+                    setTransferError(null);
+                    setTransferOpen(true);
+                  }}
                 />
               )}
-              {draftOrder && (
+              {draftOrder && canCancelItem && (
                 <ActionButton
                   icon={<Trash2 size={19} />}
                   label={
@@ -880,7 +1097,7 @@ export function WaiterTableDetail() {
             </div>
           </details>
 
-          {pendingProduction && bill?.status === "OPEN" && (
+          {closeBillBlocked && bill?.status === "OPEN" && (
             <div className="wt-business-rule">
               <ChefHat size={16} />
               <p>
@@ -900,13 +1117,51 @@ export function WaiterTableDetail() {
           )}
           targetId={transferTargetId}
           busy={transferSession.isPending}
-          onTarget={setTransferTargetId}
-          onClose={() => setTransferOpen(false)}
+          error={transferError}
+          onTarget={(id) => {
+            // Trocar de destino invalida o erro anterior: "mesa destino ja
+            // possui sessao aberta" colado numa mesa nova e valida seria uma
+            // mentira sobre a escolha que o garcom acabou de fazer.
+            setTransferError(null);
+            setTransferTargetId(id);
+          }}
+          onClose={() => {
+            setTransferError(null);
+            setTransferOpen(false);
+          }}
           onConfirm={() => transferSession.mutate()}
         />
       )}
     </div>
   );
+}
+
+/**
+ * Escreve; se a resposta se perder, RELE antes de chamar de falha.
+ *
+ * Um `closeBill` que chega ao servidor e cuja resposta some no caminho e
+ * indistinguivel, do lado do cliente, de um que nunca chegou — e tratar os dois
+ * como falha e o que prendia a mesa: a etapa seguinte nunca rodava e o retry
+ * batia num recurso que ja estava no estado final. So propaga o erro quando a
+ * releitura confirma que a escrita NAO foi aplicada.
+ */
+async function commitOrVerify<T>(
+  commit: () => Promise<T>,
+  verify: () => Promise<T>,
+  isCommitted: (value: T) => boolean,
+  fallback: T,
+): Promise<T> {
+  try {
+    return await commit();
+  } catch (commitError) {
+    try {
+      const verified = await verify();
+      if (isCommitted(verified)) return verified;
+    } catch {
+      // A tentativa original continua sendo a verdade do erro.
+    }
+    throw commitError;
+  }
 }
 
 function SummaryRows({
@@ -915,6 +1170,7 @@ function SummaryRows({
   paid,
   remaining,
   ordersCount,
+  canViewBill,
 }: {
   session: {
     partySize: number | null;
@@ -924,8 +1180,16 @@ function SummaryRows({
   paid: number;
   remaining: number;
   ordersCount: number;
+  /**
+   * O servidor omite a conta de quem nao tem `bill.view`. Sem esta distincao,
+   * `bill?.totalCents ?? 0` imprimiria "R$ 0,00" numa mesa que deve dinheiro —
+   * o operador acreditaria numa falsidade, que e pior que o vazamento que o
+   * corte fechou. Ausencia de dado nao e zero.
+   */
+  canViewBill: boolean;
 }) {
   const { t } = useTranslation();
+  const hidden = t("waiter.detail.summaryHidden");
   return (
     <div className="wt-summary wt-summary-rich">
       <div>
@@ -942,15 +1206,15 @@ function SummaryRows({
       </div>
       <div>
         <span>{t("waiter.detail.summaryTotal")}</span>
-        <strong>{money(total)}</strong>
+        <strong>{canViewBill ? money(total) : hidden}</strong>
       </div>
       <div>
         <span>{t("waiter.detail.summaryPaid")}</span>
-        <strong>{money(paid)}</strong>
+        <strong>{canViewBill ? money(paid) : hidden}</strong>
       </div>
       <div>
         <span>{t("waiter.detail.summaryRemaining")}</span>
-        <strong>{money(remaining)}</strong>
+        <strong>{canViewBill ? money(remaining) : hidden}</strong>
       </div>
     </div>
   );
@@ -1366,6 +1630,7 @@ function formatTimelineTime(iso?: string | null): string {
 function ActionButton({
   icon,
   label,
+  hint,
   primary,
   danger,
   disabled,
@@ -1373,6 +1638,13 @@ function ActionButton({
 }: {
   icon: ReactNode;
   label: string;
+  /**
+   * Motivo VISIVEL de um bloqueio. Texto na tela, nao `title`: /waiter e uma
+   * PWA de toque, onde tooltip nunca dispara e o browser ainda suprime evento
+   * de mouse em elemento `disabled`. Um motivo que so existe no hover e um
+   * motivo que o garcom nunca le.
+   */
+  hint?: string;
   primary?: boolean;
   danger?: boolean;
   disabled?: boolean;
@@ -1393,6 +1665,7 @@ function ActionButton({
     >
       {icon}
       <span>{label}</span>
+      {hint ? <small className="wt-action-tile-hint">{hint}</small> : null}
     </button>
   );
 }
@@ -1401,6 +1674,7 @@ function TransferTableSheet({
   tables,
   targetId,
   busy,
+  error,
   onTarget,
   onClose,
   onConfirm,
@@ -1408,6 +1682,7 @@ function TransferTableSheet({
   tables: RestaurantTable[];
   targetId: string;
   busy: boolean;
+  error?: string | null;
   onTarget: (id: string) => void;
   onClose: () => void;
   onConfirm: () => void;
@@ -1484,7 +1759,18 @@ function TransferTableSheet({
           )}
         </div>
 
+        {/*
+          O erro mora DENTRO do rodape, e nao numa quarta trilha do grid: o
+          corpo e a area rolavel (`overflow-y: auto`, pinado em
+          waiter-transfer-dialog-contract) e uma mensagem la dentro pode nascer
+          fora da viewport da folha, que e como ela some de novo.
+        */}
         <footer>
+          {error && (
+            <p className="wt-sheet-error" role="alert">
+              {error}
+            </p>
+          )}
           <button type="button" onClick={onClose}>
             {t("waiter.detail.cancel")}
           </button>

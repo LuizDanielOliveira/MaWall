@@ -9,6 +9,8 @@ import type { TenantsService } from '../tenants/tenants.service';
 import { SelfSignupGuard } from './self-signup.guard';
 import {
   SELF_SIGNUP_ACTOR,
+  SIGNUP_PROVISION_ATTEMPTS,
+  SIGNUP_RETRY_EXHAUSTED,
   SelfSignupService,
   type SelfSignupInput,
 } from './self-signup.service';
@@ -296,22 +298,134 @@ describe('SelfSignupService — funil publico', () => {
     });
   });
 
-  it('conflito transitorio de corrida mantem a linha RECEIVED para o retry retomar', async () => {
+  /**
+   * O CENARIO DA CORRIDA DE SLUG — dois restaurantes com o mesmo nome
+   * cadastrando quase ao mesmo tempo.
+   *
+   * Ate a onda anterior o conflito transitorio virava recibo de sucesso e a
+   * linha ficava RECEIVED para SEMPRE: nada reprocessava (o resume so acontece
+   * se o proprio cliente repostar com a mesma chave, o que uma pessoa real
+   * nunca faz), nao havia job de reconciliacao, e o journal nao registrava nem
+   * que a tentativa existiu. O candidato esperava um e-mail que nunca saia.
+   */
+  it('corrida de slug: a segunda tentativa resolve, e o journal registra a primeira', async () => {
     const provisionMock = jest
       .fn()
-      .mockRejectedValue(
-        new ConflictException(
-          'Provisionamento concorrente detectado; tente novamente.',
-        ),
-      );
+      .mockRejectedValueOnce(
+        new ConflictException({
+          code: 'PROVISION_CONCURRENT_RETRY',
+          message: 'Provisionamento concorrente detectado; tente novamente.',
+        }),
+      )
+      .mockResolvedValueOnce({
+        id: 'tenant-1',
+        name: 'Cantina da Prova',
+        slug: 'cantina-da-prova-9f2a',
+        ownerEmail: 'dona@exemplo.invalid',
+        onboardingRunId: 'self-signup-run',
+        replayed: false,
+        activation: {
+          expiresAt: new Date('2026-08-08T12:00:00.000Z'),
+          actionUrl: 'http://localhost:5173/conta/ativar?token=segredo',
+        },
+      });
+    const { service, prisma } = buildService({ provision: provisionMock });
+    prisma.signupAttempt.create.mockResolvedValue(createdRow());
+    prisma.signupAttempt.findUnique.mockResolvedValue({ journal: [] });
+
+    const outcome = await service.signup(baseInput(), '203.0.113.9');
+
+    expect(outcome.status).toBe('RECEIVED');
+    expect(provisionMock).toHaveBeenCalledTimes(2);
+    const updates = prisma.signupAttempt.update.mock.calls as Array<
+      [{ data: Record<string, unknown> }]
+    >;
+    // Duas escritas: o journal da retentativa e o desfecho PROVISIONED.
+    const journalDaRetentativa = updates[0][0].data.journal as Array<{
+      step: string;
+      details?: { attempt?: number };
+    }>;
+    expect(journalDaRetentativa.at(-1)).toMatchObject({
+      step: 'provision.retry',
+      details: { attempt: 1 },
+    });
+    expect(updates.at(-1)?.[0].data).toMatchObject({
+      status: SignupAttemptStatus.PROVISIONED,
+    });
+  });
+
+  it('conflito transitorio que nao resolve vira desfecho TERMINAL, nunca linha muda', async () => {
+    const provisionMock = jest.fn().mockRejectedValue(
+      new ConflictException({
+        code: 'PROVISION_CONCURRENT_RETRY',
+        message: 'Provisionamento concorrente detectado; tente novamente.',
+      }),
+    );
+    const { service, prisma } = buildService({ provision: provisionMock });
+    prisma.signupAttempt.create.mockResolvedValue(createdRow());
+    prisma.signupAttempt.findUnique.mockResolvedValue({ journal: [] });
+
+    const outcome = await service.signup(baseInput(), '203.0.113.9');
+
+    // O recibo publico continua identico (contrato antienumeracao intacto)...
+    expect(outcome.status).toBe('RECEIVED');
+    // ...mas a linha NAO fica presa em RECEIVED sem ninguem para reprocessa-la.
+    expect(provisionMock).toHaveBeenCalledTimes(SIGNUP_PROVISION_ATTEMPTS);
+    const updates = prisma.signupAttempt.update.mock.calls as Array<
+      [{ data: Record<string, unknown> }]
+    >;
+    expect(updates.at(-1)?.[0].data).toMatchObject({
+      status: SignupAttemptStatus.REJECTED,
+      rejectionReason: SIGNUP_RETRY_EXHAUSTED,
+      // O CHECK `SignupAttempt_status_shape_check` exige provisionedAt NULL
+      // para REJECTED: o desfecho terminal cabe no schema atual, sem migracao.
+      provisionedAt: null,
+    });
+  });
+
+  /**
+   * O DEFAULT DA CLASSIFICACAO PRECISA SER FAIL-CLOSED.
+   *
+   * O codigo antigo tratava como transitorio TODO 409 que nao fosse um dos dois
+   * codigos conhecidos — inclusive um 409 novo que ninguem previu. O resultado
+   * era o pior desfecho possivel: recibo de sucesso e linha presa em RECEIVED.
+   */
+  it('409 desconhecido nao vira "vou tentar depois": e terminal e o motivo fica no journal', async () => {
+    const provisionMock = jest
+      .fn()
+      .mockRejectedValue(new ConflictException('conflito que ninguem previu'));
     const { service, prisma } = buildService({ provision: provisionMock });
     prisma.signupAttempt.create.mockResolvedValue(createdRow());
 
     const outcome = await service.signup(baseInput(), '203.0.113.9');
 
     expect(outcome.status).toBe('RECEIVED');
-    // Nem PROVISIONED nem REJECTED: o proximo retry com a mesma chave retoma.
-    expect(prisma.signupAttempt.update).not.toHaveBeenCalled();
+    expect(provisionMock).toHaveBeenCalledTimes(1);
+    const updates = prisma.signupAttempt.update.mock.calls as Array<
+      [{ data: Record<string, unknown> }]
+    >;
+    expect(updates.at(-1)?.[0].data).toMatchObject({
+      status: SignupAttemptStatus.REJECTED,
+      rejectionReason: 'PROVISION_CONFLICT_UNCLASSIFIED',
+    });
+  });
+
+  /**
+   * Journal falho e best-effort; o erro ORIGINAL e a verdade. Se a escrita do
+   * journal substituisse a causa, o diagnostico apontaria para o lugar errado.
+   */
+  it('falha crua propaga a causa REAL, mesmo quando o journal tambem estoura', async () => {
+    const causaReal = new Error('connection terminated unexpectedly');
+    const provisionMock = jest.fn().mockRejectedValue(causaReal);
+    const { service, prisma } = buildService({ provision: provisionMock });
+    prisma.signupAttempt.create.mockResolvedValue(createdRow());
+    prisma.signupAttempt.findUnique.mockRejectedValue(
+      new Error('o banco tambem esta fora'),
+    );
+
+    await expect(service.signup(baseInput(), '203.0.113.9')).rejects.toBe(
+      causaReal,
+    );
   });
 });
 

@@ -1580,16 +1580,83 @@ export type CommercialEntitlement = {
   periodEnd?: string | null;
 };
 
+export type CommercialSubscriptionStatus =
+  | "TRIAL"
+  | "ACTIVE"
+  | "PAST_DUE"
+  | "SUSPENDED"
+  | "CANCELLED";
+
+/**
+ * Espelho de `SubscriptionAccessState` do servidor
+ * (services/api/src/commercial/subscription-access.ts). Descreve o PORTAO: se
+ * ha acesso agora e, quando nao ha, por que. Nunca e fonte de permissao no
+ * cliente — so de texto.
+ */
+export type CommercialSubscriptionAccessState =
+  | "ACTIVE"
+  | "TRIAL"
+  | "GRACE"
+  | "NOT_STARTED"
+  | "PERIOD_EXPIRED"
+  | "TRIAL_EXPIRED"
+  | "GRACE_EXPIRED"
+  | "SUSPENDED"
+  | "CANCELLED"
+  | "NONE";
+
+export type CommercialSubscriptionBlocker =
+  | "status"
+  | "startsAt"
+  | "currentPeriodStart"
+  | "currentPeriodEnd"
+  | "trialEndsAt"
+  | "graceEndsAt";
+
+export type CommercialSubscriptionAccess = {
+  effective: boolean;
+  state: CommercialSubscriptionAccessState;
+  blockedBy: CommercialSubscriptionBlocker | null;
+  blockedAt: string | null;
+  /** false = terminal (CANCELLED): reabrir cria assinatura nova. */
+  repairable: boolean;
+};
+
+export type CommercialSubscriptionLine = {
+  id: string;
+  status: CommercialSubscriptionStatus;
+  planCode: string;
+  periodStart: string;
+  periodEnd: string;
+  trialEndsAt: string | null;
+  graceEndsAt: string | null;
+  /** Desligamento agendado para o fim do periodo. */
+  cancelAtPeriodEnd?: boolean;
+};
+
 export type CommercialSubscription = {
-  subscription: {
-    id: string;
-    status: "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED";
-    planCode: string;
-    periodStart: string;
-    periodEnd: string;
-    trialEndsAt: string | null;
-    graceEndsAt: string | null;
-  } | null;
+  /**
+   * Assinatura EFETIVA — null quando o portao esta fechado. Continua sendo a
+   * unica leitura de autoridade: `subscription !== null` e "tem acesso agora".
+   */
+  subscription: CommercialSubscriptionLine | null;
+  /**
+   * Assinatura que EXISTE no banco, inclusive suspensa, vencida ou cancelada.
+   * Exclusivamente para exibir e administrar. Opcional porque o web pode subir
+   * antes da API numa janela de deploy — sem o campo a tela cai no contrato
+   * antigo em vez de quebrar.
+   */
+  current?:
+    | (CommercialSubscriptionLine & {
+        cancelledAt: string | null;
+        access: CommercialSubscriptionAccess;
+      })
+    | null;
+  /** Estado do acesso da CONTA (nao de uma linha). Ver `current`. */
+  access?: CommercialSubscriptionAccess & {
+    hasSubscription: boolean;
+    now: string;
+  };
   entitlements: CommercialEntitlement[];
   overrides: Array<{
     id: string;
@@ -1601,6 +1668,24 @@ export type CommercialSubscription = {
     expiresAt: string | null;
     createdAt: string;
   }>;
+};
+
+/**
+ * Desfecho DECLARADO da reativacao. `reactivated: false` nao e erro nem
+ * sucesso mudo: e "o portao ja estava aberto e nada foi escrito". `created`
+ * distingue reabrir a mesma assinatura de abrir uma nova a partir de uma
+ * cancelada (terminal). `access.effective` e a prova de que o acesso voltou.
+ */
+export type CommercialSubscriptionReactivation = {
+  subscription: {
+    id: string;
+    status: CommercialSubscriptionStatus;
+    currentPeriodStart: string;
+    currentPeriodEnd: string;
+  };
+  reactivated: boolean;
+  created: boolean;
+  access: CommercialSubscriptionAccess;
 };
 
 export type CommercialPlan = {
@@ -5361,6 +5446,26 @@ export const api = {
     );
   },
 
+  /**
+   * Reativacao — a unica operacao que DEVOLVE ACESSO. O PATCH de status grava
+   * o rotulo e nao mexe no periodo vencido: e por isso que "reativar" pelo
+   * editor de status dizia Ativo com o cliente ainda trancado.
+   *
+   * Passa por step-up (o apiFetch resolve o desafio e repete a chamada) e e
+   * idempotente: com o portao ja aberto o servidor nao escreve nada e responde
+   * `reactivated: false`.
+   */
+  platformReactivateTenantSubscription(
+    token: string,
+    tenantId: string,
+    body: { currentPeriodEnd?: string; reason?: string } = {},
+  ) {
+    return apiFetch<CommercialSubscriptionReactivation>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/subscription/reactivate`,
+      { method: "POST", token, body },
+    );
+  },
+
   platformGrantTenantOverride(
     token: string,
     tenantId: string,
@@ -5441,6 +5546,16 @@ export const api = {
     }>("/auth/impersonate", { method: "POST", token, body });
   },
 
+  /**
+   * `onboardingRunId` e obrigatorio no cliente de proposito: sem ele o servidor
+   * sorteia uma chave por tentativa e o replay idempotente vira codigo morto —
+   * um POST interrompido deixa conta orfa que o operador acredita nao existir.
+   * Ver `provision-run-key.ts`.
+   *
+   * `activation` e nulo quando nao ha convite a emitir (replay de conta cujo
+   * dono ja definiu a senha): recibo sem link e um desfecho legitimo, nao um
+   * campo que sempre chega.
+   */
   provisionTenant(
     token: string,
     body: {
@@ -5448,6 +5563,7 @@ export const api = {
       ownerName: string;
       ownerEmail: string;
       branchName?: string;
+      onboardingRunId: string;
     },
   ) {
     return apiFetch<{
@@ -5455,11 +5571,28 @@ export const api = {
       name: string;
       slug: string;
       ownerEmail: string;
+      onboardingRunId: string;
+      replayed: boolean;
       activation: {
         expiresAt: string;
         actionUrl: string;
-      };
+      } | null;
     }>("/platform/tenants", { method: "POST", token, body });
+  },
+
+  /** Journal do run: em que etapa um provisionamento sem resposta parou. */
+  platformProvisionRun(token: string, onboardingRunId: string) {
+    return apiFetch<{
+      onboardingRunId: string;
+      status: "COMPLETED" | "ROLLED_BACK" | string;
+      tenantId: string;
+      tenantName: string;
+      tenantSlug: string;
+      ownerEmail: string;
+      completedAt: string | null;
+    }>(`/platform/provision-runs/${encodeURIComponent(onboardingRunId)}`, {
+      token,
+    });
   },
 
   tenantsCurrent(token: string) {

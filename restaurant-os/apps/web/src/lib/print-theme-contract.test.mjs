@@ -155,7 +155,7 @@ for (const caminho of IMPRIMEM) {
  * literal numa tela nova precisa saber que está criando dívida de impressão,
  * mesmo que a tela ainda não seja impressa.
  */
-const TETO_DE_VAZAMENTO = 42;
+const TETO_DE_VAZAMENTO = 41;
 
 test("a dívida de impressão do resto do sistema não cresce", () => {
   const arquivos = [
@@ -169,7 +169,11 @@ test("a dívida de impressão do resto do sistema não cresce", () => {
     "features/platform/platform-v2.css",
     "kds/kds.css",
     "login.css",
-    "waiter/waiter.css",
+    // REAPONTADO em 2026-08: `waiter/waiter.css` era folha morta e a divida que
+    // ela contribuia (1) era divida de um arquivo que nunca chega ao papel. A
+    // folha viva do garcom e `waiter-v3.css`, e ela esta em zero — por isso o
+    // teto desceu de 42 para 41 no mesmo commit.
+    "waiter/waiter-v3.css",
   ];
   const total = arquivos.reduce((soma, f) => soma + vazamentosLiterais(ler(f)), 0);
 

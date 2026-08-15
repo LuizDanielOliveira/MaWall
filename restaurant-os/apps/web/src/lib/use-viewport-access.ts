@@ -6,15 +6,16 @@ import {
   resolveViewportAccess,
   type ViewportAccess,
 } from "./viewport-gate";
+import { canOperateFloorApp } from "./waiter-app-access";
 
 /**
- * Permissao minima para o modo garcom ser util. Sem ela, oferecer /waiter na
- * tela de contencao seria mandar o operador para uma tela vazia.
+ * Oferecer /waiter na tela de contencao so faz sentido para quem o app de
+ * salao vai realmente deixar entrar. A decisao e a MESMA de `WaiterApp`, e por
+ * isso vem do mesmo modulo: se esta oferta e a montagem do app discordassem, o
+ * operador cairia num laco (botao -> tela de negacao -> Voltar -> botao).
  */
-const WAITER_BASE_PERMISSION = "table.view";
-
 export function hasWaiterAccess(user: AuthUser | null): boolean {
-  return Boolean(user?.permissions?.includes(WAITER_BASE_PERMISSION));
+  return canOperateFloorApp(user);
 }
 
 /**

@@ -15,10 +15,11 @@ import { EFFECTIVE_FEATURE_FLAG_KEYS } from "../../lib/effective-feature-flags.j
  * nenhum para abri-lo. Capacidade sem interruptor e capacidade que nao existe.
  *
  * O QUE MUDOU DEPOIS (mesmo dia). O padrao deixou de ser `false` cravado e
- * passou a seguir a configuracao do servidor — ver `defaultFeatureFlags` na
- * API. Com `AI_PROVIDER` apontando para a OpenAI, a IA ja nasce ligada, e a
- * Central de Ajuda tambem. Este painel continua sendo o lugar de DESLIGAR, e
- * essa decisao explicita vence o padrao — por isso ele nao ficou obsoleto.
+ * passou a seguir a configuracao do servidor — ver `defaultFeatureFlags` em
+ * `feature-flags.constants.ts`, que e a autoridade sobre o que nasce ligado
+ * numa conta nova (nao presuma "IA e Ajuda ligadas": leia a constante). Este
+ * painel continua sendo o lugar de DESLIGAR, e essa decisao explicita vence o
+ * padrao — por isso ele nao ficou obsoleto.
  *
  * CADA FLAG TEM TEXTO PROPRIO, e nao um rotulo generico com a chave crua. Quem
  * liga isto e o dono do restaurante, nao quem escreveu o codigo: ele precisa
@@ -115,10 +116,21 @@ export function FeatureFlagsPanel({ token, canManage, onNotify }: Props) {
    * estava LIGADO seria "ligado" de novo (ou, na direcao oposta, o dono
    * clicaria achando que desliga algo que a tela nunca leu).
    *
+   * NAO BASTA `isError`. A rota vai sem schema (`api.ts`) e o `fetchJson`
+   * devolve o payload cru quando nao ha schema, entao um 200 com JSON valido
+   * mas de forma errada (`{}`, `{"flags": null}` — gateway, API antiga,
+   * resposta parcial) chega como `status === "success"` e reproduzia
+   * exatamente a mesma mentira. O guard e "leitura bem-sucedida E bem-formada",
+   * nao "e erro".
+   *
    * Sem leitura confirmada nao ha interruptor: so o erro, o motivo e o botao
    * de tentar de novo.
    */
-  if (flagsQuery.isError || !flagsQuery.data) {
+  const flagsMap = (flagsQuery.data as { flags?: unknown } | undefined)?.flags;
+  const leituraConfirmada =
+    flagsQuery.isSuccess && typeof flagsMap === "object" && flagsMap !== null;
+
+  if (flagsQuery.isError || !leituraConfirmada) {
     const detail =
       flagsQuery.error instanceof Error && flagsQuery.error.message
         ? flagsQuery.error.message
@@ -147,8 +159,9 @@ export function FeatureFlagsPanel({ token, canManage, onNotify }: Props) {
   // compartilhado e pode crescer no servidor antes de a tipagem do cliente
   // acompanhar. Chave desconhecida cai em `undefined`, que o `=== true` abaixo
   // trata como desligada — o lado seguro de errar DENTRO de uma resposta que o
-  // servidor de fato entregou (o ramo acima ja barrou o caso sem resposta).
-  const flags: Record<string, boolean | undefined> = flagsQuery.data.flags ?? {};
+  // servidor de fato entregou (o ramo acima ja barrou o caso sem resposta e o
+  // caso com resposta malformada).
+  const flags = flagsMap as Record<string, boolean | undefined>;
 
   return (
     <section className="adm-flags">

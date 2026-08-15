@@ -108,6 +108,7 @@ const enUSPlatform: PlatformResource = {
         title: "Tenant plan and usage",
         adminActionsAria: "Commercial administration",
         assign: "Assign plan",
+        reactivate: "Reactivate access",
         changeStatus: "Change status",
         newOverride: "New override",
         mfaNote: "Changes require step-up MFA and are audited on the backend.",
@@ -144,9 +145,32 @@ const enUSPlatform: PlatformResource = {
         reasonLabel: "Auditable reason",
         granting: "Granting…",
         confirmOverrideCta: "Confirm override",
+        reactivateNote:
+          "Reactivating returns real access: it writes an active status AND a period covering now. No account data is touched, and nothing is recreated while the subscription still exists.",
+        reactivateUntilLabel: "Access granted until",
+        reactivateReasonLabel: "Auditable reason (optional)",
+        reactivating: "Reactivating…",
+        confirmReactivateCta: "Confirm reactivation",
+        confirmReactivate:
+          "Return access to tenant {{tenant}} (plan {{plan}}) until {{until}}?",
+        confirmReactivateNew:
+          "The subscription for {{tenant}} is cancelled. Reactivating opens a NEW subscription on plan {{plan}}, with access until {{until}}; the previous one is kept as history. Confirm?",
+        reactivateDone: "Access returned.",
+        reactivateDoneBody: "The tenant has access again until {{until}}.",
+        reactivateCreatedBody:
+          "A new subscription was opened on the same plan, with access until {{until}}. The previous one was kept as history.",
+        reactivateNoop: "Nothing was changed.",
+        reactivateNoopBody:
+          "Access was already granted until {{until}}; no write was made.",
+        reactivateStillBlocked: "Reactivation did not return access.",
+        reactivateStillBlockedBody:
+          "The server answered, but the account still has no access. Do not tell the customer yet: refresh the panel and check the subscription state.",
+        dismissOutcome: "Dismiss the reactivation result",
         effectivePlan: "Effective plan",
+        contractedPlan: "Contracted plan (no access)",
         noSubscriptionTitle: "No effective subscription",
-        noSubscriptionBody: "No limit was estimated by the interface.",
+        noSubscriptionBody:
+          "This account has no subscription on record — not suspended, not cancelled. Use “Assign plan” to open the first one.",
         noCapabilities: "No capability linked to the plan.",
         overridesTitle: "Active overrides",
         enabledInherited: "enabled inherited",
@@ -183,6 +207,11 @@ const enUSPlatform: PlatformResource = {
         metricOpenIssues: "Open issues",
         emptyTitle: "No connection configured",
         emptyBody: "The endpoint returned zero branches with integrations.",
+        // Turned off by a release decision is not a load failure: the guard
+        // answers 404 on purpose, and "Retry" would never work.
+        unavailable: "Integrations are off in this release",
+        unavailableBody:
+          "The INTEGRATION_WRITES_ENABLED capability is disabled in this version. Nothing failed: there is no integration data to read until it is released.",
         branch: "Branch {{id}}",
         connections_one: "{{count}} connection",
         connections_other: "{{count}} connections",
@@ -218,8 +247,15 @@ const enUSPlatform: PlatformResource = {
         updateEmail: "Failed to change the e-mail.",
         impersonate: "Failed to impersonate.",
         tenantLoad: "The customer could not be loaded.",
+        // A failed read gets its OWN wording: reusing the empty state made the
+        // platform deny the existence of paying customers.
+        tenantsLoad: "The customer portfolio could not be read.",
+        overviewLoad: "The platform indicators could not be read.",
         supportAuthorization: "Ticket, reason and consent are required.",
       },
+      copied: "Copied",
+      copyFailed:
+        "The browser blocked the copy. Select the link above and copy it manually — it will not be shown again.",
       passwordReset:
         "Recovery link issued. Share it only with the account owner.",
       emailUpdated: "E-mail updated.",
@@ -281,8 +317,24 @@ const enUSPlatform: PlatformResource = {
         emailLabel: "Access e-mail",
         emailPlaceholder: "owner@account.com",
         created: "Account created: {{name}}",
+        // Replay of the same run: the account already existed and was
+        // recovered, not created again. Saying "created" would make the
+        // operator believe there are two accounts.
+        recovered: "Account recovered: {{name}}",
         inviteReady: "Single-use invitation valid until {{date}}.",
+        noInviteNeeded:
+          "This account's owner has already set a password — there is no new invitation to issue. Use the recovery link in the customer panel if they need access.",
         copyInvite: "Copy invitation",
+        // A failed POST does not prove nothing was created: the server commits
+        // even after the client gives up. Re-reading the run is the honest move.
+        runPending:
+          "This attempt may have completed on the server after the error (run {{id}}).",
+        runCheck: "Check what was created",
+        runChecking: "Checking…",
+        runFound:
+          "Account {{name}} ({{email}}) EXISTS: the attempt completed on the server. Provision again with the same data to reissue the invitation, or roll the run back.",
+        runMissing:
+          "Nothing was created by this attempt. It is safe to provision again.",
         provisioning: "Provisioning…",
         cta: "Provision customer",
         note: "The owner sets their own password through a single-use invitation. Audited action.",

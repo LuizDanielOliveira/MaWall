@@ -32,6 +32,24 @@
   --wt-radius-sm: var(--ros-radius-sm, 10px);
   --wt-radius: var(--ros-radius-md, 14px);
   --wt-radius-lg: var(--ros-radius-lg, 20px);
+
+  /* Geometria das barras fixas do garcom, numa fonte so. Antes cada numero
+     vivia solto: a barra subia com `bottom: 4.45rem` e a `.wt-main` reservava
+     5.25rem, entao o ULTIMO elemento em fluxo de cada tela nascia debaixo da
+     barra. No checkout esse ultimo elemento e o `.wt-toast-error` do pagamento
+     recusado — o garcom rolava ate o fim, nao lia o motivo e cobrava de novo.
+     `--wt-fixed-bar-clearance` e o que FALTA depois do que a `.wt-main` ja
+     reserva; por isso subtrai `--wt-main-reserve` em vez de somar duas vezes.
+     `env(safe-area-inset-bottom)` fica de fora de proposito: ele ja entra no
+     `bottom` da barra E no padding da main, e os dois se cancelam. */
+  --wt-main-reserve: 5.25rem;
+  --wt-fixed-bar-offset: 4.45rem;
+  --wt-fixed-bar-height: 4.25rem;
+  --wt-fixed-bar-slack: 2rem;
+  --wt-fixed-bar-clearance: calc(
+    var(--wt-fixed-bar-offset) + var(--wt-fixed-bar-height) +
+      var(--wt-fixed-bar-slack) - var(--wt-main-reserve)
+  );
   min-height: 100dvh;
   color: var(--wt-text);
   background: var(--wt-canvas);
@@ -137,7 +155,7 @@
 .wt-brand span {
   margin-top: 0.15rem;
   color: var(--wt-muted);
-  font-size: 0.67rem;
+  font-size: 0.6875rem;
   font-weight: 650;
 }
 
@@ -313,19 +331,33 @@
   font-weight: 750;
 }
 
+/*
+ * A faixa de conexao fica EM FLUXO, nunca `position: fixed`.
+ *
+ * Fixa em `top: 4.1rem` com `z-index: 45` ela pousava exatamente sobre o
+ * `.wt-backbar` — o botao Voltar e o H1 com o codigo da mesa — de
+ * /waiter/tables/<id>/order e /checkout. Offline a faixa nao some sozinha,
+ * entao o garcom ficava preso na tela: o dedo tocava a faixa, nao o botao.
+ * Duas faixas simultaneas (conexao + confirmacao de sync) ainda se
+ * sobrepunham uma na outra.
+ *
+ * Em fluxo o `<main>` sempre comeca DEPOIS da faixa, seja ela de uma ou duas
+ * linhas, com ou sem botao Repetir — nao ha numero magico de padding para
+ * envelhecer — e as faixas empilham em vez de colidir. O aviso persistente
+ * que a rolagem poderia levar embora ja mora no header sticky
+ * (`.wt-connection-control.wt-offline-badge`, mesmo estado e mesmo retry).
+ * O DOM ja esta no lugar certo: WaiterShell renderiza estas faixas entre o
+ * header e o `<main>`. Mesmo padrao da `.wt-demo-banner` logo acima.
+ */
 .wt-connection-notice,
 .wt-sync-confirmation {
-  position: fixed;
-  z-index: 45;
-  top: 4.1rem;
-  left: 50%;
   display: flex;
-  width: min(calc(100% - 1.5rem), 45rem);
+  width: min(calc(100% - 1.5rem), 46.5rem);
   min-height: 2.75rem;
+  margin: 0.5rem auto 0;
   padding: 0.55rem 0.7rem;
   align-items: center;
   gap: 0.55rem;
-  transform: translateX(-50%);
   border: 1px solid var(--wt-border);
   border-radius: var(--wt-radius-sm);
   color: var(--wt-muted);
@@ -361,7 +393,10 @@
 
 .wt-main {
   min-height: calc(100dvh - 3.75rem);
-  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(
+    var(--wt-main-reserve) + env(safe-area-inset-bottom) +
+      var(--wt-keyboard-inset, 0px)
+  );
 }
 
 .wt-page {
@@ -425,7 +460,7 @@
 .wt-bottomnav {
   position: fixed;
   z-index: 50;
-  bottom: 0;
+  bottom: var(--wt-keyboard-inset, 0px);
   left: 50%;
   display: grid;
   width: min(100%, 48rem);
@@ -471,7 +506,7 @@
   border-radius: 999px;
   color: var(--wt-on-accent);
   background: var(--wt-danger);
-  font-size: 0.62rem;
+  font-size: 0.6875rem;
 }
 
 .wt-btn {
@@ -522,7 +557,7 @@
 
 .wt-kicker {
   color: var(--wt-accent);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   font-weight: 800;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -607,7 +642,7 @@
 .wt-now-meta,
 .wt-priority-meta {
   color: var(--wt-danger);
-  font-size: 0.66rem;
+  font-size: 0.6875rem;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -688,7 +723,7 @@ section.wt-now-action {
 
 .wt-now-queue small {
   color: var(--wt-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
 }
 
 .wt-priority-mark {
@@ -822,6 +857,9 @@ section.wt-now-action {
  * alvo de ~18px, abaixo do minimo de 24px do WCAG para ponteiro grosso. Esticar
  * no eixo cruzado faz o campo inteiro receber o toque, sem mudar o desenho.
  */
+/* 1rem = 16px e o PISO ANTIZOOM, nao gosto: abaixo de 16px o Safari do iOS
+   amplia a pagina inteira no foco, com o teclado ja aberto, e o garcom perde
+   a posicao da lista. Vale para todo campo de digitacao deste arquivo. */
 .wt-search input {
   min-width: 0;
   flex: 1;
@@ -829,13 +867,15 @@ section.wt-now-action {
   border: 0;
   outline: 0;
   background: transparent;
-  font-size: 0.85rem;
+  font-size: 1rem;
 }
 
+/* `min-*` e nao `width`/`height`: com medida fixa o piso de 44px cortaria o
+   icone se a fonte do sistema crescer. */
 .wt-search button {
   display: grid;
-  width: 2.5rem;
-  height: 2.5rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   padding: 0;
   place-items: center;
   border: 0;
@@ -887,7 +927,7 @@ section.wt-now-action {
   border-radius: 999px;
   color: inherit;
   background: color-mix(in srgb, currentColor 12%, transparent);
-  font-size: 0.62rem;
+  font-size: 0.6875rem;
 }
 
 .wt-chip-clear {
@@ -973,7 +1013,10 @@ section.wt-now-action {
   border-radius: 999px;
   color: var(--wt-state);
   background: color-mix(in srgb, var(--wt-state) 11%, transparent);
-  font-size: 0.62rem;
+  /* Acima do piso de 11px: e o selo que separa "Aguardando pagamento" de
+     "Aguardando servico" — dois rotulos parecidos que decidem para onde o
+     garcom vai andar, lidos a 40cm, em movimento, no salao a meia-luz. */
+  font-size: 0.75rem;
   font-weight: 780;
   white-space: nowrap;
 }
@@ -1013,7 +1056,7 @@ section.wt-now-action {
   align-items: center;
   gap: 0.3rem;
   color: var(--wt-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
 }
 
 .wt-table-row-evidence {
@@ -1030,7 +1073,9 @@ section.wt-now-action {
   border-left: 1px solid var(--wt-border);
   color: var(--wt-state);
   background: color-mix(in srgb, var(--wt-state) 7%, transparent);
-  font-size: 0.7rem;
+  /* Acima do piso de 11px pelo mesmo motivo do `.wt-badge`: e o CTA da linha,
+     o texto que diz o que fazer com aquela mesa. */
+  font-size: 0.75rem;
   font-weight: 800;
   line-height: 1.15;
 }
@@ -1149,12 +1194,15 @@ section.wt-now-action {
 .wt-priority-evidence {
   margin-top: 0.25rem;
   color: var(--wt-info);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
 }
 
+/* 2,75rem = 44px e o piso de toque do garcom, que opera em movimento e com o
+   polegar. "Ver evidencia" media 30,4px: o dedo caia no texto da linha, que
+   nao e clicavel, e ele nao entendia por que a mesa subiu na fila. */
 .wt-priority-evidence summary {
   display: flex;
-  min-height: 1.9rem;
+  min-height: 2.75rem;
   align-items: center;
   gap: 0.3rem;
   cursor: pointer;
@@ -1183,8 +1231,10 @@ section.wt-now-action {
   gap: 0.5rem;
 }
 
+/* E a UNICA saida quando o filtro esvaziou a fila: errar o toque aqui e
+   beco sem saida de UI, nao so incomodo. Piso de 44px. */
 .wt-filter-empty button {
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   border: 0;
   color: var(--wt-accent);
   background: transparent;
@@ -1228,7 +1278,7 @@ section.wt-now-action {
 
 .wt-table-context > div > span {
   color: var(--wt-muted);
-  font-size: 0.65rem;
+  font-size: 0.6875rem;
 }
 
 .wt-table-context > div > strong {
@@ -1238,7 +1288,7 @@ section.wt-now-action {
 .wt-table-context > small {
   max-width: 45%;
   color: var(--wt-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   text-align: right;
 }
 
@@ -1274,7 +1324,7 @@ section.wt-now-action[data-state="production"] {
   align-items: center;
   gap: 0.35rem;
   color: var(--wt-state);
-  font-size: 0.67rem;
+  font-size: 0.6875rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1295,7 +1345,7 @@ section.wt-now-action[data-state="production"] {
   border-radius: 999px;
   color: var(--wt-info);
   background: color-mix(in srgb, var(--wt-info) 9%, transparent);
-  font-size: 0.62rem;
+  font-size: 0.6875rem;
   font-weight: 720;
 }
 
@@ -1339,7 +1389,7 @@ section.wt-now-action[data-state="production"] {
 
 .wt-summary span {
   color: var(--wt-muted);
-  font-size: 0.62rem;
+  font-size: 0.6875rem;
 }
 
 .wt-summary strong {
@@ -1358,7 +1408,7 @@ section.wt-now-action[data-state="production"] {
 
 .wt-section-title span {
   color: var(--wt-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
 }
 
 .wt-items-empty {
@@ -1390,7 +1440,7 @@ section.wt-now-action[data-state="production"] {
   justify-content: space-between;
   gap: 0.5rem;
   color: var(--wt-muted);
-  font-size: 0.66rem;
+  font-size: 0.6875rem;
 }
 
 .wt-order-item,
@@ -1428,7 +1478,7 @@ section.wt-now-action[data-state="production"] {
 .wt-payment-row span,
 .wt-cart-item span {
   color: var(--wt-muted);
-  font-size: 0.66rem;
+  font-size: 0.6875rem;
 }
 
 .wt-order-item-price {
@@ -1495,11 +1545,11 @@ section.wt-now-action[data-state="production"] {
 }
 
 .wt-timeline-row strong {
-  font-size: 0.6rem;
+  font-size: 0.6875rem;
 }
 
 .wt-timeline-row > div > span {
-  font-size: 0.56rem;
+  font-size: 0.6875rem;
   white-space: nowrap;
 }
 
@@ -1554,7 +1604,8 @@ section.wt-now-action[data-state="production"] {
 .wt-action-tile {
   display: flex;
   min-height: 2.9rem;
-  padding: 0 0.7rem;
+  padding: 0.45rem 0.7rem;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.55rem;
   border: 1px solid var(--wt-border);
@@ -1565,8 +1616,44 @@ section.wt-now-action[data-state="production"] {
   text-align: left;
 }
 
+/*
+ * O MOTIVO de um bloqueio, na propria peca bloqueada. Ocupa a linha inteira
+ * (base 100%) para nunca competir por espaco com o rotulo, e mantem a opacidade
+ * cheia mesmo com o botao desabilitado — o botao apagado e o sintoma, esta
+ * linha e a explicacao, e apagar a explicacao junto seria voltar ao botao mudo.
+ */
+.wt-action-tile-hint {
+  flex-basis: 100%;
+  color: var(--wt-muted);
+  font-size: 0.6875rem;
+  font-weight: 560;
+  line-height: 1.35;
+}
+
+.wt-action-tile:disabled .wt-action-tile-hint {
+  opacity: 1;
+}
+
 .wt-action-tile.is-danger {
   color: var(--wt-danger);
+}
+
+/*
+ * O motivo de um CTA apagado, ao lado do proprio CTA.
+ *
+ * `grid-column: 1 / -1` porque as tres casas onde isto aparece (linha da mesa,
+ * cartao "Agora", CTA do detalhe) sao grids: sem isto a frase disputaria coluna
+ * com o botao e nasceria espremida. Nao usa `title`: em PWA de toque tooltip
+ * nunca dispara, e o motivo que so existe no hover e um motivo que ninguem le.
+ */
+.wt-denial-reason {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.35rem 0 0;
+  color: var(--wt-muted);
+  font-size: 0.7rem;
+  font-weight: 560;
+  line-height: 1.4;
 }
 
 .wt-business-rule,
@@ -1691,6 +1778,9 @@ section.wt-now-action[data-state="production"] {
   outline: 0;
   color: var(--wt-text);
   background: var(--wt-surface);
+  /* Piso antizoom do iOS. Sem esta linha o campo herda os 0.7rem (11,2px) do
+     `.wt-customer-picker-label` irmao pela cascata e o zoom volta. */
+  font-size: 1rem;
 }
 
 .wt-customer-picker > input:focus {
@@ -1703,7 +1793,7 @@ section.wt-now-action[data-state="production"] {
 .wt-customer-selected small,
 .wt-customer-results span {
   color: var(--wt-muted);
-  font-size: 0.67rem;
+  font-size: 0.6875rem;
 }
 
 .wt-customer-selected,
@@ -1776,8 +1866,21 @@ section.wt-now-action[data-state="production"] {
   backdrop-filter: blur(16px);
 }
 
+/* ORDEM DE FONTE E OBRIGATORIA AQUI. `.wt-page-cart` e `.wt-checkout-page`
+   tem especificidade (0,1,0), a MESMA de `.wt-page` — quem decide e a ordem.
+   Movidas para antes do bloco `.wt-page` la em cima, o `padding: 0.75rem`
+   dele vence e a folga some, com o CSS parecendo consertado. */
 .wt-page-cart {
   padding-bottom: 7.5rem;
+}
+
+/* O ultimo elemento em fluxo do checkout nasce debaixo da `.wt-actions-fixed`
+   se so a reserva da `.wt-main` estiver de pe — e no checkout esse ultimo
+   elemento e o `.wt-toast-error` do pagamento recusado. Cobre as tres telas
+   do arquivo (recibo, cobranca e `CheckoutState`); no `CheckoutState` a folga
+   e inofensiva porque la nao existe barra fixa. */
+.wt-checkout-page {
+  padding-bottom: var(--wt-fixed-bar-clearance);
 }
 
 .wt-cart-panel {
@@ -1790,11 +1893,17 @@ section.wt-now-action[data-state="production"] {
  * volta para continuar anotando. A altura fixa de duas linhas reserva o espaco
  * de uma vez: o cardapio nao se move mais, e o rascunho rola por dentro.
  */
+/*
+ * SEM `overscroll-behavior: contain` aqui. A altura de 6,6rem mostra 1,78
+ * linhas de 59,4px, entao a partir de DOIS itens a lista rola por dentro. Com
+ * `contain`, ao chegar no fim dela o gesto morria: a pagina nao andava e o
+ * garcom repetia o movimento achando que a tela travou. O encadeamento
+ * padrao (`auto`) faz a lista rolar primeiro e a pagina continuar depois.
+ */
 .wt-cart-panel .wt-cart-list,
 .wt-cart-panel .wt-hint {
   height: 6.6rem;
   overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .wt-cart-quantity {
@@ -1833,9 +1942,11 @@ section.wt-now-action[data-state="production"] {
   scrollbar-width: none;
 }
 
+/* Atalho de recompra: e botao de verdade e fica habilitado no caso normal,
+   entao o piso de 44px vale aqui como em qualquer alvo do garcom. */
 .wt-recent-products button {
   display: flex;
-  min-height: 2.45rem;
+  min-height: 2.75rem;
   padding: 0 0.65rem;
   flex: 0 0 auto;
   align-items: center;
@@ -1899,7 +2010,7 @@ section.wt-now-action[data-state="production"] {
 .wt-product-copy small {
   overflow: hidden;
   color: var(--wt-muted);
-  font-size: 0.66rem;
+  font-size: 0.6875rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1919,7 +2030,7 @@ section.wt-now-action[data-state="production"] {
   border-radius: 999px;
   color: var(--wt-on-accent);
   background: var(--wt-accent);
-  font-size: 0.62rem;
+  font-size: 0.6875rem;
   font-weight: 780;
 }
 
@@ -1936,11 +2047,14 @@ section.wt-now-action[data-state="production"] {
 .wt-actions-fixed {
   position: fixed;
   z-index: 40;
-  bottom: calc(4.45rem + env(safe-area-inset-bottom));
+  bottom: calc(
+    var(--wt-fixed-bar-offset) + env(safe-area-inset-bottom) +
+      var(--wt-keyboard-inset, 0px)
+  );
   left: 50%;
   display: flex;
   width: min(calc(100% - 1rem), 45rem);
-  min-height: 4.25rem;
+  min-height: var(--wt-fixed-bar-height);
   padding: 0.55rem;
   align-items: center;
   justify-content: space-between;
@@ -1961,7 +2075,7 @@ section.wt-now-action[data-state="production"] {
 
 .wt-cartbar-info span {
   color: var(--wt-muted);
-  font-size: 0.65rem;
+  font-size: 0.6875rem;
 }
 
 .wt-cartbar-info strong {
@@ -2012,8 +2126,10 @@ section.wt-now-action[data-state="production"] {
   font-size: 0.72rem;
 }
 
+/* "Voltar para a mesa" do recibo: media 40px e o garcom errava logo depois
+   de enviar o pedido, que e quando ele mais tem pressa. */
 .wt-order-receipt button {
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0 0.8rem;
   border: 1px solid currentColor;
   border-radius: 999px;
@@ -2122,7 +2238,7 @@ section.wt-now-action[data-state="production"] {
 .wt-split-item-row small,
 .wt-split-item-progress span {
   color: var(--wt-muted);
-  font-size: 0.65rem;
+  font-size: 0.6875rem;
   line-height: 1.35;
 }
 
@@ -2134,7 +2250,7 @@ section.wt-now-action[data-state="production"] {
   border-radius: 999px;
   color: var(--wt-accent);
   background: var(--wt-surface);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   font-weight: 760;
 }
 
@@ -2142,7 +2258,7 @@ section.wt-now-action[data-state="production"] {
   margin: 0;
   padding: 0 0.65rem 0.65rem;
   color: var(--wt-warning);
-  font-size: 0.66rem;
+  font-size: 0.6875rem;
   line-height: 1.4;
 }
 
@@ -2166,7 +2282,7 @@ section.wt-now-action[data-state="production"] {
   border: 1px solid var(--wt-border);
   border-radius: 0.65rem;
   background: var(--wt-surface-soft);
-  font-size: 0.66rem;
+  font-size: 0.6875rem;
   font-weight: 740;
 }
 
@@ -2185,7 +2301,7 @@ section.wt-now-action[data-state="production"] {
 
 .wt-split-count > span {
   color: var(--wt-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   font-weight: 720;
 }
 
@@ -2226,7 +2342,7 @@ section.wt-now-action[data-state="production"] {
 .wt-split-by-item > p {
   margin: 0;
   color: var(--wt-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   line-height: 1.45;
 }
 
@@ -2281,7 +2397,7 @@ section.wt-now-action[data-state="production"] {
     var(--wt-success-soft) 48%,
     var(--wt-surface)
   );
-  font-size: 0.65rem;
+  font-size: 0.6875rem;
   font-weight: 720;
 }
 
@@ -2297,7 +2413,7 @@ section.wt-now-action[data-state="production"] {
   border-radius: 0.65rem;
   color: var(--wt-accent);
   background: var(--wt-surface-soft);
-  font-size: 0.67rem;
+  font-size: 0.6875rem;
   font-weight: 740;
 }
 
@@ -2312,7 +2428,7 @@ section.wt-now-action[data-state="production"] {
 .wt-split-item-actions .wt-btn {
   flex: 1;
   padding-inline: 0.5rem;
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
 }
 
 .wt-payment-split {
@@ -2348,7 +2464,7 @@ section.wt-now-action[data-state="production"] {
   border-radius: 0.6rem;
   color: var(--wt-muted);
   background: var(--wt-surface-soft);
-  font-size: 0.65rem;
+  font-size: 0.6875rem;
 }
 
 .wt-quick-grid {
@@ -2365,7 +2481,7 @@ section.wt-now-action[data-state="production"] {
 
 .wt-quick-grid button span {
   color: var(--wt-muted);
-  font-size: 0.62rem;
+  font-size: 0.6875rem;
 }
 
 .wt-pay-methods {
@@ -2403,6 +2519,10 @@ section.wt-now-action[data-state="production"] {
   border-radius: var(--wt-radius);
   outline: 0;
   background: var(--wt-surface);
+  /* Piso antizoom do iOS. O `.wt-note-field` acima declara 0.7rem (11,2px) e
+     o reset global aplica `font: inherit` no textarea: sem esta linha o campo
+     de observacao do pagamento herda 11,2px e o iPhone amplia no foco. */
+  font-size: 1rem;
 }
 
 .wt-actions-fixed {
@@ -2489,13 +2609,17 @@ section.wt-now-action[data-state="production"] {
   font-size: 0.7rem;
 }
 
+/* `padding-bottom` no BACKDROP, nao `max-height` no dialogo: a folha e
+   ancorada ao rodape por `align-items: flex-end` sobre um `inset: 0` fixo,
+   entao encolher o dialogo nao o levanta — so o padding do backdrop levanta.
+   Sem isso, com a nota em foco, o teclado cobria o botao Adicionar. */
 .wt-sheet-backdrop,
 .wt-transfer-backdrop {
   position: fixed;
   z-index: 1000;
   inset: 0;
   display: flex;
-  padding: 1rem 0 0;
+  padding: 1rem 0 var(--wt-keyboard-inset, 0px);
   align-items: flex-end;
   justify-content: center;
   background: var(--ros-overlay, rgba(0, 0, 0, 0.52));
@@ -2549,7 +2673,7 @@ section.wt-now-action[data-state="production"] {
   align-items: center;
   gap: 0.25rem;
   color: var(--wt-warning, #b45309);
-  font-size: 0.62rem;
+  font-size: 0.6875rem;
   font-weight: 820;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -2595,6 +2719,8 @@ section.wt-now-action[data-state="production"] {
   outline: 0;
   color: var(--wt-text);
   background: var(--wt-surface);
+  /* Piso antizoom do iOS: o `.wt-modifier-notes` acima declara 0.7rem. */
+  font-size: 1rem;
 }
 
 .wt-modifier-notes textarea:focus {
@@ -2622,7 +2748,7 @@ section.wt-now-action[data-state="production"] {
 
 .wt-modgroup-head small {
   color: var(--wt-muted);
-  font-size: 0.66rem;
+  font-size: 0.6875rem;
 }
 
 .wt-modopts {
@@ -2693,7 +2819,7 @@ section.wt-now-action[data-state="production"] {
 
 .wt-transfer-sheet header span {
   color: var(--wt-accent);
-  font-size: 0.65rem;
+  font-size: 0.6875rem;
   font-weight: 780;
   text-transform: uppercase;
 }
@@ -2731,7 +2857,7 @@ section.wt-now-action[data-state="production"] {
 
 .wt-transfer-grid span {
   color: var(--wt-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
 }
 
 .wt-transfer-sheet > footer button {
@@ -2809,13 +2935,20 @@ section.wt-now-action[data-state="production"] {
     display: none;
   }
 
+  /*
+   * O aparelho MENOR nao pode ser o que recebe a letra menor. Antes daqui
+   * saia um `font-size: 0.64rem` (10,24px) so para caber, ou seja: o telefone
+   * de 360px, que ja e o mais dificil de ler em movimento, ganhava o CTA mais
+   * apertado da casa. A solucao e GEOMETRIA — coluna mais larga e permissao
+   * de quebrar em duas linhas (o `line-height: 1.15` da regra base ja conta
+   * com isso) — nunca encolher o texto que decide a acao.
+   */
   .wt-table-row {
-    grid-template-columns: minmax(0, 1fr) 5.25rem;
+    grid-template-columns: minmax(0, 1fr) 6.5rem;
   }
 
   .wt-table-row-action {
     padding-inline: 0.3rem;
-    font-size: 0.64rem;
   }
 
   .wt-priority-row {
@@ -2854,14 +2987,18 @@ section.wt-now-action[data-state="production"] {
   }
 }
 
+/* Sem `translateX(-50%)`: a `.wt-sync-confirmation` deixou de ser
+   `position: fixed; left: 50%` e passou a se centrar por `margin: auto`.
+   Manter o -50% aqui jogaria a faixa meia largura para fora da tela durante
+   os 180ms da entrada — o unico consumidor destes quadros e ela. */
 @keyframes wt-rise {
   from {
     opacity: 0;
-    transform: translate(-50%, 0.35rem);
+    transform: translateY(0.35rem);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
 }
 
@@ -2874,4 +3011,111 @@ section.wt-now-action[data-state="production"] {
     opacity: 1;
     transform: none;
   }
+}
+
+/*
+ * ─────────────────────────────────────────────────────────────────────────
+ * Estados que impedem o garcom de ficar sem caminho.
+ *
+ * Tudo aqui existe porque uma mensagem que nasce no lugar errado e o mesmo
+ * que mensagem nenhuma: o erro sob o backdrop do modal, o motivo que so vive
+ * no `title` de um botao desabilitado, a saida que aparece fora da viewport
+ * da folha. Sao tokens `--ros-*`/`--wt-*` porque a camada V2 e a unica que
+ * pode crescer.
+ * ─────────────────────────────────────────────────────────────────────────
+ */
+
+/*
+ * Erro DENTRO da folha (complementos, transferencia).
+ *
+ * O toast global do design system e `z-index: var(--ros-z-toast, 120)`, e o
+ * backdrop de modal vale 1200: qualquer mensagem encaminhada para fora morre
+ * embaixo dele. Por isso a folha carrega o proprio slot, no rodape, que e a
+ * unica trilha do grid que nao rola.
+ */
+.wt-sheet-error {
+  flex: 1 1 100%;
+  order: -1;
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--wt-danger) 30%, var(--wt-border));
+  border-radius: var(--wt-radius-sm);
+  color: var(--wt-danger);
+  background: color-mix(in srgb, var(--wt-danger-soft) 46%, var(--wt-surface));
+  font-size: 0.72rem;
+  font-weight: 620;
+  line-height: 1.4;
+}
+
+.wt-sheet-foot,
+.wt-transfer-sheet > footer {
+  flex-wrap: wrap;
+}
+
+.wt-modgroup .wt-sheet-error {
+  margin: 0 0 0.4rem;
+}
+
+/*
+ * Por que a acao esta bloqueada, ao lado da propria acao.
+ *
+ * Irma de `.wt-denial-reason` (que cobre so falta de permissao): esta cobre a
+ * causa OPERACIONAL — fila de cancelamento pendente, divisoes todas pagas,
+ * status errado da conta. Fica no fluxo do documento, acima da barra fixa,
+ * porque um motivo que so aparece no hover e um motivo que ninguem le.
+ */
+.wt-blocked-reason {
+  margin: 0 0 0.5rem;
+  padding: 0 0.15rem;
+  color: var(--wt-muted);
+  font-size: 0.72rem;
+  font-weight: 560;
+  line-height: 1.4;
+}
+
+/*
+ * Caixa fechado nao encerra o recebimento: pergunta o motivo.
+ *
+ * Vive no fluxo, logo acima da barra de acoes, e nao num modal proprio — a
+ * pergunta e sobre o valor que ja esta digitado ali em cima, e tirar isso da
+ * vista obrigaria o garcom a decorar o numero.
+ */
+.wt-wallet-prompt {
+  display: grid;
+  margin-bottom: 0.6rem;
+  padding: 0.75rem;
+  gap: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--wt-warning) 34%, var(--wt-border));
+  border-radius: var(--wt-radius);
+  color: var(--wt-text);
+  background: color-mix(in srgb, var(--wt-warning-soft) 40%, var(--wt-surface));
+  font-size: 0.78rem;
+}
+
+.wt-wallet-prompt label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 620;
+}
+
+.wt-wallet-prompt textarea {
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--wt-border);
+  border-radius: var(--wt-radius-sm);
+  color: var(--wt-text);
+  background: var(--wt-surface);
+  font: inherit;
+  /* DEPOIS do `font: inherit`, que zera o tamanho: sem esta linha o campo
+     herda os 0.72rem (11,52px) do `.wt-wallet-prompt label` e o Safari do iOS
+     amplia a pagina no foco — justamente na tela de cobrar. */
+  font-size: 1rem;
+  resize: vertical;
+}
+
+.wt-wallet-prompt-actions {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: 1fr 1fr;
 }

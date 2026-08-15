@@ -107,6 +107,15 @@ describe('catálogo de RBAC — chaves retidas no provisionamento', () => {
     ]);
   });
 
+  it('o Garçom de conta nova não herda a cortesia da conta-modelo', () => {
+    // Perdoar até 100% da conta vivia sob `bill.payment.register`, a chave que
+    // o garçom precisa para receber cartão. Tirá-la do seed sem reter no clone
+    // deixaria o defeito voltar a partir do segundo tenant.
+    expect([...factoryWithheldPermissionKeys('waiter')]).toEqual([
+      'bill.courtesy.apply',
+    ]);
+  });
+
   it('cargo sem retenção declarada clona tudo', () => {
     expect(factoryWithheldPermissionKeys('owner')).toEqual([]);
     expect(factoryWithheldPermissionKeys('manager')).toEqual([]);

@@ -1,4 +1,8 @@
 import type { KitchenTicket, Order } from '../../lib/api';
+import {
+  ACTIVE_PRODUCTION_ORDER_STATUSES,
+  ACTIVE_PRODUCTION_TICKET_STATUSES,
+} from '../../lib/kitchen-production-status';
 import type {
   TableWorkflowAction,
   TableWorkflowInput,
@@ -6,18 +10,16 @@ import type {
   TableWorkflowStateName,
 } from './table-action.types';
 
-const activeProductionOrderStatuses = new Set([
-  'SENT',
-  'IN_PREPARATION',
-  'PARTIALLY_READY',
-  'READY',
-]);
+// A lista canonica mora em lib/kitchen-production-status: e a MESMA regra que o
+// app do garcom precisa ler. Manter uma copia local aqui foi o que deixou as
+// duas telas discordarem sobre READY.
+const activeProductionOrderStatuses = new Set(
+  ACTIVE_PRODUCTION_ORDER_STATUSES,
+);
 
-const activeProductionTicketStatuses = new Set([
-  'OPEN',
-  'IN_PREPARATION',
-  'READY',
-]);
+const activeProductionTicketStatuses = new Set(
+  ACTIVE_PRODUCTION_TICKET_STATUSES,
+);
 
 function action(
   id: TableWorkflowAction['id'],

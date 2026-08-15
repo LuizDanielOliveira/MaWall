@@ -11,6 +11,7 @@ import {
   ListChecks,
   Plus,
   RefreshCcw,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -24,13 +25,20 @@ import {
   parseExplicitInstant,
 } from "@restaurant-os/money-core";
 import { UsageMeter } from "../commercial/SubscriptionPanel";
+import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import {
   ApiError,
   api,
   type CommercialEntitlement,
+  type CommercialSubscriptionReactivation,
   type IntegrationDataHealth,
   type OnboardingRun,
 } from "../../lib/api";
+import {
+  gateBlockedReasonKey,
+  readSubscriptionGate,
+} from "../../lib/subscription-gate";
 import "./platform-tenant-panels.css";
 
 /** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
@@ -45,10 +53,16 @@ export function PlatformTenantPlanPanel({
 }: BaseProps & { tenantLabel?: string }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const [editor, setEditor] = useState<"assign" | "status" | "override" | null>(
-    null,
-  );
+  const [editor, setEditor] = useState<
+    "assign" | "status" | "override" | "reactivate" | null
+  >(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [reactivateUntil, setReactivateUntil] = useState(daysFromNowInput(30));
+  const [reactivateReason, setReactivateReason] = useState("");
+  // Desfecho DECLARADO da ultima reativacao. Sem ele, "reativou" e "ja estava
+  // aberto" ficam indistinguiveis, e uma acao sem resposta nao aconteceu.
+  const [reactivateOutcome, setReactivateOutcome] =
+    useState<CommercialSubscriptionReactivation | null>(null);
   const [planCode, setPlanCode] = useState("");
   const [planVersion, setPlanVersion] = useState("");
   const [assignStatus, setAssignStatus] = useState<"TRIAL" | "ACTIVE">(
@@ -131,6 +145,25 @@ export function PlatformTenantPlanPanel({
     },
     onError: showActionError,
   });
+  const reactivate = useMutation({
+    mutationFn: () =>
+      api.platformReactivateTenantSubscription(token, tenantId, {
+        currentPeriodEnd: inputDateIso(reactivateUntil),
+        ...(reactivateReason.trim() ? { reason: reactivateReason.trim() } : {}),
+      }),
+    onSuccess: (result) => {
+      setEditor(null);
+      setActionError(null);
+      setReactivateOutcome(result);
+      invalidateCommercial();
+    },
+    onError: (error: unknown) => {
+      // O motivo do servidor e a resposta. Guardar um desfecho antigo ao lado
+      // de um erro novo faria a tela afirmar duas coisas incompativeis.
+      setReactivateOutcome(null);
+      showActionError(error);
+    },
+  });
   const grantOverride = useMutation({
     mutationFn: () =>
       api.platformGrantTenantOverride(token, tenantId, {
@@ -193,6 +226,13 @@ export function PlatformTenantPlanPanel({
     setActionError(null);
     setEditor("override");
   }
+  function openReactivate() {
+    setReactivateUntil(daysFromNowInput(30));
+    setReactivateReason("");
+    setReactivateOutcome(null);
+    setActionError(null);
+    setEditor("reactivate");
+  }
 
   if (subscription.isLoading || usage.isLoading)
     return <PanelState text={t("platformPage.tenant.plan.loading")} />;
@@ -210,7 +250,15 @@ export function PlatformTenantPlanPanel({
     );
   }
 
-  const current = subscription.data.subscription;
+  // A assinatura ADMINISTRAVEL, nao so a efetiva. Ler `subscription` sozinho
+  // apagava o cartao e o botao de status justamente quando o portao fechava —
+  // o unico estado em que o super-admin precisa dos dois.
+  const gate = readSubscriptionGate(subscription.data);
+  const current = gate.line;
+  // CANCELLED e terminal em SUBSCRIPTION_TRANSITIONS: o editor de status ali so
+  // ofereceria CANCELLED->CANCELLED (submit eternamente desabilitado) ou 400.
+  // A saida real e reativar (abre assinatura nova) ou atribuir plano.
+  const canChangeStatus = current !== null && allowedStatuses(current.status).length > 1;
   return (
     <section className="pt-panel" aria-labelledby="pt-plan-title">
       <PanelHead
@@ -231,7 +279,12 @@ export function PlatformTenantPlanPanel({
         >
           <Plus size={13} /> {t("platformPage.tenant.plan.assign")}
         </button>
-        {current && (
+        {gate.canReactivate && (
+          <button type="button" className="pt-reactivate" onClick={openReactivate}>
+            <RotateCcw size={13} /> {t("platformPage.tenant.plan.reactivate")}
+          </button>
+        )}
+        {canChangeStatus && current && (
           <button
             type="button"
             onClick={() => {
@@ -258,6 +311,13 @@ export function PlatformTenantPlanPanel({
         <div className="pt-inline-error" role="alert">
           {actionError}
         </div>
+      )}
+      {reactivateOutcome && (
+        <ReactivationOutcome
+          outcome={reactivateOutcome}
+          locale={i18n.resolvedLanguage ?? i18n.language}
+          onDismiss={() => setReactivateOutcome(null)}
+        />
       )}
 
       {editor === "assign" && (
@@ -394,6 +454,72 @@ export function PlatformTenantPlanPanel({
             {assign.isPending
               ? t("platformPage.tenant.plan.assigning")
               : t("platformPage.tenant.plan.confirmAssignCta")}
+          </button>
+        </form>
+      )}
+
+      {editor === "reactivate" && current && (
+        <form
+          className="pt-admin-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (reactivateUntil <= todayInput()) return;
+            // Reabrir uma CANCELADA nao mexe na antiga: o servidor cria uma
+            // assinatura nova a partir do mesmo plano. Confirmar sem dizer isso
+            // seria esconder do operador o que ele esta autorizando.
+            const message = gate.repairable
+              ? t("platformPage.tenant.plan.confirmReactivate", {
+                  tenant: tenantLabel,
+                  plan: current.planCode,
+                  until: formatPlatformDate(
+                    inputDateIso(reactivateUntil),
+                    i18n.resolvedLanguage ?? i18n.language,
+                  ),
+                })
+              : t("platformPage.tenant.plan.confirmReactivateNew", {
+                  tenant: tenantLabel,
+                  plan: current.planCode,
+                  until: formatPlatformDate(
+                    inputDateIso(reactivateUntil),
+                    i18n.resolvedLanguage ?? i18n.language,
+                  ),
+                });
+            if (window.confirm(message)) reactivate.mutate();
+          }}
+        >
+          <AdminFormHead
+            title={t("platformPage.tenant.plan.reactivate")}
+            onClose={() => setEditor(null)}
+          />
+          <p className="pt-form-note">
+            {t("platformPage.tenant.plan.reactivateNote")}
+          </p>
+          <label>
+            {t("platformPage.tenant.plan.reactivateUntilLabel")}
+            <input
+              type="date"
+              value={reactivateUntil}
+              min={daysFromNowInput(1)}
+              onChange={(event) => setReactivateUntil(event.target.value)}
+              required
+            />
+          </label>
+          <label className="is-wide">
+            {t("platformPage.tenant.plan.reactivateReasonLabel")}
+            <textarea
+              value={reactivateReason}
+              maxLength={500}
+              onChange={(event) => setReactivateReason(event.target.value)}
+            />
+          </label>
+          <button
+            className="pt-sensitive"
+            type="submit"
+            disabled={reactivate.isPending || reactivateUntil <= todayInput()}
+          >
+            {reactivate.isPending
+              ? t("platformPage.tenant.plan.reactivating")
+              : t("platformPage.tenant.plan.confirmReactivateCta")}
           </button>
         </form>
       )}
@@ -574,9 +700,17 @@ export function PlatformTenantPlanPanel({
         </form>
       )}
       {current ? (
-        <div className={`pt-plan-card is-${current.status.toLowerCase()}`}>
+        <div
+          className={`pt-plan-card is-${current.status.toLowerCase()}${gate.open ? "" : " is-gate-closed"}`}
+        >
           <div>
-            <span>{t("platformPage.tenant.plan.effectivePlan")}</span>
+            {/* Chamar de "efetivo" um plano cujo portao esta fechado seria a
+                mesma mentira que apagava a conta da tela. */}
+            <span>
+              {gate.open
+                ? t("platformPage.tenant.plan.effectivePlan")
+                : t("platformPage.tenant.plan.contractedPlan")}
+            </span>
             <strong>{current.planCode}</strong>
           </div>
           <span className="pt-chip">
@@ -593,6 +727,18 @@ export function PlatformTenantPlanPanel({
               i18n.resolvedLanguage ?? i18n.language,
             )}
           </small>
+          {!gate.open && (
+            <p className="pt-gate-reason" role="status">
+              {t(gateBlockedReasonKey(gate.state, gate.blockedAt), {
+                date: gate.blockedAt
+                  ? formatPlatformDate(
+                      gate.blockedAt,
+                      i18n.resolvedLanguage ?? i18n.language,
+                    )
+                  : "",
+              })}
+            </p>
+          )}
         </div>
       ) : (
         <div className="pt-empty">
@@ -715,18 +861,47 @@ export function PlatformTenantOnboardingPanel({ token, tenantId }: BaseProps) {
   );
 }
 
+/**
+ * O UNICO ENDPOINT DESTAS DUAS ABAS ESTA ATRAS DE UMA PAREDE DE RELEASE.
+ *
+ * `IntegrationsPlatformController` inteiro carrega
+ * `@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')`, e em producao essa
+ * capability e falsa por decisao de produto (parede beta INT-01). O guard
+ * responde 404 de proposito — e o painel traduzia isso como "erro ao carregar"
+ * com um botao Repetir que nunca funcionaria, em toda conta, para sempre.
+ *
+ * Desligado por decisao NAO e falha. Quando o servidor DIZ que a capability
+ * esta off, a consulta nem monta e a aba explica o motivo, sem `role="alert"` e
+ * sem convite a repetir. Quando o mapa de flags ainda esta chegando (`hold`) ou
+ * o servidor nao disse nada (API antiga, erro do proprio mapa -> `mount`), o
+ * caminho normal segue: esconder falha real como se fosse capability off e a
+ * mesma mentira, so que na direcao oposta.
+ */
 export function PlatformTenantIntegrationPanel({
   token,
   tenantId,
   detailed = false,
 }: BaseProps & { detailed?: boolean }) {
   const { t } = useTranslation();
+  const releasePolicy = releaseCapabilityQueryPolicy(
+    useEffectiveFeatureFlags(),
+    "INTEGRATION_WRITES_ENABLED",
+  );
   const query = useQuery({
     queryKey: ["platform-tenant", tenantId, "integrations", "data-health"],
     queryFn: () => api.platformTenantIntegrationDataHealth(token, tenantId),
     staleTime: 20_000,
+    enabled: releasePolicy === "mount",
   });
-  if (query.isLoading)
+  if (releasePolicy === "unavailable")
+    return (
+      <div className="pt-state" role="status">
+        <ShieldAlert size={19} />
+        <strong>{t("platformPage.tenant.integrations.unavailable")}</strong>
+        <span>{t("platformPage.tenant.integrations.unavailableBody")}</span>
+      </div>
+    );
+  if (releasePolicy === "hold" || query.isLoading)
     return <PanelState text={t("platformPage.tenant.integrations.loading")} />;
   if (query.isError || !query.data)
     return (
@@ -882,6 +1057,65 @@ function PanelError({ text, onRetry }: { text: string; onRetry: () => void }) {
       <strong>{text}</strong>
       <button type="button" onClick={onRetry}>
         {t("platformPage.common.retry")}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * DESFECHO DA REATIVACAO — declarado pelo servidor, nunca inferido do clique.
+ *
+ * Sao quatro respostas diferentes e a tela nao pode empilhar as quatro na mesma
+ * frase: o acesso voltou nesta assinatura; o acesso voltou numa assinatura NOVA
+ * (a anterior estava cancelada e virou historico); nada foi feito porque o
+ * portao ja estava aberto; e — se o servidor um dia responder 200 sem devolver
+ * acesso — o aviso de que a conta continua trancada, que e o oposto de um
+ * "pronto!" mentiroso.
+ */
+function ReactivationOutcome({
+  outcome,
+  locale,
+  onDismiss,
+}: {
+  outcome: CommercialSubscriptionReactivation;
+  locale: string;
+  onDismiss: () => void;
+}) {
+  const { t } = useTranslation();
+  const until = formatPlatformDate(
+    outcome.subscription.currentPeriodEnd,
+    locale,
+  );
+  if (!outcome.access.effective) {
+    return (
+      <div className="pt-inline-error" role="alert">
+        <strong>{t("platformPage.tenant.plan.reactivateStillBlocked")}</strong>{" "}
+        {t("platformPage.tenant.plan.reactivateStillBlockedBody")}
+      </div>
+    );
+  }
+  const body = !outcome.reactivated
+    ? t("platformPage.tenant.plan.reactivateNoopBody", { until })
+    : outcome.created
+      ? t("platformPage.tenant.plan.reactivateCreatedBody", { until })
+      : t("platformPage.tenant.plan.reactivateDoneBody", { until });
+  return (
+    <div className="pt-inline-note" role="status">
+      <CheckCircle2 size={14} aria-hidden="true" />
+      <span>
+        <strong>
+          {outcome.reactivated
+            ? t("platformPage.tenant.plan.reactivateDone")
+            : t("platformPage.tenant.plan.reactivateNoop")}
+        </strong>
+        {body}
+      </span>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label={t("platformPage.tenant.plan.dismissOutcome")}
+      >
+        <X size={13} />
       </button>
     </div>
   );

@@ -121,9 +121,36 @@ const enUSWaiter: WaiterResource = {
         feedbackOn: "Haptic feedback on",
         feedbackOff: "Haptic feedback off",
       },
+      // Why a button is greyed out. VISIBLE text, never `title`: /waiter is a
+      // touch PWA, where tooltips never fire and browsers suppress mouse events
+      // on `disabled` elements.
+      permissions: {
+        generic: "Your profile does not allow this action.",
+        tableManage:
+          "Only table managers can change this table's state — ask your manager.",
+        sessionOpen:
+          "Your profile cannot open a service. Ask your manager to open the table.",
+        sessionClose:
+          "Your profile cannot close a service. Ask your manager to finish the table.",
+        orderCreate:
+          "Your profile cannot create orders. Ask your manager to place this order.",
+        orderItemAdd:
+          "Your profile cannot add items. Ask your manager to add to the order.",
+        orderItemCancel:
+          "Your profile cannot cancel items. Ask your manager to cancel.",
+        paymentRegister:
+          "Your profile cannot record payments. Call the cashier or your manager.",
+        billRequest:
+          "Your profile cannot request the bill. Ask your manager to close it.",
+      },
       denied: {
         title: "No floor access",
         body: "Your user does not have permission to operate tables.",
+        // Street view is NOT a missing permission: whoever lands here holds the
+        // table keys, and asking a manager for them again would unlock nothing.
+        streetTitle: "You are on street view",
+        streetBody:
+          "The dining room sits outside street view, so waiter mode does not open for you. Your selling, customer and report screens stay available. Ask your manager if you need the full view back.",
         back: "Back",
       },
       tables: {
@@ -142,6 +169,7 @@ const enUSWaiter: WaiterResource = {
           open: "Open table",
           receive: "Collect",
           clean: "Table cleaned",
+          recover: "Send to cleaning",
           unblock: "Unblock",
           follow: "Follow up",
           serve: "Serve",
@@ -180,6 +208,15 @@ const enUSWaiter: WaiterResource = {
         loading: "Loading tables...",
         loadError: "Could not load.",
         emptyFilter: "No tables match this filter.",
+        emptySetup: "No tables registered in this branch.",
+        emptySetupHintManager:
+          "Register the tables in the Floor Map to start operating.",
+        emptySetupHintWaiter:
+          "Ask your manager to register the tables for this branch.",
+        recoverBody:
+          "Table occupied with no open service. Send it to cleaning to return it to the floor.",
+        stuckSession:
+          "Table locked by an inconsistent session ({{id}}). Support has to fix it in the system - the app has no action for this.",
         nowKicker: "Now",
         nowCount_one: "{{count}} action needs you",
         nowCount_other: "{{count}} actions need you",
@@ -229,6 +266,14 @@ const enUSWaiter: WaiterResource = {
         deliverReady_one: "Take {{count}} item to the table",
         deliverReady_other: "Take {{count}} items to the table",
         deliveryConfirmed: "Delivery confirmed and operation synchronized.",
+        deliverPartial_one:
+          "{{delivered}} of {{total}} items confirmed; {{failed}} still pending - try again.",
+        deliverPartial_other:
+          "{{delivered}} of {{total}} items confirmed; {{failed}} still pending - try again.",
+        recoverTitle: "Table stuck with no service",
+        recoverBody:
+          "This table is occupied with no open service. Send it to cleaning and then release it to the floor.",
+        recoverAction: "Send to cleaning",
         followProduction: "Follow production",
         evidenceCall: "Active call from this table.",
         evidenceReady_one: "{{count}} item marked ready by production.",
@@ -237,7 +282,11 @@ const enUSWaiter: WaiterResource = {
         evidenceSession: "Service open for {{elapsed}}.",
         confidenceHigh: "High confidence · live data",
         ruleTitle: "Bill protected by the production rule",
-        ruleBody: "Closing may be blocked while items are still in preparation.",
+        // "may be blocked" was a hedge from when the screen did not know. It
+        // knows now: same status list as the server (READY included — food on
+        // the pass that nobody delivered yet) plus the branch flag.
+        ruleBody:
+          "Closing is blocked while items are in preparation or ready and awaiting delivery.",
         openKicker: "Open service",
         openQuestion: "How many people are at the table?",
         capacity: "Capacity: {{seats}} seats",
@@ -271,6 +320,9 @@ const enUSWaiter: WaiterResource = {
         summaryTotal: "Total",
         summaryPaid: "Paid",
         summaryRemaining: "Remaining",
+        // Missing data is NOT zero. Without `bill.view` the server omits the
+        // bill; printing "$0.00" would tell the operator the table owes nothing.
+        summaryHidden: "No access",
         billSummary: "Bill summary",
         billStatus: {
           open: "Consuming",
@@ -296,6 +348,8 @@ const enUSWaiter: WaiterResource = {
         newOrder: "New order",
         closing: "Closing...",
         closeBill: "Request bill",
+        closeBillBlocked:
+          "Items are in preparation or ready awaiting delivery. Deliver everything before closing.",
         receive: "Collect",
         resuming: "Resuming...",
         resumeBill: "Resume bill",
@@ -381,6 +435,8 @@ const enUSWaiter: WaiterResource = {
         callAnswered: "Call answered by the waiter",
         tableBlocked: "Table blocked by the waiter",
         tableCleaned: "Table cleaned by the waiter",
+        tableRecovered:
+          "Table occupied with no open service, sent to cleaning by the waiter",
         tableUnblocked: "Table unblocked by the waiter",
         orderSent: "Order sent by the waiter",
         itemRemoved: "Item removed by the waiter before sending",
@@ -421,6 +477,19 @@ const enUSWaiter: WaiterResource = {
           "No active products in this branch. Ask the manager to set up the menu.",
         noResults: "No product matches the search or category.",
         clearFilters: "Clear search and category",
+        nextRoundOpen: "Previous round sent. This is a new order.",
+        tablesUnavailable:
+          "Could not read this branch's tables. That is a read failure, not a closed table.",
+        modifierGroupEmpty:
+          "{{name}} has no active options, so this product cannot be added. Tell your manager.",
+        blocked: {
+          cancelQueued:
+            "Order cancellation waiting for connection: the menu stays locked until the server confirms.",
+          noPermission:
+            "Your profile cannot add items. Ask your manager to add to the order.",
+          noOrderPermission:
+            "Your profile cannot start a new order. Ask your manager to start this table's order.",
+        },
         recent: "Recent",
         recentDetail: "shortcuts on this device",
         soldOut: "Sold out",
@@ -521,6 +590,9 @@ const enUSWaiter: WaiterResource = {
         amountMode: "Collection type",
         totalPayment: "Full payment",
         partialPayment: "Partial payment",
+        remainingChanged:
+          "The bill changed after this amount was entered. {{amount}} is now left to collect — check before recording.",
+        useNewRemaining: "Use the new amount",
         confirmationPending:
           "The payment was recorded; the supplemental confirmation will retry automatically.",
         paymentErrors: {
@@ -547,8 +619,32 @@ const enUSWaiter: WaiterResource = {
           kernelUnavailable:
             "Payment recording is unavailable right now. Nothing was charged — try again shortly.",
         },
+        wallet: {
+          title: "No cash register open: hold in the wallet?",
+          body:
+            "The amount is recorded in the branch wallet and management reconciles it in Cash later. Nothing has been charged yet.",
+          reasonLabel: "Reason (required)",
+          reasonPlaceholder: "e.g. cash register not opened for this shift yet",
+          cancel: "Not now",
+          confirm: "Hold in the wallet",
+        },
+        blocked: {
+          noPermission:
+            "Your profile cannot record payments. Call the cashier or your manager.",
+          splitsSettled:
+            "Every split is already paid and there is no balance outside them. Redo the split on the POS or call your manager.",
+          splitSurplus:
+            "The existing splits are already paid: this amount goes to the bill balance.",
+        },
         errors: {
           noBill: "Bill not found.",
+          billUnavailable:
+            "Could not read this table's bill. That is a read failure, not a missing bill.",
+          sessionWithoutBill: "This table is open with no bill.",
+          sessionWithoutBillHint:
+            "No item has been added yet, or the bill was never created. Go back to the table and add the order; if it persists, tell your manager.",
+          staleBill:
+            "The last read of this bill failed. The amounts below may be out of date.",
           noAmount: "Enter an amount to collect.",
           overCash:
             "An amount above the remaining balance is only allowed in cash for change calculation.",
@@ -623,6 +719,8 @@ const enUSWaiter: WaiterResource = {
         addWithPrice: "Add · +{{price}}",
         required: "Required",
         upTo: "Up to {{max}}",
+        groupEmpty:
+          "{{name}} has no active options. Tell your manager - this item cannot be added like this.",
         notesLabel: "Item notes (optional)",
         notesPlaceholder: "E.g.: no onion, sauce on the side",
       },

@@ -2,8 +2,8 @@ import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import "./waiter-v3.css";
 import { useAuth } from "../auth/auth-context";
+import { resolveWaiterAppAccess } from "../lib/waiter-app-access";
 import { WaiterShell } from "./WaiterShell";
-import { canUseWaiterApp } from "./waiter-data";
 import { WaiterDemoProvider } from "./waiter-demo";
 import { WaiterTables } from "./routes/WaiterTables";
 import { WaiterTableDetail } from "./routes/WaiterTableDetail";
@@ -15,11 +15,24 @@ export function WaiterApp() {
   const { t } = useTranslation();
   const { user } = useAuth();
 
-  if (!canUseWaiterApp(user)) {
+  const access = resolveWaiterAppAccess(user);
+
+  if (!access.allowed) {
+    // O motivo muda a acao de quem le. "Sem permissao" manda pedir permissao
+    // ao gerente; para um garcom em visao de rua isso seria FALSO — ele TEM as
+    // chaves de mesa, e pedi-las de novo nao destrava nada. Cada negacao conta
+    // a sua propria verdade.
+    const isStreetView = access.reason === "street-view";
     return (
       <div className="wt-denied" data-ui-version="2">
-        <strong>{t("waiter.denied.title")}</strong>
-        <p>{t("waiter.denied.body")}</p>
+        <strong>
+          {isStreetView
+            ? t("waiter.denied.streetTitle")
+            : t("waiter.denied.title")}
+        </strong>
+        <p>
+          {isStreetView ? t("waiter.denied.streetBody") : t("waiter.denied.body")}
+        </p>
         <a className="wt-btn wt-btn-primary" href="/">
           {t("waiter.denied.back")}
         </a>

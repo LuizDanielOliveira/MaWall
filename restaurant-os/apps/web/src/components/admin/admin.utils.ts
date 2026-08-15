@@ -50,7 +50,11 @@ export const sensitivePermissions = new Set<string>([
   "cash_register.withdraw",
   "stock.adjust",
   "stock.loss.register",
-  "bill.courtesy",
+  // "bill.courtesy" era uma chave FANTASMA: alguem projetou esta autoridade e
+  // ela nunca existiu no catalogo do backend, entao esta linha nunca marcou
+  // nada. A chave real e `bill.courtesy.apply` — perdao de ate 100% da conta,
+  // que ate agora viajava dentro de `bill.payment.register`.
+  "bill.courtesy.apply",
   "bill.discount",
   "bill.discount.apply",
   "bill.payment.reverse",

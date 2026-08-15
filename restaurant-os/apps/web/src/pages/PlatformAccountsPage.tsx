@@ -25,6 +25,7 @@ import {
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
 import { useEffectiveFeatureFlags } from "../app/feature-flags-context";
+import { releaseCapabilityQueryPolicy } from "../lib/effective-feature-flags";
 import { BackgroundJobsDeadLetterPanel } from "../components/platform/BackgroundJobsDeadLetterPanel";
 import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";
 import {
@@ -35,7 +36,11 @@ import {
 } from "../components/platform/PlatformTenantPanels";
 import { api, ApiError } from "../lib/api";
 import { config } from "../lib/config";
-import { platformKpiValue } from "../lib/platform-kpi";
+import { PLATFORM_KPI_UNKNOWN, platformKpiValue } from "../lib/platform-kpi";
+import {
+  clearProvisionRunKey,
+  resolveProvisionRunKey,
+} from "../lib/provision-run-key";
 import { isQualityAuditMode } from "../realtime/quality-audit-mode";
 import { clearSessionQueryCache } from "../lib/session-query-isolation";
 import { retryableLazyComponent } from "../lib/retryable-lazy";
@@ -75,6 +80,19 @@ const empty = {
   ownerEmail: "",
   branchName: "Matriz",
 };
+
+/**
+ * `sessionStorage` pode estourar (modo privado, storage bloqueado por
+ * politica). Ler a propriedade ja lanca em alguns navegadores, entao o acesso
+ * fica atras do try — sem persistencia o provisionamento continua funcionando.
+ */
+function runStorage(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
 
 type ActivityEvent = {
   tenantId: string;
@@ -145,17 +163,99 @@ function fmtTime(ts: string): string {
   )}`;
 }
 
+/**
+ * O LINK COPIADO E O UNICO EXEMPLAR DO SEGREDO.
+ *
+ * O convite e o link de recuperacao sao de uso unico e so o hash fica no banco
+ * (`AccountActionToken`). O botao antigo fazia `void navigator.clipboard
+ * .writeText(url)`: em contexto inseguro `navigator.clipboard` nem existe e o
+ * `void` engolia o TypeError; com permissao negada, engolia a rejeicao. Nos
+ * dois casos nada mudava na tela, o operador concluia que copiara, fechava a
+ * aba e o segredo sumia.
+ *
+ * Por isso a escrita fica DENTRO do try de uma funcao async: o `await` cobre o
+ * lanco sincrono e a rejeicao. Optional chaining (`clipboard?.writeText`) NAO
+ * resolve — trocaria o erro por `undefined` silencioso, a mesma mentira.
+ *
+ * Cada botao carrega o proprio estado: convite e recuperacao sao segredos
+ * diferentes e "copiado" num nao pode aparecer no outro.
+ */
+function CopyLinkButton({ value, label }: { value: string; label: string }) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setState("idle"), 4_000);
+  }
+
+  return (
+    <>
+      <button type="button" onClick={() => void copy()}>
+        {state === "copied" ? t("platformPage.accounts.copied") : label}
+      </button>
+      {state === "failed" && (
+        <span className="pc-copy-failed" role="alert">
+          {t("platformPage.accounts.copyFailed")}
+        </span>
+      )}
+    </>
+  );
+}
+
 export function PlatformAccountsPage() {
   const { t, i18n } = useTranslation();
   const { token, user } = useAuth();
-  const { releaseCapabilities } = useEffectiveFeatureFlags();
+  const effectiveFlags = useEffectiveFeatureFlags();
+  const { releaseCapabilities } = effectiveFlags;
+  /**
+   * "Integracoes" e "Saude de dados" consomem UM endpoint, e ele mora atras da
+   * parede de release INT-01. Enquanto o servidor DIZ que a capability esta
+   * off, as duas abas nao aparecem na nav. Nao lemos o mapa cru: `hold` (mapa
+   * chegando) e `mount` (servidor calado / erro do proprio mapa) mantem as abas
+   * — esconder por falha de leitura seria inventar uma decisao de produto.
+   */
+  const integrationsPolicy = releaseCapabilityQueryPolicy(
+    effectiveFlags,
+    "INTEGRATION_WRITES_ENABLED",
+  );
+  const visibleTenantTabs = useMemo(
+    () =>
+      integrationsPolicy === "unavailable"
+        ? PLATFORM_TENANT_TABS.filter(
+            (tab) => tab !== "integrations" && tab !== "data-health",
+          )
+        : PLATFORM_TENANT_TABS,
+    [integrationsPolicy],
+  );
   const queryClient = useQueryClient();
   const [form, setForm] = useState(empty);
   const [error, setError] = useState<string | null>(null);
+  // A tentativa que ficou sem resposta continua enderecavel: guardamos a chave
+  // do run para que o operador saiba que existe algo a reconsultar, e nao so
+  // uma frase de erro. `null` = nenhuma tentativa pendente.
+  const [pendingRunId, setPendingRunId] = useState<string | null>(null);
   const [created, setCreated] = useState<{
     label: string;
-    actionUrl: string;
-    expiresAt: string;
+    // Nulo quando o replay encontrou uma conta cujo dono ja definiu a senha:
+    // nao ha convite novo a emitir, e fingir que ha seria inventar segredo.
+    actionUrl: string | null;
+    expiresAt: string | null;
+    replayed: boolean;
   } | null>(null);
   const [provisionPending, setProvisionPending] = useState(false);
   const [live, setLive] = useState(false);
@@ -181,6 +281,13 @@ export function PlatformAccountsPage() {
   });
 
   const tenants = useMemo(() => tenantsQuery.data ?? [], [tenantsQuery.data]);
+  /**
+   * `?? []` apaga a diferenca entre "vazio" e "nao sei". Este booleano guarda a
+   * diferenca para os consumidores que precisam AFIRMAR alguma coisa sobre a
+   * carteira de clientes — hoje o contador do cabecalho, que sem ele estampa
+   * "0 contas" para uma leitura que nunca chegou.
+   */
+  const tenantsUnknown = tenantsQuery.isError || tenantsQuery.isLoading;
 
   // --- estado mutavel da animacao (refs p/ nao re-renderizar a cada batida) ---
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -216,18 +323,26 @@ export function PlatformAccountsPage() {
   async function provisionTenant() {
     setProvisionPending(true);
     setCreated(null);
+    // A chave nasce ANTES do POST e sobrevive a retentativas do mesmo
+    // formulario: e ela que transforma "tentar de novo" em replay do mesmo run
+    // em vez de uma segunda conta (ou um 409 sem saida). Ver provision-run-key.
+    const run = resolveProvisionRunKey(runStorage(), form);
     try {
       const result = await api.provisionTenant(token ?? "", {
         name: form.name.trim(),
         ownerName: form.ownerName.trim(),
         ownerEmail: form.ownerEmail.trim(),
         branchName: form.branchName.trim() || undefined,
+        onboardingRunId: run.onboardingRunId,
       });
       setError(null);
+      setPendingRunId(null);
+      clearProvisionRunKey(runStorage());
       setCreated({
         label: `${result.name} (${result.ownerEmail})`,
-        actionUrl: result.activation.actionUrl,
-        expiresAt: result.activation.expiresAt,
+        actionUrl: result.activation?.actionUrl ?? null,
+        expiresAt: result.activation?.expiresAt ?? null,
+        replayed: result.replayed,
       });
       setForm(empty);
       void queryClient.invalidateQueries({ queryKey: ["platform-tenants"] });
@@ -238,8 +353,51 @@ export function PlatformAccountsPage() {
           ? err.message
           : t("platformPage.accounts.errors.provision"),
       );
+      // A falha pode ser um commit sem resposta: o servidor tem orcamento maior
+      // que a paciencia do cliente. A lista precisa ser reconsultada AQUI —
+      // senao a conta recem-criada nao aparece e a tela sustenta a mentira.
+      setPendingRunId(run.onboardingRunId);
+      void queryClient.invalidateQueries({ queryKey: ["platform-tenants"] });
+      void queryClient.invalidateQueries({ queryKey: ["platform-overview"] });
     } finally {
       setProvisionPending(false);
+    }
+  }
+
+  /**
+   * A saida do estado "nao sei se criou": pergunta ao servidor o que aquele run
+   * fez. Ele responde 404 quando nada foi commitado (a tentativa realmente
+   * falhou) e devolve a conta quando o commit aconteceu depois do cliente
+   * desistir — que e exatamente o caso da conta orfa.
+   */
+  const [runLookupPending, setRunLookupPending] = useState(false);
+  const [runVerdict, setRunVerdict] = useState<string | null>(null);
+
+  async function inspectPendingRun() {
+    if (!pendingRunId) return;
+    setRunLookupPending(true);
+    setRunVerdict(null);
+    try {
+      const run = await api.platformProvisionRun(token ?? "", pendingRunId);
+      setRunVerdict(
+        t("platformPage.accounts.provision.runFound", {
+          name: run.tenantName,
+          email: run.ownerEmail,
+        }),
+      );
+      void queryClient.invalidateQueries({ queryKey: ["platform-tenants"] });
+    } catch (err) {
+      // 404 aqui e uma boa noticia e precisa ser dita como tal: nada foi
+      // criado, entao repetir o formulario e seguro.
+      setRunVerdict(
+        err instanceof ApiError && err.status === 404
+          ? t("platformPage.accounts.provision.runMissing")
+          : err instanceof ApiError
+            ? err.message
+            : t("platformPage.accounts.errors.provision"),
+      );
+    } finally {
+      setRunLookupPending(false);
     }
   }
 
@@ -773,6 +931,11 @@ export function PlatformAccountsPage() {
   const ov = overviewQuery.data;
   // Zero e um fato lido; travessao e "nao li". Ver `platform-kpi.ts` para o
   // defeito de precedencia que fazia os dois virarem a mesma coisa.
+  //
+  // Corrigir a precedencia nao bastava: `dash` so recebe o valor, entao
+  // "carregando" e "falhou" chegavam nele como o MESMO `undefined` e viravam o
+  // mesmo travessao mudo. Os tres estados agora se separam fora dela — o
+  // travessao continua sendo "nao li", e o motivo aparece na faixa.
   const dash = platformKpiValue;
 
   return (
@@ -823,7 +986,7 @@ export function PlatformAccountsPage() {
 
       <main className="pc-main">
         {/* KPI STRIP */}
-        <section className="pc-kpis">
+        <section className="pc-kpis" aria-busy={overviewQuery.isLoading}>
           <div className="ds-metric">
             <div className="ds-metric-head">
               <span className="ds-metric-label">
@@ -917,6 +1080,26 @@ export function PlatformAccountsPage() {
             <canvas ref={sparkRef} className="pc-spark" />
           </div>
         </section>
+
+        {/*
+          Sem esta faixa, os cinco travessoes de uma falha de leitura eram
+          indistinguiveis dos cinco travessoes de "ainda chegando" — e como
+          `refetchInterval` re-tenta sozinho a cada 15s, uma janela inteira de
+          indisponibilidade sumia sem deixar rastro na tela. Carregando =
+          `aria-busy` na faixa e nenhuma faixa de erro; falhou = esta faixa,
+          com o motivo do servidor e uma saida.
+        */}
+        {overviewQuery.isError && (
+          <div className="pc-kpis-error" role="alert">
+            <strong>{t("platformPage.accounts.errors.overviewLoad")}</strong>
+            {overviewQuery.error instanceof Error && (
+              <span>{overviewQuery.error.message}</span>
+            )}
+            <button type="button" onClick={() => void overviewQuery.refetch()}>
+              {t("common.retry")}
+            </button>
+          </div>
+        )}
 
         <BackgroundJobsDeadLetterPanel token={token ?? ""} />
 
@@ -1043,9 +1226,14 @@ export function PlatformAccountsPage() {
               <div className="pc-clients-title">
                 <span>{t("platformPage.accounts.clients.title")}</span>
                 <span className="pc-clients-count">
-                  {t("platformPage.accounts.clients.accounts", {
-                    count: tenants.length,
-                  })}
+                  {/* Sem leitura confirmada nao existe contagem: "0 contas"
+                      seria a plataforma negando a propria carteira de
+                      clientes enquanto eles pagam. */}
+                  {tenantsUnknown
+                    ? PLATFORM_KPI_UNKNOWN
+                    : t("platformPage.accounts.clients.accounts", {
+                        count: tenants.length,
+                      })}
                 </span>
               </div>
               <span className="pc-clients-by">
@@ -1055,6 +1243,24 @@ export function PlatformAccountsPage() {
             <div className="pc-clients-list">
               {tenantsQuery.isLoading ? (
                 <div className="pc-log-empty">{t("common.loading")}</div>
+              ) : tenantsQuery.isError ? (
+                // Antes esta falha caia direto no EmptyState: a plataforma
+                // afirmava "nenhuma conta ainda" com clientes reais em
+                // producao. Falha de leitura nunca e ausencia de dado.
+                <div className="pc-clients-error" role="alert">
+                  <strong>
+                    {t("platformPage.accounts.errors.tenantsLoad")}
+                  </strong>
+                  {tenantsQuery.error instanceof Error && (
+                    <span>{tenantsQuery.error.message}</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void tenantsQuery.refetch()}
+                  >
+                    {t("common.retry")}
+                  </button>
+                </div>
               ) : tenants.length === 0 ? (
                 <EmptyState
                   title={t("platformPage.accounts.clients.emptyTitle")}
@@ -1190,39 +1396,79 @@ export function PlatformAccountsPage() {
                 </Field>
               </div>
 
-              {error && <div className="pc-error">{error}</div>}
+              {error && (
+                <div className="pc-error" role="alert">
+                  <span>{error}</span>
+                  {pendingRunId && (
+                    <span className="pc-run-recovery">
+                      {/* Erro de provisionamento nao prova que nada foi criado:
+                          o servidor commita ate depois de o cliente desistir.
+                          Perguntar pelo run e a unica leitura honesta. */}
+                      <span>
+                        {t("platformPage.accounts.provision.runPending", {
+                          id: pendingRunId,
+                        })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void inspectPendingRun()}
+                        disabled={runLookupPending}
+                      >
+                        {runLookupPending
+                          ? t("platformPage.accounts.provision.runChecking")
+                          : t("platformPage.accounts.provision.runCheck")}
+                      </button>
+                      {runVerdict && (
+                        <span className="pc-run-verdict" role="status">
+                          {runVerdict}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </div>
+              )}
               {created && (
                 <div className="pc-success pc-action-link" role="status">
                   <strong>
-                    {t("platformPage.accounts.provision.created", {
-                      name: created.label,
-                    })}
+                    {t(
+                      created.replayed
+                        ? "platformPage.accounts.provision.recovered"
+                        : "platformPage.accounts.provision.created",
+                      { name: created.label },
+                    )}
                   </strong>
-                  <span>
-                    {t("platformPage.accounts.provision.inviteReady", {
-                      date: formatCanonicalDateTime(
-                        parseExplicitInstant(created.expiresAt),
-                        {
-                          locale: i18n.resolvedLanguage ?? i18n.language,
-                          timeZone: "UTC",
-                        },
-                        {
-                          dateStyle: "short",
-                          timeStyle: "short",
-                          timeZoneName: "short",
-                        },
-                      ),
-                    })}
-                  </span>
-                  <code>{created.actionUrl}</code>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void navigator.clipboard.writeText(created.actionUrl)
-                    }
-                  >
-                    {t("platformPage.accounts.provision.copyInvite")}
-                  </button>
+                  {created.actionUrl && created.expiresAt ? (
+                    <>
+                      <span>
+                        {t("platformPage.accounts.provision.inviteReady", {
+                          date: formatCanonicalDateTime(
+                            parseExplicitInstant(created.expiresAt),
+                            {
+                              locale: i18n.resolvedLanguage ?? i18n.language,
+                              timeZone: "UTC",
+                            },
+                            {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                              timeZoneName: "short",
+                            },
+                          ),
+                        })}
+                      </span>
+                      <code>{created.actionUrl}</code>
+                      <CopyLinkButton
+                        value={created.actionUrl}
+                        label={t("platformPage.accounts.provision.copyInvite")}
+                      />
+                    </>
+                  ) : (
+                    // Replay de conta cujo dono ja definiu a senha: nao existe
+                    // convite novo. Dizer isso e melhor do que uma caixa vazia
+                    // onde antes havia um link.
+                    <span>
+                      {t("platformPage.accounts.provision.noInviteNeeded")}
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -1331,7 +1577,11 @@ export function PlatformAccountsPage() {
                 className="pc-drawer-tabs"
                 aria-label={t("platformPage.accounts.drawer.tabsAria")}
               >
-                {PLATFORM_TENANT_TABS.map((tab) => (
+                {/* A lista congelada continua intacta: `parsePlatformTenantRoute`
+                    depende dela e um deep link removido de la cairia em
+                    "/platform" sem explicacao. O filtro e de RENDER, e o painel
+                    cobre quem chegou por URL com o proprio estado. */}
+                {visibleTenantTabs.map((tab) => (
                   <a
                     key={tab}
                     href={platformTenantTabPath(openTenantId, tab)}
@@ -1395,14 +1645,12 @@ export function PlatformAccountsPage() {
                           role="status"
                         >
                           <code>{actionLink}</code>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void navigator.clipboard.writeText(actionLink)
-                            }
-                          >
-                            {t("platformPage.accounts.drawer.copyResetLink")}
-                          </button>
+                          <CopyLinkButton
+                            value={actionLink}
+                            label={t(
+                              "platformPage.accounts.drawer.copyResetLink",
+                            )}
+                          />
                         </div>
                       )}
 

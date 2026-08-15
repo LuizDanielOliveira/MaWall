@@ -1,6 +1,6 @@
 {
   "generatedBy": "scripts/check-i18n-adoption.mjs",
-  "total": 2045,
+  "total": 2032,
   "files": {
     "app/App.tsx": 1,
     "components/alerts/alerts-control.ts": 42,
@@ -28,7 +28,7 @@
     "components/menu/CategoryRail.tsx": 24,
     "components/menu/menu.filters.ts": 18,
     "components/menu/menu.types.ts": 8,
-    "components/menu/MenuCenter.tsx": 59,
+    "components/menu/MenuCenter.tsx": 52,
     "components/menu/MenuFiltersPopover.tsx": 7,
     "components/menu/ProductInspector.tsx": 27,
     "components/menu/ProductTable.tsx": 15,
@@ -48,7 +48,7 @@
     "kds/kds-model.ts": 77,
     "kds/kds-prefs.ts": 12,
     "kds/kds-sounds.ts": 19,
-    "kds/KdsBoard.tsx": 77,
+    "kds/KdsBoard.tsx": 71,
     "kds/KdsEmpty.tsx": 9,
     "kds/KdsHistory.tsx": 8,
     "kds/KdsKioskPage.tsx": 21,

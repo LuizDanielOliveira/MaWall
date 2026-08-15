@@ -51,6 +51,18 @@ export function paymentErrorMessageName(error) {
   return code ? (MESSAGE_BY_CODE[code] ?? null) : null;
 }
 
+/**
+ * "Nao ha caixa aberto nesta filial."
+ *
+ * Isto NAO e um beco: e uma pergunta. Quem recebe este codigo deve oferecer a
+ * escolha (abrir o caixa ou guardar na carteira com um motivo), nunca encerrar
+ * a tentativa numa frase vermelha. Mora aqui, e nao duplicado em cada tela,
+ * porque o PDV e o app do garcom precisam responder a mesma coisa.
+ */
+export function isCashRegisterRequired(error) {
+  return paymentErrorCode(error) === "CASH_REGISTER_REQUIRED";
+}
+
 /** Codigos classificados, para os testes de contrato das telas. */
 export function classifiedPaymentErrorCodes() {
   return Object.keys(MESSAGE_BY_CODE);

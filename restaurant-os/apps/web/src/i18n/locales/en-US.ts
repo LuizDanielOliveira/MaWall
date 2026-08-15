@@ -1909,6 +1909,10 @@ const enUS: TranslationResource = {
       methodVoucher: "Voucher",
       methodCourtesy: "Courtesy",
       methodPending: "Pending",
+      courtesyReasonLabel: "Courtesy reason",
+      courtesyReasonPlaceholder: "e.g. dish served cold",
+      courtesyReasonRequired: "Enter the courtesy reason.",
+      courtesyDisabled: "Courtesy is disabled in the branch settings.",
       amountLabel: "Amount",
       presetRemaining: "Remaining",
       presetSplit: "Split evenly",
@@ -6054,6 +6058,41 @@ const enUS: TranslationResource = {
     },
   },
   commercial: {
+    /**
+     * Subscription gate: WHY the account has no access, in operator language.
+     * Without these the screen only said "no effective plan" and the owner
+     * could not tell suspended from expired from cancelled.
+     */
+    gate: {
+      blocked: {
+        suspended: "Subscription suspended — access is closed until settled.",
+        cancelled:
+          "Subscription cancelled — reopening creates a new subscription; the current one is kept as history.",
+        periodExpired: "Contracted period expired — access is closed.",
+        periodExpiredAt:
+          "Contracted period expired on {{date}} — access is closed.",
+        trialExpired: "Trial ended — access is closed.",
+        trialExpiredAt: "Trial ended on {{date}} — access is closed.",
+        graceExpired:
+          "Grace period exhausted — access is closed for non-payment.",
+        graceExpiredAt:
+          "Grace period exhausted on {{date}} — access is closed for non-payment.",
+        notStarted: "Subscription has not started yet.",
+        notStartedAt: "Subscription starts on {{date}}.",
+        none: "This account has no subscription on record.",
+        unknown:
+          "No access. This server version did not report the reason; check the subscription before acting.",
+      },
+      deadline: {
+        trial: "Trial ends on {{date}} ({{days}}).",
+        grace: "Payment deadline ends on {{date}} ({{days}}).",
+        cancelAtPeriodEnd:
+          "Cancellation scheduled: access ends on {{date}} ({{days}}).",
+        daysLeft_one: "{{count}} day left",
+        daysLeft_other: "{{count}} days left",
+        today: "ends today",
+      },
+    },
     subscription: {
       loading: "Loading plan and usage…",
       loadError: "Could not query the commercial contract.",
@@ -6066,9 +6105,11 @@ const enUS: TranslationResource = {
       refresh: "Refresh",
       currentPlan: "Current plan",
       periodRange: "{{from}} to {{to}}",
-      noPlanTitle: "No effective plan",
+      noPlanTitle: "No plan covering this account right now",
       noPlanBody:
-        "The backend found no active subscription, valid trial or grace period.",
+        "There is no active subscription, valid trial or grace period. No account data was deleted: talk to whoever owns the plan to restore access.",
+      blockedNextStep:
+        "No account data was deleted. Talk to whoever owns the plan to restore access.",
       noCapabilities: "There are no capabilities linked to the current plan.",
       overrides_one: "{{count}} active commercial adjustment",
       overrides_other: "{{count}} active commercial adjustments",
@@ -6605,7 +6646,33 @@ const enUS: TranslationResource = {
     users: {
       count_one: "{{count}} user",
       count_other: "{{count}} users",
-      empty: "No user registered.",
+      countUnknown: "Users",
+      loadError: "Could not load the users",
+      detailLoadError: "Could not load this user",
+      unexpectedEmpty:
+        "The read went through but returned no user — and every account has at least its owner. Try again; if it keeps happening, contact support.",
+      noRoles: "This user has no role.",
+      rolesNeedRoleView:
+        "Editing roles requires the permission to view roles (role.view). Below are the roles this person has today.",
+      rolesLoadError:
+        "Could not load the role list. Below are the roles this person has today.",
+      createNeedsRoles:
+        "Creating a user requires the role list, and it is not available right now. Reload the roles before creating.",
+      createNeedsRoleView:
+        "Creating a user requires at least one role, and picking a role requires the permission to view roles (role.view). Ask an administrator for it.",
+      selfRoleLocked:
+        "Changing your own role requires another authorized administrator.",
+      selfNotice:
+        "This is your own user: you cannot change your own role or block yourself. Ask another administrator for those changes.",
+      rolesFloor:
+        "A user needs at least one role. To remove access without deleting the account, use Deactivate or Block — the roles stay saved and come back when you reactivate.",
+      blockSelf:
+        "Blocking yourself removes your access immediately and only another administrator can undo it.",
+      revokeSessionsSelf: "End my sessions",
+      revokeSessionsSelfConfirmTitle: "This ends this session too",
+      revokeSessionsSelfConfirmBody:
+        "The system deletes all of your sessions, including the one open here. You are signed out now and sign back in with the same password.",
+      revokeSessionsSelfConfirmYes: "End and sign out",
       selectTitle: "Select a user",
       selectBody: "Pick a user to see details and roles.",
       created: "User created.",
@@ -6641,6 +6708,16 @@ const enUS: TranslationResource = {
     roles: {
       count_one: "{{count}} role",
       count_other: "{{count}} roles",
+      countUnknown: "Roles",
+      loadError: "Could not load the roles",
+      detailLoadError: "Could not load this role",
+      permissionsLoadError: "Could not load the permissions",
+      unexpectedEmpty:
+        "The read went through but returned no role — and every account is created with the template roles. Try again; if it keeps happening, contact support.",
+      selfRoleConfirmTitle: "You are editing the role you wear yourself",
+      selfRoleConfirmBody:
+        "Saving ends your session and applies these permissions to you as well. If you remove administration here, you may not be able to give it back on your own.",
+      selfRoleConfirmYes: "Save anyway",
       usersCount_one: "{{count}} user",
       usersCount_other: "{{count}} users",
       permissionsCount_one: "{{count}} permission",
@@ -6655,7 +6732,7 @@ const enUS: TranslationResource = {
       savePermissions: "Save permissions",
       savePermissionsDone: "Permissions updated.",
       protectedNote:
-        "The administrator role is protected and always has full access.",
+        "This role is maintained by the system and cannot be edited here. The checkboxes below show what it actually holds today; if any key is missing, the system update restores the role — nothing for you to do.",
       sensitiveTitle: "Sensitive financial or administrative action",
       cashSegregationTitle: "This role both counts and rewrites the drawer",
       cashSegregationBody:

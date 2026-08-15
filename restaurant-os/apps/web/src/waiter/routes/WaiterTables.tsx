@@ -23,6 +23,7 @@ import {
   tableBelongsToWaiter,
   useWaiterClock,
   useWaiterTables,
+  waiterActionDenialReason,
   type WaiterPriority,
 } from "../waiter-data";
 
@@ -139,6 +140,19 @@ export function WaiterTables() {
       .sort((a, b) => a.code.localeCompare(b.code, locale, { numeric: true }));
   }, [filter, locale, search, tables, user?.id]);
 
+  /**
+   * Filial sem NENHUMA mesa cadastrada — que nao e "tudo em ordem".
+   *
+   * No primeiro login de um tenant recem-criado a tela abria com "Tudo em ordem
+   * por agora", quatro metricas zeradas e "Nenhuma mesa neste filtro" — uma
+   * frase que culpa o filtro quando o problema e que nao existe mesa nenhuma, e
+   * um titulo que afirma algo falso sobre a operacao. E a mesma regra que o
+   * cabecalho de WaiterTablesPending ja documenta: estado calmo so pode ser dito
+   * quando se sabe. Le `tables` cru, e nao `visible`, senao uma busca sem
+   * resultado tambem cairia no texto de "filial sem mesa".
+   */
+  const noTables = !isLoading && !isError && (tables ?? []).length === 0;
+
   const openSearch = () => setSearchOpen(true);
   const closeSearch = () => {
     setSearch("");
@@ -158,11 +172,13 @@ export function WaiterTables() {
           <div>
             <span className="wt-kicker">{t("waiter.tables.nowKicker")}</span>
             <h1 id="wt-now-title">
-              {priorities.length > 0
-                ? t("waiter.tables.nowCount", {
-                    count: priorities.length,
-                  })
-                : t("waiter.tables.nowCalm")}
+              {noTables
+                ? t("waiter.tables.emptySetup")
+                : priorities.length > 0
+                  ? t("waiter.tables.nowCount", {
+                      count: priorities.length,
+                    })
+                  : t("waiter.tables.nowCalm")}
             </h1>
           </div>
           {priorities.length > 1 && (
@@ -186,9 +202,20 @@ export function WaiterTables() {
             }
           />
         ) : (
+          /*
+            Mesma caixa, mesma altura: o vazio de setup ocupa exatamente o lugar
+            do estado calmo, entao nao ha salto de layout no hero medido pelo
+            gate. Muda o TEXTO, nao a estrutura.
+          */
           <div className="wt-now-calm">
             <CheckCircle2 size={20} />
-            <span>{t("waiter.tables.nowCalmBody")}</span>
+            <span>
+              {noTables
+                ? ownOnly
+                  ? t("waiter.tables.emptySetupHintWaiter")
+                  : t("waiter.tables.emptySetupHintManager")
+                : t("waiter.tables.nowCalmBody")}
+            </span>
           </div>
         )}
 
@@ -300,7 +327,15 @@ export function WaiterTables() {
               {t(item.labelKey)}
             </button>
           ))}
-          {(filter !== (ownOnly ? "mine" : "all") || search) && (
+          {/*
+            O chip tambem aparece quando o filtro esta no padrao e mesmo assim
+            nao sobrou nada: o garcom sem mesa atribuida nasce em "Minhas
+            mesas", ve a lista vazia e a unica saida — limpar o filtro — ficava
+            escondida exatamente no caso dele.
+          */}
+          {(filter !== (ownOnly ? "mine" : "all") ||
+            search ||
+            (visible.length === 0 && !noTables)) && (
             <button
               type="button"
               className="wt-chip wt-chip-clear"
@@ -324,7 +359,11 @@ export function WaiterTables() {
           </div>
         )}
         {!isLoading && !isError && visible.length === 0 && (
-          <div className="wt-empty">{t("waiter.tables.emptyFilter")}</div>
+          <div className="wt-empty">
+            {noTables
+              ? t("waiter.tables.emptySetup")
+              : t("waiter.tables.emptyFilter")}
+          </div>
         )}
 
         <div className="wt-table-rows">
@@ -394,6 +433,7 @@ function NowCard({
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
+  const denialReason = waiterActionDenialReason(priority.action);
   return (
     <article
       className={`wt-now-card is-severity-${priority.severity}`}
@@ -419,6 +459,11 @@ function NowCard({
       >
         {priority.action.label}
       </button>
+      {denialReason && (
+        <p className="wt-denial-reason" role="status">
+          {denialReason}
+        </p>
+      )}
       <aside className="wt-now-sinapse">
         <Sparkles size={15} />
         <div>
@@ -439,6 +484,7 @@ function TableRow({ table }: { table: RestaurantTable }) {
   const { user } = useAuth();
   const session = openSessionOf(table);
   const resolved = resolveWaiterTable(table, user?.permissions);
+  const denialReason = waiterActionDenialReason(resolved.primaryAction);
   const people = session?.partySize;
   const target = resolved.primaryAction.href || `/tables/${table.id}`;
 
@@ -484,6 +530,11 @@ function TableRow({ table }: { table: RestaurantTable }) {
       >
         {resolved.primaryAction.label}
       </button>
+      {denialReason && (
+        <p className="wt-denial-reason" role="status">
+          {denialReason}
+        </p>
+      )}
     </article>
   );
 }

@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/auth-context";
 import { haptic, hapticsEnabled, setHapticsEnabled } from "../lib/haptics";
+import { watchKeyboardInset } from "../lib/keyboard-inset";
 import { useRealtime } from "../realtime/RealtimeProvider";
 import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";
 import {
@@ -135,6 +136,12 @@ export function WaiterShell() {
     const main = document.querySelector<HTMLElement>(".wt-main");
     if (main) main.scrollTop = 0;
   }, [location.pathname]);
+
+  // Montado uma vez para o app inteiro: enquanto o teclado virtual estiver
+  // aberto, `--wt-keyboard-inset` levanta as barras fixas (carrinho, acoes,
+  // navegacao) e as folhas de baixo para cima. Sem isso o CTA fica ATRAS do
+  // teclado no iOS, que nao implementa `interactive-widget`.
+  useEffect(() => watchKeyboardInset(), []);
 
   const retryConnection = () => {
     if (!browserOnline) return;

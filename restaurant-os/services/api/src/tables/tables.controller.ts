@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
+import { CurrentPermissions } from '../auth/decorators/current-permissions.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -25,16 +26,26 @@ import { TablesService } from './tables.service';
 export class TablesController {
   constructor(private readonly tablesService: TablesService) {}
 
+  // A rota abre com `table.view`. Os valores da conta que vinham embutidos no
+  // payload compacto exigem `bill.view` a mais — e essa leitura so existe em
+  // `request.authUser`, nunca no `JwtPayload` de `@CurrentUser()`.
   @RequirePermissions('table.view')
   @Get()
-  findAll(@CurrentUser() user: JwtPayload) {
-    return this.tablesService.findAll(user);
+  findAll(
+    @CurrentUser() user: JwtPayload,
+    @CurrentPermissions() permissions: string[],
+  ) {
+    return this.tablesService.findAll(user, permissions);
   }
 
   @RequirePermissions('table.view')
   @Get(':id')
-  findOne(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.tablesService.findOne(user, id);
+  findOne(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @CurrentPermissions() permissions: string[],
+  ) {
+    return this.tablesService.findOne(user, id, permissions);
   }
 
   @RequirePermissions('table.manage')

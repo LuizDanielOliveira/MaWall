@@ -28,6 +28,20 @@
 .pt-overrides button:disabled { opacity: .55; cursor: not-allowed; }
 .pt-admin-actions small { flex: 1 1 180px; color: var(--ros-text-muted); font-size: 9px; text-align: right; }
 .pt-inline-error { padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--ros-danger) 34%, var(--ros-border)); border-radius: 9px; background: var(--ros-danger-soft); color: var(--ros-danger); font-size: 10px; }
+/* Desfecho declarado de uma acao sensivel: nao e erro, entao nao pode usar a
+   faixa vermelha; e resposta, entao nao pode ser invisivel. */
+.pt-inline-note { display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--ros-success) 34%, var(--ros-border)); border-radius: 9px; background: var(--ros-success-soft); color: var(--ros-text); font-size: 10px; }
+.pt-inline-note svg { flex: 0 0 auto; margin-top: 1px; color: var(--ros-success); }
+.pt-inline-note span { display: grid; flex: 1 1 auto; gap: 2px; }
+.pt-inline-note button { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 7px; background: none; color: inherit; cursor: pointer; }
+.pt-inline-note button:hover,
+.pt-inline-note button:focus-visible { border-color: var(--ros-border); outline: none; box-shadow: var(--ros-focus-ring); }
+/* Portao fechado: o cartao nao pode continuar com a cor de conta saudavel. */
+.pt-plan-card.is-gate-closed { border-color: color-mix(in srgb, var(--ros-danger) 38%, var(--ros-border)); background: var(--ros-danger-soft); }
+.pt-plan-card.is-gate-closed .pt-chip { background: color-mix(in srgb, var(--ros-danger) 18%, transparent); color: var(--ros-danger); }
+.pt-gate-reason { grid-column: 1 / -1; margin: 0; color: var(--ros-danger); font-size: 10px; font-weight: 700; }
+.pt-form-note { grid-column: 1 / -1; margin: 0; color: var(--ros-text-soft); font-size: 10px; line-height: 1.45; }
+.pt-admin-actions button.pt-reactivate { border-color: color-mix(in srgb, var(--ros-success) 45%, var(--ros-border)); color: var(--ros-success); }
 .pt-admin-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; padding: 13px; border: 1px solid color-mix(in srgb, var(--ros-brand-action) 34%, var(--ros-border)); border-radius: 12px; background: var(--ros-color-ivory-200); }
 .pt-admin-form > header { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 10px; }
 .pt-admin-form > header button { width: 32px; padding: 0; }

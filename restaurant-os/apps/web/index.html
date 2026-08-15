@@ -13,9 +13,19 @@
       equivalente; a assimetria entre os dois apps era o que estava errado.
     -->
     <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <!--
+      `interactive-widget=resizes-content`: sem esta chave o teclado virtual
+      sobe SEM encolher o layout viewport, e todo `position: fixed` continua
+      ancorado no rodape original — ou seja, atras do teclado. No app do
+      garcom isso escondia o CTA de cobrar com o campo de valor em foco.
+
+      Ela cobre Chrome/Android. O Safari do iOS nao a implementa, e por isso a
+      outra metade (`src/lib/keyboard-inset.ts`, que mede a `visualViewport` e
+      escreve `--wt-keyboard-inset`) nao e opcional.
+    -->
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <meta name="theme-color" content="#211b1c" />
     <meta name="mobile-web-app-capable" content="yes" />

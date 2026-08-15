@@ -39,6 +39,7 @@ import {
   type TableStatus,
 } from "../../lib/api";
 import { NoCashRegisterDialog } from "../cash/NoCashRegisterDialog";
+import { isCashRegisterRequired } from "../../lib/payment-error-code";
 import { dashboardSectionPath } from "../../lib/dashboard-route";
 import { SessionCustomerPicker } from "./SessionCustomerPicker";
 import { usePermissions } from "../../auth/permissions";
@@ -991,7 +992,10 @@ export function TableActionDrawer({
               canResume={canResumeBill}
               canCloseBill={canCloseBill}
               canCloseSession={canCloseSession}
-              allowCourtesy={flags.allowCourtesy}
+              // Cortesia perdoa ate 100% da conta e agora tem chave propria.
+              // Sem esta metade, o operador escolhe "Cortesia" e leva 403 sem
+              // explicacao — a autoridade fechada viraria beco sem saida.
+              allowCourtesy={flags.allowCourtesy && can("bill.courtesy.apply")}
               onMethodChange={setPaymentMethod}
               onAmountChange={updatePaymentAmount}
               onUseRemaining={() => setPaymentAmount(formatMoney(remainingCents))}
@@ -1578,17 +1582,6 @@ function formatMoney(cents: number) {
  * silencio na primeira reescrita — e aqui quebrar em silencio significa mostrar
  * de novo o beco sem saida que este codigo existe para eliminar.
  */
-function isCashRegisterRequired(error: unknown) {
-  if (!(error instanceof ApiError)) return false;
-  const payload = error.payload;
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    return false;
-  }
-  return (
-    (payload as Record<string, unknown>).code === "CASH_REGISTER_REQUIRED"
-  );
-}
-
 function formatOperationalError(error: unknown, t: TFunction) {
   const message =
     error instanceof Error

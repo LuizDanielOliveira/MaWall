@@ -126,9 +126,38 @@ const ptBRWaiter = {
         feedbackOn: "Feedback tátil ligado",
         feedbackOff: "Feedback tátil desligado",
       },
+      // Por que um botão está apagado. Texto VISÍVEL na tela, nunca `title`:
+      // /waiter é uma PWA de toque, onde tooltip não dispara e o browser ainda
+      // suprime evento de mouse em elemento `disabled`.
+      permissions: {
+        generic: "Seu perfil não tem permissão para esta ação.",
+        tableManage:
+          "Só quem gerencia mesas pode mudar o estado desta mesa — peça ao gerente.",
+        sessionOpen:
+          "Seu perfil não abre atendimento. Peça ao gerente para abrir a mesa.",
+        sessionClose:
+          "Seu perfil não encerra atendimento. Peça ao gerente para finalizar a mesa.",
+        orderCreate:
+          "Seu perfil não cria pedido. Peça ao gerente para lançar este pedido.",
+        orderItemAdd:
+          "Seu perfil não lança itens. Peça ao gerente para adicionar ao pedido.",
+        orderItemCancel:
+          "Seu perfil não cancela itens. Peça ao gerente para cancelar.",
+        paymentRegister:
+          "Seu perfil não registra recebimento. Chame o caixa ou o gerente.",
+        billRequest:
+          "Seu perfil não solicita a conta. Peça ao gerente para fechar a conta.",
+      },
       denied: {
         title: "Sem acesso ao salão",
         body: "Seu usuário não tem permissão para operar mesas.",
+        // A visão de rua NÃO é falta de permissão: quem está aqui tem as
+        // chaves de mesa e pedi-las de novo ao gerente não destravaria nada.
+        // Dizer "sem permissão" mandaria o operador abrir um chamado pedindo o
+        // que ele já possui.
+        streetTitle: "Sua visão é de rua",
+        streetBody:
+          "O salão fica fora da visão de rua, então o modo garçom não abre para você. Suas telas de venda, clientes e relatórios continuam disponíveis. Fale com o gerente se precisar voltar à visão completa.",
         back: "Voltar",
       },
       tables: {
@@ -147,6 +176,9 @@ const ptBRWaiter = {
           open: "Abrir mesa",
           receive: "Receber",
           clean: "Mesa limpa",
+          // Mesa ocupada sem atendimento aberto: DIRTY é a única transição que
+          // o servidor aceita a partir dos quatro status envolvidos.
+          recover: "Enviar para limpeza",
           unblock: "Desbloquear",
           follow: "Acompanhar",
           serve: "Atender",
@@ -185,6 +217,15 @@ const ptBRWaiter = {
         loading: "Carregando mesas...",
         loadError: "Não foi possível carregar.",
         emptyFilter: "Nenhuma mesa neste filtro.",
+        emptySetup: "Nenhuma mesa cadastrada nesta filial.",
+        emptySetupHintManager:
+          "Cadastre as mesas no Mapa do Salão para começar a operar.",
+        emptySetupHintWaiter:
+          "Peça ao gerente para cadastrar as mesas desta filial.",
+        recoverBody:
+          "Mesa ocupada sem atendimento aberto. Envie para limpeza para devolvê-la ao salão.",
+        stuckSession:
+          "Mesa travada por sessão inconsistente ({{id}}). O suporte precisa corrigir no sistema — não há ação possível pelo app.",
         nowKicker: "Agora",
         nowCount_one: "{{count}} ação precisa de você",
         nowCount_other: "{{count}} ações precisam de você",
@@ -233,6 +274,16 @@ const ptBRWaiter = {
         deliverReady_one: "Levar {{count}} item à mesa",
         deliverReady_other: "Levar {{count}} itens à mesa",
         deliveryConfirmed: "Entrega confirmada e operação sincronizada.",
+        // Entrega PARCIAL precisa dos números: sem eles o garçom volta à
+        // produção buscar o que já está na mesa, e o cliente recebe em dobro.
+        deliverPartial_one:
+          "{{delivered}} de {{total}} itens confirmados; {{failed}} ainda pendente — tente novamente.",
+        deliverPartial_other:
+          "{{delivered}} de {{total}} itens confirmados; {{failed}} ainda pendentes — tente novamente.",
+        recoverTitle: "Mesa presa sem atendimento",
+        recoverBody:
+          "Esta mesa está ocupada sem nenhum atendimento aberto. Envie para limpeza e depois libere para o salão.",
+        recoverAction: "Enviar para limpeza",
         followProduction: "Acompanhar produção",
         evidenceCall: "Chamado ativo desta mesa.",
         evidenceReady_one: "{{count}} item marcado como pronto pela produção.",
@@ -242,8 +293,12 @@ const ptBRWaiter = {
         evidenceSession: "Atendimento aberto há {{elapsed}}.",
         confidenceHigh: "Confiança alta · dados ao vivo",
         ruleTitle: "Conta protegida pela regra de produção",
+        // "pode ser bloqueado" era um hedge de quando a tela não sabia. Agora
+        // ela sabe: lê a mesma lista de status do servidor (incluindo PRONTO,
+        // que é comida no balcão ainda não entregue) e a flag da filial. Se
+        // esta faixa aparece, o fechamento ESTÁ bloqueado.
         ruleBody:
-          "O fechamento pode ser bloqueado enquanto houver item em preparo.",
+          "O fechamento está bloqueado enquanto houver item em preparo ou pronto aguardando entrega.",
         openKicker: "Abrir atendimento",
         openQuestion: "Quantas pessoas estão na mesa?",
         capacity: "Capacidade: {{seats}} lugares",
@@ -278,6 +333,10 @@ const ptBRWaiter = {
         summaryTotal: "Total",
         summaryPaid: "Pago",
         summaryRemaining: "Restante",
+        // Ausência de dado NÃO é zero. Quando o perfil não tem `bill.view` o
+        // servidor não manda a conta; imprimir "R$ 0,00" faria o operador
+        // acreditar que a mesa não deve nada.
+        summaryHidden: "Sem permissão",
         billSummary: "Resumo da conta",
         billStatus: {
           open: "Em consumo",
@@ -304,6 +363,8 @@ const ptBRWaiter = {
         newOrder: "Novo pedido",
         closing: "Fechando...",
         closeBill: "Fechar conta",
+        closeBillBlocked:
+          "Há item em preparo ou pronto aguardando entrega. Entregue tudo antes de fechar.",
         receive: "Receber",
         resuming: "Retomando...",
         resumeBill: "Retomar conta",
@@ -389,6 +450,8 @@ const ptBRWaiter = {
         callAnswered: "Chamado atendido pelo garçom",
         tableBlocked: "Mesa bloqueada pelo garçom",
         tableCleaned: "Mesa limpa pelo garçom",
+        tableRecovered:
+          "Mesa ocupada sem atendimento aberto, enviada para limpeza pelo garçom",
         tableUnblocked: "Mesa desbloqueada pelo garçom",
         orderSent: "Pedido enviado pelo garçom",
         itemRemoved: "Item removido pelo garçom antes do envio",
@@ -431,6 +494,21 @@ const ptBRWaiter = {
           "Nenhum produto ativo nesta filial. Peça ao gerente para cadastrar o cardápio.",
         noResults: "Nenhum produto corresponde à busca ou à categoria.",
         clearFilters: "Limpar busca e categoria",
+        // O recibo da rodada anterior sai de cena quando o servidor abre um
+        // rascunho novo — mas a informação não se perde no caminho.
+        nextRoundOpen: "Rodada anterior enviada. Este é um novo pedido.",
+        tablesUnavailable:
+          "Não foi possível ler as mesas desta filial. Isso é falha de leitura, não mesa fechada.",
+        modifierGroupEmpty:
+          "{{name}} está sem opções ativas, então este produto não pode ser lançado. Avise o gerente.",
+        blocked: {
+          cancelQueued:
+            "Cancelamento do pedido aguardando conexão: o cardápio fica bloqueado até o servidor confirmar.",
+          noPermission:
+            "Seu perfil não lança itens. Peça ao gerente para adicionar ao pedido.",
+          noOrderPermission:
+            "Seu perfil não abre pedido novo. Peça ao gerente para iniciar o pedido desta mesa.",
+        },
         recent: "Recentes",
         recentDetail: "atalhos deste aparelho",
         soldOut: "Esgotado",
@@ -532,6 +610,9 @@ const ptBRWaiter = {
         amountMode: "Tipo de recebimento",
         totalPayment: "Pagamento total",
         partialPayment: "Pagamento parcial",
+        remainingChanged:
+          "A conta mudou depois que este valor foi preenchido. Agora falta receber {{amount}} — confira antes de registrar.",
+        useNewRemaining: "Usar o novo valor",
         confirmationPending:
           "O pagamento foi registrado; a confirmação complementar será retomada automaticamente.",
         paymentErrors: {
@@ -558,8 +639,32 @@ const ptBRWaiter = {
           kernelUnavailable:
             "O registro de pagamentos está indisponível neste momento. Nada foi cobrado — tente de novo em instantes.",
         },
+        wallet: {
+          title: "Sem caixa aberto: guardar na carteira?",
+          body:
+            "O valor fica registrado na carteira da filial e a gerência concilia no Caixa depois. Nada foi cobrado ainda.",
+          reasonLabel: "Motivo (obrigatório)",
+          reasonPlaceholder: "Ex.: caixa ainda não foi aberto no turno",
+          cancel: "Agora não",
+          confirm: "Guardar na carteira",
+        },
+        blocked: {
+          noPermission:
+            "Seu perfil não registra recebimento. Chame o caixa ou o gerente.",
+          splitsSettled:
+            "Todas as divisões já foram pagas e não há saldo fora delas. Refaça a divisão pelo PDV ou chame o gerente.",
+          splitSurplus:
+            "As divisões existentes já foram pagas: este valor entra como saldo da conta.",
+        },
         errors: {
           noBill: "Conta não encontrada.",
+          billUnavailable:
+            "Não foi possível ler a conta desta mesa. Isso é falha de leitura, não conta inexistente.",
+          sessionWithoutBill: "Esta mesa está aberta sem conta.",
+          sessionWithoutBillHint:
+            "Nenhum item foi lançado ainda, ou a conta não chegou a ser criada. Volte à mesa e lance o pedido; se persistir, avise o gerente.",
+          staleBill:
+            "A última leitura da conta falhou. Os valores abaixo podem estar desatualizados.",
           noAmount: "Informe um valor para receber.",
           overCash:
             "Valor acima do restante só é permitido em dinheiro para cálculo de troco.",
@@ -633,6 +738,8 @@ const ptBRWaiter = {
         addWithPrice: "Adicionar · +{{price}}",
         required: "Obrigatório",
         upTo: "Até {{max}}",
+        groupEmpty:
+          "{{name}} está sem opções ativas. Avise o gerente — este item não pode ser lançado assim.",
         notesLabel: "Observações do item (opcional)",
         notesPlaceholder: "Ex.: sem cebola, molho à parte",
       },

@@ -21,6 +21,8 @@ import { runCriticalBranchCommand } from '../domain-events/critical-command';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import { isCourtesyPayment } from './bill-payment-authority';
+import { BillPaymentAuthorityGuard } from './bill-payment-authority.guard';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
@@ -118,7 +120,19 @@ export class BillsController {
     return this.billsService.split(user, id, dto);
   }
 
+  /**
+   * A base declarada continua sendo `bill.payment.register` — quem recebe
+   * cartão hoje recebe cartão amanhã. A autoridade de PERDOAR sai do `method`
+   * do corpo, no `BillPaymentAuthorityGuard`: `COURTESY` passa a exigir
+   * `bill.courtesy.apply`, que o cargo Garçom não tem.
+   *
+   * Não endureça o `@RequirePermissions` daqui achando que "reforçou": trocar a
+   * base por `bill.courtesy.apply` tiraria do garçom o recebimento normal, e
+   * deixar as duas juntas exigiria a chave de perdão para receber dinheiro.
+   * A decisão por método é o guard, e o spec lê os metadados REAIS desta rota.
+   */
   @RequirePermissions('bill.payment.register')
+  @UseGuards(BillPaymentAuthorityGuard)
   @RequireIdempotency(PAYMENT_IDEMPOTENCY.register)
   @Post(':id/payments')
   registerPayment(
@@ -133,15 +147,30 @@ export class BillsController {
       request: { billId: id, ...dto },
       resourceType: 'Bill',
       resourceId: id,
-      handler: ({ id: commandId, journalScope }) =>
-        this.billsService.registerPaymentWithinCommand(
+      handler: async ({ id: commandId, journalScope }) => {
+        // DENTRO do handler, como o estorno faz. Cortesia é perdão de até 100%
+        // da conta, então cobra o MESMO step-up do desconto alto — se a
+        // checagem ficasse antes, a intenção idempotente seria aberta e só
+        // depois recusada, deixando um comando pendurado.
+        if (
+          isCourtesyPayment(dto.method) &&
+          (this.financialStepUp?.isHighDiscount(dto.amountCents) ??
+            dto.amountCents >= 5_000)
+        ) {
+          await this.requireFinancialPolicy().require(
+            user,
+            'bill.courtesy.high',
+          );
+        }
+        return this.billsService.registerPaymentWithinCommand(
           user,
           id,
           dto,
           commandId,
           idempotencyKey,
           journalScope,
-        ),
+        );
+      },
     });
   }
 

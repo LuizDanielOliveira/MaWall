@@ -12,6 +12,10 @@ import { hasRecentStepUpProof } from './step-up-proof';
 
 export type FinancialRiskAction =
   | 'bill.discount.high'
+  // Cortesia perdoa ate 100% da conta sem que nada entre no caixa. Cobrar o
+  // MESMO limite do desconto alto e a unica leitura coerente: nao faz sentido
+  // exigir segundo fator para abater R$ 50 e liberar o perdao de R$ 500.
+  | 'bill.courtesy.high'
   | 'bill.payment.reverse'
   | 'payment.charge.refund'
   | 'cash.wallet.withdraw'

@@ -5,7 +5,10 @@ import { commercialOperationFingerprint } from '../commercial/commercial-idempot
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { MailService } from '../mail/mail.service';
-import { TenantsService } from '../tenants/tenants.service';
+import {
+  PROVISION_CONCURRENT_RETRY,
+  TenantsService,
+} from '../tenants/tenants.service';
 
 /**
  * ONB-SELF-001 — funil publico de signup self-service (DEFAULT-OFF).
@@ -40,6 +43,16 @@ import { TenantsService } from '../tenants/tenants.service';
 
 /** Ator sintetico dos journals/audit do funil publico (nao e e-mail real). */
 export const SELF_SIGNUP_ACTOR = 'self-signup@funil-publico';
+
+/**
+ * Tentativas de provisionamento por solicitacao, contando a primeira. Limitado
+ * de proposito: `provision` tem conflitos PERMANENTES, e um laco sem teto
+ * trocaria "preso em silencio" por "retentado em silencio".
+ */
+export const SIGNUP_PROVISION_ATTEMPTS = 3;
+
+/** Motivo terminal quando o laco acima nao resolve. */
+export const SIGNUP_RETRY_EXHAUSTED = 'PROVISION_RETRY_EXHAUSTED';
 
 export type SelfSignupInput = {
   clientRequestId: string;
@@ -264,32 +277,28 @@ export class SelfSignupService {
   private async handoff(row: SignupAttemptRecord): Promise<SelfSignupReceipt> {
     let provisioned: Awaited<ReturnType<TenantsService['provision']>>;
     try {
-      provisioned = await this.tenants.provision(
-        {
-          name: row.restaurantName,
-          ownerName: row.ownerName,
-          ownerEmail: row.email,
-          onboardingRunId: row.onboardingRunId,
-        },
-        SELF_SIGNUP_ACTOR,
-      );
+      provisioned = await this.provisionWithBoundedRetry(row);
     } catch (error) {
       if (error instanceof ConflictException) {
         const code = conflictCode(error);
-        if (
-          code === 'PROVISION_OWNER_EMAIL_TAKEN' ||
-          code === 'PROVISION_RUN_ROLLED_BACK'
-        ) {
-          // Desfecho terminal: o journal guarda a verdade; a resposta publica
-          // e o MESMO recibo de sucesso, para nao confirmar a um estranho que
-          // o e-mail digitado ja possui conta.
-          await this.reject(row, code);
-          return receipt(row.clientRequestId);
-        }
-        // Conflito transitorio (corrida com outro run sobre e-mail/slug): a
-        // linha permanece RECEIVED e o retry do cliente retoma o run.
+        // FAIL-CLOSED POR PADRAO. Antes, so dois codigos eram terminais e
+        // QUALQUER outro 409 — inclusive um 409 novo que ninguem previu — caia
+        // no ramo "transitorio": recibo de sucesso, linha presa em RECEIVED
+        // para sempre, e um candidato esperando um e-mail que nunca sai.
+        // Agora o unico conflito que sobrevive ao laco de retentativa e
+        // terminal, e o journal registra QUAL foi.
+        await this.reject(row, code ?? 'PROVISION_CONFLICT_UNCLASSIFIED');
         return receipt(row.clientRequestId);
       }
+      // Falha crua (banco fora, bug): a linha continua RECEIVED e o repost do
+      // cliente retoma o run. O journal e best-effort e o erro ORIGINAL segue
+      // — se a escrita do journal tambem estourar, ela nao pode substituir a
+      // causa real.
+      await this.journalOnly(row, [
+        journalEntry('provision.failed', {
+          error: error instanceof Error ? error.name : 'UnknownError',
+        }),
+      ]).catch(() => undefined);
       throw error;
     }
 
@@ -367,6 +376,82 @@ export class SelfSignupService {
     });
 
     return receipt(row.clientRequestId);
+  }
+
+  /**
+   * O CONFLITO TRANSITORIO PRECISA TERMINAR EM ALGUM LUGAR.
+   *
+   * O 409 `PROVISION_CONCURRENT_RETRY` nasce quando duas conexoes colidem num
+   * indice unico (tipicamente o slug: dois restaurantes com o mesmo nome
+   * cadastrando quase ao mesmo tempo) sem que ESTE run tenha materializado
+   * nada. Ate aqui a resposta era o recibo de sucesso e a linha ficava
+   * RECEIVED — e nada reprocessava: o resume so acontece se o proprio cliente
+   * repostar com o mesmo `clientRequestId`, o que uma pessoa real nunca faz.
+   * O candidato esperava um e-mail que nunca saia e nao existia conta nenhuma.
+   *
+   * A segunda tentativa resolve o caso real: o slug do vencedor ja esta gravado,
+   * entao `provision` gera um sufixo e passa. O laco e LIMITADO de proposito —
+   * `provision` tem falhas permanentes que tambem sao Conflict, e retentar
+   * eternamente seria trocar "preso em silencio" por "retentado em silencio".
+   * Esgotado o laco, o erro sobe e vira desfecho terminal em `handoff`.
+   *
+   * Cada tentativa fica no journal: quem auditar a linha depois le quantas
+   * houve e por que, em vez de encontrar uma linha muda.
+   */
+  private async provisionWithBoundedRetry(row: SignupAttemptRecord) {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= SIGNUP_PROVISION_ATTEMPTS; attempt += 1) {
+      try {
+        return await this.tenants.provision(
+          {
+            name: row.restaurantName,
+            ownerName: row.ownerName,
+            ownerEmail: row.email,
+            onboardingRunId: row.onboardingRunId,
+          },
+          SELF_SIGNUP_ACTOR,
+        );
+      } catch (error) {
+        lastError = error;
+        const transient =
+          error instanceof ConflictException &&
+          conflictCode(error) === PROVISION_CONCURRENT_RETRY;
+        if (!transient) throw error;
+        await this.journalOnly(row, [
+          journalEntry('provision.retry', {
+            attempt,
+            of: SIGNUP_PROVISION_ATTEMPTS,
+            code: PROVISION_CONCURRENT_RETRY,
+          }),
+        ]).catch(() => undefined);
+      }
+    }
+    // Esgotado: `handoff` transforma isto em REJECTED com motivo, que e o
+    // desfecho terminal que o CHECK do schema ja aceita sem migracao.
+    throw lastError instanceof ConflictException
+      ? new ConflictException({
+          code: SIGNUP_RETRY_EXHAUSTED,
+          message:
+            'Provisionamento concorrente nao resolveu apos retentativas.',
+        })
+      : lastError;
+  }
+
+  /** Append de journal sem mexer no status — usado nos ramos de falha. */
+  private async journalOnly(
+    row: SignupAttemptRecord,
+    entries: SignupJournalEntry[],
+  ): Promise<void> {
+    const current = await this.prisma.signupAttempt.findUnique({
+      where: { id: row.id },
+      select: { journal: true },
+    });
+    await this.prisma.signupAttempt.update({
+      where: { id: row.id },
+      data: {
+        journal: appendJournal(current?.journal ?? row.journal, entries),
+      },
+    });
   }
 
   private async reject(row: SignupAttemptRecord, code: string): Promise<void> {

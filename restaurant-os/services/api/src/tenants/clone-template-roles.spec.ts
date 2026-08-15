@@ -163,16 +163,87 @@ describe('clone dos cargos da conta-modelo', () => {
     expect(tx.permissionFindManyCalls).toBe(1);
   });
 
-  it('molde sem cargo retido não consulta o catálogo', async () => {
+  it('molde sem cargo retido E sem cargo de dono não consulta o catálogo', async () => {
     const tx = fakeTx();
+    await cloneTemplateRoles(tx.client, {
+      tenantId: 'tenant-novo',
+      roles: [
+        {
+          ...moldeOwner(),
+          id: 'role-gestor',
+          key: 'gestor',
+          isSystem: false,
+        },
+      ],
+      // O molde deste banco não tem cargo de dono: nada a reconciliar, nada a
+      // reter, nenhuma ida ao banco.
+      ownerRoleTemplateId: 'role-owner-molde',
+    });
+
+    expect(tx.permissionFindManyCalls).toBe(0);
+    expect(tx.permissionsOf('gestor')).toContain('cash_register.adjust');
+  });
+
+  /**
+   * O DEFEITO DE RAIZ DA MADRUGADA: uma chave criada fora de migração (as nove
+   * `document.*` nasceram num script manual) não existe no molde, e o cargo
+   * `owner` clonado nascia sem ela. Como `owner` é protegido, a tela recusa a
+   * edição — o dono levava 403 ao imprimir e não havia conserto pelo produto.
+   */
+  it('o Dono da conta nova recebe o CATÁLOGO, não o snapshot incompleto do molde', async () => {
+    const tx = fakeTx();
+    const moldeIncompleto: TemplateRoleToClone = {
+      ...moldeOwner(),
+      // O molde tem só o acesso base: foi clonado antes de as demais chaves
+      // existirem no catálogo.
+      permissions: [{ permissionId: PERM['system.access'] }],
+    };
+
+    await cloneTemplateRoles(tx.client, {
+      tenantId: 'tenant-novo',
+      roles: [moldeIncompleto],
+      ownerRoleTemplateId: 'role-owner-molde',
+    });
+
+    // Tudo que existe no catálogo deste banco entra, não só o que o molde tinha.
+    expect(tx.permissionsOf('owner')).toEqual(
+      expect.arrayContaining([
+        'system.access',
+        'cash_register.view',
+        'cash_register.manage',
+        'cash_register.withdraw',
+        'cash_register.adjust',
+        'bill.close',
+      ]),
+    );
+  });
+
+  it('reconciliar o Dono não inventa chave que o banco ainda não tem', async () => {
+    // Banco anterior à migração: só duas chaves existem em `Permission`.
+    const tx = fakeTx({ catalogo: ['system.access', 'bill.close'] });
+
     await cloneTemplateRoles(tx.client, {
       tenantId: 'tenant-novo',
       roles: [moldeOwner()],
       ownerRoleTemplateId: 'role-owner-molde',
     });
 
-    expect(tx.permissionFindManyCalls).toBe(0);
-    expect(tx.permissionsOf('owner')).toContain('cash_register.adjust');
+    expect(tx.permissionsOf('owner').sort()).toEqual([
+      'bill.close',
+      'system.access',
+    ]);
+  });
+
+  it('a reconciliação do Dono e a retenção do Caixa cabem na MESMA consulta', async () => {
+    const tx = fakeTx();
+    await cloneTemplateRoles(tx.client, {
+      tenantId: 'tenant-novo',
+      roles: [moldeOwner(), moldeCaixaPreSeparacao()],
+      ownerRoleTemplateId: 'role-owner-molde',
+    });
+
+    expect(tx.permissionFindManyCalls).toBe(1);
+    expect(tx.permissionsOf('cashier')).not.toContain('cash_register.adjust');
   });
 });
 

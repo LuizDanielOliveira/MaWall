@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import { canViewBillAmounts } from '../bills/bill-visibility';
 import { BillsService } from '../bills/bills.service';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -58,8 +59,15 @@ export class TableSessionsService {
     return user.branchId;
   }
 
-  async findOpen(user: JwtPayload) {
+  /**
+   * Estas duas leituras exigem apenas `table.view` na rota, mas devolviam a
+   * conta INTEIRA — no detalhe, cada pagamento e cada rateio. Era a janela mais
+   * larga do vazamento: a tela do garcom prefere `detail.bill` ao endpoint
+   * canonico, entao cortar so `/tables` nao mudaria nada no que ele enxerga.
+   */
+  async findOpen(user: JwtPayload, permissions?: readonly string[]) {
     const branchId = this.getBranchId(user);
+    const showBill = canViewBillAmounts(permissions);
 
     return this.prisma.tableSession.findMany({
       where: {
@@ -73,7 +81,7 @@ export class TableSessionsService {
       include: {
         table: true,
         customer: true,
-        bill: true,
+        bill: showBill,
         orders: {
           orderBy: {
             createdAt: 'desc',
@@ -84,8 +92,9 @@ export class TableSessionsService {
     });
   }
 
-  async findOne(user: JwtPayload, id: string) {
+  async findOne(user: JwtPayload, id: string, permissions?: readonly string[]) {
     const branchId = this.getBranchId(user);
+    const showBill = canViewBillAmounts(permissions);
 
     const session = await this.prisma.tableSession.findFirst({
       where: {
@@ -96,17 +105,19 @@ export class TableSessionsService {
       include: {
         table: true,
         customer: true,
-        bill: {
-          include: {
-            items: true,
-            payments: true,
-            splits: {
+        bill: showBill
+          ? {
               include: {
                 items: true,
+                payments: true,
+                splits: {
+                  include: {
+                    items: true,
+                  },
+                },
               },
-            },
-          },
-        },
+            }
+          : false,
         orders: {
           orderBy: {
             createdAt: 'asc',
