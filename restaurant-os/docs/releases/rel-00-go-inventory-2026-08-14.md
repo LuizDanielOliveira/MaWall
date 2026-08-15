@@ -53,6 +53,43 @@ Nota de leitura do painel: o deployment anterior do kafka-consumer
 recebendo SIGTERM durante o drain da substituição, não uma falha do novo; o
 substituto está SUCCESS com heartbeats no grupo.
 
+## Onda 3 — endurecimento pós-abertura (`94583be`, madrugada de 15/08)
+
+Bateria 49/49 PASS após quatro NO_GOs legítimos (vazamento de env do dev no
+canário JOB-01, âncora do program-truth envelhecida, contrato do canário
+outbox-kafka atualizado para park-sem-exit, tetos de bytes do gate de
+navegador recalibrando os ganhos de boot). Conteúdo: fix de raiz do
+crash-loop do kafka-consumer (relógio cliente Prisma 7 × clock_timestamp do
+banco; park+seek em vez de exit; publisher realtime com whenReady), motor
+Mapbox resistente a boot oculto + retry explícito, kernel remote-data sem
+pisca de "Atualização pendente", realtime reconectando ao acordar, 403 por
+razão, copy honesta da IA leitura, boot mais rápido dentro dos tetos.
+
+Nota de handshake: o primeiro deploy da API reprovou healthcheck porque o
+papel kafka-consumer estava ausente da frota durante a janela (o consumer
+velho tinha morrido no crash-loop e o novo ainda subia) — prontidão
+fail-closed funcionando como desenhada; o redeploy com o roster completo
+passou. `/health/fleet` 503 durante a drenagem de réplica dupla é esperado
+e se resolve com o TTL do heartbeat.
+
+| Serviço (roster) | Serviço Railway | Deployment ID (SUCCESS) | SHA servido |
+| --- | --- | --- | --- |
+| api | intelligent-charm | `df04ac01-a79a-4126-bdcc-03006a1b0361` | `94583be` |
+| web | MaWall | `7edbaab5-d7de-426b-a83f-698d9df2683c` | `94583be` |
+| menu | storefront | `0ee54e34-0e14-4ba5-98de-0d315ab774bb` | `94583be` |
+| worker | restaurant-os-worker | `117eec7f-fd11-458b-8f1f-78a274dbffd0` | `94583be` |
+| worker-outbound | restaurant-os-worker-outbound | `6201ab74-1834-41a6-a891-947d33823ce6` | `94583be` |
+| worker-analytics | restaurant-os-worker-analytics | `f355ad4e-2b44-4508-bd87-d43c4f969bec` | `94583be` |
+| kafka-consumer | restaurant-os-kafka-consumer | `b03ca14b-a4db-4a9d-b7eb-e9b4cd3ae87d` | `94583be` |
+
+Provas da onda 3: `release:smoke` PASS (api/admin/menu no SHA esperado,
+evidência em `artifacts/release/smoke/smoke-production-20260815T011131523Z.json`),
+`/api/health/fleet` unânime (5 papéis, 1 commit, 1 migração, 1 schema),
+consumer estável com os offsets antes venenosos digeridos sem um único
+evento de park. db-backup-watchdog: build verde após corrigir
+Source/config-as-code via API (faltam as credenciais read-only do R2, com o
+dono).
+
 Defeitos reais do handshake corrigidos nesta janela (todos commitados na main):
 template Go do Railpack × Caddyfile, dist do help-catalog × dockerignore,
 TRUST_PROXY legado × parser SEC-01, paredes do preflight (chave de IA presente,
