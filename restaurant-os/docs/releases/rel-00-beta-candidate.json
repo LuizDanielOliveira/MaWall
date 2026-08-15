@@ -7,9 +7,9 @@
     "shaBinding": "operator-supplied-full-sha"
   },
   "schema": {
-    "migrationHead": "20260815060000_backfill_default_floor_objects",
-    "schemaFingerprint": "sha256:418d1bb62104f167",
-    "migrationCount": 196
+    "migrationHead": "20260815160000_bill_courtesy_authority",
+    "schemaFingerprint": "sha256:770875323c8986de",
+    "migrationCount": 198
   },
   "betaProfile": {
     "PUBLIC_STOREFRONT": "true",
