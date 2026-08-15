@@ -448,7 +448,6 @@ export function WaiterTableDetail() {
             }),
           () => api.bill(token ?? "", currentBill!.id),
           (value) => value.status === "CLOSED",
-          currentBill,
         );
       }
 
@@ -459,7 +458,6 @@ export function WaiterTableDetail() {
           }),
         () => api.tableSession(token ?? "", session.id),
         (value) => value.status === "CLOSED",
-        currentSession,
       );
     },
     onSuccess: () => {
@@ -1149,7 +1147,6 @@ async function commitOrVerify<T>(
   commit: () => Promise<T>,
   verify: () => Promise<T>,
   isCommitted: (value: T) => boolean,
-  fallback: T,
 ): Promise<T> {
   try {
     return await commit();
