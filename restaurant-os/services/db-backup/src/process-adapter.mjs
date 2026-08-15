@@ -6,6 +6,7 @@ import {
   readFile,
   rm,
   stat,
+  statfs,
   writeFile,
 } from "node:fs/promises";
 import { createReadStream } from "node:fs";
@@ -34,6 +35,81 @@ const SENTINELS_EXPRESSION = `json_build_object(
 const SENTINELS_SQL = `SELECT (${SENTINELS_EXPRESSION})::text;`;
 const MAX_COMMAND_STDOUT_BYTES = 8 * 1024 * 1024;
 const MAX_SNAPSHOT_STDOUT_BYTES = 4 * 1024 * 1024;
+const STDERR_CLASSIFY_WINDOW = 2 * 1024;
+
+/**
+ * Enum FECHADO de classes de falha de processo filho. O stderr de pg_dump,
+ * psql, age e AWS CLI pode conter endpoint, usuario, object key ou token, por
+ * isso o texto nunca sai daqui: ele so e comparado com estes padroes e o que
+ * viaja para o erro/log/alerta e o token da esquerda, nada mais.
+ *
+ * Ordem importa (primeiro padrao que casar vence): o mais especifico primeiro.
+ */
+const CHILD_FAILURE_CLASSES = Object.freeze([
+  Object.freeze({
+    code: "DISK_FULL",
+    pattern:
+      /no space left on device|not enough space|there is not enough space|disk quota exceeded|\bENOSPC\b|write error: no space/iu,
+  }),
+  Object.freeze({
+    code: "CREDENTIALS_REJECTED",
+    pattern:
+      /invalidaccesskeyid|signaturedoesnotmatch|expiredtoken|invalidtoken|password authentication failed|authentication failed for user|unable to locate credentials/iu,
+  }),
+  Object.freeze({
+    code: "PERMISSION_DENIED",
+    pattern:
+      /accessdenied|permission denied|\bEACCES\b|operation not permitted/iu,
+  }),
+  Object.freeze({
+    code: "OBJECT_NOT_FOUND",
+    pattern: /nosuchkey|nosuchbucket|404 not found|key does not exist/iu,
+  }),
+  Object.freeze({
+    code: "HOST_UNRESOLVED",
+    pattern:
+      /could not translate host name|name or service not known|\bENOTFOUND\b|\bEAI_AGAIN\b|temporary failure in name resolution/iu,
+  }),
+  Object.freeze({
+    code: "CONNECTION_REFUSED",
+    pattern:
+      /connection refused|\bECONNREFUSED\b|could not connect to server|network is unreachable|connection reset by peer/iu,
+  }),
+  Object.freeze({
+    code: "OPERATION_TIMED_OUT",
+    pattern:
+      /timed out|timeout expired|\bETIMEDOUT\b|read timeout on endpoint/iu,
+  }),
+  Object.freeze({
+    code: "OUT_OF_MEMORY",
+    pattern: /out of memory|cannot allocate memory|\bENOMEM\b|killed \(oom\)/iu,
+  }),
+  Object.freeze({
+    code: "EXECUTABLE_NOT_FOUND",
+    pattern:
+      /command not found|no such file or directory: |is not recognized as an internal/iu,
+  }),
+]);
+
+/**
+ * Recebe texto de stderr, devolve um token do enum ou null. Funcao pura para
+ * que o contrato "so sai token, nunca texto" seja verificavel por teste.
+ */
+export function classifyChildStderr(text) {
+  if (typeof text !== "string" || text.length === 0) return null;
+  for (const entry of CHILD_FAILURE_CLASSES) {
+    if (entry.pattern.test(text)) return entry.code;
+  }
+  return null;
+}
+
+export const CHILD_FAILURE_CODES = Object.freeze(
+  CHILD_FAILURE_CLASSES.map((entry) => entry.code),
+);
+
+// Exportado com nome explicito para que o teste consiga provar, com um filho
+// de verdade, que stderr com credencial vira token e nada mais.
+export { run as runChildProcess };
 
 export function createProcessAdapter() {
   return Object.freeze({
@@ -60,6 +136,21 @@ export function createProcessAdapter() {
         );
       }
       await rm(resolved, { force: true, recursive: true, maxRetries: 2 });
+    },
+
+    async freeDiskBytes(path) {
+      // bavail, nao bfree: blocos disponiveis ao usuario comum. bfree inclui a
+      // reserva do root, que este processo (UID 10001) nunca vai conseguir usar
+      // e faria o preflight aprovar um disco que na pratica ja acabou.
+      const filesystem = await statfs(path);
+      const free = Number(filesystem.bavail) * Number(filesystem.bsize);
+      if (!Number.isFinite(free) || free < 0) {
+        throw new BackupError(
+          "RESTORE_SCRATCH_SPACE_UNMEASURABLE",
+          "O sistema de arquivos nao informou espaco livre utilizavel.",
+        );
+      }
+      return free;
     },
 
     acquireDatabaseLock({ databaseUrl, name, signal }) {
@@ -1013,6 +1104,8 @@ function run(command, args, { signal, environment, stdin } = {}) {
     let stdout = "";
     let settled = false;
     let outputExceeded = false;
+    let failureClass = null;
+    let stderrWindow = "";
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
       stdout += chunk;
@@ -1024,7 +1117,17 @@ function run(command, args, { signal, environment, stdin } = {}) {
         terminateChild(child);
       }
     });
-    child.stderr.resume();
+    // O texto do stderr continua sendo descartado: ele passa por uma janela
+    // curta em memoria apenas para ser CLASSIFICADO num token de enum fixo, e
+    // e jogado fora assim que a classe e conhecida. Nada dele e guardado no
+    // erro, no log ou no alerta.
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => {
+      if (failureClass !== null) return;
+      stderrWindow = (stderrWindow + chunk).slice(-STDERR_CLASSIFY_WINDOW);
+      failureClass = classifyChildStderr(stderrWindow);
+      if (failureClass !== null) stderrWindow = "";
+    });
     if (stdin !== undefined) {
       child.stdin.on("error", () => {});
       child.stdin.end(stdin);
@@ -1048,10 +1151,20 @@ function run(command, args, { signal, environment, stdin } = {}) {
       } else {
         // stderr is intentionally not copied into the error: provider and
         // libpq diagnostics can contain endpoints, usernames or object keys.
+        // Sai apenas a CLASSE do erro, um token do enum acima, como causa —
+        // e assim "disco cheio" deixa de virar um COMMAND_FAILED mudo.
         finish(
           new BackupError(
             "COMMAND_FAILED",
             `${command} terminou com exit code ${code ?? 1}.`,
+            failureClass === null
+              ? {}
+              : {
+                  cause: new BackupError(
+                    failureClass,
+                    "Classe sanitizada do stderr do processo filho.",
+                  ),
+                },
           ),
         );
       }

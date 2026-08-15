@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
-import { asBackupError, BackupError, assertBackup } from "./errors.mjs";
+import {
+  asBackupError,
+  BackupError,
+  assertBackup,
+  describeFailure,
+} from "./errors.mjs";
 import {
   compareFinancialFingerprints,
   financialCatalogSha256,
@@ -17,6 +22,10 @@ import {
   validateManifest,
   validateSentinels,
 } from "./manifest.mjs";
+import {
+  assertDisposableRestoreTarget,
+  assertRestoreScratchSpace,
+} from "./restore-guards.mjs";
 
 const STORAGE_BUDGET_ALERT_BYTES = 8 * 1_000_000_000;
 const AVERAGE_DUMP_ALERT_BYTES = 550 * 1_000_000;
@@ -81,6 +90,64 @@ export async function executeWatchdog({
     operation: "watchdog",
     backupId: operationId,
     run: (signal) => performWatchdog({ config, adapter, clock, signal }),
+  });
+}
+
+/**
+ * Conferir um backup SEM restaurar.
+ *
+ * Ate 15/08/2026 a unica conferencia real de um objeto especifico era o
+ * restore inteiro: um PostgreSQL descartavel de pe, download do dump completo,
+ * `pg_restore` e reconciliacao — dezenas de minutos e infraestrutura so para
+ * responder "o backup de ontem esta la e integro?". O preco fez a pergunta
+ * deixar de ser feita, que e o pior resultado possivel para um backup.
+ *
+ * Este comando responde a mesma pergunta em duas profundidades, e diz em qual
+ * delas respondeu:
+ *
+ *   raso (padrao) — baixa SO o manifest (KB), revalida schema/canonicidade e
+ *   os digests financeiros, confere a idade e faz HeadObject do ciphertext
+ *   (bytes + backup-id + sha256 do cifrado). Sem banco, sem chave age, sem
+ *   baixar o dump. Custa uma listagem opcional e dois GET/HEAD.
+ *
+ *   profundo (`--deep`) — alem do acima, baixa o ciphertext, confere o sha256
+ *   do cifrado byte a byte, decifra com a identidade age local, confere o
+ *   sha256 do CLARO e roda `pg_restore --list`. Prova que o arquivo abre e que
+ *   o archive e estruturalmente restauravel — ainda assim sem banco nenhum.
+ *
+ * O que ele NAO prova sai escrito no relatorio (campo `notProven`), porque
+ * verificacao que se apresenta como mais forte do que e vale menos que
+ * nenhuma. Reconciliar migration, sentinelas e fingerprint financeira contra
+ * dados restaurados continua sendo trabalho do `restore`.
+ */
+export async function executeVerify({
+  config,
+  adapter,
+  manifestKey = null,
+  retentionClass = null,
+  deep = false,
+  maxAgeHours = null,
+  clock = () => new Date(),
+  createId = randomUUID,
+}) {
+  const verificationId = createId();
+  return withOperationBoundary({
+    adapter,
+    config,
+    operation: "verify",
+    backupId: verificationId,
+    run: (signal) =>
+      performVerify({
+        config,
+        adapter,
+        manifestKey,
+        retentionClass,
+        deep,
+        maxAgeHours,
+        clock,
+        verificationId,
+        signal,
+      }),
   });
 }
 
@@ -379,6 +446,13 @@ async function performRestore({
 
   adapter.log(event("info", "restore_started", config, drillId, startedAt));
   try {
+    // Defesa em profundidade do alvo: readRestoreConfig ja recusou o que nao e
+    // descartavel, mas executeRestore e API exportada e o guard e barato. Ele
+    // roda ANTES do lock, ou seja, antes de tocar o banco de qualquer forma.
+    assertDisposableRestoreTarget({
+      databaseUrl: config.restoreDatabaseUrl,
+      allowedHosts: config.restoreAllowedHosts,
+    });
     releaseLock = await checkedStep(
       "RESTORE_LOCK_FAILED",
       "Nao foi possivel obter o lock exclusivo de restore.",
@@ -412,6 +486,20 @@ async function performRestore({
     const manifest = validateManifest(
       await adapter.readJsonFile(manifestPath),
       { ...config, manifestKey },
+    );
+
+    // Preflight de espaco ANTES do primeiro byte de ciphertext: o scratch
+    // guarda o cifrado e o dump claro ao mesmo tempo, e os dois numeros ja
+    // estao no manifest. Descobrir a falta de disco no fim do download queima a
+    // janela do ensaio e deixa lixo pela metade.
+    await checkedStep(
+      "RESTORE_SCRATCH_SPACE_UNMEASURABLE",
+      "Nao foi possivel medir o espaco livre do scratch do restore.",
+      async () =>
+        assertRestoreScratchSpace({
+          manifest,
+          freeBytes: await adapter.freeDiskBytes(temporaryDirectory),
+        }),
     );
 
     const encryptedPath = join(
@@ -750,6 +838,336 @@ async function performWatchdog({ config, adapter, clock, signal }) {
   return status;
 }
 
+async function performVerify({
+  config,
+  adapter,
+  manifestKey,
+  retentionClass,
+  deep,
+  maxAgeHours,
+  clock,
+  verificationId,
+  signal,
+}) {
+  const startedAt = clock();
+  let temporaryDirectory = null;
+  let primaryError = null;
+  let report = null;
+
+  adapter.log(
+    event("info", "verify_started", config, verificationId, startedAt, {
+      depth: deep ? "plaintext" : "manifest",
+    }),
+  );
+
+  try {
+    // Falha rapido: pedir --deep sem identidade age nao pode gastar listagem,
+    // download do manifest e dois HEAD para so entao reprovar por uma variavel
+    // que ja se sabia ausente antes do primeiro byte.
+    assertBackup(
+      !deep ||
+        (typeof config.ageIdentityFile === "string" &&
+          config.ageIdentityFile.length > 0),
+      "AGE_IDENTITY_REQUIRED",
+      "A verificacao profunda exige BACKUP_AGE_IDENTITY_FILE apontando para a identidade local.",
+    );
+
+    const resolvedKey = manifestKey
+      ? assertManifestKey(manifestKey, config.objectRoot)
+      : await resolveLatestManifestKey({
+          adapter,
+          config,
+          retentionClass,
+          signal,
+        });
+
+    temporaryDirectory = await checkedStep(
+      "TEMP_DIRECTORY_FAILED",
+      "Nao foi possivel criar o diretorio temporario restrito.",
+      () => adapter.createTemporaryDirectory({ mode: 0o700 }),
+    );
+    const manifestPath = join(temporaryDirectory, "manifest.json");
+    await checkedStep(
+      "MANIFEST_DOWNLOAD_FAILED",
+      "O download do manifest falhou.",
+      () =>
+        adapter.downloadObject({
+          storage: config.storage,
+          key: resolvedKey,
+          path: manifestPath,
+          signal,
+        }),
+    );
+    // A mesma validacao do restore: schema, tipos, chave canonica derivada dos
+    // proprios campos, e os SHA-256 do catalogo e da fingerprint financeira
+    // RECALCULADOS. Um manifest editado no bucket reprova aqui.
+    const manifest = validateManifest(
+      await adapter.readJsonFile(manifestPath),
+      { ...config, manifestKey: resolvedKey },
+    );
+
+    // O objeto do manifest tambem carrega metadados no PutObject. Conferi-los
+    // custa um HEAD e detecta manifest sobrescrito por outra ferramenta.
+    const manifestHead = await checkedStep(
+      "STORAGE_HEAD_FAILED",
+      "HeadObject do manifest falhou.",
+      () =>
+        adapter.headObject({
+          storage: config.storage,
+          key: resolvedKey,
+          signal,
+        }),
+    );
+    assertBackup(
+      manifestHead?.metadata?.["backup-id"] === manifest.backupId &&
+        manifestHead?.metadata?.["schema-version"] ===
+          String(manifest.schemaVersion),
+      "MANIFEST_METADATA_MISMATCH",
+      "Os metadados do objeto manifest divergem do conteudo dele.",
+    );
+
+    const ageHours =
+      (startedAt.getTime() - Date.parse(manifest.finishedAt)) / 3_600_000;
+    assertBackup(
+      ageHours >= 0,
+      "BACKUP_TIMESTAMP_INVALID",
+      "O backup verificado possui timestamp no futuro.",
+    );
+    const ageLimitHours =
+      maxAgeHours ?? maximumAgeHoursFor(manifest.retentionClass, config);
+    assertBackup(
+      ageHours <= ageLimitHours,
+      "BACKUP_STALE",
+      `O backup verificado excedeu ${ageLimitHours} horas.`,
+    );
+
+    await verifyStoredCiphertext({
+      adapter,
+      config,
+      key: manifest.objectKey,
+      expectedBytes: manifest.encryptedBytes,
+      backupId: manifest.backupId,
+      encryptedSha256: manifest.encryptedSha256,
+      signal,
+    });
+
+    let restoreListEntries = null;
+    if (deep) {
+      restoreListEntries = await verifyDecryptedArchive({
+        config,
+        adapter,
+        manifest,
+        temporaryDirectory,
+        signal,
+      });
+    }
+
+    const finishedAt = clock();
+    report = Object.freeze({
+      schemaVersion: 1,
+      status: "VERIFIED",
+      depth: deep ? "plaintext" : "manifest",
+      verificationId,
+      backupId: manifest.backupId,
+      environment: config.environment,
+      manifestKey: resolvedKey,
+      objectKey: manifest.objectKey,
+      retentionClass: manifest.retentionClass,
+      gitSha: manifest.gitSha,
+      migration: manifest.migration,
+      postgresServerVersion: manifest.postgresServerVersion,
+      pgDumpVersion: manifest.pgDumpVersion,
+      recipientFingerprint: manifest.recipientFingerprint,
+      plaintextBytes: manifest.plaintextBytes,
+      encryptedBytes: manifest.encryptedBytes,
+      plaintextSha256: manifest.plaintextSha256,
+      encryptedSha256: manifest.encryptedSha256,
+      financialCatalogSha256: manifest.financialCatalogSha256,
+      financialFingerprintSha256: manifest.financialFingerprintSha256,
+      restoreListEntries: restoreListEntries ?? manifest.restoreListEntries,
+      backupFinishedAt: manifest.finishedAt,
+      ageHours: Math.round(ageHours * 100) / 100,
+      maxAgeHours: ageLimitHours,
+      startedAt: startedAt.toISOString(),
+      finishedAt: finishedAt.toISOString(),
+      elapsedSeconds: roundSeconds(finishedAt.getTime() - startedAt.getTime()),
+      checks: Object.freeze({
+        manifestSchema: true,
+        manifestFinancialDigests: true,
+        manifestObjectMetadata: true,
+        freshness: true,
+        ciphertextHead: true,
+        ciphertextChecksum: deep,
+        ageDecryption: deep,
+        plaintextChecksum: deep,
+        archiveStructure: deep,
+      }),
+      // Honestidade explicita: o que este comando NAO provou, para que nenhum
+      // relatorio VERIFIED seja lido como restore verificado.
+      notProven: Object.freeze(
+        deep
+          ? ["PG_RESTORE_INTO_DATABASE", "RESTORED_DATA_RECONCILIATION"]
+          : [
+              "CIPHERTEXT_BYTES",
+              "AGE_DECRYPTION",
+              "ARCHIVE_STRUCTURE",
+              "PG_RESTORE_INTO_DATABASE",
+              "RESTORED_DATA_RECONCILIATION",
+            ],
+      ),
+    });
+  } catch (error) {
+    primaryError = asBackupError(error, "VERIFY_FAILED");
+  }
+
+  primaryError = await cleanupOperation({
+    adapter,
+    temporaryDirectory,
+    releaseSnapshot: null,
+    releaseLock: null,
+    primaryError,
+  });
+  if (primaryError) throw primaryError;
+
+  adapter.log(
+    event("info", "verify_passed", config, verificationId, clock(), report),
+  );
+  return report;
+}
+
+/**
+ * A metade cara do verify, e por isso opcional. Nada aqui abre conexao com
+ * banco: `pg_restore --list` le o arquivo, nao um servidor.
+ */
+async function verifyDecryptedArchive({
+  config,
+  adapter,
+  manifest,
+  temporaryDirectory,
+  signal,
+}) {
+  assertBackup(
+    typeof config.ageIdentityFile === "string" &&
+      config.ageIdentityFile.length > 0,
+    "AGE_IDENTITY_REQUIRED",
+    "A verificacao profunda exige BACKUP_AGE_IDENTITY_FILE apontando para a identidade local.",
+  );
+  const encryptedPath = join(
+    temporaryDirectory,
+    `${manifest.backupId}.dump.age`,
+  );
+  const plaintextPath = join(temporaryDirectory, `${manifest.backupId}.dump`);
+
+  await checkedStep(
+    "CIPHERTEXT_DOWNLOAD_FAILED",
+    "O download do ciphertext falhou.",
+    () =>
+      adapter.downloadObject({
+        storage: config.storage,
+        key: manifest.objectKey,
+        path: encryptedPath,
+        signal,
+      }),
+  );
+  const encryptedStat = await adapter.fileStat(encryptedPath);
+  assertBackup(
+    encryptedStat.size === manifest.encryptedBytes,
+    "CIPHERTEXT_SIZE_MISMATCH",
+    "O ciphertext baixado possui tamanho inesperado.",
+  );
+  assertBackup(
+    (await adapter.sha256File(encryptedPath)) === manifest.encryptedSha256,
+    "CIPHERTEXT_CHECKSUM_MISMATCH",
+    "O checksum do ciphertext nao confere.",
+  );
+
+  await checkedStep(
+    "AGE_IDENTITY_INSECURE",
+    "A identidade age local nao passou no preflight de seguranca.",
+    () => adapter.assertIdentityFileSecure(config.ageIdentityFile),
+  );
+  await checkedStep("AGE_DECRYPT_FAILED", "A descriptografia age falhou.", () =>
+    adapter.decryptAge({
+      inputPath: encryptedPath,
+      outputPath: plaintextPath,
+      identityFile: config.ageIdentityFile,
+      signal,
+    }),
+  );
+  const plaintextStat = await adapter.fileStat(plaintextPath);
+  assertBackup(
+    plaintextStat.size === manifest.plaintextBytes,
+    "PLAINTEXT_SIZE_MISMATCH",
+    "O dump descriptografado possui tamanho inesperado.",
+  );
+  assertBackup(
+    (await adapter.sha256File(plaintextPath)) === manifest.plaintextSha256,
+    "PLAINTEXT_CHECKSUM_MISMATCH",
+    "O checksum do dump descriptografado nao confere.",
+  );
+
+  const restoreListEntries = await checkedStep(
+    "PG_RESTORE_LIST_FAILED",
+    "pg_restore --list rejeitou o dump.",
+    () => adapter.pgRestoreList(plaintextPath, signal),
+  );
+  assertBackup(
+    restoreListEntries === manifest.restoreListEntries &&
+      restoreListEntries >= config.minimumRestoreListEntries,
+    "RESTORE_LIST_MISMATCH",
+    "pg_restore --list divergiu do manifest.",
+  );
+  return restoreListEntries;
+}
+
+/**
+ * `--latest <classe>`: sem isto, o comando barato exigiria uma listagem manual
+ * no `aws s3api` antes de cada uso, e uma conferencia que depende de outro
+ * comando para descobrir o alvo nao e barata coisa nenhuma.
+ *
+ * A ordem lexicografica decrescente da chave e a ordem cronologica: o nome do
+ * objeto comeca por `AAAA/MM/<UTC compacto>` (ver buildObjectKeys). E o mesmo
+ * criterio que o watchdog usa para achar o ultimo daily.
+ */
+async function resolveLatestManifestKey({
+  adapter,
+  config,
+  retentionClass,
+  signal,
+}) {
+  assertBackup(
+    new Set(["daily", "weekly", "monthly"]).has(retentionClass),
+    "RETENTION_CLASS_INVALID",
+    "Classe de retencao invalida.",
+  );
+  const prefix = `${config.objectRoot}/${retentionClass}/`;
+  const objects = await checkedStep(
+    "STORAGE_LIST_FAILED",
+    "Nao foi possivel listar os backups no R2.",
+    () => adapter.listObjects({ storage: config.storage, prefix, signal }),
+  );
+  const [newest] = objects
+    .filter(({ key }) => key.endsWith(".manifest.json"))
+    .sort((left, right) => right.key.localeCompare(left.key));
+  assertBackup(
+    newest,
+    "NO_VALID_BACKUP",
+    `Nenhum manifest ${retentionClass} foi encontrado no R2.`,
+  );
+  return assertManifestKey(newest.key, config.objectRoot);
+}
+
+/**
+ * Frescor por classe de retencao. Aplicar as 30 horas do daily a uma copia
+ * mensal reprovaria todo backup mensal saudavel — e um comando que reprova o
+ * caso normal ensina o operador a ignora-lo.
+ */
+function maximumAgeHoursFor(retentionClass, config) {
+  if (retentionClass === "weekly") return 8 * 24;
+  if (retentionClass === "monthly") return 32 * 24;
+  return config.maximumAgeHours;
+}
+
 async function promoteRetentionClass({
   retentionClass,
   source,
@@ -971,37 +1389,106 @@ async function withOperationBoundary({
       ? new BackupError(
           "BACKUP_TIMEOUT",
           "A operacao excedeu o timeout configurado.",
+          { cause: error },
         )
       : asBackupError(error, `${operation.toUpperCase()}_FAILED`);
+    const failure = describeFailure(safe);
+    // Fail-closed: so o token exato "drill", e so no comando restore, desliga
+    // o canal de incidente. Ausente, invalido, com outra caixa ou em qualquer
+    // outra operacao, continua alertando producao.
+    const drill = usesDrillRoute(config, operation);
+    const target = (drill ? config.drillAlert : config.alert) ?? null;
+    const channel = target === null ? "none" : drill ? "drill" : "incident";
     adapter.log(
       event("error", `${operation}_failed`, config, backupId, new Date(), {
-        code: safe.code,
+        code: failure.code,
+        primaryCode: failure.primaryCode,
+        causes: [...failure.causes],
+        alertChannel: channel,
       }),
     );
-    try {
-      await adapter.sendAlert({
-        alert: config.alert,
-        payload: {
-          schemaVersion: 1,
-          severity: "critical",
-          operation,
-          code: safe.code,
-          environment: config.environment,
-          backupId,
-          occurredAt: new Date().toISOString(),
-        },
-      });
-    } catch {
-      adapter.log(
-        event("error", "alert_delivery_failed", config, backupId, new Date(), {
-          code: "ALERT_DELIVERY_FAILED",
-        }),
-      );
+    if (target !== null) {
+      try {
+        await adapter.sendAlert({
+          alert: target,
+          payload: alertPayload({
+            operation,
+            failure,
+            config,
+            backupId,
+            drill,
+          }),
+        });
+      } catch {
+        adapter.log(
+          event(
+            "error",
+            "alert_delivery_failed",
+            config,
+            backupId,
+            new Date(),
+            {
+              code: "ALERT_DELIVERY_FAILED",
+              alertChannel: channel,
+            },
+          ),
+        );
+      }
     }
     throw safe;
   } finally {
     clearTimeout(timeout);
   }
+}
+
+function isDrill(config) {
+  return config?.executionMode === "drill";
+}
+
+/**
+ * Segunda camada da mesma trava: mesmo que uma config com executionMode
+ * "drill" chegue a um backup ou ao watchdog (bug, config montada a mao,
+ * refactor futuro), so o restore troca de canal. O cron de producao nao tem
+ * como ser calado por este eixo.
+ */
+function usesDrillRoute(config, operation) {
+  return operation === "restore" && isDrill(config);
+}
+
+/**
+ * Um ensaio NUNCA se apresenta como producao. O canal de incidente so recebe
+ * o payload critico do modo live; o ensaio, quando tem canal proprio, chega
+ * marcado em quatro campos independentes (severity, mode, drill, environment)
+ * para que qualquer receptor, por mais ingenuo, o distinga.
+ */
+function alertPayload({ operation, failure, config, backupId, drill }) {
+  const common = {
+    schemaVersion: 1,
+    operation,
+    code: failure.code,
+    primaryCode: failure.primaryCode,
+    causes: [...failure.causes],
+    backupId,
+    occurredAt: new Date().toISOString(),
+  };
+  if (!drill) {
+    return {
+      ...common,
+      severity: "critical",
+      mode: "live",
+      drill: false,
+      environment: config.environment,
+    };
+  }
+  return {
+    ...common,
+    severity: "info",
+    mode: "drill",
+    drill: true,
+    environment: "drill",
+    rehearsalOf: config.environment,
+    notice: "ENSAIO - nao e um incidente de producao",
+  };
 }
 
 async function cleanupOperation({
@@ -1035,14 +1522,17 @@ async function cleanupOperation({
   }
   if (cleanupErrors.length === 0) return primaryError;
   if (!primaryError && cleanupErrors.length === 1) return cleanupErrors[0];
+  // O erro primario vem PRIMEIRO no AggregateError e tambem sai nomeado em
+  // primaryCode: OPERATION_CLEANUP_INCOMPLETE nao pode mais engolir o fato que
+  // derrubou a operacao (o ensaio de 15/08/2026 recebeu "falhou a limpeza"
+  // quando o fato era disco cheio no download).
+  const chain = [...(primaryError ? [primaryError] : []), ...cleanupErrors];
   return new BackupError(
     "OPERATION_CLEANUP_INCOMPLETE",
     "A operacao terminou sem confirmar a remocao de todos os temporarios/locks.",
     {
-      cause: new AggregateError(
-        [...(primaryError ? [primaryError] : []), ...cleanupErrors],
-        "operation and cleanup failures",
-      ),
+      primaryCode: chain[0].code,
+      cause: new AggregateError(chain, "operation and cleanup failures"),
     },
   );
 }
@@ -1074,7 +1564,11 @@ function event(level, name, config, backupId, at, detail = {}) {
   const allowedDetail = {};
   for (const key of [
     "status",
+    "depth",
     "code",
+    "primaryCode",
+    "causes",
+    "alertChannel",
     "manifestKey",
     "objectKey",
     "finishedAt",
@@ -1092,6 +1586,9 @@ function event(level, name, config, backupId, at, detail = {}) {
     level,
     event: name,
     environment: config.environment,
+    // Toda linha de log declara o modo desde o primeiro evento: quem le a
+    // saida de um ensaio ve "drill" antes mesmo de haver falha.
+    mode: isDrill(config) ? "drill" : "live",
     backupId,
     ...allowedDetail,
   });

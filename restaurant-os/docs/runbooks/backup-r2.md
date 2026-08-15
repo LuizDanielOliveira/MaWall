@@ -12,9 +12,15 @@ Metas iniciais:
 
 - RPO: no máximo 24 horas;
 - RTO: no máximo 60 minutos;
-- backup válido para o gate: `COMMITTED` há menos de 25 horas;
-- alerta operacional: último `COMMITTED` há mais de 30 horas;
-- restore drill: antes da abertura e mensalmente.
+- backup válido para a abertura: `COMMITTED` há menos de 25 horas. Nenhum
+  processo automático aplica esse número — o limite que o código aplica sozinho
+  é 30h (`BACKUP_MAX_AGE_HOURS`, watchdog e `verify`). Para transformar a meta
+  de 25h em verificação de verdade, rode
+  `pnpm backup:check --latest daily --max-age-hours 25`, que sai diferente de
+  zero com `BACKUP_STALE`;
+- alerta operacional automático: último `COMMITTED` há mais de 30 horas;
+- conferência barata: diária (`pnpm backup:check`);
+- restore drill completo: antes da abertura e mensalmente.
 
 ## Contrato versionado do serviço
 
@@ -36,9 +42,22 @@ O manifesto Railway usa Dockerfile próprio e observa somente
 explicitamente fora do `RELEASE_TRIGGER.md`: um rollout comum da aplicação não
 pode iniciar dump extraordinário. Não adicione healthcheck ou domínio ao cron.
 
-A imagem contém PostgreSQL client 16, `pg_dump`, `pg_restore`, `age`, AWS CLI
-compatível com S3 e Node 22.23.1. O processo roda como UID/GID 10001, sem root,
-com diretório temporário 0700 e cleanup no caminho de sucesso e de falha.
+A imagem é `postgres:18-bookworm` fixada por digest
+(`deploy/railway/db-backup/Dockerfile`): ela traz o **cliente PostgreSQL 18** —
+`pg_dump`, `pg_restore`, `psql` —, mais `age`, AWS CLI compatível com S3 e o
+binário Node 22.23.1 copiado de `node:22.23.1-bookworm-slim`. O processo roda
+como UID/GID 10001, sem root, com diretório temporário 0700 e cleanup no caminho
+de sucesso e de falha.
+
+> **Versão do cliente.** Até 15/08/2026 este runbook afirmava "PostgreSQL client
+> 16". Era falso: quem seguisse a instrução provisionaria um cliente **menor**
+> que o servidor, e `pg_dump` recusa isso (`server version mismatch`). A regra é
+> `major(cliente) >= major(servidor)`. No primeiro ensaio real (15/08/2026) o
+> servidor de produção respondeu `18.4` e o `pg_dump` da imagem, `18.6`. Não
+> confie nesses números ao longo do tempo: cada manifest carrega
+> `postgresServerVersion` e `pgDumpVersion` medidos naquela execução — leia-os
+> com `pnpm backup:check --latest daily` (seção "Conferir um backup sem
+> restaurar") em vez de reproduzir uma versão escrita aqui.
 
 O watchdog é um segundo serviço versionado:
 
@@ -49,7 +68,7 @@ O watchdog é um segundo serviço versionado:
 | Agenda UTC         | `45 * * * *` (horário, afastado do backup das 06:15)            |
 | Restart policy     | `Never`                                                         |
 | Domínio/health     | nenhum                                                          |
-| Token R2           | Object Read somente para `mawall-backups`                       |
+| Token R2           | Object Read/List/Head para `mawall-backups` (sem Write/Delete)  |
 
 Sua imagem é menor: Node 22.23.1, AWS CLI e certificados, sem PostgreSQL nem
 `age`. Ela executa obrigatoriamente `CMD ["watchdog"]` como UID/GID 10002.
@@ -75,6 +94,7 @@ entram em Git, manifest, evidência ou log.
 | `BACKUP_RETENTION_MONTHLY`       | variável do serviço                          | não     | `3`                                          |
 | `BACKUP_TIMEOUT_SECONDS`         | variável do serviço                          | não     | `900`                                        |
 | `RESTORE_TIMEOUT_SECONDS`        | sessão local de restore                      | não     | `3600` (máximo configurável `7200`)          |
+| `VERIFY_TIMEOUT_SECONDS`         | sessão de conferência (`verify`)             | não     | `900` (máximo configurável `3600`)           |
 | `BACKUP_MAX_AGE_HOURS`           | variável do serviço/watchdog                 | não     | `30`                                         |
 | `BACKUP_ALERT_WEBHOOK_URL`       | endpoint do canal de incidente               | sim     | HTTPS                                        |
 | `BACKUP_ALERT_WEBHOOK_TOKEN`     | token do canal de incidente                  | sim     | Bearer token                                 |
@@ -82,6 +102,10 @@ entram em Git, manifest, evidência ou log.
 | `APP_GIT_SHA`                    | referência do release, se definida           | não     | SHA Git completo de 40 chars                 |
 | `RESTORE_DATABASE_URL`           | somente sessão local do drill                | sim     | URL do banco vazio via túnel                 |
 | `RESTORE_CONFIRM_DATABASE`       | somente sessão local do drill                | não     | nome exato do banco contido na URL           |
+| `RESTORE_ALLOWED_HOSTS`          | opcional, somente sessão local do drill      | não     | hosts exatos fora de loopback, sem curinga   |
+| `BACKUP_EXECUTION_MODE`          | somente sessão local do drill                | não     | `live` (padrão) ou `drill`                   |
+| `BACKUP_DRILL_ALERT_WEBHOOK_URL` | opcional, canal separado de ensaio           | sim     | HTTPS, obrigatoriamente diferente do de incidente |
+| `BACKUP_DRILL_ALERT_WEBHOOK_TOKEN` | par obrigatório da variável acima          | sim     | Bearer token                                 |
 
 O código também aceita `RAILWAY_GIT_COMMIT_SHA`,
 `RAILWAY_DEPLOYMENT_ID`, `RAILWAY_ENVIRONMENT_NAME` e
@@ -195,13 +219,52 @@ O lock é `pg_try_advisory_lock` mantido por uma conexão dedicada. Ele vale par
 todo o banco, não apenas o filesystem de um container, e é liberado
 automaticamente se o processo morrer. Railway também pula cron sobreposto.
 
-O timeout envia `SIGTERM` e escala para `SIGKILL` após cinco segundos; backup e
+O timeout aborta os filhos: comandos como `pg_dump`/`age`/AWS CLI recebem
+`SIGTERM` e, cinco segundos depois, `SIGKILL`; as sessões `psql` de lock e de
+snapshot recebem antes um `SIGINT` (cancelamento limpo da query), depois
+`SIGTERM` em 1s e `SIGKILL` em 6s. Backup e
 watchdog têm teto de 900 segundos. Falha antes do commit não roda
 retenção, preserva objetos anteriores, remove o temporário, envia alerta
 sanitizado e termina diferente de zero. Se cleanup ou liberação de lock/snapshot
 também falhar, o erro final é `OPERATION_CLEANUP_INCOMPLETE`, nunca o erro
 primário sozinho. Logs são JSON e nunca incorporam stderr
 de libpq/AWS/age, stack, URL do banco ou tokens.
+
+### Qual foi a causa: `primaryCode` e `causes`
+
+`OPERATION_CLEANUP_INCOMPLETE` é a consequência, não o fato. No primeiro ensaio
+real (15/08/2026) o operador recebeu exatamente esse código quando o fato era
+disco cheio no download do ciphertext, e só um harness importando `core.mjs`
+revelou a verdade. Desde então, log, alerta e a linha de erro do CLI trazem três
+campos:
+
+| Campo         | Significado                                                    |
+| ------------- | -------------------------------------------------------------- |
+| `code`        | o código lançado (o wrapper, quando existe um)                  |
+| `primaryCode` | o código do fato primário que derrubou a operação               |
+| `causes`      | a cadeia achatada, do mais próximo ao mais profundo             |
+
+O ensaio de disco cheio sai assim, em uma linha:
+
+```json
+{
+  "event": "db_backup_cli_failed",
+  "code": "OPERATION_CLEANUP_INCOMPLETE",
+  "primaryCode": "CIPHERTEXT_DOWNLOAD_FAILED",
+  "causes": ["CIPHERTEXT_DOWNLOAD_FAILED", "COMMAND_FAILED", "DISK_FULL",
+             "TEMP_CLEANUP_FAILED", "ENOTEMPTY"]
+}
+```
+
+`causes` contém **apenas códigos** — tokens `ASSIM_MAIUSCULOS`. A proteção
+antiga continua valendo: o stderr de `pg_dump`, `psql`, `age` e AWS CLI nunca é
+copiado para erro, log ou alerta, porque pode conter endpoint, usuário, senha ou
+object key. O que ele produz é uma **classe** de um enum fechado
+(`DISK_FULL`, `CREDENTIALS_REJECTED`, `PERMISSION_DENIED`, `OBJECT_NOT_FOUND`,
+`HOST_UNRESOLVED`, `CONNECTION_REFUSED`, `OPERATION_TIMED_OUT`,
+`OUT_OF_MEMORY`, `EXECUTABLE_NOT_FOUND`); qualquer elo sem código reconhecível
+vira `UNCLASSIFIED_ERROR` em vez de vazar texto. Erros do sistema operacional
+(`ENOSPC`, `ENOENT`, `EACCES`) entram na cadeia pelo próprio código.
 
 A snapshot elimina a falsa escolha entre consistência e tráfego: inserts ou
 pagamentos que ocorram depois de `pg_export_snapshot` seguem normalmente na
@@ -263,12 +326,231 @@ limites de 8 GB/550 MB saem non-zero e alertam. O Cron versionado
 falhas transitórias podem ser agregadas pelo canal externo; corrupção, ausência
 de manifest/ciphertext ou idade vencida são críticas.
 
+## Conferir um backup sem restaurar
+
+Até 15/08/2026 conferir **um backup específico** só tinha o caminho caro:
+`pnpm backup:verify` é um atalho para o comando `restore`, que exige PostgreSQL
+descartável de pé, baixa o dump inteiro e reconcilia dados. Serve para o
+GO/NO-GO e para o ensaio mensal — não para a pergunta de todo dia. E o que custa
+caro deixa de ser feito, que é o pior resultado possível para um backup.
+
+O comando `verify` responde a mesma pergunta em duas profundidades, e declara em
+qual delas respondeu:
+
+| Profundidade                | O que faz                                                                                                                     | Custo                              | Precisa de banco? |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------- |
+| raso (padrão)               | baixa só o manifest; revalida schema, chave canônica e os SHA-256 do catálogo/fingerprint; confere idade; `HeadObject` do ciphertext (bytes + `backup-id` + sha do cifrado) | 1 LIST opcional + 1 GET de KB + 2 HEAD | não               |
+| profundo (`--deep`)         | tudo acima + baixa o ciphertext, confere o sha256 do cifrado, decifra com a identidade age local, confere o sha256 do **claro** e roda `pg_restore --list` | download de um dump                | não               |
+
+```powershell
+pnpm backup:check --latest daily
+pnpm backup:check --manifest mawall-production/daily/AAAA/MM/<id>.manifest.json --deep `
+  --report C:\evidencias\mawall-verify-<backupId>.json
+```
+
+Ou direto pelo CLI (é o que roda dentro do container da imagem):
+
+```powershell
+node services/db-backup/src/cli.mjs verify --latest daily
+```
+
+Variáveis exigidas: apenas `BACKUP_ENVIRONMENT` e as quatro `R2_*`
+(`R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`);
+`BACKUP_PREFIX` e `R2_REGION` continuam opcionais e com as mesmas regras do
+backup. Não pede `DATABASE_URL`, não pede `RESTORE_DATABASE_URL` e **não pede o
+webhook de alerta**: `verify` nunca alerta em modo nenhum — quem alerta é o
+watchdog. `BACKUP_AGE_IDENTITY_FILE` (absoluto, arquivo 0600) só é exigido com
+`--deep`, e a ausência dele reprova com `AGE_IDENTITY_REQUIRED` **antes** de
+gastar qualquer byte de rede. A presença de `DATABASE_URL` na sessão é tolerada
+e ignorada, porque o env-file exportado do serviço a traz e nenhuma conexão de
+banco é aberta; o `restore` continua recusando, lá o risco é real.
+
+O relatório sai com `status: VERIFIED`, `depth` (`manifest` ou `plaintext`),
+`checks` e — deliberadamente — `notProven`, a lista do que **não** foi provado:
+
+```json
+{"status":"VERIFIED","depth":"manifest","ageHours":1.02,"maxAgeHours":30,
+ "notProven":["CIPHERTEXT_BYTES","AGE_DECRYPTION","ARCHIVE_STRUCTURE",
+              "PG_RESTORE_INTO_DATABASE","RESTORED_DATA_RECONCILIATION"]}
+```
+
+Nenhuma profundidade substitui o ensaio: reconciliar migration, sentinelas e
+fingerprint financeira **contra dados restaurados** continua exigindo o comando
+`restore`. Um `VERIFIED` de `verify` não é um `VERIFIED` de restore, e é por
+isso que os dois relatórios têm campos diferentes.
+
+Detalhes que decidem em campo:
+
+- **Frescor por classe.** O limite é o do daily (`BACKUP_MAX_AGE_HOURS`, teto
+  30h) para daily, 8 dias para weekly e 32 dias para monthly. Aplicar 30h a uma
+  cópia mensal reprovaria todo mensal saudável, e comando que reprova o caso
+  normal ensina o operador a ignorá-lo. Para conferir um objeto antigo de
+  propósito, declare `--max-age-hours <n>`; o valor usado sai no relatório.
+- **Permissão do token.** `--latest` faz `ListObjectsV2` e portanto precisa de
+  List no bucket (o token do watchdog tem). Com um token só de leitura de
+  objeto, use `--manifest <chave completa>`.
+- **Typo reprova.** Argumento desconhecido (`--dep` no lugar de `--deep`) sai
+  como `VERIFY_ARGUMENT_UNKNOWN` **antes** de a configuração ser lida: uma
+  conferência rasa nunca é registrada como profunda por causa de uma letra.
+- **Relatório não sobrescreve.** `--report` usa criação exclusiva e modo 0600,
+  igual ao do restore.
+
+## Ensaio não acorda o time
+
+O drill roda com `BACKUP_ENVIRONMENT=production` — o prefixo dos objetos precisa
+bater com o backup que está sendo ensaiado. Por isso o ambiente **nunca** poderia
+distinguir ensaio de produção, e em 15/08/2026 uma falha de ensaio chegou ao
+Discord do dono como `severity: critical, environment: production`.
+
+A distinção passou a ser declarada na origem, em `BACKUP_EXECUTION_MODE`:
+
+| Situação                                            | Canal de incidente | Payload                                                              |
+| --------------------------------------------------- | ------------------ | --------------------------------------------------------------------- |
+| variável ausente (padrão)                            | **alerta**         | `severity: critical`, `mode: live`, `environment: production`          |
+| `live` explícito                                     | **alerta**         | idem                                                                  |
+| `drill` sem canal próprio                            | intocado           | nenhum alerta; a falha fica no exit code, no log e no relatório       |
+| `drill` com `BACKUP_DRILL_ALERT_WEBHOOK_*`           | intocado           | vai ao canal de ensaio: `severity: info`, `mode: drill`, `drill: true`, `environment: drill`, `rehearsalOf: production`, `notice: ENSAIO ...` |
+
+A regra é fail-closed nas duas direções, em três camadas:
+
+1. **ausente vira `live`.** Nenhum esquecimento silencia produção;
+2. **valor desconhecido reprova a configuração** (`EXECUTION_MODE_INVALID`)
+   antes de qualquer operação — e, portanto, antes de qualquer alerta. Um typo
+   como `drll` não vira silêncio nem página falsa: vira erro imediato;
+3. **`drill` só existe no `restore` (e no `verify`, que nunca alerta).** O cron
+   `mawall-backup` e o watchdog recusam a variável com `DRILL_MODE_FORBIDDEN`, e
+   o próprio motor só troca de canal quando a operação é `restore`. Não há como
+   calar o alerta de produção por esta porta, nem por variável nem por bug.
+
+O canal de ensaio é opcional e, se configurado, precisa do par
+URL + token, HTTPS, e **um endpoint diferente** do canal de incidente
+(`DRILL_ALERT_URL_MUST_DIFFER`). Um restore de desastre real não declara `drill`:
+ele é `live` por padrão e continua paginando.
+
+Toda linha de log carrega `mode` (`live`/`drill`) desde o primeiro evento, e o
+evento de falha carrega `alertChannel` (`incident`/`drill`/`none`) — a evidência
+mostra para onde o alerta foi, ou que não houve alerta.
+
 ## Restore drill sem entregar a chave ao Railway
 
 O restore é executado de uma estação confiável de Luiz. A chave privada fica em
-arquivo 0600 local; não vira variável Railway. Para alcançar um PostgreSQL vazio
-e privado no ambiente `restore-drill`, abra um túnel autenticado do Railway para
-esse banco e aponte `RESTORE_DATABASE_URL` ao endpoint local do túnel.
+arquivo 0600 local; não vira variável Railway.
+
+Há dois caminhos, e o **primeiro é o padrão**: ensaiar em container local não
+custa ambiente novo no Railway, não abre túnel para nada e usa exatamente os
+binários da imagem que roda em produção.
+
+### Caminho padrão: ensaio local em container
+
+Por que de dentro da imagem e não da estação Windows: o motor chama `pg_restore`,
+`psql`, `age` e AWS CLI **do PATH**. A estação do dono não tem nenhum dos quatro,
+e instalá-los criaria uma combinação de versões diferente da que roda em
+produção. Rodar de dentro da imagem elimina as duas coisas de uma vez.
+
+Pré-requisitos: Docker vivo, `railway` CLI logado e a chave privada age em disco
+local.
+
+```powershell
+# 0) imagem do serviço (cliente PostgreSQL 18, age, AWS CLI, Node 22.23.1)
+docker build -t mawall-db-backup:drill -f deploy/railway/db-backup/Dockerfile .
+
+# 1) env-file a partir do serviço REAL (exige `railway link` no projeto).
+#    `--kv` imprime VALORES BRUTOS, um KEY=VALUE por linha, sem aspas — que é
+#    exatamente o formato do --env-file do Docker. O arquivo é segredo: vive no
+#    TEMP e é apagado na limpeza.
+$envFile = Join-Path $env:TEMP 'mawall-drill.env'
+# Em CLI novo o mesmo resultado sai de `railway variables list --service ... --kv`.
+$vars = railway variables --service mawall-backup --kv
+# DATABASE_URL precisa sair: a presença da URL de origem faz o restore falhar
+# de propósito (RESTORE_SOURCE_DATABASE_FORBIDDEN).
+$vars = $vars -notmatch '^DATABASE_URL='
+$vars += 'BACKUP_EXECUTION_MODE=drill'
+$vars += 'RESTORE_TIMEOUT_SECONDS=3600'
+$vars += 'RESTORE_DATABASE_URL=postgresql://drill:drill@127.0.0.1:5432/mawall_restore_drill'
+$vars += 'RESTORE_CONFIRM_DATABASE=mawall_restore_drill'
+$vars += 'BACKUP_AGE_IDENTITY_FILE=/keys/identity.age'
+Set-Content -Path $envFile -Value $vars -Encoding ascii
+
+# 2) PostgreSQL descartável na MESMA major do servidor de produção (18).
+#    Sem porta publicada: quem precisa alcançá-lo entra na rede dele.
+docker run -d --rm --name mawall_drill_pg `
+  -e POSTGRES_USER=drill -e POSTGRES_PASSWORD=drill `
+  -e POSTGRES_DB=mawall_restore_drill `
+  postgres:18-alpine
+
+# 3) volumes e a chave age instalada 0600 por um container EFÊMERO root.
+#    O motor exige identidade 0600, dona do UID que a lê (10001) e diretório
+#    não gravável por grupo/outros — condições que um bind-mount do Windows
+#    não satisfaz. Por isso a chave é COPIADA para um volume, não montada.
+docker volume create mawall_drill_key
+docker volume create mawall_drill_work
+docker run --rm --user 0:0 --entrypoint /bin/sh `
+  -v mawall_drill_key:/keys -v mawall_drill_work:/work `
+  -v "C:\chaves:/src:ro" mawall-db-backup:drill `
+  -c 'install -o 10001 -g 10001 -m 0600 /src/mawall-backup-production.agekey /keys/identity.age && chmod 0755 /keys && install -d -o 10001 -g 10001 -m 0700 /work/evidencias /work/scratch'
+
+# 4) conferência barata primeiro (segundos, sem tocar no Postgres)
+docker run --rm --env-file $envFile `
+  -v mawall_drill_key:/keys:ro -v mawall_drill_work:/work -e TMPDIR=/work/scratch `
+  mawall-db-backup:drill verify --latest daily --deep
+
+# 5) o ensaio de verdade. --network container:<pg> coloca o CLI na MESMA pilha
+#    de rede do Postgres, então 127.0.0.1:5432 é o banco descartável — e a
+#    guarda de alvo (loopback + nome com marcador `drill`) aceita.
+docker run --rm `
+  --network container:mawall_drill_pg `
+  --env-file $envFile `
+  -v mawall_drill_key:/keys:ro `
+  -v mawall_drill_work:/work `
+  -e TMPDIR=/work/scratch `
+  mawall-db-backup:drill `
+  restore --manifest mawall-production/daily/AAAA/MM/<id>.manifest.json `
+          --report /work/evidencias/mawall-restore-<backupId>.json
+
+# 6) trazer a evidência para fora do volume
+docker run --rm -v mawall_drill_work:/work --entrypoint /bin/cat `
+  mawall-db-backup:drill /work/evidencias/mawall-restore-<backupId>.json `
+  | Set-Content C:\evidencias\mawall-restore-<backupId>.json -Encoding ascii
+
+# 7) LIMPEZA — nada disto é opcional: o env-file tem credencial de produção e o
+#    volume da chave tem a identidade privada.
+docker stop mawall_drill_pg
+docker volume rm mawall_drill_key mawall_drill_work
+Remove-Item $envFile -Force
+```
+
+Armadilhas que este roteiro já contorna, e o motivo de cada uma:
+
+- **`DATABASE_URL` no env-file.** O serviço de backup tem a URL de produção; o
+  restore recusa a sessão inteira se ela existir. O filtro do passo 1 é o que
+  torna o env-file exportado reaproveitável.
+- **Chave age bind-montada do Windows.** Chega com dono e permissão que o
+  preflight recusa (`AGE_IDENTITY_PERMISSIONS_INSECURE` /
+  `AGE_IDENTITY_OWNER_MISMATCH`). Instalar num volume, 0600 e dono 10001, é o
+  que faz o container não-root conseguir lê-la.
+- **Diretório de relatório.** A raiz de um volume nasce `root:root`; o processo
+  roda como 10001 e não conseguiria criar o arquivo. Daí o `install -d` do
+  passo 3 — e o `--report` usa criação exclusiva, então repetir o ensaio com o
+  mesmo nome falha em vez de sobrescrever a evidência anterior.
+- **Espaço em disco.** O ensaio mantém ciphertext **e** dump claro ao mesmo
+  tempo. `TMPDIR=/work/scratch` põe os dois num volume; se o disco do Docker
+  não couber, o preflight recusa com `RESTORE_SCRATCH_SPACE_INSUFFICIENT` antes
+  do primeiro byte baixado.
+- **Alerta.** `BACKUP_EXECUTION_MODE=drill` no passo 1 impede que uma falha de
+  ensaio abra incidente de produção (ver "Ensaio não acorda o time").
+- **Versão do PostgreSQL.** `postgres:18-alpine` é deliberado: o cliente da
+  imagem é 18 e o servidor de produção é 18.x. Restaurar contra o container de
+  desenvolvimento (`restaurant_os_postgres`, PostgreSQL 16) mistura versões e
+  não ensaia a combinação real.
+
+### Alternativa: ambiente `restore-drill` no Railway com túnel
+
+Vale quando o ensaio precisa acontecer em infraestrutura Railway (por exemplo,
+para medir RTO com o mesmo perfil de rede). Para alcançar um PostgreSQL vazio e
+privado no ambiente `restore-drill`, abra um túnel autenticado do Railway para
+esse banco e aponte `RESTORE_DATABASE_URL` ao endpoint local do túnel — e
+lembre-se de que o túnel entrega `127.0.0.1`, então a guarda de host sozinha não
+prova descarte (por isso o nome do banco também precisa do marcador).
 
 Antes:
 
@@ -280,8 +562,39 @@ Antes:
    `BACKUP_PREFIX=production`, alerta, `RESTORE_TIMEOUT_SECONDS=3600`,
    `RESTORE_DATABASE_URL`, `RESTORE_CONFIRM_DATABASE=<nome-exato>` e
    `BACKUP_AGE_IDENTITY_FILE` absoluto apontando ao arquivo local 0600;
-6. remover `DATABASE_URL` da origem; sua mera presença faz o CLI falhar;
-7. confirmar que o alvo não se chama `postgres`, `template0` ou `template1`.
+6. **declarar `BACKUP_EXECUTION_MODE=drill`** — sem isso o ensaio abre incidente
+   de produção no canal real (ver "Ensaio não acorda o time");
+7. remover `DATABASE_URL` da origem; sua mera presença faz o CLI falhar;
+8. confirmar que o alvo não se chama `postgres`, `template0` ou `template1`.
+
+O alvo precisa ser **reconhecidamente descartável**, e confirmar o nome não basta:
+o PostgreSQL de produção chama-se literalmente `railway`, então
+`RESTORE_CONFIRM_DATABASE=railway` sobre a URL de produção passava na guarda
+antiga. O CLI agora exige as duas camadas ao mesmo tempo:
+
+- **Host** — loopback (`127.0.0.0/8`, `::1`, `localhost`) ou hostname exato
+  listado em `RESTORE_ALLOWED_HOSTS`; caso contrário
+  `RESTORE_TARGET_HOST_FORBIDDEN`.
+- **Nome** — marcador de descarte: token `drill` delimitado
+  (`mawall_restore_drill`, `restore-drill`) ou o prefixo `mawall_bkp_test_`;
+  caso contrário `RESTORE_TARGET_NOT_DISPOSABLE`.
+
+Nome vivo ou administrativo (`railway`, `postgres`, `production`, `restaurant_os`,
+`template0/1`, ...) sai como `RESTORE_TARGET_IS_PRODUCTION`. As duas camadas são
+necessárias porque cada uma cobre o buraco da outra: `railway connect` entrega um
+túnel em `127.0.0.1` apontando para **produção**, então loopback sozinho não prova
+descarte; e o marcador sozinho seria refém de um nome. `RESTORE_ALLOWED_HOSTS`
+afrouxa **apenas** a camada de host, aceita somente hostnames exatos (sem
+curinga, no máximo 8) e nunca alcança a camada de nome — nenhuma variável isolada
+abre o caminho até produção.
+
+Reserve espaço em disco antes de começar: o drill mantém ciphertext e dump claro
+ao mesmo tempo no diretório temporário. O CLI compara `plaintextBytes +
+encryptedBytes` do manifest com o espaço livre real **antes do primeiro byte
+baixado** e recusa com `RESTORE_SCRATCH_SPACE_INSUFFICIENT` (a folga exigida é 20%
+ou 256 MiB, o que for maior). Se o sistema de arquivos não souber informar espaço
+livre, a recusa é `RESTORE_SCRATCH_SPACE_UNMEASURABLE`: o ensaio não começa às
+cegas.
 
 Executar sem sobrescrever relatório anterior:
 
@@ -291,7 +604,10 @@ node services/db-backup/src/cli.mjs restore `
   --report C:\evidencias\mawall-restore-<backupId>.json
 ```
 
-O engine faz download do manifest e ciphertext, HEAD, checksum ciphertext,
+O engine recusa alvo não descartável antes de tocar o banco, faz download do
+manifest, confere o espaço livre do scratch contra `plaintextBytes +
+encryptedBytes` do manifest e só então segue para HEAD e download do ciphertext.
+Depois vêm checksum ciphertext,
 preflight 0600 da identidade (em POSIX), decrypt, checksum plaintext,
 `pg_restore --list`, recusa qualquer relação fora de schemas de sistema e
 executa:
@@ -329,16 +645,29 @@ Rollback troca a Reference Variable de volta; nunca restaura por cima da origem.
 Usar exatamente Node 22.23.1, sem Docker, rede, banco ou segredo:
 
 ```powershell
-$node = 'C:\Users\Luiz\.cache\codex-runtimes\mawall-node-v22.23.1\node-v22.23.1-win-x64\node.exe'
+$node = 'C:\Users\Luiz\AppData\Local\mawall-tools\node-v22.23.1-win-x64\node.exe'
 $tests = Get-ChildItem services\db-backup\test\*.test.mjs
 & $node --test $tests.FullName
 ```
 
+O mesmo conjunto tem atalho registrado: `pnpm test:db-backup`. O caminho acima
+existe para rodar sem depender do `pnpm`/PATH da sessão — e é o do runtime
+portátil em `mawall-tools`. (Até 15/08/2026 este runbook apontava para
+`~\.cache\codex-runtimes\...`, que não existe mais nesta máquina: quem copiasse
+o bloco recebia "não é reconhecido como cmdlet" e concluía que a suíte estava
+quebrada.)
+
 A suíte cobre fluxo backup/restore, snapshot exportada, fingerprint financeira,
 promoção weekly/monthly, truncamento, HeadObject/checksum, chave age errada,
 token inválido, concorrência, cleanup incompleto, lock+folga, último válido,
-alerta, idade acima de 30h, parâmetros seguros do pg_dump/restore e os dois
-contratos Railway. Ela usa adapters/fakes e não certifica ferramentas ou R2.
+alerta, idade acima de 30h, parâmetros seguros do pg_dump/restore, recusa de alvo
+não descartável (host de produção com o nome confirmado), preflight de espaço em
+disco antes do download, cadeia de causas com código primário, sanitização do
+stderr do processo filho, roteamento de alerta por modo de execução, as duas
+profundidades do `verify` (incluindo a prova de que ele não abre banco nenhum:
+o adapter do teste explode se lock, snapshot, `pg_restore` ou ANALYZE forem
+tocados) e os dois contratos Railway. Ela usa adapters/fakes e não certifica
+ferramentas ou R2.
 
 ### Integração PostgreSQL descartável
 
@@ -361,10 +690,17 @@ como certificação.
 ### Round-trip completo com age e S3 descartável
 
 O segundo teste opt-in usa os binários da própria imagem Railway e prova, sem
-produção: PostgreSQL 16, lock, snapshot, `pg_dump`, `age`, Put/Head/manifest,
+produção: lock, snapshot, `pg_dump`, `age`, Put/Head/manifest,
 `CopyObject` weekly/monthly, download, decrypt, `pg_restore`, reconciliação e
 falha sanitizada com token inválido. O alvo S3 é MinIO efêmero, sem volume; isso
 certifica o protocolo S3 local, não a configuração viva do Cloudflare R2.
+
+Atenção à combinação de versões: o roteiro abaixo reaproveita o container de
+desenvolvimento `restaurant_os_postgres`, que é **PostgreSQL 16**
+(`docker-compose.yml`), com o cliente **18** da imagem. Isso exercita o
+ferramental, não a combinação de produção (servidor 18.x). Quem quiser ensaiar a
+combinação real usa o roteiro de "Caminho padrão: ensaio local em container",
+que sobe um `postgres:18-alpine` descartável.
 
 ```powershell
 docker build -t mawall-db-backup:bkp01-test -f deploy/railway/db-backup/Dockerfile .

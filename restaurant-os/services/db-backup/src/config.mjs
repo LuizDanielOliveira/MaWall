@@ -1,4 +1,9 @@
 import { BackupError, assertBackup } from "./errors.mjs";
+import {
+  assertDisposableRestoreTarget,
+  parseAllowedRestoreHosts,
+  parseRestoreDatabaseUrl,
+} from "./restore-guards.mjs";
 import { isAbsolute } from "node:path";
 
 const SHA_PATTERN = /^[a-f0-9]{40}$/u;
@@ -10,6 +15,7 @@ export function readBackupConfig(environment = process.env) {
     timeoutKey: "BACKUP_TIMEOUT_SECONDS",
     timeoutFallback: 900,
     timeoutMaximum: 900,
+    allowDrill: false,
   });
   const ageRecipient = required(environment, "BACKUP_AGE_RECIPIENT");
   assertBackup(
@@ -59,6 +65,7 @@ export function readRestoreConfig(environment = process.env) {
     timeoutKey: "RESTORE_TIMEOUT_SECONDS",
     timeoutFallback: 3_600,
     timeoutMaximum: 7_200,
+    allowDrill: true,
   });
   const identityFile = required(environment, "BACKUP_AGE_IDENTITY_FILE");
 
@@ -74,7 +81,8 @@ export function readRestoreConfig(environment = process.env) {
   );
 
   const restoreDatabaseUrl = required(environment, "RESTORE_DATABASE_URL");
-  const restoreDatabaseName = databaseNameFromUrl(restoreDatabaseUrl);
+  const restoreDatabaseName =
+    parseRestoreDatabaseUrl(restoreDatabaseUrl).database;
   assertBackup(
     !new Set(["postgres", "template0", "template1"]).has(
       restoreDatabaseName.toLowerCase(),
@@ -88,10 +96,26 @@ export function readRestoreConfig(environment = process.env) {
     "RESTORE_CONFIRM_DATABASE precisa ser o nome exato do banco alvo.",
   );
 
+  // Confirmar o nome nunca foi suficiente: o banco de producao chama-se
+  // literalmente `railway`, entao RESTORE_CONFIRM_DATABASE=railway sobre a URL
+  // de producao passava por aqui. A guarda de alvo descartavel
+  // (services/db-backup/src/restore-guards.mjs) exige host reconhecido E nome
+  // com marcador de descarte, e recusa producao mesmo com o nome certo.
+  const restoreAllowedHosts = parseAllowedRestoreHosts(
+    optional(environment, "RESTORE_ALLOWED_HOSTS"),
+  );
+  const restoreTarget = assertDisposableRestoreTarget({
+    databaseUrl: restoreDatabaseUrl,
+    allowedHosts: restoreAllowedHosts,
+  });
+
   return Object.freeze({
     ...common,
+    drillAlert: readDrillAlert(environment, common.alert?.url ?? null),
     restoreDatabaseUrl,
     restoreDatabaseName,
+    restoreAllowedHosts,
+    restoreTarget,
     ageIdentityFile: identityFile,
     minimumRestoreListEntries: integer(
       environment,
@@ -109,12 +133,74 @@ export function readWatchdogConfig(environment = process.env) {
     timeoutKey: "BACKUP_TIMEOUT_SECONDS",
     timeoutFallback: 900,
     timeoutMaximum: 900,
+    allowDrill: false,
+  });
+}
+
+/**
+ * Configuracao do `verify`: a conferencia BARATA de um backup.
+ *
+ * Ela nao pede DATABASE_URL nem RESTORE_DATABASE_URL porque o comando nunca
+ * abre conexao com banco nenhum — nem com a origem, nem com um descartavel.
+ * DATABASE_URL PODE existir na sessao (o env-file exportado do servico traz a
+ * URL de producao) e continua sem uso: recusa-la aqui obrigaria o operador a
+ * editar o arquivo de segredo so para fazer a checagem mais barata que existe.
+ * O restore continua recusando, porque la a URL da origem ao lado de um
+ * `pg_restore` e risco real de restaurar por cima de producao.
+ *
+ * A identidade age so e exigida quando o operador pede `--deep`; a verificacao
+ * rasa nao decifra nada e roda com token somente-leitura do R2.
+ */
+export function readVerifyConfig(environment = process.env) {
+  rejectLiteralPrivateAgeKey(environment);
+  const common = readCommonConfig(environment, {
+    timeoutKey: "VERIFY_TIMEOUT_SECONDS",
+    timeoutFallback: 900,
+    timeoutMaximum: 3_600,
+    // `drill` e aceito aqui apenas para que a MESMA sessao do ensaio sirva aos
+    // dois comandos. Nao ha o que calar: verify nunca alerta em modo nenhum.
+    allowDrill: true,
+    // verify e comando de operador sob demanda. Abrir incidente critico porque
+    // alguem conferiu um backup seria ruido, nao sinal: quem alerta e o
+    // watchdog, que roda sozinho de hora em hora.
+    alertMode: "none",
+  });
+  const identityFile = optional(environment, "BACKUP_AGE_IDENTITY_FILE");
+  if (identityFile) {
+    assertBackup(
+      !/^AGE-SECRET-KEY-/u.test(identityFile),
+      "AGE_IDENTITY_MUST_BE_A_FILE",
+      "BACKUP_AGE_IDENTITY_FILE deve apontar para um arquivo, nunca conter a chave.",
+    );
+    assertBackup(
+      isAbsolute(identityFile),
+      "AGE_IDENTITY_PATH_NOT_ABSOLUTE",
+      "BACKUP_AGE_IDENTITY_FILE precisa ser um caminho absoluto.",
+    );
+  }
+
+  return Object.freeze({
+    ...common,
+    ageIdentityFile: identityFile,
+    minimumRestoreListEntries: integer(
+      environment,
+      "BACKUP_MIN_RESTORE_LIST_ENTRIES",
+      10,
+      1,
+      10_000_000,
+    ),
   });
 }
 
 function readCommonConfig(
   environment,
-  { timeoutKey, timeoutFallback, timeoutMaximum },
+  {
+    timeoutKey,
+    timeoutFallback,
+    timeoutMaximum,
+    allowDrill,
+    alertMode = "required",
+  },
 ) {
   const backupEnvironment = enumValue(environment, "BACKUP_ENVIRONMENT", [
     "production",
@@ -165,6 +251,7 @@ function readCommonConfig(
 
   return Object.freeze({
     environment: backupEnvironment,
+    executionMode: readExecutionMode(environment, allowDrill),
     objectRoot,
     timeoutSeconds: integer(
       environment,
@@ -188,11 +275,69 @@ function readCommonConfig(
       accessKeyId: required(environment, "R2_ACCESS_KEY_ID"),
       secretAccessKey: required(environment, "R2_SECRET_ACCESS_KEY"),
     }),
-    alert: Object.freeze({
-      url: httpsUrl(required(environment, "BACKUP_ALERT_WEBHOOK_URL")),
-      token: required(environment, "BACKUP_ALERT_WEBHOOK_TOKEN"),
-    }),
+    // `alertMode: "none"` (hoje so o verify) nao apenas deixa de enviar: nem
+    // sequer LE o webhook. Um comando que nao alerta nao pode exigir do
+    // operador a credencial do canal de incidente para rodar.
+    alert:
+      alertMode === "none"
+        ? null
+        : Object.freeze({
+            url: httpsUrl(required(environment, "BACKUP_ALERT_WEBHOOK_URL")),
+            token: required(environment, "BACKUP_ALERT_WEBHOOK_TOKEN"),
+          }),
   });
+}
+
+/**
+ * Modo de execucao (eixo independente de BACKUP_ENVIRONMENT, que num ensaio
+ * continua sendo `production` porque o prefixo dos objetos precisa bater).
+ *
+ * Fail-closed em tres camadas:
+ *   1. ausente  -> `live`, ou seja, alerta o canal de incidente como sempre;
+ *   2. valor desconhecido -> erro de configuracao ANTES de qualquer operacao,
+ *      logo antes de qualquer alerta: um typo nunca vira silencio nem pagina;
+ *   3. `drill` so e aceito no restore e no verify. O cron de backup e o
+ *      watchdog recusam o valor, entao ninguem consegue calar producao por
+ *      esta porta; e no verify nao ha o que calar, porque ele nunca alerta.
+ */
+function readExecutionMode(environment, allowDrill) {
+  const raw = optional(environment, "BACKUP_EXECUTION_MODE");
+  if (raw === null) return "live";
+  assertBackup(
+    raw === "live" || raw === "drill",
+    "EXECUTION_MODE_INVALID",
+    "BACKUP_EXECUTION_MODE precisa ser exatamente live ou drill.",
+  );
+  assertBackup(
+    raw === "live" || allowDrill === true,
+    "DRILL_MODE_FORBIDDEN",
+    "O modo drill existe somente no comando restore; backup e watchdog sempre alertam producao.",
+  );
+  return raw;
+}
+
+/**
+ * Canal opcional e SEPARADO para ensaios. Sem ele o ensaio simplesmente nao
+ * alerta ninguem (a falha continua no exit code, no relatorio e no log). Com
+ * ele, o alerta marcado como ENSAIO vai para outro endpoint — nunca para o
+ * canal de incidente, o que e verificado aqui.
+ */
+function readDrillAlert(environment, incidentUrl) {
+  const url = optional(environment, "BACKUP_DRILL_ALERT_WEBHOOK_URL");
+  const token = optional(environment, "BACKUP_DRILL_ALERT_WEBHOOK_TOKEN");
+  if (!url && !token) return null;
+  assertBackup(
+    Boolean(url) && Boolean(token),
+    "DRILL_ALERT_INCOMPLETE",
+    "BACKUP_DRILL_ALERT_WEBHOOK_URL e BACKUP_DRILL_ALERT_WEBHOOK_TOKEN andam juntos.",
+  );
+  const parsed = httpsUrl(url, "BACKUP_DRILL_ALERT_WEBHOOK_URL");
+  assertBackup(
+    parsed !== incidentUrl,
+    "DRILL_ALERT_URL_MUST_DIFFER",
+    "O canal de ensaio nao pode ser o mesmo endpoint do canal de incidente.",
+  );
+  return Object.freeze({ url: parsed, token });
 }
 
 function readGitSha(environment) {
@@ -241,40 +386,6 @@ function rejectLiteralPrivateAgeKey(environment) {
   }
 }
 
-function databaseNameFromUrl(value) {
-  let parsed;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw new BackupError(
-      "RESTORE_DATABASE_URL_INVALID",
-      "RESTORE_DATABASE_URL precisa ser uma URL PostgreSQL valida.",
-    );
-  }
-  assertBackup(
-    new Set(["postgres:", "postgresql:"]).has(parsed.protocol) &&
-      parsed.hostname &&
-      parsed.pathname.length > 1,
-    "RESTORE_DATABASE_URL_INVALID",
-    "RESTORE_DATABASE_URL precisa identificar host e banco PostgreSQL.",
-  );
-  let name;
-  try {
-    name = decodeURIComponent(parsed.pathname.slice(1));
-  } catch {
-    throw new BackupError(
-      "RESTORE_DATABASE_URL_INVALID",
-      "O nome do banco de restore possui encoding invalido.",
-    );
-  }
-  assertBackup(
-    /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,62}$/u.test(name) && !name.includes(".."),
-    "RESTORE_DATABASE_NAME_INVALID",
-    "O nome do banco de restore possui formato inseguro.",
-  );
-  return name;
-}
-
 function required(environment, key) {
   const value = optional(environment, key);
   if (!value) {
@@ -312,20 +423,20 @@ function enumValue(environment, key, allowed) {
   return value;
 }
 
-function httpsUrl(value) {
+function httpsUrl(value, key = "BACKUP_ALERT_WEBHOOK_URL") {
   let parsed;
   try {
     parsed = new URL(value);
   } catch {
     throw new BackupError(
       "ALERT_URL_INVALID",
-      "BACKUP_ALERT_WEBHOOK_URL precisa ser uma URL HTTPS valida.",
+      `${key} precisa ser uma URL HTTPS valida.`,
     );
   }
   assertBackup(
     parsed.protocol === "https:" && !parsed.username && !parsed.password,
     "ALERT_URL_INVALID",
-    "BACKUP_ALERT_WEBHOOK_URL precisa ser HTTPS e nao conter credenciais.",
+    `${key} precisa ser HTTPS e nao conter credenciais.`,
   );
   return parsed.toString();
 }

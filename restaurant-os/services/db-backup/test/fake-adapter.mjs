@@ -56,6 +56,9 @@ const DEFAULT_FINANCIAL_FINGERPRINT = Object.freeze({
 export function backupConfig(overrides = {}) {
   return {
     environment: "production",
+    // Espelha readCommonConfig: sem declaracao explicita o modo e live, e
+    // live alerta o canal de incidente.
+    executionMode: "live",
     objectRoot: "mawall-production",
     timeoutSeconds: 900,
     maximumAgeHours: 30,
@@ -97,8 +100,14 @@ export function restoreConfig(overrides = {}) {
   delete base.minimumPlaintextBytes;
   return {
     ...base,
-    restoreDatabaseUrl: "postgresql://test@127.0.0.1:5432/restore",
+    // Alvo legal para a guarda de alvo descartavel: host loopback (tunel do
+    // drill) e nome com marcador de descarte.
+    restoreDatabaseUrl: "postgresql://test@127.0.0.1:5432/mawall_restore_drill",
+    restoreDatabaseName: "mawall_restore_drill",
+    restoreAllowedHosts: [],
     ageIdentityFile: "/offline/age-identity.txt",
+    // Sem canal separado de ensaio: quem quiser um passa em overrides.
+    drillAlert: null,
     ...overrides,
   };
 }
@@ -110,6 +119,9 @@ export class FakeAdapter {
     this.objects = new Map();
     this.events = [];
     this.alerts = [];
+    // Alem do payload, guarda PARA ONDE cada alerta foi: e o que prova que um
+    // ensaio nao tocou o endpoint do canal de incidente.
+    this.alertDeliveries = [];
     this.operations = [];
     this.temporaryDirectories = new Set();
     this.restoreCall = null;
@@ -134,6 +146,13 @@ export class FakeAdapter {
     this.temporaryDirectories.add(path);
     this.operations.push("temp:create");
     return path;
+  }
+
+  async freeDiskBytes(path) {
+    this.operations.push("disk:free");
+    if (this.options.freeDiskBytesFails) throw new Error("statfs failed");
+    if (!this.temporaryDirectories.has(path)) throw new Error("unknown path");
+    return this.options.freeDiskBytes ?? 64 * 1024 * 1024 * 1024;
   }
 
   async removeTemporaryDirectory(path) {
@@ -186,7 +205,7 @@ export class FakeAdapter {
 
   async acquireConsistentSnapshot({ databaseUrl }) {
     this.operations.push("snapshot:acquire");
-    const restoring = databaseUrl?.endsWith("/restore");
+    const restoring = databaseUrl?.endsWith("/mawall_restore_drill");
     return {
       snapshotId: "00000003-0000001B-1",
       migration: restoring
@@ -382,9 +401,13 @@ export class FakeAdapter {
     this.operations.push("analyze");
   }
 
-  async sendAlert({ payload }) {
-    this.operations.push("alert");
+  async sendAlert({ alert, payload }) {
+    this.operations.push(`alert:${alert?.url ?? "unknown"}`);
     if (this.options.failAlert) throw new Error("webhook token secret");
     this.alerts.push(structuredClone(payload));
+    this.alertDeliveries.push({
+      url: alert?.url ?? null,
+      payload: structuredClone(payload),
+    });
   }
 }

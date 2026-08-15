@@ -325,11 +325,16 @@ try {
   // tenant demo cheio de dados; esta cria um tenant do zero pelo caminho real
   // de producao e exercita as superficies principais pela rota HTTP.
   await pnpmPhase("fresh-account-gate", ["test:fresh-account:gate"]);
+  // A lista precisa acompanhar `test:db-backup` do package.json. Ate 15/08/2026
+  // ela ficara para tras: storage-budget e verify existiam e nenhum gate os
+  // rodava, que e a mesma coisa que nao existirem.
   await commandPhase("backup-contract", process.execPath, [
     "--test",
     "services/db-backup/test/backup-restore.test.mjs",
     "services/db-backup/test/deployment-contract.test.mjs",
     "services/db-backup/test/watchdog-config.test.mjs",
+    "services/db-backup/test/storage-budget.test.mjs",
+    "services/db-backup/test/verify.test.mjs",
   ]);
   await commandPhase("synthetic-monitor-contract", process.execPath, [
     "--test",

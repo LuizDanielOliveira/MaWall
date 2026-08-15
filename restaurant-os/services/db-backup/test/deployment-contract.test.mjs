@@ -86,7 +86,7 @@ test("Railway contract is a domainless 06:15 UTC cron with Never restart", () =>
   assert.equal(JSON.stringify(railway).includes("domain"), false);
 });
 
-test("container has PostgreSQL 16, age, AWS CLI, Node 22.23.1 and a non-root runtime", () => {
+test("container has PostgreSQL 18, age, AWS CLI, Node 22.23.1 and a non-root runtime", () => {
   assert.match(dockerfile, /node:22\.23\.1-bookworm-slim@sha256:[a-f0-9]{64}/u);
   assert.match(dockerfile, /postgres:18-bookworm@sha256:[a-f0-9]{64}/u);
   assert.match(dockerfile, /\bage\b/u);
@@ -117,6 +117,58 @@ test("central release gates validate and build both continuity images", () => {
     /deployment-contract\.test/u,
   );
   assert.match(rootPackage.scripts["test:db-backup"], /watchdog-config\.test/u);
+  // A prova de que o restore recusa producao e disco cheio precisa rodar no
+  // gate; fora do script ela vira arquivo decorativo.
+  assert.match(rootPackage.scripts["test:db-backup"], /restore-guards\.test/u);
+  assert.match(rootPackage.scripts["test:db-backup"], /verify\.test/u);
+});
+
+/**
+ * O comando barato so existe para quem o encontra. Ate 15/08/2026 conferir um
+ * backup significava rodar o restore inteiro, e a razao pratica era esta: nao
+ * havia atalho registrado para nada mais barato.
+ */
+test("the cheap verification is registered as a real entry point", () => {
+  assert.equal(
+    rootPackage.scripts["db:verify:r2"],
+    "node ./services/db-backup/src/cli.mjs verify",
+  );
+  assert.equal(
+    rootPackage.scripts["backup:check"],
+    "node ./scripts/backup-check.mjs",
+  );
+  // E continua distinto do caro: backup:verify e o restore verificado, que o
+  // GO/NO-GO cita nominalmente. Fundir os dois nomes silenciaria a diferenca
+  // de preco que motivou o comando.
+  assert.equal(
+    rootPackage.scripts["backup:verify"],
+    "node ./scripts/backup-verify.mjs",
+  );
+});
+
+/**
+ * O runbook afirmou "PostgreSQL client 16" enquanto a imagem instalava o 18.
+ * Quem seguisse a instrucao provisionaria um cliente MENOR que o servidor, e
+ * pg_dump recusa. A major fica afirmada contra o Dockerfile: trocar a imagem
+ * base sem corrigir o texto reprova aqui.
+ */
+test("the runbook declares the same PostgreSQL client major the image installs", async () => {
+  const runbook = await readFile(
+    new URL("../../../docs/runbooks/backup-r2.md", import.meta.url),
+    "utf8",
+  );
+  const imageMajor = /postgres:(\d+)-bookworm@sha256:/u.exec(dockerfile)?.[1];
+  assert.equal(imageMajor, "18");
+
+  const declared = [
+    ...runbook.matchAll(/PostgreSQL client (\d+)/gu),
+    ...runbook.matchAll(/cliente \*{0,2}PostgreSQL \*{0,2}(\d+)/gu),
+  ].map((match) => match[1]);
+  assert.ok(
+    declared.length > 0,
+    "o runbook precisa declarar a major do cliente PostgreSQL",
+  );
+  for (const major of declared) assert.equal(major, imageMajor);
 });
 
 test("CLI fails with a sanitized non-zero result when required configuration is absent", () => {
