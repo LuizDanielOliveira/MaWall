@@ -283,7 +283,6 @@ export function ShiftCommand(props: ShiftCommandProps) {
         data,
         brain: props.brain,
         degraded,
-        degradedReason: props.briefing?.engine?.reason ?? null,
         priorities,
         phase,
         staleReadingMin,
@@ -293,7 +292,6 @@ export function ShiftCommand(props: ShiftCommandProps) {
       data,
       props.brain,
       degraded,
-      props.briefing?.engine?.reason,
       priorities,
       phase,
       staleReadingMin,
@@ -340,6 +338,8 @@ export function ShiftCommand(props: ShiftCommandProps) {
 
   const [top, ...rest] = priorities;
   const suggestions = askSuggestions(t, phase);
+  /** Nada a decidir, nada na fila e nada aplicado: uma faixa, nao tres cartoes. */
+  const quiet = !top && rest.length === 0 && results.length === 0;
 
   function submitAsk(event: FormEvent) {
     event.preventDefault();
@@ -584,12 +584,10 @@ export function ShiftCommand(props: ShiftCommandProps) {
                     />
                   )}
                 </span>
-                <strong>{domain.value}</strong>
+                <strong data-empty={!domain.hasValue}>{domain.value}</strong>
                 <small>{domain.detail}</small>
                 {domain.comparison && (
-                  <em data-trend={domain.trend ?? "none"}>
-                    {domain.comparison}
-                  </em>
+                  <em data-tone={domain.comparisonTone}>{domain.comparison}</em>
                 )}
               </button>
             </li>
@@ -597,7 +595,41 @@ export function ShiftCommand(props: ShiftCommandProps) {
         </ul>
       </section>
 
-      {/* =================== prioridade + resultados =================== */}
+      {/*
+        =================== prioridade + resultados ===================
+
+        TURNO CALMO NAO OCUPA MEIA TELA PARA DIZER QUE ESTA CALMO.
+
+        Sem decisao pendente, sem fila e sem resultado, a tela mostrava TRES
+        caixas grandes em sequencia, cada uma com uma frase de nada dentro. Era
+        o mesmo defeito do painel antigo — o cartao vazio de "Atencao humana"
+        ocupando um terco da tela — reaparecendo em outra forma. Quando nao ha
+        o que decidir, uma faixa de uma linha basta, e o que sobra de espaco
+        volta para a operacao ao vivo, que continua tendo o que dizer.
+      */}
+      {quiet ? (
+        <section className="cmd-allclear" aria-labelledby="cmd-allclear-title">
+          <span aria-hidden="true">
+            <CircleCheck size={20} />
+          </span>
+          <div>
+            <strong id="cmd-allclear-title">{t("shift.priority.clear")}</strong>
+            <p>{t("shift.priority.clearBody")}</p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<CalendarRange size={15} />}
+            onClick={() => {
+              setDrawer("summary");
+              if (!props.daily) props.onRefreshDaily();
+            }}
+          >
+            {t("shift.state.openSummary")}
+          </Button>
+        </section>
+      ) : (
+        <>
       <section className="cmd-focus">
         <article className="cmd-priority" aria-labelledby="cmd-priority-title">
           <header>
@@ -663,7 +695,11 @@ export function ShiftCommand(props: ShiftCommandProps) {
         </aside>
       </section>
 
-      {/* =================== fila de decisoes =================== */}
+      {/*
+        A fila so aparece quando TEM fila. Uma caixa com titulo, borda e uma
+        frase dizendo "nenhuma outra decisao" e ruido com moldura.
+      */}
+      {rest.length > 0 && (
       <section className="cmd-queue" aria-labelledby="cmd-queue-title">
         <header>
           <h2 id="cmd-queue-title">
@@ -671,7 +707,7 @@ export function ShiftCommand(props: ShiftCommandProps) {
             {t("shift.queue.title")}
           </h2>
         </header>
-        {rest.length > 0 ? (
+        {(
           (["now", "soon", "watch"] as QueueBucket[]).map((bucket) => {
             const items = rest.filter((item) => item.bucket === bucket);
             if (items.length === 0) return null;
@@ -715,10 +751,11 @@ export function ShiftCommand(props: ShiftCommandProps) {
               </div>
             );
           })
-        ) : (
-          <p className="cmd-empty-line">{t("shift.queue.empty")}</p>
         )}
       </section>
+      )}
+        </>
+      )}
 
       {/* =================== confirmacao antes de executar =================== */}
       {confirming && (
@@ -1162,6 +1199,20 @@ function OutlookChart({
     .join(" ");
   const capacityY =
     height - ((outlook.points[0]?.capacity ?? 0) / max) * height;
+  /* A area sob a linha da o volume: uma linha sozinha em cima do zero le como
+     "grafico quebrado", e nao como "sem procura prevista". */
+  const area = `${line} L${((outlook.points.length - 1) * step).toFixed(1)},${height} L0,${height} Z`;
+
+  /*
+   * SEM PROCURA PREVISTA NAO SE DESENHA CAIXA VAZIA.
+   *
+   * Com todas as janelas em zero, o SVG virava um retangulo com dois riscos e
+   * nada entre eles — parecia defeito de renderizacao. A frase de leitura logo
+   * abaixo ("Nenhuma pressao de ocupacao prevista...") ja diz o mesmo, melhor.
+   */
+  if (max <= 1 && outlook.points.every((point) => point.demand === 0)) {
+    return null;
+  }
 
   return (
     <figure className="cmd-chart">
@@ -1171,6 +1222,7 @@ function OutlookChart({
         role="img"
         aria-label={outlook.reading}
       >
+        <path className="cmd-chart-area" d={area} />
         <line
           className="cmd-chart-capacity"
           x1="0"

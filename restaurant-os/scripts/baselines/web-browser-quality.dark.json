@@ -5,7 +5,7 @@
   "updateCommand": "pnpm check:web:browser:dark:update",
   "entries": {
     "compact:/app/ai": {
-      "signatureSha256": "0f52026d2fbdf1ccf13168ccaeb72422d8f8e99d8791790898bcfa546aa78ac8",
+      "signatureSha256": "ca3eff883f79bd36681036ff1b33145b97a2578b26797841c9793819aaf1a574",
       "contract": {
         "path": "/app/ai",
         "viewport": "compact",
@@ -20,11 +20,11 @@
         },
         "mainVisible": true,
         "h1Text": "Comando do turno",
-        "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 4,
+        "stableVisibleTextLengthBand": 1248,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 3,
         "visibleDialogCount": 0,
-        "visibleLandmarkCount": 10,
+        "visibleLandmarkCount": 7,
         "visualAnchors": [
           {
             "tag": "div",
@@ -36,7 +36,7 @@
               "x": 116,
               "y": 112,
               "width": 1204,
-              "height": 852
+              "height": 644
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -53,7 +53,7 @@
               "x": 80,
               "y": 0,
               "width": 1276,
-              "height": 996
+              "height": 792
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -159,53 +159,6 @@
             "borderRadius": "0px"
           },
           {
-            "tag": "header",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 156,
-              "y": 660,
-              "width": 668,
-              "height": 12
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "aside",
-            "id": null,
-            "classes": [
-              "cmd-results"
-            ],
-            "rect4": {
-              "x": 856,
-              "y": 640,
-              "width": 444,
-              "height": 108
-            },
-            "backgroundColor": "rgb(37, 37, 41)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
-          },
-          {
-            "tag": "header",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 156,
-              "y": 852,
-              "width": 1124,
-              "height": 16
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
             "tag": "section",
             "id": null,
             "classes": [
@@ -243,34 +196,17 @@
             "tag": "section",
             "id": null,
             "classes": [
-              "cmd-focus"
+              "cmd-allclear"
             ],
             "rect4": {
               "x": 132,
               "y": 640,
               "width": 1168,
-              "height": 180
+              "height": 100
             },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "backgroundColor": "color(srgb 0.167686 0.22698 0.213961)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "cmd-queue"
-            ],
-            "rect4": {
-              "x": 132,
-              "y": 832,
-              "width": 1168,
-              "height": 112
-            },
-            "backgroundColor": "rgb(37, 37, 41)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(85, 211, 154)",
             "borderRadius": "16px"
           },
           {
@@ -780,7 +716,7 @@
               "x": 132,
               "y": 500,
               "width": 228,
-              "height": 104
+              "height": 128
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
@@ -795,7 +731,7 @@
               "x": 368,
               "y": 500,
               "width": 228,
-              "height": 104
+              "height": 128
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
@@ -816,6 +752,55 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 840,
+              "y": 500,
+              "width": 228,
+              "height": 128
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 1072,
+              "y": 500,
+              "width": 228,
+              "height": 128
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm"
+            ],
+            "rect4": {
+              "x": 1100,
+              "y": 668,
+              "width": 180,
+              "height": 44
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.16)",
+            "borderRadius": "10px"
           }
         ]
       }
@@ -17262,7 +17247,7 @@
       }
     },
     "desktop:/app/ai": {
-      "signatureSha256": "22c632abd71a7a9c67d2a4c3af8dd20eecbc3d58acf418c09406d9d791ddad49",
+      "signatureSha256": "fef2040102d5dab9a279eeff013a296e6b53b3738e764e948012e450cfcb4472",
       "contract": {
         "path": "/app/ai",
         "viewport": "desktop",
@@ -17277,11 +17262,11 @@
         },
         "mainVisible": true,
         "h1Text": "Comando do turno",
-        "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 4,
+        "stableVisibleTextLengthBand": 1248,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 3,
         "visibleDialogCount": 0,
-        "visibleLandmarkCount": 10,
+        "visibleLandmarkCount": 7,
         "visualAnchors": [
           {
             "tag": "div",
@@ -17293,7 +17278,7 @@
               "x": 116,
               "y": 116,
               "width": 1276,
-              "height": 852
+              "height": 648
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -17310,7 +17295,7 @@
               "x": 80,
               "y": 0,
               "width": 1348,
-              "height": 1004
+              "height": 900
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -17416,53 +17401,6 @@
             "borderRadius": "0px"
           },
           {
-            "tag": "header",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 156,
-              "y": 664,
-              "width": 712,
-              "height": 12
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "aside",
-            "id": null,
-            "classes": [
-              "cmd-results"
-            ],
-            "rect4": {
-              "x": 900,
-              "y": 644,
-              "width": 472,
-              "height": 108
-            },
-            "backgroundColor": "rgb(37, 37, 41)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
-          },
-          {
-            "tag": "header",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 156,
-              "y": 856,
-              "width": 1192,
-              "height": 16
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
             "tag": "section",
             "id": null,
             "classes": [
@@ -17500,34 +17438,17 @@
             "tag": "section",
             "id": null,
             "classes": [
-              "cmd-focus"
+              "cmd-allclear"
             ],
             "rect4": {
               "x": 136,
               "y": 644,
               "width": 1236,
-              "height": 180
+              "height": 100
             },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "backgroundColor": "color(srgb 0.167686 0.22698 0.213961)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "cmd-queue"
-            ],
-            "rect4": {
-              "x": 136,
-              "y": 836,
-              "width": 1236,
-              "height": 112
-            },
-            "backgroundColor": "rgb(37, 37, 41)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(85, 211, 154)",
             "borderRadius": "16px"
           },
           {
@@ -18037,7 +17958,7 @@
               "x": 136,
               "y": 500,
               "width": 240,
-              "height": 104
+              "height": 128
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
@@ -18052,7 +17973,7 @@
               "x": 384,
               "y": 500,
               "width": 240,
-              "height": 104
+              "height": 128
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
@@ -18073,6 +17994,55 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 884,
+              "y": 500,
+              "width": 240,
+              "height": 128
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 1132,
+              "y": 500,
+              "width": 240,
+              "height": 128
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm"
+            ],
+            "rect4": {
+              "x": 1168,
+              "y": 672,
+              "width": 180,
+              "height": 44
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.16)",
+            "borderRadius": "10px"
           }
         ]
       }
@@ -40254,7 +40224,7 @@
       }
     },
     "short:/app/ai": {
-      "signatureSha256": "5caa2f267b7ac74102b519bb7a7d8227c9ace546c4576ab2334d63a4991d8a1c",
+      "signatureSha256": "932f7cde71fa662604a077d0568215761399efd8f340336db8b3a601c6979466",
       "contract": {
         "path": "/app/ai",
         "viewport": "short",
@@ -40269,11 +40239,11 @@
         },
         "mainVisible": true,
         "h1Text": "Comando do turno",
-        "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 4,
+        "stableVisibleTextLengthBand": 1248,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 3,
         "visibleDialogCount": 0,
-        "visibleLandmarkCount": 10,
+        "visibleLandmarkCount": 7,
         "visualAnchors": [
           {
             "tag": "div",
@@ -40285,7 +40255,7 @@
               "x": 112,
               "y": 112,
               "width": 1124,
-              "height": 848
+              "height": 644
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -40302,7 +40272,7 @@
               "x": 80,
               "y": 0,
               "width": 1188,
-              "height": 992
+              "height": 784
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -40408,53 +40378,6 @@
             "borderRadius": "0px"
           },
           {
-            "tag": "header",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 152,
-              "y": 656,
-              "width": 620,
-              "height": 12
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "aside",
-            "id": null,
-            "classes": [
-              "cmd-results"
-            ],
-            "rect4": {
-              "x": 804,
-              "y": 636,
-              "width": 412,
-              "height": 108
-            },
-            "backgroundColor": "rgb(37, 37, 41)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
-          },
-          {
-            "tag": "header",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 152,
-              "y": 852,
-              "width": 1048,
-              "height": 16
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
             "tag": "section",
             "id": null,
             "classes": [
@@ -40492,34 +40415,17 @@
             "tag": "section",
             "id": null,
             "classes": [
-              "cmd-focus"
+              "cmd-allclear"
             ],
             "rect4": {
               "x": 128,
               "y": 636,
               "width": 1088,
-              "height": 180
+              "height": 100
             },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "backgroundColor": "color(srgb 0.167686 0.22698 0.213961)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "cmd-queue"
-            ],
-            "rect4": {
-              "x": 128,
-              "y": 828,
-              "width": 1088,
-              "height": 112
-            },
-            "backgroundColor": "rgb(37, 37, 41)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(85, 211, 154)",
             "borderRadius": "16px"
           },
           {
@@ -41029,7 +40935,7 @@
               "x": 128,
               "y": 496,
               "width": 212,
-              "height": 104
+              "height": 128
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
@@ -41044,7 +40950,7 @@
               "x": 348,
               "y": 496,
               "width": 212,
-              "height": 104
+              "height": 128
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
@@ -41065,6 +40971,55 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 788,
+              "y": 496,
+              "width": 212,
+              "height": 128
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 1008,
+              "y": 496,
+              "width": 212,
+              "height": 128
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm"
+            ],
+            "rect4": {
+              "x": 1016,
+              "y": 664,
+              "width": 180,
+              "height": 44
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.16)",
+            "borderRadius": "10px"
           }
         ]
       }
@@ -57511,7 +57466,7 @@
       }
     },
     "tablet-landscape:/app/ai": {
-      "signatureSha256": "a43df1260a5bd6b14a947531f6bd9355698a018018ad61ea4a4f7464bd0197c5",
+      "signatureSha256": "2501bcb2ef259dced420e449b479ff932658cac85fa2048a280e93f9e70cb0f3",
       "contract": {
         "path": "/app/ai",
         "viewport": "tablet-landscape",
@@ -57526,11 +57481,11 @@
         },
         "mainVisible": true,
         "h1Text": "Comando do turno",
-        "stableVisibleTextLengthBand": 1440,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 4,
+        "stableVisibleTextLengthBand": 1216,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 3,
         "visibleDialogCount": 0,
-        "visibleLandmarkCount": 10,
+        "visibleLandmarkCount": 7,
         "visualAnchors": [
           {
             "tag": "div",
@@ -57542,7 +57497,7 @@
               "x": 96,
               "y": 104,
               "width": 888,
-              "height": 1092
+              "height": 764
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -57559,7 +57514,7 @@
               "x": 72,
               "y": 0,
               "width": 940,
-              "height": 1220
+              "height": 896
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -57665,53 +57620,6 @@
             "borderRadius": "0px"
           },
           {
-            "tag": "header",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 132,
-              "y": 776,
-              "width": 820,
-              "height": 12
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "aside",
-            "id": null,
-            "classes": [
-              "cmd-results"
-            ],
-            "rect4": {
-              "x": 112,
-              "y": 948,
-              "width": 860,
-              "height": 108
-            },
-            "backgroundColor": "rgb(37, 37, 41)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
-          },
-          {
-            "tag": "header",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 132,
-              "y": 1088,
-              "width": 820,
-              "height": 16
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
             "tag": "section",
             "id": null,
             "classes": [
@@ -57749,34 +57657,17 @@
             "tag": "section",
             "id": null,
             "classes": [
-              "cmd-focus"
+              "cmd-allclear"
             ],
             "rect4": {
               "x": 112,
               "y": 756,
               "width": 860,
-              "height": 300
+              "height": 100
             },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "backgroundColor": "color(srgb 0.167686 0.22698 0.213961)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "cmd-queue"
-            ],
-            "rect4": {
-              "x": 112,
-              "y": 1068,
-              "width": 860,
-              "height": 112
-            },
-            "backgroundColor": "rgb(37, 37, 41)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(85, 211, 154)",
             "borderRadius": "16px"
           },
           {
@@ -58286,7 +58177,7 @@
               "x": 112,
               "y": 592,
               "width": 164,
-              "height": 124
+              "height": 152
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
@@ -58301,7 +58192,7 @@
               "x": 284,
               "y": 592,
               "width": 164,
-              "height": 124
+              "height": 152
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
@@ -58322,6 +58213,55 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 632,
+              "y": 592,
+              "width": 164,
+              "height": 152
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 808,
+              "y": 592,
+              "width": 164,
+              "height": 152
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm"
+            ],
+            "rect4": {
+              "x": 772,
+              "y": 784,
+              "width": 180,
+              "height": 44
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.16)",
+            "borderRadius": "10px"
           }
         ]
       }
@@ -74751,7 +74691,7 @@
       }
     },
     "tablet-portrait:/app/ai": {
-      "signatureSha256": "85701554724a18ec9c4bef092c247e4c32ae5bd5923b12430ce26658773732cf",
+      "signatureSha256": "2fabb5ff3a60d283bc4dd9eeb2206d41f5b114e6fb8de18d0c8a8bd2ccff060a",
       "contract": {
         "path": "/app/ai",
         "viewport": "tablet-portrait",
@@ -74766,11 +74706,11 @@
         },
         "mainVisible": true,
         "h1Text": "Comando do turno",
-        "stableVisibleTextLengthBand": 1408,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 4,
+        "stableVisibleTextLengthBand": 1184,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 3,
         "visibleDialogCount": 0,
-        "visibleLandmarkCount": 10,
+        "visibleLandmarkCount": 7,
         "visualAnchors": [
           {
             "tag": "div",
@@ -74782,7 +74722,7 @@
               "x": 92,
               "y": 96,
               "width": 648,
-              "height": 1196
+              "height": 976
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -74799,7 +74739,7 @@
               "x": 72,
               "y": 0,
               "width": 684,
-              "height": 1308
+              "height": 1088
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -74905,53 +74845,6 @@
             "borderRadius": "0px"
           },
           {
-            "tag": "header",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 124,
-              "y": 876,
-              "width": 584,
-              "height": 12
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "aside",
-            "id": null,
-            "classes": [
-              "cmd-results"
-            ],
-            "rect4": {
-              "x": 104,
-              "y": 1048,
-              "width": 624,
-              "height": 108
-            },
-            "backgroundColor": "rgb(37, 37, 41)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
-          },
-          {
-            "tag": "header",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 124,
-              "y": 1188,
-              "width": 584,
-              "height": 16
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
             "tag": "section",
             "id": null,
             "classes": [
@@ -74978,7 +74871,7 @@
               "x": 104,
               "y": 580,
               "width": 624,
-              "height": 264
+              "height": 308
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -74989,34 +74882,17 @@
             "tag": "section",
             "id": null,
             "classes": [
-              "cmd-focus"
+              "cmd-allclear"
             ],
             "rect4": {
               "x": 104,
-              "y": 856,
+              "y": 900,
               "width": 624,
-              "height": 300
+              "height": 156
             },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "backgroundColor": "color(srgb 0.167686 0.22698 0.213961)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "cmd-queue"
-            ],
-            "rect4": {
-              "x": 104,
-              "y": 1168,
-              "width": 624,
-              "height": 112
-            },
-            "backgroundColor": "rgb(37, 37, 41)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(85, 211, 154)",
             "borderRadius": "16px"
           },
           {
@@ -75525,8 +75401,8 @@
             "rect4": {
               "x": 104,
               "y": 580,
-              "width": 204,
-              "height": 104
+              "width": 152,
+              "height": 152
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
@@ -75538,10 +75414,10 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 312,
+              "x": 260,
               "y": 580,
-              "width": 204,
-              "height": 104
+              "width": 152,
+              "height": 152
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
@@ -75553,15 +75429,64 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 524,
+              "x": 420,
               "y": 580,
-              "width": 204,
-              "height": 128
+              "width": 152,
+              "height": 152
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 576,
+              "y": 580,
+              "width": 152,
+              "height": 152
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 104,
+              "y": 740,
+              "width": 152,
+              "height": 148
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm"
+            ],
+            "rect4": {
+              "x": 128,
+              "y": 996,
+              "width": 180,
+              "height": 44
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.16)",
+            "borderRadius": "10px"
           }
         ]
       }
@@ -96847,7 +96772,7 @@
       }
     },
     "wide:/app/ai": {
-      "signatureSha256": "9801712c84abb9b7ad90f9c3bcc93b31ef53cef6db38ebe20b94925a80e57f76",
+      "signatureSha256": "93e2931b0c103ac80a7bf7768c2a7b55eeb0295e4963dd0526857e8a64fae6a7",
       "contract": {
         "path": "/app/ai",
         "viewport": "wide",
@@ -96862,11 +96787,11 @@
         },
         "mainVisible": true,
         "h1Text": "Comando do turno",
-        "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 4,
+        "stableVisibleTextLengthBand": 1248,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 3,
         "visibleDialogCount": 0,
-        "visibleLandmarkCount": 10,
+        "visibleLandmarkCount": 7,
         "visualAnchors": [
           {
             "tag": "div",
@@ -96878,7 +96803,7 @@
               "x": 120,
               "y": 116,
               "width": 1752,
-              "height": 856
+              "height": 652
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -96895,7 +96820,7 @@
               "x": 80,
               "y": 0,
               "width": 1828,
-              "height": 1012
+              "height": 920
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -97001,53 +96926,6 @@
             "borderRadius": "0px"
           },
           {
-            "tag": "header",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 160,
-              "y": 668,
-              "width": 1000,
-              "height": 12
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "aside",
-            "id": null,
-            "classes": [
-              "cmd-results"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 648,
-              "width": 652,
-              "height": 108
-            },
-            "backgroundColor": "rgb(37, 37, 41)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
-          },
-          {
-            "tag": "header",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 160,
-              "y": 860,
-              "width": 1668,
-              "height": 16
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
             "tag": "section",
             "id": null,
             "classes": [
@@ -97085,34 +96963,17 @@
             "tag": "section",
             "id": null,
             "classes": [
-              "cmd-focus"
+              "cmd-allclear"
             ],
             "rect4": {
               "x": 140,
               "y": 648,
               "width": 1708,
-              "height": 180
+              "height": 100
             },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "backgroundColor": "color(srgb 0.167686 0.22698 0.213961)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "cmd-queue"
-            ],
-            "rect4": {
-              "x": 140,
-              "y": 840,
-              "width": 1708,
-              "height": 112
-            },
-            "backgroundColor": "rgb(37, 37, 41)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(85, 211, 154)",
             "borderRadius": "16px"
           },
           {
@@ -97622,7 +97483,7 @@
               "x": 140,
               "y": 504,
               "width": 336,
-              "height": 104
+              "height": 128
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
@@ -97637,7 +97498,7 @@
               "x": 484,
               "y": 504,
               "width": 336,
-              "height": 104
+              "height": 128
             },
             "backgroundColor": "rgb(37, 37, 41)",
             "color": "rgb(245, 241, 235)",
@@ -97658,6 +97519,55 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 1168,
+              "y": 504,
+              "width": 336,
+              "height": 128
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 1512,
+              "y": 504,
+              "width": 336,
+              "height": 128
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "14px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "ds-btn",
+              "ds-btn-secondary",
+              "ds-btn-sm"
+            ],
+            "rect4": {
+              "x": 1648,
+              "y": 676,
+              "width": 180,
+              "height": 44
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgba(255, 255, 255, 0.16)",
+            "borderRadius": "10px"
           }
         ]
       }

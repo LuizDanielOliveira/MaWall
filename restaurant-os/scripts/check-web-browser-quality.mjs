@@ -4988,35 +4988,37 @@ async function browserInteractionAudit(pathname) {
    */
   if (pathname === "/app/ai") {
     const page = document.querySelector(".cmd");
-    const sections = [
-      "cmd-top",
-      "cmd-ask",
-      "cmd-headline",
-      "cmd-live",
-      "cmd-focus",
-      "cmd-queue",
-    ].map((name) => document.querySelector("." + name));
-    const missing = sections
-      .map((node, index) =>
-        node
-          ? null
-          : ["cmd-top", "cmd-ask", "cmd-headline", "cmd-live", "cmd-focus", "cmd-queue"][
-              index
-            ],
-      )
-      .filter(Boolean);
+    /*
+     * As quatro primeiras secoes existem SEMPRE. As de decisao dependem de
+     * haver decisao: num turno calmo, `cmd-focus` e `cmd-queue` dao lugar a
+     * uma faixa unica (`cmd-allclear`), porque tres caixas grandes dizendo que
+     * nao ha nada era o mesmo desperdicio de espaco que o painel antigo tinha.
+     */
+    const FIXAS = ["cmd-top", "cmd-ask", "cmd-headline", "cmd-live"];
+    const missing = FIXAS.filter((name) => !document.querySelector("." + name));
+
+    const focusNode = document.querySelector(".cmd-focus");
+    const allClearNode = document.querySelector(".cmd-allclear");
+    if (!focusNode && !allClearNode) {
+      missing.push("cmd-focus|cmd-allclear");
+    }
 
     /*
      * A REGUA DA DOBRA.
      *
-     * "Prioridade agora" tem de COMECAR dentro da primeira tela. Mede-se o topo
-     * do bloco, e nao se ele cabe inteiro: um cartao alto com muita evidencia
-     * pode continuar depois da dobra desde que a pessoa veja que ele existe e
-     * o que ele pede. O que nao pode e ela precisar rolar para descobrir que ha
-     * uma decisao esperando — que era exatamente o comportamento anterior.
+     * A pergunta "o que eu faco agora?" tem de ser RESPONDIDA dentro da
+     * primeira tela — e num turno calmo a resposta e "nada, e por isto". Por
+     * isso a regua mede o bloco que responde, seja ele a prioridade ou a faixa
+     * de turno calmo.
+     *
+     * Mede-se o TOPO, e nao se o bloco cabe inteiro: um cartao alto com muita
+     * evidencia pode continuar depois da dobra desde que a pessoa veja que ele
+     * existe e o que ele pede. O que nao pode e precisar rolar para descobrir
+     * que ha uma decisao esperando — que era o comportamento anterior.
      */
-    const focusTop = sections[4]
-      ? Math.round(sections[4].getBoundingClientRect().top)
+    const respostaNode = focusNode ?? allClearNode;
+    const focusTop = respostaNode
+      ? Math.round(respostaNode.getBoundingClientRect().top)
       : -1;
     const foldHeight = window.innerHeight;
     const decisionAboveFold = focusTop >= 0 && focusTop < foldHeight;
@@ -5088,12 +5090,45 @@ async function browserInteractionAudit(pathname) {
         return isVisible(candidate) ? candidate : null;
       }, 5_000),
     );
+    /*
+     * ROLAR O PAINEL NAO PODE MEXER NA CONVERSA.
+     *
+     * O defeito relatado: ao rolar, o cabecalho da conversa subia junto e
+     * sumia. A causa era `position: sticky` num elemento quase da altura da
+     * janela — sticky so gruda dentro do espaco que sobra, e nao sobrava
+     * nenhum. Aqui se mede o efeito, nao a propriedade CSS: rola-se o painel e
+     * confere-se que o topo da conversa NAO se moveu.
+     */
+    const workspace = document.querySelector(".cmd-workspace");
+    const chatHeadAntes = document
+      .querySelector(".cmd-chat-pane .bchat-head")
+      ?.getBoundingClientRect().top;
+    const painel = document.querySelector(".cmd");
+    if (painel) painel.scrollTop = 600;
+    window.scrollBy(0, 600);
+    await waitFor(() => true, 120);
+    const chatHeadDepois = document
+      .querySelector(".cmd-chat-pane .bchat-head")
+      ?.getBoundingClientRect().top;
+    const deslocamento =
+      chatHeadAntes == null || chatHeadDepois == null
+        ? null
+        : Math.abs(Math.round(chatHeadDepois - chatHeadAntes));
+    const workspaceCabe = workspace
+      ? Math.round(workspace.getBoundingClientRect().height) <=
+        window.innerHeight + 2
+      : false;
+    window.scrollTo(0, 0);
+    if (painel) painel.scrollTop = 0;
+
     result.checks.push({
       name: "shift-command-workspace",
       opened: Boolean(chatPane),
       wideEnoughForBoth,
       panelStillVisible,
       composerVisible,
+      chatHeadShiftPx: deslocamento,
+      workspaceFitsViewport: workspaceCabe,
     });
     if (!chatPane) {
       failures.push("shift command does not open the Sinapse workspace");
@@ -5105,6 +5140,16 @@ async function browserInteractionAudit(pathname) {
     }
     if (!composerVisible) {
       failures.push("the Sinapse workspace opens without a reachable composer");
+    }
+    if (wideEnoughForBoth && !workspaceCabe) {
+      failures.push(
+        "the Sinapse workspace is taller than the viewport, so the page scrolls instead of each pane",
+      );
+    }
+    if (wideEnoughForBoth && deslocamento != null && deslocamento > 4) {
+      failures.push(
+        `scrolling the panel moved the conversation by ${deslocamento}px — the panes are not scrolling independently`,
+      );
     }
 
     const backButton = document.querySelector(".cmd-chat-pane .bchat-back");

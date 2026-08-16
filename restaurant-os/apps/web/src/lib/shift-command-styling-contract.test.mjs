@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+/**
+ * TODA CLASSE ESCRITA NO JSX TEM DE TER REGRA.
+ *
+ * Este contrato nasceu de um defeito relatado por captura de tela: os botões
+ * "Copiar / Útil / Não útil" abaixo de cada resposta da Sinapse apareciam como
+ * blocos cinza de sistema, com o ícone quebrando por cima do rótulo. A causa
+ * não era uma regra errada — era a AUSÊNCIA de qualquer regra:
+ * `.bchat-answer-actions` existia no JSX e em nenhuma folha de estilo.
+ *
+ * É um defeito silencioso por natureza. O TypeScript não vê classe CSS, o lint
+ * não vê, o teste de contrato olha o que está escrito e não o que falta, e o
+ * navegador renderiza feliz com o estilo padrão do agente. Só aparece para
+ * quem OLHA a tela — e nesse caso apareceu depois de ir para produção.
+ *
+ * A varredura abaixo achou mais três no mesmo dia (`cmd-priority-body`, no
+ * bloco mais importante da tela, e as duas da gaveta de previsão).
+ */
+
+const BASE = new URL("../", import.meta.url);
+
+const [
+  shiftCommand,
+  shiftAutonomy,
+  shiftDiagnostics,
+  shiftDrawer,
+  shiftLearnings,
+  brainChat,
+  shiftCss,
+  brainCss,
+  globalCss,
+  dsCss,
+] = await Promise.all(
+  [
+    "components/brain/ShiftCommand.tsx",
+    "components/brain/ShiftAutonomy.tsx",
+    "components/brain/ShiftDiagnostics.tsx",
+    "components/brain/ShiftDrawer.tsx",
+    "components/brain/ShiftLearnings.tsx",
+    "components/brain/BrainChat.tsx",
+    "components/brain/shift-command.css",
+    "components/brain/brain-legacy.css",
+    "styles.css",
+    "ui/components.css",
+  ].map((file) => readFile(new URL(file, BASE), "utf8")),
+);
+
+const FOLHAS = [shiftCss, brainCss, globalCss, dsCss].join("\n");
+
+/** Classes literais escritas no JSX (estáticas e dentro de template). */
+function classesDe(source) {
+  const encontradas = new Set();
+  for (const match of source.matchAll(/className="([^"{]+)"/g)) {
+    for (const nome of match[1].split(/\s+/)) if (nome) encontradas.add(nome);
+  }
+  for (const match of source.matchAll(/className=\{`([^`]+)`\}/g)) {
+    // `${...}` é parte dinâmica: vira separador, não vira nome de classe.
+    const estatico = match[1].replace(/\$\{[^}]*\}/g, " ");
+    for (const nome of estatico.split(/\s+/)) if (nome) encontradas.add(nome);
+  }
+  return encontradas;
+}
+
+for (const [arquivo, fonte] of [
+  ["ShiftCommand.tsx", shiftCommand],
+  ["ShiftAutonomy.tsx", shiftAutonomy],
+  ["ShiftDiagnostics.tsx", shiftDiagnostics],
+  ["ShiftDrawer.tsx", shiftDrawer],
+  ["ShiftLearnings.tsx", shiftLearnings],
+  ["BrainChat.tsx", brainChat],
+]) {
+  test(`${arquivo}: nenhuma classe fica sem regra de estilo`, () => {
+    const orfas = [...classesDe(fonte)]
+      // Só as classes desta frente. As de bibliotecas e do Design System têm
+      // dono próprio e são verificadas onde moram.
+      .filter((nome) => /^(cmd|bchat|brain)-/.test(nome))
+      .filter((nome) => !FOLHAS.includes(`.${nome}`))
+      .sort();
+
+    assert.deepEqual(
+      orfas,
+      [],
+      `classes sem nenhuma regra CSS — o navegador vai desenhar com o estilo padrão dele: ${orfas.join(", ")}`,
+    );
+  });
+}
+
+/**
+ * O caso concreto, preso pelo nome.
+ *
+ * A varredura acima já cobre, mas ela é genérica: se alguém trocar o prefixo
+ * das classes, ela para de olhar para cá sem falhar. Esta asserção nomeia o
+ * defeito que foi visto na tela.
+ */
+test("os botões abaixo de cada resposta continuam com estilo próprio", () => {
+  assert.match(brainChat, /className="bchat-answer-actions"/);
+  assert.match(shiftCss, /\.bchat-answer-actions \{/);
+  assert.match(shiftCss, /\.bchat-answer-actions button \{/);
+  // Ícone e rótulo na MESMA linha: o empilhamento era o sintoma visível.
+  assert.match(
+    shiftCss,
+    /\.bchat-answer-actions button \{[^}]*display: inline-flex/s,
+  );
+  // O estado escolhido não pode depender só da cor.
+  assert.match(brainChat, /aria-pressed=\{feedbackByTurn\[turn\.id\]/);
+});

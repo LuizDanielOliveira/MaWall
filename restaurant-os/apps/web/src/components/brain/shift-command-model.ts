@@ -85,6 +85,21 @@ export type LiveDomain = {
   /** Comparacao com o normal. Nulo quando nao existe base historica real. */
   comparison: string | null;
   trend: Trend;
+  /**
+   * O que a comparacao SIGNIFICA nesta area.
+   *
+   * A direcao sozinha nao diz se e boa: subir e otimo no caixa e pessimo no
+   * tempo da cozinha. Ate 16/08/2026 a tela pintava toda subida de amarelo de
+   * alerta, entao "+526% em relacao a media dos turnos" — um faturamento bom —
+   * aparecia com a mesma cor de um problema.
+   */
+  comparisonTone: "good" | "warn" | "neutral";
+  /**
+   * Ha numero para mostrar? Quando nao ha, `value` e um travessao — e um
+   * travessao em corpo 28 negrito le como defeito de renderizacao, nao como
+   * ausencia de leitura. A tela o pinta discreto em vez de gritar um traco.
+   */
+  hasValue: boolean;
   state: DomainState;
   needsAction: boolean;
 };
@@ -316,12 +331,11 @@ export function buildShiftStatus(input: {
   data: BrainDashboardData;
   brain: BrainState | null;
   degraded: boolean;
-  degradedReason: string | null;
   priorities: Priority[];
   phase: ShiftPhase;
   staleReadingMin: number | null;
 }): ShiftStatus {
-  const { t, data, brain, degraded, degradedReason, priorities, phase } = input;
+  const { t, data, brain, degraded, priorities, phase } = input;
   const waiting = priorities.filter((item) => item.kind !== "nudge").length;
   const critical = priorities.filter((item) => item.tone === "critical").length;
 
@@ -369,13 +383,25 @@ export function buildShiftStatus(input: {
     };
   }
 
-  // O modo limitado so aparece como ESTADO quando nao ha nada operacional a
-  // dizer. Se houver, ele vira nota de rodape: a operacao vem primeiro.
+  /*
+   * MODO LIMITADO: A FRASE E OPERACIONAL, O MOTIVO TECNICO FICA NO DIAGNOSTICO.
+   *
+   * Ate 16/08/2026 esta linha preferia `degradedReason`, que e o texto do
+   * SERVIDOR — e o texto do servidor cita nomes de variavel de ambiente
+   * ("AI_PROVIDER", "OPENAI_API_KEY") e conta do provedor. Quem esta com o
+   * salao cheio nao conserta nenhuma das duas coisas, e ler aquilo no lugar
+   * mais nobre da tela era exatamente o defeito que o redesenho existia para
+   * remover — so que reintroduzido pela porta dos dados.
+   *
+   * A operacao recebe o que importa para ela: o que parou e o que continua
+   * funcionando. O motivo vindo do servidor, o codigo e o link de conserto
+   * continuam inteiros na gaveta de Diagnostico da IA, para quem administra.
+   */
   if (degraded) {
     return {
       health: "limited",
       label: t("shift.state.limited"),
-      sentence: degradedReason ?? t("shift.state.limitedSentence"),
+      sentence: t("shift.state.limitedSentence"),
       waiting,
     };
   }
@@ -494,6 +520,8 @@ export function buildLiveDomains(input: {
                 delta: Math.abs(salonDelta),
               }),
     trend: salonDelta == null ? null : salonDelta > 0 ? "up" : "flat",
+    comparisonTone: "neutral",
+    hasValue: true,
     state: occupancy >= 90 ? "watch" : "ok",
     needsAction: false,
   });
@@ -537,6 +565,13 @@ export function buildLiveDomains(input: {
         : avgPrepMin > targetMin
           ? "up"
           : "flat",
+    comparisonTone:
+      avgPrepMin == null || targetMin == null
+        ? "neutral"
+        : avgPrepMin > targetMin
+          ? "warn"
+          : "good",
+    hasValue: avgPrepMin != null,
     state: kitchenState,
     needsAction: overdueCount > 0,
   });
@@ -554,6 +589,8 @@ export function buildLiveDomains(input: {
           })
         : null,
     trend: null,
+    comparisonTone: "neutral",
+    hasValue: true,
     state: "ok",
     needsAction: false,
   });
@@ -581,6 +618,8 @@ export function buildLiveDomains(input: {
             })
           : null,
       trend: null,
+      comparisonTone: late > 0 ? "warn" : "neutral",
+      hasValue: Boolean(stats),
       state: !stats ? "nodata" : late > 0 ? "bad" : "ok",
       needsAction: late > 0,
     });
@@ -602,6 +641,8 @@ export function buildLiveDomains(input: {
             })
           : null,
       trend: null,
+      comparisonTone: stock.ruptureDays > 0 ? "warn" : "neutral",
+      hasValue: true,
       state: stock.ruptureDays > 0 ? "bad" : stock.atRisk > 0 ? "watch" : "ok",
       needsAction: stock.ruptureDays > 0,
     });
@@ -627,6 +668,8 @@ export function buildLiveDomains(input: {
           })
         : t("shift.domain.team.enough"),
       trend: needMore ? "up" : "flat",
+      comparisonTone: needMore ? "warn" : "good",
+      hasValue: true,
       state: needMore ? "watch" : "ok",
       needsAction: false,
     });
@@ -655,6 +698,15 @@ export function buildLiveDomains(input: {
         : data.metrics.faturamentoVsMediaPct >= 0
           ? "up"
           : "down",
+    // No caixa, subir e a boa noticia. Era esta area que aparecia pintada de
+    // amarelo de alerta com "+526% em relacao a media dos turnos".
+    comparisonTone:
+      data.metrics.faturamentoVsMediaPct == null
+        ? "neutral"
+        : data.metrics.faturamentoVsMediaPct >= 0
+          ? "good"
+          : "warn",
+    hasValue: true,
     state: "ok",
     needsAction: false,
   });

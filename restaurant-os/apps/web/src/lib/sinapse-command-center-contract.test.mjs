@@ -252,12 +252,34 @@ test("a conversa é um workspace proporcional e recebe a pergunta da barra", () 
   );
 
   assert.match(styles, /\.cmd-workspace\.is-chat-open \{/);
-  assert.match(styles, /minmax\(0, 6fr\) minmax\(24rem, 4fr\)/);
+  // A regra é PROPORCIONAL com um mínimo — os números exatos são design e
+  // podem mudar; a coluna de largura fixa é o que não pode voltar.
+  assert.match(
+    styles,
+    /grid-template-columns: minmax\(0, [\d.]+fr\) minmax\([\d.]+rem, [\d.]+fr\)/,
+  );
   assert.doesNotMatch(
     styles,
-    /grid-template-columns: minmax\(0, 1fr\) 400px/,
-    "a coluna fixa de 400px voltou",
+    /grid-template-columns: minmax\(0, 1fr\) \d+px/,
+    "a coluna de largura fixa voltou",
   );
+
+  /*
+   * CADA PAINEL ROLA DENTRO DE SI.
+   *
+   * A versão anterior deixava a página inteira rolar e prendia a conversa com
+   * `position: sticky` — que não segura nada quando o elemento tem quase a
+   * altura da janela, porque não sobra espaço onde grudar. Ao rolar, o
+   * cabeçalho da conversa subia e sumia. Se `sticky` voltar aqui, volta o
+   * mesmo comportamento.
+   */
+  assert.doesNotMatch(
+    styles,
+    /\.cmd-chat-pane \{[^}]*position: sticky/s,
+    "a conversa voltou a depender de sticky em vez de rolar sozinha",
+  );
+  assert.match(styles, /\.cmd-workspace\.is-chat-open > \.cmd \{[^}]*overflow-y: auto/s);
+  assert.match(styles, /\.cmd-workspace\.is-chat-open \{[^}]*overflow: hidden/s);
 
   // Com a conversa aberta o painel vira coluna unica em vez de espremer duas.
   assert.match(styles, /\.cmd-workspace\.is-chat-open \.cmd-focus/);
