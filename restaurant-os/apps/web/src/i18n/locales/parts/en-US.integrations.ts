@@ -382,6 +382,11 @@ const enUSIntegrations: IntegrationsResource = {
           activeNow: "Store paused right now, until {{end}}.",
           alreadyGone:
             "That pause no longer existed on iFood — the store was not paused.",
+          // The reply was lost AFTER the command left. Retrying sends a shifted
+          // window, which iFood records as a SECOND pause — hence "check", not
+          // "try again".
+          unconfirmed:
+            "Could not confirm the pause on iFood. Check the pause list before pausing again — retrying now may create a second pause.",
           reasonPlaceholder: "e.g. kitchen backed up",
           title: "Pause the store",
           cta: "Pause",

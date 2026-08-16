@@ -188,6 +188,32 @@ test("a reopen that removed nothing does not claim the store reopened", () => {
   assert.match(center, /merchant\.pause\.alreadyGone/);
 });
 
+test("the two 409s of pausing are told apart, not collapsed into 'overlap'", () => {
+  // A API responde 409 em DOIS casos diferentes: pausa sobreposta (o parceiro
+  // recusou, nada foi criado) e pausa NAO CONFIRMADA (timeout, ou 2xx sem id —
+  // a pausa pode existir). Enquanto a tela lia so o status, os dois viravam
+  // "ja existe uma pausa": no segundo caso isso e falso e, pior, afirma que
+  // nada foi criado — que e exatamente o que ninguem sabe. O codigo do corpo
+  // e o unico jeito de separar.
+  assert.match(center, /"CHANNEL_MERCHANT_PAUSE_UNCONFIRMED"/);
+  assert.match(center, /merchant\.pause\.unconfirmed/);
+  assert.match(center, /merchant\.pause\.overlap/);
+  // O texto do caso indeterminado nao pode mandar repetir: repetir manda uma
+  // janela deslocada, que o iFood registra como uma SEGUNDA pausa.
+  for (const [name, catalog] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    const unconfirmed = catalog.match(/unconfirmed:\s*\n?\s*"([^"]+)"/);
+    assert.ok(unconfirmed, `${name}: falta merchant.pause.unconfirmed`);
+    assert.doesNotMatch(
+      unconfirmed[1],
+      /tente novamente|try again/i,
+      `${name}: o texto de pausa nao confirmada nao pode convidar a repetir`,
+    );
+  }
+});
+
 test("pausing sends duration and reason; the server builds the window", () => {
   // Minutos + motivo saem daqui; start/end sao decisao do servidor.
   assert.match(apiSource, /minutes: number/);

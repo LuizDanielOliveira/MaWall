@@ -1873,6 +1873,253 @@ describe('drainProviderCommands: lease do claim IN_FLIGHT', () => {
 });
 
 /**
+ * O CENARIO QUE MOTIVOU O DIARIO, ponta a ponta e com o diario de verdade
+ * mudando de estado entre as passagens.
+ *
+ * A prova do nivel da decisao vive em `provider-command-journal.spec.ts`. Aqui
+ * a pergunta e outra e so o drain responde: depois de um comando aceito pelo
+ * parceiro cuja resposta se perdeu, a PROXIMA passagem do escoamento ainda
+ * alcanca aquele comando? O defeito real nunca foi a funcao de transicao
+ * isolada — foi o laco que relia o diario e disparava de novo.
+ */
+describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
+  const CONN = { id: 'conn-1', tenantId: 'tenant-1' };
+
+  type JournalRow = {
+    id: string;
+    tenantId: string;
+    connectionId: string;
+    status: string;
+    type: string;
+    externalId: string;
+    idempotencyKey: string;
+    attempts: number;
+    maxAttempts: number;
+    payload: unknown;
+    providerRef: string | null;
+    lastError: string | null;
+    lastErrorAt: Date | null;
+    nextAttemptAt: Date | null;
+    respondedAt: Date | null;
+    updatedAt: Date;
+  };
+
+  function row(overrides: Partial<JournalRow> = {}): JournalRow {
+    return {
+      id: 'cmd-1',
+      tenantId: CONN.tenantId,
+      connectionId: CONN.id,
+      status: 'PENDING',
+      type: 'DISPATCH_ORDER',
+      externalId: 'order-1',
+      idempotencyKey: 'chave-estavel-1',
+      attempts: 0,
+      maxAttempts: 5,
+      payload: null,
+      providerRef: null,
+      lastError: null,
+      lastErrorAt: null,
+      nextAttemptAt: null,
+      respondedAt: null,
+      updatedAt: new Date('2026-07-31T11:00:00.000Z'),
+      ...overrides,
+    };
+  }
+
+  /**
+   * Diario com ESTADO: `findMany` reavalia a linha a cada passagem, que e a
+   * unica forma de a segunda chamada ao drain contar alguma coisa.
+   */
+  function journalHarness(seed: JournalRow) {
+    const rows = [seed];
+    const prisma = {
+      integrationConnection: {
+        findUnique: jest.fn(() => Promise.resolve({ status: 'ACTIVE' })),
+      },
+      integrationAuthorityPolicy: {
+        findUnique: jest.fn(() => Promise.resolve(SOR_POLICY_ROW)),
+      },
+      providerCommandJournal: {
+        count: jest.fn(() => Promise.resolve(0)),
+        updateMany: jest.fn((args: UpdateArgs) => {
+          // O reaper (status IN_FLIGHT + updatedAt antigo) e o claim (id +
+          // status PENDING) entram pelo mesmo metodo; o filtro os separa.
+          const where = args.where;
+          const target = rows.filter((item) => {
+            if (where.id && item.id !== where.id) return false;
+            if (where.status && item.status !== where.status) return false;
+            if (where.updatedAt) {
+              const bound = (where.updatedAt as { lt: Date }).lt;
+              if (item.updatedAt.getTime() >= bound.getTime()) return false;
+            }
+            return true;
+          });
+          for (const item of target) {
+            Object.assign(item, args.data);
+          }
+          return Promise.resolve({ count: target.length });
+        }),
+        findMany: jest.fn((args: FindArgs) => {
+          const where = (args.where ?? {}) as Args & {
+            type?: { in: string[] };
+            OR?: Array<{ nextAttemptAt: null | { lte: Date } }>;
+          };
+          const now = where.OR?.[1]?.nextAttemptAt as { lte: Date } | undefined;
+          return Promise.resolve(
+            rows.filter((item) => {
+              if (item.status !== where.status) return false;
+              if (where.type && !where.type.in.includes(item.type)) {
+                return false;
+              }
+              if (!item.nextAttemptAt) return true;
+              return !!now && item.nextAttemptAt.getTime() <= now.lte.getTime();
+            }),
+          );
+        }),
+        update: jest.fn((args: UpdateArgs) => {
+          const target = rows.find((item) => item.id === args.where.id);
+          if (target) Object.assign(target, args.data);
+          return Promise.resolve(target ?? {});
+        }),
+      },
+    };
+    return { prisma, rows };
+  }
+
+  const first = new Date('2026-07-31T12:00:00.000Z');
+  /** Bem depois de qualquer backoff: nada aqui falha por espera. */
+  const later = new Date('2026-07-31T13:00:00.000Z');
+
+  it('nao reexecuta no parceiro o comando cuja resposta se perdeu', async () => {
+    const h = journalHarness(row());
+    /** O que o parceiro efetivamente aplicou, do lado de la. */
+    const partnerEffects: string[] = [];
+    const adapter = {
+      supportedCommands: ['DISPATCH_ORDER'],
+      sendCommand: jest.fn(async (_context: unknown, command: Args) => {
+        // O PARCEIRO ACEITA — o efeito acontece do outro lado.
+        partnerEffects.push(String(command.type));
+        // ...e a resposta se perde no caminho de volta. Timeout nao e recusa:
+        // o adapter nao marca `neverDispatched`, entao o desfecho e UNKNOWN.
+        throw new Error('socket hang up');
+      }),
+    };
+
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {} as never,
+      CONN,
+      first,
+    );
+    // O sistema tenta de novo: nova passagem do escoamento, relendo o diario.
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {} as never,
+      CONN,
+      later,
+    );
+
+    // A AFIRMACAO QUE IMPORTA: o parceiro despachou UMA vez.
+    expect(partnerEffects).toEqual(['DISPATCH_ORDER']);
+    expect(adapter.sendCommand).toHaveBeenCalledTimes(1);
+
+    // E o recibo convergiu para um estado que nao se repete sozinho e nao
+    // finge conclusao: nem SUCCEEDED (nao sabemos), nem PENDING (dispararia
+    // de novo), nem REJECTED (afirmaria que o parceiro recusou).
+    expect(h.rows[0].status).toBe('FAILED');
+    expect(h.rows[0].nextAttemptAt).toBeNull();
+    expect(h.rows[0].respondedAt).toBeNull();
+    expect(h.rows[0].lastError).toContain('socket hang up');
+    // A chave nao muda: uma reemissao deliberada e uma decisao humana com
+    // `attemptEpoch`, nunca um efeito colateral da retentativa.
+    expect(h.rows[0].idempotencyKey).toBe('chave-estavel-1');
+  });
+
+  /**
+   * A METADE QUE IMPEDE A TROCA RUIM. Parar em toda duvida trocaria pedido
+   * duplicado por pedido perdido, que e pior: aqui o parceiro recusou na porta
+   * (503), o comando comprovadamente nao chegou, e ele TEM de sair depois.
+   */
+  it('ainda entrega o comando que o parceiro recusou na porta', async () => {
+    const h = journalHarness(row());
+    const partnerEffects: string[] = [];
+    const adapter = {
+      supportedCommands: ['DISPATCH_ORDER'],
+      sendCommand: jest.fn((_context: unknown, command: Args) => {
+        if (adapter.sendCommand.mock.calls.length === 1) {
+          // 5xx: recusa na porta. Nada foi aplicado do outro lado.
+          return Promise.resolve({ kind: 'TRANSIENT', error: 'HTTP 503' });
+        }
+        partnerEffects.push(String(command.type));
+        return Promise.resolve({ kind: 'SUCCESS', providerRef: 'ack-1' });
+      }),
+    };
+
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {} as never,
+      CONN,
+      first,
+    );
+    expect(h.rows[0].status).toBe('PENDING');
+    expect(h.rows[0].nextAttemptAt).not.toBeNull();
+
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {} as never,
+      CONN,
+      later,
+    );
+
+    expect(adapter.sendCommand).toHaveBeenCalledTimes(2);
+    expect(partnerEffects).toEqual(['DISPATCH_ORDER']);
+    expect(h.rows[0].status).toBe('SUCCEEDED');
+    expect(h.rows[0].providerRef).toBe('ack-1');
+  });
+
+  /**
+   * Comando que CONVERGE por reenvio nao paga o preco da parada: reaplicar um
+   * status absoluto de catalogo leva ao mesmo lugar, e segurar isso deixaria
+   * item esgotado a venda por medo de um efeito que nao duplica.
+   */
+  it('reenvia efeito desconhecido quando o reenvio converge', async () => {
+    const h = journalHarness(row({ type: 'PAUSE_CATALOG_ITEM' }));
+    const adapter = {
+      supportedCommands: ['PAUSE_CATALOG_ITEM'],
+      sendCommand: jest.fn(() => {
+        if (adapter.sendCommand.mock.calls.length === 1) {
+          return Promise.reject(new Error('socket hang up'));
+        }
+        return Promise.resolve({ kind: 'SUCCESS', providerRef: 'ack-2' });
+      }),
+    };
+
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {} as never,
+      CONN,
+      first,
+    );
+    expect(h.rows[0].status).toBe('PENDING');
+
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {} as never,
+      CONN,
+      later,
+    );
+    expect(adapter.sendCommand).toHaveBeenCalledTimes(2);
+    expect(h.rows[0].status).toBe('SUCCEEDED');
+  });
+});
+
+/**
  * O escoamento NAO pode depender de a sincronizacao dar certo. O unico
  * chamador do drain vivia no fim do caminho de sucesso: com o provedor
  * instavel — exatamente quando ha comando esperando — nada saia, e o comando

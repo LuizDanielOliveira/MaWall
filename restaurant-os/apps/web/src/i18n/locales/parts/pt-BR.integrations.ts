@@ -387,6 +387,11 @@ const ptBRIntegrations = {
           activeNow: "Loja pausada agora, até {{end}}.",
           alreadyGone:
             "Essa pausa já não existia no iFood — a loja não estava pausada.",
+          // A resposta se perdeu DEPOIS de o comando sair. Repetir aqui manda
+          // uma janela deslocada, que o iFood registra como uma SEGUNDA pausa —
+          // por isso o texto manda conferir, e nunca "tente de novo".
+          unconfirmed:
+            "Não deu para confirmar a pausa no iFood. Confira a lista de pausas antes de pausar de novo — repetir agora pode criar uma segunda pausa.",
           reasonPlaceholder: "Ex.: fila cheia na cozinha",
           title: "Pausar a loja",
           cta: "Pausar",

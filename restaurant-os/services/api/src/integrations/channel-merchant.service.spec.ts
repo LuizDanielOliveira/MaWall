@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
+import { IntegrationAdapterError } from './contracts/integration-adapter';
 import type { IntegrationKillSwitchService } from './integration-kill-switch.service';
 import {
   assertWeekConsistent,
@@ -466,6 +467,86 @@ describe('ChannelMerchantService', () => {
         code: 'IFOOD_INTERRUPTION_OVERLAP',
       });
       expect(h.audits).toHaveLength(0);
+    });
+
+    /**
+     * PAUSAR E A UNICA ESCRITA NAO IDEMPOTENTE DESTA TELA.
+     *
+     * O parceiro absorve reenvio de janela IDENTICA, mas a janela nasce de
+     * `new Date()`: o segundo clique manda uma janela deslocada, que para o
+     * iFood e uma pausa NOVA. Por isso, num desfecho que nao confirma nada, a
+     * resposta nao pode mandar tentar de novo.
+     */
+    it('resposta nao confirmada manda CONFERIR em vez de convidar a pausa dupla', async () => {
+      for (const thrown of [
+        // Timeout: a pausa pode ter sido criada sem a resposta voltar.
+        new Error('socket hang up'),
+        // 2xx SEM id: o proprio adapter avisa que a pausa provavelmente existe
+        // e nao temos como exibi-la nem remove-la.
+        new IntegrationAdapterError(
+          'IFOOD_INTERRUPTION_ID_ABSENT',
+          'O parceiro aceitou a pausa sem devolver o id; re-listar antes de repetir.',
+        ),
+      ]) {
+        const h = buildHarness({
+          createInterruption: jest.fn(async () => {
+            throw thrown;
+          }),
+        });
+        const caught = await h.service
+          .createInterruption(USER, 'public-1', {
+            description: 'Pausa do almoco',
+            minutes: 30,
+          })
+          .then(
+            () => null,
+            (error: unknown) => error,
+          );
+
+        expect(caught).toBeInstanceOf(ConflictException);
+        const body = (caught as ConflictException).getResponse() as {
+          code: string;
+          message: string;
+        };
+        expect(body.code).toBe('CHANNEL_MERCHANT_PAUSE_UNCONFIRMED');
+        // A regressao que este teste existe para pegar e textual: o generico
+        // dizia "tente novamente em instantes" para um caso em que tentar de
+        // novo cria a segunda pausa.
+        expect(body.message).not.toMatch(/tente novamente/i);
+        expect(body.message).toMatch(/confira/i);
+        // Nada foi confirmado: nao ha o que auditar como pausa criada.
+        expect(h.audits).toHaveLength(0);
+      }
+    });
+
+    /**
+     * A contrapartida: recusa PROVADA do parceiro nao vira "confira" — ali
+     * ninguem ficou com pausa pendurada, e mandar conferir faria o operador
+     * procurar por uma pausa que nunca existiu.
+     */
+    it('recusa provada do parceiro continua sendo recusa, nao duvida', async () => {
+      const h = buildHarness({
+        createInterruption: jest.fn(async () => {
+          throw new IntegrationAdapterError(
+            'IFOOD_INTERRUPTION_INVALID',
+            'Pausa sem motivo: description e obrigatoria.',
+          );
+        }),
+      });
+      const caught = await h.service
+        .createInterruption(USER, 'public-1', {
+          description: 'Pausa do almoco',
+          minutes: 30,
+        })
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+
+      expect(caught).toBeInstanceOf(BadRequestException);
+      expect((caught as BadRequestException).getResponse()).toMatchObject({
+        code: 'CHANNEL_MERCHANT_WRITE_FAILED',
+      });
     });
 
     it('reabrir agora: DELETE no adapter + auditoria + cache invalidado', async () => {

@@ -3231,12 +3231,26 @@ function ChannelMerchantPanel({
       scheduleMerchantReconcile();
     },
     onError: (value: unknown) => {
-      // 409 = pausa sobreposta (IFOOD_INTERRUPTION_OVERLAP): dizer isso em
-      // portugues vale mais que o codigo cru do adapter.
+      // DOIS 409 DIFERENTES, e confundi-los mente para o operador.
+      //
+      // Ate 16/08/2026 qualquer 409 daqui virava "pausa sobreposta". Agora a
+      // API tambem responde 409 quando NAO deu para confirmar a pausa
+      // (timeout, ou 2xx sem id): dizer "ja existe uma pausa" nesse caso manda
+      // o dono procurar uma pausa que talvez nem exista — e, pior, sugere que
+      // nada foi criado, que e exatamente o que nao se sabe. O codigo do corpo
+      // decide; sem codigo, cai no texto de sobreposicao de antes.
       if (value instanceof ApiError && value.status === 409) {
+        const code =
+          value.payload &&
+          typeof value.payload === "object" &&
+          "code" in value.payload
+            ? String((value.payload as { code: unknown }).code)
+            : null;
         onError(
           new ApiError(
-            t("integrations.center.merchant.pause.overlap"),
+            code === "CHANNEL_MERCHANT_PAUSE_UNCONFIRMED"
+              ? t("integrations.center.merchant.pause.unconfirmed")
+              : t("integrations.center.merchant.pause.overlap"),
             value.status,
             value.payload,
           ),

@@ -6,6 +6,7 @@ import {
   resolveRedisConnection,
 } from './redis-connection';
 import { releaseCapabilityIssues } from './release-capabilities';
+import { unclassifiedProviderCommandTypes } from '../integrations/provider-command-journal';
 import { configuredOrigins } from '../security/browser-origin-policy';
 import { isValidProductionTrustProxy } from './trust-proxy';
 import { tenantGuardEntrypointIssues } from './tenant-guard-entrypoint';
@@ -68,20 +69,16 @@ export function checkProductionDeploy(
   // Assim uma ativacao proibida nao fica escondida por uma segunda falha de
   // configuracao (por exemplo, provider sem chave ou webhook sem Kafka).
   //
-  // ESCRITAS EM PROVIDER: A PAREDE DE BOOT SAIU, O RISCO NAO. Ate 16/08/2026
-  // existia aqui um `checkProviderIdempotency` que recusava o boot com
-  // `PROVIDER_IDEMPOTENCY_REQUIRED` quando `INTEGRATION_WRITES_ENABLED=true`.
-  // A escrita direta no provider CONTINUA sem journal/receipt duravel anterior
-  // ao fio: um timeout de rede depois do comando aceito pelo parceiro pode ser
-  // reexecutado sem que nada prove que a primeira tentativa nao valeu. O que
-  // mudou nao foi o defeito, foi quem decide — o dono foi avisado por escrito e
-  // escolheu destravar assim mesmo, e a decisao esta registrada em
-  // docs/releases/int01-owner-release-2026-08-16.md. As outras paredes de
-  // durabilidade NAO sairam junto: PagSeguro (`PAGSEGURO_IDEMPOTENCY_REQUIRED`)
-  // e o Pix do storefront (`PUBLIC_PIX_REFUND_DURABILITY_REQUIRED`) continuam
-  // recusando o boot logo abaixo.
+  // ESCRITAS EM PROVIDER: A PAREDE VOLTOU, COM O CRITERIO CERTO. Ate
+  // 16/08/2026 existia aqui um `checkProviderIdempotency` que recusava o boot
+  // sempre que `INTEGRATION_WRITES_ENABLED=true` — ou seja, proibia a escrita
+  // em vez de exigir que ela fosse segura, e por isso teve de sair para o dono
+  // executar a decisao dele. `checkProviderWriteDurability` ocupa o lugar
+  // cobrando o que a parede antiga so prometia no comentario: que exista
+  // recibo duravel com desfecho classificado para CADA comando de saida.
   checkConditionalExternalProviders(environment, issues);
   checkPublicPixDurability(environment, issues);
+  checkProviderWriteDurability(environment, issues);
   checkTenantGuardRollout(environment, profile, issues);
   for (const issue of releaseCapabilityIssues({
     ...environment,
@@ -344,6 +341,57 @@ function checkConditionalExternalProviders(
   // valida e URL publica registrada no Portal; o fan-out de saida exige
   // `SECRETS_MASTER_KEY` e o relay Outbox/Kafka pelo schema. A parede de IA
   // acima continua inteira: ela e de outro pacote (AI-01/AI-02).
+}
+
+/**
+ * ESCREVER NO PROVIDER SO E LIBERADO COM RECIBO QUE SABE O QUE FAZER NA DUVIDA.
+ *
+ * A parede antiga (`PROVIDER_IDEMPOTENCY_REQUIRED` ligada apenas a
+ * `INTEGRATION_WRITES_ENABLED=true`) tratava a escrita como proibida por
+ * natureza. Isso e o oposto do objetivo: o recibo duravel EXISTE — o
+ * `ProviderCommandJournal` grava a intencao antes do fio, com chave
+ * idempotente estavel, e `nextCommandState` carimba o desfecho. O que faltava
+ * era a decisao do caso INDETERMINADO, e ela agora vive em
+ * `PROVIDER_COMMAND_REPLAY_SAFETY`, comando a comando.
+ *
+ * Entao a pergunta do boot mudou de "a escrita esta ligada?" para "todo
+ * comando que pode sair tem desfecho classificado?". Um comando sem
+ * classificacao nao e um detalhe de estilo: e um caminho onde a decisao entre
+ * reconciliar e disparar de novo nunca foi tomada por ninguem.
+ *
+ * A checagem TEM COMO reprovar, e nao e decorativa. O enum de comandos deste
+ * repositorio cresce por migration antes de o client Prisma conhecer o valor —
+ * o proprio `ifood.adapter.ts` compara varios comandos por string com essa
+ * justificativa escrita. Logo, um comando novo entra sem que nenhum erro de
+ * compilacao apareca, e so uma leitura de RUNTIME do enum percebe a falta. E
+ * ela percebe onde importa: a imagem de producao e construida com
+ * `prisma generate`, entao o client que este processo carrega SEMPRE conhece o
+ * enum inteiro do schema — o descompasso client-velho e fenomeno de maquina de
+ * desenvolvimento, nao de deploy.
+ *
+ * O import de `provider-command-journal` traz `@prisma/client` para um arquivo
+ * que ate aqui nao dependia dele. E aceitavel porque nao cria modo de falha
+ * novo: sem client gerado a API inteira nao sobe (todo servico o importa), e um
+ * preflight que passasse nesse cenario estaria dando um "ok" sobre uma imagem
+ * morta. O modulo importado nao puxa Nest, banco nem rede — so `node:crypto` e
+ * o enum.
+ *
+ * Cobrado somente com a escrita LIGADA: com ela desligada nenhum comando sai,
+ * e recusar o boot por um contrato incompleto que ninguem pode exercer seria a
+ * mesma proibicao cega que esta funcao substitui.
+ */
+function checkProviderWriteDurability(
+  environment: Record<string, unknown>,
+  issues: ProductionDeployIssue[],
+) {
+  if (environment.INTEGRATION_WRITES_ENABLED !== 'true') return;
+  if (unclassifiedProviderCommandTypes().length > 0) {
+    addIssue(
+      issues,
+      'PROVIDER_IDEMPOTENCY_REQUIRED',
+      'INTEGRATION_WRITES_ENABLED',
+    );
+  }
 }
 
 /**

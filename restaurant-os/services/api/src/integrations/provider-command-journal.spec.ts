@@ -4,19 +4,29 @@ import {
   backoffMs,
   deriveCommandIdempotencyKey,
   isCommandDue,
+  isReplaySafe,
   nextCommandState,
+  PROVIDER_COMMAND_REPLAY_SAFETY,
   ProviderCommandUnsupportedError,
+  unclassifiedProviderCommandTypes,
 } from './provider-command-journal';
 
 const now = new Date('2026-07-28T12:00:00.000Z');
 
 function state(
-  overrides: Partial<{ attempts: number; maxAttempts: number }> = {},
+  overrides: Partial<{
+    attempts: number;
+    maxAttempts: number;
+    type: string;
+  }> = {},
 ) {
   return {
     status: ProviderCommandStatus.IN_FLIGHT,
     attempts: 0,
     maxAttempts: 3,
+    // Default deliberadamente NAO seguro para reenvio: e o caso que o diario
+    // existe para tratar, entao ele e o que os testes exercitam por omissao.
+    type: ProviderCommandType.ACCEPT_ORDER as string,
     ...overrides,
   };
 }
@@ -109,6 +119,156 @@ describe('nextCommandState', () => {
       now,
     );
     expect(result.attempts).toBe(2);
+  });
+
+  /**
+   * O DEFEITO QUE MOTIVOU TUDO, no nivel da decisao.
+   *
+   * Ate 16/08/2026 este caso caia no reagendamento: com tentativas sobrando, um
+   * `UNKNOWN` virava PENDING e o drain disparava o MESMO comando de novo. Como
+   * a chave de idempotencia nunca vai no fio do iFood, o parceiro nao
+   * deduplicava — e o timeout de um despacho ja aceito virava um segundo
+   * despacho.
+   */
+  it('nao reagenda comando de efeito desconhecido que o parceiro nao deduplica', () => {
+    const result = nextCommandState(
+      // Tentativas de sobra: o antigo caminho teria reagendado.
+      state({ attempts: 0, maxAttempts: 5, type: 'DISPATCH_ORDER' }),
+      { kind: 'UNKNOWN', error: 'socket hang up' },
+      now,
+    );
+
+    expect(result.status).toBe(ProviderCommandStatus.FAILED);
+    expect(result.nextAttemptAt).toBeNull();
+    expect(result.requiresReconciliation).toBe(true);
+    // Nao ha desfecho conhecido para carimbar: gravar `respondedAt` aqui faria
+    // a linha parecer respondida pelo parceiro.
+    expect(result.respondedAt).toBeNull();
+  });
+
+  it('trata confirmar, despachar e cancelar como o mesmo caso', () => {
+    for (const type of [
+      'ACCEPT_ORDER',
+      'DISPATCH_ORDER',
+      'REQUEST_CANCELLATION',
+    ]) {
+      const result = nextCommandState(
+        state({ attempts: 0, maxAttempts: 5, type }),
+        { kind: 'UNKNOWN', error: 'ETIMEDOUT' },
+        now,
+      );
+      expect([type, result.status, result.nextAttemptAt]).toEqual([
+        type,
+        ProviderCommandStatus.FAILED,
+        null,
+      ]);
+    }
+  });
+
+  /**
+   * A metade que impede a troca de "duplicata" por "pedido perdido": parar em
+   * TODA duvida deixaria de reenviar coisas que reenviar nao duplica.
+   */
+  it('ainda reenvia efeito desconhecido de comando que converge por reenvio', () => {
+    const result = nextCommandState(
+      state({ attempts: 0, maxAttempts: 5, type: 'PAUSE_CATALOG_ITEM' }),
+      { kind: 'UNKNOWN', error: 'socket hang up' },
+      now,
+    );
+
+    expect(result.status).toBe(ProviderCommandStatus.PENDING);
+    expect(result.nextAttemptAt).toEqual(new Date(now.getTime() + 2_000));
+    expect(result.requiresReconciliation).toBe(false);
+  });
+
+  /**
+   * A OUTRA metade da troca: `TRANSIENT` PROVA que o parceiro nao processou
+   * (recusa na porta, ou rejeicao pre-flight). Segurar isso transformaria toda
+   * instabilidade passageira do provedor em pedido parado — que e pior do que
+   * o problema original.
+   */
+  it('continua reenviando falha que provadamente nao chegou ao parceiro', () => {
+    const result = nextCommandState(
+      state({ attempts: 0, maxAttempts: 5, type: 'DISPATCH_ORDER' }),
+      { kind: 'TRANSIENT', error: 'HTTP 503' },
+      now,
+    );
+
+    expect(result.status).toBe(ProviderCommandStatus.PENDING);
+    expect(result.nextAttemptAt).not.toBeNull();
+    expect(result.requiresReconciliation).toBe(false);
+  });
+
+  /** Comando desconhecido cai no lado caro da duvida, nunca no barato. */
+  it('trata comando sem classificacao como nao reenviavel', () => {
+    const result = nextCommandState(
+      state({ attempts: 0, maxAttempts: 5, type: 'COMANDO_QUE_NAO_EXISTE' }),
+      { kind: 'UNKNOWN', error: 'socket hang up' },
+      now,
+    );
+
+    expect(result.status).toBe(ProviderCommandStatus.FAILED);
+    expect(result.requiresReconciliation).toBe(true);
+  });
+});
+
+/**
+ * O contrato que o preflight de producao cobra no boot.
+ *
+ * Ele so tem valor se for COMPLETO: um comando novo sem classificacao herdaria
+ * o lado seguro em runtime, mas ninguem saberia que a decisao nunca foi tomada.
+ */
+describe('PROVIDER_COMMAND_REPLAY_SAFETY', () => {
+  it('classifica todos os comandos que o schema conhece', () => {
+    expect(unclassifiedProviderCommandTypes()).toEqual([]);
+  });
+
+  /**
+   * A prova de que o teste acima nao passa por vacuidade: se o contrato deixar
+   * de enxergar um comando novo, e ESTE resultado que muda.
+   */
+  it('acusa um comando novo que ninguem classificou', () => {
+    expect(
+      unclassifiedProviderCommandTypes([
+        ProviderCommandType.ACCEPT_ORDER,
+        'REFUND_ORDER',
+      ]),
+    ).toEqual(['REFUND_ORDER']);
+  });
+
+  it('nao classifica nada fora dos dois valores do contrato', () => {
+    for (const safety of Object.values(PROVIDER_COMMAND_REPLAY_SAFETY)) {
+      expect(['REPLAY_SAFE', 'REQUIRES_CONFIRMATION']).toContain(safety);
+    }
+  });
+
+  /**
+   * Os comandos que o proprio dono nomeou como o dano a evitar. Fixados um a
+   * um porque reclassificar qualquer um deles por descuido reabriria o defeito
+   * sem quebrar nenhum outro teste.
+   */
+  it('mantem as transicoes de pedido e a mobilizacao de entregador fora do reenvio cego', () => {
+    for (const type of [
+      ProviderCommandType.ACCEPT_ORDER,
+      ProviderCommandType.START_PREPARATION,
+      ProviderCommandType.DISPATCH_ORDER,
+      ProviderCommandType.CONCLUDE_ORDER,
+      ProviderCommandType.REQUEST_CANCELLATION,
+      'REQUEST_DRIVER',
+      'CANCEL_DRIVER_REQUEST',
+    ]) {
+      expect([type, isReplaySafe(type)]).toEqual([type, false]);
+    }
+  });
+
+  it('so declara reenviavel o que converge por reenvio', () => {
+    for (const type of [
+      ProviderCommandType.ACKNOWLEDGE_EVENTS,
+      ProviderCommandType.PAUSE_CATALOG_ITEM,
+      ProviderCommandType.RESUME_CATALOG_ITEM,
+    ]) {
+      expect([type, isReplaySafe(type)]).toEqual([type, true]);
+    }
   });
 });
 

@@ -51,7 +51,7 @@ ligar. Os cinco saíram:
 | `INT_01_NOT_CERTIFIED` / `INTEGRATION_WRITES_ENABLED` (idem) | Subir a API com escritas de integração pedidas ligadas |
 | `INT_01_NOT_CERTIFIED` / `IFOOD_WEBHOOK_ENABLED` | Subir a API com a porta do webhook do parceiro habilitada |
 | `INT_01_NOT_CERTIFIED` / `WEBHOOKS_ENABLED` | Subir a API com o fan-out de webhooks de saída habilitado |
-| `PROVIDER_IDEMPOTENCY_REQUIRED` / `INTEGRATION_WRITES_ENABLED` | Subir a API sem journal/receipt durável anterior à chamada externa |
+| `PROVIDER_IDEMPOTENCY_REQUIRED` / `INTEGRATION_WRITES_ENABLED` | Subir a API sem journal/receipt durável anterior à chamada externa — **voltou no mesmo dia com critério novo; ver abaixo** |
 
 **As outras paredes de durabilidade continuam de pé** e o preflight continua
 recusando o boot por elas: `PAGSEGURO_IDEMPOTENCY_REQUIRED`,
@@ -68,10 +68,11 @@ tenant, canal de alerta, métricas e Redis.
    uma aprovação que vive lá fora
    (`services/api/src/integrations/integration-production-readiness.ts`,
    `homologationItems()`).
-2. **Idempotência de escrita no provider.** O comando externo ainda não tem
-   `RefundIntent`-equivalente: um timeout de rede depois do parceiro aceitar o
-   comando pode ser reexecutado sem que nada prove que a primeira tentativa não
-   valeu. Era exatamente isto que `PROVIDER_IDEMPOTENCY_REQUIRED` guardava.
+2. ~~**Idempotência de escrita no provider.**~~ **FECHADO em 16/08/2026, depois
+   desta liberação — e o diagnóstico original estava errado.** Ver a seção
+   *"O risco #2 foi fechado"* abaixo: o recibo durável já existia; o que estava
+   quebrado era a decisão no caso indeterminado. A parede
+   `PROVIDER_IDEMPOTENCY_REQUIRED` voltou ao preflight com critério novo.
 3. **Conciliação financeira é ESTIMATIVA.** Sem a homologação Financial, o
    custo do pedido vem da comissão configurada à mão na conexão, não dos
    repasses reais do parceiro (`financeItem()`, mesmo arquivo).
@@ -94,6 +95,133 @@ tenant, canal de alerta, métricas e Redis.
    perdeu foi a de profundidade, não a última.
 6. **A auditoria §28 de INT-01 não foi executada.** Não há mapa aceite → teste
    para este pacote, e não deve ser inventado um.
+
+## O risco #2 foi fechado — e o diagnóstico estava errado
+
+Esta seção corrige o registro. O risco #2 foi escrito acima como *"o comando
+externo não tem `RefundIntent`-equivalente"*, ou seja, **não existe recibo
+durável**. Ao ir construí-lo, o recibo já estava lá:
+
+- `ProviderCommandJournal` (schema) grava a **intenção antes do fio**, com
+  `@@unique([connectionId, idempotencyKey])`;
+- `deriveCommandIdempotencyKey()` deriva a chave de (conexão, merchant, pedido,
+  tipo) e **não da tentativa** — retentativa reusa a mesma chave; reemissão
+  deliberada exige `attemptEpoch`;
+- o escoamento (`drainProviderCommands`) reivindica a linha (`PENDING →
+  IN_FLIGHT`, com reaper de claim órfão), chama o parceiro e carimba o desfecho.
+
+**O defeito real era outro, e mais estreito:** a decisão no caso INDETERMINADO.
+Com desfecho `UNKNOWN` (timeout, socket cortado) e tentativas sobrando,
+`nextCommandState` devolvia `PENDING` com backoff — e a passagem seguinte do
+escoamento **disparava o mesmo comando de novo**. A justificativa escrita no
+próprio arquivo era *"repete com a mesma chave, deixando o provedor
+deduplicar"*.
+
+**Essa premissa é falsa para o iFood.** A `idempotencyKey` nunca vai no fio:
+nenhuma requisição de `ifood.adapter.ts` a envia em header ou corpo — ela só
+volta como `providerRef` no sucesso. O parceiro não tinha como deduplicar
+coisa alguma. Um `dispatch` aceito cuja resposta se perdeu virava um segundo
+`dispatch`. Era exatamente *despachar duas vezes*.
+
+### O que mudou
+
+`PROVIDER_COMMAND_REPLAY_SAFETY` (`provider-command-journal.ts`) classifica
+**cada** comando de saída em `REPLAY_SAFE` (reenviar converge — estado
+absoluto, como `PAUSE_CATALOG_ITEM`, ou um-efeito-por-alvo, como
+`ACKNOWLEDGE_EVENTS`) ou `REQUIRES_CONFIRMATION`. As duas perguntas que estavam
+coladas ficaram separadas:
+
+| Desfecho | O parceiro processou? | O que acontece |
+| --- | --- | --- |
+| `SUCCESS` | sim | `SUCCEEDED`, com `providerRef` |
+| `PERMANENT` | não, e ele disse isso | `REJECTED` — não repete, não reconcilia |
+| `TRANSIENT` | **provadamente não** (5xx, 429, recusa pré-flight) | continua reenviando com backoff |
+| `UNKNOWN` + `REPLAY_SAFE` | desconhecido, mas reenviar converge | continua reenviando |
+| `UNKNOWN` + `REQUIRES_CONFIRMATION` | desconhecido | **para em `FAILED` na primeira dúvida**, para reconciliação |
+
+Comando sem classificação cai no lado caro da dúvida (tratado como não
+reenviável), e o boot nem chega lá — o preflight recusa antes.
+
+### A troca inversa não foi feita
+
+Trocar duplicata por pedido perdido seria pior, e isso está fixado em teste nos
+dois sentidos: uma falha que **comprovadamente não chegou** ao parceiro (503)
+continua sendo reenviada até entregar, e um comando cujo reenvio converge
+continua sendo reenviado.
+
+### A parede voltou ao preflight, com o critério certo
+
+`checkProviderWriteDurability` substitui o `checkProviderIdempotency` removido.
+A pergunta do boot deixou de ser *"a escrita está ligada?"* — que proibia a
+escrita — e passou a ser *"todo comando que pode sair tem desfecho
+classificado?"*. Com `INTEGRATION_WRITES_ENABLED=true` e o contrato completo, o
+boot **passa**; com um comando sem classificação, ele é recusado com o mesmo
+código histórico `PROVIDER_IDEMPOTENCY_REQUIRED`. Com a escrita desligada nada é
+cobrado.
+
+Ela **tem como reprovar**, e não é decorativa: o enum de comandos deste
+repositório cresce por migration antes de o client Prisma conhecer o valor (o
+próprio adapter compara comandos por string com essa justificativa escrita), de
+modo que um comando novo entra sem nenhum erro de compilação. Por isso a
+completude é lida em **runtime** (`unclassifiedProviderCommandTypes`).
+
+### O que sobra (honestamente)
+
+- **Não há ação de operador que marque um comando como reconciliado.** Um
+  comando parado em `FAILED` fica lá. Por isso a visibilidade entrou como
+  **série de métrica** e não como alerta: sem ação para encerrá-lo, um alerta
+  reabriria a cada varredura depois de cada dispensa. A série nova é
+  `restaurant_os_integration_unconfirmed_commands{type}`, alimentada pela sonda
+  que já existia. Construir a ação de reconciliação (endpoint + `ABANDONED` com
+  motivo + tela) é o próximo passo natural, e não foi feito aqui.
+- **A correção vale para o caminho enfileirado** (`sendCommand` → diário →
+  escoamento), que é o das transições de pedido: confirmar, preparar,
+  despachar, concluir, cancelar. As escritas **síncronas** do adapter
+  (`createInterruption` do "pausar loja", `createPartnerCategory` da publicação
+  de catálogo) não passam pelo diário. A de entregador
+  (`channel-shipping.service.ts`) já tem recibo próprio e trata o
+  indeterminado corretamente (`RESPOSTA_NAO_CONFIRMADA`, sem retentativa
+  automática); `putOpeningHours` e `deleteInterruption` são idempotentes por
+  natureza (PUT de semana inteira, DELETE por id).
+  - `createInterruption` (**"pausar loja"**) **foi corrigida junto**: o iFood
+    absorve reenvio de janela idêntica, mas a janela nasce de `new Date()`, e o
+    segundo clique manda uma janela *deslocada* — outra pausa. O erro genérico
+    dizia *"tente novamente em instantes"*, ou seja, convidava para a pausa
+    dupla. Agora o desfecho indeterminado (timeout, ou o 2xx sem id) responde
+    `CHANNEL_MERCHANT_PAUSE_UNCONFIRMED` mandando **conferir antes de repetir**,
+    enquanto a recusa provada do parceiro continua sendo tratada como recusa.
+  - `createPartnerCategory` (publicação de catálogo) **continua em aberto** — o
+    próprio código a documenta como *"o único POST do fluxo que não é
+    idempotente"*. Ela tem guarda de lease e de prazo, mas não recibo por
+    seção: um replay da publicação depois de uma resposta perdida pode criar a
+    seção duas vezes. **Não move dinheiro nem estado de pedido** (o dano é
+    seção duplicada visível no cardápio) e fica fora do alcance da parede
+    restaurada.
+- Nada de banco mudou: **não há migração nesta correção.**
+
+### Prova executada (correção do risco #2)
+
+| Suite | Antes | Depois |
+| --- | --- | --- |
+| API — `src/integrations`, `src/webhooks`, `src/config` | 73 suites / **1566** testes, verde | 73 suites / **1584** testes, verde |
+| API — unit completo (`test/jest-unit.json`) | 405 suites / **4319** testes, verde | 405 suites / **4337** testes, verde |
+| Web — `channel-merchant-contract.test.mjs` | **18** testes, verde | **19** testes, verde |
+| `tsc --noEmit -p tsconfig.build.json` | verde | verde |
+| `pnpm --filter api lint` (orçamento) | dívida 938 | dívida **928**, `no-unsafe-return` 34/34 |
+| `pnpm gate:local` (16 etapas) | — | verde |
+
+O teste que prende o defeito é
+`drainProviderCommands: timeout depois do parceiro aceitar` →
+*"nao reexecuta no parceiro o comando cuja resposta se perdeu"*
+(`integration-sync.service.spec.ts`). Ele roda o escoamento **duas vezes** sobre
+um diário com estado real: na primeira o parceiro aceita e a resposta se perde;
+na segunda o comando não pode mais ser alcançado.
+
+**Ele foi medido a falhar sem a correção**, e não só a passar com ela: com a
+regra nova desativada, o mesmo teste acusa `DISPATCH_ORDER` chegando **duas
+vezes** ao parceiro. Os dois testes vizinhos no mesmo bloco fixam a troca
+inversa (503 continua sendo reenviado até entregar; comando que converge
+continua sendo reenviado).
 
 ## Estado medido de produção (16/08/2026)
 
@@ -149,7 +277,14 @@ Nada aqui virou "sempre ligado". A ausência continua significando desligado:
   assinatura HMAC válida
   (`services/api/src/webhooks/ifood-partner-webhook.service.ts`);
 - os jobs de fundo `IntegrationSync` e `WebhookDelivery` só rodam com a
-  capacidade ligada (`background-job.processor.ts`, `isEnabled`).
+  capacidade ligada (`background-job.processor.ts`, `isEnabled`);
+- comando de saída **sem classificação de reenvio** é tratado como não
+  reenviável (`isReplaySafe` responde `false` para o que não está no contrato),
+  e antes disso o preflight já recusa o boot com
+  `PROVIDER_IDEMPOTENCY_REQUIRED`;
+- desfecho **indeterminado** nunca vira conclusão: o comando para em `FAILED`,
+  que pelo contrato do schema significa *efeito desconhecido*, e não em
+  `SUCCEEDED` nem em `REJECTED`.
 
 ## A tela passou a dizer a verdade
 
@@ -212,8 +347,14 @@ Uma linha de cada lado, e o estado anterior volta inteiro:
 1. reintroduzir `IFOOD_ENABLED: 'INT_01_NOT_CERTIFIED'` e
    `INTEGRATION_WRITES_ENABLED: 'INT_01_NOT_CERTIFIED'` em
    `BETA_BLOCKED_CONDITIONAL_CAPABILITIES`;
-2. reintroduzir as recusas do preflight (`IFOOD_WEBHOOK_ENABLED`,
-   `WEBHOOKS_ENABLED` e `checkProviderIdempotency`), cujos comentários no
-   arquivo dizem exatamente o que faziam e por quê.
+2. reintroduzir as recusas do preflight de `IFOOD_WEBHOOK_ENABLED` e
+   `WEBHOOKS_ENABLED`, cujos comentários no arquivo dizem exatamente o que
+   faziam e por quê.
+
+**Não reintroduza o `checkProviderIdempotency` antigo.** Ele foi substituído
+por `checkProviderWriteDurability`, que já está de pé e cobra a coisa certa; o
+antigo recusava o boot pelo simples fato de a escrita estar ligada. Reverter a
+liberação das capacidades não exige — nem deve — desfazer a correção de
+durabilidade, que é independente e vale com a escrita ligada ou desligada.
 
 Nada de banco muda nesta liberação: não há migração associada.

@@ -365,6 +365,63 @@ describe('production deploy preflight', () => {
     }
   });
 
+  /**
+   * A PAREDE DE DURABILIDADE VOLTOU, E AGORA MEDE A COISA CERTA.
+   *
+   * A antiga recusava o boot pelo simples fato de a escrita estar ligada. Esta
+   * so recusa quando existe comando de saida SEM desfecho classificado — ou
+   * seja, ligar a escrita virou seguro em vez de proibido. Os dois sentidos
+   * ficam fixados: com o contrato completo o boot passa (provado tambem pelo
+   * `{ok: true, issues: []}` acima), e com um comando novo sem classificacao o
+   * boot e recusado com o codigo historico.
+   */
+  it('recusa a escrita em provider quando algum comando fica sem desfecho classificado', () => {
+    jest.isolateModules(() => {
+      jest.doMock('../integrations/provider-command-journal', () => ({
+        // Um comando novo entrou pelo schema e ninguem decidiu o que fazer com
+        // ele num timeout: e exatamente o estado que a parede existe para pegar.
+        unclassifiedProviderCommandTypes: () => ['REFUND_ORDER'],
+      }));
+      const { checkProductionDeploy: check } = jest.requireActual<
+        typeof import('./production-deploy-preflight')
+      >('./production-deploy-preflight');
+
+      const result = check(
+        {
+          ...base,
+          IFOOD_ENABLED: 'true',
+          INTEGRATION_WRITES_ENABLED: 'true',
+          INTEGRATION_SYNC_ENABLED: 'true',
+        },
+        'api',
+      );
+
+      expect(result.ok).toBe(false);
+      expect(result.issues).toContainEqual({
+        code: 'PROVIDER_IDEMPOTENCY_REQUIRED',
+        name: 'INTEGRATION_WRITES_ENABLED',
+      });
+    });
+  });
+
+  /**
+   * A parede nao pode virar um imposto sobre quem nem escreve: com a escrita
+   * desligada nenhum comando sai, e recusar o boot por um contrato incompleto
+   * que ninguem pode exercer seria a mesma proibicao cega que ela substituiu.
+   */
+  it('nao cobra o contrato de comandos quando a escrita esta desligada', () => {
+    jest.isolateModules(() => {
+      jest.doMock('../integrations/provider-command-journal', () => ({
+        unclassifiedProviderCommandTypes: () => ['REFUND_ORDER'],
+      }));
+      const { checkProductionDeploy: check } = jest.requireActual<
+        typeof import('./production-deploy-preflight')
+      >('./production-deploy-preflight');
+
+      expect(check({ ...base }, 'api')).toEqual({ ok: true, issues: [] });
+    });
+  });
+
   it('recusa candidato sem SHA ou com duas procedencias divergentes', () => {
     expect(
       checkProductionDeploy({ ...base, APP_GIT_SHA: undefined }, 'api').issues,

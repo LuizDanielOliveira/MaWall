@@ -22,7 +22,8 @@ type CommandRow = {
   total: bigint;
   oldestDueAgeSeconds: number | null;
 };
-type ProbeRow = ConnectionRow | OldestSyncRow | CommandRow;
+type UnconfirmedRow = { type: string; total: bigint };
+type ProbeRow = ConnectionRow | OldestSyncRow | CommandRow | UnconfirmedRow;
 
 /** So o que o dublê le de `Prisma.sql` para descobrir QUAL sonda foi chamada. */
 type RawQuery = { strings?: readonly string[] };
@@ -40,6 +41,7 @@ type ProbeRows = {
   connections?: ConnectionRow[];
   oldestSync?: OldestSyncRow[];
   commands?: CommandRow[];
+  unconfirmed?: UnconfirmedRow[];
 };
 
 function probeRows(rows: ProbeRows): PrismaDouble {
@@ -51,8 +53,16 @@ function probeRows(rows: ProbeRows): PrismaDouble {
         ? query.strings.join('')
         : JSON.stringify(query);
       queries.push(sql);
+      // Duas sondas leem o MESMO diario e so o status as separa. Roteando por
+      // "ProviderCommandJournal" sozinho, o dublê devolveria as linhas de
+      // PENDING tambem para a pergunta de FAILED — e a serie de comandos sem
+      // confirmacao passaria no teste copiando numero da serie vizinha.
       if (sql.includes('"ProviderCommandJournal"')) {
-        return Promise.resolve<ProbeRow[]>(rows.commands ?? []);
+        return Promise.resolve<ProbeRow[]>(
+          sql.includes("'FAILED'")
+            ? (rows.unconfirmed ?? [])
+            : (rows.commands ?? []),
+        );
       }
       if (sql.includes('lastSuccessfulSyncAt')) {
         return Promise.resolve<ProbeRow[]>(
@@ -165,6 +175,35 @@ describe('IntegrationObservabilityService', () => {
     expect(snapshot.oldestDueCommandAgeSeconds.ACCEPT_ORDER).toBe(310.2);
     expect(snapshot.oldestDueCommandAgeSeconds.ANSWER_REVIEW).toBeNull();
     expect(snapshot.oldestDueCommandAgeSeconds.DISPATCH_ORDER).toBeNull();
+  });
+
+  /**
+   * A CONTRAPARTIDA DE O DIARIO TER PARADO DE REENVIAR NA DUVIDA.
+   *
+   * Comando de efeito desconhecido agora para em `FAILED` em vez de disparar
+   * de novo. Isso so e uma correcao — e nao uma troca de um problema por
+   * outro — se o comando parado for VISIVEL: sem esta serie, a duplicata
+   * barulhenta viraria um pedido parado em silencio.
+   */
+  it('publica os comandos parados sem confirmacao, separados dos que aguardam envio', async () => {
+    const { service, metrics } = build({
+      commands: [
+        { type: 'ACCEPT_ORDER', total: 3n, oldestDueAgeSeconds: 310.2 },
+      ],
+      unconfirmed: [{ type: 'DISPATCH_ORDER', total: 2n }],
+    });
+
+    service.onModuleInit();
+    await service.refreshNow();
+    await service.onModuleDestroy();
+
+    const snapshot = snapshotAt(metrics, -1);
+    expect(snapshot.unconfirmedCommands.DISPATCH_ORDER).toBe(2);
+    // As duas perguntas nao se contaminam: o que espera envio nao conta como
+    // sem confirmacao, e vice-versa.
+    expect(snapshot.unconfirmedCommands.ACCEPT_ORDER).toBe(0);
+    expect(snapshot.pendingCommands.ACCEPT_ORDER).toBe(3);
+    expect(snapshot.pendingCommands.DISPATCH_ORDER).toBe(0);
   });
 
   it('sonda que falha DIZ que falhou em vez de congelar o ultimo numero bom', async () => {

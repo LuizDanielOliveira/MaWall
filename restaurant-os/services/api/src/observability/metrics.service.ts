@@ -194,6 +194,17 @@ export type IntegrationMetricSnapshot = {
   pendingCommands: Record<ProviderCommandType, number>;
   /** Por tipo; `null` quando nao ha comando devido daquele tipo. */
   oldestDueCommandAgeSeconds: Record<ProviderCommandType, number | null>;
+  /**
+   * Comandos parados com EFEITO DESCONHECIDO no provedor, por tipo.
+   *
+   * E a contrapartida obrigatoria de o diario ter parado de reenviar comando
+   * de efeito desconhecido: sem esta serie, trocar "efeito duplicado" por
+   * "comando parado" trocaria um problema barulhento por um silencioso. Serie
+   * de metrica, e nao alerta, de proposito — nao ha (ainda) acao de operador
+   * que marque um comando como reconciliado, entao um alerta reabriria a cada
+   * varredura depois de cada dispensa. Um gauge nao briga com quem o le.
+   */
+  unconfirmedCommands: Record<ProviderCommandType, number>;
 };
 
 export type DatabaseMetricSnapshot = {
@@ -409,6 +420,7 @@ export class MetricsService {
       ...snapshot,
       connections: { ...snapshot.connections },
       pendingCommands: { ...snapshot.pendingCommands },
+      unconfirmedCommands: { ...snapshot.unconfirmedCommands },
       oldestDueCommandAgeSeconds: { ...snapshot.oldestDueCommandAgeSeconds },
     };
   }
@@ -865,6 +877,16 @@ export class MetricsService {
         `restaurant_os_integration_oldest_due_command_age_seconds${labelSet({ type })} ${(
           snapshot.oldestDueCommandAgeSeconds[type] ?? -1
         ).toFixed(3)}`,
+      );
+    }
+
+    lines.push(
+      '# HELP restaurant_os_integration_unconfirmed_commands Comandos parados com efeito desconhecido no provedor, aguardando reconciliacao, por tipo.',
+      '# TYPE restaurant_os_integration_unconfirmed_commands gauge',
+    );
+    for (const type of PROVIDER_COMMAND_TYPES) {
+      lines.push(
+        `restaurant_os_integration_unconfirmed_commands${labelSet({ type })} ${snapshot.unconfirmedCommands[type] ?? 0}`,
       );
     }
   }

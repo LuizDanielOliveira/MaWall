@@ -53,6 +53,7 @@ function emptySnapshot(): IntegrationMetricSnapshot {
     oldestSuccessfulSyncAgeSeconds: null,
     pendingCommands: emptyByCommandType(0),
     oldestDueCommandAgeSeconds: emptyByCommandType<number | null>(null),
+    unconfirmedCommands: emptyByCommandType(0),
   };
 }
 
@@ -141,29 +142,30 @@ export class IntegrationObservabilityService
   private async refreshWithinSystemScope() {
     if (!this.enabled) return;
     try {
-      const [connectionRows, [syncRow], commandRows] = await Promise.all([
-        this.prisma.$queryRaw<ConnectionRow[]>(Prisma.sql`
+      const [connectionRows, [syncRow], commandRows, unconfirmedRows] =
+        await Promise.all([
+          this.prisma.$queryRaw<ConnectionRow[]>(Prisma.sql`
           SELECT "status"::text AS "status", COUNT(*)::bigint AS "total"
           FROM "IntegrationConnection"
           GROUP BY "status"
         `),
-        // Conexao viva que NUNCA sincronizou e o pior caso, nao o caso neutro:
-        // sem o COALESCE ela sairia do MIN por ser NULL e a serie mostraria
-        // saude. Medir desde a criacao mantem a conexao recem-ligada com idade
-        // pequena e faz a que nunca funcionou envelhecer.
-        this.prisma.$queryRaw<OldestSyncRow[]>(Prisma.sql`
+          // Conexao viva que NUNCA sincronizou e o pior caso, nao o caso neutro:
+          // sem o COALESCE ela sairia do MIN por ser NULL e a serie mostraria
+          // saude. Medir desde a criacao mantem a conexao recem-ligada com idade
+          // pequena e faz a que nunca funcionou envelhecer.
+          this.prisma.$queryRaw<OldestSyncRow[]>(Prisma.sql`
           SELECT EXTRACT(EPOCH FROM (
             CURRENT_TIMESTAMP - MIN(COALESCE("lastSuccessfulSyncAt", "createdAt"))
           ))::double precision AS "ageSeconds"
           FROM "IntegrationConnection"
           WHERE "status" IN ('ACTIVE', 'DEGRADED')
         `),
-        // A idade e medida a partir de quando o comando ficou DEVIDO
-        // (`nextAttemptAt`, ou a criacao quando imediato) e nao da criacao
-        // pura: um comando em backoff legitimo de retentativa continua velho
-        // por definicao, e medi-lo pela criacao produziria alerta a toa toda
-        // vez que o provedor devolvesse um erro transitorio.
-        this.prisma.$queryRaw<CommandRow[]>(Prisma.sql`
+          // A idade e medida a partir de quando o comando ficou DEVIDO
+          // (`nextAttemptAt`, ou a criacao quando imediato) e nao da criacao
+          // pura: um comando em backoff legitimo de retentativa continua velho
+          // por definicao, e medi-lo pela criacao produziria alerta a toa toda
+          // vez que o provedor devolvesse um erro transitorio.
+          this.prisma.$queryRaw<CommandRow[]>(Prisma.sql`
           SELECT
             "type"::text AS "type",
             COUNT(*)::bigint AS "total",
@@ -176,7 +178,20 @@ export class IntegrationObservabilityService
           WHERE "status" = 'PENDING'
           GROUP BY "type"
         `),
-      ]);
+          // FALHADO NAO E "NAO ACONTECEU". Pelo contrato do proprio schema,
+          // `FAILED` significa efeito DESCONHECIDO no provedor — e desde que o
+          // diario parou de reenviar comando que nao converge por reenvio, e aqui
+          // que ele para. Sem esta serie, a correcao teria trocado um efeito
+          // duplicado (barulhento) por um comando parado (silencioso), que e a
+          // troca ruim. `REJECTED` fica de fora de proposito: ali o parceiro
+          // respondeu recusando e nao ha nada a conferir.
+          this.prisma.$queryRaw<UnconfirmedRow[]>(Prisma.sql`
+          SELECT "type"::text AS "type", COUNT(*)::bigint AS "total"
+          FROM "ProviderCommandJournal"
+          WHERE "status" = 'FAILED'
+          GROUP BY "type"
+        `),
+        ]);
 
       const connections = emptyByStatus();
       for (const row of connectionRows) {
@@ -201,6 +216,14 @@ export class IntegrationObservabilityService
             : Math.max(0, Number(row.oldestDueAgeSeconds));
       }
 
+      const unconfirmedCommands = emptyByCommandType(0);
+      for (const row of unconfirmedRows) {
+        if (!(row.type in unconfirmedCommands)) continue;
+        unconfirmedCommands[row.type as ProviderCommandType] = Number(
+          row.total,
+        );
+      }
+
       this.snapshot = {
         ...this.snapshot,
         observedAtMs: Date.now(),
@@ -212,6 +235,7 @@ export class IntegrationObservabilityService
             : Math.max(0, Number(syncRow.ageSeconds)),
         pendingCommands,
         oldestDueCommandAgeSeconds,
+        unconfirmedCommands,
       };
     } catch {
       // Sonda cega precisa DIZER que esta cega: mantendo o snapshot anterior
@@ -236,3 +260,4 @@ type CommandRow = {
   total: bigint;
   oldestDueAgeSeconds: number | null;
 };
+type UnconfirmedRow = { type: string; total: bigint };

@@ -2396,6 +2396,9 @@ export async function drainProviderCommands(
         status: command.status,
         attempts: command.attempts,
         maxAttempts: command.maxAttempts,
+        // Decide se um efeito DESCONHECIDO pode ser reenviado: sem o tipo, um
+        // timeout de `dispatch` voltaria a ser um segundo `dispatch`.
+        type: command.type,
       },
       outcome,
       now,

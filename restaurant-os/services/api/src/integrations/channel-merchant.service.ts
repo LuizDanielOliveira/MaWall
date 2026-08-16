@@ -6,7 +6,10 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { AdapterRegistryService } from './adapter-registry.service';
-import type { AdapterContext } from './contracts/integration-adapter';
+import {
+  IntegrationAdapterError,
+  type AdapterContext,
+} from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { IntegrationKillSwitchService } from './integration-kill-switch.service';
 
@@ -360,7 +363,16 @@ export class ChannelMerchantService {
         end: end.toISOString(),
       });
     } catch (error) {
-      throw merchantWriteError(error);
+      // PAUSAR E A UNICA ESCRITA NAO IDEMPOTENTE DESTA TELA, e por isso ela nao
+      // pode cair no "tente novamente em instantes" generico.
+      //
+      // O parceiro absorve o REENVIO DE JANELA IDENTICA (201 com o mesmo id),
+      // mas a janela nasce de `new Date()`: o segundo clique, alguns segundos
+      // depois, manda uma janela DESLOCADA — que para o iFood e outra pausa. Ou
+      // seja, no caso indeterminado a mensagem antiga convidava exatamente para
+      // a pausa dupla. Aqui a duvida vira instrucao de CONFERIR, no mesmo
+      // espirito do `RESPOSTA_NAO_CONFIRMADA` do pedido de entregador.
+      throw pauseWriteError(error);
     }
     const id = typeof created?.id === 'string' ? created.id : null;
 
@@ -730,6 +742,44 @@ function merchantUnavailableError() {
  * pausa vira 409 proprio (a UI oferece "reabrir a atual"); o resto vira 400
  * com o codigo do parceiro em `detail` — nunca 500 cru.
  */
+/**
+ * Erro de CRIACAO DE PAUSA, separado por quem sabe o que aconteceu.
+ *
+ * Tres desfechos, tres instrucoes diferentes — e a terceira e a que importa:
+ *
+ * 1. recusa PROVADA do parceiro (`IntegrationAdapterError` nao retryable:
+ *    sobreposicao, motivo invalido) — ele respondeu, nada foi criado, o
+ *    operador corrige e repete;
+ * 2. indisponibilidade (`retryable`: 5xx, 429) — recusa na porta, pela mesma
+ *    convencao que o resto do adapter usa para 5xx/429, entao repetir e seguro;
+ * 3. QUALQUER OUTRA COISA — timeout, socket cortado, ou o 2xx sem id
+ *    (`IFOOD_INTERRUPTION_ID_ABSENT`, em que a pausa provavelmente existe e nao
+ *    temos como exibi-la). Aqui repetir pode criar a segunda pausa, entao a
+ *    resposta manda CONFERIR antes, e nunca "tente novamente".
+ */
+function pauseWriteError(error: unknown) {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String(error.code).slice(0, 120)
+      : null;
+  if (code === 'IFOOD_INTERRUPTION_OVERLAP') return merchantWriteError(error);
+  if (
+    error instanceof IntegrationAdapterError &&
+    code !== 'IFOOD_INTERRUPTION_ID_ABSENT'
+  ) {
+    // Recusa provada (nao retryable) e indisponibilidade (retryable) tem a
+    // mesma propriedade que interessa aqui: o parceiro nao ficou com uma pausa
+    // pendurada. O texto generico de "tente novamente" e correto nos dois.
+    return merchantWriteError(error);
+  }
+  return new ConflictException({
+    code: 'CHANNEL_MERCHANT_PAUSE_UNCONFIRMED',
+    message:
+      'Nao deu para confirmar a pausa no iFood. Confira as pausas da loja antes de pausar de novo: repetir agora pode criar uma segunda pausa.',
+    ...(code ? { detail: code } : {}),
+  });
+}
+
 function merchantWriteError(error: unknown) {
   const code =
     error && typeof error === 'object' && 'code' in error
