@@ -476,6 +476,30 @@ const ptBR = {
         "O servidor ainda não tem a chave de envio configurada. Sem ela ninguém é avisado fora da tela.",
       permissionDenied:
         "As notificações estão bloqueadas para este site. Libere nas configurações do navegador e volte aqui.",
+      permissionUnanswered:
+        "O navegador perguntou e ficou sem resposta. Clique em “Ligar neste aparelho” de novo e escolha “Permitir” no aviso que aparecer no alto da tela.",
+      askingPermission:
+        "Pedindo permissão ao navegador. Responda “Permitir” no aviso que apareceu no alto da tela.",
+      failures: {
+        statusUnavailable:
+          "Não deu para saber se o aviso está ligado neste aparelho: o servidor não respondeu. Os alertas continuam na Central Operacional.",
+        serverUnreachable:
+          "Não deu para falar com o servidor para ligar o aviso. Verifique a conexão e tente de novo.",
+        permissionRequestFailed:
+          "O navegador recusou o pedido de permissão. Clique no botão de novo — o pedido precisa sair do seu clique.",
+        serviceWorkerTimeout:
+          "O aviso não ficou pronto neste aparelho a tempo. Recarregue a página e tente de novo.",
+        subscribeFailed:
+          "O navegador não conseguiu registrar este aparelho no serviço de avisos. Isso costuma ser bloqueio de rede ou notificação desligada no sistema do aparelho.",
+        subscriptionIncomplete:
+          "O navegador devolveu um registro incompleto e ele foi descartado. Tente de novo.",
+        serverRefused:
+          "O servidor não aceitou registrar este aparelho, então o aviso NÃO foi ligado.",
+        unsubscribeFailed:
+          "Não deu para desligar: o servidor não confirmou. O aviso continua ligado neste aparelho.",
+        unexpected:
+          "Não deu para concluir, e o motivo não veio identificado. Tente de novo; se repetir, avise o suporte com o horário.",
+      },
       scopeHint:
         "Quem recebe são os responsáveis desta filial — quem tem permissão para gerenciar alertas. Ligar aqui vale só para este aparelho.",
     },

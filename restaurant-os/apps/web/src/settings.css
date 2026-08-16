@@ -156,6 +156,44 @@
   text-transform: uppercase;
 }
 
+/*
+  A linha que conta o que deu errado no aviso deste aparelho.
+
+  Ela existe porque o painel de aviso de alerta usava classes sem estilo nenhum
+  (`set-note`, `set-hint`, `set-btn`) e, quando o clique falhava, o texto de erro
+  nao tinha como se distinguir do texto normal — some no meio da tela do mesmo
+  jeito que sumia quando nao existia. Vermelha, com fundo proprio e o icone
+  alinhado: quem clicou tem de ver que NAO deu certo sem precisar reler.
+*/
+.set-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong, var(--ros-danger));
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 32%, transparent);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  max-width: 62ch;
+}
+
+.set-error svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+/* O nome tecnico do erro em voz mais baixa: serve a quem for investigar, e nao
+   pode competir com a frase que o dono precisa ler. */
+.set-error-detail {
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
 .set-row-control {
   flex: 0 0 auto;
 }

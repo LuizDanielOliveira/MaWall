@@ -469,6 +469,30 @@ const enUS: TranslationResource = {
         "The server has no sending key configured yet. Without it nobody is reached outside the screen.",
       permissionDenied:
         "Notifications are blocked for this site. Allow them in the browser settings and come back.",
+      permissionUnanswered:
+        "The browser asked and got no answer. Click “Turn on for this device” again and choose “Allow” in the prompt at the top of the screen.",
+      askingPermission:
+        "Asking the browser for permission. Answer “Allow” in the prompt that appeared at the top of the screen.",
+      failures: {
+        statusUnavailable:
+          "Could not tell whether alerts are on for this device: the server did not answer. Alerts still show in the operations center.",
+        serverUnreachable:
+          "Could not reach the server to turn alerts on. Check the connection and try again.",
+        permissionRequestFailed:
+          "The browser refused the permission request. Click the button again — the request has to come from your click.",
+        serviceWorkerTimeout:
+          "Alerts did not become ready on this device in time. Reload the page and try again.",
+        subscribeFailed:
+          "The browser could not register this device with the push service. This is usually a network block or notifications turned off in the device settings.",
+        subscriptionIncomplete:
+          "The browser returned an incomplete registration and it was discarded. Try again.",
+        serverRefused:
+          "The server refused to register this device, so alerts were NOT turned on.",
+        unsubscribeFailed:
+          "Could not turn it off: the server did not confirm. Alerts are still on for this device.",
+        unexpected:
+          "Could not finish, and the reason came back unidentified. Try again; if it repeats, tell support the time it happened.",
+      },
       scopeHint:
         "Recipients are this branch managers — whoever can manage alerts. Turning it on here applies to this device only.",
     },
