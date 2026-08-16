@@ -15,11 +15,29 @@ import {
 const MINUTE = 60 * 1_000;
 const HOUR = 60 * MINUTE;
 const DUE_TOLERANCE_MS = 30 * 1_000;
+// Status que, numa rota fechada por token, significam "a credencial nao serve"
+// e nunca "o servico caiu". O 404 esta aqui porque a API esconde a rota em vez
+// de responder 401 — ver o comentario em `fetchJson`.
+const UNAUTHORIZED_STATUS = new Set([401, 403, 404]);
 
 export const PROBES = Object.freeze([
   httpProbe("api-live", 5 * MINUTE, "/health/live", validateApiLive),
-  httpProbe("api-ready", 5 * MINUTE, "/health/ready", validateApiReady),
-  httpProbe("api-fleet", 5 * MINUTE, "/health/fleet", validateApiFleet, true),
+  httpProbe(
+    "api-ready",
+    5 * MINUTE,
+    "/health/ready",
+    validateApiReady,
+    false,
+    classifyReadiness,
+  ),
+  httpProbe(
+    "api-fleet",
+    5 * MINUTE,
+    "/health/fleet",
+    validateApiFleet,
+    true,
+    classifyFleet,
+  ),
   httpProbe(
     "api-version",
     5 * MINUTE,
@@ -59,6 +77,8 @@ export const PROBES = Object.freeze([
     check: "site",
     intervalMs: 15 * MINUTE,
     code: "SITE_UNAVAILABLE",
+    definition: (config) =>
+      fingerprint(`${config.siteOrigin}/`, "html", `${15 * MINUTE}`),
     // Sem SITE_ORIGIN a sonda nao roda e o resultado declara isso
     // explicitamente (SITE_NOT_CONFIGURED) — nunca um verde silencioso.
     configured: (config) => Boolean(config.siteOrigin),
@@ -79,6 +99,12 @@ export const PROBES = Object.freeze([
     check: "menu-status",
     intervalMs: 15 * MINUTE,
     code: "STOREFRONT_STATUS_UNAVAILABLE",
+    // A `menuStatusUrl` carrega o slug da loja, que por decisao de projeto so
+    // existe no binding secreto e nunca e serializado (ver config.mjs). Entao a
+    // impressao digital usa a ORIGEM publica, nao a URL: troca de origem muda a
+    // pergunta e invalida o historico; troca de slug nao vaza para o KV.
+    definition: (config) =>
+      fingerprint(config.apiOrigin, "menu-status", `${15 * MINUTE}`),
     async run(config, context) {
       const body = await fetchJson(config.menuStatusUrl, {
         fetcher: context.fetcher,
@@ -91,9 +117,34 @@ export const PROBES = Object.freeze([
     check: "backup-r2",
     intervalMs: HOUR,
     code: "BACKUP_UNAVAILABLE",
+    definition: (config) =>
+      fingerprint(config.backupPrefix, "manifest", `${HOUR}`),
     run: runBackupProbe,
   }),
 ]);
+
+/**
+ * IDENTIDADE DO QUE A SONDA MEDE — nunca do resultado.
+ *
+ * Entra: endereco (publico), se a rota e autorizada, qual contrato valida a
+ * resposta e de quanto em quanto tempo. NAO entra nenhum segredo: nem o token
+ * de observabilidade, nem o slug da loja. O valor vive em KV ao lado do estado
+ * do check, e KV nao e lugar de segredo.
+ *
+ * FNV-1a de 32 bits: precisa ser sincrono (a impressao e calculada tambem para
+ * a sonda que FALHOU, antes de qualquer await), estavel entre deploys e curto o
+ * bastante para caber no `SAFE_DEFINITION` do estado. Nao e hash criptografico
+ * e nao precisa ser: comparar igualdade consigo mesmo e todo o trabalho.
+ */
+export function fingerprint(...parts) {
+  const text = parts.join("|");
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
 
 export async function runDueProbes(
   config,
@@ -115,6 +166,9 @@ export async function runDueProbes(
     }
     if (!force && !(await isDue(config, probe, now))) continue;
     const observedAt = now.toISOString();
+    // Calculada ANTES do `run`, porque a sonda que falha e justamente a que
+    // precisa dizer sob qual definicao ela falhou.
+    const definition = probe.definition(config);
     let observation;
     try {
       const detail = await probe.run(config, { now, fetcher });
@@ -122,6 +176,7 @@ export async function runDueProbes(
         check: probe.check,
         ok: true,
         observedAt,
+        definition,
         ...detail,
       };
     } catch (error) {
@@ -130,6 +185,7 @@ export async function runDueProbes(
         check: probe.check,
         ok: false,
         observedAt,
+        definition,
         code: checked.code,
         immediate: checked.immediate,
       };
@@ -215,16 +271,31 @@ async function runBackupProbe(config, { now }) {
   };
 }
 
-function httpProbe(check, intervalMs, path, validator, authorized = false) {
+function httpProbe(
+  check,
+  intervalMs,
+  path,
+  validator,
+  authorized = false,
+  classifyUnavailable = null,
+) {
   return Object.freeze({
     check,
     intervalMs,
     code: `${check.replaceAll("-", "_").toUpperCase()}_UNAVAILABLE`,
+    definition: (config) =>
+      fingerprint(
+        `${config.apiOrigin}${config.apiPathPrefix}${path}`,
+        `auth=${authorized}`,
+        validator.name,
+        `${intervalMs}`,
+      ),
     async run(config, context) {
       const body = await fetchJson(`${config.apiOrigin}${config.apiPathPrefix}${path}`, {
         fetcher: context.fetcher,
         timeoutMs: config.requestTimeoutMs,
         authorization: authorized ? config.apiObservabilityToken : undefined,
+        classifyUnavailable,
       });
       return validator(body, context.now);
     },
@@ -236,6 +307,12 @@ function frontendProbe(check, intervalMs, originKey, path, expectedService) {
     check,
     intervalMs,
     code: `${check.replaceAll("-", "_").toUpperCase()}_UNAVAILABLE`,
+    definition: (config) =>
+      fingerprint(
+        `${config[originKey]}${path}`,
+        expectedService,
+        `${intervalMs}`,
+      ),
     async run(config, context) {
       const body = await fetchJson(`${config[originKey]}${path}`, {
         fetcher: context.fetcher,
@@ -248,7 +325,7 @@ function frontendProbe(check, intervalMs, originKey, path, expectedService) {
 
 async function fetchJson(
   url,
-  { fetcher, timeoutMs, authorization = undefined },
+  { fetcher, timeoutMs, authorization = undefined, classifyUnavailable = null },
 ) {
   const headers = { Accept: "application/json" };
   if (authorization) headers.Authorization = `Bearer ${authorization}`;
@@ -271,14 +348,98 @@ async function fetchJson(
   // vigia esta perguntando no endereco errado. Separar os dois evita gritar
   // "o sistema saiu do ar" para o dono quando o restaurante esta funcionando e
   // quem esta errado e a configuracao do proprio vigia.
+  //
+  // ... MAS num endereco AUTORIZADO o 404 quer dizer outra coisa. A API esconde
+  // `/health/version` e `/health/fleet` de quem nao apresenta o METRICS_TOKEN:
+  // `assertObservabilityAuthorized` lanca `NotFoundException` de proposito, para
+  // nao confirmar a existencia da rota a um terceiro. Medido em 16/08/2026:
+  // `/api/health/version` sem cabecalho devolve 404, e com o token devolve 200.
+  // Ler esse 404 como "endereco errado" mandaria o suporte corrigir a unica
+  // coisa que esta certa — o endereco — em vez da credencial.
+  if (authorization && UNAUTHORIZED_STATUS.has(response.status)) {
+    throw new CheckError("HTTP_OBSERVABILITY_UNAUTHORIZED");
+  }
   if (response.status === 404) throw new CheckError("HTTP_ROUTE_NOT_FOUND");
-  if (!response.ok) throw new CheckError("HTTP_UNAVAILABLE");
+  if (response.status === 401 || response.status === 403) {
+    throw new CheckError("HTTP_OBSERVABILITY_UNAUTHORIZED");
+  }
+  // UMA ROTA DE SAUDE QUE REPROVA DIZ NO CORPO QUAL PECA REPROVOU — e jogar
+  // esse corpo fora custa caro. Medido em 16/08/2026: `/api/health/ready`
+  // devolveu 503 com `database: up`, `fleet: up` e SO `backgroundJobs: down`,
+  // e o dono recebeu "perdeu a ligacao com o banco de dados ... pare de lancar
+  // pedidos, nao feche o caixa". O banco estava respondendo em 2,44 ms. Nao ha
+  // conselho mais caro para um restaurante do que parar de vender por um
+  // motivo que nao existe.
+  if (!response.ok) {
+    throw new CheckError(
+      (classifyUnavailable &&
+        classifyUnavailable(await readJsonBody(response))) ||
+        "HTTP_UNAVAILABLE",
+    );
+  }
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > 64 * 1_024) {
     throw new CheckError("RESPONSE_TOO_LARGE");
   }
   const bytes = await response.arrayBuffer();
   return parseJsonBytes(bytes);
+}
+
+/**
+ * Le o corpo de uma resposta que JA reprovou. Nunca lanca: aqui o diagnostico e
+ * um bonus, e uma falha ao ler so faz o codigo cair no generico
+ * `HTTP_UNAVAILABLE` — que e a verdade quando nao se sabe mais que isso.
+ */
+async function readJsonBody(response) {
+  try {
+    // Mesmo teto do caminho feliz, e checado ANTES de puxar os bytes: uma
+    // pagina de erro gigante de CDN nao pode virar memoria dentro do Worker so
+    // porque o diagnostico seria simpatico de ter.
+    const declared = Number(response.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > 64 * 1_024) return null;
+    return parseJsonBytes(await response.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TRADUZ O 503 DA READINESS NA PECA QUE REALMENTE CAIU.
+ *
+ * A ordem importa e nao e alfabetica: e a ordem do dano ao restaurante. Banco
+ * fora significa pedido que nao grava (pare de vender). Frota ou fila fora
+ * significa tarefa automatica parada com a venda intacta (continue vendendo).
+ * Trocar essas duas frases de lugar e o defeito que este mapeamento existe para
+ * impedir.
+ */
+function classifyReadiness(body) {
+  if (!body || typeof body !== "object") return null;
+  // Caminho do timeout de banco: a rota responde sem a chave `checks`.
+  if (body.database === "unavailable") return "READY_DATABASE_DOWN";
+  const checks = body.checks;
+  if (!checks || typeof checks !== "object") return null;
+  if (checks.database?.status === "down") return "READY_DATABASE_DOWN";
+  if (checks.fleet?.status === "down") return "READY_FLEET_DOWN";
+  if (checks.backgroundJobs?.status === "down") return "READY_JOBS_DOWN";
+  return null;
+}
+
+/**
+ * A FROTA REPROVA POR DOIS MOTIVOS QUE NAO SE PARECEM.
+ *
+ * Processo ausente ou parado (`missing`/`stale`) e peca de verdade faltando.
+ * `jobs-unready` e a MESMA fila que a readiness ja reporta — medido em
+ * 16/08/2026: os cinco processos presentes, `problems` com um unico item
+ * `jobs-unready`. Sem separar os dois, o dono recebia um 🟡 da readiness e um
+ * 🔴 da frota sobre exatamente o mesmo problema, e duas gravidades para um fato
+ * so ensinam que nenhuma delas quer dizer nada.
+ */
+function classifyFleet(body) {
+  if (!body || typeof body !== "object") return null;
+  if (!Array.isArray(body.problems) || body.problems.length === 0) return null;
+  return body.problems.every((problem) => problem?.kind === "jobs-unready")
+    ? "FLEET_JOBS_DOWN"
+    : null;
 }
 
 const SITE_MAX_BYTES = 2 * 1_024 * 1_024;

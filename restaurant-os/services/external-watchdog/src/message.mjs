@@ -113,6 +113,50 @@ const ALIASES = new Map([
 
 // Quando o codigo muda a consequencia pratica, ele manda no texto.
 const BY_CHECK_AND_CODE = new Map([
+  // A READINESS REPROVA POR TRES MOTIVOS DIFERENTES, E ELES PEDEM CONSELHOS
+  // OPOSTOS. Ate 16/08/2026 os tres saiam com o texto do banco: o dono recebeu
+  // "pare de lancar pedidos, nao feche o caixa" enquanto o banco respondia em
+  // 2,44 ms e o unico item fora era a fila de tarefas. Parar de vender e a
+  // acao mais cara que existe num restaurante; ela so pode sair quando o que
+  // quebrou realmente impede a venda de ser gravada.
+  [
+    "api-ready:READY_JOBS_DOWN",
+    {
+      title: "As tarefas automáticas do sistema pararam",
+      what: "As telas, o caixa e o cardápio continuam funcionando e todo pedido lançado é gravado normalmente. O que parou é a fila que roda por trás: impressão automática, envio de pedidos de delivery e relatórios podem atrasar ou não sair.",
+      action:
+        "Continue vendendo normalmente. Confira se a comanda está saindo na cozinha e se os pedidos de delivery estão entrando; se não estiverem, trabalhe com a comanda manual e chame o suporte.",
+    },
+  ],
+  // Mesma fila, mesma consequencia pratica, mesmo texto — vista pela sonda da
+  // frota em vez da sonda de readiness.
+  [
+    "api-fleet:FLEET_JOBS_DOWN",
+    {
+      title: "As tarefas automáticas do sistema pararam",
+      what: "As telas, o caixa e o cardápio continuam funcionando e todo pedido lançado é gravado normalmente. O que parou é a fila que roda por trás: impressão automática, envio de pedidos de delivery e relatórios podem atrasar ou não sair.",
+      action:
+        "Continue vendendo normalmente. Confira se a comanda está saindo na cozinha e se os pedidos de delivery estão entrando; se não estiverem, trabalhe com a comanda manual e chame o suporte.",
+    },
+  ],
+  [
+    "api-ready:READY_FLEET_DOWN",
+    {
+      title: "Uma peça interna do sistema não está respondendo",
+      what: "As telas e o caixa continuam funcionando e o pedido lançado é gravado. Um dos processos internos que o sistema usa por trás não está dando sinal.",
+      action:
+        "Continue vendendo normalmente. Confira se a comanda sai na cozinha e se o delivery entra, e chame o suporte.",
+    },
+  ],
+  [
+    "api-ready:READY_DATABASE_DOWN",
+    {
+      title: "O sistema não está conseguindo salvar",
+      what: "O sistema responde, mas perdeu a ligação com o banco de dados. Pedido lançado agora pode não ser gravado.",
+      action:
+        "Pare de lançar pedidos novos no sistema, anote no papel e chame o suporte. Não feche o caixa até normalizar.",
+    },
+  ],
   [
     "backup-r2:BACKUP_STALE",
     {
@@ -139,6 +183,28 @@ const BY_CHECK_AND_CODE = new Map([
         "Chame o suporte agora e não compartilhe o arquivo de backup com ninguém.",
     },
   ],
+  // A tela ABRE; o que nao bate e o carimbo de versao que ela publica. Sem
+  // estas duas linhas o dono lia "A tela de gestao nao esta abrindo" (o texto
+  // de `admin-health`, herdado pelo apelido) para um problema que nenhum
+  // cliente e nenhum garcom percebe.
+  [
+    "admin-version:RELEASE_IDENTITY_INVALID",
+    {
+      title: "Não dá para confirmar a versão da tela de gestão",
+      what: "A tela abre normalmente, mas não informa direito qual versão está publicada — pode ter havido uma publicação incompleta.",
+      action:
+        "Continue trabalhando normalmente. Se alguma tela mudou de comportamento hoje, chame o suporte antes do horário de pico.",
+    },
+  ],
+  [
+    "menu-version:RELEASE_IDENTITY_INVALID",
+    {
+      title: "Não dá para confirmar a versão do cardápio digital",
+      what: "O cardápio abre normalmente, mas não informa direito qual versão está publicada — pode ter havido uma publicação incompleta.",
+      action:
+        "Continue vendendo normalmente. Se o cardápio mudou de comportamento hoje, chame o suporte antes do horário de pico.",
+    },
+  ],
 ]);
 
 // Codigos cuja causa vale para QUALQUER verificacao. Ficam acima do texto por
@@ -161,6 +227,56 @@ const BY_CODE = new Map([
       what: "A consulta do vigia está sendo redirecionada para outro lugar, o que costuma acontecer quando um endereço muda de domínio.",
       action:
         "Confira as telas e o cardápio. Se estiverem bons, chame o suporte para atualizar o endereço do vigia.",
+    },
+  ],
+  // O endereco existe e responde — o que o vigia perdeu foi a CREDENCIAL de
+  // leitura das rotas fechadas (a API esconde `/health/version` e
+  // `/health/fleet` devolvendo 404 para quem nao apresenta o token de
+  // observabilidade). Mandar o suporte "corrigir o endereco" seria mandar
+  // consertar a unica coisa que esta certa.
+  [
+    "HTTP_OBSERVABILITY_UNAUTHORIZED",
+    {
+      title: "O vigia perdeu a senha de leitura do sistema",
+      what: "O sistema está no ar e respondendo; ele apenas não reconhece mais a credencial que o vigia usa para conferir a versão publicada.",
+      action:
+        "O atendimento não é afetado e o caixa continua normal. Chame o suporte no horário comercial para renovar a credencial do vigia.",
+    },
+  ],
+  // "Respondeu diferente do esperado" NUNCA e "saiu do ar". Sem esta linha um
+  // relogio 3 minutos adiantado no servidor derrubava a sonda no teste de
+  // frescor e o dono lia "Nenhuma tela responde: passe a anotar no papel" com
+  // o restaurante vendendo normalmente.
+  [
+    "CONTRACT_INVALID",
+    {
+      title: "O sistema respondeu de um jeito que o vigia não entendeu",
+      what: "O sistema está no ar e respondeu, mas a resposta veio fora do formato que o vigia conhece. Costuma ser o vigia desatualizado, e não o restaurante parado.",
+      action:
+        "Confira as telas e o cardápio. Se estiverem funcionando, isso pode esperar o suporte no horário comercial.",
+    },
+  ],
+  [
+    "RESPONSE_TOO_LARGE",
+    {
+      title: "O sistema respondeu de um jeito que o vigia não entendeu",
+      what: "O sistema está no ar, mas devolveu uma resposta muito maior do que o vigia aceita ler.",
+      action:
+        "Confira as telas e o cardápio. Se estiverem funcionando, isso pode esperar o suporte no horário comercial.",
+    },
+  ],
+  // O scanner de vazamento e uma heuristica sobre o NOME do campo. Quando ele
+  // dispara fora do backup, ele nao pode emprestar o titulo da verificacao que
+  // por acaso o encontrou: em 16/08/2026 o dono leu "URGENTE — Nao da para
+  // confirmar a versao do sistema no ar ... erro=POSSIBLE_DATA_LEAK", um erro
+  // de LER A VERSAO carimbado como vazamento de dados.
+  [
+    "POSSIBLE_DATA_LEAK",
+    {
+      title: "Um campo fora do esperado apareceu numa resposta do sistema",
+      what: "Uma resposta técnica do sistema trouxe um campo com nome de dado pessoal (algo como e-mail, telefone ou endereço). Pode ser só um campo novo com nome infeliz, mas precisa ser conferido.",
+      action:
+        "Não afeta o atendimento nem o caixa. Chame o suporte hoje para conferir o que esse campo carrega.",
     },
   ],
 ]);

@@ -1,7 +1,18 @@
 import { renderAlertMessage } from "./message.mjs";
 
-const STATE_VERSION = 1;
+// VERSAO 2 — e a subida de versao APAGA o estado da versao 1 de proposito.
+//
+// Ate 16/08/2026 o Worker media com `redirect: "error"`, opcao que o runtime de
+// Workers recusa: TODA sonda falhava sem tocar a rede. Consertada a cegueira, o
+// primeiro alerta que chegou ao dono dizia "Desde 15/08 as 16:10, ha 8 horas e
+// 29 min" — uma duracao herdada daquele estado cego, isto e, o vigia relatando
+// como "quebrado ha 8 horas" o tempo em que ele proprio nao enxergava nada.
+// Estado escrito por um build que nao registrava O QUE media nao pode sustentar
+// um "desde quando". Zerar e a leitura honesta; a deteccao nao se perde, porque
+// a observacao atual continua contando como a primeira falha.
+const STATE_VERSION = 2;
 const SAFE_CODE = /^[A-Z][A-Z0-9_]{0,63}$/u;
+const SAFE_DEFINITION = /^[a-f0-9]{8}$/u;
 const SAFE_ERROR_NAME = /^[A-Za-z][A-Za-z0-9]{0,31}$/u;
 // `redirect: "error"` NAO EXISTE no runtime de Workers. O workerd rejeita a
 // opcao com TypeError ANTES de abrir conexao ("Invalid redirect value, must be
@@ -24,24 +35,43 @@ export async function recordObservation(
 ) {
   const normalized = normalizeObservation(config, observation);
   const key = stateKey(config.environment, normalized.check);
-  const previous = await readState(config.state, key);
+  const stored = await readState(config.state, key);
+
+  // UMA SONDA QUE PASSOU A MEDIR OUTRA COISA NAO HERDA O PLACAR DA ANTERIOR.
+  //
+  // `firstFailureAt` e `consecutiveFailures` sao afirmacoes sobre uma pergunta
+  // especifica ("/api/health/version, autorizada, validada por
+  // validateApiVersion, a cada 5 min"). Trocado o endereco, o prefixo, o
+  // contrato ou o intervalo, a pergunta e outra e o placar antigo responde por
+  // ela sem ter medido nada — que e exatamente como uma configuracao corrigida
+  // as 3h vira "quebrado desde ontem as 16h" no celular do dono.
+  //
+  // Zera o PLACAR, nunca a DETECCAO: a observacao atual segue valendo como
+  // falha numero 1 e o alerta sai no ciclo seguinte pela regra normal.
+  const definitionChanged =
+    Boolean(stored) && stored.definition !== normalized.definition;
+  const previous = definitionChanged ? null : stored;
 
   if (normalized.ok) {
-    if (previous?.phase === "alerting") {
+    if (stored?.phase === "alerting") {
       const recovery = buildAlert(config, {
         ...normalized,
         severity: "SEV3",
         code: "RECOVERED",
-        firstFailureAt: previous.firstFailureAt,
+        // O "resolvido" ainda sai — o dono viu o alerta e merece o fecho —, mas
+        // sem duracao inventada: com a definicao trocada, `null` faz a mensagem
+        // dizer "Normalizado em <hora>" em vez de "ficou com problema por Xh".
+        firstFailureAt: definitionChanged ? null : stored.firstFailureAt,
         consecutiveFailures: 0,
-        releaseSha: normalized.releaseSha ?? previous.releaseSha,
-        deploymentId: normalized.deploymentId ?? previous.deploymentId,
+        releaseSha: normalized.releaseSha ?? stored.releaseSha,
+        deploymentId: normalized.deploymentId ?? stored.deploymentId,
       });
       await deliverAlert(config, recovery, { fetcher });
     }
     const healthy = {
       version: STATE_VERSION,
       phase: "healthy",
+      definition: normalized.definition,
       consecutiveFailures: 0,
       firstFailureAt: null,
       lastObservedAt: normalized.observedAt,
@@ -51,7 +81,7 @@ export async function recordObservation(
       deploymentId: normalized.deploymentId ?? previous?.deploymentId ?? null,
     };
     await writeState(config.state, key, healthy);
-    return { alerted: false, recovered: previous?.phase === "alerting" };
+    return { alerted: false, recovered: stored?.phase === "alerting" };
   }
 
   const consecutiveFailures =
@@ -67,6 +97,7 @@ export async function recordObservation(
   if (previous?.phase === "alerting") {
     await writeState(config.state, key, {
       ...previous,
+      definition: normalized.definition,
       consecutiveFailures,
       lastObservedAt: normalized.observedAt,
       code: normalized.code,
@@ -89,6 +120,7 @@ export async function recordObservation(
     await writeState(config.state, key, {
       version: STATE_VERSION,
       phase: "alerting",
+      definition: normalized.definition,
       consecutiveFailures,
       firstFailureAt,
       lastObservedAt: normalized.observedAt,
@@ -103,6 +135,7 @@ export async function recordObservation(
   await writeState(config.state, key, {
     version: STATE_VERSION,
     phase: "failing",
+    definition: normalized.definition,
     consecutiveFailures,
     firstFailureAt,
     lastObservedAt: normalized.observedAt,
@@ -230,9 +263,15 @@ export function sanitizeDetail(message) {
     .slice(0, 200);
 }
 
+// O registro de ENTREGA tem forma e ciclo de vida proprios: ele conta se o
+// canal do dono respondeu, nada sobre o placar de falhas de um check. Enquanto
+// os dois dividiam a mesma constante, subir a versao do estado dos checks
+// reescrevia a versao de um registro que nao mudou em nada.
+const DELIVERY_VERSION = 1;
+
 async function writeDelivery(config, observedAt, outcome) {
   await writeState(config.state, `delivery:${config.environment}:latest`, {
-    version: STATE_VERSION,
+    version: DELIVERY_VERSION,
     observedAt,
     status: outcome.delivered ? "delivered" : "failed",
     channel: outcome.channel,
@@ -282,6 +321,7 @@ function normalizeObservation(config, observation) {
       check: observation.check,
       ok: true,
       observedAt: observation.observedAt,
+      definition: safeDefinition(observation.definition),
       releaseSha: safeSha(observation.releaseSha),
       deploymentId: safeDeploymentId(observation.deploymentId),
     };
@@ -299,6 +339,7 @@ function normalizeObservation(config, observation) {
     check: observation.check,
     ok: false,
     observedAt: observation.observedAt,
+    definition: safeDefinition(observation.definition),
     code: observation.code,
     immediate: Boolean(observation.immediate),
     severity: observation.severity,
@@ -307,7 +348,38 @@ function normalizeObservation(config, observation) {
   };
 }
 
+/**
+ * SEV1 e o marcador vermelho "URGENTE" no celular do dono, de madrugada. Ele
+ * significa uma coisa so: o restaurante nao consegue vender ou nao consegue
+ * gravar o que vendeu. Tudo que o dono pode resolver de manha e SEV2.
+ *
+ * A gravidade nao pode contradizer o texto. "🔴 URGENTE" seguido de "nao afeta
+ * o atendimento nem o caixa" ensina a pessoa que o vermelho nao quer dizer
+ * nada — e a proxima vez que o vermelho aparecer, com a casa cheia, ela vai
+ * deslizar a notificacao para o lado.
+ */
+const SEVERITY_BY_CODE = new Map([
+  // A venda continua e o pedido continua sendo gravado.
+  ["READY_JOBS_DOWN", "SEV2"],
+  ["READY_FLEET_DOWN", "SEV2"],
+  ["FLEET_JOBS_DOWN", "SEV2"],
+  // O sistema esta de pe; quem esta errado, cego ou desatualizado e o vigia.
+  ["HTTP_OBSERVABILITY_UNAUTHORIZED", "SEV2"],
+  ["HTTP_ROUTE_NOT_FOUND", "SEV2"],
+  ["HTTP_REDIRECTED", "SEV2"],
+  ["CONTRACT_INVALID", "SEV2"],
+  ["RESPONSE_TOO_LARGE", "SEV2"],
+]);
+
 function severityFor(observation) {
+  const byCode = SEVERITY_BY_CODE.get(observation.code);
+  if (byCode) return byCode;
+  // Vazamento no BACKUP e o arquivo que sai da casa com dado de cliente. O
+  // mesmo codigo numa rota tecnica e um campo com nome infeliz: avisa rapido
+  // (segue `immediate`), sem acordar ninguem gritando.
+  if (observation.code === "POSSIBLE_DATA_LEAK") {
+    return observation.check === "backup-r2" ? "SEV1" : "SEV2";
+  }
   if (
     observation.immediate ||
     observation.check === "api-ready" ||
@@ -317,6 +389,18 @@ function severityFor(observation) {
     return "SEV1";
   }
   return "SEV2";
+}
+
+/**
+ * `null` para quem nao e sonda de rede. O dead-man e o ingest observam sinais
+ * que chegam ate o vigia, nao um endereco que ele escolhe consultar: nao existe
+ * definicao para mudar, entao `null === null` e o historico deles atravessa
+ * deploys normalmente.
+ */
+function safeDefinition(value) {
+  return typeof value === "string" && SAFE_DEFINITION.test(value)
+    ? value
+    : null;
 }
 
 function safeSha(value) {
@@ -339,6 +423,8 @@ function isValidState(value) {
     (value.firstFailureAt === null || isInstant(value.firstFailureAt)) &&
     isInstant(value.lastObservedAt) &&
     (value.lastAlertAt === null || isInstant(value.lastAlertAt)) &&
+    (value.definition === null ||
+      SAFE_DEFINITION.test(value.definition ?? "")) &&
     SAFE_CODE.test(value.code ?? "") &&
     (value.releaseSha === null || SHA_40.test(value.releaseSha ?? "")) &&
     (value.deploymentId === null ||

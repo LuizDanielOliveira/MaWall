@@ -86,6 +86,26 @@ export class CheckError extends Error {
   }
 }
 
+/**
+ * Heuristica de NOME: um campo chamado `customerEmail` numa resposta de saude
+ * quase certamente e dado pessoal escapando. Ela e util, mas e so um palpite
+ * sobre o nome — e um palpite nunca pode falar mais alto que o que o campo
+ * realmente carrega.
+ *
+ * POR QUE A EXCECAO DE BOOLEANO EXISTE. Em 16/08/2026 o dono recebeu, na
+ * estreia do canal, um SEV1 "URGENTE — Nao da para confirmar a versao do
+ * sistema no ar ... erro=POSSIBLE_DATA_LEAK". Nao havia vazamento nenhum:
+ * `/api/health/version` passou a publicar o catalogo de capacidades do release
+ * e uma delas se chama `PUBLIC_ADDRESS_MAP` — a substring "address" bateu no
+ * regex. Medido no ar: o corpo traz `"PUBLIC_ADDRESS_MAP":false`.
+ *
+ * Um booleano NAO CABE um nome, um telefone, um e-mail ou um endereco: ele e
+ * uma chave-liga-desliga, e o catalogo de capacidades e feito inteiro deles.
+ * Entao `false`/`true` sob um nome suspeito e flag, nunca payload. Qualquer
+ * outro tipo (string, numero, objeto, array, null) continua fail-closed, e o
+ * teste do manifesto com `customerToken: "..."` continua vermelho — que e a
+ * deteccao real que este scanner existe para dar.
+ */
 export function assertNoSensitiveKeys(value) {
   const pending = [value];
   let visited = 0;
@@ -95,7 +115,7 @@ export function assertNoSensitiveKeys(value) {
     visited += 1;
     if (visited > 2_000) throw new CheckError("CONTRACT_INVALID");
     for (const [key, child] of Object.entries(current)) {
-      if (SENSITIVE_KEY.test(key)) {
+      if (SENSITIVE_KEY.test(key) && typeof child !== "boolean") {
         throw new CheckError("POSSIBLE_DATA_LEAK", { immediate: true });
       }
       if (child && typeof child === "object") pending.push(child);

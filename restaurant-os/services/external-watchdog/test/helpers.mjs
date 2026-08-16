@@ -24,6 +24,39 @@ const FINANCIAL_FINGERPRINT = Object.freeze({
   groups: Object.freeze({}),
 });
 
+/**
+ * O QUE A API DE PRODUCAO REALMENTE DEVOLVE, copiado do ar em 16/08/2026.
+ *
+ * O fixture antigo tinha quatro campos e por isso a suite ficou verde enquanto
+ * producao disparava um SEV1 falso: `/api/health/version` publica o CATALOGO DE
+ * CAPACIDADES do release, e uma delas se chama `PUBLIC_ADDRESS_MAP`. A
+ * substring "address" batia no scanner de vazamento e o dono recebeu "URGENTE
+ * ... erro=POSSIBLE_DATA_LEAK" para um erro de ler a versao. Um fixture que nao
+ * se parece com producao nao prova nada sobre producao — por isso o nome da
+ * capacidade fica aqui, literal.
+ */
+export const API_VERSION_EXTRAS = Object.freeze({
+  commitSource: "RAILWAY_GIT_COMMIT_SHA",
+  processRole: "api",
+  migrationHead: "20260815170000_money01_cash_adjustment_signed_amount",
+  schemaFingerprint: "sha256:06a15efa82f12a20",
+  configFingerprint: "4b7a39c0d20b8137",
+  featureFlags: Object.freeze({
+    PUBLIC_STOREFRONT: true,
+    PUBLIC_PICKUP: true,
+    PUBLIC_DELIVERY: false,
+    PUBLIC_PIX_ONLINE: false,
+    AI_MODE: "read-only",
+    IFOOD_ENABLED: false,
+    INTEGRATION_WRITES_ENABLED: false,
+    IMPERSONATION_ENABLED: false,
+    SELF_SERVICE_ONBOARDING: false,
+    DELIVERY_ENABLED: true,
+    PUBLIC_COUPON: false,
+    PUBLIC_ADDRESS_MAP: false,
+  }),
+});
+
 export class MemoryKv {
   values = new Map();
 
@@ -201,6 +234,7 @@ export function healthyFetcher({
         commit: SHA,
         builtAt: "2026-08-12T10:00:00.000Z",
         timestamp: observedNow.toISOString(),
+        ...API_VERSION_EXTRAS,
       });
     }
     if (url === "https://api.example.invalid/health/fleet") {
@@ -211,6 +245,7 @@ export function healthyFetcher({
         members: [{ component: "api" }],
         problems: [],
         timestamp: observedNow.toISOString(),
+        ...API_VERSION_EXTRAS,
       });
     }
     if (url.endsWith("/healthz") || url.endsWith("/version.json")) {
