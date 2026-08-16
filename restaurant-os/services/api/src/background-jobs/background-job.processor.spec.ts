@@ -423,14 +423,13 @@ describe('BackgroundJobProcessor', () => {
     );
   });
 
-  it('descarta jobs Sinapse e integracao residuais no beta de producao', async () => {
+  it('descarta jobs Sinapse residuais no beta de producao', async () => {
+    // A parede de IA (AI-01/AI-02) NAO foi liberada: `autonomous` com provider
+    // de rede continua resolvendo `off`, e o job cai como `disabled`.
     const services = build(true, {
       NODE_ENV: 'production',
       AI_MODE: 'autonomous',
       AI_PROVIDER: 'openai',
-      INTEGRATION_WRITES_ENABLED: 'true',
-      INTEGRATION_SYNC_ENABLED: 'true',
-      WEBHOOKS_ENABLED: 'true',
     });
 
     await expect(
@@ -438,14 +437,48 @@ describe('BackgroundJobProcessor', () => {
         job(BackgroundJobName.SinapsePatternRefresh) as never,
       ),
     ).resolves.toEqual({ executed: false, reason: 'disabled' });
+    expect(services.patternCycle.tick).not.toHaveBeenCalled();
+  });
+
+  /**
+   * INT-01 liberado por DECISAO DO DONO em 16/08/2026, SEM certificacao
+   * (docs/releases/int01-owner-release-2026-08-16.md): em producao os jobs de
+   * integracao passam a rodar quando a env pede. Sem a env — que e o estado de
+   * producao hoje, sem credencial do parceiro — eles continuam caindo como
+   * `disabled`, e e esse par que este teste guarda.
+   */
+  it('em producao os jobs de integracao seguem a env, nos dois sentidos', async () => {
+    const ligado = build(true, {
+      NODE_ENV: 'production',
+      INTEGRATION_WRITES_ENABLED: 'true',
+      INTEGRATION_SYNC_ENABLED: 'true',
+      WEBHOOKS_ENABLED: 'true',
+    });
+
     await expect(
-      services.processor.process(
+      ligado.processor.process(job(BackgroundJobName.IntegrationSync) as never),
+    ).resolves.toMatchObject({ executed: true });
+    expect(ligado.integrationSync.processPending).toHaveBeenCalled();
+
+    const desligado = build(true, {
+      NODE_ENV: 'production',
+      INTEGRATION_WRITES_ENABLED: 'false',
+      INTEGRATION_SYNC_ENABLED: 'true',
+      WEBHOOKS_ENABLED: 'true',
+    });
+
+    await expect(
+      desligado.processor.process(
         job(BackgroundJobName.IntegrationSync) as never,
       ),
     ).resolves.toEqual({ executed: false, reason: 'disabled' });
-    expect(services.patternCycle.tick).not.toHaveBeenCalled();
-    expect(services.integrationSync.processPending).not.toHaveBeenCalled();
-    expect(services.webhookDelivery.processDue).not.toHaveBeenCalled();
+    await expect(
+      desligado.processor.process(
+        job(BackgroundJobName.WebhookDelivery) as never,
+      ),
+    ).resolves.toEqual({ executed: false, reason: 'disabled' });
+    expect(desligado.integrationSync.processPending).not.toHaveBeenCalled();
+    expect(desligado.webhookDelivery.processDue).not.toHaveBeenCalled();
   });
 
   it('avalia outcomes sem depender do autopilot ou da autonomia', async () => {

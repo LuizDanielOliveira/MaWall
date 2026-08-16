@@ -862,6 +862,35 @@ export function IntegrationCenter({
       <h2 id="integrations-title" className="ros-sr-only">
         {t("integrations.center.title")}
       </h2>
+
+      {/* O QUE ESTA TELA DEVE AO DONO, ANTES DE QUALQUER NUMERO.
+          INT-01 nao foi certificado: esta area existe porque o dono destravou
+          por decisao propria em 16/08/2026, avisado do risco por escrito. O
+          badge verde do topo continuava dizendo "Ativa" enquanto a loja nao
+          estava homologada e nenhuma credencial existia — e foi exatamente
+          esse desencontro que custou horas antes. Nao e um aviso que se fecha:
+          ele so deixa de valer quando as tres homologacoes existirem, e nesse
+          dia sai daqui junto do documento de liberacao. */}
+      <section
+        className="integration-uncertified"
+        role="note"
+        aria-labelledby="integration-uncertified-title"
+      >
+        <AlertTriangle size={16} aria-hidden="true" />
+        <div>
+          <strong id="integration-uncertified-title">
+            {t("integrations.center.uncertified.title")}
+          </strong>
+          <p>{t("integrations.center.uncertified.decision")}</p>
+          <ul>
+            <li>{t("integrations.center.uncertified.notHomologated")}</li>
+            <li>{t("integrations.center.uncertified.noCredential")}</li>
+            <li>{t("integrations.center.uncertified.cost")}</li>
+          </ul>
+          <code>{t("integrations.center.uncertified.docLink")}</code>
+        </div>
+      </section>
+
       <div
         className="integration-head"
         role="group"
@@ -1084,6 +1113,42 @@ export function IntegrationCenter({
                 />
               )}
 
+              {/* PRONTIDAO PRIMEIRO, AGORA LITERALMENTE PRIMEIRO.
+                  Em 06/08 este painel subiu de setimo para depois dos botoes de
+                  acao; continuava abaixo deles e do formulario de replay. Em
+                  16/08, com a parede de release fora e a loja AINDA nao
+                  homologada, ele passou a ser a primeira coisa util da conexao:
+                  antes de oferecer "sincronizar" a tela diz o que falta para
+                  sincronizar valer alguma coisa. Os botoes vem logo abaixo.
+
+                  E leitura do TENANT (nao da conexao selecionada), entao nao
+                  leva `key`: trocar de conexao nao invalida o checklist. */}
+              {(!hubExperience ||
+                activeTab === "overview" ||
+                activeTab === "health") &&
+                selected.provider === "ifood" &&
+                selectedManifest.capabilities.has("health") && (
+                  <IntegrationReadinessPanel
+                    token={token as string}
+                    busyAction={
+                      sync.isPending
+                        ? "sync"
+                        : testConnection.isPending
+                          ? "test"
+                          : null
+                    }
+                    onAction={(action: ReadinessAction) => {
+                      // O checklist propoe; quem decide se a operacao pode rodar
+                      // continua sendo a mesma regra dos botoes de baixo. Sem
+                      // isto, um atalho daqui furaria a trava de conexao
+                      // pausada/desconectada.
+                      if (!canRunIntegrationOperations(selected.status)) return;
+                      if (action === "sync") sync.mutate(selected);
+                      if (action === "test") testConnection.mutate(selected);
+                    }}
+                  />
+                )}
+
               {(!hubExperience ||
                 activeTab === "overview" ||
                 activeTab === "settings") && (
@@ -1180,10 +1245,25 @@ export function IntegrationCenter({
                       {t("integrations.center.actions.prepareResume")}
                     </button>
                   )}
+                  {/* BOTAO QUE NAO PODE FUNCIONAR NAO PODE PARECER FUNCIONAL.
+                      Reconciliar compara o espelho local com o que o parceiro
+                      respondeu. Numa conexao DRAFT/PAUSED/DISCONNECTED nao ha
+                      leitura para comparar: o clique so podia produzir um
+                      resultado vazio com cara de veredito. Ele passa a obedecer
+                      a MESMA trava de testar/sincronizar/replay, que ja esta
+                      explicada pelo aviso de bloqueio ao lado. */}
                   <button
                     className="cust-ghost"
                     onClick={() => reconcile.mutate(selected)}
-                    disabled={reconcile.isPending}
+                    disabled={
+                      reconcile.isPending ||
+                      !canRunIntegrationOperations(selected.status)
+                    }
+                    title={
+                      canRunIntegrationOperations(selected.status)
+                        ? undefined
+                        : t("integrations.center.actions.lockBody")
+                    }
                   >
                     <ShieldCheck size={14} />{" "}
                     {t("integrations.center.actions.reconcile")}
@@ -1283,42 +1363,6 @@ export function IntegrationCenter({
                   </div>
                 </section>
               )}
-
-              {/* PRONTIDAO PRIMEIRO.
-                  Este painel estava em setimo lugar, abaixo da dobra, e ja
-                  sabia tudo o que faltava: "recebimento de eventos
-                  BLOQUEADO", "produtos sem mapeamento: 1". O dono lia o badge
-                  verde no topo, nao rolava ate aqui, e perdia horas procurando
-                  no escuro o que a propria tela media. A informacao existia;
-                  a hierarquia e que estava invertida.
-
-                  E leitura do TENANT (nao da conexao selecionada), entao nao
-                  leva `key`: trocar de conexao nao invalida o checklist. */}
-              {(!hubExperience ||
-                activeTab === "overview" ||
-                activeTab === "health") &&
-                selected.provider === "ifood" &&
-                selectedManifest.capabilities.has("health") && (
-                  <IntegrationReadinessPanel
-                    token={token as string}
-                    busyAction={
-                      sync.isPending
-                        ? "sync"
-                        : testConnection.isPending
-                          ? "test"
-                          : null
-                    }
-                    onAction={(action: ReadinessAction) => {
-                      // O checklist propoe; quem decide se a operacao pode rodar
-                      // continua sendo a mesma regra dos botoes de cima. Sem
-                      // isto, um atalho daqui furaria a trava de conexao
-                      // pausada/desconectada.
-                      if (!canRunIntegrationOperations(selected.status)) return;
-                      if (action === "sync") sync.mutate(selected);
-                      if (action === "test") testConnection.mutate(selected);
-                    }}
-                  />
-                )}
 
               {/* "Quem manda em que": a matriz de autoridade DESTA conexao.
                   Vem primeiro porque e ela que decide se qualquer coisa

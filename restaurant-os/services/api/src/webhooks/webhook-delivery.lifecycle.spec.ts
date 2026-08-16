@@ -83,7 +83,40 @@ function fixture(configOverrides: Record<string, unknown> = {}) {
 }
 
 describe('WebhookDeliveryService lifecycle', () => {
-  it('recusa mutacao outbound antes de consultar provider no beta', async () => {
+  /**
+   * INT-01 liberado por DECISAO DO DONO em 16/08/2026, SEM certificacao
+   * (docs/releases/int01-owner-release-2026-08-16.md): em producao a env
+   * decide. O que este teste guarda e a metade que NAO mudou — capacidade
+   * desligada recusa a mutacao ANTES de consultar o provider, sem transformar
+   * uma rota fechada em sonda de existencia de aplicacao parceira.
+   */
+  it.each([
+    ['INTEGRATION_WRITES_ENABLED', { INTEGRATION_WRITES_ENABLED: 'false' }],
+    ['INTEGRATION_SYNC_ENABLED', { INTEGRATION_SYNC_ENABLED: 'false' }],
+    ['WEBHOOKS_ENABLED', { WEBHOOKS_ENABLED: 'false' }],
+  ])(
+    'recusa mutacao outbound antes de consultar provider sem %s',
+    async (_nome, overrides) => {
+      const f = fixture({
+        NODE_ENV: 'production',
+        WEBHOOKS_ENABLED: 'true',
+        INTEGRATION_WRITES_ENABLED: 'true',
+        INTEGRATION_SYNC_ENABLED: 'true',
+        ...overrides,
+      });
+
+      await expect(
+        f.service.create(user as never, {
+          applicationId: 'application-1',
+          url: 'https://hooks.example.test/events',
+          eventTypes: ['order.created'],
+        }),
+      ).rejects.toThrow('Webhooks não habilitados');
+      expect(f.prisma.$transaction).not.toHaveBeenCalled();
+    },
+  );
+
+  it('em producao com as envs ligadas a mutacao chega a abrir a transacao', async () => {
     const f = fixture({
       NODE_ENV: 'production',
       WEBHOOKS_ENABLED: 'true',
@@ -91,14 +124,18 @@ describe('WebhookDeliveryService lifecycle', () => {
       INTEGRATION_SYNC_ENABLED: 'true',
     });
 
-    await expect(
-      f.service.create(user as never, {
+    await f.service
+      .create(user as never, {
         applicationId: 'application-1',
         url: 'https://hooks.example.test/events',
         eventTypes: ['order.created'],
-      }),
-    ).rejects.toThrow('Webhooks não habilitados');
-    expect(f.prisma.partnerApplication.findFirst).not.toHaveBeenCalled();
+      })
+      .catch(() => undefined);
+
+    // Quem decide agora e o DADO (aplicacao travada, cota, entitlement), e nao
+    // mais uma parede de release que devolvia antes da primeira consulta.
+    expect(f.prisma.$transaction).toHaveBeenCalled();
+    expect(f.tx.$queryRaw).toHaveBeenCalled();
   });
 
   it('bloqueia criacao no limite transacional de endpoints do tenant', async () => {

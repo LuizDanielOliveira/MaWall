@@ -442,6 +442,19 @@ const enUSIntegrations: IntegrationsResource = {
       headActionsAria: "Integration actions",
       connectionsNavAria: "Configured connections",
       shadowMode: "Shadow mode · read only",
+      uncertified: {
+        title: "Released without certification — read before using",
+        decision:
+          "This area was unlocked on 2026-08-16 by the owner's decision, WITHOUT INT-01 certification. No acceptance criteria were proven item by item, unlike the delivery module and read-only AI.",
+        notHomologated:
+          "The store is NOT homologated with iFood. Order, Logistics and Financial are still pending in the Developer Portal — the checklist below lists each one.",
+        noCredential:
+          "Without the partner credentials (clientId, clientSecret and merchantId) on the connection, nothing leaves this screen: no command reaches iFood.",
+        cost:
+          "Sending a production command to a store that is not homologated can burn the registration. Order homologation allows 1 attempt every 4 hours; failing Logistics costs a 15-day wait.",
+        docLink:
+          "Decision record: docs/releases/int01-owner-release-2026-08-16.md",
+      },
       refresh: "Refresh",
       newConnection: "New connection",
       backgroundRefresh:

@@ -5,6 +5,48 @@
 .integration-head {
   margin-bottom: 2px;
 }
+
+/* Liberacao SEM homologacao: o aviso que abre a tela. Tom de alerta, nao de
+   erro — nada falhou; o que existe e um risco que o dono aceitou por escrito e
+   precisa continuar vendo toda vez que abrir esta area. */
+.integration-uncertified {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 14px;
+  border: 1px solid
+    color-mix(in srgb, var(--ros-warning) 45%, var(--ros-border));
+  border-radius: 12px;
+  background: var(--ros-warning-soft);
+  color: var(--ros-text-soft);
+  font-size: 12.5px;
+}
+.integration-uncertified > svg {
+  flex: 0 0 auto;
+  color: var(--ros-warning);
+}
+.integration-uncertified strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ros-text);
+  font-size: 13px;
+}
+.integration-uncertified p {
+  margin: 0;
+}
+.integration-uncertified ul {
+  margin: 7px 0 0;
+  padding-left: 17px;
+  display: grid;
+  gap: 4px;
+}
+.integration-uncertified code {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 11px;
+}
 .integration-head-actions,
 .integration-actions {
   display: flex;

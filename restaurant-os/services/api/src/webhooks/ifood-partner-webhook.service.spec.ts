@@ -32,6 +32,12 @@ function harness(
     receiveWebhook?: jest.Mock;
     enabled?: boolean;
     production?: boolean;
+    /**
+     * Sobrescreve envs pontuais sem derrubar as outras. Serve para provar a
+     * capacidade DESLIGADA isoladamente: o resto do ambiente segue ligado, e o
+     * 404 so pode ter vindo da capacidade que se apagou.
+     */
+    env?: Record<string, string>;
     /** Orcamento de espera do ack. Curto nos testes para nao somar segundos. */
     ackBudgetMs?: number;
   } = {},
@@ -56,6 +62,7 @@ function harness(
         if (key === 'IFOOD_WEBHOOK_ACK_BUDGET_MS') {
           return options.ackBudgetMs ?? 50;
         }
+        if (options.env && key in options.env) return options.env[key];
         return options.enabled === false ? fallback : 'true';
       },
     } as never,
@@ -374,8 +381,34 @@ describe('webhook do iFood', () => {
     expect(test.receiveWebhook).not.toHaveBeenCalled();
   });
 
-  it('some no beta de producao mesmo com todas as envs cruas ligadas', async () => {
+  /**
+   * INT-01 LIBERADO POR DECISAO DO DONO EM 16/08/2026, SEM CERTIFICACAO
+   * (docs/releases/int01-owner-release-2026-08-16.md).
+   *
+   * Ate 15/08/2026 esta rota respondia 404 em producao mesmo com todas as
+   * envs ligadas, porque a parede de compilacao zerava as capacidades. Agora
+   * quem decide e a env — e a porta continua fechada nos tres jeitos de nao
+   * pedir. Este par existe para que o dia em que alguem religar a parede (ou
+   * afrouxar o fail-closed) apareca como teste vermelho, e nao como uma loja
+   * marcada offline pelo parceiro.
+   */
+  it('em producao a rota responde quando as capacidades de integracao estao ligadas', async () => {
     const test = harness({ production: true });
+
+    await expect(test.service.receive(request())).resolves.toEqual({
+      received: true,
+      events: 1,
+    });
+    expect(test.receiveWebhook).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['IFOOD_ENABLED', { IFOOD_ENABLED: 'false' }],
+    ['INTEGRATION_WRITES_ENABLED', { INTEGRATION_WRITES_ENABLED: 'false' }],
+    ['INTEGRATION_SYNC_ENABLED', { INTEGRATION_SYNC_ENABLED: 'false' }],
+    ['IFOOD_WEBHOOK_ENABLED', { IFOOD_WEBHOOK_ENABLED: 'false' }],
+  ])('some em producao sem %s', async (_nome, env) => {
+    const test = harness({ production: true, env });
 
     await expect(test.service.receive(request())).rejects.toMatchObject({
       status: 404,

@@ -25,19 +25,92 @@ const context = {
 } as ExecutionContext;
 
 describe('ReleaseCapabilityGuard', () => {
-  it('mantem INTEGRATION_WRITES_ENABLED invisivel em producao mesmo com opt-in cru', () => {
-    const releaseGuard = guard(
-      { capability: 'INTEGRATION_WRITES_ENABLED' },
+  // INT-01 liberado por DECISAO DO DONO em 16/08/2026, SEM certificacao
+  // (docs/releases/int01-owner-release-2026-08-16.md): em producao a env passa
+  // a decidir, mas o guard continua fail-closed nos tres jeitos de nao pedir —
+  // ausencia da flag, ausencia da dependencia e valor invalido.
+  it('INTEGRATION_WRITES_ENABLED responde a env em producao', () => {
+    expect(
+      guard(
+        { capability: 'INTEGRATION_WRITES_ENABLED' },
+        {
+          NODE_ENV: 'production',
+          INTEGRATION_WRITES_ENABLED: 'true',
+          INTEGRATION_SYNC_ENABLED: 'true',
+        },
+      ).canActivate(context),
+    ).toBe(true);
+  });
+
+  it.each([
+    [
+      'sem a flag',
+      { NODE_ENV: 'production', INTEGRATION_SYNC_ENABLED: 'true' },
+    ],
+    [
+      'sem a dependencia de sync',
+      { NODE_ENV: 'production', INTEGRATION_WRITES_ENABLED: 'true' },
+    ],
+    [
+      'com valor invalido',
       {
         NODE_ENV: 'production',
-        INTEGRATION_WRITES_ENABLED: 'true',
+        INTEGRATION_WRITES_ENABLED: 'INVALID',
         INTEGRATION_SYNC_ENABLED: 'true',
       },
-    );
-    expect(() => releaseGuard.canActivate(context)).toThrow(
-      'Recurso indisponivel',
-    );
+    ],
+  ])(
+    'INTEGRATION_WRITES_ENABLED continua fechado em producao %s',
+    (_rotulo, values) => {
+      expect(() =>
+        guard({ capability: 'INTEGRATION_WRITES_ENABLED' }, values).canActivate(
+          context,
+        ),
+      ).toThrow('Recurso indisponivel');
+    },
+  );
+
+  it('IFOOD_ENABLED responde a env em producao e fecha sem as dependencias', () => {
+    expect(
+      guard(
+        { capability: 'IFOOD_ENABLED' },
+        {
+          NODE_ENV: 'production',
+          IFOOD_ENABLED: 'true',
+          INTEGRATION_WRITES_ENABLED: 'true',
+          INTEGRATION_SYNC_ENABLED: 'true',
+        },
+      ).canActivate(context),
+    ).toBe(true);
+    expect(() =>
+      guard(
+        { capability: 'IFOOD_ENABLED' },
+        { NODE_ENV: 'production', IFOOD_ENABLED: 'true' },
+      ).canActivate(context),
+    ).toThrow('Recurso indisponivel');
   });
+
+  it.each([
+    ['PUBLIC_PIX_ONLINE', { PUBLIC_STORE_ENABLED: 'true' }],
+    ['IMPERSONATION_ENABLED', {}],
+    ['SELF_SERVICE_ONBOARDING', { SELF_SIGNUP_ENABLED: 'true' }],
+  ] as const)(
+    'a parede de %s continua invisivel em producao mesmo com opt-in cru',
+    (capability, dependencies) => {
+      const releaseGuard = guard(
+        { capability },
+        {
+          NODE_ENV: 'production',
+          PUBLIC_STOREFRONT: 'true',
+          [capability]: 'true',
+          ...dependencies,
+        },
+      );
+      expect(() => releaseGuard.canActivate(context)).toThrow(
+        'Recurso indisponivel',
+      );
+    },
+  );
 
   // DL-01 certificado em 14/08/2026 para o modulo admin
   // (docs/releases/dl01-certification-2026-08-14.md): em producao a env passa

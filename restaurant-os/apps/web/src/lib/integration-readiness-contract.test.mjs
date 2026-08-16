@@ -424,6 +424,93 @@ test("readiness comes before every other panel of the connection", () => {
   );
 });
 
+/**
+ * LIBERACAO SEM HOMOLOGACAO (16/08/2026).
+ *
+ * A parede de release saiu por decisao do dono, sem certificacao INT-01
+ * (docs/releases/int01-owner-release-2026-08-16.md). A tela passou a ser o
+ * unico lugar onde essa verdade aparece para quem opera, entao ela e contrato:
+ *  1. o aviso abre a pagina, ANTES dos KPIs — o badge verde do topo foi
+ *     exatamente o que ja enganou uma vez;
+ *  2. o checklist e a primeira coisa util da conexao, antes dos botoes;
+ *  3. as tres afirmacoes que precisam estar escritas: nao homologada, sem
+ *     credencial nada sai, e a tentativa de homologacao tem custo;
+ *  4. nada disso pode ser hardcode — as duas linguas ou nenhuma.
+ */
+test("the uncertified release notice opens the page, before any KPI", () => {
+  const noticeAt = center.indexOf('className="integration-uncertified"');
+  const headAt = center.indexOf('className="integration-head"');
+  const kpisAt = center.indexOf('className="integration-kpis"');
+  assert.ok(noticeAt > 0, "a pagina precisa carregar o aviso de liberacao");
+  assert.ok(
+    noticeAt < headAt && noticeAt < kpisAt,
+    "o aviso vem antes das acoes e dos KPIs: o badge verde ja enganou uma vez",
+  );
+  for (const key of [
+    "integrations.center.uncertified.title",
+    "integrations.center.uncertified.decision",
+    "integrations.center.uncertified.notHomologated",
+    "integrations.center.uncertified.noCredential",
+    "integrations.center.uncertified.cost",
+    "integrations.center.uncertified.docLink",
+  ]) {
+    assert.ok(center.includes(key), `o aviso perdeu a chave ${key}`);
+  }
+  // Estilo por token, como o resto da tela: o aviso tem de sobreviver ao dark.
+  assert.match(css, /\.integration-uncertified \{/);
+});
+
+test("the readiness checklist is the first useful thing in the connection", () => {
+  const readinessAt = center.indexOf("<IntegrationReadinessPanel");
+  const actionsAt = center.indexOf('className="integration-actions"');
+  const replayAt = center.indexOf('className="integration-replay-confirm"');
+  assert.ok(
+    readinessAt < actionsAt,
+    "o checklist precisa vir ANTES dos botoes de acao da conexao",
+  );
+  assert.ok(
+    readinessAt < replayAt,
+    "o checklist precisa vir antes do formulario de replay",
+  );
+});
+
+test("no button pretends to work when the connection cannot operate", () => {
+  // Reconciliar numa conexao DRAFT/PAUSED/DISCONNECTED nao tem espelho para
+  // comparar: o clique produzia um resultado vazio com cara de veredito.
+  assert.match(
+    center,
+    /onClick=\{\(\) => reconcile\.mutate\(selected\)\}\s*disabled=\{\s*reconcile\.isPending \|\|\s*!canRunIntegrationOperations\(selected\.status\)\s*\}/,
+    "reconciliar tem de obedecer a mesma trava de testar/sincronizar/replay",
+  );
+});
+
+test("the uncertified notice exists in BOTH catalogues", () => {
+  const keys = [
+    "title:",
+    "decision:",
+    "notHomologated:",
+    "noCredential:",
+    "cost:",
+    "docLink:",
+  ];
+  for (const [name, catalogue] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    const start = catalogue.indexOf("      uncertified: {");
+    assert.ok(start > -1, `${name} sem o bloco uncertified`);
+    const block = catalogue.slice(start, catalogue.indexOf("\n      }", start));
+    for (const key of keys) {
+      assert.ok(block.includes(key), `${name} sem a chave ${key}`);
+    }
+    // A tela nao pode prometer homologacao que nao existe.
+    assert.ok(
+      /homologad|homologat/i.test(block),
+      `${name}: o aviso precisa dizer que a loja nao esta homologada`,
+    );
+  }
+});
+
 test("the header derives stalled state from selected health without an eager readiness query", () => {
   // O checklist consulta sua rota apenas quando o painel iFood esta montado.
   assert.doesNotMatch(center, /useIntegrationReadiness\(/);

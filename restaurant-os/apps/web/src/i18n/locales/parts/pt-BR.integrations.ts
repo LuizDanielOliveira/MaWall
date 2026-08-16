@@ -447,6 +447,24 @@ const ptBRIntegrations = {
       headActionsAria: "Ações de integração",
       connectionsNavAria: "Conexões configuradas",
       shadowMode: "Modo sombra · somente leitura",
+      /**
+       * O aviso que a tela deve ao dono. INT-01 NÃO foi certificado: esta área
+       * foi destravada por decisão dele, por escrito, em 16/08/2026. Cada linha
+       * afirma um fato verificável — a loja não está homologada, sem credencial
+       * do parceiro nada sai, e a homologação tem custo em tentativa perdida.
+       */
+      uncertified: {
+        title: "Liberado sem homologação — leia antes de usar",
+        decision:
+          "Esta área foi destravada em 16/08/2026 por decisão do dono, SEM certificação INT-01. Nenhum aceite foi provado item a item, diferente do módulo de entregas e da IA em leitura.",
+        notHomologated:
+          "A loja NÃO está homologada no iFood. Order, Logistics e Financial continuam pendentes no Portal do Desenvolvedor — o checklist abaixo lista cada uma.",
+        noCredential:
+          "Sem credencial do parceiro (clientId, clientSecret e merchantId) na conexão, nada sai desta tela: nenhum comando chega ao iFood.",
+        cost:
+          "Mandar comando de produção para uma loja não homologada pode queimar o cadastro. A homologação Order permite 1 tentativa a cada 4 horas; reprovar Logistics custa 15 dias de espera.",
+        docLink: "Registro da decisão: docs/releases/int01-owner-release-2026-08-16.md",
+      },
       refresh: "Atualizar",
       newConnection: "Nova conexão",
       backgroundRefresh:

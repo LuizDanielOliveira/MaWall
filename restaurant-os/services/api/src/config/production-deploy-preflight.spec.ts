@@ -309,17 +309,60 @@ describe('production deploy preflight', () => {
     });
   });
 
-  it('recusa escritas em provider sem journal idempotente duravel', () => {
+  /**
+   * INT-01 LIBERADO POR DECISAO DO DONO EM 16/08/2026, SEM CERTIFICACAO.
+   *
+   * Este par de testes fixa os DOIS sentidos do destravamento. O primeiro
+   * prova que o boot deixou de ser recusado quando o dono pede as escritas de
+   * integracao ligadas — antes daqui saiam `INT_01_NOT_CERTIFIED` (duas vezes)
+   * e `PROVIDER_IDEMPOTENCY_REQUIRED`. O segundo prova que a decisao foi
+   * CIRURGICA: os outros quatro pacotes condicionais continuam recusando o
+   * boot, cada um com o seu proprio codigo.
+   */
+  it('aceita iFood e escritas de integracao ligadas no contrato de producao', () => {
     const result = checkProductionDeploy(
-      { ...base, INTEGRATION_WRITES_ENABLED: 'true' },
+      {
+        ...base,
+        IFOOD_ENABLED: 'true',
+        INTEGRATION_WRITES_ENABLED: 'true',
+        INTEGRATION_SYNC_ENABLED: 'true',
+        IFOOD_WEBHOOK_ENABLED: 'true',
+      },
       'api',
     );
 
-    expect(result.issues).toContainEqual({
-      code: 'PROVIDER_IDEMPOTENCY_REQUIRED',
-      name: 'INTEGRATION_WRITES_ENABLED',
-    });
-    expect(JSON.stringify(result)).not.toContain('catalog publish');
+    expect(result).toEqual({ ok: true, issues: [] });
+  });
+
+  it('as outras quatro paredes condicionais continuam recusando o boot', () => {
+    const walls = [
+      [
+        { PUBLIC_STOREFRONT: 'true', PUBLIC_DELIVERY: 'true' },
+        'DL_01_NOT_CERTIFIED',
+        'PUBLIC_DELIVERY',
+      ],
+      [
+        { PUBLIC_STOREFRONT: 'true', PUBLIC_PIX_ONLINE: 'true' },
+        'PX_01_PX_02_NOT_CERTIFIED',
+        'PUBLIC_PIX_ONLINE',
+      ],
+      [
+        { IMPERSONATION_ENABLED: 'true' },
+        'SUP_01_NOT_CERTIFIED',
+        'IMPERSONATION_ENABLED',
+      ],
+      [
+        { SELF_SERVICE_ONBOARDING: 'true' },
+        'SELF_SERVICE_ONBOARDING_NOT_CERTIFIED',
+        'SELF_SERVICE_ONBOARDING',
+      ],
+    ] as const;
+
+    for (const [overrides, code, name] of walls) {
+      const result = checkProductionDeploy({ ...base, ...overrides }, 'api');
+      expect(result.ok).toBe(false);
+      expect(result.issues).toContainEqual({ code, name });
+    }
   });
 
   it('recusa candidato sem SHA ou com duas procedencias divergentes', () => {
@@ -399,32 +442,6 @@ describe('production deploy preflight', () => {
         AI_DAILY_COST_CAP_CENTS: 5_000,
       },
     ],
-    [
-      'IFOOD_ENABLED',
-      {
-        IFOOD_ENABLED: 'true',
-        INTEGRATION_WRITES_ENABLED: 'true',
-        INTEGRATION_SYNC_ENABLED: 'true',
-      },
-    ],
-    [
-      'INTEGRATION_WRITES_ENABLED',
-      {
-        INTEGRATION_WRITES_ENABLED: 'true',
-        INTEGRATION_SYNC_ENABLED: 'true',
-      },
-    ],
-    [
-      'WEBHOOKS_ENABLED',
-      {
-        WEBHOOKS_ENABLED: 'true',
-        SECRETS_MASTER_KEY: '11'.repeat(32),
-        KAFKA_ENABLED: 'true',
-        KAFKA_BROKERS: 'kafka.internal:9092',
-        KAFKA_SSL: 'true',
-        OUTBOX_RELAY_ENABLED: 'true',
-      },
-    ],
     ['IMPERSONATION_ENABLED', { IMPERSONATION_ENABLED: 'true' }],
     [
       'SELF_SERVICE_ONBOARDING',
@@ -474,20 +491,24 @@ describe('production deploy preflight', () => {
   });
 
   it('nomeia a parede condicional mesmo quando o schema tambem falha', () => {
+    // O fan-out de saida sem `SECRETS_MASTER_KEY` derruba o schema; a parede
+    // condicional (aqui, a de suporte) tem de aparecer do mesmo jeito, senao o
+    // operador conserta a chave e so entao descobre a ativacao proibida.
     const environment: Record<string, unknown> = {
       ...base,
       WEBHOOKS_ENABLED: 'true',
+      IMPERSONATION_ENABLED: 'true',
     };
 
     expect(checkProductionDeploy(environment, 'api').issues).toEqual(
       expect.arrayContaining([
-        { code: 'INT_01_NOT_CERTIFIED', name: 'WEBHOOKS_ENABLED' },
+        { code: 'SUP_01_NOT_CERTIFIED', name: 'IMPERSONATION_ENABLED' },
         { code: 'SECRETS_MASTER_KEY_REQUIRED', name: 'SECRETS_MASTER_KEY' },
       ]),
     );
   });
 
-  it('recusa chaves de IA e webhook iFood mesmo sem a flag principal', () => {
+  it('recusa chaves de IA mesmo sem a flag principal', () => {
     const openAiKey = `sk-${'z'.repeat(32)}`;
     const anthropicKey = `sk-ant-${'y'.repeat(32)}`;
     const result = checkProductionDeploy(
@@ -495,7 +516,6 @@ describe('production deploy preflight', () => {
         ...base,
         OPENAI_API_KEY: openAiKey,
         ANTHROPIC_API_KEY: anthropicKey,
-        IFOOD_WEBHOOK_ENABLED: 'true',
       },
       'api',
     );
@@ -510,7 +530,6 @@ describe('production deploy preflight', () => {
           code: 'AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED',
           name: 'ANTHROPIC_API_KEY',
         },
-        { code: 'INT_01_NOT_CERTIFIED', name: 'IFOOD_WEBHOOK_ENABLED' },
       ]),
     );
     expect(JSON.stringify(result)).not.toContain(openAiKey);

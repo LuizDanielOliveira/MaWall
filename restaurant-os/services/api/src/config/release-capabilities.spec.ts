@@ -137,12 +137,14 @@ describe('release capabilities', () => {
       PUBLIC_DELIVERY: false,
       PUBLIC_PIX_ONLINE: false,
       AI_MODE: 'off',
-      IFOOD_ENABLED: false,
-      INTEGRATION_WRITES_ENABLED: false,
       IMPERSONATION_ENABLED: false,
       SELF_SERVICE_ONBOARDING: false,
       // DL-01 certificado para o modulo admin: a env passa a valer.
       DELIVERY_ENABLED: true,
+      // INT-01 liberado por DECISAO DO DONO em 16/08/2026, sem certificacao
+      // (docs/releases/int01-owner-release-2026-08-16.md): a env passa a valer.
+      IFOOD_ENABLED: true,
+      INTEGRATION_WRITES_ENABLED: true,
       PUBLIC_ADDRESS_MAP: false,
     });
     expect(releaseCapabilityIssues(requested)).toEqual(
@@ -153,11 +155,6 @@ describe('release capabilities', () => {
           name: 'PUBLIC_PIX_ONLINE',
         },
         { code: 'AI_01_AI_02_NOT_CERTIFIED', name: 'AI_MODE' },
-        { code: 'INT_01_NOT_CERTIFIED', name: 'IFOOD_ENABLED' },
-        {
-          code: 'INT_01_NOT_CERTIFIED',
-          name: 'INTEGRATION_WRITES_ENABLED',
-        },
         { code: 'SUP_01_NOT_CERTIFIED', name: 'IMPERSONATION_ENABLED' },
         {
           code: 'SELF_SERVICE_ONBOARDING_NOT_CERTIFIED',
@@ -170,6 +167,120 @@ describe('release capabilities', () => {
         { code: 'DL_01_NOT_CERTIFIED', name: 'DELIVERY_ENABLED' },
       ]),
     );
+    for (const name of ['IFOOD_ENABLED', 'INTEGRATION_WRITES_ENABLED']) {
+      expect(releaseCapabilityIssues(requested)).not.toEqual(
+        expect.arrayContaining([{ code: 'INT_01_NOT_CERTIFIED', name }]),
+      );
+    }
+  });
+
+  /**
+   * INT-01 LIBERADO POR DECISAO DO DONO EM 16/08/2026, SEM CERTIFICACAO.
+   *
+   * O que muda: a parede de compilacao que zerava as duas capacidades em
+   * producao saiu. O que NAO muda: elas continuam falhando fechadas por
+   * ausencia, por valor invalido e pela dependencia real
+   * (`INTEGRATION_SYNC_ENABLED`) — quem nao pedir explicitamente continua
+   * com o iFood desligado.
+   */
+  describe('INT-01 liberado por decisao do dono, sem certificacao', () => {
+    const ligado = {
+      ...explicitOff,
+      NODE_ENV: 'production',
+      IFOOD_ENABLED: 'true',
+      INTEGRATION_WRITES_ENABLED: 'true',
+      INTEGRATION_SYNC_ENABLED: 'true',
+    } as const;
+
+    it('com a env ligada, producao resolve as duas LIGADAS e sem contradicao', () => {
+      expect(resolveReleaseCapabilities(ligado)).toMatchObject({
+        IFOOD_ENABLED: true,
+        INTEGRATION_WRITES_ENABLED: true,
+      });
+      expect(releaseCapabilityIssues(ligado)).toEqual([]);
+    });
+
+    it.each([
+      ['desligada', 'false'],
+      ['invalida', 'INVALID'],
+      ['vazia', ''],
+    ])(
+      'com a env %s, producao resolve as duas DESLIGADAS (fail-closed preservado)',
+      (_rotulo, valor) => {
+        expect(
+          resolveReleaseCapabilities({
+            ...ligado,
+            IFOOD_ENABLED: valor,
+            INTEGRATION_WRITES_ENABLED: valor,
+          }),
+        ).toMatchObject({
+          IFOOD_ENABLED: false,
+          INTEGRATION_WRITES_ENABLED: false,
+        });
+      },
+    );
+
+    it('com a env ausente, producao resolve as duas DESLIGADAS', () => {
+      const ausente: Record<string, unknown> = { ...ligado };
+      delete ausente.IFOOD_ENABLED;
+      delete ausente.INTEGRATION_WRITES_ENABLED;
+
+      expect(resolveReleaseCapabilities(ausente)).toMatchObject({
+        IFOOD_ENABLED: false,
+        INTEGRATION_WRITES_ENABLED: false,
+      });
+    });
+
+    it('a dependencia real continua de pe: sem INTEGRATION_SYNC_ENABLED nada liga', () => {
+      const semSync: Record<string, unknown> = { ...ligado };
+      delete semSync.INTEGRATION_SYNC_ENABLED;
+
+      expect(resolveReleaseCapabilities(semSync)).toMatchObject({
+        IFOOD_ENABLED: false,
+        INTEGRATION_WRITES_ENABLED: false,
+      });
+      expect(releaseCapabilityIssues(semSync)).toEqual(
+        expect.arrayContaining([
+          {
+            code: 'INTEGRATION_SYNC_GATE_REQUIRED',
+            name: 'INTEGRATION_WRITES_ENABLED',
+          },
+        ]),
+      );
+    });
+
+    it('as outras QUATRO paredes continuam bloqueadas em producao', () => {
+      const pedido = {
+        ...explicitOff,
+        NODE_ENV: 'production',
+        PUBLIC_STORE_ENABLED: 'true',
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_DELIVERY: 'true',
+        PUBLIC_PIX_ONLINE: 'true',
+        DELIVERY_ENABLED: 'true',
+        IMPERSONATION_ENABLED: 'true',
+        SELF_SERVICE_ONBOARDING: 'true',
+        SELF_SIGNUP_ENABLED: 'true',
+      } as const;
+
+      expect(resolveReleaseCapabilities(pedido)).toMatchObject({
+        PUBLIC_DELIVERY: false,
+        PUBLIC_PIX_ONLINE: false,
+        IMPERSONATION_ENABLED: false,
+        SELF_SERVICE_ONBOARDING: false,
+      });
+      expect(releaseCapabilityIssues(pedido)).toEqual(
+        expect.arrayContaining([
+          { code: 'DL_01_NOT_CERTIFIED', name: 'PUBLIC_DELIVERY' },
+          { code: 'PX_01_PX_02_NOT_CERTIFIED', name: 'PUBLIC_PIX_ONLINE' },
+          { code: 'SUP_01_NOT_CERTIFIED', name: 'IMPERSONATION_ENABLED' },
+          {
+            code: 'SELF_SERVICE_ONBOARDING_NOT_CERTIFIED',
+            name: 'SELF_SERVICE_ONBOARDING',
+          },
+        ]),
+      );
+    });
   });
 
   it('producao aceita entregas admin e IA read-only sobre o adapter deterministico', () => {

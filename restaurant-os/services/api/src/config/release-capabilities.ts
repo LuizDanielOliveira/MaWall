@@ -73,6 +73,28 @@ export type ReleaseCapabilityIssue = {
  * processo de producao resolve a capacidade como desligada mesmo que alguem
  * tenha configurado `true`; o preflight tambem nomeia a contradicao e recusa o
  * boot. Remover uma entrada exige, portanto, uma mudanca de codigo revisavel.
+ *
+ * HISTORICO DAS SAIDAS — as duas formas de sair daqui NAO sao a mesma coisa:
+ *
+ *  1. POR CERTIFICACAO, com documento que mapeia aceite -> teste:
+ *     DELIVERY_ENABLED (14/08/2026, docs/releases/dl01-certification-2026-08-14.md)
+ *     e o teto de AI_MODE em `read-only`
+ *     (14/08/2026, docs/releases/ai01-readonly-certification-2026-08-14.md).
+ *
+ *  2. POR DECISAO DO DONO, SEM CERTIFICACAO: IFOOD_ENABLED e
+ *     INTEGRATION_WRITES_ENABLED sairam em 16/08/2026 porque o dono, avisado
+ *     por escrito do risco (comando de producao para loja nao homologada pode
+ *     queimar o cadastro no iFood; tentativa de homologacao Order 1 a cada 4h;
+ *     reprovar Logistics custa 15 dias), escolheu textualmente "destravar
+ *     tudo, inclusive escrever no iFood". INT-01 **NAO foi certificado** —
+ *     nao existe, e nao deve ser inventado, um documento de aceite item a item
+ *     para elas. O que existe e o registro da decisao e a lista do que segue
+ *     sem prova, em docs/releases/int01-owner-release-2026-08-16.md.
+ *
+ * A trava que restou e a REAL: sem credencial do parceiro (clientId,
+ * clientSecret, merchantId) nenhuma chamada sai, e a resolucao continua
+ * falhando fechada quando a env esta ausente, invalida ou sem a dependencia
+ * `INTEGRATION_SYNC_ENABLED`.
  */
 export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
   // PUBLIC_DELIVERY (delivery no LINK PUBLICO) segue bloqueado: os aceites de
@@ -83,8 +105,6 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
   // em docs/releases/dl01-certification-2026-08-14.md.
   PUBLIC_DELIVERY: 'DL_01_NOT_CERTIFIED',
   PUBLIC_PIX_ONLINE: 'PX_01_PX_02_NOT_CERTIFIED',
-  IFOOD_ENABLED: 'INT_01_NOT_CERTIFIED',
-  INTEGRATION_WRITES_ENABLED: 'INT_01_NOT_CERTIFIED',
   IMPERSONATION_ENABLED: 'SUP_01_NOT_CERTIFIED',
   SELF_SERVICE_ONBOARDING: 'SELF_SERVICE_ONBOARDING_NOT_CERTIFIED',
 } as const satisfies Partial<Record<ReleaseCapabilityKey, string>>;

@@ -33,8 +33,45 @@ describe('IntegrationProviderWebhookService secret scope', () => {
     secrets = new SecretResolverService(config);
   });
 
-  it('some em producao antes de consultar conexao mesmo com envs cruas ligadas', async () => {
-    const findFirst = jest.fn();
+  /**
+   * INT-01 liberado por DECISAO DO DONO em 16/08/2026, SEM certificacao
+   * (docs/releases/int01-owner-release-2026-08-16.md): em producao a env passa
+   * a decidir. O que continua valendo — e e o que este teste guarda — e que a
+   * capacidade DESLIGADA fecha a porta ANTES de qualquer consulta ao banco:
+   * uma rota morta nao pode virar sonda de existencia de conexao.
+   */
+  it.each([
+    ['INTEGRATION_WRITES_ENABLED', { INTEGRATION_WRITES_ENABLED: 'false' }],
+    ['INTEGRATION_SYNC_ENABLED', { INTEGRATION_SYNC_ENABLED: 'false' }],
+    ['WEBHOOKS_ENABLED', { WEBHOOKS_ENABLED: 'false' }],
+  ])(
+    'some em producao antes de consultar conexao quando falta %s',
+    async (_nome, overrides) => {
+      const findFirst = jest.fn();
+      const productionConfig = new ConfigService({
+        NODE_ENV: 'production',
+        WEBHOOKS_ENABLED: 'true',
+        INTEGRATION_WRITES_ENABLED: 'true',
+        INTEGRATION_SYNC_ENABLED: 'true',
+        ...overrides,
+      });
+      const service = new IntegrationProviderWebhookService(
+        { integrationConnection: { findFirst } } as never,
+        productionConfig,
+        {} as never,
+        { receiveWebhook: jest.fn() } as never,
+        {} as never,
+      );
+
+      await expect(service.receive(unsignedRequest())).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(findFirst).not.toHaveBeenCalled();
+    },
+  );
+
+  it('em producao com as envs ligadas a rota deixa de ser 404 de release', async () => {
+    const findFirst = jest.fn().mockResolvedValue(null);
     const productionConfig = new ConfigService({
       NODE_ENV: 'production',
       WEBHOOKS_ENABLED: 'true',
@@ -49,10 +86,13 @@ describe('IntegrationProviderWebhookService secret scope', () => {
       {} as never,
     );
 
+    // A rota passa a consultar a conexao e a recusar pela ASSINATURA (401), em
+    // vez de devolver 404 de release antes de olhar o pedido. E essa troca de
+    // motivo — chegar ao dado — que prova o destravamento.
     await expect(service.receive(unsignedRequest())).rejects.toBeInstanceOf(
-      NotFoundException,
+      UnauthorizedException,
     );
-    expect(findFirst).not.toHaveBeenCalled();
+    expect(findFirst).toHaveBeenCalled();
   });
 
   it('responde 503 quando o banco falha antes de criar qualquer receipt', async () => {

@@ -71,7 +71,38 @@ const event = {
 };
 
 describe('WebhookDeliveryService enqueue recovery', () => {
-  it('nao consulta nem materializa fan-out no beta mesmo com WEBHOOKS_ENABLED cru', async () => {
+  /**
+   * INT-01 liberado por DECISAO DO DONO em 16/08/2026, SEM certificacao
+   * (docs/releases/int01-owner-release-2026-08-16.md). O fan-out em producao
+   * passou a depender da env; o que continua sendo verdade e que a capacidade
+   * desligada NAO consulta assinatura nem reserva cota — desligado tem de ser
+   * barato e silencioso, nunca um fan-out preparado pela metade.
+   */
+  it.each([
+    ['INTEGRATION_WRITES_ENABLED', { INTEGRATION_WRITES_ENABLED: 'false' }],
+    ['INTEGRATION_SYNC_ENABLED', { INTEGRATION_SYNC_ENABLED: 'false' }],
+    ['WEBHOOKS_ENABLED', { WEBHOOKS_ENABLED: 'false' }],
+  ])(
+    'nao consulta nem materializa fan-out em producao sem %s',
+    async (_nome, overrides) => {
+      const fixture = serviceFixture({
+        subscriptions: [],
+        counts: [],
+        config: { NODE_ENV: 'production', ...overrides },
+      });
+
+      await expect(fixture.service.enqueue(event)).resolves.toEqual({
+        scheduled: 0,
+        disabled: true,
+      });
+      expect(
+        fixture.prisma.webhookSubscription.findMany,
+      ).not.toHaveBeenCalled();
+      expect(fixture.usage.reserveForCurrentPeriod).not.toHaveBeenCalled();
+    },
+  );
+
+  it('em producao com as envs ligadas o fan-out volta a consultar assinaturas', async () => {
     const fixture = serviceFixture({
       subscriptions: [],
       counts: [],
@@ -80,10 +111,8 @@ describe('WebhookDeliveryService enqueue recovery', () => {
 
     await expect(fixture.service.enqueue(event)).resolves.toEqual({
       scheduled: 0,
-      disabled: true,
     });
-    expect(fixture.prisma.webhookSubscription.findMany).not.toHaveBeenCalled();
-    expect(fixture.usage.reserveForCurrentPeriod).not.toHaveBeenCalled();
+    expect(fixture.prisma.webhookSubscription.findMany).toHaveBeenCalled();
   });
 
   it('materializa fan-out uma vez e finaliza o total durável', async () => {

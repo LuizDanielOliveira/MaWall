@@ -27,6 +27,16 @@ export const BETA_PROFILE = Object.freeze({
   // (docs/releases/dl01-certification-2026-08-14.md). O preflight continua
   // recusando credencial/provider de rede de IA e o delivery do link publico.
   AI_MODE: "read-only",
+  // ESTES DOIS NAO SAO MAIS UMA PAREDE — SAO UMA ESCOLHA.
+  // A trava de compilacao que os zerava em producao saiu em 16/08/2026 por
+  // decisao do dono, SEM certificacao INT-01
+  // (docs/releases/int01-owner-release-2026-08-16.md). Continuam "false" aqui
+  // porque producao NAO tem nenhuma credencial do iFood: ligar sem clientId,
+  // clientSecret e merchantId abriria uma tela que falha em toda chamada.
+  // No dia em que a credencial existir, estas duas linhas, o
+  // docs/releases/rel-00-beta-candidate.json e as variaveis do servico mudam
+  // JUNTOS — o ensaio compara o perfil declarado com o que producao serve, e
+  // mexer em so um dos lados deixa o gate vermelho contra a realidade.
   IFOOD_ENABLED: "false",
   INTEGRATION_WRITES_ENABLED: "false",
   IMPERSONATION_ENABLED: "false",

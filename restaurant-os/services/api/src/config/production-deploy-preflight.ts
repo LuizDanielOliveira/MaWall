@@ -67,9 +67,21 @@ export function checkProductionDeploy(
   // As paredes condicionais sao avaliadas sobre o env cru antes do schema.
   // Assim uma ativacao proibida nao fica escondida por uma segunda falha de
   // configuracao (por exemplo, provider sem chave ou webhook sem Kafka).
+  //
+  // ESCRITAS EM PROVIDER: A PAREDE DE BOOT SAIU, O RISCO NAO. Ate 16/08/2026
+  // existia aqui um `checkProviderIdempotency` que recusava o boot com
+  // `PROVIDER_IDEMPOTENCY_REQUIRED` quando `INTEGRATION_WRITES_ENABLED=true`.
+  // A escrita direta no provider CONTINUA sem journal/receipt duravel anterior
+  // ao fio: um timeout de rede depois do comando aceito pelo parceiro pode ser
+  // reexecutado sem que nada prove que a primeira tentativa nao valeu. O que
+  // mudou nao foi o defeito, foi quem decide — o dono foi avisado por escrito e
+  // escolheu destravar assim mesmo, e a decisao esta registrada em
+  // docs/releases/int01-owner-release-2026-08-16.md. As outras paredes de
+  // durabilidade NAO sairam junto: PagSeguro (`PAGSEGURO_IDEMPOTENCY_REQUIRED`)
+  // e o Pix do storefront (`PUBLIC_PIX_REFUND_DURABILITY_REQUIRED`) continuam
+  // recusando o boot logo abaixo.
   checkConditionalExternalProviders(environment, issues);
   checkPublicPixDurability(environment, issues);
-  checkProviderIdempotency(environment, issues);
   checkTenantGuardRollout(environment, profile, issues);
   for (const issue of releaseCapabilityIssues({
     ...environment,
@@ -322,12 +334,16 @@ function checkConditionalExternalProviders(
       'AI_ANTHROPIC_ROLLBACK_ENABLED',
     );
   }
-  if (environment.IFOOD_WEBHOOK_ENABLED === 'true') {
-    addIssue(issues, 'INT_01_NOT_CERTIFIED', 'IFOOD_WEBHOOK_ENABLED');
-  }
-  if (environment.WEBHOOKS_ENABLED === 'true') {
-    addIssue(issues, 'INT_01_NOT_CERTIFIED', 'WEBHOOKS_ENABLED');
-  }
+  // As paredes `INT_01_NOT_CERTIFIED` de `IFOOD_WEBHOOK_ENABLED` e
+  // `WEBHOOKS_ENABLED` sairam em 16/08/2026 junto de IFOOD_ENABLED e
+  // INTEGRATION_WRITES_ENABLED, por decisao do dono e SEM certificacao INT-01
+  // (docs/releases/int01-owner-release-2026-08-16.md). Nao ha aceite provado
+  // atras delas — o que segura essas duas rotas agora e o que o proprio
+  // ambiente cobra: a porta do parceiro so responde com
+  // `IFOOD_ENABLED` + `INTEGRATION_WRITES_ENABLED` ligados, assinatura HMAC
+  // valida e URL publica registrada no Portal; o fan-out de saida exige
+  // `SECRETS_MASTER_KEY` e o relay Outbox/Kafka pelo schema. A parede de IA
+  // acima continua inteira: ela e de outro pacote (AI-01/AI-02).
 }
 
 /**
@@ -345,20 +361,6 @@ function checkPublicPixDurability(
       issues,
       'PUBLIC_PIX_REFUND_DURABILITY_REQUIRED',
       'PUBLIC_PIX_ONLINE',
-    );
-  }
-}
-
-/** Escritas diretas em providers tambem aguardam journal/receipt duravel. */
-function checkProviderIdempotency(
-  environment: Record<string, unknown>,
-  issues: ProductionDeployIssue[],
-) {
-  if (environment.INTEGRATION_WRITES_ENABLED === 'true') {
-    addIssue(
-      issues,
-      'PROVIDER_IDEMPOTENCY_REQUIRED',
-      'INTEGRATION_WRITES_ENABLED',
     );
   }
 }
