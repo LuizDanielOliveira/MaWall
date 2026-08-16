@@ -80,9 +80,14 @@ const enUS: TranslationResource = {
       label: "Routes & Delivery",
       desc: "Live map + AI route",
     },
+    /*
+     * "Operational AI / Insights and suggestions" named the TECHNOLOGY and
+     * promised a genre of content. Nobody comes here looking for insight: they
+     * come looking for what to do in the shift that is running right now.
+     */
     ai: {
-      label: "Operational AI",
-      desc: "Insights and suggestions",
+      label: "Shift command",
+      desc: "What needs you right now",
     },
     settings: {
       label: "Settings",
@@ -98,6 +103,31 @@ const enUS: TranslationResource = {
     realtimeActive: "Real time on",
     realtimeConnecting: "Connecting…",
     realtimeOffline: "Real time off",
+  },
+
+  /*
+   * AI ACTION VOCABULARY — the only part of `shift` that lives in the core.
+   *
+   * The rest of the namespace lives in `parts/en-US.brain.ts`, behind the AI
+   * route's lazy boundary. These five labels cannot: they also name the
+   * buttons on the FLOOR MAP action card, which is another route and does not
+   * load that part. Left there, the floor rendered the raw key.
+   *
+   * Each sentence describes the concrete action the server-side executor
+   * performs (`core-ai/actions/action.service.ts`) — never a generic "Apply",
+   * which says neither what changes nor where.
+   */
+  shift: {
+    action: {
+      requestBill: "Take the bill to the table",
+      markClean: "Free up the table",
+      prioritize: "Move the order up in the kitchen",
+      pauseItem: "Pause the item on the menu",
+      purchaseDraft: "Draft a purchase order",
+      acknowledge: "Confirm I'll act on it",
+      openContext: "See it in context",
+      generic: "Apply the proposed action",
+    },
   },
   common: {
     moneyInput: {
@@ -1540,10 +1570,17 @@ const enUS: TranslationResource = {
       calm: "Dining room at a normal pace.",
       recentAria: "Recent movements",
     },
+    /*
+     * "Brain actions" named the TECHNOLOGY in the middle of the floor map.
+     * Whoever is on the floor wants to know what to do, not who suggested it.
+     */
     brain: {
-      kicker: "Brain actions",
+      kicker: "What to do now",
       hint: "1 click · audited",
       openTable: "Open the table",
+      // Floor: only shows if the server sends an action outside the closed
+      // catalogue. The normal label comes from `shift.action.*`, same as the
+      // shift command screen.
       apply: "Apply",
       dismissTitle: "Dismiss (the AI learns)",
       applyError: "Could not apply — the floor changed.",

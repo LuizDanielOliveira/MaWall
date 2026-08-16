@@ -89,10 +89,24 @@ export function BrainChat({
   token,
   onBack,
   onOpenTable,
+  initialQuestion,
+  askNonce = 0,
 }: {
   token: string | null;
   onBack: () => void;
   onOpenTable?: (tableId: string) => void;
+  /**
+   * Pergunta digitada na barra do Comando do turno. A barra e o chat sao a
+   * MESMA conversa: quem escreveu "onde esta o gargalo?" na tela nao deveria
+   * ter de escrever de novo aqui dentro.
+   */
+  initialQuestion?: string | null;
+  /**
+   * Muda a cada pergunta enviada pela barra. E um contador, e nao o texto, que
+   * dispara o envio — senao perguntar duas vezes a MESMA coisa (comum quando a
+   * operacao mudou no meio) nao mandaria nada na segunda vez.
+   */
+  askNonce?: number;
 }) {
   const { t } = useTranslation();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -279,6 +293,22 @@ export function BrainChat({
       },
     );
   }
+
+  /*
+   * A pergunta vinda da barra dispara quando o CONTADOR muda. O `sendRef`
+   * existe porque `send` e recriado a cada render: usa-lo como dependencia
+   * reenviaria a pergunta a cada tecla digitada no campo.
+   */
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  const firedNonceRef = useRef(-1);
+  useEffect(() => {
+    if (firedNonceRef.current === askNonce) return;
+    const question = initialQuestion?.trim();
+    if (!question || !token) return;
+    firedNonceRef.current = askNonce;
+    sendRef.current(question);
+  }, [askNonce, initialQuestion, token]);
 
   async function stop() {
     if (!activeRequestId || !token) return;

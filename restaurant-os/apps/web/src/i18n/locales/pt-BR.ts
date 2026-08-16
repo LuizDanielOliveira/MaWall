@@ -78,9 +78,14 @@ const ptBR = {
       label: "Rotas & Entregas",
       desc: "Mapa vivo + rota da IA",
     },
+    /*
+     * "IA operacional / Insights e sugestões" nomeava a TECNOLOGIA e prometia
+     * um gênero de conteúdo. Quem entra aqui não está procurando insight: está
+     * procurando o que fazer no turno que está correndo agora.
+     */
     ai: {
-      label: "IA operacional",
-      desc: "Insights e sugestões",
+      label: "Comando do turno",
+      desc: "O que precisa de você agora",
     },
     settings: {
       label: "Configurações",
@@ -97,6 +102,32 @@ const ptBR = {
     realtimeConnecting: "Conectando…",
     realtimeOffline: "Sem tempo real",
   },
+
+  /*
+   * VOCABULÁRIO DAS AÇÕES DA IA — a única parte de `shift` que vive no núcleo.
+   *
+   * O resto do namespace mora em `parts/pt-BR.brain.ts`, atrás da fronteira
+   * lazy da rota de IA. Estes cinco rótulos não podem: eles também nomeiam os
+   * botões do cartão de ações do MAPA DO SALÃO, que é outra rota e não carrega
+   * aquela parte. Deixados lá, o salão renderizava a chave crua.
+   *
+   * Cada frase descreve a ação concreta que o executor do servidor cumpre
+   * (`core-ai/actions/action.service.ts`) — nunca um "Aplicar" genérico, que
+   * não diz o que muda nem onde.
+   */
+  shift: {
+    action: {
+      requestBill: "Levar a conta à mesa",
+      markClean: "Liberar a mesa",
+      prioritize: "Priorizar o pedido na cozinha",
+      pauseItem: "Pausar o item no cardápio",
+      purchaseDraft: "Preparar pedido de compra",
+      acknowledge: "Confirmar que vou agir",
+      openContext: "Ver no contexto",
+      generic: "Aplicar a ação proposta",
+    },
+  },
+
   common: {
     moneyInput: {
       empty: "Informe um valor monetário.",
@@ -1560,10 +1591,16 @@ const ptBR = {
       calm: "Salão em ritmo normal.",
       recentAria: "Movimentos recentes",
     },
+    /*
+     * "Ações do cérebro" nomeava a TECNOLOGIA no meio do mapa do salão. Quem
+     * está no salão quer saber o que fazer, não quem sugeriu.
+     */
     brain: {
-      kicker: "Ações do cérebro",
+      kicker: "O que fazer agora",
       hint: "1 clique · auditado",
       openTable: "Abrir a mesa",
+      // Piso: só aparece se o servidor mandar uma ação fora do catálogo fechado.
+      // O rótulo normal vem de `shift.action.*`, o mesmo do Comando do turno.
       apply: "Aplicar",
       dismissTitle: "Descartar (a IA aprende)",
       applyError: "Não foi possível aplicar — o salão mudou.",

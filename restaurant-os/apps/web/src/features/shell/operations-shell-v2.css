@@ -695,7 +695,22 @@
   background: var(--ros-accent);
   box-shadow: 0 18px 40px -16px
     color-mix(in srgb, var(--ros-accent) 50%, transparent);
-  color: #fff;
+  /*
+   * A TINTA VEM MEDIDA, e nao fixa em branco.
+   *
+   * Ate 16/08/2026 esta regra dizia `color: #fff`. Como ela e mais especifica
+   * que a base em `styles.css` (que ja usava `--on-accent`), o branco vencia —
+   * e o botao ficava branco sobre QUALQUER accent que a filial escolhesse,
+   * inclusive os claros. O mesmo defeito que a revisao mediu em 2,44:1 no
+   * botao principal da tela de IA, so que este aparece em TODAS as telas.
+   *
+   * O token aqui e o CANONICO (`--ros-on-brand`), e nao o alias legado
+   * `--on-accent` que a folha global usa: este arquivo esta na catraca de
+   * adocao de tokens, e o alias contaria como referencia legada nova. Os dois
+   * apontam para o mesmo valor — quem o escolhe e o `accent-runtime`, medindo
+   * 4,5:1 contra o accent real da filial.
+   */
+  color: var(--ros-on-brand);
 }
 
 /* ============================ COLLAPSED RAIL ============================ */

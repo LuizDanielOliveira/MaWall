@@ -1816,9 +1816,11 @@ export function OperationalDashboard() {
         }
         onAskSinapse={
           visibleSections.includes("ai")
-            ? () => {
+            ? (openChat) => {
                 setActiveSection("ai");
-                setSinapseChatNonce((n) => n + 1);
+                // Sem `openChat`, o launcher trouxe um AVISO: a pessoa precisa
+                // do painel (onde ele esta na fila), nao de um campo de texto.
+                if (openChat) setSinapseChatNonce((n) => n + 1);
               }
             : undefined
         }

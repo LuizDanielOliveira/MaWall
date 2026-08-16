@@ -16184,11 +16184,6 @@ textarea:focus-visible {
   opacity: 1;
   margin-left: 9px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .sinapse-fab > span {
-    transition: opacity 0.2s ease;
-  }
-}
 .sinapse-fab::before {
   content: "";
   position: absolute;
@@ -16196,17 +16191,48 @@ textarea:focus-visible {
   border-radius: inherit;
   background: inherit;
   filter: blur(10px);
-  opacity: 0.45;
+  opacity: 0.4;
   z-index: -1;
-  animation: sinapse-fab-halo 2.6s ease-in-out infinite;
 }
 .sinapse-fab:hover { transform: translateY(-2px); filter: brightness(1.06); }
 @keyframes sinapse-fab-in { from { opacity: 0; transform: translateY(16px) scale(0.9); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@keyframes sinapse-fab-halo { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.6; } }
 
-/* A Sinapse te chamando (Fase 9 · Salto 3): FAB pulsa + contador de nudges. */
-.sinapse-fab.has-nudge { background: linear-gradient(140deg, var(--warning, #f59e0b), var(--accent-strong)); animation: sinapse-fab-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both, sinapse-fab-call 1.9s ease-in-out infinite; }
-@keyframes sinapse-fab-call { 0%, 100% { box-shadow: var(--glow-accent), var(--shadow-lg); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--warning, #f59e0b) 28%, transparent), var(--shadow-lg); } }
+/*
+ * A SINAPSE CHAMANDO: ANEL, NAO PISCA-PISCA.
+ *
+ * Ate 16/08/2026 este estado repintava o botao inteiro com um gradiente
+ * ambar → accent e ligava DUAS animacoes infinitas (halo + chamada) no canto
+ * de todas as telas. Dois problemas de uma vez:
+ *
+ *  1. CONTRASTE. Ambar `#f59e0b` com texto branco mede 2,15:1. O estado que
+ *     mais precisa ser lido era o menos legivel do sistema.
+ *  2. RUIDO. Um restaurante em servico ja e caotico; algo pulsando para sempre
+ *     no canto do olho, em toda tela, e a definicao de ruido — e o
+ *     `prefers-reduced-motion` daqui so desligava a transicao do rotulo,
+ *     deixando as duas animacoes infinitas rodando para quem pediu menos
+ *     movimento.
+ *
+ * O fundo agora e sempre o accent, cuja tinta e MEDIDA. A chamada aparece no
+ * anel estatico e no contador — que sao lidos de relance sem se mexer.
+ */
+.sinapse-fab.has-nudge {
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--ros-danger) 34%, transparent),
+    var(--shadow-lg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sinapse-fab > span {
+    transition: opacity 0.2s ease;
+  }
+  .sinapse-fab {
+    animation: none;
+  }
+  .sinapse-fab:hover {
+    transform: none;
+  }
+}
+
 .sinapse-fab-badge {
   position: absolute;
   top: -6px;
@@ -16218,13 +16244,27 @@ textarea:focus-visible {
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  background: #ef4444;
-  color: #fff;
+  /* `#ef4444` com branco media 3,76:1 e reprovava. O token claro mede 5,01:1. */
+  background: var(--ros-danger);
+  color: #ffffff;
   font-size: 11px;
   font-weight: 800;
   font-style: normal;
   line-height: 1;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/*
+ * No tema escuro o vermelho e CLAREADO de proposito (`#f36a67`, para nao
+ * queimar sobre o charcoal) e a conta inverte: branco cai para 2,97:1 e a
+ * tinta escura sobe para 6,35:1. Escopado em `@media screen` pelo mesmo motivo
+ * dos outros tres lugares que declaram tema escuro — no papel a folha e branca
+ * e a variante clara sairia ilegivel (ver `print-theme-contract`).
+ */
+@media screen {
+  [data-theme="dark"] .sinapse-fab-badge {
+    color: #17100e;
+  }
 }
 @media (max-width: 720px) { .sinapse-fab span { display: none; } .sinapse-fab { padding: 14px; right: 16px; bottom: 84px; } }
 

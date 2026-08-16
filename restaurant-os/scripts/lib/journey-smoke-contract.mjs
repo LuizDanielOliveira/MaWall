@@ -181,6 +181,10 @@ export const I18N_NAMESPACES = [
   "sell",
   "settings",
   "shell",
+  // Comando do turno. Só `shift.action.*` mora no núcleo — é o vocabulário das
+  // ações da IA, usado também pelo cartão do mapa do salão; o resto do
+  // namespace vive na parte lazy `parts/*.brain.ts`, com a rota de IA.
+  "shift",
   "supportSession",
   "tableOp",
   "tableOps",

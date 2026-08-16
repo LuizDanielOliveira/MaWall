@@ -78,10 +78,12 @@ export function rgba(color: Rgb, alpha: number): string {
   return `rgba(${Math.round(color.r)}, ${Math.round(color.g)}, ${Math.round(color.b)}, ${alpha})`;
 }
 
-function onBrand(color: Rgb): string {
-  // Ink escuro sobre accents claros, branco sobre accents escuros (contraste AA).
-  return luminance(color) > 0.4 ? "#1c0d07" : "#ffffff";
-}
+/*
+ * `onBrand` — o limiar de luminancia 0,4 — foi REMOVIDO em 16/08/2026. Ele
+ * decidia a tinta por um palpite em vez de medir, e reprovava toda uma faixa de
+ * accent (ver `onBrandAccessible` logo abaixo). Nao ficou uma versao "legada"
+ * por perto: funcao errada que continua ao alcance da mao volta a ser chamada.
+ */
 
 /** Razao de contraste WCAG 2.x entre duas cores opacas. */
 export function contrastRatio(a: Rgb, b: Rgb): number {
@@ -106,12 +108,18 @@ const ON_BRAND_CANDIDATES = ["#1c0d07", "#ffffff", "#000000"] as const;
 /**
  * Texto legivel sobre o accent: o primeiro candidato que MEDE 4,5:1 ou mais.
  *
- * Existe ao lado de `onBrand` (o limiar de luminancia 0,4 usado pelo admin) em
- * vez de substitui-lo, porque trocar aquele limiar repinta o texto de todo
- * accent medio ja configurado no sistema de gestao: uma mudanca de aparencia
- * que nao e desta frente. O limiar simples ERRA: um accent tangerina
- * (`#e0662f`, luminancia 0,26) fica abaixo de 0,4 e recebe texto BRANCO, que
- * mede 3,44:1 e reprova. Quem escolhe amarelo recebe pior ainda.
+ * PASSOU A SER O UNICO CAMINHO em 16/08/2026. Ela ja existia, medida e testada,
+ * ao lado de `onBrand` — o limiar de luminancia 0,4 — e nao era usada, porque
+ * trocar o limiar repinta o texto de todo accent medio ja configurado e aquilo
+ * "nao era daquela frente". Passou a ser: o redesenho do Comando do turno
+ * comecou por uma medicao de 2,44:1 no proprio botao principal da tela.
+ *
+ * O limiar simples ERRA por construcao. Um accent tangerina (`#e0662f`,
+ * luminancia 0,26) fica abaixo de 0,4, recebe texto BRANCO, mede 3,44:1 e
+ * reprova; o coral do modo escuro (`#ff6b4a`, luminancia 0,32) cai no mesmo
+ * buraco e mede 2,8:1. Quem escolhe amarelo recebe pior ainda. A cor de fundo
+ * escolhida pela filial continua exatamente a mesma — o que muda e a tinta por
+ * cima dela, e so onde ela estava ilegivel.
  */
 export function onBrandAccessible(color: Rgb): string {
   for (const candidate of ON_BRAND_CANDIDATES) {
@@ -131,7 +139,7 @@ function accentBlock(base: Rgb): string {
     `--ros-brand-action: ${toHex(base)}`,
     `--ros-brand-strong: ${toHex(strong)}`,
     `--ros-brand-soft: ${toHex(soft)}`,
-    `--ros-on-brand: ${onBrand(base)}`,
+    `--ros-on-brand: ${onBrandAccessible(base)}`,
     `--ros-focus-color: ${toHex(base)}`,
     `--ros-highlight: ${rgba(base, 0.14)}`,
     `--ros-shadow-brand: ${rgba(base, 0.3)}`,
@@ -146,8 +154,8 @@ function accentBlock(base: Rgb): string {
     `--accent: ${toHex(base)}`,
     `--accent-strong: ${toHex(strong)}`,
     `--accent-soft: ${toHex(soft)}`,
-    `--on-accent: ${onBrand(base)}`,
-    `--accent-contrast: ${onBrand(base)}`,
+    `--on-accent: ${onBrandAccessible(base)}`,
+    `--accent-contrast: ${onBrandAccessible(base)}`,
     `--warm: ${toHex(base)}`,
     `--warm-soft: ${toHex(soft)}`,
   ].join("; ");
@@ -161,7 +169,7 @@ function accentBlockDark(base: Rgb): string {
     `--ros-brand-action: ${toHex(dark)}`,
     `--ros-brand-strong: ${toHex(strong)}`,
     `--ros-brand-soft: ${rgba(dark, 0.14)}`,
-    `--ros-on-brand: ${onBrand(dark)}`,
+    `--ros-on-brand: ${onBrandAccessible(dark)}`,
     `--ros-focus-color: ${toHex(dark)}`,
     `--ros-highlight: ${rgba(dark, 0.16)}`,
     `--ros-shadow-brand: ${rgba(dark, 0.22)}`,
@@ -175,8 +183,8 @@ function accentBlockDark(base: Rgb): string {
     `--accent: ${toHex(dark)}`,
     `--accent-strong: ${toHex(strong)}`,
     `--accent-soft: ${rgba(dark, 0.14)}`,
-    `--on-accent: ${onBrand(dark)}`,
-    `--accent-contrast: ${onBrand(dark)}`,
+    `--on-accent: ${onBrandAccessible(dark)}`,
+    `--accent-contrast: ${onBrandAccessible(dark)}`,
     `--warm: ${toHex(dark)}`,
     `--warm-soft: ${rgba(dark, 0.14)}`,
   ].join("; ");
@@ -251,7 +259,7 @@ export function derivePreview(hex: string): {
     brand: toHex(base),
     strong: toHex(mix(base, BLACK, 0.16)),
     soft: toHex(mix(base, WHITE, 0.86)),
-    onBrand: onBrand(base),
+    onBrand: onBrandAccessible(base),
     brandDark: toHex(dark),
   };
 }

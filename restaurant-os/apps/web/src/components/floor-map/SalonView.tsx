@@ -96,6 +96,17 @@ import { salonActivityColor, useSalonActivity } from "./salon-activity";
 import { buildSalonDemoTables, SALON_DEMO_TICK_MS } from "./salon-demo";
 import { normalizeFloorObjectType } from "./floor-object-types";
 import { FloorModal } from "./FloorModal";
+/*
+ * O catalogo fechado de acoes da IA e UM so, e mora com o modelo do Comando do
+ * turno. O mapa do salao mantinha uma copia literal do par acao→permissao; duas
+ * copias do mesmo mapa divergem em silencio, e a divergencia so aparece quando
+ * o botao aceita um clique que o servidor recusa. Import de TIPO e funcao pura:
+ * nao traz consulta, hook nem estado para dentro do chunk do salao.
+ */
+import {
+  actionLabelKey,
+  actionPermission,
+} from "../brain/shift-command-model";
 import {
   SalonLiveScene,
   type SalonSceneGeometry,
@@ -1093,13 +1104,6 @@ export function SalonView({
     ? (recommendationsQuery.data ?? [])
     : [];
 
-  const actionPermission: Record<string, string> = {
-    "table.request_bill": "bill.request_payment",
-    "table.mark_clean": "table.manage",
-    "kitchen.prioritize_ticket": "kitchen.item.start",
-    "menu.pause_item": "product.manage",
-    "inventory.create_purchase_draft": "inventory.manage",
-  };
 
   const applyMutation = useMutation({
     mutationFn: (id: string) => {
@@ -3893,9 +3897,18 @@ export function SalonView({
                   <div className="salon-card-rows">
                     {actionRecommendations.slice(0, 3).map((recommendation) => {
                       const allowed = can(
-                        actionPermission[recommendation.actionKey] ??
-                          "report.view",
+                        actionPermission(recommendation.actionKey),
                       );
+                      /*
+                       * O BOTAO DIZ O QUE FAZ, tambem aqui.
+                       *
+                       * "Aplicar" nao conta o que vai mudar, em que mesa, nem
+                       * se da para voltar — o mesmo defeito que saiu da tela de
+                       * IA em 16/08/2026. O rotulo vem do MESMO catalogo que a
+                       * outra tela usa, para as duas nunca prometerem coisas
+                       * diferentes sobre a mesma acao.
+                       */
+                      const labelKey = actionLabelKey(recommendation.actionKey);
                       return (
                         <div
                           key={recommendation.id}
@@ -3927,7 +3940,9 @@ export function SalonView({
                                   applyMutation.mutate(recommendation.id)
                                 }
                               >
-                                {t("floor.brain.apply")}
+                                {labelKey
+                                  ? t(labelKey)
+                                  : t("floor.brain.apply")}
                               </button>
                             )}
                             <button

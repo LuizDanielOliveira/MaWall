@@ -89,7 +89,10 @@ const testedPages = [
   { path: "/login", readySelector: "main h1", minimumInteractiveControls: 2 },
   { path: "/app/overview", readySelector: "#ros-overview-title" },
   { path: "/app/floor", readySelector: ".salon-page.ros-floor-v2" },
-  { path: "/app/ai", readySelector: ".syn-center" },
+  // `.syn-center` era o painel "IA operacional", substituido pelo Comando do
+  // turno em 16/08/2026. Seletor antigo aqui nao reprovava: fazia o gate abortar
+  // por timeout ANTES de auditar, que e a forma silenciosa de perder cobertura.
+  { path: "/app/ai", readySelector: ".cmd" },
   { path: "/app/tables", readySelector: ".table-directory-page" },
   // Seletores alinhados ao KDS dual-mode (kds/KdsSection.tsx) e a torre de
   // controle (components/alerts/AlertsCenter.tsx). Os anteriores
@@ -4963,115 +4966,189 @@ async function browserInteractionAudit(pathname) {
     }
   }
 
+  /*
+   * COMANDO DO TURNO.
+   *
+   * A auditoria anterior contava seis abas e trocava de painel. As abas sairam
+   * com o painel "IA operacional" em 16/08/2026, e contar aba nunca foi o que
+   * importava: media a existencia de um menu, nao a utilidade da tela.
+   *
+   * O que se mede aqui e o DIAGNOSTICO que motivou a troca, no navegador, onde
+   * ele so pode ser respondido com pixel:
+   *
+   *   - a decisao aparece sem rolagem (era o defeito principal);
+   *   - a conversa convive com o painel em vez de engoli-lo;
+   *   - gaveta abre e Esc devolve o foco (leitura saiu do modal);
+   *   - nenhum alvo de acao abaixo de 44px.
+   *
+   * O contraste do botao coral — a medicao de 2,44:1 que abriu o redesenho —
+   * NAO e re-checado aqui: a varredura generica de texto deste mesmo arquivo ja
+   * passa por todo elemento visivel da rota, inclusive esse botao. Repetir aqui
+   * criaria uma segunda regua para divergir da primeira.
+   */
   if (pathname === "/app/ai") {
-    const center = document.querySelector(".syn-center");
-    const tabs = [...document.querySelectorAll('.syn-tabs [role="tab"]')];
-    const tabNames = tabs.map((tab) =>
-      tab.textContent?.replace(/\s+/g, " ").trim(),
-    );
-    const forecastTab = document.querySelector("#syn-tab-forecast");
-    if (forecastTab instanceof HTMLElement) {
-      forecastTab.click();
-      await waitFor(
-        () => document.querySelector("#syn-panel-forecast") || null,
-      );
-    }
-    const forecastPanelVisible = isVisible(
-      document.querySelector("#syn-panel-forecast"),
-    );
-    result.checks.push({
-      name: "sinapse-command-center",
-      centerVisible: isVisible(center),
-      tabs: tabNames,
-      tabCount: tabs.length,
-      forecastPanelVisible,
-    });
-    if (!isVisible(center)) {
-      failures.push("Sinapse command center is not visible");
-    }
-    if (tabs.length !== 6) {
-      failures.push(`Sinapse exposes ${tabs.length} tabs instead of 6`);
-    }
-    if (!forecastPanelVisible) {
-      failures.push("Sinapse forecast tab does not switch its panel");
-    }
-
-    const nowTab = document.querySelector("#syn-tab-now");
-    if (nowTab instanceof HTMLElement) {
-      nowTab.click();
-      await waitFor(() => document.querySelector("#syn-panel-now") || null);
-    }
+    const page = document.querySelector(".cmd");
+    const sections = [
+      "cmd-top",
+      "cmd-ask",
+      "cmd-headline",
+      "cmd-live",
+      "cmd-focus",
+      "cmd-queue",
+    ].map((name) => document.querySelector("." + name));
+    const missing = sections
+      .map((node, index) =>
+        node
+          ? null
+          : ["cmd-top", "cmd-ask", "cmd-headline", "cmd-live", "cmd-focus", "cmd-queue"][
+              index
+            ],
+      )
+      .filter(Boolean);
 
     /*
-     * A GAVETA DE CONVERSA substituiu o universo aqui.
+     * A REGUA DA DOBRA.
      *
-     * O universo operacional foi removido do produto em 10/08/2026 — era vista,
-     * nao decisao. Com ele saiu tudo o que esta auditoria media: modos, grafo
-     * sem canvas, demonstracao explicita, fechar. Manter aquelas assercoes
-     * apontando para uma tela que nao existe mais produziria seis reprovacoes
-     * por tabela vazia, exatamente o falso vermelho que este arquivo ja pagou
-     * uma vez, quando ficou ancorada em nomes de uma encarnacao do grafo que
-     * nunca chegou a ser renderizada.
-     *
-     * O que substitui e o comportamento que o universo NAO tinha: a conversa
-     * abre AO LADO do painel, e o painel continua na tela. E isso que precisa
-     * ser verdade no navegador, porque e o motivo da mudanca.
+     * "Prioridade agora" tem de COMECAR dentro da primeira tela. Mede-se o topo
+     * do bloco, e nao se ele cabe inteiro: um cartao alto com muita evidencia
+     * pode continuar depois da dobra desde que a pessoa veja que ele existe e
+     * o que ele pede. O que nao pode e ela precisar rolar para descobrir que ha
+     * uma decisao esperando — que era exatamente o comportamento anterior.
      */
-    const chatTrigger = document.querySelector("[data-sinapse-toggle-chat]");
-    if (chatTrigger instanceof HTMLElement) {
-      chatTrigger.click();
+    const focusTop = sections[4]
+      ? Math.round(sections[4].getBoundingClientRect().top)
+      : -1;
+    const foldHeight = window.innerHeight;
+    const decisionAboveFold = focusTop >= 0 && focusTop < foldHeight;
+
+    result.checks.push({
+      name: "shift-command-layout",
+      pageVisible: isVisible(page),
+      missingSections: missing,
+      focusTop,
+      foldHeight,
+      decisionAboveFold,
+    });
+    if (!isVisible(page)) {
+      failures.push("shift command page is not visible");
     }
-    const chatDock = await waitFor(() => {
-      const candidate = document.querySelector(".syn-chat-dock");
+    if (missing.length > 0) {
+      failures.push("shift command is missing sections: " + missing.join(", "));
+    }
+    // Abaixo de 720px de altura nada cabe; a regua vale onde ela faz sentido.
+    if (foldHeight >= 720 && !decisionAboveFold) {
+      failures.push(
+        "shift command pushes the decision below the fold (top " +
+          focusTop +
+          "px, viewport " +
+          foldHeight +
+          "px)",
+      );
+    }
+
+    /* ---- alvos de acao ---- */
+    const smallTargets = [
+      ...document.querySelectorAll(".cmd .ds-btn, .cmd-menu > summary"),
+    ]
+      .filter((node) => isVisible(node))
+      .filter((node) => node.getBoundingClientRect().height < 44)
+      .map((node) => selector(node))
+      .slice(0, 5);
+    result.checks.push({
+      name: "shift-command-targets",
+      smallTargets,
+    });
+    if (smallTargets.length > 0) {
+      failures.push(
+        "shift command action below 44px: " + smallTargets.join(", "),
+      );
+    }
+
+    /* ---- a conversa convive com o painel ---- */
+    const askButton = [
+      ...document.querySelectorAll(".cmd-ask button[type='submit']"),
+    ][0];
+    if (askButton instanceof HTMLElement) {
+      askButton.click();
+    }
+    const chatPane = await waitFor(() => {
+      const candidate = document.querySelector(".cmd-chat-pane");
       return isVisible(candidate) ? candidate : null;
     }, 5_000);
-    // O painel PRECISA continuar visivel com a gaveta aberta — e o contrato
-    // inteiro da mudanca. Se ele sumir, voltamos a tela que engole a anterior.
-    const dashboardStillVisible = isVisible(
-      document.querySelector(".syn-center"),
-    );
-    // HTTP-01 fez o BrainChat virar chunk lazy montado SO com a gaveta aberta:
-    // o compositor chega um instante depois da gaveta. Esperar nao afrouxa —
-    // a regua continua "compositor alcancavel", com o mesmo teto da gaveta.
+    // Em telas largas o painel PRECISA continuar visivel ao lado. Abaixo de
+    // 980px a folha manda a conversa ocupar tudo de proposito — duas colunas
+    // ali produzem duas colunas ruins —, entao a regua muda com a largura.
+    const wideEnoughForBoth = window.innerWidth > 980;
+    const panelStillVisible = isVisible(document.querySelector(".cmd"));
+    // O chat e chunk lazy montado so com a conversa aberta: o compositor chega
+    // um instante depois do painel. Esperar nao afrouxa a regua.
     const composerVisible = Boolean(
       await waitFor(() => {
-        const candidate = document.querySelector(
-          ".syn-chat-dock .bchat-composer",
-        );
+        const candidate = document.querySelector(".cmd-chat-pane .bchat-composer");
         return isVisible(candidate) ? candidate : null;
       }, 5_000),
     );
     result.checks.push({
-      name: "sinapse-chat-dock",
-      opened: Boolean(chatDock),
-      dashboardStillVisible,
+      name: "shift-command-workspace",
+      opened: Boolean(chatPane),
+      wideEnoughForBoth,
+      panelStillVisible,
       composerVisible,
-      triggerExpanded: chatTrigger?.getAttribute("aria-expanded") ?? null,
     });
-    if (!chatDock) {
-      failures.push("Sinapse chat dock does not open");
+    if (!chatPane) {
+      failures.push("shift command does not open the Sinapse workspace");
     }
-    if (!dashboardStillVisible) {
+    if (wideEnoughForBoth && !panelStillVisible) {
       failures.push(
-        "Sinapse chat dock replaces the command center instead of sitting beside it",
+        "the Sinapse workspace replaces the shift command instead of sitting beside it",
       );
     }
     if (!composerVisible) {
-      failures.push("Sinapse chat dock opens without a reachable composer");
-    }
-    if (chatTrigger?.getAttribute("aria-expanded") !== "true") {
-      failures.push("Sinapse chat trigger does not report its expanded state");
+      failures.push("the Sinapse workspace opens without a reachable composer");
     }
 
-    if (chatTrigger instanceof HTMLElement) {
-      chatTrigger.click();
+    const backButton = document.querySelector(".cmd-chat-pane .bchat-back");
+    if (backButton instanceof HTMLElement) {
+      backButton.click();
+      await waitFor(() => !document.querySelector(".cmd-chat-pane") || null, 4_000);
     }
-    const chatClosed = await waitFor(
-      () => !document.querySelector(".syn-chat-dock") || null,
-      4_000,
+
+    /* ---- ler acontece em gaveta, e Esc fecha ---- */
+    const panelsMenu = document.querySelector(".cmd-menu");
+    if (panelsMenu instanceof HTMLDetailsElement) {
+      panelsMenu.open = true;
+    }
+    const autonomyEntry = [
+      ...document.querySelectorAll(".cmd-menu-list button"),
+    ].find((node) => /autonom|sinapse pode|may do/i.test(node.textContent ?? ""));
+    if (autonomyEntry instanceof HTMLElement) {
+      autonomyEntry.click();
+    }
+    const drawer = await waitFor(() => {
+      const candidate = document.querySelector(".cmd-drawer");
+      return isVisible(candidate) ? candidate : null;
+    }, 5_000);
+    const drawerIsDialog = drawer?.getAttribute("role") === "dialog";
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     );
-    if (!chatClosed) {
-      failures.push("Sinapse chat dock does not collapse back");
+    const drawerClosed = Boolean(
+      await waitFor(() => (!document.querySelector(".cmd-drawer") ? true : null), 4_000),
+    );
+    result.checks.push({
+      name: "shift-command-drawer",
+      opened: Boolean(drawer),
+      drawerIsDialog,
+      drawerClosed,
+    });
+    if (!drawer) {
+      failures.push("shift command does not open a drawer from the panels menu");
+    }
+    if (drawer && !drawerIsDialog) {
+      failures.push("the shift command drawer is not exposed as a dialog");
+    }
+    if (drawer && !drawerClosed) {
+      failures.push("Escape does not close the shift command drawer");
     }
   }
 
@@ -5916,12 +5993,12 @@ async function browserInteractionAudit(pathname) {
     await auditRouteTransition({
       href: "/app/ai",
       originSelector: ".salon-page",
-      readySelector: ".syn-center",
+      readySelector: ".cmd",
       label: "dark-route-transition-floor-to-ai",
     });
     await auditRouteTransition({
       href: "/app/floor",
-      originSelector: ".syn-center",
+      originSelector: ".cmd",
       readySelector: ".salon-page",
       label: "dark-route-transition-ai-to-floor",
     });

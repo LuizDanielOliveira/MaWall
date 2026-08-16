@@ -122,7 +122,8 @@ type AppShellProps = {
   onOpenAlerts?: (alertId?: string) => void;
   canViewAlerts?: boolean;
   /** Launcher global da Sinapse — presente em toda tela. Rotulos via i18n. */
-  onAskSinapse?: () => void;
+  /** `openChat` = abrir a conversa; falso leva ao painel, onde o aviso mora. */
+  onAskSinapse?: (openChat: boolean) => void;
   helpEnabled?: boolean;
   helpOpen?: boolean;
   onOpenHelp?: () => void;
@@ -610,7 +611,17 @@ export function AppShell({
     staleTime: 30_000,
     retry: false,
   });
-  const nudges = initiativeQuery.data?.nudges ?? [];
+  /*
+   * O CONTADOR TEM DE BATER COM A TELA.
+   *
+   * O launcher contava TODOS os nudges, inclusive os `INFO`; o Comando do
+   * turno mostra so os que pedem atencao (`severity !== "INFO"`). O resultado
+   * era um "3" vermelho no canto e uma fila de decisoes vazia do outro lado do
+   * clique — o jeito mais rapido de ensinar alguem a ignorar o botao.
+   */
+  const nudges = (initiativeQuery.data?.nudges ?? []).filter(
+    (nudge) => nudge.severity !== "INFO",
+  );
   const topNudge = nudges[0] ?? null;
 
   // ----- Efeitos ------------------------------------------------------------
@@ -1968,9 +1979,19 @@ export function AppShell({
           className={`sinapse-fab${nudges.length > 0 ? " has-nudge" : ""}`}
           inert={backgroundBlocked ? true : undefined}
           aria-hidden={backgroundBlocked ? true : undefined}
+          /*
+           * O BOTAO LEVA AO LUGAR QUE ELE NOMEIA.
+           *
+           * Quando ha um aviso, o rotulo do botao E o titulo do aviso — e ate
+           * hoje clicar nele abria uma CONVERSA VAZIA, nao o aviso. A pessoa
+           * lia "Risco de ruptura de estoque", clicava, e caia num campo de
+           * texto piscando. Agora o aviso leva ao Comando do turno, onde ele
+           * esta na fila de decisoes; a conversa so abre quando o botao esta
+           * no estado neutro, que e quando ele de fato convida a perguntar.
+           */
           onClick={() => {
             cancelPendingPaletteLoad();
-            onAskSinapse();
+            onAskSinapse(!topNudge);
           }}
           title={
             topNudge

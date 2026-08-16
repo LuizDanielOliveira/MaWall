@@ -155,12 +155,16 @@ for (const caminho of IMPRIMEM) {
  * literal numa tela nova precisa saber que está criando dívida de impressão,
  * mesmo que a tela ainda não seja impressa.
  */
-const TETO_DE_VAZAMENTO = 41;
+const TETO_DE_VAZAMENTO = 40;
 
 test("a dívida de impressão do resto do sistema não cresce", () => {
   const arquivos = [
     "components/boot/restaurant-boot-screen.css",
-    "components/brain/sinapse-command-center.css",
+    // O painel "IA operacional" virou Comando do turno em 16/08/2026 e a folha
+    // nova nao declara `[data-theme="dark"]` nenhuma vez: ela se apoia nos
+    // tokens, que ja escapam da impressao sozinhos. A divida caiu de 41 para
+    // 40 nesse commit, e o teto desceu junto — senao a catraca vira enfeite.
+    "components/brain/shift-command.css",
     "components/layout/small-screen-gate.css",
     "design-system/v2/theme-transition.css",
     "features/floor/editor-shell.css",

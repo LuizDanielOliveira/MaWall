@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, type AiVerdict } from "../../lib/api";
 import "./brain-legacy.css";
-import { BrainDashboard, type SinapseTab } from "./BrainDashboard";
+import { ShiftCommand } from "./ShiftCommand";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 
 const BrainChat = retryableLazyComponent(() =>
@@ -11,16 +11,23 @@ const BrainChat = retryableLazyComponent(() =>
 );
 
 /*
- * O "universo" (grafo vivo em DOM/SVG) FOI REMOVIDO em 10/08/2026, a pedido do
- * dono: era uma vista bonita que nao levava a decisao nenhuma. Saiu o botao, o
- * carregamento sob demanda do chunk, o modo de demonstracao que existia so para
- * abri-lo, e as consultas "profundas" que so ele consumia — essas ultimas eram
- * o custo real, porque puxavam dado pesado do servidor para alimentar orbitas.
+ * O painel "IA operacional" (`BrainDashboard`) FOI SUBSTITUIDO em 16/08/2026
+ * pelo COMANDO DO TURNO (`ShiftCommand`), a pedido do dono.
  *
- * Os arquivos `CerebroImersivo.tsx`, `immersive-data.ts` e `universe-model.ts`
- * foram apagados junto. Codigo que ninguem alcanca nao fica "guardado por via
- * das duvidas": fica no historico do git, que e onde ele e recuperavel sem
- * confundir quem le a arvore hoje.
+ * O diagnostico que motivou a troca nao foi de acabamento: a tela mostrava a IA
+ * funcionando (Sinapse, provedor, agentes, investigacoes, eventos processados,
+ * inferencias, custo por chamada) quando devia mostrar o RESTAURANTE
+ * funcionando. Para chegar a primeira decisao era preciso atravessar oito
+ * blocos e rolar a pagina; a recomendacao que evita um atraso tinha o mesmo
+ * peso visual de "0 eventos processados"; o erro cru do provedor ocupava uma
+ * faixa inteira acima da operacao; e a conversa abria numa coluna de 400px que
+ * espremia o painel sem caber uma resposta.
+ *
+ * As seis abas (`now/forecast/memory/autonomy/health/audit`) sairam junto. Elas
+ * eram a arvore de arquivos do backend virada menu: quem opera nao procura
+ * "memoria", procura "o que eu faco agora". O conteudo continua todo acessivel,
+ * mas em GAVETAS abertas sob demanda — e por isso as consultas que so alimentam
+ * gaveta agora dependem de `openDrawer` em vez de `activeTab`.
  */
 
 export function BrainCenter({
@@ -37,9 +44,9 @@ export function BrainCenter({
   realtimeActive: boolean;
   /** Leva o gestor do chat/painel direto a mesa no salao (mesmo pulmao). */
   onOpenTable?: (tableId: string) => void;
-  /** Navega pelo shell sem recarregar a aplicação. */
+  /** Navega pelo shell sem recarregar a aplicacao. */
   onOpenCash?: () => void;
-  /** Nonce do launcher global: muda → abre o chat da Sinapse. */
+  /** Nonce do launcher global: muda → abre a conversa da Sinapse. */
   openChatSignal?: number;
   canManageInitiative: boolean;
   canManageAutopilot: boolean;
@@ -51,9 +58,13 @@ export function BrainCenter({
     {},
   );
   const [chatOpen, setChatOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<SinapseTab>("now");
+  const [ask, setAsk] = useState<{ question: string | null; nonce: number }>({
+    question: null,
+    nonce: 0,
+  });
+  const [openDrawer, setOpenDrawer] = useState<string | null>(null);
 
-  // Launcher global: qualquer tela pode chamar a Sinapse e cair direto no chat.
+  // Launcher global: qualquer tela pode chamar a Sinapse e cair na conversa.
   useEffect(() => {
     if (openChatSignal && openChatSignal > 0) {
       setChatOpen(true);
@@ -68,18 +79,6 @@ export function BrainCenter({
     enabled: Boolean(token),
     refetchInterval: realtimeActive ? 30_000 : 5_000,
   });
-
-  /*
-   * A consulta de turno atual saiu daqui junto com o universo.
-   *
-   * Ela existia so para dar a ele o estado honesto "turno fechado", e so era
-   * ligada quando ele abria. O painel NAO dependia dela: `BrainDashboard`
-   * calcula o proprio `data.shiftState` em `brain-dashboard-data.ts`, a partir
-   * do briefing e da permissao de caixa. Manter a consulta aqui seria uma
-   * chamada de rede a cada 30s alimentando um valor que ninguem le — e foi o
-   * lint de variavel nao usada que apontou isso, depois de eu ter concluido o
-   * contrario lendo o codigo.
-   */
 
   // Passo 1: o briefing e DIRIGIDO POR EVENTO (o realtime-query-router invalida
   // ["assistant"] quando a operacao muda). Com realtime ativo nao ha metronomo;
@@ -98,21 +97,36 @@ export function BrainCenter({
     refetchInterval: 30_000,
   });
 
-  // Memoria de aprendizado: o que o feedback humano ja ensinou a IA.
-  const learningQuery = useQuery({
-    queryKey: ["ai-learning"],
-    queryFn: () => api.assistantLearning(token as string),
-    enabled: Boolean(token && activeTab === "memory"),
-    refetchInterval: realtimeActive ? 60_000 : 30_000,
-  });
-
-  // Fase 8: perfil aprendido, previsao de ocupacao e acoes executaveis.
+  /*
+   * SEMPRE LIGADAS porque a tela principal depende delas.
+   *
+   * `profile` da a comparacao "vs o normal deste horario" do salao, `stock` e
+   * um dos blocos AO VIVO, `economics` e o que permite afirmar impacto medido
+   * em vez de inventado, e `autonomy` e de onde sai a confianca de cada acao.
+   * Todas tem `staleTime` largo — sao leituras derivadas, nao pulso.
+   */
   const profileQuery = useQuery({
     queryKey: ["brain", "profile"],
     queryFn: () => api.brainProfile(token as string),
-    enabled: Boolean(
-      token && (activeTab === "forecast" || activeTab === "memory"),
-    ),
+    enabled: Boolean(token),
+    staleTime: 5 * 60_000,
+  });
+  const stockQuery = useQuery({
+    queryKey: ["brain", "stock"],
+    queryFn: () => api.brainStock(token as string),
+    enabled: Boolean(token),
+    staleTime: 10 * 60_000,
+  });
+  const economicsQuery = useQuery({
+    queryKey: ["brain", "economics"],
+    queryFn: () => api.brainEconomics(token as string),
+    enabled: Boolean(token),
+    staleTime: 5 * 60_000,
+  });
+  const autonomyQuery = useQuery({
+    queryKey: ["brain", "autonomy"],
+    queryFn: () => api.brainAutonomy(token as string),
+    enabled: Boolean(token),
     staleTime: 5 * 60_000,
   });
   const forecastQuery = useQuery({
@@ -129,20 +143,44 @@ export function BrainCenter({
     staleTime: 20_000,
     refetchInterval: 60_000,
   });
-  // SINAPSE: status vivo dos agentes reais.
   const agentsQuery = useQuery({
     queryKey: ["brain", "agents"],
     queryFn: () => api.brainAgents(token as string),
     enabled: Boolean(token),
     refetchInterval: realtimeActive ? 30_000 : 15_000,
   });
+  // Episodios alimentam "Resultados recentes" na tela principal.
+  const episodesQuery = useQuery({
+    queryKey: ["brain", "episodes"],
+    queryFn: () => api.brainEpisodes(token as string),
+    enabled: Boolean(token),
+    staleTime: 5 * 60_000,
+    refetchInterval: realtimeActive ? 60_000 : false,
+  });
+  const initiativeQuery = useQuery({
+    queryKey: ["brain", "initiative"],
+    queryFn: () => api.brainInitiative(token as string),
+    enabled: Boolean(token),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+  /* ---- SO QUANDO A GAVETA ABRE ---- */
+
+  // A governanca do piloto so aparece dentro da gaveta de autonomia. Ligada
+  // sempre, ela era uma chamada a cada 60s alimentando uma tela fechada.
+  const autopilotQuery = useQuery({
+    queryKey: ["assistant", "autopilot"],
+    queryFn: () => api.autopilotGovernance(token as string),
+    enabled: Boolean(token && openDrawer === "autonomy"),
+    refetchInterval: openDrawer === "autonomy" ? 60_000 : false,
+  });
+
   // O Conselho: GET apenas le o ultimo materializado; polling nao cria decisoes.
   const councilQuery = useQuery({
     queryKey: ["brain", "council"],
     queryFn: () => api.brainCouncil(token as string),
-    enabled: Boolean(token && (activeTab === "now" || activeTab === "audit")),
+    enabled: Boolean(token && openDrawer === "audit"),
     staleTime: 60_000,
-    refetchInterval: 3 * 60_000,
   });
   const councilMutation = useMutation({
     mutationFn: () => api.createBrainCouncilDeliberation(token as string),
@@ -150,25 +188,19 @@ export function BrainCenter({
       queryClient.setQueryData(["brain", "council"], deliberation);
     },
   });
-  // Degrau 4: engenharia de cardapio (matriz margem × popularidade).
   const menuQuery = useQuery({
     queryKey: ["brain", "menu"],
     queryFn: () => api.brainMenu(token as string),
-    enabled: Boolean(token && activeTab === "forecast"),
-    staleTime: 10 * 60_000,
-  });
-  // Degrau 4: demanda + estoque (risco de ruptura).
-  const stockQuery = useQuery({
-    queryKey: ["brain", "stock"],
-    queryFn: () => api.brainStock(token as string),
-    enabled: Boolean(token && activeTab === "forecast"),
+    enabled: Boolean(token && openDrawer === "menu"),
     staleTime: 10 * 60_000,
   });
   // Resumo do dia: GET puro; geracao/LLM so ocorre por comando explicito.
   const dailyQuery = useQuery({
     queryKey: ["brain", "daily"],
     queryFn: () => api.brainDaily(token as string),
-    enabled: Boolean(token && (activeTab === "now" || activeTab === "audit")),
+    enabled: Boolean(
+      token && (openDrawer === "summary" || openDrawer === "diagnostics"),
+    ),
     staleTime: 15 * 60_000,
   });
   const dailyMutation = useMutation({
@@ -177,53 +209,45 @@ export function BrainCenter({
       queryClient.setQueryData(["brain", "daily"], summary);
     },
   });
-  // Degrau 5: benchmark multi-filial (agregacao, so leitura).
   const benchmarkQuery = useQuery({
     queryKey: ["brain", "benchmark"],
     queryFn: () => api.brainBenchmark(token as string),
-    enabled: Boolean(token && activeTab === "forecast"),
+    enabled: Boolean(token && openDrawer === "benchmark"),
     staleTime: 15 * 60_000,
   });
-  // Fase 9: memoria episodica (timeline + o que a IA recorda agora).
-  const episodesQuery = useQuery({
-    queryKey: ["brain", "episodes"],
-    queryFn: () => api.brainEpisodes(token as string),
-    enabled: Boolean(
-      token &&
-      (activeTab === "now" || activeTab === "memory" || activeTab === "audit"),
-    ),
-    staleTime: 5 * 60_000,
-    refetchInterval: realtimeActive ? 60_000 : false,
-  });
-  const recallQuery = useQuery({
-    queryKey: ["brain", "recall"],
-    queryFn: () => api.brainRecall(token as string),
-    enabled: Boolean(token && activeTab === "memory"),
-    staleTime: 60_000,
-    refetchInterval: 2 * 60_000,
-  });
-  // Fase 9 (Salto 4): metacognicao — o que a IA sabe e nao sabe.
   const metacognitionQuery = useQuery({
     queryKey: ["brain", "metacognition"],
     queryFn: () => api.brainMetacognition(token as string),
-    enabled: Boolean(token && activeTab === "health"),
+    enabled: Boolean(token && openDrawer === "diagnostics"),
     staleTime: 5 * 60_000,
   });
-  // Consolidacao: padroes observacionais recorrentes.
   const hypothesesQuery = useQuery({
     queryKey: ["brain", "hypotheses"],
     queryFn: () => api.brainHypotheses(token as string),
-    enabled: Boolean(token && activeTab === "health"),
+    enabled: Boolean(token && openDrawer === "learnings"),
     staleTime: 5 * 60_000,
   });
-  // Fase 9 (Salto 3): iniciativa — nudges ativos + governanca "nao incomodar".
-  const initiativeQuery = useQuery({
-    queryKey: ["brain", "initiative"],
-    queryFn: () => api.brainInitiative(token as string),
-    enabled: Boolean(token && (activeTab === "now" || activeTab === "health")),
-    refetchInterval: 60_000,
-    staleTime: 30_000,
+  const learningQuery = useQuery({
+    queryKey: ["ai-learning"],
+    queryFn: () => api.assistantLearning(token as string),
+    enabled: Boolean(token && openDrawer === "learnings"),
+    staleTime: 60_000,
   });
+  const learningArmsQuery = useQuery({
+    queryKey: ["brain", "learning"],
+    queryFn: () => api.brainLearning(token as string),
+    enabled: Boolean(token && openDrawer === "learnings"),
+    staleTime: 5 * 60_000,
+  });
+  const observedAssociationQuery = useQuery({
+    queryKey: ["brain", "observed-association"],
+    queryFn: () => api.brainObservedAssociation(token as string),
+    enabled: Boolean(token && openDrawer === "learnings"),
+    staleTime: 5 * 60_000,
+  });
+
+  /* ---- mutacoes ---- */
+
   const initiativeMutation = useMutation({
     mutationFn: (
       patch: Partial<NonNullable<typeof initiativeQuery.data>["config"]>,
@@ -237,46 +261,7 @@ export function BrainCenter({
       queryClient.invalidateQueries({ queryKey: ["brain", "initiative"] });
     },
   });
-  // Passo 2: o que a IA aprendeu que funciona (credito por tipo × contexto).
-  const learningArmsQuery = useQuery({
-    queryKey: ["brain", "learning"],
-    queryFn: () => api.brainLearning(token as string),
-    enabled: Boolean(
-      token && (activeTab === "memory" || activeTab === "audit"),
-    ),
-    staleTime: 5 * 60_000,
-  });
-  // Passo 3: impacto medido da IA (quanto poupou — tempo/R$ concretizados).
-  const economicsQuery = useQuery({
-    queryKey: ["brain", "economics"],
-    queryFn: () => api.brainEconomics(token as string),
-    enabled: Boolean(
-      token && (activeTab === "memory" || activeTab === "audit"),
-    ),
-    staleTime: 5 * 60_000,
-  });
-  // Associacao observacional: aceites vs nao aceites, sem claim causal.
-  const observedAssociationQuery = useQuery({
-    queryKey: ["brain", "observed-association"],
-    queryFn: () => api.brainObservedAssociation(token as string),
-    enabled: Boolean(token && activeTab === "memory"),
-    staleTime: 5 * 60_000,
-  });
-  // Escada de autonomia por merito: a IA sobe/desce de autonomia sozinha.
-  const autonomyQuery = useQuery({
-    queryKey: ["brain", "autonomy"],
-    queryFn: () => api.brainAutonomy(token as string),
-    enabled: Boolean(token && activeTab === "autonomy"),
-    staleTime: 5 * 60_000,
-  });
 
-  // Degrau 2: governanca do piloto automatico (opt-in, gate por dados).
-  const autopilotQuery = useQuery({
-    queryKey: ["assistant", "autopilot"],
-    queryFn: () => api.autopilotGovernance(token as string),
-    enabled: Boolean(token && activeTab === "autonomy"),
-    refetchInterval: 60_000,
-  });
   const autopilotMutation = useMutation({
     mutationFn: (input: { actionKey: string; enabled: boolean }) => {
       if (!token || !canManageAutopilot) throw new Error("Acesso restrito.");
@@ -335,7 +320,6 @@ export function BrainCenter({
 
   const brain = brainQuery.data ?? null;
   const briefing = briefingQuery.data ?? null;
-  const learning = learningQuery.data ?? null;
   const decisionId = briefing?.decisionId ?? null;
   const givenVerdict = decisionId ? feedbackGiven[decisionId] : undefined;
 
@@ -345,31 +329,26 @@ export function BrainCenter({
   }
 
   /*
-   * O CHAT VIROU GAVETA, e nao mais uma tela que engole a anterior.
+   * A CONVERSA E UM WORKSPACE, NAO UMA COLUNA DE 400px.
    *
-   * Ate 10/08/2026, perguntar a Sinapse desmontava o painel inteiro e o
-   * substituia pelo chat. Isso quebrava justamente o uso normal: a pergunta
-   * quase sempre e SOBRE o que esta na tela ("por que a mesa 12 esta parada?"),
-   * e a tela sumia no instante em que se perguntava. Voltar exigia um clique em
-   * "voltar" e reconstruir o contexto de cabeca.
+   * A gaveta antiga tinha largura fixa: espremia o painel de um lado e nao
+   * cabia uma resposta com evidencia do outro — as duas coisas ao mesmo tempo,
+   * que e o pior resultado possivel. Agora a divisao e proporcional (60/40) e o
+   * painel ao lado sabe que encolheu, entao ele mesmo se reorganiza em vez de
+   * so espremer as colunas que tinha.
    *
-   * Agora ele desliza pela direita e o painel continua ali, ao lado. Fechar
-   * recolhe de volta para a direita. Em telas estreitas a gaveta ocupa a
-   * largura toda — nao ha espaco para duas colunas, e fingir que ha produz duas
-   * colunas ruins em vez de uma boa.
+   * Em telas estreitas a conversa ocupa tudo: fingir duas colunas onde nao
+   * cabem produz duas colunas ruins em vez de uma boa.
    */
   return (
-    <div className={`syn-with-chat${chatOpen ? " is-chat-open" : ""}`}>
-      <BrainDashboard
-        activeTab={activeTab}
-        onActiveTabChange={setActiveTab}
+    <div className={`cmd-workspace${chatOpen ? " is-chat-open" : ""}`}>
+      <ShiftCommand
         token={token}
         realtimeActive={realtimeActive}
         canViewBranch={canViewBranch}
         brain={brain}
         briefing={briefing}
-        learning={learning}
-        acceptanceRate={evalQuery.data?.acceptanceRate ?? null}
+        learning={learningQuery.data ?? null}
         resolution={evalQuery.data?.resolution ?? null}
         profile={profileQuery.data ?? null}
         forecast={forecastQuery.data ?? null}
@@ -385,7 +364,6 @@ export function BrainCenter({
         onRefreshDaily={() => dailyMutation.mutate()}
         benchmark={benchmarkQuery.data ?? null}
         episodes={episodesQuery.data ?? []}
-        recall={recallQuery.data ?? []}
         metacognition={metacognitionQuery.data ?? null}
         hypotheses={hypothesesQuery.data ?? null}
         initiative={initiativeQuery.data ?? null}
@@ -400,11 +378,21 @@ export function BrainCenter({
         observedAssociationArms={observedAssociationQuery.data ?? []}
         economics={economicsQuery.data ?? null}
         autonomy={autonomyQuery.data ?? null}
-        onOpenTable={onOpenTable}
         autopilot={autopilotQuery.data ?? null}
         canManageAutopilot={canManageAutopilot}
         autopilotBusy={
           autopilotMutation.isPending || autopilotEmergencyMutation.isPending
+        }
+        autopilotError={
+          autopilotEmergencyMutation.isError
+            ? autopilotEmergencyMutation.error instanceof Error
+              ? autopilotEmergencyMutation.error.message
+              : t("brain.center.autopilotError")
+            : autopilotMutation.isError
+              ? autopilotMutation.error instanceof Error
+                ? autopilotMutation.error.message
+                : t("brain.center.autopilotError")
+              : null
         }
         onToggleAutopilot={(actionKey, enabled) => {
           if (canManageAutopilot) {
@@ -417,17 +405,6 @@ export function BrainCenter({
         onResumeAutopilot={() => {
           if (canManageAutopilot) autopilotEmergencyMutation.mutate("resume");
         }}
-        autopilotError={
-          autopilotEmergencyMutation.isError
-            ? autopilotEmergencyMutation.error instanceof Error
-              ? autopilotEmergencyMutation.error.message
-              : t("brain.center.autopilotError")
-            : autopilotMutation.isError
-              ? autopilotMutation.error instanceof Error
-                ? autopilotMutation.error.message
-                : t("brain.center.autopilotError")
-              : null
-        }
         actionBusy={
           applyActionMutation.isPending || dismissActionMutation.isPending
         }
@@ -443,36 +420,49 @@ export function BrainCenter({
         givenVerdict={givenVerdict}
         feedbackPending={feedbackMutation.isPending}
         onFeedback={handleFeedback}
-        onEnterChat={() => setChatOpen((aberto) => !aberto)}
+        onAsk={(question) => {
+          setAsk((current) => ({
+            question: question ?? null,
+            nonce: current.nonce + 1,
+          }));
+          setChatOpen(true);
+        }}
         chatOpen={chatOpen}
+        onOpenTable={onOpenTable}
         onOpenCash={onOpenCash}
+        onDrawerChange={setOpenDrawer}
       />
 
       {/*
-        A gaveta so entra na arvore quando aberta. Manter o chat montado e
+        A conversa so entra na arvore quando aberta. Manter o chat montado e
         escondido custaria as consultas dele rodando para sempre atras de uma
         tela que ninguem esta vendo.
       */}
       {chatOpen && (
         <aside
-          className="syn-chat-dock"
+          className="cmd-chat-pane"
           aria-label={t("brain.chat.dockAria", "Conversa com a Sinapse")}
         >
           <Suspense
             fallback={
               <div
-                className="syn-chat-loading"
+                className="cmd-chat-loading"
                 role="status"
                 aria-live="polite"
               >
-                Preparando a conversa…
+                {t("shift.ask.preparing")}
               </div>
             }
           >
             <BrainChat
               token={token}
-              onBack={() => setChatOpen(false)}
+              onBack={() => {
+                setChatOpen(false);
+                setAsk({ question: null, nonce: 0 });
+              }}
               onOpenTable={onOpenTable}
+              initialQuestion={ask.question}
+              askNonce={ask.nonce}
             />
           </Suspense>
         </aside>

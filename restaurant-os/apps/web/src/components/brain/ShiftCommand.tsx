@@ -1,0 +1,1474 @@
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import {
+  ArrowRight,
+  BarChart3,
+  BookOpenText,
+  CalendarRange,
+  ChevronRight,
+  CircleCheck,
+  CircleHelp,
+  Clock3,
+  FileClock,
+  Info,
+  ListChecks,
+  MoreHorizontal,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Stethoscope,
+  Table2,
+  TrendingUp,
+  TriangleAlert,
+  UtensilsCrossed,
+  Undo2,
+} from "lucide-react";
+import {
+  api,
+  type AgentStatus,
+  type AiRecommendationAction,
+  type AiVerdict,
+  type AssistantBriefing,
+  type AssistantLearning,
+  type AssistantResolution,
+  type AutonomyLadder,
+  type AutopilotGovernance,
+  type Benchmark as BenchmarkData,
+  type BrainOccupancyForecast,
+  type BrainOperatingProfile,
+  type BrainState,
+  type DailySummary as DailySummaryData,
+  type Deliberation,
+  type EconomicsImpact,
+  type Episode,
+  type HypothesisSet,
+  type InitiativeState,
+  type LearningArm,
+  type MenuMatrix,
+  type ObservedAssociationArm,
+  type SelfAssessment,
+  type StockForecast,
+} from "../../lib/api";
+import { usePermissions } from "../../auth/permissions";
+import {
+  formatCurrency,
+  formatDateTime,
+  formatTime,
+} from "../../ui/formatters";
+import { Button, ConfirmDialog, EmptyState } from "../../ui/components";
+import { Benchmark } from "./Benchmark";
+import { DailySummary } from "./DailySummary";
+import { MenuEngineering } from "./MenuEngineering";
+import { StockRisk } from "./StockRisk";
+import { ShiftAutonomy } from "./ShiftAutonomy";
+import { ShiftDiagnostics } from "./ShiftDiagnostics";
+import { ShiftDrawer } from "./ShiftDrawer";
+import { ShiftLearnings } from "./ShiftLearnings";
+import { useBrainDashboard } from "./brain-dashboard-data";
+import {
+  askSuggestions,
+  bucketLabel,
+  buildLiveDomains,
+  buildOutlook,
+  buildPriorities,
+  buildRecentResults,
+  buildShiftStatus,
+  confidenceLabel,
+  shiftPhase,
+  shiftPhaseLabel,
+  type LiveDomain,
+  type Priority,
+  type QueueBucket,
+} from "./shift-command-model";
+import { SINAPSE_NAME } from "./agents";
+import "./shift-command.css";
+
+/* -------------------------------------------------------------------------- */
+/* COMANDO DO TURNO                                                            */
+/*                                                                            */
+/* Esta tela substitui o painel "IA operacional". A diferenca nao e de estilo: */
+/* a anterior era um painel de observabilidade — Sinapse, provedor, agentes,   */
+/* investigacoes, eventos processados, inferencias, custo por chamada — e para */
+/* chegar a primeira decisao era preciso atravessar oito blocos e rolar a      */
+/* pagina. Num restaurante em funcionamento isso nao serve.                    */
+/*                                                                            */
+/* A ordem agora e a ordem das perguntas de quem opera, e as quatro primeiras  */
+/* cabem sem rolagem em 1366x768:                                             */
+/*                                                                            */
+/*   1. Como esta o turno?      -> estado + proximos 90 minutos                */
+/*   2. O que esta acontecendo? -> faixa AO VIVO por area do restaurante       */
+/*   3. O que fazer agora?      -> prioridade, com acao concreta no botao      */
+/*   4. O que ja aconteceu?     -> resultados das acoes anteriores             */
+/*                                                                            */
+/* Os agentes (Sentinela, Oraculo, Estrategista, Zelador) continuam existindo, */
+/* mas descem para dentro de "Como a Sinapse chegou nisso": eles explicam uma  */
+/* recomendacao, nao ocupam a hierarquia principal.                            */
+/* -------------------------------------------------------------------------- */
+
+export type ShiftCommandProps = {
+  token: string | null;
+  realtimeActive: boolean;
+  canViewBranch: boolean;
+  brain: BrainState | null;
+  briefing: AssistantBriefing | null;
+  learning: AssistantLearning | null;
+  resolution: AssistantResolution | null;
+  profile: BrainOperatingProfile | null;
+  forecast: BrainOccupancyForecast | null;
+  actionRecommendations: AiRecommendationAction[];
+  agents: AgentStatus[];
+  council: Deliberation | null;
+  councilLoading: boolean;
+  onDeliberate: () => void;
+  menu: MenuMatrix | null;
+  stock: StockForecast | null;
+  daily: DailySummaryData | null;
+  dailyLoading: boolean;
+  onRefreshDaily: () => void;
+  benchmark: BenchmarkData | null;
+  episodes: Episode[];
+  metacognition: SelfAssessment | null;
+  hypotheses: HypothesisSet | null;
+  initiative: InitiativeState | null;
+  initiativeBusy: boolean;
+  canManageInitiative: boolean;
+  onInitiativeConfig?: (patch: Partial<InitiativeState["config"]>) => void;
+  learningArms: LearningArm[];
+  observedAssociationArms: ObservedAssociationArm[];
+  economics: EconomicsImpact | null;
+  autonomy: AutonomyLadder | null;
+  autopilot: AutopilotGovernance | null;
+  canManageAutopilot: boolean;
+  autopilotBusy: boolean;
+  autopilotError: string | null;
+  onToggleAutopilot: (actionKey: string, enabled: boolean) => void;
+  onEmergencyStopAutopilot: () => void;
+  onResumeAutopilot: () => void;
+  actionBusy: boolean;
+  actionError: string | null;
+  onApplyAction: (id: string) => void;
+  onDismissAction: (id: string) => void;
+  givenVerdict?: AiVerdict;
+  feedbackPending: boolean;
+  onFeedback: (verdict: AiVerdict) => void;
+  /** Abre a conversa; a pergunta digitada na barra vai junto. */
+  onAsk: (question?: string) => void;
+  chatOpen: boolean;
+  onOpenTable?: (tableId: string) => void;
+  onOpenCash?: () => void;
+  /**
+   * Qual gaveta esta aberta. O conteiner escuta para so buscar do servidor o
+   * que uma gaveta aberta realmente mostra — sem isto, resumo do dia, conselho,
+   * cardapio e benchmark voltariam a ser buscados o tempo todo para alimentar
+   * paineis que ninguem abriu.
+   */
+  onDrawerChange?: (drawer: string | null) => void;
+};
+
+type DrawerKey =
+  | "summary"
+  | "outlook"
+  | "learnings"
+  | "autonomy"
+  | "diagnostics"
+  | "audit"
+  | "menu"
+  | "benchmark"
+  | "trail"
+  | "domain";
+
+export function ShiftCommand(props: ShiftCommandProps) {
+  const { t } = useTranslation();
+  const { can } = usePermissions();
+  const data = useBrainDashboard(
+    props.token,
+    props.brain,
+    props.realtimeActive,
+  );
+  const [drawer, setDrawer] = useState<DrawerKey | null>(null);
+  const notifyDrawer = props.onDrawerChange;
+  useEffect(() => {
+    notifyDrawer?.(drawer);
+  }, [drawer, notifyDrawer]);
+  const [trailFor, setTrailFor] = useState<Priority | null>(null);
+  const [domainFor, setDomainFor] = useState<LiveDomain | null>(null);
+  const [confirming, setConfirming] = useState<Priority | null>(null);
+  const [draft, setDraft] = useState("");
+
+  const canSeeDelivery = can("delivery.view");
+  const branchQuery = useQuery({
+    queryKey: ["branch", "current"],
+    queryFn: () => api.branchesCurrent(props.token as string),
+    enabled: Boolean(props.token && props.canViewBranch),
+    staleTime: 5 * 60_000,
+  });
+  /*
+   * A entrega usa a MESMA chave do painel de rotas e da visao geral. Com a
+   * chave igual, o React Query devolve o que ja esta em memoria em vez de
+   * abrir uma segunda chamada para o mesmo endpoint pesado.
+   */
+  const deliveryQuery = useQuery({
+    queryKey: ["delivery", "overview"],
+    queryFn: () => api.deliveryOverview(props.token as string),
+    enabled: Boolean(props.token && canSeeDelivery),
+    staleTime: 20_000,
+    refetchInterval: props.realtimeActive ? 60_000 : 30_000,
+  });
+  const laborQuery = useQuery({
+    queryKey: ["assistant", "labor-plan"],
+    queryFn: () => api.aiLaborPlan(props.token as string),
+    enabled: Boolean(props.token),
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+
+  const lastRead =
+    props.brain?.capturedAt ?? props.briefing?.generatedAt ?? null;
+  const staleReadingMin = useStaleMinutes(lastRead);
+
+  const degraded =
+    props.briefing?.source === "deterministic" ||
+    props.agents.some(
+      (agent) =>
+        agent.key === "zelador" && /modo local|local mode/i.test(agent.metric),
+    );
+
+  const phase = shiftPhase(data.shiftState, data.metrics.mesasAbertas);
+
+  const priorities = useMemo(
+    () =>
+      buildPriorities({
+        t,
+        actions: props.actionRecommendations.filter(
+          (action) => action.status === "PENDING",
+        ),
+        briefing: props.briefing,
+        briefingAnswered: Boolean(props.givenVerdict),
+        initiative: props.initiative,
+        data,
+        forecast: props.forecast,
+        economics: props.economics,
+        resolution: props.resolution,
+        autonomy: props.autonomy,
+        can,
+        formatMoney: (cents) => formatCurrency(cents),
+        formatClock: (value) => formatTime(value),
+      }),
+    [
+      t,
+      props.actionRecommendations,
+      props.briefing,
+      props.givenVerdict,
+      props.initiative,
+      props.forecast,
+      props.economics,
+      props.resolution,
+      props.autonomy,
+      data,
+      can,
+    ],
+  );
+
+  const status = useMemo(
+    () =>
+      buildShiftStatus({
+        t,
+        data,
+        brain: props.brain,
+        degraded,
+        degradedReason: props.briefing?.engine?.reason ?? null,
+        priorities,
+        phase,
+        staleReadingMin,
+      }),
+    [
+      t,
+      data,
+      props.brain,
+      degraded,
+      props.briefing?.engine?.reason,
+      priorities,
+      phase,
+      staleReadingMin,
+    ],
+  );
+
+  const domains = useMemo(
+    () =>
+      buildLiveDomains({
+        t,
+        data,
+        profile: props.profile,
+        delivery: deliveryQuery.data ?? null,
+        canSeeDelivery,
+        stock: props.stock,
+        labor: laborQuery.data ?? null,
+        formatMoney: (cents) => formatCurrency(cents),
+      }),
+    [
+      t,
+      data,
+      props.profile,
+      deliveryQuery.data,
+      canSeeDelivery,
+      props.stock,
+      laborQuery.data,
+    ],
+  );
+
+  const outlook = useMemo(
+    () =>
+      buildOutlook({
+        t,
+        forecast: props.forecast,
+        labor: laborQuery.data ?? null,
+      }),
+    [t, props.forecast, laborQuery.data],
+  );
+
+  const results = useMemo(
+    () => buildRecentResults({ t, episodes: props.episodes }),
+    [t, props.episodes],
+  );
+
+  const [top, ...rest] = priorities;
+  const suggestions = askSuggestions(t, phase);
+
+  function submitAsk(event: FormEvent) {
+    event.preventDefault();
+    const question = draft.trim();
+    props.onAsk(question.length > 0 ? question : undefined);
+    setDraft("");
+  }
+
+  function runPriority(priority: Priority) {
+    if (priority.kind === "nudge") {
+      if (priority.tableId) props.onOpenTable?.(priority.tableId);
+      return;
+    }
+    setConfirming(priority);
+  }
+
+  function confirmPriority() {
+    const priority = confirming;
+    if (!priority) return;
+    if (priority.kind === "briefing") props.onFeedback("ACCEPTED");
+    else if (priority.actionId) props.onApplyAction(priority.actionId);
+    setConfirming(null);
+  }
+
+  return (
+    <div className="cmd" data-health={status.health} data-phase={phase}>
+      {/* =================== cabecalho =================== */}
+      {/*
+        O NOME DA TELA VEM DO SHELL, e nao daqui.
+        A barra superior ja renderiza o `h1` da secao ativa — que passou a se
+        chamar "Comando do turno" no mesmo commit. Repetir o titulo aqui criava
+        DOIS `h1` na mesma pagina: o leitor de tela anunciava dois documentos
+        onde ha um, e o gate de navegador reprovou por isso. O que sobra neste
+        cabecalho e o que o shell nao sabe — unidade, fase do turno e frescor
+        da leitura.
+      */}
+      <header className="cmd-top">
+        <div className="cmd-top-id">
+          <p>
+            <strong>
+              {(props.canViewBranch ? branchQuery.data?.name : null) ??
+                t("shift.branchFallback")}
+            </strong>
+            <span aria-hidden="true">·</span>
+            <span>{shiftPhaseLabel(t, phase)}</span>
+            {data.shiftOpenedAt && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {t("shift.openedAt", {
+                    time: formatTime(data.shiftOpenedAt),
+                  })}
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+
+        <div className="cmd-top-side">
+          <span className="cmd-freshness">
+            <Clock3 size={14} aria-hidden="true" />
+            <FreshnessLabel value={lastRead} />
+          </span>
+          <details className="cmd-menu">
+            <summary aria-label={t("shift.menu.aria")}>
+              <MoreHorizontal size={18} aria-hidden="true" />
+              <span>{t("shift.menu.label")}</span>
+            </summary>
+            <div className="cmd-menu-list">
+              <MenuItem
+                icon={<CalendarRange size={16} />}
+                label={t("shift.menu.summary")}
+                onClick={() => {
+                  setDrawer("summary");
+                  if (!props.daily) props.onRefreshDaily();
+                }}
+              />
+              <MenuItem
+                icon={<TrendingUp size={16} />}
+                label={t("shift.menu.outlook")}
+                onClick={() => setDrawer("outlook")}
+              />
+              <MenuItem
+                icon={<BookOpenText size={16} />}
+                label={t("shift.menu.learnings")}
+                onClick={() => setDrawer("learnings")}
+              />
+              <MenuItem
+                icon={<ShieldCheck size={16} />}
+                label={t("shift.menu.autonomy")}
+                onClick={() => setDrawer("autonomy")}
+              />
+              <MenuItem
+                icon={<FileClock size={16} />}
+                label={t("shift.menu.audit")}
+                onClick={() => {
+                  setDrawer("audit");
+                  if (!props.council) props.onDeliberate();
+                }}
+              />
+              {props.menu && (
+                <MenuItem
+                  icon={<UtensilsCrossed size={16} />}
+                  label={t("shift.menu.menuEngineering")}
+                  onClick={() => setDrawer("menu")}
+                />
+              )}
+              {props.benchmark && props.benchmark.branches > 1 && (
+                <MenuItem
+                  icon={<BarChart3 size={16} />}
+                  label={t("shift.menu.benchmark")}
+                  onClick={() => setDrawer("benchmark")}
+                />
+              )}
+              <MenuItem
+                icon={<Stethoscope size={16} />}
+                label={t("shift.menu.diagnostics")}
+                onClick={() => setDrawer("diagnostics")}
+              />
+            </div>
+          </details>
+        </div>
+      </header>
+
+      {/* =================== barra da Sinapse =================== */}
+      <form className="cmd-ask" onSubmit={submitAsk}>
+        <label className="cmd-ask-field">
+          <Sparkles size={18} aria-hidden="true" />
+          <span className="cmd-sr">{t("shift.ask.label")}</span>
+          <input
+            type="text"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder={t("shift.ask.placeholder")}
+          />
+        </label>
+        <Button type="submit" variant="primary">
+          {props.chatOpen ? t("shift.ask.send") : t("shift.ask.open")}
+        </Button>
+      </form>
+      <div className="cmd-ask-suggestions">
+        {suggestions.map((suggestion) => (
+          <button
+            key={suggestion}
+            type="button"
+            onClick={() => props.onAsk(suggestion)}
+          >
+            {suggestion}
+          </button>
+        ))}
+      </div>
+
+      {/* =================== estado + proximos 90 min =================== */}
+      <section className="cmd-headline" aria-label={status.sentence}>
+        <article className="cmd-state">
+          <header>
+            <span className="cmd-state-mark" aria-hidden="true">
+              {status.health === "critical" || status.health === "attention" ? (
+                <TriangleAlert size={18} />
+              ) : status.health === "unknown" ? (
+                <CircleHelp size={18} />
+              ) : status.health === "limited" ? (
+                <Info size={18} />
+              ) : (
+                <CircleCheck size={18} />
+              )}
+            </span>
+            {/* Estado NUNCA depende so da cor: icone + palavra + frase. */}
+            <strong>{status.label}</strong>
+          </header>
+          <p>{status.sentence}</p>
+          <div className="cmd-state-actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<CalendarRange size={15} />}
+              onClick={() => {
+                setDrawer("summary");
+                if (!props.daily) props.onRefreshDaily();
+              }}
+            >
+              {t("shift.state.openSummary")}
+            </Button>
+            {data.shiftState === "closed" && props.onOpenCash && (
+              <Button variant="primary" size="sm" onClick={props.onOpenCash}>
+                {t("shift.state.openShift")}
+              </Button>
+            )}
+          </div>
+        </article>
+
+        <article className="cmd-outlook">
+          <header>
+            <strong>{t("shift.outlook.title")}</strong>
+            {outlook && (
+              <span className="cmd-chip">
+                {confidenceLabel(t, outlook.confidence)}
+              </span>
+            )}
+          </header>
+          {outlook ? (
+            <>
+              <OutlookChart outlook={outlook} />
+              <p className="cmd-outlook-reading">{outlook.reading}</p>
+              <button
+                type="button"
+                className="cmd-link"
+                onClick={() => setDrawer("outlook")}
+              >
+                {t("shift.outlook.open")}
+                <ChevronRight size={14} aria-hidden="true" />
+              </button>
+            </>
+          ) : (
+            <p className="cmd-empty-line">{t("shift.outlook.empty")}</p>
+          )}
+        </article>
+      </section>
+
+      {/* =================== ao vivo =================== */}
+      <section className="cmd-live" aria-labelledby="cmd-live-title">
+        <h2 id="cmd-live-title" className="cmd-sr">
+          {t("shift.live.title")}
+        </h2>
+        <ul>
+          {domains.map((domain) => (
+            <li key={domain.id}>
+              <button
+                type="button"
+                data-state={domain.state}
+                onClick={() => {
+                  setDomainFor(domain);
+                  setDrawer("domain");
+                }}
+              >
+                <span className="cmd-live-label">
+                  {domain.label}
+                  {domain.needsAction && (
+                    <i
+                      className="cmd-live-flag"
+                      aria-label={t("shift.live.needsAction")}
+                    />
+                  )}
+                </span>
+                <strong>{domain.value}</strong>
+                <small>{domain.detail}</small>
+                {domain.comparison && (
+                  <em data-trend={domain.trend ?? "none"}>
+                    {domain.comparison}
+                  </em>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* =================== prioridade + resultados =================== */}
+      <section className="cmd-focus">
+        <article className="cmd-priority" aria-labelledby="cmd-priority-title">
+          <header>
+            <h2 id="cmd-priority-title">{t("shift.priority.title")}</h2>
+          </header>
+          {top ? (
+            <PriorityBody
+              priority={top}
+              busy={props.actionBusy || props.feedbackPending}
+              onRun={() => runPriority(top)}
+              onWhy={() => {
+                setTrailFor(top);
+                setDrawer("trail");
+              }}
+              onDismiss={
+                top.actionId
+                  ? () => props.onDismissAction(top.actionId as string)
+                  : top.kind === "briefing"
+                    ? () => props.onFeedback("REJECTED")
+                    : undefined
+              }
+              onOpenTable={props.onOpenTable}
+            />
+          ) : (
+            <div className="cmd-priority-clear">
+              <CircleCheck size={22} aria-hidden="true" />
+              <strong>{t("shift.priority.clear")}</strong>
+              <p>{t("shift.priority.clearBody")}</p>
+            </div>
+          )}
+          {props.actionError && (
+            <p className="cmd-inline-error" role="alert">
+              {props.actionError}
+            </p>
+          )}
+        </article>
+
+        <aside className="cmd-results" aria-labelledby="cmd-results-title">
+          <h2 id="cmd-results-title">{t("shift.results.title")}</h2>
+          {results.length > 0 ? (
+            <ul>
+              {results.map((result) => (
+                <li key={result.id} data-outcome={result.outcome}>
+                  <strong>{result.title}</strong>
+                  <small>{result.detail}</small>
+                  <time dateTime={result.at}>{formatDateTime(result.at)}</time>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="cmd-empty-line">{t("shift.results.empty")}</p>
+          )}
+          {props.economics && props.economics.resolved > 0 && (
+            <button
+              type="button"
+              className="cmd-link"
+              onClick={() => setDrawer("learnings")}
+            >
+              {t("shift.results.openImpact")}
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          )}
+        </aside>
+      </section>
+
+      {/* =================== fila de decisoes =================== */}
+      <section className="cmd-queue" aria-labelledby="cmd-queue-title">
+        <header>
+          <h2 id="cmd-queue-title">
+            <ListChecks size={17} aria-hidden="true" />
+            {t("shift.queue.title")}
+          </h2>
+        </header>
+        {rest.length > 0 ? (
+          (["now", "soon", "watch"] as QueueBucket[]).map((bucket) => {
+            const items = rest.filter((item) => item.bucket === bucket);
+            if (items.length === 0) return null;
+            return (
+              <div key={bucket} className="cmd-queue-group">
+                <h3>{bucketLabel(t, bucket)}</h3>
+                <ul>
+                  {items.map((item) => (
+                    <li key={item.id} data-tone={item.tone}>
+                      <div>
+                        <strong>{item.headline}</strong>
+                        <small>{item.proposal}</small>
+                      </div>
+                      <div className="cmd-queue-actions">
+                        <button
+                          type="button"
+                          className="cmd-link"
+                          onClick={() => {
+                            setTrailFor(item);
+                            setDrawer("trail");
+                          }}
+                        >
+                          {t("shift.priority.why")}
+                        </button>
+                        <Button
+                          size="sm"
+                          variant={
+                            item.kind === "nudge" ? "secondary" : "primary"
+                          }
+                          disabled={!item.allowed || props.actionBusy}
+                          onClick={() => runPriority(item)}
+                        >
+                          {item.allowed
+                            ? item.actionLabel
+                            : t("shift.priority.blocked")}
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })
+        ) : (
+          <p className="cmd-empty-line">{t("shift.queue.empty")}</p>
+        )}
+      </section>
+
+      {/* =================== confirmacao antes de executar =================== */}
+      {confirming && (
+        <ConfirmDialog
+          title={confirming.actionLabel}
+          icon={<Sparkles size={18} />}
+          description={
+            <>
+              <span className="cmd-confirm-what">{confirming.consequence}</span>
+              <span className="cmd-confirm-revert">
+                {confirming.reversibility === "reversible" ? (
+                  <>
+                    <Undo2 size={14} aria-hidden="true" />
+                    {t("shift.confirm.reversible")}
+                  </>
+                ) : confirming.reversibility === "irreversible" ? (
+                  <>
+                    <TriangleAlert size={14} aria-hidden="true" />
+                    {t("shift.confirm.irreversible")}
+                  </>
+                ) : (
+                  <>
+                    <CircleHelp size={14} aria-hidden="true" />
+                    {t("shift.confirm.unknownRevert")}
+                  </>
+                )}
+              </span>
+            </>
+          }
+          confirmLabel={confirming.actionLabel}
+          cancelLabel={t("shift.confirm.cancel")}
+          tone={
+            confirming.reversibility === "irreversible" ? "danger" : "primary"
+          }
+          busy={props.actionBusy || props.feedbackPending}
+          onConfirm={confirmPriority}
+          onClose={() => setConfirming(null)}
+        />
+      )}
+
+      {/* =================== gavetas =================== */}
+      {drawer === "trail" && trailFor && (
+        <ShiftDrawer
+          title={t("shift.priority.why")}
+          subtitle={trailFor.headline}
+          icon={<Sparkles size={18} />}
+          onClose={() => setDrawer(null)}
+        >
+          <TrailBody priority={trailFor} />
+        </ShiftDrawer>
+      )}
+
+      {drawer === "domain" && domainFor && (
+        <ShiftDrawer
+          title={domainFor.label}
+          subtitle={domainFor.detail}
+          icon={<Table2 size={18} />}
+          onClose={() => setDrawer(null)}
+        >
+          <DomainBody
+            domain={domainFor}
+            data={data}
+            stock={props.stock}
+            labor={laborQuery.data ?? null}
+            deliveryLate={deliveryQuery.data?.intel.late.length ?? 0}
+          />
+        </ShiftDrawer>
+      )}
+
+      {drawer === "summary" && (
+        <ShiftDrawer
+          title={t("shift.menu.summary")}
+          subtitle={props.daily?.date}
+          icon={<CalendarRange size={18} />}
+          width="lg"
+          onClose={() => setDrawer(null)}
+          footer={
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<RotateCcw size={14} />}
+              disabled={props.dailyLoading}
+              onClick={props.onRefreshDaily}
+            >
+              {props.dailyLoading
+                ? t("shift.summary.refreshing")
+                : t("shift.summary.refresh")}
+            </Button>
+          }
+        >
+          {props.daily ? (
+            <DailySummary summary={props.daily} />
+          ) : (
+            <p className="cmd-empty-line">
+              {props.dailyLoading
+                ? t("shift.summary.loading")
+                : t("shift.summary.empty")}
+            </p>
+          )}
+        </ShiftDrawer>
+      )}
+
+      {drawer === "outlook" && (
+        <ShiftDrawer
+          title={t("shift.menu.outlook")}
+          subtitle={outlook?.reading}
+          icon={<TrendingUp size={18} />}
+          width="lg"
+          onClose={() => setDrawer(null)}
+        >
+          <OutlookBody
+            outlook={outlook}
+            forecast={props.forecast}
+            profile={props.profile}
+          />
+        </ShiftDrawer>
+      )}
+
+      {drawer === "learnings" && (
+        <ShiftDrawer
+          title={t("shift.menu.learnings")}
+          subtitle={t("shift.learn.subtitle")}
+          icon={<BookOpenText size={18} />}
+          width="lg"
+          onClose={() => setDrawer(null)}
+        >
+          <ShiftLearnings
+            hypotheses={props.hypotheses}
+            learning={props.learning}
+            learningArms={props.learningArms}
+            observedAssociationArms={props.observedAssociationArms}
+            economics={props.economics}
+          />
+        </ShiftDrawer>
+      )}
+
+      {drawer === "autonomy" && (
+        <ShiftDrawer
+          title={t("shift.menu.autonomy")}
+          subtitle={t("shift.autonomy.subtitle")}
+          icon={<ShieldCheck size={18} />}
+          width="lg"
+          onClose={() => setDrawer(null)}
+        >
+          <ShiftAutonomy
+            autonomy={props.autonomy}
+            autopilot={props.autopilot}
+            initiative={props.initiative}
+            canManage={props.canManageAutopilot}
+            busy={props.autopilotBusy}
+            error={props.autopilotError}
+            onToggle={props.onToggleAutopilot}
+            onEmergencyStop={props.onEmergencyStopAutopilot}
+            onResume={props.onResumeAutopilot}
+            onOpenAudit={() => setDrawer("audit")}
+            initiativeBusy={props.initiativeBusy}
+            canManageInitiative={props.canManageInitiative}
+            onInitiativeConfig={props.onInitiativeConfig}
+          />
+        </ShiftDrawer>
+      )}
+
+      {drawer === "diagnostics" && (
+        <ShiftDrawer
+          title={t("shift.menu.diagnostics")}
+          subtitle={t("shift.diag.subtitle")}
+          icon={<Stethoscope size={18} />}
+          width="lg"
+          onClose={() => setDrawer(null)}
+        >
+          <ShiftDiagnostics
+            briefing={props.briefing}
+            daily={props.daily}
+            metacognition={props.metacognition}
+            realtimeActive={props.realtimeActive}
+            lastRead={lastRead}
+          />
+        </ShiftDrawer>
+      )}
+
+      {drawer === "audit" && (
+        <ShiftDrawer
+          title={t("shift.menu.audit")}
+          subtitle={t("shift.audit.subtitle")}
+          icon={<FileClock size={18} />}
+          width="lg"
+          onClose={() => setDrawer(null)}
+        >
+          <AuditBody
+            episodes={props.episodes}
+            council={props.council}
+            councilLoading={props.councilLoading}
+            onDeliberate={props.onDeliberate}
+            agents={props.agents}
+          />
+        </ShiftDrawer>
+      )}
+
+      {drawer === "menu" && props.menu && (
+        <ShiftDrawer
+          title={t("shift.menu.menuEngineering")}
+          icon={<UtensilsCrossed size={18} />}
+          width="lg"
+          onClose={() => setDrawer(null)}
+        >
+          <MenuEngineering matrix={props.menu} />
+        </ShiftDrawer>
+      )}
+
+      {drawer === "benchmark" && props.benchmark && (
+        <ShiftDrawer
+          title={t("shift.menu.benchmark")}
+          icon={<BarChart3 size={18} />}
+          width="lg"
+          onClose={() => setDrawer(null)}
+        >
+          <Benchmark data={props.benchmark} />
+        </ShiftDrawer>
+      )}
+    </div>
+  );
+}
+
+/* ========================================================================== */
+/* Pecas                                                                      */
+/* ========================================================================== */
+
+function MenuItem({
+  icon,
+  label,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" onClick={onClick}>
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+/** Minutos desde a ultima leitura, recalculado sozinho a cada 30s. */
+function useStaleMinutes(value: string | null): number | null {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => tick((n) => n + 1), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  if (!value) return null;
+  const parsed = new Date(value).getTime();
+  if (!Number.isFinite(parsed)) return null;
+  return Math.floor(Math.max(0, Date.now() - parsed) / 60_000);
+}
+
+function FreshnessLabel({ value }: { value: string | null }) {
+  const { t } = useTranslation();
+  const minutes = useStaleMinutes(value);
+  if (minutes == null) {
+    return <>{t("shift.freshness.none")}</>;
+  }
+  if (minutes < 1) return <>{t("shift.freshness.now")}</>;
+  return (
+    <>
+      {t("shift.freshness.ago", {
+        count: minutes,
+      })}
+    </>
+  );
+}
+
+function PriorityBody({
+  priority,
+  busy,
+  onRun,
+  onWhy,
+  onDismiss,
+  onOpenTable,
+}: {
+  priority: Priority;
+  busy: boolean;
+  onRun: () => void;
+  onWhy: () => void;
+  onDismiss?: () => void;
+  onOpenTable?: (tableId: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="cmd-priority-body" data-tone={priority.tone}>
+      <strong className="cmd-priority-headline">{priority.headline}</strong>
+      {priority.window && (
+        <span className="cmd-priority-window">
+          <Clock3 size={14} aria-hidden="true" />
+          {priority.window}
+        </span>
+      )}
+      <p className="cmd-priority-proposal">{priority.proposal}</p>
+
+      <p
+        className="cmd-priority-impact"
+        data-measured={priority.impact.measured}
+      >
+        {priority.impact.text}
+      </p>
+
+      <div className="cmd-priority-meta">
+        <span>{confidenceLabel(t, priority.confidence)}</span>
+        <span aria-hidden="true">·</span>
+        <span>{priority.confidenceNote}</span>
+      </div>
+
+      {priority.evidence.length > 0 && (
+        <dl className="cmd-priority-evidence">
+          {priority.evidence.slice(0, 4).map((line) => (
+            <div key={`${line.label}:${line.value}`}>
+              <dt>{line.label}</dt>
+              <dd>{line.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {!priority.allowed && priority.blockedReason && (
+        <p className="cmd-priority-blocked">{priority.blockedReason}</p>
+      )}
+
+      <div className="cmd-priority-actions">
+        <Button
+          variant="primary"
+          disabled={!priority.allowed || busy}
+          onClick={onRun}
+        >
+          {priority.allowed
+            ? priority.actionLabel
+            : t("shift.priority.blocked")}
+        </Button>
+        <Button variant="secondary" onClick={onWhy}>
+          {t("shift.priority.why")}
+        </Button>
+        {priority.tableId && onOpenTable && (
+          <Button
+            variant="ghost"
+            icon={<ArrowRight size={15} />}
+            onClick={() => onOpenTable(priority.tableId as string)}
+          >
+            {t("shift.priority.openTable")}
+          </Button>
+        )}
+        {onDismiss && (
+          <Button variant="ghost" disabled={busy} onClick={onDismiss}>
+            {t("shift.priority.notNow")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TrailBody({ priority }: { priority: Priority }) {
+  const { t } = useTranslation();
+  const roleLabel: Record<string, string> = {
+    observation: t("shift.trail.role.observation"),
+    prediction: t("shift.trail.role.prediction"),
+    recommendation: t("shift.trail.role.recommendation"),
+    validation: t("shift.trail.role.validation"),
+  };
+  return (
+    <div className="cmd-trail">
+      {priority.trail.length > 0 ? (
+        <ol>
+          {priority.trail.map((step) => (
+            <li key={`${step.role}:${step.agent}`} data-role={step.role}>
+              <header>
+                <strong>{roleLabel[step.role]}</strong>
+                <span>{step.agent}</span>
+              </header>
+              <p>{step.text}</p>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="cmd-empty-line">{t("shift.trail.empty")}</p>
+      )}
+
+      <section className="cmd-trail-what">
+        <h3>{t("shift.trail.whatHappens")}</h3>
+        <p>{priority.consequence}</p>
+      </section>
+
+      {priority.evidence.length > 0 && (
+        <section className="cmd-trail-what">
+          <h3>{t("shift.trail.dataUsed")}</h3>
+          <dl className="cmd-priority-evidence">
+            {priority.evidence.map((line) => (
+              <div key={`${line.label}:${line.value}`}>
+                <dt>{line.label}</dt>
+                <dd>{line.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      <p className="cmd-caveat">
+        <Info size={14} aria-hidden="true" />
+        {t("shift.trail.caveat")}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Grafico de procura × capacidade. SVG puro: sem biblioteca, com leitura em
+ * texto ao lado e uma tabela alternativa para quem usa leitor de tela — um
+ * grafico sem interpretacao nao e informacao, e um grafico sem tabela nao e
+ * acessivel.
+ */
+function OutlookChart({
+  outlook,
+}: {
+  outlook: NonNullable<ReturnType<typeof buildOutlook>>;
+}) {
+  const { t } = useTranslation();
+  const width = 320;
+  const height = 74;
+  const max = Math.max(
+    outlook.points[0]?.capacity ?? 1,
+    ...outlook.points.map((point) => point.demand),
+    1,
+  );
+  const step =
+    outlook.points.length > 1 ? width / (outlook.points.length - 1) : width;
+  const line = outlook.points
+    .map((point, index) => {
+      const x = index * step;
+      const y = height - (point.demand / max) * height;
+      return `${index === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  const capacityY =
+    height - ((outlook.points[0]?.capacity ?? 0) / max) * height;
+
+  return (
+    <figure className="cmd-chart">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={outlook.reading}
+      >
+        <line
+          className="cmd-chart-capacity"
+          x1="0"
+          x2={width}
+          y1={capacityY}
+          y2={capacityY}
+        />
+        <path className="cmd-chart-demand" d={line} />
+      </svg>
+      <figcaption className="cmd-sr">{outlook.reading}</figcaption>
+      <table className="cmd-sr">
+        <caption>{t("shift.outlook.tableCaption")}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{t("shift.outlook.when")}</th>
+            <th scope="col">{t("shift.outlook.demand")}</th>
+            <th scope="col">{t("shift.outlook.capacity")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {outlook.points.map((point) => (
+            <tr key={point.atMin}>
+              <td>{point.atMin} min</td>
+              <td>{point.demand}</td>
+              <td>{point.capacity}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
+  );
+}
+
+function OutlookBody({
+  outlook,
+  forecast,
+  profile,
+}: {
+  outlook: ReturnType<typeof buildOutlook>;
+  forecast: BrainOccupancyForecast | null;
+  profile: BrainOperatingProfile | null;
+}) {
+  const { t } = useTranslation();
+  if (!outlook || !forecast) {
+    return (
+      <EmptyState
+        title={t("shift.outlook.emptyTitle")}
+        description={t("shift.outlook.emptyBody")}
+      />
+    );
+  }
+  return (
+    <div className="cmd-outlook-full">
+      <p className="cmd-outlook-reading">{outlook.reading}</p>
+      {outlook.staffing && (
+        <p className="cmd-outlook-staffing">
+          {t("shift.outlook.staffing", {
+            minutes: outlook.staffing.atMin,
+            waiters: outlook.staffing.waiters,
+            kitchen: outlook.staffing.kitchen,
+          })}
+        </p>
+      )}
+      <table className="cmd-table">
+        <thead>
+          <tr>
+            <th scope="col">{t("shift.outlook.when")}</th>
+            <th scope="col">{t("shift.outlook.demand")}</th>
+            <th scope="col">{t("shift.outlook.free")}</th>
+            <th scope="col">{t("shift.outlook.departures")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {forecast.windows.map((window) => (
+            <tr key={window.atMin}>
+              <td>{window.atMin} min</td>
+              <td>{window.expectedActive}</td>
+              <td>{window.expectedFree}</td>
+              <td>{window.departures}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="cmd-caveat">
+        <Info size={14} aria-hidden="true" />
+        {profile
+          ? t("shift.outlook.basis", {
+              sessions: profile.sessionsSampled,
+              days: profile.windowDays,
+            })
+          : t("shift.outlook.noBasis")}
+      </p>
+    </div>
+  );
+}
+
+function DomainBody({
+  domain,
+  data,
+  stock,
+  labor,
+  deliveryLate,
+}: {
+  domain: LiveDomain;
+  data: ReturnType<typeof useBrainDashboard>;
+  stock: StockForecast | null;
+  labor: Awaited<ReturnType<typeof api.aiLaborPlan>> | null;
+  deliveryLate: number;
+}) {
+  const { t } = useTranslation();
+
+  if (domain.id === "stock" && stock) {
+    return <StockRisk forecast={stock} />;
+  }
+
+  if (domain.id === "kitchen") {
+    const groups: Array<[string, typeof data.kitchenFlow.fila]> = [
+      [t("shift.domain.kitchen.queue"), data.kitchenFlow.fila],
+      [t("shift.domain.kitchen.making"), data.kitchenFlow.emPreparo],
+      [t("shift.domain.kitchen.ready"), data.kitchenFlow.pronto],
+    ];
+    return (
+      <div className="cmd-domain">
+        <DomainSummary domain={domain} />
+        {groups.map(([label, tickets]) => (
+          <section key={label}>
+            <h3>
+              {label} <span>{tickets.length}</span>
+            </h3>
+            {tickets.length > 0 ? (
+              <ul className="cmd-domain-tickets">
+                {tickets.slice(0, 8).map((ticket) => (
+                  <li key={ticket.id}>
+                    <strong>{ticket.name}</strong>
+                    <small>
+                      {ticket.table} · {ticket.code}
+                    </small>
+                    <time>{ticket.elapsedLabel}</time>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="cmd-empty-line">{t("shift.domain.kitchen.none")}</p>
+            )}
+          </section>
+        ))}
+      </div>
+    );
+  }
+
+  if (domain.id === "team" && labor) {
+    return (
+      <div className="cmd-domain">
+        <DomainSummary domain={domain} />
+        <table className="cmd-table">
+          <thead>
+            <tr>
+              <th scope="col">{t("shift.outlook.when")}</th>
+              <th scope="col">{t("shift.domain.team.salon")}</th>
+              <th scope="col">{t("shift.domain.team.kitchen")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {labor.windows.map((window) => (
+              <tr key={window.atMin}>
+                <td>{window.atMin} min</td>
+                <td>{window.waiters}</td>
+                <td>{window.kitchen}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  if (domain.id === "delivery") {
+    return (
+      <div className="cmd-domain">
+        <DomainSummary domain={domain} />
+        <p className="cmd-empty-line">
+          {deliveryLate > 0
+            ? t("shift.domain.delivery.lateBody", {
+                count: deliveryLate,
+              })
+            : t("shift.domain.delivery.okBody")}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="cmd-domain">
+      <DomainSummary domain={domain} />
+      <p className="cmd-empty-line">{t("shift.domain.genericBody")}</p>
+    </div>
+  );
+}
+
+function DomainSummary({ domain }: { domain: LiveDomain }) {
+  return (
+    <div className="cmd-domain-summary" data-state={domain.state}>
+      <strong>{domain.value}</strong>
+      <span>{domain.detail}</span>
+      {domain.comparison && <em>{domain.comparison}</em>}
+    </div>
+  );
+}
+
+function AuditBody({
+  episodes,
+  council,
+  councilLoading,
+  onDeliberate,
+  agents,
+}: {
+  episodes: Episode[];
+  council: Deliberation | null;
+  councilLoading: boolean;
+  onDeliberate: () => void;
+  agents: AgentStatus[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="cmd-audit">
+      <section>
+        <h3>{t("shift.audit.signals")}</h3>
+        <ul className="cmd-audit-signals">
+          {agents.map((agent) => (
+            <li key={agent.key} data-state={agent.state}>
+              <strong>{agent.name}</strong>
+              <small>{agent.metric}</small>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h3>{t("shift.audit.timeline")}</h3>
+        {episodes.length > 0 ? (
+          <ol className="cmd-audit-timeline">
+            {episodes.slice(0, 20).map((episode) => (
+              <li key={episode.id}>
+                <time dateTime={episode.at}>{formatDateTime(episode.at)}</time>
+                <div>
+                  <strong>{episode.action?.title ?? episode.trigger}</strong>
+                  <p>{episode.context.note}</p>
+                  {episode.action && (
+                    <small>
+                      {t("shift.audit.by", {
+                        actor: episode.action.by,
+                      })}
+                    </small>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="cmd-empty-line">{t("shift.audit.empty")}</p>
+        )}
+      </section>
+
+      <section>
+        <h3>{t("shift.audit.council")}</h3>
+        {council ? (
+          <>
+            <p className="cmd-audit-question">{council.question}</p>
+            <ol className="cmd-audit-council">
+              {council.steps.map((step, index) => (
+                <li key={`${step.agentKey}:${index}`}>
+                  <strong>{step.agentName}</strong>
+                  <p>{step.text}</p>
+                </li>
+              ))}
+            </ol>
+            <p className="cmd-audit-conclusion">{council.conclusion}</p>
+          </>
+        ) : (
+          <p className="cmd-empty-line">
+            {councilLoading
+              ? t("shift.audit.councilLoading")
+              : t("shift.audit.councilEmpty")}
+          </p>
+        )}
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={councilLoading}
+          onClick={onDeliberate}
+        >
+          {t("shift.audit.deliberate")}
+        </Button>
+      </section>
+    </div>
+  );
+}
+
+/** Reexporta para o contrato de teste e para quem monta a tela. */
+export { SINAPSE_NAME };
+export type { Priority };

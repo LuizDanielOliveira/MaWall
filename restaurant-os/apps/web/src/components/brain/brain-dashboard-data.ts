@@ -55,11 +55,32 @@ export type BrainVitals = {
   ritmoPedidos: number;
 };
 
+/**
+ * Cozinha em MINUTOS, nao so em contagem.
+ *
+ * "14 pratos ativos" nao responde a pergunta que o gestor faz ("a cozinha esta
+ * atrasando?"). O que responde e o tempo medido agora contra o alvo dos MESMOS
+ * itens que estao na bancada — por isso os dois viajam juntos, e por isso
+ * `targetMin` e nulo quando nenhum item em preparo tem alvo cadastrado: sem
+ * alvo nao existe "acima do normal", existe apenas um numero solto.
+ */
+export type BrainKitchenLoad = {
+  activeCount: number;
+  overdueCount: number;
+  /** Media do tempo decorrido dos itens em preparo agora. */
+  avgPrepMin: number | null;
+  /** Media do tempo de preparo cadastrado desses mesmos itens. */
+  targetMin: number | null;
+};
+
 export type BrainDashboardData = {
   metrics: BrainMetrics;
   vitals: BrainVitals;
   kitchenFlow: KitchenFlow;
+  kitchenLoad: BrainKitchenLoad;
   shiftState: "open" | "closed" | "unknown";
+  /** Quando o turno aberto comecou. Nulo quando nao ha turno ou permissao. */
+  shiftOpenedAt: string | null;
   isLoading: boolean;
 };
 
@@ -199,6 +220,23 @@ export function useBrainDashboard(
       return getTicketElapsedSeconds(ticket) / 60 > targetMin;
     }).length;
 
+    // Tempo MEDIDO na bancada contra o alvo dos mesmos itens. O alvo so conta
+    // quando esta cadastrado: um padrao chutado viraria "acima do normal"
+    // inventado, que e exatamente o que a tela nao pode dizer.
+    const prepSamples = emPreparo.map((ticket) => ({
+      elapsedMin: getTicketElapsedSeconds(ticket) / 60,
+      targetMin: ticket.items?.[0]?.orderItem?.product?.preparationTimeMinutes ?? null,
+    }));
+    const withTarget = prepSamples.filter((sample) => sample.targetMin != null);
+    const avgPrepMin =
+      prepSamples.length > 0
+        ? prepSamples.reduce((sum, sample) => sum + sample.elapsedMin, 0) / prepSamples.length
+        : null;
+    const targetMin =
+      withTarget.length > 0
+        ? withTarget.reduce((sum, sample) => sum + (sample.targetMin as number), 0) / withTarget.length
+        : null;
+
     // ---- Caixa ----
     let aguardPgtoCents = 0;
     for (const table of tables) {
@@ -256,6 +294,12 @@ export function useBrainDashboard(
         pronto: pronto.map((ticket) => ticketToFlow(t, ticket)),
         servido: servido.map((ticket) => ticketToFlow(t, ticket)),
       },
+      kitchenLoad: {
+        activeCount: active.length,
+        overdueCount,
+        avgPrepMin: avgPrepMin == null ? null : Math.round(avgPrepMin),
+        targetMin: targetMin == null ? null : Math.round(targetMin),
+      },
       shiftState: !canViewCash
         ? "unknown"
         : shiftCurrentQuery.isLoading || shiftCurrentQuery.isError
@@ -263,6 +307,7 @@ export function useBrainDashboard(
           : shiftCurrent
             ? "open"
             : "closed",
+      shiftOpenedAt: shiftCurrent?.period.openedAt ?? null,
       isLoading,
     };
   }, [

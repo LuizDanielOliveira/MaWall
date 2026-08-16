@@ -152,23 +152,39 @@ test("entering the floor editor keeps the operational map visible while its chun
  * removido do produto, e com ele o carregamento sob demanda que o teste
  * media. Nao ha o que proteger quando nao ha tela.
  *
- * O teste abaixo sobreviveu porque a preguica das consultas por aba continua
- * existindo — o que mudou e que o gatilho "grafo profundo" deixou de existir.
+ * O teste abaixo sobreviveu duas reescritas porque a PROPRIEDADE nao mudou:
+ * consulta secundaria nao roda para uma tela que ninguem abriu. O que mudou
+ * duas vezes foi o gatilho — primeiro `deepDataRequested` (universo), depois
+ * `activeTab` (as seis abas). Em 16/08/2026 as abas sairam junto com o painel
+ * "IA operacional" e o gatilho passou a ser a GAVETA aberta.
  */
-test("Sinapse defers secondary contracts until their tab needs them", () => {
-  assert.match(brainCenter, /const \[activeTab, setActiveTab\]/);
-  // Antes havia um segundo gatilho, `deepDataRequested`, ligado so quando o
-  // universo abria. Ele sumiu junto com o universo; se voltar sem tela que o
-  // justifique, e consulta pesada rodando para ninguem.
-  // Mira a CONSTRUCAO, nao a palavra: o comentario que explica a remocao cita
-  // o nome, e um teste que reprovasse por isso obrigaria a apagar a explicacao
-  // justamente do trecho que mais precisa dela.
+test("Sinapse defers secondary contracts until a drawer needs them", () => {
+  assert.match(brainCenter, /const \[openDrawer, setOpenDrawer\]/);
+  assert.match(brainCenter, /onDrawerChange=\{setOpenDrawer\}/);
+
+  // Gatilhos mortos nao voltam pela porta dos fundos. Mira a CONSTRUCAO, nao a
+  // palavra: os comentarios que registram as remocoes citam os nomes de
+  // proposito, e reprovar por isso obrigaria a apagar a explicacao.
   assert.doesNotMatch(brainCenter, /const deepDataRequested/);
-  assert.doesNotMatch(brainCenter, /\|\|\s*deepDataRequested/);
-  assert.match(brainCenter, /activeTab === "forecast"/);
-  assert.match(brainCenter, /activeTab === "memory"/);
-  assert.match(brainCenter, /activeTab === "autonomy"/);
-  assert.match(brainCenter, /activeTab === "health"/);
-  assert.match(brainCenter, /activeTab === "audit"/);
-  assert.match(brainCenter, /onActiveTabChange=\{setActiveTab\}/);
+  assert.doesNotMatch(brainCenter, /const \[activeTab, setActiveTab\]/);
+
+  // Cada gaveta paga so o que ela mostra.
+  for (const drawer of [
+    "audit",
+    "menu",
+    "summary",
+    "benchmark",
+    "diagnostics",
+    "learnings",
+    "autonomy",
+  ]) {
+    assert.match(brainCenter, new RegExp(`openDrawer === "${drawer}"`));
+  }
+
+  // O intervalo tambem e gateado: `enabled: false` para a busca, mas um
+  // `refetchInterval` fixo volta a agendar assim que a gaveta abre e fecha.
+  assert.match(
+    brainCenter,
+    /refetchInterval: openDrawer === "autonomy" \? 60_000 : false/,
+  );
 });

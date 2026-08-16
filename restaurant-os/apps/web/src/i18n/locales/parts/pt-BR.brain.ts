@@ -657,6 +657,472 @@ const ptBRBrain = {
       fillsIn: "lota em",
     },
   },
+
+  /* ======================================================================
+   * COMANDO DO TURNO (16/08/2026)
+   *
+   * Namespace irmao de `brain` no MESMO arquivo lazy, porque e a mesma tela
+   * atras da mesma fronteira: quem nunca abre a IA nunca baixa estas linhas.
+   *
+   * A regra de escrita aqui e diferente da do painel antigo. Antes o texto
+   * falava com quem construiu o sistema ("Inferido", "Origem: Event bus
+   * operacional", "Não informada pelo contrato"). Agora fala com quem esta
+   * com o salao cheio: frase inteira, sujeito e verbo, e nenhum termo que
+   * exija conhecer a arquitetura para entender.
+   * ====================================================================== */
+  shift: {
+    /* O nome da tela mora em `nav.ai.label`: dois lugares viram dois nomes. */
+    branchFallback: "Unidade atual",
+    openedAt: "aberto às {{time}}",
+
+    phase: {
+      prep: "Preparação",
+      live: "Operação ao vivo",
+      close: "Fechamento",
+    },
+
+    freshness: {
+      none: "Sem leitura",
+      now: "Atualizado agora",
+      ago_one: "Atualizado há {{count}} minuto",
+      ago_other: "Atualizado há {{count}} minutos",
+    },
+
+    menu: {
+      label: "Painéis",
+      aria: "Mais painéis do turno",
+      summary: "Resumo do turno",
+      outlook: "Previsão das próximas horas",
+      learnings: "Aprendizados e playbooks",
+      autonomy: "O que a Sinapse pode fazer",
+      audit: "Histórico e auditoria",
+      menuEngineering: "Engenharia de cardápio",
+      benchmark: "Comparar unidades",
+      diagnostics: "Diagnóstico da IA",
+    },
+
+    ask: {
+      label: "Pergunte à Sinapse",
+      placeholder:
+        "Pergunte sobre salão, cozinha, pedidos, estoque, equipe ou faturamento…",
+      open: "Perguntar à Sinapse",
+      send: "Perguntar",
+      preparing: "Preparando a conversa…",
+      prep1: "O que falta preparar?",
+      prep2: "Algum item corre risco de faltar hoje?",
+      prep3: "A escala está adequada?",
+      live1: "Onde está o maior gargalo?",
+      live2: "Alguma mesa está em risco?",
+      live3: "Vale pausar o delivery?",
+      close1: "O que saiu do padrão hoje?",
+      close2: "Quais decisões funcionaram?",
+      close3: "Monte o resumo para o proprietário.",
+    },
+
+    state: {
+      controlled: "Sob controle",
+      attention: "Atenção",
+      critical: "Crítico",
+      unknown: "Dados desatualizados",
+      limited: "Sinapse em modo limitado",
+      closed: "Turno fechado",
+      controlledSentence:
+        "Movimento dentro do esperado. Nenhuma decisão aguardando você neste momento.",
+      quietSentence:
+        "Turno aberto e ainda sem movimento. A Sinapse começa a comparar os sinais assim que os primeiros pedidos entrarem.",
+      attentionSentence_one:
+        "A operação está de pé, com {{count}} ponto aguardando sua decisão.",
+      attentionSentence_other:
+        "A operação está de pé, com {{count}} pontos aguardando sua decisão.",
+      criticalSentence_one:
+        "{{count}} situação exige decisão agora. O resto da operação continua sendo acompanhado.",
+      criticalSentence_other:
+        "{{count}} situações exigem decisão agora. O resto da operação continua sendo acompanhado.",
+      staleSentence:
+        "A última leitura completa foi há {{minutes}} minutos. As recomendações automáticas estão pausadas até a sincronização voltar.",
+      limitedSentence:
+        "O monitoramento básico continua funcionando. Perguntas, previsões avançadas e novas recomendações estão temporariamente pausadas.",
+      closedSentence:
+        "Nenhum turno aberto agora. A Sinapse acompanha o sistema, mas não tem operação para comparar.",
+      prepSentence:
+        "Antes da abertura. A Sinapse está conferindo estoque, reservas e escala para o turno que vem.",
+      openSummary: "Ver resumo do turno",
+      openShift: "Abrir turno",
+    },
+
+    outlook: {
+      title: "Próximos 90 minutos",
+      open: "Abrir previsão completa",
+      calm: "Nenhuma pressão de ocupação prevista para a próxima hora e meia.",
+      pressure:
+        "Pico moderado previsto em {{minutes}} minutos, ainda dentro da capacidade.",
+      overCapacity:
+        "A procura deve encostar na capacidade do salão daqui a {{minutes}} minutos.",
+      staffing:
+        "No pico (daqui a {{minutes}} min) o plano sugere {{waiters}} pessoas no salão e {{kitchen}} na cozinha.",
+      basis:
+        "Baseado em {{sessions}} atendimentos dos últimos {{days}} dias desta unidade.",
+      noBasis: "O perfil histórico desta unidade ainda está sendo formado.",
+      empty:
+        "Ainda não há histórico suficiente para prever as próximas horas desta unidade.",
+      emptyTitle: "Previsão ainda indisponível",
+      emptyBody:
+        "A Sinapse não estima ocupação sem histórico suficiente desta unidade.",
+      tableCaption: "Procura prevista por janela",
+      when: "Daqui a",
+      demand: "Mesas previstas",
+      capacity: "Capacidade",
+      free: "Livres",
+      departures: "Saídas",
+    },
+
+    live: {
+      title: "Operação ao vivo",
+      needsAction: "precisa de ação",
+    },
+
+    domain: {
+      noReading: "—",
+      noData: "Sem leitura disponível",
+      minutes: "{{minutes}} min",
+      genericBody:
+        "Os números acima vêm da leitura ao vivo. Para agir sobre eles, use a tela da área correspondente.",
+      salon: {
+        label: "Salão",
+        detail: "{{guests}} pessoas em {{seats}} lugares",
+        asUsual: "No ritmo normal deste horário",
+        vsUsual_one: "{{delta}} mesa a mais que o normal deste horário",
+        vsUsual_other: "{{delta}} mesas a mais que o normal deste horário",
+        belowUsual_one: "{{delta}} mesa a menos que o normal deste horário",
+        belowUsual_other: "{{delta}} mesas a menos que o normal deste horário",
+      },
+      kitchen: {
+        label: "Cozinha",
+        detail_one: "{{count}} item em produção",
+        detail_other: "{{count}} itens em produção",
+        idle: "Nenhum item na bancada",
+        above: "{{delta}} min acima do tempo previsto dos pratos",
+        within: "Dentro do tempo previsto",
+        queue: "Na fila",
+        making: "Em preparo",
+        ready: "Prontos",
+        none: "Nada aqui neste momento.",
+      },
+      orders: {
+        label: "Pedidos",
+        rate: "{{count}} na última hora",
+      },
+      delivery: {
+        label: "Delivery",
+        detail: "{{done}} entregue hoje",
+        late_one: "{{count}} entrega atrasada",
+        late_other: "{{count}} entregas atrasadas",
+        lateBody_one:
+          "{{count}} entrega passou do prazo. O painel de Rotas & Entregas mostra onde cada uma está.",
+        lateBody_other:
+          "{{count}} entregas passaram do prazo. O painel de Rotas & Entregas mostra onde cada uma está.",
+        okBody: "Nenhuma entrega fora do prazo neste momento.",
+      },
+      stock: {
+        label: "Estoque",
+        detail: "de {{total}} itens acompanhados",
+        rupture: "{{count}} pode acabar hoje",
+      },
+      team: {
+        label: "Equipe",
+        detail: "{{waiters}} no salão, {{kitchen}} na cozinha",
+        peak: "O pico em {{minutes}} min pede {{waiters}} no salão",
+        enough: "Suficiente para o pico previsto",
+        salon: "Salão",
+        kitchen: "Cozinha",
+      },
+      cash: {
+        label: "Caixa",
+        detail_one: "{{count}} mesa aguardando pagamento",
+        detail_other: "{{count}} mesas aguardando pagamento",
+        vsAverage: "{{delta}}% em relação à média dos turnos",
+      },
+    },
+
+    priority: {
+      title: "Prioridade agora",
+      why: "Como chegamos a isso",
+      blocked: "Sem permissão",
+      notNow: "Não agora",
+      openTable: "Abrir a mesa",
+      clear: "Nada aguardando você agora",
+      clearBody:
+        "A Sinapse continua acompanhando salão, cozinha e caixa, e só interrompe quando houver motivo verificável.",
+      criticalBriefing: "A Sinapse encontrou algo que precisa da sua leitura",
+    },
+
+    queue: {
+      title: "Fila de decisões",
+      empty:
+        "Nenhuma outra decisão na fila. Tudo o que precisava de uma pessoa já passou por aqui.",
+    },
+
+    bucket: {
+      now: "Importante agora",
+      soon: "Próximos 30 minutos",
+      watch: "Apenas acompanhar",
+    },
+
+    results: {
+      title: "Resultados recentes",
+      empty:
+        "Nenhuma ação foi aplicada ainda neste período. Quando uma for, o resultado dela aparece aqui.",
+      genericAction: "Ação registrada",
+      resolved: "Aprovada por {{actor}} · a situação normalizou em {{minutes}} min.",
+      pending:
+        "Aprovada por {{actor}} · a Sinapse ainda está observando o desfecho.",
+      openImpact: "Ver o impacto medido",
+    },
+
+    /*
+     * O ROTULO DO BOTAO DESCREVE A ACAO. "Aceitar recomendação" nao dizia o
+     * que ia mudar, em que area, por quanto tempo, nem se dava para voltar.
+     */
+    /*
+     * "shift.action.*" MUDOU PARA O NUCLEO ("locales/pt-BR.ts").
+     *
+     * O rotulo concreto de cada acao e usado em DUAS rotas — o Comando do
+     * turno e o cartao de acoes do mapa do salao — e esta parte do catalogo so
+     * viaja com a rota de IA. Deixado aqui, o salao renderizava a chave crua.
+     * Vocabulario compartilhado por rotas mora no nucleo; o resto do "shift"
+     * continua aqui, atras da fronteira lazy.
+     */
+
+    /*
+     * CONSEQUENCIA: lida do executor no servidor, nao escrita de imaginacao.
+     * Cada frase corresponde ao que `action.service.ts` faz de fato.
+     */
+    consequence: {
+      requestBill:
+        "A conta passa a aguardar pagamento e o salão é avisado. Nenhum valor é cobrado agora — o pagamento continua sendo lançado por uma pessoa no caixa.",
+      markClean:
+        "A mesa fica livre para receber novos clientes. Nenhuma conta é fechada por isso e o status pode ser mudado de novo no mapa do salão.",
+      prioritize:
+        "O pedido sobe na fila da cozinha. Nenhum outro pedido é cancelado e a ordem pode ser mudada de novo.",
+      pauseItem:
+        "O item deixa de aceitar novos pedidos, inclusive no delivery. Pedidos já em andamento não mudam e você pode reativar a qualquer momento.",
+      purchaseDraft:
+        "Cria um rascunho de compra para conferência. Nada é comprado e nenhum fornecedor é acionado.",
+      briefing:
+        "Registra a sua resposta para a Sinapse aprender. Nenhuma alteração é feita na operação.",
+      nudge:
+        "Nada é alterado: este item existe para você olhar e decidir fora da Sinapse.",
+      generic: "A Sinapse aplica a ação e registra quem aprovou.",
+    },
+
+    confirm: {
+      cancel: "Agora não",
+      reversible: "Você pode desfazer isso depois.",
+      irreversible: "Isto não se desfaz com um clique.",
+      unknownRevert: "A Sinapse não sabe dizer se esta ação se desfaz.",
+    },
+
+    confidence: {
+      high: "Confiança alta",
+      medium: "Confiança média",
+      low: "Confiança baixa",
+      unknown: "Confiança não calculada",
+      fromLadder:
+        "Autonomia atual desta ação: {{level}}. A Sinapse aprendeu isso com o histórico de aprovações.",
+      noLadder:
+        "Ainda não há histórico suficiente desta ação para calibrar a confiança.",
+      briefing:
+        "Vinda da leitura do turno; a Sinapse não calcula confiança para texto livre.",
+      nudge: "Regra determinística da unidade, sem estimativa de confiança.",
+    },
+
+    /*
+     * IMPACTO: so afirma o que foi OBSERVADO. `notMeasured` existe para a tela
+     * nunca prometer "evita de 3 a 5 atrasos" quando ninguem mediu isso.
+     */
+    impact: {
+      measuredMoney:
+        "Nas últimas {{resolved}} vezes deste tipo, a situação se resolveu em {{minutes}} min em média, com {{money}} recuperados.",
+      measuredTime:
+        "Nas últimas {{resolved}} vezes deste tipo, a situação se resolveu em {{minutes}} min em média.",
+      resolutionRate:
+        "{{resolved}} de {{observed}} situações deste tipo se resolveram depois da ação.",
+      notMeasured:
+        "O efeito deste tipo de ação ainda não foi medido aqui. A Sinapse vai registrar o resultado desta vez.",
+      briefing:
+        "Esta é uma leitura, não uma ação automática: nada muda no sistema até você decidir o que fazer.",
+      nudge:
+        "Aviso da política de alertas da unidade. A Sinapse não propõe execução automática aqui.",
+    },
+
+    evidence: {
+      kitchenOverdue: "Pedidos acima do tempo",
+      openTables: "Mesas abertas",
+      occupancy: "Ocupação do salão",
+      reference: "Referência",
+    },
+
+    window: { until: "Vale até {{time}}" },
+    blocked: {
+      permission:
+        "Seu perfil não pode executar esta ação. Peça a quem tem permissão.",
+    },
+
+    /* Os agentes descem para a explicacao: eles justificam, nao decoram. */
+    trail: {
+      whatHappens: "O que acontece se você aprovar",
+      dataUsed: "Dados usados",
+      empty:
+        "Este item veio de uma regra fixa da unidade, sem cadeia de raciocínio para mostrar.",
+      caveat:
+        "A Sinapse mostra evidência, regra e contexto — não o raciocínio interno bruto do modelo.",
+      observed:
+        "A Sinapse leu {{tables}} mesas abertas e {{orders}} pedidos ativos nesta leitura.",
+      predicted: "A previsão aponta pressão de ocupação em {{minutes}} minutos.",
+      validatedAllowed:
+        "A ação está dentro das regras da unidade e do seu nível de permissão.",
+      validatedBlocked:
+        "A ação está dentro das regras da unidade, mas o seu perfil não pode executá-la.",
+      briefingObserved: "Leitura do turno com {{count}} evidências reunidas.",
+      briefingValidation:
+        "Nenhuma ação automática foi liberada para esta leitura.",
+      role: {
+        observation: "Observação",
+        prediction: "Previsão",
+        recommendation: "Recomendação",
+        validation: "Validação",
+      },
+      agent: {
+        sentinela: "Sentinela",
+        oraculo: "Oráculo",
+        estrategista: "Estrategista",
+        zelador: "Zelador",
+      },
+    },
+
+    autonomy: {
+      subtitle: "Quatro níveis por área, com a regra de cada um e quem segura o quê.",
+      scaleAria: "Escala de autonomia",
+      running: "Automação ativa",
+      runningBody:
+        "As áreas marcadas como “Executar” seguem sozinhas dentro das regras. Você pode parar tudo de uma vez.",
+      stopped: "Automação pausada",
+      stoppedBody:
+        "Nenhuma ação segue sozinha desde {{time}}. A Sinapse continua observando e recomendando.",
+      stop: "Pausar toda automação",
+      resume: "Retomar automação",
+      inFlight: "{{count}} ação em execução neste momento.",
+      readOnly:
+        "Você pode ver estas regras, mas só quem administra a unidade pode alterá-las.",
+      toggleLabel: "Deixar seguir sozinha",
+      heldBySwitch:
+        "Esta ação já tem histórico para seguir sozinha, mas a chave está desligada — ela vai continuar esperando aprovação.",
+      needsHistory:
+        "Precisa de {{missing}} aprovação manual para poder seguir sozinha ({{done}} de {{needed}} até agora).",
+      noReason: "Sem histórico suficiente para explicar este nível ainda.",
+      emptyAreas:
+        "Nenhuma área com autonomia configurada nesta unidade. Tudo depende de uma pessoa.",
+      interrupt: "Quando a Sinapse pode te interromper",
+      history: "Últimas mudanças de autonomia",
+      transition: "{{label}}: {{from}} → {{to}}",
+      whoChanged: "Ver quem alterou, no histórico e auditoria",
+      level: {
+        observe: "Observar",
+        suggest: "Recomendar",
+        prepare: "Preparar",
+        execute: "Executar dentro das regras",
+      },
+      meaning: {
+        observe:
+          "A Sinapse apenas acompanha e registra. Não sugere nada nesta área.",
+        suggest:
+          "A Sinapse avisa quando vê algo, mas não deixa nada pronto para aplicar.",
+        prepare:
+          "A Sinapse monta a ação, mostra o que vai mudar e espera a sua aprovação.",
+        execute:
+          "Ações reversíveis já autorizadas seguem sozinhas. Tudo fica registrado e pode ser revertido.",
+      },
+    },
+
+    learn: {
+      subtitle: "O que a Sinapse observou nesta unidade e com que base.",
+      patterns: "O que se repete nesta unidade",
+      basis:
+        "Baseado em {{sample}} ocasiões parecidas · visto {{seen}} vezes entre {{first}} e {{last}}.",
+      recurring: "Padrão recorrente",
+      detected: "Observado uma vez",
+      noPatterns:
+        "Ainda não há turnos suficientes para a Sinapse afirmar que algo se repete aqui.",
+      caveat:
+        "Estes são padrões observados, não causas comprovadas. Duas coisas acontecerem juntas não significa que uma causou a outra.",
+      works: "O que costuma funcionar",
+      kind: "Tipo de sugestão",
+      context: "Contexto",
+      rate: "Deu certo",
+      sample: "Amostra",
+      association:
+        "Quando “{{kind}}” foi aceita em {{bucket}}, a situação se resolveu {{uplift}} pontos mais vezes do que quando não foi ({{sample}} casos).",
+      feedback: "O que a sua resposta já mudou",
+      feedbackBasis:
+        "{{feedbacks}} respostas suas em {{days}} dias, sobre {{decisions}} decisões.",
+      noAdjust:
+        "Nenhum ajuste ainda: a Sinapse precisa de mais respostas suas para mudar o que sugere.",
+      impact: "Impacto medido",
+      impactBasis:
+        "Em {{days}} dias, {{resolved}} de {{observed}} situações acompanhadas se resolveram depois de uma ação.",
+      minutesSaved: "minutos economizados",
+      moneyRecovered: "em risco recuperado",
+    },
+
+    /* O erro cru do provedor mora aqui, longe de quem esta operando. */
+    diag: {
+      subtitle:
+        "Estado técnico, custo e calibragem. Nada disso interrompe quem está operando.",
+      engine: "Motor de linguagem",
+      engineOk: "Conectado e respondendo.",
+      engineDown:
+        "Indisponível. As recomendações estão vindo das regras determinísticas.",
+      configured: "Chave configurada",
+      reasonCode: "Código do motivo",
+      since: "Nesse estado desde",
+      lastRead: "Última leitura da operação",
+      realtime: "Tempo real",
+      socketOn: "conectado por evento",
+      socketOff: "sem socket, atualizando por tempo",
+      yes: "sim",
+      no: "não",
+      unknown: "não informado",
+      cost: "Custo da IA",
+      costNote: "Referente a {{date}}.",
+      costDay: "gasto no dia",
+      calls: "chamadas ao provedor",
+      cache: "aproveitamento de cache",
+      trust: "Onde a Sinapse acerta e onde ela é cega",
+      noSample: "sem amostra",
+      gaps: "O que ela não consegue ver",
+    },
+
+    audit: {
+      subtitle: "A trilha completa, na ordem em que aconteceu.",
+      signals: "Sinais monitorados",
+      timeline: "O que aconteceu",
+      by: "por {{actor}}",
+      empty: "Nenhum episódio registrado neste período.",
+      council: "Deliberação da Sinapse",
+      councilEmpty: "Nenhuma deliberação registrada ainda.",
+      councilLoading: "Deliberando…",
+      deliberate: "Deliberar de novo",
+    },
+
+    summary: {
+      refresh: "Atualizar resumo",
+      refreshing: "Atualizando…",
+      loading: "Montando o resumo do turno…",
+      empty: "Ainda não há resumo para este período.",
+    },
+
+    drawer: { close: "Fechar painel" },
+  },
 };
 
 export default ptBRBrain;

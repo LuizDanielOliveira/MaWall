@@ -1,0 +1,1763 @@
+/* ==========================================================================
+   COMANDO DO TURNO — calma operacional.
+
+   Um restaurante em servico ja e um ambiente caotico. A tela nao compete com
+   ele: sem gradiente, sem particula, sem brilho. O que ela faz e criar
+   HIERARQUIA, que era exatamente o que faltava — na tela antiga todo bloco
+   tinha o mesmo fundo, a mesma borda, o mesmo raio e o mesmo peso, entao a
+   recomendacao que evita um atraso pesava igual a "0 eventos processados".
+
+   Regras que este arquivo cumpre e que valem revisao antes de qualquer edicao:
+
+   1. TRES SUPERFICIES, no maximo (canvas → superficie → elevada). Card dentro
+      de card dentro de card foi o que produziu a sopa de caixas anterior.
+   2. NADA operacional abaixo de 14px. 12px existe so para metadado (hora,
+      referencia, legenda).
+   3. ALVO de 44px de altura em qualquer acao. O Design System entrega 32px no
+      tamanho `sm`; aqui ele e elevado, porque esta tela e usada em pe, no
+      corredor, as vezes no toque.
+   4. ESTADO nunca so por cor: sempre icone + palavra + frase. As cores abaixo
+      sao reforco, nao o canal.
+   5. Tudo em `rem` e grades fluidas, para o zoom de 200% encolher a coluna em
+      vez de quebrar a pagina.
+   ========================================================================== */
+
+.cmd {
+  /* --- superficies (as tres unicas) --- */
+  --cmd-canvas: var(--ros-canvas);
+  --cmd-surface: var(--ros-surface);
+  --cmd-raised: var(--ros-surface-raised);
+  --cmd-border: var(--ros-border);
+  --cmd-border-strong: var(--ros-border-strong);
+
+  /* --- tinta --- */
+  --cmd-text: var(--ros-text);
+  --cmd-text-soft: var(--ros-text-soft);
+  --cmd-muted: var(--ros-text-muted);
+
+  /* --- significado (reforco, nunca o canal unico) --- */
+  --cmd-brand: var(--ros-brand-action);
+  --cmd-on-brand: var(--ros-on-brand);
+  --cmd-ok: var(--ros-success);
+  --cmd-watch: var(--ros-warning);
+  --cmd-bad: var(--ros-danger);
+  --cmd-info: var(--ros-info);
+
+  --cmd-ok-soft: color-mix(in srgb, var(--cmd-ok) 12%, var(--cmd-surface));
+  --cmd-watch-soft: color-mix(in srgb, var(--cmd-watch) 14%, var(--cmd-surface));
+  --cmd-bad-soft: color-mix(in srgb, var(--cmd-bad) 12%, var(--cmd-surface));
+  --cmd-info-soft: color-mix(in srgb, var(--cmd-info) 12%, var(--cmd-surface));
+
+  /* --- ritmo de 8px --- */
+  --cmd-gap: 0.75rem;
+  --cmd-pad: 1.25rem;
+  --cmd-radius: 1rem;
+  --cmd-radius-control: 0.625rem;
+
+  inline-size: 100%;
+  min-inline-size: 0;
+  display: grid;
+  gap: var(--cmd-gap);
+  padding: clamp(0.75rem, 1.4vw, 1.375rem);
+  background: var(--cmd-canvas);
+  color: var(--cmd-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.875rem; /* 14px: o piso do texto operacional */
+  isolation: isolate;
+}
+
+.cmd *,
+.cmd *::before,
+.cmd *::after {
+  box-sizing: border-box;
+}
+
+.cmd :is(button, a, summary, input):focus-visible {
+  outline: 2px solid var(--cmd-brand);
+  outline-offset: 3px;
+  border-radius: 0.375rem;
+}
+
+/* Numeros que mudam sozinhos nao podem dancar de largura. */
+.cmd strong,
+.cmd time,
+.cmd .cmd-live strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Alvos: 44px de altura para qualquer acao desta tela. */
+.cmd .ds-btn {
+  min-block-size: 2.75rem;
+  font-size: 0.875rem;
+  border-radius: var(--cmd-radius-control);
+}
+.cmd .ds-btn-sm {
+  padding-inline: 0.875rem;
+  font-size: 0.875rem;
+}
+
+/*
+ * A tinta sobre o accent vem do token, que agora e MEDIDO (>= 4,5:1) no
+ * `accent-runtime`. A regra fica explicita aqui porque este e o botao que a
+ * revisao mediu em 2,44:1: se alguem reintroduzir branco fixo, quebra aqui.
+ */
+.cmd .ds-btn-primary {
+  color: var(--cmd-on-brand);
+}
+
+.cmd-sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ==========================================================================
+   1. Cabeçalho
+   ========================================================================== */
+
+.cmd-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  padding-block-end: 0.25rem;
+}
+
+/*
+ * A unidade e o assunto deste cabecalho, entao ela carrega o peso. O titulo da
+ * pagina vive na barra superior do shell — repetir aqui produzia dois `h1`.
+ */
+.cmd-top-id p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--cmd-text-soft);
+  font-size: 0.9375rem;
+}
+
+.cmd-top-id p strong {
+  color: var(--cmd-text);
+  font-size: 1.25rem;
+  font-weight: 760;
+  letter-spacing: -0.01em;
+}
+
+.cmd-top-side {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.cmd-freshness {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--cmd-muted);
+  font-size: 0.75rem; /* metadado */
+}
+
+.cmd-menu {
+  position: relative;
+}
+
+.cmd-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0.875rem;
+  border: 1px solid var(--cmd-border);
+  border-radius: var(--cmd-radius-control);
+  background: var(--cmd-surface);
+  color: var(--cmd-text);
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.cmd-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cmd-menu-list {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + 0.375rem);
+  z-index: 30;
+  display: grid;
+  min-inline-size: 16rem;
+  padding: 0.375rem;
+  border: 1px solid var(--cmd-border);
+  border-radius: 0.875rem;
+  background: var(--cmd-raised);
+  box-shadow: var(--ros-shadow-lg, 0 18px 40px rgba(0, 0, 0, 0.18));
+}
+
+.cmd-menu-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0.625rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: none;
+  color: var(--cmd-text);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: start;
+  cursor: pointer;
+}
+.cmd-menu-list button:hover {
+  background: color-mix(in srgb, var(--cmd-brand) 10%, transparent);
+}
+
+/* ==========================================================================
+   2. Barra da Sinapse — grande, permanente, no topo do conteúdo
+   ========================================================================== */
+
+.cmd-ask {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.cmd-ask-field {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.625rem;
+  min-inline-size: 0;
+  padding-inline: 0.875rem;
+  border: 1px solid var(--cmd-border-strong);
+  border-radius: var(--cmd-radius-control);
+  background: var(--cmd-surface);
+  color: var(--cmd-muted);
+}
+.cmd-ask-field:focus-within {
+  border-color: var(--cmd-brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cmd-brand) 18%, transparent);
+}
+
+.cmd-ask-field input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 2.75rem;
+  border: 0;
+  background: none;
+  color: var(--cmd-text);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+.cmd-ask-field input::placeholder {
+  color: var(--cmd-muted);
+}
+.cmd-ask-field input:focus {
+  outline: none;
+}
+
+.cmd-ask-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.cmd-ask-suggestions button {
+  min-block-size: 2.25rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--cmd-border);
+  border-radius: 999px;
+  background: var(--cmd-surface);
+  color: var(--cmd-text-soft);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.cmd-ask-suggestions button:hover {
+  border-color: var(--cmd-brand);
+  color: var(--cmd-text);
+}
+
+/* ==========================================================================
+   3. Estado do turno + próximos 90 minutos
+   ========================================================================== */
+
+.cmd-headline {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--cmd-gap);
+}
+
+.cmd-state,
+.cmd-outlook {
+  min-inline-size: 0;
+  padding: var(--cmd-pad);
+  border: 1px solid var(--cmd-border);
+  border-radius: var(--cmd-radius);
+  background: var(--cmd-surface);
+}
+
+/*
+ * O estado e a coisa mais importante da tela, entao ele e o unico bloco que
+ * ganha cor de fundo propria. A cor NAO carrega o significado sozinha — ela
+ * acompanha o icone e a palavra que ja estao no HTML.
+ */
+.cmd-state {
+  border-inline-start: 4px solid var(--cmd-ok);
+  background: var(--cmd-ok-soft);
+}
+.cmd[data-health="attention"] .cmd-state {
+  border-inline-start-color: var(--cmd-watch);
+  background: var(--cmd-watch-soft);
+}
+.cmd[data-health="critical"] .cmd-state {
+  border-inline-start-color: var(--cmd-bad);
+  background: var(--cmd-bad-soft);
+}
+.cmd[data-health="unknown"] .cmd-state,
+.cmd[data-health="limited"] .cmd-state {
+  border-inline-start-color: var(--cmd-info);
+  background: var(--cmd-info-soft);
+}
+
+.cmd-state > header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.cmd-state-mark {
+  display: inline-flex;
+  color: var(--cmd-ok);
+}
+.cmd[data-health="attention"] .cmd-state-mark {
+  color: var(--cmd-watch);
+}
+.cmd[data-health="critical"] .cmd-state-mark {
+  color: var(--cmd-bad);
+}
+.cmd[data-health="unknown"] .cmd-state-mark,
+.cmd[data-health="limited"] .cmd-state-mark {
+  color: var(--cmd-info);
+}
+.cmd-state > header strong {
+  font-size: 1.375rem;
+  font-weight: 780;
+  letter-spacing: -0.01em;
+}
+.cmd-state > p {
+  margin: 0.5rem 0 0;
+  max-inline-size: 52ch;
+  color: var(--cmd-text);
+  font-size: 1rem;
+  line-height: 1.45;
+}
+.cmd-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 0.875rem;
+}
+
+.cmd-outlook > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.625rem;
+}
+.cmd-outlook > header strong {
+  font-size: 0.9375rem;
+  font-weight: 720;
+}
+
+/*
+ * A confianca da previsao NAO e metadado: e um dos dados que decide se a
+ * pessoa age sobre o grafico ou espera. Por isso ela fica no piso operacional
+ * de 14px, e nao nos 12px reservados a hora, referencia e cabecalho de coluna.
+ */
+.cmd-chip {
+  padding: 0.1875rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cmd-text) 8%, transparent);
+  color: var(--cmd-text-soft);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.cmd-chart {
+  margin: 0;
+}
+.cmd-chart svg {
+  inline-size: 100%;
+  block-size: 4.5rem;
+  overflow: visible;
+}
+.cmd-chart-capacity {
+  stroke: var(--cmd-border-strong);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+}
+.cmd-chart-demand {
+  fill: none;
+  stroke: var(--cmd-brand);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.cmd-outlook-reading {
+  margin: 0.625rem 0 0;
+  color: var(--cmd-text);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+/* ==========================================================================
+   4. Faixa AO VIVO
+   ========================================================================== */
+
+.cmd-live ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cmd-live button {
+  inline-size: 100%;
+  min-block-size: 5.5rem;
+  display: grid;
+  align-content: start;
+  gap: 0.125rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--cmd-border);
+  border-radius: 0.875rem;
+  background: var(--cmd-surface);
+  color: var(--cmd-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.cmd-live button:hover {
+  border-color: var(--cmd-border-strong);
+}
+.cmd-live button[data-state="watch"] {
+  border-inline-start: 3px solid var(--cmd-watch);
+}
+.cmd-live button[data-state="bad"] {
+  border-inline-start: 3px solid var(--cmd-bad);
+}
+.cmd-live button[data-state="nodata"] {
+  border-style: dashed;
+}
+
+/*
+ * O nome da area e o que da sentido ao numero: "72%" sozinho nao diz nada. Ele
+ * e operacional, entao vai a 14px — mesmo sendo visualmente secundario ao
+ * numero gigante logo abaixo, que continua fazendo a hierarquia pelo TAMANHO
+ * relativo e pela cor, nao por encolher o rotulo abaixo do legivel.
+ */
+.cmd-live-label {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--cmd-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.cmd-live-flag {
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  border-radius: 50%;
+  background: var(--cmd-bad);
+}
+/* Com o rotulo e o detalhe no piso de 14px, a hierarquia passa a ser feita
+   inteira pelo numero: 28px contra 14px le de relance, a tres metros. */
+.cmd-live button strong {
+  font-size: 1.75rem;
+  font-weight: 760;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.cmd-live button small {
+  color: var(--cmd-text-soft);
+  font-size: 0.875rem;
+}
+/* "3 min acima do normal" e a comparacao que a revisao pediu — texto que faz
+   decidir, nao rodape. */
+.cmd-live button em {
+  margin-block-start: 0.125rem;
+  color: var(--cmd-muted);
+  font-size: 0.875rem;
+  font-style: normal;
+}
+.cmd-live button em[data-trend="up"] {
+  color: var(--cmd-watch);
+}
+
+/* ==========================================================================
+   5. Prioridade agora + resultados recentes
+   ========================================================================== */
+
+.cmd-focus {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: var(--cmd-gap);
+  align-items: start;
+}
+
+.cmd-priority,
+.cmd-results {
+  min-inline-size: 0;
+  padding: var(--cmd-pad);
+  border: 1px solid var(--cmd-border);
+  border-radius: var(--cmd-radius);
+  background: var(--cmd-surface);
+}
+
+.cmd-priority > header h2,
+.cmd-results h2,
+.cmd-queue h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 780;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--cmd-muted);
+}
+
+.cmd-priority-headline {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 740;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+/* A janela ("Vale até 20:45") e prazo de decisao, nao carimbo de hora. */
+.cmd-priority-window {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-block-start: 0.375rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 999px;
+  background: var(--cmd-watch-soft);
+  color: var(--cmd-text);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.cmd-priority-proposal {
+  margin: 0.625rem 0 0;
+  max-inline-size: 62ch;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+/*
+ * IMPACTO MEDIDO × NAO MEDIDO tem tratamento visual diferente de proposito.
+ * Uma frase que afirma resultado observado nao pode parecer igual a uma que
+ * admite que ninguem mediu ainda.
+ */
+.cmd-priority-impact {
+  margin: 0.625rem 0 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.cmd-priority-impact[data-measured="true"] {
+  background: var(--cmd-ok-soft);
+  color: var(--cmd-text);
+}
+.cmd-priority-impact[data-measured="false"] {
+  background: color-mix(in srgb, var(--cmd-text) 5%, transparent);
+  color: var(--cmd-text-soft);
+}
+
+.cmd-priority-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-block-start: 0.625rem;
+  color: var(--cmd-muted);
+  font-size: 0.875rem;
+}
+
+.cmd-priority-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.75rem 0 0;
+}
+.cmd-priority-evidence > div {
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--cmd-border);
+  border-radius: 0.5rem;
+  background: var(--cmd-canvas);
+}
+.cmd-priority-evidence dt {
+  color: var(--cmd-muted);
+  font-size: 0.75rem;
+}
+.cmd-priority-evidence dd {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.cmd-priority-blocked {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--cmd-info-soft);
+  color: var(--cmd-text);
+  font-size: 0.875rem;
+}
+
+.cmd-priority-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 1rem;
+}
+
+.cmd-priority-clear {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  padding: 0.5rem 0;
+  color: var(--cmd-text-soft);
+}
+.cmd-priority-clear svg {
+  color: var(--cmd-ok);
+}
+.cmd-priority-clear strong {
+  font-size: 1.0625rem;
+  color: var(--cmd-text);
+}
+.cmd-priority-clear p {
+  margin: 0;
+  max-inline-size: 52ch;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.cmd-results ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd-results li {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.625rem 0.75rem;
+  border-inline-start: 3px solid var(--cmd-border-strong);
+  border-radius: 0.5rem;
+  background: var(--cmd-canvas);
+}
+.cmd-results li[data-outcome="good"] {
+  border-inline-start-color: var(--cmd-ok);
+}
+.cmd-results li[data-outcome="pending"] {
+  border-inline-start-color: var(--cmd-info);
+}
+.cmd-results li strong {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.cmd-results li small {
+  color: var(--cmd-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.cmd-results li time {
+  color: var(--cmd-muted);
+  font-size: 0.75rem;
+}
+
+/* ==========================================================================
+   6. Fila de decisões
+   ========================================================================== */
+
+.cmd-queue {
+  padding: var(--cmd-pad);
+  border: 1px solid var(--cmd-border);
+  border-radius: var(--cmd-radius);
+  background: var(--cmd-surface);
+}
+.cmd-queue-group + .cmd-queue-group {
+  margin-block-start: 1rem;
+}
+.cmd-queue-group h3 {
+  margin: 0 0 0.5rem;
+  color: var(--cmd-text-soft);
+  font-size: 0.875rem;
+  font-weight: 720;
+}
+.cmd-queue-group ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd-queue-group li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--cmd-border);
+  border-radius: 0.75rem;
+  background: var(--cmd-canvas);
+}
+.cmd-queue-group li[data-tone="critical"] {
+  border-inline-start: 3px solid var(--cmd-bad);
+}
+.cmd-queue-group li[data-tone="warning"] {
+  border-inline-start: 3px solid var(--cmd-watch);
+}
+.cmd-queue-group li > div:first-child {
+  flex: 1 1 18rem;
+  min-inline-size: 0;
+}
+.cmd-queue-group li strong {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.cmd-queue-group li small {
+  display: block;
+  margin-block-start: 0.125rem;
+  color: var(--cmd-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.cmd-queue-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* ==========================================================================
+   7. Peças compartilhadas
+   ========================================================================== */
+
+.cmd-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cmd-brand);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.cmd-empty-line {
+  margin: 0;
+  color: var(--cmd-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.cmd-inline-error {
+  margin: 0.75rem 0 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--cmd-bad-soft);
+  color: var(--cmd-text);
+  font-size: 0.875rem;
+}
+
+.cmd-caveat {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.875rem 0 0;
+  color: var(--cmd-muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.cmd-caveat svg {
+  flex: none;
+  margin-block-start: 0.125rem;
+}
+
+.cmd-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.cmd-table th,
+.cmd-table td {
+  padding: 0.5rem 0.625rem;
+  border-block-end: 1px solid var(--cmd-border);
+  text-align: start;
+}
+.cmd-table th {
+  color: var(--cmd-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cmd-confirm-what {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.cmd-confirm-revert {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-block-start: 0.625rem;
+  color: var(--cmd-text-soft);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+/* ==========================================================================
+   8. Gaveta
+   ========================================================================== */
+
+.cmd-drawer-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(12, 10, 9, 0.44);
+  backdrop-filter: blur(2px);
+}
+
+.cmd-drawer {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(100%, 32rem);
+  max-inline-size: 100%;
+  block-size: 100%;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  border-inline-start: 1px solid var(--ros-border);
+  box-shadow: -18px 0 48px rgba(0, 0, 0, 0.22);
+  animation: cmd-drawer-in 220ms cubic-bezier(0.22, 0.68, 0.24, 1) both;
+  font-family: var(--ros-font-ui);
+  font-size: 0.875rem;
+}
+.cmd-drawer.is-lg {
+  inline-size: min(100%, 44rem);
+}
+
+@keyframes cmd-drawer-in {
+  from {
+    transform: translateX(3%);
+    opacity: 0;
+  }
+}
+
+.cmd-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border-block-end: 1px solid var(--ros-border);
+}
+.cmd-drawer-icon {
+  display: inline-flex;
+  padding: 0.5rem;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--ros-brand-action) 12%, transparent);
+  color: var(--ros-brand-action);
+}
+.cmd-drawer-titles {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+.cmd-drawer-titles strong {
+  display: block;
+  font-size: 1.0625rem;
+  font-weight: 740;
+}
+.cmd-drawer-titles span {
+  display: block;
+  margin-block-start: 0.125rem;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.cmd-drawer-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.625rem;
+  background: none;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+.cmd-drawer-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding: 1.25rem;
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+}
+.cmd-drawer-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.875rem 1.25rem;
+  border-block-start: 1px solid var(--ros-border);
+}
+
+.cmd-drawer h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 720;
+}
+.cmd-drawer h4 {
+  margin: 0.875rem 0 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.cmd-drawer section {
+  min-inline-size: 0;
+}
+
+/* --- trilha "como chegamos a isso" --- */
+.cmd-trail ol {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd-trail li {
+  padding: 0.75rem 0.875rem;
+  border-inline-start: 3px solid var(--ros-border-strong);
+  border-radius: 0.625rem;
+  background: var(--ros-canvas);
+}
+.cmd-trail li[data-role="observation"] {
+  border-inline-start-color: var(--ros-info);
+}
+.cmd-trail li[data-role="prediction"] {
+  border-inline-start-color: var(--ros-warning);
+}
+.cmd-trail li[data-role="recommendation"] {
+  border-inline-start-color: var(--ros-brand-action);
+}
+.cmd-trail li[data-role="validation"] {
+  border-inline-start-color: var(--ros-success);
+}
+.cmd-trail li header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.cmd-trail li header strong {
+  font-size: 0.875rem;
+  font-weight: 720;
+}
+.cmd-trail li header span {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.cmd-trail li p {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.cmd-trail-what p {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+/* --- domínio --- */
+.cmd-domain-summary {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.875rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--ros-canvas);
+}
+.cmd-domain-summary strong {
+  font-size: 1.75rem;
+  font-weight: 760;
+  letter-spacing: -0.02em;
+}
+.cmd-domain-summary span {
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+}
+.cmd-domain-summary em {
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-style: normal;
+}
+.cmd-domain h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.cmd-domain h3 span {
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-text) 8%, transparent);
+  font-size: 0.75rem;
+}
+.cmd-domain-tickets {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd-domain-tickets li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.5rem;
+}
+.cmd-domain-tickets strong {
+  font-size: 0.875rem;
+}
+.cmd-domain-tickets small {
+  grid-column: 1;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.cmd-domain-tickets time {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+/* --- autonomia --- */
+.cmd-autonomy {
+  display: grid;
+  gap: 1.25rem;
+}
+.cmd-auto-kill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 0.875rem;
+  border-inline-start: 4px solid var(--ros-success);
+  background: color-mix(in srgb, var(--ros-success) 10%, var(--ros-surface));
+}
+.cmd-auto-kill.is-stopped {
+  border-inline-start-color: var(--ros-warning);
+  background: color-mix(in srgb, var(--ros-warning) 12%, var(--ros-surface));
+}
+.cmd-auto-kill strong {
+  font-size: 1rem;
+  font-weight: 740;
+}
+.cmd-auto-kill p {
+  margin: 0.25rem 0 0;
+  max-inline-size: 44ch;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.cmd-auto-inflight {
+  color: var(--ros-text-soft);
+}
+.cmd-auto-readonly {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+}
+
+.cmd-auto-scale {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: cmd-level;
+}
+.cmd-auto-scale li {
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.625rem;
+}
+.cmd-auto-scale li > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--ros-text) 7%, transparent);
+}
+.cmd-auto-scale strong {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 720;
+}
+.cmd-auto-scale small {
+  display: block;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.cmd-auto-areas {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd-auto-areas > li {
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-canvas);
+}
+.cmd-auto-areas > li[data-level="3"] {
+  border-inline-start: 3px solid var(--ros-brand-action);
+}
+.cmd-auto-area-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+.cmd-auto-area-head > div {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+}
+.cmd-auto-area-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--ros-text) 8%, transparent);
+}
+.cmd-auto-area-head strong {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 720;
+}
+.cmd-auto-area-head small {
+  display: block;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.cmd-auto-why {
+  margin: 0.5rem 0 0;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.cmd-auto-blockers {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd-auto-blockers li {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+}
+.cmd-auto-empty {
+  margin: 0;
+  color: var(--ros-text-soft);
+}
+.cmd-auto-quiet strong,
+.cmd-auto-history strong {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 720;
+}
+.cmd-auto-quiet dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.625rem 0 0;
+}
+.cmd-auto-quiet dt {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.cmd-auto-quiet dd {
+  margin: 0.125rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.cmd-auto-history ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.625rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd-auto-history li {
+  display: grid;
+  gap: 0.125rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--ros-border-strong);
+}
+.cmd-auto-history time {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.cmd-auto-history span {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.cmd-auto-history small {
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+/* --- aprendizados --- */
+.cmd-learnings {
+  display: grid;
+  gap: 1.5rem;
+}
+.cmd-learn-list {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd-learn-list li {
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+}
+.cmd-learn-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.cmd-learn-dir {
+  display: inline-flex;
+  flex: none;
+  padding: 0.25rem;
+  border-radius: 0.375rem;
+}
+.cmd-learn-dir.is-up {
+  background: color-mix(in srgb, var(--ros-warning) 16%, transparent);
+  color: var(--ros-warning);
+}
+.cmd-learn-dir.is-down {
+  background: color-mix(in srgb, var(--ros-info) 16%, transparent);
+  color: var(--ros-info);
+}
+.cmd-learn-head strong {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.cmd-learn-basis {
+  margin: 0.375rem 0 0;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.cmd-learn-status {
+  display: inline-block;
+  margin-block-start: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 650;
+  background: color-mix(in srgb, var(--ros-text) 8%, transparent);
+  color: var(--ros-text-soft);
+}
+.cmd-learn-status.is-recurring {
+  background: color-mix(in srgb, var(--ros-success) 16%, transparent);
+  color: var(--ros-text);
+}
+.cmd-learn-assoc {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.625rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.cmd-learn-adjust {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1.125rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.cmd-learn-figures,
+.cmd-diag-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem;
+  margin-block-start: 0.625rem;
+}
+.cmd-learn-figures article,
+.cmd-diag-figures article {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.625rem;
+  background: var(--ros-canvas);
+}
+.cmd-learn-figures strong,
+.cmd-diag-figures strong {
+  font-size: 1.375rem;
+  font-weight: 760;
+}
+.cmd-learn-figures span,
+.cmd-diag-figures span {
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+
+/* --- diagnóstico --- */
+.cmd-diagnostics {
+  display: grid;
+  gap: 1.5rem;
+}
+.cmd-diag-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.cmd-diag-state.is-ok {
+  background: color-mix(in srgb, var(--ros-success) 12%, transparent);
+}
+.cmd-diag-state.is-down {
+  background: color-mix(in srgb, var(--ros-warning) 14%, transparent);
+}
+.cmd-diag-state svg {
+  flex: none;
+  margin-block-start: 0.125rem;
+}
+.cmd-diag-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.625rem;
+  margin: 0.75rem 0 0;
+}
+.cmd-diag-list dt {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.cmd-diag-list dd {
+  margin: 0.125rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.cmd-diag-list code {
+  font-size: 0.8125rem;
+}
+.cmd-diag-fix {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 2.75rem;
+  margin-block-start: 0.75rem;
+  padding-inline: 1rem;
+  border-radius: 0.625rem;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.cmd-diag-note {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.cmd-diag-domains {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0.625rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd-diag-domains li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-inline-start: 3px solid var(--ros-border-strong);
+  border-radius: 0.5rem;
+  background: var(--ros-canvas);
+}
+.cmd-diag-domains li[data-trust="trusted"] {
+  border-inline-start-color: var(--ros-success);
+}
+.cmd-diag-domains li[data-trust="tentative"] {
+  border-inline-start-color: var(--ros-warning);
+}
+.cmd-diag-domains li[data-trust="blind"] {
+  border-inline-start-color: var(--ros-danger);
+}
+.cmd-diag-domains strong {
+  display: block;
+  font-size: 0.875rem;
+}
+.cmd-diag-domains small {
+  display: block;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+}
+.cmd-diag-domains > li > span {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.cmd-diag-gaps {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-inline-start: 1.125rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+/* --- auditoria --- */
+.cmd-audit {
+  display: grid;
+  gap: 1.5rem;
+}
+.cmd-audit-signals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd-audit-signals li {
+  padding: 0.625rem 0.75rem;
+  border-inline-start: 3px solid var(--ros-border-strong);
+  border-radius: 0.5rem;
+  background: var(--ros-canvas);
+}
+.cmd-audit-signals li[data-state="working"] {
+  border-inline-start-color: var(--ros-brand-action);
+}
+.cmd-audit-signals li[data-state="alert"] {
+  border-inline-start-color: var(--ros-warning);
+}
+.cmd-audit-signals strong {
+  display: block;
+  font-size: 0.875rem;
+}
+.cmd-audit-signals small {
+  display: block;
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+}
+.cmd-audit-timeline,
+.cmd-audit-council {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd-audit-timeline li {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.cmd-audit-timeline time {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.cmd-audit-timeline strong {
+  font-size: 0.875rem;
+}
+.cmd-audit-timeline p {
+  margin: 0.125rem 0 0;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.cmd-audit-timeline small {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.cmd-audit-council li {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--ros-border-strong);
+}
+.cmd-audit-council strong {
+  font-size: 0.875rem;
+}
+.cmd-audit-council p {
+  margin: 0.125rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.cmd-audit-question,
+.cmd-audit-conclusion {
+  margin: 0 0 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.cmd-audit-conclusion {
+  margin: 0.625rem 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.625rem;
+  background: var(--ros-canvas);
+  font-weight: 650;
+}
+
+/* ==========================================================================
+   9. Workspace: painel + conversa
+   ========================================================================== */
+
+.cmd-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+/*
+ * 60/40 PROPORCIONAL, nao 400px fixos.
+ *
+ * A coluna fixa anterior espremia o painel numa tela media e continuava
+ * pequena demais para uma resposta com evidencia — os dois defeitos ao mesmo
+ * tempo. Proporcional, a conversa cresce junto com a tela e o painel encolhe
+ * de forma previsivel (ele reorganiza as proprias colunas logo abaixo).
+ */
+.cmd-workspace.is-chat-open {
+  grid-template-columns: minmax(0, 6fr) minmax(24rem, 4fr);
+  gap: 0.75rem;
+}
+
+.cmd-chat-pane {
+  position: sticky;
+  inset-block-start: 0.75rem;
+  block-size: calc(100dvh - 8.25rem);
+  min-inline-size: 0;
+}
+.cmd-chat-pane .brain-chat {
+  block-size: 100%;
+  min-block-size: 0;
+  container-type: inline-size;
+  container-name: sinapse-chat;
+}
+.cmd-chat-loading {
+  display: grid;
+  place-items: center;
+  block-size: 100%;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--cmd-radius, 1rem);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+}
+
+/* Com a conversa aberta o painel vira coluna unica: duas colunas dentro de
+   60% da tela viram duas colunas ruins. */
+.cmd-workspace.is-chat-open .cmd-headline,
+.cmd-workspace.is-chat-open .cmd-focus {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/*
+ * A CONVERSA SE ADAPTA A PROPRIA LARGURA, nao a da janela.
+ *
+ * Ela pode estar em 40% de um monitor largo ou ocupando um celular inteiro —
+ * a mesma largura em pixels, duas situacoes diferentes. Por isso as quebras
+ * abaixo sao `@container` e nao `@media`: quem decide e a coluna, nao a tela.
+ */
+@container sinapse-chat (max-width: 768px) {
+  .bchat-head {
+    flex-wrap: wrap;
+  }
+  .bchat-title {
+    order: 3;
+    inline-size: 100%;
+  }
+}
+
+@container sinapse-chat (max-width: 480px) {
+  .bchat-head,
+  .bchat-scroll,
+  .bchat-composer {
+    padding-inline: 0.75rem;
+  }
+  .bchat-turn {
+    max-inline-size: 94%;
+  }
+}
+
+@container sinapse-chat (max-width: 400px) {
+  .bchat-title-icon,
+  .bchat-agents {
+    display: none;
+  }
+  .bchat-title strong,
+  .bchat-title span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* ==========================================================================
+   10. Responsivo
+   ========================================================================== */
+
+/* Tablet e janelas médias. */
+@media (max-width: 1180px) {
+  .cmd-headline,
+  .cmd-focus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A conversa ocupa a tela toda quando não há espaço para duas colunas. */
+@media (max-width: 980px) {
+  .cmd-workspace.is-chat-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cmd-workspace.is-chat-open .cmd {
+    display: none;
+  }
+  .cmd-chat-pane {
+    position: static;
+    block-size: calc(100dvh - 6rem);
+  }
+}
+
+@media (max-width: 720px) {
+  .cmd {
+    --cmd-pad: 1rem;
+  }
+  .cmd-top {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .cmd-top-side {
+    inline-size: 100%;
+    justify-content: space-between;
+  }
+  .cmd-ask {
+    flex-wrap: wrap;
+  }
+  .cmd-ask .ds-btn {
+    inline-size: 100%;
+  }
+  .cmd-live ul {
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  }
+  .cmd-audit-timeline li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+  .cmd-drawer {
+    inline-size: 100%;
+  }
+  .cmd-priority-actions .ds-btn {
+    flex: 1 1 10rem;
+  }
+}
+
+/*
+ * Zoom de 200%: a largura passa a ser contada em `rem`, entao a pagina encolhe
+ * para uma coluna sozinha nos mesmos pontos de quebra. Esta consulta cobre o
+ * caso em que a fonte do sistema e grande mas a janela e larga.
+ */
+@media (min-resolution: 1.5dppx) and (max-width: 1400px) {
+  .cmd-headline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cmd-drawer {
+    animation: none;
+  }
+  .cmd * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Impressão: a tela é operacional, mas o resumo do turno costuma ir para papel. */
+@media print {
+  .cmd-ask,
+  .cmd-ask-suggestions,
+  .cmd-menu,
+  .cmd-priority-actions,
+  .cmd-queue-actions {
+    display: none;
+  }
+}

@@ -654,6 +654,470 @@ const enUSBrain: BrainResource = {
       fillsIn: "fills up in",
     },
   },
+
+  /* ======================================================================
+   * SHIFT COMMAND (2026-08-16)
+   *
+   * Sibling namespace of `brain` in the SAME lazy file, because it is the
+   * same screen behind the same boundary.
+   *
+   * The writing rule differs from the old panel. It used to speak to whoever
+   * built the system ("Inferred", "Source: operational event bus", "Not
+   * provided by the contract"). It now speaks to whoever is running a full
+   * dining room: whole sentences, and no term that requires knowing the
+   * architecture to understand.
+   * ====================================================================== */
+  shift: {
+    /* The screen's name lives in `nav.ai.label`: two places become two names. */
+    branchFallback: "Current location",
+    openedAt: "opened at {{time}}",
+
+    phase: {
+      prep: "Prep",
+      live: "Live service",
+      close: "Closing",
+    },
+
+    freshness: {
+      none: "No reading",
+      now: "Updated just now",
+      ago_one: "Updated {{count}} minute ago",
+      ago_other: "Updated {{count}} minutes ago",
+    },
+
+    menu: {
+      label: "Panels",
+      aria: "More shift panels",
+      summary: "Shift summary",
+      outlook: "Next few hours",
+      learnings: "Learnings and playbooks",
+      autonomy: "What Sinapse may do",
+      audit: "History and audit",
+      menuEngineering: "Menu engineering",
+      benchmark: "Compare locations",
+      diagnostics: "AI diagnostics",
+    },
+
+    ask: {
+      label: "Ask Sinapse",
+      placeholder:
+        "Ask about the dining room, kitchen, orders, stock, staff or revenue…",
+      open: "Ask Sinapse",
+      send: "Ask",
+      preparing: "Getting the conversation ready…",
+      prep1: "What still needs prepping?",
+      prep2: "Is anything at risk of running out today?",
+      prep3: "Is the staffing right?",
+      live1: "Where is the biggest bottleneck?",
+      live2: "Is any table at risk?",
+      live3: "Is it worth pausing delivery?",
+      close1: "What was out of the ordinary today?",
+      close2: "Which decisions worked?",
+      close3: "Put together the summary for the owner.",
+    },
+
+    state: {
+      controlled: "Under control",
+      attention: "Needs attention",
+      critical: "Critical",
+      unknown: "Data is stale",
+      limited: "Sinapse in limited mode",
+      closed: "Shift closed",
+      controlledSentence:
+        "Business is running as expected. Nothing is waiting on your decision right now.",
+      quietSentence:
+        "The shift is open and still quiet. Sinapse starts comparing signals as soon as the first orders come in.",
+      attentionSentence_one:
+        "The operation is holding, with {{count}} item waiting on your decision.",
+      attentionSentence_other:
+        "The operation is holding, with {{count}} items waiting on your decision.",
+      criticalSentence_one:
+        "{{count}} situation needs a decision now. The rest of the operation is still being watched.",
+      criticalSentence_other:
+        "{{count}} situations need a decision now. The rest of the operation is still being watched.",
+      staleSentence:
+        "The last full reading was {{minutes}} minutes ago. Automatic recommendations are paused until syncing resumes.",
+      limitedSentence:
+        "Basic monitoring keeps working. Questions, advanced forecasts and new recommendations are paused for now.",
+      closedSentence:
+        "No shift is open. Sinapse is watching the system, but has no service to compare against.",
+      prepSentence:
+        "Before opening. Sinapse is checking stock, reservations and staffing for the coming shift.",
+      openSummary: "See shift summary",
+      openShift: "Open shift",
+    },
+
+    outlook: {
+      title: "Next 90 minutes",
+      open: "Open the full forecast",
+      calm: "No occupancy pressure expected over the next hour and a half.",
+      pressure:
+        "Moderate peak expected in {{minutes}} minutes, still within capacity.",
+      overCapacity:
+        "Demand should reach the dining room's capacity in {{minutes}} minutes.",
+      staffing:
+        "At the peak (in {{minutes}} min) the plan suggests {{waiters}} on the floor and {{kitchen}} in the kitchen.",
+      basis:
+        "Based on {{sessions}} services from this location's last {{days}} days.",
+      noBasis: "This location's historical profile is still being built.",
+      empty:
+        "There isn't enough history yet to forecast the next few hours for this location.",
+      emptyTitle: "Forecast not available yet",
+      emptyBody:
+        "Sinapse does not estimate occupancy without enough history from this location.",
+      tableCaption: "Expected demand by window",
+      when: "In",
+      demand: "Tables expected",
+      capacity: "Capacity",
+      free: "Free",
+      departures: "Departures",
+    },
+
+    live: {
+      title: "Live service",
+      needsAction: "needs action",
+    },
+
+    domain: {
+      noReading: "—",
+      noData: "No reading available",
+      minutes: "{{minutes}} min",
+      genericBody:
+        "The numbers above come from the live reading. To act on them, use that area's own screen.",
+      salon: {
+        label: "Dining room",
+        detail: "{{guests}} people across {{seats}} seats",
+        asUsual: "Normal pace for this hour",
+        vsUsual_one: "{{delta}} table more than usual for this hour",
+        vsUsual_other: "{{delta}} tables more than usual for this hour",
+        belowUsual_one: "{{delta}} table fewer than usual for this hour",
+        belowUsual_other: "{{delta}} tables fewer than usual for this hour",
+      },
+      kitchen: {
+        label: "Kitchen",
+        detail_one: "{{count}} item being made",
+        detail_other: "{{count}} items being made",
+        idle: "Nothing on the pass",
+        above: "{{delta}} min above the expected prep time for these dishes",
+        within: "Within the expected time",
+        queue: "In the queue",
+        making: "Being made",
+        ready: "Ready",
+        none: "Nothing here right now.",
+      },
+      orders: {
+        label: "Orders",
+        rate: "{{count}} in the last hour",
+      },
+      delivery: {
+        label: "Delivery",
+        detail: "{{done}} delivered today",
+        late_one: "{{count}} delivery running late",
+        late_other: "{{count}} deliveries running late",
+        lateBody_one:
+          "{{count}} delivery is past its deadline. The Routes & Deliveries panel shows where it is.",
+        lateBody_other:
+          "{{count}} deliveries are past their deadline. The Routes & Deliveries panel shows where each one is.",
+        okBody: "No delivery is past its deadline right now.",
+      },
+      stock: {
+        label: "Stock",
+        detail: "of {{total}} tracked items",
+        rupture: "{{count}} could run out today",
+      },
+      team: {
+        label: "Staff",
+        detail: "{{waiters}} on the floor, {{kitchen}} in the kitchen",
+        peak: "The peak in {{minutes}} min calls for {{waiters}} on the floor",
+        enough: "Enough for the expected peak",
+        salon: "Floor",
+        kitchen: "Kitchen",
+      },
+      cash: {
+        label: "Register",
+        detail_one: "{{count}} table waiting to pay",
+        detail_other: "{{count}} tables waiting to pay",
+        vsAverage: "{{delta}}% against the shift average",
+      },
+    },
+
+    priority: {
+      title: "Priority now",
+      why: "How we got here",
+      blocked: "No permission",
+      notNow: "Not now",
+      openTable: "Open the table",
+      clear: "Nothing waiting on you right now",
+      clearBody:
+        "Sinapse keeps watching the dining room, kitchen and register, and only interrupts when there is a verifiable reason.",
+      criticalBriefing: "Sinapse found something that needs you to read it",
+    },
+
+    queue: {
+      title: "Decision queue",
+      empty:
+        "No other decisions in the queue. Everything that needed a person has already come through.",
+    },
+
+    bucket: {
+      now: "Important now",
+      soon: "Next 30 minutes",
+      watch: "Just keep an eye on",
+    },
+
+    results: {
+      title: "Recent outcomes",
+      empty:
+        "No action has been applied in this period yet. When one is, its outcome shows up here.",
+      genericAction: "Action recorded",
+      resolved: "Approved by {{actor}} · things settled in {{minutes}} min.",
+      pending: "Approved by {{actor}} · Sinapse is still watching the outcome.",
+      openImpact: "See the measured impact",
+    },
+
+    /*
+     * THE BUTTON LABEL DESCRIBES THE ACTION. "Accept recommendation" never
+     * said what would change, where, for how long, or whether it could be
+     * undone.
+     */
+    /*
+     * "shift.action.*" MOVED TO THE CORE catalogue ("locales/en-US.ts").
+     *
+     * Each action label is used on TWO routes — shift command and the floor
+     * map action card — and this part only travels with the AI route. Left
+     * here, the floor rendered the raw key. Vocabulary shared across routes
+     * belongs in the core; the rest of "shift" stays behind the lazy boundary.
+     */
+
+    /*
+     * CONSEQUENCE: read from the server-side executor, not imagined. Each
+     * sentence matches what `action.service.ts` actually does.
+     */
+    consequence: {
+      requestBill:
+        "The bill moves to awaiting payment and the floor is notified. Nothing is charged now — payment is still entered by a person at the register.",
+      markClean:
+        "The table becomes available for new guests. No bill is closed by this, and the status can be changed again on the floor map.",
+      prioritize:
+        "The order moves up the kitchen queue. No other order is cancelled and the order can be changed again.",
+      pauseItem:
+        "The item stops accepting new orders, delivery included. Orders already in progress are untouched and you can re-enable it at any time.",
+      purchaseDraft:
+        "Creates a purchase draft for review. Nothing is bought and no supplier is contacted.",
+      briefing:
+        "Records your answer so Sinapse can learn. Nothing in the operation changes.",
+      nudge:
+        "Nothing changes: this item is here for you to look at and decide outside Sinapse.",
+      generic: "Sinapse applies the action and records who approved it.",
+    },
+
+    confirm: {
+      cancel: "Not now",
+      reversible: "You can undo this afterwards.",
+      irreversible: "This is not undone with one click.",
+      unknownRevert: "Sinapse cannot say whether this action can be undone.",
+    },
+
+    confidence: {
+      high: "High confidence",
+      medium: "Medium confidence",
+      low: "Low confidence",
+      unknown: "Confidence not calculated",
+      fromLadder:
+        "Current autonomy for this action: {{level}}. Sinapse learned that from the approval history.",
+      noLadder:
+        "There isn't enough history for this action yet to calibrate confidence.",
+      briefing:
+        "From the shift reading; Sinapse does not calculate confidence for free text.",
+      nudge: "A deterministic rule of this location, with no confidence estimate.",
+    },
+
+    /*
+     * IMPACT only states what was OBSERVED. `notMeasured` exists so the screen
+     * never promises "prevents 3 to 5 delays" when nobody measured that.
+     */
+    impact: {
+      measuredMoney:
+        "Over the last {{resolved}} times of this kind, things settled in {{minutes}} min on average, with {{money}} recovered.",
+      measuredTime:
+        "Over the last {{resolved}} times of this kind, things settled in {{minutes}} min on average.",
+      resolutionRate:
+        "{{resolved}} of {{observed}} situations of this kind settled after the action.",
+      notMeasured:
+        "The effect of this kind of action has not been measured here yet. Sinapse will record what happens this time.",
+      briefing:
+        "This is a reading, not an automatic action: nothing changes in the system until you decide what to do.",
+      nudge:
+        "A notice from this location's alert policy. Sinapse proposes no automatic execution here.",
+    },
+
+    evidence: {
+      kitchenOverdue: "Orders past their time",
+      openTables: "Open tables",
+      occupancy: "Dining room occupancy",
+      reference: "Reference",
+    },
+
+    window: { until: "Valid until {{time}}" },
+    blocked: {
+      permission:
+        "Your role cannot run this action. Ask someone who has permission.",
+    },
+
+    /* The agents move down into the explanation: they justify, not decorate. */
+    trail: {
+      whatHappens: "What happens if you approve",
+      dataUsed: "Data used",
+      empty:
+        "This item came from a fixed rule of this location, with no reasoning chain to show.",
+      caveat:
+        "Sinapse shows evidence, rule and context — not the model's raw internal reasoning.",
+      observed:
+        "Sinapse read {{tables}} open tables and {{orders}} active orders in this reading.",
+      predicted: "The forecast points to occupancy pressure in {{minutes}} minutes.",
+      validatedAllowed:
+        "The action is within this location's rules and your permission level.",
+      validatedBlocked:
+        "The action is within this location's rules, but your role cannot run it.",
+      briefingObserved: "Shift reading with {{count}} pieces of evidence gathered.",
+      briefingValidation: "No automatic action was cleared for this reading.",
+      role: {
+        observation: "Observation",
+        prediction: "Forecast",
+        recommendation: "Recommendation",
+        validation: "Validation",
+      },
+      agent: {
+        sentinela: "Sentinel",
+        oraculo: "Oracle",
+        estrategista: "Strategist",
+        zelador: "Warden",
+      },
+    },
+
+    autonomy: {
+      subtitle:
+        "Four levels per area, with each one's rule and what is holding it back.",
+      scaleAria: "Autonomy scale",
+      running: "Automation active",
+      runningBody:
+        "Areas marked “Execute” run on their own within the rules. You can stop everything at once.",
+      stopped: "Automation paused",
+      stoppedBody:
+        "Nothing has run on its own since {{time}}. Sinapse keeps watching and recommending.",
+      stop: "Pause all automation",
+      resume: "Resume automation",
+      inFlight: "{{count}} action running right now.",
+      readOnly:
+        "You can see these rules, but only a location administrator can change them.",
+      toggleLabel: "Let it run on its own",
+      heldBySwitch:
+        "This action already has the history to run on its own, but the switch is off — it will keep waiting for approval.",
+      needsHistory:
+        "Needs {{missing}} more manual approval before it can run on its own ({{done}} of {{needed}} so far).",
+      noReason: "Not enough history to explain this level yet.",
+      emptyAreas:
+        "No area has autonomy configured at this location. Everything depends on a person.",
+      interrupt: "When Sinapse may interrupt you",
+      history: "Recent autonomy changes",
+      transition: "{{label}}: {{from}} → {{to}}",
+      whoChanged: "See who changed it, in history and audit",
+      level: {
+        observe: "Observe",
+        suggest: "Recommend",
+        prepare: "Prepare",
+        execute: "Execute within the rules",
+      },
+      meaning: {
+        observe: "Sinapse only watches and records. It suggests nothing here.",
+        suggest:
+          "Sinapse tells you when it sees something, but leaves nothing ready to apply.",
+        prepare:
+          "Sinapse assembles the action, shows what will change and waits for your approval.",
+        execute:
+          "Reversible, already-authorised actions run on their own. Everything is recorded and can be undone.",
+      },
+    },
+
+    learn: {
+      subtitle: "What Sinapse has observed at this location, and on what basis.",
+      patterns: "What repeats at this location",
+      basis:
+        "Based on {{sample}} similar occasions · seen {{seen}} times between {{first}} and {{last}}.",
+      recurring: "Recurring pattern",
+      detected: "Seen once",
+      noPatterns:
+        "There aren't enough shifts yet for Sinapse to claim anything repeats here.",
+      caveat:
+        "These are observed patterns, not proven causes. Two things happening together does not mean one caused the other.",
+      works: "What usually works",
+      kind: "Kind of suggestion",
+      context: "Context",
+      rate: "Worked out",
+      sample: "Sample",
+      association:
+        "When “{{kind}}” was accepted in {{bucket}}, things settled {{uplift}} points more often than when it wasn't ({{sample}} cases).",
+      feedback: "What your answers have already changed",
+      feedbackBasis:
+        "{{feedbacks}} answers from you over {{days}} days, across {{decisions}} decisions.",
+      noAdjust:
+        "No adjustment yet: Sinapse needs more answers from you before it changes what it suggests.",
+      impact: "Measured impact",
+      impactBasis:
+        "Over {{days}} days, {{resolved}} of {{observed}} tracked situations settled after an action.",
+      minutesSaved: "minutes saved",
+      moneyRecovered: "of risk recovered",
+    },
+
+    /* The raw provider error lives here, away from whoever is running service. */
+    diag: {
+      subtitle:
+        "Technical state, cost and calibration. None of this interrupts whoever is running service.",
+      engine: "Language engine",
+      engineOk: "Connected and responding.",
+      engineDown:
+        "Unavailable. Recommendations are coming from the deterministic rules.",
+      configured: "Key configured",
+      reasonCode: "Reason code",
+      since: "In this state since",
+      lastRead: "Last reading of the operation",
+      realtime: "Real time",
+      socketOn: "connected by event",
+      socketOff: "no socket, refreshing on a timer",
+      yes: "yes",
+      no: "no",
+      unknown: "not reported",
+      cost: "AI cost",
+      costNote: "For {{date}}.",
+      costDay: "spent on the day",
+      calls: "calls to the provider",
+      cache: "cache hit rate",
+      trust: "Where Sinapse is right and where it is blind",
+      noSample: "no sample",
+      gaps: "What it cannot see",
+    },
+
+    audit: {
+      subtitle: "The full trail, in the order it happened.",
+      signals: "Signals watched",
+      timeline: "What happened",
+      by: "by {{actor}}",
+      empty: "No episode recorded in this period.",
+      council: "Sinapse deliberation",
+      councilEmpty: "No deliberation recorded yet.",
+      councilLoading: "Deliberating…",
+      deliberate: "Deliberate again",
+    },
+
+    summary: {
+      refresh: "Refresh summary",
+      refreshing: "Refreshing…",
+      loading: "Putting the shift summary together…",
+      empty: "There is no summary for this period yet.",
+    },
+
+    drawer: { close: "Close panel" },
+  },
 };
 
 export default enUSBrain;
