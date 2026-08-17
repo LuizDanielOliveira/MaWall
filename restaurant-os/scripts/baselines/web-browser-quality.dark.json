@@ -3819,7 +3819,7 @@
       }
     },
     "compact:/app/delivery": {
-      "signatureSha256": "71c10d1dee50467b90c6bafb5fc2b2a40710b75828f4978a646df434018e7e09",
+      "signatureSha256": "40818858ca0807070aa1cb139e607264dddeb5c8c1ab5ca5ef05cf525778fe1b",
       "contract": {
         "path": "/app/delivery",
         "viewport": "compact",
@@ -3932,9 +3932,9 @@
               "rd-panel"
             ],
             "rect4": {
-              "x": 968,
+              "x": 992,
               "y": 112,
-              "width": 352,
+              "width": 328,
               "height": 620
             },
             "backgroundColor": "rgb(44, 44, 49)",
@@ -3949,9 +3949,9 @@
               "rd-head"
             ],
             "rect4": {
-              "x": 968,
+              "x": 992,
               "y": 112,
-              "width": 340,
+              "width": 316,
               "height": 92
             },
             "backgroundColor": "rgb(44, 44, 49)",
@@ -3966,10 +3966,10 @@
               "rd-couriers"
             ],
             "rect4": {
-              "x": 968,
+              "x": 992,
               "y": 344,
-              "width": 340,
-              "height": 200
+              "width": 316,
+              "height": 196
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -3983,9 +3983,9 @@
               "rd-list"
             ],
             "rect4": {
-              "x": 968,
-              "y": 660,
-              "width": 340,
+              "x": 992,
+              "y": 708,
+              "width": 316,
               "height": 76
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -4000,10 +4000,10 @@
               "rd-list"
             ],
             "rect4": {
-              "x": 968,
-              "y": 736,
-              "width": 340,
-              "height": 116
+              "x": 992,
+              "y": 784,
+              "width": 316,
+              "height": 112
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -4283,7 +4283,7 @@
             "rect4": {
               "x": 116,
               "y": 112,
-              "width": 852,
+              "width": 876,
               "height": 620
             },
             "backgroundColor": "rgb(23, 23, 25)",
@@ -4300,7 +4300,7 @@
               "leaflet-zoom-animated"
             ],
             "rect4": {
-              "x": 716,
+              "x": 728,
               "y": 564,
               "width": 28,
               "height": 28
@@ -4320,7 +4320,7 @@
               "rd-vehicle-marker"
             ],
             "rect4": {
-              "x": 432,
+              "x": 444,
               "y": 340,
               "width": 72,
               "height": 72
@@ -4369,7 +4369,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 748,
+              "x": 772,
               "y": 716,
               "width": 52,
               "height": 16
@@ -4433,7 +4433,7 @@
               "rd-refresh"
             ],
             "rect4": {
-              "x": 1212,
+              "x": 1216,
               "y": 140,
               "width": 76,
               "height": 36
@@ -4527,10 +4527,10 @@
               "rd-btn"
             ],
             "rect4": {
-              "x": 1216,
+              "x": 1208,
               "y": 408,
-              "width": 64,
-              "height": 44
+              "width": 72,
+              "height": 40
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgb(245, 241, 235)",
@@ -4542,9 +4542,9 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1016,
-              "y": 568,
-              "width": 264,
+              "x": 1040,
+              "y": 564,
+              "width": 240,
               "height": 20
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -4557,8 +4557,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 984,
-              "y": 604,
+              "x": 1008,
+              "y": 600,
               "width": 164,
               "height": 44
             },
@@ -4574,8 +4574,8 @@
               "rd-triage-sort"
             ],
             "rect4": {
-              "x": 1156,
-              "y": 604,
+              "x": 1008,
+              "y": 652,
               "width": 120,
               "height": 44
             },
@@ -4591,10 +4591,10 @@
               "rd-row"
             ],
             "rect4": {
-              "x": 984,
-              "y": 776,
-              "width": 304,
-              "height": 64
+              "x": 1008,
+              "y": 820,
+              "width": 280,
+              "height": 60
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -4609,10 +4609,10 @@
               "rd-btn-ok"
             ],
             "rect4": {
-              "x": 1200,
-              "y": 784,
-              "width": 80,
-              "height": 44
+              "x": 1188,
+              "y": 832,
+              "width": 92,
+              "height": 40
             },
             "backgroundColor": "rgb(255, 138, 109)",
             "color": "rgb(28, 13, 7)",
@@ -21061,7 +21061,7 @@
       }
     },
     "desktop:/app/delivery": {
-      "signatureSha256": "c968a0a2732fb0937f7726094e89727bd1dd76dd5147bb0f434b7a765bec8e55",
+      "signatureSha256": "a16a15d38494caf16139fd7546dbe3c72f8eb5458d72f12df5040004271cb1f5",
       "contract": {
         "path": "/app/delivery",
         "viewport": "desktop",
@@ -21174,9 +21174,9 @@
               "rd-panel"
             ],
             "rect4": {
-              "x": 1032,
+              "x": 1044,
               "y": 116,
-              "width": 360,
+              "width": 344,
               "height": 748
             },
             "backgroundColor": "rgb(44, 44, 49)",
@@ -21191,10 +21191,10 @@
               "rd-head"
             ],
             "rect4": {
-              "x": 1032,
+              "x": 1048,
               "y": 116,
-              "width": 360,
-              "height": 112
+              "width": 344,
+              "height": 104
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgb(245, 241, 235)",
@@ -21208,10 +21208,10 @@
               "rd-couriers"
             ],
             "rect4": {
-              "x": 1032,
-              "y": 352,
-              "width": 360,
-              "height": 200
+              "x": 1048,
+              "y": 360,
+              "width": 344,
+              "height": 196
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -21225,9 +21225,9 @@
               "rd-list"
             ],
             "rect4": {
-              "x": 1032,
-              "y": 672,
-              "width": 360,
+              "x": 1048,
+              "y": 676,
+              "width": 344,
               "height": 76
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -21242,10 +21242,10 @@
               "rd-list"
             ],
             "rect4": {
-              "x": 1032,
-              "y": 748,
-              "width": 360,
-              "height": 116
+              "x": 1048,
+              "y": 752,
+              "width": 344,
+              "height": 112
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -21525,7 +21525,7 @@
             "rect4": {
               "x": 116,
               "y": 116,
-              "width": 916,
+              "width": 928,
               "height": 748
             },
             "backgroundColor": "rgb(23, 23, 25)",
@@ -21542,7 +21542,7 @@
               "leaflet-zoom-animated"
             ],
             "rect4": {
-              "x": 748,
+              "x": 756,
               "y": 632,
               "width": 28,
               "height": 28
@@ -21562,7 +21562,7 @@
               "rd-vehicle-marker"
             ],
             "rect4": {
-              "x": 468,
+              "x": 472,
               "y": 408,
               "width": 72,
               "height": 72
@@ -21611,7 +21611,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 812,
+              "x": 828,
               "y": 848,
               "width": 52,
               "height": 16
@@ -21675,8 +21675,8 @@
               "rd-refresh"
             ],
             "rect4": {
-              "x": 1292,
-              "y": 152,
+              "x": 1296,
+              "y": 148,
               "width": 80,
               "height": 36
             },
@@ -21693,7 +21693,7 @@
             ],
             "rect4": {
               "x": 1248,
-              "y": 236,
+              "y": 232,
               "width": 36,
               "height": 28
             },
@@ -21708,7 +21708,7 @@
             "classes": [],
             "rect4": {
               "x": 1288,
-              "y": 236,
+              "y": 232,
               "width": 40,
               "height": 28
             },
@@ -21723,7 +21723,7 @@
             "classes": [],
             "rect4": {
               "x": 1332,
-              "y": 236,
+              "y": 232,
               "width": 40,
               "height": 28
             },
@@ -21738,7 +21738,7 @@
             "classes": [],
             "rect4": {
               "x": 1204,
-              "y": 368,
+              "y": 376,
               "width": 76,
               "height": 32
             },
@@ -21753,7 +21753,7 @@
             "classes": [],
             "rect4": {
               "x": 1284,
-              "y": 368,
+              "y": 376,
               "width": 88,
               "height": 32
             },
@@ -21769,10 +21769,10 @@
               "rd-btn"
             ],
             "rect4": {
-              "x": 1300,
-              "y": 416,
-              "width": 64,
-              "height": 44
+              "x": 1288,
+              "y": 424,
+              "width": 72,
+              "height": 40
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgb(245, 241, 235)",
@@ -21784,9 +21784,9 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1080,
-              "y": 576,
-              "width": 284,
+              "x": 1096,
+              "y": 580,
+              "width": 268,
               "height": 20
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -21799,8 +21799,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1048,
-              "y": 612,
+              "x": 1064,
+              "y": 616,
               "width": 164,
               "height": 44
             },
@@ -21816,8 +21816,8 @@
               "rd-triage-sort"
             ],
             "rect4": {
-              "x": 1220,
-              "y": 612,
+              "x": 1236,
+              "y": 616,
               "width": 120,
               "height": 44
             },
@@ -21833,10 +21833,10 @@
               "rd-row"
             ],
             "rect4": {
-              "x": 1048,
-              "y": 784,
-              "width": 324,
-              "height": 64
+              "x": 1064,
+              "y": 788,
+              "width": 308,
+              "height": 60
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -21851,10 +21851,10 @@
               "rd-btn-ok"
             ],
             "rect4": {
-              "x": 1280,
-              "y": 792,
-              "width": 80,
-              "height": 44
+              "x": 1272,
+              "y": 796,
+              "width": 92,
+              "height": 40
             },
             "backgroundColor": "rgb(255, 138, 109)",
             "color": "rgb(28, 13, 7)",
@@ -44038,7 +44038,7 @@
       }
     },
     "short:/app/delivery": {
-      "signatureSha256": "f6b076dbcaf5fbae73c6bac5a273d2805b32bbd58fd776be430976e1d4f4cd48",
+      "signatureSha256": "14da437b848d8e7f892f8d27b05ee6f2ebc2f948ea5fa9c5d6867ab71c448c0f",
       "contract": {
         "path": "/app/delivery",
         "viewport": "short",
@@ -44151,9 +44151,9 @@
               "rd-panel"
             ],
             "rect4": {
-              "x": 884,
+              "x": 928,
               "y": 112,
-              "width": 352,
+              "width": 308,
               "height": 496
             },
             "backgroundColor": "rgb(44, 44, 49)",
@@ -44168,9 +44168,9 @@
               "rd-head"
             ],
             "rect4": {
-              "x": 884,
+              "x": 928,
               "y": 112,
-              "width": 340,
+              "width": 296,
               "height": 92
             },
             "backgroundColor": "rgb(44, 44, 49)",
@@ -44185,10 +44185,10 @@
               "rd-couriers"
             ],
             "rect4": {
-              "x": 884,
+              "x": 928,
               "y": 340,
-              "width": 340,
-              "height": 200
+              "width": 296,
+              "height": 196
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -44202,9 +44202,9 @@
               "rd-list"
             ],
             "rect4": {
-              "x": 884,
-              "y": 660,
-              "width": 340,
+              "x": 928,
+              "y": 704,
+              "width": 296,
               "height": 76
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -44219,10 +44219,10 @@
               "rd-list"
             ],
             "rect4": {
-              "x": 884,
-              "y": 736,
-              "width": 340,
-              "height": 116
+              "x": 928,
+              "y": 784,
+              "width": 296,
+              "height": 112
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -44502,7 +44502,7 @@
             "rect4": {
               "x": 112,
               "y": 112,
-              "width": 772,
+              "width": 816,
               "height": 496
             },
             "backgroundColor": "rgb(23, 23, 25)",
@@ -44519,7 +44519,7 @@
               "leaflet-zoom-animated"
             ],
             "rect4": {
-              "x": 672,
+              "x": 696,
               "y": 500,
               "width": 28,
               "height": 28
@@ -44539,7 +44539,7 @@
               "rd-vehicle-marker"
             ],
             "rect4": {
-              "x": 392,
+              "x": 412,
               "y": 276,
               "width": 72,
               "height": 72
@@ -44588,7 +44588,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 664,
+              "x": 712,
               "y": 592,
               "width": 52,
               "height": 16
@@ -44652,7 +44652,7 @@
               "rd-refresh"
             ],
             "rect4": {
-              "x": 1128,
+              "x": 1132,
               "y": 136,
               "width": 76,
               "height": 36
@@ -44714,9 +44714,9 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1040,
+              "x": 1052,
               "y": 356,
-              "width": 76,
+              "width": 72,
               "height": 32
             },
             "backgroundColor": "rgb(44, 44, 49)",
@@ -44729,9 +44729,9 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1120,
+              "x": 1128,
               "y": 356,
-              "width": 88,
+              "width": 80,
               "height": 32
             },
             "backgroundColor": "rgb(44, 44, 49)",
@@ -44746,10 +44746,10 @@
               "rd-btn"
             ],
             "rect4": {
-              "x": 1132,
+              "x": 1124,
               "y": 404,
-              "width": 64,
-              "height": 44
+              "width": 72,
+              "height": 40
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgb(245, 241, 235)",
@@ -44761,9 +44761,9 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 932,
-              "y": 564,
-              "width": 264,
+              "x": 976,
+              "y": 560,
+              "width": 220,
               "height": 20
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -44776,8 +44776,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 900,
-              "y": 604,
+              "x": 948,
+              "y": 600,
               "width": 164,
               "height": 44
             },
@@ -44793,8 +44793,8 @@
               "rd-triage-sort"
             ],
             "rect4": {
-              "x": 1072,
-              "y": 604,
+              "x": 948,
+              "y": 648,
               "width": 120,
               "height": 44
             },
@@ -44810,10 +44810,10 @@
               "rd-row"
             ],
             "rect4": {
-              "x": 900,
-              "y": 772,
-              "width": 304,
-              "height": 64
+              "x": 948,
+              "y": 820,
+              "width": 260,
+              "height": 60
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -44828,10 +44828,10 @@
               "rd-btn-ok"
             ],
             "rect4": {
-              "x": 1116,
-              "y": 784,
-              "width": 80,
-              "height": 44
+              "x": 1104,
+              "y": 828,
+              "width": 92,
+              "height": 40
             },
             "backgroundColor": "rgb(255, 138, 109)",
             "color": "rgb(28, 13, 7)",
@@ -61263,7 +61263,7 @@
       }
     },
     "tablet-landscape:/app/delivery": {
-      "signatureSha256": "d3163ad519336ac663ceb78b278aa68e1b611b9fc303e0928d4805261c85c494",
+      "signatureSha256": "4fe1ad368805424e9f119a84138bd9f769f3d56362ca95adf120c07f4c1c9148",
       "contract": {
         "path": "/app/delivery",
         "viewport": "tablet-landscape",
@@ -61376,10 +61376,10 @@
               "rd-panel"
             ],
             "rect4": {
-              "x": 632,
-              "y": 104,
-              "width": 352,
-              "height": 636
+              "x": 100,
+              "y": 460,
+              "width": 888,
+              "height": 284
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgb(245, 241, 235)",
@@ -61393,9 +61393,9 @@
               "rd-head"
             ],
             "rect4": {
-              "x": 636,
-              "y": 104,
-              "width": 340,
+              "x": 100,
+              "y": 460,
+              "width": 876,
               "height": 92
             },
             "backgroundColor": "rgb(44, 44, 49)",
@@ -61410,10 +61410,10 @@
               "rd-couriers"
             ],
             "rect4": {
-              "x": 636,
-              "y": 336,
-              "width": 340,
-              "height": 200
+              "x": 100,
+              "y": 676,
+              "width": 876,
+              "height": 196
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -61427,9 +61427,9 @@
               "rd-list"
             ],
             "rect4": {
-              "x": 636,
-              "y": 652,
-              "width": 340,
+              "x": 100,
+              "y": 936,
+              "width": 876,
               "height": 76
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -61444,10 +61444,10 @@
               "rd-list"
             ],
             "rect4": {
-              "x": 636,
-              "y": 728,
-              "width": 340,
-              "height": 116
+              "x": 100,
+              "y": 1012,
+              "width": 876,
+              "height": 112
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -61727,7 +61727,7 @@
             "rect4": {
               "x": 100,
               "y": 104,
-              "width": 536,
+              "width": 888,
               "height": 352
             },
             "backgroundColor": "rgb(23, 23, 25)",
@@ -61744,7 +61744,7 @@
               "leaflet-zoom-animated"
             ],
             "rect4": {
-              "x": 448,
+              "x": 624,
               "y": 340,
               "width": 28,
               "height": 28
@@ -61764,7 +61764,7 @@
               "rd-vehicle-marker"
             ],
             "rect4": {
-              "x": 292,
+              "x": 468,
               "y": 224,
               "width": 72,
               "height": 72
@@ -61813,7 +61813,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 416,
+              "x": 768,
               "y": 444,
               "width": 52,
               "height": 16
@@ -61877,9 +61877,9 @@
               "rd-refresh"
             ],
             "rect4": {
-              "x": 880,
-              "y": 132,
-              "width": 76,
+              "x": 868,
+              "y": 484,
+              "width": 88,
               "height": 36
             },
             "backgroundColor": "rgb(44, 44, 49)",
@@ -61895,7 +61895,7 @@
             ],
             "rect4": {
               "x": 832,
-              "y": 208,
+              "y": 560,
               "width": 36,
               "height": 28
             },
@@ -61910,7 +61910,7 @@
             "classes": [],
             "rect4": {
               "x": 872,
-              "y": 208,
+              "y": 560,
               "width": 40,
               "height": 28
             },
@@ -61925,7 +61925,7 @@
             "classes": [],
             "rect4": {
               "x": 916,
-              "y": 208,
+              "y": 560,
               "width": 40,
               "height": 28
             },
@@ -61940,7 +61940,7 @@
             "classes": [],
             "rect4": {
               "x": 788,
-              "y": 348,
+              "y": 688,
               "width": 76,
               "height": 32
             },
@@ -61955,7 +61955,7 @@
             "classes": [],
             "rect4": {
               "x": 872,
-              "y": 348,
+              "y": 688,
               "width": 88,
               "height": 32
             },
@@ -61971,10 +61971,10 @@
               "rd-btn"
             ],
             "rect4": {
-              "x": 884,
-              "y": 400,
-              "width": 64,
-              "height": 44
+              "x": 872,
+              "y": 740,
+              "width": 72,
+              "height": 40
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgb(245, 241, 235)",
@@ -61986,9 +61986,9 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 684,
-              "y": 556,
-              "width": 264,
+              "x": 148,
+              "y": 892,
+              "width": 500,
               "height": 20
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -62001,8 +62001,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 652,
-              "y": 596,
+              "x": 668,
+              "y": 880,
               "width": 164,
               "height": 44
             },
@@ -62018,8 +62018,8 @@
               "rd-triage-sort"
             ],
             "rect4": {
-              "x": 824,
-              "y": 596,
+              "x": 836,
+              "y": 880,
               "width": 120,
               "height": 44
             },
@@ -62035,10 +62035,10 @@
               "rd-row"
             ],
             "rect4": {
-              "x": 652,
-              "y": 768,
-              "width": 304,
-              "height": 64
+              "x": 116,
+              "y": 1052,
+              "width": 840,
+              "height": 60
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -62053,10 +62053,10 @@
               "rd-btn-ok"
             ],
             "rect4": {
-              "x": 868,
-              "y": 776,
-              "width": 80,
-              "height": 44
+              "x": 856,
+              "y": 1060,
+              "width": 92,
+              "height": 40
             },
             "backgroundColor": "rgb(255, 138, 109)",
             "color": "rgb(28, 13, 7)",
@@ -78488,7 +78488,7 @@
       }
     },
     "tablet-portrait:/app/delivery": {
-      "signatureSha256": "e0f2f52ddfdc8f331ec4b74bff9298880956ec6da32afd872de11ebe25e53431",
+      "signatureSha256": "18707e3a13818e3d4210c79280bb2f44dedca0d7ae90b3eef84dc5132d2e2778",
       "contract": {
         "path": "/app/delivery",
         "viewport": "tablet-portrait",
@@ -78519,7 +78519,7 @@
               "x": 92,
               "y": 96,
               "width": 648,
-              "height": 1300
+              "height": 1292
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgb(245, 241, 235)",
@@ -78536,7 +78536,7 @@
               "x": 72,
               "y": 0,
               "width": 684,
-              "height": 1412
+              "height": 1404
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -78604,7 +78604,7 @@
               "x": 92,
               "y": 704,
               "width": 648,
-              "height": 692
+              "height": 684
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgb(245, 241, 235)",
@@ -78638,7 +78638,7 @@
               "x": 92,
               "y": 932,
               "width": 648,
-              "height": 200
+              "height": 196
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -78653,7 +78653,7 @@
             ],
             "rect4": {
               "x": 92,
-              "y": 1200,
+              "y": 1196,
               "width": 648,
               "height": 76
             },
@@ -78670,9 +78670,9 @@
             ],
             "rect4": {
               "x": 92,
-              "y": 1276,
+              "y": 1272,
               "width": 648,
-              "height": 116
+              "height": 112
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -79196,10 +79196,10 @@
               "rd-btn"
             ],
             "rect4": {
-              "x": 644,
+              "x": 636,
               "y": 996,
-              "width": 64,
-              "height": 44
+              "width": 72,
+              "height": 40
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgb(245, 241, 235)",
@@ -79212,7 +79212,7 @@
             "classes": [],
             "rect4": {
               "x": 140,
-              "y": 1156,
+              "y": 1152,
               "width": 272,
               "height": 20
             },
@@ -79227,7 +79227,7 @@
             "classes": [],
             "rect4": {
               "x": 428,
-              "y": 1144,
+              "y": 1140,
               "width": 164,
               "height": 44
             },
@@ -79244,7 +79244,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 1144,
+              "y": 1140,
               "width": 120,
               "height": 44
             },
@@ -79261,9 +79261,9 @@
             ],
             "rect4": {
               "x": 108,
-              "y": 1312,
+              "y": 1308,
               "width": 612,
-              "height": 64
+              "height": 60
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -79278,10 +79278,10 @@
               "rd-btn-ok"
             ],
             "rect4": {
-              "x": 628,
-              "y": 1324,
-              "width": 80,
-              "height": 44
+              "x": 616,
+              "y": 1320,
+              "width": 92,
+              "height": 40
             },
             "backgroundColor": "rgb(255, 138, 109)",
             "color": "rgb(28, 13, 7)",
@@ -100586,7 +100586,7 @@
       }
     },
     "wide:/app/delivery": {
-      "signatureSha256": "28f237d6d6f6ee7265eedbf4e75279d8fe412408dfae2f2307a5a3b38eec66be",
+      "signatureSha256": "37c86281e31afb0817075809f4d53fb194b2c6d0130612a85e01665881b206cc",
       "contract": {
         "path": "/app/delivery",
         "viewport": "wide",
@@ -100699,9 +100699,9 @@
               "rd-panel"
             ],
             "rect4": {
-              "x": 1436,
+              "x": 1484,
               "y": 116,
-              "width": 432,
+              "width": 384,
               "height": 764
             },
             "backgroundColor": "rgb(44, 44, 49)",
@@ -100716,10 +100716,10 @@
               "rd-head"
             ],
             "rect4": {
-              "x": 1440,
+              "x": 1488,
               "y": 116,
-              "width": 432,
-              "height": 104
+              "width": 384,
+              "height": 128
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgb(245, 241, 235)",
@@ -100733,10 +100733,10 @@
               "rd-couriers"
             ],
             "rect4": {
-              "x": 1440,
-              "y": 348,
-              "width": 432,
-              "height": 200
+              "x": 1488,
+              "y": 368,
+              "width": 384,
+              "height": 196
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -100750,9 +100750,9 @@
               "rd-list"
             ],
             "rect4": {
-              "x": 1440,
-              "y": 664,
-              "width": 432,
+              "x": 1488,
+              "y": 684,
+              "width": 384,
               "height": 76
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -100767,10 +100767,10 @@
               "rd-list"
             ],
             "rect4": {
-              "x": 1440,
-              "y": 740,
-              "width": 432,
-              "height": 116
+              "x": 1488,
+              "y": 760,
+              "width": 384,
+              "height": 112
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -101050,7 +101050,7 @@
             "rect4": {
               "x": 120,
               "y": 116,
-              "width": 1320,
+              "width": 1368,
               "height": 764
             },
             "backgroundColor": "rgb(23, 23, 25)",
@@ -101067,7 +101067,7 @@
               "leaflet-zoom-animated"
             ],
             "rect4": {
-              "x": 952,
+              "x": 976,
               "y": 640,
               "width": 28,
               "height": 28
@@ -101087,7 +101087,7 @@
               "rd-vehicle-marker"
             ],
             "rect4": {
-              "x": 672,
+              "x": 696,
               "y": 416,
               "width": 72,
               "height": 72
@@ -101136,7 +101136,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1220,
+              "x": 1268,
               "y": 864,
               "width": 52,
               "height": 16
@@ -101201,8 +101201,8 @@
             ],
             "rect4": {
               "x": 1764,
-              "y": 152,
-              "width": 88,
+              "y": 160,
+              "width": 84,
               "height": 36
             },
             "backgroundColor": "rgb(44, 44, 49)",
@@ -101218,7 +101218,7 @@
             ],
             "rect4": {
               "x": 1724,
-              "y": 232,
+              "y": 256,
               "width": 36,
               "height": 28
             },
@@ -101233,7 +101233,7 @@
             "classes": [],
             "rect4": {
               "x": 1764,
-              "y": 232,
+              "y": 256,
               "width": 40,
               "height": 28
             },
@@ -101248,7 +101248,7 @@
             "classes": [],
             "rect4": {
               "x": 1812,
-              "y": 232,
+              "y": 256,
               "width": 40,
               "height": 28
             },
@@ -101263,7 +101263,7 @@
             "classes": [],
             "rect4": {
               "x": 1684,
-              "y": 360,
+              "y": 384,
               "width": 76,
               "height": 32
             },
@@ -101278,7 +101278,7 @@
             "classes": [],
             "rect4": {
               "x": 1764,
-              "y": 360,
+              "y": 384,
               "width": 88,
               "height": 32
             },
@@ -101294,10 +101294,10 @@
               "rd-btn"
             ],
             "rect4": {
-              "x": 1776,
-              "y": 412,
-              "width": 64,
-              "height": 44
+              "x": 1768,
+              "y": 432,
+              "width": 72,
+              "height": 40
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgb(245, 241, 235)",
@@ -101309,9 +101309,9 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1488,
-              "y": 568,
-              "width": 184,
+              "x": 1536,
+              "y": 588,
+              "width": 308,
               "height": 20
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -101324,8 +101324,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1688,
-              "y": 560,
+              "x": 1504,
+              "y": 628,
               "width": 164,
               "height": 44
             },
@@ -101341,8 +101341,8 @@
               "rd-triage-sort"
             ],
             "rect4": {
-              "x": 1456,
-              "y": 608,
+              "x": 1672,
+              "y": 628,
               "width": 120,
               "height": 44
             },
@@ -101358,10 +101358,10 @@
               "rd-row"
             ],
             "rect4": {
-              "x": 1456,
-              "y": 776,
-              "width": 396,
-              "height": 64
+              "x": 1504,
+              "y": 796,
+              "width": 348,
+              "height": 60
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -101376,10 +101376,10 @@
               "rd-btn-ok"
             ],
             "rect4": {
-              "x": 1760,
-              "y": 788,
-              "width": 80,
-              "height": 44
+              "x": 1748,
+              "y": 808,
+              "width": 92,
+              "height": 40
             },
             "backgroundColor": "rgb(255, 138, 109)",
             "color": "rgb(28, 13, 7)",

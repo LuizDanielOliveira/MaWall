@@ -5104,9 +5104,21 @@ async function browserInteractionAudit(pathname) {
       .querySelector(".cmd-chat-pane .bchat-head")
       ?.getBoundingClientRect().top;
     const painel = document.querySelector(".cmd");
+    /*
+     * O PAINEL PRECISA PODER ROLAR — e nao basta MANDAR rolar.
+     *
+     * Ate 16/08/2026 esta sonda so atribuia `scrollTop` e seguia. Atribuir a um
+     * elemento que nao rola e um no-op SILENCIOSO: o gate passava enquanto a
+     * tela, na pratica, cortava a faixa AO VIVO no pe da janela sem deixar
+     * chegar nela. Agora se le de volta.
+     */
+    const painelAltura = painel ? painel.scrollHeight : 0;
+    const painelVisivel = painel ? painel.clientHeight : 0;
+    const painelPrecisaRolar = painelAltura - painelVisivel > 8;
     if (painel) painel.scrollTop = 600;
     window.scrollBy(0, 600);
     await waitFor(() => true, 120);
+    const painelRolou = painel ? painel.scrollTop > 0 : false;
     const chatHeadDepois = document
       .querySelector(".cmd-chat-pane .bchat-head")
       ?.getBoundingClientRect().top;
@@ -5129,7 +5141,54 @@ async function browserInteractionAudit(pathname) {
       composerVisible,
       chatHeadShiftPx: deslocamento,
       workspaceFitsViewport: workspaceCabe,
+      panelScrollHeight: painelAltura,
+      panelClientHeight: painelVisivel,
+      panelNeedsScroll: painelPrecisaRolar,
+      panelDidScroll: painelRolou,
+      workspaceHeight: workspace
+        ? Math.round(workspace.getBoundingClientRect().height)
+        : null,
+      viewportHeight: window.innerHeight,
+      workspaceHasChatClass: Boolean(
+        workspace && workspace.classList.contains("is-chat-open"),
+      ),
+      /*
+       * O ULTIMO BLOCO DO PAINEL, medido contra a borda de baixo da caixa.
+       *
+       * `scrollHeight` mente quando um filho tem altura imposta (`block-size:
+       * 100%`) e o texto dele transborda: o pai acha que cabe tudo, e o corte
+       * so aparece para quem olha. Comparar o RETANGULO do ultimo bloco com o
+       * rodape do painel pega isso.
+       */
+      lastBlockBottomOverflowPx: (() => {
+        const ultimo = document.querySelector(".cmd-live");
+        if (!ultimo || !painel) return null;
+        return Math.round(
+          ultimo.getBoundingClientRect().bottom -
+            painel.getBoundingClientRect().bottom,
+        );
+      })(),
     });
+    if (wideEnoughForBoth && painelPrecisaRolar && !painelRolou) {
+      failures.push(
+        `the shift panel has ${painelAltura - painelVisivel}px of content past its bottom edge and does not scroll`,
+      );
+    }
+    /*
+     * O painel nao pode ser MAIOR que a caixa que o contem: se for, quem corta
+     * e o `overflow: hidden` do workspace, e o conteudo cortado fica
+     * inalcancavel — rolar nao resolve, porque o excesso esta FORA do container
+     * de rolagem, e nao dentro dele.
+     */
+    if (
+      wideEnoughForBoth &&
+      workspace &&
+      painelVisivel > Math.round(workspace.getBoundingClientRect().height) + 2
+    ) {
+      failures.push(
+        `the shift panel (${painelVisivel}px) overflows its workspace box (${Math.round(workspace.getBoundingClientRect().height)}px), so the clipped part cannot be reached by scrolling`,
+      );
+    }
     if (!chatPane) {
       failures.push("shift command does not open the Sinapse workspace");
     }

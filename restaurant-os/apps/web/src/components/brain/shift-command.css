@@ -1722,6 +1722,19 @@
   --cmd-shell-pad: clamp(20px, 2.5vw, 38px);
   grid-template-columns: minmax(0, 1.45fr) minmax(23rem, 1fr);
   gap: 0.75rem;
+  /*
+   * `align-items: stretch` E O QUE FAZ A ROLAGEM EXISTIR.
+   *
+   * A regra base de `.cmd-workspace` traz `align-items: start`, herdada de
+   * quando havia uma coluna so. Com `start`, o item da grade NAO estica ate a
+   * altura da linha: ele cresce ate o conteudo. O painel ficava com 909px
+   * dentro de uma caixa de 622px, vazava, e o `overflow: hidden` do workspace
+   * cortava a faixa AO VIVO no pe da janela. Rolar nao adiantava, porque o
+   * proprio container de rolagem era o elemento de 909px — nao havia excesso
+   * DENTRO dele para rolar. Esticando, o painel passa a ter 622px, o conteudo
+   * excede, e `overflow-y: auto` finalmente entra em acao.
+   */
+  align-items: stretch;
   block-size: calc(100dvh - var(--cmd-shell-topbar) - var(--cmd-shell-pad) * 2);
   /*
    * SEM PISO DE ALTURA, de proposito.
@@ -1834,6 +1847,24 @@
 .cmd-workspace.is-chat-open .cmd-headline,
 .cmd-workspace.is-chat-open .cmd-focus {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/*
+ * UMA BARRA DE PERGUNTA POR VEZ.
+ *
+ * Com a conversa aberta havia DUAS: a do painel ("Pergunte sobre salão,
+ * cozinha…") com tres sugestoes, e a da conversa com o proprio compositor e
+ * mais cinco. Duas superficies para a mesma acao, lado a lado, competindo — e
+ * a do painel ocupava ~110px justamente da coluna que estava sendo cortada no
+ * pe da janela.
+ *
+ * Aberta a conversa, ela E a superficie de perguntar. O painel volta a ser o
+ * que a pessoa consulta enquanto pergunta, que e o motivo de os dois estarem
+ * lado a lado.
+ */
+.cmd-workspace.is-chat-open .cmd-ask,
+.cmd-workspace.is-chat-open .cmd-ask-suggestions {
+  display: none;
 }
 
 /*
