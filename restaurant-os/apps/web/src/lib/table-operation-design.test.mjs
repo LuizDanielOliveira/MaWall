@@ -199,12 +199,343 @@ test("table operation visual contract is flat, touch-safe and viewport-contained
   assert.match(stylesheet, /@media \(max-width: 780px\)/);
   assert.match(stylesheet, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(stylesheet, /@media \(forced-colors: active\)/);
+  /*
+   * O piso de toque do catalogo mudou de endereco. Ele morava em `.salon-cat`
+   * e `.salon-prod-config`, do painel de comanda ANTIGO — classes que o
+   * `OrderPad` nao renderiza desde que substituiu aquele painel. As duas
+   * asseguravam 44px numa tela que nao existe mais; o piso real esta em
+   * `.pad-cats button` e `.pad-tile-config`, cobertos pelo teste "every order
+   * pad control keeps the 44px touch floor" logo acima.
+   *
+   * A guarda contra isso voltar a acontecer nao e outra assercao nominal — e
+   * a varredura de vivacidade no teste seguinte.
+   */
   assert.match(
-    stylesheet,
-    /\.table-operation-v2 \.salon-cat\s*\{[\s\S]*?min-height: 44px;/,
+    padStylesheet,
+    /\.pad-cats button\s*\{[\s\S]*?min-block-size: 44px;/,
   );
-  assert.match(
-    stylesheet,
-    /\.table-operation-v2 \.salon-prod-config\s*\{[\s\S]*?min-block-size: 44px;/,
+});
+
+/*
+ * A FOLHA NAO DESCREVE TELA QUE NAO EXISTE.
+ *
+ * Em 17/08/2026, 37 das 91 classes `salon-` desta folha nao apareciam em
+ * nenhum `.tsx` do app: eram o painel de comanda antigo (cardapio de um lado,
+ * carrinho do outro) que o `OrderPad` substituiu. Eram 12,4 KB de CSS que todo
+ * operador baixava no primeiro clique numa mesa e que nunca casavam com um
+ * elemento — a folha caiu de 56.757 para 44.384 bytes.
+ *
+ * Pior que o peso: DUAS delas — `.salon-cat` e `.salon-prod-config` — eram
+ * afirmadas por este mesmo arquivo como prova do piso de 44px. Verde sobre
+ * codigo morto, a mesma familia do `waiter.css` que originou o
+ * `dead-stylesheet-contract`. E o laco se fechava: a classe parecia viva
+ * porque o teste a citava, e o teste passava porque a classe existia na folha.
+ *
+ * Por isso a varredura le SO o runtime — nada de `*.test.*`, nada de
+ * `scripts/`. Uma classe so conta como viva se algum codigo que vai ao
+ * navegador a escreve.
+ */
+test("the table operation stylesheet only describes classes the app renders", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const { fileURLToPath } = await import("node:url");
+  const { join } = await import("node:path");
+
+  const runtimeRoot = fileURLToPath(new URL("..", import.meta.url));
+
+  async function runtimeSource(dir) {
+    let text = "";
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const target = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        text += await runtimeSource(target);
+        continue;
+      }
+      if (!/\.(tsx|ts)$/.test(entry.name)) continue;
+      if (/\.(test|spec)\./.test(entry.name)) continue;
+      text += await readFile(target, "utf8");
+    }
+    return text;
+  }
+
+  const source = await runtimeSource(runtimeRoot);
+
+  /*
+   * Token INTEIRO dos dois lados, nunca `includes`. O regex casa a sequencia
+   * maxima, entao `salon-comanda-pad` no JSX produz exatamente esse nome e
+   * nunca serve de alibi para `.salon-comanda`, que e outra classe e estava
+   * morta. Foi assim que seis regras escaparam da primeira varredura.
+   */
+  const rendered = new Set(
+    [...source.matchAll(/salon-[a-z0-9-]+/g)].map((match) => match[0]),
   );
+  const declared = new Set(
+    [
+      ...stylesheet
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .matchAll(/\.(salon-[a-z0-9-]+)/g),
+    ].map((match) => match[1]),
+  );
+
+  const orphans = [...declared].filter((name) => !rendered.has(name)).sort();
+  assert.deepEqual(
+    orphans,
+    [],
+    `table-operation-v2.css descreve classes que nenhum componente renderiza: ${orphans.join(", ")}`,
+  );
+});
+
+/*
+ * A COLUNA DA CONTA TEM QUE TERMINAR DENTRO DA TELA.
+ *
+ * Em 17/08/2026 nao havia como encerrar um atendimento em 1366x768 a 125%
+ * sem diminuir o zoom do navegador. `.salon-conta-side` empilha tres blocos
+ * numa coluna flex — resumo, painel de pagamento e o rodape com "Ir para
+ * pagamento" / "Encerrar atendimento" — e so o primeiro rolava. O painel de
+ * pagamento nao declarava `min-block-size: 0`, e um item flex se recusa a
+ * encolher abaixo do proprio conteudo; a coluna passava da caixa e o excesso
+ * era cortado por `.salon-conta { overflow: hidden }`, EM SILENCIO: sem barra
+ * de rolagem, sem sombra, sem nada que dissesse que havia mais coisa embaixo.
+ *
+ * O rodape sticky ate existia — dentro de `@media (max-width: 780px)`. No
+ * desktop, onde a coluna e estreita e o conteudo mais alto, nunca existiu.
+ * Por isso o teste avalia a CASCATA BASE: um sticky que so vale abaixo de
+ * 780px nao conta como resposta.
+ */
+
+/** Remove comentarios — senao o proprio texto explicativo vira evidencia. */
+function semComentariosCss(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, "");
+}
+
+/** So o que vale FORA de qualquer `@media`: a cascata que todo tamanho ve. */
+function cascataBase(css) {
+  const fonte = semComentariosCss(css);
+  let saida = "";
+  let i = 0;
+  while (i < fonte.length) {
+    const inicio = fonte.indexOf("@media", i);
+    if (inicio === -1) {
+      saida += fonte.slice(i);
+      break;
+    }
+    saida += fonte.slice(i, inicio);
+    let j = fonte.indexOf("{", inicio);
+    if (j === -1) break;
+    let nivel = 1;
+    j += 1;
+    while (j < fonte.length && nivel > 0) {
+      if (fonte[j] === "{") nivel += 1;
+      else if (fonte[j] === "}") nivel -= 1;
+      j += 1;
+    }
+    i = j;
+  }
+  return saida;
+}
+
+/** So o interior dos blocos `@media` que casam com `condicao`. */
+function dentroDaMedia(css, condicao) {
+  const fonte = semComentariosCss(css);
+  let saida = "";
+  const busca = new RegExp(`@media[^{]*${condicao}[^{]*\\{`, "g");
+  let achado;
+  while ((achado = busca.exec(fonte)) !== null) {
+    let j = achado.index + achado[0].length;
+    let nivel = 1;
+    const inicio = j;
+    while (j < fonte.length && nivel > 0) {
+      if (fonte[j] === "{") nivel += 1;
+      else if (fonte[j] === "}") nivel -= 1;
+      j += 1;
+    }
+    saida += fonte.slice(inicio, j - 1);
+  }
+  return saida;
+}
+
+/**
+ * Ultimo valor declarado para `propriedade` no seletor exato, na ordem do
+ * arquivo. Todas as regras aqui tem a mesma especificidade (uma classe de
+ * escopo mais uma alvo), entao quem vem depois vence — e essa e a resposta
+ * que o navegador aplica.
+ */
+function valorFinal(css, seletor, propriedade) {
+  const blocos = semComentariosCss(css).matchAll(/([^{}]+)\{([^{}]*)\}/g);
+  let atual = null;
+  for (const [, listaSeletores, corpo] of blocos) {
+    const alvos = listaSeletores.split(",").map((parte) => parte.trim());
+    if (!alvos.includes(seletor)) continue;
+    const declarada = new RegExp(
+      `(?:^|;)\\s*${propriedade}\\s*:\\s*([^;]+)`,
+      "g",
+    );
+    let achado;
+    while ((achado = declarada.exec(corpo)) !== null) atual = achado[1].trim();
+  }
+  return atual;
+}
+
+test("the bill column scrolls as one region and keeps its footer on screen", () => {
+  const base = cascataBase(stylesheet);
+
+  // A coluna inteira e a regiao rolavel.
+  assert.equal(
+    valorFinal(base, ".table-operation-v2 .salon-conta-side", "overflow-y"),
+    "auto",
+    "a coluna da conta precisa rolar, senao o rodape e cortado sem aviso",
+  );
+  assert.equal(
+    valorFinal(base, ".table-operation-v2 .salon-conta-side", "min-block-size"),
+    "0",
+    "sem `min-block-size: 0` a coluna se recusa a encolher e transborda",
+  );
+
+  // O painel de pagamento tem que poder encolher: era ele que empurrava.
+  assert.equal(
+    valorFinal(
+      base,
+      ".table-operation-v2 .salon-conta-side > .paypanel",
+      "min-block-size",
+    ),
+    "0",
+  );
+
+  // E o resumo para de rolar sozinho — dois scrollers encaixados prendem a
+  // roda do mouse no de dentro.
+  assert.equal(
+    valorFinal(
+      base,
+      ".table-operation-v2 .salon-conta-side > .salon-resumo",
+      "overflow",
+    ),
+    "visible",
+  );
+
+  // O rodape gruda na base em QUALQUER tamanho, nao so no telefone.
+  assert.equal(
+    valorFinal(base, ".table-operation-v2 .salon-conta-foot", "position"),
+    "sticky",
+    "o sticky do rodape nao pode viver so dentro de `@media (max-width: 780px)`",
+  );
+  assert.equal(
+    valorFinal(base, ".table-operation-v2 .salon-conta-foot", "inset-block-end"),
+    "0",
+  );
+
+  // Abaixo de 780px quem rola e `.salon-conta` inteira: manter a coluna
+  // rolavel ali recriaria a rolagem aninhada em outro lugar.
+  const telefone = dentroDaMedia(stylesheet, "max-width: 780px");
+  assert.equal(
+    valorFinal(telefone, ".table-operation-v2 .salon-conta-side", "overflow"),
+    "visible",
+  );
+});
+
+test("the payment panel keeps one scroll surface and the 44px touch floor", async () => {
+  /*
+   * Lido AQUI DENTRO, e nao no topo do arquivo: uma leitura de topo faria
+   * este `.css` derrubar tambem os testes do OrderPad, que nao tem nada a ver
+   * com ele.
+   */
+  const paymentPanel = await readFile(
+    new URL("../components/table-action/payment-panel.css", import.meta.url),
+    "utf8",
+  );
+  const base = cascataBase(paymentPanel);
+
+  // A lista de itens da divisao nao pode ser um segundo scroller com teto.
+  assert.equal(
+    valorFinal(base, ".paypanel-byitem-items", "max-block-size"),
+    null,
+    "teto + overflow nesta lista cria rolagem aninhada dentro da coluna da conta",
+  );
+  assert.equal(valorFinal(base, ".paypanel-byitem-items", "overflow"), null);
+
+  // O stepper decide em quantas partes a conta e dividida: e alvo de dedo.
+  assert.equal(
+    valorFinal(base, ".paypanel-stepper button", "block-size"),
+    "44px",
+  );
+
+  // Nenhum contexto pode rebaixar o piso do botao fantasma: os dois que
+  // faziam isso ("usar o novo valor" e a troca de quinhao) sao acao de
+  // dinheiro, nao enfeite de aviso.
+  for (const seletor of [
+    ".paypanel-ghost",
+    ".paypanel-hint .paypanel-ghost",
+    ".paypanel-target-hint .paypanel-ghost",
+  ]) {
+    const piso = valorFinal(base, seletor, "min-block-size");
+    if (piso === null) continue;
+    assert.equal(piso, "44px", `${seletor} ficou abaixo do piso de toque`);
+  }
+});
+
+test("the order pad round list measures the viewport that actually exists", () => {
+  /*
+   * `vh` congela na altura COM a barra de endereco recolhida. O teto da lista
+   * da rodada ficava maior que a tela real do celular e o total voltava a
+   * sumir por baixo — o mesmo defeito que o teto existe para evitar.
+   */
+  const semComentarios = semComentariosCss(padStylesheet);
+  assert.doesNotMatch(
+    semComentarios,
+    /:\s*[^;]*\b\d+(?:\.\d+)?vh\b/,
+    "a folha do teclado de pedidos usa `dvh`; `vh` mede uma tela que nao existe",
+  );
+  assert.match(semComentarios, /max-block-size:\s*28dvh;/);
+});
+
+/*
+ * O AQUECIMENTO NAO PODE PAGAR PELA ABERTURA DO SALAO.
+ *
+ * O chunk da operacao de mesa e lazy, e sem aquecimento o primeiro clique
+ * numa mesa baixa 61 KB de JS mais 52 KB de CSS antes de renderizar. A
+ * primeira tentativa de conserto aquecia na MONTAGEM da secao, e o gate de
+ * navegador reprovou na hora: as folhas de `/app/floor` saltaram de 116 KB
+ * para 168 KB, acima do orcamento de 160 KB, nos seis tamanhos de desktop.
+ *
+ * Estava certo em reprovar. Trocar "lento no clique" por "pesado ao abrir o
+ * salao" e mudar o problema de lugar, e a abertura do salao e o que o
+ * operador ve toda vez que troca de tela.
+ *
+ * O gate mede isso de verdade — mas leva 20 minutos e precisa de Docker.
+ * Este teste guarda o RACIOCINIO em 3 segundos, para o desenho nao ser
+ * desfeito sem querer entre duas rodadas do gate.
+ */
+test("the table workspace warms on intent, never on section mount", async () => {
+  const dashboard = await readFile(
+    new URL("../pages/OperationalDashboard.tsx", import.meta.url),
+    "utf8",
+  );
+
+  const efeito =
+    /useEffect\(\(\) => \{[\s\S]{0,900}?loadTableOperation\(\)[\s\S]{0,400}?\}, \[activeSection, tableServiceAuthorized\]\);/.exec(
+      dashboard,
+    );
+  assert.ok(efeito, "o aquecimento da operacao de mesa sumiu do painel");
+  const corpo = efeito[0];
+
+  // Gesto de ponteiro e o gatilho — e o unico.
+  assert.match(corpo, /"pointermove"/);
+  assert.match(corpo, /"pointerdown"/);
+  assert.match(corpo, /addEventListener\(/);
+
+  /*
+   * `keydown` NAO entra: a auditoria de foco do gate percorre a tela com Tab
+   * ANTES de medir o desempenho, entao inclui-lo devolveria o custo para
+   * dentro do orcamento da rota.
+   */
+  assert.doesNotMatch(corpo, /"keydown"/);
+
+  // E o `import()` nunca pode voltar a ser chamado direto no corpo do efeito,
+  // que e exatamente o desenho que estourou o orcamento.
+  assert.doesNotMatch(
+    corpo,
+    /\{\s*if \([^)]*\) return;\s*if \([^)]*\) return;\s*void loadTableOperation\(\)/,
+    "aquecer na montagem da secao empurra 52 KB de CSS para a abertura do salao",
+  );
+
+  // Quem nao pode abrir mesa nao baixa o chunk.
+  assert.match(corpo, /if \(!tableServiceAuthorized\) return;/);
 });

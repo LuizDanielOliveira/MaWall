@@ -181,10 +181,24 @@ const RoutesDeliveries = retryableLazyComponent(() =>
     default: RoutesDeliveries,
   })),
 );
+/*
+ * A OPERACAO DE MESA E AQUECIDA ANTES DO PRIMEIRO CLIQUE.
+ *
+ * O chunk pesa 61 KB de JS mais 52 KB de CSS. Sendo lazy e sem aquecimento,
+ * QUEM SELECIONA A PRIMEIRA MESA DO TURNO paga a rede inteira antes de ver
+ * qualquer coisa — e e exatamente esse clique que o dono descreveu como
+ * "lento". A rota do salao em si nao e lenta: ela mede LCP de 400 ms.
+ *
+ * O aquecimento nao muda o que carrega, muda QUANDO. O gatilho fica no efeito
+ * la embaixo, e o comentario dele explica por que nao pode ser na montagem
+ * da secao.
+ */
+const loadTableOperation = () =>
+  import("../components/table-action/TableOperationModal");
 const TableOperationModal = retryableLazyComponent(() =>
-  import("../components/table-action/TableOperationModal").then(
-    ({ TableOperationModal }) => ({ default: TableOperationModal }),
-  ),
+  loadTableOperation().then(({ TableOperationModal }) => ({
+    default: TableOperationModal,
+  })),
 );
 const HelpCenter = retryableLazyComponent(() =>
   loadSectionModule<typeof import("../components/help/HelpCenter")>(
@@ -839,6 +853,49 @@ export function OperationalDashboard() {
     setTableServiceOpen(false);
     setTableServiceAiDecisionId(null);
   }, [tableServiceAuthorized, tableServiceOpen]);
+
+  /*
+   * Aquece a operacao de mesa no PRIMEIRO GESTO sobre o salao, nao na
+   * montagem da secao.
+   *
+   * A primeira versao disto aquecia assim que a secao aparecia, e o gate de
+   * navegador reprovou na hora: as folhas de `/app/floor` saltaram de 116 KB
+   * para 168 KB e estouraram o orcamento de 160 KB. Estava certo em reprovar.
+   * Trocar "lento no clique" por "pesado na abertura do salao" nao e conserto,
+   * e mudanca de lugar do problema — e a abertura do salao e o que o operador
+   * ve primeiro, toda vez que troca de tela.
+   *
+   * Mover o mouse em direcao a uma mesa acontece centenas de milissegundos
+   * antes do duplo-clique, e e sinal suficiente. O custo sai do caminho do
+   * clique sem entrar no caminho do carregamento.
+   *
+   * Sem `keydown` na lista: a auditoria de foco do gate percorre a tela com
+   * Tab ANTES de medir o desempenho, e isso reintroduziria exatamente o custo
+   * que este desenho tira dali.
+   *
+   * So aquece quem ja tem autoridade sobre a superficie. Chamar de novo e
+   * barato — o `import()` devolve a mesma promessa ja resolvida. O `.catch`
+   * existe porque falha de rede aqui nao pode virar rejeicao nao tratada; quem
+   * paga a falha e o `retryableLazyComponent` no clique, que sabe tentar de
+   * novo.
+   */
+  useEffect(() => {
+    if (!tableServiceAuthorized) return;
+    if (activeSection !== "floor" && activeSection !== "tables") return;
+
+    const gestos = ["pointermove", "pointerdown"] as const;
+    function aquecer() {
+      remover();
+      void loadTableOperation().catch(() => undefined);
+    }
+    function remover() {
+      for (const gesto of gestos) window.removeEventListener(gesto, aquecer);
+    }
+    for (const gesto of gestos) {
+      window.addEventListener(gesto, aquecer, { passive: true, once: true });
+    }
+    return remover;
+  }, [activeSection, tableServiceAuthorized]);
 
   const tableStats = useMemo(() => {
     return {

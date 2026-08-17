@@ -4043,6 +4043,17 @@ async function browserOpenIntermediateVisualState(pathname) {
   }
 
   opener.focus({ preventScroll: true });
+  /*
+   * QUANTO CUSTA ABRIR A OPERACAO DE MESA.
+   *
+   * O dono relatou a tela como "lenta", e a rota em si nao e: `/app/floor`
+   * mede LCP 400ms. O custo, se existe, esta no CLIQUE — e ate agora ninguem
+   * media isso. Aqui ficam os dois numeros que separam "lento de verdade" de
+   * "parece lento": o tempo ate o dialogo aparecer, e o TAMANHO do que ele
+   * monta de uma vez (um modal que cria milhares de nos explica a sensacao de
+   * travada mesmo quando o relogio marca pouco).
+   */
+  const abertura = performance.now();
   opener.click();
   const dialog = await waitFor(() => {
     const candidate = document.querySelector(
@@ -4053,12 +4064,19 @@ async function browserOpenIntermediateVisualState(pathname) {
   if (!(dialog instanceof HTMLElement)) {
     return { ready: false, reason: "free-table-modal-missing" };
   }
+  const aberturaMs = Math.round(performance.now() - abertura);
   await settle();
 
   const style = getComputedStyle(dialog);
   return {
     ready: true,
     state: "free",
+    openMs: aberturaMs,
+    domNodes: dialog.querySelectorAll("*").length,
+    scrollContainers: [...dialog.querySelectorAll("*")].filter((node) => {
+      const overflow = getComputedStyle(node).overflowY;
+      return overflow === "auto" || overflow === "scroll";
+    }).length,
     modern: dialog.classList.contains("table-operation-v2"),
     dialogRect: rectangle(dialog),
     viewport: { width: window.innerWidth, height: window.innerHeight },

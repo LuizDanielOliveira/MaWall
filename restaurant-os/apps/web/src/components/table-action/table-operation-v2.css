@@ -2,7 +2,6 @@
  * A self-contained visual layer for every state of TableOperationModal.
  * The modal owns its scroll regions: opening it must never make the page scroll.
  */
-
 .table-operation-v2-backdrop {
   /* Aurora: a família de acento do modal (ex-verde-floresta literal) herda os
      tokens de marca terracota. Os tons neutros (paper/ivory/ink/line) e
@@ -36,16 +35,27 @@
    * superficies ficariam indistinguiveis uma da outra.
    */
   /*
-   * O DEGRAU ABAIXO DO MENOR TOKEN.
+   * O MENOR TEXTO DA TELA ENCOSTA NO PISO DA ESCALA.
    *
-   * A escala do sistema comeca em 11px (`--ros-text-2xs`), e esta tela usa 18
-   * declaracoes na faixa de 9 a 10,5px — rotulos em caixa alta dentro de
-   * pilulas com `white-space: nowrap`. Subir todos para 11px arriscaria
-   * estourar a pilula, que e uma quebra visivel; entao a faixa inteira colapsa
-   * num degrau local de 10px, em vez de quatro valores separados por meio
-   * pixel. Quatro valores que ninguem distingue nao sao hierarquia, sao ruido.
+   * Historico: esta faixa ja teve quatro valores entre 9 e 10,5px; foram
+   * colapsados num degrau local de 10px porque subir para 11px "arriscaria
+   * estourar a pilula". O risco era real, mas a conta que o sustentava
+   * ignorava o espacamento entre letras.
+   *
+   * As declaracoes daqui sao rotulos em caixa alta, e todas vinham com
+   * tracking largo (0,12em a 0,16em). Medido no navegador com a fonte real
+   * (Plus Jakarta Sans), o pior rotulo cresce 0,8px — 1% — ao passar de 10px
+   * com 0,16em para 11px com 0,09em; varios encolhem. O texto cresce, o espaco
+   * entre as letras encolhe, a pilula fica igual. Da para ficar no piso da
+   * escala do sistema (`--ros-text-2xs`, 11px) sem pagar o preco que travava
+   * a decisao.
+   *
+   * O tracking, por sua vez, tinha oito valores positivos distintos entre
+   * 0,02em e 0,16em. Pelo mesmo criterio que colapsou os tamanhos — valores
+   * que ninguem distingue nao sao hierarquia, sao ruido — sobraram dois:
+   * 0,09em para rotulo em caixa alta e 0,04em para o resto.
    */
-  --to-text-micro: 10px;
+  --to-text-micro: 11px;
 
   --to-ivory-050: var(--ros-surface-soft);
   --to-paper: var(--ros-surface-raised);
@@ -150,7 +160,6 @@
 .table-operation-v2 .salon-modal-head,
 .table-operation-v2 .salon-modal-id,
 .table-operation-v2 .salon-modal-title-row,
-.table-operation-v2 .salon-stat-trio,
 .table-operation-v2 .salon-work-tabs,
 .table-operation-v2 .salon-work-time,
 .table-operation-v2 .salon-ready-strip,
@@ -159,12 +168,7 @@
 .table-operation-v2 .salon-abrir-secondary,
 .table-operation-v2 .salon-customizer-head,
 .table-operation-v2 .salon-customizer-foot,
-.table-operation-v2 .salon-cart-head,
-.table-operation-v2 .salon-cart-head-id,
-.table-operation-v2 .salon-cart-line,
 .table-operation-v2 .salon-qty,
-.table-operation-v2 .salon-prod-price-row,
-.table-operation-v2 .salon-cart-total,
 .table-operation-v2 .salon-sent-line,
 .table-operation-v2 .salon-resumo-line,
 .table-operation-v2 .salon-resumo-total,
@@ -180,9 +184,6 @@
 
 .table-operation-v2 .salon-modal-id,
 .table-operation-v2 .salon-modal-titles,
-.table-operation-v2 .salon-prod-copy,
-.table-operation-v2 .salon-cart-head-id,
-.table-operation-v2 .salon-cart-line-copy,
 .table-operation-v2 .salon-sent-name {
   min-inline-size: 0;
 }
@@ -191,11 +192,6 @@
 .table-operation-v2 .salon-modal-close,
 .table-operation-v2 .salon-abrir-icon,
 .table-operation-v2 .salon-simple-icon,
-.table-operation-v2 .salon-prod-tile,
-.table-operation-v2 .salon-prod-add,
-.table-operation-v2 .salon-cart-head-icon,
-.table-operation-v2 .salon-cart-empty-icon,
-.table-operation-v2 .salon-cart-line-tile,
 .table-operation-v2 .salon-qty button,
 .table-operation-v2 .salon-stepper button {
   display: grid;
@@ -207,25 +203,11 @@
   flex: 0 0 auto;
 }
 
-.table-operation-v2 :where(
-  .salon-prod-tile,
-  .salon-prod-add,
-  .salon-cart-head-icon,
-  .salon-cart-empty-icon,
-  .salon-cart-line-tile
-) {
-  flex: 0 0 auto;
-}
-
 .table-operation-v2 .salon-modal-titles {
   line-height: 1.2;
 }
 
-.table-operation-v2 :where(
-  .salon-modal-kicker,
-  .salon-abrir-kicker,
-  .salon-pane-kicker
-) {
+.table-operation-v2 :where(.salon-modal-kicker, .salon-abrir-kicker, .salon-pane-kicker) {
   text-transform: uppercase;
 }
 
@@ -255,27 +237,6 @@
   white-space: nowrap;
 }
 
-.table-operation-v2 .salon-stat-trio {
-  align-items: stretch;
-  overflow: hidden;
-}
-
-.table-operation-v2 .salon-stat-trio > div {
-  text-align: center;
-}
-
-.table-operation-v2 .salon-stat-trio > i {
-  inline-size: 1px;
-  flex: 0 0 1px;
-}
-
-.table-operation-v2 .salon-stat-trio :where(span, strong),
-.table-operation-v2 .salon-cart-head-id :where(strong, span),
-.table-operation-v2 .salon-cart-line-copy :where(strong, small),
-.table-operation-v2 .salon-prod-copy :where(strong, small) {
-  display: block;
-}
-
 .table-operation-v2 .salon-modal-close,
 .table-operation-v2 .salon-modal-close.is-tight {
   margin-inline-start: auto;
@@ -283,8 +244,8 @@
 }
 
 .table-operation-v2 .salon-abrir,
-.table-operation-v2 .salon-simple,
-.table-operation-v2 .salon-cart-empty {
+/* Dirty / blocked states. */
+.table-operation-v2 .salon-simple {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -306,15 +267,11 @@
   justify-content: center;
 }
 
-.table-operation-v2 :where(
-  .salon-abrir h3,
-  .salon-abrir p,
-  .salon-simple h3,
-  .salon-simple p
-) {
+.table-operation-v2 :where(.salon-abrir h3, .salon-abrir p, .salon-simple h3, .salon-simple p) {
   margin-block-end: 0;
 }
 
+/* Work navigation. */
 .table-operation-v2 .salon-work-tabs {
   justify-content: space-between;
   flex-wrap: wrap;
@@ -347,7 +304,7 @@
   margin-inline-start: auto;
 }
 
-.table-operation-v2 .salon-comanda,
+/* Account. */
 .table-operation-v2 .salon-conta {
   display: grid;
   flex: 1 1 auto;
@@ -355,8 +312,6 @@
   overflow: hidden;
 }
 
-.table-operation-v2 .salon-menu-pane,
-.table-operation-v2 .salon-cart-pane,
 .table-operation-v2 .salon-conta-side,
 .table-operation-v2 .salon-customizer {
   display: flex;
@@ -365,16 +320,9 @@
   flex-direction: column;
 }
 
-.table-operation-v2 .salon-menu-pane {
-  position: relative;
-}
-
-.table-operation-v2 .salon-menu-controls,
-.table-operation-v2 .salon-cart-items,
 .table-operation-v2 .salon-sent-list,
 .table-operation-v2 .salon-resumo,
-.table-operation-v2 .salon-customizer-body,
-.table-operation-v2 .salon-payment-form {
+.table-operation-v2 .salon-customizer-body {
   display: flex;
   flex-direction: column;
 }
@@ -383,8 +331,6 @@
   gap: 12px;
 }
 
-.table-operation-v2 .salon-menu-scroll,
-.table-operation-v2 .salon-cart-items,
 .table-operation-v2 .salon-sent-pane,
 .table-operation-v2 .salon-resumo,
 .table-operation-v2 .salon-customizer-body {
@@ -393,44 +339,18 @@
   overscroll-behavior: contain;
 }
 
-.table-operation-v2 .salon-menu-scroll,
-.table-operation-v2 .salon-cart-items,
 .table-operation-v2 .salon-resumo,
 .table-operation-v2 .salon-customizer-body {
   flex: 1 1 auto;
 }
 
-.table-operation-v2 .salon-cats {
-  display: flex;
-}
-
-.table-operation-v2 .salon-prod-grid {
-  display: grid;
-}
-
-.table-operation-v2 .salon-prod-copy,
-.table-operation-v2 .salon-cart-line-copy,
 .table-operation-v2 .salon-sent-name {
   flex: 1 1 auto;
 }
 
-.table-operation-v2 .salon-prod-price-row,
-.table-operation-v2 .salon-cart-head,
-.table-operation-v2 .salon-cart-total,
 .table-operation-v2 .salon-resumo-line,
 .table-operation-v2 .salon-resumo-total {
   justify-content: space-between;
-}
-
-.table-operation-v2 .salon-prod-config {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-
-.table-operation-v2 .salon-prod-price-row {
-  margin-block-start: 8px;
 }
 
 .table-operation-v2 .salon-customizer {
@@ -441,28 +361,12 @@
 
 .table-operation-v2 .salon-customizer-head,
 .table-operation-v2 .salon-customizer-foot,
-.table-operation-v2 .salon-cart-head,
-.table-operation-v2 .salon-cart-line,
 .table-operation-v2 .salon-sent-line {
   gap: 10px;
 }
 
-.table-operation-v2 .salon-cart-head-id {
-  gap: 9px;
-}
-
 .table-operation-v2 .salon-customizer-foot .salon-qty {
   margin-inline-end: auto;
-}
-
-.table-operation-v2 .salon-cart-items {
-  gap: 9px;
-}
-
-.table-operation-v2 .salon-cart-empty {
-  flex: 1 1 auto;
-  justify-content: center;
-  gap: 12px;
 }
 
 .table-operation-v2 .salon-qty {
@@ -479,12 +383,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.table-operation-v2 :where(
-  .salon-stepper button,
-  .salon-qty button,
-  .salon-cat,
-  .salon-prod-main
-) {
+.table-operation-v2 :where(.salon-stepper button, .salon-qty button) {
   cursor: pointer;
 }
 
@@ -505,13 +404,6 @@
   display: block;
 }
 
-.table-operation-v2 .salon-prod-copy small,
-.table-operation-v2 .salon-cart-line-copy strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .table-operation-v2 .salon-pane-kicker {
   margin-block-end: 12px;
   text-transform: uppercase;
@@ -526,16 +418,11 @@
   text-align: center;
 }
 
-.table-operation-v2 .salon-sent-line > b,
-.table-operation-v2 .salon-cart-line > b {
+.table-operation-v2 .salon-sent-line > b {
   flex: 0 0 auto;
   text-align: end;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-}
-
-.table-operation-v2 .salon-cart-line > b {
-  flex-basis: 72px;
 }
 
 .table-operation-v2 .salon-sent-line > b {
@@ -558,16 +445,6 @@
   align-items: baseline;
 }
 
-.table-operation-v2 .salon-payment-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.table-operation-v2 .salon-payment-form label {
-  display: grid;
-  gap: 6px;
-}
-
 .table-operation-v2 .salon-customer-block {
   display: grid;
   gap: 8px;
@@ -577,11 +454,11 @@
   display: grid;
 }
 
-.table-operation-v2 :where(.salon-cart-foot, .salon-conta-foot) {
+.table-operation-v2 :where(.salon-conta-foot) {
   border-block-start: 1px solid var(--to-line);
 }
 
-.table-operation-v2 :where(.salon-cart-clear, .salon-cart-cancel-session) {
+.table-operation-v2 :where(.salon-cart-cancel-session) {
   border: 0;
   background: transparent;
   cursor: pointer;
@@ -590,10 +467,6 @@
 .table-operation-v2 .salon-cart-cancel-session {
   inline-size: 100%;
   margin-block-start: 9px;
-}
-
-.table-operation-v2 .salon-cart-total {
-  margin-block-end: 12px;
 }
 
 .table-operation-v2::before {
@@ -704,7 +577,7 @@
   color: var(--to-forest-700);
   font-size: var(--to-text-micro);
   font-weight: 850;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.09em;
 }
 
 .table-operation-v2 .salon-modal-title-row {
@@ -734,7 +607,7 @@
   );
   font-size: var(--to-text-micro);
   font-weight: 850;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
 }
 
 .table-operation-v2 .salon-status-pill i {
@@ -759,41 +632,6 @@
   border-radius: 50%;
   background: var(--to-line-strong);
   translate: 0 -50%;
-}
-
-.table-operation-v2 .salon-stat-trio {
-  flex: 0 0 auto;
-  margin-inline-start: auto;
-  border-color: var(--to-line);
-  border-radius: 15px;
-  background: var(--to-ivory-050);
-  box-shadow: var(--ros-inset-hairline);
-}
-
-.table-operation-v2 .salon-stat-trio > div {
-  min-inline-size: 82px;
-  padding: 9px 13px;
-}
-
-.table-operation-v2 .salon-stat-trio > i {
-  background: var(--to-line);
-}
-
-.table-operation-v2 .salon-stat-trio span {
-  color: var(--to-muted);
-  font-size: var(--to-text-micro);
-  letter-spacing: 0.12em;
-}
-
-.table-operation-v2 .salon-stat-trio strong {
-  margin-block-start: 3px;
-  color: var(--to-ink);
-  font-size: var(--ros-text-md);
-  font-weight: 800;
-}
-
-.table-operation-v2 .salon-stat-trio strong.is-accent {
-  color: var(--to-forest-700);
 }
 
 .table-operation-v2 .salon-modal-close,
@@ -908,7 +746,7 @@
   color: var(--to-forest-700);
   font-size: var(--to-text-micro);
   font-weight: 850;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.09em;
 }
 
 .table-operation-v2 .salon-abrir h3,
@@ -944,7 +782,7 @@
 .table-operation-v2 .salon-stepper-row > span {
   color: var(--to-ink-soft);
   font-size: var(--to-text-micro);
-  letter-spacing: 0.13em;
+  letter-spacing: 0.09em;
 }
 
 .table-operation-v2 .salon-stepper {
@@ -1008,12 +846,10 @@
   color: var(--to-ink);
 }
 
-.table-operation-v2 .ds-field-label,
-.table-operation-v2 .salon-payment-form label {
+.table-operation-v2 .ds-field-label {
   color: var(--to-ink-soft);
 }
 
-/* Dirty / blocked states. */
 .table-operation-v2 .salon-simple {
   flex: 1;
   min-block-size: 0;
@@ -1038,7 +874,6 @@
   margin-block-start: 28px;
 }
 
-/* Work navigation. */
 .table-operation-v2 .salon-work-tabs {
   position: relative;
   z-index: 4;
@@ -1089,171 +924,9 @@
 }
 
 /* Command: menu and current draft deliberately use different surfaces. */
-.table-operation-v2 .salon-comanda,
 .table-operation-v2 .salon-conta {
   min-block-size: 0;
   background: var(--to-paper);
-}
-
-.table-operation-v2 .salon-comanda {
-  grid-template-columns: minmax(0, 1.55fr) minmax(360px, 0.95fr);
-}
-
-.table-operation-v2 .salon-menu-pane {
-  border-inline-end: 1px solid var(--to-line);
-  background: var(--ros-surface-raised);
-}
-
-.table-operation-v2 .salon-menu-controls {
-  gap: 10px;
-  padding: 16px 20px 12px;
-  border-block-end: 1px solid rgb(16 27 22 / 7%);
-}
-
-.table-operation-v2 .salon-menu-controls .ds-input {
-  min-block-size: 48px !important;
-  border-radius: 13px;
-}
-
-.table-operation-v2 .salon-cats {
-  flex-wrap: nowrap;
-  gap: 7px;
-  padding: 2px 1px 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.table-operation-v2 .salon-cats::-webkit-scrollbar {
-  display: none;
-}
-
-.table-operation-v2 .salon-cat {
-  min-block-size: 44px;
-  min-height: 44px;
-  flex: 0 0 auto;
-  padding: 8px 14px;
-  border-color: var(--to-line);
-  border-radius: 11px;
-  background: var(--ros-surface-raised);
-  color: var(--to-ink-soft);
-}
-
-.table-operation-v2 .salon-cat:hover {
-  border-color: var(--to-green-200);
-  color: var(--to-forest-700);
-}
-
-.table-operation-v2 .salon-cat.is-active {
-  border-color: var(--to-forest-700);
-  background: var(--to-forest-700);
-  color: var(--ros-on-brand, #fff);
-}
-
-.table-operation-v2 .salon-menu-scroll {
-  padding: 14px 20px 24px;
-  scrollbar-gutter: stable;
-}
-
-.table-operation-v2 .salon-prod-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.table-operation-v2 .salon-prod {
-  position: relative;
-  min-block-size: 108px;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--to-line);
-  border-radius: 16px;
-  background: var(--ros-surface-raised);
-  box-shadow: 0 5px 16px rgba(24, 16, 8, 0.04);
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    translate 150ms ease;
-}
-
-.table-operation-v2 .salon-prod:hover {
-  border-color: var(--to-green-200);
-  box-shadow: 0 12px 26px rgba(24, 16, 8, 0.09);
-  translate: 0 -2px;
-}
-
-.table-operation-v2 .salon-prod-main {
-  display: flex;
-  inline-size: 100%;
-  min-block-size: 106px;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 13px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.table-operation-v2 .salon-prod-main:disabled {
-  cursor: wait;
-  opacity: 0.58;
-}
-
-.table-operation-v2 .salon-prod-tile {
-  inline-size: 48px;
-  block-size: 48px;
-  border: 1px solid rgb(16 27 22 / 6%);
-  border-radius: 14px;
-  font-size: var(--ros-text-xs);
-}
-
-.table-operation-v2 .salon-prod-copy {
-  padding-block-start: 2px;
-}
-
-.table-operation-v2 .salon-prod-copy strong {
-  padding-inline-end: 42px;
-  color: var(--to-ink);
-  font-size: var(--ros-text-sm);
-  font-weight: 760;
-}
-
-.table-operation-v2 .salon-prod-copy small {
-  color: var(--to-muted);
-  line-height: 1.35;
-}
-
-.table-operation-v2 .salon-prod-price-row b {
-  color: var(--to-forest-800);
-  font-size: var(--ros-text-sm);
-}
-
-.table-operation-v2 .salon-prod-add {
-  inline-size: 30px;
-  block-size: 30px;
-  border-radius: 9px;
-  background: var(--to-green-100);
-  color: var(--to-forest-700);
-}
-
-.table-operation-v2 .salon-prod-config {
-  inset-block-start: 9px;
-  inset-inline-end: 9px;
-  inline-size: 44px;
-  block-size: 44px;
-  min-inline-size: 44px;
-  min-block-size: 44px;
-  border: 1px solid var(--to-line);
-  border-radius: 10px;
-  background: var(--ros-surface-raised);
-  color: var(--to-muted);
-  z-index: 2;
-}
-
-.table-operation-v2 .salon-prod-config:hover:not(:disabled) {
-  border-color: var(--to-green-200);
-  background: var(--to-green-050);
-  color: var(--to-forest-700);
 }
 
 .table-operation-v2 .salon-menu-empty {
@@ -1303,37 +976,6 @@
   padding: 12px 18px;
 }
 
-/* Cart. */
-.table-operation-v2 .salon-cart-pane {
-  background: var(--to-ivory-050);
-}
-
-.table-operation-v2 .salon-cart-head {
-  min-block-size: 68px;
-  padding: 14px 18px 10px;
-}
-
-.table-operation-v2 .salon-cart-head-icon {
-  inline-size: 38px;
-  block-size: 38px;
-  border: 1px solid var(--to-green-200);
-  border-radius: 12px;
-  background: var(--to-green-100);
-  color: var(--to-forest-700);
-}
-
-.table-operation-v2 .salon-cart-head-id strong {
-  color: var(--to-ink);
-  font-size: var(--ros-text-sm);
-}
-
-.table-operation-v2 .salon-cart-head-id span,
-.table-operation-v2 .salon-cart-empty,
-.table-operation-v2 .salon-cart-line-copy small {
-  color: var(--to-muted);
-}
-
-.table-operation-v2 .salon-cart-clear,
 .table-operation-v2 .salon-cart-cancel-session {
   min-block-size: 44px;
   padding-inline: 10px;
@@ -1341,64 +983,9 @@
   text-decoration: none;
 }
 
-.table-operation-v2 .salon-cart-clear:hover,
 .table-operation-v2 .salon-cart-cancel-session:hover {
   border-radius: 9px;
   background: var(--to-danger-soft);
-}
-
-.table-operation-v2 .salon-cart-items {
-  padding: 8px 16px 14px;
-  scrollbar-gutter: stable;
-}
-
-.table-operation-v2 .salon-cart-empty {
-  position: relative;
-  min-block-size: 220px;
-  margin: 6px 0 12px;
-  border: 1px dashed var(--to-line-strong);
-  border-radius: 18px;
-  background: var(--ros-surface-raised);
-}
-
-.table-operation-v2 .salon-cart-empty-icon {
-  inline-size: 68px;
-  block-size: 68px;
-  border: 1px solid var(--to-green-200);
-  border-radius: 22px;
-  background: var(--to-green-050);
-  color: var(--to-forest-700);
-}
-
-.table-operation-v2 .salon-cart-empty strong {
-  color: var(--to-ink);
-  font-size: var(--ros-text-md);
-}
-
-.table-operation-v2 .salon-cart-empty small {
-  max-inline-size: 250px;
-  color: var(--to-ink-soft);
-  line-height: 1.55;
-}
-
-.table-operation-v2 .salon-cart-line {
-  align-items: flex-start;
-  padding: 12px;
-  border-color: var(--to-line);
-  border-radius: 15px;
-  background: var(--ros-surface-raised);
-  box-shadow: 0 4px 14px rgba(24, 16, 8, 0.05);
-}
-
-.table-operation-v2 .salon-cart-line-tile {
-  inline-size: 40px;
-  block-size: 40px;
-  border-radius: 12px;
-}
-
-.table-operation-v2 .salon-cart-line-copy strong,
-.table-operation-v2 .salon-cart-line > b {
-  color: var(--to-ink);
 }
 
 .table-operation-v2 .salon-qty {
@@ -1423,26 +1010,6 @@
   color: var(--to-ink);
 }
 
-.table-operation-v2 .salon-cart-foot {
-  flex: 0 0 auto;
-  padding: 15px 18px 16px;
-  border-color: var(--to-line);
-  background: var(--ros-surface-raised);
-  box-shadow: 0 -10px 26px rgba(24, 16, 8, 0.05);
-}
-
-.table-operation-v2 .salon-cart-total span {
-  color: var(--to-muted);
-  font-size: var(--to-text-micro);
-  letter-spacing: 0.12em;
-}
-
-.table-operation-v2 .salon-cart-total strong {
-  color: var(--to-ink);
-  font-size: 26px;
-}
-
-/* Account. */
 .table-operation-v2 .salon-conta {
   grid-template-columns: minmax(0, 1.45fr) minmax(360px, 0.95fr);
 }
@@ -1533,18 +1100,6 @@
   font-size: 28px;
 }
 
-.table-operation-v2 .salon-payment-form {
-  gap: 12px;
-  padding: 14px;
-  border-color: var(--to-line);
-  border-radius: 15px;
-  background: var(--ros-surface-raised);
-}
-
-.table-operation-v2 .salon-payment-form :where(.ds-select, .ds-input) {
-  min-block-size: 44px;
-}
-
 .table-operation-v2 .salon-customer-block {
   padding-block-start: 15px;
 }
@@ -1577,18 +1132,8 @@
     block-size: calc(100dvh - 24px);
   }
 
-  .table-operation-v2 .salon-stat-trio > div {
-    min-inline-size: 68px;
-    padding-inline: 9px;
-  }
-
-  .table-operation-v2 .salon-comanda,
   .table-operation-v2 .salon-conta {
     grid-template-columns: minmax(0, 1.35fr) minmax(330px, 0.9fr);
-  }
-
-  .table-operation-v2 .salon-prod-grid {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -1636,10 +1181,6 @@
   }
 
   .table-operation-v2 .salon-modal-area {
-    display: none;
-  }
-
-  .table-operation-v2 .salon-stat-trio {
     display: none;
   }
 
@@ -1725,7 +1266,6 @@
     margin-inline: 12px;
   }
 
-  .table-operation-v2 .salon-comanda,
   .table-operation-v2 .salon-conta {
     display: block;
     flex: 1;
@@ -1733,40 +1273,7 @@
     overscroll-behavior: contain;
   }
 
-  .table-operation-v2 .salon-menu-pane {
-    min-block-size: 62dvh;
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--to-line);
-  }
-
-  .table-operation-v2 .salon-menu-controls {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 3;
-    padding: 12px;
-    background: var(--ros-surface-raised);
-  }
-
-  .table-operation-v2 .salon-menu-scroll {
-    overflow: visible;
-    padding: 12px 12px 18px;
-  }
-
-  .table-operation-v2 .salon-prod-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .table-operation-v2 .salon-cart-pane {
-    min-block-size: 56dvh;
-  }
-
-  .table-operation-v2 .salon-cart-items {
-    min-block-size: 220px;
-    overflow: visible;
-  }
-
-  .table-operation-v2 .salon-cart-foot,
-  .table-operation-v2 .salon-conta-foot {
+.table-operation-v2 .salon-conta-foot {
     position: sticky;
     inset-block-end: 0;
     z-index: 3;
@@ -1803,33 +1310,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
-  .table-operation-v2 .salon-prod-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .table-operation-v2 .salon-prod {
-    min-block-size: 96px;
-  }
-
-  .table-operation-v2 .salon-prod-main {
-    min-block-size: 94px;
-  }
-
-  .table-operation-v2 .salon-cart-line {
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto;
-  }
-
-  .table-operation-v2 .salon-cart-line .salon-qty {
-    grid-column: 2 / 3;
-    justify-self: start;
-  }
-
-  .table-operation-v2 .salon-cart-line > b {
-    grid-column: 3 / 4;
-    grid-row: 1 / 2;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1840,7 +1320,7 @@
     animation: none;
   }
 
-  .table-operation-v2 :where(.ds-btn, .salon-prod, .salon-modal-close) {
+.table-operation-v2 :where(.ds-btn, .salon-modal-close) {
     transition: none;
   }
 }
@@ -1848,8 +1328,6 @@
 @media (forced-colors: active) {
   .table-operation-v2.salon-modal,
   .table-operation-v2 :where(button, input, select, textarea),
-  .table-operation-v2 .salon-prod,
-  .table-operation-v2 .salon-cart-line,
   .table-operation-v2 .salon-sent-line {
     border: 1px solid CanvasText;
   }
@@ -2016,51 +1494,12 @@
   max-block-size: 52px;
 }
 
-/* Corpo 64/36: catalogo + comanda persistente (420-480px). */
-.table-operation-v2 .salon-comanda {
-  grid-template-columns: minmax(0, 1fr) clamp(420px, 32vw, 480px);
-}
-
-/* Scroll independente por painel; rodape do carrinho sempre fixo. */
-.table-operation-v2 .salon-menu-pane,
-.table-operation-v2 .salon-cart-pane {
-  min-block-size: 0;
-}
-
-.table-operation-v2 .salon-cart-pane {
-  display: flex;
-  flex-direction: column;
-}
-
-.table-operation-v2 .salon-cart-items {
-  flex: 1;
-  min-block-size: 0;
-  overflow-y: auto;
-}
-
 /* Catalogo denso: 3 colunas no desktop. */
 @media (min-width: 1281px) {
-  .table-operation-v2 .salon-prod-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
-/* Produto esgotado: visivel, mas claramente fora de operacao. A opacidade
-   fica nos elementos decorativos — a tag "Esgotado" mantem contraste AA. */
-.table-operation-v2 .salon-prod.is-soldout .salon-prod-tile,
-.table-operation-v2 .salon-prod.is-soldout .salon-prod-copy > strong,
-.table-operation-v2 .salon-prod.is-soldout .salon-prod-copy > small,
-.table-operation-v2 .salon-prod.is-soldout .salon-prod-price-row {
+/* Produto esgotado: visivel {
   opacity: 0.55;
-}
-
-.table-operation-v2 .salon-prod.is-soldout .salon-prod-main {
-  cursor: not-allowed;
-}
-
-.table-operation-v2 .salon-prod.is-soldout .salon-menu-station {
-  color: var(--ros-danger);
-  font-weight: 760;
 }
 
 /* Header: metricas operacionais compactas. */
@@ -2082,7 +1521,7 @@
   color: var(--ros-text-muted);
   font-size: var(--to-text-micro);
   font-weight: 720;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -2101,108 +1540,6 @@
   align-self: stretch;
   width: 1px;
   background: color-mix(in srgb, var(--ros-text) 12%, transparent);
-}
-
-/* Comanda persistente: secao ENVIADOS agrupada por rodada. */
-.table-operation-v2 .salon-rounds {
-  display: grid;
-  gap: 10px;
-  padding: 10px 0 2px;
-  border-top: 1px solid color-mix(in srgb, var(--ros-text) 10%, transparent);
-}
-
-.table-operation-v2 .salon-rounds-kicker {
-  color: var(--ros-text-muted);
-  font-size: var(--to-text-micro);
-  font-weight: 760;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.table-operation-v2 .salon-round {
-  display: grid;
-  gap: 6px;
-}
-
-.table-operation-v2 .salon-round-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  color: var(--ros-text-soft);
-  font-size: var(--ros-text-2xs);
-  font-weight: 720;
-}
-
-.table-operation-v2 .salon-round-head small {
-  color: var(--ros-text-muted);
-  font-weight: 600;
-}
-
-.table-operation-v2 .salon-round-item {
-  display: grid;
-  gap: 1px;
-}
-
-.table-operation-v2 .salon-round-item-main {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  font-size: var(--ros-text-xs);
-}
-
-.table-operation-v2 .salon-round-item-main b {
-  font-variant-numeric: tabular-nums;
-}
-
-.table-operation-v2 .salon-round-item-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  color: var(--ros-text-muted);
-  font-size: var(--to-text-micro);
-  font-weight: 620;
-}
-
-.table-operation-v2 .salon-round-item-meta .is-status {
-  font-weight: 720;
-}
-
-.table-operation-v2 .salon-round-item-meta .st-ready {
-  color: var(--ros-success);
-}
-
-.table-operation-v2 .salon-round-item-meta .st-preparing {
-  color: var(--ros-warning);
-}
-
-.table-operation-v2 .salon-round-item-meta .st-cancelled {
-  color: var(--ros-danger);
-  text-decoration: line-through;
-}
-
-/* Empty compacto: nunca o elemento mais chamativo da tela. */
-.table-operation-v2 .salon-cart-empty {
-  max-block-size: 180px;
-  padding: 14px;
-  gap: 6px;
-}
-
-.table-operation-v2 .salon-cart-empty.is-compact {
-  flex-direction: row;
-  align-items: center;
-  text-align: left;
-  max-block-size: 64px;
-}
-
-/* CTA de envio roteado: sublabel por estacao. */
-.table-operation-v2 .salon-send-sub {
-  display: block;
-  margin-top: 1px;
-  font-size: var(--to-text-micro);
-  font-weight: 620;
-  letter-spacing: 0.02em;
-  opacity: 0.85;
-  text-transform: none;
 }
 
 /* Offline: protocolo claro, nunca so "sem tempo real". */
@@ -2266,45 +1603,21 @@
   gap: 10px;
 }
 
-/* Estacao no card do catalogo. */
-.table-operation-v2 .salon-menu-station {
-  color: var(--ros-text-muted);
-  font-size: var(--to-text-micro);
-  font-weight: 680;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
+/* `salon-added-flash` saiu junto: seu unico consumidor era
+   `.salon-prod.is-just-added`, do cardapio antigo. O piscar de "item
+   lancado" hoje e do `OrderPad`, em `order-pad.css`. */
 
-/* Feedback imediato ao adicionar (140-200ms, operacional). */
-.table-operation-v2 .salon-prod.is-just-added {
-  animation: salon-added-flash 200ms ease-out;
-}
-
-@keyframes salon-added-flash {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ros-brand-action) 55%, transparent);
-  }
-
-  100% {
-    box-shadow: 0 0 0 10px transparent;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .table-operation-v2 .salon-prod.is-just-added {
-    animation: none;
-  }
-}
-
-/* -------------------------------------------------------------------------- */
 /* HOSPEDEIRO DA COMANDA RAPIDA.                                              */
 /*                                                                            */
-/* O painel antigo (`.salon-comanda`) era um grid de duas colunas com cardapio */
-/* rolavel de um lado e carrinho do outro. O novo (`OrderPad`) traz o proprio  */
-/* layout; aqui so resta dar a ele a altura toda e a trava de overflow — sem   */
-/* `min-block-size: 0` em cada nivel, a grade medida por ResizeObserver mede   */
-/* um espaco maior do que existe e volta a empurrar conteudo para fora da      */
+/* O painel antigo era um grid de duas colunas com cardapio rolavel de um     */
+/* lado e carrinho do outro. O novo (`OrderPad`) traz o proprio layout; aqui  */
+/* so resta dar a ele a altura toda e a trava de overflow — sem               */
+/* `min-block-size: 0` em cada nivel, a grade medida por ResizeObserver mede  */
+/* um espaco maior do que existe e volta a empurrar conteudo para fora da     */
 /* borda de baixo, que e o defeito que este modo veio resolver.               */
+/*                                                                            */
+/* As regras do painel antigo sairam da folha em 17/08/2026: nenhuma das 37   */
+/* classes dele era renderizada por componente nenhum ha meses.               */
 /* -------------------------------------------------------------------------- */
 
 .table-operation-v2 .salon-comanda-pad {
@@ -2328,4 +1641,77 @@
   position: absolute;
   inset: 0;
   z-index: 3;
+}
+
+/* ==========================================================================
+   A COLUNA DA CONTA ROLA COMO UMA SO, E O RODAPE FICA ALCANCAVEL
+
+   DEFEITO. `.salon-conta-side` empilha tres blocos numa coluna flex:
+   `.salon-resumo`, o `PaymentPanel` e `.salon-conta-foot` (que carrega
+   "Ir para pagamento" e "Encerrar atendimento"). So o primeiro rolava.
+   O painel de pagamento nao declara `min-block-size: 0`, entao um item flex
+   se recusa a encolher abaixo do proprio conteudo; a coluna crescia mais que
+   a caixa e o excesso era CORTADO por `.salon-conta { overflow: hidden }
+
+`.
+
+   Medido no navegador, com 14 itens enviados e o painel de pagamento cheio,
+   numa caixa de 1093x614 (1366x768 a 125% de escala do Windows): o botao
+   "Encerrar atendimento" nascia 249px ABAIXO da borda inferior. E como o
+   corte vem de `overflow: hidden`, nao havia barra de rolagem nem resposta a
+   roda do mouse — o botao nao existia para quem estava na frente da tela.
+   Era isso que obrigava a diminuir o zoom do navegador para cobrar uma mesa.
+
+   CORRECAO. A coluna inteira passa a ser a regiao rolavel, e o rodape de
+   acoes fica grudado na base dela. Uma rolagem so, do resumo ate a ultima
+   linha do painel de pagamento, com as acoes sempre visiveis.
+
+   O rodape sticky ja existia — mas so dentro de `@media (max-width: 780px)`.
+   No desktop, onde a coluna e mais estreita e o conteudo mais alto, ele
+   nunca existiu.
+   ========================================================================== */
+
+.table-operation-v2 .salon-conta-side {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+/* O resumo para de rolar sozinho: quem rola agora e a coluna. Sem isto
+   sobrariam dois scrollers encaixados e a roda do mouse ficaria presa no
+   de dentro. */
+.table-operation-v2 .salon-conta-side > .salon-resumo {
+  flex: 0 0 auto;
+  min-block-size: auto;
+  overflow: visible;
+  scrollbar-gutter: auto;
+}
+
+/* O painel de pagamento vinha encostado nas bordas enquanto o resumo logo
+   acima respeitava 22px — duas margens diferentes na mesma coluna. */
+.table-operation-v2 .salon-conta-side > .paypanel {
+  flex: 0 0 auto;
+  min-block-size: 0;
+  padding-inline: 22px;
+  padding-block-end: 6px;
+}
+
+.table-operation-v2 .salon-conta-foot {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+}
+
+@media (max-width: 780px) {
+  /* Aqui `.salon-conta` inteira ja e o scroller (display: block).
+     Manter a coluna rolavel criaria a rolagem aninhada que acabamos de
+     tirar do desktop. */
+  .table-operation-v2 .salon-conta-side {
+    overflow: visible;
+  }
+
+  .table-operation-v2 .salon-conta-side > .paypanel {
+    padding-inline: 14px;
+  }
 }

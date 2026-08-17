@@ -16,10 +16,10 @@
   --pp-action: var(--ros-brand-action);
   --pp-on-action: var(--ros-on-brand);
   --pp-ease: 160ms cubic-bezier(0.2, 0, 0, 1);
-  /* Ver a nota em `table-operation-v2.css`: degrau local abaixo do menor token
-     do sistema, para os rótulos em caixa alta não estourarem as pílulas.
+  /* Ver a nota em `table-operation-v2.css`: o menor texto da tela encosta no
+     piso da escala do sistema, e o tracking mais estreito paga a largura.
      Declarado aqui também porque o painel pode ser montado fora do workspace. */
-  --to-text-micro: 10px;
+  --to-text-micro: 11px;
 
   display: flex;
   flex-direction: column;
@@ -66,7 +66,7 @@
   color: var(--pp-ink);
   font-size: var(--ros-text-xs);
   font-weight: 800;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
 }
 
 .paypanel-card-head .paypanel-ghost {
@@ -93,7 +93,7 @@
   color: var(--pp-muted);
   font-size: var(--to-text-micro);
   font-weight: 850;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 
@@ -108,7 +108,7 @@
   color: var(--pp-muted);
   font-size: var(--to-text-micro);
   font-weight: 750;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 
@@ -408,15 +408,16 @@
   gap: 8px;
 }
 
+/* A lista de itens da divisao NAO rola por conta propria.
+   Ela vive dentro da coluna da conta, que ja e rolavel; um segundo scroller
+   de 240px aqui prendia a roda do mouse — o operador girava esperando ver a
+   proxima pessoa e a pagina de tras nao andava. */
 .paypanel-byitem-items {
   display: flex;
-  max-block-size: 240px;
   flex-direction: column;
   gap: 6px;
   margin: 0;
   padding: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
   list-style: none;
 }
 
@@ -508,7 +509,7 @@
   color: var(--pp-muted);
   font-size: var(--to-text-micro);
   font-weight: 800;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 
@@ -619,7 +620,9 @@
 .paypanel-stepper button {
   display: grid;
   inline-size: 44px;
-  block-size: 38px;
+  /* Piso de toque: era 38px. O ponteiro do mouse acerta, o dedo nao — e
+     este e o controle que decide EM QUANTAS PARTES a conta vai ser dividida. */
+  block-size: 44px;
   min-inline-size: 44px;
   place-items: center;
   border: 1px solid transparent;
@@ -662,7 +665,7 @@
   color: var(--pp-muted);
   font-size: var(--to-text-micro);
   font-weight: 800;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 
@@ -720,7 +723,7 @@
   color: var(--pp-muted);
   font-size: var(--to-text-micro);
   font-weight: 800;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 
@@ -851,8 +854,11 @@
   color: var(--ros-warning-strong, var(--ros-warning));
 }
 
+/* Estes dois botoes vivem dentro de faixas de aviso, mas sao acao de dinheiro
+   de verdade — "usar o novo valor" quando o restante mudou, e a troca do
+   quinhao-alvo. Encolhe-los para 32px por serem "so um aviso" punia justamente
+   o toque que corrige a cobranca. Ficam no mesmo piso do resto do painel. */
 .paypanel-hint .paypanel-ghost {
-  min-block-size: 32px;
   margin-inline-start: auto;
 }
 
@@ -872,7 +878,6 @@
 }
 
 .paypanel-target-hint .paypanel-ghost {
-  min-block-size: 32px;
   margin-inline-start: auto;
 }
 

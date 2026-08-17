@@ -88,7 +88,7 @@
   gap: 4px;
   flex: 0 0 auto;
   color: var(--ros-brand-strong);
-  font-size: 0.68rem;
+  font-size: var(--to-text-micro, 11px);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -248,7 +248,7 @@
 
 .pad-tile-foot em {
   color: var(--ros-danger, #c0392b);
-  font-size: 0.68rem;
+  font-size: var(--to-text-micro, 11px);
   font-style: normal;
   font-weight: 700;
   text-transform: uppercase;
@@ -388,7 +388,7 @@
   border-radius: 9px;
   background: color-mix(in srgb, var(--ros-brand) 15%, transparent);
   color: var(--ros-brand-strong);
-  font-size: 0.7rem;
+  font-size: var(--to-text-micro, 11px);
   font-weight: 800;
 }
 
@@ -409,7 +409,7 @@
 .pad-line-copy small {
   display: block;
   color: var(--ros-text-muted);
-  font-size: 0.71rem;
+  font-size: var(--to-text-micro, 11px);
 }
 
 .pad-qty {
@@ -478,7 +478,7 @@
   border-radius: 7px;
   background: var(--ros-surface);
   color: var(--ros-text);
-  font-size: 0.72rem;
+  font-size: var(--ros-text-xs);
   cursor: pointer;
 }
 
@@ -536,7 +536,7 @@
 
 .pad-send em {
   display: block;
-  font-size: 0.72rem;
+  font-size: var(--ros-text-xs);
   font-style: normal;
   font-weight: 500;
   opacity: 0.86;
@@ -562,9 +562,14 @@
 
   /* A rodada perde a lista longa e mantém o essencial: total e envio. Sem
      este teto ela empurraria a grade de produtos para fora da tela — o
-     defeito original, só que na vertical. */
+     defeito original, só que na vertical.
+
+     `dvh`, não `vh`: no celular, `vh` congela na altura COM a barra de
+     endereço recolhida, então o teto ficava maior que a tela real e o total
+     voltava a sumir por baixo justamente enquanto se rola. Toda a folha da
+     operação de mesa já usa `dvh`; esta era a única sobra. */
   .pad-round-list {
-    max-block-size: 28vh;
+    max-block-size: 28dvh;
   }
 }
 
