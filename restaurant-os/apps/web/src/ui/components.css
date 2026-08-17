@@ -848,3 +848,114 @@ button.ds-metric-clickable {
     flex: 1 1 140px;
   }
 }
+
+/* ==========================================================================
+   CONFIRMACAO — o que substituiu o `window.confirm`
+
+   O `confirm` do navegador aparece com o chrome do navegador ("o site X diz"),
+   so aceita "OK" e "Cancelar", e BLOQUEIA a thread. Num terminal de salao isso
+   congela o relogio do atendimento e a fila de lancamento no meio da acao.
+
+   O que ele nunca fez e o que mais importa: explicar a consequencia. A
+   hierarquia aqui e deliberada — a frase primeiro, os NUMEROS depois em bloco
+   proprio, e a ressalva do que nao volta atras por ultimo, marcada.
+   ========================================================================== */
+
+.ds-confirm .ds-confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ds-confirm .ds-confirm-desc {
+  margin: 0;
+  color: var(--ros-text);
+  font-size: var(--ros-text-md);
+  line-height: 1.5;
+}
+
+/*
+  A consequencia item a item. Fundo proprio e barra a esquerda porque isto NAO
+  e texto corrido: sao os numeros que o operador confere contra a mesa antes de
+  decidir, e ele precisa achar o bloco sem ler a frase de novo.
+*/
+.ds-confirm-consequences {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border-inline-start: 3px solid var(--ros-border-strong);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.ds-confirm-consequences li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+/* O marcador e desenhado, nao herdado: `list-style` some junto com o padding
+   e um ponto de lista do navegador nao acompanha o tema. */
+.ds-confirm-consequences li::before {
+  content: "";
+  inline-size: 4px;
+  block-size: 4px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--ros-text-muted);
+  transform: translateY(-2px);
+}
+
+/* O que NAO da para desfazer. Cor E icone textual — nunca so a cor. */
+.ds-confirm-footnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ros-warning) 26%, transparent);
+  border-radius: 11px;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong, var(--ros-warning));
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.ds-confirm-footnote::before {
+  content: "!";
+  display: grid;
+  inline-size: 17px;
+  block-size: 17px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: currentColor;
+  color: var(--ros-warning-soft);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.ds-confirm .ds-confirm-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* No telefone os dois botoes ocupam a linha inteira, e a saida fica EM CIMA:
+   o polegar alcanca primeiro o caminho que nao destroi nada. */
+@media (max-width: 560px) {
+  .ds-confirm .ds-confirm-foot {
+    flex-direction: column-reverse;
+  }
+
+  .ds-confirm .ds-confirm-foot > button {
+    inline-size: 100%;
+  }
+}

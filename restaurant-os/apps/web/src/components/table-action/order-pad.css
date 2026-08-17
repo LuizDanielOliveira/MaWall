@@ -447,8 +447,16 @@
   text-align: end;
 }
 
+/*
+  A linha em voo quase nao se distingue da confirmada — 0,92 em vez de 0,72.
+
+  A opacidade existia para dizer "isto ainda nao subiu", e o preco disso era
+  fazer o item parecer meio ausente por alguns instantes. O lancamento otimista
+  existe para o toque parecer instantaneo; esmaecer o resultado desfaz metade
+  do ganho. O aviso de verdade continua sendo a falha, que tem cor e texto.
+*/
 .pad-line.is-pending {
-  opacity: 0.72;
+  opacity: 0.92;
 }
 
 .pad-line.is-failed {

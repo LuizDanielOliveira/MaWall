@@ -464,9 +464,21 @@ export function OrderPad(props: OrderPadProps) {
                   </span>
                   <span className="pad-line-copy">
                     <strong>{linha.name}</strong>
-                    <small>
-                      {linha.failed ? t("pad.failed") : t("pad.saving")}
-                    </small>
+                    {/*
+                      A LINHA NAO ANUNCIA A REDE.
+
+                      Ela dizia "salvando" enquanto a escrita subia. O item ja
+                      esta na comanda, ja conta no total e ja pode ser enviado
+                      — o rotulo nao acrescentava informacao, so chamava
+                      atencao para uma espera que o lancamento otimista existe
+                      justamente para esconder. Era o "fica carregando" que o
+                      dono relatou.
+
+                      Falha continua falando, porque ai a espera importa: e a
+                      unica hora em que o operador precisa decidir alguma
+                      coisa.
+                    */}
+                    {linha.failed ? <small>{t("pad.failed")}</small> : null}
                   </span>
                   {linha.failed ? (
                     <span className="pad-line-actions">

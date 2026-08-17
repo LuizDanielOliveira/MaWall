@@ -1436,6 +1436,173 @@ export type CatalogPublicationResult = {
   requiresReview: boolean;
 };
 
+// ── Espelho INVERSO do cardapio: parceiro -> nosso ──────────────────────────
+//
+// Vocabulario deliberadamente distinto do da publicacao, porque as operacoes
+// sao distintas: la o efeito e na loja do cliente e o resultado e por item
+// (nao ha transacao possivel contra um sistema de terceiros); aqui o efeito e
+// no nosso banco e e ATOMICO — ou o cardapio inteiro entra, ou nada entra.
+
+/** Como o item do parceiro foi reconhecido como um produto que ja e nosso. */
+export type CatalogImportMatchSource = "EXTERNAL_CODE" | "MAPPING" | "NAME";
+
+/** Campo que a importacao vai PREENCHER num produto que ja existe. */
+export type CatalogImportFill =
+  "CATEGORY" | "DESCRIPTION" | "IMAGE" | "CHANNEL_PRICE";
+
+/**
+ * Observacao por item. Nao trava — muda o que o operador revisa.
+ * Uniao DISCRIMINADA porque cada codigo carrega campos proprios: achatar em
+ * `{code, a?, b?}` faria a tela ler um numero que pode nao existir.
+ */
+export type CatalogImportNote =
+  | { code: "HOUSE_PRICE_FROM_PARTNER"; partnerCents: number }
+  | { code: "CHANNEL_PRICE_DIVERGES"; localCents: number; partnerCents: number }
+  | { code: "HOUSE_PRICE_DIFFERS"; localCents: number; partnerCents: number }
+  | { code: "LOCAL_PRODUCT_INACTIVE" }
+  | { code: "PARTNER_ITEM_PAUSED" };
+
+export type CatalogImportBlocker = {
+  code:
+    | "PARTNER_ITEM_WITHOUT_NAME"
+    | "PARTNER_ITEM_INVALID_PRICE"
+    | "DUPLICATE_PARTNER_NAME";
+  partnerItemId: string;
+  name: string;
+};
+
+export type CatalogImportItemAction =
+  "CREATE" | "COMPLETE" | "LINK" | "UNCHANGED";
+
+export type CatalogImportOptionPlan = {
+  action: "CREATE" | "REUSE";
+  partnerOptionId: string;
+  name: string;
+  priceCents: number;
+  localModifierId: string | null;
+};
+
+export type CatalogImportGroupPlan = {
+  action: "CREATE" | "REUSE";
+  partnerGroupId: string;
+  name: string;
+  min: number;
+  max: number;
+  isRequired: boolean;
+  localGroupId: string | null;
+  linkToProduct: boolean;
+  options: CatalogImportOptionPlan[];
+};
+
+export type CatalogImportItemPlan = {
+  action: CatalogImportItemAction;
+  partnerItemId: string;
+  partnerExternalCode: string | null;
+  name: string;
+  description: string | null;
+  imageUrl: string | null;
+  matchedBy: CatalogImportMatchSource | null;
+  localProductId: string | null;
+  partnerPriceCents: number;
+  housePriceCents: number | null;
+  channelPriceCents: number | null;
+  partnerCategoryId: string | null;
+  categoryName: string | null;
+  isAvailable: boolean;
+  fills: CatalogImportFill[];
+  groups: CatalogImportGroupPlan[];
+  notes: CatalogImportNote[];
+};
+
+export type CatalogImportPlan = {
+  categories: Array<{
+    action: "CREATE" | "REUSE";
+    partnerCategoryId: string;
+    name: string;
+    localCategoryId: string | null;
+    sortOrder: number;
+  }>;
+  items: CatalogImportItemPlan[];
+  /** Existem aqui e nao no parceiro. Apontados, nunca apagados nem publicados. */
+  localOnly: Array<{
+    localProductId: string;
+    name: string;
+    priceCents: number;
+    isActive: boolean;
+  }>;
+  preview: {
+    itemsToCreate: number;
+    itemsToComplete: number;
+    itemsToLink: number;
+    itemsUnchanged: number;
+    categoriesToCreate: number;
+    groupsToCreate: number;
+    optionsToCreate: number;
+    housePricesFromPartner: number;
+    channelPriceDivergences: number;
+    itemsPaused: number;
+    localOnly: number;
+  };
+  blockers: CatalogImportBlocker[];
+};
+
+export type CatalogImportPreview = {
+  connection: {
+    publicId: string;
+    provider: string;
+    displayName: string;
+    status: IntegrationConnection["status"];
+    adapterVersion: number;
+  };
+  catalogId: string;
+  plan: CatalogImportPlan;
+  planFingerprint: string;
+  readAt: string;
+  connectionBlockers: string[];
+  itemsOverCap: number;
+  importable: boolean;
+};
+
+export type CatalogImportOutcome =
+  "CREATED" | "COMPLETED" | "LINKED" | "UNCHANGED" | "SKIPPED";
+
+export type CatalogImportItemResult = {
+  partnerItemId: string;
+  name: string;
+  action: CatalogImportItemAction;
+  outcome: CatalogImportOutcome;
+  skipReason: "CAP" | null;
+  localProductId: string | null;
+};
+
+export type CatalogImportResult = {
+  connectionPublicId: string;
+  catalogId: string;
+  planFingerprint: string;
+  startedAt: string;
+  finishedAt: string;
+  items: CatalogImportItemResult[];
+  localOnly: CatalogImportPlan["localOnly"];
+  summary: {
+    created: number;
+    completed: number;
+    linked: number;
+    unchanged: number;
+    skipped: number;
+    categoriesCreated: number;
+    groupsCreated: number;
+    optionsCreated: number;
+    channelPricesWritten: number;
+    mappingsWritten: number;
+  };
+  /**
+   * Itens vinculados que ainda NAO carregam o nosso codigo no parceiro. Enquanto
+   * for maior que zero, publicar e o passo que falta — e a tela precisa dizer
+   * isso, porque e o unico jeito de o vinculo deixar de ser necessario.
+   */
+  claimPending: number;
+};
+
 export type PlatformIntegrationDataHealth = {
   tenantId: string;
   branches: Array<{
@@ -5911,11 +6078,13 @@ export const api = {
     });
   },
 
-  tableStatusHistory(token: string, tableId: string) {
-    return apiFetch<TableStatusHistory[]>(`/tables/${tableId}/status-history`, {
-      token,
-    });
-  },
+  /*
+   * Removidos em 17/08/2026 junto com `removeOrderItem`: os tres chamavam
+   * rotas que o servidor NUNCA declarou (`GET /tables/:id/status-history`,
+   * `PATCH /floor-maps/:id/activate`, `PATCH /floor-objects/:id`) e nenhum
+   * componente os usava. Codigo morto que so falharia no dia em que alguem
+   * confiasse nele. O contrato `api-routes-exist` agora impede a recaida.
+   */
 
   floorMaps(token: string) {
     return apiFetch<FloorMap[]>("/floor-maps", { token });
@@ -5967,13 +6136,6 @@ export const api = {
     });
   },
 
-  setActiveFloorMap(token: string, id: string) {
-    return apiFetch<FloorMap>(`/floor-maps/${id}/activate`, {
-      method: "PATCH",
-      token,
-    });
-  },
-
   floorAreas(token: string, floorMapId?: string) {
     return apiFetch<FloorArea[]>("/floor-areas", {
       token,
@@ -5985,28 +6147,6 @@ export const api = {
     return apiFetch<FloorObject[]>("/floor-objects", {
       token,
       query: { floorMapId },
-    });
-  },
-
-  updateFloorObject(
-    token: string,
-    id: string,
-    body: Partial<{
-      tableId: string | null;
-      type: string;
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      rotation: number;
-      zIndex: number;
-      metadata: Record<string, unknown> | null;
-    }>,
-  ) {
-    return apiFetch<FloorObject>(`/floor-objects/${id}`, {
-      method: "PATCH",
-      token,
-      body,
     });
   },
 
@@ -6487,12 +6627,18 @@ export const api = {
     });
   },
 
-  removeOrderItem(token: string, orderId: string, itemId: string) {
-    return apiFetch<Order>(`/orders/${orderId}/items/${itemId}`, {
-      method: "DELETE",
-      token,
-    });
-  },
+  /*
+   * `removeOrderItem` saiu daqui em 17/08/2026.
+   *
+   * Ele fazia `DELETE /orders/:id/items/:itemId`, uma rota que NUNCA existiu:
+   * `orders.controller` so expoe `PATCH :id/items/:itemId` e
+   * `PATCH :id/items/:itemId/cancel`. Tirar um item do rascunho respondia
+   * "Cannot DELETE ..." e o item ficava na comanda.
+   *
+   * Ninguem via porque este cliente declara o metodo como STRING e o servidor
+   * declara as rotas por DECORATOR — os dois lados nao se conferem em tempo de
+   * build. Quem remove item de rascunho usa `cancelOrderItem`, que existe.
+   */
 
   cancelOrderItem(
     token: string,
@@ -8108,6 +8254,37 @@ export const api = {
   ) {
     return apiFetch<CatalogPublicationResult>(
       `/catalog-publication/connections/${encodeURIComponent(publicId)}/publish`,
+      { method: "POST", token, body },
+    );
+  },
+
+  /**
+   * Le o catalogo do parceiro AO VIVO e devolve o plano de IMPORTACAO — o
+   * sentido inverso do preview de publicacao.
+   *
+   * Mesma advertencia: OAuth + paginacao na Merchant API, sujeita a 429.
+   * Dispare somente por acao explicita do operador.
+   */
+  integrationCatalogImportPreview(token: string, publicId: string) {
+    return apiFetch<CatalogImportPreview>(
+      `/catalog-import/connections/${encodeURIComponent(publicId)}/preview`,
+      { token },
+    );
+  },
+
+  /**
+   * Traz o cardapio do parceiro para o nosso. Atomica no servidor: ou entra
+   * tudo, ou nao entra nada. Mesmas tres trancas do publish — `confirm` igual
+   * ao publicId, justificativa de 12 a 500 caracteres e o `planFingerprint`
+   * devolvido pelo preview.
+   */
+  importIntegrationCatalog(
+    token: string,
+    publicId: string,
+    body: { confirm: string; reason: string; planFingerprint: string },
+  ) {
+    return apiFetch<CatalogImportResult>(
+      `/catalog-import/connections/${encodeURIComponent(publicId)}/import`,
       { method: "POST", token, body },
     );
   },

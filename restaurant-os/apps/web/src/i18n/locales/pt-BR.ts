@@ -2381,7 +2381,34 @@ const ptBR = {
       clearDraft: "Limpar todos os itens deste pedido?",
       cancelDraft: "Cancelar este pedido em rascunho?",
       cancelEmptySession:
-        "Cancelar este atendimento sem consumo? Esta ação não pode ser desfeita.",
+        "A mesa volta a ficar livre e o atendimento é encerrado sem nada lançado.",
+
+      blockTitle: "Bloquear a mesa?",
+      blockNoNewOrders: "Ela deixa de aceitar pedido novo",
+      blockUntilUnblocked: "Volta à operação só quando for desbloqueada",
+      blockAction: "Bloquear mesa",
+      keepAvailable: "Manter disponível",
+
+      clearTitle: "Limpar o pedido atual?",
+      clearItems_one: "{{count}} item sai da comanda",
+      clearItems_other: "{{count}} itens saem da comanda",
+      clearValue: "{{value}} deixam de ser cobrados",
+      clearIrreversible: "Os itens não voltam. Nada foi enviado para a produção ainda.",
+      clearAction: "Limpar pedido",
+      keepOrder: "Manter o pedido",
+
+      cancelSessionTitle: "Cancelar a mesa sem consumo?",
+      cancelReleasesTable: "A mesa {{table}} volta a ficar livre",
+      cancelNoItemsSent: "Nenhum item foi enviado para a produção",
+      cancelIrreversible: "O atendimento é encerrado e não pode ser reaberto.",
+      cancelAction: "Cancelar e liberar mesa",
+      keepSession: "Manter atendimento",
+
+      leaveTitle: "Sair com pedido não enviado?",
+      leaveStaysSaved: "Os itens ficam guardados nesta mesa",
+      leaveKitchenBlind: "A cozinha ainda não os recebeu",
+      leaveAction: "Sair mesmo assim",
+      leaveStay: "Continuar na mesa",
     },
     toasts: {
       sessionExpired: "Sessão expirada. Faça login novamente.",

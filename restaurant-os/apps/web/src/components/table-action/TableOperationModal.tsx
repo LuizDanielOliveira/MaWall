@@ -69,6 +69,7 @@ import { PrintButton } from "../documents/PrintButton";
 import { paymentMethodLabel as documentPaymentMethodLabel } from "../documents/documents.utils";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { useToast } from "../../ui/components";
+import { ConfirmDialog } from "../../ui/components/ConfirmDialog";
 import { SessionCustomerPicker } from "./SessionCustomerPicker";
 import { OrderPad } from "./OrderPad";
 import { PaymentPanel } from "./PaymentPanel";
@@ -281,6 +282,47 @@ export function TableOperationModal({
    * envelheceria junto com a contagem de itens — o aviso deixaria de aparecer
    * exatamente para quem acabou de lancar alguma coisa.
    */
+  /*
+   * CONFIRMACAO EM COMPONENTE, NAO NO NAVEGADOR.
+   *
+   * `window.confirm` aparece com o chrome do navegador ("o site X diz"), so
+   * aceita "OK" e "Cancelar", e BLOQUEIA a thread — num terminal de salao isso
+   * congela o relogio do atendimento e a fila de lancamento no meio da acao.
+   * E, pior, ele nao tem onde explicar a CONSEQUENCIA: "Tem certeza?" nao da
+   * ao operador nada para conferir contra a mesa que ele esta olhando.
+   *
+   * O `confirm` era sincrono; o dialogo nao. Em vez de reescrever cada chamada
+   * como maquina de estados, `pedirConfirmacao` devolve uma promessa que o
+   * dialogo resolve — as chamadas continuam lendo como antes, com `await`.
+   */
+  type PedidoDeConfirmacao = {
+    title: string;
+    body: string;
+    consequences?: readonly string[];
+    footnote?: string;
+    confirmLabel: string;
+    cancelLabel?: string;
+    danger?: boolean;
+  };
+  const [confirmacao, setConfirmacao] = useState<PedidoDeConfirmacao | null>(
+    null,
+  );
+  const respostaRef = useRef<((aceitou: boolean) => void) | null>(null);
+
+  function pedirConfirmacao(pedido: PedidoDeConfirmacao): Promise<boolean> {
+    return new Promise<boolean>((resolver) => {
+      respostaRef.current = resolver;
+      setConfirmacao(pedido);
+    });
+  }
+
+  function responderConfirmacao(aceitou: boolean) {
+    const resolver = respostaRef.current;
+    respostaRef.current = null;
+    setConfirmacao(null);
+    resolver?.(aceitou);
+  }
+
   const sairRef = useRef<() => void>(onClose);
   useEffect(() => {
     function aoTeclar(evento: KeyboardEvent) {
@@ -736,11 +778,19 @@ export function TableOperationModal({
 
   async function updateTableStatus(status: TableStatus, message: string) {
     if (!hasCurrentAuthority("table.manage")) return;
-    if (
-      status === "BLOCKED" &&
-      !window.confirm(t("tableOp.confirm.blockTable"))
-    ) {
-      return;
+    if (status === "BLOCKED") {
+      const aceitou = await pedirConfirmacao({
+        title: t("tableOp.confirm.blockTitle"),
+        body: t("tableOp.confirm.blockTable"),
+        consequences: [
+          t("tableOp.confirm.blockNoNewOrders"),
+          t("tableOp.confirm.blockUntilUnblocked"),
+        ],
+        confirmLabel: t("tableOp.confirm.blockAction"),
+        cancelLabel: t("tableOp.confirm.keepAvailable"),
+        danger: true,
+      });
+      if (!aceitou) return;
     }
     const updated = await runAction(() =>
       api.updateTableStatus(token as string, table.id, status, message),
@@ -792,6 +842,13 @@ export function TableOperationModal({
     new Map<string, { key: string; product: Product; quantity: number }>(),
   );
   const descargaRef = useRef<number | null>(null);
+  /**
+   * Quando a ultima descarga saiu. E o que distingue "primeiro toque" de
+   * "toque no meio de uma rajada" — um sinalizador de timer nao serve, porque
+   * ele volta a ficar vazio assim que a descarga roda, e ai TODO toque viraria
+   * uma escrita.
+   */
+  const ultimaDescargaRef = useRef(0);
   const [pendentes, setPendentes] = useState<LinhaPendente[]>([]);
 
   useEffect(
@@ -952,8 +1009,43 @@ export function TableOperationModal({
       copia[indice] = linha;
       return copia;
     });
+    /*
+     * O PRIMEIRO TOQUE NAO ESPERA; A RAJADA CONTINUA AGRUPANDO.
+     *
+     * O acumulo existe para que dez toques virem UMA escrita, e isso continua
+     * valendo. Mas a versao anterior era so de borda de saida: mesmo um toque
+     * solitario — o caso mais comum, um item por vez — ficava 320 ms parado
+     * antes de a requisicao sair. Somado a ida e volta da rede, era isso que o
+     * dono descreveu como "fica carregando" antes de poder mandar para a
+     * cozinha.
+     *
+     * Agora a descarga tem borda de ENTRADA tambem: se nao ha rajada em curso,
+     * o item sai na hora. Toques seguintes dentro da janela reagendam o
+     * agrupamento normalmente, entao o ganho de uma escrita por rajada
+     * permanece — o que sai e a espera do caso de um item so.
+     */
+    const JANELA_DE_RAJADA = 320;
+    const agora = Date.now();
+    const desdeAUltima = agora - ultimaDescargaRef.current;
+
     if (descargaRef.current) window.clearTimeout(descargaRef.current);
-    descargaRef.current = window.setTimeout(descarregarBuffer, 320);
+
+    if (desdeAUltima >= JANELA_DE_RAJADA) {
+      // Fora de rajada: sai agora. E o caso comum, um item por vez.
+      ultimaDescargaRef.current = agora;
+      descarregarBuffer();
+      return;
+    }
+
+    /*
+     * Dentro da janela: agrupa. O tempo restante, e nao a janela inteira —
+     * senao cada toque novo empurraria a descarga para frente e uma sequencia
+     * rapida de dez itens nunca sairia.
+     */
+    descargaRef.current = window.setTimeout(() => {
+      ultimaDescargaRef.current = Date.now();
+      descarregarBuffer();
+    }, JANELA_DE_RAJADA - desdeAUltima);
   }
 
   function repetirPendente(key: string) {
@@ -997,8 +1089,25 @@ export function TableOperationModal({
     const next = item.quantity + delta;
     if (next <= 0) {
       if (!hasCurrentAuthority("order.item.cancel")) return;
+      /*
+       * `cancelOrderItem`, e NAO `removeOrderItem`.
+       *
+       * `removeOrderItem` fazia `DELETE /orders/:id/items/:itemId` — uma rota
+       * que NUNCA existiu no servidor. O controller so expoe
+       * `PATCH :id/items/:itemId` e `PATCH :id/items/:itemId/cancel`. Tirar um
+       * item do rascunho respondia "Cannot DELETE /api/orders/.../items/..."
+       * e o item ficava na comanda.
+       *
+       * Nada no repo enxergava: o cliente de API declara o metodo como string
+       * e o servidor descreve as rotas por decorator — os dois lados nunca se
+       * conferem em tempo de build, e nenhum teste exercitava esta chamada.
+       *
+       * `cancelItem` no servidor e exatamente o que esta acao quer: exige que
+       * o item esteja em `DRAFT`, marca CANCELLED sob lock da comanda, e cobra
+       * a mesma permissao `order.item.cancel` que esta linha ja checou.
+       */
       await runAction(() =>
-        api.removeOrderItem(token as string, draftOrder.id, item.id),
+        api.cancelOrderItem(token as string, draftOrder.id, item.id),
       );
       return;
     }
@@ -1029,9 +1138,32 @@ export function TableOperationModal({
     await aguardarFila();
     setPendentes([]);
     if (!draftOrder) return;
+    const naoEnviados = (draftOrder.items ?? []).filter(
+      (item) => item.status !== "CANCELLED",
+    );
+    const somaNaoEnviados = naoEnviados.reduce(
+      (soma, item) => soma + (item.totalCents ?? item.unitPriceCents * item.quantity),
+      0,
+    );
     if (
-      (draftOrder.items ?? []).length > 0 &&
-      !window.confirm(t("tableOp.confirm.clearDraft"))
+      naoEnviados.length > 0 &&
+      !(await pedirConfirmacao({
+        title: t("tableOp.confirm.clearTitle"),
+        body: t("tableOp.confirm.clearDraft"),
+        // Os numeros que o operador confere contra a mesa antes de decidir.
+        consequences: [
+          t("tableOp.confirm.clearItems", {
+            count: naoEnviados.reduce((soma, item) => soma + item.quantity, 0),
+          }),
+          t("tableOp.confirm.clearValue", {
+            value: formatCurrency(somaNaoEnviados),
+          }),
+        ],
+        footnote: t("tableOp.confirm.clearIrreversible"),
+        confirmLabel: t("tableOp.confirm.clearAction"),
+        cancelLabel: t("tableOp.confirm.keepOrder"),
+        danger: true,
+      }))
     ) {
       return;
     }
@@ -1107,9 +1239,19 @@ export function TableOperationModal({
 
   async function cancelEmptySession() {
     if (!session?.id || !hasCurrentAuthority("table.session.close")) return;
-    if (!window.confirm(t("tableOp.confirm.cancelEmptySession"))) {
-      return;
-    }
+    const aceitou = await pedirConfirmacao({
+      title: t("tableOp.confirm.cancelSessionTitle"),
+      body: t("tableOp.confirm.cancelEmptySession"),
+      consequences: [
+        t("tableOp.confirm.cancelReleasesTable", { table: table.code }),
+        t("tableOp.confirm.cancelNoItemsSent"),
+      ],
+      footnote: t("tableOp.confirm.cancelIrreversible"),
+      confirmLabel: t("tableOp.confirm.cancelAction"),
+      cancelLabel: t("tableOp.confirm.keepSession"),
+      danger: true,
+    });
+    if (!aceitou) return;
     const cancelled = await runAction(() =>
       api.cancelTableSession(token as string, session.id, {
         reason: t("tableOp.reasons.emptySessionCancelled"),
@@ -1213,7 +1355,17 @@ export function TableOperationModal({
         ? "bloqueada"
         : "abrir";
 
-  const draftItems = draftOrder?.items ?? [];
+  /*
+   * Item cancelado sai da comanda.
+   *
+   * Remover um item do rascunho nao apaga a linha: marca `CANCELLED`, para o
+   * historico saber que ela existiu. Sem este filtro a linha voltava para a
+   * lista com a quantidade intacta e continuava somando no total — o item
+   * "removido" seguia sendo cobrado. `sentItems` ja filtrava; o rascunho nao.
+   */
+  const draftItems = (draftOrder?.items ?? []).filter(
+    (item) => item.status !== "CANCELLED",
+  );
   const draftTotal = draftItems.reduce(
     (total, item) =>
       total + (item.totalCents ?? item.unitPriceCents * item.quantity),
@@ -1239,16 +1391,31 @@ export function TableOperationModal({
    */
   const temItemNaoEnviado = draftCount > 0 || pendentes.length > 0;
 
-  function sairDaTela() {
+  async function sairDaTela() {
     if (temItemNaoEnviado) {
-      const seguir = window.confirm(
-        t("tableOp.leaveWithDraft", { count: draftCount + pendentes.length }),
-      );
+      const seguir = await pedirConfirmacao({
+        title: t("tableOp.confirm.leaveTitle"),
+        body: t("tableOp.leaveWithDraft", {
+          count: draftCount + pendentes.length,
+        }),
+        /*
+          A frase facil seria "voce vai perder os itens", e seria MENTIRA: o
+          rascunho e um pedido `DRAFT` no servidor e continua la ao reabrir a
+          mesa. O que a pessoa perde de verdade e outra coisa — ela sai achando
+          que mandou para a cozinha, e a cozinha nunca viu.
+        */
+        consequences: [
+          t("tableOp.confirm.leaveStaysSaved"),
+          t("tableOp.confirm.leaveKitchenBlind"),
+        ],
+        confirmLabel: t("tableOp.confirm.leaveAction"),
+        cancelLabel: t("tableOp.confirm.leaveStay"),
+      });
       if (!seguir) return;
     }
     onClose();
   }
-  sairRef.current = sairDaTela;
+  sairRef.current = () => void sairDaTela();
 
   const sentItems = sentOrders.flatMap((order) =>
     (order.items ?? []).filter((item) => item.status !== "CANCELLED"),
@@ -1437,7 +1604,7 @@ export function TableOperationModal({
           <button
             type="button"
             className="salon-modal-back"
-            onClick={sairDaTela}
+            onClick={() => void sairDaTela()}
             aria-label={t("tableOp.actions.backToMap")}
           >
             <ArrowLeft size={17} aria-hidden="true" />
@@ -1535,7 +1702,7 @@ export function TableOperationModal({
                 ? "salon-modal-close is-tight"
                 : "salon-modal-close"
             }
-            onClick={sairDaTela}
+            onClick={() => void sairDaTela()}
             aria-label={t("tableOp.actions.backToMap")}
           >
             <X size={17} />
@@ -2362,6 +2529,27 @@ export function TableOperationModal({
           </>
         )}
       </div>
+
+      {/*
+        Fica FORA do painel de trabalho, como irmao: ele e um dialogo de
+        verdade que se sobrepoe a tela, e nao mais um bloqueio do navegador.
+        Por ser `role="dialog"`, a guarda de Esc da tela o reconhece e devolve
+        a tecla a ele.
+      */}
+      {confirmacao ? (
+        <ConfirmDialog
+          title={confirmacao.title}
+          description={confirmacao.body}
+          consequences={confirmacao.consequences}
+          footnote={confirmacao.footnote}
+          confirmLabel={confirmacao.confirmLabel}
+          cancelLabel={confirmacao.cancelLabel}
+          tone={confirmacao.danger ? "danger" : "primary"}
+          busy={submitting}
+          onConfirm={() => responderConfirmacao(true)}
+          onClose={() => responderConfirmacao(false)}
+        />
+      ) : null}
     </div>
   );
 }
