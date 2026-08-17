@@ -1466,7 +1466,15 @@ export class CatalogPublicationService {
       throw error;
     }
     const menu = await this.loadMenu(scope, connection);
-    let pure = planCatalogPublication({ products: menu.products, partner });
+    const mappedPartnerItemByLocalProduct = await this.loadPartnerItemLinks(
+      scope,
+      connection,
+    );
+    let pure = planCatalogPublication({
+      products: menu.products,
+      partner,
+      mappedPartnerItemByLocalProduct,
+    });
 
     // O planejador puro so prova a foto por URL + caminho — ele nao enxerga os
     // bytes ATUAIS da URL, e `Product.imageUrl` e texto livre do operador:
@@ -1487,7 +1495,11 @@ export class CatalogPublicationService {
           ? { ...product, imageCache: null }
           : product,
       );
-      pure = planCatalogPublication({ products, partner });
+      pure = planCatalogPublication({
+        products,
+        partner,
+        mappedPartnerItemByLocalProduct,
+      });
     }
 
     // Compor sem mutar o resultado do modulo puro: os impedimentos de leitura
@@ -1704,6 +1716,45 @@ export class CatalogPublicationService {
       });
     }
     return { products, blockers, imageCacheByProduct };
+  }
+
+  /**
+   * Vinculo produto local -> item DO PARCEIRO, quando ele existe.
+   *
+   * A leitura filtra `externalId !== localEntityId` de proposito, e o filtro e
+   * o contrato entre os dois sentidos do espelho:
+   * - a PUBLICACAO grava `externalId = id do nosso produto` (o codigo que ela
+   *   acabou de carimbar la), entao esses vinculos nao apontam para item
+   *   nenhum do parceiro e nao servem para casar;
+   * - a IMPORTACAO grava `externalId = id do item no parceiro`, que e
+   *   exatamente o que o planejador precisa para dizer UPDATE em vez de CREATE.
+   *
+   * Sem o filtro, um produto publicado casaria consigo mesmo por um id que nao
+   * existe no catalogo de la — sem efeito, mas mentindo no unico lugar onde a
+   * duplicacao de item se decide.
+   */
+  private async loadPartnerItemLinks(
+    scope: { tenantId: string; branchId: string },
+    connection: { id: string; executionRevision: number },
+  ): Promise<Map<string, string>> {
+    const rows = await this.prisma.integrationMapping.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        connectionId: connection.id,
+        executionRevision: connection.executionRevision,
+        externalEntityType: IntegrationEntityType.PRODUCT,
+        localEntityType: 'Product',
+        archivedAt: null,
+      },
+      select: { localEntityId: true, externalId: true },
+    });
+    const links = new Map<string, string>();
+    for (const row of rows) {
+      if (row.externalId === row.localEntityId) continue;
+      links.set(row.localEntityId, row.externalId);
+    }
+    return links;
   }
 
   /**

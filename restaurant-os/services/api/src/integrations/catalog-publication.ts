@@ -282,6 +282,22 @@ export function categoryKey(name: string) {
 export function planCatalogPublication(input: {
   products: LocalMenuProduct[];
   partner: PartnerCatalogSnapshot;
+  /**
+   * Vinculo ja gravado: id do produto AQUI -> id do item NO PARCEIRO.
+   *
+   * Existe por causa do espelho inverso (`catalog-import`). Item cadastrado no
+   * portal do parceiro nao carrega o nosso `externalCode`, entao casar SO por
+   * `externalCode` classificaria como CREATE um item que ja esta la — e a
+   * publicacao criaria a segunda copia dele na loja do cliente.
+   *
+   * Com o vinculo, o mesmo item vira UPDATE com `partnerItemId`, e o PUT
+   * carimba o nosso `externalCode` no item existente. E esse carimbo que
+   * ENCERRA a dependencia do vinculo: da proxima vez o `externalCode` sozinho
+   * ja casa.
+   *
+   * Opcional de proposito — quem nao importou nada nao muda de comportamento.
+   */
+  mappedPartnerItemByLocalProduct?: ReadonlyMap<string, string>;
 }): PublicationPlan {
   const blockers: PublicationBlocker[] = [];
   const warnings: PublicationWarning[] = [];
@@ -307,6 +323,12 @@ export function planCatalogPublication(input: {
     }
     partnerByExternalCode.set(item.externalCode, item);
   }
+  // Indice por id DO PARCEIRO: e por ele que o vinculo alcanca o item, porque
+  // o vinculo guarda o id de la, nao o `externalCode` (que e justamente o que
+  // ainda nao existe no item cadastrado por fora).
+  const partnerById = new Map(
+    input.partner.items.map((item) => [item.id, item]),
+  );
   const partnerCategoryByKey = new Map(
     input.partner.categories.map((category) => [
       categoryKey(category.name),
@@ -386,7 +408,13 @@ export function planCatalogPublication(input: {
       : 'UNAVAILABLE';
 
     const imageUrl = product.imageUrl ?? null;
-    const partnerItem = partnerByExternalCode.get(product.id);
+    // `externalCode` primeiro (prova direta de que o item e nosso), vinculo
+    // depois (item que a importacao casou e que ainda nao foi carimbado).
+    const mappedPartnerItemId =
+      input.mappedPartnerItemByLocalProduct?.get(product.id) ?? null;
+    const partnerItem =
+      partnerByExternalCode.get(product.id) ??
+      (mappedPartnerItemId ? partnerById.get(mappedPartnerItemId) : undefined);
     if (!partnerItem) {
       items.push({
         action: 'CREATE',
@@ -426,7 +454,14 @@ export function planCatalogPublication(input: {
       partnerItem.description === undefined ||
       normalizedDescription(partnerItem.description) ===
         normalizedDescription(product.description);
+    // O item so esta "igual ao nosso" se ele CARREGA o nosso codigo. Um item
+    // casado por vinculo tem o preco e o nome certos e mesmo assim precisa de
+    // UPDATE: e o PUT que grava `externalCode` nele. Sem esta condicao o plano
+    // diria UNCHANGED para sempre, o carimbo nunca aconteceria, e o pedido
+    // continuaria voltando do parceiro sem codigo que este sistema reconheca.
+    const sameExternalCode = partnerItem.externalCode === product.id;
     const unchanged =
+      sameExternalCode &&
       delta === 0 &&
       sameName &&
       partnerItem.status === status &&
@@ -454,17 +489,24 @@ export function planCatalogPublication(input: {
 
   // ── Orfaos ───────────────────────────────────────────────────────────────
   const ourIds = new Set(publishable.map((product) => product.id));
+  // Itens que o VINCULO ja reivindicou. Sem esta lista, todo item importado
+  // apareceria como "existe so no parceiro" na revisao seguinte — a
+  // importacao acabaria de casa-lo e a publicacao o chamaria de estranho.
+  const mappedPartnerItemIds = new Set(
+    publishable
+      .map((product) => input.mappedPartnerItemByLocalProduct?.get(product.id))
+      .filter((id): id is string => Boolean(id)),
+  );
   const orphans: OrphanItem[] = input.partner.items
-    .filter(
-      (item) =>
-        !item.externalCode ||
-        !ourIds.has(item.externalCode) ||
-        // Copia SOMBRA de externalCode duplicado: o plano so atualiza a copia
-        // escolhida, entao esta continuaria vendendo com o preco antigo. Vai
-        // para os orfaos porque e ali que a revisao humana olha o que o plano
-        // nao toca.
-        shadowedPartnerItemIds.has(item.id),
-    )
+    .filter((item) => {
+      // Copia SOMBRA de externalCode duplicado: o plano so atualiza a copia
+      // escolhida, entao esta continuaria vendendo com o preco antigo. Vai
+      // para os orfaos porque e ali que a revisao humana olha o que o plano
+      // nao toca.
+      if (shadowedPartnerItemIds.has(item.id)) return true;
+      if (item.externalCode && ourIds.has(item.externalCode)) return false;
+      return !mappedPartnerItemIds.has(item.id);
+    })
     .map((item) => ({
       partnerItemId: item.id,
       name: item.name,

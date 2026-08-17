@@ -66,12 +66,17 @@ import {
   countPublicationFailures,
   providerSupportsCatalogPublication,
 } from "../../lib/catalog-publication-ui";
+import {
+  countImportedItems,
+  providerSupportsCatalogImport,
+} from "../../lib/catalog-import-ui";
 import { config } from "../../lib/config";
 import {
   formatCurrency as formatBranchCurrency,
   formatDateTime as formatBranchDateTime,
   formatNumber,
 } from "../../ui/formatters";
+import { CatalogImportPanel } from "./CatalogImportPanel";
 import { CatalogPublicationPanel } from "./CatalogPublicationPanel";
 import { ChannelReviewsPanel } from "./ChannelReviewsPanel";
 import { ChannelWidgetSlot } from "./ChannelWidgetSlot";
@@ -1457,6 +1462,31 @@ export function IntegrationCenter({
                     key={`widget-${selected.publicId}`}
                     token={token as string}
                     connection={selected}
+                  />
+                )}
+
+              {/* Importar vem ANTES de publicar na ordem da tela porque e a
+                  ordem real do trabalho: a loja que ja tinha cardapio no
+                  parceiro precisa traze-lo para ca antes de ter o que publicar.
+                  Quem ja tem cardapio aqui simplesmente ignora este painel — o
+                  plano dele vem sem trabalho a fazer. */}
+              {(!hubExperience || activeTab === "catalog") &&
+                selectedManifest.capabilities.has("catalog") &&
+                providerSupportsCatalogImport(selected.provider) && (
+                  <CatalogImportPanel
+                    token={token as string}
+                    connection={selected}
+                    canManageMenu={canPublishMenu}
+                    onImported={(result) => {
+                      setNotice(
+                        t("integrations.center.import.notices.imported", {
+                          count: countImportedItems(result.summary),
+                          pending: result.claimPending,
+                        }),
+                      );
+                      setError(null);
+                      invalidate();
+                    }}
                   />
                 )}
 

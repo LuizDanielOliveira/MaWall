@@ -1514,6 +1514,650 @@
 }
 
 /* ==========================================================================
+   Espelho INVERSO do cardapio (parceiro -> nosso)
+   --------------------------------------------------------------------------
+   Anatomia deliberadamente igual a da publicacao — faixa de aviso, resumo em
+   grid, tabela que vira cartao no celular — porque as duas telas sao o mesmo
+   ritual e aprender duas gramaticas para revisar cardapio seria custo puro.
+   O que MUDA e o codigo de cor, e a mudanca e semantica: publicar escreve na
+   loja do cliente e o vermelho do gate de confirmacao mede esse risco;
+   importar escreve no nosso banco, de forma atomica e reversivel pelo proprio
+   CRUD, entao o gate usa o tom de MARCA, nao o de perigo. Pintar os dois de
+   vermelho ensinaria o operador a ignorar o vermelho onde ele importa.
+
+   Bloco proprio em vez de selecionar junto com `.catalog-publication`: aquelas
+   regras sao alvo literal de `catalog-publication-contract.test.mjs` e de
+   `catalog-publication-contrast.test.mjs`, que casam o TEXTO do seletor —
+   acrescentar um segundo seletor ali reprovaria os dois sem nenhum defeito.
+   ========================================================================== */
+.catalog-import {
+  margin: 10px 0;
+  /* Mesmo trilho da marca do parceiro do painel de publicacao: os dois falam
+     da mesma loja e o unico literal admitido nesta folha e essa marca. */
+  box-shadow: inset 3px 0 0 0 #ea1d2c;
+}
+.catalog-import > header {
+  flex-wrap: wrap;
+}
+.catalog-import > header > div {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+}
+.catalog-import > header span {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+.catalog-import__brand {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, #ea1d2c 45%, var(--ros-border));
+  border-radius: 999px;
+  color: var(--ros-text);
+  font-size: 10px;
+  font-weight: 800;
+}
+.catalog-import > p {
+  margin: 0 0 11px;
+  line-height: 1.5;
+}
+.catalog-import__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Oito medidas em vez das quatro da publicacao: importar mexe em produto,
+   secao, grupo e opcao, e esconder qualquer uma delas atras de "e so o
+   cardapio" e o que faz alguem descobrir 30 grupos novos depois do fato. */
+.catalog-import__preview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.catalog-import__preview > span {
+  display: grid;
+  gap: 3px;
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  text-transform: uppercase;
+}
+.catalog-import__preview strong {
+  color: var(--ros-text);
+  font-size: 13px;
+}
+.catalog-import__stamp {
+  margin: 0 0 11px;
+}
+
+.catalog-import__band {
+  display: flex;
+  gap: 9px;
+  margin-bottom: 11px;
+  padding: 11px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+.catalog-import__band > svg {
+  flex: 0 0 auto;
+}
+.catalog-import__band > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.catalog-import__band strong {
+  color: var(--ros-text);
+  font-size: 12px;
+}
+.catalog-import__band span {
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.catalog-import__band ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding-left: 17px;
+  color: var(--ros-text-soft);
+  font-size: 10px;
+}
+.catalog-import__band > div > button {
+  justify-self: start;
+  min-height: 44px;
+}
+/* `is-blocker` aqui e mais brando que na publicacao de proposito: la o
+   impedimento TRAVA a operacao inteira; aqui ele so pula o item e o resto da
+   importacao acontece. Vermelho cheio prometeria um bloqueio que nao existe. */
+.catalog-import__band.is-blocker {
+  border-color: color-mix(in srgb, var(--ros-danger) 30%, var(--ros-border));
+  background: color-mix(in srgb, var(--ros-danger) 6%, var(--ros-surface));
+}
+.catalog-import__band.is-blocker > svg {
+  color: var(--ros-danger);
+}
+.catalog-import__band.is-risk,
+.catalog-import__band.is-paused,
+.catalog-import__band.is-orphans {
+  border-color: color-mix(in srgb, var(--ros-warning) 35%, var(--ros-border));
+  background: var(--ros-warning-soft);
+}
+.catalog-import__band.is-risk > svg,
+.catalog-import__band.is-paused > svg,
+.catalog-import__band.is-orphans > svg {
+  color: var(--ros-warning);
+}
+/* Preco do marketplace virando preco do salao e o unico erro desta tela que
+   cobra dinheiro do cliente final sem ninguem perceber: tom mais forte da
+   escala, igual ao gemeo da publicacao. */
+.catalog-import__band.is-house {
+  border-color: color-mix(
+    in srgb,
+    var(--ros-warning-strong) 45%,
+    var(--ros-border)
+  );
+  background: color-mix(
+    in srgb,
+    var(--ros-warning-strong) 10%,
+    var(--ros-surface)
+  );
+}
+.catalog-import__band.is-house > svg,
+.catalog-import__band.is-house strong {
+  color: var(--ros-warning-strong);
+}
+.catalog-import__band.is-locked {
+  border-color: color-mix(in srgb, var(--ros-warning) 35%, var(--ros-border));
+  background: var(--ros-color-ivory-300);
+}
+.catalog-import__band.is-clear {
+  border-color: color-mix(in srgb, var(--ros-success) 32%, var(--ros-border));
+  background: color-mix(in srgb, var(--ros-success) 7%, var(--ros-surface));
+}
+.catalog-import__band.is-clear > svg {
+  color: var(--ros-success);
+}
+.catalog-import__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  min-height: 44px;
+  color: var(--ros-brand-strong);
+  font-size: 11px;
+  font-weight: 750;
+}
+.catalog-import__ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  cursor: pointer;
+}
+.catalog-import__ack input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  accent-color: var(--ros-brand-action);
+}
+.catalog-import__ack span {
+  color: var(--ros-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.catalog-import__items {
+  display: grid;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+.catalog-import__itemsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.catalog-import__itemsHead strong {
+  font-size: 12px;
+}
+.catalog-import__tableWrap {
+  overflow-x: auto;
+}
+.catalog-import__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+/* Legenda so para tecnologia assistiva: o titulo visivel ja diz o mesmo. */
+.catalog-import__caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.catalog-import__table th {
+  padding: 0 8px 7px;
+  border-bottom: 1px solid var(--ros-border);
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  font-weight: 760;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.catalog-import__table td {
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--ros-border);
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  vertical-align: top;
+}
+.catalog-import__table td strong {
+  display: block;
+  color: var(--ros-text);
+  font-size: 11.5px;
+}
+.catalog-import__table td small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ros-text-muted);
+  font-size: 9px;
+}
+/* Trilho a esquerda por tipo de acao. `is-create` verde (nasce produto),
+   `is-complete` na cor de acao (produto existente ganha campo), `is-link`
+   neutro-forte (nada visivel muda no cardapio — so o vinculo). */
+.catalog-import__row.is-create td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--ros-success);
+}
+.catalog-import__row.is-complete td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--ros-brand-action);
+}
+.catalog-import__row.is-link td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--ros-text-muted);
+}
+.catalog-import__row.is-unchanged td {
+  color: var(--ros-text-muted);
+}
+.catalog-import__row.is-unchanged td strong {
+  color: var(--ros-text-soft);
+  font-weight: 700;
+}
+/* Como o item foi reconhecido. `is-name` e o unico que pode ERRAR — e o unico
+   que ganha tom de aviso; os outros dois sao prova e ficam neutros. */
+.catalog-import__match {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ros-color-ivory-300);
+  /* `text-soft`, nao `text-muted`: a 9px sobre o ivory-300 o muted reprova AA
+     no tema claro — mesma medida do selo de origem de preco da publicacao. */
+  color: var(--ros-text-soft);
+  font-size: 9px;
+  font-weight: 750;
+}
+.catalog-import__match.is-name {
+  background: color-mix(
+    in srgb,
+    var(--ros-warning-strong) 16%,
+    var(--ros-surface)
+  );
+  color: var(--ros-warning-strong);
+}
+.catalog-import__fills,
+.catalog-import__extras {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  /* Dividem a linha com o selo de casamento: sem a folga encostariam e leriam
+     como um selo so. */
+  margin-left: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ros-color-ivory-300);
+  color: var(--ros-text-soft);
+  font-size: 9px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+/* O preco de canal que a importacao NAO sobrescreve. `warning-strong` porque a
+   9px sobre o ivory-200 o warning puro reprova AA — e esta e a linha que
+   explica por que o numero do parceiro nao virou o nosso. */
+.catalog-import__table td small.catalog-import__diverges {
+  color: var(--ros-warning-strong);
+}
+/* Preco da casa que vai NASCER: destacado porque e o unico numero desta tabela
+   que passa a ser cobrado no salao. */
+.catalog-import__newHouse {
+  color: var(--ros-warning-strong);
+  font-weight: 800;
+}
+.catalog-import__table td > strong.catalog-import__paused {
+  color: var(--ros-warning-strong);
+}
+.catalog-import__cellLabel {
+  display: none;
+}
+
+/* Praca de producao: dado que FALTA, nao tranca contra erro. Por isso caixa
+   neutra e nao a moldura do gate — o operador precisa preencher, nao hesitar. */
+.catalog-import__station {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 11px;
+  padding: 11px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+.catalog-import__station label {
+  display: grid;
+  gap: 5px;
+  color: var(--ros-text);
+  font-size: 11px;
+  font-weight: 750;
+}
+.catalog-import__station select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text);
+  font: inherit;
+}
+.catalog-import__station > span {
+  color: var(--ros-text-soft);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+/* Gate em tom de MARCA, nao de perigo — ver o comentario do topo do bloco. */
+.catalog-import__confirm {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid
+    color-mix(in srgb, var(--ros-brand-action) 40%, var(--ros-border));
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--ros-brand-action) 6%, var(--ros-surface));
+}
+.catalog-import__confirm label {
+  display: grid;
+  gap: 5px;
+  color: var(--ros-text);
+  font-size: 11px;
+  font-weight: 750;
+}
+.catalog-import__confirm input,
+.catalog-import__confirm textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text);
+  font: inherit;
+}
+.catalog-import__confirm textarea {
+  resize: vertical;
+}
+.catalog-import__confirm p {
+  margin: 0;
+  color: var(--ros-danger);
+  font-size: 11px;
+}
+.catalog-import__confirm > button {
+  justify-self: end;
+  min-height: 44px;
+}
+.catalog-import__confirm-source {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--ros-text-soft);
+}
+.catalog-import__confirm-source code {
+  padding: 0.25rem 0.5rem;
+  border-radius: 9px;
+  background: var(--ros-surface);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+  font-size: 0.76rem;
+  color: var(--ros-text);
+  /* Selecionavel de um clique mesmo sem clipboard (http local). */
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.catalog-import__confirm-mismatch {
+  margin: 0.25rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ros-warning);
+}
+
+/* Relatorio. Sem variante `is-partial`: a transacao e atomica — ou o cardapio
+   inteiro entrou, ou nada entrou — e oferecer um estado "parcial" aqui seria
+   desenhar uma situacao que o servidor nao produz. */
+.catalog-import__result {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 11px;
+  background: var(--ros-surface);
+}
+.catalog-import__result.is-ok {
+  border-color: color-mix(in srgb, var(--ros-success) 34%, var(--ros-border));
+}
+.catalog-import__result > strong {
+  font-size: 12px;
+}
+.catalog-import__result > span {
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  font-weight: 750;
+}
+.catalog-import__result > p {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+.catalog-import__result ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.catalog-import__result li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 8px 9px;
+  border-left: 3px solid var(--ros-border);
+  border-radius: 7px;
+  background: var(--ros-color-ivory-200);
+}
+/* Classes espelham o vocabulario do SERVIDOR (CREATED/COMPLETED/LINKED/
+   UNCHANGED/SKIPPED): uma classe orfa cairia no trilho neutro e o resultado
+   perderia a cor antes de perder a palavra. */
+.catalog-import__result li.is-created {
+  border-left-color: var(--ros-success);
+}
+.catalog-import__result li.is-completed,
+.catalog-import__result li.is-linked {
+  border-left-color: var(--ros-brand-action);
+}
+.catalog-import__result li.is-skipped {
+  border-left-color: var(--ros-warning);
+}
+.catalog-import__result li strong {
+  font-size: 11px;
+}
+.catalog-import__result li em {
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 760;
+  text-transform: uppercase;
+}
+/* O passo que falta (publicar para carimbar o codigo no parceiro). Nao e erro,
+   e a continuacao do trabalho: tom de marca, com o destaque de uma faixa
+   propria — silenciar isto transformaria um passo obrigatorio em conhecimento
+   que so quem leu o codigo tem. */
+.catalog-import__claim {
+  display: flex;
+  gap: 9px;
+  padding: 10px 11px;
+  border: 1px solid
+    color-mix(in srgb, var(--ros-brand-action) 40%, var(--ros-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ros-brand-action) 8%, var(--ros-surface));
+}
+.catalog-import__claim > svg {
+  flex: 0 0 auto;
+  color: var(--ros-brand-strong);
+}
+.catalog-import__claim > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.catalog-import__claim strong {
+  color: var(--ros-text);
+  font-size: 11.5px;
+}
+.catalog-import__claim span {
+  color: var(--ros-text-soft);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+@media (max-width: 900px) {
+  .catalog-import__preview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Abaixo de 680px a tabela vira cartoes: cinco colunas em celular sairiam em
+   scroll horizontal, e a coluna de preco da casa — a que impede importar o
+   preco do marketplace sem ver — seria justamente a que ficaria de fora. */
+@media (max-width: 680px) {
+  .catalog-import__table thead {
+    display: none;
+  }
+  .catalog-import__table,
+  .catalog-import__table tbody,
+  .catalog-import__table tr,
+  .catalog-import__table td {
+    display: block;
+    width: auto;
+  }
+  .catalog-import__table tr {
+    margin-bottom: 8px;
+    padding: 2px 0;
+    border: 1px solid var(--ros-border);
+    border-radius: 10px;
+    background: var(--ros-surface);
+  }
+  .catalog-import__table td {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 4px 10px;
+    min-height: 44px;
+    border-bottom: 0;
+  }
+  .catalog-import__table td:not(:last-child) {
+    border-bottom: 1px solid var(--ros-border);
+  }
+  .catalog-import__row.is-create td:first-child,
+  .catalog-import__row.is-complete td:first-child,
+  .catalog-import__row.is-link td:first-child {
+    box-shadow: none;
+  }
+  .catalog-import__row.is-create {
+    border-left-width: 3px;
+    border-left-color: var(--ros-success);
+  }
+  .catalog-import__row.is-complete {
+    border-left-width: 3px;
+    border-left-color: var(--ros-brand-action);
+  }
+  .catalog-import__cellLabel {
+    display: block;
+    grid-row: 1;
+    grid-column: 1;
+    color: var(--ros-text-muted);
+    font-size: 9px;
+    font-weight: 760;
+    text-transform: uppercase;
+  }
+  .catalog-import__table td > strong,
+  .catalog-import__table td > span:not(.catalog-import__cellLabel) {
+    grid-row: 1;
+    grid-column: 2;
+    text-align: right;
+  }
+  .catalog-import__table td > small {
+    grid-column: 1 / -1;
+  }
+  .catalog-import__table td:first-child {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .catalog-import__table td:first-child > strong,
+  .catalog-import__table
+    td:first-child
+    > span:not(.catalog-import__cellLabel) {
+    grid-row: auto;
+    grid-column: 1;
+    text-align: left;
+  }
+  .catalog-import__match,
+  .catalog-import__fills,
+  .catalog-import__extras {
+    justify-self: start;
+    /* No cartao cada selo vira linha propria do grid: a folga lateral que os
+       separava na mesma linha viraria um degrau de alinhamento. */
+    margin-left: 0;
+  }
+  .catalog-import__confirm > button,
+  .catalog-import__actions > button,
+  .catalog-import__itemsHead > button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 420px) {
+  .catalog-import__preview {
+    grid-template-columns: 1fr;
+  }
+  .catalog-import__result li {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
    Comissao do canal (estimativa configurada)
    --------------------------------------------------------------------------
    A comissao real nao chega pela API do iFood; o que se edita aqui e a

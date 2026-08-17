@@ -708,6 +708,207 @@ const enUSIntegrations: IntegrationsResource = {
         mappingProgress: "Mapping and reconciling…",
         confirmMapping: "Confirm mapping",
       },
+      import: {
+        confirmSourceLabel: "This connection's id (copy from here):",
+        confirmCopy: "Copy",
+        confirmCopied: "Copied",
+        confirmMismatch:
+          "The typed value does not match the id above — use the Copy button instead of typing.",
+        confirmPublicId: "Confirm the id of the connection the menu comes from",
+        title: "Bring the partner's menu here",
+        subtitle:
+          "Mirrors what is already published there — categories, items, option groups and prices",
+        brandLabel: "iFood",
+        intro:
+          "For the store that already had a menu at the partner before having one here. Nothing is created until you review the plan item by item; reading the catalog is a live call and only happens when you ask.",
+        lockedTitle: "Import unavailable on this connection",
+        lockedBody:
+          "A paused or disconnected connection cannot read the catalog. Resume the connection before importing.",
+        review: "Review the partner's menu",
+        reviewAgain: "Read the catalog again",
+        reviewing: "Reading the partner's catalog…",
+        reloadPlan: "Try reading again",
+        planError: "Could not read the partner's catalog.",
+        emptyPlan:
+          "The partner's catalog is empty. Register the items in their portal, or publish your menu from here.",
+        readAt: "Plan read at {{time}}",
+        expiredTitle: "This plan expired",
+        expiredBody:
+          "The reading is more than {{minutes}} minutes old and the partner's catalog may have changed since. Read it again before importing: the prices on screen no longer hold.",
+        staleTitle: "Something changed during the review",
+        staleBody:
+          "The partner's catalog or your menu changed after the reading, so the plan you confirmed no longer describes both sides. Read again and review.",
+        nothingTitle: "Your menu already mirrors the partner's",
+        nothingBody_one:
+          "{{count}} partner item already matches a product here. Nothing to bring over.",
+        nothingBody_other:
+          "{{count}} partner items already match products here. Nothing to bring over.",
+        preview: {
+          aria: "Summary of what would come into your menu",
+          itemsToCreate_one: "new product",
+          itemsToCreate_other: "new products",
+          itemsToComplete_one: "product to complete",
+          itemsToComplete_other: "products to complete",
+          itemsToLink_one: "product to link",
+          itemsToLink_other: "products to link",
+          itemsUnchanged: "already matching",
+          categoriesToCreate_one: "new section",
+          categoriesToCreate_other: "new sections",
+          groupsToCreate_one: "option group",
+          groupsToCreate_other: "option groups",
+          optionsToCreate_one: "new option",
+          optionsToCreate_other: "new options",
+          localOnly_one: "only in your menu",
+          localOnly_other: "only in your menu",
+        },
+        blockers: {
+          title_one: "{{count}} partner item will be skipped",
+          title_other: "{{count}} partner items will be skipped",
+          body:
+            "These items cannot become products here. The rest of the import proceeds normally — fix them in the partner's portal if you want to bring them later.",
+          withoutName: "An item without a name at the partner cannot become a product.",
+          invalidPrice: "Invalid price at the partner: {{name}}.",
+          duplicateName:
+            "Another partner item already uses this name: {{name}}. Two products with the same name cannot coexist in the menu.",
+        },
+        housePrice: {
+          title_one:
+            "{{count}} product will be born with the partner's price as its house price",
+          title_other:
+            "{{count}} products will be born with the partner's price as their house price",
+          body:
+            "There is no other price source for a product that does not exist here yet. Marketplace prices usually already carry the commission — if the same product also sells in the dining room, review the house price after importing. The partner's price is stored as the channel price and will not change when you adjust the dining-room one.",
+          fixInMenu: "Open the menu",
+          acknowledge:
+            "I understand the house price will be born equal to the partner's and that I need to review it.",
+        },
+        nameMatch: {
+          title_one:
+            "{{count}} item will be matched to one of your products by name",
+          title_other:
+            "{{count}} items will be matched to your products by name",
+          body:
+            "A similar name is not proof. Check in the table below that each match is really the right product: a wrong match writes the channel price and the link onto the wrong product, and undoing it means going through reconciliation.",
+          acknowledge: "I reviewed the name matches in the table.",
+        },
+        divergence: {
+          title_one: "{{count}} product has a channel price different from the partner's",
+          title_other:
+            "{{count}} products have channel prices different from the partner's",
+          body:
+            "Someone already decided a channel price for these products and it does not match what is published at the partner. The import does not overwrite that decision — the number stays. Publish to push your price, or adjust it in the menu.",
+        },
+        paused: {
+          title_one: "{{count}} item arrives unavailable",
+          title_other: "{{count}} items arrive unavailable",
+          body:
+            "They are paused at the partner, so they come in here as unavailable. Enable them in the menu when they sell again.",
+        },
+        overCap: {
+          title_one: "{{count}} item will be left out of this import",
+          title_other: "{{count}} items will be left out of this import",
+          body:
+            "The import is capped per round: only the first {{limit}} come in now. Import, read the plan again, and bring the rest.",
+        },
+        items: {
+          title: "Item by item",
+          aria: "What each partner item does to your menu",
+          colProduct: "Item at the partner",
+          colAction: "What happens",
+          colPartnerPrice: "Partner price",
+          colHousePrice: "House price",
+          colStatus: "Availability",
+          noCategory: "No section at the partner",
+          houseKept: "Stays as is",
+          channelKept: "Your channel price kept: {{amount}}",
+          statusAvailable: "Available",
+          statusPaused: "Unavailable",
+          hideUnchanged_one: "Hide {{count}} already matching",
+          hideUnchanged_other: "Hide {{count}} already matching",
+          showUnchanged_one: "Show {{count}} already matching",
+          showUnchanged_other: "Show {{count}} already matching",
+          groupsBadge_one: "{{count}} group",
+          groupsBadge_other: "{{count}} groups",
+          optionsBadge_one: "{{count}} option",
+          optionsBadge_other: "{{count}} options",
+          action: {
+            create: "Create product",
+            complete: "Complete",
+            link: "Link",
+            unchanged: "Nothing to do",
+          },
+          match: {
+            externalCode: "published by you",
+            mapping: "already linked",
+            name: "matched by name",
+          },
+          fill: {
+            category: "fills section",
+            description: "fills description",
+            image: "fills photo",
+            channelPrice: "stores channel price",
+          },
+        },
+        localOnly: {
+          title: "Exist only in your menu",
+          body_one: "{{count}} of your products has no counterpart at the partner.",
+          body_other:
+            "{{count}} of your products have no counterpart at the partner.",
+          keepNotice:
+            "Nothing will be deleted or sent: importing brings things from there to here. To take them to the partner, use Publish menu.",
+        },
+        station: {
+          label: "Production station for the new products",
+          placeholder: "Choose the station…",
+          help:
+            "A product without a station never reaches the kitchen: the order comes in and nobody prepares it. Pick one for all new products now — you can change it product by product later, in the menu.",
+          noneTitle: "This branch has no production station registered",
+          noneBody:
+            "The products will be created without production routing, and the iFood order will not show up in the kitchen. Register the stations in Settings and set each product's station in the menu.",
+        },
+        permissionTitle: "You do not have permission to change the menu",
+        permissionBody:
+          "Importing creates products, sections and option groups in the house menu. Ask whoever administers the system for menu management permission.",
+        import: "Bring into my menu",
+        importing: "Bringing in…",
+        importError: "Could not complete the import.",
+        result: {
+          title: "Import finished",
+          created_one: "{{count}} product created",
+          created_other: "{{count}} products created",
+          completed_one: "{{count}} completed",
+          completed_other: "{{count}} completed",
+          linked_one: "{{count}} linked",
+          linked_other: "{{count}} linked",
+          summary_one:
+            "{{count}} item came into the menu, with {{categories}} section and {{groups}} option group created.",
+          summary_other:
+            "{{count}} items came into the menu, with {{categories}} sections and {{groups}} option groups created.",
+          skipped_one:
+            "{{count}} item was left for the next round because of the cap. Read the plan again to bring it.",
+          skipped_other:
+            "{{count}} items were left for the next round because of the cap. Read the plan again to bring them.",
+          claim: {
+            title_one: "One step left: publish to close the link",
+            title_other: "{{count}} items left to close: publish the menu",
+            body:
+              "The items are linked here, but the partner does not carry this system's code yet. Publish the menu to stamp it onto the items that already exist there — publishing now updates those items instead of creating copies. Until that happens the link depends on this connection and is lost if it is reset.",
+          },
+          outcome: {
+            created: "Product created",
+            completed: "Completed",
+            linked: "Linked",
+            unchanged: "Already matching",
+            skipped: "Left for next round",
+          },
+        },
+        notices: {
+          imported_one:
+            "Import finished: {{count}} item in the menu, {{pending}} awaiting publication.",
+          imported_other:
+            "Import finished: {{count}} items in the menu, {{pending}} awaiting publication.",
+        },
+      },
       publication: {
         confirmSourceLabel: "This connection's id (copy from here):",
         confirmCopy: "Copy",

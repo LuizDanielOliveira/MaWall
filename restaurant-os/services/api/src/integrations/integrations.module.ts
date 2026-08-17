@@ -29,6 +29,8 @@ import { IntegrationSyncService } from './integration-sync.service';
 import { DeliveryModule } from '../delivery/delivery.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { BackgroundJobLeaseService } from '../background-jobs/background-job-lease.service';
+import { CatalogImportController } from './catalog-import.controller';
+import { CatalogImportService } from './catalog-import.service';
 import { CatalogPublicationController } from './catalog-publication.controller';
 import { CatalogPublicationService } from './catalog-publication.service';
 import { ChannelMerchantController } from './channel-merchant.controller';
@@ -57,6 +59,10 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     IntegrationsPlatformController,
     ChannelOrdersController,
     CatalogPublicationController,
+    // Espelho INVERSO do cardapio (parceiro -> nosso). Controlador proprio pelo
+    // mesmo motivo do de publicacao: a permissao e de cardapio, nao de
+    // configuracao de integracao.
+    CatalogImportController,
     ChannelMerchantController,
     // Onda 3: avaliacoes da loja (report.view / +settings.manage para
     // responder) e Sob Demanda (delivery.manage / delivery.view). Fora do
@@ -75,6 +81,7 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     OpaqueCursorCodec,
     MenuStockService,
     CatalogPublicationService,
+    CatalogImportService,
     // Onda 2: gestao da loja no parceiro (status/pausas/horarios) — delega ao
     // adapter por duck-typing do contrato (1); adapter sem os metodos degrada
     // para "indisponivel".

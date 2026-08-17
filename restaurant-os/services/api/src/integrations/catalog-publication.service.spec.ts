@@ -351,7 +351,13 @@ function buildHarness(
             row.executionRevision === where.executionRevision &&
             row.localEntityType === where.localEntityType &&
             row.archivedAt === null &&
-            where.localEntityId.in.includes(row.localEntityId),
+            // `localEntityId` AUSENTE significa "sem filtro por produto", que e
+            // o que o Prisma real faz — e o que `loadPartnerItemLinks` usa para
+            // ler os vinculos do cardapio inteiro. Exigir `.in` aqui fazia este
+            // falso explodir numa consulta perfeitamente valida, e as 10 falhas
+            // apontavam para o servico em vez de para o dublê incompleto.
+            (where.localEntityId === undefined ||
+              where.localEntityId.in.includes(row.localEntityId)),
         ),
       ),
     },
@@ -2173,6 +2179,12 @@ describe('CatalogPublicationService', () => {
         ],
       });
       const preview = await h.service.preview(USER, PUBLIC_ID);
+      // A PRIMEIRA leitura (o replanejamento dentro da lease, que consulta os
+      // vinculos para casar item importado com item do parceiro) passa; a
+      // SEGUNDA — a da gravacao do vinculo, ja depois dos PUTs — e a que cai.
+      // Sem esta separacao o teste derrubaria o planejamento e provaria o
+      // contrario do que quer: que nada foi publicado.
+      h.prisma.integrationMapping.findMany.mockResolvedValueOnce([]);
       h.prisma.integrationMapping.findMany.mockRejectedValue(
         new Error('Timed out fetching a new connection from the pool'),
       );
@@ -2192,6 +2204,39 @@ describe('CatalogPublicationService', () => {
       expect(result.requiresReview).toBe(true);
       // A copia do banco continua existindo: o auditLog foi gravado.
       expect(h.audits).toHaveLength(1);
+    });
+
+    it('banco caido no PLANEJAMENTO nao publica nada', async () => {
+      // O outro lado da moeda do teste acima, e o mais perigoso dos dois.
+      //
+      // A leitura de vinculos do replanejamento e o que faz um item IMPORTADO
+      // (que ainda nao carrega o nosso externalCode la) ser reconhecido como
+      // UPDATE. Se ela falhasse em silencio, o planejador leria o catalogo do
+      // parceiro como se aqueles itens nao existissem, classificaria todos como
+      // CREATE — e a publicacao criaria uma SEGUNDA copia de cada um na loja do
+      // cliente. Falhar fechado, antes de qualquer PUT, e o comportamento certo.
+      const h = buildHarness({
+        products: [product()],
+        partner: [
+          catalog({ categories: [{ id: 'if-cat-1', name: 'Pizzas' }] }),
+        ],
+      });
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      h.prisma.integrationMapping.findMany.mockRejectedValue(
+        new Error('Timed out fetching a new connection from the pool'),
+      );
+
+      await expect(
+        h.service.publish(
+          USER,
+          PUBLIC_ID,
+          publishInput(preview.planFingerprint),
+        ),
+      ).rejects.toThrow('Timed out fetching a new connection from the pool');
+
+      // O que importa nao e a excecao: e nao ter tocado na loja do cliente.
+      expect(h.creates).toHaveLength(0);
+      expect(h.updates).toHaveLength(0);
     });
 
     it('auditLog que falha nao transforma o relatorio em 500', async () => {

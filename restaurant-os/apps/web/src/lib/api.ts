@@ -1509,6 +1509,14 @@ export type CatalogImportItemPlan = {
   partnerCategoryId: string | null;
   categoryName: string | null;
   isAvailable: boolean;
+  /**
+   * A importacao grava vinculo para este item?
+   *
+   * Falso para item que NOS publicamos: aquele vinculo ja e mais forte
+   * (`externalId` = o nosso id de produto, que e a chave que o pedido carrega)
+   * e sobrescreve-lo o degradaria para casamento por nome.
+   */
+  linkMapping: boolean;
   fills: CatalogImportFill[];
   groups: CatalogImportGroupPlan[];
   notes: CatalogImportNote[];
@@ -8281,7 +8289,17 @@ export const api = {
   importIntegrationCatalog(
     token: string,
     publicId: string,
-    body: { confirm: string; reason: string; planFingerprint: string },
+    body: {
+      confirm: string;
+      reason: string;
+      planFingerprint: string;
+      /**
+       * Praca de producao dos produtos que NASCEM aqui. Produto sem praca nao
+       * chega na cozinha — o pedido do canal materializa e ninguem prepara
+       * nada. Omitido quando a filial nao tem praca cadastrada.
+       */
+      kitchenStationId?: string;
+    },
   ) {
     return apiFetch<CatalogImportResult>(
       `/catalog-import/connections/${encodeURIComponent(publicId)}/import`,

@@ -723,6 +723,209 @@ const ptBRIntegrations = {
         mappingProgress: "Mapeando e reconciliando…",
         confirmMapping: "Confirmar mapeamento",
       },
+      import: {
+        confirmSourceLabel: "ID desta conexão (copie daqui):",
+        confirmCopy: "Copiar",
+        confirmCopied: "Copiado",
+        confirmMismatch:
+          "O valor digitado não confere com o ID acima — use o botão Copiar em vez de digitar.",
+        confirmPublicId: "Confirme o ID da conexão de onde o cardápio vem",
+        title: "Trazer o cardápio do parceiro",
+        subtitle:
+          "Espelha para cá o que já está publicado lá — categorias, itens, complementos e preços",
+        brandLabel: "iFood",
+        intro:
+          "Serve para quem já tinha cardápio no parceiro antes de ter cardápio aqui. Nada é criado antes de você conferir o plano item por item; ler o catálogo é uma chamada ao vivo e só acontece quando você pede.",
+        lockedTitle: "Importação indisponível nesta conexão",
+        lockedBody:
+          "Conexão pausada ou desconectada não lê o catálogo. Retome a conexão antes de importar.",
+        review: "Conferir o cardápio do parceiro",
+        reviewAgain: "Ler o catálogo de novo",
+        reviewing: "Lendo o catálogo do parceiro…",
+        reloadPlan: "Tentar ler de novo",
+        planError: "Não foi possível ler o catálogo do parceiro.",
+        emptyPlan:
+          "O catálogo do parceiro está vazio. Cadastre os itens no portal dele ou publique o seu cardápio daqui.",
+        readAt: "Plano lido às {{time}}",
+        expiredTitle: "Este plano venceu",
+        expiredBody:
+          "A leitura tem mais de {{minutes}} minutos e o catálogo do parceiro pode ter mudado nesse intervalo. Leia de novo antes de importar: os preços da tela deixam de valer.",
+        staleTitle: "Algo mudou durante a revisão",
+        staleBody:
+          "O catálogo do parceiro ou o seu cardápio mudou depois da leitura, então o plano que você confirmou não descreve mais os dois lados. Leia de novo e revise.",
+        nothingTitle: "Seu cardápio já espelha o do parceiro",
+        nothingBody_one:
+          "{{count}} item do parceiro já corresponde a um produto daqui. Não há nada a trazer.",
+        nothingBody_other:
+          "{{count}} itens do parceiro já correspondem a produtos daqui. Não há nada a trazer.",
+        preview: {
+          aria: "Resumo do que seria trazido para o seu cardápio",
+          itemsToCreate_one: "produto novo",
+          itemsToCreate_other: "produtos novos",
+          itemsToComplete_one: "produto a completar",
+          itemsToComplete_other: "produtos a completar",
+          itemsToLink_one: "produto a vincular",
+          itemsToLink_other: "produtos a vincular",
+          itemsUnchanged: "já iguais",
+          categoriesToCreate_one: "seção nova",
+          categoriesToCreate_other: "seções novas",
+          groupsToCreate_one: "grupo de complemento",
+          groupsToCreate_other: "grupos de complemento",
+          optionsToCreate_one: "opção nova",
+          optionsToCreate_other: "opções novas",
+          localOnly_one: "só no seu cardápio",
+          localOnly_other: "só no seu cardápio",
+        },
+        blockers: {
+          title_one: "{{count}} item do parceiro será pulado",
+          title_other: "{{count}} itens do parceiro serão pulados",
+          body:
+            "Estes itens não podem virar produto daqui. O resto da importação segue normalmente — corrija-os no portal do parceiro se quiser trazê-los depois.",
+          withoutName: "Item sem nome no parceiro não pode virar produto.",
+          invalidPrice: "Preço inválido no parceiro: {{name}}.",
+          duplicateName:
+            "Outro item do parceiro já usa este nome: {{name}}. Dois produtos com o mesmo nome não convivem no cardápio.",
+        },
+        housePrice: {
+          title_one:
+            "{{count}} produto vai nascer com o preço do parceiro como preço da casa",
+          title_other:
+            "{{count}} produtos vão nascer com o preço do parceiro como preço da casa",
+          body:
+            "Não existe outra fonte de preço para um produto que ainda não existe aqui. O preço de marketplace normalmente já embute a comissão — se este mesmo produto também vende no salão, revise o preço da casa depois de importar. O preço do parceiro fica gravado como preço de canal e não muda quando você ajustar o do salão.",
+          fixInMenu: "Abrir o cardápio",
+          acknowledge:
+            "Entendi que o preço da casa vai nascer igual ao do parceiro e que preciso revisá-lo.",
+        },
+        nameMatch: {
+          title_one:
+            "{{count}} item será casado com um produto seu por semelhança de nome",
+          title_other:
+            "{{count}} itens serão casados com produtos seus por semelhança de nome",
+          body:
+            "Nome parecido não é prova. Confira na tabela abaixo se cada casamento é mesmo o produto certo: um casamento errado grava preço de canal e vínculo no produto errado, e desfazer isso exige mexer na reconciliação.",
+          acknowledge: "Conferi os casamentos por nome na tabela.",
+        },
+        divergence: {
+          title_one: "{{count}} produto tem preço de canal diferente do parceiro",
+          title_other:
+            "{{count}} produtos têm preço de canal diferente do parceiro",
+          body:
+            "Alguém já decidiu um preço de canal para estes produtos, e ele não bate com o que está publicado no parceiro. A importação não sobrescreve essa decisão — o número fica como está. Publique para levar o seu preço, ou ajuste-o no cardápio.",
+        },
+        paused: {
+          title_one: "{{count}} item chega indisponível",
+          title_other: "{{count}} itens chegam indisponíveis",
+          body:
+            "Estão pausados no parceiro, então entram aqui como indisponíveis. Ative-os no cardápio quando voltarem a vender.",
+        },
+        overCap: {
+          title_one: "{{count}} item ficará de fora desta importação",
+          title_other: "{{count}} itens ficarão de fora desta importação",
+          body:
+            "A importação tem teto por rodada: só os primeiros {{limit}} entram agora. Importe, leia o plano de novo e traga o que sobrou.",
+        },
+        items: {
+          title: "Item por item",
+          aria: "O que cada item do parceiro faz no seu cardápio",
+          colProduct: "Item no parceiro",
+          colAction: "O que acontece",
+          colPartnerPrice: "Preço no parceiro",
+          colHousePrice: "Preço da casa",
+          colStatus: "Disponibilidade",
+          noCategory: "Sem seção no parceiro",
+          houseKept: "Fica como está",
+          channelKept: "Preço de canal daqui mantido: {{amount}}",
+          statusAvailable: "Disponível",
+          statusPaused: "Indisponível",
+          hideUnchanged_one: "Ocultar {{count}} já igual",
+          hideUnchanged_other: "Ocultar {{count}} já iguais",
+          showUnchanged_one: "Ver {{count}} já igual",
+          showUnchanged_other: "Ver {{count}} já iguais",
+          groupsBadge_one: "{{count}} grupo",
+          groupsBadge_other: "{{count}} grupos",
+          optionsBadge_one: "{{count}} opção",
+          optionsBadge_other: "{{count}} opções",
+          action: {
+            create: "Criar produto",
+            complete: "Completar",
+            link: "Vincular",
+            unchanged: "Nada a fazer",
+          },
+          match: {
+            externalCode: "publicado por você",
+            mapping: "já vinculado",
+            name: "casado por nome",
+          },
+          fill: {
+            category: "preenche seção",
+            description: "preenche descrição",
+            image: "preenche foto",
+            channelPrice: "grava preço de canal",
+          },
+        },
+        localOnly: {
+          title: "Existem só no seu cardápio",
+          body_one:
+            "{{count}} produto seu não tem correspondente no parceiro.",
+          body_other:
+            "{{count}} produtos seus não têm correspondente no parceiro.",
+          keepNotice:
+            "Nada será apagado nem enviado: importar traz de lá para cá. Para levá-los ao parceiro, use Publicar cardápio.",
+        },
+        station: {
+          label: "Praça de produção dos produtos novos",
+          placeholder: "Escolha a praça…",
+          help:
+            "Produto sem praça não chega na cozinha: o pedido entra e ninguém prepara. Escolha uma para todos os produtos novos agora — dá para trocar produto a produto depois, no cardápio.",
+          noneTitle: "Esta filial não tem praça de produção cadastrada",
+          noneBody:
+            "Os produtos vão nascer sem roteamento de produção, e o pedido do iFood não vai aparecer na cozinha. Cadastre as praças em Configurações e defina a praça de cada produto no cardápio.",
+        },
+        permissionTitle: "Você não tem permissão para alterar o cardápio",
+        permissionBody:
+          "Importar cria produto, seção e complemento no cardápio da casa. Peça a permissão de gestão de cardápio a quem administra o sistema.",
+        import: "Trazer para o meu cardápio",
+        importing: "Trazendo…",
+        importError: "Não foi possível concluir a importação.",
+        result: {
+          title: "Importação concluída",
+          created_one: "{{count}} produto criado",
+          created_other: "{{count}} produtos criados",
+          completed_one: "{{count}} completado",
+          completed_other: "{{count}} completados",
+          linked_one: "{{count}} vinculado",
+          linked_other: "{{count}} vinculados",
+          summary_one:
+            "{{count}} item entrou no cardápio, com {{categories}} seção e {{groups}} grupo de complemento criados.",
+          summary_other:
+            "{{count}} itens entraram no cardápio, com {{categories}} seções e {{groups}} grupos de complemento criados.",
+          skipped_one:
+            "{{count}} item ficou para a próxima rodada por causa do teto. Leia o plano de novo para trazê-lo.",
+          skipped_other:
+            "{{count}} itens ficaram para a próxima rodada por causa do teto. Leia o plano de novo para trazê-los.",
+          claim: {
+            title_one: "Falta 1 passo: publique para fechar o vínculo",
+            title_other:
+              "Faltam {{count}} itens para fechar: publique o cardápio",
+            body:
+              "Os itens estão vinculados aqui, mas o parceiro ainda não carrega o código deste sistema. Publique o cardápio para carimbá-lo nos itens que já existem lá — publicar agora atualiza esses itens em vez de criar cópias. Enquanto isso não acontecer, o vínculo depende desta conexão e se perde se ela for reiniciada.",
+          },
+          outcome: {
+            created: "Produto criado",
+            completed: "Completado",
+            linked: "Vinculado",
+            unchanged: "Já estava igual",
+            skipped: "Ficou para a próxima",
+          },
+        },
+        notices: {
+          imported_one:
+            "Importação concluída: {{count}} item no cardápio, {{pending}} aguardando publicação.",
+          imported_other:
+            "Importação concluída: {{count}} itens no cardápio, {{pending}} aguardando publicação.",
+        },
+      },
       publication: {
         confirmSourceLabel: "ID desta conexão (copie daqui):",
         confirmCopy: "Copiar",

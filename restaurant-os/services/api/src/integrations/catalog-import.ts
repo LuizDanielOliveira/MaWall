@@ -1,0 +1,716 @@
+/**
+ * Espelho do cardapio do PARCEIRO para o nosso — modulo PURO.
+ *
+ * E o sentido inverso de `catalog-publication`, e existe pelo motivo mais
+ * comum de todos: a loja ja tinha cardapio no iFood, cadastrado pelo portal,
+ * antes de existir cardapio aqui. Sem este caminho o operador teria que
+ * redigitar item por item para so entao poder publicar — e cada erro de
+ * digitacao viraria um item duplicado na loja.
+ *
+ * Tres regras organizam o modulo, e as tres existem porque importar mexe em
+ * DINHEIRO e em cardapio ja em operacao:
+ *
+ * 1. **Nunca sobrescreve o que ja foi decidido aqui.** Produto que existe
+ *    localmente tem nome e preco de casa PROPRIOS: a importacao preenche o que
+ *    esta vazio (categoria, descricao, foto) e nada mais. O preco do parceiro
+ *    entra como preco de CANAL, que e o que ele e.
+ * 2. **Nunca ressuscita o que foi arquivado.** Produto inativo aqui foi tirado
+ *    do cardapio por decisao de alguem; o espelho aponta e segue.
+ * 3. **Casa antes de criar.** Item do parceiro que corresponde a produto nosso
+ *    vira VINCULO, nunca copia. Criar a copia daria dois produtos com o mesmo
+ *    nome no cardapio e dois itens na loja do cliente.
+ */
+
+import { categoryKey } from './catalog-publication';
+import type { PartnerCatalogSnapshot } from './catalog-publication';
+import { productNameKey } from './channel-order-materializer';
+
+/** Categoria local, como o planejador precisa ve-la. */
+export type LocalImportCategory = {
+  id: string;
+  name: string;
+  sortOrder: number;
+};
+
+/**
+ * Produto local.
+ *
+ * Entram os INATIVOS de proposito: eles nao sao alvo de importacao, mas
+ * precisam ser vistos para que um item do parceiro com o mesmo nome nao vire
+ * um segundo produto homonimo no cardapio.
+ */
+export type LocalImportProduct = {
+  id: string;
+  name: string;
+  description: string | null;
+  imageUrl: string | null;
+  /** Preco da CASA, em centavos. Nunca e tocado pela importacao. */
+  priceCents: number;
+  isActive: boolean;
+  categoryId: string | null;
+  /** Preco ja decidido para ESTE canal. null = ainda nao existe. */
+  channelPriceCents: number | null;
+  /** Ids dos grupos de complementos ja vinculados a este produto. */
+  modifierGroupIds: string[];
+};
+
+export type LocalImportModifierOption = {
+  id: string;
+  name: string;
+  priceCents: number;
+  isActive: boolean;
+};
+
+export type LocalImportModifierGroup = {
+  id: string;
+  name: string;
+  minSelected: number;
+  maxSelected: number;
+  isRequired: boolean;
+  isActive: boolean;
+  options: LocalImportModifierOption[];
+};
+
+export type LocalImportMenu = {
+  categories: LocalImportCategory[];
+  products: LocalImportProduct[];
+  modifierGroups: LocalImportModifierGroup[];
+};
+
+/** Como o item do parceiro foi reconhecido como um produto que ja e nosso. */
+export type ImportMatchSource =
+  /** O `externalCode` de la e um id de produto daqui: nos publicamos este item. */
+  | 'EXTERNAL_CODE'
+  /** Existe vinculo gravado (`IntegrationMapping`) apontando para o produto. */
+  | 'MAPPING'
+  /** Mesmo nome normalizado. E a rede de seguranca para catalogo cadastrado por fora. */
+  | 'NAME';
+
+/** Campo que a importacao vai PREENCHER num produto que ja existe. */
+export type ImportFill = 'CATEGORY' | 'DESCRIPTION' | 'IMAGE' | 'CHANNEL_PRICE';
+
+/**
+ * Observacao por item. Nao trava nada — muda o que o operador revisa.
+ *
+ * Codigo de maquina, nunca frase pronta: o texto nasce no catalogo de traducao
+ * da tela, como nos impedimentos da publicacao.
+ */
+export type ImportItemNote =
+  /**
+   * O produto vai NASCER com o preco do parceiro como preco da casa. Nao ha
+   * outra fonte, e o preco do marketplace costuma embutir a comissao — quem
+   * nao revisar vende no salao pelo preco do iFood.
+   */
+  | { code: 'HOUSE_PRICE_FROM_PARTNER'; partnerCents: number }
+  /**
+   * Ja existe preco de canal decidido aqui e ele diverge do que esta publicado
+   * la. A importacao NAO sobrescreve: quem decidiu aquele numero foi alguem.
+   */
+  | { code: 'CHANNEL_PRICE_DIVERGES'; localCents: number; partnerCents: number }
+  /** Preco da casa diferente do preco do parceiro. Informativo. */
+  | { code: 'HOUSE_PRICE_DIFFERS'; localCents: number; partnerCents: number }
+  /** Produto arquivado aqui. Espelho aponta, nao reativa. */
+  | { code: 'LOCAL_PRODUCT_INACTIVE' }
+  /** Item pausado no parceiro: nasce/permanece indisponivel aqui. */
+  | { code: 'PARTNER_ITEM_PAUSED' };
+
+/** Motivo estruturado que impede importar UM item. */
+export type ImportBlocker = {
+  code:
+    /** Item sem nome legivel: nao da para criar produto sem nome. */
+    | 'PARTNER_ITEM_WITHOUT_NAME'
+    /** Preco que nao e inteiro nao-negativo em centavos. */
+    | 'PARTNER_ITEM_INVALID_PRICE'
+    /**
+     * Dois itens do parceiro colapsam no MESMO nome normalizado. O cardapio
+     * daqui recusa nome duplicado (regra do CRUD de produtos), entao criar os
+     * dois falharia no meio da importacao — e o operador ficaria com metade.
+     */
+    | 'DUPLICATE_PARTNER_NAME';
+  partnerItemId: string;
+  name: string;
+};
+
+export type ImportCategoryPlan = {
+  action: 'CREATE' | 'REUSE';
+  partnerCategoryId: string;
+  name: string;
+  /** Preenchido quando a secao ja existe aqui. */
+  localCategoryId: string | null;
+  sortOrder: number;
+};
+
+export type ImportOptionPlan = {
+  action: 'CREATE' | 'REUSE';
+  partnerOptionId: string;
+  name: string;
+  priceCents: number;
+  localModifierId: string | null;
+};
+
+export type ImportGroupPlan = {
+  action: 'CREATE' | 'REUSE';
+  partnerGroupId: string;
+  name: string;
+  min: number;
+  max: number;
+  isRequired: boolean;
+  localGroupId: string | null;
+  /** O vinculo produto<->grupo precisa nascer? */
+  linkToProduct: boolean;
+  options: ImportOptionPlan[];
+};
+
+export type ImportItemPlan = {
+  /**
+   * `CREATE` cria o produto; `COMPLETE` preenche buracos de um produto que ja
+   * existe; `LINK` so grava o vinculo; `UNCHANGED` nao faz nada.
+   *
+   * `LINK` e `UNCHANGED` sao separados porque o vinculo e justamente o que
+   * fecha o laco com a publicacao: sem ele, publicar depois criaria a copia.
+   */
+  action: 'CREATE' | 'COMPLETE' | 'LINK' | 'UNCHANGED';
+  partnerItemId: string;
+  partnerExternalCode: string | null;
+  name: string;
+  description: string | null;
+  imageUrl: string | null;
+  matchedBy: ImportMatchSource | null;
+  localProductId: string | null;
+  partnerPriceCents: number;
+  /** Preco da casa do produto que sera CRIADO. null quando o produto ja existe. */
+  housePriceCents: number | null;
+  /** Preco de canal a gravar. null = nada a gravar (ja existe ou diverge). */
+  channelPriceCents: number | null;
+  partnerCategoryId: string | null;
+  categoryName: string | null;
+  /** Disponibilidade espelhada do parceiro. */
+  isAvailable: boolean;
+  /**
+   * A importacao deve gravar o vinculo deste item?
+   *
+   * FALSO quando `matchedBy === 'EXTERNAL_CODE'`, e este e o campo mais
+   * delicado do plano. Item casado por `externalCode` foi PUBLICADO por nos, e
+   * a publicacao grava o vinculo com `externalId = id do NOSSO produto` — que e
+   * exatamente a chave que o materializador usa quando o pedido chega
+   * (`loadProductMappings`: `externalId` vence, `externalNameKey` e a rede de
+   * seguranca). Reescrever esse vinculo com o id do item DO PARCEIRO trocaria
+   * uma chave forte por uma fraca: o pedido passaria a depender do nome, e
+   * renomear o produto quebraria o mapeamento sem nenhum aviso.
+   *
+   * FALSO tambem em `MAPPING`: ali o vinculo ja aponta para este item.
+   */
+  linkMapping: boolean;
+  /** O que sera preenchido num produto existente. Vazio em `CREATE`. */
+  fills: ImportFill[];
+  groups: ImportGroupPlan[];
+  notes: ImportItemNote[];
+};
+
+/** Produto nosso que nao tem correspondente no parceiro. */
+export type LocalOnlyProduct = {
+  localProductId: string;
+  name: string;
+  priceCents: number;
+  isActive: boolean;
+};
+
+export type CatalogImportPlan = {
+  categories: ImportCategoryPlan[];
+  items: ImportItemPlan[];
+  /**
+   * NAO sao apagados nem publicados automaticamente. Sao a outra metade da
+   * divergencia: o que existe aqui e nao existe la. Apontar e trabalho do
+   * espelho; decidir e do operador.
+   */
+  localOnly: LocalOnlyProduct[];
+  preview: {
+    itemsToCreate: number;
+    itemsToComplete: number;
+    itemsToLink: number;
+    itemsUnchanged: number;
+    categoriesToCreate: number;
+    groupsToCreate: number;
+    optionsToCreate: number;
+    /** Produtos que nascem com o preco do parceiro como preco da casa. */
+    housePricesFromPartner: number;
+    /** Precos de canal ja decididos aqui que divergem do publicado la. */
+    channelPriceDivergences: number;
+    /** Itens que nascem/ficam indisponiveis por estarem pausados la. */
+    itemsPaused: number;
+    localOnly: number;
+  };
+  blockers: ImportBlocker[];
+};
+
+/**
+ * Normaliza nome de complemento/opcao para casar com o que ja existe aqui.
+ *
+ * Mesmo normalizador de categoria de proposito: "Ponto da carne" e "PONTO DA
+ * CARNE" sao o mesmo grupo, e dois grupos homonimos no cardapio sao
+ * indistinguiveis na tela de produto.
+ */
+export function modifierKey(name: string) {
+  return categoryKey(name);
+}
+
+export function planCatalogImport(input: {
+  partner: PartnerCatalogSnapshot;
+  local: LocalImportMenu;
+  /**
+   * Vinculos ja gravados: id do item NO PARCEIRO -> id do produto AQUI.
+   *
+   * Vem do `IntegrationMapping` desta conexao. E o que impede a segunda
+   * importacao de reoferecer como novidade o que a primeira ja casou.
+   */
+  mappedProductByPartnerItem: ReadonlyMap<string, string>;
+}): CatalogImportPlan {
+  const blockers: ImportBlocker[] = [];
+
+  // ── Indices locais ───────────────────────────────────────────────────────
+  const localCategoryByKey = new Map(
+    input.local.categories.map((category) => [
+      categoryKey(category.name),
+      category,
+    ]),
+  );
+  const localProductById = new Map(
+    input.local.products.map((product) => [product.id, product]),
+  );
+  // Primeira ocorrencia vence: o cardapio local ja recusa nome duplicado, mas
+  // uma base antiga pode te-lo, e `new Map(pares)` faria o ultimo vencer em
+  // silencio — casando o item do parceiro com o produto errado.
+  const localProductByNameKey = new Map<string, LocalImportProduct>();
+  for (const product of input.local.products) {
+    const key = productNameKey(product.name);
+    if (!localProductByNameKey.has(key)) {
+      localProductByNameKey.set(key, product);
+    }
+  }
+  const localGroupById = new Map(
+    input.local.modifierGroups.map((group) => [group.id, group]),
+  );
+  const localGroupByKey = new Map<string, LocalImportModifierGroup>();
+  for (const group of input.local.modifierGroups) {
+    const key = modifierKey(group.name);
+    if (!localGroupByKey.has(key)) localGroupByKey.set(key, group);
+  }
+
+  // ── Categorias ───────────────────────────────────────────────────────────
+  const categories: ImportCategoryPlan[] = [];
+  const categoryPlanByPartnerId = new Map<string, ImportCategoryPlan>();
+  // `sortOrder` nasce da POSICAO no parceiro: a ordem da vitrine de la e uma
+  // decisao que alguem tomou, e descarta-la faria o cardapio importado nascer
+  // em ordem alfabetica sem que ninguem tenha pedido isso.
+  let nextSortOrder = input.local.categories.reduce(
+    (highest, category) => Math.max(highest, category.sortOrder + 1),
+    0,
+  );
+  for (const category of input.partner.categories) {
+    if (!category.id) continue;
+    const name = category.name.trim();
+    if (!name) continue;
+    const existing = localCategoryByKey.get(categoryKey(name));
+    const plan: ImportCategoryPlan = {
+      action: existing ? 'REUSE' : 'CREATE',
+      partnerCategoryId: category.id,
+      name,
+      localCategoryId: existing?.id ?? null,
+      sortOrder: existing ? existing.sortOrder : nextSortOrder++,
+    };
+    categories.push(plan);
+    categoryPlanByPartnerId.set(category.id, plan);
+  }
+
+  // ── Itens ────────────────────────────────────────────────────────────────
+  const items: ImportItemPlan[] = [];
+  // Produtos locais ja reivindicados nesta rodada: dois itens do parceiro nao
+  // podem casar com o MESMO produto daqui (aconteceria com nomes que so
+  // diferem por acento). O segundo viraria uma segunda escrita no mesmo
+  // produto, com o ultimo preco de canal vencendo em silencio.
+  const claimedLocalProducts = new Set<string>();
+  // Nomes que ja serao criados nesta rodada — inclui os que nascem agora, para
+  // que dois itens novos homonimos nao colidam no unico indice de nome.
+  const reservedNameKeys = new Set<string>();
+  // Grupos que ja entraram como CREATE nesta rodada, para nao contar duas
+  // vezes (o mesmo grupo aparece em varios itens do parceiro).
+  const plannedNewGroupKeys = new Set<string>();
+  const plannedNewOptionKeys = new Set<string>();
+
+  for (const partnerItem of input.partner.items) {
+    const name = partnerItem.name.trim();
+    if (!partnerItem.id || !name) {
+      blockers.push({
+        code: 'PARTNER_ITEM_WITHOUT_NAME',
+        partnerItemId: partnerItem.id || '(sem id)',
+        name: name || '(sem nome)',
+      });
+      continue;
+    }
+    if (
+      !Number.isSafeInteger(partnerItem.priceCents) ||
+      partnerItem.priceCents < 0
+    ) {
+      blockers.push({
+        code: 'PARTNER_ITEM_INVALID_PRICE',
+        partnerItemId: partnerItem.id,
+        name,
+      });
+      continue;
+    }
+
+    const nameKey = productNameKey(name);
+    const notes: ImportItemNote[] = [];
+    const isAvailable = partnerItem.status !== 'UNAVAILABLE';
+    if (!isAvailable) notes.push({ code: 'PARTNER_ITEM_PAUSED' });
+
+    // ── Casamento, na ordem de forca da evidencia ──────────────────────────
+    let matchedBy: ImportMatchSource | null = null;
+    let local: LocalImportProduct | undefined;
+
+    // 1. `externalCode` que E um id nosso: prova de que nos publicamos o item.
+    if (partnerItem.externalCode) {
+      const byExternalCode = localProductById.get(partnerItem.externalCode);
+      if (byExternalCode) {
+        local = byExternalCode;
+        matchedBy = 'EXTERNAL_CODE';
+      }
+    }
+    // 2. Vinculo gravado. Vale mesmo sem externalCode — e o caso do item
+    //    cadastrado no portal que uma importacao anterior ja casou.
+    if (!local) {
+      const mappedId = input.mappedProductByPartnerItem.get(partnerItem.id);
+      const byMapping = mappedId ? localProductById.get(mappedId) : undefined;
+      if (byMapping) {
+        local = byMapping;
+        matchedBy = 'MAPPING';
+      }
+    }
+    // 3. Nome normalizado. Ultima e mais fraca: e o que resolve o cardapio
+    //    cadastrado por fora, que e exatamente o caso desta funcao existir.
+    if (!local) {
+      const byName = localProductByNameKey.get(nameKey);
+      if (byName) {
+        local = byName;
+        matchedBy = 'NAME';
+      }
+    }
+
+    // Produto local ja reivindicado por outro item do parceiro nesta rodada.
+    if (local && claimedLocalProducts.has(local.id)) {
+      blockers.push({
+        code: 'DUPLICATE_PARTNER_NAME',
+        partnerItemId: partnerItem.id,
+        name,
+      });
+      continue;
+    }
+
+    const categoryPlan = partnerItem.categoryId
+      ? (categoryPlanByPartnerId.get(partnerItem.categoryId) ?? null)
+      : null;
+
+    const groups = planItemGroups({
+      partnerGroups: partnerItem.optionGroups,
+      local,
+      localGroupById,
+      localGroupByKey,
+      plannedNewGroupKeys,
+      plannedNewOptionKeys,
+    });
+
+    // ── Item que ja e nosso ────────────────────────────────────────────────
+    if (local) {
+      claimedLocalProducts.add(local.id);
+      if (!local.isActive) notes.push({ code: 'LOCAL_PRODUCT_INACTIVE' });
+
+      const fills: ImportFill[] = [];
+      // Categoria: so preenche quando esta VAZIA aqui. Mover produto de secao
+      // e decisao de cardapio, nao consequencia de um espelho.
+      if (!local.categoryId && categoryPlan) fills.push('CATEGORY');
+      // Descricao e foto seguem a mesma regra: preenchem o vazio, nunca
+      // substituem o que alguem escreveu.
+      if (
+        !normalizedText(local.description) &&
+        normalizedText(partnerItem.description)
+      ) {
+        fills.push('DESCRIPTION');
+      }
+      if (
+        !normalizedText(local.imageUrl) &&
+        normalizedText(partnerItem.imagePath)
+      ) {
+        fills.push('IMAGE');
+      }
+
+      let channelPriceCents: number | null = null;
+      if (local.channelPriceCents === null) {
+        // Sem preco de canal ainda: o preco do parceiro E o preco deste canal.
+        // Gravar isto e o que impede a publicacao seguinte de empurrar o preco
+        // do salao para a loja.
+        channelPriceCents = partnerItem.priceCents;
+        fills.push('CHANNEL_PRICE');
+      } else if (local.channelPriceCents !== partnerItem.priceCents) {
+        notes.push({
+          code: 'CHANNEL_PRICE_DIVERGES',
+          localCents: local.channelPriceCents,
+          partnerCents: partnerItem.priceCents,
+        });
+      }
+      if (local.priceCents !== partnerItem.priceCents) {
+        notes.push({
+          code: 'HOUSE_PRICE_DIFFERS',
+          localCents: local.priceCents,
+          partnerCents: partnerItem.priceCents,
+        });
+      }
+
+      // Ver `linkMapping`: so o casamento por NOME produz vinculo novo. Os
+      // outros dois ou ja tem vinculo, ou tem um MELHOR que este sobrescreveria.
+      const linkMapping = matchedBy === 'NAME';
+      const groupWork = groups.some(
+        (group) => group.action === 'CREATE' || group.linkToProduct,
+      );
+      const action: ImportItemPlan['action'] =
+        fills.length > 0 || groupWork
+          ? 'COMPLETE'
+          : linkMapping
+            ? 'LINK'
+            : 'UNCHANGED';
+
+      items.push({
+        action,
+        partnerItemId: partnerItem.id,
+        partnerExternalCode: partnerItem.externalCode,
+        name,
+        description: normalizedText(partnerItem.description),
+        imageUrl: normalizedText(partnerItem.imagePath),
+        matchedBy,
+        localProductId: local.id,
+        partnerPriceCents: partnerItem.priceCents,
+        housePriceCents: null,
+        channelPriceCents,
+        partnerCategoryId: categoryPlan?.partnerCategoryId ?? null,
+        categoryName: categoryPlan?.name ?? null,
+        isAvailable,
+        linkMapping,
+        fills,
+        groups,
+        notes,
+      });
+      continue;
+    }
+
+    // ── Item novo ──────────────────────────────────────────────────────────
+    if (reservedNameKeys.has(nameKey)) {
+      // Dois itens NOVOS do parceiro com o mesmo nome normalizado. Criar os
+      // dois quebraria no indice de nome com metade da importacao aplicada.
+      blockers.push({
+        code: 'DUPLICATE_PARTNER_NAME',
+        partnerItemId: partnerItem.id,
+        name,
+      });
+      continue;
+    }
+    reservedNameKeys.add(nameKey);
+    notes.push({
+      code: 'HOUSE_PRICE_FROM_PARTNER',
+      partnerCents: partnerItem.priceCents,
+    });
+
+    items.push({
+      action: 'CREATE',
+      partnerItemId: partnerItem.id,
+      partnerExternalCode: partnerItem.externalCode,
+      name,
+      description: normalizedText(partnerItem.description),
+      imageUrl: normalizedText(partnerItem.imagePath),
+      matchedBy: null,
+      localProductId: null,
+      partnerPriceCents: partnerItem.priceCents,
+      housePriceCents: partnerItem.priceCents,
+      // Preco de canal nasce junto e IGUAL ao da casa: sem ele, baixar o preco
+      // do salao amanha baixaria o preco no iFood na proxima publicacao.
+      channelPriceCents: partnerItem.priceCents,
+      partnerCategoryId: categoryPlan?.partnerCategoryId ?? null,
+      categoryName: categoryPlan?.name ?? null,
+      isAvailable,
+      // Produto que nasce agora nao tem vinculo nenhum: este e o unico caminho
+      // pelo qual o pedido futuro daquele item chega reconhecido.
+      linkMapping: true,
+      fills: [],
+      groups,
+      notes,
+    });
+  }
+
+  // ── Produtos so nossos ───────────────────────────────────────────────────
+  const matchedLocalIds = new Set(
+    items
+      .map((item) => item.localProductId)
+      .filter((id): id is string => id !== null),
+  );
+  const localOnly: LocalOnlyProduct[] = input.local.products
+    .filter((product) => !matchedLocalIds.has(product.id))
+    .map((product) => ({
+      localProductId: product.id,
+      name: product.name,
+      priceCents: product.priceCents,
+      isActive: product.isActive,
+    }));
+
+  const usedCategoryIds = new Set(
+    items
+      .map((item) => item.partnerCategoryId)
+      .filter((id): id is string => id !== null),
+  );
+  // Secao do parceiro que ficou sem NENHUM item importavel nao precisa nascer
+  // aqui: criar categoria vazia enche o cardapio de secoes que nao vendem.
+  const usedCategories = categories.filter((category) =>
+    usedCategoryIds.has(category.partnerCategoryId),
+  );
+
+  const allGroups = items.flatMap((item) => item.groups);
+  return {
+    categories: usedCategories,
+    items,
+    localOnly,
+    preview: {
+      itemsToCreate: items.filter((item) => item.action === 'CREATE').length,
+      itemsToComplete: items.filter((item) => item.action === 'COMPLETE')
+        .length,
+      itemsToLink: items.filter((item) => item.action === 'LINK').length,
+      itemsUnchanged: items.filter((item) => item.action === 'UNCHANGED')
+        .length,
+      categoriesToCreate: usedCategories.filter(
+        (category) => category.action === 'CREATE',
+      ).length,
+      // Contados por CHAVE, nao por ocorrencia: o mesmo grupo "Ponto da carne"
+      // aparece em cinco itens do parceiro e nasce UMA vez aqui.
+      groupsToCreate: new Set(
+        allGroups
+          .filter((group) => group.action === 'CREATE')
+          .map((group) => modifierKey(group.name)),
+      ).size,
+      optionsToCreate: new Set(
+        allGroups.flatMap((group) =>
+          group.options
+            .filter((option) => option.action === 'CREATE')
+            .map(
+              (option) =>
+                `${modifierKey(group.name)}::${modifierKey(option.name)}`,
+            ),
+        ),
+      ).size,
+      housePricesFromPartner: items.filter((item) =>
+        item.notes.some((note) => note.code === 'HOUSE_PRICE_FROM_PARTNER'),
+      ).length,
+      channelPriceDivergences: items.filter((item) =>
+        item.notes.some((note) => note.code === 'CHANNEL_PRICE_DIVERGES'),
+      ).length,
+      itemsPaused: items.filter(
+        (item) => !item.isAvailable && item.action !== 'UNCHANGED',
+      ).length,
+      localOnly: localOnly.length,
+    },
+    blockers,
+  };
+}
+
+/** '' e null afirmam a mesma coisa. Espaco em branco tambem. */
+function normalizedText(value: string | null | undefined): string | null {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  return trimmed ? trimmed : null;
+}
+
+/**
+ * Grupos de complementos de UM item.
+ *
+ * O modelo dos dois lados nao e o mesmo, e e isso que a funcao resolve: no
+ * parceiro o grupo pertence ao item; aqui ele e da FILIAL e se liga ao produto
+ * por `ProductModifierGroup`. Entao "Ponto da carne" que aparece em cinco itens
+ * do iFood vira UM grupo local com cinco vinculos — nao cinco grupos homonimos.
+ *
+ * Casa por id (quando o parceiro carrega o NOSSO id, porque nos publicamos) e
+ * depois por nome normalizado. Campo `optionGroups` AUSENTE significa que o
+ * adapter nao leu os grupos: devolve lista vazia em vez de afirmar "item sem
+ * complementos", que criaria produto pela metade.
+ */
+function planItemGroups(params: {
+  partnerGroups: PartnerCatalogSnapshot['items'][number]['optionGroups'];
+  local: LocalImportProduct | undefined;
+  localGroupById: ReadonlyMap<string, LocalImportModifierGroup>;
+  localGroupByKey: ReadonlyMap<string, LocalImportModifierGroup>;
+  plannedNewGroupKeys: Set<string>;
+  plannedNewOptionKeys: Set<string>;
+}): ImportGroupPlan[] {
+  if (!Array.isArray(params.partnerGroups)) return [];
+  const linkedGroupIds = new Set(params.local?.modifierGroupIds ?? []);
+  const plans: ImportGroupPlan[] = [];
+
+  for (const partnerGroup of params.partnerGroups) {
+    const name = partnerGroup.name.trim();
+    if (!name) continue;
+    // Grupo pausado no parceiro nao entra: seria importar para dentro do
+    // cardapio uma escolha que o cliente nem enxerga hoje.
+    if (partnerGroup.status === 'UNAVAILABLE') continue;
+
+    const key = modifierKey(name);
+    const localGroup =
+      params.localGroupById.get(partnerGroup.id) ??
+      params.localGroupByKey.get(key);
+
+    // `min`/`max` chegam como `Number` cru do adapter: fora do formato viram
+    // NaN, e NaN gravado viraria um grupo impossivel de completar no pedido.
+    const min = Number.isFinite(partnerGroup.min)
+      ? Math.max(0, Math.trunc(partnerGroup.min))
+      : 0;
+    const rawMax = Number.isFinite(partnerGroup.max)
+      ? Math.trunc(partnerGroup.max)
+      : 1;
+    const max = Math.max(min, rawMax, 1);
+
+    const options: ImportOptionPlan[] = [];
+    for (const partnerOption of partnerGroup.options ?? []) {
+      const optionName = partnerOption.name.trim();
+      if (!optionName) continue;
+      if (partnerOption.status === 'UNAVAILABLE') continue;
+      const optionKey = modifierKey(optionName);
+      const localOption = localGroup?.options.find(
+        (candidate) =>
+          candidate.id === partnerOption.id ||
+          modifierKey(candidate.name) === optionKey,
+      );
+      const priceCents =
+        Number.isSafeInteger(partnerOption.priceCents) &&
+        partnerOption.priceCents >= 0
+          ? partnerOption.priceCents
+          : 0;
+      if (!localOption) params.plannedNewOptionKeys.add(`${key}::${optionKey}`);
+      options.push({
+        action: localOption ? 'REUSE' : 'CREATE',
+        partnerOptionId: partnerOption.id,
+        name: optionName,
+        priceCents,
+        localModifierId: localOption?.id ?? null,
+      });
+    }
+
+    if (!localGroup) params.plannedNewGroupKeys.add(key);
+    plans.push({
+      action: localGroup ? 'REUSE' : 'CREATE',
+      partnerGroupId: partnerGroup.id,
+      name,
+      min,
+      max,
+      // O parceiro nao tem campo de obrigatoriedade: `min >= 1` E a
+      // obrigatoriedade dele. Gravar `isRequired: false` com `minSelected: 1`
+      // criaria um grupo que a tela chama de opcional e o pedido exige.
+      isRequired: min >= 1,
+      localGroupId: localGroup?.id ?? null,
+      linkToProduct: localGroup ? !linkedGroupIds.has(localGroup.id) : true,
+      options,
+    });
+  }
+  return plans;
+}
