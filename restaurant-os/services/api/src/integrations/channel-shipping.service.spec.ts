@@ -6,9 +6,11 @@ import {
   normalizeQuote,
   normalizeSafeDelivery,
   normalizeTrackingUrl,
-  partnerDefinitelyRefused,
 } from './channel-shipping.service';
-import { IntegrationAdapterError } from './contracts/integration-adapter';
+import {
+  IntegrationAdapterError,
+  partnerDefinitelyRefused,
+} from './contracts/integration-adapter';
 
 type AnyRecord = Record<string, any>;
 

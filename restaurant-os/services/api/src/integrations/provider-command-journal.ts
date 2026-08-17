@@ -90,6 +90,12 @@ export const PROVIDER_COMMAND_REPLAY_SAFETY: Readonly<
   // isso como a razao de este comando poder ser enfileirado.
   ANSWER_REVIEW: 'REPLAY_SAFE',
 
+  // Criar secao no catalogo. O proprio codigo da publicacao ja a documentava
+  // como "o unico POST do fluxo que nao e idempotente (o parceiro nao deduplica
+  // secao por nome)". Reenviar depois de um silencio poe "Bebidas" duas vezes
+  // na vitrine do cliente, e a segunda so sai na mao, pelo Portal.
+  CREATE_CATALOG_CATEGORY: 'REQUIRES_CONFIRMATION',
+
   // Transicoes do ciclo do pedido. Sao as tres duplicatas que o dono nomeou:
   // confirmar duas vezes, despachar duas vezes, cancelar duas vezes.
   ACCEPT_ORDER: 'REQUIRES_CONFIRMATION',
@@ -291,6 +297,109 @@ export function deriveCommandIdempotencyKey(input: {
     String(input.attemptEpoch ?? 0),
   ].join(' ');
   return createHash('sha256').update(material).digest('hex').slice(0, 48);
+}
+
+/**
+ * O comando do RECIBO da secao de catalogo.
+ *
+ * Literal com cast pelo mesmo motivo que o adapter ja usa em
+ * `supportedCommands`: o enum do schema cresce por migration ANTES de o client
+ * ser regenerado, e amarrar este arquivo ao membro gerado faria o build quebrar
+ * na janela entre a migration e o `prisma generate`.
+ */
+export const CREATE_CATALOG_CATEGORY_COMMAND =
+  'CREATE_CATALOG_CATEGORY' as ProviderCommandType;
+
+/**
+ * Chave do recibo de UMA secao: (conexao, catalogo, nome normalizado).
+ *
+ * Deriva da MESMA funcao dos comandos de pedido, so que o alvo aqui nao e um
+ * pedido: e um par (catalogo, secao). Por isso `merchantRef` carrega o
+ * `catalogId` e `externalId` o nome ja normalizado — o mesmo trio
+ * (merchantRef, externalId, type) que o indice `ProviderCommandJournal_target_idx`
+ * ja indexa, sem inventar coluna nem tabela.
+ *
+ * O nome entra NORMALIZADO de proposito: "Bebidas" e "BEBIDAS" viram UMA secao
+ * no parceiro (a publicacao ja as colapsa por `categoryKey`), e duas chaves
+ * diferentes para a mesma secao devolveriam o recibo vazio justamente no replay
+ * que ele existe para cobrir.
+ */
+export function deriveCatalogCategoryReceiptKey(input: {
+  connectionId: string;
+  catalogId: string;
+  categoryKey: string;
+}): string {
+  return deriveCommandIdempotencyKey({
+    connectionId: input.connectionId,
+    merchantRef: input.catalogId,
+    externalId: input.categoryKey,
+    type: CREATE_CATALOG_CATEGORY_COMMAND,
+  });
+}
+
+/**
+ * O que fazer com uma secao que ja tem recibo.
+ *
+ * `CREATE` exige PROVA de que nada foi criado do outro lado. Qualquer duvida e
+ * `UNCONFIRMED`, pela mesma razao que fez o diario parar de reenviar comando
+ * indeterminado: um segundo POST nao se desfaz com deploy.
+ */
+export type CatalogCategoryReceiptDecision =
+  /** Sem recibo, ou recibo que prova que a secao nao foi criada. */
+  | 'CREATE'
+  /** A secao existe no parceiro e o id dela esta gravado aqui. */
+  | 'REUSE'
+  /** Efeito desconhecido: nao cria de novo e pede conferencia. */
+  | 'UNCONFIRMED';
+
+/**
+ * `now` e `trustWindowMs` entram por parametro, como em `nextCommandState`: a
+ * decisao e testavel sem relogio real e a janela e do chamador, nao uma
+ * constante escondida aqui.
+ *
+ * A JANELA E O PONTO SUTIL. O recibo so precisa vencer o catalogo do parceiro
+ * enquanto a listagem dele pode nao ter propagado a escrita — depois disso, o
+ * catalogo volta a ser a unica verdade. Recibo vencido devolve `CREATE` de
+ * proposito: sem isso, o operador que apagou a secao no Portal ficaria preso
+ * para sempre reusando um id morto, sem caminho nenhum para recria-la.
+ */
+export function catalogCategoryReceiptDecision(
+  receipt: {
+    status: ProviderCommandStatus;
+    providerRef: string | null;
+    /** Quando o desfecho foi carimbado. */
+    updatedAt: Date;
+  } | null,
+  now: Date,
+  trustWindowMs: number,
+): CatalogCategoryReceiptDecision {
+  if (!receipt) return 'CREATE';
+  if (now.getTime() - receipt.updatedAt.getTime() > trustWindowMs) {
+    return 'CREATE';
+  }
+  switch (receipt.status) {
+    case ProviderCommandStatus.SUCCEEDED:
+      // Sucesso sem `providerRef` e recibo mutilado: nao da para reusar um id
+      // que nao foi gravado, e criar de novo duplicaria a secao que o proprio
+      // sucesso afirma existir. Fica com o operador.
+      return receipt.providerRef ? 'REUSE' : 'UNCONFIRMED';
+    case ProviderCommandStatus.REJECTED:
+    case ProviderCommandStatus.PENDING:
+      // As duas unicas provas de que nada foi criado. REJECTED e a recusa
+      // explicita do parceiro; PENDING so e gravado a partir de `TRANSIENT`, e
+      // quem escreve este recibo so classifica TRANSIENT quando a requisicao
+      // comprovadamente nao saiu do processo (`requestNeverDispatched`).
+      //
+      // O reaper do escoamento NAO alcanca esta linha (ele so devolve a PENDING
+      // comando de tipo que aquele adapter envia), entao PENDING aqui nunca e
+      // um IN_FLIGHT rebaixado por tempo.
+      return 'CREATE';
+    default:
+      // IN_FLIGHT (o processo morreu entre a gravacao e a resposta), FAILED
+      // (timeout, socket cortado) e ABANDONED (mao humana que nao passou por
+      // este caminho): em todos, a secao PODE existir la.
+      return 'UNCONFIRMED';
+  }
 }
 
 export class ProviderCommandUnsupportedError extends Error {

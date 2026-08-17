@@ -181,6 +181,29 @@ export function requestNeverDispatched(error: unknown): boolean {
 }
 
 /**
+ * O parceiro RECUSOU de forma comprovada?
+ *
+ * A pergunta e feita ao contrario de proposito: so um `IntegrationAdapterError`
+ * com `retryable === false` (4xx do parceiro, validacao local do adapter)
+ * prova que nada foi mobilizado. Qualquer outra coisa — 5xx, rate limit,
+ * `fetch` estourando, erro sem tipo — significa EFEITO DESCONHECIDO, e o
+ * default precisa ser o lado seguro: assumir que pode haver motoboy a caminho.
+ * Invertido (perguntar "e retryable?"), um erro de rede cru cairia em
+ * "recusado" e liberaria um segundo pedido.
+ *
+ * Mora aqui, e nao mais em `channel-shipping.service.ts`, porque a pergunta e a
+ * mesma para toda escrita SINCRONA que nao pode sair duas vezes: chamar
+ * entregador, aceitar Sob Demanda e — desde 16/08/2026 — criar secao no
+ * catalogo. Duas copias divergentes desta funcao seriam duas respostas
+ * diferentes para "pode tentar de novo?" no mesmo repositorio.
+ */
+export function partnerDefinitelyRefused(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  if (!('retryable' in error) || !('code' in error)) return false;
+  return (error as { retryable?: unknown }).retryable === false;
+}
+
+/**
  * Mapa unico "excecao -> desfecho de comando" para catch genericos.
  *
  * So ha UMA afirmacao segura sobre uma excecao qualquer: se ela veio marcada

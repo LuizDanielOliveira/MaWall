@@ -1841,6 +1841,12 @@ describe('drainProviderCommands: lease do claim IN_FLIGHT', () => {
         tenantId: 'tenant-1',
         connectionId: 'conn-1',
         status: 'IN_FLIGHT',
+        // FILTRADO PELOS TIPOS QUE ESTE ADAPTER ENVIA, igual a eleicao logo
+        // depois. O reaper so recupera claims DELE, e ha `IN_FLIGHT` no diario
+        // que nunca foi claim nenhum: o recibo que a publicacao de catalogo
+        // grava antes do POST de secao. Rebaixa-lo a PENDING apagaria a duvida
+        // que ele guarda, e a publicacao seguinte leria "nada foi criado la".
+        type: { in: ['ACCEPT_ORDER'] },
         updatedAt: {
           lt: new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
         },

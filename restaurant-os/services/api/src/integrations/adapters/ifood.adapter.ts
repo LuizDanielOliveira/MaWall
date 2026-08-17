@@ -1358,6 +1358,13 @@ export class IfoodAdapter implements IntegrationAdapter {
       throw new IntegrationAdapterError(
         'IFOOD_CATEGORY_ID_ABSENT',
         'O parceiro criou a categoria sem devolver o identificador.',
+        // `retryable: true` NAO significa "pode tentar de novo": significa que
+        // o parceiro NAO provou recusa — ele respondeu 2xx, ou seja, a secao
+        // provavelmente EXISTE do outro lado. O default `false` caia em
+        // `partnerDefinitelyRefused` e autorizaria a publicacao seguinte a
+        // criar a mesma secao outra vez. Mesmo raciocinio (e mesmo modo de
+        // falha) do `EXTERNAL_ORDER_WITHOUT_ID` do Sob Demanda.
+        true,
       );
     }
     return { id };

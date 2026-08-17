@@ -47,8 +47,10 @@ import {
 // A MESMA regra do Sob Demanda, importada em vez de reescrita: duas copias da
 // pergunta "o parceiro recusou de verdade?" divergiriam no primeiro ajuste, e
 // e ela que separa recusa provada de resposta nao confirmada.
-import { partnerDefinitelyRefused } from './channel-shipping.service';
-import type { AdapterContext } from './contracts/integration-adapter';
+import {
+  partnerDefinitelyRefused,
+  type AdapterContext,
+} from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import {
   loadKillSwitchInput,

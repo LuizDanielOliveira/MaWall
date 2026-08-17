@@ -9,6 +9,7 @@ import {
   IntegrationConnectionStatus,
   IntegrationEntityType,
   Prisma,
+  ProviderCommandStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import {
@@ -34,12 +35,20 @@ import {
 import { productNameKey } from './channel-order-materializer';
 import {
   IntegrationAdapterError,
+  partnerDefinitelyRefused,
+  requestNeverDispatched,
   type AdapterContext,
   type IntegrationAdapter,
 } from './contracts/integration-adapter';
 import { canonicalChecksum } from './fiscal-projection';
 import { IntegrationConnectionsService } from './integration-connections.service';
-import type { CommandOutcome } from './provider-command-journal';
+import {
+  catalogCategoryReceiptDecision,
+  CREATE_CATALOG_CATEGORY_COMMAND,
+  deriveCatalogCategoryReceiptKey,
+  nextCommandState,
+  type CommandOutcome,
+} from './provider-command-journal';
 
 /**
  * Publicacao do nosso cardapio no catalogo do parceiro.
@@ -93,6 +102,45 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
  * a segundos, nao minutos.
  */
 const IMAGE_DOWNLOAD_TIMEOUT_MS = 10_000;
+
+/**
+ * Por quanto tempo o RECIBO de uma secao vence o instantaneo do parceiro.
+ *
+ * O recibo existe porque a listagem do parceiro nao e prova: entre o POST que
+ * criou "Bebidas" e a leitura que a enxerga ha uma janela de propagacao, e e
+ * dentro dela que um replay recria a secao. Passada essa janela, quem manda
+ * volta a ser o catalogo do parceiro — que e a doutrina do resto deste arquivo.
+ *
+ * Sem o vencimento o recibo vira armadilha: o operador que APAGA a secao no
+ * Portal encontraria, para sempre, uma publicacao reusando um id morto e itens
+ * recusados um a um, sem nenhum caminho para recriar a secao. Seis horas e uma
+ * margem enorme sobre a propagacao real (minutos) e ainda devolve o controle no
+ * mesmo dia.
+ */
+const CATEGORY_RECEIPT_TRUST_MS = 6 * 60 * 60_000;
+
+/**
+ * Teto de tentativas do recibo — alto de proposito.
+ *
+ * O recibo NAO e uma fila: nada o escoa automaticamente, entao "tentativas
+ * esgotadas" nao significa nada aqui. O teto existe so para que um `TRANSIENT`
+ * (requisicao que comprovadamente nao saiu do processo) continue devolvendo
+ * `PENDING` — o unico estado, junto de `REJECTED`, que autoriza a publicacao
+ * seguinte a criar a secao. Com o teto padrao de 5, a sexta recusa do rate
+ * limiter viraria `FAILED`, que o recibo le como efeito DESCONHECIDO, e travaria
+ * a secao pedindo conferencia de um POST que nunca chegou a sair.
+ */
+const CATEGORY_RECEIPT_MAX_ATTEMPTS = 1_000;
+
+/**
+ * O que a tela diz quando a secao ficou sem resposta confirmada.
+ *
+ * Nao e "falhou": falhou convida a repetir, e repetir e exatamente o que poe a
+ * segunda "Bebidas" na vitrine. Mesma escolha do Sob Demanda
+ * (`RESPOSTA_NAO_CONFIRMADA`) e da pausa de loja.
+ */
+const CATEGORY_UNCONFIRMED_MESSAGE =
+  'Nao deu para confirmar a criacao desta secao no parceiro. Confira no Portal antes de repetir a publicacao.';
 
 /**
  * Capability de publicacao de catalogo.
@@ -185,7 +233,15 @@ export type CatalogPublicationPreview = {
 export type PublishedCategoryResult = {
   name: string;
   localCategoryIds: string[];
-  outcome: 'CREATED' | 'REUSED' | 'FAILED';
+  /**
+   * `UNCONFIRMED` nao colapsa com `FAILED`, pelo mesmo motivo que separa
+   * `UNKNOWN` de `REJECTED` nos itens: falhou significa que a secao NAO existe
+   * la e o operador pode repetir; nao confirmado significa que ela pode existir,
+   * e repetir e o que cria a segunda. `REUSED` cobre os dois casos em que nada
+   * e criado agora — a secao ja estava no catalogo do parceiro, ou o recibo
+   * desta conexao prova que nos ja a criamos.
+   */
+  outcome: 'CREATED' | 'REUSED' | 'FAILED' | 'UNCONFIRMED';
   partnerCategoryId: string | null;
   error: string | null;
 };
@@ -241,6 +297,8 @@ export type CatalogPublicationResult = {
     skipped: number;
     categoriesCreated: number;
     categoriesFailed: number;
+    /** Secoes que podem existir no parceiro sem nos sabermos. Exigem revisao. */
+    categoriesUnconfirmed: number;
     mappingsWritten: number;
   };
   /**
@@ -432,6 +490,11 @@ export class CatalogPublicationService {
       params.context,
       derived,
       { deadlineAt: params.deadlineAt, leaseContext: params.leaseContext },
+      {
+        ...scope,
+        connectionId: params.connection.id,
+        actorId: params.user.sub,
+      },
     );
     const { items, uploadedImages } = await this.publishItems({
       adapter: params.adapter,
@@ -462,6 +525,9 @@ export class CatalogPublicationService {
       categoriesCreated: categories.filter((c) => c.outcome === 'CREATED')
         .length,
       categoriesFailed: categories.filter((c) => c.outcome === 'FAILED').length,
+      categoriesUnconfirmed: categories.filter(
+        (c) => c.outcome === 'UNCONFIRMED',
+      ).length,
       mappingsWritten: items.filter((item) => item.mappingWritten).length,
     };
     const finishedAt = new Date();
@@ -495,6 +561,10 @@ export class CatalogPublicationService {
         summary.unknown > 0 ||
         summary.retryable > 0 ||
         summary.skipped > 0 ||
+        // Secao que talvez exista no parceiro e o caso que MAIS precisa de
+        // conferencia: e o unico em que repetir a publicacao sem olhar duplica
+        // uma secao inteira na vitrine.
+        summary.categoriesUnconfirmed > 0 ||
         // Vinculo que nao gravou significa pedido voltando SEM mapeamento — o
         // problema que a publicacao existe para resolver.
         items.some((item) => item.mappingError !== null),
@@ -561,6 +631,16 @@ export class CatalogPublicationService {
    * Categoria que falha NAO derruba a publicacao: as outras secoes continuam
    * validas. O que a falha derruba sao os itens daquela secao, e isso e tratado
    * na ausencia da chave no mapa.
+   *
+   * CADA CRIACAO PASSA POR UM RECIBO DURAVEL, gravado ANTES do POST e carimbado
+   * depois dele — o mesmo desenho que o diario de comandos usa no caminho
+   * enfileirado e que o Sob Demanda usa ao gravar o `externalOrderId` antes de
+   * pedir entregador. A razao e a mesma nos tres: aqui a lease e o prazo
+   * protegem contra CONCORRENCIA, e nenhum dos dois protege contra RESPOSTA
+   * PERDIDA. Sem recibo, um POST aceito cuja resposta se perdeu sumia sem
+   * rastro, o replanejamento da publicacao seguinte nao encontrava a secao no
+   * instantaneo que acabara de ler e criava "Bebidas" pela segunda vez — duas
+   * secoes iguais na vitrine do cliente, que so saem na mao pelo Portal.
    */
   private async publishCategories(
     adapter: CatalogPublishingAdapter,
@@ -569,6 +649,12 @@ export class CatalogPublicationService {
     guard: {
       deadlineAt: number;
       leaseContext: BackgroundJobLeaseExecutionContext;
+    },
+    receipts: {
+      tenantId: string;
+      branchId: string;
+      connectionId: string;
+      actorId: string;
     },
   ) {
     const categoryIdByLocal = new Map<string, string>();
@@ -591,6 +677,73 @@ export class CatalogPublicationService {
     }
 
     for (const creation of derived.categoriesToCreate) {
+      const base = {
+        name: creation.name,
+        localCategoryIds: [...creation.localCategoryIds],
+      };
+      const sectionKey = categoryKey(creation.name);
+      const receiptKey = deriveCatalogCategoryReceiptKey({
+        connectionId: receipts.connectionId,
+        catalogId: derived.partner.catalogId,
+        categoryKey: sectionKey,
+      });
+
+      // O RECIBO E CONSULTADO ANTES DOS GUARDAS de lease e prazo de proposito:
+      // ler nao escreve nada e reusar uma secao ja criada nao toca no parceiro,
+      // entao um replay em que todas as secoes ja existem custa zero chamadas e
+      // segue direto para os itens (que tem os guardas deles). Recusar aqui por
+      // prazo estourado inventaria uma falha para um POST que nao vai acontecer.
+      let receipt: CategoryReceipt | null;
+      try {
+        receipt = await this.readCategoryReceipt(receipts, receiptKey);
+      } catch (error) {
+        // Sem conseguir LER o recibo nao se dispara o POST: seria voar as cegas
+        // exatamente no unico ponto do fluxo em que o parceiro nao deduplica.
+        // Nada foi criado, entao a falha e comum — e retentavel.
+        categories.push({
+          ...base,
+          outcome: 'FAILED',
+          partnerCategoryId: null,
+          error: `Nao deu para ler o recibo da secao: ${describeError(error)}`,
+        });
+        continue;
+      }
+
+      const decision = catalogCategoryReceiptDecision(
+        receipt,
+        new Date(),
+        CATEGORY_RECEIPT_TRUST_MS,
+      );
+      const reusableId = decision === 'REUSE' ? receipt?.providerRef : null;
+      if (reusableId) {
+        // Esta secao JA foi criada por nos e o parceiro devolveu o id. O
+        // instantaneo lido nesta execucao ainda nao a mostra (propagacao), e e
+        // exatamente essa defasagem que fazia o replay criar a segunda.
+        for (const localCategoryId of creation.localCategoryIds) {
+          categoryIdByLocal.set(localCategoryId, reusableId);
+        }
+        categories.push({
+          ...base,
+          outcome: 'REUSED',
+          partnerCategoryId: reusableId,
+          error: null,
+        });
+        continue;
+      }
+      // `REUSE` sem id nao existe hoje (a decisao so o devolve com
+      // `providerRef` gravado), e cai aqui de proposito: se algum dia ela
+      // mudar, o desvio precisa ser para "pede conferencia", nunca para "cria
+      // de novo", que e o unico erro caro deste bloco.
+      if (decision === 'UNCONFIRMED' || decision === 'REUSE') {
+        categories.push({
+          ...base,
+          outcome: 'UNCONFIRMED',
+          partnerCategoryId: null,
+          error: CATEGORY_UNCONFIRMED_MESSAGE,
+        });
+        continue;
+      }
+
       // Os MESMOS guardas do loop de itens, e aqui eles importam AINDA mais:
       // `createPartnerCategory` e o unico POST do fluxo que nao e idempotente
       // (o parceiro nao deduplica secao por nome). Continuar criando secao
@@ -600,8 +753,7 @@ export class CatalogPublicationService {
       // resposta que nao chega e o caso em que o operador nao sabe o que subiu.
       if (guard.leaseContext.signal.aborted) {
         categories.push({
-          name: creation.name,
-          localCategoryIds: [...creation.localCategoryIds],
+          ...base,
           outcome: 'FAILED',
           partnerCategoryId: null,
           error:
@@ -611,8 +763,7 @@ export class CatalogPublicationService {
       }
       if (Date.now() > guard.deadlineAt) {
         categories.push({
-          name: creation.name,
-          localCategoryIds: [...creation.localCategoryIds],
+          ...base,
           outcome: 'FAILED',
           partnerCategoryId: null,
           error:
@@ -620,34 +771,213 @@ export class CatalogPublicationService {
         });
         continue;
       }
+
+      // A INTENCAO VAI AO BANCO ANTES DO FIO. Se o processo morrer entre esta
+      // linha e a resposta, o que sobra e um `IN_FLIGHT` — que a publicacao
+      // seguinte le como "pode existir la" e manda conferir, em vez de criar de
+      // novo. Falhar aqui impede o POST pelo mesmo motivo da leitura.
+      try {
+        await this.claimCategoryReceipt(receipts, receiptKey, {
+          catalogId: derived.partner.catalogId,
+          sectionKey,
+          creation,
+        });
+      } catch (error) {
+        categories.push({
+          ...base,
+          outcome: 'FAILED',
+          partnerCategoryId: null,
+          error: `Nao deu para gravar o recibo da secao: ${describeError(error)}`,
+        });
+        continue;
+      }
+
+      const attempts = receipt?.attempts ?? 0;
       try {
         const created = await adapter.createPartnerCategory(context, {
           catalogId: derived.partner.catalogId,
           name: creation.name,
           sequence: creation.sequence,
         });
+        if (!created?.id) {
+          // 2xx sem identificador: a secao provavelmente EXISTE la e nos
+          // ficamos sem a chave dela. O adapter do iFood ja lanca neste caso;
+          // este guarda vale para qualquer outro que devolva id vazio em vez de
+          // lancar — a capability promete `{ id: string }` e nada obriga que ele
+          // seja preenchido. Lancado aqui de proposito: o catch abaixo ja
+          // carimba o recibo e devolve o desfecho nao confirmado.
+          throw new IntegrationAdapterError(
+            'CATALOG_CATEGORY_ID_ABSENT',
+            'O parceiro criou a secao sem devolver o identificador.',
+            // NAO prova recusa — ver `EXTERNAL_ORDER_WITHOUT_ID`.
+            true,
+          );
+        }
+        await this.stampCategoryReceipt(receipts, receiptKey, attempts, {
+          kind: 'SUCCESS',
+          providerRef: created.id,
+        });
         for (const localCategoryId of creation.localCategoryIds) {
           categoryIdByLocal.set(localCategoryId, created.id);
         }
         categories.push({
-          name: creation.name,
-          localCategoryIds: [...creation.localCategoryIds],
+          ...base,
           outcome: 'CREATED',
           partnerCategoryId: created.id,
           error: null,
         });
       } catch (error) {
+        const outcome = categoryCreationOutcome(error);
+        await this.stampCategoryReceipt(
+          receipts,
+          receiptKey,
+          attempts,
+          outcome,
+        );
+        // `UNKNOWN` nao vira "falhou". O parceiro pode ter criado a secao, e
+        // "falhou" convida a repetir — que e o que poe a segunda na vitrine.
+        const unconfirmed = outcome.kind === 'UNKNOWN';
         categories.push({
-          name: creation.name,
-          localCategoryIds: [...creation.localCategoryIds],
-          outcome: 'FAILED',
+          ...base,
+          outcome: unconfirmed ? 'UNCONFIRMED' : 'FAILED',
           partnerCategoryId: null,
-          error: describeError(error),
+          error: unconfirmed
+            ? `${CATEGORY_UNCONFIRMED_MESSAGE} (${describeError(error)})`
+            : describeError(error),
         });
       }
     }
 
     return { categories, categoryIdByLocal };
+  }
+
+  /** Recibo de UMA secao, ou nulo quando ela nunca foi tentada nesta conexao. */
+  private readCategoryReceipt(
+    receipts: { tenantId: string; connectionId: string },
+    idempotencyKey: string,
+  ): Promise<CategoryReceipt | null> {
+    return this.prisma.providerCommandJournal.findUnique({
+      where: {
+        connectionId_idempotencyKey: {
+          connectionId: receipts.connectionId,
+          idempotencyKey,
+        },
+        // Literal, como no resto do modulo: custa nada e impede a leitura de
+        // alcancar o diario de outro cliente.
+        tenantId: receipts.tenantId,
+      },
+      select: {
+        status: true,
+        providerRef: true,
+        attempts: true,
+        updatedAt: true,
+      },
+    });
+  }
+
+  /**
+   * Reserva a secao no diario antes do POST.
+   *
+   * Nasce `IN_FLIGHT`, nunca `PENDING`: `PENDING` e o estado que o escoamento
+   * elege, e este comando e SINCRONO — um reenvio automatico dele e exatamente
+   * o efeito duplicado que o recibo existe para impedir. `upsert` porque a
+   * segunda tentativa da mesma secao reencontra a propria linha.
+   */
+  private claimCategoryReceipt(
+    receipts: {
+      tenantId: string;
+      branchId: string;
+      connectionId: string;
+      actorId: string;
+    },
+    idempotencyKey: string,
+    target: {
+      catalogId: string;
+      sectionKey: string;
+      creation: CategoryCreationPlan;
+    },
+  ) {
+    return this.prisma.providerCommandJournal.upsert({
+      where: {
+        connectionId_idempotencyKey: {
+          connectionId: receipts.connectionId,
+          idempotencyKey,
+        },
+      },
+      create: {
+        tenantId: receipts.tenantId,
+        branchId: receipts.branchId,
+        connectionId: receipts.connectionId,
+        merchantRef: target.catalogId,
+        externalId: target.sectionKey,
+        type: CREATE_CATALOG_CATEGORY_COMMAND,
+        status: ProviderCommandStatus.IN_FLIGHT,
+        idempotencyKey,
+        maxAttempts: CATEGORY_RECEIPT_MAX_ATTEMPTS,
+        // O nome CRU (e nao so o normalizado) fica no payload: e ele que foi
+        // para o fio, e quem conferir no Portal procura por ele.
+        payload: {
+          name: target.creation.name,
+          sequence: target.creation.sequence,
+          localCategoryIds: target.creation.localCategoryIds,
+        },
+        requestedBy: receipts.actorId,
+      },
+      update: {
+        status: ProviderCommandStatus.IN_FLIGHT,
+        lastError: null,
+        nextAttemptAt: null,
+        requestedBy: receipts.actorId,
+      },
+    });
+  }
+
+  /**
+   * Carimba o desfecho no recibo, com a MESMA maquina de estados do diario.
+   *
+   * NUNCA lanca: o POST ja aconteceu. Um banco engasgado aqui deixa a linha em
+   * `IN_FLIGHT`, que e o lado seguro — a publicacao seguinte pede conferencia
+   * em vez de criar a secao outra vez.
+   */
+  private async stampCategoryReceipt(
+    receipts: { tenantId: string; connectionId: string },
+    idempotencyKey: string,
+    attempts: number,
+    outcome: CommandOutcome,
+    now = new Date(),
+  ) {
+    const transition = nextCommandState(
+      {
+        status: ProviderCommandStatus.IN_FLIGHT,
+        attempts,
+        maxAttempts: CATEGORY_RECEIPT_MAX_ATTEMPTS,
+        type: CREATE_CATALOG_CATEGORY_COMMAND,
+      },
+      outcome,
+      now,
+    );
+    try {
+      await this.prisma.providerCommandJournal.update({
+        where: {
+          connectionId_idempotencyKey: {
+            connectionId: receipts.connectionId,
+            idempotencyKey,
+          },
+          tenantId: receipts.tenantId,
+        },
+        data: {
+          status: transition.status,
+          attempts: transition.attempts,
+          nextAttemptAt: transition.nextAttemptAt,
+          providerRef: transition.providerRef ?? undefined,
+          lastError: transition.lastError ?? null,
+          lastErrorAt: transition.lastError ? now : undefined,
+          respondedAt: transition.respondedAt ?? undefined,
+        },
+      });
+    } catch {
+      // Ver o cabecalho: ficar em IN_FLIGHT e o desfecho seguro.
+    }
   }
 
   /**
@@ -1415,6 +1745,40 @@ export class CatalogPublicationService {
     }
     return user.branchId;
   }
+}
+
+/** A linha do diario lida como recibo de UMA secao. */
+type CategoryReceipt = {
+  status: ProviderCommandStatus;
+  providerRef: string | null;
+  attempts: number;
+  updatedAt: Date;
+};
+
+/**
+ * Excecao de `createPartnerCategory` -> desfecho de comando.
+ *
+ * A pergunta nao e "deu erro?", e "o parceiro PROVOU que nao criou?". So duas
+ * coisas provam: a recusa explicita dele (4xx, `retryable === false`) e a
+ * requisicao que nunca saiu deste processo (embargo do rate limiter, disjuntor).
+ * Todo o resto — timeout, socket cortado, 5xx, 2xx sem id — e efeito
+ * DESCONHECIDO, e vira recibo que pede conferencia em vez de liberar um segundo
+ * POST.
+ *
+ * NAO reusa `commandOutcomeFromError`: aquele mapa serve aos catch genericos do
+ * `sendCommand`, onde a recusa explicita ja virou `PERMANENT` dentro do adapter
+ * e o que sobra e so "nunca saiu ou desconhecido". Aqui a excecao E o canal da
+ * recusa, entao a pergunta de `partnerDefinitelyRefused` precisa ser feita.
+ */
+function categoryCreationOutcome(error: unknown): CommandOutcome {
+  const message = describeError(error);
+  if (requestNeverDispatched(error)) {
+    return { kind: 'TRANSIENT', error: message };
+  }
+  if (partnerDefinitelyRefused(error)) {
+    return { kind: 'PERMANENT', error: message };
+  }
+  return { kind: 'UNKNOWN', error: message };
 }
 
 type DerivedPublication = {

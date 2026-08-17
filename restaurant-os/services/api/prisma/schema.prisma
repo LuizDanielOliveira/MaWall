@@ -4699,6 +4699,18 @@ enum ProviderCommandType {
   /// idempotente do lado do parceiro (uma resposta por avaliacao) e o diario
   /// da retry e auditoria de graca.
   ANSWER_REVIEW
+  /// Cria uma secao no catalogo do parceiro. NAO e enfileirado e NAO entra em
+  /// `supportedCommands` de adapter nenhum: a publicacao chama o adapter de
+  /// forma SINCRONA (o operador esta olhando o relatorio) e reenvio automatico
+  /// duplicaria a secao, porque o parceiro nao deduplica por nome.
+  ///
+  /// A linha existe como RECIBO, nao como fila: e escrita `IN_FLIGHT` antes do
+  /// POST e carimbada com o desfecho depois dele, para que um replay da
+  /// publicacao apos uma resposta perdida consulte o recibo em vez de criar a
+  /// mesma secao outra vez. O alvo aqui e (catalogo, secao), entao `merchantRef`
+  /// guarda o `catalogId` e `externalId` o nome normalizado da secao — o mesmo
+  /// trio (merchantRef, externalId, type) que o indice de alvo ja usa.
+  CREATE_CATALOG_CATEGORY
 }
 
 enum ProviderCommandStatus {

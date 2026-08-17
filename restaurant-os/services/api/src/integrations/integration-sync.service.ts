@@ -2337,11 +2337,21 @@ export async function drainProviderCommands(
   // envelheceu alem do lease. `updatedAt` e o relogio do claim (o updateMany
   // do claim o toca); condicionado a IN_FLIGHT, e idempotente e nunca alcanca
   // um comando cujo desfecho ja foi gravado.
+  //
+  // FILTRADO PELOS TIPOS QUE ESTE ADAPTER ENVIA, exatamente como a eleicao logo
+  // abaixo: o reaper existe para recuperar os claims DELE, e uma linha de tipo
+  // que ele nunca envia nunca foi reivindicada aqui. Sem esse filtro, o
+  // `IN_FLIGHT` que a publicacao de catalogo grava como RECIBO antes do POST
+  // (`CREATE_CATALOG_CATEGORY`, escrita sincrona, fora de `supportedCommands`)
+  // seria rebaixado a PENDING depois de 5 minutos — e PENDING e justamente o
+  // estado que a publicacao seguinte le como "nada foi criado la", criando a
+  // mesma secao de novo. O recibo perderia a duvida que ele existe para guardar.
   await prisma.providerCommandJournal.updateMany({
     where: {
       tenantId: connection.tenantId,
       connectionId: connection.id,
       status: ProviderCommandStatus.IN_FLIGHT,
+      type: { in: [...supported] },
       updatedAt: {
         lt: new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
       },

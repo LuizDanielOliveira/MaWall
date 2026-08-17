@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { BadRequestException, type HttpException } from '@nestjs/common';
-import { IntegrationConnectionStatus } from '@prisma/client';
+import {
+  IntegrationConnectionStatus,
+  ProviderCommandStatus,
+} from '@prisma/client';
 import { BackgroundJobLeaseLostError } from '../background-jobs/background-job-lease.service';
 import { CatalogPublicationService } from './catalog-publication.service';
 import { IntegrationAdapterError } from './contracts/integration-adapter';
@@ -115,6 +118,55 @@ function mappingRow(overrides: AnyRecord = {}) {
 
 const SUCCESS: CommandOutcome = { kind: 'SUCCESS', providerRef: 'item:200' };
 
+/**
+ * A linha do diario como RECIBO de secao.
+ *
+ * Tipada (e nao `AnyRecord`, como o resto desta aparelhagem) porque e sobre ela
+ * que os testes do recibo afirmam: `status` errado num objeto solto passaria
+ * despercebido justamente no campo que decide entre reusar e criar de novo.
+ */
+type ReceiptRow = {
+  tenantId: string;
+  connectionId: string;
+  idempotencyKey: string;
+  status: ProviderCommandStatus;
+  providerRef: string | null;
+  attempts: number;
+  updatedAt: Date;
+  [coluna: string]: unknown;
+};
+
+type ReceiptWhere = {
+  tenantId?: string;
+  connectionId_idempotencyKey: { connectionId: string; idempotencyKey: string };
+};
+
+/** Acha o recibo pela chave composta, com o tenant literal quando ele vem. */
+function findReceipt(journal: ReceiptRow[], where: ReceiptWhere) {
+  const key = where.connectionId_idempotencyKey;
+  return journal.find(
+    (row) =>
+      row.connectionId === key.connectionId &&
+      row.idempotencyKey === key.idempotencyKey &&
+      (where.tenantId === undefined || row.tenantId === where.tenantId),
+  );
+}
+
+/**
+ * `undefined` NAO apaga campo — a mesma semantica do Prisma.
+ *
+ * O servico manda `providerRef: undefined` quando o desfecho nao traz id novo,
+ * contando com isso para nao apagar o id que um sucesso anterior gravou. Um
+ * mock que sobrescrevesse com `undefined` deixaria o teste do replay passar por
+ * um motivo que a producao nao tem.
+ */
+function applyReceiptData(row: ReceiptRow, data: Record<string, unknown>) {
+  for (const [coluna, valor] of Object.entries(data)) {
+    if (valor !== undefined) row[coluna] = valor;
+  }
+  row.updatedAt = new Date();
+}
+
 function buildHarness(
   options: {
     products?: AnyRecord[];
@@ -144,7 +196,65 @@ function buildHarness(
   const audits: AnyRecord[] = [];
   const creates: AnyRecord[] = [];
   const updates: AnyRecord[] = [];
+  const journal: ReceiptRow[] = [];
   const abort = new AbortController();
+
+  /**
+   * O diario como RECIBO de secao. Guarda linhas de verdade (e nao so conta
+   * chamadas) porque o que os testes precisam provar e o efeito ATRAVES das
+   * execucoes: o que a segunda publicacao le do que a primeira deixou.
+   *
+   * Sem `async`: as tres devolvem promessa pronta. Um `async` sem `await` aqui
+   * so acrescentaria ruido ao orcamento de lint.
+   */
+  const journalMock = {
+    findUnique: jest.fn(({ where }: { where: ReceiptWhere }) => {
+      const row = findReceipt(journal, where);
+      return Promise.resolve(row ? { ...row } : null);
+    }),
+    upsert: jest.fn(
+      ({
+        where,
+        create,
+        update,
+      }: {
+        where: ReceiptWhere;
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+      }) => {
+        const row = findReceipt(journal, where);
+        if (row) {
+          applyReceiptData(row, update);
+          return Promise.resolve({ ...row });
+        }
+        const created = {
+          attempts: 0,
+          providerRef: null,
+          lastError: null,
+          respondedAt: null,
+          nextAttemptAt: null,
+          updatedAt: new Date(),
+          ...create,
+        } as ReceiptRow;
+        journal.push(created);
+        return Promise.resolve({ ...created });
+      },
+    ),
+    update: jest.fn(
+      ({
+        where,
+        data,
+      }: {
+        where: ReceiptWhere;
+        data: Record<string, unknown>;
+      }) => {
+        const row = findReceipt(journal, where);
+        if (!row) return Promise.reject(new Error('recibo inexistente'));
+        applyReceiptData(row, data);
+        return Promise.resolve({ ...row });
+      },
+    ),
+  };
 
   let fetches = 0;
   let publishes = 0;
@@ -251,6 +361,7 @@ function buildHarness(
         return args.data;
       }),
     },
+    providerCommandJournal: journalMock,
     $transaction: jest.fn(async (fn: (client: AnyRecord) => Promise<unknown>) =>
       fn(tx),
     ),
@@ -307,6 +418,19 @@ function buildHarness(
     creates,
     updates,
     mappings,
+    journal,
+    journalMock,
+    /**
+     * Atalhos TIPADOS para os dois mocks que os testes do recibo dirigem.
+     *
+     * `adapter` e `AnyRecord` (a aparelhagem e anterior a este bloco), e cada
+     * `h.adapter.x.mockY()` custa duas violacoes ao orcamento de lint da API —
+     * uma pelo acesso em `any`, outra pela chamada. O alias paga isso uma vez
+     * so. Fica `undefined` sob `withoutCapability`, que e o unico cenario em
+     * que estes metodos nao existem — e nenhum teste do recibo usa esse modo.
+     */
+    createCategory: adapter.createPartnerCategory as jest.Mock,
+    publishItem: adapter.publishPartnerItem as jest.Mock,
     abortLease: () => abort.abort(),
   };
 }
@@ -914,10 +1038,20 @@ describe('CatalogPublicationService', () => {
           }),
         ],
       });
+      // O TIPO do erro passou a importar, e nao e detalhe de teste: desde o
+      // recibo por secao, so `IntegrationAdapterError` com `retryable === false`
+      // prova que o parceiro recusou (e portanto que a secao NAO existe la).
+      // Um `Error` cru nao prova nada e vira `UNCONFIRMED` — que e o desfecho
+      // certo para ele, e o motivo de este fixture usar o que o adapter real
+      // lanca num 422.
       h.adapter.createPartnerCategory.mockImplementation(
         async (_context: unknown, input: AnyRecord) => {
           if (input.name === 'Bebidas') {
-            throw new Error('Criacao de categoria recusada com HTTP 422.');
+            throw new IntegrationAdapterError(
+              'IFOOD_CATEGORY_CREATE_FAILED',
+              'Criacao de categoria recusada com HTTP 422.',
+              false,
+            );
           }
           return { id: 'if-new-pizzas' };
         },
@@ -1285,6 +1419,253 @@ describe('CatalogPublicationService', () => {
           priceCents: 4500,
         },
       ]);
+    });
+  });
+
+  /**
+   * O recibo por secao — a ultima escrita direta que nao era idempotente.
+   *
+   * Lease e prazo (provados acima) protegem contra CONCORRENCIA. Nenhum dos
+   * dois protege contra RESPOSTA PERDIDA: o POST que o iFood aceitou e cuja
+   * resposta nao voltou sumia sem rastro, e a publicacao seguinte, sem ver a
+   * secao no instantaneo que acabou de ler, criava "Bebidas" pela segunda vez.
+   *
+   * Todos os testes daqui rodam DUAS publicacoes na MESMA aparelhagem de
+   * proposito: o que se prova nao e o retorno de uma chamada, e o que a segunda
+   * execucao le do que a primeira deixou gravado.
+   */
+  describe('publish — recibo da secao', () => {
+    /** Cardapio de uma secao nova, que e o caso que dispara o POST. */
+    const bebidas = [
+      product({
+        categoryId: 'cat-1',
+        category: { id: 'cat-1', name: 'Bebidas' },
+      }),
+    ];
+
+    async function publishOnce(h: ReturnType<typeof buildHarness>) {
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      return h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+    }
+
+    it('grava a intencao ANTES do POST e carimba o desfecho depois', async () => {
+      // A ordem e o remedio inteiro: recibo depois do fio nao cobre justamente
+      // a janela em que o processo morre com a secao ja criada la.
+      const h = buildHarness({ products: bebidas });
+      let duranteOPost: ReceiptRow | undefined;
+      h.createCategory.mockImplementation(() => {
+        duranteOPost = { ...h.journal[0] };
+        return Promise.resolve({ id: 'if-new-bebidas' });
+      });
+
+      const result = await publishOnce(h);
+
+      expect(duranteOPost).toMatchObject({
+        status: ProviderCommandStatus.IN_FLIGHT,
+        type: 'CREATE_CATALOG_CATEGORY',
+        merchantRef: 'catalog-1',
+        externalId: 'bebidas',
+        providerRef: null,
+      });
+      // Nunca PENDING: PENDING e o estado que o escoamento elege, e reenvio
+      // automatico deste comando e o efeito duplicado que o recibo impede.
+      expect(duranteOPost?.status).not.toBe(ProviderCommandStatus.PENDING);
+      expect(h.journal[0]).toMatchObject({
+        status: ProviderCommandStatus.SUCCEEDED,
+        providerRef: 'if-new-bebidas',
+        attempts: 1,
+      });
+      expect(result.categories[0]).toMatchObject({
+        outcome: 'CREATED',
+        partnerCategoryId: 'if-new-bebidas',
+      });
+    });
+
+    it('resposta perdida depois de o parceiro criar a secao: o replay NAO cria de novo', async () => {
+      // O CASO QUE ESTE RECIBO EXISTE PARA COBRIR. O POST foi aceito, a
+      // resposta nao voltou. Sem recibo, a publicacao seguinte replaneja, nao
+      // acha "Bebidas" no instantaneo e cria a segunda — duas secoes iguais na
+      // vitrine, que so saem na mao pelo Portal.
+      const h = buildHarness({ products: bebidas });
+      h.createCategory.mockRejectedValue(new Error('socket hang up'));
+
+      const first = await publishOnce(h);
+
+      expect(first.categories[0]).toMatchObject({
+        outcome: 'UNCONFIRMED',
+        partnerCategoryId: null,
+      });
+      expect(first.categories[0].error).toMatch(/Confira no Portal/i);
+      expect(h.journal[0]).toMatchObject({
+        status: ProviderCommandStatus.FAILED,
+        providerRef: null,
+      });
+
+      // O parceiro volta ao normal: se o replay chamasse, ele criaria a segunda
+      // secao com todo o sucesso do mundo. E exatamente isso que nao pode.
+      h.createCategory.mockResolvedValue({
+        id: 'if-new-bebidas-2',
+      });
+
+      const second = await publishOnce(h);
+
+      expect(h.createCategory).toHaveBeenCalledTimes(1);
+      expect(second.categories[0]).toMatchObject({
+        outcome: 'UNCONFIRMED',
+        partnerCategoryId: null,
+      });
+      expect(second.summary).toMatchObject({
+        categoriesUnconfirmed: 1,
+        categoriesCreated: 0,
+        categoriesFailed: 0,
+      });
+      expect(second.requiresReview).toBe(true);
+      // E nenhum item sobe pendurado em secao nenhuma.
+      expect(h.publishItem).not.toHaveBeenCalled();
+      expect(second.items[0]).toMatchObject({
+        outcome: 'SKIPPED',
+        skipReason: 'CATEGORY_FAILED',
+      });
+    });
+
+    it('2xx sem identificador trava o replay em vez de virar recusa', async () => {
+      // O pior desfecho do lote: o parceiro respondeu 200 e a secao existe la,
+      // mas o corpo veio sem `id`. Ate 16/08/2026 o adapter lancava isso com
+      // `retryable` no default `false`, ou seja, `partnerDefinitelyRefused`
+      // dizia "recusou" — e liberava a publicacao seguinte a criar a duplicata.
+      const h = buildHarness({ products: bebidas });
+      h.createCategory.mockRejectedValue(
+        new IntegrationAdapterError(
+          'IFOOD_CATEGORY_ID_ABSENT',
+          'O parceiro criou a categoria sem devolver o identificador.',
+          true,
+        ),
+      );
+
+      const first = await publishOnce(h);
+      expect(first.categories[0].outcome).toBe('UNCONFIRMED');
+      expect(h.journal[0].status).toBe(ProviderCommandStatus.FAILED);
+
+      h.createCategory.mockResolvedValue({
+        id: 'if-new-bebidas-2',
+      });
+      const second = await publishOnce(h);
+
+      expect(h.createCategory).toHaveBeenCalledTimes(1);
+      expect(second.categories[0].outcome).toBe('UNCONFIRMED');
+    });
+
+    it('id vazio devolvido pelo adapter nao vira secao "criada"', async () => {
+      // A capability promete `{ id: string }` e nada obriga o preenchimento. Um
+      // id vazio publicado como sucesso gravaria um recibo apontando para nada
+      // e penduraria os itens em secao nenhuma — visiveis para o cliente e
+      // invisiveis no cardapio.
+      const h = buildHarness({ products: bebidas });
+      h.createCategory.mockResolvedValue({ id: '' });
+
+      const result = await publishOnce(h);
+
+      expect(result.categories[0].outcome).toBe('UNCONFIRMED');
+      expect(h.journal[0]).toMatchObject({
+        status: ProviderCommandStatus.FAILED,
+        providerRef: null,
+      });
+      expect(h.publishItem).not.toHaveBeenCalled();
+    });
+
+    it('recusa PROVADA do parceiro continua retentavel', async () => {
+      // A outra metade do contrato. Um 4xx prova que nada foi criado: travar a
+      // secao aqui transformaria um erro de dado corrigivel numa parede, e o
+      // operador que arrumasse o nome nao conseguiria publicar nunca mais.
+      const h = buildHarness({ products: bebidas });
+      h.createCategory.mockRejectedValue(
+        new IntegrationAdapterError(
+          'IFOOD_CATEGORY_CREATE_FAILED',
+          'Criacao de categoria recusada com HTTP 422.',
+          false,
+        ),
+      );
+
+      const first = await publishOnce(h);
+
+      expect(first.categories[0]).toMatchObject({
+        outcome: 'FAILED',
+        error: 'Criacao de categoria recusada com HTTP 422.',
+      });
+      expect(first.summary.categoriesUnconfirmed).toBe(0);
+      expect(h.journal[0].status).toBe(ProviderCommandStatus.REJECTED);
+
+      h.createCategory.mockResolvedValue({
+        id: 'if-new-bebidas',
+      });
+      const second = await publishOnce(h);
+
+      expect(h.createCategory).toHaveBeenCalledTimes(2);
+      expect(second.categories[0]).toMatchObject({
+        outcome: 'CREATED',
+        partnerCategoryId: 'if-new-bebidas',
+      });
+      expect(h.journal[0]).toMatchObject({
+        status: ProviderCommandStatus.SUCCEEDED,
+        providerRef: 'if-new-bebidas',
+        attempts: 2,
+      });
+    });
+
+    it('secao que ja criamos e REUSADA enquanto o instantaneo do parceiro nao a mostra', async () => {
+      // A propagacao do catalogo do parceiro nao e instantanea. Com o id no
+      // recibo, a segunda publicacao nao precisa esperar por ela: reusa o id e
+      // os itens sobem na secao certa, sem POST nenhum.
+      const h = buildHarness({ products: bebidas });
+
+      await publishOnce(h);
+      const second = await publishOnce(h);
+
+      expect(h.createCategory).toHaveBeenCalledTimes(1);
+      expect(second.categories[0]).toMatchObject({
+        outcome: 'REUSED',
+        partnerCategoryId: 'if-new-bebidas',
+        error: null,
+      });
+      expect(second.summary.categoriesCreated).toBe(0);
+      expect(second.requiresReview).toBe(false);
+      const categoriaDoItem = h.publishItem.mock.calls[1][1].item.categoryId;
+      expect(categoriaDoItem).toBe('if-new-bebidas');
+    });
+
+    it('recibo vencido devolve o controle ao catalogo do parceiro', async () => {
+      // Sem vencimento o recibo vira armadilha: quem APAGA a secao no Portal
+      // encontraria, para sempre, um id morto sendo reusado e itens recusados
+      // um a um. Passada a janela de propagacao, quem manda e o parceiro.
+      const h = buildHarness({ products: bebidas });
+
+      await publishOnce(h);
+      h.journal[0].updatedAt = new Date(Date.now() - 7 * 60 * 60_000);
+      const second = await publishOnce(h);
+
+      expect(h.createCategory).toHaveBeenCalledTimes(2);
+      expect(second.categories[0].outcome).toBe('CREATED');
+    });
+
+    it('sem conseguir gravar o recibo, o POST nao sai', async () => {
+      // Disparar sem recibo seria voar as cegas no unico ponto do fluxo em que
+      // o parceiro nao deduplica. Nada foi criado, entao e falha comum.
+      const h = buildHarness({ products: bebidas });
+      h.journalMock.upsert.mockRejectedValue(new Error('banco indisponivel'));
+
+      const result = await publishOnce(h);
+
+      expect(h.createCategory).not.toHaveBeenCalled();
+      expect(result.categories[0]).toMatchObject({
+        outcome: 'FAILED',
+        partnerCategoryId: null,
+      });
+      expect(result.categories[0].error).toMatch(/recibo/i);
+      expect(result.summary.categoriesUnconfirmed).toBe(0);
     });
   });
 

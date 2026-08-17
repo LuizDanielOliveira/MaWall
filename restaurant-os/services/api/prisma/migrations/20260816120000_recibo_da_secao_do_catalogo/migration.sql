@@ -1,0 +1,20 @@
+-- RECIBO DA SECAO DE CATALOGO — o ultimo POST direto que nao era idempotente.
+--
+-- `createPartnerCategory` (publicacao de cardapio) e o unico POST sincrono do
+-- fluxo que o parceiro NAO deduplica: nao ha chave no fio e nao ha "uma secao
+-- por nome" do outro lado. Se a resposta se perde depois de o iFood ter criado
+-- "Bebidas", a publicacao seguinte replaneja, nao ve a secao no instantaneo que
+-- leu e cria "Bebidas" de novo — duas secoes identicas visiveis no cardapio do
+-- cliente, que so somem na mao, no Portal.
+--
+-- O valor novo transforma o diario de comandos em recibo POR SECAO: a intencao
+-- e gravada antes do fio e o desfecho e carimbado depois, entao o replay
+-- consulta a linha em vez de repetir o POST.
+--
+-- Ele NAO entra em `supportedCommands` de nenhum adapter e por isso o
+-- escoamento (`drainProviderCommands`) nunca o elege: o comando e sincrono e
+-- reenvio automatico e exatamente o efeito que este recibo existe para impedir.
+--
+-- Nenhuma linha existente muda: e um valor a mais no vocabulario, e processos
+-- N-1 que nao conhecem o valor continuam validos porque nunca o consultam.
+ALTER TYPE "ProviderCommandType" ADD VALUE IF NOT EXISTS 'CREATE_CATALOG_CATEGORY';

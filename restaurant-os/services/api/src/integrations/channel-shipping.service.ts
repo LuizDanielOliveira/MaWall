@@ -19,6 +19,7 @@ import { AdapterRegistryService } from './adapter-registry.service';
 import { isUniqueViolation } from './channel-reviews.service';
 import {
   IntegrationAdapterError,
+  partnerDefinitelyRefused,
   type AdapterContext,
 } from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
@@ -1823,23 +1824,6 @@ function isoOrNull(value: unknown): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   const parsed = new Date(value);
   return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : null;
-}
-
-/**
- * O parceiro RECUSOU de forma comprovada?
- *
- * A pergunta e feita ao contrario de proposito: so um `IntegrationAdapterError`
- * com `retryable === false` (4xx do parceiro, validacao local do adapter)
- * prova que nada foi mobilizado. Qualquer outra coisa — 5xx, rate limit,
- * `fetch` estourando, erro sem tipo — significa EFEITO DESCONHECIDO, e o
- * default precisa ser o lado seguro: assumir que pode haver motoboy a caminho.
- * Invertido (perguntar "e retryable?"), um erro de rede cru cairia em
- * "recusado" e liberaria um segundo pedido.
- */
-export function partnerDefinitelyRefused(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  if (!('retryable' in error) || !('code' in error)) return false;
-  return (error as { retryable?: unknown }).retryable === false;
 }
 
 function shippingErrorCode(error: unknown): string {

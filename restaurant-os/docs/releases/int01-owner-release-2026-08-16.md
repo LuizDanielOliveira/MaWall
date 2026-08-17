@@ -190,13 +190,12 @@ completude é lida em **runtime** (`unclassifiedProviderCommandTypes`).
     dupla. Agora o desfecho indeterminado (timeout, ou o 2xx sem id) responde
     `CHANNEL_MERCHANT_PAUSE_UNCONFIRMED` mandando **conferir antes de repetir**,
     enquanto a recusa provada do parceiro continua sendo tratada como recusa.
-  - `createPartnerCategory` (publicação de catálogo) **continua em aberto** — o
-    próprio código a documenta como *"o único POST do fluxo que não é
-    idempotente"*. Ela tem guarda de lease e de prazo, mas não recibo por
-    seção: um replay da publicação depois de uma resposta perdida pode criar a
-    seção duas vezes. **Não move dinheiro nem estado de pedido** (o dano é
-    seção duplicada visível no cardápio) e fica fora do alcance da parede
-    restaurada.
+  - `createPartnerCategory` (publicação de catálogo) foi escrita aqui como
+    **em aberto** e **foi FECHADA em 16/08/2026, depois desta liberação** — ver
+    *"O risco #2.1"* abaixo. Ela tinha guarda de lease e de prazo, mas não
+    recibo por seção: um replay da publicação depois de uma resposta perdida
+    podia criar a seção duas vezes. **Não move dinheiro nem estado de pedido**
+    (o dano é seção duplicada visível no cardápio).
 - Nada de banco mudou: **não há migração nesta correção.**
 
 ### Prova executada (correção do risco #2)
@@ -222,6 +221,97 @@ regra nova desativada, o mesmo teste acusa `DISPATCH_ORDER` chegando **duas
 vezes** ao parceiro. Os dois testes vizinhos no mesmo bloco fixam a troca
 inversa (503 continua sendo reenviado até entregar; comando que converge
 continua sendo reenviado).
+
+## O risco #2.1 — a última escrita direta sem recibo
+
+`createPartnerCategory` era a peça que a correção do risco #2 deixou de fora, e
+o próprio código já a acusava: *"o único POST do fluxo que não é idempotente (o
+parceiro não deduplica seção por nome)"*.
+
+**O que protegia, e o que não protegia.** A publicação tinha guarda de lease
+(exclusividade) e de prazo (orçamento de parede). Nenhuma das duas cobre o caso
+que importa: a **resposta perdida**. Com o POST aceito e a resposta nunca
+chegando, o efeito no iFood sumia sem rastro daqui — e a publicação seguinte,
+que replaneja lendo o catálogo do parceiro, não encontrava a seção no
+instantâneo que acabara de ler e criava "Bebidas" outra vez. Duas seções
+idênticas na vitrine, que só saem na mão, pelo Portal.
+
+**O conserto usa o recibo que já existia**, sem mecanismo novo: a linha do
+`ProviderCommandJournal`, escrita **antes do fio** (`IN_FLIGHT`, nunca
+`PENDING`) e carimbada depois dele por `nextCommandState` — a mesma máquina de
+estados do caminho enfileirado. A chave sai de `deriveCommandIdempotencyKey`
+sobre (conexão, catálogo, seção normalizada): o alvo aqui não é um pedido, então
+`merchantRef` guarda o `catalogId` e `externalId` o nome já normalizado — o
+mesmo trio `(merchantRef, externalId, type)` que o índice de alvo já indexa.
+
+**A decisão no replay** (`catalogCategoryReceiptDecision`):
+
+| Recibo | Decisão | Por quê |
+| --- | --- | --- |
+| ausente | cria | nada foi tentado |
+| `REJECTED` | cria | o parceiro respondeu recusando: nada existe lá |
+| `PENDING` | cria | `TRANSIENT`, e aqui `TRANSIENT` só nasce de requisição que comprovadamente não saiu do processo |
+| `SUCCEEDED` + id | **reusa o id** | a seção existe; o instantâneo do parceiro é que ainda não propagou |
+| `IN_FLIGHT`, `FAILED`, `ABANDONED`, ou `SUCCEEDED` sem id | **não cria** e pede conferência | a seção pode existir lá |
+
+O desfecho novo é `UNCONFIRMED`, e ele **não colapsa com `FAILED`** — mesma
+escolha do Sob Demanda (`RESPOSTA_NAO_CONFIRMADA`) e da pausa de loja
+(`CHANNEL_MERCHANT_PAUSE_UNCONFIRMED`): "falhou" convida a repetir, e repetir é
+o que põe a segunda seção na vitrine.
+
+**Três defeitos vizinhos apareceram junto e foram fechados:**
+
+1. **`IFOOD_CATEGORY_ID_ABSENT` era lido como recusa.** O 2xx sem `id` — o pior
+   caso do lote, porque a seção provavelmente EXISTE do outro lado — era lançado
+   com `retryable` no default `false`, e `partnerDefinitelyRefused` respondia
+   "recusou", liberando a duplicata. Agora vai com `retryable: true`, pelo mesmo
+   raciocínio (e com o mesmo comentário) do `EXTERNAL_ORDER_WITHOUT_ID`.
+2. **O reaper do escoamento apagava a dúvida do recibo.** Ele devolvia a
+   `PENDING` *qualquer* `IN_FLIGHT` com mais de 5 minutos, inclusive uma linha
+   que nunca foi claim dele — e `PENDING` é exatamente o estado que a publicação
+   seguinte lê como "nada foi criado lá". Passou a filtrar pelos tipos que
+   aquele adapter envia, igual à eleição logo abaixo.
+3. **`partnerDefinitelyRefused` morava em `channel-shipping.service.ts`.** Mudou
+   para junto do gêmeo `requestNeverDispatched`, em
+   `contracts/integration-adapter.ts`: a pergunta é a mesma para toda escrita
+   síncrona que não pode sair duas vezes.
+
+**O recibo vence em 6 horas, de propósito.** Ele só precisa vencer a listagem do
+parceiro enquanto ela pode não ter propagado (minutos). Sem vencimento vira
+armadilha: quem apaga a seção no Portal ficaria preso para sempre reusando um id
+morto, com os itens daquela seção recusados um a um e nenhum caminho para
+recriá-la. Passada a janela, quem manda volta a ser o catálogo do parceiro — que
+é a doutrina do resto do arquivo.
+
+### Prova executada (risco #2.1)
+
+| Suite | Antes | Depois |
+| --- | --- | --- |
+| API — unit completo (`test/jest-unit.json`) | 405 suites / **4337** testes, verde | 405 suites / **4353** testes, verde |
+| API — integração (Postgres real) | — | 72 suites / **544** testes, verde |
+| Web — `catalog-publication-contract.test.mjs` | — | **25** testes, verde |
+| `pnpm --filter api lint` (orçamento) | dívida 938 | dívida **932**, nenhum teto levantado |
+| `pnpm gate:local --com-banco` (18 etapas) | — | **verde** |
+
+Os 16 testes novos ficam em dois arquivos. Os do serviço rodam **duas publicações
+na mesma aparelhagem**, porque o que se prova não é o retorno de uma chamada e sim
+o que a segunda execução lê do que a primeira gravou: *"resposta perdida depois de
+o parceiro criar a seção: o replay NÃO cria de novo"* (o POST sai **uma** vez em
+duas publicações) e, do outro lado da moeda, *"recusa PROVADA do parceiro continua
+retentável"* (sai **duas** vezes, e a segunda cria). Os do diário fixam a decisão
+estado a estado, incluindo o vencimento da janela.
+
+Um teste que já existia mudou de fixture junto, e a mudança é o próprio conserto:
+ele simulava "recusa HTTP 422" com um `Error` cru. Um `Error` cru não prova recusa
+nenhuma — agora ele lança o `IntegrationAdapterError` que o adapter real lança.
+
+**Esta correção TEM migração**, ao contrário da do risco #2:
+`20260816120000_recibo_da_secao_do_catalogo` adiciona
+`CREATE_CATALOG_CATEGORY` ao enum `ProviderCommandType`. É aditiva
+(`ADD VALUE IF NOT EXISTS`), nenhuma linha existente muda, e processos N-1
+continuam válidos porque nunca consultam o valor. O comando **não entra em
+`supportedCommands` de adapter nenhum** — o escoamento nunca o elege, que é o
+ponto: reenvio automático é o efeito que o recibo existe para impedir.
 
 ## Estado medido de produção (16/08/2026)
 

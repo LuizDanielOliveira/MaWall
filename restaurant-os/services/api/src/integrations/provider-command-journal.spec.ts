@@ -2,6 +2,8 @@ import { ProviderCommandStatus, ProviderCommandType } from '@prisma/client';
 import {
   assertCommandSupported,
   backoffMs,
+  catalogCategoryReceiptDecision,
+  deriveCatalogCategoryReceiptKey,
   deriveCommandIdempotencyKey,
   isCommandDue,
   isReplaySafe,
@@ -396,5 +398,150 @@ describe('isCommandDue', () => {
     for (const status of terminal) {
       expect(isCommandDue({ status, nextAttemptAt: null }, now)).toBe(false);
     }
+  });
+});
+
+/**
+ * O recibo por secao de catalogo — a escrita SINCRONA que o diario passou a
+ * cobrir. A regra e a mesma do resto do arquivo, aplicada ao contrario: la se
+ * decide "posso reenviar?", aqui "posso criar de novo?".
+ */
+describe('recibo da secao de catalogo', () => {
+  const TRUST_MS = 6 * 60 * 60_000;
+  const FRESCO = new Date(now.getTime() - 60_000);
+
+  function receipt(
+    overrides: Partial<{
+      status: ProviderCommandStatus;
+      providerRef: string | null;
+      updatedAt: Date;
+    }> = {},
+  ) {
+    return {
+      status: ProviderCommandStatus.SUCCEEDED,
+      providerRef: 'if-cat-9',
+      updatedAt: FRESCO,
+      ...overrides,
+    };
+  }
+
+  it('deriva a chave de (conexao, catalogo, secao) e de mais nada', () => {
+    const base = {
+      connectionId: 'conn-1',
+      catalogId: 'catalog-1',
+      categoryKey: 'bebidas',
+    };
+    // Estavel: e por repetir a MESMA chave que o replay reencontra o recibo.
+    expect(deriveCatalogCategoryReceiptKey(base)).toBe(
+      deriveCatalogCategoryReceiptKey({ ...base }),
+    );
+    // E sensivel aos tres componentes, um a um: colidir duas secoes faria uma
+    // delas nunca ser criada; separar a mesma secao em duas chaves devolveria
+    // recibo vazio justamente no replay.
+    for (const diferente of [
+      { ...base, connectionId: 'conn-2' },
+      { ...base, catalogId: 'catalog-2' },
+      { ...base, categoryKey: 'sobremesas' },
+    ]) {
+      expect(deriveCatalogCategoryReceiptKey(diferente)).not.toBe(
+        deriveCatalogCategoryReceiptKey(base),
+      );
+    }
+  });
+
+  it('sem recibo, cria', () => {
+    expect(catalogCategoryReceiptDecision(null, now, TRUST_MS)).toBe('CREATE');
+  });
+
+  it('reusa o id que o parceiro ja devolveu, em vez de criar a segunda secao', () => {
+    expect(catalogCategoryReceiptDecision(receipt(), now, TRUST_MS)).toBe(
+      'REUSE',
+    );
+  });
+
+  it('so as duas provas de que nada foi criado liberam um novo POST', () => {
+    for (const status of [
+      // O parceiro respondeu recusando.
+      ProviderCommandStatus.REJECTED,
+      // TRANSIENT com tentativa sobrando, e TRANSIENT aqui so nasce de
+      // requisicao que comprovadamente nao saiu do processo.
+      ProviderCommandStatus.PENDING,
+    ]) {
+      expect([
+        status,
+        catalogCategoryReceiptDecision(
+          receipt({ status, providerRef: null }),
+          now,
+          TRUST_MS,
+        ),
+      ]).toEqual([status, 'CREATE']);
+    }
+  });
+
+  it('qualquer duvida sobre o efeito para o POST e pede conferencia', () => {
+    for (const status of [
+      // O processo morreu entre a gravacao e a resposta.
+      ProviderCommandStatus.IN_FLIGHT,
+      // Timeout, socket cortado, 2xx sem id.
+      ProviderCommandStatus.FAILED,
+      // Mao humana que nao passou por este caminho.
+      ProviderCommandStatus.ABANDONED,
+    ]) {
+      expect([
+        status,
+        catalogCategoryReceiptDecision(
+          receipt({ status, providerRef: null }),
+          now,
+          TRUST_MS,
+        ),
+      ]).toEqual([status, 'UNCONFIRMED']);
+    }
+  });
+
+  it('sucesso sem id nao vira reuso — nem vira segundo POST', () => {
+    // Nao da para reusar um id que nao foi gravado, e criar de novo duplicaria
+    // a secao que o proprio sucesso afirma existir. Fica com o operador.
+    expect(
+      catalogCategoryReceiptDecision(
+        receipt({ providerRef: null }),
+        now,
+        TRUST_MS,
+      ),
+    ).toBe('UNCONFIRMED');
+  });
+
+  it('recibo vencido devolve o controle ao catalogo do parceiro', () => {
+    // A janela existe porque o recibo so precisa vencer a listagem do parceiro
+    // enquanto ela pode nao ter propagado. Depois disso, insistir prenderia
+    // para sempre quem apagou a secao no Portal.
+    const vencido = new Date(now.getTime() - TRUST_MS - 1);
+    for (const status of [
+      ProviderCommandStatus.SUCCEEDED,
+      ProviderCommandStatus.FAILED,
+      ProviderCommandStatus.IN_FLIGHT,
+    ]) {
+      expect([
+        status,
+        catalogCategoryReceiptDecision(
+          receipt({ status, updatedAt: vencido }),
+          now,
+          TRUST_MS,
+        ),
+      ]).toEqual([status, 'CREATE']);
+    }
+    // E o limite e o limite: um milissegundo dentro da janela ainda vale.
+    expect(
+      catalogCategoryReceiptDecision(
+        receipt({ updatedAt: new Date(now.getTime() - TRUST_MS) }),
+        now,
+        TRUST_MS,
+      ),
+    ).toBe('REUSE');
+  });
+
+  it('criar secao nunca e reenviavel as cegas', () => {
+    // O proprio codigo da publicacao ja a documentava como o unico POST nao
+    // idempotente do fluxo; aqui isso vira contrato conferido no boot.
+    expect(isReplaySafe('CREATE_CATALOG_CATEGORY')).toBe(false);
   });
 });

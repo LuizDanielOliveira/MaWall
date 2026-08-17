@@ -1374,7 +1374,12 @@ export type CatalogPublicationOutcome =
 export type CatalogPublicationCategoryResult = {
   name: string;
   localCategoryIds: string[];
-  outcome: "CREATED" | "REUSED" | "FAILED";
+  /**
+   * `UNCONFIRMED` nao e falha: a secao PODE ter sido criada no parceiro e a
+   * resposta se perdeu. Tratar como falha convidaria a repetir a publicacao, e
+   * repetir e o que poe a segunda secao igual na vitrine.
+   */
+  outcome: "CREATED" | "REUSED" | "FAILED" | "UNCONFIRMED";
   partnerCategoryId: string | null;
   error: string | null;
 };
@@ -1424,6 +1429,7 @@ export type CatalogPublicationResult = {
     skipped: number;
     categoriesCreated: number;
     categoriesFailed: number;
+    categoriesUnconfirmed: number;
     mappingsWritten: number;
   };
   /** Verdadeiro quando a tela deve mandar reler o preview antes de concluir. */
@@ -1596,11 +1602,7 @@ export type CommercialEntitlement = {
 };
 
 export type CommercialSubscriptionStatus =
-  | "TRIAL"
-  | "ACTIVE"
-  | "PAST_DUE"
-  | "SUSPENDED"
-  | "CANCELLED";
+  "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED";
 
 /**
  * Espelho de `SubscriptionAccessState` do servidor
