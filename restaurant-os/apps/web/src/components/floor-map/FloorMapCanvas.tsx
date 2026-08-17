@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { formatCurrency } from "../../ui/formatters";
+import i18n from "../../i18n";
 import {
   AlertTriangle,
   Armchair,
@@ -5315,6 +5316,9 @@ function formatShortElapsed(value: string) {
     0,
     Math.floor((Date.now() - new Date(value).getTime()) / 60_000),
   );
+  // "0 min" nao e uma duracao: e o relogio antes de comecar a contar. Abaixo
+  // de um minuto a mesa diz "< 1 min", igual ao resto da operacao.
+  if (minutes < 1) return i18n.t("ui.time.underMinute");
   if (minutes < 60) return `${minutes} min`;
   return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}`;
 }

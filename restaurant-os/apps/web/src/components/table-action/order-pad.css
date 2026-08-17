@@ -9,9 +9,17 @@
 /* cresce com o que o cliente pede e nenhum layout pode adivinhar o tamanho.   */
 /* -------------------------------------------------------------------------- */
 
+/*
+  TRES COLUNAS, COM AS MEDIDAS DO DOCUMENTO:
+    categorias 176-192px · produtos o que sobra · comanda 376-408px
+  Em tela media o documento pede 136-152px e 336-360px.
+*/
 .pad {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(300px, 27vw, 380px);
+  grid-template-columns:
+    clamp(176px, 13vw, 192px)
+    minmax(0, 1fr)
+    clamp(376px, 28vw, 408px);
   flex: 1 1 auto;
   min-block-size: 0;
   overflow: hidden;
@@ -93,46 +101,6 @@
   white-space: nowrap;
 }
 
-/*
-  As categorias rolam na horizontal SE não couberem — e só elas. É a única
-  rolagem tolerável na tela: é um eixo secundário, curto, e a alternativa
-  (quebrar em várias linhas) roubaria altura da grade de produtos, que é
-  justamente o que precisa de espaço.
-*/
-.pad-cats {
-  display: flex;
-  gap: 6px;
-  flex: 1 1 auto;
-  min-inline-size: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.pad-cats::-webkit-scrollbar {
-  display: none;
-}
-
-.pad-cats button {
-  flex: 0 0 auto;
-  block-size: 44px;
-  min-block-size: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--to-line, var(--ros-border));
-  border-radius: 11px;
-  background: var(--ros-surface);
-  color: var(--ros-text-muted);
-  font-size: 0.86rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.pad-cats button.is-active {
-  border-color: var(--ros-brand);
-  background: var(--ros-brand);
-  color: var(--ros-on-brand, #fff);
-}
-
 .pad-pager {
   display: inline-flex;
   align-items: center;
@@ -171,6 +139,25 @@
 .pad-grid {
   display: grid;
   grid-template-columns: repeat(var(--pad-cols, 3), minmax(0, 1fr));
+  /*
+     `grid-template-rows`, não `grid-auto-rows`.
+
+     A LINHA ACIMA PROMETIA `--pad-cols` × `--pad-rows` E ENTREGAVA SÓ AS
+     COLUNAS. O `OrderPad` calcula as duas (`ALVO_LARGURA` 178, `ALVO_ALTURA`
+     104) e injeta as duas como variáveis, mas a folha só lia uma. Com linhas
+     automáticas o navegador cria apenas as linhas que TÊM conteúdo, e cada
+     uma vale `1fr` — então uma filial com dois produtos no cardápio ganhava
+     UMA linha esticada na altura inteira: dois cartões de ~640px, com o nome
+     colado em cima e o preço colado embaixo por causa do `space-between` do
+     `.pad-tile-main`. Sete vezes mais altos que o desenho.
+
+     Com linhas explícitas, as `--pad-rows` existem mesmo vazias, cada cartão
+     fica com a altura de alvo e os produtos ocupam o canto superior. Um
+     cardápio cheio preenche a grade; um cardápio de dois itens mostra dois
+     cartões do tamanho certo. */
+  grid-template-rows: repeat(var(--pad-rows, 3), minmax(0, 1fr));
+  /* Guarda: se a paginação alguma vez entregar mais itens do que as células
+     templadas, a linha extra nasce do mesmo tamanho em vez de esticar. */
   grid-auto-rows: minmax(0, 1fr);
   gap: 8px;
   flex: 1 1 auto;
@@ -222,11 +209,17 @@
   scale: 0.985;
 }
 
+/*
+  O CARTAO SEGUE O DESENHO DO DONO: nome, descricao, e a linha de preco com o
+  "+". Duas linhas de nome nao sobram mais — com a descricao presente, o nome
+  fica em UMA linha e a descricao em outra, que e a hierarquia que ele pediu
+  (o nome identifica, a descricao desambigua "BOB" de "BOB duplo").
+*/
 .pad-tile-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
   overflow: hidden;
   font-size: 0.92rem;
   font-weight: 650;
@@ -581,5 +574,261 @@
 
   .pad-tile-main:active {
     scale: 1;
+  }
+}
+
+/* ==========================================================================
+   O CARTAO DE PRODUTO, COMO O DONO DESENHOU
+
+   ┌────────────────────┐
+   │ BOB                │  <- nome, uma linha
+   │ Hamburguer         │  <- descricao, uma linha, secundaria
+   │                    │
+   │ R$ 50,00        [+]│  <- preco e a afordancia de adicionar
+   └────────────────────┘
+
+   O "+" NAO e um botao. O cartao inteiro ja e o botao de adicionar, e botao
+   dentro de botao nao existe em HTML — o contrato deste arquivo proibe, e o
+   navegador desmonta a arvore de um jeito imprevisivel quando alguem tenta.
+   Ele e um simbolo com `aria-hidden`: mostra o gesto sem inventar um segundo
+   alvo de toque nem um segundo no na ordem de tabulacao.
+   ========================================================================== */
+
+.pad-tile-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+  color: var(--ros-text-muted);
+  font-size: var(--to-text-micro, 11px);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.pad-tile-add {
+  display: grid;
+  inline-size: 22px;
+  block-size: 22px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-brand) 14%, transparent);
+  color: var(--ros-brand-strong);
+}
+
+/* No `:active` do cartao o simbolo acompanha: e o unico retorno imediato,
+   porque a escrita foi para segundo plano. */
+.pad-tile-main:active .pad-tile-add {
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+/* Produto esgotado troca o "+" pelo aviso — nao ha gesto a oferecer. */
+.pad-tile.is-out .pad-tile-add {
+  display: none;
+}
+
+/* ==========================================================================
+   PEDIDOS ENVIADOS — a segunda parte da comanda
+
+   A comanda tem tres partes no desenho do dono: pedido atual, pedidos
+   enviados e rodape fixo. Ate agora tinha uma e meia — no lugar do historico
+   havia uma FRASE ("1 pedido ja enviado · 1 item"). Uma frase nao responde o
+   que se pergunta olhando a comanda: a que horas saiu, quanto levou, e o que
+   ainda esta na praca.
+
+   Vive dentro do mesmo scroller do pedido atual, de proposito: uma regiao
+   rolavel por painel. Secao com rolagem propria seria a rolagem aninhada que
+   acabou de sair da tela da conta.
+   ========================================================================== */
+
+.pad-sent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-block-start: 14px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--to-line, var(--ros-border));
+}
+
+.pad-sent-kicker {
+  color: var(--ros-text-muted);
+  font-size: var(--to-text-micro, 11px);
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.pad-sent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pad-sent-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 44px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+
+.pad-sent-at {
+  flex: 0 0 auto;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.pad-sent-copy {
+  display: flex;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.pad-sent-copy strong {
+  overflow: hidden;
+  color: var(--ros-text);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pad-sent-copy small {
+  overflow: hidden;
+  color: var(--ros-text-muted);
+  font-size: var(--to-text-micro, 11px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+  O estado nunca depende so da cor: o ponto acompanha um rotulo em texto na
+  linha de cima. Quem nao distingue as cores le "Pronto, aguardando entrega".
+*/
+.pad-sent-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+
+.pad-sent-dot.is-preparing {
+  background: var(--ros-warning);
+}
+
+.pad-sent-dot.is-ready {
+  background: var(--ros-brand-action);
+}
+
+.pad-sent-dot.is-served {
+  background: var(--ros-success);
+}
+
+/* ==========================================================================
+   O TRILHO DE CATEGORIAS
+
+   Antes as categorias eram uma faixa horizontal dentro da barra de busca, e o
+   comentario dela defendia a rolagem lateral como "a unica toleravel". Era
+   toleravel enquanto o cardapio nao coubesse de outro jeito — mas o custo era
+   esconder metade das categorias atras de um gesto, num aparelho onde a pessoa
+   esta com pressa e com uma mao so.
+
+   Numa coluna elas ficam todas visiveis de uma vez. O documento pede
+   reconhecimento em vez de memoria, e e exatamente essa a diferenca.
+   ========================================================================== */
+
+.pad-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-block-size: 0;
+  padding: 10px 8px;
+  border-inline-end: 1px solid var(--to-line, var(--ros-border));
+  background: var(--ros-surface);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pad-rail button {
+  flex: 0 0 auto;
+  min-block-size: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-align: start;
+  /* O nome da categoria pode ser longo; ele quebra em vez de sumir, porque
+     "Sobrem…" nao identifica nada. */
+  overflow-wrap: anywhere;
+}
+
+.pad-rail button:hover {
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+}
+
+/* O estado ativo nao depende so da cor: ganha peso e uma barra a esquerda. */
+.pad-rail button.is-active {
+  border-color: color-mix(in srgb, var(--ros-brand) 40%, transparent);
+  background: color-mix(in srgb, var(--ros-brand) 12%, transparent);
+  color: var(--ros-brand-strong);
+  font-weight: 750;
+  box-shadow: inset 3px 0 0 var(--ros-brand-action);
+}
+
+@media (max-width: 1280px) {
+  .pad {
+    grid-template-columns:
+      clamp(136px, 11vw, 152px)
+      minmax(0, 1fr)
+      clamp(336px, 26vw, 360px);
+  }
+}
+
+/*
+  Em tablet menor o trilho volta a ser faixa horizontal — aqui a altura e mais
+  escassa que a largura, e uma coluna de categorias roubaria linhas inteiras da
+  grade de produtos, que e o que precisa do espaco.
+*/
+@media (max-width: 900px) {
+  .pad {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .pad-rail {
+    flex-direction: row;
+    padding: 8px 12px;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--to-line, var(--ros-border));
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .pad-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pad-rail button {
+    white-space: nowrap;
+  }
+
+  .pad-rail button.is-active {
+    box-shadow: inset 0 -3px 0 var(--ros-brand-action);
   }
 }

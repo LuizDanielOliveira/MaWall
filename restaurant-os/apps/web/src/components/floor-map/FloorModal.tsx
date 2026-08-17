@@ -16,11 +16,21 @@ export type FloorModalAction = {
 export function FloorModal({
   title,
   body,
+  details,
+  footnote,
   actions,
   onDismiss,
 }: {
   title: string;
   body: string;
+  /**
+   * A CONSEQUENCIA, item a item — quantas pessoas, quantos pedidos, quanto de
+   * conta. Uma pergunta ("Tem certeza?") nao da ao operador nada para conferir
+   * contra a mesa; uma lista de numeros da.
+   */
+  details?: readonly string[];
+  /** Ressalva final: o que NAO da para desfazer depois. */
+  footnote?: string;
   actions: FloorModalAction[];
   onDismiss: () => void;
 }) {
@@ -54,15 +64,19 @@ export function FloorModal({
       >
         <header>
           <strong>{title}</strong>
-          <button
-            type="button"
-            aria-label="Fechar"
-            onClick={onDismiss}
-          >
+          <button type="button" aria-label="Fechar" onClick={onDismiss}>
             <X size={15} />
           </button>
         </header>
         <p>{body}</p>
+        {details && details.length > 0 && (
+          <ul className="floor-modal-consequence">
+            {details.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        )}
+        {footnote && <p className="floor-modal-footnote">{footnote}</p>}
         <footer>
           {actions.map((action) => (
             <button

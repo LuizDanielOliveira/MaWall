@@ -849,9 +849,9 @@ async function auditPage({
             "occupied table Comanda intermediate modal escapes the viewport",
           );
         }
-        if (!occupiedComandaState.bodyLocked) {
+        if (!occupiedComandaState.pageDoesNotScroll) {
           intermediateVisualFailures.push(
-            "occupied table Comanda intermediate modal leaves background scrolling unlocked",
+            "occupied table Comanda screen lets the page scroll behind it",
           );
         }
         if (occupiedComandaState.productCount < 4) {
@@ -4057,7 +4057,7 @@ async function browserOpenIntermediateVisualState(pathname) {
   opener.click();
   const dialog = await waitFor(() => {
     const candidate = document.querySelector(
-      '.salon-modal[role="dialog"][aria-modal="true"]',
+      '.table-operation-v2-shell .salon-modal.table-operation-v2',
     );
     return isVisible(candidate) ? candidate : null;
   });
@@ -4083,7 +4083,8 @@ async function browserOpenIntermediateVisualState(pathname) {
     backgroundColor: style.backgroundColor,
     backgroundImage: style.backgroundImage,
     activeElementInside: dialog.contains(document.activeElement),
-    bodyLocked: getComputedStyle(document.body).overflow === "hidden",
+    pageDoesNotScroll:
+      document.documentElement.scrollHeight <= window.innerHeight + 1,
   };
 }
 
@@ -4150,7 +4151,7 @@ async function browserOpenOccupiedComandaVisualState(pathname) {
   opener.click();
   const dialog = await waitFor(() => {
     const candidate = document.querySelector(
-      '.salon-modal[role="dialog"][aria-modal="true"]',
+      '.table-operation-v2-shell .salon-modal.table-operation-v2',
     );
     return isVisible(candidate) ? candidate : null;
   });
@@ -4202,7 +4203,8 @@ async function browserOpenOccupiedComandaVisualState(pathname) {
     backgroundColor: style.backgroundColor,
     backgroundImage: style.backgroundImage,
     activeElementInside: dialog.contains(document.activeElement),
-    bodyLocked: getComputedStyle(document.body).overflow === "hidden",
+    pageDoesNotScroll:
+      document.documentElement.scrollHeight <= window.innerHeight + 1,
   };
 }
 
@@ -4230,9 +4232,9 @@ async function browserCloseIntermediateVisualState({ pathname, state }) {
     return null;
   };
   const dialog = document.querySelector(
-    '.salon-modal[role="dialog"][aria-modal="true"]',
+    '.table-operation-v2-shell .salon-modal.table-operation-v2',
   );
-  const close = dialog?.querySelector('[aria-label="Fechar"]');
+  const close = dialog?.querySelector('.salon-modal-back, .salon-modal-close');
   if (!(close instanceof HTMLElement)) {
     return { closed: false, reason: `${state}-table-close-missing` };
   }
@@ -4241,7 +4243,7 @@ async function browserCloseIntermediateVisualState({ pathname, state }) {
   const closed = await waitFor(
     () =>
       !document.querySelector(
-        '.salon-modal[role="dialog"][aria-modal="true"]',
+        '.table-operation-v2-shell .salon-modal.table-operation-v2',
       ) || null,
   );
   await settle();
@@ -6585,7 +6587,7 @@ async function browserInteractionAudit(pathname) {
     }
     open.click();
     let dialog = await waitFor(() =>
-      document.querySelector('.salon-modal[role="dialog"][aria-modal="true"]'),
+      document.querySelector('.table-operation-v2-shell .salon-modal.table-operation-v2'),
     );
     const visible =
       dialog instanceof HTMLElement &&
@@ -6623,17 +6625,31 @@ async function browserInteractionAudit(pathname) {
       failures.push("free table modal escapes the viewport");
     }
 
-    const close = dialog?.querySelector('[aria-label="Fechar"]');
+    const close = dialog?.querySelector('.salon-modal-back, .salon-modal-close');
     if (close instanceof HTMLElement) {
       close.click();
       await settle();
     }
-    const occupiedAction = actions[1];
+    /*
+      RECONSULTA A LISTA, NAO REUSA O NO ANTIGO.
+
+      Ate 17/08/2026 a operacao de mesa era um portal por cima do diretorio, e
+      o diretorio continuava montado atras dela — entao um no capturado antes
+      de abrir seguia vivo depois de fechar. Agora a operacao E a tela da
+      secao: voltar REMONTA a lista, e `actions[1]` vira um no solto do
+      documento. Clicar nele nao faz nada, e o gate reportava "nao chegou ao
+      estado de trabalho", "0 produtos" e "sem aba de conta" — tres sintomas de
+      um clique que nunca aconteceu.
+    */
+    const acoesAtuais = [
+      ...document.querySelectorAll(".table-visual-card button.is-primary"),
+    ];
+    const occupiedAction = acoesAtuais[1] ?? actions[1];
     if (occupiedAction instanceof HTMLElement) {
       occupiedAction.click();
       dialog = await waitFor(() =>
         document.querySelector(
-          '.salon-modal[role="dialog"][aria-modal="true"]',
+          '.table-operation-v2-shell .salon-modal.table-operation-v2',
         ),
       );
       const workPanel = await waitFor(() =>
@@ -6748,7 +6764,7 @@ async function browserInteractionAudit(pathname) {
         await settle();
         const parentStillOpen = Boolean(
           document.querySelector(
-            '.table-operation-v2[role="dialog"][aria-modal="true"]',
+            '.table-operation-v2-shell .table-operation-v2',
           ),
         );
         const customizerFocusRestored =
@@ -6800,7 +6816,7 @@ async function browserInteractionAudit(pathname) {
         });
         const tableParentSurvived = Boolean(
           document.querySelector(
-            '.table-operation-v2[role="dialog"][aria-modal="true"]',
+            '.table-operation-v2-shell .table-operation-v2',
           ),
         );
         result.checks.push({

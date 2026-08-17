@@ -1,21 +1,26 @@
 import {
+  AlertTriangle,
   Banknote,
   Check,
   CircleCheck,
   Coins,
+  Copy,
   CreditCard,
+  FileText,
   Gift,
   Loader2,
   Minus,
+  MoreHorizontal,
   Plus,
   QrCode,
   SplitSquareHorizontal,
   Ticket,
   Users,
   WalletCards,
+  X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -23,6 +28,7 @@ import {
   type Bill,
   type BillItem,
   type BillSplit,
+  type PaymentCharge,
   type PaymentMethod,
 } from "../../lib/api";
 import { useAuth } from "../../auth/auth-context";
@@ -34,23 +40,41 @@ import {
   moneyInputErrorKey,
   parseMoneyInput,
 } from "../../ui/formatters";
+import { PrintButton } from "../documents/PrintButton";
 import "./payment-panel.css";
 
 /*
  * Painel de pagamentos do workspace de mesa.
  *
- * Contrato estável (a integração no TableOperationModal depende desta
+ * Contrato estavel (a integracao no TableOperationModal depende desta
  * assinatura): recebe a Bill corrente, chama onBillChange com a Bill
- * retornada por cada mutação e onNotify para toda mensagem ao operador.
- * A idempotência anti-duplo-registro já vive em api.registerBillPayment;
- * aqui só bloqueamos duplo clique com o estado `busy`.
+ * retornada por cada mutacao e onNotify para toda mensagem ao operador.
+ * A idempotencia anti-duplo-registro ja vive em api.registerBillPayment;
+ * aqui bloqueamos duplo clique com o estado `busy` MAIS um ref sincrono,
+ * porque `busy` so vale a partir do proximo render.
+ *
+ * DESENHO (16/08/2026): o caminho normal e escolher metodo e confirmar. O
+ * valor NASCE igual ao restante — ninguem precisa decidir entre restante,
+ * divisao e valor personalizado antes de cobrar. Divisao e uma acao que o
+ * operador PEDE; enquanto ninguem pede, ela nao ocupa um pixel da tela.
  */
 
-type AmountMode = "REMAINING" | "EVEN" | "CUSTOM";
-type SplitBuilderMode = "EQUAL" | "BY_SEAT" | "BY_ITEM";
+type AmountMode = "REMAINING" | "CUSTOM";
+type SplitBuilderMode = "EQUAL" | "BY_SEAT" | "BY_ITEM" | "BY_AMOUNT";
 
-const EVEN_MIN = 2;
-const EVEN_MAX = 12;
+const SPLIT_MIN = 2;
+const SPLIT_MAX = 12;
+const PIX_POLL_MS = 3_000;
+
+/*
+ * Voucher e cortesia saem do destaque de Pix/debito/credito/dinheiro: sao
+ * excecao, nao o meio pelo qual o restaurante recebe. Ficam atras de
+ * "Mais metodos".
+ */
+const MORE_METHODS: PaymentMethod[] = ["VOUCHER", "COURTESY"];
+
+/* Metodos que passam por maquininha: o operador espera o terminal responder. */
+const TERMINAL_METHODS: PaymentMethod[] = ["DEBIT_MACHINE", "CREDIT_MACHINE"];
 
 function splitPaidCents(split: BillSplit): number {
   return (split.payments ?? []).reduce(
@@ -133,6 +157,7 @@ export function PaymentPanel({
   disabled,
   onBillChange,
   onNotify,
+  onFinish,
 }: {
   token: string | null;
   bill: Bill;
@@ -141,6 +166,13 @@ export function PaymentPanel({
   disabled?: boolean;
   onBillChange: (bill: Bill) => void | Promise<void>;
   onNotify: (message: string, severity?: "info" | "danger") => void;
+  /*
+   * Fechar a conta e liberar a mesa e uma transicao OPERACIONAL, e nao um
+   * efeito colateral do ultimo pagamento. Opcional de proposito: quem monta o
+   * painel decide se essa autoridade existe naquele contexto, e a ausencia do
+   * handler nao inventa um botao que ninguem consegue honrar.
+   */
+  onFinish?: () => void | Promise<void>;
 }) {
   const { t } = useTranslation();
 
@@ -159,22 +191,32 @@ export function PaymentPanel({
     Boolean(user?.permissions?.includes("bill.courtesy.apply"));
 
   const [method, setMethod] = useState<PaymentMethod>("PIX_EXTERNAL");
+  const [moreOpen, setMoreOpen] = useState(false);
   const [courtesyReason, setCourtesyReason] = useState("");
   const [amountMode, setAmountMode] = useState<AmountMode>("REMAINING");
-  const [evenCount, setEvenCount] = useState(EVEN_MIN);
   const [customText, setCustomText] = useState("");
   const [receivedText, setReceivedText] = useState("");
   const [busy, setBusy] = useState(false);
   const [targetSplitId, setTargetSplitId] = useState<string | null>(null);
+  const [splitOpen, setSplitOpen] = useState(false);
   const [redoOpen, setRedoOpen] = useState(false);
-  const [splitMode, setSplitMode] = useState<SplitBuilderMode>("EQUAL");
-  const [splitCount, setSplitCount] = useState(EVEN_MIN);
+  const [splitMode, setSplitMode] = useState<SplitBuilderMode | null>(null);
+  const [splitCount, setSplitCount] = useState(SPLIT_MIN);
+  const [pixCharge, setPixCharge] = useState<PaymentCharge | null>(null);
+  const [pixCreating, setPixCreating] = useState(false);
   const [byItemGroups, setByItemGroups] = useState<
     Array<Record<string, number>>
   >([]);
   const [byItemCurrent, setByItemCurrent] = useState<Record<string, number>>(
     {},
   );
+
+  /*
+   * `busy` nao protege o clique duplo REAL. React so re-renderiza depois do
+   * evento, entao dois toques dentro do mesmo tick leem `busy === false` nos
+   * dois. Este ref fecha na hora — e a acao aqui e cobrar dinheiro.
+   */
+  const inFlightRef = useRef(false);
 
   const items = bill.items ?? [];
   const splits = bill.splits ?? [];
@@ -183,6 +225,9 @@ export function PaymentPanel({
   );
   const billRemaining = Math.max(0, bill.totalCents - bill.paidCents);
   const settled = bill.totalCents > 0 && bill.paidCents >= bill.totalCents;
+  // Ja entrou dinheiro nesta conta? Muda a frase do botao: o segundo
+  // pagamento nao e "registrar pagamento", e "registrar o que falta".
+  const partiallyPaid = bill.paidCents > 0;
   // O backend bloqueia re-divisao com QUALQUER pagamento na conta (mesmo
   // estornado) — a UI espelha a mesma regra para o botao nunca mentir.
   const splitLocked = payments.length > 0;
@@ -219,21 +264,15 @@ export function PaymentPanel({
       ? unallocatedRemaining
       : billRemaining;
 
-  const evenShare =
-    targetRemaining > 0
-      ? Math.min(targetRemaining, Math.ceil(targetRemaining / evenCount))
-      : 0;
   const customResult = parseMoneyInput(customText, {
     minCents: 1,
     maxCents: MAX_MONEY_INPUT_CENTS,
   });
   const customCents = customResult.ok ? customResult.cents : null;
+  // PADRAO = RESTANTE. O valor personalizado so existe quando o operador pediu
+  // "Dividir conta > Por valor"; sem isso a tela nunca pergunta quanto cobrar.
   const amountCents =
-    amountMode === "REMAINING"
-      ? targetRemaining
-      : amountMode === "EVEN"
-        ? evenShare
-        : customCents;
+    amountMode === "REMAINING" ? targetRemaining : customCents;
 
   const receivedResult =
     method === "CASH" && receivedText.trim()
@@ -255,11 +294,17 @@ export function PaymentPanel({
 
   const locked = Boolean(disabled) || busy || !token;
   const disabledHint = disabled
-    ? t(
-        "tableOps.paypanel.disabledHint",
-        "Indisponível agora — offline, sem permissão ou conta encerrada.",
-      )
+    ? t("tableOps.paypanel.disabledHint")
     : undefined;
+  const terminalMethod = TERMINAL_METHODS.includes(method);
+  // Enquanto um QR VIVO existe, registrar a mao pela mesma conta cobraria duas
+  // vezes. Expirada, falhada ou cancelada a cobranca esta MORTA: continuar
+  // travando o registro manual prenderia a mesa numa espera que nunca termina.
+  const pixDead =
+    pixCharge !== null &&
+    pixCharge.status !== "PENDING" &&
+    pixCharge.status !== "PAID";
+  const pixPending = pixCharge !== null && !pixDead;
 
   const methodOptions: Array<{
     value: PaymentMethod;
@@ -268,32 +313,32 @@ export function PaymentPanel({
   }> = [
     {
       value: "PIX_EXTERNAL",
-      label: t("tableOps.paypanel.methodPix", "Pix"),
+      label: t("tableOps.paypanel.methodPix"),
       Icon: QrCode,
     },
     {
       value: "DEBIT_MACHINE",
-      label: t("tableOps.paypanel.methodDebit", "Débito"),
+      label: t("tableOps.paypanel.methodDebit"),
       Icon: WalletCards,
     },
     {
       value: "CREDIT_MACHINE",
-      label: t("tableOps.paypanel.methodCredit", "Crédito"),
+      label: t("tableOps.paypanel.methodCredit"),
       Icon: CreditCard,
     },
     {
       value: "CASH",
-      label: t("tableOps.paypanel.methodCash", "Dinheiro"),
+      label: t("tableOps.paypanel.methodCash"),
       Icon: Banknote,
     },
     {
       value: "VOUCHER",
-      label: t("tableOps.paypanel.methodVoucher", "Voucher"),
+      label: t("tableOps.paypanel.methodVoucher"),
       Icon: Ticket,
     },
     {
       value: "COURTESY",
-      label: t("tableOps.paypanel.methodCourtesy", "Cortesia"),
+      label: t("tableOps.paypanel.methodCourtesy"),
       Icon: Gift,
     },
   ];
@@ -310,6 +355,13 @@ export function PaymentPanel({
     (option) => option.value !== "COURTESY" || allowCourtesy,
   );
 
+  // "Mais metodos" nunca pode esconder o metodo ATIVO: um botao selecionado que
+  // some do grupo e o mesmo estado invisivel que o efeito abaixo previne.
+  const moreVisible = moreOpen || MORE_METHODS.includes(method);
+  const hasMoreMethods = selectableMethods.some((option) =>
+    MORE_METHODS.includes(option.value),
+  );
+
   // O metodo selecionado nao pode sobreviver ao desaparecimento do proprio
   // botao. Sem isto, um refetch que desliga a cortesia deixaria o operador com
   // COURTESY ativo e NENHUM botao marcado na barra — estado invisivel que so se
@@ -321,54 +373,103 @@ export function PaymentPanel({
     }
   }, [allowCourtesy, method]);
 
+  /*
+   * Cobranca Pix integrada: enquanto o QR esta na mesa, a tela pergunta ao
+   * provedor. Liquidou, a conta e RELIDA do servidor — o painel nunca deduz
+   * dinheiro que ele mesmo nao viu chegar.
+   */
+  useEffect(() => {
+    if (!token || !pixCharge) return;
+    if (pixCharge.status !== "PENDING" && pixCharge.status !== "PAID") return;
+    let alive = true;
+    const timer = window.setInterval(() => {
+      void (async () => {
+        try {
+          const refreshed = await api.payments.refreshCharge(
+            token,
+            pixCharge.id,
+          );
+          if (!alive) return;
+          if (refreshed.status !== "SETTLED") {
+            setPixCharge(refreshed);
+            return;
+          }
+          window.clearInterval(timer);
+          setPixCharge(null);
+          const fresh = await api.bill(token, bill.id);
+          if (!alive) return;
+          await Promise.resolve(onBillChange(fresh));
+          onNotify(t("billing.pix.settled"));
+        } catch {
+          /* rede oscilou: a proxima volta tenta de novo */
+        }
+      })();
+    }, PIX_POLL_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, bill.id, pixCharge?.id, pixCharge?.status]);
+
   function methodMeta(value: PaymentMethod): { label: string; Icon: LucideIcon } {
     const option = methodOptions.find((candidate) => candidate.value === value);
     if (option) return { label: option.label, Icon: option.Icon };
     return {
-      label: t("tableOps.paypanel.methodPending", "Pendente"),
+      label: t("tableOps.paypanel.methodPending"),
       Icon: Coins,
     };
   }
 
   function errorMessage(error: unknown): string {
     if (error instanceof ApiError && error.message) return error.message;
-    return t(
-      "tableOps.paypanel.errorGeneric",
-      "Não foi possível concluir. Verifique a conexão e tente novamente.",
-    );
+    return t("tableOps.paypanel.errorGeneric");
+  }
+
+  /** Volta o alvo para o caminho normal: a conta inteira que ainda falta. */
+  function chargeWholeRemaining() {
+    setAmountMode("REMAINING");
+    setCustomText("");
+    setSplitOpen(false);
+    setSplitMode(null);
+  }
+
+  function toggleMoreMethods() {
+    if (moreVisible) {
+      // Recolher com um metodo secundario ativo o deixaria selecionado e
+      // invisivel. A selecao volta ao padrao, e o operador VE isso acontecer.
+      if (MORE_METHODS.includes(method)) {
+        setMethod("PIX_EXTERNAL");
+        setCourtesyReason("");
+      }
+      setMoreOpen(false);
+      return;
+    }
+    setMoreOpen(true);
   }
 
   async function register() {
     if (!token || locked || !canRegister || settled) return;
+    // Clique duplo: `busy` so chega no proximo render, este ref fecha agora.
+    if (inFlightRef.current) return;
+    if (pixPending) {
+      onNotify(t("tableOps.paypanel.pixBlocksManual"), "danger");
+      return;
+    }
     // Cinto e suspensorio para a corrida: as flags chegam por refetch, e o
     // metodo vive em `useState`. Entre o refetch que desliga a cortesia e o
     // efeito que troca a selecao existe uma janela em que COURTESY continua
     // selecionado. O servidor recusaria; recusar aqui devolve uma frase util.
     if (method === "COURTESY" && !allowCourtesy) {
-      // Sem `defaultValue` de proposito: a chave existe nos DOIS catalogos e o
-      // namespace `tableOps` e do nucleo (sempre carregado), entao nao ha risco
-      // de chave crua — e a catraca de i18n conta caractere acentuado em TSX.
       onNotify(t("tableOps.paypanel.courtesyDisabled"), "danger");
       return;
     }
     if (method === "COURTESY" && requireCourtesyReason && !courtesyReason.trim()) {
-      onNotify(
-        t(
-          "tableOps.paypanel.courtesyReasonRequired",
-          "Informe o motivo da cortesia.",
-        ),
-        "danger",
-      );
+      onNotify(t("tableOps.paypanel.courtesyReasonRequired"), "danger");
       return;
     }
     if (wholeBillLocked) {
-      onNotify(
-        t(
-          "tableOps.paypanel.pickSplit",
-          "Selecione um quinhão da divisão para registrar o pagamento.",
-        ),
-        "danger",
-      );
+      onNotify(t("tableOps.paypanel.pickSplit"), "danger");
       return;
     }
     if (amountCents === null) {
@@ -391,18 +492,12 @@ export function PaymentPanel({
       return;
     }
     if (amountCents <= 0) {
-      onNotify(
-        t(
-          "tableOps.paypanel.invalidAmount",
-          "Informe um valor válido para registrar.",
-        ),
-      );
+      onNotify(t("tableOps.paypanel.invalidAmount"));
       return;
     }
     if (amountCents > targetRemaining) {
       onNotify(
         t("tableOps.paypanel.overRemaining", {
-          defaultValue: "O valor não pode passar do restante ({{amount}}).",
           amount: formatCurrency(targetRemaining),
         }),
       );
@@ -411,7 +506,6 @@ export function PaymentPanel({
     if (cashShortfall) {
       onNotify(
         t("tableOps.paypanel.shortfall", {
-          defaultValue: "Falta {{amount}} para o valor selecionado.",
           amount: formatCurrency(amountCents - (receivedCents ?? 0)),
         }),
       );
@@ -423,7 +517,6 @@ export function PaymentPanel({
     const note =
       method === "CASH" && receivedCents !== null
         ? t("tableOps.paypanel.cashNote", {
-            defaultValue: "Recebido {{received}} · troco {{change}}",
             received: formatCurrency(receivedCents),
             change: formatCurrency(changeCents),
           })
@@ -437,6 +530,7 @@ export function PaymentPanel({
       ...(selectedSplit ? { billSplitId: selectedSplit.id } : {}),
     };
 
+    inFlightRef.current = true;
     setBusy(true);
     try {
       const registration = await api.registerBillPayment(
@@ -444,9 +538,9 @@ export function PaymentPanel({
         bill.id,
         payment,
       );
-      // A chave de idempotência só é confirmada DEPOIS de a UI refletir o
+      // A chave de idempotencia so e confirmada DEPOIS de a UI refletir o
       // pagamento — se o refresh falhar, a chave sobrevive e um retry
-      // legítimo é deduplicado pelo backend em vez de virar pagamento duplo.
+      // legitimo e deduplicado pelo backend em vez de virar pagamento duplo.
       await Promise.resolve(onBillChange(registration.bill));
       await api.confirmBillPaymentIntent(
         bill.id,
@@ -459,25 +553,58 @@ export function PaymentPanel({
       );
       onNotify(
         nextRemaining <= 0
-          ? t("tableOps.paypanel.notifySettled", "Pagamento concluído")
+          ? t("tableOps.paypanel.notifySettled")
           : t("tableOps.paypanel.notifyRegistered", {
-              defaultValue:
-                "Pagamento registrado · {{amount}} — restante {{remaining}}",
               amount: formatCurrency(amountCents),
               remaining: formatCurrency(nextRemaining),
             }),
       );
-      // Dividir igualmente: quem já pagou sai da conta de pagantes — a cota
-      // dos próximos continua correta (ceil(restante / pagantes restantes)).
-      if (amountMode === "EVEN") {
-        setEvenCount((current) => Math.max(1, current - 1));
-      }
-      setCustomText("");
+      // O proximo pagamento volta ao padrao: cobrar o que ainda falta.
+      chargeWholeRemaining();
       setReceivedText("");
     } catch (error) {
       onNotify(errorMessage(error), "danger");
     } finally {
+      inFlightRef.current = false;
       setBusy(false);
+    }
+  }
+
+  async function createPixCharge() {
+    if (!token || locked || pixCreating || pixPending) return;
+    if (amountCents === null || amountCents <= 0) {
+      onNotify(t("tableOps.paypanel.invalidAmount"), "danger");
+      return;
+    }
+    setPixCreating(true);
+    try {
+      const created = await api.payments.createPixCharge(
+        token,
+        bill.id,
+        amountCents,
+        selectedSplit?.id,
+      );
+      setPixCharge(created);
+    } catch (error) {
+      // Reconhecido por CODIGO (503 = provedor desligado), nunca por frase.
+      onNotify(
+        error instanceof ApiError && error.status === 503
+          ? t("billing.pix.disabled")
+          : errorMessage(error),
+        "danger",
+      );
+    } finally {
+      setPixCreating(false);
+    }
+  }
+
+  async function copyPixCode() {
+    if (!pixCharge?.qrText) return;
+    try {
+      await navigator.clipboard.writeText(pixCharge.qrText);
+      onNotify(t("billing.pix.copied"));
+    } catch {
+      onNotify(t("billing.pix.copyError"), "danger");
     }
   }
 
@@ -499,14 +626,15 @@ export function PaymentPanel({
       await Promise.resolve(onBillChange(updated));
       onNotify(
         t("tableOps.paypanel.splitCreated", {
-          defaultValue: "Divisão criada · {{count}} quinhões",
           count: (updated.splits ?? []).length,
         }),
       );
       setRedoOpen(false);
+      setSplitOpen(false);
+      setSplitMode(null);
       setByItemGroups([]);
       setByItemCurrent({});
-      // Com divisão criada, o registro exige um quinhão — seleciona o
+      // Com divisao criada, o registro exige um quinhao — seleciona o
       // primeiro em aberto para o CTA nunca apontar para a conta inteira.
       const firstOpen = (updated.splits ?? []).find(
         (split) => !split.isPaid && splitRemainingCents(split) > 0,
@@ -519,7 +647,7 @@ export function PaymentPanel({
     }
   }
 
-  // ------- Divisão por item (alocação sequencial, sem matriz) -------
+  // ------- Divisao por item (alocacao sequencial, sem matriz) -------
   const itemById = new Map(items.map((item) => [item.id, item]));
   const closedAllocated: Record<string, number> = {};
   byItemGroups.forEach((group) => {
@@ -562,10 +690,14 @@ export function PaymentPanel({
     setByItemCurrent({});
   }
 
-  function resetByItem() {
+  function cancelSplit() {
     setByItemGroups([]);
     setByItemCurrent({});
     setRedoOpen(false);
+    // Cancelar a divisao devolve o alvo ao caso simples, inclusive quando o
+    // operador tinha escolhido "Por valor" — senao o campo sumia com um valor
+    // parcial ainda armado por tras da CTA.
+    chargeWholeRemaining();
   }
 
   function submitByItem() {
@@ -594,61 +726,61 @@ export function PaymentPanel({
     });
   }
 
+  // A divisao so aparece quando alguem PEDE (splitOpen) ou quando ela ja
+  // existe. Sem isso ela ocupava a tela do caso simples, que e a maioria.
   const builderVisible =
-    canSplit && !splitLocked && (splits.length === 0 || redoOpen);
-  const splitsSectionVisible =
-    !settled && (splits.length > 0 || (canSplit && bill.totalCents > 0));
+    canSplit && !splitLocked && (splits.length > 0 ? redoOpen : splitOpen);
+  const splitSectionVisible = splits.length > 0 || builderVisible;
+  const splitScopeActive = splitOpen || amountMode === "CUSTOM";
 
   const registerBlockTitle = disabled
     ? disabledHint
-    : wholeBillLocked
-      ? t(
-          "tableOps.paypanel.pickSplit",
-          "Selecione um quinhão da divisão para registrar o pagamento.",
-        )
-      : amountCents === null
-        ? t(
-            moneyInputErrorKey(
-              customResult.ok ? "INVALID_FORMAT" : customResult.code,
-            ),
-          )
-        : amountCents <= 0
+    : pixPending
+      ? t("tableOps.paypanel.pixBlocksManual")
+      : wholeBillLocked
+        ? t("tableOps.paypanel.pickSplit")
+        : amountCents === null
           ? t(
-              "tableOps.paypanel.invalidAmount",
-              "Informe um valor válido para registrar.",
+              moneyInputErrorKey(
+                customResult.ok ? "INVALID_FORMAT" : customResult.code,
+              ),
             )
-          : amountCents > targetRemaining
-            ? t("tableOps.paypanel.overRemaining", {
-                defaultValue:
-                  "O valor não pode passar do restante ({{amount}}).",
-                amount: formatCurrency(targetRemaining),
-              })
-            : cashShortfall
-              ? t("tableOps.paypanel.shortfall", {
-                  defaultValue: "Falta {{amount}} para o valor selecionado.",
-                  amount: formatCurrency(
-                    amountCents - (receivedCents ?? 0),
-                  ),
+          : amountCents <= 0
+            ? t("tableOps.paypanel.invalidAmount")
+            : amountCents > targetRemaining
+              ? t("tableOps.paypanel.overRemaining", {
+                  amount: formatCurrency(targetRemaining),
                 })
-              : receivedResult && !receivedResult.ok
-                ? t(moneyInputErrorKey(receivedResult.code))
-                : undefined;
+              : cashShortfall
+                ? t("tableOps.paypanel.shortfall", {
+                    amount: formatCurrency(
+                      amountCents - (receivedCents ?? 0),
+                    ),
+                  })
+                : receivedResult && !receivedResult.ok
+                  ? t(moneyInputErrorKey(receivedResult.code))
+                  : undefined;
+
+  const ctaAmount =
+    amountCents === null ? "—" : formatCurrency(Math.max(0, amountCents));
+  const ctaLabel = busy
+    ? terminalMethod
+      ? t("tableOps.paypanel.terminalWaiting")
+      : t("tableOps.paypanel.registerBusy")
+    : partiallyPaid && amountCents !== null && amountCents === targetRemaining
+      ? t("tableOps.paypanel.registerRemainingCta", { amount: ctaAmount })
+      : t("tableOps.paypanel.registerCta", { amount: ctaAmount });
 
   const historyList = (
     <section className="paypanel-card paypanel-history">
       <header className="paypanel-card-head">
         <Coins size={14} />
-        <strong>
-          {t("tableOps.paypanel.historyTitle", "Pagamentos registrados")}
-        </strong>
+        <strong>{t("tableOps.paypanel.historyTitle")}</strong>
         <span className="paypanel-count">{payments.length}</span>
       </header>
       {payments.length === 0 ? (
         <p className="paypanel-empty">
-          {t(
-            "tableOps.paypanel.historyEmpty",
-            "Nenhum pagamento registrado ainda.",
-          )}
+          {t("tableOps.paypanel.historyEmpty")}
         </p>
       ) : (
         <ul className="paypanel-history-list">
@@ -670,7 +802,6 @@ export function PaymentPanel({
                   {reversedCents > 0 && (
                     <small className="is-reversed">
                       {t("tableOps.paypanel.reversedTag", {
-                        defaultValue: "estorno −{{amount}}",
                         amount: formatCurrency(reversedCents),
                       })}
                     </small>
@@ -680,6 +811,17 @@ export function PaymentPanel({
                   <b>{formatCurrency(payment.amountCents)}</b>
                   <time>{formatTime(payment.createdAt)}</time>
                 </span>
+                <PrintButton
+                  load={(printToken) =>
+                    api.documents.paymentReceipt(printToken, payment.id)
+                  }
+                  escposPath={`payments/${payment.id}/receipt`}
+                  reference={{ type: "payment", id: payment.id }}
+                  permission="document.print_bill"
+                  label={t("tableOps.paypanel.receiptCta")}
+                  variant="chip"
+                  className="paypanel-print"
+                />
               </li>
             );
           })}
@@ -688,24 +830,40 @@ export function PaymentPanel({
     </section>
   );
 
-  // ------- Conta quitada: painel colapsa para o resumo -------
+  // ------- Conta quitada: painel colapsa para o desfecho -------
   if (settled) {
     return (
       <div className="paypanel is-settled">
         <div className="paypanel-settled" role="status">
           <CircleCheck size={24} />
           <div className="paypanel-settled-copy">
-            <strong>
-              {t("tableOps.paypanel.settledTitle", "Pago integralmente")}
-            </strong>
-            <span>
-              {t(
-                "tableOps.paypanel.settledSubtitle",
-                "Conta quitada — nenhum valor pendente.",
-              )}
-            </span>
+            <strong>{t("tableOps.paypanel.settledTitle")}</strong>
+            <span>{t("tableOps.paypanel.settledSubtitle")}</span>
           </div>
           <b>{formatCurrency(bill.paidCents)}</b>
+        </div>
+        <div className="paypanel-settled-actions">
+          {onFinish && (
+            <button
+              type="button"
+              className="paypanel-register"
+              disabled={Boolean(disabled) || busy}
+              title={disabledHint}
+              onClick={() => void onFinish()}
+            >
+              <Check size={17} />
+              <span>{t("tableOps.paypanel.finishCta")}</span>
+            </button>
+          )}
+          <PrintButton
+            load={(printToken) => api.documents.finalBill(printToken, bill.id)}
+            escposPath={`bills/${bill.id}/final-bill`}
+            reference={{ type: "bill", id: bill.id }}
+            permission="document.print_bill"
+            label={t("tableOps.paypanel.finalBillCta")}
+            icon={<FileText size={15} />}
+            className="paypanel-print paypanel-print-block"
+          />
         </div>
         {historyList}
       </div>
@@ -717,15 +875,15 @@ export function PaymentPanel({
       {/* Estado da conta: pago / restante, grande e tabular. */}
       <header className="paypanel-card paypanel-head">
         <span className="paypanel-kicker">
-          {t("tableOps.paypanel.kicker", "Pagamentos")}
+          {t("tableOps.paypanel.kicker")}
         </span>
         <div className="paypanel-figures">
           <div className="paypanel-figure">
-            <span>{t("tableOps.paypanel.paid", "Pago")}</span>
+            <span>{t("tableOps.paypanel.paid")}</span>
             <strong>{formatCurrency(bill.paidCents)}</strong>
           </div>
           <div className="paypanel-figure is-remaining">
-            <span>{t("tableOps.paypanel.remaining", "Restante")}</span>
+            <span>{t("tableOps.paypanel.remaining")}</span>
             <strong>{formatCurrency(billRemaining)}</strong>
           </div>
         </div>
@@ -743,14 +901,12 @@ export function PaymentPanel({
         <div className="paypanel-breakdown">
           <span>
             {t("tableOps.paypanel.ofTotal", {
-              defaultValue: "de {{total}}",
               total: formatCurrency(bill.totalCents),
             })}
           </span>
           {bill.serviceFeeCents > 0 && (
             <span>
               {t("tableOps.paypanel.serviceFee", {
-                defaultValue: "Serviço {{amount}}",
                 amount: formatCurrency(bill.serviceFeeCents),
               })}
             </span>
@@ -758,7 +914,6 @@ export function PaymentPanel({
           {bill.discountCents > 0 && (
             <span>
               {t("tableOps.paypanel.discount", {
-                defaultValue: "Desconto −{{amount}}",
                 amount: formatCurrency(bill.discountCents),
               })}
             </span>
@@ -766,301 +921,335 @@ export function PaymentPanel({
         </div>
       </header>
 
-      {historyList}
-
-      {/* Divisões persistidas + construtor. */}
-      {splitsSectionVisible && (
-        <section className="paypanel-card paypanel-splits">
-          <header className="paypanel-card-head">
-            <SplitSquareHorizontal size={14} />
-            <strong>
-              {t("tableOps.paypanel.splitsTitle", "Divisão da conta")}
-            </strong>
-            {canSplit && splits.length > 0 && !splitLocked && !redoOpen && (
+      {/* Registro de pagamento: metodo -> confirmar. */}
+      {canRegister ? (
+        <section className="paypanel-card paypanel-register-card">
+          {/* Escopo da cobranca. O padrao ja esta certo — ninguem precisa
+              escolher nada para cobrar a conta inteira. */}
+          {canSplit && splits.length === 0 && bill.totalCents > 0 && (
+            <div
+              className="paypanel-seg paypanel-scope"
+              role="group"
+              aria-label={t("tableOps.paypanel.scopeLabel")}
+            >
               <button
                 type="button"
-                className="paypanel-ghost"
+                aria-pressed={!splitScopeActive}
+                className={!splitScopeActive ? "is-active" : ""}
                 disabled={locked}
                 title={disabledHint}
-                onClick={() => setRedoOpen(true)}
+                onClick={chargeWholeRemaining}
               >
-                {t("tableOps.paypanel.splitRedo", "Refazer divisão")}
+                {t("tableOps.paypanel.scopeWhole")}
               </button>
-            )}
-          </header>
-
-          {splits.length > 0 && (
-            <ul className="paypanel-parts">
-              {splits.map((split, index) => {
-                const remaining = splitRemainingCents(split);
-                const partPaid = split.isPaid || remaining <= 0;
-                const active = selectedSplit?.id === split.id;
-                return (
-                  <li key={split.id}>
-                    <button
-                      type="button"
-                      className={[
-                        "paypanel-part",
-                        active ? "is-active" : "",
-                        partPaid ? "is-paid" : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      aria-pressed={active}
-                      disabled={locked || partPaid || !canRegister}
-                      title={disabledHint}
-                      onClick={() =>
-                        setTargetSplitId(active ? null : split.id)
-                      }
-                    >
-                      <span className="paypanel-part-name">
-                        <Users size={13} />
-                        {split.name ||
-                          t("tableOps.paypanel.partFallback", {
-                            defaultValue: "Quinhão {{index}}",
-                            index: index + 1,
-                          })}
-                      </span>
-                      <span className="paypanel-part-value">
-                        <b>{formatCurrency(split.totalCents)}</b>
-                        {partPaid ? (
-                          <em className="is-paid-tag">
-                            <Check size={11} />
-                            {t("tableOps.paypanel.partPaid", "Pago")}
-                          </em>
-                        ) : (
-                          <em>
-                            {t("tableOps.paypanel.partRemaining", {
-                              defaultValue: "restam {{amount}}",
-                              amount: formatCurrency(remaining),
-                            })}
-                          </em>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+              <button
+                type="button"
+                aria-pressed={splitScopeActive}
+                className={splitScopeActive ? "is-active" : ""}
+                disabled={locked || splitLocked}
+                title={
+                  splitLocked
+                    ? t("tableOps.paypanel.splitLocked")
+                    : disabledHint
+                }
+                onClick={() => setSplitOpen(true)}
+              >
+                <SplitSquareHorizontal size={14} />
+                {t("tableOps.paypanel.splitCreate")}
+              </button>
+            </div>
           )}
 
-          {splits.length > 0 && splitLocked && (
-            <p className="paypanel-hint">
-              {t(
-                "tableOps.paypanel.splitLocked",
-                "A divisão fica travada após o primeiro pagamento registrado.",
-              )}
-            </p>
-          )}
-
-          {builderVisible && (
-            <div className="paypanel-builder">
-              <div className="paypanel-seg">
-                <button
-                  type="button"
-                  aria-pressed={splitMode === "EQUAL"}
-                  className={splitMode === "EQUAL" ? "is-active" : ""}
-                  disabled={locked}
-                  title={disabledHint}
-                  onClick={() => setSplitMode("EQUAL")}
-                >
-                  {t("tableOps.paypanel.splitEqual", "Igualmente")}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={splitMode === "BY_SEAT"}
-                  className={splitMode === "BY_SEAT" ? "is-active" : ""}
-                  disabled={locked}
-                  title={disabledHint}
-                  onClick={() => setSplitMode("BY_SEAT")}
-                >
-                  {t("tableOps.paypanel.splitBySeat", "Por pessoa")}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={splitMode === "BY_ITEM"}
-                  className={splitMode === "BY_ITEM" ? "is-active" : ""}
-                  disabled={locked || items.length === 0}
-                  title={
-                    items.length === 0
-                      ? t(
-                          "tableOps.paypanel.byItemNoItems",
-                          "Sem itens na conta para dividir.",
-                        )
-                      : disabledHint
-                  }
-                  onClick={() => setSplitMode("BY_ITEM")}
-                >
-                  {t("tableOps.paypanel.splitByItem", "Por item")}
-                </button>
-              </div>
-
-              {splitMode !== "BY_ITEM" ? (
-                <div className="paypanel-builder-row">
-                  <span className="paypanel-label">
-                    {t("tableOps.paypanel.splitCount", "Quinhões")}
-                  </span>
-                  <Stepper
-                    value={splitCount}
-                    min={EVEN_MIN}
-                    max={EVEN_MAX}
-                    disabled={locked}
-                    title={disabledHint}
-                    decreaseLabel={t("tableOps.paypanel.decrease", "Diminuir")}
-                    increaseLabel={t("tableOps.paypanel.increase", "Aumentar")}
-                    onChange={setSplitCount}
-                  />
-                  <b className="paypanel-preview">
-                    {t("tableOps.paypanel.perPerson", {
-                      defaultValue: "{{amount}} por pessoa",
-                      amount: formatCurrency(
-                        Math.ceil(bill.totalCents / splitCount),
-                      ),
-                    })}
-                  </b>
+          {/* Divisao: quinhoes ja criados + construtor, so quando pedida. */}
+          {splitSectionVisible && (
+            <div className="paypanel-splits">
+              <div className="paypanel-card-head">
+                <SplitSquareHorizontal size={14} />
+                <strong>{t("tableOps.paypanel.splitsTitle")}</strong>
+                {canSplit && splits.length > 0 && !splitLocked && !redoOpen && (
                   <button
                     type="button"
-                    className="paypanel-apply"
+                    className="paypanel-ghost"
                     disabled={locked}
                     title={disabledHint}
-                    onClick={() =>
-                      void applySplit({ mode: splitMode, count: splitCount })
-                    }
+                    onClick={() => setRedoOpen(true)}
                   >
-                    {t("tableOps.paypanel.splitCreate", "Dividir conta")}
+                    {t("tableOps.paypanel.splitRedo")}
                   </button>
-                </div>
-              ) : (
-                <div className="paypanel-byitem">
-                  <p className="paypanel-hint">
-                    {t(
-                      "tableOps.paypanel.byItemHint",
-                      "Marque os itens da pessoa atual; o que sobrar vira o último quinhão.",
-                    )}
-                  </p>
-                  <ul className="paypanel-byitem-items">
-                    {items.map((item) => {
-                      const available = availableFor(item);
-                      const current = byItemCurrent[item.id] ?? 0;
-                      return (
-                        <li key={item.id}>
-                          <span className="paypanel-byitem-name">
-                            <strong>{item.nameSnapshot}</strong>
-                            <small>
-                              {item.quantity}× ·{" "}
-                              {formatCurrency(unitPriceOf(item))}
-                            </small>
-                          </span>
-                          <Stepper
-                            value={current}
-                            min={0}
-                            max={available}
-                            disabled={locked || available === 0}
-                            title={disabledHint}
-                            decreaseLabel={t(
-                              "tableOps.paypanel.decrease",
-                              "Diminuir",
-                            )}
-                            increaseLabel={t(
-                              "tableOps.paypanel.increase",
-                              "Aumentar",
-                            )}
-                            onChange={(next) => setCurrentQty(item.id, next)}
-                          />
-                        </li>
-                      );
-                    })}
-                  </ul>
+                )}
+              </div>
 
-                  {byItemGroups.length > 0 && (
-                    <>
-                      <ul className="paypanel-byitem-groups">
-                        {byItemGroups.map((group, index) => (
-                          <li key={index}>
-                            <span>
-                              {t("tableOps.paypanel.byItemPerson", {
-                                defaultValue: "Pessoa {{index}}",
+              {splits.length > 0 && (
+                <ul className="paypanel-parts">
+                  {splits.map((split, index) => {
+                    const remaining = splitRemainingCents(split);
+                    const partPaid = split.isPaid || remaining <= 0;
+                    const active = selectedSplit?.id === split.id;
+                    return (
+                      <li key={split.id}>
+                        <button
+                          type="button"
+                          className={[
+                            "paypanel-part",
+                            active ? "is-active" : "",
+                            partPaid ? "is-paid" : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                          aria-pressed={active}
+                          disabled={locked || partPaid || !canRegister}
+                          title={disabledHint}
+                          onClick={() =>
+                            setTargetSplitId(active ? null : split.id)
+                          }
+                        >
+                          <span className="paypanel-part-name">
+                            <Users size={13} />
+                            {split.name ||
+                              t("tableOps.paypanel.partFallback", {
                                 index: index + 1,
                               })}
-                            </span>
-                            <b>{formatCurrency(groupTotal(group))}</b>
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="paypanel-hint">
-                        {t(
-                          "tableOps.paypanel.byItemEstimate",
-                          "Valores estimados sem taxa de serviço — os quinhões finais fecham exatamente no total da conta.",
-                        )}
-                      </p>
-                    </>
+                          </span>
+                          <span className="paypanel-part-value">
+                            <b>{formatCurrency(split.totalCents)}</b>
+                            {partPaid ? (
+                              <em className="is-paid-tag">
+                                <Check size={11} />
+                                {t("tableOps.paypanel.partPaid")}
+                              </em>
+                            ) : (
+                              <em>
+                                {t("tableOps.paypanel.partRemaining", {
+                                  amount: formatCurrency(remaining),
+                                })}
+                              </em>
+                            )}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {splits.length > 0 && splitLocked && (
+                <p className="paypanel-hint">
+                  {t("tableOps.paypanel.splitLocked")}
+                </p>
+              )}
+
+              {builderVisible && (
+                <div className="paypanel-builder">
+                  <span className="paypanel-label">
+                    {t("tableOps.paypanel.splitHow")}
+                  </span>
+                  <div className="paypanel-split-modes">
+                    <button
+                      type="button"
+                      aria-pressed={splitMode === "EQUAL"}
+                      className={splitMode === "EQUAL" ? "is-active" : ""}
+                      disabled={locked}
+                      title={disabledHint}
+                      onClick={() => setSplitMode("EQUAL")}
+                    >
+                      {t("tableOps.paypanel.splitEqual")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={splitMode === "BY_SEAT"}
+                      className={splitMode === "BY_SEAT" ? "is-active" : ""}
+                      disabled={locked}
+                      title={disabledHint}
+                      onClick={() => setSplitMode("BY_SEAT")}
+                    >
+                      {t("tableOps.paypanel.splitBySeat")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={splitMode === "BY_ITEM"}
+                      className={splitMode === "BY_ITEM" ? "is-active" : ""}
+                      disabled={locked || items.length === 0}
+                      title={
+                        items.length === 0
+                          ? t("tableOps.paypanel.byItemNoItems")
+                          : disabledHint
+                      }
+                      onClick={() => setSplitMode("BY_ITEM")}
+                    >
+                      {t("tableOps.paypanel.splitByItem")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={splitMode === "BY_AMOUNT"}
+                      className={splitMode === "BY_AMOUNT" ? "is-active" : ""}
+                      disabled={locked}
+                      title={disabledHint}
+                      onClick={() => {
+                        setSplitMode("BY_AMOUNT");
+                        setAmountMode("CUSTOM");
+                        // Nasce no restante: quem quer menos apaga, quem quer
+                        // tudo nao digita nada.
+                        setCustomText(centsToInput(targetRemaining));
+                      }}
+                    >
+                      {t("tableOps.paypanel.splitByAmount")}
+                    </button>
+                  </div>
+
+                  {splitMode === "BY_AMOUNT" && (
+                    <p className="paypanel-hint">
+                      {t("tableOps.paypanel.byAmountHint")}
+                    </p>
                   )}
 
-                  <div className="paypanel-byitem-actions">
-                    <button
-                      type="button"
-                      className="paypanel-ghost"
-                      disabled={locked || currentUnits === 0}
-                      title={disabledHint}
-                      onClick={closeCurrentPerson}
-                    >
-                      {t("tableOps.paypanel.byItemClosePerson", {
-                        defaultValue: "Fechar pessoa {{index}}",
-                        index: byItemGroups.length + 1,
-                      })}
-                    </button>
-                    <span className="paypanel-units-left">
-                      {t("tableOps.paypanel.byItemRemainingUnits", {
-                        defaultValue: "{{count}} un. por distribuir",
-                        count: unallocatedUnits,
-                      })}
-                    </span>
-                  </div>
-
-                  <div className="paypanel-builder-foot">
-                    <button
-                      type="button"
-                      className="paypanel-apply"
-                      disabled={locked || byItemFinalGroupCount < 2}
-                      title={disabledHint}
-                      onClick={submitByItem}
-                    >
-                      {t(
-                        "tableOps.paypanel.byItemApply",
-                        "Criar divisão por item",
-                      )}
-                    </button>
-                    {(byItemGroups.length > 0 ||
-                      currentUnits > 0 ||
-                      redoOpen) && (
+                  {(splitMode === "EQUAL" || splitMode === "BY_SEAT") && (
+                    <div className="paypanel-builder-row">
+                      <span className="paypanel-label">
+                        {t("tableOps.paypanel.splitCount")}
+                      </span>
+                      <Stepper
+                        value={splitCount}
+                        min={SPLIT_MIN}
+                        max={SPLIT_MAX}
+                        disabled={locked}
+                        title={disabledHint}
+                        decreaseLabel={t("tableOps.paypanel.decrease")}
+                        increaseLabel={t("tableOps.paypanel.increase")}
+                        onChange={setSplitCount}
+                      />
+                      <b className="paypanel-preview">
+                        {t("tableOps.paypanel.perPerson", {
+                          amount: formatCurrency(
+                            Math.ceil(bill.totalCents / splitCount),
+                          ),
+                        })}
+                      </b>
                       <button
                         type="button"
-                        className="paypanel-ghost"
-                        disabled={busy}
-                        onClick={resetByItem}
+                        className="paypanel-apply"
+                        disabled={locked}
+                        title={disabledHint}
+                        onClick={() =>
+                          void applySplit({
+                            mode: splitMode,
+                            count: splitCount,
+                          })
+                        }
                       >
-                        {t("tableOps.paypanel.byItemCancel", "Cancelar")}
+                        {t("tableOps.paypanel.splitGenerate")}
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
+
+                  {splitMode === "BY_ITEM" && (
+                    <div className="paypanel-byitem">
+                      <p className="paypanel-hint">
+                        {t("tableOps.paypanel.byItemHint")}
+                      </p>
+                      <ul className="paypanel-byitem-items">
+                        {items.map((item) => {
+                          const available = availableFor(item);
+                          const current = byItemCurrent[item.id] ?? 0;
+                          return (
+                            <li key={item.id}>
+                              <span className="paypanel-byitem-name">
+                                <strong>{item.nameSnapshot}</strong>
+                                <small>
+                                  {item.quantity}× ·{" "}
+                                  {formatCurrency(unitPriceOf(item))}
+                                </small>
+                              </span>
+                              <Stepper
+                                value={current}
+                                min={0}
+                                max={available}
+                                disabled={locked || available === 0}
+                                title={disabledHint}
+                                decreaseLabel={t(
+                                  "tableOps.paypanel.decrease",
+                                )}
+                                increaseLabel={t(
+                                  "tableOps.paypanel.increase",
+                                )}
+                                onChange={(next) =>
+                                  setCurrentQty(item.id, next)
+                                }
+                              />
+                            </li>
+                          );
+                        })}
+                      </ul>
+
+                      {byItemGroups.length > 0 && (
+                        <>
+                          <ul className="paypanel-byitem-groups">
+                            {byItemGroups.map((group, index) => (
+                              <li key={index}>
+                                <span>
+                                  {t("tableOps.paypanel.byItemPerson", {
+                                    index: index + 1,
+                                  })}
+                                </span>
+                                <b>{formatCurrency(groupTotal(group))}</b>
+                              </li>
+                            ))}
+                          </ul>
+                          <p className="paypanel-hint">
+                            {t("tableOps.paypanel.byItemEstimate")}
+                          </p>
+                        </>
+                      )}
+
+                      <div className="paypanel-byitem-actions">
+                        <button
+                          type="button"
+                          className="paypanel-ghost"
+                          disabled={locked || currentUnits === 0}
+                          title={disabledHint}
+                          onClick={closeCurrentPerson}
+                        >
+                          {t("tableOps.paypanel.byItemClosePerson", {
+                            index: byItemGroups.length + 1,
+                          })}
+                        </button>
+                        <span className="paypanel-units-left">
+                          {t("tableOps.paypanel.byItemRemainingUnits", {
+                            count: unallocatedUnits,
+                          })}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="paypanel-apply"
+                        disabled={locked || byItemFinalGroupCount < 2}
+                        title={disabledHint}
+                        onClick={submitByItem}
+                      >
+                        {t("tableOps.paypanel.byItemApply")}
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className="paypanel-ghost"
+                    disabled={busy}
+                    onClick={cancelSplit}
+                  >
+                    {t("tableOps.paypanel.splitCancel")}
+                  </button>
                 </div>
               )}
             </div>
           )}
-        </section>
-      )}
 
-      {/* Registro de pagamento. */}
-      {canRegister ? (
-        <section className="paypanel-card paypanel-register-card">
           {selectedSplit && (
             <p className="paypanel-target-hint">
               {t("tableOps.paypanel.applyingTo", {
-                defaultValue: "Aplicando no quinhão {{name}}",
                 name:
                   selectedSplit.name ||
                   t("tableOps.paypanel.partFallback", {
-                    defaultValue: "Quinhão {{index}}",
                     index:
                       splits.findIndex(
                         (split) => split.id === selectedSplit.id,
@@ -1071,30 +1260,54 @@ export function PaymentPanel({
           )}
 
           <span className="paypanel-label">
-            {t("tableOps.paypanel.methodLabel", "Método")}
+            {t("tableOps.paypanel.methodLabel")}
           </span>
           <div
             className="paypanel-methods"
             role="group"
-            aria-label={t("tableOps.paypanel.methodLabel", "Método")}
+            aria-label={t("tableOps.paypanel.methodLabel")}
           >
-            {selectableMethods.map(({ value, label, Icon }) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={method === value}
-                className={
-                  method === value ? "paypanel-method is-active" : "paypanel-method"
-                }
-                disabled={locked}
-                title={disabledHint}
-                onClick={() => setMethod(value)}
-              >
-                <Icon size={17} />
-                <span>{label}</span>
-              </button>
-            ))}
+            {selectableMethods.map(({ value, label, Icon }) => {
+              const secondary = MORE_METHODS.includes(value);
+              if (secondary && !moreVisible) return null;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={method === value}
+                  className={[
+                    "paypanel-method",
+                    secondary ? "is-more" : "",
+                    method === value ? "is-active" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  disabled={locked}
+                  title={disabledHint}
+                  onClick={() => setMethod(value)}
+                >
+                  <Icon size={17} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
           </div>
+
+          {hasMoreMethods && (
+            <button
+              type="button"
+              className="paypanel-ghost paypanel-more-toggle"
+              aria-expanded={moreVisible}
+              disabled={locked}
+              title={disabledHint}
+              onClick={toggleMoreMethods}
+            >
+              <MoreHorizontal size={14} />
+              {moreVisible
+                ? t("tableOps.paypanel.lessMethods")
+                : t("tableOps.paypanel.moreMethods")}
+            </button>
+          )}
 
           {/*
             Perdoar dinheiro tem de deixar rastro. A filial exige o motivo por
@@ -1106,113 +1319,66 @@ export function PaymentPanel({
           */}
           {method === "COURTESY" && requireCourtesyReason && (
             <label className="paypanel-field">
-              <span>
-                {t("tableOps.paypanel.courtesyReasonLabel", "Motivo da cortesia")}
-              </span>
+              <span>{t("tableOps.paypanel.courtesyReasonLabel")}</span>
               <input
                 type="text"
                 autoComplete="off"
                 value={courtesyReason}
                 disabled={locked}
                 title={disabledHint}
-                placeholder={t(
-                  "tableOps.paypanel.courtesyReasonPlaceholder",
-                  "Ex.: prato servido frio",
-                )}
+                placeholder={t("tableOps.paypanel.courtesyReasonPlaceholder")}
                 onChange={(event) => setCourtesyReason(event.target.value)}
               />
             </label>
           )}
 
-          <span className="paypanel-label">
-            {t("tableOps.paypanel.amountLabel", "Valor")}
-          </span>
-          <div className="paypanel-seg">
-            <button
-              type="button"
-              aria-pressed={amountMode === "REMAINING"}
-              className={amountMode === "REMAINING" ? "is-active" : ""}
-              disabled={locked}
-              title={disabledHint}
-              onClick={() => setAmountMode("REMAINING")}
-            >
-              {t("tableOps.paypanel.presetRemaining", "Restante")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={amountMode === "EVEN"}
-              className={amountMode === "EVEN" ? "is-active" : ""}
-              disabled={locked}
-              title={disabledHint}
-              onClick={() => setAmountMode("EVEN")}
-            >
-              {t("tableOps.paypanel.presetSplit", "Dividir igualmente")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={amountMode === "CUSTOM"}
-              className={amountMode === "CUSTOM" ? "is-active" : ""}
-              disabled={locked}
-              title={disabledHint}
-              onClick={() => setAmountMode("CUSTOM")}
-            >
-              {t("tableOps.paypanel.presetCustom", "Valor personalizado")}
-            </button>
-          </div>
-
-          {amountMode === "EVEN" && (
-            <div className="paypanel-even">
-              <span className="paypanel-label">
-                {t("tableOps.paypanel.peopleLabel", "Pessoas")}
-              </span>
-              <Stepper
-                value={evenCount}
-                min={EVEN_MIN}
-                max={EVEN_MAX}
+          {/* Valor: nasce no restante e so vira campo quando o operador pede
+              "Dividir conta > Por valor". */}
+          {amountMode === "CUSTOM" ? (
+            <div className="paypanel-amount">
+              <label className="paypanel-field">
+                <span>{t("tableOps.paypanel.customLabel")}</span>
+                <input
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={customText}
+                  placeholder={formatCurrency(0)}
+                  disabled={locked}
+                  title={disabledHint}
+                  aria-invalid={!customResult.ok}
+                  onChange={(event) =>
+                    setCustomText(limitMoneyText(event.target.value))
+                  }
+                />
+                {!customResult.ok && customText && (
+                  <small role="alert">
+                    {t(moneyInputErrorKey(customResult.code))}
+                  </small>
+                )}
+              </label>
+              <button
+                type="button"
+                className="paypanel-ghost"
                 disabled={locked}
-                title={disabledHint}
-                decreaseLabel={t("tableOps.paypanel.decrease", "Diminuir")}
-                increaseLabel={t("tableOps.paypanel.increase", "Aumentar")}
-                onChange={setEvenCount}
-              />
-              <b className="paypanel-preview">
-                {t("tableOps.paypanel.perPerson", {
-                  defaultValue: "{{amount}} por pessoa",
-                  amount: formatCurrency(evenShare),
-                })}
-              </b>
+                onClick={chargeWholeRemaining}
+              >
+                {t("tableOps.paypanel.chargeRemaining")}
+              </button>
+            </div>
+          ) : (
+            <div className="paypanel-amount is-fixed">
+              <span className="paypanel-label">
+                {t("tableOps.paypanel.amountLabel")}
+              </span>
+              <strong>{formatCurrency(targetRemaining)}</strong>
             </div>
           )}
 
-          {amountMode === "CUSTOM" && (
-            <label className="paypanel-field">
-              <span>
-                {t("tableOps.paypanel.customLabel", "Valor a registrar")}
-              </span>
-              <input
-                inputMode="decimal"
-                autoComplete="off"
-                value={customText}
-                placeholder={formatCurrency(0)}
-                disabled={locked}
-                title={disabledHint}
-                aria-invalid={!customResult.ok}
-                onChange={(event) =>
-                  setCustomText(limitMoneyText(event.target.value))
-                }
-              />
-              {!customResult.ok && customText && (
-                <small role="alert">
-                  {t(moneyInputErrorKey(customResult.code))}
-                </small>
-              )}
-            </label>
-          )}
-
+          {/* Dinheiro: recebido e troco. */}
           {method === "CASH" && (
             <div className="paypanel-cash">
               <label className="paypanel-field">
-                <span>{t("tableOps.paypanel.receivedLabel", "Recebido")}</span>
+                <span>{t("tableOps.paypanel.receivedLabel")}</span>
                 <input
                   inputMode="decimal"
                   autoComplete="off"
@@ -1232,7 +1398,7 @@ export function PaymentPanel({
                 )}
               </label>
               <div className="paypanel-change">
-                <span>{t("tableOps.paypanel.changeLabel", "Troco")}</span>
+                <span>{t("tableOps.paypanel.changeLabel")}</span>
                 <strong>{formatCurrency(changeCents)}</strong>
               </div>
             </div>
@@ -1241,7 +1407,6 @@ export function PaymentPanel({
           {cashShortfall && (
             <p className="paypanel-hint is-warning">
               {t("tableOps.paypanel.shortfall", {
-                defaultValue: "Falta {{amount}} para o valor selecionado.",
                 amount: formatCurrency(
                   (amountCents ?? 0) - (receivedCents ?? 0),
                 ),
@@ -1255,8 +1420,100 @@ export function PaymentPanel({
                   setCustomText(centsToInput(receivedCents ?? 0));
                 }}
               >
-                {t("tableOps.paypanel.useReceived", "Usar recebido")}
+                {t("tableOps.paypanel.useReceived")}
               </button>
+            </p>
+          )}
+
+          {/* Pix: valor, gerar QR e a espera explicita. */}
+          {method === "PIX_EXTERNAL" && !pixPending && (
+            <button
+              type="button"
+              className="paypanel-apply"
+              disabled={locked || pixCreating || amountCents === null}
+              title={registerBlockTitle}
+              onClick={() => void createPixCharge()}
+              aria-busy={pixCreating}
+            >
+              {pixCreating ? (
+                <Loader2 size={15} className="paypanel-spin" />
+              ) : (
+                <QrCode size={15} />
+              )}
+              {pixCreating
+                ? t("billing.pix.creating")
+                : t("tableOps.paypanel.pixGenerate")}
+            </button>
+          )}
+
+          {pixCharge && (
+            <div className="paypanel-pix">
+              <div className="paypanel-pix-head">
+                <strong>{formatCurrency(pixCharge.amountCents)}</strong>
+                <button
+                  type="button"
+                  className="paypanel-ghost"
+                  onClick={() => setPixCharge(null)}
+                >
+                  <X size={14} />
+                  {t("tableOps.paypanel.pixDiscard")}
+                </button>
+              </div>
+              {/* QR morto nao vai para a mesa do cliente: ele leria o codigo,
+                  pagaria e ninguem receberia. */}
+              {!pixDead && pixCharge.qrImageUrl && (
+                <img
+                  className="paypanel-pix-qr"
+                  src={pixCharge.qrImageUrl}
+                  alt={t("billing.pix.qrAlt")}
+                />
+              )}
+              {!pixDead && pixCharge.qrText && (
+                <button
+                  type="button"
+                  className="paypanel-apply"
+                  onClick={() => void copyPixCode()}
+                >
+                  <Copy size={15} />
+                  {t("billing.pix.copy")}
+                </button>
+              )}
+              <p
+                className={
+                  pixDead ? "paypanel-status is-dead" : "paypanel-status"
+                }
+                role="status"
+              >
+                {/* Roda-gigante ao lado de "expirou" seria mentira: nao ha
+                    nada em andamento para esperar. */}
+                {pixDead ? (
+                  <AlertTriangle size={14} />
+                ) : (
+                  <Loader2 size={14} className="paypanel-spin" />
+                )}
+                {pixCharge.status === "PAID"
+                  ? t("billing.pix.paidSettling")
+                  : pixCharge.status === "EXPIRED"
+                    ? t("billing.pix.expired")
+                    : pixCharge.status === "FAILED"
+                      ? t("billing.pix.failed")
+                      : pixCharge.status === "CANCELLED"
+                        ? t("tableOps.paypanel.pixCancelled")
+                        : t("billing.pix.waiting")}
+              </p>
+              {!pixDead && (
+                <p className="paypanel-hint">
+                  {t("tableOps.paypanel.pixDiscardHint")}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Cartao: a maquininha e quem responde, e a tela diz isso. */}
+          {terminalMethod && busy && (
+            <p className="paypanel-status" role="status">
+              <Loader2 size={14} className="paypanel-spin" />
+              {t("tableOps.paypanel.terminalWaiting")}
             </p>
           )}
 
@@ -1265,12 +1522,14 @@ export function PaymentPanel({
             className="paypanel-register"
             disabled={
               locked ||
+              pixPending ||
               wholeBillLocked ||
               amountCents === null ||
               amountCents <= 0 ||
               amountCents > targetRemaining ||
               cashShortfall
             }
+            aria-busy={busy}
             title={registerBlockTitle}
             onClick={() => void register()}
           >
@@ -1279,26 +1538,16 @@ export function PaymentPanel({
             ) : (
               <Check size={17} />
             )}
-            <span>
-              {busy
-                ? t("tableOps.paypanel.registerBusy", "Registrando…")
-                : t("tableOps.paypanel.registerCta", "Registrar pagamento")}
-            </span>
-            <b>
-              {amountCents === null
-                ? "—"
-                : formatCurrency(Math.max(0, amountCents))}
-            </b>
+            <span>{ctaLabel}</span>
           </button>
         </section>
       ) : (
         <p className="paypanel-hint">
-          {t(
-            "tableOps.paypanel.noRegisterPermission",
-            "Sem permissão para registrar pagamentos.",
-          )}
+          {t("tableOps.paypanel.noRegisterPermission")}
         </p>
       )}
+
+      {historyList}
     </div>
   );
 }

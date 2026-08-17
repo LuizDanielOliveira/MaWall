@@ -77,6 +77,18 @@ export type PadPendingLine = {
   failed: boolean;
 };
 
+/**
+ * Um pedido ja enviado, como a comanda precisa mostra-lo: quando saiu, quantos
+ * itens levou e em que pe esta a producao.
+ */
+export type PadSentOrder = {
+  key: string;
+  number: number;
+  at: string;
+  itemCount: number;
+  statusKey: "preparing" | "ready" | "served";
+};
+
 export type OrderPadProps = Readonly<{
   products: readonly Product[];
   categories: readonly (readonly [string, string])[];
@@ -106,6 +118,13 @@ export type OrderPadProps = Readonly<{
   lockedReason: string | null;
   /** Rodadas ja enviadas — resumo, nao a lista inteira. */
   sentSummary: string | null;
+  /**
+   * Historico compacto dos pedidos ja enviados: hora, numero, quantos itens e
+   * em que pe esta a producao. E a segunda das tres partes que a comanda
+   * precisa ter — a frase de resumo sozinha nao responde "a que horas foi" nem
+   * "o que ainda esta na praca".
+   */
+  sentTimeline: readonly PadSentOrder[];
   onOpenSent: () => void;
   footerExtra?: ReactNode;
 }>;
@@ -118,8 +137,17 @@ export type OrderPadProps = Readonly<{
  * ocupar tudo. E isso que garante que nunca sobre meia fileira cortada na
  * borda de baixo — a origem do "tem conteudo embaixo e nao da para ver".
  */
+/*
+ * O TAMANHO DE ALVO DO CARTAO, EM PIXELS.
+ *
+ * O dono especificou 160-200px de largura por 88-120px de altura, e desenhou
+ * o conteudo: nome, descricao, e a linha de preco com o "+". A altura subiu de
+ * 86 para 104 porque a descricao entrou — em 86px ela espremia o preco contra
+ * o nome. 104 fica no meio da faixa pedida e ainda cabe 6 linhas numa caixa de
+ * 640px, que e a altura util do desktop.
+ */
 const ALVO_LARGURA = 178;
-const ALVO_ALTURA = 86;
+const ALVO_ALTURA = 104;
 
 function iniciais(nome: string): string {
   const partes = nome.trim().split(/\s+/).slice(0, 2);
@@ -193,6 +221,45 @@ export function OrderPad(props: OrderPadProps) {
 
   return (
     <div className="pad">
+      {/*
+        TRILHO DE CATEGORIAS — a primeira das tres colunas.
+
+        Ate agora as categorias eram uma faixa horizontal dentro da barra de
+        busca, e a folha ate defendia a rolagem lateral. Numa coluna elas ficam
+        todas visiveis de uma vez: o dono pediu reconhecimento em vez de
+        memoria, e uma faixa que rola esconde metade do cardapio atras de um
+        gesto.
+      */}
+      <nav
+        className="pad-rail"
+        role="tablist"
+        aria-label={t("pad.categoriesAria")}
+      >
+        {props.categories.length > 1 ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={props.categoryId === "ALL"}
+            className={props.categoryId === "ALL" ? "is-active" : ""}
+            onClick={() => props.onCategoryChange("ALL")}
+          >
+            {t("pad.allCategories")}
+          </button>
+        ) : null}
+        {props.categories.map(([id, nome]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={props.categoryId === id}
+            className={props.categoryId === id ? "is-active" : ""}
+            onClick={() => props.onCategoryChange(id)}
+          >
+            {nome}
+          </button>
+        ))}
+      </nav>
+
       <section className="pad-menu" aria-label={t("pad.menuAria")}>
         <header className="pad-bar">
           <label className="pad-search">
@@ -212,36 +279,6 @@ export function OrderPad(props: OrderPadProps) {
               </span>
             ) : null}
           </label>
-
-          <div
-            className="pad-cats"
-            role="tablist"
-            aria-label={t("pad.categoriesAria")}
-          >
-            {props.categories.length > 1 ? (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={props.categoryId === "ALL"}
-                className={props.categoryId === "ALL" ? "is-active" : ""}
-                onClick={() => props.onCategoryChange("ALL")}
-              >
-                {t("pad.allCategories")}
-              </button>
-            ) : null}
-            {props.categories.map(([id, nome]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={props.categoryId === id}
-                className={props.categoryId === id ? "is-active" : ""}
-                onClick={() => props.onCategoryChange(id)}
-              >
-                {nome}
-              </button>
-            ))}
-          </div>
 
           {/* O paginador so aparece quando existe mais de uma pagina: um
               controle permanentemente desabilitado e ruido. */}
@@ -295,9 +332,27 @@ export function OrderPad(props: OrderPadProps) {
                     })}
                   >
                     <span className="pad-tile-name">{produto.name}</span>
+                    {produto.description ? (
+                      <span className="pad-tile-desc">
+                        {produto.description}
+                      </span>
+                    ) : null}
                     <span className="pad-tile-foot">
                       <b>{formatCurrency(produto.priceCents)}</b>
-                      {esgotado ? <em>{t("pad.soldOut")}</em> : null}
+                      {esgotado ? (
+                        <em>{t("pad.soldOut")}</em>
+                      ) : (
+                        /*
+                          Afordancia de "adicionar", nao um botao: o cartao
+                          INTEIRO ja e o botao, e botao dentro de botao nao
+                          existe em HTML — o navegador desmonta a arvore de um
+                          jeito imprevisivel. Um `span` com `aria-hidden`
+                          mostra o gesto sem inventar um segundo alvo.
+                        */
+                        <span className="pad-tile-add" aria-hidden="true">
+                          <Plus size={13} />
+                        </span>
+                      )}
                     </span>
                   </button>
                   {temOpcoes ? (
@@ -439,6 +494,41 @@ export function OrderPad(props: OrderPadProps) {
               ))}
             </>
           )}
+
+          {/*
+            PEDIDOS ENVIADOS — a segunda parte da comanda.
+
+            Fica DENTRO do mesmo scroller do pedido atual, de proposito: a
+            folha inteira mantem exatamente uma regiao rolavel por painel, e o
+            contrato deste arquivo cobra isso. Uma secao propria com rolagem
+            propria devolveria a rolagem aninhada que acabou de sair da conta.
+          */}
+          {props.sentTimeline.length > 0 ? (
+            <section className="pad-sent" aria-label={t("pad.sentAria")}>
+              <div className="pad-sent-kicker">{t("pad.sentTitle")}</div>
+              <ol className="pad-sent-list">
+                {[...props.sentTimeline].reverse().map((pedido) => (
+                  <li key={pedido.key} className="pad-sent-row">
+                    <time className="pad-sent-at">{pedido.at}</time>
+                    <span className="pad-sent-copy">
+                      <strong>
+                        {t("pad.sentOrderNumber", { number: pedido.number })}
+                      </strong>
+                      <small>
+                        {t("pad.sentItems", { count: pedido.itemCount })}
+                        {" · "}
+                        {t(`pad.sentState.${pedido.statusKey}`)}
+                      </small>
+                    </span>
+                    <i
+                      className={`pad-sent-dot is-${pedido.statusKey}`}
+                      aria-hidden="true"
+                    />
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
         </div>
 
         <footer className="pad-round-foot">

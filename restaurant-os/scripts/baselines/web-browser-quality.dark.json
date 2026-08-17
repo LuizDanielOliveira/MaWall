@@ -4640,7 +4640,7 @@
       }
     },
     "compact:/app/floor": {
-      "signatureSha256": "95493c1bb7718784934c3f111988608cf91722f57b1979def6d2d4c52e90dd7e",
+      "signatureSha256": "0abfe69c16d0f121342041e25c76e0737fc79982f2782ed2ca8cbab1db849cb0",
       "contract": {
         "path": "/app/floor",
         "viewport": "compact",
@@ -4658,7 +4658,7 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 896,
+        "stableVisibleTextLengthBand": 928,
         "visibleInteractiveCount": 26,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
@@ -14010,7 +14010,7 @@
       }
     },
     "compact:/app/tables": {
-      "signatureSha256": "e365591427942a48457b803197863fc614c1f9356205382861625828f85f96e4",
+      "signatureSha256": "cc768028615edc911f6d4f278308ee98b4089c17d732479f5287cca00130c7aa",
       "contract": {
         "path": "/app/tables",
         "viewport": "compact",
@@ -14060,7 +14060,7 @@
               "x": 80,
               "y": 0,
               "width": 1276,
-              "height": 1708
+              "height": 768
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -21882,7 +21882,7 @@
       }
     },
     "desktop:/app/floor": {
-      "signatureSha256": "3f5dbbafb46d38e25e8eca23b3524a9d77a856c0e8cde89eb67ac7b265bd0c2b",
+      "signatureSha256": "a1bd9e044ba763eabb04bfbbedf681c3b68586a61fe71f18d25b71cfe4ead3c8",
       "contract": {
         "path": "/app/floor",
         "viewport": "desktop",
@@ -21900,7 +21900,7 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 992,
+        "stableVisibleTextLengthBand": 1024,
         "visibleInteractiveCount": 26,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
@@ -31252,7 +31252,7 @@
       }
     },
     "desktop:/app/tables": {
-      "signatureSha256": "e2995ea67cf16d58c4dd93fbeebc2ecfda973abe481aa6e0166da3f9a79a8a1f",
+      "signatureSha256": "4804b65c78364d2726723bcbb459afcca500601b2134dc083aec8c12d95fc37b",
       "contract": {
         "path": "/app/tables",
         "viewport": "desktop",
@@ -31302,7 +31302,7 @@
               "x": 80,
               "y": 0,
               "width": 1348,
-              "height": 1716
+              "height": 900
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -44859,7 +44859,7 @@
       }
     },
     "short:/app/floor": {
-      "signatureSha256": "530a9f9e0986beedadd4299e7428f906f4ca220d9086a87c9cec01ced2e489e8",
+      "signatureSha256": "924fe5c7bf78d43ae39f0814570c7f8f1c69280f20d426f3a9be6fbb1b18df83",
       "contract": {
         "path": "/app/floor",
         "viewport": "short",
@@ -44877,7 +44877,7 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 896,
+        "stableVisibleTextLengthBand": 928,
         "visibleInteractiveCount": 26,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
@@ -54229,7 +54229,7 @@
       }
     },
     "short:/app/tables": {
-      "signatureSha256": "4271615fc412def812c2f30d75faa134a1d51a3266d2e626412b7ac3c80d1844",
+      "signatureSha256": "a819feef714da87ebffab82d14994cadfeb3bfe02c76e56af0d6584ea8a28d19",
       "contract": {
         "path": "/app/tables",
         "viewport": "short",
@@ -54279,7 +54279,7 @@
               "x": 80,
               "y": 0,
               "width": 1188,
-              "height": 1700
+              "height": 640
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -62084,7 +62084,7 @@
       }
     },
     "tablet-landscape:/app/floor": {
-      "signatureSha256": "9cf0f2ff890daada5be0ae399fff261d8158a64ade14a8a32bb089ee4a646fec",
+      "signatureSha256": "88407452b270623da56ac469099431fa32f3898196d52321baa2b88d0d8b8f54",
       "contract": {
         "path": "/app/floor",
         "viewport": "tablet-landscape",
@@ -62102,7 +62102,7 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 992,
+        "stableVisibleTextLengthBand": 896,
         "visibleInteractiveCount": 26,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
@@ -62121,7 +62121,7 @@
               "x": 96,
               "y": 104,
               "width": 888,
-              "height": 792
+              "height": 636
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -62138,7 +62138,7 @@
               "x": 72,
               "y": 0,
               "width": 940,
-              "height": 924
+              "height": 768
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -62206,7 +62206,7 @@
               "x": 96,
               "y": 180,
               "width": 888,
-              "height": 716
+              "height": 560
             },
             "backgroundColor": "oklab(0.215503 0.00417818 -0.00158926)",
             "color": "rgb(245, 241, 235)",
@@ -62576,7 +62576,7 @@
               "x": 100,
               "y": 180,
               "width": 888,
-              "height": 716
+              "height": 560
             },
             "backgroundColor": "oklab(0.215503 0.00417818 -0.00158926)",
             "color": "rgb(245, 241, 235)",
@@ -62593,10 +62593,10 @@
               "status-available"
             ],
             "rect4": {
-              "x": 172,
-              "y": 272,
-              "width": 104,
-              "height": 108
+              "x": 252,
+              "y": 256,
+              "width": 80,
+              "height": 76
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -62609,7 +62609,7 @@
             "classes": [],
             "rect4": {
               "x": 864,
-              "y": 848,
+              "y": 692,
               "width": 32,
               "height": 32
             },
@@ -62624,7 +62624,7 @@
             "classes": [],
             "rect4": {
               "x": 900,
-              "y": 848,
+              "y": 692,
               "width": 32,
               "height": 32
             },
@@ -62641,7 +62641,7 @@
             ],
             "rect4": {
               "x": 936,
-              "y": 848,
+              "y": 692,
               "width": 32,
               "height": 32
             },
@@ -67464,7 +67464,7 @@
       }
     },
     "tablet-landscape:/app/overview": {
-      "signatureSha256": "b2271d6d8e86acb140ea15ce6830620e47e09ed805739254234830fcb04cc6d6",
+      "signatureSha256": "694d25bbc0c48be8a225a168480285a7a705c60e1abf4873e5acd2de1a07f749",
       "contract": {
         "path": "/app/overview",
         "viewport": "tablet-landscape",
@@ -67477,7 +67477,7 @@
         },
         "mainVisible": true,
         "h1Text": "Visão geral",
-        "stableVisibleTextLengthBand": 3200,
+        "stableVisibleTextLengthBand": 3232,
         "visibleInteractiveCount": 31,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
@@ -71454,7 +71454,7 @@
       }
     },
     "tablet-landscape:/app/tables": {
-      "signatureSha256": "29e7cc7961b48411fd60106b6e0c6d8405b71b25f216f8a1cf15ca4ccd9e8a31",
+      "signatureSha256": "cd345de8831cb8a9cc464f8479250569fe98d528b06f827324a4c05c4dd7a789",
       "contract": {
         "path": "/app/tables",
         "viewport": "tablet-landscape",
@@ -71504,7 +71504,7 @@
               "x": 72,
               "y": 0,
               "width": 940,
-              "height": 2092
+              "height": 768
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -76917,7 +76917,7 @@
       }
     },
     "tablet-portrait:/app/billing": {
-      "signatureSha256": "7656d2743e0aef20daa0d9ab86cae5eefed65d0af0d6c320b36dc47687274332",
+      "signatureSha256": "02d1b9146b519e1433776cf21ddf93d2db92b4877958c5df37224b362fadc632",
       "contract": {
         "path": "/app/billing",
         "viewport": "tablet-portrait",
@@ -77439,7 +77439,7 @@
             ],
             "rect4": {
               "x": 684,
-              "y": 948,
+              "y": 936,
               "width": 52,
               "height": 52
             },
@@ -88678,7 +88678,7 @@
       }
     },
     "tablet-portrait:/app/tables": {
-      "signatureSha256": "9b3d103a6a6017ceae2decd1c7200f790831596881b6f6fc123e88f85ab5f3eb",
+      "signatureSha256": "8e73588ff07ec1304efc216d5fe7977c486e4e3fe8f582f61412c820154e2004",
       "contract": {
         "path": "/app/tables",
         "viewport": "tablet-portrait",
@@ -88728,7 +88728,7 @@
               "x": 72,
               "y": 0,
               "width": 684,
-              "height": 3104
+              "height": 1024
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -101407,7 +101407,7 @@
       }
     },
     "wide:/app/floor": {
-      "signatureSha256": "a2f483dbbaf2aa747a0cbe2d0034b8def0dcf84562abec3bcf236030e50ad690",
+      "signatureSha256": "45a4bb6a8668af60b44786d184f270ba519c61ac43fb259c54941c72ef76832b",
       "contract": {
         "path": "/app/floor",
         "viewport": "wide",
@@ -101425,7 +101425,7 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 992,
+        "stableVisibleTextLengthBand": 1024,
         "visibleInteractiveCount": 26,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
@@ -110777,7 +110777,7 @@
       }
     },
     "wide:/app/tables": {
-      "signatureSha256": "346280dac973140c51ba4e22a7960879d0c5717204b40ba2379d3d2ead221d78",
+      "signatureSha256": "d2af0b32a3eee20915106197e051ba38f28ec0cf3ae2d4402498e44428bbd2bc",
       "contract": {
         "path": "/app/tables",
         "viewport": "wide",
@@ -110827,7 +110827,7 @@
               "x": 80,
               "y": 0,
               "width": 1828,
-              "height": 1360
+              "height": 920
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",

@@ -957,7 +957,8 @@ const ptBR = {
       // parado, falha de carga). Antes isto era `remoteData.authorityRequired`,
       // chave que não existe em catálogo nenhum: o operador lia o defaultValue
       // do componente, e ele estava com os acentos corrompidos.
-      authorityQueue: "Atualize a fila antes de alterar uma comanda de produção.",
+      authorityQueue:
+        "Atualize a fila antes de alterar uma comanda de produção.",
       authorityChannel:
         "Atualize a fila antes de avisar o canal sobre este pedido.",
       pinnedStationMissing:
@@ -1285,7 +1286,7 @@ const ptBR = {
       timeLabel: "Tempo",
       billLabel: "Conta",
       freeLabel: "Livre",
-      openService: "Abrir atendimento",
+      openService: "Abrir mesa",
       objectFallback: "Objeto",
     },
     status: {
@@ -1341,14 +1342,14 @@ const ptBR = {
       queue: "Espera",
     },
     drawerCtx: {
-      viewTab: "Ver comanda",
+      viewTab: "Ver pedidos",
       goToPayment: "Ir para pagamento",
-      orders_one: "{{count}} pedido na comanda",
-      orders_other: "{{count}} pedidos na comanda",
+      orders_one: "{{count}} pedido nesta mesa",
+      orders_other: "{{count}} pedidos nesta mesa",
       producing: "Em produção",
       ready: "Pronto para servir",
       served: "Servido",
-      requestBill: "Solicitar conta",
+      requestBill: "Marcar conta solicitada",
       finishCleaning: "Marcar como limpa",
       block: "Bloquear mesa",
       unblock: "Desbloquear mesa",
@@ -1493,25 +1494,25 @@ const ptBR = {
       capacityMismatch: "Esta mesa nao comporta o grupo.",
       // O rotulo diz a ACAO em palavra de salao; a frase de efeito diz o que
       // acontece com a CONTA, que e a parte que decide entre uma e outra.
-      transferTo: "Mudar de mesa (a conta vai junto)",
+      transferTo: "Mover atendimento (a conta vai junto)",
       transferEffect:
         "Escolha a mesa nova: o cliente muda de lugar levando os pedidos, a conta e o tempo de atendimento. Esta mesa fica livre.",
       transferEffectPicked:
         "A mesa {{from}} passa a ser a {{to}} — pedidos, conta e tempo vão junto. A {{from}} fica livre.",
       transferConfirm:
-        "Mudar o atendimento da mesa {{from}} para a mesa {{to}}?\n\nPedidos, conta e tempo vão junto, e a {{from}} fica livre. Continua sendo uma conta só.",
+        "Mover o atendimento da mesa {{from}} para a mesa {{to}}?\n\nPedidos, conta e tempo vão junto, e a {{from}} fica livre. Continua sendo uma conta só.",
       selectFreeTable: "Escolha uma mesa livre",
       noFreeTable: "Nenhuma mesa livre",
-      transfer: "Mudar de mesa",
-      transferTo_action: "Mudar para a mesa {{to}}",
-      mergeInto: "Juntar as contas em uma só",
+      transfer: "Mover atendimento",
+      transferTo_action: "Mover para a mesa {{to}}",
+      mergeInto: "Juntar mesas e contas em uma só",
       mergeEffect:
         "Escolha a outra mesa ocupada: as duas contas viram uma. A conta desta mesa é encerrada e os itens passam para a outra.",
       mergeEffectPicked:
         "Os itens da mesa {{from}} passam para a conta da mesa {{to}} e as duas viram uma conta só. A conta da {{from}} é encerrada.",
       selectOccupiedTable: "Escolha uma mesa ocupada",
       noOccupiedTable: "Nenhum outro atendimento aberto",
-      merge: "Juntar as contas",
+      merge: "Juntar mesas e contas",
       merge_action: "Juntar tudo na conta da mesa {{to}}",
       mergeConfirm:
         "Juntar a conta da mesa {{from}} na conta da mesa {{to}}?\n\nOs itens da {{from}} passam para a {{to}} e passa a existir UMA conta. A conta da {{from}} é encerrada e fica no histórico. Isto não se desfaz sozinho.",
@@ -1709,7 +1710,7 @@ const ptBR = {
       select: "selecionar",
     },
     /*
-      ESTA E A MESMA OPERACAO DO "Juntar as contas" do painel — muda so a forma
+      ESTA E A MESMA OPERACAO DO "Juntar mesas e contas" do painel — muda so a forma
       de escolher o destino, tocando no mapa em vez de num seletor. Chamar uma
       de "Juntar mesas" e a outra de "Juntar atendimentos" fazia parecer que
       eram duas coisas, e a confirmacao falando de "capacidade combinada"
@@ -1717,24 +1718,112 @@ const ptBR = {
       diz o efeito real, e igual nos dois caminhos.
     */
     joinPick: {
-      modalTitle: "Juntar as contas pelo mapa",
-      start: "Juntar contas pelo mapa",
+      modalTitle: "Juntar mesas e contas pelo mapa",
+      start: "Juntar mesas e contas pelo mapa",
       hint: "Toque na mesa ocupada que vai FICAR com a conta. Os itens da {{table}} passam para ela e as duas viram uma conta só.",
       cancel: "Cancelar",
       confirm:
         "Juntar a conta da mesa {{from}} na conta da mesa {{to}}? Os itens passam para a {{to}}, a conta da {{from}} é encerrada e fica no histórico, e o grupo passa a ocupar {{capacity}} lugares.",
     },
     quickOpen: {
-      title: "Abrir atendimento",
+      title: "Abrir mesa",
       people: "Pessoas",
       less: "Menos pessoas",
       more: "Mais pessoas",
       capacity: "cap. {{count}}",
       customer: "Cliente (opcional)",
       customerNote: "Cliente: {{name}}",
-      cta: "Abrir atendimento",
-      withMenu: "Abrir direto no cardápio",
+      cta: "Abrir mesa",
+      withMenu: "Abrir e adicionar pedido",
       done: "Atendimento aberto — cronômetro iniciado.",
+    },
+    /*
+      UMA ACAO PRINCIPAL POR ESTADO. O rotulo diz o PROXIMO PASSO, com o numero
+      ou o valor dentro dele — "Revisar e enviar 2 itens" e "Receber R$ 27,50
+      restantes" se conferem contra a mesa antes do toque; "Ver comanda" nao
+      dizia nem se ia lancar item, acompanhar producao ou cobrar.
+    */
+    inspector: {
+      menu: "Mais ações desta mesa",
+      menuSection: "Ações da mesa",
+      denied: "Seu perfil não tem esta ação. Peça a um gerente.",
+      action: {
+        openAndOrder: "Abrir e adicionar pedido",
+        addFirstOrder: "Adicionar primeiro pedido",
+        reviewDraft_one: "Revisar e enviar {{count}} item",
+        reviewDraft_other: "Revisar e enviar {{count}} itens",
+        addOrder: "Adicionar pedido",
+        startPayment: "Iniciar pagamento",
+        receiveRemaining: "Receber {{amount}} restantes",
+        finishAndRelease: "Finalizar e liberar mesa",
+        unblock: "Desbloquear mesa",
+        finishCleaning: "Mesa limpa e liberada",
+      },
+      move: "Mover mesa",
+      merge: "Juntar mesas e contas",
+      block: "Bloquear mesa",
+      requestBill: "Marcar conta solicitada",
+      cancelSession: "Cancelar mesa sem consumo",
+      lastBill: "Ver última conta",
+    },
+    /*
+      O MAPA E O SELETOR. Escolher a mesa de destino num `select` de 200px joga
+      fora a unica coisa que este produto tem e um formulario nao tem: a
+      posicao real das mesas no salao.
+    */
+    pick: {
+      aria: "Escolha a mesa no mapa",
+      moveBadge: "Mover atendimento",
+      mergeBadge: "Juntar mesas e contas",
+      moveHint:
+        "Toque na mesa livre que vai receber o atendimento da {{table}}.",
+      mergeHint:
+        "Toque na mesa ocupada que vai ficar com a conta da {{table}}.",
+      eligible_one: "{{count}} mesa disponível",
+      eligible_other: "{{count}} mesas disponíveis",
+      noneMove: "Nenhuma mesa livre no momento.",
+      noneMerge: "Nenhuma mesa ocupada compatível no momento.",
+      cancel: "Cancelar",
+    },
+    consequence: {
+      people_one: "{{count}} pessoa",
+      people_other: "{{count}} pessoas",
+      orders_one: "{{count}} pedido",
+      orders_other: "{{count}} pedidos",
+      draft_one: "{{count}} item em rascunho",
+      draft_other: "{{count}} itens em rascunho",
+      bill: "{{amount}} de conta",
+      billUnknown: "O valor da conta não aparece para o seu perfil.",
+    },
+    moveConfirm: {
+      title: "Mover atendimento da mesa {{from}} para a mesa {{to}}?",
+      lead: "Serão movidos:",
+      free: "A mesa {{from}} fica livre. Continua sendo uma conta só.",
+      confirm: "Mover atendimento",
+      cancel: "Cancelar",
+    },
+    mergeConfirm: {
+      title: "Juntar a conta da mesa {{from}} na mesa {{to}}?",
+      lead: "Passam para a mesa {{to}}:",
+      closes:
+        "A conta da mesa {{from}} é encerrada, fica no histórico, e a mesa fica livre.",
+      irreversible: "Isto não pode ser desfeito pelo mapa.",
+      confirm: "Juntar mesas e contas",
+      cancel: "Cancelar",
+    },
+    cancelConfirm: {
+      title: "Cancelar a mesa {{table}} sem consumo?",
+      lead: "O atendimento é encerrado e a mesa fica livre.",
+      clean: "Nenhum pedido foi enviado e não há pagamento registrado.",
+      reason: "Cancelado sem consumo pelo mapa do salão.",
+      confirm: "Cancelar e liberar mesa",
+      keep: "Manter atendimento",
+    },
+    undo: {
+      moved: "Atendimento movido para a mesa {{to}}.",
+      merged: "Contas juntadas na mesa {{to}}.",
+      action: "Desfazer",
+      done: "Movimentação desfeita — o atendimento voltou para a mesa {{to}}.",
     },
     fs: {
       enter: "Tela cheia",
@@ -1744,7 +1833,7 @@ const ptBR = {
       offline: "Sem conexão",
     },
     nextAction: {
-      open: "Abrir atendimento",
+      open: "Abrir mesa",
       attend: "Atender agora",
       closeBill: "Fechar conta",
       clean: "Concluir limpeza",
@@ -1984,8 +2073,11 @@ const ptBR = {
       ofTotal: "de {{total}}",
       serviceFee: "Serviço {{amount}}",
       discount: "Desconto −{{amount}}",
-      settledTitle: "Pago integralmente",
+      settledTitle: "Conta paga",
       settledSubtitle: "Conta quitada — nenhum valor pendente.",
+      finishCta: "Finalizar e liberar mesa",
+      finalBillCta: "Emitir comprovante",
+      receiptCta: "Comprovante",
       historyTitle: "Pagamentos registrados",
       historyEmpty: "Nenhum pagamento registrado ainda.",
       reversedTag: "estorno −{{amount}}",
@@ -2002,19 +2094,26 @@ const ptBR = {
       courtesyReasonRequired: "Informe o motivo da cortesia.",
       courtesyDisabled:
         "Cortesia está desabilitada nas configurações da filial.",
+      moreMethods: "Mais métodos",
+      lessMethods: "Menos métodos",
+      terminalWaiting: "Aguardando terminal…",
+      pixGenerate: "Gerar QR Pix",
+      pixCancelled: "Cobrança cancelada — gere uma nova.",
+      pixDiscard: "Descartar QR",
+      pixDiscardHint:
+        "Descartar fecha só esta tela — a cobrança segue válida no provedor até expirar.",
+      pixBlocksManual:
+        "Aguardando o Pix. Descarte o QR para registrar por outro método.",
       amountLabel: "Valor",
-      presetRemaining: "Restante",
-      presetSplit: "Dividir igualmente",
-      presetCustom: "Valor personalizado",
-      peopleLabel: "Pessoas",
+      chargeRemaining: "Cobrar o restante",
       perPerson: "{{amount}} por pessoa",
-      customLabel: "Valor a registrar",
-      customPlaceholder: "0,00",
+      customLabel: "Valor a receber",
       receivedLabel: "Recebido",
       changeLabel: "Troco",
       shortfall: "Falta {{amount}} para o valor selecionado.",
       useReceived: "Usar recebido",
-      registerCta: "Registrar pagamento",
+      registerCta: "Registrar {{amount}}",
+      registerRemainingCta: "Registrar {{amount}} restantes",
       registerBusy: "Registrando…",
       noRegisterPermission: "Sem permissão para registrar pagamentos.",
       disabledHint:
@@ -2029,15 +2128,23 @@ const ptBR = {
         "Não foi possível concluir. Verifique a conexão e tente novamente.",
       applyingTo: "Aplicando no quinhão {{name}}",
       pickSplit: "Selecione um quinhão da divisão para registrar o pagamento.",
+      scopeLabel: "Escopo da cobrança",
+      scopeWhole: "Pagar total",
       splitsTitle: "Divisão da conta",
+      splitHow: "Como deseja dividir?",
       partFallback: "Quinhão {{index}}",
       partPaid: "Pago",
       partRemaining: "restam {{amount}}",
       splitEqual: "Igualmente",
       splitBySeat: "Por pessoa",
       splitByItem: "Por item",
+      splitByAmount: "Por valor",
+      byAmountHint:
+        "Informe quanto receber agora; o restante continua em aberto na conta.",
       splitCount: "Quinhões",
       splitCreate: "Dividir conta",
+      splitGenerate: "Gerar divisão",
+      splitCancel: "Cancelar divisão",
       splitRedo: "Refazer divisão",
       splitLocked:
         "A divisão fica travada após o primeiro pagamento registrado.",
@@ -2059,6 +2166,10 @@ const ptBR = {
     },
   },
   tableOp: {
+    leaveWithDraft_one:
+      "Você tem {{count}} item que ainda não foi enviado para a produção. Ele fica guardado nesta mesa, mas a cozinha ainda não o recebeu. Sair mesmo assim?",
+    leaveWithDraft_other:
+      "Você tem {{count}} itens que ainda não foram enviados para a produção. Eles ficam guardados nesta mesa, mas a cozinha ainda não os recebeu. Sair mesmo assim?",
     status: {
       available: "Livre",
       occupied: "Ocupada",
@@ -2091,9 +2202,9 @@ const ptBR = {
       bill: "Conta",
       people: "Pessoas",
       elapsed: "{{elapsed}} de atendimento",
-      rounds: "Rodadas",
-      roundCount_one: "{{count}} rodada",
-      roundCount_other: "{{count}} rodadas",
+      rounds: "Pedidos",
+      roundCount_one: "{{count}} pedido",
+      roundCount_other: "{{count}} pedidos",
       itemCount_one: "{{count}} item",
       itemCount_other: "{{count}} itens",
       production: "Produção",
@@ -2104,7 +2215,7 @@ const ptBR = {
     },
     rounds: {
       kicker: "Enviados",
-      title: "Rodada {{number}}",
+      title: "Pedido {{number}}",
       statusReady: "Pronto",
       statusDelivered: "Entregue",
       statusCancelled: "Cancelado",
@@ -2125,7 +2236,15 @@ const ptBR = {
       stillOpen: "Atendimento ainda aberto",
     },
     actions: {
-      close: "Fechar",
+      /*
+        A operação de mesa virou TELA da rota: não existe mais modal para
+        fechar, então "Fechar" saiu daqui — a chave `close` estava sem nenhum
+        chamador. Quem sai da tela VOLTA para o mapa, e é isso que o botão diz.
+        `backToMapShort` é o rótulo visível ao lado da seta; `backToMap` é o
+        nome completo que o leitor de tela anuncia.
+      */
+      backToMap: "Voltar ao mapa do salão",
+      backToMapShort: "Mapa",
       retry: "Tentar novamente",
       back: "Voltar",
       cancel: "Cancelar",
@@ -2138,17 +2257,17 @@ const ptBR = {
       registerPayment: "Registrar pagamento",
       closeSession: "Encerrar atendimento",
       closeSessionAndRelease: "Encerrar e liberar mesa",
-      resumeBill: "Retomar consumo",
+      resumeBill: "Voltar aos pedidos",
       newOrder: "Novo pedido",
-      cancelEmptySession: "Cancelar atendimento sem consumo",
+      cancelEmptySession: "Cancelar mesa sem consumo",
       goToPayment: "Ir para pagamento",
       closeAttendance: "Encerrar atendimento e enviar para limpeza",
-      resumeConsumption: "Retomar consumo",
+      resumeConsumption: "Voltar aos pedidos",
       reviewBill: "Revisar conta",
     },
     loading: {
       title: "Sincronizando atendimento",
-      detail: "Buscando comanda, produção e conta desta mesa.",
+      detail: "Buscando pedidos, produção e conta desta mesa.",
     },
     error: {
       title: "Não foi possível carregar o atendimento",
@@ -2156,12 +2275,12 @@ const ptBR = {
     },
     open: {
       kicker: "Próxima ação",
-      title: "Abrir atendimento",
+      title: "Abrir mesa",
       body: "Quantas pessoas estão na mesa? Você já pode lançar o primeiro pedido em seguida.",
       people: "Pessoas",
       fewerPeople: "Menos pessoas",
       morePeople: "Mais pessoas",
-      openAndOrder: "Abrir e lançar pedido",
+      openAndOrder: "Abrir e adicionar pedido",
     },
     reserve: {
       open: "Reservar mesa",
@@ -2185,7 +2304,10 @@ const ptBR = {
       blockedBody: "Desbloqueie a mesa para voltar a recebê-la na operação.",
     },
     tabs: {
-      comanda: "Comanda",
+      // A CHAVE continua `comanda` porque ela espelha o id da aba
+      // (`activeTab === "comanda"`, `table-operation-tab-comanda`), que o
+      // contrato de design prende. Quem muda é o VALOR, que é o que o salão lê.
+      comanda: "Pedidos",
       conta: "Conta",
     },
     comanda: {
@@ -2195,7 +2317,7 @@ const ptBR = {
       searchPlaceholder: "Buscar no cardápio…",
       allCategories: "Tudo",
       lockedPaymentStage:
-        "Conta em fechamento. Retome o consumo na aba Conta para lançar novos itens.",
+        "Conta em fechamento. Use Voltar aos pedidos na aba Conta para lançar novos itens.",
       lockedGeneric: "Não é possível lançar itens agora.",
       addProductAria: "Adicionar {{name}} por {{price}}",
       customizeAria: "Personalizar {{name}}",
@@ -2223,7 +2345,7 @@ const ptBR = {
       items_one: "{{count}} item",
       items_other: "{{count}} itens",
       clear: "Limpar",
-      emptyTitle: "Comanda vazia",
+      emptyTitle: "Pedido atual vazio",
       emptyBody: "Toque nos itens do cardápio à esquerda para montar o pedido.",
       perUnit: "{{price}} / un",
       notes: "Obs: {{notes}}",
@@ -2235,11 +2357,11 @@ const ptBR = {
       routeBar: "{{count}} para o bar",
       routeDirect: "{{count}} direto na conta",
       emptyNextRound:
-        "Nenhum item em montagem. Toque no cardápio para iniciar a próxima rodada.",
+        "Nenhum item em montagem. Toque no cardápio para começar o próximo pedido.",
     },
     conta: {
       sentItems: "Itens enviados",
-      sentEmpty: "Nenhum item enviado ainda. Lance um pedido na comanda.",
+      sentEmpty: "Nenhum item enviado ainda. Lance um pedido na aba Pedidos.",
       preBill: "Pré-conta",
       finalBill: "Conta final",
       receipt: "Recibo · {{method}}",
@@ -2268,8 +2390,8 @@ const ptBR = {
       tableBlocked: "Mesa bloqueada.",
       tableCleaned: "Mesa limpa e disponível.",
       tableUnblocked: "Mesa desbloqueada.",
-      itemAdded: "Item adicionado à comanda",
-      draftCleared: "Comanda limpa. Atendimento mantido aberto.",
+      itemAdded: "Item adicionado ao pedido atual",
+      draftCleared: "Pedido atual limpo. Atendimento mantido aberto.",
       orderSent: "Pedido enviado para a cozinha",
       itemsDelivered_one: "Item entregue à mesa.",
       itemsDelivered_other: "{{count}} itens entregues à mesa.",
@@ -2283,7 +2405,7 @@ const ptBR = {
       tableReleased: "Mesa liberada · marcada para limpeza",
       customerLinked: "Cliente vinculado à mesa.",
       customerRemoved: "Cliente removido da mesa.",
-      roundSent: "Rodada {{number}} enviada · {{routing}}",
+      roundSent: "Pedido {{number}} enviado · {{routing}}",
       attendanceClosed: "Atendimento encerrado · mesa enviada para limpeza",
     },
     reasons: {
@@ -2384,7 +2506,7 @@ const ptBR = {
       productionEyebrow: "Produção",
       productionTitle: "Pedido em preparo",
       productionBody:
-        "Cozinha e bar atualizam esta mesa automaticamente. Novas rodadas continuam liberadas.",
+        "Cozinha e bar atualizam esta mesa automaticamente. Novos pedidos continuam liberados.",
       kitchen: "Cozinha",
       bar: "Bar",
       ready: "Prontos",
@@ -2417,12 +2539,16 @@ const ptBR = {
     },
   },
   /*
-    COMANDA RAPIDA — o teclado de pedidos que substituiu o cardapio rolavel.
+    TECLADO DE PEDIDOS — substituiu o cardapio rolavel.
     Ver `components/table-action/OrderPad.tsx`.
+
+    O vocabulario aqui e o do salao: o que esta em montagem e o "pedido atual",
+    e o que ja subiu para a praca e um "pedido enviado". "Rodada" saiu porque
+    era palavra de dentro de casa — ninguem no salao pede uma rodada.
   */
   pad: {
     menuAria: "Cardápio",
-    roundAria: "Rodada atual",
+    roundAria: "Pedido atual",
     categoriesAria: "Categorias",
     searchPlaceholder: "Buscar e apertar Enter…",
     enterAdds: "Enter lança",
@@ -2433,12 +2559,12 @@ const ptBR = {
     customizeAria: "Escolher opções de {{name}}",
     soldOut: "Esgotado",
     noResults: "Nenhum produto com esse nome.",
-    roundTitle: "Rodada",
+    roundTitle: "Pedido atual",
     roundEmpty: "nada lançado",
     roundCount_one: "{{count}} item",
     roundCount_other: "{{count}} itens",
     roundHint: "Toque num produto para começar. Ele entra aqui na hora.",
-    clear: "Limpar rodada",
+    clear: "Limpar pedido atual",
     decrease: "Tirar um",
     increase: "Somar um",
     // O item ja vale para quem pediu e ainda nao subiu. Dizer "salvando" e o
@@ -2448,14 +2574,33 @@ const ptBR = {
     failed: "não subiu — tocar para tentar de novo",
     retry: "Repetir",
     discard: "Descartar",
-    total: "Total da rodada",
-    send: "Enviar para a produção",
+    total: "Total do pedido atual",
+    send: "Enviar pedido",
     sendCount_one: "Enviar {{count}} item",
     sendCount_other: "Enviar {{count}} itens",
-    sentSummary_one:
-      "{{rounds}} rodada já enviada · {{count}} itens — ver na conta",
-    sentSummary_other:
-      "{{rounds}} rodadas já enviadas · {{count}} itens — ver na conta",
+    /*
+      DUAS CONTAGENS, DUAS CHAVES.
+
+      O i18next escolhe o plural pelo `count` e por mais nada. A frase antiga
+      dizia "{{rounds}} rodada(s) ... {{count}} itens" numa chave so: com 1
+      rodada e 3 itens ela caia no _other e escrevia "1 rodadas"; com 1 item
+      escrevia "1 itens", porque "itens" estava fixo no texto. Agora cada
+      numero tem a sua chave, e cada chave pluraliza pelo proprio `count`.
+    */
+    sentAria: "Pedidos ja enviados desta mesa",
+    sentTitle: "Pedidos enviados",
+    sentOrderNumber: "Pedido {{number}}",
+    sentItems_one: "{{count}} item",
+    sentItems_other: "{{count}} itens",
+    sentState: {
+      preparing: "Em preparo",
+      ready: "Pronto, aguardando entrega",
+      served: "Servido",
+    },
+    sentOrders_one: "{{count}} pedido já enviado",
+    sentOrders_other: "{{count}} pedidos já enviados",
+    sentSummary_one: "{{orders}} · {{count}} item — ver na conta",
+    sentSummary_other: "{{orders}} · {{count}} itens — ver na conta",
     sentPreparing_one: "{{count}} ainda na praça",
     sentPreparing_other: "{{count}} ainda na praça",
   },
@@ -4237,7 +4382,7 @@ const ptBR = {
     eyebrow: "Tela pequena",
     title: "A operação abre no tablet ou no computador",
     detailOperational:
-      "Comandar mesas, produção, conta e caixa exige espaço para o mapa, a comanda e a ação lado a lado. No celular, use o modo garçom: ele foi desenhado para uma mão, em pé, em movimento.",
+      "Comandar mesas, produção, conta e caixa exige espaço para o mapa, os pedidos e a ação lado a lado. No celular, use o modo garçom: ele foi desenhado para uma mão, em pé, em movimento.",
     detailLargeSurface:
       "Esta área usa painéis largos — monitor de cozinha e console da plataforma. Abra num tablet, notebook ou monitor.",
     waiterCta: "Abrir modo garçom",
@@ -5426,6 +5571,10 @@ const ptBR = {
     },
     time: {
       now: "agora",
+      // "0min" nao e um tempo: e o relogio dizendo que ainda nao comecou a
+      // contar. Abaixo de um minuto o sistema fala "< 1 min", que compoe com
+      // frase ("< 1 min de atendimento") e sozinho no chip da mesa.
+      underMinute: "< 1 min",
     },
     status: {
       table: {

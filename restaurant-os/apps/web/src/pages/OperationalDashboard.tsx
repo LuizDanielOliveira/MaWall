@@ -1122,6 +1122,39 @@ export function OperationalDashboard() {
       return <LoadingPanel label={t("overview.loading.operation")} />;
     }
 
+    /*
+     * A OPERACAO DE MESA E UMA TELA DA SECAO, NAO UMA CAMADA SOBRE ELA.
+     *
+     * Ate 17/08/2026 ela era um portal no `<body>` com backdrop e
+     * `aria-modal`: abrir uma mesa apagava o rail, o estado da rede e os
+     * avisos atras de um blur. A rota `/dashboard/{floor|tables}/table/:id` ja
+     * era gerada, parseada e sobrevivia ao botao voltar — so nao tinha
+     * conteudo proprio, servia apenas para decidir se o portal aparecia.
+     *
+     * Devolvendo-a daqui, a URL passa a valer o que promete: e a secao que
+     * troca de tela, dentro do shell, com menu, rede e notificacoes visiveis.
+     */
+    if (tableServiceOpen && tableServiceAuthorized && selectedTable) {
+      return (
+        <TableOperationModal
+          token={token}
+          table={selectedTable}
+          products={products}
+          permissions={sectionPermissionSnapshot(
+            tableServiceSection,
+            sectionAccessContext,
+          )}
+          aiDecisionId={tableServiceAiDecisionId}
+          onClose={() => {
+            setTableServiceOpen(false);
+            setTableServiceAiDecisionId(null);
+            navigateDashboard(activeSection, { replace: true });
+          }}
+          onRefresh={refreshOperationalData}
+        />
+      );
+    }
+
     switch (activeSection) {
       case "overview":
         return (
@@ -1925,26 +1958,6 @@ export function OperationalDashboard() {
         </Suspense>
       ) : null}
 
-      {tableServiceOpen && tableServiceAuthorized && selectedTable && (
-        <Suspense fallback={null}>
-          <TableOperationModal
-            token={token}
-            table={selectedTable}
-            products={products}
-            permissions={sectionPermissionSnapshot(
-              tableServiceSection,
-              sectionAccessContext,
-            )}
-            aiDecisionId={tableServiceAiDecisionId}
-            onClose={() => {
-              setTableServiceOpen(false);
-              setTableServiceAiDecisionId(null);
-              navigateDashboard(activeSection, { replace: true });
-            }}
-            onRefresh={refreshOperationalData}
-          />
-        </Suspense>
-      )}
     </>
   );
 }

@@ -1,8 +1,15 @@
 /* Restaurant OS / Table operation
  * A self-contained visual layer for every state of TableOperationModal.
- * The modal owns its scroll regions: opening it must never make the page scroll.
+ * The screen owns its scroll regions: opening it must never make the page scroll.
+ *
+ * ESTA RAIZ ERA O BACKDROP. Em 17/08/2026 a operacao de mesa deixou de ser um
+ * portal com fundo borrado e virou a TELA da rota, dentro do shell. O
+ * elemento que declarava todos os tokens `--to-*` morreu junto, entao a
+ * declaracao mudou de casa: quem os declara agora e o proprio invólucro da
+ * tela. Perder este bloco significaria cada `var(--to-...)` cair no valor de
+ * fallback em silencio — texto herdando 16px, tinta herdando a do shell.
  */
-.table-operation-v2-backdrop {
+.table-operation-v2-shell {
   /* Aurora: a família de acento do modal (ex-verde-floresta literal) herda os
      tokens de marca terracota. Os tons neutros (paper/ivory/ink/line) e
      semânticos (danger/warning) permanecem próprios. Tints derivam do acento
@@ -72,50 +79,61 @@
   --to-shadow: var(--ros-shadow-lg);
   /* Foco sólido AA (>=3:1), sem transparência: usa o token de foco Aurora. */
   --to-focus: 0 0 0 2px var(--to-paper), 0 0 0 5px var(--ros-focus-color);
-  position: fixed;
-  inset: 0;
-  z-index: 2500;
+  /*
+     A ALTURA DESCE DO SHELL, E NAO DE UM PALPITE SOBRE A JANELA.
+
+     A primeira versao calculava `100dvh` menos uma barra superior chumbada em
+     78px. Funcionava no desktop e ERRAVA em tablet-portrait, onde a barra
+     quebra em duas linhas: o gate de navegador mediu a tela passando da borda
+     inferior. Cravar um segundo numero por breakpoint seria repetir o mesmo
+     erro com mais casas decimais.
+
+     O shell ja resolve isso para cozinha, bar e entregas: `.app-main` vira
+     coluna flex com teto de `100dvh`, `.app-content` e `.app-section-swap`
+     recebem `flex: 1` com `min-block-size: 0`, e a altura desce inteira ate
+     aqui. `operations-v2.css` passou a incluir `floor` e `tables` nessa
+     corrente, e esta tela so precisa ocupar o que recebeu.
+
+     `min-block-size: 0` e o elo que faz a conta descer: sem ele um filho de
+     flex se recusa a encolher abaixo do proprio conteudo e empurra o pai. */
   display: flex;
-  inline-size: 100vw;
-  inline-size: 100dvw;
-  block-size: 100vh;
-  block-size: 100dvh;
-  align-items: center;
-  justify-content: center;
+  flex: 1 1 auto;
+  /*
+     `min-inline-size: 0`, e NAO `inline-size: 100%`.
+
+     Com `100%` a tela media contra a largura da JANELA e nao contra o espaco
+     que sobrou depois do rail: o gate mediu, em tablet-portrait, a superficie
+     comecando em x=90 com 768px de largura numa janela de 768 — 90px para
+     fora da borda direita. Como filho de um pai em coluna flex, ela ja
+     preenche o eixo transversal sozinha (`align-self: stretch`); o que faltava
+     era poder ENCOLHER, e um filho de flex se recusa a ir abaixo do proprio
+     conteudo sem este zero. E o mesmo elo que a coluna da conta precisou.
+  */
+  min-inline-size: 0;
+  min-block-size: 0;
   box-sizing: border-box;
   margin: 0;
-  padding: clamp(12px, 2vw, 28px);
   overflow: hidden;
-  /* Era `rgb(4 24 17 / 66%)` — matiz 159°. Ver a nota em `operations-v2.css`:
-     o mesmo scrim era pintado em tres arquivos, e trocar so um nao mudava
-     pixel nenhum porque a especificidade decidia por outro. */
-  background: var(--ros-overlay);
-  backdrop-filter: blur(10px) saturate(80%);
-  overscroll-behavior: contain;
-  contain: strict;
 }
 
 /*
- * The table action is also opened from the table directory, where the floor
- * map's legacy stylesheet is not guaranteed to be loaded.  Own the viewport
- * contract here so the portal never participates in the document flow.
+ * A tela toma a largura da secao. Ela nao e mais um cartao centralizado com
+ * teto de 680/1240px: aquilo existia para um dialogo pairar sobre o mapa, e
+ * era a origem do "lado esquerdo praticamente vazio" que o dono descreveu.
  */
-[data-ui-version="2"].table-operation-v2-backdrop.salon-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  inline-size: 100vw;
-  inline-size: 100dvw;
-  max-inline-size: 100dvw;
-  block-size: 100vh;
-  block-size: 100dvh;
-  max-block-size: 100dvh;
-  place-items: center;
-  box-sizing: border-box;
-  margin: 0;
-  overflow: hidden;
-  overscroll-behavior: none;
-  contain: layout paint;
+.table-operation-v2-shell > .table-operation-v2.salon-modal,
+.table-operation-v2-shell > .table-operation-v2.salon-modal.is-work {
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100%;
+  min-block-size: 0;
+  max-block-size: none;
+  border-radius: 16px;
+  /*
+     Sem a entrada em escala do modal. Ela era parte da "sensacao de
+     lentidao": a tela saltava de tamanho a cada abertura. Trocar de tela
+     dentro do shell nao precisa se anunciar. */
+  animation: none;
 }
 
 .table-operation-v2.salon-modal {
@@ -1139,13 +1157,6 @@
 
 /* Mobile and compact tablets use one contained full-height sheet. */
 @media (max-width: 780px), (max-height: 660px) and (max-width: 960px) {
-  .table-operation-v2-backdrop {
-    align-items: end;
-    padding: 0;
-    /* A declaracao de fundo saiu: era o mesmo verde da base, so que 8% mais
-       claro, e esta e a faixa onde o garcom mais usa o sistema. Sem ela, a
-       regra base vale, que agora e o token do sistema. */
-  }
 
   .table-operation-v2.salon-modal,
   .table-operation-v2.salon-modal.is-work {
@@ -1340,33 +1351,17 @@
 }
 
 /*
- * Final mobile containment guard.
- * The legacy operations layer is emitted in a different Vite chunk and may be
- * appended after this component stylesheet.  The extra class specificity is
- * intentional: it keeps its old `inline-size: 100%` content-box rule from
- * adding borders beyond the visual viewport.
+ * Contencao final no telefone.
+ *
+ * A camada legada de operacoes sai em outro chunk do Vite e pode ser anexada
+ * DEPOIS desta folha. A especificidade extra e intencional: ela impede que a
+ * regra antiga de `inline-size: 100%` em content-box acrescente borda alem da
+ * viewport visivel.
+ *
+ * O guarda do backdrop saiu junto com o backdrop em 17/08/2026 — nao ha mais
+ * elemento em posicao fixa nesta tela.
  */
 @media (max-width: 780px) {
-  [data-ui-version="2"].table-operation-v2-backdrop.salon-modal-backdrop {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    inline-size: 100vw;
-    inline-size: 100dvw;
-    max-inline-size: 100dvw;
-    block-size: 100vh;
-    block-size: 100dvh;
-    max-block-size: 100dvh;
-    align-items: flex-end;
-    justify-content: center;
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-    overscroll-behavior: none;
-    contain: layout paint;
-  }
-
   [data-ui-version="2"] .table-operation-v2.salon-modal,
   [data-ui-version="2"] .table-operation-v2.salon-modal.is-work {
     position: relative;
@@ -1453,7 +1448,7 @@
  * este agora.
  */
 @media screen {
-  [data-theme="dark"] .table-operation-v2-backdrop {
+  [data-theme="dark"] .table-operation-v2-shell {
     --to-danger: #ef8b8d;
     --to-danger-soft: #351718;
     --to-warning: #e2b53e;
@@ -1472,10 +1467,6 @@
 }
 
 @media (max-width: 1280px) {
-  [data-ui-version="2"].table-operation-v2-backdrop.salon-modal-backdrop {
-    padding: 0;
-  }
-
   .table-operation-v2.salon-modal.is-work {
     inline-size: 100vw;
     block-size: 100dvh;
@@ -1714,4 +1705,108 @@
   .table-operation-v2 .salon-conta-side > .paypanel {
     padding-inline: 14px;
   }
+}
+
+/* ==========================================================================
+   VOLTAR AO MAPA E UMA NAVEGACAO, NAO UM "FECHAR"
+
+   O X no canto dizia que a tela era descartavel e nao dizia para onde a
+   pessoa ia parar. Numa tela de rota, o gesto correto e voltar — com seta,
+   com rotulo, e no comeco da linha, onde a leitura comeca.
+   ========================================================================== */
+
+.table-operation-v2 .salon-modal-back {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  min-block-size: 44px;
+  padding-inline: 12px 14px;
+  border: 1px solid var(--to-line);
+  border-radius: 12px;
+  background: var(--ros-surface-raised);
+  color: var(--to-ink-soft);
+  cursor: pointer;
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.table-operation-v2 .salon-modal-back:hover {
+  background: var(--to-ivory-050);
+  color: var(--to-ink);
+}
+
+/* Abaixo de 780px o rotulo sai e sobra a seta: o cabecalho ja disputa espaco
+   com o nome da mesa e os numeros do atendimento. */
+@media (max-width: 780px) {
+  .table-operation-v2 .salon-modal-back {
+    padding-inline: 10px;
+  }
+
+  .table-operation-v2 .salon-modal-back > span {
+    display: none;
+  }
+}
+
+/* O segundo numero do dinheiro: quanto e, e se ja foi pago. Fica menor e mais
+   claro que o valor, porque e qualificador — nao compete com a cifra. */
+.table-operation-v2 .salon-stat-sub {
+  display: block;
+  margin-block-start: 2px;
+  color: var(--to-muted);
+  font-size: var(--to-text-micro);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* ==========================================================================
+   A TELA NUNCA MEDE CONTRA A JANELA — SEMPRE CONTRA O SHELL
+
+   Esta folha carrega meia duzia de regras que davam `100dvh` ao dialogo em
+   telas menores. Faziam sentido quando ele flutuava sobre a pagina: cobrir a
+   janela inteira era o objetivo. Agora ele e a TELA da secao, e reivindicar a
+   altura da janela dentro de um shell que ja gastou parte dela produz um
+   transbordo exato do tamanho do que veio antes.
+
+   Medido pelo gate em tablet-portrait: a superficie nascia em y=94 com 1024px
+   de altura numa janela de 1024 — 94px para fora da borda inferior. So ali,
+   porque nos outros tamanhos o rail fica a esquerda e a tela comeca em y=0,
+   onde 100dvh cabe por coincidencia.
+
+   O bloco vem no FIM do arquivo e traz o atributo de versao no seletor porque
+   as regras que ele anula moram dentro de `@media` com
+   `[data-ui-version="2"]` — sem os dois, empatava na especificidade e perdia
+   pela ordem.
+   ========================================================================== */
+
+[data-ui-version="2"].table-operation-v2-shell > .table-operation-v2.salon-modal,
+[data-ui-version="2"].table-operation-v2-shell
+  > .table-operation-v2.salon-modal.is-work {
+  inline-size: 100%;
+  /*
+     `100%`, e NAO `none`.
+
+     Escrever `none` aqui foi um erro meu: a intencao era desfazer os tetos do
+     cartao antigo (680px / 1240px centralizados), mas `none` tira a protecao
+     junto. Abaixo de 780px esta folha ainda declara `inline-size: 100dvw` para
+     o caso do dialogo em tela cheia, e sem teto a tela obedecia a JANELA em
+     vez do espaco que sobrou: o gate mediu, em tablet-portrait, 768px de
+     largura dentro de um pai de 678, comecando depois do rail — 90px para fora
+     da borda direita.
+
+     Com o teto em `100%` nao importa qual regra vence o `inline-size`: a tela
+     nao passa do container. E o mesmo raciocinio do `min-block-size: 0` —
+     dizer ao layout o que ele NAO pode fazer vale mais do que acertar o
+     numero.
+  */
+  max-inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  max-block-size: 100%;
+  height: auto;
 }

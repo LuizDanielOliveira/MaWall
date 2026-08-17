@@ -299,7 +299,7 @@ const ptBRWaiter = {
         // esta faixa aparece, o fechamento ESTÁ bloqueado.
         ruleBody:
           "O fechamento está bloqueado enquanto houver item em preparo ou pronto aguardando entrega.",
-        openKicker: "Abrir atendimento",
+        openKicker: "Abrir mesa",
         openQuestion: "Quantas pessoas estão na mesa?",
         capacity: "Capacidade: {{seats}} lugares",
         decreaseParty: "Diminuir quantidade de pessoas",
@@ -496,7 +496,7 @@ const ptBRWaiter = {
         clearFilters: "Limpar busca e categoria",
         // O recibo da rodada anterior sai de cena quando o servidor abre um
         // rascunho novo — mas a informação não se perde no caminho.
-        nextRoundOpen: "Rodada anterior enviada. Este é um novo pedido.",
+        nextRoundOpen: "Pedido anterior enviado. Este é um novo pedido.",
         tablesUnavailable:
           "Não foi possível ler as mesas desta filial. Isso é falha de leitura, não mesa fechada.",
         modifierGroupEmpty:

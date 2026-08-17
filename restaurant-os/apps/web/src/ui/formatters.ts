@@ -20,6 +20,8 @@ import {
   type Regionalization,
 } from "@restaurant-os/money-core";
 
+import i18n from "../i18n";
+
 export {
   MAX_MONEY_INPUT_CENTS,
   MAX_PUBLIC_ORDER_CENTS,
@@ -320,8 +322,18 @@ export function minutesSince(value?: string | null): number {
   }
 }
 
+/**
+ * Tempo decorrido em palavra de operacao.
+ *
+ * "0min" NAO e uma duracao: e o relogio dizendo que ainda nao comecou a contar.
+ * Era o que aparecia no cabecalho da mesa no segundo seguinte a abertura
+ * ("0min de atendimento") e no chip da mesa no mapa. Abaixo de um minuto a
+ * resposta honesta e "< 1 min" — que continua lendo bem dentro de uma frase,
+ * ao contrario de "Agora", que viraria "Agora de atendimento".
+ */
 export function formatElapsed(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
+  if (m < 1) return i18n.t("ui.time.underMinute");
   if (m < 60) return `${m}min`;
   return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`;
 }

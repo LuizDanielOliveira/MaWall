@@ -713,6 +713,27 @@
   color: var(--ros-on-brand);
 }
 
+/*
+ * O BOTAO FLUTUANTE NUNCA FICA SOBRE UMA ACAO OPERACIONAL.
+ *
+ * Ele mora no AppShell e enxergava so os overlays do proprio shell. Toda
+ * superficie portalada para o `<body>` — operacao de mesa, caixa, inventario,
+ * documentos — ficava fora do radar dele, e o circulo seguia pintado por cima
+ * da area de trabalho: sobre o carrinho, sobre o botao de enviar pedido, sobre
+ * o checkout. O `inert`/`aria-hidden` ja tirava teclado e leitor de tela; o
+ * pixel continuava la.
+ *
+ * `dialog-lifecycle` agora publica `data-overlay-open` na raiz assim que a
+ * primeira camada abre e o remove quando a ultima fecha. Qualquer camada,
+ * inclusive as que ainda nao existem, recolhe o botao sem avisar ninguem.
+ *
+ * `display: none`, e nao opacidade: um alvo transparente continua clicavel e
+ * continua na ordem de tabulacao.
+ */
+:root[data-overlay-open] .sinapse-fab {
+  display: none;
+}
+
 /* ============================ COLLAPSED RAIL ============================ */
 .ros-operations-shell.is-sidebar-collapsed .ros-sidebar {
   grid-template-rows: auto auto auto minmax(0, 1fr) auto;

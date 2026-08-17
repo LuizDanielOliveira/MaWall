@@ -27,15 +27,38 @@ const [component, stylesheet, orderPad, padStylesheet] = await Promise.all([
   readFile(padStylesheetUrl, "utf8"),
 ]);
 
-test("table operation owns a dedicated, state-aware dialog surface", () => {
+/*
+ * A OPERACAO DE MESA E UMA TELA DA ROTA, NAO UM DIALOGO.
+ *
+ * Ate 17/08/2026 ela era um portal no `<body>` com backdrop borrado,
+ * `role="dialog"` e `aria-modal="true"`. O dono descreveu o efeito como
+ * "perda de contexto" e "sensacao de aprisionamento": abrir uma mesa apagava
+ * o menu lateral, o estado da rede e os avisos atras de um scrim, e a unica
+ * saida era achar um X.
+ *
+ * A rota `/dashboard/{floor|tables}/table/:id` ja existia, ja era parseada e
+ * ja sobrevivia ao botao voltar do navegador — mas so decidia se o portal
+ * aparecia. Agora ela tem conteudo proprio.
+ *
+ * O que este teste protege e a DIFERENCA entre as duas coisas: uma tela nao
+ * portala, nao pinta backdrop, nao declara `aria-modal` (nao ha nada atras
+ * dela para tornar inerte) e nao prende o teclado. O que ela PRECISA manter e
+ * o que ja era bom no dialogo: estado legivel de fora, nome acessivel, e
+ * `aria-busy` enquanto ha dinheiro ou sessao em voo.
+ */
+test("table operation is a routed screen, not a modal over the map", () => {
   assert.match(component, /import "\.\/table-operation-v2\.css";/);
-  assert.match(component, /import \{ createPortal \} from "react-dom";/);
-  assert.match(component, /return createPortal\(/);
-  assert.match(component, /document\.body/);
-  assert.match(
-    component,
-    /className="salon-modal-backdrop table-operation-v2-backdrop"/,
-  );
+
+  // Nao portala e nao pinta scrim.
+  assert.doesNotMatch(component, /createPortal/);
+  assert.doesNotMatch(component, /table-operation-v2-backdrop/);
+  assert.doesNotMatch(component, /aria-modal="true"[\s\S]{0,400}?salon-modal-head/);
+
+  // Nao aprisiona: o ciclo de dialogo do painel principal saiu.
+  assert.doesNotMatch(component, /useDialogLifecycle\(dialogRef, onClose\)/);
+
+  // O que sobreviveu, e tem de sobreviver.
+  assert.match(component, /className="table-operation-v2-shell"/);
   assert.match(component, /data-table-operation-state=\{view\}/);
   assert.match(component, /data-ui-version="2"/);
   assert.match(component, /aria-labelledby="table-operation-title"/);
@@ -43,9 +66,26 @@ test("table operation owns a dedicated, state-aware dialog surface", () => {
     component,
     /aria-busy=\{submitting \|\| sessionQuery\.isFetching\}/,
   );
-  assert.match(component, /useDialogLifecycle\(dialogRef, onClose\)/);
+  assert.match(component, /role="region"/);
+
+  /*
+   * O personalizador de produto CONTINUA sendo dialogo de verdade: ele se
+   * sobrepoe a esta tela, entao mantem o ciclo completo (Esc, trava de foco,
+   * restauracao). Perder isto devolveria o defeito de foco que o
+   * `operational-dialogs-contract` documenta.
+   */
   assert.match(component, /useDialogLifecycle\([\s\S]*?customizerRef/);
-  assert.match(component, /role="dialog"[\s\S]*?aria-modal="true"/);
+
+  /*
+   * E o que o ciclo de dialogo dava e a rota tem de repor por conta propria:
+   * Esc volta ao mapa, e o foco entra na tela — quem clicou na mesa perdeu o
+   * botao de origem, entao sem isso o leitor de tela fica sem ponto de
+   * entrada. O Esc so vale quando o personalizador NAO esta por cima: quem
+   * esta em cima ganha a tecla.
+   */
+  assert.match(component, /evento\.key !== "Escape"/);
+  assert.match(component, /if \(customizingProductId\) return;/);
+  assert.match(component, /tela\.focus\(\{ preventScroll: true \}\)/);
 });
 
 test("product personalization does not nest a synthetic button inside a button", () => {
@@ -74,14 +114,78 @@ test("the order pad fits the viewport instead of scrolling the catalogue", () =>
   assert.match(padStylesheet, /\.pad-grid\s*\{[\s\S]*?overflow: hidden;/);
   assert.match(padStylesheet, /\.pad\s*\{[\s\S]*?overflow: hidden;/);
 
-  // A UNICA lista que pode rolar e a rodada, porque ela cresce com o pedido.
+  /*
+   * DUAS REGIOES PODEM ROLAR, E SO ESTAS DUAS.
+   *
+   * A lista da rodada, porque ela cresce com o que o cliente pede e nenhum
+   * layout adivinha o tamanho. E o trilho de categorias, que em 17/08/2026
+   * deixou de ser faixa horizontal dentro da barra de busca e virou a primeira
+   * das tres colunas — uma filial com trinta categorias precisa alcancar a
+   * trigesima.
+   *
+   * O que continua PROIBIDO e o CONTEUDO rolar: a grade de produtos PAGINA,
+   * nao rola, e era ela que produzia o defeito original de "tem produto
+   * embaixo e so aparece com zoom out". Trilho e navegacao; grade e conteudo.
+   */
   const areasComRolagem = [...padStylesheet.matchAll(/overflow-y: auto;/g)];
   assert.equal(
     areasComRolagem.length,
-    1,
-    "so a lista da rodada pode rolar no teclado de pedidos",
+    2,
+    "so a lista da rodada e o trilho de categorias podem rolar",
   );
   assert.match(padStylesheet, /\.pad-round-list\s*\{[\s\S]*?overflow-y: auto;/);
+  assert.match(padStylesheet, /\.pad-rail\s*\{[\s\S]*?overflow-y: auto;/);
+  assert.match(padStylesheet, /\.pad-grid\s*\{[\s\S]*?overflow: hidden;/);
+});
+
+/*
+ * MEDIR E NAO USAR E PIOR DO QUE NAO MEDIR.
+ *
+ * O `OrderPad` calcula colunas E linhas e injeta as duas como propriedades
+ * customizadas. Ate 17/08/2026 a folha lia so `--pad-cols`: as linhas vinham
+ * de `grid-auto-rows`, e grade automatica so cria linha que TEM conteudo.
+ * Numa filial com dois produtos no cardapio nascia UMA linha valendo `1fr` da
+ * altura toda — dois cartoes de ~640px, nome colado em cima e preco colado
+ * embaixo pelo `space-between`. Sete vezes a altura de alvo (`ALVO_ALTURA`
+ * e 86).
+ *
+ * O comentario acima da regra ate dizia "exatamente `--pad-cols` x
+ * `--pad-rows`, sem sobra". A folha nao fazia isso. Nada no repo comparava a
+ * promessa com o que estava escrito, e o unico jeito de ver era abrir uma
+ * mesa num cardapio pequeno — foi assim que o dono viu.
+ *
+ * A guarda nao e sobre estas duas variaveis: e sobre a familia. Toda
+ * propriedade customizada que o componente INJETA tem que ser lida pela folha.
+ */
+test("every custom property the order pad injects is read by its stylesheet", () => {
+  const injetadas = [
+    ...orderPad.matchAll(/"(--pad-[a-z0-9-]+)":/g),
+  ].map((achado) => achado[1]);
+
+  assert.ok(
+    injetadas.length > 0,
+    "o OrderPad deixou de injetar propriedades de layout",
+  );
+
+  const semLeitor = injetadas.filter(
+    (propriedade) => !padStylesheet.includes(`var(${propriedade}`),
+  );
+  assert.deepEqual(
+    semLeitor,
+    [],
+    `o OrderPad calcula e joga fora: ${semLeitor.join(", ")}`,
+  );
+
+  // E as duas dimensoes da grade vem de `grid-template-*`, nunca de `auto`:
+  // so o template cria as celulas vazias que dao ao cartao a altura de alvo.
+  assert.match(
+    padStylesheet,
+    /\.pad-grid\s*\{[\s\S]*?grid-template-columns: repeat\(var\(--pad-cols/,
+  );
+  assert.match(
+    padStylesheet,
+    /\.pad-grid\s*\{[\s\S]*?grid-template-rows: repeat\(var\(--pad-rows/,
+  );
 });
 
 test("the order pad answers the finger, not the network", () => {
@@ -117,7 +221,7 @@ test("the order pad answers the finger, not the network", () => {
 test("every order pad control keeps the 44px touch floor", () => {
   for (const seletor of [
     "\\.pad-search",
-    "\\.pad-cats button",
+    "\\.pad-rail button",
     "\\.pad-pager button",
     "\\.pad-tile-config",
     "\\.pad-qty button",
@@ -184,13 +288,43 @@ test("table operation tabs implement the complete keyboard pattern", () => {
 
 test("table operation visual contract is flat, touch-safe and viewport-contained", () => {
   assert.doesNotMatch(stylesheet, /(?:linear|radial|conic)-gradient\s*\(/i);
+  /*
+   * A ALTURA VEM DO SHELL POR HERANCA, NAO DE UM PALPITE SOBRE A JANELA.
+   *
+   * A primeira versao desta tela subtraia de `100dvh` uma barra superior
+   * chumbada em 78px. Funcionava no desktop e errava em tablet-portrait, onde
+   * a barra quebra em duas linhas: o gate de navegador mediu a tela passando
+   * da borda inferior. Cravar um segundo numero por breakpoint seria o mesmo
+   * erro com mais casas decimais.
+   *
+   * `flex: 1 1 auto` mais `min-block-size: 0` sao o par que faz a altura
+   * descer do `.app-section-swap`: sem o segundo, um filho de flex se recusa
+   * a encolher abaixo do proprio conteudo e empurra o pai.
+   */
   assert.match(
     stylesheet,
-    /\.table-operation-v2\.salon-modal\.is-work\s*\{[\s\S]*?100dvh/,
+    /\.table-operation-v2-shell\s*\{[\s\S]*?flex: 1 1 auto;[\s\S]*?min-block-size: 0;/,
   );
+  assert.doesNotMatch(stylesheet, /--to-shell-topbar/);
+  assert.doesNotMatch(stylesheet, /backdrop-filter/);
+  assert.doesNotMatch(stylesheet, /table-operation-v2-backdrop/);
+  /*
+   * Nada em posicao fixa: a tela mede a partir do shell. Um `position: fixed`
+   * aqui seria o backdrop voltando por outro nome — e um elemento fixo ignora
+   * o rail e a barra superior, que e justamente o que a tela veio preservar.
+   */
+  assert.doesNotMatch(stylesheet, /position: fixed/);
+
+  // A tela ocupa a largura da secao: nada de teto de cartao centralizado.
   assert.match(
     stylesheet,
-    /\[data-ui-version="2"\]\.table-operation-v2-backdrop\.salon-modal-backdrop\s*\{[\s\S]*?position: fixed;[\s\S]*?inset: 0;[\s\S]*?block-size: 100dvh;[\s\S]*?place-items: center;/,
+    /\.table-operation-v2-shell > \.table-operation-v2\.salon-modal[\s\S]*?inline-size: 100%;[\s\S]*?max-inline-size: none;/,
+  );
+
+  // Voltar ao mapa e alvo de dedo como qualquer outro comando.
+  assert.match(
+    stylesheet,
+    /\.table-operation-v2 \.salon-modal-back\s*\{[\s\S]*?min-block-size: 44px;/,
   );
   assert.match(
     stylesheet,
@@ -204,7 +338,7 @@ test("table operation visual contract is flat, touch-safe and viewport-contained
    * e `.salon-prod-config`, do painel de comanda ANTIGO — classes que o
    * `OrderPad` nao renderiza desde que substituiu aquele painel. As duas
    * asseguravam 44px numa tela que nao existe mais; o piso real esta em
-   * `.pad-cats button` e `.pad-tile-config`, cobertos pelo teste "every order
+   * `.pad-rail button` e `.pad-tile-config`, cobertos pelo teste "every order
    * pad control keeps the 44px touch floor" logo acima.
    *
    * A guarda contra isso voltar a acontecer nao e outra assercao nominal — e
@@ -212,7 +346,7 @@ test("table operation visual contract is flat, touch-safe and viewport-contained
    */
   assert.match(
     padStylesheet,
-    /\.pad-cats button\s*\{[\s\S]*?min-block-size: 44px;/,
+    /\.pad-rail button\s*\{[\s\S]*?min-block-size: 44px;/,
   );
 });
 

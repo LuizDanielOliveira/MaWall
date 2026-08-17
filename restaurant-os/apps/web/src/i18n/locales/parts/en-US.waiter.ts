@@ -287,7 +287,7 @@ const enUSWaiter: WaiterResource = {
         // the pass that nobody delivered yet) plus the branch flag.
         ruleBody:
           "Closing is blocked while items are in preparation or ready and awaiting delivery.",
-        openKicker: "Open service",
+        openKicker: "Open table",
         openQuestion: "How many people are at the table?",
         capacity: "Capacity: {{seats}} seats",
         decreaseParty: "Decrease party size",
@@ -477,7 +477,7 @@ const enUSWaiter: WaiterResource = {
           "No active products in this branch. Ask the manager to set up the menu.",
         noResults: "No product matches the search or category.",
         clearFilters: "Clear search and category",
-        nextRoundOpen: "Previous round sent. This is a new order.",
+        nextRoundOpen: "Previous order sent. This is a new order.",
         tablesUnavailable:
           "Could not read this branch's tables. That is a read failure, not a closed table.",
         modifierGroupEmpty:

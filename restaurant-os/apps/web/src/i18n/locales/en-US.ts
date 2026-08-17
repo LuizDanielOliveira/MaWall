@@ -949,12 +949,11 @@ const enUS: TranslationResource = {
     },
     board: {
       sessionExpired: "Your session expired. Sign in again.",
-      authorityQueue:
-        "Refresh the queue before changing a production ticket.",
+      authorityQueue: "Refresh the queue before changing a production ticket.",
       authorityChannel:
         "Refresh the queue before telling the channel about this order.",
       pinnedStationMissing:
-        'Station "{{station}}" does not appear in this queue\'s tickets. Check this monitor\'s address or view every station.',
+        "Station \"{{station}}\" does not appear in this queue's tickets. Check this monitor's address or view every station.",
       pinnedStationRelease: "View every station",
       pinnedStationLocked:
         "This monitor's station is locked by the address (?station=) and is not part of clearing filters.",
@@ -1270,7 +1269,7 @@ const enUS: TranslationResource = {
       timeLabel: "Time",
       billLabel: "Bill",
       freeLabel: "Free",
-      openService: "Open service",
+      openService: "Open table",
       objectFallback: "Object",
     },
     status: {
@@ -1326,14 +1325,14 @@ const enUS: TranslationResource = {
       queue: "Queue",
     },
     drawerCtx: {
-      viewTab: "View tab",
+      viewTab: "View orders",
       goToPayment: "Go to payment",
-      orders_one: "{{count}} order on the tab",
-      orders_other: "{{count}} orders on the tab",
+      orders_one: "{{count}} order at this table",
+      orders_other: "{{count}} orders at this table",
       producing: "In production",
       ready: "Ready to serve",
       served: "Served",
-      requestBill: "Request bill",
+      requestBill: "Mark bill as requested",
       finishCleaning: "Mark as clean",
       block: "Block table",
       unblock: "Unblock table",
@@ -1473,7 +1472,7 @@ const enUS: TranslationResource = {
       callNext: "Call {{name}}",
       seatNext: "Seat {{name}} - {{count}} guest(s)",
       capacityMismatch: "This table cannot fit the party.",
-      transferTo: "Move to another table (the bill goes along)",
+      transferTo: "Move service (the bill goes along)",
       transferEffect:
         "Pick the new table: the party changes place carrying its orders, bill and service time. This table becomes free.",
       transferEffectPicked:
@@ -1482,16 +1481,16 @@ const enUS: TranslationResource = {
         "Move the service from table {{from}} to table {{to}}?\n\nOrders, bill and time move along, and {{from}} becomes free. It stays a single bill.",
       selectFreeTable: "Choose a free table",
       noFreeTable: "No free table",
-      transfer: "Move table",
+      transfer: "Move service",
       transferTo_action: "Move to table {{to}}",
-      mergeInto: "Merge the bills into one",
+      mergeInto: "Merge tables and bills into one",
       mergeEffect:
         "Pick the other occupied table: the two bills become one. This table's bill is closed and its items move to the other.",
       mergeEffectPicked:
         "Items from table {{from}} move to table {{to}}'s bill and the two become a single bill. Table {{from}}'s bill is closed.",
       selectOccupiedTable: "Choose an occupied table",
       noOccupiedTable: "No other open service",
-      merge: "Merge the bills",
+      merge: "Merge tables and bills",
       merge_action: "Merge everything into table {{to}}'s bill",
       mergeConfirm:
         "Merge table {{from}}'s bill into table {{to}}'s bill?\n\nItems from {{from}} move to {{to}} and ONE bill remains. Table {{from}}'s bill is closed and kept in history. This does not undo itself.",
@@ -1689,24 +1688,101 @@ const enUS: TranslationResource = {
       select: "select",
     },
     joinPick: {
-      modalTitle: "Merge the bills from the map",
-      start: "Merge bills from the map",
+      modalTitle: "Merge tables and bills from the map",
+      start: "Merge tables and bills from the map",
       hint: "Tap the occupied table that will KEEP the bill. Items from {{table}} move to it and the two become a single bill.",
       cancel: "Cancel",
       confirm:
         "Merge table {{from}}'s bill into table {{to}}'s bill? Items move to {{to}}, table {{from}}'s bill is closed and kept in history, and the party now occupies {{capacity}} seats.",
     },
     quickOpen: {
-      title: "Open service",
+      title: "Open table",
       people: "People",
       less: "Fewer people",
       more: "More people",
       capacity: "cap. {{count}}",
       customer: "Customer (optional)",
       customerNote: "Customer: {{name}}",
-      cta: "Open service",
-      withMenu: "Open straight into the menu",
+      cta: "Open table",
+      withMenu: "Open and add order",
       done: "Service opened — timer started.",
+    },
+    inspector: {
+      menu: "More actions for this table",
+      menuSection: "Table actions",
+      denied: "Your profile does not have this action. Ask a manager.",
+      action: {
+        openAndOrder: "Open and add order",
+        addFirstOrder: "Add first order",
+        reviewDraft_one: "Review and send {{count}} item",
+        reviewDraft_other: "Review and send {{count}} items",
+        addOrder: "Add order",
+        startPayment: "Start payment",
+        receiveRemaining: "Take the remaining {{amount}}",
+        finishAndRelease: "Finish and release table",
+        unblock: "Unblock table",
+        finishCleaning: "Table cleaned and released",
+      },
+      move: "Move table",
+      merge: "Merge tables and bills",
+      block: "Block table",
+      requestBill: "Mark bill as requested",
+      cancelSession: "Cancel table with no consumption",
+      lastBill: "View last bill",
+    },
+    pick: {
+      aria: "Pick the table on the map",
+      moveBadge: "Move service",
+      mergeBadge: "Merge tables and bills",
+      moveHint:
+        "Tap the free table that will receive the service from {{table}}.",
+      mergeHint:
+        "Tap the occupied table that will keep the bill from {{table}}.",
+      eligible_one: "{{count}} table available",
+      eligible_other: "{{count}} tables available",
+      noneMove: "No free table right now.",
+      noneMerge: "No compatible occupied table right now.",
+      cancel: "Cancel",
+    },
+    consequence: {
+      people_one: "{{count}} guest",
+      people_other: "{{count}} guests",
+      orders_one: "{{count}} order",
+      orders_other: "{{count}} orders",
+      draft_one: "{{count}} unsent item",
+      draft_other: "{{count}} unsent items",
+      bill: "{{amount}} on the bill",
+      billUnknown: "The bill amount is not visible to your profile.",
+    },
+    moveConfirm: {
+      title: "Move the service from table {{from}} to table {{to}}?",
+      lead: "This will move:",
+      free: "Table {{from}} becomes free. It stays a single bill.",
+      confirm: "Move service",
+      cancel: "Cancel",
+    },
+    mergeConfirm: {
+      title: "Merge table {{from}}'s bill into table {{to}}?",
+      lead: "Moving to table {{to}}:",
+      closes:
+        "Table {{from}}'s bill is closed, kept in history, and the table becomes free.",
+      irreversible: "This cannot be undone from the map.",
+      confirm: "Merge tables and bills",
+      cancel: "Cancel",
+    },
+    cancelConfirm: {
+      title: "Cancel table {{table}} with no consumption?",
+      lead: "The service is closed and the table becomes free.",
+      clean: "No order was sent and no payment was registered.",
+      reason: "Cancelled with no consumption from the floor map.",
+      confirm: "Cancel and release table",
+      keep: "Keep service",
+    },
+    undo: {
+      moved: "Service moved to table {{to}}.",
+      merged: "Bills merged into table {{to}}.",
+      action: "Undo",
+      done: "Move undone — the service went back to table {{to}}.",
     },
     fs: {
       enter: "Full screen",
@@ -1716,7 +1792,7 @@ const enUS: TranslationResource = {
       offline: "No connection",
     },
     nextAction: {
-      open: "Open service",
+      open: "Open table",
       attend: "Attend now",
       closeBill: "Close bill",
       clean: "Finish cleaning",
@@ -1957,8 +2033,11 @@ const enUS: TranslationResource = {
       ofTotal: "of {{total}}",
       serviceFee: "Service {{amount}}",
       discount: "Discount −{{amount}}",
-      settledTitle: "Paid in full",
+      settledTitle: "Bill paid",
       settledSubtitle: "Bill settled — nothing outstanding.",
+      finishCta: "Finish and free the table",
+      finalBillCta: "Issue receipt",
+      receiptCta: "Receipt",
       historyTitle: "Recorded payments",
       historyEmpty: "No payments recorded yet.",
       reversedTag: "reversal −{{amount}}",
@@ -1974,19 +2053,26 @@ const enUS: TranslationResource = {
       courtesyReasonPlaceholder: "e.g. dish served cold",
       courtesyReasonRequired: "Enter the courtesy reason.",
       courtesyDisabled: "Courtesy is disabled in the branch settings.",
+      moreMethods: "More methods",
+      lessMethods: "Fewer methods",
+      terminalWaiting: "Waiting for the terminal…",
+      pixGenerate: "Generate Pix QR",
+      pixCancelled: "Charge cancelled — create a new one.",
+      pixDiscard: "Discard QR",
+      pixDiscardHint:
+        "Discarding only closes this view — the charge stays valid at the provider until it expires.",
+      pixBlocksManual:
+        "Waiting for Pix. Discard the QR to register with another method.",
       amountLabel: "Amount",
-      presetRemaining: "Remaining",
-      presetSplit: "Split evenly",
-      presetCustom: "Custom amount",
-      peopleLabel: "People",
+      chargeRemaining: "Charge the remaining balance",
       perPerson: "{{amount}} per person",
-      customLabel: "Amount to register",
-      customPlaceholder: "0.00",
+      customLabel: "Amount to receive",
       receivedLabel: "Received",
       changeLabel: "Change",
       shortfall: "Short {{amount}} of the selected amount.",
       useReceived: "Use received",
-      registerCta: "Register payment",
+      registerCta: "Register {{amount}}",
+      registerRemainingCta: "Register {{amount}} remaining",
       registerBusy: "Registering…",
       noRegisterPermission: "No permission to register payments.",
       disabledHint:
@@ -2000,15 +2086,23 @@ const enUS: TranslationResource = {
       errorGeneric: "Could not complete. Check the connection and try again.",
       applyingTo: "Applying to share {{name}}",
       pickSplit: "Select a share of the split to register the payment.",
+      scopeLabel: "Charge scope",
+      scopeWhole: "Pay in full",
       splitsTitle: "Bill split",
+      splitHow: "How do you want to split?",
       partFallback: "Share {{index}}",
       partPaid: "Paid",
       partRemaining: "{{amount}} left",
       splitEqual: "Evenly",
       splitBySeat: "Per person",
       splitByItem: "By item",
+      splitByAmount: "By amount",
+      byAmountHint:
+        "Enter how much to receive now; the rest stays open on the bill.",
       splitCount: "Shares",
       splitCreate: "Split bill",
+      splitGenerate: "Generate split",
+      splitCancel: "Cancel split",
       splitRedo: "Redo split",
       splitLocked: "The split locks after the first recorded payment.",
       splitCreated_one: "Split created · {{count}} share",
@@ -2029,6 +2123,10 @@ const enUS: TranslationResource = {
     },
   },
   tableOp: {
+    leaveWithDraft_one:
+      "You have {{count}} item that has not been sent to production. It stays saved on this table, but the kitchen has not received it. Leave anyway?",
+    leaveWithDraft_other:
+      "You have {{count}} items that have not been sent to production. They stay saved on this table, but the kitchen has not received them. Leave anyway?",
     status: {
       available: "Free",
       occupied: "Occupied",
@@ -2062,9 +2160,9 @@ const enUS: TranslationResource = {
       bill: "Bill",
       people: "People",
       elapsed: "{{elapsed}} of service",
-      rounds: "Rounds",
-      roundCount_one: "{{count}} round",
-      roundCount_other: "{{count}} rounds",
+      rounds: "Orders",
+      roundCount_one: "{{count}} order",
+      roundCount_other: "{{count}} orders",
       itemCount_one: "{{count}} item",
       itemCount_other: "{{count}} items",
       production: "Production",
@@ -2075,7 +2173,7 @@ const enUS: TranslationResource = {
     },
     rounds: {
       kicker: "Sent",
-      title: "Round {{number}}",
+      title: "Order {{number}}",
       statusReady: "Ready",
       statusDelivered: "Delivered",
       statusCancelled: "Cancelled",
@@ -2096,7 +2194,15 @@ const enUS: TranslationResource = {
       stillOpen: "Service still open",
     },
     actions: {
-      close: "Close",
+      /*
+        Table operation is now a ROUTE SCREEN: there is no modal left to close,
+        so "Close" is gone from here — the `close` key had no caller. Whoever
+        leaves the screen goes BACK to the map, and that is what the button
+        says. `backToMapShort` is the visible label next to the arrow;
+        `backToMap` is the full name a screen reader announces.
+      */
+      backToMap: "Back to the floor map",
+      backToMapShort: "Map",
       retry: "Try again",
       back: "Back",
       cancel: "Cancel",
@@ -2109,17 +2215,17 @@ const enUS: TranslationResource = {
       registerPayment: "Register payment",
       closeSession: "End service",
       closeSessionAndRelease: "End and release table",
-      resumeBill: "Resume consumption",
+      resumeBill: "Back to orders",
       newOrder: "New order",
-      cancelEmptySession: "Cancel service with no consumption",
+      cancelEmptySession: "Cancel table with no consumption",
       goToPayment: "Go to payment",
       closeAttendance: "End service and send to cleaning",
-      resumeConsumption: "Resume consumption",
+      resumeConsumption: "Back to orders",
       reviewBill: "Review bill",
     },
     loading: {
       title: "Syncing service",
-      detail: "Fetching this table's order pad, production and bill.",
+      detail: "Fetching this table's orders, production and bill.",
     },
     error: {
       title: "Could not load the service",
@@ -2127,12 +2233,12 @@ const enUS: TranslationResource = {
     },
     open: {
       kicker: "Next action",
-      title: "Open service",
+      title: "Open table",
       body: "How many people are at the table? You can place the first order right after.",
       people: "People",
       fewerPeople: "Fewer people",
       morePeople: "More people",
-      openAndOrder: "Open and place order",
+      openAndOrder: "Open and add order",
     },
     reserve: {
       open: "Reserve table",
@@ -2156,7 +2262,11 @@ const enUS: TranslationResource = {
       blockedBody: "Unblock the table to bring it back into operation.",
     },
     tabs: {
-      comanda: "Order pad",
+      // The KEY stays `comanda` because it mirrors the tab id
+      // (`activeTab === "comanda"`, `table-operation-tab-comanda`), which the
+      // design contract pins. Only the VALUE changes — that is what the floor
+      // actually reads.
+      comanda: "Orders",
       conta: "Bill",
     },
     comanda: {
@@ -2166,7 +2276,7 @@ const enUS: TranslationResource = {
       searchPlaceholder: "Search the menu…",
       allCategories: "All",
       lockedPaymentStage:
-        "Bill is being settled. Resume consumption on the Bill tab to add new items.",
+        "Bill is being settled. Use Back to orders on the Bill tab to add new items.",
       lockedGeneric: "Items cannot be added right now.",
       addProductAria: "Add {{name}} for {{price}}",
       customizeAria: "Customize {{name}}",
@@ -2194,7 +2304,7 @@ const enUS: TranslationResource = {
       items_one: "{{count}} item",
       items_other: "{{count}} items",
       clear: "Clear",
-      emptyTitle: "Order pad is empty",
+      emptyTitle: "Current order is empty",
       emptyBody: "Tap the menu items on the left to build the order.",
       perUnit: "{{price}} / unit",
       notes: "Notes: {{notes}}",
@@ -2206,11 +2316,11 @@ const enUS: TranslationResource = {
       routeBar: "{{count}} to the bar",
       routeDirect: "{{count}} straight to the bill",
       emptyNextRound:
-        "Nothing being assembled. Tap the menu to start the next round.",
+        "Nothing being assembled. Tap the menu to start the next order.",
     },
     conta: {
       sentItems: "Sent items",
-      sentEmpty: "No items sent yet. Place an order on the order pad.",
+      sentEmpty: "No items sent yet. Place an order on the Orders tab.",
       preBill: "Pre-bill",
       finalBill: "Final bill",
       receipt: "Receipt · {{method}}",
@@ -2239,8 +2349,8 @@ const enUS: TranslationResource = {
       tableBlocked: "Table blocked.",
       tableCleaned: "Table clean and available.",
       tableUnblocked: "Table unblocked.",
-      itemAdded: "Item added to the order pad",
-      draftCleared: "Order pad cleared. Service kept open.",
+      itemAdded: "Item added to the current order",
+      draftCleared: "Current order cleared. Service kept open.",
       orderSent: "Order sent to the kitchen",
       itemsDelivered_one: "Item delivered to the table.",
       itemsDelivered_other: "{{count}} items delivered to the table.",
@@ -2254,7 +2364,7 @@ const enUS: TranslationResource = {
       tableReleased: "Table released · marked for cleaning",
       customerLinked: "Customer linked to the table.",
       customerRemoved: "Customer removed from the table.",
-      roundSent: "Round {{number}} sent · {{routing}}",
+      roundSent: "Order {{number}} sent · {{routing}}",
       attendanceClosed: "Service ended · table sent to cleaning",
     },
     reasons: {
@@ -2356,7 +2466,7 @@ const enUS: TranslationResource = {
       productionEyebrow: "Production",
       productionTitle: "Order in preparation",
       productionBody:
-        "Kitchen and bar update this table automatically. New rounds remain available.",
+        "Kitchen and bar update this table automatically. New orders remain available.",
       kitchen: "Kitchen",
       bar: "Bar",
       ready: "Ready",
@@ -2388,9 +2498,17 @@ const enUS: TranslationResource = {
       recentActivity: "Recent activity",
     },
   },
+  /*
+    ORDER KEYPAD — replaced the scrolling menu.
+    See `components/table-action/OrderPad.tsx`.
+
+    The vocabulary here is the floor's: what is being assembled is the "current
+    order", what already went to the station is a "sent order". "Round" is gone
+    because it was back-of-house language — nobody on the floor orders a round.
+  */
   pad: {
     menuAria: "Menu",
-    roundAria: "Current round",
+    roundAria: "Current order",
     categoriesAria: "Categories",
     searchPlaceholder: "Search and press Enter…",
     enterAdds: "Enter places it",
@@ -2401,26 +2519,45 @@ const enUS: TranslationResource = {
     customizeAria: "Choose options for {{name}}",
     soldOut: "Sold out",
     noResults: "No product with that name.",
-    roundTitle: "Round",
+    roundTitle: "Current order",
     roundEmpty: "nothing placed",
     roundCount_one: "{{count}} item",
     roundCount_other: "{{count}} items",
     roundHint: "Tap a product to start. It lands here immediately.",
-    clear: "Clear round",
+    clear: "Clear current order",
     decrease: "Remove one",
     increase: "Add one",
     saving: "saving…",
     failed: "did not upload — tap to retry",
     retry: "Retry",
     discard: "Discard",
-    total: "Round total",
-    send: "Send to production",
+    total: "Current order total",
+    send: "Send order",
     sendCount_one: "Send {{count}} item",
     sendCount_other: "Send {{count}} items",
-    sentSummary_one:
-      "{{rounds}} round already sent · {{count}} items — see on the bill",
-    sentSummary_other:
-      "{{rounds}} rounds already sent · {{count}} items — see on the bill",
+    /*
+      TWO COUNTS, TWO KEYS.
+
+      i18next picks the plural from `count` and from nothing else. The old
+      sentence said "{{rounds}} round(s) ... {{count}} items" in a single key:
+      1 round with 3 items fell into _other and printed "1 rounds"; 1 item
+      printed "1 items", because "items" was frozen into the text. Now each
+      number owns a key and each key pluralizes on its own `count`.
+    */
+    sentAria: "Orders already sent from this table",
+    sentTitle: "Sent orders",
+    sentOrderNumber: "Order {{number}}",
+    sentItems_one: "{{count}} item",
+    sentItems_other: "{{count}} items",
+    sentState: {
+      preparing: "Preparing",
+      ready: "Ready, awaiting delivery",
+      served: "Served",
+    },
+    sentOrders_one: "{{count}} order already sent",
+    sentOrders_other: "{{count}} orders already sent",
+    sentSummary_one: "{{orders}} · {{count}} item — see on the bill",
+    sentSummary_other: "{{orders}} · {{count}} items — see on the bill",
     sentPreparing_one: "{{count}} still at the station",
     sentPreparing_other: "{{count}} still at the station",
   },
@@ -5367,6 +5504,10 @@ const enUS: TranslationResource = {
     },
     time: {
       now: "just now",
+      // "0min" is not a duration: it is the clock saying it has not started
+      // counting. Under a minute the system says "< 1 min", which composes
+      // inside a sentence ("< 1 min of service") and stands alone on a chip.
+      underMinute: "< 1 min",
     },
     status: {
       table: {

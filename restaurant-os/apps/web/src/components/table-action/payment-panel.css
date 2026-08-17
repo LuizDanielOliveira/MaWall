@@ -203,8 +203,11 @@
   list-style: none;
 }
 
+/* Envolve de proposito: com o comprovante na linha, uma coluna estreita
+   empurraria o valor para fora em vez de deixar o botao cair para baixo. */
 .paypanel-history-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-block-size: 44px;
@@ -229,7 +232,7 @@
 .paypanel-history-main {
   display: flex;
   min-inline-size: 0;
-  flex: 1 1 auto;
+  flex: 1 1 110px;
   flex-direction: column;
   gap: 1px;
 }
@@ -286,6 +289,18 @@
 }
 
 /* ----- Divisões ----- */
+
+/* A divisão é uma tarefa que o operador PEDE. Quando ela existe, ganha uma
+   superfície própria dentro do cartão de registro — sem virar mais um card
+   com borda competindo com a ação principal. */
+.paypanel-splits {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 13px;
+  background: var(--pp-soft);
+}
 
 .paypanel-parts {
   display: flex;
@@ -376,12 +391,65 @@
   color: inherit;
 }
 
+/* Dentro da superfície da divisão os blocos internos sobem um degrau, senão
+   ficariam do mesmo tom do fundo e o contorno sumiria. */
+.paypanel-splits :where(.paypanel-part, .paypanel-hint),
+.paypanel-splits .paypanel-byitem-items li,
+.paypanel-splits .paypanel-split-modes button {
+  background: var(--pp-raised);
+}
+
 /* Construtor de divisão. */
 
 .paypanel-builder {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* "Como deseja dividir?" — quatro escolhas de mesmo peso, em alvo de dedo. */
+.paypanel-split-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.paypanel-split-modes button {
+  display: inline-flex;
+  min-block-size: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  overflow: hidden;
+  border: 1px solid var(--pp-line);
+  border-radius: 11px;
+  background: var(--pp-soft);
+  color: var(--pp-ink-soft);
+  cursor: pointer;
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  line-height: 1.15;
+  text-align: center;
+  transition:
+    border-color var(--pp-ease),
+    background-color var(--pp-ease),
+    color var(--pp-ease);
+}
+
+.paypanel-split-modes button:hover:not(:disabled) {
+  border-color: var(--pp-line-strong);
+  color: var(--pp-ink);
+}
+
+.paypanel-split-modes button.is-active {
+  border-color: var(--ros-surface-inverse);
+  background: var(--ros-surface-inverse);
+  color: var(--ros-text-inverse);
+}
+
+.paypanel-splits .paypanel-split-modes button.is-active {
+  background: var(--ros-surface-inverse);
 }
 
 .paypanel-builder-row {
@@ -513,25 +581,26 @@
   text-transform: uppercase;
 }
 
+/* Quatro tiles largos em duas linhas: Pix, débito, crédito e dinheiro são o
+   caminho normal de receber, e cabem no polegar sem leitura de rótulo micro. */
 .paypanel-methods {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .paypanel-method {
   display: flex;
   min-block-size: 56px;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 6px 4px;
+  gap: 9px;
+  padding: 8px 12px;
   border: 1px solid var(--pp-line);
   border-radius: 12px;
   background: var(--pp-soft);
   color: var(--pp-ink-soft);
   cursor: pointer;
+  text-align: start;
   transition:
     border-color var(--pp-ease),
     background-color var(--pp-ease),
@@ -540,8 +609,8 @@
 
 .paypanel-method span {
   overflow: hidden;
-  max-inline-size: 100%;
-  font-size: var(--ros-text-2xs);
+  min-inline-size: 0;
+  font-size: var(--ros-text-sm);
   font-weight: 750;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -557,6 +626,129 @@
   border-color: var(--ros-surface-inverse);
   background: var(--ros-surface-inverse);
   color: var(--ros-text-inverse);
+}
+
+/* Voucher e cortesia são exceção, não o meio pelo qual o restaurante recebe.
+   Vivem atrás de "Mais métodos" e num degrau visual abaixo — mesmo alvo de
+   toque, ênfase menor. */
+.paypanel-method.is-more {
+  min-block-size: 44px;
+  border-style: dashed;
+  background: transparent;
+}
+
+.paypanel-method.is-more span {
+  font-size: var(--ros-text-xs);
+}
+
+.paypanel-method.is-more.is-active {
+  border-style: solid;
+}
+
+.paypanel-more-toggle {
+  align-self: flex-start;
+}
+
+/* Escopo da cobrança: o padrão já é "pagar total", então esta faixa existe
+   para OFERECER a divisão, não para exigir uma decisão antes de cobrar. */
+.paypanel-scope button {
+  gap: 6px;
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+}
+
+/* Valor. No caminho normal ele é um número, não um formulário. */
+.paypanel-amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+
+.paypanel-amount .paypanel-field {
+  flex: 1 1 180px;
+}
+
+.paypanel-amount.is-fixed {
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: var(--pp-soft);
+}
+
+.paypanel-amount.is-fixed strong {
+  color: var(--pp-ink);
+  font-family: var(--ros-font-display);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Espera honesta: terminal da maquininha e Pix aguardando o cliente pagar. */
+.paypanel-status {
+  display: flex;
+  min-block-size: 44px;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--pp-line-strong);
+  border-radius: 11px;
+  background: var(--pp-soft);
+  color: var(--pp-ink);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+}
+
+/* Cobrança morta (expirada, recusada, cancelada) não é espera: muda de cor
+   e perde a roda-gigante, senão a tela promete algo que não vai acontecer. */
+.paypanel-status.is-dead {
+  border-color: color-mix(in srgb, var(--ros-warning) 34%, transparent);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong, var(--ros-warning));
+}
+
+.paypanel-pix {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 13px;
+  background: var(--pp-soft);
+}
+
+.paypanel-pix-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.paypanel-pix-head strong {
+  color: var(--pp-ink);
+  font-family: var(--ros-font-display);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.paypanel-pix-qr {
+  align-self: center;
+  inline-size: min(220px, 100%);
+  block-size: auto;
+  border: 1px solid var(--pp-line);
+  border-radius: 12px;
+  background: var(--ros-surface);
+}
+
+/* `:not(.is-dead)` de propósito: sem ele esta regra vence por ordem de
+   origem e devolve o fundo neutro à cobrança expirada. */
+.paypanel-pix .paypanel-status:not(.is-dead),
+.paypanel-pix .paypanel-hint {
+  background: var(--pp-raised);
 }
 
 /* Segmentado (presets de valor e modos de divisão). */
@@ -773,9 +965,46 @@
   box-shadow: none;
 }
 
-.paypanel-register b {
+/* O valor mora DENTRO da frase do botão ("Registrar R$ 27,50 restantes"), e
+   não num bloco separado à direita: quem lê o botão já sabe quanto vai sair. */
+.paypanel-register span {
   font-variant-numeric: tabular-nums;
-  font-weight: 850;
+}
+
+.paypanel-settled-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* O botão de comprovante vem do design system de documentos; aqui ele veste
+   o painel para não parecer enxertado de outra tela. */
+.paypanel .paypanel-print {
+  display: inline-flex;
+  min-block-size: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid var(--pp-line-strong);
+  border-radius: 11px;
+  background: var(--pp-raised);
+  color: var(--pp-ink);
+  cursor: pointer;
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+}
+
+.paypanel .paypanel-print-block {
+  inline-size: 100%;
+}
+
+.paypanel .paypanel-history-row .paypanel-print {
+  margin-inline-start: auto;
+  padding: 6px 10px;
+  background: var(--pp-raised);
+  font-size: var(--ros-text-2xs);
+  font-weight: 750;
 }
 
 .paypanel-spin {
@@ -890,8 +1119,9 @@
 /* ----- Responsivo (a coluna pode estreitar em telas menores) ----- */
 
 @media (max-width: 420px) {
-  .paypanel-methods {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .paypanel-methods,
+  .paypanel-split-modes {
+    grid-template-columns: 1fr;
   }
 
   .paypanel-cash {

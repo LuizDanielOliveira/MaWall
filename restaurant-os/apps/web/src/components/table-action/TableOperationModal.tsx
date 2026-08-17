@@ -27,6 +27,7 @@ import {
   Users,
   WifiOff,
   X,
+  ArrowLeft,
 } from "lucide-react";
 import {
   useEffect,
@@ -36,7 +37,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { createPortal } from "react-dom";
+
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import "./table-operation-v2.css";
@@ -51,6 +52,7 @@ import {
 import {
   formatCurrency,
   formatElapsed,
+  formatTime,
   formatTimeWithSeconds,
   minutesSince,
 } from "../../ui/formatters";
@@ -105,18 +107,61 @@ type TableOperationModalProps = {
   onRefresh: () => Promise<void> | void;
 };
 
-const statusLabelKey: Record<TableStatus, string> = {
+/*
+ * TRES EIXOS, TRES RESPOSTAS.
+ *
+ * O dono apontou que "Ocupada", "Em preparo" e "Pagamento" apareciam como se
+ * fossem o mesmo tipo de estado. Nao sao: a MESA esta ocupada, a PRODUCAO
+ * esta preparando e a CONTA esta em aberto — e uma coisa nao anula a outra.
+ * O enum do servidor mistura as tres (`WAITING_SERVICE` e `ORDER_IN_PROGRESS`
+ * sao producao; `WAITING_PAYMENT` e financeiro), entao a pilula do cabecalho
+ * dizia "Em preparo" e a pessoa perdia de vista que a mesa seguia ocupada.
+ *
+ * Trocar o enum e migracao de banco. Apresentar os eixos separados nao e —
+ * e e disso que a tela precisa. Aqui a pilula volta a responder UMA pergunta:
+ * o que esta acontecendo com a MESA. Producao e dinheiro tem cada um o seu
+ * lugar no quadro ao lado.
+ */
+const eixoDaMesa: Record<TableStatus, string> = {
   AVAILABLE: "available",
   OCCUPIED: "occupied",
-  WAITING_SERVICE: "waitingService",
-  ORDER_IN_PROGRESS: "orderInProgress",
+  // Producao andando nao muda o fato de a mesa estar em atendimento.
+  WAITING_SERVICE: "occupied",
+  ORDER_IN_PROGRESS: "occupied",
+  // Este e de fato um estado da MESA: ela pediu a conta e nao recebe mais
+  // pedido novo sem uma acao explicita.
   WAITING_PAYMENT: "waitingPayment",
   DIRTY: "dirty",
   BLOCKED: "blocked",
 };
 
-function statusLabel(t: TFunction, status: TableStatus) {
-  return t(`tableOp.status.${statusLabelKey[status]}`);
+function rotuloDaMesa(t: TFunction, status: TableStatus) {
+  return t(`tableOp.status.${eixoDaMesa[status]}`);
+}
+
+/*
+ * O eixo financeiro reusa `billing.status.*`, que ja existe e ja e traduzido
+ * nos dois catalogos. Inventar `tableOp.payment.*` criaria um segundo
+ * vocabulario para a mesma coisa — exatamente a inconsistencia de linguagem
+ * que o diagnostico lista.
+ */
+function rotuloDaConta(
+  t: TFunction,
+  billStatus: string | null | undefined,
+  paidCents: number,
+  totalCents: number,
+) {
+  if (!billStatus) return null;
+  if (billStatus === "PAID" || billStatus === "CLOSED") {
+    return t("billing.status.paid");
+  }
+  if (paidCents > 0 && paidCents < totalCents) {
+    return t("billing.status.partiallyPaid");
+  }
+  if (billStatus === "PAYMENT_REQUESTED") {
+    return t("billing.status.paymentRequested");
+  }
+  return t("billing.status.open");
 }
 
 const statusToneVar: Record<TableStatus, string> = {
@@ -192,12 +237,93 @@ export function TableOperationModal({
   const lastTableIdRef = useRef(table.id);
   const dialogRef = useRef<HTMLDivElement>(null);
   const customizerRef = useRef<HTMLDivElement>(null);
-  useDialogLifecycle(dialogRef, onClose);
+  /*
+   * A OPERACAO DE MESA DEIXOU DE SER UM DIALOGO.
+   *
+   * Ela era um portal no `<body>` com backdrop, `role="dialog"` e
+   * `aria-modal="true"`. Isso e o que o dono chamou de "sensacao de
+   * aprisionamento": a tela inteira sumia atras de um blur, o menu lateral e o
+   * estado de rede desapareciam, e voltar exigia achar um X.
+   *
+   * Agora ela e a TELA da rota `/dashboard/{floor|tables}/table/:id`, que ja
+   * existia e ja sobrevivia ao botao voltar do navegador — so nao tinha
+   * conteudo proprio. Como tela, ela nao pode declarar `aria-modal`: nao ha
+   * nada atras dela para tornar inerte.
+   *
+   * O que o ciclo de vida de dialogo dava e precisa continuar existindo:
+   *   - Esc volta para o mapa (abaixo);
+   *   - o foco entra na tela ao abrir, em vez de ficar no botao que sumiu.
+   * O que ele dava e NAO deve mais existir: trava de scroll do body e
+   * armadilha de foco. Uma tela nao aprisiona o teclado.
+   *
+   * O personalizador de produto continua sendo dialogo de verdade — ele SE
+   * sobrepoe a esta tela — e mantem o ciclo completo.
+   */
   useDialogLifecycle(
     customizerRef,
     () => setCustomizingProductId(null),
     Boolean(customizingProductId),
   );
+
+  useEffect(() => {
+    const tela = dialogRef.current;
+    if (!tela) return;
+    // Foco no proprio painel: quem clicou na mesa perdeu o botao de origem,
+    // entao o leitor de tela precisa de um ponto de entrada nomeado.
+    tela.focus({ preventScroll: true });
+  }, []);
+
+  /*
+   * O Esc sai pela MESMA porta que o botao, com a mesma guarda de rascunho.
+   *
+   * Via ref, e nao via dependencia: o efeito so reassina quando o
+   * personalizador abre ou fecha, entao uma funcao capturada na assinatura
+   * envelheceria junto com a contagem de itens — o aviso deixaria de aparecer
+   * exatamente para quem acabou de lancar alguma coisa.
+   */
+  const sairRef = useRef<() => void>(onClose);
+  useEffect(() => {
+    function aoTeclar(evento: KeyboardEvent) {
+      if (evento.key !== "Escape") return;
+      /*
+       * QUEM ESTA POR CIMA GANHA A TECLA.
+       *
+       * A primeira versao testava so `customizingProductId`, e o gate mostrou
+       * dois furos: fechar a previa de documento fechava a operacao junto, e
+       * o Esc sobre o personalizador levava os dois. A razao e que este e um
+       * ouvinte de `window` — o `stopPropagation` que os dialogos usam nao
+       * alcanca outro ouvinte no mesmo alvo, e a tela nao tem como conhecer,
+       * uma a uma, as camadas que podem se abrir sobre ela.
+       *
+       * A pergunta certa nao e "qual dialogo esta aberto", e sim "existe
+       * ALGUM". `dialog-lifecycle` ja publica isso na raiz desde que o botao
+       * flutuante precisou da mesma informacao. Uma camada aberta — esta,
+       * futura, de quem for — cala o Esc da tela.
+       *
+       * E a pergunta tem de ser feita na CAPTURA, nao na bolha. Perguntando na
+       * bolha a resposta chega tarde: o handler do dialogo de cima ja rodou,
+       * o React ja processou o fechamento dele de forma sincrona (keydown e
+       * evento discreto), a limpeza ja liberou a trava e o marcador ja saiu da
+       * raiz. A tela entao lia "nenhuma camada aberta" e se fechava junto —
+       * era assim que fechar a previa de documento levava a operacao de mesa
+       * embora. Na captura a tela pergunta ANTES de qualquer camada reagir.
+       */
+      if (document.documentElement.dataset.overlayOpen) return;
+      /*
+       * E o marcador nao basta sozinho. Ele nasce dentro de um efeito, entao
+       * existe uma janela entre o dialogo aparecer e a raiz saber disso; o
+       * gate mediu exatamente essa janela, com o personalizador visivel e a
+       * operacao fechando junto. A presenca de um `role="dialog"` no documento
+       * e verdade no mesmo instante em que o dialogo existe, sem depender de
+       * efeito nenhum — e todo dialogo desta base declara o papel.
+       */
+      if (document.querySelector('[role="dialog"]')) return;
+      if (customizingProductId) return;
+      sairRef.current();
+    }
+    window.addEventListener("keydown", aoTeclar, true);
+    return () => window.removeEventListener("keydown", aoTeclar, true);
+  }, [customizingProductId]);
   useEffect(() => {
     if (lastTableIdRef.current === table.id) return;
     lastTableIdRef.current = table.id;
@@ -676,6 +802,30 @@ export function TableOperationModal({
     [],
   );
 
+  /*
+   * TROCAR DE MESA ESVAZIA A FILA OTIMISTA.
+   *
+   * O reset de troca de mesa la em cima zerava sessao, aba, pessoas, busca e
+   * categoria — e deixava `pendentes` e `bufferRef` de pe. Os dois guardam
+   * item que o dedo ja lancou e a rede ainda nao confirmou, com o `rascunhoId`
+   * da mesa ANTERIOR. Sair da Mesa 8 para a Mesa 3 com um hamburguer no buffer
+   * de 320 ms lancava o hamburguer na conta errada, sem nenhum aviso.
+   *
+   * Nao ha o que salvar: o `descarregarBuffer` pendente aponta para um
+   * rascunho que nao e mais o desta tela. Cancelar o timer e limpar as duas
+   * estruturas e a unica saida honesta — e o operador ainda ve o rascunho
+   * inteiro ao voltar para a mesa de origem, porque o que ja subiu esta no
+   * servidor.
+   */
+  useEffect(() => {
+    if (descargaRef.current) {
+      window.clearTimeout(descargaRef.current);
+      descargaRef.current = null;
+    }
+    bufferRef.current.clear();
+    setPendentes([]);
+  }, [table.id]);
+
   /**
    * Uma atualizacao para VARIAS escritas. Antes cada item lancado disparava um
    * `refreshAll` proprio, e dez itens custavam dez rodadas de refetch — a mesa
@@ -920,7 +1070,6 @@ export function TableOperationModal({
           ? t("tableOp.toasts.roundSent", {
               number: roundNumber,
               routing: sentRoutingLabel,
-              defaultValue: "Rodada {{number}} enviada · {{routing}}",
             })
           : t("tableOp.toasts.orderSent"),
       );
@@ -1019,7 +1168,6 @@ export function TableOperationModal({
     toast.success(
       t(
         "tableOp.toasts.attendanceClosed",
-        "Atendimento encerrado · mesa enviada para limpeza",
       ),
     );
     onClose();
@@ -1076,6 +1224,32 @@ export function TableOperationModal({
     0,
   );
 
+  /*
+   * SAIR COM ITEM NAO ENVIADO AVISA — E O AVISO DIZ A VERDADE.
+   *
+   * O criterio de aceite pede aviso claro ao fechar a tela com itens nao
+   * enviados. O aviso facil seria "voce vai perder os itens", e seria MENTIRA:
+   * o rascunho e um pedido `DRAFT` no servidor e continua la ao reabrir a
+   * mesa. O que a pessoa perde de verdade e outra coisa — ela sai achando que
+   * mandou para a cozinha, e a cozinha nunca viu.
+   *
+   * Entao a frase fala do que realmente acontece: os itens ficam guardados na
+   * mesa, mas a producao nao comecou. Sem isso o garcom volta vinte minutos
+   * depois procurando um prato que ninguem esta fazendo.
+   */
+  const temItemNaoEnviado = draftCount > 0 || pendentes.length > 0;
+
+  function sairDaTela() {
+    if (temItemNaoEnviado) {
+      const seguir = window.confirm(
+        t("tableOp.leaveWithDraft", { count: draftCount + pendentes.length }),
+      );
+      if (!seguir) return;
+    }
+    onClose();
+  }
+  sairRef.current = sairDaTela;
+
   const sentItems = sentOrders.flatMap((order) =>
     (order.items ?? []).filter((item) => item.status !== "CANCELLED"),
   );
@@ -1102,31 +1276,58 @@ export function TableOperationModal({
   );
   const routingLabel = [
     draftRouting.kitchen > 0
-      ? t("tableOp.cart.routeKitchen", {
-          count: draftRouting.kitchen,
-          defaultValue: "{{count}} para a cozinha",
-        })
+      ? t("tableOp.cart.routeKitchen", { count: draftRouting.kitchen })
       : null,
     draftRouting.bar > 0
-      ? t("tableOp.cart.routeBar", {
-          count: draftRouting.bar,
-          defaultValue: "{{count}} para o bar",
-        })
+      ? t("tableOp.cart.routeBar", { count: draftRouting.bar })
       : null,
     draftRouting.direct > 0
-      ? t("tableOp.cart.routeDirect", {
-          count: draftRouting.direct,
-          defaultValue: "{{count}} direto na conta",
-        })
+      ? t("tableOp.cart.routeDirect", { count: draftRouting.direct })
       : null,
   ]
     .filter(Boolean)
     .join(" · ");
 
-  // Rodadas enviadas, em ordem cronologica, para a comanda persistente.
+  // Pedidos ja enviados, em ordem cronologica, para a lista persistente.
   const sentRounds = [...sentOrders].sort((a, b) =>
     (a.sentAt ?? a.createdAt).localeCompare(b.sentAt ?? b.createdAt),
   );
+
+  /*
+   * A LINHA DO TEMPO DOS PEDIDOS ENVIADOS.
+   *
+   * A comanda tem tres partes, e ate agora tinha uma e meia: o pedido atual, o
+   * rodape, e uma FRASE onde deveria estar o historico ("1 pedido ja enviado ·
+   * 1 item"). Uma frase nao responde as perguntas que se faz olhando para a
+   * comanda: a que horas foi, o que ja saiu, o que ainda esta na praca.
+   *
+   * O estado vem dos tickets do proprio pedido, e nao do status do pedido:
+   * `READY` e comida PRONTA no balcao e ainda nao entregue — o unico estado em
+   * que a regra de producao pendente morde. Ler do lugar errado aqui repetiria
+   * o defeito que `waiter-authority-honesty` documenta.
+   */
+  const padSentTimeline = sentRounds.map((order, indice) => {
+    const tickets = order.kitchenTickets ?? [];
+    const prontos = tickets.filter((ticket) => ticket.status === "READY");
+    const emPreparo = tickets.filter(
+      (ticket) => ticket.status === "OPEN" || ticket.status === "IN_PREPARATION",
+    );
+    const itens = (order.items ?? []).filter(
+      (item) => item.status !== "CANCELLED",
+    );
+    return {
+      key: order.id,
+      number: indice + 1,
+      at: formatTime(order.sentAt ?? order.createdAt),
+      itemCount: itens.reduce((soma, item) => soma + item.quantity, 0),
+      statusKey:
+        prontos.length > 0
+          ? ("ready" as const)
+          : emPreparo.length > 0
+            ? ("preparing" as const)
+            : ("served" as const),
+    };
+  });
 
   /* ----- O que o teclado de pedidos mostra ---------------------------------- */
 
@@ -1178,16 +1379,20 @@ export function TableOperationModal({
   /*
     O QUE JA FOI PARA A PRODUCAO, EM UMA LINHA.
 
-    A lista de rodadas item a item saiu do lancamento: ela crescia sem limite e
-    era metade do motivo de a tela nao caber. O que dela importa enquanto se
-    pede a proxima rodada e um numero — quantos ainda estao na praca. O detalhe
-    continua inteiro na aba Conta, a um toque daqui.
+    A lista de pedidos enviados item a item saiu do lancamento: ela crescia sem
+    limite e era metade do motivo de a tela nao caber. O que dela importa
+    enquanto se monta o proximo pedido e um numero — quantos ainda estao na
+    praca. O detalhe continua inteiro na aba Conta, a um toque daqui.
+
+    A frase e montada em DUAS chamadas porque ha DOIS numeros: o i18next
+    pluraliza pelo `count` e por mais nada, entao pedidos e itens nao podem
+    dividir a mesma chave (era assim que nascia "1 pedidos" e "1 itens").
   */
   const padSentSummary =
     sentRounds.length > 0
       ? [
           t("pad.sentSummary", {
-            rounds: sentRounds.length,
+            orders: t("pad.sentOrders", { count: sentRounds.length }),
             count: sentItems.length,
           }),
           preparingTicketCount > 0
@@ -1198,13 +1403,12 @@ export function TableOperationModal({
           .join(" · ")
       : null;
 
-  return createPortal(
+  return (
     <div
-      className="salon-modal-backdrop table-operation-v2-backdrop"
-      onMouseDown={onClose}
+      className="table-operation-v2-shell"
       data-table-operation-state={view}
       data-ui-version="2"
-      data-ui-scope="portal"
+      data-ui-scope="workspace"
     >
       <div
         ref={dialogRef}
@@ -1213,13 +1417,11 @@ export function TableOperationModal({
             ? "salon-modal table-operation-v2 is-work"
             : "salon-modal table-operation-v2"
         }
-        role="dialog"
-        aria-modal="true"
+        role="region"
         aria-labelledby="table-operation-title"
         aria-describedby="table-operation-context"
         aria-busy={submitting || sessionQuery.isFetching}
         tabIndex={-1}
-        onMouseDown={(event) => event.stopPropagation()}
         style={{ "--tone": tone } as CSSProperties}
       >
         {/* Cabecalho */}
@@ -1228,6 +1430,19 @@ export function TableOperationModal({
           inert={customizingProductId ? true : undefined}
           aria-hidden={customizingProductId ? true : undefined}
         >
+          {/*
+            Voltar ao mapa e uma NAVEGACAO, nao um "fechar". O X dizia que a
+            tela era descartavel e escondia para onde a pessoa ia parar.
+          */}
+          <button
+            type="button"
+            className="salon-modal-back"
+            onClick={sairDaTela}
+            aria-label={t("tableOp.actions.backToMap")}
+          >
+            <ArrowLeft size={17} aria-hidden="true" />
+            <span>{t("tableOp.actions.backToMapShort")}</span>
+          </button>
           <div className="salon-modal-id">
             <div className="salon-modal-code">{table.code}</div>
             <div className="salon-modal-titles">
@@ -1238,7 +1453,7 @@ export function TableOperationModal({
                 <strong id="table-operation-title">{tableName}</strong>
                 <span className="salon-status-pill">
                   <i aria-hidden="true" />
-                  {statusLabel(t, table.status)}
+                  {rotuloDaMesa(t, table.status)}
                 </span>
                 <span id="table-operation-context" className="salon-modal-area">
                   {areaName}
@@ -1250,40 +1465,31 @@ export function TableOperationModal({
           {view === "work" && (
             <div className="salon-stat-quad">
               <div>
-                <span>{t("tableOp.header.rounds", "Rodadas")}</span>
+                <span>{t("tableOp.header.rounds")}</span>
                 <strong>
                   {t("tableOp.header.roundCount", {
                     count: sentOrders.length,
-                    defaultValue: "{{count}} rodada",
-                    defaultValue_other: "{{count}} rodadas",
                   })}
                   {" · "}
-                  {t("tableOp.header.itemCount", {
-                    count: sentItemCount,
-                    defaultValue: "{{count}} item",
-                    defaultValue_other: "{{count}} itens",
-                  })}
+                  {t("tableOp.header.itemCount", { count: sentItemCount })}
                 </strong>
               </div>
               <i aria-hidden="true" />
               <div>
-                <span>{t("tableOp.header.production", "Produção")}</span>
+                <span>{t("tableOp.header.production")}</span>
                 <strong>
                   {preparingTicketCount === 0 &&
                   readyProductionTickets.length === 0
-                    ? t("tableOp.header.productionIdle", "—")
+                    ? t("tableOp.header.productionIdle")
                     : [
                         preparingTicketCount > 0
                           ? t("tableOp.header.productionPreparing", {
                               count: preparingTicketCount,
-                              defaultValue: "{{count}} em preparo",
                             })
                           : null,
                         readyProductionTickets.length > 0
                           ? t("tableOp.header.productionReady", {
                               count: readyProductionTickets.length,
-                              defaultValue: "{{count}} pronto",
-                              defaultValue_other: "{{count}} prontos",
                             })
                           : null,
                       ]
@@ -1296,6 +1502,22 @@ export function TableOperationModal({
                 <span>{t("tableOp.header.bill")}</span>
                 <strong className="is-accent">
                   {formatCurrency(bill?.totalCents ?? 0)}
+                  {/*
+                    O dinheiro tem dois numeros: quanto e, e se ja foi pago.
+                    Sem o segundo, "R$ 55,00" no cabecalho nao distingue uma
+                    conta intocada de uma quitada.
+                  */}
+                  {(() => {
+                    const estado = rotuloDaConta(
+                      t,
+                      bill?.status,
+                      bill?.paidCents ?? 0,
+                      bill?.totalCents ?? 0,
+                    );
+                    return estado ? (
+                      <em className="salon-stat-sub">{estado}</em>
+                    ) : null;
+                  })()}
                 </strong>
               </div>
               <i aria-hidden="true" />
@@ -1313,8 +1535,8 @@ export function TableOperationModal({
                 ? "salon-modal-close is-tight"
                 : "salon-modal-close"
             }
-            onClick={onClose}
-            aria-label={t("tableOp.actions.close")}
+            onClick={sairDaTela}
+            aria-label={t("tableOp.actions.backToMap")}
           >
             <X size={17} />
           </button>
@@ -1655,25 +1877,18 @@ export function TableOperationModal({
                   <WifiOff size={15} />
                   <span>
                     {!browserOnline
-                      ? t("tableOp.offline.title", "Operação offline")
-                      : t(
-                          "tableOp.offline.realtimeDown",
-                          "Tempo real indisponível · atualizando a cada 3s",
-                        )}
+                      ? t("tableOp.offline.title")
+                      : t("tableOp.offline.realtimeDown")}
                   </span>
                   {lastSyncLabel && (
                     <small>
-                      {t("tableOp.offline.lastSync", {
-                        time: lastSyncLabel,
-                        defaultValue: "Última sincronização: {{time}}",
-                      })}
+                      {t("tableOp.offline.lastSync", { time: lastSyncLabel })}
                     </small>
                   )}
                   {!browserOnline && (
                     <small>
                       {t(
                         "tableOp.offline.financialHint",
-                        "Pagamentos e fechamento exigem conexão.",
                       )}
                     </small>
                   )}
@@ -1756,6 +1971,7 @@ export function TableOperationModal({
                           : t("tableOp.comanda.lockedGeneric")
                     }
                     sentSummary={padSentSummary}
+                    sentTimeline={padSentTimeline}
                     onOpenSent={() => setWorkTab("conta")}
                     footerExtra={
                       <>
@@ -1765,7 +1981,7 @@ export function TableOperationModal({
                             className="ds-btn ds-btn-secondary ds-btn-md ds-btn-block"
                             onClick={() => setWorkTab("conta")}
                           >
-                            {t("tableOp.actions.reviewBill", "Revisar conta")}
+                            {t("tableOp.actions.reviewBill")}
                           </button>
                         )}
                         {canCancelEmptySession && (
@@ -1961,14 +2177,11 @@ export function TableOperationModal({
                     <details className="salon-docs-panel" open>
                       <summary>
                         <FileText size={15} />
-                        {t("tableOp.docs.title", "Documentos")}
+                        {t("tableOp.docs.title")}
                         <small>
                           {billClosed
-                            ? t("tableOp.docs.closed", "Conta encerrada")
-                            : t(
-                                "tableOp.docs.stillOpen",
-                                "Atendimento ainda aberto",
-                              )}
+                            ? t("tableOp.docs.closed")
+                            : t("tableOp.docs.stillOpen")}
                         </small>
                       </summary>
                       <div className="salon-docs-body">
@@ -2111,7 +2324,7 @@ export function TableOperationModal({
                         onClick={() => void requestBill()}
                       >
                         <ReceiptText size={17} />
-                        {t("tableOp.actions.goToPayment", "Ir para pagamento")}
+                        {t("tableOp.actions.goToPayment")}
                       </button>
                     )}
                     {(canCloseBill || canCloseSession) && (
@@ -2128,10 +2341,7 @@ export function TableOperationModal({
                         <CheckCircle2 size={17} />
                         {canCloseBill && !can("table.session.close")
                           ? t("tableOp.actions.closeBill")
-                          : t(
-                              "tableOp.actions.closeAttendance",
-                              "Encerrar atendimento e enviar para limpeza",
-                            )}
+                          : t("tableOp.actions.closeAttendance")}
                       </button>
                     )}
                     {canResumeBill && (
@@ -2142,10 +2352,7 @@ export function TableOperationModal({
                         onClick={() => void resumeBill()}
                       >
                         <RefreshCcw size={15} />
-                        {t(
-                          "tableOp.actions.resumeConsumption",
-                          "Retomar consumo",
-                        )}
+                        {t("tableOp.actions.resumeConsumption")}
                       </button>
                     )}
                   </div>
@@ -2155,8 +2362,7 @@ export function TableOperationModal({
           </>
         )}
       </div>
-    </div>,
-    document.body,
+    </div>
   );
 }
 

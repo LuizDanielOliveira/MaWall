@@ -19,6 +19,7 @@ import {
   Maximize2,
   Minimize2,
   Minus,
+  Move,
   Plus,
   MoreHorizontal,
   Radar,
@@ -97,16 +98,32 @@ import { buildSalonDemoTables, SALON_DEMO_TICK_MS } from "./salon-demo";
 import { normalizeFloorObjectType } from "./floor-object-types";
 import { FloorModal } from "./FloorModal";
 /*
+ * A REGRA DE "QUAL E A PROXIMA ACAO" MORA FORA DA TELA.
+ *
+ * Ela decide dinheiro (cobrar o restante, liberar mesa paga, mandar rascunho
+ * para producao antes de fechar a conta) e por isso e testada em `node --test`
+ * contra estados montados a mao, sem React e sem rede. Aqui a tela so pinta o
+ * que o resolvedor decidiu.
+ */
+import {
+  openSessionOfTable,
+  resolveTableInspectorAction,
+  tableCanBeMergedAway,
+  tableInspectorImpact,
+  tableMergeTargets,
+  tableMoveTargets,
+  undoSnapshotOf,
+  undoStillReversible,
+  type TableMoveUndoSnapshot,
+} from "../../lib/table-inspector-action";
+/*
  * O catalogo fechado de acoes da IA e UM so, e mora com o modelo do Comando do
  * turno. O mapa do salao mantinha uma copia literal do par acao→permissao; duas
  * copias do mesmo mapa divergem em silencio, e a divergencia so aparece quando
  * o botao aceita um clique que o servidor recusa. Import de TIPO e funcao pura:
  * nao traz consulta, hook nem estado para dentro do chunk do salao.
  */
-import {
-  actionLabelKey,
-  actionPermission,
-} from "../brain/shift-command-model";
+import { actionLabelKey, actionPermission } from "../brain/shift-command-model";
 import {
   SalonLiveScene,
   type SalonSceneGeometry,
@@ -891,6 +908,24 @@ export function SalonView({
   const { regionalization, settings: branchSettings } =
     useBranchSettingsContext();
   const { can } = usePermissions();
+  /*
+   * AUTORIDADE LIDA NO INSTANTE DO CLIQUE.
+   *
+   * `can` e recriado a cada render, entao um handler guardado em `useCallback`
+   * (ou dentro de um modal aberto ha um minuto) carrega a leitura do render em
+   * que nasceu. Perfil revogado no meio do turno continuaria valendo ali. O ref
+   * abaixo aponta sempre para a leitura mais recente, e `canNow` e o unico
+   * caminho usado por handler — a renderizacao pode seguir com `can`, porque
+   * ela ja reexecuta sozinha quando o perfil muda.
+   */
+  const permissionReadRef = useRef(can);
+  useEffect(() => {
+    permissionReadRef.current = can;
+  });
+  const canNow = useCallback(
+    (permission: string) => permissionReadRef.current(permission),
+    [],
+  );
   const { connected: realtimeActive } = useRealtime();
   const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<SalonViewMode>("operation");
@@ -915,8 +950,6 @@ export function SalonView({
     tableId: string;
     nonce: number;
   } | null>(null);
-  const [transferTargetId, setTransferTargetId] = useState("");
-  const [mergeTargetId, setMergeTargetId] = useState("");
   const [operationMessage, setOperationMessage] = useState<string | null>(null);
   // Filtros adicionais + interações novas (spec mapa operacional)
   const [extraFloor, setExtraFloor] =
@@ -924,13 +957,44 @@ export function SalonView({
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [filtersRowOpen, setFiltersRowOpen] = useState(false);
   const [fitNonce, setFitNonce] = useState(0);
-  const [mergePicking, setMergePicking] = useState(false);
+  /*
+   * O MAPA E O SELETOR DE DESTINO — mover e juntar viram um modo dele.
+   *
+   * Antes o destino saia de um `select` de 200px que listava codigos de mesa
+   * fora de qualquer ordem espacial. Quem opera nao pensa "mesa 7": pensa
+   * "aquela mesa perto da janela". Com o mapa em modo de selecao a escolha e
+   * feita onde a informacao ja esta.
+   */
+  const [pickMode, setPickMode] = useState<"move" | "merge" | null>(null);
+  const [inspectorMenuOpen, setInspectorMenuOpen] = useState(false);
+  const [moveConfirm, setMoveConfirm] = useState<{
+    fromCode: string;
+    toCode: string;
+    toTableId: string;
+    sessionId: string;
+  } | null>(null);
   const [mergeConfirm, setMergeConfirm] = useState<{
     fromCode: string;
     toCode: string;
-    capacity: number;
     sourceSessionId: string;
     targetSessionId: string;
+  } | null>(null);
+  const [cancelConfirm, setCancelConfirm] = useState<{
+    tableLabel: string;
+    sessionId: string;
+  } | null>(null);
+  /*
+   * DESFAZER ENQUANTO A CONTA NAO ANDOU.
+   *
+   * Mover e reversivel: basta mover de volta. Mas so ate a conta mudar — depois
+   * de um item novo ou de um pagamento, "voltar" deixa de ser a operacao
+   * inversa. A fotografia abaixo e o que `undoStillReversible` compara.
+   */
+  const [moveUndo, setMoveUndo] = useState<{
+    snapshot: TableMoveUndoSnapshot;
+    toTableId: string;
+    toCode: string;
+    fromCode: string;
   } | null>(null);
   // "Ver última conta" da mesa suja: busca a conta mais recente da mesa.
   const [lastBillTableId, setLastBillTableId] = useState<string | null>(null);
@@ -943,6 +1007,8 @@ export function SalonView({
   const movementDrawerRef = useRef<HTMLElement>(null);
   const locatorRef = useRef<HTMLElement>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const inspectorMenuRef = useRef<HTMLDivElement>(null);
+  const inspectorMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const locatorReturnFocusRef = useRef<HTMLElement | null>(null);
 
   const openMovementQueue = useCallback(() => {
@@ -1103,7 +1169,6 @@ export function SalonView({
   const actionRecommendations = aiDataVisible
     ? (recommendationsQuery.data ?? [])
     : [];
-
 
   const applyMutation = useMutation({
     mutationFn: (id: string) => {
@@ -1508,15 +1573,30 @@ export function SalonView({
     }: {
       sessionId: string;
       tableId: string;
+      /** Movimento de volta: nao abre uma nova janela de "Desfazer". */
+      undoing?: boolean;
+      /** A faixa de desfazer ja diz o que aconteceu; nao repetir embaixo. */
+      undoOffered?: boolean;
+      toCode?: string;
     }) =>
       api.transferTableSession(token as string, sessionId, {
         toTableId: tableId,
         reason: t("floor.operations.transferReason"),
       }),
-    onSuccess: async (session) => {
-      setOperationMessage(t("floor.operations.transferred"));
+    onSuccess: async (session, variables) => {
       setSelectedTableId(session.tableId);
-      setTransferTargetId("");
+      if (variables.undoing) {
+        setMoveUndo(null);
+        setOperationMessage(
+          t("floor.undo.done", { to: variables.toCode ?? "" }),
+        );
+      } else if (!variables.undoOffered) {
+        // Sem faixa de desfazer, o aviso do rodape e a unica confirmacao de
+        // que o movimento aconteceu.
+        setOperationMessage(
+          t("floor.undo.moved", { to: variables.toCode ?? "" }),
+        );
+      }
       await invalidateGuestOperation();
     },
   });
@@ -1528,15 +1608,33 @@ export function SalonView({
     }: {
       sourceSessionId: string;
       targetSessionId: string;
+      toCode?: string;
     }) =>
       api.mergeTableSession(token as string, sourceSessionId, {
         targetSessionId,
         reason: t("floor.operations.mergeReason"),
       }),
-    onSuccess: async (result) => {
-      setOperationMessage(t("floor.operations.merged"));
+    onSuccess: async (result, variables) => {
+      // Juntar NAO tem inverso no servidor: a sessao de origem e encerrada e os
+      // itens passam para a outra conta. Por isso aqui nao nasce "Desfazer" —
+      // a promessa mora na confirmacao, que avisa antes.
+      setMoveUndo(null);
+      setOperationMessage(
+        t("floor.undo.merged", { to: variables.toCode ?? "" }),
+      );
       setSelectedTableId(result.session.tableId);
-      setMergeTargetId("");
+      await invalidateGuestOperation();
+    },
+  });
+
+  const cancelSessionMutation = useMutation({
+    mutationFn: (sessionId: string) =>
+      api.cancelTableSession(token as string, sessionId, {
+        reason: t("floor.cancelConfirm.reason"),
+      }),
+    onSuccess: async () => {
+      setMoveUndo(null);
+      setOperationMessage(t("floor.cancelConfirm.lead"));
       await invalidateGuestOperation();
     },
   });
@@ -1547,16 +1645,22 @@ export function SalonView({
       tableId: string;
       partySize: number;
       note?: string;
+      /** Acao principal da mesa livre: abrir E seguir para o pedido. */
+      thenOrder?: boolean;
     }) =>
       api.openTableSession(token as string, {
         tableId: input.tableId,
         partySize: input.partySize,
         note: input.note,
       }),
-    onSuccess: async () => {
+    onSuccess: async (_session, variables) => {
       setOperationMessage(t("floor.quickOpen.done"));
       setOpenCustomer("");
       await invalidateGuestOperation();
+      // O caminho comum nao e abrir a mesa e depois procurar onde clicar: e
+      // abrir e comecar a lancar itens. A navegacao vem DEPOIS do sucesso, para
+      // uma abertura recusada nao deixar o operador numa tela de pedido orfa.
+      if (variables.thenOrder) onOpenTable(variables.tableId);
     },
   });
 
@@ -1629,6 +1733,170 @@ export function SalonView({
     selectedTable?.sessions?.find((session) => session.status === "OPEN")?.id ??
     selectedTable?.currentSessionId ??
     null;
+  /*
+   * A ACAO PRINCIPAL, e SO ela, no corpo do painel.
+   *
+   * `can` (leitura do render) e o certo aqui: a permissao entra na decisao de
+   * DESENHAR o botao aceso ou apagado, e o React redesenha sozinho quando o
+   * perfil muda. O clique volta a ler por `canNow` antes de disparar.
+   */
+  const primary = useMemo(
+    () =>
+      selectedTable ? resolveTableInspectorAction(selectedTable, can) : null,
+    [selectedTable, can],
+  );
+  const selectedImpact = useMemo(
+    () => (selectedTable ? tableInspectorImpact(selectedTable) : null),
+    [selectedTable],
+  );
+  /*
+   * "Tem certeza?" nao e confirmacao — e um pedagio.
+   *
+   * O que faz o operador decidir e o que VAI JUNTO: quantas pessoas, quantos
+   * pedidos, quanto de conta. Cada linha abaixo e conferivel contra a mesa
+   * antes do toque. A linha do dinheiro diz "nao visivel para o seu perfil"
+   * quando falta `bill.view`, porque ausencia de dado nao e R$ 0,00.
+   */
+  const consequenceLines = useMemo(() => {
+    if (!selectedImpact) return [];
+    const lines: string[] = [];
+    if (selectedImpact.partySize > 0) {
+      lines.push(
+        t("floor.consequence.people", { count: selectedImpact.partySize }),
+      );
+    }
+    if (selectedImpact.orders > 0) {
+      lines.push(
+        t("floor.consequence.orders", { count: selectedImpact.orders }),
+      );
+    }
+    if (selectedImpact.draftUnits > 0) {
+      lines.push(
+        t("floor.consequence.draft", { count: selectedImpact.draftUnits }),
+      );
+    }
+    lines.push(
+      selectedImpact.billKnown
+        ? t("floor.consequence.bill", {
+            amount: formatCurrency(selectedImpact.billCents),
+          })
+        : t("floor.consequence.billUnknown"),
+    );
+    return lines;
+  }, [selectedImpact, t]);
+
+  const undoTable = moveUndo
+    ? (tables.find((table) => table.id === moveUndo.toTableId) ?? null)
+    : null;
+  /*
+   * A oferta pertence a MESA QUE RECEBEU, nao a qualquer mesa selecionada.
+   *
+   * Sem esse recorte, "Desfazer" acompanharia o operador pelo salao inteiro e
+   * apareceria no painel de uma mesa que nada tem a ver com o movimento — um
+   * botao que promete reverter algo que aquela tela nao mostra.
+   */
+  const undoOffer =
+    moveUndo &&
+    selectedTableId === moveUndo.toTableId &&
+    undoStillReversible(moveUndo.snapshot, undoTable)
+      ? moveUndo
+      : null;
+
+  /*
+   * O UNICO BOTAO CHEIO DO PAINEL.
+   *
+   * Cada ramo rele a permissao que o resolvedor exigiu ANTES de disparar; o
+   * botao desenhado apagado e a cortesia, esta releitura e a guarda.
+   */
+  const runPrimaryAction = useCallback(() => {
+    if (!selectedTable || !primary) return;
+    const { action } = primary;
+    if (action.requiredPermissions.some((permission) => !canNow(permission))) {
+      return;
+    }
+    switch (action.kind) {
+      case "finish-cleaning":
+      case "unblock":
+        void onChangeStatus(selectedTable, "AVAILABLE");
+        return;
+      case "open-and-order":
+        openSessionMutation.mutate({
+          tableId: selectedTable.id,
+          partySize: openParty,
+          note: openCustomer.trim()
+            ? t("floor.quickOpen.customerNote", { name: openCustomer.trim() })
+            : undefined,
+          thenOrder: true,
+        });
+        return;
+      default:
+        // Lancar item, revisar rascunho, cobrar e liberar acontecem na TELA DA
+        // MESA, dentro do shell. O inspector leva ate la; nao reimplementa.
+        onOpenTable(selectedTable.id);
+    }
+  }, [
+    canNow,
+    onChangeStatus,
+    onOpenTable,
+    openCustomer,
+    openParty,
+    openSessionMutation,
+    primary,
+    selectedTable,
+    t,
+  ]);
+
+  // Gaveta de acoes raras: Esc e clique fora fecham, e o foco volta ao gatilho
+  // — senao o teclado fica preso num menu que a tela ja considera fechado.
+  useEffect(() => {
+    if (!inspectorMenuOpen) return;
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target as Node;
+      if (inspectorMenuRef.current?.contains(target)) return;
+      if (inspectorMenuTriggerRef.current?.contains(target)) return;
+      setInspectorMenuOpen(false);
+    }
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setInspectorMenuOpen(false);
+      inspectorMenuTriggerRef.current?.focus({ preventScroll: true });
+    }
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [inspectorMenuOpen]);
+
+  // Esc sai do modo de escolha de qualquer lugar da tela. Sem isso, o unico
+  // jeito de desistir e achar o botao do aviso — e o mapa fica preso num modo
+  // que o operador nao lembra como entrou.
+  useEffect(() => {
+    if (!pickMode) return;
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setPickMode(null);
+    }
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [pickMode]);
+
+  const startPick = useCallback(
+    (mode: "move" | "merge") => {
+      const permission =
+        mode === "move" ? "table.session.transfer" : "table.session.merge";
+      if (!canNow(permission)) return;
+      setInspectorMenuOpen(false);
+      setOperationMessage(null);
+      // O painel RECOLHE: o mapa vira a tela inteira da escolha, que e o ponto
+      // de usar o mapa em vez de um seletor.
+      setPickMode(mode);
+    },
+    [canNow],
+  );
   const nextWaitlist = useMemo(
     () =>
       waitlistRows.find(
@@ -1664,26 +1932,17 @@ export function SalonView({
     );
   }, [reservationRows, selectedTable]);
   const transferTargets = useMemo(
-    () =>
-      tables.filter(
-        (table) =>
-          table.id !== selectedTableId &&
-          table.status === "AVAILABLE" &&
-          !table.currentSessionId,
-      ),
+    () => tableMoveTargets(tables, selectedTableId),
     [selectedTableId, tables],
   );
   const mergeTargets = useMemo(
-    () =>
-      tables.filter(
-        (table) =>
-          table.id !== selectedTableId &&
-          Boolean(
-            table.sessions?.some((session) => session.status === "OPEN") ??
-            table.currentSessionId,
-          ),
-      ),
+    () => tableMergeTargets(tables, selectedTableId),
     [selectedTableId, tables],
+  );
+  const pickTargets = pickMode === "move" ? transferTargets : mergeTargets;
+  const eligibleTableIds = useMemo(
+    () => (pickMode ? new Set(pickTargets.map((table) => table.id)) : null),
+    [pickMode, pickTargets],
   );
   const operationBusy =
     demoMode ||
@@ -1692,6 +1951,7 @@ export function SalonView({
     seatReservationMutation.isPending ||
     transferMutation.isPending ||
     mergeMutation.isPending ||
+    cancelSessionMutation.isPending ||
     openSessionMutation.isPending;
   const operationError = [
     callWaitlistMutation.error,
@@ -1699,18 +1959,18 @@ export function SalonView({
     seatReservationMutation.error,
     transferMutation.error,
     mergeMutation.error,
+    cancelSessionMutation.error,
     openSessionMutation.error,
   ].find(Boolean);
 
   useEffect(() => {
-    setTransferTargetId("");
-    setMergeTargetId("");
     setOperationMessage(null);
     setOpenParty(2);
     setOpenCustomer("");
-    // Fechar o drawer ou trocar de mesa cancela o modo "juntar" — sem estado
-    // de picking invisível esperando o próximo clique.
-    setMergePicking(false);
+    // Fechar o drawer ou trocar de mesa cancela o modo de escolha no mapa —
+    // sem estado de picking invisivel esperando o proximo clique.
+    setPickMode(null);
+    setInspectorMenuOpen(false);
   }, [selectedTableId]);
 
   // Esc/saída da tela cheia do navegador fecha o modo salão junto.
@@ -1917,11 +2177,12 @@ export function SalonView({
   const dimmedTableIds = useMemo(() => {
     const dimmed = new Set<string>();
 
-    // Juntar mesas: destaca apenas as candidatas (ocupadas com sessão aberta).
-    if (mergePicking) {
-      const candidates = new Set(mergeTargets.map((table) => table.id));
+    // Mover/juntar: enquanto o mapa e o seletor, os filtros normais saem de
+    // cena e so a elegibilidade decide. Esmaecer as inelegiveis e METADE da
+    // mensagem; a outra e o anel de `is-eligible` nas que servem.
+    if (eligibleTableIds) {
       for (const { table } of rows) {
-        if (table.id !== selectedTableId && !candidates.has(table.id)) {
+        if (table.id !== selectedTableId && !eligibleTableIds.has(table.id)) {
           dimmed.add(table.id);
         }
       }
@@ -1974,8 +2235,7 @@ export function SalonView({
     rows,
     extraFloor,
     viewMode,
-    mergePicking,
-    mergeTargets,
+    eligibleTableIds,
     selectedTableId,
   ]);
 
@@ -2053,23 +2313,55 @@ export function SalonView({
     return sorted;
   }, [rows, listSort]);
 
-  // Seleção na cena: no modo "juntar", o clique escolhe a mesa de destino.
-  // A confirmação usa modal próprio (sem window.confirm — spec).
+  /*
+   * O CLIQUE NO MAPA E A ESCOLHA DO DESTINO.
+   *
+   * Duas correcoes em relacao ao modo antigo:
+   *
+   * 1. Tocar numa mesa INELEGIVEL nao cancela mais o modo. Antes o
+   *    `setMergePicking(false)` rodava antes da validacao, entao errar o alvo
+   *    derrubava a operacao em silencio e o proximo toque ja selecionava outra
+   *    mesa — o operador nao tinha como saber o que aconteceu.
+   * 2. A permissao e relida AQUI, no toque, e nao no render que desenhou o
+   *    item do menu.
+   */
   const handleSceneSelect = useCallback(
     (tableId: string | null) => {
-      if (mergePicking) {
-        setMergePicking(false);
-        if (!tableId || !selectedSessionId || !selectedTable) return;
-        const target = mergeTargets.find((table) => table.id === tableId);
+      if (pickMode) {
+        if (!tableId) return;
+        if (!selectedSessionId || !selectedTable) {
+          setPickMode(null);
+          return;
+        }
+        const pool = pickMode === "move" ? transferTargets : mergeTargets;
+        const target = pool.find((table) => table.id === tableId);
         if (!target) return;
-        const targetSessionId =
-          target.sessions?.find((session) => session.status === "OPEN")?.id ??
-          target.currentSessionId;
+
+        if (pickMode === "move") {
+          if (!canNow("table.session.transfer")) {
+            setPickMode(null);
+            return;
+          }
+          setPickMode(null);
+          setMoveConfirm({
+            fromCode: selectedTable.code,
+            toCode: target.code,
+            toTableId: target.id,
+            sessionId: selectedSessionId,
+          });
+          return;
+        }
+
+        if (!canNow("table.session.merge")) {
+          setPickMode(null);
+          return;
+        }
+        const targetSessionId = openSessionOfTable(target)?.id;
         if (!targetSessionId) return;
+        setPickMode(null);
         setMergeConfirm({
           fromCode: selectedTable.code,
           toCode: target.code,
-          capacity: selectedTable.capacity + target.capacity,
           sourceSessionId: selectedSessionId,
           targetSessionId,
         });
@@ -2077,7 +2369,14 @@ export function SalonView({
       }
       setSelectedTableId(tableId);
     },
-    [mergePicking, selectedSessionId, selectedTable, mergeTargets],
+    [
+      canNow,
+      pickMode,
+      selectedSessionId,
+      selectedTable,
+      transferTargets,
+      mergeTargets,
+    ],
   );
 
   const normalizedLocatorQuery = locatorQuery
@@ -2802,527 +3101,522 @@ export function SalonView({
               </div>
             </div>
 
-            {selectedTable && selectedRow && !isMovementQueueOpen && (
-              <aside
-                className="salon-table-drawer"
-                data-floor-inspector={selectedTable.id}
-                role="dialog"
-                aria-label={t("floor.operations.aria", {
-                  table: selectedTable.name ?? selectedTable.code,
-                })}
-              >
-                <header className="salon-table-drawer-head">
-                  <span
-                    className="salon-context-code"
-                    style={
-                      {
-                        "--tone": statusToneVar[selectedTable.status],
-                      } as CSSProperties
-                    }
-                  >
-                    {selectedTable.code}
-                  </span>
-                  <span className="salon-table-drawer-title">
-                    <small>{selectedStatus}</small>
-                    <strong>
-                      {selectedTable.name ??
-                        t("floor.common.table", { code: selectedTable.code })}
-                    </strong>
-                    {selectedCustomer && <span>{selectedCustomer}</span>}
-                  </span>
-                  <button
-                    type="button"
-                    className="salon-context-close"
-                    data-floor-inspector-close
-                    onClick={() => setSelectedTableId(null)}
-                    aria-label={t("floor.drawer.closeContext")}
-                  >
-                    <X size={16} />
-                  </button>
-                </header>
-
-                <div className="salon-context-metrics">
-                  <span>
-                    <small>{t("floor.common.peopleLabel")}</small>
-                    <strong>
-                      {selectedRow.meta.partySize || 0}/{selectedTable.capacity}
-                    </strong>
-                  </span>
-                  <span>
-                    <small>{t("floor.common.timeLabel")}</small>
-                    <strong>
-                      {selectedRow.meta.occupied
-                        ? selectedRow.meta.elapsedLabel
-                        : t("floor.common.freeLabel")}
-                    </strong>
-                  </span>
-                  <span>
-                    <small>{t("floor.common.billLabel")}</small>
-                    <strong>
-                      {formatCurrency(selectedRow.meta.billCents)}
-                    </strong>
-                  </span>
-                </div>
-
-                {(() => {
-                  const openSession = selectedTable.sessions?.find(
-                    (session) => session.status === "OPEN",
-                  );
-                  const orders = openSession?.orders ?? [];
-                  if (orders.length === 0) return null;
-                  const producing = orders.some(
-                    (order) =>
-                      order.status === "SENT" ||
-                      order.status === "IN_PREPARATION" ||
-                      order.status === "PARTIALLY_READY",
-                  );
-                  const ready = orders.some(
-                    (order) => order.status === "READY",
-                  );
-                  return (
-                    <p className="salon-table-drawer-orders">
-                      <strong>
-                        {t("floor.drawerCtx.orders", { count: orders.length })}
-                      </strong>
-                      <span>
-                        {ready
-                          ? t("floor.drawerCtx.ready")
-                          : producing
-                            ? t("floor.drawerCtx.producing")
-                            : t("floor.drawerCtx.served")}
-                      </span>
-                    </p>
-                  );
-                })()}
-
-                {selectedTable.status === "AVAILABLE" &&
-                can("table.session.open") ? (
-                  <div className="salon-quick-open">
-                    <strong>{t("floor.quickOpen.title")}</strong>
-                    <div className="salon-quick-open-party">
-                      <span>{t("floor.quickOpen.people")}</span>
-                      <button
-                        type="button"
-                        aria-label={t("floor.quickOpen.less")}
-                        disabled={openParty <= 1}
-                        onClick={() => setOpenParty((n) => Math.max(1, n - 1))}
-                      >
-                        <Minus size={14} />
-                      </button>
-                      <b>{openParty}</b>
-                      <button
-                        type="button"
-                        aria-label={t("floor.quickOpen.more")}
-                        disabled={openParty >= selectedTable.capacity}
-                        onClick={() =>
-                          setOpenParty((n) =>
-                            Math.min(selectedTable.capacity, n + 1),
-                          )
-                        }
-                      >
-                        <Plus size={14} />
-                      </button>
-                      <small>
-                        {t("floor.quickOpen.capacity", {
-                          count: selectedTable.capacity,
-                        })}
-                      </small>
-                    </div>
-                    <input
-                      type="text"
-                      value={openCustomer}
-                      maxLength={80}
-                      placeholder={t("floor.quickOpen.customer")}
-                      onChange={(event) => setOpenCustomer(event.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="salon-context-open"
-                      disabled={operationBusy}
-                      onClick={() =>
-                        openSessionMutation.mutate({
-                          tableId: selectedTable.id,
-                          partySize: openParty,
-                          note: openCustomer.trim()
-                            ? t("floor.quickOpen.customerNote", {
-                                name: openCustomer.trim(),
-                              })
-                            : undefined,
-                        })
+            {/* Escolher o destino no mapa exige VER o mapa: o painel recolhe. */}
+            {selectedTable &&
+              selectedRow &&
+              !isMovementQueueOpen &&
+              !pickMode && (
+                <aside
+                  className="salon-table-drawer"
+                  data-floor-inspector={selectedTable.id}
+                  role="dialog"
+                  aria-label={t("floor.operations.aria", {
+                    table: selectedTable.name ?? selectedTable.code,
+                  })}
+                >
+                  <header className="salon-table-drawer-head">
+                    <span
+                      className="salon-context-code"
+                      style={
+                        {
+                          "--tone": statusToneVar[selectedTable.status],
+                        } as CSSProperties
                       }
                     >
-                      {t("floor.quickOpen.cta")}
-                      <ArrowRight size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="salon-quick-open-alt"
-                      onClick={() => onOpenTable(selectedTable.id)}
-                    >
-                      {t("floor.quickOpen.withMenu")}
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className={`salon-context-open${selectedTable.status === "WAITING_PAYMENT" ? " is-payment" : ""}`}
-                    onClick={() => onOpenTable(selectedTable.id)}
-                  >
-                    {selectedTable.status === "AVAILABLE"
-                      ? t("floor.common.openService")
-                      : selectedTable.status === "WAITING_PAYMENT"
-                        ? t("floor.drawerCtx.goToPayment")
-                        : t("floor.drawerCtx.viewTab")}
-                    <ArrowRight size={16} />
-                  </button>
-                )}
+                      {selectedTable.code}
+                    </span>
+                    <span className="salon-table-drawer-title">
+                      <small>{selectedStatus}</small>
+                      <strong>
+                        {selectedTable.name ??
+                          t("floor.common.table", { code: selectedTable.code })}
+                      </strong>
+                      {selectedCustomer && <span>{selectedCustomer}</span>}
+                    </span>
+                    {/*
+                    AS ACOES RARAS SAEM DO CORPO DO PAINEL.
 
-                <div className="salon-guest-operation-actions">
-                  {selectedTable.status === "AVAILABLE" &&
-                    reservationToSeat &&
-                    can("reservation.manage") &&
-                    reservationsAuthorityKnown && (
+                    Mover, juntar, bloquear e cancelar sao decisoes de excecao;
+                    quando ficavam lado a lado com "Adicionar pedido", tudo
+                    parecia ter o mesmo peso e o operador precisava LER a tela
+                    inteira para achar o passo obvio. Aqui elas continuam a um
+                    toque de distancia, mas fora da disputa visual.
+                  */}
+                    <div className="salon-inspector-menu-anchor">
                       <button
+                        ref={inspectorMenuTriggerRef}
                         type="button"
-                        className="is-primary"
-                        disabled={operationBusy}
+                        className="salon-inspector-menu-trigger"
+                        aria-label={t("floor.inspector.menu")}
+                        aria-haspopup="menu"
+                        aria-expanded={inspectorMenuOpen}
                         onClick={() =>
-                          seatReservationMutation.mutate({
-                            reservationId: reservationToSeat.id,
-                            tableId: selectedTable.id,
-                          })
+                          setInspectorMenuOpen((current) => !current)
                         }
                       >
-                        {t("floor.operations.seatReservation", {
-                          name: reservationToSeat.name,
-                          count: reservationToSeat.partySize,
-                        })}
+                        <MoreHorizontal size={16} />
+                      </button>
+                      {inspectorMenuOpen && (
+                        <div
+                          ref={inspectorMenuRef}
+                          className="salon-inspector-menu"
+                          role="menu"
+                          aria-label={t("floor.inspector.menuSection")}
+                        >
+                          {selectedSessionId &&
+                            can("table.session.transfer") && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                disabled={
+                                  operationBusy || transferTargets.length === 0
+                                }
+                                onClick={() => startPick("move")}
+                              >
+                                <Move size={14} aria-hidden="true" />
+                                {transferTargets.length === 0
+                                  ? t("floor.pick.noneMove")
+                                  : t("floor.inspector.move")}
+                              </button>
+                            )}
+                          {selectedSessionId &&
+                            can("table.session.merge") &&
+                            tableCanBeMergedAway(selectedTable) && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                disabled={
+                                  operationBusy || mergeTargets.length === 0
+                                }
+                                onClick={() => startPick("merge")}
+                              >
+                                <Link2 size={14} aria-hidden="true" />
+                                {mergeTargets.length === 0
+                                  ? t("floor.pick.noneMerge")
+                                  : t("floor.inspector.merge")}
+                              </button>
+                            )}
+                          {(selectedTable.status === "OCCUPIED" ||
+                            selectedTable.status === "ORDER_IN_PROGRESS" ||
+                            selectedTable.status === "WAITING_SERVICE") && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={operationBusy}
+                              onClick={() => {
+                                setInspectorMenuOpen(false);
+                                void onChangeStatus(
+                                  selectedTable,
+                                  "WAITING_PAYMENT",
+                                );
+                              }}
+                            >
+                              {t("floor.inspector.requestBill")}
+                            </button>
+                          )}
+                          {selectedTable.status === "AVAILABLE" && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={operationBusy}
+                              onClick={() => {
+                                setInspectorMenuOpen(false);
+                                void onChangeStatus(selectedTable, "BLOCKED");
+                              }}
+                            >
+                              {t("floor.inspector.block")}
+                            </button>
+                          )}
+                          {can("bill.view") && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setInspectorMenuOpen(false);
+                                setLastBillTableId(selectedTable.id);
+                              }}
+                            >
+                              {t("floor.inspector.lastBill")}
+                            </button>
+                          )}
+                          {/*
+                          O servidor so aceita cancelar sessao SEM pedido
+                          enviado (table-sessions.service.ts). Oferecer sempre
+                          seria prometer um gesto que volta 400 — e justamente
+                          na mesa que ja tem consumo.
+                        */}
+                          {selectedSessionId &&
+                            can("table.session.close") &&
+                            selectedImpact &&
+                            selectedImpact.orders === 0 &&
+                            selectedImpact.paidCents === 0 && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="is-danger"
+                                disabled={operationBusy}
+                                onClick={() => {
+                                  setInspectorMenuOpen(false);
+                                  setCancelConfirm({
+                                    tableLabel:
+                                      selectedTable.name ?? selectedTable.code,
+                                    sessionId: selectedSessionId,
+                                  });
+                                }}
+                              >
+                                {t("floor.inspector.cancelSession")}
+                              </button>
+                            )}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="salon-context-close"
+                      data-floor-inspector-close
+                      onClick={() => setSelectedTableId(null)}
+                      aria-label={t("floor.drawer.closeContext")}
+                    >
+                      <X size={16} />
+                    </button>
+                  </header>
+
+                  <div className="salon-context-metrics">
+                    <span>
+                      <small>{t("floor.common.peopleLabel")}</small>
+                      <strong>
+                        {selectedRow.meta.partySize || 0}/
+                        {selectedTable.capacity}
+                      </strong>
+                    </span>
+                    <span>
+                      <small>{t("floor.common.timeLabel")}</small>
+                      <strong>
+                        {selectedRow.meta.occupied
+                          ? selectedRow.meta.elapsedLabel
+                          : t("floor.common.freeLabel")}
+                      </strong>
+                    </span>
+                    <span>
+                      <small>{t("floor.common.billLabel")}</small>
+                      <strong>
+                        {formatCurrency(selectedRow.meta.billCents)}
+                      </strong>
+                    </span>
+                  </div>
+
+                  {(() => {
+                    const openSession = selectedTable.sessions?.find(
+                      (session) => session.status === "OPEN",
+                    );
+                    const orders = openSession?.orders ?? [];
+                    if (orders.length === 0) return null;
+                    const producing = orders.some(
+                      (order) =>
+                        order.status === "SENT" ||
+                        order.status === "IN_PREPARATION" ||
+                        order.status === "PARTIALLY_READY",
+                    );
+                    const ready = orders.some(
+                      (order) => order.status === "READY",
+                    );
+                    return (
+                      <p className="salon-table-drawer-orders">
+                        <strong>
+                          {t("floor.drawerCtx.orders", {
+                            count: orders.length,
+                          })}
+                        </strong>
+                        <span>
+                          {ready
+                            ? t("floor.drawerCtx.ready")
+                            : producing
+                              ? t("floor.drawerCtx.producing")
+                              : t("floor.drawerCtx.served")}
+                        </span>
+                      </p>
+                    );
+                  })()}
+
+                  {selectedTable.status === "AVAILABLE" &&
+                  can("table.session.open") ? (
+                    <div className="salon-quick-open">
+                      <strong>{t("floor.quickOpen.title")}</strong>
+                      <div className="salon-quick-open-party">
+                        <span>{t("floor.quickOpen.people")}</span>
+                        <button
+                          type="button"
+                          aria-label={t("floor.quickOpen.less")}
+                          disabled={openParty <= 1}
+                          onClick={() =>
+                            setOpenParty((n) => Math.max(1, n - 1))
+                          }
+                        >
+                          <Minus size={14} />
+                        </button>
+                        <b>{openParty}</b>
+                        <button
+                          type="button"
+                          aria-label={t("floor.quickOpen.more")}
+                          disabled={openParty >= selectedTable.capacity}
+                          onClick={() =>
+                            setOpenParty((n) =>
+                              Math.min(selectedTable.capacity, n + 1),
+                            )
+                          }
+                        >
+                          <Plus size={14} />
+                        </button>
+                        <small>
+                          {t("floor.quickOpen.capacity", {
+                            count: selectedTable.capacity,
+                          })}
+                        </small>
+                      </div>
+                      <input
+                        type="text"
+                        value={openCustomer}
+                        maxLength={80}
+                        placeholder={t("floor.quickOpen.customer")}
+                        onChange={(event) =>
+                          setOpenCustomer(event.target.value)
+                        }
+                      />
+                    </div>
+                  ) : null}
+
+                  {/*
+                  UMA ACAO PRINCIPAL, E ELA MUDA COM O ESTADO.
+
+                  O rotulo carrega o numero ("Revisar e enviar 2 itens") ou o
+                  valor ("Receber R$ 27,50 restantes") porque e isso que o
+                  operador confere antes de tocar. `count` vai SEMPRE junto do
+                  plural: sem ele o i18next devolve a variante `_other` e a tela
+                  escreve "1 itens".
+                */}
+                  {primary && (
+                    <button
+                      type="button"
+                      data-floor-primary-action={primary.state}
+                      className="salon-inspector-primary"
+                      disabled={operationBusy || !primary.action.allowed}
+                      onClick={runPrimaryAction}
+                    >
+                      {t(primary.action.labelKey, {
+                        count: primary.action.count ?? 0,
+                        amount: formatCurrency(primary.action.amountCents ?? 0),
+                      })}
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </button>
+                  )}
+
+                  {primary && !primary.action.allowed && (
+                    <p className="salon-inspector-denied">
+                      {t("floor.inspector.denied")}
+                    </p>
+                  )}
+
+                  {/* Mesa livre: abrir sem sair do mapa continua existindo, agora
+                    como escolha secundaria de quem so organiza o salao. */}
+                  {selectedTable.status === "AVAILABLE" &&
+                    can("table.session.open") && (
+                      <button
+                        type="button"
+                        className="salon-quick-open-alt"
+                        disabled={operationBusy}
+                        onClick={() => {
+                          if (!canNow("table.session.open")) return;
+                          openSessionMutation.mutate({
+                            tableId: selectedTable.id,
+                            partySize: openParty,
+                            note: openCustomer.trim()
+                              ? t("floor.quickOpen.customerNote", {
+                                  name: openCustomer.trim(),
+                                })
+                              : undefined,
+                          });
+                        }}
+                      >
+                        {t("floor.quickOpen.cta")}
                       </button>
                     )}
 
-                  {selectedTable.status === "AVAILABLE" &&
-                    nextWaitlist &&
-                    can("waitlist.manage") &&
-                    waitlistAuthorityKnown && (
-                      <span className="salon-guest-operation-group">
-                        {nextWaitlist.status === "WAITING" && (
-                          <button
-                            type="button"
-                            disabled={operationBusy}
-                            onClick={() =>
-                              callWaitlistMutation.mutate(nextWaitlist.id)
-                            }
-                          >
-                            {t("floor.operations.callNext", {
-                              name: nextWaitlist.name,
-                            })}
-                          </button>
-                        )}
+                  {undoOffer && (
+                    <p className="salon-undo-strip" role="status">
+                      {t("floor.undo.moved", { to: undoOffer.toCode })}
+                      <button
+                        type="button"
+                        disabled={operationBusy}
+                        onClick={() => {
+                          if (!canNow("table.session.transfer")) return;
+                          transferMutation.mutate({
+                            sessionId: undoOffer.snapshot.sessionId,
+                            tableId: undoOffer.snapshot.fromTableId,
+                            undoing: true,
+                            toCode: undoOffer.fromCode,
+                          });
+                        }}
+                      >
+                        {t("floor.undo.action")}
+                      </button>
+                    </p>
+                  )}
+
+                  <div className="salon-guest-operation-actions">
+                    {selectedTable.status === "AVAILABLE" &&
+                      reservationToSeat &&
+                      can("reservation.manage") &&
+                      reservationsAuthorityKnown && (
                         <button
                           type="button"
                           className="is-primary"
-                          disabled={
-                            operationBusy ||
-                            nextWaitlist.partySize > selectedTable.capacity
-                          }
-                          title={
-                            nextWaitlist.partySize > selectedTable.capacity
-                              ? t("floor.operations.capacityMismatch")
-                              : undefined
-                          }
+                          disabled={operationBusy}
                           onClick={() =>
-                            seatWaitlistMutation.mutate({
-                              entryId: nextWaitlist.id,
+                            seatReservationMutation.mutate({
+                              reservationId: reservationToSeat.id,
                               tableId: selectedTable.id,
                             })
                           }
                         >
-                          {t("floor.operations.seatNext", {
-                            name: nextWaitlist.name,
-                            count: nextWaitlist.partySize,
+                          {t("floor.operations.seatReservation", {
+                            name: reservationToSeat.name,
+                            count: reservationToSeat.partySize,
                           })}
                         </button>
-                      </span>
-                    )}
+                      )}
+
+                    {selectedTable.status === "AVAILABLE" &&
+                      nextWaitlist &&
+                      can("waitlist.manage") &&
+                      waitlistAuthorityKnown && (
+                        <span className="salon-guest-operation-group">
+                          {nextWaitlist.status === "WAITING" && (
+                            <button
+                              type="button"
+                              disabled={operationBusy}
+                              onClick={() =>
+                                callWaitlistMutation.mutate(nextWaitlist.id)
+                              }
+                            >
+                              {t("floor.operations.callNext", {
+                                name: nextWaitlist.name,
+                              })}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="is-primary"
+                            disabled={
+                              operationBusy ||
+                              nextWaitlist.partySize > selectedTable.capacity
+                            }
+                            title={
+                              nextWaitlist.partySize > selectedTable.capacity
+                                ? t("floor.operations.capacityMismatch")
+                                : undefined
+                            }
+                            onClick={() =>
+                              seatWaitlistMutation.mutate({
+                                entryId: nextWaitlist.id,
+                                tableId: selectedTable.id,
+                              })
+                            }
+                          >
+                            {t("floor.operations.seatNext", {
+                              name: nextWaitlist.name,
+                              count: nextWaitlist.partySize,
+                            })}
+                          </button>
+                        </span>
+                      )}
+
+                    {/*
+                    MOVER E JUNTAR SAIRAM DAQUI.
+
+                    Ate 17/08/2026 os dois viviam neste corpo como um par de
+                    `select` com o mesmo peso de "Adicionar pedido" — duas
+                    operacoes raras, uma delas irreversivel, competindo com a
+                    acao que acontece o dia inteiro. Agora moram em "•••", e o
+                    destino e escolhido TOCANDO NO MAPA, que e a unica coisa que
+                    esta tela tem e um formulario nao tem.
+                  */}
+                  </div>
 
                   {/*
-                  MOVER E JUNTAR SAO COISAS DIFERENTES, E A TELA PRECISA DIZER
-                  QUAL E QUAL ANTES DO CLIQUE.
-
-                  Os rotulos antigos — "Transferir atendimento" e "Consolidar na
-                  mesa" — descreviam o VERBO e escondiam a CONSEQUENCIA, que e o
-                  que muda a decisao: uma preserva duas contas e troca de lugar,
-                  a outra encerra uma conta dentro da outra. Nomes parecidos com
-                  desfechos opostos, e um deles irreversivel. Pior: mover nao
-                  pedia confirmacao nenhuma.
-
-                  Agora cada bloco diz o que vai acontecer com a conta, e a
-                  frase se completa com o numero da mesa escolhida assim que ela
-                  e escolhida — porque "a conta da 4 vai para a 7" e verificavel
-                  antes de agir, e "Transferir" nao e.
+                  "Mesa limpa", "Desbloquear" e "Solicitar conta" nao sao mais
+                  botoes soltos aqui: os dois primeiros VIRARAM a acao principal
+                  no estado deles, e marcar conta solicitada e uma decisao
+                  ocasional que passou para "•••". Sobra a informacao — ha quanto
+                  tempo a mesa espera limpeza — que e leitura, nao comando.
                 */}
-                  {selectedSessionId && can("table.session.transfer") && (
-                    <span className="salon-guest-operation-group">
-                      <label>
-                        <span>{t("floor.operations.transferTo")}</span>
-                        <select
-                          value={transferTargetId}
-                          disabled={
-                            operationBusy || transferTargets.length === 0
-                          }
-                          onChange={(event) =>
-                            setTransferTargetId(event.target.value)
-                          }
-                        >
-                          <option value="">
-                            {transferTargets.length > 0
-                              ? t("floor.operations.selectFreeTable")
-                              : t("floor.operations.noFreeTable")}
-                          </option>
-                          {transferTargets.map((table) => (
-                            <option key={table.id} value={table.id}>
-                              {table.name ??
-                                t("floor.common.table", { code: table.code })}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <small className="salon-operation-effect">
-                        {transferTargetId
-                          ? t("floor.operations.transferEffectPicked", {
-                              from: selectedTable.code,
-                              to:
-                                transferTargets.find(
-                                  (table) => table.id === transferTargetId,
-                                )?.code ?? "",
-                            })
-                          : t("floor.operations.transferEffect")}
-                      </small>
-                      <button
-                        type="button"
-                        disabled={operationBusy || !transferTargetId}
-                        onClick={() => {
-                          const destino = transferTargets.find(
-                            (table) => table.id === transferTargetId,
-                          );
-                          if (!destino) return;
-                          // Mover leva a conta inteira de lugar. Sem confirmacao,
-                          // um toque errado no seletor mudava a mesa de um cliente
-                          // sem ninguem ver — e so o historico contava depois.
-                          if (
-                            !window.confirm(
-                              t("floor.operations.transferConfirm", {
-                                from: selectedTable.code,
-                                to: destino.code,
-                              }),
-                            )
-                          ) {
-                            return;
-                          }
-                          transferMutation.mutate({
-                            sessionId: selectedSessionId,
-                            tableId: transferTargetId,
-                          });
-                        }}
-                      >
-                        {transferTargetId
-                          ? t("floor.operations.transferTo_action", {
-                              to:
-                                transferTargets.find(
-                                  (table) => table.id === transferTargetId,
-                                )?.code ?? "",
-                            })
-                          : t("floor.operations.transfer")}
-                      </button>
-                    </span>
-                  )}
-
-                  {selectedSessionId && can("table.session.merge") && (
-                    <span className="salon-guest-operation-group">
-                      <label>
-                        <span>{t("floor.operations.mergeInto")}</span>
-                        <select
-                          value={mergeTargetId}
-                          disabled={operationBusy || mergeTargets.length === 0}
-                          onChange={(event) =>
-                            setMergeTargetId(event.target.value)
-                          }
-                        >
-                          <option value="">
-                            {mergeTargets.length > 0
-                              ? t("floor.operations.selectOccupiedTable")
-                              : t("floor.operations.noOccupiedTable")}
-                          </option>
-                          {mergeTargets.map((table) => (
-                            <option key={table.id} value={table.id}>
-                              {table.name ??
-                                t("floor.common.table", { code: table.code })}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <small className="salon-operation-effect">
-                        {mergeTargetId
-                          ? t("floor.operations.mergeEffectPicked", {
-                              from: selectedTable.code,
-                              to:
-                                mergeTargets.find(
-                                  (table) => table.id === mergeTargetId,
-                                )?.code ?? "",
-                            })
-                          : t("floor.operations.mergeEffect")}
-                      </small>
-                      <button
-                        type="button"
-                        disabled={operationBusy || !mergeTargetId}
-                        onClick={() => {
-                          const target = mergeTargets.find(
-                            (table) => table.id === mergeTargetId,
-                          );
-                          const targetSessionId =
-                            target?.sessions?.find(
-                              (session) => session.status === "OPEN",
-                            )?.id ?? target?.currentSessionId;
-                          if (!target || !targetSessionId) return;
-                          if (
-                            !window.confirm(
-                              t("floor.operations.mergeConfirm", {
-                                from: selectedTable.code,
-                                to: target.code,
-                              }),
-                            )
-                          ) {
-                            return;
-                          }
-                          mergeMutation.mutate({
-                            sourceSessionId: selectedSessionId,
-                            targetSessionId,
-                          });
-                        }}
-                      >
-                        {mergeTargetId
-                          ? t("floor.operations.merge_action", {
-                              to:
-                                mergeTargets.find(
-                                  (table) => table.id === mergeTargetId,
-                                )?.code ?? "",
-                            })
-                          : t("floor.operations.merge")}
-                      </button>
-                    </span>
-                  )}
-                </div>
-
-                <div className="salon-drawer-status-actions">
-                  {selectedSessionId &&
-                    can("table.session.merge") &&
-                    mergeTargets.length > 0 && (
-                      <button
-                        type="button"
-                        disabled={operationBusy}
-                        onClick={() => setMergePicking(true)}
-                      >
-                        <Link2 size={13} aria-hidden="true" />
-                        {t("floor.joinPick.start")}
-                      </button>
-                    )}
-                  {(selectedTable.status === "OCCUPIED" ||
-                    selectedTable.status === "ORDER_IN_PROGRESS" ||
-                    selectedTable.status === "WAITING_SERVICE") && (
-                    <button
-                      type="button"
-                      disabled={operationBusy}
-                      onClick={() =>
-                        void onChangeStatus(selectedTable, "WAITING_PAYMENT")
-                      }
-                    >
-                      {t("floor.drawerCtx.requestBill")}
-                    </button>
-                  )}
-                  {selectedTable.status === "DIRTY" && (
-                    <>
-                      {selectedTable.updatedAt && (
+                  {selectedTable.status === "DIRTY" &&
+                    selectedTable.updatedAt && (
+                      <div className="salon-drawer-status-actions">
                         <span className="salon-dirty-since">
                           {t("floor.drawerCtx.dirtySince", {
                             elapsed: formatElapsed(
                               minutesSince(selectedTable.updatedAt),
                             ),
-                            defaultValue: "Aguardando limpeza · há {{elapsed}}",
                           })}
                         </span>
-                      )}
-                      <button
-                        type="button"
-                        className="is-primary"
-                        disabled={operationBusy}
-                        onClick={() =>
-                          void onChangeStatus(selectedTable, "AVAILABLE")
-                        }
-                      >
-                        {t("floor.drawerCtx.finishCleaning")}
-                      </button>
-                      {can("bill.view") && (
-                        <button
-                          type="button"
-                          disabled={operationBusy}
-                          onClick={() => setLastBillTableId(selectedTable.id)}
-                        >
-                          {t(
-                            "floor.drawerCtx.viewLastBill",
-                            "Ver última conta",
-                          )}
-                        </button>
-                      )}
-                    </>
-                  )}
-                  {selectedTable.status === "AVAILABLE" && (
-                    <button
-                      type="button"
-                      disabled={operationBusy}
-                      onClick={() =>
-                        void onChangeStatus(selectedTable, "BLOCKED")
-                      }
-                    >
-                      {t("floor.drawerCtx.block")}
-                    </button>
-                  )}
-                  {selectedTable.status === "BLOCKED" && (
-                    <button
-                      type="button"
-                      className="is-primary"
-                      disabled={operationBusy}
-                      onClick={() =>
-                        void onChangeStatus(selectedTable, "AVAILABLE")
-                      }
-                    >
-                      {t("floor.drawerCtx.unblock")}
-                    </button>
-                  )}
-                </div>
+                      </div>
+                    )}
 
-                {(operationMessage || operationError) && (
-                  <p
-                    className={operationError ? "is-error" : "is-success"}
-                    role={operationError ? "alert" : "status"}
-                  >
-                    {operationError instanceof Error
-                      ? operationError.message
-                      : operationError
-                        ? t("floor.operations.failed")
-                        : operationMessage}
-                  </p>
+                  {(operationMessage || operationError) && (
+                    <p
+                      className={operationError ? "is-error" : "is-success"}
+                      role={operationError ? "alert" : "status"}
+                    >
+                      {operationError instanceof Error
+                        ? operationError.message
+                        : operationError
+                          ? t("floor.operations.failed")
+                          : operationMessage}
+                    </p>
+                  )}
+                </aside>
+              )}
+
+            {/*
+              O MAPA EM MODO DE SELECAO PRECISA DIZER TRES COISAS.
+
+              Qual operacao esta em curso, o que fazer agora, e QUANTAS mesas
+              servem. O terceiro numero e o que evita o operador ficar tocando
+              em mesas esmaecidas sem entender por que nada acontece — e ele e
+              o texto que acompanha a cor, para o destaque nunca ser SO cor.
+            */}
+            {pickMode && selectedTable && (
+              <div
+                className="salon-pick-banner"
+                role="status"
+                aria-label={t("floor.pick.aria")}
+              >
+                {pickMode === "move" ? (
+                  <Move size={16} aria-hidden="true" />
+                ) : (
+                  <Link2 size={16} aria-hidden="true" />
                 )}
-              </aside>
-            )}
-
-            {mergePicking && selectedTable && (
-              <div className="salon-join-banner" role="status">
-                <Link2 size={14} aria-hidden="true" />
-                {t("floor.joinPick.hint", {
-                  table: selectedTable.name ?? selectedTable.code,
-                })}
-                <button type="button" onClick={() => setMergePicking(false)}>
-                  {t("floor.joinPick.cancel")}
+                <span>
+                  <strong>
+                    {pickMode === "move"
+                      ? t("floor.pick.moveBadge")
+                      : t("floor.pick.mergeBadge")}
+                  </strong>
+                  <small>
+                    {pickMode === "move"
+                      ? t("floor.pick.moveHint", {
+                          table: selectedTable.name ?? selectedTable.code,
+                        })
+                      : t("floor.pick.mergeHint", {
+                          table: selectedTable.name ?? selectedTable.code,
+                        })}{" "}
+                    <em>
+                      {t("floor.pick.eligible", { count: pickTargets.length })}
+                    </em>
+                  </small>
+                </span>
+                <button type="button" onClick={() => setPickMode(null)}>
+                  {t("floor.pick.cancel")}
                 </button>
               </div>
             )}
@@ -3408,6 +3702,7 @@ export function SalonView({
                     selectedTableId={selectedTableId}
                     movements={radarActions}
                     dimmedTableIds={dimmedTableIds}
+                    eligibleTableIds={eligibleTableIds ?? undefined}
                     pulsingTableIds={pulsingTableIds}
                     flowTrails={flowTrails}
                     drawerOpen={Boolean(selectedTable)}
@@ -4116,32 +4411,123 @@ export function SalonView({
           />
         )}
 
+        {moveConfirm && (
+          <FloorModal
+            title={t("floor.moveConfirm.title", {
+              from: moveConfirm.fromCode,
+              to: moveConfirm.toCode,
+            })}
+            body={t("floor.moveConfirm.lead")}
+            details={consequenceLines}
+            footnote={t("floor.moveConfirm.free", {
+              from: moveConfirm.fromCode,
+            })}
+            onDismiss={() => setMoveConfirm(null)}
+            actions={[
+              {
+                id: "cancel",
+                label: t("floor.moveConfirm.cancel"),
+                tone: "neutral",
+                onSelect: () => setMoveConfirm(null),
+              },
+              {
+                id: "move",
+                label: t("floor.moveConfirm.confirm"),
+                tone: "primary",
+                onSelect: () => {
+                  setMoveConfirm(null);
+                  if (!canNow("table.session.transfer")) return;
+                  // A fotografia sai ANTES do PATCH: depois dele o payload ja
+                  // e o da mesa nova, e "como estava" nao existiria mais.
+                  const snapshot = undoSnapshotOf(
+                    selectedTable,
+                    selectedTable?.id ?? "",
+                  );
+                  if (snapshot) {
+                    setMoveUndo({
+                      snapshot,
+                      toTableId: moveConfirm.toTableId,
+                      toCode: moveConfirm.toCode,
+                      fromCode: moveConfirm.fromCode,
+                    });
+                  }
+                  transferMutation.mutate({
+                    sessionId: moveConfirm.sessionId,
+                    tableId: moveConfirm.toTableId,
+                    toCode: moveConfirm.toCode,
+                    undoOffered: Boolean(snapshot),
+                  });
+                },
+              },
+            ]}
+          />
+        )}
+
         {mergeConfirm && (
           <FloorModal
-            title={t("floor.joinPick.modalTitle")}
-            body={t("floor.joinPick.confirm", {
+            title={t("floor.mergeConfirm.title", {
               from: mergeConfirm.fromCode,
               to: mergeConfirm.toCode,
-              capacity: mergeConfirm.capacity,
             })}
+            body={t("floor.mergeConfirm.lead", { to: mergeConfirm.toCode })}
+            details={consequenceLines}
+            /*
+              Juntar NAO tem inverso: a sessao de origem e encerrada e os itens
+              passam para a outra conta. A ressalva vem ANTES do toque, porque
+              depois nao ha botao que resolva.
+            */
+            footnote={`${t("floor.mergeConfirm.closes", {
+              from: mergeConfirm.fromCode,
+            })} ${t("floor.mergeConfirm.irreversible")}`}
             onDismiss={() => setMergeConfirm(null)}
             actions={[
               {
                 id: "cancel",
-                label: t("floor.joinPick.cancel"),
+                label: t("floor.mergeConfirm.cancel"),
                 tone: "neutral",
                 onSelect: () => setMergeConfirm(null),
               },
               {
                 id: "merge",
-                label: t("floor.joinPick.start"),
+                label: t("floor.mergeConfirm.confirm"),
                 tone: "primary",
                 onSelect: () => {
+                  setMergeConfirm(null);
+                  if (!canNow("table.session.merge")) return;
                   mergeMutation.mutate({
                     sourceSessionId: mergeConfirm.sourceSessionId,
                     targetSessionId: mergeConfirm.targetSessionId,
+                    toCode: mergeConfirm.toCode,
                   });
-                  setMergeConfirm(null);
+                },
+              },
+            ]}
+          />
+        )}
+
+        {cancelConfirm && (
+          <FloorModal
+            title={t("floor.cancelConfirm.title", {
+              table: cancelConfirm.tableLabel,
+            })}
+            body={t("floor.cancelConfirm.lead")}
+            details={[t("floor.cancelConfirm.clean")]}
+            onDismiss={() => setCancelConfirm(null)}
+            actions={[
+              {
+                id: "keep",
+                label: t("floor.cancelConfirm.keep"),
+                tone: "neutral",
+                onSelect: () => setCancelConfirm(null),
+              },
+              {
+                id: "cancel-session",
+                label: t("floor.cancelConfirm.confirm"),
+                tone: "danger",
+                onSelect: () => {
+                  setCancelConfirm(null);
+                  if (!canNow("table.session.close")) return;
+                  cancelSessionMutation.mutate(cancelConfirm.sessionId);
                 },
               },
             ]}
@@ -4215,6 +4601,7 @@ export function SalonView({
                 selectedTableId={selectedTableId}
                 movements={radarActions}
                 dimmedTableIds={dimmedTableIds}
+                eligibleTableIds={eligibleTableIds ?? undefined}
                 pulsingTableIds={pulsingTableIds}
                 flowTrails={flowTrails}
                 quickView

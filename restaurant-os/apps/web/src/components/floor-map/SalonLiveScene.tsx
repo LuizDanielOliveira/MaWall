@@ -291,6 +291,14 @@ type SalonLiveSceneProps = {
   movements: readonly SalonMovement[];
   /** Mesas fora do foco atual (spotlight) — renderizadas esmaecidas. */
   dimmedTableIds: ReadonlySet<string>;
+  /**
+   * Mover/juntar: as mesas que PODEM receber a operacao agora.
+   *
+   * Esmaecer as outras nao basta — "apagado" ja significa "fora do filtro" no
+   * mapa. O destino precisa de marca POSITIVA para o toque ser uma escolha, e
+   * nao um chute entre mesas que parecem iguais.
+   */
+  eligibleTableIds?: ReadonlySet<string>;
   /** Mesas com atividade/mudança recente ganham um rastro discreto. */
   pulsingTableIds?: ReadonlySet<string>;
   /** Linhas breves mesa→cozinha/caixa (somem sozinhas). */
@@ -353,6 +361,7 @@ export function SalonLiveScene({
   selectedTableId,
   movements,
   dimmedTableIds,
+  eligibleTableIds,
   pulsingTableIds,
   flowTrails,
   quickView,
@@ -590,6 +599,16 @@ export function SalonLiveScene({
     [onSelectTable],
   );
 
+  /*
+   * ESCOLHER DESTINO E UM MODO, E O TECLADO PRECISA SABER DISSO.
+   *
+   * Fora do modo, focar uma mesa ja a seleciona e Enter abre a tela dela. Se
+   * essas duas regras seguissem valendo aqui, andar com as setas pelo mapa
+   * abriria a confirmacao de "mover" na primeira mesa elegivel que recebesse
+   * foco, e Enter levaria para a tela da mesa em vez de escolher o destino.
+   */
+  const picking = Boolean(eligibleTableIds);
+
   const closeInspector = useCallback(() => {
     const tableId = selectedTableId;
     const trigger = tableId ? tableRefs.current.get(tableId) : null;
@@ -653,6 +672,10 @@ export function SalonLiveScene({
     }
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
+      if (picking) {
+        selectTable(tableId);
+        return;
+      }
       onOpenTable(tableId);
       return;
     }
@@ -1006,6 +1029,7 @@ export function SalonLiveScene({
                   info.attention ? "is-attention" : "",
                   viewMode === "heatmap" ? "is-heatmap" : "",
                   dimmedTableIds.has(table.id) ? "is-dimmed" : "",
+                  eligibleTableIds?.has(table.id) ? "is-eligible" : "",
                   pulsingTableIds?.has(table.id) ? "is-flow-recent" : "",
                   highlightedTableId === table.id ? "is-located" : "",
                 ]
@@ -1020,6 +1044,9 @@ export function SalonLiveScene({
                 }
                 role="option"
                 aria-selected={selected}
+                aria-disabled={
+                  picking && !eligibleTableIds?.has(table.id) ? true : undefined
+                }
                 aria-label={`${t("floor.scene.tableAria", { name: info.name, status: info.statusLabel, capacity: info.capacity })}${info.occupied ? t("floor.scene.tableAriaOccupied", { elapsed: info.elapsedLabel, bill: info.billLabel }) : ""}`}
                 tabIndex={
                   selected || (!selectedTableId && index === 0) ? 0 : -1
@@ -1034,6 +1061,8 @@ export function SalonLiveScene({
                     suppressSelectionFocusRef.current = null;
                     return;
                   }
+                  // No modo de escolha, foco e navegacao: quem escolhe e o toque.
+                  if (picking) return;
                   selectTable(table.id);
                 }}
                 onClick={(event) => {
@@ -1042,6 +1071,7 @@ export function SalonLiveScene({
                 }}
                 onDoubleClick={(event) => {
                   event.stopPropagation();
+                  if (picking) return;
                   onOpenTable(table.id);
                 }}
                 onKeyDown={(event) => handleTableKeyDown(event, table.id)}

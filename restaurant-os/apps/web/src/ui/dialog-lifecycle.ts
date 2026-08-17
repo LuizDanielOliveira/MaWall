@@ -54,6 +54,21 @@ export function acquireBodyScrollLock() {
     }
     document.body.style.overflow = "hidden";
     document.body.style.overscrollBehavior = "none";
+    /*
+     * O DOCUMENTO PASSA A DIZER QUE TEM CAMADA ABERTA.
+     *
+     * O botao flutuante da Sinapse mora no AppShell e so sabia dos overlays
+     * do PROPRIO shell (`backgroundBlocked`: paleta, central, flyout, ajuda).
+     * Toda superficie portalada para o `<body>` — operacao de mesa, caixa,
+     * inventario, documentos — ficava invisivel para ele, e o botao seguia
+     * pintado por cima da area de trabalho. O `inert`/`aria-hidden` que ele ja
+     * tinha resolvia teclado e leitor de tela, mas nao o pixel.
+     *
+     * A contagem de camadas ja existe aqui e ja e composavel. Publicar isso no
+     * elemento raiz deixa QUALQUER camada — presente ou futura — recolher o
+     * botao sem precisar avisar o shell.
+     */
+    document.documentElement.dataset.overlayOpen = "true";
   }
   bodyScrollLocks += 1;
   let released = false;
@@ -66,6 +81,7 @@ export function acquireBodyScrollLock() {
       document.body.style.overflow = bodyOverflowBeforeLock;
       document.body.style.overscrollBehavior = bodyOverscrollBeforeLock;
       document.body.style.paddingRight = bodyPaddingRightBeforeLock;
+      delete document.documentElement.dataset.overlayOpen;
     }
   };
 }

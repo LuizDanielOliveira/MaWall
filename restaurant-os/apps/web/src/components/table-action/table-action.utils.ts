@@ -152,13 +152,13 @@ export function getTableWorkflowState({
       'Proxima acao',
       table.status === 'WAITING_SERVICE'
         ? 'Atendimento chamado'
-        : 'Abrir atendimento',
+        : 'Abrir mesa',
       table.status === 'WAITING_SERVICE'
         ? 'O cliente chamou atendimento. Abra a sessao para iniciar a mesa.'
         : 'Comece criando uma sessao para a mesa.',
       action(
         'OPEN_SESSION',
-        'Abrir atendimento',
+        'Abrir mesa',
         canOpen,
         'primary',
         'A mesa precisa estar disponivel.',
@@ -305,7 +305,7 @@ export function getTableWorkflowState({
       ? [
           action(
             'CANCEL_EMPTY_SESSION',
-            'Cancelar atendimento sem consumo',
+            'Cancelar mesa sem consumo',
             true,
             'secondary',
           ),

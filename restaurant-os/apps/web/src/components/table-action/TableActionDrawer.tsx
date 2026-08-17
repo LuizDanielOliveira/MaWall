@@ -27,6 +27,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import i18n from "../../i18n";
 import {
   api,
   type Bill,
@@ -1602,6 +1603,8 @@ function formatElapsed(value?: string | null) {
     0,
     Math.floor((Date.now() - new Date(value).getTime()) / 60000),
   );
+  // "0 min" nao e uma duracao: e o relogio antes de comecar a contar.
+  if (elapsed < 1) return i18n.t("ui.time.underMinute");
   if (elapsed < 60) return `${elapsed} min`;
   const hours = Math.floor(elapsed / 60);
   const minutes = elapsed % 60;

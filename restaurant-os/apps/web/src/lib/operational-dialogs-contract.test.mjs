@@ -40,6 +40,28 @@ test("specialized dialogs use the shared topmost lifecycle", () => {
   assert.match(lifecycle, /previouslyFocused\.focus\(\{ preventScroll: true \}\)/);
   assert.match(lifecycle, /fallbackFocus\.focus\(\{ preventScroll: true \}\)/);
 
+  /*
+   * A CAMADA ABERTA E PUBLICA, E O BOTAO FLUTUANTE OBEDECE.
+   *
+   * O botao da Sinapse vive no AppShell e so enxergava os overlays do proprio
+   * shell (`backgroundBlocked`). Toda superficie portalada para o `<body>` —
+   * operacao de mesa, caixa, inventario, documentos — ficava fora do radar
+   * dele, e o circulo seguia pintado sobre o carrinho, sobre "Enviar para a
+   * producao" e sobre o checkout. O `inert`/`aria-hidden` que ele ja tinha
+   * cobria teclado e leitor de tela; nao cobria o pixel.
+   *
+   * Marcar a raiz aqui, onde a contagem de camadas ja mora, faz QUALQUER
+   * camada recolher o botao sem precisar avisar o shell.
+   */
+  assert.match(
+    lifecycle,
+    /document\.documentElement\.dataset\.overlayOpen = "true"/,
+  );
+  assert.match(
+    lifecycle,
+    /delete document\.documentElement\.dataset\.overlayOpen/,
+  );
+
   for (const source of [cash, inventory, delivery, intake, documentPreview]) {
     assert.match(source, /import \{ createPortal \} from "react-dom"/);
     assert.match(source, /useDialogLifecycle\(/);
