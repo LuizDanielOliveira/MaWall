@@ -1,4 +1,5 @@
 import {
+  internalError,
   opaqueOperationalRef,
   pseudonymousOperationalRef,
   safeErrorDescriptor,
@@ -21,6 +22,50 @@ describe('safe log fields', () => {
     expect(serialized).not.toContain('99999-0000');
     expect(serialized).not.toContain('tenant-secret');
     expect(serialized).not.toContain('branch-secret');
+  });
+
+  /**
+   * PRODUÇÃO PRECISA CONSEGUIR DIZER O QUE QUEBROU.
+   *
+   * Em 17/08/2026 nenhuma entrega podia ser atribuída, e o log dizia
+   * `errorType="Error"` mais um sha256 — nada mais. A causa
+   * (`IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK`) estava na mensagem,
+   * que o log descarta por privacidade e com razão: mensagem carrega nome,
+   * telefone e até `DATABASE_URL=postgres://senha@host` (ver
+   * `structured-logger.spec`).
+   *
+   * A saída não foi afrouxar a regra da mensagem — foi BATIZAR o erro. O nome
+   * viaja por `errorType`, que já é allowlisted, e a mensagem continua fora.
+   */
+  it('batiza o erro interno para o tipo dizer a sentinela', () => {
+    const descritor = safeErrorDescriptor(
+      internalError(
+        'IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK',
+        'Dentro de uma transação ambiente, $transaction exige uma função.',
+      ),
+    );
+
+    expect(descritor.errorType).toBe(
+      'IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK',
+    );
+    // A mensagem continua fora do log — só o fingerprint a conhece.
+    expect(JSON.stringify(descritor)).not.toContain('transação ambiente');
+  });
+
+  it('nao deixa a mensagem virar tipo por acidente', () => {
+    // Sentinela fora do formato aceito por `errorType` não vira nome: o
+    // descritor cairia para 'Error' de qualquer jeito, e batizar com espaço
+    // ou acento só criaria um campo inconsistente.
+    const comEspaco = internalError('nao e sentinela valida', 'detalhe');
+    expect(safeErrorDescriptor(comEspaco).errorType).toBe('Error');
+
+    // E um Error comum, com texto humano, continua sem revelar nada.
+    const comum = safeErrorDescriptor(
+      new Error('MARIA SILVA não tem entrega pendente'),
+    );
+    expect(comum.errorType).toBe('Error');
+    expect(JSON.stringify(comum)).not.toContain('MARIA');
+    expect(JSON.stringify(comum)).not.toContain('SILVA');
   });
 
   it('limita a entrada do fingerprint sem devolver o conteudo', () => {

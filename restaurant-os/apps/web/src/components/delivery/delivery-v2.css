@@ -1467,3 +1467,133 @@
   block-size: 0.45rem;
   background: var(--ros-attention);
 }
+
+/* ==========================================================================
+   ROTAS & ENTREGAS — correções de 17/08/2026, relatadas da tela em produção.
+
+   Tudo aqui é V2 de propósito: `styles.css` é substrato LEGADO e a catraca de
+   adoção de tokens só o deixa encolher. Estas regras nascem com a
+   especificidade de `[data-ui-version="2"]`, que vence o legado sem editá-lo.
+   ========================================================================== */
+
+/*
+ * 1. A LINHA DE ENTREGA QUEBRA EM VEZ DE TRANSBORDAR.
+ *
+ * A linha era rígida (`flex` sem `wrap`) e o bloco de ações vinha com
+ * `flex: none`. Numa entrega pendente as ações são quatro — escolher
+ * entregador, "Atribuir", "Entregador iFood" e "Avisar" — e não cabem na
+ * largura do painel de despacho. Como nada podia encolher nem descer de linha,
+ * o bloco saía pela borda direita e o botão do iFood ficava METADE visível,
+ * cortado pela borda do painel.
+ */
+[data-ui-version="2"] .rd-row {
+  flex-wrap: wrap;
+}
+
+[data-ui-version="2"] .rd-row-actions {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-inline-size: 0;
+}
+
+[data-ui-version="2"] .rd-row-actions select {
+  min-inline-size: 0;
+}
+
+/*
+ * 2. ALVO DE TOQUE NA TELA QUE É USADA EM TABLET, DE PÉ, DURANTE O SERVIÇO.
+ *
+ * 28px de altura e 11,5px de texto era tamanho de desktop com mouse. Sobe para
+ * 40px/12,5px — abaixo dos 44px que o app do garçom sustenta, porque a linha de
+ * uma entrega pendente carrega QUATRO ações numa coluna de 19rem. Com a linha
+ * quebrando (regra acima), 44px caberia às custas de dobrar a altura da lista
+ * de pendentes; 40px mantém a lista legível sem deixar o alvo em tamanho de
+ * mouse.
+ */
+[data-ui-version="2"] .rd-btn {
+  justify-content: center;
+  min-block-size: 40px;
+  padding-inline: 12px;
+  font-size: 12.5px;
+}
+
+/* Mesma altura dos botões ao lado: um seletor de 28px encostado num botão de
+   40px desalinha a linha inteira e volta a ser alvo de mouse. */
+[data-ui-version="2"] .rd-row-actions select {
+  min-block-size: 40px;
+  padding-inline: 8px;
+  font-size: 12.5px;
+}
+
+/*
+ * 3. ALTURA E LARGURA QUE ACOMPANHAM A JANELA.
+ *
+ * `100vh` conta a barra de endereço do celular como se ela nunca existisse: a
+ * página fica mais alta que a área visível e o pé do painel — justamente onde
+ * ficam "pendentes" e as ações — cai para fora da tela. `dvh` acompanha a barra
+ * ao aparecer e sumir.
+ *
+ * A coluna do painel era FIXA em 380px: entre 1024 e 1280 o mapa era espremido
+ * para caber os 380px inteiros. Proporcional com piso e teto, as duas colunas
+ * cedem juntas.
+ */
+[data-ui-version="2"] .rd-page {
+  grid-template-columns: minmax(0, 1fr) clamp(19rem, 24vw, 24rem);
+  block-size: calc(100dvh - 132px);
+}
+
+@media (max-width: 1440px) and (min-width: 981px) {
+  [data-ui-version="2"] .rd-page {
+    block-size: calc(100dvh - 118px);
+  }
+}
+
+@media (max-width: 1024px) {
+  [data-ui-version="2"] .rd-page {
+    grid-template-columns: minmax(0, 1fr);
+    block-size: auto;
+  }
+}
+
+/*
+ * 4. PAGAMENTO DO ENTREGADOR — duas classes existiam no JSX e NÃO tinham regra
+ * nenhuma. Sem elas o `<fieldset>` caía no estilo padrão do navegador (borda de
+ * sulco 3D, respiro próprio) no meio de um formulário todo tokenizado, e as
+ * faixas de zona empilhavam sem espaço. É a mesma família de defeito que os
+ * botões do chat da Sinapse: invisível para tipo, lint e contrato — só aparece
+ * para quem abre a tela.
+ */
+[data-ui-version="2"] .rd-pay-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface);
+  min-inline-size: 0;
+}
+
+[data-ui-version="2"] .rd-pay-fieldset legend {
+  padding-inline: 0.375rem;
+  color: var(--ros-text-muted);
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-pay-zones {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+[data-ui-version="2"] .rd-pay-zones > span {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  line-height: 1.45;
+}

@@ -91,9 +91,29 @@ describe('o otimizador nao apaga a distancia cobrada', () => {
           return Promise.resolve(args);
         }),
       },
-      $transaction: jest.fn((operations: unknown[]) =>
-        Promise.all(operations as Promise<unknown>[]),
-      ),
+      /*
+       * DUBLE FIEL AO PROXY DE PRODUCAO.
+       *
+       * Ate 17/08/2026 este dublê era `jest.fn((operations: unknown[]) =>
+       * Promise.all(operations))` — ou seja, ele ACEITAVA a forma de lote e
+       * codificava como esperada justamente a forma que a producao recusa
+       * dentro da transacao ambiente da idempotencia. Foi por isso que "nenhuma
+       * entrega pode ser atribuida" passou por toda a suite: o teste era mais
+       * permissivo que o sistema.
+       */
+      $transaction: jest.fn((operacao: unknown) => {
+        if (typeof operacao !== 'function') {
+          throw new Error('IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK');
+        }
+        return (operacao as (tx: AnyRecord) => Promise<unknown>)({
+          deliveryOrder: {
+            update: jest.fn((args: EscritaPrisma) => {
+              updates.push(args);
+              return Promise.resolve(args);
+            }),
+          },
+        });
+      }),
     };
     const h = buildService(prisma);
 

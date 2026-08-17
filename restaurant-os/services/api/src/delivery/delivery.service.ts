@@ -2606,18 +2606,39 @@ export class DeliveryService {
      * Deixar a haversine entrar primeiro congelaria o numero PIOR para sempre,
      * porque depois de preenchida a coluna nao aceita mais escrita.
      */
-    await this.prisma.$transaction(
-      route.legs.map((leg, i) =>
-        this.prisma.deliveryOrder.update({
+    /*
+     * FORMA DE CALLBACK, E NAO DE ARRAY — e isto e o conserto de "nao consigo
+     * atribuir nenhuma entrega".
+     *
+     * `$transaction([...])` (lote) e INCOMPATIVEL com a transacao ambiente que
+     * a camada de idempotencia abre em volta de toda mutacao HTTP. O proxy do
+     * `PrismaService` intercepta `$transaction` quando ha ambiente e, se o
+     * argumento nao for funcao, lanca `Error`
+     * ('IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK').
+     *
+     * Como `optimizeCourierRoute` roda dentro do `assign`, todo POST
+     * `/delivery/:id/assign` estourava: 500 no cliente, e a entrega VOLTAVA a
+     * pendente, porque o erro derruba a transacao ambiente inteira — inclusive
+     * o `updateMany` que ja tinha marcado ASSIGNED. O sintoma era "clico em
+     * atribuir e nao acontece nada", cinco vezes seguidas.
+     *
+     * Os testes unitarios nao pegavam porque chamam o servico direto, sem o
+     * interceptor de idempotencia — logo, sem transacao ambiente. A forma de
+     * callback funciona nos DOIS mundos: com ambiente ela reusa o `tx` que ja
+     * existe, sem ambiente ela abre um proprio.
+     */
+    await this.prisma.$transaction(async (tx) => {
+      for (const [index, leg] of route.legs.entries()) {
+        await tx.deliveryOrder.update({
           where: { id: leg.id },
           data: {
-            routeSeq: i + 1,
+            routeSeq: index + 1,
             plannedLegMeters: leg.legMeters,
             plannedEtaMinutes: leg.etaMinutes,
           },
-        }),
-      ),
-    );
+        });
+      }
+    });
 
     return {
       courierId,

@@ -5,6 +5,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool } from 'pg';
 import { assertIsolatedTestDatabase } from './test-database.guard';
+import { internalError } from '../observability/safe-log';
 import { TenantContextService } from './tenant-context.service';
 import {
   createTenantGuardExtension,
@@ -253,8 +254,19 @@ export class PrismaService
           if (prop === '$transaction') {
             return (operation: unknown) => {
               if (typeof operation !== 'function') {
-                throw new Error(
+                /*
+                 * BATIZADO para o log poder dizer o que aconteceu.
+                 *
+                 * Este erro derrubou o "atribuir entrega" inteiro em producao
+                 * e chegou ao log como `errorType="Error"` — indistinguivel de
+                 * qualquer outro. `internalError` poe a sentinela em
+                 * `error.name`, que o descritor seguro publica; a mensagem
+                 * continua fora do log.
+                 */
+                throw internalError(
                   'IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK',
+                  'Dentro de uma transação ambiente, $transaction exige uma ' +
+                    'função (a forma de lote não pode reusar o tx aberto).',
                 );
               }
               return (operation as (tx: Prisma.TransactionClient) => unknown)(
