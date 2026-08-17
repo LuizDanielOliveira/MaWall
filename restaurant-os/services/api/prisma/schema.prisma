@@ -1994,12 +1994,118 @@ model Courier {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  branch     Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  branch     Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
   deliveries DeliveryOrder[]
+  runs       CourierRunToken[]
 
   @@index([tenantId, branchId])
   @@index([status])
   @@index([isActive])
+}
+
+/// A CORRIDA do entregador, aberta por um link que ele abre no proprio celular.
+///
+/// POR QUE UM LINK E NAO UM APLICATIVO. O motoboy trabalha um turno e vai
+/// embora; pedir que ele instale um app, crie conta e aceite permissoes para
+/// isso e pedir o que ninguem faz. Um endereco enviado por WhatsApp abre no
+/// celular que ele ja tem, sem instalar nada — e e a unica forma de o ciclo da
+/// entrega fechar com quem realmente sabe que ela terminou.
+///
+/// O TOKEN NUNCA E GRAVADO EM CLARO. Guarda-se o SHA-256, como o token de
+/// acompanhamento do storefront publico: quem vaza o banco nao ganha os links
+/// ativos. A busca e pelo hash COM `tenantId`+`branchId` no `where`, entao um
+/// token de outra loja recebe o mesmo 404 de token inexistente.
+///
+/// O ALCANCE E O QUE TORNA A ROTA ANONIMA ACEITAVEL: uma corrida ve apenas as
+/// entregas ATRIBUIDAS AQUELE entregador, expira, e pode ser revogada. Nao ha
+/// leitura de cardapio, de caixa nem de outro entregador.
+model CourierRunToken {
+  id        String @id @default(uuid())
+  tenantId  String
+  branchId  String
+  courierId String
+
+  /// SHA-256 do token opaco. O valor cru so existe no link entregue ao motoboy.
+  tokenHash String @unique
+
+  /// Fim da validade. Um link de turno que nao expira vira chave permanente
+  /// para o endereco dos clientes na mao de quem ja saiu da equipe.
+  expiresAt DateTime
+  /// Revogacao manual (entregador saiu, celular perdido). Separada de
+  /// `expiresAt` porque o motivo e outro e a auditoria precisa distinguir.
+  revokedAt DateTime?
+  revokedBy String?
+
+  /// ===== O que o entregador reporta =====
+  ///
+  /// Posicao mais recente. Fica NA CORRIDA e nao numa tabela de pontos: a
+  /// pergunta que a tela faz e "onde ele esta AGORA", e guardar o rastro
+  /// inteiro de todo turno acumularia milhoes de linhas para responder uma
+  /// pergunta que so olha a ultima. Historico de rota, quando for preciso,
+  /// sai do `routeGeometry` da entrega, que ja existe.
+  lastLatitude   Float?
+  lastLongitude  Float?
+  lastPositionAt DateTime?
+  /// Ultima vez que o link foi aberto ou reportou algo. Alimenta o "parado ha
+  /// tempo demais" da tela de entregas.
+  lastSeenAt     DateTime?
+
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  courier Courier @relation(fields: [courierId], references: [id], onDelete: Cascade)
+
+  /// Uma corrida VIVA por entregador e garantida em codigo, nao por indice: o
+  /// historico de corridas encerradas precisa continuar existindo para
+  /// auditoria, e um unique simples proibiria a segunda corrida do mesmo
+  /// entregador no dia seguinte.
+  @@index([tenantId, branchId])
+  @@index([courierId, revokedAt, expiresAt])
+}
+
+/// A FOTO da prova de entrega, guardada no proprio banco.
+///
+/// POR QUE NAO S3/R2. Provar que a sacola chegou na porta exige uma imagem
+/// pequena e legivel, nao um arquivo de camera. O aparelho reduz para 640 px e
+/// JPEG antes de enviar, o que da algo entre 40 e 120 KB — e a esse tamanho um
+/// bucket externo cobra credencial, custo, uma segunda origem para o CSP e um
+/// modo de falha novo (a foto existe no banco e sumiu do bucket) para resolver
+/// um problema que o Postgres resolve sozinho. A escolha se inverte no dia em
+/// que isto virar video ou foto de alta resolucao; ate la, infraestrutura a
+/// mais e divida a mais.
+///
+/// TABELA SEPARADA de `DeliveryOrder` de proposito: aquela linha e lida a cada
+/// atualizacao do mapa e da lista de rotas, e carregar bytes de imagem junto
+/// tornaria a tela inteira mais lenta para mostrar um dado que quase ninguem
+/// abre.
+model DeliveryProofPhoto {
+  id              String @id @default(uuid())
+  tenantId        String
+  branchId        String
+  deliveryOrderId String @unique
+
+  /// JPEG ja reduzido. O teto vive no codigo (`MAX_PROOF_PHOTO_BYTES`) e e
+  /// conferido ANTES de tocar o banco.
+  bytes       Bytes
+  contentType String
+  byteSize    Int
+  /// sha256 dos bytes. Serve a deduplicacao e, principalmente, a disputa: e a
+  /// prova de que a imagem exibida hoje e a que chegou naquele dia.
+  sha256      String
+
+  /// Onde e quando o motoboy tocou em "entreguei". A foto sozinha nao prova
+  /// lugar; com o ponto e a hora, prova.
+  latitude  Float?
+  longitude Float?
+
+  createdAt DateTime @default(now())
+
+  delivery DeliveryOrder @relation(fields: [deliveryOrderId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, branchId])
+  /// Alimenta a retencao: apagar foto de entrega antiga sem varrer a tabela.
+  @@index([createdAt])
 }
 
 model DeliveryOrder {
@@ -2080,6 +2186,18 @@ model DeliveryOrder {
   changeCents            Int            @default(0)
   settlementPaymentId    String?
   deliveryProofNote      String?
+  /// PONTO do toque em "cheguei" no link do entregador.
+  ///
+  /// `arrivedAt` ja existia e continua onde esta — mas ate agora ele era um
+  /// MARCADOR, nao uma medicao: `deliver()` o gravava no mesmo instante que
+  /// `deliveredAt`, porque nao havia ninguem na porta para reportar. Com o link
+  /// do entregador ele passa a ser a hora real da chegada, e a diferenca entre
+  /// os dois vira o TEMPO DE PORTA — o unico numero que separa "a rua esta
+  /// lenta" de "o predio nao atende".
+  ///
+  /// As coordenadas sao novas porque hora sem lugar nao prova chegada.
+  arrivedLatitude        Float?
+  arrivedLongitude       Float?
   placedAt               DateTime       @default(now())
   promisedAt             DateTime?
   promisedDeadlineAt     DateTime?
@@ -2097,6 +2215,7 @@ model DeliveryOrder {
   /// máximo um — ver ChannelDriverRequest.deliveryOrderId).
   channelDriverRequest ChannelDriverRequest?
   refundIntents        RefundIntent[]
+  proofPhoto           DeliveryProofPhoto?
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])

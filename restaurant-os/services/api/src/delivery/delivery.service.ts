@@ -1868,7 +1868,17 @@ export class DeliveryService {
         where: { id: deliveryId, tenantId, branchId, status: 'DISPATCHED' },
         data: {
           status: 'DELIVERED',
-          arrivedAt: now,
+          // PRESERVA a chegada real quando ela existe.
+          //
+          // Ate o link do entregador existir, ninguem estava na porta para
+          // reportar e `arrivedAt` era um marcador gravado junto com a entrega.
+          // Agora ele pode ser a hora de verdade, e sobrescreve-la custaria
+          // duas coisas: o TEMPO DE PORTA (chegou -> entregou), que e a unica
+          // medida que separa "a rua esta lenta" de "o predio nao atende"; e a
+          // ORDEM no parceiro — `dueTransitions` dispara
+          // REPORT_ARRIVED_AT_DESTINATION por este campo, e reescreve-lo aqui
+          // faria o iFood receber "cheguei" DEPOIS de "entreguei".
+          arrivedAt: delivery.arrivedAt ?? now,
           deliveredAt: now,
           settledAt: now,
           version: { increment: 1 },
