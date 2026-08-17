@@ -25,6 +25,7 @@ function snapshot(
       lastPublishedAt: new Date(NOW.getTime() - 3_600_000),
     },
     productsWithoutMapping: 0,
+    ordersAwaitingReprocess: 0,
     finance: { partnerSourcedLinks: 5, totalLinks: 10 },
     disputes: { open: 0 },
     webhook: {
@@ -351,6 +352,50 @@ describe('prontidao para producao — nucleo puro', () => {
       );
 
       expect(item(result, 'cancellation_reasons').status).toBe('BLOCKED');
+    });
+  });
+
+  describe('pedidos esperando reprocessamento', () => {
+    /**
+     * O item nasceu de uma falha de EXPERIENCIA vivida em campo: o dono ligou a
+     * conexao em "so espelhar", os primeiros pedidos entraram como espelho, ele
+     * trocou para "a venda e nossa" — e aqueles pedidos ficaram parados para
+     * sempre, porque o iFood nao reentrega evento ja confirmado. Nada na tela
+     * dizia isso, e a conclusao natural foi "a integracao esta quebrada".
+     */
+    it('sem espelho parado o item fica pronto', () => {
+      const result = buildProductionReadiness(snapshot());
+
+      expect(item(result, 'orders_awaiting_reprocess').status).toBe('READY');
+    });
+
+    it('espelho parado pede acao, e a acao e desta tela', () => {
+      const result = buildProductionReadiness(
+        snapshot({ ordersAwaitingReprocess: 2 }),
+      );
+      const entry = item(result, 'orders_awaiting_reprocess');
+
+      expect(entry.status).toBe('ACTION_REQUIRED');
+      // Dono SISTEMA e nao COMERCIANTE: a saida e um clique aqui, nao uma ida
+      // ao portal do parceiro. Trocar isso mandaria o dono para o lugar errado.
+      expect(entry.owner).toBe('SYSTEM');
+      // O texto precisa NOMEAR a saida: sem "Replay completo" escrito, o item
+      // vira mais um aviso que nao diz o que fazer — que e exatamente o
+      // problema que ele existe para resolver.
+      expect(entry.detail).toContain('Replay completo');
+      expect(entry.evidence).toEqual({ ordersAwaitingReprocess: 2 });
+    });
+
+    it('um pedido parado fala no singular', () => {
+      // "1 pedidos chegaram" no item que pede confianca do dono e o tipo de
+      // desleixo que faz a tela inteira parecer descuidada.
+      const entry = item(
+        buildProductionReadiness(snapshot({ ordersAwaitingReprocess: 1 })),
+        'orders_awaiting_reprocess',
+      );
+
+      expect(entry.detail).toContain('1 pedido chegou');
+      expect(entry.detail).not.toContain('pedidos chegaram');
     });
   });
 });

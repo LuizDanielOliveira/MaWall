@@ -806,6 +806,13 @@ const ptBRIntegrations = {
             "Nome parecido não é prova. Confira na tabela abaixo se cada casamento é mesmo o produto certo: um casamento errado grava preço de canal e vínculo no produto errado, e desfazer isso exige mexer na reconciliação.",
           acknowledge: "Conferi os casamentos por nome na tabela.",
         },
+        stockless: {
+          title_one: "{{count}} produto vai vender sem baixar estoque",
+          title_other: "{{count}} produtos vão vender sem baixar estoque",
+          body:
+            "Estes produtos não têm ficha técnica, então a venda no iFood sai sem descontar insumo nenhum — e isso é silencioso: o pedido entra, a cozinha produz, e a diferença só aparece no inventário do fim do mês. O iFood não conhece os seus ingredientes; a ficha só pode ser cadastrada aqui. Dá para importar agora e cadastrar depois, mas quanto antes, menos estoque errado.",
+          fixInStock: "Cadastrar fichas técnicas",
+        },
         divergence: {
           title_one: "{{count}} produto tem preço de canal diferente do parceiro",
           title_other:

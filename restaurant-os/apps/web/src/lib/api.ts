@@ -1460,7 +1460,12 @@ export type CatalogImportNote =
   | { code: "CHANNEL_PRICE_DIVERGES"; localCents: number; partnerCents: number }
   | { code: "HOUSE_PRICE_DIFFERS"; localCents: number; partnerCents: number }
   | { code: "LOCAL_PRODUCT_INACTIVE" }
-  | { code: "PARTNER_ITEM_PAUSED" };
+  | { code: "PARTNER_ITEM_PAUSED" }
+  /**
+   * O produto vai vender no canal sem baixar insumo — nasce sem ficha tecnica,
+   * ou ja existia sem. O parceiro nao conhece a sua ficha; nao ha de onde tirar.
+   */
+  | { code: "SELLS_WITHOUT_STOCK" };
 
 export type CatalogImportBlocker = {
   code:
@@ -1549,6 +1554,8 @@ export type CatalogImportPlan = {
     housePricesFromPartner: number;
     channelPriceDivergences: number;
     itemsPaused: number;
+    /** Produtos que passarao a vender no canal SEM baixar insumo. */
+    productsWithoutRecipe: number;
     localOnly: number;
   };
   blockers: CatalogImportBlocker[];

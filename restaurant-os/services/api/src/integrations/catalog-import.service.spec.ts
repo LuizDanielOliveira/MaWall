@@ -79,6 +79,8 @@ function buildHarness(
     localGroups?: AnyRecord[];
     localModifiers?: AnyRecord[];
     channelPrices?: AnyRecord[];
+    /** Linhas de `Recipe` com pelo menos um insumo: `[{ productId }]`. */
+    recipes?: AnyRecord[];
     mappings?: AnyRecord[];
     stations?: AnyRecord[];
   } = {},
@@ -176,6 +178,9 @@ function buildHarness(
     modifierGroup: { findMany: rows(options.localGroups) },
     modifier: { findMany: rows(options.localModifiers) },
     productChannelPrice: { findMany: rows(options.channelPrices) },
+    // Quem tem ficha tecnica. Sem este dublê o servico nao consegue distinguir
+    // produto que baixa estoque de produto que vende calado.
+    recipe: { findMany: rows(options.recipes) },
     integrationMapping: { findMany: rows(options.mappings) },
     kitchenStation: {
       findFirst: jest.fn(({ where }: { where: AnyRecord }) =>

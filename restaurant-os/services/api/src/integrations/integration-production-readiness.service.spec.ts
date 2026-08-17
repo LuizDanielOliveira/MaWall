@@ -29,6 +29,10 @@ function service(
     products?: Array<{ id: string }>;
     mappings?: Array<{ localEntityId: string; metadata: unknown }>;
     adapter?: Record<string, unknown>;
+    /** Linha de `IntegrationAuthorityPolicy` para ORDER; `null` = sem matriz. */
+    orderAuthority?: Record<string, unknown> | null;
+    /** Vinculos espelhados que nunca viraram venda. */
+    mirroredNotMaterialized?: number;
     enabled?: boolean;
   } = {},
 ) {
@@ -66,7 +70,29 @@ function service(
         options.products ?? [{ id: 'p1' }],
       ),
     },
-    channelOrderLink: { count: record('channelOrderLink', 'count', 0) },
+    channelOrderLink: {
+      // As contagens de vinculo respondem por FILTRO e nao um valor unico: o
+      // retrato faz tres perguntas diferentes a esta mesma tabela, e um dublê
+      // que devolvesse 0 para todas faria o teste do espelho parado passar sem
+      // provar nada.
+      count: jest.fn((args: { where?: Record<string, unknown> }) => {
+        calls.push({ model: 'channelOrderLink', op: 'count', args });
+        const parado =
+          args?.where?.orderId === null && args?.where?.materializedAt === null;
+        return Promise.resolve(
+          parado ? (options.mirroredNotMaterialized ?? 0) : 0,
+        );
+      }),
+    },
+    // A autoridade ATUAL do canal: e ela que decide se pedido espelhado e
+    // problema (a decisao mudou depois) ou o comportamento pedido.
+    integrationAuthorityPolicy: {
+      findFirst: record(
+        'integrationAuthorityPolicy',
+        'findFirst',
+        options.orderAuthority ?? null,
+      ),
+    },
     channelOrderDispute: { count: record('channelOrderDispute', 'count', 0) },
     integrationWebhookReceipt: {
       count: record('integrationWebhookReceipt', 'count', 0),
@@ -177,6 +203,52 @@ describe('retrato de prontidao', () => {
     ).toMatchObject({
       status: 'ACTION_REQUIRED',
       evidence: { productsWithoutMapping: 1 },
+    });
+  });
+
+  it('espelho parado so vira pendencia se a autoridade de HOJE abriria venda', async () => {
+    // A regra mais delicada do item: numa conexao que o dono deixou em "so
+    // espelhar" DE PROPOSITO, o pedido espelhado esta exatamente como ele
+    // pediu. Oferecer reprocessamento ali criaria a venda que ele decidiu nao
+    // ter — e num canal com nota fiscal e estoque isso nao se desfaz com um
+    // clique.
+    const espelho = await service({
+      mirroredNotMaterialized: 2,
+      // Espelho apenas: neste modo os flags nao valem.
+      orderAuthority: {
+        authorityMode: 'MIRROR',
+        ownsOrderLifecycle: false,
+        ownsStockEffects: false,
+        ownsKitchenTickets: false,
+        ownsBilling: false,
+        ownsFiscal: false,
+      },
+    }).instance.readiness(USER);
+
+    expect(
+      espelho.items.find((item) => item.key === 'orders_awaiting_reprocess'),
+    ).toMatchObject({ status: 'READY' });
+
+    // MESMA contagem, autoridade diferente: agora os dois pedidos sao venda
+    // perdida. Sem este par, o teste acima passaria com a contagem em zero e
+    // nao provaria porta nenhuma.
+    const venda = await service({
+      mirroredNotMaterialized: 2,
+      orderAuthority: {
+        authorityMode: 'RESTAURANT_OS_SOR',
+        ownsOrderLifecycle: true,
+        ownsStockEffects: true,
+        ownsKitchenTickets: true,
+        ownsBilling: true,
+        ownsFiscal: true,
+      },
+    }).instance.readiness(USER);
+
+    expect(
+      venda.items.find((item) => item.key === 'orders_awaiting_reprocess'),
+    ).toMatchObject({
+      status: 'ACTION_REQUIRED',
+      evidence: { ordersAwaitingReprocess: 2 },
     });
   });
 });

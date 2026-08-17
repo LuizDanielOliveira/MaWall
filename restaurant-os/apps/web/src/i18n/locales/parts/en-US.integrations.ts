@@ -791,6 +791,13 @@ const enUSIntegrations: IntegrationsResource = {
             "A similar name is not proof. Check in the table below that each match is really the right product: a wrong match writes the channel price and the link onto the wrong product, and undoing it means going through reconciliation.",
           acknowledge: "I reviewed the name matches in the table.",
         },
+        stockless: {
+          title_one: "{{count}} product will sell without drawing down stock",
+          title_other: "{{count}} products will sell without drawing down stock",
+          body:
+            "These products have no recipe, so a sale on iFood goes out without deducting a single ingredient — and it is silent: the order comes in, the kitchen cooks, and the gap only shows up in the end-of-month inventory. iFood does not know your ingredients; the recipe can only be entered here. You can import now and enter them later, but the sooner the less wrong stock.",
+          fixInStock: "Set up recipes",
+        },
         divergence: {
           title_one: "{{count}} product has a channel price different from the partner's",
           title_other:

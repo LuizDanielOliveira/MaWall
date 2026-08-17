@@ -363,6 +363,105 @@ describe('planCatalogImport — identidade do vinculo', () => {
   });
 });
 
+describe('planCatalogImport — venda que nao move estoque', () => {
+  /**
+   * O erro mais caro desta importacao e o SILENCIOSO: o produto entra, vende no
+   * canal, a cozinha produz e nenhum insumo e descontado. So aparece no
+   * inventario do fim do mes. Estes testes garantem que o plano SEMPRE conta os
+   * dois caminhos que levam ate ele.
+   */
+  const semFicha = {
+    id: 'prod-1',
+    name: 'Cerveja Brahma',
+    description: 'ja escrita',
+    imageUrl: 'https://cdn/foto.jpg',
+    priceCents: 600,
+    isActive: true,
+    categoryId: 'cat-local',
+    channelPriceCents: 600,
+    modifierGroupIds: [],
+    hasRecipe: false,
+  };
+  const comCategoria: LocalImportMenu = {
+    categories: [{ id: 'cat-local', name: 'Bebidas', sortOrder: 0 }],
+    products: [semFicha],
+    modifierGroups: [],
+  };
+
+  it('produto que NASCE da importacao sempre avisa: nao ha ficha de onde tirar', () => {
+    const result = plan({ partner: partner({ items: [partnerItem()] }) });
+
+    expect(result.items[0].notes).toContainEqual({
+      code: 'SELLS_WITHOUT_STOCK',
+    });
+    expect(result.preview.productsWithoutRecipe).toBe(1);
+  });
+
+  it('produto que JA existia sem ficha tambem avisa', () => {
+    // A importacao nao piora nada aqui — mas passa a vender o produto no canal,
+    // e este e o ultimo momento em que da para cadastrar a ficha antes do
+    // primeiro pedido.
+    const result = plan({
+      partner: partner({
+        items: [
+          partnerItem({
+            description: 'ja escrita',
+            imagePath: 'https://cdn/foto.jpg',
+          }),
+        ],
+      }),
+      local: comCategoria,
+    });
+
+    expect(result.items[0].notes).toContainEqual({
+      code: 'SELLS_WITHOUT_STOCK',
+    });
+    expect(result.preview.productsWithoutRecipe).toBe(1);
+  });
+
+  it('produto COM ficha nao entra na conta', () => {
+    const result = plan({
+      partner: partner({
+        items: [
+          partnerItem({
+            description: 'ja escrita',
+            imagePath: 'https://cdn/foto.jpg',
+          }),
+        ],
+      }),
+      local: {
+        ...comCategoria,
+        products: [{ ...semFicha, hasRecipe: true }],
+      },
+    });
+
+    expect(result.items[0].notes).not.toContainEqual({
+      code: 'SELLS_WITHOUT_STOCK',
+    });
+    expect(result.preview.productsWithoutRecipe).toBe(0);
+  });
+
+  it('item UNCHANGED tambem conta — ele vende sem baixar do mesmo jeito', () => {
+    // Contar so o que MUDA esconderia metade do problema: o item ja espelhado e
+    // sem ficha continua vendendo calado.
+    const result = plan({
+      partner: partner({
+        items: [
+          partnerItem({
+            description: 'ja escrita',
+            imagePath: 'https://cdn/foto.jpg',
+          }),
+        ],
+      }),
+      local: comCategoria,
+      mapped: new Map([['if-item-1', 'prod-1']]),
+    });
+
+    expect(result.items[0].action).toBe('UNCHANGED');
+    expect(result.preview.productsWithoutRecipe).toBe(1);
+  });
+});
+
 describe('planCatalogImport — impedimentos', () => {
   it('item sem nome e pulado, nao criado', () => {
     const result = plan({

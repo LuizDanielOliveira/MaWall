@@ -11,11 +11,18 @@ import {
  * familia migrada reduz legacy e atualiza este checkpoint na mesma revisao.
  */
 const EXPECTED_UNSAFE_INVENTORY = {
-  total: 235,
-  required: 187,
+  // +1 em `total` e `required`: `POST /catalog-import/connections/:publicId/import`,
+  // o espelho inverso do cardapio. Entra como REQUIRED (e nao como skip
+  // explicito, ao contrario da publicacao ao lado dela) porque ela escreve
+  // SO no nosso banco — o recibo de idempotencia HTTP e exatamente a protecao
+  // certa contra o duplo clique que importaria o cardapio duas vezes. A
+  // publicacao pula o recibo porque chama o provedor direto, e ali o efeito
+  // externo ja e governado pelo diario de comandos.
+  total: 236,
+  required: 188,
   explicitSkip: 48,
   legacy: 0,
-  sha256: '1c13633254cf43b9c8d768ba0446e90ce554675975693921ac77d41933a43ff1',
+  sha256: 'c4192bbff994e46e5dfa92bdf2350d7553a4b3c8015c88ae282371f8bc59f8ca',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

@@ -1669,6 +1669,19 @@
 .catalog-import__band.is-house strong {
   color: var(--ros-warning-strong);
 }
+/* Venda que nao move estoque. Tom de PERIGO e nao de aviso, e a escolha e
+   deliberada: os outros avisos desta tela sao coisas que o operador VE (preco
+   diferente, item pausado). Este e invisivel — o pedido entra, a cozinha
+   produz, e o insumo nunca some. Quem nao ler esta faixa so descobre no
+   inventario do fim do mes. */
+.catalog-import__band.is-stock {
+  border-color: color-mix(in srgb, var(--ros-danger) 40%, var(--ros-border));
+  background: color-mix(in srgb, var(--ros-danger) 7%, var(--ros-surface));
+}
+.catalog-import__band.is-stock > svg,
+.catalog-import__band.is-stock strong {
+  color: var(--ros-danger-strong);
+}
 .catalog-import__band.is-locked {
   border-color: color-mix(in srgb, var(--ros-warning) 35%, var(--ros-border));
   background: var(--ros-color-ivory-300);

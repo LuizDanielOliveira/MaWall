@@ -6,6 +6,7 @@ import {
   CloudDownload,
   Link2,
   Lock,
+  PackageX,
   Pause,
   Plus,
   RefreshCw,
@@ -180,6 +181,7 @@ export function CatalogImportPanel({
   const unchangedCount = detail?.preview.itemsUnchanged ?? 0;
   const pausedCount = detail?.preview.itemsPaused ?? 0;
   const divergences = detail?.preview.channelPriceDivergences ?? 0;
+  const stockless = detail?.preview.productsWithoutRecipe ?? 0;
   const work = detail !== null && hasImportWork(detail.items);
 
   const rows = useMemo(
@@ -475,6 +477,32 @@ export function CatalogImportPanel({
                     </span>
                   </label>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* Venda que nao move estoque e o erro mais caro desta tela, porque
+              ele e SILENCIOSO: o pedido entra, a cozinha produz, e o insumo
+              nunca sai da contagem. A diferenca so aparece no inventario do fim
+              do mes, longe demais da causa. Fica logo abaixo do preco da casa —
+              os dois sao consequencia de dinheiro, e vem juntos. */}
+          {stockless > 0 && (
+            <div className="catalog-import__band is-stock">
+              <PackageX size={15} />
+              <div>
+                <strong>
+                  {t("integrations.center.import.stockless.title", {
+                    count: stockless,
+                  })}
+                </strong>
+                <span>{t("integrations.center.import.stockless.body")}</span>
+                <a
+                  className="catalog-import__link"
+                  href={dashboardSectionPath("inventory")}
+                >
+                  {t("integrations.center.import.stockless.fixInStock")}
+                  <ArrowRight size={13} aria-hidden="true" />
+                </a>
               </div>
             </div>
           )}

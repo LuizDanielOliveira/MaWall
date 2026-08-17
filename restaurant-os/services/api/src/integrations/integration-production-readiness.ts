@@ -53,6 +53,22 @@ export type ReadinessSnapshot = {
   };
   /** `null` = a contagem nao pode ser feita; NUNCA vira 0. */
   productsWithoutMapping: number | null;
+  /**
+   * Pedidos que CHEGARAM e nao viraram venda, e que a autoridade de HOJE
+   * materializaria.
+   *
+   * O caso real que isto existe para pegar: o dono liga a conexao em "so
+   * espelhar", os primeiros pedidos entram como espelho, e depois ele troca
+   * para "a venda e nossa". O iFood NAO reentrega evento ja confirmado, entao
+   * aqueles pedidos ficam parados para sempre — e nada na tela dizia isso. Ele
+   * conclui que a integracao esta quebrada quando ela so esta esperando um
+   * reprocessamento que ninguem contou como pedir.
+   *
+   * Conta apenas pedido VIVO: cancelado ou concluido na origem nao deve virar
+   * venda, e oferecer reprocessamento para ele mandaria o operador reabrir algo
+   * que morreu de proposito.
+   */
+  ordersAwaitingReprocess: number;
   finance: {
     partnerSourcedLinks: number;
     totalLinks: number;
@@ -86,6 +102,9 @@ export function buildProductionReadiness(snapshot: ReadinessSnapshot): {
     connectionItem(snapshot),
     pollingItem(snapshot),
     catalogItem(snapshot),
+    // Vem logo depois do polling e ANTES do catalogo de proposito: quando ele
+    // dispara, e o unico item da lista que descreve venda ja perdida.
+    stuckOrdersItem(snapshot),
     unmappedProductsItem(snapshot),
     commissionItem(snapshot),
     financeItem(snapshot),
@@ -216,6 +235,46 @@ function catalogItem(snapshot: ReadinessSnapshot): ReadinessItem {
       activeMappings,
       lastPublishedAt: lastPublishedAt.toISOString(),
     },
+  };
+}
+
+/**
+ * Pedidos que chegaram e nao viraram venda, com a autoridade de hoje dizendo
+ * que deveriam.
+ *
+ * Este item existe por uma falha de EXPERIENCIA, nao de motor: o sistema fez a
+ * coisa certa (espelhou sem materializar, porque naquele instante a autoridade
+ * mandava so espelhar) e nao teve como contar que a decisao mudou depois. O
+ * iFood nao reentrega evento ja confirmado, entao o pedido nao se resolve
+ * sozinho — e o operador nao tem como adivinhar que a saida chama "Replay
+ * completo".
+ *
+ * `ACTION_REQUIRED` com dono `SYSTEM`: a acao e um clique nesta tela, nao uma
+ * ida ao portal do parceiro.
+ */
+function stuckOrdersItem(snapshot: ReadinessSnapshot): ReadinessItem {
+  const base = {
+    key: 'orders_awaiting_reprocess',
+    title: 'Pedidos esperando reprocessamento',
+    owner: 'SYSTEM' as const,
+  };
+  const stuck = snapshot.ordersAwaitingReprocess;
+  if (stuck <= 0) {
+    return {
+      ...base,
+      status: 'READY',
+      detail:
+        'Nenhum pedido espelhado ficou para tras: todo pedido que chegou virou venda ou foi encerrado na origem.',
+    };
+  }
+  return {
+    ...base,
+    status: 'ACTION_REQUIRED',
+    detail:
+      stuck === 1
+        ? '1 pedido chegou antes de a autoridade deste canal permitir abrir venda, e ficou como espelho. O parceiro nao reentrega pedido ja confirmado, entao ele nao volta sozinho: use "Replay completo" nesta tela para reprocessa-lo com a decisao atual.'
+        : `${stuck} pedidos chegaram antes de a autoridade deste canal permitir abrir venda, e ficaram como espelho. O parceiro nao reentrega pedido ja confirmado, entao eles nao voltam sozinhos: use "Replay completo" nesta tela para reprocessa-los com a decisao atual.`,
+    evidence: { ordersAwaitingReprocess: stuck },
   };
 }
 

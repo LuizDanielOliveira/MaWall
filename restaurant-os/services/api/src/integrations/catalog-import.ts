@@ -52,6 +52,15 @@ export type LocalImportProduct = {
   channelPriceCents: number | null;
   /** Ids dos grupos de complementos ja vinculados a este produto. */
   modifierGroupIds: string[];
+  /**
+   * O produto tem ficha tecnica COM pelo menos um insumo?
+   *
+   * E o que decide se a venda move estoque. Ficha criada e nunca preenchida
+   * conta como AUSENTE — mesma regra do diagnostico cardapio x estoque: uma
+   * ficha vazia nao baixa nada, e trata-la como rastreada esconderia
+   * exatamente o produto que alguem comecou a configurar e deixou pela metade.
+   */
+  hasRecipe: boolean;
 };
 
 export type LocalImportModifierOption = {
@@ -112,7 +121,21 @@ export type ImportItemNote =
   /** Produto arquivado aqui. Espelho aponta, nao reativa. */
   | { code: 'LOCAL_PRODUCT_INACTIVE' }
   /** Item pausado no parceiro: nasce/permanece indisponivel aqui. */
-  | { code: 'PARTNER_ITEM_PAUSED' };
+  | { code: 'PARTNER_ITEM_PAUSED' }
+  /**
+   * O produto vai VENDER no canal sem baixar insumo nenhum.
+   *
+   * O parceiro nao conhece a sua ficha tecnica — nao ha de onde tira-la. Entao
+   * todo produto que NASCE desta importacao nasce sem ficha, e todo produto que
+   * ja existia sem ficha continua sem. Nos dois casos a venda sai do sistema sem
+   * descontar um grama, em silencio, e a diferenca so aparece no inventario do
+   * fim do mes — longe demais da causa para alguem ligar as duas coisas.
+   *
+   * Aviso, nunca impedimento: cardapio sem ficha tecnica e um estado legitimo
+   * (bebida revendida, por exemplo), e travar a importacao por isso impediria
+   * justamente quem esta comecando de trazer o cardapio.
+   */
+  | { code: 'SELLS_WITHOUT_STOCK' };
 
 /** Motivo estruturado que impede importar UM item. */
 export type ImportBlocker = {
@@ -238,6 +261,14 @@ export type CatalogImportPlan = {
     channelPriceDivergences: number;
     /** Itens que nascem/ficam indisponiveis por estarem pausados la. */
     itemsPaused: number;
+    /**
+     * Produtos que passarao a vender no canal SEM baixar insumo.
+     *
+     * Conta os dois casos (nasce sem ficha, ja existia sem ficha) porque a
+     * consequencia e a mesma para o dono: venda que nao move estoque. Separa-los
+     * na tela seria pedir que ele fizesse a soma.
+     */
+    productsWithoutRecipe: number;
     localOnly: number;
   };
   blockers: ImportBlocker[];
@@ -464,6 +495,10 @@ export function planCatalogImport(input: {
           partnerCents: partnerItem.priceCents,
         });
       }
+      // Produto que ja existe e nunca teve ficha: a importacao nao piora nada,
+      // mas passa a vende-lo no canal — e e ESTE o momento em que o dono ainda
+      // pode decidir cadastrar a ficha antes de o primeiro pedido chegar.
+      if (!local.hasRecipe) notes.push({ code: 'SELLS_WITHOUT_STOCK' });
 
       // Ver `linkMapping`: so o casamento por NOME produz vinculo novo. Os
       // outros dois ou ja tem vinculo, ou tem um MELHOR que este sobrescreveria.
@@ -517,6 +552,9 @@ export function planCatalogImport(input: {
       code: 'HOUSE_PRICE_FROM_PARTNER',
       partnerCents: partnerItem.priceCents,
     });
+    // Produto NOVO nunca tem ficha: o parceiro nao sabe quais sao os seus
+    // insumos, e nao existe de onde derivar. Ver `SELLS_WITHOUT_STOCK`.
+    notes.push({ code: 'SELLS_WITHOUT_STOCK' });
 
     items.push({
       action: 'CREATE',
@@ -610,6 +648,12 @@ export function planCatalogImport(input: {
       ).length,
       itemsPaused: items.filter(
         (item) => !item.isAvailable && item.action !== 'UNCHANGED',
+      ).length,
+      // `UNCHANGED` entra aqui, ao contrario dos outros contadores: o item que
+      // ja esta espelhado e sem ficha vende sem baixar estoque do mesmo jeito.
+      // Contar so o que muda esconderia metade do problema.
+      productsWithoutRecipe: items.filter((item) =>
+        item.notes.some((note) => note.code === 'SELLS_WITHOUT_STOCK'),
       ).length,
       localOnly: localOnly.length,
     },

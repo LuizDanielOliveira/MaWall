@@ -4,6 +4,7 @@ import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import { AdapterRegistryService } from './adapter-registry.service';
+import { resolveAuthority } from './integration-authority';
 import {
   buildProductionReadiness,
   type ReadinessSnapshot,
@@ -79,6 +80,11 @@ export class IntegrationProductionReadinessService {
         connection: null,
         catalog: { activeMappings: 0, lastPublishedAt: null },
         productsWithoutMapping: null,
+        // Sem conexao nao existe pedido de canal para ficar preso. Zero aqui e
+        // um fato, nao uma ausencia de leitura — diferente de
+        // `productsWithoutMapping`, que vira `null` porque a contagem existe e
+        // nao pode ser feita.
+        ordersAwaitingReprocess: 0,
         finance: { partnerSourcedLinks: 0, totalLinks: 0 },
         disputes: { open: 0 },
         webhook: {
@@ -97,6 +103,8 @@ export class IntegrationProductionReadinessService {
       products,
       partnerSourcedLinks,
       totalLinks,
+      orderAuthority,
+      mirroredNotMaterialized,
       openDisputes,
       receipts,
       lastReceipt,
@@ -138,6 +146,31 @@ export class IntegrationProductionReadinessService {
       }),
       this.prisma.channelOrderLink.count({
         where: { tenantId, branchId, connectionId: connection.id },
+      }),
+      // Autoridade ATUAL do canal, em consulta propria e nao por `include`: o
+      // guard de isolamento do Prisma so inspeciona linhas de topo, e uma
+      // politica trazida como filho viajaria sem ser conferida.
+      this.prisma.integrationAuthorityPolicy.findFirst({
+        where: {
+          tenantId,
+          branchId,
+          connectionId: connection.id,
+          entityType: 'ORDER',
+        },
+      }),
+      // Pedidos que chegaram e nao viraram venda. `externalStatus` fora dos
+      // terminais de proposito: cancelado ou concluido na origem NAO deve
+      // virar venda, e oferecer reprocessamento neles mandaria o operador
+      // reabrir algo que morreu por decisao de alguem.
+      this.prisma.channelOrderLink.count({
+        where: {
+          tenantId,
+          branchId,
+          connectionId: connection.id,
+          orderId: null,
+          materializedAt: null,
+          externalStatus: { notIn: ['CANCELLED', 'CONCLUDED'] },
+        },
       }),
       this.prisma.channelOrderDispute.count({
         where: {
@@ -189,6 +222,14 @@ export class IntegrationProductionReadinessService {
         lastPublishedAt: latestPublishedAt(mappings),
       },
       productsWithoutMapping: countUnmapped(products, mappings),
+      // O espelho parado so e PROBLEMA quando a autoridade de hoje abriria
+      // venda com ele. Numa conexao que o dono deixou em "so espelhar" de
+      // proposito, esses pedidos estao exatamente como deveriam — e mandar
+      // reprocessar ali criaria a venda que ele decidiu nao ter.
+      ordersAwaitingReprocess: resolveAuthority(orderAuthority)
+        .mayMaterializeOrder
+        ? mirroredNotMaterialized
+        : 0,
       finance: { partnerSourcedLinks, totalLinks },
       disputes: { open: openDisputes },
       webhook: {

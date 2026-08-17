@@ -953,10 +953,14 @@ export class CatalogImportService {
     scope: { tenantId: string; branchId: string },
     connectionId: string,
   ): Promise<LocalImportMenu> {
-    const where = { tenantId: scope.tenantId, branchId: scope.branchId };
+    // `tenantId` repetido em cada consulta em vez de extraido para uma
+    // constante, e isso e proposital: o guard de escopo de tenant faz varredura
+    // de TEXTO no argumento da chamada, e um `where` vindo de variavel esconde
+    // dele que a consulta esta escopada. Quem le a consulta tambem nao deveria
+    // ter que pular para outra linha para saber que ela nao vaza filial.
     const [categories, products, links, groups, modifiers] = await Promise.all([
       this.prisma.category.findMany({
-        where,
+        where: { tenantId: scope.tenantId, branchId: scope.branchId },
         // Ordenacao explicita: o fingerprint e sensivel a ordem de array, e sem
         // ela preview e import assinariam planos diferentes para o mesmo
         // cardapio — toda importacao honesta voltaria 409.
@@ -964,7 +968,7 @@ export class CatalogImportService {
         select: { id: true, name: true, sortOrder: true },
       }),
       this.prisma.product.findMany({
-        where,
+        where: { tenantId: scope.tenantId, branchId: scope.branchId },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         select: {
           id: true,
@@ -977,12 +981,12 @@ export class CatalogImportService {
         },
       }),
       this.prisma.productModifierGroup.findMany({
-        where,
+        where: { tenantId: scope.tenantId, branchId: scope.branchId },
         orderBy: [{ productId: 'asc' }, { modifierGroupId: 'asc' }],
         select: { productId: true, modifierGroupId: true },
       }),
       this.prisma.modifierGroup.findMany({
-        where,
+        where: { tenantId: scope.tenantId, branchId: scope.branchId },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         select: {
           id: true,
@@ -994,7 +998,7 @@ export class CatalogImportService {
         },
       }),
       this.prisma.modifier.findMany({
-        where,
+        where: { tenantId: scope.tenantId, branchId: scope.branchId },
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
         select: {
           id: true,
@@ -1010,12 +1014,30 @@ export class CatalogImportService {
     // outra conta do mesmo marketplace com o desta — e o plano deixaria de
     // gravar o preco do iFood por achar que ele ja existia.
     const channelPrices = await this.prisma.productChannelPrice.findMany({
-      where: { ...where, connectionId },
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        connectionId,
+      },
       select: { productId: true, priceCents: true },
     });
     const channelPriceByProduct = new Map(
       channelPrices.map((price) => [price.productId, price.priceCents]),
     );
+
+    // Quem tem ficha tecnica COM insumo. `some: {}` e o filtro que exige ao
+    // menos um item na receita: uma ficha vazia nao baixa nada, e conta-la como
+    // rastreada esconderia o produto que alguem deixou pela metade — a mesma
+    // regra do diagnostico cardapio x estoque.
+    const recipes = await this.prisma.recipe.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        items: { some: {} },
+      },
+      select: { productId: true },
+    });
+    const withRecipe = new Set(recipes.map((recipe) => recipe.productId));
 
     const optionsByGroup = new Map<
       string,
@@ -1053,6 +1075,7 @@ export class CatalogImportService {
         // gravaria por cima de uma decisao que alguem tomou.
         channelPriceCents: channelPriceByProduct.get(product.id) ?? null,
         modifierGroupIds: groupIdsByProduct.get(product.id) ?? [],
+        hasRecipe: withRecipe.has(product.id),
       })),
       modifierGroups: groups.map((group) => ({
         id: group.id,
