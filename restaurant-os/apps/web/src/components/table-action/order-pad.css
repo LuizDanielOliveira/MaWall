@@ -13,13 +13,19 @@
   TRES COLUNAS, COM AS MEDIDAS DO DOCUMENTO:
     categorias 176-192px · produtos o que sobra · comanda 376-408px
   Em tela media o documento pede 136-152px e 336-360px.
+
+  `cqi` no lugar de `vw`: a comanda vive dentro da tela da operacao de mesa,
+  que abre o container `tableop` (ver `table-operation-v2.css`). Medindo a
+  janela, os 80px de rail do shell entravam na conta e as tres colunas
+  chegavam ao teto do `clamp` cedo demais — num monitor de 1920 a coluna do
+  pedido travava em 408px enquanto sobrava largura de sobra ao lado.
 */
 .pad {
   display: grid;
   grid-template-columns:
-    clamp(176px, 13vw, 192px)
+    clamp(168px, 12cqi, 208px)
     minmax(0, 1fr)
-    clamp(376px, 28vw, 408px);
+    clamp(360px, 26cqi, 448px);
   flex: 1 1 auto;
   min-block-size: 0;
   overflow: hidden;
@@ -41,12 +47,19 @@
 
 /* ---- Barra: busca + categorias + paginador, em UMA faixa ------------------ */
 
+/*
+  Todo `padding` desta folha era um numero fixo — o mesmo aperto no tablet de
+  10" e no monitor de 27". Os tokens vem da tela da operacao de mesa
+  (`--to-gutter`, `--to-stack`), entao a comanda respira no mesmo ritmo do
+  resto e nao inventa uma segunda escala. Os `fallback` mantem o arquivo
+  legivel se ele um dia for montado fora do workspace.
+*/
 .pad-bar {
   display: flex;
   align-items: center;
   gap: 10px;
   flex: 0 0 auto;
-  padding: 10px 14px;
+  padding: var(--to-stack, 10px) var(--to-gutter, 14px);
   border-block-end: 1px solid var(--to-line, var(--ros-border));
 }
 
@@ -159,10 +172,11 @@
   /* Guarda: se a paginação alguma vez entregar mais itens do que as células
      templadas, a linha extra nasce do mesmo tamanho em vez de esticar. */
   grid-auto-rows: minmax(0, 1fr);
-  gap: 8px;
+  gap: clamp(8px, 0.7cqi, 14px);
   flex: 1 1 auto;
   min-block-size: 0;
-  padding: 10px 14px 14px;
+  padding: var(--to-stack, 10px) var(--to-gutter, 14px)
+    var(--to-gutter, 14px);
   /* A trava que faz a promessa valer: o que não coube vai para a próxima
      página, e nunca para baixo da borda. */
   overflow: hidden;
@@ -191,7 +205,10 @@
   gap: 6px;
   inline-size: 100%;
   block-size: 100%;
-  padding: 11px 12px;
+  /* O `+` mora no canto inferior direito e o botao de opcoes ocupa 44px no
+     canto superior direito: sem folga a direita, nome e descricao passavam por
+     baixo dos dois. */
+  padding: clamp(11px, 0.85cqi, 16px) clamp(12px, 0.95cqi, 18px);
   border: 0;
   background: none;
   color: inherit;
@@ -315,7 +332,7 @@
   justify-content: space-between;
   gap: 8px;
   flex: 0 0 auto;
-  padding: 12px 14px;
+  padding: var(--to-stack, 12px) var(--to-gutter, 14px);
   border-block-end: 1px solid var(--to-line, var(--ros-border));
 }
 
@@ -353,7 +370,7 @@
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 8px 10px;
+  padding: 8px clamp(10px, 0.9cqi, 18px);
 }
 
 .pad-round-empty {
@@ -488,7 +505,8 @@
   flex-direction: column;
   gap: 8px;
   flex: 0 0 auto;
-  padding: 11px 14px 14px;
+  padding: var(--to-stack, 11px) var(--to-gutter, 14px)
+    var(--to-gutter, 14px);
   border-block-start: 1px solid var(--to-line, var(--ros-border));
 }
 
@@ -548,9 +566,15 @@
   cursor: default;
 }
 
-/* ---- Telas estreitas: a rodada vira faixa embaixo, e continua cabendo ----- */
+/* ---- Telas estreitas: a rodada vira faixa embaixo, e continua cabendo -----
 
-@media (max-width: 900px) {
+   `@container` e nao `@media`: 900px de janela sao 810px de tela util, e a
+   comanda nao faz ideia de quanto o shell gastou antes dela. Com o corte na
+   janela, um tablet em retrato de 820px (700 uteis) so recebia o desenho de
+   tres colunas quando ja nao cabia — as tres colunas somavam 168+360 de
+   minimos mais a grade, num espaco de 700.                                   */
+
+@container tableop (max-width: 820px) {
   .pad {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
@@ -760,7 +784,7 @@
   flex-direction: column;
   gap: 4px;
   min-block-size: 0;
-  padding: 10px 8px;
+  padding: var(--to-stack, 10px) clamp(8px, 0.7cqi, 14px);
   border-inline-end: 1px solid var(--to-line, var(--ros-border));
   background: var(--ros-surface);
   overflow-y: auto;
@@ -798,12 +822,12 @@
   box-shadow: inset 3px 0 0 var(--ros-brand-action);
 }
 
-@media (max-width: 1280px) {
+@container tableop (max-width: 1180px) {
   .pad {
     grid-template-columns:
-      clamp(136px, 11vw, 152px)
+      clamp(136px, 11cqi, 152px)
       minmax(0, 1fr)
-      clamp(336px, 26vw, 360px);
+      clamp(336px, 26cqi, 368px);
   }
 }
 
@@ -812,7 +836,7 @@
   escassa que a largura, e uma coluna de categorias roubaria linhas inteiras da
   grade de produtos, que e o que precisa do espaco.
 */
-@media (max-width: 900px) {
+@container tableop (max-width: 820px) {
   .pad {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;

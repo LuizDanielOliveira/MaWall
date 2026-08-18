@@ -108,8 +108,23 @@ test("the order pad fits the viewport instead of scrolling the catalogue", () =>
   // da borda so aparecia com zoom out do navegador. A grade agora MEDE o
   // espaco e pagina; se alguem trocar a medicao por rolagem, isto quebra.
   assert.match(orderPad, /new ResizeObserver\(/);
-  assert.match(orderPad, /Math\.floor\(caixa\.largura \/ ALVO_LARGURA\)/);
-  assert.match(orderPad, /Math\.floor\(caixa\.altura \/ ALVO_ALTURA\)/);
+  /*
+   * O QUE ESTA GUARDA PROTEGE E A DIVISAO, NAO O NOME DA CONSTANTE.
+   *
+   * Ate 18/08/2026 ela exigia literalmente ALVO_LARGURA e ALVO_ALTURA no
+   * divisor. Alvo fixo, porem, faz uma caixa maior render MAIS CELULAS em vez
+   * de cartoes maiores: medido num monitor de 1920, 36 celulas para um
+   * cardapio de 10 produtos, com azulejos do mesmo tamanho que teriam num
+   * tablet. O alvo passou a ter degraus (alvoDoCartao), e o teste passou a
+   * cobrar o que importa — que colunas e linhas saiam de uma DIVISAO da caixa
+   * medida, e nunca de um numero fixo de colunas.
+   */
+  assert.match(orderPad, /function alvoDoCartao\(/);
+  assert.match(orderPad, /Math\.floor\(caixa\.largura \/ larguraAlvo\)/);
+  assert.match(orderPad, /Math\.floor\(caixa\.altura \/ alturaAlvo\)/);
+  // E o piso continua sendo o alvo original: em tablet nada muda.
+  assert.match(orderPad, /const ALVO_LARGURA = 178;/);
+  assert.match(orderPad, /const ALVO_ALTURA = 104;/);
   assert.match(orderPad, /const porPagina = colunas \* linhas;/);
   assert.match(padStylesheet, /\.pad-grid\s*\{[\s\S]*?overflow: hidden;/);
   assert.match(padStylesheet, /\.pad\s*\{[\s\S]*?overflow: hidden;/);
@@ -441,17 +456,29 @@ function semComentariosCss(css) {
   return css.replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
-/** So o que vale FORA de qualquer `@media`: a cascata que todo tamanho ve. */
+/**
+ * So o que vale FORA de qualquer regra condicional: a cascata que TODO tamanho
+ * ve.
+ *
+ * `@container` entrou na lista em 18/08/2026, junto com a mudanca que fez os
+ * cortes de layout medirem a tela em vez da janela. Enquanto o filtro so
+ * conhecia `@media`, regra escrita dentro de `@container` era lida como base
+ * — e as asseguracoes abaixo, que existem para dizer "isto vale em qualquer
+ * largura", passariam a aceitar algo que so vale numa faixa.
+ */
 function cascataBase(css) {
   const fonte = semComentariosCss(css);
   let saida = "";
   let i = 0;
   while (i < fonte.length) {
-    const inicio = fonte.indexOf("@media", i);
-    if (inicio === -1) {
+    const candidatos = ["@media", "@container"]
+      .map((regra) => fonte.indexOf(regra, i))
+      .filter((posicao) => posicao !== -1);
+    if (candidatos.length === 0) {
       saida += fonte.slice(i);
       break;
     }
+    const inicio = Math.min(...candidatos);
     saida += fonte.slice(i, inicio);
     let j = fonte.indexOf("{", inicio);
     if (j === -1) break;
@@ -467,11 +494,11 @@ function cascataBase(css) {
   return saida;
 }
 
-/** So o interior dos blocos `@media` que casam com `condicao`. */
-function dentroDaMedia(css, condicao) {
+/** So o interior dos blocos `@media`/`@container` que casam com `condicao`. */
+function dentroDaConsulta(css, regra, condicao) {
   const fonte = semComentariosCss(css);
   let saida = "";
-  const busca = new RegExp(`@media[^{]*${condicao}[^{]*\\{`, "g");
+  const busca = new RegExp(`${regra}[^{]*${condicao}[^{]*\\{`, "g");
   let achado;
   while ((achado = busca.exec(fonte)) !== null) {
     let j = achado.index + achado[0].length;
@@ -556,11 +583,31 @@ test("the bill column scrolls as one region and keeps its footer on screen", () 
     "0",
   );
 
-  // Abaixo de 780px quem rola e `.salon-conta` inteira: manter a coluna
-  // rolavel ali recriaria a rolagem aninhada em outro lugar.
-  const telefone = dentroDaMedia(stylesheet, "max-width: 780px");
+  /*
+   * Onde a conta EMPILHA, quem rola e `.salon-conta` inteira: manter a coluna
+   * rolavel ali recriaria a rolagem aninhada em outro lugar.
+   *
+   * O corte era `@media (max-width: 780px)` e passou a ser
+   * `@container tableop (max-width: 939px)`. Nao e ajuste de numero: 780px de
+   * JANELA sao 700px de TELA, porque o rail do shell come 80px fixos. Entre
+   * 700 e 940 ficavam justamente os aparelhos mais comuns do salao — tablet em
+   * retrato e o 1024 — recebendo duas colunas espremidas. Medido em 1024x768
+   * antes da mudanca: 355px de coluna para 1653px de conteudo de pagamento,
+   * 3,4 telas de rolagem, ao lado de um painel de itens de 532px que nao
+   * rolava nada.
+   */
+  const empilhado = dentroDaConsulta(
+    stylesheet,
+    "@container",
+    "max-width: 939px",
+  );
   assert.equal(
-    valorFinal(telefone, ".table-operation-v2 .salon-conta-side", "overflow"),
+    valorFinal(empilhado, ".table-operation-v2 .salon-conta", "display"),
+    "block",
+    "abaixo de 940px uteis a conta tem de empilhar numa coluna so",
+  );
+  assert.equal(
+    valorFinal(empilhado, ".table-operation-v2 .salon-conta-side", "overflow"),
     "visible",
   );
 });
@@ -672,4 +719,54 @@ test("the table workspace warms on intent, never on section mount", async () => 
 
   // Quem nao pode abrir mesa nao baixa o chunk.
   assert.match(corpo, /if \(!tableServiceAuthorized\) return;/);
+});
+
+/*
+ * OS CORTES DE LARGURA MEDEM A TELA, NAO A JANELA.
+ *
+ * Esta tela nunca recebe a janela inteira: o rail do shell come 80px fixos.
+ * Todo `@media (max-width: N)` de layout errava por esses 80px, sempre no
+ * mesmo sentido — o desenho de "quase mil pixels" chegava a uma superficie de
+ * setecentos. O arquivo ja tinha essa conclusao escrita para a ALTURA ("a tela
+ * nunca mede contra a janela — sempre contra o shell"); faltava aplica-la ao
+ * eixo horizontal.
+ *
+ * O que PODE continuar em `@media` e o que de fato depende da janela ou do
+ * sistema: `dvh`, `env(safe-area-inset-*)`, altura disponivel, movimento
+ * reduzido, alto contraste, impressao. Largura, nao.
+ */
+test("width breakpoints measure the screen, not the window", async () => {
+  // A tela abre o container, e a comanda rapida ja consulta ele.
+  assert.match(stylesheet, /container: tableop \/ inline-size;/);
+  assert.match(padStylesheet, /@container tableop \(/);
+
+  /*
+   * A UNICA excecao aceita e a contencao final da folha: ela existe para
+   * impedir que a camada legada de operacoes, que sai noutro chunk do Vite e
+   * pode ser anexada depois desta, estoure a viewport VISIVEL. Aquela regra
+   * fala da janela de proposito.
+   */
+  const excecao = "max-width: 780px";
+
+  for (const [nome, folha] of [
+    ["table-operation-v2.css", stylesheet],
+    ["order-pad.css", padStylesheet],
+    ["payment-panel.css", await readFile(
+      new URL("../components/table-action/payment-panel.css", import.meta.url),
+      "utf8",
+    )],
+  ]) {
+    const larguraEmMedia = [
+      ...semComentariosCss(folha).matchAll(/@media([^{]*)\{/g),
+    ]
+      .map((achado) => achado[1].trim())
+      .filter((condicao) => /\b(min|max)-width\b/.test(condicao))
+      .filter((condicao) => !condicao.includes(excecao));
+
+    assert.deepEqual(
+      larguraEmMedia,
+      [],
+      `${nome}: corte de LARGURA em @media (deveria ser @container): ${larguraEmMedia.join(" | ")}`,
+    );
+  }
 });

@@ -28,6 +28,98 @@
   color: var(--pp-ink);
   font-family: var(--ros-font-ui);
   font-size: var(--ros-text-sm);
+
+}
+
+/* ==========================================================================
+   COLUNA LARGA: ESTADO A ESQUERDA, ACAO A DIREITA
+
+   Empilhado, o painel inteiro mede 992px de altura numa caixa de ~580px de
+   rolagem (medido em 1600x900, conta com um pagamento registrado). Somado ao
+   resumo acima dele, a coluna pedia 1454px — duas telas e meia de rolagem
+   para cobrar uma mesa, com o cartao de registrar (o unico que se USA) no
+   meio, fora de vista nas duas pontas do movimento.
+
+   Com largura suficiente, os tres cartoes deixam de ser pilha e viram leitura
+   em L: a esquerda o que a conta E (pago, restante, historico), a direita o
+   que se FAZ (metodo, valor, registrar). O cartao de acao comeca na primeira
+   linha e desce o quanto o historico crescer, entao ele fica inteiro na tela
+   — que era o ponto.
+
+   POR QUE `paycol` E NAO `paypanel`:
+
+   `.paypanel` declara o proprio container logo acima, e um elemento NAO
+   consulta o container que ele mesmo abre — so os descendentes consultam.
+   Escrito como `@container paypanel`, `display: grid` era silenciosamente
+   ignorado enquanto `align-self` pegava nos filhos: o cartao de registrar
+   encolhia para 262px dentro de uma coluna flex de 722px e o layout ficava
+   pior do que antes. Quem abre `paycol` e a coluna da conta, em
+   `table-operation-v2.css`.
+
+   Montado fora do workspace da mesa nao existe `paycol`, a consulta nao casa
+   e o painel fica na pilha de sempre — que e o padrao seguro.
+
+   600px E O LIMIAR, E ELE FOI DESCENDO CONFORME A MEDICAO MOSTROU O CUSTO.
+
+   Comecou em 680, e uma sutileza custou uma rodada: consulta de container
+   compara a CAIXA DE CONTEUDO, e a coluna da conta declara
+   `scrollbar-gutter: stable`. Em tablet retrato ela tem 688px de caixa e 678
+   de conteudo — os 10px reservados para a barra de rolagem faziam o limiar
+   falhar por 2px, com o painel voltando para a pilha sem nenhum sinal de que a
+   regra existia.
+
+   Depois desceu de 640 para 600 por conta de um laptop de 1280x720, que e
+   metade dos terminais de balcao: 607px de conteudo na coluna, e a pilha
+   inteira pedia 3,35 telas de rolagem. Em duas colunas de ~295px o mesmo
+   conteudo cabe em 2,1 — o cartao de acao continua confortavel porque seus
+   controles ja sao de largura cheia, e quem aperta e a coluna de contexto, que
+   e leitura.
+
+   Os minimos (260/300) sao o que impede a troca de um defeito por outro:
+   somados com o vao dao 572px, entao a grade nunca fica mais larga que os
+   600px que a autorizaram — se ficasse, a coluna transbordaria na horizontal,
+   que e pior que rolar na vertical.
+   ========================================================================== */
+@container paycol (min-width: 600px) {
+  .paypanel {
+    display: grid;
+    grid-template-columns: minmax(260px, 0.95fr) minmax(300px, 1.05fr);
+    align-content: start;
+  }
+
+  .paypanel-head {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .paypanel-history {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .paypanel-register-card {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+
+  /*
+     A divisao em partes e a divisao por item sao formularios largos: numa
+     coluna de 330px elas voltariam a empilhar campo sobre campo. Quando
+     aparecem, o cartao de acao ocupa a largura inteira e o contexto desce.
+  */
+  .paypanel:has(.paypanel-splits) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .paypanel:has(.paypanel-splits) .paypanel-register-card {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .paypanel:has(.paypanel-splits) .paypanel-history {
+    grid-row: auto;
+  }
 }
 
 .paypanel button {
@@ -1116,9 +1208,38 @@
   opacity: 0.82;
 }
 
-/* ----- Responsivo (a coluna pode estreitar em telas menores) ----- */
+/* ----- Responsivo: quem estreita e o CARTAO, nao a janela -----------------
+ *
+ * O comentario aqui sempre disse "a coluna pode estreitar em telas menores" e
+ * a regra media `@media (max-width: 420px)` — a janela. Sao coisas
+ * diferentes, e a distancia entre elas cresceu quando o painel passou a abrir
+ * em duas colunas: com o cartao de registrar em ~330px dentro de uma janela de
+ * 1600, a grade de metodos precisa da regra estreita e nunca a recebia; e num
+ * telefone de 400px sem coluna nenhuma ela disparava sem motivo.
+ *
+ * O cartao de acao vira o proprio container, entao a pergunta passa a ser a
+ * certa: "cabe uma grade de dois aqui dentro?".
+ */
 
-@media (max-width: 420px) {
+.paypanel-register-card {
+  container: paycard / inline-size;
+}
+
+/*
+   250px, e nao os 420 herdados do `@media`.
+
+   O numero antigo vinha de "tela de telefone" e, aplicado ao CARTAO, colapsava
+   a grade de metodos em qualquer coluna de painel estreita: medido em 1280x720
+   com o painel ja em duas colunas, o cartao tem 300px e os quatro metodos
+   viravam quatro linhas de 56px — 248px de altura no lugar de 120, jogando
+   fora metade do que a segunda coluna tinha acabado de economizar.
+
+   O que decide de verdade e o tile caber sem quebrar o nome: icone (16) + vao
+   (9) + "Dinheiro" (~60) + respiro (24) = 109px. Com 250px de cartao, duas
+   colunas dao ~118px cada. Abaixo disso a coluna unica volta a ser a resposta
+   certa.
+*/
+@container paycard (max-width: 250px) {
   .paypanel-methods,
   .paypanel-split-modes {
     grid-template-columns: 1fr;

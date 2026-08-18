@@ -114,6 +114,33 @@
   box-sizing: border-box;
   margin: 0;
   overflow: hidden;
+
+  /*
+     OS CORTES DE LAYOUT MEDEM ESTA TELA, E NAO A JANELA.
+
+     Todo `@media (max-width: N)` desta folha comparava N com a LARGURA DA
+     JANELA — e a tela nunca recebe a janela inteira: o rail do shell come 80px
+     fixos a esquerda. O erro e sistematico e sempre no mesmo sentido. Medido
+     num tablet em retrato de 820px: a tela tem 700px uteis e continuava
+     recebendo o desenho de "quase mil pixels" — coluna da conta em 330px ao
+     lado de itens enviados em 368px, com 1653px de conteudo de pagamento numa
+     caixa de 910px de altura. Tres telas e meia de rolagem para cobrar uma
+     mesa, com a metade esquerda ociosa.
+
+     E a MESMA familia de defeito que os comentarios de ALTURA deste arquivo ja
+     descrevem ("a tela nunca mede contra a janela — sempre contra o shell").
+     Faltava aplicar a conclusao ao eixo horizontal.
+
+     Declarar o container aqui faz `@container tableop (...)` e as unidades
+     `cqi` responderem a largura REAL da superficie. O que continua em
+     `@media` e o que de fato depende da janela: `dvh`,
+     `env(safe-area-inset-*)` e preferencias do sistema (movimento reduzido,
+     alto contraste).
+
+     Precedente no repo: `shift-command.css` ja faz isso pelo mesmo motivo —
+     "quem decide e a coluna, nao a tela".
+  */
+  container: tableop / inline-size;
 }
 
 /*
@@ -137,10 +164,47 @@
 }
 
 .table-operation-v2.salon-modal {
+  /*
+     O RESPIRO DA TELA E UMA ESCALA, NAO UMA LISTA DE NUMEROS SOLTOS.
+
+     O dono descreveu a tela como "tudo muito junto". A causa nao era um
+     padding errado num lugar: eram dezenas de valores chumbados (12, 14, 16,
+     18, 20, 22, 24...) espalhados por cabecalho, faixas, paineis e rodape,
+     todos FIXOS. Fixo quer dizer que um monitor de 27" recebe o mesmo aperto
+     de um tablet de 10" — aperto que e obrigatorio no tablet e gratuito no
+     monitor.
+
+     Cinco degraus em `cqi` (1% da largura DESTA tela, nao da janela) resolvem
+     os dois lados de uma vez: o piso preserva o tablet e o teto abre a tela
+     grande. Nas larguras uteis reais:
+
+        util      gutter   band   pane   stack
+        700px      14px    10px   16px    10px   (tablet retrato)
+        1124px     19px    10px   21px    11px   (laptop 1280)
+        1430px     24px    12px   27px    14px   (desktop 1600)
+        1750px     30px    15px   33px    17px   (monitor 1920)
+
+     `cqi` e nao `vw` pelo mesmo motivo do container acima: `vw` mede a
+     janela e erra por 80px de rail, sempre para mais.
+  */
+  --to-gutter: clamp(14px, 1.7cqi, 32px);
+  --to-band: clamp(10px, 0.85cqi, 18px);
+  --to-pane: clamp(16px, 1.9cqi, 34px);
+  --to-stack: clamp(10px, 0.95cqi, 18px);
+  --to-inline-gap: clamp(12px, 1.4cqi, 26px);
+
   position: relative;
-  inline-size: min(680px, calc(100vw - clamp(24px, 4vw, 56px)));
-  max-inline-size: none;
-  max-block-size: min(850px, calc(100dvh - clamp(24px, 4vw, 56px)));
+  /*
+     AS MEDIDAS DE CARTAO SAIRAM DAQUI.
+
+     `inline-size: min(680px, 100vw - ...)`, `max-block-size: min(850px, ...)`
+     e a entrada em escala descreviam um dialogo pairando sobre o mapa. Desde
+     17/08/2026 esta e a tela da rota, e o bloco no fim do arquivo
+     (`[data-ui-version="2"].table-operation-v2-shell > ...`) ja sobrescreve
+     todas com `100%`. Continuavam aqui como instrucao morta que enganava quem
+     lesse o arquivo de cima para baixo — e a `100vw` mentia duas vezes,
+     porque ignorava o rail.
+  */
   min-block-size: 0;
   border: 1px solid var(--ros-border);
   border-radius: 24px;
@@ -151,14 +215,6 @@
     0 0 0 1px rgba(24, 16, 8, 0.10);
   isolation: isolate;
   overflow: hidden;
-  animation: table-operation-enter 240ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.table-operation-v2.salon-modal.is-work {
-  inline-size: min(1240px, calc(100vw - clamp(24px, 4vw, 56px)));
-  max-inline-size: none;
-  block-size: min(820px, calc(100dvh - clamp(24px, 4vw, 56px)));
-  max-block-size: none;
 }
 
 /*
@@ -561,16 +617,30 @@
   position: relative;
   z-index: 6;
   flex: 0 0 auto;
-  min-block-size: 92px;
-  gap: 18px;
-  padding: 18px 20px 18px 24px;
+  /*
+     SEM TETO DE ALTURA. Havia um `max-block-size: 92px` no modo de trabalho e
+     ele CORTAVA: medido em 820x1180 (tablet em retrato), o cabecalho pedia
+     103px de conteudo e recebia 91px de caixa. Os 12px que faltavam levavam
+     junto a borda de baixo do nome da mesa. Um teto de altura sobre conteudo
+     que quebra de linha nao "compacta" — esconde.
+
+     O que impede o cabecalho de crescer sem controle nao e um teto: e o
+     conteudo caber. As consultas de container abaixo tiram do caminho o que e
+     contexto repetido (a tarja e a area, que a propria navegacao ja diz) e
+     dobram as metricas em duas fileiras antes de o espaco acabar.
+  */
+  min-block-size: 84px;
+  gap: var(--to-band) var(--to-inline-gap);
+  padding: var(--to-band) var(--to-gutter);
   border-block-end: 1px solid var(--to-line);
   background: var(--ros-surface-raised);
 }
 
 .table-operation-v2 .salon-modal-id {
-  gap: 14px;
-  flex: 1 1 auto;
+  gap: clamp(11px, 1cqi, 16px);
+  /* `flex-basis` declarado: sem ele a identidade cede espaco ate o nome da
+     mesa quebrar letra a letra enquanto as metricas ficam intactas ao lado. */
+  flex: 1 1 300px;
 }
 
 .table-operation-v2 .salon-modal-code {
@@ -683,7 +753,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 12px;
-  margin: 10px 20px 0;
+  margin: var(--to-band) var(--to-gutter) 0;
   padding: 11px 13px;
   border: 1px solid var(--to-green-200);
   border-radius: 13px;
@@ -726,10 +796,29 @@
   isolation: isolate;
   flex: 1;
   min-block-size: 0;
-  padding: clamp(28px, 5vh, 48px) clamp(24px, 5vw, 56px) 36px;
+  /*
+     `5vw` media a janela e por isso o respiro lateral desta tela crescia junto
+     com o rail do shell, que nao e dela. `cqi` mede a propria tela.
+  */
+  padding: clamp(28px, 5vh, 48px) clamp(24px, 4.5cqi, 64px) 36px;
   overflow: auto;
   background: var(--to-paper);
   scrollbar-gutter: stable;
+  /*
+     `safe center`, e nao `center`.
+
+     Abrir uma mesa e uma coluna estreita de ~370px num painel que, num monitor
+     de 1920, tem 837px de altura: medido, o conteudo terminava em y=685 e
+     deixava 325px de vazio embaixo — a chamada principal da tela ficava
+     encostada no topo como se algo tivesse sido cortado.
+
+     O `safe` e o que impede a troca de um defeito por outro: com `center`
+     puro, quando o conteudo passa a ser mais alto que a caixa (formulario de
+     reserva aberto em tela baixa), a sobra vai para os DOIS lados e o topo
+     fica inalcancavel pela rolagem. Com `safe`, nesse caso ele volta a
+     alinhar no inicio.
+  */
+  justify-content: safe center;
 }
 
 .table-operation-v2 .salon-abrir::before {
@@ -788,7 +877,7 @@
 }
 
 .table-operation-v2 .salon-stepper-row {
-  min-inline-size: min(100%, 370px);
+  min-inline-size: min(100%, clamp(370px, 30cqi, 440px));
   justify-content: space-between;
   margin: 28px 0 22px;
   padding: 10px 10px 10px 16px;
@@ -835,7 +924,7 @@
 }
 
 .table-operation-v2-primary-action {
-  inline-size: min(100%, 370px);
+  inline-size: min(100%, clamp(370px, 30cqi, 440px));
 }
 
 .table-operation-v2 .salon-abrir-secondary {
@@ -897,7 +986,7 @@
   z-index: 4;
   flex: 0 0 auto;
   min-block-size: 64px;
-  padding: 10px 20px;
+  padding: var(--to-band) var(--to-gutter);
   border-block-end: 1px solid var(--to-line);
   background: var(--to-paper);
 }
@@ -932,7 +1021,7 @@
 
 .table-operation-v2 .salon-ready-strip {
   flex: 0 0 auto;
-  margin: 10px 20px 0;
+  margin: var(--to-band) var(--to-gutter) 0;
   padding: 9px 10px 9px 13px;
   /* "Itens prontos" é sinal positivo → verde success, não acento de marca. */
   border: 1px solid color-mix(in srgb, var(--ros-success) 30%, transparent);
@@ -972,7 +1061,7 @@
 
 .table-operation-v2 .salon-customizer-head {
   min-block-size: 66px;
-  padding: 11px 18px;
+  padding: var(--to-band) var(--to-gutter);
 }
 
 .table-operation-v2 .salon-customizer-head .salon-modal-close {
@@ -985,13 +1074,13 @@
 }
 
 .table-operation-v2 .salon-customizer-body {
-  padding: 18px 20px;
+  padding: var(--to-pane);
   scrollbar-gutter: stable;
 }
 
 .table-operation-v2 .salon-customizer-foot {
   min-block-size: 76px;
-  padding: 12px 18px;
+  padding: var(--to-band) var(--to-gutter);
 }
 
 .table-operation-v2 .salon-cart-cancel-session {
@@ -1028,15 +1117,57 @@
   color: var(--to-ink);
 }
 
+/*
+   QUEM AGE FICA COM A MAIOR METADE.
+
+   A divisao era 1.45fr / 0.95fr: sessenta por cento da tela para a LISTA do
+   que foi consumido e quarenta para o fechamento. Só que a lista e consulta —
+   olha-se uma vez — e o fechamento e onde a pessoa trabalha. Medido em
+   1600x900 com a conta em pagamento: a coluna do dinheiro recebia 566px para
+   1454px de conteudo (2,4 telas de rolagem) enquanto a coluna dos itens tinha
+   864px e nao rolava nada. Em 1280x800 era pior: 444px para os mesmos 1454.
+
+   Invertida a prioridade, a mesma conta em 1600x900 passa a caber quase
+   inteira, e em telas largas o painel de pagamento ganha largura suficiente
+   para abrir em duas colunas por conta propria (ver `payment-panel.css`).
+*/
 .table-operation-v2 .salon-conta {
-  grid-template-columns: minmax(0, 1.45fr) minmax(360px, 0.95fr);
+  /*
+     A proporcao tem um alvo alem da estetica: fazer a coluna do dinheiro
+     cruzar o limiar em que o painel de pagamento abre em duas colunas. Com
+     0,95/1,05 um laptop de 1366 (1206 uteis) parava a 18px dele e ficava com a
+     pilha inteira num espaco onde as duas colunas cabiam.
+  */
+  grid-template-columns: minmax(0, 0.9fr) minmax(420px, 1.1fr);
 }
 
 .table-operation-v2 .salon-sent-pane {
-  padding: 22px;
+  /*
+     COLUNA, E NAO EMPILHAMENTO SOLTO.
+
+     O painel tem duas partes com papeis diferentes: a lista do que foi
+     consumido (cresce com o atendimento) e o bloco de documentos (comandos
+     fixos). Empilhados no fluxo, os documentos ficavam grudados embaixo da
+     lista e o resto do painel virava um vazio de 234px medido em 1600x900 —
+     o bloco de comandos parecia ter caido no meio do nada.
+
+     Como coluna, a lista fica com a folga e os documentos ancoram no rodape do
+     painel: alcance previsivel, e o vazio some porque deixou de existir.
+  */
+  display: flex;
+  flex-direction: column;
+  gap: var(--to-stack);
+  padding: var(--to-pane);
   border-inline-end: 1px solid var(--to-line);
   background: var(--ros-surface-raised);
   scrollbar-gutter: stable;
+}
+
+.table-operation-v2 .salon-sent-pane > .salon-docs-panel {
+  flex: 0 0 auto;
+  /* Empurra os documentos para a base do painel quando a lista e curta; com a
+     lista longa o `auto` vale zero e eles seguem logo abaixo dela. */
+  margin-block-start: auto;
 }
 
 .table-operation-v2 .salon-sent-empty {
@@ -1079,8 +1210,8 @@
 }
 
 .table-operation-v2 .salon-resumo {
-  gap: 12px;
-  padding: 22px;
+  gap: var(--to-stack);
+  padding: var(--to-pane);
   scrollbar-gutter: stable;
 }
 
@@ -1128,8 +1259,24 @@
 
 .table-operation-v2 .salon-conta-foot {
   flex: 0 0 auto;
-  gap: 9px;
-  padding: 14px 18px 16px;
+  /*
+     O RODAPE VAI PARA A BASE MESMO QUANDO SOBRA ESPACO.
+
+     `position: sticky` resolve o excesso e NAO resolve a falta: sticky so
+     gruda dentro do trecho rolavel, entao com pouco conteudo o rodape parava
+     colado no fim do resumo e abaixo dele nascia um vazio. Medido em 1600x900
+     com a conta recem-aberta: "Ir para pagamento" terminava em y=736 numa
+     coluna que ia ate y=866 — 130px de nada embaixo do botao principal, que e
+     exatamente o buraco que o dono apontou.
+
+     `margin-block-start: auto` e a metade que faltava: com folga o rodape
+     desce ate a base; sem folga o `auto` vale zero e o sticky assume. Os dois
+     juntos cobrem os dois lados.
+  */
+  margin-block-start: auto;
+  gap: var(--to-stack);
+  padding: var(--to-stack) var(--to-pane)
+    calc(var(--to-stack) + 4px);
   border-color: var(--to-line);
   background: var(--ros-surface-raised);
   box-shadow: 0 -10px 26px rgba(24, 16, 8, 0.05);
@@ -1143,37 +1290,121 @@
   color: var(--to-warning);
 }
 
-/* Medium screens retain both panes, but give more room to the order. */
-@media (max-width: 1100px) {
-  .table-operation-v2.salon-modal.is-work {
-    inline-size: calc(100vw - 24px);
-    block-size: calc(100dvh - 24px);
-  }
+/* ==========================================================================
+   OS DEGRAUS DE LARGURA — medidos na TELA, nao na janela
 
+   O bloco que existia aqui era `@media (max-width: 1100px)` e fazia duas
+   coisas, as duas erradas:
+
+   1. Redeclarava `inline-size: calc(100vw - 24px)` e `block-size:
+      calc(100dvh - 24px)` para o modo de trabalho — instrucao morta, porque o
+      bloco no fim do arquivo ja forca `100%`, e enganosa, porque `100vw`
+      ignora o rail de 80px.
+   2. Apertava a coluna do dinheiro para `minmax(330px, 0.9fr)` justamente na
+      faixa em que ela ja era o gargalo.
+
+   Agora sao tres degraus sobre a largura util, e cada um tem um motivo
+   verificavel na medicao:
+   ========================================================================== */
+
+/* Confortavel: a lista de itens ganha um piso proprio, para nao virar uma
+   coluna de nomes quebrados quando a conta e longa. */
+@container tableop (min-width: 1240px) {
   .table-operation-v2 .salon-conta {
-    grid-template-columns: minmax(0, 1.35fr) minmax(330px, 0.9fr);
+    grid-template-columns: minmax(320px, 0.88fr) minmax(460px, 1.12fr);
   }
 }
 
-/* Mobile and compact tablets use one contained full-height sheet. */
-@media (max-width: 780px), (max-height: 660px) and (max-width: 960px) {
+/* Generoso: a coluna do dinheiro ganha piso de 620px — bem acima dos 600 em
+   que o painel de pagamento ja abre em duas colunas — para que as duas colunas
+   dele nascam folgadas em vez de no limite. */
+@container tableop (min-width: 1560px) {
+  .table-operation-v2 .salon-conta {
+    grid-template-columns: minmax(360px, 0.85fr) minmax(620px, 1.15fr);
+  }
+}
 
-  .table-operation-v2.salon-modal,
-  .table-operation-v2.salon-modal.is-work {
-    inline-size: 100vw;
-    block-size: 100dvh;
-    height: 100dvh;
-    max-block-size: 100dvh;
-    border-inline: 0;
-    border-block-end: 0;
-    border-radius: 22px 22px 0 0;
-    box-shadow: 0 -18px 60px rgba(24, 16, 8, 0.24);
+/* ==========================================================================
+   ABAIXO DE 940px UTEIS A CONTA EMPILHA
+
+   Este corte existia em `@media (max-width: 780px)` — e 780px de JANELA sao
+   700px de tela. Entre 700 e 940 ficava uma terra de ninguem que continha
+   justamente os aparelhos mais comuns do salao: tablet em retrato (820 de
+   janela → 700 uteis) e o laptop/tablet de 1024 (→ 889 uteis). Medido em
+   1024x768: a coluna da conta recebia 355px para 1653px de conteudo — 3,4
+   telas de rolagem — ao lado de um painel de itens de 532px que nao rolava.
+
+   Empilhado, o mesmo conteudo usa a largura toda e a rolagem e uma so, com o
+   rodape de acoes colado na base. Uma coluna larga rola menos que duas
+   estreitas.
+   ========================================================================== */
+@container tableop (max-width: 939px) {
+  .table-operation-v2 .salon-conta {
+    display: block;
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
+  /* Empilhado, a lista deixa de ser coluna: a ancora do rodape do painel
+     perde o sentido e os documentos voltam a seguir a lista no fluxo. */
+  .table-operation-v2 .salon-sent-pane {
+    display: block;
+    overflow: visible;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--to-line);
+  }
+
+  .table-operation-v2 .salon-sent-pane > .salon-docs-panel {
+    margin-block-start: var(--to-stack);
+  }
+
+  /*
+     Quem rola aqui e `.salon-conta` inteira. Manter a coluna rolavel
+     recriaria a rolagem aninhada que o desenho tirou do desktop: duas caixas
+     encaixadas prendem a roda do mouse na de dentro.
+  */
+  .table-operation-v2 .salon-conta-side {
+    overflow: visible;
+  }
+
+  .table-operation-v2 .salon-resumo {
+    overflow: visible;
+  }
+
+  .table-operation-v2 .salon-conta-foot {
+    z-index: 3;
+    /* Sem coluna de altura fixa nao ha folga a consumir: o `auto` viraria 0
+       de qualquer jeito, mas dizer isso explicitamente evita que alguem leia a
+       regra de cima e ache que o rodape "desce" tambem aqui. */
+    margin-block-start: 0;
+    padding-block-end: max(var(--to-stack), env(safe-area-inset-bottom));
+  }
+}
+
+/* ==========================================================================
+   TELA ESTREITA (ate 720px uteis) — o desenho mais apertado que ainda serve
+
+   Era `@media (max-width: 780px), (max-height: 660px) and (max-width: 960px)`
+   e misturava tres assuntos: medidas de cartao (mortas), aperto por LARGURA e
+   aperto por ALTURA. Separados:
+
+   - a largura passa a ser medida na tela (720px uteis ≈ 800px de janela, que e
+     onde a trava de viewport do shell ainda deixa a operacao abrir);
+   - a altura ganha bloco proprio mais abaixo, porque tela BAIXA e tela
+     ESTREITA pedem coisas diferentes — baixa quer menos altura de faixa, e
+     estreita quer menos texto por linha;
+   - o empilhamento da conta saiu daqui: acontece bem antes, aos 940px uteis.
+
+   As medidas de cartao (`100vw`/`100dvh`, borda arredondada so em cima,
+   sombra de folha subindo) descreviam um dialogo em tela cheia sobre o mapa.
+   Numa tela de rota elas nao chegavam a valer — o bloco final do arquivo ja
+   sobrescreve tamanho e altura — e a que valia, o raio de 22px so no topo,
+   desenhava um "sheet" que nao existe mais.
+   ========================================================================== */
+@container tableop (max-width: 720px) {
   .table-operation-v2 .salon-modal-head {
     min-block-size: 78px;
-    gap: 10px;
-    padding: 12px 12px 12px 16px;
   }
 
   .table-operation-v2 .salon-modal-code {
@@ -1202,7 +1433,6 @@
 
   .table-operation-v2-query-state {
     flex-wrap: wrap;
-    margin: 8px 12px 0;
   }
 
   .table-operation-v2-query-state .ds-btn {
@@ -1211,7 +1441,8 @@
 
   .table-operation-v2 .salon-abrir {
     justify-content: flex-start;
-    padding: 28px 18px calc(22px + env(safe-area-inset-bottom));
+    padding: 28px var(--to-gutter)
+      calc(22px + env(safe-area-inset-bottom));
   }
 
   .table-operation-v2 .salon-abrir::before {
@@ -1257,7 +1488,6 @@
     position: sticky;
     inset-block-start: 0;
     min-block-size: 58px;
-    padding: 8px 12px;
   }
 
   .table-operation-v2 .salon-work-tabs .ds-tabs {
@@ -1273,53 +1503,62 @@
     display: none;
   }
 
-  .table-operation-v2 .salon-ready-strip {
-    margin-inline: 12px;
-  }
-
-  .table-operation-v2 .salon-conta {
-    display: block;
-    flex: 1;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-.table-operation-v2 .salon-conta-foot {
-    position: sticky;
-    inset-block-end: 0;
-    z-index: 3;
-    padding-block-end: max(16px, env(safe-area-inset-bottom));
-  }
-
-  .table-operation-v2 .salon-sent-pane {
-    min-block-size: 46dvh;
-    padding: 18px 14px;
-    overflow: visible;
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--to-line);
-  }
-
-  .table-operation-v2 .salon-conta-side {
-    min-block-size: 52dvh;
-  }
-
-  .table-operation-v2 .salon-resumo {
-    overflow: visible;
-    padding: 18px 14px;
-  }
-
-}
-
-@media (max-width: 480px) {
-  .table-operation-v2 .salon-modal-kicker {
-    font-size: var(--to-text-micro);
-  }
+  /*
+     Os pisos de `46dvh` / `52dvh` sairam com o empilhamento. Eles obrigavam
+     o painel de itens a ocupar quase meia tela mesmo com a lista vazia,
+     empurrando o resumo e o botao de fechar para baixo da dobra — o inverso do
+     que se quer numa tela pequena.
+  */
 
   .table-operation-v2 .salon-status-pill {
-    max-inline-size: 112px;
+    max-inline-size: 128px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+
+/* ==========================================================================
+   TELA BAIXA — o unico corte que continua sendo da JANELA
+
+   Largura a tela mede sozinha; altura ela recebe do shell, e o que sobra
+   depende da janela e da barra do navegador. Um laptop de 1366x768 entrega
+   ~614px de tela util, e nesses 614px a faixa de abas (64) mais o cabecalho
+   (84) ja custam um quarto do total antes de qualquer conteudo.
+
+   Este bloco nunca existiu — a unica mencao a altura era o
+   `(max-height: 660px) and (max-width: 960px)` do bloco compacto, que
+   empilhava a conta (piorando a rolagem) em vez de encurtar as faixas.
+
+   Aqui as faixas encolhem e o conteudo fica. Nenhum alvo de toque desce de
+   44px: o que cede e a folga em volta, nunca o alvo.
+   ========================================================================== */
+@media (max-height: 760px) {
+  .table-operation-v2 .salon-modal-head {
+    min-block-size: 72px;
+  }
+
+  .table-operation-v2 .salon-modal-code {
+    inline-size: 48px;
+    block-size: 48px;
+    border-radius: 14px;
+    font-size: var(--ros-text-md);
+  }
+
+  .table-operation-v2 .salon-work-tabs {
+    min-block-size: 56px;
+  }
+
+  .table-operation-v2 .salon-sent-pane,
+  .table-operation-v2 .salon-resumo {
+    padding-block: clamp(12px, 1.2cqi, 20px);
+  }
+
+  /* O total continua sendo o maior numero da coluna — so para de gastar
+     altura de tela que a conta inteira precisa. */
+  .table-operation-v2 .salon-resumo-total strong {
+    font-size: 24px;
   }
 }
 
@@ -1389,18 +1628,14 @@
   }
 }
 
-@keyframes table-operation-enter {
-  from {
-    opacity: 0;
-    translate: 0 12px;
-    scale: 0.985;
-  }
-  to {
-    opacity: 1;
-    translate: 0 0;
-    scale: 1;
-  }
-}
+/* `@keyframes table-operation-enter` saiu: era a entrada em escala do dialogo,
+   e o unico consumidor dela (`.table-operation-v2.salon-modal`) ja recebia
+   `animation: none` desde que a tela deixou de ser um popup sobre o mapa.
+   Ficava no pacote sem nunca rodar.
+
+   Os dois `animation: none` que restam NAO sao redundantes: `.salon-modal` e
+   classe compartilhada, e `floor-map/salon.css` declara `salon-modal-in`
+   nela. Aberta a partir do mapa do salao, a tela herdaria aquela entrada. */
 
 @keyframes table-operation-section-in {
   from {
@@ -1460,52 +1695,62 @@
 
 /* Modal → workspace: ocupa a tela como ferramenta, nao como popup. */
 .table-operation-v2.salon-modal.is-work {
-  inline-size: min(1480px, calc(100vw - 32px));
-  block-size: calc(100dvh - 32px);
+  /*
+     `inline-size` e `block-size` sairam: o bloco final do arquivo forca 100%
+     nos dois eixos, entao estas duas linhas nunca chegaram a valer — e as duas
+     mediam a JANELA (`100vw`, `100dvh`), ignorando o rail. O que resta e o
+     que de fato desenha: o canto arredondado da tela.
+  */
   max-block-size: none;
   border-radius: 18px;
 }
 
-@media (max-width: 1280px) {
+/* Tela menor: a operacao encosta nas bordas da secao e o canto some. */
+@container tableop (max-width: 1180px) {
   .table-operation-v2.salon-modal.is-work {
-    inline-size: 100vw;
-    block-size: 100dvh;
     border-radius: 0;
   }
 }
 
-/* Cabecalho compacto (80-92px) e tabs de no maximo 52px. */
-.table-operation-v2.salon-modal.is-work .salon-modal-head {
-  min-block-size: 84px;
-  max-block-size: 92px;
-  padding-block: 10px;
-}
+/*
+   O par que se anulava: `min-block-size: 84px` aqui e `max-block-size: 92px`
+   logo abaixo dele deixavam 8px de folga para um conteudo que pede mais de 100
+   em tablet. O minimo continua (o cabecalho tem presenca propria); o teto saiu
+   com o defeito de corte que ele causava.
 
-.table-operation-v2 .salon-work-tabs {
-  max-block-size: 52px;
-}
+   `padding-block` chumbado em 10px tambem saiu: o respiro agora vem da
+   escala, entao a mesma regra serve tablet e monitor.
 
-/* Catalogo denso: 3 colunas no desktop. */
-@media (min-width: 1281px) {
-}
+   `.salon-work-tabs { max-block-size: 52px }` saiu junto por ser LETRA MORTA
+   desde que foi escrita: a mesma classe declara `min-block-size: 64px` e, na
+   cascata, minimo vence maximo. A faixa sempre teve 64px — medido — e quem
+   lesse o arquivo acreditaria em 52.
 
-/* Produto esgotado: visivel {
-  opacity: 0.55;
-}
+   `@media (min-width: 1281px) {}` era um bloco VAZIO com o comentario
+   "Catalogo denso: 3 colunas no desktop" em cima, promessa que a grade do
+   `OrderPad` cumpre por medicao ha muito tempo.
+
+   E o comentario seguinte abria e nunca fechava: como comentario CSS nao
+   aninha, ele engolia o proprio titulo do bloco de metricas junto com a regra
+   de produto esgotado que morava dentro dele.
+*/
 
 /* Header: metricas operacionais compactas. */
 .table-operation-v2 .salon-stat-quad {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-left: auto;
-  margin-right: 8px;
+  /* Quatro numeros colados por 14px fixos eram parte do "tudo muito junto":
+     a distancia entre dois numeros que nao tem relacao precisa ser maior que a
+     distancia entre um numero e o seu proprio rotulo (1px). */
+  gap: clamp(14px, 1.5cqi, 30px);
+  margin-inline-start: auto;
+  margin-inline-end: 0;
 }
 
 .table-operation-v2 .salon-stat-quad > div {
   display: grid;
-  gap: 1px;
-  text-align: right;
+  gap: 2px;
+  text-align: end;
 }
 
 .table-operation-v2 .salon-stat-quad span {
@@ -1529,8 +1774,68 @@
 
 .table-operation-v2 .salon-stat-quad i {
   align-self: stretch;
-  width: 1px;
+  inline-size: 1px;
   background: color-mix(in srgb, var(--ros-text) 12%, transparent);
+}
+
+/* ==========================================================================
+   O CABECALHO CEDE NA ORDEM CERTA
+
+   Ele carrega quatro coisas em concorrencia: voltar, identidade da mesa,
+   quatro metricas e fechar. Sem regra de prioridade, quem cedia era sempre a
+   identidade — em 1024x768 o nome da mesa quebrava em tres linhas e o
+   cabecalho batia no teto de altura, enquanto as metricas seguiam intactas.
+
+   A ordem de sacrificio, do que menos custa para o que mais custa:
+   1. contexto REPETIDO (a tarja "OPERACAO DA MESA" e o nome da area — a
+      navegacao e o titulo da secao ja dizem os dois);
+   2. a FORMA das metricas (quatro numeros em linha viram dois por dois);
+   3. nada mais: nenhum numero e escondido, porque numero escondido em tela de
+      dinheiro e informacao perdida, nao economia de espaco.
+   ========================================================================== */
+
+@container tableop (max-width: 1180px) {
+  .table-operation-v2 .salon-modal-kicker,
+  .table-operation-v2 .salon-modal-area {
+    display: none;
+  }
+}
+
+/* O MESMO 939 do empilhamento da conta, e nao por acaso: e a largura em que a
+   tela deixa de comportar duas colunas de trabalho lado a lado. Ali o
+   cabecalho tambem perde a folga que mantinha as quatro metricas em linha. Um
+   numero so para o mesmo degrau evita a faixa de um pixel em que metade do
+   desenho ja mudou e a outra metade nao. */
+@container tableop (max-width: 939px) {
+  /*
+     Duas fileiras de dois. Em linha, as quatro metricas pediam 403px medidos e
+     sobrava menos que o nome da mesa precisa; dobradas, ocupam ~250px e o
+     cabecalho volta a caber numa faixa so — sem teto, sem corte.
+  */
+  .table-operation-v2 .salon-stat-quad {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, auto));
+    gap: 4px clamp(14px, 2cqi, 22px);
+  }
+
+  /*
+     Deitado, e nao empilhado. Empilhar rotulo sobre numero em duas fileiras
+     dava 105px de altura ao bloco de metricas — mais que a identidade da mesa
+     ao lado — e o cabecalho inteiro subia de 92 para 126px em tablet retrato.
+     Na horizontal cada metrica ocupa uma linha de texto, as duas fileiras
+     somam ~52px e o cabecalho volta para 84.
+  */
+  .table-operation-v2 .salon-stat-quad > div {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+  }
+
+  /* Os fios verticais separavam quatro colunas; com duas fileiras eles
+     atravessariam a grade no lugar errado. */
+  .table-operation-v2 .salon-stat-quad i {
+    display: none;
+  }
 }
 
 /* Offline: protocolo claro, nunca so "sem tempo real". */
@@ -1538,7 +1843,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  margin: 0 18px;
+  margin: 0 var(--to-gutter);
   padding: 7px 11px;
   border: 1px solid color-mix(in srgb, var(--ros-warning) 45%, transparent);
   border-radius: 10px;
@@ -1590,8 +1895,29 @@
 .table-operation-v2 .salon-docs-body .salon-docs-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  /* `space-between` empurrava dois botoes para as pontas de uma faixa de 800px
+     e deixava meio metro de nada entre eles. Documentos sao uma familia de
+     comandos: ficam juntos, na ordem em que se usam, e quebram de linha quando
+     a coluna aperta. */
+  justify-content: flex-start;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+/*
+   O PISO DE TOQUE VALE PARA OS BOTOES QUE VEM DE FORA TAMBEM.
+
+   `PrintButton` e compartilhado com telas de escritorio e nasce com 37px
+   (chip) ou 41px (fantasma) de altura. Medido nesta tela: cinco botoes abaixo
+   do piso de 44px que todo o resto da operacao de mesa respeita — e sao os
+   botoes de pre-conta, conta final e comprovante, tocados com a mao ocupada,
+   no fim do atendimento.
+
+   O ajuste fica ESCOPADO aqui: o mesmo componente numa tela de escritorio,
+   operada com mouse, nao precisa da mesma area.
+*/
+.table-operation-v2 .salon-docs-row :where(.doc-print-btn, .doc-print-btn-primary, .doc-print-btn-chip) {
+  min-block-size: 44px;
 }
 
 /* `salon-added-flash` saiu junto: seu unico consumidor era
@@ -1667,6 +1993,15 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+  /*
+     A coluna abre o container que o `PaymentPanel` consulta para decidir se
+     cabe em duas colunas (`payment-panel.css`, `@container paycol`). Fica
+     AQUI, e nao no proprio painel, porque um elemento nao consulta o container
+     que ele mesmo abre — so os descendentes consultam. O nome e a unica
+     amarra entre os dois arquivos, e a falta dele degrada para a pilha de
+     sempre em vez de quebrar.
+  */
+  container: paycol / inline-size;
 }
 
 /* O resumo para de rolar sozinho: quem rola agora e a coluna. Sem isto
@@ -1684,7 +2019,7 @@
 .table-operation-v2 .salon-conta-side > .paypanel {
   flex: 0 0 auto;
   min-block-size: 0;
-  padding-inline: 22px;
+  padding-inline: var(--to-pane);
   padding-block-end: 6px;
 }
 
@@ -1694,18 +2029,49 @@
   z-index: 2;
 }
 
-@media (max-width: 780px) {
-  /* Aqui `.salon-conta` inteira ja e o scroller (display: block).
-     Manter a coluna rolavel criaria a rolagem aninhada que acabamos de
-     tirar do desktop. */
-  .table-operation-v2 .salon-conta-side {
-    overflow: visible;
+/* ==========================================================================
+   COLUNA LARGA: O RESUMO PARA DE SER UMA FILA UNICA
+
+   Numa coluna de 787px (medido em 1600x900) cada linha do resumo virava um
+   rotulo grudado na borda esquerda e um valor grudado na direita, com 700px de
+   nada no meio — o olho perde a associacao entre os dois e precisa reler. E a
+   coluna gastava 409px de altura para dizer seis numeros, altura que o painel
+   de pagamento logo abaixo estava pedindo emprestado.
+
+   Em duas colunas o par rotulo/valor volta a ficar a uma distancia legivel, e
+   o que e HIERARQUIA continua atravessando a largura toda: o fio, o total e o
+   bloco do cliente. Quem atravessa tambem empurra o proximo item para uma
+   linha nova, entao a ordem de leitura do DOM e preservada sem uma unica
+   regra de posicionamento explicito.
+
+   O limiar acompanha o do painel de pagamento em `payment-panel.css`: 600px
+   de CAIXA DE CONTEUDO da coluna — e a coluna reserva 10px para a barra de
+   rolagem (`scrollbar-gutter: stable`), entao 600 aqui equivale a 610 de
+   caixa. Os dois mudam de forma no mesmo ponto de proposito: resumo estreito
+   sobre pagamento largo (ou o inverso) seriam duas medidas de coluna
+   diferentes na mesma pilha vertical.
+   ========================================================================== */
+@container paycol (min-width: 600px) {
+  .table-operation-v2 .salon-resumo {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: var(--to-stack) clamp(20px, 3cqi, 44px);
   }
 
-  .table-operation-v2 .salon-conta-side > .paypanel {
-    padding-inline: 14px;
+  .table-operation-v2 .salon-resumo > .salon-pane-kicker,
+  .table-operation-v2 .salon-resumo > .salon-resumo-divider,
+  .table-operation-v2 .salon-resumo > .salon-resumo-total,
+  .table-operation-v2 .salon-resumo > .salon-customer-block {
+    grid-column: 1 / -1;
   }
 }
+
+/* O bloco `@media (max-width: 780px)` que existia aqui virou eco: as duas
+   regras dele (coluna nao-rolavel e respiro do painel de pagamento) agora
+   valem mais cedo e medidas na TELA — a primeira no degrau de 940px uteis, a
+   segunda porque o respiro passou a vir da escala e o valor "de telefone" era
+   identico ao de todo mundo. */
 
 /* ==========================================================================
    VOLTAR AO MAPA E UMA NAVEGACAO, NAO UM "FECHAR"
@@ -1740,9 +2106,9 @@
   color: var(--to-ink);
 }
 
-/* Abaixo de 780px o rotulo sai e sobra a seta: o cabecalho ja disputa espaco
+/* Na tela estreita o rotulo sai e sobra a seta: o cabecalho ja disputa espaco
    com o nome da mesa e os numeros do atendimento. */
-@media (max-width: 780px) {
+@container tableop (max-width: 720px) {
   .table-operation-v2 .salon-modal-back {
     padding-inline: 10px;
   }

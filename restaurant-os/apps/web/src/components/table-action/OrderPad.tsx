@@ -149,6 +149,30 @@ export type OrderPadProps = Readonly<{
 const ALVO_LARGURA = 178;
 const ALVO_ALTURA = 104;
 
+/*
+ * O ALVO CRESCE COM A CAIXA — SENAO A TELA GRANDE SO GANHA MAIS VAZIO.
+ *
+ * Com alvo fixo, uma caixa maior nao produz cartao maior: produz MAIS
+ * CELULAS. Medido num monitor de 1920 (caixa de 1149x630): 6 colunas por 6
+ * linhas = 36 celulas para um cardapio de 10 produtos — dois tercos da area
+ * nascem vazios, e os 10 cartoes que existem ficam com 184x100, o mesmo
+ * tamanho que teriam num tablet. O dono ve a tela grande como "tudo pequeno e
+ * junto, com um buraco embaixo", e as duas metades da queixa tem a mesma
+ * causa.
+ *
+ * Os degraus sao poucos de proposito: cada um muda quantas celulas cabem, e
+ * portanto onde a paginacao corta. Faixas largas evitam que uma diferenca de
+ * dois pixels na caixa mude a pagina inteira debaixo do dedo de quem lanca.
+ *
+ * O piso e o alvo original: em tablet nada muda.
+ */
+function alvoDoCartao(largura: number, altura: number) {
+  const larguraAlvo =
+    largura >= 1_040 ? 212 : largura >= 760 ? 194 : ALVO_LARGURA;
+  const alturaAlvo = altura >= 560 ? 126 : altura >= 430 ? 114 : ALVO_ALTURA;
+  return { larguraAlvo, alturaAlvo };
+}
+
 function iniciais(nome: string): string {
   const partes = nome.trim().split(/\s+/).slice(0, 2);
   return (
@@ -184,11 +208,12 @@ export function OrderPad(props: OrderPadProps) {
   }, []);
 
   const visiveis = props.products;
+  const { larguraAlvo, alturaAlvo } = alvoDoCartao(caixa.largura, caixa.altura);
   const colunas = Math.max(
     2,
-    Math.min(6, Math.floor(caixa.largura / ALVO_LARGURA) || 2),
+    Math.min(6, Math.floor(caixa.largura / larguraAlvo) || 2),
   );
-  const linhas = Math.max(1, Math.floor(caixa.altura / ALVO_ALTURA) || 1);
+  const linhas = Math.max(1, Math.floor(caixa.altura / alturaAlvo) || 1);
   const porPagina = colunas * linhas;
   const totalPaginas = Math.max(1, Math.ceil(visiveis.length / porPagina));
   const paginaAtual = Math.min(pagina, totalPaginas - 1);
