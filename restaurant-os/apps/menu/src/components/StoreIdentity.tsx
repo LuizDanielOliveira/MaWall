@@ -1,224 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatDateTime } from '@restaurant-os/money-core';
-import type { Fulfillment, Store } from '../api';
-import { money } from '../format';
+import type { Store } from '../api';
 import { initialsOf } from '../state/menu-view';
 import type { StoreAvailabilityObservation } from '../state/store-availability';
+import { Sheet } from './Sheet';
+import { StoreContact } from './StoreContact';
 import { t } from '../strings';
 
 /**
- * QUEM É ESTA LOJA, ELA ESTÁ ABERTA, E COMO O PEDIDO CHEGA.
+ * A IDENTIDADE DA LOJA, EM TRÊS SUPERFÍCIES.
  *
- * As três perguntas que o cliente faz nos primeiros três segundos. O cabeçalho
- * anterior respondia às três com uma fileira de etiquetas de mesmo peso — o
- * olho não sabia onde pousar e o nome do restaurante disputava atenção com
- * "pedido mínimo".
+ * Antes havia uma só, e ela era renderizada em TODOS os passos: capa, logo,
+ * nome, estado, aviso e "Sobre o restaurante" apareciam de novo no fechamento e
+ * na confirmação. Medido em 375×812: **532px — 66% do viewport — de apresentação
+ * repetida antes de "Finalizar pedido"**. Quem está pagando não precisa ser
+ * reapresentado ao restaurante.
  *
- * Aqui há hierarquia explícita: o NOME domina; o estado da loja e a modalidade
- * vêm logo abaixo porque decidem se dá para pedir; tempo e pedido mínimo ficam
- * em terceiro porque são consulta, não decisão.
+ * E "Sobre o restaurante" vinha ANTES do cardápio. Com capa, descrição e um
+ * cliente que já pediu antes, o primeiro produto começava a **1263px — 1,56
+ * viewport** de rolagem. A pessoa abriu o link para pedir comida e via, nesta
+ * ordem, uma foto, um cartão de visita, um texto institucional e o histórico
+ * dela mesma.
  *
- * A CAPA, quando a loja tem uma. Ela era gravada no painel, viajava no payload
- * e caía no chão: `coverUrl` existia no tipo do cliente e em NENHUM lugar da
- * tela. O dono colava o endereço da foto, via a prévia funcionar no painel, e a
- * loja continuava sem capa — sem erro em lugar nenhum para explicar.
+ * As três superfícies agora são:
  *
- * Sem capa não inventamos fotografia de comida: a marca aparece pelo logo e por
- * um campo de cor derivado do accent da filial. Um gradiente genérico gigante
- * seria pior que nada — ocuparia meia tela dizendo nada. E é por isso que a
- * falha de carregamento tem de voltar a esse estado em vez de deixar o ícone de
- * imagem quebrada: endereço colado de fora expira, bloqueia hotlink e some, e
- * uma loja com foto rasgada parece abandonada.
+ *   `StoreHero`      capa + nome + estado + prazo + aviso. **Só no cardápio.**
+ *   `StoreBar`       barra compacta que aparece ao rolar: marca, estado, busca,
+ *                    sacola. É o que sobra da identidade depois do topo.
+ *   `StoreInfoDrawer` "Sobre", endereço, telefone, histórico e o crédito da
+ *                    plataforma. Sob demanda, atrás de um botão.
+ *
+ * O cabeçalho `<h1>` vive no hero, e o hero só existe no cardápio — então
+ * "exatamente um `<h1>` por tela" passa a ser garantido pela ESTRUTURA e não por
+ * uma bandeira `primary` que qualquer chamador podia passar errado. Fechamento e
+ * confirmação já têm o `<h1>` deles.
  */
-export function StoreIdentity({
-  store,
-  availability,
-  fulfillment,
-  itemCount,
-  primary,
-  onSearch,
-  onOpenOrder,
-}: {
-  store: Store | null;
-  availability: StoreAvailabilityObservation;
-  fulfillment: Fulfillment;
-  itemCount: number;
-  /** Apenas o cardápio possui o título principal da página. */
-  primary: boolean;
-  /**
-   * Ausente nos passos que NÃO têm busca. A lupa era renderizada nos quatro
-   * passos e o `searchRef` apontava para um input já desmontado em dois deles:
-   * um botão morto no lugar mais visível da barra. Botão que não faz nada é
-   * pior que botão que não existe — ele consome o único gesto que a pessoa
-   * tinha em mente.
-   */
-  onSearch?: () => void;
-  onOpenOrder: () => void;
-}) {
-  const { compact, sentinelRef } = useStickyHeader();
-  const open = availability.state === 'open';
-  const stateLabel =
-    availability.state === 'open'
-      ? t.store.openNow
-      : availability.state === 'closed'
-        ? t.store.closedNow
-        : availability.state === 'stale'
-          ? t.store.statusStale
-          : t.store.statusChecking;
-  const closedDetail = availability.state === 'closed'
-    ? closedReason(availability.reason)
-    : null;
-  const nextOpen = availability.nextOpenAt && store
-    ? formatDateTime(
-        new Date(availability.nextOpenAt),
-        { locale: store.locale, timeZone: store.timezone },
-        { weekday: 'long', hour: '2-digit', minute: '2-digit' },
-      )
-    : null;
-
-  if (!store) {
-    return (
-      <header className="shop-identity" aria-busy="true">
-        <div className="shop-identity__inner">
-          <div className="shop-skeleton shop-skeleton--logo" />
-          <div className="shop-identity__text">
-            <div className="shop-skeleton shop-skeleton--title" />
-            <div className="shop-skeleton shop-skeleton--line" />
-          </div>
-        </div>
-      </header>
-    );
-  }
-
-  return (
-    <>
-      <StoreCover store={store} />
-      <header className="shop-identity">
-        <div className="shop-identity__inner">
-          <StoreMark store={store} />
-
-          <div className="shop-identity__text">
-            {/*
-              O alvo de foco do passo "cardápio". A troca de passo leva o foco
-              ao título do passo novo — sem isso ele caía no `body` e quem
-              navega por teclado recomeçava do topo do documento a cada tela.
-            */}
-            {primary ? (
-              <h1 data-step-title="menu" tabIndex={-1}>{store.name}</h1>
-            ) : (
-              <p className="shop-identity__name">{store.name}</p>
-            )}
-
-            <p className="shop-identity__ops">
-              <span
-                className={
-                  open ? 'shop-state-dot is-open' : 'shop-state-dot is-closed'
-                }
-              >
-                <i aria-hidden="true" />
-                {stateLabel}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {fulfillment === 'DELIVERY'
-                  ? t.fulfillment.delivery
-                  : t.store.pickupOnly}
-              </span>
-            </p>
-
-            <p className="shop-identity__meta">
-              <span>
-                {t.store.prepReady(store.prepMinutes.min, store.prepMinutes.max)}
-              </span>
-              {store.minOrderCents > 0 ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    {t.store.minOrder(
-                      money(store.minOrderCents, store),
-                    )}
-                  </span>
-                </>
-              ) : null}
-            </p>
-            {closedDetail || nextOpen ? (
-              <p className="shop-identity__closed-detail">
-                {closedDetail}
-                {closedDetail && nextOpen ? ' · ' : null}
-                {nextOpen ? t.store.nextOpen(nextOpen) : null}
-              </p>
-            ) : null}
-          </div>
-        </div>
-
-        {store.notice ? (
-          <p className="shop-identity__notice" role="status">
-            {store.notice}
-          </p>
-        ) : null}
-      </header>
-
-      <div ref={sentinelRef} className="shop-sticky-sentinel" aria-hidden="true" />
-
-      {store.description ? (
-        <section className="shop-about" aria-labelledby="shop-about-title">
-          <h2 id="shop-about-title">{t.store.aboutTitle}</h2>
-          <p>{store.description}</p>
-          <p className="shop-platform-credit">{t.store.platformCredit}</p>
-        </section>
-      ) : (
-        <p className="shop-platform-credit shop-platform-credit--solo">
-          {t.store.platformCredit}
-        </p>
-      )}
-
-      {/* Barra reduzida: aparece ao rolar e devolve as duas ações que a pessoa
-          procura quando já está no meio do cardápio — buscar e ver o pedido. */}
-      <div
-        className={compact ? 'shop-sticky is-visible' : 'shop-sticky'}
-        aria-hidden={!compact}
-      >
-        <div className="shop-sticky__inner">
-          <StoreMark store={store} small />
-          <div className="shop-sticky__text">
-            <strong>{store.name}</strong>
-            <span
-              className={
-                open ? 'shop-state-dot is-open' : 'shop-state-dot is-closed'
-              }
-            >
-              <i aria-hidden="true" />
-              {stateLabel}
-            </span>
-          </div>
-          {onSearch ? (
-            <button
-              type="button"
-              className="shop-sticky__action"
-              onClick={onSearch}
-              tabIndex={compact ? 0 : -1}
-              aria-label={t.menu.searchPlaceholder}
-            >
-              <SearchGlyph />
-            </button>
-          ) : null}
-          {itemCount > 0 ? (
-            <button
-              type="button"
-              className="shop-sticky__action is-order"
-              onClick={onOpenOrder}
-              tabIndex={compact ? 0 : -1}
-              aria-label={t.cart.openWithCount(itemCount)}
-            >
-              <BagGlyph />
-              <b>{itemCount}</b>
-            </button>
-          ) : null}
-        </div>
-      </div>
-    </>
-  );
-}
 
 /**
  * A CAPA — 1200x630, o mesmo recorte que WhatsApp e Instagram usam na prévia.
@@ -231,9 +47,9 @@ export function StoreIdentity({
  *    hotlink. Uma faixa rasgada no topo faz a loja parecer abandonada; sumir em
  *    silêncio devolve exatamente a tela que existia antes do campo.
  *
- * 2. SOME AO ROLAR, junto com o cabeçalho compacto. A capa é apresentação: ela
- *    vale nos primeiros segundos e vira desperdício de tela quando a pessoa já
- *    está escolhendo comida — e a tela do celular é o recurso mais escasso aqui.
+ * 2. `width`/`height` reservam a proporção antes de o byte chegar. Sem eles a
+ *    capa empurra o cardápio para baixo ao carregar, e o toque que a pessoa já
+ *    tinha mirado cai noutro produto — é CLS que vira pedido errado.
  *
  * 3. `alt=""` e `aria-hidden`. É decoração: o nome da loja está no `h1` logo
  *    abaixo, e um leitor de tela anunciando "capa de Mel" antes do nome só
@@ -305,11 +121,320 @@ function StoreMark({ store, small }: { store: Store; small?: boolean }) {
   );
 }
 
+function stateLabelOf(availability: StoreAvailabilityObservation): string {
+  if (availability.state === 'open') return t.store.openNow;
+  if (availability.state === 'closed') return t.store.closedNow;
+  if (availability.state === 'stale') return t.store.statusStale;
+  return t.store.statusChecking;
+}
+
+function closedReason(reason: string | null): string | null {
+  if (reason === 'CLOSED_BY_SCHEDULE') return t.store.closedBySchedule;
+  if (reason === 'CLOSED_BY_PAUSE') return t.store.closedByPause;
+  if (reason === 'NO_SHIFT') return t.store.noShift;
+  return null;
+}
+
+/**
+ * O TOPO DO CARDÁPIO — e só do cardápio.
+ *
+ * Responde às três perguntas dos primeiros segundos (que loja é esta, ela está
+ * aberta, como o pedido chega) e sai da frente. O que era prosa institucional
+ * virou um botão: quem quer saber a história do restaurante toca "Informações";
+ * quem quer jantar rola meia tela a menos.
+ */
+export function StoreHero({
+  store,
+  availability,
+  onOpenInfo,
+}: {
+  store: Store | null;
+  availability: StoreAvailabilityObservation;
+  onOpenInfo: () => void;
+}) {
+  const open = availability.state === 'open';
+  const nextOpen =
+    availability.nextOpenAt && store
+      ? formatDateTime(
+          new Date(availability.nextOpenAt),
+          { locale: store.locale, timeZone: store.timezone },
+          { weekday: 'long', hour: '2-digit', minute: '2-digit' },
+        )
+      : null;
+
+  if (!store) {
+    return (
+      <header className="shop-identity" aria-busy="true">
+        <div className="shop-identity__inner">
+          <div className="shop-skeleton shop-skeleton--logo" />
+          <div className="shop-identity__text">
+            <div className="shop-skeleton shop-skeleton--title" />
+            <div className="shop-skeleton shop-skeleton--line" />
+          </div>
+        </div>
+      </header>
+    );
+  }
+
+  const closedDetail =
+    availability.state === 'closed' ? closedReason(availability.reason) : null;
+
+  return (
+    <>
+      <StoreCover store={store} />
+      <header className="shop-identity">
+        <div className="shop-identity__inner">
+          <StoreMark store={store} />
+
+          <div className="shop-identity__text">
+            {/*
+              O alvo de foco do passo "cardápio". A troca de passo leva o foco
+              ao título do passo novo — sem isso ele caía no `body` e quem
+              navega por teclado recomeçava do topo do documento a cada tela.
+            */}
+            <h1 data-step-title="menu" tabIndex={-1}>
+              {store.name}
+            </h1>
+
+            {/*
+              A MODALIDADE NAO E REPETIDA AQUI.
+              O seletor "Como voce quer receber" agora vive logo abaixo, no topo
+              do cardapio — dizer "Retirada no balcao" nesta linha e de novo cem
+              pixels adiante nao informa duas vezes, informa que uma das duas e
+              rotulo e a outra e controle, e o cliente tem de descobrir qual.
+              Aqui fica so o que o seletor NAO responde: se da para pedir agora e
+              em quanto tempo fica pronto.
+            */}
+            <p className="shop-identity__ops">
+              <span
+                className={
+                  open ? 'shop-state-dot is-open' : 'shop-state-dot is-closed'
+                }
+              >
+                <i aria-hidden="true" />
+                {stateLabelOf(availability)}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {t.store.prepReady(store.prepMinutes.min, store.prepMinutes.max)}
+              </span>
+            </p>
+
+            {closedDetail || nextOpen ? (
+              <p className="shop-identity__closed-detail">
+                {closedDetail}
+                {closedDetail && nextOpen ? ' · ' : null}
+                {nextOpen ? t.store.nextOpen(nextOpen) : null}
+              </p>
+            ) : null}
+          </div>
+
+          {/*
+            A porta para tudo que saiu do topo. Fica no cabeçalho e não no
+            rodapé porque a pergunta "onde fica?" nasce ANTES de a pessoa
+            escolher o prato — quem pretende retirar quer saber a distância.
+          */}
+          <button
+            type="button"
+            className="shop-identity__info"
+            onClick={onOpenInfo}
+          >
+            {t.store.infoAction}
+          </button>
+        </div>
+
+        {/*
+          O AVISO DA LOJA — um, e no fim do cabeçalho.
+          Fica depois do estado e do prazo de propósito: é a informação que o
+          restaurante quis acrescentar, não a que decide se dá para pedir.
+        */}
+        {store.notice ? (
+          <p className="shop-identity__notice" role="status">
+            {store.notice}
+          </p>
+        ) : null}
+      </header>
+    </>
+  );
+}
+
+/**
+ * A BARRA COMPACTA que aparece ao rolar.
+ *
+ * Devolve as duas ações que a pessoa procura quando já está no meio do
+ * cardápio — buscar e ver o pedido — e o estado da loja, que é o único fato do
+ * topo que continua valendo enquanto ela escolhe.
+ *
+ * Nunca carrega `<h1>`: o título da tela é o do hero, e um segundo `<h1>` faria
+ * o leitor de tela anunciar dois títulos de página para o mesmo documento.
+ */
+export function StoreBar({
+  store,
+  availability,
+  itemCount,
+  onSearch,
+  onOpenOrder,
+}: {
+  store: Store | null;
+  availability: StoreAvailabilityObservation;
+  itemCount: number;
+  /**
+   * Ausente nos passos que NÃO têm busca. A lupa era renderizada nos quatro
+   * passos e o `searchRef` apontava para um input já desmontado em dois deles:
+   * um botão morto no lugar mais visível da barra. Botão que não faz nada é
+   * pior que botão que não existe — ele consome o único gesto que a pessoa
+   * tinha em mente.
+   */
+  onSearch?: () => void;
+  onOpenOrder: () => void;
+}) {
+  const { compact, sentinelRef } = useStickyHeader();
+  const open = availability.state === 'open';
+
+  return (
+    <>
+      <div
+        ref={sentinelRef}
+        className="shop-sticky-sentinel"
+        aria-hidden="true"
+      />
+      <div
+        className={compact ? 'shop-sticky is-visible' : 'shop-sticky'}
+        aria-hidden={!compact}
+      >
+        {store ? (
+          <div className="shop-sticky__inner">
+            <StoreMark store={store} small />
+            <div className="shop-sticky__text">
+              <strong>{store.name}</strong>
+              <span
+                className={
+                  open ? 'shop-state-dot is-open' : 'shop-state-dot is-closed'
+                }
+              >
+                <i aria-hidden="true" />
+                {stateLabelOf(availability)}
+              </span>
+            </div>
+            {onSearch ? (
+              <button
+                type="button"
+                className="shop-sticky__action"
+                onClick={onSearch}
+                tabIndex={compact ? 0 : -1}
+                aria-label={t.menu.searchPlaceholder}
+              >
+                <SearchGlyph />
+              </button>
+            ) : null}
+            {itemCount > 0 ? (
+              <button
+                type="button"
+                className="shop-sticky__action is-order"
+                onClick={onOpenOrder}
+                tabIndex={compact ? 0 : -1}
+                aria-label={t.cart.openWithCount(itemCount)}
+              >
+                <BagGlyph />
+                <b>{itemCount}</b>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/**
+ * TUDO QUE SAIU DO TOPO.
+ *
+ * "Sobre o restaurante", endereço, telefone e o crédito da plataforma. Reusa o
+ * `Sheet` em vez de desenhar outra camada: foco preso, Escape fecha, o foco
+ * volta para o botão que abriu, e a página de trás fica `inert`. Uma segunda
+ * implementação de modal foi historicamente o motivo de o Escape fechar uma
+ * camada e não a outra.
+ */
+export function StoreInfoDrawer({
+  store,
+  onClose,
+  children,
+}: {
+  store: Store;
+  onClose: () => void;
+  /** O histórico deste aparelho, que só o `App` sabe montar. */
+  children?: React.ReactNode;
+}) {
+  return (
+    <Sheet title={t.store.infoTitle} onClose={onClose}>
+      <div className="shop-info">
+        {store.description ? (
+          <section className="shop-info__block">
+            <h3>{t.store.aboutTitle}</h3>
+            <p>{store.description}</p>
+          </section>
+        ) : null}
+
+        {store.addressLabel ? (
+          <section className="shop-info__block">
+            <h3>{t.store.addressTitle}</h3>
+            <p>{store.addressLabel}</p>
+            {/*
+              "Como chegar" é um link para o mapa do aparelho e não um mapa
+              embutido: embutir custaria bytes e um provedor a mais na CSP, para
+              entregar menos do que o app de mapas que a pessoa já tem aberto.
+            */}
+            <a
+              className="shop-info__link"
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                store.addressLabel,
+              )}`}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              {t.store.directions}
+            </a>
+          </section>
+        ) : null}
+
+        {/*
+          O telefone reusa `StoreContact` em vez de montar outro `tel:`. Ele
+          normaliza para `+55` e some sozinho quando a filial nao publicou
+          numero — um `href` montado aqui a mao produziria um numero que o
+          discador do celular nao completa, e o cliente descobriria isso no
+          momento em que ja precisava da loja.
+        */}
+        {/* `StoreContact` devolve `null` sem telefone publicado — sem esta
+            guarda a gaveta mostraria o titulo "Telefone" sobre o vazio. */}
+        {store.contactPhone ? (
+          <section className="shop-info__block">
+            <h3>{t.store.phoneTitle}</h3>
+            <StoreContact store={store} />
+          </section>
+        ) : null}
+
+        {/*
+          NAO ha bloco de prazo nem de pedido minimo aqui. O prazo ja esta no
+          cabecalho da loja, e o minimo ja e dito onde ele decide alguma coisa —
+          na sacola, como "Faltam R$ 12,00", e na barra inferior. Repetir os dois
+          na gaveta seria um terceiro lugar para a mesma informacao ficar
+          desatualizada.
+        */}
+        {children}
+
+        <p className="shop-platform-credit">{t.store.platformCredit}</p>
+      </div>
+    </Sheet>
+  );
+}
+
 /**
  * Passou do cabeçalho?
  *
- * `scroll` com `passive` e um limiar com histerese: sem a faixa morta entre
- * mostrar e esconder, um scroll trêmulo no celular faz a barra piscar.
+ * `IntersectionObserver` sobre um sentinela, com fallback para `scroll` quando
+ * o navegador não tem o observer. Medir a posição a cada quadro custaria
+ * trabalho de layout em toda rolagem, numa tela que precisa caber em 200ms de
+ * INP.
  */
 function useStickyHeader() {
   const [compact, setCompact] = useState(false);
@@ -324,7 +449,8 @@ function useStickyHeader() {
       }
     ).IntersectionObserver;
     if (typeof Observer !== 'function') {
-      const onScroll = () => setCompact(sentinel.getBoundingClientRect().top < 0);
+      const onScroll = () =>
+        setCompact(sentinel.getBoundingClientRect().top < 0);
       onScroll();
       window.addEventListener('scroll', onScroll, { passive: true });
       return () => window.removeEventListener('scroll', onScroll);
@@ -337,13 +463,6 @@ function useStickyHeader() {
   }, []);
 
   return { compact, sentinelRef };
-}
-
-function closedReason(reason: string | null): string | null {
-  if (reason === 'CLOSED_BY_SCHEDULE') return t.store.closedBySchedule;
-  if (reason === 'CLOSED_BY_PAUSE') return t.store.closedByPause;
-  if (reason === 'NO_SHIFT') return t.store.noShift;
-  return null;
 }
 
 function SearchGlyph() {

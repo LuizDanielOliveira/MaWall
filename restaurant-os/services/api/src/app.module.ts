@@ -66,6 +66,7 @@ import { OnboardingModule } from './onboarding/onboarding.module';
 import { SelfSignupModule } from './onboarding/self-signup.module';
 import { PublicStoreModule } from './public-store/public-store.module';
 import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
+import { MediaModule } from './media/media.module';
 
 @Module({
   imports: [
@@ -140,6 +141,10 @@ import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
     RealtimeModule,
     PublicStoreModule,
     FeatureFlagsModule,
+    // Envio de imagem da loja. Sem credencial de armazenamento o modulo sobe
+    // igual e a rota responde 503 nomeado — o resto do sistema nao para por
+    // causa de uma logo que ainda nao pode ser trocada.
+    MediaModule,
     // Funil publico de signup (ONB-SELF-001): default-off, 404 desligado.
     SelfSignupModule,
   ],

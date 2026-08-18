@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { hardenTrackingHtml, injectStorefrontMeta } from './serve.mjs';
+import {
+  hardenTrackingHtml,
+  injectStorefrontMeta,
+  resolvePublicOrigin,
+  storeCanonicalUrl,
+} from './serve.mjs';
+
+/** Onde mora o servidor, para as provas que precisam de uma cópia NOVA dele. */
+const SERVE_URL = new URL('./serve.mjs', import.meta.url).href;
 
 /**
  * O que estes testes protegem: o link da loja circula com o nome, a foto e a
@@ -484,4 +492,332 @@ test('version preserva version.json e oferece alias no-store', async () => {
     assert.equal(head.headers.get('cache-control'), 'no-store');
     assert.equal(await head.text(), '');
   });
+});
+
+/**
+ * A ORIGEM PUBLICA — a variavel que decide se o canonical existe de verdade.
+ *
+ * Sem ela, `og:url` e `<link rel="canonical">` saem relativos: o robo do
+ * WhatsApp resolve contra o host que ele buscou (funciona por acidente) e o
+ * buscador aceita, mas nada declara qual dos dominios e o oficial. Com ela
+ * TORTA e pior que sem: `https://pedir.mawall.com.br/loja` vira
+ * `https://pedir.mawall.com.br/loja/pedir/<slug>`, uma URL que nao existe,
+ * declarada como a versao canonica da pagina — e o buscador obedece em
+ * silencio. Por isso o valor e validado no boot, e nao no primeiro
+ * compartilhamento.
+ */
+test('a origem publica valida e normalizada', () => {
+  assert.equal(
+    resolvePublicOrigin('https://pedir.mawall.com.br'),
+    'https://pedir.mawall.com.br',
+  );
+  // O dono cola do painel: espaco em volta e barra no fim sao o caso comum.
+  assert.equal(
+    resolvePublicOrigin('  https://pedir.mawall.com.br//  '),
+    'https://pedir.mawall.com.br',
+  );
+  // Maiuscula no host e porta padrao explicita produziriam uma origem que nao
+  // bate com a real em cada tag.
+  assert.equal(
+    resolvePublicOrigin('https://PEDIR.MaWall.com.BR:443'),
+    'https://pedir.mawall.com.br',
+  );
+  // Ausente e um estado LEGITIMO: `vite preview` e qualquer ambiente sem
+  // dominio proprio continuam servindo canonical relativo, como antes.
+  assert.equal(resolvePublicOrigin(''), '');
+  assert.equal(resolvePublicOrigin('   '), '');
+  assert.equal(resolvePublicOrigin(undefined), '');
+  assert.equal(resolvePublicOrigin(null), '');
+  // Excecao unica: o desenvolvimento roda sem TLS.
+  assert.equal(
+    resolvePublicOrigin('http://localhost:8080'),
+    'http://localhost:8080',
+  );
+  assert.equal(
+    resolvePublicOrigin('http://127.0.0.1:4174'),
+    'http://127.0.0.1:4174',
+  );
+});
+
+test('origem torta e recusada com o motivo, nao aceita em silencio', () => {
+  for (const [valor, motivo] of [
+    ['pedir.mawall.com.br', 'not_a_url'],
+    ['https://', 'not_a_url'],
+    ['isto nao e uma url', 'not_a_url'],
+    // `http://` publico: o card do link passaria a apontar para uma origem que
+    // o navegador marca como nao segura e que o servico nem atende.
+    ['http://pedir.mawall.com.br', 'scheme_must_be_https'],
+    ['javascript:alert(1)', 'scheme_must_be_https'],
+    ['ftp://pedir.mawall.com.br', 'scheme_must_be_https'],
+    ['https://pedir.mawall.com.br/pedir', 'path_not_allowed'],
+    ['https://pedir.mawall.com.br/loja/', 'path_not_allowed'],
+    ['https://pedir.mawall.com.br/?utm_source=x', 'query_not_allowed'],
+    ['https://pedir.mawall.com.br/#topo', 'fragment_not_allowed'],
+    ['https://dono:senha@pedir.mawall.com.br', 'credentials_not_allowed'],
+  ]) {
+    // `assert.throws` casa a expressao contra `String(erro)`, entao o `$` no
+    // fim e o que garante que o motivo e EXATAMENTE este, e nao um prefixo.
+    assert.throws(
+      () => resolvePublicOrigin(valor),
+      new RegExp(`STOREFRONT_PUBLIC_ORIGIN_INVALID:${motivo}$`),
+      valor,
+    );
+  }
+});
+
+test('a URL canonica da loja sai de um lugar so', () => {
+  // Tres caminhos a produzem — identidade, endurecimento do comprovante e o
+  // cabecalho `Link`. Dois canonicals diferentes devolvem ao robo a escolha
+  // que o canonical existe para tirar dele.
+  assert.equal(
+    storeCanonicalUrl('cantina-do-ze', 'https://pedir.mawall.com.br'),
+    'https://pedir.mawall.com.br/pedir/cantina-do-ze',
+  );
+  // Sem origem declarada continua relativo, que e o estado de hoje.
+  assert.equal(storeCanonicalUrl('cantina-do-ze', ''), '/pedir/cantina-do-ze');
+  // O prefixo `/pedir/` e literal: ele esta impresso em QR code.
+  assert.match(
+    storeCanonicalUrl('padaria-aurora', 'https://pedir.mawall.com.br'),
+    /^https:\/\/pedir\.mawall\.com\.br\/pedir\//,
+  );
+});
+
+function definirEnv(nome, valor) {
+  if (valor === undefined) delete process.env[nome];
+  else process.env[nome] = valor;
+}
+
+let copiaDoServidor = 0;
+
+test('origem torta derruba o boot em vez de servir a tag errada', async () => {
+  // O criterio e o mesmo do `/healthz` que responde 503 com
+  // `version_manifest_unreadable`: falhar alto. Aqui o container morre no
+  // arranque, o healthcheck da Railway barra a troca e o deploy anterior — com
+  // a origem que funcionava — continua no ar. A linha de erro no log do deploy
+  // e esperada; ela e a prova.
+  const anterior = process.env.STOREFRONT_PUBLIC_ORIGIN;
+  definirEnv('STOREFRONT_PUBLIC_ORIGIN', 'https://pedir.mawall.com.br/pedir');
+  try {
+    await assert.rejects(
+      () => import(`${SERVE_URL}?boot=${++copiaDoServidor}`),
+      /STOREFRONT_PUBLIC_ORIGIN_INVALID:path_not_allowed/,
+    );
+  } finally {
+    definirEnv('STOREFRONT_PUBLIC_ORIGIN', anterior);
+  }
+});
+
+const LOJA_PUBLICADA = Object.freeze({
+  name: 'Cantina do Zé',
+  slug: 'cantina-do-ze',
+  logoUrl: 'https://cdn.exemplo.com/logo.png',
+  coverUrl: 'https://cdn.exemplo.com/capa.jpg',
+  description: 'Massas frescas desde 1978.',
+  addressLabel: 'Rua das Palmeiras, 120 — Centro',
+  contactPhone: '(11) 4002-8922',
+  currency: 'BRL',
+  locale: 'pt-BR',
+  timezone: 'America/Sao_Paulo',
+  accentColor: '#0f766e',
+});
+
+/**
+ * Sobe a loja INTEIRA: uma API falsa, uma copia nova do servidor (para que as
+ * duas variaveis sejam lidas de verdade) e o SPA em cima de um dist proprio.
+ *
+ * Testar `injectStorefrontMeta` direto prova o formato da tag; so isto prova a
+ * costura — variavel de ambiente, consulta por slug e resposta HTTP.
+ */
+async function comLojaServida({ origem, loja = LOJA_PUBLICADA }, executar) {
+  const { createServer } = await import('node:http');
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+
+  const api = createServer((request, response) => {
+    if (request.url === `/public/v1/s/${loja.slug}`) {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(loja));
+      return;
+    }
+    // A rota publica responde 404 UNIFORME para slug inexistente e para loja
+    // despublicada; a API falsa imita isso.
+    response.writeHead(404, { 'content-type': 'application/json' });
+    response.end('{"statusCode":404}');
+  });
+  await new Promise((resolve) => api.listen(0, '127.0.0.1', resolve));
+
+  const anterior = {
+    api: process.env.STOREFRONT_API_URL,
+    origem: process.env.STOREFRONT_PUBLIC_ORIGIN,
+  };
+  definirEnv('STOREFRONT_API_URL', `http://127.0.0.1:${api.address().port}`);
+  definirEnv('STOREFRONT_PUBLIC_ORIGIN', origem);
+
+  const dist = await mkdtemp(join(tmpdir(), 'storefront-origem-'));
+  await writeFile(join(dist, 'index.html'), HTML, 'utf8');
+
+  let server;
+  try {
+    const servidor = await import(`${SERVE_URL}?copia=${++copiaDoServidor}`);
+    server = servidor.createSpaServer(dist);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return await executar({ base: `http://127.0.0.1:${server.address().port}` });
+  } finally {
+    if (server) {
+      server.closeAllConnections?.();
+      await new Promise((resolve) => server.close(resolve));
+    }
+    api.closeAllConnections?.();
+    await new Promise((resolve) => api.close(resolve));
+    await rm(dist, { recursive: true, force: true });
+    definirEnv('STOREFRONT_API_URL', anterior.api);
+    definirEnv('STOREFRONT_PUBLIC_ORIGIN', anterior.origem);
+  }
+}
+
+function fichaDe(html) {
+  const bloco = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(
+    html,
+  );
+  return bloco ? JSON.parse(bloco[1]) : null;
+}
+
+test('com a origem declarada, og:url e canonical viram absolutos', async () => {
+  await comLojaServida(
+    { origem: 'https://pedir.mawall.com.br' },
+    async ({ base }) => {
+      const html = await (await fetch(`${base}/pedir/cantina-do-ze`)).text();
+
+      assert.match(
+        html,
+        /property="og:url" content="https:\/\/pedir\.mawall\.com\.br\/pedir\/cantina-do-ze"/,
+      );
+      assert.match(
+        html,
+        /rel="canonical" href="https:\/\/pedir\.mawall\.com\.br\/pedir\/cantina-do-ze"/,
+      );
+      // UM canonical: dois deixam a escolha com o robo.
+      assert.equal(html.split('rel="canonical"').length - 1, 1);
+      assert.match(html, /<title>Cantina do Zé · Peça online<\/title>/);
+      assert.equal(
+        fichaDe(html).url,
+        'https://pedir.mawall.com.br/pedir/cantina-do-ze',
+      );
+    },
+  );
+});
+
+test('sem a origem declarada, as mesmas tags saem relativas', async () => {
+  // O estado de HOJE em producao, afirmado para que a troca seja visivel.
+  await comLojaServida({ origem: '' }, async ({ base }) => {
+    const html = await (await fetch(`${base}/pedir/cantina-do-ze`)).text();
+
+    assert.match(html, /property="og:url" content="\/pedir\/cantina-do-ze"/);
+    assert.match(html, /rel="canonical" href="\/pedir\/cantina-do-ze"/);
+    assert.ok(
+      !html.includes('https://pedir.mawall.com.br'),
+      'sem a variavel nenhum dominio pode ser inventado',
+    );
+    assert.equal(fichaDe(html).url, '/pedir/cantina-do-ze');
+  });
+});
+
+test('slug desconhecido sai byte a byte igual, com origem ou sem', async () => {
+  // O servidor NAO pode virar oraculo de existencia de slug: a diferenca entre
+  // "nunca existiu" e "foi despublicada" e uma decisao da API, que responde 404
+  // uniforme. Por isso a ficha JSON-LD entra pelo MESMO caminho de injecao das
+  // meta tags — um segundo caminho reabriria o vazamento por outra porta.
+  for (const origem of ['https://pedir.mawall.com.br', '']) {
+    await comLojaServida({ origem }, async ({ base }) => {
+      const html = await (await fetch(`${base}/pedir/loja-que-nao-existe`)).text();
+      assert.equal(html, HTML, origem);
+      assert.ok(!html.includes('ld+json'));
+    });
+  }
+});
+
+/**
+ * A FICHA DO BUSCADOR.
+ *
+ * O card do WhatsApp le `og:*`; o buscador le JSON-LD. Sem a ficha, a loja
+ * aparece na busca como "uma pagina" — nao como um restaurante com telefone,
+ * endereco e link para pedir.
+ */
+test('a ficha JSON-LD leva o que a API devolve, e so isso', async () => {
+  await comLojaServida(
+    { origem: 'https://pedir.mawall.com.br' },
+    async ({ base }) => {
+      const html = await (await fetch(`${base}/pedir/cantina-do-ze`)).text();
+      const ficha = fichaDe(html);
+
+      assert.deepEqual(ficha, {
+        '@context': 'https://schema.org',
+        '@type': 'Restaurant',
+        name: 'Cantina do Zé',
+        description: 'Massas frescas desde 1978.',
+        url: 'https://pedir.mawall.com.br/pedir/cantina-do-ze',
+        // A capa vence o logo, igual ao `og:image`.
+        image: 'https://cdn.exemplo.com/capa.jpg',
+        telephone: '(11) 4002-8922',
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: 'Rua das Palmeiras, 120 — Centro',
+        },
+        currenciesAccepted: 'BRL',
+      });
+      // UMA ficha por documento.
+      assert.equal(html.split('application/ld+json').length - 1, 1);
+    },
+  );
+});
+
+test('campo que a API nao mandou fica FORA da ficha, nunca como null', () => {
+  // `"telephone": null` e uma afirmacao de que a loja nao tem telefone, e nao
+  // um silencio. E `currency` invalida nao vira moeda inventada.
+  const html = injectStorefrontMeta(HTML, {
+    name: 'Bar do Beco',
+    slug: 'bar-do-beco',
+    currency: 'reais',
+  });
+  assert.deepEqual(fichaDe(html), {
+    '@context': 'https://schema.org',
+    '@type': 'Restaurant',
+    name: 'Bar do Beco',
+    description: 'Peça online no Bar do Beco.',
+  });
+});
+
+test('sem loja nao existe ficha — o HTML sai intacto', () => {
+  for (const desconhecida of [null, undefined, {}]) {
+    const html = injectStorefrontMeta(HTML, desconhecida);
+    assert.equal(html, HTML);
+    assert.equal(fichaDe(html), null);
+  }
+});
+
+test('nome com </script> nao consegue fechar a ficha e abrir um script', () => {
+  // JSON dentro de `<script>` e TEXTO CRU: entidade HTML nao e decodificada
+  // ali, entao `&lt;` nao protege — o que fecha o elemento e a sequencia
+  // `</script` no fluxo de bytes. O nome do restaurante e texto que o dono
+  // digita, e um dono que cole isso de um site qualquer viraria XSS na loja.
+  const nome = `Bar </script><script>alert(document.domain)</script>`;
+  const html = injectStorefrontMeta(HTML, {
+    name: nome,
+    slug: 'bar-do-beco',
+    contactPhone: '</script><img src=x onerror=alert(1)>',
+  });
+
+  // UM unico `</script>` no documento: o que fecha a ficha.
+  assert.equal(html.split('</script>').length - 1, 1);
+  assert.ok(!html.includes('<script>alert'), 'o script do nome nao pode nascer');
+  // O telefone tambem e texto do dono, e entra na ficha pelo mesmo escape:
+  // dentro do bloco `ld+json` `onerror=` e so texto, mas o `<img` que o
+  // ativaria nao pode existir como markup em lugar nenhum do documento.
+  assert.ok(!html.includes('<img'), 'nem pelo telefone');
+  // O `<` do nome viaja escapado, e volta inteiro na leitura do buscador.
+  assert.ok(html.includes('\\u003c/script\\u003e'));
+  const ficha = fichaDe(html);
+  assert.equal(ficha.name, nome);
+  assert.equal(ficha.telephone, '</script><img src=x onerror=alert(1)>');
 });

@@ -288,6 +288,47 @@ describe('A1 — o aceite diz se a corrida nasceu', () => {
     });
   });
 
+  /**
+   * O ENTREGADOR SAI SABENDO QUE O PAGAMENTO E EM VALE.
+   *
+   * Este e o unico ponto do sistema onde a INTENCAO declarada por um anonimo
+   * vira registro financeiro, e o mapa e parcial de proposito. O cartao fica
+   * `null` porque credito e debito sao dois registros diferentes e so quem ve o
+   * comprovante sabe qual saiu; o vale nao tem essa ambiguidade — Sodexo, Alelo,
+   * VR e Ticket sao bandeiras do MESMO metodo.
+   *
+   * Sem esta traducao a corrida sairia sem forma de pagamento e quem leva a
+   * comida descobriria na porta que precisa da maquininha de beneficio.
+   */
+  it('vale-refeicao atravessa do ticket para a corrida como VOUCHER', async () => {
+    const { service, entregas } = harness(
+      ticketDeEntrega({
+        latitude: -23.55,
+        longitude: -46.63,
+        paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
+      }),
+    );
+
+    await service.accept(USER, 'ticket-1');
+
+    expect(entregas).toHaveLength(1);
+    expect(entregas[0]).toMatchObject({ paymentMethod: 'VOUCHER' });
+  });
+
+  it('cartao continua sem forma de pagamento: so a maquininha sabe qual saiu', async () => {
+    // Contraprova do teste acima. Sem ela, alguem "consertaria" a lacuna do
+    // cartao junto com o vale e passaria a gravar CREDIT_MACHINE por
+    // adivinhacao — registro financeiro que ninguem conferiu, com aparencia de
+    // precisao.
+    const { service, entregas } = harness(
+      ticketDeEntrega({ latitude: -23.55, longitude: -46.63 }),
+    );
+
+    await service.accept(USER, 'ticket-1');
+
+    expect(entregas[0]).toMatchObject({ paymentMethod: null });
+  });
+
   it('a taxa de entrega so entra na conta quando a corrida nasce', async () => {
     // Sem corrida nao ha entrega a cobrar: uma linha "Taxa de entrega" numa
     // conta que ninguem vai entregar e dinheiro cobrado por servico nao

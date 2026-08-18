@@ -1,6 +1,11 @@
 import { money } from '../format';
 import type { CartLine } from '../state/cart';
-import type { MaximumOrderState, MinimumOrderState } from '../state/menu-view';
+import type { MenuItem } from '../api';
+import {
+  priceFloorOf,
+  type MaximumOrderState,
+  type MinimumOrderState,
+} from '../state/menu-view';
 import { t } from '../strings';
 
 /**
@@ -29,6 +34,8 @@ export function OrderPanel({
   onBrowse,
   showTotals = true,
   maximum,
+  fillers = [],
+  onAddFiller,
 }: {
   lines: CartLine[];
   currency: string;
@@ -52,6 +59,13 @@ export function OrderPanel({
   onBrowse?: () => void;
   /** O checkout já mostra subtotal, taxa e total; repetir confunde. */
   showTotals?: boolean;
+  /**
+   * Sugestões que fecham o pedido mínimo. Padrão vazio: nem toda tela tem o
+   * cardápio à mão (o resumo do checkout, por exemplo), e ali a barra de
+   * progresso continua valendo sozinha.
+   */
+  fillers?: MenuItem[];
+  onAddFiller?: (item: MenuItem) => void;
 }) {
   if (lines.length === 0) {
     return (
@@ -140,6 +154,8 @@ export function OrderPanel({
         <OrderFooter
           minimum={minimum}
           maximum={maximum}
+          fillers={fillers}
+          onAddFiller={onAddFiller}
           currency={currency}
           locale={locale}
           disabled={disabled}
@@ -165,6 +181,8 @@ export function OrderFooter({
   locale,
   disabled,
   onCheckout,
+  fillers = [],
+  onAddFiller,
 }: {
   minimum: MinimumOrderState;
   /**
@@ -177,12 +195,20 @@ export function OrderFooter({
   locale: string;
   disabled: boolean;
   onCheckout: () => void;
+  fillers?: MenuItem[];
+  onAddFiller?: (item: MenuItem) => void;
 }) {
   const over = maximum?.blocked ? maximum : null;
   return (
     <>
       {minimum.required && !over ? (
-        <MinimumProgress minimum={minimum} currency={currency} locale={locale} />
+        <MinimumProgress
+          minimum={minimum}
+          currency={currency}
+          locale={locale}
+          fillers={fillers}
+          onAddFiller={onAddFiller}
+        />
       ) : null}
 
       {/* O teto explica a si mesmo ACIMA do botão, com o número que o cliente
@@ -228,10 +254,15 @@ function MinimumProgress({
   minimum,
   currency,
   locale,
+  fillers = [],
+  onAddFiller,
 }: {
   minimum: MinimumOrderState;
   currency: string;
   locale: string;
+  /** Sugestoes que fecham o minimo. Vazio = a tela nao tem o cardapio a mao. */
+  fillers?: MenuItem[];
+  onAddFiller?: (item: MenuItem) => void;
 }) {
   return (
     <div
@@ -248,6 +279,43 @@ function MinimumProgress({
               money(minimum.missingCents, { currency, locale }),
             )}
       </p>
+
+      {/*
+        O COMO, e não só o quanto.
+
+        "Faltam R$ 12,00" é diagnóstico: o cliente tem de voltar ao cardápio e
+        caçar sozinho um item que caiba. Aqui ele fecha a conta com um toque, e
+        a lista é curta de propósito — três sugestões é ajuda, dez é um segundo
+        cardápio dentro da sacola.
+
+        Some assim que o mínimo é atingido: sugestão que continua na tela depois
+        de resolvida vira empurra-venda, e essa é a linha entre ajudar e insistir.
+      */}
+      {!minimum.reached && fillers.length > 0 ? (
+        <div className="shop-min__fill">
+          <p className="shop-min__fill-title">{t.cart.completeWith}</p>
+          <ul className="shop-min__fill-list">
+            {fillers.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className="shop-min__fill-item"
+                  onClick={() => onAddFiller?.(item)}
+                  // O nome acessível traz o preço: numa fileira de três chips,
+                  // "Adicionar" três vezes não diz o que muda no total.
+                  aria-label={t.cart.completeWithNamed(
+                    item.name,
+                    money(priceFloorOf(item).cents, { currency, locale }),
+                  )}
+                >
+                  <span>{item.name}</span>
+                  <b>{money(priceFloorOf(item).cents, { currency, locale })}</b>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
   );
 }

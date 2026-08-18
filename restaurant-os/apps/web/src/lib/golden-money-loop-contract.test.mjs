@@ -76,7 +76,12 @@ test("equal, seat and item splits are wired end to end from the locked snapshot"
 test("Pix persists and reuses one provider intent per active target", () => {
   assert.match(paymentService, /lockBillForUpdate/);
   assert.match(paymentService, /status: \{ in: \['PENDING', 'PAID'\] \}/);
-  assert.match(paymentService, /if \(active\)[\s\S]*?return active/);
+  // A INVARIANTE, nao a forma do retorno. Achou cobranca ativa, REUSA — nunca
+  // nasce uma segunda para o mesmo alvo. Este assert ja reprovou um refactor
+  // legitimo: partir a rota em reserva (so banco) + emissao (fora da transacao)
+  // trocou `return active` por `return { chargeId: active.id }` sem perder nada.
+  // Congelar o texto do retorno media o formato; medir `active.id` mede a regra.
+  assert.match(paymentService, /if \(active\)[\s\S]*?return[^;]*active\.id/);
   assert.match(paymentService, /idempotencyKey: charge\.id/);
   assert.match(pagSeguroClient, /'x-idempotency-key': input\.idempotencyKey/);
   assert.match(

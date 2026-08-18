@@ -31,13 +31,25 @@ const FAKE_TOKEN = 'token-fake-local-nunca-rede';
 const ORDER_ID = 'ORDE_FAKE0001-0000-4000-8000-000000000001';
 const PAID_CHARGE_ID = 'CHAR_FAKE0001-0000-4000-8000-000000000001';
 
-function buildClient(script: FakePagSeguroScript) {
+function buildClient(
+  script: FakePagSeguroScript,
+  env: Record<string, string> = {},
+) {
   const transport = new FakePagSeguroTransport(script);
   const client = new PagSeguroClient(
-    new ConfigService({ PAGSEGURO_TOKEN: FAKE_TOKEN }),
+    new ConfigService({ PAGSEGURO_TOKEN: FAKE_TOKEN, ...env }),
     transport,
   );
   return { client, transport };
+}
+
+/** O corpo que o provedor de fato recebeu, ja desserializado. */
+function orderBody(transport: FakePagSeguroTransport): Record<string, unknown> {
+  const raw = transport.createOrderCalls()[0]?.body;
+  return JSON.parse(typeof raw === 'string' ? raw : '{}') as Record<
+    string,
+    unknown
+  >;
 }
 
 async function captureError(promise: Promise<unknown>): Promise<unknown> {
@@ -67,6 +79,118 @@ describe('contrato de provider — pagseguro (client sobre o harness)', () => {
       expect(transport.createOrderCalls()[0]?.headers).toMatchObject({
         'x-idempotency-key': 'charge-local-1',
       });
+    });
+
+    /*
+     * PARA ONDE O PROVEDOR AVISA — declarado no pedido, nao no painel.
+     *
+     * O painel de sandbox do PagBank nao tem cadastro de webhook. Sem
+     * `notification_urls` no corpo, o callback nunca sai: o pagamento so e
+     * descoberto pela varredura do reconciliador, e o caminho do webhook fica
+     * sem exercicio nenhum ate producao.
+     *
+     * Os dois casos sao afirmados porque so o par prova a regra. Configurada,
+     * a URL viaja no pedido; ausente, a CHAVE NAO EXISTE no corpo — um
+     * `notification_urls: [""]`, ou uma URL adivinhada a partir de
+     * `FRONTEND_URL`, mandaria o provedor bater numa porta errada para sempre,
+     * e o sintoma seria identico ao de nao ter configurado nada.
+     */
+    it('declara o callback no pedido quando ha URL configurada', async () => {
+      const { client, transport } = buildClient(
+        { createOrder: [pagseguroGoldenReplies.orderCreated()] },
+        {
+          PAGSEGURO_WEBHOOK_URL:
+            'https://api.exemplo.test/api/payments/webhooks/pagseguro',
+        },
+      );
+      await client.createPixCharge({
+        referenceId: 'charge-local-1',
+        amountCents: 5000,
+        expiresAtIso: '2026-08-06T12:30:00.000-03:00',
+        idempotencyKey: 'charge-local-1',
+      });
+      expect(orderBody(transport).notification_urls).toEqual([
+        'https://api.exemplo.test/api/payments/webhooks/pagseguro',
+      ]);
+    });
+
+    it('omite a chave do callback quando nao ha URL — nunca adivinha uma', async () => {
+      const { client, transport } = buildClient({
+        createOrder: [pagseguroGoldenReplies.orderCreated()],
+      });
+      await client.createPixCharge({
+        referenceId: 'charge-local-1',
+        amountCents: 5000,
+        expiresAtIso: '2026-08-06T12:30:00.000-03:00',
+        idempotencyKey: 'charge-local-1',
+      });
+      expect(orderBody(transport)).not.toHaveProperty('notification_urls');
+    });
+
+    /*
+     * TAXA AUSENTE NAO E TAXA ZERO.
+     *
+     * Zero afirma "o gateway nao reteve nada" — que e exatamente o que
+     * `PIX_EXTERNAL` significa, e o que esta cobranca nunca e. O golden real
+     * de pedido pago traz `amount.summary` com total/pago/estornado e NENHUM
+     * campo de taxa, entao o caso NULO e o caminho de hoje, nao a excecao: e
+     * ele que a primeira assercao trava.
+     */
+    it('sem campo de taxa na resposta, taxa e liquidacao ficam NULOS — nunca zero', async () => {
+      const { client } = buildClient({
+        createOrder: [pagseguroGoldenReplies.orderCreated()],
+        consultOrder: [pagseguroGoldenReplies.orderPaid()],
+      });
+      const status = await client.consultCharge(ORDER_ID);
+      expect(status.paid).toBe(true);
+      expect(status.feeCents).toBeNull();
+      expect(status.feeCents).not.toBe(0);
+      expect(status.settlementDateIso).toBeNull();
+    });
+
+    it('taxa e data de deposito informadas pelo provedor sao lidas', async () => {
+      const golden = pagseguroGoldenReplies.orderPaid();
+      const corpo = golden.body as Record<string, unknown>;
+      const charges = corpo.charges as Array<Record<string, unknown>>;
+      const amount = charges[0].amount as Record<string, unknown>;
+      // Forma candidata: confirmada so na homologacao (BLK-PIX-001), pelo
+      // mesmo motivo que `refundPixCharge` aceita duas semanticas de cancel.
+      charges[0] = {
+        ...charges[0],
+        amount: { ...amount, fees: { total: 99 } },
+        settlement_date: '2026-08-07T00:00:00.000-03:00',
+      };
+      const { client } = buildClient({ consultOrder: [golden] });
+      const status = await client.consultCharge(ORDER_ID);
+      expect(status.feeCents).toBe(99);
+      expect(status.settlementDateIso).toBe('2026-08-07T00:00:00.000-03:00');
+    });
+
+    it('taxa zero INFORMADA e um fato e sobrevive — nao vira ausencia', async () => {
+      const golden = pagseguroGoldenReplies.orderPaid();
+      const corpo = golden.body as Record<string, unknown>;
+      const charges = corpo.charges as Array<Record<string, unknown>>;
+      const amount = charges[0].amount as Record<string, unknown>;
+      charges[0] = {
+        ...charges[0],
+        amount: { ...amount, fees: { total: 0 } },
+      };
+      const { client } = buildClient({ consultOrder: [golden] });
+      expect((await client.consultCharge(ORDER_ID)).feeCents).toBe(0);
+    });
+
+    it('URL de callback em texto claro e ignorada, nao enviada', async () => {
+      const { client, transport } = buildClient(
+        { createOrder: [pagseguroGoldenReplies.orderCreated()] },
+        { PAGSEGURO_WEBHOOK_URL: 'http://api.exemplo.test/webhook' },
+      );
+      await client.createPixCharge({
+        referenceId: 'charge-local-1',
+        amountCents: 5000,
+        expiresAtIso: '2026-08-06T12:30:00.000-03:00',
+        idempotencyKey: 'charge-local-1',
+      });
+      expect(orderBody(transport)).not.toHaveProperty('notification_urls');
     });
 
     it('consulta paga expoe o id da CHARGE para o estorno', async () => {

@@ -854,6 +854,10 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
               [t("reports.methods.credit"), d.payments.creditMachineCents],
               [t("reports.methods.debit"), d.payments.debitMachineCents],
               [t("reports.methods.pix"), d.payments.pixExternalCents],
+              // Separado do Pix externo porque responde outra pergunta, e
+              // presente porque `totalCents` ja o soma: sem esta barra o
+              // grafico nao fecha com o proprio total.
+              [t("reports.methods.pixOnline"), d.payments.pixOnlineCents],
               [t("reports.methods.voucher"), d.payments.voucherCents],
             ]}
           />
@@ -2041,6 +2045,7 @@ const methodKey: Record<string, string> = {
   CREDIT_MACHINE: "reports.methods.credit",
   DEBIT_MACHINE: "reports.methods.debit",
   PIX_EXTERNAL: "reports.methods.pix",
+  PIX_ONLINE: "reports.methods.pixOnline",
   VOUCHER: "reports.methods.voucher",
   COURTESY: "reports.methods.courtesy",
   PENDING: "reports.methods.pending",

@@ -17,6 +17,15 @@ export class CreateCategoryDto {
   @Min(0)
   sortOrder?: number;
 
+  /**
+   * Marca a categoria como COLEÇÃO da vitrine: ela sai antes das comuns no
+   * cardápio público, com a bandeira `featured`. Ausente é "não destacada" —
+   * nunca "apaga o destaque".
+   */
+  @IsOptional()
+  @IsBoolean()
+  isFeatured?: boolean;
+
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;

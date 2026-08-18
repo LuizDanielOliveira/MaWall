@@ -1,17 +1,27 @@
 import { RotateCcw, Tags } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Bill, ExternalPaymentRecord } from "../../lib/api";
+import type {
+  Bill,
+  ExternalPaymentRecord,
+  PaymentMethod,
+} from "../../lib/api";
 import {
   moneyInputErrorKey,
   parseMoneyInput,
 } from "../../ui/formatters";
 import { formatMoney } from "./billing.utils";
 
-const EXTERNAL_METHODS = new Set([
+// ESPELHO do `externallyCaptured` do servidor (`bills.service.ts`): dinheiro
+// capturado fora daqui so estorna com o comprovante do provedor. Fora de
+// sincronia, esta tela vira um beco sem saida — ela nao mostra o campo do NSU,
+// nao bloqueia o envio, e o servidor devolve 400 pedindo um dado que o operador
+// nao tem onde digitar.
+const EXTERNAL_METHODS = new Set<PaymentMethod>([
   "CREDIT_MACHINE",
   "DEBIT_MACHINE",
   "PIX_EXTERNAL",
+  "PIX_ONLINE",
   "VOUCHER",
 ]);
 

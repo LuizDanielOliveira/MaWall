@@ -53,13 +53,13 @@ export function FulfillmentPicker({
   // Uma opcao so nao e uma escolha. O cabecalho e os dois botoes dariam ao
   // cliente a impressao de que existe outro caminho que ele nao esta vendo; a
   // frase da consequencia continua, porque ela e informacao e nao pergunta.
+  // O espacamento e do CSS e nao de um estilo embutido: este componente agora
+  // aparece em DOIS contextos com respiros diferentes — o topo da loja (ajuste
+  // de contexto) e o fechamento (passo do formulario) — e uma margem fixa no
+  // JSX vencia os dois.
   if (options.length < 2) {
     return selected ? (
-      <p
-        className="shop-field__hint"
-        role="status"
-        style={{ marginTop: "1.75rem" }}
-      >
+      <p className="shop-field__hint shop-fulfillment__solo" role="status">
         {selected.hint}
       </p>
     ) : null;

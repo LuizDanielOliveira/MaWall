@@ -119,6 +119,7 @@ const ptBRReports = {
       credit: "Crédito",
       debit: "Débito",
       pix: "Pix",
+      pixOnline: "Pix online",
       voucher: "Voucher",
       courtesy: "Cortesia",
       pending: "Pendente",

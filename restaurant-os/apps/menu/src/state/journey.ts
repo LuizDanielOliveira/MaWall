@@ -186,6 +186,70 @@ export function isBadEnding(step: JourneyStep): boolean {
 }
 
 /**
+ * A janela prometida ainda RESPONDE alguma pergunta?
+ *
+ * "Previsao" so vale enquanto a comida esta a caminho de alguem. Depois de
+ * `ENTREGUE` ela vira uma hora que ja passou; em `PRONTO_PARA_RETIRAR` o prazo
+ * acabou de deixar de importar (o que falta e a pessoa sair de casa, e o que a
+ * tela precisa mostrar e o ENDERECO); e num desfecho ela promete comida que
+ * ninguem vai fazer — o pior dos tres, porque a promessa fica ao lado de
+ * "a loja nao pode aceitar" e o cliente continua esperando.
+ */
+export function showsPromise(step: JourneyStep): boolean {
+  return (
+    !isBadEnding(step) &&
+    step !== "ENTREGUE" &&
+    step !== "PRONTO_PARA_RETIRAR"
+  );
+}
+
+/**
+ * A UNICA acao em destaque da tela de acompanhamento.
+ *
+ * O defeito que esta funcao existe para impedir: "Copiar", "Compartilhar" e
+ * "Fazer outro pedido" tinham o mesmo peso visual em TODOS os degraus. Numa tela
+ * com tres botoes iguais nao existe acao principal — existe um menu, e o cliente
+ * que precisa de alguma coisa (a comida atrasou, o pedido foi recusado, a
+ * retirada esta pronta e ele nao sabe onde e o balcao) tem de decidir sozinho
+ * qual dos tres serve. Nenhum dos tres servia.
+ *
+ * A escolha e do ESTADO REAL, e nao da tela:
+ *
+ *   `directions` pronto no balcao com endereco publicado. O que falta e chegar
+ *                la; qualquer outro botao seria ruido em cima de uma comida
+ *                esfriando.
+ *   `again`      acabou e nao ha o que combinar — entregue, ou expirado sem
+ *                cobranca ("nada foi cobrado", `t.track.expiredBody`).
+ *   `contact`    o pedido esta andando (falar com a loja e a unica coisa que
+ *                muda alguma coisa), ou terminou mal com algo a resolver.
+ *   `refresh`    a filial nao publicou telefone e o pedido ainda anda. Perguntar
+ *                agora e honesto e util; oferecer "fazer outro pedido" no meio
+ *                de um pedido em preparo seria sugerir gastar duas vezes.
+ *
+ * `hasContact` chega de fora de proposito: quem decide se ha telefone e
+ * `components/StoreContact`, que se apaga sozinho quando a filial nao publicou
+ * numero. Adivinhar aqui produziria um destaque para um botao que nao existe —
+ * uma tela com ZERO acoes, que e pior que tres iguais.
+ */
+export type PrimaryAction = "contact" | "directions" | "again" | "refresh";
+
+export function primaryActionFor(
+  step: JourneyStep,
+  reach: { hasContact: boolean; hasPickupAddress: boolean },
+): PrimaryAction {
+  if (step === "PRONTO_PARA_RETIRAR" && reach.hasPickupAddress) {
+    return "directions";
+  }
+  if (step === "ENTREGUE" || step === "EXPIRADO") return "again";
+  if (isBadEnding(step)) return reach.hasContact ? "contact" : "again";
+  if (reach.hasContact) return "contact";
+  // Sem telefone. `refresh` so promete o que cumpre: em degrau TERMINAL o
+  // acompanhamento ja parou de perguntar (ver `isTerminal`), e um botao
+  // "Atualizar agora" que nao atualiza nada ensina o cliente a ignorar botoes.
+  return isTerminal(step) ? "again" : "refresh";
+}
+
+/**
  * O cliente ainda pode desistir POR AQUI?
  *
  * So enquanto a loja nao decidiu. Depois do aceite a comida ja esta sendo

@@ -115,16 +115,26 @@ export class PaymentChargesService {
     return this.pagseguro.enabled();
   }
 
-  async createPixCharge(
+  /**
+   * FASE 1 — A INTENCAO DURAVEL, SEM UMA UNICA CHAMADA DE REDE.
+   *
+   * Esta metade e o que pode viver dentro de uma transacao: trava a conta,
+   * valida o saldo devido e grava (ou reencontra) o `PaymentCharge` PENDING. O
+   * `tx` vem de fora porque o dono da unidade de trabalho e quem chama — o
+   * kernel de idempotencia quando a porta e a rota HTTP, e `createPixCharge`
+   * quando o chamador e interno.
+   *
+   * Devolve so o ID. O objeto completo nao serve como recibo: no momento do
+   * commit ele ainda nao tem QR nenhum, e um recibo que congelasse essa versao
+   * devolveria para sempre uma cobranca sem QR em todo replay.
+   */
+  async reservePixChargeWithin(
+    tx: Prisma.TransactionClient,
     user: JwtPayload,
     billId: string,
     input: { amountCents: number; billSplitId?: string },
-  ) {
-    if (!this.pagseguro.enabled()) {
-      throw new ServiceUnavailableException(
-        'Pix integrado desligado — configure PAGSEGURO_TOKEN.',
-      );
-    }
+  ): Promise<{ chargeId: string }> {
+    this.requirePixEnabled();
     const branchId = this.requireBranch(user);
     if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
       throw new BadRequestException('Valor da cobranca invalido.');
@@ -133,163 +143,212 @@ export class PaymentChargesService {
     // PaymentCharge is the durable provider intent. Creation and active-target
     // lookup happen under the bill lock; a retry reuses the same row and the
     // same provider idempotency key instead of minting a second QR.
-    const charge = await this.prisma.$transaction(async (tx) => {
-      const locked = await lockBillForUpdate(
-        tx,
-        user.tenantId,
-        branchId,
-        billId,
+    const locked = await lockBillForUpdate(tx, user.tenantId, branchId, billId);
+    if (!locked) throw new NotFoundException('Conta nao encontrada.');
+
+    const bill = await tx.bill.findFirst({
+      where: { id: billId, tenantId: user.tenantId, branchId },
+      select: { id: true, status: true, totalCents: true, paidCents: true },
+    });
+    if (!bill) throw new NotFoundException('Conta nao encontrada.');
+    if (
+      bill.status !== 'PAYMENT_REQUESTED' &&
+      bill.status !== 'PARTIALLY_PAID'
+    ) {
+      throw new BadRequestException(
+        'Solicite a conta antes de gerar cobranca Pix.',
       );
-      if (!locked) throw new NotFoundException('Conta nao encontrada.');
+    }
 
-      const bill = await tx.bill.findFirst({
-        where: { id: billId, tenantId: user.tenantId, branchId },
-        select: { id: true, status: true, totalCents: true, paidCents: true },
+    const billRemainingCents = Math.max(0, bill.totalCents - bill.paidCents);
+    let dueCents = billRemainingCents;
+    if (input.billSplitId) {
+      const split = await tx.billSplit.findFirst({
+        where: {
+          id: input.billSplitId,
+          billId,
+          tenantId: user.tenantId,
+          branchId,
+        },
+        include: { payments: { include: { reversals: true } } },
       });
-      if (!bill) throw new NotFoundException('Conta nao encontrada.');
-      if (
-        bill.status !== 'PAYMENT_REQUESTED' &&
-        bill.status !== 'PARTIALLY_PAID'
-      ) {
+      if (!split) {
         throw new BadRequestException(
-          'Solicite a conta antes de gerar cobranca Pix.',
+          'A parte selecionada nao pertence a esta conta.',
         );
       }
-
-      const billRemainingCents = Math.max(0, bill.totalCents - bill.paidCents);
-      let dueCents = billRemainingCents;
-      if (input.billSplitId) {
-        const split = await tx.billSplit.findFirst({
-          where: {
-            id: input.billSplitId,
-            billId,
-            tenantId: user.tenantId,
-            branchId,
-          },
-          include: { payments: { include: { reversals: true } } },
-        });
-        if (!split) {
-          throw new BadRequestException(
-            'A parte selecionada nao pertence a esta conta.',
-          );
-        }
-        const paidCents = split.payments.reduce(
-          (total, payment) =>
-            total +
-            payment.amountCents -
-            payment.reversals.reduce(
-              (reversed, reversal) => reversed + reversal.amountCents,
-              0,
-            ),
-          0,
-        );
-        dueCents = Math.max(0, split.totalCents - paidCents);
-      } else if (
-        (await tx.billSplit.count({
-          where: { tenantId: user.tenantId, branchId, billId },
-        })) > 0
-      ) {
-        // Mesma regra do bills.registerPayment: as partes cobrem o SNAPSHOT do
-        // total no momento da divisao. Consumo retomado depois disso vira saldo
-        // sem dono, que `split()` nao consegue mais rateiar (ele se tranca no
-        // primeiro pagamento). Exigir um quinhao para esse excedente deixava a
-        // conta impagavel tambem pelo Pix — a porta paralela tem de aceitar o
-        // mesmo que o registro manual aceita, senao o QR mente sobre a regra.
-        const allocated = await tx.billSplit.aggregate({
-          where: { tenantId: user.tenantId, branchId, billId },
-          _sum: { totalCents: true },
-        });
-        const unallocatedCents = Math.max(
-          0,
-          bill.totalCents - (allocated._sum.totalCents ?? 0),
-        );
-        // O saldo fora das partes desconta o que ja foi pago sem quinhao, senao
-        // ele seria um balde estatico e o mesmo excedente renderia um QR novo a
-        // cada clique.
-        const unallocatedPayments = await tx.externalPaymentRecord.findMany({
-          where: {
-            tenantId: user.tenantId,
-            branchId,
-            billId,
-            billSplitId: null,
-            // Mesma regra de `paidCents`: pendencia nao e dinheiro recebido.
-            method: { not: PaymentMethod.PENDING },
-          },
-          select: {
-            amountCents: true,
-            reversals: { select: { amountCents: true } },
-          },
-        });
-        const unallocatedPaidCents = unallocatedPayments.reduce(
-          (total, payment) =>
-            total +
-            Math.max(
-              0,
-              payment.amountCents -
-                payment.reversals.reduce(
-                  (reversed, reversal) => reversed + reversal.amountCents,
-                  0,
-                ),
-            ),
-          0,
-        );
-        dueCents = Math.max(0, unallocatedCents - unallocatedPaidCents);
-        if (dueCents <= 0) {
-          throw new BadRequestException(
-            'Selecione uma parte da divisao para gerar o Pix.',
-          );
-        }
-      }
-      // Nenhum alvo cobra mais do que a CONTA ainda deve. Na conta sadia
-      // soma(partes) == total e o teto nunca morde; com desconto aplicado
-      // depois da divisao o quinhao fica MAIOR que o saldo, e sem este Math.min
-      // o Pix emitiria um QR a maior — dinheiro que entra de verdade no
-      // provedor e que o dominio depois recusa em `registerPayment`.
-      dueCents = Math.min(dueCents, billRemainingCents);
-      if (input.amountCents > dueCents) {
-        throw new BadRequestException(
-          `Cobranca (${input.amountCents}) maior que o saldo devido (${dueCents}).`,
-        );
-      }
-
-      const active = await tx.paymentCharge.findFirst({
+      const paidCents = split.payments.reduce(
+        (total, payment) =>
+          total +
+          payment.amountCents -
+          payment.reversals.reduce(
+            (reversed, reversal) => reversed + reversal.amountCents,
+            0,
+          ),
+        0,
+      );
+      dueCents = Math.max(0, split.totalCents - paidCents);
+    } else if (
+      (await tx.billSplit.count({
+        where: { tenantId: user.tenantId, branchId, billId },
+      })) > 0
+    ) {
+      // Mesma regra do bills.registerPayment: as partes cobrem o SNAPSHOT do
+      // total no momento da divisao. Consumo retomado depois disso vira saldo
+      // sem dono, que `split()` nao consegue mais rateiar (ele se tranca no
+      // primeiro pagamento). Exigir um quinhao para esse excedente deixava a
+      // conta impagavel tambem pelo Pix — a porta paralela tem de aceitar o
+      // mesmo que o registro manual aceita, senao o QR mente sobre a regra.
+      const allocated = await tx.billSplit.aggregate({
+        where: { tenantId: user.tenantId, branchId, billId },
+        _sum: { totalCents: true },
+      });
+      const unallocatedCents = Math.max(
+        0,
+        bill.totalCents - (allocated._sum.totalCents ?? 0),
+      );
+      // O saldo fora das partes desconta o que ja foi pago sem quinhao, senao
+      // ele seria um balde estatico e o mesmo excedente renderia um QR novo a
+      // cada clique.
+      const unallocatedPayments = await tx.externalPaymentRecord.findMany({
         where: {
           tenantId: user.tenantId,
           branchId,
           billId,
-          billSplitId: input.billSplitId ?? null,
-          provider: 'pagseguro',
-          status: { in: ['PENDING', 'PAID'] },
+          billSplitId: null,
+          // Mesma regra de `paidCents`: pendencia nao e dinheiro recebido.
+          method: { not: PaymentMethod.PENDING },
         },
-        orderBy: { createdAt: 'desc' },
+        select: {
+          amountCents: true,
+          reversals: { select: { amountCents: true } },
+        },
       });
-      if (active) {
-        if (active.amountCents !== input.amountCents) {
-          throw new ConflictException(
-            'Ja existe uma cobranca Pix ativa para este saldo. Use-a ou concilie-a antes de gerar outro valor.',
-          );
-        }
-        return active;
+      const unallocatedPaidCents = unallocatedPayments.reduce(
+        (total, payment) =>
+          total +
+          Math.max(
+            0,
+            payment.amountCents -
+              payment.reversals.reduce(
+                (reversed, reversal) => reversed + reversal.amountCents,
+                0,
+              ),
+          ),
+        0,
+      );
+      dueCents = Math.max(0, unallocatedCents - unallocatedPaidCents);
+      if (dueCents <= 0) {
+        throw new BadRequestException(
+          'Selecione uma parte da divisao para gerar o Pix.',
+        );
       }
+    }
+    // Nenhum alvo cobra mais do que a CONTA ainda deve. Na conta sadia
+    // soma(partes) == total e o teto nunca morde; com desconto aplicado
+    // depois da divisao o quinhao fica MAIOR que o saldo, e sem este Math.min
+    // o Pix emitiria um QR a maior — dinheiro que entra de verdade no
+    // provedor e que o dominio depois recusa em `registerPayment`.
+    dueCents = Math.min(dueCents, billRemainingCents);
+    if (input.amountCents > dueCents) {
+      throw new BadRequestException(
+        `Cobranca (${input.amountCents}) maior que o saldo devido (${dueCents}).`,
+      );
+    }
 
-      const expiresAt = new Date(Date.now() + CHARGE_EXPIRES_MIN * 60_000);
-      return tx.paymentCharge.create({
-        data: {
+    const active = await tx.paymentCharge.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        billId,
+        billSplitId: input.billSplitId ?? null,
+        provider: 'pagseguro',
+        status: { in: ['PENDING', 'PAID'] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (active) {
+      if (active.amountCents !== input.amountCents) {
+        throw new ConflictException(
+          'Ja existe uma cobranca Pix ativa para este saldo. Use-a ou concilie-a antes de gerar outro valor.',
+        );
+      }
+      return { chargeId: active.id };
+    }
+
+    const expiresAt = new Date(Date.now() + CHARGE_EXPIRES_MIN * 60_000);
+    const created = await tx.paymentCharge.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        billId,
+        billSplitId: input.billSplitId ?? null,
+        provider: 'pagseguro',
+        environment: this.pagseguro.environment(),
+        amountCents: input.amountCents,
+        status: 'PENDING',
+        createdBy: user.sub,
+        expiresAt,
+      },
+      select: { id: true },
+    });
+    return { chargeId: created.id };
+  }
+
+  /**
+   * FASE 2 — A EMISSAO EXTERNA, SEMPRE FORA DE TRANSACAO.
+   *
+   * Chame DEPOIS do commit da fase 1, nunca dentro dele: segurar uma conexao
+   * de banco (e a trava da conta) esperando o PagBank responder e o
+   * anti-padrao que o contrato de idempotencia existe para impedir.
+   *
+   * A releitura da linha nao e desperdicio, e o que torna a repeticao gratuita:
+   * quando a intencao ja saiu com QR — replay do recibo, duplo clique, segunda
+   * aba — a cobranca volta do banco ja emitida e `emitirQrNoProvedor`
+   * curto-circuita sem tocar na rede.
+   */
+  async issuePixChargeQr(
+    user: JwtPayload,
+    chargeId: string,
+  ): Promise<PaymentCharge> {
+    const branchId = this.requireBranch(user);
+    const charge = await this.prisma.paymentCharge.findUnique({
+      where: {
+        tenantId_branchId_id: {
           tenantId: user.tenantId,
           branchId,
-          billId,
-          billSplitId: input.billSplitId ?? null,
-          provider: 'pagseguro',
-          environment: this.pagseguro.environment(),
-          amountCents: input.amountCents,
-          status: 'PENDING',
-          createdBy: user.sub,
-          expiresAt,
+          id: chargeId,
         },
-      });
+      },
     });
-
+    if (!charge) throw new NotFoundException('Cobranca nao encontrada.');
     return this.emitirQrNoProvedor(charge);
+  }
+
+  /**
+   * Porta interna das duas fases em sequencia, para quem NAO passa pela rota
+   * HTTP (specs de ciclo de vida, chamadas internas). A rota autenticada usa as
+   * duas metades separadas porque o recibo do kernel tem de fechar entre elas.
+   */
+  async createPixCharge(
+    user: JwtPayload,
+    billId: string,
+    input: { amountCents: number; billSplitId?: string },
+  ): Promise<PaymentCharge> {
+    this.requirePixEnabled();
+    this.requireBranch(user);
+    const { chargeId } = await this.prisma.$transaction((tx) =>
+      this.reservePixChargeWithin(tx, user, billId, input),
+    );
+    return this.issuePixChargeQr(user, chargeId);
+  }
+
+  private requirePixEnabled(): void {
+    if (!this.pagseguro.enabled()) {
+      throw new ServiceUnavailableException(
+        'Pix integrado desligado — configure PAGSEGURO_TOKEN.',
+      );
+    }
   }
 
   /**
@@ -696,7 +755,36 @@ export class PaymentChargesService {
           id: charge.id,
         },
       },
-      data: { status: 'PAID', paidAt: charge.paidAt ?? new Date() },
+      data: {
+        status: 'PAID',
+        paidAt: charge.paidAt ?? new Date(),
+        /*
+         * O QUE O PROVEDOR AFIRMOU — e so isso.
+         *
+         * `netCents` sai de `amountCents - feeCents` unicamente quando a taxa
+         * VEIO na resposta. Sem ela o liquido tambem fica nulo: derivar do
+         * bruto gravaria "nada foi retido", que e o que `PIX_EXTERNAL`
+         * significa e o que esta cobranca justamente nao e — e o numero so
+         * seria contestado no extrato, um mes depois.
+         *
+         * Os `?? undefined` preservam o que ja estava gravado: uma reconsulta
+         * cujo corpo veio sem a taxa nao pode APAGAR a taxa que uma resposta
+         * anterior trouxe.
+         */
+        feeCents: consulted.feeCents ?? undefined,
+        // `== null` cobre nulo E ausente. Com `=== null`, uma resposta sem a
+        // chave (`undefined`) escapava para a subtracao e gravava `NaN`, que o
+        // Prisma recusa numa coluna `Int` — a liquidacao inteira morreria por
+        // causa de um campo opcional. O tipo diz `number | null`, mas quem
+        // constroi o objeto nem sempre e o client tipado.
+        netCents:
+          consulted.feeCents == null
+            ? undefined
+            : charge.amountCents - consulted.feeCents,
+        settlementDate: consulted.settlementDateIso
+          ? new Date(consulted.settlementDateIso)
+          : undefined,
+      },
     });
 
     /*
@@ -719,7 +807,16 @@ export class PaymentChargesService {
         settlementActor(charge.tenantId, charge.branchId),
         paid.billId,
         {
-          method: 'PIX_EXTERNAL',
+          /*
+           * `PIX_ONLINE`, NAO `PIX_EXTERNAL`. Os dois sao Pix; o dinheiro esta
+           * em lugares diferentes. `PIX_EXTERNAL` afirma que o cliente
+           * transferiu para a chave da casa — cai na conta do dono, no dia,
+           * sem taxa, e por isso entra na conferencia do fechamento. Este aqui
+           * caiu no gateway, chega liquido de MDR e so bate contra o extrato do
+           * PagSeguro. Enquanto compartilhavam o mesmo valor, o turno fechava
+           * conferindo dinheiro ausente do extrato do operador.
+           */
+          method: 'PIX_ONLINE',
           amountCents: charge.amountCents,
           billSplitId: charge.billSplitId ?? undefined,
           note: `Pix integrado PagSeguro (${charge.providerChargeId})`,

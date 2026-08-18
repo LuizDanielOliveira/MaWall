@@ -117,12 +117,16 @@ describe('intenção de pagamento do link público', () => {
     for (const intent of [
       PublicOrderPaymentIntent.CARD_ON_DELIVERY,
       PublicOrderPaymentIntent.PIX_ON_DELIVERY,
+      PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
     ]) {
       expect(
         resolvePaymentIntent(
           { paymentIntent: intent, cashTenderedCents: 50_000 },
           3_250,
-          LIMITS,
+          // O vale precisa estar LIGADO para chegar até a regra do troco: com a
+          // loja desligada este caso viraria a recusa do teste seguinte, e a
+          // asserção sobre o troco nunca rodaria.
+          { ...LIMITS, voucherEnabled: true },
         ),
       ).toEqual({
         paymentIntent: intent,
@@ -130,6 +134,51 @@ describe('intenção de pagamento do link público', () => {
         cashChangeCents: null,
       });
     }
+  });
+
+  /**
+   * VALE-REFEIÇÃO: a loja precisa ter se credenciado.
+   *
+   * Estes dois testes existem porque a falha é do tipo que só aparece NA PORTA.
+   * A tela esconde a opção quando a filial não a ligou, mas a tela não é a
+   * autoridade: ela pode estar velha, e não é ela quem grava. Sem a recusa
+   * aqui, um corpo montado à mão faz a loja aceitar um pedido que a maquininha
+   * dela vai negar com a comida já na mão do cliente.
+   */
+  it('recusa vale-refeição na loja que não se credenciou', () => {
+    expect(() =>
+      resolvePaymentIntent(
+        { paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY },
+        3_250,
+        LIMITS,
+      ),
+    ).toThrow('nao recebe vale-refeicao');
+
+    // Ausente é DESLIGADO, e não o contrário: um chamador que não conhece o
+    // campo tem de continuar recusando, nunca passar a aceitar em silêncio.
+    expect(() =>
+      resolvePaymentIntent(
+        { paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY },
+        3_250,
+        { ...LIMITS, voucherEnabled: undefined },
+      ),
+    ).toThrow('nao recebe vale-refeicao');
+  });
+
+  it('aceita vale-refeição na loja que ligou a política', () => {
+    // Contraprova do teste acima: o bloqueio é de CONFIGURAÇÃO, não de enum
+    // ausente. Sem isto, aquele teste passaria mesmo com o valor removido.
+    expect(
+      resolvePaymentIntent(
+        { paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY },
+        3_250,
+        { ...LIMITS, voucherEnabled: true },
+      ),
+    ).toEqual({
+      paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
+      cashTenderedCents: null,
+      cashChangeCents: null,
+    });
   });
 
   it('recusa Pix online enquanto o estorno não existir', () => {

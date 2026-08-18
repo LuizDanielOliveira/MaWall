@@ -116,6 +116,19 @@ const paymentMethodSearchTerms: Record<PaymentMethod, string[]> = {
     'marketplace',
     'ifood',
   ],
+  // 'pix' esta aqui DE PROPOSITO, repetido de `PIX_EXTERNAL`: quem procura um
+  // pagamento nao sabe por qual trilho ele entrou — sabe que foi Pix. Buscar
+  // "pix" tem de achar os dois; quem quiser separar digita "pix online" ou
+  // "gateway".
+  PIX_ONLINE: [
+    'pix_online',
+    'pix',
+    'pix online',
+    'pix do link',
+    'gateway',
+    'pagseguro',
+    'pagbank',
+  ],
 };
 
 @Injectable()
@@ -1912,6 +1925,11 @@ export class BillsService {
           PaymentMethod.DEBIT_MACHINE,
           PaymentMethod.PIX_EXTERNAL,
           PaymentMethod.VOUCHER,
+          // O dinheiro esta no gateway: estornar no razao sem comprovante do
+          // provedor devolveria o valor so nos livros. O caminho automatico ja
+          // satisfaz isto — `RefundIntent` passa o id da charge cancelada como
+          // `providerReference`; a exigencia morde no estorno manual.
+          PaymentMethod.PIX_ONLINE,
         ]);
         if (externallyCaptured.has(payment.method) && !providerReference) {
           throw new BadRequestException(

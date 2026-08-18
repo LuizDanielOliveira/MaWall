@@ -104,6 +104,19 @@ const KERNEL_OWNED_MONEY_ROUTES: Record<string, HttpCommandProof> = {
     service: 'CashRegistersService',
     proof: 'cash-registers/cash-register-command.integration.spec.ts',
   },
+  /**
+   * A cobranca Pix entrega o comando ao kernel A MAO porque a rota tem duas
+   * metades com donos diferentes: a intencao duravel fecha com o recibo, e a
+   * emissao do QR no PagBank acontece DEPOIS do commit. E exatamente por ser
+   * `domain` que ela cai neste tier e paga a prova pela rota.
+   */
+  'POST /payments/bills/:billId/pix-charges': {
+    scope: 'payment.pix-charge.create',
+    controller: 'PaymentsController',
+    handler: 'create',
+    service: 'PaymentChargesService',
+    proof: 'payments/pix-charge-lifecycle.integration.spec.ts',
+  },
 };
 
 /**
@@ -132,6 +145,10 @@ const INTERCEPTOR_OWNED_MONEY_ROUTES: Record<string, string> = {
   'POST /cash-registers/wallet/hold': 'cash-register.hold-in-wallet',
   'POST /cash-registers/wallet/settle': 'cash-register.settle-wallet',
   'POST /cash-registers/wallet/withdraw': 'cash-register.withdraw-wallet',
+  // O estorno integrado pode ficar aqui porque o request nao fala com o PSP:
+  // ele grava RefundIntent + outbox e termina. Quem cancela no PagBank e o
+  // worker do PX-02, fora da transacao e depois do commit.
+  'POST /payments/charges/:id/refund': 'payment.charge.refund',
 };
 
 /**
@@ -141,10 +158,12 @@ const INTERCEPTOR_OWNED_MONEY_ROUTES: Record<string, string> = {
  * skip e entrar no kernel, cai no tier certo e cobra a prova de la.
  */
 const KERNEL_SKIPPED_MONEY_ROUTES: Record<string, string> = {
-  'POST /payments/bills/:billId/pix-charges': 'CANONICAL_DEFAULT_OFF',
-  'POST /payments/charges/:id/refresh': 'CANONICAL_DEFAULT_OFF',
-  'POST /payments/charges/:id/refund': 'CANONICAL_DEFAULT_OFF',
-  'POST /payments/charges/reconcile': 'CANONICAL_DEFAULT_OFF',
+  // Reconsulta e varredura: o recibo HTTP guardaria a PRIMEIRA resposta e a
+  // devolveria em todo replay, o que inverte o proposito das duas rotas. A
+  // exatidao vem da chave DERIVADA `payment-charge:{id}` que o registerPayment
+  // usa la dentro — a mesma para poll, webhook e reconciliador.
+  'POST /payments/charges/:id/refresh': 'PROVIDER_CONVERGENCE',
+  'POST /payments/charges/reconcile': 'PROVIDER_CONVERGENCE',
   'POST /payments/webhooks/pagseguro': 'SIGNED_CALLBACK',
 };
 

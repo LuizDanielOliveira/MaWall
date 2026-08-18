@@ -20,7 +20,6 @@ export const t = {
     statusStale: "Status temporariamente indisponível",
     // Faixa, não promessa: cozinha não é determinística e prometer "30 min"
     // cria uma dívida que a operação paga no telefone.
-    prepRange: (min: number, max: number) => `${min} a ${max} min de preparo`,
     // Fala do RESULTADO, não do processo: o cliente quer saber quando come.
     prepReady: (min: number, max: number) => `Pronto em ${min}–${max} min`,
     pickupOnly: "Retirada no balcão",
@@ -31,6 +30,14 @@ export const t = {
     noShift: "Atendimento ainda não iniciado",
     aboutTitle: "Sobre o restaurante",
     platformCredit: "Pedidos online por MaWall",
+    // A porta para o que saiu do topo. "Informações" e não "Sobre": o que a
+    // pessoa procura aqui é endereço e telefone, e a história do restaurante
+    // vem junto — o contrário quase nunca é verdade.
+    infoAction: "Informações",
+    infoTitle: "Informações da loja",
+    addressTitle: "Onde retirar",
+    directions: "Como chegar",
+    phoneTitle: "Telefone",
   },
 
   menu: {
@@ -42,6 +49,9 @@ export const t = {
       n === 1 ? "1 item encontrado" : `${n} itens encontrados`,
     searchNone: (term: string) => `Nenhum item encontrado para “${term}”.`,
     soldOut: "Esgotado",
+    // Prefixo do preco quando o item tem grupo obrigatorio PAGO. Minusculo e
+    // curto: ele acompanha o numero, nao compete com ele.
+    priceFrom: "a partir de",
     soldOutLong: "Este item acabou por hoje e não pode ser adicionado.",
     empty: "O cardápio ainda não foi publicado.",
     emptyHint: "Fale com o restaurante para saber o que tem hoje.",
@@ -114,6 +124,11 @@ export const t = {
     missing: (falta: string) => `Faltam ${falta}`,
     minMissing: (falta: string) => `Faltam ${falta} para o pedido mínimo`,
     minReached: "Pedido mínimo atingido.",
+    // O COMO, e nao so o quanto. "Faltam R$ 12,00" e diagnostico; sem uma saida
+    // o cliente volta ao cardapio e caca sozinho um item que caiba.
+    completeWith: "Complete com:",
+    completeWithNamed: (nome: string, valor: string) =>
+      `Adicionar ${nome} por ${valor} e atingir o pedido mínimo`,
     // Teto do link. O botão É a frase, como no pedido mínimo, e diz QUANTO
     // passou — "tire R$ 42,00" é acionável; "pedido muito grande" não é.
     overTotal: (excesso: string) => `Tire ${excesso} para enviar`,
@@ -149,8 +164,6 @@ export const t = {
     checkout: "Continuar",
     // O botão É a frase quando falta valor. Botão cinza sem explicação faz o
     // cliente achar que o site quebrou.
-    minOrderGap: (falta: string, minimo: string) =>
-      `Pedido mínimo ${minimo}. Faltam ${falta} para enviar.`,
   },
 
   checkout: {
@@ -163,14 +176,28 @@ export const t = {
     // cebola do segundo lanche" aqui e a cozinha não tem como saber qual é.
     noteHint: "Recado para a loja. Trocas de item são feitas em cada produto.",
     slow: "Estamos confirmando seu pedido. Não feche esta página.",
-    title: "Só falta você se identificar",
     phoneLabel: "Telefone com DDD",
     phoneHint: "É por ele que a loja fala com você se precisar.",
     nameLabel: "Nome",
     namePlaceholder: "Como te chamar",
     noteLabel: "Observação do pedido",
     notePlaceholder: "Ex.: chego às 20h",
-    submit: "Enviar pedido",
+    /*
+     * A CTA DIZ O QUE VAI ACONTECER — e só o que a tela consegue provar.
+     *
+     * "Enviar pedido" não informava nada: haverá cobrança agora? A loja aceita
+     * na hora? O cliente tocava sem saber se estava pagando.
+     *
+     * São DUAS e não três, de propósito. O payload público não traz
+     * `autoAccept`, então a tela NÃO sabe se um humano vai revisar. "Confirmar
+     * pedido" prometeria aceite imediato que a loja pode não dar — e a tela
+     * seguinte diz "Aguardando a confirmação da loja". Prometer menos e entregar
+     * mais é a única direção segura deste erro: com aceite automático ligado, a
+     * confirmação chega em segundos e ninguém se sente enganado.
+     */
+    submit: "Enviar para confirmação",
+    /** Paga agora, dentro do site: aqui a palavra tem de ser "pagar". */
+    submitPay: "Pagar",
     submitting: "Enviando…",
     payAtPickup: "Você paga na retirada.",
     payAtDelivery: "Você paga na entrega.",
@@ -225,11 +252,14 @@ export const t = {
     // "Pedir de novo" sem conta: a lista mora NESTE aparelho. Não há busca por
     // telefone e não vai haver — telefone é enumerável, e um formulário
     // "digite seu telefone" é um dump da agenda de clientes da loja.
-    title: "Seus últimos pedidos aqui",
     hint: "Ficam guardados só neste aparelho.",
     again: "Pedir de novo",
     track: "Acompanhar",
-    when: (data: string) => `Pedido em ${data}`,
+    // A FAIXA do cardápio, que substituiu o bloco de 492px. Ela fala de UM
+    // pedido — o último — porque é o único que a pessoa costuma querer de volta
+    // ao reabrir o link. Os outros continuam existindo, atrás de "Informações".
+    lastOrder: "Seu último pedido",
+    allOrders: "Meus pedidos neste aparelho",
     items: (n: number) => `${n} ${n === 1 ? "item" : "itens"}`,
     // O que NÃO voltou precisa ser dito com nome. Uma sacola que reaparece
     // menor sem explicação é o cliente conferindo o total e não achando o erro.
@@ -242,7 +272,6 @@ export const t = {
     review: (nomes: string) =>
       `As opções mudaram e precisam ser confirmadas: ${nomes}.`,
     forget: "Apagar meus pedidos deste aparelho",
-    forgotten: "Pronto. Este aparelho não guarda mais seus pedidos.",
   },
 
   fulfillment: {
@@ -367,19 +396,19 @@ export const t = {
     // esperar em casa por um entregador que não vai sair.
     cardPickup: "Cartão na retirada",
     pixPickup: "Pix na retirada",
+    // AS BANDEIRAS NO RÓTULO. Ninguém diz "vou pagar com vale-refeição": diz
+    // "vocês têm Sodexo?". O cliente procura o nome que está no cartão da
+    // carteira dele, e "Vale-refeição" sozinho faz metade não reconhecer o
+    // próprio benefício. Só aparece onde a filial se credenciou.
+    voucher: "Vale-refeição (Sodexo, Alelo, VR, Ticket)",
+    voucherHint: "A maquininha aceita vale e vai junto com o pedido.",
+    // Na CONFIRMAÇÃO a escolha já foi feita: repetir as quatro bandeiras ali
+    // seria uma linha longa para reconhecer um cartão que o cliente já pegou.
+    voucherPlaced: "Vale-refeição",
     // Pergunta pelo VALOR, não pelo troco: o cliente sabe com quanto vai pagar,
     // a conta é nossa.
-    changeTitle: "Precisa de troco?",
-    changeNo: "Levo o valor certo",
-    changeYes: "Vou pagar com",
     changeFor: "Troco para quanto?",
-    changePlaceholder: "Ex.: 50,00",
     // Mostrar o troco calculado tira a dúvida antes de o entregador sair.
-    changeResult: (troco: string) => `Troco de ${troco}`,
-    changeBelow: "Esse valor é menor que o total do pedido.",
-    changeOverLimit: (teto: string) => `Esta loja leva troco de até ${teto}.`,
-    noteLabel: "Observação do pagamento",
-    notePlaceholder: "Ex.: vou pagar com nota de 100",
 
     // Cada forma diz ONDE e QUANDO se paga. Sem isso, "Pix na entrega" parece
     // um checkout online que a loja não tem.
@@ -411,7 +440,6 @@ export const t = {
   },
 
   track: {
-    title: "Pedido enviado",
     // A verdade operacional: o restaurante ainda vai confirmar. Dizer
     // "confirmado" aqui seria mentir sobre o estado.
     pendingTitle: "Aguardando a confirmação da loja",
@@ -572,8 +600,6 @@ export const t = {
     storeClosedHint: "Seu pedido não foi enviado. Volte no próximo horário.",
     itemGone: "Um item da sacola acabou.",
     itemGoneHint: "Revise a sacola para continuar.",
-    tooLarge: "O pedido passou do limite aceito pelo link.",
-    tooLargeHint: "Para pedidos grandes, ligue para a loja.",
     // A cotação envelhece: taxa e distância congeladas há muito tempo não valem
     // mais. Recalcular é um toque, e o cliente precisa saber ONDE tocar.
     quoteStale: "A taxa desta entrega precisa ser calculada de novo.",
@@ -620,6 +646,5 @@ export const t = {
 
   a11y: {
     loading: "Carregando",
-    cartCount: (n: number) => `${n} ${n === 1 ? "item" : "itens"} na sacola`,
   },
 } as const;

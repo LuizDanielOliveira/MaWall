@@ -1,12 +1,51 @@
 import assert from "node:assert/strict";
 import { brotliCompressSync, constants } from "node:zlib";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
-const LIMITS = { js: 90 * 1024, css: 40 * 1024, fonts: 120 * 1024 };
+
+/**
+ * DOIS ORÇAMENTOS DE JS, E NÃO UM.
+ *
+ * Até 17/08/2026 havia um só, `js: 90 KiB`, somando TODOS os `.js` do `dist`.
+ * Isso estava certo enquanto a loja era um pacote único: total e entrada eram o
+ * mesmo número. Deixou de estar no dia em que as três telas de depois da escolha
+ * (`CheckoutScreen` 970 linhas, `AddressStep` 982, `DoneScreen` 822 — 2.774 no
+ * total) passaram a ser carregadas sob demanda.
+ *
+ * A partir daí, somar tudo mede a coisa errada. Medido na divisão:
+ *
+ *   antes (pacote único) ..... entrada 91.907 B  ·  total 91.907 B
+ *   depois (dividido) ........ entrada 84.647 B  ·  total 96.207 B
+ *
+ * A ENTRADA — o que alguém que abriu o link no Instagram espera para ver o
+ * primeiro produto — caiu 7.260 B (7,9%). O TOTAL subiu 4.300 B, que é o custo
+ * de ter três pedaços em vez de um. Com um orçamento só de soma, essa troca
+ * REPROVA: o gate puniria exatamente a mudança que deixou a loja mais rápida
+ * para a maioria, que abre, olha o preço e fecha a aba sem nunca pedir.
+ *
+ * Por isso agora são dois números com propósitos diferentes:
+ *
+ *   `entry`  o que decide o LCP. É o número que importa, e o teto dele é MAIS
+ *            APERTADO que os 90 KiB de antes — 88 KiB. O gate ficou mais rígido
+ *            onde dói, não mais frouxo.
+ *   `total`  a proteção antiga contra crescimento sem freio, agora aplicada à
+ *            soma dos pedaços. Sem ele, dividir viraria uma desculpa para
+ *            empurrar peso para fora da entrada sem ninguém contar.
+ *
+ * A entrada é identificada pelo prefixo `index-`, que é como o Vite nomeia o
+ * chunk do `entryFileNames` padrão. Se esse nome mudar, o teste falha em vez de
+ * medir zero — ver a asserção logo abaixo.
+ */
+const LIMITS = {
+  entryJs: 88 * 1024,
+  totalJs: 104 * 1024,
+  css: 40 * 1024,
+  fonts: 120 * 1024,
+};
 
 function filesUnder(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
@@ -14,6 +53,11 @@ function filesUnder(path) {
     return entry.isDirectory() ? filesUnder(child) : [child];
   });
 }
+
+const brotli = (file) =>
+  brotliCompressSync(readFileSync(file), {
+    params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
+  }).byteLength;
 
 test("bundle publico respeita budgets de JS, CSS e fontes", (context) => {
   if (!existsSync(DIST)) {
@@ -24,23 +68,61 @@ test("bundle publico respeita budgets de JS, CSS e fontes", (context) => {
     return;
   }
   const files = filesUnder(DIST);
-  const compressed = (extension) =>
-    files
-      .filter((file) => extname(file) === extension)
-      .reduce(
-        (sum, file) =>
-          sum +
-          brotliCompressSync(readFileSync(file), {
-            params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
-          }).byteLength,
-        0,
-      );
+  const scripts = files.filter((file) => extname(file) === ".js");
+
+  const entryFiles = scripts.filter((file) =>
+    basename(file).startsWith("index-"),
+  );
+  // Sem esta guarda, uma troca de `entryFileNames` faria a entrada medir 0 e o
+  // orcamento mais importante passaria a aprovar qualquer coisa em silencio.
+  assert.equal(
+    entryFiles.length,
+    1,
+    `esperava exatamente um chunk de entrada "index-*.js", achei ${entryFiles.length}`,
+  );
+
+  const entryJs = brotli(entryFiles[0]);
+  const totalJs = scripts.reduce((sum, file) => sum + brotli(file), 0);
+  const css = files
+    .filter((file) => extname(file) === ".css")
+    .reduce((sum, file) => sum + brotli(file), 0);
   const fontBytes = files
     .filter((file) => /\.(?:woff2?|ttf|otf)$/i.test(file))
     .reduce((sum, file) => sum + readFileSync(file).byteLength, 0);
-  const js = compressed(".js");
-  const css = compressed(".css");
-  assert.ok(js <= LIMITS.js, `JS Brotli ${js} > ${LIMITS.js}`);
+
+  assert.ok(
+    entryJs <= LIMITS.entryJs,
+    `JS de ENTRADA Brotli ${entryJs} > ${LIMITS.entryJs} — e o que o cliente espera para ver o cardapio`,
+  );
+  assert.ok(
+    totalJs <= LIMITS.totalJs,
+    `JS TOTAL Brotli ${totalJs} > ${LIMITS.totalJs}`,
+  );
   assert.ok(css <= LIMITS.css, `CSS Brotli ${css} > ${LIMITS.css}`);
   assert.ok(fontBytes <= LIMITS.fonts, `fontes ${fontBytes} > ${LIMITS.fonts}`);
+});
+
+test("as telas de depois da escolha nao viajam no chunk de entrada", () => {
+  /*
+   * A DIVISAO PRECISA CONTINUAR EXISTINDO.
+   *
+   * Um `import` estatico acidental em qualquer lugar da arvore do cardapio
+   * desfaz tudo: o Rollup funde o modulo de volta na entrada, os pedidos
+   * continuam funcionando, nenhum teste reclama, e a loja volta a pesar 92 KB
+   * sem que ninguem perceba. Ja aconteceu uma vez com `EMPTY_ADDRESS_FORM`, que
+   * e um VALOR e por isso arrastava as 982 linhas do `AddressStep` junto.
+   *
+   * Contar os pedacos e o jeito barato de garantir que a divisao sobreviveu.
+   */
+  if (!existsSync(DIST)) return;
+  const names = filesUnder(DIST)
+    .filter((file) => extname(file) === ".js")
+    .map((file) => basename(file));
+
+  for (const screen of ["CheckoutScreen", "AddressStep", "DoneScreen"]) {
+    assert.ok(
+      names.some((name) => name.startsWith(`${screen}-`)),
+      `${screen} deixou de ter chunk proprio — algum import estatico o puxou de volta para a entrada`,
+    );
+  }
 });

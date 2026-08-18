@@ -59,6 +59,30 @@ const optionalCommitSha = z.preprocess(
     .optional(),
 );
 
+/** Texto opcional cru. String vazia no `.env` significa AUSENTE, nao "". */
+const optionalText = z.preprocess(
+  (value) =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value,
+  z.string().trim().min(1).max(512).optional(),
+);
+
+/**
+ * URL publica opcional, https OBRIGATORIO. http aqui nao e uma configuracao
+ * mais fraca — e uma imagem que o navegador BLOQUEIA como mixed content numa
+ * pagina https, entao a foto some sem erro visivel no servidor.
+ */
+const optionalHttpsUrl = z.preprocess(
+  (value) =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value,
+  z
+    .string()
+    .trim()
+    .url()
+    .startsWith('https://', 'a URL publica precisa ser https')
+    .max(512)
+    .optional(),
+);
+
 const kafkaTopicPattern = /^[A-Za-z0-9._-]{1,249}$/;
 
 function isValidKafkaBroker(value: string) {
@@ -811,6 +835,36 @@ export const envSchema = z
       .min(10)
       .max(600)
       .default(120),
+    // ── Armazenamento de MIDIA (logo, capa, foto de produto) ───────────────
+    /**
+     * Hoje o dono COLA um endereco de imagem; com `r2` ele passa a enviar o
+     * arquivo. Nasce `disabled` porque a credencial e do dono e ainda nao
+     * existe — e desligado aqui e um estado NOMEADO: a rota responde 503 com
+     * `MEDIA_STORAGE_NOT_CONFIGURED`, nunca 500, nunca sucesso silencioso.
+     *
+     * Com `r2`, as cinco variaveis abaixo viram OBRIGATORIAS no boot (ver o
+     * superRefine). O motivo e o mesmo de `PUBLIC_STORE_ENABLED` exigir
+     * `TRUST_PROXY`: uma capacidade meio configurada falha longe da causa —
+     * aqui, num `S3Client` sem credencial que so erra quando o dono clica em
+     * "enviar", com uma mensagem da AWS que nao aponta para variavel nenhuma.
+     */
+    MEDIA_STORAGE_DRIVER: z.enum(['r2', 'disabled']).default('disabled'),
+    /** Conta Cloudflare: define o endpoint `<id>.r2.cloudflarestorage.com`. */
+    MEDIA_R2_ACCOUNT_ID: optionalText,
+    MEDIA_R2_BUCKET: optionalText,
+    /**
+     * Credencial de ESCRITA no bucket. Nunca chega ao navegador: o frontend
+     * recebe apenas uma URL assinada, de validade curta, para uma unica chave.
+     */
+    MEDIA_R2_ACCESS_KEY_ID: optionalText,
+    MEDIA_R2_SECRET_ACCESS_KEY: optionalText,
+    /**
+     * Dominio publico de LEITURA do bucket (r2.dev ou dominio proprio). E o
+     * prefixo do que vai para o `<img src>`, por isso https e verificado aqui e
+     * de novo na hora de montar cada URL.
+     */
+    MEDIA_PUBLIC_BASE_URL: optionalHttpsUrl,
+
     HTTP_ACCESS_LOG_ENABLED: z.enum(['true', 'false']).default('true'),
     METRICS_ENABLED: z.enum(['true', 'false']).default('true'),
     METRICS_TOKEN: z
@@ -982,6 +1036,32 @@ export const envSchema = z
     // DESLIGADO com erro claro; sandbox é o default e produção exige opt-in.
     PAGSEGURO_TOKEN: z.string().optional(),
     PAGSEGURO_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
+    /*
+     * PARA ONDE O PAGSEGURO AVISA — declarado NO PEDIDO, nao no painel.
+     *
+     * O painel de sandbox do PagBank nao tem cadastro de webhook (o menu tem
+     * Tokens, Transacoes, Logs e cartoes de teste, e mais nada), entao um
+     * `notification_urls` ausente no corpo do pedido significa que o callback
+     * nunca sai — e o unico caminho de descoberta vira a varredura do
+     * reconciliador. Funciona, mas troca segundos por um ciclo inteiro, e
+     * deixa o caminho do webhook sem exercicio nenhum ate producao.
+     *
+     * OPCIONAL DE PROPOSITO: ausente, o corpo sai como antes e a rede de
+     * seguranca assume. O que nao pode existir e uma URL adivinhada a partir
+     * de CORS_ORIGIN ou FRONTEND_URL — apontariam o provedor para o app web,
+     * nao para a API, e o erro so apareceria como "webhook nunca chega".
+     *
+     * `https` obrigatorio: o provedor recusa callback em texto claro, e falhar
+     * aqui no boot e melhor do que descobrir no primeiro pagamento real.
+     */
+    PAGSEGURO_WEBHOOK_URL: z
+      .string()
+      .url()
+      .refine((value) => value.startsWith('https://'), {
+        message:
+          'PAGSEGURO_WEBHOOK_URL precisa ser https: o provedor recusa callback em texto claro',
+      })
+      .optional(),
     PIX_CHARGE_RECONCILER_ENABLED: z
       .enum(['auto', 'true', 'false'])
       .default('false'),
@@ -1220,6 +1300,42 @@ export const envSchema = z
           code: z.ZodIssueCode.custom,
           path: ['PUBLIC_STORE_HMAC_PREVIOUS_VERSION'],
           message: 'PUBLIC_STORE_HMAC_PREVIOUS_VERSION exige a chave previous',
+        });
+      }
+    }
+
+    if (env.MEDIA_STORAGE_DRIVER === 'r2') {
+      // Mesma disciplina do bloco acima: escolher o driver e afirmar que a
+      // credencial existe. Sem qualquer uma das cinco, o adapter seria
+      // construido com valor vazio e o erro apareceria no CLIQUE do dono, com
+      // uma mensagem da AWS que nao nomeia variavel nenhuma. Falha de boot,
+      // nao aviso — e a mensagem diz exatamente qual nome falta.
+      for (const key of [
+        'MEDIA_R2_ACCOUNT_ID',
+        'MEDIA_R2_BUCKET',
+        'MEDIA_R2_ACCESS_KEY_ID',
+        'MEDIA_R2_SECRET_ACCESS_KEY',
+        'MEDIA_PUBLIC_BASE_URL',
+      ] as const) {
+        if (!env[key]) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [key],
+            message: `${key} e obrigatoria quando MEDIA_STORAGE_DRIVER=r2`,
+          });
+        }
+      }
+      if (
+        env.MEDIA_R2_SECRET_ACCESS_KEY &&
+        env.MEDIA_R2_SECRET_ACCESS_KEY === env.MEDIA_R2_ACCESS_KEY_ID
+      ) {
+        // Id e segredo iguais e quase sempre a mesma variavel copiada duas
+        // vezes; o boot recusa antes de o par virar 403 na primeira imagem.
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['MEDIA_R2_SECRET_ACCESS_KEY'],
+          message:
+            'MEDIA_R2_SECRET_ACCESS_KEY nao pode repetir MEDIA_R2_ACCESS_KEY_ID',
         });
       }
     }

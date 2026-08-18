@@ -167,6 +167,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
           publicOrderAcceptsDelivery: true,
           publicOrderOnlinePixMode: 'REQUIRED',
           publicOrderPrepayAboveCents: 12_000,
+          publicOrderAcceptsVoucher: true,
         }),
       },
     };
@@ -202,6 +203,42 @@ describe('PublicStoreController PUB-01 contracts', () => {
       pix: 'disabled',
       requiredAboveCents: 12_000,
     });
+    /*
+     * O VALE ATRAVESSA SEM PASSAR POR CAPACIDADE DE RELEASE.
+     *
+     * Este `true` no meio de um payload onde pickup, delivery, cupom, mapa e
+     * Pix estao todos desligados pela release e a afirmacao inteira: o vale nao
+     * tem kill switch global porque nao ha dinheiro nosso em transito nem
+     * integracao externa a certificar — e a mesma maquininha que ja sai com o
+     * entregador para o cartao. Quem decide e SO a filial.
+     */
+    expect(payload.onDeliveryPayment).toEqual({ voucher: true });
+  });
+
+  it('vale-refeicao desligado na filial nao viaja como ligado', async () => {
+    // A filial que nao se credenciou com a operadora nao pode anunciar vale: o
+    // entregador chegaria a porta com a maquininha errada e a comida na mao do
+    // cliente. Filial sem linha de settings cai no mesmo lugar.
+    for (const settings of [{ publicOrderAcceptsVoucher: false }, null]) {
+      const prisma = {
+        branchSettings: { findFirst: jest.fn().mockResolvedValue(settings) },
+      };
+      const controller = new PublicStoreController(
+        {} as never,
+        {} as never,
+        {} as never,
+        { issueCartSession: jest.fn().mockReturnValue('cart-session') } as never,
+        prisma as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        { get: () => undefined } as ConfigService,
+      );
+
+      const payload = await controller.store(STORE);
+
+      expect(payload.onDeliveryPayment).toEqual({ voucher: false });
+    }
   });
 
   it.each(['track', 'cancel'] as const)(

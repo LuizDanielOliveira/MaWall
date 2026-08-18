@@ -280,6 +280,7 @@ const ptBR = {
       financial: "Financeiro",
       cash: "Caixa",
       stock: "Estoque",
+      orders: "Pedidos",
       production: "Produção",
       reservations: "Reservas",
       tables: "Mesas",
@@ -288,7 +289,7 @@ const ptBR = {
       security: "Segurança e alertas",
       personalization: "Personalização",
       alertDelivery: "Aviso de alerta",
-      storefront: "Link público",
+      storefront: "Loja online",
     },
 
     /*
@@ -351,10 +352,71 @@ const ptBR = {
         hint: "Continuam redirecionando para o link atual e seguem reservados.",
       },
 
+      funnel: {
+        title: "O link está vendendo?",
+        window: "Últimas {{hours}} horas",
+        visits: "Abriram a loja",
+        orders: "Fizeram pedido",
+        conversion: "Conversão",
+      },
+      nav: {
+        label: "Assuntos da loja online",
+        overview: "Visão geral",
+        appearance: "Aparência",
+        service: "Atendimento",
+        payment: "Pagamento",
+        capacity: "Capacidade e segurança",
+      },
+      payment: {
+        title: "Pagamento pelo site",
+        subtitle:
+          "Como o cliente pode pagar. Dinheiro, cartão e Pix na entrega estão sempre disponíveis; os dois abaixo dependem de você.",
+        pixLabel: "Pix online",
+        pix: {
+          disabled: "Não aceitar",
+          offered: "Oferecer",
+          required: "Exigir acima de um valor",
+        },
+        pixHint: {
+          disabled: "O cliente paga só na retirada ou na entrega.",
+          offered:
+            "O cliente escolhe. Quem não quiser pagar antes segue como sempre.",
+          required:
+            "Pedidos acima do valor abaixo só são enviados com o Pix já pago.",
+        },
+        prepayAbove: "Exigir Pix acima de",
+        // O AVISO DE RELEASE É SÓ DO PIX. Escrevê-lo como se valesse para a
+        // seção inteira faria o dono ligar o vale e não acreditar que ligou.
+        releaseNotice:
+          "A configuração de Pix online fica guardada, mas a loja só passa a oferecer Pix quando o recurso for liberado para a sua conta. Isso não vale para o vale-refeição, que passa a aparecer para o cliente assim que você liga.",
+        voucher: {
+          label: "Vale-refeição na entrega",
+          // O lado LIGADO diz onde o cliente vê, e o lado DESLIGADO diz o que
+          // custa. "Está desligado" não informa nada a quem nunca soube que
+          // podia ligar — e no almoço de dia útil essa é a forma que decide a
+          // venda.
+          on: "O cliente escolhe vale-refeição no site e a maquininha vai com o entregador. Só ligue se ela aceita Sodexo, Alelo, VR ou Ticket.",
+          off: "Quem paga com vale não encontra a opção e fecha a loja sem pedir. Ligue se a sua maquininha aceita Sodexo, Alelo, VR ou Ticket.",
+        },
+      },
       identity: {
         title: "A cara da loja",
         subtitle:
           "O que o cliente vê antes de olhar o cardápio. Sem isto, duas lojas diferentes abrem exatamente iguais.",
+        themeLabel: "Tema da loja",
+        theme: {
+          light: "Claro",
+          dark: "Escuro",
+          auto: "Como o aparelho do cliente",
+        },
+        // A consequência de CADA escolha, e não uma frase genérica: a diferença
+        // entre "escuro" e "automático" só fica óbvia quando dita assim.
+        themeHint: {
+          light:
+            "A loja abre clara para todo mundo, mesmo em celular no modo escuro.",
+          dark: "A loja abre escura para todo mundo, mesmo em celular no modo claro.",
+          auto: "Cada cliente vê a loja no tema que o celular dele já usa.",
+        },
         hosting:
           "O sistema ainda não hospeda imagem: cole o endereço de uma foto que já esteja na internet. Ele precisa começar com https:// — a loja bloqueia imagem em http e o cliente veria um vazio.",
         logoLabel: "Logo",
@@ -2935,6 +2997,7 @@ const ptBR = {
       credit: "Crédito",
       debit: "Débito",
       pix: "Pix",
+      pixOnline: "Pix online",
       voucher: "Voucher",
     },
     trend: {
@@ -3431,6 +3494,7 @@ const ptBR = {
       creditMachine: "Crédito na maquininha",
       debitMachine: "Débito na maquininha",
       pixExternal: "Pix externo",
+      pixOnline: "Pix online",
       voucher: "Voucher",
       courtesy: "Cortesia",
       pending: "Pendente",
@@ -3727,6 +3791,7 @@ const ptBR = {
       creditMachine: "Crédito na maquininha",
       debitMachine: "Débito na maquininha",
       pixExternal: "Pix externo",
+      pixOnline: "Pix online",
       voucher: "Voucher",
       courtesy: "Cortesia",
       pending: "Pendente",
@@ -5671,6 +5736,7 @@ const ptBR = {
         creditMachine: "Crédito na maquininha",
         debitMachine: "Débito na maquininha",
         pixExternal: "Pix externo",
+        pixOnline: "Pix online",
         voucher: "Voucher",
         courtesy: "Cortesia",
         pending: "Pendente",
@@ -6707,6 +6773,7 @@ const ptBR = {
       creditMachine: "Crédito na maquininha",
       debitMachine: "Débito na maquininha",
       pixExternal: "Pix externo",
+      pixOnline: "Pix online",
       voucher: "Voucher",
       courtesy: "Cortesia",
       pending: "Pendente",

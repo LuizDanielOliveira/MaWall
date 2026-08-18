@@ -1,30 +1,28 @@
 /**
  * VITRINE v2 — identidade, catalogo, pedido, camadas.
  *
- * Carregado DEPOIS de `shop.css`, que continua dono dos tokens (paleta clara e
- * escura, com os contrastes ja medidos la) e das telas de endereco e checkout
- * que ainda usam as classes antigas. Este arquivo so acrescenta: os nomes nao
- * colidem, entao trocar a vitrine nao mexe em fluxos que funcionam.
+ * Carregado DEPOIS de `shop.css`. Os TOKENS moram em `shop-tokens.css`, que e o
+ * sistema de design da loja; este arquivo consome e acrescenta as classes da
+ * vitrine sem colidir com as telas antigas de endereco e checkout.
  *
- * PROFUNDIDADE POR NIVEL, nao por borda em tudo. No tema escuro, uma borda em
- * cada elemento vira uma grade cinza e a tela inteira achata; luminosidade
- * separa melhor e cansa menos.
+ * PROFUNDIDADE POR NIVEL, nao por borda em tudo. Uma borda em cada elemento
+ * vira uma grade cinza e achata a tela — era isso que o diagnostico chamava de
+ * "muitos cards cinza" e "bordas finas". Luminosidade separa melhor.
+ *
+ * Os dois niveis daqui APONTAM para os do sistema de design em vez de repetir
+ * hex por tema. Antes havia dois blocos de tema so para reescrever
+ * `--shop-elev-1/2` com #232326 e #2a2a2e — uma segunda verdade sobre a mesma
+ * superficie, que divergiria da primeira no proximo ajuste de paleta.
  */
 
 :root {
-  --shop-elev-1: var(--ros-surface);
-  --shop-elev-2: var(--ros-surface-soft);
+  --shop-elev-1: var(--store-surface);
+  --shop-elev-2: var(--store-surface-raised);
   --shop-rail: 13rem;
   --shop-aside: 22rem;
-  --shop-gutter: clamp(1rem, 3vw, 2rem);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --shop-elev-1: #232326;
-    --shop-elev-2: #2a2a2e;
-  }
-}
+
 
 .shop-sr {
   position: absolute;
@@ -74,6 +72,19 @@
   display: flex;
   align-items: center;
   gap: 0.875rem;
+  /*
+   * QUEBRA DE LINHA, e nao uma fileira rigida.
+   *
+   * Com o botao "Informacoes" na ponta, o gate de navegador mediu **133px de
+   * transbordo horizontal em 390px com o texto a 200%** — a pagina inteira
+   * passava a rolar de lado, que e a falha de reflow da WCAG e nao um detalhe
+   * estetico. Numa fileira sem quebra, o botao nao tem para onde ir: ele empurra
+   * o proprio cabecalho para fora da tela.
+   *
+   * Deixando quebrar, o botao desce para a linha de baixo quando o texto cresce,
+   * e a leitura continua numa coluna so.
+   */
+  flex-wrap: wrap;
 }
 
 .shop-mark {
@@ -88,7 +99,7 @@
 .shop-mark.is-fallback {
   display: grid;
   place-items: center;
-  color: var(--ros-brand);
+  color: var(--ros-brand-strong);
   font-family: var(--ros-font-display);
   font-size: 1.05rem;
   font-weight: 700;
@@ -104,6 +115,9 @@
 
 .shop-identity__text {
   min-width: 0;
+  /* Cresce e ENCOLHE: sem o `1 1`, o bloco de texto mantinha a largura do
+     conteudo e nao sobrava espaco para o botao caber na mesma linha. */
+  flex: 1 1 10rem;
 }
 
 .shop-identity h1 {
@@ -384,10 +398,10 @@
   }
   .shop-cats__item.is-active {
     background: var(--ros-brand-soft);
-    color: var(--ros-brand);
+    color: var(--ros-brand-strong);
   }
   .shop-cats__item.is-active em {
-    color: var(--ros-brand);
+    color: var(--ros-brand-strong);
   }
 }
 
@@ -662,7 +676,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .shop-card__thumb.is-fallback {
+  :root[data-theme='auto'] .shop-card__thumb.is-fallback {
     color: hsl(var(--h, 20) 60% 80%);
     background: radial-gradient(
       120% 120% at 30% 20%,
@@ -671,6 +685,16 @@
     );
   }
 }
+
+:root[data-theme='dark'] .shop-card__thumb.is-fallback {
+  color: hsl(var(--h, 20) 60% 80%);
+  background: radial-gradient(
+    120% 120% at 30% 20%,
+    hsl(var(--h, 20) 28% 26%),
+    hsl(var(--h, 20) 24% 19%)
+  );
+}
+
 
 .shop-card__action {
   position: absolute;
@@ -684,7 +708,7 @@
 .shop-card__inorder {
   font-size: 0.6875rem;
   font-weight: 700;
-  color: var(--ros-brand);
+  color: var(--ros-brand-strong);
   background: var(--ros-brand-soft);
   padding: 0.2rem 0.45rem;
   border-radius: var(--ros-radius-pill);
@@ -1208,7 +1232,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .shop-conf__hero.is-fallback {
+  :root[data-theme='auto'] .shop-conf__hero.is-fallback {
     color: hsl(var(--h, 20) 60% 80%);
     background: radial-gradient(
       120% 120% at 30% 20%,
@@ -1217,6 +1241,16 @@
     );
   }
 }
+
+:root[data-theme='dark'] .shop-conf__hero.is-fallback {
+  color: hsl(var(--h, 20) 60% 80%);
+  background: radial-gradient(
+    120% 120% at 30% 20%,
+    hsl(var(--h, 20) 28% 26%),
+    hsl(var(--h, 20) 24% 19%)
+  );
+}
+
 
 .shop-conf__price {
   display: flex;
@@ -1420,7 +1454,7 @@
 .shop-change__choice button.is-on {
   border-color: var(--ros-brand-action);
   background: var(--ros-brand-soft);
-  color: var(--ros-brand);
+  color: var(--ros-brand-strong);
 }
 
 /* --- Estados ------------------------------------------------------------ */
@@ -1720,4 +1754,253 @@
   * {
     scroll-behavior: auto !important;
   }
+}
+
+/* --- Bloco 1: o que saiu do topo ---------------------------------------- *
+ *
+ * Tres estruturas novas, todas nascidas da mesma medicao: em 375x812, com capa,
+ * descricao e um cliente que ja pediu antes, o primeiro produto comecava a
+ * 1263px — 1,56 viewport de rolagem. "Sobre o restaurante" (146px) e o bloco de
+ * pedidos anteriores (492px) foram os dois maiores ofensores, e nenhum dos dois
+ * decide uma compra.
+ */
+
+/* O botao que abre a gaveta. Fica na ponta do cabecalho, alinhado ao nome, e
+   nao numa terceira linha: o cabecalho ja tinha tres. */
+.shop-identity__info {
+  /* `0 1 auto` e nao `0 0 auto`: pode encolher antes de forcar a quebra. */
+  flex: 0 1 auto;
+  margin-inline-start: auto;
+  align-self: center;
+  white-space: nowrap;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-ink);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shop-identity__info:hover {
+  background: var(--ros-surface-soft);
+}
+
+/* A gaveta de informacoes — conteudo dentro do `Sheet`, que ja traz painel,
+   foco preso e fechamento. Aqui so o ritmo vertical do texto. */
+.shop-info {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.shop-info__block h3 {
+  margin: 0 0 0.375rem;
+  font-family: var(--ros-font-display);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--ros-ink);
+}
+
+.shop-info__block p {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  line-height: 1.55;
+}
+
+.shop-info__hint {
+  font-size: 0.875rem;
+}
+
+/* Alvo de 2.75rem porque telefone e "como chegar" sao tocados com pressa, e
+   errar o toque num link `tel:` custa uma ligacao para o numero errado. */
+.shop-info__link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  margin-top: 0.25rem;
+  color: var(--ros-brand);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* A faixa do ultimo pedido — UMA linha de fatos e duas acoes, no lugar dos
+   492px de antes. Em 320px as acoes descem para a segunda linha em vez de
+   espremer os botoes abaixo do alvo minimo. */
+.shop-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+}
+
+.shop-recent__facts {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.shop-recent__title {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ros-ink-faint);
+}
+
+.shop-recent__meta {
+  margin: 0.125rem 0 0;
+  font-size: 0.9375rem;
+  color: var(--ros-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.shop-recent__meta strong {
+  color: var(--ros-ink);
+}
+
+.shop-recent__actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.5rem;
+}
+
+/* O seletor de modalidade no topo da loja. Menos respiro que no fechamento:
+   ali ele e um passo do formulario, aqui e um ajuste de contexto. */
+.shop-fulfil-top {
+  margin-bottom: 0.5rem;
+}
+
+.shop-fulfil-top .shop-fulfillment {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.shop-fulfil-top .shop-field__hint {
+  margin-top: 0.25rem;
+}
+
+/* A lista dentro da gaveta reusa `.shop-recent` como linha. */
+.shop-recent__list {
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.shop-recent__list .shop-recent {
+  margin-bottom: 0;
+}
+
+/* --- Bloco 3: descoberta ------------------------------------------------- *
+ *
+ * CATEGORIAS FIXAS NO CELULAR. Ate aqui a faixa horizontal rolava embora com o
+ * resto da pagina — o rail so era `sticky` a partir de 75rem, ou seja, so no
+ * desktop. Quem escolhe comida no celular rola dez telas e perde a unica forma
+ * de pular para outra categoria; a saida era voltar ao topo, que e exatamente o
+ * que o plano proibe.
+ *
+ * `top` alinhado com a barra compacta (`.shop-sticky`), senao as duas se
+ * sobrepoem no momento em que ela aparece.
+ */
+@media (max-width: 74.99rem) {
+  .shop-layout__rail {
+    position: sticky;
+    top: 3.25rem;
+    z-index: 30;
+    /* O fundo e obrigatorio: sem ele os cards passam POR TRAS e a faixa fica
+       ilegivel exatamente enquanto a pessoa rola. */
+    background: var(--store-bg);
+    padding-block: var(--store-space-2);
+    /* Sangra ate a borda da tela para a faixa nao parecer cortada. */
+    margin-inline: calc(var(--store-gutter) * -1);
+    padding-inline: var(--store-gutter);
+  }
+}
+
+/* "a partir de" — acompanha o numero, nao compete com ele. */
+.shop-card__from {
+  margin-inline-end: 0.3rem;
+  font-size: var(--store-text-label);
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--store-text-muted);
+}
+
+/*
+ * A COLECAO EM DESTAQUE.
+ *
+ * Sem caixa em volta: o plano pede "menos cards dentro de cards". O que separa a
+ * secao do resto e a tipografia do titulo e o respiro, nao mais uma moldura.
+ */
+.shop-section--popular .shop-section__title {
+  color: var(--store-brand);
+}
+
+/* --- Bloco 4: fechar o pedido minimo ------------------------------------- *
+ *
+ * "Faltam R$ 12,00" e diagnostico. Estas sugestoes sao a SAIDA — e ficam
+ * coladas na barra de progresso porque e ali que a pessoa acabou de ler o
+ * problema.
+ */
+.shop-min__fill {
+  margin-top: var(--store-space-3);
+}
+
+.shop-min__fill-title {
+  margin: 0 0 var(--store-space-2);
+  font-size: var(--store-text-label);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--store-text-faint);
+}
+
+.shop-min__fill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--store-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shop-min__fill-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--store-space-2);
+  /* 2.75rem: o mesmo piso de alvo do resto da loja. Sugestao que o dedo erra
+     nao ajuda ninguem — e aqui errar significa somar o item errado. */
+  min-block-size: var(--store-tap-min);
+  padding: 0 var(--store-space-3);
+  border: 1px solid var(--store-border-strong);
+  border-radius: var(--store-radius-pill);
+  background: var(--store-surface);
+  color: var(--store-text);
+  font: inherit;
+  font-size: var(--store-text-small);
+  cursor: pointer;
+  /* Nome longo nao pode empurrar a fileira para fora da tela. */
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.shop-min__fill-item:hover {
+  border-color: var(--store-brand);
+}
+
+.shop-min__fill-item b {
+  font-variant-numeric: tabular-nums;
+  color: var(--store-brand);
 }

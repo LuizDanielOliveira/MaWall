@@ -11,6 +11,7 @@ import { BranchOpeningHoursService } from './branch-opening-hours.service';
 import { DeliveryQuoteService } from './delivery-quote.service';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
+import { StorefrontFunnelService } from './storefront-funnel.service';
 import { PublicOrderExpiryService } from './public-order-expiry.service';
 import { PublicOrderInboxController } from './public-order-inbox.controller';
 import { PublicOrderInboxService } from './public-order-inbox.service';
@@ -52,6 +53,9 @@ import { StorefrontAdminService } from './storefront-admin.service';
     PublicStoreResolverService,
     PublicStoreGuard,
     PublicMenuService,
+    // Conta visita e le o funil. Ver o cabecalho do servico sobre por que isto
+    // nao e uma serie Prometheus rotulada por filial.
+    StorefrontFunnelService,
     // C1: quem decide aberto/fechado por HORARIO. A decisao em si vive num
     // modulo puro ao lado; este provider so busca as linhas.
     BranchOpeningHoursService,

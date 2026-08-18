@@ -8,9 +8,13 @@ import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
 // prato na primeira tela.
 import "@fontsource-variable/space-grotesk/wght.css";
 import "@fontsource-variable/hanken-grotesk/wght.css";
+// PRIMEIRO de todos: e ele que define os tokens que todas as outras folhas
+// consomem. Importado depois, o cascade ainda funcionaria (variavel CSS resolve
+// no uso, nao na declaracao), mas a ordem aqui documenta a hierarquia real.
+import "./shop-tokens.css";
 import "./shop.css";
-// Depois de shop.css de proposito: aquele continua dono dos tokens e das telas
-// de endereco/checkout; este acrescenta a vitrine nova sem colidir de nome.
+// Depois de shop.css de proposito: aquele traz as telas de endereco/checkout;
+// este acrescenta a vitrine nova sem colidir de nome.
 import "./shop-v2.css";
 import "./shop-checkout.css";
 import "./error-boundary.css";

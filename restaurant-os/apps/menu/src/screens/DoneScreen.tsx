@@ -10,11 +10,16 @@ import {
   type Store,
 } from "../api";
 import { Sheet } from "../components/Sheet";
-import { StoreContact, storeTime } from "../components/StoreContact";
+import {
+  hasPublishedPhone,
+  StoreContact,
+  storeTime,
+} from "../components/StoreContact";
 import {
   advanceJourney,
   canCancel,
   isBadEnding,
+  primaryActionFor,
   isTerminal,
   modalityOf,
   stepFromTracked,
@@ -396,6 +401,19 @@ export function DoneScreen({
 
   const copy = COPY[step];
   const failed = isBadEnding(step);
+  /**
+   * Qual é A ação desta tela, agora.
+   *
+   * `hasPickupAddress` só é verdade em RETIRADA: mandar quem espera entrega
+   * "como chegar" até o restaurante seria o conselho oposto ao certo. Quando a
+   * modalidade não veio (a tela nasceu do link colado, sem memória da sessão),
+   * `fulfillment` é `null` e o endereço não conta — errar para o lado de não
+   * oferecer é mais barato que mandar o cliente sair de casa.
+   */
+  const primary = primaryActionFor(step, {
+    hasContact: hasPublishedPhone(store),
+    hasPickupAddress: fulfillment === 'PICKUP' && Boolean(store.addressLabel),
+  });
   const modality = modalityOf(step, trackedFulfillment);
   const steps = trailFor(step, trackedFulfillment);
   /** Havia cobrança online? Decide a frase extra da confirmação de cancelar. */
@@ -684,11 +702,61 @@ export function DoneScreen({
         )}
 
         <div className="shop-done2__actions">
-          {/* "Fale com o restaurante para entender" era um beco sem saída
-              exatamente onde ele custa mais: o pedido recusado ou expirado. A
-              ação vem primeiro nesses dois estados porque é a única que resolve
-              alguma coisa para quem está do outro lado. */}
-          {failed ? <StoreContact store={store} /> : null}
+          {/*
+            UMA AÇÃO PRIMÁRIA, E ELA DEPENDE DO ESTADO REAL DO PEDIDO.
+            ========================================================
+            Antes eram quatro botões `ghost` em fileira — cancelar, copiar,
+            compartilhar e fazer outro pedido — todos com o mesmo peso visual.
+            Numa tela que a pessoa abre ansiosa ("cadê minha comida?"), quatro
+            opções equivalentes é o mesmo que nenhuma orientação.
+
+            A decisão já existia em `primaryActionFor` e a tela simplesmente
+            NUNCA a chamava. Ela cobre os casos que importam: pronto para
+            retirar com endereço → como chegar; concluído ou expirado → pedir
+            de novo; qualquer outro com telefone → falar com a loja; e, sem
+            telefone, atualizar — mas só em degrau não-terminal, porque num
+            terminal o acompanhamento já parou de perguntar e o botão não
+            atualizaria nada.
+          */}
+          {primary === 'contact' ? (
+            <StoreContact
+              store={store}
+              className="shop-btn shop-btn--primary"
+            />
+          ) : null}
+
+          {primary === 'directions' && store.addressLabel ? (
+            <a
+              className="shop-btn shop-btn--primary"
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                store.addressLabel,
+              )}`}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              {t.store.directions}
+            </a>
+          ) : null}
+
+          {primary === 'refresh' ? (
+            <button
+              type="button"
+              className="shop-btn shop-btn--primary"
+              onClick={() => {
+                failures.current = 0;
+                setTrackError(null);
+                setRetryTick((current) => current + 1);
+              }}
+            >
+              {t.track.staleRetry}
+            </button>
+          ) : null}
+
+          {/* Falar com a loja continua alcançável mesmo quando não é a ação
+              primária — só deixa de disputar o olho com ela. */}
+          {primary !== 'contact' && failed ? (
+            <StoreContact store={store} />
+          ) : null}
           {/* Desistir SO enquanto a loja nao decidiu — a mesma janela que o
               servidor aceita por CAS. O toque abre a confirmacao; nada e
               enviado daqui. */}
@@ -742,7 +810,11 @@ export function DoneScreen({
           ) : null}
           <button
             type="button"
-            className="shop-btn shop-btn--ghost"
+            className={
+              primary === 'again'
+                ? 'shop-btn shop-btn--primary'
+                : 'shop-btn shop-btn--ghost'
+            }
             disabled={newOrderBlocked}
             onClick={onNewOrder}
           >

@@ -158,6 +158,20 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
   const category = record(value, `categories[${index}]`);
   string(category.id, `categories[${index}].id`);
   string(category.name, `categories[${index}].name`);
+  /*
+   * A COLEÇÃO EM DESTAQUE — "Mais pedidos", "Combos" — antes das categorias
+   * comuns. O servidor já entrega as destacadas PRIMEIRO no array, porque neste
+   * payload a ordem do array é o contrato; esta bandeira serve para a tela poder
+   * dar a elas outra aparência, não outra posição.
+   *
+   * Opcional para tolerar API anterior a esta frente. Validar o tipo quando o
+   * campo vem é o que impede um `featured: "sim"` de virar uma seção destacada
+   * por acidente — `validateMenuCategory` não usa `exactKeys`, então chave
+   * desconhecida passa em silêncio e só o que é validado fica protegido.
+   */
+  if (category.featured !== null && category.featured !== undefined) {
+    boolean(category.featured, `categories[${index}].featured`);
+  }
   array(category.items, `categories[${index}].items`).forEach(
     (rawItem, itemIndex) => {
       const label = `categories[${index}].items[${itemIndex}]`;
@@ -168,6 +182,23 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
       nullableString(item.imageUrl, `${label}.imageUrl`);
       moneyCents(item.priceCents, `${label}.priceCents`);
       boolean(item.available, `${label}.available`);
+      /*
+       * OS TRÊS CAMPOS QUE A VITRINE PRECISA E O CARDÁPIO AINDA NÃO MANDA.
+       *
+       * `priceFromCents` é o que impede a mentira de preço: uma pizza cujo
+       * tamanho é grupo obrigatório mostra o preço-base no card e o cliente
+       * descobre o valor real dentro do modal. Quando ele chegar, o card passa a
+       * dizer "a partir de".
+       *
+       * `prepMinutes` alimenta "prontos mais rápido"; `popularity`, "mais
+       * pedidos". Todos opcionais e validados um a um: campo presente com tipo
+       * errado continua sendo erro, campo ausente não.
+       */
+      optionalNonNegativeInteger(item.prepMinutes, `${label}.prepMinutes`);
+      if (item.priceFromCents !== null && item.priceFromCents !== undefined) {
+        moneyCents(item.priceFromCents, `${label}.priceFromCents`);
+      }
+      optionalNonNegativeInteger(item.popularity, `${label}.popularity`);
       array(item.modifierGroups, `${label}.modifierGroups`).forEach(
         (rawGroup, groupIndex) => {
           const groupLabel = `${label}.modifierGroups[${groupIndex}]`;
@@ -209,6 +240,28 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     string(store.locale, "store.locale");
     nullableString(store.logoUrl, "store.logoUrl");
     nullableString(store.accentColor, "store.accentColor");
+    /*
+     * O TEMA da loja — claro, escuro ou o do aparelho.
+     *
+     * Opcional porque a loja pode estar apontando para uma API anterior a esta
+     * frente (rollback, deploy pela metade); ali o campo não vem e
+     * `resolveTheme` cai no claro.
+     *
+     * NÃO é preciso aceitá-lo para o servidor poder mandá-lo: `storeResponseV1`
+     * valida campo a campo e só `statusResponseV1`, `cancelResponseV1` e
+     * `trackedOrderResponseV1` chamam `exactKeys`. Chave desconhecida aqui passa
+     * em silêncio. O que esta linha garante é o oposto: se o campo VIER, ele tem
+     * de ser texto — um `theme: 42` é defeito de servidor e vira erro de
+     * contrato em vez de virar `data-theme="42"` no `<html>`.
+     *
+     * O valor não é restringido a um enum porque quem decide o que fazer com um
+     * tema desconhecido é `resolveTheme`, que cai no claro — o estado seguro.
+     * Recusar aqui transformaria "tema que este bundle ainda não conhece" em
+     * "loja fora do ar".
+     */
+    if (store.theme !== null && store.theme !== undefined) {
+      string(store.theme, "store.theme");
+    }
     nullableString(store.notice, "store.notice");
     nullableString(store.coverUrl, "store.coverUrl");
     nullableString(store.description, "store.description");
@@ -255,6 +308,19 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
         payment.requiredAboveCents,
         "store.onlinePayment.requiredAboveCents",
       );
+    }
+    // Ausente = API mais velha que esta tela. A tela trata como desligado, que
+    // e o comportamento de sempre; recusar a resposta inteira aqui derrubaria
+    // a loja num rollback parcial por causa de uma forma de pagamento a menos.
+    if (
+      store.onDeliveryPayment !== null &&
+      store.onDeliveryPayment !== undefined
+    ) {
+      const onDelivery = record(
+        store.onDeliveryPayment,
+        "store.onDeliveryPayment",
+      );
+      boolean(onDelivery.voucher, "store.onDeliveryPayment.voucher");
     }
     return value as Store;
   },

@@ -43,6 +43,21 @@ const manualMovementTypes: CashMovementType[] = [
   CashMovementType.WITHDRAWAL,
   CashMovementType.ADJUSTMENT,
 ];
+/**
+ * O que o operador CONFERE no fechamento — cada item aqui e um total que ele
+ * consegue bater contra algo fisico: a gaveta, o comprovante da maquininha, o
+ * extrato Pix da chave da casa, o vale.
+ *
+ * NAO E a lista de tudo que entrou. `CHANNEL_PREPAID` e `PIX_ONLINE` ficam de
+ * fora DE PROPOSITO: esse dinheiro esta no marketplace e no gateway, nao na
+ * casa. Somar qualquer um dos dois aqui pede ao operador que confira, contra
+ * um extrato onde o valor nao aparece, dinheiro que ele nunca tocou — e o
+ * fechamento nasce com uma diferenca que nao existe.
+ *
+ * Adicionar um metodo novo a esta lista e uma decisao de conciliacao, nao um
+ * detalhe de completude. A pergunta e sempre a mesma: contra QUAL papel o
+ * operador confere isso?
+ */
 const reconciliationMethods: PaymentMethod[] = [
   PaymentMethod.CASH,
   PaymentMethod.CREDIT_MACHINE,

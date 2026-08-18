@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   MAX_MONEY_INPUT_CENTS,
   MAX_PUBLIC_ORDER_CENTS,
-  formatDateTime,
 } from "@restaurant-os/money-core";
 import {
   api,
@@ -26,19 +32,41 @@ import {
   type ConfiguratorDraft,
 } from "./components/ProductConfigurator";
 import { Sheet } from "./components/Sheet";
-import { StoreIdentity } from "./components/StoreIdentity";
+import {
+  StoreBar,
+  StoreHero,
+  StoreInfoDrawer,
+} from "./components/StoreIdentity";
+import {
+  RecentOrderList,
+  RecentOrderStrip,
+} from "./components/RecentOrders";
 import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
 import { money } from "./format";
 import { afterMotion, preferredScrollBehavior } from "./state/motion";
 import {
-  AddressStep,
   EMPTY_ADDRESS_FORM,
   type AddressForm,
-} from "./screens/AddressStep";
-import { CheckoutScreen } from "./screens/CheckoutScreen";
-import { DoneScreen } from "./screens/DoneScreen";
+} from "./state/address-form";
+/*
+ * As três telas de DEPOIS da escolha chegam sob demanda — ver
+ * `state/lazy-screens.ts` para o porquê e para o pré-carregamento que evita a
+ * espera cair em cima do gesto de pagar. O cardápio, não: ele é a razão de a
+ * pessoa ter aberto o link.
+ */
+import {
+  AddressStep,
+  CheckoutScreen,
+  DoneScreen,
+  prefetchCheckout,
+} from "./state/lazy-screens";
 import { MenuScreen } from "./screens/MenuScreen";
-import { ACCENT_STYLE_ID, accentStyleSheet } from "./state/accent";
+import {
+  ACCENT_STYLE_ID,
+  accentStyleSheet,
+  applyTheme,
+  resolveTheme,
+} from "./state/accent";
 import { checkoutTotals } from "./state/coupon";
 import {
   addCartLine,
@@ -55,9 +83,17 @@ import {
   type CustomerMemory,
 } from "./state/customer";
 import { stepFromOrderStatus } from "./state/journey";
-import { maximumOrderState, minimumOrderState } from "./state/menu-view";
+import {
+  gapFillers,
+  maximumOrderState,
+  minimumOrderState,
+} from "./state/menu-view";
 import { configuredUnitCents, fromChoices, summarize } from "./state/modifiers";
-import { onlinePixPolicy, paymentCardsFor } from "./state/online-payment";
+import {
+  paymentCardsFor,
+  paymentLabelOf,
+  paymentPolicy,
+} from "./state/online-payment";
 import {
   forgetOrders,
   readOrders,
@@ -106,18 +142,28 @@ import {
 import { t } from "./strings";
 
 /**
- * Nome da forma de pagamento na confirmação. Mesmas três do backend, com o
- * texto seguindo a MODALIDADE — pelo mesmo motivo do seletor de pagamento.
+ * A espera entre tocar e a tela chegar.
+ *
+ * Quase sempre invisível: o pedaço do fechamento já foi buscado quando o
+ * primeiro item entrou na sacola. Ela existe para o caso em que não foi — rede
+ * caindo no meio, aba aberta direto no `/fechar` por um link colado — e diz
+ * "carregando" com as palavras que o resto da loja já usa, em vez de piscar uma
+ * tela branca sem explicação.
+ *
+ * `role="status"` e não `alert`: é progresso, não problema.
  */
-function paymentLabelOf(intent: PaymentIntent, pickup: boolean): string {
-  if (intent === "CASH_ON_DELIVERY") return t.payment.cash;
-  // O unico que NAO depende da modalidade: quem paga agora ja pagou, seja para
-  // buscar no balcao ou receber em casa.
-  if (intent === "PIX_ONLINE") return t.payment.pixOnline;
-  if (intent === "CARD_ON_DELIVERY") {
-    return pickup ? t.payment.cardPickup : t.payment.card;
-  }
-  return pickup ? t.payment.pixPickup : t.payment.pix;
+function ScreenLoading() {
+  return (
+    <div className="shop-layout" aria-busy="true">
+      <main className="shop-layout__main" id="conteudo-principal">
+        <div className="shop-skeleton shop-skeleton--title" />
+        <div className="shop-skeleton shop-skeleton--card" />
+        <span className="shop-sr" role="status">
+          {t.a11y.loading}
+        </span>
+      </main>
+    </div>
+  );
 }
 
 export function App() {
@@ -160,6 +206,12 @@ export function App() {
     draft?: ConfiguratorDraft;
   } | null>(null);
   const [orderOpen, setOrderOpen] = useState(false);
+  /**
+   * A gaveta de "Informações" — onde foram parar "Sobre o restaurante",
+   * endereço, telefone, prazo e o histórico deste aparelho. Fechada por padrão:
+   * é consulta, e consulta não pode custar rolagem a quem veio pedir.
+   */
+  const [infoOpen, setInfoOpen] = useState(false);
   /** Remoção com desfazer: guarda o que saiu e de onde. */
   const [undo, setUndo] = useState<{ line: CartLine; index: number } | null>(
     null,
@@ -365,6 +417,145 @@ export function App() {
       else window.history.pushState({ step: next, fulfillment }, "", url);
     },
     [slug, fulfillment],
+  );
+
+  /**
+   * Reabrir um pedido antigo pelo token que o aparelho guardou.
+   *
+   * Extraído do bloco que morava no cardápio: a faixa compacta e a lista dentro
+   * de "Informações" precisam do MESMO comportamento, e duplicá-lo garantiria
+   * que um dos dois divergisse na primeira correção.
+   */
+  const trackPastOrder = useCallback(
+    (order: PastOrder) => {
+      setTrackToken(order.token);
+      goTo("done", { token: order.token });
+    },
+    [goTo],
+  );
+
+  /**
+   * "Pedir de novo" — o cardápio de HOJE decide o que volta e por quanto.
+   *
+   * Restaurar preço do histórico somaria uma sacola de março e receberia a conta
+   * de agosto. O que não existe mais é dito com nome, e a linha cujas opções
+   * mudaram NÃO entra sozinha: ela vai para uma fila e o cliente confirma no
+   * configurador, uma por vez.
+   */
+  const reorderPastOrder = useCallback(
+    (order: PastOrder) => {
+      if (!categories) return;
+      const available = new Map(
+        categories
+          .flatMap((category) => category.items)
+          .map((item) => [item.id, item] as const),
+      );
+      const { lines, missing, review } = rebuildCart(order, available);
+      for (const line of lines) {
+        const item = available.get(line.productId);
+        cart.add(
+          {
+            ...line,
+            // O resumo ("Mal passado · 2× Bacon") é o que faz duas linhas do
+            // mesmo produto se distinguirem na sacola. Recalculado do cardápio
+            // de hoje, como o preço.
+            modifierSummary: item
+              ? summarize(item, fromChoices(line.modifiers ?? [])) || null
+              : null,
+          },
+          line.quantity,
+        );
+      }
+      setRebuilt({ missing, review: review.map((line) => line.name) });
+      const queue = review.flatMap((line) => {
+        const item = available.get(line.productId);
+        return item
+          ? [
+              {
+                item,
+                draft: {
+                  quantity: line.quantity,
+                  note: line.note ?? "",
+                  modifiers: line.modifiers,
+                },
+              },
+            ]
+          : [];
+      });
+      reviewQueueRef.current = queue;
+      // A gaveta precisa sair da frente: ela é `inert` por cima da página, e o
+      // configurador que vem a seguir nasceria atrás dela.
+      setInfoOpen(false);
+      if (queue.length > 0) {
+        setOrderOpen(false);
+        openNextReview();
+      } else {
+        setOrderOpen(lines.length > 0);
+      }
+    },
+    [categories, cart, openNextReview],
+  );
+
+  /**
+   * Trocar de modalidade, de onde quer que a pessoa tenha trocado.
+   *
+   * O seletor existe agora em DOIS lugares — no topo da loja, onde a escolha
+   * pertence, e no fechamento, onde ela ainda pode ser corrigida. A regra de
+   * invalidação é a mesma nos dois e não pode divergir: modalidade nova derruba
+   * o token de cotação e o cupom da anterior, porque ambos foram assinados para
+   * a modalidade antiga e o servidor os recusaria no envio.
+   */
+  const changeFulfillment = useCallback(
+    (next: Fulfillment) => {
+      setFulfillment(next);
+      // O texto do endereço fica como rascunho; nunca é cobrado em retirada.
+      setQuote(null);
+      setCouponCode("");
+      if (next === "DELIVERY") goTo("address");
+    },
+    [goTo],
+  );
+
+  /**
+   * O PRIMEIRO ITEM NA SACOLA É O SINAL DE QUE VAI HAVER FECHAMENTO.
+   *
+   * A partir daqui o pedaço das telas de pagamento deixa de ser hipotético e é
+   * buscado em segundo plano. O gesto que o cliente faz depois — tocar "Ver
+   * pedido" e "Continuar" — encontra o código já na memória, e a divisão do
+   * pacote não custa nenhuma espera no momento em que ela seria mais cara.
+   */
+  useEffect(() => {
+    if (cart.count > 0) prefetchCheckout();
+  }, [cart.count]);
+
+  /**
+   * ADIÇÃO RÁPIDA — o "+" do card e a sugestão que fecha o pedido mínimo.
+   *
+   * Era um handler inline dentro do `<MenuScreen>`. Virou callback nomeado
+   * porque a sugestão do mínimo, que vive na sacola, precisa somar item do
+   * MESMO jeito: uma segunda cópia divergiria no primeiro ajuste, e o sintoma
+   * seria o teto do pedido valendo num caminho e não no outro.
+   */
+  const quickAdd = useCallback(
+    (item: MenuItem) => {
+      if (!store) return;
+      const line = {
+        productId: item.id,
+        name: item.name,
+        priceCents: item.priceCents,
+        note: null,
+      };
+      const projected = addCartLine(cart.lines, line);
+      if (projected === cart.lines) {
+        setAnnouncement(t.errors.maximumOrder);
+        return;
+      }
+      cart.add(line);
+      setAnnouncement(
+        t.item.added(item.name, money(cartSubtotalCents(projected), store)),
+      );
+    },
+    [store, cart],
   );
 
   const placedRef = useRef(false);
@@ -595,6 +786,19 @@ export function App() {
     // especificidade com os tokens de `shop.css` e vencer por ordem de fonte.
     document.head.appendChild(element);
   }, [store?.accentColor]);
+
+  /**
+   * O TEMA DA LOJA — escolha da marca, não do sistema operacional do cliente.
+   *
+   * Vem antes do `document.title` de propósito: é a decisão que pinta a tela
+   * inteira, e trocá-la depois de a pessoa já estar lendo é o pior dos dois
+   * mundos. O `:root` puro de `shop.css` já é o claro, então a loja nasce clara
+   * e só muda se a filial pediu outra coisa — quem não configurou nada nunca vê
+   * a troca.
+   */
+  useEffect(() => {
+    applyTheme(resolveTheme(store?.theme));
+  }, [store?.theme]);
 
   useEffect(() => {
     if (store) document.title = `${store.name} · Peça online`;
@@ -1091,12 +1295,19 @@ export function App() {
         if (totals.totalCents > MAX_PUBLIC_ORDER_CENTS) {
           throw new ShopError(400, t.errors.maximumOrder);
         }
-        const paymentPolicy = onlinePixPolicy(
+        /*
+         * A CONFERENCIA FINAL USA A LOJA RECEM-LIDA, e por isso ela pega o
+         * vale-refeicao que a filial desligou enquanto o cliente escolhia: a
+         * forma some da lista permitida e o envio para aqui, com uma frase, em
+         * vez de virar um 400 do servidor depois do formulario inteiro.
+         */
+        const policy = paymentPolicy(
           freshStore.onlinePayment,
+          freshStore.onDeliveryPayment,
           totals.totalCents,
         );
         if (
-          !paymentCardsFor(paymentPolicy, fulfillment === "PICKUP").some(
+          !paymentCardsFor(policy, fulfillment === "PICKUP").some(
             (option) => option.intent === form.payment.intent,
           )
         ) {
@@ -1229,6 +1440,7 @@ export function App() {
         resetKey={`done:${token}`}
         contactPhone={store.contactPhone}
       >
+        <Suspense fallback={<ScreenLoading />}>
         <DoneScreen
           slug={slug}
           store={store}
@@ -1263,6 +1475,7 @@ export function App() {
             goTo("menu");
           }}
         />
+        </Suspense>
       </PublicErrorBoundary>
     ) : null;
   }
@@ -1279,6 +1492,29 @@ export function App() {
     store?.maxOrderCents,
     store?.maxItems,
   );
+
+  /**
+   * As sugestões que fecham o mínimo, para a GAVETA do celular.
+   *
+   * CÁLCULO SIMPLES, e não `useMemo`. Este ponto do arquivo fica DEPOIS dos
+   * retornos antecipados do passo "done" (logo acima): um hook aqui não roda
+   * naquele caminho, a contagem de hooks entre renders diverge e o React derruba
+   * a tela de acompanhamento inteira no error boundary. Foi exatamente o que
+   * aconteceu — e nem o typecheck nem os testes unitários enxergam, só o gate de
+   * navegador, que abre a tela de verdade.
+   *
+   * Sem `useMemo` também não custa nada: `gapFillers` é uma varredura do
+   * cardápio, e um cardápio tem o tamanho de um cardápio.
+   */
+  const cartFillers =
+    minimum.required && !minimum.reached
+      ? gapFillers(
+          categories ?? [],
+          new Set(cart.lines.map((line) => line.productId)),
+          minimum.missingCents,
+        )
+      : [];
+
 
   /** Abre o configurador para EDITAR uma linha que já está na sacola. */
   const editLine = (index: number) => {
@@ -1345,30 +1581,37 @@ export function App() {
 
   return (
     <div className="shop">
-      <StoreIdentity
-        store={store}
-        availability={availability}
-        fulfillment={fulfillment}
-        itemCount={cart.count}
-        primary={step === "menu"}
-        // A lupa só existe onde a busca existe. Nos outros dois passos ela era
-        // um botão morto: o `searchRef` apontava para um input desmontado, e o
-        // toque não fazia absolutamente nada.
-        onSearch={
-          step === "menu"
-            ? () => {
-                window.scrollTo({
-                  top: 0,
-                  behavior: preferredScrollBehavior(),
-                });
-                afterMotion(() => searchRef.current?.focus(), 220);
-              }
-            : undefined
-        }
-        onOpenOrder={() => {
-          if (!submissionLocked) setOrderOpen(true);
-        }}
-      />
+      {/*
+        O TOPO SÓ EXISTE NO CARDÁPIO.
+        Fechamento e confirmação têm o cabeçalho DELES — com o botão de voltar,
+        o título do passo e o nome da loja numa linha. Repetir capa, logo,
+        estado e "Sobre" ali custava 532px medidos (66% de um viewport de
+        celular) de rolagem antes de a pessoa ver o primeiro campo do pagamento.
+      */}
+      {step === "menu" ? (
+        <>
+          <StoreHero
+            store={store}
+            availability={availability}
+            onOpenInfo={() => setInfoOpen(true)}
+          />
+          <StoreBar
+            store={store}
+            availability={availability}
+            itemCount={cart.count}
+            onSearch={() => {
+              window.scrollTo({
+                top: 0,
+                behavior: preferredScrollBehavior(),
+              });
+              afterMotion(() => searchRef.current?.focus(), 220);
+            }}
+            onOpenOrder={() => {
+              if (!submissionLocked) setOrderOpen(true);
+            }}
+          />
+        </>
+      ) : null}
 
       {/* O pedido mudou por causa do cardápio: explica ANTES do checkout. */}
       {changes.length > 0 && step === "menu" && store ? (
@@ -1411,124 +1654,12 @@ export function App() {
       */}
       {step === "menu" && pastOrders.length > 0 && categories && store ? (
         <div className="shop-layout" style={{ paddingBottom: 0 }}>
-          <section className="shop-past" aria-labelledby="past-orders-title">
-            <header className="shop-past__head">
-              <h2 id="past-orders-title">{t.orders.title}</h2>
-              <p>{t.orders.hint}</p>
-            </header>
-            <ul className="shop-past__list">
-              {pastOrders.slice(0, 3).map((order) => (
-                <li key={order.token} className="shop-past__item">
-                  <div className="shop-past__facts">
-                    <strong>{money(order.totalCents, store)}</strong>
-                    <span>
-                      {t.orders.when(
-                        formatDateTime(
-                          new Date(order.placedAt),
-                          {
-                            locale: store.locale,
-                            timeZone: store.timezone,
-                          },
-                          { day: "2-digit", month: "2-digit" },
-                        ),
-                      )}{" "}
-                      · {t.orders.items(order.lines.length)}
-                    </span>
-                  </div>
-                  <div className="shop-past__actions">
-                    <button
-                      type="button"
-                      className="shop-btn shop-btn--ghost"
-                      onClick={() => {
-                        setTrackToken(order.token);
-                        goTo("done", { token: order.token });
-                      }}
-                    >
-                      {t.orders.track}
-                    </button>
-                    <button
-                      type="button"
-                      className="shop-btn shop-btn--primary"
-                      onClick={() => {
-                        // O cardápio de HOJE decide o que volta e por quanto.
-                        // Restaurar preço do histórico somaria uma sacola de
-                        // março e receberia a conta de agosto.
-                        const available = new Map(
-                          categories
-                            .flatMap((category) => category.items)
-                            .map((item) => [item.id, item] as const),
-                        );
-                        const { lines, missing, review } = rebuildCart(
-                          order,
-                          available,
-                        );
-                        for (const line of lines) {
-                          const item = available.get(line.productId);
-                          cart.add(
-                            {
-                              ...line,
-                              // O resumo ("Mal passado · 2× Bacon") é o que
-                              // faz duas linhas do mesmo produto se
-                              // distinguirem na sacola. Recalculado do
-                              // cardápio de hoje, como o preço.
-                              modifierSummary: item
-                                ? summarize(
-                                    item,
-                                    fromChoices(line.modifiers ?? []),
-                                  ) || null
-                                : null,
-                            },
-                            line.quantity,
-                          );
-                        }
-                        setRebuilt({
-                          missing,
-                          review: review.map((line) => line.name),
-                        });
-                        // Linha em revisão não entra sozinha: o configurador
-                        // abre com o que sobreviveu preenchido, e o cliente
-                        // confirma — uma linha por vez, na fila.
-                        const queue = review.flatMap((line) => {
-                          const item = available.get(line.productId);
-                          return item
-                            ? [
-                                {
-                                  item,
-                                  draft: {
-                                    quantity: line.quantity,
-                                    note: line.note ?? "",
-                                    modifiers: line.modifiers,
-                                  },
-                                },
-                              ]
-                            : [];
-                        });
-                        reviewQueueRef.current = queue;
-                        if (queue.length > 0) {
-                          setOrderOpen(false);
-                          openNextReview();
-                        } else {
-                          setOrderOpen(lines.length > 0);
-                        }
-                      }}
-                    >
-                      {t.orders.again}
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <button
-              type="button"
-              className="shop-past__forget"
-              onClick={() => {
-                forgetOrders();
-                setPastOrders([]);
-              }}
-            >
-              {t.orders.forget}
-            </button>
-          </section>
+          <RecentOrderStrip
+            order={pastOrders[0]}
+            store={store}
+            onTrack={trackPastOrder}
+            onReorder={reorderPastOrder}
+          />
         </div>
       ) : null}
 
@@ -1577,29 +1708,12 @@ export function App() {
             cart={cart}
             availability={availability.state}
             orderingEnabled={orderingEnabled}
+            orderOpen={orderOpen}
+            fulfillment={fulfillment}
+            onFulfillmentChange={changeFulfillment}
             searchRef={searchRef}
             onPick={(item) => setSheet({ item, editingIndex: null })}
-            onQuickAdd={(item) => {
-              if (!store) return;
-              const line = {
-                productId: item.id,
-                name: item.name,
-                priceCents: item.priceCents,
-                note: null,
-              };
-              const projected = addCartLine(cart.lines, line);
-              if (projected === cart.lines) {
-                setAnnouncement(t.errors.maximumOrder);
-                return;
-              }
-              cart.add(line);
-              setAnnouncement(
-                t.item.added(
-                  item.name,
-                  money(cartSubtotalCents(projected), store),
-                ),
-              );
-            }}
+            onQuickAdd={quickAdd}
             onOpenOrder={() => setOrderOpen(true)}
             onEditLine={editLine}
             onRemoveLine={removeLine}
@@ -1612,6 +1726,7 @@ export function App() {
           resetKey={`address:${slug}`}
           contactPhone={store?.contactPhone}
         >
+          <Suspense fallback={<ScreenLoading />}>
           <AddressStep
             slug={slug}
             currency={store.currency}
@@ -1651,6 +1766,7 @@ export function App() {
             }}
             onBack={() => goTo("checkout")}
           />
+          </Suspense>
         </PublicErrorBoundary>
       ) : (
         <PublicErrorBoundary
@@ -1658,19 +1774,13 @@ export function App() {
           resetKey={`checkout:${slug}`}
           contactPhone={store?.contactPhone}
         >
+          <Suspense fallback={<ScreenLoading />}>
           <CheckoutScreen
             store={store}
             cart={cart}
             availability={availability.state}
             fulfillment={fulfillment}
-            onFulfillmentChange={(next) => {
-              setFulfillment(next);
-              // Modalidade nova invalida token e cupom da anterior. O texto do
-              // endereco fica como rascunho; nunca e cobrado enquanto retirada.
-              setQuote(null);
-              setCouponCode("");
-              if (next === "DELIVERY") goTo("address");
-            }}
+            onFulfillmentChange={changeFulfillment}
             deliveryForm={addressForm}
             deliveryQuote={quote}
             couponCode={couponCode}
@@ -1717,8 +1827,24 @@ export function App() {
             }}
             onSubmit={submit}
           />
+          </Suspense>
         </PublicErrorBoundary>
       )}
+
+      {infoOpen && store ? (
+        <StoreInfoDrawer store={store} onClose={() => setInfoOpen(false)}>
+          <RecentOrderList
+            orders={pastOrders}
+            store={store}
+            onTrack={trackPastOrder}
+            onReorder={reorderPastOrder}
+            onForget={() => {
+              forgetOrders();
+              setPastOrders([]);
+            }}
+          />
+        </StoreInfoDrawer>
+      ) : null}
 
       {sheet && store ? (
         <ProductConfigurator
@@ -1786,6 +1912,8 @@ export function App() {
                 maximum={maximum}
                 currency={store.currency}
                 locale={store.locale}
+                fillers={cartFillers}
+                onAddFiller={quickAdd}
                 disabled={!open}
                 onCheckout={() => {
                   setOrderOpen(false);

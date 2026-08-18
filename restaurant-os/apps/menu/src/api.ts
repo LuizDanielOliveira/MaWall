@@ -41,6 +41,27 @@ export type MenuItem = {
   priceCents: number;
   imageUrl: string | null;
   available: boolean;
+  /**
+   * O MENOR valor que o cliente consegue pagar por este item: o preço base mais
+   * a opção mais barata de cada grupo OBRIGATÓRIO.
+   *
+   * Sem ele o card de uma pizza cujo tamanho é grupo obrigatório anuncia o
+   * preço-base, e o cliente descobre o valor real só dentro do modal — o card
+   * mentia por omissão. Opcional porque a loja pode estar apontando para uma API
+   * anterior a esta frente; nesse mundo o card volta a mostrar só `priceCents`.
+   */
+  priceFromCents?: number | null;
+  /** Minutos de preparo. Alimenta a coleção "prontos mais rápido". */
+  prepMinutes?: number | null;
+  /**
+   * POSIÇÃO no ranking da filial — `1` é o mais pedido. **Não é contagem**, e
+   * ordena de forma CRESCENTE.
+   *
+   * É posto e não volume de propósito: publicar "vendeu 340 unidades" numa rota
+   * anônima entrega o faturamento por produto do restaurante a qualquer um com o
+   * link. Só os 20 primeiros recebem número; `null` é "sem posto".
+   */
+  popularity?: number | null;
   /** Vazio para produto simples — e o que decide adicao rapida vs configurador. */
   modifierGroups: ModifierGroup[];
 };
@@ -48,7 +69,13 @@ export type MenuItem = {
 /** Uma escolha do cliente. So id e quantidade: o preco e do servidor. */
 export type ModifierChoice = { modifierId: string; quantity: number };
 
-export type MenuCategory = { id: string; name: string; items: MenuItem[] };
+export type MenuCategory = {
+  id: string;
+  name: string;
+  /** Coleção em destaque, renderizada antes das categorias comuns. */
+  featured?: boolean | null;
+  items: MenuItem[];
+};
 
 export type Store = {
   name: string;
@@ -78,6 +105,20 @@ export type Store = {
   timezone: string;
   description?: string | null;
   coverUrl?: string | null;
+  /**
+   * O tema da loja — `light`, `dark` ou `auto`. Decisão da MARCA, não do
+   * sistema operacional do cliente.
+   *
+   * Até aqui a paleta escura entrava sozinha por `prefers-color-scheme`, com os
+   * mesmos tokens do sistema de gestão: toda loja aberta num celular no modo
+   * escuro parecia um painel administrativo com a logo do restaurante, e
+   * nenhuma filial podia optar por outra coisa.
+   *
+   * Opcional pelo mesmo motivo dos campos acima: contra uma API anterior a esta
+   * frente o campo não vem, e `resolveTheme` cai no claro — que é o padrão
+   * novo, e não o comportamento antigo.
+   */
+  theme?: string | null;
   /**
    * Os tetos que o servidor aplica no envio. Chegam aqui pelo mesmo motivo do
    * teto de troco: o cliente precisa saber ANTES de montar a sacola inteira,
@@ -119,12 +160,29 @@ export type Store = {
    * sempre e nunca cobra ninguem por engano.
    */
   onlinePayment?: OnlinePayment | null;
+  /**
+   * O que a maquininha do entregador aceita ALEM do obvio.
+   *
+   * Separado de `onlinePayment` porque as duas coisas nao sao a mesma: aquele
+   * descreve dinheiro que entra ANTES, dentro do site; este descreve o que
+   * acontece na porta. Opcional pelo mesmo motivo dos campos acima — contra uma
+   * API anterior a esta frente o campo nao vem, e a tela volta a oferecer so as
+   * tres formas de sempre.
+   */
+  onDeliveryPayment?: OnDeliveryPayment | null;
 };
 
 export type PaymentIntent =
   | "CASH_ON_DELIVERY"
   | "CARD_ON_DELIVERY"
   | "PIX_ON_DELIVERY"
+  /**
+   * VALE-REFEICAO / VALE-ALIMENTACAO na porta. Mesma maquininha do cartao, mas
+   * a intencao e outra: quem tem saldo de vale e nao tem limite no credito
+   * precisa saber ANTES de montar a sacola que aquela loja recebe. So existe
+   * onde a filial se credenciou (ver `Store.onDeliveryPayment`).
+   */
+  | "VOUCHER_ON_DELIVERY"
   /**
    * PAGO DENTRO DO SITE, antes de a loja aceitar. Nao e "Pix na entrega" com
    * outro nome: aqui o dinheiro entra ANTES, e por isso ele so existe quando a
@@ -137,6 +195,18 @@ export type OnlinePayment = {
   pix: "disabled" | "offered" | "required";
   /** Acima DESTE valor o pre-pagamento passa a ser obrigatorio. */
   requiredAboveCents: number;
+};
+
+/**
+ * O que a loja recebe NA PORTA alem de dinheiro, cartao e Pix.
+ *
+ * Booleano e nao um modo de tres estados como o Pix online: nao existe "exigir
+ * vale". Dinheiro, cartao e Pix na entrega nao viajam aqui porque estao sempre
+ * disponiveis — publica-los como `true` fixo seria descrever um interruptor
+ * que nao existe.
+ */
+export type OnDeliveryPayment = {
+  voucher: boolean;
 };
 
 /**

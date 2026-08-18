@@ -446,6 +446,7 @@ export class PublicOrderService {
         publicOrderHourlyValueCapCents: true,
         publicOrderOnlinePixMode: true,
         publicOrderPrepayAboveCents: true,
+        publicOrderAcceptsVoucher: true,
       },
     });
     if (!settings) {
@@ -710,6 +711,18 @@ export class PublicOrderService {
       onlinePixEnabled:
         onlinePixReleaseEnabled &&
         settings.publicOrderOnlinePixMode !== PublicOrderOnlinePixMode.DISABLED,
+      /*
+       * VALE-REFEICAO: politica da filial, e SEM capacidade de release por
+       * tras — de proposito.
+       *
+       * O Pix online tem uma porque move dinheiro dentro do nosso sistema antes
+       * de a loja aceitar, e um estorno errado ali e o cliente no telefone. O
+       * vale nao move nada aqui: e a mesma maquininha que ja sai com o
+       * entregador para o cartao, que tambem nao tem capacidade de release.
+       * Criar um kill switch global para isto seria inventar risco onde ele nao
+       * existe e deixar a venda parada esperando uma certificacao sem objeto.
+       */
+      voucherEnabled: settings.publicOrderAcceptsVoucher,
       regionalization: store,
     });
 

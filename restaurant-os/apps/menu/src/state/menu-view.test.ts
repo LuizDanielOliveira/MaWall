@@ -5,7 +5,11 @@ import {
   activeSectionId,
   countItems,
   filterMenu,
+  gapFillers,
   initialsOf,
+  POPULAR_SECTION_ID,
+  popularSection,
+  priceFloorOf,
   maximumOrderState,
   minimumOrderState,
   supportsQuickAdd,
@@ -213,4 +217,148 @@ test('um teto configurado e o outro nao ainda bloqueia pelo que existe', () => {
   assert.equal(soItens.reason, 'items');
   const soValor = maximumOrderState(60_000, 999, 50_000, undefined);
   assert.equal(soValor.reason, 'total');
+});
+
+// ── Coleção "Mais pedidos" e preço mínimo ───────────────────────────────────
+
+const produto = (over: Partial<MenuItem> & { id: string }): MenuItem => ({
+  name: 'Item ' + over.id,
+  description: null,
+  priceCents: 1000,
+  imageUrl: null,
+  available: true,
+  modifierGroups: [],
+  ...over,
+});
+
+const categoria = (id: string, items: MenuItem[]): MenuCategory => ({
+  id,
+  name: 'Cat ' + id,
+  items,
+});
+
+test('a coleção ordena por POSIÇÃO crescente, não por contagem', () => {
+  const secao = popularSection([
+    categoria('a', [
+      produto({ id: '1', popularity: 3 }),
+      produto({ id: '2', popularity: 1 }),
+    ]),
+    categoria('b', [produto({ id: '3', popularity: 2 })]),
+  ]);
+  assert.equal(secao?.items.map((i) => i.id).join(','), '2,3,1');
+  assert.equal(secao?.id, POPULAR_SECTION_ID);
+});
+
+test('sem ranking suficiente a coleção NAO existe', () => {
+  // Titulo "Mais pedidos" sobre dois itens e uma vitrine vazia com nome pomposo,
+  // e ainda empurra o cardapio de verdade para baixo.
+  assert.equal(popularSection([categoria('a', [produto({ id: '1' })])]), null);
+  assert.equal(
+    popularSection([
+      categoria('a', [
+        produto({ id: '1', popularity: 1 }),
+        produto({ id: '2', popularity: 2 }),
+      ]),
+    ]),
+    null,
+  );
+});
+
+test('item esgotado nao entra na colecao', () => {
+  // Abrir a loja com "Mais pedidos" cheio de esgotado e pior que nao ter secao.
+  const secao = popularSection([
+    categoria('a', [
+      produto({ id: '1', popularity: 1, available: false }),
+      produto({ id: '2', popularity: 2 }),
+      produto({ id: '3', popularity: 3 }),
+      produto({ id: '4', popularity: 4 }),
+    ]),
+  ]);
+  assert.equal(secao?.items.map((i) => i.id).join(','), '2,3,4');
+});
+
+test('a colecao respeita o teto de itens', () => {
+  const muitos = Array.from({ length: 12 }, (_, i) =>
+    produto({ id: String(i), popularity: i + 1 }),
+  );
+  assert.equal(popularSection([categoria('a', muitos), ], 6)?.items.length, 6);
+});
+
+test('"a partir de" so aparece quando o preco REALMENTE sobe', () => {
+  // O caso comum: grupo obrigatorio que nao cobra nada (ponto da carne). Dizer
+  // "a partir de" ali e ruido sobre um preco exato.
+  assert.deepEqual(priceFloorOf(produto({ id: '1', priceCents: 4200 })), {
+    cents: 4200,
+    approximate: false,
+  });
+  assert.deepEqual(
+    priceFloorOf(produto({ id: '2', priceCents: 4200, priceFromCents: 4200 })),
+    { cents: 4200, approximate: false },
+  );
+  // Pizza com tamanho obrigatorio pago: aqui a frase e obrigatoria, senao o card
+  // anuncia um preco que o cliente nao consegue pagar.
+  assert.deepEqual(
+    priceFloorOf(produto({ id: '3', priceCents: 3000, priceFromCents: 5000 })),
+    { cents: 5000, approximate: true },
+  );
+});
+
+test('API antiga sem o campo cai no preco base, sem inventar nada', () => {
+  assert.deepEqual(
+    priceFloorOf(produto({ id: '1', priceCents: 900, priceFromCents: null })),
+    { cents: 900, approximate: false },
+  );
+});
+
+test('sugere o mais barato que RESOLVE o minimo sozinho', () => {
+  const cat = categoria('a', [
+    produto({ id: 'caro', priceCents: 4000 }),
+    produto({ id: 'exato', priceCents: 1200 }),
+    produto({ id: 'pouco', priceCents: 500 }),
+  ]);
+  // Falta R$ 12,00: "exato" resolve e e o mais barato que resolve. Empurrar o de
+  // R$ 40 trocaria um problema de UX por uma venda cancelada no checkout.
+  const s = gapFillers([cat], new Set(), 1200);
+  assert.equal(s[0].id, 'exato');
+  assert.equal(s[1].id, 'caro');
+});
+
+test('nao sugere o que ja esta na sacola nem o esgotado', () => {
+  const cat = categoria('a', [
+    produto({ id: 'nasacola', priceCents: 1500 }),
+    produto({ id: 'esgotado', priceCents: 1500, available: false }),
+    produto({ id: 'bom', priceCents: 1500 }),
+  ]);
+  assert.deepEqual(
+    gapFillers([cat], new Set(['nasacola']), 1200).map((i) => i.id),
+    ['bom'],
+  );
+});
+
+test('sem ninguem que resolva, oferece os mais caros (chega mais perto)', () => {
+  const cat = categoria('a', [
+    produto({ id: 'a', priceCents: 200 }),
+    produto({ id: 'b', priceCents: 900 }),
+    produto({ id: 'c', priceCents: 600 }),
+  ]);
+  assert.deepEqual(
+    gapFillers([cat], new Set(), 5000).map((i) => i.id),
+    ['b', 'c', 'a'],
+  );
+});
+
+test('minimo ja atingido nao sugere nada', () => {
+  const cat = categoria('a', [produto({ id: 'x' })]);
+  assert.deepEqual(gapFillers([cat], new Set(), 0), []);
+});
+
+test('a sugestao usa o preco REAL, nao o base', () => {
+  // Sugerir uma pizza "de R$ 30" que sai por R$ 50 faria a sugestao mentir
+  // justamente no numero que ela existe para consertar.
+  const cat = categoria('a', [
+    produto({ id: 'pizza', priceCents: 3000, priceFromCents: 5000 }),
+    produto({ id: 'suco', priceCents: 3500 }),
+  ]);
+  // Falta R$ 32: o suco (3500) resolve e e mais barato que a pizza real (5000).
+  assert.equal(gapFillers([cat], new Set(), 3200)[0].id, 'suco');
 });

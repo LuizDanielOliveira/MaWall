@@ -1,100 +1,13 @@
 /**
- * Storefront público — linguagem visual das 6 telas de referência.
+ * Estilos das telas da loja publica.
  *
- * Tokens copiados de `apps/web/src/design-system/v2/tokens.css` em vez de
- * importados: os dois apps têm build separado, e importar arrastaria os 430 KiB
- * de CSS do sistema de gestão para a tela de quem só quer pedir comida. O que
- * está aqui é o subconjunto que esta página usa, com os MESMOS valores.
- *
- * CONTRASTE — medido, não estimado:
- *   branco sobre terracota #c63817 ......... 5,28:1  AA
- *   grafite #171719 sobre coral #ff6b4a .... 6,35:1  AA
- *   BRANCO sobre coral ..................... 2,82:1  REPROVA
- * Por isso o texto do botão primário é sempre `var(--ros-on-brand)`, que troca
- * de valor entre os temas. Cor fixa aqui reproduziria o bug do CTA do garçom.
- *
- * O par de marca estava medido; `--ros-ink-faint` NÃO estava, e reprovava:
- * `rgba(32,28,24,0.45)` dá 2,85:1 sobre branco e 2,77:1 sobre o canvas — abaixo
- * até do mínimo de texto grande, e todos os usos dele são de 0.75rem. Um deles
- * é "Guarde este link para acompanhar.", a instrução mais importante da tela de
- * confirmação: sem o link, um cliente sem conta não tem como reabrir o pedido.
- * Recalibrado abaixo, com as duas medidas escritas ao lado.
+ * OS TOKENS NAO MORAM MAIS AQUI. Eles foram para `shop-tokens.css`, que e o
+ * sistema de design da loja — com vocabulario proprio (`--store-*`) em vez dos
+ * tokens copiados do sistema de gestao, e com a razao de contraste medida ao
+ * lado de cada cor. Este arquivo consome; nao define.
  */
 
-:root {
-  --ros-font-display: 'Space Grotesk Variable', 'Space Grotesk', system-ui, sans-serif;
-  --ros-font-ui: 'Hanken Grotesk Variable', 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
 
-  --ros-canvas: #f3efe7;
-  --ros-canvas-soft: #faf8f3;
-  --ros-surface: #ffffff;
-  --ros-surface-soft: #faf8f3;
-
-  --ros-ink: #201c18;
-  --ros-ink-muted: rgba(32, 28, 24, 0.62);
-  /* Era 0.45 (2,84:1 sobre branco, 2,77:1 sobre o canvas): reprovava.
-     0.64 mede 5,09:1 sobre #ffffff e 4,83:1 sobre o canvas #f3efe7 — este é o
-     fundo que manda, porque é o mais escuro dos três.
-     Note que 0.64 é MAIS opaco que `--ros-ink-muted` (0.62). Não é engano: o
-     muted já está em 4,53:1 sobre este canvas, ou seja, encostado no piso. Não
-     existe um terceiro degrau mais claro que passe — sobre um papel quente
-     como este, o silêncio do "faint" tem de vir do tamanho e do peso, e não de
-     menos contraste. */
-  --ros-ink-faint: rgba(32, 28, 24, 0.64);
-
-  --ros-brand: #c63817;
-  --ros-brand-action: #c63817;
-  --ros-brand-strong: #a93017;
-  --ros-brand-soft: #f9e3db;
-  --ros-on-brand: #ffffff;
-
-  --ros-border: rgba(40, 32, 24, 0.12);
-  --ros-border-strong: rgba(40, 32, 24, 0.2);
-
-  --ros-danger-strong: #a3231f;
-  --ros-success-strong: #1c6144;
-
-  --ros-radius-sm: 0.75rem;
-  --ros-radius-md: 1rem;
-  --ros-radius-lg: 1.5rem;
-  --ros-radius-pill: 999px;
-
-  --ros-shadow-sm: 0 10px 26px -14px rgba(24, 16, 8, 0.2), 0 2px 8px -4px rgba(24, 16, 8, 0.1);
-  --ros-shadow-md: 0 18px 48px -20px rgba(24, 16, 8, 0.24), 0 4px 14px -6px rgba(24, 16, 8, 0.12);
-  --ros-shadow-lg: 0 40px 80px -36px rgba(24, 16, 8, 0.34), 0 8px 24px -12px rgba(24, 16, 8, 0.18);
-
-  --shop-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --shop-bar-height: 4.5rem;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ros-canvas: #171719;
-    --ros-canvas-soft: #1d1d20;
-    --ros-surface: #232326;
-    --ros-surface-soft: #1d1d20;
-
-    --ros-ink: #f3efe7;
-    --ros-ink-muted: rgba(243, 239, 231, 0.66);
-    /* Era 0.46 (4,03:1 sobre a superfície #232326): reprovava também no
-       escuro. 0.56 mede 5,27:1 sobre #232326 e 4,99:1 sobre #2a2a2e, que é o
-       fundo mais claro em que este tom aparece — e por isso o que manda. */
-    --ros-ink-faint: rgba(243, 239, 231, 0.56);
-
-    --ros-brand: #ff6b4a;
-    --ros-brand-action: #ff6b4a;
-    --ros-brand-strong: #ff8a6d;
-    --ros-brand-soft: rgba(255, 107, 74, 0.14);
-    /* Grafite, NÃO branco: branco sobre coral mede 2,82:1 e reprova. */
-    --ros-on-brand: #171719;
-
-    --ros-border: rgba(243, 239, 231, 0.14);
-    --ros-border-strong: rgba(243, 239, 231, 0.24);
-
-    --ros-danger-strong: #ff9d94;
-    --ros-success-strong: #7fd6ae;
-  }
-}
 
 * {
   box-sizing: border-box;

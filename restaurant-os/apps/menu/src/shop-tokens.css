@@ -1,0 +1,324 @@
+/**
+ * O SISTEMA DE DESIGN DA LOJA PÚBLICA.
+ *
+ * ═══════════════════════════════════════════════════════════════════════════
+ * POR QUE ESTE ARQUIVO EXISTE
+ * ═══════════════════════════════════════════════════════════════════════════
+ *
+ * A vitrine vestia os tokens do SISTEMA DE GESTÃO, copiados de
+ * `apps/web/src/design-system/v2/tokens.css`. Consequência, nas palavras do
+ * dono: "todas as filiais tenderiam a parecer um MaWall escuro com a logo do
+ * restaurante". Não era exagero — era literalmente a mesma paleta, os mesmos
+ * cartões cinza e as mesmas bordas finas de um painel administrativo.
+ *
+ * Aqui a loja passa a ter VOCABULÁRIO PRÓPRIO: `--store-*`. Os `--ros-*`, que
+ * 505 declarações espalhadas pelas folhas ainda consomem, deixam de ser a fonte
+ * da verdade e passam a DERIVAR daqui (ver "A PONTE", no fim do arquivo).
+ *
+ * Renomear os 505 usos não traria nada: o que fazia a loja parecer backoffice
+ * não eram os nomes, eram os VALORES e a gramática visual. O que muda é quem
+ * manda — e quem manda agora é a loja.
+ *
+ * ═══════════════════════════════════════════════════════════════════════════
+ * CONTRASTE: MEDIDO, NUNCA ESTIMADO
+ * ═══════════════════════════════════════════════════════════════════════════
+ *
+ * Cada par abaixo tem a razão WCAG calculada ao lado. O gate de navegador
+ * remede tudo em página, em até 400 elementos de texto, e reprova abaixo de
+ * 4,5:1 — então cor escolhida no olho vira build vermelha, não opinião.
+ *
+ * Dois tons foram DESCARTADOS por medição, e ficam registrados para ninguém
+ * tentar de novo:
+ *   `#857a6f` como terceiro degrau claro ..... 3,79:1 sobre o papel   REPROVA
+ *   `#968b7e` como terceiro degrau escuro .... 4,42:1 sobre o elevado REPROVA
+ * Não existe um terceiro nível mais apagado que passe. O silêncio do texto
+ * terciário tem de vir do TAMANHO e do PESO, nunca de menos contraste.
+ *
+ * ═══════════════════════════════════════════════════════════════════════════
+ * TRÊS NÍVEIS DE SUPERFÍCIE. NÃO QUATRO.
+ * ═══════════════════════════════════════════════════════════════════════════
+ *
+ * `bg` (o papel) → `surface` (o cartão) → `surface-raised` (o que flutua).
+ * O diagnóstico cita "muitos cards cinza" e "cards dentro de cards": um quarto
+ * nível é exatamente como isso acontece. Se algo precisa se destacar DENTRO de
+ * um cartão, o caminho é espaço e tipografia — não mais uma caixa.
+ */
+
+:root {
+  /* ── Tipografia ──────────────────────────────────────────────────────── */
+  --store-font-display: 'Space Grotesk Variable', 'Space Grotesk', system-ui,
+    sans-serif;
+  --store-font-ui: 'Hanken Grotesk Variable', 'Hanken Grotesk', system-ui,
+    -apple-system, sans-serif;
+
+  /*
+   * Escala com HIERARQUIA DE VERDADE. A anterior andava de 0,875 a 1,25rem —
+   * sete tamanhos quase iguais, e o olho não sabia onde pousar. Os saltos aqui
+   * se distinguem a um metro de distância, que é como alguém lê um cardápio no
+   * celular enquanto anda.
+   *
+   * `clamp` no maior: 1,75rem num 320px e 2,25rem no desktop, sem media query.
+   */
+  --store-text-hero: clamp(1.75rem, 1.4rem + 1.6vw, 2.25rem);
+  --store-text-section: 1.375rem;
+  --store-text-item: 1.0625rem;
+  --store-text-body: 1rem;
+  --store-text-small: 0.875rem;
+  /* Etiqueta: só em caixa alta e com entreletra — abaixo disto vira ilegível. */
+  --store-text-label: 0.75rem;
+
+  /* ── Ritmo: grade de 4px ─────────────────────────────────────────────── */
+  --store-space-1: 0.25rem;
+  --store-space-2: 0.5rem;
+  --store-space-3: 0.75rem;
+  --store-space-4: 1rem;
+  --store-space-5: 1.5rem;
+  --store-space-6: 2rem;
+  --store-space-7: 3rem;
+  /* Margem lateral: 16px no celular, até 32px no desktop. */
+  --store-gutter: clamp(1rem, 3vw, 2rem);
+
+  /*
+   * ── Alvos ────────────────────────────────────────────────────────────
+   * 48px é o controle padrão; 44px é o PISO de qualquer alvo de toque. A WCAG
+   * 2.2 pede 24px no nível AA, mas isto é um cardápio usado com uma mão,
+   * andando, por gente de toda idade — o piso interno é 44.
+   */
+  --store-control: 3rem;
+  --store-tap-min: 2.75rem;
+
+  /* ── Forma ───────────────────────────────────────────────────────────── */
+  --store-radius-sm: 0.625rem;
+  --store-radius-md: 1rem;
+  --store-radius-lg: 1.25rem;
+  /* Camada de baixo: 24px no topo, o gesto que o celular já ensinou. */
+  --store-radius-sheet: 1.5rem;
+  --store-radius-pill: 999px;
+
+  /*
+   * ── Sombras discretas ────────────────────────────────────────────────
+   * QUENTES, não cinza-azuladas: sombra neutra sobre papel quente parece
+   * sujeira. E baixas de propósito — a separação vem da superfície, não de um
+   * cartão levitando.
+   */
+  --store-shadow-sm: 0 1px 2px rgba(60, 42, 28, 0.06),
+    0 4px 12px -6px rgba(60, 42, 28, 0.08);
+  --store-shadow-md: 0 2px 6px rgba(60, 42, 28, 0.07),
+    0 12px 28px -12px rgba(60, 42, 28, 0.14);
+  --store-shadow-lg: 0 8px 20px -8px rgba(60, 42, 28, 0.16),
+    0 32px 64px -32px rgba(60, 42, 28, 0.24);
+
+  --store-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* ═══ TEMA CLARO — o padrão, e o estado seguro ═══════════════════════ */
+
+  /* Papel quente. Branco puro num cardápio parece formulário. */
+  --store-bg: #f7f3ed;
+  --store-surface: #ffffff;
+  --store-surface-raised: #fffdfa;
+
+  --store-text: #1c1917; /* 15,82:1 sobre o papel */
+  --store-text-muted: #6b6259; /* 5,40:1 sobre o papel · 5,97:1 sobre o cartão */
+  --store-text-faint: #746a60; /* 4,78:1 sobre o papel · 5,29:1 sobre o cartão */
+
+  /*
+   * MENOS BORDA. A anterior usava 0,12 de opacidade em tudo, e o resultado é o
+   * "muitas bordas finas" do diagnóstico. Aqui a borda comum quase desaparece —
+   * quem separa é a superfície — e a forte só aparece onde há interação.
+   */
+  --store-border: rgba(28, 25, 23, 0.07);
+  --store-border-strong: rgba(28, 25, 23, 0.16);
+
+  --store-brand: #c63817;
+  --store-brand-strong: #a93017;
+  --store-brand-soft: #fbe9e2;
+  --store-brand-contrast: #ffffff; /* 5,28:1 sobre o terracota */
+
+  /* Verde SÓ para aberto/sucesso; vermelho SÓ para erro/destruição. */
+  --store-success: #1c6144; /* 6,68:1 sobre o papel */
+  --store-warning: #8a5a00; /* 5,36:1 sobre o papel */
+  --store-danger: #a3231f; /* 6,74:1 sobre o papel */
+}
+
+/* ═══ TEMA ESCURO — escolha da MARCA, nunca do sistema operacional ═════════
+ *
+ * Os três estados existem porque `prefers-color-scheme` sozinho tirava a
+ * decisão da filial. Atributo ausente = claro (vale até com o JS desligado);
+ * `dark` força; `auto` devolve o aparelho a quem pediu por ele.
+ *
+ * Os tons abaixo foram medidos contra `surface-raised`, que é o fundo MAIS
+ * CLARO do tema escuro — é ele que manda, não o fundo da página.
+ */
+:root[data-theme='dark'] {
+  --store-bg: #17161a;
+  --store-surface: #201f24;
+  --store-surface-raised: #29272e;
+
+  --store-text: #f5f1ea; /* 13,10:1 sobre o elevado */
+  --store-text-muted: #b0a79c; /* 6,22:1 sobre o elevado */
+  --store-text-faint: #a49a8e; /* 5,33:1 sobre o elevado */
+
+  --store-border: rgba(245, 241, 234, 0.1);
+  --store-border-strong: rgba(245, 241, 234, 0.22);
+
+  /* Coral: o terracota some sobre o grafite. */
+  --store-brand: #ff6b4a;
+  --store-brand-strong: #ff8a6d;
+  --store-brand-soft: rgba(255, 107, 74, 0.15);
+  /* GRAFITE, não branco: branco sobre coral mede 2,82:1 e reprova. */
+  --store-brand-contrast: #171719; /* 6,35:1 */
+
+  --store-success: #7fd6ae; /* 8,52:1 sobre o elevado */
+  --store-warning: #f0c26b; /* 8,87:1 */
+  --store-danger: #ff9d94; /* 7,38:1 */
+
+  /* Sombra no escuro é ausência de luz, não borrão preto sobre preto. */
+  --store-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --store-shadow-md: 0 2px 6px rgba(0, 0, 0, 0.45),
+    0 12px 28px -12px rgba(0, 0, 0, 0.6);
+  --store-shadow-lg: 0 8px 20px -8px rgba(0, 0, 0, 0.55),
+    0 32px 64px -32px rgba(0, 0, 0, 0.7);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto'] {
+    --store-bg: #17161a;
+    --store-surface: #201f24;
+    --store-surface-raised: #29272e;
+
+    --store-text: #f5f1ea;
+    --store-text-muted: #b0a79c;
+    --store-text-faint: #a49a8e;
+
+    --store-border: rgba(245, 241, 234, 0.1);
+    --store-border-strong: rgba(245, 241, 234, 0.22);
+
+    --store-brand: #ff6b4a;
+    --store-brand-strong: #ff8a6d;
+    --store-brand-soft: rgba(255, 107, 74, 0.15);
+    --store-brand-contrast: #171719;
+
+    --store-success: #7fd6ae;
+    --store-warning: #f0c26b;
+    --store-danger: #ff9d94;
+
+    --store-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --store-shadow-md: 0 2px 6px rgba(0, 0, 0, 0.45),
+      0 12px 28px -12px rgba(0, 0, 0, 0.6);
+    --store-shadow-lg: 0 8px 20px -8px rgba(0, 0, 0, 0.55),
+      0 32px 64px -32px rgba(0, 0, 0, 0.7);
+  }
+}
+
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ * A PONTE
+ * ═══════════════════════════════════════════════════════════════════════════
+ *
+ * As folhas existentes consomem `--ros-*` em 505 lugares. Em vez de reescrever
+ * os 505 — diff enorme, risco alto, ganho visual zero — cada `--ros-*` passa a
+ * APONTAR para o token da loja. Trocar um valor de `--store-*` repinta a
+ * vitrine inteira de uma vez, e o sistema de gestão deixa de ser a origem de
+ * qualquer decisão visual daqui.
+ *
+ * Isto mora em `:root` puro, especificidade (0,1,0), de propósito: a folha de
+ * accent injetada em runtime (`state/accent.ts`) usa os MESMOS seletores de
+ * tema e entra depois no `<head>`, então ela continua vencendo para a cor da
+ * marca. Subir a especificidade daqui quebraria essa ordem em silêncio — e o
+ * sintoma seria a filial que escolheu azul aparecendo terracota só no escuro.
+ */
+:root {
+  --ros-font-display: var(--store-font-display);
+  --ros-font-ui: var(--store-font-ui);
+
+  --ros-canvas: var(--store-bg);
+  --ros-canvas-soft: var(--store-surface-raised);
+  --ros-surface: var(--store-surface);
+  --ros-surface-soft: var(--store-surface-raised);
+
+  --ros-ink: var(--store-text);
+  --ros-ink-muted: var(--store-text-muted);
+  --ros-ink-faint: var(--store-text-faint);
+
+  --ros-brand: var(--store-brand);
+  --ros-brand-action: var(--store-brand);
+  --ros-brand-strong: var(--store-brand-strong);
+  --ros-brand-soft: var(--store-brand-soft);
+  --ros-on-brand: var(--store-brand-contrast);
+
+  --ros-border: var(--store-border);
+  --ros-border-strong: var(--store-border-strong);
+
+  --ros-danger-strong: var(--store-danger);
+  --ros-success-strong: var(--store-success);
+
+  --ros-radius-sm: var(--store-radius-sm);
+  --ros-radius-md: var(--store-radius-md);
+  --ros-radius-lg: var(--store-radius-lg);
+  --ros-radius-pill: var(--store-radius-pill);
+
+  --ros-shadow-sm: var(--store-shadow-sm);
+  --ros-shadow-md: var(--store-shadow-md);
+  --ros-shadow-lg: var(--store-shadow-lg);
+
+  --shop-ease: var(--store-ease);
+  --shop-gutter: var(--store-gutter);
+}
+
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ * REFERÊNCIAS ÓRFÃS — encontradas por varredura, não por leitura
+ * ═══════════════════════════════════════════════════════════════════════════
+ *
+ * Uma varredura de `var(--x)` contra `--x:` achou seis tokens consumidos e
+ * definidos em lugar nenhum. Cinco já estavam assim antes desta frente, e três
+ * deles eram DEFEITO SILENCIOSO: sem valor de reserva, a declaração inteira é
+ * inválida e o navegador a descarta — a borda não desenha, a cor não aplica, o
+ * fundo fica transparente. Nada quebra visivelmente o bastante para alguém
+ * abrir um bug, e por isso ficou.
+ *
+ *   `--ros-line` ......... `border: 1px solid var(--ros-line)` sem reserva:
+ *                          o separador simplesmente não existia.
+ *   `--ros-text-muted` ... a cor do texto da tela de falha não aplicava.
+ *   `--shop-surface` ..... um fundo que ficava transparente.
+ *
+ * Dois tinham reserva e portanto funcionavam, mas fora da paleta:
+ * `--ros-focus` caía num teal `#164e63` que não pertence a esta loja, e
+ * `--shop-display` caía em `inherit`, perdendo a fonte de display.
+ *
+ * O sexto, `--h`, não é órfão: vem de estilo inline em `ProductCard` e
+ * `ProductConfigurator` (`style={{ '--h': hueOf(nome) }}`), que é como cada
+ * produto sem foto ganha um campo de cor estável derivado do próprio nome.
+ */
+:root {
+  /* Altura da barra fixa "Ver pedido". Vive aqui porque quatro folhas reservam
+     espaço por baixo dela — se ela sumir, a barra passa a cobrir conteúdo. */
+  --shop-bar-height: 4.5rem;
+
+  /* O anel de foco é da MARCA, não um teal solto. Precisa de 3:1 contra o que
+     está ao lado, e o par terracota/coral já é medido nos dois temas. */
+  --ros-focus: var(--store-brand);
+
+  --ros-line: var(--store-border-strong);
+  --ros-text-muted: var(--store-text-muted);
+  --shop-surface: var(--store-surface);
+  --shop-display: var(--store-font-display);
+}
+
+/**
+ * TEXTO DA MARCA SOBRE O FUNDO SUAVE DA MARCA — use o tom FORTE.
+ *
+ * Medido: `--store-brand` (#c63817) sobre `--store-brand-soft` dá **4,49:1** e
+ * reprova o piso de 4,5:1. E não é defeito desta paleta — o valor anterior
+ * media 4,28:1, ainda pior. O par simplesmente nunca passou, e o gate registrava
+ * isso como dívida em quatro percursos.
+ *
+ * Não existe fundo suave que resolva: escurecê-lo derruba o contraste do texto
+ * comum por cima, e clareá-lo piora o da marca. Quem resolve é o TOM FORTE
+ * (#a93017 sobre o suave = **5,72:1**), que é exatamente para isso que ele
+ * existe no sistema.
+ *
+ * Regra prática: fundo `--store-brand-soft` pede texto `--store-brand-strong`.
+ * `--store-brand` puro serve para ícone, borda e preenchimento — não para texto
+ * pequeno sobre o suave.
+ */

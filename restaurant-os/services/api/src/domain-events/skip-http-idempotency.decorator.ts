@@ -8,7 +8,25 @@ export type SkipIdempotencyReason =
   | 'ONE_TIME_SECRET'
   | 'CANONICAL_DEFAULT_OFF'
   | 'AUTH_PROTOCOL'
-  | 'IDEMPOTENCY_PROTOCOL';
+  | 'IDEMPOTENCY_PROTOCOL'
+  /**
+   * CONVERGENCIA COM PROVEDOR EXTERNO — reconsulta/varredura cuja exatidao ja
+   * vem de uma chave DERIVADA e duravel, nao da chave HTTP do cliente.
+   *
+   * Nao e dispensa de rigor, e a leitura correta do que a rota faz. O recibo
+   * HTTP guarda a PRIMEIRA resposta e a devolve em todo replay; numa rota cujo
+   * proposito e "pergunte de novo ao provedor e convirja", isso transformaria
+   * o comando no seu oposto — o operador pediria o estado de agora e receberia
+   * o de minutos atras, com o dinheiro parado no meio.
+   *
+   * A exigencia que substitui o recibo e mais forte, e cada uso precisa
+   * nomea-la na justificativa: TODO efeito de dinheiro alcancado por esta rota
+   * ja atravessa um comando idempotente proprio, com chave derivada do recurso
+   * (ex.: `payment-charge:{id}`), de modo que repetir a rota — por duplo
+   * clique, por concorrencia ou por retentativa — nao pode gravar o mesmo
+   * dinheiro duas vezes.
+   */
+  | 'PROVIDER_CONVERGENCE';
 
 export type SkipIdempotencyPolicy =
   | {

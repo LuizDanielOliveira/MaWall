@@ -101,6 +101,12 @@ export function StorefrontIdentityBlock({
         description={descriptionDraft.trim()}
       />
 
+      <ThemeField
+        value={data.theme}
+        disabled={disabled}
+        onCommit={(theme) => onCommit({ theme })}
+      />
+
       <p className="sfp__note">
         <TriangleAlert size={14} aria-hidden="true" />
         {t("settings.storefront.identity.hosting")}
@@ -328,5 +334,58 @@ function UrlField({
         {hint}
       </p>
     </div>
+  );
+}
+
+/**
+ * O TEMA DA VITRINE — e por que ele nasceu como um defeito.
+ *
+ * A loja publica aplicava a paleta escura por `prefers-color-scheme`, usando os
+ * MESMOS tokens do sistema de gestao. Consequencia: todo restaurante aberto num
+ * celular no modo escuro aparecia como "um painel administrativo escuro com a
+ * logo do dono" — e nao havia campo nenhum para dizer o contrario.
+ *
+ * Radios nativos, e nao um `<select>`: sao tres opcoes curtas, e o dono precisa
+ * VER as tres para entender que "automatico" existe. Dentro de um select, a
+ * opcao que ele nao abriu nao existe para ele.
+ *
+ * A consequencia de cada escolha fica escrita embaixo, e nao dentro do rotulo:
+ * tres rotulos com duas linhas viram um paredao que ninguem le.
+ */
+function ThemeField({
+  value,
+  disabled,
+  onCommit,
+}: {
+  value: StorefrontConfig["theme"];
+  disabled: boolean;
+  onCommit: (theme: StorefrontConfig["theme"]) => void;
+}) {
+  const { t } = useTranslation();
+  const options: Array<StorefrontConfig["theme"]> = ["light", "dark", "auto"];
+
+  return (
+    <fieldset className="sfp__theme" disabled={disabled}>
+      <legend className="sfp__label">
+        {t("settings.storefront.identity.themeLabel")}
+      </legend>
+      <div className="sfp__theme-options">
+        {options.map((option) => (
+          <label key={option} className="sfp__theme-option">
+            <input
+              type="radio"
+              name="storefront-theme"
+              value={option}
+              checked={value === option}
+              onChange={() => onCommit(option)}
+            />
+            <span>{t(`settings.storefront.identity.theme.${option}`)}</span>
+          </label>
+        ))}
+      </div>
+      <p className="sfp__hint">
+        {t(`settings.storefront.identity.themeHint.${value}`)}
+      </p>
+    </fieldset>
   );
 }

@@ -1208,6 +1208,10 @@ export class ReportsService {
       creditMachineCents: get(PaymentMethod.CREDIT_MACHINE),
       debitMachineCents: get(PaymentMethod.DEBIT_MACHINE),
       pixExternalCents: get(PaymentMethod.PIX_EXTERNAL),
+      // Separado de `pixExternalCents` porque responde outra pergunta: o
+      // externo o dono confere no extrato do banco dele, este no extrato do
+      // gateway — e so este chega liquido de taxa.
+      pixOnlineCents: get(PaymentMethod.PIX_ONLINE),
       voucherCents: get(PaymentMethod.VOUCHER),
       pendingCents: get(PaymentMethod.PENDING),
       totalCents: grouped

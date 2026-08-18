@@ -75,11 +75,20 @@ type DialogState =
   | { type: "close" }
   | null;
 
+// A COMPOSICAO do turno — tudo que entrou, inclusive o que nao passa pela
+// gaveta. `PIX_ONLINE` precisa estar aqui porque o total do cabecalho
+// (`grossPaymentsCents`) o soma: sem a linha, o painel nao fecha com o proprio
+// numero que exibe logo acima, e o operador procura um erro que nao existe.
+//
+// Aparecer aqui NAO e o mesmo que ser conferido. A conferencia do fechamento
+// sai de `reconciliationMethods` no servidor, onde `PIX_ONLINE` fica de fora
+// de proposito — esta lista informa, aquela cobra.
 const paymentOrder: PaymentMethod[] = [
   "CASH",
   "CREDIT_MACHINE",
   "DEBIT_MACHINE",
   "PIX_EXTERNAL",
+  "PIX_ONLINE",
   "VOUCHER",
   "COURTESY",
   "PENDING",
@@ -1928,7 +1937,8 @@ function CashEquationRow({
 
 function PaymentIcon({ method }: { method: PaymentMethod }) {
   if (method === "CASH") return <Banknote size={15} />;
-  if (method === "PIX_EXTERNAL") return <Smartphone size={15} />;
+  if (method === "PIX_EXTERNAL" || method === "PIX_ONLINE")
+    return <Smartphone size={15} />;
   if (method === "CREDIT_MACHINE" || method === "DEBIT_MACHINE")
     return <CreditCard size={15} />;
   return <WalletCards size={15} />;

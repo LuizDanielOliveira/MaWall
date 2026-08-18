@@ -1,0 +1,22 @@
+-- PIX QUE CAIU NO GATEWAY, NAO NA CHAVE DA CASA.
+--
+-- A cobranca Pix integrada (link publico e PDV) liquidava como `PIX_EXTERNAL`.
+-- Mas `PIX_EXTERNAL` descreve um fato especifico: o cliente transferiu direto
+-- para a chave do dono. Esse dinheiro cai na conta bancaria dele, aparece no
+-- extrato no mesmo dia e nao tem taxa.
+--
+-- O Pix do gateway nao e nada disso: cai na conta do PagSeguro, chega liquido
+-- de MDR e so e conferivel contra o extrato do provedor. Como `PIX_EXTERNAL`
+-- esta em `reconciliationMethods`, o operador fechava o turno conferindo um
+-- total que incluia dinheiro ausente do extrato dele — a mesma diferenca
+-- inexistente que `CHANNEL_PREPAID` foi criado para evitar no iFood.
+--
+-- Nao ha `DEFAULT` novo e nenhuma linha existente muda: e um valor a mais no
+-- vocabulario. Os `Record<PaymentMethod, ...>` do codigo forcam cada consumidor
+-- a decidir o que fazer com ele — ninguem herda um default silencioso.
+--
+-- NADA DE BACKFILL. As cobrancas ja liquidadas continuam `PIX_EXTERNAL`: o
+-- turno em que entraram ja foi conferido e fechado com aquele total, e
+-- reescrever o passado moveria dinheiro de um fechamento assinado. A separacao
+-- vale do proximo pagamento em diante.
+ALTER TYPE "PaymentMethod" ADD VALUE IF NOT EXISTS 'PIX_ONLINE';

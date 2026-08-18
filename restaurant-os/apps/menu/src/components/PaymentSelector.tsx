@@ -1,6 +1,6 @@
 import type { PaymentIntent } from '../api';
 import { MAX_MONEY_INPUT_CENTS, money, parseMoney } from '../format';
-import { paymentCardsFor, type OnlinePixPolicy } from '../state/online-payment';
+import { paymentCardsFor, type PaymentPolicy } from '../state/online-payment';
 import { t } from '../strings';
 
 /**
@@ -30,7 +30,7 @@ export function PaymentSelector({
   value: PaymentIntent | null;
   onChange: (intent: PaymentIntent) => void;
   pickup: boolean;
-  online: OnlinePixPolicy;
+  online: PaymentPolicy;
   currency: string;
   locale: string;
   disabled?: boolean;
@@ -193,12 +193,29 @@ export function CashChangeField({
 // importar um `.tsx`. A regra continua uma so; este componente recebe o erro
 // pronto via prop.
 
-function Glyph({ kind }: { kind: 'cash' | 'card' | 'pix' }) {
+function Glyph({ kind }: { kind: 'cash' | 'card' | 'pix' | 'voucher' }) {
   if (kind === 'card') {
     return (
       <svg className="shop-pay__glyph" viewBox="0 0 24 24" aria-hidden="true">
         <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" />
         <path d="M2.5 10h19" />
+      </svg>
+    );
+  }
+  if (kind === 'voucher') {
+    /*
+     * Cartão COM TALHER, e não o mesmo retângulo do crédito.
+     *
+     * O vale passa pela mesma maquininha, então o desenho fica na mesma
+     * família — mas dois cartões idênticos empilhados fariam o olho pular a
+     * linha inteira, que é justamente a linha que este cliente procura. O
+     * talher é o que diz "refeição" sem depender de ler o rótulo.
+     */
+    return (
+      <svg className="shop-pay__glyph" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" />
+        <path d="M9 9v6" />
+        <path d="M14.5 9v2.5a1.5 1.5 0 0 0 1.5 1.5v2" />
       </svg>
     );
   }
