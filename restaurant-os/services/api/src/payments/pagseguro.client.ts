@@ -553,6 +553,38 @@ export interface PagSeguroCardVoid {
   refundedCents: number | null;
 }
 
+/**
+ * O QUE O PROVEDOR RECLAMOU, EM VEZ DE SO O NUMERO DA RECUSA.
+ *
+ * "HTTP 400" sozinho custou duas rodadas inteiras de diagnostico em 18/08/2026:
+ * a primeira recusa era `customer` ausente, a segunda era
+ * `buyer email must not be equals to merchant email` — uma regra que nenhuma
+ * documentacao nossa poderia adivinhar e que so o corpo da resposta dizia. O
+ * operador via "erro ao gerar QR" e o log via um codigo generico.
+ *
+ * Extrai APENAS os campos de validacao (`code`, `parameter_name`,
+ * `description`), nunca o corpo cru: resposta de provedor pode carregar eco de
+ * requisicao, e o corpo da requisicao tem dado do pagador. Limitado a tres
+ * mensagens para nao transformar log em despejo.
+ */
+function validationDetail(body: unknown): string {
+  if (!body || typeof body !== 'object') return '';
+  const lista = (body as Record<string, unknown>).error_messages;
+  if (!Array.isArray(lista)) return '';
+  const partes = lista
+    .slice(0, 3)
+    .map((item) => {
+      if (!item || typeof item !== 'object') return '';
+      const e = item as Record<string, unknown>;
+      const campo = typeof e.parameter_name === 'string' ? e.parameter_name : '';
+      const texto = typeof e.description === 'string' ? e.description : '';
+      const codigo = typeof e.code === 'string' ? e.code : '';
+      return [codigo, campo, texto].filter(Boolean).join(' ');
+    })
+    .filter(Boolean);
+  return partes.length ? ` Provedor: ${partes.join('; ')}.` : '';
+}
+
 @Injectable()
 export class PagSeguroClient {
   constructor(
@@ -616,7 +648,7 @@ export class PagSeguroClient {
     if (response.status < 200 || response.status >= 300) {
       throw new IntegrationAdapterError(
         'PAGSEGURO_CHARGE_FAILED',
-        `Criacao de cobranca Pix recusada com HTTP ${response.status}.`,
+        `Criacao de cobranca Pix recusada com HTTP ${response.status}.${validationDetail(response.body)}`,
         response.status >= 500 || response.status === 429,
       );
     }

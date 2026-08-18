@@ -1138,6 +1138,15 @@ export const envSchema = z
      * ausencia falha NOMEADA na hora de cobrar
      * (`PAGSEGURO_PAYER_IDENTITY_MISSING`), e nao como 500 opaco.
      */
+    /*
+     * ATENCAO: PRECISA SER DIFERENTE DO E-MAIL DA CONTA DO LOJISTA.
+     *
+     * O provedor recusa com `40002 buyer email must not be equals to merchant
+     * email` — medido em 18/08/2026, depois de esta variavel ter sido
+     * preenchida com o e-mail da empresa, que era a escolha obvia e e
+     * justamente a proibida. Use um endereco proprio para cobranca
+     * (ex.: `pagador@suaempresa.com.br`).
+     */
     PAGSEGURO_PAYER_EMAIL: z.string().email().optional(),
     PAGSEGURO_PAYER_TAX_ID: z.string().min(11).max(18).optional(),
     PIX_CHARGE_RECONCILER_ENABLED: z
