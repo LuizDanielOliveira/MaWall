@@ -199,7 +199,10 @@ importers:
     dependencies:
       '@restaurant-os/contracts':
         specifier: workspace:*
-        version: link:../contracts
+        version: file:packages/contracts
+    dependenciesMeta:
+      '@restaurant-os/contracts':
+        injected: true
 
   packages/contracts: {}
 
@@ -2460,6 +2463,18 @@ packages:
         optional: true
       react-native:
         optional: true
+
+  '@restaurant-os/contracts@file:packages/contracts':
+    resolution: {directory: packages/contracts, type: directory}
+
+  '@restaurant-os/help-catalog@file:packages/help-catalog':
+    resolution: {directory: packages/help-catalog, type: directory}
+
+  '@restaurant-os/money-core@file:packages/money-core':
+    resolution: {directory: packages/money-core, type: directory}
+
+  '@restaurant-os/offline-sync@file:packages/offline-sync':
+    resolution: {directory: packages/offline-sync, type: directory}
 
   '@rolldown/pluginutils@1.0.0-rc.3':
     resolution: {integrity: sha512-eybk3TjzzzV97Dlj5c+XrBFW57eTNhzod66y9HrBlzJ6NsCrWCp/2kaPS3K9wJmurBC0Tdw4yPjXKZqlznim3Q==}
@@ -9251,6 +9266,14 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
       - immer
+
+  '@restaurant-os/contracts@file:packages/contracts': {}
+
+  '@restaurant-os/help-catalog@file:packages/help-catalog': {}
+
+  '@restaurant-os/money-core@file:packages/money-core': {}
+
+  '@restaurant-os/offline-sync@file:packages/offline-sync': {}
 
   '@rolldown/pluginutils@1.0.0-rc.3': {}
 
