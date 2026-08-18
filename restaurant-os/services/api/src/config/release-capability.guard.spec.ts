@@ -90,8 +90,25 @@ describe('ReleaseCapabilityGuard', () => {
     ).toThrow('Recurso indisponivel');
   });
 
+  /*
+   * PUBLIC_PIX_ONLINE saiu desta tabela em 18/08/2026 (decisao do dono, risco
+   * aceito por escrito). O teste logo abaixo prova o sentido novo: com opt-in
+   * cru em producao, a rota passa a responder em vez de sumir.
+   */
+  it('PUBLIC_PIX_ONLINE passa a valer em producao com opt-in cru', () => {
+    const releaseGuard = guard(
+      { capability: 'PUBLIC_PIX_ONLINE' },
+      {
+        NODE_ENV: 'production',
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_STORE_ENABLED: 'true',
+        PUBLIC_PIX_ONLINE: 'true',
+      },
+    );
+    expect(releaseGuard.canActivate(context)).toBe(true);
+  });
+
   it.each([
-    ['PUBLIC_PIX_ONLINE', { PUBLIC_STORE_ENABLED: 'true' }],
     ['IMPERSONATION_ENABLED', {}],
     ['SELF_SERVICE_ONBOARDING', { SELF_SIGNUP_ENABLED: 'true' }],
   ] as const)(

@@ -304,7 +304,23 @@ describe('production deploy preflight', () => {
     expect(lines.join('')).not.toContain(token);
   });
 
-  it('mantem Pix do storefront default-off ate existir refund intent duravel', () => {
+  /*
+   * O SENTIDO DESTE TESTE FOI INVERTIDO EM 18/08/2026, E O MOTIVO IMPORTA.
+   *
+   * Ele afirmava que o Pix do storefront ficava default-off "ate existir refund
+   * intent duravel". Essa era a condicao de saida escrita na propria guarda —
+   * e ela foi CUMPRIDA: `RefundIntent` e modelo persistido com
+   * `paymentChargeId @unique`, `refund-intent.service.ts` grava intent e outbox
+   * na mesma transacao sem tocar fio externo, e o worker do PX-02 faz
+   * provider-first com o reconciliador injetando o servico.
+   *
+   * Entao o teste passa a provar o outro lado: com a durabilidade existindo, o
+   * boot NAO e mais recusado por ela. Apagar o teste perderia a cobertura de
+   * que essa condicao continua sendo verdade — se alguem remover o
+   * `RefundIntent`, isto aqui nao acusa, mas os specs do PX-02 acusam, e este
+   * documenta por que a guarda saiu.
+   */
+  it('nao recusa mais o Pix do storefront: a durabilidade de estorno existe', () => {
     const result = checkProductionDeploy(
       {
         ...base,
@@ -315,10 +331,9 @@ describe('production deploy preflight', () => {
       'api',
     );
 
-    expect(result.issues).toContainEqual({
-      code: 'PUBLIC_PIX_REFUND_DURABILITY_REQUIRED',
-      name: 'PUBLIC_PIX_ONLINE',
-    });
+    expect(result.issues).not.toContainEqual(
+      expect.objectContaining({ name: 'PUBLIC_PIX_ONLINE' }),
+    );
   });
 
   /**
@@ -353,11 +368,11 @@ describe('production deploy preflight', () => {
         'DL_01_NOT_CERTIFIED',
         'PUBLIC_DELIVERY',
       ],
-      [
-        { PUBLIC_STOREFRONT: 'true', PUBLIC_PIX_ONLINE: 'true' },
-        'PX_01_PX_02_NOT_CERTIFIED',
-        'PUBLIC_PIX_ONLINE',
-      ],
+      // PUBLIC_PIX_ONLINE saiu daqui em 18/08/2026 por DUAS remocoes distintas,
+      // que vale nao confundir: a parede do beta caiu por decisao do dono com
+      // risco aceito; a guarda `PUBLIC_PIX_REFUND_DURABILITY_REQUIRED` caiu por
+      // MERITO — ela nomeava intent persistido, outbox na mesma transacao e
+      // consumidor de retomada, e os tres passaram a existir (PX-02).
       [
         { IMPERSONATION_ENABLED: 'true' },
         'SUP_01_NOT_CERTIFIED',
@@ -494,13 +509,8 @@ describe('production deploy preflight', () => {
 
   it.each([
     ['PUBLIC_DELIVERY', { DELIVERY_ENABLED: 'true', PUBLIC_DELIVERY: 'true' }],
-    [
-      'PUBLIC_PIX_ONLINE',
-      {
-        PUBLIC_STOREFRONT: 'true',
-        PUBLIC_PIX_ONLINE: 'true',
-      },
-    ],
+    // PUBLIC_PIX_ONLINE saiu desta tabela em 18/08/2026: a parede do beta caiu
+    // por decisao do dono. O teste logo acima cobre o sentido novo.
     [
       'AI_MODE',
       {

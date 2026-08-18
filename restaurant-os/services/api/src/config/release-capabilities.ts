@@ -106,7 +106,23 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
   // certificado e removido desta parede em 14/08/2026 — evidencia item a item
   // em docs/releases/dl01-certification-2026-08-14.md.
   PUBLIC_DELIVERY: 'DL_01_NOT_CERTIFIED',
-  PUBLIC_PIX_ONLINE: 'PX_01_PX_02_NOT_CERTIFIED',
+  // PUBLIC_PIX_ONLINE saiu desta parede em 18/08/2026 por DECISAO DO DONO, com o
+  // risco nomeado por escrito em docs/releases/px-online-decisao-do-dono-2026-08-18.md.
+  //
+  // NAO foi certificacao: dos quatro aceites de BLK-PIX-001, tres estao provados
+  // (cobranca limitada, callback perdido, estorno). O quarto — conciliacao D+1
+  // contra o extrato — nao e teste faltando e nunca vai fechar por trabalho
+  // nosso: o provedor nao expoe endpoint de extrato, entao o outro lado da conta
+  // nao existe. Manter a parede esperando por ele seria esperar para sempre.
+  //
+  // O caminho e o mesmo do INT-01 (iFood, 16/08): decisao operacional com risco
+  // aceito, e nao homologacao concluida. O risco aceito, nomeado: o cliente paga
+  // no link e recebe a comida, e nao ha como provar contra o extrato do gateway
+  // quanto entrou nem quando. O faturamento continua correto; o fechamento do
+  // mes fica sem o outro lado ate o provedor publicar extrato.
+  //
+  // O que NAO mudou: `PIX_ONLINE` segue fora de `reconciliationMethods`, entao o
+  // operador nunca confere na gaveta dinheiro que esta no gateway.
   // NAO e falta de certificacao — e falta de CONTRATO. BLK-CARD-001
   // (docs/program/blockers.md) e `BLOCKED_EXTERNAL_CONTRACT` com dono
   // Owner/Payments/Legal: aprovar provider e modelo, KYC, 3DS, antifraude e

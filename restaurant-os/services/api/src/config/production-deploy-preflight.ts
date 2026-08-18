@@ -77,7 +77,6 @@ export function checkProductionDeploy(
   // cobrando o que a parede antiga so prometia no comentario: que exista
   // recibo duravel com desfecho classificado para CADA comando de saida.
   checkConditionalExternalProviders(environment, issues);
-  checkPublicPixDurability(environment, issues);
   checkProviderWriteDurability(environment, issues);
   checkTenantGuardRollout(environment, profile, issues);
   for (const issue of releaseCapabilityIssues({
@@ -403,24 +402,33 @@ function checkProviderWriteDurability(
   }
 }
 
-/**
- * O cancelamento/recusa do ticket ja e CAS e grava audit + outbox junto da
- * decisao. O estorno do provedor, porem, ainda nao tem RefundIntent atomico
- * anterior ao fio. Ate existir intent persistido e consumidor de retomada, o
- * Pix do storefront permanece uma parede externa explicitamente default-off.
+/*
+ * O QUE EXISTIA AQUI, E POR QUE SAIU EM 18/08/2026.
+ *
+ * `checkPublicPixDurability` recusava `PUBLIC_PIX_ONLINE=true` com
+ * `PUBLIC_PIX_REFUND_DURABILITY_REQUIRED`. A justificativa escrita era precisa e
+ * nomeava a condicao de saida: "o estorno do provedor ainda nao tem RefundIntent
+ * atomico anterior ao fio. Ate existir intent persistido e consumidor de
+ * retomada, o Pix do storefront permanece uma parede externa".
+ *
+ * As TRES condicoes passaram a existir, e foram conferidas uma a uma antes de
+ * remover — guarda de dinheiro nao se apaga por conveniencia:
+ *
+ *   1. INTENT PERSISTIDO — `model RefundIntent` no schema, com
+ *      `paymentChargeId @unique`, que deduplica manual x cancelamento x expiracao.
+ *   2. OUTBOX JUNTO DA DECISAO — `refund-intent.service.ts` grava intent e outbox
+ *      na MESMA transacao; nenhum fio externo e tocado no request.
+ *   3. CONSUMIDOR DE RETOMADA — o worker do PX-02 faz provider-first e so
+ *      compensa o razao com recibo autoritativo; `pix-charge-reconciler.monitor`
+ *      o injeta.
+ *
+ * Ou seja: esta parede foi construida esperando um trabalho que foi entregue. O
+ * que a mantinha de pe era a propria checagem, nao o risco que ela descrevia.
+ *
+ * ISTO E DIFERENTE da saida de `PUBLIC_PIX_ONLINE` do beta wall, que foi decisao
+ * do dono com risco aceito (docs/releases/px-online-decisao-do-dono-2026-08-18.md).
+ * Esta aqui saiu por MERITO: a condicao escrita foi cumprida.
  */
-function checkPublicPixDurability(
-  environment: Record<string, unknown>,
-  issues: ProductionDeployIssue[],
-) {
-  if (environment.PUBLIC_PIX_ONLINE === 'true') {
-    addIssue(
-      issues,
-      'PUBLIC_PIX_REFUND_DURABILITY_REQUIRED',
-      'PUBLIC_PIX_ONLINE',
-    );
-  }
-}
 
 function checkSinapseQueueCapacity(env: Env, issues: ProductionDeployIssue[]) {
   const enabledCycles = [

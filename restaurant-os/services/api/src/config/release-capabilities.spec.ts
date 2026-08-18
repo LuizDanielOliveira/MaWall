@@ -136,7 +136,9 @@ describe('release capabilities', () => {
       PUBLIC_STOREFRONT: true,
       PUBLIC_PICKUP: true,
       PUBLIC_DELIVERY: false,
-      PUBLIC_PIX_ONLINE: false,
+      // Liberado em 18/08/2026 por decisao do dono, com risco aceito por
+      // escrito (docs/releases/px-online-decisao-do-dono-2026-08-18.md).
+      PUBLIC_PIX_ONLINE: true,
       AI_MODE: 'off',
       IMPERSONATION_ENABLED: false,
       SELF_SERVICE_ONBOARDING: false,
@@ -151,10 +153,9 @@ describe('release capabilities', () => {
     expect(releaseCapabilityIssues(requested)).toEqual(
       expect.arrayContaining([
         { code: 'DL_01_NOT_CERTIFIED', name: 'PUBLIC_DELIVERY' },
-        {
-          code: 'PX_01_PX_02_NOT_CERTIFIED',
-          name: 'PUBLIC_PIX_ONLINE',
-        },
+        // PUBLIC_PIX_ONLINE saiu desta lista em 18/08/2026 por decisao do dono,
+        // com risco aceito por escrito. Ver
+        // docs/releases/px-online-decisao-do-dono-2026-08-18.md.
         { code: 'AI_01_AI_02_NOT_CERTIFIED', name: 'AI_MODE' },
         { code: 'SUP_01_NOT_CERTIFIED', name: 'IMPERSONATION_ENABLED' },
         {
@@ -250,7 +251,7 @@ describe('release capabilities', () => {
       );
     });
 
-    it('as outras CINCO paredes continuam bloqueadas em producao', () => {
+    it('as outras QUATRO paredes continuam bloqueadas em producao', () => {
       const pedido = {
         ...explicitOff,
         NODE_ENV: 'production',
@@ -267,7 +268,7 @@ describe('release capabilities', () => {
 
       expect(resolveReleaseCapabilities(pedido)).toMatchObject({
         PUBLIC_DELIVERY: false,
-        PUBLIC_PIX_ONLINE: false,
+        PUBLIC_PIX_ONLINE: true,
         // A parede do cartao nao e falta de certificacao e sim falta de
         // contrato: BLK-CARD-001 (provider, KYC, 3DS, antifraude, escopo PCI)
         // e decisao humana pendente. Ligar a env nao muda nada em producao.
@@ -278,7 +279,6 @@ describe('release capabilities', () => {
       expect(releaseCapabilityIssues(pedido)).toEqual(
         expect.arrayContaining([
           { code: 'DL_01_NOT_CERTIFIED', name: 'PUBLIC_DELIVERY' },
-          { code: 'PX_01_PX_02_NOT_CERTIFIED', name: 'PUBLIC_PIX_ONLINE' },
           { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
           { code: 'SUP_01_NOT_CERTIFIED', name: 'IMPERSONATION_ENABLED' },
           {
