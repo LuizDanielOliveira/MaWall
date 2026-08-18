@@ -1541,22 +1541,33 @@
    verificavel na medicao:
    ========================================================================== */
 
-/* Confortavel: a lista de itens ganha um piso proprio, para nao virar uma
-   coluna de nomes quebrados quando a conta e longa. */
+/*
+   A DIVISAO DA TELA SAI DE UMA CONTA, NAO DE UMA PROPORCAO BONITA.
+
+   Em pagamento, o fechamento so cabe inteiro na tela quando a coluna dele abre
+   em TRES faixas (referencia | acao | historico) — e isso pede ~810px de
+   conteudo, porque a faixa da acao nao pode encolher abaixo de 300 sem a grade
+   de metodos quebrar e o cartao crescer na vertical.
+
+   Duas tentativas anteriores erraram por poucos pixels, e as duas vezes o
+   sintoma foi o mesmo: a tela caia no desenho de duas faixas e transbordava
+   ~320px. Com 0,88/1,12 um monitor de 1440 entregava 715 (faltavam 95); com
+   0,75/1,25 entregava 787 (faltavam 13). Numeros redondos nao resolvem uma
+   restricao que e concreta.
+
+   35/65 e o que faz a conta fechar do 1440 para cima. A lista de itens fica
+   com 447px no menor deles — mais do que ela precisa, porque cada linha e
+   quantidade, nome e valor.
+*/
 @container tableop (min-width: 1240px) {
   .table-operation-v2 .salon-conta {
-    grid-template-columns: minmax(320px, 0.88fr) minmax(460px, 1.12fr);
+    grid-template-columns: minmax(300px, 0.35fr) minmax(560px, 0.65fr);
   }
 }
 
-/* Generoso: a coluna do dinheiro ganha piso de 620px — bem acima dos 600 em
-   que o painel de pagamento ja abre em duas colunas — para que as duas colunas
-   dele nascam folgadas em vez de no limite. */
-@container tableop (min-width: 1560px) {
-  .table-operation-v2 .salon-conta {
-    grid-template-columns: minmax(360px, 0.85fr) minmax(620px, 1.15fr);
-  }
-}
+/* O degrau de 1560 saiu junto com o de 1400: a proporcao de 35/65 acima ja
+   serve do 1440 ao 2560 sem precisar de mais nenhum corte. Menos degraus,
+   menos numeros para conferir quando algo nao couber. */
 
 /* ==========================================================================
    ABAIXO DE 940px UTEIS A CONTA EMPILHA
@@ -1786,7 +1797,7 @@
    Aqui as faixas encolhem e o conteudo fica. Nenhum alvo de toque desce de
    44px: o que cede e a folga em volta, nunca o alvo.
    ========================================================================== */
-@media (max-height: 760px) {
+@media (max-height: 820px) {
   .table-operation-v2 .salon-modal-head {
     min-block-size: 72px;
   }
@@ -1811,6 +1822,40 @@
      altura de tela que a conta inteira precisa. */
   .table-operation-v2 .salon-resumo-total strong {
     font-size: 24px;
+  }
+
+  /* ======================================================================
+     TELA BAIXA: O CARTAO DE ACAO ENCOLHE NO QUE NAO E ALVO
+
+     Medido num laptop de 1366x768: sobram 397px de area util e o cartao de
+     registrar pede 475 — ele sozinho e maior que a tela. Nenhum arranjo de
+     colunas resolve isso, porque o problema nao e largura.
+
+     O que da para devolver sem tocar em alvo de toque:
+      · o rotulo "METODO" (a grade de icones com nome nao precisa de titulo);
+      · a folga entre os controles do cartao.
+
+     Nao entra nesta lista: a altura dos metodos, do campo de valor e dos dois
+     botoes. Numa tela pequena a tentacao e encolher o alvo, e e exatamente
+     ali que o toque erra e lanca pagamento errado.
+
+     Com isso o cartao cai para ~390px e cabe. Se um dia nao couber de novo,
+     o proximo corte e de CONTEUDO, nao de alvo.
+     ====================================================================== */
+  .table-operation-v2 .paypanel-register-card {
+    gap: 7px;
+  }
+
+  .table-operation-v2 .paypanel-register-card > .paypanel-label {
+    display: none;
+  }
+
+  .table-operation-v2 .paypanel-methods {
+    gap: 6px;
+  }
+
+  .table-operation-v2 .paypanel-card {
+    padding: 13px;
   }
 }
 
@@ -2355,6 +2400,210 @@
 @container paycol (min-width: 700px) {
   .table-operation-v2 .salon-resumo {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ==========================================================================
+   A COLUNA DE FECHAMENTO NAO ROLA — E ISSO E UMA DECISAO DE CONTEUDO,
+   NAO DE CAIXA
+
+   O dono foi direto: "essa tela nao e para ter scroll". Ele esta certo, e a
+   causa nao era espaco de menos. Medido em 1810x900, a coluna tinha 584px de
+   altura para 751px de conteudo — e desses 751, cerca de 200 eram REPETICAO
+   ou contexto que nao pertence ao momento de cobrar:
+
+     · "Pago" e "Restante" apareciam no resumo E no cartao de pagamentos, o
+       segundo com numero grande e barra de progresso. Dois lugares dizendo o
+       mesmo, um deles pior.
+     · O campo "Vincular cliente" e da conta ABERTA (quem consome), nao do
+       fechamento (quem paga). Cobrar nao depende dele.
+
+   Empilhar tudo tambem desperdicava a forma da tela: 584px de altura contra
+   943 de largura. Conteudo que sobra na vertical e cabe na horizontal so
+   precisa mudar de eixo.
+
+   O desenho tem duas sub-colunas: REFERENCIA a esquerda (o que a conta e) e
+   ACAO a direita (o que se faz com ela). O cartao de acao atravessa a altura
+   toda, entao nunca fica pela metade.
+
+   `display: contents` no `.paypanel`: os tres cartoes dele passam a ser itens
+   desta grade em vez de uma pilha dentro de uma caixa. Sem isso, "resumo" e
+   "painel" seriam dois blocos e o painel continuaria empilhando por dentro.
+   O elemento so carrega tokens e nao desenha nada — nao ha caixa a perder.
+   ========================================================================== */
+
+/* O que sai quando o pagamento entra em cena. */
+.table-operation-v2 .salon-conta-scroll:has(.paypanel) .salon-resumo-line.is-paid,
+.table-operation-v2
+  .salon-conta-scroll:has(.paypanel)
+  .salon-resumo-line.is-remaining,
+.table-operation-v2 .salon-conta-scroll:has(.paypanel) .salon-customer-block {
+  display: none;
+}
+
+/*
+   DUAS FILEIRAS EXPLICITAS, PORQUE `1 / -1` SO CONHECE A GRADE EXPLICITA.
+
+   Primeira tentativa: sub-colunas com `grid-row: 1 / -1` no cartao de acao e
+   nada declarado em `grid-template-rows`. Medido, o resultado foi o oposto do
+   pretendido — `-1` aponta para o fim da grade EXPLICITA, e sem fileiras
+   declaradas isso e a fileira 1. O cartao de acao (486px) passou a definir
+   sozinho a altura da primeira fileira, o resumo ao lado esticou para os
+   mesmos 486, e estado e historico foram parar em fileiras implicitas
+   embaixo: 1041px de conteudo numa caixa de 515.
+
+   Com as fileiras declaradas o `-1` volta a significar "ate o fim", e cada
+   bloco fica com a altura que pede.
+*/
+@container paycol (min-width: 600px) {
+  .table-operation-v2 .salon-conta-scroll:has(.paypanel) {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(300px, 1.1fr);
+    grid-template-rows: min-content min-content;
+    align-content: start;
+  }
+
+  .table-operation-v2 .salon-conta-scroll > .paypanel {
+    display: contents;
+  }
+
+  .table-operation-v2 .salon-conta-scroll > .salon-resumo,
+  .table-operation-v2 .salon-conta-scroll .paypanel-settled {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .table-operation-v2 .salon-conta-scroll .paypanel-head,
+  .table-operation-v2 .salon-conta-scroll .paypanel-settled-actions {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .table-operation-v2 .salon-conta-scroll .paypanel-register-card {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: start;
+  }
+
+  /*
+     O HISTORICO E O UNICO BLOCO QUE CRESCE SEM TETO.
+
+     Todos os outros tem altura previsivel; este ganha uma linha por pagamento
+     registrado. Numa coluna de largura media ele fica embaixo, atravessando as
+     duas sub-colunas — assim a conta e a acao ficam sempre acima da dobra, e
+     quem cresce cresce por ultimo.
+  */
+  .table-operation-v2 .salon-conta-scroll .paypanel-history {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  /* Numa sub-coluna estreita o resumo volta a ter poucas celulas por fileira:
+     a grade dele mede a coluna da CONTA, que continua larga, e passaria quatro
+     celulas de 60px se ninguem dissesse o contrario. */
+  .table-operation-v2 .salon-conta-scroll:has(.paypanel) .salon-resumo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+   TRES SUB-COLUNAS: O DESENHO EM QUE NADA ROLA
+
+   Com 900px uteis na coluna da conta cabe a terceira faixa, e o historico sai
+   de baixo para o lado. A partir daqui a altura total e a do maior bloco
+   isolado (o cartao de acao, ~486px) em vez da soma deles — que e a diferenca
+   entre caber em 515px e pedir o dobro.
+
+   O limiar e 800px, e ele foi medido duas vezes. Na primeira tentei 760 para
+   alcancar o monitor de 1600 — e piorou: com 771px de coluna as tres faixas
+   nasciam nos minimos, o cartao de acao ficava com 280px e ESTICAVA para
+   658px de altura, pior que as duas faixas. A largura da acao nao e
+   negociavel: abaixo de 300px a grade de metodos quebra e o cartao cresce na
+   vertical. Quem cedeu foi a divisao da tela, no degrau de 1400 acima.
+*/
+@container paycol (min-width: 800px) {
+  /*
+     A largura de cada faixa saiu da medicao, nao de proporcao redonda:
+
+     · referencia (resumo + estado): quanto mais estreita, mais as celulas de
+       numero quebram de linha e MAIS ALTA ela fica. Abaixo de ~230px ela passa
+       a crescer em vez de encolher.
+     · acao: 300px e o piso em que a grade de metodos ainda cabe em dois por
+       dois sem quebrar "Dinheiro".
+     · historico: cada linha tem icone, metodo, valor, hora e o botao de
+       comprovante — ~340px para caber numa linha so. Mais estreito que isso e
+       cada pagamento passa a ocupar duas linhas.
+  */
+  .table-operation-v2 .salon-conta-scroll:has(.paypanel) {
+    grid-template-columns:
+      minmax(210px, 0.75fr)
+      minmax(300px, 1fr)
+      minmax(270px, 1.1fr);
+  }
+
+  /*
+     "de R$ 55,00 · Servico R$ 5,00" repete o que o resumo diz logo acima, em
+     celulas maiores e com rotulo. Numa faixa estreita a repeticao ainda quebra
+     em duas linhas — paga altura para dizer o que ja esta dito.
+  */
+  .table-operation-v2 .salon-conta-scroll .paypanel-breakdown {
+    display: none;
+  }
+
+  /*
+     O RESUMO E O ESTADO NAO ESTICAM.
+
+     As duas fileiras da esquerda somam a altura do cartao de acao ao lado
+     (que atravessa as duas). Sem `start`, os dois blocos esticam para
+     preencher e viram caixas grandes com pouco dentro; com `start`, cada um
+     fica com a altura que pede e a folga sobra embaixo, onde ninguem repara.
+  */
+  .table-operation-v2 .salon-conta-scroll > .salon-resumo,
+  .table-operation-v2 .salon-conta-scroll .paypanel-head,
+  .table-operation-v2 .salon-conta-scroll .paypanel-settled,
+  .table-operation-v2 .salon-conta-scroll .paypanel-settled-actions {
+    align-self: start;
+  }
+
+  /* ======================================================================
+     CADA PAGAMENTO EM UMA LINHA, E NAO EM DUAS
+
+     Medido: a linha do historico tinha 112px de altura porque o botao
+     "Comprovante" (111px) nao cabia ao lado do metodo, do valor e da hora e
+     caia para uma segunda linha. Quatro pagamentos custavam 448px — sozinhos,
+     mais que a caixa inteira da coluna.
+
+     O que estoura a conta e o NOME do metodo pedindo largura que ele nao
+     precisa ("Pix integrado PagSeguro (ORDE_7…" nao precisa aparecer inteiro
+     numa lista; ele esta no comprovante). Deixando o texto encolher e
+     apertando o botao, tudo cabe numa linha de 52px — os mesmos quatro
+     pagamentos passam a custar 226px.
+
+     O piso de toque continua: o botao perde largura, nunca altura.
+     ====================================================================== */
+  .table-operation-v2 .salon-conta-scroll .paypanel-history-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .table-operation-v2 .salon-conta-scroll .paypanel-history-main {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
+  .table-operation-v2
+    .salon-conta-scroll
+    .paypanel-history-row
+    :where(.doc-print-btn, .doc-print-btn-chip) {
+    flex: 0 0 auto;
+    padding-inline: 9px;
+    font-size: var(--to-text-micro);
+  }
+
+  .table-operation-v2 .salon-conta-scroll .paypanel-history {
+    grid-column: 3;
+    grid-row: 1 / -1;
+    align-self: start;
   }
 }
 

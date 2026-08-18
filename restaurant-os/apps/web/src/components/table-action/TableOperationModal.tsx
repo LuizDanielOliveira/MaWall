@@ -2443,11 +2443,23 @@ export function TableOperationModal({
                         <span>{t("tableOp.conta.total")}</span>
                         <strong>{formatCurrency(bill?.totalCents ?? 0)}</strong>
                       </div>
-                      <div className="salon-resumo-line">
+                      {/*
+                        MARCADAS PORQUE ELAS SAEM QUANDO O PAGAMENTO ABRE.
+
+                        "Pago" e "Restante" aparecem DUAS vezes na mesma coluna
+                        assim que o painel de pagamento entra: aqui em texto
+                        pequeno, e logo abaixo em numero grande com barra de
+                        progresso. Numero de dinheiro repetido nao e reforco —
+                        e uma segunda fonte de verdade que ocupa altura e obriga
+                        a rolar para ver a acao. A folha esconde estas duas
+                        quando ha painel (`:has(.paypanel)`), e nunca quando
+                        nao ha: com a conta so aberta, elas sao a unica fonte.
+                      */}
+                      <div className="salon-resumo-line is-paid">
                         <span>{t("tableOp.conta.paid")}</span>
                         <b>{formatCurrency(bill?.paidCents ?? 0)}</b>
                       </div>
-                      <div className="salon-resumo-line">
+                      <div className="salon-resumo-line is-remaining">
                         <span>{t("tableOp.conta.remaining")}</span>
                         <b>{formatCurrency(remainingCents)}</b>
                       </div>

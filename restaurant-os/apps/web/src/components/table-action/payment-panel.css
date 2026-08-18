@@ -82,44 +82,27 @@
    600px que a autorizaram — se ficasse, a coluna transbordaria na horizontal,
    que e pior que rolar na vertical.
    ========================================================================== */
+/*
+   O POSICIONAMENTO DOS CARTOES MUDOU DE DONO.
+
+   Este arquivo tinha uma grade propria de duas colunas. Ela resolvia metade do
+   problema: os tres cartoes se organizavam, mas continuavam sendo UM bloco
+   dentro da coluna da conta, empilhado abaixo do resumo. A coluna somava
+   751px de conteudo em 584 de caixa e rolava.
+
+   Agora `.paypanel` recebe `display: contents` da folha da tela de mesa, e os
+   cartoes viram itens da grade DELA — o resumo entra na mesma sub-coluna de
+   referencia e a acao ocupa a outra inteira. Manter uma segunda grade aqui
+   competiria com aquela e nao teria efeito nenhum, porque o elemento que a
+   declarava deixou de gerar caixa.
+
+   O que sobra deste lado e o comportamento que so o painel conhece: a divisao
+   da conta precisa de largura, entao quando ela abre o cartao de acao passa a
+   ocupar as duas sub-colunas. Isso continua sendo decisao daqui.
+*/
 @container paycol (min-width: 600px) {
-  .paypanel {
-    display: grid;
-    grid-template-columns: minmax(260px, 0.95fr) minmax(300px, 1.05fr);
-    align-content: start;
-  }
-
-  .paypanel-head {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .paypanel-history {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .paypanel-register-card {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    align-self: start;
-  }
-
-  /*
-     A divisao em partes e a divisao por item sao formularios largos: numa
-     coluna de 330px elas voltariam a empilhar campo sobre campo. Quando
-     aparecem, o cartao de acao ocupa a largura inteira e o contexto desce.
-  */
-  .paypanel:has(.paypanel-splits) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .paypanel:has(.paypanel-splits) .paypanel-register-card {
-    grid-column: 1;
-    grid-row: auto;
-  }
-
-  .paypanel:has(.paypanel-splits) .paypanel-history {
+    grid-column: 1 / -1;
     grid-row: auto;
   }
 }
@@ -196,10 +179,17 @@
   text-transform: uppercase;
 }
 
+/*
+   Duas colunas de numero grande, lado a lado, gastavam 60px de altura para
+   dizer "pago" e "restante" — e o "restante" e o unico dos dois que muda o que
+   a pessoa faz em seguida. Em linha, com o restante dominante e o pago como
+   contexto, o mesmo par cabe em 44px e a hierarquia fica explicita.
+*/
 .paypanel-figures {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  gap: 10px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .paypanel-figure span {
@@ -213,13 +203,18 @@
 
 .paypanel-figure strong {
   display: block;
-  margin-block-start: 3px;
+  margin-block-start: 2px;
   color: var(--pp-ink-soft);
   font-family: var(--ros-font-display);
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 780;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+}
+
+/* O numero que decide o proximo gesto e o unico grande da coluna. */
+.paypanel-figure.is-remaining {
+  text-align: end;
 }
 
 .paypanel-figure.is-remaining strong {

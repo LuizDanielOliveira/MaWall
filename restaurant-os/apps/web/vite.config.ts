@@ -550,6 +550,27 @@ export default defineConfig(({ mode }) => {
         output: { manualChunks: applicationChunk },
       },
     },
+    /*
+     * O MESMO PACOTE COMMONJS DO BUILD, AGORA TAMBEM NO DEV.
+     *
+     * `commonjsOptions` acima resolve os named exports de `money-core` no
+     * BUNDLE (Rollup). O servidor de desenvolvimento nao passa por ali: serve
+     * o arquivo como ESM e, por ser link de workspace, o otimizador de
+     * dependencias o ignora por padrao. O sintoma e "does not provide an
+     * export named MAX_MONEY_INPUT_CENTS" com a tela parada em "Preparando
+     * sua operacao".
+     *
+     * O defeito e INTERMITENTE, que e o pior tipo: enquanto
+     * `node_modules/.vite` guarda um pre-empacotamento antigo tudo funciona,
+     * e ele reaparece quando alguem limpa o cache, troca de branch ou
+     * reconstroi o pacote — sem nada na mensagem apontando para o cache.
+     *
+     * Declarar os dois pacotes aqui e dev-only: `optimizeDeps` nao participa
+     * do build de producao, entao o bundle continua identico.
+     */
+    optimizeDeps: {
+      include: ['@restaurant-os/money-core', '@restaurant-os/offline-sync'],
+    },
     server: {
       port: 5173,
       strictPort: true,
