@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import type { MenuItem } from '../api';
 import { money } from '../format';
-import { hueOf, initialsOf, supportsQuickAdd } from '../state/menu-view';
+import {
+  hueOf,
+  initialsOf,
+  priceFloorOf,
+  supportsQuickAdd,
+} from '../state/menu-view';
 import { t } from '../strings';
 
 /**
@@ -41,6 +46,7 @@ export function ProductCard({
   const soldOut = !item.available;
   const blocked = soldOut || disabled;
   const quickAdd = supportsQuickAdd(item) && !disabled;
+  const floor = priceFloorOf(item);
   /**
    * Loja fechada: o toque RESPONDE em vez de não fazer nada.
    *
@@ -86,7 +92,21 @@ export function ProductCard({
             <span className="shop-card__desc">{item.description}</span>
           ) : null}
           <span className="shop-card__price">
-            {money(item.priceCents, { currency, locale })}
+            {/*
+              "A PARTIR DE" só quando o preço REALMENTE sobe.
+
+              `priceFromCents` já vem do servidor somando a opção mais barata de
+              cada grupo obrigatório. No caso comum os dois números batem — um
+              grupo obrigatório de "ponto da carne" não cobra nada — e aí a
+              frase seria ruído sobre um preço exato. Quando há diferença ela é
+              obrigatória: sem ela o card de uma pizza cujo tamanho é obrigatório
+              anuncia um valor que o cliente não consegue pagar, e ele descobre
+              isso dentro do modal, depois de ter escolhido.
+            */}
+            {floor.approximate ? (
+              <em className="shop-card__from">{t.menu.priceFrom}</em>
+            ) : null}
+            {money(floor.cents, { currency, locale })}
             {soldOut ? (
               <em className="shop-card__state" id={`p-${item.id}-state`}>
                 {t.menu.soldOut}

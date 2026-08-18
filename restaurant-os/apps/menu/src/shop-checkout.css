@@ -556,7 +556,7 @@
 
 .shop-mod__rule.is-required {
   background: var(--ros-brand-soft);
-  color: var(--ros-brand);
+  color: var(--ros-brand-strong);
 }
 
 .shop-mod__desc {
@@ -687,4 +687,15 @@
   height: auto;
   border-radius: var(--ros-radius-sm);
   background: #fff;
+}
+
+/* Modalidade unica: a frase de consequencia sem o cabecalho e os botoes.
+   Precisa do respiro do BLOCO acima dela quando esta no fechamento — no topo da
+   loja, `.shop-fulfil-top` reduz a margem. */
+.shop-fulfillment__solo {
+  margin-top: 1.75rem;
+}
+
+.shop-fulfil-top .shop-fulfillment__solo {
+  margin-top: 0;
 }

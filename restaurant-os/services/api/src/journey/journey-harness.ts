@@ -36,6 +36,7 @@ import { PublicStoreResolverService } from '../public-store/public-store-resolve
 import { QuoteQuotaService } from '../public-store/quote-quota.service';
 import { MemoryQuoteQuotaStore } from '../public-store/quote-quota.store';
 import { StorefrontAdminService } from '../public-store/storefront-admin.service';
+import { StorefrontFunnelService } from '../public-store/storefront-funnel.service';
 import { MetricsService } from '../observability/metrics.service';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import { PagSeguroClient } from '../payments/pagseguro.client';
@@ -894,6 +895,9 @@ export function buildJourneyServices(
     audit,
     storeResolver,
     quoteQuota,
+    // O funil da loja, contra o MESMO Postgres da jornada: ele conta visita e
+    // le pedido das linhas que a propria jornada grava, entao vem real.
+    new StorefrontFunnelService(prisma),
   );
   const delivery = new DeliveryService(
     prisma,

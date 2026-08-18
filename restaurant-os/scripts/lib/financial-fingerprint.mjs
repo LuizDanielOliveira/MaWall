@@ -90,7 +90,12 @@ export const FINANCIAL_TABLES = Object.freeze(
       table: "PaymentCharge",
       scope: ["tenantId", "branchId"],
       identity: ["id"],
-      money: ["amountCents"],
+      // `feeCents`/`netCents` entram no drill como qualquer outra coluna de
+      // dinheiro: um restore que devolva a cobranca sem a taxa retida devolve
+      // uma conciliacao que nao fecha. Sao NULAVEIS, e o somatorio trata nulo
+      // como ausencia — o que e correto aqui, porque nulo significa "o provedor
+      // nao informou", nao "zero".
+      money: ["amountCents", "feeCents", "netCents"],
       group: "status",
     },
     {

@@ -21,14 +21,14 @@ import {
   maskPhone,
   parseMoney,
 } from '../format';
-import type { AddressForm } from './AddressStep';
+import type { AddressForm } from '../state/address-form';
 import { FulfillmentPicker } from './FulfillmentPicker';
 import type { useCart } from '../state/cart';
 import type { CustomerMemory } from '../state/customer';
 import { StoreContact } from '../components/StoreContact';
 import { checkoutTotals, serverUnderstandsCoupons } from '../state/coupon';
 import { maximumOrderState, minimumOrderState } from '../state/menu-view';
-import { coerceIntent, onlinePixPolicy } from '../state/online-payment';
+import { coerceIntent, paymentPolicy } from '../state/online-payment';
 import type { StoreAvailability } from '../state/store-availability';
 import { money } from '../format';
 import { t } from '../strings';
@@ -232,7 +232,11 @@ export function CheckoutScreen({
    * cruzar o piso da filial. `coerceIntent` corrige a escolha na hora, em vez
    * de deixar o servidor recusar depois de o formulario inteiro preenchido.
    */
-  const online = onlinePixPolicy(store?.onlinePayment, totalCents);
+  const online = paymentPolicy(
+    store?.onlinePayment,
+    store?.onDeliveryPayment,
+    totalCents,
+  );
   const effectiveIntent = coerceIntent(intent, online);
   useEffect(() => {
     if (effectiveIntent !== intent) setIntent(effectiveIntent);
@@ -938,7 +942,16 @@ export function CheckoutScreen({
                 ? t.checkout.recoveringOrder
                 : sending
                   ? t.checkout.submitting
-                  : t.checkout.submit}
+                  : /*
+                     * O verbo vem da forma de pagamento REAL que vai no corpo
+                     * (`effectiveIntent`), e não da que o cliente tocou:
+                     * `coerceIntent` pode ter rebaixado Pix online quando a
+                     * loja deixou de aceitá-lo no meio do preenchimento, e a
+                     * CTA prometeria uma cobrança que não vai acontecer.
+                     */
+                    effectiveIntent === 'PIX_ONLINE'
+                    ? t.checkout.submitPay
+                    : t.checkout.submit}
               <span className="shop-btn__spacer" />
               {formattedTotal}
             </button>

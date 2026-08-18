@@ -56,6 +56,10 @@ export class CategoriesService {
         branchId: true,
         name: true,
         sortOrder: true,
+        // Sai na listagem porque é o que a tela usa para mostrar o estado do
+        // destaque: um campo gravável que não volta na leitura deixa o operador
+        // sem saber se o clique dele pegou.
+        isFeatured: true,
         isActive: true,
         createdAt: true,
         updatedAt: true,
@@ -135,6 +139,7 @@ export class CategoriesService {
       branchId,
       name,
       sortOrder: dto.sortOrder ?? 0,
+      isFeatured: dto.isFeatured ?? false,
       isActive: dto.isActive ?? true,
     };
 
@@ -186,6 +191,7 @@ export class CategoriesService {
 
     if (name !== undefined) data.name = name;
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
+    if (dto.isFeatured !== undefined) data.isFeatured = dto.isFeatured;
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
 
     const category = await this.prisma.category.update({

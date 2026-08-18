@@ -67,15 +67,126 @@ test("alvos, tipografia, foco, reflow estreito e alto contraste sao invariantes"
 
 test("identidade domina, capa reserva espaco e Sobre existe sem esconder MaWall", () => {
   const identity = read("./src/components/StoreIdentity.tsx");
-  assert.match(identity, /primary \? \([\s\S]*<h1/);
+  const app = read("./src/App.tsx");
+
+  /*
+   * O TOPO SO EXISTE NO CARDAPIO — medido, nao estimado.
+   *
+   * `<StoreIdentity>` era renderizado fora de qualquer condicional de passo, e
+   * com ele iam capa, logo, nome, estado, aviso e "Sobre o restaurante" para o
+   * fechamento e para a confirmacao: 532px em 375x812, 66% do viewport, de
+   * apresentacao repetida antes do primeiro campo do pagamento.
+   *
+   * A assercao anterior era `primary ? (<h1`, uma BANDEIRA que o chamador podia
+   * passar errado — e passava, porque `primary` so governava o nivel do titulo,
+   * nunca a presenca do bloco. As tres abaixo guardam a propriedade real:
+   * o hero carrega o `<h1>` e so nasce sob `step === "menu"`; a barra compacta,
+   * que vive em todos os passos, nunca carrega um segundo `<h1>`.
+   */
+  assert.match(
+    identity,
+    /export function StoreHero\(\{[\s\S]*?<h1/,
+    "o hero e quem carrega o <h1> do cardapio",
+  );
+  assert.match(
+    app,
+    /step === "menu" \? \([\s\S]{0,400}<StoreHero/,
+    'o hero so pode nascer no passo "menu" — fechamento e confirmacao tem o cabecalho deles',
+  );
+  const bar = identity.slice(identity.indexOf("export function StoreBar"));
+  assert.doesNotMatch(
+    bar,
+    /<h1/,
+    "a barra compacta aparece em varios passos: um <h1> nela daria dois titulos de pagina ao leitor de tela",
+  );
+
+  /*
+   * "Sobre" e o credito da plataforma continuam EXISTINDO — mudaram de lugar,
+   * nao sumiram. Estavam entre o cabecalho e o cardapio (146px medidos) e agora
+   * moram na gaveta de informacoes, atras de um botao.
+   */
   assert.match(identity, /store\.description/);
   assert.match(identity, /t\.store\.aboutTitle/);
   assert.match(identity, /t\.store\.platformCredit/);
+  assert.match(
+    identity,
+    /export function StoreInfoDrawer[\s\S]*<Sheet/,
+    "a gaveta reusa o Sheet: uma segunda implementacao de modal foi historicamente o motivo de o Escape fechar uma camada e nao a outra",
+  );
+
   assert.match(identity, /IntersectionObserver/);
   assert.doesNotMatch(identity, /failed \|\| compact/);
   assert.match(identity, /width=\{1200\}[\s\S]*height=\{630\}/);
   assert.match(identity, /fetchPriority="high"/);
   assert.match(identity, /referrerPolicy="no-referrer"/);
+});
+
+test("como o pedido chega e escolhido ANTES do cardapio, nao no fechamento", () => {
+  /*
+   * O seletor de modalidade vivia so dentro do `CheckoutScreen`. E ele decide o
+   * PRECO (taxa), o prazo e quais campos a proxima tela vai pedir — quem so
+   * descobre no fim que escolheu errado refaz o caminho inteiro.
+   *
+   * A regra de invalidacao tem de ser UMA: modalidade nova derruba o token de
+   * cotacao e o cupom, que foram assinados para a modalidade anterior e seriam
+   * recusados pelo servidor no envio. Com dois seletores e duas copias da
+   * regra, a primeira correcao deixaria uma das duas para tras.
+   */
+  const menu = read("./src/screens/MenuScreen.tsx");
+  const checkout = read("./src/screens/CheckoutScreen.tsx");
+  const app = read("./src/App.tsx");
+
+  assert.match(menu, /<FulfillmentPicker/);
+  assert.match(checkout, /<FulfillmentPicker/);
+  assert.match(app, /const changeFulfillment = useCallback/);
+  const handler = app.slice(
+    app.indexOf("const changeFulfillment = useCallback"),
+  );
+  const body = handler.slice(0, handler.indexOf("];") + 2);
+  assert.match(body, /setQuote\(null\)/, "modalidade nova invalida a cotacao");
+  assert.match(body, /setCouponCode\(""\)/, "modalidade nova invalida o cupom");
+  // Os dois seletores tem de chegar no MESMO callback.
+  assert.equal(
+    (app.match(/onFulfillmentChange=\{changeFulfillment\}/g) ?? []).length,
+    2,
+    "cardapio e fechamento precisam compartilhar a regra de invalidacao",
+  );
+});
+
+test("o historico do aparelho nao ocupa o lugar do cardapio", () => {
+  /*
+   * O bloco de pedidos anteriores media 492px em 375x812 — mais de meia tela —
+   * entre o cabecalho e o primeiro produto, e servia apenas a quem ja tinha
+   * pedido. Quem chegava pela primeira vez pagava o custo inteiro sem ver nada.
+   *
+   * Agora sao duas superficies: UMA faixa no cardapio (o ultimo pedido, que e o
+   * que o cliente que volta quer de novo) e a lista completa dentro da gaveta.
+   * As duas compartilham os mesmos dois callbacks — reabrir pelo token e
+   * remontar a sacola com o cardapio de HOJE.
+   */
+  const app = read("./src/App.tsx");
+  const recent = read("./src/components/RecentOrders.tsx");
+
+  assert.match(app, /<RecentOrderStrip/);
+  assert.match(app, /<RecentOrderList/);
+  assert.match(app, /const reorderPastOrder = useCallback/);
+  assert.match(app, /const trackPastOrder = useCallback/);
+
+  // A faixa mostra UM pedido. Uma lista ali dentro reconstruiria o bloco antigo.
+  assert.match(recent, /export function RecentOrderStrip/);
+  const strip = recent.slice(
+    recent.indexOf("export function RecentOrderStrip"),
+    recent.indexOf("export function RecentOrderList"),
+  );
+  assert.doesNotMatch(
+    strip,
+    /\.map\(/,
+    "a faixa do cardapio mostra um pedido so — iterar aqui traz de volta os 492px",
+  );
+
+  // Preco vem do cardapio de hoje: restaurar preco do historico somaria uma
+  // sacola de marco e receberia a conta de agosto.
+  assert.match(app, /rebuildCart\(order, available\)/);
 });
 
 test("rota tem skip link, main unico por tela e ErrorBoundary preserva o pedido", () => {

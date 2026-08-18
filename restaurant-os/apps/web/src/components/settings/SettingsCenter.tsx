@@ -236,7 +236,7 @@ export function SettingsCenter({
               onClick={() => selectPanel("storefront")}
             >
               <Link2 size={16} />
-              {t("settings.tabs.storefront", "Link público")}
+              {t("settings.tabs.storefront", "Loja online")}
             </button>
           )}
           {showAdmin && (

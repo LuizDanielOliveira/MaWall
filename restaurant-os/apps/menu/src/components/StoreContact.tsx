@@ -18,6 +18,20 @@ import { t } from '../strings';
  * traco, e no desktop o navegador oferece o app de chamada ou ignora — nos dois
  * casos e melhor que um numero que o cliente tem de copiar a mao.
  */
+/**
+ * A filial publicou um telefone DISCÁVEL?
+ *
+ * Exportado porque quem decide a ação primária da tela de acompanhamento
+ * (`primaryActionFor`) precisa saber disto ANTES de renderizar — e o comentário
+ * dele diz, com todas as letras, que adivinhar aqui produziria destaque para um
+ * botão que não existe, deixando a tela com zero ações. Duplicar a regra dos 8
+ * dígitos seria criar duas respostas para a mesma pergunta, e a errada só
+ * apareceria na filial sem telefone.
+ */
+export function hasPublishedPhone(store: Store | null): boolean {
+  return (store?.contactPhone ?? '').replace(/\D/g, '').length >= 8;
+}
+
 export function StoreContact({
   store,
   className = 'shop-btn shop-btn--ghost',
@@ -25,8 +39,8 @@ export function StoreContact({
   store: Store | null;
   className?: string;
 }) {
-  const digits = (store?.contactPhone ?? '').replace(/\D/g, '');
-  if (!store || digits.length < 8) return null;
+  if (!store || !hasPublishedPhone(store)) return null;
+  const digits = (store.contactPhone ?? '').replace(/\D/g, '');
 
   return (
     <a

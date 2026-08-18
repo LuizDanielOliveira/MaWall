@@ -405,6 +405,10 @@ export type PaymentMethod =
   | "CREDIT_MACHINE"
   | "DEBIT_MACHINE"
   | "PIX_EXTERNAL"
+  // Pix que caiu no gateway, nao na chave da casa: nasce da cobranca
+  // integrada, nunca de uma escolha do operador — por isso aparece nos
+  // rotulos e nos relatorios, e em nenhuma lista de "registrar pagamento".
+  | "PIX_ONLINE"
   | "VOUCHER"
   | "COURTESY"
   | "PENDING";
@@ -1976,6 +1980,7 @@ export type ReportOverview = {
     creditMachineCents: number;
     debitMachineCents: number;
     pixExternalCents: number;
+    pixOnlineCents: number;
     voucherCents: number;
     pendingCents: number;
     totalCents: number;
@@ -3716,7 +3721,7 @@ export type AiStatement = {
 };
 /**
  * Estado do motor de linguagem COM a causa. A tela mostrava "Fallback
- * determinístico" e nada mais; o motivo so existia no log do servidor, onde
+ * deterministico" e nada mais; o motivo so existia no log do servidor, onde
  * quem opera o restaurante nao chega.
  */
 export type AssistantBriefingEngine = {
@@ -5203,6 +5208,18 @@ export type PaymentCharge = {
   provider: string;
   providerChargeId: string | null;
   amountCents: number;
+  /**
+   * Quanto o gateway reteve, quanto sobrou e quando o dinheiro chega — os tres
+   * numeros que respondem "quanto o Pix online me custou este mes".
+   *
+   * `null` significa QUE O PROVEDOR NAO INFORMOU, nunca "taxa zero": zero e o
+   * que `PIX_EXTERNAL` afirma, e o oposto do que esta cobranca e. Quem exibir
+   * estes campos precisa distinguir os dois, senao a tela mente com aparencia
+   * de precisao.
+   */
+  feeCents: number | null;
+  netCents: number | null;
+  settlementDate: string | null;
   qrText: string | null;
   qrImageUrl: string | null;
   status: PaymentChargeStatus;
@@ -5485,8 +5502,8 @@ export const api = {
    * Liga e desliga um recurso para a conta inteira.
    *
    * A rota existia desde 10/08/2026 e NENHUMA tela a chamava: a chave do GPT
-   * estava paga e parada atrás de um botão que ninguém tinha construído. O
-   * `reason` não é enfeite — ele entra na trilha de auditoria e é a única forma
+   * estava paga e parada atras de um botao que ninguem tinha construido. O
+   * `reason` nao e enfeite — ele entra na trilha de auditoria e e a unica forma
    * de, meses depois, saber por que um recurso foi desligado.
    */
   setFeatureFlag(
@@ -5501,8 +5518,8 @@ export const api = {
   },
 
   /**
-   * Corta as sessões do usuário sem desativar a conta — o gesto do meio entre
-   * "não fazer nada" e "tirar a pessoa do sistema".
+   * Corta as sessoes do usuario sem desativar a conta — o gesto do meio entre
+   * "nao fazer nada" e "tirar a pessoa do sistema".
    */
   revokeUserSessions(token: string, userId: string) {
     return apiFetch<{ revoked: boolean }>(
@@ -7742,9 +7759,9 @@ export const api = {
   },
 
   // ---- Aviso de alerta fora da tela (Web Push) ------------------------------
-  // `configured: false` é resposta legítima e precisa chegar à tela: sem chave
-  // VAPID o servidor não tem canal, e oferecer o botão assim mesmo criaria a
-  // impressão de que alguém vai ser avisado.
+  // `configured: false` e resposta legitima e precisa chegar a tela: sem chave
+  // VAPID o servidor nao tem canal, e oferecer o botao assim mesmo criaria a
+  // impressao de que alguem vai ser avisado.
   alertPushPublicKey(token: string) {
     return apiFetch<{ configured: boolean; publicKey: string | null }>(
       "/alerts/push/public-key",
@@ -9165,6 +9182,36 @@ export type StorefrontConfig = StorefrontCaps & {
   prepMinutesMax: number;
   notice: string | null;
   /**
+   * O TEMA DA VITRINE — decisao da marca, nao do aparelho do cliente.
+   *
+   * Ate 17/08/2026 a loja publica aplicava o escuro so por
+   * `prefers-color-scheme`, com os mesmos tokens do sistema de gestao: toda
+   * loja aberta num celular no modo escuro virava um painel administrativo com
+   * a logo do restaurante, e filial nenhuma podia escolher.
+   */
+  theme: 'light' | 'dark' | 'auto';
+  /**
+   * Pix online. Lido pelo servico de pedidos desde sempre e ate agora sem
+   * NENHUMA tela que gravasse — so dava para ligar com SQL direto.
+   *
+   * Gravar aqui nao faz a loja anunciar Pix: a capacidade de release manda, e o
+   * payload publico devolve `disabled` enquanto ela estiver desligada.
+   */
+  onlinePixMode: 'DISABLED' | 'OFFERED' | 'REQUIRED';
+  prepayAboveCents: number;
+  /**
+   * VALE-REFEICAO NA PORTA (Sodexo, Alelo, VR, Ticket).
+   *
+   * `PaymentMethod.VOUCHER` ja existia no PDV, no fechamento de caixa e no
+   * relatorio; o link publico era a UNICA superficie que nao oferecia, e no
+   * almoco de dia util isso e venda perdida em silencio.
+   *
+   * Booleano e nao um modo de tres estados como o Pix: nao existe "exigir
+   * vale". Nasce desligado — anunciar vale sem credenciamento com a operadora
+   * manda o entregador ate a porta para descobrir la que a maquininha recusa.
+   */
+  acceptsVoucher: boolean;
+  /**
    * Consumo da hora corrente no unico teto que o servidor mede por filial: o
    * de cotacoes de entrega. `limit: 0` = teto desligado, e ai `remaining` e
    * nulo. Os outros sete tetos nao tem contador exposto — a tela NAO inventa um.
@@ -9174,6 +9221,19 @@ export type StorefrontConfig = StorefrontCaps & {
     used: number;
     remaining: number | null;
     resetInSeconds: number;
+  };
+  /**
+   * O funil da janela recente. Visita e CONTADA no servidor; pedido e derivado
+   * da tabela de tickets — contar pedido de novo criaria uma segunda verdade.
+   *
+   * `conversionPercent` e nulo, e nao zero, quando nao houve visita: zero por
+   * cento afirmaria que ninguem que entrou comprou.
+   */
+  funnel: {
+    windowHours: number;
+    visits: number;
+    orders: number;
+    conversionPercent: number | null;
   };
 };
 
@@ -9186,6 +9246,10 @@ export type StorefrontConfigInput = StorefrontCaps & {
   prepMinutesMin: number;
   prepMinutesMax: number;
   notice: string | null;
+  theme: 'light' | 'dark' | 'auto';
+  onlinePixMode: 'DISABLED' | 'OFFERED' | 'REQUIRED';
+  prepayAboveCents: number;
+  acceptsVoucher: boolean;
   logoUrl: string | null;
   coverUrl: string | null;
   description: string | null;

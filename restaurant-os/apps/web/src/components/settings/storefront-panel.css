@@ -817,3 +817,133 @@
     width: 100%;
   }
 }
+
+/* ── Tema da loja ──────────────────────────────────────────────────────────
+   Radios nativos: sao tres opcoes curtas e o dono precisa VER as tres para
+   descobrir que "automatico" existe. Dentro de um select, a opcao que ele nao
+   abriu nao existe para ele. */
+.sfp__theme {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.sfp__theme-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+}
+
+.sfp__theme-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  /* 2.75rem: o mesmo alvo minimo do resto do sistema. */
+  min-block-size: 2.75rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  cursor: pointer;
+}
+
+.sfp__theme-option:hover {
+  border-color: var(--ros-border-strong);
+}
+
+.sfp__theme-option:has(input:checked) {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-weight: 600;
+}
+
+.sfp__theme:disabled .sfp__theme-option {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* ── Navegacao por assunto ────────────────────────────────────────────────
+ *
+ * A tela tinha 2.400 linhas numa rolagem so, misturando aparencia, operacao,
+ * pagamento, fraude e limites tecnicos. Agora sao cinco assuntos, e so o ativo
+ * fica montado visualmente.
+ *
+ * `display: none` e nao `visibility`/`opacity`: ele remove o bloco tambem da
+ * arvore de acessibilidade. Um leitor de tela que ainda lesse os campos das
+ * outras quatro secoes anunciaria uma tela quatro vezes maior do que a que
+ * existe — pior do que a rolagem que estamos consertando.
+ */
+.sfp__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.sfp__nav-item {
+  /* 2.75rem: o mesmo piso de alvo do resto do sistema. */
+  min-block-size: 2.75rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-ink-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sfp__nav-item:hover {
+  border-color: var(--ros-border-strong);
+  color: var(--ros-ink);
+}
+
+.sfp__nav-item.is-active {
+  border-color: transparent;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+/* O bloco sem marca (cabecalho, aviso de falha) aparece SEMPRE: erro de
+   salvamento nao pode ficar escondido atras da aba errada.
+
+   Escondemos os INATIVOS em vez de mostrar o ativo. A diferenca importa: cada
+   bloco tem o proprio `display` (`.sfp__block` e grid), e um `display: block`
+   no ativo achataria o layout de todos eles. */
+.sfp[data-sfp-active='visao'] [data-sfp-section]:not([data-sfp-section~='visao']),
+.sfp[data-sfp-active='aparencia'] [data-sfp-section]:not([data-sfp-section~='aparencia']),
+.sfp[data-sfp-active='atendimento'] [data-sfp-section]:not([data-sfp-section~='atendimento']),
+.sfp[data-sfp-active='pagamento'] [data-sfp-section]:not([data-sfp-section~='pagamento']),
+.sfp[data-sfp-active='capacidade'] [data-sfp-section]:not([data-sfp-section~='capacidade']) {
+  display: none;
+}
+
+/* ── O funil ──────────────────────────────────────────────────────────────
+   Tres numeros lado a lado, sem grafico. Grafico de tres pontos ocupa espaco e
+   nao diz mais do que os proprios numeros. */
+.sfp__funnel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.sfp__funnel dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ros-ink-faint);
+}
+
+.sfp__funnel dd {
+  margin: 0.125rem 0 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-ink);
+}

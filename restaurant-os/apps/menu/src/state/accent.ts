@@ -122,17 +122,67 @@ function declarations(tokens: AccentTokens): string {
 }
 
 /**
- * A folha que a loja injeta. `:root` para empatar com a especificidade dos
- * tokens de `shop.css` e vencer por ordem de fonte — o `<style>` entra no fim
- * do `<head>`, depois de todo CSS do bundle.
+ * A folha que a loja injeta.
+ *
+ * A ESPECIFICIDADE TEM DE ACOMPANHAR `shop.css`. Os tokens base deixaram de
+ * morar em `:root` + `@media (prefers-color-scheme: dark)` e passaram a usar
+ * tres estados — claro no `:root`, escuro em `:root[data-theme='dark']`, e o
+ * automatico em `:root[data-theme='auto']` dentro da media query. Um seletor
+ * `:root` puro aqui tem especificidade (0,1,0) contra (0,2,0) daqueles: o
+ * accent da filial perderia para o terracota padrao no tema escuro, e a loja
+ * apareceria com a cor de outra marca exatamente para quem usa o celular no
+ * escuro.
+ *
+ * Por isso cada tema e declarado com o MESMO seletor do base, e a folha entra
+ * no fim do `<head>` para vencer por ordem de fonte.
  */
 export function accentStyleSheet(
   hex: string | null | undefined,
 ): string | null {
   const palette = deriveAccent(hex);
   if (!palette) return null;
+  const light = declarations(palette.light);
+  const dark = declarations(palette.dark);
   return [
-    `:root { ${declarations(palette.light)}; }`,
-    `@media (prefers-color-scheme: dark) { :root { ${declarations(palette.dark)}; } }`,
+    // Claro e o estado base: `:root` sem atributo (bundle ainda carregando, JS
+    // desligado) e `[data-theme='light']` (a filial escolheu claro) sao a mesma
+    // coisa e nao precisam de dois blocos.
+    `:root, :root[data-theme='light'] { ${light}; }`,
+    `:root[data-theme='dark'] { ${dark}; }`,
+    `@media (prefers-color-scheme: dark) { :root[data-theme='auto'] { ${dark}; } }`,
   ].join('\n');
+}
+
+/** Os temas que uma filial pode escolher. `auto` segue o aparelho do cliente. */
+export type StoreTheme = 'light' | 'dark' | 'auto';
+
+const THEMES: readonly StoreTheme[] = ['light', 'dark', 'auto'];
+
+/**
+ * O tema que a loja vai vestir.
+ *
+ * O PADRAO E CLARO, e nao `auto`. Ate aqui a paleta escura entrava sozinha por
+ * `prefers-color-scheme`, sem que filial nenhuma pudesse optar — e como os
+ * tokens sao os mesmos do sistema de gestao, toda loja aberta num celular no
+ * modo escuro aparecia como "um painel administrativo escuro com a logo do
+ * restaurante". Tema escuro e uma decisao de MARCA; quem quiser seguir o
+ * aparelho escolhe `auto` explicitamente.
+ *
+ * Valor desconhecido cai no claro em vez de lancar: este campo pode vir de uma
+ * API mais antiga (rollback, deploy pela metade) ou de um valor novo que este
+ * bundle ainda nao conhece, e nenhum dos dois casos justifica loja sem cor.
+ */
+export function resolveTheme(value: string | null | undefined): StoreTheme {
+  return THEMES.includes(value as StoreTheme) ? (value as StoreTheme) : 'light';
+}
+
+/**
+ * Carimba o tema no elemento raiz.
+ *
+ * Atributo no `<html>` e nao classe no `<body>`: os tokens moram em `:root`, e
+ * o cliente que desliga o JS ou perde o bundle fica com o claro do `:root` puro
+ * — o estado seguro.
+ */
+export function applyTheme(theme: StoreTheme): void {
+  document.documentElement.setAttribute('data-theme', theme);
 }

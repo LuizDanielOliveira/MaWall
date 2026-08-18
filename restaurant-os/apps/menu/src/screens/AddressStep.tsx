@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ShopError, type Coordinate, type Quote } from "../api";
+import { EMPTY_ADDRESS_FORM, type AddressForm } from "../state/address-form";
 import { describeWait } from "../format";
 import {
   isStaleCartSession,
@@ -10,32 +11,13 @@ import { money } from "../format";
 import { t } from "../strings";
 import { BlockedArrow } from "./CheckoutScreen";
 
-/**
- * Rascunho do endereco.
- *
- * Vive no App e sobrevive ao envio do pedido: quem pede duas vezes na mesma
- * noite nao redigita o CEP. O que NAO sobrevive e a cotacao — taxa e distancia
- * sao congeladas por token e precisam ser refeitas.
- */
-export type AddressForm = {
-  postalCode: string;
-  number: string;
-  withoutNumber: boolean;
-  complement: string;
-  reference: string;
-  pin: Coordinate | null;
-  gps: (Coordinate & { accuracyMeters: number }) | null;
-};
-
-export const EMPTY_ADDRESS_FORM: AddressForm = {
-  postalCode: "",
-  number: "",
-  withoutNumber: false,
-  complement: "",
-  reference: "",
-  pin: null,
-  gps: null,
-};
+// O rascunho do endereco mora em `state/address-form.ts`. Ele e um VALOR que o
+// `App` usa no estado inicial, e enquanto vivia aqui o import estatico dele
+// impedia que esta tela fosse carregada sob demanda.
+export {
+  EMPTY_ADDRESS_FORM,
+  type AddressForm,
+} from '../state/address-form';
 
 /** Mascara so de exibicao; o servidor recebe os 8 digitos limpos. */
 function maskPostalCode(raw: string) {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { MenuCategory, MenuItem, Store } from "../api";
+import type { Fulfillment, MenuCategory, MenuItem, Store } from "../api";
 import { CategoryNav } from "../components/CategoryNav";
+import { FulfillmentPicker } from "./FulfillmentPicker";
 import { MenuSearch } from "../components/MenuSearch";
 import { MobileOrderBar, OrderPanel } from "../components/OrderPanel";
 import { ProductCard } from "../components/ProductCard";
@@ -12,8 +13,11 @@ import {
   activeSectionId,
   countItems,
   filterMenu,
+  gapFillers,
   maximumOrderState,
   minimumOrderState,
+  POPULAR_SECTION_ID,
+  popularSection,
 } from "../state/menu-view";
 import { t } from "../strings";
 
@@ -35,6 +39,9 @@ export function MenuScreen({
   cart,
   availability,
   orderingEnabled,
+  orderOpen,
+  fulfillment,
+  onFulfillmentChange,
   onPick,
   onQuickAdd,
   onCheckout,
@@ -45,6 +52,8 @@ export function MenuScreen({
 }: {
   store: Store | null;
   categories: MenuCategory[] | null;
+  fulfillment: Fulfillment;
+  onFulfillmentChange: (next: Fulfillment) => void;
   cart: {
     lines: CartLine[];
     count: number;
@@ -53,6 +62,8 @@ export function MenuScreen({
   };
   availability: StoreAvailability;
   orderingEnabled: boolean;
+  /** A gaveta da sacola esta aberta? Ver a barra inferior mais abaixo. */
+  orderOpen: boolean;
   onPick: (item: MenuItem) => void;
   onQuickAdd: (item: MenuItem) => void;
   onCheckout: () => void;
@@ -66,10 +77,24 @@ export function MenuScreen({
   const [active, setActive] = useState<string | null>(null);
   const sectionRefs = useRef(new Map<string, HTMLElement>());
 
-  const sections = useMemo(
-    () => filterMenu(categories ?? [], term),
-    [categories, term],
-  );
+  /**
+   * "MAIS PEDIDOS" ANTES DAS CATEGORIAS — e só quando não há busca.
+   *
+   * A coleção é uma resposta para quem NÃO sabe o que quer. Quem digitou algo já
+   * sabe, e manter a vitrine ali empurraria o resultado da busca para baixo — o
+   * mesmo defeito de arquitetura que esta frente veio consertar, só que dentro
+   * do próprio cardápio.
+   *
+   * O item aparece aqui E na categoria dele de propósito: é assim que cardápio
+   * de restaurante funciona, e escondê-lo da categoria faria quem procura em
+   * "Bebidas" não achar a cerveja mais vendida da casa.
+   */
+  const sections = useMemo(() => {
+    const filtered = filterMenu(categories ?? [], term);
+    if (term) return filtered;
+    const popular = popularSection(categories ?? []);
+    return popular ? [popular, ...filtered] : filtered;
+  }, [categories, term]);
   const resultCount = term ? countItems(sections) : null;
 
   const minimum = minimumOrderState(
@@ -84,6 +109,25 @@ export function MenuScreen({
     cart.count,
     store?.maxOrderCents,
     store?.maxItems,
+  );
+
+  /**
+   * O que fecha o pedido minimo, calculado UMA vez por render do cardapio.
+   *
+   * Fica aqui e nao dentro do painel porque a regra precisa do cardapio inteiro,
+   * e o painel so conhece as linhas da sacola. Passar o cardapio para dentro
+   * dele daria ao componente de sacola uma responsabilidade que nao e dele.
+   */
+  const fillers = useMemo(
+    () =>
+      minimum.required && !minimum.reached
+        ? gapFillers(
+            categories ?? [],
+            new Set(cart.lines.map((line) => line.productId)),
+            minimum.missingCents,
+          )
+        : [],
+    [categories, cart.lines, minimum.required, minimum.reached, minimum.missingCents],
   );
 
   // Quantas unidades de cada produto ja estao no pedido — o card mostra isso
@@ -153,6 +197,23 @@ export function MenuScreen({
       </aside>
 
       <main className="shop-layout__main" id="conteudo-principal">
+        {/*
+          COMO O PEDIDO CHEGA — antes do cardápio, não no fechamento.
+          Estava enterrado no checkout, e é a escolha que muda o preço (taxa), o
+          prazo e o que a próxima tela vai pedir. Quem só descobre no fim que
+          escolheu errado refaz o caminho inteiro. Quando a loja aceita uma
+          modalidade só, o componente já se reduz sozinho a uma linha de
+          informação — não há escolha a oferecer.
+        */}
+        <div className="shop-fulfil-top">
+          <FulfillmentPicker
+            value={fulfillment}
+            available={store.fulfillment}
+            disabled={!open}
+            onChange={onFulfillmentChange}
+          />
+        </div>
+
         <MenuSearch
           ref={searchRef}
           value={term}
@@ -196,7 +257,11 @@ export function MenuScreen({
           sections.map((section) => (
             <section
               key={section.id}
-              className="shop-section"
+              className={
+                section.id === POPULAR_SECTION_ID
+                  ? "shop-section shop-section--popular"
+                  : "shop-section"
+              }
               ref={(node) => {
                 if (node) sectionRefs.current.set(section.id, node);
                 else sectionRefs.current.delete(section.id);
@@ -241,19 +306,38 @@ export function MenuScreen({
             onRemove={onRemoveLine}
             onStepQuantity={cart.stepQuantity}
             onCheckout={onCheckout}
+            fillers={fillers}
+            onAddFiller={onQuickAdd}
           />
         </div>
       </aside>
 
-      <MobileOrderBar
-        count={cart.count}
-        subtotalCents={cart.subtotalCents}
-        currency={store.currency}
-        locale={store.locale}
-        minimum={minimum}
-        maximum={maximum}
-        onOpen={onOpenOrder}
-      />
+      {/*
+        A BARRA SOME QUANDO A GAVETA ABRE.
+        =================================
+        Medido em 375×812 com a sacola aberta: o painel da gaveta termina em
+        718px e a barra começa em **725px** — ela não fica atrás do painel, fica
+        no vão de 94px abaixo dele, coberta só por um véu de 52% de opacidade.
+        Resultado: dois totais do MESMO pedido na tela ao mesmo tempo, um deles
+        meio apagado e sem resposta ao toque (o `Sheet` marca os irmãos como
+        `inert`).
+
+        Esconder por CSS não bastaria: um elemento `display:none` some, mas o
+        raciocínio de "por que ele existe aqui" some junto. Não renderizar diz o
+        que se quer dizer — enquanto a sacola está aberta, ela É a interface do
+        pedido, e a barra não tem função.
+      */}
+      {orderOpen ? null : (
+        <MobileOrderBar
+          count={cart.count}
+          subtotalCents={cart.subtotalCents}
+          currency={store.currency}
+          locale={store.locale}
+          minimum={minimum}
+          maximum={maximum}
+          onOpen={onOpenOrder}
+        />
+      )}
     </div>
   );
 }

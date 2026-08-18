@@ -53,9 +53,9 @@ const FINGERPRINT_PATTERN = /^sha256:[0-9a-f]{16}$/;
  * JS rodava, o que nenhum robo de previa espera.
  *
  * ISTO NAO E SSR. O app continua sendo o mesmo bundle estatico; o que muda sao
- * quatro meta tags do `<head>`. Nada do cardapio, do preco ou do estado da loja
- * entra no HTML: essas coisas mudam durante o servico e um HTML cacheado com
- * elas mentiria.
+ * as meta tags do `<head>` e uma ficha JSON-LD para o buscador. Nada do
+ * cardapio, do preco ou do estado da loja entra no HTML: essas coisas mudam
+ * durante o servico e um HTML cacheado com elas mentiria.
  *
  * SEM `STOREFRONT_API_URL` a injecao nao acontece e a pagina fica como era —
  * que e o caso do `vite preview` e de qualquer ambiente sem API ao lado.
@@ -69,18 +69,106 @@ const STOREFRONT_API = (
   .replace(/\/+$/, '');
 
 /**
- * Origem publica desta loja, para `og:url`. So por variavel: derivar do
- * cabecalho `Host` deixaria um terceiro escolher a URL canonica que aparece na
- * previa do link.
+ * Origem publica desta loja, para `og:url`, `canonical` e o JSON-LD.
+ *
+ * SO POR VARIAVEL: derivar do cabecalho `Host` deixaria um terceiro escolher a
+ * URL canonica que aparece na previa do link.
+ *
+ * E VALIDADA NO BOOT, nao no primeiro compartilhamento. Um valor torto
+ * (`pedir.mawall.com.br` sem esquema, `https://pedir.mawall.com.br/pedir` com
+ * caminho, um `http://` que o navegador marca como inseguro) nao quebra nada
+ * visivel: a pagina abre, o cliente pede, e o unico prejudicado e o card do
+ * link — que ninguem confere a partir do proprio celular. Falhar no boot segue
+ * o criterio que este servidor ja aplica no `/healthz`, que responde 503 quando
+ * o manifesto e ilegivel em vez de fingir: o container morre, o healthcheck
+ * barra a troca e o deploy anterior continua no ar com a origem que funcionava.
  */
-const PUBLIC_ORIGIN = (process.env.STOREFRONT_PUBLIC_ORIGIN ?? '')
-  .trim()
-  .replace(/\/+$/, '');
+export const PUBLIC_ORIGIN_VARIABLE = 'STOREFRONT_PUBLIC_ORIGIN';
+
+/**
+ * @param {string | null | undefined} raw
+ * @returns {string} a origem normalizada, ou `''` quando nao foi declarada.
+ * @throws {Error} `STOREFRONT_PUBLIC_ORIGIN_INVALID:<motivo>`
+ */
+export function resolvePublicOrigin(raw) {
+  const declared = String(raw ?? '')
+    .trim()
+    .replace(/\/+$/, '');
+  // Ausente continua sendo um estado LEGITIMO — `vite preview` e qualquer
+  // ambiente sem dominio proprio servem canonical relativo, como sempre.
+  if (!declared) return '';
+
+  const invalid = (reason) =>
+    new Error(`${PUBLIC_ORIGIN_VARIABLE}_INVALID:${reason}`);
+
+  let url;
+  try {
+    url = new URL(declared);
+  } catch {
+    throw invalid('not_a_url');
+  }
+
+  // `http://localhost` existe para o desenvolvimento. Qualquer outro `http://`
+  // publica como oficial uma URL que o navegador marca como nao segura e que a
+  // propria loja nao atende — o servico so responde por TLS.
+  const isLoopback =
+    url.hostname === 'localhost' ||
+    url.hostname === '127.0.0.1' ||
+    url.hostname === '[::1]';
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopback)) {
+    throw invalid('scheme_must_be_https');
+  }
+  if (url.username || url.password) throw invalid('credentials_not_allowed');
+  // Caminho, consulta e fragmento aqui sairiam concatenados no canonical
+  // (`https://host/loja/pedir/<slug>`): uma URL que nao existe, declarada como
+  // a versao oficial da pagina. E o tipo de erro que o buscador obedece.
+  if (url.pathname !== '/') throw invalid('path_not_allowed');
+  if (url.search) throw invalid('query_not_allowed');
+  if (url.hash) throw invalid('fragment_not_allowed');
+
+  // `url.origin` normaliza o que o dono digitou: maiuscula no host e porta
+  // padrao explicita produziriam uma origem diferente da real em cada tag.
+  return url.origin;
+}
+
+function bootPublicOrigin() {
+  try {
+    return resolvePublicOrigin(process.env[PUBLIC_ORIGIN_VARIABLE]);
+  } catch (error) {
+    // O valor NAO e ecoado de proposito: ele pode ter chegado com credencial
+    // embutida, e o log de deploy e legivel por quem tem acesso ao projeto.
+    console.error(
+      JSON.stringify({
+        event: 'spa.config.invalid',
+        variable: PUBLIC_ORIGIN_VARIABLE,
+        reason: String(error.message).split(':').pop(),
+        expected: 'https://<host> — sem caminho, sem consulta, sem fragmento',
+      }),
+    );
+    throw error;
+  }
+}
+
+const PUBLIC_ORIGIN = bootPublicOrigin();
 
 /** Mesmo formato de slug que o app e o servidor reconhecem. */
 const STORE_PATH = /^\/pedir\/([a-z0-9][a-z0-9-]{1,48}[a-z0-9])(?:\/|$)/;
 const TRACKING_PATH =
   /^\/pedir\/([a-z0-9][a-z0-9-]{1,48}[a-z0-9])\/p\/[^/]+\/?$/;
+
+/**
+ * A URL canonica de uma loja, num lugar so.
+ *
+ * TRES caminhos a produzem — a injecao de identidade, o endurecimento do
+ * comprovante e o cabecalho `Link` — e os tres precisam concordar byte a byte:
+ * dois canonicals diferentes para a mesma pagina devolvem ao robo a escolha que
+ * o canonical existe para tirar dele.
+ *
+ * O prefixo `/pedir/` e literal e permanece: ele esta impresso em QR code.
+ */
+export function storeCanonicalUrl(slug, publicOrigin = PUBLIC_ORIGIN) {
+  return `${publicOrigin}/pedir/${slug}`;
+}
 
 /**
  * Cache CURTO da consulta por slug.
@@ -196,6 +284,93 @@ function faviconFor(store) {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
+/** Texto do dono que viaja para fora: sem espaço morto e com teto de tamanho. */
+function trimmedText(value, max) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  return text ? text.slice(0, max) : null;
+}
+
+/**
+ * JSON dentro de `<script>` é TEXTO CRU, não markup: o navegador não decodifica
+ * entidade nenhuma aqui, então `escapeHtml` corromperia o documento em vez de
+ * protegê-lo. O que encerra o elemento é a sequência `</script` no fluxo de
+ * bytes — e o nome do restaurante é texto que o dono digita.
+ *
+ * Trocar `<` pelo escape unicode do JSON (válido em qualquer parser, e que volta
+ * a ser `<` na leitura) torna essa saída impossível: não existe nome de loja que
+ * consiga fechar o elemento e abrir outro. `>` e `&` vão junto pelo mesmo preço.
+ */
+const JSON_LD_ESCAPES = Object.freeze({
+  '<': '\\u003c',
+  '>': '\\u003e',
+  '&': '\\u0026',
+});
+
+export function jsonLdScript(payload) {
+  const json = JSON.stringify(payload).replace(
+    /[<>&]/g,
+    (character) => JSON_LD_ESCAPES[character],
+  );
+  return `<script type="application/ld+json">${json}</script>`;
+}
+
+/**
+ * DADO ESTRUTURADO DA LOJA — o mesmo que já está no `<head>`, em forma de ficha.
+ *
+ * O card do WhatsApp lê `og:*`; o buscador lê isto. Sem a ficha, o restaurante
+ * aparece na busca como "uma página", e não como um restaurante com telefone,
+ * endereço e link para pedir — que é a diferença entre ser encontrado por nome e
+ * ser encontrado por "pizzaria perto de mim".
+ *
+ * SÓ CAMPOS QUE A API JÁ DEVOLVE. Nada é inferido: sem `servesCuisine`, sem
+ * `priceRange`, sem `openingHours` — os dois primeiros não existem no payload e
+ * o terceiro muda durante o serviço, e este HTML fica cacheado por 60s. Dado
+ * estruturado que mente é pior que dado estruturado ausente: o buscador exibe a
+ * mentira com a cara do restaurante.
+ *
+ * Vai no MESMO `tags` da injeção de identidade, e não num segundo caminho: o
+ * contrato deste servidor é que slug desconhecido devolva o HTML byte a byte
+ * igual ao de fábrica. Um bloco que aparecesse por outra porta transformaria a
+ * página em oráculo de existência de slug.
+ *
+ * `<script type="application/ld+json">` é DATA BLOCK, não script executável: o
+ * HTML abandona a preparação do elemento ao ver um `type` que não é JavaScript,
+ * antes de a CSP ser consultada. Por isso ele convive com o `script-src 'self'`
+ * do build (`vite.config.ts`) sem `'unsafe-inline'` e sem violação no console.
+ */
+export function storefrontJsonLd(store, { description, image, canonicalUrl }) {
+  if (!store || typeof store.name !== 'string') return null;
+
+  const phone = trimmedText(store.contactPhone, 40);
+  const address = trimmedText(store.addressLabel, 200);
+  const currency = trimmedText(store.currency, 8);
+
+  /** @type {Record<string, unknown>} */
+  const payload = {
+    '@context': 'https://schema.org',
+    '@type': 'Restaurant',
+    name: store.name,
+  };
+  // Campo ausente é OMITIDO, nunca `null`: um `"telephone": null` na ficha é
+  // uma afirmação de que a loja não tem telefone, e não um silêncio.
+  if (description) payload.description = description;
+  if (canonicalUrl) payload.url = canonicalUrl;
+  if (image) payload.image = image;
+  if (phone) payload.telephone = phone;
+  if (address) {
+    // `addressLabel` é uma linha só, escrita à mão pelo dono. Ela entra como
+    // `streetAddress` — que é o que ela é — e os campos que não temos ficam de
+    // fora, em vez de serem adivinhados a partir da string.
+    payload.address = { '@type': 'PostalAddress', streetAddress: address };
+  }
+  if (/^[A-Za-z]{3}$/.test(currency ?? '')) {
+    payload.currenciesAccepted = currency.toUpperCase();
+  }
+
+  return jsonLdScript(payload);
+}
+
 /**
  * Troca a marca de injeção e o `<title>` pela identidade da loja.
  *
@@ -247,6 +422,14 @@ export function injectStorefrontMeta(html, store, canonicalUrl = null) {
     // vence os dois. A barra do navegador passa a ser a cor do restaurante.
     tags.push(`<meta name="theme-color" content="${escapeHtml(accent)}" />`);
   }
+  // Por último: a ficha do buscador é o bloco mais longo e nenhuma outra tag
+  // depende da posição dela. As meta tags continuam no topo do `<head>`, que é
+  // até onde vários robôs de prévia leem antes de desistir.
+  const ficha = storefrontJsonLd(store, { description, image, canonicalUrl });
+  // A guarda é a mesma que abre esta função, então hoje `ficha` nunca é nula.
+  // Ela existe para que uma condição NOVA lá dentro não escreva `null` no
+  // `<head>` — o modo de falhar deste arquivo é sempre "some", nunca "mente".
+  if (ficha) tags.push(ficha);
 
   return (
     html
@@ -274,11 +457,7 @@ async function storefrontHtml(html, pathname) {
   if (!slug) return html;
   const store = await fetchStorefront(slug);
   if (!store) return html;
-  return injectStorefrontMeta(
-    html,
-    store,
-    PUBLIC_ORIGIN ? `${PUBLIC_ORIGIN}/pedir/${slug}` : `/pedir/${slug}`,
-  );
+  return injectStorefrontMeta(html, store, storeCanonicalUrl(slug));
 }
 
 const CONTENT_TYPES = new Map([
@@ -369,9 +548,7 @@ export function hardenTrackingHtml(
   // tambem viram escolha do robo. Os dois caminhos produzem a MESMA URL — a da
   // loja, sem token.
   if (!/rel="canonical"/i.test(out)) {
-    const canonical = publicOrigin
-      ? `${publicOrigin}/pedir/${match[1]}`
-      : `/pedir/${match[1]}`;
+    const canonical = storeCanonicalUrl(match[1], publicOrigin);
     out = out.replace(
       '</head>',
       `  <link rel="canonical" href="${escapeHtml(canonical)}" />\n  </head>`,
@@ -384,9 +561,7 @@ export function hardenTrackingHtml(
 export function trackingHeaders(pathname) {
   const match = TRACKING_PATH.exec(pathname.toLowerCase());
   if (!match) return {};
-  const canonical = PUBLIC_ORIGIN
-    ? `${PUBLIC_ORIGIN}/pedir/${match[1]}`
-    : `/pedir/${match[1]}`;
+  const canonical = storeCanonicalUrl(match[1]);
   return {
     'X-Robots-Tag': 'noindex, nofollow, noarchive',
     'Referrer-Policy': 'no-referrer',

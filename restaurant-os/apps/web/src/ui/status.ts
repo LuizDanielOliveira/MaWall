@@ -133,6 +133,7 @@ export const paymentMethodLabel: Record<PaymentMethod, string> = labelMap({
   CREDIT_MACHINE: "ui.status.paymentMethod.creditMachine",
   DEBIT_MACHINE: "ui.status.paymentMethod.debitMachine",
   PIX_EXTERNAL: "ui.status.paymentMethod.pixExternal",
+  PIX_ONLINE: "ui.status.paymentMethod.pixOnline",
   VOUCHER: "ui.status.paymentMethod.voucher",
   COURTESY: "ui.status.paymentMethod.courtesy",
   PENDING: "ui.status.paymentMethod.pending",

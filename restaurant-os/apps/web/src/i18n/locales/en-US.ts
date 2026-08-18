@@ -270,6 +270,7 @@ const enUS: TranslationResource = {
       financial: "Financial",
       cash: "Cash",
       stock: "Inventory",
+      orders: "Orders",
       production: "Production",
       reservations: "Reservations",
       tables: "Tables",
@@ -278,7 +279,7 @@ const enUS: TranslationResource = {
       security: "Security & alerts",
       personalization: "Personalization",
       alertDelivery: "Alert delivery",
-      storefront: "Public link",
+      storefront: "Online store",
     },
 
     /*
@@ -341,10 +342,63 @@ const enUS: TranslationResource = {
         hint: "They keep redirecting to the current link and stay reserved.",
       },
 
+      funnel: {
+        title: "Is the link selling?",
+        window: "Last {{hours}} hours",
+        visits: "Opened the store",
+        orders: "Placed an order",
+        conversion: "Conversion",
+      },
+      nav: {
+        label: "Online store topics",
+        overview: "Overview",
+        appearance: "Appearance",
+        service: "Service",
+        payment: "Payment",
+        capacity: "Capacity and security",
+      },
+      payment: {
+        title: "Payment on the site",
+        subtitle:
+          "How the customer can pay. Cash, card and Pix on arrival are always available; the two below are up to you.",
+        pixLabel: "Pix online",
+        pix: {
+          disabled: "Do not accept",
+          offered: "Offer",
+          required: "Require above an amount",
+        },
+        pixHint: {
+          disabled: "The customer pays only at pickup or on delivery.",
+          offered:
+            "The customer chooses. Anyone who prefers not to pay upfront carries on as before.",
+          required:
+            "Orders above the amount below are only sent once Pix is paid.",
+        },
+        prepayAbove: "Require Pix above",
+        releaseNotice:
+          "The Pix online setting is saved, but the store only starts offering Pix once the feature is enabled for your account. That does not apply to meal vouchers, which show up for customers as soon as you turn them on.",
+        voucher: {
+          label: "Meal voucher on delivery",
+          on: "Customers pick meal voucher on the site and the card reader goes with the courier. Only turn this on if it accepts Sodexo, Alelo, VR or Ticket.",
+          off: "Customers paying with a meal voucher find no option and close the store without ordering. Turn it on if your card reader accepts Sodexo, Alelo, VR or Ticket.",
+        },
+      },
       identity: {
         title: "How the store looks",
         subtitle:
           "What the customer sees before looking at the menu. Without it, two different stores open exactly alike.",
+        themeLabel: "Store theme",
+        theme: {
+          light: "Light",
+          dark: "Dark",
+          auto: "Match the customer's device",
+        },
+        themeHint: {
+          light:
+            "The store opens light for everyone, even on a phone set to dark mode.",
+          dark: "The store opens dark for everyone, even on a phone set to light mode.",
+          auto: "Each customer sees the store in the theme their phone already uses.",
+        },
         hosting:
           "The system does not host images yet: paste the address of a picture already on the internet. It must start with https:// — the store blocks http images and the customer would see an empty space.",
         logoLabel: "Logo",
@@ -2891,6 +2945,7 @@ const enUS: TranslationResource = {
       credit: "Credit",
       debit: "Debit",
       pix: "Pix",
+      pixOnline: "Online Pix",
       voucher: "Voucher",
     },
     trend: {
@@ -3380,6 +3435,7 @@ const enUS: TranslationResource = {
       creditMachine: "Credit card machine",
       debitMachine: "Debit card machine",
       pixExternal: "External Pix",
+      pixOnline: "Online Pix",
       voucher: "Voucher",
       courtesy: "Courtesy",
       pending: "Pending",
@@ -3676,6 +3732,7 @@ const enUS: TranslationResource = {
       creditMachine: "Credit card machine",
       debitMachine: "Debit card machine",
       pixExternal: "External Pix",
+      pixOnline: "Online Pix",
       voucher: "Voucher",
       courtesy: "Courtesy",
       pending: "Pending",
@@ -5603,6 +5660,7 @@ const enUS: TranslationResource = {
         creditMachine: "Credit card machine",
         debitMachine: "Debit card machine",
         pixExternal: "External Pix",
+        pixOnline: "Online Pix",
         voucher: "Voucher",
         courtesy: "Courtesy",
         pending: "Pending",
@@ -6630,6 +6688,7 @@ const enUS: TranslationResource = {
       creditMachine: "Credit card machine",
       debitMachine: "Debit card machine",
       pixExternal: "External Pix",
+      pixOnline: "Online Pix",
       voucher: "Voucher",
       courtesy: "Courtesy",
       pending: "Pending",

@@ -225,3 +225,117 @@ export function hueOf(name: string): number {
   }
   return hash;
 }
+
+/** Id da coleção de mais pedidos. Estável: o scroll-spy indexa por id. */
+export const POPULAR_SECTION_ID = '__mais-pedidos';
+
+/**
+ * Quantos itens uma coleção precisa para ser uma coleção.
+ *
+ * Dois produtos sob o título "Mais pedidos" não é uma seção, é uma vitrine
+ * vazia com nome pomposo — e ainda empurra o cardápio de verdade para baixo,
+ * que é o defeito que esta frente inteira existe para consertar.
+ */
+const MIN_COLLECTION = 3;
+
+/**
+ * A COLEÇÃO "MAIS PEDIDOS", montada do ranking que o servidor calcula.
+ *
+ * `popularity` é POSIÇÃO e não contagem: `1` é o mais pedido, e a ordem é
+ * CRESCENTE. O servidor só numera os 20 primeiros, e só entre produtos que a
+ * vitrine realmente mostra — um produto retirado ontem seguraria o posto 1 e o
+ * selo nunca apareceria em nada.
+ *
+ * Devolve `null` quando não há ranking (loja nova, cardápio sem histórico, ou
+ * uma API anterior a esta frente). Nesse caso a seção simplesmente não existe —
+ * nunca um título "Mais pedidos" sobre o vazio.
+ *
+ * O item aparece AQUI e também na categoria dele, de propósito: é assim que
+ * cardápio de restaurante funciona, e esconder o produto da categoria faria
+ * quem procura por "Bebidas" não achar a cerveja mais vendida da casa.
+ */
+export function popularSection(
+  categories: MenuCategory[],
+  limit = 6,
+): MenuSection | null {
+  const ranked = categories
+    .flatMap((category) => category.items)
+    .filter(
+      (item): item is MenuItem & { popularity: number } =>
+        typeof item.popularity === 'number' && item.available,
+    )
+    .sort((a, b) => a.popularity - b.popularity)
+    .slice(0, limit);
+
+  if (ranked.length < MIN_COLLECTION) return null;
+  return {
+    id: POPULAR_SECTION_ID,
+    name: 'Mais pedidos',
+    items: ranked,
+    total: ranked.length,
+  };
+}
+
+/**
+ * O item custa mais do que o card anuncia?
+ *
+ * `priceFromCents` já vem do servidor com o preço base MAIS a opção mais barata
+ * de cada grupo obrigatório. Quando os dois números batem — o caso comum, por
+ * exemplo um grupo obrigatório de "ponto da carne" que não cobra nada — o card
+ * NÃO deve dizer "a partir de": seria ruído sobre um preço exato.
+ *
+ * Só quando há diferença real a frase se justifica, e aí ela é obrigatória: sem
+ * ela o card de uma pizza cujo tamanho é obrigatório anuncia um preço que o
+ * cliente não consegue pagar, e ele descobre isso dentro do modal.
+ */
+export function priceFloorOf(item: MenuItem): {
+  cents: number;
+  approximate: boolean;
+} {
+  const floor = item.priceFromCents;
+  if (typeof floor !== 'number' || floor <= item.priceCents) {
+    return { cents: item.priceCents, approximate: false };
+  }
+  return { cents: floor, approximate: true };
+}
+
+/**
+ * O QUE FECHA O PEDIDO MÍNIMO.
+ *
+ * "Faltam R$ 12,00" é diagnóstico, não saída: o cliente tem de voltar ao
+ * cardápio e caçar sozinho um item que caiba. A barra de progresso já dizia o
+ * quanto falta; o que faltava era o COMO.
+ *
+ * A regra de escolha, em ordem:
+ *   1. só o que está disponível e ainda NÃO está na sacola — sugerir o que ela
+ *      já tem é ruído, e mandar comprar o esgotado é um beco;
+ *   2. o mais barato que RESOLVE sozinho, porque a promessa da sugestão é
+ *      "toque aqui e acabou". Empurrar um item de R$ 40 para fechar R$ 12 troca
+ *      um problema de UX por uma venda que o cliente cancela no checkout;
+ *   3. na falta de qualquer um que resolva, os mais caros que existem — porque
+ *      aí a intenção é chegar o mais perto possível do mínimo.
+ *
+ * `priceFloorOf` e não `priceCents`: sugerir uma pizza "de R$ 30" que na
+ * verdade sai por R$ 50 faria a sugestão mentir justamente no número que ela
+ * existe para consertar.
+ */
+export function gapFillers(
+  categories: MenuCategory[],
+  jaNaSacola: ReadonlySet<string>,
+  missingCents: number,
+  limit = 3,
+): MenuItem[] {
+  if (missingCents <= 0) return [];
+  const candidatos = categories
+    .flatMap((category) => category.items)
+    .filter((item) => item.available && !jaNaSacola.has(item.id));
+
+  const resolvem = candidatos
+    .filter((item) => priceFloorOf(item).cents >= missingCents)
+    .sort((a, b) => priceFloorOf(a).cents - priceFloorOf(b).cents);
+
+  if (resolvem.length > 0) return resolvem.slice(0, limit);
+  return candidatos
+    .sort((a, b) => priceFloorOf(b).cents - priceFloorOf(a).cents)
+    .slice(0, limit);
+}
