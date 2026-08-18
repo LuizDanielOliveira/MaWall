@@ -228,7 +228,6 @@ export function checkProductionDeploy(
   checkObservability(parsed.data, profile, issues);
   checkKafkaAndOutbox(parsed.data, issues);
   checkKafkaConsumer(environment, profile, issues);
-  checkPagSeguroIdempotency(environment, issues);
   checkPausedAutonomy(parsed.data, issues);
   checkSinapseQueueCapacity(parsed.data, issues);
   checkReleaseIdentity(environment, issues);
@@ -290,20 +289,30 @@ function checkPausedAutonomy(env: Env, issues: ProductionDeployIssue[]) {
   }
 }
 
-/**
- * Os quatro comandos PagSeguro continuam CANONICAL_DEFAULT_OFF: o receipt HTTP
- * generico nao pode envolver chamada externa e compensacao. Enquanto nao
- * existir intent/receipt especializado, fornecer a credencial seria ativar uma
- * capacidade que o contrato de idempotencia deliberadamente recusa.
+/*
+ * PAGSEGURO_TOKEN NAO E MAIS UMA PAREDE DE DEPLOY (18/08/2026).
+ *
+ * O QUE EXISTIA AQUI. `checkPagSeguroIdempotency` reprovava o deploy INTEIRO —
+ * cozinha, salao, caixa, entregas — assim que a credencial do PagBank tivesse
+ * qualquer valor. Nao era exagero de zelo: as quatro rotas de pagamento eram
+ * `CANONICAL_DEFAULT_OFF`, e nesse estado o interceptor lanca
+ * `IDEMPOTENCY_DEFAULT_OFF_CAPABILITY_ENABLED` — com a credencial presente elas
+ * respondiam 500 por construcao. A parede evitava um deploy que so descobriria
+ * isso no primeiro cliente tentando pagar.
+ *
+ * POR QUE ELA SAIU. A condicao que ela vigiava deixou de existir. As quatro
+ * rotas foram classificadas de verdade: `pix-charges` e `refund` viraram
+ * comandos com recibo (`payment.pix-charge.create` e `payment.charge.refund`),
+ * e `refresh`/`reconcile` viraram `PROVIDER_CONVERGENCE`, cuja exatidao vem da
+ * chave derivada `payment-charge:{id}` — nao da chave HTTP do cliente. Nenhuma
+ * delas ainda depende de `PAGSEGURO_TOKEN` para escolher entre parede e recibo,
+ * entao a credencial nao ativa nada que o contrato recuse.
+ *
+ * O que impede a parede de voltar por acidente e o inventario de rotas
+ * (`http-idempotency-route-inventory.spec.ts`): uma rota nova de pagamento em
+ * `CANONICAL_DEFAULT_OFF` sob `PAGSEGURO_TOKEN` reprova la, na revisao, em vez
+ * de derrubar o deploy da loja inteira aqui.
  */
-function checkPagSeguroIdempotency(
-  environment: Record<string, unknown>,
-  issues: ProductionDeployIssue[],
-) {
-  if (text(environment.PAGSEGURO_TOKEN)) {
-    addIssue(issues, 'PAGSEGURO_IDEMPOTENCY_REQUIRED', 'PAGSEGURO_TOKEN');
-  }
-}
 
 /**
  * Credencial ou ativacao de provider tambem e uma ativacao parcial: mesmo com

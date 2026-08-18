@@ -7,6 +7,8 @@ import {
   intentsFor,
   onlinePixPolicy,
   paymentCardsFor,
+  paymentLabelOf,
+  paymentPolicy,
 } from './online-payment.ts';
 
 /**
@@ -83,6 +85,7 @@ test('o seletor nao consegue desenhar um cartao por fora da politica', () => {
     'PIX_ONLINE',
     'PIX_ON_DELIVERY',
     'CARD_ON_DELIVERY',
+    'VOUCHER_ON_DELIVERY',
   ]) {
     assert.ok(
       !fonte.includes(`'${intent}'`),
@@ -132,6 +135,154 @@ test('EXIGIDO vale ACIMA do piso, com a mesma comparacao do servidor', () => {
     'PIX_ON_DELIVERY',
   ]);
   assert.deepEqual(intentsFor(onlinePixPolicy(loja, 20_000)), ['PIX_ONLINE']);
+});
+
+/**
+ * VALE-REFEICAO — a forma que decide a venda no almoco de dia util.
+ *
+ * O modo de quebrar aqui e o simetrico do Pix online e igualmente silencioso: a
+ * loja que NAO se credenciou com a operadora nao pode oferecer, porque o
+ * entregador chegaria a porta com a maquininha errada e a comida ja na mao do
+ * cliente; e a loja que SE credenciou precisa que a opcao apareca, porque quem
+ * paga com vale nao encontra a forma dele, fecha a aba, e essa perda nao
+ * aparece em relatorio nenhum.
+ */
+test('loja que nao se credenciou nao oferece vale-refeicao', () => {
+  const policy = paymentPolicy(null, { voucher: false }, 9_000);
+
+  assert.equal(policy.voucher, false);
+  assert.deepEqual(intentsFor(policy), [
+    'CASH_ON_DELIVERY',
+    'CARD_ON_DELIVERY',
+    'PIX_ON_DELIVERY',
+  ]);
+  assert.ok(
+    !paymentCardsFor(policy, false).some(
+      (card) => card.intent === 'VOUCHER_ON_DELIVERY',
+    ),
+    'o cartao de vale nao pode existir na loja que nao o habilitou',
+  );
+});
+
+test('API sem o campo de pagamento na porta se comporta como desligada', () => {
+  // Rollback ou deploy pela metade, o mesmo caso do Pix online. O padrao seguro
+  // e nao oferecer: prometer vale que a maquininha recusa e pior que nao
+  // oferecer.
+  for (const ausente of [null, undefined]) {
+    assert.equal(paymentPolicy(null, ausente, 9_000).voucher, false);
+    assert.ok(
+      !intentsFor(paymentPolicy(null, ausente, 9_000)).includes(
+        'VOUCHER_ON_DELIVERY',
+      ),
+      String(ausente),
+    );
+  }
+  // E a politica de Pix sozinha, sem o campo novo, tambem nao oferece: o tipo
+  // deixa `voucher` opcional para caber num chamador antigo, e o valor ausente
+  // tem de significar DESLIGADO, nunca "ligado por omissao".
+  assert.ok(
+    !intentsFor(onlinePixPolicy({ pix: 'offered', requiredAboveCents: 0 }, 9_000))
+      .includes('VOUCHER_ON_DELIVERY'),
+  );
+});
+
+test('o vale aparece ao lado do cartao, e nao no fim da lista', () => {
+  const policy = paymentPolicy(null, { voucher: true }, 9_000);
+
+  // Vizinho do cartao porque e ali que o olho procura: os dois passam pela
+  // mesma maquininha, com senha. Jogado abaixo do Pix ele viraria a quarta
+  // linha de uma lista que a maioria para de ler na segunda.
+  assert.deepEqual(intentsFor(policy), [
+    'CASH_ON_DELIVERY',
+    'CARD_ON_DELIVERY',
+    'VOUCHER_ON_DELIVERY',
+    'PIX_ON_DELIVERY',
+  ]);
+
+  const cards = paymentCardsFor(policy, false);
+  const vale = cards.find((card) => card.intent === 'VOUCHER_ON_DELIVERY');
+  assert.ok(vale);
+  // As BANDEIRAS no rotulo: ninguem diz "vou pagar com vale-refeicao", diz
+  // "voces tem Sodexo?". Sem os nomes, metade nao reconhece o proprio
+  // beneficio.
+  for (const bandeira of ['Sodexo', 'Alelo', 'VR', 'Ticket']) {
+    assert.ok(
+      vale.label.includes(bandeira),
+      `o rotulo do vale precisa citar ${bandeira}`,
+    );
+  }
+  assert.equal(vale.glyph, 'voucher');
+});
+
+test('na retirada o vale nao promete entregador', () => {
+  // O nome interno do enum diz `ON_DELIVERY`, mas quem retira no balcao paga no
+  // balcao — a mesma correcao que cartao e Pix ja tinham.
+  const cards = paymentCardsFor(
+    paymentPolicy(null, { voucher: true }, 9_000),
+    true,
+  );
+  const vale = cards.find((card) => card.intent === 'VOUCHER_ON_DELIVERY');
+  assert.ok(vale);
+  assert.ok(!vale.hint.includes('entregador'));
+});
+
+test('o pre-pagamento exigido apaga o vale junto com as outras formas', () => {
+  // Acima do piso a loja recebe SO por Pix na hora do pedido. Deixar o vale de
+  // fora dessa regra faria a tela oferecer uma forma que o servidor recusa.
+  const policy = paymentPolicy(
+    { pix: 'required', requiredAboveCents: 10_000 },
+    { voucher: true },
+    20_000,
+  );
+
+  assert.deepEqual(intentsFor(policy), ['PIX_ONLINE']);
+  assert.equal(coerceIntent('VOUCHER_ON_DELIVERY', policy), 'PIX_ONLINE');
+});
+
+test('a loja que desliga o vale corrige a escolha de uma aba velha', () => {
+  // O cliente abriu a loja com vale ligado, montou a sacola, e a filial
+  // desligou nesse intervalo. Sem esta correcao ele so descobriria no envio,
+  // com o formulario inteiro preenchido, por um 400 do servidor.
+  assert.equal(
+    coerceIntent(
+      'VOUCHER_ON_DELIVERY',
+      paymentPolicy(null, { voucher: false }, 9_000),
+    ),
+    'CASH_ON_DELIVERY',
+  );
+});
+
+test('a confirmacao nomeia CADA forma, e nenhuma cai no nome de outra', () => {
+  /*
+   * O DEFEITO QUE ESTE TESTE FECHA E REAL, e foi encontrado ao acrescentar o
+   * vale: `paymentLabelOf` tratava tres intencoes com `if` e devolvia "Pix na
+   * entrega" no `return` final. Uma forma nova que ninguem lembrasse de tratar
+   * nao quebrava nada — ela saia como Pix na confirmacao de um pedido que ia
+   * ser pago de outro jeito, e o cliente so descobria na porta.
+   *
+   * A lista nao e escrita a mao: sai da propria politica, entao uma intencao
+   * nova reprova aqui no dia em que entra na lista de formas.
+   */
+  const todas = new Set([
+    ...intentsFor(paymentPolicy({ pix: 'offered', requiredAboveCents: 0 }, { voucher: true }, 9_000)),
+    ...intentsFor(paymentPolicy(null, { voucher: true }, 9_000)),
+  ]);
+  assert.equal(todas.size, 5, 'esperava as cinco formas conhecidas');
+
+  for (const pickup of [false, true]) {
+    const nomes = [...todas].map((intent) => paymentLabelOf(intent, pickup));
+    assert.equal(
+      new Set(nomes).size,
+      nomes.length,
+      `duas formas com o mesmo nome na confirmacao (pickup=${pickup}): ${nomes.join(' | ')}`,
+    );
+    for (const nome of nomes) assert.ok(nome.length > 0);
+  }
+
+  // E o vale nao repete as bandeiras aqui: quem ja escolheu nao precisa mais
+  // reconhecer o cartao da carteira.
+  assert.equal(paymentLabelOf('VOUCHER_ON_DELIVERY', false), 'Vale-refeição');
+  assert.equal(paymentLabelOf('VOUCHER_ON_DELIVERY', true), 'Vale-refeição');
 });
 
 test('a forma escolhida se corrige quando a sacola cresce e passa do piso', () => {

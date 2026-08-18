@@ -141,6 +141,26 @@ enum PaymentMethod {
   /// que existem forcam cada consumidor a decidir o que fazer com ele — o
   /// compilador nao deixa ninguem herdar um default silencioso.
   CHANNEL_PREPAID
+
+  /// PIX QUE CAIU NO GATEWAY, NAO NA CHAVE DA CASA.
+  ///
+  /// Mesma familia de `CHANNEL_PREPAID`, outro provedor. `PIX_EXTERNAL`
+  /// significa uma coisa precisa neste sistema: o cliente transferiu direto
+  /// para a chave do dono, o dinheiro aparece no extrato bancario dele no
+  /// mesmo dia e nao tem taxa. O Pix do link publico e da cobranca integrada
+  /// nao e isso — ele cai na conta do PagSeguro, chega liquido de MDR e so
+  /// e conferivel contra o extrato DO GATEWAY.
+  ///
+  /// Enquanto os dois compartilhavam `PIX_EXTERNAL`, o operador fechava o
+  /// turno conferindo um total que incluia dinheiro ausente do extrato dele —
+  /// exatamente a diferenca inexistente que o comentario acima descreve para
+  /// o iFood. Por isso este valor fica FORA de `reconciliationMethods`
+  /// (`cash-registers.service.ts`): nao se confere na gaveta o que esta no
+  /// gateway.
+  ///
+  /// Conta como PAGO para o saldo da conta (o `Bill` fecha inteiro), e como
+  /// recebimento do gateway — nao como dinheiro da casa — no fechamento.
+  PIX_ONLINE
 }
 
 enum BillStatus {
@@ -686,6 +706,7 @@ model Branch {
   webhookEndpoints        WebhookEndpoint[]
   webhookDeliveries       WebhookDelivery[]
   storefrontSlugs         BranchStorefrontSlug[]
+  storefrontVisits        StorefrontHourlyVisit[]
   publicOrderTickets      PublicOrderTicket[]
 
   /// Portao do link publico. Default `false`: nenhuma loja fica exposta por
@@ -736,6 +757,38 @@ enum StorefrontSlugStatus {
 /// Instagram e ja encaminhado no WhatsApp passaria a entregar os pedidos, os
 /// telefones e os enderecos dos clientes de A ao concorrente. Aposentar reserva
 /// para sempre, e o resolvedor responde 308 para o slug atual da mesma filial.
+/// VISITAS DA LOJA PUBLICA, agregadas por HORA.
+///
+/// Existe porque a visita e a UNICA etapa do funil que nao deixa registro: o
+/// pedido ja e linha em `PublicOrderTicket`, e contar pedido de novo aqui
+/// criaria duas verdades sobre o mesmo numero, que divergem no primeiro erro.
+/// Conta-se o que nao tem registro; deriva-se o que ja tem.
+///
+/// AGREGADO, e nao uma linha por visita. Uma tabela de pageview cresce sem teto
+/// e responde uma pergunta que ninguem faz — "quem abriu a loja as 19h04?". O
+/// balde de uma hora responde a que se faz de verdade (quantos abriram, quantos
+/// pediram) com UMA linha por filial por hora.
+///
+/// Sem IP, sem identificador de aparelho, sem nada do visitante. E uma CONTAGEM.
+model StorefrontHourlyVisit {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String
+
+  /// Inicio do balde, truncado na hora, em UTC.
+  hourStartsAt DateTime
+  visits       Int      @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  /// A chave do upsert atomico: uma linha por filial por hora.
+  @@unique([tenantId, branchId, hourStartsAt])
+  @@index([tenantId, branchId, hourStartsAt])
+}
+
 model BranchStorefrontSlug {
   id        String               @id @default(uuid())
   slug      String               @unique
@@ -811,6 +864,21 @@ enum PublicOrderPaymentIntent {
   CASH_ON_DELIVERY
   CARD_ON_DELIVERY
   PIX_ON_DELIVERY
+  /// VALE-REFEICAO / VALE-ALIMENTACAO na porta (Sodexo, Alelo, VR, Ticket).
+  ///
+  /// A maquininha e a mesma do cartao, mas a INTENCAO nao e: quem tem saldo de
+  /// vale e nao tem limite no credito precisa saber ANTES de montar a sacola
+  /// que aquela loja recebe vale — no almoco de dia util isso decide a venda.
+  /// Colapsar em `CARD_ON_DELIVERY` apagaria exatamente esse aviso da vitrine.
+  ///
+  /// Diferente de `CARD_ON_DELIVERY`, este vira `PaymentMethod.VOUCHER` no
+  /// aceite: a bandeira do vale nao se desdobra em credito/debito, entao nao ha
+  /// ambiguidade para o caixa resolver na porta.
+  ///
+  /// Nasce DESLIGADO por filial (`publicOrderAcceptsVoucher`): loja que nao tem
+  /// credenciamento com a operadora nao pode prometer o que a maquininha dela
+  /// vai recusar na porta.
+  VOUCHER_ON_DELIVERY
   /// PRE-PAGAMENTO PIX. Nasce DESLIGADO por filial e e ligado por politica
   /// (`publicOrderOnlinePixMode`), nunca por constante no codigo.
   ///
@@ -824,6 +892,16 @@ enum PublicOrderPaymentIntent {
   /// O bloqueio real era `PaymentCharge.billId` obrigatorio — resolvido na
   /// mesma mudanca, com os dois alvos e a invariante no banco.
   PIX_ONLINE
+}
+
+/// Tema da vitrine publica. Ver `BranchSettings.publicStoreTheme`.
+enum PublicStoreTheme {
+  /// Claro e quente. O padrao — e o estado seguro quando o campo nao chega.
+  LIGHT
+  /// Escuro por decisao da marca, nao por preferencia do sistema operacional.
+  DARK
+  /// Segue o aparelho do cliente (`prefers-color-scheme`).
+  AUTO
 }
 
 /// Politica de pre-pagamento por filial. Ver `publicOrderOnlinePixMode`.
@@ -1176,6 +1254,19 @@ model BranchSettings {
   publicStorePrepMinutesMax  Int     @default(40)
   publicStoreNotice          String?
 
+  /// O TEMA DA LOJA PUBLICA — decisao da MARCA, nao do aparelho do cliente.
+  ///
+  /// Ate 17/08/2026 a paleta escura era aplicada so por
+  /// `@media (prefers-color-scheme: dark)`, com os MESMOS tokens do sistema de
+  /// gestao: toda loja aberta num celular no modo escuro virava "um painel
+  /// administrativo escuro com a logo do restaurante", e filial nenhuma podia
+  /// optar por outra coisa.
+  ///
+  /// `LIGHT` como padrao, e nao `AUTO`: um restaurante que nunca abriu esta
+  /// tela merece a vitrine clara e quente, nao a heranca de uma decisao que
+  /// pertencia ao painel. Quem quiser seguir o aparelho escolhe `AUTO`.
+  publicStoreTheme           PublicStoreTheme @default(LIGHT)
+
   /// Teto de troco por pedido. R$100 e nao R$200: o telefone do link nao tem
   /// verificacao, e dez trotes de R$30 declarando pagamento com R$230 colocam
   /// R$2.000 na carteira de entregadores rumo a enderecos onde ninguem atende.
@@ -1230,6 +1321,25 @@ model BranchSettings {
   /// Acima deste valor o pre-pagamento e exigido, quando o modo e `REQUIRED`.
   /// `0` = exige em qualquer valor.
   publicOrderPrepayAboveCents Int                      @default(0)
+
+  /// VALE-REFEICAO NA PORTA — a unica superficie do sistema que nao oferecia.
+  ///
+  /// `PaymentMethod.VOUCHER` existe desde sempre no PDV, no fechamento de caixa
+  /// e no relatorio; o link publico era o unico lugar onde o cliente nao
+  /// conseguia declarar que vai pagar com vale. No almoco de dia util isso e
+  /// venda real perdida, e perdida em SILENCIO: quem abre o cardapio, nao acha
+  /// a forma que ele tem, e fecha a aba nao aparece em relatorio nenhum.
+  ///
+  /// Booleano e nao enum de tres estados como o Pix online: aqui nao existe
+  /// "exigir vale" — exigir uma bandeira de beneficio excluiria todo mundo que
+  /// nao trabalha com carteira assinada, e nao ha pre-pagamento a orquestrar. A
+  /// maquininha ja sai com o entregador de qualquer jeito.
+  ///
+  /// NASCE DESLIGADO. Loja sem credenciamento com a operadora que anunciasse
+  /// vale mandaria o entregador ate a porta para descobrir la que a maquininha
+  /// recusa — o pior lugar possivel para essa descoberta, porque a comida ja
+  /// esta fria e o cliente ja esta com ela na mao.
+  publicOrderAcceptsVoucher   Boolean                  @default(false)
 
   /// PAUSA MANUAL DA LOJA — "estamos lotados, volto em 40 min".
   ///
@@ -2240,6 +2350,18 @@ model Category {
   branchId  String
   name      String
   sortOrder Int      @default(0)
+  /// COLECAO EM DESTAQUE da vitrine — "Combos", "Promocao da semana".
+  ///
+  /// `sortOrder` ja ordenava, mas ordenar nao e destacar: a loja online precisa
+  /// saber QUAIS secoes merecem tratamento de colecao (antes das categorias
+  /// comuns, com outro cartao) e nao havia coluna nenhuma que dissesse isso —
+  /// derivar de "a primeira categoria" seria inventar curadoria que o dono nunca
+  /// declarou.
+  ///
+  /// Nasce `false` para TODAS as linhas: no dia da migracao nenhuma vitrine muda
+  /// de forma, exatamente como `Product.sortOrder` nasceu em `0`. Quem quiser
+  /// destacar, marca.
+  isFeatured Boolean @default(false)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2819,6 +2941,28 @@ model PaymentCharge {
   providerChargeId    String?
   environment         String              @default("sandbox")
   amountCents         Int
+  /// QUANTO O GATEWAY RETEVE, e QUANDO o dinheiro chega na conta do dono.
+  ///
+  /// `amountCents` responde "quanto o cliente pagou". Ninguem conseguia
+  /// responder "quanto entrou" nem "quando" — o que torna impossivel FECHAR O
+  /// MES: nao ha como casar o deposito do PagSeguro com o que foi vendido. A
+  /// receita bruta nunca esteve errada (a taxa e despesa, nao receita a
+  /// menos); o que faltava era a conciliacao.
+  ///
+  /// NULOS DE PROPOSITO, e nulos honestos. A consulta de pedido que ja
+  /// chamamos (`GET /orders/{id}`) devolve `amount.summary` com total, pago e
+  /// estornado — e NENHUM campo de taxa ou de liquidacao. Esses numeros vivem
+  /// no extrato do provedor, que e o mesmo endpoint ausente da conciliacao
+  /// D+1. Enquanto o provedor nao os enviar, ficam nulos e a conferencia e
+  /// pelo extrato; zero seria a mentira pior, porque afirmaria taxa nenhuma.
+  feeCents            Int?
+  /// `amountCents - feeCents` CONFIRMADO pelo provedor — nunca calculado aqui.
+  /// Derivar o liquido de uma taxa que nao chegou inventaria um numero que o
+  /// extrato vai contradizer.
+  netCents            Int?
+  /// Data do DEPOSITO na conta do dono (D+0/D+1), que nao e `paidAt`: o
+  /// cliente paga num dia e o gateway repassa noutro.
+  settlementDate      DateTime?
   qrText              String?
   qrImageUrl          String?
   status              PaymentChargeStatus @default(PENDING)
@@ -5681,4 +5825,63 @@ model EmailDeliveryAttempt {
 
   @@index([tenantId, template, createdAt])
   @@index([recipient, createdAt])
+}
+
+/// Os tres usos legitimos de imagem enviada. Deliberadamente FECHADO: cada
+/// valor novo implica uma tela que sabe exibir aquele recorte, entao a lista
+/// cresce por decisao, nao por conveniencia de quem esta fazendo upload.
+enum MediaAssetKind {
+  STORE_LOGO
+  STORE_COVER
+  PRODUCT_PHOTO
+}
+
+/// Imagem enviada pelo dono, guardada em armazenamento de objeto (R2).
+///
+/// A linha nasce DEPOIS do arquivo existir: o navegador sobe direto para o
+/// bucket com URL assinada e so entao a API confere o objeto gravado e grava
+/// aqui. Por isso `publicUrl` nunca aponta para endereco vazio.
+///
+/// O que NAO mora aqui e proposital: os bytes. Diferente de
+/// `DeliveryProofPhoto` (40-120 KB, prova de disputa, uma por entrega), estas
+/// sao imagens de catalogo servidas a cada abertura do cardapio — no Postgres
+/// elas engordariam todo backup e fariam o banco pagar banda de CDN.
+model MediaAsset {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String
+
+  kind MediaAssetKind
+
+  /// Caminho no bucket. Sempre `tenants/<tenantId>/branches/<branchId>/...`:
+  /// e o prefixo que impede um inquilino de sobrescrever objeto de outro.
+  /// Unico globalmente porque o sufixo e aleatorio — confirmar duas vezes a
+  /// mesma chave devolve a linha existente em vez de duplicar.
+  storageKey String @unique
+  /// Endereco https de leitura. Guardado (e nao derivado na hora) para que
+  /// trocar `MEDIA_PUBLIC_BASE_URL` nao apague a imagem que ja esta no ar.
+  publicUrl  String
+
+  /// Tipo e tamanho REAIS, lidos do objeto gravado — nunca o que o cliente
+  /// declarou ao pedir a URL assinada.
+  contentType String
+  byteSize    Int
+  width       Int?
+  height      Int?
+
+  /// Ponto focal em 0..1. E o que mantem o prato dentro do corte quando a
+  /// mesma foto aparece quadrada na lista e panoramica na capa.
+  focalX Float @default(0.5)
+  focalY Float @default(0.5)
+
+  /// ETag do objeto (md5 hex num PUT simples). Serve a deduplicacao e a prova
+  /// de que a imagem exibida hoje e a que foi enviada naquele dia.
+  checksum   String?
+  uploadedBy String?
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, branchId, kind, createdAt])
+  /// Alimenta a retencao: varrer imagem orfa antiga sem escanear a tabela.
+  @@index([createdAt])
 }

@@ -39,6 +39,27 @@ function linkFor(slug: string) {
 /** Mesma forma canonica que o backend aceita. Validar aqui evita ida a rede. */
 const SLUG_SHAPE = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
 
+/**
+ * Os cinco assuntos da loja online.
+ *
+ * Sao CINCO e nao os dez do plano de produto porque so existem cinco com
+ * conteudo real hoje. Aba vazia com nome bonito ("Marketing", "Analytics",
+ * "SEO") e promessa que a tela nao cumpre — o dono clica, encontra o nada, e
+ * passa a desconfiar das outras nove.
+ *
+ * A ordem e de FREQUENCIA de uso, nao de importancia: publicar e conferir o
+ * link e o que se faz toda semana; mexer em teto de fraude, quase nunca.
+ */
+const SECTIONS = [
+  { id: "visao", label: "settings.storefront.nav.overview" },
+  { id: "aparencia", label: "settings.storefront.nav.appearance" },
+  { id: "atendimento", label: "settings.storefront.nav.service" },
+  { id: "pagamento", label: "settings.storefront.nav.payment" },
+  { id: "capacidade", label: "settings.storefront.nav.capacity" },
+] as const;
+
+type SectionId = (typeof SECTIONS)[number]["id"];
+
 function normalize(raw: string) {
   return (
     raw
@@ -57,6 +78,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [section, setSection] = useState<SectionId>("visao");
   const [slugDraft, setSlugDraft] = useState("");
   const [copied, setCopied] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -184,11 +206,45 @@ export function StorefrontPanel({ token, canManage }: Props) {
   }
 
   return (
-    <div className="sfp">
+    <div className="sfp" data-sfp-active={section}>
       <header className="sfp__head">
         <h3>{t("settings.storefront.title")}</h3>
         <p>{t("settings.storefront.subtitle")}</p>
       </header>
+
+      {/*
+        A PAGINA GIGANTESCA VIRA CINCO ASSUNTOS.
+        =======================================
+        Eram 2.400 linhas numa rolagem so, misturando aparencia, operacao,
+        pagamento, fraude e limites tecnicos — o dono de restaurante abria isto
+        e nao sabia onde parar de ler.
+
+        Uma OBJECAO legitima ficou registrada aqui em prosa por quem escreveu o
+        bloco de defesa: ele era o segundo da pagina de proposito, porque
+        "durante um ataque ninguem rola a tela lendo secao por secao". Continua
+        verdade — e e por isso que a navegacao nao piora nada: com ela, o modo
+        defensivo fica a UM clique de qualquer ponto, enquanto antes exigia
+        rolar por cima de quatro blocos. Um clique e menos que uma rolagem.
+
+        As abas sao de LEITURA, nao de salvamento: cada campo continua gravando
+        no `blur`, como antes. Nao ha rascunho a perder ao trocar de assunto —
+        se houvesse, trocar de aba viraria uma forma de perder trabalho.
+      */}
+      <nav className="sfp__nav" aria-label={t("settings.storefront.nav.label")}>
+        {SECTIONS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={
+              section === item.id ? "sfp__nav-item is-active" : "sfp__nav-item"
+            }
+            aria-current={section === item.id ? "true" : undefined}
+            onClick={() => setSection(item.id)}
+          >
+            {t(item.label)}
+          </button>
+        ))}
+      </nav>
 
       {failure ? (
         <p className="sfp__failure" role="alert">
@@ -196,7 +252,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
         </p>
       ) : null}
 
-      <section className="sfp__block">
+      <section data-sfp-section="visao" className="sfp__block">
         <label className="sfp__field">
           <span className="sfp__label">
             {t("settings.storefront.address.label")}
@@ -235,7 +291,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
       </section>
 
       {data.slug ? (
-        <section className="sfp__block sfp__block--link">
+        <section data-sfp-section="visao" className="sfp__block sfp__block--link">
           <div className="sfp__linkrow">
             <Link2 size={16} />
             <code className="sfp__url">{linkFor(data.slug)}</code>
@@ -273,6 +329,132 @@ export function StorefrontPanel({ token, canManage }: Props) {
         em que a loja fechava. Deixar isto abaixo do aviso do topo e da lista de
         enderecos antigos seria esconder o unico gesto que importa na pior hora.
       */}
+      {/*
+        PIX ONLINE — o campo existia no banco e era lido em quatro pontos do
+        servico de pedidos, sem NENHUMA tela que gravasse: so dava para ligar
+        com SQL direto. Aqui ele passa a ser configuravel.
+
+        A frase de honestidade nao e enfeite: `release-capabilities.ts` forca
+        `PUBLIC_PIX_ONLINE=false` em producao, e o payload publico devolve
+        `pix: "disabled"` mesmo com o modo gravado. Sem dizer isso, o dono liga
+        a chave, nao ve Pix na loja e conclui que o sistema esta quebrado.
+      */}
+      {/*
+        O FUNIL — a primeira vez que o dono consegue ver se o link VENDE.
+        Antes so existiam contadores a partir do ticket criado: quantos abriram
+        a loja e fecharam a aba era invisivel, e sem a metade de cima nao ha
+        conversao.
+
+        A conversao nula (sem visita) mostra um traco, e nao "0%": zero por
+        cento afirmaria que ninguem que entrou comprou, e o numero apareceria
+        errado justamente na loja recem-publicada, que e quando o dono olha.
+      */}
+      <section data-sfp-section="visao" className="sfp__block">
+        <div className="sfp__section-head">
+          <h4>{t("settings.storefront.funnel.title")}</h4>
+          <p className="sfp__hint">
+            {t("settings.storefront.funnel.window", {
+              hours: data.funnel.windowHours,
+            })}
+          </p>
+        </div>
+        <dl className="sfp__funnel">
+          <div>
+            <dt>{t("settings.storefront.funnel.visits")}</dt>
+            <dd>{data.funnel.visits}</dd>
+          </div>
+          <div>
+            <dt>{t("settings.storefront.funnel.orders")}</dt>
+            <dd>{data.funnel.orders}</dd>
+          </div>
+          <div>
+            <dt>{t("settings.storefront.funnel.conversion")}</dt>
+            <dd>
+              {data.funnel.conversionPercent === null
+                ? "—"
+                : `${data.funnel.conversionPercent}%`}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section data-sfp-section="pagamento" className="sfp__block">
+        <div className="sfp__section-head">
+          <h4>{t("settings.storefront.payment.title")}</h4>
+          <p className="sfp__hint">
+            {t("settings.storefront.payment.subtitle")}
+          </p>
+        </div>
+
+        <fieldset className="sfp__theme" disabled={!canManage}>
+          <legend className="sfp__label">
+            {t("settings.storefront.payment.pixLabel")}
+          </legend>
+          <div className="sfp__theme-options">
+            {(["DISABLED", "OFFERED", "REQUIRED"] as const).map((mode) => (
+              <label key={mode} className="sfp__theme-option">
+                <input
+                  type="radio"
+                  name="storefront-pix"
+                  value={mode}
+                  checked={data.onlinePixMode === mode}
+                  onChange={() => update.mutate({ onlinePixMode: mode })}
+                />
+                <span>
+                  {t(`settings.storefront.payment.pix.${mode.toLowerCase()}`)}
+                </span>
+              </label>
+            ))}
+          </div>
+          <p className="sfp__hint">
+            {t(
+              `settings.storefront.payment.pixHint.${data.onlinePixMode.toLowerCase()}`,
+            )}
+          </p>
+        </fieldset>
+
+        {/*
+          VALE-REFEICAO NA PORTA.
+
+          Fica ABAIXO do Pix online e nao dentro dele porque nao e a mesma
+          decisao: o Pix online move dinheiro antes do aceite, o vale e a mesma
+          maquininha que ja sai com o entregador. E o interruptor nao carrega o
+          aviso de release que o Pix carrega — aqui nao ha capacidade global
+          esperando certificacao, entao ligar aqui LIGA de verdade, hoje.
+
+          O texto do lado desligado diz o custo, e nao so o estado: "esta
+          desligado" nao informa nada a quem nunca soube que podia ligar.
+        */}
+        <Toggle
+          label={t("settings.storefront.payment.voucher.label")}
+          hint={
+            data.acceptsVoucher
+              ? t("settings.storefront.payment.voucher.on")
+              : t("settings.storefront.payment.voucher.off")
+          }
+          checked={data.acceptsVoucher}
+          disabled={!canManage}
+          onChange={(acceptsVoucher) => update.mutate({ acceptsVoucher })}
+        />
+
+        {/* O limiar so faz sentido quando a exigencia e POR VALOR. Mostra-lo
+            nos outros dois modos seria oferecer um controle inerte. */}
+        {data.onlinePixMode === "REQUIRED" ? (
+          <MoneyField
+            label={t("settings.storefront.payment.prepayAbove")}
+            valueCents={data.prepayAboveCents}
+            disabled={!canManage}
+            onCommit={(prepayAboveCents) => update.mutate({ prepayAboveCents })}
+          />
+        ) : null}
+
+        <p className="sfp__note">
+          <TriangleAlert size={14} aria-hidden="true" />
+          {t("settings.storefront.payment.releaseNotice")}
+        </p>
+      </section>
+
+      <div data-sfp-section="capacidade">
       <StorefrontDefenseBlock
         data={data}
         disabled={!canManage}
@@ -280,8 +462,9 @@ export function StorefrontPanel({ token, canManage }: Props) {
         branchId={user?.branchId ?? null}
         onCommit={(patch) => update.mutate(patch)}
       />
+      </div>
 
-      <section className="sfp__block">
+      <section data-sfp-section="visao" className="sfp__block">
         <Toggle
           label={t("settings.storefront.published.label")}
           hint={
@@ -352,7 +535,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
         />
       </section>
 
-      <section className="sfp__block sfp__grid">
+      <section data-sfp-section="atendimento" className="sfp__block sfp__grid">
         <MoneyField
           label={t("settings.storefront.minOrder")}
           valueCents={data.minOrderCents}
@@ -386,14 +569,16 @@ export function StorefrontPanel({ token, canManage }: Props) {
       {/* PZ1: logo, capa e "sobre" com a previa do que o cliente ve. Ate aqui a
           unica personalizacao visual do produto existia inteira no servidor e
           nao tinha um campo sequer na tela. */}
-      <StorefrontIdentityBlock
-        data={data}
-        storeName={storeName}
-        disabled={!canManage}
-        onCommit={(patch) => update.mutate(patch)}
-      />
+      <div data-sfp-section="aparencia">
+        <StorefrontIdentityBlock
+          data={data}
+          storeName={storeName}
+          disabled={!canManage}
+          onCommit={(patch) => update.mutate(patch)}
+        />
+      </div>
 
-      <section className="sfp__block">
+      <section data-sfp-section="atendimento" className="sfp__block">
         <label className="sfp__field">
           <span className="sfp__label">
             {t("settings.storefront.notice.label")}
@@ -422,7 +607,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
       </section>
 
       {data.retiredSlugs.length > 0 ? (
-        <section className="sfp__block">
+        <section data-sfp-section="visao" className="sfp__block">
           <span className="sfp__label">
             {t("settings.storefront.retired.label")}
           </span>

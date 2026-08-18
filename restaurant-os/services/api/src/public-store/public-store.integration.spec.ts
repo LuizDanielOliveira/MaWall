@@ -33,6 +33,7 @@ import { PublicStoreController } from './public-store.controller';
 import { QuoteQuotaService } from './quote-quota.service';
 import { MemoryQuoteQuotaStore } from './quote-quota.store';
 import { StorefrontAdminService } from './storefront-admin.service';
+import { StorefrontFunnelService } from './storefront-funnel.service';
 
 jest.setTimeout(45_000);
 
@@ -233,6 +234,11 @@ describe('storefront publico', () => {
       audit,
       resolver,
       quoteQuota,
+      // O funil REAL, contra o mesmo Postgres. Ele so depende do prisma, e o
+      // que a tela do dono le — visitas contadas aqui, pedidos contados da
+      // tabela de tickets — nasce das mesmas linhas que esta suite grava; um
+      // duble devolveria o numero combinado com ele e nao provaria nada.
+      new StorefrontFunnelService(prisma),
     );
   });
 

@@ -11,18 +11,45 @@ import {
  * familia migrada reduz legacy e atualiza este checkpoint na mesma revisao.
  */
 const EXPECTED_UNSAFE_INVENTORY = {
-  // +1 em `total` e `required`: `POST /catalog-import/connections/:publicId/import`,
-  // o espelho inverso do cardapio. Entra como REQUIRED (e nao como skip
-  // explicito, ao contrario da publicacao ao lado dela) porque ela escreve
-  // SO no nosso banco — o recibo de idempotencia HTTP e exatamente a protecao
-  // certa contra o duplo clique que importaria o cardapio duas vezes. A
-  // publicacao pula o recibo porque chama o provedor direto, e ali o efeito
-  // externo ja e governado pelo diario de comandos.
-  total: 236,
-  required: 188,
-  explicitSkip: 48,
+  // +2 em `total` e `required`: `POST /v1/media/uploads` e
+  // `POST /v1/media/uploads/confirm`, o envio de imagem da loja (logo, capa,
+  // foto de produto) que substitui o endereco colado a mao.
+  //
+  // As duas entram como REQUIRED, e nao como skip. A primeira nao escreve no
+  // banco — so assina uma URL — mas o recibo importa mesmo assim: sem ele, um
+  // duplo clique mina duas credenciais de escrita e deixa um objeto orfao pago
+  // no bucket. A segunda cria a linha de `MediaAsset` e e o caso classico:
+  // repetir a confirmacao nao pode gravar a mesma imagem duas vezes.
+  //
+  // Antes disto (+1 em `total` e `required`):
+  // `POST /catalog-import/connections/:publicId/import`, o espelho inverso do
+  // cardapio. Entrou como REQUIRED (e nao como skip explicito, ao contrario da
+  // publicacao ao lado dela) porque escreve SO no nosso banco — o recibo de
+  // idempotencia HTTP e exatamente a protecao certa contra o duplo clique que
+  // importaria o cardapio duas vezes. A publicacao pula o recibo porque chama
+  // o provedor direto, e ali o efeito externo ja e governado pelo diario de
+  // comandos.
+  // +2 em `required` e -2 em `explicitSkip` (18/08/2026): as quatro rotas do
+  // PagSeguro sairam de `CANONICAL_DEFAULT_OFF`, que nunca foi dispensa e sim
+  // parede — com a credencial presente elas respondiam 500, e o preflight
+  // reprovava o deploy INTEIRO por causa disso.
+  //
+  // `POST /payments/bills/:billId/pix-charges` e `POST /payments/charges/:id/refund`
+  // viraram comandos com recibo. A primeira abre o kernel no controller
+  // (`domain`) porque o QR so pode ser emitido no provedor DEPOIS do commit; a
+  // segunda deixa o interceptor ser dono (`http`) porque o request de estorno
+  // nao toca a rede — ele grava RefundIntent + outbox e o worker do PX-02 fala
+  // com o PSP.
+  //
+  // `refresh` e `reconcile` continuam sem recibo, agora por
+  // `PROVIDER_CONVERGENCE`: sao reconsulta e varredura, e um recibo devolveria
+  // a resposta ANTERIOR no lugar do estado atual. O que garante exatidao nelas
+  // e a chave derivada `payment-charge:{id}` do registerPayment.
+  total: 238,
+  required: 192,
+  explicitSkip: 46,
   legacy: 0,
-  sha256: 'c4192bbff994e46e5dfa92bdf2350d7553a4b3c8015c88ae282371f8bc59f8ca',
+  sha256: '2526322a5c709d9b424d3827c4c66b241209e22b70ef0a62623c61a7686a376c',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -60,10 +87,8 @@ const APPROVED_EXPLICIT_SKIPS = {
     'SIGNED_CALLBACK',
   'POST /partner-applications': 'ONE_TIME_SECRET',
   'POST /partner-applications/:applicationId/credentials': 'ONE_TIME_SECRET',
-  'POST /payments/bills/:billId/pix-charges': 'CANONICAL_DEFAULT_OFF',
-  'POST /payments/charges/:id/refresh': 'CANONICAL_DEFAULT_OFF',
-  'POST /payments/charges/:id/refund': 'CANONICAL_DEFAULT_OFF',
-  'POST /payments/charges/reconcile': 'CANONICAL_DEFAULT_OFF',
+  'POST /payments/charges/:id/refresh': 'PROVIDER_CONVERGENCE',
+  'POST /payments/charges/reconcile': 'PROVIDER_CONVERGENCE',
   'POST /payments/webhooks/pagseguro': 'SIGNED_CALLBACK',
   'POST /platform/background-jobs/dead-letter/:id/discard':
     'CANONICAL_DEFAULT_OFF',
@@ -101,10 +126,6 @@ const APPROVED_DEFAULT_OFF_CAPABILITIES = {
   'POST /channel-shipping/requests': 'INTEGRATION_WRITES_ENABLED:TRUE',
   'POST /integrations/connections/:publicId/merchant/interruptions':
     'INTEGRATION_WRITES_ENABLED:TRUE',
-  'POST /payments/bills/:billId/pix-charges': 'PAGSEGURO_TOKEN:PRESENT',
-  'POST /payments/charges/:id/refresh': 'PAGSEGURO_TOKEN:PRESENT',
-  'POST /payments/charges/:id/refund': 'PAGSEGURO_TOKEN:PRESENT',
-  'POST /payments/charges/reconcile': 'PAGSEGURO_TOKEN:PRESENT',
   'POST /platform/background-jobs/dead-letter/:id/discard':
     'BACKGROUND_JOBS_DISCARD_ENABLED:TRUE',
   'POST /platform/background-jobs/dead-letter/:id/redrive':
@@ -135,6 +156,11 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /orders': 'order.create',
   'POST /orders/:id/items': 'order.item.add',
   'POST /orders/direct': 'order.direct.create',
+  // A cobranca Pix entra aqui, e nao no interceptor, porque a rota tem duas
+  // metades: o recibo fecha sobre a intencao duravel e o QR so e emitido no
+  // PagBank DEPOIS do commit. Embrulhar o handler inteiro seria segurar banco e
+  // trava da conta esperando a rede do provedor.
+  'POST /payments/bills/:billId/pix-charges': 'payment.pix-charge.create',
   'POST /public/v1/s/:storeSlug/orders': 'public-order.create',
   'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel': 'public-order.cancel',
   'POST /stock-movements/adjustment': 'stock.adjustment',

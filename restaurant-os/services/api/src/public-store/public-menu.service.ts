@@ -27,9 +27,40 @@ export type PublicMenuItem = {
   id: string;
   name: string;
   description: string | null;
+  /** Preço de tabela do produto, SEM nenhum complemento. */
   priceCents: number;
+  /**
+   * O MENOR valor que o cliente consegue pagar por este item — o "a partir de".
+   *
+   * Igual a `priceCents` no produto simples. Numa pizza cujo tamanho é grupo
+   * obrigatório, é `priceCents` mais a opção obrigatória mais barata: sem isto o
+   * card anunciava o preço-base e o cliente só descobria o valor real DENTRO do
+   * modal, que é a mentira de preço clássica de cardápio online.
+   *
+   * Calculado por `priceFromCentsOf`, que espelha `resolveModifiers` — a mesma
+   * função que valida e precifica o pedido de verdade.
+   */
+  priceFromCents: number;
   imageUrl: string | null;
   available: boolean;
+  /**
+   * Tempo de preparo do produto, em minutos, ou `null` quando o cadastro não
+   * informa. Alimenta a coleção "prontos mais rápido".
+   *
+   * NÃO é a promessa de entrega: essa é a faixa da filial (`store.prepMinutes`),
+   * que inclui fila e deslocamento. Este número é só do prato.
+   */
+  prepMinutes: number | null;
+  /**
+   * POSIÇÃO no "mais pedidos" da filial: `1` é o mais vendido, `null` é "fora do
+   * ranking". Ver `POPULARITY_RANKED_LIMIT` e `rankPopularity`.
+   *
+   * É posição, e não contagem, de propósito. Uma contagem publicaria o volume de
+   * vendas do restaurante numa rota anônima — qualquer concorrente leria quantas
+   * unidades a loja vende por mês. A posição entrega à vitrine exatamente o que
+   * ela precisa (a ordem) sem contar o que não é dela.
+   */
+  popularity: number | null;
   /**
    * Grupos de complemento. Vazio para produto simples — é o que a tela usa
    * para decidir entre adicionar direto do card e abrir o configurador.
@@ -40,6 +71,14 @@ export type PublicMenuItem = {
 export type PublicMenuCategory = {
   id: string;
   name: string;
+  /**
+   * Seção de COLEÇÃO — "Combos", "Promoção da semana" — contra categoria comum.
+   *
+   * As destacadas vêm PRIMEIRO no array, porque neste payload a ordem do array é
+   * o contrato. A bandeira não é uma segunda fonte da ordem: ela explica por que
+   * a seção está onde está e deixa a vitrine dar outro cartão a ela.
+   */
+  featured: boolean;
   items: PublicMenuItem[];
 };
 
@@ -74,19 +113,184 @@ export type PublicMenu = {
  */
 const UNCATEGORIZED = '__sem-categoria';
 
+/**
+ * Janela do "mais pedidos". Trinta dias é o que faz o ranking ser da COZINHA DE
+ * HOJE: um carro-chefe aposentado há dois meses não pode continuar em primeiro,
+ * e um lançamento da semana precisa conseguir subir. Sem janela, a consulta
+ * varreria o histórico inteiro da filial a cada expiração do cache.
+ */
+const POPULARITY_WINDOW_DAYS = 30;
+
+/**
+ * Quantos itens recebem posição. Todo o resto sai com `popularity: null`.
+ *
+ * O limite existe por três motivos, e nenhum deles é estético: mantém a
+ * coleção "Mais pedidos" com tamanho de coleção; evita publicar a ordem de venda
+ * do cardápio inteiro numa rota anônima; e estabiliza o ETag — a ordem entre o
+ * 40º e o 41º item mais vendido troca o tempo todo, e cada troca invalidaria o
+ * cache de todo mundo sem mudar nada que a vitrine mostre.
+ */
+const POPULARITY_RANKED_LIMIT = 20;
+
+/**
+ * Por quanto tempo a mesma apuração serve todos os visitantes da filial.
+ *
+ * ESTE É O CAMPO QUE PODERIA TER CUSTADO UMA CONSULTA DE AGREGAÇÃO POR VISITA.
+ * A rota aceita 120 requisições por minuto e é anônima; somar `OrderItem` de 30
+ * dias a cada abertura de cardápio seria um `groupBy` sobre a tabela mais quente
+ * do sistema, disparado por qualquer pessoa com o link. Com a janela de dez
+ * minutos, a filial mais movimentada do sistema gasta 6 agregações por hora,
+ * independentemente de quantas pessoas abram a loja.
+ *
+ * Dez minutos também é o certo pelo lado do produto: "mais pedidos" é uma
+ * tendência, não um placar ao vivo. Um ranking que muda entre dois toques na
+ * tela pareceria defeito.
+ *
+ * O cache é POR PROCESSO. Duas instâncias da API podem discordar por alguns
+ * minutos sobre a 7ª posição, e isso é aceitável para uma vitrine — o preço de
+ * concordarem seria um Redis no caminho de leitura do cardápio.
+ */
+const POPULARITY_TTL_MS = 10 * 60_000;
+
+/** Teto de filiais mantidas em memória antes de varrer o que já venceu. */
+const POPULARITY_CACHE_MAX = 256;
+
+type SoldRow = { productId: string; quantity: number };
+
+/**
+ * Quantas unidades o grupo OBRIGA a escolher — 0 quando ele é opcional.
+ *
+ * Espelha `resolveModifiers`: lá o mínimo é `isRequired ? max(1, minSelected) :
+ * minSelected`, e a projeção pública já colapsou esses dois campos em
+ * `required` (`isRequired || minSelected > 0`). Grupo não-obrigatório tem, por
+ * essa mesma definição, `minSelected` zero.
+ */
+export function requiredUnitsOf(
+  group: Pick<PublicModifierGroup, 'required' | 'minSelected'>,
+): number {
+  return group.required ? Math.max(1, group.minSelected) : 0;
+}
+
+/**
+ * O "a partir de" do card: preço-base mais o mínimo obrigatório mais barato.
+ *
+ * TRÊS DECISÕES QUE MUDAM O NÚMERO:
+ *
+ * 1. Só grupo OBRIGATÓRIO entra. Bacon opcional não faz parte do menor preço
+ *    possível — quem não quer bacon não paga bacon.
+ *
+ * 2. Só opção DISPONÍVEL entra. Anunciar "a partir de R$ 30" pela pizza pequena
+ *    que acabou é prometer um preço que o servidor recusa no envio.
+ *
+ * 3. O mínimo do grupo MULTIPLICA. "Escolha 2 sabores" custa dois sabores, e o
+ *    mesmo sabor pode repetir: `resolveModifiers` conta unidades por grupo, não
+ *    opções distintas. Então o piso é `mínimo × mais barata`, sem exceção de
+ *    quantidade.
+ *
+ * Grupo obrigatório com TODAS as opções esgotadas contribui zero — não há
+ * escolha válida para precificar. Esse produto já sai com `available: false`
+ * pela mesma razão, então o número nunca chega a ser oferecido.
+ */
+export function priceFromCentsOf(
+  basePriceCents: number,
+  groups: readonly PublicModifierGroup[],
+): number {
+  let floorCents = basePriceCents;
+
+  for (const group of groups) {
+    const units = requiredUnitsOf(group);
+    if (units === 0) continue;
+
+    let cheapest: number | null = null;
+    for (const option of group.options) {
+      if (!option.available) continue;
+      if (cheapest === null || option.priceCents < cheapest) {
+        cheapest = option.priceCents;
+      }
+    }
+    if (cheapest === null) continue;
+
+    floorCents += units * cheapest;
+  }
+
+  return floorCents;
+}
+
+/**
+ * Transforma "quanto vendeu" em POSIÇÃO, entre os produtos que a vitrine mostra.
+ *
+ * O recorte pelos visíveis é o que faz o ranking servir para alguma coisa. Um
+ * produto desativado ontem continua sendo o campeão dos últimos 30 dias; se ele
+ * ocupasse o primeiro lugar, o item mais vendido AINDA À VENDA sairia em
+ * segundo, e o selo "mais pedido" nunca apareceria em lugar nenhum da loja.
+ *
+ * O desempate é o id, e não a ordem que o banco devolveu. Duas apurações do
+ * mesmo empate precisam dar a mesma resposta, senão o ETag muda sozinho e todo
+ * cliente rebaixa o cache sem nenhuma mudança real no cardápio.
+ */
+export function rankPopularity(
+  sold: readonly SoldRow[],
+  visibleProductIds: ReadonlySet<string>,
+  limit = POPULARITY_RANKED_LIMIT,
+): Map<string, number> {
+  const ranking = new Map<string, number>();
+
+  const contenders = sold
+    .filter((row) => row.quantity > 0 && visibleProductIds.has(row.productId))
+    .sort(
+      (a, b) =>
+        b.quantity - a.quantity || a.productId.localeCompare(b.productId),
+    );
+
+  for (const row of contenders.slice(0, limit)) {
+    ranking.set(row.productId, ranking.size + 1);
+  }
+
+  return ranking;
+}
+
 @Injectable()
 export class PublicMenuService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Apuração do "mais pedidos" por filial, com validade. Ver `POPULARITY_TTL_MS`. */
+  private readonly soldCache = new Map<
+    string,
+    { expiresAt: number; rows: Promise<SoldRow[]> }
+  >();
+
   async build(store: ResolvedStore): Promise<PublicMenu> {
+    /*
+     * Disparada ANTES das outras e aguardada no fim: na expiração do cache ela
+     * corre junto das consultas de catálogo em vez de somar a própria latência à
+     * delas. Nas outras dez mil aberturas do cardápio, é uma promessa já
+     * resolvida.
+     */
+    const soldRecently = this.soldRecently(store);
+
     const categories = await this.prisma.category.findMany({
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
         isActive: true,
       },
-      select: { id: true, name: true, sortOrder: true },
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      select: { id: true, name: true, sortOrder: true, isFeatured: true },
+      /*
+       * DESTAQUE PRIMEIRO, e só depois a curadoria de ordem.
+       *
+       * Colocar a bandeira no payload sem mover a seção obrigaria a vitrine a
+       * reordenar por conta própria — e este cardápio inteiro é construído sobre
+       * "a ordem do array é o contrato". Ordenar aqui mantém a única fonte.
+       *
+       * Nada muda no dia da migração: `isFeatured` nasce `false` em 100% da
+       * base, a primeira chave empata em tudo e quem decide continua sendo
+       * (sortOrder, name) — exatamente a ordem de antes.
+       */
+      orderBy: [
+        { isFeatured: 'desc' },
+        { sortOrder: 'asc' },
+        { name: 'asc' },
+      ],
     });
 
     const products = await this.prisma.product.findMany({
@@ -103,6 +307,15 @@ export class PublicMenuService {
         priceCents: true,
         imageUrl: true,
         isAvailable: true,
+        /*
+         * O tempo do PRATO, que a vitrine usa para "prontos mais rápido".
+         *
+         * `kitchenStationId` continua fora, e não por esquecimento: a praça de
+         * produção é topologia da cozinha. Publicá-la contaria a um estranho
+         * como o restaurante organiza a operação por dentro, sem responder
+         * nenhuma pergunta que o cliente tenha.
+         */
+        preparationTimeMinutes: true,
       },
       /**
        * ORDEM DA VITRINE — curadoria primeiro, alfabeto só como desempate.
@@ -252,19 +465,40 @@ export class PublicMenuService {
         name: product.name,
         description: product.description,
         priceCents: product.priceCents,
+        priceFromCents: priceFromCentsOf(product.priceCents, productGroups),
         imageUrl: product.imageUrl,
         // Esgotado aparece DESABILITADO, não some. Um item que desaparece
         // parece erro do site; um item riscado comunica a verdade da operação.
         available: product.isAvailable && !unsellable,
+        prepMinutes: product.preparationTimeMinutes,
+        // Preenchido logo abaixo, quando a apuração da filial chega e já se sabe
+        // quais produtos a vitrine mostra.
+        popularity: null,
         modifierGroups: productGroups,
       });
       byCategory.set(bucketId, bucket);
+    }
+
+    /*
+     * O RANKING SÓ EXISTE DEPOIS DE SABER QUEM ESTÁ NA VITRINE. Ver
+     * `rankPopularity`: a posição é entre os produtos exibidos, e não entre
+     * tudo que a filial já vendeu.
+     */
+    const ranking = rankPopularity(
+      await soldRecently,
+      new Set(products.map((product) => product.id)),
+    );
+    for (const items of byCategory.values()) {
+      for (const item of items) {
+        item.popularity = ranking.get(item.id) ?? null;
+      }
     }
 
     const payload: PublicMenuCategory[] = categories
       .map((category) => ({
         id: category.id,
         name: category.name,
+        featured: category.isFeatured,
         items: byCategory.get(category.id) ?? [],
       }))
       .filter((category) => category.items.length > 0);
@@ -279,11 +513,89 @@ export class PublicMenuService {
         // Sem categoria criada, "Outros" soaria como sobra. Com categorias, o
         // nome distingue sem desvalorizar o item.
         name: payload.length > 0 ? 'Outros' : 'Cardápio',
+        // Nunca destacada: é a seção do que ficou SEM curadoria. Uma coleção é
+        // uma escolha do restaurante, e esta é a ausência de escolha.
+        featured: false,
         items: loose,
       });
     }
 
     return { etag: etagOf(payload), categories: payload };
+  }
+
+  /**
+   * Quanto cada produto vendeu na filial nos últimos `POPULARITY_WINDOW_DAYS`.
+   *
+   * A CONSULTA É A MESMA que `core-ai/menu/menu-intel.service.ts` e
+   * `core-ai/stock/demand.service.ts` já fazem para responder "o que sai daqui":
+   * `OrderItem` agrupado por produto, sem os cancelados, dentro de uma janela.
+   * Repetir a definição deles é deliberado — se a loja dissesse "mais pedidos"
+   * por uma régua e o relatório do dono por outra, uma das duas telas estaria
+   * mentindo e ninguém saberia qual.
+   *
+   * `createdAt`, e não `sentAt`, pela mesma razão: é o que as outras duas usam.
+   * (Os dois caminhos gravam `sentAt` — `DirectOrderService` inclusive para o
+   * pedido aceito do link —, então a diferença prática se resume a item de
+   * comanda aberto e nunca enviado, que não muda um top 20.)
+   *
+   * O resultado tem UMA LINHA POR PRODUTO da filial: a agregação acontece no
+   * banco, e o que volta para a memória é do tamanho do cardápio, não do
+   * tamanho do histórico.
+   *
+   * A promessa é guardada ANTES de resolver, e é isso que impede a debandada na
+   * expiração: cem visitantes simultâneos no minuto seguinte ao vencimento
+   * compartilham uma agregação, não disparam cem.
+   */
+  private soldRecently(store: ResolvedStore): Promise<SoldRow[]> {
+    const key = `${store.tenantId}:${store.branchId}`;
+    const now = Date.now();
+
+    const cached = this.soldCache.get(key);
+    if (cached && cached.expiresAt > now) return cached.rows;
+
+    const since = new Date(now - POPULARITY_WINDOW_DAYS * 86_400_000);
+    const rows = this.prisma.orderItem
+      .groupBy({
+        by: ['productId'],
+        where: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          cancelledAt: null,
+          createdAt: { gte: since },
+        },
+        _sum: { quantity: true },
+      })
+      .then((sold) =>
+        sold.map((row) => ({
+          productId: row.productId,
+          quantity: row._sum.quantity ?? 0,
+        })),
+      )
+      .catch(() => {
+        /*
+         * O CARDÁPIO ABRE SEM O "MAIS PEDIDOS"; NUNCA O CONTRÁRIO. Uma coleção
+         * de vitrine não tem direito de derrubar a única rota pela qual o
+         * restaurante vende pelo link. Sem apuração, todo item sai com
+         * `popularity: null` e a loja funciona.
+         *
+         * A entrada morre junto para a próxima requisição tentar de novo, em vez
+         * de servir dez minutos de silêncio por causa de uma falha instantânea.
+         */
+        this.soldCache.delete(key);
+        return [] as SoldRow[];
+      });
+
+    this.soldCache.set(key, { expiresAt: now + POPULARITY_TTL_MS, rows });
+
+    // O cache é por filial e o processo atende todas: sem esta poda ele cresce
+    // com o número de lojas publicadas e nunca devolve nada.
+    if (this.soldCache.size > POPULARITY_CACHE_MAX) {
+      for (const [cachedKey, entry] of this.soldCache) {
+        if (entry.expiresAt <= now) this.soldCache.delete(cachedKey);
+      }
+    }
+
+    return rows;
   }
 }
 

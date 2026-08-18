@@ -1,5 +1,6 @@
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -14,7 +15,25 @@ import {
 } from '@restaurant-os/money-core';
 
 export class UpdateStorefrontDto {
-  @IsOptional()
+  /*
+   * OS BOOLEANOS DA OPERACAO usam `@ValidateIf`, e nao `@IsOptional()`, pelo
+   * mesmo motivo escrito nos blocos de `theme` e `acceptsVoucher` abaixo: o
+   * segundo pula a validacao para `undefined` E para `null`, e `null` nao
+   * significa nada em nenhum destes cinco — nao existe "sem entrega" nem "sem
+   * autoaceite", so ligado e desligado.
+   *
+   * Aqui isso ja era 500 em producao, e nao apenas ambiguidade. `enabled`,
+   * `autoAccept`, `acceptsDelivery` e `acceptsPickup` sao gravados com
+   * `input.X !== undefined` no servico, entao `null` passava pelo validador,
+   * satisfazia a condicao e chegava ao Prisma numa coluna `Boolean NOT NULL` —
+   * um erro de servidor por um corpo que a fronteira tinha aceitado, quando a
+   * resposta certa era 400. `defensiveMode` so e lido como `=== true` e por
+   * isso nao quebrava, mas carregava a mesma ambiguidade e nao ha razao para
+   * ele ser o unico com regra diferente.
+   *
+   * Ausente continua sendo "nao mexe".
+   */
+  @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   enabled?: boolean;
 
@@ -23,7 +42,7 @@ export class UpdateStorefrontDto {
    * O padrão do sistema é aceite humano; ligar isto é uma escolha do dono que
    * só faz sentido com alguém olhando a tela.
    */
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   autoAccept?: boolean;
 
@@ -33,11 +52,11 @@ export class UpdateStorefrontDto {
    * inteiro — cotação, endereço, taxa, corrida — era código inalcançável, e a
    * retirada nasce ligada sem que o dono conseguisse desligá-la.
    */
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   acceptsDelivery?: boolean;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   acceptsPickup?: boolean;
 
@@ -58,6 +77,75 @@ export class UpdateStorefrontDto {
   @Min(1)
   @Max(240)
   prepMinutesMax?: number;
+
+  /**
+   * O TEMA DA VITRINE — claro, escuro, ou o do aparelho do cliente.
+   *
+   * Existia no CSS desde sempre e nunca teve caminho de escrita: o escuro
+   * entrava sozinho por `prefers-color-scheme`, com os mesmos tokens do sistema
+   * de gestão, e o dono não tinha como dizer que a loja dele é clara.
+   *
+   * `@IsIn` e não `@IsEnum` porque o que entra pela API é o vocabulário
+   * MINÚSCULO da vitrine, o mesmo que sai no payload público — o enum do banco
+   * é interno e pode ganhar valores sem quebrar quem já integrou.
+   */
+  /*
+   * `@ValidateIf` e nao `@IsOptional()`: o segundo pula a validacao para
+   * `undefined` E para `null`, e `null` aqui nao significa nada — nao existe
+   * 'sem tema'. Pior, ele chegaria ao servico, que faz
+   * `input.theme !== undefined` e entao `.toUpperCase()` — um 500 por um corpo
+   * que o validador tinha aceitado. Ausente continua sendo 'nao mexe'.
+   */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(['light', 'dark', 'auto'])
+  theme?: 'light' | 'dark' | 'auto';
+
+  /**
+   * PIX ONLINE — lido em quatro lugares do serviço de pedidos e sem NENHUM
+   * caminho de escrita até aqui. O dono não conseguia ligar pré-pagamento pela
+   * interface: só com SQL direto no banco.
+   *
+   * Ligar aqui NÃO faz a loja anunciar Pix: `release-capabilities.ts` força
+   * `PUBLIC_PIX_ONLINE=false` em produção, e o payload público já respeita isso
+   * — ele devolve `pix: 'disabled'` mesmo com o modo gravado. A configuração
+   * fica pronta e a capacidade continua sendo decisão de release.
+   */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(['DISABLED', 'OFFERED', 'REQUIRED'])
+  onlinePixMode?: 'DISABLED' | 'OFFERED' | 'REQUIRED';
+
+  /**
+   * Acima de quanto o pré-pagamento é exigido. `0` = nunca por valor.
+   * Só tem efeito com `onlinePixMode: 'REQUIRED'`.
+   */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_PUBLIC_ORDER_CENTS)
+  prepayAboveCents?: number;
+
+  /**
+   * VALE-REFEIÇÃO NA PORTA (Sodexo, Alelo, VR, Ticket).
+   *
+   * Booleano, e não um enum de três estados como `onlinePixMode`: não existe
+   * "exigir vale". Exigir uma bandeira de benefício excluiria todo mundo que
+   * não trabalha com carteira assinada, e aqui não há pré-pagamento a
+   * orquestrar — a maquininha sai com o entregador de qualquer forma.
+   *
+   * Nasce `false` no schema e continua assim até a filial ligar: anunciar vale
+   * sem credenciamento com a operadora manda o entregador até a porta para
+   * descobrir lá que a maquininha recusa.
+   *
+   * `@ValidateIf` e não `@IsOptional()`, pelo motivo já escrito no bloco de
+   * `theme` acima: o segundo pula a validação para `undefined` E para `null`, e
+   * `null` aqui não significa nada — não existe "sem vale". Ele chegaria ao
+   * serviço, passaria pelo `!== undefined` e viraria `publicOrderAcceptsVoucher:
+   * null` numa coluna `NOT NULL` — um 500 por um corpo que o validador tinha
+   * aceitado. Ausente continua sendo "não mexe".
+   */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  acceptsVoucher?: boolean;
 
   /** `null` limpa o aviso; ausente mantém o que está lá. */
   @IsOptional()
@@ -172,8 +260,10 @@ export class UpdateStorefrontDto {
    * Nao e um estado guardado — e um atalho de escrita. Guardar "estou em modo
    * defensivo" criaria uma segunda verdade sobre os mesmos tetos, e as duas
    * divergiriam na primeira vez que alguem ajustasse um campo direto.
+   *
+   * `@ValidateIf` e nao `@IsOptional()`: ver o bloco no topo da classe.
    */
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   defensiveMode?: boolean;
 }

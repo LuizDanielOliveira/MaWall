@@ -11,7 +11,12 @@ const USER = {
 function buildService(overrides: {
   bill?: unknown;
   charge?: Record<string, unknown> | null;
-  consult?: { paid: boolean; providerStatus: string };
+  consult?: {
+    paid: boolean;
+    providerStatus: string;
+    feeCents?: number | null;
+    settlementDateIso?: string | null;
+  };
   registerRejects?: boolean;
   enabled?: boolean;
   activeCharge?: Record<string, unknown> | null;
@@ -37,6 +42,24 @@ function buildService(overrides: {
     expiresAt: new Date(Date.now() + 60_000),
     ...overrides.charge,
   };
+  /**
+   * TABELA POR ID, e nao uma linha congelada.
+   *
+   * A emissao do QR deixou de acontecer no meio da transacao: a fase 1 grava a
+   * intencao e devolve so o ID, e a fase 2 REle a linha depois do commit. Um
+   * `findUnique` que devolvesse sempre a mesma linha, ignorando o id pedido,
+   * apagaria justamente o que a separacao precisa provar — que a segunda
+   * metade encontra a cobranca que a primeira acabou de gravar (ou reusar), e
+   * com o valor PERSISTIDO nela.
+   */
+  const rowsById = new Map<string, Record<string, unknown>>([
+    [chargeRow.id, chargeRow],
+  ]);
+  if (overrides.activeCharge) {
+    rowsById.set(String(overrides.activeCharge.id), overrides.activeCharge);
+  }
+  type ChargeWhere = { where?: { tenantId_branchId_id?: { id?: string } } };
+  type ChargeWrite = ChargeWhere & { data: Record<string, unknown> };
   const prisma = {
     bill: {
       findFirst: jest.fn().mockResolvedValue(
@@ -73,19 +96,26 @@ function buildService(overrides: {
       // produzir. Com o eco, a assercao de valor do QR passa a provar o que
       // importa: o provedor e chamado com o valor PERSISTIDO na intencao, nao
       // com uma variavel do chamador que pode ter sido ajustada depois.
-      create: jest
-        .fn()
-        .mockImplementation(({ data }) =>
-          Promise.resolve({ ...chargeRow, ...data }),
-        ),
-      update: jest
-        .fn()
-        .mockImplementation(({ data }) =>
-          Promise.resolve({ ...chargeRow, ...data }),
-        ),
-      findUnique: jest
-        .fn()
-        .mockResolvedValue(overrides.charge === null ? null : chargeRow),
+      create: jest.fn().mockImplementation((args: ChargeWrite) => {
+        // A "tabela" atribui o id, como o banco faz: o servico nunca escolhe
+        // um id na criacao, entao o `data` tambem nao pode escolher aqui.
+        const created = { ...chargeRow, ...args.data };
+        rowsById.set(chargeRow.id, created);
+        return Promise.resolve(created);
+      }),
+      update: jest.fn().mockImplementation((args: ChargeWrite) => {
+        const id = args.where?.tenantId_branchId_id?.id ?? chargeRow.id;
+        const merged = { ...(rowsById.get(id) ?? chargeRow), ...args.data };
+        rowsById.set(id, merged);
+        return Promise.resolve(merged);
+      }),
+      findUnique: jest.fn().mockImplementation((args?: ChargeWhere) => {
+        if (overrides.charge === null) return Promise.resolve(null);
+        const id = args?.where?.tenantId_branchId_id?.id;
+        return Promise.resolve(
+          (id ? rowsById.get(id) : undefined) ?? chargeRow,
+        );
+      }),
       findFirst: jest
         .fn()
         .mockImplementation(({ where }: { where?: { status?: unknown } }) =>
@@ -358,10 +388,145 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
     expect(bills.registerPayment).toHaveBeenCalledWith(
       expect.objectContaining({ sub: 'pagseguro-settlement' }),
       'bill-1',
-      expect.objectContaining({ method: 'PIX_EXTERNAL', amountCents: 5000 }),
+      expect.objectContaining({ method: 'PIX_ONLINE', amountCents: 5000 }),
       'payment-charge:ch-1',
     );
     expect((result as Record<string, unknown>).status).toBe('SETTLED');
+  });
+
+  /*
+   * O DINHEIRO DO GATEWAY NAO E O DINHEIRO DA CHAVE DA CASA.
+   *
+   * `PIX_EXTERNAL` afirma um fato: o cliente transferiu direto para a chave do
+   * dono. Cai na conta bancaria dele, no mesmo dia, sem taxa — e por isso esta
+   * em `reconciliationMethods`, a lista do que o operador CONFERE no
+   * fechamento. A cobranca integrada nao e nada disso: cai no PagSeguro, chega
+   * liquida de MDR e so bate contra o extrato do provedor.
+   *
+   * Enquanto as duas compartilhavam o mesmo valor, o fechamento pedia ao
+   * operador que conferisse, contra um extrato onde o valor nao aparece,
+   * dinheiro que ele nunca tocou. A assercao e negativa DE PROPOSITO: o jeito
+   * de reintroduzir a falha e alguem "completar" o enum no lugar errado.
+   */
+  it('liquidacao NUNCA registra PIX_EXTERNAL — esse valor significa a chave da casa', async () => {
+    const { service, bills } = buildService({
+      consult: { paid: true, providerStatus: 'PAID' },
+    });
+    await service.refreshAndSettle(USER, 'ch-1');
+    expect(bills.registerPayment).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ method: 'PIX_EXTERNAL' }) as unknown,
+      expect.anything(),
+    );
+    expect(bills.registerPayment).toHaveBeenCalledWith(
+      expect.anything(),
+      'bill-1',
+      expect.objectContaining({ method: 'PIX_ONLINE' }) as unknown,
+      'payment-charge:ch-1',
+    );
+  });
+
+  /*
+   * FECHAR O MES exige tres numeros que a cobranca nao guardava: quanto o
+   * gateway reteve, quanto sobrou e quando o dinheiro chega. Sem eles ninguem
+   * casa "o que o PagSeguro depositou" com "o que a gente vendeu".
+   *
+   * As tres assercoes abaixo cobrem os tres estados possiveis, e a do meio e a
+   * que protege o livro: taxa ausente NAO vira zero nem liquido derivado.
+   */
+  it('liquidacao grava taxa, liquido e data de deposito quando o provedor informa', async () => {
+    const { service, prisma } = buildService({
+      consult: {
+        paid: true,
+        providerStatus: 'PAID',
+        feeCents: 99,
+        settlementDateIso: '2026-08-07T00:00:00.000-03:00',
+      },
+    });
+    await service.refreshAndSettle(USER, 'ch-1');
+    expect(prisma.paymentCharge.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          feeCents: 99,
+          // 5000 cobrados - 99 de taxa. Confirmado pelo provedor, nao arbitrado.
+          netCents: 4901,
+          settlementDate: new Date('2026-08-07T00:00:00.000-03:00'),
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('sem taxa informada NAO grava zero e NAO deriva liquido do bruto', async () => {
+    const { service, prisma } = buildService({
+      consult: { paid: true, providerStatus: 'PAID', feeCents: null },
+    });
+    await service.refreshAndSettle(USER, 'ch-1');
+    // `undefined` = o Prisma nao toca a coluna; a linha segue nula.
+    expect(prisma.paymentCharge.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          feeCents: undefined,
+          netCents: undefined,
+          settlementDate: undefined,
+        }) as unknown,
+      }),
+    );
+    // E as duas mentiras plausiveis, nomeadas: gravar 0 afirmaria "nada foi
+    // retido" — o significado exato de `PIX_EXTERNAL` — e derivar o liquido
+    // do bruto gravaria um numero que o extrato vai contradizer.
+    for (const mentira of [{ feeCents: 0 }, { netCents: 5000 }]) {
+      expect(prisma.paymentCharge.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining(mentira) as unknown,
+        }),
+      );
+    }
+  });
+
+  /*
+   * O terceiro estado, que nao estava coberto: a chave AUSENTE.
+   *
+   * O tipo diz `number | null`, mas quem constroi a resposta nem sempre e o
+   * client tipado — e `undefined` nao e `null`. Com `=== null`, a ausencia
+   * escapava para a subtracao e gravava `NaN`, que o Prisma recusa numa coluna
+   * `Int`: a liquidacao inteira morreria por causa de um campo opcional, e o
+   * dinheiro ficaria PAID sem entrar na conta.
+   */
+  it('taxa AUSENTE (undefined, nao null) tambem nao grava nada — jamais NaN', async () => {
+    const { service, prisma } = buildService({
+      consult: { paid: true, providerStatus: 'PAID' },
+    });
+    await service.refreshAndSettle(USER, 'ch-1');
+    expect(prisma.paymentCharge.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          feeCents: undefined,
+          netCents: undefined,
+        }) as unknown,
+      }),
+    );
+    const gravados = (
+      prisma.paymentCharge.update as unknown as {
+        mock: { calls: Array<[{ data: Record<string, unknown> }]> };
+      }
+    ).mock.calls.map((call) => call[0].data.netCents);
+    expect(gravados.some((valor) => Number.isNaN(valor))).toBe(false);
+  });
+
+  it('taxa zero INFORMADA e gravada como zero, e o liquido e o bruto', async () => {
+    const { service, prisma } = buildService({
+      consult: { paid: true, providerStatus: 'PAID', feeCents: 0 },
+    });
+    await service.refreshAndSettle(USER, 'ch-1');
+    expect(prisma.paymentCharge.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          feeCents: 0,
+          netCents: 5000,
+        }) as unknown,
+      }),
+    );
   });
 
   it('preserva o alvo do split do QR ate a liquidacao', async () => {

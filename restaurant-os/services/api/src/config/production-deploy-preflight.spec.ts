@@ -256,23 +256,34 @@ describe('production deploy preflight', () => {
     });
   });
 
+  /**
+   * A PAREDE QUE REPROVAVA O DEPLOY INTEIRO POR CAUSA DE UMA CREDENCIAL.
+   *
+   * Ate 17/08/2026 qualquer valor em `PAGSEGURO_TOKEN` derrubava o
+   * `Pre deploy command` do servico de producao — cozinha, salao, caixa e
+   * entregas junto —, porque as quatro rotas de pagamento eram
+   * `CANONICAL_DEFAULT_OFF` e a credencial as transformava em 500. A parede
+   * estava certa sobre o fato e errada sobre a dose.
+   *
+   * O que a substituiu foi a classificacao REAL das rotas (recibo em
+   * `pix-charges`/`refund`, `PROVIDER_CONVERGENCE` em `refresh`/`reconcile`).
+   * Este teste guarda as duas metades do resultado: a credencial passa, e ela
+   * continua sem aparecer em nenhum lugar da saida.
+   */
   it.each(['sandbox-token-secret', 'production-token-secret'])(
-    'recusa PAGSEGURO_TOKEN enquanto comandos externos continuam default off',
+    'aceita PAGSEGURO_TOKEN depois que as rotas de pagamento ganharam politica propria',
     (token) => {
       const result = checkProductionDeploy(
         { ...base, PAGSEGURO_TOKEN: token },
         'api',
       );
 
-      expect(result.issues).toContainEqual({
-        code: 'PAGSEGURO_IDEMPOTENCY_REQUIRED',
-        name: 'PAGSEGURO_TOKEN',
-      });
+      expect(result).toEqual({ ok: true, issues: [] });
       expect(JSON.stringify(result)).not.toContain(token);
     },
   );
 
-  it('CLI do gate PagSeguro imprime somente codigo e nome estaveis', () => {
+  it('CLI aprova o deploy com a credencial PagSeguro e nunca a imprime', () => {
     const token = 'PAGSEGURO_SECRET_MUST_NOT_LEAK';
     const lines: string[] = [];
 
@@ -282,11 +293,11 @@ describe('production deploy preflight', () => {
         { ...base, PAGSEGURO_TOKEN: token },
         (line) => lines.push(line),
       ),
-    ).toBe(1);
+    ).toBe(0);
     expect(lines).toEqual([
       JSON.stringify({
-        code: 'PAGSEGURO_IDEMPOTENCY_REQUIRED',
-        name: 'PAGSEGURO_TOKEN',
+        code: 'PRODUCTION_DEPLOY_PREFLIGHT_OK',
+        name: 'api',
       }),
     ]);
     expect(lines.join('')).not.toContain(token);

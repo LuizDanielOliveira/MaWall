@@ -48,6 +48,10 @@ const METHOD_AUTHORITY: Record<PaymentMethod, string> = {
   [PaymentMethod.VOUCHER]: BILL_PAYMENT_PERMISSIONS.register,
   [PaymentMethod.PENDING]: BILL_PAYMENT_PERMISSIONS.register,
   [PaymentMethod.CHANNEL_PREPAID]: BILL_PAYMENT_PERMISSIONS.register,
+  // O gateway liquida sozinho, mas a chave nao muda: quando um humano registra
+  // este pagamento a mao (conciliacao, correcao), e a mesma autoridade de quem
+  // recebe qualquer outro dinheiro. So `COURTESY` sai daqui.
+  [PaymentMethod.PIX_ONLINE]: BILL_PAYMENT_PERMISSIONS.register,
   [PaymentMethod.COURTESY]: BILL_PAYMENT_PERMISSIONS.courtesy,
 };
 

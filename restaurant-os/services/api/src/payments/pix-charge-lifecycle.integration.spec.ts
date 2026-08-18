@@ -35,6 +35,7 @@ import {
 import { PagSeguroWebhookController } from './pagseguro-webhook.controller';
 import { PagSeguroClient } from './pagseguro.client';
 import { PaymentChargesService } from './payment-charges.service';
+import { PaymentsController } from './payments.controller';
 import { RefundIntentService } from './refund-intent.service';
 
 jest.setTimeout(60_000);
@@ -209,7 +210,11 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       const payments = await paymentsOf(fixture.tenantId, fixture.billId);
       expect(payments).toHaveLength(1);
       expect(payments[0].amountCents).toBe(BILL_TOTAL_CENTS);
-      expect(payments[0].method).toBe('PIX_EXTERNAL');
+      // Contra Postgres de verdade, e nao so contra o mock do servico: o
+      // dinheiro do gateway grava `PIX_ONLINE` na LINHA do razao. Este e o
+      // unico ponto do repositorio onde a separacao atravessa o banco, entao
+      // ele tambem prova que a migracao do enum acompanhou o schema.
+      expect(payments[0].method).toBe('PIX_ONLINE');
 
       const settled = await charges.getCharge(fixture.user, charge.id);
       expect(settled.status).toBe('SETTLED');
@@ -268,6 +273,95 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       expect(allRows).toHaveLength(1);
     },
   );
+
+  /**
+   * A PROVA PELA ROTA, e nao pelo servico.
+   *
+   * O que so este teste enxerga: o controller entrega o comando ao kernel a
+   * mao, e o kernel PARTICIONA o escopo antes de gravar
+   * (`branch:<filial>:<escopo>`). Foi essa divergencia entre o nome declarado e
+   * o nome gravado que matou 100% dos recebimentos do garcom em producao com
+   * 4200 testes verdes — todos chamando o servico, nenhum a rota.
+   *
+   * E prova tambem a costura que a migracao criou: o recibo fecha sobre a
+   * INTENCAO, e a emissao do QR acontece depois do commit. O replay tem de
+   * devolver a mesma cobranca sem pedir um segundo QR ao provedor.
+   */
+  ti(
+    'rota da cobranca: recibo com escopo particionado, e replay sem segundo QR',
+    async () => {
+      const fixture = await seedRequestedBill();
+      const { transport, charges } = pixHarness({
+        createOrder: [pagseguroGoldenReplies.orderCreated()],
+      });
+      const kernel = new IdempotencyService(prisma);
+      const controller = new PaymentsController(charges, kernel);
+      const idempotencyKey = `pix-charge-${randomUUID()}`;
+
+      const created = await controller.create(
+        fixture.user,
+        fixture.billId,
+        { amountCents: BILL_TOTAL_CENTS },
+        idempotencyKey,
+      );
+      expect(created.providerChargeId).toBe(ORDER_ID);
+      expect(created.qrText).toContain('br.gov.bcb.pix');
+
+      const journal = await prismaControl.idempotencyKey.findFirst({
+        where: {
+          tenantId: fixture.tenantId,
+          scope: `branch:${fixture.branchId}:payment.pix-charge.create`,
+          key: idempotencyKey,
+        },
+      });
+      expect(journal?.status).toBe('COMPLETED');
+      expect(journal?.resourceType).toBe('PaymentCharge');
+
+      // Replay da MESMA chave: a mesma cobranca volta, e o provedor nao recebe
+      // uma segunda emissao — a fase externa reencontra o QR ja gravado.
+      const replay = await controller.create(
+        fixture.user,
+        fixture.billId,
+        { amountCents: BILL_TOTAL_CENTS },
+        idempotencyKey,
+      );
+      expect(replay.id).toBe(created.id);
+      expect(transport.createOrderCalls()).toHaveLength(1);
+
+      const rows = await prismaControl.paymentCharge.findMany({
+        where: { tenantId: fixture.tenantId, billId: fixture.billId },
+      });
+      expect(rows).toHaveLength(1);
+    },
+  );
+
+  /**
+   * A rota sem `Idempotency-Key` nao pode abrir comando de dinheiro. O kernel e
+   * fail-closed antes de qualquer escrita: nenhuma cobranca nasce, nenhuma
+   * chamada sai para o provedor.
+   */
+  ti('rota da cobranca recusa comando sem chave de idempotencia', async () => {
+    const fixture = await seedRequestedBill();
+    const { transport, charges } = pixHarness({
+      createOrder: [pagseguroGoldenReplies.orderCreated()],
+    });
+    const controller = new PaymentsController(
+      charges,
+      new IdempotencyService(prisma),
+    );
+
+    await expect(
+      controller.create(fixture.user, fixture.billId, {
+        amountCents: BILL_TOTAL_CENTS,
+      }),
+    ).rejects.toThrow();
+    expect(transport.createOrderCalls()).toHaveLength(0);
+    await expect(
+      prismaControl.paymentCharge.count({
+        where: { tenantId: fixture.tenantId },
+      }),
+    ).resolves.toBe(0);
+  });
 
   ti(
     'estorno grava journal/outbox no request e converge uma vez no worker',
@@ -870,7 +964,7 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       const payments = await paymentsOf(fixture.tenantId, fixture.billId);
       expect(payments).toHaveLength(1);
       expect(payments[0].amountCents).toBe(BILL_TOTAL_CENTS);
-      expect(payments[0].method).toBe('PIX_EXTERNAL');
+      expect(payments[0].method).toBe('PIX_ONLINE');
 
       const liquidada = await charges.getCharge(fixture.user, cobranca.id);
       expect(liquidada.status).toBe('SETTLED');

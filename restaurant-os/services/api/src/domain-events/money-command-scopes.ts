@@ -20,6 +20,19 @@ export const MONEY_COMMAND_SCOPES = {
   /** Rota HTTP real: POST bills/:id/payments/:paymentId/reversals. */
   reversePayment: 'bill.payment.reverse',
   /**
+   * Rota HTTP real: POST payments/bills/:billId/pix-charges (kernel
+   * transacional aberto no controller). O recibo cobre SOMENTE a intencao
+   * duravel — a emissao do QR no PagBank acontece depois do commit, com o id da
+   * cobranca como chave de idempotencia do provedor.
+   */
+  createPixCharge: 'payment.pix-charge.create',
+  /**
+   * Rota HTTP real: POST payments/charges/:id/refund (recibo aberto pelo
+   * interceptor). O request grava RefundIntent + outbox e nada mais; quem fala
+   * com o PSP e o worker do PX-02, fora de qualquer transacao.
+   */
+  refundCharge: 'payment.charge.refund',
+  /**
    * Caminho LEGADO (`IdempotencyService.run`, sem particao). Continua VIVO:
    * a liquidacao de cobranca Pix chama `bills.registerPayment` por dentro e
    * grava com este nome, e `RefundIntentService` releia o journal por ele.

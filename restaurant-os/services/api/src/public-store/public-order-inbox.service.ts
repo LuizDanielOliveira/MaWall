@@ -94,6 +94,14 @@ const LIMITE_REINCIDENCIA_AUTOMATICA = 3;
  *  - `PIX_ONLINE` vira `null` porque nao ha nada a receber na porta: o dinheiro
  *    entrou antes. Marcar `PIX_EXTERNAL` faria o entregador cobrar de novo.
  *
+ * E `VOUCHER_ON_DELIVERY` NAO e uma lacuna, embora passe pela mesma maquininha
+ * do cartao. A ambiguidade do cartao e real — credito e debito sao dois
+ * registros financeiros diferentes e so quem ve o comprovante sabe qual saiu.
+ * O vale nao se desdobra: Sodexo, Alelo, VR e Ticket sao bandeiras do MESMO
+ * metodo, e `PaymentMethod.VOUCHER` ja e o que o PDV grava quando alguem paga
+ * com vale no balcao. Deixa-lo cair no `null` obrigaria o operador a redigitar
+ * na porta uma informacao que o cliente ja declarou.
+ *
  * Ver o comentario do enum `PublicOrderPaymentIntent` no schema: intencao de
  * quem nao tem conta nao e o mesmo que registro do que o caixa recebeu.
  */
@@ -105,6 +113,8 @@ function metodoDeEntrega(
       return PaymentMethod.CASH;
     case PublicOrderPaymentIntent.PIX_ON_DELIVERY:
       return PaymentMethod.PIX_EXTERNAL;
+    case PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY:
+      return PaymentMethod.VOUCHER;
     default:
       return null;
   }
@@ -848,8 +858,13 @@ export class PublicOrderInboxService {
          * A cobranca nasceu apontando para o TICKET, porque conta nao existia
          * antes de alguem aceitar. Agora existe: mover o alvo faz o dinheiro
          * entrar no caixa pelo caminho canonico — a liquidacao subsequente
-         * registra `PIX_EXTERNAL` na `Bill` e o fechamento do turno soma sem
-         * resto.
+         * registra `PIX_ONLINE` na `Bill` e o SALDO DA CONTA fecha inteiro.
+         *
+         * "Soma sem resto" vale para o saldo, e nao para a conferencia da
+         * gaveta: `PIX_ONLINE` esta fora de `reconciliationMethods` porque
+         * esse dinheiro esta no gateway, nao na casa. Enquanto ele liquidava
+         * como `PIX_EXTERNAL`, o operador fechava o turno conferindo um total
+         * que incluia dinheiro ausente do extrato dele.
          *
          * Na MESMA transacao do aceite, de proposito. Aceitar e migrar em
          * transacoes separadas abre a janela em que o pedido existe e o

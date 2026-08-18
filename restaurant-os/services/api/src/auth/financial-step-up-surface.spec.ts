@@ -139,8 +139,13 @@ describe('financial step-up surfaces', () => {
     const policy = {
       require: jest.fn().mockRejectedValue(new Error('step-up required')),
     };
+    // O kernel entra na MESMA posicao do BillsController (2o parametro), e o
+    // step-up passa a ser o 3o. Esta rota nao o exercita — o interceptor e quem
+    // abre o comando de estorno (`execution: 'http'`) —, mas o duble precisa
+    // existir para que o step-up nao caia no lugar errado do construtor.
     const controller = new PaymentsController(
       charges as never,
+      idempotencyKernel() as never,
       policy as never,
     );
 
@@ -161,6 +166,11 @@ describe('financial step-up surfaces', () => {
       'withdrawWallet',
       'cash-register.withdraw-wallet',
     ],
+    // O estorno integrado deixou de ser `CANONICAL_DEFAULT_OFF` — que nunca foi
+    // dispensa e sim parede — e virou comando com recibo. Ele pode ficar com o
+    // interceptor porque o request nao fala com o PSP: grava RefundIntent +
+    // outbox e termina; o cancelamento no PagBank e do worker do PX-02.
+    [PaymentsController, 'refund', 'payment.charge.refund'],
   ] as const)(
     'keeps %s.%s replay-safe through the HTTP idempotency kernel',
     (controller, handler, scope) => {

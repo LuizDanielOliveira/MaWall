@@ -14,6 +14,7 @@ import {
   PublicStoreResolverService,
 } from './public-store-resolver.service';
 import { QuoteQuotaService } from './quote-quota.service';
+import { StorefrontFunnelService } from './storefront-funnel.service';
 
 export type StorefrontConfig = {
   enabled: boolean;
@@ -30,6 +31,16 @@ export type StorefrontConfig = {
   prepMinutesMin: number;
   prepMinutesMax: number;
   notice: string | null;
+  /** Tema da vitrine — no vocabulario minusculo que a loja publica consome. */
+  theme: 'light' | 'dark' | 'auto';
+  /** Pix online: lido pelo servico de pedidos e ate agora sem tela que gravasse. */
+  onlinePixMode: 'DISABLED' | 'OFFERED' | 'REQUIRED';
+  prepayAboveCents: number;
+  /**
+   * Vale-refeicao na porta. Booleano porque nao existe "exigir vale" — ver
+   * `publicOrderAcceptsVoucher` no schema.
+   */
+  acceptsVoucher: boolean;
   /** Os oito tetos, na MESMA nomenclatura que a tela usa para escreve-los. */
   hourlyCap: number;
   hourlyValueCapCents: number;
@@ -56,6 +67,18 @@ export type StorefrontConfig = {
     remaining: number | null;
     resetInSeconds: number;
   };
+  /**
+   * O FUNIL da janela recente. Ver `StorefrontFunnelService`: visita e contada,
+   * pedido e DERIVADO da tabela de tickets — contar pedido de novo criaria uma
+   * segunda verdade sobre o mesmo numero.
+   */
+  funnel: {
+    windowHours: number;
+    visits: number;
+    orders: number;
+    /** `null` sem visita: zero por cento afirmaria que ninguem que entrou comprou. */
+    conversionPercent: number | null;
+  };
 };
 
 /**
@@ -73,6 +96,7 @@ export class StorefrontAdminService {
     private readonly audit: AuditLogService,
     private readonly resolver: PublicStoreResolverService,
     private readonly quota: QuoteQuotaService,
+    private readonly funnel: StorefrontFunnelService,
   ) {}
 
   async get(user: JwtPayload): Promise<StorefrontConfig> {
@@ -106,6 +130,10 @@ export class StorefrontAdminService {
         publicStorePrepMinutesMin: true,
         publicStorePrepMinutesMax: true,
         publicStoreNotice: true,
+        publicStoreTheme: true,
+        publicOrderOnlinePixMode: true,
+        publicOrderPrepayAboveCents: true,
+        publicOrderAcceptsVoucher: true,
         publicQuoteHourlyCap: true,
         publicOrderHourlyCap: true,
         publicOrderHourlyValueCapCents: true,
@@ -121,6 +149,10 @@ export class StorefrontAdminService {
       { tenantId: user.tenantId, branchId },
       settings?.publicQuoteHourlyCap ?? 0,
     );
+
+    // 24h e a janela que responde "o link vendeu ontem?", que e a pergunta que
+    // o dono faz. Uma janela de 7 dias esconderia a queda de hoje na media.
+    const funnel = await this.funnel.summary({ tenantId: user.tenantId, branchId });
 
     return {
       enabled: branch.publicOrderingEnabled,
@@ -144,6 +176,16 @@ export class StorefrontAdminService {
       prepMinutesMin: settings?.publicStorePrepMinutesMin ?? 20,
       prepMinutesMax: settings?.publicStorePrepMinutesMax ?? 40,
       notice: settings?.publicStoreNotice ?? null,
+      theme: (settings?.publicStoreTheme ?? 'LIGHT').toLowerCase() as
+        | 'light'
+        | 'dark'
+        | 'auto',
+      onlinePixMode: settings?.publicOrderOnlinePixMode ?? 'DISABLED',
+      prepayAboveCents: settings?.publicOrderPrepayAboveCents ?? 0,
+      // O mesmo padrao do schema, pelo motivo que `acceptsDelivery` acima ja
+      // registra: filial sem linha de settings nao pode ver na tela o contrario
+      // do que o storefront responde ao cliente.
+      acceptsVoucher: settings?.publicOrderAcceptsVoucher ?? false,
       /*
        * OS TETOS VOLTAM NA LEITURA, e nao so na escrita.
        *
@@ -166,6 +208,7 @@ export class StorefrontAdminService {
       quoteHourlyCap: settings?.publicQuoteHourlyCap ?? 240,
       autoAcceptHourlyCap: settings?.publicOrderAutoAcceptHourlyCap ?? 20,
       quoteQuota,
+      funnel,
     };
   }
 
@@ -272,6 +315,15 @@ export class StorefrontAdminService {
       prepMinutesMin?: number;
       prepMinutesMax?: number;
       notice?: string | null;
+      /*
+       * APARENCIA E PRE-PAGAMENTO. As faixas moram no DTO, como os tetos acima:
+       * quem recusa `theme: 'sepia'` ou um modo de Pix inexistente e o
+       * `@IsIn` de la, antes de chegar aqui.
+       */
+      theme?: 'light' | 'dark' | 'auto';
+      onlinePixMode?: 'DISABLED' | 'OFFERED' | 'REQUIRED';
+      prepayAboveCents?: number;
+      acceptsVoucher?: boolean;
       logoUrl?: string | null;
       coverUrl?: string | null;
       description?: string | null;
@@ -433,6 +485,26 @@ export class StorefrontAdminService {
         : {}),
       ...(input.notice !== undefined
         ? { publicStoreNotice: input.notice }
+        : {}),
+      // MAIUSCULA na volta: a fronteira fala minusculo, o banco fala o enum.
+      ...(input.theme !== undefined
+        ? { publicStoreTheme: input.theme.toUpperCase() as 'LIGHT' | 'DARK' | 'AUTO' }
+        : {}),
+      ...(input.onlinePixMode !== undefined
+        ? { publicOrderOnlinePixMode: input.onlinePixMode }
+        : {}),
+      ...(input.prepayAboveCents !== undefined
+        ? { publicOrderPrepayAboveCents: input.prepayAboveCents }
+        : {}),
+      /*
+       * VALE-REFEICAO. Fica FORA do `defensiveMode` de proposito: o modo
+       * defensivo existe para conter fraude e gasto, e recusar vale nao contem
+       * nem um nem outro — o vale passa pela maquininha do entregador, com
+       * senha, e nao ha troco a entregar. Desligar a forma mais usada no almoco
+       * durante um ataque so tiraria venda legitima.
+       */
+      ...(input.acceptsVoucher !== undefined
+        ? { publicOrderAcceptsVoucher: input.acceptsVoucher }
         : {}),
 
       /*

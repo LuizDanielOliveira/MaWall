@@ -37,6 +37,56 @@ function refundedSummaryCents(charge: Record<string, unknown>): number | null {
     : null;
 }
 
+/**
+ * A TAXA RETIDA, se o provedor a mandar — e `null` quando nao mandar.
+ *
+ * O golden de pedido pago capturado do contrato traz `amount.summary` com
+ * `total`, `paid` e `refunded`, e NENHUM campo de taxa: esse numero mora no
+ * extrato do provedor, o mesmo endpoint ausente da conciliacao D+1. Entao a
+ * unica coisa honesta a fazer aqui e ler se vier e devolver `null` se nao
+ * vier — jamais derivar, jamais assumir zero, que e o valor que significa
+ * "Pix na chave da casa" e e justamente o que esta cobranca nao e.
+ *
+ * As chaves candidatas existem pelo mesmo motivo que `refundPixCharge` aceita
+ * duas semanticas de cancel: ate a homologacao real (BLK-PIX-001) o contrato
+ * exato nao esta confirmado, e reconhecer as formas plausiveis faz o dado
+ * aterrissar sozinho na primeira resposta de sandbox real — em vez de ser
+ * descartado em silencio e so ser notado no fechamento do mes.
+ */
+function feeSummaryCents(charge: Record<string, unknown>): number | null {
+  const amount = isRecord(charge.amount) ? charge.amount : undefined;
+  const candidates: unknown[] = [
+    isRecord(amount?.fees) ? amount.fees.total : undefined,
+    isRecord(amount?.summary) ? amount.summary.fee : undefined,
+    isRecord(charge.fees) ? charge.fees.total : undefined,
+  ];
+  for (const value of candidates) {
+    // `>= 0` e nao `> 0`: taxa zero INFORMADA pelo provedor e um fato, e
+    // diferente de taxa desconhecida. So a ausencia vira null.
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 0) {
+      return value;
+    }
+  }
+  return null;
+}
+
+/** Data do DEPOSITO (D+0/D+1) — nunca `paid_at`, que e quando o cliente pagou. */
+function settlementDateIso(charge: Record<string, unknown>): string | null {
+  const candidates: unknown[] = [
+    charge.settlement_date,
+    charge.settled_at,
+    isRecord(charge.amount) && isRecord(charge.amount.summary)
+      ? charge.amount.summary.settlement_date
+      : undefined,
+  ];
+  for (const value of candidates) {
+    if (typeof value === 'string' && !Number.isNaN(Date.parse(value))) {
+      return value;
+    }
+  }
+  return null;
+}
+
 export interface PagSeguroPixCharge {
   providerChargeId: string;
   qrText: string | null;
@@ -62,6 +112,10 @@ export interface PagSeguroChargeStatus {
   canceledChargeId: string | null;
   /** Total ja estornado segundo `amount.summary.refunded` (null = ilegivel). */
   refundedCents: number | null;
+  /** Taxa retida pelo gateway, quando o provedor a informa. Null = nao veio. */
+  feeCents: number | null;
+  /** Data do deposito na conta do dono, quando informada. Null = nao veio. */
+  settlementDateIso: string | null;
 }
 
 export interface PagSeguroRefund {
@@ -98,6 +152,7 @@ export class PagSeguroClient {
     expiresAtIso: string;
     idempotencyKey: string;
   }): Promise<PagSeguroPixCharge> {
+    const callbackUrl = this.webhookUrl();
     const response = await this.http().request({
       method: 'POST',
       url: `${this.baseUrl()}/orders`,
@@ -113,6 +168,12 @@ export class PagSeguroClient {
             expiration_date: input.expiresAtIso,
           },
         ],
+        // Declarado NO PEDIDO porque o painel de sandbox nao tem cadastro de
+        // webhook. Sem esta chave o callback nunca sai e a descoberta do
+        // pagamento depende so da varredura do reconciliador. Omitida quando
+        // nao configurada: um pedido sem a chave e valido, um pedido com a
+        // chave errada manda o provedor bater na porta errada para sempre.
+        ...(callbackUrl ? { notification_urls: [callbackUrl] } : {}),
       }),
     });
     if (response.status < 200 || response.status >= 300) {
@@ -228,6 +289,10 @@ export class PagSeguroClient {
           ? canceledCharge.id
           : null,
       refundedCents,
+      // Sempre da charge PAGA: e ela que carrega o dinheiro que entrou. Uma
+      // charge cancelada nao tem taxa a reter nem deposito a fazer.
+      feeCents: paidCharge ? feeSummaryCents(paidCharge) : null,
+      settlementDateIso: paidCharge ? settlementDateIso(paidCharge) : null,
     };
   }
 
@@ -323,6 +388,15 @@ export class PagSeguroClient {
 
   private token(): string {
     return this.config.get<string>('PAGSEGURO_TOKEN', '') ?? '';
+  }
+
+  /**
+   * URL de callback declarada no pedido. Vazia = chave omitida do corpo; o
+   * reconciliador continua sendo a rede de seguranca, como sempre foi.
+   */
+  private webhookUrl(): string {
+    const url = this.config.get<string>('PAGSEGURO_WEBHOOK_URL', '') ?? '';
+    return url.startsWith('https://') ? url : '';
   }
 
   private headers(): Record<string, string> {

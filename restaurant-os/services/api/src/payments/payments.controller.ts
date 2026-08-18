@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Optional,
   Param,
   Post,
@@ -22,6 +23,10 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { runCriticalBranchCommand } from '../domain-events/critical-command';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { PaymentChargesService } from './payment-charges.service';
 import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
@@ -49,30 +54,73 @@ export class RefundPixChargeDto {
   reason!: string;
 }
 
+/**
+ * Escopos dos dois comandos com recibo desta superficie. Eles saem de
+ * `MONEY_COMMAND_SCOPES` pelo mesmo motivo do recebimento manual: o nome
+ * gravado no journal e lido por guardas de retencao e por conciliacao, e uma
+ * copia a mao ja envelheceu uma vez com 100% dos pagamentos morrendo em 409.
+ */
+const PIX_CHARGE_IDEMPOTENCY = {
+  /**
+   * O controller abre o kernel A MAO (`execution: 'domain'`, o default) porque
+   * a rota tem duas metades com donos diferentes: a intencao duravel, que
+   * precisa do recibo transacional, e a emissao do QR no PagBank, que NAO pode
+   * acontecer com uma transacao aberta. O interceptor generico so sabe embrulhar
+   * o handler inteiro — e embrulhar o handler inteiro aqui seria segurar a
+   * conexao do banco e a trava da conta esperando a rede do provedor.
+   */
+  create: { scope: MONEY_COMMAND_SCOPES.createPixCharge },
+  /**
+   * Aqui o interceptor pode ser o dono (`execution: 'http'`): o request de
+   * estorno nao toca em rede nenhuma. Ele grava RefundIntent + outbox e
+   * devolve; quem fala com o PSP e o worker do PX-02, depois do commit.
+   */
+  refund: {
+    scope: MONEY_COMMAND_SCOPES.refundCharge,
+    execution: 'http' as const,
+  },
+} as const;
+
 /** M3 — cobranças Pix integradas (PagSeguro), sob as permissões de conta. */
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('payments')
 export class PaymentsController {
   constructor(
     private readonly charges: PaymentChargesService,
+    @Optional() private readonly idempotency?: IdempotencyService,
     @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
   ) {}
 
   @RequirePermissions('bill.payment.register')
-  @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'PAGSEGURO_TOKEN',
-    activation: 'PRESENT',
-    justification:
-      'PagSeguro permanece desligado sem token; a emissao externa exige intent duravel antes do receipt transacional.',
-  })
+  @RequireIdempotency(PIX_CHARGE_IDEMPOTENCY.create)
   @Post('bills/:billId/pix-charges')
-  create(
+  async create(
     @CurrentUser() user: JwtPayload,
     @Param('billId') billId: string,
     @Body() dto: CreatePixChargeDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.charges.createPixCharge(user, billId, dto);
+    // FASE 1 — so banco. A trava da conta, a validacao do saldo devido e a
+    // linha PENDING fecham junto com o recibo, ou nada disso existiu.
+    const { chargeId } = await runCriticalBranchCommand(
+      this.idempotency,
+      user,
+      {
+        ...PIX_CHARGE_IDEMPOTENCY.create,
+        key: idempotencyKey,
+        request: { billId, ...dto },
+        resourceType: 'PaymentCharge',
+        resourceId: billId,
+        handler: ({ tx }) =>
+          this.charges.reservePixChargeWithin(tx, user, billId, dto),
+      },
+    );
+
+    // FASE 2 — depois do COMMIT, e so entao, o QR e emitido no provedor. A
+    // chave de idempotencia do PagBank e o proprio `chargeId`, e o recibo acima
+    // garante que replay e duplo clique devolvem SEMPRE o mesmo id: nenhuma
+    // repeticao desta rota consegue nascer como uma segunda cobranca.
+    return this.charges.issuePixChargeQr(user, chargeId);
   }
 
   @RequirePermissions('bill.payment.register')
@@ -81,13 +129,26 @@ export class PaymentsController {
     return this.charges.getCharge(user, id);
   }
 
+  /**
+   * POLL DA UI: "pergunte de novo ao PagBank e convirja".
+   *
+   * Um recibo HTTP aqui inverteria a rota. Ele guarda a PRIMEIRA resposta e a
+   * devolve em todo replay — o operador pediria o estado de agora e receberia o
+   * de minutos atras, justamente enquanto o dinheiro esta em transito. E cada
+   * poll com chave nova gravaria uma linha de journal que nunca sera lida.
+   *
+   * O que substitui o recibo e mais forte do que ele: o unico efeito de
+   * dinheiro que este caminho alcanca e `bills.registerPayment`, e ele entra
+   * pela chave DERIVADA e duravel `payment-charge:{id}`. Dois polls simultaneos,
+   * o webhook e o reconciliador podem correr juntos — os quatro convergem para
+   * o mesmo comando e o razao recebe uma vez so (provado contra Postgres em
+   * `pix-charge-lifecycle.integration.spec.ts`).
+   */
   @RequirePermissions('bill.payment.register')
   @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'PAGSEGURO_TOKEN',
-    activation: 'PRESENT',
+    reason: 'PROVIDER_CONVERGENCE',
     justification:
-      'PagSeguro permanece desligado sem token; refresh externo usa claim proprio e nao pode ser envolvido em tx longa.',
+      'Reconsulta ao PagBank cujo unico efeito de dinheiro entra pela chave derivada payment-charge:{id}; um recibo HTTP devolveria o estado velho no lugar do atual.',
   })
   @Post('charges/:id/refresh')
   refresh(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
@@ -96,31 +157,33 @@ export class PaymentsController {
 
   /** Estorno integrado — mesma permissao do estorno manual de pagamento. */
   @RequirePermissions('bill.payment.reverse')
-  @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'PAGSEGURO_TOKEN',
-    activation: 'PRESENT',
-    justification:
-      'PagSeguro permanece desligado sem token; refund requer identidade do provedor e receipt especializado.',
-  })
+  @RequireIdempotency(PIX_CHARGE_IDEMPOTENCY.refund)
   @Post('charges/:id/refund')
   async refund(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: RefundPixChargeDto,
   ) {
+    // O step-up fica DENTRO do comando, como no estorno manual: a unidade de
+    // trabalho ja foi aberta pelo interceptor, e recusar aqui desfaz tudo junto.
     await this.requireFinancialPolicy().require(user, 'payment.charge.refund');
     return this.charges.refundSettledCharge(user, id, dto);
   }
 
-  /** Varredura de stuck-paid confinada ao tenant/filial do operador. */
+  /**
+   * VARREDURA de stuck-paid confinada ao tenant/filial do operador.
+   *
+   * Mesma leitura do `refresh`, um nivel acima: o comando e "varra agora". Um
+   * recibo devolveria o resumo da varredura ANTERIOR — o operador acionaria a
+   * conciliacao e leria um relatorio que nao conciliou nada desta vez. E a
+   * varredura converge chamando exatamente o mesmo `settleIfPaid`, ou seja,
+   * pela mesma chave derivada; ela nao tem efeito proprio para duplicar.
+   */
   @RequirePermissions('bill.payment.register')
   @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'PAGSEGURO_TOKEN',
-    activation: 'PRESENT',
+    reason: 'PROVIDER_CONVERGENCE',
     justification:
-      'Reconciler PagSeguro e default-off e possui claims proprios; ativacao exige policy transacional especializada.',
+      'Varredura que converge pelo mesmo settleIfPaid da chave derivada payment-charge:{id}; repetir e o proposito da rota, e um recibo devolveria o resumo da varredura anterior.',
   })
   @Post('charges/reconcile')
   reconcile(@CurrentUser() user: JwtPayload) {

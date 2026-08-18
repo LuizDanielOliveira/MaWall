@@ -37,6 +37,16 @@ export function resolvePaymentIntent(
   limits: {
     maxChangeCents: number;
     onlinePixEnabled: boolean;
+    /**
+     * A filial se credenciou com alguma operadora de vale (Sodexo, Alelo, VR,
+     * Ticket)?
+     *
+     * Opcional e ausente = DESLIGADO, e não o contrário: um construtor de spec
+     * antigo que não conhece o campo precisa continuar recusando o vale, e não
+     * passar a aceitá-lo em silêncio. A regra do repositório é que cada forma
+     * nasce desligada e é ligada por política da filial.
+     */
+    voucherEnabled?: boolean;
     regionalization: Pick<Regionalization, 'locale' | 'currency'>;
   },
 ): ResolvedPaymentIntent {
@@ -66,6 +76,27 @@ export function resolvePaymentIntent(
       // já pago viraria estorno manual no painel, com o cliente no telefone.
       throw new BadRequestException(
         'Pagamento pelo link ainda nao esta disponivel nesta loja',
+      );
+    }
+  }
+
+  if (paymentIntent === PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY) {
+    /*
+     * VALE-REFEIÇÃO SÓ ONDE A LOJA SE CREDENCIOU.
+     *
+     * Sem esta recusa, um corpo montado à mão faria a loja aceitar um pedido
+     * que a maquininha dela vai negar NA PORTA — com a comida já na mão do
+     * cliente, que é o pior lugar possível para essa descoberta. A tela também
+     * esconde a opção, mas a tela não é a autoridade: ela pode estar velha
+     * (aba aberta antes de a política mudar) e não é ela quem grava.
+     *
+     * A mensagem NÃO diz "vale desabilitado": diz o que fazer. Quem lê isso
+     * está com fome e precisa escolher outra forma, não entender a nossa
+     * configuração.
+     */
+    if (!limits.voucherEnabled) {
+      throw new BadRequestException(
+        'Esta loja nao recebe vale-refeicao. Escolha outra forma de pagamento',
       );
     }
   }

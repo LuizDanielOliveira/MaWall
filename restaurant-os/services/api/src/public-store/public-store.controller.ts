@@ -41,6 +41,7 @@ import { PublicQuoteDto } from './dto/public-quote.dto';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
+import { StorefrontFunnelService } from './storefront-funnel.service';
 import { PublicOrderInboxService } from './public-order-inbox.service';
 import { projectPublicTracking } from './public-order-tracking';
 import { PublicOrderService, hashTrackingToken } from './public-order.service';
@@ -101,17 +102,45 @@ export class PublicStoreController {
     private readonly inbox: PublicOrderInboxService,
     private readonly config: ConfigService,
     @Optional() private readonly idempotency?: IdempotencyService,
+    /*
+     * ULTIMO, e OPCIONAL, pelos dois motivos que o `idempotency` acima ja tem:
+     * os specs deste controller constroem por POSICAO, entao dependencia nova no
+     * meio desloca todas as seguintes — foi assim que 21 testes quebraram de uma
+     * vez com um `this.config` indefinido. E contar visita e observabilidade:
+     * um controller que nao sobe por falta do contador seria a observabilidade
+     * derrubando a coisa observada.
+     */
+    @Optional() private readonly funnel?: StorefrontFunnelService,
   ) {}
 
   /** Cabeçalho da loja: nome, marca, tempo de preparo, aviso. */
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Get('s/:storeSlug')
   async store(@CurrentStore() store: ResolvedStore) {
+    /*
+     * A ABERTURA DA LOJA — a metade de cima do funil, que nao existia.
+     *
+     * Sem ela nao ha conversao: os contadores comecavam no ticket criado, entao
+     * "quantos abriram e fecharam a aba" era invisivel, e o dono nao tinha como
+     * saber se o link vende.
+     *
+     * SEM `await` de proposito. Contar visita e observabilidade, e ela nao pode
+     * atrasar (nem derrubar) a entrega do cardapio: o servico ja engole a
+     * propria falha, e o `void` garante que nem a latencia da escrita entra no
+     * caminho de quem esta com fome.
+     */
+    void this.funnel?.observeVisit({
+      tenantId: store.tenantId,
+      branchId: store.branchId,
+      at: new Date(),
+    });
+
     const release = this.releaseCapabilities();
     const settings = await this.prisma.branchSettings.findFirst({
       where: { tenantId: store.tenantId, branchId: store.branchId },
       select: {
         accentColor: true,
+        publicStoreTheme: true,
         publicStorePrepMinutesMin: true,
         publicStorePrepMinutesMax: true,
         publicStoreNotice: true,
@@ -123,6 +152,7 @@ export class PublicStoreController {
         publicOrderMaxItems: true,
         publicOrderOnlinePixMode: true,
         publicOrderPrepayAboveCents: true,
+        publicOrderAcceptsVoucher: true,
       },
     });
 
@@ -151,6 +181,20 @@ export class PublicStoreController {
       // A cor da filial atravessa para a página pública: o link é da marca do
       // restaurante, não da nossa.
       accentColor: settings?.accentColor ?? null,
+      /*
+       * O TEMA — decisão da marca, não do aparelho do cliente.
+       *
+       * Minúsculas na fronteira pelo mesmo motivo do `onlinePayment.pix` logo
+       * abaixo: o enum do banco é o NOSSO vocabulário e pode crescer; o que a
+       * vitrine consome é um contrato pequeno e estável.
+       *
+       * Sem release capability por trás disto de propósito. Tema não liga nem
+       * desliga capacidade nenhuma — é aparência, e uma loja com a cor errada é
+       * um problema de marca, nunca de dinheiro ou de dado. O cliente já cai no
+       * claro sozinho quando o campo não chega (`resolveTheme`), então uma API
+       * antiga continua servindo a loja, só que sempre clara.
+       */
+      theme: (settings?.publicStoreTheme ?? 'LIGHT').toLowerCase(),
       prepMinutes: {
         min: settings?.publicStorePrepMinutesMin ?? 20,
         max: settings?.publicStorePrepMinutesMax ?? 40,
@@ -217,6 +261,26 @@ export class PublicStoreController {
           ? (settings?.publicOrderOnlinePixMode ?? 'DISABLED').toLowerCase()
           : 'disabled',
         requiredAboveCents: settings?.publicOrderPrepayAboveCents ?? 0,
+      },
+      /*
+       * PAGAR NA PORTA — o que a maquininha do entregador aceita.
+       *
+       * Campo SEPARADO de `onlinePayment`, e nao mais uma chave dentro dele,
+       * porque as duas coisas nao sao a mesma: `onlinePayment` descreve dinheiro
+       * que entra ANTES, dentro do site, com cobranca e estorno; isto descreve o
+       * que acontece na porta. Juntar os dois faria a tela precisar saber que
+       * `onlinePayment.voucher` nao e online.
+       *
+       * `voucher` e o unico membro hoje. Dinheiro, cartao e Pix na entrega
+       * continuam sempre disponiveis e por isso NAO viajam aqui: publicar
+       * `cash: true` fixo seria oferecer um interruptor que nao existe.
+       *
+       * Sem capacidade de release por tras, pelo mesmo motivo que o cartao na
+       * entrega nao tem: nao ha dinheiro nosso em transito nem integracao
+       * externa a certificar — a maquininha ja sai com o entregador.
+       */
+      onDeliveryPayment: {
+        voucher: settings?.publicOrderAcceptsVoucher ?? false,
       },
     };
   }

@@ -628,7 +628,12 @@ describe('PG1 — o pre-pagamento entra no caixa quando a conta nasce', () => {
       expect.objectContaining({ sub: 'pagseguro-settlement' }),
       'bill-1',
       expect.objectContaining({
-        method: 'PIX_EXTERNAL',
+        // `PIX_ONLINE`, e nao `PIX_EXTERNAL`: o dinheiro do pedido do link
+        // esta no PagSeguro, nao na chave da casa. O caminho canonico do
+        // aceite herda a mesma separacao da liquidacao direta — nao existe
+        // porta pela qual a cobranca integrada entre no fechamento como
+        // dinheiro conferivel na gaveta.
+        method: 'PIX_ONLINE',
         amountCents: TICKET_TOTAL_CENTS,
       }),
       `payment-charge:${cobranca.id}`,
