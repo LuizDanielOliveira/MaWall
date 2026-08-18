@@ -52,6 +52,12 @@ const METHOD_AUTHORITY: Record<PaymentMethod, string> = {
   // este pagamento a mao (conciliacao, correcao), e a mesma autoridade de quem
   // recebe qualquer outro dinheiro. So `COURTESY` sai daqui.
   [PaymentMethod.PIX_ONLINE]: BILL_PAYMENT_PERMISSIONS.register,
+  // Mesma leitura do Pix do gateway: a cobranca grava sozinha, e a chave so
+  // importa quando um humano digita este metodo a mao numa conciliacao. Nao
+  // ganha chave propria — inventar `bill.card.register` daria ao dono uma
+  // permissao a mais para configurar sem lhe dar nenhuma protecao a mais: quem
+  // pode registrar cartao na maquininha ja pode registrar dinheiro.
+  [PaymentMethod.CARD_ONLINE]: BILL_PAYMENT_PERMISSIONS.register,
   [PaymentMethod.COURTESY]: BILL_PAYMENT_PERMISSIONS.courtesy,
 };
 

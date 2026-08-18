@@ -22,6 +22,10 @@ const EXTERNAL_METHODS = new Set<PaymentMethod>([
   "DEBIT_MACHINE",
   "PIX_EXTERNAL",
   "PIX_ONLINE",
+  // No cartao o estorno so chega ao cliente pela fatura do emissor: baixar no
+  // razao sem o comprovante do provedor fecha a conta aqui e deixa a cobranca
+  // de pe la, o que termina em chargeback.
+  "CARD_ONLINE",
   "VOUCHER",
 ]);
 

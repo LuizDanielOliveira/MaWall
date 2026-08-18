@@ -181,6 +181,61 @@ describe('intenção de pagamento do link público', () => {
     });
   });
 
+  /**
+   * CARTÃO NO LINK NASCE INALCANÇÁVEL — e é este teste que prova.
+   *
+   * `CARD_ONLINE` entrou no enum `PublicOrderPaymentIntent` junto com o modelo
+   * de dados, ANTES de existir adapter, 3DS ou antifraude. Isso o torna
+   * imediatamente aceitável pelo `@IsEnum` do DTO: sem a recusa abaixo, o dia
+   * em que o valor nasceu seria o dia em que um corpo montado à mão passou a
+   * criar tickets de cartão, com BLK-CARD-001 (provider, KYC, escopo PCI)
+   * ainda pendente de decisão humana.
+   *
+   * Não substitui a capability `PUBLIC_CARD_ONLINE` — as duas travas falham por
+   * motivos diferentes: a capability protege o AMBIENTE (hard-off em produção),
+   * esta linha protege o CAMINHO (qualquer chamador, qualquer filial).
+   */
+  it('recusa cartão no link enquanto BLK-CARD-001 não for aprovado', () => {
+    expect(() =>
+      resolvePaymentIntent(
+        { paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE },
+        3_250,
+        LIMITS,
+      ),
+    ).toThrow('cartao pelo link ainda nao esta disponivel');
+
+    // Ausente é DESLIGADO. Nenhum chamador passa este limite hoje, e é esse o
+    // desenho: quem não conhece o campo continua recusando.
+    expect(() =>
+      resolvePaymentIntent(
+        { paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE },
+        3_250,
+        { ...LIMITS, onlineCardEnabled: undefined },
+      ),
+    ).toThrow(BadRequestException);
+  });
+
+  it('cartão no link, quando liberado, não devolve troco nenhum', () => {
+    // Contraprova do teste acima: o bloqueio é de CONFIGURAÇÃO, não de enum
+    // ausente — sem isto, aquele teste passaria mesmo com o valor removido do
+    // enum. E fixa a segunda regra: o dinheiro já está no gateway, então não
+    // há troco a calcular nem valor a receber na porta.
+    expect(
+      resolvePaymentIntent(
+        {
+          paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE,
+          cashTenderedCents: 50_000,
+        },
+        3_250,
+        { ...LIMITS, onlineCardEnabled: true },
+      ),
+    ).toEqual({
+      paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE,
+      cashTenderedCents: null,
+      cashChangeCents: null,
+    });
+  });
+
   it('recusa Pix online enquanto o estorno não existir', () => {
     // `PagSeguroClient` não tem `refund`: um pedido pago que o restaurante
     // recusa viraria estorno manual no painel, com o cliente no telefone.

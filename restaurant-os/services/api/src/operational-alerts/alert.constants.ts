@@ -56,6 +56,14 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // dono — nao quem cuida de cozinha, de mesa ou de estoque. 'SYSTEM' cai no
   // default de `targetFor` e fica visivel a todo usuario autenticado.
   PUBLIC_STOREFRONT_FLOOD: 'SYSTEM',
+  // Teste de cartao tambem em 'SYSTEM', e por um motivo mais forte que o dos
+  // vizinhos: nao existe cargo no restaurante responsavel por fraude de cartao.
+  // Quem precisa ver isto e quem responde pela CONTA — e 'SYSTEM' cai no
+  // default de `targetFor`, ficando visivel a todo usuario autenticado. Um
+  // modulo novo tambem nao seria opcao: `AlertModule` e um Record EXAUSTIVO
+  // duplicado no front (`MODULE_IMPACT`), entao criar um valor aqui quebraria a
+  // tela antes de o primeiro alerta chegar nela.
+  PUBLIC_STOREFRONT_CARD_TESTING: 'SYSTEM',
   // Comida sem corrida tambem cai em 'SYSTEM', e nao num modulo novo de
   // entregas: `AlertModule` e um Record EXAUSTIVO duplicado no front
   // (`MODULE_IMPACT`), entao criar um valor aqui quebra a tela antes de

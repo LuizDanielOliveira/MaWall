@@ -34,6 +34,40 @@ export const DoneScreen = lazy(() =>
   import('../screens/DoneScreen').then((m) => ({ default: m.DoneScreen })),
 );
 
+/**
+ * O FORMULÁRIO DE CARTÃO — o pedaço que quase ninguém baixa.
+ *
+ * Ele é o caso mais forte de tudo que está neste arquivo: as três telas acima
+ * pelo menos aparecem para quem termina um pedido, e esta só aparece para quem
+ * termina um pedido E escolhe cartão E numa loja que habilitou cartão (hoje,
+ * nenhuma: `PUBLIC_CARD_ONLINE` está fechada por BLK-CARD-001). Somando o
+ * formulário, a validação de bandeira/Luhn/CPF e o dicionário próprio de
+ * frases, é peso que quem paga em dinheiro não tem por que carregar.
+ *
+ * A biblioteca de criptografia não está aqui dentro nem em pedaço nenhum: ela
+ * vem do CDN do provedor no momento em que este formulário monta — ver
+ * `state/card-tokenization.ts`, que explica por que hospedá-la seria um
+ * problema de escopo PCI e não de bytes.
+ */
+export const CardPaymentForm = lazy(() =>
+  import('../components/CardPaymentForm').then((m) => ({
+    default: m.CardPaymentForm,
+  })),
+);
+
+/**
+ * BUSCA O FORMULÁRIO NO TOQUE DO CARD, e não na montagem dele.
+ *
+ * O gatilho é escolher "Cartão agora" no seletor — o instante em que o
+ * formulário deixa de ser hipotético e ainda faltam alguns quadros até ele
+ * precisar existir na tela. Falha em silêncio pelo mesmo motivo do
+ * `prefetchCheckout`: o `React.lazy` refaz a busca na montagem, dentro do
+ * `Suspense`.
+ */
+export function prefetchCardForm(): void {
+  void import('../components/CardPaymentForm').catch(() => undefined);
+}
+
 /** Já foi pedido? Buscar de novo é desperdício, não erro. */
 let asked = false;
 

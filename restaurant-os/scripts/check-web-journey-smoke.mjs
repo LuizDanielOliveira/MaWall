@@ -2038,6 +2038,7 @@ function journeyApiDouble(seed) {
             PUBLIC_PICKUP: false,
             PUBLIC_DELIVERY: false,
             PUBLIC_PIX_ONLINE: false,
+            PUBLIC_CARD_ONLINE: false,
             AI_MODE: "off",
             IFOOD_ENABLED: false,
             INTEGRATION_WRITES_ENABLED: false,

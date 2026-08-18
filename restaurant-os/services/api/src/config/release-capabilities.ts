@@ -12,6 +12,7 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
   PUBLIC_PICKUP: { kind: 'boolean', scope: 'global', safeDefault: false },
   PUBLIC_DELIVERY: { kind: 'boolean', scope: 'global', safeDefault: false },
   PUBLIC_PIX_ONLINE: { kind: 'boolean', scope: 'global', safeDefault: false },
+  PUBLIC_CARD_ONLINE: { kind: 'boolean', scope: 'global', safeDefault: false },
   AI_MODE: { kind: 'ai-mode', scope: 'global', safeDefault: 'off' },
   IFOOD_ENABLED: { kind: 'boolean', scope: 'global', safeDefault: false },
   INTEGRATION_WRITES_ENABLED: {
@@ -50,6 +51,7 @@ export type ReleaseCapabilities = {
   PUBLIC_PICKUP: boolean;
   PUBLIC_DELIVERY: boolean;
   PUBLIC_PIX_ONLINE: boolean;
+  PUBLIC_CARD_ONLINE: boolean;
   AI_MODE: AiMode;
   IFOOD_ENABLED: boolean;
   INTEGRATION_WRITES_ENABLED: boolean;
@@ -105,6 +107,19 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
   // em docs/releases/dl01-certification-2026-08-14.md.
   PUBLIC_DELIVERY: 'DL_01_NOT_CERTIFIED',
   PUBLIC_PIX_ONLINE: 'PX_01_PX_02_NOT_CERTIFIED',
+  // NAO e falta de certificacao — e falta de CONTRATO. BLK-CARD-001
+  // (docs/program/blockers.md) e `BLOCKED_EXTERNAL_CONTRACT` com dono
+  // Owner/Payments/Legal: aprovar provider e modelo, KYC, 3DS, antifraude e
+  // escopo PCI e decisao humana que ainda nao foi tomada. Nenhum teste, nenhum
+  // documento de aceite e nenhuma prova tecnica escrita aqui dentro consegue
+  // fechar esse bloqueio — por isso o codigo dele nomeia o bloqueio, e nao uma
+  // homologacao pendente.
+  //
+  // Enquanto isto estiver aqui, `PUBLIC_CARD_ONLINE=true` em producao resolve
+  // `false` E o preflight recusa o boot nomeando a contradicao. O trabalho que
+  // o proprio registro do bloqueio autoriza — adapter token-only e fake — cabe
+  // inteiro atras desta parede.
+  PUBLIC_CARD_ONLINE: 'BLK_CARD_001_NOT_APPROVED',
   IMPERSONATION_ENABLED: 'SUP_01_NOT_CERTIFIED',
   SELF_SERVICE_ONBOARDING: 'SELF_SERVICE_ONBOARDING_NOT_CERTIFIED',
 } as const satisfies Partial<Record<ReleaseCapabilityKey, string>>;
@@ -180,6 +195,8 @@ export function resolveReleaseCapabilities(
     PUBLIC_DELIVERY: publicDelivery,
     PUBLIC_PIX_ONLINE:
       configuredBoolean(values.PUBLIC_PIX_ONLINE, false) && storefront,
+    PUBLIC_CARD_ONLINE:
+      configuredBoolean(values.PUBLIC_CARD_ONLINE, false) && storefront,
     AI_MODE: effectiveAiMode,
     IFOOD_ENABLED:
       configuredBoolean(values.IFOOD_ENABLED, false) && integrationWrites,
@@ -228,6 +245,8 @@ export function resolveReleaseCapabilities(
     resolved.DELIVERY_ENABLED;
   resolved.PUBLIC_PIX_ONLINE =
     resolved.PUBLIC_PIX_ONLINE && resolved.PUBLIC_STOREFRONT;
+  resolved.PUBLIC_CARD_ONLINE =
+    resolved.PUBLIC_CARD_ONLINE && resolved.PUBLIC_STOREFRONT;
   resolved.PUBLIC_COUPON = resolved.PUBLIC_COUPON && resolved.PUBLIC_STOREFRONT;
   resolved.PUBLIC_ADDRESS_MAP =
     resolved.PUBLIC_ADDRESS_MAP && resolved.PUBLIC_DELIVERY;
@@ -312,6 +331,9 @@ export function releaseCapabilityIssues(
   if (flags.PUBLIC_PIX_ONLINE && !flags.PUBLIC_STOREFRONT) {
     addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_PIX_ONLINE');
   }
+  if (flags.PUBLIC_CARD_ONLINE && !flags.PUBLIC_STOREFRONT) {
+    addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_CARD_ONLINE');
+  }
   if (flags.PUBLIC_COUPON && !flags.PUBLIC_STOREFRONT) {
     addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_COUPON');
   }
@@ -369,6 +391,7 @@ function requestedReleaseCapabilities(
     PUBLIC_PICKUP: configuredBoolean(values.PUBLIC_PICKUP, legacyStorefront),
     PUBLIC_DELIVERY: configuredBoolean(values.PUBLIC_DELIVERY, false),
     PUBLIC_PIX_ONLINE: configuredBoolean(values.PUBLIC_PIX_ONLINE, false),
+    PUBLIC_CARD_ONLINE: configuredBoolean(values.PUBLIC_CARD_ONLINE, false),
     AI_MODE: aiMode(values.AI_MODE),
     IFOOD_ENABLED: configuredBoolean(values.IFOOD_ENABLED, false),
     INTEGRATION_WRITES_ENABLED: configuredBoolean(

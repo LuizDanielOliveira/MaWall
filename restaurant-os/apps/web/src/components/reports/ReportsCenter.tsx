@@ -858,6 +858,10 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
               // presente porque `totalCents` ja o soma: sem esta barra o
               // grafico nao fecha com o proprio total.
               [t("reports.methods.pixOnline"), d.payments.pixOnlineCents],
+              // Pelo mesmo motivo, e nao somado as duas barras de maquininha:
+              // aquelas o dono confere no extrato da adquirente dele, esta no
+              // extrato do PagSeguro.
+              [t("reports.methods.cardOnline"), d.payments.cardOnlineCents],
               [t("reports.methods.voucher"), d.payments.voucherCents],
             ]}
           />
@@ -2046,6 +2050,7 @@ const methodKey: Record<string, string> = {
   DEBIT_MACHINE: "reports.methods.debit",
   PIX_EXTERNAL: "reports.methods.pix",
   PIX_ONLINE: "reports.methods.pixOnline",
+  CARD_ONLINE: "reports.methods.cardOnline",
   VOUCHER: "reports.methods.voucher",
   COURTESY: "reports.methods.courtesy",
   PENDING: "reports.methods.pending",

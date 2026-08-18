@@ -124,7 +124,11 @@ function loadHermeticPublicProfile(): HermeticPublicProfile | null {
  * da API de Static Images, coberta por `img-src https:`.
  */
 function connectSources(env: Record<string, string>): string[] {
-  const out = new Set<string>(["'self'"]);
+  // O CDN do provedor de pagamento entra aqui além do `script-src`: a
+  // biblioteca de criptografia conversa com o provedor durante o 3-D Secure, e
+  // uma permissão só para baixar o script deixaria a autenticação morrer no
+  // meio. Ver o comentário de `CARD_SDK_ORIGIN`.
+  const out = new Set<string>(["'self'", CARD_SDK_ORIGIN]);
   if (env.VITE_API_URL) {
     try {
       out.add(new URL(env.VITE_API_URL).origin);
@@ -243,11 +247,39 @@ function buildIdentityPlugin(
   };
 }
 
+/**
+ * O CDN DO PROVEDOR DE PAGAMENTO — a única origem externa de script desta loja.
+ *
+ * Ela existe por uma razão de conformidade, não de conveniência: o cartão de
+ * crédito é cifrado NO NAVEGADOR com a chave pública do provedor, e a
+ * biblioteca que faz isso tem de vir do domínio dele. Empacotá-la aqui
+ * significaria assumir a integridade do código que toca o número do cartão — e
+ * é exatamente isso que arrasta a empresa para dentro do escopo do PCI-DSS.
+ *
+ * Precisa aparecer em três diretivas, e cada uma cobre um pedaço do fluxo:
+ *   `script-src`   a biblioteca em si;
+ *   `connect-src`  as chamadas que ela faz ao provedor (3-D Secure);
+ *   `frame-src`    o desafio do banco emissor, que abre num iframe do provedor.
+ *
+ * O valor tem de bater, byte a byte, com `CARD_SDK_ORIGIN` em
+ * `src/state/card-tokenization.ts` e com o espelho hermético em
+ * `scripts/lib/hermetic-vite-build.mjs` — um teste de contrato compara os três,
+ * porque divergir aqui produz uma tela que aceita os dados e falha no último
+ * toque, com o navegador barrando antes de qualquer byte sair.
+ *
+ * ISTO NÃO LIGA NADA. O formulário de cartão só aparece quando a filial
+ * publica a política, o que depende da capability `PUBLIC_CARD_ONLINE` —
+ * fechada por BLK-CARD-001, que é decisão humana pendente. A permissão fica
+ * pronta; a porta continua trancada do outro lado.
+ */
+const CARD_SDK_ORIGIN = 'https://assets.pagseguro.com.br';
+
 function buildCsp(env: Record<string, string>): string {
   return [
     "default-src 'self'",
-    // Sem 'unsafe-inline' em script: o app não injeta script inline.
-    "script-src 'self'",
+    // Sem 'unsafe-inline' em script: o app não injeta script inline. A única
+    // origem externa é o CDN do provedor de pagamento — ver acima.
+    `script-src 'self' ${CARD_SDK_ORIGIN}`,
     // O estilo inline é usado para a cor de acento da filial, aplicada como
     // variável CSS no elemento raiz.
     "style-src 'self' 'unsafe-inline'",
@@ -260,6 +292,9 @@ function buildCsp(env: Record<string, string>): string {
     // existe nesta diretiva.
     "font-src 'self' data:",
     `connect-src ${connectSources(env).join(' ')}`,
+    // O desafio 3-D Secure abre num iframe do provedor. Sem esta diretiva, a
+    // autenticacao do banco emissor e barrada e o cartao nunca e aprovado.
+    `frame-src ${CARD_SDK_ORIGIN}`,
     // `frame-ancestors` NAO entra aqui: a especificacao manda o navegador IGNORAR
     // essa diretiva quando ela chega por <meta>, e o console avisa isso. A
     // protecao real contra enquadramento vem de `serve.mjs`, por cabecalho HTTP,

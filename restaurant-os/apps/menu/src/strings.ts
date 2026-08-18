@@ -422,11 +422,39 @@ export const t = {
     // pedido já foi cobrado ao tocar no card.
     pixOnline: "Pix agora",
     pixOnlineHint: "O código sai na confirmação do pedido.",
+
+    /*
+     * CARTÃO PAGO AQUI. Só estas três frases moram neste dicionário — o resto
+     * do formulário de cartão vive em `card-strings.ts`, que só o pedaço
+     * carregado sob demanda importa.
+     *
+     * Não é organização: é peso. Este arquivo viaja no pacote de ENTRADA, o
+     * que alguém que abriu o link no Instagram espera para ver o primeiro
+     * preço. As vinte e tantas frases de rótulo, erro e 3-D Secure só fazem
+     * sentido depois de a pessoa escolher cartão, e quem paga em dinheiro
+     * jamais deve baixá-las.
+     *
+     * "Cartão agora" e não "Cartão de crédito": o que distingue esta forma da
+     * de baixo não é a bandeira, é QUANDO o dinheiro sai.
+     */
+    cardOnline: "Cartão agora",
+    cardOnlineHint: "Crédito pelo site. A confirmação sai na hora.",
+    // O parcelamento é o que decide o pedido caro, então ele aparece ANTES do
+    // toque — descobrir "em até 6x" só dentro do formulário é descobrir tarde.
+    cardOnlineInstallmentsHint: (parcelas: number) =>
+      `Crédito pelo site, em até ${parcelas}x. A confirmação sai na hora.`,
+    // Na confirmação a bandeira e as parcelas já não importam: importa saber
+    // que este pedido não se paga de novo na porta.
+    cardOnlinePlaced: "Cartão pago pelo site",
+    // O formulário do cartão é um pedaço carregado sob demanda. Entre o toque
+    // no card e o pedaço chegar há uma janela — curta, mas real num 3G ruim —
+    // em que apertar "Pagar" não tem o que ler.
+    cardNotReady: "Aguarde o formulário do cartão terminar de carregar.",
     // Quando a loja EXIGE o pré-pagamento acima de um valor, as outras formas
     // somem. Sem esta frase o cliente que sempre pagou em dinheiro conclui que
     // a página quebrou.
     prepayRequired: (teto: string) =>
-      `Acima de ${teto}, esta loja recebe só por Pix na hora do pedido.`,
+      `Acima de ${teto}, esta loja recebe só com pagamento na hora do pedido.`,
     needsChange: "Precisa de troco?",
     exactAmount: "Levo o valor exato",
     needChange: "Vou precisar de troco",
@@ -481,6 +509,26 @@ export const t = {
     // PAGAMENTO POR PIX, dentro do site. Cada frase termina numa ação: pagar,
     // esperar ou combinar com a loja.
     payTitle: "Pagamento por Pix",
+    /*
+     * O MESMO BLOCO, OUTRO TÍTULO. Quem pagou no cartão lendo "Pagamento por
+     * Pix" na confirmação conclui que pagou a coisa errada — e liga.
+     *
+     * Aqui não há código para copiar nem prazo para vencer: o cartão termina
+     * no envio. Sobram três desfechos, e "confirmando" é um deles porque a
+     * captura pode demorar alguns segundos depois do 3-D Secure.
+     */
+    payCardTitle: "Pagamento no cartão",
+    /*
+     * QUEM REABRIU O LINK não tem como saber a forma: o acompanhamento devolve
+     * o ESTADO do pagamento e nada mais — nem método, nem provedor, nem valor
+     * pago —, porque este link circula em grupo de família. Sem este título
+     * neutro, a tela chutava "Pix" e afirmava a forma errada para metade dos
+     * pedidos pagos no cartão.
+     */
+    payUnknownTitle: "Pagamento do pedido",
+    payCardApproved: "Pagamento aprovado. A loja já foi avisada.",
+    payCardPending:
+      "Estamos confirmando o pagamento com o banco. Não é preciso pagar de novo.",
     payHowTo:
       "Abra o app do banco, escolha Pix copia e cola e cole o código abaixo.",
     payCopy: "Copiar código Pix",
@@ -633,6 +681,20 @@ export const t = {
     notFound: "Este link não existe mais.",
     notFoundHint: "Peça o endereço atualizado ao restaurante.",
     retry: "Tentar de novo",
+    /*
+     * CARTÃO RECUSADO. A frase não pode dizer POR QUE, e isso é deliberado:
+     * nem o provedor conta o motivo real (limite, suspeita de fraude, cartão
+     * bloqueado), e inventar um mandaria o cliente resolver o problema errado
+     * com o banco. O que a tela sabe é que aquele cartão não passou, e o que
+     * ela pode oferecer são as duas saídas que existem.
+     *
+     * "Nada foi cobrado" precisa estar aqui: recusa sem essa frase faz o
+     * cliente conferir a fatura e ligar para a loja por um dinheiro que nunca
+     * saiu.
+     */
+    cardDeclined: "O pagamento não foi aprovado.",
+    cardDeclinedHint:
+      "Nada foi cobrado. Confira os dados, tente outro cartão ou escolha outra forma de pagamento.",
   },
 
   // Falar com a loja. Quatro frases mandavam o cliente "falar com o

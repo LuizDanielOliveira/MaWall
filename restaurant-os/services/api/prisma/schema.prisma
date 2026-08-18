@@ -161,6 +161,44 @@ enum PaymentMethod {
   /// Conta como PAGO para o saldo da conta (o `Bill` fecha inteiro), e como
   /// recebimento do gateway — nao como dinheiro da casa — no fechamento.
   PIX_ONLINE
+
+  /// CARTAO COBRADO NO LINK, NAO NA MAQUININHA DA CASA.
+  ///
+  /// ONDE O DINHEIRO ESTA: na conta do PagSeguro. Chega liquido de MDR (que no
+  /// cartao e maior que o do Pix e ainda varia com o numero de parcelas), e o
+  /// deposito acontece em D+1 no debito e em D+30 — ou por parcela — no
+  /// credito. A conferencia e contra o EXTRATO DO PAGSEGURO. Nao contra a
+  /// gaveta, nao contra o comprovante da maquininha, nao contra o extrato Pix
+  /// do dono.
+  ///
+  /// POR QUE NAO REUSAR `CREDIT_MACHINE`/`DEBIT_MACHINE`. Aqueles dois
+  /// significam um fato fisico: o cliente encostou o cartao numa maquininha que
+  /// esta na loja, e existe um comprovante em papel com NSU que o operador
+  /// confere no fechamento do turno. Este cartao nunca passou por maquininha
+  /// nenhuma — nao ha comprovante para conferir, e a adquirente da casa nao vai
+  /// ter essa venda no extrato dela. Colapsar os dois pediria ao operador que
+  /// batesse, contra um papel que nao existe, dinheiro que ele nunca tocou; o
+  /// fechamento nasceria com a mesma diferenca inexistente que `CHANNEL_PREPAID`
+  /// e `PIX_ONLINE` foram criados para evitar.
+  ///
+  /// Por isso este valor fica FORA de `reconciliationMethods`
+  /// (`cash-registers.service.ts`), junto com os outros dois, e aparece em
+  /// `reports.service.ts` como `cardOnlineCents` — uma linha propria, porque
+  /// responde uma pergunta que nenhuma outra responde: quanto o gateway ainda
+  /// deve a esta loja em cartao.
+  ///
+  /// NADA AQUI GUARDA CARTAO. A linha do razao e este valor; o retrato do
+  /// instrumento (bandeira, 4 ultimos digitos, parcelas, 3DS, autorizacao)
+  /// mora em `PaymentCharge` e nunca inclui o numero completo — ele e
+  /// criptografado no NAVEGADOR com a chave publica do PagBank e nao toca este
+  /// servidor.
+  ///
+  /// NASCE INALCANCAVEL: a capability `PUBLIC_CARD_ONLINE` esta desligada e
+  /// bloqueada em producao ate BLK-CARD-001 (provider, KYC, 3DS, antifraude e
+  /// escopo PCI) ser aprovado por gente. O valor existe no vocabulario para que
+  /// os `Record<PaymentMethod, …>` forcem cada consumidor a decidir o que fazer
+  /// com ele ANTES de existir o primeiro centavo.
+  CARD_ONLINE
 }
 
 enum BillStatus {
@@ -892,6 +930,33 @@ enum PublicOrderPaymentIntent {
   /// O bloqueio real era `PaymentCharge.billId` obrigatorio — resolvido na
   /// mesma mudanca, com os dois alvos e a invariante no banco.
   PIX_ONLINE
+
+  /// PRE-PAGAMENTO COM CARTAO NO PROPRIO LINK.
+  ///
+  /// Diferente de `CARD_ON_DELIVERY` no fato que importa: la o cliente promete
+  /// encostar o cartao na maquininha que o entregador leva, e so quem ve o
+  /// comprovante sabe se saiu credito ou debito — por isso aquela intencao vira
+  /// `null` no mapa de `public-order-inbox.service.ts` e alguem precisa
+  /// registrar o metodo a mao. Aqui nao ha maquininha nem porta: o dinheiro ja
+  /// esta no gateway quando o pedido chega a caixa de entrada, e a linha do
+  /// razao e `PaymentMethod.CARD_ONLINE`, gravada pela cobranca — nunca por
+  /// alguem digitando.
+  ///
+  /// Por isso esta intencao TAMBEM cai no `null` daquele mapa, pelo motivo
+  /// oposto ao do cartao na porta: nao ha nada a receber na entrega. Marcar
+  /// qualquer coisa ali faria o entregador cobrar de novo — o mesmo defeito que
+  /// `PIX_ONLINE` ja documenta.
+  ///
+  /// O NUMERO DO CARTAO NAO PASSA POR AQUI. O cliente cifra o cartao no
+  /// navegador com a chave publica do PagBank; o servidor recebe o blob e nunca
+  /// o PAN. Manter isso verdadeiro e o que mantem a empresa fora do escopo
+  /// PCI-DSS, e nao ha campo neste schema capaz de guardar o numero completo.
+  ///
+  /// NASCE INALCANCAVEL, por duas travas independentes: a capability
+  /// `PUBLIC_CARD_ONLINE` (desligada e bloqueada em producao ate BLK-CARD-001)
+  /// e a recusa fail-closed de `resolvePaymentIntent`, que so aceita esta
+  /// intencao quando a filial passa o limite explicitamente.
+  CARD_ONLINE
 }
 
 /// Tema da vitrine publica. Ver `BranchSettings.publicStoreTheme`.
@@ -1265,7 +1330,7 @@ model BranchSettings {
   /// `LIGHT` como padrao, e nao `AUTO`: um restaurante que nunca abriu esta
   /// tela merece a vitrine clara e quente, nao a heranca de uma decisao que
   /// pertencia ao painel. Quem quiser seguir o aparelho escolhe `AUTO`.
-  publicStoreTheme           PublicStoreTheme @default(LIGHT)
+  publicStoreTheme PublicStoreTheme @default(LIGHT)
 
   /// Teto de troco por pedido. R$100 e nao R$200: o telefone do link nao tem
   /// verificacao, e dez trotes de R$30 declarando pagamento com R$230 colocam
@@ -1339,7 +1404,38 @@ model BranchSettings {
   /// vale mandaria o entregador ate a porta para descobrir la que a maquininha
   /// recusa — o pior lugar possivel para essa descoberta, porque a comida ja
   /// esta fria e o cliente ja esta com ela na mao.
-  publicOrderAcceptsVoucher   Boolean                  @default(false)
+  publicOrderAcceptsVoucher Boolean @default(false)
+
+  /// CARTAO PAGO DENTRO DO LINK — a politica da filial, e nao a do sistema.
+  ///
+  /// Booleano e nao enum de tres estados como o Pix online, pelo mesmo motivo
+  /// do vale acima e por um a mais: aqui NAO EXISTE "exigir cartao". Quem quer
+  /// dinheiro antes de produzir ja tem o Pix online, que cai na conta na hora,
+  /// sem MDR e sem contestacao; exigir cartao seria escolher a forma mais cara
+  /// para a loja e a unica que pode virar chargeback meses depois.
+  ///
+  /// NASCE DESLIGADO, e ligar aqui NAO liga cartao para o cliente: a capability
+  /// `PUBLIC_CARD_ONLINE` continua por cima (hard-off em producao ate
+  /// BLK-CARD-001 ser aprovado por gente) e o payload publico devolve
+  /// `card: null` enquanto ela estiver fechada. Sao duas chaves em serie de
+  /// proposito — uma protege o AMBIENTE (contrato com o provedor, KYC, escopo
+  /// PCI), a outra protege a FILIAL que ainda nao combinou isso com ninguem.
+  publicOrderAcceptsOnlineCard       Boolean @default(false)
+  /// Teto de parcelas oferecido no link. `1` = so a vista.
+  ///
+  /// O teto e da LOJA porque o custo e dela: parcelar antecipa a taxa e adia o
+  /// repasse (o gateway deposita por parcela), entao 12x num ticket de R$ 40
+  /// entrega centavos por mes durante um ano. O maximo de 12 esta no CHECK do
+  /// banco e no DTO — nao e limite tecnico do provedor, e o ponto onde
+  /// "parcelar" deixa de ser uma decisao de venda e vira erro de digitacao.
+  publicOrderCardMaxInstallments     Int     @default(1)
+  /// Piso por parcela, em centavos. Abaixo dele a parcela nao e oferecida.
+  ///
+  /// R$ 5,00 e a convencao de mercado e existe para o mesmo motivo do teto:
+  /// sem piso, um pedido de R$ 30 vira 12 parcelas de R$ 2,50 que custam mais
+  /// em taxa fixa do que rendem. `0` desliga o piso — e uma politica legitima
+  /// ("parcele o que quiser"), nao um valor invalido.
+  publicOrderCardMinInstallmentCents Int     @default(500)
 
   /// PAUSA MANUAL DA LOJA — "estamos lotados, volto em 40 min".
   ///
@@ -2345,11 +2441,11 @@ model DeliveryOrder {
  */
 
 model Category {
-  id        String   @id @default(uuid())
-  tenantId  String
-  branchId  String
-  name      String
-  sortOrder Int      @default(0)
+  id         String   @id @default(uuid())
+  tenantId   String
+  branchId   String
+  name       String
+  sortOrder  Int      @default(0)
   /// COLECAO EM DESTAQUE da vitrine — "Combos", "Promocao da semana".
   ///
   /// `sortOrder` ja ordenava, mas ordenar nao e destacar: a loja online precisa
@@ -2361,10 +2457,10 @@ model Category {
   /// Nasce `false` para TODAS as linhas: no dia da migracao nenhuma vitrine muda
   /// de forma, exatamente como `Product.sortOrder` nasceu em `0`. Quem quiser
   /// destacar, marca.
-  isFeatured Boolean @default(false)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  isFeatured Boolean  @default(false)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   branch   Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
   products Product[]
@@ -2893,6 +2989,27 @@ enum PaymentChargeStatus {
   FAILED
 }
 
+/// POR QUAL TRILHO O DINHEIRO ENTROU — Pix ou cartao.
+///
+/// Existe porque a liquidacao precisa escolher o `PaymentMethod` da `Bill`, e
+/// ate aqui essa escolha era a CONSTANTE `'PIX_ONLINE'` dentro de
+/// `settleIfPaid`. Com cartao no link, uma constante gravaria toda venda de
+/// cartao como Pix: o relatorio somaria no balde errado, o fechamento
+/// conferiria contra o extrato errado e a taxa (MDR de cartao, muito maior e
+/// variavel por parcela) apareceria como se fosse a do Pix. O erro so seria
+/// descoberto no fechamento do mes.
+///
+/// COLUNA, E NAO INFERENCIA. Da para adivinhar o trilho olhando `qrText` (Pix
+/// tem) ou `installments` (cartao tem) — e as duas adivinhacoes falham
+/// exatamente no caminho de falha: uma cobranca de cartao que morreu antes da
+/// resposta do provedor nao tem retrato nenhum, e adivinhar "Pix" ali e o pior
+/// desfecho possivel. Quem sabe o trilho e quem CRIOU a linha, no instante em
+/// que criou.
+enum PaymentChargeRail {
+  PIX
+  CARD
+}
+
 /// Journal duravel da devolucao iniciada por uma decisao operacional.
 /// `SUCCEEDED` significa que existe prova autoritativa do PSP; o resultado
 /// distingue dinheiro devolvido de cobranca comprovadamente nao capturada.
@@ -2927,7 +3044,7 @@ enum RefundIntentOutcome {
 /// recusa linha com os dois alvos e linha sem nenhum. Uma regra de dinheiro que
 /// mora so no servico sobrevive ate a primeira rota nova que esquece dela.
 model PaymentCharge {
-  id                  String              @id @default(uuid())
+  id                  String            @id @default(uuid())
   tenantId            String
   branchId            String
   /// Alvo 1: conta ja aberta (balcao, mesa, pedido ja aceito).
@@ -2937,9 +3054,17 @@ model PaymentCharge {
   /// caminho canonico.
   publicOrderTicketId String?
   billSplitId         String?
-  provider            String              @default("pagseguro")
+  provider            String            @default("pagseguro")
   providerChargeId    String?
-  environment         String              @default("sandbox")
+  environment         String            @default("sandbox")
+  /// O TRILHO, declarado por quem cria a linha. Ver `PaymentChargeRail`.
+  ///
+  /// `@default(PIX)` nao e preferencia: ate esta coluna existir, cobranca de
+  /// Pix era a UNICA que o sistema sabia criar, entao toda linha historica e
+  /// Pix por construcao e o default descreve o passado com exatidao. Linha
+  /// nova de cartao declara `CARD` explicitamente — `reserveTicketCardCharge`
+  /// e o unico lugar que escreve isso.
+  rail                PaymentChargeRail @default(PIX)
   amountCents         Int
   /// QUANTO O GATEWAY RETEVE, e QUANDO o dinheiro chega na conta do dono.
   ///
@@ -2965,14 +3090,55 @@ model PaymentCharge {
   settlementDate      DateTime?
   qrText              String?
   qrImageUrl          String?
-  status              PaymentChargeStatus @default(PENDING)
-  settleError         String?
-  createdBy           String
-  paidAt              DateTime?
-  settledAt           DateTime?
-  expiresAt           DateTime?
-  createdAt           DateTime            @default(now())
-  updatedAt           DateTime            @updatedAt
+
+  // ── RETRATO DO CARTAO ─────────────────────────────────────────────────────
+  //
+  // O QUE NAO EXISTE AQUI, E POR QUE. Nao ha campo para o numero do cartao, nem
+  // para validade, nem para CVV — nem cifrado, nem hash, nem "temporario".
+  // O PAN e cifrado NO NAVEGADOR com a chave publica do PagBank e chega ao
+  // servidor como um blob opaco que segue direto para o provedor: nao entra em
+  // DTO persistido, nao entra em log e nao entra em banco. Enquanto isso for
+  // verdade, a empresa fica FORA do escopo PCI-DSS. Qualquer campo novo aqui
+  // capaz de conter o numero completo destroi essa propriedade sozinho — e o
+  // custo nao e um bug, e uma auditoria.
+  //
+  // O que sobra sao os cinco dados que um humano precisa para RECONHECER e
+  // CONTESTAR uma cobranca, todos permitidos por PCI e todos opcionais: uma
+  // cobranca Pix nao tem nenhum deles, e uma cobranca de cartao pode chegar com
+  // parte deles ausente conforme o que o provedor devolver.
+
+  /// Bandeira como o provedor a nomeia (VISA, MASTERCARD, ELO, HIPERCARD...).
+  /// Nao e enum: congelar um vocabulario de bandeiras antes de ver o que a
+  /// homologacao devolve inventaria um contrato que o provedor nao assinou.
+  cardBrand         String?
+  /// OS QUATRO ULTIMOS DIGITOS, e so eles. E o unico pedaco do numero que PCI
+  /// permite guardar em claro, e e o que o cliente usa para dizer "essa compra
+  /// nao foi minha" olhando a fatura. Ha um CHECK no banco exigindo exatamente
+  /// quatro digitos: se algum dia alguem tentar escrever o numero inteiro nesta
+  /// coluna, o INSERT falha em vez de vazar.
+  cardLast4         String?
+  /// Numero de parcelas COMBINADO com o cliente. Importa para a conciliacao:
+  /// no credito parcelado o gateway deposita por parcela, entao `settlementDate`
+  /// e o primeiro repasse e nao o unico.
+  installments      Int?
+  /// Resultado da autenticacao 3-D Secure como o provedor a nomeia. E o campo
+  /// que decide de quem e o prejuizo num chargeback: autenticado com sucesso
+  /// desloca a responsabilidade para o emissor. Guardar so o status (e nao o
+  /// payload) mantem a prova sem transformar um dump do PSP em vazamento.
+  threeDSStatus     String?
+  /// Codigo de autorizacao do emissor. E a referencia que o suporte do PagBank
+  /// pede quando o dono liga para contestar ou rastrear uma cobranca; sem ele a
+  /// conversa comeca sem prova.
+  authorizationCode String?
+
+  status      PaymentChargeStatus @default(PENDING)
+  settleError String?
+  createdBy   String
+  paidAt      DateTime?
+  settledAt   DateTime?
+  expiresAt   DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
 
   // RESTRICT, nao Cascade: uma cobranca e uma linha do razao. Apagar a conta
   // (ou a filial) nao pode apagar o jornal do dinheiro por efeito colateral.

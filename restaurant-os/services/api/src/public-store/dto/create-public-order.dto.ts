@@ -15,6 +15,7 @@ import {
   MaxLength,
   Max,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -57,6 +58,64 @@ export class PublicOrderItemDto {
   @IsString()
   @MaxLength(280)
   note?: string;
+}
+
+/**
+ * O CARTÃO DEPOIS DE CIFRADO — e a fronteira do escopo PCI é a lista de campos
+ * desta classe.
+ *
+ * NÃO HÁ `number`, `expMonth`, `expYear`, `cvv`, `holder` NEM `taxId` AQUI, e a
+ * ausência é a feature: o número do cartão, a validade, o código de segurança,
+ * o nome e o CPF do portador entram no cifrador do provedor DENTRO do navegador
+ * (chave pública do PagBank) e o que chega neste servidor é `encrypted`, um
+ * blob opaco que só o provedor abre. Enquanto isso for verdade, a empresa fica
+ * FORA do escopo do PCI-DSS. Um campo a mais aqui — nem que fosse "só os quatro
+ * últimos dígitos" — é um dado de portador a mais atravessando o nosso
+ * processo, e o custo disso não é um bug: é uma auditoria.
+ *
+ * ELE NÃO É PERSISTIDO EM LUGAR NENHUM. `canonicalIdempotencyRequest` remove
+ * este campo antes de o kernel gravar o `request` no journal — se não
+ * removesse, o blob ficaria no banco, no backup e na réplica. E ele também sai
+ * da identidade do pedido pelo motivo prático: é de uso único, então a
+ * retentativa legítima traz um blob NOVO com o mesmo `clientRequestId`, e um
+ * pedido que mudou de identidade a cada tentativa colidiria na idempotência.
+ */
+export class PublicOrderCardDto {
+  /**
+   * O blob. `@MaxLength` é defesa de recurso e não de fraude: sem teto, esta
+   * rota anônima repassaria megabytes ao provedor a cada requisição. O piso de
+   * 32 recusa o campo vazio ou preenchido com lixo curto antes de gastar uma
+   * ida à rede — o SDK do PagBank produz algo bem maior que isso.
+   */
+  @IsString()
+  @MinLength(32)
+  @MaxLength(8_192)
+  encrypted!: string;
+
+  /**
+   * Parcelas escolhidas. O teto REAL é a política da filial
+   * (`publicOrderCardMaxInstallments`), conferida no serviço; o 12 daqui é o
+   * limite do vocabulário, para um corpo montado à mão não pedir 900 parcelas
+   * e fazer a divisão do piso por parcela virar zero.
+   */
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  installments!: number;
+
+  /**
+   * Identificador do 3-D Secure concluído no navegador — nunca a senha do
+   * cliente, que só existe dentro do iframe do banco emissor.
+   *
+   * Opcional porque nem todo emissor participa do protocolo: o SDK devolve
+   * `AUTH_NOT_SUPPORTED` e seguir sem autenticação é legítimo (o risco do
+   * chargeback fica com a loja, e é por isso que a política de 3DS é uma
+   * decisão declarada, não um default silencioso).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  authenticationId?: string | null;
 }
 
 export class CreatePublicOrderDto {
@@ -184,4 +243,40 @@ export class CreatePublicOrderDto {
   @IsInt()
   @Min(0)
   elapsedMs?: number;
+
+  /**
+   * Token do captcha, quando a instalação tiver captcha configurado.
+   *
+   * `@IsOptional` PELO MESMO MOTIVO DO `elapsedMs`: recusar aqui devolveria 400
+   * com a lista de campos faltando, que é um mapa de como passar. Quem decide é
+   * `CaptchaService` + `captchaAdmission`, onde a ausência tem o mesmo destino
+   * de um token inválido — e onde a política sabe distinguir "o provedor disse
+   * não" de "o provedor não respondeu".
+   *
+   * O TAMANHO É A ÚNICA COISA VALIDADA AQUI, e é uma defesa de recurso, não de
+   * fraude: sem teto, esta rota anônima viraria um amplificador que repassa
+   * megabytes para o `siteverify` do provedor a cada requisição.
+   *
+   * NÃO ENTRA NA IDENTIDADE DO PEDIDO. `canonicalIdempotencyRequest` remove
+   * este campo junto com `elapsedMs`: o token é de uso único e muda a cada
+   * tentativa, então mantê-lo faria a retentativa legítima (mesmo
+   * `clientRequestId`, token novo) ser lida como OUTRO pedido e colidir na
+   * idempotência. Ele mede a sessão, não a comida.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(4_096)
+  captchaToken?: string;
+
+  /**
+   * O CARTÃO — já cifrado pelo navegador, e SÓ isso.
+   *
+   * Ver `PublicOrderCardDto`. Ausente em todo pedido que não é `CARD_ONLINE`;
+   * obrigatório quando é (a exigência mora no serviço, que conhece a política
+   * da filial, e não aqui).
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PublicOrderCardDto)
+  card?: PublicOrderCardDto;
 }

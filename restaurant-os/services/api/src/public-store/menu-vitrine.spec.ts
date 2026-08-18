@@ -417,7 +417,12 @@ describe('featured: a colecao precisou de coluna, e ela nasce falsa', () => {
     expect(migration).not.toMatch(/DROP\s+(COLUMN|TABLE)/i);
 
     const schema = read('../../prisma/schema.prisma');
-    expect(schema).toMatch(/isFeatured Boolean @default\(false\)/);
+    // `\s+` e nao espaco literal: o alinhamento das colunas do schema pertence
+    // ao `prisma format`, e ele reescreve o model inteiro quando um campo de
+    // nome mais longo entra. O que este contrato afirma e o DEFAULT da coluna,
+    // nao a largura da tabulacao — e um teste que quebra por formatacao ensina
+    // a nao formatar o schema, que e pior do que o teste protege.
+    expect(schema).toMatch(/isFeatured\s+Boolean\s+@default\(false\)/);
   });
 
   it('o destaque decide a ORDEM do array, que e o contrato deste payload', () => {

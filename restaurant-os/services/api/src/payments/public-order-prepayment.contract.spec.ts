@@ -266,7 +266,13 @@ function buildHarness(options: {
 
   const transport = new FakePagSeguroTransport(options.script);
   const client = new PagSeguroClient(
-    new ConfigService({ PAGSEGURO_TOKEN: FAKE_TOKEN }),
+    // A identidade do pagador e obrigatoria desde 18/08/2026: o provedor recusa
+    // `POST /orders` sem `customer.email` e `customer.tax_id` (400 `40001`).
+    new ConfigService({
+      PAGSEGURO_TOKEN: FAKE_TOKEN,
+      PAGSEGURO_PAYER_EMAIL: 'financeiro@exemplo.test',
+      PAGSEGURO_PAYER_TAX_ID: '12345678000199',
+    }),
     transport,
   );
   const bills = {

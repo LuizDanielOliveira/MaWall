@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AntifraudModule } from '../antifraud/antifraud.module';
 import { AuditModule } from '../audit/audit.module';
 import { CouponsModule } from '../coupons/coupons.module';
 import { DatabaseModule } from '../database/database.module';
@@ -8,6 +9,7 @@ import { OrdersModule } from '../orders/orders.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { RealtimeModule } from '../realtime/realtime.module';
 import { BranchOpeningHoursService } from './branch-opening-hours.service';
+import { CheckoutAttemptGuardService } from './checkout-attempt-guard.service';
 import { DeliveryQuoteService } from './delivery-quote.service';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
@@ -43,6 +45,11 @@ import { StorefrontAdminService } from './storefront-admin.service';
     // cupom nao ganha rota anonima propria (seria oraculo de enumeracao); ele
     // entra no `POST /quote` que ja existe e sai dentro do token assinado.
     CouponsModule,
+    // Captcha do checkout. Módulo próprio porque a pergunta ("é gente?") não é
+    // do storefront: ela vale para qualquer superfície anônima. O que é DO
+    // storefront (limite por origem, detecção de recusa em série) fica aqui
+    // dentro, em `CheckoutAttemptGuardService`.
+    AntifraudModule,
   ],
   controllers: [
     PublicStoreController,
@@ -75,6 +82,12 @@ import { StorefrontAdminService } from './storefront-admin.service';
       useFactory: (config: ConfigService) => createQuoteQuotaStore(config),
     },
     QuoteQuotaService,
+    // Antifraude do checkout: teto de tentativa de pagamento por origem e
+    // detector de recusa em série. Reusa o MESMO `QUOTE_QUOTA_STORE` acima —
+    // um segundo contador atômico significaria repetir o script Lua, o
+    // fallback degradado e a memoização de conexão, e é assim que dois limites
+    // do mesmo sistema divergem quando o Redis pisca.
+    CheckoutAttemptGuardService,
     PublicOrderService,
     PublicOrderInboxService,
     PublicOrderExpiryService,

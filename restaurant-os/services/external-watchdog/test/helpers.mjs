@@ -46,6 +46,7 @@ export const API_VERSION_EXTRAS = Object.freeze({
     PUBLIC_PICKUP: true,
     PUBLIC_DELIVERY: false,
     PUBLIC_PIX_ONLINE: false,
+    PUBLIC_CARD_ONLINE: false,
     AI_MODE: "read-only",
     IFOOD_ENABLED: false,
     INTEGRATION_WRITES_ENABLED: false,

@@ -313,14 +313,20 @@ describe('PG3 — pre-pagamento vira politica da filial', () => {
     await abaixo.service.create(STORE, pedido(), '203.0.113.7');
     expect(abaixo.criados).toHaveLength(1);
 
-    // Com o corte em R$ 10,00 ele cruza, e ai o Pix na hora e obrigatorio.
+    // Com o corte em R$ 10,00 ele cruza, e ai pagar na hora e obrigatorio.
+    //
+    // A frase deixou de dizer "Pix" quando o cartao online passou a existir:
+    // a exigencia da filial e sobre o dinheiro entrar ANTES, e nao sobre a
+    // forma. Prender o teste ao "Pix" transformaria a proxima forma que paga
+    // adiantado num teste vermelho — e o comportamento aqui afirmado (pagar na
+    // porta e recusado acima do piso) continua exatamente o mesmo.
     const acima = servico({
       pixMode: PublicOrderOnlinePixMode.REQUIRED,
       prepayAboveCents: 1_000,
     });
     await expect(
       acima.service.create(STORE, pedido(), '203.0.113.7'),
-    ).rejects.toThrow(/Pix/i);
+    ).rejects.toThrow(/na hora do pedido/i);
     expect(acima.criados).toHaveLength(0);
   });
 

@@ -528,7 +528,10 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
 
     await expect(
       service.create(STORE, pedido(), '203.0.113.9'),
-    ).rejects.toThrow(/Pix na hora do pedido/);
+      // Sem a palavra "Pix": a exigencia e sobre pagar ANTES, e desde o cartao
+      // online existir ela tem duas formas de ser cumprida. Ver a recusa em
+      // `public-order.service.ts` (`pagaAntes`).
+    ).rejects.toThrow(/na hora do pedido/);
     expect(criados).toHaveLength(0);
   });
 });

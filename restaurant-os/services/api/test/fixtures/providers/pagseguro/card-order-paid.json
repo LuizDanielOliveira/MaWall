@@ -1,0 +1,49 @@
+{
+  "id": "ORDE_FAKECARD-0000-4000-8000-000000000011",
+  "reference_id": "LOCAL-CARD-CHARGE",
+  "created_at": "2026-08-18T12:10:00.000-03:00",
+  "charges": [
+    {
+      "id": "CHAR_FAKECARD-0000-4000-8000-000000000011",
+      "reference_id": "LOCAL-CARD-CHARGE",
+      "status": "PAID",
+      "created_at": "2026-08-18T12:10:02.000-03:00",
+      "paid_at": "2026-08-18T12:10:03.000-03:00",
+      "description": "Pedido do cardapio online",
+      "amount": {
+        "value": 9000,
+        "currency": "BRL",
+        "summary": {
+          "total": 9000,
+          "paid": 9000,
+          "refunded": 0
+        }
+      },
+      "payment_response": {
+        "code": "20000",
+        "message": "SUCESSO",
+        "reference": "AUTH-FAKE-0000000011"
+      },
+      "payment_method": {
+        "type": "CREDIT_CARD",
+        "installments": 3,
+        "capture": true,
+        "card": {
+          "brand": "mastercard",
+          "first_digits": "555566",
+          "last_digits": "4444",
+          "exp_month": "05",
+          "exp_year": "2031",
+          "holder": {
+            "name": "CLIENTE COMPRADOR"
+          }
+        },
+        "authentication_method": {
+          "type": "THREEDS",
+          "id": "3DS-FAKE-0000000011",
+          "status": "AUTHENTICATED"
+        }
+      }
+    }
+  ]
+}

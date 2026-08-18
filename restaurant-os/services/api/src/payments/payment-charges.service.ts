@@ -7,7 +7,12 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { PaymentMethod, Prisma, PublicOrderTicketStatus } from '@prisma/client';
+import {
+  PaymentChargeRail,
+  PaymentMethod,
+  Prisma,
+  PublicOrderTicketStatus,
+} from '@prisma/client';
 import type { PaymentCharge } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { BillsService } from '../bills/bills.service';
@@ -22,6 +27,19 @@ import { PagSeguroClient } from './pagseguro.client';
 import { RefundIntentService } from './refund-intent.service';
 
 const CHARGE_EXPIRES_MIN = 30;
+
+/**
+ * O que o cliente le quando a recusa nao traz mensagem do classificador — ou
+ * quando ele reenvia um pedido cujo cartao JA tinha sido recusado.
+ *
+ * Constante nossa, em portugues, sem nome de portador, sem digito de cartao,
+ * sem jargao de antifraude e sem repetir texto do provedor. A regra e a mesma
+ * de `CARD_DECLINE_MESSAGES` no cliente do PagBank: dizer o que fazer agora,
+ * e nada sobre qual verificacao pegou quem.
+ */
+const CARD_DECLINED_FALLBACK_MESSAGE =
+  'Nao foi possivel concluir o pagamento com este cartao. ' +
+  'Tente outro cartao ou outra forma de pagamento.';
 
 /**
  * Marcador de estorno feito no provedor mas ainda nao espelhado no dominio
@@ -488,6 +506,377 @@ export class PaymentChargesService {
   }
 
   /**
+   * FASE 1 DO CARTAO — a intencao duravel, SEM UMA CHAMADA DE REDE.
+   *
+   * A metade que pode viver dentro da transacao do pedido: trava a linha do
+   * ticket, confere valor e parcelas, e grava (ou reencontra) a cobranca
+   * `PENDING` no trilho `CARD`. Nao ha blob nenhum aqui — a fase 1 nem toca no
+   * cartao cifrado, e por isso ela pode ser gravada, replicada e auditada sem
+   * nenhuma pergunta de escopo PCI.
+   *
+   * ELA RODA NA TRANSACAO DE QUEM CHAMA. `PrismaService` roteia todo acesso
+   * para a unidade de trabalho ambiente (ver `transactionContext`), entao a
+   * cobranca e o ticket fecham juntos ou nao existiram — que e a unica ordem
+   * aceitavel. Cobranca sem ticket e dinheiro sem dono; ticket de cartao sem
+   * cobranca e comida sem dinheiro.
+   *
+   * DEVOLVE SO O ID, pelo mesmo motivo de `reservePixChargeWithin`: no instante
+   * do commit esta linha ainda nao sabe se o cartao passou, e congelar esse
+   * objeto como recibo devolveria "nao pago" para sempre em todo replay.
+   */
+  async reserveTicketCardCharge(input: {
+    tenantId: string;
+    branchId: string;
+    ticketId: string;
+    amountCents: number;
+    installments: number;
+  }): Promise<{ chargeId: string }> {
+    this.requireCardEnabled();
+    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
+      throw new BadRequestException('Valor da cobranca invalido.');
+    }
+    if (!Number.isInteger(input.installments) || input.installments < 1) {
+      throw new BadRequestException('Numero de parcelas invalido.');
+    }
+
+    // CAS do ticket, igual ao Pix: trava a LINHA e so entao reavalia. Dentro da
+    // transacao que acabou de criar o ticket isto e barato (a linha ja e
+    // nossa); fora dela, e o que impede o aceite de committar entre o SELECT e
+    // o INSERT e a cobranca nascer orfa de decisao.
+    const travado = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT "id"
+      FROM "PublicOrderTicket"
+      WHERE "id" = ${input.ticketId}
+        AND "tenantId" = ${input.tenantId}
+        AND "branchId" = ${input.branchId}
+      FOR UPDATE
+    `);
+    if (travado.length === 0) {
+      throw new NotFoundException('Pedido nao encontrado.');
+    }
+
+    const ticket = await this.prisma.publicOrderTicket.findFirst({
+      where: {
+        id: input.ticketId,
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+      },
+      select: { id: true, status: true, totalCents: true, expiresAt: true },
+    });
+    if (!ticket) throw new NotFoundException('Pedido nao encontrado.');
+    if (ticket.status !== PublicOrderTicketStatus.PENDING_REVIEW) {
+      throw new ConflictException('Este pedido ja foi revisado.');
+    }
+    if (input.amountCents !== ticket.totalCents) {
+      // O produtor DESMENTE em voz alta: pre-pagamento parcial no cartao nao
+      // tem onde guardar o resto — nao existe conta nem saldo devedor que
+      // alguem possa cobrar depois.
+      throw new BadRequestException(
+        `Pre-pagamento tem de ser o total do pedido (${ticket.totalCents}), e veio ${input.amountCents}.`,
+      );
+    }
+
+    /*
+     * UMA COBRANCA VIVA POR TICKET — e aqui isso vale o dobro do que vale no
+     * Pix. Dois QRs sao dois pagamentos que o cliente PODE evitar fazer; duas
+     * cobrancas de cartao sao duas faturas que ele so descobre no extrato.
+     */
+    const ativa = await this.prisma.paymentCharge.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        publicOrderTicketId: input.ticketId,
+        provider: 'pagseguro',
+        status: { in: ['PENDING', 'PAID'] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (ativa) {
+      if (ativa.rail !== PaymentChargeRail.CARD) {
+        // O cliente ja tem um QR vivo para este pedido. Cobrar o cartao por
+        // cima seria a dupla cobranca pela porta dos fundos.
+        throw new ConflictException(
+          'Ja existe uma cobranca ativa para este pedido em outra forma de pagamento.',
+        );
+      }
+      if (ativa.amountCents !== input.amountCents) {
+        throw new ConflictException(
+          'Ja existe uma cobranca de cartao ativa para este pedido com outro valor.',
+        );
+      }
+      return { chargeId: ativa.id };
+    }
+
+    const created = await this.prisma.paymentCharge.create({
+      data: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        // `billId` nulo: a invariante do banco exige exatamente um alvo, e o
+        // alvo desta cobranca e o ticket ate alguem aceitar.
+        publicOrderTicketId: input.ticketId,
+        provider: 'pagseguro',
+        environment: this.pagseguro.environment(),
+        rail: PaymentChargeRail.CARD,
+        amountCents: input.amountCents,
+        installments: input.installments,
+        status: 'PENDING',
+        createdBy: 'public-store',
+        /*
+         * O PRAZO AQUI NAO E UM QR QUE VENCE — e a janela em que a fase 2 ainda
+         * pode acontecer. Depois dela a varredura de conciliacao expira a linha
+         * em vez de deixar uma cobranca de cartao pendente para sempre; e ela
+         * nunca ultrapassa o prazo do ticket, porque cobrar por um pedido que
+         * ja expirou e estorno garantido.
+         */
+        expiresAt: new Date(
+          Math.min(
+            Date.now() + CHARGE_EXPIRES_MIN * 60_000,
+            ticket.expiresAt.getTime(),
+          ),
+        ),
+      },
+      select: { id: true },
+    });
+    return { chargeId: created.id };
+  }
+
+  /**
+   * FASE 2 DO CARTAO — a unica parte que ve o blob, e ela acontece DEPOIS DO
+   * COMMIT.
+   *
+   * O blob cifrado entra por parametro, atravessa e sai para o provedor. Ele
+   * nao e gravado, nao e logado, nao entra no journal de idempotencia (o
+   * `canonicalIdempotencyRequest` do pedido publico o remove) e nao sobra em
+   * lugar nenhum depois desta chamada. E isso que mantem a empresa FORA do
+   * escopo PCI-DSS.
+   *
+   * TRES DESFECHOS, e nenhum deles e "excecao para tudo":
+   *
+   *  - `paid`: o provedor confirmou captura. A linha vira PAID e o dinheiro
+   *    segue o MESMO caminho do Pix — migra para a `Bill` no aceite e liquida
+   *    como `PaymentMethod.CARD_ONLINE`;
+   *  - `declined`: o emissor disse nao. E FATO, nao falha: a linha vira FAILED
+   *    com o retrato do cartao, e quem chama traduz em 402. Gravar isso como
+   *    excecao apagaria QUAL cartao foi recusado, que e a unica coisa que o
+   *    suporte consegue usar depois;
+   *  - `unknown`: HTTP fora do ar, corpo ilegivel, timeout. A linha fica
+   *    PENDING e ninguem afirma nada — dizer "recusado" aqui seria mentir para
+   *    um cliente que pode ter sido cobrado.
+   *
+   * IDEMPOTENTE PELA LINHA, e nao pela chave HTTP: uma cobranca que ja esta
+   * PAID ou FAILED nao volta ao provedor. Duas requisicoes simultaneas com o
+   * mesmo `clientRequestId` convergem para o mesmo `chargeId` e, no pior caso,
+   * batem na mesma `x-idempotency-key` do PagBank, que dedupe do lado de la.
+   */
+  async chargeReservedCard(input: {
+    tenantId: string;
+    branchId: string;
+    chargeId: string;
+    holderName: string;
+    /** O que o navegador cifrou. Opaco: nao e lido nem recortado. */
+    encryptedCard: string;
+    /** Id da autenticacao 3-D Secure, quando o navegador a concluiu. */
+    threeDSecureId?: string | null;
+    description?: string;
+  }): Promise<
+    | { outcome: 'paid'; chargeId: string }
+    | { outcome: 'declined'; chargeId: string; customerMessage: string }
+    | { outcome: 'unknown'; chargeId: string }
+  > {
+    this.requireCardEnabled();
+    /*
+     * A ASSERCAO QUE TRANSFORMA A REGRA DAS DUAS FASES EM ESTRUTURA.
+     *
+     * Chamar o provedor de dentro de uma transacao aberta segura a conexao do
+     * Postgres pelo tempo do timeout do PSP — e nada quebra em teste nenhum,
+     * porque o defeito so aparece sob carga, como pool esgotado, na hora do
+     * rush. Falhar aqui nomeia a fase errada em vez de esperar a producao
+     * explicar.
+     */
+    if (this.prisma.hasAmbientTransaction()) {
+      throw new Error('PAYMENT_CARD_CHARGE_INSIDE_TRANSACTION');
+    }
+
+    const charge = await this.prisma.paymentCharge.findFirst({
+      where: {
+        id: input.chargeId,
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+      },
+    });
+    if (!charge) throw new NotFoundException('Cobranca nao encontrada.');
+    if (charge.rail !== PaymentChargeRail.CARD) {
+      throw new BadRequestException('Esta cobranca nao e de cartao.');
+    }
+    // Convergencia sem rede: quem ja tem desfecho nao volta ao provedor.
+    if (charge.status === 'PAID' || charge.status === 'SETTLED') {
+      return { outcome: 'paid', chargeId: charge.id };
+    }
+    if (charge.status === 'FAILED') {
+      return {
+        outcome: 'declined',
+        chargeId: charge.id,
+        customerMessage: CARD_DECLINED_FALLBACK_MESSAGE,
+      };
+    }
+    if (charge.status !== 'PENDING') {
+      throw new ConflictException('Esta cobranca nao esta mais aberta.');
+    }
+
+    let result;
+    try {
+      result = await this.pagseguro.createCardCharge({
+        referenceId: charge.id,
+        amountCents: charge.amountCents,
+        // Credito e o unico trilho desta frente. Debito online exige 3DS
+        // concluido SEMPRE (o cliente do provedor recusa pre-flight sem ele) e
+        // a loja publica ainda nao tem de onde tirar a sessao 3DS — ver o
+        // documento de certificacao, item CARD-03.
+        kind: 'CREDIT',
+        encryptedCard: input.encryptedCard,
+        installments: charge.installments ?? 1,
+        holderName: input.holderName,
+        /*
+         * CAPTURA NA HORA, e a alternativa esta escrita no documento.
+         *
+         * Autorizar agora e capturar so no aceite seria melhor para o dinheiro
+         * (recusa vira `void`, que devolve limite na hora e nao custa MDR) e
+         * exige duas coisas que hoje nao existem: um passo de captura DENTRO do
+         * caminho do aceite e o contrato de `/capture` e `/cancel` confirmado
+         * em homologacao. Capturar aqui reusa, byte a byte, o ciclo que o Pix
+         * ja tem provado — PAID no ticket, migracao no aceite, estorno pela
+         * `RefundIntent` na recusa e na expiracao.
+         */
+        capture: true,
+        ...(input.threeDSecureId
+          ? { threeDSecureId: input.threeDSecureId }
+          : {}),
+        ...(input.description ? { description: input.description } : {}),
+        idempotencyKey: charge.id,
+      });
+    } catch (error) {
+      /*
+       * DESFECHO DESCONHECIDO — e a linha fica PENDING de proposito.
+       *
+       * Marcar FAILED aqui afirmaria ao cliente que o cartao dele nao passou,
+       * quando o que aconteceu foi a nossa conexao cair; e marcar PAID seria
+       * pior ainda. PENDING e a unica verdade disponivel, e e ela que a
+       * varredura de conciliacao e o aceite (que exige cobranca PAGA) leem.
+       */
+      this.logger.warn(
+        JSON.stringify({
+          event: 'card_charge_unknown_outcome',
+          chargeRef: opaqueOperationalRef(charge.id),
+          ...safeErrorDescriptor(error),
+          consequencia:
+            'a cobranca fica PENDING; o aceite recusa e a conciliacao reconsulta',
+        }),
+      );
+      return { outcome: 'unknown', chargeId: charge.id };
+    }
+
+    /*
+     * O RETRATO DO CARTAO — cinco campos, e nenhum deles capaz de conter PAN.
+     *
+     * `cardLast4` tem CHECK no banco exigindo exatamente quatro digitos: se um
+     * mapeamento futuro tentar escrever o numero inteiro aqui, o INSERT falha
+     * em vez de vazar.
+     */
+    const portrait = {
+      cardBrand: result.card.brand ?? undefined,
+      cardLast4: result.card.last4 ?? undefined,
+      threeDSStatus: result.card.threeDSStatus ?? undefined,
+      authorizationCode: result.card.authorizationCode ?? undefined,
+    };
+
+    if (result.declined) {
+      await this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: {
+          status: 'FAILED',
+          providerChargeId: result.providerChargeId ?? result.providerOrderId,
+          // O MOTIVO fica na coluna que ja existe para isso, na nossa
+          // linguagem e sem o texto do provedor — que a bandeira pede para nao
+          // repassar e que ajudaria quem esta testando cartao roubado.
+          settleError: `CARD_DECLINED:${result.declineReason ?? 'GENERIC'}`,
+          ...portrait,
+        },
+      });
+      return {
+        outcome: 'declined',
+        chargeId: charge.id,
+        customerMessage:
+          result.customerMessage ?? CARD_DECLINED_FALLBACK_MESSAGE,
+      };
+    }
+
+    if (!result.paid) {
+      /*
+       * AUTORIZADO SEM CAPTURA, ou em analise antifraude. Nao e pago e nao e
+       * recusado — e um terceiro estado real do cartao, e afirmar qualquer um
+       * dos dois extremos aqui seria inventar. A linha guarda o id do provedor
+       * para a conciliacao conseguir reconsultar, e fica PENDING.
+       */
+      await this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: {
+          providerChargeId: result.providerChargeId ?? result.providerOrderId,
+          ...portrait,
+        },
+      });
+      return { outcome: 'unknown', chargeId: charge.id };
+    }
+
+    await this.prisma.paymentCharge.update({
+      where: {
+        tenantId_branchId_id: {
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          id: charge.id,
+        },
+      },
+      data: {
+        status: 'PAID',
+        paidAt: new Date(),
+        providerChargeId: result.providerChargeId ?? result.providerOrderId,
+        // Mesma regra do Pix: so o que o provedor AFIRMOU. Derivar o liquido de
+        // uma taxa que nao veio gravaria "nada foi retido" — e no cartao a taxa
+        // e maior e varia por parcela, entao a mentira seria maior tambem.
+        feeCents: result.feeCents ?? undefined,
+        netCents:
+          result.feeCents == null
+            ? undefined
+            : charge.amountCents - result.feeCents,
+        settlementDate: result.settlementDateIso
+          ? new Date(result.settlementDateIso)
+          : undefined,
+        ...portrait,
+      },
+    });
+    return { outcome: 'paid', chargeId: charge.id };
+  }
+
+  private requireCardEnabled(): void {
+    if (!this.pagseguro.enabled()) {
+      throw new ServiceUnavailableException(
+        'Cartao integrado desligado — configure PAGSEGURO_TOKEN.',
+      );
+    }
+  }
+
+  /**
    * Emite (ou reaproveita) o QR no provedor para uma intencao ja persistida.
    *
    * Comum aos dois alvos de proposito: a chave de idempotencia e SEMPRE o id
@@ -504,6 +893,29 @@ export class PaymentChargesService {
       return charge;
     }
 
+    /*
+     * O NOME DE QUEM PAGA, QUANDO ELE EXISTE.
+     *
+     * O provedor exige `customer` e o e-mail/CNPJ vem da configuracao do
+     * estabelecimento — mas o NOME e o unico campo dos tres que pode ser o do
+     * pagador de verdade, e e ele que faz o dono reconhecer a linha no extrato.
+     * O pedido do link tem `customerName`; a conta de mesa e anonima por
+     * natureza e cai no generico do client. Uma consulta so, e apenas quando ha
+     * ticket: conta de mesa nao paga por um SELECT que nao usaria.
+     */
+    let payerName: string | undefined;
+    if (charge.publicOrderTicketId) {
+      const ticket = await this.prisma.publicOrderTicket.findFirst({
+        where: {
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          id: charge.publicOrderTicketId,
+        },
+        select: { customerName: true },
+      });
+      payerName = ticket?.customerName ?? undefined;
+    }
+
     try {
       const created = await this.pagseguro.createPixCharge({
         referenceId: charge.id,
@@ -512,6 +924,7 @@ export class PaymentChargesService {
           charge.expiresAt ?? new Date(Date.now() + CHARGE_EXPIRES_MIN * 60_000)
         ).toISOString(),
         idempotencyKey: charge.id,
+        payerName,
       });
       return await this.prisma.paymentCharge.update({
         where: {
@@ -802,6 +1215,11 @@ export class PaymentChargesService {
      */
     if (!paid.billId) return paid;
 
+    // Lido da LINHA e nao do formato da resposta: uma cobranca de cartao cujo
+    // retrato nao veio (provedor omisso, resposta parcial) continua sendo de
+    // cartao, e e exatamente nela que a adivinhacao erraria.
+    const cardRail = paid.rail === PaymentChargeRail.CARD;
+
     try {
       await this.bills.registerPayment(
         settlementActor(charge.tenantId, charge.branchId),
@@ -815,11 +1233,21 @@ export class PaymentChargesService {
            * caiu no gateway, chega liquido de MDR e so bate contra o extrato do
            * PagSeguro. Enquanto compartilhavam o mesmo valor, o turno fechava
            * conferindo dinheiro ausente do extrato do operador.
+           *
+           * E `CARD_ONLINE` QUANDO O TRILHO E CARTAO. Isto aqui era a constante
+           * `'PIX_ONLINE'`, e enquanto fosse, TODA venda de cartao entraria no
+           * razao como Pix: o relatorio somaria no balde errado, o fechamento
+           * conferiria contra o extrato errado e a taxa de cartao (maior, e
+           * variavel por parcela) apareceria como taxa de Pix. Nenhum desses
+           * erros aparece como erro — eles aparecem como um mes que nao fecha.
+           * O trilho e coluna justamente para nao precisar ser adivinhado.
            */
-          method: 'PIX_ONLINE',
+          method: cardRail ? 'CARD_ONLINE' : 'PIX_ONLINE',
           amountCents: charge.amountCents,
           billSplitId: charge.billSplitId ?? undefined,
-          note: `Pix integrado PagSeguro (${charge.providerChargeId})`,
+          note: cardRail
+            ? `Cartao online PagSeguro (${charge.providerChargeId})`
+            : `Pix integrado PagSeguro (${charge.providerChargeId})`,
         },
         `payment-charge:${charge.id}`,
       );

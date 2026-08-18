@@ -158,6 +158,7 @@ export const envSchema = z
     PUBLIC_PICKUP: z.enum(['true', 'false']).optional(),
     PUBLIC_DELIVERY: z.enum(['true', 'false']).optional(),
     PUBLIC_PIX_ONLINE: z.enum(['true', 'false']).optional(),
+    PUBLIC_CARD_ONLINE: z.enum(['true', 'false']).optional(),
     AI_MODE: z.enum(['off', 'shadow', 'read-only', 'autonomous']).optional(),
     IFOOD_ENABLED: z.enum(['true', 'false']).optional(),
     INTEGRATION_WRITES_ENABLED: z.enum(['true', 'false']).optional(),
@@ -172,6 +173,38 @@ export const envSchema = z
     DELIVERY_ENABLED: z.enum(['true', 'false']).optional(),
     PUBLIC_COUPON: z.enum(['true', 'false']).optional(),
     PUBLIC_ADDRESS_MAP: z.enum(['true', 'false']).optional(),
+
+    /*
+     * CAPTCHA DO CHECKOUT PÚBLICO — as cinco são opcionais e o captcha fica
+     * DESLIGADO sem elas, pelo mesmo desenho das chaves VAPID acima: um
+     * servidor sem chave não deve fingir que se defende.
+     *
+     * As três primeiras andam JUNTAS. Declarar uma e esquecer outra não cai
+     * para desligado — `CaptchaService` recusa o boot nomeando a que falta,
+     * porque um captcha meio configurado deixa o checkout aberto enquanto o
+     * deploy parece ter ligado a defesa. Nenhuma delas é adivinhada a partir de
+     * outra env: provedor, segredo e chave pública são três declarações.
+     *
+     * ANTES DE LIGAR: a loja precisa renderizar o widget do provedor e mandar
+     * o token em `captchaToken`. Ligar isto com um storefront antigo em cache
+     * faz todo pedido virar recusa — a chave pública viaja em
+     * `GET /public/v1/s/:slug` exatamente para que a tela consiga se adaptar
+     * sozinha, mas uma aba já aberta não consegue.
+     */
+    PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: z
+      .enum(['turnstile', 'recaptcha'])
+      .optional(),
+    PUBLIC_CHECKOUT_CAPTCHA_SECRET: z.string().min(8).optional(),
+    PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: z.string().min(8).optional(),
+    PUBLIC_CHECKOUT_CAPTCHA_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(500)
+      .max(10_000)
+      .optional(),
+    // Transferir o IP do cliente ao provedor do captcha é decisão explícita do
+    // operador (LGPD), e não efeito colateral de ligar a defesa.
+    PUBLIC_CHECKOUT_CAPTCHA_SEND_IP: z.enum(['true', 'false']).optional(),
 
     LOGIN_LOCKOUT_MAX_ATTEMPTS: z.coerce
       .number()
@@ -1062,6 +1095,51 @@ export const envSchema = z
           'PAGSEGURO_WEBHOOK_URL precisa ser https: o provedor recusa callback em texto claro',
       })
       .optional(),
+    /*
+     * CARTAO ONLINE NO LINK — as duas chaves que ficam do lado do NAVEGADOR.
+     *
+     * `PAGSEGURO_CARD_PUBLIC_KEY` e a chave PUBLICA de criptografia do PagBank.
+     * Publica-la e o desenho do provedor: ela existe justamente para cifrar o
+     * cartao dentro do navegador do cliente, e sem ela a unica alternativa
+     * seria o numero passar pelo nosso servidor — que e o que mantem (ou
+     * destroi) a propriedade de ficar FORA do escopo PCI-DSS. Ela viaja no
+     * payload publico da loja; o `PAGSEGURO_TOKEN` acima NUNCA.
+     *
+     * Ausente = cartao DESLIGADO, mesmo com a capability e a filial ligadas.
+     * Sem chave nao ha o que oferecer, e oferecer assim mesmo produziria uma
+     * tela que aceita os dezesseis digitos e falha no ultimo toque.
+     *
+     * `PAGSEGURO_CARD_3DS` declara se a loja exige autenticacao do emissor.
+     * Ausente = `required`, que e o lado seguro: sem 3DS o prejuizo de um
+     * chargeback e do LOJISTA, e essa nao pode ser a escolha silenciosa de
+     * quem esqueceu de configurar. `off` e uma decisao explicita, feita para
+     * homologacao em sandbox enquanto o emissor da sessao 3DS nao existe deste
+     * lado (ver o documento de certificacao do cartao).
+     */
+    PAGSEGURO_CARD_PUBLIC_KEY: z.string().optional(),
+    PAGSEGURO_CARD_3DS: z.enum(['required', 'off']).optional(),
+    /*
+     * IDENTIDADE DO PAGADOR — o provedor recusa cobranca sem ela.
+     *
+     * Medido contra o sandbox REAL em 18/08/2026: `POST /orders` sem
+     * `customer.email` e `customer.tax_id` responde 400 com
+     * `40001 must not be null`, e so os tres campos juntos (mais `name`)
+     * devolvem 201. Foi a primeira resposta de verdade que revelou isso —
+     * nenhum teste contra transporte falso poderia ter pego.
+     *
+     * Nao ha de onde derivar: `Branch` e `Tenant` guardam apenas `name`, e o
+     * ticket do link publico guarda nome e telefone. Pedir CPF na mesa para
+     * emitir um QR mataria o recurso, e inventar um CPF valido-por-formato
+     * gravaria no extrato do dono uma identidade que nao existe — ou a de uma
+     * pessoa real.
+     *
+     * Por isso e o dado do PROPRIO ESTABELECIMENTO: quem responde pela cobranca
+     * e ele. Opcionais aqui para o boot nao quebrar em quem nao usa Pix; a
+     * ausencia falha NOMEADA na hora de cobrar
+     * (`PAGSEGURO_PAYER_IDENTITY_MISSING`), e nao como 500 opaco.
+     */
+    PAGSEGURO_PAYER_EMAIL: z.string().email().optional(),
+    PAGSEGURO_PAYER_TAX_ID: z.string().min(11).max(18).optional(),
     PIX_CHARGE_RECONCILER_ENABLED: z
       .enum(['auto', 'true', 'false'])
       .default('false'),

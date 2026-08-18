@@ -142,6 +142,7 @@ const SERVICE_OWN_PROPS = new Set<string | symbol>([
   'runWithTransaction',
   'deferAfterCommit',
   'deferAfterCommitIfActive',
+  'hasAmbientTransaction',
 ]);
 
 @Injectable()
@@ -340,6 +341,25 @@ export class PrismaService
     if (!ambient) return false;
     ambient.afterCommit.push(operation);
     return true;
+  }
+
+  /**
+   * "Existe uma transacao aberta em volta de mim?" — a pergunta que uma
+   * chamada de REDE precisa poder fazer antes de sair.
+   *
+   * Existe por causa de uma regra que ate agora so vivia em comentario: comando
+   * de dinheiro roda em duas fases, banco primeiro e provedor DEPOIS do commit
+   * (ver `payments.controller.ts`). Um refactor que mova a fase 2 para dentro
+   * da fase 1 nao quebra teste nenhum — ele segura a conexao do Postgres e a
+   * trava da conta pelo tempo do timeout do PSP, e o sintoma aparece na hora do
+   * rush, em producao, como esgotamento de pool.
+   *
+   * Com este predicado a regra vira assercao: quem fala com o provedor recusa
+   * partir de dentro de uma unidade de trabalho, e o erro nomeia a fase errada
+   * em vez de esperar a producao explicar.
+   */
+  hasAmbientTransaction(): boolean {
+    return this.transactionContext.getStore() !== undefined;
   }
 
   async onModuleInit() {

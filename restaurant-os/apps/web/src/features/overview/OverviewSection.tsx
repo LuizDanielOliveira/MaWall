@@ -1044,6 +1044,7 @@ function OverviewShiftPanel({
           ["DEBIT_MACHINE", t("overview.payments.debit")],
           ["PIX_EXTERNAL", t("overview.payments.pix")],
           ["PIX_ONLINE", t("overview.payments.pixOnline")],
+          ["CARD_ONLINE", t("overview.payments.cardOnline")],
           ["VOUCHER", t("overview.payments.voucher")],
         ] as const
       )

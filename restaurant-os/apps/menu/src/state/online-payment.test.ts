@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   coerceIntent,
   intentsFor,
+  onlineCardPolicy,
   onlinePixPolicy,
   paymentCardsFor,
   paymentLabelOf,
@@ -83,6 +84,7 @@ test('o seletor nao consegue desenhar um cartao por fora da politica', () => {
 
   for (const intent of [
     'PIX_ONLINE',
+    'CARD_ONLINE',
     'PIX_ON_DELIVERY',
     'CARD_ON_DELIVERY',
     'VOUCHER_ON_DELIVERY',
@@ -307,5 +309,272 @@ test('a forma escolhida se corrige quando a sacola cresce e passa do piso', () =
       onlinePixPolicy({ pix: 'disabled', requiredAboveCents: 0 }, 9_000),
     ),
     'CASH_ON_DELIVERY',
+  );
+});
+
+/**
+ * CARTAO ONLINE — a forma cuja falha silenciosa e a mais cara das tres.
+ *
+ * O Pix online mostrado por engano faz o cliente achar que pagou. O vale
+ * mostrado por engano manda o entregador com a maquininha errada. O CARTAO
+ * mostrado por engano e pior que os dois: o cliente digita dezesseis digitos,
+ * o CPF e o codigo de seguranca — e leva um erro no fim. Ele nao tenta de novo
+ * em outro lugar da tela: ele fecha a aba, e essa perda nao aparece em
+ * relatorio nenhum.
+ *
+ * Por isso a politica aqui e FECHADA POR PADRAO em todos os caminhos de
+ * ausencia, e cada um deles tem um teste.
+ */
+
+const CARTAO_LIGADO = {
+  mode: 'offered',
+  publicKey: 'CHAVE-PUBLICA',
+  maxInstallments: 6,
+  minInstallmentCents: 1_000,
+  threeDSecure: 'off',
+} as const;
+
+test('loja sem o campo de cartao nao oferece cartao', () => {
+  // Rollback, deploy pela metade, ou — o caso de hoje — a capability
+  // PUBLIC_CARD_ONLINE fechada por BLK-CARD-001, que faz o servidor nem
+  // publicar o objeto. O padrao seguro e o comportamento de sempre.
+  for (const ausente of [null, undefined]) {
+    assert.equal(onlineCardPolicy(ausente).offered, false);
+  }
+  const policy = paymentPolicy(
+    { pix: 'offered', requiredAboveCents: 0 },
+    null,
+    9_000,
+  );
+  assert.equal(policy.card?.offered, false);
+  assert.ok(!intentsFor(policy).includes('CARD_ONLINE'));
+  assert.ok(
+    !paymentCardsFor(policy, false).some(
+      (card) => card.intent === 'CARD_ONLINE',
+    ),
+    'o cartao online nao pode existir na loja que nao o habilitou',
+  );
+});
+
+test('cartao SEM CHAVE PUBLICA nao e oferecido — a opcao some, nao fica cinza', () => {
+  /*
+   * Sem chave publica nao ha como cifrar no navegador, e a unica alternativa
+   * seria o numero do cartao passar pelo nosso servidor — que e exatamente o
+   * que esta frente inteira existe para impedir. Entre nao vender e sair do
+   * escopo PCI, nao vender.
+   */
+  for (const chave of [null, '', '   ']) {
+    const policy = onlineCardPolicy({ ...CARTAO_LIGADO, publicKey: chave });
+    assert.equal(policy.offered, false, JSON.stringify(chave));
+  }
+});
+
+test('3DS exigido SEM sessao nao e oferecido', () => {
+  // Exigir autenticacao e nao ter com que autenticar e uma promessa que quebra
+  // no ultimo passo. Falhar aberto entregaria ao lojista uma cobranca sem
+  // autenticacao — e o estorno por contestacao e dele.
+  for (const sessao of [undefined, null, '']) {
+    assert.equal(
+      onlineCardPolicy({
+        ...CARTAO_LIGADO,
+        threeDSecure: 'required',
+        threeDSecureSession: sessao,
+      }).offered,
+      false,
+    );
+  }
+  assert.equal(
+    onlineCardPolicy({
+      ...CARTAO_LIGADO,
+      threeDSecure: 'required',
+      threeDSecureSession: 'SESSAO',
+    }).offered,
+    true,
+  );
+});
+
+test('o Pix vem ANTES do cartao, e os dois antes do que se paga na porta', () => {
+  /*
+   * Nao e ordem estetica: o Pix cai na conta na hora, sem taxa de adquirente e
+   * sem contestacao. Enterrar o Pix abaixo do cartao transferiria margem da
+   * loja para a bandeira em cada pedido, por causa de uma ordem de lista.
+   */
+  const policy = paymentPolicy(
+    { pix: 'offered', requiredAboveCents: 0, card: CARTAO_LIGADO },
+    { voucher: true },
+    9_000,
+  );
+
+  assert.deepEqual(intentsFor(policy), [
+    'PIX_ONLINE',
+    'CARD_ONLINE',
+    'CASH_ON_DELIVERY',
+    'CARD_ON_DELIVERY',
+    'VOUCHER_ON_DELIVERY',
+    'PIX_ON_DELIVERY',
+  ]);
+});
+
+test('a loja pode oferecer SO cartao, sem Pix online', () => {
+  // As duas formas sao independentes: uma filial que nao tem chave Pix
+  // cadastrada no provedor ainda pode receber cartao.
+  const policy = paymentPolicy(
+    { pix: 'disabled', requiredAboveCents: 0, card: CARTAO_LIGADO },
+    null,
+    9_000,
+  );
+  assert.deepEqual(intentsFor(policy), [
+    'CARD_ONLINE',
+    'CASH_ON_DELIVERY',
+    'CARD_ON_DELIVERY',
+    'PIX_ON_DELIVERY',
+  ]);
+});
+
+test('o pre-pagamento exigido MANTEM o cartao, e apaga so o que se paga na porta', () => {
+  /*
+   * A exigencia da filial e sobre o dinheiro entrar ANTES, nao sobre ser Pix.
+   * Devolver so `['PIX_ONLINE']` esconderia o cartao de quem esta acima do
+   * piso — que e justamente o pedido caro, o que o cliente mais quer parcelar
+   * e o que mais doi perder.
+   */
+  const policy = paymentPolicy(
+    { pix: 'required', requiredAboveCents: 10_000, card: CARTAO_LIGADO },
+    { voucher: true },
+    20_000,
+  );
+
+  assert.deepEqual(intentsFor(policy), ['PIX_ONLINE', 'CARD_ONLINE']);
+  assert.equal(coerceIntent('CASH_ON_DELIVERY', policy), 'PIX_ONLINE');
+  // E a escolha do cliente pelo cartao SOBREVIVE a exigencia: ela ja satisfaz
+  // o pre-pagamento, entao rebaixa-la para Pix seria trocar a forma dele por
+  // outra sem motivo.
+  assert.equal(coerceIntent('CARD_ONLINE', policy), 'CARD_ONLINE');
+});
+
+test('a loja que desliga o cartao corrige a escolha de uma aba velha', () => {
+  // O cliente abriu a loja com cartao ligado e a filial desligou no intervalo.
+  // Sem esta correcao ele so descobriria no envio, com o cartao ja digitado.
+  assert.equal(
+    coerceIntent(
+      'CARD_ONLINE',
+      paymentPolicy({ pix: 'offered', requiredAboveCents: 0 }, null, 9_000),
+    ),
+    'PIX_ONLINE',
+  );
+});
+
+test('o card do cartao online NAO se confunde com o cartao na porta', () => {
+  /*
+   * A confusao mais cara desta tela: dois cartoes empilhados com o mesmo
+   * desenho e rotulos parecidos fazem o olho pular a linha, e a linha pulada e
+   * a diferenca entre ja ter pago e ainda dever — que termina com o entregador
+   * cobrando de novo um pedido pago.
+   */
+  const cards = paymentCardsFor(
+    paymentPolicy(
+      { pix: 'disabled', requiredAboveCents: 0, card: CARTAO_LIGADO },
+      null,
+      9_000,
+    ),
+    false,
+  );
+  const online = cards.find((card) => card.intent === 'CARD_ONLINE');
+  const naPorta = cards.find((card) => card.intent === 'CARD_ON_DELIVERY');
+
+  assert.ok(online && naPorta);
+  assert.notEqual(online.label, naPorta.label);
+  assert.notEqual(online.glyph, naPorta.glyph);
+  assert.equal(online.glyph, 'card-online');
+  // O PARCELAMENTO no card, antes do toque: "em ate 6x" e a informacao que
+  // decide o pedido caro, e descobri-la so dentro do formulario e descobrir
+  // tarde demais para quem ja escolheu outra forma.
+  assert.ok(online.hint.includes('6x'), online.hint);
+});
+
+test('loja que so paga a vista nao promete parcelas no card', () => {
+  const cards = paymentCardsFor(
+    paymentPolicy(
+      {
+        pix: 'disabled',
+        requiredAboveCents: 0,
+        card: { ...CARTAO_LIGADO, maxInstallments: 1 },
+      },
+      null,
+      9_000,
+    ),
+    false,
+  );
+  const online = cards.find((card) => card.intent === 'CARD_ONLINE');
+  assert.ok(online);
+  assert.ok(!/\dx/.test(online.hint), online.hint);
+});
+
+test('SEIS formas, e nenhuma cai no nome de outra na confirmacao', () => {
+  /*
+   * O mesmo teste que pegou o `paymentLabelOf` devolvendo "Pix na entrega"
+   * para uma forma nao tratada, agora com o cartao dentro. A lista sai da
+   * propria politica: uma intencao nova reprova aqui no dia em que entra.
+   */
+  const todas = new Set(
+    intentsFor(
+      paymentPolicy(
+        { pix: 'offered', requiredAboveCents: 0, card: CARTAO_LIGADO },
+        { voucher: true },
+        9_000,
+      ),
+    ),
+  );
+  assert.equal(todas.size, 6, 'esperava as seis formas conhecidas');
+
+  for (const pickup of [false, true]) {
+    const nomes = [...todas].map((intent) => paymentLabelOf(intent, pickup));
+    assert.equal(
+      new Set(nomes).size,
+      nomes.length,
+      `duas formas com o mesmo nome na confirmacao (pickup=${pickup}): ${nomes.join(' | ')}`,
+    );
+  }
+  // Na retirada tambem: quem pagou no site ja pagou, e "Cartao na retirada"
+  // mandaria a pessoa levar o cartao ao balcao de um pedido ja quitado.
+  assert.notEqual(
+    paymentLabelOf('CARD_ONLINE', true),
+    paymentLabelOf('CARD_ON_DELIVERY', true),
+  );
+});
+
+test('parcelas fora da faixa sao normalizadas, e nao viram tela quebrada', () => {
+  // `0` de uma filial que quis dizer "a vista" nao pode virar "nenhuma forma
+  // de pagar"; e um teto absurdo nao pode virar uma lista de trinta linhas.
+  assert.equal(
+    onlineCardPolicy({ ...CARTAO_LIGADO, maxInstallments: 0 }).maxInstallments,
+    1,
+  );
+  assert.equal(
+    onlineCardPolicy({ ...CARTAO_LIGADO, maxInstallments: 99 }).maxInstallments,
+    12,
+  );
+  assert.equal(
+    onlineCardPolicy({ ...CARTAO_LIGADO, minInstallmentCents: -5 })
+      .minInstallmentCents,
+    0,
+  );
+});
+
+test('o ambiente do provedor vem do SERVIDOR, nao do modo de build', () => {
+  /*
+   * Apontar o SDK para producao com chave de teste (ou o contrario) produz uma
+   * recusa sem mensagem, no ultimo toque do fluxo. Quem sabe qual credencial
+   * foi usada e quem a usou.
+   */
+  assert.equal(onlineCardPolicy(CARTAO_LIGADO).environment, 'SANDBOX');
+  assert.equal(
+    onlineCardPolicy({ ...CARTAO_LIGADO, environment: 'production' })
+      .environment,
+    'PROD',
+  );
+  assert.equal(
+    onlineCardPolicy({ ...CARTAO_LIGADO, environment: 'sandbox' }).environment,
+    'SANDBOX',
   );
 });

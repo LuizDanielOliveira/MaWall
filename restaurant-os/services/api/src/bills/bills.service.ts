@@ -129,6 +129,21 @@ const paymentMethodSearchTerms: Record<PaymentMethod, string[]> = {
     'pagseguro',
     'pagbank',
   ],
+  // Mesma regra do Pix: 'cartao'/'credito'/'debito' aparecem repetidos dos
+  // metodos de maquininha porque quem procura um pagamento lembra do plastico,
+  // nao do trilho. Buscar "cartao" tem de achar os tres; quem quiser separar
+  // digita "cartao online", "gateway" ou "pagseguro".
+  CARD_ONLINE: [
+    'card_online',
+    'cartao',
+    'cartao online',
+    'cartao do link',
+    'credito',
+    'debito',
+    'gateway',
+    'pagseguro',
+    'pagbank',
+  ],
 };
 
 @Injectable()
@@ -1930,6 +1945,12 @@ export class BillsService {
           // satisfaz isto — `RefundIntent` passa o id da charge cancelada como
           // `providerReference`; a exigencia morde no estorno manual.
           PaymentMethod.PIX_ONLINE,
+          // Pelo mesmo motivo, e com um agravante: no cartao o estorno so chega
+          // ao cliente pela fatura do emissor. Baixar no razao sem o
+          // comprovante do provedor fecharia a conta aqui enquanto o cliente
+          // continua vendo a cobranca — e o proximo passo dele e o chargeback,
+          // que custa taxa e reputacao na adquirente.
+          PaymentMethod.CARD_ONLINE,
         ]);
         if (externallyCaptured.has(payment.method) && !providerReference) {
           throw new BadRequestException(

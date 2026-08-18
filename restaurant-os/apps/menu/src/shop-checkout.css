@@ -699,3 +699,128 @@
 .shop-fulfil-top .shop-fulfillment__solo {
   margin-top: 0;
 }
+
+/* --- Cartão online -------------------------------------------------------
+ *
+ * O bloco só existe quando o cliente escolhe "Cartão agora", e ele mora dentro
+ * da seção de pagamento — não é um passo novo. Visualmente ele se apoia no que
+ * já existe (`.shop-field`, `.shop-field__error`, `.shop-note`): um formulário
+ * de cartão com identidade própria pareceria uma página de outro site, que é
+ * exatamente a impressão que faz alguém desistir de digitar dezesseis dígitos.
+ */
+.shop-cardpay {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.875rem;
+  padding: 0.875rem;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--shop-elev-1);
+}
+
+/* A linha de segurança vem ANTES dos campos: ela é a razão de a pessoa
+   continuar, e depois do formulário chegaria tarde. */
+.shop-cardpay__secure {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-cardpay__lock {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Validade e código lado a lado: são os dois campos curtos, e empilhá-los
+   acrescentaria uma rolagem inteira num celular. */
+.shop-cardpay__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.shop-cardpay select {
+  width: 100%;
+  padding: 0.7rem 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--shop-elev-1);
+  color: var(--ros-ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.shop-cardpay select:focus-visible {
+  outline: none;
+  border-color: var(--ros-brand-action);
+  box-shadow: 0 0 0 3px var(--ros-brand-soft);
+}
+
+/*
+ * O RETÂNGULO DO DESAFIO DO BANCO.
+ *
+ * Ele nasce com altura zero e sem borda: a maioria dos cartões autentica sem
+ * desafio nenhum, e um quadro vazio reservado no meio do formulário faria
+ * parecer que alguma coisa não carregou. Quando o desafio existe, o iframe do
+ * emissor chega e o bloco abre.
+ */
+.shop-cardpay__challenge {
+  display: none;
+}
+
+.shop-cardpay__challenge.is-on {
+  display: block;
+  min-height: 24rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  overflow: hidden;
+}
+
+.shop-cardpay__challenge iframe {
+  display: block;
+  width: 100%;
+  min-height: 24rem;
+  border: 0;
+}
+
+.shop-cardpay__status,
+.shop-cardpay__failure {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.shop-cardpay__status strong {
+  font-weight: 650;
+  color: var(--ros-ink);
+}
+
+.shop-cardpay__status span {
+  color: var(--ros-ink-muted);
+}
+
+.shop-cardpay__status.is-ok strong {
+  color: var(--ros-success-strong, var(--ros-brand-strong));
+}
+
+.shop-cardpay__failure strong {
+  font-weight: 650;
+  color: var(--ros-danger-strong);
+}
+
+.shop-cardpay__failure span {
+  color: var(--ros-ink-muted);
+}

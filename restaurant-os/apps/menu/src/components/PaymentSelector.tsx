@@ -193,7 +193,30 @@ export function CashChangeField({
 // importar um `.tsx`. A regra continua uma so; este componente recebe o erro
 // pronto via prop.
 
-function Glyph({ kind }: { kind: 'cash' | 'card' | 'pix' | 'voucher' }) {
+function Glyph({
+  kind,
+}: {
+  kind: 'cash' | 'card' | 'card-online' | 'pix' | 'voucher';
+}) {
+  if (kind === 'card-online') {
+    /*
+     * Cartão COM CADEADO, e não o mesmo retângulo do cartão na porta.
+     *
+     * A confusão que este desenho evita é a mais cara desta tela: dois cartões
+     * idênticos empilhados fazem o olho pular a linha, e a linha pulada aqui é
+     * a diferença entre já ter pago e ainda dever — que termina com o
+     * entregador cobrando de novo um pedido pago. O cadeado também é a única
+     * parte do card que diz, sem texto, que o número vai embaralhado.
+     */
+    return (
+      <svg className="shop-pay__glyph" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" />
+        <path d="M2.5 10h19" />
+        <rect x="13.5" y="13" width="7" height="5" rx="1.2" />
+        <path d="M15.5 13v-1.5a1.5 1.5 0 0 1 3 0V13" />
+      </svg>
+    );
+  }
   if (kind === 'card') {
     return (
       <svg className="shop-pay__glyph" viewBox="0 0 24 24" aria-hidden="true">

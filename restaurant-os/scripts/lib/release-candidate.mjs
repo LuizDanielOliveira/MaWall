@@ -21,6 +21,10 @@ export const BETA_PROFILE = Object.freeze({
   PUBLIC_PICKUP: "true",
   PUBLIC_DELIVERY: "false",
   PUBLIC_PIX_ONLINE: "false",
+  // Nao e uma escolha comercial como IFOOD_ENABLED: e parede. BLK-CARD-001
+  // (provider, KYC, 3DS, antifraude e escopo PCI) e decisao humana pendente,
+  // entao producao resolve "false" mesmo se alguem configurar o contrario.
+  PUBLIC_CARD_ONLINE: "false",
   // Certificados em 14/08/2026: AI read-only SOMENTE sobre o adapter
   // deterministico (docs/releases/ai01-readonly-certification-2026-08-14.md)
   // e o modulo admin de entregas via DL-01

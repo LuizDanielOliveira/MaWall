@@ -47,6 +47,22 @@ export function resolvePaymentIntent(
      * nasce desligada e é ligada por política da filial.
      */
     voucherEnabled?: boolean;
+    /**
+     * A filial pode cobrar CARTÃO no próprio link?
+     *
+     * Opcional e ausente = DESLIGADO, pela mesma regra do vale — e aqui a
+     * regra vale o dobro. Adicionar `CARD_ONLINE` ao enum
+     * `PublicOrderPaymentIntent` torna o valor imediatamente aceitável pelo
+     * `@IsEnum` do DTO: sem esta recusa, um corpo montado à mão passaria a
+     * criar tickets de cartão no dia em que o enum nasceu, antes de existir
+     * adapter, antes de existir 3DS, e com BLK-CARD-001 (provider, KYC,
+     * antifraude, escopo PCI) ainda pendente de decisão humana.
+     *
+     * Nenhum chamador passa este limite hoje, e isso é o desenho: o valor
+     * existe no vocabulário para que os `Record<PaymentMethod, …>` forcem cada
+     * consumidor a decidir o que fazer com ele, não para ser alcançável.
+     */
+    onlineCardEnabled?: boolean;
     regionalization: Pick<Regionalization, 'locale' | 'currency'>;
   },
 ): ResolvedPaymentIntent {
@@ -76,6 +92,28 @@ export function resolvePaymentIntent(
       // já pago viraria estorno manual no painel, com o cliente no telefone.
       throw new BadRequestException(
         'Pagamento pelo link ainda nao esta disponivel nesta loja',
+      );
+    }
+  }
+
+  if (paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE) {
+    /*
+     * CARTÃO NO LINK NASCE INALCANÇÁVEL.
+     *
+     * Esta é a segunda das duas travas (a primeira é a capability
+     * `PUBLIC_CARD_ONLINE`, hard-off em produção por BLK-CARD-001). Ela existe
+     * porque as duas falham por motivos diferentes: a capability protege o
+     * ambiente, esta linha protege o CAMINHO — um consumidor que não passe
+     * pelo controller, ou uma filial que um dia ligue a política sem o
+     * provider aprovado, continua sendo recusado aqui.
+     *
+     * A mensagem não menciona homologação nem PCI: quem lê está com fome e
+     * precisa escolher outra forma de pagamento, não entender o nosso
+     * cronograma.
+     */
+    if (!limits.onlineCardEnabled) {
+      throw new BadRequestException(
+        'Pagamento com cartao pelo link ainda nao esta disponivel nesta loja',
       );
     }
   }

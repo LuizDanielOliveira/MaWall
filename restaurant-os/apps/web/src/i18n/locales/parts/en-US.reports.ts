@@ -116,6 +116,7 @@ const enUSReports: ReportsResource = {
       debit: "Debit",
       pix: "Pix",
       pixOnline: "Online Pix",
+      cardOnline: "Online card",
       voucher: "Voucher",
       courtesy: "Courtesy",
       pending: "Pending",

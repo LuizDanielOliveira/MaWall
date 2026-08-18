@@ -349,6 +349,18 @@ export function StorefrontPanel({ token, canManage }: Props) {
         cento afirmaria que ninguem que entrou comprou, e o numero apareceria
         errado justamente na loja recem-publicada, que e quando o dono olha.
       */}
+      {/*
+        O FUNIL E OPCIONAL NA RESPOSTA, E A TELA PRECISA HONRAR ISSO.
+
+        No servidor o contador de visita entra como `@Optional()`: contar visita
+        e observabilidade, e um controller que nao sobe por falta do contador
+        seria a observabilidade derrubando a coisa observada. Ler `data.funnel`
+        sem guarda desfazia essa decisao no cliente — uma API sem o funil (build
+        anterior, rollback, ou o proprio opcional ausente) derrubava a tela de
+        Configuracoes INTEIRA no ErrorBoundary, levando junto aparencia,
+        atendimento, pagamento e capacidade, que nao dependem de funil nenhum.
+      */}
+      {data.funnel ? (
       <section data-sfp-section="visao" className="sfp__block">
         <div className="sfp__section-head">
           <h4>{t("settings.storefront.funnel.title")}</h4>
@@ -377,6 +389,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
           </div>
         </dl>
       </section>
+      ) : null}
 
       <section data-sfp-section="pagamento" className="sfp__block">
         <div className="sfp__section-head">
@@ -436,6 +449,77 @@ export function StorefrontPanel({ token, canManage }: Props) {
           disabled={!canManage}
           onChange={(acceptsVoucher) => update.mutate({ acceptsVoucher })}
         />
+
+        {/*
+          CARTAO PAGO NO SITE.
+
+          Fica ao lado do vale e nao dentro do bloco do Pix: sao formas que
+          convivem, e uma loja pode oferecer as duas, so uma ou nenhuma. O que
+          ele NAO reaproveita do Pix e o interruptor de tres estados — nao
+          existe "exigir cartao", porque quem quer o dinheiro antes de produzir
+          ja tem o Pix, que e mais barato para a loja e nao vira contestacao
+          meses depois.
+
+          Os dois campos de parcelamento so aparecem com o cartao LIGADO, pela
+          mesma regra do limiar de Pix logo abaixo: controle inerte na tela e
+          um controle que ensina errado.
+        */}
+        <Toggle
+          label={t("settings.storefront.payment.card.label")}
+          hint={
+            data.acceptsOnlineCard
+              ? t("settings.storefront.payment.card.on")
+              : t("settings.storefront.payment.card.off")
+          }
+          checked={data.acceptsOnlineCard}
+          disabled={!canManage}
+          onChange={(acceptsOnlineCard) =>
+            update.mutate({ acceptsOnlineCard })
+          }
+        />
+
+        {data.acceptsOnlineCard ? (
+          <>
+            <div className="sfp__pair">
+              <NumberField
+                label={t("settings.storefront.payment.card.installments")}
+                unit={t(
+                  "settings.storefront.payment.card.installmentsUnit",
+                )}
+                value={data.cardMaxInstallments}
+                step={1}
+                disabled={!canManage}
+                onCommit={(value) =>
+                  update.mutate({
+                    // O teto de 12 e o piso de 1 sao os MESMOS do DTO e do
+                    // CHECK do banco. Recortar aqui evita mandar um numero que
+                    // volta 400 — o servidor continua sendo a autoridade.
+                    cardMaxInstallments: Math.min(
+                      12,
+                      Math.max(1, Math.round(value)),
+                    ),
+                  })
+                }
+              />
+              <MoneyField
+                label={t("settings.storefront.payment.card.minInstallment")}
+                valueCents={data.cardMinInstallmentCents}
+                disabled={!canManage}
+                onCommit={(cardMinInstallmentCents) =>
+                  update.mutate({ cardMinInstallmentCents })
+                }
+              />
+            </div>
+            <p className="sfp__hint">
+              {t("settings.storefront.payment.card.installmentsHint")}{" "}
+              {t("settings.storefront.payment.card.minInstallmentHint")}
+            </p>
+            <p className="sfp__note">
+              <TriangleAlert size={14} aria-hidden="true" />
+              {t("settings.storefront.payment.card.releaseNotice")}
+            </p>
+          </>
+        ) : null}
 
         {/* O limiar so faz sentido quando a exigencia e POR VALOR. Mostra-lo
             nos outros dois modos seria oferecer um controle inerte. */}

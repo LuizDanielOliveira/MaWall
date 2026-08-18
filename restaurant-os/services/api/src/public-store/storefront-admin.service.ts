@@ -41,6 +41,16 @@ export type StorefrontConfig = {
    * `publicOrderAcceptsVoucher` no schema.
    */
   acceptsVoucher: boolean;
+  /**
+   * Cartao pago dentro do link. Booleano pelo mesmo motivo do vale: nao existe
+   * "exigir cartao" — quem quer o dinheiro antes de produzir usa o Pix, que e
+   * mais barato para a loja e nao vira contestacao meses depois.
+   */
+  acceptsOnlineCard: boolean;
+  /** Teto de parcelas da filial. `1` = so a vista. */
+  cardMaxInstallments: number;
+  /** Piso por parcela, em centavos. `0` desliga o piso. */
+  cardMinInstallmentCents: number;
   /** Os oito tetos, na MESMA nomenclatura que a tela usa para escreve-los. */
   hourlyCap: number;
   hourlyValueCapCents: number;
@@ -134,6 +144,9 @@ export class StorefrontAdminService {
         publicOrderOnlinePixMode: true,
         publicOrderPrepayAboveCents: true,
         publicOrderAcceptsVoucher: true,
+        publicOrderAcceptsOnlineCard: true,
+        publicOrderCardMaxInstallments: true,
+        publicOrderCardMinInstallmentCents: true,
         publicQuoteHourlyCap: true,
         publicOrderHourlyCap: true,
         publicOrderHourlyValueCapCents: true,
@@ -152,7 +165,10 @@ export class StorefrontAdminService {
 
     // 24h e a janela que responde "o link vendeu ontem?", que e a pergunta que
     // o dono faz. Uma janela de 7 dias esconderia a queda de hoje na media.
-    const funnel = await this.funnel.summary({ tenantId: user.tenantId, branchId });
+    const funnel = await this.funnel.summary({
+      tenantId: user.tenantId,
+      branchId,
+    });
 
     return {
       enabled: branch.publicOrderingEnabled,
@@ -177,15 +193,20 @@ export class StorefrontAdminService {
       prepMinutesMax: settings?.publicStorePrepMinutesMax ?? 40,
       notice: settings?.publicStoreNotice ?? null,
       theme: (settings?.publicStoreTheme ?? 'LIGHT').toLowerCase() as
-        | 'light'
-        | 'dark'
-        | 'auto',
+        'light' | 'dark' | 'auto',
       onlinePixMode: settings?.publicOrderOnlinePixMode ?? 'DISABLED',
       prepayAboveCents: settings?.publicOrderPrepayAboveCents ?? 0,
       // O mesmo padrao do schema, pelo motivo que `acceptsDelivery` acima ja
       // registra: filial sem linha de settings nao pode ver na tela o contrario
       // do que o storefront responde ao cliente.
       acceptsVoucher: settings?.publicOrderAcceptsVoucher ?? false,
+      // Os tres do cartao seguem a mesma regra de default do vale acima: filial
+      // sem linha de settings le na tela exatamente o que o storefront responde
+      // ao cliente — desligado, a vista, piso de R$ 5.
+      acceptsOnlineCard: settings?.publicOrderAcceptsOnlineCard ?? false,
+      cardMaxInstallments: settings?.publicOrderCardMaxInstallments ?? 1,
+      cardMinInstallmentCents:
+        settings?.publicOrderCardMinInstallmentCents ?? 500,
       /*
        * OS TETOS VOLTAM NA LEITURA, e nao so na escrita.
        *
@@ -324,6 +345,9 @@ export class StorefrontAdminService {
       onlinePixMode?: 'DISABLED' | 'OFFERED' | 'REQUIRED';
       prepayAboveCents?: number;
       acceptsVoucher?: boolean;
+      acceptsOnlineCard?: boolean;
+      cardMaxInstallments?: number;
+      cardMinInstallmentCents?: number;
       logoUrl?: string | null;
       coverUrl?: string | null;
       description?: string | null;
@@ -488,7 +512,10 @@ export class StorefrontAdminService {
         : {}),
       // MAIUSCULA na volta: a fronteira fala minusculo, o banco fala o enum.
       ...(input.theme !== undefined
-        ? { publicStoreTheme: input.theme.toUpperCase() as 'LIGHT' | 'DARK' | 'AUTO' }
+        ? {
+            publicStoreTheme: input.theme.toUpperCase() as
+              'LIGHT' | 'DARK' | 'AUTO',
+          }
         : {}),
       ...(input.onlinePixMode !== undefined
         ? { publicOrderOnlinePixMode: input.onlinePixMode }
@@ -505,6 +532,27 @@ export class StorefrontAdminService {
        */
       ...(input.acceptsVoucher !== undefined
         ? { publicOrderAcceptsVoucher: input.acceptsVoucher }
+        : {}),
+
+      /*
+       * CARTAO ONLINE. Tambem FORA do `defensiveMode`, e por um motivo DIFERENTE
+       * do vale: durante um ataque o cartao com 3DS e antifraude do provedor e a
+       * forma mais defendida que a loja tem — desliga-la deixaria de pe
+       * justamente as que dependem so do nosso teto por hora.
+       *
+       * As tres chaves gravam mesmo com `PUBLIC_CARD_ONLINE` fechada, igual ao
+       * Pix: a configuracao fica pronta e o payload publico continua devolvendo
+       * `card: null` ate a capability abrir. Guardar preferencia nao e anunciar
+       * recurso.
+       */
+      ...(input.acceptsOnlineCard !== undefined
+        ? { publicOrderAcceptsOnlineCard: input.acceptsOnlineCard }
+        : {}),
+      ...(input.cardMaxInstallments !== undefined
+        ? { publicOrderCardMaxInstallments: input.cardMaxInstallments }
+        : {}),
+      ...(input.cardMinInstallmentCents !== undefined
+        ? { publicOrderCardMinInstallmentCents: input.cardMinInstallmentCents }
         : {}),
 
       /*

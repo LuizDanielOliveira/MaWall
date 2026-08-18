@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import {
   SHOP_REFUSED,
   ShopError,
   type Fulfillment,
   type PaymentIntent,
   type Quote,
+  type SealedCard,
   type Store,
 } from '../api';
+import type { CardFormHandle } from '../components/CardPaymentForm';
+import { CardPaymentForm, prefetchCardForm } from '../state/lazy-screens';
 import { OrderPanel } from '../components/OrderPanel';
 import {
   CashChangeField,
@@ -114,6 +117,16 @@ export function CheckoutScreen({
       intent: PaymentIntent;
       tenderedCents: number | null;
       note: string;
+      /**
+       * O cartao CIFRADO, quando a forma escolhida foi cartao online.
+       *
+       * Nao ha campo de cartao neste formulario, e nao e omissao: o numero, a
+       * validade, o CVV, o nome e o CPF vivem dentro do `CardPaymentForm` e
+       * saem de la ja embaralhados pela chave publica do provedor. O que
+       * atravessa esta fronteira e o blob — e e por isso que ele e a unica
+       * coisa de cartao que existe em qualquer tipo acima deste componente.
+       */
+      card?: SealedCard | null;
     };
   }) => Promise<void>;
 }) {
@@ -243,6 +256,18 @@ export function CheckoutScreen({
   }, [effectiveIntent, intent]);
 
   const isCash = effectiveIntent === 'CASH_ON_DELIVERY';
+  /*
+   * O CARTAO ONLINE — e a razao de este componente NAO ter estado de cartao.
+   *
+   * `cardRef` e a fronteira: o formulario guarda os cinco campos dentro dele e
+   * expoe um verbo so, `seal()`, que devolve o blob ja cifrado. Um `onChange`
+   * que subisse os campos ate aqui poria o numero do cartao no estado de uma
+   * tela de mil linhas — e a partir dai ele estaria a um `console.log` de
+   * distancia de virar incidente, alem de arrastar a empresa para dentro do
+   * escopo PCI.
+   */
+  const isCardOnline = effectiveIntent === 'CARD_ONLINE';
+  const cardRef = useRef<CardFormHandle | null>(null);
   const changeError = isCash && store
     ? validateChange({
         needsChange,
@@ -326,6 +351,33 @@ export function CheckoutScreen({
 
     setSending(true);
     setError(null);
+
+    /*
+     * O CARTAO E CIFRADO AQUI, e nao la dentro do envio.
+     *
+     * Este e o ultimo ponto em que ainda da para desistir sem custo: o blob do
+     * provedor e de uso unico e expira, entao produzi-lo antes de todas as
+     * outras travas passarem seria queima-lo a toa. E o 3-D Secure acontece
+     * dentro deste `seal()` — pode abrir o desafio do banco emissor, pode
+     * demorar, pode ser recusado —, o que so faz sentido depois de a loja
+     * estar aberta, a sacola valida e o telefone conferido.
+     *
+     * `null` de volta significa que o formulario JA pintou o motivo e ja levou
+     * o foco ao campo certo. Uma segunda mensagem aqui competiria com aquela.
+     */
+    let sealedCard: SealedCard | null = null;
+    if (isCardOnline) {
+      if (!cardRef.current) {
+        setSending(false);
+        return setError({ title: t.payment.cardNotReady });
+      }
+      sealedCard = await cardRef.current.seal();
+      if (!sealedCard) {
+        setSending(false);
+        return;
+      }
+    }
+
     try {
       await onSubmit({
         name: name.trim(),
@@ -342,6 +394,7 @@ export function CheckoutScreen({
           tenderedCents:
             parsedTendered?.ok ? parsedTendered.cents : null,
           note: '',
+          card: sealedCard,
         },
       });
     } catch (caught) {
@@ -356,6 +409,22 @@ export function CheckoutScreen({
           setError({
             title: t.errors.quoteStale,
             hint: t.errors.quoteStaleHint,
+          });
+        } else if (caught.status === 402) {
+          /*
+           * CARTAO RECUSADO. 402 e o unico status que significa "a compra nao
+           * foi autorizada" — e ele precisa de frase propria porque o desfecho
+           * do cliente e outro: nao ha o que corrigir na sacola nem no
+           * endereco, ha um cartao que nao passou.
+           *
+           * A mensagem NAO vem do servidor. O provedor devolve motivos que a
+           * bandeira manda nao repassar (limite, suspeita de fraude), e
+           * repeti-los na tela e ao mesmo tempo inutil para o cliente e util
+           * para quem esta testando cartao roubado.
+           */
+          setError({
+            title: t.errors.cardDeclined,
+            hint: t.errors.cardDeclinedHint,
           });
         } else if (caught.status === 409) {
           setError({ title: caught.message, hint: t.errors.storeClosedHint });
@@ -763,6 +832,13 @@ export function CheckoutScreen({
                   setNeedsChange(null);
                   setTendered('');
                 }
+                /*
+                 * O PEDACO DO CARTAO COMECA A VIR NO TOQUE, e nao quando o
+                 * formulario monta. Sao alguns quadros de diferenca em rede
+                 * boa e segundos numa ruim — e o segundo caso e exatamente o
+                 * cliente que ja esta impaciente no passo do pagamento.
+                 */
+                if (next === 'CARD_ONLINE') prefetchCardForm();
               }}
               pickup={!delivering}
               online={online}
@@ -786,6 +862,39 @@ export function CheckoutScreen({
                 error={changeError}
                 disabled={locked}
               />
+            ) : null}
+
+            {/*
+              O FORMULARIO DE CARTAO, sob demanda e so aqui.
+
+              Mesma revelacao progressiva do troco: perguntar dezesseis digitos
+              antes de saber a forma de pagamento e o que faz um checkout curto
+              parecer um cadastro. E como ele e um pedaco carregado a parte, o
+              `Suspense` cobre a janela entre o toque no card e o codigo
+              chegar — sem ele a secao inteira sumiria por um instante.
+
+              `online.card` so falta se a politica veio de um caminho que nao
+              monta a metade do cartao; nesse mundo `CARD_ONLINE` nem entra na
+              lista de formas, entao a guarda e de tipo, nao caso real.
+            */}
+            {isCardOnline && online.card ? (
+              <Suspense
+                fallback={
+                  <p className="shop-cardpay__status" role="status">
+                    <strong>{t.a11y.loading}</strong>
+                  </p>
+                }
+              >
+                <CardPaymentForm
+                  ref={cardRef}
+                  policy={online.card}
+                  totalCents={totalCents}
+                  currency={store.currency}
+                  locale={store.locale}
+                  customer={{ name: name.trim(), phone: digits }}
+                  disabled={locked}
+                />
+              </Suspense>
             ) : null}
 
             <label className="shop-field" style={{ marginTop: '0.875rem' }}>
@@ -949,7 +1058,8 @@ export function CheckoutScreen({
                      * loja deixou de aceitá-lo no meio do preenchimento, e a
                      * CTA prometeria uma cobrança que não vai acontecer.
                      */
-                    effectiveIntent === 'PIX_ONLINE'
+                    effectiveIntent === 'PIX_ONLINE' ||
+                      effectiveIntent === 'CARD_ONLINE'
                     ? t.checkout.submitPay
                     : t.checkout.submit}
               <span className="shop-btn__spacer" />

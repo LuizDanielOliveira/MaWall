@@ -409,6 +409,10 @@ export type PaymentMethod =
   // integrada, nunca de uma escolha do operador — por isso aparece nos
   // rotulos e nos relatorios, e em nenhuma lista de "registrar pagamento".
   | "PIX_ONLINE"
+  // Cartao cobrado no link, nao na maquininha da casa. Como o Pix online,
+  // nasce da cobranca integrada e nunca de uma escolha do operador — aparece
+  // em rotulo e relatorio, e em nenhuma lista de "registrar pagamento".
+  | "CARD_ONLINE"
   | "VOUCHER"
   | "COURTESY"
   | "PENDING";
@@ -1981,6 +1985,7 @@ export type ReportOverview = {
     debitMachineCents: number;
     pixExternalCents: number;
     pixOnlineCents: number;
+    cardOnlineCents: number;
     voucherCents: number;
     pendingCents: number;
     totalCents: number;
@@ -9212,6 +9217,24 @@ export type StorefrontConfig = StorefrontCaps & {
    */
   acceptsVoucher: boolean;
   /**
+   * CARTAO PAGO DENTRO DO LINK.
+   *
+   * Booleano e nao um modo de tres estados como o Pix porque nao existe
+   * "exigir cartao": quem quer o dinheiro antes de produzir usa o Pix, que cai
+   * na conta na hora, sem taxa de adquirente e sem contestacao.
+   *
+   * Gravar aqui NAO faz a loja anunciar cartao. A capability
+   * `PUBLIC_CARD_ONLINE` continua por cima (fechada ate BLK-CARD-001 ser
+   * aprovado por gente) e o payload publico devolve `card: null` enquanto ela
+   * estiver fechada — a configuracao fica pronta, a capacidade continua sendo
+   * decisao de release.
+   */
+  acceptsOnlineCard: boolean;
+  /** Teto de parcelas oferecido no link. `1` = so a vista. */
+  cardMaxInstallments: number;
+  /** Piso por parcela, em centavos. `0` = sem piso (politica legitima). */
+  cardMinInstallmentCents: number;
+  /**
    * Consumo da hora corrente no unico teto que o servidor mede por filial: o
    * de cotacoes de entrega. `limit: 0` = teto desligado, e ai `remaining` e
    * nulo. Os outros sete tetos nao tem contador exposto — a tela NAO inventa um.
@@ -9229,7 +9252,14 @@ export type StorefrontConfig = StorefrontCaps & {
    * `conversionPercent` e nulo, e nao zero, quando nao houve visita: zero por
    * cento afirmaria que ninguem que entrou comprou.
    */
-  funnel: {
+  /*
+   * OPCIONAL PORQUE O SERVIDOR O TORNA OPCIONAL. `StorefrontFunnelService` entra
+   * no controller como `@Optional()`, entao esta chave PODE nao vir — e declara-la
+   * obrigatoria aqui era uma promessa que o backend nunca fez. O tipo mentindo
+   * fazia o compilador aprovar `data.funnel.windowHours`, e o `TypeError` so
+   * aparecia em runtime, derrubando a tela inteira de Configuracoes.
+   */
+  funnel?: {
     windowHours: number;
     visits: number;
     orders: number;
@@ -9250,6 +9280,9 @@ export type StorefrontConfigInput = StorefrontCaps & {
   onlinePixMode: 'DISABLED' | 'OFFERED' | 'REQUIRED';
   prepayAboveCents: number;
   acceptsVoucher: boolean;
+  acceptsOnlineCard: boolean;
+  cardMaxInstallments: number;
+  cardMinInstallmentCents: number;
   logoUrl: string | null;
   coverUrl: string | null;
   description: string | null;

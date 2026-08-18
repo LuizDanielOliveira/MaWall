@@ -17,6 +17,22 @@ import { OperationalAlertsService } from './operational-alerts.service';
 export const PUBLIC_STOREFRONT_FLOOD = 'PUBLIC_STOREFRONT_FLOOD';
 
 /**
+ * TIPO SEPARADO, e nao mais uma causa de `PUBLIC_STOREFRONT_FLOOD`.
+ *
+ * As tres causas de enxurrada compartilham o tipo porque compartilham o assunto
+ * ("o link publico esta em apuros") e a decisao (mexer nos tetos, ou despublicar
+ * o link). Teste de cartao nao e nem uma coisa nem outra: o volume pode estar
+ * normal, os tetos podem estar folgados, e ainda assim a loja estar sendo usada
+ * para descobrir quais cartoes roubados funcionam. A acao tambem e outra —
+ * pausar o pagamento online e ligar para o adquirente, e nao afrouxar limite.
+ *
+ * Tipo proprio porque a central FILTRA e AGRUPA por tipo: enfiar isto junto da
+ * enxurrada faria a linha mais cara da tela se esconder atras de um titulo que
+ * fala de volume de pedido.
+ */
+export const PUBLIC_STOREFRONT_CARD_TESTING = 'PUBLIC_STOREFRONT_CARD_TESTING';
+
+/**
  * A condicao que a varredura tambem sabe medir sozinha, lendo o banco: quantos
  * dos pedidos que ENTRARAM o operador esta descartando. As outras duas so
  * existem no instante da recusa e por isso chegam empurradas.
@@ -128,27 +144,10 @@ export class PublicStorefrontFloodService implements OnModuleInit {
       pressure.activeUntilMs,
     );
 
-    const isQuote = pressure.kind === 'delivery_quote';
     await this.alerts.createOrUpdate({
       tenantId,
       branchId,
-      type: PUBLIC_STOREFRONT_FLOOD,
-      // A cota de cotacao e CRITICAL porque nenhum cliente consegue pedir
-      // entrega pelo link enquanto ela durar — e um canal de venda inteiro
-      // parado, na mesma altura de "o marketplace parou de receber pedido". O
-      // teto de pedido e WARNING porque bater o proprio teto numa noite cheia e
-      // operacao normal, e alerta critico em operacao normal se ignora.
-      severity: isQuote ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
-      title: isQuote
-        ? 'Link público sem cotação de entrega'
-        : 'Enxurrada de pedidos no link público',
-      message: isQuote
-        ? `A loja gastou o orçamento de consultas de entrega desta hora. Até ${reabreEm}, ` +
-          'todo cliente que informar endereço no link recebe recusa — a retirada continua funcionando. ' +
-          'Se não houver movimento que justifique, o link está sendo varrido por robô.'
-        : `O link recusou ${pressure.refusals} pedidos em ${Math.round(pressure.windowMs / 60_000)} min ` +
-          'por causa dos tetos da filial. Cliente de verdade está recebendo a mesma recusa. ' +
-          'Abra Configurações → Link público para ajustar os tetos ou despublicar o link.',
+      ...this.narrate(pressure, reabreEm),
       // `entity` generico de proposito: nao existe linha de banco por tras da
       // recusa por teto — recusar nao grava nada, de proposito. O alvo do
       // alerta e a filial.
@@ -165,6 +164,70 @@ export class PublicStorefrontFloodService implements OnModuleInit {
         activeUntilMs: pressure.activeUntilMs,
       },
     });
+  }
+
+  /**
+   * O TEXTO DE CADA CAUSA, num lugar so.
+   *
+   * Antes daqui isto era um ternario binario (`isQuote ? … : …`) espalhado por
+   * quatro campos. Enquanto existiam duas causas ele funcionava; a terceira o
+   * transformaria numa mentira silenciosa — `card_testing` cairia no lado
+   * "senao" e o gerente leria "Enxurrada de pedidos no link público" para um
+   * ataque de cartao, sem nenhum teste ficar vermelho. Um `switch` exaustivo
+   * sobre `PublicStorefrontPressureKind` faz o compilador cobrar a narrativa da
+   * proxima causa que alguem inventar.
+   */
+  private narrate(pressure: PublicStorefrontPressure, reabreEm: string) {
+    switch (pressure.kind) {
+      case 'delivery_quote':
+        return {
+          type: PUBLIC_STOREFRONT_FLOOD,
+          // CRITICAL porque nenhum cliente consegue pedir entrega pelo link
+          // enquanto ela durar — e um canal de venda inteiro parado, na mesma
+          // altura de "o marketplace parou de receber pedido".
+          severity: AlertSeverity.CRITICAL,
+          title: 'Link público sem cotação de entrega',
+          message:
+            `A loja gastou o orçamento de consultas de entrega desta hora. Até ${reabreEm}, ` +
+            'todo cliente que informar endereço no link recebe recusa — a retirada continua funcionando. ' +
+            'Se não houver movimento que justifique, o link está sendo varrido por robô.',
+        };
+
+      case 'order_cap':
+        return {
+          type: PUBLIC_STOREFRONT_FLOOD,
+          // WARNING porque bater o proprio teto numa noite cheia e operacao
+          // normal, e alerta critico em operacao normal se ignora.
+          severity: AlertSeverity.WARNING,
+          title: 'Enxurrada de pedidos no link público',
+          message:
+            `O link recusou ${pressure.refusals} pedidos em ${Math.round(pressure.windowMs / 60_000)} min ` +
+            'por causa dos tetos da filial. Cliente de verdade está recebendo a mesma recusa. ' +
+            'Abra Configurações → Link público para ajustar os tetos ou despublicar o link.',
+        };
+
+      case 'card_testing':
+        return {
+          type: PUBLIC_STOREFRONT_CARD_TESTING,
+          /*
+           * CRITICAL, e sem a ressalva de "operacao normal" que rebaixa o teto
+           * de pedido: recusa de cartao em serie nunca e operacao normal. O
+           * dinheiro em risco tambem nao e o da venda — e o chargeback do
+           * cartao de terceiro, a taxa de recusa que o adquirente mede, e a
+           * possibilidade de a conta do lojista ser derrubada. Nada disso da
+           * sinal na cozinha, entao se este alerta nao acordar alguem, ninguem
+           * descobre ate a carta do banco chegar.
+           */
+          severity: AlertSeverity.CRITICAL,
+          title: 'Possível teste de cartão no link público',
+          message:
+            `O pagamento online da loja foi recusado ${pressure.refusals} vezes em ` +
+            `${Math.round(pressure.windowMs / 60_000)} min. Esse padrão é a assinatura de robô ` +
+            'testando cartão roubado no seu checkout, e o prejuízo cai na sua conta como estorno. ' +
+            'Pause o pagamento online do link e fale com o seu provedor de pagamento; ' +
+            'o cliente de verdade continua pedindo e pagando na entrega.',
+        };
+    }
   }
 
   /**

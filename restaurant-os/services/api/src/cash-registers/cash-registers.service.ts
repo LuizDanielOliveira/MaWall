@@ -48,11 +48,18 @@ const manualMovementTypes: CashMovementType[] = [
  * consegue bater contra algo fisico: a gaveta, o comprovante da maquininha, o
  * extrato Pix da chave da casa, o vale.
  *
- * NAO E a lista de tudo que entrou. `CHANNEL_PREPAID` e `PIX_ONLINE` ficam de
- * fora DE PROPOSITO: esse dinheiro esta no marketplace e no gateway, nao na
- * casa. Somar qualquer um dos dois aqui pede ao operador que confira, contra
- * um extrato onde o valor nao aparece, dinheiro que ele nunca tocou — e o
- * fechamento nasce com uma diferenca que nao existe.
+ * NAO E a lista de tudo que entrou. `CHANNEL_PREPAID`, `PIX_ONLINE` e
+ * `CARD_ONLINE` ficam de fora DE PROPOSITO: esse dinheiro esta no marketplace e
+ * no gateway, nao na casa. Somar qualquer um dos tres aqui pede ao operador que
+ * confira, contra um extrato onde o valor nao aparece, dinheiro que ele nunca
+ * tocou — e o fechamento nasce com uma diferenca que nao existe.
+ *
+ * `CARD_ONLINE` engana mais que os outros dois, porque a palavra "cartao" ja
+ * esta nesta lista duas vezes. `CREDIT_MACHINE` e `DEBIT_MACHINE` estao aqui
+ * porque existe um comprovante de papel com NSU na mao do operador; o cartao do
+ * link nunca passou por maquininha nenhuma, nao tem comprovante, e a adquirente
+ * da casa nao vai ter essa venda no extrato. Ele se confere contra o extrato do
+ * PagSeguro, no fim do mes, e nao contra nada que esteja no balcao hoje a noite.
  *
  * Adicionar um metodo novo a esta lista e uma decisao de conciliacao, nao um
  * detalhe de completude. A pergunta e sempre a mesma: contra QUAL papel o

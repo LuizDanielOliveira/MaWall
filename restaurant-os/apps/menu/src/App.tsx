@@ -24,6 +24,7 @@ import {
   type PlaceOrderPayload,
   type PlaceOrderResult,
   type Quote,
+  type SealedCard,
   type Store,
 } from "./api";
 import { OrderFooter, OrderPanel } from "./components/OrderPanel";
@@ -1057,7 +1058,20 @@ export function App() {
   );
 
   const sendFrozen = useCallback(
-    async (frozen: ReplayOrderTransaction) => {
+    /**
+     * `sealedCard` NAO faz parte do congelado — e essa e a coisa mais
+     * importante desta assinatura.
+     *
+     * O `frozen` e o comando gravado em `localStorage` por sete dias, para que
+     * um timeout no meio do envio possa ser refeito byte a byte. O cartao
+     * cifrado nao pode morar la: e dado de portador sobrevivendo ao pedido, ao
+     * F5 e a quem pegar o celular depois — e o blob do provedor e de uso unico,
+     * entao guarda-lo nao compra nem a recuperacao que justificaria o risco.
+     *
+     * Ele viaja como parametro separado, vivo so nesta chamada, e a costura
+     * com o corpo acontece dentro de `api.placeOrderSnapshot`.
+     */
+    async (frozen: ReplayOrderTransaction, sealedCard?: SealedCard | null) => {
       if (!slug) return;
       const attempted = markAttempt(frozen);
       const submittedPayload = JSON.parse(
@@ -1083,6 +1097,7 @@ export function App() {
           slug,
           attempted.snapshot,
           attempted.key,
+          sealedCard,
         );
         if (result.totalCents <= 0) {
           const rejected = markRejected(
@@ -1198,6 +1213,8 @@ export function App() {
         intent: PaymentIntent;
         tenderedCents: number | null;
         note: string;
+        /** Blob cifrado no navegador. Nao ha PAN em lugar nenhum daqui. */
+        card?: SealedCard | null;
       };
     }) => {
       if (!slug) return;
@@ -1329,6 +1346,27 @@ export function App() {
           throw new ShopError(400, t.payment.changeInvalid);
         }
 
+        /*
+         * O CARTAO E A FORMA TEM DE CONCORDAR — nos dois sentidos.
+         *
+         * Cartao online sem blob significaria pedido nascido sem pagamento
+         * nenhum: a loja separaria a comida, o entregador sairia, e o dinheiro
+         * nao existiria em lugar nenhum. E blob viajando com QUALQUER outra
+         * forma seria uma cobranca de cartao em cima de quem escolheu pagar em
+         * dinheiro na porta.
+         *
+         * As duas travas ficam AQUI, e nao so na tela: este handler tambem e
+         * alcancado por Enter e por chamada programatica, e o `disabled` de um
+         * botao nunca pode ser a unica guarda de dinheiro.
+         */
+        const sealedCard = form.payment.card ?? null;
+        if (
+          (form.payment.intent === 'CARD_ONLINE') !==
+          (sealedCard !== null)
+        ) {
+          throw new ShopError(400, t.errors.paymentUnavailable);
+        }
+
         const frozen = await createOrderTransaction(
           (clientRequestId) =>
             ({
@@ -1369,7 +1407,7 @@ export function App() {
         transactionRef.current = frozen;
         setTransaction(frozen);
         setTransactionState("sending");
-        await sendFrozen(frozen);
+        await sendFrozen(frozen, sealedCard);
       });
     },
     [
@@ -1460,6 +1498,20 @@ export function App() {
           }
           charge={placed?.charge ?? null}
           awaitingOnlinePayment={placed?.paymentIntent === "PIX_ONLINE"}
+          /*
+           * QUAL pagamento online, e nao SE. `awaitingOnlinePayment` responde
+           * "o cliente ainda tem algo a fazer?" — verdadeiro no Pix, onde ele
+           * precisa abrir o banco e colar o codigo, e falso no cartao, que
+           * termina no envio. Sem esta segunda pergunta o bloco de pagamento
+           * dizia "Pagamento por Pix" para quem acabou de pagar no cartao.
+           */
+          onlineMethod={
+            placed?.paymentIntent === "CARD_ONLINE"
+              ? "CARD"
+              : placed?.paymentIntent === "PIX_ONLINE"
+                ? "PIX"
+                : null
+          }
           newOrderBlocked={submissionLocked}
           onTrackingConfirmed={resolveTrackedOrder}
           onNewOrder={() => {

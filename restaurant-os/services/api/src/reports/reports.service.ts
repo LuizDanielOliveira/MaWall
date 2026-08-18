@@ -1212,6 +1212,13 @@ export class ReportsService {
       // externo o dono confere no extrato do banco dele, este no extrato do
       // gateway — e so este chega liquido de taxa.
       pixOnlineCents: get(PaymentMethod.PIX_ONLINE),
+      // Ao lado de `pixOnlineCents` e NAO somado a `creditMachineCents`: os
+      // dois valores de maquininha o dono confere no extrato da adquirente
+      // dele, este no extrato do PagSeguro. Somar faria as duas conferencias
+      // discordarem do relatorio ao mesmo tempo, e nenhuma delas apontaria onde.
+      // Tambem e a unica linha que responde "quanto o gateway ainda me deve em
+      // cartao" — no credito o repasse e D+30, ou por parcela.
+      cardOnlineCents: get(PaymentMethod.CARD_ONLINE),
       voucherCents: get(PaymentMethod.VOUCHER),
       pendingCents: get(PaymentMethod.PENDING),
       totalCents: grouped

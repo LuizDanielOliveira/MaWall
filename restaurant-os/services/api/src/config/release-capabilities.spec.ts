@@ -18,6 +18,7 @@ describe('release capabilities', () => {
       PUBLIC_PICKUP: false,
       PUBLIC_DELIVERY: false,
       PUBLIC_PIX_ONLINE: false,
+      PUBLIC_CARD_ONLINE: false,
       AI_MODE: 'off',
       IFOOD_ENABLED: false,
       INTEGRATION_WRITES_ENABLED: false,
@@ -249,7 +250,7 @@ describe('release capabilities', () => {
       );
     });
 
-    it('as outras QUATRO paredes continuam bloqueadas em producao', () => {
+    it('as outras CINCO paredes continuam bloqueadas em producao', () => {
       const pedido = {
         ...explicitOff,
         NODE_ENV: 'production',
@@ -257,6 +258,7 @@ describe('release capabilities', () => {
         PUBLIC_STOREFRONT: 'true',
         PUBLIC_DELIVERY: 'true',
         PUBLIC_PIX_ONLINE: 'true',
+        PUBLIC_CARD_ONLINE: 'true',
         DELIVERY_ENABLED: 'true',
         IMPERSONATION_ENABLED: 'true',
         SELF_SERVICE_ONBOARDING: 'true',
@@ -266,6 +268,10 @@ describe('release capabilities', () => {
       expect(resolveReleaseCapabilities(pedido)).toMatchObject({
         PUBLIC_DELIVERY: false,
         PUBLIC_PIX_ONLINE: false,
+        // A parede do cartao nao e falta de certificacao e sim falta de
+        // contrato: BLK-CARD-001 (provider, KYC, 3DS, antifraude, escopo PCI)
+        // e decisao humana pendente. Ligar a env nao muda nada em producao.
+        PUBLIC_CARD_ONLINE: false,
         IMPERSONATION_ENABLED: false,
         SELF_SERVICE_ONBOARDING: false,
       });
@@ -273,6 +279,7 @@ describe('release capabilities', () => {
         expect.arrayContaining([
           { code: 'DL_01_NOT_CERTIFIED', name: 'PUBLIC_DELIVERY' },
           { code: 'PX_01_PX_02_NOT_CERTIFIED', name: 'PUBLIC_PIX_ONLINE' },
+          { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
           { code: 'SUP_01_NOT_CERTIFIED', name: 'IMPERSONATION_ENABLED' },
           {
             code: 'SELF_SERVICE_ONBOARDING_NOT_CERTIFIED',

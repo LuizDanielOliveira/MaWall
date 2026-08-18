@@ -1,5 +1,6 @@
 import type {
   OnDeliveryPayment,
+  OnlineCardPayment,
   OnlinePayment,
   PaymentIntent,
 } from '../api.ts';
@@ -63,7 +64,82 @@ export function onlinePixPolicy(
  * precisa das duas respostas ao mesmo tempo, e passar dois objetos separados
  * por quatro niveis de componente e como um dos dois chega desatualizado.
  */
+/**
+ * O CARTAO ONLINE, DEPOIS DE PASSAR PELA REGRA DE FALHA FECHADA.
+ *
+ * `offered` aqui nao repete `mode === 'offered'` do servidor: ele e a conjuncao
+ * de tudo que precisa existir para o formulario poder ser desenhado sem mentir
+ * para o cliente. Faltando qualquer peca, a opcao NAO APARECE — e nao aparece
+ * cinza, nem com aviso: quem paga com cartao e nao encontra a opcao paga de
+ * outro jeito; quem encontra a opcao, digita os dezesseis digitos e leva um
+ * erro no fim, fecha a aba.
+ *
+ * As pecas:
+ *   - a filial ligou (`mode === 'offered'`);
+ *   - existe chave PUBLICA. Sem ela nao ha como cifrar no navegador, e a unica
+ *     alternativa seria o numero do cartao passar pelo nosso servidor — que e
+ *     exatamente o que esta frente inteira existe para impedir;
+ *   - se a filial exige 3-D Secure, existe sessao 3DS. Exigir autenticacao e
+ *     nao ter com que autenticar e uma promessa que quebra no ultimo passo.
+ */
+export type OnlineCardPolicy = {
+  offered: boolean;
+  publicKey: string;
+  /** Sempre >= 1 depois de normalizado: `0` do servidor vira `1` (a vista). */
+  maxInstallments: number;
+  minInstallmentCents: number;
+  threeDSecure: 'off' | 'required';
+  threeDSecureSession: string;
+  /** `SANDBOX`/`PROD`, ja no vocabulario que o SDK do provedor espera. */
+  environment: string;
+};
+
+/** Nunca oferecido, e o valor que todo caminho de ausencia devolve. */
+const CARD_OFF: OnlineCardPolicy = Object.freeze({
+  offered: false,
+  publicKey: '',
+  maxInstallments: 1,
+  minInstallmentCents: 0,
+  threeDSecure: 'off',
+  threeDSecureSession: '',
+  environment: 'SANDBOX',
+});
+
+export function onlineCardPolicy(
+  card: OnlineCardPayment | null | undefined,
+): OnlineCardPolicy {
+  if (!card || card.mode !== 'offered') return CARD_OFF;
+  const publicKey = (card.publicKey ?? '').trim();
+  const threeDSecure = card.threeDSecure === 'required' ? 'required' : 'off';
+  const threeDSecureSession = (card.threeDSecureSession ?? '').trim();
+  if (!publicKey) return CARD_OFF;
+  if (threeDSecure === 'required' && !threeDSecureSession) return CARD_OFF;
+  return {
+    offered: true,
+    publicKey,
+    // `Math.max(1, ...)` e o unico tratamento: uma filial que gravou `0` quis
+    // dizer "a vista", nao "nenhuma forma de pagar".
+    maxInstallments: Math.max(
+      1,
+      Math.min(12, Math.trunc(card.maxInstallments) || 1),
+    ),
+    minInstallmentCents: Math.max(0, Math.trunc(card.minInstallmentCents) || 0),
+    threeDSecure,
+    threeDSecureSession,
+    // A traducao para o vocabulario do SDK mora AQUI e nao no componente: um
+    // `if` perdido no meio do formulario e como o ambiente errado passa a
+    // depender de quem escreveu a tela.
+    environment: card.environment === 'production' ? 'PROD' : 'SANDBOX',
+  };
+}
+
 export type PaymentPolicy = OnlinePixPolicy & {
+  /**
+   * A politica de cartao online. SEMPRE presente depois de `paymentPolicy`, e
+   * opcional so para caber num chamador que so tem a metade do Pix em maos —
+   * nesse caso ausente significa DESLIGADO, como todo o resto aqui.
+   */
+  card?: OnlineCardPolicy;
   /**
    * A loja recebe vale-refeicao na porta?
    *
@@ -84,13 +160,37 @@ export function paymentPolicy(
 ): PaymentPolicy {
   return {
     ...onlinePixPolicy(online, totalCents),
+    card: onlineCardPolicy(online?.card),
     voucher: onDelivery?.voucher === true,
   };
 }
 
 /** As formas de pagamento que ESTA loja aceita para ESTE valor, em ordem. */
 export function intentsFor(policy: PaymentPolicy): PaymentIntent[] {
-  if (policy.mandatory) return ['PIX_ONLINE'];
+  /*
+   * AS DUAS FORMAS QUE TERMINAM O PAGAMENTO AGORA, na ordem em que a loja quer
+   * ser paga: Pix primeiro.
+   *
+   * Nao e preferencia estetica. O Pix cai na conta na hora, sem taxa de
+   * adquirente e sem contestacao; o cartao custa percentual, antecipacao e o
+   * risco do chargeback, que e do lojista. Enterrar o Pix abaixo do cartao
+   * transferiria margem da loja para a bandeira em cada pedido, por causa de
+   * uma ordem de lista.
+   */
+  const online: PaymentIntent[] = [];
+  if (policy.offered) online.push('PIX_ONLINE');
+  if (policy.card?.offered) online.push('CARD_ONLINE');
+
+  /*
+   * O PRE-PAGAMENTO EXIGIDO APAGA O QUE SE PAGA NA PORTA — e so isso.
+   *
+   * A exigencia da filial e sobre o dinheiro entrar ANTES, nao sobre ser Pix:
+   * devolver so `['PIX_ONLINE']` aqui esconderia o cartao de quem esta acima
+   * do piso, que e justamente o pedido caro — aquele que o cliente mais quer
+   * parcelar e o que mais dói perder.
+   */
+  if (policy.mandatory) return online;
+
   const naEntrega: PaymentIntent[] = [
     'CASH_ON_DELIVERY',
     'CARD_ON_DELIVERY',
@@ -110,14 +210,23 @@ export function intentsFor(policy: PaymentPolicy): PaymentIntent[] {
   // O online vem PRIMEIRO quando existe: e o unico que termina o pedido agora,
   // e enterra-lo abaixo de tres cartoes o transformaria num recurso que so quem
   // rola a tela inteira descobre.
-  return policy.offered ? ['PIX_ONLINE', ...naEntrega] : naEntrega;
+  return [...online, ...naEntrega];
 }
 
 export type PaymentCard = {
   intent: PaymentIntent;
   label: string;
   hint: string;
-  glyph: 'cash' | 'card' | 'pix' | 'voucher';
+  /**
+   * `card-online` e um desenho PROPRIO, e nao o mesmo retangulo de
+   * `CARD_ON_DELIVERY`.
+   *
+   * Pela mesma razao que o vale ganhou talher: dois cartoes identicos
+   * empilhados fazem o olho pular a linha, e aqui a linha pulada e a diferenca
+   * entre pagar agora e pagar na porta — a confusao mais cara desta tela, e a
+   * unica que termina com o entregador cobrando de novo um pedido ja pago.
+   */
+  glyph: 'cash' | 'card' | 'card-online' | 'pix' | 'voucher';
 };
 
 /**
@@ -174,6 +283,27 @@ export function paymentCardsFor(
         glyph: 'pix' as const,
       };
     }
+    if (intent === 'CARD_ONLINE') {
+      return {
+        intent,
+        label: t.payment.cardOnline,
+        /*
+         * A DICA MUDA COM O PARCELAMENTO, e nao e enfeite: "em ate 6x" e a
+         * informacao que decide a compra de um pedido grande, e ela precisa
+         * estar no CARD, antes do toque — descobri-la so depois de abrir o
+         * formulario e descobrir tarde demais para quem ja escolheu Pix.
+         *
+         * `policy.card` pode faltar num chamador que so tem a metade do Pix;
+         * nesse mundo esta forma nem entra na lista, entao o `?? 1` aqui e
+         * defesa de tipo, nao um caso real.
+         */
+        hint:
+          (policy.card?.maxInstallments ?? 1) > 1
+            ? t.payment.cardOnlineInstallmentsHint(policy.card!.maxInstallments)
+            : t.payment.cardOnlineHint,
+        glyph: 'card-online' as const,
+      };
+    }
     return {
       intent,
       label: t.payment.cash,
@@ -200,9 +330,10 @@ export function paymentCardsFor(
  */
 export function paymentLabelOf(intent: PaymentIntent, pickup: boolean): string {
   if (intent === 'CASH_ON_DELIVERY') return t.payment.cash;
-  // O unico que NAO depende da modalidade: quem paga agora ja pagou, seja para
+  // Os dois que NAO dependem da modalidade: quem paga agora ja pagou, seja para
   // buscar no balcao ou receber em casa.
   if (intent === 'PIX_ONLINE') return t.payment.pixOnline;
+  if (intent === 'CARD_ONLINE') return t.payment.cardOnlinePlaced;
   if (intent === 'CARD_ON_DELIVERY') {
     return pickup ? t.payment.cardPickup : t.payment.card;
   }

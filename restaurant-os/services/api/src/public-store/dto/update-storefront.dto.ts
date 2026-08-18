@@ -147,6 +147,59 @@ export class UpdateStorefrontDto {
   @IsBoolean()
   acceptsVoucher?: boolean;
 
+  /**
+   * CARTÃO PAGO DENTRO DO LINK.
+   *
+   * Booleano e não um enum de três estados como `onlinePixMode`: não existe
+   * "exigir cartão". Quem quer o dinheiro antes de produzir já tem o Pix, que
+   * cai na conta na hora, sem taxa de adquirente e sem contestação; exigir
+   * cartão seria escolher a forma mais cara para a loja e a única que pode
+   * virar chargeback meses depois.
+   *
+   * Ligar aqui NÃO faz a loja anunciar cartão. A capability
+   * `PUBLIC_CARD_ONLINE` continua por cima — hard-off em produção até
+   * BLK-CARD-001 (provedor, KYC, 3DS, antifraude, escopo PCI) ser aprovado por
+   * gente —, e o payload público devolve `card: null` enquanto ela estiver
+   * fechada. A configuração fica pronta e a capacidade continua sendo decisão
+   * de release, exatamente como no Pix.
+   *
+   * `@ValidateIf` e não `@IsOptional()` pelo motivo já escrito no topo da
+   * classe: `null` chegaria ao serviço, passaria pelo `!== undefined` e viraria
+   * um `null` numa coluna `NOT NULL` — 500 por um corpo que o validador tinha
+   * aceitado.
+   */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  acceptsOnlineCard?: boolean;
+
+  /**
+   * Teto de parcelas oferecido no link. `1` = só à vista.
+   *
+   * O máximo de 12 não é limite do provedor (ele aceita 24): é o ponto em que
+   * "parcelar" deixa de ser decisão de venda e vira erro de digitação — 24x de
+   * um almoço não é política, é um zero a mais. O mínimo é 1 e não 0 pelo
+   * motivo escrito no bloco dos tetos: aqui zero não desligaria nada, ele
+   * apagaria a única quantidade de parcelas que sempre existe (à vista).
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  cardMaxInstallments?: number;
+
+  /**
+   * Piso por parcela, em centavos. `0` desliga o piso.
+   *
+   * Diferente do teto acima, aqui o zero É uma política legítima ("parcele o
+   * que quiser") — e é por isso que a tela diz isso com todas as letras em vez
+   * de chamar de "desligado".
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_PUBLIC_ORDER_CENTS)
+  cardMinInstallmentCents?: number;
+
   /** `null` limpa o aviso; ausente mantém o que está lá. */
   @IsOptional()
   @ValidateIf((_object, value) => value !== null)

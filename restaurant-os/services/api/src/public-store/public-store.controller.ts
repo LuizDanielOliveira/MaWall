@@ -39,6 +39,13 @@ import {
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import { PublicQuoteDto } from './dto/public-quote.dto';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
+import {
+  CaptchaService,
+  captchaAdmission,
+  type CaptchaVerdict,
+} from '../antifraud/captcha.service';
+import { CheckoutAttemptGuardService } from './checkout-attempt-guard.service';
+import { resolveOnlineCardPolicy } from './online-card-policy';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
@@ -111,6 +118,21 @@ export class PublicStoreController {
      * derrubando a coisa observada.
      */
     @Optional() private readonly funnel?: StorefrontFunnelService,
+    /*
+     * AS DUAS DEFESAS ANTIFRAUDE ENTRAM POR ÚLTIMO E OPCIONAIS, pela regra que
+     * o `funnel` acima já documenta: os specs deste controller constroem por
+     * POSIÇÃO, então dependência nova no meio desloca todas as seguintes.
+     *
+     * `@Optional` aqui NÃO significa "defesa opcional". O captcha desligado é
+     * uma decisão do operador (env ausente), enquanto `captcha === undefined` é
+     * um controller montado à mão num teste — e nos dois casos o comportamento
+     * correto é o mesmo do repositório antes desta frente existir: seguir com
+     * a isca, o tempo mínimo e os tetos. O que NÃO pode acontecer é o
+     * controller deixar de subir em produção por causa disso, e é o módulo que
+     * garante a injeção real.
+     */
+    @Optional() private readonly captcha?: CaptchaService,
+    @Optional() private readonly attempts?: CheckoutAttemptGuardService,
   ) {}
 
   /** Cabeçalho da loja: nome, marca, tempo de preparo, aviso. */
@@ -153,6 +175,9 @@ export class PublicStoreController {
         publicOrderOnlinePixMode: true,
         publicOrderPrepayAboveCents: true,
         publicOrderAcceptsVoucher: true,
+        publicOrderAcceptsOnlineCard: true,
+        publicOrderCardMaxInstallments: true,
+        publicOrderCardMinInstallmentCents: true,
       },
     });
 
@@ -242,6 +267,25 @@ export class PublicStoreController {
         addressMap: release.PUBLIC_ADDRESS_MAP,
       },
       /*
+       * A CHAVE PÚBLICA DO CAPTCHA — o que transforma ligar a defesa numa
+       * variável de ambiente em vez de um deploy do app da loja.
+       *
+       * Sem este campo, o storefront teria de trazer o provedor e a chave
+       * compilados dentro do bundle: ligar o captcha exigiria build novo, e
+       * cada instalação da plataforma precisaria do seu próprio build. Com ele,
+       * a tela pergunta "esta loja tem captcha?" e renderiza o widget do
+       * provedor certo sozinha.
+       *
+       * PUBLICAR A CHAVE DE SITE É SEGURO E É O DESENHO DOS DOIS PROVEDORES:
+       * ela aparece no HTML de qualquer página que use captcha. O que nunca sai
+       * daqui é o SEGREDO, que só existe dentro do processo da API e só viaja
+       * para o `siteverify`.
+       *
+       * `null` quando desligado, em vez de omitir a chave — chave que some
+       * conforme o caso é o que faz a tela do cliente virar `undefined`.
+       */
+      captcha: this.captcha?.publicDescriptor ?? null,
+      /*
        * PAGAR DENTRO DO SITE — a política da filial, não uma constante nossa.
        *
        * A tela não pode oferecer Pix online por conta própria: quem decide é a
@@ -261,6 +305,44 @@ export class PublicStoreController {
           ? (settings?.publicOrderOnlinePixMode ?? 'DISABLED').toLowerCase()
           : 'disabled',
         requiredAboveCents: settings?.publicOrderPrepayAboveCents ?? 0,
+        /*
+         * CARTAO: um objeto ao lado do Pix, e nao um terceiro valor DENTRO
+         * dele.
+         *
+         * As duas formas convivem — uma loja pode oferecer as duas, so uma ou
+         * nenhuma —, e o cartao precisa carregar coisas que o Pix nao tem
+         * (chave publica do provedor, teto de parcelas, piso por parcela,
+         * politica de 3DS). Espremer isso em `pix: 'card'` obrigaria a tela a
+         * escolher entre as duas formas e a inventar os quatro campos.
+         *
+         * `null` enquanto `PUBLIC_CARD_ONLINE` estiver fechada — que e o estado
+         * de hoje por BLK-CARD-001 —, e a loja se comporta exatamente como se
+         * esta frente nao existisse. A regra do storefront e a mesma do resto
+         * deste payload: ausente ou nulo significa DESLIGADO.
+         */
+        card: resolveOnlineCardPolicy({
+          releaseEnabled: release.PUBLIC_CARD_ONLINE,
+          branch: settings
+            ? {
+                acceptsOnlineCard: settings.publicOrderAcceptsOnlineCard,
+                maxInstallments: settings.publicOrderCardMaxInstallments,
+                minInstallmentCents:
+                  settings.publicOrderCardMinInstallmentCents,
+              }
+            : null,
+          environment: {
+            // SO A PRESENCA, nunca o valor: o token e o segredo da conta e nao
+            // pode chegar perto deste payload. Sem ele a cobranca morreria com
+            // 503 depois de o cliente digitar o cartao, entao a opcao nem
+            // aparece.
+            apiTokenConfigured: Boolean(
+              this.config?.get<string>('PAGSEGURO_TOKEN')?.trim(),
+            ),
+            publicKey: this.config?.get<string>('PAGSEGURO_CARD_PUBLIC_KEY'),
+            providerEnvironment: this.config?.get<string>('PAGSEGURO_ENV'),
+            threeDSecure: this.config?.get<string>('PAGSEGURO_CARD_3DS'),
+          },
+        }),
       },
       /*
        * PAGAR NA PORTA — o que a maquininha do entregador aceita.
@@ -532,7 +614,7 @@ export class PublicStoreController {
   @Header('Cache-Control', 'no-store')
   @HttpCode(202)
   @Post('s/:storeSlug/orders')
-  create(
+  async create(
     @CurrentStore() store: ResolvedStore,
     @Body() dto: CreatePublicOrderDto,
     @Ip() ip: string,
@@ -558,8 +640,74 @@ export class PublicStoreController {
           'Idempotency-Key deve ser igual ao clientRequestId deste pedido.',
       });
     }
+    /*
+     * PAGAR ONLINE É OUTRO RISCO, E POR ISSO É OUTRA PORTA.
+     *
+     * Pedido que paga na entrega arrisca comida; pedido que paga online arrisca
+     * o CARTÃO DE UM TERCEIRO na conta do lojista. As duas defesas abaixo
+     * tratam os dois casos de forma diferente por causa disso — e nenhuma delas
+     * consegue vir do `@Throttle` da rota, que é por rota e não enxerga o corpo.
+     */
+    const onlinePayment =
+      dto.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE ||
+      dto.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE;
+
+    // Primeiro o limite (barato, e local quando o Redis está em pé), depois o
+    // captcha (uma ida à rede). A ordem inversa faria a origem já estourada
+    // custar uma verificação paga a cada tentativa — o atacante escolheria o
+    // nosso orçamento como alvo.
+    if (onlinePayment) await this.attempts?.assertWithinAttempts(store, ip);
+
+    /*
+     * A VERIFICAÇÃO ACONTECE FORA DO COMANDO TRANSACIONAL, e não dentro dele.
+     *
+     * `runCriticalPublicCommand` roda o handler DENTRO de uma transação do
+     * Postgres. Uma ida à Cloudflare ali seguraria a transação aberta pelo
+     * tempo do timeout do captcha, em todo pedido — trocar um risco de fraude
+     * por contenção de banco na hora do rush não é um negócio bom.
+     *
+     * O PREÇO, escrito para quem for mexer na loja: token de captcha é de USO
+     * ÚNICO, e aqui ele é verificado antes de o replay idempotente ter chance
+     * de responder. Então a tela precisa emitir um token NOVO a cada envio,
+     * inclusive na retentativa que reusa o mesmo `clientRequestId`. É por isso
+     * que `captchaToken` fica fora da identidade do pedido em
+     * `canonicalIdempotencyRequest`: token novo com a mesma chave continua
+     * sendo o mesmo pedido.
+     */
+    const verdict: CaptchaVerdict = this.captcha
+      ? await this.captcha.verify(dto.captchaToken, ip)
+      : 'skipped';
+
+    /*
+     * `strict` SÓ PARA PAGAMENTO ONLINE — a assimetria está explicada inteira
+     * em `captchaAdmission`. Em resumo: quando o provedor do captcha não
+     * responde, deixar passar um pedido que paga na porta custa um trote que a
+     * loja recusa na revisão, e deixar passar um pagamento com cartão custa
+     * chargeback. A loja segue vendendo pelas outras formas.
+     */
+    if (captchaAdmission(verdict, { strict: onlinePayment }) === 'refuse') {
+      /*
+       * RECUSA EXPLÍCITA, ao contrário da isca `website`.
+       *
+       * A isca é silenciosa porque é invisível: dizer "você caiu na isca"
+       * ensina o autor do robô qual campo não preencher. O captcha é o oposto —
+       * ele está desenhado na tela, o robô sabe que existe, e esconder a recusa
+       * puniria só o cliente legítimo cujo desafio venceu enquanto ele escolhia
+       * a sobremesa. O código deixa a loja re-renderizar o widget sem depender
+       * da frase em português, que muda quando alguém melhora o texto.
+       */
+      throw new BadRequestException({
+        code: 'PUBLIC_CHECKOUT_CAPTCHA_REQUIRED',
+        message:
+          'Nao foi possivel confirmar que voce nao e um robo. ' +
+          'Refaca a verificacao de seguranca e envie o pedido de novo.',
+      });
+    }
+
     const request = PublicOrderService.canonicalIdempotencyRequest(dto);
-    return runCriticalPublicCommand(this.idempotency, store, {
+    // FASE 1 — SO BANCO. Ticket, cobranca reservada, journal e outbox fecham
+    // juntos, e nenhum byte sai para a rede aqui dentro.
+    const receipt = await runCriticalPublicCommand(this.idempotency, store, {
       ...PUBLIC_ORDER_IDEMPOTENCY.create,
       key,
       request,
@@ -569,6 +717,23 @@ export class PublicStoreController {
       resourceType: 'PublicOrderTicket',
       handler: () => this.orders.create(store, dto, ip),
     });
+
+    /*
+     * FASE 2 — O CARTAO, DEPOIS DO COMMIT.
+     *
+     * A mesma separacao que `payments.controller.ts` adotou para o Pix do PDV,
+     * e pelo mesmo motivo: `runCriticalPublicCommand` roda o handler DENTRO de
+     * uma transacao do Postgres, e falar com o PagBank la dentro seguraria a
+     * conexao e a trava da linha pelo tempo do timeout do provedor — em todo
+     * pedido de cartao, na hora do rush. `chargeReservedCard` recusa partir de
+     * dentro de uma transacao aberta, entao esta ordem nao pode ser desfeita
+     * por acidente num refactor.
+     *
+     * Pedido sem cartao passa reto (a funcao devolve o recibo intacto quando
+     * nao ha cobranca reservada), inclusive o replay idempotente e a resposta
+     * sintetica da isca.
+     */
+    return this.orders.cobrarCartaoSeNecessario(store, receipt, dto);
   }
 
   /**
@@ -698,12 +863,18 @@ export class PublicStoreController {
         })
       : null;
 
-    // A cobrança só é procurada onde ela pode existir: `PIX_ONLINE` é a única
-    // intenção que gera cobrança antes do aceite. Perguntar em todo pedido
-    // custaria uma consulta por consulta de acompanhamento — e a esmagadora
-    // maioria paga na entrega.
+    // A cobrança só é procurada onde ela pode existir: as duas intenções que
+    // pagam DENTRO do link geram cobrança antes do aceite, e nenhuma outra.
+    // Perguntar em todo pedido custaria uma consulta por consulta de
+    // acompanhamento — e a esmagadora maioria paga na entrega.
+    //
+    // O cartão entra aqui porque, sem ele, quem pagou com cartão veria o bloco
+    // de pagamento vazio para sempre: `PaymentCharge` é o único lugar onde o
+    // "pago/confirmando/estornado" dele existe, e a tela de acompanhamento é a
+    // única superfície que o cliente tem depois de enviar.
     const charge =
-      ticket.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE
+      ticket.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE ||
+      ticket.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE
         ? await this.prisma.paymentCharge.findFirst({
             where: {
               tenantId: store.tenantId,

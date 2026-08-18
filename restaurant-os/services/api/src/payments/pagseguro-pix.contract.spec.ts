@@ -31,13 +31,29 @@ const FAKE_TOKEN = 'token-fake-local-nunca-rede';
 const ORDER_ID = 'ORDE_FAKE0001-0000-4000-8000-000000000001';
 const PAID_CHARGE_ID = 'CHAR_FAKE0001-0000-4000-8000-000000000001';
 
+/*
+ * A identidade do pagador que o provedor exige. Medida contra o sandbox REAL em
+ * 18/08/2026: sem `customer.email` e `customer.tax_id` a criacao responde 400
+ * `40001 must not be null`. E dado do ESTABELECIMENTO, nao do cliente — nao ha
+ * CPF nem e-mail de cliente em lugar nenhum do sistema, e inventar um gravaria
+ * identidade falsa no extrato do dono.
+ */
+const FAKE_PAYER = {
+  PAGSEGURO_PAYER_EMAIL: 'financeiro@exemplo.test',
+  PAGSEGURO_PAYER_TAX_ID: '12345678000199',
+};
+
 function buildClient(
   script: FakePagSeguroScript,
   env: Record<string, string> = {},
 ) {
   const transport = new FakePagSeguroTransport(script);
   const client = new PagSeguroClient(
-    new ConfigService({ PAGSEGURO_TOKEN: FAKE_TOKEN, ...env }),
+    new ConfigService({
+      PAGSEGURO_TOKEN: FAKE_TOKEN,
+      ...FAKE_PAYER,
+      ...env,
+    }),
     transport,
   );
   return { client, transport };
@@ -112,6 +128,67 @@ describe('contrato de provider — pagseguro (client sobre o harness)', () => {
       expect(orderBody(transport).notification_urls).toEqual([
         'https://api.exemplo.test/api/payments/webhooks/pagseguro',
       ]);
+    });
+
+    /*
+     * ESTES TRES NASCERAM DE UMA FALHA EM PRODUCAO, NAO DE UM GOLDEN.
+     *
+     * Em 18/08/2026 a primeira cobranca real de sandbox devolveu 400
+     * `40001 must not be null` em `customer`. Todos os goldens passavam: o
+     * transporte falso aceitava o corpo sem `customer` porque nenhum teste
+     * afirmava que ele deveria existir. O provedor exige os TRES campos —
+     * medido variante por variante: so `name` reclama de email e tax_id; com
+     * email reclama de tax_id; com tax_id reclama de email; os tres dao 201.
+     */
+    it('manda a identidade do pagador que o provedor exige', async () => {
+      const { client, transport } = buildClient({
+        createOrder: [pagseguroGoldenReplies.orderCreated()],
+      });
+      await client.createPixCharge({
+        referenceId: 'charge-local-1',
+        amountCents: 5000,
+        expiresAtIso: '2026-08-06T12:30:00.000-03:00',
+        idempotencyKey: 'charge-local-1',
+        payerName: 'Maria de Souza',
+      });
+      expect(orderBody(transport).customer).toEqual({
+        name: 'Maria de Souza',
+        email: 'financeiro@exemplo.test',
+        tax_id: '12345678000199',
+      });
+    });
+
+    it('usa nome generico quando a conta e anonima — mesa nao tem cliente identificado', async () => {
+      const { client, transport } = buildClient({
+        createOrder: [pagseguroGoldenReplies.orderCreated()],
+      });
+      await client.createPixCharge({
+        referenceId: 'charge-local-1',
+        amountCents: 5000,
+        expiresAtIso: '2026-08-06T12:30:00.000-03:00',
+        idempotencyKey: 'charge-local-1',
+      });
+      const customer = orderBody(transport).customer as Record<string, unknown>;
+      expect(customer.name).toBe('Cliente');
+      expect(customer.tax_id).toBe('12345678000199');
+    });
+
+    it('sem identidade configurada FALHA NOMEADA e nao toca a rede', async () => {
+      const { client, transport } = buildClient(
+        { createOrder: [pagseguroGoldenReplies.orderCreated()] },
+        { PAGSEGURO_PAYER_EMAIL: '', PAGSEGURO_PAYER_TAX_ID: '' },
+      );
+      await expect(
+        client.createPixCharge({
+          referenceId: 'charge-local-1',
+          amountCents: 5000,
+          expiresAtIso: '2026-08-06T12:30:00.000-03:00',
+          idempotencyKey: 'charge-local-1',
+        }),
+      ).rejects.toMatchObject({ code: 'PAGSEGURO_PAYER_IDENTITY_MISSING' });
+      // Falta de CONFIGURACAO nao pode virar chamada externa: o operador veria
+      // "erro ao gerar QR" sem saber que o conserto e preencher uma variavel.
+      expect(transport.calls.length).toBe(0);
     });
 
     it('omite a chave do callback quando nao ha URL — nunca adivinha uma', async () => {
@@ -663,7 +740,7 @@ function buildServiceHarness(options: {
     new ConfigService(
       options.token === null
         ? {}
-        : { PAGSEGURO_TOKEN: options.token ?? FAKE_TOKEN },
+        : { PAGSEGURO_TOKEN: options.token ?? FAKE_TOKEN, ...FAKE_PAYER },
     ),
     transport,
   );

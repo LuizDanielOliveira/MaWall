@@ -308,6 +308,56 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
         payment.requiredAboveCents,
         "store.onlinePayment.requiredAboveCents",
       );
+      /*
+       * CARTAO ONLINE — validado so quando VEM, pelo mesmo motivo do bloco
+       * inteiro acima: hoje a capability `PUBLIC_CARD_ONLINE` esta fechada
+       * (BLK-CARD-001) e nenhuma API publica este objeto. Recusar a resposta
+       * inteira por causa dele derrubaria a loja para todo mundo.
+       *
+       * `publicKey` e `threeDSecureSession` sao `plainString`/nulaveis e nao
+       * `string`: vazio e um valor legitimo do servidor ("liguei o modo mas
+       * ainda nao tenho chave"), e quem transforma isso em "nao oferecer" e a
+       * politica, nao o parser. Recusar aqui trocaria uma opcao ausente por
+       * uma loja que nao abre.
+       */
+      if (payment.card !== null && payment.card !== undefined) {
+        const card = record(payment.card, "store.onlinePayment.card");
+        enumValue(
+          card.mode,
+          ["disabled", "offered"],
+          "store.onlinePayment.card.mode",
+        );
+        nullableString(card.publicKey, "store.onlinePayment.card.publicKey");
+        nonNegativeInteger(
+          card.maxInstallments,
+          "store.onlinePayment.card.maxInstallments",
+        );
+        moneyCents(
+          card.minInstallmentCents,
+          "store.onlinePayment.card.minInstallmentCents",
+        );
+        enumValue(
+          card.threeDSecure,
+          ["off", "required"],
+          "store.onlinePayment.card.threeDSecure",
+        );
+        if (
+          card.threeDSecureSession !== null &&
+          card.threeDSecureSession !== undefined
+        ) {
+          plainString(
+            card.threeDSecureSession,
+            "store.onlinePayment.card.threeDSecureSession",
+          );
+        }
+        if (card.environment !== null && card.environment !== undefined) {
+          enumValue(
+            card.environment,
+            ["sandbox", "production"],
+            "store.onlinePayment.card.environment",
+          );
+        }
+      }
     }
     // Ausente = API mais velha que esta tela. A tela trata como desligado, que
     // e o comportamento de sempre; recusar a resposta inteira aqui derrubaria

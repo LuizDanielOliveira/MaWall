@@ -114,6 +114,7 @@ export function DoneScreen({
   paymentLabel,
   charge,
   awaitingOnlinePayment,
+  onlineMethod = null,
   newOrderBlocked,
   onTrackingConfirmed,
   onNewOrder,
@@ -135,6 +136,21 @@ export function DoneScreen({
   charge: OnlineCharge | null;
   /** O cliente escolheu pagar agora — mesmo que o QR nao tenha saido. */
   awaitingOnlinePayment: boolean;
+  /**
+   * QUAL pagamento online — e `null` quando esta tela não tem como saber.
+   *
+   * O cartão não tem código para copiar, não tem prazo para vencer e não pede
+   * nada do cliente depois do envio: ele muda o título e reduz o bloco a três
+   * desfechos. Reaproveitar as frases de Pix aqui faria a confirmação de um
+   * cartão aprovado mandar a pessoa abrir o app do banco.
+   *
+   * `null` é o caso de quem REABRIU o link: a forma de pagamento vive só na
+   * memória de quem acabou de enviar, e o acompanhamento não a devolve (o
+   * link circula em grupo de família, e o corpo dele é uma lista fechada de
+   * oito campos). Aí o título fica neutro — chutar "Pix" afirmaria a forma
+   * errada para metade dos pedidos.
+   */
+  onlineMethod?: 'PIX' | 'CARD' | null;
   /** Resultado ainda incerto: outra UUID permanece proibida. */
   newOrderBlocked: boolean;
   /** O tracking resolveu o POST antes incerto e pode liberar outro pedido. */
@@ -505,8 +521,30 @@ export function DoneScreen({
         */}
         {awaitingOnlinePayment || paymentStatus !== null ? (
           <div className="shop-note" role="note">
-            <strong>{t.track.payTitle}</strong>
-            {paymentStatus === "PAID" ? (
+            <strong>
+              {onlineMethod === "CARD"
+                ? t.track.payCardTitle
+                : onlineMethod === "PIX"
+                  ? t.track.payTitle
+                  : t.track.payUnknownTitle}
+            </strong>
+            {/*
+              O CARTÃO SAI ANTES DA ÁRVORE DO PIX porque quase nada dela se
+              aplica: não há código para copiar, não há relógio para vencer e
+              não há "o código não saiu". Sobram três desfechos, e o do meio —
+              "confirmando" — existe porque a captura pode levar alguns
+              segundos depois do 3-D Secure, e nesse intervalo o cliente
+              precisa ler que não é para pagar de novo.
+            */}
+            {onlineMethod === "CARD" ? (
+              paymentStatus === "PAID" ? (
+                <div>{t.track.payCardApproved}</div>
+              ) : paymentStatus === "REFUNDED" ? (
+                <div>{t.track.payRefunded}</div>
+              ) : (
+                <div>{t.track.payCardPending}</div>
+              )
+            ) : paymentStatus === "PAID" ? (
               <div>{t.track.payPaid}</div>
             ) : paymentStatus === "REFUNDED" ? (
               <div>{t.track.payRefunded}</div>

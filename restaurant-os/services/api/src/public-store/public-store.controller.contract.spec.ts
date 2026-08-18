@@ -42,6 +42,17 @@ function buildController(releaseOverrides: Record<string, unknown> = {}) {
       .fn()
       .mockReturnValue({ kind: 'reduced', ticketId: 'ticket-1' }),
     replayPublicReceipt: jest.fn().mockResolvedValue({ replayed: true }),
+    /*
+     * A FASE 2 ENTRA NO DUBLE porque ela agora faz parte da rota.
+     *
+     * Ela devolve o recibo intacto: o que estes contratos afirmam e sobre a
+     * fase 1 (amarracao de chave, codec, recusa antes do journal), e um duble
+     * que inventasse desfecho de cartao mediria outra coisa. O comportamento
+     * do cartao tem contrato proprio, com o servico de verdade.
+     */
+    cobrarCartaoSeNecessario: jest
+      .fn()
+      .mockImplementation((_store: unknown, receipt: unknown) => receipt),
   };
   const config = {
     get: (key: string) => {
@@ -104,28 +115,42 @@ describe('PublicStoreController PUB-01 contracts', () => {
     expect(options.replayResult).toEqual(expect.any(Function));
   });
 
-  it('recusa antes do journal quando Idempotency-Key difere do UUID do corpo', () => {
+  /*
+   * AS TRES RECUSAS ABAIXO VIRARAM `rejects`, E O QUE ELAS AFIRMAM NAO MUDOU.
+   *
+   * `create` passou a ser `async` porque o captcha do checkout e uma ida a
+   * rede. Numa funcao `async` ate o `throw` sincrono sai como promessa
+   * rejeitada, entao `expect(() => …).toThrow(…)` deixaria a excecao escapar
+   * como rejeicao nao tratada — que e como este arquivo quebrou: o Node
+   * derrubou o processo do teste inteiro e a suite virou "failed to run", sem
+   * uma linha dizendo qual assercao caiu.
+   *
+   * O que estes testes protegem continua igual e continua valendo: a recusa
+   * acontece ANTES do journal e ANTES do servico. Sincronia nunca foi a
+   * garantia — o Nest sempre esperou o retorno do handler.
+   */
+  it('recusa antes do journal quando Idempotency-Key difere do UUID do corpo', async () => {
     const { controller, runTransactional } = buildController();
 
-    expect(() =>
+    await expect(
       controller.create(
         STORE,
         request(),
         '203.0.113.7',
         'f2d0b335-91ad-4243-befe-09ecdbd069e0',
       ),
-    ).toThrow('Idempotency-Key deve ser igual');
+    ).rejects.toThrow('Idempotency-Key deve ser igual');
     expect(runTransactional).not.toHaveBeenCalled();
   });
 
-  it('recusa retirada antes do journal quando PUBLIC_PICKUP esta desligada', () => {
+  it('recusa retirada antes do journal quando PUBLIC_PICKUP esta desligada', async () => {
     const { controller, orders, runTransactional } = buildController({
       PUBLIC_PICKUP: 'false',
     });
 
-    expect(() =>
+    await expect(
       controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
-    ).toThrow('Retirada indisponivel');
+    ).rejects.toThrow('Retirada indisponivel');
     expect(runTransactional).not.toHaveBeenCalled();
     expect(orders.create).not.toHaveBeenCalled();
   });
@@ -146,14 +171,14 @@ describe('PublicStoreController PUB-01 contracts', () => {
     ],
   ])(
     'perfil beta de producao recusa %s antes do journal e do servico',
-    (_name, body, message) => {
+    async (_name, body, message) => {
       const { controller, orders, runTransactional } = buildController({
         NODE_ENV: 'production',
       });
 
-      expect(() =>
+      await expect(
         controller.create(STORE, body, '203.0.113.7', REQUEST_ID),
-      ).toThrow(message);
+      ).rejects.toThrow(message);
       expect(runTransactional).not.toHaveBeenCalled();
       expect(orders.create).not.toHaveBeenCalled();
     },
@@ -202,6 +227,17 @@ describe('PublicStoreController PUB-01 contracts', () => {
     expect(payload.onlinePayment).toEqual({
       pix: 'disabled',
       requiredAboveCents: 12_000,
+      /*
+       * `null`, e nao um objeto com `mode: disabled`.
+       *
+       * Os dois significam coisas diferentes e a diferenca e o que este
+       * contrato protege: `null` e "esta API nao tem cartao" (capability
+       * fechada por BLK-CARD-001, que e o estado de hoje), enquanto
+       * `{ mode: disabled }` seria uma instalacao COM cartao cuja filial
+       * escolheu nao usar. Se um dia esta linha virar objeto sem ninguem
+       * mexer na capability, alguem afrouxou a parede.
+       */
+      card: null,
     });
     /*
      * O VALE ATRAVESSA SEM PASSAR POR CAPACIDADE DE RELEASE.
@@ -227,7 +263,9 @@ describe('PublicStoreController PUB-01 contracts', () => {
         {} as never,
         {} as never,
         {} as never,
-        { issueCartSession: jest.fn().mockReturnValue('cart-session') } as never,
+        {
+          issueCartSession: jest.fn().mockReturnValue('cart-session'),
+        } as never,
         prisma as never,
         {} as never,
         {} as never,

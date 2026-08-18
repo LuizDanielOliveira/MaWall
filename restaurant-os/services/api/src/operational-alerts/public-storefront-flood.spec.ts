@@ -213,6 +213,94 @@ describe('alerta de enxurrada no link publico', () => {
     );
   });
 
+  /*
+   * TESTE DE CARTAO — a terceira causa, e a que NAO e enxurrada.
+   *
+   * O detector mora em `CheckoutAttemptGuardService` e conta num contador
+   * compartilhado; o que estes testes fixam e o outro lado da costura: que o
+   * sinal vira uma linha que o gerente consegue ler e agir em cima.
+   *
+   * O defeito que eles prendem e especifico. Ate a terceira causa existir, este
+   * servico escolhia titulo, severidade e texto com um ternario binario
+   * (`isQuote ? … : …`). Somar `card_testing` sem mexer nele faria a causa nova
+   * cair no lado "senao", e o gerente leria "Enxurrada de pedidos no link
+   * público" — com a acao errada em cima — para um ataque de cartao. Nenhum
+   * teste existente ficaria vermelho, porque nenhum deles conhecia a causa
+   * nova: e uma mentira que passa no CI.
+   */
+  it('teste de cartao abre alerta PROPRIO, e nao um de enxurrada', async () => {
+    const { signals, createOrUpdate } = build();
+
+    signals.cardTestingSuspected(loja, {
+      declines: 7,
+      windowMs: 600_000,
+      resetInMs: 240_000,
+    });
+    await drenar();
+
+    expect(createOrUpdate).toHaveBeenCalledTimes(1);
+    const alerta = createOrUpdate.mock.calls[0][0];
+    expect(alerta).toMatchObject({
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      // Tipo separado: a central filtra e agrupa por tipo, e esconder a linha
+      // mais cara da tela atras de um titulo sobre volume de pedido a mataria.
+      type: 'PUBLIC_STOREFRONT_CARD_TESTING',
+      // CRITICAL sem a ressalva de "operacao normal" que rebaixa o teto de
+      // pedido: recusa de cartao em serie nunca e operacao normal, e nada disso
+      // da sinal na cozinha.
+      severity: AlertSeverity.CRITICAL,
+      entity: 'Branch',
+      entityId: 'branch-a:card_testing',
+    });
+    expect(alerta.title).not.toContain('Enxurrada');
+    expect(alerta.message).toContain('7 vezes');
+    // A mensagem precisa dizer O QUE FAZER, e nao so o que aconteceu.
+    expect(alerta.message).toContain('Pause o pagamento online');
+    // E precisa dizer que a loja NAO precisa parar de vender.
+    expect(alerta.message).toContain('pagando na entrega');
+    expect(alerta.metadata).toMatchObject({ cause: 'card_testing' });
+  });
+
+  it('o alerta de cartao carrega ate quando a condicao vale', async () => {
+    // A varredura roda em OUTRO processo e nao enxerga a janela de quem contou.
+    // Sem esta data o alerta ficaria aberto para sempre depois que o ataque
+    // passasse — e alerta que nunca fecha e alerta que o operador aprende a
+    // ignorar.
+    const { signals, createOrUpdate } = build();
+    const agora = new Date('2026-08-10T21:32:00.000Z').getTime();
+    jest.spyOn(Date, 'now').mockReturnValue(agora);
+
+    signals.cardTestingSuspected(loja, {
+      declines: 5,
+      windowMs: 600_000,
+      resetInMs: 240_000,
+    });
+    await drenar();
+
+    expect(createOrUpdate.mock.calls[0][0].metadata?.activeUntilMs).toBe(
+      agora + 240_000,
+    );
+  });
+
+  it('cartao e enxurrada ocupam linhas separadas da central', async () => {
+    // Mesma filial, duas condicoes ao mesmo tempo: os `entityId` diferentes sao
+    // o que impede uma sobrescrever a outra e a central ficar alternando entre
+    // as duas mensagens a cada varredura.
+    const { signals, createOrUpdate } = build();
+
+    signals.cardTestingSuspected(loja, {
+      declines: 5,
+      windowMs: 600_000,
+      resetInMs: 240_000,
+    });
+    signals.deliveryQuoteQuotaExhausted(loja, 43 * 60_000);
+    await drenar();
+
+    const ids = createOrUpdate.mock.calls.map((call) => call[0].entityId);
+    expect(new Set(ids).size).toBe(2);
+  });
+
   /**
    * AF9b: o numero do `Retry-After` deixa de ser derivado na borda.
    *

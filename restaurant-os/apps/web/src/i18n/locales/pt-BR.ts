@@ -398,6 +398,24 @@ const ptBR = {
           on: "O cliente escolhe vale-refeição no site e a maquininha vai com o entregador. Só ligue se ela aceita Sodexo, Alelo, VR ou Ticket.",
           off: "Quem paga com vale não encontra a opção e fecha a loja sem pedir. Ligue se a sua maquininha aceita Sodexo, Alelo, VR ou Ticket.",
         },
+        card: {
+          label: "Cartão pago no site",
+          // O lado LIGADO diz o que muda para a loja (o dinheiro chega antes,
+          // com taxa e prazo de repasse); o lado DESLIGADO diz o que custa não
+          // ter. Nenhum dos dois menciona homologação: quem lê é dono de
+          // restaurante escolhendo como quer receber.
+          on: "O cliente paga com cartão na hora do pedido, com verificação do banco emissor. O dinheiro cai na conta do provedor, com taxa e prazo dele — confira pelo extrato, não pela gaveta.",
+          off: "Quem só tem cartão precisa esperar o entregador chegar com a maquininha — e desiste no pedido caro, que é justamente o que mais dói perder.",
+          installments: "Parcelar em até",
+          installmentsUnit: "x",
+          installmentsHint:
+            "Parcelar adia o repasse: o provedor deposita por parcela. Em 1x o cliente paga à vista.",
+          minInstallment: "Valor mínimo por parcela",
+          minInstallmentHint:
+            "Abaixo disso a loja não oferece a parcela. Zero libera qualquer valor.",
+          releaseNotice:
+            "O cartão fica guardado como preferência e só aparece para o cliente quando o recurso for liberado para a sua conta.",
+        },
       },
       identity: {
         title: "A cara da loja",
@@ -2998,6 +3016,7 @@ const ptBR = {
       debit: "Débito",
       pix: "Pix",
       pixOnline: "Pix online",
+      cardOnline: "Cartão online",
       voucher: "Voucher",
     },
     trend: {
@@ -3495,6 +3514,7 @@ const ptBR = {
       debitMachine: "Débito na maquininha",
       pixExternal: "Pix externo",
       pixOnline: "Pix online",
+      cardOnline: "Cartão online",
       voucher: "Voucher",
       courtesy: "Cortesia",
       pending: "Pendente",
@@ -3792,6 +3812,7 @@ const ptBR = {
       debitMachine: "Débito na maquininha",
       pixExternal: "Pix externo",
       pixOnline: "Pix online",
+      cardOnline: "Cartão online",
       voucher: "Voucher",
       courtesy: "Cortesia",
       pending: "Pendente",
@@ -5737,6 +5758,7 @@ const ptBR = {
         debitMachine: "Débito na maquininha",
         pixExternal: "Pix externo",
         pixOnline: "Pix online",
+        cardOnline: "Cartão online",
         voucher: "Voucher",
         courtesy: "Cortesia",
         pending: "Pendente",
@@ -6774,6 +6796,7 @@ const ptBR = {
       debitMachine: "Débito na maquininha",
       pixExternal: "Pix externo",
       pixOnline: "Pix online",
+      cardOnline: "Cartão online",
       voucher: "Voucher",
       courtesy: "Cortesia",
       pending: "Pendente",

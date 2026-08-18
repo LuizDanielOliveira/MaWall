@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   GeocodePrecisionSource,
   OrderChannel,
+  PaymentChargeRail,
   Prisma,
   PublicOrderOnlinePixMode,
   PublicOrderPaymentIntent,
@@ -172,11 +173,53 @@ export type PublicOrderAccepted = {
 const PUBLIC_ORDER_RECEIPT_KIND = 'mawall.public-order-receipt.v2';
 const receiptTicketId = Symbol('public-order-receipt-ticket-id');
 const syntheticReceipt = Symbol('public-order-synthetic-receipt');
+/**
+ * A COBRANCA RESERVADA NA FASE 1, para a fase 2 saber o que cobrar.
+ *
+ * Nao enumeravel, como as duas irmas acima: ela nao e resposta ao cliente — o
+ * corpo do pedido nao ganha campo nenhum por causa disto. Ela e o fio entre as
+ * duas metades do comando de cartao, que precisam ser separadas por um COMMIT:
+ * a linha de cobranca fecha com o ticket dentro da transacao, e so depois o
+ * controller fala com o provedor.
+ *
+ * Sem este fio, a fase 2 teria de reencontrar a cobranca por consulta — uma
+ * consulta a mais na rota mais cara do storefront, e uma segunda definicao de
+ * "qual e a cobranca deste pedido" para divergir da primeira.
+ */
+const receiptChargeId = Symbol('public-order-receipt-charge-id');
 
 type PublicOrderAcceptedInternal = PublicOrderAccepted & {
   [receiptTicketId]: string;
   [syntheticReceipt]: boolean;
+  [receiptChargeId]?: string;
 };
+
+/**
+ * A cobranca de cartao pendurada neste recibo — o handoff da fase 1 para a
+ * fase 2, tanto no primeiro envio quanto no replay idempotente.
+ *
+ * `null` para todo pedido que nao reservou cobranca (dinheiro na porta, Pix na
+ * porta, vale, ou a resposta sintetica da isca). Quem chama nao precisa saber
+ * qual desses e — precisa saber se ha algo a cobrar.
+ */
+export function publicOrderCardChargeOf(
+  result: PublicOrderAccepted,
+): string | null {
+  return (result as PublicOrderAcceptedInternal)[receiptChargeId] ?? null;
+}
+
+/**
+ * O ticket deste recibo, para quem precisa continuar o comando depois do
+ * commit. `null` no recibo sintetico da isca — que nao tem ticket nenhum, e
+ * cujo caminho tem de morrer aqui em silencio, como ele morre em todo lugar.
+ */
+export function publicOrderReceiptTicketOf(
+  result: PublicOrderAccepted,
+): string | null {
+  const internal = result as PublicOrderAcceptedInternal;
+  if (internal[syntheticReceipt] === true) return null;
+  return internal[receiptTicketId] ?? null;
+}
 
 type StoredPublicOrderReceipt = {
   kind: typeof PUBLIC_ORDER_RECEIPT_KIND;
@@ -269,10 +312,32 @@ export class PublicOrderService {
    * Identidade semantica do POST publico. `elapsedMs` e deliberadamente
    * excluido: mede a tela, nao o pedido, e cresce entre uma tentativa e outra.
    * Todo campo de negocio presente ou futuro continua entrando por default.
+   *
+   * `captchaToken` sai pela MESMA razao, e o custo de esquecer seria maior: ele
+   * e de uso unico, entao a retentativa correta manda um token NOVO com o mesmo
+   * `clientRequestId`. Se ele entrasse na identidade, essa retentativa seria
+   * lida como um pedido diferente reusando a chave — e o cliente que so perdeu
+   * a conexao receberia um conflito de idempotencia em vez do seu pedido.
+   *
+   * `card` SAI PELOS DOIS MOTIVOS DE UMA VEZ, e o primeiro nao e de
+   * idempotencia — e de ESCOPO PCI. O que o kernel faz com `request` e GRAVAR:
+   * ele persiste o corpo canonico no journal para poder comparar replays. Com
+   * o cartao dentro, o blob cifrado do portador ficaria no banco, no backup, na
+   * replica e em todo dump — cifrado, sim, mas dado de portador guardado por
+   * nos, que e exatamente a propriedade que esta frente inteira existe para
+   * nao ter. Ele tambem e de uso unico e muda a cada tentativa, entao mante-lo
+   * quebraria a retentativa legitima do mesmo jeito que o captcha quebraria.
+   *
+   * Consequencia deliberada: dois envios com o MESMO `clientRequestId` e
+   * cartoes diferentes sao o mesmo pedido. Quem decide o dinheiro nao e o
+   * corpo — e a linha de `PaymentCharge` reservada na fase 1, que converge para
+   * uma cobranca so.
    */
   static canonicalIdempotencyRequest(dto: CreatePublicOrderDto) {
     const stable = { ...dto };
     delete stable.elapsedMs;
+    delete stable.captchaToken;
+    delete stable.card;
     return stable;
   }
 
@@ -305,7 +370,21 @@ export class PublicOrderService {
       status: result.status,
       totalCents: result.totalCents,
       ...(result.scheduledFor ? { scheduledFor: result.scheduledFor } : {}),
-      ...(result.payment ? { paymentChargeId: result.payment.chargeId } : {}),
+      /*
+       * A MESMA CHAVE PARA OS DOIS TRILHOS, de propósito.
+       *
+       * `paymentChargeId` sempre significou "a cobrança deste recibo", e no Pix
+       * ela vinha do bloco `payment` porque lá a cobrança e o QR nascem juntos.
+       * O cartão não tem QR nenhum para devolver, mas tem a MESMA cobrança — e
+       * inventar uma segunda chave faria o replay ter dois lugares para
+       * procurar o mesmo dinheiro.
+       */
+      ...((internal[receiptChargeId] ?? result.payment?.chargeId)
+        ? {
+            paymentChargeId:
+              internal[receiptChargeId] ?? result.payment?.chargeId,
+          }
+        : {}),
     };
   }
 
@@ -368,12 +447,29 @@ export class PublicOrderService {
       },
       select: {
         id: true,
+        rail: true,
         qrText: true,
         qrImageUrl: true,
         expiresAt: true,
       },
     });
-    if (!charge?.qrText || !charge.expiresAt) {
+    if (!charge) throw new Error('PUBLIC_ORDER_RECEIPT_PAYMENT_UNAVAILABLE');
+
+    /*
+     * O CARTAO REPLICA SEM BLOCO DE PAGAMENTO — e com o fio da fase 2 intacto.
+     *
+     * Nao ha QR para devolver e nao ha prazo para mostrar: o corpo do replay e
+     * identico ao do primeiro envio. O que ATRAVESSA e o id da cobranca, para
+     * que a fase 2 do controller consiga convergir — se o primeiro POST morreu
+     * entre o commit e a resposta do provedor, esta e a chance de terminar a
+     * cobranca em vez de deixar o cliente com um pedido que ninguem vai poder
+     * aceitar.
+     */
+    if (charge.rail === PaymentChargeRail.CARD) {
+      return withReceiptIdentity(response, receipt.ticketId, false, charge.id);
+    }
+
+    if (!charge.qrText || !charge.expiresAt) {
       throw new Error('PUBLIC_ORDER_RECEIPT_PAYMENT_UNAVAILABLE');
     }
     return {
@@ -406,6 +502,17 @@ export class PublicOrderService {
       !release.PUBLIC_PIX_ONLINE
     ) {
       throw new ConflictException('Pix online indisponivel neste momento');
+    }
+    if (
+      dto.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE &&
+      !release.PUBLIC_CARD_ONLINE
+    ) {
+      // A mesma parede do Pix, por um bloqueio mais caro: BLK-CARD-001 (escopo
+      // PCI, KYC, 3DS, antifraude) e decisao humana pendente. E ela fica ANTES
+      // de qualquer escrita — inclusive antes de a isca responder —, porque
+      // gravar intencao de cartao numa instalacao sem provedor aprovado deixa
+      // um pedido que ninguem consegue pagar nem recusar.
+      throw new ConflictException('Cartao online indisponivel neste momento');
     }
 
     if (this.looksAutomated(dto)) {
@@ -447,6 +554,9 @@ export class PublicOrderService {
         publicOrderOnlinePixMode: true,
         publicOrderPrepayAboveCents: true,
         publicOrderAcceptsVoucher: true,
+        publicOrderAcceptsOnlineCard: true,
+        publicOrderCardMaxInstallments: true,
+        publicOrderCardMinInstallmentCents: true,
       },
     });
     if (!settings) {
@@ -723,8 +833,52 @@ export class PublicOrderService {
        * existe e deixar a venda parada esperando uma certificacao sem objeto.
        */
       voucherEnabled: settings.publicOrderAcceptsVoucher,
+      /*
+       * CARTAO NO LINK: as DUAS chaves em serie, e nao uma.
+       *
+       * `release.PUBLIC_CARD_ONLINE` protege o AMBIENTE (contrato com o
+       * provedor, KYC, 3DS, antifraude, escopo PCI — BLK-CARD-001) e hoje esta
+       * fechada em producao por decisao humana pendente. A coluna da filial
+       * protege a LOJA que ainda nao combinou cartao com ninguem. Nenhuma das
+       * duas substitui a outra: com so a capability, ligar o cartao ligaria
+       * para todas as filiais de uma vez; com so a coluna, uma instalacao sem
+       * provedor aprovado passaria a cobrar cartao.
+       */
+      onlineCardEnabled:
+        release.PUBLIC_CARD_ONLINE && settings.publicOrderAcceptsOnlineCard,
       regionalization: store,
     });
+
+    /*
+     * O CARTAO E A FORMA TEM DE CONCORDAR — nos dois sentidos, e no servidor.
+     *
+     * Sem blob e com `CARD_ONLINE`, o pedido nasceria sem pagamento nenhum: a
+     * loja separa a comida, o entregador sai e o dinheiro nao existe em lugar
+     * nenhum. Com blob e QUALQUER outra forma, seria uma cobranca de cartao em
+     * cima de quem escolheu pagar em dinheiro na porta.
+     *
+     * A tela ja faz as duas checagens, e isso nao basta: a tela pode estar
+     * velha, e este endpoint e anonimo — o `disabled` de um botao nunca pode
+     * ser a unica guarda de dinheiro.
+     */
+    const querCartao =
+      payment.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE;
+    if (querCartao && !dto.card) {
+      throw new BadRequestException(
+        'Informe os dados do cartao para pagar pelo link',
+      );
+    }
+    if (!querCartao && dto.card) {
+      throw new BadRequestException(
+        'Este pedido nao foi enviado como pagamento com cartao',
+      );
+    }
+    if (querCartao && dto.card) {
+      this.assertParcelamentoPermitido(dto.card.installments, totalCents, {
+        maxInstallments: settings.publicOrderCardMaxInstallments,
+        minInstallmentCents: settings.publicOrderCardMinInstallmentCents,
+      });
+    }
 
     /*
      * QUANDO A REGRA EXIGE PAGAR ANTES.
@@ -738,12 +892,25 @@ export class PublicOrderService {
       onlinePixReleaseEnabled &&
       settings.publicOrderOnlinePixMode === PublicOrderOnlinePixMode.REQUIRED &&
       totalCents > settings.publicOrderPrepayAboveCents;
-    if (
-      exigePrePagamento &&
-      payment.paymentIntent !== PublicOrderPaymentIntent.PIX_ONLINE
-    ) {
+    /*
+     * A EXIGENCIA E SOBRE O DINHEIRO ENTRAR ANTES — NAO sobre ser Pix.
+     *
+     * Ate o cartao existir, "pagou antes" e "pagou por Pix" eram a mesma coisa
+     * e a condicao podia ser escrita com um valor so. Agora sao duas, e manter
+     * a comparacao unica recusaria justamente o pedido CARO pago no cartao: a
+     * tela oferece as duas formas acima do piso (e ela esta certa em oferecer),
+     * o cliente escolhe cartao, paga, e o servidor devolve 400 mandando pagar
+     * por Pix. Perder essa venda seria pior do que nao ter a regra.
+     *
+     * `CARD_ONLINE` so chega aqui se a filial e a capability ligaram o cartao —
+     * `resolvePaymentIntent` ja recusou o resto antes.
+     */
+    const pagaAntes =
+      payment.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE ||
+      payment.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE;
+    if (exigePrePagamento && !pagaAntes) {
       throw new BadRequestException(
-        'Pedidos deste valor precisam ser pagos por Pix na hora do pedido.',
+        'Pedidos deste valor precisam ser pagos na hora do pedido.',
       );
     }
 
@@ -894,13 +1061,54 @@ export class PublicOrderService {
         }
       };
       scheduleAfterCommit(notifyCreated);
-      if (!scheduledFor) {
+      /*
+       * O CARTAO NAO PASSA PELO AUTOMATICO AQUI — ele passa DEPOIS DE PAGAR.
+       *
+       * Neste ponto a cobranca acabou de ser reservada e ninguem falou com o
+       * provedor ainda: aceitar agora materializaria comida contra um cartao
+       * que pode ser recusado dois segundos depois. E a trava do aceite (que
+       * exige cobranca PAGA) tambem nao resolveria sozinha — ela recusaria o
+       * automatico para sempre, e a loja que ligou o autoaceite passaria a ter
+       * fila humana so nos pedidos de cartao, sem entender por que.
+       *
+       * Quem chama o automatico do cartao e a fase 2, depois do `paid`. Ver
+       * `PublicStoreController.create`.
+       */
+      if (!scheduledFor && !querCartao) {
         const autoAccept = () =>
           this.inbox
             .aceitarAutomaticamente(store.tenantId, store.branchId, ticket.id)
             .then(() => undefined);
         scheduleAfterCommit(autoAccept);
       }
+
+      /*
+       * FASE 1 DO CARTAO — a cobranca fecha COM o ticket, e nada sai pela rede.
+       *
+       * Ela precisa estar aqui dentro, na mesma unidade de trabalho: cobranca
+       * sem ticket e dinheiro sem dono, e ticket de cartao sem cobranca e
+       * comida sem dinheiro. O que NAO pode estar aqui e a conversa com o
+       * provedor — ela e a fase 2, depois do commit, no controller. Ver
+       * `PaymentChargesService.chargeReservedCard`, que recusa partir de dentro
+       * de uma transacao aberta.
+       *
+       * Falha do provedor NAO cabe aqui, e por isso este trecho nao tem o
+       * `try/catch` de `emitirPrePagamento`: aqui nao ha provedor. O que pode
+       * falhar e a propria escrita, e uma escrita que falha tem de derrubar o
+       * pedido junto — o cliente reenvia, e o kernel devolve o mesmo resultado.
+       */
+      const cardChargeId =
+        querCartao && dto.card
+          ? (
+              await this.charges.reserveTicketCardCharge({
+                tenantId: store.tenantId,
+                branchId: store.branchId,
+                ticketId: ticket.id,
+                amountCents: ticket.totalCents,
+                installments: dto.card.installments,
+              })
+            ).chargeId
+          : null;
 
       return withReceiptIdentity(
         {
@@ -915,6 +1123,8 @@ export class PublicOrderService {
           )),
         },
         ticket.id,
+        false,
+        cardChargeId,
       );
     } catch (error) {
       if (
@@ -1390,6 +1600,151 @@ export class PublicOrderService {
   }
 
   /**
+   * O PARCELAMENTO CONFERIDO CONTRA A POLITICA DA FILIAL — no servidor.
+   *
+   * A tela ja monta o seletor com o teto e o piso que o proprio servidor
+   * publicou, e isso nao e garantia nenhuma: o corpo do pedido e anonimo e
+   * montado por quem quiser. Sem esta conferencia, "12x" chegaria de uma loja
+   * que so combinou 3x com a adquirente — e quem paga a diferenca de custo e
+   * o dono, meses depois, no relatorio de taxas.
+   *
+   * As duas mensagens dizem o que fazer e nao citam configuracao: quem le esta
+   * com fome e precisa escolher outra quantidade de parcelas.
+   */
+  private assertParcelamentoPermitido(
+    installments: number,
+    totalCents: number,
+    politica: { maxInstallments: number; minInstallmentCents: number },
+  ): void {
+    // O `Math.max(1, …)` repete a leitura do storefront: uma filial que gravou
+    // `0` quis dizer "a vista", e nao "nenhuma forma de pagar". O CHECK do
+    // banco ja impede o zero, e a defesa fica porque o codigo tambem le linhas
+    // criadas antes dele.
+    const teto = Math.max(1, politica.maxInstallments);
+    if (installments > teto) {
+      throw new BadRequestException(
+        teto === 1
+          ? 'Esta loja aceita cartao somente a vista'
+          : `Esta loja parcela em ate ${teto}x`,
+      );
+    }
+    if (
+      installments > 1 &&
+      politica.minInstallmentCents > 0 &&
+      Math.floor(totalCents / installments) < politica.minInstallmentCents
+    ) {
+      throw new BadRequestException(
+        'Escolha menos parcelas: o valor de cada uma ficou abaixo do minimo desta loja',
+      );
+    }
+  }
+
+  /**
+   * FASE 2 — A UNICA METADE QUE FALA COM O PROVEDOR, e ela roda DEPOIS DO
+   * COMMIT.
+   *
+   * Chamada pelo controller, fora do kernel transacional, pelo mesmo motivo
+   * que a emissao do QR do PDV saiu de dentro dele: uma ida a rede com
+   * transacao aberta segura a conexao do Postgres e a trava da linha pelo tempo
+   * do timeout do PSP, e o sintoma so aparece sob carga, na hora do rush.
+   *
+   * TRES DESFECHOS E TRES RESPOSTAS DIFERENTES:
+   *
+   *  - PAGO: o pedido segue o caminho normal, e SO AQUI o aceite automatico e
+   *    acionado (ver o comentario em `create`);
+   *  - RECUSADO: o ticket e recusado na hora, com motivo, e a resposta e 402.
+   *    Deixar um ticket de cartao recusado na fila entregaria ao operador um
+   *    pedido que ele nao consegue aceitar (o aceite exige cobranca paga) e que
+   *    o cliente ja considera morto — ele acabou de ler "cartao recusado" e vai
+   *    tentar de novo, com outro `clientRequestId`, gerando o pedido gemeo que
+   *    a loja veria como dois;
+   *  - DESCONHECIDO: 202 com o pedido, e nenhuma afirmacao sobre o dinheiro. O
+   *    cliente le "confirmando o pagamento" no acompanhamento, o aceite recusa
+   *    enquanto a cobranca nao estiver paga, e a conciliacao converge. Dizer
+   *    "recusado" aqui seria mentir para quem talvez tenha sido cobrado; dizer
+   *    "pago" seria pior.
+   */
+  async cobrarCartaoSeNecessario(
+    store: ResolvedStore,
+    receipt: PublicOrderAccepted,
+    dto: CreatePublicOrderDto,
+  ): Promise<PublicOrderAccepted> {
+    const chargeId = publicOrderCardChargeOf(receipt);
+    if (!chargeId) return receipt;
+    if (!dto.card) {
+      /*
+       * REPLAY SEM CARTAO — e nao ha o que fazer, de proposito.
+       *
+       * Acontece quando o cliente reenvia o comando congelado depois de um
+       * timeout: o blob NAO viaja no congelado (dado de portador nao pode
+       * sobreviver ao pedido no aparelho, e ele e de uso unico de qualquer
+       * forma). Se a primeira tentativa chegou a cobrar, a linha ja esta paga e
+       * o acompanhamento mostra isso; se nao chegou, o pedido fica esperando um
+       * pagamento que nao vem, o aceite recusa e a expiracao o fecha.
+       */
+      return receipt;
+    }
+
+    const resultado = await this.charges.chargeReservedCard({
+      tenantId: store.tenantId,
+      branchId: store.branchId,
+      chargeId,
+      // O nome do PEDIDO, e nao o do portador: o nome impresso no cartao entrou
+      // no cifrador dentro do navegador e nao existe deste lado. Estao quase
+      // sempre iguais, e quando nao estao e o antifraude do provedor que
+      // decide — nossa alternativa seria pedir o nome duas vezes ao cliente ou
+      // trazer dado de portador em claro, e a segunda esta fora de questao.
+      holderName: sanitizeName(dto.customerName) || 'CLIENTE',
+      encryptedCard: dto.card.encrypted,
+      threeDSecureId: dto.card.authenticationId ?? null,
+      description: `Pedido ${store.slug}`.slice(0, 100),
+    });
+
+    if (resultado.outcome === 'paid') {
+      const ticketId = publicOrderReceiptTicketOf(receipt);
+      if (ticketId && !receipt.scheduledFor) {
+        // O automatico do cartao acontece AQUI, e nao no commit: agora existe
+        // dinheiro. Falhar nele nao derruba o pedido — o ticket fica na fila
+        // humana, que e o comportamento de toda loja sem autoaceite.
+        await this.inbox
+          .aceitarAutomaticamente(store.tenantId, store.branchId, ticketId)
+          .catch(() => false);
+      }
+      return receipt;
+    }
+
+    if (resultado.outcome === 'declined') {
+      const ticketId = publicOrderReceiptTicketOf(receipt);
+      if (ticketId) {
+        await this.inbox
+          .recusarPorCartaoNaoAutorizado(
+            store.tenantId,
+            store.branchId,
+            ticketId,
+          )
+          .catch(() => undefined);
+      }
+      /*
+       * 402, e o corpo NAO repete o texto do provedor.
+       *
+       * `customerMessage` ja e uma constante nossa, escolhida por
+       * `classifyDecline` — ela diz o que fazer agora e nunca nomeia a
+       * verificacao que pegou o cartao. O `code` existe para a loja poder
+       * reagir sem depender da frase em portugues.
+       */
+      throw new HttpException(
+        {
+          code: 'PUBLIC_ORDER_CARD_DECLINED',
+          message: resultado.customerMessage,
+        },
+        HttpStatus.PAYMENT_REQUIRED,
+      );
+    }
+
+    return receipt;
+  }
+
+  /**
    * O AGENDAMENTO, VALIDADO CONTRA A AGENDA — e nao contra o relogio (D2).
    *
    * Quatro recusas, cada uma com a instrucao do que fazer:
@@ -1599,10 +1954,12 @@ function withReceiptIdentity(
   response: PublicOrderAccepted,
   ticketId: string,
   synthetic = false,
+  chargeId: string | null = null,
 ): PublicOrderAccepted {
   Object.defineProperties(response, {
     [receiptTicketId]: { value: ticketId, enumerable: false },
     [syntheticReceipt]: { value: synthetic, enumerable: false },
+    [receiptChargeId]: { value: chargeId ?? undefined, enumerable: false },
   });
   return response;
 }

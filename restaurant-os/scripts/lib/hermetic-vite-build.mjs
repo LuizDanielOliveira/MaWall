@@ -88,8 +88,19 @@ function webContentSecurityPolicy(env) {
   ].join("; ");
 }
 
+/**
+ * Payment provider CDN. Mirrors `CARD_SDK_ORIGIN` in `apps/menu/vite.config.ts`
+ * and in `apps/menu/src/state/card-tokenization.ts`; the storefront encrypts
+ * card data in the browser with the provider's public key, so the crypto
+ * library must be served from the provider's own domain — bundling it would
+ * pull the company into PCI-DSS scope. A contract test compares the three
+ * literals, because a mismatch here fails the hermetic build with
+ * HERMETIC_VITE_MENU_CSP_MISMATCH.
+ */
+const MENU_CARD_SDK_ORIGIN = "https://assets.pagseguro.com.br";
+
 function menuContentSecurityPolicy(env) {
-  const connectSources = new Set(["'self'"]);
+  const connectSources = new Set(["'self'", MENU_CARD_SDK_ORIGIN]);
   if (env.VITE_API_URL) {
     try {
       connectSources.add(new URL(env.VITE_API_URL).origin);
@@ -99,11 +110,13 @@ function menuContentSecurityPolicy(env) {
   }
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    `script-src 'self' ${MENU_CARD_SDK_ORIGIN}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https:",
     "font-src 'self' data:",
     `connect-src ${[...connectSources].join(" ")}`,
+    // 3-D Secure challenge iframe, hosted by the provider.
+    `frame-src ${MENU_CARD_SDK_ORIGIN}`,
     "base-uri 'none'",
     "form-action 'none'",
     "object-src 'none'",

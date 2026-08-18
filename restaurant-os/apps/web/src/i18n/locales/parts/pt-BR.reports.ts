@@ -120,6 +120,7 @@ const ptBRReports = {
       debit: "Débito",
       pix: "Pix",
       pixOnline: "Pix online",
+      cardOnline: "Cartão online",
       voucher: "Voucher",
       courtesy: "Cortesia",
       pending: "Pendente",

@@ -1,0 +1,41 @@
+{
+  "id": "CHAR_FAKECARD-0000-4000-8000-000000000010",
+  "reference_id": "LOCAL-CARD-CHARGE",
+  "status": "PAID",
+  "created_at": "2026-08-18T12:00:02.000-03:00",
+  "paid_at": "2026-08-18T12:40:00.000-03:00",
+  "amount": {
+    "value": 5000,
+    "currency": "BRL",
+    "summary": {
+      "total": 5000,
+      "paid": 5000,
+      "refunded": 0
+    }
+  },
+  "payment_response": {
+    "code": "20000",
+    "message": "SUCESSO",
+    "reference": "AUTH-FAKE-0000000010"
+  },
+  "payment_method": {
+    "type": "CREDIT_CARD",
+    "installments": 1,
+    "capture": true,
+    "card": {
+      "brand": "visa",
+      "first_digits": "411111",
+      "last_digits": "1111",
+      "exp_month": "12",
+      "exp_year": "2030",
+      "holder": {
+        "name": "CLIENTE COMPRADOR"
+      }
+    },
+    "authentication_method": {
+      "type": "THREEDS",
+      "id": "3DS-FAKE-0000000010",
+      "status": "AUTHENTICATED"
+    }
+  }
+}

@@ -382,6 +382,20 @@ const enUS: TranslationResource = {
           on: "Customers pick meal voucher on the site and the card reader goes with the courier. Only turn this on if it accepts Sodexo, Alelo, VR or Ticket.",
           off: "Customers paying with a meal voucher find no option and close the store without ordering. Turn it on if your card reader accepts Sodexo, Alelo, VR or Ticket.",
         },
+        card: {
+          label: "Card paid on the site",
+          on: "Customers pay by card when they place the order, with issuer verification. The money lands in the provider account, minus their fee and on their schedule — reconcile it against the statement, not the drawer.",
+          off: "Customers who only carry a card have to wait for the courier and the card reader — and they give up on the expensive order, which is the one that hurts most to lose.",
+          installments: "Installments up to",
+          installmentsUnit: "x",
+          installmentsHint:
+            "Installments delay payout: the provider deposits one instalment at a time. At 1x the customer pays in full.",
+          minInstallment: "Minimum per installment",
+          minInstallmentHint:
+            "Below this the store does not offer the installment. Zero allows any amount.",
+          releaseNotice:
+            "Card stays saved as a preference and only shows up for customers once the feature is released for your account.",
+        },
       },
       identity: {
         title: "How the store looks",
@@ -2946,6 +2960,7 @@ const enUS: TranslationResource = {
       debit: "Debit",
       pix: "Pix",
       pixOnline: "Online Pix",
+      cardOnline: "Online card",
       voucher: "Voucher",
     },
     trend: {
@@ -3436,6 +3451,7 @@ const enUS: TranslationResource = {
       debitMachine: "Debit card machine",
       pixExternal: "External Pix",
       pixOnline: "Online Pix",
+      cardOnline: "Online card",
       voucher: "Voucher",
       courtesy: "Courtesy",
       pending: "Pending",
@@ -3733,6 +3749,7 @@ const enUS: TranslationResource = {
       debitMachine: "Debit card machine",
       pixExternal: "External Pix",
       pixOnline: "Online Pix",
+      cardOnline: "Online card",
       voucher: "Voucher",
       courtesy: "Courtesy",
       pending: "Pending",
@@ -5661,6 +5678,7 @@ const enUS: TranslationResource = {
         debitMachine: "Debit card machine",
         pixExternal: "External Pix",
         pixOnline: "Online Pix",
+        cardOnline: "Online card",
         voucher: "Voucher",
         courtesy: "Courtesy",
         pending: "Pending",
@@ -6689,6 +6707,7 @@ const enUS: TranslationResource = {
       debitMachine: "Debit card machine",
       pixExternal: "External Pix",
       pixOnline: "Online Pix",
+      cardOnline: "Online card",
       voucher: "Voucher",
       courtesy: "Courtesy",
       pending: "Pending",

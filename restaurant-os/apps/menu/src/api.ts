@@ -188,13 +188,99 @@ export type PaymentIntent =
    * outro nome: aqui o dinheiro entra ANTES, e por isso ele so existe quando a
    * filial habilita (ver `Store.onlinePayment`).
    */
-  | "PIX_ONLINE";
+  | "PIX_ONLINE"
+  /**
+   * CARTAO DE CREDITO PAGO DENTRO DO SITE, com 3-D Secure e antifraude do
+   * provedor.
+   *
+   * Irmao do `PIX_ONLINE` no que importa — o dinheiro entra ANTES de a loja
+   * aceitar, e a filial precisa ter habilitado —, mas com uma diferenca que
+   * governa o desenho inteiro desta frente: o Pix nao tem dado de portador, e
+   * o cartao tem. O numero, a validade e o CVV NUNCA cruzam o nosso servidor:
+   * eles sao cifrados no navegador com a chave PUBLICA do provedor e o que sai
+   * daqui e um blob opaco (ver `SealedCard`). E isso, e so isso, que mantem a
+   * empresa fora do escopo do PCI-DSS.
+   */
+  | "CARD_ONLINE";
 
 /** A politica de pre-pagamento da filial. Ver `state/online-payment.ts`. */
 export type OnlinePayment = {
   pix: "disabled" | "offered" | "required";
   /** Acima DESTE valor o pre-pagamento passa a ser obrigatorio. */
   requiredAboveCents: number;
+  /**
+   * CARTAO ONLINE — ausente significa DESLIGADO, e essa e a resposta certa
+   * contra qualquer API que nao conheca esta frente (rollback, deploy pela
+   * metade, ou a capability `PUBLIC_CARD_ONLINE` fechada, que e o estado de
+   * hoje por causa de BLK-CARD-001).
+   *
+   * NAO e um terceiro modo dentro de `pix`: as duas formas convivem, e uma
+   * loja pode oferecer as duas, so uma ou nenhuma.
+   */
+  card?: OnlineCardPayment | null;
+};
+
+/**
+ * A POLITICA DE CARTAO ONLINE DA FILIAL, como o servidor a publica.
+ *
+ * Cada campo existe porque a tela nao pode inventa-lo:
+ *
+ *   - `mode` nunca vale `required`. Exigir cartao seria trocar fraude por
+ *     faturamento perdido, e quem exige pre-pagamento ja tem o Pix, que e mais
+ *     barato para a loja e nao tem contestacao;
+ *   - `publicKey` e a chave PUBLICA do provedor. Ela e o que permite cifrar o
+ *     cartao no navegador — sem ela o formulario nao pode existir, porque a
+ *     unica alternativa seria mandar o numero em claro para o nosso servidor;
+ *   - `maxInstallments`/`minInstallmentCents` sao a politica de parcelamento da
+ *     filial. A tela nunca oferece uma parcela abaixo do piso;
+ *   - `threeDSecure` e `threeDSecureSession` andam juntos: com `required` e sem
+ *     sessao, o cartao NAO e oferecido. Falhar fechado aqui custa uma venda;
+ *     falhar aberto entrega ao lojista uma cobranca sem autenticacao, e o
+ *     estorno por contestacao e dele.
+ */
+export type OnlineCardPayment = {
+  mode: "disabled" | "offered";
+  /** Chave publica do provedor, usada SO no navegador. Nunca ha chave privada aqui. */
+  publicKey: string | null;
+  /** Teto de parcelas da filial. `1` = so a vista. */
+  maxInstallments: number;
+  /** Piso por parcela, em centavos. Abaixo disso a parcela nao e oferecida. */
+  minInstallmentCents: number;
+  threeDSecure: "off" | "required";
+  /** Sessao 3DS de curta duracao, emitida pelo servidor. `null` fora do 3DS. */
+  threeDSecureSession?: string | null;
+  /**
+   * Ambiente do provedor, porque quem sabe qual credencial foi usada e o
+   * SERVIDOR — nao o modo de build desta loja. Apontar o SDK para producao
+   * com chave de teste (ou o contrario) produz uma recusa sem mensagem, no
+   * ultimo toque do fluxo. Ausente vira `sandbox`, e isso nunca decide nada na
+   * pratica: uma API que nao publica este campo tambem nao publica `mode`, e
+   * sem `mode` o cartao nem aparece.
+   */
+  environment?: "sandbox" | "production" | null;
+};
+
+/**
+ * O CARTAO, DEPOIS DE CIFRADO — a UNICA coisa que sai deste navegador.
+ *
+ * Nao ha PAN, nao ha validade, nao ha CVV, nao ha nome e nao ha CPF aqui
+ * dentro: os cinco entram no cifrador do SDK do provedor e saem como
+ * `encrypted`, que e opaco para nos e so o provedor sabe abrir. Um campo a
+ * mais neste tipo — nem que fosse "so os quatro ultimos digitos" — seria um
+ * campo a mais atravessando o nosso servidor, e a fronteira do escopo PCI e
+ * literalmente a lista de campos deste objeto.
+ *
+ * `authenticationId` e o resultado do 3-D Secure, que tambem acontece no
+ * navegador: o desafio do banco emissor aparece num iframe do proprio
+ * provedor, e o que volta e um identificador — nunca a senha do cliente.
+ */
+export type SealedCard = {
+  /** Blob opaco produzido pelo SDK do provedor, no navegador. */
+  encrypted: string;
+  /** Parcelas escolhidas. `1` = a vista. */
+  installments: number;
+  /** Identificador do 3DS autenticado, quando houve autenticacao. */
+  authenticationId?: string | null;
 };
 
 /**
@@ -702,13 +788,18 @@ export const api = {
    * recebe um objeto porque serializa-lo outra vez abriria espaco para trocar
    * `elapsedMs`, ordem de modifiers ou qualquer outro byte depois do timeout.
    */
-  placeOrderSnapshot: (slug: string, snapshot: string, key: string) =>
+  placeOrderSnapshot: (
+    slug: string,
+    snapshot: string,
+    key: string,
+    sealedCard?: SealedCard | null,
+  ) =>
     request<PlaceOrderResult>(
       `/s/${encodeURIComponent(slug)}/orders`,
       {
         method: "POST",
         headers: { "Idempotency-Key": key },
-        body: snapshot,
+        body: sealCardIntoSnapshot(snapshot, sealedCard),
       },
       // Sem retry automático: quem decide reenviar um pedido é o cliente. Ver
       // o comentário de `request`.
@@ -739,6 +830,44 @@ export const api = {
       { timeoutMs: SEND_TIMEOUT_MS, schema: cancelResponseV1 },
     ),
 };
+
+/**
+ * O CARTAO CIFRADO ENTRA NO CORPO NA HORA DE ENVIAR — e sai de la sem deixar
+ * copia.
+ *
+ * Ele nao pode viver dentro do `snapshot`. O snapshot e o comando CONGELADO em
+ * `localStorage` (`state/public-order-transaction.ts`), guardado por sete dias
+ * para o caso de a rede cair no meio do envio; gravar o blob do cartao ali
+ * significaria dado de portador — cifrado, mas ainda dado de portador —
+ * persistido no aparelho, sobrevivendo ao pedido, ao F5 e a quem pegar o
+ * celular depois. E o blob do provedor e de uso unico e expira: um replay dele
+ * dias depois nao pagaria nada, so deixaria o rastro.
+ *
+ * Por isso a costura e AQUI, no ultimo instante antes do `fetch`, por
+ * concatenacao de texto e nao por `JSON.parse`/`stringify`: reserializar
+ * abriria espaco para trocar `elapsedMs`, a ordem dos modifiers ou qualquer
+ * outro byte depois de um timeout — que e exatamente o que o congelamento
+ * existe para impedir. Inserir `"card":{...},` logo apos a primeira chave
+ * preserva TODOS os outros bytes, literalmente.
+ *
+ * CONSEQUENCIA ACEITA: uma recuperacao pos-timeout reenvia os mesmos bytes SEM
+ * o cartao. Se o primeiro POST chegou, a chave idempotente devolve o mesmo
+ * resultado e esta certo; se nao chegou, o servidor recusa por falta do cartao
+ * e o cliente digita de novo — que e o unico desfecho honesto, porque o blob
+ * de uso unico ja nao valia mesmo.
+ */
+export function sealCardIntoSnapshot(
+  snapshot: string,
+  sealedCard?: SealedCard | null,
+): string {
+  if (!sealedCard) return snapshot;
+  // Nao ha pedido publico com corpo vazio; um `{}` aqui significa snapshot
+  // corrompido, e emendar o cartao nele produziria JSON invalido.
+  if (snapshot.charCodeAt(0) !== 0x7b || snapshot.length <= 2) {
+    throw new ShopError(SHOP_REFUSED, "snapshot_not_sealable");
+  }
+  return `{"card":${JSON.stringify(sealedCard)},${snapshot.slice(1)}`;
+}
 
 /**
  * Identificador do envio, estável entre tentativas.

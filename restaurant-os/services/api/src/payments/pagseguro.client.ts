@@ -8,11 +8,31 @@ import {
 import { FetchHttpTransport } from '../integrations/adapters/fetch-http.transport';
 
 /**
- * M3 — client fino da Orders API do PagSeguro (PagBank) para Pix dinâmico.
+ * M3 — client fino da Orders API do PagSeguro (PagBank) para Pix dinâmico e
+ * para o trilho de CARTAO online (credito/debito) do link publico.
  *
  * Sem PAGSEGURO_TOKEN configurado o recurso fica DESLIGADO com erro claro
  * (degradação graciosa — mesmo contrato dos demais provedores). Sandbox é o
  * default; produção só com PAGSEGURO_ENV=production explícito.
+ *
+ * ESCOPO PCI — A REGRA QUE MANDA NO ARQUIVO INTEIRO.
+ *
+ * O numero do cartao (PAN) NAO EXISTE deste lado. Ele e cifrado NO NAVEGADOR
+ * com a chave publica do PagBank e chega aqui como um blob opaco (`encrypted`)
+ * que e repassado sem ser lido, sem ser guardado e sem ser logado. Nenhum
+ * parametro deste client aceita PAN, validade ou CVV; a `PaymentCharge` nao
+ * tem coluna para eles; e `assertCardPayloadSafe` recusa ANTES DE SAIR DO
+ * PROCESSO qualquer campo de texto que carregue uma sequencia com cara de
+ * cartao (13-19 digitos que passam por Luhn). Enquanto isso for verdade a
+ * empresa fica FORA do escopo PCI-DSS — e a unica forma de perder isso e
+ * alguem inventar um caminho novo por onde o numero passe.
+ *
+ * NASCE DESLIGADO. O trilho de cartao inteiro vive atras da capability
+ * `PUBLIC_CARD_ONLINE`, que resolve `false` em producao enquanto BLK-CARD-001
+ * (BLOCKED_EXTERNAL_CONTRACT — Owner/Payments/Legal: provider, KYC, 3DS,
+ * antifraude e escopo PCI) nao for aprovado por decisao humana. O que existe
+ * aqui e exatamente o que o registro do bloqueio autoriza: adapter token-only
+ * exercitado contra fake e goldens. Verde local nao e homologacao.
  */
 
 const SANDBOX_URL = 'https://sandbox.api.pagseguro.com';
@@ -87,6 +107,280 @@ function settlementDateIso(charge: Record<string, unknown>): string | null {
   return null;
 }
 
+/**
+ * `amount.summary.paid` — os centavos que o provedor afirma ter CAPTURADO.
+ *
+ * E o espelho de `refundedSummaryCents` e existe pelo mesmo motivo: a captura
+ * de uma autorizacao so vira dinheiro no razao quando o provedor confirma o
+ * VALOR, nunca quando ele confirma o verbo. Ausente/ilegivel devolve null e
+ * quem chama falha fechado.
+ */
+function paidSummaryCents(charge: Record<string, unknown>): number | null {
+  const amount = isRecord(charge.amount) ? charge.amount : undefined;
+  const summary =
+    amount && isRecord(amount.summary) ? amount.summary : undefined;
+  const paid = summary?.paid;
+  return typeof paid === 'number' && Number.isInteger(paid) ? paid : null;
+}
+
+function luhnValid(digits: string): boolean {
+  let sum = 0;
+  let double = false;
+  for (let index = digits.length - 1; index >= 0; index -= 1) {
+    let value = digits.charCodeAt(index) - 48;
+    if (double) {
+      value *= 2;
+      if (value > 9) value -= 9;
+    }
+    sum += value;
+    double = !double;
+  }
+  return sum % 10 === 0;
+}
+
+/**
+ * O texto carrega algo com CARA DE NUMERO DE CARTAO?
+ *
+ * Duas condicoes juntas: 13 a 19 digitos em sequencia (aceitando espaco, ponto
+ * e hifen como separador, que e como um humano digita) E o digito verificador
+ * de Luhn fechando. As duas juntas porque uma so erraria demais — CPF, telefone
+ * e id de pedido tem digito solto, e base64 tem digito aos montes, mas quase
+ * nunca 13 seguidos que fecham Luhn.
+ *
+ * DUAS EXCLUSOES QUE NAO SAO DETALHE. Um numero de cartao comeca por 2 a 6 (a
+ * faixa das bandeiras que operam no Brasil — 4 Visa, 5 e 2 Mastercard, 3
+ * Amex/Diners, 4/5/6 Elo, 6 Hipercard), e nao e uma sequencia do mesmo digito.
+ * Sem essas duas regras a heuristica reprovava os proprios ids do PagBank:
+ * `ORDE_FAKECARD-0000-4000-8000-000000000010` tem uma corrida de zeros, e
+ * treze zeros somam zero — que fecha Luhn perfeitamente. O guard entao
+ * recusaria toda cobranca de cartao acusando o id do pedido de ser um cartao.
+ *
+ * O ERRO SEGURO CONTINUA SENDO O FALSO POSITIVO. Se um blob cifrado legitimo um
+ * dia cair nesse padrao, uma venda e recusada e o cliente tenta de novo. O outro
+ * lado do erro — deixar um PAN passar — nao custa uma venda, custa uma auditoria
+ * e o escopo PCI da empresa inteira.
+ *
+ * Exportada porque a mesma pergunta precisa ser feita na borda HTTP (DTO) e
+ * aqui: duas copias divergentes dariam duas respostas para "isso e um cartao?".
+ */
+export function looksLikeCardNumber(value: string): boolean {
+  for (const run of value.match(/[0-9][0-9 .-]*[0-9]/g) ?? []) {
+    const digits = run.replace(/[^0-9]/g, '');
+    for (let size = 19; size >= 13; size -= 1) {
+      for (let start = 0; start + size <= digits.length; start += 1) {
+        const candidate = digits.slice(start, start + size);
+        if (!/^[2-6]/.test(candidate)) continue;
+        if (/^(\d)\1*$/.test(candidate)) continue;
+        if (luhnValid(candidate)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * OS QUATRO ULTIMOS DIGITOS — e so quatro.
+ *
+ * O provedor manda `last_digits`, e o esperado sao quatro caracteres. Se um dia
+ * vier mais que isso (bug do provedor, campo trocado, envelope novo), o valor e
+ * DESCARTADO em vez de gravado: a coluna `PaymentCharge.cardLast4` tem CHECK de
+ * exatamente quatro digitos no banco, e o unico jeito de um numero inteiro
+ * chegar la seria alguem confiar cegamente neste campo.
+ */
+function safeLast4(value: unknown): string | null {
+  if (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 9999
+  ) {
+    return String(value).padStart(4, '0');
+  }
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return /^[0-9]{4}$/.test(trimmed) ? trimmed : null;
+}
+
+/** Token curto e imprimivel do provedor (bandeira, status 3DS, autorizacao). */
+function safeToken(value: unknown, maxLength = 64): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > maxLength) return null;
+  if (!/^[A-Za-z0-9 _.\-/]+$/.test(trimmed)) return null;
+  // Cinto e suspensorio: um "codigo" com cara de PAN nunca vira campo nosso.
+  return looksLikeCardNumber(trimmed) ? null : trimmed;
+}
+
+function firstRecord(
+  candidates: unknown[],
+): Record<string, unknown> | undefined {
+  for (const candidate of candidates) {
+    if (isRecord(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+/**
+ * OS CINCO DADOS QUE PODEM SOBREVIVER A UMA COBRANCA DE CARTAO.
+ *
+ * Bandeira, quatro ultimos digitos, parcelas, resultado do 3DS e codigo de
+ * autorizacao — exatamente as cinco colunas de `PaymentCharge`, e nada alem.
+ * Esta funcao e o FUNIL: o corpo do provedor pode trazer `first_digits`,
+ * `exp_month`, holder completo e o que mais o PagBank inventar, e nada disso
+ * atravessa. Projetar campo a campo (em vez de copiar o objeto) e o que impede
+ * um envelope novo do provedor de virar vazamento por acidente.
+ */
+function cardPortrait(charge: Record<string, unknown>): PagSeguroCardPortrait {
+  const method = isRecord(charge.payment_method) ? charge.payment_method : {};
+  const card = isRecord(method.card) ? method.card : {};
+  const response = isRecord(charge.payment_response)
+    ? charge.payment_response
+    : {};
+  const rawData = isRecord(response.raw_data) ? response.raw_data : {};
+  // Onde o PagBank pendura o resultado do 3DS ainda nao esta confirmado (e um
+  // item de BLK-CARD-001). Reconhecer as formas plausiveis faz o dado
+  // aterrissar sozinho na primeira resposta real, em vez de sumir calado —
+  // mesma disciplina de `feeSummaryCents`.
+  const authentication = firstRecord([
+    method.authentication_method,
+    card.authentication_method,
+    charge.authentication_method,
+  ]);
+  const installments = method.installments;
+  return {
+    brand: safeToken(card.brand, 32),
+    last4: safeLast4(card.last_digits ?? card.last4),
+    installments:
+      typeof installments === 'number' &&
+      Number.isInteger(installments) &&
+      installments >= 1
+        ? installments
+        : null,
+    threeDSStatus: safeToken(authentication?.status),
+    authorizationCode: safeToken(
+      response.authorization_code ??
+        rawData.authorization_code ??
+        response.reference,
+    ),
+  };
+}
+
+/**
+ * Codigos de erro do provedor, e SO os codigos.
+ *
+ * Um 4xx do PagBank traz `error_messages[]` com `code`, `description` e
+ * `parameter_name`. A descricao e texto livre do provedor e o nome do parametro
+ * pode citar o campo do cartao — nada disso entra numa mensagem nossa. O codigo
+ * entra porque e o que o suporte pede, e mesmo ele passa pelo filtro de PAN.
+ */
+function providerErrorCodes(body: unknown): string[] {
+  if (!isRecord(body) || !Array.isArray(body.error_messages)) return [];
+  const codes: string[] = [];
+  for (const entry of body.error_messages) {
+    if (!isRecord(entry)) continue;
+    const code = safeToken(entry.code, 32);
+    if (code) codes.push(code);
+    if (codes.length === 5) break;
+  }
+  return codes;
+}
+
+function withProviderCodes(base: string, body: unknown): string {
+  const codes = providerErrorCodes(body);
+  return codes.length
+    ? `${base} (codigos do provedor: ${codes.join(', ')})`
+    : base;
+}
+
+/**
+ * POR QUE O CARTAO FOI RECUSADO — na nossa linguagem, nunca na do provedor.
+ *
+ * O codigo exato de cada recusa so e confirmado na homologacao (BLK-CARD-001),
+ * entao a classificacao le o par codigo/mensagem do provedor por palavras
+ * NEUTRAS e cai num motivo generico quando nao reconhece. O texto do provedor
+ * e lido e DESCARTADO: o que chega ao cliente e sempre uma constante nossa, em
+ * portugues, sem nome do portador, sem digito de cartao e sem jargao de
+ * antifraude.
+ */
+export type PagSeguroCardDeclineReason =
+  | 'INSUFFICIENT_FUNDS'
+  | 'CARD_DATA'
+  | 'AUTHENTICATION'
+  | 'ANTIFRAUD'
+  | 'ISSUER_UNAVAILABLE'
+  | 'GENERIC';
+
+/**
+ * O QUE O CLIENTE LE quando o cartao nao passa.
+ *
+ * Regras destas frases: dizem o que fazer AGORA, nao repetem nada que o
+ * provedor escreveu, nao citam dado do portador e — no caso de antifraude —
+ * NAO dizem que foi antifraude. Contar a um fraudador qual verificacao pegou
+ * ele e dar o mapa; contar a um cliente honesto que ele pareceu fraude e pior
+ * ainda. Nos dois casos a saida util e a mesma: use outra forma de pagamento.
+ */
+const CARD_DECLINE_MESSAGES: Record<PagSeguroCardDeclineReason, string> = {
+  INSUFFICIENT_FUNDS:
+    'O cartão não tem limite disponível para este valor. Tente outro cartão ou outra forma de pagamento.',
+  CARD_DATA:
+    'Confira os dados do cartão (número, validade e código de segurança) e tente novamente.',
+  AUTHENTICATION:
+    'A verificação com o banco emissor não foi concluída. Refaça o pagamento e conclua a confirmação no aplicativo do seu banco.',
+  ANTIFRAUD:
+    'Não foi possível concluir a compra com este cartão. Use outro cartão ou outra forma de pagamento.',
+  ISSUER_UNAVAILABLE:
+    'O banco emissor não respondeu a tempo. Tente novamente em alguns minutos ou use outra forma de pagamento.',
+  GENERIC:
+    'Não foi possível concluir o pagamento com este cartão. Tente outro cartão ou outra forma de pagamento.',
+};
+
+function normalizeProviderText(value: unknown): string {
+  const raw =
+    typeof value === 'string'
+      ? value
+      : typeof value === 'number'
+        ? String(value)
+        : '';
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+}
+
+function classifyDecline(
+  charge: Record<string, unknown>,
+  threeDSStatus: string | null,
+): PagSeguroCardDeclineReason {
+  const response = isRecord(charge.payment_response)
+    ? charge.payment_response
+    : {};
+  const text = `${normalizeProviderText(response.code)} ${normalizeProviderText(
+    response.message,
+  )}`;
+  const auth = normalizeProviderText(threeDSStatus);
+  if (
+    /NOT_AUTHENTICATED|NAO_AUTENTICAD|FAILED|REJECTED|UNAVAILABLE/.test(auth) ||
+    /AUTENTICAC|3DS|3-D SECURE|NAO AUTENTICAD/.test(text)
+  ) {
+    return 'AUTHENTICATION';
+  }
+  if (/SALDO|LIMITE|INSUFICIENT|FUNDS/.test(text)) return 'INSUFFICIENT_FUNDS';
+  if (
+    /VALIDADE|EXPIRAD|VENCID|CVV|CODIGO DE SEGURANCA|SECURITY CODE|DADOS DO CARTAO|CARTAO INVALIDO|INVALID CARD|NUMERO INVALIDO/.test(
+      text,
+    )
+  ) {
+    return 'CARD_DATA';
+  }
+  if (/FRAUDE|ANTIFRAUD|RISCO|SUSPEIT|BLOQUEI/.test(text)) return 'ANTIFRAUD';
+  // EMISSOR sozinho NAO entra aqui: "RECUSADA PELO EMISSOR" e recusa dura, e
+  // mandar o cliente "tentar em alguns minutos" seria uma mentira educada.
+  if (/INDISPONIVEL|FORA DO AR|TIMEOUT|SEM RESPOSTA|COMUNICACAO/.test(text)) {
+    return 'ISSUER_UNAVAILABLE';
+  }
+  return 'GENERIC';
+}
+
 export interface PagSeguroPixCharge {
   providerChargeId: string;
   qrText: string | null;
@@ -110,12 +404,41 @@ export interface PagSeguroChargeStatus {
    * E a prova que a retentativa de um estorno com resposta perdida encontra.
    */
   canceledChargeId: string | null;
+  /**
+   * Id da charge AUTORIZADA e ainda NAO capturada — so cartao chega nesse
+   * estado. E ele que a retentativa de uma captura com resposta perdida
+   * procura: sem este campo, uma autorizacao viva ficaria invisivel (`paid`
+   * e false, `paidChargeId` e null) e o limite do cliente ficaria preso ate
+   * o provedor expirar sozinho.
+   */
+  authorizedChargeId: string | null;
   /** Total ja estornado segundo `amount.summary.refunded` (null = ilegivel). */
   refundedCents: number | null;
   /** Taxa retida pelo gateway, quando o provedor a informa. Null = nao veio. */
   feeCents: number | null;
   /** Data do deposito na conta do dono, quando informada. Null = nao veio. */
   settlementDateIso: string | null;
+  /**
+   * Retrato do cartao da charge relevante — nulo em cobranca Pix, que nao tem
+   * bandeira nem parcela. Sempre projetado campo a campo (`cardPortrait`).
+   */
+  card: PagSeguroCardPortrait | null;
+}
+
+/**
+ * O RETRATO DO CARTAO — os cinco campos de `PaymentCharge`, e nada mais.
+ *
+ * Nao existe aqui numero, validade nem CVV, cifrados ou nao. E o que um humano
+ * precisa para RECONHECER a cobranca na fatura e para o suporte do PagBank
+ * achar a transacao; qualquer campo alem disso seria escopo PCI comprado de
+ * graca.
+ */
+export interface PagSeguroCardPortrait {
+  brand: string | null;
+  last4: string | null;
+  installments: number | null;
+  threeDSStatus: string | null;
+  authorizationCode: string | null;
 }
 
 export interface PagSeguroRefund {
@@ -124,6 +447,110 @@ export interface PagSeguroRefund {
   status: string;
   /** Valor CONFIRMADO pelo provedor — ja validado contra o pedido. */
   refundedCents: number;
+}
+
+/**
+ * ENTRADA DA COBRANCA DE CARTAO — repare no que NAO esta aqui.
+ *
+ * Nao ha `pan`, `number`, `expMonth`, `expYear` nem `cvv`. Nao ha porque nao
+ * pode haver: o unico dado do cartao que este processo conhece e
+ * `encryptedCard`, o blob que o navegador produziu com a chave publica do
+ * PagBank. Adicionar qualquer um daqueles campos coloca a empresa dentro do
+ * escopo PCI-DSS no mesmo commit.
+ */
+export interface PagSeguroCardChargeInput {
+  /** Referencia LOCAL da cobranca — o mesmo id que vira x-idempotency-key. */
+  referenceId: string;
+  amountCents: number;
+  /** `CREDIT` parcela; `DEBIT` nao parcela e exige 3DS. */
+  kind: 'CREDIT' | 'DEBIT';
+  /**
+   * BLOB CIFRADO NO NAVEGADOR com a chave publica do PagBank. Opaco: nao e
+   * lido, nao e recortado, nao e persistido e nao e logado — so repassado.
+   */
+  encryptedCard: string;
+  installments: number;
+  /**
+   * Nome impresso no cartao. E dado do portador PERMITIDO por PCI, e viaja
+   * porque o antifraude do provedor o exige; nunca aparece em mensagem de erro.
+   */
+  holderName: string;
+  /** CPF/CNPJ do portador, quando o antifraude do provedor pedir. */
+  holderTaxId?: string;
+  /**
+   * `true` autoriza E captura numa chamada so. `false` deixa a charge
+   * AUTHORIZED esperando `captureCharge` — o modo certo quando a loja so quer
+   * cobrar de fato no aceite do pedido, e o unico que torna `voidCharge` util.
+   */
+  capture: boolean;
+  /**
+   * Id da sessao 3-D Secure produzida pelo SDK do navegador. Ausente no credito
+   * significa cobranca sem autenticacao (o prejuizo de um chargeback fica com a
+   * loja); ausente no debito e recusa pre-flight, porque debito online sem 3DS
+   * nao existe no Brasil.
+   */
+  threeDSecureId?: string;
+  /** Como a compra aparece na fatura do cliente. */
+  softDescriptor?: string;
+  description?: string;
+  customer?: { name: string; email: string; taxId?: string };
+  idempotencyKey: string;
+}
+
+/**
+ * DESFECHO DA COBRANCA DE CARTAO — inclusive a recusa.
+ *
+ * Recusa NAO e excecao: e um fato que o provedor afirmou, com retrato de cartao
+ * junto, e que o razao precisa gravar (`PaymentChargeStatus.FAILED`) para o
+ * cliente ver "cartao recusado" em vez de "erro". Excecao aqui e reservada para
+ * o que NAO SABEMOS — HTTP fora do ar, corpo ilegivel, envelope novo.
+ */
+export interface PagSeguroCardCharge {
+  /** Id do PEDIDO (ORDE_...) — o que `consultCharge` consulta. */
+  providerOrderId: string;
+  /** Id da CHARGE (CHAR_...) — o que captura, cancelamento e estorno exigem. */
+  providerChargeId: string | null;
+  status: string;
+  /** Dinheiro CAPTURADO e confirmado pelo provedor. */
+  paid: boolean;
+  /** Limite reservado no cliente, dinheiro ainda NAO capturado. */
+  authorized: boolean;
+  declined: boolean;
+  /** Nulo quando nao houve recusa. */
+  declineReason: PagSeguroCardDeclineReason | null;
+  /** Texto pronto para o cliente ler. Nulo quando nao houve recusa. */
+  customerMessage: string | null;
+  card: PagSeguroCardPortrait;
+  /** `amount.summary.paid` — null quando o provedor nao informou. */
+  capturedCents: number | null;
+  feeCents: number | null;
+  settlementDateIso: string | null;
+}
+
+/** Comprovante de captura de uma autorizacao — valor validado por centavo. */
+export interface PagSeguroCardCapture {
+  providerChargeId: string;
+  status: string;
+  /** Valor CONFIRMADO pelo provedor, ja conferido contra o pedido. */
+  capturedCents: number;
+  card: PagSeguroCardPortrait;
+  feeCents: number | null;
+  settlementDateIso: string | null;
+}
+
+/**
+ * Comprovante de CANCELAMENTO DE AUTORIZACAO (void) — que nao e estorno.
+ *
+ * Cancelar uma autorizacao devolve LIMITE, nao dinheiro: nada foi capturado,
+ * entao `amount.summary.refunded` costuma vir zero ou nem vir. Por isso o void
+ * NAO usa a validacao por centavo do estorno — exigir `refunded === valor` aqui
+ * reprovaria todo cancelamento legitimo. O numero e devolvido como o provedor o
+ * informou (null = nao informou) para quem chama decidir.
+ */
+export interface PagSeguroCardVoid {
+  providerChargeId: string;
+  status: string;
+  refundedCents: number | null;
 }
 
 @Injectable()
@@ -151,8 +578,11 @@ export class PagSeguroClient {
     amountCents: number;
     expiresAtIso: string;
     idempotencyKey: string;
+    /** Nome de quem paga, quando o sistema sabe. Conta de mesa e anonima. */
+    payerName?: string;
   }): Promise<PagSeguroPixCharge> {
     const callbackUrl = this.webhookUrl();
+    const payer = this.payerIdentity();
     const response = await this.http().request({
       method: 'POST',
       url: `${this.baseUrl()}/orders`,
@@ -162,6 +592,13 @@ export class PagSeguroClient {
       },
       body: JSON.stringify({
         reference_id: input.referenceId,
+        customer: {
+          // 60 e o teto do provedor; nome longo derrubaria a cobranca por um
+          // detalhe que nao tem nada a ver com dinheiro.
+          name: (input.payerName?.trim() || 'Cliente').slice(0, 60),
+          email: payer.email,
+          tax_id: payer.taxId,
+        },
         qr_codes: [
           {
             amount: { value: input.amountCents },
@@ -261,6 +698,11 @@ export class PagSeguroClient {
     const canceledCharge = charges.find(
       (charge) => charge.status === 'CANCELED',
     );
+    // So cartao chega em AUTHORIZED. Um pedido Pix nunca tem essa charge, e por
+    // isso o campo simplesmente fica nulo no trilho antigo.
+    const authorizedCharge = charges.find(
+      (charge) => charge.status === 'AUTHORIZED',
+    );
     const firstChargeStatus = charges[0]?.status;
     const providerStatus = paidCharge
       ? 'PAID'
@@ -288,12 +730,411 @@ export class PagSeguroClient {
         canceledCharge.id
           ? canceledCharge.id
           : null,
+      authorizedChargeId:
+        authorizedCharge &&
+        typeof authorizedCharge.id === 'string' &&
+        authorizedCharge.id
+          ? authorizedCharge.id
+          : null,
       refundedCents,
       // Sempre da charge PAGA: e ela que carrega o dinheiro que entrou. Uma
       // charge cancelada nao tem taxa a reter nem deposito a fazer.
       feeCents: paidCharge ? feeSummaryCents(paidCharge) : null,
       settlementDateIso: paidCharge ? settlementDateIso(paidCharge) : null,
+      card: this.portraitOf(
+        paidCharge ?? authorizedCharge ?? canceledCharge ?? charges[0],
+      ),
     };
+  }
+
+  /**
+   * COBRANCA DE CARTAO (credito/debito) com o cartao JA CIFRADO no navegador.
+   *
+   * O que sai daqui pelo fio: valor, parcelas, nome do portador e um blob
+   * opaco. O PAN nao passa por este processo em nenhum momento — e antes de
+   * qualquer byte sair, `assertCardPayloadSafe` recusa (sem despachar) um
+   * payload que pareca conter numero de cartao.
+   *
+   * Recusa do emissor/antifraude NAO lanca: volta como `declined` com motivo e
+   * texto pronto para o cliente. Lanca so o desconhecido — HTTP fora do ar,
+   * corpo ilegivel, pedido criado sem charge.
+   */
+  async createCardCharge(
+    input: PagSeguroCardChargeInput,
+  ): Promise<PagSeguroCardCharge> {
+    this.assertCardPayloadSafe(input);
+    const callbackUrl = this.webhookUrl();
+    const response = await this.http().request({
+      method: 'POST',
+      url: `${this.baseUrl()}/orders`,
+      headers: {
+        ...this.headers(),
+        'x-idempotency-key': input.idempotencyKey,
+      },
+      body: JSON.stringify({
+        reference_id: input.referenceId,
+        ...(input.customer
+          ? {
+              customer: {
+                name: input.customer.name,
+                email: input.customer.email,
+                ...(input.customer.taxId
+                  ? { tax_id: input.customer.taxId }
+                  : {}),
+              },
+            }
+          : {}),
+        charges: [
+          {
+            reference_id: input.referenceId,
+            ...(input.description ? { description: input.description } : {}),
+            amount: { value: input.amountCents, currency: 'BRL' },
+            payment_method: {
+              type: input.kind === 'DEBIT' ? 'DEBIT_CARD' : 'CREDIT_CARD',
+              installments: input.installments,
+              capture: input.capture,
+              ...(input.softDescriptor
+                ? { soft_descriptor: input.softDescriptor }
+                : {}),
+              card: {
+                encrypted: input.encryptedCard,
+                // EXPLICITO, e nunca `true`: guardar o cartao no cofre do
+                // provedor sob nossa conta cria um dado novo com dono nosso —
+                // decisao de Owner/Legal, item de BLK-CARD-001, nao default de
+                // implementacao.
+                store: false,
+                holder: {
+                  name: input.holderName,
+                  ...(input.holderTaxId ? { tax_id: input.holderTaxId } : {}),
+                },
+              },
+              ...(input.threeDSecureId
+                ? {
+                    authentication_method: {
+                      type: 'THREEDS',
+                      id: input.threeDSecureId,
+                    },
+                  }
+                : {}),
+            },
+          },
+        ],
+        ...(callbackUrl ? { notification_urls: [callbackUrl] } : {}),
+      }),
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'PAGSEGURO_CARD_CHARGE_FAILED',
+        withProviderCodes(
+          `Criacao de cobranca de cartao recusada com HTTP ${response.status}.`,
+          response.body,
+        ),
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    const body = response.body;
+    if (!isRecord(body) || typeof body.id !== 'string' || !body.id) {
+      throw new IntegrationAdapterError(
+        'PAGSEGURO_CARD_CHARGE_INVALID',
+        'Resposta de cobranca de cartao sem id de pedido.',
+        true,
+      );
+    }
+    const rawCharges = body.charges;
+    const charge =
+      Array.isArray(rawCharges) && isRecord(rawCharges[0])
+        ? rawCharges[0]
+        : null;
+    if (!charge) {
+      // 2xx com pedido criado e SEM charge: o cartao pode ter sido cobrado do
+      // outro lado. Falhar fechado (retryable) manda a retentativa com a MESMA
+      // chave, que o provedor dedupe, em vez de inventar um desfecho.
+      throw new IntegrationAdapterError(
+        'PAGSEGURO_CARD_CHARGE_INVALID',
+        'Pedido de cartao criado sem charge legivel — desfecho desconhecido.',
+        true,
+      );
+    }
+    const status = typeof charge.status === 'string' ? charge.status : '';
+    const card = cardPortrait(charge);
+    const paid = status === 'PAID';
+    const authorized = status === 'AUTHORIZED';
+    const declined = status === 'DECLINED' || status === 'CANCELED';
+    const declineReason = declined
+      ? classifyDecline(charge, card.threeDSStatus)
+      : null;
+    return {
+      providerOrderId: body.id,
+      providerChargeId:
+        typeof charge.id === 'string' && charge.id ? charge.id : null,
+      status: status || 'PENDING',
+      paid,
+      authorized,
+      declined,
+      declineReason,
+      customerMessage: declineReason
+        ? CARD_DECLINE_MESSAGES[declineReason]
+        : null,
+      card,
+      capturedCents: paidSummaryCents(charge),
+      feeCents: paid ? feeSummaryCents(charge) : null,
+      settlementDateIso: paid ? settlementDateIso(charge) : null,
+    };
+  }
+
+  /**
+   * CAPTURA de uma charge AUTORIZADA — o momento em que o limite reservado
+   * vira dinheiro.
+   *
+   * Validado POR CENTAVO como o estorno: `amount.summary.paid` tem de bater
+   * EXATAMENTE com o valor pedido. Sem isso, a resposta cacheada de uma
+   * tentativa anterior (com outro valor) viraria comprovante do valor errado no
+   * razao — o mesmo defeito que a validacao do estorno existe para impedir.
+   */
+  async captureCharge(input: {
+    providerChargeId: string;
+    amountCents: number;
+    idempotencyKey: string;
+  }): Promise<PagSeguroCardCapture> {
+    const response = await this.http().request({
+      method: 'POST',
+      url: `${this.baseUrl()}/charges/${encodeURIComponent(
+        input.providerChargeId,
+      )}/capture`,
+      headers: {
+        ...this.headers(),
+        'x-idempotency-key': input.idempotencyKey,
+      },
+      body: JSON.stringify({ amount: { value: input.amountCents } }),
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'PAGSEGURO_CAPTURE_FAILED',
+        withProviderCodes(
+          `Captura da cobranca recusada com HTTP ${response.status}.`,
+          response.body,
+        ),
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    const body = response.body;
+    if (!isRecord(body) || typeof body.id !== 'string' || !body.id) {
+      throw new IntegrationAdapterError(
+        'PAGSEGURO_CAPTURE_INVALID',
+        'Resposta 2xx de captura sem charge legivel — desfecho desconhecido.',
+        true,
+      );
+    }
+    const status = typeof body.status === 'string' ? body.status : '';
+    const card = cardPortrait(body);
+    if (status !== 'PAID') {
+      const reason = classifyDecline(body, card.threeDSStatus);
+      throw new IntegrationAdapterError(
+        'PAGSEGURO_CAPTURE_REFUSED',
+        `Provedor respondeu 2xx mas a charge ficou ${
+          status || 'sem status'
+        } em vez de PAID (motivo classificado: ${reason}).`,
+      );
+    }
+    const capturedCents = paidSummaryCents(body);
+    if (capturedCents === null) {
+      throw new IntegrationAdapterError(
+        'PAGSEGURO_CAPTURE_INVALID',
+        'Comprovante 2xx sem amount.summary.paid legivel — impossivel validar o valor capturado.',
+        true,
+      );
+    }
+    if (capturedCents !== input.amountCents) {
+      throw new IntegrationAdapterError(
+        'PAGSEGURO_CAPTURE_MISMATCH',
+        `Provedor confirma ${capturedCents} centavos capturados, mas o pedido foi de ${input.amountCents} — conciliar manualmente.`,
+      );
+    }
+    return {
+      providerChargeId: body.id,
+      status,
+      capturedCents,
+      card,
+      feeCents: feeSummaryCents(body),
+      settlementDateIso: settlementDateIso(body),
+    };
+  }
+
+  /**
+   * CANCELAMENTO DA AUTORIZACAO (void) — devolve LIMITE, nao dinheiro.
+   *
+   * Mesma rota do estorno (`POST /charges/{id}/cancel`), semantica diferente:
+   * como nada foi capturado, nao ha valor a validar por centavo, e exigir
+   * `summary.refunded === valor` aqui reprovaria todo void legitimo. O que este
+   * metodo exige e o unico fato que importa: a charge ficou CANCELED. Se ela
+   * voltar PAID, o void NAO aconteceu e o limite do cliente continua preso —
+   * isso e recusa, nunca sucesso silencioso.
+   *
+   * Charge JA CAPTURADA nao se cancela por aqui: use `refundCardCharge`, que
+   * valida o dinheiro que volta.
+   */
+  async voidCharge(input: {
+    providerChargeId: string;
+    amountCents: number;
+    idempotencyKey: string;
+  }): Promise<PagSeguroCardVoid> {
+    const response = await this.http().request({
+      method: 'POST',
+      url: `${this.baseUrl()}/charges/${encodeURIComponent(
+        input.providerChargeId,
+      )}/cancel`,
+      headers: {
+        ...this.headers(),
+        'x-idempotency-key': input.idempotencyKey,
+      },
+      body: JSON.stringify({ amount: { value: input.amountCents } }),
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'PAGSEGURO_VOID_FAILED',
+        withProviderCodes(
+          `Cancelamento da autorizacao recusado com HTTP ${response.status}.`,
+          response.body,
+        ),
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    const body = response.body;
+    if (!isRecord(body) || typeof body.id !== 'string' || !body.id) {
+      throw new IntegrationAdapterError(
+        'PAGSEGURO_VOID_INVALID',
+        'Resposta 2xx de cancelamento sem charge legivel — desfecho desconhecido.',
+        true,
+      );
+    }
+    const status = typeof body.status === 'string' ? body.status : '';
+    if (status !== 'CANCELED') {
+      throw new IntegrationAdapterError(
+        'PAGSEGURO_VOID_REFUSED',
+        `Provedor respondeu 2xx mas a charge ficou ${
+          status || 'sem status'
+        } em vez de CANCELED — autorizacao segue de pe.`,
+      );
+    }
+    return {
+      providerChargeId: body.id,
+      status,
+      refundedCents: refundedSummaryCents(body),
+    };
+  }
+
+  /**
+   * ESTORNO de uma cobranca de cartao JA CAPTURADA.
+   *
+   * E a MESMA rota e a MESMA validacao por centavo do Pix — de proposito. O
+   * comprovante so vale se `amount.summary.refunded` bater exatamente com o
+   * valor pedido, e as duas semanticas de cancel (charge CANCELED, ou charge
+   * PAID com refunded incrementado) continuam aceitas ate a homologacao real.
+   * Uma segunda implementacao seria uma segunda resposta para "quanto voltou",
+   * e a diferenca entre elas so apareceria no fechamento do mes.
+   *
+   * Autorizacao NAO CAPTURADA nao passa por aqui: la nao ha dinheiro para
+   * voltar e o comprovante correto e o de `voidCharge`.
+   */
+  async refundCardCharge(input: {
+    providerPaidChargeId: string;
+    amountCents: number;
+    idempotencyKey: string;
+  }): Promise<PagSeguroRefund> {
+    return this.cancelWithRefundProof(input);
+  }
+
+  /** Retrato de cartao de uma charge qualquer — nulo quando nao ha charge. */
+  private portraitOf(
+    charge: Record<string, unknown> | undefined,
+  ): PagSeguroCardPortrait | null {
+    if (!charge) return null;
+    const portrait = cardPortrait(charge);
+    const empty =
+      portrait.brand === null &&
+      portrait.last4 === null &&
+      portrait.installments === null &&
+      portrait.threeDSStatus === null &&
+      portrait.authorizationCode === null;
+    return empty ? null : portrait;
+  }
+
+  /**
+   * A PAREDE DE PCI, e ela roda ANTES do fio.
+   *
+   * Todo campo de texto que este client despacha e varrido por
+   * `looksLikeCardNumber`. Se algum deles carregar uma sequencia com cara de
+   * PAN, a requisicao e recusada com `neverDispatched` — a unica marca que
+   * autoriza tratar um comando de dinheiro como TRANSIENT, porque aqui e um
+   * fato: nada saiu.
+   *
+   * A mensagem do erro nomeia o CAMPO e jamais o valor. Um guard de vazamento
+   * que imprime o que achou e o proprio vazamento.
+   */
+  private assertCardPayloadSafe(input: PagSeguroCardChargeInput): void {
+    const refuse = (code: string, message: string): never => {
+      throw new IntegrationAdapterError(code, message, false, true);
+    };
+    const scanned: [string, unknown][] = [
+      ['cartao cifrado', input.encryptedCard],
+      ['nome do portador', input.holderName],
+      ['documento do portador', input.holderTaxId],
+      ['referencia', input.referenceId],
+      ['descricao', input.description],
+      ['identificador na fatura', input.softDescriptor],
+      ['id 3DS', input.threeDSecureId],
+      ['nome do cliente', input.customer?.name],
+      ['email do cliente', input.customer?.email],
+      ['documento do cliente', input.customer?.taxId],
+    ];
+    for (const [field, value] of scanned) {
+      if (typeof value === 'string' && looksLikeCardNumber(value)) {
+        refuse(
+          'PAGSEGURO_CARD_UNSAFE_PAYLOAD',
+          `Campo "${field}" contem sequencia com aparencia de numero de cartao — envio recusado antes de sair do processo (escopo PCI).`,
+        );
+      }
+    }
+    if (
+      typeof input.encryptedCard !== 'string' ||
+      !input.encryptedCard.trim()
+    ) {
+      refuse(
+        'PAGSEGURO_CARD_INPUT_INVALID',
+        'Cartao cifrado ausente — o navegador nao produziu o blob da chave publica.',
+      );
+    }
+    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
+      refuse(
+        'PAGSEGURO_CARD_INPUT_INVALID',
+        'Valor da cobranca de cartao tem de ser inteiro positivo em centavos.',
+      );
+    }
+    if (
+      !Number.isInteger(input.installments) ||
+      input.installments < 1 ||
+      input.installments > 24
+    ) {
+      refuse(
+        'PAGSEGURO_CARD_INPUT_INVALID',
+        'Numero de parcelas fora da faixa aceita (1 a 24).',
+      );
+    }
+    if (input.kind === 'DEBIT' && input.installments !== 1) {
+      refuse(
+        'PAGSEGURO_CARD_INPUT_INVALID',
+        'Debito online nao parcela — parcelas tem de ser 1.',
+      );
+    }
+    if (input.kind === 'DEBIT' && !input.threeDSecureId) {
+      // Nao e preferencia nossa: debito online sem 3DS nao e aceito pelas
+      // bandeiras no Brasil. Recusar aqui evita mandar o cliente digitar o
+      // cartao para receber a recusa do outro lado.
+      refuse(
+        'PAGSEGURO_CARD_3DS_REQUIRED',
+        'Debito online exige autenticacao 3-D Secure concluida no navegador.',
+      );
+    }
   }
 
   /**
@@ -311,6 +1152,23 @@ export class PagSeguroClient {
    * summary.refunded incrementado (parcial).
    */
   async refundPixCharge(input: {
+    providerPaidChargeId: string;
+    amountCents: number;
+    idempotencyKey: string;
+  }): Promise<PagSeguroRefund> {
+    return this.cancelWithRefundProof(input);
+  }
+
+  /**
+   * O ESTORNO, uma vez so — usado por Pix e por cartao.
+   *
+   * Duas copias desta validacao seriam duas respostas para "quantos centavos
+   * voltaram?", e a divergencia entre elas so apareceria no fechamento do mes.
+   * Os codigos de erro sao os mesmos nos dois trilhos de proposito: quem trata
+   * `PAGSEGURO_REFUND_MISMATCH` na fila de conciliacao nao precisa saber se o
+   * dinheiro tinha entrado por QR ou por cartao.
+   */
+  private async cancelWithRefundProof(input: {
     providerPaidChargeId: string;
     amountCents: number;
     idempotencyKey: string;
@@ -397,6 +1255,39 @@ export class PagSeguroClient {
   private webhookUrl(): string {
     const url = this.config.get<string>('PAGSEGURO_WEBHOOK_URL', '') ?? '';
     return url.startsWith('https://') ? url : '';
+  }
+
+  /**
+   * A IDENTIDADE DO PAGADOR, QUE O PROVEDOR EXIGE E O SISTEMA NAO TINHA.
+   *
+   * O PagBank recusa `POST /orders` sem `customer.name`, `customer.email` E
+   * `customer.tax_id` — medido contra o sandbox real em 18/08/2026: os tres
+   * ausentes dao 400 `40001 must not be null`, e so os tres juntos dao 201.
+   *
+   * Nao ha de onde tirar isso: `Branch` e `Tenant` tem apenas `name`, e o
+   * ticket do link publico guarda nome e telefone. Pedir CPF na mesa para
+   * emitir um QR mataria o recurso, e inventar um CPF valido-por-formato
+   * (`12345678909` e o classico) gravaria no extrato do PagBank do dono uma
+   * identidade que nao existe — ou, pior, a de uma pessoa real.
+   *
+   * Entao a identidade e a do PROPRIO ESTABELECIMENTO, configurada uma vez.
+   * Isso e verdadeiro: quem responde pela cobranca e ele. O `name` continua
+   * vindo de quem esta pagando quando o sistema sabe (pedido do link), porque
+   * esse campo e livre e ajuda o dono a reconhecer a linha no extrato.
+   */
+  private payerIdentity(): { email: string; taxId: string } {
+    const email = (this.config.get<string>('PAGSEGURO_PAYER_EMAIL', '') ?? '').trim();
+    const taxId = (this.config.get<string>('PAGSEGURO_PAYER_TAX_ID', '') ?? '')
+      .replace(/\D/g, '');
+    if (!email || !taxId) {
+      // Falha NOMEADA, nao 500 opaco. Sem isto o operador via "erro ao gerar
+      // QR" e nao tinha como saber que faltava configuracao, nao credencial.
+      throw new IntegrationAdapterError(
+        'PAGSEGURO_PAYER_IDENTITY_MISSING',
+        'PAGSEGURO_PAYER_EMAIL e PAGSEGURO_PAYER_TAX_ID sao obrigatorios: o PagBank recusa cobranca sem identidade do pagador. Preencha com o e-mail e o CNPJ/CPF do estabelecimento.',
+      );
+    }
+    return { email, taxId };
   }
 
   private headers(): Record<string, string> {

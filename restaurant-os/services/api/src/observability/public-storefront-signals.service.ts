@@ -13,13 +13,18 @@ export type PublicStorefrontScope = { tenantId: string; branchId: string };
  *
  *   `order_cap`      — os tetos agregados da filial estao recusando pedido;
  *   `delivery_quote` — o orcamento pago de cotacao da hora acabou e a loja
- *                      virou so-retirada sem ninguem ter decidido isso.
+ *                      virou so-retirada sem ninguem ter decidido isso;
+ *   `card_testing`   — pagamento online da mesma loja sendo recusado em serie,
+ *                      que e a assinatura de robo testando cartao roubado.
  *
- * Sao dois porque a acao do operador e outra em cada um: no primeiro ele
+ * Sao tres porque a acao do operador e outra em cada um: no primeiro ele
  * decide se aperta ou afrouxa os tetos (ou despublica o link), no segundo nao
- * ha o que apertar — a loja esta cega para entrega ate a janela reabrir.
+ * ha o que apertar — a loja esta cega para entrega ate a janela reabrir —, e no
+ * terceiro a decisao nem e sobre volume: e pausar o pagamento online e falar
+ * com o adquirente antes que o chargeback chegue.
  */
-export type PublicStorefrontPressureKind = 'order_cap' | 'delivery_quote';
+export type PublicStorefrontPressureKind =
+  'order_cap' | 'delivery_quote' | 'card_testing';
 
 export type PublicStorefrontPressure = {
   scope: PublicStorefrontScope;
@@ -210,6 +215,42 @@ export class PublicStorefrontSignalsService {
       null,
     );
     if (pressure) this.emit(pressure);
+  }
+
+  /**
+   * Recusa de pagamento online em SERIE na mesma loja — teste de cartao.
+   *
+   * NAO PASSA POR `accumulate`, e a excecao merece a explicacao. As duas
+   * pressoes acima nascem de eventos que so existem no processo que recusou, e
+   * por isso a contagem delas mora aqui, em memoria. Esta nasce de um contador
+   * COMPARTILHADO (o mesmo `QuoteQuotaStore` com Redis que os tetos usam), e a
+   * razao e o ataque: teste de cartao chega distribuido, entao uma contagem por
+   * processo dividiria as recusas entre as N instancias e o patamar nunca
+   * fecharia — o detector ficaria cego justamente na forma de ataque que ele
+   * existe para pegar. Quem conta e `CheckoutAttemptGuardService`; aqui so
+   * chega o veredito ja formado.
+   *
+   * `resetInMs` vem da MESMA reserva que decidiu, e nao de um relogio local: e
+   * ele que vira o `activeUntilMs` com que o motor de varredura, em outro
+   * processo, resolve o alerta sozinho quando a janela passar.
+   */
+  cardTestingSuspected(
+    scope: PublicStorefrontScope,
+    observed: { declines: number; windowMs: number; resetInMs: number },
+  ) {
+    const resetInMs =
+      Number.isFinite(observed.resetInMs) && observed.resetInMs > 0
+        ? Math.trunc(observed.resetInMs)
+        : observed.windowMs;
+
+    this.emit({
+      scope,
+      kind: 'card_testing',
+      refusals: observed.declines,
+      windowMs: observed.windowMs,
+      activeUntilMs: Date.now() + resetInMs,
+      reason: null,
+    });
   }
 
   /**

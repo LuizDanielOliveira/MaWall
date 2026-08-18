@@ -76,17 +76,21 @@ type DialogState =
   | null;
 
 // A COMPOSICAO do turno — tudo que entrou, inclusive o que nao passa pela
-// gaveta. `PIX_ONLINE` precisa estar aqui porque o total do cabecalho
-// (`grossPaymentsCents`) o soma: sem a linha, o painel nao fecha com o proprio
-// numero que exibe logo acima, e o operador procura um erro que nao existe.
+// gaveta. `PIX_ONLINE` e `CARD_ONLINE` precisam estar aqui porque o total do
+// cabecalho (`grossPaymentsCents`) os soma: sem as linhas, o painel nao fecha
+// com o proprio numero que exibe logo acima, e o operador procura um erro que
+// nao existe.
 //
 // Aparecer aqui NAO e o mesmo que ser conferido. A conferencia do fechamento
-// sai de `reconciliationMethods` no servidor, onde `PIX_ONLINE` fica de fora
-// de proposito — esta lista informa, aquela cobra.
+// sai de `reconciliationMethods` no servidor, onde os dois ficam de fora de
+// proposito — esta lista informa, aquela cobra. `CARD_ONLINE` fica logo depois
+// dos dois de maquininha justamente para que a diferenca fique visivel na
+// mesma tela: mesmo plastico, outro lugar do dinheiro.
 const paymentOrder: PaymentMethod[] = [
   "CASH",
   "CREDIT_MACHINE",
   "DEBIT_MACHINE",
+  "CARD_ONLINE",
   "PIX_EXTERNAL",
   "PIX_ONLINE",
   "VOUCHER",
@@ -1939,7 +1943,11 @@ function PaymentIcon({ method }: { method: PaymentMethod }) {
   if (method === "CASH") return <Banknote size={15} />;
   if (method === "PIX_EXTERNAL" || method === "PIX_ONLINE")
     return <Smartphone size={15} />;
-  if (method === "CREDIT_MACHINE" || method === "DEBIT_MACHINE")
+  if (
+    method === "CREDIT_MACHINE" ||
+    method === "DEBIT_MACHINE" ||
+    method === "CARD_ONLINE"
+  )
     return <CreditCard size={15} />;
   return <WalletCards size={15} />;
 }

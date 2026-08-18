@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   OrderChannel,
   OrderOrigin,
+  PaymentChargeRail,
   PaymentMethod,
   PublicOrderPaymentIntent,
   PublicOrderTicketStatus,
@@ -72,6 +73,16 @@ import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 const AUTOR_AUTOMATICO = 'auto-accept';
 
 /**
+ * Quem assina a recusa por cartao nao autorizado.
+ *
+ * Nome PROPRIO e nao `auto-accept`: o teto por hora do autoaceite conta linhas
+ * por `reviewedBy`, e reusar aquele nome faria cada cartao recusado consumir
+ * uma vaga do aceite automatico — a loja pararia de aceitar sozinha por causa
+ * de pedidos que ela nunca recebeu.
+ */
+const AUTOR_RECUSA_CARTAO = 'card-declined';
+
+/**
  * A partir de quantos pedidos do mesmo remetente na hora o automatico para.
  *
  * TRES, e nao um: duas pessoas da mesma casa pedindo em seguida e rotina, e
@@ -93,6 +104,13 @@ const LIMITE_REINCIDENCIA_AUTOMATICA = 3;
  *    com aparencia de precisao.
  *  - `PIX_ONLINE` vira `null` porque nao ha nada a receber na porta: o dinheiro
  *    entrou antes. Marcar `PIX_EXTERNAL` faria o entregador cobrar de novo.
+ *  - `CARD_ONLINE` vira `null` pelo MESMO motivo do Pix online, e nao pelo
+ *    motivo do cartao na porta. As duas lacunas de cartao parecem uma so e sao
+ *    opostas: `CARD_ON_DELIVERY` fica vazia porque falta a informacao (ninguem
+ *    viu a maquininha ainda); esta fica vazia porque nao ha o que receber (a
+ *    cobranca ja gravou `PaymentMethod.CARD_ONLINE` na conta). Traduzir esta
+ *    para `CREDIT_MACHINE` faria o entregador cobrar de novo E poluiria a
+ *    conciliacao da adquirente da casa com uma venda que nunca passou por ela.
  *
  * E `VOUCHER_ON_DELIVERY` NAO e uma lacuna, embora passe pela mesma maquininha
  * do cartao. A ambiguidade do cartao e real — credito e debito sao dois
@@ -508,6 +526,81 @@ export class PublicOrderInboxService {
   }
 
   /**
+   * O CARTAO NAO PASSOU — o ticket morre aqui, e nao na fila do operador.
+   *
+   * POR QUE E UMA RECUSA, e nao "deixa pendente". O cliente acabou de ler
+   * "cartao recusado" e vai tentar de novo; a segunda tentativa nasce com outro
+   * `clientRequestId` e vira outro ticket. Se o primeiro ficasse na fila, a
+   * loja veria DOIS pedidos identicos e nao teria como saber qual deles tem
+   * dinheiro — e o que ela nao pode aceitar (o aceite exige cobranca paga)
+   * ficaria la ate expirar, contando contra os tetos por hora e por remetente,
+   * ou seja, punindo o cliente honesto que insistiu.
+   *
+   * ELA E AUTOMATICA, e essa e a UNICA recusa automatica deste sistema — a
+   * regra "recusar sozinho e decidir perder cliente sem ninguem olhar" continua
+   * valendo em todo lugar, e nao ha excecao aqui: quem recusou foi o EMISSOR do
+   * cartao. O sistema so registra o fato, com o motivo em portugues e sem
+   * repetir o texto do provedor (a bandeira pede para nao repassar, e o texto
+   * ajudaria quem esta testando cartao roubado).
+   *
+   * SEM INTENCAO DE ESTORNO: nao houve captura. A cobranca ja esta `FAILED`, e
+   * `createForPublicOrderWithin` so tranca linhas PENDING/PAID/SETTLED — chamar
+   * aqui criaria uma intencao que o worker fecharia como NOT_CAPTURED depois de
+   * ir ate o provedor perguntar o que ja sabemos.
+   */
+  async recusarPorCartaoNaoAutorizado(
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+  ): Promise<void> {
+    const motivo = 'Pagamento com cartao nao autorizado pelo emissor';
+    const recusado = await this.prisma.publicOrderTicket.updateMany({
+      where: {
+        tenantId,
+        branchId,
+        id: ticketId,
+        // CAS: se um operador aceitou entre a cobranca e esta linha, quem
+        // mandou foi ele. O aceite dele ja teria batido na trava de cobranca
+        // paga, entao na pratica isto so protege contra a expiracao.
+        status: PublicOrderTicketStatus.PENDING_REVIEW,
+      },
+      data: {
+        status: PublicOrderTicketStatus.REJECTED,
+        rejectReason: motivo,
+        reviewedBy: AUTOR_RECUSA_CARTAO,
+        reviewedAt: new Date(),
+      },
+    });
+    if (recusado.count === 0) return;
+
+    await this.audit.create({
+      tenantId,
+      branchId,
+      userId: null,
+      action: 'public_order.rejected',
+      entity: 'PublicOrderTicket',
+      entityId: ticketId,
+      metadata: { reason: motivo, source: AUTOR_RECUSA_CARTAO },
+    });
+    await this.events.append({
+      tenantId,
+      branchId,
+      aggregateType: 'PublicOrderTicket',
+      aggregateId: ticketId,
+      eventType: 'public_order.rejected',
+      payload: {
+        ticketId,
+        status: PublicOrderTicketStatus.REJECTED,
+        reason: motivo,
+      },
+      metadata: { source: 'PublicOrderInboxService.cardDeclined' },
+    });
+    this.realtime.emitToBranch(tenantId, branchId, 'public_order.rejected', {
+      ticketId,
+    });
+  }
+
+  /**
    * Quantos pedidos vieram do MESMO remetente na ultima hora, este incluso.
    *
    * Le `sourceIpHash` — o unico sinal de reincidencia que o sistema coleta, e
@@ -626,6 +719,49 @@ export class PublicOrderInboxService {
       // Mesmo para uma cobranca antiga: sem PX-01/PX-02 certificado, aceitar
       // nao pode materializar comida nem migrar dinheiro para uma conta.
       throw new ConflictException('Pix online indisponivel neste momento');
+    }
+    if (
+      ticket.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE &&
+      !release.PUBLIC_CARD_ONLINE
+    ) {
+      // A mesma parede do Pix, por um bloqueio mais caro: BLK-CARD-001 (escopo
+      // PCI, KYC, 3DS, antifraude) ainda e decisao humana pendente. Aceitar um
+      // ticket destes materializaria comida contra dinheiro que ninguem
+      // autorizou o sistema a cobrar.
+      throw new ConflictException('Cartao online indisponivel neste momento');
+    }
+    if (ticket.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE) {
+      /*
+       * CARTAO SO VIRA COMIDA COM DINHEIRO CONFIRMADO — e esta trava NAO existe
+       * no Pix, de proposito.
+       *
+       * O Pix pendente ainda e pagavel: o QR esta na mao do cliente e ele pode
+       * pagar enquanto o operador decide, entao aceitar antes e uma aposta que
+       * o proprio cliente resolve. O cartao pendente e outra coisa: ou a
+       * cobranca foi capturada, ou nao ha nada que o cliente possa fazer para
+       * pagar — o blob e de uso unico e ja morreu. Aceitar ali seria produzir
+       * comida contra uma cobranca que ninguem consegue completar.
+       *
+       * O caminho normal ja chega aqui pago (a fase 2 cobra antes de qualquer
+       * aceite). Quem cai nesta recusa e o caso raro e o importante: a
+       * requisicao que morreu entre o commit do ticket e a resposta do
+       * provedor. Ali o certo e o operador esperar a conciliacao ou recusar —
+       * e nao a cozinha comecar.
+       */
+      const pago = await this.prisma.paymentCharge.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          publicOrderTicketId: ticketId,
+          rail: PaymentChargeRail.CARD,
+          status: { in: ['PAID', 'SETTLED'] },
+        },
+      });
+      if (pago === 0) {
+        throw new ConflictException(
+          'O pagamento com cartao deste pedido ainda nao foi confirmado',
+        );
+      }
     }
     /*
      * O TURNO DO PDV E CONDICAO DE ACEITE — e passou a ser SO isso (C1).
