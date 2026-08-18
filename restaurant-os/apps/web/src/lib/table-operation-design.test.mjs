@@ -52,7 +52,10 @@ test("table operation is a routed screen, not a modal over the map", () => {
   // Nao portala e nao pinta scrim.
   assert.doesNotMatch(component, /createPortal/);
   assert.doesNotMatch(component, /table-operation-v2-backdrop/);
-  assert.doesNotMatch(component, /aria-modal="true"[\s\S]{0,400}?salon-modal-head/);
+  assert.doesNotMatch(
+    component,
+    /aria-modal="true"[\s\S]{0,400}?salon-modal-head/,
+  );
 
   // Nao aprisiona: o ciclo de dialogo do painel principal saiu.
   assert.doesNotMatch(component, /useDialogLifecycle\(dialogRef, onClose\)/);
@@ -173,9 +176,9 @@ test("the order pad fits the viewport instead of scrolling the catalogue", () =>
  * propriedade customizada que o componente INJETA tem que ser lida pela folha.
  */
 test("every custom property the order pad injects is read by its stylesheet", () => {
-  const injetadas = [
-    ...orderPad.matchAll(/"(--pad-[a-z0-9-]+)":/g),
-  ].map((achado) => achado[1]);
+  const injetadas = [...orderPad.matchAll(/"(--pad-[a-z0-9-]+)":/g)].map(
+    (achado) => achado[1],
+  );
 
   assert.ok(
     injetadas.length > 0,
@@ -536,14 +539,40 @@ function valorFinal(css, seletor, propriedade) {
   return atual;
 }
 
+/*
+ * O RODAPE FICA ALCANCAVEL SEM COBRIR NADA.
+ *
+ * A promessa deste teste nunca mudou: e possivel encerrar um atendimento sem
+ * diminuir o zoom do navegador. O MECANISMO mudou duas vezes, e vale registrar
+ * as duas porque cada uma consertou o defeito da anterior.
+ *
+ * 1º) coluna inteira rolavel + rodape `position: sticky`. Resolveu o corte
+ *     silencioso original (o botao nascia 249px abaixo da borda). Mas sticky
+ *     FLUTUA: com a conta cheia, o cartao de pagamentos registrados aparecia
+ *     fatiado ao meio debaixo do botao. E com a conta vazia o rodape parava
+ *     colado no fim do resumo, deixando 130px de nada abaixo dele.
+ *
+ * 2º) `margin-block-start: auto` somado ao sticky. Fechou o buraco de baixo e
+ *     abriu um no MEIO da coluna — o rodape ia para a base e o conteudo ficava
+ *     no topo, com o vazio entre os dois.
+ *
+ * 3º) o que vale agora: a rolagem virou uma REGIAO propria
+ *     (`.salon-conta-scroll`) e o rodape saiu de dentro dela. Como irmao de um
+ *     item `flex: 1 1 auto`, ele ocupa a base porque nao sobra espaco em outro
+ *     lugar — sem sticky, sem margem automatica, sem caso especial. Nada cobre
+ *     nada e nao ha vazio possivel.
+ *
+ * O que o teste cobra e o DESENHO, nao o mecanismo: uma regiao rolavel, um
+ * rodape fora dela, e ninguem rolando dentro de ninguem.
+ */
 test("the bill column scrolls as one region and keeps its footer on screen", () => {
   const base = cascataBase(stylesheet);
 
-  // A coluna inteira e a regiao rolavel.
+  // A coluna hospeda; quem rola e a regiao de dentro.
   assert.equal(
-    valorFinal(base, ".table-operation-v2 .salon-conta-side", "overflow-y"),
-    "auto",
-    "a coluna da conta precisa rolar, senao o rodape e cortado sem aviso",
+    valorFinal(base, ".table-operation-v2 .salon-conta-side", "overflow"),
+    "hidden",
+    "se a coluna rolar tambem, o rodape volta a flutuar sobre o conteudo",
   );
   assert.equal(
     valorFinal(base, ".table-operation-v2 .salon-conta-side", "min-block-size"),
@@ -551,11 +580,30 @@ test("the bill column scrolls as one region and keeps its footer on screen", () 
     "sem `min-block-size: 0` a coluna se recusa a encolher e transborda",
   );
 
+  assert.equal(
+    valorFinal(base, ".table-operation-v2 .salon-conta-scroll", "overflow-y"),
+    "auto",
+    "a regiao de rolagem e quem rola",
+  );
+  assert.equal(
+    valorFinal(
+      base,
+      ".table-operation-v2 .salon-conta-scroll",
+      "min-block-size",
+    ),
+    "0",
+  );
+  assert.match(
+    valorFinal(base, ".table-operation-v2 .salon-conta-scroll", "flex") ?? "",
+    /^1 1 auto$/,
+    "a regiao precisa absorver a folga, senao o rodape nao encosta na base",
+  );
+
   // O painel de pagamento tem que poder encolher: era ele que empurrava.
   assert.equal(
     valorFinal(
       base,
-      ".table-operation-v2 .salon-conta-side > .paypanel",
+      ".table-operation-v2 .salon-conta-scroll > .paypanel",
       "min-block-size",
     ),
     "0",
@@ -566,21 +614,30 @@ test("the bill column scrolls as one region and keeps its footer on screen", () 
   assert.equal(
     valorFinal(
       base,
-      ".table-operation-v2 .salon-conta-side > .salon-resumo",
+      ".table-operation-v2 .salon-conta-scroll > .salon-resumo",
       "overflow",
     ),
     "visible",
   );
 
-  // O rodape gruda na base em QUALQUER tamanho, nao so no telefone.
+  /*
+   * E o rodape NAO pode voltar a ser sticky na cascata base: era assim que ele
+   * cobria cartao. No degrau empilhado ele volta a ser — ali o scroller e a
+   * conta inteira e o que ele cobre e conteudo ja lido.
+   */
   assert.equal(
     valorFinal(base, ".table-operation-v2 .salon-conta-foot", "position"),
-    "sticky",
-    "o sticky do rodape nao pode viver so dentro de `@media (max-width: 780px)`",
+    null,
+    "sticky na base faz o rodape flutuar sobre o cartao de pagamentos",
   );
   assert.equal(
-    valorFinal(base, ".table-operation-v2 .salon-conta-foot", "inset-block-end"),
-    "0",
+    valorFinal(
+      base,
+      ".table-operation-v2 .salon-conta-foot",
+      "margin-block-start",
+    ),
+    null,
+    "margem automatica aqui abre buraco no meio da coluna",
   );
 
   /*
@@ -609,6 +666,20 @@ test("the bill column scrolls as one region and keeps its footer on screen", () 
   assert.equal(
     valorFinal(empilhado, ".table-operation-v2 .salon-conta-side", "overflow"),
     "visible",
+  );
+  assert.equal(
+    valorFinal(
+      empilhado,
+      ".table-operation-v2 .salon-conta-scroll",
+      "overflow",
+    ),
+    "visible",
+    "empilhado quem rola e a conta inteira: a regiao nao pode rolar tambem",
+  );
+  assert.equal(
+    valorFinal(empilhado, ".table-operation-v2 .salon-conta-foot", "position"),
+    "sticky",
+    "empilhado o rodape gruda na base da tela, e o que ele cobre ja foi lido",
   );
 });
 
@@ -751,10 +822,16 @@ test("width breakpoints measure the screen, not the window", async () => {
   for (const [nome, folha] of [
     ["table-operation-v2.css", stylesheet],
     ["order-pad.css", padStylesheet],
-    ["payment-panel.css", await readFile(
-      new URL("../components/table-action/payment-panel.css", import.meta.url),
-      "utf8",
-    )],
+    [
+      "payment-panel.css",
+      await readFile(
+        new URL(
+          "../components/table-action/payment-panel.css",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ],
   ]) {
     const larguraEmMedia = [
       ...semComentariosCss(folha).matchAll(/@media([^{]*)\{/g),

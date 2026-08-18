@@ -1142,7 +1142,8 @@ export function TableOperationModal({
       (item) => item.status !== "CANCELLED",
     );
     const somaNaoEnviados = naoEnviados.reduce(
-      (soma, item) => soma + (item.totalCents ?? item.unitPriceCents * item.quantity),
+      (soma, item) =>
+        soma + (item.totalCents ?? item.unitPriceCents * item.quantity),
       0,
     );
     if (
@@ -1307,11 +1308,7 @@ export function TableOperationModal({
     });
     if (!done) return;
     recordAiResolution();
-    toast.success(
-      t(
-        "tableOp.toasts.attendanceClosed",
-      ),
-    );
+    toast.success(t("tableOp.toasts.attendanceClosed"));
     onClose();
   }
 
@@ -1477,7 +1474,8 @@ export function TableOperationModal({
     const tickets = order.kitchenTickets ?? [];
     const prontos = tickets.filter((ticket) => ticket.status === "READY");
     const emPreparo = tickets.filter(
-      (ticket) => ticket.status === "OPEN" || ticket.status === "IN_PREPARATION",
+      (ticket) =>
+        ticket.status === "OPEN" || ticket.status === "IN_PREPARATION",
     );
     const itens = (order.items ?? []).filter(
       (item) => item.status !== "CANCELLED",
@@ -2053,11 +2051,7 @@ export function TableOperationModal({
                     </small>
                   )}
                   {!browserOnline && (
-                    <small>
-                      {t(
-                        "tableOp.offline.financialHint",
-                      )}
-                    </small>
+                    <small>{t("tableOp.offline.financialHint")}</small>
                   )}
                 </>
               )}
@@ -2404,77 +2398,97 @@ export function TableOperationModal({
 
                 {/* Resumo + fechamento */}
                 <div className="salon-conta-side">
-                  <div className="salon-resumo">
-                    <div
-                      className="salon-pane-kicker"
-                      style={{ marginBottom: 0 }}
-                    >
-                      {t("tableOp.conta.summary")}
-                    </div>
-                    <div className="salon-resumo-line">
-                      <span>{t("tableOp.conta.subtotal")}</span>
-                      <b>{formatCurrency(bill?.subtotalCents ?? 0)}</b>
-                    </div>
-                    <div className="salon-resumo-line">
-                      <span>{t("tableOp.conta.serviceFee")}</span>
-                      <b>{formatCurrency(bill?.serviceFeeCents ?? 0)}</b>
-                    </div>
-                    {(bill?.discountCents ?? 0) > 0 && (
-                      <div className="salon-resumo-line">
-                        <span>{t("tableOp.conta.discount")}</span>
-                        <b>-{formatCurrency(bill?.discountCents ?? 0)}</b>
+                  {/*
+                    A ROLAGEM E DE UMA REGIAO, E O RODAPE FICA FORA DELA.
+
+                    Antes a coluna inteira rolava e o rodape era `sticky`
+                    dentro dela. Sticky flutua POR CIMA do conteudo: o cartao
+                    de pagamentos registrados aparecia cortado ao meio, com
+                    meia linha visivel debaixo do botao — parecia defeito de
+                    renderizacao. E, com pouco conteudo, o rodape descia para a
+                    base e deixava um buraco no meio da coluna.
+
+                    Com a regiao propria os dois somem de uma vez: o que rola
+                    rola dentro dela, e o rodape e um irmao que ocupa a base
+                    sem cobrir nada.
+                  */}
+                  <div className="salon-conta-scroll">
+                    <div className="salon-resumo">
+                      {/* A margem zero virou regra: `.salon-resumo > .salon-pane-kicker`.
+                          Estilo em linha num titulo que ja tem folha propria e o
+                          tipo de ajuste que some da busca quando alguem procura
+                          por que este bloco espaca diferente dos outros. */}
+                      <div className="salon-pane-kicker">
+                        {t("tableOp.conta.summary")}
                       </div>
-                    )}
-                    <div className="salon-resumo-divider" aria-hidden="true" />
-                    <div className="salon-resumo-total">
-                      <span>{t("tableOp.conta.total")}</span>
-                      <strong>{formatCurrency(bill?.totalCents ?? 0)}</strong>
-                    </div>
-                    <div className="salon-resumo-line">
-                      <span>{t("tableOp.conta.paid")}</span>
-                      <b>{formatCurrency(bill?.paidCents ?? 0)}</b>
-                    </div>
-                    <div className="salon-resumo-line">
-                      <span>{t("tableOp.conta.remaining")}</span>
-                      <b>{formatCurrency(remainingCents)}</b>
+                      <div className="salon-resumo-line">
+                        <span>{t("tableOp.conta.subtotal")}</span>
+                        <b>{formatCurrency(bill?.subtotalCents ?? 0)}</b>
+                      </div>
+                      <div className="salon-resumo-line">
+                        <span>{t("tableOp.conta.serviceFee")}</span>
+                        <b>{formatCurrency(bill?.serviceFeeCents ?? 0)}</b>
+                      </div>
+                      {(bill?.discountCents ?? 0) > 0 && (
+                        <div className="salon-resumo-line">
+                          <span>{t("tableOp.conta.discount")}</span>
+                          <b>-{formatCurrency(bill?.discountCents ?? 0)}</b>
+                        </div>
+                      )}
+                      <div
+                        className="salon-resumo-divider"
+                        aria-hidden="true"
+                      />
+                      <div className="salon-resumo-total">
+                        <span>{t("tableOp.conta.total")}</span>
+                        <strong>{formatCurrency(bill?.totalCents ?? 0)}</strong>
+                      </div>
+                      <div className="salon-resumo-line">
+                        <span>{t("tableOp.conta.paid")}</span>
+                        <b>{formatCurrency(bill?.paidCents ?? 0)}</b>
+                      </div>
+                      <div className="salon-resumo-line">
+                        <span>{t("tableOp.conta.remaining")}</span>
+                        <b>{formatCurrency(remainingCents)}</b>
+                      </div>
+
+                      {hasSession && token && canSetSessionCustomer && (
+                        <div className="salon-customer-block">
+                          <span>{t("tableOp.conta.customer")}</span>
+                          <SessionCustomerPicker
+                            token={token}
+                            customer={session?.customer ?? null}
+                            busy={submitting}
+                            onSelect={(customerId) =>
+                              void setSessionCustomer(customerId)
+                            }
+                          />
+                        </div>
+                      )}
                     </div>
 
-                    {hasSession && token && canSetSessionCustomer && (
-                      <div className="salon-customer-block">
-                        <span>{t("tableOp.conta.customer")}</span>
-                        <SessionCustomerPicker
+                    {bill &&
+                      [
+                        "PAYMENT_REQUESTED",
+                        "PARTIALLY_PAID",
+                        "PAID",
+                        "CLOSED",
+                      ].includes(billStatus) && (
+                        <PaymentPanel
                           token={token}
-                          customer={session?.customer ?? null}
-                          busy={submitting}
-                          onSelect={(customerId) =>
-                            void setSessionCustomer(customerId)
+                          bill={bill}
+                          canRegister={can("bill.payment.register")}
+                          canSplit={can("bill.payment.register")}
+                          disabled={submitting || financialLocked || billClosed}
+                          onBillChange={() => refreshAll()}
+                          onNotify={(message, severity) =>
+                            severity === "danger"
+                              ? toast.danger(message)
+                              : toast.info(message)
                           }
                         />
-                      </div>
-                    )}
+                      )}
                   </div>
-
-                  {bill &&
-                    [
-                      "PAYMENT_REQUESTED",
-                      "PARTIALLY_PAID",
-                      "PAID",
-                      "CLOSED",
-                    ].includes(billStatus) && (
-                      <PaymentPanel
-                        token={token}
-                        bill={bill}
-                        canRegister={can("bill.payment.register")}
-                        canSplit={can("bill.payment.register")}
-                        disabled={submitting || financialLocked || billClosed}
-                        onBillChange={() => refreshAll()}
-                        onNotify={(message, severity) =>
-                          severity === "danger"
-                            ? toast.danger(message)
-                            : toast.info(message)
-                        }
-                      />
-                    )}
 
                   <div className="salon-conta-foot">
                     {productionPending && billStatus === "OPEN" && (

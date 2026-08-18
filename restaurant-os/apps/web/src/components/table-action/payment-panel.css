@@ -6,6 +6,8 @@
  */
 
 .paypanel {
+  /* A pilha de cartoes do painel usa o mesmo vao da coluna que o hospeda. */
+  gap: var(--to-card-gap, 12px);
   --pp-raised: var(--ros-surface-raised);
   --pp-soft: var(--ros-surface-soft);
   --pp-line: var(--ros-border);
@@ -140,7 +142,12 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px;
+  /* Mesmo respiro interno do cartao de resumo logo acima na pilha. Com 14px
+     fixos aqui e ~20px la, dois cartoes vizinhos da mesma coluna tinham
+     margens diferentes — o tipo de diferenca que ninguem sabe nomear e todo
+     mundo percebe como desalinho. O `fallback` cobre o painel montado fora
+     do workspace da mesa. */
+  padding: var(--to-pane, 14px);
   border: 1px solid var(--pp-line);
   border-radius: 16px;
   background: var(--pp-raised);

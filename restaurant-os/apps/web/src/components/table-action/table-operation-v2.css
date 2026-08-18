@@ -9,6 +9,56 @@
  * tela. Perder este bloco significaria cada `var(--to-...)` cair no valor de
  * fallback em silencio — texto herdando 16px, tinta herdando a do shell.
  */
+/* ==========================================================================
+   A ESCALA E UMA SO, MEDIDA NA TELA — E ISSO PRECISA SER REGISTRADO
+
+   Propriedade customizada guarda um TOKEN, nao um valor: `clamp(14px, 1.2cqi,
+   22px)` so vira numero no elemento que a CONSOME, contra o container mais
+   proximo DELE. Como a coluna da conta abre o proprio container (`paycol`,
+   para o painel de pagamento decidir se cabe em duas colunas), a mesma
+   variavel passou a valer coisas diferentes nos dois lados da tela: medido em
+   1810x900, o painel de itens recebia 20px de respiro e o resumo ao lado
+   recebia 14px. Duas medidas na mesma tela, sem ninguem ter pedido.
+
+   Registrar as variaveis com `syntax: "<length>"` ataca a raiz: valor
+   registrado como comprimento e COMPUTADO onde e declarado — aqui, onde o
+   container mais proximo e a tela — e daí em diante se propaga como numero
+   absoluto. A escala volta a ser uma so.
+
+   Sem suporte a `@property` nada quebra: as declaracoes continuam valendo e o
+   comportamento degrada para o de antes, que e resolver por elemento.
+   ========================================================================== */
+@property --to-gutter {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 14px;
+}
+@property --to-band {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 9px;
+}
+@property --to-pane {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 14px;
+}
+@property --to-stack {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 8px;
+}
+@property --to-inline-gap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 12px;
+}
+@property --to-card-gap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 8px;
+}
+
 .table-operation-v2-shell {
   /* Aurora: a família de acento do modal (ex-verde-floresta literal) herda os
      tokens de marca terracota. Os tons neutros (paper/ivory/ink/line) e
@@ -174,24 +224,47 @@
      de um tablet de 10" — aperto que e obrigatorio no tablet e gratuito no
      monitor.
 
-     Cinco degraus em `cqi` (1% da largura DESTA tela, nao da janela) resolvem
-     os dois lados de uma vez: o piso preserva o tablet e o teto abre a tela
-     grande. Nas larguras uteis reais:
+     Degraus em `cqi` (1% da largura DESTA tela, nao da janela) resolvem os
+     dois lados: o piso preserva o tablet e o teto abre a tela grande.
 
-        util      gutter   band   pane   stack
-        700px      14px    10px   16px    10px   (tablet retrato)
-        1124px     19px    10px   21px    11px   (laptop 1280)
-        1430px     24px    12px   27px    14px   (desktop 1600)
-        1750px     30px    15px   33px    17px   (monitor 1920)
+     O TETO JA FOI ALTO DEMAIS. A primeira versao subia `--to-pane` ate 34px e
+     `--to-gutter` ate 32px, e o dono respondeu "ta tudo muito grande". Estava
+     certo: num monitor de 1920 aquilo dava 33px de respiro em cada lado de
+     cada painel, e o efeito nao e generosidade — e cada bloco virar uma ilha
+     grande com pouca coisa dentro, exatamente o oposto de uma tela de
+     operacao. Respiro de tela densa mora entre 14 e 22px; o que faz uma tela
+     parecer arejada nao e o padding crescer, e os blocos terem SEPARACAO e
+     hierarquia claras.
+
+     Nas larguras uteis reais:
+
+        util      gutter   band   pane   stack   card
+        700px      14px     9px   14px     8px    8px   (tablet retrato)
+        1124px     14px     9px   14px     8px    8px   (laptop 1280)
+        1430px     16px    10px   17px     9px    8px   (desktop 1600)
+        1750px     20px    11px   21px    11px   10px   (monitor 1920)
 
      `cqi` e nao `vw` pelo mesmo motivo do container acima: `vw` mede a
      janela e erra por 80px de rail, sempre para mais.
   */
-  --to-gutter: clamp(14px, 1.7cqi, 32px);
-  --to-band: clamp(10px, 0.85cqi, 18px);
-  --to-pane: clamp(16px, 1.9cqi, 34px);
-  --to-stack: clamp(10px, 0.95cqi, 18px);
-  --to-inline-gap: clamp(12px, 1.4cqi, 26px);
+  --to-gutter: clamp(14px, 1.15cqi, 22px);
+  --to-band: clamp(9px, 0.62cqi, 13px);
+  --to-pane: clamp(14px, 1.2cqi, 22px);
+  --to-stack: clamp(8px, 0.6cqi, 12px);
+  --to-inline-gap: clamp(12px, 1.1cqi, 20px);
+  /*
+     A DISTANCIA ENTRE CARTOES — E TAMBEM A DELES ATE A BORDA DA COLUNA.
+
+     Um so numero para os dois, que e o ritmo canonico de uma pilha de cartoes:
+     o vao que separa dois blocos e o mesmo que separa o primeiro da borda.
+     Quando os dois divergem, a pilha parece deslocada dentro da caixa mesmo
+     com todos os valores "certos" isoladamente.
+
+     Cresce menos que `--to-pane`: o respiro DENTRO de um cartao pode aumentar
+     numa tela grande, o espaco ENTRE eles nao — cartoes afastados demais param
+     de se ler como um grupo.
+  */
+  --to-card-gap: clamp(10px, 0.7cqi, 14px);
 
   position: relative;
   /*
@@ -479,8 +552,14 @@
 }
 
 .table-operation-v2 .salon-pane-kicker {
-  margin-block-end: 12px;
+  margin-block-end: var(--to-stack);
   text-transform: uppercase;
+}
+
+/* Dentro da grade do resumo o vao ja existe: somar margem aqui abriria um
+   degrau que nao existe em nenhum outro titulo da tela. */
+.table-operation-v2 .salon-resumo > .salon-pane-kicker {
+  margin-block-end: 0;
 }
 
 .table-operation-v2 .salon-sent-empty {
@@ -1078,6 +1157,142 @@
   scrollbar-gutter: stable;
 }
 
+/* ==========================================================================
+   O PERSONALIZADOR TINHA TEXTO DE 6 A 9 PIXELS
+
+   `ModifierSelector` e compartilhado com o dialogo de escolha do cardapio, e
+   o estilo dele mora em `styles.css` (camada legada) com estes tamanhos:
+   nome da opcao 8px, preco 7px, titulo do grupo 9px, tarja "OBRIGATORIO" 6px.
+   Numa tela de 1810px isso vira uma fileira de 830px de largura com uma
+   palavra minuscula no canto esquerdo e outra no direito — que e exatamente a
+   captura que o dono mandou.
+
+   Seis pixels nao e "compacto", e ilegivel: o piso da escala do sistema e
+   11px, e nenhum outro texto desta tela chega perto disso. O conserto fica
+   ESCOPADO aqui — o mesmo componente noutras telas continua como esta, porque
+   mexer na folha legada mudaria superficies que nao foram medidas nesta
+   sessao. (O dialogo de escolha do cardapio tem o mesmo problema e merece o
+   mesmo conserto, em outra passada.)
+
+   E a fileira para de esticar: cartoes de 220-320px numa grade que se ajusta
+   sozinha. Um alvo de toque com 830px de largura e 33px de altura nao e um
+   alvo confortavel — e uma linha de tabela disfarcada.
+   ========================================================================== */
+
+.table-operation-v2 .salon-customizer-body .modifier-selector {
+  display: grid;
+  gap: var(--to-card-gap);
+}
+
+.table-operation-v2 .salon-customizer-body .modifier-choice {
+  gap: var(--to-stack);
+  padding: var(--to-pane);
+  border-color: var(--to-line);
+  border-radius: 14px;
+  background: var(--ros-surface-raised);
+}
+
+.table-operation-v2 .salon-customizer-body .modifier-choice legend strong {
+  color: var(--to-ink);
+  font-size: var(--ros-text-sm);
+  font-weight: 800;
+}
+
+.table-operation-v2 .salon-customizer-body .modifier-choice legend b {
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: var(--to-text-micro);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.table-operation-v2 .salon-customizer-body .modifier-choice legend small {
+  color: var(--to-muted);
+  font-size: var(--ros-text-xs);
+  white-space: nowrap;
+}
+
+/*
+   `auto-fill`, e NAO `auto-fit`.
+
+   Com `auto-fit` o navegador recolhe as faixas vazias e reparte a largura
+   entre as que sobraram: medido num corpo de 1640px, tres opcoes viraram tres
+   cartoes de 511px — um radio, uma palavra e a etiqueta "Incluso" separados
+   por meio metro de nada, que e a captura que o dono mandou, so que com a
+   fonte legivel. `auto-fill` mantem as faixas: as opcoes ficam do tamanho que
+   o desenho pede e o resto da fileira fica vazio, como numa grade de cartoes.
+*/
+.table-operation-v2 .salon-customizer-body .modifier-choice > div {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+/*
+   O FORMULARIO TEM MEDIDA DE LEITURA.
+
+   Numa tela de 1810px o corpo do personalizador tem 1640px, e nada nele
+   precisa dessa largura: a caixa de observacao virava uma faixa de um metro
+   para caber "cortar ao meio". Um formulario nao ganha nada em ficar mais
+   largo que o olho alcanca — ganha em ficar centrado e com medida constante,
+   que e tambem o que faz ele parecer o mesmo formulario em qualquer monitor.
+*/
+.table-operation-v2 .salon-customizer-body > * {
+  inline-size: min(100%, 1120px);
+  margin-inline: auto;
+}
+
+.table-operation-v2 .salon-customizer-body .modifier-choice label {
+  min-block-size: 52px;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 8px 12px;
+  border-color: var(--to-line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.table-operation-v2 .salon-customizer-body .modifier-choice label.is-selected {
+  border-color: var(--ros-brand);
+  background: color-mix(in srgb, var(--ros-brand) 12%, transparent);
+}
+
+.table-operation-v2 .salon-customizer-body .modifier-choice input {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.table-operation-v2 .salon-customizer-body .modifier-choice label span {
+  color: var(--to-ink);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  white-space: normal;
+}
+
+.table-operation-v2 .salon-customizer-body .modifier-choice label strong {
+  color: var(--to-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+}
+
+/* Adicional que CUSTA fica em cor de acento; "Incluso" e informacao neutra e
+   nao merece o mesmo destaque que um valor a cobrar. */
+.table-operation-v2
+  .salon-customizer-body
+  .modifier-choice
+  label.is-selected
+  strong {
+  color: var(--to-forest-700);
+}
+
+.table-operation-v2 .salon-customizer-body .modifier-choice > p {
+  font-size: var(--ros-text-xs);
+}
+
+.table-operation-v2 .salon-customizer-body .ds-field-label {
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+}
+
 .table-operation-v2 .salon-customizer-foot {
   min-block-size: 76px;
   padding: var(--to-band) var(--to-gutter);
@@ -1163,11 +1378,18 @@
   scrollbar-gutter: stable;
 }
 
+/*
+   OS DOCUMENTOS SEGUEM A LISTA, E NAO A BASE DO PAINEL.
+
+   Ancora-los no rodape (`margin-block-start: auto`) parecia arrumado e nao
+   era: com um item na conta, o painel ficava com um cartao no topo, um bloco
+   de botoes la embaixo e trezentos pixels de nada entre os dois. Vazio no MEIO
+   e pior que vazio no fim — o do fim o olho ignora, o do meio parece conteudo
+   que sumiu.
+*/
 .table-operation-v2 .salon-sent-pane > .salon-docs-panel {
   flex: 0 0 auto;
-  /* Empurra os documentos para a base do painel quando a lista e curta; com a
-     lista longa o `auto` vale zero e eles seguem logo abaixo dela. */
-  margin-block-start: auto;
+  margin-block-start: var(--to-stack);
 }
 
 .table-operation-v2 .salon-sent-empty {
@@ -1209,10 +1431,22 @@
   background: var(--to-ivory-050);
 }
 
+/*
+   O RESUMO E UM CARTAO, PORQUE OS VIZINHOS DELE SAO.
+
+   Ele era a unica regiao solta da coluna: sem borda, sem fundo proprio,
+   apoiado direto no papel — e logo abaixo comecavam tres cartoes do painel de
+   pagamento, com borda e elevacao. A coluna lia como "um pedaco de pagina
+   seguido de uma pilha de cartoes", e a fronteira entre os dois parecia um
+   corte. Igualado, a coluna inteira vira uma pilha so.
+*/
 .table-operation-v2 .salon-resumo {
   gap: var(--to-stack);
   padding: var(--to-pane);
-  scrollbar-gutter: stable;
+  border: 1px solid var(--to-line);
+  border-radius: 14px;
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
 }
 
 .table-operation-v2 .salon-resumo-line {
@@ -1234,10 +1468,11 @@
 
 .table-operation-v2 .salon-resumo-divider {
   background: var(--to-line);
+  margin-block-start: 2px;
 }
 
 .table-operation-v2 .salon-resumo-total {
-  padding-block: 4px 8px;
+  padding-block: 2px 4px;
 }
 
 .table-operation-v2 .salon-resumo-total span {
@@ -1246,7 +1481,11 @@
 
 .table-operation-v2 .salon-resumo-total strong {
   color: var(--to-forest-700);
-  font-size: 28px;
+  /* 28px fixos eram o maior numero de uma tela onde tudo ja estava grande.
+     Como agora ele e o UNICO grande, 24 bastam para mandar na hierarquia. */
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 .table-operation-v2 .salon-customer-block {
@@ -1260,20 +1499,15 @@
 .table-operation-v2 .salon-conta-foot {
   flex: 0 0 auto;
   /*
-     O RODAPE VAI PARA A BASE MESMO QUANDO SOBRA ESPACO.
+     Nem `sticky` nem `margin-block-start: auto`: os dois eram tentativas de
+     resolver posicao a partir de dentro do scroller, e cada um consertava
+     metade quebrando a outra. Sticky cobria cartao quando havia muito
+     conteudo; a margem automatica abria buraco quando havia pouco.
 
-     `position: sticky` resolve o excesso e NAO resolve a falta: sticky so
-     gruda dentro do trecho rolavel, entao com pouco conteudo o rodape parava
-     colado no fim do resumo e abaixo dele nascia um vazio. Medido em 1600x900
-     com a conta recem-aberta: "Ir para pagamento" terminava em y=736 numa
-     coluna que ia ate y=866 — 130px de nada embaixo do botao principal, que e
-     exatamente o buraco que o dono apontou.
-
-     `margin-block-start: auto` e a metade que faltava: com folga o rodape
-     desce ate a base; sem folga o `auto` vale zero e o sticky assume. Os dois
-     juntos cobrem os dois lados.
+     Como irmao da regiao rolavel (`.salon-conta-scroll`, que tem
+     `flex: 1 1 auto`), o rodape ocupa a base porque nao sobrou espaco para
+     ele em lugar nenhum — sem regra de posicionamento, sem caso especial.
   */
-  margin-block-start: auto;
   gap: var(--to-stack);
   padding: var(--to-stack) var(--to-pane)
     calc(var(--to-stack) + 4px);
@@ -1368,16 +1602,34 @@
     overflow: visible;
   }
 
+  /*
+     Empilhado, quem rola e `.salon-conta` inteira. A regiao interna volta a
+     ser um bloco comum — dois scrollers encaixados prendem a roda do mouse no
+     de dentro, que e o defeito que o desenho evita desde sempre.
+  */
+  .table-operation-v2 .salon-conta-scroll {
+    display: block;
+    overflow: visible;
+  }
+
+  .table-operation-v2 .salon-conta-scroll > .salon-resumo {
+    margin-block-end: var(--to-card-gap);
+  }
+
   .table-operation-v2 .salon-resumo {
     overflow: visible;
   }
 
+  /*
+     Aqui o `sticky` VOLTA, e agora sem o efeito colateral: o scroller e a
+     conta inteira, entao o rodape gruda na base da TELA e o que ele cobre e a
+     lista de itens la de cima, que a pessoa acabou de rolar — nao o cartao que
+     ela esta tentando ler.
+  */
   .table-operation-v2 .salon-conta-foot {
+    position: sticky;
+    inset-block-end: 0;
     z-index: 3;
-    /* Sem coluna de altura fixa nao ha folga a consumir: o `auto` viraria 0
-       de qualquer jeito, mas dizer isso explicitamente evita que alguem leia a
-       regra de cima e ache que o rodape "desce" tambem aqui. */
-    margin-block-start: 0;
     padding-block-end: max(var(--to-stack), env(safe-area-inset-bottom));
   }
 }
@@ -1990,9 +2242,21 @@
 
 .table-operation-v2 .salon-conta-side {
   min-block-size: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  /*
+     A COLUNA NAO ROLA. QUEM ROLA E A REGIAO DE DENTRO.
+
+     Antes a coluna inteira era o scroller e o rodape morava dentro dela como
+     `position: sticky`. Sticky flutua POR CIMA: o cartao de pagamentos
+     registrados aparecia fatiado ao meio, com meia linha assomando debaixo do
+     botao — o dono leu isso como "cards todos juntos", e nao era junção, era
+     sobreposicao. O remendo anterior (`margin-block-start: auto`) resolveu o
+     caso oposto — pouco conteudo — e criou um buraco no meio da coluna.
+
+     Separar as duas responsabilidades resolve os dois de uma vez: a regiao
+     rola, o rodape e irmao dela e ocupa a base. Nada cobre nada, e nao sobra
+     vazio em lugar nenhum.
+  */
+  overflow: hidden;
   /*
      A coluna abre o container que o `PaymentPanel` consulta para decidir se
      cabe em duas colunas (`payment-panel.css`, `@container paycol`). Fica
@@ -2004,67 +2268,125 @@
   container: paycol / inline-size;
 }
 
-/* O resumo para de rolar sozinho: quem rola agora e a coluna. Sem isto
-   sobrariam dois scrollers encaixados e a roda do mouse ficaria presa no
-   de dentro. */
-.table-operation-v2 .salon-conta-side > .salon-resumo {
+/*
+   A PILHA DE CARTOES.
+
+   Resumo e painel de pagamento eram dois vizinhos com paddings proprios e
+   nenhuma distancia declarada entre si — encostavam. Aqui eles viram itens de
+   uma pilha com um vao unico (`--to-card-gap`), e o respiro externo vem do
+   contêiner, nao de cada um.
+*/
+.table-operation-v2 .salon-conta-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--to-card-gap);
+  min-block-size: 0;
+  /* Mesmo valor do vao entre cartoes: ver a nota de `--to-card-gap`. Usar
+     `--to-pane` aqui empilhava dois respiros de ~20px e jogava o conteudo a
+     40px da borda da coluna — parte do "ta tudo muito grande". */
+  padding: var(--to-card-gap);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+/* O resumo para de rolar sozinho: quem rola e a regiao. Sem isto sobrariam
+   dois scrollers encaixados e a roda do mouse ficaria presa no de dentro. */
+.table-operation-v2 .salon-conta-scroll > .salon-resumo {
   flex: 0 0 auto;
   min-block-size: auto;
   overflow: visible;
   scrollbar-gutter: auto;
 }
 
-/* O painel de pagamento vinha encostado nas bordas enquanto o resumo logo
-   acima respeitava 22px — duas margens diferentes na mesma coluna. */
-.table-operation-v2 .salon-conta-side > .paypanel {
+/* O painel de pagamento nao paga mais respiro proprio: ele e um item da
+   pilha, e o respiro da pilha ja e o mesmo do resumo. */
+.table-operation-v2 .salon-conta-scroll > .paypanel {
   flex: 0 0 auto;
   min-block-size: 0;
-  padding-inline: var(--to-pane);
-  padding-block-end: 6px;
-}
-
-.table-operation-v2 .salon-conta-foot {
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 2;
 }
 
 /* ==========================================================================
-   COLUNA LARGA: O RESUMO PARA DE SER UMA FILA UNICA
+   O RESUMO EM CELULAS, E NAO EM FILAS ESTICADAS
 
-   Numa coluna de 787px (medido em 1600x900) cada linha do resumo virava um
-   rotulo grudado na borda esquerda e um valor grudado na direita, com 700px de
-   nada no meio — o olho perde a associacao entre os dois e precisa reler. E a
-   coluna gastava 409px de altura para dizer seis numeros, altura que o painel
-   de pagamento logo abaixo estava pedindo emprestado.
+   Primeira tentativa: duas colunas de linhas `space-between`. Ficou pior. O
+   par rotulo/valor continuava nas PONTAS — so que de meias-larguras de 470px
+   em vez de uma de 940 — e o olho seguia precisando atravessar um vao vazio
+   para ligar "Subtotal" a "R$ 6,00". Distancia menor, mesmo defeito.
 
-   Em duas colunas o par rotulo/valor volta a ficar a uma distancia legivel, e
-   o que e HIERARQUIA continua atravessando a largura toda: o fio, o total e o
-   bloco do cliente. Quem atravessa tambem empurra o proximo item para uma
-   linha nova, entao a ordem de leitura do DOM e preservada sem uma unica
-   regra de posicionamento explicito.
+   O que resolve nao e o numero de colunas: e parar de esticar. Cada valor vira
+   uma CELULA com o rotulo em cima e o numero embaixo, colados. A largura da
+   coluna deixa de influenciar a leitura, e a mesma grade serve para uma coluna
+   estreita (duas celulas por fileira) e uma larga (quatro), sem regra nova.
 
-   O limiar acompanha o do painel de pagamento em `payment-panel.css`: 600px
-   de CAIXA DE CONTEUDO da coluna — e a coluna reserva 10px para a barra de
-   rolagem (`scrollbar-gutter: stable`), entao 600 aqui equivale a 610 de
-   caixa. Os dois mudam de forma no mesmo ponto de proposito: resumo estreito
-   sobre pagamento largo (ou o inverso) seriam duas medidas de coluna
-   diferentes na mesma pilha vertical.
+   O TOTAL nao entra na grade: ele e o unico numero que a pessoa procura de
+   longe, entao continua atravessando a largura toda, com o rotulo a esquerda e
+   a cifra a direita — ali o vao e proposital, e o que diz "esta linha e
+   diferente das outras".
    ========================================================================== */
-@container paycol (min-width: 600px) {
-  .table-operation-v2 .salon-resumo {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: start;
-    gap: var(--to-stack) clamp(20px, 3cqi, 44px);
-  }
+/*
+   CONTAGEM EXPLICITA, E NAO `auto-fit`.
 
-  .table-operation-v2 .salon-resumo > .salon-pane-kicker,
-  .table-operation-v2 .salon-resumo > .salon-resumo-divider,
-  .table-operation-v2 .salon-resumo > .salon-resumo-total,
-  .table-operation-v2 .salon-resumo > .salon-customer-block {
-    grid-column: 1 / -1;
+   `repeat(auto-fit, minmax(112px, 1fr))` parecia a escolha obvia e produziu o
+   contrario do esperado: medido numa coluna de 943px, sete faixas de 114px com
+   quatro celulas espremidas na esquerda. A causa e que `auto-fit` so recolhe
+   faixa VAZIA, e esta grade tem quatro itens que atravessam de ponta a ponta
+   (`grid-column: 1 / -1`: o titulo, o fio, o total e o bloco do cliente).
+   Atravessando, eles ocupam todas as faixas — nenhuma fica vazia, nenhuma
+   recolhe, e o minimo de 112px vira a largura real.
+
+   Com contagem explicita as celulas ficam do tamanho certo e, de quebra,
+   alinham em coluna entre as fileiras: "Pago" nasce debaixo de "Subtotal".
+*/
+.table-operation-v2 .salon-resumo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--to-stack) clamp(12px, 1.2cqi, 22px);
+}
+
+@container paycol (min-width: 460px) {
+  .table-operation-v2 .salon-resumo {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+@container paycol (min-width: 700px) {
+  .table-operation-v2 .salon-resumo {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.table-operation-v2 .salon-resumo > .salon-pane-kicker,
+.table-operation-v2 .salon-resumo > .salon-resumo-divider,
+.table-operation-v2 .salon-resumo > .salon-resumo-total,
+.table-operation-v2 .salon-resumo > .salon-customer-block {
+  grid-column: 1 / -1;
+}
+
+/* A celula: rotulo pequeno em cima, numero embaixo, sem vao entre os dois. */
+.table-operation-v2 .salon-resumo-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 1px;
+  min-inline-size: 0;
+}
+
+.table-operation-v2 .salon-resumo-line span {
+  font-size: var(--to-text-micro);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.table-operation-v2 .salon-resumo-line b {
+  font-size: var(--ros-text-md);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
 }
 
 /* O bloco `@media (max-width: 780px)` que existia aqui virou eco: as duas
