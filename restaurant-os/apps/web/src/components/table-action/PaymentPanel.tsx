@@ -412,7 +412,10 @@ export function PaymentPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, bill.id, pixCharge?.id, pixCharge?.status]);
 
-  function methodMeta(value: PaymentMethod): { label: string; Icon: LucideIcon } {
+  function methodMeta(value: PaymentMethod): {
+    label: string;
+    Icon: LucideIcon;
+  } {
     const option = methodOptions.find((candidate) => candidate.value === value);
     if (option) return { label: option.label, Icon: option.Icon };
     return {
@@ -464,7 +467,11 @@ export function PaymentPanel({
       onNotify(t("tableOps.paypanel.courtesyDisabled"), "danger");
       return;
     }
-    if (method === "COURTESY" && requireCourtesyReason && !courtesyReason.trim()) {
+    if (
+      method === "COURTESY" &&
+      requireCourtesyReason &&
+      !courtesyReason.trim()
+    ) {
       onNotify(t("tableOps.paypanel.courtesyReasonRequired"), "danger");
       return;
     }
@@ -483,11 +490,7 @@ export function PaymentPanel({
       );
       return;
     }
-    if (
-      method === "CASH" &&
-      receivedResult !== null &&
-      !receivedResult.ok
-    ) {
+    if (method === "CASH" && receivedResult !== null && !receivedResult.ok) {
       onNotify(t(moneyInputErrorKey(receivedResult.code)), "danger");
       return;
     }
@@ -753,9 +756,7 @@ export function PaymentPanel({
                 })
               : cashShortfall
                 ? t("tableOps.paypanel.shortfall", {
-                    amount: formatCurrency(
-                      amountCents - (receivedCents ?? 0),
-                    ),
+                    amount: formatCurrency(amountCents - (receivedCents ?? 0)),
                   })
                 : receivedResult && !receivedResult.ok
                   ? t(moneyInputErrorKey(receivedResult.code))
@@ -779,9 +780,7 @@ export function PaymentPanel({
         <span className="paypanel-count">{payments.length}</span>
       </header>
       {payments.length === 0 ? (
-        <p className="paypanel-empty">
-          {t("tableOps.paypanel.historyEmpty")}
-        </p>
+        <p className="paypanel-empty">{t("tableOps.paypanel.historyEmpty")}</p>
       ) : (
         <ul className="paypanel-history-list">
           {payments.map((payment) => {
@@ -830,6 +829,104 @@ export function PaymentPanel({
     </section>
   );
 
+  /*
+   * ------- O PAGAMENTO EM CURSO E UM LUGAR, NAO UM TRECHO DO FORMULARIO -------
+   *
+   * O QR do Pix, a espera da maquininha e qualquer outra resposta de metodo
+   * moravam DENTRO do cartao de registrar, logo abaixo do botao que os cria.
+   * Cada metodo com resposta visual empurrava o cartao para baixo, e o do Pix
+   * — que carrega uma imagem de ~240px — empurrava tanto que a coluna passava
+   * a rolar justamente no instante em que o cliente esta com o celular na mao
+   * esperando o codigo aparecer.
+   *
+   * O erro nao era o tamanho do QR: era o QR estar num formulario. Um formulario
+   * e uma sequencia de decisoes (quanto, como, confirmar); o que volta do metodo
+   * escolhido e OUTRA COISA — um painel de acompanhamento, com vida propria e
+   * tempo proprio.
+   *
+   * Separado, ele ganha lugar fixo na tela (a terceira faixa da coluna de
+   * fechamento, ver table-operation-v2.css) e o cartao de acao volta a ter
+   * altura constante, independente do metodo escolhido. O Pix pode crescer sem
+   * empurrar ninguem, e a maquininha pode ocupar a mesma area sem inventar um
+   * segundo lugar para a mesma ideia.
+   */
+  const temPagamentoEmCurso = Boolean(pixCharge) || (terminalMethod && busy);
+  const pagamentoEmCurso = temPagamentoEmCurso ? (
+    <section
+      className="paypanel-card paypanel-live"
+      aria-label={t("tableOps.paypanel.liveTitle")}
+    >
+      {pixCharge && (
+        <div className="paypanel-pix">
+          <div className="paypanel-pix-head">
+            <strong>{formatCurrency(pixCharge.amountCents)}</strong>
+            <button
+              type="button"
+              className="paypanel-ghost"
+              onClick={() => setPixCharge(null)}
+            >
+              <X size={14} />
+              {t("tableOps.paypanel.pixDiscard")}
+            </button>
+          </div>
+          {/* QR morto nao vai para a mesa do cliente: ele leria o codigo,
+                pagaria e ninguem receberia. */}
+          {!pixDead && pixCharge.qrImageUrl && (
+            <img
+              className="paypanel-pix-qr"
+              src={pixCharge.qrImageUrl}
+              alt={t("billing.pix.qrAlt")}
+            />
+          )}
+          {!pixDead && pixCharge.qrText && (
+            <button
+              type="button"
+              className="paypanel-apply"
+              onClick={() => void copyPixCode()}
+            >
+              <Copy size={15} />
+              {t("billing.pix.copy")}
+            </button>
+          )}
+          <p
+            className={pixDead ? "paypanel-status is-dead" : "paypanel-status"}
+            role="status"
+          >
+            {/* Roda-gigante ao lado de "expirou" seria mentira: nao ha
+                  nada em andamento para esperar. */}
+            {pixDead ? (
+              <AlertTriangle size={14} />
+            ) : (
+              <Loader2 size={14} className="paypanel-spin" />
+            )}
+            {pixCharge.status === "PAID"
+              ? t("billing.pix.paidSettling")
+              : pixCharge.status === "EXPIRED"
+                ? t("billing.pix.expired")
+                : pixCharge.status === "FAILED"
+                  ? t("billing.pix.failed")
+                  : pixCharge.status === "CANCELLED"
+                    ? t("tableOps.paypanel.pixCancelled")
+                    : t("billing.pix.waiting")}
+          </p>
+          {!pixDead && (
+            <p className="paypanel-hint">
+              {t("tableOps.paypanel.pixDiscardHint")}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Cartao: a maquininha e quem responde, e a tela diz isso. */}
+      {terminalMethod && busy && (
+        <p className="paypanel-status" role="status">
+          <Loader2 size={14} className="paypanel-spin" />
+          {t("tableOps.paypanel.terminalWaiting")}
+        </p>
+      )}
+    </section>
+  ) : null;
+
   // ------- Conta quitada: painel colapsa para o desfecho -------
   if (settled) {
     return (
@@ -874,9 +971,7 @@ export function PaymentPanel({
     <div className={disabled ? "paypanel is-disabled" : "paypanel"}>
       {/* Estado da conta: pago / restante, grande e tabular. */}
       <header className="paypanel-card paypanel-head">
-        <span className="paypanel-kicker">
-          {t("tableOps.paypanel.kicker")}
-        </span>
+        <span className="paypanel-kicker">{t("tableOps.paypanel.kicker")}</span>
         <div className="paypanel-figures">
           <div className="paypanel-figure">
             <span>{t("tableOps.paypanel.paid")}</span>
@@ -1165,12 +1260,8 @@ export function PaymentPanel({
                                 max={available}
                                 disabled={locked || available === 0}
                                 title={disabledHint}
-                                decreaseLabel={t(
-                                  "tableOps.paypanel.decrease",
-                                )}
-                                increaseLabel={t(
-                                  "tableOps.paypanel.increase",
-                                )}
+                                decreaseLabel={t("tableOps.paypanel.decrease")}
+                                increaseLabel={t("tableOps.paypanel.increase")}
                                 onChange={(next) =>
                                   setCurrentQty(item.id, next)
                                 }
@@ -1446,77 +1537,6 @@ export function PaymentPanel({
             </button>
           )}
 
-          {pixCharge && (
-            <div className="paypanel-pix">
-              <div className="paypanel-pix-head">
-                <strong>{formatCurrency(pixCharge.amountCents)}</strong>
-                <button
-                  type="button"
-                  className="paypanel-ghost"
-                  onClick={() => setPixCharge(null)}
-                >
-                  <X size={14} />
-                  {t("tableOps.paypanel.pixDiscard")}
-                </button>
-              </div>
-              {/* QR morto nao vai para a mesa do cliente: ele leria o codigo,
-                  pagaria e ninguem receberia. */}
-              {!pixDead && pixCharge.qrImageUrl && (
-                <img
-                  className="paypanel-pix-qr"
-                  src={pixCharge.qrImageUrl}
-                  alt={t("billing.pix.qrAlt")}
-                />
-              )}
-              {!pixDead && pixCharge.qrText && (
-                <button
-                  type="button"
-                  className="paypanel-apply"
-                  onClick={() => void copyPixCode()}
-                >
-                  <Copy size={15} />
-                  {t("billing.pix.copy")}
-                </button>
-              )}
-              <p
-                className={
-                  pixDead ? "paypanel-status is-dead" : "paypanel-status"
-                }
-                role="status"
-              >
-                {/* Roda-gigante ao lado de "expirou" seria mentira: nao ha
-                    nada em andamento para esperar. */}
-                {pixDead ? (
-                  <AlertTriangle size={14} />
-                ) : (
-                  <Loader2 size={14} className="paypanel-spin" />
-                )}
-                {pixCharge.status === "PAID"
-                  ? t("billing.pix.paidSettling")
-                  : pixCharge.status === "EXPIRED"
-                    ? t("billing.pix.expired")
-                    : pixCharge.status === "FAILED"
-                      ? t("billing.pix.failed")
-                      : pixCharge.status === "CANCELLED"
-                        ? t("tableOps.paypanel.pixCancelled")
-                        : t("billing.pix.waiting")}
-              </p>
-              {!pixDead && (
-                <p className="paypanel-hint">
-                  {t("tableOps.paypanel.pixDiscardHint")}
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Cartao: a maquininha e quem responde, e a tela diz isso. */}
-          {terminalMethod && busy && (
-            <p className="paypanel-status" role="status">
-              <Loader2 size={14} className="paypanel-spin" />
-              {t("tableOps.paypanel.terminalWaiting")}
-            </p>
-          )}
-
           <button
             type="button"
             className="paypanel-register"
@@ -1547,6 +1567,7 @@ export function PaymentPanel({
         </p>
       )}
 
+      {pagamentoEmCurso}
       {historyList}
     </div>
   );

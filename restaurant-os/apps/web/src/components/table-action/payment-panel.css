@@ -804,6 +804,41 @@
   color: var(--ros-warning-strong, var(--ros-warning));
 }
 
+/* ==========================================================================
+   O PAINEL DO PAGAMENTO EM CURSO
+
+   Cartao proprio, irmao do de acao (ver `PaymentPanel.tsx`). Ele hospeda o
+   que cada metodo devolve quando e acionado — o QR do Pix, a espera da
+   maquininha — e por isso e o unico bloco da coluna que muda de altura com a
+   escolha do operador. Estando fora do formulario, essa variacao nao move
+   mais nada.
+   ========================================================================== */
+.paypanel-live {
+  gap: 12px;
+}
+
+/*
+   O QR E PARA SER LIDO DE OUTRO APARELHO, A UM BRACO DE DISTANCIA — MAS TEM
+   UM TETO, E O TETO E A ALTURA DA FAIXA.
+
+   Preso no formulario ele cabia em ~180px e ainda assim empurrava a coluna.
+   Com faixa propria da para crescer, e a primeira tentativa foi 300px: media
+   570px de painel numa caixa de 515 e voltou a rolar — trocar de lugar sem
+   trocar de tamanho so muda onde o problema aparece.
+
+   O resto do painel e conhecido e fixo: cabecalho (40) + copiar (44) + estado
+   (44) + aviso (36) + vaos e respiro (~90) = ~254px. Numa caixa de 515 sobram
+   ~260 para o modulo — mas medindo com 240 sobravam 18px de transbordo, porque
+   o respiro da propria regiao de rolagem tambem cobra. 220 fecha a conta e
+   ainda e maior que os ~180 de antes: a leitura pela camera melhorou e a
+   coluna parou de rolar.
+*/
+.paypanel-live .paypanel-pix-qr {
+  inline-size: min(100%, 220px);
+  block-size: auto;
+  margin-inline: auto;
+}
+
 .paypanel-pix {
   display: flex;
   flex-direction: column;

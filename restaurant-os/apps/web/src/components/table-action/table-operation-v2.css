@@ -2459,7 +2459,21 @@
   .table-operation-v2 .salon-conta-scroll:has(.paypanel) {
     display: grid;
     grid-template-columns: minmax(0, 0.9fr) minmax(300px, 1.1fr);
-    grid-template-rows: min-content min-content;
+    /*
+       TRES fileiras, e nao duas.
+
+       A coluna de referencia empilha ate tres blocos (resumo, estado e — com
+       pagamento em curso — o historico que desce da terceira faixa). Com duas
+       fileiras declaradas, o terceiro item criava uma fileira IMPLICITA abaixo
+       das que os cartoes altos atravessam: em vez de caber ao lado deles,
+       somava altura ao total. Medido: 667px de conteudo numa caixa de 515,
+       sendo que o bloco mais alto tinha 510.
+
+       Com as tres declaradas, quem atravessa (`1 / -1`) cobre as tres, a
+       referencia empilha dentro delas, e a altura do conjunto volta a ser a do
+       maior bloco isolado.
+    */
+    grid-template-rows: repeat(3, min-content);
     align-content: start;
   }
 
@@ -2467,16 +2481,31 @@
     display: contents;
   }
 
-  .table-operation-v2 .salon-conta-scroll > .salon-resumo,
-  .table-operation-v2 .salon-conta-scroll .paypanel-settled {
+  .table-operation-v2 .salon-conta-scroll > .salon-resumo {
     grid-column: 1;
     grid-row: 1;
   }
 
+  /*
+     O AVISO DE CONTA PAGA TEM FILEIRA PROPRIA.
+
+     Ele dividia a fileira 1 com o resumo — e dois itens na mesma celula de
+     grade nao empurram um ao outro, EMPILHAM: o dono viu "RESUMO" e "Conta
+     paga" escritos por cima um do outro, com os valores misturados. Foi
+     defeito meu ao achatar o painel com `display: contents`: no estado
+     quitado o painel troca de filhos, e eu tinha mapeado so os do estado
+     normal.
+  */
   .table-operation-v2 .salon-conta-scroll .paypanel-head,
-  .table-operation-v2 .salon-conta-scroll .paypanel-settled-actions {
+  .table-operation-v2 .salon-conta-scroll .paypanel-settled {
     grid-column: 1;
     grid-row: 2;
+  }
+
+  .table-operation-v2 .salon-conta-scroll .paypanel-settled-actions {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: start;
   }
 
   .table-operation-v2 .salon-conta-scroll .paypanel-register-card {
@@ -2604,6 +2633,36 @@
     grid-column: 3;
     grid-row: 1 / -1;
     align-self: start;
+  }
+
+  /* ======================================================================
+     A TERCEIRA FAIXA MOSTRA O QUE ESTA ACONTECENDO AGORA
+
+     A regra da coluna e temporal, e nao por tipo de bloco:
+
+       sem pagamento em curso  ->  a faixa mostra o que JA FOI feito
+                                   (pagamentos registrados)
+       com pagamento em curso  ->  a faixa mostra o que ESTA acontecendo
+                                   (QR do Pix, espera da maquininha)
+
+     O historico nao some: desce para a coluna de referencia, embaixo do
+     resumo e do estado. Ele e consulta, e consulta cede lugar para o que
+     exige atencao — enquanto o cliente esta com o celular na mao esperando o
+     codigo, a lista de pagamentos antigos e a coisa menos urgente da tela.
+
+     E o mais importante: o cartao de ACAO deixa de mudar de altura conforme o
+     metodo. Antes o QR nascia dentro dele e empurrava tudo para baixo; agora
+     ele pode crescer o quanto precisar sem mover uma linha do formulario.
+     ====================================================================== */
+  .table-operation-v2 .salon-conta-scroll .paypanel-live {
+    grid-column: 3;
+    grid-row: 1 / -1;
+    align-self: start;
+  }
+
+  .table-operation-v2 .salon-conta-scroll:has(.paypanel-live) .paypanel-history {
+    grid-column: 1;
+    grid-row: 3;
   }
 }
 

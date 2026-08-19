@@ -2125,6 +2125,7 @@ const enUS: TranslationResource = {
       lessMethods: "Fewer methods",
       terminalWaiting: "Waiting for the terminal…",
       pixGenerate: "Generate Pix QR",
+      liveTitle: "Payment in progress",
       pixCancelled: "Charge cancelled — create a new one.",
       pixDiscard: "Discard QR",
       pixDiscardHint:
@@ -2414,7 +2415,8 @@ const enUS: TranslationResource = {
       clearItems_one: "{{count}} item leaves the order",
       clearItems_other: "{{count}} items leave the order",
       clearValue: "{{value}} will no longer be charged",
-      clearIrreversible: "The items do not come back. Nothing has been sent to production yet.",
+      clearIrreversible:
+        "The items do not come back. Nothing has been sent to production yet.",
       clearAction: "Clear order",
       keepOrder: "Keep the order",
 

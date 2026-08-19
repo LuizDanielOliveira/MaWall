@@ -2178,6 +2178,7 @@ const ptBR = {
       lessMethods: "Menos métodos",
       terminalWaiting: "Aguardando terminal…",
       pixGenerate: "Gerar QR Pix",
+      liveTitle: "Pagamento em curso",
       pixCancelled: "Cobrança cancelada — gere uma nova.",
       pixDiscard: "Descartar QR",
       pixDiscardHint:
@@ -2473,7 +2474,8 @@ const ptBR = {
       clearItems_one: "{{count}} item sai da comanda",
       clearItems_other: "{{count}} itens saem da comanda",
       clearValue: "{{value}} deixam de ser cobrados",
-      clearIrreversible: "Os itens não voltam. Nada foi enviado para a produção ainda.",
+      clearIrreversible:
+        "Os itens não voltam. Nada foi enviado para a produção ainda.",
       clearAction: "Limpar pedido",
       keepOrder: "Manter o pedido",
 
