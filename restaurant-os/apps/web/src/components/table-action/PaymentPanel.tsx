@@ -1360,7 +1360,8 @@ export function PaymentPanel({
           >
             {selectableMethods.map(({ value, label, Icon }) => {
               const secondary = MORE_METHODS.includes(value);
-              if (secondary && !moreVisible) return null;
+              // As excecoes moram na fileira de baixo (ver `paypanel-more`).
+              if (secondary) return null;
               return (
                 <button
                   key={value}
@@ -1384,20 +1385,74 @@ export function PaymentPanel({
             })}
           </div>
 
+          {/*
+            ABRIR AS EXCECOES NAO PODE CRESCER O FORMULARIO.
+
+            Voucher e cortesia moravam na mesma grade dos quatro metodos
+            normais. Revela-los criava uma TERCEIRA fileira de azulejos, o
+            cartao de acao passava dos 515px de caixa e a coluna voltava a
+            rolar — justamente no passo em que a pessoa esta escolhendo como
+            receber.
+
+            Eles nao sao um quinto e um sexto metodo: sao excecao, e o proprio
+            desenho ja dizia isso dando a eles meio degrau de enfase. Como
+            excecao, o lugar deles e a fileira do botao que os revela — a
+            mesma que ja existia. Aberto ou fechado, o formulario tem a mesma
+            altura.
+          */}
           {hasMoreMethods && (
-            <button
-              type="button"
-              className="paypanel-ghost paypanel-more-toggle"
-              aria-expanded={moreVisible}
-              disabled={locked}
-              title={disabledHint}
-              onClick={toggleMoreMethods}
-            >
-              <MoreHorizontal size={14} />
-              {moreVisible
-                ? t("tableOps.paypanel.lessMethods")
-                : t("tableOps.paypanel.moreMethods")}
-            </button>
+            <div className="paypanel-more">
+              {moreVisible &&
+                selectableMethods
+                  .filter(({ value }) => MORE_METHODS.includes(value))
+                  .map(({ value, label, Icon }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={method === value}
+                      className={
+                        method === value
+                          ? "paypanel-method is-more is-active"
+                          : "paypanel-method is-more"
+                      }
+                      disabled={locked}
+                      title={disabledHint}
+                      onClick={() => setMethod(value)}
+                    >
+                      <Icon size={15} />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+              <button
+                type="button"
+                className={
+                  moreVisible
+                    ? "paypanel-ghost paypanel-more-toggle is-compact"
+                    : "paypanel-ghost paypanel-more-toggle"
+                }
+                aria-expanded={moreVisible}
+                aria-label={
+                  moreVisible ? t("tableOps.paypanel.lessMethods") : undefined
+                }
+                disabled={locked}
+                title={disabledHint}
+                onClick={toggleMoreMethods}
+              >
+                {/*
+                  FECHADO ele precisa ser LIDO; aberto, so reconhecido.
+
+                  Com os tres itens escritos por extenso a fileira pedia 461px
+                  numa caixa de 313 e quebrava em duas linhas — voltando a
+                  crescer o formulario, que e o que esta fileira existe para
+                  evitar. Fechado, o rotulo fica inteiro: ninguem procura
+                  "voucher" atras de um icone que nunca leu. Aberto, as duas
+                  excecoes ja estao a vista e o botao guarda so o gesto de
+                  recolher, com o nome preservado em `aria-label`.
+                */}
+                <MoreHorizontal size={14} />
+                {!moreVisible && t("tableOps.paypanel.moreMethods")}
+              </button>
+            </div>
           )}
 
           {/*
@@ -1409,7 +1464,10 @@ export function PaymentPanel({
             iPad de dar zoom ao focar.
           */}
           {method === "COURTESY" && requireCourtesyReason && (
-            <label className="paypanel-field">
+            /* A classe extra e o gancho que a folha usa para apertar os vaos
+               deste passo: como o dinheiro, a cortesia tem um campo a mais que
+               os outros metodos e sem isso o cartao passa da caixa. */
+            <label className="paypanel-field paypanel-courtesy">
               <span>{t("tableOps.paypanel.courtesyReasonLabel")}</span>
               <input
                 type="text"

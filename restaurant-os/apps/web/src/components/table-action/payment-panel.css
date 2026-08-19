@@ -739,8 +739,33 @@
   border-style: solid;
 }
 
+/*
+   A FILEIRA DAS EXCECOES
+
+   Voucher e cortesia dividem a linha com o botao que os revela, em vez de
+   virarem uma terceira fileira da grade de azulejos. Aberta ou fechada, a
+   altura do formulario e a mesma — e era esse crescimento que fazia a coluna
+   rolar no passo de escolher o metodo.
+
+   `flex-wrap` continua permitido: numa coluna muito estreita e melhor quebrar
+   do que cortar o nome do metodo. So deixou de ser o caso NORMAL.
+*/
+.paypanel-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.paypanel-more .paypanel-method.is-more {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  justify-content: center;
+}
+
 .paypanel-more-toggle {
-  align-self: flex-start;
+  flex: 0 0 auto;
+  align-self: center;
 }
 
 /* Escopo da cobrança: o padrão já é "pagar total", então esta faixa existe
@@ -1023,21 +1048,51 @@
 
 /* Dinheiro: recebido + troco em destaque. */
 
+/*
+   RECEBIDO E TROCO SAO DUAS COLUNAS IGUAIS, E PRECISAM SE COMPORTAR COMO TAIS.
+
+   Duas medicoes acusaram o contrario: o campo de "recebido" nascia com 209px
+   numa coluna de 151 — campo de formulario tem largura intrinseca e ignora
+   `1fr` sem `min-inline-size: 0` —, e a caixa do troco fechava em 49px contra
+   os 44 do vizinho, entao as duas metades da linha nem alinhavam.
+
+   `align-items: start` no lugar de `end`: as duas colunas tem a mesma
+   anatomia (rotulo em cima, caixa embaixo), entao alinhar pelo topo faz os
+   rotulos e as caixas casarem sozinhos, sem depender da altura do texto.
+*/
 .paypanel-cash {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: end;
+  align-items: start;
   gap: 10px;
 }
 
+.paypanel-cash > * {
+  min-inline-size: 0;
+}
+
+.paypanel-cash .paypanel-field input {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+/*
+   O TROCO E O PAR DO CAMPO "RECEBIDO", E TEM DE PARECER UM PAR.
+
+   Ele era um cartao com borda, fundo proprio e um numero de 27px ao lado de um
+   campo de 44px com texto de 16 — dois pesos diferentes na mesma linha, e o
+   lado que so MOSTRA parecia mais importante que o lado onde se DIGITA. O dono
+   descreveu como "o card do troco ta muito grande".
+
+   Mesma anatomia do campo vizinho: rotulo em cima, caixa de 44px embaixo,
+   alinhados na mesma grade. A enfase que o troco merece (e o numero que o caixa
+   fala em voz alta) vem do tamanho do texto — 20px contra 16 —, nao de virar
+   um bloco de outra especie.
+*/
 .paypanel-change {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 12px 8px;
-  border: 1px solid var(--pp-line);
-  border-radius: 11px;
-  background: var(--pp-soft);
+  display: grid;
+  gap: 5px;
+  min-inline-size: 0;
 }
 
 .paypanel-change span {
@@ -1049,12 +1104,22 @@
 }
 
 .paypanel-change strong {
+  display: flex;
+  align-items: center;
+  /* `block-size` e nao `min-block-size`: o vizinho e um `input` de 44px
+     cravados, e um minimo aqui virava 49 por causa da entrelinha do numero
+     maior. Duas caixas lado a lado com 5px de diferenca nao leem como par. */
+  block-size: 44px;
+  padding: 0 12px;
+  line-height: 1;
+  border: 1px solid var(--pp-line);
+  border-radius: 11px;
+  background: var(--pp-soft);
   color: var(--pp-ink);
   font-family: var(--ros-font-display);
-  font-size: 27px;
+  font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.03em;
-  line-height: 1.05;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1325,4 +1390,33 @@
     outline-offset: 2px;
     box-shadow: none;
   }
+}
+
+/*
+   Aberto, o botao guarda so o gesto: 44px de alvo com o icone no meio. O nome
+   continua existindo em `aria-label`, entao quem usa leitor de tela ouve
+   "menos metodos" do mesmo jeito.
+*/
+.paypanel-more-toggle.is-compact {
+  inline-size: 44px;
+  min-inline-size: 44px;
+  padding-inline: 0;
+  justify-content: center;
+}
+
+/*
+   DINHEIRO PEDE UMA LINHA A MAIS, E ELA TEM DE SAIR DE ALGUM LUGAR.
+
+   O par "recebido / troco" acrescenta 66px ao cartao de acao — e so o dinheiro
+   precisa dele. Medido, o cartao passava de 508px numa caixa de 515 e a coluna
+   voltava a rolar por 16.
+
+   Quem cede e o VAO entre os controles, nunca a altura deles: 10px para 8
+   devolve os 16 sem encostar em alvo de toque. O passo do dinheiro fica um
+   pouco mais denso que os outros, que e exatamente o que ele e — tem um campo
+   a mais para preencher.
+*/
+.paypanel-register-card:has(.paypanel-cash),
+.paypanel-register-card:has(.paypanel-courtesy) {
+  gap: 7px;
 }
