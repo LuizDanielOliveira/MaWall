@@ -5,23 +5,23 @@
 > decide qual é o candidato; o evaluator decide se alguma prova ainda é ativa.
 
 ```yaml
-baseline_sha: 4a4fcedf3ce713b929a789c78d05879e4e071159
+baseline_sha: 5ac213f1a2deb30b6a6dc5b76ba823e427545434
 generated_at: 2026-08-20
 p0_total: 26
 p0_open: 26
 ```
 
-| Fonte canônica                                   | Retrato relido em 20/08/2026                                                                  |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| Candidato técnico de produto (pré-projeção)      | `4a4fcedf3ce713b929a789c78d05879e4e071159` (`4a4fcedf`), branch `codex/w1-p1-1-program-truth` |
-| Control plane externo observado nesta releitura  | baseline `e80bdbb4c06a68afdfc4489adb3f7d049d640e19`, 149 commits atrás do candidato           |
-| Snapshot histórico de registry, blockers e drift | `2864e6a8d1e93f0aad27672c94d3366317cbda55`, 158 commits atrás do candidato                    |
-| Registry                                         | 119 capabilities                                                                              |
-| Blockers                                         | 25, todos `resolution_state: OPEN`                                                            |
-| Risks                                            | 12: 8 P0 e 4 P1, todos ativos (`OPEN` ou `BLOCKED`)                                           |
-| Fila                                             | 47 itens                                                                                      |
-| Ledger                                           | 211 eventos, 19 itens; 17 terminam em `BASELINE_DRIFT`, 2 em `EVIDENCE_ADDED`                 |
-| Evaluator contra o candidato                     | 0 erros; 0 `trusted_accepted`; 119 `UNPROVEN`; G-1…G6 `INCONCLUSIVE`; release `NO_GO`         |
+| Fonte canônica                                   | Retrato relido em 20/08/2026                                                          |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Candidato técnico de produto (pré-projeção)      | `5ac213f1a2deb30b6a6dc5b76ba823e427545434` (`5ac213f1`), branch `main`                |
+| Control plane externo observado nesta releitura  | baseline `e80bdbb4c06a68afdfc4489adb3f7d049d640e19`, 150 commits atrás do candidato   |
+| Snapshot histórico de registry, blockers e drift | `2864e6a8d1e93f0aad27672c94d3366317cbda55`, 159 commits atrás do candidato            |
+| Registry                                         | 119 capabilities                                                                      |
+| Blockers                                         | 25, todos `resolution_state: OPEN`                                                    |
+| Risks                                            | 12: 8 P0 e 4 P1, todos ativos (`OPEN` ou `BLOCKED`)                                   |
+| Fila                                             | 47 itens                                                                              |
+| Ledger                                           | 211 eventos, 19 itens; 17 terminam em `BASELINE_DRIFT`, 2 em `EVIDENCE_ADDED`         |
+| Evaluator contra o candidato                     | 0 erros; 0 `trusted_accepted`; 119 `UNPROVEN`; G-1…G6 `INCONCLUSIVE`; release `NO_GO` |
 
 O pacote completo vive, em modo somente leitura para esta projeção, em
 `\\wsl.localhost\Ubuntu\home\luiz\mawall-programa-mestre-v3`. Os documentos
@@ -70,9 +70,9 @@ primeiro sem fingir o segundo.
 
 ## (a) Qual é o SHA candidato técnico
 
-**`4a4fcedf3ce713b929a789c78d05879e4e071159`** (`4a4fcedf`), na branch
-`codex/w1-p1-1-program-truth`, em 20/08/2026 — checkpoint técnico commitado
-de W1/P1.1, ainda anterior ao commit desta projeção derivada.
+**`5ac213f1a2deb30b6a6dc5b76ba823e427545434`** (`5ac213f1`), na branch
+`main`, em 20/08/2026 — merge rebaseado de W1/P1.1, ainda anterior ao commit
+desta correção de projeção pós-rebase.
 
 ```powershell
 git rev-parse HEAD
@@ -80,17 +80,17 @@ git log -1 --format=%cs
 git rev-list --count 2864e6a8d1e93f0aad27672c94d3366317cbda55..HEAD
 ```
 
-O candidato está 149 commits à frente do baseline operacional `e80bdbb4` do
-control plane e 158 à frente do snapshot histórico `2864e6a8` do registry e
-dos blockers. O delta desde `e80bdbb4` mede 1.382 arquivos, 265.614 adições e
-62.803 remoções; inclui mudanças de produto, dados, UX, observabilidade, build
-e deploy. Dos dez commits posteriores ao HEAD auditado `53c99c9`, oito criaram
-e estabilizaram os gates automáticos econômicos e dois são os checkpoints
-técnicos desta fatia W1/P1.1: stop-ships financeiros fail-closed e contratos de
-candidato/evidência também fail-closed. Eles não tocaram o ledger externo nem
+O candidato está 150 commits à frente do baseline operacional `e80bdbb4` do
+control plane e 159 à frente do snapshot histórico `2864e6a8` do registry e
+dos blockers. O delta desde `e80bdbb4` mede 1.384 arquivos, 265.755 adições e
+62.960 remoções; inclui mudanças de produto, dados, UX, observabilidade, build
+e deploy. Dos onze commits posteriores ao HEAD auditado `53c99c9`, oito criaram
+e estabilizaram os gates automáticos econômicos e três formam a fatia W1/P1.1:
+stop-ships financeiros fail-closed, contratos de candidato/evidência também
+fail-closed e sua projeção Program Truth. Eles não tocaram o ledger externo nem
 promovem capability. O evaluator foi executado contra a árvore commitada do
 candidato (`subject_tree_hash`
-`sha256:98ace5b96b069cfbb51505560f8eff968dda919c14a1896025e8b22630981141`)
+`sha256:011c5bec7359d560542832257c4e4e6b77423c306f6154c8774d1f313ce329c3`)
 e devolveu todas as 119 capabilities como `UNPROVEN`.
 
 Alterações não commitadas não pertencem à attestation do evaluator. Qualquer
@@ -119,15 +119,15 @@ avaliação ativa confiável. Ambos contam como abertos; somente o literal
 | `PGM-EVIDENCE-001`        | UNPROVEN            | G-1  | READY                     | —                                  | Validar schema e índice de evidências                                                             |
 | `PGM-GIT-GOV-001`         | UNPROVEN            | G-1  | BLOCKED_AUTHORITY         | —                                  | Required checks ativos; faltam PR/revisão independente, anti-delete/non-FF e gate-result same-SHA |
 | `PILOT-JOURNEY-001`       | UNPROVEN            | G2   | BLOCKED_DEPENDENCY        | —                                  | `BLK-BACKUP-001`, `BLK-DESIGN-PARTNERS-001`                                                       |
-| `PAY-FINANCIAL-FLOOR-001` | UNPROVEN            | G0   | READY                     | EVIDENCE_ADDED · `c2a6e78d` · Δ212 | Reexecutar e anexar evidence same-tree                                                            |
-| `MNY-SEED-001`            | UNPROVEN            | G0   | READY                     | BASELINE_DRIFT · `2864e6a8` · Δ158 | Revalidar guards/cascatas no candidato                                                            |
-| `PAY-DLV-SETTLE-001`      | UNPROVEN            | G0   | READY                     | BASELINE_DRIFT · `2864e6a8` · Δ158 | Revalidar concorrência e claim atômico                                                            |
-| `INV-DLV-CLOSE-HOOK-001`  | UNPROVEN            | G0   | BLOCKED_DEPENDENCY        | BASELINE_DRIFT · `2864e6a8` · Δ158 | Revalidar fechamento canônico e hook                                                              |
-| `PAY-WALLET-001`          | UNPROVEN            | G0   | READY                     | BASELINE_DRIFT · `2864e6a8` · Δ158 | Revalidar settle/link/reversão concorrentes                                                       |
-| `ORD-PUBLIC-CAS-001`      | UNPROVEN            | G0   | READY                     | BASELINE_DRIFT · `2864e6a8` · Δ158 | Revalidar CAS antes da materialização                                                             |
-| `INV-NEGATIVE-001`        | UNPROVEN            | G0   | READY                     | BASELINE_DRIFT · `2864e6a8` · Δ158 | Revalidar writers e saldo sob corrida                                                             |
-| `RBAC-STREET-001`         | UNPROVEN            | G0   | READY                     | BASELINE_DRIFT · `2864e6a8` · Δ158 | Revalidar ceiling e matriz negativa                                                               |
-| `TEN-GUARD-001`           | UNPROVEN            | G1   | BLOCKED_AUTHORITY         | EVIDENCE_ADDED · `c2a6e78d` · Δ212 | `BLK-TENANT-ENFORCE-001`                                                                          |
+| `PAY-FINANCIAL-FLOOR-001` | UNPROVEN            | G0   | READY                     | EVIDENCE_ADDED · `c2a6e78d` · Δ213 | Reexecutar e anexar evidence same-tree                                                            |
+| `MNY-SEED-001`            | UNPROVEN            | G0   | READY                     | BASELINE_DRIFT · `2864e6a8` · Δ159 | Revalidar guards/cascatas no candidato                                                            |
+| `PAY-DLV-SETTLE-001`      | UNPROVEN            | G0   | READY                     | BASELINE_DRIFT · `2864e6a8` · Δ159 | Revalidar concorrência e claim atômico                                                            |
+| `INV-DLV-CLOSE-HOOK-001`  | UNPROVEN            | G0   | BLOCKED_DEPENDENCY        | BASELINE_DRIFT · `2864e6a8` · Δ159 | Revalidar fechamento canônico e hook                                                              |
+| `PAY-WALLET-001`          | UNPROVEN            | G0   | READY                     | BASELINE_DRIFT · `2864e6a8` · Δ159 | Revalidar settle/link/reversão concorrentes                                                       |
+| `ORD-PUBLIC-CAS-001`      | UNPROVEN            | G0   | READY                     | BASELINE_DRIFT · `2864e6a8` · Δ159 | Revalidar CAS antes da materialização                                                             |
+| `INV-NEGATIVE-001`        | UNPROVEN            | G0   | READY                     | BASELINE_DRIFT · `2864e6a8` · Δ159 | Revalidar writers e saldo sob corrida                                                             |
+| `RBAC-STREET-001`         | UNPROVEN            | G0   | READY                     | BASELINE_DRIFT · `2864e6a8` · Δ159 | Revalidar ceiling e matriz negativa                                                               |
+| `TEN-GUARD-001`           | UNPROVEN            | G1   | BLOCKED_AUTHORITY         | EVIDENCE_ADDED · `c2a6e78d` · Δ213 | `BLK-TENANT-ENFORCE-001`                                                                          |
 | `OPS-ALERT-001`           | UNPROVEN            | G1   | BLOCKED_DECISION          | —                                  | `BLK-ALERT-OWNER-001`                                                                             |
 | `OPS-DLQ-001`             | UNPROVEN            | G1   | BLOCKED_AUTHORITY         | —                                  | `BLK-DLQ-AUTH-001`                                                                                |
 | `OPS-BACKUP-001`          | UNPROVEN            | G1   | BLOCKED_BACKUP_OWNER      | —                                  | `BLK-BACKUP-001`                                                                                  |
