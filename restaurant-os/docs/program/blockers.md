@@ -5,14 +5,14 @@ generated_at: 2026-08-20
 blockers_total: 25
 source: blockers.yml (control plane, somente leitura)
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 158
+source_snapshot_drift: 159
 ```
 
 > **Projeção, não fonte.** Esta página foi relida item a item de
 > `\\wsl.localhost\Ubuntu\home\luiz\mawall-programa-mestre-v3\blockers.yml`.
 > Esse SHA é o snapshot histórico declarado por `blockers.yml`, não o baseline
-> operacional corrente do pacote. Ele está 158 commits atrás do candidato Git
-> `4a4fcedf`, mas já contém os 25 blockers permanentes das frentes GPT/Sinapse,
+> operacional corrente do pacote. Ele está 159 commits atrás do candidato Git
+> `5ac213f1`, mas já contém os 25 blockers permanentes das frentes GPT/Sinapse,
 > Help e Integration Hub.
 
 Todos os 25 têm `resolution_state: OPEN`. Nenhum fecha apenas com código. O

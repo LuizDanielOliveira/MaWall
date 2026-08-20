@@ -5,10 +5,10 @@
 > evaluator vencem.
 
 ```yaml
-baseline_sha: 4a4fcedf3ce713b929a789c78d05879e4e071159
-baseline_short: 4a4fcedf
+baseline_sha: 5ac213f1a2deb30b6a6dc5b76ba823e427545434
+baseline_short: 5ac213f1
 generated_at: 2026-08-20
-derived_digest: dcf72015e0224388
+derived_digest: 164e59c5bed6f952
 control_plane_baseline_observed_sha: e80bdbb4c06a68afdfc4489adb3f7d049d640e19
 historical_source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
 ledger_events: 211
@@ -22,9 +22,9 @@ queue_total: 47
 ## 0. Ancoragem e supersessão
 
 - **Repositório:** `LuizDanielOliveira/MaWall`
-- **Branch:** `codex/w1-p1-1-program-truth`
-- **Candidato técnico (pré-projeção):** `4a4fcedf3ce713b929a789c78d05879e4e071159`
-- **Tree:** `sha256:98ace5b96b069cfbb51505560f8eff968dda919c14a1896025e8b22630981141`
+- **Branch:** `main`
+- **Candidato técnico (pré-projeção):** `5ac213f1a2deb30b6a6dc5b76ba823e427545434`
+- **Tree:** `sha256:011c5bec7359d560542832257c4e4e6b77423c306f6154c8774d1f313ce329c3`
 - **Data do candidato:** 2026-08-20
 - **Decisão:** `NO_GO`
 - **Gate corrente:** `G-1`; **próximo:** `G0`
@@ -33,14 +33,14 @@ Esta projeção substitui a ancorada em `d213dfed`. Ela não faz um bump cego: o
 reducer e o evaluator foram relidos contra o Git real em 20/08/2026. O
 control plane observado nesta releitura declara baseline `e80bdbb4`, 119
 capabilities, 25 blockers, 12 riscos e fila de 47 itens; o candidato técnico
-está 149 commits à frente dele. O snapshot histórico `2864e6a8`, preservado pelo
-registry e por `blockers.yml`, está 158 commits atrás do candidato.
+está 150 commits à frente dele. O snapshot histórico `2864e6a8`, preservado pelo
+registry e por `blockers.yml`, está 159 commits atrás do candidato.
 
-Entre `e80bdbb4` e `4a4fcedf`, o Git mede 149 commits e 1.382 arquivos alterados
-(265.614 adições e 62.803 remoções). O delta reúne todo o histórico já descrito
-pelas projeções anteriores e, depois do HEAD auditado `53c99c9`, dez commits:
-oito da fundação de CI econômica e dois checkpoints técnicos desta fatia
-W1/P1.1. O PR #59 passou os dois gates no head e novamente no merge; o ruleset
+Entre `e80bdbb4` e `5ac213f1`, o Git mede 150 commits e 1.384 arquivos alterados
+(265.755 adições e 62.960 remoções). O delta reúne todo o histórico já descrito
+pelas projeções anteriores e, depois do HEAD auditado `53c99c9`, onze commits:
+oito da fundação de CI econômica e três commits desta fatia W1/P1.1. O PR #59
+passou os dois gates no head e novamente no merge; o ruleset
 `21083236` exige esses contextos com `strict=true` e sem bypass. Isso é avanço
 comprovado de governança e de fail-closed local, não promoção automática:
 revisão independente, PR obrigatório, anti-delete/non-FF e gate-result no
@@ -56,8 +56,8 @@ projeção não herda o hash da árvore anterior como se fosse nova prova de pro
 ## 1. Resultado medido do evaluator
 
 Comando executado em 20/08/2026, usando Python com `-B` e o repo root real. O
-evaluator atestou exatamente este candidato (`subject_sha` `4a4fcedf`, tree
-`sha256:98ace5b96b06…`):
+evaluator atestou exatamente este candidato (`subject_sha` `5ac213f1`, tree
+`sha256:011c5bec7359…`):
 
 ```text
 event_count                         211
@@ -74,7 +74,7 @@ PROGRAM-COMPLETE-001                INCOMPLETE
 active_blockers                     25
 active_P0_P1_risks                  12
 incomplete_capabilities             119
-evaluator_record_sha256             sha256:19432bc9f81771dcec0be9e81bb545f3ae9145dc188c963a81a7005e23670a39
+evaluator_record_sha256             sha256:1dce4c95e26773cbf06e27bd665573845825c10d266ef94910775e83206e3fd2
 ```
 
 `event_count`, `validation_errors`, `evidence_manifest_count`,
@@ -150,7 +150,7 @@ rodadas dos sete itens W0 e 10 à rodada W1. Zero deles está em
 
 ## 4. Provas invalidadas e churn desde a prova
 
-`Δ` é `git rev-list --count <sha_da_última_avaliação>..4a4fcedf`. “Churn” conta
+`Δ` é `git rev-list --count <sha_da_última_avaliação>..5ac213f1`. “Churn” conta
 commits que tocaram os `paths` declarados pela capability. Ausência de `paths`
 torna a forma forte de invalidação não mensurável; o drift same-SHA continua
 suficiente para invalidar.
@@ -159,28 +159,28 @@ suficiente para invalidar.
 
 | Capability                  | Histórico                         | SHA da avaliação |   Δ | Churn nos `paths` declarados                                                                                                                                                       | Estado no candidato                     |
 | --------------------------- | --------------------------------- | ---------------- | --: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| `MNY-SEED-001`              | CI_PROVEN / aceito historicamente | `2d0e6900`       | 159 | 13 commits: `2864e6a8`, `d3f6b9b9`, `bf7ae8a`, `9a04796`, `68ca091`, `4d9de51`, `d23baa8`, `88e1a57`, `7ce2b35`, `3c1f8c26`, `1117e025`, `fd517386`, `45e65d00`                    | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `PAY-DLV-SETTLE-001`        | CI_PROVEN / aceito historicamente | `2d0e6900`       | 159 | 14 commits: `c3327603`, `77ce4d9e`, `9a04796e`, `4d9de517`, `d23baa84`, `1e2f5b2a`, `7ce2b35e`, `1b574fa1`, `d8cf5ff4`, `d43dd93d`, `1117e025`, `9e8fceea`, `45e65d00`, `0cf60341` | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `INV-DLV-CLOSE-HOOK-001`    | CI_PROVEN / aceito historicamente | `2d0e6900`       | 159 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `PAY-WALLET-001`            | CI_PROVEN / aceito historicamente | `2d0e6900`       | 159 | 8 commits: `4d9de517`, `1e2f5b2a`, `7ce2b35e`, `1b574fa1`, `d8cf5ff4`, `9e8fceea`, `45e65d00`, `0cf60341`                                                                          | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `ORD-PUBLIC-CAS-001`        | CI_PROVEN / aceito historicamente | `2d0e6900`       | 159 | 11 commits: `77ce4d9e`, `fe2d255c`, `acdaab0e`, `68ca0914`, `4d9de517`, `d23baa84`, `1e2f5b2a`, `7ce2b35e`, `fd517386`, `45e65d00`, `0cf60341`                                     | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `INV-NEGATIVE-001`          | CI_PROVEN / aceito historicamente | `2d0e6900`       | 159 | 6 commits: `3195bd60`, `bf7ae8a6`, `a3e32a5c`, `d23baa84`, `1e2f5b2a`, `7ce2b35e`                                                                                                  | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `RBAC-STREET-001`           | CI_PROVEN / aceito historicamente | `2d0e6900`       | 159 | 5 commits: `bf7ae8a6`, `4d439a9c`, `88e1a57d`, `7ce2b35e`, `1b574fa1`                                                                                                              | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `INT-KERNEL-001`            | CI_PROVEN histórico               | `5630e08b`       | 197 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `SEC-VAULT-001`             | CI_PROVEN histórico               | `5630e08b`       | 197 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `QA-PROVIDER-001`           | CI_PROVEN histórico               | `5630e08b`       | 197 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `MAIL-001`                  | CI_PROVEN histórico               | `5630e08b`       | 197 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `ONB-ASSISTED-001`          | CI_PROVEN histórico               | `5630e08b`       | 197 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `ONB-SELF-001`              | CI_PROVEN histórico               | `5630e08b`       | 197 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `BILL-SAAS-001`             | CI_PROVEN histórico               | `5630e08b`       | 197 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `PAY-PIX-PILOT-001`         | CI_PROVEN histórico               | `5630e08b`       | 197 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `EDGE-PRINT-FOUNDATION-001` | CI_PROVEN histórico               | `5630e08b`       | 197 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
-| `OFF-SYNC-001`              | CI_PROVEN histórico               | `5630e08b`       | 197 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `MNY-SEED-001`              | CI_PROVEN / aceito historicamente | `2d0e6900`       | 160 | 13 commits: `2864e6a8`, `d3f6b9b9`, `bf7ae8a`, `9a04796`, `68ca091`, `4d9de51`, `d23baa8`, `88e1a57`, `7ce2b35`, `3c1f8c26`, `1117e025`, `fd517386`, `45e65d00`                    | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `PAY-DLV-SETTLE-001`        | CI_PROVEN / aceito historicamente | `2d0e6900`       | 160 | 14 commits: `c3327603`, `77ce4d9e`, `9a04796e`, `4d9de517`, `d23baa84`, `1e2f5b2a`, `7ce2b35e`, `1b574fa1`, `d8cf5ff4`, `d43dd93d`, `1117e025`, `9e8fceea`, `45e65d00`, `a4867302` | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `INV-DLV-CLOSE-HOOK-001`    | CI_PROVEN / aceito historicamente | `2d0e6900`       | 160 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `PAY-WALLET-001`            | CI_PROVEN / aceito historicamente | `2d0e6900`       | 160 | 8 commits: `4d9de517`, `1e2f5b2a`, `7ce2b35e`, `1b574fa1`, `d8cf5ff4`, `9e8fceea`, `45e65d00`, `a4867302`                                                                          | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `ORD-PUBLIC-CAS-001`        | CI_PROVEN / aceito historicamente | `2d0e6900`       | 160 | 11 commits: `77ce4d9e`, `fe2d255c`, `acdaab0e`, `68ca0914`, `4d9de517`, `d23baa84`, `1e2f5b2a`, `7ce2b35e`, `fd517386`, `45e65d00`, `a4867302`                                     | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `INV-NEGATIVE-001`          | CI_PROVEN / aceito historicamente | `2d0e6900`       | 160 | 6 commits: `3195bd60`, `bf7ae8a6`, `a3e32a5c`, `d23baa84`, `1e2f5b2a`, `7ce2b35e`                                                                                                  | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `RBAC-STREET-001`           | CI_PROVEN / aceito historicamente | `2d0e6900`       | 160 | 5 commits: `bf7ae8a6`, `4d439a9c`, `88e1a57d`, `7ce2b35e`, `1b574fa1`                                                                                                              | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `INT-KERNEL-001`            | CI_PROVEN histórico               | `5630e08b`       | 198 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `SEC-VAULT-001`             | CI_PROVEN histórico               | `5630e08b`       | 198 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `QA-PROVIDER-001`           | CI_PROVEN histórico               | `5630e08b`       | 198 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `MAIL-001`                  | CI_PROVEN histórico               | `5630e08b`       | 198 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `ONB-ASSISTED-001`          | CI_PROVEN histórico               | `5630e08b`       | 198 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `ONB-SELF-001`              | CI_PROVEN histórico               | `5630e08b`       | 198 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `BILL-SAAS-001`             | CI_PROVEN histórico               | `5630e08b`       | 198 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `PAY-PIX-PILOT-001`         | CI_PROVEN histórico               | `5630e08b`       | 198 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `EDGE-PRINT-FOUNDATION-001` | CI_PROVEN histórico               | `5630e08b`       | 198 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
+| `OFF-SYNC-001`              | CI_PROVEN histórico               | `5630e08b`       | 198 | não mensurável: sem `paths`                                                                                                                                                        | UNPROVEN; invalidada por BASELINE_DRIFT |
 
 <!-- stale-table:end -->
 
 `TEN-GUARD-001` e `PAY-FINANCIAL-FLOOR-001` não entram na tabela: não possuem
-avaliação histórica a invalidar, somente evidence anexada em `c2a6e78d` (Δ212).
+avaliação histórica a invalidar, somente evidence anexada em `c2a6e78d` (Δ213).
 
 ## 5. O que mudou desde o baseline externo sem virar promoção
 
