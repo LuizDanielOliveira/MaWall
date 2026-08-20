@@ -34,7 +34,9 @@
     "ciphertextSha256": null,
     "verifiedAt": null,
     "ageHours": null,
-    "restoreDrillEvidenceRef": null
+    "restoreDrillEvidenceRef": null,
+    "restoreReportSha256": null,
+    "restoreBindingSha256": null
   },
   "evidence": {
     "localEvidenceSha256": null,

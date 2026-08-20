@@ -1,3 +1,5 @@
+import { createReadOnlyR2Client } from "./readonly-r2-s3.mjs";
+
 const ACTIVATION_BY_ENVIRONMENT = Object.freeze({
   production: "production:enabled:v1",
   staging: "staging:enabled:v1",
@@ -15,6 +17,13 @@ const SAFE_PREFIX = /^mawall-(production|staging)\/daily\/$/u;
 // Um unico segmento em minusculas, comecando com barra e sem barra final:
 // `/api` passa, `/api/` ou `/api/../admin` nao.
 const SAFE_PATH_PREFIX = /^\/[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const SHA_40 = /^[a-f0-9]{40}$/u;
+const WORKER_VERSION_ID = /^[a-f0-9-]{16,64}$/u;
+const OFFSET_INSTANT = /(?:Z|[+-]\d{2}:\d{2})$/u;
+const REQUEST_TIMEOUT_MS = 4_000;
+const MAX_SESSION_TOKEN_BYTES = 16 * 1024;
+const R2_S3_ENDPOINT =
+  /^https:\/\/[a-f0-9]{32}(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com\/?$/u;
 // O prefixo `/api` e OPCIONAL porque a API real o aplica globalmente: em
 // producao a vitrine responde em `/api/public/v1/s/<slug>/status`. Sem tolerar
 // o prefixo, NENHUMA url valida de producao passava e o Worker morria em
@@ -37,7 +46,10 @@ export class WatchdogConfigError extends Error {
  * Missing activation is deliberately not an error. It is the deployment-safe
  * default: a freshly provisioned Worker performs no fetch, KV write or R2 read.
  */
-export function readWatchdogConfig(environment) {
+export function readWatchdogConfig(
+  environment,
+  { createBackups = createReadOnlyR2Client } = {},
+) {
   const activation = optionalString(environment.WATCHDOG_ACTIVATION);
   if (!activation) return Object.freeze({ enabled: false });
 
@@ -51,6 +63,11 @@ export function readWatchdogConfig(environment) {
   if (activation !== ACTIVATION_BY_ENVIRONMENT[deploymentEnvironment]) {
     throw new WatchdogConfigError("WATCHDOG_ACTIVATION_INVALID");
   }
+
+  // O tag da versao e definido por `wrangler deploy --tag <git-sha>`. Ao
+  // contrario de uma var hardcoded no arquivo, ele nao fica obsoleto no commit
+  // que publica o proprio Worker e permanece ligado ao version ID imutavel.
+  const workerVersion = readWorkerVersion(environment.CF_VERSION_METADATA);
 
   const apiOrigin = httpsOrigin(
     environment.API_BASE_URL,
@@ -96,6 +113,34 @@ export function readWatchdogConfig(environment) {
   if (!prefixMatch || prefixMatch[1] !== deploymentEnvironment) {
     throw new WatchdogConfigError("BACKUP_PREFIX_INVALID");
   }
+  const r2Endpoint = r2S3Endpoint(environment.R2_S3_ENDPOINT);
+  const r2Bucket = r2BucketName(environment.R2_S3_BUCKET);
+  const r2AccessKeyId = secret(
+    environment.R2_S3_ACCESS_KEY_ID,
+    "R2_S3_ACCESS_KEY_ID_REQUIRED",
+  );
+  const r2SecretAccessKey = secret(
+    environment.R2_S3_SECRET_ACCESS_KEY,
+    "R2_S3_SECRET_ACCESS_KEY_REQUIRED",
+  );
+  const r2SessionToken = optionalString(environment.R2_S3_SESSION_TOKEN);
+  if (r2SessionToken) {
+    sessionSecret(r2SessionToken);
+  }
+  let backups;
+  try {
+    backups = createBackups({
+      endpoint: r2Endpoint,
+      bucket: r2Bucket,
+      accessKeyId: r2AccessKeyId,
+      secretAccessKey: r2SecretAccessKey,
+      sessionToken: r2SessionToken,
+      allowedPrefix: backupPrefix,
+      timeoutMs: REQUEST_TIMEOUT_MS,
+    });
+  } catch {
+    throw new WatchdogConfigError("R2_S3_READ_CLIENT_INVALID");
+  }
 
   const apiObservabilityToken = secret(
     environment.API_OBSERVABILITY_TOKEN,
@@ -108,11 +153,14 @@ export function readWatchdogConfig(environment) {
   const alertChannel = readAlertChannel(environment);
   const deadmanSources = readDeadmanSources(environment);
   assertKv(environment.WATCHDOG_STATE);
-  assertR2(environment.BACKUPS);
+  assertReadOnlyR2(backups);
+  assertHeartbeatAuthority(environment.SYNTHETIC_HEARTBEAT_AUTHORITY);
 
   return Object.freeze({
     enabled: true,
     environment: deploymentEnvironment,
+    expectedReleaseSha: workerVersion.tag,
+    workerVersion,
     apiOrigin,
     apiPathPrefix,
     adminOrigin,
@@ -127,9 +175,10 @@ export function readWatchdogConfig(environment) {
     deadmanSources,
     backupPrefix,
     backupMaxAgeMs: 30 * 60 * 60 * 1_000,
-    requestTimeoutMs: 4_000,
+    requestTimeoutMs: REQUEST_TIMEOUT_MS,
     state: environment.WATCHDOG_STATE,
-    backups: environment.BACKUPS,
+    backups,
+    heartbeatAuthority: environment.SYNTHETIC_HEARTBEAT_AUTHORITY,
   });
 }
 
@@ -226,6 +275,33 @@ function httpsUrl(value, code) {
   return url;
 }
 
+function r2S3Endpoint(value) {
+  const raw = requiredString(value, "R2_S3_ENDPOINT_INVALID");
+  if (!R2_S3_ENDPOINT.test(raw)) {
+    throw new WatchdogConfigError("R2_S3_ENDPOINT_INVALID");
+  }
+  const url = httpsUrl(raw, "R2_S3_ENDPOINT_INVALID");
+  if (
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash ||
+    !/^[a-f0-9]{32}(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com$/u.test(
+      url.hostname,
+    )
+  ) {
+    throw new WatchdogConfigError("R2_S3_ENDPOINT_INVALID");
+  }
+  return url.origin;
+}
+
+function r2BucketName(value) {
+  const bucket = requiredString(value, "R2_S3_BUCKET_REQUIRED");
+  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/u.test(bucket)) {
+    throw new WatchdogConfigError("R2_S3_BUCKET_INVALID");
+  }
+  return bucket;
+}
+
 function secret(value, code) {
   const candidate = requiredString(value, code);
   if (
@@ -234,6 +310,18 @@ function secret(value, code) {
     /[\u0000-\u001f\u007f]/u.test(candidate)
   ) {
     throw new WatchdogConfigError(code);
+  }
+  return candidate;
+}
+
+function sessionSecret(value) {
+  const candidate = requiredString(value, "R2_S3_SESSION_TOKEN_INVALID");
+  if (
+    candidate.length < 32 ||
+    new TextEncoder().encode(candidate).byteLength > MAX_SESSION_TOKEN_BYTES ||
+    /[\u0000-\u0020\u007f]/u.test(candidate)
+  ) {
+    throw new WatchdogConfigError("R2_S3_SESSION_TOKEN_INVALID");
   }
   return candidate;
 }
@@ -258,13 +346,45 @@ function assertKv(binding) {
   }
 }
 
-function assertR2(binding) {
+function assertReadOnlyR2(binding) {
   if (
     !binding ||
     typeof binding.list !== "function" ||
     typeof binding.get !== "function" ||
-    typeof binding.head !== "function"
+    typeof binding.head !== "function" ||
+    typeof binding.put === "function" ||
+    typeof binding.delete === "function"
   ) {
-    throw new WatchdogConfigError("BACKUPS_BINDING_REQUIRED");
+    throw new WatchdogConfigError("R2_S3_READ_CLIENT_INVALID");
   }
+}
+
+function assertHeartbeatAuthority(binding) {
+  if (!binding || typeof binding.getByName !== "function") {
+    throw new WatchdogConfigError(
+      "SYNTHETIC_HEARTBEAT_AUTHORITY_BINDING_REQUIRED",
+    );
+  }
+}
+
+function readWorkerVersion(binding) {
+  if (
+    !binding ||
+    typeof binding !== "object" ||
+    Array.isArray(binding) ||
+    !WORKER_VERSION_ID.test(binding.id ?? "") ||
+    typeof binding.timestamp !== "string" ||
+    !OFFSET_INSTANT.test(binding.timestamp) ||
+    !Number.isFinite(Date.parse(binding.timestamp))
+  ) {
+    throw new WatchdogConfigError("CF_VERSION_METADATA_BINDING_REQUIRED");
+  }
+  if (!SHA_40.test(binding.tag ?? "")) {
+    throw new WatchdogConfigError("EXPECTED_RELEASE_SHA_INVALID");
+  }
+  return Object.freeze({
+    id: binding.id,
+    tag: binding.tag,
+    timestamp: binding.timestamp,
+  });
 }

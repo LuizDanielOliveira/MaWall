@@ -23,6 +23,7 @@ import {
 } from "@restaurant-os/money-core";
 import { RestaurantOsMark } from "../design-system/v2/BrandMark";
 import { api, type LoginMfaChallenge, type MfaFactorType } from "../lib/api";
+import { safeAuthErrorMessage } from "../lib/auth-error-message.js";
 import { useAuth } from "./auth-context";
 
 export function LoginPage() {
@@ -89,7 +90,11 @@ export function LoginPage() {
       } catch (err) {
         setMfaCode("");
         setLocalError(
-          err instanceof Error ? err.message : t("auth.mfa.confirmFailed"),
+          safeAuthErrorMessage(err, {
+            surface: "mfa-login",
+            fallback: t("auth.mfa.confirmFailed"),
+            translate: (key, values) => t(`auth.safeErrors.${key}`, values),
+          }),
         );
         setShake((value) => value + 1);
       }
@@ -132,7 +137,11 @@ export function LoginPage() {
       }
     } catch (err) {
       setLocalError(
-        err instanceof Error ? err.message : t("auth.login.failed"),
+        safeAuthErrorMessage(err, {
+          surface: "login",
+          fallback: t("auth.login.failed"),
+          translate: (key, values) => t(`auth.safeErrors.${key}`, values),
+        }),
       );
       setShake((value) => value + 1);
     }

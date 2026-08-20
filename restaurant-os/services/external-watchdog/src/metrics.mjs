@@ -1,5 +1,6 @@
 import { readState } from "./alerts.mjs";
 import { authorized } from "./auth.mjs";
+import { readSyntheticHeartbeat } from "./heartbeat-authority-client.mjs";
 import { PROBES } from "./probes.mjs";
 
 const METRIC_PREFIX = "mawall_";
@@ -25,7 +26,10 @@ export async function handleMetrics(
     // "not-configured" declara a decisao — e o valor continua 0, nunca verde.
     const configured = !probe.configured || probe.configured(config);
     const state = configured
-      ? await readState(config.state, `check:${config.environment}:${probe.check}`)
+      ? await readState(
+          config.state,
+          `check:${config.environment}:${probe.check}`,
+        )
       : null;
     const status = !configured
       ? "not-configured"
@@ -77,17 +81,13 @@ export async function handleMetrics(
     ),
   );
 
-  const syntheticState = await readState(
-    config.state,
-    `check:${config.environment}:synthetic-monitor`,
-  );
-  const syntheticStatus =
-    syntheticState && PHASES.has(syntheticState.phase)
-      ? syntheticState.phase
-      : "unknown";
-  const syntheticLastSuccessAt = await config.state.get(
-    `metric:${config.environment}:synthetic-last-success-at`,
-  );
+  const syntheticHeartbeat = await readSyntheticHeartbeat(config);
+  const syntheticStatus = syntheticHeartbeat
+    ? syntheticHeartbeat.status === "healthy"
+      ? "healthy"
+      : "alerting"
+    : "unknown";
+  const syntheticLastSuccessAt = syntheticHeartbeat?.lastSuccessAt ?? null;
   rows.push(
     "# HELP mawall_synthetic_last_success_age_seconds Seconds since the latest healthy synthetic journey.",
     "# TYPE mawall_synthetic_last_success_age_seconds gauge",

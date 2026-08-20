@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { readSyntheticConfig, targetProof } from "../src/config.mjs";
 import { executeSyntheticMonitor } from "../src/core.mjs";
+import { validateHeartbeat } from "../../external-watchdog/src/ingest.mjs";
 
 const FIRST_ID = "11111111-2222-4333-8444-555555555555";
 const CANCEL_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -141,6 +142,7 @@ test("enabled config requires an exact sandbox proof and effects acknowledgement
     storeSlug: base.SYNTHETIC_STORE_SLUG,
     productId: base.SYNTHETIC_PRODUCT_ID,
     expectedStoreName: base.SYNTHETIC_EXPECTED_STORE_NAME,
+    watchdogUrl: base.SYNTHETIC_WATCHDOG_URL,
   });
   assert.throws(
     () => readSyntheticConfig({ ...base, SYNTHETIC_SANDBOX_PROOF: proof }),
@@ -152,10 +154,63 @@ test("enabled config requires an exact sandbox proof and effects acknowledgement
     SYNTHETIC_EFFECTS_ACK: "CREATE_AND_CANCEL_SANDBOX_ORDER",
   });
   assert.equal(parsed.expectedProof, proof);
+  assert.equal(parsed.releaseShaSource, "APP_GIT_SHA");
+  assert.equal(
+    parsed.watchdogUrl,
+    "https://watchdog.example.invalid/heartbeat",
+  );
   assert.equal(
     parsed.stateFile,
     "/var/lib/mawall-synthetic/pending.json",
     "the runtime default must stay inside the Railway requiredMountPath",
+  );
+
+  for (const invalidUrl of [
+    "https://watchdog.example.invalid",
+    "https://watchdog.example.invalid/heartbeats",
+    "https://watchdog.example.invalid/heartbeat/",
+    "https://watchdog.example.invalid:8443/heartbeat",
+    "https://watchdog.example.invalid/heartbeat?forward=elsewhere",
+  ]) {
+    assert.throws(
+      () =>
+        readSyntheticConfig({
+          ...base,
+          SYNTHETIC_WATCHDOG_URL: invalidUrl,
+        }),
+      { code: "SYNTHETIC_WATCHDOG_URL_INVALID" },
+    );
+  }
+  assert.throws(
+    () =>
+      readSyntheticConfig({
+        ...base,
+        SYNTHETIC_WATCHDOG_URL:
+          "https://other-watchdog.example.invalid/heartbeat",
+        SYNTHETIC_SANDBOX_PROOF: proof,
+        SYNTHETIC_EFFECTS_ACK: "CREATE_AND_CANCEL_SANDBOX_ORDER",
+      }),
+    { code: "SYNTHETIC_SANDBOX_PROOF_INVALID" },
+  );
+  const enabled = {
+    ...base,
+    SYNTHETIC_SANDBOX_PROOF: proof,
+    SYNTHETIC_EFFECTS_ACK: "CREATE_AND_CANCEL_SANDBOX_ORDER",
+  };
+  assert.equal(
+    readSyntheticConfig({
+      ...enabled,
+      RAILWAY_GIT_COMMIT_SHA: "a".repeat(40),
+    }).releaseShaSource,
+    "RAILWAY_GIT_COMMIT_SHA",
+  );
+  assert.throws(
+    () =>
+      readSyntheticConfig({
+        ...enabled,
+        RAILWAY_GIT_COMMIT_SHA: "b".repeat(40),
+      }),
+    { code: "SYNTHETIC_RELEASE_SHA_CONFLICT" },
   );
 });
 
@@ -250,7 +305,16 @@ test("creates, tracks and cancels one pickup/cash sandbox order", async () => {
   assert.equal(JSON.parse(submit.body).paymentIntent, "CASH_ON_DELIVERY");
   assert.equal(JSON.parse(submit.body).fulfillment, "PICKUP");
   assert.equal(adapter.posts[1].headers["Idempotency-Key"], CANCEL_ID);
-  assert.equal(adapter.heartbeats.at(-1).status, "healthy");
+  const producedHeartbeat = adapter.heartbeats.at(-1);
+  assert.equal(producedHeartbeat.status, "healthy");
+  assert.equal(Object.hasOwn(producedHeartbeat, "code"), false);
+  assert.doesNotThrow(() =>
+    validateHeartbeat(
+      producedHeartbeat,
+      { environment: config().environment },
+      new Date(producedHeartbeat.observedAt),
+    ),
+  );
 });
 
 test("persists before submit and replays byte-identical state after unknown outcome", async () => {

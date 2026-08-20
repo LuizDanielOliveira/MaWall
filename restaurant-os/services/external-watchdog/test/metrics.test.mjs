@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { readWatchdogConfig } from "../src/config.mjs";
 import { routeRequest } from "../src/index.mjs";
 import { runDueProbes } from "../src/probes.mjs";
 import {
@@ -11,6 +10,7 @@ import {
   enabledEnvironment,
   healthyFetcher,
   post,
+  readTestWatchdogConfig as readWatchdogConfig,
   seedBackup,
 } from "./helpers.mjs";
 
@@ -113,7 +113,9 @@ test("metrics requires Bearer and exports only bounded status/age series", async
   // Sem SITE_ORIGIN o /metrics declara a sonda como "not-configured" com valor
   // zero — visivel e nunca verde, distinta de "unknown" (instalada e nunca
   // observada).
-  const unconfiguredEnvironment = enabledEnvironment({ SITE_ORIGIN: undefined });
+  const unconfiguredEnvironment = enabledEnvironment({
+    SITE_ORIGIN: undefined,
+  });
   const unconfiguredResponse = await routeRequest(
     new Request("https://watchdog.example.invalid/metrics", {
       headers: {
@@ -140,6 +142,7 @@ test("metrics requires Bearer and exports only bounded status/age series", async
       environment: "production",
       observedAt: failedAt.toISOString(),
       status: "failed",
+      releaseSha: SHA,
       code: "TRACKING_FAILED",
       stage: "tracking",
     }),

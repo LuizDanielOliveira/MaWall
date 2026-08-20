@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import worker, { runScheduledSafely } from "../src/index.mjs";
-import { NOW, enabledEnvironment, healthyFetcher, seedBackup } from "./helpers.mjs";
+import {
+  NOW,
+  enabledEnvironment,
+  healthyFetcher,
+  seedBackup,
+  withTestBackups,
+} from "./helpers.mjs";
 
 const HOUR = 60 * 60 * 1_000;
 
@@ -77,8 +83,9 @@ test("o mesmo erro de configuracao nao vira 288 mensagens por dia", async () => 
   assert.equal(deliveries.length, 2);
   assert.equal(repeated.notified, true);
   assert.equal(
-    JSON.parse(environment.WATCHDOG_STATE.values.get("cron:production:last-error"))
-      .notifiedAt,
+    JSON.parse(
+      environment.WATCHDOG_STATE.values.get("cron:production:last-error"),
+    ).notifiedAt,
     later.toISOString(),
   );
 });
@@ -170,7 +177,9 @@ test("o handler de Cron do Worker nunca deixa a excecao morrer no waitUntil", as
   } finally {
     globalThis.fetch = originalFetch;
   }
-  assert.ok(environment.WATCHDOG_STATE.values.get("cron:production:last-error"));
+  assert.ok(
+    environment.WATCHDOG_STATE.values.get("cron:production:last-error"),
+  );
   assert.equal(calls.length, 1);
   assert.match(calls[0].url, /discord\.com/u);
 });
@@ -190,11 +199,14 @@ test("um Worker recem-criado, ainda inerte, nao alerta nada", async () => {
 test("com a configuracao correta o cron segue completando normalmente", async () => {
   const environment = enabledEnvironment();
   seedBackup(environment.BACKUPS);
-  const result = await runScheduledSafely(environment, {
-    now: NOW,
-    force: true,
-    fetcher: healthyFetcher(),
-  });
+  const result = await runScheduledSafely(
+    environment,
+    withTestBackups(environment, {
+      now: NOW,
+      force: true,
+      fetcher: healthyFetcher(),
+    }),
+  );
   assert.equal(result.status, "completed");
   assert.equal(result.checks.length, 11);
   assert.equal(

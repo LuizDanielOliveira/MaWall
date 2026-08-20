@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { readWatchdogConfig } from "../src/config.mjs";
 import { renderAlertMessage } from "../src/message.mjs";
-import { runDueProbes } from "../src/probes.mjs";
+import { assertExpectedReleaseIdentity, runDueProbes } from "../src/probes.mjs";
 import {
   NOW,
+  SHA,
   enabledEnvironment,
   healthyFetcher,
+  readTestWatchdogConfig as readWatchdogConfig,
   seedBackup,
 } from "./helpers.mjs";
 
@@ -78,7 +79,8 @@ test("sem o prefixo configurado a sonda continua consultando a raiz", async () =
 test("um prefixo fora do formato reprova a configuracao inteira", () => {
   for (const invalid of ["api", "/api/", "/api/health", "/API", "/a b"]) {
     assert.throws(
-      () => readWatchdogConfig(enabledEnvironment({ API_PATH_PREFIX: invalid })),
+      () =>
+        readWatchdogConfig(enabledEnvironment({ API_PATH_PREFIX: invalid })),
       { code: "API_PATH_PREFIX_INVALID" },
       `aceitou ${invalid}`,
     );
@@ -138,5 +140,149 @@ test("o jitter do Cron nao pode transformar 5 minutos em 10", async () => {
   // (schedule 21:50:44.533 contra o tick de 21:55:44.532).
   const jittered = new Date(NOW.getTime() + 5 * 60 * 1_000 - 1);
   const due = await runDueProbes(config, { now: jittered, fetcher });
-  assert.deepEqual(due.map(({ check }) => check), HEALTH_CHECKS);
+  assert.deepEqual(
+    due.map(({ check }) => check),
+    HEALTH_CHECKS,
+  );
+});
+
+test("every identity-bearing signal fails closed against the Worker candidate tag", async () => {
+  const expected = "f".repeat(40);
+  const environment = enabledEnvironment({
+    CF_VERSION_METADATA: {
+      ...enabledEnvironment().CF_VERSION_METADATA,
+      tag: expected,
+    },
+  });
+  seedBackup(environment.BACKUPS);
+
+  const results = await runDueProbes(readWatchdogConfig(environment), {
+    now: NOW,
+    force: true,
+    fetcher: healthyFetcher(),
+  });
+  const identityChecks = [
+    "api-fleet",
+    "api-version",
+    "admin-health",
+    "admin-version",
+    "menu-health",
+    "menu-version",
+    "backup-r2",
+  ];
+  for (const check of identityChecks) {
+    assert.deepEqual(
+      results.find((result) => result.check === check),
+      {
+        check,
+        ok: false,
+        code: "RELEASE_IDENTITY_DIVERGED",
+        notificationError: null,
+      },
+    );
+    const state = JSON.parse(
+      environment.WATCHDOG_STATE.values.get(`check:production:${check}`),
+    );
+    assert.equal(state.phase, "alerting");
+    assert.equal(state.releaseSha, SHA);
+  }
+
+  for (const check of ["api-live", "api-ready", "site", "menu-status"]) {
+    assert.equal(results.find((result) => result.check === check).ok, true);
+  }
+
+  const message = renderAlertMessage({
+    severity: "SEV2",
+    environment: "production",
+    check: "api-version",
+    observedAt: NOW.toISOString(),
+    releaseSha: SHA,
+    code: "RELEASE_IDENTITY_DIVERGED",
+    firstFailureAt: NOW.toISOString(),
+    consecutiveFailures: 1,
+    runbook: "observability-watchdog",
+  });
+  assert.match(message, /versões misturadas/u);
+  assert.match(message, /concluir ou reverter a publicação/u);
+});
+
+test("an identity-bearing probe cannot become green without a release SHA", () => {
+  assert.throws(
+    () => assertExpectedReleaseIdentity({ expectedReleaseSha: SHA }, {}, true),
+    { code: "RELEASE_IDENTITY_INVALID", immediate: true },
+  );
+});
+
+test("backup listing must reach a terminal page and cannot repeat cursors", async () => {
+  for (const [label, list, expectedCalls] of [
+    [
+      "cursor repetido",
+      async function repeated() {
+        this.calls = (this.calls ?? 0) + 1;
+        return { objects: [], truncated: true, cursor: "same-cursor" };
+      },
+      2,
+    ],
+    [
+      "quinta pagina ainda truncada",
+      async function endless() {
+        this.calls = (this.calls ?? 0) + 1;
+        return {
+          objects: [],
+          truncated: true,
+          cursor: `cursor-${this.calls}`,
+        };
+      },
+      5,
+    ],
+  ]) {
+    const backups = {
+      calls: 0,
+      list,
+      async get() {
+        throw new Error("manifest must not be read from an incomplete listing");
+      },
+      async head() {
+        throw new Error("object must not be read from an incomplete listing");
+      },
+    };
+    const environment = enabledEnvironment({ BACKUPS: backups });
+    const results = await runDueProbes(readWatchdogConfig(environment), {
+      now: NOW,
+      force: true,
+      fetcher: healthyFetcher(),
+    });
+    assert.equal(
+      results.find(({ check }) => check === "backup-r2").code,
+      "BACKUP_LIST_INCOMPLETE",
+      label,
+    );
+    assert.equal(backups.calls, expectedCalls, label);
+  }
+});
+
+test("backup listing accepts multiple pages only after an explicit terminal page", async () => {
+  const environment = enabledEnvironment();
+  seedBackup(environment.BACKUPS);
+  const stored = environment.BACKUPS;
+  let calls = 0;
+  environment.BACKUPS = {
+    async list(options) {
+      calls += 1;
+      if (calls === 1) {
+        return { objects: [], truncated: true, cursor: "second-page" };
+      }
+      assert.equal(options.cursor, "second-page");
+      return stored.list(options);
+    },
+    get: stored.get.bind(stored),
+    head: stored.head.bind(stored),
+  };
+  const results = await runDueProbes(readWatchdogConfig(environment), {
+    now: NOW,
+    force: true,
+    fetcher: healthyFetcher(),
+  });
+  assert.equal(results.find(({ check }) => check === "backup-r2").ok, true);
+  assert.equal(calls, 2);
 });

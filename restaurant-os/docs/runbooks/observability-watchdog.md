@@ -4,8 +4,8 @@
 
 O Worker em `services/external-watchdog` observa o MaWall de uma segunda zona de
 falha. Ele nunca cria pedido, nunca recebe credencial de banco e nunca consulta
-rota de tracking. O site institucional foi deliberadamente excluido deste
-watchdog; os alvos sao apenas API, admin, menu e o bucket privado de backup.
+rota de tracking. Os alvos sao API, admin, menu, o site institucional quando
+configurado e o bucket privado de backup.
 
 O deploy e inerte ate a ativacao explicita. Sem `WATCHDOG_ACTIVATION`, tanto o
 Cron quanto os receivers respondem sem acessar rede, KV ou R2.
@@ -20,6 +20,7 @@ Cron quanto os receivers respondem sem acessar rede, KV ou R2.
 | `api-version`                    | `GET {API_PATH_PREFIX}/health/version` com Bearer |      5 min |
 | `admin-health` / `admin-version` | `/healthz`, `/version.json`                       |     15 min |
 | `menu-health` / `menu-version`   | `/healthz`, `/version.json`                       |     15 min |
+| `site`                           | `GET /` do site institucional configurado         |     15 min |
 | `menu-status`                    | status publico de uma vitrine sandbox publicada   |     15 min |
 | `backup-r2`                      | ultimo manifest daily e objeto que ele referencia |     60 min |
 
@@ -27,6 +28,14 @@ Todos os HTTP checks sao `GET`, enviam apenas `Accept` e, nas duas rotas
 protegidas da API, `Authorization`. O status do menu e somente leitura. A URL
 com o slug sandbox fica em secret e nunca entra em estado, alerta ou log da
 aplicacao.
+
+O Worker usa o `tag` de `CF_VERSION_METADATA` como SHA esperado do candidato.
+O deploy deve passar `--tag <git-sha-completo>`; tag ausente ou fora do formato
+impede a ativacao. Todo sinal que carrega identidade (fleet/version da API,
+health/version de admin e menu, manifest de backup e heartbeat synthetic) deve
+publicar exatamente esse SHA. Divergencia nunca vira verde: gera
+`RELEASE_IDENTITY_DIVERGED` imediatamente, com gravidade SEV2 porque a venda
+pode seguir enquanto o release misturado e concluido ou revertido.
 
 O backup so passa quando o ultimo manifest COMMITTED tem schema/allowlist
 validos, ambiente, chave canonica e prefixo corretos, idade maxima de 30 horas,
@@ -66,10 +75,17 @@ para o dono.
 
 ## Bindings e valores
 
-Substituir os dois placeholders de `wrangler.jsonc` antes do deploy:
+Substituir o placeholder de estado de `wrangler.jsonc` antes do deploy:
 
 - `WATCHDOG_STATE`: namespace KV exclusivo por ambiente;
-- `BACKUPS`: binding read-only para o bucket R2 privado daquele ambiente.
+
+Nao adicione um binding R2 nativo. Ele tambem concede escrita/remocao. O
+watchdog usa a API S3 com um token Cloudflare R2 **Object Read Only**, limitado
+ao bucket `mawall-backups`; o cliente exporta somente `list`, `get` de manifesto
+e `head` do objeto cifrado. Prefixo, chave, tamanho, redirect e XML sao
+validados antes de qualquer dado chegar ao contrato de backup. Cada operacao
+inteira (assinatura, fetch e consumo do body) tem prazo de 4 segundos; uma lista
+so pode ficar verde depois de uma pagina terminal, sem cursor repetido.
 
 Configurar como vars do Worker, sem query string e sempre HTTPS:
 
@@ -91,7 +107,22 @@ Configurar como vars do Worker, sem query string e sempre HTTPS:
   ANTES do primeiro heartbeat dela. Vazio (o padrao) significa que o dead-man de
   uma fonte so passa a valer depois que ela bate ponto pela primeira vez;
 - `BACKUP_PREFIX=mawall-production/daily/` ou
-  `mawall-staging/daily/`.
+  `mawall-staging/daily/`;
+- `R2_S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, usando o
+  endpoint S3 exibido pela propria conta, sem path/query/porta. Buckets com
+  jurisdicao usam exclusivamente
+  `https://<account-id>.eu.r2.cloudflarestorage.com` ou
+  `https://<account-id>.fedramp.r2.cloudflarestorage.com`;
+- `R2_S3_BUCKET=mawall-backups`.
+
+`wrangler.jsonc` e explicitamente o perfil de producao conhecido. Ele nao
+declara route e nao inventa IDs de staging. O binding automatico
+`CF_VERSION_METADATA` deve permanecer presente; seu `tag` e o SHA esperado.
+Crie um perfil de staging somente quando os IDs reais de KV/R2 e a rota real
+existirem. `keep_vars: true` tambem e invariante: endpoint e bucket sao vars
+instaladas no painel durante a ativacao e, sem essa chave, o proximo
+`wrangler deploy` as remove por tratar o arquivo versionado como fonte de
+verdade. Secrets criptografados continuam fora do arquivo.
 
 Configurar com `wrangler secret put` (nunca no Git):
 
@@ -100,6 +131,12 @@ Configurar com `wrangler secret put` (nunca no Git):
 - `MENU_STATUS_URL`: URL completa da vitrine sandbox, terminando em
   `/public/v1/s/<slug>/status` e na mesma origem de `API_BASE_URL`;
 - `WATCHDOG_INGEST_TOKEN`: Bearer aleatorio e exclusivo dos dois receivers;
+- `R2_S3_ACCESS_KEY_ID` e `R2_S3_SECRET_ACCESS_KEY`: par de um token diferente
+  do servico de backup, com permissao **Object Read Only** e escopo somente no
+  bucket `mawall-backups`; se a Cloudflare emitir credencial temporaria,
+  adicionar `R2_S3_SESSION_TOKEN`. Credenciais temporarias podem e devem ser
+  limitadas tambem as acoes `ListObjectsV2`, `GetObject`, `HeadObject` e ao
+  prefixo diario do ambiente;
 - exatamente um destino: `DISCORD_WEBHOOK_URL`, ou o par
   `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`.
 
@@ -123,12 +160,36 @@ Enviar `Authorization: Bearer <WATCHDOG_INGEST_TOKEN>` e JSON com allowlist:
 }
 ```
 
-`source` aceita `synthetic-monitor` ou `alertmanager`; `status` aceita
-`healthy|failed`. Em falha, `code` uppercase sanitizado e obrigatorio. Para o
-synthetic, `stage` opcional aceita `state-recovery`, `submit`, `replay`,
-`tracking` ou `cancel`. Chave extra, PII, body acima de 8 KiB, ambiente
-divergente ou timestamp invalido sao recusados. Falha synthetic alerta de
-imediato e deduplica; heartbeat healthy resolve.
+`source` aceita `synthetic-monitor` e mantém `alertmanager` por compatibilidade;
+o webhook nativo recomendado do Alertmanager continua em `POST /alerts`.
+`status` aceita `healthy|failed`. Em falha, `code` uppercase sanitizado e
+obrigatorio. Para o synthetic, `stage` opcional aceita `state-recovery`,
+`submit`, `replay`, `tracking` ou `cancel`. Chave extra, PII, body acima de 8
+KiB, ambiente divergente ou timestamp invalido sao recusados. `releaseSha` e
+obrigatorio no synthetic e deve coincidir com o tag do Worker. Falha synthetic
+alerta de imediato e deduplica; heartbeat healthy resolve. Um evento novo
+precisa ter no maximo 10 minutos de idade e nao pode estar mais de 2 minutos no
+futuro. No synthetic, `observedAt` deve ser o instante UTC canônico produzido
+por `Date.toISOString()` (`YYYY-MM-DDTHH:mm:ss.sssZ`); datas impossíveis ou
+representações não canônicas são recusadas antes de qualquer RPC ao objeto.
+
+**Status P1.4: `SERIALIZED_DURABLE_OBJECT_SQLITE_V1`.** O Worker deriva o nome
+canônico `<environment>:synthetic-monitor` e chama por RPC um Durable Object
+SQLite. Assim, todas as aceitações do mesmo ambiente entram na mesma autoridade
+serial, inclusive quando chegam concorrentemente de PoPs distintos. O objeto
+persiste a decisão aceita antes de responder; retry idêntico retorna
+`ALREADY_ACCEPTED`, regressão e conflito retornam `409` sem alterar a sequência.
+Staging e production usam objetos diferentes, portanto não formam um gargalo
+global não relacionado. Entrega ao receiver e estado de probes permanecem fora
+da transação: nenhum I/O externo acontece dentro da autoridade. A prova de
+runtime cobre concorrência, regressão, conflito, duplicata, persistência após
+eviction e schema/migração v1.
+
+O heartbeat reduzido legado com `source=alertmanager` continua exatamente no
+KV e se identifica como `BEST_EFFORT_KV_UNVERIFIED`; ele não herda a garantia
+forte do fluxo synthetic. O webhook `/alerts` também continua em KV. Essa
+separação evita um singleton global entre fluxos sem mascarar a semântica de
+consistência de cada um.
 
 ### `POST /alerts`
 
@@ -151,7 +212,9 @@ retransmitido a uma pessoa, pois sua presença significa que o pipeline funciona
 O alerta constante `Watchdog` deve continuar sendo enviado pelo Alertmanager
 para `/alerts`, inclusive quando nao ha incidentes. Esse webhook nativo renova o
 deadman do Alertmanager; `/heartbeat` fica reservado ao envelope reduzido do
-`synthetic-monitor`.
+`synthetic-monitor` nas integrações novas. O envelope reduzido legado do
+Alertmanager permanece aceito somente por compatibilidade e conserva o contrato
+KV explicitamente não serializado descrito acima.
 
 ### `GET /metrics`
 
@@ -159,7 +222,7 @@ Exige o mesmo `Authorization: Bearer <WATCHDOG_INGEST_TOKEN>` e devolve somente
 Prometheus text format, sem identificador de backup, URL, slug, SHA completo ou
 valor de heartbeat. As quatro familias sao:
 
-- `mawall_external_check_healthy` para os dez checks de Cron;
+- `mawall_external_check_healthy` para os onze checks de Cron;
 - `mawall_external_check_age_seconds` para a idade da ultima observacao;
 - `mawall_backup_age_seconds` para a idade do ultimo manifest COMMITTED
   verificado;
@@ -168,8 +231,8 @@ valor de heartbeat. As quatro familias sao:
 
 Toda serie tem exatamente as labels limitadas `environment`, `check` e
 `status`; os valores de `check` pertencem a allowlist compilada e `status` e
-`healthy|failing|alerting|unknown`. Estado ainda nao observado usa `NaN` para
-idade e `0` para saude.
+`healthy|failing|alerting|unknown|not-configured`. Idade ausente ou invalida usa
+`+Inf`, para continuar alertavel em PromQL, e a saude correspondente usa `0`.
 
 Exemplo de scrape, mantendo o segredo fora do arquivo versionado:
 
@@ -196,11 +259,12 @@ Os receivers do Alertmanager mantêm nomes lógicos distintos para as políticas
 de repetição, mas todos apontam para `/alerts`, autenticam com
 `WATCHDOG_INGEST_TOKEN` lido de arquivo secreto e ficam limitados a 20 alertas
 por lote. O Worker é o único componente que conhece Discord/Telegram. A
-integração em `release:verify` faz apenas
-duas provas read-only depois do deploy: consultar `/metrics` com o segredo e
-confirmar as quatro familias/labels; depois comparar `/health/version` e os
-checks publicados. Ela nao deve ativar o Worker, disparar receiver nem gravar
-KV durante build/CI.
+integração em `release:verify` e estritamente local: valida configuração,
+contratos e o bundle por `wrangler deploy --dry-run`, sem acessar uma rota
+publicada. Depois do deploy, a prova operacional read-only continua obrigatória
+e separada: consultar `/metrics` com o segredo, confirmar as quatro
+familias/labels e comparar `/health/version` com os checks publicados. Essa
+prova nao deve ativar o Worker, disparar receiver nem gravar KV.
 
 ## Deadman
 
@@ -252,10 +316,22 @@ codigo possa fabricar.
 
 ## Ativacao e prova
 
-1. Criar KV e binding R2 read-only, substituir os placeholders.
+1. Criar KV e um token R2 S3 `Object Read Only` restrito ao bucket do ambiente.
+   Nao criar `r2_buckets`/`BACKUPS`: o dry-run deve provar que o Worker nao tem
+   autoridade nativa de `put`/`delete`. Registrar fora do Git o token ID, escopo,
+   criador, horario e receipt de leitura; nunca valores secretos.
 2. Configurar vars e secrets primeiro em staging; deixar ativacao por ultimo.
-3. Rodar com Node 22: `node --test services/external-watchdog/test/*.test.mjs`.
-4. Publicar staging e confirmar que, ainda sem ativacao, nao ha requests.
+   Confirmar que `keep_vars: true` permanece no config antes de publicar, para
+   o deploy nao apagar endpoint e bucket instalados no painel.
+3. Rodar com Node 22: `pnpm --filter @restaurant-os/external-watchdog check`.
+   O gate inclui suites Node e Workers runtime e `wrangler deploy --dry-run`,
+   sem credenciais, upload ou telemetria. O dry-run deve mostrar o binding
+   `SYNTHETIC_HEARTBEAT_AUTHORITY`, nao deve mostrar binding R2; a configuracao
+   versionada deve manter
+   `migrations[0].new_sqlite_classes=["SyntheticHeartbeatAuthority"]` e tag
+   `v1`.
+4. Publicar staging com `wrangler deploy --tag <git-sha-completo>` e confirmar
+   que, ainda sem ativacao, nao ha requests.
 5. Inserir a ativacao staging e disparar Cron manualmente.
 6. Forcar uma falha comum duas vezes, confirmar um unico alerta e recovery.
 7. Forcar manifest divergente, confirmar alerta imediato sem body/URL/slug.
@@ -264,5 +340,12 @@ codigo possa fabricar.
 10. Confirmar no KV que nao existe resposta bruta, annotation ou PII.
 11. Repetir em production e registrar IDs das contas fora do Git.
 
-Rollback seguro: remover `WATCHDOG_ACTIVATION`. Isso torna Cron e receivers
-inertes sem apagar o historico deduplicado do KV.
+Antes do primeiro deploy da migração Durable Object, um abort comum não cria
+estado. Depois que `v1` foi publicada, rollback de código não pode atravessar a
+mudança de ciclo de vida do Durable Object: a plataforma não permite reverter a
+criação da classe por rollback de versão. Para conter, remover
+`WATCHDOG_ACTIVATION` torna Cron e receivers inertes. Em seguida fazer um deploy
+corretivo para frente mantendo a classe exportada, o binding, a entrada de
+migração `v1` e o schema SQLite; nunca apagar a classe/namespace como tentativa
+de rollback, pois isso pode perder a autoridade e seu histórico. O KV
+deduplicado e o SQLite permanecem preservados.

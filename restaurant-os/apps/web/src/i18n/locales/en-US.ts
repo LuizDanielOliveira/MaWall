@@ -4237,6 +4237,65 @@ const enUS: TranslationResource = {
       sessionEstablishment:
         "Access was accepted, but this browser could not keep the session. Refresh the page and try again.",
     },
+    safeErrors: {
+      accessUnavailable: "This access is not available.",
+      impersonationSecurityForbidden:
+        "End the support session before changing account security.",
+      invalidCredentials: "Invalid email or password.",
+      invalidResponse:
+        "The authentication service response could not be validated.",
+      loginConflict: "The session state changed. Try signing in again.",
+      mfaAccessUnavailable: "This access could not be confirmed.",
+      mfaChallengeConflict: "This MFA challenge was already used or expired.",
+      mfaCodeInvalidOrExpired:
+        "The authentication code is invalid or has expired.",
+      mfaEnrollmentRequired: "Enable MFA before continuing.",
+      mfaPermissionDenied:
+        "You do not have permission to change MFA for this account.",
+      mfaSettingsConflict:
+        "The MFA state changed. Refresh the page and try again.",
+      mfaStatusConflict: "The MFA state changed. Refresh the page.",
+      mfaStatusForbidden: "MFA could not be checked for this account.",
+      mfaStepUpCancelled: "MFA confirmation cancelled.",
+      mfaStepUpRequired: "Confirm your identity to continue.",
+      networkFailure:
+        "Could not connect to the authentication service. Try again.",
+      offline:
+        "No connection to the authentication service. Check your network.",
+      passwordResetEmailUnavailable:
+        "Email recovery is not available on this server.",
+      passwordResetForbidden: "This link cannot complete the requested change.",
+      passwordResetInvalidLink:
+        "This link is invalid, has expired, or was already used.",
+      privilegedPasswordWeak:
+        "The password does not meet this account's security requirements.",
+      rateLimited: "Too many attempts were made. Wait a moment and try again.",
+      reference: "reference: {{referenceId}}",
+      requestAborted: "The request was interrupted. Try again.",
+      requestTimeout:
+        "The authentication service took too long to respond. Try again.",
+      responseStreamFailure:
+        "The connection to the authentication service was interrupted. Try again.",
+      securityCredentialInvalid:
+        "The security credential could not be confirmed. Review the details or sign in again.",
+      sessionExpired: "Your session expired. Sign in again to continue.",
+      sessionRenewalRequired:
+        "Your session needs to be renewed. Sign in again.",
+      sessionRevoked: "Your session was ended. Sign in again to continue.",
+      stepUpConflict: "The confirmation state changed. Start it again.",
+      stepUpExpired: "The security confirmation expired. Try again.",
+      stepUpForbidden:
+        "The security confirmation did not authorize this action.",
+      supportActionForbidden:
+        "The support session cannot complete this action.",
+      supportAuthorizationRequired:
+        "The support session authorization needs to be renewed.",
+      supportReadOnly: "The support session is read-only.",
+      supportSessionConflict:
+        "The support session state changed. Refresh the page.",
+      supportSessionEnded: "The support session ended. Sign in again.",
+      tooEarly: "Wait a moment before trying again.",
+    },
     login: {
       title: "Sign in to your shift",
       brandAria: "Restaurant OS, operational control for restaurants",

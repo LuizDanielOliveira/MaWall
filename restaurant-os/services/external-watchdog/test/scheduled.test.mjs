@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { readWatchdogConfig } from "../src/config.mjs";
 import { runDeadmen } from "../src/deadman.mjs";
+import { acceptSyntheticHeartbeat } from "../src/heartbeat-authority-client.mjs";
 import { runScheduled } from "../src/index.mjs";
 import { runDueProbes } from "../src/probes.mjs";
 import {
@@ -11,7 +11,9 @@ import {
   enabledEnvironment,
   healthyFetcher,
   json,
+  readTestWatchdogConfig as readWatchdogConfig,
   seedBackup,
+  withTestBackups,
 } from "./helpers.mjs";
 
 test("cron checks API/admin/menu/site/status/R2 read-only and honors 5/15/60 minute due times", async () => {
@@ -88,11 +90,10 @@ test("frontend release identity rejects the obsolete fingerprint shape", async (
     },
   });
 
-  const result = await runScheduled(environment, {
-    now: NOW,
-    fetcher,
-    force: true,
-  });
+  const result = await runScheduled(
+    environment,
+    withTestBackups(environment, { now: NOW, fetcher, force: true }),
+  );
 
   assert.deepEqual(
     result.checks.find(({ check }) => check === "admin-version"),
@@ -391,18 +392,16 @@ test("a fonte que ja bateu ponto e depois calou continua cobrada", async () => {
   const fetcher = deliveryCollector(deliveries);
 
   // Bateu ponto uma vez: a partir daqui o silencio dela e defeito, nao ausencia.
-  environment.WATCHDOG_STATE.values.set(
-    "heartbeat:production:synthetic-monitor",
-    JSON.stringify({
-      version: 1,
+  await acceptSyntheticHeartbeat(
+    config,
+    {
       source: "synthetic-monitor",
-      receivedAt: NOW.toISOString(),
+      environment: "production",
       observedAt: NOW.toISOString(),
       status: "healthy",
-      releaseSha: null,
-      code: null,
-      stage: null,
-    }),
+      releaseSha: SHA,
+    },
+    NOW,
   );
 
   await runDeadmen(config, { now: NOW, fetcher });
@@ -461,18 +460,21 @@ test("receiver outage during deadman never prevents the health probes", async ()
     "runtime:production:installed-at",
     new Date(NOW.getTime() - 26 * 60 * 60 * 1_000).toISOString(),
   );
-  const result = await runScheduled(environment, {
-    now: NOW,
-    force: true,
-    fetcher: healthyFetcher({
-      override(url) {
-        if (url.includes("discord.com")) {
-          return new Response(null, { status: 503 });
-        }
-        return undefined;
-      },
+  const result = await runScheduled(
+    environment,
+    withTestBackups(environment, {
+      now: NOW,
+      force: true,
+      fetcher: healthyFetcher({
+        override(url) {
+          if (url.includes("discord.com")) {
+            return new Response(null, { status: 503 });
+          }
+          return undefined;
+        },
+      }),
     }),
-  });
+  );
   assert.equal(result.status, "completed");
   assert.equal(result.checks.length, 11);
   assert.equal(

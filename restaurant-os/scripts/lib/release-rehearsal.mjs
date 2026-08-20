@@ -5,6 +5,7 @@ import {
   RELEASE_SERVICES,
   candidateInventoryBindingProblems,
   candidateManifestProblems,
+  exactRailwayInventoryBytesProblems,
   fullCapabilitySandboxProblems,
   railwayInventoryProblems,
 } from "./release-candidate.mjs";
@@ -73,7 +74,9 @@ export const REL00_REQUIRED_PHASES = Object.freeze([
   "fresh-account-gate",
   "backup-contract",
   "synthetic-monitor-contract",
+  "external-watchdog-config",
   "external-watchdog-contract",
+  "external-watchdog-runtime",
   "observability-drill-contract",
   "deploy-contract",
   "observability-config-validation",
@@ -135,8 +138,53 @@ const SOURCE_IDENTITY_SERVICES = new Set([
   "db-backup-watchdog",
   "synthetic-monitor",
 ]);
+const MAX_FUTURE_SKEW_MS = 5 * 60_000;
+const CANDIDATE_INVENTORY_MAX_AGE_MS = 24 * 60 * 60_000;
+const RAW_SHA256 = /^[0-9a-f]{64}$/u;
+const RESTORE_BINDING_KEYS = Object.freeze([
+  "schemaVersion",
+  "reportSha256",
+  "candidateSha",
+  "environment",
+  "drillId",
+  "backupId",
+  "migration",
+  "manifestKey",
+  "manifestSha256",
+  "storageAuthority",
+  "objectKey",
+  "backupStartedAt",
+  "backupFinishedAt",
+  "dataRestoreStartedAt",
+  "recipientFingerprint",
+  "plaintextBytes",
+  "encryptedBytes",
+  "plaintextSha256",
+  "encryptedSha256",
+  "financialCatalogSha256",
+  "financialFingerprintSha256",
+]);
+const RESTORE_REPORT_DESCRIPTOR_KEYS = Object.freeze([
+  "sha256",
+  "bytes",
+  "drillId",
+  "backupId",
+  "candidateSha",
+  "migration",
+  "backupStartedAt",
+  "backupFinishedAt",
+  "startedAt",
+  "dataRestoreStartedAt",
+  "finishedAt",
+  "rpoHours",
+  "rtoSeconds",
+]);
 
-export function releaseRehearsalProblems(report, bindings = {}) {
+export function releaseRehearsalProblems(
+  report,
+  bindings = {},
+  { now = new Date().toISOString(), restoreAssessmentAt = null } = {},
+) {
   const problems = [];
   if (!record(report) || report.schemaVersion !== 2) {
     return ["RELEASE_SCHEMA_VERSION_INVALID"];
@@ -167,23 +215,23 @@ export function releaseRehearsalProblems(report, bindings = {}) {
     "RELEASE",
     problems,
   );
-  if (!OPAQUE_REF.test(String(report.releaseId ?? ""))) {
+  if (!stringMatches(report.releaseId, OPAQUE_REF)) {
     problems.push("RELEASE_ID_INVALID");
   }
   if (report.environment !== "staging") problems.push("RELEASE_ENV_INVALID");
-  if (!FULL_SHA.test(String(report.candidateSha ?? ""))) {
+  if (!stringMatches(report.candidateSha, FULL_SHA)) {
     problems.push("RELEASE_CANDIDATE_SHA_INVALID");
   }
-  if (!FULL_SHA.test(String(report.migrationPolicyBaseSha ?? ""))) {
+  if (!stringMatches(report.migrationPolicyBaseSha, FULL_SHA)) {
     problems.push("RELEASE_BASE_SHA_INVALID");
   }
-  if (!OPAQUE_REF.test(String(report.migrationHead ?? ""))) {
+  if (!stringMatches(report.migrationHead, OPAQUE_REF)) {
     problems.push("RELEASE_MIGRATION_HEAD_INVALID");
   }
-  if (!SAFE_REF.test(String(report.approvedBy ?? ""))) {
+  if (!stringMatches(report.approvedBy, SAFE_REF)) {
     problems.push("RELEASE_APPROVER_INVALID");
   }
-  if (!SAFE_REF.test(String(report.executedBy ?? ""))) {
+  if (!stringMatches(report.executedBy, SAFE_REF)) {
     problems.push("RELEASE_EXECUTOR_INVALID");
   }
   const startedAt = instant(report.startedAt);
@@ -191,9 +239,19 @@ export function releaseRehearsalProblems(report, bindings = {}) {
   if (!startedAt || !finishedAt || finishedAt <= startedAt) {
     problems.push("RELEASE_WINDOW_INVALID");
   }
+  const nowAt = instant(now);
+  if (!nowAt || (finishedAt && finishedAt > nowAt + MAX_FUTURE_SKEW_MS)) {
+    problems.push("RELEASE_WINDOW_FUTURE");
+  }
   validateFeatureFlags(report.featureFlags, problems);
   validateRuntimePrerequisites(report.runtimePrerequisites, problems);
-  validateBackup(report.backup, startedAt, problems);
+  validateBackup(
+    report,
+    bindings.restoreEvidence,
+    startedAt,
+    restoreAssessmentAt === null ? startedAt : instant(restoreAssessmentAt),
+    problems,
+  );
   validateEvidence(report.evidence, problems);
   validateServices(report.services, report.candidateSha, problems);
   validateSmoke(report.smoke, startedAt, finishedAt, problems);
@@ -233,7 +291,11 @@ export function releaseRehearsalProblems(report, bindings = {}) {
   return [...new Set(problems)].sort();
 }
 
-export function fieldRehearsalProblems(report, bindings = {}) {
+export function fieldRehearsalProblems(
+  report,
+  bindings = {},
+  { now = new Date().toISOString() } = {},
+) {
   const problems = [];
   if (!record(report) || report.schemaVersion !== 1) {
     return ["FIELD_SCHEMA_VERSION_INVALID"];
@@ -258,19 +320,23 @@ export function fieldRehearsalProblems(report, bindings = {}) {
     problems,
   );
   if (report.environment !== "staging") problems.push("FIELD_ENV_INVALID");
-  if (!FULL_SHA.test(String(report.releaseSha ?? ""))) {
+  if (!stringMatches(report.releaseSha, FULL_SHA)) {
     problems.push("FIELD_RELEASE_SHA_INVALID");
   }
-  if (!SHA256.test(String(report.releaseManifestSha256 ?? ""))) {
+  if (!stringMatches(report.releaseManifestSha256, SHA256)) {
     problems.push("FIELD_RELEASE_MANIFEST_DIGEST_INVALID");
   }
-  if (!SAFE_REF.test(String(report.operator ?? ""))) {
+  if (!stringMatches(report.operator, SAFE_REF)) {
     problems.push("FIELD_OPERATOR_INVALID");
   }
   const startedAt = instant(report.startedAt);
   const completedAt = instant(report.completedAt);
   if (!startedAt || !completedAt || completedAt <= startedAt) {
     problems.push("FIELD_WINDOW_INVALID");
+  }
+  const nowAt = instant(now);
+  if (!nowAt || (completedAt && completedAt > nowAt + MAX_FUTURE_SKEW_MS)) {
+    problems.push("FIELD_WINDOW_FUTURE");
   }
   validateFieldFlows(report.flows, startedAt, completedAt, problems);
   validateFieldCriteria(report.criteria, problems);
@@ -282,7 +348,7 @@ export function fieldRehearsalProblems(report, bindings = {}) {
     problems,
   );
   if (report.decision !== "GO") problems.push("FIELD_DECISION_NOT_GO");
-  validateFieldBindings(report, bindings, problems);
+  validateFieldBindings(report, bindings, problems, now);
   if (forbiddenContent(JSON.stringify(report))) {
     problems.push("FIELD_PII_OR_SECRET_RISK");
   }
@@ -331,9 +397,9 @@ export async function localPhaseArtifactProblems(
   if (typeof readArtifact !== "function") {
     return ["RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_READER_REQUIRED"];
   }
-  const candidateSha = String(localEvidence?.candidate?.sha ?? "");
+  const candidateSha = localEvidence?.candidate?.sha;
   const phases = localEvidence?.phases;
-  if (!FULL_SHA.test(candidateSha) || !Array.isArray(phases)) {
+  if (!stringMatches(candidateSha, FULL_SHA) || !Array.isArray(phases)) {
     return ["RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_BINDING_INVALID"];
   }
 
@@ -355,7 +421,7 @@ export async function localPhaseArtifactProblems(
       );
       continue;
     }
-    if (!SHA256.test(String(phase.artifactSha256 ?? ""))) {
+    if (!stringMatches(phase.artifactSha256, SHA256)) {
       problems.push(
         `RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_DIGEST_INVALID:${phaseName}`,
       );
@@ -405,7 +471,7 @@ export async function stagingRollbackAncestryProblems(
   if (
     !record(candidateManifest) ||
     !record(stagingRailwayInventory) ||
-    !FULL_SHA.test(String(report?.candidateSha ?? ""))
+    !stringMatches(report?.candidateSha, FULL_SHA)
   ) {
     return ["RELEASE_STAGING_ROLLBACK_ANCESTRY_BINDING_INVALID"];
   }
@@ -415,6 +481,7 @@ export async function stagingRollbackAncestryProblems(
     {
       inventoryEnvironment: "staging",
       redeployTargetRef: "currentDeployment",
+      candidateSha: report.candidateSha,
     },
   );
   if (
@@ -464,7 +531,7 @@ export async function candidateTreeSourceProblems(
   if (typeof readBlob !== "function") {
     return ["RELEASE_CANDIDATE_TREE_READER_REQUIRED"];
   }
-  if (!FULL_SHA.test(String(report?.candidateSha ?? ""))) {
+  if (!stringMatches(report?.candidateSha, FULL_SHA)) {
     return ["RELEASE_CANDIDATE_TREE_SHA_INVALID"];
   }
   const artifacts = [
@@ -614,10 +681,24 @@ function validateReleaseBindings(report, bindings, problems) {
       inventory: candidateRailwayInventory,
       inventoryText: candidateRailwayInventorySource,
       sandboxProfile,
+      candidateSha: report.candidateSha,
     });
     if (candidateBindingProblems.length > 0) {
       problems.push("RELEASE_CANDIDATE_BINDINGS_INVALID");
     }
+  }
+
+  const stagingSourceProblems =
+    record(stagingRailwayInventory) &&
+    isByteSource(stagingRailwayInventorySource)
+      ? exactRailwayInventoryBytesProblems({
+          inventory: stagingRailwayInventory,
+          inventoryText: stagingRailwayInventorySource,
+          label: "stagingRailwayInventorySource",
+        })
+      : [];
+  if (stagingSourceProblems.length > 0) {
+    problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_SOURCE_NON_CANONICAL");
   }
 
   if (!record(stagingRailwayInventory)) {
@@ -630,14 +711,6 @@ function validateReleaseBindings(report, bindings, problems) {
     ) {
       problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_INVALID");
     }
-    if (
-      !sourceMatchesValue(
-        stagingRailwayInventorySource,
-        stagingRailwayInventory,
-      )
-    ) {
-      problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_SOURCE_MISMATCH");
-    }
     if (stagingRailwayInventory.state !== "AUTHENTICATED_COMPLETE") {
       problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_INCOMPLETE");
     }
@@ -645,8 +718,10 @@ function validateReleaseBindings(report, bindings, problems) {
   if (!isByteSource(stagingRailwayInventorySource)) {
     problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_SOURCE_REQUIRED");
   } else if (
+    record(stagingRailwayInventory) &&
+    stagingSourceProblems.length === 0 &&
     byteEvidenceDigest(stagingRailwayInventorySource) !==
-    report?.evidence?.stagingRailwayInventorySha256
+      report?.evidence?.stagingRailwayInventorySha256
   ) {
     problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_DIGEST_MISMATCH");
   }
@@ -695,6 +770,18 @@ function validateReleaseBindings(report, bindings, problems) {
       releaseStartedAt - stagingCapturedAt > STAGING_INVENTORY_MAX_AGE_MS
     ) {
       problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_CAPTURE_INVALID");
+    }
+  }
+  if (record(candidateRailwayInventory) && record(localEvidence)) {
+    const candidateCapturedAt = instant(candidateRailwayInventory.capturedAt);
+    const localStartedAt = instant(localEvidence.startedAt);
+    if (
+      !candidateCapturedAt ||
+      !localStartedAt ||
+      candidateCapturedAt > localStartedAt + MAX_FUTURE_SKEW_MS ||
+      localStartedAt - candidateCapturedAt > CANDIDATE_INVENTORY_MAX_AGE_MS
+    ) {
+      problems.push("RELEASE_CANDIDATE_RAILWAY_INVENTORY_CAPTURE_INVALID");
     }
   }
 
@@ -805,7 +892,7 @@ function validateReleaseBindings(report, bindings, problems) {
       problems.push("RELEASE_LOCAL_EVIDENCE_SCHEMA_FINGERPRINT_MISMATCH");
     }
     if (
-      !SHA256.test(String(localSchema.datamodelFingerprint ?? "")) ||
+      !stringMatches(localSchema.datamodelFingerprint, SHA256) ||
       localSchema.datamodelFingerprint !==
         report.evidence?.datamodelFingerprint ||
       localSchema.datamodelFingerprint !==
@@ -822,7 +909,7 @@ function validateReleaseBindings(report, bindings, problems) {
     problems.push("RELEASE_CANDIDATE_MANIFEST_SCHEMA_MISMATCH");
   }
   if (
-    !SHA256.test(String(localEvidence.programTruthDigest ?? "")) ||
+    !stringMatches(localEvidence.programTruthDigest, SHA256) ||
     localEvidence.programTruthDigest !== report.evidence?.programTruthDigest
   ) {
     problems.push("RELEASE_PROGRAM_TRUTH_DIGEST_MISMATCH");
@@ -863,7 +950,7 @@ function validateReleaseBindings(report, bindings, problems) {
   }
 }
 
-function validateFieldBindings(report, bindings, problems) {
+function validateFieldBindings(report, bindings, problems, now) {
   if (!record(bindings)) {
     problems.push("FIELD_BINDINGS_REQUIRED");
     return;
@@ -884,7 +971,12 @@ function validateFieldBindings(report, bindings, problems) {
   ) {
     problems.push("FIELD_RELEASE_MANIFEST_DIGEST_MISMATCH");
   }
-  if (releaseRehearsalProblems(releaseReport, releaseBindings).length > 0) {
+  if (
+    releaseRehearsalProblems(releaseReport, releaseBindings, {
+      now,
+      restoreAssessmentAt: report.startedAt,
+    }).length > 0
+  ) {
     problems.push("FIELD_RELEASE_MANIFEST_NOT_VALIDATED");
   }
   if (report.releaseSha !== releaseReport.candidateSha) {
@@ -899,10 +991,22 @@ function validateFieldBindings(report, bindings, problems) {
   ) {
     problems.push("FIELD_STARTED_BEFORE_RELEASE_COMPLETED");
   }
-  const backupVerifiedAt = instant(releaseReport.backup?.verifiedAt);
-  const fieldBackupAge = Number(report.criteria?.backupAgeHours);
-  if (fieldStartedAt && backupVerifiedAt) {
-    const measuredAge = (fieldStartedAt - backupVerifiedAt) / 3_600_000;
+  const restoreAssessedAt = instant(
+    releaseBindings?.restoreEvidence?.assessment?.assessedAt,
+  );
+  if (
+    !fieldStartedAt ||
+    !restoreAssessedAt ||
+    restoreAssessedAt !== fieldStartedAt
+  ) {
+    problems.push("FIELD_RESTORE_EVIDENCE_NOT_REASSESSED_AT_FIELD_START");
+  }
+  const backupFinishedAt = instant(
+    releaseBindings?.restoreEvidence?.binding?.backupFinishedAt,
+  );
+  const fieldBackupAge = report.criteria?.backupAgeHours;
+  if (fieldStartedAt && backupFinishedAt) {
+    const measuredAge = (fieldStartedAt - backupFinishedAt) / 3_600_000;
     if (
       measuredAge < 0 ||
       measuredAge >= 25 ||
@@ -911,6 +1015,8 @@ function validateFieldBindings(report, bindings, problems) {
     ) {
       problems.push("FIELD_BACKUP_AGE_RELEASE_MISMATCH");
     }
+  } else {
+    problems.push("FIELD_BACKUP_AGE_RELEASE_MISMATCH");
   }
 }
 
@@ -974,7 +1080,7 @@ function validateLocalReleaseEvidence(localEvidence, problems) {
   ) {
     problems.push("RELEASE_LOCAL_EVIDENCE_NOT_PASS");
   }
-  if (!OPAQUE_REF.test(String(localEvidence.releaseId ?? ""))) {
+  if (!stringMatches(localEvidence.releaseId, OPAQUE_REF)) {
     problems.push("RELEASE_LOCAL_EVIDENCE_RELEASE_ID_INVALID");
   }
   const startedAt = instant(localEvidence.startedAt);
@@ -982,7 +1088,7 @@ function validateLocalReleaseEvidence(localEvidence, problems) {
   if (!startedAt || !finishedAt || finishedAt < startedAt) {
     problems.push("RELEASE_LOCAL_EVIDENCE_WINDOW_INVALID");
   }
-  if (!SHA256.test(String(localEvidence.programTruthDigest ?? ""))) {
+  if (!stringMatches(localEvidence.programTruthDigest, SHA256)) {
     problems.push("RELEASE_LOCAL_EVIDENCE_PROGRAM_TRUTH_INVALID");
   }
   validateRuntimePrerequisites(
@@ -1002,9 +1108,9 @@ function validateLocalReleaseEvidence(localEvidence, problems) {
       problems,
     );
     if (
-      !FULL_SHA.test(String(candidate.sha ?? "")) ||
-      !FULL_SHA.test(String(candidate.migrationPolicyBaseSha ?? "")) ||
-      !SAFE_GIT_BRANCH.test(String(candidate.branch ?? ""))
+      !stringMatches(candidate.sha, FULL_SHA) ||
+      !stringMatches(candidate.migrationPolicyBaseSha, FULL_SHA) ||
+      !stringMatches(candidate.branch, SAFE_GIT_BRANCH)
     ) {
       problems.push("RELEASE_LOCAL_EVIDENCE_CANDIDATE_INVALID");
     }
@@ -1019,10 +1125,8 @@ function validateLocalReleaseEvidence(localEvidence, problems) {
         problems,
       );
       if (
-        !FULL_SHA.test(
-          String(candidate.railwayInventory.repositoryHead ?? ""),
-        ) ||
-        !SHA256.test(String(candidate.railwayInventory.sha256 ?? "")) ||
+        !stringMatches(candidate.railwayInventory.repositoryHead, FULL_SHA) ||
+        !stringMatches(candidate.railwayInventory.sha256, SHA256) ||
         !["AUTHENTICATED_PARTIAL", "AUTHENTICATED_COMPLETE"].includes(
           candidate.railwayInventory.state,
         )
@@ -1108,9 +1212,9 @@ function validateLocalSchema(schema, problems) {
   if (
     !Number.isSafeInteger(schema.migrationCount) ||
     schema.migrationCount < 1 ||
-    !OPAQUE_REF.test(String(schema.migrationHead ?? "")) ||
-    !FINGERPRINT.test(String(schema.schemaFingerprint ?? "")) ||
-    !SHA256.test(String(schema.datamodelFingerprint ?? ""))
+    !stringMatches(schema.migrationHead, OPAQUE_REF) ||
+    !stringMatches(schema.schemaFingerprint, FINGERPRINT) ||
+    !stringMatches(schema.datamodelFingerprint, SHA256)
   ) {
     problems.push("RELEASE_LOCAL_EVIDENCE_SCHEMA_INVALID");
   }
@@ -1185,7 +1289,7 @@ function validateLocalPhases(
     }
     if (finishedAt) previousFinishedAt = finishedAt;
     validatePhaseTool(phase.tool, phaseName, problems);
-    if (!SHA256.test(String(phase.artifactSha256 ?? ""))) {
+    if (!stringMatches(phase.artifactSha256, SHA256)) {
       problems.push(
         `RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_INVALID:${phaseName}`,
       );
@@ -1300,112 +1404,12 @@ function localPhaseLogRef(candidateSha, index, phaseName) {
 }
 
 /**
- * Validates the restricted report emitted by `db-backup restore`. The backup
- * instant is derived from the measured RPO at restore start, then aged again at
- * preflight time; checking only `verifiedAt` would let an old dump look fresh
- * after a recent restore.
+ * Legacy compatibility surface kept fail-closed for callers that have not yet
+ * moved to the byte-oriented schema-2 assessor. Schema 1 is never admissible
+ * as REL/FIELD evidence.
  */
-export function restoreReportProblems(
-  report,
-  now = new Date(),
-  environment = "production",
-) {
-  const problems = [];
-  if (!record(report) || report.schemaVersion !== 1) {
-    return ["BACKUP_REPORT_SCHEMA_INVALID"];
-  }
-  exactKeys(
-    report,
-    [
-      "schemaVersion",
-      "status",
-      "drillId",
-      "backupId",
-      "environment",
-      "manifestKey",
-      "objectKey",
-      "gitSha",
-      "migration",
-      "postgresServerVersion",
-      "pgDumpVersion",
-      "recipientFingerprint",
-      "plaintextBytes",
-      "encryptedBytes",
-      "plaintextSha256",
-      "encryptedSha256",
-      "startedAt",
-      "dataRestoredAt",
-      "verifiedAt",
-      "finishedAt",
-      "rpoHours",
-      "dataRestoreSeconds",
-      "rtoSeconds",
-      "totalDrillSeconds",
-      "restoreListEntries",
-      "sentinels",
-      "migrationsMatch",
-      "sentinelsMatch",
-      "financialCatalogSha256",
-      "financialFingerprintSha256",
-      "financialMetricsCompared",
-      "financialFingerprintMatch",
-    ],
-    "BACKUP_REPORT",
-    problems,
-  );
-  if (report.status !== "VERIFIED") problems.push("BACKUP_REPORT_NOT_VERIFIED");
-  if (report.environment !== environment)
-    problems.push("BACKUP_REPORT_ENV_MISMATCH");
-  if (!/^[a-f0-9-]{36}$/u.test(String(report.backupId ?? ""))) {
-    problems.push("BACKUP_REPORT_ID_INVALID");
-  }
-  if (!FULL_SHA.test(String(report.gitSha ?? ""))) {
-    problems.push("BACKUP_REPORT_SHA_INVALID");
-  }
-  if (!/^[a-f0-9]{64}$/u.test(String(report.encryptedSha256 ?? ""))) {
-    problems.push("BACKUP_REPORT_CIPHERTEXT_DIGEST_INVALID");
-  }
-  const restoreStartedAt = instant(report.startedAt);
-  const verifiedAt = instant(report.verifiedAt);
-  const rpoHours = Number(report.rpoHours);
-  const nowMs = now instanceof Date ? now.getTime() : Number.NaN;
-  if (
-    !restoreStartedAt ||
-    !verifiedAt ||
-    verifiedAt < restoreStartedAt ||
-    !Number.isFinite(rpoHours) ||
-    rpoHours < 0 ||
-    !Number.isFinite(nowMs) ||
-    nowMs < verifiedAt
-  ) {
-    problems.push("BACKUP_REPORT_TIMELINE_INVALID");
-  } else {
-    const backupFinishedAt = restoreStartedAt - rpoHours * 3_600_000;
-    const ageHours = (nowMs - backupFinishedAt) / 3_600_000;
-    if (ageHours < 0 || ageHours >= 25) {
-      problems.push("BACKUP_REPORT_STALE");
-    }
-  }
-  for (const key of [
-    "migrationsMatch",
-    "sentinelsMatch",
-    "financialFingerprintMatch",
-  ]) {
-    if (report[key] !== true)
-      problems.push(`BACKUP_REPORT_CHECK_FAILED:${key}`);
-  }
-  if (
-    !Number.isSafeInteger(report.restoreListEntries) ||
-    report.restoreListEntries <= 0 ||
-    !Number.isFinite(report.rtoSeconds) ||
-    report.rtoSeconds <= 0
-  ) {
-    problems.push("BACKUP_REPORT_RESTORE_PROOF_INVALID");
-  }
-  if (forbiddenContent(JSON.stringify(report))) {
-    problems.push("BACKUP_REPORT_PII_OR_SECRET_RISK");
-  }
-  return [...new Set(problems)].sort();
+export function restoreReportProblems() {
+  return ["BACKUP_REPORT_SCHEMA_INVALID"];
 }
 
 function validateFeatureFlags(flags, problems) {
@@ -1441,7 +1445,14 @@ function validateRuntimePrerequisites(
   }
 }
 
-function validateBackup(backup, releaseStartedAt, problems) {
+function validateBackup(
+  report,
+  restoreEvidence,
+  releaseStartedAt,
+  restoreAssessmentAt,
+  problems,
+) {
+  const backup = report?.backup;
   if (!record(backup)) {
     problems.push("RELEASE_BACKUP_INVALID");
     return;
@@ -1455,23 +1466,30 @@ function validateBackup(backup, releaseStartedAt, problems) {
       "verifiedAt",
       "ageHours",
       "restoreDrillEvidenceRef",
+      "restoreReportSha256",
+      "restoreBindingSha256",
     ],
     "RELEASE_BACKUP",
     problems,
   );
-  if (!OPAQUE_REF.test(String(backup.backupId ?? ""))) {
+  if (!stringMatches(backup.backupId, OPAQUE_REF)) {
     problems.push("RELEASE_BACKUP_ID_INVALID");
   }
-  for (const key of ["manifestSha256", "ciphertextSha256"]) {
-    if (!SHA256.test(String(backup[key] ?? ""))) {
+  for (const key of [
+    "manifestSha256",
+    "ciphertextSha256",
+    "restoreReportSha256",
+    "restoreBindingSha256",
+  ]) {
+    if (!stringMatches(backup[key], SHA256)) {
       problems.push(`RELEASE_BACKUP_DIGEST_INVALID:${key}`);
     }
   }
-  if (!OPAQUE_REF.test(String(backup.restoreDrillEvidenceRef ?? ""))) {
+  if (!stringMatches(backup.restoreDrillEvidenceRef, OPAQUE_REF)) {
     problems.push("RELEASE_RESTORE_EVIDENCE_INVALID");
   }
   const verifiedAt = instant(backup.verifiedAt);
-  const ageHours = Number(backup.ageHours);
+  const ageHours = backup.ageHours;
   if (
     !verifiedAt ||
     !releaseStartedAt ||
@@ -1481,11 +1499,174 @@ function validateBackup(backup, releaseStartedAt, problems) {
     ageHours >= 25
   ) {
     problems.push("RELEASE_BACKUP_FRESHNESS_INVALID");
+  }
+
+  validateRestoreEvidence(
+    report,
+    restoreEvidence,
+    restoreAssessmentAt,
+    problems,
+  );
+  const backupFinishedAt = instant(restoreEvidence?.binding?.backupFinishedAt);
+  if (releaseStartedAt && backupFinishedAt && Number.isFinite(ageHours)) {
+    const measured = (releaseStartedAt - backupFinishedAt) / 3_600_000;
+    if (
+      measured < 0 ||
+      measured >= 25 ||
+      Math.abs(measured - ageHours) > 0.02
+    ) {
+      problems.push("RELEASE_BACKUP_AGE_MISMATCH");
+    }
+  }
+}
+
+function validateRestoreEvidence(
+  report,
+  restoreEvidence,
+  restoreAssessmentAt,
+  problems,
+) {
+  if (!record(restoreEvidence)) {
+    problems.push("RELEASE_RESTORE_EVIDENCE_REQUIRED");
     return;
   }
-  const measured = (releaseStartedAt - verifiedAt) / 3_600_000;
-  if (Math.abs(measured - ageHours) > 0.02) {
-    problems.push("RELEASE_BACKUP_AGE_MISMATCH");
+  exactKeys(
+    restoreEvidence,
+    ["assessment", "binding", "bindingDescriptor"],
+    "RELEASE_RESTORE_EVIDENCE",
+    problems,
+  );
+  const { assessment, binding, bindingDescriptor } = restoreEvidence;
+  if (!record(assessment)) {
+    problems.push("RELEASE_RESTORE_EVIDENCE_ASSESSMENT_INVALID");
+    return;
+  }
+  exactKeys(
+    assessment,
+    [
+      "schemaVersion",
+      "status",
+      "externalEvidenceAttestation",
+      "releaseDecision",
+      "assessedAt",
+      "report",
+      "receipt",
+      "problems",
+      "attestationProblems",
+    ],
+    "RELEASE_RESTORE_EVIDENCE_ASSESSMENT",
+    problems,
+  );
+  if (
+    assessment.schemaVersion !== 1 ||
+    assessment.status !== "STRUCTURE_VALID" ||
+    assessment.externalEvidenceAttestation !== "ATTESTATION_UNVERIFIED" ||
+    assessment.releaseDecision !== "NO_GO" ||
+    assessment.receipt !== null ||
+    !Array.isArray(assessment.problems) ||
+    assessment.problems.length !== 0 ||
+    !Array.isArray(assessment.attestationProblems) ||
+    canonicalJson(assessment.attestationProblems) !==
+      canonicalJson(["EXTERNAL_RECEIPT_MISSING"])
+  ) {
+    problems.push("RELEASE_RESTORE_EVIDENCE_NOT_LOCALLY_VALID");
+    for (const code of Array.isArray(assessment.problems)
+      ? assessment.problems
+      : []) {
+      if (/^[A-Z0-9:_-]{3,160}$/u.test(String(code))) {
+        problems.push(`RELEASE_RESTORE_EVIDENCE_PROBLEM:${code}`);
+      }
+    }
+  }
+
+  const assessedAt = instant(assessment.assessedAt);
+  if (
+    !assessedAt ||
+    !restoreAssessmentAt ||
+    assessedAt !== restoreAssessmentAt
+  ) {
+    problems.push("RELEASE_RESTORE_EVIDENCE_ASSESSMENT_TIME_INVALID");
+  }
+
+  if (!record(binding)) {
+    problems.push("RELEASE_RESTORE_BINDING_INVALID");
+    return;
+  }
+  exactKeys(binding, RESTORE_BINDING_KEYS, "RELEASE_RESTORE_BINDING", problems);
+  if (!record(bindingDescriptor)) {
+    problems.push("RELEASE_RESTORE_BINDING_DESCRIPTOR_INVALID");
+    return;
+  }
+  exactKeys(
+    bindingDescriptor,
+    ["sha256", "bytes"],
+    "RELEASE_RESTORE_BINDING_DESCRIPTOR",
+    problems,
+  );
+  if (
+    !stringMatches(bindingDescriptor.sha256, RAW_SHA256) ||
+    !Number.isSafeInteger(bindingDescriptor.bytes) ||
+    bindingDescriptor.bytes <= 0
+  ) {
+    problems.push("RELEASE_RESTORE_BINDING_DESCRIPTOR_INVALID");
+  }
+
+  const descriptor = assessment.report;
+  if (!record(descriptor)) {
+    problems.push("RELEASE_RESTORE_REPORT_DESCRIPTOR_INVALID");
+    return;
+  }
+  exactKeys(
+    descriptor,
+    RESTORE_REPORT_DESCRIPTOR_KEYS,
+    "RELEASE_RESTORE_REPORT_DESCRIPTOR",
+    problems,
+  );
+  if (
+    !stringMatches(descriptor.sha256, RAW_SHA256) ||
+    !Number.isSafeInteger(descriptor.bytes) ||
+    descriptor.bytes <= 0
+  ) {
+    problems.push("RELEASE_RESTORE_REPORT_DESCRIPTOR_INVALID");
+  }
+
+  const backup = report.backup;
+  if (
+    binding.schemaVersion !== 2 ||
+    binding.environment !== "production" ||
+    binding.candidateSha !== report.candidateSha ||
+    binding.migration !== report.migrationHead ||
+    binding.backupId !== backup.backupId ||
+    descriptor.candidateSha !== report.candidateSha ||
+    descriptor.migration !== report.migrationHead ||
+    descriptor.backupId !== backup.backupId
+  ) {
+    problems.push("RELEASE_RESTORE_EVIDENCE_IDENTITY_MISMATCH");
+  }
+  if (
+    binding.reportSha256 !== descriptor.sha256 ||
+    backup.restoreReportSha256 !== `sha256:${descriptor.sha256}` ||
+    backup.restoreBindingSha256 !== `sha256:${bindingDescriptor.sha256}`
+  ) {
+    problems.push("RELEASE_RESTORE_EVIDENCE_DIGEST_MISMATCH");
+  }
+  if (
+    backup.manifestSha256 !== `sha256:${binding.manifestSha256}` ||
+    backup.ciphertextSha256 !== `sha256:${binding.encryptedSha256}`
+  ) {
+    problems.push("RELEASE_RESTORE_STORAGE_DIGEST_MISMATCH");
+  }
+  if (
+    !stringMatches(binding.storageAuthority, SHA256) ||
+    descriptor.backupStartedAt !== binding.backupStartedAt ||
+    descriptor.backupFinishedAt !== binding.backupFinishedAt ||
+    descriptor.dataRestoreStartedAt !== binding.dataRestoreStartedAt ||
+    descriptor.finishedAt !== backup.verifiedAt
+  ) {
+    problems.push("RELEASE_RESTORE_TIMELINE_OR_AUTHORITY_MISMATCH");
+  }
+  if (forbiddenContent(JSON.stringify(restoreEvidence))) {
+    problems.push("RELEASE_RESTORE_EVIDENCE_PII_OR_SECRET_RISK");
   }
 }
 
@@ -1518,17 +1699,17 @@ function validateEvidence(evidence, problems) {
     "stagingRailwayInventorySha256",
     "programTruthDigest",
   ]) {
-    if (!SHA256.test(String(evidence[key] ?? ""))) {
+    if (!stringMatches(evidence[key], SHA256)) {
       problems.push(`RELEASE_EVIDENCE_DIGEST_INVALID:${key}`);
     }
   }
-  if (!FINGERPRINT.test(String(evidence.schemaFingerprint ?? ""))) {
+  if (!stringMatches(evidence.schemaFingerprint, FINGERPRINT)) {
     problems.push("RELEASE_SCHEMA_FINGERPRINT_INVALID");
   }
-  if (!SHA256.test(String(evidence.datamodelFingerprint ?? ""))) {
+  if (!stringMatches(evidence.datamodelFingerprint, SHA256)) {
     problems.push("RELEASE_DATAMODEL_FINGERPRINT_INVALID");
   }
-  if (!OPAQUE_REF.test(String(evidence.localEvidenceRef ?? ""))) {
+  if (!stringMatches(evidence.localEvidenceRef, OPAQUE_REF)) {
     problems.push("RELEASE_EVIDENCE_REF_INVALID");
   }
 }
@@ -1567,7 +1748,7 @@ function validateServices(services, candidateSha, problems) {
       problems,
     );
     for (const key of ["beforeDeploymentId", "afterDeploymentId"]) {
-      if (!OPAQUE_REF.test(String(value[key] ?? ""))) {
+      if (!stringMatches(value[key], OPAQUE_REF)) {
         problems.push(`RELEASE_DEPLOYMENT_ID_INVALID:${service}:${key}`);
       }
     }
@@ -1611,7 +1792,7 @@ function validateServices(services, candidateSha, problems) {
     if (value.health !== "PASS") {
       problems.push(`RELEASE_SERVICE_HEALTH_NOT_PASS:${service}`);
     }
-    if (!OPAQUE_REF.test(String(value.evidenceRef ?? ""))) {
+    if (!stringMatches(value.evidenceRef, OPAQUE_REF)) {
       problems.push(`RELEASE_SERVICE_EVIDENCE_INVALID:${service}`);
     }
   }
@@ -1625,9 +1806,9 @@ function validateServiceFingerprint(
 ) {
   if (
     (BACKEND_IDENTITY_SERVICES.has(service) &&
-      !BACKEND_FINGERPRINT.test(String(fingerprint ?? ""))) ||
+      !stringMatches(fingerprint, BACKEND_FINGERPRINT)) ||
     (FRONTEND_IDENTITY_SERVICES.has(service) &&
-      !FRONTEND_FINGERPRINT.test(String(fingerprint ?? ""))) ||
+      !stringMatches(fingerprint, FRONTEND_FINGERPRINT)) ||
     (SOURCE_IDENTITY_SERVICES.has(service) && fingerprint !== null)
   ) {
     problems.push(
@@ -1665,7 +1846,7 @@ function validateSmoke(smoke, releaseStartedAt, releaseFinishedAt, problems) {
     ) {
       problems.push(`RELEASE_SMOKE_NOT_PASS:${surface}`);
     }
-    if (!OPAQUE_REF.test(String(value.evidenceRef ?? ""))) {
+    if (!stringMatches(value.evidenceRef, OPAQUE_REF)) {
       problems.push(`RELEASE_SMOKE_EVIDENCE_INVALID:${surface}`);
     }
   }
@@ -1709,6 +1890,7 @@ function validateRollback(
           // staging. O targetRef do candidato descreve rollback production e
           // nunca pode selecionar history/IDs de outro ambiente.
           redeployTargetRef: "currentDeployment",
+          candidateSha,
         })
       : null;
   if (!classification || classification.problems.length > 0) {
@@ -1781,7 +1963,7 @@ function validateRollback(
   }
   const startedAt = instant(rollback.startedAt);
   const finishedAt = instant(rollback.finishedAt);
-  const rtoMs = Number(rollback.rtoMs);
+  const rtoMs = rollback.rtoMs;
   if (
     !startedAt ||
     !finishedAt ||
@@ -1841,7 +2023,7 @@ function validateFieldFlows(flows, startedAt, completedAt, problems) {
     ) {
       problems.push(`FIELD_FLOW_NOT_PASS:${flowId}`);
     }
-    if (!OPAQUE_REF.test(String(flow.evidenceRef ?? ""))) {
+    if (!stringMatches(flow.evidenceRef, OPAQUE_REF)) {
       problems.push(`FIELD_FLOW_EVIDENCE_INVALID:${flowId}`);
     }
   }
@@ -1908,13 +2090,13 @@ function validateTraining(training, startedAt, completedAt, problems) {
   );
   const trainedAt = instant(training.completedAt);
   if (
-    !SAFE_REF.test(String(training.operatorRole ?? "")) ||
+    !stringMatches(training.operatorRole, SAFE_REF) ||
     !trainedAt ||
     (startedAt && trainedAt < startedAt) ||
     (completedAt && trainedAt > completedAt) ||
     training.comprehensionChecked !== true ||
     training.emergencyChannelTested !== true ||
-    !OPAQUE_REF.test(String(training.evidenceRef ?? ""))
+    !stringMatches(training.evidenceRef, OPAQUE_REF)
   ) {
     problems.push("FIELD_TRAINING_NOT_PASS");
   }
@@ -2014,7 +2196,7 @@ function validateModeratedStudy(
     }
   }
   for (const key of ["evidenceRef", "abandonmentEvidenceRef"]) {
-    if (!OPAQUE_REF.test(String(study[key] ?? ""))) {
+    if (!stringMatches(study[key], OPAQUE_REF)) {
       problems.push(`FIELD_MODERATED_STUDY_EVIDENCE_INVALID:${key}`);
     }
   }
@@ -2047,11 +2229,17 @@ function instant(value) {
     return null;
   }
   const result = Date.parse(value);
-  return Number.isFinite(result) ? result : null;
+  return Number.isFinite(result) && new Date(result).toISOString() === value
+    ? result
+    : null;
 }
 
 function record(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function stringMatches(value, pattern) {
+  return typeof value === "string" && pattern.test(value);
 }
 
 function canonicalJson(value) {

@@ -9,7 +9,8 @@ import {
 } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
+import { safeAuthErrorMessage } from "../lib/auth-error-message.js";
 import {
   evaluatePassword,
   isPrivilegedPasswordRejection,
@@ -87,9 +88,11 @@ export function SetPasswordPage() {
     } catch (cause) {
       if (isPrivilegedPasswordRejection(cause)) setServerDemandsStrong(true);
       setError(
-        cause instanceof ApiError
-          ? cause.message
-          : t("auth.accountAction.failed"),
+        safeAuthErrorMessage(cause, {
+          surface: "password-reset",
+          fallback: t("auth.accountAction.failed"),
+          translate: (key, values) => t(`auth.safeErrors.${key}`, values),
+        }),
       );
     } finally {
       setPending(false);

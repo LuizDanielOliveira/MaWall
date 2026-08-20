@@ -15,6 +15,7 @@ import {
 const MINUTE = 60 * 1_000;
 const HOUR = 60 * MINUTE;
 const DUE_TOLERANCE_MS = 30 * 1_000;
+const MAX_BACKUP_LIST_PAGES = 5;
 // Status que, numa rota fechada por token, significam "a credencial nao serve"
 // e nunca "o servico caiu". O 404 esta aqui porque a API esconde a rota em vez
 // de responder 401 — ver o comentario em `fetchJson`.
@@ -37,12 +38,15 @@ export const PROBES = Object.freeze([
     validateApiFleet,
     true,
     classifyFleet,
+    true,
   ),
   httpProbe(
     "api-version",
     5 * MINUTE,
     "/health/version",
     validateApiVersion,
+    true,
+    null,
     true,
   ),
   frontendProbe(
@@ -117,8 +121,14 @@ export const PROBES = Object.freeze([
     check: "backup-r2",
     intervalMs: HOUR,
     code: "BACKUP_UNAVAILABLE",
+    identityBearing: true,
     definition: (config) =>
-      fingerprint(config.backupPrefix, "manifest", `${HOUR}`),
+      fingerprint(
+        config.backupPrefix,
+        "manifest",
+        `expected=${config.expectedReleaseSha}`,
+        `${HOUR}`,
+      ),
     run: runBackupProbe,
   }),
 ]);
@@ -172,6 +182,11 @@ export async function runDueProbes(
     let observation;
     try {
       const detail = await probe.run(config, { now, fetcher });
+      assertExpectedReleaseIdentity(
+        config,
+        detail,
+        probe.identityBearing === true,
+      );
       observation = {
         check: probe.check,
         ok: true,
@@ -188,6 +203,8 @@ export async function runDueProbes(
         definition,
         code: checked.code,
         immediate: checked.immediate,
+        releaseSha: checked.releaseSha,
+        deploymentId: checked.deploymentId,
       };
     }
 
@@ -213,14 +230,19 @@ export async function runDueProbes(
 
 async function runBackupProbe(config, { now }) {
   const listed = [];
+  const seenCursors = new Set();
   let cursor;
-  for (let page = 0; page < 5; page += 1) {
+  let completed = false;
+  for (let page = 0; page < MAX_BACKUP_LIST_PAGES; page += 1) {
     const result = await config.backups.list({
       prefix: config.backupPrefix,
       limit: 1_000,
       ...(cursor ? { cursor } : {}),
     });
-    for (const object of result.objects ?? []) {
+    if (!result || !Array.isArray(result.objects)) {
+      throw new CheckError("BACKUP_LIST_INCOMPLETE");
+    }
+    for (const object of result.objects) {
       if (
         typeof object.key === "string" &&
         object.key.startsWith(config.backupPrefix) &&
@@ -230,9 +252,25 @@ async function runBackupProbe(config, { now }) {
         listed.push(object);
       }
     }
-    if (!result.truncated || !result.cursor) break;
+    if (result.truncated === false) {
+      if (result.cursor !== undefined && result.cursor !== null) {
+        throw new CheckError("BACKUP_LIST_INCOMPLETE");
+      }
+      completed = true;
+      break;
+    }
+    if (
+      result.truncated !== true ||
+      typeof result.cursor !== "string" ||
+      !result.cursor ||
+      seenCursors.has(result.cursor)
+    ) {
+      throw new CheckError("BACKUP_LIST_INCOMPLETE");
+    }
+    seenCursors.add(result.cursor);
     cursor = result.cursor;
   }
+  if (!completed) throw new CheckError("BACKUP_LIST_INCOMPLETE");
   listed.sort((left, right) => right.key.localeCompare(left.key));
   const latest = listed[0];
   if (!latest) throw new CheckError("BACKUP_MANIFEST_MISSING");
@@ -278,25 +316,31 @@ function httpProbe(
   validator,
   authorized = false,
   classifyUnavailable = null,
+  identityBearing = false,
 ) {
   return Object.freeze({
     check,
     intervalMs,
     code: `${check.replaceAll("-", "_").toUpperCase()}_UNAVAILABLE`,
+    identityBearing,
     definition: (config) =>
       fingerprint(
         `${config.apiOrigin}${config.apiPathPrefix}${path}`,
         `auth=${authorized}`,
         validator.name,
+        ...(identityBearing ? [`expected=${config.expectedReleaseSha}`] : []),
         `${intervalMs}`,
       ),
     async run(config, context) {
-      const body = await fetchJson(`${config.apiOrigin}${config.apiPathPrefix}${path}`, {
-        fetcher: context.fetcher,
-        timeoutMs: config.requestTimeoutMs,
-        authorization: authorized ? config.apiObservabilityToken : undefined,
-        classifyUnavailable,
-      });
+      const body = await fetchJson(
+        `${config.apiOrigin}${config.apiPathPrefix}${path}`,
+        {
+          fetcher: context.fetcher,
+          timeoutMs: config.requestTimeoutMs,
+          authorization: authorized ? config.apiObservabilityToken : undefined,
+          classifyUnavailable,
+        },
+      );
       return validator(body, context.now);
     },
   });
@@ -307,10 +351,12 @@ function frontendProbe(check, intervalMs, originKey, path, expectedService) {
     check,
     intervalMs,
     code: `${check.replaceAll("-", "_").toUpperCase()}_UNAVAILABLE`,
+    identityBearing: true,
     definition: (config) =>
       fingerprint(
         `${config[originKey]}${path}`,
         expectedService,
+        `expected=${config.expectedReleaseSha}`,
         `${intervalMs}`,
       ),
     async run(config, context) {
@@ -518,7 +564,39 @@ function normalizeCheckError(error, fallback) {
     typeof error.code === "string" &&
     /^[A-Z][A-Z0-9_]{0,63}$/u.test(error.code)
   ) {
-    return { code: error.code, immediate: Boolean(error.immediate) };
+    return {
+      code: error.code,
+      immediate: Boolean(error.immediate),
+      releaseSha:
+        typeof error.releaseSha === "string" &&
+        /^[a-f0-9]{40}$/u.test(error.releaseSha)
+          ? error.releaseSha
+          : undefined,
+      deploymentId:
+        typeof error.deploymentId === "string" &&
+        /^[A-Za-z0-9._:-]{1,80}$/u.test(error.deploymentId)
+          ? error.deploymentId
+          : undefined,
+    };
   }
   return { code: fallback, immediate: false };
+}
+
+export function assertExpectedReleaseIdentity(
+  config,
+  detail,
+  identityRequired = false,
+) {
+  const releaseSha = detail?.releaseSha;
+  if (releaseSha === undefined && !identityRequired) return;
+  if (typeof releaseSha !== "string" || !/^[a-f0-9]{40}$/u.test(releaseSha)) {
+    throw new CheckError("RELEASE_IDENTITY_INVALID", { immediate: true });
+  }
+  if (releaseSha !== config.expectedReleaseSha) {
+    throw new CheckError("RELEASE_IDENTITY_DIVERGED", {
+      immediate: true,
+      releaseSha,
+      deploymentId: detail.deploymentId,
+    });
+  }
 }

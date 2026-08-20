@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 
 import { applyRetention, executeBackup, executeRestore } from "../src/core.mjs";
@@ -52,8 +53,19 @@ test("dump -> age -> upload -> HEAD -> manifest, R2 copy, download and verified 
     clock: () => new Date("2026-11-01T07:00:00.000Z"),
     createId: () => DRILL_ID,
   });
+  assert.equal(report.schemaVersion, 2);
   assert.equal(report.status, "VERIFIED");
   assert.equal(report.backupId, BACKUP_ID);
+  assert.equal(report.backupStartedAt, FIRST_OF_MONTH_SUNDAY.toISOString());
+  assert.equal(report.backupFinishedAt, FIRST_OF_MONTH_SUNDAY.toISOString());
+  assert.equal(
+    report.manifestSha256,
+    createHash("sha256")
+      .update(adapter.objects.get(result.manifestKey).body)
+      .digest("hex"),
+  );
+  assert.match(report.storageAuthority, /^sha256:[a-f0-9]{64}$/u);
+  assert.equal(report.dataRestoreStartedAt, "2026-11-01T07:00:00.000Z");
   assert.equal(report.migrationsMatch, true);
   assert.equal(report.sentinelsMatch, true);
   assert.equal(report.financialFingerprintMatch, true);

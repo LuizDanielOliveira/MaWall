@@ -3,3 +3,8 @@
 # listar chaves le o estado LOCAL por padrao e devolve vazio enquanto a producao
 # tem dados; para falar com a Cloudflare de verdade e preciso passar --remote.
 .wrangler/
+
+# Segredos locais do Wrangler. Um template sem valores pode continuar versionado.
+.dev.vars
+.dev.vars.*
+!.dev.vars.example

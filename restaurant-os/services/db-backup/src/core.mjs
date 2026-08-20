@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 
 import {
@@ -483,6 +483,11 @@ async function performRestore({
           signal,
         }),
     );
+    const manifestSha256 = await checkedStep(
+      "MANIFEST_CHECKSUM_FAILED",
+      "Nao foi possivel calcular o checksum do manifest baixado.",
+      () => adapter.sha256File(manifestPath),
+    );
     const manifest = validateManifest(
       await adapter.readJsonFile(manifestPath),
       { ...config, manifestKey },
@@ -666,13 +671,17 @@ async function performRestore({
       "O backup possui horario posterior ao inicio do restore.",
     );
     report = Object.freeze({
-      schemaVersion: 1,
+      schemaVersion: 2,
       status: "VERIFIED",
       drillId,
       backupId: manifest.backupId,
       environment: config.environment,
       manifestKey,
+      manifestSha256,
+      storageAuthority: storageAuthorityFingerprint(config),
       objectKey: manifest.objectKey,
+      backupStartedAt: manifest.startedAt,
+      backupFinishedAt: manifest.finishedAt,
       gitSha: manifest.gitSha,
       migration: manifest.migration,
       postgresServerVersion: manifest.postgresServerVersion,
@@ -683,6 +692,7 @@ async function performRestore({
       plaintextSha256: manifest.plaintextSha256,
       encryptedSha256: manifest.encryptedSha256,
       startedAt: startedAt.toISOString(),
+      dataRestoreStartedAt: dataRestoreStartedAt.toISOString(),
       dataRestoredAt: dataRestoredAt.toISOString(),
       verifiedAt: finishedAt.toISOString(),
       finishedAt: finishedAt.toISOString(),
@@ -719,6 +729,18 @@ async function performRestore({
     event("info", "restore_verified", config, drillId, clock(), report),
   );
   return report;
+}
+
+function storageAuthorityFingerprint(config) {
+  const endpoint = new URL(config.storage.endpoint);
+  const authority = JSON.stringify({
+    provider: "cloudflare-r2-s3",
+    endpoint: `${endpoint.protocol}//${endpoint.host}`,
+    bucket: config.storage.bucket,
+    region: config.storage.region,
+    objectRoot: config.objectRoot,
+  });
+  return `sha256:${createHash("sha256").update(authority).digest("hex")}`;
 }
 
 async function performWatchdog({ config, adapter, clock, signal }) {

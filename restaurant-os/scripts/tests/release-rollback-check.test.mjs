@@ -6,6 +6,10 @@ import {
   assessRollbackReadiness,
   classifyRollbackTargets,
 } from "../lib/release-rollback-check.mjs";
+import {
+  completeRailwayInventoryV2,
+  partialRailwayInventoryV2,
+} from "./helpers/railway-inventory-v2.mjs";
 
 const HEAD_SHA = "e".repeat(40);
 const VERSIONED_MANIFEST = JSON.parse(
@@ -14,16 +18,6 @@ const VERSIONED_MANIFEST = JSON.parse(
     "utf8",
   ),
 );
-const VERSIONED_INVENTORY = JSON.parse(
-  await readFile(
-    new URL(
-      "../../docs/releases/rel-00-railway-inventory-2026-08-20.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-);
-
 const gitAlwaysTrue = {
   commitExists: async () => true,
   isAncestor: async () => true,
@@ -63,7 +57,6 @@ test("inventario parcial classifica 7 rollbacks, 2 BUILD_ONLY, 1 RETAIN e 1 ABSE
 test("inventario autodeclarado completo produz somente estrutura valida, nunca PASS", async () => {
   const manifest = frozenManifest();
   const inventory = executableInventory();
-  inventory.capturedAt = "2000-01-01T00:00:00.000Z";
   manifest.railwayInventoryBinding.state = "AUTHENTICATED_COMPLETE";
 
   const assessment = await assessRollbackReadiness(manifest, inventory, {
@@ -85,11 +78,50 @@ test("inventario autodeclarado completo produz somente estrutura valida, nunca P
   assert.deepEqual(assessment.absentServices, []);
 });
 
+test("rollback recusa inventario stale ou futuro com relogio explicito", async () => {
+  const baseline = executableInventory();
+  const manifest = frozenManifest();
+  manifest.railwayInventoryBinding.state = "AUTHENTICATED_COMPLETE";
+
+  for (const [name, capturedAt, now, pattern] of [
+    ["stale", "2026-08-19T11:29:59.999Z", "2026-08-20T11:30:00.000Z", /stale/u],
+    [
+      "future",
+      "2026-08-20T11:35:00.001Z",
+      "2026-08-20T11:30:00.000Z",
+      /futuro/u,
+    ],
+  ]) {
+    const inventory = structuredClone(baseline);
+    inventory.capturedAt = capturedAt;
+    const assessment = await assessRollbackReadiness(manifest, inventory, {
+      headSha: HEAD_SHA,
+      now,
+      ...gitAlwaysTrue,
+    });
+    assert.equal(assessment.result, "NO_GO", name);
+    assert.match(assessment.problems.join("\n"), pattern, name);
+  }
+});
+
 test("alvo igual ao proprio candidato e NO_GO, nunca rollback executavel", async () => {
   const manifest = frozenManifest();
   const inventory = executableInventory();
   manifest.railwayInventoryBinding.state = "AUTHENTICATED_COMPLETE";
   inventory.services.api.currentDeployment.gitSha = HEAD_SHA;
+  inventory.services.api.latestAttempt.gitSha = HEAD_SHA;
+  inventory.state = "AUTHENTICATED_PARTIAL";
+  inventory.findings = [
+    {
+      code: "DEPLOYMENT_SHA_DIVERGES",
+      service: "api",
+      detail: {
+        actualSha: HEAD_SHA,
+        expectedSha: inventory.expectedDeploymentSha,
+      },
+    },
+  ];
+  manifest.railwayInventoryBinding.state = "AUTHENTICATED_PARTIAL";
 
   const assessment = await assessRollbackReadiness(manifest, inventory, {
     headSha: HEAD_SHA,
@@ -97,7 +129,7 @@ test("alvo igual ao proprio candidato e NO_GO, nunca rollback executavel", async
   });
 
   assert.equal(assessment.result, "NO_GO");
-  assert.match(assessment.problems.join("\n"), /rollback no-op e proibido/u);
+  assert.match(assessment.problems.join("\n"), /SHA candidato/u);
 });
 
 test("estado livre como DONE e recusado estruturalmente", () => {
@@ -181,36 +213,9 @@ function frozenManifest() {
 }
 
 function frozenInventory() {
-  return structuredClone(VERSIONED_INVENTORY);
+  return partialRailwayInventoryV2();
 }
 
 function executableInventory() {
-  const inventory = frozenInventory();
-  inventory.state = "AUTHENTICATED_COMPLETE";
-  inventory.capturedAt = "2026-08-20T12:00:00.000Z";
-  inventory.project.id = "11111111-1111-4111-8111-111111111111";
-  inventory.environment.id = "22222222-2222-4222-8222-222222222222";
-  for (const [index, [service, observed]] of Object.entries(
-    inventory.services,
-  ).entries()) {
-    observed.railwayServiceName ??= service;
-    observed.railwayServiceId ??= `60000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
-  }
-  inventory.services["db-backup"].observationState = "DEPLOYMENT_SUCCESS";
-  inventory.services["db-backup-watchdog"].observationState =
-    "DEPLOYMENT_SUCCESS";
-  inventory.services["synthetic-monitor"] = {
-    railwayServiceName: "synthetic-monitor",
-    railwayServiceId: "33333333-3333-4333-8333-333333333333",
-    observationState: "DEPLOYMENT_SUCCESS",
-    currentDeployment: {
-      deploymentId: "44444444-4444-4444-8444-444444444444",
-      gitSha: VERSIONED_INVENTORY.repositoryHead,
-    },
-    previousSuccessfulDeployment: {
-      deploymentId: "55555555-5555-4555-8555-555555555555",
-      gitSha: VERSIONED_INVENTORY.repositoryHead,
-    },
-  };
-  return inventory;
+  return completeRailwayInventoryV2();
 }

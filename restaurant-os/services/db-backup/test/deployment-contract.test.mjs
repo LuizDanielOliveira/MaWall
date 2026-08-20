@@ -121,6 +121,10 @@ test("central release gates validate and build both continuity images", () => {
   // gate; fora do script ela vira arquivo decorativo.
   assert.match(rootPackage.scripts["test:db-backup"], /restore-guards\.test/u);
   assert.match(rootPackage.scripts["test:db-backup"], /verify\.test/u);
+  assert.match(
+    rootPackage.scripts["test:db-backup"],
+    /restore-evidence\.test/u,
+  );
 });
 
 /**
@@ -143,6 +147,13 @@ test("the cheap verification is registered as a real entry point", () => {
   assert.equal(
     rootPackage.scripts["backup:verify"],
     "node ./scripts/backup-verify.mjs",
+  );
+});
+
+test("restore evidence has an explicit fail-closed entry point", () => {
+  assert.equal(
+    rootPackage.scripts["db:restore:evidence"],
+    "node ./services/db-backup/src/restore-evidence-cli.mjs",
   );
 });
 

@@ -1,12 +1,44 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "mawall-external-watchdog",
-  "main": "src/index.mjs",
-  "compatibility_date": "2026-08-12",
+  "main": "src/entrypoint.mjs",
+  "compatibility_date": "2026-08-20",
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
+  // Endpoint e bucket R2 sao vars instaladas no painel durante a ativacao.
+  // Sem `keep_vars`, o deploy seguinte as apaga porque Wrangler trata este
+  // arquivo como fonte de verdade; secrets criptografados continuam separados.
+  "keep_vars": true,
+  // Este arquivo e o perfil de PRODUCAO ja existente. Nao ha `routes`: a rota
+  // continua sendo uma decisao externa, e staging so deve ganhar outro perfil
+  // quando seus IDs reais de KV/R2 existirem — nunca com IDs inventados.
   "triggers": {
     "crons": ["*/5 * * * *"],
   },
+  // O deploy deve usar `--tag <git-sha-completo>`. O tag imutavel da versao e
+  // a fonte nao secreta de EXPECTED_RELEASE_SHA; o Worker recusa ativacao se o
+  // tag nao for um SHA completo e compara todos os sinais contra ele.
+  "version_metadata": {
+    "binding": "CF_VERSION_METADATA",
+  },
+  // Um objeto por `<ambiente>:synthetic-monitor`: a jornada synthetic inteira
+  // tem uma unica autoridade serial, sem transformar probes, Alertmanager ou
+  // outros ambientes em um singleton global. `v1` cria SQLite; nao trocar por
+  // `new_classes`, que provisionaria o backend KV legado.
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SYNTHETIC_HEARTBEAT_AUTHORITY",
+        "class_name": "SyntheticHeartbeatAuthority",
+      },
+    ],
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["SyntheticHeartbeatAuthority"],
+    },
+  ],
   // Um vigia sem log e inoperavel: quando ele deixa de alertar, a unica
   // pergunta que importa e "ele rodou e achou tudo bem, ou nao rodou?" — e sem
   // observabilidade as duas respostas parecem iguais.
@@ -39,13 +71,8 @@
       "id": "71b844ca77a84ff59e50ea7ca49c4310",
     },
   ],
-  "r2_buckets": [
-    {
-      "binding": "BACKUPS",
-      // Bucket PRIVADO de backup criado em 13/08/2026 (lifecycle 14/42/124,
-      // object lock 7/28/93). O Worker so LE daqui: ele audita a existencia e
-      // a idade do manifesto, nunca escreve nem apaga.
-      "bucket_name": "mawall-backups",
-    },
-  ],
+  // Nao declarar `r2_buckets` aqui e uma fronteira de autoridade deliberada:
+  // o binding nativo tambem permite gravar e apagar. Endpoint, bucket e a
+  // credencial S3 Object Read Only entram apenas na ativacao externa descrita
+  // no runbook; ausentes, o Worker falha fechado antes de qualquer sonda.
 }

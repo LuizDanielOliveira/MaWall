@@ -71,6 +71,7 @@ const gateDocumentPaths = new Set([
   "restaurant-os/docs/incidents/obs-01-drill.template.json",
   "restaurant-os/docs/runbooks/backup-r2.md",
   "restaurant-os/docs/runbooks/observability-watchdog.md",
+  "restaurant-os/docs/runbooks/railway-inventory.md",
   "restaurant-os/docs/releases/rel-01-rehearsal.template.json",
   "restaurant-os/docs/field/field-01-rehearsal.template.json",
   "restaurant-os/docs/releases/rel-00-beta-candidate.json",

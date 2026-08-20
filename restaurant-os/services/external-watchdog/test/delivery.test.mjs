@@ -4,13 +4,14 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { deliverAlert, sanitizeDetail, sendToChannel } from "../src/alerts.mjs";
-import { readWatchdogConfig } from "../src/config.mjs";
 import { runScheduled } from "../src/index.mjs";
 import {
   NOW,
   enabledEnvironment,
   healthyFetcher,
+  readTestWatchdogConfig,
   seedBackup,
+  withTestBackups,
 } from "./helpers.mjs";
 
 const SOURCE_DIRECTORY = join(import.meta.dirname, "..", "src");
@@ -28,7 +29,7 @@ const ALERT = Object.freeze({
 });
 
 function configFor(environment) {
-  return readWatchdogConfig(environment);
+  return readTestWatchdogConfig(environment);
 }
 
 test("nenhuma requisicao usa um modo de redirect que o runtime de Workers recusa", async () => {
@@ -48,18 +49,25 @@ test("nenhuma requisicao usa um modo de redirect que o runtime de Workers recusa
         : undefined,
   });
 
-  await runScheduled(environment, { now: NOW, fetcher, force: true });
-  await runScheduled(environment, {
-    now: new Date(NOW.getTime() + 5 * 60 * 1_000),
-    fetcher,
-    force: true,
-  });
+  await runScheduled(
+    environment,
+    withTestBackups(environment, { now: NOW, fetcher, force: true }),
+  );
+  await runScheduled(
+    environment,
+    withTestBackups(environment, {
+      now: new Date(NOW.getTime() + 5 * 60 * 1_000),
+      fetcher,
+      force: true,
+    }),
+  );
 
   assert.ok(calls.length >= 10);
   assert.ok(calls.some(({ url }) => url.includes("discord.com")));
-  assert.deepEqual([...new Set(calls.map(({ init }) => init.redirect))], [
-    "manual",
-  ]);
+  assert.deepEqual(
+    [...new Set(calls.map(({ init }) => init.redirect))],
+    ["manual"],
+  );
 });
 
 test("nenhum arquivo do Worker reintroduz o modo de redirect proibido", () => {

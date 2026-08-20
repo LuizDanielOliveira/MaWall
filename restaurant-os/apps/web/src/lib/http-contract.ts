@@ -19,6 +19,9 @@ export const ENDPOINT_TIMEOUT_MS: Readonly<Record<EndpointClass, number>> =
     "long-running": 60_000,
   });
 
+const SAFE_REQUEST_ID =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-hjkmnp-tv-z]{26}|[0-9a-f]{32,64})$/i;
+
 export type RuntimeSchema<T> = Readonly<{
   /** Stable, versioned identity emitted in diagnostics; never contains data. */
   id: string;
@@ -32,6 +35,7 @@ export class HttpRequestFailure extends Error {
   readonly code: string;
   readonly retryAfterSeconds: number | null;
   readonly schemaId: string | null;
+  readonly requestId: string | null;
 
   constructor(
     kind: ApiErrorKind,
@@ -40,6 +44,7 @@ export class HttpRequestFailure extends Error {
     code: string,
     retryAfterSeconds: number | null = null,
     schemaId: string | null = null,
+    requestId: string | null = null,
   ) {
     super(code);
     this.name = "HttpRequestFailure";
@@ -49,6 +54,7 @@ export class HttpRequestFailure extends Error {
     this.code = code;
     this.retryAfterSeconds = retryAfterSeconds;
     this.schemaId = schemaId;
+    this.requestId = requestId;
   }
 }
 
@@ -97,6 +103,11 @@ function retryAfterSeconds(response: Response): number | null {
   return Number.isFinite(when)
     ? Math.max(0, Math.ceil((when - Date.now()) / 1000))
     : null;
+}
+
+function safeResponseRequestId(response: Response): string | null {
+  const candidate = response.headers.get("x-request-id")?.trim();
+  return candidate && SAFE_REQUEST_ID.test(candidate) ? candidate : null;
 }
 
 async function decodeResponse(response: Response): Promise<unknown> {
@@ -197,6 +208,7 @@ export async function fetchJson<T>(
               : "offline",
       );
     }
+    const requestId = safeResponseRequestId(response);
 
     let payload: unknown;
     try {
@@ -208,6 +220,9 @@ export async function fetchJson<T>(
           0,
           null,
           scope.timedOut() ? "request_timeout" : "request_aborted",
+          null,
+          null,
+          requestId,
         );
       }
       if (error instanceof ResponseDecodeFailure) {
@@ -216,6 +231,9 @@ export async function fetchJson<T>(
           response.status,
           null,
           error.code,
+          null,
+          null,
+          requestId,
         );
       }
       throw new HttpRequestFailure(
@@ -223,6 +241,9 @@ export async function fetchJson<T>(
         0,
         null,
         online() ? "response_stream_failure" : "offline",
+        null,
+        null,
+        requestId,
       );
     }
 
@@ -233,6 +254,8 @@ export async function fetchJson<T>(
         payload,
         `http_${response.status}`,
         retryAfterSeconds(response),
+        null,
+        requestId,
       );
     }
 
@@ -247,6 +270,7 @@ export async function fetchJson<T>(
         "schema_mismatch",
         null,
         options.schema.id,
+        requestId,
       );
     }
   } finally {

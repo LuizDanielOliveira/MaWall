@@ -4301,6 +4301,67 @@ const ptBR = {
       sessionEstablishment:
         "O acesso foi aceito, mas este navegador não conseguiu manter a sessão. Atualize a página e tente novamente.",
     },
+    safeErrors: {
+      accessUnavailable: "Este acesso não está disponível.",
+      impersonationSecurityForbidden:
+        "Encerre a sessão de suporte antes de alterar a segurança da conta.",
+      invalidCredentials: "E-mail ou senha inválidos.",
+      invalidResponse:
+        "A resposta do serviço de autenticação não pôde ser validada.",
+      loginConflict: "O estado da sessão mudou. Tente entrar novamente.",
+      mfaAccessUnavailable: "Não foi possível confirmar este acesso.",
+      mfaChallengeConflict: "Este desafio MFA já foi usado ou expirou.",
+      mfaCodeInvalidOrExpired:
+        "O código de autenticação é inválido ou expirou.",
+      mfaEnrollmentRequired: "Ative o MFA antes de continuar.",
+      mfaPermissionDenied:
+        "Você não tem permissão para alterar o MFA desta conta.",
+      mfaSettingsConflict:
+        "O estado do MFA mudou. Atualize a página e tente novamente.",
+      mfaStatusConflict: "O estado do MFA mudou. Atualize a página.",
+      mfaStatusForbidden: "Não foi possível verificar o MFA desta conta.",
+      mfaStepUpCancelled: "Confirmação MFA cancelada.",
+      mfaStepUpRequired: "Confirme sua identidade para continuar.",
+      networkFailure:
+        "Não foi possível conectar ao serviço de autenticação. Tente novamente.",
+      offline: "Sem conexão com o serviço de autenticação. Verifique sua rede.",
+      passwordResetEmailUnavailable:
+        "A recuperação por e-mail não está disponível neste servidor.",
+      passwordResetForbidden:
+        "Este link não pode concluir a alteração solicitada.",
+      passwordResetInvalidLink:
+        "Este link é inválido, expirou ou já foi usado.",
+      privilegedPasswordWeak:
+        "A senha não atende aos requisitos de segurança desta conta.",
+      rateLimited:
+        "Muitas tentativas foram feitas. Aguarde um momento e tente novamente.",
+      reference: "referência: {{referenceId}}",
+      requestAborted: "A solicitação foi interrompida. Tente novamente.",
+      requestTimeout:
+        "O serviço de autenticação demorou para responder. Tente novamente.",
+      responseStreamFailure:
+        "A conexão com o serviço de autenticação foi interrompida. Tente novamente.",
+      securityCredentialInvalid:
+        "Não foi possível confirmar a credencial de segurança. Revise os dados ou entre novamente.",
+      sessionExpired: "Sua sessão expirou. Entre novamente para continuar.",
+      sessionRenewalRequired:
+        "Sua sessão precisa ser renovada. Entre novamente.",
+      sessionRevoked:
+        "Sua sessão foi encerrada. Entre novamente para continuar.",
+      stepUpConflict: "O estado da confirmação mudou. Inicie-a novamente.",
+      stepUpExpired: "A confirmação de segurança expirou. Tente novamente.",
+      stepUpForbidden: "A confirmação de segurança não autorizou esta ação.",
+      supportActionForbidden:
+        "A sessão de suporte não pode concluir esta ação.",
+      supportAuthorizationRequired:
+        "A autorização da sessão de suporte precisa ser renovada.",
+      supportReadOnly: "A sessão de suporte permite somente leitura.",
+      supportSessionConflict:
+        "O estado da sessão de suporte mudou. Atualize a página.",
+      supportSessionEnded:
+        "A sessão de suporte foi encerrada. Entre novamente.",
+      tooEarly: "Aguarde um momento antes de tentar novamente.",
+    },
     login: {
       title: "Entre no seu turno",
       brandAria: "Restaurant OS, controle operacional para restaurantes",

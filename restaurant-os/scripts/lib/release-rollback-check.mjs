@@ -8,7 +8,10 @@ import {
   candidateInventoryBindingProblems,
   candidateManifestProblems,
   fullCapabilitySandboxProblems,
+  railwayInventoryFreshnessProblems,
   railwayInventoryProblems,
+  railwayRetainedServiceIsStable,
+  railwayRollbackTargetProblems,
 } from "./release-candidate.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/u;
@@ -26,6 +29,7 @@ export function classifyRollbackTargets(
     sandboxProfile = null,
     inventoryEnvironment = "production",
     redeployTargetRef = null,
+    candidateSha = null,
   } = {},
 ) {
   const problems = [
@@ -42,6 +46,7 @@ export function classifyRollbackTargets(
         inventory,
         inventoryText,
         sandboxProfile,
+        candidateSha,
       }),
     );
   }
@@ -60,7 +65,8 @@ export function classifyRollbackTargets(
       if (rollback.strategy === "RETAIN") {
         if (
           rollback.targetRef !== null ||
-          observed.observationState !== "NO_GIT_DEPLOYMENT"
+          service !== "redpanda" ||
+          !railwayRetainedServiceIsStable(observed)
         ) {
           problems.push(
             `services.${service}.rollback RETAIN diverge do inventario Railway`,
@@ -87,20 +93,22 @@ export function classifyRollbackTargets(
       }
 
       const targetRef = redeployTargetRef ?? rollback.targetRef;
-      if (
-        !["currentDeployment", "previousSuccessfulDeployment"].includes(
-          targetRef,
-        )
-      ) {
+      const targetProblems = railwayRollbackTargetProblems({
+        inventory,
+        service,
+        targetRef,
+        candidateSha,
+      });
+      if (targetProblems.includes("targetRef invalido")) {
         problems.push(
           `services.${service}.rollback.targetRef efetivo e invalido`,
         );
         continue;
       }
       const target = observed[targetRef];
-      if (!isRecord(target)) {
+      if (!isRecord(target) || targetProblems.length > 0) {
         problems.push(
-          `services.${service}.rollback.targetRef nao resolve deployment observado`,
+          `services.${service}.rollback.targetRef nao resolve deployment executavel: ${targetProblems.join(", ")}`,
         );
         continue;
       }
@@ -138,13 +146,16 @@ export async function assessRollbackReadiness(
     isAncestor,
     inventoryText = null,
     sandboxProfile = null,
+    now = new Date().toISOString(),
   },
 ) {
   const classification = classifyRollbackTargets(manifest, inventory, {
     inventoryText,
     sandboxProfile,
+    candidateSha: headSha,
   });
   const problems = [...classification.problems];
+  problems.push(...railwayInventoryFreshnessProblems(inventory, { now }));
   const ancestry = [];
 
   if (!FULL_SHA.test(String(headSha ?? ""))) {

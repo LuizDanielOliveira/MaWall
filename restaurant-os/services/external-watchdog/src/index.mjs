@@ -17,9 +17,9 @@ const RENOTIFY_AFTER_MS = 60 * 60 * 1_000;
 
 export async function runScheduled(
   environment,
-  { now = new Date(), fetcher = fetch, force = false } = {},
+  { now = new Date(), fetcher = fetch, force = false, createBackups } = {},
 ) {
-  const config = readWatchdogConfig(environment);
+  const config = readWatchdogConfig(environment, { createBackups });
   if (!config.enabled) return { status: "disabled", checks: [] };
   await runDeadmen(config, { now, fetcher });
   const checks = await runDueProbes(config, { now, fetcher, force });
@@ -69,7 +69,8 @@ export async function routeRequest(
     return json(503, "WATCHDOG_MISCONFIGURED");
   }
   if (!config.enabled) return json(503, "WATCHDOG_DISABLED");
-  const { pathname } = new URL(request.url);
+  const { pathname, search } = new URL(request.url);
+  if (search) return json(404, "NOT_FOUND");
   if (request.method === "POST" && pathname === "/heartbeat") {
     return handleHeartbeat(request, config, { now, fetcher });
   }
@@ -181,8 +182,8 @@ function failureCode(error) {
 function usableKv(binding) {
   return Boolean(
     binding &&
-      typeof binding.get === "function" &&
-      typeof binding.put === "function",
+    typeof binding.get === "function" &&
+    typeof binding.put === "function",
   );
 }
 

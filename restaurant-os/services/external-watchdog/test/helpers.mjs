@@ -1,3 +1,9 @@
+import {
+  decideHeartbeatAcceptance,
+  normalizeAuthorityCommand,
+} from "../src/heartbeat-authority-contract.mjs";
+import { readWatchdogConfig } from "../src/config.mjs";
+
 export const NOW = new Date("2026-08-12T12:00:00.000Z");
 export const SHA = "0123456789abcdef0123456789abcdef01234567";
 export const BACKUP_ID = "11111111-2222-4333-8444-555555555555";
@@ -73,6 +79,50 @@ export class MemoryKv {
   }
 }
 
+export class MemoryHeartbeatAuthorityNamespace {
+  objects = new Map();
+
+  getByName(name) {
+    if (!this.objects.has(name)) {
+      this.objects.set(name, new MemoryHeartbeatAuthority(name));
+    }
+    return this.objects.get(name);
+  }
+}
+
+class MemoryHeartbeatAuthority {
+  current = null;
+  tail = Promise.resolve();
+
+  constructor(name) {
+    this.name = name;
+  }
+
+  acceptHeartbeat(command) {
+    const operation = this.tail.then(() => {
+      const normalized = normalizeAuthorityCommand(command, this.name);
+      const decision = decideHeartbeatAcceptance(normalized, this.current);
+      if (decision.disposition === "accepted") {
+        this.current = decision.heartbeat;
+      }
+      return structuredClone(decision);
+    });
+    this.tail = operation.then(
+      () => undefined,
+      () => undefined,
+    );
+    return operation;
+  }
+
+  async getCurrent(streamId) {
+    await this.tail;
+    if (streamId !== this.name) {
+      throw new Error("HEARTBEAT_AUTHORITY_STREAM_MISMATCH");
+    }
+    return this.current === null ? null : structuredClone(this.current);
+  }
+}
+
 export class MemoryR2 {
   objects = new Map();
 
@@ -122,9 +172,17 @@ export class MemoryR2 {
 export function enabledEnvironment(overrides = {}) {
   const state = overrides.WATCHDOG_STATE ?? new MemoryKv();
   const backups = overrides.BACKUPS ?? new MemoryR2();
+  const heartbeatAuthority =
+    overrides.SYNTHETIC_HEARTBEAT_AUTHORITY ??
+    new MemoryHeartbeatAuthorityNamespace();
   return {
     WATCHDOG_ACTIVATION: "production:enabled:v1",
     WATCHDOG_ENVIRONMENT: "production",
+    CF_VERSION_METADATA: {
+      id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      tag: SHA,
+      timestamp: "2026-08-12T11:30:00.000Z",
+    },
     API_BASE_URL: "https://api.example.invalid",
     ADMIN_BASE_URL: "https://admin.example.invalid",
     MENU_BASE_URL: "https://menu.example.invalid",
@@ -135,9 +193,27 @@ export function enabledEnvironment(overrides = {}) {
     DISCORD_WEBHOOK_URL:
       "https://discord.com/api/webhooks/123456789/receiver-token-value",
     BACKUP_PREFIX: "mawall-production/daily/",
+    R2_S3_ENDPOINT: `https://${"a".repeat(32)}.r2.cloudflarestorage.com`,
+    R2_S3_BUCKET: "mawall-backups",
+    R2_S3_ACCESS_KEY_ID: "r".repeat(32),
+    R2_S3_SECRET_ACCESS_KEY: "s".repeat(64),
     WATCHDOG_STATE: state,
     BACKUPS: backups,
+    SYNTHETIC_HEARTBEAT_AUTHORITY: heartbeatAuthority,
     ...overrides,
+  };
+}
+
+export function readTestWatchdogConfig(environment) {
+  return readWatchdogConfig(environment, {
+    createBackups: () => environment.BACKUPS,
+  });
+}
+
+export function withTestBackups(environment, options = {}) {
+  return {
+    ...options,
+    createBackups: () => environment.BACKUPS,
   };
 }
 

@@ -78,11 +78,20 @@ const REQUIRED_MANIFEST_KEYS = Object.freeze(
 );
 
 export class CheckError extends Error {
-  constructor(code, { immediate = false } = {}) {
+  constructor(
+    code,
+    {
+      immediate = false,
+      releaseSha = undefined,
+      deploymentId = undefined,
+    } = {},
+  ) {
     super(code);
     this.name = "CheckError";
     this.code = code;
     this.immediate = immediate;
+    this.releaseSha = releaseSha;
+    this.deploymentId = deploymentId;
   }
 }
 
