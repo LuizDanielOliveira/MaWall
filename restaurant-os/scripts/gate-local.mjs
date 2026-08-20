@@ -542,6 +542,10 @@ const selfTestPlanner = () => {
     new URL("../../.github/workflows/security.yml", import.meta.url),
     "utf8",
   );
+  const gateSource = readFileSync(
+    new URL("./gate-local.mjs", import.meta.url),
+    "utf8",
+  );
   const observabilityTemplate = JSON.parse(
     readFileSync(
       new URL("../docs/incidents/obs-01-drill.template.json", import.meta.url),
@@ -668,6 +672,29 @@ const selfTestPlanner = () => {
     );
   }
 
+  // lastIndexOf evita que o proprio literal deste contrato seja confundido
+  // com a declaracao real do catalogo, que fica abaixo dos modos --plan.
+  const stageCatalogStart = gateSource.lastIndexOf("const etapas = [");
+  if (stageCatalogStart < 0) {
+    throw new Error("gate:local: catalogo de etapas ausente");
+  }
+  const stageCatalog = gateSource.slice(stageCatalogStart);
+  const storefrontBuild = stageCatalog.indexOf(
+    'nome: "build da vitrine publica"',
+  );
+  const frontendSecretScan = stageCatalog.indexOf(
+    'nome: "exposicao de segredo no front"',
+  );
+  if (
+    storefrontBuild < 0 ||
+    frontendSecretScan < 0 ||
+    storefrontBuild > frontendSecretScan
+  ) {
+    throw new Error(
+      "gate:local: scanner de segredos precisa observar o bundle fresco da vitrine",
+    );
+  }
+
   for (const manualJob of [
     "codeql",
     "dependency-audit",
@@ -684,7 +711,7 @@ const selfTestPlanner = () => {
   }
 
   console.log(
-    `[gate:local] planner/workflows OK - ${cases.length + 4} cenarios e 2 contratos.`,
+    `[gate:local] planner/workflows OK - ${cases.length + 4} cenarios e 3 contratos.`,
   );
 };
 
@@ -984,11 +1011,6 @@ const etapas = [
     args: ["./scripts/check-web-security-baseline.mjs"],
   },
   {
-    nome: "exposicao de segredo no front",
-    comando: "node",
-    args: ["./scripts/check-frontend-secret-exposure.mjs"],
-  },
-  {
     nome: "contratos da vitrine publica",
     comando: "pnpm",
     args: ["--filter", "menu", "test"],
@@ -998,7 +1020,31 @@ const etapas = [
     comando: "pnpm",
     args: ["--filter", "menu", "build"],
   },
+  {
+    // O scanner e intencionalmente fail-closed: ambos os bundles precisam
+    // existir. Portanto ele deve observar os artefatos frescos, nunca um dist
+    // residual do checkout local.
+    nome: "exposicao de segredo no front",
+    comando: "node",
+    args: ["./scripts/check-frontend-secret-exposure.mjs"],
+  },
 ];
+
+const storefrontBuildIndex = etapas.findIndex(
+  ({ nome }) => nome === "build da vitrine publica",
+);
+const frontendSecretScanIndex = etapas.findIndex(
+  ({ nome }) => nome === "exposicao de segredo no front",
+);
+if (
+  storefrontBuildIndex < 0 ||
+  frontendSecretScanIndex < 0 ||
+  storefrontBuildIndex >= frontendSecretScanIndex
+) {
+  throw new Error(
+    "gate:local: scanner de segredos precisa observar o bundle fresco da vitrine",
+  );
+}
 
 if (comBanco) {
   etapas.push({
