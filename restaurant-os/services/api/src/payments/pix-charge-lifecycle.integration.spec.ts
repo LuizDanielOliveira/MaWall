@@ -141,7 +141,13 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
   function pixHarness(script: FakePagSeguroScript) {
     const transport = new FakePagSeguroTransport(script);
     const client = new PagSeguroClient(
-      new ConfigService({ PAGSEGURO_TOKEN: FAKE_TOKEN }),
+      new ConfigService({
+        PAGSEGURO_TOKEN: FAKE_TOKEN,
+        // Identidade do pagador exigida desde 18/08 (payerIdentity falha
+        // nomeado sem ela); o transporte e fake, nada chega ao provedor.
+        PAGSEGURO_PAYER_EMAIL: 'fixture@estabelecimento.test',
+        PAGSEGURO_PAYER_TAX_ID: '00000000000000',
+      }),
       transport,
     );
     const refunds = new RefundIntentService(
