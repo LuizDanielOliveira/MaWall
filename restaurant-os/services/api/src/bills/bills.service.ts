@@ -6,6 +6,7 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   BillStatus,
   IdempotencyKeyStatus,
@@ -56,6 +57,7 @@ import { RegisterPaymentDto } from './dto/register-payment.dto';
 import { ReversePaymentDto } from './dto/reverse-payment.dto';
 import { RequestPaymentDto } from './dto/request-payment.dto';
 import { BillSplitInputMode, type SplitBillDto } from './dto/split-bill.dto';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 
 const PERMANENT_PAYMENT_IDEMPOTENCY_EXPIRY = new Date(
   '9999-12-31T23:59:59.999Z',
@@ -158,6 +160,7 @@ export class BillsService {
     private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
     @Optional()
     private readonly idempotencyService?: IdempotencyService,
+    @Optional() private readonly config?: ConfigService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -1232,6 +1235,25 @@ export class BillsService {
     throw new ServiceUnavailableException(
       'Journal de idempotência indisponível para registrar pagamentos.',
     );
+  }
+
+  /**
+   * Parede da porta HUMANA de recebimento. O settlement de uma cobranca que o
+   * provedor ja marcou como paga precisa continuar convergindo mesmo depois de
+   * a emissao ser desligada; por isso o controller a entrega como
+   * `executePrecondition` do kernel. Comando novo e recusado antes do journal,
+   * mas replay COMPLETED continua devolvendo o recibo original.
+   */
+  assertManualOnlinePaymentEnabled(method: PaymentMethod): void {
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config?.get(key),
+    );
+    if (method === PaymentMethod.PIX_ONLINE && !release.PUBLIC_PIX_ONLINE) {
+      throw new ConflictException('Pix online indisponivel neste momento');
+    }
+    if (method === PaymentMethod.CARD_ONLINE && !release.PUBLIC_CARD_ONLINE) {
+      throw new ConflictException('Cartao online indisponivel neste momento');
+    }
   }
 
   /**

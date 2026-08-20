@@ -70,7 +70,7 @@ describe('IntegrationProviderWebhookService secret scope', () => {
     },
   );
 
-  it('em producao com as envs ligadas a rota deixa de ser 404 de release', async () => {
+  it('em producao com opt-in cru a rota continua 404 ate INT-01', async () => {
     const findFirst = jest.fn().mockResolvedValue(null);
     const productionConfig = new ConfigService({
       NODE_ENV: 'production',
@@ -86,13 +86,10 @@ describe('IntegrationProviderWebhookService secret scope', () => {
       {} as never,
     );
 
-    // A rota passa a consultar a conexao e a recusar pela ASSINATURA (401), em
-    // vez de devolver 404 de release antes de olhar o pedido. E essa troca de
-    // motivo — chegar ao dado — que prova o destravamento.
     await expect(service.receive(unsignedRequest())).rejects.toBeInstanceOf(
-      UnauthorizedException,
+      NotFoundException,
     );
-    expect(findFirst).toHaveBeenCalled();
+    expect(findFirst).not.toHaveBeenCalled();
   });
 
   it('responde 503 quando o banco falha antes de criar qualquer receipt', async () => {

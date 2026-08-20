@@ -440,14 +440,7 @@ describe('BackgroundJobProcessor', () => {
     expect(services.patternCycle.tick).not.toHaveBeenCalled();
   });
 
-  /**
-   * INT-01 liberado por DECISAO DO DONO em 16/08/2026, SEM certificacao
-   * (docs/releases/int01-owner-release-2026-08-16.md): em producao os jobs de
-   * integracao passam a rodar quando a env pede. Sem a env — que e o estado de
-   * producao hoje, sem credencial do parceiro — eles continuam caindo como
-   * `disabled`, e e esse par que este teste guarda.
-   */
-  it('em producao os jobs de integracao seguem a env, nos dois sentidos', async () => {
+  it('em producao os jobs de integracao ficam bloqueados mesmo com opt-in cru', async () => {
     const ligado = build(true, {
       NODE_ENV: 'production',
       INTEGRATION_WRITES_ENABLED: 'true',
@@ -457,8 +450,8 @@ describe('BackgroundJobProcessor', () => {
 
     await expect(
       ligado.processor.process(job(BackgroundJobName.IntegrationSync) as never),
-    ).resolves.toMatchObject({ executed: true });
-    expect(ligado.integrationSync.processPending).toHaveBeenCalled();
+    ).resolves.toEqual({ executed: false, reason: 'disabled' });
+    expect(ligado.integrationSync.processPending).not.toHaveBeenCalled();
 
     const desligado = build(true, {
       NODE_ENV: 'production',

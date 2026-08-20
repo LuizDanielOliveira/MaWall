@@ -102,12 +102,25 @@ function harness(
   row: TicketRow,
   turnosAbertos = 1,
   nodeEnv: 'test' | 'production' = 'test',
+  releaseOverrides: Record<string, string> = {},
+  paidOnlineChargeCount = 0,
+  migratedOnlineChargeCount = paidOnlineChargeCount,
+  refundIntentCount = 0,
 ) {
   const store = { row };
   const entregas: Array<Record<string, unknown>> = [];
   const eventos: Array<Record<string, unknown>> = [];
 
+  const paymentChargeUpdateMany = jest
+    .fn()
+    .mockResolvedValue({ count: migratedOnlineChargeCount });
   const prisma = {
+    $queryRaw: () =>
+      Promise.resolve(
+        paidOnlineChargeCount > 0
+          ? [{ id: 'charge-online-1', status: 'PAID' }]
+          : [],
+      ),
     deferAfterCommitIfActive: () => false,
     publicOrderTicket: {
       findFirst: () => Promise.resolve({ ...store.row }),
@@ -134,7 +147,11 @@ function harness(
     branchSettings: {
       findFirst: () => Promise.resolve({ publicStorePrepMinutesMax: 40 }),
     },
-    paymentCharge: { updateMany: () => Promise.resolve({ count: 0 }) },
+    paymentCharge: {
+      count: () => Promise.resolve(paidOnlineChargeCount),
+      updateMany: paymentChargeUpdateMany,
+    },
+    refundIntent: { count: () => Promise.resolve(refundIntentCount) },
     // A JANELA DE RETIRADA vai para o pedido na mesma transacao do aceite
     // (§A3). O falso precisa da porta mesmo nos casos de ENTREGA, que nao a
     // usam: `isolatedModules` nao acusa a ausencia, e o que aparece e um
@@ -217,11 +234,21 @@ function harness(
           DELIVERY_ENABLED: 'true',
           PUBLIC_DELIVERY: 'true',
           PUBLIC_PIX_ONLINE: 'false',
+          PUBLIC_VOUCHER_ON_DELIVERY:
+            nodeEnv === 'production' ? 'false' : 'true',
+          ...releaseOverrides,
         })[key],
     } as never,
   );
 
-  return { service, store, entregas, eventos, directOrders };
+  return {
+    service,
+    store,
+    entregas,
+    eventos,
+    directOrders,
+    paymentChargeUpdateMany,
+  };
 }
 
 describe('A1 — o aceite diz se a corrida nasceu', () => {
@@ -253,6 +280,116 @@ describe('A1 — o aceite diz se a corrida nasceu', () => {
       'Pix online indisponivel',
     );
     expect(directOrders.create).not.toHaveBeenCalled();
+  });
+
+  it('capability fechada ainda drena Pix preexistente que o provider ja marcou PAID', async () => {
+    const { service, directOrders, paymentChargeUpdateMany } = harness(
+      ticketDeEntrega({
+        channel: OrderChannel.TAKEAWAY,
+        paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
+      }),
+      1,
+      'production',
+      {},
+      1,
+    );
+
+    await expect(service.accept(USER, 'ticket-1')).resolves.toMatchObject({
+      orderId: 'pedido-1',
+    });
+    expect(directOrders.create).toHaveBeenCalledTimes(1);
+    expect(paymentChargeUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          publicOrderTicketId: 'ticket-1',
+          rail: 'PIX',
+          refundIntent: { is: null },
+          status: { in: ['PAID', 'SETTLED'] },
+        }),
+      }),
+    );
+  });
+
+  it('aborta atomicamente se o estorno vencer depois da leitura advisory', async () => {
+    const { service, directOrders, paymentChargeUpdateMany } = harness(
+      ticketDeEntrega({
+        channel: OrderChannel.TAKEAWAY,
+        paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
+      }),
+      1,
+      'production',
+      {},
+      1,
+      0,
+    );
+
+    await expect(service.accept(USER, 'ticket-1')).rejects.toThrow(
+      'deixou de estar pago durante o aceite',
+    );
+    expect(directOrders.create).toHaveBeenCalledTimes(1);
+    expect(paymentChargeUpdateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconsulta o RefundIntent depois de travar a charge e nao materializa o estorno', async () => {
+    const { service, paymentChargeUpdateMany } = harness(
+      ticketDeEntrega({
+        channel: OrderChannel.TAKEAWAY,
+        paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
+      }),
+      1,
+      'production',
+      {},
+      1,
+      1,
+      1,
+    );
+
+    await expect(service.accept(USER, 'ticket-1')).rejects.toThrow(
+      'processo de estorno',
+    );
+    expect(paymentChargeUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('beta de producao recusa cartao legado PENDING antes de materializar comida', async () => {
+    const { service, directOrders } = harness(
+      ticketDeEntrega({
+        channel: OrderChannel.TAKEAWAY,
+        paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE,
+      }),
+      1,
+      'production',
+    );
+
+    await expect(service.accept(USER, 'ticket-1')).rejects.toThrow(
+      'Cartao online indisponivel',
+    );
+    expect(directOrders.create).not.toHaveBeenCalled();
+  });
+
+  it('capability fechada ainda drena cartao preexistente confirmado pelo provider', async () => {
+    const { service, paymentChargeUpdateMany } = harness(
+      ticketDeEntrega({
+        channel: OrderChannel.TAKEAWAY,
+        paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE,
+      }),
+      1,
+      'production',
+      {},
+      1,
+    );
+
+    await expect(service.accept(USER, 'ticket-1')).resolves.toMatchObject({
+      orderId: 'pedido-1',
+    });
+    expect(paymentChargeUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          rail: 'CARD',
+          refundIntent: { is: null },
+          status: { in: ['PAID', 'SETTLED'] },
+        }),
+      }),
+    );
   });
 
   it('entrega SEM coordenada: aceita, materializa a comida e NAO cria corrida', async () => {
@@ -300,13 +437,16 @@ describe('A1 — o aceite diz se a corrida nasceu', () => {
    * Sem esta traducao a corrida sairia sem forma de pagamento e quem leva a
    * comida descobriria na porta que precisa da maquininha de beneficio.
    */
-  it('vale-refeicao atravessa do ticket para a corrida como VOUCHER', async () => {
+  it('vale ja persistido drena para VOUCHER mesmo depois de fechar novas criacoes', async () => {
     const { service, entregas } = harness(
       ticketDeEntrega({
         latitude: -23.55,
         longitude: -46.63,
         paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
       }),
+      1,
+      'test',
+      { PUBLIC_VOUCHER_ON_DELIVERY: 'false' },
     );
 
     await service.accept(USER, 'ticket-1');

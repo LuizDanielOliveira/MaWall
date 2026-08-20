@@ -32,6 +32,11 @@ import {
   type PaymentMethod,
 } from "../../lib/api";
 import { useAuth } from "../../auth/auth-context";
+import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import {
+  canOfferPixOnline,
+  isPixOnlineUnavailableError,
+} from "../../lib/pix-online-capability.js";
 import { useOperationalFlags } from "../../lib/use-operational-flags";
 import {
   MAX_MONEY_INPUT_CENTS,
@@ -180,6 +185,8 @@ export function PaymentPanel({
   // `allowCourtesy` nasce false e o botao de presente ficava la, colorido e
   // indistinguivel dos que funcionam, ate o 400 "Cortesia esta desabilitada".
   const flags = useOperationalFlags(token);
+  const effectiveFeatureFlags = useEffectiveFeatureFlags();
+  const pixOnlineEnabled = canOfferPixOnline(effectiveFeatureFlags);
   const { user } = useAuth();
   const requireCourtesyReason = flags.requireCourtesyReason;
   // Duas condicoes independentes: a filial precisa PERMITIR a cortesia e o
@@ -574,6 +581,10 @@ export function PaymentPanel({
   }
 
   async function createPixCharge() {
+    if (!pixOnlineEnabled) {
+      onNotify(t("billing.pix.disabled"), "danger");
+      return;
+    }
     if (!token || locked || pixCreating || pixPending) return;
     if (amountCents === null || amountCents <= 0) {
       onNotify(t("tableOps.paypanel.invalidAmount"), "danger");
@@ -589,9 +600,10 @@ export function PaymentPanel({
       );
       setPixCharge(created);
     } catch (error) {
-      // Reconhecido por CODIGO (503 = provedor desligado), nunca por frase.
+      // 503 e o provider desligado; o stop-ship novo usa 409 com sua mensagem
+      // especifica. Outro 409 continua explicando o conflito financeiro real.
       onNotify(
-        error instanceof ApiError && error.status === 503
+        isPixOnlineUnavailableError(error)
           ? t("billing.pix.disabled")
           : errorMessage(error),
         "danger",
@@ -1575,7 +1587,7 @@ export function PaymentPanel({
           )}
 
           {/* Pix: valor, gerar QR e a espera explicita. */}
-          {method === "PIX_EXTERNAL" && !pixPending && (
+          {pixOnlineEnabled && method === "PIX_EXTERNAL" && !pixPending && (
             <button
               type="button"
               className="paypanel-apply"

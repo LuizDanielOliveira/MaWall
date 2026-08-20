@@ -116,7 +116,7 @@ describe('WebhookDeliveryService lifecycle', () => {
     },
   );
 
-  it('em producao com as envs ligadas a mutacao chega a abrir a transacao', async () => {
+  it('em producao com opt-in cru a mutacao para antes da transacao', async () => {
     const f = fixture({
       NODE_ENV: 'production',
       WEBHOOKS_ENABLED: 'true',
@@ -124,18 +124,16 @@ describe('WebhookDeliveryService lifecycle', () => {
       INTEGRATION_SYNC_ENABLED: 'true',
     });
 
-    await f.service
-      .create(user as never, {
+    await expect(
+      f.service.create(user as never, {
         applicationId: 'application-1',
         url: 'https://hooks.example.test/events',
         eventTypes: ['order.created'],
-      })
-      .catch(() => undefined);
+      }),
+    ).rejects.toThrow('Webhooks não habilitados');
 
-    // Quem decide agora e o DADO (aplicacao travada, cota, entitlement), e nao
-    // mais uma parede de release que devolvia antes da primeira consulta.
-    expect(f.prisma.$transaction).toHaveBeenCalled();
-    expect(f.tx.$queryRaw).toHaveBeenCalled();
+    expect(f.prisma.$transaction).not.toHaveBeenCalled();
+    expect(f.tx.$queryRaw).not.toHaveBeenCalled();
   });
 
   it('bloqueia criacao no limite transacional de endpoints do tenant', async () => {

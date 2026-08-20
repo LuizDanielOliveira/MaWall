@@ -26,6 +26,7 @@ type CriticalCommandOptions<TResult> = {
   receiptVersion?: number;
   serializeResult?: (result: TResult) => unknown;
   replayResult?: (stored: unknown) => TResult | Promise<TResult>;
+  executePrecondition?: () => void | Promise<void>;
   handler: (
     command: TransactionalIdempotencyCommandContext,
   ) => Promise<TResult>;
@@ -62,6 +63,7 @@ export function runCriticalBranchCommand<TResult>(
     receiptVersion: options.receiptVersion,
     serializeResult: options.serializeResult,
     replayResult: options.replayResult,
+    executePrecondition: options.executePrecondition,
     handler: options.handler,
   });
 }
@@ -86,6 +88,7 @@ export function runCriticalPublicCommand<TResult>(
     receiptVersion: options.receiptVersion,
     serializeResult: options.serializeResult,
     replayResult: options.replayResult,
+    executePrecondition: options.executePrecondition,
     handler: options.handler,
   });
 }

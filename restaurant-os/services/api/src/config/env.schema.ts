@@ -159,6 +159,7 @@ export const envSchema = z
     PUBLIC_DELIVERY: z.enum(['true', 'false']).optional(),
     PUBLIC_PIX_ONLINE: z.enum(['true', 'false']).optional(),
     PUBLIC_CARD_ONLINE: z.enum(['true', 'false']).optional(),
+    PUBLIC_VOUCHER_ON_DELIVERY: z.enum(['true', 'false']).optional(),
     AI_MODE: z.enum(['off', 'shadow', 'read-only', 'autonomous']).optional(),
     IFOOD_ENABLED: z.enum(['true', 'false']).optional(),
     INTEGRATION_WRITES_ENABLED: z.enum(['true', 'false']).optional(),

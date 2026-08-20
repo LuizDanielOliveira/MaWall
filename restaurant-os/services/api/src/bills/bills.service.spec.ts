@@ -40,6 +40,7 @@ describe('BillsService workflow guards', () => {
   function createService(
     overrides: Record<string, unknown> = {},
     settingOverrides: Record<string, unknown> = {},
+    releaseOverrides: Record<string, unknown> = {},
   ) {
     const prisma = {
       bill: {
@@ -109,6 +110,9 @@ describe('BillsService workflow guards', () => {
       } as never,
       domainEvents as never,
       idempotency as never,
+      {
+        get: (key: string) => releaseOverrides[key],
+      } as never,
     );
 
     return { audit, domainEvents, idempotency, prisma, realtime, service };
@@ -231,6 +235,79 @@ describe('BillsService workflow guards', () => {
           amountCents: 1000,
         } as never,
         'payment-before-request-001',
+      ),
+    ).rejects.toThrow('Solicite a conta antes de registrar um pagamento');
+  });
+
+  it.each([
+    [PaymentMethod.PIX_ONLINE, 'Pix online'],
+    [PaymentMethod.CARD_ONLINE, 'Cartao online'],
+  ] as const)(
+    'bloqueia %s no registro central enquanto a capability de producao esta hard-off',
+    async (method, message) => {
+      const { prisma, service } = createService(
+        {
+          bill: {
+            findFirst: jest.fn().mockResolvedValue({
+              ...bill,
+              status: BillStatus.PAYMENT_REQUESTED,
+            }),
+          },
+        },
+        {},
+        {
+          NODE_ENV: 'production',
+          PUBLIC_STORE_ENABLED: 'true',
+          PUBLIC_STOREFRONT: 'true',
+          PUBLIC_PIX_ONLINE: 'true',
+          PUBLIC_CARD_ONLINE: 'true',
+        },
+      );
+
+      expect(() => service.assertManualOnlinePaymentEnabled(method)).toThrow(
+        message,
+      );
+      expect(prisma.bill.findFirst).not.toHaveBeenCalled();
+    },
+  );
+
+  it('permite exercitar PIX_ONLINE fora de producao quando a capability esta ligada', async () => {
+    const { service } = createService(
+      {},
+      {},
+      {
+        NODE_ENV: 'test',
+        PUBLIC_STORE_ENABLED: 'true',
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_PIX_ONLINE: 'true',
+      },
+    );
+
+    await expect(
+      Promise.resolve(
+        service.assertManualOnlinePaymentEnabled(PaymentMethod.PIX_ONLINE),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it('nao bloqueia a convergencia interna de uma cobranca online ja paga', async () => {
+    const { service } = createService(
+      {},
+      {},
+      {
+        NODE_ENV: 'production',
+        PUBLIC_STORE_ENABLED: 'true',
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_PIX_ONLINE: 'true',
+      },
+    );
+
+    await expect(
+      service.registerPayment(
+        user as never,
+        bill.id,
+        { method: PaymentMethod.PIX_ONLINE, amountCents: 2_000 },
+        'payment-pix-online-settlement-001',
       ),
     ).rejects.toThrow('Solicite a conta antes de registrar um pagamento');
   });

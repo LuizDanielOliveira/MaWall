@@ -35,7 +35,15 @@ function request(): CreatePublicOrderDto {
 }
 
 function buildController(releaseOverrides: Record<string, unknown> = {}) {
-  const runTransactional = jest.fn().mockResolvedValue({ accepted: true });
+  const runTransactional = jest.fn(
+    async (options: {
+      executePrecondition?: () => void | Promise<void>;
+      handler: () => Promise<unknown>;
+    }) => {
+      await options.executePrecondition?.();
+      return options.handler();
+    },
+  );
   const orders = {
     create: jest.fn(),
     serializePublicReceipt: jest
@@ -64,6 +72,8 @@ function buildController(releaseOverrides: Record<string, unknown> = {}) {
         DELIVERY_ENABLED: 'true',
         PUBLIC_DELIVERY: 'true',
         PUBLIC_PIX_ONLINE: 'true',
+        PUBLIC_CARD_ONLINE: 'true',
+        PUBLIC_VOUCHER_ON_DELIVERY: 'true',
         ...releaseOverrides,
       };
       return values[key];
@@ -126,8 +136,8 @@ describe('PublicStoreController PUB-01 contracts', () => {
    * uma linha dizendo qual assercao caiu.
    *
    * O que estes testes protegem continua igual e continua valendo: a recusa
-   * acontece ANTES do journal e ANTES do servico. Sincronia nunca foi a
-   * garantia — o Nest sempre esperou o retorno do handler.
+   * acontece na precondicao execute-only, ANTES do journal e ANTES do servico.
+   * Replay COMPLETED nao chama essa precondicao.
    */
   it('recusa antes do journal quando Idempotency-Key difere do UUID do corpo', async () => {
     const { controller, runTransactional } = buildController();
@@ -143,7 +153,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
     expect(runTransactional).not.toHaveBeenCalled();
   });
 
-  it('recusa retirada antes do journal quando PUBLIC_PICKUP esta desligada', async () => {
+  it('recusa retirada na precondicao antes do handler quando PUBLIC_PICKUP esta desligada', async () => {
     const { controller, orders, runTransactional } = buildController({
       PUBLIC_PICKUP: 'false',
     });
@@ -151,7 +161,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
     await expect(
       controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
     ).rejects.toThrow('Retirada indisponivel');
-    expect(runTransactional).not.toHaveBeenCalled();
+    expect(runTransactional).toHaveBeenCalledTimes(1);
     expect(orders.create).not.toHaveBeenCalled();
   });
 
@@ -169,8 +179,24 @@ describe('PublicStoreController PUB-01 contracts', () => {
       },
       'Pix online indisponivel',
     ],
+    [
+      'vale-refeicao',
+      {
+        ...request(),
+        paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
+      },
+      'Vale-refeicao indisponivel',
+    ],
+    [
+      'cartao online',
+      {
+        ...request(),
+        paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE,
+      },
+      'Cartao online indisponivel',
+    ],
   ])(
-    'perfil beta de producao recusa %s antes do journal e do servico',
+    'perfil beta de producao recusa %s antes do handler de dominio',
     async (_name, body, message) => {
       const { controller, orders, runTransactional } = buildController({
         NODE_ENV: 'production',
@@ -179,8 +205,45 @@ describe('PublicStoreController PUB-01 contracts', () => {
       await expect(
         controller.create(STORE, body, '203.0.113.7', REQUEST_ID),
       ).rejects.toThrow(message);
-      expect(runTransactional).not.toHaveBeenCalled();
+      expect(runTransactional).toHaveBeenCalledTimes(1);
       expect(orders.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    PublicOrderPaymentIntent.PIX_ONLINE,
+    PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
+    PublicOrderPaymentIntent.CARD_ONLINE,
+  ])(
+    'replay COMPLETED de %s atravessa stop-ship sem criar outro ticket',
+    async (paymentIntent) => {
+      const { controller, orders, runTransactional } = buildController({
+        NODE_ENV: 'production',
+      });
+      const receipt = {
+        ticketId: 'ticket-1',
+        trackingToken: 'tracking-1',
+        paymentChargeId:
+          paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE
+            ? 'charge-1'
+            : undefined,
+      };
+      runTransactional.mockResolvedValueOnce(receipt);
+
+      await expect(
+        controller.create(
+          STORE,
+          { ...request(), paymentIntent },
+          '203.0.113.7',
+          REQUEST_ID,
+        ),
+      ).resolves.toEqual(receipt);
+      const options = runTransactional.mock.calls.at(0)?.at(0) as {
+        executePrecondition?: () => unknown;
+      };
+      expect(options.executePrecondition).toEqual(expect.any(Function));
+      expect(orders.create).not.toHaveBeenCalled();
+      expect(orders.cobrarCartaoSeNecessario).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -239,15 +302,41 @@ describe('PublicStoreController PUB-01 contracts', () => {
        */
       card: null,
     });
-    /*
-     * O VALE ATRAVESSA SEM PASSAR POR CAPACIDADE DE RELEASE.
-     *
-     * Este `true` no meio de um payload onde pickup, delivery, cupom, mapa e
-     * Pix estao todos desligados pela release e a afirmacao inteira: o vale nao
-     * tem kill switch global porque nao ha dinheiro nosso em transito nem
-     * integracao externa a certificar — e a mesma maquininha que ja sai com o
-     * entregador para o cartao. Quem decide e SO a filial.
-     */
+    // A instancia N ainda nao publica o enum enquanto uma N-1 puder ler o
+    // pedido, mesmo que a filial ja tenha optado pelo vale.
+    expect(payload.onDeliveryPayment).toEqual({ voucher: false });
+  });
+
+  it('permite exercitar vale fora de producao com capability e filial ligadas', async () => {
+    const prisma = {
+      branchSettings: {
+        findFirst: jest.fn().mockResolvedValue({
+          publicOrderAcceptsVoucher: true,
+        }),
+      },
+    };
+    const config = {
+      get: (key: string) =>
+        ({
+          NODE_ENV: 'test',
+          PUBLIC_STORE_ENABLED: 'true',
+          PUBLIC_STOREFRONT: 'true',
+          PUBLIC_VOUCHER_ON_DELIVERY: 'true',
+        })[key],
+    } as ConfigService;
+    const controller = new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      { issueCartSession: jest.fn().mockReturnValue('cart-session') } as never,
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      config,
+    );
+
+    const payload = await controller.store(STORE);
     expect(payload.onDeliveryPayment).toEqual({ voucher: true });
   });
 

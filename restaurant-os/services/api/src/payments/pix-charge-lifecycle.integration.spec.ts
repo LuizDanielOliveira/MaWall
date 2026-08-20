@@ -295,7 +295,15 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
         createOrder: [pagseguroGoldenReplies.orderCreated()],
       });
       const kernel = new IdempotencyService(prisma);
-      const controller = new PaymentsController(charges, kernel);
+      const controller = new PaymentsController(charges, kernel, undefined, {
+        get: (key: string) =>
+          ({
+            NODE_ENV: 'test',
+            PUBLIC_STORE_ENABLED: 'true',
+            PUBLIC_STOREFRONT: 'true',
+            PUBLIC_PIX_ONLINE: 'true',
+          })[key],
+      } as never);
       const idempotencyKey = `pix-charge-${randomUUID()}`;
 
       const created = await controller.create(
@@ -348,6 +356,16 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
     const controller = new PaymentsController(
       charges,
       new IdempotencyService(prisma),
+      undefined,
+      {
+        get: (key: string) =>
+          ({
+            NODE_ENV: 'test',
+            PUBLIC_STORE_ENABLED: 'true',
+            PUBLIC_STOREFRONT: 'true',
+            PUBLIC_PIX_ONLINE: 'true',
+          })[key],
+      } as never,
     );
 
     await expect(

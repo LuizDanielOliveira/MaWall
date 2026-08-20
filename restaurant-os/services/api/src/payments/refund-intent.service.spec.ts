@@ -256,6 +256,79 @@ describe('RefundIntentService (PX-02)', () => {
     ).not.toContain('providerStatus');
   });
 
+  it('nao conclui pelo alvo velho quando o aceite migra a charge durante o I/O do PSP', async () => {
+    const claimed = {
+      id: 'refund-1',
+      tenantId: TENANT,
+      branchId: BRANCH,
+      paymentChargeId: 'charge-1',
+      deliveryOrderId: null,
+      publicOrderTicketId: 'ticket-1',
+      reason: 'pedido recusado',
+      amountCents: 4200,
+      provider: 'pagseguro',
+      providerChargeId: 'ORDE_1',
+      attempts: 1,
+      lockedBy: 'worker-1',
+    };
+    const charge = {
+      id: 'charge-1',
+      tenantId: TENANT,
+      branchId: BRANCH,
+      billId: null,
+      publicOrderTicketId: 'ticket-1',
+      provider: 'pagseguro',
+      providerChargeId: 'ORDE_1',
+      amountCents: 4200,
+      status: 'PAID',
+      paidAt: new Date(),
+    };
+    const tx = {
+      paymentCharge: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      refundIntent: { updateMany: jest.fn() },
+      outboxEvent: { create: jest.fn() },
+    };
+    const prisma = {
+      paymentCharge: { findFirst: jest.fn().mockResolvedValue(charge) },
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+        Promise.resolve(callback(tx)),
+      ),
+    };
+    const pagseguro = {
+      enabled: jest.fn(() => true),
+      consultCharge: jest.fn().mockResolvedValue({
+        paid: false,
+        providerStatus: 'CANCELED',
+        paidChargeId: null,
+        canceledChargeId: 'CANC_1',
+        refundedCents: 4200,
+      }),
+      refundPixCharge: jest.fn(),
+    };
+    const service = new RefundIntentService(
+      prisma as never,
+      pagseguro as never,
+      {} as never,
+    );
+
+    await expect(privateApi(service).executeClaimed(claimed)).rejects.toThrow(
+      'REFUND_CHARGE_TARGET_CHANGED',
+    );
+    expect(tx.paymentCharge.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'charge-1',
+        tenantId: TENANT,
+        branchId: BRANCH,
+        billId: null,
+        publicOrderTicketId: 'ticket-1',
+        status: { in: ['PENDING', 'PAID', 'SETTLED'] },
+      },
+      data: { status: 'CANCELLED', settleError: null },
+    });
+    expect(tx.refundIntent.updateMany).not.toHaveBeenCalled();
+    expect(tx.outboxEvent.create).not.toHaveBeenCalled();
+  });
+
   it('move para DLQ, abre alerta critico e emite outbox ao esgotar tentativas', async () => {
     const tx = {
       refundIntent: {

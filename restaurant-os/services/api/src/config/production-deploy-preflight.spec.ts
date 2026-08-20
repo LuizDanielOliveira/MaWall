@@ -44,6 +44,7 @@ describe('production deploy preflight', () => {
     PUBLIC_DELIVERY: 'false',
     PUBLIC_PIX_ONLINE: 'false',
     PUBLIC_CARD_ONLINE: 'false',
+    PUBLIC_VOUCHER_ON_DELIVERY: 'false',
     AI_MODE: 'off',
     IFOOD_ENABLED: 'false',
     INTEGRATION_WRITES_ENABLED: 'false',
@@ -304,23 +305,7 @@ describe('production deploy preflight', () => {
     expect(lines.join('')).not.toContain(token);
   });
 
-  /*
-   * O SENTIDO DESTE TESTE FOI INVERTIDO EM 18/08/2026, E O MOTIVO IMPORTA.
-   *
-   * Ele afirmava que o Pix do storefront ficava default-off "ate existir refund
-   * intent duravel". Essa era a condicao de saida escrita na propria guarda —
-   * e ela foi CUMPRIDA: `RefundIntent` e modelo persistido com
-   * `paymentChargeId @unique`, `refund-intent.service.ts` grava intent e outbox
-   * na mesma transacao sem tocar fio externo, e o worker do PX-02 faz
-   * provider-first com o reconciliador injetando o servico.
-   *
-   * Entao o teste passa a provar o outro lado: com a durabilidade existindo, o
-   * boot NAO e mais recusado por ela. Apagar o teste perderia a cobertura de
-   * que essa condicao continua sendo verdade — se alguem remover o
-   * `RefundIntent`, isto aqui nao acusa, mas os specs do PX-02 acusam, e este
-   * documenta por que a guarda saiu.
-   */
-  it('nao recusa mais o Pix do storefront: a durabilidade de estorno existe', () => {
+  it('recusa Pix público sem a certificacao financeira completa', () => {
     const result = checkProductionDeploy(
       {
         ...base,
@@ -331,22 +316,14 @@ describe('production deploy preflight', () => {
       'api',
     );
 
-    expect(result.issues).not.toContainEqual(
-      expect.objectContaining({ name: 'PUBLIC_PIX_ONLINE' }),
-    );
+    expect(result.ok).toBe(false);
+    expect(result.issues).toContainEqual({
+      code: 'PX_01_PX_02_NOT_CERTIFIED',
+      name: 'PUBLIC_PIX_ONLINE',
+    });
   });
 
-  /**
-   * INT-01 LIBERADO POR DECISAO DO DONO EM 16/08/2026, SEM CERTIFICACAO.
-   *
-   * Este par de testes fixa os DOIS sentidos do destravamento. O primeiro
-   * prova que o boot deixou de ser recusado quando o dono pede as escritas de
-   * integracao ligadas — antes daqui saiam `INT_01_NOT_CERTIFIED` (duas vezes)
-   * e `PROVIDER_IDEMPOTENCY_REQUIRED`. O segundo prova que a decisao foi
-   * CIRURGICA: os outros quatro pacotes condicionais continuam recusando o
-   * boot, cada um com o seu proprio codigo.
-   */
-  it('aceita iFood e escritas de integracao ligadas no contrato de producao', () => {
+  it('recusa todas as entradas INT-01 sem homologacao de provider', () => {
     const result = checkProductionDeploy(
       {
         ...base,
@@ -354,25 +331,37 @@ describe('production deploy preflight', () => {
         INTEGRATION_WRITES_ENABLED: 'true',
         INTEGRATION_SYNC_ENABLED: 'true',
         IFOOD_WEBHOOK_ENABLED: 'true',
+        WEBHOOKS_ENABLED: 'true',
       },
       'api',
     );
 
-    expect(result).toEqual({ ok: true, issues: [] });
+    expect(result.ok).toBe(false);
+    expect(result.issues).toEqual(
+      expect.arrayContaining([
+        { code: 'INT_01_NOT_CERTIFIED', name: 'IFOOD_ENABLED' },
+        {
+          code: 'INT_01_NOT_CERTIFIED',
+          name: 'INTEGRATION_WRITES_ENABLED',
+        },
+        { code: 'INT_01_NOT_CERTIFIED', name: 'IFOOD_WEBHOOK_ENABLED' },
+        { code: 'INT_01_NOT_CERTIFIED', name: 'WEBHOOKS_ENABLED' },
+      ]),
+    );
   });
 
-  it('as outras quatro paredes condicionais continuam recusando o boot', () => {
+  it('as demais paredes condicionais continuam recusando o boot', () => {
     const walls = [
       [
         { PUBLIC_STOREFRONT: 'true', PUBLIC_DELIVERY: 'true' },
         'DL_01_NOT_CERTIFIED',
         'PUBLIC_DELIVERY',
       ],
-      // PUBLIC_PIX_ONLINE saiu daqui em 18/08/2026 por DUAS remocoes distintas,
-      // que vale nao confundir: a parede do beta caiu por decisao do dono com
-      // risco aceito; a guarda `PUBLIC_PIX_REFUND_DURABILITY_REQUIRED` caiu por
-      // MERITO — ela nomeava intent persistido, outbox na mesma transacao e
-      // consumidor de retomada, e os tres passaram a existir (PX-02).
+      [
+        { PUBLIC_STOREFRONT: 'true', PUBLIC_PIX_ONLINE: 'true' },
+        'PX_01_PX_02_NOT_CERTIFIED',
+        'PUBLIC_PIX_ONLINE',
+      ],
       [
         { IMPERSONATION_ENABLED: 'true' },
         'SUP_01_NOT_CERTIFIED',
@@ -395,12 +384,10 @@ describe('production deploy preflight', () => {
   /**
    * A PAREDE DE DURABILIDADE VOLTOU, E AGORA MEDE A COISA CERTA.
    *
-   * A antiga recusava o boot pelo simples fato de a escrita estar ligada. Esta
-   * so recusa quando existe comando de saida SEM desfecho classificado — ou
-   * seja, ligar a escrita virou seguro em vez de proibido. Os dois sentidos
-   * ficam fixados: com o contrato completo o boot passa (provado tambem pelo
-   * `{ok: true, issues: []}` acima), e com um comando novo sem classificacao o
-   * boot e recusado com o codigo historico.
+   * O stop-ship INT-01 barra a publicacao por falta de homologacao. Esta
+   * segunda parede permanece independente: se um dia INT-01 for certificado,
+   * qualquer comando sem desfecho classificado ainda reprova com o codigo
+   * historico. Defesa de durabilidade nao e waiver de certificacao.
    */
   it('recusa a escrita em provider quando algum comando fica sem desfecho classificado', () => {
     jest.isolateModules(() => {
@@ -509,8 +496,24 @@ describe('production deploy preflight', () => {
 
   it.each([
     ['PUBLIC_DELIVERY', { DELIVERY_ENABLED: 'true', PUBLIC_DELIVERY: 'true' }],
-    // PUBLIC_PIX_ONLINE saiu desta tabela em 18/08/2026: a parede do beta caiu
-    // por decisao do dono. O teste logo acima cobre o sentido novo.
+    ['PUBLIC_PIX_ONLINE', { PUBLIC_PIX_ONLINE: 'true' }],
+    ['PUBLIC_CARD_ONLINE', { PUBLIC_CARD_ONLINE: 'true' }],
+    ['PUBLIC_VOUCHER_ON_DELIVERY', { PUBLIC_VOUCHER_ON_DELIVERY: 'true' }],
+    [
+      'IFOOD_ENABLED',
+      {
+        IFOOD_ENABLED: 'true',
+        INTEGRATION_WRITES_ENABLED: 'true',
+        INTEGRATION_SYNC_ENABLED: 'true',
+      },
+    ],
+    [
+      'INTEGRATION_WRITES_ENABLED',
+      {
+        INTEGRATION_WRITES_ENABLED: 'true',
+        INTEGRATION_SYNC_ENABLED: 'true',
+      },
+    ],
     [
       'AI_MODE',
       {

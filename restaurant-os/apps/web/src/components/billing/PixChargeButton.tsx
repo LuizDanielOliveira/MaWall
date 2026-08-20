@@ -4,7 +4,12 @@ import { CheckCircle2, Copy, QrCode, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../../auth/auth-context";
-import { api, ApiError, type PaymentCharge } from "../../lib/api";
+import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import { api, type PaymentCharge } from "../../lib/api";
+import {
+  canOfferPixOnline,
+  isPixOnlineUnavailableError,
+} from "../../lib/pix-online-capability.js";
 import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { formatMoney } from "./billing.utils";
@@ -29,12 +34,18 @@ export function PixChargeButton({
 }) {
   const { t } = useTranslation();
   const { token } = useAuth();
+  const effectiveFeatureFlags = useEffectiveFeatureFlags();
+  const pixOnlineEnabled = canOfferPixOnline(effectiveFeatureFlags);
   const toast = useToast();
   const queryClient = useQueryClient();
   const [charge, setCharge] = useState<PaymentCharge | null>(null);
   const [creating, setCreating] = useState(false);
 
   async function createCharge() {
+    if (!pixOnlineEnabled) {
+      toast.danger(t("billing.pix.disabled"));
+      return;
+    }
     if (!token || creating || remainingCents <= 0) return;
     setCreating(true);
     try {
@@ -47,7 +58,7 @@ export function PixChargeButton({
       setCharge(created);
     } catch (err) {
       toast.danger(
-        err instanceof ApiError && err.status === 503
+        isPixOnlineUnavailableError(err)
           ? t("billing.pix.disabled")
           : err instanceof Error
             ? err.message
@@ -58,18 +69,23 @@ export function PixChargeButton({
     }
   }
 
+  // Carregamento, API antiga e capability off nao prometem uma cobranca que o
+  // servidor recusara. Poll e liquidacao de uma cobranca ja criada continuam
+  // no dialogo existente; esta parede governa somente NOVA emissao.
   return (
     <>
-      <button
-        type="button"
-        className="ds-btn ds-btn-secondary"
-        onClick={createCharge}
-        disabled={disabled || creating || remainingCents <= 0}
-        aria-busy={creating}
-      >
-        <QrCode size={16} />
-        {creating ? t("billing.pix.creating") : t("billing.pix.button")}
-      </button>
+      {pixOnlineEnabled && (
+        <button
+          type="button"
+          className="ds-btn ds-btn-secondary"
+          onClick={createCharge}
+          disabled={disabled || creating || remainingCents <= 0}
+          aria-busy={creating}
+        >
+          <QrCode size={16} />
+          {creating ? t("billing.pix.creating") : t("billing.pix.button")}
+        </button>
+      )}
       {charge && (
         <PixChargeDialog
           charge={charge}

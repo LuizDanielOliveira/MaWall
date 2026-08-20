@@ -357,12 +357,14 @@ export class PublicStoreController {
        * continuam sempre disponiveis e por isso NAO viajam aqui: publicar
        * `cash: true` fixo seria oferecer um interruptor que nao existe.
        *
-       * Sem capacidade de release por tras, pelo mesmo motivo que o cartao na
-       * entrega nao tem: nao ha dinheiro nosso em transito nem integracao
-       * externa a certificar — a maquininha ja sai com o entregador.
+       * A capability global e temporaria: impede que uma instancia nova grave
+       * VOUCHER_ON_DELIVERY enquanto um Prisma N-1 ainda pode ler o pedido. A
+       * politica da filial continua sendo a segunda chave operacional.
        */
       onDeliveryPayment: {
-        voucher: settings?.publicOrderAcceptsVoucher ?? false,
+        voucher:
+          release.PUBLIC_VOUCHER_ON_DELIVERY &&
+          (settings?.publicOrderAcceptsVoucher ?? false),
       },
     };
   }
@@ -621,18 +623,6 @@ export class PublicStoreController {
     @Headers('idempotency-key') key?: string,
   ) {
     const release = this.releaseCapabilities();
-    if (dto.fulfillment === 'PICKUP' && !release.PUBLIC_PICKUP) {
-      throw new ConflictException('Retirada indisponivel neste momento');
-    }
-    if (dto.fulfillment === 'DELIVERY' && !release.PUBLIC_DELIVERY) {
-      throw new ConflictException('Entrega indisponivel neste momento');
-    }
-    if (
-      dto.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE &&
-      !release.PUBLIC_PIX_ONLINE
-    ) {
-      throw new ConflictException('Pix online indisponivel neste momento');
-    }
     if (key !== dto.clientRequestId) {
       throw new ConflictException({
         code: 'PUBLIC_ORDER_IDEMPOTENCY_KEY_MISMATCH',
@@ -715,6 +705,40 @@ export class PublicStoreController {
       serializeResult: (result) => this.orders.serializePublicReceipt(result),
       replayResult: (stored) => this.orders.replayPublicReceipt(store, stored),
       resourceType: 'PublicOrderTicket',
+      // A parede e execute-only: pedido novo para antes de criar journal;
+      // receipt COMPLETED continua reexecutavel depois do stop-ship. Isso e
+      // indispensavel para a fase 2 do cartao convergir com o chargeId ja
+      // reservado em um request cuja resposta caiu.
+      executePrecondition: () => {
+        if (dto.fulfillment === 'PICKUP' && !release.PUBLIC_PICKUP) {
+          throw new ConflictException('Retirada indisponivel neste momento');
+        }
+        if (dto.fulfillment === 'DELIVERY' && !release.PUBLIC_DELIVERY) {
+          throw new ConflictException('Entrega indisponivel neste momento');
+        }
+        if (
+          dto.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE &&
+          !release.PUBLIC_PIX_ONLINE
+        ) {
+          throw new ConflictException('Pix online indisponivel neste momento');
+        }
+        if (
+          dto.paymentIntent === PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY &&
+          !release.PUBLIC_VOUCHER_ON_DELIVERY
+        ) {
+          throw new ConflictException(
+            'Vale-refeicao indisponivel neste momento',
+          );
+        }
+        if (
+          dto.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE &&
+          !release.PUBLIC_CARD_ONLINE
+        ) {
+          throw new ConflictException(
+            'Cartao online indisponivel neste momento',
+          );
+        }
+      },
       handler: () => this.orders.create(store, dto, ip),
     });
 

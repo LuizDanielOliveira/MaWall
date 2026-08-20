@@ -47,6 +47,7 @@ export const API_VERSION_EXTRAS = Object.freeze({
     PUBLIC_DELIVERY: false,
     PUBLIC_PIX_ONLINE: false,
     PUBLIC_CARD_ONLINE: false,
+    PUBLIC_VOUCHER_ON_DELIVERY: false,
     AI_MODE: "read-only",
     IFOOD_ENABLED: false,
     INTEGRATION_WRITES_ENABLED: false,
@@ -262,7 +263,10 @@ export function healthyFetcher({
     if (url === "https://site.example.invalid/") {
       return new Response(
         '<!doctype html><html lang="pt-BR"><head><title>MaWall</title></head><body><main>MaWall</main></body></html>',
-        { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } },
+        {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        },
       );
     }
     if (url.includes("/public/v1/s/")) {

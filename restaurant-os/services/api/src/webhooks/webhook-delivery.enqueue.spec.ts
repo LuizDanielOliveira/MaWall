@@ -102,7 +102,7 @@ describe('WebhookDeliveryService enqueue recovery', () => {
     },
   );
 
-  it('em producao com as envs ligadas o fan-out volta a consultar assinaturas', async () => {
+  it('em producao com opt-in cru o fan-out permanece bloqueado', async () => {
     const fixture = serviceFixture({
       subscriptions: [],
       counts: [],
@@ -111,8 +111,9 @@ describe('WebhookDeliveryService enqueue recovery', () => {
 
     await expect(fixture.service.enqueue(event)).resolves.toEqual({
       scheduled: 0,
+      disabled: true,
     });
-    expect(fixture.prisma.webhookSubscription.findMany).toHaveBeenCalled();
+    expect(fixture.prisma.webhookSubscription.findMany).not.toHaveBeenCalled();
   });
 
   it('materializa fan-out uma vez e finaliza o total durável', async () => {

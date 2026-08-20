@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Get,
   Headers,
@@ -9,6 +10,7 @@ import {
   ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   IsInt,
   IsOptional,
@@ -30,6 +32,7 @@ import { RequireIdempotency } from '../domain-events/require-idempotency.decorat
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { PaymentChargesService } from './payment-charges.service';
 import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 
 export class CreatePixChargeDto {
   @IsInt()
@@ -89,6 +92,7 @@ export class PaymentsController {
     private readonly charges: PaymentChargesService,
     @Optional() private readonly idempotency?: IdempotencyService,
     @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
+    @Optional() private readonly config?: ConfigService,
   ) {}
 
   @RequirePermissions('bill.payment.register')
@@ -100,6 +104,9 @@ export class PaymentsController {
     @Body() dto: CreatePixChargeDto,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config?.get(key),
+    );
     // FASE 1 — so banco. A trava da conta, a validacao do saldo devido e a
     // linha PENDING fecham junto com o recibo, ou nada disso existiu.
     const { chargeId } = await runCriticalBranchCommand(
@@ -111,6 +118,16 @@ export class PaymentsController {
         request: { billId, ...dto },
         resourceType: 'PaymentCharge',
         resourceId: billId,
+        // Nova emissao para antes do journal. Replay COMPLETED pula esta
+        // precondicao e chega a fase 2 com o mesmo chargeId, fechando a janela
+        // de crash entre reserva local e resposta do provedor.
+        executePrecondition: () => {
+          if (!release.PUBLIC_PIX_ONLINE) {
+            throw new ConflictException(
+              'Pix online indisponivel neste momento',
+            );
+          }
+        },
         handler: ({ tx }) =>
           this.charges.reservePixChargeWithin(tx, user, billId, dto),
       },

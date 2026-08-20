@@ -1939,6 +1939,7 @@ function authenticatedQualityFixtureScript() {
         PUBLIC_DELIVERY: false,
         PUBLIC_PIX_ONLINE: false,
         PUBLIC_CARD_ONLINE: false,
+        PUBLIC_VOUCHER_ON_DELIVERY: false,
         AI_MODE: "off",
         IFOOD_ENABLED: false,
         INTEGRATION_WRITES_ENABLED: false,
@@ -2526,6 +2527,7 @@ function authenticatedQualityFixtureScript() {
         PUBLIC_DELIVERY: false,
         PUBLIC_PIX_ONLINE: false,
         PUBLIC_CARD_ONLINE: false,
+        PUBLIC_VOUCHER_ON_DELIVERY: false,
         AI_MODE: "read-only",
         IFOOD_ENABLED: false,
         INTEGRATION_WRITES_ENABLED: true,
@@ -4059,7 +4061,7 @@ async function browserOpenIntermediateVisualState(pathname) {
   opener.click();
   const dialog = await waitFor(() => {
     const candidate = document.querySelector(
-      '.table-operation-v2-shell .salon-modal.table-operation-v2',
+      ".table-operation-v2-shell .salon-modal.table-operation-v2",
     );
     return isVisible(candidate) ? candidate : null;
   });
@@ -4153,7 +4155,7 @@ async function browserOpenOccupiedComandaVisualState(pathname) {
   opener.click();
   const dialog = await waitFor(() => {
     const candidate = document.querySelector(
-      '.table-operation-v2-shell .salon-modal.table-operation-v2',
+      ".table-operation-v2-shell .salon-modal.table-operation-v2",
     );
     return isVisible(candidate) ? candidate : null;
   });
@@ -4234,9 +4236,9 @@ async function browserCloseIntermediateVisualState({ pathname, state }) {
     return null;
   };
   const dialog = document.querySelector(
-    '.table-operation-v2-shell .salon-modal.table-operation-v2',
+    ".table-operation-v2-shell .salon-modal.table-operation-v2",
   );
-  const close = dialog?.querySelector('.salon-modal-back, .salon-modal-close');
+  const close = dialog?.querySelector(".salon-modal-back, .salon-modal-close");
   if (!(close instanceof HTMLElement)) {
     return { closed: false, reason: `${state}-table-close-missing` };
   }
@@ -4245,7 +4247,7 @@ async function browserCloseIntermediateVisualState({ pathname, state }) {
   const closed = await waitFor(
     () =>
       !document.querySelector(
-        '.table-operation-v2-shell .salon-modal.table-operation-v2',
+        ".table-operation-v2-shell .salon-modal.table-operation-v2",
       ) || null,
   );
   await settle();
@@ -5108,7 +5110,9 @@ async function browserInteractionAudit(pathname) {
     // um instante depois do painel. Esperar nao afrouxa a regua.
     const composerVisible = Boolean(
       await waitFor(() => {
-        const candidate = document.querySelector(".cmd-chat-pane .bchat-composer");
+        const candidate = document.querySelector(
+          ".cmd-chat-pane .bchat-composer",
+        );
         return isVisible(candidate) ? candidate : null;
       }, 5_000),
     );
@@ -5236,7 +5240,10 @@ async function browserInteractionAudit(pathname) {
     const backButton = document.querySelector(".cmd-chat-pane .bchat-back");
     if (backButton instanceof HTMLElement) {
       backButton.click();
-      await waitFor(() => !document.querySelector(".cmd-chat-pane") || null, 4_000);
+      await waitFor(
+        () => !document.querySelector(".cmd-chat-pane") || null,
+        4_000,
+      );
     }
 
     /* ---- ler acontece em gaveta, e Esc fecha ---- */
@@ -5246,7 +5253,9 @@ async function browserInteractionAudit(pathname) {
     }
     const autonomyEntry = [
       ...document.querySelectorAll(".cmd-menu-list button"),
-    ].find((node) => /autonom|sinapse pode|may do/i.test(node.textContent ?? ""));
+    ].find((node) =>
+      /autonom|sinapse pode|may do/i.test(node.textContent ?? ""),
+    );
     if (autonomyEntry instanceof HTMLElement) {
       autonomyEntry.click();
     }
@@ -5259,7 +5268,10 @@ async function browserInteractionAudit(pathname) {
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     );
     const drawerClosed = Boolean(
-      await waitFor(() => (!document.querySelector(".cmd-drawer") ? true : null), 4_000),
+      await waitFor(
+        () => (!document.querySelector(".cmd-drawer") ? true : null),
+        4_000,
+      ),
     );
     result.checks.push({
       name: "shift-command-drawer",
@@ -5268,7 +5280,9 @@ async function browserInteractionAudit(pathname) {
       drawerClosed,
     });
     if (!drawer) {
-      failures.push("shift command does not open a drawer from the panels menu");
+      failures.push(
+        "shift command does not open a drawer from the panels menu",
+      );
     }
     if (drawer && !drawerIsDialog) {
       failures.push("the shift command drawer is not exposed as a dialog");
@@ -6589,7 +6603,9 @@ async function browserInteractionAudit(pathname) {
     }
     open.click();
     let dialog = await waitFor(() =>
-      document.querySelector('.table-operation-v2-shell .salon-modal.table-operation-v2'),
+      document.querySelector(
+        ".table-operation-v2-shell .salon-modal.table-operation-v2",
+      ),
     );
     const visible =
       dialog instanceof HTMLElement &&
@@ -6627,7 +6643,9 @@ async function browserInteractionAudit(pathname) {
       failures.push("free table modal escapes the viewport");
     }
 
-    const close = dialog?.querySelector('.salon-modal-back, .salon-modal-close');
+    const close = dialog?.querySelector(
+      ".salon-modal-back, .salon-modal-close",
+    );
     if (close instanceof HTMLElement) {
       close.click();
       await settle();
@@ -6651,7 +6669,7 @@ async function browserInteractionAudit(pathname) {
       occupiedAction.click();
       dialog = await waitFor(() =>
         document.querySelector(
-          '.table-operation-v2-shell .salon-modal.table-operation-v2',
+          ".table-operation-v2-shell .salon-modal.table-operation-v2",
         ),
       );
       const workPanel = await waitFor(() =>
@@ -6766,7 +6784,7 @@ async function browserInteractionAudit(pathname) {
         await settle();
         const parentStillOpen = Boolean(
           document.querySelector(
-            '.table-operation-v2-shell .table-operation-v2',
+            ".table-operation-v2-shell .table-operation-v2",
           ),
         );
         const customizerFocusRestored =
@@ -6818,7 +6836,7 @@ async function browserInteractionAudit(pathname) {
         });
         const tableParentSurvived = Boolean(
           document.querySelector(
-            '.table-operation-v2-shell .table-operation-v2',
+            ".table-operation-v2-shell .table-operation-v2",
           ),
         );
         result.checks.push({
@@ -8131,7 +8149,10 @@ async function waitForSelector(
   }));
   const unfinishedRequests = [...(cdp.networkTrace?.values() ?? [])]
     .filter((entry) => !entry.state.startsWith("finished"))
-    .map((entry) => `${entry.state} ${entry.url.split("/").slice(-1)[0].slice(0, 90)}`)
+    .map(
+      (entry) =>
+        `${entry.state} ${entry.url.split("/").slice(-1)[0].slice(0, 90)}`,
+    )
     .slice(0, 30);
   throw new Error(
     `WEB_READY_SELECTOR_TIMEOUT:${selector}:${JSON.stringify({ ...diagnostics, unfinishedRequests })}`,
