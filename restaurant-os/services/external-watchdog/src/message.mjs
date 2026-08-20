@@ -265,6 +265,15 @@ const BY_CODE = new Map([
         "Confira as telas e o cardápio. Se estiverem funcionando, isso pode esperar o suporte no horário comercial.",
     },
   ],
+  [
+    "RELEASE_IDENTITY_DIVERGED",
+    {
+      title: "A publicação do sistema ficou com versões misturadas",
+      what: "As partes do sistema estão no ar, mas uma delas não pertence ao mesmo release das demais. Isso pode fazer telas e API discordarem entre si.",
+      action:
+        "Continue trabalhando se as telas estiverem normais, mas chame o suporte antes do horário de pico para concluir ou reverter a publicação.",
+    },
+  ],
   // O scanner de vazamento e uma heuristica sobre o NOME do campo. Quando ele
   // dispara fora do backup, ele nao pode emprestar o titulo da verificacao que
   // por acaso o encontrou: em 16/08/2026 o dono leu "URGENTE — Nao da para
@@ -333,7 +342,8 @@ function describe(alert) {
   const byCode = BY_CODE.get(alert.code);
   if (byCode) return byCode;
   if (check === "backup-r2") return BACKUP_DEFAULT;
-  if (check.startsWith("deadman-")) return deadman(check.slice("deadman-".length));
+  if (check.startsWith("deadman-"))
+    return deadman(check.slice("deadman-".length));
   return BY_CHECK.get(ALIASES.get(check) ?? check) ?? FALLBACK;
 }
 

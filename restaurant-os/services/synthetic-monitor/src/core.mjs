@@ -43,7 +43,6 @@ export async function executeSyntheticMonitor({
       observedAt,
       status: "healthy",
       releaseSha: config.releaseSha,
-      code: "SYNTHETIC_ORDER_CANCELLED",
     });
     return {
       status: "HEALTHY",

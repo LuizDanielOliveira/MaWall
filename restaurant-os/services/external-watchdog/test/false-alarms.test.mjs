@@ -10,7 +10,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { readWatchdogConfig } from "../src/config.mjs";
 import { recordObservation, stateKey } from "../src/alerts.mjs";
 import { renderAlertMessage } from "../src/message.mjs";
 import { PROBES, runDueProbes } from "../src/probes.mjs";
@@ -20,6 +19,7 @@ import {
   enabledEnvironment,
   healthyFetcher,
   json,
+  readTestWatchdogConfig as readWatchdogConfig,
   seedBackup,
 } from "./helpers.mjs";
 

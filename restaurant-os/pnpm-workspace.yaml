@@ -67,7 +67,7 @@ overrides:
 allowBuilds:
   "@nestjs/core": true
   "@prisma/engines": true
-  '@railway/cli': true
+  "@railway/cli": true
   "@scarf/scarf": true
   argon2: true
   esbuild: true
@@ -76,6 +76,9 @@ allowBuilds:
   # Reviewed 2026-07-13: version-scheme warning only; no runtime build output.
   protobufjs: false
   unrs-resolver: true
+  # Runtime oficial do Wrangler 4.124.0. O postinstall seleciona o binario
+  # oficial da plataforma; sem ele o dry-run local nao e reproduzivel.
+  workerd: true
 patchedDependencies:
   kafkajs@2.2.4: patches/kafkajs@2.2.4.patch
 

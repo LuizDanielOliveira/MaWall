@@ -569,10 +569,18 @@ docker run --rm `
   restore --manifest mawall-production/daily/AAAA/MM/<id>.manifest.json `
           --report /work/evidencias/mawall-restore-<backupId>.json
 
-# 6) trazer a evidência para fora do volume
-docker run --rm -v mawall_drill_work:/work --entrypoint /bin/cat `
-  mawall-db-backup:drill /work/evidencias/mawall-restore-<backupId>.json `
-  | Set-Content C:\evidencias\mawall-restore-<backupId>.json -Encoding ascii
+# 6) trazer a evidência para fora do volume SEM reserializar nem trocar LF/UTF-8.
+#    `docker cp` copia os bytes; `cat | Set-Content` não serve como evidência
+#    exata porque o PowerShell pode trocar encoding e quebras de linha.
+New-Item -ItemType Directory -Force C:\evidencias | Out-Null
+$copyContainer = docker create -v mawall_drill_work:/work:ro mawall-db-backup:drill
+try {
+  docker cp `
+    "${copyContainer}:/work/evidencias/mawall-restore-<backupId>.json" `
+    "C:\evidencias\mawall-restore-<backupId>.json"
+} finally {
+  docker rm $copyContainer
+}
 
 # 7) LIMPEZA — nada disto é opcional: o env-file tem credencial de produção e o
 #    volume da chave tem a identidade privada.
@@ -682,11 +690,124 @@ ANALYZE
 Depois abre uma única snapshot de verificação e exige migration, catálogo
 `*Cents`, todas as sentinelas e cada métrica da fingerprint financeira
 exatamente iguais ao manifest, com tolerância zero. Só então grava relatório
-0600 com `status=VERIFIED`, RPO, RTO fim a fim,
+0600 de schema 2 com `status=VERIFIED`, `backupStartedAt` e
+`backupFinishedAt` copiados do manifest, `dataRestoreStartedAt` medido antes do
+`pg_restore`, SHA-256 dos bytes exatos do manifest baixado, fingerprint SHA-256
+da autoridade de armazenamento (`provider`, endpoint, bucket, região e prefixo,
+sem credenciais), RPO, RTO fim a fim,
 `dataRestoreSeconds`, duração total, checks, contagens e número de métricas
 financeiras comparadas. Qualquer divergência termina diferente de zero. O
 diretório temporário — inclusive dump claro — é removido até em falha; falha de
 cleanup ganha código explícito e não pode ser mascarada.
+
+### Vincular os bytes do relatório ao candidato
+
+O JSON acima é uma evidência local, não uma aprovação externa. Para impedir que
+uma release aceite apenas um caminho opaco ou um objeto reconstruído em memória,
+o verificador de evidência relê o arquivo por um único descritor, rejeita
+symlink ou junction em qualquer componente do caminho, arquivo mutado durante a
+leitura, entrada acima de 256 KiB e JSON que
+não seja a serialização canônica produzida pelo CLI (`UTF-8`, indentação de dois
+espaços e `LF` final), e calcula o SHA-256 dos bytes que ele realmente analisou.
+A leitura aloca somente o tamanho já conferido (no máximo 256 KiB), em blocos de
+64 KiB; crescimento, truncamento ou troca durante a leitura reprovam.
+
+Crie fora do relatório um binding JSON de schema 2 com exatamente estes campos:
+
+```text
+schemaVersion, reportSha256, candidateSha, environment, drillId, backupId,
+migration, manifestKey, manifestSha256, storageAuthority, objectKey, backupStartedAt, backupFinishedAt,
+dataRestoreStartedAt, recipientFingerprint, plaintextBytes, encryptedBytes, plaintextSha256,
+encryptedSha256, financialCatalogSha256, financialFingerprintSha256
+```
+
+Salve relatório e binding como JSON canônico UTF-8 na ordem contratual: dois
+espaços, uma quebra `LF` final e nenhuma chave extra. BOM, chave duplicada ou
+reordenada e bytes equivalentes remontados são recusados antes da avaliação dos
+valores.
+
+Os valores, salvo `candidateSha` e `reportSha256`, são copiados do relatório.
+`candidateSha` é o SHA completo do candidato que está sendo promovido;
+`reportSha256` é o SHA-256 do arquivo exato, inclusive sua codificação e quebras
+de linha. O binding também é entrada local declarada: ele vincula os dados e
+detecta substituição, mas não transforma uma afirmação local em fato externo.
+
+```powershell
+pnpm db:restore:evidence -- `
+  --report C:\evidencias\mawall-restore-<backupId>.json `
+  --binding C:\evidencias\mawall-restore-<backupId>.binding.json
+```
+
+Com estrutura, timeline, RPO real <=24h, RTO real <=60min, SHA do candidato,
+migration, bytes do manifest, autoridade R2, chaves, tamanhos e digests
+coerentes, a saída é
+`status=STRUCTURE_VALID`, `externalEvidenceAttestation=ATTESTATION_UNVERIFIED` e
+`releaseDecision=NO_GO`; o processo sai com código 2. Isso é deliberado. Um
+arquivo de receipt passado por `--receipt` continua **não verificado** no CLI
+local e não muda esses estados.
+
+### Entregar os mesmos bytes a REL e FIELD
+
+O relatório e o binding acima são também duas entradas posicionais obrigatórias
+dos verificadores REL/FIELD; não os copie para outro JSON, não normalize quebra
+de linha e não calcule o hash sobre um objeto reserializado. REL abre cada
+arquivo por um único descritor estável, calcula os hashes dos bytes que de fato
+foram analisados e os cruza com `backup.restoreReportSha256` e
+`backup.restoreBindingSha256`. O binding é limitado a 64 KiB e o relatório a
+256 KiB; ambos recusam symlink/junction, troca ou crescimento durante leitura,
+UTF-8 inválido, BOM, CRLF, chave duplicada e ordem/codificação não canônica.
+
+No REL, a avaliação é refeita exatamente em `release.startedAt`; no FIELD, os
+dois arquivos são reabertos e avaliados novamente exatamente em
+`field.startedAt`. Em ambos, frescor e `ageHours` partem do
+`backupFinishedAt` autenticado pelo binding, nunca do horário recente em que o
+restore terminou. Identidade do candidato, migration, ambiente `production`,
+backup ID, hashes de manifest/ciphertext, autoridade de storage e timeline
+precisam coincidir em todas as camadas.
+
+Os CLIs de REL/FIELD não aceitam um caminho adicional de receipt. Essa ausência
+é uma fronteira deliberada: os bytes locais podem produzir
+`STRUCTURE_VALID / ATTESTATION_UNVERIFIED`, mas nunca `GO`. Receipt opaco só
+será admissível quando existir um verificador externo autenticado que devolva
+claims exatos presos aos mesmos bytes. Veja os comandos completos em
+`docs/runbooks/rel-01-field-01.md`.
+
+A chave também precisa ser exatamente
+`mawall-<environment>/<daily|weekly|monthly>/YYYY/MM/YYYYMMDDTHHMMSSZ_<SHA40>_<UUID>.dump.age`,
+com ano/mês possíveis e iguais aos do timestamp UTC; o manifest usa a mesma base
+e termina em `.manifest.json`. Prefixo alternativo, SHA abreviado, UUID parcial,
+data impossível ou par divergente reprovam. O timestamp da chave deve ser
+exatamente o `backupStartedAt` (até o segundo); RPO e frescor são derivados
+diretamente de `backupFinishedAt`. A idade no momento da avaliação chegando a
+25 horas reprova. A migration precisa começar com um timestamp UTC possível no
+formato `YYYYMMDDHHMMSS_` e não pode ser posterior ao fim do backup.
+Os tetos de RPO e RTO são aplicados aos deltas brutos dos timestamps antes de
+qualquer arredondamento. `dataRestoreSeconds` precisa ser exatamente o delta
+`dataRestoreStartedAt` -> `dataRestoredAt`, arredondado a centésimos pelo mesmo
+contrato do produtor; um valor apenas positivo ou menor que o RTO não basta.
+
+O módulo `services/db-backup/src/restore-evidence.mjs` oferece o limite para um
+verificador externo autenticado: ele recebe os bytes exatos do receipt e um
+contexto imutável com todos os bindings acima, inclusive hash do manifest,
+autoridade R2, fingerprint do recipient e tamanhos claro/cifrado. Só quando essa
+integração externa valida o receipt e devolve claims exatos de schema 2, com
+issuer minúsculo canônico, ID e horário ISO UTC primitivos e válidos, a evidência
+pode carregar `ATTESTATION_VERIFIED`. Um
+booleano, um receipt opaco ou
+claims vinculados a outro report/candidato são recusados. Mesmo nesse caso este
+verificador isolado mantém `releaseDecision=NO_GO`: um único pacote de backup
+não concede GO à release inteira.
+
+O verificador externo precisa conhecer de forma fechada a autoridade R2
+esperada e comparar o fingerprint recebido; não pode apenas ecoá-lo. O receipt
+operacional também precisa estar vinculado ao JIT autorizado de
+`OPS-BACKUP-001`, incluindo ação, alvo descartável, janela, observador e
+reconciliação. Um issuer genérico, mesmo bem formado, não fecha o blocker de
+backup.
+
+Se a estrutura for inválida, a saída nunca replica campos do relatório: expõe
+somente `sha256` e `bytes` no descritor do arquivo, além de códigos de problema.
+Isso evita que sentinelas ou outros valores malformados virem conteúdo de log.
 
 Após aprovação:
 

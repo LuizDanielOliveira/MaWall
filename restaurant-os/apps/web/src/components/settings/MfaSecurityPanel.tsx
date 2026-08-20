@@ -11,14 +11,10 @@ import {
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/auth-context";
-import { ApiError, api, type MfaEnrollment } from "../../lib/api";
+import { api, type MfaEnrollment } from "../../lib/api";
+import { safeAuthErrorMessage } from "../../lib/auth-error-message.js";
 import { Button, ConfirmDialog, Input } from "../../ui/components";
 import { formatDateTime } from "../../ui/formatters";
-
-function messageFrom(error: unknown, fallback: string) {
-  if (error instanceof ApiError) return error.message;
-  return error instanceof Error ? error.message : fallback;
-}
 
 function formatDate(value: string | null) {
   if (!value) return null;
@@ -89,7 +85,13 @@ export function MfaSecurityPanel({ token }: { token: string }) {
       await queryClient.invalidateQueries({ queryKey: ["auth", "mfa"] });
     } catch (startError) {
       setEnrollment(null);
-      setError(messageFrom(startError, t("settings.mfa.startError")));
+      setError(
+        safeAuthErrorMessage(startError, {
+          surface: "mfa-settings",
+          fallback: t("settings.mfa.startError"),
+          translate: (key, values) => t(`auth.safeErrors.${key}`, values),
+        }),
+      );
     } finally {
       setBusy(null);
     }
@@ -114,7 +116,13 @@ export function MfaSecurityPanel({ token }: { token: string }) {
         result.reauthenticationRequired,
       );
     } catch (confirmError) {
-      setError(messageFrom(confirmError, t("settings.mfa.confirmError")));
+      setError(
+        safeAuthErrorMessage(confirmError, {
+          surface: "mfa-settings",
+          fallback: t("settings.mfa.confirmError"),
+          translate: (key, values) => t(`auth.safeErrors.${key}`, values),
+        }),
+      );
     } finally {
       setBusy(null);
     }
@@ -129,7 +137,13 @@ export function MfaSecurityPanel({ token }: { token: string }) {
       presentRecoveryCodes(result.recoveryCodes, false);
       await queryClient.invalidateQueries({ queryKey: ["auth", "mfa"] });
     } catch (regenerateError) {
-      setError(messageFrom(regenerateError, t("settings.mfa.regenerateError")));
+      setError(
+        safeAuthErrorMessage(regenerateError, {
+          surface: "mfa-settings",
+          fallback: t("settings.mfa.regenerateError"),
+          translate: (key, values) => t(`auth.safeErrors.${key}`, values),
+        }),
+      );
     } finally {
       setBusy(null);
     }
@@ -146,7 +160,13 @@ export function MfaSecurityPanel({ token }: { token: string }) {
         requireReauthentication(t("settings.mfa.reauthMessage"));
       }
     } catch (disableError) {
-      setError(messageFrom(disableError, t("settings.mfa.disableError")));
+      setError(
+        safeAuthErrorMessage(disableError, {
+          surface: "mfa-settings",
+          fallback: t("settings.mfa.disableError"),
+          translate: (key, values) => t(`auth.safeErrors.${key}`, values),
+        }),
+      );
       setShowDisable(false);
     } finally {
       setBusy(null);

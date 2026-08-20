@@ -369,6 +369,7 @@ const SEVERITY_BY_CODE = new Map([
   ["HTTP_REDIRECTED", "SEV2"],
   ["CONTRACT_INVALID", "SEV2"],
   ["RESPONSE_TOO_LARGE", "SEV2"],
+  ["RELEASE_IDENTITY_DIVERGED", "SEV2"],
 ]);
 
 function severityFor(observation) {

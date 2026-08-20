@@ -16,6 +16,8 @@ manifesto nem nos smokes.
    production.
 2. Execute `pnpm release:verify --candidate-sha=<sha> --candidate-branch=<branch>`.
 3. Confirme um backup R2 `VERIFIED` com menos de 25 horas e um restore drill.
+   Preserve, sem reserializar, o relatório canônico de schema 2 e seu binding
+   canônico. Schema 1 não é compatível com REL/FIELD.
 4. Preserve o inventário versionado de production como fato do candidato e
    capture, por leitura autenticada, um segundo inventário de staging antes da
    promoção. Staging precisa estar `AUTHENTICATED_COMPLETE`, conter IDs de
@@ -62,11 +64,21 @@ node scripts/release-manifest.mjs verify `
   docs/releases/rel-00-beta-candidate.json `
   docs/releases/rel-00-railway-inventory-2026-08-20.json `
   artifacts/releases/<id>/staging-railway-before.json `
-  docs/releases/full-capability-sandbox.json
+  docs/releases/full-capability-sandbox.json `
+  artifacts/backup/<backup-id>/restore-report.json `
+  artifacts/backup/<backup-id>/restore-binding.json
 ```
 
-Os seis caminhos são obrigatórios. O verificador abre os seis arquivos,
-calcula o SHA-256 dos bytes exatos do evidence REL-00 e exige que ele coincida
+Os oito caminhos são obrigatórios. O verificador abre todos os arquivos e lê
+relatório e binding de restore por descritores estáveis. Symlink/junction em
+qualquer componente desses dois caminhos de restore, mutação desses arquivos
+durante a leitura, schema 1, BOM, CRLF, UTF-8 inválido, chave duplicada ou
+serialização não canônica reprovam. Não existe argumento de receipt: um nono
+caminho é recusado, porque receipt opaco sem verificador externo não pode elevar
+confiança.
+
+O verificador calcula o SHA-256 dos bytes exatos do evidence REL-00 e exige que
+ele coincida
 com `evidence.localEvidenceSha256`. O SHA-256 dos bytes exatos de
 `rel-00-beta-candidate.json` também precisa coincidir com
 `evidence.candidateManifestSha256`. O inventário production é validado pelos
@@ -81,6 +93,14 @@ Program Truth cobre exatamente
 `docs/program/blockers.md`. Copiar valores visualmente ou alterar um nibble não
 produz um manifesto válido.
 
+Preencha `backup.restoreReportSha256` e `backup.restoreBindingSha256` com
+`sha256:<64 hex>` dos mesmos bytes reabertos pelo verificador. O binding de
+schema 2 precisa cruzar exatamente candidato, migration head, ambiente
+`production`, backup ID, hash do manifest, hash do ciphertext, autoridade de
+storage e todos os horários de backup/restore. REL calcula a idade a partir de
+`backupFinishedAt` no instante exato `startedAt` do REL; uma avaliação anterior
+ou posterior, mesmo estruturalmente válida, não vale para aquela execução.
+
 Um relatório cuja estrutura e cadeia local são íntegras imprime
 `REHEARSAL_STRUCTURE_VALID`, nunca `PASS` nem `GO`. A saída inclui
 `externalEvidenceAttestation: UNVERIFIED_OPAQUE_REFERENCES`, porque referências
@@ -90,6 +110,11 @@ de promoção e os blockers ainda abertos; nesta fundação ela permanece
 `promotionDecision: NO_GO` e `promotionEligible: false`. Somente um gate de
 promoção externo, futuro e preso às evidências canônicas pode autorizar
 produção.
+
+A mesma saída explicita `restoreEvidenceStatus: STRUCTURE_VALID` e
+`restoreEvidenceAttestation: ATTESTATION_UNVERIFIED`, além dos dois hashes
+exatos. Esses campos não contradizem o `NO_GO`: provam apenas estrutura e
+proveniência local dos bytes, não uma atestação externa.
 
 `releaseId` não é um rótulo livre do ensaio: copie exatamente o identificador
 imutável do snapshot REL-00. Use diretório/evidence refs opacas para distinguir
@@ -158,7 +183,9 @@ node scripts/field-rehearsal.mjs verify `
   docs/releases/rel-00-beta-candidate.json `
   docs/releases/rel-00-railway-inventory-2026-08-20.json `
   artifacts/releases/<release-id>/staging-railway-before.json `
-  docs/releases/full-capability-sandbox.json
+  docs/releases/full-capability-sandbox.json `
+  artifacts/backup/<backup-id>/restore-report.json `
+  artifacts/backup/<backup-id>/restore-binding.json
 ```
 
 O FIELD calcula o SHA-256 dos bytes exatos do manifesto REL informado e o
@@ -167,6 +194,12 @@ reexecuta integralmente a validação REL contra o evidence REL-00 e o snapshot
 candidato. Alterar a formatação do manifesto depois de registrar o hash exige
 gerar nova evidência; isso impede que o FIELD aponte para um documento diferente
 do que foi realmente aprovado.
+
+FIELD não reutiliza a avaliação feita no REL. Ele reabre os mesmos bytes
+canônicos de relatório e binding, recalcula os hashes e reavalia frescor no seu
+próprio `startedAt`; a avaliação aninhada do REL precisa ter exatamente esse
+horário. Os dois caminhos adicionais são obrigatórios também no FIELD e um
+receipt opaco adicional é recusado.
 
 FIELD-01 mantém `schemaVersion: 1` no seu namespace próprio; isso não é o v1 do
 manifesto candidato. Um FIELD estruturalmente válido imprime
@@ -177,10 +210,11 @@ manifesto candidato. Um FIELD estruturalmente válido imprime
 O verificador só aceita zero vazamento cross-tenant, duplicidade, divergência de
 total, estado financeiro desconhecido, falso vazio normal e P0 incondicional;
 backup precisa ter menos de 25 horas e `criteria.backupAgeHours` é recalculado
-a partir de `release.backup.verifiedAt` no início do FIELD, não digitado
+a partir do `backupFinishedAt` preso ao binding no início do FIELD, não digitado
 livremente. Alerta, restore e rollback precisam ser declarados, mas permanecem
-não atestados até existir um receipt autenticado que o CLI consiga reabrir. A
-aprovação humana continua obrigatória mesmo com o JSON válido.
+`ATTESTATION_UNVERIFIED`; o CLI atual deliberadamente não aceita receipt. Uma
+integração futura só poderá elevar isso com verificador externo autenticado e
+claims exatos. A aprovação humana continua obrigatória mesmo com o JSON válido.
 
 Arquivo ausente ou JSON inválido nos CLIs resulta apenas em JSON estruturado
 `NO_GO` com o nome lógico da entrada. O verificador não imprime caminho local,

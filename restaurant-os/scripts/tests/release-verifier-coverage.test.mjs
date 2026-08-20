@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import {
+  HERMETIC_PRISMA_GENERATE_DATABASE_URL,
+  createHermeticPrismaGenerateEnvironment,
+} from "../lib/hermetic-prisma-generate.mjs";
 import { REL00_REQUIRED_PHASES } from "../lib/release-rehearsal.mjs";
 
 const source = await readFile(
@@ -40,6 +44,39 @@ test("migration policy runs before any dependency or database work", () => {
   assert.match(runnerSource, /--diff-filter=DMR/u);
 });
 
+test("Prisma generate sobrescreve DATABASE_URL somente na propria fase", () => {
+  const inheritedDatabaseUrl = new URL(
+    "postgresql://production.internal/mawall",
+  );
+  inheritedDatabaseUrl.username = ["inherited", "user"].join("-");
+  inheritedDatabaseUrl.password = ["inherited", "value"].join("-");
+  const inheritedDatabaseUrlString = inheritedDatabaseUrl.toString();
+  const inherited = Object.freeze({
+    DATABASE_URL: inheritedDatabaseUrlString,
+    PATH: "toolchain-sentinel",
+  });
+  const environment = createHermeticPrismaGenerateEnvironment(inherited);
+  const parsed = new URL(environment.DATABASE_URL);
+
+  assert.equal(inherited.DATABASE_URL, inheritedDatabaseUrlString);
+  assert.notEqual(environment, inherited);
+  assert.equal(environment.PATH, inherited.PATH);
+  assert.equal(environment.DATABASE_URL, HERMETIC_PRISMA_GENERATE_DATABASE_URL);
+  assert.equal(parsed.protocol, "postgresql:");
+  assert.equal(parsed.hostname, "prisma-generate.invalid");
+  assert.equal(parsed.username, "");
+  assert.equal(parsed.password, "");
+
+  assert.equal(
+    [...source.matchAll(/createHermeticPrismaGenerateEnvironment\(/gu)].length,
+    1,
+  );
+  assert.match(
+    source,
+    /pnpmPhase\(\s*"prisma-client-generate",[\s\S]*?env: createHermeticPrismaGenerateEnvironment\(process\.env\),[\s\S]*?\);/u,
+  );
+});
+
 test("database, browser and process proofs are not represented as skips", () => {
   assert.match(source, /test:integration/u);
   assert.match(source, /test:e2e/u);
@@ -47,6 +84,30 @@ test("database, browser and process proofs are not represented as skips", () => 
   assert.match(source, /check:web:quality/u);
   assert.match(source, /check:menu:browser/u);
   assert.doesNotMatch(source, /skip(?:Database|Browser|Process)/u);
+});
+
+test("release verifier covers the R2 read-only adapter in unit and Workers runtime", () => {
+  for (const path of [
+    "services/external-watchdog/test/probes.test.mjs",
+    "services/external-watchdog/test/readonly-r2-s3.test.mjs",
+  ]) {
+    assert.equal(source.includes(`"${path}"`), true, path);
+  }
+  assert.match(
+    source,
+    /pnpmPhase\("external-watchdog-runtime",[\s\S]*?"test:runtime"/u,
+  );
+});
+
+test("release verifier cannot omit schema-2 restore and REL/FIELD contracts", () => {
+  assert.equal(
+    source.includes('"services/db-backup/test/restore-evidence.test.mjs"'),
+    true,
+  );
+  assert.match(
+    source,
+    /pnpmPhase\("recovery-contract-tests", \["check:recovery-contract"\]\)/u,
+  );
 });
 
 test("browser proofs preserve provisioned engines without reopening Vite inputs", () => {

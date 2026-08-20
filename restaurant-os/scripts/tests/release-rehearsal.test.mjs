@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,6 +29,12 @@ import {
   restoreReportProblems,
   stagingRollbackAncestryProblems,
 } from "../lib/release-rehearsal.mjs";
+import {
+  bindInventoryVariablesToCandidate,
+  completeRailwayInventoryV2,
+  inventoryBytes,
+  partialRailwayInventoryV2,
+} from "./helpers/railway-inventory-v2.mjs";
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const PROJECT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -62,7 +69,7 @@ test("accepts a complete staging release and measured rollback", () => {
 
 test("refuses stale backup, missing service and secret-bearing evidence", () => {
   const report = releaseReport();
-  report.backup.verifiedAt = "2026-08-10T00:00:00.000Z";
+  report.backup.verifiedAt = "2026-08-18T00:00:00.000Z";
   report.backup.ageHours = 60;
   delete report.services.api;
   report.executedBy = "Bearer secret-value";
@@ -71,6 +78,145 @@ test("refuses stale backup, missing service and secret-bearing evidence", () => 
   assert.ok(problems.includes("RELEASE_BACKUP_FRESHNESS_INVALID"));
   assert.ok(problems.includes("RELEASE_SERVICES_KEYS_INVALID"));
   assert.ok(problems.includes("RELEASE_PII_OR_SECRET_RISK"));
+});
+
+test("REL and FIELD timestamps require a strict ISO roundtrip", () => {
+  const release = releaseReport();
+  release.startedAt = "2026-09-31T12:00:00.000Z";
+  release.finishedAt = "2026-10-01T13:00:00.000Z";
+  assert.ok(releaseProblems(release).includes("RELEASE_WINDOW_INVALID"));
+
+  const field = fieldReport();
+  field.startedAt = "2026-09-31T14:00:00.000Z";
+  field.completedAt = "2026-10-01T16:00:00.000Z";
+  assert.ok(fieldProblems(field).includes("FIELD_WINDOW_INVALID"));
+});
+
+test("measured release metrics never coerce strings or booleans", () => {
+  for (const value of ["1", true]) {
+    const report = releaseReport();
+    report.backup.ageHours = value;
+    assert.ok(
+      releaseProblems(report).includes("RELEASE_BACKUP_FRESHNESS_INVALID"),
+      String(value),
+    );
+  }
+
+  const rollback = releaseReport();
+  rollback.rollback.rtoMs = "300000";
+  assert.ok(releaseProblems(rollback).includes("RELEASE_ROLLBACK_RTO_INVALID"));
+
+  for (const value of ["3", true]) {
+    const field = fieldReport();
+    field.criteria.backupAgeHours = value;
+    const problems = fieldProblems(field);
+    assert.ok(problems.includes("FIELD_BACKUP_AGE_INVALID"), String(value));
+    assert.ok(
+      problems.includes("FIELD_BACKUP_AGE_RELEASE_MISMATCH"),
+      String(value),
+    );
+  }
+});
+
+test("REL and FIELD textual schema values reject arrays and objects", () => {
+  const releaseCases = [
+    [
+      "approvedBy",
+      (report) => {
+        report.approvedBy = [report.approvedBy];
+      },
+      "RELEASE_APPROVER_INVALID",
+    ],
+    [
+      "executedBy",
+      (report) => {
+        report.executedBy = { value: report.executedBy };
+      },
+      "RELEASE_EXECUTOR_INVALID",
+    ],
+    [
+      "restoreDrillEvidenceRef",
+      (report) => {
+        report.backup.restoreDrillEvidenceRef = [
+          report.backup.restoreDrillEvidenceRef,
+        ];
+      },
+      "RELEASE_RESTORE_EVIDENCE_INVALID",
+    ],
+    [
+      "localEvidenceRef",
+      (report) => {
+        report.evidence.localEvidenceRef = {
+          value: report.evidence.localEvidenceRef,
+        };
+      },
+      "RELEASE_EVIDENCE_REF_INVALID",
+    ],
+    [
+      "service evidenceRef",
+      (report) => {
+        report.services.api.evidenceRef = [report.services.api.evidenceRef];
+      },
+      "RELEASE_SERVICE_EVIDENCE_INVALID:api",
+    ],
+    [
+      "smoke evidenceRef",
+      (report) => {
+        report.smoke.api.evidenceRef = { value: report.smoke.api.evidenceRef };
+      },
+      "RELEASE_SMOKE_EVIDENCE_INVALID:api",
+    ],
+  ];
+  for (const [label, mutate, expected] of releaseCases) {
+    const report = releaseReport();
+    mutate(report);
+    assert.ok(releaseProblems(report).includes(expected), label);
+  }
+
+  const fieldCases = [
+    [
+      "operator",
+      (report) => {
+        report.operator = [report.operator];
+      },
+      "FIELD_OPERATOR_INVALID",
+    ],
+    [
+      "flow evidenceRef",
+      (report) => {
+        report.flows[0].evidenceRef = { value: report.flows[0].evidenceRef };
+      },
+      `FIELD_FLOW_EVIDENCE_INVALID:${FIELD_FLOWS[0]}`,
+    ],
+    [
+      "training operatorRole",
+      (report) => {
+        report.training.operatorRole = [report.training.operatorRole];
+      },
+      "FIELD_TRAINING_NOT_PASS",
+    ],
+    [
+      "training evidenceRef",
+      (report) => {
+        report.training.evidenceRef = {
+          value: report.training.evidenceRef,
+        };
+      },
+      "FIELD_TRAINING_NOT_PASS",
+    ],
+    [
+      "study evidenceRef",
+      (report) => {
+        report.moderatedStudy.evidenceRef = [report.moderatedStudy.evidenceRef];
+      },
+      "FIELD_MODERATED_STUDY_EVIDENCE_INVALID:evidenceRef",
+    ],
+  ];
+  for (const [label, mutate, expected] of fieldCases) {
+    const report = fieldReport();
+    mutate(report);
+    assert.ok(fieldProblems(report).includes(expected), label);
+  }
 });
 
 test("rejects dispositions outside the versioned candidate plan", () => {
@@ -185,6 +331,8 @@ test("REL-01 template separa policy de migration e rollback observado", () => {
   assert.equal(template.evidence.fullCapabilitySandboxSha256, null);
   assert.equal(template.evidence.candidateRailwayInventorySha256, null);
   assert.equal(template.evidence.stagingRailwayInventorySha256, null);
+  assert.equal(template.backup.restoreReportSha256, null);
+  assert.equal(template.backup.restoreBindingSha256, null);
   assert.deepEqual(template.featureFlags, BETA_PROFILE);
   for (const service of RELEASE_SERVICES) {
     assert.equal(
@@ -298,7 +446,7 @@ test("REL-01 binds Program Truth and keeps every smoke inside the release window
   );
 
   const smokeReport = releaseReport();
-  smokeReport.smoke.api.observedAt = "2026-08-12T11:59:59.999Z";
+  smokeReport.smoke.api.observedAt = "2026-08-20T11:59:59.999Z";
   assert.ok(
     releaseProblems(smokeReport).includes("RELEASE_SMOKE_NOT_PASS:api"),
   );
@@ -348,7 +496,7 @@ test("REL-01 exige snapshot staging fresco e anterior ao inicio", () => {
   const exactlyOneHour = releaseReport();
   const exactlyBindings = releaseBindings(exactlyOneHour);
   exactlyBindings.stagingRailwayInventory.capturedAt =
-    "2026-08-12T11:00:00.000Z";
+    "2026-08-20T11:00:00.000Z";
   refreshStagingInventorySource(exactlyOneHour, exactlyBindings);
   assert.deepEqual(
     releaseRehearsalProblems(exactlyOneHour, exactlyBindings),
@@ -357,7 +505,7 @@ test("REL-01 exige snapshot staging fresco e anterior ao inicio", () => {
 
   const stale = releaseReport();
   const staleBindings = releaseBindings(stale);
-  staleBindings.stagingRailwayInventory.capturedAt = "2026-08-12T10:59:59.999Z";
+  staleBindings.stagingRailwayInventory.capturedAt = "2026-08-20T10:59:59.999Z";
   refreshStagingInventorySource(stale, staleBindings);
   assert.ok(
     releaseRehearsalProblems(stale, staleBindings).includes(
@@ -368,13 +516,101 @@ test("REL-01 exige snapshot staging fresco e anterior ao inicio", () => {
   const future = releaseReport();
   const futureBindings = releaseBindings(future);
   futureBindings.stagingRailwayInventory.capturedAt =
-    "2026-08-12T12:00:00.001Z";
+    "2026-08-20T12:00:00.001Z";
   refreshStagingInventorySource(future, futureBindings);
   assert.ok(
     releaseRehearsalProblems(future, futureBindings).includes(
       "RELEASE_STAGING_RAILWAY_INVENTORY_CAPTURE_INVALID",
     ),
   );
+});
+
+test("REL-01 exige candidate inventory em ate 24h do evidence local", () => {
+  const exact = releaseReport();
+  const exactBindings = releaseBindings(exact);
+  replaceCandidateInventoryCapture(
+    exact,
+    exactBindings,
+    "2026-08-19T10:00:00.000Z",
+  );
+  assert.deepEqual(
+    releaseRehearsalProblems(exact, exactBindings, {
+      now: "2026-08-20T13:00:00.000Z",
+    }),
+    [],
+  );
+
+  const stale = releaseReport();
+  const staleBindings = releaseBindings(stale);
+  replaceCandidateInventoryCapture(
+    stale,
+    staleBindings,
+    "2026-08-19T09:59:59.999Z",
+  );
+  assert.ok(
+    releaseRehearsalProblems(stale, staleBindings, {
+      now: "2026-08-20T13:00:00.000Z",
+    }).includes("RELEASE_CANDIDATE_RAILWAY_INVENTORY_CAPTURE_INVALID"),
+  );
+});
+
+test("REL-01 recusa janela futura alem do clock skew", () => {
+  const report = releaseReport();
+  const bindings = releaseBindings(report);
+  assert.deepEqual(
+    releaseRehearsalProblems(report, bindings, {
+      now: "2026-08-20T12:55:00.000Z",
+    }),
+    [],
+  );
+  assert.ok(
+    releaseRehearsalProblems(report, bindings, {
+      now: "2026-08-20T12:54:59.999Z",
+    }).includes("RELEASE_WINDOW_FUTURE"),
+  );
+});
+
+test("REL-01 exige bytes staging UTF-8 fatais e canonicamente exatos antes do digest", () => {
+  const templateReport = releaseReport();
+  const templateBindings = releaseBindings(templateReport);
+  const canonical = templateBindings.stagingRailwayInventorySource;
+  const canonicalText = canonical.toString("utf8");
+  const secretMarker = "staging-shadow-secret-must-never-surface";
+  const variants = [
+    [
+      "duplicate key with hidden secret",
+      Buffer.from(
+        canonicalText.replace(
+          '  "collection": {',
+          `  "collection": {"secretToken": ${JSON.stringify(secretMarker)}},\n  "collection": {`,
+        ),
+        "utf8",
+      ),
+    ],
+    ["CRLF", Buffer.from(canonicalText.replaceAll("\n", "\r\n"), "utf8")],
+    ["BOM", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), canonical])],
+    ["invalid UTF-8", Buffer.concat([Buffer.from([0xff]), canonical])],
+  ];
+
+  for (const [name, source] of variants) {
+    const report = releaseReport();
+    const bindings = releaseBindings(report);
+    bindings.stagingRailwayInventorySource = source;
+    report.evidence.stagingRailwayInventorySha256 = byteEvidenceDigest(source);
+    const problems = releaseRehearsalProblems(report, bindings);
+    assert.ok(
+      problems.includes(
+        "RELEASE_STAGING_RAILWAY_INVENTORY_SOURCE_NON_CANONICAL",
+      ),
+      name,
+    );
+    assert.equal(
+      problems.includes("RELEASE_STAGING_RAILWAY_INVENTORY_DIGEST_MISMATCH"),
+      false,
+      name,
+    );
+    assert.equal(problems.join("\n").includes(secretMarker), false, name);
+  }
 });
 
 test("REL-01 usa staging-before mesmo se production selecionar outro targetRef", () => {
@@ -518,7 +754,7 @@ test("REL-00 evidence requires the exact ordered all-green phase catalog", () =>
     skipped: 1,
     total: 10,
   };
-  phase.finishedAt = "2026-08-12T09:00:00.000Z";
+  phase.finishedAt = "2026-08-20T09:00:00.000Z";
   forgedBindings.localEvidence.unexpected = "person@example.com";
   refreshLocalEvidenceSource(forgedReport, forgedBindings);
   const problems = releaseRehearsalProblems(forgedReport, forgedBindings);
@@ -646,7 +882,7 @@ test("FIELD-01 requires the moderated 8-12 person accessibility study", () => {
   weak.moderatedStudy.taskCompletionRate = 0.89;
   weak.moderatedStudy.totalUnderstandingRate = 0.99;
   weak.moderatedStudy.financialOrPrivacyErrors = 1;
-  weak.moderatedStudy.startedAt = "2026-08-12T13:59:00.000Z";
+  weak.moderatedStudy.startedAt = "2026-08-20T13:59:00.000Z";
   const problems = fieldProblems(weak);
   assert.ok(
     problems.includes("FIELD_MODERATED_STUDY_PARTICIPANT_COUNT_INVALID"),
@@ -705,7 +941,52 @@ test("FIELD-01 binds backup age and requires opaque training evidence", () => {
   assert.ok(fieldProblems(training).includes("FIELD_TRAINING_NOT_PASS"));
 });
 
-test("REL and FIELD CLIs revalidate local bytes without attesting opaque refs", () => {
+test("REL cross-binds the exact schema-2 restore identity and byte digests", () => {
+  const identityReport = releaseReport();
+  const identityBindings = releaseBindings(identityReport);
+  identityBindings.restoreEvidence.binding.candidateSha = TARGET_SHA;
+  assert.ok(
+    releaseRehearsalProblems(identityReport, identityBindings).includes(
+      "RELEASE_RESTORE_EVIDENCE_IDENTITY_MISMATCH",
+    ),
+  );
+
+  const digestReport = releaseReport();
+  const digestBindings = releaseBindings(digestReport);
+  digestReport.backup.restoreBindingSha256 = flipLastNibble(
+    digestReport.backup.restoreBindingSha256,
+  );
+  assert.ok(
+    releaseRehearsalProblems(digestReport, digestBindings).includes(
+      "RELEASE_RESTORE_EVIDENCE_DIGEST_MISMATCH",
+    ),
+  );
+
+  const timeReport = releaseReport();
+  const timeBindings = releaseBindings(timeReport, {
+    restoreAssessedAt: "2026-08-20T12:00:00.001Z",
+  });
+  assert.ok(
+    releaseRehearsalProblems(timeReport, timeBindings).includes(
+      "RELEASE_RESTORE_EVIDENCE_ASSESSMENT_TIME_INVALID",
+    ),
+  );
+});
+
+test("FIELD requires a new restore assessment at its own startedAt", () => {
+  const report = fieldReport();
+  const fixture = fieldFixture(report);
+  fixture.bindings.releaseBindings.restoreEvidence.assessment.assessedAt =
+    fixture.bindings.releaseReport.startedAt;
+
+  assert.ok(
+    fieldRehearsalProblems(fixture.report, fixture.bindings).includes(
+      "FIELD_RESTORE_EVIDENCE_NOT_REASSESSED_AT_FIELD_START",
+    ),
+  );
+});
+
+test("REL and FIELD CLIs reject well-formed evidence not sourced from candidate tree", () => {
   const directory = mkdtempSync(join(tmpdir(), "mawall-rel-field-"));
   let cleanupPhaseArtifacts = () => {};
   try {
@@ -731,6 +1012,8 @@ test("REL and FIELD CLIs revalidate local bytes without attesting opaque refs", 
       "staging-railway-inventory.json",
     );
     const sandboxPath = join(directory, "full-capability-sandbox.json");
+    const restoreReportPath = join(directory, "restore-report.json");
+    const restoreBindingPath = join(directory, "restore-binding.json");
     const fieldPath = join(directory, "field.json");
     writeFileSync(releasePath, releaseSource);
     writeFileSync(localPath, releaseBinding.localEvidenceSource);
@@ -744,6 +1027,8 @@ test("REL and FIELD CLIs revalidate local bytes without attesting opaque refs", 
       releaseBinding.stagingRailwayInventorySource,
     );
     writeFileSync(sandboxPath, releaseBinding.sandboxProfileSource);
+    writeFileSync(restoreReportPath, releaseBinding.restoreReportSource);
+    writeFileSync(restoreBindingPath, releaseBinding.restoreBindingSource);
     writeFileSync(fieldPath, jsonBytes(fieldEvidence));
 
     const releaseResult = spawnSync(
@@ -757,17 +1042,24 @@ test("REL and FIELD CLIs revalidate local bytes without attesting opaque refs", 
         candidateInventoryPath,
         stagingInventoryPath,
         sandboxPath,
+        restoreReportPath,
+        restoreBindingPath,
       ],
       { encoding: "utf8" },
     );
-    assert.equal(releaseResult.status, 0, releaseResult.stderr);
-    const releaseOutput = JSON.parse(releaseResult.stdout);
-    assert.equal(releaseOutput.status, "REHEARSAL_STRUCTURE_VALID");
-    assert.equal(
-      releaseOutput.externalEvidenceAttestation,
-      "UNVERIFIED_OPAQUE_REFERENCES",
+    assert.equal(releaseResult.status, 1, releaseResult.stdout);
+    const releaseOutput = JSON.parse(releaseResult.stderr);
+    assert.equal(releaseOutput.status, "NO_GO");
+    assert.ok(
+      releaseOutput.problems.includes(
+        "RELEASE_CANDIDATE_INVENTORY_NOT_FROM_CANDIDATE_TREE",
+      ),
     );
-    assert.equal(releaseOutput.promotionDecision, "NO_GO");
+    assert.ok(
+      releaseOutput.problems.includes(
+        "RELEASE_CANDIDATE_MANIFEST_NOT_FROM_CANDIDATE_TREE",
+      ),
+    );
 
     const fieldResult = spawnSync(
       process.execPath,
@@ -781,19 +1073,199 @@ test("REL and FIELD CLIs revalidate local bytes without attesting opaque refs", 
         candidateInventoryPath,
         stagingInventoryPath,
         sandboxPath,
+        restoreReportPath,
+        restoreBindingPath,
       ],
       { encoding: "utf8" },
     );
-    assert.equal(fieldResult.status, 0, fieldResult.stderr);
-    const fieldOutput = JSON.parse(fieldResult.stdout);
-    assert.equal(fieldOutput.status, "FIELD_STRUCTURE_VALID");
-    assert.equal(
-      fieldOutput.externalEvidenceAttestation,
-      "UNVERIFIED_OPAQUE_REFERENCES",
+    assert.equal(fieldResult.status, 1, fieldResult.stdout);
+    const fieldOutput = JSON.parse(fieldResult.stderr);
+    assert.equal(fieldOutput.status, "NO_GO");
+    assert.ok(
+      fieldOutput.problems.includes(
+        "FIELD_RELEASE_CANDIDATE_TREE_NOT_VALIDATED",
+      ),
     );
-    assert.equal(fieldOutput.promotionDecision, "NO_GO");
   } finally {
     cleanupPhaseArtifacts();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("REL CLI fails closed on schema-1, non-canonical bytes and a linked parent", () => {
+  const directory = mkdtempSync(join(tmpdir(), "mawall-rel-restore-"));
+  try {
+    const report = releaseReport();
+    const bindings = releaseBindings(report);
+    const paths = {
+      release: join(directory, "release.json"),
+      local: join(directory, "rel00.json"),
+      candidate: join(directory, "candidate.json"),
+      candidateInventory: join(directory, "candidate-inventory.json"),
+      stagingInventory: join(directory, "staging-inventory.json"),
+      sandbox: join(directory, "sandbox.json"),
+      restore: join(directory, "restore-report.json"),
+      binding: join(directory, "restore-binding.json"),
+      field: join(directory, "field.json"),
+    };
+    writeFileSync(paths.release, jsonBytes(report));
+    writeFileSync(paths.local, bindings.localEvidenceSource);
+    writeFileSync(paths.candidate, bindings.candidateManifestSource);
+    writeFileSync(
+      paths.candidateInventory,
+      bindings.candidateRailwayInventorySource,
+    );
+    writeFileSync(
+      paths.stagingInventory,
+      bindings.stagingRailwayInventorySource,
+    );
+    writeFileSync(paths.sandbox, bindings.sandboxProfileSource);
+    writeFileSync(paths.restore, bindings.restoreReportSource);
+    writeFileSync(paths.binding, bindings.restoreBindingSource);
+    writeFileSync(paths.field, jsonBytes(fieldReport()));
+
+    const invoke = (restorePath) =>
+      spawnSync(
+        process.execPath,
+        [
+          fileURLToPath(new URL("../release-manifest.mjs", import.meta.url)),
+          "verify",
+          paths.release,
+          paths.local,
+          paths.candidate,
+          paths.candidateInventory,
+          paths.stagingInventory,
+          paths.sandbox,
+          restorePath,
+          paths.binding,
+        ],
+        { encoding: "utf8" },
+      );
+
+    const secret = "Bearer-do-not-echo-this-value";
+    const schemaOnePath = join(directory, "schema-one.json");
+    writeFileSync(
+      schemaOnePath,
+      jsonBytes({ schemaVersion: 1, rawOutput: secret }),
+    );
+    const schemaOneResult = invoke(schemaOnePath);
+    assert.equal(schemaOneResult.status, 1);
+    const schemaOneOutput = JSON.parse(schemaOneResult.stderr);
+    assert.equal(schemaOneOutput.status, "NO_GO");
+    assert.ok(
+      schemaOneOutput.problems.includes(
+        "RELEASE_RESTORE_EVIDENCE_PROBLEM:RESTORE_REPORT_SCHEMA_INVALID",
+      ),
+    );
+    assert.doesNotMatch(schemaOneResult.stderr, new RegExp(secret, "u"));
+    assert.equal(schemaOneResult.stderr.includes(schemaOnePath), false);
+
+    const crlfPath = join(directory, "restore-crlf.json");
+    writeFileSync(
+      crlfPath,
+      Buffer.from(
+        bindings.restoreReportSource.toString("utf8").replace(/\n/gu, "\r\n"),
+        "utf8",
+      ),
+    );
+    const crlfResult = invoke(crlfPath);
+    assert.equal(crlfResult.status, 1);
+    const crlfOutput = JSON.parse(crlfResult.stderr);
+    assert.ok(
+      crlfOutput.problems.includes(
+        "RELEASE_RESTORE_EVIDENCE_PROBLEM:RESTORE_REPORT_ENCODING_NON_CANONICAL",
+      ),
+    );
+    assert.equal(crlfResult.stderr.includes(crlfPath), false);
+
+    const realDirectory = join(directory, "real-restore");
+    const linkedDirectory = join(directory, "linked-restore");
+    mkdirSync(realDirectory);
+    writeFileSync(
+      join(realDirectory, "restore.json"),
+      bindings.restoreReportSource,
+    );
+    symlinkSync(
+      realDirectory,
+      linkedDirectory,
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    const linkedPath = join(linkedDirectory, "restore.json");
+    const linkedResult = invoke(linkedPath);
+    assert.equal(linkedResult.status, 1);
+    assert.deepEqual(JSON.parse(linkedResult.stderr), {
+      status: "NO_GO",
+      code: "RELEASE_RESTORE_EVIDENCE_READ_FAILED",
+      input: "restoreReport",
+      reason: "RESTORE_REPORT_SYMLINK_FORBIDDEN",
+    });
+    assert.equal(linkedResult.stderr.includes(linkedPath), false);
+
+    writeFileSync(paths.release, Buffer.from("null\n", "utf8"));
+    const nullReleaseResult = invoke(paths.restore);
+    assert.equal(nullReleaseResult.status, 1);
+    assert.deepEqual(JSON.parse(nullReleaseResult.stderr), {
+      status: "NO_GO",
+      code: "RELEASE_INPUT_SCHEMA_INVALID",
+      input: "releaseManifest",
+    });
+    assert.doesNotMatch(
+      nullReleaseResult.stderr,
+      /node:internal|at file:|release-manifest\.mjs:\d+/u,
+    );
+    assert.equal(nullReleaseResult.stderr.includes(paths.release), false);
+
+    const fieldScript = fileURLToPath(
+      new URL("../field-rehearsal.mjs", import.meta.url),
+    );
+    const invokeField = () =>
+      spawnSync(
+        process.execPath,
+        [
+          fieldScript,
+          "verify",
+          paths.field,
+          paths.release,
+          paths.local,
+          paths.candidate,
+          paths.candidateInventory,
+          paths.stagingInventory,
+          paths.sandbox,
+          paths.restore,
+          paths.binding,
+        ],
+        { encoding: "utf8" },
+      );
+    writeFileSync(paths.release, jsonBytes(report));
+    writeFileSync(paths.field, Buffer.from("null\n", "utf8"));
+    const nullFieldResult = invokeField();
+    assert.equal(nullFieldResult.status, 1);
+    assert.deepEqual(JSON.parse(nullFieldResult.stderr), {
+      status: "NO_GO",
+      code: "FIELD_INPUT_SCHEMA_INVALID",
+      input: "fieldEvidence",
+    });
+    assert.doesNotMatch(
+      nullFieldResult.stderr,
+      /node:internal|at file:|field-rehearsal\.mjs:\d+/u,
+    );
+    assert.equal(nullFieldResult.stderr.includes(paths.field), false);
+
+    writeFileSync(paths.field, jsonBytes(fieldReport()));
+    writeFileSync(paths.release, Buffer.from("null\n", "utf8"));
+    const nullNestedReleaseResult = invokeField();
+    assert.equal(nullNestedReleaseResult.status, 1);
+    assert.deepEqual(JSON.parse(nullNestedReleaseResult.stderr), {
+      status: "NO_GO",
+      code: "FIELD_INPUT_SCHEMA_INVALID",
+      input: "releaseManifest",
+    });
+    assert.doesNotMatch(
+      nullNestedReleaseResult.stderr,
+      /node:internal|at file:|field-rehearsal\.mjs:\d+/u,
+    );
+    assert.equal(nullNestedReleaseResult.stderr.includes(paths.release), false);
+  } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
@@ -810,6 +1282,8 @@ test("REL and FIELD CLIs report missing inputs as sanitized structured JSON", ()
       "definitely-missing-candidate-inventory.json",
       "definitely-missing-staging-inventory.json",
       "definitely-missing-sandbox.json",
+      "definitely-missing-restore-report.json",
+      "definitely-missing-restore-binding.json",
     ],
     { encoding: "utf8" },
   );
@@ -833,6 +1307,8 @@ test("REL and FIELD CLIs report missing inputs as sanitized structured JSON", ()
       "definitely-missing-candidate-inventory.json",
       "definitely-missing-staging-inventory.json",
       "definitely-missing-sandbox.json",
+      "definitely-missing-restore-report.json",
+      "definitely-missing-restore-binding.json",
     ],
     { encoding: "utf8" },
   );
@@ -845,6 +1321,88 @@ test("REL and FIELD CLIs report missing inputs as sanitized structured JSON", ()
   assert.doesNotMatch(fieldResult.stderr, /ENOENT|node:internal|at file:/u);
 });
 
+test("REL and FIELD require both restore artifacts and reject receipt injection", () => {
+  const releaseScript = fileURLToPath(
+    new URL("../release-manifest.mjs", import.meta.url),
+  );
+  const fieldScript = fileURLToPath(
+    new URL("../field-rehearsal.mjs", import.meta.url),
+  );
+  const releaseInputs = [
+    "release",
+    "rel00",
+    "candidate",
+    "candidate-inventory",
+    "staging-inventory",
+    "sandbox",
+  ];
+  const fieldInputs = ["field", ...releaseInputs];
+
+  const releaseMissingReport = spawnSync(
+    process.execPath,
+    [releaseScript, "verify", ...releaseInputs],
+    { encoding: "utf8" },
+  );
+  assert.deepEqual(JSON.parse(releaseMissingReport.stderr), {
+    status: "NO_GO",
+    code: "RESTORE_REPORT_PATH_REQUIRED",
+  });
+
+  const releaseMissingBinding = spawnSync(
+    process.execPath,
+    [releaseScript, "verify", ...releaseInputs, "restore-report"],
+    { encoding: "utf8" },
+  );
+  assert.deepEqual(JSON.parse(releaseMissingBinding.stderr), {
+    status: "NO_GO",
+    code: "RESTORE_BINDING_PATH_REQUIRED",
+  });
+
+  const fieldMissingBinding = spawnSync(
+    process.execPath,
+    [fieldScript, "verify", ...fieldInputs, "restore-report"],
+    { encoding: "utf8" },
+  );
+  assert.deepEqual(JSON.parse(fieldMissingBinding.stderr), {
+    status: "NO_GO",
+    code: "RESTORE_BINDING_PATH_REQUIRED",
+  });
+
+  const releaseReceiptInjection = spawnSync(
+    process.execPath,
+    [
+      releaseScript,
+      "verify",
+      ...releaseInputs,
+      "restore-report",
+      "restore-binding",
+      "opaque-receipt",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.deepEqual(JSON.parse(releaseReceiptInjection.stderr), {
+    status: "NO_GO",
+    code: "RELEASE_ARGUMENT_COUNT_INVALID",
+  });
+
+  const fieldReceiptInjection = spawnSync(
+    process.execPath,
+    [
+      fieldScript,
+      "verify",
+      ...fieldInputs,
+      "restore-report",
+      "restore-binding",
+      "opaque-receipt",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.deepEqual(JSON.parse(fieldReceiptInjection.stderr), {
+    status: "NO_GO",
+    code: "FIELD_ARGUMENT_COUNT_INVALID",
+  });
+});
+
 test("canonical evidence digest is independent of object insertion order", () => {
   assert.equal(
     canonicalEvidenceDigest({ a: 1, b: { c: true, d: 2 } }),
@@ -852,30 +1410,23 @@ test("canonical evidence digest is independent of object insertion order", () =>
   );
 });
 
-test("backup freshness uses the dump age, not only a recent restore timestamp", () => {
-  const report = restoreReport();
-  assert.deepEqual(
-    restoreReportProblems(report, new Date("2026-08-12T13:00:00.000Z")),
-    [],
-  );
+test("REL refuses a legacy schema-1 restore report in place of schema-2 artifacts", () => {
+  assert.deepEqual(restoreReportProblems({ schemaVersion: 1 }), [
+    "BACKUP_REPORT_SCHEMA_INVALID",
+  ]);
+  const report = releaseReport();
+  const bindings = releaseBindings(report);
+  bindings.restoreEvidence.assessment.status = "STRUCTURE_INVALID";
+  bindings.restoreEvidence.assessment.problems = [
+    "RESTORE_REPORT_SCHEMA_INVALID",
+  ];
 
-  report.rpoHours = 30;
+  const problems = releaseRehearsalProblems(report, bindings);
+  assert.ok(problems.includes("RELEASE_RESTORE_EVIDENCE_NOT_LOCALLY_VALID"));
   assert.ok(
-    restoreReportProblems(
-      report,
-      new Date("2026-08-12T13:00:00.000Z"),
-    ).includes("BACKUP_REPORT_STALE"),
-  );
-});
-
-test("backup report rejects extra fields that could carry secrets or customer data", () => {
-  const report = restoreReport();
-  report.rawOutput = "unexpected content";
-  assert.ok(
-    restoreReportProblems(
-      report,
-      new Date("2026-08-12T13:00:00.000Z"),
-    ).includes("BACKUP_REPORT_KEYS_INVALID"),
+    problems.includes(
+      "RELEASE_RESTORE_EVIDENCE_PROBLEM:RESTORE_REPORT_SCHEMA_INVALID",
+    ),
   );
 });
 
@@ -883,7 +1434,10 @@ function releaseProblems(report) {
   return releaseRehearsalProblems(report, releaseBindings(report));
 }
 
-function releaseBindings(report) {
+function releaseBindings(
+  report,
+  { restoreAssessedAt = report.startedAt } = {},
+) {
   const candidateManifest = JSON.parse(
     readFileSync(
       new URL(
@@ -899,21 +1453,28 @@ function releaseBindings(report) {
     unresolvedBlockerCodes: [...candidateManifest.promotion.blockerCodes],
   };
 
-  const candidateRailwayInventory = JSON.parse(
-    readFileSync(
-      new URL(
-        "../../docs/releases/rel-00-railway-inventory-2026-08-20.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
+  const candidateRailwayInventory = partialRailwayInventoryV2({
+    repositoryHead: report.candidateSha,
+    expectedDeploymentSha: TARGET_SHA,
+    capturedAt: "2026-08-20T09:30:00.000Z",
+  });
+  bindInventoryVariablesToCandidate(
+    candidateManifest,
+    candidateRailwayInventory,
   );
-  const candidateRailwayInventorySource = jsonBytes(candidateRailwayInventory);
+  const candidateRailwayInventorySource = inventoryBytes(
+    candidateRailwayInventory,
+  );
+  candidateManifest.railwayInventoryBinding.sha256 = byteEvidenceDigest(
+    candidateRailwayInventorySource,
+  );
+  candidateManifest.railwayInventoryBinding.state =
+    candidateRailwayInventory.state;
   const stagingRailwayInventory = completeRailwayInventory(report, {
     environment: "staging",
     environmentId: "90000000-0000-4000-8000-000000000003",
   });
-  const stagingRailwayInventorySource = jsonBytes(stagingRailwayInventory);
+  const stagingRailwayInventorySource = inventoryBytes(stagingRailwayInventory);
   const sandboxProfile = JSON.parse(
     readFileSync(
       new URL(
@@ -924,6 +1485,7 @@ function releaseBindings(report) {
     ),
   );
   const sandboxProfileSource = jsonBytes(sandboxProfile);
+  const restoreFixture = restoreEvidenceFixture(report, restoreAssessedAt);
 
   const localEvidence = {
     schemaVersion: 2,
@@ -951,8 +1513,8 @@ function releaseBindings(report) {
       promotionEligible: candidateManifest.promotion.promotionEligible,
       blockerCodes: candidateManifest.promotion.blockerCodes,
     },
-    startedAt: "2026-08-12T10:00:00.000Z",
-    finishedAt: "2026-08-12T11:00:00.000Z",
+    startedAt: "2026-08-20T10:00:00.000Z",
+    finishedAt: "2026-08-20T11:00:00.000Z",
     result: "PASS",
     failedPhase: null,
     programTruthDigest: report.evidence.programTruthDigest,
@@ -983,6 +1545,7 @@ function releaseBindings(report) {
     sandboxProfileSource,
     localEvidence,
     localEvidenceSource: jsonBytes(localEvidence),
+    ...restoreFixture,
   };
   report.evidence.localEvidenceSha256 = byteEvidenceDigest(
     bindings.localEvidenceSource,
@@ -1005,7 +1568,7 @@ function releaseBindings(report) {
 function localPhaseEvidence(candidateSha) {
   return REL00_REQUIRED_PHASES.map((name, index) => {
     const startedAt = new Date(
-      Date.parse("2026-08-12T10:00:00.000Z") + index * 60_000,
+      Date.parse("2026-08-20T10:00:00.000Z") + index * 60_000,
     ).toISOString();
     const finishedAt = new Date(Date.parse(startedAt) + 30_000).toISOString();
     return {
@@ -1071,12 +1634,49 @@ function materializePhaseArtifacts(report, bindings) {
 }
 
 function refreshStagingInventorySource(report, bindings) {
-  bindings.stagingRailwayInventorySource = jsonBytes(
+  bindings.stagingRailwayInventorySource = inventoryBytes(
     bindings.stagingRailwayInventory,
   );
   report.evidence.stagingRailwayInventorySha256 = byteEvidenceDigest(
     bindings.stagingRailwayInventorySource,
   );
+}
+
+function refreshCandidateInventorySource(report, bindings) {
+  bindings.candidateRailwayInventorySource = inventoryBytes(
+    bindings.candidateRailwayInventory,
+  );
+  const digest = byteEvidenceDigest(bindings.candidateRailwayInventorySource);
+  bindings.candidateManifest.railwayInventoryBinding.sha256 = digest;
+  bindings.candidateManifest.railwayInventoryBinding.state =
+    bindings.candidateRailwayInventory.state;
+  bindings.candidateManifestSource = jsonBytes(bindings.candidateManifest);
+  bindings.localEvidence.candidate.railwayInventory.sha256 = digest;
+  bindings.localEvidence.candidate.railwayInventory.state =
+    bindings.candidateRailwayInventory.state;
+  bindings.localEvidence.candidate.railwayInventory.repositoryHead =
+    bindings.candidateRailwayInventory.repositoryHead;
+  refreshLocalEvidenceSource(report, bindings);
+  report.evidence.candidateManifestSha256 = byteEvidenceDigest(
+    bindings.candidateManifestSource,
+  );
+  report.evidence.candidateRailwayInventorySha256 = digest;
+}
+
+function replaceCandidateInventoryCapture(report, bindings, capturedAt) {
+  const previous = bindings.candidateRailwayInventory;
+  bindings.candidateRailwayInventory = partialRailwayInventoryV2({
+    environment: previous.environment.name,
+    environmentId: previous.environment.id,
+    repositoryHead: previous.repositoryHead,
+    expectedDeploymentSha: previous.expectedDeploymentSha,
+    capturedAt,
+  });
+  bindInventoryVariablesToCandidate(
+    bindings.candidateManifest,
+    bindings.candidateRailwayInventory,
+  );
+  refreshCandidateInventorySource(report, bindings);
 }
 
 function fieldProblems(report) {
@@ -1086,7 +1686,9 @@ function fieldProblems(report) {
 
 function fieldFixture(report) {
   const releaseManifest = releaseReport();
-  const releaseBindingsValue = releaseBindings(releaseManifest);
+  const releaseBindingsValue = releaseBindings(releaseManifest, {
+    restoreAssessedAt: report.startedAt,
+  });
   const bindings = {
     releaseReport: releaseManifest,
     releaseReportSource: jsonBytes(releaseManifest),
@@ -1113,6 +1715,130 @@ function flipLastNibble(digest) {
   return `${digest.slice(0, -1)}${digest.endsWith("0") ? "1" : "0"}`;
 }
 
+function restoreEvidenceFixture(release, assessedAt) {
+  const backupId = release.backup.backupId;
+  const drillId = "badc0ffe-d00d-4ace-babe-cafebabefeed";
+  const objectKey =
+    `mawall-production/daily/2026/08/20260820T105900Z_` +
+    `${release.candidateSha}_${backupId}.dump.age`;
+  const restoreReport = {
+    schemaVersion: 2,
+    status: "VERIFIED",
+    drillId,
+    backupId,
+    environment: "production",
+    manifestKey: objectKey.replace(/\.dump\.age$/u, ".manifest.json"),
+    manifestSha256: "f".repeat(64),
+    storageAuthority: `sha256:${"0".repeat(64)}`,
+    objectKey,
+    backupStartedAt: "2026-08-20T10:59:00.000Z",
+    backupFinishedAt: "2026-08-20T11:00:00.000Z",
+    gitSha: release.candidateSha,
+    migration: release.migrationHead,
+    postgresServerVersion: "PostgreSQL 18.4",
+    pgDumpVersion: "pg_dump (PostgreSQL) 18.6",
+    recipientFingerprint: `sha256:${"a".repeat(24)}`,
+    plaintextBytes: 1_234_567,
+    encryptedBytes: 1_234_789,
+    plaintextSha256: "b".repeat(64),
+    encryptedSha256: "c".repeat(64),
+    startedAt: "2026-08-20T11:05:00.000Z",
+    dataRestoreStartedAt: "2026-08-20T11:10:00.000Z",
+    dataRestoredAt: "2026-08-20T11:15:00.000Z",
+    verifiedAt: "2026-08-20T11:30:00.000Z",
+    finishedAt: "2026-08-20T11:30:00.000Z",
+    rpoHours: 0.08,
+    dataRestoreSeconds: 300,
+    rtoSeconds: 1_500,
+    totalDrillSeconds: 1_500,
+    restoreListEntries: 42,
+    sentinels: {
+      migrations: "178",
+      tenants: "2",
+      users: "7",
+      orders: "31",
+      bills: "29",
+      payments: "18",
+      cashRegisters: "4",
+      stockMovements: "63",
+      outboxEvents: "5",
+      auditLogs: "91",
+    },
+    migrationsMatch: true,
+    sentinelsMatch: true,
+    financialCatalogSha256: "d".repeat(64),
+    financialFingerprintSha256: "e".repeat(64),
+    financialMetricsCompared: 14,
+    financialFingerprintMatch: true,
+  };
+  const restoreReportSource = jsonBytes(restoreReport);
+  const reportSha256 = byteEvidenceDigest(restoreReportSource).slice(7);
+  const restoreBinding = {
+    schemaVersion: 2,
+    reportSha256,
+    candidateSha: restoreReport.gitSha,
+    environment: restoreReport.environment,
+    drillId: restoreReport.drillId,
+    backupId: restoreReport.backupId,
+    migration: restoreReport.migration,
+    manifestKey: restoreReport.manifestKey,
+    manifestSha256: restoreReport.manifestSha256,
+    storageAuthority: restoreReport.storageAuthority,
+    objectKey: restoreReport.objectKey,
+    backupStartedAt: restoreReport.backupStartedAt,
+    backupFinishedAt: restoreReport.backupFinishedAt,
+    dataRestoreStartedAt: restoreReport.dataRestoreStartedAt,
+    recipientFingerprint: restoreReport.recipientFingerprint,
+    plaintextBytes: restoreReport.plaintextBytes,
+    encryptedBytes: restoreReport.encryptedBytes,
+    plaintextSha256: restoreReport.plaintextSha256,
+    encryptedSha256: restoreReport.encryptedSha256,
+    financialCatalogSha256: restoreReport.financialCatalogSha256,
+    financialFingerprintSha256: restoreReport.financialFingerprintSha256,
+  };
+  const restoreBindingSource = jsonBytes(restoreBinding);
+  const bindingSha256 = byteEvidenceDigest(restoreBindingSource).slice(7);
+  release.backup.restoreReportSha256 = `sha256:${reportSha256}`;
+  release.backup.restoreBindingSha256 = `sha256:${bindingSha256}`;
+
+  return {
+    restoreEvidence: {
+      assessment: {
+        schemaVersion: 1,
+        status: "STRUCTURE_VALID",
+        externalEvidenceAttestation: "ATTESTATION_UNVERIFIED",
+        releaseDecision: "NO_GO",
+        assessedAt,
+        report: {
+          sha256: reportSha256,
+          bytes: restoreReportSource.byteLength,
+          drillId,
+          backupId,
+          candidateSha: restoreReport.gitSha,
+          migration: restoreReport.migration,
+          backupStartedAt: restoreReport.backupStartedAt,
+          backupFinishedAt: restoreReport.backupFinishedAt,
+          startedAt: restoreReport.startedAt,
+          dataRestoreStartedAt: restoreReport.dataRestoreStartedAt,
+          finishedAt: restoreReport.finishedAt,
+          rpoHours: restoreReport.rpoHours,
+          rtoSeconds: restoreReport.rtoSeconds,
+        },
+        receipt: null,
+        problems: [],
+        attestationProblems: ["EXTERNAL_RECEIPT_MISSING"],
+      },
+      binding: restoreBinding,
+      bindingDescriptor: {
+        sha256: bindingSha256,
+        bytes: restoreBindingSource.byteLength,
+      },
+    },
+    restoreReportSource,
+    restoreBindingSource,
+  };
+}
+
 function releaseReport() {
   return {
     schemaVersion: 2,
@@ -1125,15 +1851,17 @@ function releaseReport() {
     runtimePrerequisites: { PUBLIC_STORE_ENABLED: "true" },
     approvedBy: "release-approver",
     executedBy: "release-operator",
-    startedAt: "2026-08-12T12:00:00.000Z",
-    finishedAt: "2026-08-12T13:00:00.000Z",
+    startedAt: "2026-08-20T12:00:00.000Z",
+    finishedAt: "2026-08-20T13:00:00.000Z",
     backup: {
-      backupId: "BKP-20260812-001",
-      manifestSha256: DIGEST,
-      ciphertextSha256: `sha256:${"d".repeat(64)}`,
-      verifiedAt: "2026-08-12T11:00:00.000Z",
+      backupId: "a1b2c3d4-e5f6-4789-abcd-efabcdefabcd",
+      manifestSha256: `sha256:${"f".repeat(64)}`,
+      ciphertextSha256: `sha256:${"c".repeat(64)}`,
+      verifiedAt: "2026-08-20T11:30:00.000Z",
       ageHours: 1,
       restoreDrillEvidenceRef: "EV-BKP-RESTORE-001",
+      restoreReportSha256: `sha256:${"1".repeat(64)}`,
+      restoreBindingSha256: `sha256:${"2".repeat(64)}`,
     },
     evidence: {
       localEvidenceSha256: `sha256:${"e".repeat(64)}`,
@@ -1152,7 +1880,7 @@ function releaseReport() {
         surface,
         {
           result: "PASS",
-          observedAt: `2026-08-12T12:${String(index + 10).padStart(2, "0")}:00.000Z`,
+          observedAt: `2026-08-20T12:${String(index + 10).padStart(2, "0")}:00.000Z`,
           evidenceRef: `EV-SMOKE-${surface.toUpperCase()}`,
         },
       ]),
@@ -1160,8 +1888,8 @@ function releaseReport() {
     rollback: {
       services: rollbackEvidence(),
       nMinusOneSchemaCompatible: true,
-      startedAt: "2026-08-12T12:40:00.000Z",
-      finishedAt: "2026-08-12T12:45:00.000Z",
+      startedAt: "2026-08-20T12:40:00.000Z",
+      finishedAt: "2026-08-20T12:45:00.000Z",
       rtoMs: 300_000,
       publishedShaVerified: true,
       smokeVerified: true,
@@ -1224,56 +1952,22 @@ function completeRailwayInventory(
     environmentId = "90000000-0000-4000-8000-000000000003",
   } = {},
 ) {
-  const fallbackServices = serviceEvidence();
-  return {
-    schemaVersion: 1,
-    source: "railway-authenticated-cli-read-only",
-    capturedAt: "2026-08-12T11:30:00.000Z",
+  const inventory = completeRailwayInventoryV2({
+    environment,
+    environmentId,
     repositoryHead: report.candidateSha,
-    state: "AUTHENTICATED_COMPLETE",
-    project: {
-      name: "zoological-energy",
-      id: "90000000-0000-4000-8000-000000000001",
-    },
-    environment: {
-      name: environment,
-      id: environmentId,
-    },
-    services: Object.fromEntries(
-      RELEASE_SERVICES.map((service, index) => {
-        if (service === "redpanda") {
-          return [
-            service,
-            {
-              railwayServiceName: "restaurant-os-kafka",
-              railwayServiceId: uuidFor(3, index),
-              observationState: "NO_GIT_DEPLOYMENT",
-              currentDeployment: null,
-              previousSuccessfulDeployment: null,
-            },
-          ];
-        }
-        return [
-          service,
-          {
-            railwayServiceName: service,
-            railwayServiceId: uuidFor(3, index),
-            observationState: "DEPLOYMENT_SUCCESS",
-            currentDeployment: {
-              deploymentId:
-                report.services[service]?.beforeDeploymentId ??
-                fallbackServices[service].beforeDeploymentId,
-              gitSha: TARGET_SHA,
-            },
-            previousSuccessfulDeployment: {
-              deploymentId: uuidFor(4, index),
-              gitSha: "c".repeat(40),
-            },
-          },
-        ];
-      }),
-    ),
-  };
+    expectedDeploymentSha: TARGET_SHA,
+    capturedAt: "2026-08-20T11:30:00.000Z",
+  });
+  for (const service of RELEASE_SERVICES) {
+    if (service === "redpanda") continue;
+    inventory.services[service].currentDeployment.deploymentId =
+      report.services[service]?.beforeDeploymentId ??
+      serviceEvidence()[service].beforeDeploymentId;
+    inventory.services[service].latestAttempt.deploymentId =
+      inventory.services[service].currentDeployment.deploymentId;
+  }
+  return inventory;
 }
 
 function uuidFor(prefix, index) {
@@ -1303,13 +1997,13 @@ function fieldReport() {
     environment: "staging",
     releaseSha: SHA,
     releaseManifestSha256: DIGEST,
-    startedAt: "2026-08-12T14:00:00.000Z",
-    completedAt: "2026-08-12T16:00:00.000Z",
+    startedAt: "2026-08-20T14:00:00.000Z",
+    completedAt: "2026-08-20T16:00:00.000Z",
     operator: "pilot-operator",
     flows: FIELD_FLOWS.map((id, index) => ({
       id,
       result: "PASS",
-      observedAt: `2026-08-12T15:${String(index).padStart(2, "0")}:00.000Z`,
+      observedAt: `2026-08-20T15:${String(index).padStart(2, "0")}:00.000Z`,
       evidenceRef: `EV-FIELD-${String(index + 1).padStart(2, "0")}`,
     })),
     criteria: {
@@ -1326,7 +2020,7 @@ function fieldReport() {
     },
     training: {
       operatorRole: "restaurant-shift-lead",
-      completedAt: "2026-08-12T15:30:00.000Z",
+      completedAt: "2026-08-20T15:30:00.000Z",
       comprehensionChecked: true,
       emergencyChannelTested: true,
       evidenceRef: "EV-TRAINING-001",
@@ -1341,8 +2035,8 @@ function fieldReport() {
         motorLimitation: 1,
         basicAndroidMobileNetwork: 1,
       },
-      startedAt: "2026-08-12T14:15:00.000Z",
-      completedAt: "2026-08-12T15:45:00.000Z",
+      startedAt: "2026-08-20T14:15:00.000Z",
+      completedAt: "2026-08-20T15:45:00.000Z",
       taskCompletionRate: 0.9,
       totalUnderstandingRate: 1,
       operatorFailureVsEmptyRate: 1,
@@ -1352,42 +2046,5 @@ function fieldReport() {
       abandonmentEvidenceRef: "EV-STUDY-ABANDONMENT-001",
     },
     decision: "GO",
-  };
-}
-
-function restoreReport() {
-  return {
-    schemaVersion: 1,
-    status: "VERIFIED",
-    drillId: "123e4567-e89b-42d3-a456-426614174001",
-    backupId: "123e4567-e89b-42d3-a456-426614174000",
-    environment: "production",
-    manifestKey: "mawall-production/manifests/latest.json",
-    objectKey: "mawall-production/daily/2026-08/backup.age",
-    gitSha: SHA,
-    migration: "20260812045000_pub01_public_order_idempotency",
-    postgresServerVersion: "16.14",
-    pgDumpVersion: "16.14",
-    recipientFingerprint: "age1-recipient-fingerprint",
-    plaintextBytes: 4096,
-    encryptedBytes: 4352,
-    plaintextSha256: "e".repeat(64),
-    encryptedSha256: "d".repeat(64),
-    startedAt: "2026-08-12T12:00:00.000Z",
-    dataRestoredAt: "2026-08-12T12:05:00.000Z",
-    verifiedAt: "2026-08-12T12:10:00.000Z",
-    finishedAt: "2026-08-12T12:10:00.000Z",
-    rpoHours: 1,
-    dataRestoreSeconds: 300,
-    rtoSeconds: 600,
-    totalDrillSeconds: 600,
-    restoreListEntries: 42,
-    sentinels: { counts: { Tenant: 1 } },
-    migrationsMatch: true,
-    sentinelsMatch: true,
-    financialCatalogSha256: "f".repeat(64),
-    financialFingerprintSha256: "a".repeat(64),
-    financialMetricsCompared: 352,
-    financialFingerprintMatch: true,
   };
 }

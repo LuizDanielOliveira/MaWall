@@ -31,6 +31,7 @@ import {
   createHermeticViteBuildEnvironment,
   validateHermeticViteArtifacts,
 } from "./lib/hermetic-vite-build.mjs";
+import { createHermeticPrismaGenerateEnvironment } from "./lib/hermetic-prisma-generate.mjs";
 import { REL00_REQUIRED_PHASES } from "./lib/release-rehearsal.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -265,7 +266,13 @@ try {
     "@restaurant-os/money-core",
     "build",
   ]);
-  await pnpmPhase("prisma-client-generate", ["--filter", "api", "db:generate"]);
+  await pnpmPhase(
+    "prisma-client-generate",
+    ["--filter", "api", "db:generate"],
+    {
+      env: createHermeticPrismaGenerateEnvironment(process.env),
+    },
+  );
 
   await commandPhase("program-truth", process.execPath, [
     "scripts/check-program-truth.mjs",
@@ -352,6 +359,7 @@ try {
     "--test",
     "services/db-backup/test/backup-restore.test.mjs",
     "services/db-backup/test/deployment-contract.test.mjs",
+    "services/db-backup/test/restore-evidence.test.mjs",
     "services/db-backup/test/watchdog-config.test.mjs",
     "services/db-backup/test/storage-budget.test.mjs",
     "services/db-backup/test/verify.test.mjs",
@@ -360,12 +368,23 @@ try {
     "--test",
     "services/synthetic-monitor/test/synthetic-monitor.test.mjs",
   ]);
+  await commandPhase("external-watchdog-config", process.execPath, [
+    "services/external-watchdog/scripts/check-config.mjs",
+  ]);
   await commandPhase("external-watchdog-contract", process.execPath, [
     "--test",
     "services/external-watchdog/test/config.test.mjs",
+    "services/external-watchdog/test/heartbeat-authority-contract.test.mjs",
     "services/external-watchdog/test/ingest.test.mjs",
     "services/external-watchdog/test/metrics.test.mjs",
+    "services/external-watchdog/test/probes.test.mjs",
+    "services/external-watchdog/test/readonly-r2-s3.test.mjs",
     "services/external-watchdog/test/scheduled.test.mjs",
+  ]);
+  await pnpmPhase("external-watchdog-runtime", [
+    "--filter",
+    "@restaurant-os/external-watchdog",
+    "test:runtime",
   ]);
   await commandPhase("observability-drill-contract", process.execPath, [
     "--test",

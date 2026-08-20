@@ -15,6 +15,10 @@ import {
   createGitRunner,
   parseStrictJsonBytes,
 } from "./lib/release-runner.mjs";
+import {
+  assessRestoreEvidenceArtifacts,
+  RestoreEvidenceError,
+} from "../services/db-backup/src/restore-evidence.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(projectRoot, "..");
@@ -36,6 +40,8 @@ if (mode === "plan") {
   const candidateRailwayInventoryPath = process.argv[6];
   const stagingRailwayInventoryPath = process.argv[7];
   const sandboxProfilePath = process.argv[8];
+  const restoreReportPath = process.argv[9];
+  const restoreBindingPath = process.argv[10];
   if (!reportPath) fail("RELEASE_MANIFEST_PATH_REQUIRED");
   if (!localEvidencePath) fail("REL00_EVIDENCE_PATH_REQUIRED");
   if (!candidateManifestPath) fail("CANDIDATE_MANIFEST_PATH_REQUIRED");
@@ -46,6 +52,9 @@ if (mode === "plan") {
     fail("STAGING_RAILWAY_INVENTORY_PATH_REQUIRED");
   }
   if (!sandboxProfilePath) fail("FULL_SANDBOX_PATH_REQUIRED");
+  if (!restoreReportPath) fail("RESTORE_REPORT_PATH_REQUIRED");
+  if (!restoreBindingPath) fail("RESTORE_BINDING_PATH_REQUIRED");
+  if (process.argv.length > 11) fail("RELEASE_ARGUMENT_COUNT_INVALID");
   const reportSource = await readRequired(reportPath, "releaseManifest");
   const localEvidenceSource = await readRequired(
     localEvidencePath,
@@ -67,7 +76,16 @@ if (mode === "plan") {
     sandboxProfilePath,
     "fullCapabilitySandbox",
   );
-  const report = parse(reportSource, "releaseManifest");
+  const report = requireSchema(
+    parse(reportSource, "releaseManifest"),
+    2,
+    "releaseManifest",
+  );
+  const restoreEvidence = await readRestoreEvidence(
+    restoreReportPath,
+    restoreBindingPath,
+    report.startedAt,
+  );
   const bindings = {
     localEvidence: parse(localEvidenceSource, "rel00Evidence"),
     localEvidenceSource,
@@ -85,6 +103,7 @@ if (mode === "plan") {
     stagingRailwayInventorySource,
     sandboxProfile: parse(sandboxProfileSource, "fullCapabilitySandbox"),
     sandboxProfileSource,
+    restoreEvidence,
   };
   const problems = releaseRehearsalProblems(report, bindings);
   problems.push(
@@ -132,6 +151,11 @@ if (mode === "plan") {
           report.evidence.candidateRailwayInventorySha256,
         stagingRailwayInventorySha256:
           report.evidence.stagingRailwayInventorySha256,
+        restoreEvidenceStatus: restoreEvidence.assessment.status,
+        restoreEvidenceAttestation:
+          restoreEvidence.assessment.externalEvidenceAttestation,
+        restoreReportSha256: report.backup.restoreReportSha256,
+        restoreBindingSha256: report.backup.restoreBindingSha256,
         digest: canonicalEvidenceDigest(report),
       })}\n`,
     );
@@ -153,6 +177,40 @@ function parse(source, input) {
     return parseStrictJsonBytes(source, input);
   } catch {
     fail("RELEASE_INPUT_JSON_INVALID", { input });
+  }
+}
+
+function requireSchema(value, schemaVersion, input) {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    value.schemaVersion !== schemaVersion
+  ) {
+    fail("RELEASE_INPUT_SCHEMA_INVALID", { input });
+  }
+  return value;
+}
+
+async function readRestoreEvidence(reportPath, bindingPath, assessedAt) {
+  try {
+    return await assessRestoreEvidenceArtifacts({
+      reportPath,
+      bindingPath,
+      now: new Date(assessedAt),
+    });
+  } catch (error) {
+    fail("RELEASE_RESTORE_EVIDENCE_READ_FAILED", {
+      input:
+        error instanceof RestoreEvidenceError &&
+        error.code.startsWith("RESTORE_BINDING")
+          ? "restoreBinding"
+          : "restoreReport",
+      reason:
+        error instanceof RestoreEvidenceError
+          ? error.code
+          : "RESTORE_EVIDENCE_READ_FAILED",
+    });
   }
 }
 

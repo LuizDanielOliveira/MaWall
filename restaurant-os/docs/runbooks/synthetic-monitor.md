@@ -35,8 +35,9 @@ O processo fica inerte enquanto `SYNTHETIC_MONITOR_ENABLED` não for exatamente
 independentes:
 
 - `SYNTHETIC_EFFECTS_ACK=CREATE_AND_CANCEL_SANDBOX_ORDER`;
-- `SYNTHETIC_SANDBOX_PROOF`, SHA-256 calculado sobre origem, slug, produto e
-  nome esperado. Qualquer troca de alvo invalida a prova.
+- `SYNTHETIC_SANDBOX_PROOF`, SHA-256 v2 calculado sobre origem, slug, produto,
+  nome esperado e a URL canonica do watchdog. Qualquer troca de alvo ou destino
+  do bearer invalida a prova.
 
 O journal é escrito com modo `0600` antes do primeiro POST. Ele contém somente
 a identidade fixa do robô e o snapshot do comando; nunca é impresso. Se a
@@ -58,15 +59,18 @@ GET de tracking confirma `CANCELADO`.
 | `SYNTHETIC_SANDBOX_PROOF`       | prova SHA-256 do alvo                    | não                               |
 | `SYNTHETIC_EFFECTS_ACK`         | literal de confirmação                   | não                               |
 | `SYNTHETIC_ENVIRONMENT`         | `staging`/`production`                   | não                               |
-| `SYNTHETIC_WATCHDOG_URL`        | endpoint `/heartbeat` do Worker          | não                               |
+| `SYNTHETIC_WATCHDOG_URL`        | HTTPS canônico, path exato `/heartbeat`  | não                               |
 | `SYNTHETIC_WATCHDOG_TOKEN`      | secret compartilhado com o Worker        | sim                               |
-| `APP_GIT_SHA`                   | SHA completo do release                  | não                               |
+| `APP_GIT_SHA`                   | SHA explícito para build fora da Railway | não                               |
+| `RAILWAY_GIT_COMMIT_SHA`        | SHA injetado pela Railway; autoridade    | não                               |
 | `SYNTHETIC_STATE_FILE`          | `/var/lib/mawall-synthetic/pending.json` | não                               |
 | `RAILWAY_VOLUME_MOUNT_PATH`     | injetada pelo volume; deve ser o mount   | não                               |
 
 Não configurar telefone, nome ou observação por variável: o código usa uma
 identidade fixa que não pertence a uma pessoa. O serviço não recebe token de
 operador, credencial de banco, segredo Pix ou token de tracking pré-existente.
+Quando os dois SHAs existem, precisam ser idênticos; divergência falha fechada.
+Na Railway, `RAILWAY_GIT_COMMIT_SHA` é a fonte registrada no heartbeat.
 
 ## Falha e recuperação
 
@@ -74,6 +78,15 @@ O processo sai diferente de zero, mantém o journal e envia ao watchdog somente
 `environment`, `observedAt`, `releaseSha`, `status`, `stage` e um código
 sanitizado. Nunca envia corpo HTTP, URL completa, slug, produto, pedido, bearer,
 telefone ou nome.
+
+O destino do heartbeat recusa porta, query, fragmento, credencial na URL,
+trailing slash e qualquer path diferente de `/heartbeat`; host e path entram na
+prova v2. O Worker responde
+`orderingStatus=SERIALIZED_DURABLE_OBJECT_SQLITE_V1`: um Durable Object SQLite
+nomeado `<environment>:synthetic-monitor` serializa a aceitação do fluxo e grava
+o estado canônico antes da resposta. Retry idêntico é idempotente; regressão ou
+conflito não avançam a sequência. A suite Workers runtime prova concorrência e
+persistência após eviction; staging e production usam objetos distintos.
 
 1. Confirme o código e a etapa no alerta.
 2. Não apague o journal para “destravar”: isso pode abandonar um pedido.

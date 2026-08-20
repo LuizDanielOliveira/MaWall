@@ -4,7 +4,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test ./test/*.test.mjs",
-    "check": "node --check ./src/index.mjs && node --test ./test/*.test.mjs"
+    "test": "pnpm run test:unit && pnpm run test:runtime",
+    "test:unit": "node ./scripts/run-unit-tests.mjs",
+    "test:runtime": "vitest run --config ./vitest.config.mjs",
+    "check:config": "node ./scripts/check-config.mjs",
+    "check": "node --check ./src/entrypoint.mjs && pnpm run check:config && pnpm test"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "0.22.0",
+    "vitest": "4.1.11",
+    "wrangler": "4.124.0"
+  },
+  "dependencies": {
+    "aws4fetch": "1.0.20"
   }
 }

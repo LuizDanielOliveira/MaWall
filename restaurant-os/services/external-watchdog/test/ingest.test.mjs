@@ -3,6 +3,10 @@ import test from "node:test";
 
 import { routeRequest } from "../src/index.mjs";
 import {
+  ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
+  HEARTBEAT_ORDERING_STATUS,
+} from "../src/ingest.mjs";
+import {
   NOW,
   SHA,
   enabledEnvironment,
@@ -35,6 +39,19 @@ test("heartbeat requires Bearer, exact allowlist and bounded body", async () => 
     ).status,
     400,
   );
+  assert.equal(
+    (
+      await routeRequest(
+        post("/heartbeat", {
+          ...valid,
+          observedAt: new Date(NOW.getTime() - 11 * 60_000).toISOString(),
+        }),
+        environment,
+        { now: NOW },
+      )
+    ).status,
+    400,
+  );
   const oversized = new Request("https://watchdog.example.invalid/heartbeat", {
     method: "POST",
     headers: {
@@ -47,6 +64,54 @@ test("heartbeat requires Bearer, exact allowlist and bounded body", async () => 
     (await routeRequest(oversized, environment, { now: NOW })).status,
     413,
   );
+  assert.equal(
+    (
+      await routeRequest(
+        post("/heartbeat", { ...valid, releaseSha: undefined }),
+        environment,
+        { now: NOW },
+      )
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await routeRequest(
+        post("/heartbeat?forward=elsewhere", valid),
+        environment,
+        { now: NOW },
+      )
+    ).status,
+    404,
+  );
+  assert.equal(environment.WATCHDOG_STATE.values.size, 0);
+  assert.equal(await currentHeartbeat(environment), null);
+});
+
+test("synthetic heartbeat rejects an impossible calendar instant before Durable Object routing", async () => {
+  let authorityLookups = 0;
+  const environment = enabledEnvironment({
+    SYNTHETIC_HEARTBEAT_AUTHORITY: {
+      getByName() {
+        authorityLookups += 1;
+        throw new Error("authority must not be reached");
+      },
+    },
+  });
+  const now = new Date("2026-03-02T12:00:00.000Z");
+
+  const response = await routeRequest(
+    post("/heartbeat", heartbeat({ observedAt: "2026-02-30T12:00:00.000Z" })),
+    environment,
+    { now },
+  );
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    code: "INVALID_PAYLOAD",
+    orderingStatus: HEARTBEAT_ORDERING_STATUS,
+  });
+  assert.equal(authorityLookups, 0);
   assert.equal(environment.WATCHDOG_STATE.values.size, 0);
 });
 
@@ -70,35 +135,57 @@ test("failed synthetic heartbeat alerts immediately, stores only enum stage, ded
     fetcher,
   });
   assert.equal(first.status, 202);
+  assert.equal((await first.json()).orderingStatus, HEARTBEAT_ORDERING_STATUS);
   assert.equal(deliveries.length, 1);
   assert.doesNotMatch(
     deliveries[0].content,
     /"stage"|annotation|phone|email/iu,
   );
-  const stored = JSON.parse(
-    environment.WATCHDOG_STATE.values.get(
-      "heartbeat:production:synthetic-monitor",
-    ),
-  );
+  const stored = await currentHeartbeat(environment);
   assert.equal(stored.stage, "tracking");
   assert.deepEqual(Object.keys(stored), [
     "version",
+    "orderingStatus",
+    "streamId",
+    "sequence",
     "source",
+    "environment",
     "receivedAt",
     "observedAt",
     "status",
     "releaseSha",
     "code",
     "stage",
+    "lastSuccessAt",
   ]);
+  assert.equal(stored.orderingStatus, HEARTBEAT_ORDERING_STATUS);
+  assert.equal(stored.sequence, 1);
 
-  await routeRequest(post("/heartbeat", failed), environment, {
-    now: new Date(NOW.getTime() + 60_000),
-    fetcher,
+  const duplicate = await routeRequest(
+    post("/heartbeat", failed),
+    environment,
+    {
+      now: new Date(NOW.getTime() + 60_000),
+      fetcher,
+    },
+  );
+  assert.equal(duplicate.status, 202);
+  assert.deepEqual(await duplicate.json(), {
+    code: "ALREADY_ACCEPTED",
+    orderingStatus: HEARTBEAT_ORDERING_STATUS,
+    sequence: 1,
   });
   assert.equal(deliveries.length, 1);
+  assert.equal(
+    (await currentHeartbeat(environment)).receivedAt,
+    NOW.toISOString(),
+  );
 
-  const healthy = heartbeat({ status: "healthy", stage: "state-recovery" });
+  const healthy = heartbeat({
+    status: "healthy",
+    stage: "state-recovery",
+    observedAt: new Date(NOW.getTime() + 2 * 60_000).toISOString(),
+  });
   const recovery = await routeRequest(
     post("/heartbeat", healthy),
     environment,
@@ -108,9 +195,211 @@ test("failed synthetic heartbeat alerts immediately, stores only enum stage, ded
     },
   );
   assert.equal(recovery.status, 202);
+  assert.equal((await recovery.json()).sequence, 2);
   assert.equal(deliveries.length, 2);
   assert.match(deliveries[1].content, /NORMALIZADO/u);
   assert.match(deliveries[1].content, /erro=RECOVERED/u);
+});
+
+test("legacy Alertmanager heartbeat remains on its explicit KV contract", async () => {
+  const environment = enabledEnvironment();
+  const response = await routeRequest(
+    post("/heartbeat", {
+      source: "alertmanager",
+      environment: "production",
+      observedAt: NOW.toISOString(),
+      status: "healthy",
+    }),
+    environment,
+    { now: NOW, fetcher: healthyFetcher() },
+  );
+  assert.equal(response.status, 202);
+  assert.deepEqual(await response.json(), {
+    code: "ACCEPTED",
+    orderingStatus: ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
+  });
+  assert.equal(await currentHeartbeat(environment), null);
+  assert.equal(
+    JSON.parse(
+      environment.WATCHDOG_STATE.values.get(
+        "heartbeat:production:alertmanager",
+      ),
+    ).orderingStatus,
+    ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
+  );
+});
+
+test("synthetic heartbeat uses the serialized authority for regression and conflict guards", async () => {
+  const environment = enabledEnvironment();
+  const first = heartbeat();
+  assert.equal(
+    (
+      await routeRequest(post("/heartbeat", first), environment, {
+        now: NOW,
+        fetcher: healthyFetcher(),
+      })
+    ).status,
+    202,
+  );
+  const before = await currentHeartbeat(environment);
+
+  const regressed = heartbeat({
+    observedAt: new Date(NOW.getTime() - 1).toISOString(),
+  });
+  const regressionResponse = await routeRequest(
+    post("/heartbeat", regressed),
+    environment,
+    { now: new Date(NOW.getTime() + 60_000) },
+  );
+  assert.equal(regressionResponse.status, 409);
+  assert.deepEqual(await regressionResponse.json(), {
+    code: "HEARTBEAT_REGRESSED",
+    orderingStatus: HEARTBEAT_ORDERING_STATUS,
+    sequence: 1,
+  });
+
+  const conflict = heartbeat({
+    status: "failed",
+    code: "SYNTHETIC_HTTP_UNAVAILABLE",
+  });
+  const conflictResponse = await routeRequest(
+    post("/heartbeat", conflict),
+    environment,
+    { now: new Date(NOW.getTime() + 60_000) },
+  );
+  assert.equal(conflictResponse.status, 409);
+  assert.deepEqual(await conflictResponse.json(), {
+    code: "HEARTBEAT_CONFLICT",
+    orderingStatus: HEARTBEAT_ORDERING_STATUS,
+    sequence: 1,
+  });
+  assert.deepEqual(await currentHeartbeat(environment), before);
+});
+
+test("synthetic heartbeat fails closed when the serialized authority is unavailable or malformed", async () => {
+  const authorities = [
+    {
+      getByName() {
+        return {
+          async acceptHeartbeat() {
+            throw new Error("remote detail must not escape");
+          },
+        };
+      },
+    },
+    {
+      getByName() {
+        return {
+          async acceptHeartbeat() {
+            return { disposition: "accepted" };
+          },
+        };
+      },
+    },
+  ];
+
+  for (const authority of authorities) {
+    const environment = enabledEnvironment({
+      SYNTHETIC_HEARTBEAT_AUTHORITY: authority,
+    });
+    const response = await routeRequest(
+      post("/heartbeat", heartbeat()),
+      environment,
+      {
+        now: NOW,
+        fetcher: async () => {
+          throw new Error(
+            "receiver must not run without an authority decision",
+          );
+        },
+      },
+    );
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      code: "HEARTBEAT_AUTHORITY_UNAVAILABLE",
+      orderingStatus: HEARTBEAT_ORDERING_STATUS,
+    });
+    assert.equal(environment.WATCHDOG_STATE.values.size, 0);
+  }
+});
+
+test("accepted synthetic state survives receiver failure and the identical retry repairs delivery", async () => {
+  const environment = enabledEnvironment();
+  const failed = heartbeat({
+    status: "failed",
+    code: "TRACKING_FAILED",
+    stage: "tracking",
+  });
+
+  const first = await routeRequest(post("/heartbeat", failed), environment, {
+    now: NOW,
+    fetcher: async () => new Response(null, { status: 503 }),
+  });
+  assert.equal(first.status, 502);
+  assert.deepEqual(
+    {
+      dispositionState: (await currentHeartbeat(environment)).status,
+      sequence: (await currentHeartbeat(environment)).sequence,
+    },
+    { dispositionState: "failed", sequence: 1 },
+  );
+
+  const retry = await routeRequest(post("/heartbeat", failed), environment, {
+    now: new Date(NOW.getTime() + 1_000),
+    fetcher: async () => new Response(null, { status: 204 }),
+  });
+  assert.equal(retry.status, 202);
+  assert.deepEqual(await retry.json(), {
+    code: "ALREADY_ACCEPTED",
+    orderingStatus: HEARTBEAT_ORDERING_STATUS,
+    sequence: 1,
+  });
+});
+
+test("synthetic heartbeat reports release divergence while keeping arrival deadman healthy", async () => {
+  const environment = enabledEnvironment({
+    CF_VERSION_METADATA: {
+      ...enabledEnvironment().CF_VERSION_METADATA,
+      tag: "f".repeat(40),
+    },
+  });
+  const deliveries = [];
+  const response = await routeRequest(
+    post("/heartbeat", heartbeat()),
+    environment,
+    {
+      now: NOW,
+      fetcher: healthyFetcher({
+        override: async (url, init) => {
+          if (!url.includes("discord.com")) return null;
+          deliveries.push(JSON.parse(init.body));
+          return new Response(null, { status: 204 });
+        },
+      }),
+    },
+  );
+  assert.equal(response.status, 202);
+  const stored = await currentHeartbeat(environment);
+  assert.equal(stored.status, "failed");
+  assert.equal(stored.code, "RELEASE_IDENTITY_DIVERGED");
+  assert.equal(
+    JSON.parse(
+      environment.WATCHDOG_STATE.values.get(
+        "check:production:synthetic-monitor",
+      ),
+    ).code,
+    "RELEASE_IDENTITY_DIVERGED",
+  );
+  assert.equal(
+    JSON.parse(
+      environment.WATCHDOG_STATE.values.get(
+        "check:production:deadman-synthetic-monitor",
+      ),
+    ).phase,
+    "healthy",
+  );
+  assert.equal(deliveries.length, 1);
+  assert.match(deliveries[0].content, /RELEASE_IDENTITY_DIVERGED/u);
 });
 
 test("Alertmanager receiver discards annotations and unknown labels before forwarding", async () => {
@@ -167,10 +456,7 @@ test("Alertmanager maps the repository severity labels to the watchdog contract"
   });
 
   const result = await routeRequest(
-    post(
-      "/alerts",
-      alertmanager({ labels: { severity: "critical" } }),
-    ),
+    post("/alerts", alertmanager({ labels: { severity: "critical" } })),
     environment,
     { now: NOW, fetcher },
   );
@@ -329,6 +615,12 @@ function heartbeat(overrides = {}) {
     releaseSha: SHA,
     ...overrides,
   };
+}
+
+async function currentHeartbeat(environment) {
+  return environment.SYNTHETIC_HEARTBEAT_AUTHORITY.getByName(
+    "production:synthetic-monitor",
+  ).getCurrent("production:synthetic-monitor");
 }
 
 function alertmanager({ labels = {}, annotations = {} } = {}) {

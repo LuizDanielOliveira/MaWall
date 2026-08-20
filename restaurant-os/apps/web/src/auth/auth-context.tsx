@@ -21,6 +21,7 @@ import {
 import { clearSessionQueryCache } from "../lib/session-query-isolation";
 import i18n from "../i18n";
 import { onAuthorizationInvalidated } from "../lib/authorization-session";
+import { safeAuthErrorMessage } from "../lib/auth-error-message.js";
 
 /**
  * Sentinela de sessao. O access token vive apenas em cookie httpOnly (inacessivel
@@ -292,7 +293,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return response;
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : i18n.t("auth.errors.login"),
+          safeAuthErrorMessage(err, {
+            surface: "login",
+            fallback: i18n.t("auth.errors.login"),
+            translate: (key, values) =>
+              i18n.t(`auth.safeErrors.${key}`, values),
+          }),
         );
         throw err;
       } finally {
@@ -324,7 +330,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : i18n.t("auth.errors.mfaConfirm"),
+          safeAuthErrorMessage(err, {
+            surface: "mfa-login",
+            fallback: i18n.t("auth.errors.mfaConfirm"),
+            translate: (key, values) =>
+              i18n.t(`auth.safeErrors.${key}`, values),
+          }),
         );
         throw err;
       } finally {
@@ -416,9 +427,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user?.supportSession) {
       void stopSupportSession().catch((err) => {
         setError(
-          err instanceof Error
-            ? err.message
-            : i18n.t("supportSession.stopError"),
+          safeAuthErrorMessage(err, {
+            surface: "support-session",
+            fallback: i18n.t("supportSession.stopError"),
+            translate: (key, values) =>
+              i18n.t(`auth.safeErrors.${key}`, values),
+          }),
         );
       });
       return;

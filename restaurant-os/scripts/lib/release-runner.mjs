@@ -21,9 +21,18 @@ import {
   canonicalCapabilityKeyProblems,
   fullCapabilitySandboxProblems,
   migrationHistoryProblems,
+  railwayInventoryFreshnessProblems,
   railwayInventoryProblems,
 } from "./release-candidate.mjs";
+import {
+  RAILWAY_RELEASE_SERVICE_DEFINITIONS,
+  RAILWAY_RELEASE_SERVICES,
+  digestCanonical as digestCanonicalRailwayJson,
+  normalizeRailwayRepositoryManifest,
+} from "./railway-inventory.mjs";
 import { schemaIdentity } from "./schema-identity.mjs";
+
+const FULL_SHA = /^[0-9a-f]{40}$/u;
 
 /** Caminho versionado do snapshot congelado do candidato, relativo a raiz do repo. */
 export const CANDIDATE_MANIFEST_REPO_PATH =
@@ -293,6 +302,121 @@ export async function candidateMigrationFiles({ baseSha, headSha, git }) {
   );
 }
 
+export async function candidateRailwayManifestFingerprints({
+  candidateSha,
+  git,
+}) {
+  if (!FULL_SHA.test(String(candidateSha ?? ""))) {
+    throw new Error("candidate Railway manifests exigem SHA completo");
+  }
+  return Object.fromEntries(
+    await Promise.all(
+      RAILWAY_RELEASE_SERVICES.map(async (service) => {
+        const manifestPath =
+          RAILWAY_RELEASE_SERVICE_DEFINITIONS[service].manifestPath;
+        const repoPath = `restaurant-os/${manifestPath}`;
+        const manifest = parseStrictJsonBytes(
+          await git.bytes(["show", `${candidateSha}:${repoPath}`]),
+          `candidateRailwayManifest.${service}`,
+        );
+        return [
+          service,
+          digestCanonicalRailwayJson(
+            normalizeRailwayRepositoryManifest(manifest),
+          ),
+        ];
+      }),
+    ),
+  );
+}
+
+export function candidateRailwayManifestFingerprintProblems(
+  inventory,
+  candidateFingerprints,
+) {
+  const problems = [];
+  for (const service of RAILWAY_RELEASE_SERVICES) {
+    const observed = inventory?.services?.[service]?.manifest?.repositorySha256;
+    const candidate = candidateFingerprints?.[service];
+    if (observed !== candidate) {
+      problems.push(
+        `services.${service}.manifest.repositorySha256 diverge do manifesto no candidateSha`,
+      );
+    }
+  }
+  return problems;
+}
+
+export function railwayInventoryGitShas(inventory) {
+  const shas = new Set([
+    inventory?.repositoryHead,
+    inventory?.expectedDeploymentSha,
+  ]);
+  for (const service of Object.values(inventory?.services ?? {})) {
+    for (const key of [
+      "latestAttempt",
+      "currentDeployment",
+      "previousSuccessfulDeployment",
+    ]) {
+      const gitSha = service?.[key]?.gitSha;
+      if (gitSha) shas.add(gitSha);
+    }
+  }
+  return [...shas].filter(Boolean).sort();
+}
+
+export async function candidateRailwayAuthorityProblems({
+  candidateSha,
+  inventories,
+  git,
+}) {
+  const problems = [];
+  if (!FULL_SHA.test(String(candidateSha ?? ""))) {
+    return ["candidate Railway authority exige candidateSha completo"];
+  }
+  const entries = Array.isArray(inventories)
+    ? inventories
+    : Object.entries(inventories ?? {}).map(([label, inventory]) => ({
+        label,
+        inventory,
+      }));
+  let candidateFingerprints;
+  try {
+    candidateFingerprints = await candidateRailwayManifestFingerprints({
+      candidateSha,
+      git,
+    });
+  } catch {
+    return ["candidate Railway authority nao leu manifests do candidateSha"];
+  }
+  const shas = new Set();
+  for (const [index, entry] of entries.entries()) {
+    const label = entry?.label ?? `inventories[${index}]`;
+    const inventory = entry?.inventory ?? entry;
+    problems.push(
+      ...candidateRailwayManifestFingerprintProblems(
+        inventory,
+        candidateFingerprints,
+      ).map((problem) => `${label}: ${problem}`),
+    );
+    railwayInventoryGitShas(inventory).forEach((sha) => shas.add(sha));
+  }
+  for (const sha of [...shas].sort()) {
+    try {
+      await assertCommit(git, sha);
+    } catch {
+      problems.push(`SHA Railway inexistente: ${sha}`);
+      continue;
+    }
+    try {
+      await assertAncestor(git, sha, candidateSha);
+    } catch {
+      problems.push(`SHA Railway nao ancestral do candidateSha: ${sha}`);
+    }
+  }
+  return problems;
+}
+
 /**
  * Fase `versioned-candidate-manifest` completa: snapshot versionado no proprio
  * SHA candidato, branch/base/rollback reais e ancestrais, identidade do schema
@@ -304,6 +428,7 @@ export async function verifyVersionedCandidateManifest({
   candidateBranch,
   git,
   projectRoot,
+  now = new Date().toISOString(),
 }) {
   await git([
     "ls-files",
@@ -350,11 +475,22 @@ export async function verifyVersionedCandidateManifest({
   }
   const inventoryProblems = railwayInventoryProblems(railwayInventory);
   inventoryProblems.push(
+    ...railwayInventoryFreshnessProblems(railwayInventory, { now }),
+  );
+  inventoryProblems.push(
+    ...(await candidateRailwayAuthorityProblems({
+      candidateSha,
+      inventories: [{ label: "candidate", inventory: railwayInventory }],
+      git,
+    })),
+  );
+  inventoryProblems.push(
     ...candidateInventoryBindingProblems({
       manifest: candidateManifest,
       inventory: railwayInventory,
       inventoryText: railwayInventoryBytes,
       sandboxProfile,
+      candidateSha,
     }),
   );
   if (inventoryProblems.length > 0) {
@@ -371,17 +507,6 @@ export async function verifyVersionedCandidateManifest({
     candidateManifest.migrationPolicy.baseSha,
     candidateSha,
   );
-  const inventoryShas = new Set([railwayInventory.repositoryHead]);
-  for (const service of Object.values(railwayInventory.services)) {
-    for (const key of ["currentDeployment", "previousSuccessfulDeployment"]) {
-      const gitSha = service[key]?.gitSha;
-      if (gitSha) inventoryShas.add(gitSha);
-    }
-  }
-  for (const gitSha of inventoryShas) {
-    await assertCommit(git, gitSha);
-    await assertAncestor(git, gitSha, candidateSha);
-  }
   const actualSchema = schemaIdentity(
     resolve(projectRoot, "services/api/prisma/migrations"),
   );

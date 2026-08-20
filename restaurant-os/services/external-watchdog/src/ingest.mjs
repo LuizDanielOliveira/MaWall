@@ -1,5 +1,12 @@
 import { recordObservation, writeState } from "./alerts.mjs";
 import { authorized } from "./auth.mjs";
+import { acceptSyntheticHeartbeat } from "./heartbeat-authority-client.mjs";
+import {
+  HEARTBEAT_ORDERING_STATUS,
+  SYNTHETIC_HEARTBEAT_SOURCE,
+} from "./heartbeat-authority-contract.mjs";
+
+export { HEARTBEAT_ORDERING_STATUS } from "./heartbeat-authority-contract.mjs";
 
 const HEARTBEAT_KEYS = Object.freeze([
   "code",
@@ -10,7 +17,9 @@ const HEARTBEAT_KEYS = Object.freeze([
   "stage",
   "status",
 ]);
-const HEARTBEAT_SOURCES = new Set(["synthetic-monitor", "alertmanager"]);
+const HEARTBEAT_SOURCES = new Set([SYNTHETIC_HEARTBEAT_SOURCE, "alertmanager"]);
+export const ALERTMANAGER_HEARTBEAT_ORDERING_STATUS =
+  "BEST_EFFORT_KV_UNVERIFIED";
 const HEARTBEAT_STAGES = new Set([
   "state-recovery",
   "submit",
@@ -42,7 +51,10 @@ const ALERT_KEYS = new Set([
 const SAFE_CODE = /^[A-Z][A-Z0-9_]{0,63}$/u;
 const SAFE_CHECK = /^[a-z][a-z0-9-]{0,63}$/u;
 const SAFE_ALERT_NAME = /^[A-Za-z][A-Za-z0-9_:-]{0,63}$/u;
+const SAFE_ERROR_NAME = /^[A-Za-z][A-Za-z0-9]{0,31}$/u;
 const SHA_40 = /^[a-f0-9]{40}$/u;
+const HEARTBEAT_MAX_AGE_MS = 10 * 60 * 1_000;
+const HEARTBEAT_MAX_FUTURE_MS = 2 * 60 * 1_000;
 const ALERTMANAGER_SEVERITIES = new Map([
   ["critical", "SEV1"],
   ["sev0", "SEV1"],
@@ -69,20 +81,129 @@ export async function handleHeartbeat(
   { now = new Date(), fetcher = fetch } = {},
 ) {
   if (!authorized(request, config.ingestToken))
-    return response(401, "UNAUTHORIZED");
+    return heartbeatResponse(401, "UNAUTHORIZED");
   let payload;
   try {
     payload = await readJson(request, 8 * 1_024);
     validateHeartbeat(payload, config, now);
   } catch (error) {
-    return response(
+    return heartbeatResponse(
       error.code === "PAYLOAD_TOO_LARGE" ? 413 : 400,
       "INVALID_PAYLOAD",
     );
   }
 
+  const normalizedPayload = normalizeHeartbeatIdentity(payload, config);
+  if (normalizedPayload.source === "alertmanager") {
+    return handleLegacyAlertmanagerHeartbeat(normalizedPayload, config, {
+      now,
+      fetcher,
+    });
+  }
+  let authority;
+  try {
+    authority = await acceptSyntheticHeartbeat(config, normalizedPayload, now);
+  } catch (error) {
+    const errorName = SAFE_ERROR_NAME.test(error?.name ?? "")
+      ? error.name
+      : "Error";
+    console.error(
+      JSON.stringify({
+        event: "WATCHDOG_HEARTBEAT_AUTHORITY_FAILED",
+        code: "HEARTBEAT_AUTHORITY_UNAVAILABLE",
+        errorName,
+      }),
+    );
+    return heartbeatResponse(503, "HEARTBEAT_AUTHORITY_UNAVAILABLE");
+  }
+  if (authority.disposition === "regressed") {
+    return heartbeatResponse(
+      409,
+      "HEARTBEAT_REGRESSED",
+      authority.heartbeat.sequence,
+    );
+  }
+  if (authority.disposition === "conflict") {
+    return heartbeatResponse(
+      409,
+      "HEARTBEAT_CONFLICT",
+      authority.heartbeat.sequence,
+    );
+  }
+
+  const acceptedHeartbeat = authority.heartbeat;
+  try {
+    await recordObservation(
+      config,
+      {
+        check: acceptedHeartbeat.source,
+        ok: acceptedHeartbeat.status === "healthy",
+        observedAt: acceptedHeartbeat.observedAt,
+        code:
+          acceptedHeartbeat.status === "failed"
+            ? acceptedHeartbeat.code
+            : undefined,
+        immediate: acceptedHeartbeat.status === "failed",
+        releaseSha: acceptedHeartbeat.releaseSha,
+      },
+      { fetcher },
+    );
+    if (authority.disposition === "accepted") {
+      await recordObservation(
+        config,
+        {
+          check: `deadman-${acceptedHeartbeat.source}`,
+          ok: true,
+          observedAt: acceptedHeartbeat.receivedAt,
+          releaseSha: acceptedHeartbeat.releaseSha,
+        },
+        { fetcher },
+      );
+    }
+  } catch {
+    return heartbeatResponse(502, "RECEIVER_DELIVERY_FAILED");
+  }
+  // Resposta perdida no cliente nao pode obrigar uma nova jornada. A
+  // observacao acima ainda e reprocessada para permitir retry de uma entrega
+  // humana que tenha falhado; so o heartbeat/deadman nao avanca.
+  return heartbeatResponse(
+    202,
+    authority.disposition === "duplicate" ? "ALREADY_ACCEPTED" : "ACCEPTED",
+    acceptedHeartbeat.sequence,
+  );
+}
+
+async function handleLegacyAlertmanagerHeartbeat(
+  payload,
+  config,
+  { now, fetcher },
+) {
+  const previous = await config.state.get(
+    `heartbeat:${config.environment}:alertmanager`,
+    "json",
+  );
+  const disposition = heartbeatDisposition(payload, previous);
+  if (disposition === "regressed") {
+    return heartbeatResponse(
+      409,
+      "HEARTBEAT_REGRESSED",
+      undefined,
+      ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
+    );
+  }
+  if (disposition === "conflict") {
+    return heartbeatResponse(
+      409,
+      "HEARTBEAT_CONFLICT",
+      undefined,
+      ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
+    );
+  }
+
   const receivedAt = now.toISOString();
-  await writeHeartbeat(config, payload, receivedAt);
+  if (disposition !== "duplicate") {
+    await writeHeartbeat(config, payload, receivedAt);
+  }
   try {
     await recordObservation(
       config,
@@ -96,20 +217,32 @@ export async function handleHeartbeat(
       },
       { fetcher },
     );
-    await recordObservation(
-      config,
-      {
-        check: `deadman-${payload.source}`,
-        ok: true,
-        observedAt: receivedAt,
-        releaseSha: payload.releaseSha,
-      },
-      { fetcher },
-    );
+    if (disposition !== "duplicate") {
+      await recordObservation(
+        config,
+        {
+          check: "deadman-alertmanager",
+          ok: true,
+          observedAt: receivedAt,
+          releaseSha: payload.releaseSha,
+        },
+        { fetcher },
+      );
+    }
   } catch {
-    return response(502, "RECEIVER_DELIVERY_FAILED");
+    return heartbeatResponse(
+      502,
+      "RECEIVER_DELIVERY_FAILED",
+      undefined,
+      ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
+    );
   }
-  return response(202, "ACCEPTED");
+  return heartbeatResponse(
+    202,
+    disposition === "duplicate" ? "ALREADY_ACCEPTED" : "ACCEPTED",
+    undefined,
+    ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
+  );
 }
 
 export async function handleAlertmanager(
@@ -185,8 +318,12 @@ export function validateHeartbeat(value, config, now) {
     value.environment !== config.environment ||
     !new Set(["healthy", "failed"]).has(value.status) ||
     !isInstant(value.observedAt) ||
-    Math.abs(now.getTime() - Date.parse(value.observedAt)) >
-      25 * 60 * 60 * 1_000 ||
+    (value.source === SYNTHETIC_HEARTBEAT_SOURCE &&
+      !isCanonicalUtcInstant(value.observedAt)) ||
+    now.getTime() - Date.parse(value.observedAt) > HEARTBEAT_MAX_AGE_MS ||
+    Date.parse(value.observedAt) - now.getTime() > HEARTBEAT_MAX_FUTURE_MS ||
+    (value.source === "synthetic-monitor" &&
+      !SHA_40.test(value.releaseSha ?? "")) ||
     (value.releaseSha !== undefined && !SHA_40.test(value.releaseSha)) ||
     (value.stage !== undefined &&
       (value.source !== "synthetic-monitor" ||
@@ -197,6 +334,40 @@ export function validateHeartbeat(value, config, now) {
     throw invalid();
   }
   return value;
+}
+
+function normalizeHeartbeatIdentity(payload, config) {
+  if (
+    payload.source === "synthetic-monitor" &&
+    payload.releaseSha !== config.expectedReleaseSha
+  ) {
+    return {
+      ...payload,
+      status: "failed",
+      code: "RELEASE_IDENTITY_DIVERGED",
+    };
+  }
+  return payload;
+}
+
+function heartbeatDisposition(payload, previous) {
+  const previousAt = Date.parse(previous?.observedAt ?? "");
+  if (!Number.isFinite(previousAt)) return "new";
+  const incomingAt = Date.parse(payload.observedAt);
+  if (incomingAt < previousAt) return "regressed";
+  if (incomingAt > previousAt) return "new";
+  return sameHeartbeat(payload, previous) ? "duplicate" : "conflict";
+}
+
+function sameHeartbeat(payload, previous) {
+  return (
+    previous?.source === payload.source &&
+    previous?.observedAt === payload.observedAt &&
+    previous?.status === payload.status &&
+    previous?.releaseSha === (payload.releaseSha ?? null) &&
+    previous?.code === (payload.code ?? null) &&
+    previous?.stage === (payload.stage ?? null)
+  );
 }
 
 export function validateAlertmanagerEnvelope(value, config) {
@@ -288,18 +459,13 @@ async function writeHeartbeat(config, payload, receivedAt) {
     releaseSha: payload.releaseSha ?? null,
     code: payload.code ?? null,
     stage: payload.stage ?? null,
+    orderingStatus: ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
   };
   await writeState(
     config.state,
     `heartbeat:${config.environment}:${payload.source}`,
     value,
   );
-  if (payload.source === "synthetic-monitor" && payload.status === "healthy") {
-    await config.state.put(
-      `metric:${config.environment}:synthetic-last-success-at`,
-      payload.observedAt,
-    );
-  }
 }
 
 async function readJson(request, maxBytes) {
@@ -333,6 +499,23 @@ function response(status, code) {
       },
     },
   );
+}
+
+function heartbeatResponse(
+  status,
+  code,
+  sequence,
+  orderingStatus = HEARTBEAT_ORDERING_STATUS,
+) {
+  const body = { code, orderingStatus };
+  if (Number.isSafeInteger(sequence)) body.sequence = sequence;
+  return Response.json(body, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 function invalid() {
@@ -382,6 +565,12 @@ function isInstant(value) {
     /(?:Z|[+-]\d{2}:\d{2})$/u.test(value) &&
     Number.isFinite(Date.parse(value))
   );
+}
+
+function isCanonicalUtcInstant(value) {
+  if (typeof value !== "string") return false;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value;
 }
 
 function isRecord(value) {

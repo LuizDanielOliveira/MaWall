@@ -53,11 +53,13 @@ export function readSyntheticConfig(environment = process.env) {
     environment.SYNTHETIC_EXPECTED_STORE_NAME,
     "SYNTHETIC_EXPECTED_STORE_NAME_REQUIRED",
   );
+  const watchdogUrl = heartbeatUrl(environment.SYNTHETIC_WATCHDOG_URL);
   const expectedProof = targetProof({
     apiOrigin,
     storeSlug,
     productId,
     expectedStoreName,
+    watchdogUrl,
   });
   if (environment.SYNTHETIC_SANDBOX_PROOF !== expectedProof) {
     throw new SyntheticMonitorError(
@@ -82,6 +84,7 @@ export function readSyntheticConfig(environment = process.env) {
       "Synthetic environment is invalid.",
     );
   }
+  const releaseIdentity = readReleaseIdentity(environment);
 
   return Object.freeze({
     enabled: true,
@@ -103,14 +106,12 @@ export function readSyntheticConfig(environment = process.env) {
       30_000,
     ),
     stateFile: REQUIRED_STATE_FILE,
-    watchdogUrl: httpsUrl(environment.SYNTHETIC_WATCHDOG_URL),
+    watchdogUrl,
     watchdogToken: longSecret(
       environment.SYNTHETIC_WATCHDOG_TOKEN,
       "SYNTHETIC_WATCHDOG_TOKEN_REQUIRED",
     ),
-    releaseSha: fullSha(
-      environment.APP_GIT_SHA ?? environment.RAILWAY_GIT_COMMIT_SHA,
-    ),
+    ...releaseIdentity,
   });
 }
 
@@ -119,15 +120,17 @@ export function targetProof({
   storeSlug,
   productId,
   expectedStoreName,
+  watchdogUrl,
 }) {
   return createHash("sha256")
     .update(
       [
-        "mawall-synthetic-sandbox-v1",
+        "mawall-synthetic-sandbox-v2",
         apiOrigin,
         storeSlug,
         productId,
         expectedStoreName,
+        watchdogUrl,
       ].join("\n"),
     )
     .digest("hex");
@@ -167,15 +170,24 @@ function httpsOrigin(value) {
   return url.origin;
 }
 
-function httpsUrl(value) {
+function heartbeatUrl(value) {
   const url = parsedUrl(value, "SYNTHETIC_WATCHDOG_URL_INVALID");
-  if (url.protocol !== "https:" || url.username || url.password || url.hash) {
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.port ||
+    url.pathname !== "/heartbeat" ||
+    url.search ||
+    url.hash ||
+    url.hostname.endsWith(".")
+  ) {
     throw new SyntheticMonitorError(
       "SYNTHETIC_WATCHDOG_URL_INVALID",
-      "Synthetic watchdog URL must be HTTPS.",
+      "Synthetic watchdog URL must be a canonical HTTPS /heartbeat endpoint.",
     );
   }
-  return url.toString();
+  return `${url.origin}/heartbeat`;
 }
 
 function parsedUrl(value, code) {
@@ -195,12 +207,37 @@ function longSecret(value, code) {
   return secret;
 }
 
-function fullSha(value) {
-  if (typeof value !== "string" || !/^[0-9a-f]{40}$/i.test(value)) {
+function readReleaseIdentity(environment) {
+  const explicit = optionalFullSha(environment.APP_GIT_SHA);
+  const platform = optionalFullSha(environment.RAILWAY_GIT_COMMIT_SHA);
+  if (explicit && platform && explicit !== platform) {
+    throw new SyntheticMonitorError(
+      "SYNTHETIC_RELEASE_SHA_CONFLICT",
+      "APP_GIT_SHA and RAILWAY_GIT_COMMIT_SHA must identify the same release.",
+    );
+  }
+  const releaseSha = platform ?? explicit;
+  if (!releaseSha) {
     throw new SyntheticMonitorError(
       "SYNTHETIC_RELEASE_SHA_REQUIRED",
       "Synthetic release SHA must be a full commit SHA.",
     );
   }
-  return value.toLowerCase();
+  return Object.freeze({
+    releaseSha,
+    releaseShaSource: platform ? "RAILWAY_GIT_COMMIT_SHA" : "APP_GIT_SHA",
+  });
+}
+
+function optionalFullSha(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string" || !value.trim()) return null;
+  const candidate = value.trim().toLowerCase();
+  if (!/^[0-9a-f]{40}$/u.test(candidate)) {
+    throw new SyntheticMonitorError(
+      "SYNTHETIC_RELEASE_SHA_INVALID",
+      "Synthetic release SHA must be a full commit SHA.",
+    );
+  }
+  return candidate;
 }

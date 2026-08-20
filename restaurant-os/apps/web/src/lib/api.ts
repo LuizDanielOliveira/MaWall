@@ -18,11 +18,12 @@ import {
   endpointClassFor,
   fetchJson,
   HttpRequestFailure,
-  kindForHttpStatus,
-  type ApiErrorKind,
   type EndpointClass,
   type RuntimeSchema,
 } from "./http-contract";
+import { apiErrorFromHttpFailure, ApiError } from "./api-error.ts";
+
+export { ApiError } from "./api-error.ts";
 
 type QueryPrimitive = string | number | boolean | null | undefined;
 type QueryParams = Record<string, QueryPrimitive>;
@@ -42,34 +43,6 @@ type ApiOptions = {
 };
 
 type MfaStepUpHandler = () => Promise<void>;
-
-export class ApiError extends Error {
-  status: number;
-  payload: unknown;
-  kind: ApiErrorKind;
-  code: string;
-  retryAfterSeconds: number | null;
-  schemaId: string | null;
-
-  constructor(
-    message: string,
-    status: number,
-    payload: unknown,
-    kind: ApiErrorKind = status === 0 ? "network" : kindForHttpStatus(status),
-    code = status === 0 ? "network_failure" : `http_${status}`,
-    retryAfterSeconds: number | null = null,
-    schemaId: string | null = null,
-  ) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-    this.payload = payload;
-    this.kind = kind;
-    this.code = code;
-    this.retryAfterSeconds = retryAfterSeconds;
-    this.schemaId = schemaId;
-  }
-}
 
 function buildUrl(path: string, query?: QueryParams) {
   const url = new URL(`${config.apiUrl}${path}`);
@@ -336,15 +309,7 @@ async function apiFetch<T>(
         ? fallbackMessage
         : String(rawMessage);
 
-    throw new ApiError(
-      message,
-      error.status,
-      failurePayload,
-      error.kind,
-      error.code,
-      error.retryAfterSeconds,
-      error.schemaId,
-    );
+    throw apiErrorFromHttpFailure(message, error);
   }
 
   if (data && typeof data === "object" && "csrfToken" in data) {
@@ -9194,7 +9159,7 @@ export type StorefrontConfig = StorefrontCaps & {
    * loja aberta num celular no modo escuro virava um painel administrativo com
    * a logo do restaurante, e filial nenhuma podia escolher.
    */
-  theme: 'light' | 'dark' | 'auto';
+  theme: "light" | "dark" | "auto";
   /**
    * Pix online. Lido pelo servico de pedidos desde sempre e ate agora sem
    * NENHUMA tela que gravasse — so dava para ligar com SQL direto.
@@ -9202,7 +9167,7 @@ export type StorefrontConfig = StorefrontCaps & {
    * Gravar aqui nao faz a loja anunciar Pix: a capacidade de release manda, e o
    * payload publico devolve `disabled` enquanto ela estiver desligada.
    */
-  onlinePixMode: 'DISABLED' | 'OFFERED' | 'REQUIRED';
+  onlinePixMode: "DISABLED" | "OFFERED" | "REQUIRED";
   prepayAboveCents: number;
   /**
    * VALE-REFEICAO NA PORTA (Sodexo, Alelo, VR, Ticket).
@@ -9276,8 +9241,8 @@ export type StorefrontConfigInput = StorefrontCaps & {
   prepMinutesMin: number;
   prepMinutesMax: number;
   notice: string | null;
-  theme: 'light' | 'dark' | 'auto';
-  onlinePixMode: 'DISABLED' | 'OFFERED' | 'REQUIRED';
+  theme: "light" | "dark" | "auto";
+  onlinePixMode: "DISABLED" | "OFFERED" | "REQUIRED";
   prepayAboveCents: number;
   acceptsVoucher: boolean;
   acceptsOnlineCard: boolean;

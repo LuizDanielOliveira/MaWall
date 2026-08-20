@@ -15,6 +15,10 @@ import {
   createGitRunner,
   parseStrictJsonBytes,
 } from "./lib/release-runner.mjs";
+import {
+  assessRestoreEvidenceArtifacts,
+  RestoreEvidenceError,
+} from "../services/db-backup/src/restore-evidence.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(projectRoot, "..");
@@ -37,6 +41,8 @@ if (mode === "plan") {
   const candidateRailwayInventoryPath = process.argv[7];
   const stagingRailwayInventoryPath = process.argv[8];
   const sandboxProfilePath = process.argv[9];
+  const restoreReportPath = process.argv[10];
+  const restoreBindingPath = process.argv[11];
   if (!fieldPath) fail("FIELD_EVIDENCE_PATH_REQUIRED");
   if (!releaseManifestPath) fail("RELEASE_MANIFEST_PATH_REQUIRED");
   if (!localEvidencePath) fail("REL00_EVIDENCE_PATH_REQUIRED");
@@ -48,6 +54,9 @@ if (mode === "plan") {
     fail("STAGING_RAILWAY_INVENTORY_PATH_REQUIRED");
   }
   if (!sandboxProfilePath) fail("FULL_SANDBOX_PATH_REQUIRED");
+  if (!restoreReportPath) fail("RESTORE_REPORT_PATH_REQUIRED");
+  if (!restoreBindingPath) fail("RESTORE_BINDING_PATH_REQUIRED");
+  if (process.argv.length > 12) fail("FIELD_ARGUMENT_COUNT_INVALID");
   const fieldSource = await readRequired(fieldPath, "fieldEvidence");
   const releaseReportSource = await readRequired(
     releaseManifestPath,
@@ -73,8 +82,21 @@ if (mode === "plan") {
     sandboxProfilePath,
     "fullCapabilitySandbox",
   );
-  const report = parse(fieldSource, "fieldEvidence");
-  const releaseReport = parse(releaseReportSource, "releaseManifest");
+  const report = requireSchema(
+    parse(fieldSource, "fieldEvidence"),
+    1,
+    "fieldEvidence",
+  );
+  const releaseReport = requireSchema(
+    parse(releaseReportSource, "releaseManifest"),
+    2,
+    "releaseManifest",
+  );
+  const restoreEvidence = await readRestoreEvidence(
+    restoreReportPath,
+    restoreBindingPath,
+    report.startedAt,
+  );
   const releaseBindings = {
     localEvidence: parse(localEvidenceSource, "rel00Evidence"),
     localEvidenceSource,
@@ -92,6 +114,7 @@ if (mode === "plan") {
     stagingRailwayInventorySource,
     sandboxProfile: parse(sandboxProfileSource, "fullCapabilitySandbox"),
     sandboxProfileSource,
+    restoreEvidence,
   };
   const problems = fieldRehearsalProblems(report, {
     releaseReport,
@@ -153,6 +176,11 @@ if (mode === "plan") {
         promotionEligible: releaseReport.promotion.promotionEligible,
         unresolvedBlockerCodes: releaseReport.promotion.unresolvedBlockerCodes,
         releaseManifestSha256: report.releaseManifestSha256,
+        restoreEvidenceStatus: restoreEvidence.assessment.status,
+        restoreEvidenceAttestation:
+          restoreEvidence.assessment.externalEvidenceAttestation,
+        restoreReportSha256: releaseReport.backup.restoreReportSha256,
+        restoreBindingSha256: releaseReport.backup.restoreBindingSha256,
         digest: canonicalEvidenceDigest(report),
       })}\n`,
     );
@@ -174,6 +202,40 @@ function parse(source, input) {
     return parseStrictJsonBytes(source, input);
   } catch {
     fail("FIELD_INPUT_JSON_INVALID", { input });
+  }
+}
+
+function requireSchema(value, schemaVersion, input) {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    value.schemaVersion !== schemaVersion
+  ) {
+    fail("FIELD_INPUT_SCHEMA_INVALID", { input });
+  }
+  return value;
+}
+
+async function readRestoreEvidence(reportPath, bindingPath, assessedAt) {
+  try {
+    return await assessRestoreEvidenceArtifacts({
+      reportPath,
+      bindingPath,
+      now: new Date(assessedAt),
+    });
+  } catch (error) {
+    fail("FIELD_RESTORE_EVIDENCE_READ_FAILED", {
+      input:
+        error instanceof RestoreEvidenceError &&
+        error.code.startsWith("RESTORE_BINDING")
+          ? "restoreBinding"
+          : "restoreReport",
+      reason:
+        error instanceof RestoreEvidenceError
+          ? error.code
+          : "RESTORE_EVIDENCE_READ_FAILED",
+    });
   }
 }
 

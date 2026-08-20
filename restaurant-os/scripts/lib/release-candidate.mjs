@@ -7,12 +7,31 @@ import {
   classifyStatement,
   splitSqlStatements,
 } from "./migration-rollback.mjs";
+import {
+  RAILWAY_CRON_SCHEDULES,
+  RAILWAY_INVENTORY_SCHEMA_VERSION,
+  RAILWAY_RELEASE_SERVICE_DEFINITIONS,
+  RAILWAY_RELEASE_SERVICES,
+  RAILWAY_VERSIONED_INVENTORY_PATH,
+  assertSanitizedRailwayInventory,
+  canonicalJson as canonicalRailwayJson,
+  railwayCronScheduleFinding,
+  railwayInventoryIdentityProblems,
+  railwayPlatformAuthorityFinding,
+  railwayRequiredVariableNames,
+  railwayRuntimeHealthProblemCodes,
+} from "./railway-inventory.mjs";
 import { versionManifestProblems } from "./release-identity.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/u;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const SHA256 = /^sha256:[0-9a-f]{64}$/u;
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
+
+export const RAILWAY_INVENTORY_MAX_AGE_MS = 24 * 60 * 60_000;
+export const RAILWAY_INVENTORY_MAX_FUTURE_SKEW_MS = 5 * 60_000;
 
 export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
   "restaurant-os/.claude/settings.local.json",
@@ -270,19 +289,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
   },
 ]);
 
-export const RELEASE_SERVICES = Object.freeze([
-  "api",
-  "db-backup",
-  "db-backup-watchdog",
-  "kafka-consumer",
-  "menu",
-  "redpanda",
-  "synthetic-monitor",
-  "web",
-  "worker",
-  "worker-analytics",
-  "worker-outbound",
-]);
+export const RELEASE_SERVICES = RAILWAY_RELEASE_SERVICES;
 
 export const PROMOTION_BLOCKER_CODES = Object.freeze([
   "FULL_CAPABILITY_SANDBOX_BLOCKED",
@@ -554,7 +561,7 @@ export function candidateManifestProblems(manifest) {
     );
     if (
       manifest.railwayInventoryBinding.path !==
-      "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json"
+      `restaurant-os/${RAILWAY_VERSIONED_INVENTORY_PATH}`
     ) {
       problems.push(
         "railwayInventoryBinding.path diverge do inventario canonico",
@@ -815,29 +822,49 @@ export function railwayInventoryProblems(
   const problems = [];
   if (!plainObject(inventory))
     return ["inventario Railway deve ser um objeto JSON"];
+
+  try {
+    assertSanitizedRailwayInventory(inventory);
+  } catch (error) {
+    problems.push(
+      `inventario Railway viola a politica sanitizada: ${sanitizeEvidenceText(error?.message ?? "RAILWAY_INVENTORY_INVALID")}`,
+    );
+  }
   exactKeys(
     inventory,
     [
+      "collection",
       "capturedAt",
       "environment",
+      "expectedDeploymentSha",
+      "findings",
+      "platformServices",
       "project",
       "repositoryHead",
       "schemaVersion",
       "services",
       "source",
       "state",
+      "volumes",
     ],
     "inventario Railway",
     problems,
   );
-  if (inventory.schemaVersion !== 1) {
-    problems.push("inventario Railway schemaVersion deve ser 1");
+  if (inventory.schemaVersion !== RAILWAY_INVENTORY_SCHEMA_VERSION) {
+    problems.push(
+      `inventario Railway schemaVersion deve ser ${RAILWAY_INVENTORY_SCHEMA_VERSION}`,
+    );
   }
   if (inventory.source !== "railway-authenticated-cli-read-only") {
     problems.push("inventario Railway source e invalida");
   }
   if (!FULL_SHA.test(String(inventory.repositoryHead ?? ""))) {
     problems.push("inventario Railway repositoryHead deve ser SHA completo");
+  }
+  if (!FULL_SHA.test(String(inventory.expectedDeploymentSha ?? ""))) {
+    problems.push(
+      "inventario Railway expectedDeploymentSha deve ser SHA completo",
+    );
   }
   if (
     !["AUTHENTICATED_PARTIAL", "AUTHENTICATED_COMPLETE"].includes(
@@ -846,14 +873,10 @@ export function railwayInventoryProblems(
   ) {
     problems.push("inventario Railway state e invalido");
   }
-  if (
-    inventory.capturedAt !== null &&
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u.test(
-      String(inventory.capturedAt),
-    )
-  ) {
-    problems.push("inventario Railway capturedAt deve ser ISO UTC ou null");
+  if (!validIsoUtc(inventory.capturedAt)) {
+    problems.push("inventario Railway capturedAt deve ser ISO UTC");
   }
+  validateInventoryCollection(inventory.collection, problems);
   validateInventoryScope("project", inventory.project, problems);
   validateInventoryScope("environment", inventory.environment, problems);
   if (inventory.project?.name !== "zoological-energy") {
@@ -868,9 +891,7 @@ export function railwayInventoryProblems(
   }
   if (
     inventory.state === "AUTHENTICATED_COMPLETE" &&
-    (inventory.capturedAt === null ||
-      inventory.project?.id === null ||
-      inventory.environment?.id === null)
+    (inventory.project?.id === null || inventory.environment?.id === null)
   ) {
     problems.push(
       "inventario Railway AUTHENTICATED_COMPLETE exige timestamp e IDs de projeto/ambiente",
@@ -887,18 +908,283 @@ export function railwayInventoryProblems(
       problems,
     );
     for (const service of RELEASE_SERVICES) {
-      validateInventoryService(service, inventory.services[service], problems);
-      const observed = inventory.services[service];
-      if (
-        inventory.state === "AUTHENTICATED_COMPLETE" &&
-        observed?.observationState !== "ABSENT" &&
-        (observed?.railwayServiceId === null ||
-          observed?.railwayServiceName === null)
-      ) {
-        problems.push(
-          `inventario Railway AUTHENTICATED_COMPLETE exige identidade do servico ${service}`,
-        );
-      }
+      validateInventoryServiceV2(
+        service,
+        inventory.services[service],
+        inventory,
+        problems,
+      );
+    }
+  }
+
+  validateInventoryVolumes(inventory.volumes, "volumes", problems);
+  validatePlatformServices(inventory.platformServices, inventory, problems);
+  validateInventoryFindings(inventory.findings, inventory.state, problems);
+  validateOperationalFindingCoherence(inventory, problems);
+  validateExpectedDeploymentFindings(inventory, problems);
+  validateInventoryVolumeBindings(inventory, problems);
+  problems.push(
+    ...railwayInventoryIdentityProblems(inventory).map(
+      (problem) => `inventario Railway ${problem}`,
+    ),
+  );
+  return problems;
+}
+
+function validateOperationalFindingCoherence(inventory, problems) {
+  if (
+    !plainObject(inventory?.services) ||
+    !Array.isArray(inventory?.platformServices) ||
+    !Array.isArray(inventory?.findings)
+  ) {
+    return;
+  }
+
+  const expectedExact = [];
+  const expectedActive = [];
+  for (const service of RELEASE_SERVICES) {
+    const observed = inventory.services[service];
+    if (!plainObject(observed) || observed.observationState === "ABSENT") {
+      continue;
+    }
+    const cron = Object.hasOwn(RAILWAY_CRON_SCHEDULES, service);
+    const activeCount = observed.activeDeploymentCount ?? null;
+    if (
+      (cron && ![0, 1].includes(activeCount)) ||
+      (!cron && activeCount !== 1)
+    ) {
+      expectedActive.push({
+        code: "ACTIVE_DEPLOYMENT_COUNT_INVALID",
+        service,
+        detail: { count: activeCount },
+      });
+    }
+
+    if (!observed.runtime?.plan) {
+      expectedExact.push({
+        code: "RUNTIME_PLAN_MISSING",
+        service,
+        detail: {},
+      });
+    }
+    if (!observed.runtime?.runtime) {
+      expectedExact.push({
+        code: "RUNTIME_ENGINE_MISSING",
+        service,
+        detail: {},
+      });
+    }
+    if (
+      !Number.isSafeInteger(observed.runtime?.replicas) ||
+      observed.runtime.replicas < 1
+    ) {
+      expectedExact.push({
+        code: "RUNTIME_REPLICAS_INVALID",
+        service,
+        detail: {},
+      });
+    }
+    for (const code of railwayRuntimeHealthProblemCodes(observed.runtime, {
+      cron,
+    })) {
+      expectedExact.push({ code, service, detail: {} });
+    }
+    const cronScheduleFinding = railwayCronScheduleFinding(
+      service,
+      observed.runtime,
+    );
+    if (cronScheduleFinding) expectedExact.push(cronScheduleFinding);
+  }
+
+  for (const options of [
+    {
+      codePrefix: "POSTGRES",
+      namePattern: /^postgres(?:-|$)/iu,
+      requiredMountPath: "/var/lib/postgresql/data",
+    },
+    {
+      codePrefix: "REDIS",
+      namePattern: /^redis(?:-|$)/iu,
+      requiredMountPath: "/data",
+    },
+  ]) {
+    const authorityFinding = railwayPlatformAuthorityFinding(
+      inventory.platformServices,
+      options,
+    );
+    if (authorityFinding) expectedExact.push(authorityFinding);
+  }
+
+  const exactCodes = new Set([
+    "CRON_SCHEDULE_INVALID",
+    "POSTGRES_AUTHORITY_AMBIGUOUS",
+    "POSTGRES_AUTHORITY_INCOMPLETE",
+    "REDIS_AUTHORITY_AMBIGUOUS",
+    "REDIS_AUTHORITY_INCOMPLETE",
+    "RUNTIME_ENGINE_MISSING",
+    "RUNTIME_INSTANCE_COUNT_INVALID",
+    "RUNTIME_INSTANCE_UNHEALTHY",
+    "RUNTIME_PLAN_MISSING",
+    "RUNTIME_REPLICAS_INVALID",
+  ]);
+  const render = (finding) =>
+    `${String(finding?.code)}\0${String(finding?.service)}\0${canonicalRailwayJson(finding?.detail)}`;
+  const expectedExactRendered = expectedExact.map(render).sort();
+  const actualExactRendered = inventory.findings
+    .filter((finding) => exactCodes.has(finding?.code))
+    .map(render)
+    .sort();
+  let incoherent =
+    expectedExactRendered.join("\n") !== actualExactRendered.join("\n");
+
+  const actualActive = inventory.findings.filter(
+    (finding) => finding?.code === "ACTIVE_DEPLOYMENT_COUNT_INVALID",
+  );
+  const actualActiveRendered = new Set(actualActive.map(render));
+  if (
+    expectedActive.some((finding) => !actualActiveRendered.has(render(finding)))
+  ) {
+    incoherent = true;
+  }
+  for (const finding of actualActive) {
+    const observed = inventory.services[finding?.service];
+    if (
+      !plainObject(observed) ||
+      observed.observationState === "ABSENT" ||
+      finding?.detail?.count !== observed.activeDeploymentCount
+    ) {
+      incoherent = true;
+    }
+  }
+
+  if (incoherent) {
+    problems.push(
+      "inventario Railway findings operacionais divergem da projecao de saude, convergencia, cron ou plataforma",
+    );
+  }
+}
+
+function validateExpectedDeploymentFindings(inventory, problems) {
+  if (
+    !plainObject(inventory?.services) ||
+    !Array.isArray(inventory?.findings)
+  ) {
+    return;
+  }
+  const actual = new Set(
+    inventory.findings
+      .filter((finding) => finding?.code === "DEPLOYMENT_SHA_DIVERGES")
+      .map(
+        (finding) =>
+          `${finding.service}\0${finding.detail?.actualSha}\0${finding.detail?.expectedSha}`,
+      ),
+  );
+  const expected = new Set();
+  for (const [service, record] of Object.entries(inventory.services)) {
+    const actualSha = record?.currentDeployment?.gitSha;
+    if (
+      FULL_SHA.test(String(actualSha ?? "")) &&
+      actualSha !== inventory.expectedDeploymentSha
+    ) {
+      expected.add(
+        `${service}\0${actualSha}\0${inventory.expectedDeploymentSha}`,
+      );
+    }
+  }
+  if (
+    actual.size !== expected.size ||
+    [...actual].some((entry) => !expected.has(entry))
+  ) {
+    problems.push(
+      "inventario Railway findings DEPLOYMENT_SHA_DIVERGES divergem dos deployments observados",
+    );
+  }
+}
+
+export function railwayInventoryFreshnessProblems(
+  inventory,
+  {
+    now,
+    maxAgeMs = RAILWAY_INVENTORY_MAX_AGE_MS,
+    maxFutureSkewMs = RAILWAY_INVENTORY_MAX_FUTURE_SKEW_MS,
+  } = {},
+) {
+  const problems = [];
+  if (!validIsoUtc(now)) {
+    return ["inventario Railway freshness exige now ISO UTC explicito"];
+  }
+  if (!validIsoUtc(inventory?.capturedAt)) {
+    return ["inventario Railway freshness exige capturedAt ISO UTC valido"];
+  }
+  if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) {
+    problems.push("inventario Railway freshness maxAgeMs e invalido");
+  }
+  if (!Number.isSafeInteger(maxFutureSkewMs) || maxFutureSkewMs < 0) {
+    problems.push("inventario Railway freshness maxFutureSkewMs e invalido");
+  }
+  if (problems.length > 0) return problems;
+  const nowMs = Date.parse(now);
+  const capturedMs = Date.parse(inventory.capturedAt);
+  if (capturedMs > nowMs + maxFutureSkewMs) {
+    problems.push("inventario Railway capturedAt esta no futuro");
+  }
+  if (capturedMs < nowMs - maxAgeMs) {
+    problems.push("inventario Railway capturedAt esta stale");
+  }
+  return problems;
+}
+
+/**
+ * Boundary usado pelo coletor antes de publicar qualquer projeção. Mantê-lo
+ * neste módulo reutiliza exatamente o mesmo contrato do gate, sem criar o
+ * ciclo railway-inventory -> release-candidate -> railway-inventory.
+ */
+export function assertValidRailwayInventoryProjection(
+  inventory,
+  { expectedEnvironment = "production" } = {},
+) {
+  const problems = railwayInventoryProblems(inventory, {
+    expectedEnvironment,
+  });
+  if (problems.length > 0) {
+    throw new Error("RAILWAY_INVENTORY_PROJECTION_INVALID");
+  }
+  return inventory;
+}
+
+/**
+ * Valida a fronteira byte-a-byte do snapshot Railway. O objeto em memoria nao
+ * pode normalizar BOM, whitespace, UTF-8 invalido, chaves duplicadas ou dados
+ * escondidos fora da serializacao canonica.
+ */
+export function exactRailwayInventoryBytesProblems({
+  inventory,
+  inventoryText,
+  label = "railwayInventoryBinding",
+}) {
+  const problems = [];
+  const inventoryBytes = byteSourceBuffer(inventoryText);
+  const canonicalInventoryBytes = canonicalRailwayBytes(inventory);
+  if (
+    inventoryBytes === null ||
+    canonicalInventoryBytes === null ||
+    !inventoryBytes.equals(canonicalInventoryBytes)
+  ) {
+    problems.push(
+      `${label}.bytes devem ser o JSON canonico exato do inventario`,
+    );
+  }
+  const parsedInventory = parseBoundInventoryBytes(inventoryBytes);
+  if (parsedInventory === null) {
+    problems.push(`${label}.bytes nao sao JSON UTF-8 valido`);
+  } else {
+    const parsedInventoryBytes = canonicalRailwayBytes(parsedInventory);
+    if (
+      parsedInventoryBytes === null ||
+      canonicalInventoryBytes === null ||
+      !parsedInventoryBytes.equals(canonicalInventoryBytes)
+    ) {
+      problems.push(`${label}.objeto diverge dos bytes versionados`);
     }
   }
   return problems;
@@ -914,6 +1200,7 @@ export function candidateInventoryBindingProblems({
   inventory,
   inventoryText,
   sandboxProfile,
+  candidateSha = null,
 }) {
   const problems = [];
   const inventoryBytes = byteSourceBuffer(inventoryText);
@@ -927,8 +1214,49 @@ export function candidateInventoryBindingProblems({
       `railwayInventoryBinding.sha256 diverge dos bytes versionados: atual=${actualHash}`,
     );
   }
+  problems.push(
+    ...exactRailwayInventoryBytesProblems({ inventory, inventoryText }),
+  );
+  if (railwayInventoryProblems(inventory).length > 0) {
+    problems.push("railwayInventoryBinding exige inventario Railway v2 valido");
+  }
   if (manifest?.railwayInventoryBinding?.state !== inventory?.state) {
     problems.push("railwayInventoryBinding.state diverge do inventario");
+  }
+
+  const candidateProfileNames = candidateRequiredVariableNames(manifest);
+  for (const service of RELEASE_SERVICES) {
+    const variables = inventory?.services?.[service]?.variables;
+    const expectedRequiredNames = railwayRequiredVariableNames(service, {
+      candidateProfileNames,
+    });
+    const declaredRequiredNames = Array.isArray(variables?.requiredNames)
+      ? variables.requiredNames
+      : [];
+    if (declaredRequiredNames.join("\n") !== expectedRequiredNames.join("\n")) {
+      problems.push(
+        `services.${service}.variables.requiredNames diverge do catalogo operacional: esperado ${JSON.stringify(expectedRequiredNames)}`,
+      );
+    }
+    const observedNames = new Set(
+      Array.isArray(variables?.names) ? variables.names : [],
+    );
+    const expectedMissingRequiredNames = expectedRequiredNames.filter(
+      (name) => !observedNames.has(name),
+    );
+    const declaredMissingRequiredNames = Array.isArray(
+      variables?.missingRequiredNames,
+    )
+      ? variables.missingRequiredNames
+      : [];
+    if (
+      declaredMissingRequiredNames.join("\n") !==
+      expectedMissingRequiredNames.join("\n")
+    ) {
+      problems.push(
+        `services.${service}.variables.missingRequiredNames diverge dos nomes observados: esperado ${JSON.stringify(expectedMissingRequiredNames)}`,
+      );
+    }
   }
 
   const derivedBlockers = new Set([
@@ -947,7 +1275,8 @@ export function candidateInventoryBindingProblems({
     if (rollback?.strategy === "RETAIN") {
       if (
         rollback.targetRef !== null ||
-        observed?.observationState !== "NO_GIT_DEPLOYMENT"
+        service !== "redpanda" ||
+        !railwayRetainedServiceIsStable(observed)
       ) {
         problems.push(
           `services.${service}.rollback RETAIN diverge do inventario Railway`,
@@ -955,11 +1284,17 @@ export function candidateInventoryBindingProblems({
       }
       continue;
     }
-    const target = observed?.[rollback?.targetRef];
     if (observed?.observationState === "ABSENT") {
       derivedBlockers.add("REQUIRED_SERVICE_ABSENT");
     }
-    if (observed?.observationState === "BUILD_ONLY" || !plainObject(target)) {
+    if (
+      railwayRollbackTargetProblems({
+        inventory,
+        service,
+        targetRef: rollback?.targetRef,
+        candidateSha,
+      }).length > 0
+    ) {
       derivedBlockers.add("ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE");
     }
   }
@@ -975,10 +1310,81 @@ export function candidateInventoryBindingProblems({
   return problems;
 }
 
+/**
+ * Resolve um alvo observado sem promover `previousSuccessfulDeployment` por
+ * conveniencia. O targetRef do manifesto continua autoritativo. Um snapshot
+ * pre-promocao so e executavel quando o deployment pode ser reimplantado, e
+ * anterior tanto a captura quanto ao SHA candidato que sera promovido.
+ */
+export function railwayRollbackTargetProblems({
+  inventory,
+  service,
+  targetRef,
+  candidateSha = null,
+}) {
+  const problems = [];
+  const observed = inventory?.services?.[service];
+  if (!plainObject(observed)) return ["servico observado ausente"];
+  if (observed.observationState !== "DEPLOYMENT_SUCCESS") {
+    problems.push(`estado ${String(observed.observationState ?? "ausente")}`);
+  }
+  if (
+    !["currentDeployment", "previousSuccessfulDeployment"].includes(targetRef)
+  ) {
+    problems.push("targetRef invalido");
+    return problems;
+  }
+  const target = observed[targetRef];
+  if (!plainObject(target)) return [...problems, "target nao observado"];
+  if (target.canRedeploy !== true) problems.push("target nao redeployable");
+  if (!["SUCCESS", "REMOVED"].includes(target.status)) {
+    problems.push("status do target nao executavel");
+  }
+  if (
+    !validIsoUtc(target.createdAt) ||
+    !validIsoUtc(inventory?.capturedAt) ||
+    Date.parse(target.createdAt) >= Date.parse(inventory.capturedAt)
+  ) {
+    problems.push("target nao e anterior a captura");
+  }
+  if (FULL_SHA.test(String(candidateSha ?? ""))) {
+    if (target.gitSha === candidateSha) {
+      problems.push("target aponta para o SHA candidato");
+    }
+  }
+  return problems;
+}
+
 function byteSourceBuffer(source) {
   if (typeof source === "string") return Buffer.from(source, "utf8");
   if (!ArrayBuffer.isView(source)) return null;
   return Buffer.from(source.buffer, source.byteOffset, source.byteLength);
+}
+
+function validateInventoryCollection(value, problems) {
+  if (!plainObject(value)) {
+    problems.push("inventario Railway collection deve ser um objeto");
+    return;
+  }
+  exactKeys(
+    value,
+    ["railwayCliVersion", "secretValuesPersisted", "variableProjection"],
+    "inventario Railway collection",
+    problems,
+  );
+  if (
+    !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(
+      String(value.railwayCliVersion ?? ""),
+    )
+  ) {
+    problems.push("inventario Railway collection.railwayCliVersion e invalido");
+  }
+  if (
+    value.secretValuesPersisted !== false ||
+    value.variableProjection !== "NAMES_ONLY"
+  ) {
+    problems.push("inventario Railway collection viola a politica de secrets");
+  }
 }
 
 function validateInventoryScope(label, value, problems) {
@@ -987,7 +1393,10 @@ function validateInventoryScope(label, value, problems) {
     return;
   }
   exactKeys(value, ["id", "name"], `inventario Railway ${label}`, problems);
-  if (typeof value.name !== "string" || value.name.trim() === "") {
+  if (
+    typeof value.name !== "string" ||
+    !/^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$/u.test(value.name)
+  ) {
     problems.push(`inventario Railway ${label}.name e obrigatorio`);
   }
   if (value.id !== null && !UUID.test(String(value.id))) {
@@ -995,7 +1404,7 @@ function validateInventoryScope(label, value, problems) {
   }
 }
 
-function validateInventoryService(service, value, problems) {
+function validateInventoryServiceV2(service, value, inventory, problems) {
   if (!plainObject(value)) {
     problems.push(`inventario Railway services.${service} deve ser um objeto`);
     return;
@@ -1003,19 +1412,38 @@ function validateInventoryService(service, value, problems) {
   exactKeys(
     value,
     [
+      "activeDeploymentCount",
       "currentDeployment",
+      "deploymentStatus",
+      "domains",
+      "environmentServiceInstanceId",
+      "latestAttempt",
+      "manifest",
       "observationState",
       "previousSuccessfulDeployment",
       "railwayServiceId",
       "railwayServiceName",
+      "runtime",
+      "source",
+      "variables",
+      "volumes",
     ],
     `inventario Railway services.${service}`,
     problems,
   );
   if (
+    value.activeDeploymentCount !== null &&
+    (!Number.isSafeInteger(value.activeDeploymentCount) ||
+      value.activeDeploymentCount < 0)
+  ) {
+    problems.push(
+      `inventario Railway services.${service}.activeDeploymentCount deve ser inteiro nao negativo ou null`,
+    );
+  }
+  if (
     value.railwayServiceName !== null &&
     (typeof value.railwayServiceName !== "string" ||
-      value.railwayServiceName.trim() === "")
+      !/^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$/u.test(value.railwayServiceName))
   ) {
     problems.push(
       `inventario Railway services.${service}.railwayServiceName e invalido`,
@@ -1029,6 +1457,14 @@ function validateInventoryService(service, value, problems) {
       `inventario Railway services.${service}.railwayServiceId deve ser UUID ou null`,
     );
   }
+  if (
+    value.environmentServiceInstanceId !== null &&
+    !UUID.test(String(value.environmentServiceInstanceId))
+  ) {
+    problems.push(
+      `inventario Railway services.${service}.environmentServiceInstanceId deve ser UUID ou null`,
+    );
+  }
   const state = value.observationState;
   if (
     ![
@@ -1036,44 +1472,1230 @@ function validateInventoryService(service, value, problems) {
       "BUILD_ONLY",
       "NO_GIT_DEPLOYMENT",
       "ABSENT",
+      "DEPLOYMENT_NOT_SUCCESSFUL",
     ].includes(state)
   ) {
     problems.push(
       `inventario Railway services.${service}.observationState e invalido`,
     );
   }
-  if (["DEPLOYMENT_SUCCESS", "BUILD_ONLY"].includes(state)) {
-    validateDeploymentRecord(
-      `inventario Railway services.${service}.currentDeployment`,
-      value.currentDeployment,
-      problems,
-    );
-    validateDeploymentRecord(
-      `inventario Railway services.${service}.previousSuccessfulDeployment`,
-      value.previousSuccessfulDeployment,
-      problems,
-    );
-  } else if (
-    value.currentDeployment !== null ||
-    value.previousSuccessfulDeployment !== null
+  if (
+    value.deploymentStatus !== null &&
+    !/^[A-Z][A-Z0-9_-]{0,63}$/u.test(String(value.deploymentStatus))
   ) {
     problems.push(
-      `inventario Railway services.${service} ${state} deve ter deployments null`,
+      `inventario Railway services.${service}.deploymentStatus e invalido`,
     );
+  }
+  validateNullableDeploymentRecord(
+    `inventario Railway services.${service}.currentDeployment`,
+    value.currentDeployment,
+    problems,
+  );
+  validateNullableDeploymentRecord(
+    `inventario Railway services.${service}.previousSuccessfulDeployment`,
+    value.previousSuccessfulDeployment,
+    problems,
+  );
+  validateLatestDeploymentAttempt(
+    `inventario Railway services.${service}.latestAttempt`,
+    value.latestAttempt,
+    problems,
+  );
+  validateServiceSource(service, value.source, problems);
+  validateRuntime(
+    `inventario Railway services.${service}.runtime`,
+    value.runtime,
+    problems,
+  );
+  validateDomains(
+    `inventario Railway services.${service}.domains`,
+    value.domains,
+    problems,
+  );
+  validateInventoryVolumes(
+    value.volumes,
+    `services.${service}.volumes`,
+    problems,
+  );
+  validateServiceVariables(service, value.variables, problems);
+  validateServiceManifest(service, value.manifest, problems);
+
+  if (state === "ABSENT" && !serviceIsEmpty(value)) {
+    problems.push(
+      `inventario Railway services.${service} ABSENT deve permanecer vazio`,
+    );
+  }
+  if (
+    state === "NO_GIT_DEPLOYMENT" &&
+    (value.currentDeployment !== null ||
+      value.previousSuccessfulDeployment !== null)
+  ) {
+    problems.push(
+      `inventario Railway services.${service} NO_GIT_DEPLOYMENT deve ter deployments null`,
+    );
+  }
+  if (state === "DEPLOYMENT_SUCCESS") {
+    if (!plainObject(value.currentDeployment)) {
+      problems.push(
+        `inventario Railway services.${service}.currentDeployment e obrigatorio`,
+      );
+    } else if (
+      value.currentDeployment.status !== "SUCCESS" ||
+      value.deploymentStatus !== "SUCCESS"
+    ) {
+      problems.push(
+        `inventario Railway services.${service} DEPLOYMENT_SUCCESS exige status SUCCESS`,
+      );
+    }
+  }
+  validateLatestCurrentCoherence(service, value, problems);
+  validateNoGitDeploymentCoherence(service, value, problems);
+  validateDeploymentStatusCoherence(service, value, problems);
+  validateDeploymentChronology(service, value, inventory.capturedAt, problems);
+  if (inventory.state === "AUTHENTICATED_COMPLETE") {
+    validateCompleteInventoryService(service, value, inventory, problems);
   }
 }
 
-function validateDeploymentRecord(label, value, problems) {
+function validateNullableDeploymentRecord(label, value, problems) {
+  if (value === null) return;
   if (!plainObject(value)) {
     problems.push(`${label} deve ser um objeto`);
     return;
   }
-  exactKeys(value, ["deploymentId", "gitSha"], label, problems);
+  exactKeys(
+    value,
+    ["canRedeploy", "createdAt", "deploymentId", "gitSha", "status"],
+    label,
+    problems,
+  );
   if (!UUID.test(String(value.deploymentId ?? ""))) {
     problems.push(`${label}.deploymentId deve ser UUID`);
   }
   if (!FULL_SHA.test(String(value.gitSha ?? ""))) {
     problems.push(`${label}.gitSha deve ser SHA completo`);
+  }
+  if (!validIsoUtc(value.createdAt)) {
+    problems.push(`${label}.createdAt deve ser ISO UTC`);
+  }
+  if (!/^[A-Z][A-Z0-9_-]{0,63}$/u.test(String(value.status ?? ""))) {
+    problems.push(`${label}.status e obrigatorio`);
+  }
+  if (![true, false, null].includes(value.canRedeploy)) {
+    problems.push(`${label}.canRedeploy deve ser boolean ou null`);
+  }
+}
+
+function parseBoundInventoryBytes(bytes) {
+  if (!Buffer.isBuffer(bytes)) return null;
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return null;
+  }
+}
+
+function candidateRequiredVariableNames(manifest) {
+  const names = [];
+  for (const source of [
+    manifest?.betaProfile,
+    manifest?.runtimePrerequisites,
+  ]) {
+    if (plainObject(source)) names.push(...Object.keys(source));
+  }
+  return [...new Set(names)].sort();
+}
+
+function canonicalRailwayBytes(value) {
+  if (!plainObject(value)) return null;
+  try {
+    return Buffer.from(canonicalRailwayJson(value), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function validIsoUtc(value) {
+  const input = String(value ?? "");
+  if (!ISO_UTC.test(input)) return false;
+  const normalizedInput = input.includes(".")
+    ? input
+    : input.replace(/Z$/u, ".000Z");
+  const parsed = new Date(input);
+  return (
+    !Number.isNaN(parsed.valueOf()) && parsed.toISOString() === normalizedInput
+  );
+}
+
+function validateLatestDeploymentAttempt(label, value, problems) {
+  if (value === null) return;
+  if (!plainObject(value)) {
+    problems.push(`${label} deve ser um objeto ou null`);
+    return;
+  }
+  exactKeys(
+    value,
+    ["buildOnly", "createdAt", "deploymentId", "gitSha", "status"],
+    label,
+    problems,
+  );
+  if (value.deploymentId !== null && !UUID.test(String(value.deploymentId))) {
+    problems.push(`${label}.deploymentId deve ser UUID ou null`);
+  }
+  if (value.gitSha !== null && !FULL_SHA.test(String(value.gitSha))) {
+    problems.push(`${label}.gitSha deve ser SHA completo ou null`);
+  }
+  if (value.createdAt !== null && !validIsoUtc(value.createdAt)) {
+    problems.push(`${label}.createdAt deve ser ISO UTC ou null`);
+  }
+  if (
+    value.status !== null &&
+    !/^[A-Z][A-Z0-9_-]{0,63}$/u.test(String(value.status))
+  ) {
+    problems.push(`${label}.status deve ser string ou null`);
+  }
+  if (typeof value.buildOnly !== "boolean") {
+    problems.push(`${label}.buildOnly deve ser boolean`);
+  }
+}
+
+function validateServiceSource(service, value, problems) {
+  const label = `inventario Railway services.${service}.source`;
+  if (!plainObject(value)) {
+    problems.push(`${label} deve ser um objeto`);
+    return;
+  }
+  exactKeys(
+    value,
+    ["branch", "configFile", "repository", "rootDirectory"],
+    label,
+    problems,
+  );
+  for (const key of ["branch", "configFile", "repository", "rootDirectory"]) {
+    if (value[key] !== null && typeof value[key] !== "string") {
+      problems.push(`${label}.${key} deve ser string ou null`);
+    }
+  }
+}
+
+function validateRuntime(label, value, problems) {
+  if (!plainObject(value)) {
+    problems.push(`${label} deve ser um objeto`);
+    return;
+  }
+  exactKeys(
+    value,
+    [
+      "cronSchedule",
+      "drainingSeconds",
+      "healthcheckPath",
+      "healthcheckTimeout",
+      "instances",
+      "overlapSeconds",
+      "plan",
+      "regions",
+      "replicas",
+      "restartPolicyMaxRetries",
+      "restartPolicyType",
+      "runtime",
+    ],
+    label,
+    problems,
+  );
+  for (const key of [
+    "cronSchedule",
+    "healthcheckPath",
+    "plan",
+    "restartPolicyType",
+    "runtime",
+  ]) {
+    if (value[key] !== null && typeof value[key] !== "string") {
+      problems.push(`${label}.${key} deve ser string ou null`);
+    }
+  }
+  for (const key of [
+    "drainingSeconds",
+    "healthcheckTimeout",
+    "overlapSeconds",
+    "replicas",
+    "restartPolicyMaxRetries",
+  ]) {
+    if (
+      value[key] !== null &&
+      (!Number.isSafeInteger(value[key]) || value[key] < 0)
+    ) {
+      problems.push(`${label}.${key} deve ser inteiro nao negativo ou null`);
+    }
+  }
+  if (!Array.isArray(value.regions)) {
+    problems.push(`${label}.regions deve ser array`);
+  } else {
+    for (const [index, region] of value.regions.entries()) {
+      const item = `${label}.regions[${index}]`;
+      if (!plainObject(region)) {
+        problems.push(`${item} deve ser objeto`);
+        continue;
+      }
+      exactKeys(region, ["region", "replicas"], item, problems);
+      if (typeof region.region !== "string" || region.region.trim() === "") {
+        problems.push(`${item}.region e obrigatorio`);
+      }
+      if (
+        region.replicas !== null &&
+        (!Number.isSafeInteger(region.replicas) || region.replicas < 0)
+      ) {
+        problems.push(`${item}.replicas e invalido`);
+      }
+    }
+    validateSortedUniqueArray(
+      `${label}.regions`,
+      value.regions,
+      (region) => String(region?.region ?? ""),
+      (region) => String(region?.region ?? ""),
+      problems,
+    );
+  }
+  if (!Array.isArray(value.instances)) {
+    problems.push(`${label}.instances deve ser array`);
+  } else {
+    for (const [index, instance] of value.instances.entries()) {
+      const item = `${label}.instances[${index}]`;
+      if (!plainObject(instance)) {
+        problems.push(`${item} deve ser objeto`);
+        continue;
+      }
+      exactKeys(instance, ["id", "status"], item, problems);
+      if (instance.id !== null && !UUID.test(String(instance.id))) {
+        problems.push(`${item}.id deve ser UUID ou null`);
+      }
+      if (instance.status !== null && typeof instance.status !== "string") {
+        problems.push(`${item}.status deve ser string ou null`);
+      }
+    }
+    validateSortedUniqueArray(
+      `${label}.instances`,
+      value.instances,
+      (instance) =>
+        `${String(instance?.id ?? "")}\0${String(instance?.status ?? "")}`,
+      (instance) => String(instance?.id ?? ""),
+      problems,
+    );
+  }
+}
+
+function runtimeIsHealthy(value, { cron = false } = {}) {
+  if (!plainObject(value) || !Array.isArray(value.instances)) return false;
+  const ids = value.instances.map((instance) => instance?.id);
+  const allowedStatuses = cron
+    ? new Set(["EXITED", "REMOVED", "RUNNING"])
+    : new Set(["REMOVED", "RUNNING"]);
+  if (
+    ids.some((id) => !UUID.test(String(id ?? ""))) ||
+    new Set(ids).size !== ids.length ||
+    value.instances.some((instance) => !allowedStatuses.has(instance?.status))
+  ) {
+    return false;
+  }
+  const expected = value.replicas;
+  const regions = Array.isArray(value.regions) ? value.regions : [];
+  const regionalReplicas = regions.reduce(
+    (total, region) =>
+      total + (Number.isSafeInteger(region?.replicas) ? region.replicas : 0),
+    0,
+  );
+  const servingCount = value.instances.filter(
+    (instance) => instance?.status === "RUNNING",
+  ).length;
+  return (
+    Number.isSafeInteger(expected) &&
+    expected > 0 &&
+    (regions.length === 0 || regionalReplicas === expected) &&
+    (cron
+      ? value.instances.length > 0 && [0, expected].includes(servingCount)
+      : servingCount === expected)
+  );
+}
+
+function validateDomains(label, value, problems) {
+  if (!Array.isArray(value)) {
+    problems.push(`${label} deve ser array`);
+    return;
+  }
+  for (const [index, domain] of value.entries()) {
+    const item = `${label}[${index}]`;
+    if (!plainObject(domain)) {
+      problems.push(`${item} deve ser objeto`);
+      continue;
+    }
+    exactKeys(domain, ["domain", "id", "kind", "targetPort"], item, problems);
+    if (!["CUSTOM", "RAILWAY"].includes(domain.kind)) {
+      problems.push(`${item}.kind e invalido`);
+    }
+    if (
+      domain.domain !== null &&
+      !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(
+        String(domain.domain),
+      )
+    ) {
+      problems.push(`${item}.domain deve ser hostname ou null`);
+    }
+    if (domain.id !== null && !UUID.test(String(domain.id))) {
+      problems.push(`${item}.id deve ser UUID ou null`);
+    }
+    if (
+      domain.targetPort !== null &&
+      (!Number.isSafeInteger(domain.targetPort) ||
+        domain.targetPort < 1 ||
+        domain.targetPort > 65_535)
+    ) {
+      problems.push(`${item}.targetPort e invalido`);
+    }
+  }
+  validateSortedUniqueArray(
+    label,
+    value,
+    (domain) =>
+      `${String(domain?.kind ?? "")}\0${String(domain?.domain ?? "")}\0${String(domain?.id ?? "")}`,
+    (domain) =>
+      `${String(domain?.kind ?? "")}\0${String(domain?.domain ?? "")}`,
+    problems,
+  );
+}
+
+function validateInventoryVolumes(value, label, problems) {
+  if (!Array.isArray(value)) {
+    problems.push(`inventario Railway ${label} deve ser array`);
+    return;
+  }
+  for (const [index, volume] of value.entries()) {
+    const item = `inventario Railway ${label}[${index}]`;
+    if (!plainObject(volume)) {
+      problems.push(`${item} deve ser objeto`);
+      continue;
+    }
+    exactKeys(
+      volume,
+      [
+        "currentSizeMB",
+        "id",
+        "mountPath",
+        "name",
+        "pendingDeletion",
+        "serviceName",
+        "sizeMB",
+        "state",
+      ],
+      item,
+      problems,
+    );
+    if (volume.id !== null && !UUID.test(String(volume.id))) {
+      problems.push(`${item}.id deve ser UUID ou null`);
+    }
+    for (const key of ["mountPath", "name", "serviceName", "state"]) {
+      if (volume[key] !== null && typeof volume[key] !== "string") {
+        problems.push(`${item}.${key} deve ser string ou null`);
+      }
+    }
+    for (const key of ["currentSizeMB", "sizeMB"]) {
+      if (
+        volume[key] !== null &&
+        (typeof volume[key] !== "number" ||
+          !Number.isFinite(volume[key]) ||
+          volume[key] < 0)
+      ) {
+        problems.push(`${item}.${key} deve ser numero nao negativo ou null`);
+      }
+    }
+    if (typeof volume.pendingDeletion !== "boolean") {
+      problems.push(`${item}.pendingDeletion deve ser boolean`);
+    }
+  }
+  validateSortedUniqueArray(
+    `inventario Railway ${label}`,
+    value,
+    (volume) =>
+      `${String(volume?.serviceName ?? "")}\0${String(volume?.mountPath ?? "")}\0${String(volume?.id ?? "")}`,
+    (volume) =>
+      label === "volumes"
+        ? `${String(volume?.serviceName ?? "")}\0${String(volume?.mountPath ?? "")}`
+        : String(volume?.mountPath ?? ""),
+    problems,
+  );
+}
+
+function validateServiceVariables(service, value, problems) {
+  const label = `inventario Railway services.${service}.variables`;
+  if (!plainObject(value)) {
+    problems.push(`${label} deve ser objeto`);
+    return;
+  }
+  exactKeys(
+    value,
+    ["missingRequiredNames", "names", "requiredNames", "valuesPersisted"],
+    label,
+    problems,
+  );
+  for (const key of ["missingRequiredNames", "names", "requiredNames"]) {
+    if (!sortedUniqueEnvironmentNames(value[key])) {
+      problems.push(`${label}.${key} deve conter nomes unicos e ordenados`);
+    }
+  }
+  if (value.valuesPersisted !== false) {
+    problems.push(`${label}.valuesPersisted deve ser false`);
+  }
+  if (
+    Array.isArray(value.names) &&
+    Array.isArray(value.requiredNames) &&
+    Array.isArray(value.missingRequiredNames)
+  ) {
+    const names = new Set(value.names);
+    const expectedMissing = value.requiredNames.filter(
+      (name) => !names.has(name),
+    );
+    if (expectedMissing.join("\n") !== value.missingRequiredNames.join("\n")) {
+      problems.push(`${label}.missingRequiredNames diverge da projecao`);
+    }
+  }
+}
+
+function sortedUniqueEnvironmentNames(value) {
+  return (
+    Array.isArray(value) &&
+    value.every((name) => /^[A-Z][A-Z0-9_]*$/u.test(String(name))) &&
+    value.join("\n") === [...new Set(value)].sort().join("\n")
+  );
+}
+
+function validateServiceManifest(service, value, problems) {
+  const label = `inventario Railway services.${service}.manifest`;
+  if (!plainObject(value)) {
+    problems.push(`${label} deve ser objeto`);
+    return;
+  }
+  exactKeys(
+    value,
+    ["deployedSha256", "drift", "effectiveDrift", "path", "repositorySha256"],
+    label,
+    problems,
+  );
+  if (
+    value.path !== RAILWAY_RELEASE_SERVICE_DEFINITIONS[service]?.manifestPath
+  ) {
+    problems.push(`${label}.path diverge do manifesto canonico`);
+  }
+  if (!SHA256.test(String(value.repositorySha256 ?? ""))) {
+    problems.push(`${label}.repositorySha256 e invalido`);
+  }
+  if (
+    value.deployedSha256 !== null &&
+    !SHA256.test(String(value.deployedSha256))
+  ) {
+    problems.push(`${label}.deployedSha256 deve ser sha256 ou null`);
+  }
+  for (const key of ["drift", "effectiveDrift"]) {
+    if (!Array.isArray(value[key])) {
+      problems.push(`${label}.${key} deve ser array`);
+      continue;
+    }
+    for (const [index, drift] of value[key].entries()) {
+      const item = `${label}.${key}[${index}]`;
+      if (!plainObject(drift)) {
+        problems.push(`${item} deve ser objeto`);
+        continue;
+      }
+      exactKeys(drift, ["change", "path"], item, problems);
+      if (
+        ![
+          "FIELD_MISSING",
+          "LIVE_MANIFEST_MISSING",
+          "UNEXPECTED_FIELD",
+          "VALUE_CHANGED",
+        ].includes(drift.change) ||
+        typeof drift.path !== "string"
+      ) {
+        problems.push(`${item} e invalido`);
+      }
+    }
+    validateSortedUniqueArray(
+      `${label}.${key}`,
+      value[key],
+      (drift) => `${String(drift?.path ?? "")}\0${String(drift?.change ?? "")}`,
+      (drift) => `${String(drift?.path ?? "")}\0${String(drift?.change ?? "")}`,
+      problems,
+    );
+  }
+}
+
+function validateSortedUniqueArray(
+  label,
+  value,
+  orderKey,
+  semanticKey,
+  problems,
+) {
+  if (!Array.isArray(value)) return;
+  const order = value.map(orderKey);
+  if (order.join("\n") !== [...order].sort().join("\n")) {
+    problems.push(`${label} deve estar ordenado canonicamente`);
+  }
+  const identities = value.map(semanticKey);
+  if (new Set(identities).size !== identities.length) {
+    problems.push(`${label} nao pode conter duplicatas semanticas`);
+  }
+}
+
+function validateDeploymentChronology(service, value, capturedAt, problems) {
+  const latest = value.latestAttempt;
+  const current = value.currentDeployment;
+  const previous = value.previousSuccessfulDeployment;
+  const captureMs = validIsoUtc(capturedAt) ? Date.parse(capturedAt) : null;
+  for (const [name, deployment] of [
+    ["latestAttempt", value.latestAttempt],
+    ["currentDeployment", current],
+    ["previousSuccessfulDeployment", previous],
+  ]) {
+    if (
+      plainObject(deployment) &&
+      captureMs !== null &&
+      validIsoUtc(deployment.createdAt) &&
+      Date.parse(deployment.createdAt) >= captureMs
+    ) {
+      problems.push(
+        `inventario Railway services.${service}.${name} deve ser anterior a captura`,
+      );
+    }
+  }
+  if (plainObject(current) && plainObject(previous)) {
+    if (current.deploymentId === previous.deploymentId) {
+      problems.push(
+        `inventario Railway services.${service} repete deployment atual como anterior`,
+      );
+    }
+    if (
+      validIsoUtc(current.createdAt) &&
+      validIsoUtc(previous.createdAt) &&
+      Date.parse(previous.createdAt) >= Date.parse(current.createdAt)
+    ) {
+      problems.push(
+        `inventario Railway services.${service}.previousSuccessfulDeployment nao e anterior ao currentDeployment`,
+      );
+    }
+  }
+  if (
+    plainObject(latest) &&
+    plainObject(current) &&
+    latest.deploymentId !== current.deploymentId &&
+    validIsoUtc(latest.createdAt) &&
+    validIsoUtc(current.createdAt) &&
+    Date.parse(latest.createdAt) <= Date.parse(current.createdAt)
+  ) {
+    problems.push(
+      `inventario Railway services.${service}.latestAttempt distinto deve ser estritamente posterior ao currentDeployment`,
+    );
+  }
+}
+
+function validateLatestCurrentCoherence(service, value, problems) {
+  const latest = value.latestAttempt;
+  const current = value.currentDeployment;
+  if (
+    !plainObject(latest) ||
+    !plainObject(current) ||
+    !UUID.test(String(latest.deploymentId ?? "")) ||
+    latest.deploymentId !== current.deploymentId
+  ) {
+    return;
+  }
+  if (
+    latest.gitSha !== current.gitSha ||
+    latest.status !== current.status ||
+    latest.createdAt !== current.createdAt ||
+    latest.buildOnly !==
+      (value.observationState === "BUILD_ONLY" ||
+        Object.hasOwn(RAILWAY_CRON_SCHEDULES, service))
+  ) {
+    problems.push(
+      `inventario Railway services.${service}.latestAttempt igual ao currentDeployment exige id, gitSha, status e createdAt exatos e buildOnly coerente`,
+    );
+  }
+}
+
+function validateNoGitDeploymentCoherence(service, value, problems) {
+  if (
+    service !== "redpanda" ||
+    value.observationState !== "NO_GIT_DEPLOYMENT" ||
+    !plainObject(value.latestAttempt)
+  ) {
+    return;
+  }
+  if (
+    value.latestAttempt.gitSha !== null ||
+    value.latestAttempt.status !== "SUCCESS" ||
+    value.deploymentStatus !== value.latestAttempt.status
+  ) {
+    problems.push(
+      "inventario Railway services.redpanda NO_GIT_DEPLOYMENT exige latest SUCCESS, gitSha null e deploymentStatus coerente",
+    );
+  }
+}
+
+function validateDeploymentStatusCoherence(service, value, problems) {
+  const expected = plainObject(value.currentDeployment)
+    ? value.currentDeployment.status
+    : plainObject(value.latestAttempt)
+      ? value.latestAttempt.status
+      : null;
+  if (value.deploymentStatus !== expected) {
+    problems.push(
+      `inventario Railway services.${service}.deploymentStatus diverge do deployment observado`,
+    );
+  }
+  if (
+    ["BUILD_ONLY", "DEPLOYMENT_SUCCESS"].includes(value.observationState) &&
+    expected !== "SUCCESS"
+  ) {
+    problems.push(
+      `inventario Railway services.${service}.${value.observationState} exige deployment SUCCESS`,
+    );
+  }
+  if (
+    value.observationState === "DEPLOYMENT_NOT_SUCCESSFUL" &&
+    (expected === null || expected === "SUCCESS")
+  ) {
+    problems.push(
+      `inventario Railway services.${service}.DEPLOYMENT_NOT_SUCCESSFUL exige status terminal nao SUCCESS`,
+    );
+  }
+}
+
+function validateCompleteInventoryService(service, value, inventory, problems) {
+  const label = `inventario Railway AUTHENTICATED_COMPLETE services.${service}`;
+  if (
+    !value.railwayServiceName ||
+    !value.railwayServiceId ||
+    !value.environmentServiceInstanceId
+  ) {
+    problems.push(`${label} exige identidade completa`);
+  }
+  validateCompleteLatestAttempt(service, value, problems);
+  if (
+    plainObject(value.previousSuccessfulDeployment) &&
+    !["SUCCESS", "REMOVED"].includes(value.previousSuccessfulDeployment.status)
+  ) {
+    problems.push(
+      `${label}.previousSuccessfulDeployment.status deve ser SUCCESS ou REMOVED`,
+    );
+  }
+  if (service === "redpanda") {
+    if (!railwayRetainedServiceIsStable(value)) {
+      problems.push(`${label} RETAIN nao esta presente e estavel`);
+    }
+  } else if (
+    value.observationState !== "DEPLOYMENT_SUCCESS" ||
+    !plainObject(value.currentDeployment) ||
+    !plainObject(value.previousSuccessfulDeployment) ||
+    value.currentDeployment.status !== "SUCCESS" ||
+    value.currentDeployment.canRedeploy !== true ||
+    value.previousSuccessfulDeployment.canRedeploy !== true
+  ) {
+    problems.push(`${label} exige current e previous redeployable`);
+  }
+  if (
+    value.observationState === "DEPLOYMENT_SUCCESS" &&
+    value.currentDeployment?.gitSha !== inventory.expectedDeploymentSha
+  ) {
+    problems.push(
+      `${label}.currentDeployment diverge de expectedDeploymentSha`,
+    );
+  }
+  if (
+    value.source?.repository !== "LuizDanielOliveira/MaWall" ||
+    value.source?.branch !== "main" ||
+    value.source?.rootDirectory !== "/restaurant-os" ||
+    value.source?.configFile !==
+      RAILWAY_RELEASE_SERVICE_DEFINITIONS[service]?.configFile
+  ) {
+    problems.push(`${label} exige source canonica`);
+  }
+  if (
+    !value.runtime?.plan ||
+    !value.runtime?.runtime ||
+    !Number.isSafeInteger(value.runtime?.replicas) ||
+    value.runtime.replicas < 1
+  ) {
+    problems.push(`${label} exige plano, runtime e replicas`);
+  }
+  const expectedCronSchedule = RAILWAY_CRON_SCHEDULES[service] ?? null;
+  const cron = expectedCronSchedule !== null;
+  if (value.runtime?.cronSchedule !== expectedCronSchedule) {
+    problems.push(`${label} exige cronSchedule canonico`);
+  }
+  if (
+    (cron && ![0, 1].includes(value.activeDeploymentCount)) ||
+    (!cron && value.activeDeploymentCount !== 1)
+  ) {
+    problems.push(`${label} exige convergencia de deployment ativo`);
+  }
+  if (!runtimeIsHealthy(value.runtime, { cron })) {
+    problems.push(`${label} exige instancias runtime saudaveis`);
+  }
+  if ((value.variables?.missingRequiredNames ?? []).length > 0) {
+    problems.push(`${label} nao pode ter variavel obrigatoria ausente`);
+  }
+  if (
+    (value.manifest?.drift ?? []).length > 0 ||
+    (value.manifest?.effectiveDrift ?? []).length > 0 ||
+    !SHA256.test(String(value.manifest?.deployedSha256 ?? "")) ||
+    value.manifest?.deployedSha256 !== value.manifest?.repositorySha256
+  ) {
+    problems.push(`${label} exige manifesto implantado sem drift`);
+  }
+}
+
+function validateCompleteLatestAttempt(service, value, problems) {
+  const label = `inventario Railway AUTHENTICATED_COMPLETE services.${service}.latestAttempt`;
+  const latest = value.latestAttempt;
+  if (!plainObject(latest)) {
+    problems.push(`${label} exige material completo`);
+    return;
+  }
+  const noGitDeployment =
+    service === "redpanda" && value.observationState === "NO_GIT_DEPLOYMENT";
+  const cron = Object.hasOwn(RAILWAY_CRON_SCHEDULES, service);
+  const sameAsCurrent =
+    plainObject(value.currentDeployment) &&
+    latest.deploymentId === value.currentDeployment.deploymentId;
+  const expectedBuildOnly = cron && sameAsCurrent;
+  const hasMaterial =
+    UUID.test(String(latest.deploymentId ?? "")) &&
+    (noGitDeployment
+      ? latest.gitSha === null
+      : FULL_SHA.test(String(latest.gitSha ?? ""))) &&
+    typeof latest.status === "string" &&
+    latest.status.trim() !== "" &&
+    validIsoUtc(latest.createdAt) &&
+    latest.buildOnly === expectedBuildOnly;
+  if (!hasMaterial) {
+    problems.push(`${label} exige material completo e buildOnly canonico`);
+  }
+
+  const current = value.currentDeployment;
+  if (plainObject(current) && latest.deploymentId === current.deploymentId) {
+    return;
+  }
+  if (!["SKIPPED", "SUCCESS"].includes(latest.status)) {
+    problems.push(`${label} distinto deve ter status SKIPPED ou SUCCESS`);
+  }
+}
+
+function serviceIsEmpty(value) {
+  return (
+    value.activeDeploymentCount === null &&
+    value.railwayServiceName === null &&
+    value.railwayServiceId === null &&
+    value.environmentServiceInstanceId === null &&
+    value.deploymentStatus === null &&
+    value.latestAttempt === null &&
+    value.currentDeployment === null &&
+    value.previousSuccessfulDeployment === null &&
+    Object.values(value.source ?? {}).every((entry) => entry === null) &&
+    (value.domains ?? []).length === 0 &&
+    (value.volumes ?? []).length === 0
+  );
+}
+
+export function railwayRetainedServiceIsStable(value) {
+  if (!plainObject(value)) return false;
+  const stableState = ["DEPLOYMENT_SUCCESS", "NO_GIT_DEPLOYMENT"].includes(
+    value.observationState,
+  );
+  const deploymentStable =
+    (value.observationState === "NO_GIT_DEPLOYMENT" &&
+      value.deploymentStatus === "SUCCESS" &&
+      UUID.test(String(value.latestAttempt?.deploymentId ?? "")) &&
+      value.latestAttempt?.gitSha === null &&
+      value.latestAttempt?.status === "SUCCESS" &&
+      validIsoUtc(value.latestAttempt?.createdAt) &&
+      value.latestAttempt?.buildOnly === false) ||
+    (value.deploymentStatus === "SUCCESS" &&
+      value.currentDeployment?.status === "SUCCESS");
+  const readyVolumes = Array.isArray(value.volumes)
+    ? value.volumes.filter(
+        (volume) =>
+          volume?.id &&
+          volume.mountPath === "/var/lib/redpanda/data" &&
+          volume.state === "READY" &&
+          volume.pendingDeletion === false,
+      )
+    : [];
+  return (
+    stableState &&
+    deploymentStable &&
+    Boolean(value.railwayServiceId) &&
+    Boolean(value.environmentServiceInstanceId) &&
+    Boolean(value.runtime?.runtime) &&
+    Number.isSafeInteger(value.runtime?.replicas) &&
+    value.runtime.replicas > 0 &&
+    value.activeDeploymentCount === 1 &&
+    runtimeIsHealthy(value.runtime) &&
+    readyVolumes.length === 1
+  );
+}
+
+function validatePlatformServices(value, inventory, problems) {
+  if (!Array.isArray(value)) {
+    problems.push("inventario Railway platformServices deve ser array");
+    return;
+  }
+  const serviceIds = new Set();
+  for (const [index, service] of value.entries()) {
+    const label = `inventario Railway platformServices[${index}]`;
+    if (!plainObject(service)) {
+      problems.push(`${label} deve ser objeto`);
+      continue;
+    }
+    exactKeys(
+      service,
+      [
+        "activeDeploymentCount",
+        "deploymentStatus",
+        "domains",
+        "environmentServiceInstanceId",
+        "latestDeployment",
+        "railwayServiceId",
+        "railwayServiceName",
+        "runtime",
+        "volumes",
+      ],
+      label,
+      problems,
+    );
+    if (
+      !Number.isSafeInteger(service.activeDeploymentCount) ||
+      service.activeDeploymentCount < 0
+    ) {
+      problems.push(`${label}.activeDeploymentCount e invalido`);
+    }
+    for (const key of ["environmentServiceInstanceId", "railwayServiceId"]) {
+      if (service[key] !== null && !UUID.test(String(service[key]))) {
+        problems.push(`${label}.${key} deve ser UUID ou null`);
+      }
+    }
+    if (service.railwayServiceId) {
+      if (serviceIds.has(service.railwayServiceId)) {
+        problems.push(`${label}.railwayServiceId duplicado`);
+      }
+      serviceIds.add(service.railwayServiceId);
+    }
+    if (
+      service.railwayServiceName !== null &&
+      (typeof service.railwayServiceName !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$/u.test(
+          service.railwayServiceName,
+        ))
+    ) {
+      problems.push(`${label}.railwayServiceName deve ser string ou null`);
+    }
+    if (
+      service.deploymentStatus !== null &&
+      !/^[A-Z][A-Z0-9_-]{0,63}$/u.test(String(service.deploymentStatus))
+    ) {
+      problems.push(`${label}.deploymentStatus deve ser string ou null`);
+    }
+    validatePlatformDeployment(
+      `${label}.latestDeployment`,
+      service.latestDeployment,
+      inventory.capturedAt,
+      problems,
+    );
+    validateRuntime(`${label}.runtime`, service.runtime, problems);
+    validateDomains(`${label}.domains`, service.domains, problems);
+    validateInventoryVolumes(
+      service.volumes,
+      `platformServices[${index}].volumes`,
+      problems,
+    );
+  }
+  validateSortedUniqueArray(
+    "inventario Railway platformServices",
+    value,
+    (service) =>
+      `${String(service?.railwayServiceName ?? "")}\0${String(service?.railwayServiceId ?? "")}`,
+    (service) => String(service?.railwayServiceId ?? ""),
+    problems,
+  );
+  if (inventory.state === "AUTHENTICATED_COMPLETE") {
+    validatePlatformAuthority(
+      value,
+      /^postgres(?:-|$)/iu,
+      "/var/lib/postgresql/data",
+      "PostgreSQL",
+      problems,
+    );
+    validatePlatformAuthority(
+      value,
+      /^redis(?:-|$)/iu,
+      "/data",
+      "Redis",
+      problems,
+    );
+  }
+}
+
+function validatePlatformDeployment(label, value, capturedAt, problems) {
+  if (value === null) return;
+  if (!plainObject(value)) {
+    problems.push(`${label} deve ser objeto ou null`);
+    return;
+  }
+  exactKeys(value, ["createdAt", "deploymentId", "status"], label, problems);
+  if (value.deploymentId !== null && !UUID.test(String(value.deploymentId))) {
+    problems.push(`${label}.deploymentId deve ser UUID ou null`);
+  }
+  if (value.createdAt !== null && !validIsoUtc(value.createdAt)) {
+    problems.push(`${label}.createdAt deve ser ISO UTC ou null`);
+  } else if (
+    validIsoUtc(value.createdAt) &&
+    validIsoUtc(capturedAt) &&
+    Date.parse(value.createdAt) >= Date.parse(capturedAt)
+  ) {
+    problems.push(`${label}.createdAt deve ser anterior a captura`);
+  }
+  if (value.status !== null && typeof value.status !== "string") {
+    problems.push(`${label}.status deve ser string ou null`);
+  }
+}
+
+function validatePlatformAuthority(
+  services,
+  pattern,
+  mountPath,
+  label,
+  problems,
+) {
+  const matches = services.filter((service) =>
+    pattern.test(String(service?.railwayServiceName ?? "")),
+  );
+  if (matches.length !== 1) {
+    problems.push(
+      `inventario Railway AUTHENTICATED_COMPLETE exige uma autoridade ${label}`,
+    );
+    return;
+  }
+  const service = matches[0];
+  const readyVolumes = Array.isArray(service.volumes)
+    ? service.volumes.filter(
+        (volume) =>
+          volume?.id &&
+          volume.name &&
+          volume.mountPath === mountPath &&
+          volume.state === "READY" &&
+          volume.pendingDeletion === false,
+      )
+    : [];
+  if (
+    !service.railwayServiceId ||
+    !service.environmentServiceInstanceId ||
+    service.deploymentStatus !== "SUCCESS" ||
+    service.latestDeployment?.status !== "SUCCESS" ||
+    !service.latestDeployment?.deploymentId ||
+    !validIsoUtc(service.latestDeployment?.createdAt) ||
+    !service.runtime?.runtime ||
+    !Number.isSafeInteger(service.runtime?.replicas) ||
+    service.runtime.replicas < 1 ||
+    service.activeDeploymentCount !== 1 ||
+    !runtimeIsHealthy(service.runtime) ||
+    readyVolumes.length !== 1
+  ) {
+    problems.push(`inventario Railway autoridade ${label} esta incompleta`);
+  }
+}
+
+function validateInventoryFindings(value, state, problems) {
+  if (!Array.isArray(value)) {
+    problems.push("inventario Railway findings deve ser array");
+    return;
+  }
+  const rendered = [];
+  for (const [index, finding] of value.entries()) {
+    const label = `inventario Railway findings[${index}]`;
+    if (!plainObject(finding)) {
+      problems.push(`${label} deve ser objeto`);
+      continue;
+    }
+    exactKeys(finding, ["code", "detail", "service"], label, problems);
+    const detailKeys = inventoryFindingDetailKeys(finding.code);
+    if (detailKeys === null) {
+      problems.push(`${label}.code e desconhecido`);
+    }
+    if (typeof finding.service !== "string" || finding.service.length === 0) {
+      problems.push(`${label}.service e obrigatorio`);
+    }
+    if (!plainObject(finding.detail)) {
+      problems.push(`${label}.detail deve ser objeto`);
+    } else if (detailKeys !== null) {
+      exactKeys(finding.detail, detailKeys, `${label}.detail`, problems);
+    }
+    rendered.push(
+      `${String(finding.code)}\u0000${String(finding.service)}\u0000${canonicalRailwayJson(finding.detail)}`,
+    );
+  }
+  if (rendered.join("\n") !== [...rendered].sort().join("\n")) {
+    problems.push("inventario Railway findings deve estar ordenado");
+  }
+  if (new Set(rendered).size !== rendered.length) {
+    problems.push("inventario Railway findings nao pode conter duplicatas");
+  }
+  if (
+    (state === "AUTHENTICATED_COMPLETE" && value.length !== 0) ||
+    (state === "AUTHENTICATED_PARTIAL" && value.length === 0)
+  ) {
+    problems.push("inventario Railway state diverge de findings");
+  }
+}
+
+function inventoryFindingDetailKeys(code) {
+  if (
+    [
+      "CURRENT_DEPLOYMENT_UNPROVEN",
+      "DEPLOYMENT_NOT_SUCCESSFUL",
+      "ENVIRONMENT_ID_MISSING",
+      "LATEST_DEPLOYMENT_BUILD_ONLY",
+      "PROJECT_ID_MISSING",
+      "REQUIRED_SERVICE_ABSENT",
+      "ROLLBACK_DEPLOYMENT_UNPROVEN",
+      "RUNTIME_ENGINE_MISSING",
+      "RUNTIME_INSTANCE_COUNT_INVALID",
+      "RUNTIME_INSTANCE_UNHEALTHY",
+      "RUNTIME_PLAN_MISSING",
+      "RUNTIME_REPLICAS_INVALID",
+      "SERVICE_BUILD_ONLY",
+      "SERVICE_ID_MISSING",
+      "SERVICE_INSTANCE_ID_MISSING",
+      "SERVICE_NAME_MISSING",
+    ].includes(code)
+  ) {
+    return [];
+  }
+  if (code === "ACTIVE_DEPLOYMENT_COUNT_INVALID") return ["count"];
+  if (["EFFECTIVE_MANIFEST_DRIFT", "MANIFEST_DRIFT"].includes(code)) {
+    return ["count"];
+  }
+  if (code === "LATEST_DEPLOYMENT_NOT_SETTLED") return ["status"];
+  if (code === "DEPLOYMENT_SHA_DIVERGES") {
+    return ["actualSha", "expectedSha"];
+  }
+  if (code === "REQUIRED_VARIABLE_NAMES_MISSING") return ["names"];
+  if (code === "REQUIRED_VOLUME_MISSING") return ["mountPath"];
+  if (code === "CRON_SCHEDULE_INVALID") return ["actual", "expected"];
+  if (
+    [
+      "CONFIG_FILE_DIVERGES",
+      "ROOT_DIRECTORY_DIVERGES",
+      "SOURCE_BRANCH_DIVERGES",
+      "SOURCE_REPOSITORY_DIVERGES",
+    ].includes(code)
+  ) {
+    return ["actual", "expected"];
+  }
+  if (
+    [
+      "CURRENT_DEPLOYMENT_NOT_REDEPLOYABLE",
+      "ROLLBACK_DEPLOYMENT_NOT_REDEPLOYABLE",
+    ].includes(code)
+  ) {
+    return ["deploymentId", "status"];
+  }
+  if (
+    ["POSTGRES_AUTHORITY_AMBIGUOUS", "REDIS_AUTHORITY_AMBIGUOUS"].includes(code)
+  ) {
+    return ["serviceIds"];
+  }
+  if (
+    ["POSTGRES_AUTHORITY_INCOMPLETE", "REDIS_AUTHORITY_INCOMPLETE"].includes(
+      code,
+    )
+  ) {
+    return ["environmentServiceInstanceId", "missing", "serviceId"];
+  }
+  return null;
+}
+
+function validateInventoryVolumeBindings(inventory, problems) {
+  if (!Array.isArray(inventory?.volumes)) return;
+  const byId = new Map();
+  for (const [index, volume] of inventory.volumes.entries()) {
+    if (!volume?.id) {
+      problems.push(
+        `inventario Railway volumes[${index}] sem id nao pode provar owner`,
+      );
+      continue;
+    }
+    if (byId.has(volume.id)) {
+      problems.push(`inventario Railway volume duplicado: ${volume.id}`);
+    }
+    byId.set(volume.id, volume);
+  }
+  const nestedOwnersById = new Map();
+  const nested = [
+    ...(plainObject(inventory.services)
+      ? Object.entries(inventory.services).map(([name, service]) => [
+          `services.${name}`,
+          service,
+        ])
+      : []),
+    ...(Array.isArray(inventory.platformServices)
+      ? inventory.platformServices.map((service, index) => [
+          `platformServices[${index}]`,
+          service,
+        ])
+      : []),
+  ];
+  for (const [label, service] of nested) {
+    for (const volume of Array.isArray(service?.volumes)
+      ? service.volumes
+      : []) {
+      if (volume?.id) {
+        const owners = nestedOwnersById.get(volume.id) ?? [];
+        owners.push(label);
+        nestedOwnersById.set(volume.id, owners);
+      }
+      if (!volume?.id || !byId.has(volume.id)) {
+        problems.push(
+          `inventario Railway ${label} referencia volume nao global`,
+        );
+      } else if (
+        canonicalRailwayJson(byId.get(volume.id)) !==
+        canonicalRailwayJson(volume)
+      ) {
+        problems.push(`inventario Railway ${label} diverge do volume global`);
+      }
+      if (
+        plainObject(volume) &&
+        volume.serviceName !== service?.railwayServiceName
+      ) {
+        problems.push(
+          `inventario Railway ${label} volume ${String(volume.id ?? "sem-id")} serviceName diverge do owner`,
+        );
+      }
+    }
+  }
+  for (const id of byId.keys()) {
+    const owners = nestedOwnersById.get(id) ?? [];
+    if (owners.length !== 1) {
+      problems.push(
+        `inventario Railway volume global ${id} exige exatamente um owner aninhado; encontrado ${owners.length}`,
+      );
+    }
+  }
+  if (
+    inventory.state === "AUTHENTICATED_COMPLETE" &&
+    inventory.volumes.some((volume) => !volume?.id)
+  ) {
+    problems.push(
+      "inventario Railway AUTHENTICATED_COMPLETE exige IDs de volume",
+    );
   }
 }
 

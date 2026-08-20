@@ -9,7 +9,10 @@ import {
   BETA_PROFILE,
   FULL_CAPABILITY_REQUIRED_ADAPTERS,
   FULL_CAPABILITY_SANDBOX_CAPABILITIES,
+  RAILWAY_INVENTORY_MAX_AGE_MS,
+  RAILWAY_INVENTORY_MAX_FUTURE_SKEW_MS,
   RELEASE_SERVICES,
+  assertValidRailwayInventoryProjection,
   canonicalCapabilityKeyProblems,
   candidateInventoryBindingProblems,
   candidateIdentityProblems,
@@ -20,13 +23,35 @@ import {
   migrationHistoryProblems,
   parseExpectedToolchain,
   parseGitStatus,
+  railwayInventoryProblems,
+  railwayInventoryFreshnessProblems,
+  railwayRollbackTargetProblems,
   sanitizeEvidenceText,
   strictVersionIdentityProblems,
   toolchainProblems,
   worktreeProblems,
   writeJsonAtomic,
 } from "../lib/release-candidate.mjs";
-import { parseStrictJsonBytes } from "../lib/release-runner.mjs";
+import {
+  RAILWAY_RELEASE_SERVICE_DEFINITIONS,
+  RAILWAY_RELEASE_SERVICES,
+  digestCanonical,
+  normalizeRailwayRepositoryManifest,
+} from "../lib/railway-inventory.mjs";
+import {
+  candidateRailwayAuthorityProblems,
+  candidateRailwayManifestFingerprintProblems,
+  candidateRailwayManifestFingerprints,
+  parseStrictJsonBytes,
+  railwayInventoryGitShas,
+} from "../lib/release-runner.mjs";
+import {
+  CANDIDATE_SHA,
+  bindManifestToInventory,
+  completeRailwayInventoryV2,
+  inventoryBytes,
+  partialRailwayInventoryV2,
+} from "./helpers/railway-inventory-v2.mjs";
 
 const SHA = "1dcb53badf370fe3274e380974d97daae2b584f4";
 const OTHER_SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -37,7 +62,7 @@ const VERSIONED_MANIFEST = JSON.parse(
     "utf8",
   ),
 );
-const VERSIONED_INVENTORY = JSON.parse(
+const LEGACY_VERSIONED_INVENTORY = JSON.parse(
   await readFile(
     new URL(
       "../../docs/releases/rel-00-railway-inventory-2026-08-20.json",
@@ -56,20 +81,54 @@ const VERSIONED_SANDBOX = JSON.parse(
   ),
 );
 
+test("freshness Railway exige relogio explicito e respeita limites exatos", () => {
+  const now = "2026-08-20T12:00:00.000Z";
+  const inventory = completeRailwayInventoryV2({ capturedAt: now });
+  assert.deepEqual(railwayInventoryFreshnessProblems(inventory), [
+    "inventario Railway freshness exige now ISO UTC explicito",
+  ]);
+
+  inventory.capturedAt = new Date(
+    Date.parse(now) - RAILWAY_INVENTORY_MAX_AGE_MS,
+  ).toISOString();
+  assert.deepEqual(railwayInventoryFreshnessProblems(inventory, { now }), []);
+  inventory.capturedAt = new Date(
+    Date.parse(inventory.capturedAt) - 1,
+  ).toISOString();
+  assert.match(
+    railwayInventoryFreshnessProblems(inventory, { now }).join("\n"),
+    /stale/u,
+  );
+
+  inventory.capturedAt = new Date(
+    Date.parse(now) + RAILWAY_INVENTORY_MAX_FUTURE_SKEW_MS,
+  ).toISOString();
+  assert.deepEqual(railwayInventoryFreshnessProblems(inventory, { now }), []);
+  inventory.capturedAt = new Date(
+    Date.parse(inventory.capturedAt) + 1,
+  ).toISOString();
+  assert.match(
+    railwayInventoryFreshnessProblems(inventory, { now }).join("\n"),
+    /futuro/u,
+  );
+});
+
 test("binding do inventario preserva bytes invalidos sem colisao por normalizacao UTF-8", () => {
   const invalidUtf8 = Buffer.from([0x7b, 0x22, 0x78, 0x22, 0x3a, 0xff, 0x7d]);
   const replacementUtf8 = Buffer.from([
     0x7b, 0x22, 0x78, 0x22, 0x3a, 0xef, 0xbf, 0xbd, 0x7d,
   ]);
   const manifest = structuredClone(VERSIONED_MANIFEST);
+  const inventory = completeRailwayInventoryV2();
   manifest.railwayInventoryBinding.sha256 = `sha256:${createHash("sha256")
     .update(invalidUtf8)
     .digest("hex")}`;
   const exactProblems = candidateInventoryBindingProblems({
     manifest,
-    inventory: VERSIONED_INVENTORY,
+    inventory,
     inventoryText: invalidUtf8,
     sandboxProfile: VERSIONED_SANDBOX,
+    candidateSha: CANDIDATE_SHA,
   });
   assert.equal(
     exactProblems.some((problem) =>
@@ -84,12 +143,836 @@ test("binding do inventario preserva bytes invalidos sem colisao por normalizaca
   assert.ok(
     candidateInventoryBindingProblems({
       manifest,
-      inventory: VERSIONED_INVENTORY,
+      inventory,
       inventoryText: invalidUtf8,
       sandboxProfile: VERSIONED_SANDBOX,
+      candidateSha: CANDIDATE_SHA,
     }).some((problem) =>
       problem.startsWith("railwayInventoryBinding.sha256 diverge"),
     ),
+  );
+});
+
+test("inventario Railway aceita somente schema v2 sanitizado e fechado", () => {
+  assert.deepEqual(railwayInventoryProblems(completeRailwayInventoryV2()), []);
+  assert.match(
+    railwayInventoryProblems(LEGACY_VERSIONED_INVENTORY).join("\n"),
+    /schemaVersion deve ser 2/u,
+  );
+
+  const mutations = [
+    ["top-level extra", (value) => (value.token = "extra"), /chaves/u],
+    [
+      "secret policy",
+      (value) => (value.collection.secretValuesPersisted = true),
+      /politica sanitizada|politica de secrets/u,
+    ],
+    [
+      "variable value",
+      (value) => (value.services.api.variables.DATABASE_URL = "forbidden"),
+      /politica sanitizada|chaves/u,
+    ],
+    [
+      "deployment field",
+      (value) => delete value.services.api.currentDeployment.createdAt,
+      /currentDeployment.*chaves|createdAt/u,
+    ],
+    [
+      "deployment capability",
+      (value) => (value.services.api.currentDeployment.canRedeploy = "yes"),
+      /canRedeploy/u,
+    ],
+    [
+      "chronology",
+      (value) =>
+        (value.services.api.currentDeployment.createdAt = value.capturedAt),
+      /anterior a captura/u,
+    ],
+    [
+      "latest attempt chronology",
+      (value) =>
+        (value.services.api.latestAttempt.createdAt = value.capturedAt),
+      /latestAttempt deve ser anterior a captura/u,
+    ],
+    [
+      "platform latest chronology",
+      (value) =>
+        (value.platformServices[0].latestDeployment.createdAt =
+          value.capturedAt),
+      /latestDeployment.createdAt deve ser anterior a captura/u,
+    ],
+    [
+      "complete latest attempt required",
+      (value) => (value.services.api.latestAttempt = null),
+      /latestAttempt exige material completo/u,
+    ],
+    [
+      "same current latest git sha exact",
+      (value) => (value.services.api.latestAttempt.gitSha = "e".repeat(40)),
+      /igual ao currentDeployment exige id, gitSha, status e createdAt exatos/u,
+    ],
+    [
+      "same current latest status exact",
+      (value) => (value.services.api.latestAttempt.status = "SKIPPED"),
+      /igual ao currentDeployment exige id, gitSha, status e createdAt exatos/u,
+    ],
+    [
+      "same current latest timestamp exact",
+      (value) =>
+        (value.services.api.latestAttempt.createdAt =
+          "2026-08-20T09:59:00.000Z"),
+      /igual ao currentDeployment exige id, gitSha, status e createdAt exatos/u,
+    ],
+    [
+      "same current latest build only forbidden",
+      (value) => (value.services.api.latestAttempt.buildOnly = true),
+      /buildOnly=false|igual ao currentDeployment/u,
+    ],
+    [
+      "distinct latest status restricted",
+      (value) => {
+        value.services.api.latestAttempt.deploymentId =
+          "a0000000-0000-4000-8000-000000000001";
+        value.services.api.latestAttempt.status = "BUILDING";
+      },
+      /distinto deve ter status SKIPPED ou SUCCESS/u,
+    ],
+    [
+      "distinct latest material required",
+      (value) => {
+        value.services.api.latestAttempt.deploymentId =
+          "a0000000-0000-4000-8000-000000000001";
+        value.services.api.latestAttempt.gitSha = null;
+      },
+      /exige material completo/u,
+    ],
+    [
+      "previous status restricted",
+      (value) =>
+        (value.services.api.previousSuccessfulDeployment.status = "FAILED"),
+      /previousSuccessfulDeployment.status deve ser SUCCESS ou REMOVED/u,
+    ],
+    [
+      "capturedAt calendar roundtrip",
+      (value) => (value.capturedAt = "2026-02-30T11:30:00.000Z"),
+      /capturedAt deve ser ISO UTC/u,
+    ],
+    [
+      "current deployment calendar roundtrip",
+      (value) =>
+        (value.services.api.currentDeployment.createdAt =
+          "2026-02-30T10:00:00.000Z"),
+      /currentDeployment.createdAt deve ser ISO UTC/u,
+    ],
+    [
+      "previous deployment calendar roundtrip",
+      (value) =>
+        (value.services.api.previousSuccessfulDeployment.createdAt =
+          "2026-02-30T09:00:00.000Z"),
+      /previousSuccessfulDeployment.createdAt deve ser ISO UTC/u,
+    ],
+    [
+      "latest attempt calendar roundtrip",
+      (value) =>
+        (value.services.api.latestAttempt.createdAt =
+          "2026-02-30T10:00:00.000Z"),
+      /latestAttempt.createdAt deve ser ISO UTC/u,
+    ],
+    [
+      "platform deployment calendar roundtrip",
+      (value) =>
+        (value.platformServices[0].latestDeployment.createdAt =
+          "2026-02-30T09:00:00.000Z"),
+      /platformServices\[0\].latestDeployment.createdAt deve ser ISO UTC/u,
+    ],
+    [
+      "redis authority",
+      (value) =>
+        (value.platformServices = value.platformServices.filter(
+          (service) => service.railwayServiceName !== "Redis",
+        )),
+      /autoridade Redis/u,
+    ],
+    [
+      "redpanda retained volume",
+      (value) => (value.services.redpanda.volumes[0].pendingDeletion = true),
+      /RETAIN nao esta presente e estavel/u,
+    ],
+    [
+      "redpanda volume collection type",
+      (value) => (value.services.redpanda.volumes = {}),
+      /volumes deve ser array|RETAIN nao esta presente e estavel/u,
+    ],
+    [
+      "platform authority volume collection type",
+      (value) =>
+        (value.platformServices.find(
+          (service) => service.railwayServiceName === "Redis",
+        ).volumes = {}),
+      /volumes deve ser array|autoridade Redis esta incompleta/u,
+    ],
+    [
+      "global null volume",
+      (value) => (value.volumes[0] = null),
+      /volumes\[0\] deve ser objeto|referencia volume nao global/u,
+    ],
+    [
+      "manifest drift",
+      (value) =>
+        value.services.api.manifest.drift.push({
+          path: "$.deploy.numReplicas",
+          change: "VALUE_CHANGED",
+        }),
+      /manifesto implantado sem drift/u,
+    ],
+    [
+      "self-declared partial",
+      (value) => (value.state = "AUTHENTICATED_PARTIAL"),
+      /state diverge de findings/u,
+    ],
+    [
+      "canonical railway service identity reuse",
+      (value) =>
+        (value.services.web.railwayServiceId =
+          value.services.api.railwayServiceId),
+      /railwayServiceId .* reutilizado/u,
+    ],
+    [
+      "cross-role railway service identity reuse",
+      (value) =>
+        (value.platformServices[0].railwayServiceId =
+          value.services.api.railwayServiceId),
+      /railwayServiceId .* reutilizado/u,
+    ],
+    [
+      "cross-role environment instance identity reuse",
+      (value) =>
+        (value.platformServices[0].environmentServiceInstanceId =
+          value.services.api.environmentServiceInstanceId),
+      /environmentServiceInstanceId .* reutilizado/u,
+    ],
+    [
+      "cross-namespace identity reuse",
+      (value) =>
+        (value.platformServices[0].environmentServiceInstanceId =
+          value.services.api.railwayServiceId),
+      /identidade .* reutilizada/u,
+    ],
+    [
+      "canonical deployment identity reuse",
+      (value) =>
+        (value.services.web.currentDeployment.deploymentId =
+          value.services.api.currentDeployment.deploymentId),
+      /deploymentId .* reutilizado/u,
+    ],
+    [
+      "cross-role deployment identity reuse",
+      (value) =>
+        (value.platformServices[0].latestDeployment.deploymentId =
+          value.services.api.previousSuccessfulDeployment.deploymentId),
+      /deploymentId .* reutilizado/u,
+    ],
+    [
+      "project and environment identity disjoint",
+      (value) => (value.environment.id = value.project.id),
+      /identidade .* reutilizada/u,
+    ],
+    [
+      "domain identity globally disjoint",
+      (value) =>
+        value.services.api.domains.push({
+          kind: "RAILWAY",
+          id: value.services.web.railwayServiceId,
+          domain: "api.example.test",
+          targetPort: 3000,
+        }),
+      /identidade .* reutilizada/u,
+    ],
+    [
+      "runtime instance identity globally disjoint",
+      (value) =>
+        (value.services.api.runtime.instances[0].id = value.environment.id),
+      /identidade .* reutilizada/u,
+    ],
+    [
+      "volume cannot have multiple owners",
+      (value) =>
+        value.services.api.volumes.push(
+          structuredClone(value.services.redpanda.volumes[0]),
+        ),
+      /volumeId .* exatamente um owner/u,
+    ],
+    [
+      "volume cannot repeat in the global projection",
+      (value) => value.volumes.push(structuredClone(value.volumes[0])),
+      /volumeId .* exatamente um owner/u,
+    ],
+  ];
+  for (const [name, mutate, pattern] of mutations) {
+    const inventory = completeRailwayInventoryV2();
+    mutate(inventory);
+    assert.match(railwayInventoryProblems(inventory).join("\n"), pattern, name);
+  }
+
+  for (const [field, invalid] of [
+    ["services", []],
+    ["platformServices", {}],
+    ["volumes", {}],
+    ["findings", {}],
+  ]) {
+    const inventory = completeRailwayInventoryV2();
+    inventory[field] = invalid;
+    assert.doesNotThrow(() => railwayInventoryProblems(inventory), field);
+    assert.ok(railwayInventoryProblems(inventory).length > 0, field);
+  }
+});
+
+test("arrays Railway exigem ordem e unicidade semantica", async (t) => {
+  await t.test("domains duplicados por kind+domain", () => {
+    const inventory = completeRailwayInventoryV2();
+    inventory.services.api.domains = [
+      {
+        kind: "RAILWAY",
+        id: "a0000000-0000-4000-8000-000000000001",
+        domain: "api.example.test",
+        targetPort: 3000,
+      },
+      {
+        kind: "RAILWAY",
+        id: "a0000000-0000-4000-8000-000000000002",
+        domain: "api.example.test",
+        targetPort: 3000,
+      },
+    ];
+    assert.match(
+      railwayInventoryProblems(inventory).join("\n"),
+      /domains nao pode conter duplicatas semanticas/u,
+    );
+  });
+
+  await t.test("regions fora de ordem", () => {
+    const inventory = completeRailwayInventoryV2();
+    inventory.services.api.runtime.regions.push({
+      region: "aa-east1",
+      replicas: 0,
+    });
+    assert.match(
+      railwayInventoryProblems(inventory).join("\n"),
+      /regions deve estar ordenado canonicamente/u,
+    );
+  });
+
+  await t.test("instances fora de ordem", () => {
+    const inventory = completeRailwayInventoryV2();
+    inventory.services.api.runtime.instances.unshift({
+      id: "f0000000-0000-4000-8000-000000000001",
+      status: "REMOVED",
+    });
+    assert.match(
+      railwayInventoryProblems(inventory).join("\n"),
+      /instances deve estar ordenado canonicamente/u,
+    );
+  });
+});
+
+test("COMPLETE aceita latest distinto somente material SKIPPED/SUCCESS e preserva RETAIN no-git", () => {
+  for (const status of ["SKIPPED", "SUCCESS"]) {
+    const inventory = completeRailwayInventoryV2();
+    inventory.services.api.latestAttempt = {
+      deploymentId: "a0000000-0000-4000-8000-000000000001",
+      gitSha: "e".repeat(40),
+      status,
+      createdAt: "2026-08-20T10:15:00.000Z",
+      buildOnly: false,
+    };
+    assert.deepEqual(railwayInventoryProblems(inventory), [], status);
+  }
+
+  const retained = completeRailwayInventoryV2();
+  retained.services.redpanda.observationState = "NO_GIT_DEPLOYMENT";
+  retained.services.redpanda.deploymentStatus = "SUCCESS";
+  retained.services.redpanda.currentDeployment = null;
+  retained.services.redpanda.previousSuccessfulDeployment = null;
+  retained.services.redpanda.latestAttempt = {
+    deploymentId: "a0000000-0000-4000-8000-000000000002",
+    gitSha: null,
+    status: "SUCCESS",
+    createdAt: "2026-08-20T10:15:00.000Z",
+    buildOnly: false,
+  };
+  assert.deepEqual(railwayInventoryProblems(retained), []);
+});
+
+test("P1.2 recusa cronologia, ownership e RETAIN incoerentes no binding canonico", () => {
+  const completeBlockers = [
+    "FULL_CAPABILITY_SANDBOX_BLOCKED",
+    "PROGRAM_GATES_INCONCLUSIVE",
+    "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
+  ];
+  const noGitRedpanda = (inventory, overrides = {}) => {
+    const service = inventory.services.redpanda;
+    service.observationState = "NO_GIT_DEPLOYMENT";
+    service.deploymentStatus = "SUCCESS";
+    service.currentDeployment = null;
+    service.previousSuccessfulDeployment = null;
+    service.latestAttempt = {
+      deploymentId: "a0000000-0000-4000-8000-000000000099",
+      gitSha: null,
+      status: "SUCCESS",
+      createdAt: "2026-08-20T10:15:00.000Z",
+      buildOnly: false,
+      ...overrides,
+    };
+  };
+  const cases = [
+    [
+      "latest distinto anterior ao current",
+      (inventory) => {
+        inventory.services.api.latestAttempt = {
+          deploymentId: "a0000000-0000-4000-8000-000000000091",
+          gitSha: "e".repeat(40),
+          status: "SKIPPED",
+          createdAt: "2026-08-20T09:59:59.999Z",
+          buildOnly: false,
+        };
+      },
+      /estritamente posterior/u,
+    ],
+    [
+      "volume global orfao",
+      (inventory) => {
+        inventory.volumes.push({
+          id: "a0000000-0000-4000-8000-000000000092",
+          name: "orphan",
+          serviceName: "ghost",
+          mountPath: "/orphan",
+          state: "READY",
+          sizeMB: 1,
+          currentSizeMB: 1,
+          pendingDeletion: false,
+        });
+      },
+      /exige exatamente um owner aninhado/u,
+    ],
+    [
+      "serviceName do volume diverge do owner",
+      (inventory) => {
+        inventory.services.redpanda.volumes[0].serviceName = "wrong-owner";
+      },
+      /serviceName diverge do owner/u,
+    ],
+    [
+      "Redpanda tem dois volumes READY no mount autoritativo",
+      (inventory) => {
+        const duplicate = {
+          ...inventory.services.redpanda.volumes[0],
+          id: "a0000000-0000-4000-8000-000000000093",
+          name: "redpanda-data-2",
+        };
+        inventory.services.redpanda.volumes.push(duplicate);
+        inventory.volumes.push(duplicate);
+      },
+      /RETAIN nao esta presente e estavel/u,
+    ],
+    [
+      "Redpanda NO_GIT carrega SHA",
+      (inventory) => noGitRedpanda(inventory, { gitSha: "e".repeat(40) }),
+      /NO_GIT_DEPLOYMENT exige|material completo/u,
+    ],
+    [
+      "Redpanda NO_GIT declara deployment FAILED",
+      (inventory) => {
+        noGitRedpanda(inventory);
+        inventory.services.redpanda.deploymentStatus = "FAILED";
+      },
+      /NO_GIT_DEPLOYMENT exige/u,
+    ],
+    [
+      "Redpanda NO_GIT tenta usar SKIPPED",
+      (inventory) => {
+        noGitRedpanda(inventory, { status: "SKIPPED" });
+        inventory.services.redpanda.deploymentStatus = "SKIPPED";
+      },
+      /NO_GIT_DEPLOYMENT exige/u,
+    ],
+  ];
+
+  for (const [name, mutate, expectedProblem] of cases) {
+    const manifest = structuredClone(VERSIONED_MANIFEST);
+    const inventory = completeRailwayInventoryV2();
+    mutate(inventory);
+    const bytes = bindManifestToInventory(
+      manifest,
+      inventory,
+      completeBlockers,
+    );
+    assert.match(
+      railwayInventoryProblems(inventory).join("\n"),
+      expectedProblem,
+      name,
+    );
+    assert.throws(
+      () => assertValidRailwayInventoryProjection(inventory),
+      /RAILWAY_INVENTORY_PROJECTION_INVALID/u,
+      name,
+    );
+    assert.match(
+      candidateInventoryBindingProblems({
+        manifest,
+        inventory,
+        inventoryText: bytes,
+        sandboxProfile: VERSIONED_SANDBOX,
+        candidateSha: CANDIDATE_SHA,
+      }).join("\n"),
+      /exige inventario Railway v2 valido/u,
+      name,
+    );
+  }
+});
+
+test("P1.2 exige semantica latest=current inclusive em inventario parcial", () => {
+  const inventory = partialRailwayInventoryV2();
+  inventory.services.api.latestAttempt.gitSha = "e".repeat(40);
+  assert.match(
+    railwayInventoryProblems(inventory).join("\n"),
+    /igual ao currentDeployment exige id, gitSha, status e createdAt exatos/u,
+  );
+  assert.throws(
+    () => assertValidRailwayInventoryProjection(inventory),
+    /RAILWAY_INVENTORY_PROJECTION_INVALID/u,
+  );
+});
+
+test("P1.2 rederiva findings operacionais inclusive em inventario parcial", async (t) => {
+  const mutations = [
+    [
+      "convergencia ativa",
+      (inventory) => {
+        inventory.services.api.activeDeploymentCount = 2;
+      },
+    ],
+    [
+      "saude runtime",
+      (inventory) => {
+        inventory.services.api.runtime.instances[0].status = "CRASHED";
+      },
+    ],
+    [
+      "cron sintetico",
+      (inventory) => {
+        inventory.services["synthetic-monitor"] = structuredClone(
+          completeRailwayInventoryV2().services["synthetic-monitor"],
+        );
+        inventory.services["synthetic-monitor"].runtime.cronSchedule =
+          "* * * * *";
+      },
+    ],
+    [
+      "saude da autoridade plataforma",
+      (inventory) => {
+        inventory.platformServices[0].deploymentStatus = "CRASHED";
+        inventory.platformServices[0].latestDeployment.status = "CRASHED";
+      },
+    ],
+  ];
+
+  for (const [name, mutate] of mutations) {
+    await t.test(name, () => {
+      const inventory = partialRailwayInventoryV2();
+      mutate(inventory);
+      assert.match(
+        railwayInventoryProblems(inventory).join("\n"),
+        /findings operacionais divergem/u,
+      );
+      assert.throws(
+        () => assertValidRailwayInventoryProjection(inventory),
+        /RAILWAY_INVENTORY_PROJECTION_INVALID/u,
+      );
+    });
+  }
+});
+
+test("P1.2 inclui o SHA do latestAttempt na prova Git do candidate", () => {
+  const inventory = completeRailwayInventoryV2();
+  inventory.services.api.latestAttempt = {
+    deploymentId: "a0000000-0000-4000-8000-000000000094",
+    gitSha: "e".repeat(40),
+    status: "SKIPPED",
+    createdAt: "2026-08-20T10:15:00.000Z",
+    buildOnly: false,
+  };
+  assert.ok(railwayInventoryGitShas(inventory).includes("e".repeat(40)));
+  inventory.expectedDeploymentSha = "f".repeat(40);
+  assert.ok(railwayInventoryGitShas(inventory).includes("f".repeat(40)));
+});
+
+test("binding prende objeto aos bytes exatos e nao aceita troca sem novo hash", () => {
+  const manifest = structuredClone(VERSIONED_MANIFEST);
+  const inventory = completeRailwayInventoryV2();
+  const bytes = bindManifestToInventory(manifest, inventory);
+  const different = structuredClone(inventory);
+  different.expectedDeploymentSha = "e".repeat(40);
+
+  assert.match(
+    candidateInventoryBindingProblems({
+      manifest,
+      inventory: different,
+      inventoryText: bytes,
+      sandboxProfile: VERSIONED_SANDBOX,
+      candidateSha: CANDIDATE_SHA,
+    }).join("\n"),
+    /objeto diverge dos bytes/u,
+  );
+
+  manifest.railwayInventoryBinding.sha256 = `sha256:${createHash("sha256")
+    .update(inventoryBytes(different))
+    .digest("hex")}`;
+  assert.match(
+    candidateInventoryBindingProblems({
+      manifest,
+      inventory: different,
+      inventoryText: bytes,
+      sandboxProfile: VERSIONED_SANDBOX,
+      candidateSha: CANDIDATE_SHA,
+    }).join("\n"),
+    /sha256 diverge dos bytes/u,
+  );
+});
+
+test("binding exige bytes canonicos mesmo com hash recalculado", () => {
+  const inventory = completeRailwayInventoryV2();
+  const canonical = inventoryBytes(inventory);
+  const canonicalText = canonical.toString("utf8");
+  const secretMarker = "binding-secret-must-never-surface";
+  const variants = [
+    ["whitespace", Buffer.concat([canonical, Buffer.from(" \n", "utf8")])],
+    ["BOM", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), canonical])],
+    [
+      "duplicate key",
+      Buffer.from(
+        canonicalText.replace(
+          "{\n",
+          `{\n  "capturedAt": ${JSON.stringify(inventory.capturedAt)},\n`,
+        ),
+        "utf8",
+      ),
+    ],
+    [
+      "hidden secret in shadowed duplicate key",
+      Buffer.from(
+        canonicalText.replace(
+          '  "collection": {',
+          `  "collection": {"secretToken": ${JSON.stringify(secretMarker)}},\n  "collection": {`,
+        ),
+        "utf8",
+      ),
+    ],
+  ];
+
+  for (const [name, bytes] of variants) {
+    const manifest = structuredClone(VERSIONED_MANIFEST);
+    manifest.railwayInventoryBinding.sha256 = `sha256:${createHash("sha256")
+      .update(bytes)
+      .digest("hex")}`;
+    const problems = candidateInventoryBindingProblems({
+      manifest,
+      inventory,
+      inventoryText: bytes,
+      sandboxProfile: VERSIONED_SANDBOX,
+      candidateSha: CANDIDATE_SHA,
+    }).join("\n");
+    assert.match(problems, /bytes devem ser o JSON canonico exato/u, name);
+    assert.equal(problems.includes(secretMarker), false, name);
+  }
+});
+
+test("binding deriva requiredNames do candidato e missing dos nomes observados", () => {
+  const bindingProblems = (manifest, inventory) => {
+    const bytes = inventoryBytes(inventory);
+    manifest.railwayInventoryBinding.sha256 = `sha256:${createHash("sha256")
+      .update(bytes)
+      .digest("hex")}`;
+    return candidateInventoryBindingProblems({
+      manifest,
+      inventory,
+      inventoryText: bytes,
+      sandboxProfile: VERSIONED_SANDBOX,
+      candidateSha: CANDIDATE_SHA,
+    }).filter((problem) => problem.includes(".variables."));
+  };
+
+  const baselineManifest = structuredClone(VERSIONED_MANIFEST);
+  const baselineInventory = completeRailwayInventoryV2();
+  bindManifestToInventory(baselineManifest, baselineInventory);
+  assert.deepEqual(bindingProblems(baselineManifest, baselineInventory), []);
+
+  const missingRequirementManifest = structuredClone(VERSIONED_MANIFEST);
+  const missingRequirementInventory = completeRailwayInventoryV2();
+  bindManifestToInventory(
+    missingRequirementManifest,
+    missingRequirementInventory,
+  );
+  missingRequirementInventory.services.api.variables.requiredNames.pop();
+  assert.match(
+    bindingProblems(
+      missingRequirementManifest,
+      missingRequirementInventory,
+    ).join("\n"),
+    /services\.api\.variables\.requiredNames diverge/u,
+  );
+
+  const nonBackendManifest = structuredClone(VERSIONED_MANIFEST);
+  const nonBackendInventory = completeRailwayInventoryV2();
+  bindManifestToInventory(nonBackendManifest, nonBackendInventory);
+  nonBackendInventory.services.web.variables.names = ["AI_MODE"];
+  nonBackendInventory.services.web.variables.requiredNames = ["AI_MODE"];
+  assert.match(
+    bindingProblems(nonBackendManifest, nonBackendInventory).join("\n"),
+    /services\.web\.variables\.requiredNames diverge/u,
+  );
+
+  const missingDerivedManifest = structuredClone(VERSIONED_MANIFEST);
+  const missingDerivedInventory = completeRailwayInventoryV2();
+  bindManifestToInventory(missingDerivedManifest, missingDerivedInventory);
+  missingDerivedInventory.services.api.variables.names =
+    missingDerivedInventory.services.api.variables.names.filter(
+      (name) => name !== "AI_MODE",
+    );
+  assert.match(
+    bindingProblems(missingDerivedManifest, missingDerivedInventory).join("\n"),
+    /services\.api\.variables\.missingRequiredNames diverge.*AI_MODE/u,
+  );
+});
+
+test("fingerprints Railway sao lidos do candidateSha e ignoram somente $schema", async () => {
+  const inventory = completeRailwayInventoryV2({
+    repositoryHead: "f".repeat(40),
+  });
+  const candidateManifests = Object.fromEntries(
+    RAILWAY_RELEASE_SERVICES.map((service) => [
+      service,
+      {
+        $schema: "https://railway.com/railway.schema.json?old",
+        build: { builder: "RAILPACK" },
+        deploy: { startCommand: `start-${service}` },
+      },
+    ]),
+  );
+  for (const service of RAILWAY_RELEASE_SERVICES) {
+    const fingerprint = digestCanonical(
+      normalizeRailwayRepositoryManifest(candidateManifests[service]),
+    );
+    inventory.services[service].manifest.repositorySha256 = fingerprint;
+    inventory.services[service].manifest.deployedSha256 = fingerprint;
+    candidateManifests[service].$schema =
+      "https://railway.com/railway.schema.json?new";
+  }
+
+  const calls = [];
+  const git = {
+    bytes: async (args) => {
+      calls.push(args);
+      const spec = args[1];
+      const service = RAILWAY_RELEASE_SERVICES.find((name) => {
+        const path = RAILWAY_RELEASE_SERVICE_DEFINITIONS[name].manifestPath;
+        return spec === `${CANDIDATE_SHA}:restaurant-os/${path}`;
+      });
+      assert.ok(service, spec);
+      return Buffer.from(JSON.stringify(candidateManifests[service]), "utf8");
+    },
+  };
+  const sameContent = await candidateRailwayManifestFingerprints({
+    candidateSha: CANDIDATE_SHA,
+    git,
+  });
+  assert.deepEqual(
+    candidateRailwayManifestFingerprintProblems(inventory, sameContent),
+    [],
+  );
+  assert.equal(calls.length, RAILWAY_RELEASE_SERVICES.length);
+
+  const authorityGit = Object.assign(async () => "", {
+    bytes: git.bytes,
+    exitCode: async () => 0,
+  });
+  assert.deepEqual(
+    await candidateRailwayAuthorityProblems({
+      candidateSha: CANDIDATE_SHA,
+      inventories: [{ label: "production", inventory }],
+      git: authorityGit,
+    }),
+    [],
+  );
+  authorityGit.exitCode = async (args) =>
+    args[2] === inventory.expectedDeploymentSha ? 1 : 0;
+  assert.match(
+    (
+      await candidateRailwayAuthorityProblems({
+        candidateSha: CANDIDATE_SHA,
+        inventories: [{ label: "production", inventory }],
+        git: authorityGit,
+      })
+    ).join("\n"),
+    new RegExp(
+      `SHA Railway nao ancestral do candidateSha: ${inventory.expectedDeploymentSha}`,
+      "u",
+    ),
+  );
+
+  candidateManifests.api.deploy.startCommand = "changed-at-candidate";
+  const changed = await candidateRailwayManifestFingerprints({
+    candidateSha: CANDIDATE_SHA,
+    git,
+  });
+  assert.match(
+    candidateRailwayManifestFingerprintProblems(inventory, changed).join("\n"),
+    /services\.api\.manifest\.repositorySha256 diverge/u,
+  );
+});
+
+test("rollback v2 exige targetRef literal, redeployable, N-1 e anterior a captura", () => {
+  const inventory = completeRailwayInventoryV2();
+  assert.deepEqual(
+    railwayRollbackTargetProblems({
+      inventory,
+      service: "api",
+      targetRef: "currentDeployment",
+      candidateSha: CANDIDATE_SHA,
+    }),
+    [],
+  );
+
+  inventory.services.api.currentDeployment.canRedeploy = false;
+  assert.match(
+    railwayRollbackTargetProblems({
+      inventory,
+      service: "api",
+      targetRef: "currentDeployment",
+      candidateSha: CANDIDATE_SHA,
+    }).join("\n"),
+    /nao redeployable/u,
+  );
+  inventory.services.api.currentDeployment.canRedeploy = true;
+  inventory.services.api.currentDeployment.gitSha = CANDIDATE_SHA;
+  assert.match(
+    railwayRollbackTargetProblems({
+      inventory,
+      service: "api",
+      targetRef: "currentDeployment",
+      candidateSha: CANDIDATE_SHA,
+    }).join("\n"),
+    /SHA candidato/u,
+  );
+  inventory.services.api.currentDeployment.gitSha = "b".repeat(40);
+  inventory.services.api.currentDeployment.createdAt = inventory.capturedAt;
+  assert.match(
+    railwayRollbackTargetProblems({
+      inventory,
+      service: "api",
+      targetRef: "currentDeployment",
+      candidateSha: CANDIDATE_SHA,
+    }).join("\n"),
+    /anterior a captura/u,
   );
 });
 

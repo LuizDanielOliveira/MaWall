@@ -15,6 +15,7 @@ import {
   registerMfaStepUpHandler,
   type MfaFactorType,
 } from "../lib/api";
+import { safeAuthErrorMessage } from "../lib/auth-error-message.js";
 import { Button, Modal } from "../ui/components";
 
 type Deferred = {
@@ -77,9 +78,12 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
         }
         setAvailability("error");
         setError(
-          statusError instanceof Error
-            ? statusError.message
-            : i18n.t("auth.stepUp.statusFailed"),
+          safeAuthErrorMessage(statusError, {
+            surface: "step-up-status",
+            fallback: i18n.t("auth.stepUp.statusFailed"),
+            translate: (key, values) =>
+              i18n.t(`auth.safeErrors.${key}`, values),
+          }),
         );
       });
 
@@ -136,9 +140,11 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
     } catch (submitError) {
       setCode("");
       setError(
-        submitError instanceof Error
-          ? submitError.message
-          : t("auth.mfa.confirmFailed"),
+        safeAuthErrorMessage(submitError, {
+          surface: "step-up",
+          fallback: t("auth.mfa.confirmFailed"),
+          translate: (key, values) => t(`auth.safeErrors.${key}`, values),
+        }),
       );
     } finally {
       setSubmitting(false);
