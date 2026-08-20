@@ -912,6 +912,13 @@ const etapas = [
     nome: "cliente Prisma gerado no clone limpo",
     comando: "pnpm",
     args: ["--filter", "api", "db:generate"],
+    env: {
+      // Prisma 7 carrega a configuracao antes de gerar o client, embora nao
+      // conecte ao banco. Preserve uma URL real quando fornecida e use um valor
+      // apenas sintatico, sem credencial, nos clones hermeticos do CI.
+      DATABASE_URL:
+        process.env.DATABASE_URL ?? "postgresql://localhost:5432/mawall_gate",
+    },
   },
   {
     nome: "build da API (typecheck do back)",
@@ -1031,7 +1038,7 @@ for (const [indice, etapa] of etapas.entries()) {
     // Isso preserva regexes com espacos/parênteses como um unico argumento.
     shell: shellForCommand(etapa.comando),
     cwd: etapa.cwd ?? process.cwd(),
-    env: childEnv,
+    env: { ...childEnv, ...(etapa.env ?? {}) },
     timeout: stepTimeoutMs,
   });
   const segundos = ((Date.now() - etapaInicio) / 1000).toFixed(1);
