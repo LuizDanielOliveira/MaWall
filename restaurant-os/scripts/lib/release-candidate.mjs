@@ -11,6 +11,8 @@ import { versionManifestProblems } from "./release-identity.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/u;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
 export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
   "restaurant-os/.claude/settings.local.json",
@@ -21,26 +23,21 @@ export const BETA_PROFILE = Object.freeze({
   PUBLIC_PICKUP: "true",
   PUBLIC_DELIVERY: "false",
   PUBLIC_PIX_ONLINE: "false",
-  // Nao e uma escolha comercial como IFOOD_ENABLED: e parede. BLK-CARD-001
-  // (provider, KYC, 3DS, antifraude e escopo PCI) e decisao humana pendente,
-  // entao producao resolve "false" mesmo se alguem configurar o contrario.
+  // Cartao esta em BLOCKED_EXTERNAL_CONTRACT (provider, KYC, 3DS, antifraude
+  // e escopo PCI); Pix/iFood/writes permanecem paredes de certificacao. Em
+  // ambos os casos producao resolve "false" ate a prova correspondente.
   PUBLIC_CARD_ONLINE: "false",
+  // O link publico ainda nao foi revalidado no mesmo SHA.
+  PUBLIC_VOUCHER_ON_DELIVERY: "false",
   // Certificados em 14/08/2026: AI read-only SOMENTE sobre o adapter
   // deterministico (docs/releases/ai01-readonly-certification-2026-08-14.md)
   // e o modulo admin de entregas via DL-01
   // (docs/releases/dl01-certification-2026-08-14.md). O preflight continua
   // recusando credencial/provider de rede de IA e o delivery do link publico.
   AI_MODE: "read-only",
-  // ESTES DOIS NAO SAO MAIS UMA PAREDE — SAO UMA ESCOLHA.
-  // A trava de compilacao que os zerava em producao saiu em 16/08/2026 por
-  // decisao do dono, SEM certificacao INT-01
-  // (docs/releases/int01-owner-release-2026-08-16.md). Continuam "false" aqui
-  // porque producao NAO tem nenhuma credencial do iFood: ligar sem clientId,
-  // clientSecret e merchantId abriria uma tela que falha em toda chamada.
-  // No dia em que a credencial existir, estas duas linhas, o
-  // docs/releases/rel-00-beta-candidate.json e as variaveis do servico mudam
-  // JUNTOS — o ensaio compara o perfil declarado com o que producao serve, e
-  // mexer em so um dos lados deixa o gate vermelho contra a realidade.
+  // INT-01 nao foi certificado. A auditoria de 20/08/2026 restaurou o
+  // stop-ship: decisao de risco e credencial ausente nao substituem homologacao
+  // nem evidence same-SHA de provider real.
   IFOOD_ENABLED: "false",
   INTEGRATION_WRITES_ENABLED: "false",
   IMPERSONATION_ENABLED: "false",
@@ -53,6 +50,56 @@ export const BETA_PROFILE = Object.freeze({
 export const BETA_BRANCH_CAPABILITIES = Object.freeze({
   CASH_CARD_ON_DELIVERY: "per-branch",
 });
+
+/**
+ * Estado desejado do ensaio integral. Ele nao e o perfil beta e nunca e lido
+ * pelo runtime de producao: serve para tornar visivel, em um unico contrato,
+ * quais superficies precisam funcionar juntas no sandbox antes de W9.
+ */
+export const FULL_CAPABILITY_SANDBOX_CAPABILITIES = Object.freeze({
+  PUBLIC_STOREFRONT: "true",
+  PUBLIC_PICKUP: "true",
+  PUBLIC_DELIVERY: "true",
+  PUBLIC_PIX_ONLINE: "true",
+  PUBLIC_CARD_ONLINE: "true",
+  PUBLIC_VOUCHER_ON_DELIVERY: "true",
+  AI_MODE: "autonomous",
+  IFOOD_ENABLED: "true",
+  INTEGRATION_WRITES_ENABLED: "true",
+  IMPERSONATION_ENABLED: "true",
+  SELF_SERVICE_ONBOARDING: "true",
+  DELIVERY_ENABLED: "true",
+  PUBLIC_COUPON: "true",
+  PUBLIC_ADDRESS_MAP: "true",
+});
+
+export const FULL_CAPABILITY_REQUIRED_ADAPTERS = Object.freeze([
+  "ai",
+  "billing",
+  "captcha",
+  "card",
+  "delivery",
+  "edge-print",
+  "fiscal",
+  "geocoding",
+  "ifood",
+  "integration-event-publisher",
+  "mail",
+  "media-storage",
+  "pix",
+  "tef",
+]);
+
+const SANDBOX_ADAPTER_MODES = new Set([
+  "REAL_SANDBOX",
+  "MISSING",
+  "DISABLED",
+  "FAKE",
+  "MANUAL",
+  "SHADOW",
+  "DETERMINISTIC",
+  "NOOP",
+]);
 
 // Excecoes revisadas para a janela base..candidate. A identidade inclui o
 // statement normalizado pelo mesmo parser da policy: qualquer byte semantico
@@ -178,6 +225,49 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "derruba a checagem MONEY-01 de CashMovement so para recria-la com o MESMO nome na mesma transacao, em versao estritamente mais forte: os demais tipos seguem em 1..1e8 e o ADJUSTMENT ganha o sinal do delta e perde o zero",
   },
+  // ENUMS ADITIVOS POS-BASE. PostgreSQL nao remove estes valores de modo
+  // simples; por isso cada statement e preso por digest e pela condicao que
+  // impede writers novos durante a convivencia com N-1.
+  {
+    path: "services/api/prisma/migrations/20260816120000_recibo_da_secao_do_catalogo/migration.sql",
+    rule: "alter-type-add-value",
+    statementSha256:
+      "e18b593c1d6cb1f921dcf29fa7da70f6c84e9758aa6bb628b8019eebe3fae417",
+    rationale:
+      "adiciona somente CREATE_CATALOG_CATEGORY ao diario, sem default ou backfill; o writer sincrono existe, mas a porta CatalogPublicationController permanece atras de INTEGRATION_WRITES_ENABLED hard-off durante N-1",
+  },
+  {
+    path: "services/api/prisma/migrations/20260817230000_pix_online_metodo_proprio/migration.sql",
+    rule: "alter-type-add-value",
+    statementSha256:
+      "377e37f995a4d6e427b0140cb0a3cb27c3338885bbc1d594cc720a7355d02e47",
+    rationale:
+      "adiciona PIX_ONLINE sem default nem backfill; PUBLIC_PIX_ONLINE barra tanto o fluxo publico quanto o registro central de pagamentos durante N-1",
+  },
+  {
+    path: "services/api/prisma/migrations/20260818010000_vale_refeicao_no_link/migration.sql",
+    rule: "alter-type-add-value",
+    statementSha256:
+      "a8a5df359faaecd5f5786220aa0d07c97e4e87a763779dae6556a8e5b426ba7f",
+    rationale:
+      "adiciona VOUCHER_ON_DELIVERY sem tocar linhas existentes; PUBLIC_VOUCHER_ON_DELIVERY e a politica da filial precisam estar ligadas e a global fica hard-off durante N-1",
+  },
+  {
+    path: "services/api/prisma/migrations/20260818020000_cartao_online_no_link/migration.sql",
+    rule: "alter-type-add-value",
+    statementSha256:
+      "dba7d8cb53b5acf8d8f72fb4ed293561029ac412649ee606790529735762bc8b",
+    rationale:
+      "adiciona CARD_ONLINE a PaymentMethod sem default ou backfill; PUBLIC_CARD_ONLINE barra fluxo publico e registro central antes da certificacao",
+  },
+  {
+    path: "services/api/prisma/migrations/20260818020000_cartao_online_no_link/migration.sql",
+    rule: "alter-type-add-value",
+    statementSha256:
+      "2e59d53aaf382b6b5a14c41b1af0e6bed1935a333781e7a0cd55522189c6ca41",
+    rationale:
+      "adiciona CARD_ONLINE a PublicOrderPaymentIntent sem default ou backfill; o mesmo stop-ship de cartao impede a intencao nova durante convivencia com N-1",
+  },
 ]);
 
 export const RELEASE_SERVICES = Object.freeze([
@@ -192,6 +282,15 @@ export const RELEASE_SERVICES = Object.freeze([
   "worker",
   "worker-analytics",
   "worker-outbound",
+]);
+
+export const PROMOTION_BLOCKER_CODES = Object.freeze([
+  "FULL_CAPABILITY_SANDBOX_BLOCKED",
+  "PROGRAM_GATES_INCONCLUSIVE",
+  "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
+  "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL",
+  "REQUIRED_SERVICE_ABSENT",
+  "ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE",
 ]);
 
 /**
@@ -305,45 +404,70 @@ export function candidateManifestProblems(manifest) {
       "betaProfile",
       "branchCapabilities",
       "candidate",
+      "migrationPolicy",
+      "promotion",
+      "railwayInventoryBinding",
       "releaseId",
       "runtimePrerequisites",
-      "schema",
+      "schemaActual",
       "schemaVersion",
       "services",
     ],
     "manifesto",
     problems,
   );
-  if (manifest.schemaVersion !== 1) {
-    problems.push("schemaVersion deve ser 1");
+  if (manifest.schemaVersion !== 2) {
+    problems.push("schemaVersion deve ser 2");
   }
 
-  if (!plainObject(manifest.schema)) {
-    problems.push("schema deve ser um objeto");
+  if (!plainObject(manifest.schemaActual)) {
+    problems.push("schemaActual deve ser um objeto");
   } else {
     exactKeys(
-      manifest.schema,
-      ["migrationCount", "migrationHead", "schemaFingerprint"],
-      "schema",
+      manifest.schemaActual,
+      [
+        "datamodelFingerprint",
+        "migrationCount",
+        "migrationHead",
+        "schemaFingerprint",
+        "source",
+      ],
+      "schemaActual",
       problems,
     );
+    if (manifest.schemaActual.source !== "candidate-tree") {
+      problems.push('schemaActual.source deve ser "candidate-tree"');
+    }
     if (
-      !/^\d{14}_[a-z0-9_]+$/u.test(String(manifest.schema.migrationHead ?? ""))
+      !/^\d{14}_[a-z0-9_]+$/u.test(
+        String(manifest.schemaActual.migrationHead ?? ""),
+      )
     ) {
-      problems.push("schema.migrationHead deve identificar a ultima migration");
+      problems.push(
+        "schemaActual.migrationHead deve identificar a ultima migration",
+      );
     }
     if (
       !/^sha256:[0-9a-f]{16}$/u.test(
-        String(manifest.schema.schemaFingerprint ?? ""),
+        String(manifest.schemaActual.schemaFingerprint ?? ""),
       )
     ) {
-      problems.push("schema.schemaFingerprint deve ser sha256:<16 hex>");
+      problems.push("schemaActual.schemaFingerprint deve ser sha256:<16 hex>");
     }
     if (
-      !Number.isInteger(manifest.schema.migrationCount) ||
-      manifest.schema.migrationCount < 1
+      !/^sha256:[0-9a-f]{64}$/u.test(
+        String(manifest.schemaActual.datamodelFingerprint ?? ""),
+      )
     ) {
-      problems.push("schema.migrationCount deve ser inteiro positivo");
+      problems.push(
+        "schemaActual.datamodelFingerprint deve ser sha256:<64 hex>",
+      );
+    }
+    if (
+      !Number.isInteger(manifest.schemaActual.migrationCount) ||
+      manifest.schemaActual.migrationCount < 1
+    ) {
+      problems.push("schemaActual.migrationCount deve ser inteiro positivo");
     }
   }
   if (!/^[a-z0-9][a-z0-9-]{2,63}$/u.test(String(manifest.releaseId ?? ""))) {
@@ -391,13 +515,10 @@ export function candidateManifestProblems(manifest) {
   } else {
     exactKeys(
       manifest.candidate,
-      ["baseSha", "branch", "shaBinding"],
+      ["branch", "shaBinding"],
       "candidate",
       problems,
     );
-    if (!FULL_SHA.test(String(manifest.candidate.baseSha ?? ""))) {
-      problems.push("candidate.baseSha deve ser SHA completo");
-    }
     if (!String(manifest.candidate.branch ?? "").trim()) {
       problems.push("candidate.branch e obrigatoria");
     }
@@ -405,6 +526,53 @@ export function candidateManifestProblems(manifest) {
       problems.push(
         'candidate.shaBinding deve ser "operator-supplied-full-sha"',
       );
+    }
+  }
+
+  if (!plainObject(manifest.migrationPolicy)) {
+    problems.push("migrationPolicy deve ser um objeto");
+  } else {
+    exactKeys(
+      manifest.migrationPolicy,
+      ["baseSha"],
+      "migrationPolicy",
+      problems,
+    );
+    if (!FULL_SHA.test(String(manifest.migrationPolicy.baseSha ?? ""))) {
+      problems.push("migrationPolicy.baseSha deve ser SHA completo");
+    }
+  }
+
+  if (!plainObject(manifest.railwayInventoryBinding)) {
+    problems.push("railwayInventoryBinding deve ser um objeto");
+  } else {
+    exactKeys(
+      manifest.railwayInventoryBinding,
+      ["path", "sha256", "state"],
+      "railwayInventoryBinding",
+      problems,
+    );
+    if (
+      manifest.railwayInventoryBinding.path !==
+      "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json"
+    ) {
+      problems.push(
+        "railwayInventoryBinding.path diverge do inventario canonico",
+      );
+    }
+    if (
+      !/^sha256:[0-9a-f]{64}$/u.test(
+        String(manifest.railwayInventoryBinding.sha256 ?? ""),
+      )
+    ) {
+      problems.push("railwayInventoryBinding.sha256 deve ser sha256:<64 hex>");
+    }
+    if (
+      !["AUTHENTICATED_PARTIAL", "AUTHENTICATED_COMPLETE"].includes(
+        manifest.railwayInventoryBinding.state,
+      )
+    ) {
+      problems.push("railwayInventoryBinding.state e invalido");
     }
   }
 
@@ -431,15 +599,482 @@ export function candidateManifestProblems(manifest) {
   } else {
     exactKeys(manifest.services, RELEASE_SERVICES, "services", problems);
     for (const service of RELEASE_SERVICES) {
-      validateService(
-        service,
-        manifest.services[service],
-        manifest.candidate?.baseSha,
-        problems,
+      validateService(service, manifest.services[service], problems);
+    }
+  }
+
+  if (!plainObject(manifest.promotion)) {
+    problems.push("promotion deve ser um objeto");
+  } else {
+    exactKeys(
+      manifest.promotion,
+      ["blockerCodes", "decision", "promotionEligible", "waivers"],
+      "promotion",
+      problems,
+    );
+    const blockers = Array.isArray(manifest.promotion.blockerCodes)
+      ? manifest.promotion.blockerCodes
+      : [];
+    if (!Array.isArray(manifest.promotion.blockerCodes)) {
+      problems.push("promotion.blockerCodes deve ser um array");
+    } else if (
+      blockers.some(
+        (code) =>
+          typeof code !== "string" || !PROMOTION_BLOCKER_CODES.includes(code),
+      ) ||
+      new Set(blockers).size !== blockers.length ||
+      blockers.join("\n") !== [...blockers].sort().join("\n")
+    ) {
+      problems.push(
+        "promotion.blockerCodes deve conter apenas codigos reconhecidos, unicos e ordenados",
+      );
+    }
+    if (!Array.isArray(manifest.promotion.waivers)) {
+      problems.push("promotion.waivers deve ser um array");
+    } else if (manifest.promotion.waivers.length > 0) {
+      problems.push(
+        "promotion.waivers deve permanecer vazio; waiver silencioso e proibido",
+      );
+    }
+    if (blockers.length > 0) {
+      if (manifest.promotion.decision !== "NO_GO") {
+        problems.push("promotion com blocker deve declarar decision NO_GO");
+      }
+      if (manifest.promotion.promotionEligible !== false) {
+        problems.push(
+          "promotion com blocker deve declarar promotionEligible=false",
+        );
+      }
+    } else if (
+      manifest.promotion.decision !== "PENDING_FINAL_GATES" ||
+      manifest.promotion.promotionEligible !== false
+    ) {
+      problems.push(
+        "promotion sem blocker ainda deve aguardar W9 com PENDING_FINAL_GATES",
       );
     }
   }
   return problems;
+}
+
+/**
+ * Valida o perfil FULL_CAPABILITY_SANDBOX sem transformar ausencia em waiver.
+ * Adapter diferente de REAL_SANDBOX precisa aparecer nominalmente como
+ * blocker, e qualquer blocker obriga NO_GO/promotionEligible=false.
+ */
+export function fullCapabilitySandboxProblems(profile) {
+  const problems = [];
+  if (!plainObject(profile)) return ["perfil sandbox deve ser um objeto JSON"];
+  exactKeys(
+    profile,
+    [
+      "adapters",
+      "blockingAdapters",
+      "capabilities",
+      "decision",
+      "environment",
+      "profileId",
+      "promotionEligible",
+      "schemaVersion",
+      "status",
+    ],
+    "perfil sandbox",
+    problems,
+  );
+  if (profile.schemaVersion !== 1) {
+    problems.push("perfil sandbox schemaVersion deve ser 1");
+  }
+  if (profile.profileId !== "FULL_CAPABILITY_SANDBOX") {
+    problems.push(
+      'perfil sandbox profileId deve ser "FULL_CAPABILITY_SANDBOX"',
+    );
+  }
+  if (profile.environment !== "sandbox") {
+    problems.push('perfil sandbox environment deve ser "sandbox"');
+  }
+
+  if (!plainObject(profile.capabilities)) {
+    problems.push("perfil sandbox capabilities deve ser um objeto");
+  } else {
+    exactKeys(
+      profile.capabilities,
+      Object.keys(FULL_CAPABILITY_SANDBOX_CAPABILITIES),
+      "perfil sandbox capabilities",
+      problems,
+    );
+    for (const [name, expected] of Object.entries(
+      FULL_CAPABILITY_SANDBOX_CAPABILITIES,
+    )) {
+      if (profile.capabilities[name] !== expected) {
+        problems.push(
+          `perfil sandbox capabilities.${name} deve ser ${JSON.stringify(expected)}`,
+        );
+      }
+    }
+  }
+
+  const computedBlockers = [];
+  if (!plainObject(profile.adapters)) {
+    problems.push("perfil sandbox adapters deve ser um objeto");
+  } else {
+    exactKeys(
+      profile.adapters,
+      FULL_CAPABILITY_REQUIRED_ADAPTERS,
+      "perfil sandbox adapters",
+      problems,
+    );
+    for (const name of FULL_CAPABILITY_REQUIRED_ADAPTERS) {
+      const adapter = profile.adapters[name];
+      if (!plainObject(adapter)) {
+        problems.push(`perfil sandbox adapters.${name} deve ser um objeto`);
+        computedBlockers.push(name);
+        continue;
+      }
+      exactKeys(
+        adapter,
+        ["evidenceId", "mode"],
+        `perfil sandbox adapters.${name}`,
+        problems,
+      );
+      if (!SANDBOX_ADAPTER_MODES.has(adapter.mode)) {
+        problems.push(`perfil sandbox adapters.${name}.mode e invalido`);
+      }
+      if (adapter.mode === "REAL_SANDBOX") {
+        if (
+          typeof adapter.evidenceId !== "string" ||
+          adapter.evidenceId.trim().length < 8
+        ) {
+          problems.push(
+            `perfil sandbox adapters.${name} REAL_SANDBOX exige evidenceId`,
+          );
+        }
+        problems.push(
+          `perfil sandbox adapters.${name} REAL_SANDBOX exige receipt externo; schemaVersion 1 nao pode promover evidenceId declarativo`,
+        );
+      } else {
+        computedBlockers.push(name);
+        if (adapter.evidenceId !== null) {
+          problems.push(
+            `perfil sandbox adapters.${name} bloqueado deve usar evidenceId null`,
+          );
+        }
+      }
+    }
+  }
+
+  const declaredBlockers = Array.isArray(profile.blockingAdapters)
+    ? [...profile.blockingAdapters]
+    : [];
+  if (!Array.isArray(profile.blockingAdapters)) {
+    problems.push("perfil sandbox blockingAdapters deve ser um array");
+  } else if (
+    declaredBlockers.some((name) => typeof name !== "string") ||
+    new Set(declaredBlockers).size !== declaredBlockers.length ||
+    declaredBlockers.join("\n") !== [...declaredBlockers].sort().join("\n")
+  ) {
+    problems.push(
+      "perfil sandbox blockingAdapters deve conter nomes unicos e ordenados",
+    );
+  }
+  const expectedBlockers = [...computedBlockers].sort();
+  if (declaredBlockers.join("\n") !== expectedBlockers.join("\n")) {
+    problems.push(
+      `perfil sandbox blockingAdapters diverge dos adapters nao reais: esperado ${JSON.stringify(expectedBlockers)}`,
+    );
+  }
+  if (expectedBlockers.length > 0) {
+    if (profile.status !== "BLOCKED") {
+      problems.push(
+        "perfil sandbox com adapter bloqueado deve declarar status BLOCKED",
+      );
+    }
+    if (profile.decision !== "NO_GO") {
+      problems.push("perfil sandbox com adapter bloqueado deve declarar NO_GO");
+    }
+    if (profile.promotionEligible !== false) {
+      problems.push(
+        "perfil sandbox com adapter bloqueado deve declarar promotionEligible=false",
+      );
+    }
+  } else if (
+    profile.status !== "READY_FOR_FINAL_GATES" ||
+    profile.decision !== "PENDING_FINAL_GATES" ||
+    profile.promotionEligible !== false
+  ) {
+    problems.push(
+      "perfil sandbox sem blocker ainda deve aguardar W9 com status READY_FOR_FINAL_GATES, PENDING_FINAL_GATES e promotionEligible=false",
+    );
+  }
+  return problems;
+}
+
+export function railwayInventoryProblems(
+  inventory,
+  { expectedEnvironment = "production" } = {},
+) {
+  const problems = [];
+  if (!plainObject(inventory))
+    return ["inventario Railway deve ser um objeto JSON"];
+  exactKeys(
+    inventory,
+    [
+      "capturedAt",
+      "environment",
+      "project",
+      "repositoryHead",
+      "schemaVersion",
+      "services",
+      "source",
+      "state",
+    ],
+    "inventario Railway",
+    problems,
+  );
+  if (inventory.schemaVersion !== 1) {
+    problems.push("inventario Railway schemaVersion deve ser 1");
+  }
+  if (inventory.source !== "railway-authenticated-cli-read-only") {
+    problems.push("inventario Railway source e invalida");
+  }
+  if (!FULL_SHA.test(String(inventory.repositoryHead ?? ""))) {
+    problems.push("inventario Railway repositoryHead deve ser SHA completo");
+  }
+  if (
+    !["AUTHENTICATED_PARTIAL", "AUTHENTICATED_COMPLETE"].includes(
+      inventory.state,
+    )
+  ) {
+    problems.push("inventario Railway state e invalido");
+  }
+  if (
+    inventory.capturedAt !== null &&
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u.test(
+      String(inventory.capturedAt),
+    )
+  ) {
+    problems.push("inventario Railway capturedAt deve ser ISO UTC ou null");
+  }
+  validateInventoryScope("project", inventory.project, problems);
+  validateInventoryScope("environment", inventory.environment, problems);
+  if (inventory.project?.name !== "zoological-energy") {
+    problems.push(
+      'inventario Railway project.name deve ser "zoological-energy"',
+    );
+  }
+  if (inventory.environment?.name !== expectedEnvironment) {
+    problems.push(
+      `inventario Railway environment.name deve ser ${JSON.stringify(expectedEnvironment)}`,
+    );
+  }
+  if (
+    inventory.state === "AUTHENTICATED_COMPLETE" &&
+    (inventory.capturedAt === null ||
+      inventory.project?.id === null ||
+      inventory.environment?.id === null)
+  ) {
+    problems.push(
+      "inventario Railway AUTHENTICATED_COMPLETE exige timestamp e IDs de projeto/ambiente",
+    );
+  }
+
+  if (!plainObject(inventory.services)) {
+    problems.push("inventario Railway services deve ser um objeto");
+  } else {
+    exactKeys(
+      inventory.services,
+      RELEASE_SERVICES,
+      "inventario Railway services",
+      problems,
+    );
+    for (const service of RELEASE_SERVICES) {
+      validateInventoryService(service, inventory.services[service], problems);
+      const observed = inventory.services[service];
+      if (
+        inventory.state === "AUTHENTICATED_COMPLETE" &&
+        observed?.observationState !== "ABSENT" &&
+        (observed?.railwayServiceId === null ||
+          observed?.railwayServiceName === null)
+      ) {
+        problems.push(
+          `inventario Railway AUTHENTICATED_COMPLETE exige identidade do servico ${service}`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
+/**
+ * Prende candidato, bytes do inventario e perfil full-capability sem confundir
+ * integridade local com elegibilidade de promocao. Estados bloqueados sao
+ * aceitos somente quando aparecem nominalmente em promotion.blockerCodes.
+ */
+export function candidateInventoryBindingProblems({
+  manifest,
+  inventory,
+  inventoryText,
+  sandboxProfile,
+}) {
+  const problems = [];
+  const inventoryBytes = byteSourceBuffer(inventoryText);
+  const actualHash = inventoryBytes
+    ? `sha256:${createHash("sha256").update(inventoryBytes).digest("hex")}`
+    : null;
+  if (actualHash === null) {
+    problems.push("railwayInventoryBinding.bytes invalidos");
+  } else if (manifest?.railwayInventoryBinding?.sha256 !== actualHash) {
+    problems.push(
+      `railwayInventoryBinding.sha256 diverge dos bytes versionados: atual=${actualHash}`,
+    );
+  }
+  if (manifest?.railwayInventoryBinding?.state !== inventory?.state) {
+    problems.push("railwayInventoryBinding.state diverge do inventario");
+  }
+
+  const derivedBlockers = new Set([
+    "PROGRAM_GATES_INCONCLUSIVE",
+    "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
+  ]);
+  if ((sandboxProfile?.blockingAdapters ?? []).length > 0) {
+    derivedBlockers.add("FULL_CAPABILITY_SANDBOX_BLOCKED");
+  }
+  if (inventory?.state === "AUTHENTICATED_PARTIAL") {
+    derivedBlockers.add("RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL");
+  }
+  for (const service of RELEASE_SERVICES) {
+    const observed = inventory?.services?.[service];
+    const rollback = manifest?.services?.[service]?.rollback;
+    if (rollback?.strategy === "RETAIN") {
+      if (
+        rollback.targetRef !== null ||
+        observed?.observationState !== "NO_GIT_DEPLOYMENT"
+      ) {
+        problems.push(
+          `services.${service}.rollback RETAIN diverge do inventario Railway`,
+        );
+      }
+      continue;
+    }
+    const target = observed?.[rollback?.targetRef];
+    if (observed?.observationState === "ABSENT") {
+      derivedBlockers.add("REQUIRED_SERVICE_ABSENT");
+    }
+    if (observed?.observationState === "BUILD_ONLY" || !plainObject(target)) {
+      derivedBlockers.add("ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE");
+    }
+  }
+  const expected = [...derivedBlockers].sort();
+  const declared = Array.isArray(manifest?.promotion?.blockerCodes)
+    ? manifest.promotion.blockerCodes
+    : [];
+  if (declared.join("\n") !== expected.join("\n")) {
+    problems.push(
+      `promotion.blockerCodes diverge do estado derivado: esperado ${JSON.stringify(expected)}`,
+    );
+  }
+  return problems;
+}
+
+function byteSourceBuffer(source) {
+  if (typeof source === "string") return Buffer.from(source, "utf8");
+  if (!ArrayBuffer.isView(source)) return null;
+  return Buffer.from(source.buffer, source.byteOffset, source.byteLength);
+}
+
+function validateInventoryScope(label, value, problems) {
+  if (!plainObject(value)) {
+    problems.push(`inventario Railway ${label} deve ser um objeto`);
+    return;
+  }
+  exactKeys(value, ["id", "name"], `inventario Railway ${label}`, problems);
+  if (typeof value.name !== "string" || value.name.trim() === "") {
+    problems.push(`inventario Railway ${label}.name e obrigatorio`);
+  }
+  if (value.id !== null && !UUID.test(String(value.id))) {
+    problems.push(`inventario Railway ${label}.id deve ser UUID ou null`);
+  }
+}
+
+function validateInventoryService(service, value, problems) {
+  if (!plainObject(value)) {
+    problems.push(`inventario Railway services.${service} deve ser um objeto`);
+    return;
+  }
+  exactKeys(
+    value,
+    [
+      "currentDeployment",
+      "observationState",
+      "previousSuccessfulDeployment",
+      "railwayServiceId",
+      "railwayServiceName",
+    ],
+    `inventario Railway services.${service}`,
+    problems,
+  );
+  if (
+    value.railwayServiceName !== null &&
+    (typeof value.railwayServiceName !== "string" ||
+      value.railwayServiceName.trim() === "")
+  ) {
+    problems.push(
+      `inventario Railway services.${service}.railwayServiceName e invalido`,
+    );
+  }
+  if (
+    value.railwayServiceId !== null &&
+    !UUID.test(String(value.railwayServiceId))
+  ) {
+    problems.push(
+      `inventario Railway services.${service}.railwayServiceId deve ser UUID ou null`,
+    );
+  }
+  const state = value.observationState;
+  if (
+    ![
+      "DEPLOYMENT_SUCCESS",
+      "BUILD_ONLY",
+      "NO_GIT_DEPLOYMENT",
+      "ABSENT",
+    ].includes(state)
+  ) {
+    problems.push(
+      `inventario Railway services.${service}.observationState e invalido`,
+    );
+  }
+  if (["DEPLOYMENT_SUCCESS", "BUILD_ONLY"].includes(state)) {
+    validateDeploymentRecord(
+      `inventario Railway services.${service}.currentDeployment`,
+      value.currentDeployment,
+      problems,
+    );
+    validateDeploymentRecord(
+      `inventario Railway services.${service}.previousSuccessfulDeployment`,
+      value.previousSuccessfulDeployment,
+      problems,
+    );
+  } else if (
+    value.currentDeployment !== null ||
+    value.previousSuccessfulDeployment !== null
+  ) {
+    problems.push(
+      `inventario Railway services.${service} ${state} deve ter deployments null`,
+    );
+  }
+}
+
+function validateDeploymentRecord(label, value, problems) {
+  if (!plainObject(value)) {
+    problems.push(`${label} deve ser um objeto`);
+    return;
+  }
+  exactKeys(value, ["deploymentId", "gitSha"], label, problems);
+  if (!UUID.test(String(value.deploymentId ?? ""))) {
+    problems.push(`${label}.deploymentId deve ser UUID`);
+  }
+  if (!FULL_SHA.test(String(value.gitSha ?? ""))) {
+    problems.push(`${label}.gitSha deve ser SHA completo`);
+  }
 }
 
 /**
@@ -514,7 +1149,9 @@ export function migrationHistoryProblems(nameStatusOutput) {
   return String(nameStatusOutput ?? "")
     .split(/\r?\n/u)
     .filter(Boolean)
-    .map((line) => `migration historica alterada, removida ou renomeada: ${line}`);
+    .map(
+      (line) => `migration historica alterada, removida ou renomeada: ${line}`,
+    );
 }
 
 export function strictVersionIdentityProblems(
@@ -569,48 +1206,43 @@ export async function writeJsonAtomic(target, value) {
   }
 }
 
-function validateService(service, value, baseSha, problems) {
+function validateService(service, value, problems) {
   if (!plainObject(value)) {
     problems.push(`services.${service} deve ser um objeto`);
     return;
   }
-  exactKeys(
-    value,
-    ["platform", "rollbackTarget"],
-    `services.${service}`,
-    problems,
-  );
+  exactKeys(value, ["platform", "rollback"], `services.${service}`, problems);
   if (value.platform !== "railway") {
     problems.push(`services.${service}.platform deve ser "railway"`);
   }
-  if (!plainObject(value.rollbackTarget)) {
-    problems.push(`services.${service}.rollbackTarget deve ser um objeto`);
+  if (!plainObject(value.rollback)) {
+    problems.push(`services.${service}.rollback deve ser um objeto`);
     return;
   }
   exactKeys(
-    value.rollbackTarget,
-    ["deploymentId", "deploymentIdState", "gitSha"],
-    `services.${service}.rollbackTarget`,
+    value.rollback,
+    ["strategy", "targetRef"],
+    `services.${service}.rollback`,
     problems,
   );
-  if (!FULL_SHA.test(String(value.rollbackTarget.gitSha ?? ""))) {
-    problems.push(
-      `services.${service}.rollbackTarget.gitSha deve ser SHA completo`,
-    );
-  } else if (value.rollbackTarget.gitSha !== baseSha) {
-    problems.push(
-      `services.${service}.rollbackTarget.gitSha deve coincidir com candidate.baseSha`,
-    );
-  }
-  if (value.rollbackTarget.deploymentId !== null) {
-    problems.push(
-      `services.${service}.rollbackTarget.deploymentId deve ser null ate inventario externo verificado`,
-    );
-  }
-  if (value.rollbackTarget.deploymentIdState !== "EXTERNAL_INVENTORY_PENDING") {
-    problems.push(
-      `services.${service}.rollbackTarget.deploymentIdState deve declarar EXTERNAL_INVENTORY_PENDING`,
-    );
+  if (value.rollback.strategy === "RETAIN") {
+    if (service !== "redpanda" || value.rollback.targetRef !== null) {
+      problems.push(
+        `services.${service}.rollback RETAIN so e valido para redpanda com targetRef null`,
+      );
+    }
+  } else if (value.rollback.strategy === "REDEPLOY_OBSERVED_DEPLOYMENT") {
+    if (
+      !["currentDeployment", "previousSuccessfulDeployment"].includes(
+        value.rollback.targetRef,
+      )
+    ) {
+      problems.push(
+        `services.${service}.rollback.targetRef deve referenciar deployment observado`,
+      );
+    }
+  } else {
+    problems.push(`services.${service}.rollback.strategy e invalida`);
   }
 }
 

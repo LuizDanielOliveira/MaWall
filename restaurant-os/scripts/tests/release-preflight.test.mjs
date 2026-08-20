@@ -43,8 +43,15 @@ test("preflight limpo aprova todas as fases e registra o cliente PostgreSQL", as
     [...PREFLIGHT_PHASES],
   );
   assert.ok(evidence.phases.every((phase) => phase.status === "PASS"));
+  assert.equal(evidence.schemaVersion, 2);
   assert.equal(evidence.releaseId, "rel-00-beta-foundation");
-  assert.equal(evidence.candidate.baseSha, BASE_SHA);
+  assert.equal(evidence.candidate.migrationPolicyBaseSha, BASE_SHA);
+  assert.equal(
+    evidence.candidate.railwayInventory.state,
+    "AUTHENTICATED_PARTIAL",
+  );
+  assert.equal(evidence.promotion.decision, "NO_GO");
+  assert.equal(evidence.promotion.promotionEligible, false);
   assert.equal(evidence.runner.pnpm, "11.9.0");
   assert.deepEqual(evidence.runner.postgresClient, {
     tool: "pg_dump",
@@ -160,7 +167,17 @@ function fakeDeps(overrides = {}) {
       actualSchema: {
         migrationHead: "20260813020000_ai01_ai02_private_chat",
         schemaFingerprint: "sha256:a79bd382ec08ed3b",
+        datamodelFingerprint: `sha256:${"c".repeat(64)}`,
         migrationCount: 195,
+      },
+      railwayInventory: {
+        state: "AUTHENTICATED_PARTIAL",
+        repositoryHead: SHA,
+      },
+      sandboxProfile: {
+        status: "BLOCKED",
+        decision: "NO_GO",
+        blockingAdapters: ["ai"],
       },
     }),
     migrationFiles: async () => [],
@@ -178,17 +195,24 @@ function fakeDeps(overrides = {}) {
 
 function validManifest() {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     releaseId: "rel-00-beta-foundation",
     candidate: {
       branch: BRANCH,
-      baseSha: BASE_SHA,
       shaBinding: "operator-supplied-full-sha",
     },
-    schema: {
+    migrationPolicy: { baseSha: BASE_SHA },
+    schemaActual: {
+      source: "candidate-tree",
       migrationHead: "20260813020000_ai01_ai02_private_chat",
       schemaFingerprint: "sha256:a79bd382ec08ed3b",
+      datamodelFingerprint: `sha256:${"c".repeat(64)}`,
       migrationCount: 195,
+    },
+    railwayInventoryBinding: {
+      path: "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
+      sha256: `sha256:${"d".repeat(64)}`,
+      state: "AUTHENTICATED_PARTIAL",
     },
     betaProfile: { ...BETA_PROFILE },
     runtimePrerequisites: { PUBLIC_STORE_ENABLED: "true" },
@@ -198,13 +222,24 @@ function validManifest() {
         service,
         {
           platform: "railway",
-          rollbackTarget: {
-            gitSha: BASE_SHA,
-            deploymentId: null,
-            deploymentIdState: "EXTERNAL_INVENTORY_PENDING",
+          rollback: {
+            strategy:
+              service === "redpanda"
+                ? "RETAIN"
+                : "REDEPLOY_OBSERVED_DEPLOYMENT",
+            targetRef: service === "redpanda" ? null : "currentDeployment",
           },
         },
       ]),
     ),
+    promotion: {
+      decision: "NO_GO",
+      promotionEligible: false,
+      blockerCodes: [
+        "FULL_CAPABILITY_SANDBOX_BLOCKED",
+        "PROGRAM_GATES_INCONCLUSIVE",
+      ],
+      waivers: [],
+    },
   };
 }

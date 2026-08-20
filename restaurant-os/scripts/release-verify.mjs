@@ -74,15 +74,18 @@ const evidencePath = resolve(
   "evidence.json",
 );
 const evidence = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   releaseId: null,
   gate: "REL-00-candidate-verification",
   candidate: {
     sha: candidateSha,
     branch: candidateBranch,
-    baseSha: null,
+    migrationPolicyBaseSha: null,
     schema: null,
+    railwayInventory: null,
   },
+  validationScope: "LOCAL_CANDIDATE_VERIFICATION",
+  promotion: null,
   startedAt: new Date().toISOString(),
   finishedAt: null,
   result: "RUNNING",
@@ -129,7 +132,7 @@ const evidence = {
     ],
     deferred: [
       "deploy/promotion",
-      "cloud credentials and deployment IDs",
+      "remaining Railway scope IDs/timestamp and operational rollback proof",
       "backup freshness and restore drill",
       "credentialed staging/production smoke",
       "full REL-01 release and rollback rehearsal",
@@ -205,14 +208,31 @@ try {
     const actualSchema = verified.actualSchema;
     evidence.releaseId = candidateManifest.releaseId;
     evidence.runtimePrerequisites = candidateManifest.runtimePrerequisites;
-    evidence.candidate.baseSha = candidateManifest.candidate.baseSha;
+    evidence.candidate.migrationPolicyBaseSha =
+      candidateManifest.migrationPolicy.baseSha;
     evidence.candidate.schema = actualSchema;
+    evidence.candidate.railwayInventory = {
+      state: verified.railwayInventory.state,
+      repositoryHead: verified.railwayInventory.repositoryHead,
+      sha256: candidateManifest.railwayInventoryBinding.sha256,
+    };
+    evidence.promotion = {
+      decision: candidateManifest.promotion.decision,
+      promotionEligible: candidateManifest.promotion.promotionEligible,
+      blockerCodes: candidateManifest.promotion.blockerCodes,
+    };
     return {
       releaseId: candidateManifest.releaseId,
       schema: actualSchema,
       betaFlags: Object.keys(candidateManifest.betaProfile).length,
+      fullCapabilitySandbox: {
+        status: verified.sandboxProfile.status,
+        decision: verified.sandboxProfile.decision,
+        blockingAdapters: verified.sandboxProfile.blockingAdapters,
+      },
+      railwayInventory: evidence.candidate.railwayInventory,
+      promotion: evidence.promotion,
       rollbackTargets: Object.keys(candidateManifest.services).length,
-      deploymentIds: "EXTERNAL_INVENTORY_PENDING",
     };
   });
 
@@ -220,7 +240,7 @@ try {
   // bancos descartaveis ou construir imagens do candidato.
   await phase("candidate-migration-policy", async () => {
     const files = await candidateMigrationFiles({
-      baseSha: candidateManifest.candidate.baseSha,
+      baseSha: candidateManifest.migrationPolicy.baseSha,
       headSha: candidateSha,
       git,
     });
@@ -474,13 +494,13 @@ try {
   await persistEvidence();
   console.log("");
   console.log(
-    `[release:verify] PASS preliminar para ${candidateBranch}@${candidateSha}`,
+    `[release:verify] LOCAL_PASS para ${candidateBranch}@${candidateSha}`,
   );
   console.log(
     `[release:verify] evidence: ${relative(projectRoot, evidencePath).replaceAll("\\", "/")}`,
   );
   console.log(
-    "[release:verify] nenhum deploy foi executado; walls externas permanecem adiadas.",
+    `[release:verify] promotion=${evidence.promotion.decision}; blockers=${evidence.promotion.blockerCodes.length}; nenhum deploy foi executado.`,
   );
 } catch (error) {
   evidence.result = "NO_GO";

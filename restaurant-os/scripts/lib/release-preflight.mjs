@@ -73,15 +73,18 @@ export async function executeReleasePreflight({
   } = deps;
 
   const evidence = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     gate: "REL-00-preflight",
     releaseId: null,
     candidate: {
       sha: candidateSha,
       branch: candidateBranch,
-      baseSha: null,
+      migrationPolicyBaseSha: null,
       schema: null,
+      railwayInventory: null,
     },
+    validationScope: "LOCAL_PRECONDITIONS",
+    promotion: null,
     startedAt: now().toISOString(),
     finishedAt: null,
     result: "RUNNING",
@@ -148,19 +151,36 @@ export async function executeReleasePreflight({
       const verified = await verifyManifest();
       candidateManifest = verified.candidateManifest;
       evidence.releaseId = candidateManifest.releaseId;
-      evidence.candidate.baseSha = candidateManifest.candidate.baseSha;
+      evidence.candidate.migrationPolicyBaseSha =
+        candidateManifest.migrationPolicy.baseSha;
       evidence.candidate.schema = verified.actualSchema;
+      evidence.candidate.railwayInventory = {
+        state: verified.railwayInventory.state,
+        repositoryHead: verified.railwayInventory.repositoryHead,
+        sha256: candidateManifest.railwayInventoryBinding.sha256,
+      };
+      evidence.promotion = {
+        decision: candidateManifest.promotion.decision,
+        promotionEligible: candidateManifest.promotion.promotionEligible,
+        blockerCodes: candidateManifest.promotion.blockerCodes,
+      };
       return {
         releaseId: candidateManifest.releaseId,
         schema: verified.actualSchema,
         betaFlags: Object.keys(candidateManifest.betaProfile).length,
+        fullCapabilitySandbox: {
+          status: verified.sandboxProfile.status,
+          decision: verified.sandboxProfile.decision,
+          blockingAdapters: verified.sandboxProfile.blockingAdapters,
+        },
+        railwayInventory: evidence.candidate.railwayInventory,
+        promotion: evidence.promotion,
         rollbackTargets: Object.keys(candidateManifest.services).length,
-        deploymentIds: "EXTERNAL_INVENTORY_PENDING",
       };
     },
     "candidate-migration-policy": async () => {
       const files = await migrationFiles({
-        baseSha: candidateManifest.candidate.baseSha,
+        baseSha: candidateManifest.migrationPolicy.baseSha,
         headSha: candidateSha,
       });
       const findings = migrationPolicyFindings(files);

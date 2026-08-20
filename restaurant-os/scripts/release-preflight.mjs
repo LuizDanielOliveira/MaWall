@@ -19,9 +19,7 @@ import { fileURLToPath } from "node:url";
 import process from "node:process";
 
 import { writeJsonAtomic } from "./lib/release-candidate.mjs";
-import {
-  executeReleasePreflight,
-} from "./lib/release-preflight.mjs";
+import { executeReleasePreflight } from "./lib/release-preflight.mjs";
 import {
   candidateMigrationFiles,
   createGitRunner,
@@ -109,11 +107,11 @@ console.log(
 console.log("");
 if (evidence.result === "PASS") {
   console.log(
-    `[release:preflight] PASS para ${candidateBranch}@${candidateSha}`,
+    `[release:preflight] LOCAL_PASS para ${candidateBranch}@${candidateSha}`,
   );
   console.log(`[release:preflight] evidence: ${evidenceRef}`);
   console.log(
-    "[release:preflight] pre-condicoes aprovadas; a bateria completa continua sendo pnpm release:verify.",
+    `[release:preflight] promotion=${evidence.promotion.decision}; blockers=${evidence.promotion.blockerCodes.length}; a bateria completa continua sendo pnpm release:verify.`,
   );
 } else {
   console.error(

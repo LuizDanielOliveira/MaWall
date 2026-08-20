@@ -1,29 +1,50 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import test from "node:test";
 
 import { BETA_PROFILE, RELEASE_SERVICES } from "../lib/release-candidate.mjs";
 import {
   FIELD_FLOWS,
   REL00_REQUIRED_PHASES,
-  RELEASE_BASE_SHA,
   RELEASE_SERVICE_DISPOSITIONS,
   RELEASE_SMOKE_SURFACES,
   byteEvidenceDigest,
+  candidateTreeSourceProblems,
   canonicalEvidenceDigest,
   fieldRehearsalProblems,
+  localPhaseArtifactProblems,
   releaseRehearsalProblems,
   restoreReportProblems,
+  stagingRollbackAncestryProblems,
 } from "../lib/release-rehearsal.mjs";
 
-const SHA = "a".repeat(40);
-const TARGET_SHA = "b".repeat(40);
+const REPOSITORY_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const PROJECT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const SHA = execFileSync("git", ["rev-parse", "HEAD"], {
+  cwd: REPOSITORY_ROOT,
+  encoding: "utf8",
+}).trim();
+const TARGET_SHA = execFileSync("git", ["rev-parse", "HEAD^"], {
+  cwd: REPOSITORY_ROOT,
+  encoding: "utf8",
+}).trim();
+const MIGRATION_BASE_SHA = "1dcb53badf370fe3274e380974d97daae2b584f4";
 const DIGEST = `sha256:${"c".repeat(64)}`;
-const FINGERPRINT = "sha256:0123456789abcdef";
+const MIGRATION_HEAD = "20260818050000_cartao_online_politica_e_trilho";
+const FINGERPRINT = "sha256:534648fcd839b823";
+const DATAMODEL_FINGERPRINT =
+  "sha256:bf9edc28232bda477f28e86f04b13bc6e891c2467ea71e48122ea60b8bbf0f7d";
 
 test("accepts a complete staging release and measured rollback", () => {
   const report = releaseReport();
@@ -100,39 +121,51 @@ test("rejects deployment and rollback evidence that do not align", () => {
     report.services.worker.afterDeploymentId;
   report.rollback.services.redpanda.disposition = "ROLLED_BACK";
   report.rollback.services.redpanda.deploymentId = "wrong-redpanda-deployment";
-  report.rollback.targetSha = SHA;
+  report.rollback.services.api.gitSha = SHA;
 
   const problems = releaseProblems(report);
   assert.ok(problems.includes("RELEASE_DEPLOYMENT_NOT_ADVANCED:worker"));
   assert.ok(problems.includes("RELEASE_ROLLBACK_DEPLOYMENT_MISMATCH:api"));
-  assert.ok(problems.includes("RELEASE_ROLLBACK_SHA_NOT_N_MINUS_ONE"));
+  assert.ok(problems.includes("RELEASE_ROLLBACK_SHA_NOT_N_MINUS_ONE:api"));
   assert.ok(problems.includes("RELEASE_ROLLBACK_DISPOSITION_MISMATCH:worker"));
   assert.ok(
     problems.includes("RELEASE_ROLLBACK_DISPOSITION_MISMATCH:redpanda"),
   );
-  assert.ok(problems.includes("RELEASE_ROLLBACK_DEPLOYMENT_MISMATCH:redpanda"));
+  assert.ok(
+    problems.includes("RELEASE_ROLLBACK_RETAIN_TARGET_INVALID:redpanda"),
+  );
 });
 
-test("anchors rollback to the versioned candidate base SHA", () => {
+test("separa a base da policy de migrations dos rollbacks por servico", () => {
   const randomTarget = releaseReport();
-  randomTarget.rollback.targetSha = TARGET_SHA;
+  randomTarget.rollback.services.api.gitSha = "c".repeat(40);
   assert.ok(
-    releaseProblems(randomTarget).includes("RELEASE_ROLLBACK_SHA_MISMATCH"),
+    releaseProblems(randomTarget).includes(
+      "RELEASE_ROLLBACK_DEPLOYMENT_MISMATCH:api",
+    ),
   );
 
   const forgedBase = releaseReport();
-  forgedBase.baseSha = TARGET_SHA;
-  forgedBase.rollback.targetSha = TARGET_SHA;
-  assert.ok(releaseProblems(forgedBase).includes("RELEASE_BASE_SHA_MISMATCH"));
+  const forgedBindings = releaseBindings(forgedBase);
+  forgedBase.migrationPolicyBaseSha = TARGET_SHA;
+  assert.ok(
+    releaseRehearsalProblems(forgedBase, forgedBindings).includes(
+      "RELEASE_CANDIDATE_MANIFEST_BASE_SHA_MISMATCH",
+    ),
+  );
 
   const candidateTarget = releaseReport();
-  candidateTarget.rollback.targetSha = candidateTarget.candidateSha;
+  candidateTarget.rollback.services.api.gitSha = candidateTarget.candidateSha;
   const candidateProblems = releaseProblems(candidateTarget);
-  assert.ok(candidateProblems.includes("RELEASE_ROLLBACK_SHA_MISMATCH"));
-  assert.ok(candidateProblems.includes("RELEASE_ROLLBACK_SHA_NOT_N_MINUS_ONE"));
+  assert.ok(
+    candidateProblems.includes("RELEASE_ROLLBACK_DEPLOYMENT_MISMATCH:api"),
+  );
+  assert.ok(
+    candidateProblems.includes("RELEASE_ROLLBACK_SHA_NOT_N_MINUS_ONE:api"),
+  );
 });
 
-test("REL-01 template pins the reviewed base and rollback target", () => {
+test("REL-01 template separa policy de migration e rollback observado", () => {
   const template = JSON.parse(
     readFileSync(
       new URL(
@@ -142,20 +175,32 @@ test("REL-01 template pins the reviewed base and rollback target", () => {
       "utf8",
     ),
   );
-  assert.equal(template.baseSha, RELEASE_BASE_SHA);
-  assert.equal(template.rollback.targetSha, RELEASE_BASE_SHA);
+  assert.equal(template.schemaVersion, 2);
+  assert.equal(template.migrationPolicyBaseSha, MIGRATION_BASE_SHA);
+  assert.equal(Object.hasOwn(template.rollback, "targetSha"), false);
   assert.deepEqual(template.runtimePrerequisites, {
     PUBLIC_STORE_ENABLED: "true",
   });
   assert.equal(template.evidence.candidateManifestSha256, null);
+  assert.equal(template.evidence.fullCapabilitySandboxSha256, null);
+  assert.equal(template.evidence.candidateRailwayInventorySha256, null);
+  assert.equal(template.evidence.stagingRailwayInventorySha256, null);
+  assert.deepEqual(template.featureFlags, BETA_PROFILE);
   for (const service of RELEASE_SERVICES) {
     assert.equal(
       Object.hasOwn(template.services[service], "expectedConfigFingerprint"),
       true,
       service,
     );
+    assert.equal(
+      template.rollback.services[service].targetRef,
+      service === "redpanda" ? null : "currentDeployment",
+    );
   }
-  assert.equal(template.decision, "NO_GO");
+  assert.equal(template.rehearsalResult, "PENDING");
+  assert.equal(template.promotion.decision, "NO_GO");
+  assert.equal(template.promotion.promotionEligible, false);
+  assert.ok(template.promotion.unresolvedBlockerCodes.length > 0);
 });
 
 test("accepts all FIELD-01 flows with zero violated invariants", () => {
@@ -299,6 +344,153 @@ test("REL-01 binds candidate bytes, release id, runtime prerequisites and expect
   );
 });
 
+test("REL-01 exige snapshot staging fresco e anterior ao inicio", () => {
+  const exactlyOneHour = releaseReport();
+  const exactlyBindings = releaseBindings(exactlyOneHour);
+  exactlyBindings.stagingRailwayInventory.capturedAt =
+    "2026-08-12T11:00:00.000Z";
+  refreshStagingInventorySource(exactlyOneHour, exactlyBindings);
+  assert.deepEqual(
+    releaseRehearsalProblems(exactlyOneHour, exactlyBindings),
+    [],
+  );
+
+  const stale = releaseReport();
+  const staleBindings = releaseBindings(stale);
+  staleBindings.stagingRailwayInventory.capturedAt = "2026-08-12T10:59:59.999Z";
+  refreshStagingInventorySource(stale, staleBindings);
+  assert.ok(
+    releaseRehearsalProblems(stale, staleBindings).includes(
+      "RELEASE_STAGING_RAILWAY_INVENTORY_CAPTURE_INVALID",
+    ),
+  );
+
+  const future = releaseReport();
+  const futureBindings = releaseBindings(future);
+  futureBindings.stagingRailwayInventory.capturedAt =
+    "2026-08-12T12:00:00.001Z";
+  refreshStagingInventorySource(future, futureBindings);
+  assert.ok(
+    releaseRehearsalProblems(future, futureBindings).includes(
+      "RELEASE_STAGING_RAILWAY_INVENTORY_CAPTURE_INVALID",
+    ),
+  );
+});
+
+test("REL-01 usa staging-before mesmo se production selecionar outro targetRef", () => {
+  const report = releaseReport();
+  const bindings = releaseBindings(report);
+  bindings.candidateManifest.services.api.rollback.targetRef =
+    "previousSuccessfulDeployment";
+  bindings.candidateManifestSource = jsonBytes(bindings.candidateManifest);
+  report.evidence.candidateManifestSha256 = byteEvidenceDigest(
+    bindings.candidateManifestSource,
+  );
+  assert.deepEqual(releaseRehearsalProblems(report, bindings), []);
+
+  report.rollback.services.api.targetRef = "previousSuccessfulDeployment";
+  report.rollback.services.api.deploymentId =
+    bindings.stagingRailwayInventory.services.api.previousSuccessfulDeployment.deploymentId;
+  report.rollback.services.api.gitSha =
+    bindings.stagingRailwayInventory.services.api.previousSuccessfulDeployment.gitSha;
+  assert.ok(
+    releaseRehearsalProblems(report, bindings).includes(
+      "RELEASE_ROLLBACK_DEPLOYMENT_MISMATCH:api",
+    ),
+  );
+});
+
+test("REL-01 prova existencia e ancestralidade dos SHAs de rollback staging", async () => {
+  const report = releaseReport();
+  const bindings = releaseBindings(report);
+  assert.deepEqual(
+    await stagingRollbackAncestryProblems(report, bindings, {
+      commitExists: async () => true,
+      isAncestor: async () => true,
+    }),
+    [],
+  );
+  assert.ok(
+    (
+      await stagingRollbackAncestryProblems(report, bindings, {
+        commitExists: async () => false,
+        isAncestor: async () => true,
+      })
+    ).includes("RELEASE_STAGING_ROLLBACK_SHA_NOT_FOUND:api"),
+  );
+  assert.ok(
+    (
+      await stagingRollbackAncestryProblems(report, bindings, {
+        commitExists: async () => true,
+        isAncestor: async () => false,
+      })
+    ).includes("RELEASE_STAGING_ROLLBACK_SHA_NOT_ANCESTOR:api"),
+  );
+});
+
+test("REL-01 aceita somente artefatos vindos dos paths canonicos do candidate tree", async () => {
+  const report = releaseReport();
+  const bindings = releaseBindings(report);
+  const byPath = new Map([
+    [
+      "restaurant-os/docs/releases/rel-00-beta-candidate.json",
+      bindings.candidateManifestSource,
+    ],
+    [
+      "restaurant-os/docs/releases/full-capability-sandbox.json",
+      bindings.sandboxProfileSource,
+    ],
+    [
+      "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
+      bindings.candidateRailwayInventorySource,
+    ],
+  ]);
+  assert.deepEqual(
+    await candidateTreeSourceProblems(report, bindings, {
+      readBlob: async (_sha, path) => byPath.get(path),
+    }),
+    [],
+  );
+  assert.ok(
+    (
+      await candidateTreeSourceProblems(report, bindings, {
+        readBlob: async (_sha, path) =>
+          path.endsWith("rel-00-beta-candidate.json")
+            ? Buffer.from("{}\n", "utf8")
+            : byPath.get(path),
+      })
+    ).includes("RELEASE_CANDIDATE_MANIFEST_NOT_FROM_CANDIDATE_TREE"),
+  );
+
+  const candidatePath =
+    "restaurant-os/docs/releases/rel-00-beta-candidate.json";
+  const invalidUtf8TreeBytes = Buffer.from([
+    0x7b, 0x22, 0x78, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d, 0x0a,
+  ]);
+  const normalizedReplacementBytes = Buffer.from([
+    0x7b, 0x22, 0x78, 0x22, 0x3a, 0x22, 0xef, 0xbf, 0xbd, 0x22, 0x7d, 0x0a,
+  ]);
+  const adversarialBindings = {
+    ...bindings,
+    candidateManifestSource: normalizedReplacementBytes,
+  };
+  assert.ok(
+    (
+      await candidateTreeSourceProblems(report, adversarialBindings, {
+        readBlob: async (_sha, path) =>
+          path === candidatePath ? invalidUtf8TreeBytes : byPath.get(path),
+      })
+    ).includes("RELEASE_CANDIDATE_MANIFEST_NOT_FROM_CANDIDATE_TREE"),
+  );
+  assert.ok(
+    (
+      await candidateTreeSourceProblems(report, bindings, {
+        readBlob: async (_sha, path) => byPath.get(path).toString("utf8"),
+      })
+    ).includes("RELEASE_CANDIDATE_MANIFEST_NOT_FROM_CANDIDATE_TREE"),
+  );
+});
+
 test("REL-00 evidence requires the exact ordered all-green phase catalog", () => {
   const missingReport = releaseReport();
   const missingBindings = releaseBindings(missingReport);
@@ -344,6 +536,71 @@ test("REL-00 evidence requires the exact ordered all-green phase catalog", () =>
   }
 });
 
+test("REL-00 reopens every canonical phase log and verifies its exact bytes", async () => {
+  const report = releaseReport();
+  const bindings = releaseBindings(report);
+  const artifacts = new Map();
+  for (const phase of bindings.localEvidence.phases) {
+    const source = Buffer.from(`verified bytes for ${phase.name}\n`, "utf8");
+    artifacts.set(phase.logRef, source);
+    phase.artifactSha256 = byteEvidenceDigest(source);
+  }
+  const opened = [];
+  const readArtifact = async (ref) => {
+    opened.push(ref);
+    if (!artifacts.has(ref)) throw new Error("missing phase artifact");
+    return artifacts.get(ref);
+  };
+
+  assert.deepEqual(
+    await localPhaseArtifactProblems(bindings.localEvidence, { readArtifact }),
+    [],
+  );
+  assert.deepEqual(
+    opened,
+    bindings.localEvidence.phases.map(({ logRef }) => logRef),
+  );
+
+  const tamperedPhase = bindings.localEvidence.phases[4];
+  artifacts.set(tamperedPhase.logRef, Buffer.from("tampered\n", "utf8"));
+  assert.ok(
+    (
+      await localPhaseArtifactProblems(bindings.localEvidence, {
+        readArtifact,
+      })
+    ).includes(
+      `RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_DIGEST_MISMATCH:${tamperedPhase.name}`,
+    ),
+  );
+
+  artifacts.delete(bindings.localEvidence.phases[7].logRef);
+  assert.ok(
+    (
+      await localPhaseArtifactProblems(bindings.localEvidence, {
+        readArtifact,
+      })
+    ).includes(
+      `RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_MISSING:${bindings.localEvidence.phases[7].name}`,
+    ),
+  );
+
+  const readsBeforeForgedRef = opened.length;
+  bindings.localEvidence.phases[9].logRef = "../outside.log";
+  assert.ok(
+    (
+      await localPhaseArtifactProblems(bindings.localEvidence, {
+        readArtifact,
+      })
+    ).includes(
+      `RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_PATH_INVALID:${bindings.localEvidence.phases[9].name}`,
+    ),
+  );
+  assert.equal(
+    opened.length,
+    readsBeforeForgedRef + REL00_REQUIRED_PHASES.length - 1,
+  );
+});
+
 test("FIELD-01 binds the exact validated REL manifest and candidate SHA", () => {
   const digestFixture = fieldFixture(fieldReport());
   digestFixture.report.releaseManifestSha256 = flipLastNibble(
@@ -365,7 +622,7 @@ test("FIELD-01 binds the exact validated REL manifest and candidate SHA", () => 
   );
 
   const invalidReleaseFixture = fieldFixture(fieldReport());
-  invalidReleaseFixture.bindings.releaseReport.decision = "NO_GO";
+  invalidReleaseFixture.bindings.releaseReport.rehearsalResult = "FAIL";
   refreshReleaseReportSource(
     invalidReleaseFixture.report,
     invalidReleaseFixture.bindings,
@@ -448,11 +705,16 @@ test("FIELD-01 binds backup age and requires opaque training evidence", () => {
   assert.ok(fieldProblems(training).includes("FIELD_TRAINING_NOT_PASS"));
 });
 
-test("REL and FIELD CLIs open and revalidate every file in the chain", () => {
+test("REL and FIELD CLIs revalidate local bytes without attesting opaque refs", () => {
   const directory = mkdtempSync(join(tmpdir(), "mawall-rel-field-"));
+  let cleanupPhaseArtifacts = () => {};
   try {
     const releaseManifest = releaseReport();
     const releaseBinding = releaseBindings(releaseManifest);
+    cleanupPhaseArtifacts = materializePhaseArtifacts(
+      releaseManifest,
+      releaseBinding,
+    );
     const releaseSource = jsonBytes(releaseManifest);
     const fieldEvidence = fieldReport();
     fieldEvidence.releaseManifestSha256 = byteEvidenceDigest(releaseSource);
@@ -460,10 +722,28 @@ test("REL and FIELD CLIs open and revalidate every file in the chain", () => {
     const releasePath = join(directory, "release.json");
     const localPath = join(directory, "rel00.json");
     const candidatePath = join(directory, "candidate.json");
+    const candidateInventoryPath = join(
+      directory,
+      "candidate-railway-inventory.json",
+    );
+    const stagingInventoryPath = join(
+      directory,
+      "staging-railway-inventory.json",
+    );
+    const sandboxPath = join(directory, "full-capability-sandbox.json");
     const fieldPath = join(directory, "field.json");
     writeFileSync(releasePath, releaseSource);
     writeFileSync(localPath, releaseBinding.localEvidenceSource);
     writeFileSync(candidatePath, releaseBinding.candidateManifestSource);
+    writeFileSync(
+      candidateInventoryPath,
+      releaseBinding.candidateRailwayInventorySource,
+    );
+    writeFileSync(
+      stagingInventoryPath,
+      releaseBinding.stagingRailwayInventorySource,
+    );
+    writeFileSync(sandboxPath, releaseBinding.sandboxProfileSource);
     writeFileSync(fieldPath, jsonBytes(fieldEvidence));
 
     const releaseResult = spawnSync(
@@ -474,11 +754,20 @@ test("REL and FIELD CLIs open and revalidate every file in the chain", () => {
         releasePath,
         localPath,
         candidatePath,
+        candidateInventoryPath,
+        stagingInventoryPath,
+        sandboxPath,
       ],
       { encoding: "utf8" },
     );
     assert.equal(releaseResult.status, 0, releaseResult.stderr);
-    assert.equal(JSON.parse(releaseResult.stdout).status, "PASS");
+    const releaseOutput = JSON.parse(releaseResult.stdout);
+    assert.equal(releaseOutput.status, "REHEARSAL_STRUCTURE_VALID");
+    assert.equal(
+      releaseOutput.externalEvidenceAttestation,
+      "UNVERIFIED_OPAQUE_REFERENCES",
+    );
+    assert.equal(releaseOutput.promotionDecision, "NO_GO");
 
     const fieldResult = spawnSync(
       process.execPath,
@@ -489,12 +778,22 @@ test("REL and FIELD CLIs open and revalidate every file in the chain", () => {
         releasePath,
         localPath,
         candidatePath,
+        candidateInventoryPath,
+        stagingInventoryPath,
+        sandboxPath,
       ],
       { encoding: "utf8" },
     );
     assert.equal(fieldResult.status, 0, fieldResult.stderr);
-    assert.equal(JSON.parse(fieldResult.stdout).status, "PASS");
+    const fieldOutput = JSON.parse(fieldResult.stdout);
+    assert.equal(fieldOutput.status, "FIELD_STRUCTURE_VALID");
+    assert.equal(
+      fieldOutput.externalEvidenceAttestation,
+      "UNVERIFIED_OPAQUE_REFERENCES",
+    );
+    assert.equal(fieldOutput.promotionDecision, "NO_GO");
   } finally {
+    cleanupPhaseArtifacts();
     rmSync(directory, { recursive: true, force: true });
   }
 });
@@ -508,6 +807,9 @@ test("REL and FIELD CLIs report missing inputs as sanitized structured JSON", ()
       "definitely-missing-release.json",
       "definitely-missing-rel00.json",
       "definitely-missing-candidate.json",
+      "definitely-missing-candidate-inventory.json",
+      "definitely-missing-staging-inventory.json",
+      "definitely-missing-sandbox.json",
     ],
     { encoding: "utf8" },
   );
@@ -528,6 +830,9 @@ test("REL and FIELD CLIs report missing inputs as sanitized structured JSON", ()
       "definitely-missing-release.json",
       "definitely-missing-rel00.json",
       "definitely-missing-candidate.json",
+      "definitely-missing-candidate-inventory.json",
+      "definitely-missing-staging-inventory.json",
+      "definitely-missing-sandbox.json",
     ],
     { encoding: "utf8" },
   );
@@ -588,26 +893,63 @@ function releaseBindings(report) {
       "utf8",
     ),
   );
-  candidateManifest.candidate.baseSha = report.baseSha;
-  candidateManifest.schema.migrationHead = report.migrationHead;
-  candidateManifest.schema.schemaFingerprint =
-    report.evidence.schemaFingerprint;
-  candidateManifest.betaProfile = { ...report.featureFlags };
+  report.promotion = {
+    decision: candidateManifest.promotion.decision,
+    promotionEligible: candidateManifest.promotion.promotionEligible,
+    unresolvedBlockerCodes: [...candidateManifest.promotion.blockerCodes],
+  };
+
+  const candidateRailwayInventory = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../docs/releases/rel-00-railway-inventory-2026-08-20.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  const candidateRailwayInventorySource = jsonBytes(candidateRailwayInventory);
+  const stagingRailwayInventory = completeRailwayInventory(report, {
+    environment: "staging",
+    environmentId: "90000000-0000-4000-8000-000000000003",
+  });
+  const stagingRailwayInventorySource = jsonBytes(stagingRailwayInventory);
+  const sandboxProfile = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../docs/releases/full-capability-sandbox.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  const sandboxProfileSource = jsonBytes(sandboxProfile);
 
   const localEvidence = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     releaseId: candidateManifest.releaseId,
     gate: "REL-00-candidate-verification",
     candidate: {
       sha: report.candidateSha,
       branch: candidateManifest.candidate.branch,
-      baseSha: report.baseSha,
+      migrationPolicyBaseSha: report.migrationPolicyBaseSha,
       schema: {
         migrationHead: report.migrationHead,
-        migrationCount: candidateManifest.schema.migrationCount,
+        migrationCount: candidateManifest.schemaActual.migrationCount,
         schemaFingerprint: report.evidence.schemaFingerprint,
         datamodelFingerprint: report.evidence.datamodelFingerprint,
       },
+      railwayInventory: {
+        state: candidateRailwayInventory.state,
+        repositoryHead: candidateRailwayInventory.repositoryHead,
+        sha256: candidateManifest.railwayInventoryBinding.sha256,
+      },
+    },
+    validationScope: "LOCAL_CANDIDATE_VERIFICATION",
+    promotion: {
+      decision: candidateManifest.promotion.decision,
+      promotionEligible: candidateManifest.promotion.promotionEligible,
+      blockerCodes: candidateManifest.promotion.blockerCodes,
     },
     startedAt: "2026-08-12T10:00:00.000Z",
     finishedAt: "2026-08-12T11:00:00.000Z",
@@ -617,7 +959,7 @@ function releaseBindings(report) {
     runtimePrerequisites: { ...report.runtimePrerequisites },
     runner: {
       node: "22.23.1",
-      pnpm: "9.15.9",
+      pnpm: "11.9.0",
       platform: "win32",
       arch: "x64",
     },
@@ -633,6 +975,12 @@ function releaseBindings(report) {
   const bindings = {
     candidateManifest,
     candidateManifestSource: jsonBytes(candidateManifest),
+    candidateRailwayInventory,
+    candidateRailwayInventorySource,
+    stagingRailwayInventory,
+    stagingRailwayInventorySource,
+    sandboxProfile,
+    sandboxProfileSource,
     localEvidence,
     localEvidenceSource: jsonBytes(localEvidence),
   };
@@ -641,6 +989,15 @@ function releaseBindings(report) {
   );
   report.evidence.candidateManifestSha256 = byteEvidenceDigest(
     bindings.candidateManifestSource,
+  );
+  report.evidence.fullCapabilitySandboxSha256 = byteEvidenceDigest(
+    bindings.sandboxProfileSource,
+  );
+  report.evidence.candidateRailwayInventorySha256 = byteEvidenceDigest(
+    bindings.candidateRailwayInventorySource,
+  );
+  report.evidence.stagingRailwayInventorySha256 = byteEvidenceDigest(
+    bindings.stagingRailwayInventorySource,
   );
   return bindings;
 }
@@ -680,6 +1037,48 @@ function refreshLocalEvidenceSource(report, bindings) {
   );
 }
 
+function materializePhaseArtifacts(report, bindings) {
+  const releaseDirectory = join(
+    PROJECT_ROOT,
+    "artifacts",
+    "release",
+    report.candidateSha,
+  );
+  const releaseDirectoryExisted = existsSync(releaseDirectory);
+  const createdFiles = [];
+  for (const phase of bindings.localEvidence.phases) {
+    const target = join(PROJECT_ROOT, ...phase.logRef.split("/"));
+    let source;
+    if (existsSync(target)) {
+      source = readFileSync(target);
+    } else {
+      source = Buffer.from(`fixture log for ${phase.name}\n`, "utf8");
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, source);
+      createdFiles.push(target);
+    }
+    phase.artifactSha256 = byteEvidenceDigest(source);
+  }
+  refreshLocalEvidenceSource(report, bindings);
+
+  return () => {
+    if (!releaseDirectoryExisted) {
+      rmSync(releaseDirectory, { recursive: true, force: true });
+      return;
+    }
+    for (const target of createdFiles) rmSync(target, { force: true });
+  };
+}
+
+function refreshStagingInventorySource(report, bindings) {
+  bindings.stagingRailwayInventorySource = jsonBytes(
+    bindings.stagingRailwayInventory,
+  );
+  report.evidence.stagingRailwayInventorySha256 = byteEvidenceDigest(
+    bindings.stagingRailwayInventorySource,
+  );
+}
+
 function fieldProblems(report) {
   const fixture = fieldFixture(report);
   return fieldRehearsalProblems(fixture.report, fixture.bindings);
@@ -716,12 +1115,12 @@ function flipLastNibble(digest) {
 
 function releaseReport() {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     releaseId: "rel-00-beta-foundation",
     environment: "staging",
     candidateSha: SHA,
-    baseSha: RELEASE_BASE_SHA,
-    migrationHead: "20260812045000_pub01_public_order_idempotency",
+    migrationPolicyBaseSha: MIGRATION_BASE_SHA,
+    migrationHead: MIGRATION_HEAD,
     featureFlags: { ...BETA_PROFILE },
     runtimePrerequisites: { PUBLIC_STORE_ENABLED: "true" },
     approvedBy: "release-approver",
@@ -740,9 +1139,12 @@ function releaseReport() {
       localEvidenceSha256: `sha256:${"e".repeat(64)}`,
       localEvidenceRef: "EV-REL00-VERIFY-001",
       candidateManifestSha256: `sha256:${"8".repeat(64)}`,
+      fullCapabilitySandboxSha256: `sha256:${"6".repeat(64)}`,
+      candidateRailwayInventorySha256: `sha256:${"7".repeat(64)}`,
+      stagingRailwayInventorySha256: `sha256:${"5".repeat(64)}`,
       programTruthDigest: `sha256:${"f".repeat(64)}`,
       schemaFingerprint: FINGERPRINT,
-      datamodelFingerprint: `sha256:${"9".repeat(64)}`,
+      datamodelFingerprint: DATAMODEL_FINGERPRINT,
     },
     services: serviceEvidence(),
     smoke: Object.fromEntries(
@@ -756,7 +1158,6 @@ function releaseReport() {
       ]),
     ),
     rollback: {
-      targetSha: RELEASE_BASE_SHA,
       services: rollbackEvidence(),
       nMinusOneSchemaCompatible: true,
       startedAt: "2026-08-12T12:40:00.000Z",
@@ -766,7 +1167,12 @@ function releaseReport() {
       smokeVerified: true,
       result: "PASS",
     },
-    decision: "GO",
+    rehearsalResult: "PASS",
+    promotion: {
+      decision: "NO_GO",
+      promotionEligible: false,
+      unresolvedBlockerCodes: [],
+    },
   };
 }
 
@@ -774,16 +1180,14 @@ function serviceEvidence() {
   return Object.fromEntries(
     RELEASE_SERVICES.map((service, index) => {
       const disposition = RELEASE_SERVICE_DISPOSITIONS[service];
-      const beforeDeploymentId = `before-${service}-${index}`;
+      const beforeDeploymentId = uuidFor(1, index);
       return [
         service,
         {
           disposition,
           beforeDeploymentId,
           afterDeploymentId:
-            disposition === "DEPLOYED"
-              ? `after-${service}-${index}`
-              : beforeDeploymentId,
+            disposition === "DEPLOYED" ? uuidFor(2, index) : beforeDeploymentId,
           publishedSha: disposition === "DEPLOYED" ? SHA : null,
           expectedConfigFingerprint: serviceFingerprint(service, index),
           configFingerprint: serviceFingerprint(service, index),
@@ -804,13 +1208,76 @@ function rollbackEvidence() {
         service,
         {
           disposition: deployed ? "ROLLED_BACK" : "RETAINED",
-          deploymentId: deployed
-            ? services[service].beforeDeploymentId
-            : services[service].afterDeploymentId,
+          deploymentId: deployed ? services[service].beforeDeploymentId : null,
+          gitSha: deployed ? TARGET_SHA : null,
+          targetRef: deployed ? "currentDeployment" : null,
         },
       ];
     }),
   );
+}
+
+function completeRailwayInventory(
+  report,
+  {
+    environment = "staging",
+    environmentId = "90000000-0000-4000-8000-000000000003",
+  } = {},
+) {
+  const fallbackServices = serviceEvidence();
+  return {
+    schemaVersion: 1,
+    source: "railway-authenticated-cli-read-only",
+    capturedAt: "2026-08-12T11:30:00.000Z",
+    repositoryHead: report.candidateSha,
+    state: "AUTHENTICATED_COMPLETE",
+    project: {
+      name: "zoological-energy",
+      id: "90000000-0000-4000-8000-000000000001",
+    },
+    environment: {
+      name: environment,
+      id: environmentId,
+    },
+    services: Object.fromEntries(
+      RELEASE_SERVICES.map((service, index) => {
+        if (service === "redpanda") {
+          return [
+            service,
+            {
+              railwayServiceName: "restaurant-os-kafka",
+              railwayServiceId: uuidFor(3, index),
+              observationState: "NO_GIT_DEPLOYMENT",
+              currentDeployment: null,
+              previousSuccessfulDeployment: null,
+            },
+          ];
+        }
+        return [
+          service,
+          {
+            railwayServiceName: service,
+            railwayServiceId: uuidFor(3, index),
+            observationState: "DEPLOYMENT_SUCCESS",
+            currentDeployment: {
+              deploymentId:
+                report.services[service]?.beforeDeploymentId ??
+                fallbackServices[service].beforeDeploymentId,
+              gitSha: TARGET_SHA,
+            },
+            previousSuccessfulDeployment: {
+              deploymentId: uuidFor(4, index),
+              gitSha: "c".repeat(40),
+            },
+          },
+        ];
+      }),
+    ),
+  };
+}
+
+function uuidFor(prefix, index) {
+  return `${prefix}0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
 }
 
 function serviceFingerprint(service, index) {

@@ -10,19 +10,23 @@ REL-01.
 
 O snapshot versionado
 [`docs/releases/rel-00-beta-candidate.json`](../releases/rel-00-beta-candidate.json)
-congela quatro coisas:
+congela sete coisas:
 
 1. a branch autorizada para o candidato;
-2. o SHA-base real e existente, anterior ao pacote REL-00;
-3. a identidade do schema Prisma (head, quantidade e fingerprint do corpus);
+2. a base da policy de migrations, separada de qualquer alvo de rollback;
+3. a identidade do schema Prisma (head, quantidade e fingerprints do corpus e
+   do datamodel);
 4. o perfil funcional da primeira beta, com as mesmas chaves canônicas do
    backend e capacidades condicionais em estado seguro;
-5. um alvo de rollback Git por serviço.
+5. a estratégia e a referência de rollback production por serviço;
+6. o SHA-256 e o estado do inventário Railway production versionado;
+7. a decisão `NO_GO`, seus blockers nominais e o perfil FULL sandbox bloqueado.
 
-Os campos `deploymentId` são deliberadamente `null` e o estado é
-`EXTERNAL_INVENTORY_PENDING`. Um ID fabricado seria pior que um campo vazio:
-daria ao operador uma falsa ação de rollback. Os IDs reais só podem ser
-preenchidos depois de conferência autenticada no Railway, no gate externo.
+O inventário autenticado atual é `AUTHENTICATED_PARTIAL`: preserva somente IDs
+e deployments realmente observados e mantém `BUILD_ONLY`, `ABSENT` ou `null`
+onde a leitura externa não provou o fato. Um ID fabricado seria pior que um
+campo vazio. Esse inventário production não fornece IDs ao ensaio staging;
+REL-01 exige um snapshot staging-before separado e completo.
 
 O SHA final do candidato não fica escrito no próprio arquivo versionado. Isso
 criaria uma referência impossível: editar o manifesto para inserir o SHA muda o
@@ -63,7 +67,8 @@ checkout. O comando deve receber exatamente o que será julgado.
 10. os canários JOB-01 devem provar processos reais com estado descartável;
 11. admin deve passar lint/typecheck/testes e storefront deve passar
     typecheck/testes puros e DOM;
-12. todas as migrations adicionadas ou alteradas desde `candidate.baseSha` são
+12. todas as migrations adicionadas ou alteradas desde
+    `migrationPolicy.baseSha` são
     analisadas pelo mesmo parser do rollback drill; drop, delete/truncate,
     alteração incompatível e SQL procedural não demonstravelmente aditivo
     bloqueiam o candidato;
@@ -127,16 +132,25 @@ e não o trate como prova de deploy.
 
 ## Rollback
 
-O snapshot aponta cada serviço para o commit-base
-`1dcb53badf370fe3274e380974d97daae2b584f4`. Antes de qualquer promoção externa,
-substitua o `deploymentId: null` apenas com o ID verificado do deployment que
-realmente serve esse alvo. Depois execute o planejamento já existente:
+`migrationPolicy.baseSha` (`1dcb53badf370fe3274e380974d97daae2b584f4`)
+serve apenas à análise de migrations e nunca é alvo global de rollback. Os
+alvos production são resolvidos por serviço contra o inventário versionado.
+Julgue-os sem editar o snapshot:
+
+```powershell
+pnpm.cmd release:rollback-check
+```
+
+Esse gate só pode declarar `ROLLBACK_STRUCTURE_VALID`: ele aponta targets
+versionados/ancestrais, mas não autentica Railway, não prova frescor e nunca
+autoriza promoção. Somente após receipt externo autenticado e fresco o
+planejamento operacional pode usar os SHAs publicados:
 
 ```powershell
 pnpm.cmd rollback:deploy:plan --current=<sha-publicado> --target=<sha-alvo>
 ```
 
-Se houver migration na janela, rollback apenas de artefato é proibido. O
+Se houver migration incompatível na janela, rollback apenas de artefato é proibido. O
 planejador direcionará para correção forward, rollback de migration ensaiado ou
 restore do backup imediatamente anterior. Nenhuma dessas ações é executada por
 `release:verify`.

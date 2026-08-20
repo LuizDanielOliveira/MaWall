@@ -8,14 +8,23 @@ manifesto nem nos smokes.
 ## Pré-condições
 
 1. Use a branch e o SHA candidato exatos, com worktree limpa e Node 22.23.1.
-   O `baseSha` e o `rollback.targetSha` versionados para este candidato são
-   `1dcb53badf370fe3274e380974d97daae2b584f4`; não os substitua por um SHA
-   escolhido durante o ensaio.
+   `migrationPolicy.baseSha` é somente o início versionado da janela de análise
+   de migrations. Ele não é um alvo global de rollback. Cada alvo de rollback
+   de produção vem de `services.<nome>.rollback.targetRef` e do inventário
+   Railway cujos bytes estão presos ao manifesto candidato. O ensaio REL-01
+   usa um snapshot separado do ambiente staging e nunca reutiliza IDs de
+   production.
 2. Execute `pnpm release:verify --candidate-sha=<sha> --candidate-branch=<branch>`.
 3. Confirme um backup R2 `VERIFIED` com menos de 25 horas e um restore drill.
-4. Registre os deployment IDs anteriores de todos os serviços antes do deploy.
-5. Mantenha Pix, delivery, IA, integrações de escrita, impersonação e onboarding
-   self-service no perfil beta default-off.
+4. Preserve o inventário versionado de production como fato do candidato e
+   capture, por leitura autenticada, um segundo inventário de staging antes da
+   promoção. Staging precisa estar `AUTHENTICATED_COMPLETE`, conter IDs de
+   projeto, ambiente e serviço e ter sido capturado entre uma hora antes e o
+   instante `startedAt` do ensaio. Estado parcial, captura futura/velha,
+   `BUILD_ONLY` ou serviço ausente continua `NO_GO`.
+5. Mantenha `PUBLIC_PIX_ONLINE=false`, `PUBLIC_DELIVERY=false`, integrações de
+   escrita, impersonação e onboarding self-service desligados; preserve
+   `AI_MODE=read-only` e `DELIVERY_ENABLED=true` exatamente como no perfil beta.
 6. Confirme o pré-requisito N-1 `PUBLIC_STORE_ENABLED=true`; ele é separado
    das flags públicas e precisa coincidir no snapshot, no evidence REL-00 e no
    manifesto REL-01.
@@ -37,32 +46,50 @@ local. O template começa `NO_GO` e com campos nulos de propósito.
 4. Execute health/fleet, admin, menu, browser e pedido sintético completo.
 5. Observe o candidato e registre evidências sanitizadas.
 6. Inicie o cronômetro antes do rollback. Para cada serviço `DEPLOYED`, volte
-   exatamente ao `beforeDeploymentId` e registre `ROLLED_BACK`; para o Redpanda
-   `UNCHANGED`, preserve o mesmo deployment ID e registre `RETAINED`. Prove o
-   SHA N-1 versionado, compatibilidade com o schema expandido e smoke
-   pós-rollback. O verificador exige `rollback.targetSha == baseSha` e rejeita
-   tanto o SHA candidato quanto qualquer SHA aleatório.
+   exatamente ao `currentDeployment` do snapshot de staging anterior à
+   promoção e registre `ROLLED_BACK`; o `targetRef` do candidato continua
+   exclusivo do plano de production e não seleciona history de staging. Para
+   o Redpanda `UNCHANGED`, registre `RETAINED` sem inventar deployment Git.
+   Prove compatibilidade N-1 com o schema expandido e smoke pós-rollback. O
+   verificador rejeita alvo não observado, SHA não ancestral, serviço parcial e
+   qualquer divergência entre manifesto, inventário e evidência.
 7. Preencha apenas fatos medidos e valide:
 
 ```powershell
 node scripts/release-manifest.mjs verify `
   artifacts/releases/<id>/manifest.json `
   artifacts/release/<candidate-sha>/evidence.json `
-  docs/releases/rel-00-beta-candidate.json
+  docs/releases/rel-00-beta-candidate.json `
+  docs/releases/rel-00-railway-inventory-2026-08-20.json `
+  artifacts/releases/<id>/staging-railway-before.json `
+  docs/releases/full-capability-sandbox.json
 ```
 
-Os três caminhos são obrigatórios. O verificador abre os três arquivos,
+Os seis caminhos são obrigatórios. O verificador abre os seis arquivos,
 calcula o SHA-256 dos bytes exatos do evidence REL-00 e exige que ele coincida
 com `evidence.localEvidenceSha256`. O SHA-256 dos bytes exatos de
 `rel-00-beta-candidate.json` também precisa coincidir com
-`evidence.candidateManifestSha256`. Também exige `schemaVersion: 1`, gate
+`evidence.candidateManifestSha256`. O inventário production é validado pelos
+bytes exatos contra `railwayInventoryBinding.sha256`; o snapshot staging e o
+perfil FULL também têm digests próprios e não podem ser trocados entre si.
+Exige `schemaVersion: 2`, gate
 `REL-00-candidate-verification`, `result: PASS` e `failedPhase: null`, e cruza
-`releaseId`, SHA, branch, base SHA, migration head, quantidade de migrations, fingerprint
-combinado de schema, fingerprint integral do `schema.prisma`, perfil beta e
-pré-requisitos de runtime. O digest de Program Truth cobre exatamente
+`releaseId`, SHA, branch, `migrationPolicy.baseSha`, identidade real do schema,
+perfil beta, promoção, inventário e pré-requisitos de runtime. O digest de
+Program Truth cobre exatamente
 `docs/program/current-state.md`, `docs/program/README.md` e
 `docs/program/blockers.md`. Copiar valores visualmente ou alterar um nibble não
 produz um manifesto válido.
+
+Um relatório cuja estrutura e cadeia local são íntegras imprime
+`REHEARSAL_STRUCTURE_VALID`, nunca `PASS` nem `GO`. A saída inclui
+`externalEvidenceAttestation: UNVERIFIED_OPAQUE_REFERENCES`, porque referências
+Railway, smoke, restore e rollback ainda não são reabertas por uma raiz de
+confiança externa nesta fatia. Ela inclui também a decisão
+de promoção e os blockers ainda abertos; nesta fundação ela permanece
+`promotionDecision: NO_GO` e `promotionEligible: false`. Somente um gate de
+promoção externo, futuro e preso às evidências canônicas pode autorizar
+produção.
 
 `releaseId` não é um rótulo livre do ensaio: copie exatamente o identificador
 imutável do snapshot REL-00. Use diretório/evidence refs opacas para distinguir
@@ -72,8 +99,10 @@ O evidence REL-00 tem schema fechado. Ele deve conter todas as fases da lista
 normativa `REL00_REQUIRED_PHASES`, uma única vez e na ordem, todas `PASS`, com
 exit code zero, o mesmo SHA candidato, janelas UTC monotônicas, ferramenta e
 versão, hash SHA-256 do artefato/log, resumo de testes sem falhas/skips e caminho
-de log sanitizado sob `artifacts/release/<sha>/logs/`. Campo extra, e-mail,
-telefone, segredo ou catálogo parcial invalida toda a cadeia.
+de log sanitizado sob `artifacts/release/<sha>/logs/`. REL e FIELD reabrem cada
+um desses paths e recalculam o SHA-256 dos bytes; o JSON não pode atestar o
+próprio log sem o artefato correspondente. Campo extra, e-mail, telefone,
+segredo ou catálogo parcial invalida toda a cadeia.
 
 Todo smoke REL-01 precisa ter `observedAt` dentro de `startedAt..finishedAt`.
 O digest de Program Truth vem do evidence REL-00; ele não deve ser digitado ou
@@ -94,8 +123,8 @@ Para API, Kafka consumer, workers, web e menu, registre separadamente
 precisam ser idênticos. Jobs baseados apenas em source e Redpanda usam ambos
 nulos, conforme o plano de disposição versionado.
 
-Qualquer ID ausente, backup velho, disposição divergente, identidade no formato
-errado, smoke pendente, base/rollback target divergente, rollback
+Qualquer ID ausente, inventário parcial, backup velho, disposição divergente,
+identidade no formato errado, smoke pendente, policy/rollback target divergente, rollback
 desalinhado/não cronometrado ou flag divergente produz `NO_GO`. Se o candidato
 for rebaseado, a constante de policy, o template e a revisão humana precisam
 ser atualizados juntos antes de um novo ensaio.
@@ -126,7 +155,10 @@ node scripts/field-rehearsal.mjs verify `
   artifacts/field/<id>/evidence.json `
   artifacts/releases/<release-id>/manifest.json `
   artifacts/release/<candidate-sha>/evidence.json `
-  docs/releases/rel-00-beta-candidate.json
+  docs/releases/rel-00-beta-candidate.json `
+  docs/releases/rel-00-railway-inventory-2026-08-20.json `
+  artifacts/releases/<release-id>/staging-railway-before.json `
+  docs/releases/full-capability-sandbox.json
 ```
 
 O FIELD calcula o SHA-256 dos bytes exatos do manifesto REL informado e o
@@ -136,12 +168,19 @@ candidato. Alterar a formatação do manifesto depois de registrar o hash exige
 gerar nova evidência; isso impede que o FIELD aponte para um documento diferente
 do que foi realmente aprovado.
 
+FIELD-01 mantém `schemaVersion: 1` no seu namespace próprio; isso não é o v1 do
+manifesto candidato. Um FIELD estruturalmente válido imprime
+`FIELD_STRUCTURE_VALID`, carrega
+`externalEvidenceAttestation: UNVERIFIED_OPAQUE_REFERENCES`, carrega a promoção
+`NO_GO` do REL-01 e não a converte em autorização de produção.
+
 O verificador só aceita zero vazamento cross-tenant, duplicidade, divergência de
 total, estado financeiro desconhecido, falso vazio normal e P0 incondicional;
 backup precisa ter menos de 25 horas e `criteria.backupAgeHours` é recalculado
 a partir de `release.backup.verifiedAt` no início do FIELD, não digitado
-livremente. Alerta, restore e rollback devem estar
-comprovados. A aprovação humana continua obrigatória mesmo com o JSON válido.
+livremente. Alerta, restore e rollback precisam ser declarados, mas permanecem
+não atestados até existir um receipt autenticado que o CLI consiga reabrir. A
+aprovação humana continua obrigatória mesmo com o JSON válido.
 
 Arquivo ausente ou JSON inválido nos CLIs resulta apenas em JSON estruturado
 `NO_GO` com o nome lógico da entrada. O verificador não imprime caminho local,

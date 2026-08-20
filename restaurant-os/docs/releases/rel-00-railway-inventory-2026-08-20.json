@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "source": "railway-authenticated-cli-read-only",
+  "capturedAt": null,
+  "repositoryHead": "5b97b0828ed7b4360e147cd15e8305c97a012206",
+  "state": "AUTHENTICATED_PARTIAL",
+  "project": {
+    "name": "zoological-energy",
+    "id": null
+  },
+  "environment": {
+    "name": "production",
+    "id": null
+  },
+  "services": {
+    "api": {
+      "railwayServiceName": "intelligent-charm",
+      "railwayServiceId": null,
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "currentDeployment": {
+        "deploymentId": "acb1d2a1-4b4b-4417-b4f2-fba7b1d9ef2e",
+        "gitSha": "5b97b0828ed7b4360e147cd15e8305c97a012206"
+      },
+      "previousSuccessfulDeployment": {
+        "deploymentId": "132af07f-c39a-4507-b0df-c589edbeb15d",
+        "gitSha": "56e8539b9ffed081754563edc103ae29298c58ad"
+      }
+    },
+    "db-backup": {
+      "railwayServiceName": "mawall-backup",
+      "railwayServiceId": null,
+      "observationState": "BUILD_ONLY",
+      "currentDeployment": {
+        "deploymentId": "37f9925c-52f3-457b-806b-157630bdee11",
+        "gitSha": "a879e302d009927b85d222fcafb35ff46713387d"
+      },
+      "previousSuccessfulDeployment": {
+        "deploymentId": "ccf9adbe-a3e7-435c-af93-dcf08f04e4fc",
+        "gitSha": "254aa2c5517fc503da61bef8d37629aebdbeafac"
+      }
+    },
+    "db-backup-watchdog": {
+      "railwayServiceName": "db-backup-watchdog",
+      "railwayServiceId": null,
+      "observationState": "BUILD_ONLY",
+      "currentDeployment": {
+        "deploymentId": "7596e05e-3cfc-4d56-8d3b-1ac28b3f4766",
+        "gitSha": "31a1dc1c20c727829366e4081af44775cd6b75cb"
+      },
+      "previousSuccessfulDeployment": {
+        "deploymentId": "4533b4a4-c35b-44d7-924d-45e900003e37",
+        "gitSha": "0f033cbf79e74f2895ea654c136070c1a7dd9e56"
+      }
+    },
+    "kafka-consumer": {
+      "railwayServiceName": "kafka-consumer",
+      "railwayServiceId": null,
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "currentDeployment": {
+        "deploymentId": "0539ce92-7fab-484a-86b4-110d88f9be80",
+        "gitSha": "5b97b0828ed7b4360e147cd15e8305c97a012206"
+      },
+      "previousSuccessfulDeployment": {
+        "deploymentId": "01985d9d-0d31-4c42-8ca8-c2ba232d3fea",
+        "gitSha": "56e8539b9ffed081754563edc103ae29298c58ad"
+      }
+    },
+    "menu": {
+      "railwayServiceName": "storefront",
+      "railwayServiceId": null,
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "currentDeployment": {
+        "deploymentId": "aaee4800-1a78-43be-a1ab-83c1e3941464",
+        "gitSha": "5b97b0828ed7b4360e147cd15e8305c97a012206"
+      },
+      "previousSuccessfulDeployment": {
+        "deploymentId": "7b12d52b-e8ae-43ea-b933-c2787f754d03",
+        "gitSha": "45e65d0096dbf2912e51cc3ab9347021cb78f7fc"
+      }
+    },
+    "redpanda": {
+      "railwayServiceName": "restaurant-os-kafka",
+      "railwayServiceId": null,
+      "observationState": "NO_GIT_DEPLOYMENT",
+      "currentDeployment": null,
+      "previousSuccessfulDeployment": null
+    },
+    "synthetic-monitor": {
+      "railwayServiceName": null,
+      "railwayServiceId": null,
+      "observationState": "ABSENT",
+      "currentDeployment": null,
+      "previousSuccessfulDeployment": null
+    },
+    "web": {
+      "railwayServiceName": "MaWall",
+      "railwayServiceId": null,
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "currentDeployment": {
+        "deploymentId": "298f144b-93df-4ed2-90df-c78ae9c780b4",
+        "gitSha": "5b97b0828ed7b4360e147cd15e8305c97a012206"
+      },
+      "previousSuccessfulDeployment": {
+        "deploymentId": "3f240dfc-b8f0-4e54-8e71-33eb2fb05bea",
+        "gitSha": "53c99c917c64c9419b7b3778eebcec5932af0be1"
+      }
+    },
+    "worker": {
+      "railwayServiceName": "worker",
+      "railwayServiceId": null,
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "currentDeployment": {
+        "deploymentId": "62bb56f5-b532-4f33-91e3-97a6aa5a66ef",
+        "gitSha": "5b97b0828ed7b4360e147cd15e8305c97a012206"
+      },
+      "previousSuccessfulDeployment": {
+        "deploymentId": "a6cd6bf1-b63f-4764-a45d-adea8bb0ac32",
+        "gitSha": "56e8539b9ffed081754563edc103ae29298c58ad"
+      }
+    },
+    "worker-analytics": {
+      "railwayServiceName": "worker-analytics",
+      "railwayServiceId": null,
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "currentDeployment": {
+        "deploymentId": "82247ad9-7602-43d8-94e8-027892a46640",
+        "gitSha": "5b97b0828ed7b4360e147cd15e8305c97a012206"
+      },
+      "previousSuccessfulDeployment": {
+        "deploymentId": "a3b62e8f-3552-4b0c-8c97-03bf8bc2097d",
+        "gitSha": "56e8539b9ffed081754563edc103ae29298c58ad"
+      }
+    },
+    "worker-outbound": {
+      "railwayServiceName": "worker-outbound",
+      "railwayServiceId": null,
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "currentDeployment": {
+        "deploymentId": "3b0239dc-6b9e-41eb-a5b3-70de69f64cef",
+        "gitSha": "5b97b0828ed7b4360e147cd15e8305c97a012206"
+      },
+      "previousSuccessfulDeployment": {
+        "deploymentId": "b482f5f3-6b36-44a5-903b-7e3f48afcdc4",
+        "gitSha": "56e8539b9ffed081754563edc103ae29298c58ad"
+      }
+    }
+  }
+}
