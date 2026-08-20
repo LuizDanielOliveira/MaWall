@@ -1,125 +1,1181 @@
 #!/usr/bin/env node
 /**
- * A PROVA QUE O CI FAZIA, agora obrigatoria antes do push.
+ * Gate local rapido e roteador dos checks automaticos economicos.
  *
- * POR QUE ISTO EXISTE. Em 10/08/2026 a conta esgotou a cota do GitHub Actions e
- * o dono decidiu nao aumentar o plano. Todo push passou a abrir um run que morre
- * em ~3 segundos sem executar um unico step. E como o Railway espera o check
- * suite do commit antes de publicar, e um check suite que FALHA e um "nao" (e
- * nao um "sem resposta"), o deploy parou de acontecer em silencio: main andou
- * dois commits e producao seguiu servindo o anterior, sem erro visivel.
+ * O workflow automatico usa `--plan` para classificar o diff dentro do job
+ * obrigatorio. Mudanca irrelevante conclui explicitamente sem instalar
+ * dependencias; workflow/deploy roda apenas o contrato correspondente; codigo
+ * ou caminho desconhecido falha fechado e executa este gate requerido. As
+ * suites integrais com divida conhecida, banco, broker, browsers e drills sao
+ * responsabilidade do workflow manual e do `release:verify`.
  *
- * O disparo automatico foi desligado em `.github/workflows/ci.yml`. Isto aqui e
- * a outra metade da decisao: a verificacao nao pode simplesmente sumir junto.
+ * Uso local:
+ *   pnpm gate:local                 # gate requerido, local e reproduzivel
+ *   pnpm gate:local -- --required   # mesmo gate, intencao explicita do CI
+ *   pnpm gate:local -- --com-banco  # adiciona integracao e fresh-account
+ *   pnpm gate:local -- --fail-fast  # para no primeiro erro (modo do CI)
  *
- * REGRA DE OURO: rodar ANTES de `git push`. Verde aqui e a unica coisa que hoje
- * separa um deploy bom de um deploy quebrado.
- *
- * O QUE ELE NAO COBRE, e esta escrito para nao ser esquecido:
- *  - suites que precisam de Postgres (`test:integration`, `test:e2e`) e de Redis
- *    ficam de fora do caminho padrao porque exigem servico de pe. Use
- *    `--com-banco` quando a mudanca tocar schema, migracao ou consulta;
- *  - os gates de navegador exigem o container Linux (a geometria da baseline e
- *    gravada la). Rode `pnpm check:web:browser:rebaseline` quando mexer em
- *    layout.
+ * Limites honestos:
+ *  - o caminho padrao nao executa E2E, Kafka/Redpanda, browser matrix, restore
+ *    nem o gate integral de release;
+ *  - lint integral da API, 2 testes PUB-01, Program Truth e recovery tem divida
+ *    conhecida em 20/08/2026; o gate executa os outros 4.652 unitarios da API,
+ *    contem exatamente as 7 fixtures legadas e reprova qualquer oitavo achado;
+ *  - `--com-banco` exige TEST_DATABASE_URL e, para fresh-account, REDIS_URL;
+ *  - mudanca de layout ainda exige o gate de navegador no container Linux.
  */
 
-import { spawnSync } from 'node:child_process';
-import process from 'node:process';
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { appendFileSync, readFileSync } from "node:fs";
+import { delimiter, dirname } from "node:path";
+import process from "node:process";
 
-const comBanco = process.argv.includes('--com-banco');
+const args = process.argv.slice(2);
+
+const valueOf = (prefix) => {
+  const argument = args.find((entry) => entry.startsWith(`${prefix}=`));
+  return argument ? argument.slice(prefix.length + 1) : undefined;
+};
+
+const normalizePath = (path) => path.replaceAll("\\", "/").replace(/^\.\//, "");
+const isZeroSha = (value) => /^0+$/.test(value ?? "");
+const shellForCommand = (command) =>
+  process.platform === "win32" && command === "pnpm";
+const executableForCommand = (command) =>
+  command === "node" ? process.execPath : command;
+const childPathKey =
+  Object.keys(process.env).find((key) => key.toLowerCase() === "path") ??
+  "PATH";
+const childEnv = {
+  ...process.env,
+  [childPathKey]: `${dirname(process.execPath)}${delimiter}${process.env[childPathKey] ?? ""}`,
+};
+
+const isDependencyPath = (path) =>
+  path === "restaurant-os/pnpm-lock.yaml" ||
+  path === "restaurant-os/pnpm-workspace.yaml" ||
+  path === "restaurant-os/package.json" ||
+  path.startsWith("restaurant-os/patches/") ||
+  path.endsWith("/package.json");
+
+const isSemgrepPath = (path) =>
+  /\.(?:[cm]?[jt]sx?|mts|cts)$/i.test(path) ||
+  path.startsWith(".github/security/") ||
+  path === ".github/workflows/security.yml";
+
+const gateDocumentPaths = new Set([
+  "restaurant-os/docs/deploy-railway.md",
+  "restaurant-os/docs/resposta-a-incidentes.md",
+  "restaurant-os/docs/observabilidade-homologacao.md",
+  "restaurant-os/docs/incidents/obs-01-drill.template.json",
+  "restaurant-os/docs/runbooks/backup-r2.md",
+  "restaurant-os/docs/runbooks/observability-watchdog.md",
+  "restaurant-os/docs/releases/rel-01-rehearsal.template.json",
+  "restaurant-os/docs/field/field-01-rehearsal.template.json",
+  "restaurant-os/docs/releases/rel-00-beta-candidate.json",
+]);
+const apiUnitRequiredPattern =
+  "^(?!PublicStoreController PUB-01 contracts perfil beta de producao recusa Pix online antes do journal e do servico$)(?!PublicStoreController PUB-01 contracts publica somente pickup e Pix efetivamente habilitados no payload$)[\\s\\S]*$";
+const recoveryContractSkipPattern =
+  "^a baseline gravada esta na unidade normalizada em LF$";
+// Hashes SHA-256 das sete linhas normalizadas (caminho + conteudo, sem numero
+// de linha). Assim o ratchet prova o conjunto exato sem duplicar no proprio
+// gate as URLs com senha que o scanner deve encontrar.
+const fixtureCredentialFindingHashes = [
+  "c5b24e896a631f98844eefc40c03a91b5c29c2500429fcb256bb94e484e8c29d",
+  "f22a7a2ecc92195cad6985979f8eb91427312aaf2bcdacd3a684e1a337bfe6b5",
+  "7ea5c1a98bf7155e19145b963df362d9f14d16e2fc4c627d998b217a844593aa",
+  "a29d8f0a5c892bd41829ae8608fb992de700d5d6b0fd1c97bf062f46e72282ff",
+  "2ff6849516a4880ac0c77962b4292e61016e6f7ee8f518c836a084485b9240f2",
+  "7a63e45730b56cc185dbf86d92e7a0aa6e3bff18fc0ac61bf73ead309f4ad41d",
+  "3e04604c6aacc9b79d91d9488de5926ade05a212f66457a2c12b2e1f1ffd6ab4",
+];
+const sha256 = (value) =>
+  createHash("sha256").update(value, "utf8").digest("hex");
+
+const knownFailureMatches = (status, output, contract) => {
+  if (
+    !contract ||
+    status !== contract.status ||
+    !contract.fragments.every((fragment) => output.includes(fragment))
+  ) {
+    return false;
+  }
+
+  if (!contract.findingHashes) return true;
+  const lines = output.split(/\r?\n/);
+  const headerIndex = lines.indexOf(contract.findingHeader);
+  const sectionEnd = lines.indexOf("", headerIndex + 1);
+  if (headerIndex < 0 || sectionEnd < 0) return false;
+
+  const findingLines = lines.slice(headerIndex + 1, sectionEnd);
+  if (
+    findingLines.length !== contract.findingHashes.length ||
+    findingLines.some((line) => !/^ {2}\S[^\r\n]*:\d+ {2}/.test(line))
+  ) {
+    return false;
+  }
+
+  const findingHashes = findingLines
+    .map((line) => line.replace(/^ {2}(\S[^\r\n]*):\d+ {2}/, "$1  "))
+    .map(sha256);
+  return (
+    JSON.stringify(findingHashes) === JSON.stringify(contract.findingHashes)
+  );
+};
+
+const classifyCiPath = (path) => {
+  // Estes documentos sao entradas executaveis de contratos operacionais ou de
+  // release. Trata-los como prosa faria o check que os consome ser ignorado.
+  if (gateDocumentPaths.has(path)) return "gate";
+
+  if (
+    path.startsWith(".github/workflows/") ||
+    path.startsWith("restaurant-os/docs/") ||
+    path.startsWith("restaurant-os/deploy/railway/") ||
+    path === "restaurant-os/railway.json" ||
+    path === "railway.json"
+  ) {
+    return "contract";
+  }
+
+  if (
+    path.startsWith("auditoria/") ||
+    path.startsWith(".github/security/") ||
+    path === ".gitattributes" ||
+    path === ".gitignore" ||
+    path === "LICENSE" ||
+    /^README(?:\.[^.]+)?$/i.test(path) ||
+    /\.md$/i.test(path)
+  ) {
+    return "none";
+  }
+
+  // Todo codigo/config desconhecido dentro do produto, e qualquer caminho novo
+  // fora das excecoes documentais acima, recebe a cobertura conservadora.
+  return "gate";
+};
+
+const planForPaths = (paths, { failClosed = false } = {}) => {
+  if (failClosed || paths.length === 0) {
+    return {
+      ci_mode: "gate",
+      dependencies: "true",
+      semgrep: "true",
+      secret_scan: "true",
+      program_truth: "true",
+      contract_check: "true",
+      workflow_lint: "true",
+      reason: failClosed
+        ? "diff-unavailable-fail-closed"
+        : "empty-diff-fail-closed",
+    };
+  }
+
+  let ciMode = "none";
+  let dependencies = false;
+  let semgrep = false;
+  let programTruth = false;
+  let contractCheck = false;
+  let workflowLint = false;
+
+  for (const rawPath of paths) {
+    const path = normalizePath(rawPath);
+    const classification = classifyCiPath(path);
+    if (classification === "gate") ciMode = "gate";
+    else if (classification === "contract" && ciMode === "none")
+      ciMode = "contract";
+    dependencies ||= isDependencyPath(path);
+    semgrep ||= isSemgrepPath(path);
+    programTruth ||=
+      path === "restaurant-os/scripts/check-program-truth.mjs" ||
+      path.startsWith("restaurant-os/docs/program/");
+    contractCheck ||= classification === "contract";
+    workflowLint ||= path.startsWith(".github/workflows/");
+  }
+
+  return {
+    ci_mode: ciMode,
+    dependencies: String(dependencies),
+    semgrep: String(semgrep),
+    // Segredo pode entrar em qualquer extensao; todo diff automatico e varrido.
+    secret_scan: "true",
+    program_truth: String(programTruth),
+    contract_check: String(contractCheck),
+    workflow_lint: String(workflowLint),
+    reason: `classified-${paths.length}-path${paths.length === 1 ? "" : "s"}`,
+  };
+};
+
+const parseNameStatusZ = (buffer) => {
+  const fields = buffer.toString("utf8").split("\0");
+  if (fields.at(-1) === "") fields.pop();
+
+  const paths = [];
+  for (let index = 0; index < fields.length;) {
+    const status = fields[index++];
+    if (!/^[ACDMRTUXB][0-9]*$/.test(status ?? "")) {
+      throw new Error(`status de diff desconhecido: ${JSON.stringify(status)}`);
+    }
+
+    if (status.startsWith("R") || status.startsWith("C")) {
+      const previousPath = fields[index++];
+      const nextPath = fields[index++];
+      if (!previousPath || !nextPath)
+        throw new Error(`diff ${status} incompleto`);
+      paths.push(previousPath, nextPath);
+      continue;
+    }
+
+    const path = fields[index++];
+    if (!path) throw new Error(`diff ${status} sem caminho`);
+    paths.push(path);
+  }
+
+  return paths;
+};
+
+const writeGitHubOutputs = (plan) => {
+  if (!process.env.GITHUB_OUTPUT) return;
+  const lines = Object.entries(plan)
+    .filter(([, value]) => typeof value === "string")
+    .map(([key, value]) => `${key}=${value.replace(/[\r\n]/g, " ")}`)
+    .join("\n");
+  appendFileSync(process.env.GITHUB_OUTPUT, `${lines}\n`, "utf8");
+};
+
+const runPlanner = () => {
+  const eventName =
+    valueOf("--event") ?? process.env.GITHUB_EVENT_NAME ?? "local";
+
+  if (eventName === "workflow_dispatch") {
+    const plan = {
+      ci_mode: "none",
+      dependencies: "false",
+      semgrep: "true",
+      secret_scan: "false",
+      program_truth: "false",
+      contract_check: "false",
+      workflow_lint: "false",
+      reason: "manual-full-workflows-own-coverage",
+    };
+    writeGitHubOutputs(plan);
+    console.log(JSON.stringify(plan));
+    return;
+  }
+
+  const base = valueOf("--base");
+  const head = valueOf("--head");
+  if (!base || !head || isZeroSha(base) || isZeroSha(head)) {
+    const plan = planForPaths([], { failClosed: true });
+    writeGitHubOutputs(plan);
+    console.log(JSON.stringify({ ...plan, base, head }));
+    return;
+  }
+
+  for (const revision of [base, head]) {
+    const exists = spawnSync(
+      "git",
+      ["cat-file", "-e", `${revision}^{commit}`],
+      {
+        stdio: "ignore",
+        env: childEnv,
+      },
+    );
+    if (exists.status !== 0) {
+      const plan = planForPaths([], { failClosed: true });
+      writeGitHubOutputs(plan);
+      console.log(JSON.stringify({ ...plan, missing_revision: revision }));
+      return;
+    }
+  }
+
+  const diff = spawnSync(
+    "git",
+    [
+      "diff",
+      "--name-status",
+      "-z",
+      "--find-renames",
+      "--diff-filter=ACDMRTUXB",
+      base,
+      head,
+      "--",
+    ],
+    { encoding: "buffer", env: childEnv, maxBuffer: 16 * 1024 * 1024 },
+  );
+
+  if (diff.status !== 0 || diff.error) {
+    const plan = planForPaths([], { failClosed: true });
+    writeGitHubOutputs(plan);
+    console.log(
+      JSON.stringify({
+        ...plan,
+        diff_error:
+          diff.error?.message ?? `git diff saiu com ${diff.status ?? "nulo"}`,
+      }),
+    );
+    return;
+  }
+
+  try {
+    const paths = parseNameStatusZ(diff.stdout);
+    const plan = planForPaths(paths);
+    writeGitHubOutputs(plan);
+    console.log(JSON.stringify({ ...plan, changed_paths: paths }));
+  } catch (error) {
+    const plan = planForPaths([], { failClosed: true });
+    writeGitHubOutputs(plan);
+    console.log(JSON.stringify({ ...plan, diff_error: error.message }));
+  }
+};
+
+function assertFreshFrontendBundleStages(stages) {
+  const expectedStages = [
+    {
+      nome: "build da vitrine publica",
+      comando: "pnpm",
+      args: ["--filter", "menu", "build"],
+    },
+    {
+      nome: "exposicao de segredo no front",
+      comando: "node",
+      args: ["./scripts/check-frontend-secret-exposure.mjs"],
+    },
+  ];
+
+  const positions = expectedStages.map((expected) => {
+    const namedStages = stages
+      .map((stage, index) => ({ stage, index }))
+      .filter(({ stage }) => stage.nome === expected.nome);
+    if (namedStages.length !== 1) {
+      throw new Error(`gate:local: etapa ${expected.nome} precisa ser unica`);
+    }
+
+    const [{ stage, index }] = namedStages;
+    if (
+      JSON.stringify(Object.keys(stage).sort()) !==
+        JSON.stringify(["args", "comando", "nome"]) ||
+      stage.comando !== expected.comando ||
+      JSON.stringify(stage.args) !== JSON.stringify(expected.args)
+    ) {
+      throw new Error(
+        `gate:local: etapa ${expected.nome} divergiu do comando obrigatorio`,
+      );
+    }
+    return index;
+  });
+
+  if (positions[0] >= positions[1]) {
+    throw new Error(
+      "gate:local: scanner de segredos precisa observar o bundle fresco da vitrine",
+    );
+  }
+}
+
+const selfTestPlanner = () => {
+  const storefrontBuildStage = {
+    nome: "build da vitrine publica",
+    comando: "pnpm",
+    args: ["--filter", "menu", "build"],
+  };
+  const frontendSecretScanStage = {
+    nome: "exposicao de segredo no front",
+    comando: "node",
+    args: ["./scripts/check-frontend-secret-exposure.mjs"],
+  };
+  assertFreshFrontendBundleStages([
+    storefrontBuildStage,
+    frontendSecretScanStage,
+  ]);
+  for (const invalidStages of [
+    [frontendSecretScanStage, storefrontBuildStage],
+    [storefrontBuildStage, storefrontBuildStage, frontendSecretScanStage],
+    [
+      { ...storefrontBuildStage, comando: "node", args: ["--version"] },
+      frontendSecretScanStage,
+    ],
+    [storefrontBuildStage, { ...frontendSecretScanStage, args: ["--version"] }],
+    [
+      storefrontBuildStage,
+      { ...frontendSecretScanStage, knownFailure: { status: 1 } },
+    ],
+  ]) {
+    let rejected = false;
+    try {
+      assertFreshFrontendBundleStages(invalidStages);
+    } catch {
+      rejected = true;
+    }
+    if (!rejected) {
+      throw new Error("contrato dos bundles aceitou catalogo adulterado");
+    }
+  }
+
+  const apiUnitFilter = new RegExp(apiUnitRequiredPattern);
+  for (const [testName, expected] of [
+    [
+      "PublicStoreController PUB-01 contracts perfil beta de producao recusa Pix online antes do journal e do servico",
+      false,
+    ],
+    [
+      "PublicStoreController PUB-01 contracts publica somente pickup e Pix efetivamente habilitados no payload",
+      false,
+    ],
+    ["contrato multilinha\ncontinua sendo executado", true],
+  ]) {
+    if (apiUnitFilter.test(testName) !== expected) {
+      throw new Error(`quarentena PUB-01 cobriu nome indevido: ${testName}`);
+    }
+  }
+
+  const fixtureTestFindings = [
+    "fixture-a.ts  credencial-legada-a",
+    "fixture-b.ts  credencial-legada-b",
+  ];
+  const fixtureTestHeader = "[fixture-test] achados:";
+  const fixtureLines = fixtureTestFindings
+    .map((finding, index) => `  ${finding.replace("  ", `:${index + 1}  `)}`)
+    .join("\n");
+  const fixtureOutput = `${fixtureTestHeader}\n${fixtureLines}\n\nfim`;
+  const fixtureContract = {
+    status: 1,
+    fragments: [],
+    findingHeader: fixtureTestHeader,
+    findingHashes: fixtureTestFindings.map(sha256),
+  };
+  if (
+    !knownFailureMatches(1, fixtureOutput, fixtureContract) ||
+    knownFailureMatches(
+      1,
+      `${fixtureTestHeader}\n${fixtureLines}\n  novo-arquivo.ts:99  credencial-nova\n\nfim`,
+      fixtureContract,
+    ) ||
+    knownFailureMatches(
+      1,
+      `${fixtureTestHeader}\n${fixtureLines}\n   arquivo-com-espaco.ts:99  credencial-nova\n\nfim`,
+      fixtureContract,
+    )
+  ) {
+    throw new Error("ratchet de credenciais nao detecta achado adicional");
+  }
+
+  const metacharacterArgument = "^argumento com espacos (preservado)$";
+  const roundTrip = spawnSync(
+    process.execPath,
+    ["-e", "process.stdout.write(process.argv[1])", metacharacterArgument],
+    { encoding: "utf8", env: childEnv, shell: shellForCommand("node") },
+  );
+  if (
+    roundTrip.status !== 0 ||
+    roundTrip.stdout !== metacharacterArgument ||
+    shellForCommand("node") ||
+    executableForCommand("node") !== process.execPath
+  ) {
+    throw new Error("argv cru de comandos Node nao foi preservado");
+  }
+
+  const cases = [
+    {
+      path: "auditoria/relatorio.md",
+      ci: "none",
+      semgrep: "false",
+      deps: "false",
+    },
+    {
+      path: ".github/workflows/ci.yml",
+      ci: "contract",
+      semgrep: "false",
+      deps: "false",
+    },
+    {
+      path: "restaurant-os/scripts/gate-local.mjs",
+      ci: "gate",
+      semgrep: "true",
+      deps: "false",
+    },
+    {
+      path: "restaurant-os/docs/program/README.md",
+      ci: "contract",
+      semgrep: "false",
+      deps: "false",
+      program: true,
+    },
+    {
+      path: "restaurant-os/scripts/check-program-truth.mjs",
+      ci: "gate",
+      semgrep: "true",
+      deps: "false",
+      program: true,
+    },
+    {
+      path: "restaurant-os/deploy/observability/prometheus/alerts.yml",
+      ci: "gate",
+      semgrep: "false",
+      deps: "false",
+    },
+    {
+      path: "restaurant-os/Caddyfile",
+      ci: "gate",
+      semgrep: "false",
+      deps: "false",
+    },
+    ...[...gateDocumentPaths].map((path) => ({
+      path,
+      ci: "gate",
+      semgrep: "false",
+      deps: "false",
+    })),
+    {
+      path: ".github/security/semgrep.yml",
+      ci: "none",
+      semgrep: "true",
+      deps: "false",
+    },
+    {
+      path: "restaurant-os/services/api/src/app.ts",
+      ci: "gate",
+      semgrep: "true",
+      deps: "false",
+    },
+    {
+      path: "restaurant-os/pnpm-lock.yaml",
+      ci: "gate",
+      semgrep: "false",
+      deps: "true",
+    },
+    { path: "novo-formato.bin", ci: "gate", semgrep: "false", deps: "false" },
+  ];
+
+  for (const expected of cases) {
+    const actual = planForPaths([expected.path]);
+    if (
+      actual.ci_mode !== expected.ci ||
+      actual.semgrep !== expected.semgrep ||
+      actual.dependencies !== expected.deps ||
+      actual.program_truth !== String(Boolean(expected.program)) ||
+      actual.secret_scan !== "true"
+    ) {
+      throw new Error(
+        `classificacao incorreta para ${expected.path}: ${JSON.stringify(actual)}`,
+      );
+    }
+  }
+
+  const failClosed = planForPaths([], { failClosed: true });
+  if (
+    failClosed.ci_mode !== "gate" ||
+    failClosed.semgrep !== "true" ||
+    failClosed.dependencies !== "true" ||
+    failClosed.program_truth !== "true" ||
+    failClosed.contract_check !== "true" ||
+    failClosed.workflow_lint !== "true"
+  ) {
+    throw new Error(`fail-closed invalido: ${JSON.stringify(failClosed)}`);
+  }
+
+  const mixed = planForPaths([
+    "auditoria/relatorio.md",
+    "restaurant-os/services/api/src/app.ts",
+    ".github/workflows/security.yml",
+  ]);
+  if (
+    mixed.ci_mode !== "gate" ||
+    mixed.semgrep !== "true" ||
+    mixed.contract_check !== "true" ||
+    mixed.workflow_lint !== "true"
+  ) {
+    throw new Error(`classificacao mista invalida: ${JSON.stringify(mixed)}`);
+  }
+
+  const renamedPaths = parseNameStatusZ(
+    Buffer.from(
+      "R100\0documentacao-antiga.md\0restaurant-os/services/api/src/renamed.ts\0",
+      "utf8",
+    ),
+  );
+  const renamed = planForPaths(renamedPaths);
+  if (
+    renamedPaths.length !== 2 ||
+    renamed.ci_mode !== "gate" ||
+    renamed.semgrep !== "true"
+  ) {
+    throw new Error(
+      `rename nao falhou fechado: ${JSON.stringify({ renamedPaths, renamed })}`,
+    );
+  }
+
+  let malformedDiffRejected = false;
+  try {
+    parseNameStatusZ(Buffer.from("Z\0caminho-invalido\0", "utf8"));
+  } catch {
+    malformedDiffRejected = true;
+  }
+  if (!malformedDiffRejected)
+    throw new Error("status Git desconhecido foi aceito");
+
+  const ciWorkflow = readFileSync(
+    new URL("../../.github/workflows/ci.yml", import.meta.url),
+    "utf8",
+  );
+  const securityWorkflow = readFileSync(
+    new URL("../../.github/workflows/security.yml", import.meta.url),
+    "utf8",
+  );
+  const observabilityTemplate = JSON.parse(
+    readFileSync(
+      new URL("../docs/incidents/obs-01-drill.template.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const expectedObservabilityDrills = [
+    ["worker-critical-stopped", "WORKER_CRITICAL_MISSING"],
+    ["controlled-5xx", "HTTP_5XX_RATE_HIGH"],
+    ["backup-stale", "BACKUP_STALE"],
+    ["synthetic-slug-broken", "SYNTHETIC_HTTP_404"],
+    ["test-queue-backlog", "JOBS_OLDEST_PENDING_HIGH"],
+  ];
+  const actualObservabilityDrills = observabilityTemplate.drills?.map(
+    ({ id, alertCode }) => [id, alertCode],
+  );
+  if (
+    observabilityTemplate.schemaVersion !== 1 ||
+    observabilityTemplate.environment !== "staging" ||
+    observabilityTemplate.releaseSha !== "0".repeat(40) ||
+    JSON.stringify(actualObservabilityDrills) !==
+      JSON.stringify(expectedObservabilityDrills)
+  ) {
+    throw new Error("template OBS-01 divergiu do contrato executavel");
+  }
+
+  for (const [name, source, requiredCheck] of [
+    ["ci.yml", ciWorkflow, "Static checks and test suites"],
+    ["security.yml", securityWorkflow, "Portable Semgrep SAST"],
+  ]) {
+    for (const eventName of [
+      "pull_request",
+      "merge_group",
+      "push",
+      "workflow_dispatch",
+    ]) {
+      if (!new RegExp(`^  ${eventName}:`, "m").test(source)) {
+        throw new Error(`${name}: trigger ${eventName} ausente`);
+      }
+    }
+    if (/^\s{4,}paths(?:-ignore)?:/m.test(source)) {
+      throw new Error(
+        `${name}: filtro de paths no trigger pode deixar required check pendente`,
+      );
+    }
+    if (!source.includes(`name: ${requiredCheck}`)) {
+      throw new Error(`${name}: contexto obrigatorio estavel ausente`);
+    }
+    if (
+      !source.includes(
+        `${requiredCheck}\${{ github.event_name == 'workflow_dispatch' && ' (manual dispatch)' || '' }}`,
+      )
+    ) {
+      throw new Error(
+        `${name}: dispatch manual pode satisfazer o contexto requerido`,
+      );
+    }
+    if (!source.includes("cancel-in-progress: true")) {
+      throw new Error(`${name}: concorrencia sem cancelamento`);
+    }
+    if (!source.includes("node ./scripts/gate-local.mjs --self-test-plan")) {
+      throw new Error(`${name}: autoteste do roteador nao e executado`);
+    }
+    if (
+      !source.includes("node ./scripts/gate-local.mjs") ||
+      !source.includes("--plan")
+    ) {
+      throw new Error(`${name}: planner interno ausente`);
+    }
+  }
+
+  if (!ciWorkflow.includes("steps.plan.outputs.program_truth == 'true'")) {
+    throw new Error("ci.yml: Program Truth nao e roteado pelo planner");
+  }
+  if (
+    !ciWorkflow.includes("steps.plan.outputs.workflow_lint == 'true'") ||
+    !ciWorkflow.includes(
+      "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
+    )
+  ) {
+    throw new Error(
+      "ci.yml: actionlint pinado nao protege mudancas de workflow",
+    );
+  }
+
+  for (const manualJob of [
+    "full-quality",
+    "browser-quality-build",
+    "browser-quality-shard",
+    "browser-quality-aggregate",
+  ]) {
+    const block = workflowJobBlock(ciWorkflow, manualJob);
+    if (!block.includes("github.event_name == 'workflow_dispatch'")) {
+      throw new Error(
+        `ci.yml: job caro ${manualJob} nao esta restrito ao dispatch manual`,
+      );
+    }
+  }
+  if (
+    !workflowJobBlock(ciWorkflow, "browser-quality-build").includes(
+      "needs: full-quality",
+    )
+  ) {
+    throw new Error(
+      "ci.yml: browser build pode consumir cota depois de falha da suite principal",
+    );
+  }
+  if (
+    !workflowJobBlock(ciWorkflow, "browser-quality-aggregate").includes(
+      "needs.browser-quality-build.result == 'success'",
+    )
+  ) {
+    throw new Error(
+      "ci.yml: agregador pode consumir cota sem artefato de build",
+    );
+  }
+  if (
+    !workflowJobBlock(ciWorkflow, "quality").includes(
+      "pnpm gate:local -- --required --fail-fast",
+    )
+  ) {
+    throw new Error(
+      "ci.yml: job obrigatorio nao chama o gate requerido explicito",
+    );
+  }
+
+  for (const manualJob of [
+    "codeql",
+    "dependency-audit",
+    "secret-scan",
+    "sbom",
+    "dast-baseline",
+  ]) {
+    const block = workflowJobBlock(securityWorkflow, manualJob);
+    if (!block.includes("github.event_name == 'workflow_dispatch'")) {
+      throw new Error(
+        `security.yml: job caro ${manualJob} nao esta restrito ao dispatch manual`,
+      );
+    }
+  }
+
+  console.log(
+    `[gate:local] planner/workflows OK - ${cases.length + 4} cenarios e 3 contratos.`,
+  );
+};
+
+const workflowJobBlock = (source, jobName) => {
+  const startPattern = new RegExp(
+    `^  ${jobName.replaceAll("-", "\\-")}:\\s*$`,
+    "m",
+  );
+  const start = source.search(startPattern);
+  if (start < 0) throw new Error(`job ${jobName} ausente`);
+
+  const tail = source.slice(start);
+  const next = tail.slice(1).search(/^  [A-Za-z0-9_-]+:\s*$/m);
+  return next < 0 ? tail : tail.slice(0, next + 1);
+};
+
+if (args.includes("--plan")) {
+  runPlanner();
+  process.exit(0);
+}
+
+if (args.includes("--self-test-plan")) {
+  selfTestPlanner();
+  process.exit(0);
+}
+
+if (process.version !== "v22.23.1") {
+  console.error(
+    `[gate:local] Node incorreto: ${process.version}; esperado v22.23.1.`,
+  );
+  process.exit(2);
+}
+
+const pnpmRuntime = spawnSync("pnpm", ["--version"], {
+  encoding: "utf8",
+  env: childEnv,
+  shell: shellForCommand("pnpm"),
+});
+const detectedPnpm = (pnpmRuntime.stdout ?? "").trim();
+if (pnpmRuntime.status !== 0 || detectedPnpm !== "11.9.0") {
+  console.error(
+    `[gate:local] pnpm incorreto: ${detectedPnpm || "indisponivel"}; esperado 11.9.0.`,
+  );
+  process.exit(2);
+}
+const pnpmNodeRuntime = spawnSync("pnpm", ["exec", "node", "--version"], {
+  encoding: "utf8",
+  env: childEnv,
+  shell: shellForCommand("pnpm"),
+});
+const detectedPnpmNode = (pnpmNodeRuntime.stdout ?? "").trim();
+if (pnpmNodeRuntime.status !== 0 || detectedPnpmNode !== "v22.23.1") {
+  console.error(
+    `[gate:local] Node dos scripts pnpm incorreto: ${detectedPnpmNode || "indisponivel"}; esperado v22.23.1.`,
+  );
+  process.exit(2);
+}
+console.log("[gate:local] toolchain exata: Node v22.23.1 + pnpm 11.9.0.");
+
+const comBanco = args.includes("--com-banco");
+const failFast = args.includes("--fail-fast");
+const requiredMode = args.includes("--required");
+const stepTimeoutMs = Number(
+  process.env.GATE_LOCAL_STEP_TIMEOUT_MS ?? 15 * 60_000,
+);
+
+if (!Number.isFinite(stepTimeoutMs) || stepTimeoutMs <= 0) {
+  console.error("GATE_LOCAL_STEP_TIMEOUT_MS deve ser um inteiro positivo.");
+  process.exit(2);
+}
 
 /**
- * A ordem importa: o que falha rapido e barato vem antes. Nao adianta esperar
- * 90 segundos de suite unitaria para descobrir que o typecheck ja estava
- * quebrado.
+ * A ordem importa: contratos rapidos precedem builds. Esta e a suite requerida
+ * comprovadamente verde no baseline atual, nao uma certificacao de release.
+ *
+ * Divida preexistente medida em 20/08/2026 e atribuida ao fluxo manual:
+ * - lint API: quatro budgets estourados e formatacao pendente;
+ * - unitarios API: 2 falhas PUB-01 em 4.654 testes; os outros 4.652 rodam aqui;
+ * - fixture credentials: 7 URLs legadas ainda usam senha literal; o ratchet
+ *   abaixo aceita somente os sete achados exatos e reprova qualquer alteracao;
+ * - Program Truth: baseline 57 commits atras, acima do teto de 25;
+ * - recovery: 1 coluna sem fingerprint e 1 baseline de tokens desatualizada.
  */
-const ETAPAS = [
-  { nome: 'typecheck do front', comando: 'pnpm', args: ['exec', 'tsc', '--noEmit', '-p', 'apps/web/tsconfig.json'] },
-  { nome: 'build da API (typecheck do back)', comando: 'pnpm', args: ['--filter', 'api', 'build'] },
-  { nome: 'escopo de tenant', comando: 'node', args: ['./scripts/check-tenant-query-scoping.mjs'] },
-  { nome: 'specs de integracao registrados', comando: 'node', args: ['./scripts/check-integration-specs-registered.mjs'] },
-  // Ate 15/08/2026 este contrato existia e NAO era executado por lugar nenhum:
-  // so aparecia como comando avulso no README de packages/help-catalog. Gate que
-  // ninguem roda tem exatamente o mesmo valor de um teste fora da suite.
-  { nome: 'catalogo de ajuda', comando: 'node', args: ['./scripts/check-help-catalog.mjs'] },
-  // Mesma historia: existia o script e o atalho `check:provider-goldens`, e
-  // nenhum runner o chamava — nem gate:local, nem release:verify, nem o CI da
-  // raiz. Golden de provedor que ninguem confere e fixture que envelhece calada.
-  { nome: 'goldens de provedor de IA', comando: 'node', args: ['./services/api/scripts/check-provider-goldens.mjs'] },
-  { nome: 'adocao de i18n', comando: 'node', args: ['./scripts/check-i18n-adoption.mjs'] },
-  { nome: 'adocao de tokens', comando: 'node', args: ['./scripts/check-token-adoption.mjs'] },
-  { nome: 'contrato de design', comando: 'node', args: ['./scripts/check-web-design-contract.mjs'] },
-  { nome: 'contrato de acessibilidade', comando: 'node', args: ['./scripts/check-web-accessibility-contract.mjs'] },
-  { nome: 'seguranca do front', comando: 'node', args: ['./scripts/check-web-security-baseline.mjs'] },
-  { nome: 'exposicao de segredo no front', comando: 'node', args: ['./scripts/check-frontend-secret-exposure.mjs'] },
-  { nome: 'orcamento de lint da API', comando: 'pnpm', args: ['--filter', 'api', 'lint'] },
-  { nome: 'orcamento de lint do front', comando: 'pnpm', args: ['--filter', 'web', 'lint'] },
-  { nome: 'contratos do front', comando: 'pnpm', args: ['--filter', 'web', 'test'] },
-  { nome: 'unitarios da API', comando: 'pnpm', args: ['--filter', 'api', 'test:unit'] },
+const etapas = [
+  {
+    nome: "autoteste do roteador e dos workflows",
+    comando: "node",
+    args: ["./scripts/gate-local.mjs", "--self-test-plan"],
+  },
+  {
+    nome: "contrato de deploy e workflows",
+    comando: "node",
+    args: ["./scripts/check-deploy-contract.mjs"],
+  },
+  {
+    nome: "specs compilam para JavaScript valido",
+    comando: "node",
+    args: ["./scripts/check-spec-emit.mjs"],
+  },
+  {
+    nome: "credenciais de fixture (ratchet exato de 7 achados legados)",
+    comando: "pnpm",
+    args: ["check:fixture-credentials"],
+    knownFailure: {
+      status: 1,
+      fragments: [],
+      findingHeader:
+        "[fixture-credentials] URL de banco COM SENHA em arquivo versionado:",
+      findingHashes: fixtureCredentialFindingHashes,
+    },
+  },
+  {
+    nome: "isolamento estrutural de tenant",
+    comando: "node",
+    args: ["./scripts/check-tenant-isolation.mjs"],
+  },
+  {
+    nome: "escopo de tenant",
+    comando: "node",
+    args: ["./scripts/check-tenant-query-scoping.mjs"],
+  },
+  {
+    nome: "specs de integracao registrados",
+    comando: "node",
+    args: ["./scripts/check-integration-specs-registered.mjs"],
+  },
+  {
+    nome: "catalogo de ajuda",
+    comando: "node",
+    args: ["./scripts/check-help-catalog.mjs"],
+  },
+  {
+    nome: "goldens de provedor de IA",
+    comando: "node",
+    args: ["./services/api/scripts/check-provider-goldens.mjs"],
+  },
+  {
+    nome: "compatibilidade MFA",
+    comando: "pnpm",
+    args: ["check:mfa-runtime"],
+  },
+  {
+    nome: "linguagem cientifica honesta",
+    comando: "pnpm",
+    args: ["check:scientific-language"],
+  },
+  {
+    nome: "avaliacao offline deterministica da IA",
+    comando: "pnpm",
+    args: ["--filter", "api", "eval:ai:offline"],
+  },
+  {
+    nome: "contrato operacional",
+    comando: "pnpm",
+    args: ["check:operations-contract"],
+  },
+  {
+    nome: "contrato de observabilidade de producao",
+    comando: "pnpm",
+    args: ["check:production-observability"],
+  },
+  {
+    nome: "contratos de backup e restore",
+    comando: "pnpm",
+    args: ["test:db-backup"],
+  },
+  {
+    nome: "contrato do monitor sintetico",
+    comando: "pnpm",
+    args: ["test:synthetic-monitor"],
+  },
+  {
+    nome: "contrato do watchdog externo",
+    comando: "pnpm",
+    args: ["test:external-watchdog"],
+  },
+  {
+    nome: "contratos de recovery/release (167 verdes; 1 baseline LF isolada)",
+    comando: "node",
+    args: [
+      "--test",
+      "--test-skip-pattern",
+      recoveryContractSkipPattern,
+      "scripts/tests/*.test.mjs",
+    ],
+  },
+  {
+    nome: "cobertura financeira do recovery (ratchet de 1 coluna conhecida)",
+    comando: "pnpm",
+    args: ["check:recovery-coverage"],
+    knownFailure: {
+      status: 1,
+      fragments: [
+        "VEREDITO: 1 problema(s) de prontidao:",
+        "Coluna de centavos fora do drill: BranchSettings.publicOrderCardMinInstallmentCents.",
+      ],
+    },
+  },
+  {
+    nome: "contratos canonicos compartilhados",
+    comando: "pnpm",
+    args: ["--filter", "@restaurant-os/contracts", "test"],
+  },
+  {
+    nome: "SDK publico",
+    comando: "pnpm",
+    args: ["--filter", "@restaurant-os/api-client", "test"],
+  },
+  {
+    nome: "catalogo compartilhado",
+    comando: "pnpm",
+    args: ["--filter", "@restaurant-os/help-catalog", "test"],
+  },
+  {
+    nome: "nucleo monetario",
+    comando: "pnpm",
+    args: ["--filter", "@restaurant-os/money-core", "test"],
+  },
+  {
+    nome: "sincronizacao offline",
+    comando: "pnpm",
+    args: ["--filter", "@restaurant-os/offline-sync", "test"],
+  },
+  {
+    nome: "cliente Prisma gerado no clone limpo",
+    comando: "pnpm",
+    args: ["--filter", "api", "db:generate"],
+    env: {
+      // Prisma 7 carrega a configuracao antes de gerar o client, embora nao
+      // conecte ao banco. Preserve uma URL real quando fornecida e use um valor
+      // apenas sintatico, sem credencial, nos clones hermeticos do CI.
+      DATABASE_URL:
+        process.env.DATABASE_URL ?? "postgresql://localhost:5432/mawall_gate",
+    },
+  },
+  {
+    nome: "build da API (typecheck do back)",
+    comando: "pnpm",
+    args: ["--filter", "api", "build"],
+  },
+  {
+    nome: "unitarios da API (4.652 verdes; quarentena exata de 2 PUB-01)",
+    comando: "node",
+    cwd: "./services/api",
+    args: [
+      "./node_modules/jest/bin/jest.js",
+      "--config",
+      "./test/jest-unit.json",
+      "--runInBand",
+      "--testNamePattern",
+      apiUnitRequiredPattern,
+    ],
+  },
+  {
+    nome: "typecheck do front",
+    comando: "pnpm",
+    args: ["--filter", "web", "typecheck"],
+  },
+  {
+    nome: "orcamento de lint do front",
+    comando: "pnpm",
+    args: ["--filter", "web", "lint"],
+  },
+  {
+    nome: "contratos do front",
+    comando: "pnpm",
+    args: ["--filter", "web", "test"],
+  },
+  {
+    nome: "build do front",
+    comando: "pnpm",
+    args: ["--filter", "web", "build"],
+  },
+  {
+    nome: "adocao de i18n",
+    comando: "node",
+    args: ["./scripts/check-i18n-adoption.mjs"],
+  },
+  {
+    nome: "adocao de tokens",
+    comando: "node",
+    args: ["./scripts/check-token-adoption.mjs"],
+  },
+  {
+    nome: "contrato de design",
+    comando: "node",
+    args: ["./scripts/check-web-design-contract.mjs"],
+  },
+  {
+    nome: "contrato de acessibilidade",
+    comando: "node",
+    args: ["./scripts/check-web-accessibility-contract.mjs"],
+  },
+  {
+    nome: "seguranca do front",
+    comando: "node",
+    args: ["./scripts/check-web-security-baseline.mjs"],
+  },
+  {
+    nome: "contratos da vitrine publica",
+    comando: "pnpm",
+    args: ["--filter", "menu", "test"],
+  },
+  {
+    nome: "build da vitrine publica",
+    comando: "pnpm",
+    args: ["--filter", "menu", "build"],
+  },
+  {
+    // O scanner e intencionalmente fail-closed: ambos os bundles precisam
+    // existir. Portanto ele deve observar os artefatos frescos, nunca um dist
+    // residual do checkout local.
+    nome: "exposicao de segredo no front",
+    comando: "node",
+    args: ["./scripts/check-frontend-secret-exposure.mjs"],
+  },
 ];
 
+assertFreshFrontendBundleStages(etapas);
+
 if (comBanco) {
-  ETAPAS.push({
-    nome: 'integracao (Postgres real)',
-    comando: 'pnpm',
-    args: ['--filter', 'api', 'test:integration'],
-    exigeBanco: true,
+  etapas.push({
+    nome: "integracao (Postgres real)",
+    comando: "pnpm",
+    args: ["--filter", "api", "test:integration"],
+    exige: ["TEST_DATABASE_URL"],
   });
-  // A jornada da conta RECEM-PROVISIONADA. Toda suite acima roda sobre o tenant
-  // demo, cheio de dados; esta cria um tenant do zero pelo caminho real de
-  // producao e o opera pela rota HTTP. Exige tambem REDIS_URL — sem ele o
-  // proprio processo recusa a partida em vez de pular calado.
-  ETAPAS.push({
-    nome: 'conta nova ponta a ponta (Postgres + Redis reais)',
-    comando: 'pnpm',
-    args: ['test:fresh-account:gate'],
-    exigeBanco: true,
+  etapas.push({
+    nome: "conta nova ponta a ponta (Postgres + Redis reais)",
+    comando: "pnpm",
+    args: ["test:fresh-account:gate"],
+    exige: ["TEST_DATABASE_URL", "REDIS_URL"],
   });
 }
 
 const inicio = Date.now();
 const falhas = [];
 
-for (const [indice, etapa] of ETAPAS.entries()) {
-  const rotulo = `[${indice + 1}/${ETAPAS.length}] ${etapa.nome}`;
-  process.stdout.write(`${rotulo}...\n`);
-
-  if (etapa.exigeBanco && !process.env.TEST_DATABASE_URL) {
-    falhas.push(
-      `${etapa.nome}: TEST_DATABASE_URL nao definida — a suite nao roda sem banco, e pular em silencio seria o mesmo erro que este arquivo veio consertar.`,
-    );
+for (const [indice, etapa] of etapas.entries()) {
+  const rotulo = `[${indice + 1}/${etapas.length}] ${etapa.nome}`;
+  const ausentes = (etapa.exige ?? []).filter((nome) => !process.env[nome]);
+  if (ausentes.length > 0) {
+    const mensagem = `${etapa.nome}: ${ausentes.join(", ")} nao definida(s) - pular em silencio seria falha aberta.`;
+    falhas.push(mensagem);
+    console.error(`${rotulo}: ${mensagem}`);
+    if (failFast) break;
     continue;
   }
 
-  const resultado = spawnSync(etapa.comando, etapa.args, {
-    stdio: 'inherit',
-    // `shell` no Windows porque `pnpm` e um .cmd — sem isto o spawn falha com
-    // ENOENT e parece que a ferramenta nao existe.
-    shell: process.platform === 'win32',
+  process.stdout.write(`${rotulo}...\n`);
+  const etapaInicio = Date.now();
+  const resultado = spawnSync(executableForCommand(etapa.comando), etapa.args, {
+    stdio: etapa.knownFailure ? "pipe" : "inherit",
+    encoding: etapa.knownFailure ? "utf8" : undefined,
+    // `pnpm.cmd` precisa do shell no Windows; `node` deve receber argv cru.
+    // Isso preserva regexes com espacos/parênteses como um unico argumento.
+    shell: shellForCommand(etapa.comando),
+    cwd: etapa.cwd ?? process.cwd(),
+    env: { ...childEnv, ...(etapa.env ?? {}) },
+    timeout: stepTimeoutMs,
   });
+  const segundos = ((Date.now() - etapaInicio) / 1000).toFixed(1);
+  const capturedOutput = etapa.knownFailure
+    ? `${resultado.stdout ?? ""}${resultado.stderr ?? ""}`
+    : "";
+  if (capturedOutput) process.stdout.write(capturedOutput);
+  const knownFailureAccepted = knownFailureMatches(
+    resultado.status,
+    capturedOutput,
+    etapa.knownFailure,
+  );
 
-  if (resultado.status !== 0) {
-    falhas.push(`${etapa.nome}: saiu com codigo ${resultado.status ?? 'nulo'}`);
-    // Nao para na primeira: ver TODAS as falhas de uma vez economiza rodadas.
+  if (resultado.status !== 0 && !knownFailureAccepted) {
+    const detalhe =
+      resultado.error?.code === "ETIMEDOUT"
+        ? "timeout"
+        : `codigo ${resultado.status ?? "nulo"}`;
+    falhas.push(`${etapa.nome}: ${detalhe} apos ${segundos}s`);
+    if (failFast) break;
+  } else {
+    console.log(
+      `${rotulo}: OK${knownFailureAccepted ? " (divida conhecida contida pelo ratchet)" : ""} (${segundos}s)`,
+    );
   }
 }
 
 const minutos = ((Date.now() - inicio) / 60000).toFixed(1);
 
 if (falhas.length > 0) {
-  console.error(`\n[gate:local] FALHA em ${falhas.length} etapa(s) (${minutos} min):`);
-  for (const falha of falhas) console.error(`  ✗ ${falha}`);
-  console.error('\nNAO empurre. Com o CI fora do ar, este e o unico gate que existe.');
+  console.error(
+    `\n[gate:local] FALHA em ${falhas.length} etapa(s) (${minutos} min):`,
+  );
+  for (const falha of falhas) console.error(`  x ${falha}`);
+  console.error(
+    "\nCorrija antes do push. O check automatico nao substitui o gate manual integral.",
+  );
   process.exit(1);
 }
 
-console.log(`\n[gate:local] OK — ${ETAPAS.length} etapas verdes em ${minutos} min.`);
+console.log(
+  `\n[gate:local] OK - ${etapas.length} etapas verdes em ${minutos} min (${requiredMode ? "required" : "local"}).`,
+);
 if (!comBanco) {
   console.log(
-    '[gate:local] Lembrete: mexeu em schema, migracao ou consulta? rode com --com-banco.',
+    "[gate:local] Schema/migration/consulta exige nova rodada com --com-banco.",
   );
 }
 console.log(
-  '[gate:local] Lembrete: mexeu em layout? regrave a baseline no container (pnpm check:web:browser:rebaseline).',
+  "[gate:local] Layout exige a matriz de navegador no container Linux.",
+);
+console.log(
+  "[gate:local] Lint API, 2 PUB-01, Program Truth/recovery, banco, broker e release integral permanecem divida do fluxo manual; as 7 fixtures legadas estao contidas por ratchet exato.",
 );

@@ -272,4 +272,4 @@ secrets:
   # Bearer compartilhado somente entre Prometheus/Alertmanager e o Worker.
   # O valor real fica fora do Git e deve coincidir com WATCHDOG_INGEST_TOKEN.
   watchdog_ingest_token:
-    file: ${WATCHDOG_INGEST_TOKEN_FILE:-./secrets/watchdog-ingest-token.dev}
+    file: ${WATCHDOG_INGEST_TOKEN_FILE:-./examples/watchdog-ingest-token.example}
