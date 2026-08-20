@@ -1,18 +1,18 @@
 # Paredes externas — 25 blockers abertos
 
 ```yaml
-generated_at: 2026-08-14
+generated_at: 2026-08-20
 blockers_total: 25
 source: blockers.yml (control plane, somente leitura)
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 91
+source_snapshot_drift: 158
 ```
 
 > **Projeção, não fonte.** Esta página foi relida item a item de
 > `\\wsl.localhost\Ubuntu\home\luiz\mawall-programa-mestre-v3\blockers.yml`.
 > Esse SHA é o snapshot histórico declarado por `blockers.yml`, não o baseline
-> operacional corrente do pacote. Ele está 91 commits atrás do candidato Git
-> `d213dfed`, mas já contém os 25 blockers permanentes das frentes GPT/Sinapse,
+> operacional corrente do pacote. Ele está 158 commits atrás do candidato Git
+> `4a4fcedf`, mas já contém os 25 blockers permanentes das frentes GPT/Sinapse,
 > Help e Integration Hub.
 
 Todos os 25 têm `resolution_state: OPEN`. Nenhum fecha apenas com código. O
@@ -20,15 +20,15 @@ scheduler bloqueia somente dependentes e preserva `independent_work`; portanto,
 uma parede externa não autoriza promover a capability, mas também não proíbe
 trabalho local default-off que não produza efeito externo.
 
-| Grupo editorial | Quantidade |
-| --- | ---: |
-| Governança e release scope | 2 |
-| Operação e infraestrutura | 4 |
-| Plataforma e integrações | 5 |
-| Pagamentos e regulação | 5 |
-| IA, Help e privacidade | 5 |
-| Negócio, hardware e segurança externa | 4 |
-| **Total** | **25** |
+| Grupo editorial                       | Quantidade |
+| ------------------------------------- | ---------: |
+| Governança e release scope            |          2 |
+| Operação e infraestrutura             |          4 |
+| Plataforma e integrações              |          5 |
+| Pagamentos e regulação                |          5 |
+| IA, Help e privacidade                |          5 |
+| Negócio, hardware e segurança externa |          4 |
+| **Total**                             |     **25** |
 
 ---
 
@@ -38,14 +38,17 @@ trabalho local default-off que não produza efeito externo.
 
 - **Estado/dono:** `BLOCKED_AUTHORITY` · Repository Administrator
 - **Destrava:** `CI-COVERAGE-001`, `PGM-GIT-GOV-001`, `REL-SHA-001`; gates G-1/G1.
-- **Ação humana:** habilitar proteção de `main`, required checks e revisão independente; conceder leitura dos checks ao auditor.
+- **Ação humana:** acrescentar PR/revisão independente, `deletion` e
+  `non_fast_forward`; executar teste negativo e registrar o `gate-result`
+  same-SHA no ledger.
 - **Evidência que fecha:** export/screenshot sanitizado do ruleset e PR de teste efetivamente bloqueado.
 - **Trabalho independente:** manter CODEOWNERS, release policy e workflows alinhados.
-- **Estado observado no repositório:** os workflows `CI` e `Security` mantêm
-  somente `workflow_dispatch`; os disparos automáticos foram desligados por
-  cota e a bateria migrou para `gate:local` antes do push. Essa decisão torna o
-  gate local e manual, mas não produz required check nem PR bloqueado; portanto,
-  não fecha este blocker do control plane.
+- **Estado observado no repositório:** PR #59 e o merge `5b97b082` passaram os
+  contextos `Static checks and test suites` e `Portable Semgrep SAST`; o
+  ruleset ativo `main-required-gates` (`21083236`) exige ambos com
+  `strict=true`, `integration_id=15368` e sem bypass. A evidência é parcial:
+  não há regra de PR/revisão independente, exclusão/non-fast-forward nem teste
+  negativo de enforcement registrado no ledger. O blocker permanece aberto.
 
 ### `BLK-RELEASE-SCOPE-001` · Escopo W1 ainda é TEMPLATE
 
