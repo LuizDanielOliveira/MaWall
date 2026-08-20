@@ -62,7 +62,7 @@ const VERSIONED_MANIFEST = JSON.parse(
     "utf8",
   ),
 );
-const LEGACY_VERSIONED_INVENTORY = JSON.parse(
+const VERSIONED_INVENTORY = JSON.parse(
   await readFile(
     new URL(
       "../../docs/releases/rel-00-railway-inventory-2026-08-20.json",
@@ -155,8 +155,14 @@ test("binding do inventario preserva bytes invalidos sem colisao por normalizaca
 
 test("inventario Railway aceita somente schema v2 sanitizado e fechado", () => {
   assert.deepEqual(railwayInventoryProblems(completeRailwayInventoryV2()), []);
+  // O snapshot versionado passou a ser uma captura v2 autenticada real
+  // (20/08/2026); o contrato agora exige que ele valide limpo, e a rejeicao
+  // de schema v1 continua provada por mutacao sintetica.
+  assert.deepEqual(railwayInventoryProblems(VERSIONED_INVENTORY), []);
+  const legacySchema = completeRailwayInventoryV2();
+  legacySchema.schemaVersion = 1;
   assert.match(
-    railwayInventoryProblems(LEGACY_VERSIONED_INVENTORY).join("\n"),
+    railwayInventoryProblems(legacySchema).join("\n"),
     /schemaVersion deve ser 2/u,
   );
 
