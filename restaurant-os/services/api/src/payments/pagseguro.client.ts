@@ -576,7 +576,8 @@ function validationDetail(body: unknown): string {
     .map((item) => {
       if (!item || typeof item !== 'object') return '';
       const e = item as Record<string, unknown>;
-      const campo = typeof e.parameter_name === 'string' ? e.parameter_name : '';
+      const campo =
+        typeof e.parameter_name === 'string' ? e.parameter_name : '';
       const texto = typeof e.description === 'string' ? e.description : '';
       const codigo = typeof e.code === 'string' ? e.code : '';
       return [codigo, campo, texto].filter(Boolean).join(' ');
@@ -1308,9 +1309,12 @@ export class PagSeguroClient {
    * esse campo e livre e ajuda o dono a reconhecer a linha no extrato.
    */
   private payerIdentity(): { email: string; taxId: string } {
-    const email = (this.config.get<string>('PAGSEGURO_PAYER_EMAIL', '') ?? '').trim();
-    const taxId = (this.config.get<string>('PAGSEGURO_PAYER_TAX_ID', '') ?? '')
-      .replace(/\D/g, '');
+    const email = (
+      this.config.get<string>('PAGSEGURO_PAYER_EMAIL', '') ?? ''
+    ).trim();
+    const taxId = (
+      this.config.get<string>('PAGSEGURO_PAYER_TAX_ID', '') ?? ''
+    ).replace(/\D/g, '');
     if (!email || !taxId) {
       // Falha NOMEADA, nao 500 opaco. Sem isto o operador via "erro ao gerar
       // QR" e nao tinha como saber que faltava configuracao, nao credencial.

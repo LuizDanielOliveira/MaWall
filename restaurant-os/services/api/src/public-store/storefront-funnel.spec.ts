@@ -4,23 +4,62 @@
  * O que se guarda aqui nao e "o servico chama o Prisma": e a aritmetica e as
  * decisoes de honestidade, que sao o que erra em silencio.
  */
-import { describe, expect, it, jest } from '@jest/globals';
 import { StorefrontFunnelService } from './storefront-funnel.service';
 
+/** O que `observeVisit` entrega ao upsert — a parte que os testes leem. */
+interface UpsertVisitaArgs {
+  where: {
+    tenantId_branchId_hourStartsAt: {
+      tenantId: string;
+      branchId: string;
+      hourStartsAt: Date;
+    };
+  };
+  update: { visits: { increment: number } };
+  create: {
+    tenantId: string;
+    branchId: string;
+    hourStartsAt: Date;
+    visits: number;
+  };
+}
+
+/** O escopo que `summary` entrega ao count da TABELA de tickets. */
+interface CountTicketsArgs {
+  where: { tenantId: string; branchId: string; createdAt: { gte: Date } };
+}
+
+type SomaVisitas = { _sum: { visits: number | null } };
+
 type PrismaDublê = {
-  storefrontHourlyVisit: { upsert: jest.Mock; aggregate: jest.Mock };
-  publicOrderTicket: { count: jest.Mock };
+  storefrontHourlyVisit: {
+    upsert: jest.Mock<Promise<object>, [UpsertVisitaArgs]>;
+    aggregate: jest.Mock<Promise<SomaVisitas>, [unknown]>;
+  };
+  publicOrderTicket: {
+    count: jest.Mock<Promise<number>, [CountTicketsArgs]>;
+  };
 };
 
-function servico(over: Partial<{ visits: number | null; orders: number }> = {}) {
+function servico(
+  over: Partial<{ visits: number | null; orders: number }> = {},
+) {
   const prisma: PrismaDublê = {
     storefrontHourlyVisit: {
-      upsert: jest.fn(async () => ({})),
-      aggregate: jest.fn(async () => ({
-        _sum: { visits: over.visits === undefined ? 0 : over.visits },
-      })),
+      upsert: jest.fn<Promise<object>, [UpsertVisitaArgs]>(() =>
+        Promise.resolve({}),
+      ),
+      aggregate: jest.fn<Promise<SomaVisitas>, [unknown]>(() =>
+        Promise.resolve({
+          _sum: { visits: over.visits === undefined ? 0 : over.visits },
+        }),
+      ),
     },
-    publicOrderTicket: { count: jest.fn(async () => over.orders ?? 0) },
+    publicOrderTicket: {
+      count: jest.fn<Promise<number>, [CountTicketsArgs]>(() =>
+        Promise.resolve(over.orders ?? 0),
+      ),
+    },
   };
   return {
     prisma,
@@ -37,9 +76,7 @@ describe('contagem de visita', () => {
       ...ESCOPO,
       at: new Date('2026-08-17T19:47:31.842Z'),
     });
-    const chamada = prisma.storefrontHourlyVisit.upsert.mock.calls[0][0] as {
-      where: { tenantId_branchId_hourStartsAt: { hourStartsAt: Date } };
-    };
+    const chamada = prisma.storefrontHourlyVisit.upsert.mock.calls[0][0];
     expect(
       chamada.where.tenantId_branchId_hourStartsAt.hourStartsAt.toISOString(),
     ).toBe('2026-08-17T19:00:00.000Z');
@@ -50,19 +87,14 @@ describe('contagem de visita', () => {
     // sumiria. O banco tem de fazer a soma.
     const { prisma, service } = servico();
     await service.observeVisit({ ...ESCOPO, at: new Date() });
-    const chamada = prisma.storefrontHourlyVisit.upsert.mock
-      .calls[0][0] as { update: { visits: { increment: number } } };
+    const chamada = prisma.storefrontHourlyVisit.upsert.mock.calls[0][0];
     expect(chamada.update.visits).toEqual({ increment: 1 });
   });
 
   it('leva tenant E filial no escopo, sempre', async () => {
     const { prisma, service } = servico();
     await service.observeVisit({ ...ESCOPO, at: new Date() });
-    const chamada = prisma.storefrontHourlyVisit.upsert.mock.calls[0][0] as {
-      where: {
-        tenantId_branchId_hourStartsAt: { tenantId: string; branchId: string };
-      };
-    };
+    const chamada = prisma.storefrontHourlyVisit.upsert.mock.calls[0][0];
     expect(chamada.where.tenantId_branchId_hourStartsAt.tenantId).toBe('t1');
     expect(chamada.where.tenantId_branchId_hourStartsAt.branchId).toBe('b1');
   });
@@ -127,9 +159,7 @@ describe('resumo do funil', () => {
     const { prisma, service } = servico({ visits: 10, orders: 3 });
     await service.summary(ESCOPO);
     expect(prisma.publicOrderTicket.count).toHaveBeenCalledTimes(1);
-    const onde = prisma.publicOrderTicket.count.mock.calls[0][0] as {
-      where: { tenantId: string; branchId: string };
-    };
+    const onde = prisma.publicOrderTicket.count.mock.calls[0][0];
     expect(onde.where.tenantId).toBe('t1');
     expect(onde.where.branchId).toBe('b1');
   });

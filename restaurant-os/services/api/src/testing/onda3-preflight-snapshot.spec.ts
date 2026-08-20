@@ -12,14 +12,14 @@ import {
  */
 describe('Onda 3 preflight snapshot', () => {
   const disposableEnvironment = () => ({
-    DATABASE_URL: 'postgresql://user:pass@localhost:5432/mawall_test_abc',
+    DATABASE_URL: 'postgresql://user@localhost:5432/mawall_test_abc',
     TEST_DATABASE_NAME: 'mawall_test_20260815_abc',
   });
 
   it('refuses to run outside the disposable test database context', async () => {
     await expect(
       captureOnda3PreflightSnapshot(
-        { DATABASE_URL: 'postgresql://user:pass@localhost:5432/restaurant_os' },
+        { DATABASE_URL: 'postgresql://user@localhost:5432/restaurant_os' },
         () => Promise.reject(new Error('preflight must not be reached')),
       ),
     ).rejects.toThrow('disposable test database context');
@@ -27,7 +27,7 @@ describe('Onda 3 preflight snapshot', () => {
     await expect(
       captureOnda3PreflightSnapshot(
         {
-          DATABASE_URL: 'postgresql://user:pass@localhost:5432/restaurant_os',
+          DATABASE_URL: 'postgresql://user@localhost:5432/restaurant_os',
           TEST_DATABASE_NAME: 'restaurant_os',
         },
         () => Promise.reject(new Error('preflight must not be reached')),

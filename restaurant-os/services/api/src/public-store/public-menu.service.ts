@@ -286,11 +286,7 @@ export class PublicMenuService {
        * base, a primeira chave empata em tudo e quem decide continua sendo
        * (sortOrder, name) — exatamente a ordem de antes.
        */
-      orderBy: [
-        { isFeatured: 'desc' },
-        { sortOrder: 'asc' },
-        { name: 'asc' },
-      ],
+      orderBy: [{ isFeatured: 'desc' }, { sortOrder: 'asc' }, { name: 'asc' }],
     });
 
     const products = await this.prisma.product.findMany({

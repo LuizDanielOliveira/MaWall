@@ -23,7 +23,13 @@
  * que sobra — escopo da consulta nova, janela, cache — e verificado no texto do
  * servico, que e onde essas decisoes moram.
  */
-import { describe, expect, it } from '@jest/globals';
+/*
+ * `describe`/`it`/`expect` vem dos GLOBAIS tipados de `@types/jest`, e nao de
+ * um import de `@jest/globals`: o pacote nao e dependencia direta e o
+ * node_modules estrito do pnpm nao o resolve, entao o import virava tipo
+ * irresoluvel e toda chamada de teste era `any` para o lint type-aware. Em
+ * runtime nada muda — o Jest injeta exatamente os mesmos objetos.
+ */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -180,9 +186,7 @@ describe('priceFromCents: o "a partir de" do card', () => {
     // `resolveModifiers` usa `max(1, minSelected)` quando o grupo e obrigatorio.
     // Cadastro com `isRequired` e `minSelected: 0` existe, e o cliente e
     // obrigado a escolher 1.
-    expect(
-      requiredUnitsOf({ required: true, minSelected: 0 }),
-    ).toBe(1);
+    expect(requiredUnitsOf({ required: true, minSelected: 0 })).toBe(1);
   });
 
   it('opcao ESGOTADA nao pode formar o preco', () => {
@@ -237,9 +241,31 @@ describe('priceFromCents: o "a partir de" do card', () => {
     // que o card anuncia menos do que o item custa.
     const combinacoes: PublicModifierGroup[][] = [
       [],
-      [group({ name: 'A', required: false, minSelected: 0, options: [option('x', 900)] })],
-      [group({ name: 'B', required: true, minSelected: 1, options: [option('y', 0)] })],
-      [group({ name: 'C', required: true, minSelected: 3, maxSelected: 3, options: [option('z', 250)] })],
+      [
+        group({
+          name: 'A',
+          required: false,
+          minSelected: 0,
+          options: [option('x', 900)],
+        }),
+      ],
+      [
+        group({
+          name: 'B',
+          required: true,
+          minSelected: 1,
+          options: [option('y', 0)],
+        }),
+      ],
+      [
+        group({
+          name: 'C',
+          required: true,
+          minSelected: 3,
+          maxSelected: 3,
+          options: [option('z', 250)],
+        }),
+      ],
     ];
 
     for (const grupos of combinacoes) {
@@ -379,14 +405,18 @@ describe('a consulta nova nao pode custar por visita nem vazar filial', () => {
     // Sem isto, cada abertura da loja dispararia uma agregacao sobre a tabela
     // mais quente do sistema, numa rota anonima que aceita 120 req/min.
     expect(service).toMatch(/POPULARITY_TTL_MS\s*=\s*10\s*\*\s*60_000/);
-    expect(service).toMatch(/if \(cached && cached\.expiresAt > now\) return cached\.rows;/);
+    expect(service).toMatch(
+      /if \(cached && cached\.expiresAt > now\) return cached\.rows;/,
+    );
     // A PROMESSA e guardada, e nao o resultado: cem visitantes simultaneos no
     // minuto seguinte ao vencimento compartilham uma agregacao.
     expect(service).toMatch(/rows: Promise<SoldRow\[\]>/);
   });
 
   it('falha na apuracao NAO derruba o cardapio', () => {
-    expect(service).toMatch(/\.catch\(\(\) => \{[\s\S]{0,900}return \[\] as SoldRow\[\];/);
+    expect(service).toMatch(
+      /\.catch\(\(\) => \{[\s\S]{0,900}return \[\] as SoldRow\[\];/,
+    );
   });
 
   it('nenhum include atravessa relacao neste servico', () => {
@@ -413,7 +443,9 @@ describe('featured: a colecao precisou de coluna, e ela nasce falsa', () => {
     const migration = read(
       '../../prisma/migrations/20260817200000_categoria_em_destaque/migration.sql',
     );
-    expect(migration).toMatch(/ADD COLUMN "isFeatured" BOOLEAN NOT NULL DEFAULT false/);
+    expect(migration).toMatch(
+      /ADD COLUMN "isFeatured" BOOLEAN NOT NULL DEFAULT false/,
+    );
     expect(migration).not.toMatch(/DROP\s+(COLUMN|TABLE)/i);
 
     const schema = read('../../prisma/schema.prisma');
@@ -438,10 +470,14 @@ describe('featured: a colecao precisou de coluna, e ela nasce falsa', () => {
     // Coluna sem caminho de escrita e um contrato que nunca pode ser verdadeiro.
     const categories = read('../categories/categories.service.ts');
     expect(categories).toMatch(/isFeatured:\s*dto\.isFeatured \?\? false/);
-    expect(categories).toMatch(/if \(dto\.isFeatured !== undefined\) data\.isFeatured = dto\.isFeatured;/);
+    expect(categories).toMatch(
+      /if \(dto\.isFeatured !== undefined\) data\.isFeatured = dto\.isFeatured;/,
+    );
     expect(categories).toMatch(/isFeatured:\s*true,/);
     for (const dto of ['create-category.dto.ts', 'update-category.dto.ts']) {
-      expect(read(`../categories/dto/${dto}`)).toMatch(/isFeatured\?: boolean;/);
+      expect(read(`../categories/dto/${dto}`)).toMatch(
+        /isFeatured\?: boolean;/,
+      );
     }
   });
 

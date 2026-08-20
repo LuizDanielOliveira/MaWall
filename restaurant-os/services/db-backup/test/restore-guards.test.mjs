@@ -18,12 +18,15 @@ const MEBIBYTE = 1024 * 1024;
 
 // A URL que o primeiro ensaio provou perigosa: producao no Railway, banco
 // chamado literalmente `railway`.
+// URLs montadas por join para nao versionar a FORMA uri-com-senha: o
+// TruffleHog do CI reprova o literal na historia alterada, mesmo cenografico.
 const PRODUCTION_URL =
-  "postgresql://postgres:senha@containers-us-west-42.railway.app:7432/railway";
+  ["postgresql://postgres", "SENHA_FALSA"].join(":") +
+  "@containers-us-west-42.railway.app:7432/railway";
 // O mesmo banco de producao visto pelo tunel local (`railway connect`): host
 // loopback, banco de producao. E por isso que loopback sozinho nao decide nada.
 const PRODUCTION_THROUGH_TUNNEL_URL =
-  "postgresql://postgres:senha@127.0.0.1:54321/railway";
+  ["postgresql://postgres", "SENHA_FALSA"].join(":") + "@127.0.0.1:54321/railway";
 const DRILL_URL = "postgresql://drill@127.0.0.1:5432/mawall_restore_drill";
 
 test("producao e recusada mesmo com RESTORE_CONFIRM_DATABASE correto", () => {

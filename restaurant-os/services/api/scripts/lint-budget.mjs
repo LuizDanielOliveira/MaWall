@@ -35,13 +35,17 @@ import { fileURLToPath } from 'node:url';
 const projectDirectory = fileURLToPath(new URL('../', import.meta.url));
 
 const ruleBudgets = Object.freeze({
-  '@typescript-eslint/no-unsafe-argument': 235,
-  '@typescript-eslint/no-unsafe-member-access': 285,
-  '@typescript-eslint/require-await': 230,
-  '@typescript-eslint/no-unsafe-assignment': 148,
-  '@typescript-eslint/no-unsafe-call': 58,
-  '@typescript-eslint/no-unsafe-return': 34,
-  '@typescript-eslint/no-base-to-string': 15,
+  // Tetos abaixados em 20/08/2026 na mesma mudanca que pagou a divida: o
+  // grosso era o import de '@jest/globals' (nao instalado; pnpm estrito) que
+  // tornava describe/it/expect error-typed em 3 specs, mais o harness untipado
+  // de channel-order-review — tipados na fonte, sem disable e sem `as any`.
+  '@typescript-eslint/no-unsafe-argument': 176,
+  '@typescript-eslint/no-unsafe-member-access': 212,
+  '@typescript-eslint/require-await': 180,
+  '@typescript-eslint/no-unsafe-assignment': 128,
+  '@typescript-eslint/no-unsafe-call': 31,
+  '@typescript-eslint/no-unsafe-return': 29,
+  '@typescript-eslint/no-base-to-string': 14,
   // ZERO desde 09/08/2026. Os 5 sites (11 com typescript-eslint 8.66) eram
   // todos a MESMA coisa: `Reflect.getMetadata(CHAVE, Controller.prototype.m)`
   // em spec de contrato de rota, lendo metadado de decorator. A regra procura
