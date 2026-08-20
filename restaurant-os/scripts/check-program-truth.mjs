@@ -161,6 +161,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { programTruthMetadata } from "./lib/program-truth-markdown.mjs";
+
 const ROOT = resolve(import.meta.dirname, "..");
 const CURRENT_STATE = "docs/program/current-state.md";
 const README = "docs/program/README.md";
@@ -208,26 +210,6 @@ function read(relative) {
     );
     return null;
   }
-}
-
-/**
- * Le uma chave do bloco de metadados do documento.
- *
- * O bloco e uma cerca ```yaml no topo do arquivo — visivel para quem le e
- * legivel para o gate, de proposito: um metadado escondido em comentario HTML
- * diverge do texto renderizado sem que ninguem perceba.
- */
-function metadata(content, key) {
-  const fence = content.match(/```yaml\n([\s\S]*?)```/u);
-  if (!fence) return null;
-  const line = fence[1]
-    .split("\n")
-    .find((candidate) => candidate.trim().startsWith(`${key}:`));
-  if (!line) return null;
-  return line
-    .slice(line.indexOf(":") + 1)
-    .trim()
-    .replace(/^["']|["']$/gu, "");
 }
 
 /**
@@ -330,7 +312,7 @@ const blockers = read(BLOCKERS);
 let declaredBaseline = null;
 
 if (currentState) {
-  declaredBaseline = metadata(currentState, "baseline_sha");
+  declaredBaseline = programTruthMetadata(currentState, "baseline_sha");
 
   if (!declaredBaseline) {
     failures.push(
@@ -401,7 +383,7 @@ if (headTime === null) {
   ]) {
     if (!content) continue;
 
-    const declared = metadata(content, "generated_at");
+    const declared = programTruthMetadata(content, "generated_at");
     if (!declared) {
       failures.push(
         `${relative}: nenhum \`generated_at\` no bloco yaml do topo. Sem data, um documento parado ha um mes e indistinguivel de um regenerado hoje.`,
@@ -438,8 +420,8 @@ if (headTime === null) {
 // ──────────────────────────────── 3. auto-consistencia do README (P0) ──
 
 if (readme) {
-  const declaredTotal = Number(metadata(readme, "p0_total"));
-  const declaredOpen = Number(metadata(readme, "p0_open"));
+  const declaredTotal = Number(programTruthMetadata(readme, "p0_total"));
+  const declaredOpen = Number(programTruthMetadata(readme, "p0_open"));
   const table = markedBlock(readme, "p0-table");
 
   if (table === null) {
@@ -504,7 +486,9 @@ if (readme) {
 // do README. Ate 08/08/2026 ele ficava fora da catraca inteira: sem data e sem
 // contagem. O README dizia "20 blockers" sem que nada verificasse os 20.
 if (blockers) {
-  const declaredBlockers = Number(metadata(blockers, "blockers_total"));
+  const declaredBlockers = Number(
+    programTruthMetadata(blockers, "blockers_total"),
+  );
   const written = (blockers.match(/^### `BLK-[A-Z0-9-]+`/gmu) ?? []).length;
 
   if (!Number.isInteger(declaredBlockers)) {
@@ -528,7 +512,7 @@ if (blockers) {
 // tabelas derivadas. Digest igual com baseline diferente significa, portanto,
 // que o SHA foi trocado sem que o ledger fosse relido.
 if (currentState && readme) {
-  const declaredDigest = metadata(currentState, "derived_digest");
+  const declaredDigest = programTruthMetadata(currentState, "derived_digest");
   const staleTable = markedBlock(currentState, "stale-table");
   const p0Table = markedBlock(readme, "p0-table");
 
@@ -557,8 +541,14 @@ if (currentState && readme) {
           `[program-truth] rederivacao INDISPONIVEL — nao ha versao anterior de ${CURRENT_STATE} neste clone para comparar. Digest confere (${computed}).`,
         );
       } else {
-        const previousBaseline = metadata(previous.content, "baseline_sha");
-        const previousDigest = metadata(previous.content, "derived_digest");
+        const previousBaseline = programTruthMetadata(
+          previous.content,
+          "baseline_sha",
+        );
+        const previousDigest = programTruthMetadata(
+          previous.content,
+          "derived_digest",
+        );
 
         if (!previousDigest || !previousBaseline) {
           console.log(

@@ -6,15 +6,14 @@ os controles exigidos pelo control plane sejam provados no mesmo candidato.
 
 ## Controles ativos
 
-O PR [#59](https://github.com/LuizDanielOliveira/MaWall/pull/59) foi retirado de
-draft e fundido em `main` no commit
-`5b97b0828ed7b4360e147cd15e8305c97a012206`. Os dois workflows automáticos
-voltaram a iniciar em runners hospedados e passaram no SHA do merge:
+O PR [#61](https://github.com/LuizDanielOliveira/MaWall/pull/61) foi fundido em
+`main` no commit `e9597e2e5b6f73874d9c583a8aa0f0e10408f507`. Os dois
+workflows automáticos passaram no SHA do merge:
 
 | Contexto estável                | Run no merge  | Resultado |
 | ------------------------------- | ------------- | --------- |
-| `Static checks and test suites` | `32352386789` | `SUCCESS` |
-| `Portable Semgrep SAST`         | `32352386784` | `SUCCESS` |
+| `Static checks and test suites` | `32367941490` | `SUCCESS` |
+| `Portable Semgrep SAST`         | `32367941559` | `SUCCESS` |
 
 O ruleset ativo
 [`main-required-gates`](https://github.com/LuizDanielOliveira/MaWall/rules/21083236)
@@ -49,7 +48,20 @@ Representação sanitizada da regra observada:
           }
         ]
       }
-    }
+    },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": true,
+        "required_review_thread_resolution": true,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "allowed_merge_methods": ["merge", "squash", "rebase"]
+      }
+    },
+    { "type": "deletion" },
+    { "type": "non_fast_forward" }
   ]
 }
 ```
@@ -59,6 +71,8 @@ Representação sanitizada da regra observada:
 - um PR não pode satisfazer os contextos com jobs homônimos de outro app;
 - a branch precisa estar atualizada com a base julgada;
 - os gates automáticos econômicos precisam passar antes do merge;
+- atualizações de `main` precisam passar por PR e resolver as threads;
+- exclusão e non-fast-forward de `main` são recusados;
 - não existe bypass declarado para esses dois checks.
 
 O workflow real continua na raiz, em `.github/workflows/ci.yml` e
@@ -67,14 +81,15 @@ O workflow real continua na raiz, em `.github/workflows/ci.yml` e
 
 ## Fronteira ainda aberta
 
-Este ruleset mínimo não contém regras `pull_request`, `deletion` ou
-`non_fast_forward`. Também não há segunda identidade independente para aprovar
-PRs, teste negativo registrado de um merge bloqueado nem `gate-result`
-same-SHA incorporado ao ledger externo. Portanto:
+O ruleset agora contém `pull_request`, `deletion` e `non_fast_forward`, mas a
+regra de PR está deliberadamente em zero aprovações para não causar deadlock:
+Luiz continua sendo o único colaborador e o único CODEOWNER. Também não há
+teste negativo registrado nem `gate-result` same-SHA no ledger externo.
+Portanto:
 
 - os dois required checks estão ativos e comprovados;
-- PR obrigatório, revisão independente, anti-delete e anti-force-push ainda
-  não estão comprovados;
+- PR obrigatório, resolução de threads, anti-delete e anti-force-push estão
+  ativos; revisão independente ainda não existe;
 - `PGM-GIT-GOV-001` continua `UNPROVEN` e `BLK-GITHUB-GOV-001` não pode ser
   marcado como fechado.
 
@@ -85,7 +100,7 @@ um segundo revisor confiável causaria deadlock de merge.
 ## Evidência necessária para fechamento
 
 1. definir uma segunda identidade revisora e a política de aprovação;
-2. ativar PR obrigatório, resolução de threads, exclusão e non-fast-forward;
+2. elevar a regra de PR para uma aprovação independente e CODEOWNER confiável;
 3. executar um teste negativo que prove o bloqueio por check e por revisão;
 4. exportar o ruleset sanitizado e registrar o `gate-result` no mesmo SHA do
    candidato avaliado;

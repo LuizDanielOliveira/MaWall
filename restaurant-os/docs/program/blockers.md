@@ -38,17 +38,18 @@ trabalho local default-off que não produza efeito externo.
 
 - **Estado/dono:** `BLOCKED_AUTHORITY` · Repository Administrator
 - **Destrava:** `CI-COVERAGE-001`, `PGM-GIT-GOV-001`, `REL-SHA-001`; gates G-1/G1.
-- **Ação humana:** acrescentar PR/revisão independente, `deletion` e
-  `non_fast_forward`; executar teste negativo e registrar o `gate-result`
+- **Ação humana:** disponibilizar segunda identidade revisora e exigir sua
+  aprovação independente; executar teste negativo e registrar o `gate-result`
   same-SHA no ledger.
 - **Evidência que fecha:** export/screenshot sanitizado do ruleset e PR de teste efetivamente bloqueado.
 - **Trabalho independente:** manter CODEOWNERS, release policy e workflows alinhados.
-- **Estado observado no repositório:** PR #59 e o merge `5b97b082` passaram os
+- **Estado observado no repositório:** PR #61 e o merge `e9597e2e` passaram os
   contextos `Static checks and test suites` e `Portable Semgrep SAST`; o
   ruleset ativo `main-required-gates` (`21083236`) exige ambos com
-  `strict=true`, `integration_id=15368` e sem bypass. A evidência é parcial:
-  não há regra de PR/revisão independente, exclusão/non-fast-forward nem teste
-  negativo de enforcement registrado no ledger. O blocker permanece aberto.
+  `strict=true`, `integration_id=15368` e sem bypass. PR obrigatório, resolução
+  de threads, `deletion` e `non_fast_forward` também estão ativos. A evidência
+  é parcial: não há segunda identidade/aprovação independente nem teste
+  negativo registrado no ledger. O blocker permanece aberto.
 
 ### `BLK-RELEASE-SCOPE-001` · Escopo W1 ainda é TEMPLATE
 

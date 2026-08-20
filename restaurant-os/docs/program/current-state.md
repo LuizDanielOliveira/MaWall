@@ -41,10 +41,11 @@ Entre `e80bdbb4` e `5ac213f1`, o Git mede 150 commits e 1.384 arquivos alterados
 pelas projeções anteriores e, depois do HEAD auditado `53c99c9`, onze commits:
 oito da fundação de CI econômica e três commits desta fatia W1/P1.1. O PR #59
 passou os dois gates no head e novamente no merge; o ruleset
-`21083236` exige esses contextos com `strict=true` e sem bypass. Isso é avanço
-comprovado de governança e de fail-closed local, não promoção automática:
-revisão independente, PR obrigatório, anti-delete/non-FF e gate-result no
-ledger continuam ausentes, e o candidato permanece `NO_GO`.
+`21083236` exige esses contextos com `strict=true` e sem bypass. PR obrigatório,
+resolução de threads, anti-delete e anti-non-fast-forward também estão ativos.
+Isso é avanço comprovado de governança, não promoção automática: uma segunda
+identidade, revisão independente, teste negativo e gate-result no ledger
+continuam ausentes, e o candidato permanece `NO_GO`.
 
 Mudança de código e gate local não viram maturidade por narrativa. O registry
 continua sendo o retrato auditado em `2864e6a8`; o evaluator foi executado
@@ -184,12 +185,12 @@ avaliação histórica a invalidar, somente evidence anexada em `c2a6e78d` (Δ21
 
 ## 5. O que mudou desde o baseline externo sem virar promoção
 
-| Frente                             | Evidência no candidato commitado                                                                                                                     | Estado verificável de programa                                                                                                                            |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| IA, Help e experiência operacional | commits alteram flags/admin, feedback de indisponibilidade, conteúdo de Help, impressão, mesa e Sinapse                                              | as capabilities correspondentes continuam `UNPROVEN`; provider, privacidade, conteúdo aprovado e scope LIVE permanecem blockers                           |
-| Entregas, link e loja pública      | commits alteram preço/endereço, antifraude, pagamento, tempo real, UX e identidade visual                                                            | mudança de código não é jornada same-SHA nem piloto; nenhuma capability foi promovida                                                                     |
-| Integrações e alertas              | fundações anteriores permanecem no histórico e o delta inclui escopo tenant/realtime                                                                 | iFood real, escala homologada e destino humano continuam abertos no evaluator                                                                             |
-| CI e release                       | PR #59 e o merge `5b97b082` passaram `Static checks and test suites` e `Portable Semgrep SAST`; ruleset `21083236` os exige estritamente, sem bypass | evidência parcial: ainda faltam PR/revisão independente, anti-delete/non-FF, teste negativo e gate-result no ledger; `BLK-GITHUB-GOV-001` continua aberto |
+| Frente                             | Evidência no candidato commitado                                                                                                                                                            | Estado verificável de programa                                                                                                                         |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| IA, Help e experiência operacional | commits alteram flags/admin, feedback de indisponibilidade, conteúdo de Help, impressão, mesa e Sinapse                                                                                     | as capabilities correspondentes continuam `UNPROVEN`; provider, privacidade, conteúdo aprovado e scope LIVE permanecem blockers                        |
+| Entregas, link e loja pública      | commits alteram preço/endereço, antifraude, pagamento, tempo real, UX e identidade visual                                                                                                   | mudança de código não é jornada same-SHA nem piloto; nenhuma capability foi promovida                                                                  |
+| Integrações e alertas              | fundações anteriores permanecem no histórico e o delta inclui escopo tenant/realtime                                                                                                        | iFood real, escala homologada e destino humano continuam abertos no evaluator                                                                          |
+| CI e release                       | merge `e9597e2e` passou `Static checks and test suites` e `Portable Semgrep SAST`; ruleset `21083236` exige checks, PR, threads resolvidas, anti-delete e anti-non-fast-forward, sem bypass | evidência parcial: ainda faltam segunda identidade, revisão independente, teste negativo e gate-result no ledger; `BLK-GITHUB-GOV-001` continua aberto |
 
 ## 6. Riscos, blockers e release
 
