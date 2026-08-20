@@ -3,8 +3,12 @@ import { createHash } from "node:crypto";
 import {
   BETA_PROFILE,
   RELEASE_SERVICES,
+  candidateInventoryBindingProblems,
   candidateManifestProblems,
+  fullCapabilitySandboxProblems,
+  railwayInventoryProblems,
 } from "./release-candidate.mjs";
+import { classifyRollbackTargets } from "./release-rollback-check.mjs";
 
 export const RELEASE_SMOKE_SURFACES = Object.freeze([
   "api",
@@ -97,6 +101,7 @@ const FRONTEND_FINGERPRINT = /^sha256:[0-9a-f]{16}$/u;
 const SAFE_REF = /^[A-Za-z][A-Za-z0-9_.:-]{2,127}$/u;
 const OPAQUE_REF = /^[A-Za-z0-9][A-Za-z0-9_.:-]{2,127}$/u;
 const SAFE_GIT_BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]{2,127}$/u;
+const STAGING_INVENTORY_MAX_AGE_MS = 60 * 60 * 1_000;
 
 /**
  * Plano de disposicao versionado para este candidato. `UNCHANGED` nao e uma
@@ -117,9 +122,6 @@ export const RELEASE_SERVICE_DISPOSITIONS = Object.freeze({
   "worker-outbound": "DEPLOYED",
 });
 
-/** Base Git real e revisada deste candidato; tambem e o unico rollback N-1 aceito. */
-export const RELEASE_BASE_SHA = "1dcb53badf370fe3274e380974d97daae2b584f4";
-
 const BACKEND_IDENTITY_SERVICES = new Set([
   "api",
   "kafka-consumer",
@@ -136,7 +138,7 @@ const SOURCE_IDENTITY_SERVICES = new Set([
 
 export function releaseRehearsalProblems(report, bindings = {}) {
   const problems = [];
-  if (!record(report) || report.schemaVersion !== 1) {
+  if (!record(report) || report.schemaVersion !== 2) {
     return ["RELEASE_SCHEMA_VERSION_INVALID"];
   }
   exactKeys(
@@ -146,7 +148,7 @@ export function releaseRehearsalProblems(report, bindings = {}) {
       "releaseId",
       "environment",
       "candidateSha",
-      "baseSha",
+      "migrationPolicyBaseSha",
       "migrationHead",
       "featureFlags",
       "runtimePrerequisites",
@@ -159,7 +161,8 @@ export function releaseRehearsalProblems(report, bindings = {}) {
       "services",
       "smoke",
       "rollback",
-      "decision",
+      "rehearsalResult",
+      "promotion",
     ],
     "RELEASE",
     problems,
@@ -171,10 +174,8 @@ export function releaseRehearsalProblems(report, bindings = {}) {
   if (!FULL_SHA.test(String(report.candidateSha ?? ""))) {
     problems.push("RELEASE_CANDIDATE_SHA_INVALID");
   }
-  if (!FULL_SHA.test(String(report.baseSha ?? ""))) {
+  if (!FULL_SHA.test(String(report.migrationPolicyBaseSha ?? ""))) {
     problems.push("RELEASE_BASE_SHA_INVALID");
-  } else if (report.baseSha !== RELEASE_BASE_SHA) {
-    problems.push("RELEASE_BASE_SHA_MISMATCH");
   }
   if (!OPAQUE_REF.test(String(report.migrationHead ?? ""))) {
     problems.push("RELEASE_MIGRATION_HEAD_INVALID");
@@ -200,12 +201,31 @@ export function releaseRehearsalProblems(report, bindings = {}) {
     report.rollback,
     report.services,
     report.candidateSha,
-    report.baseSha,
+    bindings,
     startedAt,
     finishedAt,
     problems,
   );
-  if (report.decision !== "GO") problems.push("RELEASE_DECISION_NOT_GO");
+  if (report.rehearsalResult !== "PASS") {
+    problems.push("RELEASE_REHEARSAL_NOT_PASS");
+  }
+  if (!record(report.promotion)) {
+    problems.push("RELEASE_PROMOTION_SNAPSHOT_INVALID");
+  } else {
+    exactKeys(
+      report.promotion,
+      ["decision", "promotionEligible", "unresolvedBlockerCodes"],
+      "RELEASE_PROMOTION",
+      problems,
+    );
+    if (
+      !Array.isArray(report.promotion.unresolvedBlockerCodes) ||
+      report.promotion.promotionEligible !== false ||
+      !["NO_GO", "PENDING_FINAL_GATES"].includes(report.promotion.decision)
+    ) {
+      problems.push("RELEASE_PROMOTION_SNAPSHOT_INVALID");
+    }
+  }
   validateReleaseBindings(report, bindings, problems);
   if (forbiddenContent(JSON.stringify(report))) {
     problems.push("RELEASE_PII_OR_SECRET_RISK");
@@ -299,13 +319,210 @@ export function byteEvidenceDigest(source) {
   return `sha256:${createHash("sha256").update(source).digest("hex")}`;
 }
 
+/**
+ * Reabre os logs declarados pelo REL-00 e recalcula o digest dos bytes. O
+ * evidence.json sela o catalogo, mas nao pode ser a propria fonte de verdade
+ * para o conteudo dos artefatos que afirma ter executado.
+ */
+export async function localPhaseArtifactProblems(
+  localEvidence,
+  { readArtifact } = {},
+) {
+  if (typeof readArtifact !== "function") {
+    return ["RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_READER_REQUIRED"];
+  }
+  const candidateSha = String(localEvidence?.candidate?.sha ?? "");
+  const phases = localEvidence?.phases;
+  if (!FULL_SHA.test(candidateSha) || !Array.isArray(phases)) {
+    return ["RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_BINDING_INVALID"];
+  }
+
+  const problems = [];
+  if (phases.length !== REL00_REQUIRED_PHASES.length) {
+    problems.push("RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_CATALOG_INVALID");
+  }
+  for (const [index, phaseName] of REL00_REQUIRED_PHASES.entries()) {
+    const phase = phases[index];
+    const expectedRef = localPhaseLogRef(candidateSha, index, phaseName);
+    if (
+      !record(phase) ||
+      phase.name !== phaseName ||
+      phase.candidateSha !== candidateSha ||
+      phase.logRef !== expectedRef
+    ) {
+      problems.push(
+        `RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_PATH_INVALID:${phaseName}`,
+      );
+      continue;
+    }
+    if (!SHA256.test(String(phase.artifactSha256 ?? ""))) {
+      problems.push(
+        `RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_DIGEST_INVALID:${phaseName}`,
+      );
+      continue;
+    }
+
+    let source;
+    try {
+      source = await readArtifact(expectedRef);
+    } catch {
+      problems.push(
+        `RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_MISSING:${phaseName}`,
+      );
+      continue;
+    }
+    if (!isByteSource(source)) {
+      problems.push(
+        `RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_SOURCE_INVALID:${phaseName}`,
+      );
+      continue;
+    }
+    if (byteEvidenceDigest(source) !== phase.artifactSha256) {
+      problems.push(
+        `RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_DIGEST_MISMATCH:${phaseName}`,
+      );
+    }
+  }
+  return [...new Set(problems)].sort();
+}
+
+/**
+ * A forma JSON prova qual deployment staging foi selecionado; esta etapa
+ * assíncrona prova que o Git SHA desse deployment existe e pertence à linha do
+ * candidato. Os CLIs REL/FIELD chamam este helper com o Git local, em vez de
+ * confiar em booleanos preenchidos pelo operador no relatório.
+ */
+export async function stagingRollbackAncestryProblems(
+  report,
+  bindings,
+  { commitExists, isAncestor } = {},
+) {
+  if (typeof commitExists !== "function" || typeof isAncestor !== "function") {
+    return ["RELEASE_STAGING_ROLLBACK_ANCESTRY_CHECK_REQUIRED"];
+  }
+  const candidateManifest = bindings?.candidateManifest;
+  const stagingRailwayInventory = bindings?.stagingRailwayInventory;
+  if (
+    !record(candidateManifest) ||
+    !record(stagingRailwayInventory) ||
+    !FULL_SHA.test(String(report?.candidateSha ?? ""))
+  ) {
+    return ["RELEASE_STAGING_ROLLBACK_ANCESTRY_BINDING_INVALID"];
+  }
+  const classification = classifyRollbackTargets(
+    candidateManifest,
+    stagingRailwayInventory,
+    {
+      inventoryEnvironment: "staging",
+      redeployTargetRef: "currentDeployment",
+    },
+  );
+  if (
+    classification.problems.length > 0 ||
+    classification.buildOnlyServices.length > 0 ||
+    classification.absentServices.length > 0
+  ) {
+    return ["RELEASE_STAGING_ROLLBACK_ANCESTRY_BINDING_INVALID"];
+  }
+  const problems = [];
+  for (const target of classification.targets) {
+    let exists = false;
+    try {
+      exists = await commitExists(target.gitSha);
+    } catch {
+      exists = false;
+    }
+    if (!exists) {
+      problems.push(`RELEASE_STAGING_ROLLBACK_SHA_NOT_FOUND:${target.service}`);
+      continue;
+    }
+    let ancestor = false;
+    try {
+      ancestor = await isAncestor(target.gitSha, report.candidateSha);
+    } catch {
+      ancestor = false;
+    }
+    if (!ancestor) {
+      problems.push(
+        `RELEASE_STAGING_ROLLBACK_SHA_NOT_ANCESTOR:${target.service}`,
+      );
+    }
+  }
+  return [...new Set(problems)].sort();
+}
+
+/**
+ * Prende os três artefatos versionados aos blobs do SHA candidato. Digests
+ * autoconsistentes em arquivos fornecidos pelo operador não bastam: os bytes
+ * precisam ser exatamente os que o Git publicou no caminho canônico.
+ */
+export async function candidateTreeSourceProblems(
+  report,
+  bindings,
+  { readBlob } = {},
+) {
+  if (typeof readBlob !== "function") {
+    return ["RELEASE_CANDIDATE_TREE_READER_REQUIRED"];
+  }
+  if (!FULL_SHA.test(String(report?.candidateSha ?? ""))) {
+    return ["RELEASE_CANDIDATE_TREE_SHA_INVALID"];
+  }
+  const artifacts = [
+    {
+      path: "restaurant-os/docs/releases/rel-00-beta-candidate.json",
+      source: bindings?.candidateManifestSource,
+      code: "RELEASE_CANDIDATE_MANIFEST_NOT_FROM_CANDIDATE_TREE",
+    },
+    {
+      path: "restaurant-os/docs/releases/full-capability-sandbox.json",
+      source: bindings?.sandboxProfileSource,
+      code: "RELEASE_FULL_SANDBOX_NOT_FROM_CANDIDATE_TREE",
+    },
+    {
+      path: "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
+      source: bindings?.candidateRailwayInventorySource,
+      code: "RELEASE_CANDIDATE_INVENTORY_NOT_FROM_CANDIDATE_TREE",
+    },
+  ];
+  const problems = [];
+  for (const artifact of artifacts) {
+    if (!ArrayBuffer.isView(artifact.source)) {
+      problems.push(artifact.code);
+      continue;
+    }
+    let treeSource;
+    try {
+      treeSource = await readBlob(report.candidateSha, artifact.path);
+    } catch {
+      problems.push(artifact.code);
+      continue;
+    }
+    if (
+      !ArrayBuffer.isView(treeSource) ||
+      !byteSourceBuffer(treeSource).equals(byteSourceBuffer(artifact.source))
+    ) {
+      problems.push(artifact.code);
+    }
+  }
+  return [...new Set(problems)].sort();
+}
+
 function validateReleaseBindings(report, bindings, problems) {
   if (!record(bindings)) {
     problems.push("RELEASE_BINDINGS_REQUIRED");
     return;
   }
-  const { candidateManifest, candidateManifestSource, localEvidence } =
-    bindings;
+  const {
+    candidateManifest,
+    candidateManifestSource,
+    candidateRailwayInventory,
+    candidateRailwayInventorySource,
+    sandboxProfile,
+    sandboxProfileSource,
+    localEvidence,
+    stagingRailwayInventory,
+    stagingRailwayInventorySource,
+  } = bindings;
   const localEvidenceSource = bindings.localEvidenceSource;
 
   if (!record(candidateManifest)) {
@@ -326,6 +543,24 @@ function validateReleaseBindings(report, bindings, problems) {
   ) {
     problems.push("RELEASE_CANDIDATE_MANIFEST_DIGEST_MISMATCH");
   }
+  if (!record(sandboxProfile)) {
+    problems.push("RELEASE_FULL_SANDBOX_REQUIRED");
+  } else {
+    if (fullCapabilitySandboxProblems(sandboxProfile).length > 0) {
+      problems.push("RELEASE_FULL_SANDBOX_INVALID");
+    }
+    if (!sourceMatchesValue(sandboxProfileSource, sandboxProfile)) {
+      problems.push("RELEASE_FULL_SANDBOX_SOURCE_MISMATCH");
+    }
+  }
+  if (!isByteSource(sandboxProfileSource)) {
+    problems.push("RELEASE_FULL_SANDBOX_SOURCE_REQUIRED");
+  } else if (
+    byteEvidenceDigest(sandboxProfileSource) !==
+    report?.evidence?.fullCapabilitySandboxSha256
+  ) {
+    problems.push("RELEASE_FULL_SANDBOX_DIGEST_MISMATCH");
+  }
   if (!record(localEvidence)) {
     problems.push("RELEASE_LOCAL_EVIDENCE_REQUIRED");
   } else if (!sourceMatchesValue(localEvidenceSource, localEvidence)) {
@@ -340,7 +575,162 @@ function validateReleaseBindings(report, bindings, problems) {
     problems.push("RELEASE_LOCAL_EVIDENCE_DIGEST_MISMATCH");
   }
 
-  if (!record(candidateManifest) || !record(localEvidence)) return;
+  if (!record(candidateRailwayInventory)) {
+    problems.push("RELEASE_CANDIDATE_RAILWAY_INVENTORY_REQUIRED");
+  } else {
+    if (railwayInventoryProblems(candidateRailwayInventory).length > 0) {
+      problems.push("RELEASE_CANDIDATE_RAILWAY_INVENTORY_INVALID");
+    }
+    if (
+      !sourceMatchesValue(
+        candidateRailwayInventorySource,
+        candidateRailwayInventory,
+      )
+    ) {
+      problems.push("RELEASE_CANDIDATE_RAILWAY_INVENTORY_SOURCE_MISMATCH");
+    }
+  }
+  if (!isByteSource(candidateRailwayInventorySource)) {
+    problems.push("RELEASE_CANDIDATE_RAILWAY_INVENTORY_SOURCE_REQUIRED");
+  } else {
+    const inventoryDigest = byteEvidenceDigest(candidateRailwayInventorySource);
+    if (inventoryDigest !== report?.evidence?.candidateRailwayInventorySha256) {
+      problems.push("RELEASE_CANDIDATE_RAILWAY_INVENTORY_DIGEST_MISMATCH");
+    }
+    if (
+      inventoryDigest !== candidateManifest?.railwayInventoryBinding?.sha256
+    ) {
+      problems.push("RELEASE_CANDIDATE_INVENTORY_BINDING_MISMATCH");
+    }
+  }
+  if (
+    record(candidateManifest) &&
+    record(candidateRailwayInventory) &&
+    record(sandboxProfile) &&
+    isByteSource(candidateRailwayInventorySource)
+  ) {
+    const candidateBindingProblems = candidateInventoryBindingProblems({
+      manifest: candidateManifest,
+      inventory: candidateRailwayInventory,
+      inventoryText: candidateRailwayInventorySource,
+      sandboxProfile,
+    });
+    if (candidateBindingProblems.length > 0) {
+      problems.push("RELEASE_CANDIDATE_BINDINGS_INVALID");
+    }
+  }
+
+  if (!record(stagingRailwayInventory)) {
+    problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_REQUIRED");
+  } else {
+    if (
+      railwayInventoryProblems(stagingRailwayInventory, {
+        expectedEnvironment: "staging",
+      }).length > 0
+    ) {
+      problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_INVALID");
+    }
+    if (
+      !sourceMatchesValue(
+        stagingRailwayInventorySource,
+        stagingRailwayInventory,
+      )
+    ) {
+      problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_SOURCE_MISMATCH");
+    }
+    if (stagingRailwayInventory.state !== "AUTHENTICATED_COMPLETE") {
+      problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_INCOMPLETE");
+    }
+  }
+  if (!isByteSource(stagingRailwayInventorySource)) {
+    problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_SOURCE_REQUIRED");
+  } else if (
+    byteEvidenceDigest(stagingRailwayInventorySource) !==
+    report?.evidence?.stagingRailwayInventorySha256
+  ) {
+    problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_DIGEST_MISMATCH");
+  }
+
+  if (
+    record(candidateRailwayInventory) &&
+    record(stagingRailwayInventory) &&
+    candidateRailwayInventory.environment?.id ===
+      stagingRailwayInventory.environment?.id
+  ) {
+    problems.push("RELEASE_RAILWAY_ENVIRONMENTS_MUST_DIFFER");
+  }
+
+  if (
+    record(candidateRailwayInventory) &&
+    record(stagingRailwayInventory) &&
+    candidateRailwayInventory.project?.id !== null &&
+    candidateRailwayInventory.project?.id !==
+      stagingRailwayInventory.project?.id
+  ) {
+    problems.push("RELEASE_RAILWAY_PROJECT_MISMATCH");
+  }
+
+  if (
+    record(candidateRailwayInventory) &&
+    record(stagingRailwayInventory) &&
+    candidateRailwayInventory.environment?.name ===
+      stagingRailwayInventory.environment?.name
+  ) {
+    problems.push("RELEASE_RAILWAY_ENVIRONMENT_NAME_COLLISION");
+  }
+
+  if (
+    record(stagingRailwayInventory) &&
+    stagingRailwayInventory.repositoryHead !== report.candidateSha
+  ) {
+    problems.push("RELEASE_STAGING_INVENTORY_HEAD_MISMATCH");
+  }
+  if (record(stagingRailwayInventory)) {
+    const stagingCapturedAt = instant(stagingRailwayInventory.capturedAt);
+    const releaseStartedAt = instant(report.startedAt);
+    if (
+      !stagingCapturedAt ||
+      !releaseStartedAt ||
+      stagingCapturedAt > releaseStartedAt ||
+      releaseStartedAt - stagingCapturedAt > STAGING_INVENTORY_MAX_AGE_MS
+    ) {
+      problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_CAPTURE_INVALID");
+    }
+  }
+
+  if (
+    !record(candidateManifest) ||
+    !record(sandboxProfile) ||
+    !record(localEvidence) ||
+    !record(candidateRailwayInventory) ||
+    !record(stagingRailwayInventory)
+  ) {
+    return;
+  }
+
+  if (forbiddenContent(JSON.stringify(stagingRailwayInventory))) {
+    problems.push("RELEASE_STAGING_RAILWAY_INVENTORY_PII_OR_SECRET_RISK");
+  }
+  if (forbiddenContent(JSON.stringify(candidateRailwayInventory))) {
+    problems.push("RELEASE_CANDIDATE_RAILWAY_INVENTORY_PII_OR_SECRET_RISK");
+  }
+
+  if (
+    canonicalJson(report.promotion) !==
+    canonicalJson({
+      decision: candidateManifest.promotion?.decision,
+      promotionEligible: candidateManifest.promotion?.promotionEligible,
+      unresolvedBlockerCodes: candidateManifest.promotion?.blockerCodes,
+    })
+  ) {
+    problems.push("RELEASE_PROMOTION_SNAPSHOT_MISMATCH");
+  }
+  if (
+    report.promotion?.promotionEligible !== false ||
+    !["NO_GO", "PENDING_FINAL_GATES"].includes(report.promotion?.decision)
+  ) {
+    problems.push("RELEASE_PROMOTION_SNAPSHOT_INVALID");
+  }
   validateLocalReleaseEvidence(localEvidence, problems);
   if (forbiddenContent(JSON.stringify(candidateManifest))) {
     problems.push("RELEASE_CANDIDATE_MANIFEST_PII_OR_SECRET_RISK");
@@ -367,12 +757,15 @@ function validateReleaseBindings(report, bindings, problems) {
     problems.push("RELEASE_LOCAL_EVIDENCE_BRANCH_MISMATCH");
   }
   if (
-    localCandidate.baseSha !== report.baseSha ||
-    localCandidate.baseSha !== candidateManifest.candidate?.baseSha
+    localCandidate.migrationPolicyBaseSha !== report.migrationPolicyBaseSha ||
+    localCandidate.migrationPolicyBaseSha !==
+      candidateManifest.migrationPolicy?.baseSha
   ) {
     problems.push("RELEASE_LOCAL_EVIDENCE_BASE_SHA_MISMATCH");
   }
-  if (report.baseSha !== candidateManifest.candidate?.baseSha) {
+  if (
+    report.migrationPolicyBaseSha !== candidateManifest.migrationPolicy?.baseSha
+  ) {
     problems.push("RELEASE_CANDIDATE_MANIFEST_BASE_SHA_MISMATCH");
   }
 
@@ -393,33 +786,38 @@ function validateReleaseBindings(report, bindings, problems) {
     );
     if (
       localSchema.migrationHead !== report.migrationHead ||
-      localSchema.migrationHead !== candidateManifest.schema?.migrationHead
+      localSchema.migrationHead !==
+        candidateManifest.schemaActual?.migrationHead
     ) {
       problems.push("RELEASE_LOCAL_EVIDENCE_MIGRATION_HEAD_MISMATCH");
     }
     if (
-      localSchema.migrationCount !== candidateManifest.schema?.migrationCount
+      localSchema.migrationCount !==
+      candidateManifest.schemaActual?.migrationCount
     ) {
       problems.push("RELEASE_LOCAL_EVIDENCE_MIGRATION_COUNT_MISMATCH");
     }
     if (
       localSchema.schemaFingerprint !== report.evidence?.schemaFingerprint ||
       localSchema.schemaFingerprint !==
-        candidateManifest.schema?.schemaFingerprint
+        candidateManifest.schemaActual?.schemaFingerprint
     ) {
       problems.push("RELEASE_LOCAL_EVIDENCE_SCHEMA_FINGERPRINT_MISMATCH");
     }
     if (
       !SHA256.test(String(localSchema.datamodelFingerprint ?? "")) ||
-      localSchema.datamodelFingerprint !== report.evidence?.datamodelFingerprint
+      localSchema.datamodelFingerprint !==
+        report.evidence?.datamodelFingerprint ||
+      localSchema.datamodelFingerprint !==
+        candidateManifest.schemaActual?.datamodelFingerprint
     ) {
       problems.push("RELEASE_LOCAL_EVIDENCE_DATAMODEL_FINGERPRINT_MISMATCH");
     }
   }
   if (
-    report.migrationHead !== candidateManifest.schema?.migrationHead ||
+    report.migrationHead !== candidateManifest.schemaActual?.migrationHead ||
     report.evidence?.schemaFingerprint !==
-      candidateManifest.schema?.schemaFingerprint
+      candidateManifest.schemaActual?.schemaFingerprint
   ) {
     problems.push("RELEASE_CANDIDATE_MANIFEST_SCHEMA_MISMATCH");
   }
@@ -442,6 +840,26 @@ function validateReleaseBindings(report, bindings, problems) {
       canonicalJson(candidateManifest.runtimePrerequisites)
   ) {
     problems.push("RELEASE_RUNTIME_PREREQUISITES_MISMATCH");
+  }
+  if (
+    canonicalJson(localEvidence.promotion) !==
+    canonicalJson({
+      decision: candidateManifest.promotion?.decision,
+      promotionEligible: candidateManifest.promotion?.promotionEligible,
+      blockerCodes: candidateManifest.promotion?.blockerCodes,
+    })
+  ) {
+    problems.push("RELEASE_LOCAL_EVIDENCE_PROMOTION_MISMATCH");
+  }
+  if (
+    localCandidate.railwayInventory?.state !==
+      candidateRailwayInventory.state ||
+    localCandidate.railwayInventory?.repositoryHead !==
+      candidateRailwayInventory.repositoryHead ||
+    localCandidate.railwayInventory?.sha256 !==
+      candidateManifest.railwayInventoryBinding?.sha256
+  ) {
+    problems.push("RELEASE_LOCAL_EVIDENCE_INVENTORY_MISMATCH");
   }
 }
 
@@ -510,12 +928,16 @@ function isByteSource(source) {
   return typeof source === "string" || ArrayBuffer.isView(source);
 }
 
+function byteSourceBuffer(source) {
+  return typeof source === "string"
+    ? Buffer.from(source, "utf8")
+    : Buffer.from(source.buffer, source.byteOffset, source.byteLength);
+}
+
 function byteSourceText(source) {
   return typeof source === "string"
     ? source
-    : Buffer.from(source.buffer, source.byteOffset, source.byteLength).toString(
-        "utf8",
-      );
+    : byteSourceBuffer(source).toString("utf8");
 }
 
 function validateLocalReleaseEvidence(localEvidence, problems) {
@@ -526,6 +948,8 @@ function validateLocalReleaseEvidence(localEvidence, problems) {
       "releaseId",
       "gate",
       "candidate",
+      "validationScope",
+      "promotion",
       "startedAt",
       "finishedAt",
       "result",
@@ -542,8 +966,9 @@ function validateLocalReleaseEvidence(localEvidence, problems) {
     problems,
   );
   if (
-    localEvidence.schemaVersion !== 1 ||
+    localEvidence.schemaVersion !== 2 ||
     localEvidence.gate !== "REL-00-candidate-verification" ||
+    localEvidence.validationScope !== "LOCAL_CANDIDATE_VERIFICATION" ||
     localEvidence.result !== "PASS" ||
     localEvidence.failedPhase !== null
   ) {
@@ -572,18 +997,59 @@ function validateLocalReleaseEvidence(localEvidence, problems) {
   } else {
     exactKeys(
       candidate,
-      ["sha", "branch", "baseSha", "schema"],
+      ["sha", "branch", "migrationPolicyBaseSha", "railwayInventory", "schema"],
       "RELEASE_LOCAL_EVIDENCE_CANDIDATE",
       problems,
     );
     if (
       !FULL_SHA.test(String(candidate.sha ?? "")) ||
-      !FULL_SHA.test(String(candidate.baseSha ?? "")) ||
+      !FULL_SHA.test(String(candidate.migrationPolicyBaseSha ?? "")) ||
       !SAFE_GIT_BRANCH.test(String(candidate.branch ?? ""))
     ) {
       problems.push("RELEASE_LOCAL_EVIDENCE_CANDIDATE_INVALID");
     }
     validateLocalSchema(candidate.schema, problems);
+    if (!record(candidate.railwayInventory)) {
+      problems.push("RELEASE_LOCAL_EVIDENCE_INVENTORY_INVALID");
+    } else {
+      exactKeys(
+        candidate.railwayInventory,
+        ["repositoryHead", "sha256", "state"],
+        "RELEASE_LOCAL_EVIDENCE_INVENTORY",
+        problems,
+      );
+      if (
+        !FULL_SHA.test(
+          String(candidate.railwayInventory.repositoryHead ?? ""),
+        ) ||
+        !SHA256.test(String(candidate.railwayInventory.sha256 ?? "")) ||
+        !["AUTHENTICATED_PARTIAL", "AUTHENTICATED_COMPLETE"].includes(
+          candidate.railwayInventory.state,
+        )
+      ) {
+        problems.push("RELEASE_LOCAL_EVIDENCE_INVENTORY_INVALID");
+      }
+    }
+  }
+
+  if (!record(localEvidence.promotion)) {
+    problems.push("RELEASE_LOCAL_EVIDENCE_PROMOTION_INVALID");
+  } else {
+    exactKeys(
+      localEvidence.promotion,
+      ["blockerCodes", "decision", "promotionEligible"],
+      "RELEASE_LOCAL_EVIDENCE_PROMOTION",
+      problems,
+    );
+    if (
+      !["NO_GO", "PENDING_FINAL_GATES"].includes(
+        localEvidence.promotion.decision,
+      ) ||
+      localEvidence.promotion.promotionEligible !== false ||
+      !Array.isArray(localEvidence.promotion.blockerCodes)
+    ) {
+      problems.push("RELEASE_LOCAL_EVIDENCE_PROMOTION_INVALID");
+    }
   }
 
   const runner = localEvidence.runner;
@@ -670,7 +1136,7 @@ function validateLocalPhases(
     problems.push("RELEASE_LOCAL_EVIDENCE_PHASE_CATALOG_INVALID");
   }
   let previousFinishedAt = evidenceStartedAt;
-  for (const phase of phases) {
+  for (const [index, phase] of phases.entries()) {
     if (!record(phase)) {
       problems.push("RELEASE_LOCAL_EVIDENCE_PHASE_INVALID");
       continue;
@@ -724,11 +1190,8 @@ function validateLocalPhases(
         `RELEASE_LOCAL_EVIDENCE_PHASE_ARTIFACT_INVALID:${phaseName}`,
       );
     }
-    const expectedLog = new RegExp(
-      `^artifacts/release/${candidateSha}/logs/\\d{2}-${escapeRegex(phaseName)}\\.log$`,
-      "u",
-    );
-    if (!expectedLog.test(String(phase.logRef ?? ""))) {
+    const expectedLog = localPhaseLogRef(candidateSha, index, phaseName);
+    if (phase.logRef !== expectedLog) {
       problems.push(`RELEASE_LOCAL_EVIDENCE_PHASE_LOG_INVALID:${phaseName}`);
     }
     validateTestSummary(phase.testSummary, phaseName, problems);
@@ -827,6 +1290,13 @@ function safeToolValue(value) {
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+function localPhaseLogRef(candidateSha, index, phaseName) {
+  return (
+    `artifacts/release/${candidateSha}/logs/` +
+    `${String(index + 1).padStart(2, "0")}-${phaseName}.log`
+  );
 }
 
 /**
@@ -1030,6 +1500,9 @@ function validateEvidence(evidence, problems) {
       "localEvidenceSha256",
       "localEvidenceRef",
       "candidateManifestSha256",
+      "fullCapabilitySandboxSha256",
+      "candidateRailwayInventorySha256",
+      "stagingRailwayInventorySha256",
       "programTruthDigest",
       "schemaFingerprint",
       "datamodelFingerprint",
@@ -1040,6 +1513,9 @@ function validateEvidence(evidence, problems) {
   for (const key of [
     "localEvidenceSha256",
     "candidateManifestSha256",
+    "fullCapabilitySandboxSha256",
+    "candidateRailwayInventorySha256",
+    "stagingRailwayInventorySha256",
     "programTruthDigest",
   ]) {
     if (!SHA256.test(String(evidence[key] ?? ""))) {
@@ -1199,7 +1675,7 @@ function validateRollback(
   rollback,
   services,
   candidateSha,
-  baseSha,
+  bindings,
   releaseStartedAt,
   releaseFinishedAt,
   problems,
@@ -1211,7 +1687,6 @@ function validateRollback(
   exactKeys(
     rollback,
     [
-      "targetSha",
       "services",
       "nMinusOneSchemaCompatible",
       "startedAt",
@@ -1224,15 +1699,26 @@ function validateRollback(
     "RELEASE_ROLLBACK",
     problems,
   );
-  if (!FULL_SHA.test(String(rollback.targetSha ?? ""))) {
-    problems.push("RELEASE_ROLLBACK_SHA_INVALID");
-  } else {
-    if (rollback.targetSha !== baseSha) {
-      problems.push("RELEASE_ROLLBACK_SHA_MISMATCH");
-    }
-    if (rollback.targetSha === candidateSha) {
-      problems.push("RELEASE_ROLLBACK_SHA_NOT_N_MINUS_ONE");
-    }
+  const candidateManifest = bindings?.candidateManifest;
+  const railwayInventory = bindings?.stagingRailwayInventory;
+  const classification =
+    record(candidateManifest) && record(railwayInventory)
+      ? classifyRollbackTargets(candidateManifest, railwayInventory, {
+          inventoryEnvironment: "staging",
+          // REL-01 volta ao snapshot imediatamente anterior da propria
+          // staging. O targetRef do candidato descreve rollback production e
+          // nunca pode selecionar history/IDs de outro ambiente.
+          redeployTargetRef: "currentDeployment",
+        })
+      : null;
+  if (!classification || classification.problems.length > 0) {
+    problems.push("RELEASE_ROLLBACK_BINDING_INVALID");
+  } else if (
+    railwayInventory.state !== "AUTHENTICATED_COMPLETE" ||
+    classification.buildOnlyServices.length > 0 ||
+    classification.absentServices.length > 0
+  ) {
+    problems.push("RELEASE_ROLLBACK_TARGETS_NOT_EXECUTABLE");
   }
   if (!record(rollback.services)) {
     problems.push("RELEASE_ROLLBACK_DEPLOYMENTS_INVALID");
@@ -1251,32 +1737,45 @@ function validateRollback(
       }
       exactKeys(
         value,
-        ["disposition", "deploymentId"],
+        ["disposition", "deploymentId", "gitSha", "targetRef"],
         `RELEASE_ROLLBACK_SERVICE:${service}`,
         problems,
       );
-      if (!OPAQUE_REF.test(String(value.deploymentId ?? ""))) {
-        problems.push(`RELEASE_ROLLBACK_DEPLOYMENT_INVALID:${service}`);
-      }
-      const expectedDisposition =
-        RELEASE_SERVICE_DISPOSITIONS[service] === "DEPLOYED"
-          ? "ROLLED_BACK"
-          : "RETAINED";
+      const rollbackPlan = candidateManifest?.services?.[service]?.rollback;
+      const observed = railwayInventory?.services?.[service];
+      const retained = rollbackPlan?.strategy === "RETAIN";
+      const expectedDisposition = retained ? "RETAINED" : "ROLLED_BACK";
       if (value.disposition !== expectedDisposition) {
         problems.push(`RELEASE_ROLLBACK_DISPOSITION_MISMATCH:${service}`);
       }
       const releaseService = record(services?.[service])
         ? services[service]
         : null;
-      const expectedDeploymentId =
-        expectedDisposition === "ROLLED_BACK"
-          ? releaseService?.beforeDeploymentId
-          : releaseService?.afterDeploymentId;
-      if (
-        typeof expectedDeploymentId === "string" &&
-        value.deploymentId !== expectedDeploymentId
-      ) {
-        problems.push(`RELEASE_ROLLBACK_DEPLOYMENT_MISMATCH:${service}`);
+      if (retained) {
+        if (
+          value.deploymentId !== null ||
+          value.gitSha !== null ||
+          value.targetRef !== null
+        ) {
+          problems.push(`RELEASE_ROLLBACK_RETAIN_TARGET_INVALID:${service}`);
+        }
+      } else {
+        const targetRef = "currentDeployment";
+        const target = record(observed?.[targetRef])
+          ? observed[targetRef]
+          : null;
+        if (
+          !target ||
+          value.targetRef !== targetRef ||
+          value.deploymentId !== target.deploymentId ||
+          value.gitSha !== target.gitSha ||
+          releaseService?.beforeDeploymentId !== target.deploymentId
+        ) {
+          problems.push(`RELEASE_ROLLBACK_DEPLOYMENT_MISMATCH:${service}`);
+        }
+        if (value.gitSha === candidateSha) {
+          problems.push(`RELEASE_ROLLBACK_SHA_NOT_N_MINUS_ONE:${service}`);
+        }
       }
     }
   }
@@ -1572,7 +2071,9 @@ function forbiddenContent(serialized) {
       serialized,
     ) ||
     /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/iu.test(serialized) ||
-    /\+?55\D*\d{2}\D*\d{4,5}\D*\d{4}/u.test(serialized) ||
+    /(?<![A-Za-z0-9])\+?55[ ()-]*\d{2}[ ()-]*\d{4,5}[ -]*\d{4}(?![A-Za-z0-9])/u.test(
+      serialized,
+    ) ||
     /["']?(?:password|secret|authorization|cookie|trackingToken|api[_-]?key|access[_-]?token|client[_-]?secret)["']?\s*[=:]/iu.test(
       serialized,
     ) ||

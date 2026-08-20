@@ -13,17 +13,27 @@
 import { spawn, spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import process from "node:process";
+import { TextDecoder } from "node:util";
 
 import {
+  candidateInventoryBindingProblems,
   candidateManifestProblems,
   canonicalCapabilityKeyProblems,
+  fullCapabilitySandboxProblems,
   migrationHistoryProblems,
+  railwayInventoryProblems,
 } from "./release-candidate.mjs";
 import { schemaIdentity } from "./schema-identity.mjs";
 
 /** Caminho versionado do snapshot congelado do candidato, relativo a raiz do repo. */
 export const CANDIDATE_MANIFEST_REPO_PATH =
   "restaurant-os/docs/releases/rel-00-beta-candidate.json";
+
+export const FULL_CAPABILITY_SANDBOX_REPO_PATH =
+  "restaurant-os/docs/releases/full-capability-sandbox.json";
+
+export const RAILWAY_INVENTORY_REPO_PATH =
+  "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json";
 
 /** Pathspec unico da janela de migrations julgada pela policy destrutiva. */
 export const MIGRATION_PATHSPEC =
@@ -67,8 +77,63 @@ export function runCaptured(
   });
 }
 
+export function runCapturedBytes(
+  command,
+  args,
+  { cwd = process.cwd(), env = process.env } = {},
+) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn(command, args, {
+      cwd,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+      shell: false,
+    });
+    const stdout = [];
+    const stderr = [];
+    child.stdout.on("data", (chunk) => {
+      stdout.push(Buffer.from(chunk));
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr.push(Buffer.from(chunk));
+    });
+    child.once("error", rejectPromise);
+    child.once("exit", (code) =>
+      resolvePromise({
+        code: code ?? 1,
+        stdout: Buffer.concat(stdout),
+        stderr: Buffer.concat(stderr),
+      }),
+    );
+  });
+}
+
+/** Decodifica JSON versionado sem substituir silenciosamente bytes UTF-8 invalidos. */
+export function parseStrictJsonBytes(source, label = "JSON") {
+  if (!ArrayBuffer.isView(source)) {
+    throw new TypeError(`${label}: fonte binaria obrigatoria`);
+  }
+  const bytes = Buffer.from(
+    source.buffer,
+    source.byteOffset,
+    source.byteLength,
+  );
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error(`${label}: UTF-8 invalido`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`${label}: JSON invalido`);
+  }
+}
+
 /**
- * Runner git preso a um cwd. `git(args)` devolve stdout e falha fechado;
+ * Runner git preso a um cwd. `git(args)` devolve stdout textual e falha
+ * fechado; `git.bytes(args)` preserva os bytes crus para blobs/proveniencia;
  * `git.exitCode(args)` existe para consultas cuja resposta E o exit code
  * (ex.: `merge-base --is-ancestor`), sem transformar "nao" em excecao.
  */
@@ -79,6 +144,16 @@ export function createGitRunner({ cwd }) {
         throw new CommandFailure(
           result.code,
           `git ${args[0] ?? ""} falhou: ${result.stderr.trim()}`,
+        );
+      }
+      return result.stdout;
+    });
+  git.bytes = (args) =>
+    runCapturedBytes("git", args, { cwd }).then((result) => {
+      if (result.code !== 0) {
+        throw new CommandFailure(
+          result.code,
+          `git ${args[0] ?? ""} falhou: ${result.stderr.toString("utf8").trim()}`,
         );
       }
       return result.stdout;
@@ -230,39 +305,98 @@ export async function verifyVersionedCandidateManifest({
   git,
   projectRoot,
 }) {
-  await git(["ls-files", "--error-unmatch", "--", CANDIDATE_MANIFEST_REPO_PATH]);
-  const candidateManifest = JSON.parse(
-    await git(["show", `${candidateSha}:${CANDIDATE_MANIFEST_REPO_PATH}`]),
+  await git([
+    "ls-files",
+    "--error-unmatch",
+    "--",
+    CANDIDATE_MANIFEST_REPO_PATH,
+  ]);
+  await git([
+    "ls-files",
+    "--error-unmatch",
+    "--",
+    FULL_CAPABILITY_SANDBOX_REPO_PATH,
+  ]);
+  await git(["ls-files", "--error-unmatch", "--", RAILWAY_INVENTORY_REPO_PATH]);
+  const candidateManifest = parseStrictJsonBytes(
+    await git.bytes([
+      "show",
+      `${candidateSha}:${CANDIDATE_MANIFEST_REPO_PATH}`,
+    ]),
+    "candidateManifest",
+  );
+  const sandboxProfile = parseStrictJsonBytes(
+    await git.bytes([
+      "show",
+      `${candidateSha}:${FULL_CAPABILITY_SANDBOX_REPO_PATH}`,
+    ]),
+    "fullCapabilitySandbox",
+  );
+  const railwayInventoryBytes = await git.bytes([
+    "show",
+    `${candidateSha}:${RAILWAY_INVENTORY_REPO_PATH}`,
+  ]);
+  const railwayInventory = parseStrictJsonBytes(
+    railwayInventoryBytes,
+    "railwayInventory",
   );
   const manifestProblems = candidateManifestProblems(candidateManifest);
   if (manifestProblems.length > 0) {
     throw new Error(manifestProblems.join("; "));
+  }
+  const sandboxProblems = fullCapabilitySandboxProblems(sandboxProfile);
+  if (sandboxProblems.length > 0) {
+    throw new Error(sandboxProblems.join("; "));
+  }
+  const inventoryProblems = railwayInventoryProblems(railwayInventory);
+  inventoryProblems.push(
+    ...candidateInventoryBindingProblems({
+      manifest: candidateManifest,
+      inventory: railwayInventory,
+      inventoryText: railwayInventoryBytes,
+      sandboxProfile,
+    }),
+  );
+  if (inventoryProblems.length > 0) {
+    throw new Error(inventoryProblems.join("; "));
   }
   if (candidateManifest.candidate.branch !== candidateBranch) {
     throw new Error(
       `manifest candidate.branch ${candidateManifest.candidate.branch} diverge de ${candidateBranch}`,
     );
   }
-  await assertCommit(git, candidateManifest.candidate.baseSha);
-  await assertAncestor(git, candidateManifest.candidate.baseSha, candidateSha);
-  for (const [service, config] of Object.entries(candidateManifest.services)) {
-    await assertCommit(git, config.rollbackTarget.gitSha);
-    await assertAncestor(git, config.rollbackTarget.gitSha, candidateSha);
-    if (config.rollbackTarget.gitSha !== candidateManifest.candidate.baseSha) {
-      throw new Error(`rollback target divergente para ${service}`);
+  await assertCommit(git, candidateManifest.migrationPolicy.baseSha);
+  await assertAncestor(
+    git,
+    candidateManifest.migrationPolicy.baseSha,
+    candidateSha,
+  );
+  const inventoryShas = new Set([railwayInventory.repositoryHead]);
+  for (const service of Object.values(railwayInventory.services)) {
+    for (const key of ["currentDeployment", "previousSuccessfulDeployment"]) {
+      const gitSha = service[key]?.gitSha;
+      if (gitSha) inventoryShas.add(gitSha);
     }
+  }
+  for (const gitSha of inventoryShas) {
+    await assertCommit(git, gitSha);
+    await assertAncestor(git, gitSha, candidateSha);
   }
   const actualSchema = schemaIdentity(
     resolve(projectRoot, "services/api/prisma/migrations"),
   );
   if (
-    actualSchema.migrationHead !== candidateManifest.schema.migrationHead ||
+    actualSchema.migrationHead !==
+      candidateManifest.schemaActual.migrationHead ||
     actualSchema.schemaFingerprint !==
-      candidateManifest.schema.schemaFingerprint ||
-    actualSchema.migrationCount !== candidateManifest.schema.migrationCount
+      candidateManifest.schemaActual.schemaFingerprint ||
+    actualSchema.datamodelFingerprint !==
+      candidateManifest.schemaActual.datamodelFingerprint ||
+    actualSchema.migrationCount !==
+      candidateManifest.schemaActual.migrationCount
   ) {
     throw new Error(
-      `schema identity diverge do snapshot: atual=${JSON.stringify(actualSchema)} manifesto=${JSON.stringify(candidateManifest.schema)}`,
+      `schema identity diverge do snapshot: atual=${JSON.stringify(actualSchema)} manifesto=${JSON.stringify(candidateManifest.schemaActual)}`,
     );
   }
   const capabilitySource = await git([
@@ -273,8 +407,19 @@ export async function verifyVersionedCandidateManifest({
     source: capabilitySource,
     manifestProfile: candidateManifest.betaProfile,
   });
+  capabilityProblems.push(
+    ...canonicalCapabilityKeyProblems({
+      source: capabilitySource,
+      manifestProfile: sandboxProfile.capabilities,
+    }),
+  );
   if (capabilityProblems.length > 0) {
     throw new Error(capabilityProblems.join("; "));
   }
-  return { candidateManifest, actualSchema };
+  return {
+    candidateManifest,
+    actualSchema,
+    railwayInventory,
+    sandboxProfile,
+  };
 }

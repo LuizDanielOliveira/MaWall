@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "profileId": "FULL_CAPABILITY_SANDBOX",
+  "environment": "sandbox",
+  "status": "BLOCKED",
+  "decision": "NO_GO",
+  "promotionEligible": false,
+  "capabilities": {
+    "PUBLIC_STOREFRONT": "true",
+    "PUBLIC_PICKUP": "true",
+    "PUBLIC_DELIVERY": "true",
+    "PUBLIC_PIX_ONLINE": "true",
+    "PUBLIC_CARD_ONLINE": "true",
+    "PUBLIC_VOUCHER_ON_DELIVERY": "true",
+    "AI_MODE": "autonomous",
+    "IFOOD_ENABLED": "true",
+    "INTEGRATION_WRITES_ENABLED": "true",
+    "IMPERSONATION_ENABLED": "true",
+    "SELF_SERVICE_ONBOARDING": "true",
+    "DELIVERY_ENABLED": "true",
+    "PUBLIC_COUPON": "true",
+    "PUBLIC_ADDRESS_MAP": "true"
+  },
+  "adapters": {
+    "ai": {
+      "mode": "DETERMINISTIC",
+      "evidenceId": null
+    },
+    "billing": {
+      "mode": "FAKE",
+      "evidenceId": null
+    },
+    "captcha": {
+      "mode": "DISABLED",
+      "evidenceId": null
+    },
+    "card": {
+      "mode": "DISABLED",
+      "evidenceId": null
+    },
+    "delivery": {
+      "mode": "SHADOW",
+      "evidenceId": null
+    },
+    "edge-print": {
+      "mode": "FAKE",
+      "evidenceId": null
+    },
+    "fiscal": {
+      "mode": "DISABLED",
+      "evidenceId": null
+    },
+    "geocoding": {
+      "mode": "DISABLED",
+      "evidenceId": null
+    },
+    "ifood": {
+      "mode": "DISABLED",
+      "evidenceId": null
+    },
+    "integration-event-publisher": {
+      "mode": "NOOP",
+      "evidenceId": null
+    },
+    "mail": {
+      "mode": "NOOP",
+      "evidenceId": null
+    },
+    "media-storage": {
+      "mode": "DISABLED",
+      "evidenceId": null
+    },
+    "pix": {
+      "mode": "SHADOW",
+      "evidenceId": null
+    },
+    "tef": {
+      "mode": "MANUAL",
+      "evidenceId": null
+    }
+  },
+  "blockingAdapters": [
+    "ai",
+    "billing",
+    "captcha",
+    "card",
+    "delivery",
+    "edge-print",
+    "fiscal",
+    "geocoding",
+    "ifood",
+    "integration-event-publisher",
+    "mail",
+    "media-storage",
+    "pix",
+    "tef"
+  ]
+}

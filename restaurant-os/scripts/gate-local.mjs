@@ -18,9 +18,9 @@
  * Limites honestos:
  *  - o caminho padrao nao executa E2E, Kafka/Redpanda, browser matrix, restore
  *    nem o gate integral de release;
- *  - lint integral da API, 2 testes PUB-01, Program Truth e recovery tem divida
- *    conhecida em 20/08/2026; o gate executa os outros 4.652 unitarios da API,
- *    contem exatamente as 7 fixtures legadas e reprova qualquer oitavo achado;
+ *  - lint integral da API e recovery tem divida conhecida em 20/08/2026; o
+ *    gate executa os 4.654 unitarios da API, contem exatamente as 7 fixtures
+ *    legadas e reprova qualquer oitavo achado;
  *  - `--com-banco` exige TEST_DATABASE_URL e, para fresh-account, REDIS_URL;
  *  - mudanca de layout ainda exige o gate de navegador no container Linux.
  */
@@ -74,9 +74,9 @@ const gateDocumentPaths = new Set([
   "restaurant-os/docs/releases/rel-01-rehearsal.template.json",
   "restaurant-os/docs/field/field-01-rehearsal.template.json",
   "restaurant-os/docs/releases/rel-00-beta-candidate.json",
+  "restaurant-os/docs/releases/full-capability-sandbox.json",
+  "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
 ]);
-const apiUnitRequiredPattern =
-  "^(?!PublicStoreController PUB-01 contracts perfil beta de producao recusa Pix online antes do journal e do servico$)(?!PublicStoreController PUB-01 contracts publica somente pickup e Pix efetivamente habilitados no payload$)[\\s\\S]*$";
 const recoveryContractSkipPattern =
   "^a baseline gravada esta na unidade normalizada em LF$";
 // Hashes SHA-256 das sete linhas normalizadas (caminho + conteudo, sem numero
@@ -410,23 +410,6 @@ const selfTestPlanner = () => {
     }
     if (!rejected) {
       throw new Error("contrato dos bundles aceitou catalogo adulterado");
-    }
-  }
-
-  const apiUnitFilter = new RegExp(apiUnitRequiredPattern);
-  for (const [testName, expected] of [
-    [
-      "PublicStoreController PUB-01 contracts perfil beta de producao recusa Pix online antes do journal e do servico",
-      false,
-    ],
-    [
-      "PublicStoreController PUB-01 contracts publica somente pickup e Pix efetivamente habilitados no payload",
-      false,
-    ],
-    ["contrato multilinha\ncontinua sendo executado", true],
-  ]) {
-    if (apiUnitFilter.test(testName) !== expected) {
-      throw new Error(`quarentena PUB-01 cobriu nome indevido: ${testName}`);
     }
   }
 
@@ -843,10 +826,8 @@ if (!Number.isFinite(stepTimeoutMs) || stepTimeoutMs <= 0) {
  *
  * Divida preexistente medida em 20/08/2026 e atribuida ao fluxo manual:
  * - lint API: quatro budgets estourados e formatacao pendente;
- * - unitarios API: 2 falhas PUB-01 em 4.654 testes; os outros 4.652 rodam aqui;
  * - fixture credentials: 7 URLs legadas ainda usam senha literal; o ratchet
  *   abaixo aceita somente os sete achados exatos e reprova qualquer alteracao;
- * - Program Truth: baseline 57 commits atras, acima do teto de 25;
  * - recovery: 1 coluna sem fingerprint e 1 baseline de tokens desatualizada.
  */
 const etapas = [
@@ -1007,7 +988,7 @@ const etapas = [
     args: ["--filter", "api", "build"],
   },
   {
-    nome: "unitarios da API (4.652 verdes; quarentena exata de 2 PUB-01)",
+    nome: "unitarios da API (4.654 verdes)",
     comando: "node",
     cwd: "./services/api",
     args: [
@@ -1015,8 +996,6 @@ const etapas = [
       "--config",
       "./test/jest-unit.json",
       "--runInBand",
-      "--testNamePattern",
-      apiUnitRequiredPattern,
     ],
   },
   {
@@ -1177,5 +1156,5 @@ console.log(
   "[gate:local] Layout exige a matriz de navegador no container Linux.",
 );
 console.log(
-  "[gate:local] Lint API, 2 PUB-01, Program Truth/recovery, banco, broker e release integral permanecem divida do fluxo manual; as 7 fixtures legadas estao contidas por ratchet exato.",
+  "[gate:local] Lint API, recovery, banco, broker e release integral permanecem divida do fluxo manual; as 7 fixtures legadas estao contidas por ratchet exato.",
 );

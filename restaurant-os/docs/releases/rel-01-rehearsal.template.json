@@ -1,9 +1,9 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "releaseId": null,
   "environment": "staging",
   "candidateSha": null,
-  "baseSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+  "migrationPolicyBaseSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
   "migrationHead": null,
   "featureFlags": {
     "PUBLIC_STOREFRONT": "true",
@@ -11,12 +11,13 @@
     "PUBLIC_DELIVERY": "false",
     "PUBLIC_PIX_ONLINE": "false",
     "PUBLIC_CARD_ONLINE": "false",
-    "AI_MODE": "off",
+    "PUBLIC_VOUCHER_ON_DELIVERY": "false",
+    "AI_MODE": "read-only",
     "IFOOD_ENABLED": "false",
     "INTEGRATION_WRITES_ENABLED": "false",
     "IMPERSONATION_ENABLED": "false",
     "SELF_SERVICE_ONBOARDING": "false",
-    "DELIVERY_ENABLED": "false",
+    "DELIVERY_ENABLED": "true",
     "PUBLIC_COUPON": "false",
     "PUBLIC_ADDRESS_MAP": "false"
   },
@@ -39,6 +40,9 @@
     "localEvidenceSha256": null,
     "localEvidenceRef": null,
     "candidateManifestSha256": null,
+    "fullCapabilitySandboxSha256": null,
+    "candidateRailwayInventorySha256": null,
+    "stagingRailwayInventorySha256": null,
     "programTruthDigest": null,
     "schemaFingerprint": null,
     "datamodelFingerprint": null
@@ -168,28 +172,73 @@
     "browser": { "result": "PENDING", "observedAt": null, "evidenceRef": null }
   },
   "rollback": {
-    "targetSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
     "services": {
-      "api": { "disposition": "ROLLED_BACK", "deploymentId": null },
-      "db-backup": { "disposition": "ROLLED_BACK", "deploymentId": null },
+      "api": {
+        "disposition": "ROLLED_BACK",
+        "deploymentId": null,
+        "gitSha": null,
+        "targetRef": "currentDeployment"
+      },
+      "db-backup": {
+        "disposition": "ROLLED_BACK",
+        "deploymentId": null,
+        "gitSha": null,
+        "targetRef": "currentDeployment"
+      },
       "db-backup-watchdog": {
         "disposition": "ROLLED_BACK",
-        "deploymentId": null
+        "deploymentId": null,
+        "gitSha": null,
+        "targetRef": "currentDeployment"
       },
-      "kafka-consumer": { "disposition": "ROLLED_BACK", "deploymentId": null },
-      "menu": { "disposition": "ROLLED_BACK", "deploymentId": null },
-      "redpanda": { "disposition": "RETAINED", "deploymentId": null },
+      "kafka-consumer": {
+        "disposition": "ROLLED_BACK",
+        "deploymentId": null,
+        "gitSha": null,
+        "targetRef": "currentDeployment"
+      },
+      "menu": {
+        "disposition": "ROLLED_BACK",
+        "deploymentId": null,
+        "gitSha": null,
+        "targetRef": "currentDeployment"
+      },
+      "redpanda": {
+        "disposition": "RETAINED",
+        "deploymentId": null,
+        "gitSha": null,
+        "targetRef": null
+      },
       "synthetic-monitor": {
         "disposition": "ROLLED_BACK",
-        "deploymentId": null
+        "deploymentId": null,
+        "gitSha": null,
+        "targetRef": "currentDeployment"
       },
-      "web": { "disposition": "ROLLED_BACK", "deploymentId": null },
-      "worker": { "disposition": "ROLLED_BACK", "deploymentId": null },
+      "web": {
+        "disposition": "ROLLED_BACK",
+        "deploymentId": null,
+        "gitSha": null,
+        "targetRef": "currentDeployment"
+      },
+      "worker": {
+        "disposition": "ROLLED_BACK",
+        "deploymentId": null,
+        "gitSha": null,
+        "targetRef": "currentDeployment"
+      },
       "worker-analytics": {
         "disposition": "ROLLED_BACK",
-        "deploymentId": null
+        "deploymentId": null,
+        "gitSha": null,
+        "targetRef": "currentDeployment"
       },
-      "worker-outbound": { "disposition": "ROLLED_BACK", "deploymentId": null }
+      "worker-outbound": {
+        "disposition": "ROLLED_BACK",
+        "deploymentId": null,
+        "gitSha": null,
+        "targetRef": "currentDeployment"
+      }
     },
     "nMinusOneSchemaCompatible": false,
     "startedAt": null,
@@ -199,5 +248,17 @@
     "smokeVerified": false,
     "result": "PENDING"
   },
-  "decision": "NO_GO"
+  "rehearsalResult": "PENDING",
+  "promotion": {
+    "decision": "NO_GO",
+    "promotionEligible": false,
+    "unresolvedBlockerCodes": [
+      "FULL_CAPABILITY_SANDBOX_BLOCKED",
+      "PROGRAM_GATES_INCONCLUSIVE",
+      "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
+      "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL",
+      "REQUIRED_SERVICE_ABSENT",
+      "ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE"
+    ]
+  }
 }

@@ -1,133 +1,200 @@
 /**
- * `release:rollback-check` (§25.2): o candidato congelado
- * docs/releases/rel-00-beta-candidate.json descreve um rollback EXECUTAVEL?
- *
- * Tres julgamentos, todos fail-closed:
- * 1. estrutura — o manifesto continua sendo o snapshot congelado valido
- *    (reuso integral de candidateManifestProblems; nada revalidado a mao);
- * 2. alvos Git — cada services[*].rollbackTarget.gitSha existe neste
- *    repositorio e e ancestral do HEAD julgado;
- * 3. deployment IDs — `deploymentId` preenchido conta como pronto;
- *    `deploymentId=null` SO e aceitavel com
- *    `deploymentIdState=EXTERNAL_INVENTORY_PENDING` explicito, e nesse caso o
- *    veredito e NO_GO com a lista nominal dos servicos pendentes. Nunca PASS
- *    silencioso: um alvo de rollback sem ID real nao e um rollback, e uma
- *    intencao de rollback.
+ * Julga se o rollback descrito pelo candidato v2 e pelo inventario Railway
+ * versionado e executavel. A base da policy de migrations nao participa deste
+ * julgamento: rollback e resolvido por servico contra deployments observados.
  */
 
-import { candidateManifestProblems } from "./release-candidate.mjs";
+import {
+  candidateInventoryBindingProblems,
+  candidateManifestProblems,
+  fullCapabilitySandboxProblems,
+  railwayInventoryProblems,
+} from "./release-candidate.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/u;
-const OPAQUE_REF = /^[A-Za-z0-9][A-Za-z0-9_.:-]{2,127}$/u;
 
 /**
- * Classifica os rollbackTargets do manifesto sem tocar em git.
- *
- * A validacao estrutural reusa candidateManifestProblems sobre um clone com os
- * campos de deployment normalizados ao estado congelado: aquele validador
- * exige deliberadamente `deploymentId=null` (politica do snapshot versionado),
- * enquanto ESTE comando existe exatamente para julgar o preenchimento real.
- * Normalizar o clone preserva todo o resto da regra sem duplica-la.
+ * Classifica cada servico sem tocar em git. BUILD_ONLY e ABSENT sao estados
+ * validos do inventario, mas nunca contam como rollback executavel. RETAIN e
+ * permitido somente para o Redpanda sem deployment Git.
  */
-export function classifyRollbackTargets(manifest) {
-  const normalized = structuredClone(manifest);
-  if (isRecord(normalized?.services)) {
-    for (const service of Object.values(normalized.services)) {
-      if (isRecord(service?.rollbackTarget)) {
-        service.rollbackTarget.deploymentId = null;
-        service.rollbackTarget.deploymentIdState =
-          "EXTERNAL_INVENTORY_PENDING";
-      }
-    }
+export function classifyRollbackTargets(
+  manifest,
+  inventory,
+  {
+    inventoryText = null,
+    sandboxProfile = null,
+    inventoryEnvironment = "production",
+    redeployTargetRef = null,
+  } = {},
+) {
+  const problems = [
+    ...candidateManifestProblems(manifest),
+    ...railwayInventoryProblems(inventory, {
+      expectedEnvironment: inventoryEnvironment,
+    }),
+  ];
+  if (inventoryText !== null && sandboxProfile !== null) {
+    problems.push(...fullCapabilitySandboxProblems(sandboxProfile));
+    problems.push(
+      ...candidateInventoryBindingProblems({
+        manifest,
+        inventory,
+        inventoryText,
+        sandboxProfile,
+      }),
+    );
   }
-  const problems = [...candidateManifestProblems(normalized)];
-  const pendingServices = [];
+
   const readyServices = [];
+  const buildOnlyServices = [];
+  const retainedServices = [];
+  const absentServices = [];
+  const targets = [];
+
   if (problems.length === 0) {
     for (const [service, config] of Object.entries(manifest.services)) {
-      const { deploymentId, deploymentIdState } = config.rollbackTarget;
-      if (deploymentId === null) {
-        if (deploymentIdState === "EXTERNAL_INVENTORY_PENDING") {
-          pendingServices.push(service);
-        } else {
+      const observed = inventory.services[service];
+      const rollback = config.rollback;
+
+      if (rollback.strategy === "RETAIN") {
+        if (
+          rollback.targetRef !== null ||
+          observed.observationState !== "NO_GIT_DEPLOYMENT"
+        ) {
           problems.push(
-            `services.${service}.rollbackTarget sem deploymentId e sem EXTERNAL_INVENTORY_PENDING explicito`,
-          );
-        }
-      } else if (
-        typeof deploymentId === "string" &&
-        OPAQUE_REF.test(deploymentId)
-      ) {
-        if (deploymentIdState === "EXTERNAL_INVENTORY_PENDING") {
-          problems.push(
-            `services.${service}.rollbackTarget declara EXTERNAL_INVENTORY_PENDING mas deploymentId esta preenchido`,
+            `services.${service}.rollback RETAIN diverge do inventario Railway`,
           );
         } else {
-          readyServices.push(service);
+          retainedServices.push(service);
         }
-      } else {
-        problems.push(
-          `services.${service}.rollbackTarget.deploymentId tem formato invalido`,
-        );
+        continue;
       }
+
+      if (observed.observationState === "BUILD_ONLY") {
+        buildOnlyServices.push(service);
+        continue;
+      }
+      if (observed.observationState === "ABSENT") {
+        absentServices.push(service);
+        continue;
+      }
+      if (observed.observationState !== "DEPLOYMENT_SUCCESS") {
+        problems.push(
+          `services.${service}.rollback exige deployment observado; estado=${observed.observationState}`,
+        );
+        continue;
+      }
+
+      const targetRef = redeployTargetRef ?? rollback.targetRef;
+      if (
+        !["currentDeployment", "previousSuccessfulDeployment"].includes(
+          targetRef,
+        )
+      ) {
+        problems.push(
+          `services.${service}.rollback.targetRef efetivo e invalido`,
+        );
+        continue;
+      }
+      const target = observed[targetRef];
+      if (!isRecord(target)) {
+        problems.push(
+          `services.${service}.rollback.targetRef nao resolve deployment observado`,
+        );
+        continue;
+      }
+      readyServices.push(service);
+      targets.push({
+        service,
+        targetRef,
+        deploymentId: target.deploymentId,
+        gitSha: target.gitSha,
+      });
     }
   }
-  return { problems, pendingServices, readyServices };
+
+  return {
+    problems,
+    readyServices,
+    buildOnlyServices,
+    retainedServices,
+    absentServices,
+    targets,
+  };
 }
 
 /**
- * Veredito completo. `commitExists(sha)` e `isAncestor(ancestor, descendant)`
- * sao injetados (git real no CLI, fakes nos testes).
- *
- * Resultado:
- * - PASS: estrutura ok, todos os alvos Git reais/ancestrais e todos os
- *   deploymentIds preenchidos;
- * - NO_GO: qualquer problema OU inventario externo pendente (lista nominal).
+ * Veredito local. Mesmo com todos os alvos de aplicacao ancestrais, este gate
+ * nao autentica Railway nem prova a execucao: no maximo declara a estrutura
+ * versionada valida e mantem a promocao em NO_GO ate um receipt externo.
  */
 export async function assessRollbackReadiness(
   manifest,
-  { headSha, commitExists, isAncestor },
+  inventory,
+  {
+    headSha,
+    commitExists,
+    isAncestor,
+    inventoryText = null,
+    sandboxProfile = null,
+  },
 ) {
-  const classification = classifyRollbackTargets(manifest);
+  const classification = classifyRollbackTargets(manifest, inventory, {
+    inventoryText,
+    sandboxProfile,
+  });
   const problems = [...classification.problems];
   const ancestry = [];
 
   if (!FULL_SHA.test(String(headSha ?? ""))) {
     problems.push("HEAD invalido: nao foi possivel resolver um SHA completo");
   } else if (classification.problems.length === 0) {
-    const targets = new Map();
-    for (const [service, config] of Object.entries(manifest.services)) {
-      const gitSha = config.rollbackTarget.gitSha;
-      if (!targets.has(gitSha)) targets.set(gitSha, []);
-      targets.get(gitSha).push(service);
-    }
-    for (const [gitSha, services] of targets) {
-      if (!(await commitExists(gitSha))) {
+    for (const target of classification.targets) {
+      if (target.gitSha === headSha) {
         problems.push(
-          `rollbackTarget.gitSha ${gitSha} (servicos: ${services.join(", ")}) nao existe neste repositorio`,
+          `rollback ${target.service} aponta para o proprio HEAD ${headSha}; rollback no-op e proibido`,
         );
         continue;
       }
-      if (!(await isAncestor(gitSha, headSha))) {
+      if (!(await commitExists(target.gitSha))) {
         problems.push(
-          `rollbackTarget.gitSha ${gitSha} (servicos: ${services.join(", ")}) nao e ancestral do HEAD ${headSha}`,
+          `rollback ${target.service} aponta para SHA inexistente ${target.gitSha}`,
         );
         continue;
       }
-      ancestry.push({ gitSha, services, ancestorOfHead: true });
+      if (!(await isAncestor(target.gitSha, headSha))) {
+        problems.push(
+          `rollback ${target.service} aponta para ${target.gitSha}, que nao e ancestral do HEAD ${headSha}`,
+        );
+        continue;
+      }
+      ancestry.push({ ...target, ancestorOfHead: true });
     }
   }
 
-  const result =
-    problems.length > 0 || classification.pendingServices.length > 0
-      ? "NO_GO"
-      : "PASS";
+  const inventoryClaimsComplete = inventory?.state === "AUTHENTICATED_COMPLETE";
+  const structureValid =
+    problems.length === 0 &&
+    inventoryClaimsComplete &&
+    classification.buildOnlyServices.length === 0 &&
+    classification.absentServices.length === 0 &&
+    ancestry.length === classification.targets.length;
+  const result = structureValid ? "ROLLBACK_STRUCTURE_VALID" : "NO_GO";
+
   return {
     result,
+    promotionDecision: "NO_GO",
     headSha: FULL_SHA.test(String(headSha ?? "")) ? headSha : null,
+    inventoryState: inventory?.state ?? null,
+    inventoryClaimsComplete,
+    externalEvidenceAttestation: "UNVERIFIED_OPAQUE_REFERENCES",
+    structureValid,
     problems,
-    pendingServices: classification.pendingServices,
     readyServices: classification.readyServices,
+    buildOnlyServices: classification.buildOnlyServices,
+    retainedServices: classification.retainedServices,
+    absentServices: classification.absentServices,
     ancestry,
   };
 }

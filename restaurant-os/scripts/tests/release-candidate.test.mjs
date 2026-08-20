@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,10 +7,14 @@ import test from "node:test";
 
 import {
   BETA_PROFILE,
+  FULL_CAPABILITY_REQUIRED_ADAPTERS,
+  FULL_CAPABILITY_SANDBOX_CAPABILITIES,
   RELEASE_SERVICES,
   canonicalCapabilityKeyProblems,
+  candidateInventoryBindingProblems,
   candidateIdentityProblems,
   candidateManifestProblems,
+  fullCapabilitySandboxProblems,
   migrationPolicyFindings,
   REVIEWED_BETA_MIGRATION_EXCEPTIONS,
   migrationHistoryProblems,
@@ -21,10 +26,87 @@ import {
   worktreeProblems,
   writeJsonAtomic,
 } from "../lib/release-candidate.mjs";
+import { parseStrictJsonBytes } from "../lib/release-runner.mjs";
 
 const SHA = "1dcb53badf370fe3274e380974d97daae2b584f4";
 const OTHER_SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const BRANCH = "codex/rel-00-20260811";
+const VERSIONED_MANIFEST = JSON.parse(
+  await readFile(
+    new URL("../../docs/releases/rel-00-beta-candidate.json", import.meta.url),
+    "utf8",
+  ),
+);
+const VERSIONED_INVENTORY = JSON.parse(
+  await readFile(
+    new URL(
+      "../../docs/releases/rel-00-railway-inventory-2026-08-20.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
+const VERSIONED_SANDBOX = JSON.parse(
+  await readFile(
+    new URL(
+      "../../docs/releases/full-capability-sandbox.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
+
+test("binding do inventario preserva bytes invalidos sem colisao por normalizacao UTF-8", () => {
+  const invalidUtf8 = Buffer.from([0x7b, 0x22, 0x78, 0x22, 0x3a, 0xff, 0x7d]);
+  const replacementUtf8 = Buffer.from([
+    0x7b, 0x22, 0x78, 0x22, 0x3a, 0xef, 0xbf, 0xbd, 0x7d,
+  ]);
+  const manifest = structuredClone(VERSIONED_MANIFEST);
+  manifest.railwayInventoryBinding.sha256 = `sha256:${createHash("sha256")
+    .update(invalidUtf8)
+    .digest("hex")}`;
+  const exactProblems = candidateInventoryBindingProblems({
+    manifest,
+    inventory: VERSIONED_INVENTORY,
+    inventoryText: invalidUtf8,
+    sandboxProfile: VERSIONED_SANDBOX,
+  });
+  assert.equal(
+    exactProblems.some((problem) =>
+      problem.startsWith("railwayInventoryBinding.sha256 diverge"),
+    ),
+    false,
+  );
+
+  manifest.railwayInventoryBinding.sha256 = `sha256:${createHash("sha256")
+    .update(replacementUtf8)
+    .digest("hex")}`;
+  assert.ok(
+    candidateInventoryBindingProblems({
+      manifest,
+      inventory: VERSIONED_INVENTORY,
+      inventoryText: invalidUtf8,
+      sandboxProfile: VERSIONED_SANDBOX,
+    }).some((problem) =>
+      problem.startsWith("railwayInventoryBinding.sha256 diverge"),
+    ),
+  );
+});
+
+test("parser de artefato versionado recusa UTF-8 invalido em vez de substituir bytes", () => {
+  assert.deepEqual(
+    parseStrictJsonBytes(Buffer.from('{"ok":true}\n', "utf8"), "fixture"),
+    { ok: true },
+  );
+  assert.throws(
+    () =>
+      parseStrictJsonBytes(
+        Buffer.from([0x7b, 0x22, 0x78, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d]),
+        "fixture",
+      ),
+    /UTF-8 invalido/u,
+  );
+});
 
 test("toolchain exige versoes exatas declaradas no package raiz", () => {
   const expected = parseExpectedToolchain({
@@ -117,9 +199,12 @@ test("worktree aceita somente o settings local exato e recusa toda outra sujeira
   );
 });
 
-test("manifesto congela perfil beta e rollback por todos os servicos sem IDs inventados", () => {
+test("manifesto v2 separa policy de migration e rollback observado por servico", () => {
   const manifest = validManifest();
   assert.deepEqual(candidateManifestProblems(manifest), []);
+  assert.equal(manifest.betaProfile.PUBLIC_PIX_ONLINE, "false");
+  assert.equal(manifest.betaProfile.IFOOD_ENABLED, "false");
+  assert.equal(manifest.betaProfile.INTEGRATION_WRITES_ENABLED, "false");
 
   manifest.betaProfile.PUBLIC_PIX_ONLINE = "on";
   assert.match(
@@ -127,18 +212,76 @@ test("manifesto congela perfil beta e rollback por todos os servicos sem IDs inv
     /PUBLIC_PIX_ONLINE/u,
   );
 
-  const withFakeDeployment = validManifest();
-  withFakeDeployment.services.api.rollbackTarget.deploymentId = "inventado-123";
+  const withInvalidRollback = validManifest();
+  withInvalidRollback.services.api.rollback.targetRef = "inventado";
   assert.match(
-    candidateManifestProblems(withFakeDeployment).join("\n"),
-    /deploymentId.*null/u,
+    candidateManifestProblems(withInvalidRollback).join("\n"),
+    /targetRef.*deployment observado/u,
   );
+
+  const legacyV1 = validManifest();
+  legacyV1.schemaVersion = 1;
+  assert.match(candidateManifestProblems(legacyV1).join("\n"), /deve ser 2/u);
 
   const missingService = validManifest();
   delete missingService.services[RELEASE_SERVICES[0]];
   assert.match(
     candidateManifestProblems(missingService).join("\n"),
     /services/u,
+  );
+});
+
+test("FULL_CAPABILITY_SANDBOX enumera tudo e nunca promove adapter fake/manual/shadow/disabled", async () => {
+  const profile = JSON.parse(
+    await readFile(
+      new URL(
+        "../../docs/releases/full-capability-sandbox.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(profile.capabilities, FULL_CAPABILITY_SANDBOX_CAPABILITIES);
+  assert.deepEqual(
+    Object.keys(profile.adapters),
+    FULL_CAPABILITY_REQUIRED_ADAPTERS,
+  );
+  assert.deepEqual(fullCapabilitySandboxProblems(profile), []);
+  assert.equal(profile.adapters.captcha.mode, "DISABLED");
+  assert.ok(profile.blockingAdapters.includes("captcha"));
+  assert.equal(profile.status, "BLOCKED");
+  assert.equal(profile.decision, "NO_GO");
+  assert.equal(profile.promotionEligible, false);
+
+  const falseReady = structuredClone(profile);
+  falseReady.status = "READY_FOR_FINAL_GATES";
+  assert.match(
+    fullCapabilitySandboxProblems(falseReady).join("\n"),
+    /status BLOCKED/u,
+  );
+
+  const fakeGo = structuredClone(profile);
+  fakeGo.promotionEligible = true;
+  fakeGo.decision = "PENDING_FINAL_GATES";
+  assert.match(
+    fullCapabilitySandboxProblems(fakeGo).join("\n"),
+    /adapter bloqueado.*NO_GO|promotionEligible=false/u,
+  );
+
+  const silentWaiver = structuredClone(profile);
+  silentWaiver.blockingAdapters = silentWaiver.blockingAdapters.filter(
+    (name) => name !== "billing",
+  );
+  assert.match(
+    fullCapabilitySandboxProblems(silentWaiver).join("\n"),
+    /blockingAdapters diverge/u,
+  );
+
+  const inventedMode = structuredClone(profile);
+  inventedMode.adapters.pix.mode = "READY";
+  assert.match(
+    fullCapabilitySandboxProblems(inventedMode).join("\n"),
+    /adapters\.pix\.mode e invalido/u,
   );
 });
 
@@ -177,6 +320,13 @@ test("perfil beta versionado acompanha o catalogo canonico real do backend", asy
     canonicalCapabilityKeyProblems({
       source,
       manifestProfile: BETA_PROFILE,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    canonicalCapabilityKeyProblems({
+      source,
+      manifestProfile: FULL_CAPABILITY_SANDBOX_CAPABILITIES,
     }),
     [],
   );
@@ -234,7 +384,9 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // — catalogo, compatibilidade por cargo e rotulo (15/08).
   // A 13a NAO e escrita de dado: e o DROP+ADD da checagem MONEY-01 de
   // CashMovement, que devolve vida ao ajuste negativo de caixa (15/08).
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 13);
+  // Da 14a a 18a sao valores de enum aditivos, sem default/backfill, presos a
+  // hard-offs ou defaults false durante a convivencia com N-1 (16-18/08).
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 18);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(
@@ -261,6 +413,76 @@ test("migration exceptions are exact path, rule and statement digests", () => {
     1,
     "a reviewed path never authorizes another statement",
   );
+});
+
+test("os cinco enums pos-base so passam com os bytes exatos e hard-offs revisados", async () => {
+  const cases = [
+    [
+      "services/api/prisma/migrations/20260816120000_recibo_da_secao_do_catalogo/migration.sql",
+      "CREATE_CATALOG_CATEGORY",
+    ],
+    [
+      "services/api/prisma/migrations/20260817230000_pix_online_metodo_proprio/migration.sql",
+      "PIX_ONLINE",
+    ],
+    [
+      "services/api/prisma/migrations/20260818010000_vale_refeicao_no_link/migration.sql",
+      "VOUCHER_ON_DELIVERY",
+    ],
+    [
+      "services/api/prisma/migrations/20260818020000_cartao_online_no_link/migration.sql",
+      "CARD_ONLINE",
+    ],
+    [
+      "services/api/prisma/migrations/20260818020000_cartao_online_no_link/migration.sql",
+      "CARD_ONLINE",
+      2,
+    ],
+  ];
+
+  for (const [path, value, occurrence = 1] of cases) {
+    const sql = await readFile(join(process.cwd(), path), "utf8");
+    assert.deepEqual(migrationPolicyFindings([{ path, sql }]), []);
+    const statement = `ADD VALUE IF NOT EXISTS '${value}'`;
+    const mutated = replaceOccurrence(
+      sql,
+      statement,
+      `ADD VALUE IF NOT EXISTS '${value}_MUTATED'`,
+      occurrence,
+    );
+    assert.equal(
+      migrationPolicyFindings([{ path, sql: mutated }]).length,
+      1,
+      `${path} ${value} precisa voltar a bloquear ao mudar o statement`,
+    );
+  }
+
+  const guardContracts = [
+    [
+      "services/api/src/integrations/catalog-publication.controller.ts",
+      "@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')",
+    ],
+    [
+      "services/api/src/public-store/public-store.controller.ts",
+      "!release.PUBLIC_VOUCHER_ON_DELIVERY",
+    ],
+    [
+      "services/api/src/public-store/public-store.controller.ts",
+      "!release.PUBLIC_CARD_ONLINE",
+    ],
+    [
+      "services/api/src/payments/payments.controller.ts",
+      "!release.PUBLIC_PIX_ONLINE",
+    ],
+    [
+      "services/api/src/bills/bills.service.ts",
+      "assertManualOnlinePaymentEnabled",
+    ],
+  ];
+  for (const [path, needle] of guardContracts) {
+    const source = await readFile(join(process.cwd(), path), "utf8");
+    assert.ok(source.includes(needle), `${path} precisa preservar ${needle}`);
+  }
 });
 
 test("PUB-01 scrub exception authorizes only the fail-closed legacy transition", async () => {
@@ -371,34 +593,14 @@ test("evidence JSON e gravado atomicamente sem deixar temporario", async () => {
 });
 
 function validManifest() {
-  return {
-    schemaVersion: 1,
-    releaseId: "rel-00-beta-foundation",
-    candidate: {
-      branch: BRANCH,
-      baseSha: SHA,
-      shaBinding: "operator-supplied-full-sha",
-    },
-    schema: {
-      migrationHead: "20260811180000_desistencia_do_cliente",
-      schemaFingerprint: "sha256:33b62f19a4c7e8ca",
-      migrationCount: 188,
-    },
-    betaProfile: { ...BETA_PROFILE },
-    runtimePrerequisites: { PUBLIC_STORE_ENABLED: "true" },
-    branchCapabilities: { CASH_CARD_ON_DELIVERY: "per-branch" },
-    services: Object.fromEntries(
-      RELEASE_SERVICES.map((service) => [
-        service,
-        {
-          platform: "railway",
-          rollbackTarget: {
-            gitSha: SHA,
-            deploymentId: null,
-            deploymentIdState: "EXTERNAL_INVENTORY_PENDING",
-          },
-        },
-      ]),
-    ),
-  };
+  return structuredClone(VERSIONED_MANIFEST);
+}
+
+function replaceOccurrence(value, search, replacement, occurrence) {
+  let cursor = -1;
+  for (let index = 0; index < occurrence; index += 1) {
+    cursor = value.indexOf(search, cursor + 1);
+  }
+  assert.notEqual(cursor, -1, `ocorrencia ${occurrence} de ${search} ausente`);
+  return `${value.slice(0, cursor)}${replacement}${value.slice(cursor + search.length)}`;
 }

@@ -1,11 +1,23 @@
 #!/usr/bin/env node
 
 import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
+  candidateTreeSourceProblems,
   canonicalEvidenceDigest,
   fieldRehearsalProblems,
+  localPhaseArtifactProblems,
+  stagingRollbackAncestryProblems,
 } from "./lib/release-rehearsal.mjs";
+import {
+  createGitRunner,
+  parseStrictJsonBytes,
+} from "./lib/release-runner.mjs";
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const repositoryRoot = resolve(projectRoot, "..");
 
 const mode = process.argv[2] ?? "plan";
 if (mode === "plan") {
@@ -22,10 +34,20 @@ if (mode === "plan") {
   const releaseManifestPath = process.argv[4];
   const localEvidencePath = process.argv[5];
   const candidateManifestPath = process.argv[6];
+  const candidateRailwayInventoryPath = process.argv[7];
+  const stagingRailwayInventoryPath = process.argv[8];
+  const sandboxProfilePath = process.argv[9];
   if (!fieldPath) fail("FIELD_EVIDENCE_PATH_REQUIRED");
   if (!releaseManifestPath) fail("RELEASE_MANIFEST_PATH_REQUIRED");
   if (!localEvidencePath) fail("REL00_EVIDENCE_PATH_REQUIRED");
   if (!candidateManifestPath) fail("CANDIDATE_MANIFEST_PATH_REQUIRED");
+  if (!candidateRailwayInventoryPath) {
+    fail("CANDIDATE_RAILWAY_INVENTORY_PATH_REQUIRED");
+  }
+  if (!stagingRailwayInventoryPath) {
+    fail("STAGING_RAILWAY_INVENTORY_PATH_REQUIRED");
+  }
+  if (!sandboxProfilePath) fail("FULL_SANDBOX_PATH_REQUIRED");
   const fieldSource = await readRequired(fieldPath, "fieldEvidence");
   const releaseReportSource = await readRequired(
     releaseManifestPath,
@@ -39,27 +61,97 @@ if (mode === "plan") {
     candidateManifestPath,
     "candidateManifest",
   );
+  const candidateRailwayInventorySource = await readRequired(
+    candidateRailwayInventoryPath,
+    "candidateRailwayInventory",
+  );
+  const stagingRailwayInventorySource = await readRequired(
+    stagingRailwayInventoryPath,
+    "stagingRailwayInventory",
+  );
+  const sandboxProfileSource = await readRequired(
+    sandboxProfilePath,
+    "fullCapabilitySandbox",
+  );
   const report = parse(fieldSource, "fieldEvidence");
   const releaseReport = parse(releaseReportSource, "releaseManifest");
+  const releaseBindings = {
+    localEvidence: parse(localEvidenceSource, "rel00Evidence"),
+    localEvidenceSource,
+    candidateManifest: parse(candidateManifestSource, "candidateManifest"),
+    candidateManifestSource,
+    candidateRailwayInventory: parse(
+      candidateRailwayInventorySource,
+      "candidateRailwayInventory",
+    ),
+    candidateRailwayInventorySource,
+    stagingRailwayInventory: parse(
+      stagingRailwayInventorySource,
+      "stagingRailwayInventory",
+    ),
+    stagingRailwayInventorySource,
+    sandboxProfile: parse(sandboxProfileSource, "fullCapabilitySandbox"),
+    sandboxProfileSource,
+  };
   const problems = fieldRehearsalProblems(report, {
     releaseReport,
     releaseReportSource,
-    releaseBindings: {
-      localEvidence: parse(localEvidenceSource, "rel00Evidence"),
-      localEvidenceSource,
-      candidateManifest: parse(candidateManifestSource, "candidateManifest"),
-      candidateManifestSource,
-    },
+    releaseBindings,
   });
+  const phaseArtifactProblems = await localPhaseArtifactProblems(
+    releaseBindings.localEvidence,
+    {
+      readArtifact: async (ref) => readFile(resolve(projectRoot, ref)),
+    },
+  );
+  if (phaseArtifactProblems.length > 0) {
+    problems.push("FIELD_RELEASE_LOCAL_PHASE_ARTIFACTS_NOT_VALIDATED");
+    problems.push(...phaseArtifactProblems);
+  }
+  const git = createGitRunner({ cwd: repositoryRoot });
+  const treeProblems = await candidateTreeSourceProblems(
+    releaseReport,
+    releaseBindings,
+    {
+      readBlob: async (sha, path) => git.bytes(["show", `${sha}:${path}`]),
+    },
+  );
+  if (treeProblems.length > 0) {
+    problems.push("FIELD_RELEASE_CANDIDATE_TREE_NOT_VALIDATED");
+    problems.push(...treeProblems);
+  }
+  const ancestryProblems = await stagingRollbackAncestryProblems(
+    releaseReport,
+    releaseBindings,
+    {
+      commitExists: async (sha) =>
+        (await git.exitCode(["cat-file", "-e", `${sha}^{commit}`])) === 0,
+      isAncestor: async (ancestor, descendant) =>
+        (await git.exitCode([
+          "merge-base",
+          "--is-ancestor",
+          ancestor,
+          descendant,
+        ])) === 0,
+    },
+  );
+  if (ancestryProblems.length > 0) {
+    problems.push("FIELD_RELEASE_ROLLBACK_ANCESTRY_NOT_VALIDATED");
+    problems.push(...ancestryProblems);
+  }
   if (problems.length > 0) {
     process.stderr.write(`${JSON.stringify({ status: "NO_GO", problems })}\n`);
     process.exitCode = 1;
   } else {
     process.stdout.write(
       `${JSON.stringify({
-        status: "PASS",
+        status: "FIELD_STRUCTURE_VALID",
+        externalEvidenceAttestation: "UNVERIFIED_OPAQUE_REFERENCES",
         releaseSha: report.releaseSha,
         flows: report.flows.length,
+        promotionDecision: releaseReport.promotion.decision,
+        promotionEligible: releaseReport.promotion.promotionEligible,
+        unresolvedBlockerCodes: releaseReport.promotion.unresolvedBlockerCodes,
         releaseManifestSha256: report.releaseManifestSha256,
         digest: canonicalEvidenceDigest(report),
       })}\n`,
@@ -79,9 +171,7 @@ async function readRequired(path, input) {
 
 function parse(source, input) {
   try {
-    return JSON.parse(
-      Buffer.isBuffer(source) ? source.toString("utf8") : source,
-    );
+    return parseStrictJsonBytes(source, input);
   } catch {
     fail("FIELD_INPUT_JSON_INVALID", { input });
   }
