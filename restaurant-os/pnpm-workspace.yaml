@@ -41,6 +41,10 @@ overrides:
   brace-expansion@3: 3.0.3
   brace-expansion@4: 5.0.9
   brace-expansion@5: ^5.0.9
+  # GHSA-ggr8-5vv4-36mx (stack exhaustion, HIGH). Prisma 7.9.1 ainda fixa a
+  # linha vulneravel 7.1.5; a API `deepmerge` usada por @prisma/config permanece
+  # em 8.x. `db:generate` e o build da API guardam a compatibilidade do override.
+  deepmerge-ts: 8.0.1
   esbuild: ^0.28.1
   form-data: ^4.0.6
   fast-uri: 3.1.5
