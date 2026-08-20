@@ -331,7 +331,88 @@ const runPlanner = () => {
   }
 };
 
+function assertFreshFrontendBundleStages(stages) {
+  const expectedStages = [
+    {
+      nome: "build da vitrine publica",
+      comando: "pnpm",
+      args: ["--filter", "menu", "build"],
+    },
+    {
+      nome: "exposicao de segredo no front",
+      comando: "node",
+      args: ["./scripts/check-frontend-secret-exposure.mjs"],
+    },
+  ];
+
+  const positions = expectedStages.map((expected) => {
+    const namedStages = stages
+      .map((stage, index) => ({ stage, index }))
+      .filter(({ stage }) => stage.nome === expected.nome);
+    if (namedStages.length !== 1) {
+      throw new Error(`gate:local: etapa ${expected.nome} precisa ser unica`);
+    }
+
+    const [{ stage, index }] = namedStages;
+    if (
+      JSON.stringify(Object.keys(stage).sort()) !==
+        JSON.stringify(["args", "comando", "nome"]) ||
+      stage.comando !== expected.comando ||
+      JSON.stringify(stage.args) !== JSON.stringify(expected.args)
+    ) {
+      throw new Error(
+        `gate:local: etapa ${expected.nome} divergiu do comando obrigatorio`,
+      );
+    }
+    return index;
+  });
+
+  if (positions[0] >= positions[1]) {
+    throw new Error(
+      "gate:local: scanner de segredos precisa observar o bundle fresco da vitrine",
+    );
+  }
+}
+
 const selfTestPlanner = () => {
+  const storefrontBuildStage = {
+    nome: "build da vitrine publica",
+    comando: "pnpm",
+    args: ["--filter", "menu", "build"],
+  };
+  const frontendSecretScanStage = {
+    nome: "exposicao de segredo no front",
+    comando: "node",
+    args: ["./scripts/check-frontend-secret-exposure.mjs"],
+  };
+  assertFreshFrontendBundleStages([
+    storefrontBuildStage,
+    frontendSecretScanStage,
+  ]);
+  for (const invalidStages of [
+    [frontendSecretScanStage, storefrontBuildStage],
+    [storefrontBuildStage, storefrontBuildStage, frontendSecretScanStage],
+    [
+      { ...storefrontBuildStage, comando: "node", args: ["--version"] },
+      frontendSecretScanStage,
+    ],
+    [storefrontBuildStage, { ...frontendSecretScanStage, args: ["--version"] }],
+    [
+      storefrontBuildStage,
+      { ...frontendSecretScanStage, knownFailure: { status: 1 } },
+    ],
+  ]) {
+    let rejected = false;
+    try {
+      assertFreshFrontendBundleStages(invalidStages);
+    } catch {
+      rejected = true;
+    }
+    if (!rejected) {
+      throw new Error("contrato dos bundles aceitou catalogo adulterado");
+    }
+  }
+
   const apiUnitFilter = new RegExp(apiUnitRequiredPattern);
   for (const [testName, expected] of [
     [
@@ -542,10 +623,6 @@ const selfTestPlanner = () => {
     new URL("../../.github/workflows/security.yml", import.meta.url),
     "utf8",
   );
-  const gateSource = readFileSync(
-    new URL("./gate-local.mjs", import.meta.url),
-    "utf8",
-  );
   const observabilityTemplate = JSON.parse(
     readFileSync(
       new URL("../docs/incidents/obs-01-drill.template.json", import.meta.url),
@@ -669,29 +746,6 @@ const selfTestPlanner = () => {
   ) {
     throw new Error(
       "ci.yml: job obrigatorio nao chama o gate requerido explicito",
-    );
-  }
-
-  // lastIndexOf evita que o proprio literal deste contrato seja confundido
-  // com a declaracao real do catalogo, que fica abaixo dos modos --plan.
-  const stageCatalogStart = gateSource.lastIndexOf("const etapas = [");
-  if (stageCatalogStart < 0) {
-    throw new Error("gate:local: catalogo de etapas ausente");
-  }
-  const stageCatalog = gateSource.slice(stageCatalogStart);
-  const storefrontBuild = stageCatalog.indexOf(
-    'nome: "build da vitrine publica"',
-  );
-  const frontendSecretScan = stageCatalog.indexOf(
-    'nome: "exposicao de segredo no front"',
-  );
-  if (
-    storefrontBuild < 0 ||
-    frontendSecretScan < 0 ||
-    storefrontBuild > frontendSecretScan
-  ) {
-    throw new Error(
-      "gate:local: scanner de segredos precisa observar o bundle fresco da vitrine",
     );
   }
 
@@ -1030,21 +1084,7 @@ const etapas = [
   },
 ];
 
-const storefrontBuildIndex = etapas.findIndex(
-  ({ nome }) => nome === "build da vitrine publica",
-);
-const frontendSecretScanIndex = etapas.findIndex(
-  ({ nome }) => nome === "exposicao de segredo no front",
-);
-if (
-  storefrontBuildIndex < 0 ||
-  frontendSecretScanIndex < 0 ||
-  storefrontBuildIndex >= frontendSecretScanIndex
-) {
-  throw new Error(
-    "gate:local: scanner de segredos precisa observar o bundle fresco da vitrine",
-  );
-}
+assertFreshFrontendBundleStages(etapas);
 
 if (comBanco) {
   etapas.push({
