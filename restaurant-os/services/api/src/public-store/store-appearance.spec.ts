@@ -18,7 +18,6 @@
  * HONESTIDADE do Pix — gravar o modo nao pode fazer a loja anunciar Pix quando
  * a release desliga a capacidade.
  */
-import { describe, expect, it } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { plainToInstance } from 'class-transformer';
@@ -66,7 +65,9 @@ describe('tema da vitrine na fronteira publica', () => {
       /publicStoreTheme\s+PublicStoreTheme\s+@default\(LIGHT\)/,
     );
 
-    const migration = read('../../prisma/migrations/20260817180000_public_store_theme/migration.sql');
+    const migration = read(
+      '../../prisma/migrations/20260817180000_public_store_theme/migration.sql',
+    );
     expect(migration).toMatch(/DEFAULT 'LIGHT'/);
     // Aditiva: nada de DROP nem de ALTER destrutivo numa coluna que ja existia.
     expect(migration).not.toMatch(/DROP\s+(COLUMN|TABLE)/i);
@@ -217,12 +218,8 @@ describe('o caminho de escrita existe', () => {
       expect(service).toContain(`${field}: true,`);
     }
     expect(service).toMatch(/publicStoreTheme: input\.theme\.toUpperCase\(\)/);
-    expect(service).toMatch(
-      /publicOrderOnlinePixMode: input\.onlinePixMode/,
-    );
-    expect(service).toMatch(
-      /publicOrderAcceptsVoucher: input\.acceptsVoucher/,
-    );
+    expect(service).toMatch(/publicOrderOnlinePixMode: input\.onlinePixMode/);
+    expect(service).toMatch(/publicOrderAcceptsVoucher: input\.acceptsVoucher/);
   });
 
   it('o modo defensivo NAO desliga o vale-refeicao', () => {

@@ -4,21 +4,219 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { OrderOrigin, OrderStatus, ProviderCommandType } from '@prisma/client';
+import type { AuditLogService } from '../audit/audit.service';
+import type { JwtPayload } from '../auth/auth.types';
+import type { PrismaService } from '../database/prisma.service';
+import type { AddressSearchService } from '../delivery/address-search.service';
+import type { StockService } from '../inventory/stock.service';
+import type { RealtimeService } from '../realtime/realtime.service';
+import type { AdapterRegistryService } from './adapter-registry.service';
 import {
   autoAcceptEnabled,
   ChannelOrderReviewService,
 } from './channel-order-review.service';
+import type { IntegrationConnectionsService } from './integration-connections.service';
 
-type AnyRecord = Record<string, any>;
+/*
+ * Tipos locais dos dubles: descrevem exatamente o que ESTA suite grava e le.
+ * Tipar a fonte (harness/builders/mocks) e o que elimina os `any` — as
+ * assercoes e a semantica dos testes ficam identicas.
+ */
+interface TestPolicy {
+  authorityMode: string;
+  ownsOrderLifecycle: boolean;
+  ownsStockEffects: boolean;
+  ownsKitchenTickets: boolean;
+  ownsBilling: boolean;
+  ownsFiscal: boolean;
+}
+
+interface TestConnection {
+  authorityPolicies?: TestPolicy[];
+  config?: Record<string, unknown>;
+}
+
+interface TestChannelLink {
+  id?: string;
+  connectionId: string;
+  merchantRef: string;
+  externalId: string;
+  connection?: TestConnection;
+  prepaid?: boolean;
+  deliveryFeeCents?: number;
+  orderTiming?: string;
+  scheduledTo?: Date | null;
+  preparationStartAt?: Date | null;
+  deliveredBy?: string | null;
+  pickupCode?: string | null;
+  customerPhoneLocalizer?: string | null;
+  courierName?: string | null;
+  courierVehicleType?: string | null;
+  courierPhotoUrl?: string | null;
+  logisticsEvents?: Array<Record<string, unknown>>;
+}
+
+interface TestOrderItem {
+  id: string;
+  kitchenStationId: string | null;
+  quantity?: number;
+  unitPriceCents?: number;
+  stockConsumedAt?: Date | null;
+  product?: { name: string };
+}
+
+interface TestOrder {
+  id: string;
+  status: OrderStatus;
+  origin: OrderOrigin;
+  originRef: string;
+  channelLink: TestChannelLink | null;
+  items: TestOrderItem[];
+  channel?: string;
+  code?: string;
+  customerName?: string;
+  customerPhone?: string;
+  totalCents?: number;
+  delivery?: { id: string } | null;
+}
+
+interface TestAdapter {
+  supportedCommands?: string[];
+  fetchCancellationReasons?: (...args: unknown[]) => Promise<unknown>;
+  respondDispute?: (...args: unknown[]) => Promise<unknown>;
+  fetchDeliveryTracking?: (...args: unknown[]) => Promise<unknown>;
+  verifyDeliveryCode?: (...args: unknown[]) => Promise<unknown>;
+}
+
+interface DisputeRow {
+  id: string;
+  disputeId: string;
+  connectionId: string;
+  orderId: string;
+  externalId: string;
+  action: string;
+  scenario: string;
+  status: string;
+  expiresAt: Date;
+  payload?: Record<string, unknown>;
+}
+
+interface MirrorRecord {
+  payload: Record<string, unknown>;
+}
+
+interface GeoCandidate {
+  id: string;
+  label: string;
+  fullLabel: string;
+  lat: number;
+  lng: number;
+}
+
+interface OrderUpdateManyArgs {
+  where: { status?: OrderStatus; [key: string]: unknown };
+  data: {
+    status: OrderStatus;
+    sentAt?: Date;
+    cancelReason?: string;
+    [key: string]: unknown;
+  };
+}
+
+interface OrderFindManyArgs {
+  select: { channelLink?: unknown; [key: string]: unknown };
+  [key: string]: unknown;
+}
+
+interface AwaitingDbRow {
+  id: string;
+  code: string;
+  createdAt: Date;
+  items: unknown[];
+  channelLink: {
+    orderTiming: string;
+    scheduledTo: Date;
+    preparationStartAt: Date;
+  } | null;
+}
+
+interface CommandUpsertArgs {
+  create: {
+    type: ProviderCommandType;
+    idempotencyKey: string;
+    payload?: unknown;
+    status?: string;
+    abandonReason?: string;
+    [key: string]: unknown;
+  };
+  update: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+interface DisputeUpdateArgs {
+  where: {
+    status?: string;
+    expiresAt?: { lte: Date };
+    [key: string]: unknown;
+  };
+  data: {
+    status?: string;
+    respondedBy?: string | null;
+    respondedAt?: Date | null;
+    resolution?: unknown;
+    [key: string]: unknown;
+  };
+}
+
+interface KitchenTicketRow {
+  kitchenStationId: string;
+  [key: string]: unknown;
+}
+
+interface BillRow {
+  orderId?: string;
+  [key: string]: unknown;
+}
+
+interface BillItemRow {
+  nameSnapshot: string;
+  totalCents: number;
+  [key: string]: unknown;
+}
+
+interface DeliveryRow {
+  orderId?: string;
+  promisedAt?: Date | null;
+  [key: string]: unknown;
+}
+
+interface LinkUpdateArgs {
+  where: Record<string, unknown>;
+  data: Record<string, unknown>;
+}
+
+interface AuditEntry {
+  action: string;
+  after: {
+    delivery?: unknown;
+    kitchenDeferredTo?: unknown;
+    kitchenDeferSource?: unknown;
+    cancellationCode?: unknown;
+    actor?: unknown;
+    reason?: unknown;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
 
 const USER = {
   sub: 'user-1',
   tenantId: 'tenant-1',
   branchId: 'branch-1',
-} as unknown as import('../auth/auth.types').JwtPayload;
+} as unknown as JwtPayload;
 
 /** Politica que CONCEDE tudo: o caso em que os efeitos locais existem. */
-const SOR_POLICY = {
+const SOR_POLICY: TestPolicy = {
   authorityMode: 'RESTAURANT_OS_SOR',
   ownsOrderLifecycle: true,
   ownsStockEffects: true,
@@ -27,7 +225,7 @@ const SOR_POLICY = {
   ownsFiscal: false,
 };
 
-const LINK = {
+const LINK: TestChannelLink = {
   connectionId: 'conn-1',
   merchantRef: 'merchant-1',
   externalId: 'ext-1',
@@ -35,62 +233,74 @@ const LINK = {
 };
 
 function buildHarness(
-  order: AnyRecord | null,
+  order: TestOrder | null,
   options: {
-    adapter?: AnyRecord;
-    dispute?: AnyRecord | null;
+    adapter?: TestAdapter;
+    dispute?: DisputeRow | null;
     /** Status FRESCO que o kill switch le (default: viva). */
     connectionStatus?: string | null;
     /** Linha ORDER da matriz que o kill switch le (default: concede comando). */
-    killSwitchPolicy?: AnyRecord | null;
+    killSwitchPolicy?: TestPolicy | null;
   } = {},
 ) {
-  const kitchenTickets: AnyRecord[] = [];
-  const ticketItems: AnyRecord[] = [];
-  const commands: AnyRecord[] = [];
-  const updates: AnyRecord[] = [];
-  const emitted: AnyRecord[] = [];
-  const audits: AnyRecord[] = [];
+  const kitchenTickets: KitchenTicketRow[] = [];
+  const ticketItems: Array<Record<string, unknown>> = [];
+  const commands: CommandUpsertArgs[] = [];
+  const updates: OrderUpdateManyArgs[] = [];
+  const emitted: unknown[] = [];
+  const audits: AuditEntry[] = [];
+  const deliveries: DeliveryRow[] = [];
+  const bills: BillRow[] = [];
+  const billItems: BillItemRow[] = [];
+  const linkUpdates: LinkUpdateArgs[] = [];
+  const disputeUpdates: DisputeUpdateArgs[] = [];
   // Simula a linha no banco: `updateMany` condicionado ao status so acerta uma
   // linha se o estado ainda for o esperado, como o Postgres faria.
   let currentStatus: OrderStatus | null = order?.status ?? null;
 
-  const tx: AnyRecord = {
+  const tx = {
     order: {
-      updateMany: jest.fn(async ({ where, data }: AnyRecord) => {
-        if (currentStatus !== where.status) return { count: 0 };
+      updateMany: jest.fn(({ where, data }: OrderUpdateManyArgs) => {
+        if (currentStatus !== where.status) {
+          return Promise.resolve({ count: 0 });
+        }
         currentStatus = data.status;
         updates.push({ where, data });
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       }),
-      findUniqueOrThrow: jest.fn(async ({ select }: AnyRecord) => {
-        if (select?.tenantId) {
-          return { tenantId: 'tenant-1', branchId: 'branch-1' };
-        }
-        return {
-          id: order?.id,
-          code: 'P-1',
-          status: currentStatus,
-          origin: order?.origin,
-        };
-      }),
+      findUniqueOrThrow: jest.fn(
+        ({ select }: { select?: Record<string, unknown> }) => {
+          if (select?.tenantId) {
+            return Promise.resolve({
+              tenantId: 'tenant-1',
+              branchId: 'branch-1',
+            });
+          }
+          return Promise.resolve({
+            id: order?.id,
+            code: 'P-1',
+            status: currentStatus,
+            origin: order?.origin,
+          });
+        },
+      ),
     },
     kitchenTicket: {
-      create: jest.fn(async ({ data }: AnyRecord) => {
+      create: jest.fn(({ data }: { data: KitchenTicketRow }) => {
         kitchenTickets.push(data);
-        return { id: `ticket-${kitchenTickets.length}` };
+        return Promise.resolve({ id: `ticket-${kitchenTickets.length}` });
       }),
     },
     channelOrderLink: {
-      updateMany: jest.fn(async (args: AnyRecord) => {
+      updateMany: jest.fn((args: LinkUpdateArgs) => {
         linkUpdates.push(args);
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       }),
     },
     kitchenTicketItem: {
-      create: jest.fn(async ({ data }: AnyRecord) => {
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         ticketItems.push(data);
-        return data;
+        return Promise.resolve(data);
       }),
     },
     // A conta do canal (F11). Presente no duble mesmo nos testes que nao a
@@ -98,55 +308,57 @@ function buildHarness(
     // MAIS CURTO que a producao — verde aqui, `TypeError` no primeiro aceite
     // de uma conexao com faturamento concedido.
     bill: {
-      create: jest.fn(({ data }: { data: AnyRecord }) => {
+      create: jest.fn(({ data }: { data: BillRow }) => {
         bills.push(data);
         return Promise.resolve({ id: `bill-${bills.length}` });
       }),
     },
     billItem: {
-      createMany: jest.fn(({ data }: { data: AnyRecord[] }) => {
+      createMany: jest.fn(({ data }: { data: BillItemRow[] }) => {
         billItems.push(...data);
         return Promise.resolve({ count: data.length });
       }),
     },
     integrationConnection: {
-      findUniqueOrThrow: jest.fn(async () => ({
-        tenantId: 'tenant-1',
-        branchId: 'branch-1',
-      })),
+      findUniqueOrThrow: jest.fn(() =>
+        Promise.resolve({ tenantId: 'tenant-1', branchId: 'branch-1' }),
+      ),
     },
     deliveryOrder: {
-      create: jest.fn(async ({ data }: AnyRecord) => {
+      create: jest.fn(({ data }: { data: DeliveryRow }) => {
         deliveries.push(data);
-        return { id: 'delivery-1' };
+        return Promise.resolve({ id: 'delivery-1' });
       }),
       // O backfill do pedido que NASCE confirmado usa `createMany` com
       // `skipDuplicates`: entre a leitura e a escrita o aceite humano pode ter
       // criado a rota, e `DeliveryOrder.orderId` e unico.
-      createMany: jest.fn(async ({ data }: AnyRecord) => {
+      createMany: jest.fn(({ data }: { data: DeliveryRow[] }) => {
         for (const row of data) deliveries.push(row);
-        return { count: data.length };
+        return Promise.resolve({ count: data.length });
       }),
     },
     providerCommandJournal: {
-      upsert: jest.fn(async (args: AnyRecord) => {
-        commands.push(args);
-        return args.create;
-      }),
+      upsert: jest.fn(
+        (args: CommandUpsertArgs): Promise<Record<string, unknown>> => {
+          commands.push(args);
+          return Promise.resolve(args.create);
+        },
+      ),
     },
   };
 
-  const deliveries: AnyRecord[] = [];
-  const bills: AnyRecord[] = [];
-  const billItems: AnyRecord[] = [];
-  const linkUpdates: AnyRecord[] = [];
-  const disputeUpdates: AnyRecord[] = [];
-  const prisma: AnyRecord = {
+  const prisma = {
     order: {
-      findFirst: jest.fn(async () => order),
-      findMany: jest.fn(async () => []),
+      findFirst: jest.fn(() => Promise.resolve(order)),
+      findMany: jest.fn<Promise<AwaitingDbRow[]>, [OrderFindManyArgs]>(() =>
+        Promise.resolve([]),
+      ),
     },
-    integrationExternalRecord: { findFirst: jest.fn(async () => null) },
+    integrationExternalRecord: {
+      findFirst: jest.fn<Promise<MirrorRecord | null>, []>(() =>
+        Promise.resolve(null),
+      ),
+    },
     /*
      * O PREPARO MAXIMO DA FILIAL, lido pela promessa congelada (§A3/F5).
      *
@@ -163,92 +375,107 @@ function buildHarness(
       findFirst: jest.fn().mockResolvedValue({ publicStorePrepMinutesMax: 40 }),
     },
     channelOrderLink: {
-      findFirst: jest.fn(async () => order?.channelLink ?? null),
+      findFirst: jest.fn(() => Promise.resolve(order?.channelLink ?? null)),
     },
     channelOrderDispute: {
-      findFirst: jest.fn(async () =>
-        options.dispute === undefined ? null : options.dispute,
-      ),
-      findMany: jest.fn(async () => []),
-      updateMany: jest.fn(async (args: AnyRecord) => {
+      findFirst: jest.fn(() => Promise.resolve(options.dispute ?? null)),
+      findMany: jest.fn(() => Promise.resolve<DisputeRow[]>([])),
+      updateMany: jest.fn((args: DisputeUpdateArgs) => {
         disputeUpdates.push(args);
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       }),
     },
     integrationConnection: {
-      findFirst: jest.fn(async () =>
-        options.adapter
-          ? {
-              id: 'conn-1',
-              provider: 'ifood',
-              adapterVersion: 1,
-              secretRef: null,
-              config: { merchantId: 'merchant-1' },
-            }
-          : null,
+      findFirst: jest.fn(() =>
+        Promise.resolve(
+          options.adapter
+            ? {
+                id: 'conn-1',
+                provider: 'ifood',
+                adapterVersion: 1,
+                secretRef: null,
+                config: { merchantId: 'merchant-1' },
+              }
+            : null,
+        ),
       ),
       // Leitura FRESCA do kill switch (status da conexao). Default: viva.
-      findUnique: jest.fn(async () =>
-        options.connectionStatus === null
-          ? null
-          : { status: options.connectionStatus ?? 'ACTIVE' },
+      findUnique: jest.fn(() =>
+        Promise.resolve(
+          options.connectionStatus === null
+            ? null
+            : { status: options.connectionStatus ?? 'ACTIVE' },
+        ),
       ),
     },
     // Linha ORDER da matriz para o kill switch. Default: ASSISTED_WRITE, que
     // concede COMMAND_PROVIDER — os testes de disputa existentes seguem
     // valendo; os de bloqueio sobrescrevem por opcao.
     integrationAuthorityPolicy: {
-      findUnique: jest.fn(async () =>
-        options.killSwitchPolicy === undefined
-          ? {
-              authorityMode: 'ASSISTED_WRITE',
-              ownsOrderLifecycle: false,
-              ownsStockEffects: false,
-              ownsKitchenTickets: false,
-              ownsBilling: false,
-              ownsFiscal: false,
-            }
-          : options.killSwitchPolicy,
+      findUnique: jest.fn(() =>
+        Promise.resolve(
+          options.killSwitchPolicy === undefined
+            ? {
+                authorityMode: 'ASSISTED_WRITE',
+                ownsOrderLifecycle: false,
+                ownsStockEffects: false,
+                ownsKitchenTickets: false,
+                ownsBilling: false,
+                ownsFiscal: false,
+              }
+            : options.killSwitchPolicy,
+        ),
       ),
     },
-    $transaction: jest.fn(async (fn: (client: AnyRecord) => Promise<unknown>) =>
+    $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) =>
       fn(tx),
     ),
   };
-  const realtime: AnyRecord = {
-    emitToBranch: jest.fn((tenantId, branchId, event, data) => {
-      emitted.push({ tenantId, branchId, event, data });
-    }),
+  const realtime = {
+    emitToBranch: jest.fn(
+      (tenantId: string, branchId: string, event: string, data: unknown) => {
+        emitted.push({ tenantId, branchId, event, data });
+      },
+    ),
   };
-  const audit: AnyRecord = {
-    create: jest.fn(async (input: AnyRecord) => {
+  const audit = {
+    create: jest.fn((input: AuditEntry) => {
       audits.push(input);
-      return input;
+      return Promise.resolve(input);
     }),
   };
 
-  const stock: AnyRecord = {
-    consumeOrderItemsAtTiming: jest.fn(async () => []),
+  const stock = {
+    consumeOrderItemsAtTiming: jest.fn<
+      Promise<unknown[]>,
+      [unknown, JwtPayload, string[], string]
+    >(() => Promise.resolve([])),
   };
-  const addressSearch: AnyRecord = { search: jest.fn(async () => []) };
+  const addressSearch = {
+    search: jest.fn<Promise<GeoCandidate[]>, [string, unknown]>(() =>
+      Promise.resolve([]),
+    ),
+  };
   const service = options.adapter
     ? new ChannelOrderReviewService(
-        prisma as any,
-        realtime as any,
-        audit as any,
-        stock as any,
-        addressSearch as any,
+        prisma as unknown as PrismaService,
+        realtime as unknown as RealtimeService,
+        audit as unknown as AuditLogService,
+        stock as unknown as StockService,
+        addressSearch as unknown as AddressSearchService,
         {
           context: jest.fn(() => ({ connectionId: 'conn-1', config: {} })),
-        } as any,
-        { get: jest.fn(() => options.adapter) } as any,
+        } as unknown as IntegrationConnectionsService,
+        {
+          get: jest.fn(() => options.adapter),
+        } as unknown as AdapterRegistryService,
       )
     : new ChannelOrderReviewService(
-        prisma as any,
-        realtime as any,
-        audit as any,
-        stock as any,
-        addressSearch as any,
+        prisma as unknown as PrismaService,
+        realtime as unknown as RealtimeService,
+        audit as unknown as AuditLogService,
+        stock as unknown as StockService,
+        addressSearch as unknown as AddressSearchService,
       );
   return {
     service,
@@ -271,7 +498,7 @@ function buildHarness(
   };
 }
 
-function channelOrder(overrides: AnyRecord = {}) {
+function channelOrder(overrides: Partial<TestOrder> = {}): TestOrder {
   return {
     id: 'order-1',
     status: OrderStatus.DRAFT,
@@ -310,9 +537,9 @@ function channelOrder(overrides: AnyRecord = {}) {
  * pede, alguem aqui aceita) continuaria sem conta — a mesma entrega
  * irrecebivel na porta, agora dependendo de QUEM confirmou primeiro.
  */
-const BILLING_POLICY = { ...SOR_POLICY, ownsBilling: true };
+const BILLING_POLICY: TestPolicy = { ...SOR_POLICY, ownsBilling: true };
 
-function billableChannelOrder(overrides: AnyRecord = {}) {
+function billableChannelOrder(overrides: Partial<TestOrder> = {}): TestOrder {
   return channelOrder({
     channel: 'DELIVERY',
     totalCents: 5_000,
@@ -435,13 +662,13 @@ describe('ChannelOrderReviewService', () => {
     it('grava o pedido ANTES de enfileirar o comando para o parceiro', async () => {
       const h = buildHarness(channelOrder());
       const sequence: string[] = [];
-      h.tx.order.updateMany.mockImplementation(async () => {
+      h.tx.order.updateMany.mockImplementation(() => {
         sequence.push('grava');
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       });
-      h.tx.providerCommandJournal.upsert.mockImplementation(async () => {
+      h.tx.providerCommandJournal.upsert.mockImplementation(() => {
         sequence.push('confirma-no-parceiro');
-        return {};
+        return Promise.resolve({});
       });
 
       await h.service.accept(USER, 'order-1');
@@ -595,7 +822,7 @@ describe('ChannelOrderReviewService', () => {
 });
 
 describe('baixa de estoque no aceite', () => {
-  const policy = (over: AnyRecord = {}) => ({
+  const policy = (over: Partial<TestPolicy> = {}) => ({
     connection: { authorityPolicies: [{ ...SOR_POLICY, ...over }] },
   });
 
@@ -702,7 +929,7 @@ describe('pedido de canal que NASCEU confirmado (acceptFromPartner fora do DRAFT
     },
   };
 
-  const bornConfirmed = (over: AnyRecord = {}) =>
+  const bornConfirmed = (over: Partial<TestOrder> = {}) =>
     channelOrder({
       status: OrderStatus.SENT,
       channel: 'DELIVERY',
@@ -799,7 +1026,7 @@ describe('pedido de canal que NASCEU confirmado (acceptFromPartner fora do DRAFT
 });
 
 describe('rota de entrega no aceite', () => {
-  const MIRROR = (over: AnyRecord = {}) => ({
+  const MIRROR = (over: Record<string, unknown> = {}): MirrorRecord => ({
     payload: {
       status: 'PLACED',
       deliveredBy: 'MERCHANT',
@@ -813,7 +1040,7 @@ describe('rota de entrega no aceite', () => {
       ...over,
     },
   });
-  const deliveryOrder = (over: AnyRecord = {}) =>
+  const deliveryOrder = (over: Partial<TestOrder> = {}) =>
     channelOrder({
       channel: 'DELIVERY',
       code: '1234',
@@ -972,36 +1199,45 @@ describe('rota de entrega no aceite', () => {
  * do cliente e operacao da ENTREGA PROPRIA, nunca da logistica do parceiro.
  */
 describe('logistica do canal (tracking e confirmacao de entrega)', () => {
-  function logisticsHarness(options: { link: AnyRecord; adapter?: AnyRecord }) {
-    const prisma: AnyRecord = {
-      channelOrderLink: { findFirst: jest.fn(async () => options.link) },
+  function logisticsHarness(options: {
+    link: TestChannelLink;
+    adapter?: TestAdapter;
+  }) {
+    const prisma = {
+      channelOrderLink: {
+        findFirst: jest.fn(() => Promise.resolve(options.link)),
+      },
       integrationConnection: {
-        findFirst: jest.fn(async () => ({
-          id: 'conn-1',
-          provider: 'ifood',
-          adapterVersion: 1,
-          secretRef: null,
-          config: { merchantId: 'merchant-1' },
-        })),
+        findFirst: jest.fn(() =>
+          Promise.resolve({
+            id: 'conn-1',
+            provider: 'ifood',
+            adapterVersion: 1,
+            secretRef: null,
+            config: { merchantId: 'merchant-1' },
+          }),
+        ),
       },
     };
-    const registry: AnyRecord = { get: jest.fn(() => options.adapter ?? {}) };
-    const connections: AnyRecord = {
+    const registry = { get: jest.fn(() => options.adapter ?? {}) };
+    const connections = {
       context: jest.fn(() => ({ connectionId: 'conn-1', config: {} })),
     };
     const service = new ChannelOrderReviewService(
-      prisma as any,
-      { emitToBranch: jest.fn() } as any,
-      { create: jest.fn() } as any,
-      {} as any,
-      {} as any,
-      connections as any,
-      registry as any,
+      prisma as unknown as PrismaService,
+      { emitToBranch: jest.fn() } as unknown as RealtimeService,
+      { create: jest.fn() } as unknown as AuditLogService,
+      {} as unknown as StockService,
+      {} as unknown as AddressSearchService,
+      connections as unknown as IntegrationConnectionsService,
+      registry as unknown as AdapterRegistryService,
     );
     return { service, prisma, registry };
   }
 
-  function ifoodLink(overrides: AnyRecord = {}): AnyRecord {
+  function ifoodLink(
+    overrides: Partial<TestChannelLink> = {},
+  ): TestChannelLink {
     return {
       id: 'link-1',
       connectionId: 'conn-1',
@@ -1024,10 +1260,9 @@ describe('logistica do canal (tracking e confirmacao de entrega)', () => {
     // O adapter retorna {unavailable, reason} no 404 (TrackNotFound e estado);
     // projetar so os campos de posicao achataria isto para `{}` — que o front
     // le como sucesso sem coordenada e quebra o painel.
-    const fetchDeliveryTracking = jest.fn(async () => ({
-      unavailable: true,
-      reason: 'NOT_ALLOCATED',
-    }));
+    const fetchDeliveryTracking = jest.fn(() =>
+      Promise.resolve({ unavailable: true, reason: 'NOT_ALLOCATED' }),
+    );
     const h = logisticsHarness({
       link: ifoodLink(),
       adapter: { fetchDeliveryTracking },
@@ -1044,15 +1279,17 @@ describe('logistica do canal (tracking e confirmacao de entrega)', () => {
     const h = logisticsHarness({
       link: ifoodLink(),
       adapter: {
-        fetchDeliveryTracking: jest.fn(async () => ({
-          unavailable: false,
-          latitude: null,
-          longitude: null,
-          expectedDelivery: '2026-07-31T13:00:00.000Z',
-          trackDate: null,
-          pickupEtaStart: null,
-          deliveryEtaEnd: null,
-        })),
+        fetchDeliveryTracking: jest.fn(() =>
+          Promise.resolve({
+            unavailable: false,
+            latitude: null,
+            longitude: null,
+            expectedDelivery: '2026-07-31T13:00:00.000Z',
+            trackDate: null,
+            pickupEtaStart: null,
+            deliveryEtaEnd: null,
+          }),
+        ),
       },
     });
 
@@ -1069,7 +1306,7 @@ describe('logistica do canal (tracking e confirmacao de entrega)', () => {
   it('verify-delivery-code recusa pedido com logistica do IFOOD sem chamar o parceiro', async () => {
     // Apos o sucesso o iFood CONCLUI o pedido: confirmar daqui uma entrega do
     // parceiro concluiria a operacao de outra frota.
-    const verifyDeliveryCode = jest.fn(async () => ({ valid: true }));
+    const verifyDeliveryCode = jest.fn(() => Promise.resolve({ valid: true }));
     const h = logisticsHarness({
       link: ifoodLink(),
       adapter: { verifyDeliveryCode },
@@ -1082,7 +1319,7 @@ describe('logistica do canal (tracking e confirmacao de entrega)', () => {
   });
 
   it('deliveredBy ausente conta como entrega propria: confirmacao segue ao parceiro', async () => {
-    const verifyDeliveryCode = jest.fn(async () => ({ valid: true }));
+    const verifyDeliveryCode = jest.fn(() => Promise.resolve({ valid: true }));
     const h = logisticsHarness({
       link: ifoodLink({ deliveredBy: null }),
       adapter: { verifyDeliveryCode },
@@ -1145,7 +1382,7 @@ describe('acceptFromPartner (CFM vindo do parceiro)', () => {
     expect(h.audits[0]).toMatchObject({
       action: 'channel_order.accepted_from_partner',
       userId: null,
-      after: expect.objectContaining({ actor: 'PARTNER_SYNC' }),
+      after: expect.objectContaining({ actor: 'PARTNER_SYNC' }) as unknown,
     });
   });
 
@@ -1228,12 +1465,14 @@ describe('pedido AGENDADO: aceitar nao abre cozinha antes da hora', () => {
 });
 
 describe('recusa com codigo do catalogo do parceiro', () => {
-  const cancellableAdapter = (over: AnyRecord = {}) => ({
+  const cancellableAdapter = (over: Partial<TestAdapter> = {}) => ({
     supportedCommands: ['ACCEPT_ORDER', 'REQUEST_CANCELLATION'],
-    fetchCancellationReasons: jest.fn(async () => [
-      { code: '501', description: 'Problemas de sistema' },
-      { code: '506', description: 'Fora da area de entrega' },
-    ]),
+    fetchCancellationReasons: jest.fn(() =>
+      Promise.resolve([
+        { code: '501', description: 'Problemas de sistema' },
+        { code: '506', description: 'Fora da area de entrega' },
+      ]),
+    ),
     ...over,
   });
 
@@ -1300,11 +1539,13 @@ describe('recusa com codigo do catalogo do parceiro', () => {
   it('erro do parceiro vira 400 exibivel, nunca 500 cru', async () => {
     const h = buildHarness(channelOrder(), {
       adapter: cancellableAdapter({
-        fetchCancellationReasons: jest.fn(async () => {
-          throw Object.assign(new Error('nope'), {
-            code: 'IFOOD_CANCELLATION_REASONS_FAILED',
-          });
-        }),
+        fetchCancellationReasons: jest.fn(() =>
+          Promise.reject(
+            Object.assign(new Error('nope'), {
+              code: 'IFOOD_CANCELLATION_REASONS_FAILED',
+            }),
+          ),
+        ),
       }),
     });
     await expect(
@@ -1314,7 +1555,7 @@ describe('recusa com codigo do catalogo do parceiro', () => {
 });
 
 describe('disputas (Plataforma de Negociacao)', () => {
-  const openDispute = (over: AnyRecord = {}) => ({
+  const openDispute = (over: Partial<DisputeRow> = {}): DisputeRow => ({
     id: 'row-1',
     disputeId: 'disp-1',
     connectionId: 'conn-1',
@@ -1329,21 +1570,19 @@ describe('disputas (Plataforma de Negociacao)', () => {
 
   it('responder ACCEPT reivindica ANTES da rede, grava ANTES do realtime e audita', async () => {
     const sequence: string[] = [];
-    const respondDispute = jest.fn(async () => {
+    const respondDispute = jest.fn(() => {
       sequence.push('adapter');
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     });
     const h = buildHarness(channelOrder(), {
       adapter: { respondDispute },
       dispute: openDispute(),
     });
-    h.prisma.channelOrderDispute.updateMany.mockImplementation(
-      async ({ data }: AnyRecord) => {
-        // O claim escreve respondedBy sem status; a gravacao final tem status.
-        sequence.push(data.status ? 'grava' : 'claim');
-        return { count: 1 };
-      },
-    );
+    h.prisma.channelOrderDispute.updateMany.mockImplementation(({ data }) => {
+      // O claim escreve respondedBy sem status; a gravacao final tem status.
+      sequence.push(data.status ? 'grava' : 'claim');
+      return Promise.resolve({ count: 1 });
+    });
     const originalEmit = h.emitted;
     h.service['realtime'].emitToBranch = jest.fn((...args: unknown[]) => {
       sequence.push('realtime');
@@ -1364,7 +1603,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
   });
 
   it('segundo operador com a resposta em voo: 409 SEM gastar a chamada do parceiro', async () => {
-    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
     const h = buildHarness(channelOrder(), {
       adapter: { respondDispute },
       dispute: openDispute(),
@@ -1382,7 +1621,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
   });
 
   it('expirada => 409 SEM chamar o adapter (e marca EXPIRED)', async () => {
-    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
     const h = buildHarness(channelOrder(), {
       adapter: { respondDispute },
       dispute: openDispute({ expiresAt: new Date(Date.now() - 1_000) }),
@@ -1401,7 +1640,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
    * quem "desligou tudo" pelo pause desligou TAMBEM o caminho do reembolso.
    */
   it('conexao PAUSED: 409 INTEGRATION_EFFECT_BLOCKED sem claim e sem rede', async () => {
-    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
     const h = buildHarness(channelOrder(), {
       adapter: { respondDispute },
       dispute: openDispute(),
@@ -1425,7 +1664,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
   });
 
   it('matriz sem linha (default restritivo): disputa tambem recusa com 409', async () => {
-    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
     const h = buildHarness(channelOrder(), {
       adapter: { respondDispute },
       dispute: openDispute(),
@@ -1453,7 +1692,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
    * minutos para o dialeto do parceiro.
    */
   it('ALTERNATIVE REFUND canonico vira {alternativeId, amount} do parceiro', async () => {
-    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
     const h = buildHarness(channelOrder(), {
       adapter: { respondDispute },
       dispute: openDispute({
@@ -1484,7 +1723,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
   });
 
   it('ALTERNATIVE ADDITIONAL_TIME canonico vira {alternativeId, metadata} do parceiro', async () => {
-    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
     const h = buildHarness(channelOrder(), {
       adapter: { respondDispute },
       dispute: openDispute({
@@ -1514,7 +1753,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
   });
 
   it('contraproposta sem alternativa correspondente: 400 SEM gastar rede nem claim', async () => {
-    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
     const h = buildHarness(channelOrder(), {
       adapter: { respondDispute },
       // Payload sem alternatives: o parceiro nao ofereceu contraproposta.
@@ -1532,7 +1771,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
   });
 
   it('ALTERNATIVE ja no dialeto do parceiro (com alternativeId) passa integro', async () => {
-    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
     const h = buildHarness(channelOrder(), {
       adapter: { respondDispute },
       dispute: openDispute(),
@@ -1564,7 +1803,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
    * toda disputa contestavel virava derrota por decurso de prazo.
    */
   it('REJECT carrega o motivo do operador ate o adapter', async () => {
-    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
     const h = buildHarness(channelOrder(), {
       adapter: { respondDispute },
       dispute: openDispute(),
@@ -1583,7 +1822,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
   });
 
   it('REJECT sem motivo: 400 explicavel SEM gastar a chamada do parceiro', async () => {
-    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
     const h = buildHarness(channelOrder(), {
       adapter: { respondDispute },
       dispute: openDispute(),
@@ -1599,13 +1838,15 @@ describe('disputas (Plataforma de Negociacao)', () => {
   it('recusa PROVADA (4xx, retryable=false) devolve o claim para nova tentativa', async () => {
     const h = buildHarness(channelOrder(), {
       adapter: {
-        respondDispute: jest.fn(async () => {
-          throw Object.assign(new Error('x'), {
-            code: 'IFOOD_DISPUTE_RESPOND_FAILED',
-            // 4xx do parceiro: a proposta comprovadamente NAO valeu.
-            retryable: false,
-          });
-        }),
+        respondDispute: jest.fn(() =>
+          Promise.reject(
+            Object.assign(new Error('x'), {
+              code: 'IFOOD_DISPUTE_RESPOND_FAILED',
+              // 4xx do parceiro: a proposta comprovadamente NAO valeu.
+              retryable: false,
+            }),
+          ),
+        ),
       },
       dispute: openDispute(),
     });
@@ -1630,12 +1871,14 @@ describe('disputas (Plataforma de Negociacao)', () => {
     // proposta que VALEU, deixando a disputa presa em OPEN local para sempre.
     const h = buildHarness(channelOrder(), {
       adapter: {
-        respondDispute: jest.fn(async () => {
-          throw Object.assign(new Error('socket hang up'), {
-            code: 'IFOOD_DISPUTE_RESPOND_TIMEOUT',
-            retryable: true,
-          });
-        }),
+        respondDispute: jest.fn(() =>
+          Promise.reject(
+            Object.assign(new Error('socket hang up'), {
+              code: 'IFOOD_DISPUTE_RESPOND_TIMEOUT',
+              retryable: true,
+            }),
+          ),
+        ),
       },
       dispute: openDispute(),
     });
@@ -1645,7 +1888,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
     ).rejects.toMatchObject({
       response: expect.objectContaining({
         code: 'CHANNEL_DISPUTE_RESPONSE_UNCONFIRMED',
-      }),
+      }) as unknown,
     });
     // O claim NAO volta: nada de `respondedBy: null` em lugar nenhum.
     expect(
@@ -1657,7 +1900,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
     expect(noted?.data.resolution).toMatchObject({
       unconfirmed: expect.objectContaining({
         reason: 'IFOOD_DISPUTE_RESPOND_TIMEOUT',
-      }),
+      }) as unknown,
     });
   });
 
@@ -1666,9 +1909,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
     // `retryable === false` prova recusa. Erro sem tipo cai no lado seguro.
     const h = buildHarness(channelOrder(), {
       adapter: {
-        respondDispute: jest.fn(async () => {
-          throw new Error('ECONNRESET');
-        }),
+        respondDispute: jest.fn(() => Promise.reject(new Error('ECONNRESET'))),
       },
       dispute: openDispute(),
     });
@@ -1678,7 +1919,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
     ).rejects.toMatchObject({
       response: expect.objectContaining({
         code: 'CHANNEL_DISPUTE_RESPONSE_UNCONFIRMED',
-      }),
+      }) as unknown,
     });
     expect(
       h.disputeUpdates.some((update) => update.data.respondedBy === null),
@@ -1890,7 +2131,7 @@ describe('fila de aceite (listAwaiting) com agendamento', () => {
       },
     ]);
 
-    const rows: any[] = await h.service.listAwaiting(USER);
+    const rows = await h.service.listAwaiting(USER);
 
     expect(rows[0]).toMatchObject({
       id: 'order-1',
@@ -1899,7 +2140,7 @@ describe('fila de aceite (listAwaiting) com agendamento', () => {
       preparationStartAt,
     });
     // O objeto de vinculo NAO vaza cru — a fila consome o shape achatado.
-    expect(rows[0].channelLink).toBeUndefined();
+    expect((rows[0] as Record<string, unknown>).channelLink).toBeUndefined();
     expect(rows[1]).toMatchObject({ orderTiming: null, scheduledTo: null });
     // E o select PEDE o vinculo: select do Prisma e excludente — sem esta
     // linha a resposta nunca carregaria os campos e o chip seria codigo morto.
@@ -1961,7 +2202,7 @@ describe('disputas vencidas na listagem', () => {
       status: 'OPEN',
     });
     expect(h.disputeUpdates[0].where.expiresAt).toEqual({
-      lte: expect.any(Date),
+      lte: expect.any(Date) as unknown,
     });
     expect(h.disputeUpdates[0].data).toEqual({ status: 'EXPIRED' });
     expect(h.prisma.channelOrderDispute.findMany).toHaveBeenCalled();
@@ -2003,7 +2244,9 @@ describe('acceptAutomatic (aceite automatico da conexao)', () => {
     orderId: 'order-1',
   };
 
-  const autoLink = (overrides: AnyRecord = {}) => ({
+  const autoLink = (
+    overrides: Partial<TestChannelLink> = {},
+  ): TestChannelLink => ({
     ...LINK,
     connection: {
       ...LINK.connection,
@@ -2030,13 +2273,13 @@ describe('acceptAutomatic (aceite automatico da conexao)', () => {
   it('grava o pedido ANTES de enfileirar a confirmacao ao parceiro', async () => {
     const h = buildHarness(channelOrder({ channelLink: autoLink() }));
     const sequence: string[] = [];
-    h.tx.order.updateMany.mockImplementation(async () => {
+    h.tx.order.updateMany.mockImplementation(() => {
       sequence.push('grava');
-      return { count: 1 };
+      return Promise.resolve({ count: 1 });
     });
-    h.tx.providerCommandJournal.upsert.mockImplementation(async () => {
+    h.tx.providerCommandJournal.upsert.mockImplementation(() => {
       sequence.push('confirma-no-parceiro');
-      return {};
+      return Promise.resolve({});
     });
 
     await h.service.acceptAutomatic(SCOPE);
@@ -2106,7 +2349,7 @@ describe('acceptAutomatic (aceite automatico da conexao)', () => {
       // Atribuir a uma pessoa faria a auditoria apontar quem nunca viu este
       // pedido.
       userId: null,
-      after: expect.objectContaining({ actor: 'AUTO_ACCEPT' }),
+      after: expect.objectContaining({ actor: 'AUTO_ACCEPT' }) as unknown,
     });
   });
 

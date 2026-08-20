@@ -315,6 +315,7 @@ export const FINANCIAL_TABLES = Object.freeze(
         "publicOrderChangeHourlyCapCents",
         "publicOrderHourlyValueCapCents",
         "publicOrderPrepayAboveCents",
+        "publicOrderCardMinInstallmentCents",
       ],
       group: null,
     },
