@@ -37,12 +37,13 @@ derivados deste diretório são:
 
 Desde o PR [#59](https://github.com/LuizDanielOliveira/MaWall/pull/59), os gates
 `Static checks and test suites` e `Portable Semgrep SAST` rodam em PR e
-`main`. Ambos passaram novamente no merge `5b97b082`, e o ruleset ativo
+`main`. Ambos passaram novamente no merge `e9597e2e`, e o ruleset ativo
 [`main-required-gates`](https://github.com/LuizDanielOliveira/MaWall/rules/21083236)
 os exige com política estrita e sem bypass. Esta é evidência nova e real, mas
-ainda parcial para `BLK-GITHUB-GOV-001`: o ruleset não exige PR/revisão
-independente nem contém regras explícitas contra exclusão e non-fast-forward,
-e o ledger externo ainda não recebeu um gate-result same-SHA.
+ainda parcial para `BLK-GITHUB-GOV-001`: PR obrigatório, resolução de threads,
+anti-delete e anti-non-fast-forward estão ativos, mas ainda faltam uma segunda
+identidade revisora, aprovação independente, teste negativo e gate-result
+same-SHA no ledger externo.
 
 A auditoria de 20/08 foi escrita antes desta ativação e recomendava não tornar
 Actions obrigatórias. A autorização posterior e explícita do owner supersede
@@ -155,10 +156,11 @@ Authority).** O evaluator derivou G-1, G0, G1, G2, G3, G4, G5 e G6 como
 `PROGRAM-COMPLETE-001`, `INCOMPLETE`.
 
 G-1 exige pacote/registry/ledger/evidence íntegros e governança de Git
-observada. Os dois required checks e a proteção estrita agora existem, mas
-`PGM-GIT-GOV-001` continua preso a `BLK-GITHUB-GOV-001` porque faltam a política
-de PR/revisão independente, as regras anti-delete/non-FF, um teste negativo de
-enforcement e o registro formal no ledger. Por isso esta projeção não chama
+observada. Required checks, PR obrigatório, resolução de threads, anti-delete
+e anti-non-fast-forward agora existem, mas `PGM-GIT-GOV-001` continua preso a
+`BLK-GITHUB-GOV-001` porque faltam uma segunda identidade, revisão
+independente, teste negativo de enforcement e registro formal no ledger. Por
+isso esta projeção não chama
 G-1 de provado. G0 exige as oito capabilities de dinheiro/dado/autoridade e não admite waiver para dinheiro
 duplicado, disclosure cross-tenant ou caminho destrutivo irrecuperável. Hoje as
 oito estão `UNPROVEN` no evaluator.
