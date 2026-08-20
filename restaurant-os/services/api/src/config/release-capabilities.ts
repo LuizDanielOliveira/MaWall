@@ -13,6 +13,11 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
   PUBLIC_DELIVERY: { kind: 'boolean', scope: 'global', safeDefault: false },
   PUBLIC_PIX_ONLINE: { kind: 'boolean', scope: 'global', safeDefault: false },
   PUBLIC_CARD_ONLINE: { kind: 'boolean', scope: 'global', safeDefault: false },
+  PUBLIC_VOUCHER_ON_DELIVERY: {
+    kind: 'boolean',
+    scope: 'global',
+    safeDefault: false,
+  },
   AI_MODE: { kind: 'ai-mode', scope: 'global', safeDefault: 'off' },
   IFOOD_ENABLED: { kind: 'boolean', scope: 'global', safeDefault: false },
   INTEGRATION_WRITES_ENABLED: {
@@ -52,6 +57,7 @@ export type ReleaseCapabilities = {
   PUBLIC_DELIVERY: boolean;
   PUBLIC_PIX_ONLINE: boolean;
   PUBLIC_CARD_ONLINE: boolean;
+  PUBLIC_VOUCHER_ON_DELIVERY: boolean;
   AI_MODE: AiMode;
   IFOOD_ENABLED: boolean;
   INTEGRATION_WRITES_ENABLED: boolean;
@@ -76,27 +82,12 @@ export type ReleaseCapabilityIssue = {
  * tenha configurado `true`; o preflight tambem nomeia a contradicao e recusa o
  * boot. Remover uma entrada exige, portanto, uma mudanca de codigo revisavel.
  *
- * HISTORICO DAS SAIDAS — as duas formas de sair daqui NAO sao a mesma coisa:
- *
- *  1. POR CERTIFICACAO, com documento que mapeia aceite -> teste:
- *     DELIVERY_ENABLED (14/08/2026, docs/releases/dl01-certification-2026-08-14.md)
- *     e o teto de AI_MODE em `read-only`
- *     (14/08/2026, docs/releases/ai01-readonly-certification-2026-08-14.md).
- *
- *  2. POR DECISAO DO DONO, SEM CERTIFICACAO: IFOOD_ENABLED e
- *     INTEGRATION_WRITES_ENABLED sairam em 16/08/2026 porque o dono, avisado
- *     por escrito do risco (comando de producao para loja nao homologada pode
- *     queimar o cadastro no iFood; tentativa de homologacao Order 1 a cada 4h;
- *     reprovar Logistics custa 15 dias), escolheu textualmente "destravar
- *     tudo, inclusive escrever no iFood". INT-01 **NAO foi certificado** —
- *     nao existe, e nao deve ser inventado, um documento de aceite item a item
- *     para elas. O que existe e o registro da decisao e a lista do que segue
- *     sem prova, em docs/releases/int01-owner-release-2026-08-16.md.
- *
- * A trava que restou e a REAL: sem credencial do parceiro (clientId,
- * clientSecret, merchantId) nenhuma chamada sai, e a resolucao continua
- * falhando fechada quando a env esta ausente, invalida ou sem a dependencia
- * `INTEGRATION_SYNC_ENABLED`.
+ * Uma decisao de risco nao substitui certificacao. A auditoria definitiva de
+ * 20/08/2026 reclassificou Pix online e escritas de integracao como stop-ship:
+ * nao ha waiver silencioso para dinheiro nem para efeito externo obrigatorio.
+ * DELIVERY_ENABLED e AI read-only deterministico continuam fora desta lista
+ * porque possuem certificacao restrita; isso nao promove delivery publico,
+ * provider de IA, iFood ou escrita generica de integracao.
  */
 export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
   // PUBLIC_DELIVERY (delivery no LINK PUBLICO) segue bloqueado: os aceites de
@@ -106,23 +97,16 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
   // certificado e removido desta parede em 14/08/2026 — evidencia item a item
   // em docs/releases/dl01-certification-2026-08-14.md.
   PUBLIC_DELIVERY: 'DL_01_NOT_CERTIFIED',
-  // PUBLIC_PIX_ONLINE saiu desta parede em 18/08/2026 por DECISAO DO DONO, com o
-  // risco nomeado por escrito em docs/releases/px-online-decisao-do-dono-2026-08-18.md.
-  //
-  // NAO foi certificacao: dos quatro aceites de BLK-PIX-001, tres estao provados
-  // (cobranca limitada, callback perdido, estorno). O quarto — conciliacao D+1
-  // contra o extrato — nao e teste faltando e nunca vai fechar por trabalho
-  // nosso: o provedor nao expoe endpoint de extrato, entao o outro lado da conta
-  // nao existe. Manter a parede esperando por ele seria esperar para sempre.
-  //
-  // O caminho e o mesmo do INT-01 (iFood, 16/08): decisao operacional com risco
-  // aceito, e nao homologacao concluida. O risco aceito, nomeado: o cliente paga
-  // no link e recebe a comida, e nao ha como provar contra o extrato do gateway
-  // quanto entrou nem quando. O faturamento continua correto; o fechamento do
-  // mes fica sem o outro lado ate o provedor publicar extrato.
-  //
-  // O que NAO mudou: `PIX_ONLINE` segue fora de `reconciliationMethods`, entao o
-  // operador nunca confere na gaveta dinheiro que esta no gateway.
+  // Sem prova same-SHA do pipeline completo (emissao, settle, refund e
+  // reconcile) e da conciliacao D+1 contra fonte externa, PUBLIC_PIX_ONLINE
+  // nao e publicavel. Decisao anterior de aceitar o risco fica preservada
+  // como historia, nao como waiver executavel.
+  PUBLIC_PIX_ONLINE: 'PX_01_PX_02_NOT_CERTIFIED',
+  // INT-01 segue sem homologacao real de provider. Credencial ausente e uma
+  // dependencia adicional, nao a parede principal: mesmo com credencial e sync
+  // configurados, producao deve continuar sem efeito externo.
+  IFOOD_ENABLED: 'INT_01_NOT_CERTIFIED',
+  INTEGRATION_WRITES_ENABLED: 'INT_01_NOT_CERTIFIED',
   // NAO e falta de certificacao — e falta de CONTRATO. BLK-CARD-001
   // (docs/program/blockers.md) e `BLOCKED_EXTERNAL_CONTRACT` com dono
   // Owner/Payments/Legal: aprovar provider e modelo, KYC, 3DS, antifraude e
@@ -136,6 +120,14 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
   // o proprio registro do bloqueio autoriza — adapter token-only e fake — cabe
   // inteiro atras desta parede.
   PUBLIC_CARD_ONLINE: 'BLK_CARD_001_NOT_APPROVED',
+  // Vale no link participa da mesma revalidacao de catalogo/cupom/modifiers e
+  // horario. A politica local da filial continua sendo a segunda chave e
+  // nasce false; o rollout so abre depois da prova same-SHA do link publico.
+  PUBLIC_VOUCHER_ON_DELIVERY: 'PUBLIC_LINK_NOT_REVALIDATED',
+  // A auditoria exige revalidar catalogo/cupom/modifiers/horario como uma
+  // superficie unica. Cupom continua desligado ate a prova same-SHA do link
+  // publico; implementacao presente nao equivale a aceite de release.
+  PUBLIC_COUPON: 'PUBLIC_LINK_NOT_REVALIDATED',
   IMPERSONATION_ENABLED: 'SUP_01_NOT_CERTIFIED',
   SELF_SERVICE_ONBOARDING: 'SELF_SERVICE_ONBOARDING_NOT_CERTIFIED',
 } as const satisfies Partial<Record<ReleaseCapabilityKey, string>>;
@@ -213,6 +205,8 @@ export function resolveReleaseCapabilities(
       configuredBoolean(values.PUBLIC_PIX_ONLINE, false) && storefront,
     PUBLIC_CARD_ONLINE:
       configuredBoolean(values.PUBLIC_CARD_ONLINE, false) && storefront,
+    PUBLIC_VOUCHER_ON_DELIVERY:
+      configuredBoolean(values.PUBLIC_VOUCHER_ON_DELIVERY, false) && storefront,
     AI_MODE: effectiveAiMode,
     IFOOD_ENABLED:
       configuredBoolean(values.IFOOD_ENABLED, false) && integrationWrites,
@@ -263,6 +257,8 @@ export function resolveReleaseCapabilities(
     resolved.PUBLIC_PIX_ONLINE && resolved.PUBLIC_STOREFRONT;
   resolved.PUBLIC_CARD_ONLINE =
     resolved.PUBLIC_CARD_ONLINE && resolved.PUBLIC_STOREFRONT;
+  resolved.PUBLIC_VOUCHER_ON_DELIVERY =
+    resolved.PUBLIC_VOUCHER_ON_DELIVERY && resolved.PUBLIC_STOREFRONT;
   resolved.PUBLIC_COUPON = resolved.PUBLIC_COUPON && resolved.PUBLIC_STOREFRONT;
   resolved.PUBLIC_ADDRESS_MAP =
     resolved.PUBLIC_ADDRESS_MAP && resolved.PUBLIC_DELIVERY;
@@ -350,6 +346,13 @@ export function releaseCapabilityIssues(
   if (flags.PUBLIC_CARD_ONLINE && !flags.PUBLIC_STOREFRONT) {
     addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_CARD_ONLINE');
   }
+  if (flags.PUBLIC_VOUCHER_ON_DELIVERY && !flags.PUBLIC_STOREFRONT) {
+    addIssue(
+      issues,
+      'PUBLIC_STOREFRONT_REQUIRED',
+      'PUBLIC_VOUCHER_ON_DELIVERY',
+    );
+  }
   if (flags.PUBLIC_COUPON && !flags.PUBLIC_STOREFRONT) {
     addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_COUPON');
   }
@@ -408,6 +411,10 @@ function requestedReleaseCapabilities(
     PUBLIC_DELIVERY: configuredBoolean(values.PUBLIC_DELIVERY, false),
     PUBLIC_PIX_ONLINE: configuredBoolean(values.PUBLIC_PIX_ONLINE, false),
     PUBLIC_CARD_ONLINE: configuredBoolean(values.PUBLIC_CARD_ONLINE, false),
+    PUBLIC_VOUCHER_ON_DELIVERY: configuredBoolean(
+      values.PUBLIC_VOUCHER_ON_DELIVERY,
+      false,
+    ),
     AI_MODE: aiMode(values.AI_MODE),
     IFOOD_ENABLED: configuredBoolean(values.IFOOD_ENABLED, false),
     INTEGRATION_WRITES_ENABLED: configuredBoolean(

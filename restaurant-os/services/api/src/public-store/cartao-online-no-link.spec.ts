@@ -414,6 +414,11 @@ describe('cartao online no link — o aceite exige dinheiro confirmado', () => {
       orderId: null,
     };
     const prisma = {
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValue(
+          cobrancasPagas > 0 ? [{ id: CHARGE_ID, status: 'PAID' }] : [],
+        ),
       deferAfterCommitIfActive: () => false,
       publicOrderTicket: {
         findFirst: () => Promise.resolve({ ...ticket }),
@@ -421,8 +426,10 @@ describe('cartao online no link — o aceite exige dinheiro confirmado', () => {
       },
       paymentCharge: {
         count: jest.fn().mockResolvedValue(cobrancasPagas),
-        updateMany: () => Promise.resolve({ count: 0 }),
+        updateMany: () =>
+          Promise.resolve({ count: cobrancasPagas > 0 ? 1 : 0 }),
       },
+      refundIntent: { count: () => Promise.resolve(0) },
       product: {
         findMany: () =>
           Promise.resolve([

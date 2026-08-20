@@ -13,6 +13,7 @@ import {
   OrderOrigin,
   PaymentChargeRail,
   PaymentMethod,
+  Prisma,
   PublicOrderPaymentIntent,
   PublicOrderTicketStatus,
 } from '@prisma/client';
@@ -712,23 +713,44 @@ export class PublicOrderInboxService {
       // turno, cardapio, roteador, DirectOrder e qualquer escrita.
       throw new ConflictException('Entrega indisponivel neste momento');
     }
-    if (
-      ticket.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE &&
-      !release.PUBLIC_PIX_ONLINE
-    ) {
-      // Mesmo para uma cobranca antiga: sem PX-01/PX-02 certificado, aceitar
-      // nao pode materializar comida nem migrar dinheiro para uma conta.
-      throw new ConflictException('Pix online indisponivel neste momento');
-    }
-    if (
-      ticket.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE &&
-      !release.PUBLIC_CARD_ONLINE
-    ) {
-      // A mesma parede do Pix, por um bloqueio mais caro: BLK-CARD-001 (escopo
-      // PCI, KYC, 3DS, antifraude) ainda e decisao humana pendente. Aceitar um
-      // ticket destes materializaria comida contra dinheiro que ninguem
-      // autorizou o sistema a cobrar.
-      throw new ConflictException('Cartao online indisponivel neste momento');
+    const onlineRail =
+      ticket.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE
+        ? PaymentChargeRail.PIX
+        : ticket.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE
+          ? PaymentChargeRail.CARD
+          : null;
+    const onlineReleaseEnabled =
+      ticket.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE
+        ? release.PUBLIC_PIX_ONLINE
+        : ticket.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE
+          ? release.PUBLIC_CARD_ONLINE
+          : true;
+    const requiresPaidOnlineClaim = Boolean(
+      onlineRail &&
+      (!onlineReleaseEnabled ||
+        ticket.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE),
+    );
+    let paidOnlineChargeCount: number | null = null;
+    if (onlineRail && !onlineReleaseEnabled) {
+      // A parede impede NOVA emissao, mas nao pode transformar dinheiro ja
+      // pago em ticket eterno. So atravessa o drain quando o journal do
+      // provedor prova PAID/SETTLED; intent PENDING continua sem comida.
+      paidOnlineChargeCount = await this.prisma.paymentCharge.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          publicOrderTicketId: ticketId,
+          rail: onlineRail,
+          status: { in: ['PAID', 'SETTLED'] },
+        },
+      });
+      if (paidOnlineChargeCount === 0) {
+        throw new ConflictException(
+          ticket.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE
+            ? 'Pix online indisponivel neste momento'
+            : 'Cartao online indisponivel neste momento',
+        );
+      }
     }
     if (ticket.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE) {
       /*
@@ -748,15 +770,17 @@ export class PublicOrderInboxService {
        * provedor. Ali o certo e o operador esperar a conciliacao ou recusar —
        * e nao a cozinha comecar.
        */
-      const pago = await this.prisma.paymentCharge.count({
-        where: {
-          tenantId: user.tenantId,
-          branchId,
-          publicOrderTicketId: ticketId,
-          rail: PaymentChargeRail.CARD,
-          status: { in: ['PAID', 'SETTLED'] },
-        },
-      });
+      const pago =
+        paidOnlineChargeCount ??
+        (await this.prisma.paymentCharge.count({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            publicOrderTicketId: ticketId,
+            rail: PaymentChargeRail.CARD,
+            status: { in: ['PAID', 'SETTLED'] },
+          },
+        }));
       if (pago === 0) {
         throw new ConflictException(
           'O pagamento com cartao deste pedido ainda nao foi confirmado',
@@ -1011,34 +1035,110 @@ export class PublicOrderInboxService {
          * `publicOrderTicketId`, e e isso que impede a cobranca de ser contada
          * duas vezes.
          */
-        await tx.paymentCharge.updateMany({
-          where: {
-            tenantId: user.tenantId,
-            branchId,
-            publicOrderTicketId: ticketId,
-            /*
-             * SO MIGRA O QUE CARREGA DINHEIRO. Esta linha nasceu de um defeito
-             * medido numa auditoria adversarial: sem ela o `updateMany` movia
-             * TODA cobranca do ticket, inclusive `PENDING`, e o desfecho era
-             * uma conta que ninguem conseguia pagar.
-             *
-             * A sequencia: o cliente gera o QR, desiste, e paga em dinheiro na
-             * porta. O aceite migrava a cobranca PENDENTE para a conta, e
-             * `bills.service` passa a recusar QUALQUER pagamento manual
-             * ("Existe uma cobranca Pix ativa para este saldo") e qualquer
-             * desconto. A conta ficava impagavel ate alguem conciliar uma
-             * cobranca que nunca foi paga — dinheiro real travado por um QR
-             * que o cliente abandonou.
-             *
-             * Cobranca pendente fica no ticket e expira sozinha em 30 minutos
-             * (`CHARGE_EXPIRES_MIN`). Se o cliente pagar depois disso, ela
-             * aparece na varredura como pre-pagamento sem dono — visivel, que
-             * e infinitamente melhor que invisivel e travando o caixa.
-             */
-            status: { in: ['PAID', 'SETTLED'] },
-          },
-          data: { billId: order.billId, publicOrderTicketId: null },
-        });
+        /*
+         * EXCLUSAO MUTUA COM O ESTORNO, EM DOIS STATEMENTS.
+         *
+         * Um unico UPDATE com `refundIntent: { is: null }` nao basta em
+         * READ COMMITTED: ele pode formar o snapshot, esperar outra transacao
+         * que segura a charge e, quando acordar, continuar sem enxergar o
+         * RefundIntent que aquela transacao acabou de inserir (a charge em si
+         * nao ganhou nova versao). Primeiro travamos a linha; DEPOIS uma nova
+         * consulta enxerga o commit concorrente. Todos os produtores de
+         * RefundIntent tambem travam a charge antes de inserir.
+         */
+        const lockedOnlineCharges = onlineRail
+          ? await tx.$queryRaw<
+              Array<{ id: string; status: string }>
+            >(Prisma.sql`
+              SELECT "id", "status"::text AS "status"
+              FROM "PaymentCharge"
+              WHERE "tenantId" = ${user.tenantId}
+                AND "branchId" = ${branchId}
+                AND "publicOrderTicketId" = ${ticketId}
+                AND "rail" = ${onlineRail}::"PaymentChargeRail"
+                AND "status" IN (
+                  'PENDING'::"PaymentChargeStatus",
+                  'PAID'::"PaymentChargeStatus",
+                  'SETTLED'::"PaymentChargeStatus"
+                )
+              FOR UPDATE
+            `)
+          : [];
+        if (lockedOnlineCharges.length > 1) {
+          throw new ConflictException(
+            'Mais de uma cobranca online ativa foi encontrada para este pedido',
+          );
+        }
+        if (lockedOnlineCharges.length === 1) {
+          const refundIntentCount = await tx.refundIntent.count({
+            where: {
+              tenantId: user.tenantId,
+              branchId,
+              paymentChargeId: lockedOnlineCharges[0].id,
+            },
+          });
+          if (refundIntentCount !== 0) {
+            throw new ConflictException(
+              'Esta cobranca ja esta em processo de estorno',
+            );
+          }
+        }
+        const paidOnlineChargeIds = lockedOnlineCharges
+          .filter(({ status }) => status === 'PAID' || status === 'SETTLED')
+          .map(({ id }) => id);
+
+        const migratedOnlineCharges =
+          onlineRail && paidOnlineChargeIds.length === 0
+            ? { count: 0 }
+            : await tx.paymentCharge.updateMany({
+                where: {
+                  tenantId: user.tenantId,
+                  branchId,
+                  publicOrderTicketId: ticketId,
+                  ...(onlineRail
+                    ? { id: { in: paidOnlineChargeIds }, rail: onlineRail }
+                    : {}),
+                  // Criar um RefundIntent e migrar a mesma charge sao decisoes
+                  // mutuamente exclusivas. O filtro relacional entra no MESMO CAS:
+                  // se o estorno ja foi solicitado, a cobranca nao vira comida.
+                  refundIntent: { is: null },
+                  /*
+                   * SO MIGRA O QUE CARREGA DINHEIRO. Esta linha nasceu de um defeito
+                   * medido numa auditoria adversarial: sem ela o `updateMany` movia
+                   * TODA cobranca do ticket, inclusive `PENDING`, e o desfecho era
+                   * uma conta que ninguem conseguia pagar.
+                   *
+                   * A sequencia: o cliente gera o QR, desiste, e paga em dinheiro na
+                   * porta. O aceite migrava a cobranca PENDENTE para a conta, e
+                   * `bills.service` passa a recusar QUALQUER pagamento manual
+                   * ("Existe uma cobranca Pix ativa para este saldo") e qualquer
+                   * desconto. A conta ficava impagavel ate alguem conciliar uma
+                   * cobranca que nunca foi paga — dinheiro real travado por um QR
+                   * que o cliente abandonou.
+                   *
+                   * Cobranca pendente fica no ticket e expira sozinha em 30 minutos
+                   * (`CHARGE_EXPIRES_MIN`). Se o cliente pagar depois disso, ela
+                   * aparece na varredura como pre-pagamento sem dono — visivel, que
+                   * e infinitamente melhor que invisivel e travando o caixa.
+                   */
+                  status: { in: ['PAID', 'SETTLED'] },
+                },
+                data: { billId: order.billId, publicOrderTicketId: null },
+              });
+        if (requiresPaidOnlineClaim && migratedOnlineCharges.count !== 1) {
+          /*
+           * CAS FINANCEIRO DO ACEITE. A leitura antes da transacao e somente
+           * um fast-fail; entre ela e este UPDATE o worker de estorno pode ter
+           * cancelado a charge. Exigir exatamente uma migracao garante que
+           * comida, conta e dinheiro nascam juntos — se o estorno venceu, toda
+           * a transacao do DirectOrder volta para tras.
+           */
+          throw new ConflictException(
+            ticket.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE
+              ? 'O Pix deste pedido deixou de estar pago durante o aceite'
+              : 'O pagamento com cartao deste pedido deixou de estar confirmado durante o aceite',
+          );
+        }
 
         /*
          * A JANELA DE RETIRADA VAI PARA O PEDIDO, na mesma transacao.

@@ -69,13 +69,10 @@ export function checkProductionDeploy(
   // Assim uma ativacao proibida nao fica escondida por uma segunda falha de
   // configuracao (por exemplo, provider sem chave ou webhook sem Kafka).
   //
-  // ESCRITAS EM PROVIDER: A PAREDE VOLTOU, COM O CRITERIO CERTO. Ate
-  // 16/08/2026 existia aqui um `checkProviderIdempotency` que recusava o boot
-  // sempre que `INTEGRATION_WRITES_ENABLED=true` — ou seja, proibia a escrita
-  // em vez de exigir que ela fosse segura, e por isso teve de sair para o dono
-  // executar a decisao dele. `checkProviderWriteDurability` ocupa o lugar
-  // cobrando o que a parede antiga so prometia no comentario: que exista
-  // recibo duravel com desfecho classificado para CADA comando de saida.
+  // A parede de certificacao INT-01 vive em releaseCapabilityIssues; a prova de
+  // durabilidade abaixo e defesa adicional e independente. Mesmo uma futura
+  // remocao revisada do stop-ship nao libera comando sem recibo e desfecho
+  // classificado para cada tipo de escrita externa.
   checkConditionalExternalProviders(environment, issues);
   checkProviderWriteDurability(environment, issues);
   checkTenantGuardRollout(environment, profile, issues);
@@ -339,16 +336,14 @@ function checkConditionalExternalProviders(
       'AI_ANTHROPIC_ROLLBACK_ENABLED',
     );
   }
-  // As paredes `INT_01_NOT_CERTIFIED` de `IFOOD_WEBHOOK_ENABLED` e
-  // `WEBHOOKS_ENABLED` sairam em 16/08/2026 junto de IFOOD_ENABLED e
-  // INTEGRATION_WRITES_ENABLED, por decisao do dono e SEM certificacao INT-01
-  // (docs/releases/int01-owner-release-2026-08-16.md). Nao ha aceite provado
-  // atras delas — o que segura essas duas rotas agora e o que o proprio
-  // ambiente cobra: a porta do parceiro so responde com
-  // `IFOOD_ENABLED` + `INTEGRATION_WRITES_ENABLED` ligados, assinatura HMAC
-  // valida e URL publica registrada no Portal; o fan-out de saida exige
-  // `SECRETS_MASTER_KEY` e o relay Outbox/Kafka pelo schema. A parede de IA
-  // acima continua inteira: ela e de outro pacote (AI-01/AI-02).
+  // Webhook de parceiro e fan-out de saida pertencem ao mesmo pacote INT-01.
+  // Nao basta o runtime depender de outras flags: um candidato de producao
+  // recusa o opt-in cru ate homologacao real e evidência same-SHA.
+  for (const name of ['IFOOD_WEBHOOK_ENABLED', 'WEBHOOKS_ENABLED'] as const) {
+    if (environment[name] === 'true') {
+      addIssue(issues, 'INT_01_NOT_CERTIFIED', name);
+    }
+  }
 }
 
 /**
@@ -425,9 +420,10 @@ function checkProviderWriteDurability(
  * Ou seja: esta parede foi construida esperando um trabalho que foi entregue. O
  * que a mantinha de pe era a propria checagem, nao o risco que ela descrevia.
  *
- * ISTO E DIFERENTE da saida de `PUBLIC_PIX_ONLINE` do beta wall, que foi decisao
- * do dono com risco aceito (docs/releases/px-online-decisao-do-dono-2026-08-18.md).
- * Esta aqui saiu por MERITO: a condicao escrita foi cumprida.
+ * Esta checagem especifica saiu por merito: a condicao escrita foi cumprida.
+ * Isso nao remove o stop-ship mais amplo de PUBLIC_PIX_ONLINE, restaurado em
+ * 20/08/2026 enquanto emissao/settle/reconcile e prova financeira externa nao
+ * estiverem fechados no mesmo candidato.
  */
 
 function checkSinapseQueueCapacity(env: Env, issues: ProductionDeployIssue[]) {

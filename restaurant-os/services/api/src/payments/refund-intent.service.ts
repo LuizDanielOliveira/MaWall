@@ -534,11 +534,13 @@ export class RefundIntentService {
 
     await this.prisma.$transaction(async (tx) => {
       if (charge.publicOrderTicketId) {
-        await tx.paymentCharge.updateMany({
+        const transitioned = await tx.paymentCharge.updateMany({
           where: {
             id: charge.id,
             tenantId: intent.tenantId,
             branchId: intent.branchId,
+            billId: null,
+            publicOrderTicketId: charge.publicOrderTicketId,
             status: { in: ['PENDING', 'PAID', 'SETTLED'] },
           },
           data: {
@@ -549,6 +551,15 @@ export class RefundIntentService {
             settleError: null,
           },
         });
+        if (transitioned.count !== 1) {
+          /*
+           * O PSP ja pode ter confirmado o estorno, mas o alvo local mudou
+           * enquanto havia I/O de rede. Nao concluir com o snapshot velho: o
+           * worker volta para RETRYING e, na proxima consulta idempotente,
+           * reencontra a charge na Bill e reverte o journal correto.
+           */
+          throw new RefundWorkerError('REFUND_CHARGE_TARGET_CHANGED');
+        }
       }
 
       const completed = await tx.refundIntent.updateMany({

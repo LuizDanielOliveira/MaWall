@@ -30,6 +30,7 @@ export type ReleaseCapabilities = Readonly<{
   PUBLIC_DELIVERY: boolean;
   PUBLIC_PIX_ONLINE: boolean;
   PUBLIC_CARD_ONLINE: boolean;
+  PUBLIC_VOUCHER_ON_DELIVERY: boolean;
   AI_MODE: "off" | "shadow" | "read-only" | "autonomous";
   IFOOD_ENABLED: boolean;
   INTEGRATION_WRITES_ENABLED: boolean;

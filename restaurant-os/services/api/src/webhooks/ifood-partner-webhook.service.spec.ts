@@ -381,25 +381,13 @@ describe('webhook do iFood', () => {
     expect(test.receiveWebhook).not.toHaveBeenCalled();
   });
 
-  /**
-   * INT-01 LIBERADO POR DECISAO DO DONO EM 16/08/2026, SEM CERTIFICACAO
-   * (docs/releases/int01-owner-release-2026-08-16.md).
-   *
-   * Ate 15/08/2026 esta rota respondia 404 em producao mesmo com todas as
-   * envs ligadas, porque a parede de compilacao zerava as capacidades. Agora
-   * quem decide e a env — e a porta continua fechada nos tres jeitos de nao
-   * pedir. Este par existe para que o dia em que alguem religar a parede (ou
-   * afrouxar o fail-closed) apareca como teste vermelho, e nao como uma loja
-   * marcada offline pelo parceiro.
-   */
-  it('em producao a rota responde quando as capacidades de integracao estao ligadas', async () => {
+  it('em producao a rota permanece invisivel ate INT-01 ser certificado', async () => {
     const test = harness({ production: true });
 
-    await expect(test.service.receive(request())).resolves.toEqual({
-      received: true,
-      events: 1,
+    await expect(test.service.receive(request())).rejects.toMatchObject({
+      status: 404,
     });
-    expect(test.receiveWebhook).toHaveBeenCalled();
+    expect(test.receiveWebhook).not.toHaveBeenCalled();
   });
 
   it.each([

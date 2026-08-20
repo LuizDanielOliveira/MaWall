@@ -188,6 +188,7 @@ export const CONFIG_FINGERPRINT_KEYS: readonly string[] = [
   'PUBLIC_DELIVERY',
   'PUBLIC_PICKUP',
   'PUBLIC_PIX_ONLINE',
+  'PUBLIC_VOUCHER_ON_DELIVERY',
   'PUBLIC_STOREFRONT',
   'PUBLIC_STORE_ENABLED',
   // Identificadores de versao, nunca as chaves HMAC correspondentes.

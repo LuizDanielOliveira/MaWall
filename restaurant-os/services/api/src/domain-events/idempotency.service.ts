@@ -89,6 +89,14 @@ export type TransactionalIdempotencyRunOptions<TResult> =
     resourceId?: string;
     serializeResult?: (result: TResult) => unknown;
     replayResult?: (stored: unknown) => TResult | Promise<TResult>;
+    /**
+     * Politica que governa somente uma NOVA execucao (ou retry de FAILED).
+     * Roda depois de identificar fingerprint/replay, mas antes de criar ou
+     * reclamar a linha do journal. Assim uma capability fechada nao deixa
+     * journal residual e tambem nao bloqueia o recibo COMPLETED de dinheiro
+     * que ja aconteceu.
+     */
+    executePrecondition?: () => void | Promise<void>;
     handler: (
       command: TransactionalIdempotencyCommandContext,
     ) => Promise<TResult>;
@@ -148,6 +156,7 @@ type NormalizedTransactionalOptions<TResult> = {
   resourceId: string | null;
   serializeResult: (result: TResult) => unknown;
   replayResult: (stored: unknown) => TResult | Promise<TResult>;
+  executePrecondition: () => void | Promise<void>;
   handler: (
     command: TransactionalIdempotencyCommandContext,
   ) => Promise<TResult>;
@@ -411,6 +420,12 @@ export class IdempotencyService {
               };
             }
 
+            // REPLAY e conflitos ja sairam acima. A politica daqui governa
+            // somente uma execucao que ainda criaria/retomaria efeito. Ela vem
+            // antes do journal para que uma recusa esperada nao seja gravada
+            // como falha operacional retryable.
+            await normalized.executePrecondition();
+
             const commandId = journal?.id ?? randomUUID();
             const leaseOwner = randomUUID();
             const attemptNumber = (journal?.attemptCount ?? 0) + 1;
@@ -661,6 +676,7 @@ export class IdempotencyService {
       resourceId: optionalKernelIdentity(options.resourceId, 'resourceId'),
       serializeResult: options.serializeResult ?? ((result) => result),
       replayResult: options.replayResult ?? ((stored) => stored as TResult),
+      executePrecondition: options.executePrecondition ?? (() => undefined),
       handler: options.handler,
     };
   }

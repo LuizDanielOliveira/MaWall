@@ -148,6 +148,11 @@ export class BillsController {
       request: { billId: id, ...dto },
       resourceType: 'Bill',
       resourceId: id,
+      // Executa apenas para comando novo/retry e antes de o kernel criar o
+      // journal. Replay COMPLETED atravessa: o dinheiro ja aconteceu e o
+      // cliente precisa receber o mesmo recibo, mesmo depois do stop-ship.
+      executePrecondition: () =>
+        this.billsService.assertManualOnlinePaymentEnabled(dto.method),
       handler: async ({ id: commandId, journalScope }) => {
         // DENTRO do handler, como o estorno faz. Cortesia é perdão de até 100%
         // da conta, então cobra o MESMO step-up do desconto alto — se a

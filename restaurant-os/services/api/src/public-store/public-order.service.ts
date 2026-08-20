@@ -504,6 +504,12 @@ export class PublicOrderService {
       throw new ConflictException('Pix online indisponivel neste momento');
     }
     if (
+      dto.paymentIntent === PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY &&
+      !release.PUBLIC_VOUCHER_ON_DELIVERY
+    ) {
+      throw new ConflictException('Vale-refeicao indisponivel neste momento');
+    }
+    if (
       dto.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE &&
       !release.PUBLIC_CARD_ONLINE
     ) {
@@ -821,18 +827,12 @@ export class PublicOrderService {
       onlinePixEnabled:
         onlinePixReleaseEnabled &&
         settings.publicOrderOnlinePixMode !== PublicOrderOnlinePixMode.DISABLED,
-      /*
-       * VALE-REFEICAO: politica da filial, e SEM capacidade de release por
-       * tras — de proposito.
-       *
-       * O Pix online tem uma porque move dinheiro dentro do nosso sistema antes
-       * de a loja aceitar, e um estorno errado ali e o cliente no telefone. O
-       * vale nao move nada aqui: e a mesma maquininha que ja sai com o
-       * entregador para o cartao, que tambem nao tem capacidade de release.
-       * Criar um kill switch global para isto seria inventar risco onde ele nao
-       * existe e deixar a venda parada esperando uma certificacao sem objeto.
-       */
-      voucherEnabled: settings.publicOrderAcceptsVoucher,
+      // A capability global e temporaria e protege a convivencia N-1: o enum
+      // VOUCHER_ON_DELIVERY entrou depois da base e o Prisma antigo nao sabe
+      // desserializa-lo. A politica da filial continua sendo a segunda chave.
+      voucherEnabled:
+        release.PUBLIC_VOUCHER_ON_DELIVERY &&
+        settings.publicOrderAcceptsVoucher,
       /*
        * CARTAO NO LINK: as DUAS chaves em serie, e nao uma.
        *

@@ -261,6 +261,34 @@ describe('IdempotencyService transactional kernel', () => {
     });
     expect(handler).not.toHaveBeenCalled();
   });
+
+  it('applies execute-only policy before journaling and never blocks a completed replay', async () => {
+    const database = fakeDatabase();
+    const service = new IdempotencyService(database.prisma as never);
+    let allowed = false;
+    const executePrecondition = jest.fn(() => {
+      if (!allowed) throw new Error('CAPABILITY_OFF');
+    });
+    const handler = jest.fn().mockResolvedValue({ chargeId: 'charge-1' });
+    const options = { ...base, executePrecondition, handler };
+
+    await expect(service.runTransactional(options)).rejects.toThrow(
+      'CAPABILITY_OFF',
+    );
+    expect(database.rows()).toHaveLength(0);
+    expect(handler).not.toHaveBeenCalled();
+
+    allowed = true;
+    const first = await service.runTransactional(options);
+    expect(first).toEqual({ chargeId: 'charge-1' });
+    expect(database.rows()).toHaveLength(1);
+
+    allowed = false;
+    const replay = await service.runTransactional(options);
+    expect(replay).toEqual(first);
+    expect(executePrecondition).toHaveBeenCalledTimes(2);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
 });
 
 function fakeDatabase() {
