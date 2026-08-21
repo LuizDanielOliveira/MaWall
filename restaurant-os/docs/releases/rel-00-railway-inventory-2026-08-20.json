@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-08-20T18:55:32.370Z",
+  "capturedAt": "2026-08-21T02:41:32.951Z",
   "collection": {
     "railwayCliVersion": "5.29.0",
     "secretValuesPersisted": false,
@@ -9,41 +9,15 @@
     "id": "462e1f50-6a07-4673-8e63-d3251d91eb78",
     "name": "production"
   },
-  "expectedDeploymentSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+  "expectedDeploymentSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
   "findings": [
     {
       "code": "DEPLOYMENT_SHA_DIVERGES",
       "detail": {
-        "actualSha": "a879e302d009927b85d222fcafb35ff46713387d",
-        "expectedSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5"
-      },
-      "service": "db-backup"
-    },
-    {
-      "code": "DEPLOYMENT_SHA_DIVERGES",
-      "detail": {
-        "actualSha": "31a1dc1c20c727829366e4081af44775cd6b75cb",
-        "expectedSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5"
-      },
-      "service": "db-backup-watchdog"
-    },
-    {
-      "code": "DEPLOYMENT_SHA_DIVERGES",
-      "detail": {
         "actualSha": "1d88614f460831446a83d0a2de2426ad929a0827",
-        "expectedSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5"
+        "expectedSha": "20cd8895c19a138c67339afcfe8748153deb75c5"
       },
       "service": "redpanda"
-    },
-    {
-      "code": "POSTGRES_AUTHORITY_AMBIGUOUS",
-      "detail": {
-        "serviceIds": [
-          "5d08db63-f5ea-4c97-b2f0-10bad1d49a7e",
-          "e635369a-8b60-45d0-9dff-5ef231da8b55"
-        ]
-      },
-      "service": "platform"
     },
     {
       "code": "REQUIRED_SERVICE_ABSENT",
@@ -51,37 +25,22 @@
       "service": "synthetic-monitor"
     },
     {
-      "code": "REQUIRED_VARIABLE_NAMES_MISSING",
-      "detail": {
-        "names": [
-          "METRICS_ENABLED"
-        ]
-      },
-      "service": "api"
-    },
-    {
-      "code": "ROLLBACK_DEPLOYMENT_NOT_REDEPLOYABLE",
-      "detail": {
-        "deploymentId": "4533b4a4-c35b-44d7-924d-45e900003e37",
-        "status": "REMOVED"
-      },
-      "service": "db-backup-watchdog"
-    },
-    {
-      "code": "SOURCE_BRANCH_DIVERGES",
-      "detail": {
-        "actual": "codex/rel-00-20260811",
-        "expected": "main"
-      },
+      "code": "RUNTIME_INSTANCE_UNHEALTHY",
+      "detail": {},
       "service": "db-backup"
     },
     {
-      "code": "SOURCE_BRANCH_DIVERGES",
-      "detail": {
-        "actual": "codex/rel-00-20260811",
-        "expected": "main"
-      },
+      "code": "RUNTIME_INSTANCE_UNHEALTHY",
+      "detail": {},
       "service": "db-backup-watchdog"
+    },
+    {
+      "code": "VOLUME_RETAINED_WITHOUT_OWNER",
+      "detail": {
+        "name": "postgres-volume-gYAq",
+        "volumeId": "fb3de47d-ff31-4bad-8906-c2912a402935"
+      },
+      "service": "platform"
     }
   ],
   "platformServices": [
@@ -123,61 +82,13 @@
       },
       "volumes": [
         {
-          "currentSizeMB": 2218.51648,
+          "currentSizeMB": 2242.7648,
           "id": "6e80189b-17d5-4081-a908-7e8e0946a41f",
           "mountPath": "/var/lib/postgresql/data",
           "name": "postgres-volume",
           "pendingDeletion": false,
+          "retained": false,
           "serviceName": "Postgres",
-          "sizeMB": 5000,
-          "state": "READY"
-        }
-      ]
-    },
-    {
-      "activeDeploymentCount": 1,
-      "deploymentStatus": "SUCCESS",
-      "domains": [],
-      "environmentServiceInstanceId": "41c6821c-4797-4bbb-8d04-138963c10bcd",
-      "latestDeployment": {
-        "createdAt": "2026-08-07T22:17:31.335Z",
-        "deploymentId": "20aa4b83-8f0e-4ffd-a761-e1eba4e04d28",
-        "status": "SUCCESS"
-      },
-      "railwayServiceId": "e635369a-8b60-45d0-9dff-5ef231da8b55",
-      "railwayServiceName": "Postgres-GuDM",
-      "runtime": {
-        "cronSchedule": null,
-        "drainingSeconds": null,
-        "healthcheckPath": null,
-        "healthcheckTimeout": null,
-        "instances": [
-          {
-            "id": "a12201db-a103-486a-99b1-1253c16ddd56",
-            "status": "RUNNING"
-          }
-        ],
-        "overlapSeconds": null,
-        "plan": null,
-        "regions": [
-          {
-            "region": "sfo",
-            "replicas": 1
-          }
-        ],
-        "replicas": 1,
-        "restartPolicyMaxRetries": 10,
-        "restartPolicyType": "ON_FAILURE",
-        "runtime": "V2"
-      },
-      "volumes": [
-        {
-          "currentSizeMB": 135.94624,
-          "id": "fb3de47d-ff31-4bad-8906-c2912a402935",
-          "mountPath": "/var/lib/postgresql/data",
-          "name": "postgres-volume-gYAq",
-          "pendingDeletion": false,
-          "serviceName": "Postgres-GuDM",
           "sizeMB": 5000,
           "state": "READY"
         }
@@ -221,11 +132,12 @@
       },
       "volumes": [
         {
-          "currentSizeMB": 116.85888,
+          "currentSizeMB": 116.826112,
           "id": "eccbaf54-ad86-4974-9cb4-a6b7cdfb9a50",
           "mountPath": "/data",
           "name": "redis-volume",
           "pendingDeletion": false,
+          "retained": false,
           "serviceName": "Redis",
           "sizeMB": 500,
           "state": "READY"
@@ -237,16 +149,16 @@
     "id": "e479532f-934b-48c4-a03b-e4fb52b685e2",
     "name": "zoological-energy"
   },
-  "repositoryHead": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+  "repositoryHead": "20cd8895c19a138c67339afcfe8748153deb75c5",
   "schemaVersion": 2,
   "services": {
     "api": {
       "activeDeploymentCount": 1,
       "currentDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T17:59:47.433Z",
-        "deploymentId": "b9208506-3c53-4af0-bf5b-1b5796144a44",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:51.409Z",
+        "deploymentId": "014e2517-15ca-4487-912e-275ea7207704",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "deploymentStatus": "SUCCESS",
@@ -261,9 +173,9 @@
       "environmentServiceInstanceId": "1c704716-b4c2-4966-861e-f327fa1d0406",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-08-20T17:59:47.433Z",
-        "deploymentId": "b9208506-3c53-4af0-bf5b-1b5796144a44",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:51.409Z",
+        "deploymentId": "014e2517-15ca-4487-912e-275ea7207704",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "manifest": {
@@ -276,9 +188,9 @@
       "observationState": "DEPLOYMENT_SUCCESS",
       "previousSuccessfulDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T17:58:37.146Z",
-        "deploymentId": "e1f0f978-f114-4fed-ac50-9f1f8bb55da3",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T21:21:01.937Z",
+        "deploymentId": "9a8eeb6e-1b37-48df-9f17-6aadccfda379",
+        "gitSha": "e74f68ad45309581d6ae51a3ac7a7648fb612dc4",
         "status": "REMOVED"
       },
       "railwayServiceId": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
@@ -290,12 +202,12 @@
         "healthcheckTimeout": 180,
         "instances": [
           {
-            "id": "1f3e58fd-28c6-4109-bd62-01000fdd2715",
-            "status": "RUNNING"
+            "id": "7ed5a3c6-b425-4254-ba82-03500cf79ef4",
+            "status": "REMOVED"
           },
           {
-            "id": "c1664b17-045f-4e5f-bd76-03cd4d19630e",
-            "status": "REMOVED"
+            "id": "8c1e4eeb-7429-4d05-a8d1-3de9398d358e",
+            "status": "RUNNING"
           }
         ],
         "overlapSeconds": 30,
@@ -318,9 +230,7 @@
         "rootDirectory": "/restaurant-os"
       },
       "variables": {
-        "missingRequiredNames": [
-          "METRICS_ENABLED"
-        ],
+        "missingRequiredNames": [],
         "names": [
           "AI_DAILY_COST_CAP_CENTS",
           "AI_MODE",
@@ -365,6 +275,7 @@
           "LOG_PSEUDONYM_KEY",
           "MAPBOX_PUBLIC_TOKEN",
           "MAPBOX_TOKEN",
+          "METRICS_ENABLED",
           "METRICS_TOKEN",
           "MFA_ENCRYPTION_KEY",
           "MFA_ENCRYPTION_KEY_PREVIOUS",
@@ -474,20 +385,20 @@
       "activeDeploymentCount": 1,
       "currentDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-14T17:32:27.798Z",
-        "deploymentId": "37f9925c-52f3-457b-806b-157630bdee11",
-        "gitSha": "a879e302d009927b85d222fcafb35ff46713387d",
+        "createdAt": "2026-08-21T02:22:56.817Z",
+        "deploymentId": "4e4132b7-bc75-43fa-b4e4-09aed4619ae9",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "deploymentStatus": "SUCCESS",
       "domains": [],
       "environmentServiceInstanceId": "057fbcbd-0e0f-4586-afd1-a6d18017a089",
       "latestAttempt": {
-        "buildOnly": false,
-        "createdAt": "2026-08-15T15:56:47.098Z",
-        "deploymentId": "491da860-b1aa-4149-8914-890298c48ed4",
-        "gitSha": "31a1dc1c20c727829366e4081af44775cd6b75cb",
-        "status": "SKIPPED"
+        "buildOnly": true,
+        "createdAt": "2026-08-21T02:22:56.817Z",
+        "deploymentId": "4e4132b7-bc75-43fa-b4e4-09aed4619ae9",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
+        "status": "SUCCESS"
       },
       "manifest": {
         "deployedSha256": "sha256:3bb20868bdd7e2050741e53ab7553176467aac418dbbf1e07295bce3335eb1d5",
@@ -499,9 +410,9 @@
       "observationState": "DEPLOYMENT_SUCCESS",
       "previousSuccessfulDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-14T00:20:50.284Z",
-        "deploymentId": "ccf9adbe-a3e7-435c-af93-dcf08f04e4fc",
-        "gitSha": "254aa2c5517fc503da61bef8d37629aebdbeafac",
+        "createdAt": "2026-08-21T01:38:00.892Z",
+        "deploymentId": "e9f8326f-ca0d-4ea0-a44e-f6b20625e7d3",
+        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
         "status": "REMOVED"
       },
       "railwayServiceId": "f1e3a4bd-ae81-4bb4-b1fc-85b54f8cdf8f",
@@ -513,8 +424,8 @@
         "healthcheckTimeout": null,
         "instances": [
           {
-            "id": "6525b516-c705-4bab-a2cc-5e44c2758a3c",
-            "status": "EXITED"
+            "id": "d51fbb78-f370-4429-95f9-a28081afa73b",
+            "status": "CREATED"
           }
         ],
         "overlapSeconds": null,
@@ -531,7 +442,7 @@
         "runtime": "V2"
       },
       "source": {
-        "branch": "codex/rel-00-20260811",
+        "branch": "main",
         "configFile": "/restaurant-os/deploy/railway/db-backup/railway.json",
         "repository": "LuizDanielOliveira/MaWall",
         "rootDirectory": "/restaurant-os"
@@ -587,9 +498,9 @@
       "activeDeploymentCount": 1,
       "currentDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-15T18:36:41.027Z",
-        "deploymentId": "7596e05e-3cfc-4d56-8d3b-1ac28b3f4766",
-        "gitSha": "31a1dc1c20c727829366e4081af44775cd6b75cb",
+        "createdAt": "2026-08-21T02:22:58.544Z",
+        "deploymentId": "0e9f5206-d269-4fca-8250-644e68317c91",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "deploymentStatus": "SUCCESS",
@@ -597,9 +508,9 @@
       "environmentServiceInstanceId": "3238515b-5796-4a68-84ee-a613a2593ebf",
       "latestAttempt": {
         "buildOnly": true,
-        "createdAt": "2026-08-15T18:36:41.027Z",
-        "deploymentId": "7596e05e-3cfc-4d56-8d3b-1ac28b3f4766",
-        "gitSha": "31a1dc1c20c727829366e4081af44775cd6b75cb",
+        "createdAt": "2026-08-21T02:22:58.544Z",
+        "deploymentId": "0e9f5206-d269-4fca-8250-644e68317c91",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "manifest": {
@@ -611,10 +522,10 @@
       },
       "observationState": "DEPLOYMENT_SUCCESS",
       "previousSuccessfulDeployment": {
-        "canRedeploy": false,
-        "createdAt": "2026-08-15T17:48:20.090Z",
-        "deploymentId": "4533b4a4-c35b-44d7-924d-45e900003e37",
-        "gitSha": "0f033cbf79e74f2895ea654c136070c1a7dd9e56",
+        "canRedeploy": true,
+        "createdAt": "2026-08-21T01:38:02.890Z",
+        "deploymentId": "1007fbb4-a112-402c-9343-d90131401441",
+        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
         "status": "REMOVED"
       },
       "railwayServiceId": "17b6d847-3da8-478b-b330-a93c6ac88b0d",
@@ -626,8 +537,8 @@
         "healthcheckTimeout": null,
         "instances": [
           {
-            "id": "92eddd70-ec5f-4a83-8732-e352bb24e3ae",
-            "status": "EXITED"
+            "id": "4a4afd2a-2808-40cd-918c-f1bdf7170324",
+            "status": "CREATED"
           }
         ],
         "overlapSeconds": null,
@@ -644,7 +555,7 @@
         "runtime": "V2"
       },
       "source": {
-        "branch": "codex/rel-00-20260811",
+        "branch": "main",
         "configFile": "/restaurant-os/deploy/railway/db-backup-watchdog/railway.json",
         "repository": "LuizDanielOliveira/MaWall",
         "rootDirectory": "/restaurant-os"
@@ -692,9 +603,9 @@
       "activeDeploymentCount": 1,
       "currentDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T17:59:55.326Z",
-        "deploymentId": "f4f32ceb-beb4-42d3-ac6d-b85f24a92210",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:54.388Z",
+        "deploymentId": "53fc648f-6f72-449b-b899-ec40d9c584d1",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "deploymentStatus": "SUCCESS",
@@ -702,9 +613,9 @@
       "environmentServiceInstanceId": "e559db6b-c7ec-422b-ad9c-f6e08ea730de",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-08-20T17:59:55.326Z",
-        "deploymentId": "f4f32ceb-beb4-42d3-ac6d-b85f24a92210",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:54.388Z",
+        "deploymentId": "53fc648f-6f72-449b-b899-ec40d9c584d1",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "manifest": {
@@ -717,9 +628,9 @@
       "observationState": "DEPLOYMENT_SUCCESS",
       "previousSuccessfulDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T17:58:47.532Z",
-        "deploymentId": "a2f311fe-7a41-4667-b8a4-550750b63654",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T21:21:05.398Z",
+        "deploymentId": "e51a1086-9d77-428d-878d-3b3da47a6eb5",
+        "gitSha": "e74f68ad45309581d6ae51a3ac7a7648fb612dc4",
         "status": "REMOVED"
       },
       "railwayServiceId": "71ea93b4-738c-4037-8254-935104163259",
@@ -731,12 +642,12 @@
         "healthcheckTimeout": 180,
         "instances": [
           {
-            "id": "a2697bc6-3308-440f-bc44-3e169611070f",
-            "status": "RUNNING"
+            "id": "368fe834-e2e8-4821-8362-9f75d26a396e",
+            "status": "REMOVED"
           },
           {
-            "id": "a4f6068b-f133-4ee3-abf2-4ad139a34e9e",
-            "status": "REMOVED"
+            "id": "9615aa4d-cb86-42e9-9d91-c02073db4579",
+            "status": "RUNNING"
           }
         ],
         "overlapSeconds": 30,
@@ -889,9 +800,9 @@
       "activeDeploymentCount": 1,
       "currentDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T17:41:02.012Z",
-        "deploymentId": "5d29b609-a419-4aac-a65f-b197f40ece35",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-21T02:22:54.992Z",
+        "deploymentId": "be6d94ab-7712-4617-b43c-b6a7455a9a2a",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "deploymentStatus": "SUCCESS",
@@ -912,9 +823,9 @@
       "environmentServiceInstanceId": "fe13114e-949d-43d7-9067-ff8318556250",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-08-20T17:41:02.012Z",
-        "deploymentId": "5d29b609-a419-4aac-a65f-b197f40ece35",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-21T02:22:54.992Z",
+        "deploymentId": "be6d94ab-7712-4617-b43c-b6a7455a9a2a",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "manifest": {
@@ -927,9 +838,9 @@
       "observationState": "DEPLOYMENT_SUCCESS",
       "previousSuccessfulDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T09:08:55.443Z",
-        "deploymentId": "aaee4800-1a78-43be-a1ab-83c1e3941464",
-        "gitSha": "5b97b0828ed7b4360e147cd15e8305c97a012206",
+        "createdAt": "2026-08-20T17:41:02.012Z",
+        "deploymentId": "5d29b609-a419-4aac-a65f-b197f40ece35",
+        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
         "status": "REMOVED"
       },
       "railwayServiceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
@@ -941,7 +852,7 @@
         "healthcheckTimeout": 120,
         "instances": [
           {
-            "id": "063fc2fe-c465-427a-90d9-83397b7becb5",
+            "id": "8cd8ad51-5fd1-4131-919f-f52690c2854e",
             "status": "RUNNING"
           }
         ],
@@ -1006,9 +917,9 @@
       "environmentServiceInstanceId": "4bc6b6de-c083-453e-a739-dd5ad1c6d6bc",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-08-20T17:41:02.826Z",
-        "deploymentId": "64cd030c-4765-41c5-bd0b-4219930bdf29",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:53.139Z",
+        "deploymentId": "1522a57c-6597-42fe-83bc-62f82e40d118",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SKIPPED"
       },
       "manifest": {
@@ -1060,11 +971,12 @@
       },
       "volumes": [
         {
-          "currentSizeMB": 162.340864,
+          "currentSizeMB": 162.97984,
           "id": "df3c94b8-b93e-4273-b6a2-cc131b61de18",
           "mountPath": "/var/lib/redpanda/data",
           "name": "restaurant-os-kafka-volume",
           "pendingDeletion": false,
+          "retained": false,
           "serviceName": "restaurant-os-kafka",
           "sizeMB": 5000,
           "state": "READY"
@@ -1143,9 +1055,9 @@
       "activeDeploymentCount": 1,
       "currentDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T17:41:01.622Z",
-        "deploymentId": "b737a118-1664-4881-ae60-c7ee88c8c6af",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:51.084Z",
+        "deploymentId": "2a4aeefb-0d56-4197-8cd8-87c878784a24",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "deploymentStatus": "SUCCESS",
@@ -1160,9 +1072,9 @@
       "environmentServiceInstanceId": "1870ee2a-eef8-4d07-b32f-90b834115b20",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-08-20T17:41:01.622Z",
-        "deploymentId": "b737a118-1664-4881-ae60-c7ee88c8c6af",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:51.084Z",
+        "deploymentId": "2a4aeefb-0d56-4197-8cd8-87c878784a24",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "manifest": {
@@ -1175,9 +1087,9 @@
       "observationState": "DEPLOYMENT_SUCCESS",
       "previousSuccessfulDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T12:45:26.053Z",
-        "deploymentId": "002a6758-9428-426c-a43f-e3acb18bb2be",
-        "gitSha": "690265ab5ba1cdd137da442801356550c0710db0",
+        "createdAt": "2026-08-20T21:21:01.457Z",
+        "deploymentId": "10b29b37-2a81-4d7b-a0ea-dffbafc708de",
+        "gitSha": "e74f68ad45309581d6ae51a3ac7a7648fb612dc4",
         "status": "REMOVED"
       },
       "railwayServiceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
@@ -1189,7 +1101,7 @@
         "healthcheckTimeout": 180,
         "instances": [
           {
-            "id": "7f6df819-ed28-49b3-8d8f-ddca3d18ea06",
+            "id": "f7f9ea64-6071-4b52-91bc-cd50655b6a8a",
             "status": "RUNNING"
           }
         ],
@@ -1251,9 +1163,9 @@
       "activeDeploymentCount": 1,
       "currentDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T17:59:49.463Z",
-        "deploymentId": "a07b8464-f10b-4080-8cb9-c656b21ac9a9",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:53.620Z",
+        "deploymentId": "8228b387-04a1-4aa6-9dcc-d63bb41c818e",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "deploymentStatus": "SUCCESS",
@@ -1261,9 +1173,9 @@
       "environmentServiceInstanceId": "be660185-3311-4327-afa1-d3a525f151e7",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-08-20T17:59:49.463Z",
-        "deploymentId": "a07b8464-f10b-4080-8cb9-c656b21ac9a9",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:53.620Z",
+        "deploymentId": "8228b387-04a1-4aa6-9dcc-d63bb41c818e",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "manifest": {
@@ -1276,9 +1188,9 @@
       "observationState": "DEPLOYMENT_SUCCESS",
       "previousSuccessfulDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T17:58:39.220Z",
-        "deploymentId": "cff207f6-ddf9-4140-bfa9-109f69255e9a",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T21:21:04.390Z",
+        "deploymentId": "c00c0af9-1e82-495a-9063-a03685cfa96d",
+        "gitSha": "e74f68ad45309581d6ae51a3ac7a7648fb612dc4",
         "status": "REMOVED"
       },
       "railwayServiceId": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
@@ -1290,11 +1202,11 @@
         "healthcheckTimeout": 180,
         "instances": [
           {
-            "id": "3b6f7f8e-9dcf-4fdd-989e-8ecfd6191ab9",
+            "id": "668cf18a-4ea8-46c8-a2d4-0d4ab32ecf0b",
             "status": "RUNNING"
           },
           {
-            "id": "d18cba56-b2a7-4b4b-bbe0-efb7d7a27a6e",
+            "id": "9fbb900c-1f3b-46d8-aa12-d574e98d02a1",
             "status": "REMOVED"
           }
         ],
@@ -1427,9 +1339,9 @@
       "activeDeploymentCount": 1,
       "currentDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T17:59:51.376Z",
-        "deploymentId": "1a615c96-8465-4ff2-9024-e2bc35c91143",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:53.223Z",
+        "deploymentId": "f6ff9d75-5c50-469b-acbc-29db0377ced2",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "deploymentStatus": "SUCCESS",
@@ -1437,9 +1349,9 @@
       "environmentServiceInstanceId": "57ce488f-21b4-482c-8678-18dfbe68c075",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-08-20T17:59:51.376Z",
-        "deploymentId": "1a615c96-8465-4ff2-9024-e2bc35c91143",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:53.223Z",
+        "deploymentId": "f6ff9d75-5c50-469b-acbc-29db0377ced2",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "manifest": {
@@ -1452,9 +1364,9 @@
       "observationState": "DEPLOYMENT_SUCCESS",
       "previousSuccessfulDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T17:58:41.605Z",
-        "deploymentId": "9f19d3b4-19dd-46cb-8132-d6ff99af8403",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T21:21:03.971Z",
+        "deploymentId": "24e7e1c3-4c3e-44f7-8f00-b52723c8e3e4",
+        "gitSha": "e74f68ad45309581d6ae51a3ac7a7648fb612dc4",
         "status": "REMOVED"
       },
       "railwayServiceId": "8ff27a4a-b77b-4629-b898-2933969b604a",
@@ -1466,11 +1378,11 @@
         "healthcheckTimeout": 180,
         "instances": [
           {
-            "id": "5faf0d89-2de0-472f-af98-7edba1d571d5",
+            "id": "98b3cf99-2c86-4e27-95c6-95831c40b8d6",
             "status": "REMOVED"
           },
           {
-            "id": "673f89e7-5492-412b-9538-a4d96c338ffe",
+            "id": "da63f1bb-274e-4c33-a6e5-5e82d7101fe3",
             "status": "RUNNING"
           }
         ],
@@ -1603,9 +1515,9 @@
       "activeDeploymentCount": 1,
       "currentDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T17:59:53.353Z",
-        "deploymentId": "24e714bb-af89-4f5e-af87-b5ad1b6e156f",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:53.892Z",
+        "deploymentId": "67a7cc0d-4606-41da-ad9b-f5e72247c3d4",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "deploymentStatus": "SUCCESS",
@@ -1613,9 +1525,9 @@
       "environmentServiceInstanceId": "29e45d70-1657-41ee-a5fb-735e3aab16e7",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-08-20T17:59:53.353Z",
-        "deploymentId": "24e714bb-af89-4f5e-af87-b5ad1b6e156f",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T23:24:53.892Z",
+        "deploymentId": "67a7cc0d-4606-41da-ad9b-f5e72247c3d4",
+        "gitSha": "20cd8895c19a138c67339afcfe8748153deb75c5",
         "status": "SUCCESS"
       },
       "manifest": {
@@ -1628,9 +1540,9 @@
       "observationState": "DEPLOYMENT_SUCCESS",
       "previousSuccessfulDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-08-20T17:58:43.824Z",
-        "deploymentId": "9ae199bb-7425-4e42-b11b-2299a8b6d370",
-        "gitSha": "7e13b9560acfa4d2fdec13975f70d69f4b0c42b5",
+        "createdAt": "2026-08-20T21:21:04.903Z",
+        "deploymentId": "6b93cb0a-0d15-4cbe-ba22-a9f7a6f7b568",
+        "gitSha": "e74f68ad45309581d6ae51a3ac7a7648fb612dc4",
         "status": "REMOVED"
       },
       "railwayServiceId": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
@@ -1642,11 +1554,11 @@
         "healthcheckTimeout": 180,
         "instances": [
           {
-            "id": "2ed25821-c018-4737-86b3-f0ae33a5c256",
+            "id": "5ef095a2-5a79-4cd4-93d8-0f14534f7302",
             "status": "RUNNING"
           },
           {
-            "id": "6c2d408b-0eb2-41c9-b15e-1cb906c4b885",
+            "id": "73027dad-c614-450b-add3-b540a247447a",
             "status": "REMOVED"
           }
         ],
@@ -1787,41 +1699,45 @@
   "state": "AUTHENTICATED_PARTIAL",
   "volumes": [
     {
-      "currentSizeMB": 2218.51648,
-      "id": "6e80189b-17d5-4081-a908-7e8e0946a41f",
-      "mountPath": "/var/lib/postgresql/data",
-      "name": "postgres-volume",
-      "pendingDeletion": false,
-      "serviceName": "Postgres",
-      "sizeMB": 5000,
-      "state": "READY"
-    },
-    {
       "currentSizeMB": 135.94624,
       "id": "fb3de47d-ff31-4bad-8906-c2912a402935",
       "mountPath": "/var/lib/postgresql/data",
       "name": "postgres-volume-gYAq",
       "pendingDeletion": false,
-      "serviceName": "Postgres-GuDM",
+      "retained": true,
+      "serviceName": null,
       "sizeMB": 5000,
       "state": "READY"
     },
     {
-      "currentSizeMB": 116.85888,
+      "currentSizeMB": 2242.7648,
+      "id": "6e80189b-17d5-4081-a908-7e8e0946a41f",
+      "mountPath": "/var/lib/postgresql/data",
+      "name": "postgres-volume",
+      "pendingDeletion": false,
+      "retained": false,
+      "serviceName": "Postgres",
+      "sizeMB": 5000,
+      "state": "READY"
+    },
+    {
+      "currentSizeMB": 116.826112,
       "id": "eccbaf54-ad86-4974-9cb4-a6b7cdfb9a50",
       "mountPath": "/data",
       "name": "redis-volume",
       "pendingDeletion": false,
+      "retained": false,
       "serviceName": "Redis",
       "sizeMB": 500,
       "state": "READY"
     },
     {
-      "currentSizeMB": 162.340864,
+      "currentSizeMB": 162.97984,
       "id": "df3c94b8-b93e-4273-b6a2-cc131b61de18",
       "mountPath": "/var/lib/redpanda/data",
       "name": "restaurant-os-kafka-volume",
       "pendingDeletion": false,
+      "retained": false,
       "serviceName": "restaurant-os-kafka",
       "sizeMB": 5000,
       "state": "READY"

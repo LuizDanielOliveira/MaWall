@@ -153,6 +153,63 @@ test("binding do inventario preserva bytes invalidos sem colisao por normalizaca
   );
 });
 
+test("volume retido por decisao do dono e declarado, nunca escondido", () => {
+  const orphan = {
+    id: "70000000-0000-4000-8000-000000000009",
+    name: "volume-orfao-retido",
+    serviceName: null,
+    mountPath: "/var/lib/postgresql/data",
+    state: "READY",
+    sizeMB: 5000,
+    currentSizeMB: 128,
+    pendingDeletion: false,
+    retained: false,
+  };
+
+  // Sem retencao declarada, volume sem dono continua reprovando (a catraca).
+  const naoRetido = completeRailwayInventoryV2();
+  naoRetido.volumes.unshift(structuredClone(orphan));
+  assert.match(
+    railwayInventoryProblems(naoRetido).join("\n"),
+    /exige exatamente um owner aninhado/u,
+  );
+
+  // Retido + finding declarado + estado PARTIAL: aceita limpo.
+  const retido = completeRailwayInventoryV2();
+  const retainedVolume = structuredClone(orphan);
+  retainedVolume.retained = true;
+  retido.volumes.unshift(retainedVolume);
+  retido.findings.push({
+    code: "VOLUME_RETAINED_WITHOUT_OWNER",
+    service: "platform",
+    detail: { name: retainedVolume.name, volumeId: retainedVolume.id },
+  });
+  retido.state = "AUTHENTICATED_PARTIAL";
+  assert.deepEqual(railwayInventoryProblems(retido), []);
+
+  // Retencao sem o finding correspondente: incoerencia reprovada.
+  const semFinding = structuredClone(retido);
+  semFinding.findings = [];
+  semFinding.state = "AUTHENTICATED_COMPLETE";
+  assert.match(
+    railwayInventoryProblems(semFinding).join("\n"),
+    /findings operacionais divergem/u,
+  );
+
+  // Volume retido nao pode ter dono aninhado.
+  const comDono = structuredClone(retido);
+  const postgres = comDono.platformServices.find(
+    (service) => service.railwayServiceName === "Postgres",
+  );
+  postgres.volumes.push(
+    structuredClone(comDono.volumes.find((v) => v.id === retainedVolume.id)),
+  );
+  assert.match(
+    railwayInventoryProblems(comDono).join("\n"),
+    /declarado retido nao pode ter owner aninhado/u,
+  );
+});
+
 test("inventario Railway aceita somente schema v2 sanitizado e fechado", () => {
   assert.deepEqual(railwayInventoryProblems(completeRailwayInventoryV2()), []);
   // O snapshot versionado passou a ser uma captura v2 autenticada real

@@ -312,7 +312,7 @@ function platformService({
   };
 }
 
-function volume({ id, name, serviceName, mountPath }) {
+function volume({ id, name, serviceName, mountPath, retained = false }) {
   return {
     id,
     name,
@@ -322,6 +322,7 @@ function volume({ id, name, serviceName, mountPath }) {
     sizeMB: 1024,
     currentSizeMB: 128,
     pendingDeletion: false,
+    retained,
   };
 }
 

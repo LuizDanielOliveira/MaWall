@@ -212,6 +212,7 @@ export function buildRailwayInventory({
   expectedRootDirectory = "/restaurant-os",
   requiredBackendVariableNames = [],
   requiredVariableNamesByService = null,
+  retainedVolumeIds = [],
 }) {
   requireFullSha(repositoryHead, "repositoryHead");
   requireFullSha(expectedDeploymentSha, "expectedDeploymentSha");
@@ -242,7 +243,42 @@ export function buildRailwayInventory({
     );
   }
   const volumes = projectVolumes(environment, instances);
+  // Volume retido por decisao do dono: existe, nao tem dono e FICA — declarado
+  // nominalmente, nunca escondido. A retencao e fail-closed nas duas pontas:
+  // id declarado que nao existe (ou que TEM dono) derruba a captura, para que
+  // uma declaracao velha nunca sobreviva ao estado real.
+  const retainedIds = new Set(
+    (Array.isArray(retainedVolumeIds) ? retainedVolumeIds : []).map((id) => {
+      const value = String(id ?? "");
+      if (!UUID.test(value)) {
+        throw new Error("RAILWAY_RETAINED_VOLUME_ID_INVALID");
+      }
+      return value;
+    }),
+  );
+  for (const volume of volumes) {
+    volume.retained = volume.id !== null && retainedIds.has(volume.id);
+  }
+  for (const id of retainedIds) {
+    const match = volumes.find((volume) => volume.id === id);
+    if (!match) {
+      throw new Error(`RAILWAY_RETAINED_VOLUME_NOT_FOUND:${id}`);
+    }
+    if (match.serviceId !== null) {
+      throw new Error(`RAILWAY_RETAINED_VOLUME_HAS_OWNER:${id}`);
+    }
+  }
   const findings = [];
+  for (const volume of volumes) {
+    if (volume.retained) {
+      findings.push(
+        finding("VOLUME_RETAINED_WITHOUT_OWNER", "platform", {
+          name: volume.name,
+          volumeId: volume.id,
+        }),
+      );
+    }
+  }
   const projectId = safeUuidOrNull(status.id);
   const environmentId = safeUuidOrNull(environment.id);
   if (!projectId) findings.push(finding("PROJECT_ID_MISSING", "project"));
@@ -1604,6 +1640,7 @@ function volumeWithoutServiceId(volume) {
     sizeMB: volume.sizeMB,
     currentSizeMB: volume.currentSizeMB,
     pendingDeletion: volume.pendingDeletion,
+    retained: volume.retained === true,
   };
 }
 
