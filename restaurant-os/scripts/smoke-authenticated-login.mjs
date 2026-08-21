@@ -20,6 +20,12 @@ import { writeFileSync } from "node:fs";
 const ORIGIN =
   process.env.SMOKE_API_ORIGIN ??
   "https://intelligent-charm-production-277c.up.railway.app";
+// A guarda CSRF da API exige `Origin` administrativa em toda mutacao sem
+// transporte assinado (mesma regra que derrubava o monitor sintetico em
+// 21/08: sem o header, POST /auth/login responde 403 antes de olhar a
+// credencial). O smoke declara a origem do painel, como um navegador faria.
+const WEB_ORIGIN =
+  process.env.SMOKE_WEB_ORIGIN ?? "https://restaurant-os.up.railway.app";
 const EMAIL = process.env.SMOKE_EMAIL;
 const PASSWORD = process.env.SMOKE_PASSWORD;
 if (!EMAIL || !PASSWORD) {
@@ -60,7 +66,14 @@ async function step(name, method, path, body) {
       method,
       headers: {
         "content-type": "application/json",
+        origin: WEB_ORIGIN,
         ...(jar.size ? { cookie: cookieHeader() } : {}),
+        // Sessao por cookie exige o eco anti-CSRF (double submit): o guard
+        // compara o header x-csrf-token com o cookie csrf_token emitido no
+        // login. Sem o eco, logout responde 403 mesmo com Origin valida.
+        ...(method !== "GET" && jar.has("csrf_token")
+          ? { "x-csrf-token": jar.get("csrf_token") }
+          : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
       redirect: "manual",
@@ -99,7 +112,12 @@ try {
   } else if (login.status === 200 || login.status === 201) {
     const me = await step("session-read", "GET", "/api/branches/current");
     if (me.status !== 200) throw new Error("SESSION_READ_NOT_200");
-    await step("logout", "POST", "/api/auth/logout");
+    const logout = await step("logout", "POST", "/api/auth/logout");
+    // Sem conferir o logout, o rotulo mentia: a rodada de 21/08 saiu
+    // PASS_FULL_SESSION com logout 403 (faltava o eco CSRF acima).
+    if (![200, 201, 204].includes(logout.status)) {
+      throw new Error(`LOGOUT_NOT_OK_${logout.status}`);
+    }
     evidence.outcome = "PASS_FULL_SESSION";
   } else {
     evidence.outcome = `FAIL_LOGIN_${login.status}`;
