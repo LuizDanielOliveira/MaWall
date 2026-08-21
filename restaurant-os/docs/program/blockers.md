@@ -1,18 +1,18 @@
 # Paredes externas — 25 blockers abertos
 
 ```yaml
-generated_at: 2026-08-20
+generated_at: 2026-08-21
 blockers_total: 25
 source: blockers.yml (control plane, somente leitura)
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 159
+source_snapshot_drift: 175
 ```
 
 > **Projeção, não fonte.** Esta página foi relida item a item de
 > `\\wsl.localhost\Ubuntu\home\luiz\mawall-programa-mestre-v3\blockers.yml`.
 > Esse SHA é o snapshot histórico declarado por `blockers.yml`, não o baseline
-> operacional corrente do pacote. Ele está 159 commits atrás do candidato Git
-> `5ac213f1`, mas já contém os 25 blockers permanentes das frentes GPT/Sinapse,
+> operacional corrente do pacote. Ele está 175 commits atrás do candidato Git
+> `d495e0ec`, mas já contém os 25 blockers permanentes das frentes GPT/Sinapse,
 > Help e Integration Hub.
 
 Todos os 25 têm `resolution_state: OPEN`. Nenhum fecha apenas com código. O
@@ -38,9 +38,10 @@ trabalho local default-off que não produza efeito externo.
 
 - **Estado/dono:** `BLOCKED_AUTHORITY` · Repository Administrator
 - **Destrava:** `CI-COVERAGE-001`, `PGM-GIT-GOV-001`, `REL-SHA-001`; gates G-1/G1.
-- **Ação humana:** disponibilizar segunda identidade revisora e exigir sua
-  aprovação independente; executar teste negativo e registrar o `gate-result`
-  same-SHA no ledger.
+- **Ação humana:** executar teste negativo e registrar o `gate-result`
+  same-SHA no ledger. Decisão do dono em 21/08/2026: não haverá segunda
+  identidade revisora nem aprovação independente — risco aceito declarado;
+  o blocker permanece aberto até o control plane lavrar essa decisão.
 - **Evidência que fecha:** export/screenshot sanitizado do ruleset e PR de teste efetivamente bloqueado.
 - **Trabalho independente:** manter CODEOWNERS, release policy e workflows alinhados.
 - **Estado observado no repositório:** PR #61 e o merge `e9597e2e` passaram os
