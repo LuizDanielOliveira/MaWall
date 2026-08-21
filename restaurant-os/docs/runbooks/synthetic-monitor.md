@@ -35,9 +35,11 @@ O processo fica inerte enquanto `SYNTHETIC_MONITOR_ENABLED` não for exatamente
 independentes:
 
 - `SYNTHETIC_EFFECTS_ACK=CREATE_AND_CANCEL_SANDBOX_ORDER`;
-- `SYNTHETIC_SANDBOX_PROOF`, SHA-256 v2 calculado sobre origem, slug, produto,
-  nome esperado e a URL canonica do watchdog. Qualquer troca de alvo ou destino
-  do bearer invalida a prova.
+- `SYNTHETIC_SANDBOX_PROOF`, SHA-256 v3 calculado sobre origem da API, origem
+  pública reivindicada, slug, produto, nome esperado e a URL canonica do
+  watchdog. Qualquer troca de alvo, identidade ou destino do bearer invalida a
+  prova; provas v2 antigas (sem a origem pública) deixam de validar de
+  propósito.
 
 O journal é escrito com modo `0600` antes do primeiro POST. Ele contém somente
 a identidade fixa do robô e o snapshot do comando; nunca é impresso. Se a
@@ -47,24 +49,25 @@ GET de tracking confirma `CANCELADO`.
 
 ## Variáveis
 
-| Variável                        | Origem                                   | Segredo                           |
-| ------------------------------- | ---------------------------------------- | --------------------------------- |
-| `SYNTHETIC_MONITOR_ENABLED`     | Railway; começar `false`                 | não                               |
-| `SYNTHETIC_API_ORIGIN`          | origem HTTPS da API                      | não                               |
-| `SYNTHETIC_STORE_SLUG`          | filial sandbox                           | não, mas não registrar em alertas |
-| `SYNTHETIC_EXPECTED_STORE_NAME` | nome público exato                       | não                               |
-| `SYNTHETIC_PRODUCT_ID`          | produto simples da sandbox               | não                               |
-| `SYNTHETIC_PRODUCT_QUANTITY`    | padrão `1`                               | não                               |
-| `SYNTHETIC_MAX_TOTAL_CENTS`     | teto de dano; padrão `5000`              | não                               |
-| `SYNTHETIC_SANDBOX_PROOF`       | prova SHA-256 do alvo                    | não                               |
-| `SYNTHETIC_EFFECTS_ACK`         | literal de confirmação                   | não                               |
-| `SYNTHETIC_ENVIRONMENT`         | `staging`/`production`                   | não                               |
-| `SYNTHETIC_WATCHDOG_URL`        | HTTPS canônico, path exato `/heartbeat`  | não                               |
-| `SYNTHETIC_WATCHDOG_TOKEN`      | secret compartilhado com o Worker        | sim                               |
-| `APP_GIT_SHA`                   | SHA explícito para build fora da Railway | não                               |
-| `RAILWAY_GIT_COMMIT_SHA`        | SHA injetado pela Railway; autoridade    | não                               |
-| `SYNTHETIC_STATE_FILE`          | `/var/lib/mawall-synthetic/pending.json` | não                               |
-| `RAILWAY_VOLUME_MOUNT_PATH`     | injetada pelo volume; deve ser o mount   | não                               |
+| Variável                        | Origem                                                                                       | Segredo                           |
+| ------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------- |
+| `SYNTHETIC_MONITOR_ENABLED`     | Railway; começar `false`                                                                     | não                               |
+| `SYNTHETIC_API_ORIGIN`          | origem HTTPS da API                                                                          | não                               |
+| `SYNTHETIC_PUBLIC_ORIGIN`       | origem HTTPS da vitrine pública; enviada como `Origin` (guarda CSRF da API) e parte da prova | não                               |
+| `SYNTHETIC_STORE_SLUG`          | filial sandbox                                                                               | não, mas não registrar em alertas |
+| `SYNTHETIC_EXPECTED_STORE_NAME` | nome público exato                                                                           | não                               |
+| `SYNTHETIC_PRODUCT_ID`          | produto simples da sandbox                                                                   | não                               |
+| `SYNTHETIC_PRODUCT_QUANTITY`    | padrão `1`                                                                                   | não                               |
+| `SYNTHETIC_MAX_TOTAL_CENTS`     | teto de dano; padrão `5000`                                                                  | não                               |
+| `SYNTHETIC_SANDBOX_PROOF`       | prova SHA-256 do alvo                                                                        | não                               |
+| `SYNTHETIC_EFFECTS_ACK`         | literal de confirmação                                                                       | não                               |
+| `SYNTHETIC_ENVIRONMENT`         | `staging`/`production`                                                                       | não                               |
+| `SYNTHETIC_WATCHDOG_URL`        | HTTPS canônico, path exato `/heartbeat`                                                      | não                               |
+| `SYNTHETIC_WATCHDOG_TOKEN`      | secret compartilhado com o Worker                                                            | sim                               |
+| `APP_GIT_SHA`                   | SHA explícito para build fora da Railway                                                     | não                               |
+| `RAILWAY_GIT_COMMIT_SHA`        | SHA injetado pela Railway; autoridade                                                        | não                               |
+| `SYNTHETIC_STATE_FILE`          | `/var/lib/mawall-synthetic/pending.json`                                                     | não                               |
+| `RAILWAY_VOLUME_MOUNT_PATH`     | injetada pelo volume; deve ser o mount                                                       | não                               |
 
 Não configurar telefone, nome ou observação por variável: o código usa uma
 identidade fixa que não pertence a uma pessoa. O serviço não recebe token de
@@ -81,7 +84,7 @@ telefone ou nome.
 
 O destino do heartbeat recusa porta, query, fragmento, credencial na URL,
 trailing slash e qualquer path diferente de `/heartbeat`; host e path entram na
-prova v2. O Worker responde
+prova v3. O Worker responde
 `orderingStatus=SERIALIZED_DURABLE_OBJECT_SQLITE_V1`: um Durable Object SQLite
 nomeado `<environment>:synthetic-monitor` serializa a aceitação do fluxo e grava
 o estado canônico antes da resposta. Retry idêntico é idempotente; regressão ou

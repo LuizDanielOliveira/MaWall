@@ -29,6 +29,14 @@ export function readSyntheticConfig(environment = process.env) {
   }
 
   const apiOrigin = httpsOrigin(environment.SYNTHETIC_API_ORIGIN);
+  // A guarda CSRF/Origin da API exige `Origin` em toda mutacao publica sem
+  // transporte assinado (medido ao vivo em 21/08: SYNTHETIC_HTTP_403 a cada
+  // tick). O robo declara a origem da vitrine que ele finge ser — e ela entra
+  // na PROVA, para que a atestacao cubra tambem qual origem sera reivindicada.
+  const publicOrigin = httpsOrigin(
+    environment.SYNTHETIC_PUBLIC_ORIGIN,
+    "SYNTHETIC_PUBLIC_ORIGIN_INVALID",
+  );
   const storeSlug = requiredText(
     environment.SYNTHETIC_STORE_SLUG,
     "SYNTHETIC_STORE_SLUG_REQUIRED",
@@ -56,6 +64,7 @@ export function readSyntheticConfig(environment = process.env) {
   const watchdogUrl = heartbeatUrl(environment.SYNTHETIC_WATCHDOG_URL);
   const expectedProof = targetProof({
     apiOrigin,
+    publicOrigin,
     storeSlug,
     productId,
     expectedStoreName,
@@ -89,6 +98,7 @@ export function readSyntheticConfig(environment = process.env) {
   return Object.freeze({
     enabled: true,
     apiOrigin,
+    publicOrigin,
     storeSlug,
     productId,
     expectedStoreName,
@@ -117,16 +127,20 @@ export function readSyntheticConfig(environment = process.env) {
 
 export function targetProof({
   apiOrigin,
+  publicOrigin,
   storeSlug,
   productId,
   expectedStoreName,
   watchdogUrl,
 }) {
+  // v3: a origem publica reivindicada entrou na atestacao (21/08). Provas v2
+  // antigas param de validar de proposito — atestacao parcial nao e atestacao.
   return createHash("sha256")
     .update(
       [
-        "mawall-synthetic-sandbox-v2",
+        "mawall-synthetic-sandbox-v3",
         apiOrigin,
+        publicOrigin,
         storeSlug,
         productId,
         expectedStoreName,
@@ -154,8 +168,8 @@ function integer(value, minimum, maximum) {
   return parsed;
 }
 
-function httpsOrigin(value) {
-  const url = parsedUrl(value, "SYNTHETIC_API_ORIGIN_INVALID");
+function httpsOrigin(value, code = "SYNTHETIC_API_ORIGIN_INVALID") {
+  const url = parsedUrl(value, code);
   if (
     url.protocol !== "https:" ||
     url.pathname !== "/" ||
@@ -163,8 +177,8 @@ function httpsOrigin(value) {
     url.hash
   ) {
     throw new SyntheticMonitorError(
-      "SYNTHETIC_API_ORIGIN_INVALID",
-      "Synthetic API origin must be an HTTPS origin.",
+      code,
+      "Synthetic origin must be an HTTPS origin.",
     );
   }
   return url.origin;

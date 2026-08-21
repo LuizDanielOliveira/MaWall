@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { readSyntheticConfig, targetProof } from "../src/config.mjs";
 import { executeSyntheticMonitor } from "../src/core.mjs";
+import { createProcessAdapter } from "../src/process-adapter.mjs";
 import { validateHeartbeat } from "../../external-watchdog/src/ingest.mjs";
 
 const FIRST_ID = "11111111-2222-4333-8444-555555555555";
@@ -13,6 +14,7 @@ function config() {
   return {
     enabled: true,
     apiOrigin: "https://api.example.invalid",
+    publicOrigin: "https://menu.example.invalid",
     storeSlug: "synthetic-sandbox",
     productId: "12345678-1234-4234-8234-123456789012",
     expectedStoreName: "MaWall Synthetic Sandbox",
@@ -130,6 +132,7 @@ test("enabled config requires an exact sandbox proof and effects acknowledgement
   const base = {
     SYNTHETIC_MONITOR_ENABLED: "true",
     SYNTHETIC_API_ORIGIN: config().apiOrigin,
+    SYNTHETIC_PUBLIC_ORIGIN: config().publicOrigin,
     SYNTHETIC_STORE_SLUG: config().storeSlug,
     SYNTHETIC_PRODUCT_ID: config().productId,
     SYNTHETIC_EXPECTED_STORE_NAME: config().expectedStoreName,
@@ -144,6 +147,7 @@ test("enabled config requires an exact sandbox proof and effects acknowledgement
   });
   const proof = targetProof({
     apiOrigin: base.SYNTHETIC_API_ORIGIN,
+    publicOrigin: base.SYNTHETIC_PUBLIC_ORIGIN,
     storeSlug: base.SYNTHETIC_STORE_SLUG,
     productId: base.SYNTHETIC_PRODUCT_ID,
     expectedStoreName: base.SYNTHETIC_EXPECTED_STORE_NAME,
@@ -216,6 +220,69 @@ test("enabled config requires an exact sandbox proof and effects acknowledgement
         RAILWAY_GIT_COMMIT_SHA: "b".repeat(40),
       }),
     { code: "SYNTHETIC_RELEASE_SHA_CONFLICT" },
+  );
+});
+
+test("http adapter always claims the attested public origin", async () => {
+  // A guarda CSRF da API exige `Origin` publica em mutacao anonima; sem este
+  // header, cada tick de producao morre em SYNTHETIC_HTTP_403 (SEV1 de 21/08).
+  const seen = [];
+  const fakeFetch = async (url, init) => {
+    seen.push({ url, headers: init.headers });
+    return new Response("{}", {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  const adapter = createProcessAdapter(config(), fakeFetch);
+  await adapter.getJson("/api/public/v1/s/synthetic-sandbox/menu");
+  await adapter.postJson("/api/public/v1/s/synthetic-sandbox/orders", "{}", {
+    "Idempotency-Key": FIRST_ID,
+  });
+  assert.equal(seen.length, 2);
+  for (const request of seen) {
+    assert.equal(request.headers.Origin, config().publicOrigin);
+  }
+  assert.equal(seen[1].headers["Idempotency-Key"], FIRST_ID);
+});
+
+test("enabled config refuses a missing or non-origin public origin", () => {
+  const proof = targetProof(config());
+  const base = {
+    SYNTHETIC_MONITOR_ENABLED: "true",
+    SYNTHETIC_API_ORIGIN: config().apiOrigin,
+    SYNTHETIC_PUBLIC_ORIGIN: config().publicOrigin,
+    SYNTHETIC_STORE_SLUG: config().storeSlug,
+    SYNTHETIC_PRODUCT_ID: config().productId,
+    SYNTHETIC_EXPECTED_STORE_NAME: config().expectedStoreName,
+    SYNTHETIC_ENVIRONMENT: "staging",
+    SYNTHETIC_WATCHDOG_URL: config().watchdogUrl,
+    SYNTHETIC_WATCHDOG_TOKEN: "x".repeat(32),
+    APP_GIT_SHA: "a".repeat(40),
+    RAILWAY_VOLUME_MOUNT_PATH: "/var/lib/mawall-synthetic",
+    SYNTHETIC_SANDBOX_PROOF: proof,
+    SYNTHETIC_EFFECTS_ACK: "CREATE_AND_CANCEL_SANDBOX_ORDER",
+  };
+  assert.equal(readSyntheticConfig(base).publicOrigin, config().publicOrigin);
+  for (const invalid of [
+    undefined,
+    "http://menu.example.invalid",
+    "https://menu.example.invalid/pedir",
+    "https://menu.example.invalid/?x=1",
+  ]) {
+    assert.throws(
+      () => readSyntheticConfig({ ...base, SYNTHETIC_PUBLIC_ORIGIN: invalid }),
+      { code: "SYNTHETIC_PUBLIC_ORIGIN_INVALID" },
+    );
+  }
+  // Prova v2 (sem a origem publica) tem que morrer alto, nunca validar.
+  assert.throws(
+    () =>
+      readSyntheticConfig({
+        ...base,
+        SYNTHETIC_PUBLIC_ORIGIN: "https://evil.example.invalid",
+      }),
+    { code: "SYNTHETIC_SANDBOX_PROOF_INVALID" },
   );
 });
 
