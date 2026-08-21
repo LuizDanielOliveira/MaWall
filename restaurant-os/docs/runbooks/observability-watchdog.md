@@ -143,6 +143,21 @@ Configurar com `wrangler secret put` (nunca no Git):
 Discord e Telegram devem ser exclusivos por ambiente. O token de ingestao nao
 e o token de metricas e nenhum deles pode ser reutilizado pela API publica.
 
+**Duas armadilhas medidas em 20-21/08/2026, ambas pagas com alerta real:**
+
+1. **`wrangler secret put` cria uma versao nova SEM o tag.** A versao "Secret
+   Change" nao herda o `--tag` do deploy anterior e o Worker passa a reprovar
+   com `EXPECTED_RELEASE_SHA_INVALID` no tick seguinte. Ordem obrigatoria:
+   segredos PRIMEIRO, deploy taggeado POR ULTIMO — toda rotacao de segredo
+   termina com `wrangler deploy --tag <sha> --var R2_S3_ENDPOINT:... --var
+   R2_S3_BUCKET:...` (os `--var` tambem caem se nao repassados).
+2. **O re-tag e passo do pipeline de release, nao perseguicao manual.** Todo
+   deploy que muda o SHA servido pela frota (inclusive auto-deploy parcial por
+   watchPattern) deve ser acompanhado do deploy taggeado do watchdog no mesmo
+   SHA; sem isso o vigia alerta `RELEASE_IDENTITY_DIVERGED` corretamente ate a
+   convergencia. Incluir o comando acima na ordem de deploy da secao 15.4 do
+   plano de release.
+
 ## Receivers
 
 ### `POST /heartbeat`
