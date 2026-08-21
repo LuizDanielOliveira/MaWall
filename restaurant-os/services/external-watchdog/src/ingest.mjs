@@ -132,6 +132,7 @@ export async function handleHeartbeat(
   }
 
   const acceptedHeartbeat = authority.heartbeat;
+  let bookkeeping = "RECORDED";
   try {
     await recordObservation(
       config,
@@ -160,8 +161,36 @@ export async function handleHeartbeat(
         { fetcher },
       );
     }
-  } catch {
-    return heartbeatResponse(502, "RECEIVER_DELIVERY_FAILED");
+  } catch (error) {
+    /*
+     * A AUTORIDADE JA ACEITOU — e esse e o unico fato que o remetente precisa.
+     *
+     * Ate 21/08 este catch respondia 502, e o custo foi medido em producao
+     * (12:45Z): o synthetic-monitor tratava o 502 como jornada falhada,
+     * emitia um SEGUNDO heartbeat "failed" (que a autoridade aceitava,
+     * sujando o estado), saia com codigo != 0, derrubava o proprio
+     * deployment de cron e o dono levava um SEV1 por tick — sem dedupe,
+     * porque o estado do check nunca chegava a persistir.
+     *
+     * Nada de deduplicacao foi queimado aqui (o estado so persiste apos
+     * entrega bem-sucedida), entao o proximo heartbeat re-observa e
+     * reentrega. Canal calado tem cobertura propria: deadman + delivery:*.
+     * O motivo sanitizado vai para o log e para a resposta, porque tail e a
+     * unica outra janela e nem sempre esta disponivel.
+     */
+    const detail = SAFE_CODE.test(error?.message ?? "")
+      ? error.message
+      : SAFE_ERROR_NAME.test(error?.name ?? "")
+        ? error.name
+        : "Error";
+    bookkeeping = `FAILED_${detail}`;
+    console.error(
+      JSON.stringify({
+        event: "WATCHDOG_HEARTBEAT_BOOKKEEPING_FAILED",
+        code: "HEARTBEAT_BOOKKEEPING_FAILED",
+        detail,
+      }),
+    );
   }
   // Resposta perdida no cliente nao pode obrigar uma nova jornada. A
   // observacao acima ainda e reprocessada para permitir retry de uma entrega
@@ -170,6 +199,7 @@ export async function handleHeartbeat(
     202,
     authority.disposition === "duplicate" ? "ALREADY_ACCEPTED" : "ACCEPTED",
     acceptedHeartbeat.sequence,
+    { bookkeeping },
   );
 }
 
@@ -184,20 +214,14 @@ async function handleLegacyAlertmanagerHeartbeat(
   );
   const disposition = heartbeatDisposition(payload, previous);
   if (disposition === "regressed") {
-    return heartbeatResponse(
-      409,
-      "HEARTBEAT_REGRESSED",
-      undefined,
-      ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
-    );
+    return heartbeatResponse(409, "HEARTBEAT_REGRESSED", undefined, {
+      orderingStatus: ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
+    });
   }
   if (disposition === "conflict") {
-    return heartbeatResponse(
-      409,
-      "HEARTBEAT_CONFLICT",
-      undefined,
-      ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
-    );
+    return heartbeatResponse(409, "HEARTBEAT_CONFLICT", undefined, {
+      orderingStatus: ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
+    });
   }
 
   const receivedAt = now.toISOString();
@@ -230,18 +254,15 @@ async function handleLegacyAlertmanagerHeartbeat(
       );
     }
   } catch {
-    return heartbeatResponse(
-      502,
-      "RECEIVER_DELIVERY_FAILED",
-      undefined,
-      ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
-    );
+    return heartbeatResponse(502, "RECEIVER_DELIVERY_FAILED", undefined, {
+      orderingStatus: ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
+    });
   }
   return heartbeatResponse(
     202,
     disposition === "duplicate" ? "ALREADY_ACCEPTED" : "ACCEPTED",
     undefined,
-    ALERTMANAGER_HEARTBEAT_ORDERING_STATUS,
+    { orderingStatus: ALERTMANAGER_HEARTBEAT_ORDERING_STATUS },
   );
 }
 
@@ -505,10 +526,13 @@ function heartbeatResponse(
   status,
   code,
   sequence,
-  orderingStatus = HEARTBEAT_ORDERING_STATUS,
+  { orderingStatus = HEARTBEAT_ORDERING_STATUS, bookkeeping } = {},
 ) {
   const body = { code, orderingStatus };
   if (Number.isSafeInteger(sequence)) body.sequence = sequence;
+  if (typeof bookkeeping === "string" && bookkeeping !== "RECORDED") {
+    body.bookkeeping = bookkeeping;
+  }
   return Response.json(body, {
     status,
     headers: {

@@ -335,13 +335,27 @@ test("accepted synthetic state survives receiver failure and the identical retry
     now: NOW,
     fetcher: async () => new Response(null, { status: 503 }),
   });
-  assert.equal(first.status, 502);
+  // A autoridade aceitou; a contabilidade falhou. Responder 5xx aqui ensinava
+  // o robo a tratar a jornada como falhada (crash + SEV1 por tick, medido em
+  // producao em 21/08). O 202 declara o fato aceito e nomeia a degradacao.
+  assert.equal(first.status, 202);
+  assert.deepEqual(await first.json(), {
+    code: "ACCEPTED",
+    orderingStatus: HEARTBEAT_ORDERING_STATUS,
+    sequence: 1,
+    bookkeeping: "FAILED_RECEIVER_DELIVERY_FAILED",
+  });
   assert.deepEqual(
     {
       dispositionState: (await currentHeartbeat(environment)).status,
       sequence: (await currentHeartbeat(environment)).sequence,
     },
     { dispositionState: "failed", sequence: 1 },
+  );
+  // O estado do check NAO persistiu: nenhuma deduplicacao foi queimada.
+  assert.equal(
+    environment.WATCHDOG_STATE.values.has("check:production:synthetic-monitor"),
+    false,
   );
 
   const retry = await routeRequest(post("/heartbeat", failed), environment, {
