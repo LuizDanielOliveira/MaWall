@@ -67,24 +67,34 @@ test("metrics requires Bearer and exports only bounded status/age series", async
   assert.equal(response.headers.get("cache-control"), "no-store");
   const body = await response.text();
   const samples = body.split("\n").filter((line) => line.startsWith("mawall_"));
-  assert.equal(samples.length, 24);
+  assert.equal(samples.length, 25);
   assert.deepEqual(
     new Set(samples.map((line) => line.slice(0, line.indexOf("{")))),
     new Set([
       "mawall_external_check_healthy",
       "mawall_external_check_age_seconds",
       "mawall_backup_age_seconds",
+      "mawall_kv_request_write_ok",
       "mawall_synthetic_last_success_age_seconds",
     ]),
   );
   for (const line of samples) {
     const match =
-      /\{environment="(production|staging)",check="([a-z0-9-]+)",status="(healthy|failing|alerting|unknown|not-configured)"\} (?:\d+|\+Inf)$/u.exec(
+      /\{environment="(production|staging)",check="([a-z0-9-]+)",status="([A-Za-z0-9_-]+)"\} (?:\d+|\+Inf)$/u.exec(
         line,
       );
     assert.ok(match, line);
-    assert.ok(CHECKS.has(match[2]), match[2]);
+    assert.ok(
+      CHECKS.has(match[2]) || match[2] === "kv-write-selftest",
+      match[2],
+    );
   }
+  // O autoteste de escrita KV em contexto de requisicao passa no runtime de
+  // teste; em producao ele e quem responde se o put falha por plataforma.
+  assert.match(
+    body,
+    /mawall_kv_request_write_ok\{environment="production",check="kv-write-selftest",status="ok"\} 1/u,
+  );
   assert.match(body, /mawall_backup_age_seconds\{[^}]+\} 21600/u);
   assert.match(body, /mawall_synthetic_last_success_age_seconds\{[^}]+\} 0/u);
   assert.doesNotMatch(

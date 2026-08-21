@@ -81,6 +81,41 @@ export async function handleMetrics(
     ),
   );
 
+  /*
+   * AUTOTESTE DE ESCRITA KV EM CONTEXTO DE REQUISICAO. Em 21/08 o ingest de
+   * heartbeat aparentemente nunca conseguiu persistir estado de check em
+   * requisicao (dedupe morto, SEV1 por tick) enquanto o cron gravava normal —
+   * e nem tail nem a API de observability estavam acessiveis para provar o
+   * motivo. Este gauge responde a pergunta por medicao a cada scrape: put +
+   * get de uma chave propria de sonda; o rotulo `status` carrega o NOME do
+   * erro quando falha (nunca a mensagem crua, que pode conter URL/token).
+   */
+  let kvWriteOk = 0;
+  let kvWriteStatus = "ok";
+  try {
+    const probeKey = `probe:${config.environment}:kv-write-selftest`;
+    const stamp = now.toISOString();
+    await config.state.put(probeKey, JSON.stringify({ version: 1, at: stamp }));
+    const echoed = await config.state.get(probeKey, "json");
+    kvWriteOk = echoed?.at === stamp ? 1 : 0;
+    if (kvWriteOk === 0) kvWriteStatus = "readback-mismatch";
+  } catch (error) {
+    kvWriteStatus = /^[A-Za-z][A-Za-z0-9_]{0,31}$/u.test(error?.name ?? "")
+      ? error.name
+      : "Error";
+  }
+  rows.push(
+    "# HELP mawall_kv_request_write_ok KV write+readback health from request context.",
+    "# TYPE mawall_kv_request_write_ok gauge",
+    sample(
+      "mawall_kv_request_write_ok",
+      config.environment,
+      "kv-write-selftest",
+      kvWriteStatus,
+      kvWriteOk,
+    ),
+  );
+
   const syntheticHeartbeat = await readSyntheticHeartbeat(config);
   const syntheticStatus = syntheticHeartbeat
     ? syntheticHeartbeat.status === "healthy"
