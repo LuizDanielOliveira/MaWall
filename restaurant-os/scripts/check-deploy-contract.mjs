@@ -420,11 +420,18 @@ function validateWebManifest(manifest, rootManifest) {
   // configurar o painel. Só o serviço web o enxerga — todos os outros serviços
   // do repo apontam para um caminho explícito, e Postgres/Redis vêm de imagem.
   //
-  // Ele NÃO declara `watchPatterns` de propósito: hoje o serviço tem a lista
-  // vazia, o que significa "deploya em todo push". Introduzir padrões que não
-  // dá para verificar agora (o CI vermelho já bloqueia tudo e mascararia a
-  // diferença) arriscaria recriar exatamente o bloqueio silencioso que custou
-  // horas para achar.
+  // HISTÓRIA DAS `watchPatterns` DA RAIZ, em duas eras. Em 01/08 a raiz NÃO
+  // declarava padrões de propósito: o CI estava vermelho por cota, padrões não
+  // verificáveis arriscavam recriar o bloqueio silencioso, e "deploya em todo
+  // push" era o estado mais seguro. Em 21/08 o custo do outro lado foi medido
+  // três vezes na mesma noite: merges de docs rebuildavam SÓ o web, o carimbo
+  // de release da frota divergia e o vigia externo (corretamente) abria SEV2
+  // RELEASE_IDENTITY_DIVERGED até um re-tag manual. O contexto que justificava
+  // a lista vazia acabou — required checks rodam em todo merge, o vigia flagra
+  // identidade ao vivo e a lista de padrões é validada acima linha a linha.
+  // A raiz agora ESPELHA as watchPatterns do manifesto do web, byte a byte,
+  // pela mesma razão do loop de deploy: os dois arquivos não podem divergir em
+  // silêncio.
   //
   // Ele NÃO declara `startCommand`, e isso foi APRENDIDO em produção, não
   // escolhido: com o comando do manifesto o deploy falhou duas vezes com
@@ -455,8 +462,9 @@ function validateWebManifest(manifest, rootManifest) {
     "ROOT_RAILWAY_BUILD_OUT_OF_SYNC_WITH_WEB",
   );
   invariant(
-    rootManifest.build?.watchPatterns === undefined,
-    "ROOT_RAILWAY_MANIFEST_MUST_NOT_NARROW_WATCH_PATTERNS",
+    JSON.stringify(rootManifest.build?.watchPatterns) ===
+      JSON.stringify(manifest.build?.watchPatterns),
+    "ROOT_RAILWAY_WATCH_PATTERNS_OUT_OF_SYNC_WITH_WEB",
   );
 }
 

@@ -62,19 +62,24 @@ class FakeAdapter {
       };
     }
     if (path.endsWith("/menu")) {
-      return [
-        {
-          id: "category",
-          items: [
-            {
-              id: config().productId,
-              available: true,
-              priceCents: 1_500,
-              modifierGroups: [],
-            },
-          ],
-        },
-      ];
+      // Contrato da Loja V2: envelope { etag, categories } — o formato que a
+      // producao serve desde 17/08 e que o primeiro run real provou em 21/08.
+      return {
+        etag: "fixture-etag",
+        categories: [
+          {
+            id: "category",
+            items: [
+              {
+                id: config().productId,
+                available: true,
+                priceCents: 1_500,
+                modifierGroups: [],
+              },
+            ],
+          },
+        ],
+      };
     }
     if (path.includes("/t/")) {
       return {

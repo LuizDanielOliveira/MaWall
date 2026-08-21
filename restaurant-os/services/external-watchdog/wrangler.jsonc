@@ -4,7 +4,12 @@
   "main": "src/entrypoint.mjs",
   "compatibility_date": "2026-08-20",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": false,
+  // workers.dev ligado em 21/08/2026: os receivers (/heartbeat, /alerts)
+  // precisavam de uma origem publica para o synthetic-monitor POSTar, e a
+  // "rota como decisao externa" nunca chegou. Ambos exigem o Bearer secreto
+  // de ingestao e sao fail-closed; um dominio proprio (ex.
+  // watch.mawall.com.br) pode substituir isto depois sem mudar o codigo.
+  "workers_dev": true,
   // Endpoint e bucket R2 sao vars instaladas no painel durante a ativacao.
   // Sem `keep_vars`, o deploy seguinte as apaga porque Wrangler trata este
   // arquivo como fonte de verdade; secrets criptografados continuam separados.
