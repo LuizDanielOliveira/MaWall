@@ -207,13 +207,18 @@ function validateStore(value, config) {
 }
 
 function findProduct(value, productId) {
-  if (!Array.isArray(value)) {
+  // A Loja V2 (17/08) envelopou o cardapio em `{ etag, categories: [...] }`;
+  // o contrato antigo (array puro) nao existe mais em producao. Validar o
+  // contrato ATUAL, estrito — medido ao vivo em 21/08: o primeiro run real
+  // reprovou aqui com SYNTHETIC_MENU_INVALID por ler o envelope como array.
+  const categories = isRecord(value) ? value.categories : null;
+  if (!Array.isArray(categories)) {
     throw new SyntheticMonitorError(
       "SYNTHETIC_MENU_INVALID",
       "Synthetic menu response is invalid.",
     );
   }
-  for (const category of value) {
+  for (const category of categories) {
     if (!isRecord(category) || !Array.isArray(category.items)) continue;
     const match = category.items.find(
       (item) => isRecord(item) && item.id === productId,
