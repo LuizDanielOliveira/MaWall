@@ -22,9 +22,12 @@ $repo = Split-Path -Parent $PSScriptRoot
 $stamp = (Get-Date).ToUniversalTime().ToString("yyyyMMdd")
 $reportHost = Join-Path $repo "docs/releases/rel-00-restore-drill-$stamp.json"
 
-# 1. Postgres 18 descartavel (nome com marcador de descarte exigido pela guarda).
+# 1. Postgres 18 descartavel (nome com marcador de descarte exigido pela
+#    guarda). Sem senha de proposito: auth trust num container SEM porta
+#    publicada, alcancavel so pelo namespace de rede compartilhado — e assim
+#    nenhuma URL com senha precisa existir neste arquivo versionado.
 docker rm -f mawall-drill-pg 2>$null | Out-Null
-docker run -d --name mawall-drill-pg -e POSTGRES_PASSWORD=drill -e POSTGRES_DB=mawall_bkp_test_drill postgres:18-bookworm | Out-Null
+docker run -d --name mawall-drill-pg -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=mawall_bkp_test_drill postgres:18-bookworm | Out-Null
 Start-Sleep -Seconds 6
 
 # 2. Credenciais R2 da Railway -> env-file efemero (nunca no terminal).
@@ -35,7 +38,7 @@ $lines = @()
 foreach ($k in $keep) { $v = $vars.$k; if ($v) { $lines += "$k=$v" } }
 $lines += "BACKUP_EXECUTION_MODE=drill"
 $lines += "BACKUP_AGE_IDENTITY_FILE=/keys/identity.age"
-$lines += "RESTORE_DATABASE_URL=postgresql://postgres:drill@127.0.0.1:5432/mawall_bkp_test_drill"
+$lines += "RESTORE_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/mawall_bkp_test_drill"
 $lines += "RESTORE_CONFIRM_DATABASE=mawall_bkp_test_drill"
 Set-Content -Path $envFile -Value ($lines -join "`n") -Encoding ascii
 
