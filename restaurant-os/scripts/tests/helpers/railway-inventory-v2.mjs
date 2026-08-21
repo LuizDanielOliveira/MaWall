@@ -152,13 +152,22 @@ export function partialRailwayInventoryV2(options = {}) {
     inventory.services[service].observationState = "BUILD_ONLY";
     inventory.services[service].latestAttempt.buildOnly = true;
   }
-  inventory.services["synthetic-monitor"] = absentService("synthetic-monitor");
+  // Desde 21/08 o synthetic-monitor existe em producao com deployment armado;
+  // o degrade parcial que sobrou na realidade e o alvo de rollback (targetRef
+  // currentDeployment) ainda nao reexecutavel, declarado como finding — e ele
+  // mantem o blocker derivado ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE de pe.
+  const syntheticCurrent =
+    inventory.services["synthetic-monitor"].currentDeployment;
+  syntheticCurrent.canRedeploy = false;
   inventory.state = "AUTHENTICATED_PARTIAL";
   inventory.findings = [
     {
-      code: "REQUIRED_SERVICE_ABSENT",
+      code: "CURRENT_DEPLOYMENT_NOT_REDEPLOYABLE",
       service: "synthetic-monitor",
-      detail: {},
+      detail: {
+        deploymentId: syntheticCurrent.deploymentId,
+        status: syntheticCurrent.status,
+      },
     },
     { code: "SERVICE_BUILD_ONLY", service: "db-backup", detail: {} },
     {
@@ -203,43 +212,6 @@ export function bindInventoryVariablesToCandidate(manifest, inventory) {
   return inventory;
 }
 
-function absentService(service) {
-  const definition = RAILWAY_RELEASE_SERVICE_DEFINITIONS[service];
-  return {
-    activeDeploymentCount: null,
-    railwayServiceName: null,
-    railwayServiceId: null,
-    environmentServiceInstanceId: null,
-    observationState: "ABSENT",
-    deploymentStatus: null,
-    latestAttempt: null,
-    currentDeployment: null,
-    previousSuccessfulDeployment: null,
-    source: {
-      repository: null,
-      branch: null,
-      rootDirectory: null,
-      configFile: null,
-    },
-    runtime: emptyRuntime(),
-    domains: [],
-    volumes: [],
-    variables: {
-      names: [],
-      requiredNames: [],
-      missingRequiredNames: [],
-      valuesPersisted: false,
-    },
-    manifest: {
-      path: definition.manifestPath,
-      repositorySha256: `sha256:${"d".repeat(64)}`,
-      deployedSha256: null,
-      drift: [],
-      effectiveDrift: [],
-    },
-  };
-}
-
 function deployment({ id, sha, createdAt }) {
   return {
     deploymentId: id,
@@ -267,23 +239,6 @@ function runtime(service, index) {
     instances: [
       { id: uuid(0, index + 1), status: cronSchedule ? "EXITED" : "RUNNING" },
     ],
-  };
-}
-
-function emptyRuntime() {
-  return {
-    plan: null,
-    runtime: null,
-    replicas: null,
-    regions: [],
-    healthcheckPath: null,
-    healthcheckTimeout: null,
-    restartPolicyType: null,
-    restartPolicyMaxRetries: null,
-    overlapSeconds: null,
-    drainingSeconds: null,
-    cronSchedule: null,
-    instances: [],
   };
 }
 

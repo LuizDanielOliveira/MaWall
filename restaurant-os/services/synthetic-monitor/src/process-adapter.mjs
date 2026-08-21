@@ -26,6 +26,10 @@ async function requestJson(config, fetchImplementation, path, init = {}) {
     const headers = {
       Accept: "application/json",
       "User-Agent": "mawall-synthetic-monitor/1",
+      // A guarda CSRF da API rejeita mutacao publica anonima sem `Origin`
+      // dentro da lista publica (403 medido em 21/08). A origem enviada e a
+      // mesma atestada na prova sandbox — o robo nunca improvisa identidade.
+      Origin: config.publicOrigin,
       ...(init.headers ?? {}),
     };
     if (typeof init.body === "string")

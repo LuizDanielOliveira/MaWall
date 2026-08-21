@@ -23,11 +23,11 @@ const gitAlwaysTrue = {
   isAncestor: async () => true,
 };
 
-test("inventario parcial classifica 7 rollbacks, 2 BUILD_ONLY, 1 RETAIN e 1 ABSENT sem PASS silencioso", async () => {
+test("inventario parcial classifica 7 rollbacks, 2 BUILD_ONLY, 1 RETAIN e 1 alvo nao reexecutavel sem PASS silencioso", async () => {
   const assessment = await assessRollbackReadiness(
     frozenManifest(),
     frozenInventory(),
-    { headSha: HEAD_SHA, ...gitAlwaysTrue },
+    { headSha: HEAD_SHA, now: "2026-08-20T12:00:00.000Z", ...gitAlwaysTrue },
   );
 
   assert.equal(assessment.result, "NO_GO");
@@ -50,8 +50,13 @@ test("inventario parcial classifica 7 rollbacks, 2 BUILD_ONLY, 1 RETAIN e 1 ABSE
     "db-backup-watchdog",
   ]);
   assert.deepEqual(assessment.retainedServices, ["redpanda"]);
-  assert.deepEqual(assessment.absentServices, ["synthetic-monitor"]);
-  assert.equal(assessment.ancestry.length, 7);
+  // synthetic-monitor existe desde 21/08; o degrade real que sobra e o alvo
+  // de rollback ainda nao reexecutavel, que aparece como problema declarado.
+  assert.deepEqual(assessment.absentServices, []);
+  assert.deepEqual(assessment.problems, [
+    "services.synthetic-monitor.rollback.targetRef nao resolve deployment executavel: target nao redeployable",
+  ]);
+  assert.equal(assessment.ancestry.length, 0);
 });
 
 test("inventario autodeclarado completo produz somente estrutura valida, nunca PASS", async () => {
@@ -61,6 +66,9 @@ test("inventario autodeclarado completo produz somente estrutura valida, nunca P
 
   const assessment = await assessRollbackReadiness(manifest, inventory, {
     headSha: HEAD_SHA,
+    // Relogio explicito alinhado ao CAPTURED_AT do fixture: sem ele o teste
+    // usa o relogio real e apodrece 24h depois da data fixa (mordido 21/08).
+    now: "2026-08-20T12:00:00.000Z",
     ...gitAlwaysTrue,
   });
 
@@ -146,10 +154,14 @@ test("estado livre como DONE e recusado estruturalmente", () => {
 test("targetRef escolhe exatamente current ou previous observado", async () => {
   const manifest = frozenManifest();
   manifest.services.api.rollback.targetRef = "previousSuccessfulDeployment";
-  const inventory = frozenInventory();
+  // Inventario completo: o parcial carrega o alvo nao reexecutavel do
+  // synthetic-monitor, que zera a ancestralidade e esconderia esta prova.
+  const inventory = executableInventory();
+  manifest.railwayInventoryBinding.state = "AUTHENTICATED_COMPLETE";
 
   const assessment = await assessRollbackReadiness(manifest, inventory, {
     headSha: HEAD_SHA,
+    now: "2026-08-20T12:00:00.000Z",
     ...gitAlwaysTrue,
   });
   const api = assessment.ancestry.find((entry) => entry.service === "api");
