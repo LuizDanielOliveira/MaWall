@@ -2,6 +2,19 @@
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
     "builder": "RAILPACK",
+    "watchPatterns": [
+      "/restaurant-os/apps/web/**",
+      "/restaurant-os/Caddyfile",
+      "/restaurant-os/packages/**",
+      "/restaurant-os/patches/**",
+      "/restaurant-os/.dockerignore",
+      "/restaurant-os/package.json",
+      "/restaurant-os/pnpm-lock.yaml",
+      "/restaurant-os/pnpm-workspace.yaml",
+      "/restaurant-os/turbo.json",
+      "/restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+      "/restaurant-os/deploy/railway/web/railway.json"
+    ],
     "buildCommand": "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @restaurant-os/web build"
   },
   "deploy": {
