@@ -26,16 +26,25 @@ export async function runDeadmen(
     fetcher,
     allowMissingUntil: installedAt + DEADMAN_AFTER_MS,
   });
-  await writeState(config.state, workerKey, {
-    version: 1,
-    source: "watchdog",
-    receivedAt: observedAt,
-    observedAt,
-    status: "healthy",
-    releaseSha: null,
-    code: null,
-    stage: null,
-  });
+  // O batimento do proprio vigia so precisa provar vida dentro da janela de
+  // 25h do deadman — regrava-lo a cada 5 minutos custava 288 das 1.000
+  // escritas KV/dia do plano free. Uma vez por hora prova o mesmo fato.
+  const previousWorkerAt = Date.parse(previousWorker?.observedAt ?? "");
+  if (
+    !Number.isFinite(previousWorkerAt) ||
+    now.getTime() - previousWorkerAt >= 55 * 60 * 1_000
+  ) {
+    await writeState(config.state, workerKey, {
+      version: 1,
+      source: "watchdog",
+      receivedAt: observedAt,
+      observedAt,
+      status: "healthy",
+      releaseSha: null,
+      code: null,
+      stage: null,
+    });
+  }
 
   for (const source of DEADMAN_SOURCES) {
     const heartbeat =

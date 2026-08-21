@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { recordObservation } from "../src/alerts.mjs";
 import { renderAlertMessage } from "../src/message.mjs";
 import { assertExpectedReleaseIdentity, runDueProbes } from "../src/probes.mjs";
 import {
@@ -57,6 +58,59 @@ test("a sonda de API respeita o prefixo global que a API real aplica", async () 
   assert.equal(
     calls.filter(({ url }) => url.includes("/api/health/")).length,
     4,
+  );
+});
+
+test("agenda por grade dispensa estado e saudavel identico nao regrava KV", async () => {
+  // A dieta de escrita existe porque o plano free tem 1.000 escritas KV/dia
+  // e o vigia gastava ~6.000 (erro 10048 medido em producao em 21/08),
+  // matando dedupe/delivery toda manha. Esta prova pina os dois lados:
+  // a grade de relogio decide due-ness sem persistir agenda, e um estado
+  // saudavel identico dentro da mesma hora nao gera escrita nenhuma.
+  const environment = enabledEnvironment();
+  seedBackup(environment.BACKUPS);
+  const state = environment.WATCHDOG_STATE;
+  let puts = 0;
+  const originalPut = state.put.bind(state);
+  state.put = async (...args) => {
+    puts += 1;
+    return originalPut(...args);
+  };
+  const fetcher = healthyFetcher();
+  const config = readWatchdogConfig(environment);
+
+  // NOW cai numa fronteira de hora UTC: toda sonda configurada esta due.
+  const first = await runDueProbes(config, { now: NOW, fetcher });
+  const firstOk = first.filter((result) => result.ok).map((r) => r.check);
+  assert.ok(firstOk.includes("api-live"));
+  assert.ok(firstOk.includes("backup-r2"));
+  const putsAfterFirst = puts;
+  assert.ok(putsAfterFirst > 0, "primeira rodada grava estado novo");
+
+  // Dieta: uma observacao saudavel IDENTICA minutos depois nao escreve NADA.
+  await recordObservation(config, {
+    check: "api-live",
+    ok: true,
+    observedAt: new Date(NOW.getTime() + 60 * 1_000).toISOString(),
+    definition: JSON.parse(state.values.get("check:production:api-live"))
+      .definition,
+  });
+  assert.equal(puts, putsAfterFirst, "saudavel identico regravou KV");
+
+  // Grade: num tick fora da janela de 15min/1h, essas sondas nem rodam.
+  const third = await runDueProbes(config, {
+    now: new Date(NOW.getTime() + 5 * 60 * 1_000),
+    fetcher,
+  });
+  const thirdChecks = third.map((result) => result.check);
+  assert.ok(thirdChecks.includes("api-live"));
+  assert.equal(thirdChecks.includes("backup-r2"), false);
+  assert.equal(thirdChecks.includes("menu-status"), false);
+
+  // A agenda nao persiste mais chave nenhuma.
+  assert.equal(
+    [...state.values.keys()].some((key) => key.startsWith("schedule:")),
+    false,
   );
 });
 
@@ -134,16 +188,28 @@ test("o jitter do Cron nao pode transformar 5 minutos em 10", async () => {
   const config = readWatchdogConfig(environment);
   const fetcher = healthyFetcher();
 
-  await runDueProbes(config, { now: NOW, fetcher, force: true });
+  // O defeito original era da agenda persistida: schedule 21:50:44.533
+  // contra tick 21:55:44.532 reprovava por 1ms e as sondas de 5 minutos
+  // rodavam, na pratica, a cada 10. Na grade por janela o jitter do Cron
+  // (que so ATRASA o disparo) mantem cada tick na janela certa: 44,5s de
+  // atraso real nao tiram nenhuma sonda do lugar.
+  const late = new Date(NOW.getTime() + 44_532);
+  const due = await runDueProbes(config, { now: late, fetcher });
+  const checks = due.map(({ check }) => check);
+  for (const check of HEALTH_CHECKS) {
+    assert.ok(checks.includes(check), check);
+  }
+  assert.ok(checks.includes("menu-status"), "15min roda na janela alinhada");
 
-  // Um milissegundo antes da marca: exatamente o que producao registrou
-  // (schedule 21:50:44.533 contra o tick de 21:55:44.532).
-  const jittered = new Date(NOW.getTime() + 5 * 60 * 1_000 - 1);
-  const due = await runDueProbes(config, { now: jittered, fetcher });
-  assert.deepEqual(
-    due.map(({ check }) => check),
-    HEALTH_CHECKS,
-  );
+  const offWindow = await runDueProbes(config, {
+    now: new Date(NOW.getTime() + 5 * 60 * 1_000 + 44_532),
+    fetcher,
+  });
+  const offChecks = offWindow.map(({ check }) => check);
+  for (const check of HEALTH_CHECKS) {
+    assert.ok(offChecks.includes(check), check);
+  }
+  assert.equal(offChecks.includes("menu-status"), false);
 });
 
 test("every identity-bearing signal fails closed against the Worker candidate tag", async () => {

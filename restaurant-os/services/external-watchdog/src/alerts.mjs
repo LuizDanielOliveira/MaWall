@@ -80,7 +80,27 @@ export async function recordObservation(
       releaseSha: normalized.releaseSha ?? previous?.releaseSha ?? null,
       deploymentId: normalized.deploymentId ?? previous?.deploymentId ?? null,
     };
-    await writeState(config.state, key, healthy);
+    /*
+     * DIETA DE ESCRITA (21/08): saudavel igual a saudavel nao e noticia.
+     * Regravar o mesmo estado a cada ciclo somava ~2.800 escritas KV/dia e
+     * estourava a cota free de 1.000/dia toda manha (erro 10048 medido) —
+     * matando dedupe e delivery na hora em que eram necessarios. Estado
+     * IDENTICO (mesma definicao, sha e deployment) so ganha refresh de
+     * relogio no maximo 1x/hora, para o age do /metrics nao mentir mais que
+     * isso. Qualquer MUDANCA (transicao, sha novo, definicao nova) grava na
+     * hora, como sempre.
+     */
+    const unchangedHealthy =
+      previous?.phase === "healthy" &&
+      previous.definition === healthy.definition &&
+      previous.releaseSha === healthy.releaseSha &&
+      previous.deploymentId === healthy.deploymentId &&
+      Number.isFinite(Date.parse(previous.lastObservedAt ?? "")) &&
+      Date.parse(normalized.observedAt) - Date.parse(previous.lastObservedAt) <
+        60 * 60 * 1_000;
+    if (!unchangedHealthy) {
+      await writeState(config.state, key, healthy);
+    }
     return { alerted: false, recovered: stored?.phase === "alerting" };
   }
 
@@ -95,15 +115,30 @@ export async function recordObservation(
   const shouldAlert = normalized.immediate || consecutiveFailures >= 2;
 
   if (previous?.phase === "alerting") {
-    await writeState(config.state, key, {
-      ...previous,
-      definition: normalized.definition,
-      consecutiveFailures,
-      lastObservedAt: normalized.observedAt,
-      code: normalized.code,
-      releaseSha: normalized.releaseSha ?? previous.releaseSha,
-      deploymentId: normalized.deploymentId ?? previous.deploymentId,
-    });
+    // Mesma dieta do estado saudavel: um incidente longo regravava contadores
+    // a cada ciclo (ate 288 escritas/dia por check). O fato que importa para a
+    // deduplicacao (lastAlertAt) nao muda aqui; codigo/sha/definicao novos
+    // gravam na hora, contador identico ganha refresh no maximo 1x/hora.
+    const unchangedAlerting =
+      previous.definition === normalized.definition &&
+      previous.code === normalized.code &&
+      previous.releaseSha === (normalized.releaseSha ?? previous.releaseSha) &&
+      previous.deploymentId ===
+        (normalized.deploymentId ?? previous.deploymentId) &&
+      Number.isFinite(Date.parse(previous.lastObservedAt ?? "")) &&
+      Date.parse(normalized.observedAt) - Date.parse(previous.lastObservedAt) <
+        60 * 60 * 1_000;
+    if (!unchangedAlerting) {
+      await writeState(config.state, key, {
+        ...previous,
+        definition: normalized.definition,
+        consecutiveFailures,
+        lastObservedAt: normalized.observedAt,
+        code: normalized.code,
+        releaseSha: normalized.releaseSha ?? previous.releaseSha,
+        deploymentId: normalized.deploymentId ?? previous.deploymentId,
+      });
+    }
     return { alerted: false, recovered: false, deduplicated: true };
   }
 
