@@ -14,7 +14,6 @@ import {
 
 const MINUTE = 60 * 1_000;
 const HOUR = 60 * MINUTE;
-const DUE_TOLERANCE_MS = 30 * 1_000;
 const MAX_BACKUP_LIST_PAGES = 5;
 // Status que, numa rota fechada por token, significam "a credencial nao serve"
 // e nunca "o servico caiu". O 404 esta aqui porque a API esconde a rota em vez
@@ -174,7 +173,7 @@ export async function runDueProbes(
       });
       continue;
     }
-    if (!force && !(await isDue(config, probe, now))) continue;
+    if (!force && !isDue(probe, now)) continue;
     const observedAt = now.toISOString();
     // Calculada ANTES do `run`, porque a sonda que falha e justamente a que
     // precisa dizer sob qual definicao ela falhou.
@@ -214,10 +213,6 @@ export async function runDueProbes(
     } catch {
       notificationError = "RECEIVER_DELIVERY_FAILED";
     }
-    await config.state.put(
-      scheduleKey(config.environment, probe.check),
-      observedAt,
-    );
     results.push({
       check: probe.check,
       ok: observation.ok,
@@ -299,10 +294,13 @@ async function runBackupProbe(config, { now }) {
   if (now.getTime() - manifest.finishedAt > config.backupMaxAgeMs) {
     throw new CheckError("BACKUP_STALE");
   }
-  await config.state.put(
-    `metric:${config.environment}:backup-finished-at`,
-    new Date(manifest.finishedAt).toISOString(),
-  );
+  // So grava quando o valor MUDA (um backup novo): a releitura custa quota de
+  // leitura (100k/dia), a escrita repetida custava a de escrita (1k/dia).
+  const finishedAtIso = new Date(manifest.finishedAt).toISOString();
+  const metricKey = `metric:${config.environment}:backup-finished-at`;
+  if ((await config.state.get(metricKey)) !== finishedAtIso) {
+    await config.state.put(metricKey, finishedAtIso);
+  }
   return {
     releaseSha: manifest.releaseSha,
     deploymentId: manifest.deploymentId,
@@ -536,26 +534,31 @@ function unavailable(error) {
   return new CheckError(timedOut ? "HTTP_TIMEOUT" : "HTTP_UNAVAILABLE");
 }
 
-async function isDue(config, probe, now) {
-  const previous = await config.state.get(
-    scheduleKey(config.environment, probe.check),
-  );
-  if (typeof previous !== "string") return true;
-  const last = Date.parse(previous);
-  // Tolerancia obrigatoria: o Cron dispara a cada 5 minutos com alguns
-  // milissegundos de jitter, entao uma comparacao exata contra 5 minutos
-  // reprovava metade das execucoes por diferenca de 1 ms e as sondas de 5
-  // minutos rodavam, na pratica, a cada 10 — dobrando o tempo ate o dono ser
-  // avisado. Medido em producao: schedule 21:50:44.533 contra tick
-  // 21:55:44.532.
-  return (
-    !Number.isFinite(last) ||
-    now.getTime() - last >= probe.intervalMs - DUE_TOLERANCE_MS
-  );
-}
-
-function scheduleKey(environment, check) {
-  return `schedule:${environment}:${check}`;
+/*
+ * AGENDA POR GRADE DE RELOGIO, SEM ESTADO.
+ *
+ * A versao anterior persistia `schedule:<env>:<check>` a cada execucao:
+ * ~1.500 escritas KV/dia so de agenda. O plano free tem 1.000 escritas/dia
+ * NO TOTAL — a cota morria toda manha (verbatim da API em 21/08: "your
+ * account has reached the free usage limit for this operation for today
+ * [code: 10048]") e levava junto dedupe, delivery e deadman, que era a
+ * verdadeira causa dos SEV1 repetidos sem dedupe.
+ *
+ * A grade dispensa estado: o Cron bate a cada 5 minutos; uma sonda de
+ * intervalo N roda no primeiro tick de cada janela alinhada de N a partir
+ * da epoch. Deterministico, idempotente entre colos, e um tick perdido so
+ * pula uma janela — o mesmo custo da versao com KV. O jitter de
+ * milissegundos do Cron nao muda o slot (a janela tem 5 minutos de
+ * largura), entao a tolerancia antiga tambem se foi.
+ */
+function isDue(probe, now) {
+  const slotMs = 5 * MINUTE;
+  const slots = Math.max(1, Math.round(probe.intervalMs / slotMs));
+  // O jitter do Cron so ATRASA o disparo (fires-at + ms), nunca adianta;
+  // floor puro coloca cada tick na janela certa. Re-invocar dentro da mesma
+  // janela re-roda a sonda — idempotente por janela, e em producao o Cron
+  // dispara uma unica vez por janela.
+  return Math.floor(now.getTime() / slotMs) % slots === 0;
 }
 
 function normalizeCheckError(error, fallback) {
