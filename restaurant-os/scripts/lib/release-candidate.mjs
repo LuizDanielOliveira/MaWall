@@ -996,6 +996,20 @@ function validateOperationalFindingCoherence(inventory, problems) {
     if (cronScheduleFinding) expectedExact.push(cronScheduleFinding);
   }
 
+  // Todo volume retido declarado no snapshot exige o finding correspondente,
+  // e nenhum finding de retencao pode existir sem o volume — dupla direcao.
+  for (const volume of Array.isArray(inventory.volumes)
+    ? inventory.volumes
+    : []) {
+    if (volume?.retained === true) {
+      expectedExact.push({
+        code: "VOLUME_RETAINED_WITHOUT_OWNER",
+        service: "platform",
+        detail: { name: volume.name ?? null, volumeId: volume.id ?? null },
+      });
+    }
+  }
+
   for (const options of [
     {
       codePrefix: "POSTGRES",
@@ -1026,6 +1040,7 @@ function validateOperationalFindingCoherence(inventory, problems) {
     "RUNTIME_INSTANCE_UNHEALTHY",
     "RUNTIME_PLAN_MISSING",
     "RUNTIME_REPLICAS_INVALID",
+    "VOLUME_RETAINED_WITHOUT_OWNER",
   ]);
   const render = (finding) =>
     `${String(finding?.code)}\0${String(finding?.service)}\0${canonicalRailwayJson(finding?.detail)}`;
@@ -1882,6 +1897,7 @@ function validateInventoryVolumes(value, label, problems) {
         "mountPath",
         "name",
         "pendingDeletion",
+        "retained",
         "serviceName",
         "sizeMB",
         "state",
@@ -1909,6 +1925,9 @@ function validateInventoryVolumes(value, label, problems) {
     }
     if (typeof volume.pendingDeletion !== "boolean") {
       problems.push(`${item}.pendingDeletion deve ser boolean`);
+    }
+    if (typeof volume.retained !== "boolean") {
+      problems.push(`${item}.retained deve ser boolean`);
     }
   }
   validateSortedUniqueArray(
@@ -2588,6 +2607,7 @@ function inventoryFindingDetailKeys(code) {
   }
   if (code === "REQUIRED_VARIABLE_NAMES_MISSING") return ["names"];
   if (code === "REQUIRED_VOLUME_MISSING") return ["mountPath"];
+  if (code === "VOLUME_RETAINED_WITHOUT_OWNER") return ["name", "volumeId"];
   if (code === "CRON_SCHEDULE_INVALID") return ["actual", "expected"];
   if (
     [
@@ -2683,7 +2703,15 @@ function validateInventoryVolumeBindings(inventory, problems) {
   }
   for (const id of byId.keys()) {
     const owners = nestedOwnersById.get(id) ?? [];
-    if (owners.length !== 1) {
+    // Volume retido por decisao do dono (declarado no proprio snapshot) e a
+    // UNICA excecao ao espelho global<->owner: ele existe sem dono de
+    // proposito e precisa aparecer como finding, nunca sumir da contagem.
+    const retained = byId.get(id)?.retained === true;
+    if (retained && owners.length !== 0) {
+      problems.push(
+        `inventario Railway volume global ${id} declarado retido nao pode ter owner aninhado; encontrado ${owners.length}`,
+      );
+    } else if (!retained && owners.length !== 1) {
       problems.push(
         `inventario Railway volume global ${id} exige exatamente um owner aninhado; encontrado ${owners.length}`,
       );

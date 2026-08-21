@@ -143,6 +143,7 @@ try {
     expectedBranch: options.expectedBranch,
     expectedRootDirectory: options.expectedRootDirectory,
     requiredVariableNamesByService,
+    retainedVolumeIds: options.retainedVolumeIds,
   });
   assertValidRailwayInventoryProjection(inventory, {
     expectedEnvironment: options.environment,
@@ -200,10 +201,23 @@ function parseArguments(args) {
     output: null,
     replace: false,
     replaceVersioned: false,
+    retainedVolumeIds: [],
   };
   for (const argument of args) {
     if (argument === "--replace") {
       values.replace = true;
+      continue;
+    }
+    if (argument.startsWith("--retained-volume=")) {
+      const value = argument.slice("--retained-volume=".length);
+      if (
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(
+          value,
+        )
+      ) {
+        failUsage("--retained-volume deve ser UUID minusculo");
+      }
+      values.retainedVolumeIds.push(value);
       continue;
     }
     if (argument === "--replace-versioned") {
