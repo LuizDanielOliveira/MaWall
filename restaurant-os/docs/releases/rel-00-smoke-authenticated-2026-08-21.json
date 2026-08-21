@@ -1,0 +1,42 @@
+{
+  "kind": "authenticated-login-smoke",
+  "origin": "https://intelligent-charm-production-277c.up.railway.app",
+  "startedAt": "2026-08-21T20:48:19.470Z",
+  "finishedAt": "2026-08-21T20:48:20.963Z",
+  "steps": [
+    {
+      "name": "api-ready",
+      "method": "GET",
+      "path": "/api/health/ready",
+      "status": 200,
+      "requestId": "39c0648c-0950-419c-b9f6-509b5c34272d",
+      "ms": 562
+    },
+    {
+      "name": "login",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "status": 201,
+      "requestId": "75c2e188-bc6d-4318-bbd7-0d5b868c8837",
+      "ms": 504,
+      "mfaRequired": false
+    },
+    {
+      "name": "session-read",
+      "method": "GET",
+      "path": "/api/branches/current",
+      "status": 200,
+      "requestId": "f3a18825-004b-4ce2-ad8f-9f480d07f86d",
+      "ms": 218
+    },
+    {
+      "name": "logout",
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "status": 201,
+      "requestId": "eb26bee7-c12e-4a7a-b057-2f88edb89dc4",
+      "ms": 205
+    }
+  ],
+  "outcome": "PASS_FULL_SESSION"
+}
