@@ -301,9 +301,50 @@ async function runBackupProbe(config, { now }) {
   if ((await config.state.get(metricKey)) !== finishedAtIso) {
     await config.state.put(metricKey, finishedAtIso);
   }
+  // BACKUP DA VERSAO ANTERIOR NAO E "VERSOES MISTURADAS".
+  //
+  // O backup diario carrega a versao que o gerou. Toda publicacao da frota
+  // deixava este check SEV2 por ate 24 h — ate o proximo backup rodar na
+  // versao nova — e o dono via um amarelo que ninguem podia resolver. A
+  // regua agora e temporal: um backup concluido ANTES de esta versao ser
+  // esperada e o ultimo backup legitimo da versao anterior (o BACKUP_STALE
+  // acima continua exigindo que o proximo chegue no prazo); um backup
+  // concluido DEPOIS com outra versao continua divergencia de verdade.
+  //
+  // "Quando esta versao passou a ser esperada" e gravado no KV na primeira
+  // sonda sob a tag nova — uma escrita por release, nao por tick.
+  const releaseKey = `release:${config.environment}:first-seen`;
+  const stored = await config.state.get(releaseKey, "json");
+  let firstSeenMs;
+  if (
+    stored &&
+    stored.releaseSha === config.expectedReleaseSha &&
+    Number.isFinite(Date.parse(stored.at ?? ""))
+  ) {
+    firstSeenMs = Date.parse(stored.at);
+  } else {
+    firstSeenMs = now.getTime();
+    await config.state.put(
+      releaseKey,
+      JSON.stringify({
+        version: 1,
+        releaseSha: config.expectedReleaseSha,
+        at: now.toISOString(),
+      }),
+    );
+  }
+  const predatesRelease =
+    manifest.releaseSha !== config.expectedReleaseSha &&
+    manifest.finishedAt < firstSeenMs;
   return {
     releaseSha: manifest.releaseSha,
     deploymentId: manifest.deploymentId,
+    ...(predatesRelease
+      ? {
+          identityDeferred: true,
+          identityDeferredReason: "BACKUP_PREDATES_RELEASE",
+        }
+      : {}),
   };
 }
 
@@ -592,6 +633,10 @@ export function assertExpectedReleaseIdentity(
 ) {
   const releaseSha = detail?.releaseSha;
   if (releaseSha === undefined && !identityRequired) return;
+  // A sonda ja decidiu que a identidade deste sinal e a da versao ANTERIOR e
+  // que isso e esperado (ver runBackupProbe). So ela pode dizer isso, e so
+  // com o carimbo de tempo a favor.
+  if (detail?.identityDeferred === true) return;
   if (typeof releaseSha !== "string" || !/^[a-f0-9]{40}$/u.test(releaseSha)) {
     throw new CheckError("RELEASE_IDENTITY_INVALID", { immediate: true });
   }

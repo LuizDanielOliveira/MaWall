@@ -234,8 +234,18 @@ test("every identity-bearing signal fails closed against the Worker candidate ta
     "admin-version",
     "menu-health",
     "menu-version",
-    "backup-r2",
   ];
+  // O backup semeado terminou as 06:00 e a tag nova so passou a ser esperada
+  // AGORA (12:00): e o ultimo backup legitimo da versao anterior, nao uma
+  // mistura de versoes. Quem acusa a frota errada sao os seis checks acima.
+  const backup = results.find((result) => result.check === "backup-r2");
+  assert.equal(backup.ok, true);
+  assert.equal(backup.code, "OK");
+  const firstSeen = JSON.parse(
+    environment.WATCHDOG_STATE.values.get("release:production:first-seen"),
+  );
+  assert.equal(firstSeen.releaseSha, expected);
+  assert.equal(firstSeen.at, NOW.toISOString());
   for (const check of identityChecks) {
     assert.deepEqual(
       results.find((result) => result.check === check),
@@ -270,6 +280,59 @@ test("every identity-bearing signal fails closed against the Worker candidate ta
   });
   assert.match(message, /versões misturadas/u);
   assert.match(message, /concluir ou reverter a publicação/u);
+});
+
+test("a backup finished AFTER the release became expected, with another SHA, is a real divergence", async () => {
+  const expected = "f".repeat(40);
+  const environment = enabledEnvironment({
+    CF_VERSION_METADATA: {
+      ...enabledEnvironment().CF_VERSION_METADATA,
+      tag: expected,
+    },
+  });
+  seedBackup(environment.BACKUPS);
+  // A versao nova passou a ser esperada ANTES de o backup (06:00) terminar.
+  environment.WATCHDOG_STATE.values.set(
+    "release:production:first-seen",
+    JSON.stringify({
+      version: 1,
+      releaseSha: expected,
+      at: "2026-08-12T05:00:00.000Z",
+    }),
+  );
+  const results = await runDueProbes(readWatchdogConfig(environment), {
+    now: NOW,
+    force: true,
+    fetcher: healthyFetcher(),
+  });
+  const backup = results.find((result) => result.check === "backup-r2");
+  assert.equal(backup.ok, false);
+  assert.equal(backup.code, "RELEASE_IDENTITY_DIVERGED");
+});
+
+test("first-seen is written once per release and reused on later ticks", async () => {
+  const expected = "f".repeat(40);
+  const environment = enabledEnvironment({
+    CF_VERSION_METADATA: {
+      ...enabledEnvironment().CF_VERSION_METADATA,
+      tag: expected,
+    },
+  });
+  seedBackup(environment.BACKUPS);
+  const config = readWatchdogConfig(environment);
+  await runDueProbes(config, { now: NOW, force: true, fetcher: healthyFetcher() });
+  const first = environment.WATCHDOG_STATE.values.get(
+    "release:production:first-seen",
+  );
+  await runDueProbes(config, {
+    now: new Date(NOW.getTime() + 60 * 60 * 1_000),
+    force: true,
+    fetcher: healthyFetcher(),
+  });
+  assert.equal(
+    environment.WATCHDOG_STATE.values.get("release:production:first-seen"),
+    first,
+  );
 });
 
 test("an identity-bearing probe cannot become green without a release SHA", () => {
