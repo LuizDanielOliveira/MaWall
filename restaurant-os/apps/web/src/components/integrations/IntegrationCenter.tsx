@@ -80,6 +80,7 @@ import {
 } from "../../ui/formatters";
 import { CatalogImportPanel } from "./CatalogImportPanel";
 import { CatalogPublicationPanel } from "./CatalogPublicationPanel";
+import { ChannelFinancePanel } from "./ChannelFinancePanel";
 import { ChannelReviewsPanel } from "./ChannelReviewsPanel";
 import { ChannelWidgetSlot } from "./ChannelWidgetSlot";
 import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
@@ -1453,6 +1454,18 @@ export function IntegrationCenter({
               {(!hubExperience || activeTab === "reviews") &&
                 selectedManifest.capabilities.has("reviews") && (
                   <ChannelReviewsPanel token={token as string} />
+                )}
+
+              {/* Financeiro do canal lido do parceiro (Financial v3): vendas,
+                  eventos, liquidacoes, antecipacoes e conciliacao, por conexao.
+                  Leitura; o unico POST (sob demanda) exige canManage. */}
+              {(!hubExperience || activeTab === "finance") &&
+                selectedManifest.capabilities.has("finance") && (
+                  <ChannelFinancePanel
+                    token={token as string}
+                    connection={selected}
+                    canManage={canManage}
+                  />
                 )}
 
               {/* Widget oficial (chat/notificacao/rastreio): so aparece

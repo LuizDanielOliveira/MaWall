@@ -354,6 +354,13 @@ export class ChannelFinanceReconciliationService {
       }
       events.push(...(response.financialEvents ?? []));
       if (response.hasNextPage !== true) break;
+      if (page === MAX_PAGES) {
+        // TRUNCOU: a ultima pagina ainda anunciava mais. Somar so o que
+        // coube e gravar como PARTNER escreveria um total pela metade com o
+        // carimbo de "conciliado" — pular com motivo preserva a estimativa e
+        // o proximo ciclo (janela mais curta ou loja menor) tenta de novo.
+        return { skippedReason: 'FINANCIAL_EVENTS_TRUNCATED' };
+      }
     }
 
     const byOrder = summarizeFinancialEvents(events);

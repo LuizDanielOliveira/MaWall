@@ -5,6 +5,9 @@ export const INTEGRATION_PROVIDER_CAPABILITIES = [
   'store',
   'catalog',
   'reviews',
+  /// Financeiro do canal lido do parceiro (Financial v3): vendas, eventos,
+  /// liquidacoes, antecipacoes e conciliacao.
+  'finance',
   'activity',
   'health',
   'settings',
@@ -43,6 +46,7 @@ const KNOWN_PROVIDER_MANIFESTS: Readonly<
       'store',
       'catalog',
       'reviews',
+      'finance',
       ...COMMON_CAPABILITIES,
     ],
     setupSchema: {

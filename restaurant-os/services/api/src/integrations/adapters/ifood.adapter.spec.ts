@@ -2117,9 +2117,17 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       expect(page.hasNextPage).toBe(true);
       expect(page.financialEvents[0]).toEqual({
         name: 'ORDER_COMMISSION',
+        // Campos que o sandbox devolve (sonda 22/08/2026) e que a fixture
+        // antiga nao trazia: ausentes viram null, nunca um valor inventado.
+        description: null,
+        product: null,
+        trigger: null,
+        competence: null,
+        period: { beginDate: null, endDate: null, balanceId: null },
+        payment: { method: null, liability: null },
         amount: { value: '-11.52' },
         billing: { baseValue: '96.00', feePercentage: '12.00' },
-        reference: { type: 'ORDER', id: 'order-1' },
+        reference: { type: 'ORDER', id: 'order-1', date: null },
         hasTransferImpact: true,
         settlement: { expectedDate: '2026-08-07' },
       });
@@ -2210,6 +2218,365 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
    * assignDriver/goingToDestination/arrivedAtDestination responderam 202 (e
    * as variantes, 404 "no Route matched").
    */
+  describe('Financial v3 — sales, conciliacao, liquidacoes, antecipacoes (sonda 22/08/2026)', () => {
+    // Fixtures no FORMATO EXATO que o sandbox devolveu com o header
+    // `x-request-homologation: true` (valores sinteticos da loja de teste).
+    const SALE = {
+      id: 'f892eb0b-1475-413e-82d1-e35289921544',
+      shortId: '0686',
+      createdAt: '2025-08-01T15:23:33.832Z',
+      type: 'ORDER',
+      category: 'FOOD',
+      salesChannel: 'IFOOD',
+      currentStatus: 'CONCLUDED',
+      merchant: { id: 'merchant-1', shortId: 0, documents: ['1'], name: 'ABC' },
+      saleGrossValue: { bag: 59.8, deliveryFee: 0, serviceFee: -0.99 },
+      benefits: {
+        benefits: [
+          {
+            target: 'CART',
+            value: 10,
+            sponsorships: [
+              { name: 'IFOOD', value: 10 },
+              { name: 'MERCHANT', value: 0 },
+            ],
+          },
+        ],
+        totalValue: 10,
+      },
+      delivery: {
+        type: 'DELIVERY',
+        deliveryParameters: {
+          logisticProvider: 'MERCHANT',
+          deliveryProduct: 'SELF_DELIVERY_PARTIAL_AREA',
+          schedulingType: 'IMMEDIATE',
+        },
+        prices: { grossValue: 0, discount: 0, netValue: 0 },
+      },
+      payments: {
+        methods: [
+          { method: 'PIX', currency: 'BRL', type: 'ONLINE', value: 50.79, liability: 'IFOOD' },
+        ],
+      },
+      orderStatusHistory: [{ value: 'CONCLUDED', createdAt: '2025-08-01T16:06:48.221Z' }],
+      billingSummary: {
+        saleBalance: 50.71,
+        billingEntries: [
+          { name: 'PAYMENT_TRANSACTION_FEE', value: -1.91 },
+          { name: 'ORDER_PAYMENT', value: 50.79 },
+          { name: 'SERVICE_FEE', value: -0.99 },
+          { name: 'ORDER_COMMISSION', value: -7.18 },
+          { name: 'IFOOD_SUBSIDY', value: 10 },
+        ],
+      },
+    };
+
+    afterEach(() => {
+      delete process.env.IFOOD_FINANCIAL_HOMOLOGATION_HEADER;
+    });
+
+    it('sales: janela de 8 dias, paginacao e dinheiro em centavos com sinal', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/sales': [
+          {
+            status: 200,
+            body: {
+              page: 1,
+              size: 1,
+              beginSalesDate: '2025-08-01',
+              endSalesDate: '2025-08-08',
+              sales: [SALE],
+              total: 1,
+              pageCount: 1,
+            },
+          },
+        ],
+      });
+
+      const page = await adapter.fetchSales(context, {
+        beginDate: '2025-08-01',
+        endDate: '2025-08-08',
+      });
+
+      const request = calls.find((call) => call.url.includes('/sales'));
+      expect(request?.url).toContain(
+        '/financial/v3.0/merchants/merchant-1/sales?beginSalesDate=2025-08-01&endSalesDate=2025-08-08&page=1',
+      );
+      // Sem o env de homologacao o header NAO sai (producao nunca o envia).
+      expect(request?.headers).not.toHaveProperty('x-request-homologation');
+      expect(page).toMatchObject({ page: 1, total: 1, pageCount: 1 });
+      expect(page.sales[0]).toMatchObject({
+        id: SALE.id,
+        shortId: '0686',
+        currentStatus: 'CONCLUDED',
+        gross: { bagCents: 5980, deliveryFeeCents: 0, serviceFeeCents: -99 },
+        benefits: { totalCents: 1000 },
+        delivery: { logisticProvider: 'MERCHANT', schedulingType: 'IMMEDIATE' },
+        payments: [{ method: 'PIX', valueCents: 5079, liability: 'IFOOD' }],
+        billing: { saleBalanceCents: 5071 },
+      });
+      expect(page.sales[0].billing.entries).toEqual([
+        { name: 'PAYMENT_TRANSACTION_FEE', valueCents: -191 },
+        { name: 'ORDER_PAYMENT', valueCents: 5079 },
+        { name: 'SERVICE_FEE', valueCents: -99 },
+        { name: 'ORDER_COMMISSION', valueCents: -718 },
+        { name: 'IFOOD_SUBSIDY', valueCents: 1000 },
+      ]);
+      expect(page.sales[0].benefits.entries[0].sponsorships[0]).toEqual({
+        name: 'IFOOD',
+        valueCents: 1000,
+      });
+    });
+
+    it('sales: janela acima de 8 dias e recusada ANTES da rede (o parceiro responde 400)', async () => {
+      const { adapter, calls } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        adapter.fetchSales(context, { beginDate: '2025-08-01', endDate: '2025-08-09' }),
+      ).rejects.toMatchObject({ code: 'IFOOD_FINANCIAL_WINDOW_TOO_LONG' });
+      await expect(
+        adapter.fetchSales(context, { beginDate: '2025-08-09', endDate: '2025-08-01' }),
+      ).rejects.toMatchObject({ code: 'IFOOD_FINANCIAL_WINDOW_INVALID' });
+      expect(calls).toHaveLength(0);
+    });
+
+    it('com o env de homologacao ligado, TODAS as chamadas do Financial levam o header', async () => {
+      process.env.IFOOD_FINANCIAL_HOMOLOGATION_HEADER = 'true';
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/sales': [{ status: 200, body: { sales: [] } }],
+        '/financial-events': [{ status: 200, body: { financialEvents: [] } }],
+        '/settlements': [{ status: 200, body: { settlements: [] } }],
+      });
+      await adapter.fetchSales(context, { beginDate: '2025-08-01', endDate: '2025-08-02' });
+      await adapter.fetchFinancialEvents(context, { beginDate: '2025-08-01', endDate: '2025-08-02' });
+      await adapter.fetchSettlements(context, { beginDate: '2025-08-01', endDate: '2025-08-02' });
+      const financial = calls.filter((call) => call.url.includes('/financial/'));
+      expect(financial).toHaveLength(3);
+      for (const call of financial) {
+        expect(call.headers).toMatchObject({ 'x-request-homologation': 'true' });
+      }
+    });
+
+    it('sales/settlements: 404 e 403 viram FINANCIAL_UNAVAILABLE (credencial sem o modulo)', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/sales': [{ status: 404, body: { error: { code: '404', message: 'no route' } } }],
+        '/settlements': [{ status: 403 }],
+      });
+      await expect(
+        adapter.fetchSales(context, { beginDate: '2025-08-01', endDate: '2025-08-02' }),
+      ).rejects.toMatchObject({ code: 'FINANCIAL_UNAVAILABLE', retryable: false });
+      await expect(
+        adapter.fetchSettlements(context, { beginDate: '2025-08-01', endDate: '2025-08-02' }),
+      ).rejects.toMatchObject({ code: 'FINANCIAL_UNAVAILABLE' });
+    });
+
+    it('reconciliacao mensal: competence valida -> ponteiro do CSV; 404 = mes sem arquivo', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'competence=2025-08': [
+          {
+            status: 200,
+            body: {
+              downloadPath: 'https://files.example.com/2025-08.csv.gz?sig=1',
+              createdAt: '2025-09-16T19:16:20Z',
+            },
+          },
+        ],
+        'competence=2026-08': [
+          {
+            status: 404,
+            body: { error: { code: '404', message: 'No reconciliation file' } },
+          },
+        ],
+      });
+
+      expect(await adapter.fetchReconciliationFile(context, '2025-08')).toEqual({
+        competence: '2025-08',
+        downloadPath: 'https://files.example.com/2025-08.csv.gz?sig=1',
+        createdAt: '2025-09-16T19:16:20Z',
+      });
+      expect(calls[calls.length - 1]?.url).toContain(
+        '/financial/v3.0/merchants/merchant-1/reconciliation?competence=2025-08',
+      );
+      await expect(
+        adapter.fetchReconciliationFile(context, '2026-08'),
+      ).rejects.toMatchObject({ code: 'IFOOD_RECONCILIATION_FILE_NOT_FOUND' });
+      await expect(
+        adapter.fetchReconciliationFile(context, '2026-13'),
+      ).rejects.toMatchObject({ code: 'IFOOD_RECONCILIATION_COMPETENCE_INVALID' });
+    });
+
+    it('reconciliacao sob demanda: POST 202 com requestId, 409 reaproveita o id, GET le o status', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/on-demand/req-1': [
+          {
+            status: 200,
+            body: {
+              id: 'req-1',
+              status: 'created',
+              merchantId: 'merchant-1',
+              competence: '2026-08',
+            },
+          },
+        ],
+        '/on-demand?': [
+          {
+            status: 202,
+            body: { competence: '2026-08', merchantId: 'merchant-1', requestId: 'req-1' },
+          },
+          { status: 409, body: { requestId: 'req-1', message: 'already requested' } },
+        ],
+      });
+
+      const first = await adapter.requestOnDemandReconciliation(context, {
+        beginDate: '2026-08-15',
+        endDate: '2026-08-22',
+      });
+      expect(first).toEqual({
+        requestId: 'req-1',
+        status: 'created',
+        competence: '2026-08',
+        downloadPath: null,
+      });
+      const post = calls.find(
+        (call) => call.method === 'POST' && call.url.includes('/on-demand'),
+      );
+      expect(post?.url).toContain(
+        '/reconciliation/on-demand?beginDate=2026-08-15&endDate=2026-08-22',
+      );
+      const again = await adapter.requestOnDemandReconciliation(context, {
+        beginDate: '2026-08-15',
+        endDate: '2026-08-22',
+      });
+      expect(again).toMatchObject({ requestId: 'req-1', status: 'existing' });
+
+      expect(await adapter.fetchOnDemandReconciliation(context, 'req-1')).toEqual({
+        requestId: 'req-1',
+        status: 'created',
+        competence: '2026-08',
+        downloadPath: null,
+      });
+    });
+
+    it('liquidacoes por data de pagamento e antecipacoes por data de CALCULO, mesmo envelope, banco mascarado', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/settlements': [
+          {
+            status: 200,
+            body: {
+              beginDate: '2025-08-01',
+              endDate: '2025-09-30',
+              balance: 1234.56,
+              merchantId: 'merchant-1',
+              settlements: [
+                {
+                  closingItems: [
+                    {
+                      id: 'st-1',
+                      type: 'REPASSE',
+                      product: 'IFOOD',
+                      amount: 1234.56,
+                      status: 'PAID',
+                      accountDetails: { bank: '341', agency: '0001', account: '123456789' },
+                      paymentDate: '2025-08-27',
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+        '/anticipations': [
+          {
+            status: 200,
+            body: { beginDate: '2025-08-01', endDate: '2025-09-30', balance: 0, merchantId: 'merchant-1', settlements: [] },
+          },
+        ],
+      });
+
+      const settlements = await adapter.fetchSettlements(context, {
+        beginDate: '2025-08-01',
+        endDate: '2025-09-30',
+      });
+      expect(settlements.balanceCents).toBe(123456);
+      expect(settlements.settlements).toEqual([
+        expect.objectContaining({
+          id: 'st-1',
+          type: 'REPASSE',
+          amountCents: 123456,
+          status: 'PAID',
+          paymentDate: '2025-08-27',
+          account: { bank: '341', suffix: '6789' },
+        }),
+      ]);
+      // Dados bancarios inteiros nunca saem no `raw`.
+      expect(JSON.stringify(settlements.settlements[0].raw)).not.toContain('123456789');
+      expect(calls.find((call) => call.url.includes('/settlements'))?.url).toContain(
+        'beginPaymentDate=2025-08-01&endPaymentDate=2025-09-30',
+      );
+
+      const anticipations = await adapter.fetchAnticipations(context, {
+        beginDate: '2025-08-01',
+        endDate: '2025-09-30',
+      });
+      expect(anticipations.settlements).toEqual([]);
+      expect(calls.find((call) => call.url.includes('/anticipations'))?.url).toContain(
+        'beginCalculationDate=2025-08-01&endCalculationDate=2025-09-30',
+      );
+    });
+
+    it('eventos financeiros: campos do sandbox (trigger, competencia, periodo, responsavel) chegam inteiros', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/financial-events': [
+          {
+            status: 200,
+            body: {
+              page: 1,
+              size: 100,
+              hasNextPage: false,
+              financialEvents: [
+                {
+                  name: 'ORDER_COMMISSION',
+                  description: 'PARTIAL_AREA_MARKETPLACE_COMMISSION',
+                  product: 'IFOOD',
+                  trigger: 'ORDER_CONCLUDED',
+                  competence: '2025-08',
+                  period: { beginDate: '2025-08-01', endDate: '2025-08-03', idSaldo: '190190415' },
+                  reference: { type: 'ORDER', id: 'f892eb0b', date: '2025-08-01T15:23:33.832970Z' },
+                  hasTransferImpact: true,
+                  amount: { value: -7.18 },
+                  billing: { baseValue: '59.8', feePercentage: '12' },
+                  settlement: { expectedDate: '2025-08-27' },
+                  receiver: { merchantId: 'merchant-1', merchantDocument: '999' },
+                  payment: { method: 'PIX', liability: 'MERCHANT' },
+                },
+              ],
+            },
+          },
+        ],
+      });
+      const page = await adapter.fetchFinancialEvents(context, {
+        beginDate: '2025-08-01',
+        endDate: '2025-08-31',
+      });
+      expect(page.financialEvents[0]).toMatchObject({
+        name: 'ORDER_COMMISSION',
+        description: 'PARTIAL_AREA_MARKETPLACE_COMMISSION',
+        trigger: 'ORDER_CONCLUDED',
+        competence: '2025-08',
+        period: { beginDate: '2025-08-01', endDate: '2025-08-03', balanceId: '190190415' },
+        reference: { type: 'ORDER', id: 'f892eb0b', date: '2025-08-01T15:23:33.832970Z' },
+        amount: { value: '-7.18' },
+        billing: { baseValue: '59.8', feePercentage: '12' },
+        payment: { method: 'PIX', liability: 'MERCHANT' },
+      });
+    });
+  });
   describe('comandos REPORT_* (logistica reversa)', () => {
     it('declara os tres comandos novos como suportados', () => {
       const { adapter } = buildAdapter({});

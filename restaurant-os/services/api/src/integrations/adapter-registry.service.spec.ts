@@ -79,6 +79,7 @@ describe('AdapterRegistryService', () => {
         'store',
         'catalog',
         'reviews',
+        'finance',
         'activity',
         'health',
         'settings',

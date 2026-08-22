@@ -52,11 +52,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // comandas, corrida e a intencao no diario numa transacao so, e um duplo
   // clique nao pode enfileirar dois REQUEST_CANCELLATION (o parceiro limita a
   // 5 eventos por codigo a cada 12 h).
-  total: 239,
+  total: 240,
   required: 193,
-  explicitSkip: 46,
+  explicitSkip: 47,
   legacy: 0,
-  sha256: '2d9cbf60453408ae0bca421a9b68b6bfcbd240b2af1eddf0f67b9eefd756d37c',
+  sha256: 'd6eeccb0e58d0be48764fe12acbf633ea1ea84a401c84e0214317003abc938f3',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -94,6 +94,10 @@ const APPROVED_EXPLICIT_SKIPS = {
     'SIGNED_CALLBACK',
   'POST /partner-applications': 'ONE_TIME_SECRET',
   'POST /partner-applications/:applicationId/credentials': 'ONE_TIME_SECRET',
+  // Conciliacao sob demanda do iFood: o parceiro deduplica por periodo (409
+  // reaproveita o requestId) e a resposta e uma leitura — repetir converge.
+  'POST /integrations/connections/:publicId/finance/reconciliation/on-demand':
+    'PROVIDER_CONVERGENCE',
   'POST /payments/charges/:id/refresh': 'PROVIDER_CONVERGENCE',
   'POST /payments/charges/reconcile': 'PROVIDER_CONVERGENCE',
   'POST /payments/webhooks/pagseguro': 'SIGNED_CALLBACK',

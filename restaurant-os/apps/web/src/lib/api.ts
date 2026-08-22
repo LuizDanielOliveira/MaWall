@@ -809,6 +809,7 @@ export type IntegrationProviderCapability =
   | "store"
   | "catalog"
   | "reviews"
+  | "finance"
   | "activity"
   | "health"
   | "settings";
@@ -1127,6 +1128,195 @@ export type MerchantListing = {
   name: string | null;
   corporateName: string | null;
 };
+
+/**
+ * Financeiro do canal lido do PARCEIRO (Financial v3), por conexao. Os tipos
+ * espelham `channel-finance.service.ts` (contrato em
+ * `channel-finance-contract.test.mjs`). Dinheiro em CENTAVOS com sinal: o
+ * parceiro grava debito negativo (comissao -7.18) e credito positivo.
+ */
+export type ChannelFinanceUnavailable = {
+  unavailable: true;
+  reason: string;
+  detail: string | null;
+};
+
+export type ChannelFinanceRange = { beginDate: string; endDate: string };
+
+export type ChannelFinanceSale = {
+  id: string;
+  shortId: string | null;
+  createdAt: string | null;
+  type: string | null;
+  category: string | null;
+  salesChannel: string | null;
+  currentStatus: string | null;
+  merchantId: string | null;
+  gross: {
+    bagCents: number | null;
+    deliveryFeeCents: number | null;
+    serviceFeeCents: number | null;
+  };
+  benefits: {
+    totalCents: number | null;
+    entries: Array<{
+      target: string | null;
+      valueCents: number | null;
+      sponsorships: Array<{ name: string | null; valueCents: number | null }>;
+    }>;
+  };
+  delivery: {
+    type: string | null;
+    logisticProvider: string | null;
+    deliveryProduct: string | null;
+    schedulingType: string | null;
+    grossCents: number | null;
+    discountCents: number | null;
+    netCents: number | null;
+  };
+  payments: Array<{
+    method: string | null;
+    type: string | null;
+    valueCents: number | null;
+    liability: string | null;
+    currency: string | null;
+  }>;
+  statusHistory: Array<{ value: string | null; createdAt: string | null }>;
+  billing: {
+    saleBalanceCents: number | null;
+    entries: Array<{ name: string | null; valueCents: number | null }>;
+  };
+};
+
+export type ChannelFinanceSaleRow = {
+  sale: ChannelFinanceSale;
+  partner: {
+    commissionCents: number | null;
+    paymentFeeCents: number | null;
+    serviceFeeCents: number | null;
+    subsidyCents: number | null;
+    deliveryFeeCents: number | null;
+    balanceCents: number | null;
+  };
+  local: {
+    orderId: string | null;
+    orderCode: string | null;
+    grossCents: number | null;
+    commissionCents: number | null;
+    paymentFeeCents: number | null;
+    netCents: number | null;
+    financeSource: string | null;
+    commissionDivergenceCents: number | null;
+  } | null;
+};
+
+export type ChannelFinanceSalesReport = {
+  range: ChannelFinanceRange;
+  fetchedAt: string;
+  pages: { read: number; announced: number | null; truncated: boolean };
+  summary: {
+    count: number;
+    concluded: number;
+    cancelled: number;
+    grossBagCents: number;
+    commissionCents: number;
+    paymentFeeCents: number;
+    serviceFeeCents: number;
+    subsidyCents: number;
+    deliveryFeeCents: number;
+    balanceCents: number;
+    unmatched: number;
+  };
+  rows: ChannelFinanceSaleRow[];
+};
+
+export type ChannelFinanceEvent = {
+  name: string | null;
+  description: string | null;
+  product: string | null;
+  trigger: string | null;
+  competence: string | null;
+  period: {
+    beginDate: string | null;
+    endDate: string | null;
+    balanceId: string | null;
+  };
+  amount: { value: string | null };
+  billing: { baseValue: string | null; feePercentage: string | null };
+  reference: { type: string | null; id: string | null; date: string | null };
+  hasTransferImpact: boolean | null;
+  settlement: { expectedDate: string | null };
+  payment: { method: string | null; liability: string | null };
+};
+
+export type ChannelFinanceEventsReport = {
+  range: ChannelFinanceRange;
+  fetchedAt: string;
+  pages: { read: number; truncated: boolean };
+  summary: {
+    count: number;
+    transferImpactCents: number;
+    byName: Array<{
+      name: string;
+      count: number;
+      valueCents: number;
+      transferImpact: boolean;
+    }>;
+    expectedSettlementDates: string[];
+  };
+  events: ChannelFinanceEvent[];
+};
+
+export type ChannelFinanceSettlementItem = {
+  id: string | null;
+  type: string | null;
+  product: string | null;
+  status: string | null;
+  amountCents: number | null;
+  paymentDate: string | null;
+  account: { bank: string | null; suffix: string | null } | null;
+  raw: Record<string, unknown>;
+};
+
+export type ChannelFinanceSettlementsReport = {
+  range: ChannelFinanceRange;
+  fetchedAt: string;
+  beginDate: string | null;
+  endDate: string | null;
+  balanceCents: number | null;
+  merchantId: string | null;
+  settlements: ChannelFinanceSettlementItem[];
+};
+
+export type ChannelFinanceReconciliationSummary = {
+  rows: number;
+  transferImpactRows: number;
+  transferImpactCents: number;
+  byType: Array<{ type: string; count: number; valueCents: number }>;
+  orders: number;
+  columns: string[];
+  sample: Array<Record<string, string>>;
+};
+
+export type ChannelFinanceReconciliationReport = {
+  competence: string;
+  fetchedAt: string;
+  file: { competence: string; downloadPath: string; createdAt: string | null };
+  summary: ChannelFinanceReconciliationSummary | null;
+  summaryReason: string | null;
+};
+
+export type ChannelFinanceOnDemandReport = {
+  requestId: string;
+  status: string | null;
+  competence: string | null;
+  downloadPath: string | null;
+  fetchedAt: string;
+  summary: ChannelFinanceReconciliationSummary | null;
+  summaryReason: string | null;
+};
+
+export type ChannelFinanceResult<T> = T | ChannelFinanceUnavailable;
 
 export type MerchantProfileOperation = {
   /** delivery / takeout / indoor… — traduzido na tela; desconhecido sai cru. */
@@ -5517,6 +5707,42 @@ async function confirmCookieSession(response: LoginSuccessResponse) {
   }
 }
 
+/**
+ * CSV de exportacao: texto, nao JSON. Mesmos cookies de sessao e a mesma
+ * renovacao unica de token; erro HTTP vira ApiError com o texto do servidor.
+ */
+async function fetchCsv(path: string, retried = false): Promise<string> {
+  const response = await fetch(buildUrl(path), {
+    credentials: "include",
+    headers: { Accept: "text/csv, application/json" },
+  });
+  if (response.status === 401 && !retried && (await tryRefresh())) {
+    return fetchCsv(path, true);
+  }
+  const text = await response.text();
+  if (!response.ok) {
+    throw new ApiError(
+      text.slice(0, 300) || response.statusText,
+      response.status,
+      null,
+    );
+  }
+  return text;
+}
+
+function channelFinancePath(
+  publicId: string,
+  resource: string,
+  range: ChannelFinanceRange & { refresh?: boolean },
+) {
+  const query = new URLSearchParams({
+    beginDate: range.beginDate,
+    endDate: range.endDate,
+  });
+  if (range.refresh) query.set("refresh", "1");
+  return `/integrations/connections/${encodeURIComponent(publicId)}/finance/${resource}?${query.toString()}`;
+}
+
 export const api = {
   request: apiFetch,
 
@@ -8304,6 +8530,88 @@ export const api = {
    * Pausas da loja no parceiro que ainda VALEM (o backend descarta as
    * encerradas: a lista crua do iFood guarda pausa expirada por horas).
    */
+  /** Financeiro do canal (Financial v3 do parceiro), por conexao. */
+  channelFinanceSales(
+    token: string,
+    publicId: string,
+    range: ChannelFinanceRange & { refresh?: boolean },
+  ) {
+    return apiFetch<ChannelFinanceResult<ChannelFinanceSalesReport>>(
+      channelFinancePath(publicId, "sales", range),
+      { token },
+    );
+  },
+  channelFinanceEvents(
+    token: string,
+    publicId: string,
+    range: ChannelFinanceRange & { refresh?: boolean },
+  ) {
+    return apiFetch<ChannelFinanceResult<ChannelFinanceEventsReport>>(
+      channelFinancePath(publicId, "events", range),
+      { token },
+    );
+  },
+  channelFinanceSettlements(
+    token: string,
+    publicId: string,
+    range: ChannelFinanceRange & { refresh?: boolean },
+  ) {
+    return apiFetch<ChannelFinanceResult<ChannelFinanceSettlementsReport>>(
+      channelFinancePath(publicId, "settlements", range),
+      { token },
+    );
+  },
+  channelFinanceAnticipations(
+    token: string,
+    publicId: string,
+    range: ChannelFinanceRange & { refresh?: boolean },
+  ) {
+    return apiFetch<ChannelFinanceResult<ChannelFinanceSettlementsReport>>(
+      channelFinancePath(publicId, "anticipations", range),
+      { token },
+    );
+  },
+  channelFinanceReconciliation(
+    token: string,
+    publicId: string,
+    competence: string,
+    options: { refresh?: boolean } = {},
+  ) {
+    const query = new URLSearchParams({ competence });
+    if (options.refresh) query.set("refresh", "1");
+    return apiFetch<ChannelFinanceResult<ChannelFinanceReconciliationReport>>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/finance/reconciliation?${query.toString()}`,
+      { token },
+    );
+  },
+  channelFinanceRequestOnDemand(
+    token: string,
+    publicId: string,
+    range: ChannelFinanceRange,
+  ) {
+    return apiFetch<ChannelFinanceResult<ChannelFinanceOnDemandReport>>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/finance/reconciliation/on-demand`,
+      { token, method: "POST", body: range },
+    );
+  },
+  channelFinanceOnDemandStatus(
+    token: string,
+    publicId: string,
+    requestId: string,
+  ) {
+    return apiFetch<ChannelFinanceResult<ChannelFinanceOnDemandReport>>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/finance/reconciliation/on-demand/${encodeURIComponent(requestId)}`,
+      { token },
+    );
+  },
+  /** Baixa a exportacao CSV (nossa) das vendas do periodo como texto. */
+  channelFinanceSalesCsv(
+    token: string,
+    publicId: string,
+    range: ChannelFinanceRange,
+  ) {
+    return fetchCsv(channelFinancePath(publicId, "sales.csv", range));
+  },
   listMerchantInterruptions(token: string, publicId: string) {
     return apiFetch<MerchantInterruption[] | MerchantUnavailable>(
       `/integrations/connections/${encodeURIComponent(publicId)}/merchant/interruptions`,

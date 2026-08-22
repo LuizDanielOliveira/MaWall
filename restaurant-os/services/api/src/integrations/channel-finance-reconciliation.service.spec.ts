@@ -376,6 +376,24 @@ describe('ChannelFinanceReconciliationService', () => {
     expect(h.updates).toHaveLength(0);
   });
 
+  it('paginacao que nao acaba dentro do teto: pulado com FINANCIAL_EVENTS_TRUNCATED, sem gravar total pela metade', async () => {
+    // Uma loja grande num mes cheio pode passar de 20 paginas de 100. Somar
+    // so o que coube e carimbar PARTNER seria um total truncado com cara de
+    // conciliado; pular preserva a estimativa ate uma leitura completa.
+    const h = buildHarness({ events: PARTNER_EVENTS, link: coveredLink() });
+    h.fetchFinancialEvents.mockImplementation(async () => ({
+      page: 1,
+      hasNextPage: true,
+      financialEvents: PARTNER_EVENTS,
+    }));
+    const summary = await h.service.reconcileDueConnections(new Date());
+    expect(summary.skipped).toEqual([
+      { connectionId: 'conn-1', reason: 'FINANCIAL_EVENTS_TRUNCATED' },
+    ]);
+    expect(h.fetchFinancialEvents).toHaveBeenCalledTimes(20);
+    expect(h.updates).toHaveLength(0);
+  });
+
   it('adapter ainda sem fetchFinancialEvents: pulado com nome proprio', async () => {
     const h = buildHarness({ adapterWithoutMethod: true });
     const summary = await h.service.reconcileDueConnections(new Date());

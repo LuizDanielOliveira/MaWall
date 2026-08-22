@@ -33,6 +33,8 @@ import { CatalogImportController } from './catalog-import.controller';
 import { CatalogImportService } from './catalog-import.service';
 import { CatalogPublicationController } from './catalog-publication.controller';
 import { CatalogPublicationService } from './catalog-publication.service';
+import { ChannelFinanceController } from './channel-finance.controller';
+import { ChannelFinanceService } from './channel-finance.service';
 import { ChannelMerchantController } from './channel-merchant.controller';
 import { ChannelMerchantService } from './channel-merchant.service';
 import { ChannelFinanceReconciliationService } from './channel-finance-reconciliation.service';
@@ -63,6 +65,7 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     // mesmo motivo do de publicacao: a permissao e de cardapio, nao de
     // configuracao de integracao.
     CatalogImportController,
+    ChannelFinanceController,
     ChannelMerchantController,
     // Onda 3: avaliacoes da loja (report.view / +settings.manage para
     // responder) e Sob Demanda (delivery.manage / delivery.view). Fora do
@@ -85,6 +88,7 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     // Onda 2: gestao da loja no parceiro (status/pausas/horarios) — delega ao
     // adapter por duck-typing do contrato (1); adapter sem os metodos degrada
     // para "indisponivel".
+    ChannelFinanceService,
     ChannelMerchantService,
     // Registrada como CLASSE aqui, nao importada de `BackgroundJobsModule`:
     // aquele modulo importa ESTE, e o import de volta seria ciclo. O estado da

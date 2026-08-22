@@ -1,0 +1,199 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import { IsOptional, IsString, Matches } from 'class-validator';
+import type { JwtPayload } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionGuard } from '../auth/guards/permission.guard';
+import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { ChannelFinanceService } from './channel-finance.service';
+
+export class FinanceRangeDto {
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  beginDate!: string;
+
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  endDate!: string;
+}
+
+export class FinanceRangeQueryDto {
+  @IsOptional()
+  @IsString()
+  beginDate?: string;
+
+  @IsOptional()
+  @IsString()
+  endDate?: string;
+
+  @IsOptional()
+  @IsString()
+  refresh?: string;
+}
+
+const refreshFlag = (value?: string) => value === '1' || value === 'true';
+
+/**
+ * Financeiro do canal lido do PARCEIRO (Financial v3), por conexao.
+ *
+ * Leituras em `report.view`: e relatorio financeiro, nao configuracao. O
+ * unico POST (conciliacao sob demanda) pede ao parceiro que gere um arquivo
+ * — nao move dinheiro nem muda a conexao — e fica em `settings.manage`
+ * porque consome cota e gera artefato do lado de la.
+ */
+@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
+@Controller('integrations')
+@RequireTransactionalMutations('channel-finance')
+export class ChannelFinanceController {
+  constructor(private readonly finance: ChannelFinanceService) {}
+
+  /** Vendas do parceiro (janela <= 8 dias) cruzadas com os nossos vinculos. */
+  @Get('connections/:publicId/finance/sales')
+  @RequirePermissions('report.view')
+  sales(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Query() query: FinanceRangeQueryDto,
+  ) {
+    return this.finance.sales(user, publicId, {
+      beginDate: query.beginDate,
+      endDate: query.endDate,
+      refresh: refreshFlag(query.refresh),
+    });
+  }
+
+  /** Eventos financeiros (janela <= 33 dias) com data esperada de repasse. */
+  @Get('connections/:publicId/finance/events')
+  @RequirePermissions('report.view')
+  events(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Query() query: FinanceRangeQueryDto,
+  ) {
+    return this.finance.events(user, publicId, {
+      beginDate: query.beginDate,
+      endDate: query.endDate,
+      refresh: refreshFlag(query.refresh),
+    });
+  }
+
+  @Get('connections/:publicId/finance/settlements')
+  @RequirePermissions('report.view')
+  settlements(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Query() query: FinanceRangeQueryDto,
+  ) {
+    return this.finance.settlements(user, publicId, {
+      beginDate: query.beginDate,
+      endDate: query.endDate,
+      refresh: refreshFlag(query.refresh),
+    });
+  }
+
+  @Get('connections/:publicId/finance/anticipations')
+  @RequirePermissions('report.view')
+  anticipations(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Query() query: FinanceRangeQueryDto,
+  ) {
+    return this.finance.anticipations(user, publicId, {
+      beginDate: query.beginDate,
+      endDate: query.endDate,
+      refresh: refreshFlag(query.refresh),
+    });
+  }
+
+  /** Arquivo mensal de conciliacao (CSV.gz do parceiro) ja resumido. */
+  @Get('connections/:publicId/finance/reconciliation')
+  @RequirePermissions('report.view')
+  reconciliation(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Query('competence') competence?: string,
+    @Query('refresh') refresh?: string,
+  ) {
+    return this.finance.reconciliation(user, publicId, {
+      competence,
+      refresh: refreshFlag(refresh),
+    });
+  }
+
+  /**
+   * Pede a conciliacao sob demanda de um periodo. Idempotente do lado do
+   * parceiro (409 reaproveita o pedido), entao fora da idempotencia HTTP.
+   */
+  @Post('connections/:publicId/finance/reconciliation/on-demand')
+  @HttpCode(202)
+  @RequirePermissions('settings.manage')
+  @SkipHttpIdempotency({
+    reason: 'PROVIDER_CONVERGENCE',
+    justification:
+      'Pedido de conciliacao sob demanda: o parceiro deduplica por periodo (409 reaproveita o requestId) e a resposta e uma leitura; repetir converge para o mesmo arquivo.',
+  })
+  requestOnDemand(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Body() body: FinanceRangeDto,
+  ) {
+    return this.finance.requestOnDemand(user, publicId, body);
+  }
+
+  @Get('connections/:publicId/finance/reconciliation/on-demand/:requestId')
+  @RequirePermissions('report.view')
+  onDemandStatus(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Param('requestId') requestId: string,
+  ) {
+    return this.finance.onDemandStatus(user, publicId, requestId);
+  }
+
+  /** Exportacao CSV (nossa) das vendas do periodo, com a nossa conta ao lado. */
+  @Get('connections/:publicId/finance/sales.csv')
+  @RequirePermissions('report.view')
+  @Header('Cache-Control', 'no-store')
+  async exportSales(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Query() query: FinanceRangeQueryDto,
+    @Res() response: Response,
+  ) {
+    const result = await this.finance.exportSalesCsv(user, publicId, {
+      beginDate: query.beginDate,
+      endDate: query.endDate,
+    });
+    if ('unavailable' in result) {
+      response.status(200).json(result);
+      return;
+    }
+    response
+      .status(200)
+      .setHeader('Content-Type', 'text/csv; charset=utf-8')
+      .setHeader(
+        'Content-Disposition',
+        `attachment; filename="${result.filename}"`,
+      )
+      .send(result.csv);
+  }
+}

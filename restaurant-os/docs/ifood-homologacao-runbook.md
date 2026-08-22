@@ -13,7 +13,7 @@
 | **Order** (+ Events) | Wizard self-service no Portal (Homologação > Nova homologação), 8 passos, relatório na hora, **1 tentativa por app a cada 4 h**, depois análise final de especialistas. (Portal antigo: chamado + sessão de ~45 min, 15 dias por reprovação.) | **Sim — é o que libera produção.** | 1º |
 | **Catalog** | Chamado + reunião com analista; demonstra pela UI final (curl isolado cancela a reunião); 15 dias por reprovação. | Sim (publicamos cardápio). | 2º |
 | **Merchant** | Chamado + checklist de endpoints (merchants, status, interruptions, opening-hours). | Sim (painel "Loja no iFood"). | 2º (pode ir junto do Catalog) |
-| **Financial** | Chamado + formulário + reunião; exige TODAS as APIs (Sales, Financial Events, Reconciliation, On-Demand, Settlement, Anticipation); integração parcial = rejeição. | Sim, mas **hoje estamos ~20%** (só Financial Events). | 3º — depois de construir o módulo |
+| **Financial** | Chamado + formulário + reunião; exige TODAS as APIs (Sales, Financial Events, Reconciliation, On-Demand, Settlement, Anticipation); integração parcial = rejeição. | Sim — **as 6 APIs construídas e provadas no sandbox em 22/08** (aba "Financeiro" da conexão; ver §4b). | 3º — chamado + reunião |
 | **Review** | Chamado + checklist; precisa de avaliações recentes 2–3 dias antes. | Sim (já respondemos avaliações). | 3º |
 | **Logistics** | Chamado + sessão; critérios para **integradora logística que entrega em nome do lojista** (excludeHeartbeat, assignDriver > goingToOrigin > arrivedAtOrigin > dispatch > arrivedAtDestination, verifyDeliveryCode). | **Provavelmente não.** Loja com entrega própria fecha o ciclo pelo Order (`dispatch` com `deliveredBy: MERCHANT`). | Só se um dia formos operador logístico |
 | **Shipping** (Sob Demanda) | Processo padrão por chamado. | Opcional (diferencial já construído). | Depois do Order |
@@ -138,6 +138,32 @@ troco, cupom). Registrar resultado e `ProviderCommandJournal`.
 9. Derrubar a API por 2 min com pedido pendente → subir → nada duplica, ack
    só depois do commit (22/08). **A PROVAR**.
 
+## 4b. Ensaio do módulo Financeiro (sandbox, antes de abrir o chamado)
+
+O sandbox só responde o Financial v3 com o header `x-request-homologation: true`
+(sem ele: 404/400 — foi a "parede" de 31/07). O header é **ambiente**, não
+configuração de conexão: `IFOOD_FINANCIAL_HOMOLOGATION_HEADER=true` no `.env`
+local durante a homologação; em produção fica `false` (a credencial homologada
+responde sem ele). Shapes provados por sonda em 22/08/2026
+(`services/api/scripts/probe-ifood-financial*.ts`):
+
+| API | Rota | Limite | O que a tela mostra |
+| --- | --- | --- | --- |
+| Sales | `GET /financial/v3.0/merchants/{m}/sales?beginSalesDate&endSalesDate&page` | **8 dias** por consulta (400 acima) | Vendas com sacola, comissão, taxa de pagamento, taxa de serviço, subsídio e saldo por pedido, ao lado da **nossa** estimativa e da divergência; exportação CSV |
+| Financial Events | `GET .../financial-events?beginDate&endDate&page&size` | 33 dias | Eventos com `trigger`, competência, período de apuração, responsável, **data esperada de repasse** e impacto no repasse |
+| Reconciliation | `GET .../reconciliation?competence=YYYY-MM` → `{downloadPath, createdAt}` (CSV.gz, 32 colunas, `impacto_no_repasse`) | mês | Resumo (lançamentos, pedidos, líquido conciliado = soma das linhas SIM), por tipo, amostra e link para baixar |
+| On-Demand | `POST .../reconciliation/on-demand?beginDate&endDate` → 202 `{requestId}`; `GET .../on-demand/{id}` → `{status, downloadPath?}` | 33 dias | Pedir, verificar, ler o arquivo quando pronto |
+| Settlements | `GET .../settlements?beginPaymentDate&endPaymentDate` | trimestre (nosso) | Repasses com tipo, status, data e conta mascarada |
+| Anticipations | `GET .../anticipations?beginCalculationDate&endCalculationDate` (o par de pagamento responde 400) | trimestre | Antecipações (D+1/D+7) quando a loja tem plano |
+
+Roteiro do ensaio (Integrações > conexão iFood > aba **Financeiro**):
+1. Período "7 dias" → bloco Vendas com totais e a tabela; "Exportar CSV" baixa o arquivo.
+2. Período "30 dias" → a tela avisa o recorte de vendas para 8 dias (o analista pergunta isso).
+3. Eventos: conferir as datas esperadas de repasse e o líquido com impacto.
+4. Conciliação: competência do mês com arquivo (no sandbox, 2025-08) → resumo + "Baixar CSV do iFood".
+5. Sob demanda: "Pedir conciliação do período" → requestId → "Verificar".
+6. Repasses/antecipações: no sandbox vêm vazios (é o esperado; a tela diz "nenhum").
+
 ## 5. Depois de aprovado
 
 1. Portal: criar o **app de produção** (Centralizado/SaaS; módulos Order,
@@ -163,14 +189,17 @@ troco, cupom). Registrar resultado e `ProviderCommandJournal`.
 
 ## 6. Riscos conhecidos e honestos (ainda abertos em 22/08)
 
-- Módulo **Financial** ~20%: Sales, Settlement, Reconciliation (CSV.gz),
-  On-Demand e Anticipation não existem; sem header `x-request-homologation`
-  no sandbox. Pacote próprio antes de pedir essa homologação.
-- **Catalog**: sem validação prévia de título ≤100 / descrição ≤500 / preço >0
-  (erro do parceiro chega cru); sem `PATCH /items/price` (preço só por
-  publicação completa com MFA); pausa de item é assíncrona (drain a cada 5 s).
-- **Merchant**: não exibimos `GET /merchants` nem `GET /merchants/{id}`
-  (nome, razão social, operações, endereço) — 1º item do checklist desse módulo.
+- **Financial** (22/08): as 6 APIs estão construídas e provadas no sandbox; o
+  que falta é a parte do dono (formulário + CNPJ + reunião). Liquidações e
+  antecipações só foram vistas VAZIAS no sandbox — o shape dos itens vem da
+  doc (`closingItems`) e é tolerante, mas nunca foi lido com dados.
+- **Catalog** (22/08): limites do parceiro conferidos antes do PUT, recusa
+  classificada, `PATCH /items/price` por comando e reflexo ≤2 s do 86 estão
+  FEITOS; o corpo do PATCH de preço segue a doc e só será provado na primeira
+  execução real contra o sandbox.
+- **Merchant** (22/08): `GET /merchants` e `GET /merchants/{id}` estão na tela
+  (bloco "Cadastro no iFood"); shapes da doc, confirmados só na primeira
+  abertura da tela contra o sandbox.
 - Webhook: o 202 espera a ingestão (≤2,5 s) — em pico vira 503 e derruba o ACK;
   sem allowlist de IPs; KEEPALIVE sem `{merchantIds}`. Usar **polling** na
   homologação e na produção inicial.

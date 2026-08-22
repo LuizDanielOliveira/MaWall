@@ -49,6 +49,7 @@ export const DASHBOARD_INTEGRATION_TABS: readonly [
   "store",
   "catalog",
   "reviews",
+  "finance",
   "activity",
   "health",
   "settings",

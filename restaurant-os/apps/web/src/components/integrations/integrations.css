@@ -3527,3 +3527,204 @@
     grid-column: 1 / -1;
   }
 }
+
+/* ── Financeiro do canal (Financial v3 do parceiro) ─────────────────────── */
+.channel-finance {
+  display: grid;
+  gap: 14px;
+}
+.channel-finance > header {
+  margin-bottom: 0;
+}
+.channel-finance > header > div {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.channel-finance > header span {
+  color: var(--ros-text-muted);
+  font-size: 11px;
+}
+.channel-finance__range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.channel-finance__range label,
+.channel-finance__month {
+  display: grid;
+  gap: 4px;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.channel-finance__range input,
+.channel-finance__month input {
+  padding: 6px 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 12px;
+}
+.channel-finance__quick {
+  display: flex;
+  gap: 6px;
+}
+.channel-finance__limits,
+.channel-finance__muted {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.channel-finance__limits {
+  flex-basis: 100%;
+}
+.channel-finance__block {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+.channel-finance__block > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.channel-finance__block > header strong {
+  font-size: 12px;
+}
+.channel-finance__readAt {
+  margin-left: auto;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.channel-finance__summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.channel-finance__summary > span {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.channel-finance__summary > span > strong {
+  color: var(--ros-text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.channel-finance__summary > span.is-total {
+  border: 1px solid var(--ros-brand-action);
+}
+.channel-finance__table td.is-money {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.channel-finance__table td small {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+.channel-finance__table tr.is-cancelled td {
+  color: var(--ros-text-muted);
+  text-decoration: line-through;
+}
+.channel-finance__match {
+  color: var(--ros-success);
+}
+.channel-finance__diverge {
+  color: var(--ros-danger);
+}
+.channel-finance__warn {
+  margin: 0;
+  color: var(--ros-danger);
+  font-size: 11px;
+}
+.channel-finance__unavailable {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.channel-finance__byName {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.channel-finance__byName li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  font-size: 11px;
+}
+.channel-finance__byName li span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.channel-finance__byName li em {
+  color: var(--ros-text-muted);
+  font-style: normal;
+}
+.channel-finance__byName li strong {
+  font-variant-numeric: tabular-nums;
+}
+.channel-finance__byName li small {
+  flex-basis: 100%;
+  color: var(--ros-text-muted);
+  font-size: 9px;
+}
+.channel-finance__details > summary {
+  cursor: pointer;
+  color: var(--ros-text-soft);
+  font-size: 11px;
+}
+.channel-finance__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+}
+.channel-finance__onDemand {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--ros-border);
+}
+.channel-finance__onDemand > strong {
+  font-size: 12px;
+}
+.channel-finance__onDemandStatus p {
+  margin: 0;
+  font-size: 11px;
+}
