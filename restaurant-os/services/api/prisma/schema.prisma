@@ -4819,6 +4819,7 @@ model IntegrationConnection {
   channelOrderDisputes      ChannelOrderDispute[]
   channelReviews            ChannelReview[]
   channelDriverRequests     ChannelDriverRequest[]
+  financeOnDemandRequests   ChannelFinanceOnDemandRequest[]
   commandJournal            ProviderCommandJournal[]
 
   @@unique([tenantId, branchId, id])
@@ -4872,6 +4873,11 @@ model IntegrationSyncRun {
   leaseUntil        DateTime?
   startedAt         DateTime?
   finishedAt        DateTime?
+  /// Instante do ULTIMO `pull` desta execucao (o GET /events:polling no
+  /// iFood). E por ele — nao por `createdAt` — que o piso de 30 s entre
+  /// pollings e medido: a execucao pode esperar na fila antes de rodar, e
+  /// uma retentativa faz um segundo GET com o mesmo `createdAt`.
+  lastPollAt        DateTime?
   createdAt         DateTime                 @default(now())
   updatedAt         DateTime                 @updatedAt
 
@@ -5334,6 +5340,11 @@ model ChannelOrderLink {
   /// O SLA de confirmacao de agendado conta a partir daqui — e a cozinha
   /// NUNCA abre antes desta hora.
   preparationStartAt   DateTime?
+  /// Instante em que o PARCEIRO criou o pedido (`createdAt` do payload).
+  /// O SLA de aceite (8 min do iFood) conta DAQUI: o `Order.createdAt` local
+  /// nasce no polling, ate 30 s depois — e o cronometro da fila mentia esse
+  /// atraso a favor da casa. Null = o payload nao trouxe (link anterior).
+  partnerCreatedAt     DateTime?
   /// Quando o TICK de agendados TRATOU este vinculo (comanda aberta, politica
   /// negando, pedido sem estacao ou pedido fora de SENT). E a de-eleicao:
   /// vinculo tratado nunca volta a disputar as 50 vagas cross-tenant do tick.
@@ -5465,6 +5476,48 @@ model ChannelReview {
   /// avaliações da filial e ordena em memória antes do OFFSET — custo que
   /// cresce com um histórico que nunca é podado.
   @@index([tenantId, branchId, publishedAt])
+}
+
+/**
+ * Pedido de conciliação SOB DEMANDA ao Financial v3 do parceiro, persistido.
+ *
+ * Até 22/08/2026 o `requestId` que o iFood devolvia no 202 vivia só no estado
+ * da tela: fechar a aba perdia o ponteiro para um arquivo que leva minutos
+ * para ficar pronto, e o 409 "já existe pedido igual" sem `requestId` no
+ * corpo virava erro MALFORMED. A linha guarda o período pedido, o id do
+ * parceiro e o `downloadPath` assim que o status o trouxer; a tela lista os
+ * pedidos da conexão e faz polling com backoff até o arquivo existir.
+ *
+ * `status` é o literal do parceiro (created | existing | processing | done…)
+ * — não é enum porque o conjunto não está documentado por inteiro.
+ */
+model ChannelFinanceOnDemandRequest {
+  id           String @id @default(uuid())
+  tenantId     String
+  branchId     String
+  connectionId String
+  /// Período pedido (YYYY-MM-DD, inclusivo nas duas pontas).
+  beginDate    String
+  endDate      String
+  /// Competência `YYYY-MM` que o parceiro atribuiu ao pedido, quando informou.
+  competence   String?
+  /// Id do pedido NO PARCEIRO — a chave de consulta do status.
+  requestId    String
+  status       String
+  /// URL assinada do CSV.gz, só quando o parceiro diz que o arquivo está pronto.
+  downloadPath String?
+  /// Quem clicou. Null quando a linha nasceu de um 409 reaproveitando pedido antigo.
+  requestedById String?
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  /// Última consulta de status ao parceiro. Null = nunca consultado.
+  lastCheckedAt DateTime?
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ChannelFinanceOnDemandRequest_scope_fkey")
+
+  @@unique([connectionId, requestId])
+  @@index([tenantId, branchId, connectionId])
 }
 
 /**

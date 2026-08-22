@@ -371,6 +371,8 @@ describe('OrdersService workflow guards', () => {
         orderTiming: true,
         scheduledTo: true,
         preparationStartAt: true,
+        // Relogio do parceiro para o SLA de aceite do cartao (A-06).
+        partnerCreatedAt: true,
         // Estado do cancelamento de canal no cartao: o status do parceiro e
         // os ids que acham a linha do diario (estes dois ficam de fora da
         // resposta — ver `withChannelCancellation`).
@@ -390,6 +392,7 @@ describe('OrdersService workflow guards', () => {
           orderTiming: 'IMMEDIATE',
           scheduledTo: null,
           preparationStartAt: null,
+          partnerCreatedAt: null,
           externalStatus: 'CONFIRMED',
           connectionId: 'conn-1',
           externalId: 'ext-1',
@@ -444,6 +447,7 @@ describe('OrdersService workflow guards', () => {
       orderTiming: 'IMMEDIATE',
       scheduledTo: null,
       preparationStartAt: null,
+      partnerCreatedAt: null,
       externalStatus: 'CONFIRMED',
       cancellation: 'REFUSED_BY_PARTNER',
     });

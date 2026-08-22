@@ -2609,10 +2609,16 @@ describe('fila de aceite (listAwaiting) com agendamento', () => {
       orderTiming: 'SCHEDULED',
       scheduledTo,
       preparationStartAt,
+      // Relogio do parceiro (A-06): ausente no vinculo = null, nunca o local.
+      partnerCreatedAt: null,
     });
     // O objeto de vinculo NAO vaza cru — a fila consome o shape achatado.
     expect((rows[0] as Record<string, unknown>).channelLink).toBeUndefined();
-    expect(rows[1]).toMatchObject({ orderTiming: null, scheduledTo: null });
+    expect(rows[1]).toMatchObject({
+      orderTiming: null,
+      scheduledTo: null,
+      partnerCreatedAt: null,
+    });
     // E o select PEDE o vinculo: select do Prisma e excludente — sem esta
     // linha a resposta nunca carregaria os campos e o chip seria codigo morto.
     const select = h.prisma.order.findMany.mock.calls[0][0].select;
@@ -2620,6 +2626,7 @@ describe('fila de aceite (listAwaiting) com agendamento', () => {
       orderTiming: true,
       scheduledTo: true,
       preparationStartAt: true,
+      partnerCreatedAt: true,
       // Exibicao obrigatoria na chamada de aceite (localizador, coleta,
       // bandeira/troco, cupom, CPF) — mesma leitura, sem consulta extra.
       pickupCode: true,
@@ -2644,6 +2651,7 @@ describe('fila de aceite (listAwaiting) com agendamento', () => {
           orderTiming: 'IMMEDIATE',
           scheduledTo: null,
           preparationStartAt: null,
+          partnerCreatedAt: new Date('2026-08-22T11:59:30.000Z'),
           pickupCode: '9876',
           customerPhoneLocalizer: '12345678',
           customerDocument: '12345678901',
@@ -2663,6 +2671,8 @@ describe('fila de aceite (listAwaiting) com agendamento', () => {
     expect(rows[0]).toMatchObject({
       // Multilinha preservada: a observacao do cliente nao e cortada no \n.
       deliveryObservations: 'Deixar na portaria\nNão tocar a campainha',
+      // Relogio do parceiro no NIVEL RAIZ: o cronometro da chamada le daqui.
+      partnerCreatedAt: new Date('2026-08-22T11:59:30.000Z'),
       pickupCode: '9876',
       customerPhoneLocalizer: '12345678',
       customerDocument: '12345678901',

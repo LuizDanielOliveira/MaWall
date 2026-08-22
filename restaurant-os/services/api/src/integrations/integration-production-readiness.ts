@@ -72,6 +72,12 @@ export type ReadinessSnapshot = {
   finance: {
     partnerSourcedLinks: number;
     totalLinks: number;
+    /**
+     * `IFOOD_FINANCIAL_HOMOLOGATION_HEADER=true` neste ambiente. Com ele, o
+     * parceiro responde o Financial v3 com dado SINTETICO de homologacao —
+     * util no sandbox, proibido em producao (o preflight recusa o deploy).
+     */
+    homologationHeader: boolean;
   };
   disputes: {
     open: number;
@@ -108,6 +114,7 @@ export function buildProductionReadiness(snapshot: ReadinessSnapshot): {
     unmappedProductsItem(snapshot),
     commissionItem(snapshot),
     financeItem(snapshot),
+    financeHomologationHeaderItem(snapshot),
     cancellationReasonsItem(snapshot),
     disputesItem(snapshot),
     ...homologationItems(),
@@ -364,6 +371,39 @@ function financeItem(snapshot: ReadinessSnapshot): ReadinessItem {
     detail:
       'Nenhum pedido trouxe valores do modulo financeiro do parceiro. Ate a homologacao Financial (CNPJ + formulario no Portal do Desenvolvedor) os valores continuam sendo ESTIMATIVA calculada pela comissao configurada.',
     evidence: { partnerSourcedLinks: 0, totalLinks },
+  };
+}
+
+/**
+ * O header `x-request-homologation` e o unico item em que READY sai de um
+ * FATO negativo: "o ambiente NAO esta pedindo dado sintetico ao parceiro" e
+ * observado na configuracao, como o zero de disputas abertas — nao e ausencia
+ * de informacao. Ligado, e ACTION_REQUIRED do SISTEMA: nenhum dono de CNPJ
+ * resolve isso no Portal, e o preflight de producao ja recusa o deploy.
+ */
+function financeHomologationHeaderItem(
+  snapshot: ReadinessSnapshot,
+): ReadinessItem {
+  const base = {
+    key: 'finance_homologation_header',
+    title: 'Financeiro sem header de homologacao',
+    owner: 'SYSTEM' as const,
+  };
+  if (snapshot.finance.homologationHeader) {
+    return {
+      ...base,
+      status: 'ACTION_REQUIRED',
+      detail:
+        'IFOOD_FINANCIAL_HOMOLOGATION_HEADER esta ligado: o parceiro responde o modulo Financial com dado SINTETICO de homologacao, e comissao, repasse e conciliacao desta tela nao sao o extrato real. Desligue a variavel antes de ir a producao — o preflight recusa o deploy com ela ligada.',
+      evidence: { homologationHeader: true },
+    };
+  }
+  return {
+    ...base,
+    status: 'READY',
+    detail:
+      'O ambiente nao pede dado de homologacao ao Financial v3: o que o modulo responder e o extrato real da loja.',
+    evidence: { homologationHeader: false },
   };
 }
 

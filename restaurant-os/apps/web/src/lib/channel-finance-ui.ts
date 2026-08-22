@@ -51,3 +51,43 @@ export function clampRange(range: FinanceRange, maxDays: number): {
 }
 
 
+
+/**
+ * Polling dos pedidos de conciliacao sob demanda: 30 s, dobrando ate o teto
+ * de 5 min, enquanto houver pedido sem `downloadPath`. O parceiro leva
+ * "alguns minutos" para gerar o arquivo; sondar a cada 10 s gastaria cota e
+ * sondar so no clique perdia o arquivo quando a aba fechava.
+ */
+export const ON_DEMAND_POLL_BASE_MS = 30_000;
+export const ON_DEMAND_POLL_MAX_MS = 300_000;
+
+/** 30 s -> 60 -> 120 -> 240 -> 300 (teto). `attempt` comeca em 0. */
+export function onDemandPollInterval(attempt: number): number {
+  const step = Math.max(0, Math.floor(attempt));
+  return Math.min(ON_DEMAND_POLL_MAX_MS, ON_DEMAND_POLL_BASE_MS * 2 ** step);
+}
+
+/** Ha pedido ainda sem arquivo? E o que mantem o polling vivo. */
+export function hasPendingOnDemand(
+  items: ReadonlyArray<{ downloadPath: string | null }> | undefined,
+): boolean {
+  return Boolean(items?.some((item) => !item.downloadPath));
+}
+
+/**
+ * Data de um evento financeiro para a tabela: o parceiro preenche
+ * `reference.date` no evento de pedido, `competence`/`period` nos lancamentos
+ * avulsos. Sem nada, null — a coluna mostra "—" em vez de sumir.
+ */
+export function financeEventDate(event: {
+  reference: { date: string | null };
+  period: { beginDate: string | null; endDate: string | null };
+  competence: string | null;
+}): string | null {
+  return (
+    event.reference.date ??
+    event.period.beginDate ??
+    event.period.endDate ??
+    event.competence
+  );
+}

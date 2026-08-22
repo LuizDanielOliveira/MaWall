@@ -79,6 +79,12 @@ export interface TicketChannelInfo {
   } | null;
   /** delivery.observations do parceiro — secao propria e destacada. */
   deliveryObservations: string | null;
+  /**
+   * Observacao do PEDIDO (`extraInfo` do parceiro) — o que o cliente pediu a
+   * LOJA ("sem talher", "cortar em 8"). Secao propria: a cozinha le esta; o
+   * entregador le a de cima.
+   */
+  orderObservations: string | null;
 }
 
 export interface TicketDocumentItem {

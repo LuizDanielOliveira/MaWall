@@ -159,6 +159,20 @@ export class ChannelFinanceController {
     return this.finance.requestOnDemand(user, publicId, body);
   }
 
+  /**
+   * Pedidos sob demanda PERSISTIDOS desta conexao (os 20 mais recentes). E o
+   * que a tela lista e sonda com backoff ate o `downloadPath` existir — o
+   * requestId deixa de morrer junto com a aba do navegador.
+   */
+  @Get('connections/:publicId/finance/reconciliation/on-demand')
+  @RequirePermissions('report.view')
+  listOnDemand(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ) {
+    return this.finance.listOnDemand(user, publicId);
+  }
+
   @Get('connections/:publicId/finance/reconciliation/on-demand/:requestId')
   @RequirePermissions('report.view')
   onDemandStatus(

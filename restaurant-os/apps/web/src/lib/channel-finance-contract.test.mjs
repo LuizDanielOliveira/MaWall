@@ -33,13 +33,20 @@ const css = read("../components/integrations/integrations.css");
 const serverService = read(
   "../../../../services/api/src/integrations/channel-finance.service.ts",
 );
+const serverController = read(
+  "../../../../services/api/src/integrations/channel-finance.controller.ts",
+);
+const serverAdapter = read(
+  "../../../../services/api/src/integrations/adapters/ifood.adapter.ts",
+);
+const schema = read("../../../../services/api/prisma/schema.prisma");
 const serverManifest = read(
   "../../../../services/api/src/integrations/contracts/integration-provider-manifest.ts",
 );
 const ptBR = readCatalogSource("pt-BR");
 const enUS = readCatalogSource("en-US");
 
-test("api.ts declares the eight finance routes exactly as the backend serves them", () => {
+test("api.ts declares the nine finance routes exactly as the backend serves them", () => {
   const base = String.raw`\/integrations\/connections\/\$\{encodeURIComponent\(publicId\)\}\/finance\/`;
   assert.match(apiSource, new RegExp(base + String.raw`\$\{resource\}\?\$\{query\.toString\(\)\}`));
   for (const resource of ["sales", "events", "settlements", "anticipations", "sales.csv"]) {
@@ -57,6 +64,52 @@ test("api.ts declares the eight finance routes exactly as the backend serves the
   );
   // O POST sob demanda leva o periodo no CORPO (DTO validado no servidor).
   assert.match(apiSource, /channelFinanceRequestOnDemand\([\s\S]*?method: "POST", body: range/);
+  // A LISTA persistida dos pedidos sob demanda (GET sem requestId).
+  assert.match(
+    apiSource,
+    /channelFinanceOnDemandList\(token: string, publicId: string\) \{\s*return apiFetch<ChannelFinanceOnDemandList>\(\s*`\/integrations\/connections\/\$\{encodeURIComponent\(publicId\)\}\/finance\/reconciliation\/on-demand`,/,
+  );
+  assert.match(serverController, /@Get\('connections\/:publicId\/finance\/reconciliation\/on-demand'\)/);
+});
+
+test("on-demand requests are persisted server-side and the panel polls them with backoff (30s -> 5min)", () => {
+  // Modelo + migracao: o requestId deixa de viver so na aba.
+  assert.match(schema, /model ChannelFinanceOnDemandRequest \{/);
+  assert.match(schema, /@@unique\(\[connectionId, requestId\]\)/);
+  assert.match(serverService, /channelFinanceOnDemandRequest\.upsert\(/);
+  assert.match(serverService, /IFOOD_RECONCILIATION_ON_DEMAND_EXISTING/);
+  // Backoff fora do componente, com os degraus exatos.
+  assert.match(financeUi, /export const ON_DEMAND_POLL_BASE_MS = 30_000;/);
+  assert.match(financeUi, /export const ON_DEMAND_POLL_MAX_MS = 300_000;/);
+  assert.match(financeUi, /export function onDemandPollInterval\(attempt: number\): number/);
+  assert.match(panel, /refetchInterval: \(query\) =>\s*hasPendingOnDemand\(query\.state\.data\?\.items\)\s*\? onDemandPollInterval\(pollAttempt\)\s*: false/);
+  assert.match(panel, /refetchIntervalInBackground: false/);
+  assert.match(panel, /api\.channelFinanceOnDemandList\(token, connection\.publicId\)/);
+  assert.match(panel, /<OnDemandRequestList/);
+  assert.match(panel, /integrations\.center\.finance\.onDemand\.polling/);
+});
+
+test("settlement items carry an allowlist, never the partner's raw object", () => {
+  const clientType = typeFieldNames(apiSource, "export type ChannelFinanceSettlementItem = {");
+  assert.ok(!clientType.has("raw"), "api.ts: `raw` ainda sai para o navegador");
+  const serverType = typeFieldNames(serverAdapter, "export type IfoodSettlementItem = {");
+  assert.ok(!serverType.has("raw"), "adapter: `raw` ainda esta no tipo");
+  assert.deepEqual([...clientType].sort(), [...serverType].sort());
+  assert.match(serverAdapter, /export const IFOOD_SETTLEMENT_ITEM_FIELDS = Object\.freeze\(\[/);
+});
+
+test("events show their own date and trigger; payouts show the partner's fixed schedule", () => {
+  assert.match(financeUi, /export function financeEventDate\(/);
+  assert.match(panel, /integrations\.center\.finance\.events\.columns\.date/);
+  assert.match(panel, /const date = financeEventDate\(event\);/);
+  // O gatilho SEMPRE, nao so quando falta descricao.
+  assert.match(panel, /\{event\.trigger \? ` · \$\{event\.trigger\}` : ""\}/);
+  assert.doesNotMatch(panel, /event\.description \?\? event\.trigger/);
+  assert.match(panel, /integrations\.center\.finance\.settlements\.schedule/);
+  for (const [name, source] of [["pt-BR", ptBR], ["en-US", enUS]]) {
+    assert.match(source, /D\+30/, `${name}: o texto fixo de repasse precisa citar D+30`);
+    assert.match(source, /D\+1\/D\+7/, `${name}: o texto fixo de repasse precisa citar D+1/D+7`);
+  }
 });
 
 function typeFieldNames(source, anchor) {

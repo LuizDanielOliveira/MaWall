@@ -242,9 +242,12 @@ function flattenAwaitingDisplay(
     | null
     | undefined,
 ) {
+  const note = readChannelFulfillmentNote(fulfillmentNote);
   return {
-    deliveryObservations:
-      readChannelFulfillmentNote(fulfillmentNote).deliveryObservations,
+    deliveryObservations: note.deliveryObservations,
+    // Observacao do PEDIDO (extraInfo): a chamada de aceite tambem precisa
+    // dela — e a cozinha vai ler na comanda.
+    orderObservations: note.orderObservations,
     pickupCode: link?.pickupCode ?? null,
     customerPhoneLocalizer: link?.customerPhoneLocalizer ?? null,
     customerDocument: link?.customerDocument ?? null,
@@ -368,6 +371,8 @@ export class ChannelOrderReviewService {
             orderTiming: true,
             scheduledTo: true,
             preparationStartAt: true,
+            // Relogio do PARCEIRO (A-06): o cronometro do SLA conta daqui.
+            partnerCreatedAt: true,
             // Exibicao obrigatoria NA CHAMADA de aceite: localizador, codigo
             // de coleta, bandeira/troco, cupom e CPF vem do vinculo (sem
             // segunda leitura por pedido).
@@ -397,6 +402,7 @@ export class ChannelOrderReviewService {
       orderTiming: channelLink?.orderTiming ?? null,
       scheduledTo: channelLink?.scheduledTo ?? null,
       preparationStartAt: channelLink?.preparationStartAt ?? null,
+      partnerCreatedAt: channelLink?.partnerCreatedAt ?? null,
       ...flattenAwaitingDisplay(order.fulfillmentNote, channelLink),
     }));
   }
@@ -448,6 +454,7 @@ export class ChannelOrderReviewService {
               orderTiming: true,
               scheduledTo: true,
               preparationStartAt: true,
+              partnerCreatedAt: true,
               // Mesmos campos de exibicao obrigatoria do `listAwaiting`.
               pickupCode: true,
               customerPhoneLocalizer: true,
@@ -489,6 +496,9 @@ export class ChannelOrderReviewService {
           AND: [
             snapshotWhere,
             {
+              // Imediato: vencido pelo relogio do PARCEIRO quando ele existe
+              // (`partnerCreatedAt`, A-06), senao pelo local. Agendado: pelo
+              // inicio do preparo.
               OR: [
                 {
                   AND: [
@@ -496,10 +506,21 @@ export class ChannelOrderReviewService {
                     {
                       OR: [
                         { channelLink: { is: null } },
-                        { channelLink: { preparationStartAt: null } },
+                        {
+                          channelLink: {
+                            preparationStartAt: null,
+                            partnerCreatedAt: null,
+                          },
+                        },
                       ],
                     },
                   ],
+                },
+                {
+                  channelLink: {
+                    preparationStartAt: null,
+                    partnerCreatedAt: { lte: overdueCutoff },
+                  },
                 },
                 {
                   channelLink: {
@@ -518,6 +539,7 @@ export class ChannelOrderReviewService {
         orderTiming: channelLink?.orderTiming ?? null,
         scheduledTo: channelLink?.scheduledTo ?? null,
         preparationStartAt: channelLink?.preparationStartAt ?? null,
+        partnerCreatedAt: channelLink?.partnerCreatedAt ?? null,
         ...flattenAwaitingDisplay(order.fulfillmentNote, channelLink),
       })),
       summary: {

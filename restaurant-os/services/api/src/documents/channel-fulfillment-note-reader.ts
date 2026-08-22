@@ -2,7 +2,8 @@
  * Leitura da nota operacional do pedido de canal (`Order.fulfillmentNote`).
  *
  * A nota e montada por `buildChannelFulfillmentNote` (integration-sync) como
- * linhas com prefixo fixo: `Entrega: ...`, `Obs.: ...`, `Taxa de entrega: ...`,
+ * linhas com prefixo fixo: `Entrega: ...`, `Obs.: ...`, `Obs. do pedido: ...`
+ * (observacao do PEDIDO, para a loja), `Taxa de entrega: ...`,
  * `Pago no aplicativo ...` / `A receber na entrega: ...`. Ela e o UNICO lugar
  * onde as observacoes da entrega sobrevivem depois da materializacao: o
  * `Order` nao tem coluna para elas e o `ChannelOrderLink` tambem nao.
@@ -21,6 +22,11 @@ export type ChannelFulfillmentNoteReading = {
   addressLine: string | null;
   /** Observacoes da ENTREGA (delivery.observations), possivelmente multilinha. */
   deliveryObservations: string | null;
+  /**
+   * Observacao do PEDIDO (`extraInfo` do parceiro; linha `Obs. do pedido:`),
+   * possivelmente multilinha. E para a loja, nao para o entregador.
+   */
+  orderObservations: string | null;
   /** `Logistica do parceiro` presente na nota. */
   partnerLogistics: boolean;
   /** Tudo que NAO e endereco nem observacao, na ordem original. */
@@ -28,6 +34,7 @@ export type ChannelFulfillmentNoteReading = {
 };
 
 const OBSERVATION_PREFIX = /^Obs\.?:\s*/i;
+const ORDER_OBSERVATION_PREFIX = /^Obs\.? do pedido:\s*/i;
 const ADDRESS_PREFIX = /^Entrega:\s*/i;
 const PARTNER_LOGISTICS_PREFIX = /^Logistica do parceiro/i;
 
@@ -38,6 +45,7 @@ const PARTNER_LOGISTICS_PREFIX = /^Logistica do parceiro/i;
 const KNOWN_LINE_PREFIXES = [
   ADDRESS_PREFIX,
   OBSERVATION_PREFIX,
+  ORDER_OBSERVATION_PREFIX,
   PARTNER_LOGISTICS_PREFIX,
   /^Taxa de entrega:/i,
   /^Taxas adicionais do parceiro:/i,
@@ -57,6 +65,7 @@ export function readChannelFulfillmentNote(
   const reading: ChannelFulfillmentNoteReading = {
     addressLine: null,
     deliveryObservations: null,
+    orderObservations: null,
     partnerLogistics: false,
     rest: [],
   };
@@ -64,20 +73,31 @@ export function readChannelFulfillmentNote(
 
   const lines = note.split(/\r?\n/);
   const observation: string[] = [];
-  let inObservation = false;
+  const orderObservation: string[] = [];
+  // Qual observacao multilinha esta aberta: as duas continuam ate o proximo
+  // prefixo conhecido, cada uma no seu balde.
+  let open: string[] | null = null;
 
   for (const raw of lines) {
     const line = raw.trimEnd();
-    if (inObservation && !startsKnownLine(line)) {
+    if (open && !startsKnownLine(line)) {
       // Continuacao da observacao multilinha do cliente.
-      observation.push(line);
+      open.push(line);
       continue;
     }
-    inObservation = false;
+    open = null;
 
+    // `Obs. do pedido:` nao casa com `^Obs\.?:` (ha " do pedido" entre o
+    // ponto e os dois pontos); testado antes mesmo assim, para uma variante
+    // futura do prefixo curto nunca engolir a do pedido.
+    if (ORDER_OBSERVATION_PREFIX.test(line)) {
+      orderObservation.push(line.replace(ORDER_OBSERVATION_PREFIX, ''));
+      open = orderObservation;
+      continue;
+    }
     if (OBSERVATION_PREFIX.test(line)) {
       observation.push(line.replace(OBSERVATION_PREFIX, ''));
-      inObservation = true;
+      open = observation;
       continue;
     }
     if (ADDRESS_PREFIX.test(line)) {
@@ -95,5 +115,7 @@ export function readChannelFulfillmentNote(
 
   const text = observation.join('\n').trim();
   reading.deliveryObservations = text ? text : null;
+  const orderText = orderObservation.join('\n').trim();
+  reading.orderObservations = orderText ? orderText : null;
   return reading;
 }

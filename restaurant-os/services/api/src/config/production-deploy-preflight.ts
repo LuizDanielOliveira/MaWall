@@ -344,6 +344,18 @@ function checkConditionalExternalProviders(
       addIssue(issues, 'INT_01_NOT_CERTIFIED', name);
     }
   }
+  // O header de homologacao do Financial v3 faz o iFood responder dado
+  // SINTETICO de homologacao. Em producao isso seria comissao, repasse e
+  // conciliacao inventados com carimbo de extrato real — a tela financeira
+  // inteira mentiria para o dono. E parede propria (nao INT-01) porque
+  // continua proibido mesmo depois da certificacao do provedor.
+  if (environment.IFOOD_FINANCIAL_HOMOLOGATION_HEADER === 'true') {
+    addIssue(
+      issues,
+      'FINANCIAL_HOMOLOGATION_HEADER_IN_PRODUCTION',
+      'IFOOD_FINANCIAL_HOMOLOGATION_HEADER',
+    );
+  }
 }
 
 /**

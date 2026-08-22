@@ -75,11 +75,15 @@ import {
   channelOrderPrepaid,
   computeChannelFinance,
   courierFromTimeline,
+  describePartnerCancellation,
   extractChannelDisputeEvents,
   extractChannelLogisticsIdentity,
+  extractChannelPartnerCreatedAt,
   extractChannelPaymentContext,
   extractChannelSchedule,
   extractLogisticsEvents,
+  groupOrderStatusEventsByOrder,
+  latestCancellationMetadata,
   preparationStartsInFuture,
   groupLogisticsEventsByOrder,
   mergeLogisticsTimeline,
@@ -278,6 +282,16 @@ export class IntegrationSyncService {
           connectionId_stream: { connectionId: connection.id, stream },
         },
       });
+      // "Sincronizar agora" logo depois de um polling NAO faz um segundo GET
+      // dentro dos 30 s (P1-5): a execucao nasce agendada para `ultimo + 30 s`
+      // e o scheduler a roda na hora. O botao continua "funcionando" — o
+      // operador ve a execucao PENDING com o horario — sem virar infracao
+      // de uso indevido no parceiro.
+      const availableAt = scheduledAvailableAt(
+        stream,
+        await lastPollInstant(tx, connection.id, stream),
+        new Date(),
+      );
       return tx.integrationSyncRun.create({
         data: {
           tenantId: input.tenantId,
@@ -289,6 +303,7 @@ export class IntegrationSyncService {
           executionRevision: connection.executionRevision,
           status: IntegrationSyncRunStatus.PENDING,
           cursorBefore: cursor?.cursor,
+          ...(availableAt ? { availableAt } : {}),
         },
       });
     });
@@ -470,12 +485,12 @@ export class IntegrationSyncService {
       });
       if (inFlight > 0) continue;
 
-      const recent = await this.prisma.integrationSyncRun.findFirst({
-        where: { connectionId: connection.id, stream },
-        orderBy: { createdAt: 'desc' },
-        select: { createdAt: true },
-      });
-      if (recent && recent.createdAt > dueBefore) continue;
+      // O intervalo e medido do ULTIMO GET de polling (`lastPollAt`), nao do
+      // `createdAt` da execucao: a execucao pode esperar na fila antes de
+      // rodar, e uma retentativa faz um segundo GET com o mesmo `createdAt`
+      // — nos dois casos o relogio antigo liberava um polling cedo demais.
+      const lastPollAt = await lastPollInstant(this.prisma, connection.id, stream);
+      if (lastPollAt && lastPollAt > dueBefore) continue;
 
       await this.prisma.integrationSyncRun.create({
         data: {
@@ -878,23 +893,41 @@ export class IntegrationSyncService {
         pageNumber: number;
         eventIds: string[];
       }> = [];
+      // Pedidos JA VINCULADOS desta conexao (A-05): o adapter nao rele o
+      // detalhe a cada evento de status deles — o status vem pelo evento.
+      // Lido uma vez por run; a pagina que materializa um pedido novo nao
+      // precisa do id dele aqui, porque o proximo run rele a lista.
+      const knownExternalIds = await loadKnownExternalIds(
+        this.prisma,
+        connection,
+      );
       for (
         let pageNumber = run.pagesProcessed;
         !run.sourceExhausted && pageNumber < limits.maxPages;
         pageNumber += 1
       ) {
         assertWithinDeadline(executionDeadline);
-        await renewRunLease(this.prisma, run.id, leaseToken, limits.leaseMs);
+        // `markPoll`: este e o instante do GET de polling que o piso de 30 s
+        // entre pollings mede (P1-5) — nao o `createdAt` da execucao.
+        await renewRunLease(this.prisma, run.id, leaseToken, limits.leaseMs, {
+          markPoll: true,
+        });
         const previousCursor = nextCursor;
+        // O prazo da pagina CANCELA a pagina (A-17): sem o sinal, a promessa
+        // abandonada seguia dormindo e lendo por baixo do run seguinte.
+        const pageAbort = new AbortController();
         const page = await withTimeout(
           adapter.pull(this.connections.context(connection), {
             stream: run.stream,
             cursor: previousCursor,
             limit: limits.pageSize,
+            knownExternalIds,
+            signal: pageAbort.signal,
           }),
           limits.pullTimeoutMs,
           'INTEGRATION_PULL_TIMEOUT',
           'O adapter excedeu o prazo de uma pagina.',
+          () => pageAbort.abort(),
         );
         assertWithinDeadline(executionDeadline);
         await renewRunLease(this.prisma, run.id, leaseToken, limits.leaseMs);
@@ -1214,7 +1247,7 @@ export class IntegrationSyncService {
             errorMessage: message,
             finishedAt: retryable ? null : new Date(),
             availableAt: retryable
-              ? nextIntegrationRetryAt(run.id, run.attempts)
+              ? nextIntegrationRetryAt(run.id, run.attempts, run.stream)
               : new Date(),
             leaseToken: null,
             leaseUntil: null,
@@ -1845,6 +1878,27 @@ export class IntegrationSyncService {
         updatedOrderIds,
       );
 
+      // Status do pedido SEM registro (A-05): o adapter nao releu o detalhe
+      // de pedido ja vinculado; o CFM/RTP/DSP/CON/CAN chega so pelo evento e
+      // e aplicado aqui, antes do ack, com a mesma regra do caminho por
+      // registro. DEPOIS dos eventos DELIVERY de proposito: o CAN le o
+      // metadata da linha do tempo que acabou de ser gravada.
+      await applyChannelOrderStatusEvents(
+        tx,
+        input.connection,
+        input.channelEvents,
+        {
+          executionRevision: input.executionRevision,
+          recordedExternalIds: new Set(
+            prepared
+              .filter(({ sanitized }) => sanitized.entityType === 'ORDER')
+              .map(({ sanitized }) => sanitized.externalId),
+          ),
+        },
+        updatedOrderIds,
+        partnerConfirmedOrderIds,
+      );
+
       // HANDSHAKE_DISPUTE/HANDSHAKE_SETTLEMENT vem no MESMO lote de eventos e
       // com o MESMO risco: o ack logo depois nao reentrega. A disputa tem
       // PRAZO (expiresAt) — perder o evento aqui e perder a defesa por
@@ -2151,6 +2205,12 @@ export async function renewRunLease(
   runId: string,
   leaseToken: string,
   leaseMs: number,
+  /**
+   * `markPoll`: a renovacao que antecede o `pull` tambem carimba
+   * `lastPollAt` — o instante do GET de polling que o piso de 30 s mede
+   * (P1-5). Na mesma escrita do lease, sem uma ida extra ao banco.
+   */
+  options: { markPoll?: boolean } = {},
 ) {
   const now = new Date();
   const renewed = await db.integrationSyncRun.updateMany({
@@ -2160,7 +2220,10 @@ export async function renewRunLease(
       leaseToken,
       leaseUntil: { gt: now },
     },
-    data: { leaseUntil: new Date(now.getTime() + leaseMs) },
+    data: {
+      leaseUntil: new Date(now.getTime() + leaseMs),
+      ...(options.markPoll ? { lastPollAt: now } : {}),
+    },
   });
   if (renewed.count !== 1) {
     throw new IntegrationAdapterError(
@@ -2170,7 +2233,63 @@ export async function renewRunLease(
   }
 }
 
-export function integrationRetryDelayMs(runId: string, attempt: number) {
+/**
+ * Piso entre dois GETs de polling da MESMA conexao (P1-5): o que o iFood
+ * fiscaliza como "polling rapido demais". Vale para o stream `orders` (o
+ * polling de eventos); snapshot de catalogo/fiscal nao tem essa regra.
+ */
+export const POLLING_MIN_INTERVAL_MS = 30_000;
+
+/**
+ * Instante do ULTIMO GET de polling desta conexao/stream, ou null.
+ *
+ * `lastPollAt` e a verdade; `startedAt` cobre execucoes anteriores a coluna
+ * (o GET sai logo depois do claim); `createdAt` e o ultimo recurso. A
+ * execucao mais recente por `createdAt` basta porque as execucoes de uma
+ * conexao sao sequenciais (guard de empilhamento + lock consultivo).
+ */
+export async function lastPollInstant(
+  db: Pick<PrismaService, 'integrationSyncRun'>,
+  connectionId: string,
+  stream: string,
+): Promise<Date | null> {
+  const recent = await db.integrationSyncRun.findFirst({
+    where: { connectionId, stream },
+    orderBy: { createdAt: 'desc' },
+    select: { lastPollAt: true, startedAt: true, createdAt: true },
+  });
+  if (!recent) return null;
+  return recent.lastPollAt ?? recent.startedAt ?? recent.createdAt;
+}
+
+/**
+ * Quando uma execucao pedida AGORA pode rodar sem furar o piso do polling.
+ * Null = ja pode (nunca pollou, ou o piso venceu, ou o stream nao tem piso).
+ */
+export function scheduledAvailableAt(
+  stream: string,
+  lastPollAt: Date | null,
+  now: Date,
+): Date | null {
+  if (stream !== 'orders' || !lastPollAt) return null;
+  const earliest = lastPollAt.getTime() + POLLING_MIN_INTERVAL_MS;
+  return earliest > now.getTime() ? new Date(earliest) : null;
+}
+
+/**
+ * Piso da retentativa do POLLING (stream `orders`). O iFood conta polling
+ * mais rapido que 30 s como uso indevido, e a retentativa de um run falho
+ * (~2 s com jitter) era justamente um segundo GET /events:polling dentro da
+ * janela do primeiro — medido pela propria tela de uso indevido. Os outros
+ * streams (snapshot de catalogo, fiscal) continuam com o backoff curto.
+ */
+export const POLLING_STREAM_RETRY_FLOOR_MS = 30_000;
+
+export function integrationRetryDelayMs(
+  runId: string,
+  attempt: number,
+  stream?: string | null,
+) {
   const exponent = Math.max(0, Math.min(8, attempt - 1));
   const base = Math.min(60_000, 2_000 * 2 ** exponent);
   const bucket = Number.parseInt(
@@ -2178,11 +2297,20 @@ export function integrationRetryDelayMs(runId: string, attempt: number) {
     16,
   );
   const jitter = 0.75 + (bucket / 0xffffffff) * 0.5;
-  return Math.max(1_000, Math.round(base * jitter));
+  const delay = Math.max(1_000, Math.round(base * jitter));
+  return stream === 'orders'
+    ? Math.max(POLLING_STREAM_RETRY_FLOOR_MS, delay)
+    : delay;
 }
 
-function nextIntegrationRetryAt(runId: string, attempt: number) {
-  return new Date(Date.now() + integrationRetryDelayMs(runId, attempt));
+function nextIntegrationRetryAt(
+  runId: string,
+  attempt: number,
+  stream?: string | null,
+) {
+  return new Date(
+    Date.now() + integrationRetryDelayMs(runId, attempt, stream),
+  );
 }
 
 export function resolveSyncLimits(
@@ -2274,18 +2402,29 @@ function assertWithinDeadline(deadline: number) {
   }
 }
 
-function withTimeout<T>(
+/**
+ * Corrida entre a operacao e o prazo. `onTimeout` dispara JUNTO com a
+ * rejeicao: a promessa abandonada continuava rodando por baixo (os sleeps de
+ * 404 do adapter e seus GETs), e e por esse gancho que o sync aborta o
+ * `AbortSignal` da pagina para o adapter parar de verdade.
+ */
+export function withTimeout<T>(
   operation: Promise<T>,
   timeoutMs: number,
   code: string,
   message: string,
+  onTimeout?: () => void,
 ) {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new IntegrationAdapterError(code, message, true)),
-      timeoutMs,
-    );
+    timer = setTimeout(() => {
+      try {
+        onTimeout?.();
+      } catch {
+        /* o cancelamento e cortesia; o timeout e o que conta */
+      }
+      reject(new IntegrationAdapterError(code, message, true));
+    }, timeoutMs);
     timer.unref?.();
   });
   return Promise.race([operation, timeout]).finally(() => {
@@ -2967,6 +3106,152 @@ export async function applyChannelLogisticsEvents(
 }
 
 /**
+ * Janela e teto dos `externalId`s "conhecidos" passados ao adapter (A-05).
+ *
+ * Um pedido do iFood vive horas, nao dias: 48 h cobrem o agendado de amanha
+ * com folga. O teto impede que uma conexao de alto volume mande milhares de
+ * ids por run — pedido fora da lista so volta ao comportamento antigo (rele
+ * o detalhe), nunca se perde.
+ */
+export const KNOWN_EXTERNAL_IDS_WINDOW_MS = 48 * 60 * 60_000;
+export const KNOWN_EXTERNAL_IDS_MAX = 2_000;
+
+/**
+ * `externalId`s dos pedidos desta conexao que JA tem pedido local.
+ *
+ * So com `orderId`: vinculo sem pedido (mapeamento pendente, materializacao
+ * que falhou) continua relendo o detalhe, porque o espelho precisa do corpo
+ * mais recente para materializar quando o mapeamento for resolvido.
+ */
+export async function loadKnownExternalIds(
+  prisma: Pick<PrismaService, 'channelOrderLink'>,
+  connection: { id: string; tenantId: string },
+  now = new Date(),
+): Promise<ReadonlySet<string>> {
+  const links = await prisma.channelOrderLink.findMany({
+    where: {
+      tenantId: connection.tenantId,
+      connectionId: connection.id,
+      orderId: { not: null },
+      lastSeenAt: {
+        gte: new Date(now.getTime() - KNOWN_EXTERNAL_IDS_WINDOW_MS),
+      },
+    },
+    select: { externalId: true },
+    orderBy: { lastSeenAt: 'desc' },
+    take: KNOWN_EXTERNAL_IDS_MAX,
+  });
+  return new Set(links.map((link) => link.externalId));
+}
+
+/**
+ * Aplica os eventos de STATUS do pedido (PLC/CFM/RTP/DSP/CON/CAN) que
+ * chegaram SEM registro canonico — o caminho por evento do A-05.
+ *
+ * O adapter deixou de reler o detalhe de pedido ja vinculado a cada evento
+ * de status (orcamento de 10 leituras por pedido do iFood). O status passa a
+ * chegar so em `page.channelEvents`, e esta funcao o aplica ao vinculo com a
+ * MESMA regra do caminho por registro (`applyPartnerOrderStatus`): terminal,
+ * CFM para promocao, DSP na rota, diario.
+ *
+ * So vinculo JA MATERIALIZADO (`orderId`): sem pedido local nao ha o que
+ * aplicar, e o adapter tambem nao pulou a leitura desses. Pedido com registro
+ * NESTA pagina fica de fora — o caminho por registro o cobre, e aplicar duas
+ * vezes seria ruido (idempotente, mas ruido).
+ *
+ * Roda na MESMA transacao que persiste a pagina, antes do ack: evento
+ * confirmado nao volta.
+ */
+export async function applyChannelOrderStatusEvents(
+  tx: Prisma.TransactionClient,
+  connection: { id: string; tenantId: string; branchId: string },
+  rawEvents: unknown,
+  input: {
+    executionRevision: number;
+    /** `externalId`s que JA tem registro nesta pagina (caminho por registro). */
+    recordedExternalIds: ReadonlySet<string>;
+  },
+  updatedSink?: string[],
+  partnerConfirmedSink?: string[],
+) {
+  const byOrder = groupOrderStatusEventsByOrder(rawEvents);
+  if (byOrder.size === 0) return 0;
+
+  const [policy, scope] = await Promise.all([
+    tx.integrationAuthorityPolicy.findUnique({
+      where: {
+        connectionId_entityType: {
+          connectionId: connection.id,
+          entityType: 'ORDER',
+        },
+        tenantId: connection.tenantId,
+      },
+    }),
+    tx.integrationConnection.findUnique({
+      where: { id: connection.id, tenantId: connection.tenantId },
+      select: { config: true, status: true },
+    }),
+  ]);
+  const decision = effectAuthorityDecision({
+    status: scope?.status ?? null,
+    policy,
+  });
+  const merchantRef = merchantRefFromConfig(scope?.config, connection.id);
+  const now = new Date();
+
+  let applied = 0;
+  for (const [externalId, event] of byOrder) {
+    if (input.recordedExternalIds.has(externalId)) continue;
+    // PLC sem registro e pedido novo cujo detalhe nao veio (404 segurado):
+    // nao ha vinculo materializado para aplicar nada.
+    if (event.code === 'PLC') continue;
+    const existing = await tx.channelOrderLink.findUnique({
+      where: {
+        connectionId_merchantRef_externalId: {
+          connectionId: connection.id,
+          merchantRef,
+          externalId,
+        },
+        tenantId: connection.tenantId,
+      },
+      select: { id: true, orderId: true, externalStatus: true },
+    });
+    if (!existing?.orderId) continue;
+
+    // O vinculo registra o status mais recente do parceiro, como faria o
+    // upsert do caminho por registro.
+    await tx.channelOrderLink.update({
+      where: { id: existing.id, tenantId: connection.tenantId },
+      data: { externalStatus: event.externalStatus, lastSeenAt: now },
+    });
+    await applyPartnerOrderStatus(
+      tx,
+      connection,
+      {
+        existing: {
+          orderId: existing.orderId,
+          externalStatus: existing.externalStatus,
+        },
+        externalId,
+        externalStatus: event.externalStatus,
+        merchantRef,
+        decision,
+        executionRevision: input.executionRevision,
+        cancellation: event.metadata ?? null,
+        now,
+      },
+      updatedSink,
+      partnerConfirmedSink,
+    );
+    if (existing.externalStatus !== event.externalStatus) {
+      updatedSink?.push(existing.orderId);
+    }
+    applied += 1;
+  }
+  return applied;
+}
+
+/**
  * Status terminal do PARCEIRO -> status canonico do pedido local.
  *
  * So os terminais: os intermediarios (CFM/RTP/DSP) sao do fluxo de producao
@@ -3518,9 +3803,16 @@ export async function linkChannelOrders(
       record.operation === 'DELETE'
         ? null
         : extractChannelPaymentContext(payload);
+    const partnerCreatedAt =
+      record.operation === 'DELETE'
+        ? null
+        : extractChannelPartnerCreatedAt(payload);
     const homologationPatch = {
       ...(schedule?.orderTiming ? { orderTiming: schedule.orderTiming } : {}),
       ...(schedule?.scheduledTo ? { scheduledTo: schedule.scheduledTo } : {}),
+      // Relogio do PARCEIRO (A-06): o SLA de aceite conta daqui, nao do
+      // `createdAt` local que nasce ate 30 s depois, no polling.
+      ...(partnerCreatedAt ? { partnerCreatedAt } : {}),
       // Valor RESOLVIDO, nao o campo cru: um SCHEDULED sem
       // `preparationStartDateTime` deixava a coluna NULL, e o tick de
       // agendados so elege vinculo com ela preenchida — o pedido ficava sem
@@ -3610,269 +3902,32 @@ export async function linkChannelOrders(
         ...homologationPatch,
       },
     });
-    // Status TERMINAL do parceiro refletido no pedido JA materializado.
-    //
-    // O cancelamento pelo app do cliente (CAN) e a conclusao (CON) chegam
-    // como evento DEPOIS da materializacao — e para vinculo com `orderId` a
-    // materializacao nao roda de novo. Sem este passo o pedido local ficava
-    // SENT para sempre: cozinha produzindo venda cancelada e a Central de
-    // Pedidos com pendencia fantasma.
-    const terminalStatus =
-      record.operation === 'DELETE'
-        ? undefined
-        : TERMINAL_ORDER_STATUS[externalStatus];
-    if (decision.mayMaterializeOrder && existing?.orderId && terminalStatus) {
-      const transitioned = await tx.order.updateMany({
-        where: {
-          id: existing.orderId,
-          tenantId: connection.tenantId,
-          branchId: connection.branchId,
-          // Terminal nao regride nem repete: pedido ja entregue ou cancelado
-          // fica como esta (idempotente por construcao).
-          status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
-        },
-        data:
-          terminalStatus === OrderStatus.CANCELLED
-            ? {
-                status: OrderStatus.CANCELLED,
-                cancelledAt: now,
-                cancelReason: 'Cancelado no canal pelo parceiro.',
-              }
-            : { status: OrderStatus.DELIVERED },
-      });
-      // O CAN tem efeitos em DUAS camadas, e elas nao nascem juntas:
-      //
-      // 1. a TRANSICAO (pedido/comandas/itens/corrida) so acontece uma vez,
-      //    quando o pedido ainda estava vivo aqui — `transitioned.count`;
-      // 2. a LIQUIDACAO (conta e estoque) precisa rodar TAMBEM quando o
-      //    pedido ja estava CANCELLED localmente, porque foi a casa que pediu
-      //    o cancelamento (`cancelAccepted`) e o CAN e o parceiro CONFIRMANDO.
-      //    Ate 22/08/2026 esse caminho nao tocava em nada: a conta ficava
-      //    PAYMENT_REQUESTED para sempre e o insumo baixado nunca voltava.
-      //
-      // A liquidacao e idempotente por construcao (CAS de status na conta;
-      // chave unica do movimento no estoque), entao o evento reentregue nao
-      // dobra nada — e a auditoria so e escrita quando algo de fato mudou.
-      let cancellationEffects: PartnerCancellationEffects | null = null;
-      if (terminalStatus === OrderStatus.CANCELLED) {
-        // Guarda dos itens ANTES de marca-los CANCELLED: a devolucao ao
-        // estoque decide pelos carimbos, que sobrevivem; o status nao.
-        const ticketsCancelled =
-          transitioned.count === 1
-            ? // A cozinha para junto: comanda aberta de venda cancelada e
-              // producao que ninguem vai servir.
-              (
-                await tx.kitchenTicket.updateMany({
-                  where: {
-                    orderId: existing.orderId,
-                    tenantId: connection.tenantId,
-                    branchId: connection.branchId,
-                    status: {
-                      in: [
-                        KitchenTicketStatus.OPEN,
-                        KitchenTicketStatus.IN_PREPARATION,
-                        KitchenTicketStatus.READY,
-                      ],
-                    },
-                  },
-                  data: { status: KitchenTicketStatus.CANCELLED },
-                })
-              ).count
-            : 0;
-        cancellationEffects = await settlePartnerCancellation(tx, connection, {
-          orderId: existing.orderId,
-          externalId: record.externalId,
-          executionRevision,
-          now,
-        });
-        cancellationEffects.ticketsCancelled = ticketsCancelled;
-      }
-      if (transitioned.count === 1) {
-        if (terminalStatus === OrderStatus.CANCELLED) {
-          // Os ITENS tambem: o KDS filtra comanda por status, mas e a tag de
-          // item cancelado que a cozinha ve e o relatorio conta. Sem isto a
-          // comanda sumia da tela sem dizer por que — e o analista da
-          // homologacao pergunta exatamente "como o PDV mostra o
-          // cancelamento vindo do cliente".
-          await tx.orderItem.updateMany({
-            where: {
-              orderId: existing.orderId,
-              tenantId: connection.tenantId,
-              branchId: connection.branchId,
-              status: { notIn: [OrderItemStatus.CANCELLED] },
-              cancelledAt: null,
-            },
-            data: {
-              status: OrderItemStatus.CANCELLED,
-              cancelledAt: now,
-              cancelReason: 'Cancelado no canal pelo parceiro.',
-            },
-          });
-          // Trilha: quem cancelou foi o parceiro, sem usuario local. A
-          // auditoria e o que permite responder "quando e por quem" numa
-          // contestacao de cliente — e LISTA o que o CAN fez com a conta, o
-          // estoque e as comandas, porque e isso que o caixa pergunta depois.
-          await tx.auditLog.create({
-            data: {
-              tenantId: connection.tenantId,
-              branchId: connection.branchId,
-              userId: null,
-              action: 'channel_order.cancelled_by_partner',
-              entity: 'Order',
-              entityId: existing.orderId,
-              before: { status: 'ACTIVE' },
-              after: { status: OrderStatus.CANCELLED },
-              metadata: {
-                connectionId: connection.id,
-                externalId: record.externalId,
-                externalStatus,
-                effects: cancellationEffects as unknown as Prisma.InputJsonValue,
-              },
-            },
-          });
-          /*
-           * E A CORRIDA TAMBEM (C3(c) do plano do link publico).
-           *
-           * A comanda ja parava; a entrega nao. O pedido cancelado no parceiro
-           * deixava `DeliveryOrder` preso em PENDING/ASSIGNED contando em
-           * `stats.pending` e em `awaitingSettlement` para sempre — e o
-           * entregador saindo para um endereco onde ninguem espera mais nada.
-           *
-           * `cancelledById: null` de proposito: aqui nao ha operador da casa,
-           * quem cancelou foi o parceiro. O MOTIVO e obrigatorio e e ele que
-           * explica a corrida que sumiu.
-           *
-           * Corrida ja baixada LANCA: o parceiro dizer "cancelado" depois de a
-           * mercadoria ter sido entregue e recebida e uma divergencia que
-           * precisa de humano, nao de um update silencioso. Ate 21/08/2026 o
-           * lancamento abortava a transacao INTEIRA da pagina — e, com o ack
-           * segurado ate o commit, o mesmo evento voltaria a cada polling
-           * derrubando todos os outros pedidos da conexao junto. A divergencia
-           * continua exigindo humano: ela vira pendencia CRITICAL por pedido,
-           * e a pagina segue.
-           */
-          try {
-            await cancelDeliveryWithin(
-              tx,
-              {
-                tenantId: connection.tenantId,
-                branchId: connection.branchId,
-                orderId: existing.orderId,
-              },
-              {
-                reason: 'Cancelado no canal pelo parceiro.',
-                cancelledById: null,
-              },
-            );
-          } catch (error) {
-            if (!(error instanceof ConflictException)) throw error;
-            await raiseTerminalDivergenceIssue(tx, connection, {
-              externalId: record.externalId,
-              orderId: existing.orderId,
-              executionRevision,
-              partnerStatus: 'CANCELLED',
-              detail: safeErrorMessage(error),
-            });
-          }
-        }
-        updatedSink?.push(existing.orderId);
-      } else if (cancellationEffects) {
-        // O pedido JA estava cancelado aqui (a casa pediu, via
-        // REQUEST_CANCELLATION) e o CAN e o parceiro confirmando: a conta e o
-        // estoque sao liquidados agora, com trilha propria — e a tela sai de
-        // "cancelamento solicitado" para "cancelado pelo iFood".
-        if (cancellationEffects.changed) {
-          await tx.auditLog.create({
-            data: {
-              tenantId: connection.tenantId,
-              branchId: connection.branchId,
-              userId: null,
-              action: 'channel_order.cancellation_confirmed_by_partner',
-              entity: 'Order',
-              entityId: existing.orderId,
-              before: { status: OrderStatus.CANCELLED },
-              after: { status: OrderStatus.CANCELLED },
-              metadata: {
-                connectionId: connection.id,
-                externalId: record.externalId,
-                externalStatus,
-                effects:
-                  cancellationEffects as unknown as Prisma.InputJsonValue,
-              },
-            },
-          });
-        }
-        // `order.updated` so quando algo mudou de fato (liquidacao ou o
-        // proprio status externo): o evento reentregue nao acorda a tela.
-        if (
-          cancellationEffects.changed ||
-          existing.externalStatus !== externalStatus
-        ) {
-          updatedSink?.push(existing.orderId);
-        }
-      }
-    }
-
-    // CFM de fora (Gestor de Pedidos, outro sistema): a fila local reflete.
-    // Aqui SO se coleta o candidato — a promocao roda pos-commit pelo
-    // pipeline do aceite (acceptFromPartner), que confere o DRAFT sozinho e
-    // absorve a corrida com o aceite humano em silencio.
-    //
-    // So o vinculo que JA existia (`existing?.orderId`): o pedido que acabou
-    // de materializar entra no coletor la em cima, no proprio ponto da
-    // materializacao, e por um criterio MAIS LARGO (todo plano que nao aguarda
-    // aceite, nao so CFM). Coletar os dois aqui empurraria o mesmo id duas
-    // vezes; `promotePartnerConfirmed` deduplica, mas duas fontes para o mesmo
-    // fato e a forma como uma das duas envelhece sem ninguem perceber.
-    if (
-      decision.mayMaterializeOrder &&
-      existing?.orderId &&
-      record.operation !== 'DELETE' &&
-      PARTNER_CONFIRMED_STATUS.has(externalStatus)
-    ) {
-      partnerConfirmedSink?.push(existing.orderId);
-    }
-
-    // DSP no parceiro: a rota local (se houver) marca a saida. `updateMany`
-    // condicionado a `dispatchedAt` nulo — idempotente, e sem rota nada e
-    // criado: despachar nao inventa entrega que o aceite nao criou.
-    if (
-      decision.mayMaterializeOrder &&
-      existing?.orderId &&
-      record.operation !== 'DELETE' &&
-      PARTNER_DISPATCHED_STATUS.has(externalStatus)
-    ) {
-      const marked = await tx.deliveryOrder.updateMany({
-        where: {
-          orderId: existing.orderId,
-          tenantId: connection.tenantId,
-          branchId: connection.branchId,
-          dispatchedAt: null,
-        },
-        data: { dispatchedAt: now },
-      });
-      if (marked.count === 1) updatedSink?.push(existing.orderId);
-    }
-
-    // O evento do parceiro e a PROVA que o diario esperava. Sem isto, um
-    // ACCEPT_ORDER que voltou 409 (o analista confirmou no Gestor de Pedidos
-    // um segundo antes) ficava REJECTED e travava START_PREPARATION e
-    // DISPATCH daquele pedido para sempre, com o pedido confirmado de fato.
+    // Status do parceiro aplicado ao pedido JA materializado (terminal,
+    // CFM, DSP) e ao diario. A MESMA funcao atende o caminho por EVENTO
+    // (A-05: pedido vinculado cujo status veio sem registro).
     if (existing && record.operation !== 'DELETE') {
-      await reconcileJournalFromPartnerStatus(
+      await applyPartnerOrderStatus(
         tx,
+        connection,
         {
-          tenantId: connection.tenantId,
-          branchId: connection.branchId,
-          connectionId: connection.id,
-          merchantRef,
+          existing: {
+            orderId: existing.orderId,
+            externalStatus: existing.externalStatus,
+          },
           externalId: record.externalId,
+          externalStatus,
+          merchantRef,
+          decision,
+          executionRevision,
+          // Origem/motivo do CAN: o detalhe do pedido nao os traz; ficam
+          // na linha do tempo do vinculo, gravada pelo polling.
+          cancellation: latestCancellationMetadata(merged.timeline),
+          now,
         },
-        externalStatus,
-        now,
+        updatedSink,
+        partnerConfirmedSink,
       );
     }
-
     if (orderId) materialized += 1;
     // Logistica mudou num pedido que JA existia: as telas abertas precisam
     // saber. Pedido recem-criado ja recebe `order.created` — avisar de novo
@@ -3978,6 +4033,9 @@ async function materializePendingLinks(
     const paymentDetail = extractChannelPaymentContext(
       mirror.payload as ChannelOrderPayload,
     );
+    const partnerCreatedAt = extractChannelPartnerCreatedAt(
+      mirror.payload as ChannelOrderPayload,
+    );
     const orderId = await writeChannelOrder(tx, connection, {
       plan: outcome.plan,
       decision: input.decision,
@@ -4013,6 +4071,8 @@ async function materializePendingLinks(
         // como no caminho principal: so o que o espelho trouxe.
         ...(schedule.orderTiming ? { orderTiming: schedule.orderTiming } : {}),
         ...(schedule.scheduledTo ? { scheduledTo: schedule.scheduledTo } : {}),
+        // Relogio do parceiro (A-06), como no caminho principal.
+        ...(partnerCreatedAt ? { partnerCreatedAt } : {}),
         // Valor RESOLVIDO: coluna NULL num agendado deixaria o tick de
         // agendados sem candidato e o pedido sem comanda para sempre.
         ...(resolvedPreparationStart
@@ -4070,6 +4130,12 @@ export function buildChannelFulfillmentNote(
   // campo e o plano o descartava — a informacao existia e nao chegava a rua.
   if (delivery.reference) linhas.push(`Ref.: ${delivery.reference}`);
   if (delivery.observations) linhas.push(`Obs.: ${delivery.observations}`);
+  // Observacao do PEDIDO (extraInfo), em linha PROPRIA e com prefixo proprio:
+  // e para a loja ("sem talher", "cortar em 8"), nao para o entregador, e o
+  // leitor (`readChannelFulfillmentNote`) separa as duas pelo prefixo.
+  if (plan.orderObservations) {
+    linhas.push(`Obs. do pedido: ${plan.orderObservations}`);
+  }
   if (delivery.deliveredBy === 'IFOOD') {
     // Distincao operacional: nao adianta despachar entregador proprio.
     linhas.push('Logistica do parceiro — entregador do iFood.');
@@ -4152,6 +4218,11 @@ const PARTNER_STATUS_PROVES_COMMAND: Record<string, ProviderCommandType> = {
   CONFIRMED: ProviderCommandType.ACCEPT_ORDER,
   RTP: ProviderCommandType.READY_TO_PICKUP,
   READY_TO_PICKUP: ProviderCommandType.READY_TO_PICKUP,
+  // `READY` e como o adapter NORMALIZA o RTP em `payload.status`
+  // (STATUS_BY_CODE) — e o que chega aqui como `externalStatus`. Sem esta
+  // linha o RTP do parceiro nunca fechava o READY_TO_PICKUP do diario
+  // (A-12): a tabela so conhecia o codigo curto e o fullCode.
+  READY: ProviderCommandType.READY_TO_PICKUP,
   DSP: ProviderCommandType.DISPATCH_ORDER,
   DISPATCHED: ProviderCommandType.DISPATCH_ORDER,
 };
@@ -4224,7 +4295,14 @@ async function reconcileJournalFromPartnerStatus(
         lastError: null,
       },
     });
-    if (proves === ProviderCommandType.DISPATCH_ORDER) {
+    // RTP tambem (A-12): a varredura de "pronto" consulta o diario para nao
+    // ecoar um POST /readyToPickup num pedido que o parceiro (ou o Gestor de
+    // Pedidos) ja marcou pronto — sem a linha, o eco voltava 4xx e virava
+    // REJECTED ruidoso na homologacao, igual ao caso do despacho.
+    if (
+      proves === ProviderCommandType.DISPATCH_ORDER ||
+      proves === ProviderCommandType.READY_TO_PICKUP
+    ) {
       const idempotencyKey = deriveCommandIdempotencyKey({
         ...target,
         type: proves,
@@ -4274,6 +4352,301 @@ async function reconcileJournalFromPartnerStatus(
       },
     });
   }
+}
+
+
+/** O que o vinculo precisa saber do pedido local para aplicar um status. */
+type PartnerOrderStatusInput = {
+  existing: { orderId: string | null; externalStatus: string };
+  externalId: string;
+  /** Status externo normalizado (CONFIRMED, CANCELLED, ...). */
+  externalStatus: string;
+  merchantRef: string;
+  decision: AuthorityDecision;
+  executionRevision: number;
+  /** Metadata enxuto do CAN (CANCEL_ORIGIN/CODE/REASON...), quando houver. */
+  cancellation: Record<string, string> | null;
+  now: Date;
+};
+
+/**
+ * Aplica um status do PARCEIRO a um vinculo que ja existe.
+ *
+ * Extraido de `linkChannelOrders` (A-05) para servir a DOIS caminhos com a
+ * mesma regra: o registro (detalhe do pedido relido) e o EVENTO de status
+ * sem registro — o adapter deixou de reler o detalhe de pedido ja vinculado
+ * a cada CFM/RTP/DSP/CON/CAN, e o status passou a chegar so pelo evento.
+ *
+ * O que faz: terminal (CAN/CON) no pedido, comandas e corrida; liquidacao do
+ * CAN; coleta do CFM para a promocao pos-commit; DSP na rota; e a
+ * reconciliacao do diario. O motivo do cancelamento (A-10) e composto do
+ * metadata do CAN quando ele existe — ate 22/08/2026 era a frase fixa.
+ */
+export async function applyPartnerOrderStatus(
+  tx: Prisma.TransactionClient,
+  connection: { id: string; tenantId: string; branchId: string },
+  input: PartnerOrderStatusInput,
+  updatedSink?: string[],
+  partnerConfirmedSink?: string[],
+) {
+  const { existing, externalStatus, merchantRef, decision, now } = input;
+  const { executionRevision } = input;
+  const cancelReason = describePartnerCancellation(input.cancellation);
+  // Status TERMINAL do parceiro refletido no pedido JA materializado.
+  //
+  // O cancelamento pelo app do cliente (CAN) e a conclusao (CON) chegam
+  // como evento DEPOIS da materializacao — e para vinculo com `orderId` a
+  // materializacao nao roda de novo. Sem este passo o pedido local ficava
+  // SENT para sempre: cozinha produzindo venda cancelada e a Central de
+  // Pedidos com pendencia fantasma.
+  const terminalStatus = TERMINAL_ORDER_STATUS[externalStatus];
+  if (decision.mayMaterializeOrder && existing.orderId && terminalStatus) {
+    const transitioned = await tx.order.updateMany({
+      where: {
+        id: existing.orderId,
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        // Terminal nao regride nem repete: pedido ja entregue ou cancelado
+        // fica como esta (idempotente por construcao).
+        status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
+      },
+      data:
+        terminalStatus === OrderStatus.CANCELLED
+          ? {
+              status: OrderStatus.CANCELLED,
+              cancelledAt: now,
+              cancelReason,
+            }
+          : { status: OrderStatus.DELIVERED },
+    });
+    // O CAN tem efeitos em DUAS camadas, e elas nao nascem juntas:
+    //
+    // 1. a TRANSICAO (pedido/comandas/itens/corrida) so acontece uma vez,
+    //    quando o pedido ainda estava vivo aqui — `transitioned.count`;
+    // 2. a LIQUIDACAO (conta e estoque) precisa rodar TAMBEM quando o
+    //    pedido ja estava CANCELLED localmente, porque foi a casa que pediu
+    //    o cancelamento (`cancelAccepted`) e o CAN e o parceiro CONFIRMANDO.
+    //    Ate 22/08/2026 esse caminho nao tocava em nada: a conta ficava
+    //    PAYMENT_REQUESTED para sempre e o insumo baixado nunca voltava.
+    //
+    // A liquidacao e idempotente por construcao (CAS de status na conta;
+    // chave unica do movimento no estoque), entao o evento reentregue nao
+    // dobra nada — e a auditoria so e escrita quando algo de fato mudou.
+    let cancellationEffects: PartnerCancellationEffects | null = null;
+    if (terminalStatus === OrderStatus.CANCELLED) {
+      // Guarda dos itens ANTES de marca-los CANCELLED: a devolucao ao
+      // estoque decide pelos carimbos, que sobrevivem; o status nao.
+      const ticketsCancelled =
+        transitioned.count === 1
+          ? // A cozinha para junto: comanda aberta de venda cancelada e
+            // producao que ninguem vai servir.
+            (
+              await tx.kitchenTicket.updateMany({
+                where: {
+                  orderId: existing.orderId,
+                  tenantId: connection.tenantId,
+                  branchId: connection.branchId,
+                  status: {
+                    in: [
+                      KitchenTicketStatus.OPEN,
+                      KitchenTicketStatus.IN_PREPARATION,
+                      KitchenTicketStatus.READY,
+                    ],
+                  },
+                },
+                data: { status: KitchenTicketStatus.CANCELLED },
+              })
+            ).count
+          : 0;
+      cancellationEffects = await settlePartnerCancellation(tx, connection, {
+        orderId: existing.orderId,
+        externalId: input.externalId,
+        executionRevision,
+        now,
+      });
+      cancellationEffects.ticketsCancelled = ticketsCancelled;
+    }
+    if (transitioned.count === 1) {
+      if (terminalStatus === OrderStatus.CANCELLED) {
+        // Os ITENS tambem: o KDS filtra comanda por status, mas e a tag de
+        // item cancelado que a cozinha ve e o relatorio conta. Sem isto a
+        // comanda sumia da tela sem dizer por que — e o analista da
+        // homologacao pergunta exatamente "como o PDV mostra o
+        // cancelamento vindo do cliente".
+        await tx.orderItem.updateMany({
+          where: {
+            orderId: existing.orderId,
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            status: { notIn: [OrderItemStatus.CANCELLED] },
+            cancelledAt: null,
+          },
+          data: {
+            status: OrderItemStatus.CANCELLED,
+            cancelledAt: now,
+            cancelReason,
+          },
+        });
+        // Trilha: quem cancelou foi o parceiro, sem usuario local. A
+        // auditoria e o que permite responder "quando e por quem" numa
+        // contestacao de cliente — e LISTA o que o CAN fez com a conta, o
+        // estoque e as comandas, porque e isso que o caixa pergunta depois.
+        await tx.auditLog.create({
+          data: {
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            userId: null,
+            action: 'channel_order.cancelled_by_partner',
+            entity: 'Order',
+            entityId: existing.orderId,
+            before: { status: 'ACTIVE' },
+            after: { status: OrderStatus.CANCELLED },
+            metadata: {
+              connectionId: connection.id,
+              externalId: input.externalId,
+              externalStatus,
+              effects: cancellationEffects as unknown as Prisma.InputJsonValue,
+            },
+          },
+        });
+        /*
+         * E A CORRIDA TAMBEM (C3(c) do plano do link publico).
+         *
+         * A comanda ja parava; a entrega nao. O pedido cancelado no parceiro
+         * deixava `DeliveryOrder` preso em PENDING/ASSIGNED contando em
+         * `stats.pending` e em `awaitingSettlement` para sempre — e o
+         * entregador saindo para um endereco onde ninguem espera mais nada.
+         *
+         * `cancelledById: null` de proposito: aqui nao ha operador da casa,
+         * quem cancelou foi o parceiro. O MOTIVO e obrigatorio e e ele que
+         * explica a corrida que sumiu.
+         *
+         * Corrida ja baixada LANCA: o parceiro dizer "cancelado" depois de a
+         * mercadoria ter sido entregue e recebida e uma divergencia que
+         * precisa de humano, nao de um update silencioso. Ate 21/08/2026 o
+         * lancamento abortava a transacao INTEIRA da pagina — e, com o ack
+         * segurado ate o commit, o mesmo evento voltaria a cada polling
+         * derrubando todos os outros pedidos da conexao junto. A divergencia
+         * continua exigindo humano: ela vira pendencia CRITICAL por pedido,
+         * e a pagina segue.
+         */
+        try {
+          await cancelDeliveryWithin(
+            tx,
+            {
+              tenantId: connection.tenantId,
+              branchId: connection.branchId,
+              orderId: existing.orderId,
+            },
+            {
+              reason: cancelReason,
+              cancelledById: null,
+            },
+          );
+        } catch (error) {
+          if (!(error instanceof ConflictException)) throw error;
+          await raiseTerminalDivergenceIssue(tx, connection, {
+            externalId: input.externalId,
+            orderId: existing.orderId,
+            executionRevision,
+            partnerStatus: 'CANCELLED',
+            detail: safeErrorMessage(error),
+          });
+        }
+      }
+      updatedSink?.push(existing.orderId);
+    } else if (cancellationEffects) {
+      // O pedido JA estava cancelado aqui (a casa pediu, via
+      // REQUEST_CANCELLATION) e o CAN e o parceiro confirmando: a conta e o
+      // estoque sao liquidados agora, com trilha propria — e a tela sai de
+      // "cancelamento solicitado" para "cancelado pelo iFood".
+      if (cancellationEffects.changed) {
+        await tx.auditLog.create({
+          data: {
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            userId: null,
+            action: 'channel_order.cancellation_confirmed_by_partner',
+            entity: 'Order',
+            entityId: existing.orderId,
+            before: { status: OrderStatus.CANCELLED },
+            after: { status: OrderStatus.CANCELLED },
+            metadata: {
+              connectionId: connection.id,
+              externalId: input.externalId,
+              externalStatus,
+              effects:
+                cancellationEffects as unknown as Prisma.InputJsonValue,
+            },
+          },
+        });
+      }
+      // `order.updated` so quando algo mudou de fato (liquidacao ou o
+      // proprio status externo): o evento reentregue nao acorda a tela.
+      if (
+        cancellationEffects.changed ||
+        existing.externalStatus !== externalStatus
+      ) {
+        updatedSink?.push(existing.orderId);
+      }
+    }
+  }
+
+  // CFM de fora (Gestor de Pedidos, outro sistema): a fila local reflete.
+  // Aqui SO se coleta o candidato — a promocao roda pos-commit pelo
+  // pipeline do aceite (acceptFromPartner), que confere o DRAFT sozinho e
+  // absorve a corrida com o aceite humano em silencio.
+  //
+  // So o vinculo que JA existia (`existing.orderId`): o pedido que acabou
+  // de materializar entra no coletor la em cima, no proprio ponto da
+  // materializacao, e por um criterio MAIS LARGO (todo plano que nao aguarda
+  // aceite, nao so CFM). Coletar os dois aqui empurraria o mesmo id duas
+  // vezes; `promotePartnerConfirmed` deduplica, mas duas fontes para o mesmo
+  // fato e a forma como uma das duas envelhece sem ninguem perceber.
+  if (
+    decision.mayMaterializeOrder &&
+    existing.orderId &&
+    PARTNER_CONFIRMED_STATUS.has(externalStatus)
+  ) {
+    partnerConfirmedSink?.push(existing.orderId);
+  }
+
+  // DSP no parceiro: a rota local (se houver) marca a saida. `updateMany`
+  // condicionado a `dispatchedAt` nulo — idempotente, e sem rota nada e
+  // criado: despachar nao inventa entrega que o aceite nao criou.
+  if (
+    decision.mayMaterializeOrder &&
+    existing.orderId &&
+    PARTNER_DISPATCHED_STATUS.has(externalStatus)
+  ) {
+    const marked = await tx.deliveryOrder.updateMany({
+      where: {
+        orderId: existing.orderId,
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        dispatchedAt: null,
+      },
+      data: { dispatchedAt: now },
+    });
+    if (marked.count === 1) updatedSink?.push(existing.orderId);
+  }
+
+  // O evento do parceiro e a PROVA que o diario esperava. Sem isto, um
+  // ACCEPT_ORDER que voltou 409 (o analista confirmou no Gestor de Pedidos
+  // um segundo antes) ficava REJECTED e travava START_PREPARATION e
+  // DISPATCH daquele pedido para sempre, com o pedido confirmado de fato.
+  await reconcileJournalFromPartnerStatus(
+    tx,
+    {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      connectionId: connection.id,
+      merchantRef,
+      externalId: input.externalId,
+    },
+    externalStatus,
+    now,
+  );
 }
 
 /**

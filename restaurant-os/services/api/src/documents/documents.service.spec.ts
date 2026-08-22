@@ -110,6 +110,7 @@ const MIRROR_PAYLOAD = {
   customerPhone: '0800 007 0110',
   deliveredBy: 'IFOOD',
   deliveryObservations: 'Deixar na portaria\nNão tocar a campainha',
+  orderObservations: 'Sem talher',
   deliveryAddress: {
     formatted: 'Rua TESTE, 999',
     neighborhood: 'Centro',
@@ -217,6 +218,7 @@ describe('DocumentsService.ticket — comanda de pedido iFood', () => {
         preparationStartAt: '2026-08-21T21:20:00.000Z',
       },
       deliveryObservations: 'Deixar na portaria\nNão tocar a campainha',
+      orderObservations: 'Sem talher',
     });
   });
 
@@ -284,6 +286,7 @@ describe('DocumentsService.ticket — comanda de pedido iFood', () => {
       customerDocument: null,
       schedule: null,
       deliveryObservations: null,
+      orderObservations: null,
     });
   });
 });

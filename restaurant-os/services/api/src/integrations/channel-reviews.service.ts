@@ -74,6 +74,11 @@ export type IfoodReviewCapable = {
     text: string,
     extra?: Record<string, unknown>,
   ) => Promise<{ ok: boolean }>;
+  /** Uma avaliacao lida AO VIVO no parceiro (fora do espelho). */
+  fetchReview?: (
+    context: AdapterContext,
+    reviewId: string,
+  ) => Promise<PartnerReviewItem>;
   supportedCommands?: readonly string[];
 };
 
@@ -115,7 +120,24 @@ export type ChannelReviewSummary = PartnerReviewSummary;
  * homologacao do modulo nao sai.
  */
 export type ChannelReviewAnswerDelivery =
-  'PENDING' | 'IN_FLIGHT' | 'SENT' | 'REJECTED' | 'FAILED' | 'ABANDONED';
+  | 'PENDING'
+  | 'IN_FLIGHT'
+  | 'SENT'
+  | 'REJECTED'
+  | 'FAILED'
+  | 'ABANDONED'
+  /**
+   * O parceiro recusou o envio com 409/422 porque JA EXISTE resposta
+   * publicada la. E um estado FINAL de "respondida", nao de falha: repetir o
+   * POST nunca vai mudar o resultado, e oferecer "envie de novo" aqui
+   * mandaria o operador bater numa parede. Deriva de REJECTED +
+   * `IFOOD_REVIEW_ALREADY_ANSWERED` no diario (ver `deliveryFromCommand`).
+   */
+  | 'ALREADY_ANSWERED';
+
+/** Prefixo do `lastError` do diario quando o parceiro disse "ja respondida". */
+export const REVIEW_ALREADY_ANSWERED_ERROR_PREFIX =
+  'IFOOD_REVIEW_ALREADY_ANSWERED';
 
 export type ChannelReviewListItem = {
   id: string;
@@ -162,6 +184,31 @@ export type ChannelReviewListResult = {
   total: number;
   summary: ChannelReviewSummary | null;
   mirror: ChannelReviewMirrorState;
+};
+
+/** A avaliacao como o PARCEIRO a ve agora, ao lado do nosso espelho. */
+export type ChannelReviewPartnerView = {
+  fetchedAt: string;
+  /** true = o parceiro nao pode ser lido; `reason` diz por que. */
+  unavailable: boolean;
+  reason: string | null;
+  partner: {
+    id: string;
+    rating: number | null;
+    comment: string | null;
+    customerName: string | null;
+    orderId: string | null;
+    createdAt: string | null;
+    answered: boolean;
+    answer: { text: string; createdAt: string | null } | null;
+  } | null;
+  mirror: {
+    id: string;
+    answered: boolean;
+    answerText: string | null;
+    answeredAt: string | null;
+    answeredByUserId: string | null;
+  };
 };
 
 /**
@@ -784,11 +831,15 @@ export class ChannelReviewsService {
       },
     });
     for (const command of commands) {
+      const state = deliveryFromCommand(command);
       result.set(`${command.connectionId}:${command.externalId}`, {
-        delivery: deliveryFromCommandStatus(command.status),
+        delivery: state,
         // A mensagem do parceiro pode citar o texto da avaliacao; so o
-        // prefixo tecnico e util para a tela.
-        error: command.lastError ? command.lastError.slice(0, 200) : null,
+        // prefixo tecnico e util para a tela. "Ja respondida" nao e erro.
+        error:
+          command.lastError && state !== 'ALREADY_ANSWERED'
+            ? command.lastError.slice(0, 200)
+            : null,
       });
     }
     return result;
@@ -807,9 +858,124 @@ export class ChannelReviewsService {
         connectionId,
         externalId,
       },
-      select: { status: true },
+      select: { status: true, lastError: true },
     });
-    return command ? deliveryFromCommandStatus(command.status) : null;
+    return command ? deliveryFromCommand(command) : null;
+  }
+
+  /**
+   * Le a avaliacao AO VIVO no parceiro e devolve o retrato dele ao lado do
+   * nosso espelho.
+   *
+   * E o "consumidor" do caso ja-respondida do lado humano: quando o parceiro
+   * mostra resposta publicada e o espelho ainda diz `answered: false` (a
+   * resposta saiu pelo app do iFood, ou o diario recusou com 409), a linha e
+   * marcada como respondida com o texto DO PARCEIRO e `answeredByUserId`
+   * null — a mesma regra do upsert da varredura. Nunca o contrario: o
+   * parceiro sem resposta nao apaga um texto gravado aqui que ainda esta na
+   * fila.
+   */
+  async fetchPartnerReview(
+    user: JwtPayload,
+    reviewId: string,
+  ): Promise<ChannelReviewPartnerView> {
+    const branchId = requireBranch(user);
+    const review = await this.prisma.channelReview.findFirst({
+      where: { id: reviewId, tenantId: user.tenantId, branchId },
+    });
+    if (!review) {
+      throw new NotFoundException({
+        code: 'CHANNEL_REVIEW_NOT_FOUND',
+        message: 'Avaliacao nao encontrada nesta filial.',
+      });
+    }
+    const connection = await this.prisma.integrationConnection.findFirst({
+      where: { id: review.connectionId, tenantId: user.tenantId, branchId },
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        provider: true,
+        adapterVersion: true,
+        mode: true,
+        secretRef: true,
+        config: true,
+      },
+    });
+    if (!connection) {
+      throw new NotFoundException({
+        code: 'CHANNEL_REVIEW_CONNECTION_NOT_FOUND',
+        message: 'A conexao desta avaliacao nao existe mais.',
+      });
+    }
+    let adapter: IfoodReviewCapable;
+    try {
+      adapter = this.registry.get(
+        connection.provider,
+        connection.adapterVersion,
+      ) as unknown as IfoodReviewCapable;
+    } catch {
+      return { fetchedAt: new Date().toISOString(), unavailable: true, reason: 'ADAPTER_WITHOUT_REVIEWS', partner: null, mirror: mirrorOf(review) };
+    }
+    if (typeof adapter.fetchReview !== 'function') {
+      return { fetchedAt: new Date().toISOString(), unavailable: true, reason: 'ADAPTER_WITHOUT_REVIEW_DETAIL', partner: null, mirror: mirrorOf(review) };
+    }
+    let partner: PartnerReviewItem;
+    try {
+      partner = await adapter.fetchReview(
+        this.connections.context(connection as never),
+        review.externalId,
+      );
+    } catch (error) {
+      const code = reviewErrorCode(error);
+      if (code === 'IFOOD_REVIEW_NOT_FOUND') {
+        throw new NotFoundException({
+          code: 'CHANNEL_REVIEW_PARTNER_NOT_FOUND',
+          message: 'O iFood nao encontrou esta avaliacao (ela pode ter sido removida).',
+        });
+      }
+      return { fetchedAt: new Date().toISOString(), unavailable: true, reason: code, partner: null, mirror: mirrorOf(review) };
+    }
+
+    // Parceiro respondido + espelho sem resposta = a resposta nasceu la (app
+    // do iFood) ou o nosso envio bateu em 409. A linha vira respondida com o
+    // texto do parceiro, sem autor local — identico ao que a varredura faria.
+    const partnerAnswerText = partner.answer?.text?.trim() || null;
+    if (partnerAnswerText && !review.answered) {
+      await this.prisma.channelReview.updateMany({
+        where: { id: review.id, tenantId: user.tenantId, answered: false },
+        data: {
+          answered: true,
+          answerText: partnerAnswerText,
+          answeredAt: parseDate(partner.answer?.createdAt ?? null) ?? new Date(),
+          answeredByUserId: null,
+        },
+      });
+      review.answered = true;
+      review.answerText = partnerAnswerText;
+      review.answeredAt =
+        parseDate(partner.answer?.createdAt ?? null) ?? new Date();
+      review.answeredByUserId = null;
+    }
+
+    return {
+      fetchedAt: new Date().toISOString(),
+      unavailable: false,
+      reason: null,
+      partner: {
+        id: partner.id,
+        rating: partner.rating,
+        comment: partner.comment,
+        customerName: partner.customerName,
+        orderId: partner.orderId,
+        createdAt: partner.createdAt,
+        answered: partner.answered || partnerAnswerText !== null,
+        answer: partnerAnswerText
+          ? { text: partnerAnswerText, createdAt: partner.answer?.createdAt ?? null }
+          : null,
+      },
+      mirror: mirrorOf(review),
+    };
   }
 
   /**
@@ -1230,6 +1396,29 @@ export function isRecoverableDelivery(
   );
 }
 
+/**
+ * Estado de envio a partir da LINHA do diario (status + ultimo erro).
+ *
+ * REJECTED com `IFOOD_REVIEW_ALREADY_ANSWERED` no `lastError` NAO e recusa
+ * recuperavel: o parceiro ja tem resposta publicada e o POST repetido so
+ * voltaria 409. Vira `ALREADY_ANSWERED` — estado final de "respondida" que a
+ * tela mostra sem formulario e que `answer()` recusa com 409 em vez de
+ * aceitar um reenvio. O diario em si nao muda (a prova do 409 fica la).
+ */
+export function deliveryFromCommand(command: {
+  status: ProviderCommandStatus;
+  lastError: string | null;
+}): ChannelReviewAnswerDelivery {
+  if (
+    command.status === ProviderCommandStatus.REJECTED &&
+    typeof command.lastError === 'string' &&
+    command.lastError.startsWith(REVIEW_ALREADY_ANSWERED_ERROR_PREFIX)
+  ) {
+    return 'ALREADY_ANSWERED';
+  }
+  return deliveryFromCommandStatus(command.status);
+}
+
 export function deliveryFromCommandStatus(
   status: ProviderCommandStatus,
 ): ChannelReviewAnswerDelivery {
@@ -1329,4 +1518,28 @@ function requireBranch(user: JwtPayload): string {
     throw new BadRequestException('Usuario sem filial ativa.');
   }
   return user.branchId;
+}
+
+/** ISO do parceiro -> Date; ilegivel vira null, nunca "agora" por acidente. */
+function parseDate(value: string | null): Date | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/** O nosso lado da avaliacao, no shape que a rota do parceiro devolve. */
+function mirrorOf(review: {
+  id: string;
+  answered: boolean;
+  answerText: string | null;
+  answeredAt: Date | null;
+  answeredByUserId: string | null;
+}): ChannelReviewPartnerView['mirror'] {
+  return {
+    id: review.id,
+    answered: review.answered,
+    answerText: review.answerText,
+    answeredAt: review.answeredAt?.toISOString() ?? null,
+    answeredByUserId: review.answeredByUserId,
+  };
 }

@@ -350,6 +350,37 @@ describe('production deploy preflight', () => {
     );
   });
 
+  it('recusa o header de homologacao do Financial v3 em producao (dado sintetico com carimbo de extrato)', () => {
+    const on = checkProductionDeploy(
+      { ...base, IFOOD_FINANCIAL_HOMOLOGATION_HEADER: 'true' },
+      'api',
+    );
+    expect(on.ok).toBe(false);
+    expect(on.issues).toEqual(
+      expect.arrayContaining([
+        {
+          code: 'FINANCIAL_HOMOLOGATION_HEADER_IN_PRODUCTION',
+          name: 'IFOOD_FINANCIAL_HOMOLOGATION_HEADER',
+        },
+      ]),
+    );
+
+    // Desligado explicitamente ou ausente (default `false`): nenhuma queixa.
+    for (const environment of [
+      { ...base, IFOOD_FINANCIAL_HOMOLOGATION_HEADER: 'false' },
+      base,
+    ]) {
+      const result = checkProductionDeploy(environment, 'api');
+      expect(
+        result.issues.filter(
+          (issue) =>
+            issue.code === 'FINANCIAL_HOMOLOGATION_HEADER_IN_PRODUCTION' ||
+            issue.name === 'IFOOD_FINANCIAL_HOMOLOGATION_HEADER',
+        ),
+      ).toEqual([]);
+    }
+  });
+
   it('as demais paredes condicionais continuam recusando o boot', () => {
     const walls = [
       [

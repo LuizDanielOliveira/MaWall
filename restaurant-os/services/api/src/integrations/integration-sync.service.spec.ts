@@ -2,19 +2,29 @@ import { BillStatus, KitchenTicketStatus, OrderStatus } from '@prisma/client';
 import {
   applyChannelDisputeEvents,
   applyChannelLogisticsEvents,
+  applyChannelOrderStatusEvents,
   assertRunOwned,
   type ChannelDisputeAnnouncement,
   drainProviderCommands,
   incomingFiscalVersionWins,
+  integrationRetryDelayMs,
   IntegrationSyncService,
+  KNOWN_EXTERNAL_IDS_MAX,
+  KNOWN_EXTERNAL_IDS_WINDOW_MS,
+  lastPollInstant,
   linkChannelOrders,
+  loadKnownExternalIds,
   parseProviderWebhookRecords,
+  POLLING_MIN_INTERVAL_MS,
+  POLLING_STREAM_RETRY_FLOOR_MS,
   PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS,
   PROVIDER_WEBHOOK_LIMITS_BY_VERSION,
   renewRunLease,
   resolveSyncLimits,
+  scheduledAvailableAt,
   stableStringify,
   sweepPartnerConfirmedDraftOrders,
+  withTimeout,
 } from './integration-sync.service';
 import { PARTNER_COMMITTED_STATUSES } from './channel-order-materializer';
 
@@ -3393,5 +3403,826 @@ describe('onda 3: espelho de avaliacoes e Sob Demanda no ciclo do scheduler', ()
     expect(
       emittedField(emitted, 'delivery.updated', 'deliveryOrderId'),
     ).toContain('delivery-1');
+  });
+});
+
+/**
+ * A-07: a retentativa de um run FALHO do polling saia em ~2 s — um segundo
+ * GET /events:polling dentro da janela de 30 s do primeiro, que o iFood conta
+ * como uso indevido. O stream `orders` ganha piso de 30 s; os outros streams
+ * (snapshot de catalogo/fiscal) mantem o backoff curto.
+ */
+describe('integrationRetryDelayMs — piso do polling (A-07)', () => {
+  it('stream orders: nunca abaixo de 30 s, mesmo na primeira tentativa', () => {
+    for (const attempt of [1, 2, 3]) {
+      expect(
+        integrationRetryDelayMs('run-1', attempt, 'orders'),
+      ).toBeGreaterThanOrEqual(POLLING_STREAM_RETRY_FLOOR_MS);
+    }
+  });
+
+  it('outros streams e sem stream: backoff curto de sempre (~2 s na 1a tentativa)', () => {
+    expect(integrationRetryDelayMs('run-1', 1, 'products')).toBeLessThan(
+      POLLING_STREAM_RETRY_FLOOR_MS,
+    );
+    expect(integrationRetryDelayMs('run-1', 1)).toBeLessThan(
+      POLLING_STREAM_RETRY_FLOOR_MS,
+    );
+    expect(integrationRetryDelayMs('run-1', 1, 'products')).toBe(
+      integrationRetryDelayMs('run-1', 1),
+    );
+  });
+
+  it('o backoff longo continua vencendo o piso (tentativas altas > 30 s)', () => {
+    expect(integrationRetryDelayMs('run-1', 8, 'orders')).toBeGreaterThan(
+      POLLING_STREAM_RETRY_FLOOR_MS,
+    );
+  });
+});
+
+/**
+ * P1-5: o piso de 30 s entre pollings e medido do ULTIMO GET de polling, nao
+ * do `createdAt` da execucao; e "Sincronizar agora" dentro da janela AGENDA
+ * em vez de furar.
+ */
+describe('piso do polling medido no GET (P1-5)', () => {
+  const T0 = new Date('2026-08-22T12:00:00.000Z');
+
+  it('scheduledAvailableAt: dentro dos 30 s agenda para ultimo + 30 s; fora, ou outro stream, roda ja', () => {
+    const lastPoll = new Date(T0.getTime() - 10_000);
+    expect(scheduledAvailableAt('orders', lastPoll, T0)).toEqual(
+      new Date(lastPoll.getTime() + POLLING_MIN_INTERVAL_MS),
+    );
+    expect(
+      scheduledAvailableAt('orders', new Date(T0.getTime() - 31_000), T0),
+    ).toBeNull();
+    expect(scheduledAvailableAt('orders', null, T0)).toBeNull();
+    expect(scheduledAvailableAt('products', lastPoll, T0)).toBeNull();
+  });
+
+  it('lastPollInstant prefere lastPollAt, depois startedAt, depois createdAt', async () => {
+    const row = {
+      lastPollAt: new Date('2026-08-22T12:00:30.000Z'),
+      startedAt: new Date('2026-08-22T12:00:10.000Z'),
+      createdAt: new Date('2026-08-22T12:00:00.000Z'),
+    };
+    const db = (value: Partial<typeof row> | null) => ({
+      integrationSyncRun: {
+        findFirst: jest.fn(() => Promise.resolve(value)),
+      },
+    });
+    await expect(
+      lastPollInstant(db(row) as never, 'conn-1', 'orders'),
+    ).resolves.toEqual(row.lastPollAt);
+    await expect(
+      lastPollInstant(
+        db({ ...row, lastPollAt: null }) as never,
+        'conn-1',
+        'orders',
+      ),
+    ).resolves.toEqual(row.startedAt);
+    await expect(
+      lastPollInstant(
+        db({ ...row, lastPollAt: null, startedAt: null }) as never,
+        'conn-1',
+        'orders',
+      ),
+    ).resolves.toEqual(row.createdAt);
+    await expect(
+      lastPollInstant(db(null) as never, 'conn-1', 'orders'),
+    ).resolves.toBeNull();
+  });
+
+  it('renewRunLease com markPoll carimba lastPollAt na mesma escrita do lease', async () => {
+    const updateMany = jest.fn(() => Promise.resolve({ count: 1 }));
+    await renewRunLease(
+      { integrationSyncRun: { updateMany } } as never,
+      'run-1',
+      'lease',
+      10_000,
+      { markPoll: true },
+    );
+    const data = asRecord(asRecord(updateMany.mock.calls[0][0]).data);
+    expect(data.lastPollAt).toBeInstanceOf(Date);
+    expect(data.leaseUntil).toBeInstanceOf(Date);
+    // Sem a opcao, a renovacao continua a de sempre (so o lease).
+    updateMany.mockClear();
+    await renewRunLease(
+      { integrationSyncRun: { updateMany } } as never,
+      'run-1',
+      'lease',
+      10_000,
+    );
+    expect(
+      asRecord(asRecord(updateMany.mock.calls[0][0]).data).lastPollAt,
+    ).toBeUndefined();
+  });
+
+  it('enqueueDueConnections: run criado ha 40 s mas que POLLOU ha 10 s NAO enfileira; pollado ha 31 s enfileira', async () => {
+    const now = new Date('2026-08-22T12:01:00.000Z');
+    const creates: CreateArgs[] = [];
+    function harness(lastPollAt: Date) {
+      const service = Object.create(IntegrationSyncService.prototype) as Pick<
+        IntegrationSyncService,
+        'enqueueDueConnections'
+      > & { prisma: unknown; registry: unknown };
+      service.prisma = {
+        integrationConnection: {
+          findMany: jest.fn(() =>
+            Promise.resolve([
+              {
+                id: 'conn-1',
+                tenantId: 'tenant-1',
+                branchId: 'branch-1',
+                provider: 'ifood',
+                adapterVersion: 1,
+                executionRevision: 1,
+              },
+            ]),
+          ),
+        },
+        integrationSyncRun: {
+          count: jest.fn(() => Promise.resolve(0)),
+          findFirst: jest.fn(() =>
+            Promise.resolve({
+              // Criado ha 40 s (o relogio antigo liberaria), mas o GET foi
+              // em `lastPollAt`.
+              createdAt: new Date(now.getTime() - 40_000),
+              startedAt: new Date(now.getTime() - 39_000),
+              lastPollAt,
+            }),
+          ),
+          create: jest.fn((args: CreateArgs) => {
+            creates.push(args);
+            return Promise.resolve(args);
+          }),
+        },
+      };
+      service.registry = { get: () => ({ streams: ['orders'] }) };
+      return service;
+    }
+    await expect(
+      harness(new Date(now.getTime() - 10_000)).enqueueDueConnections(now),
+    ).resolves.toEqual({ enqueued: 0, connections: 1 });
+    expect(creates).toHaveLength(0);
+    await expect(
+      harness(new Date(now.getTime() - 31_000)).enqueueDueConnections(now),
+    ).resolves.toEqual({ enqueued: 1, connections: 1 });
+    expect(creates[0].data).toMatchObject({
+      connectionId: 'conn-1',
+      trigger: 'schedule:channel-poll',
+    });
+  });
+});
+
+/**
+ * A-12: RTP do parceiro (Gestor de Pedidos marcou "pronto") grava a linha
+ * READY_TO_PICKUP como partner-sync — como o DSP ja fazia — para a varredura
+ * de "pronto" nao ecoar um POST /readyToPickup que volta 4xx.
+ */
+describe('RTP do parceiro no diario (A-12)', () => {
+  it('READY grava READY_TO_PICKUP SUCCEEDED como partner-sync, sem reabrir se ja existir', async () => {
+    const h = channelTx();
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ status: 'READY' })] as never,
+      1,
+      [],
+      [],
+    );
+    const partnerLine = h.commandUpserts.find(
+      (entry) => entry.create?.requestedBy === 'partner-sync',
+    );
+    expect(partnerLine?.create).toMatchObject({
+      type: 'READY_TO_PICKUP',
+      status: 'SUCCEEDED',
+      externalId: 'ext-1',
+      providerRef: 'partner-event:READY',
+    });
+    expect(partnerLine?.update).toEqual({});
+    // E fecha a linha nossa pendente/falhada/rejeitada do mesmo comando.
+    const closed = h.journalUpdates.find(
+      (entry) => entry.data?.status === 'SUCCEEDED',
+    );
+    expect(closed?.where).toMatchObject({ type: 'READY_TO_PICKUP' });
+  });
+});
+
+/**
+ * A-10: o CAN chega com metadata (origem, codigo, motivo) que ate 22/08/2026
+ * era descartado; o motivo do cancelamento do pedido passa a compor esses
+ * dados em vez da frase fixa.
+ */
+describe('motivo do CAN composto do metadata (A-10)', () => {
+  it('pelo REGISTRO: le o CANCELLED da linha do tempo do vinculo', async () => {
+    const h = channelTx({
+      link: existingLink({
+        logisticsEvents: [
+          {
+            fullCode: 'CANCELLED',
+            at: '2026-08-22T12:00:00.000Z',
+            metadata: {
+              CANCEL_ORIGIN: 'CONSUMER',
+              CANCEL_CODE: '501',
+              CANCEL_REASON: 'Cliente desistiu',
+            },
+          },
+        ],
+      }),
+    });
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ status: 'CANCELLED' })] as never,
+      1,
+      [],
+      [],
+    );
+    const cancelled = h.orderUpdates.find(
+      (entry) => entry.data.status === OrderStatus.CANCELLED,
+    );
+    expect(cancelled?.data.cancelReason).toBe(
+      'Cancelado no canal pelo parceiro (origem: CONSUMER, codigo 501): Cliente desistiu',
+    );
+    // Os itens recebem o MESMO motivo.
+    expect(h.itemUpdates[0]?.data.cancelReason).toBe(
+      cancelled?.data.cancelReason,
+    );
+  });
+
+  it('sem metadata na linha do tempo: a frase fixa de sempre', async () => {
+    const h = channelTx();
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ status: 'CANCELLED' })] as never,
+      1,
+      [],
+      [],
+    );
+    const cancelled = h.orderUpdates.find(
+      (entry) => entry.data.status === OrderStatus.CANCELLED,
+    );
+    expect(cancelled?.data.cancelReason).toBe(
+      'Cancelado no canal pelo parceiro.',
+    );
+  });
+});
+
+/**
+ * A-05 (lado do sync): o status que chega SO pelo evento — o adapter nao
+ * releu o detalhe de um pedido ja vinculado — e aplicado ao vinculo com a
+ * mesma regra do caminho por registro.
+ */
+describe('applyChannelOrderStatusEvents (status sem registro, A-05)', () => {
+  const CAN_EVENT = {
+    id: 'ev-can',
+    code: 'CAN',
+    fullCode: 'CANCELLED',
+    orderId: 'ext-1',
+    createdAt: '2026-08-22T12:00:00.000Z',
+    metadata: { CANCEL_ORIGIN: 'IFOOD', CANCEL_REASON: 'Loja fechada' },
+  };
+
+  it('CAN de pedido vinculado cancela o pedido local com o motivo do evento e atualiza o status externo', async () => {
+    const h = channelTx({ link: existingLink({ externalStatus: 'CONFIRMED' }) });
+    const updated: string[] = [];
+    const applied = await applyChannelOrderStatusEvents(
+      h.tx as never,
+      CONNECTION,
+      [CAN_EVENT],
+      { executionRevision: 1, recordedExternalIds: new Set() },
+      updated,
+      [],
+    );
+    expect(applied).toBe(1);
+    expect(h.linkUpdates[0]).toMatchObject({
+      where: { id: 'link-1', tenantId: 'tenant-1' },
+      data: { externalStatus: 'CANCELLED' },
+    });
+    const cancelled = h.orderUpdates.find(
+      (entry) => entry.data.status === OrderStatus.CANCELLED,
+    );
+    expect(cancelled?.where).toMatchObject({
+      id: 'order-1',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+    });
+    expect(cancelled?.data.cancelReason).toBe(
+      'Cancelado no canal pelo parceiro (origem: IFOOD): Loja fechada',
+    );
+    expect(h.ticketUpdates).toHaveLength(1);
+    expect(updated).toContain('order-1');
+  });
+
+  it('CFM de pedido vinculado COLETA para a promocao pos-commit e fecha o ACCEPT_ORDER no diario', async () => {
+    const h = channelTx({ link: existingLink({ externalStatus: 'PLACED' }) });
+    const partnerConfirmed: string[] = [];
+    await applyChannelOrderStatusEvents(
+      h.tx as never,
+      CONNECTION,
+      [{ id: 'ev-cfm', code: 'CFM', fullCode: 'CONFIRMED', orderId: 'ext-1' }],
+      { executionRevision: 1, recordedExternalIds: new Set() },
+      [],
+      partnerConfirmed,
+    );
+    expect(partnerConfirmed).toEqual(['order-1']);
+    expect(h.orderUpdates).toHaveLength(0);
+    expect(
+      h.journalUpdates.find((entry) => entry.data?.status === 'SUCCEEDED')
+        ?.where,
+    ).toMatchObject({ type: 'ACCEPT_ORDER', externalId: 'ext-1' });
+  });
+
+  it('pedido COM registro na mesma pagina fica de fora (o caminho por registro cobre)', async () => {
+    const h = channelTx();
+    const applied = await applyChannelOrderStatusEvents(
+      h.tx as never,
+      CONNECTION,
+      [CAN_EVENT],
+      { executionRevision: 1, recordedExternalIds: new Set(['ext-1']) },
+    );
+    expect(applied).toBe(0);
+    expect(h.orderUpdates).toHaveLength(0);
+    expect(h.linkUpdates).toHaveLength(0);
+  });
+
+  it('vinculo sem pedido local, PLC e evento DELIVERY: nada a aplicar', async () => {
+    const h = channelTx({ link: existingLink({ orderId: null }) });
+    const applied = await applyChannelOrderStatusEvents(
+      h.tx as never,
+      CONNECTION,
+      [
+        CAN_EVENT,
+        { id: 'ev-plc', code: 'PLC', orderId: 'ext-2' },
+        { id: 'ev-adr', code: 'ADR', fullCode: 'ASSIGN_DRIVER', orderId: 'ext-1' },
+      ],
+      { executionRevision: 1, recordedExternalIds: new Set() },
+    );
+    expect(applied).toBe(0);
+    expect(h.orderUpdates).toHaveLength(0);
+  });
+
+  it('loadKnownExternalIds: so vinculos COM pedido, da conexao e do tenant, na janela', async () => {
+    const findMany = jest.fn(() =>
+      Promise.resolve([{ externalId: 'ext-1' }, { externalId: 'ext-2' }]),
+    );
+    const known = await loadKnownExternalIds(
+      { channelOrderLink: { findMany } } as never,
+      { id: 'conn-1', tenantId: 'tenant-1' },
+      new Date('2026-08-22T12:00:00.000Z'),
+    );
+    expect([...known]).toEqual(['ext-1', 'ext-2']);
+    const args = asRecord(findMany.mock.calls[0][0]);
+    expect(args.where).toMatchObject({
+      tenantId: 'tenant-1',
+      connectionId: 'conn-1',
+      orderId: { not: null },
+      lastSeenAt: {
+        gte: new Date(
+          Date.parse('2026-08-22T12:00:00.000Z') - KNOWN_EXTERNAL_IDS_WINDOW_MS,
+        ),
+      },
+    });
+    expect(args.take).toBe(KNOWN_EXTERNAL_IDS_MAX);
+  });
+});
+
+/** A-06: o relogio do parceiro congela no vinculo na materializacao. */
+describe('partnerCreatedAt congela no vinculo (A-06)', () => {
+  it('payload.createdAt vira partnerCreatedAt no create e no update do vinculo', async () => {
+    const h = channelTx({ link: null, productMappings: [] });
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [
+        orderRecord({
+          status: 'CONFIRMED',
+          createdAt: '2026-08-22T11:59:30Z',
+          items: [],
+        }),
+      ] as never,
+      1,
+      [],
+      [],
+    );
+    const expected = new Date('2026-08-22T11:59:30.000Z');
+    expect(h.upserts[0].create.partnerCreatedAt).toEqual(expected);
+    expect(h.upserts[0].update.partnerCreatedAt).toEqual(expected);
+  });
+
+  it('payload sem createdAt NAO apaga o que um ciclo anterior congelou', async () => {
+    const h = channelTx();
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ status: 'CONFIRMED' })] as never,
+      1,
+      [],
+      [],
+    );
+    expect('partnerCreatedAt' in h.upserts[0].update).toBe(false);
+  });
+});
+
+/**
+ * A-09: o ack so pode sair DEPOIS do commit final. Ate 21/08/2026 ele saia
+ * entre a pagina staged e a transacao que a promove — e uma falha nessa
+ * transacao perdia o pedido dos dois lados (evento confirmado no parceiro,
+ * registros staged apagados aqui).
+ */
+describe('executeClaimed: commit antes do ack (A-09)', () => {
+  type Timeline = string[];
+
+  function harness(options: { failFinalCommit: boolean }) {
+    const timeline: Timeline = [];
+    let transactions = 0;
+    const queryRaw = jest.fn((query: unknown) => {
+      const sql = query as { sql?: string; strings?: string[] };
+      const text = [sql?.sql ?? '', ...(sql?.strings ?? [])].join(' ');
+      if (text.includes('FROM "IntegrationConnection"')) {
+        return Promise.resolve([
+          {
+            id: 'conn-1',
+            status: 'ACTIVE',
+            adapterVersion: 1,
+            executionRevision: 1,
+            webhookSecretRevision: 1,
+          },
+        ]);
+      }
+      if (text.includes('FROM "IntegrationSyncRun"')) {
+        return Promise.resolve([
+          {
+            status: 'RUNNING',
+            leaseToken: 'lease-1',
+            leaseUntil: new Date(Date.now() + 60_000),
+            pagesProcessed: 1,
+            sourceExhausted: true,
+            watermarkAfter: null,
+          },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+    const count1 = () => Promise.resolve({ count: 1 });
+    const count0 = () => Promise.resolve({ count: 0 });
+    const tx = {
+      $queryRaw: queryRaw,
+      integrationSyncRun: {
+        updateMany: jest.fn(count1),
+        update: jest.fn((args: UpdateArgs) =>
+          Promise.resolve({ id: 'run-1', ...args.data }),
+        ),
+        findUniqueOrThrow: jest.fn(() =>
+          Promise.resolve({ id: 'run-1', status: 'FAILED' }),
+        ),
+      },
+      integrationExternalRecord: {
+        createMany: jest.fn(count0),
+        findMany: jest.fn(() => Promise.resolve([])),
+        updateMany: jest.fn(count0),
+        deleteMany: jest.fn(count0),
+      },
+      integrationSyncCursor: {
+        findUnique: jest.fn(() => Promise.resolve(null)),
+        upsert: jest.fn(() => Promise.resolve({})),
+      },
+      integrationConnection: {
+        updateMany: jest.fn(count1),
+        findUnique: jest.fn(() =>
+          Promise.resolve({ config: {}, status: 'ACTIVE' }),
+        ),
+      },
+      integrationAuthorityPolicy: {
+        findUnique: jest.fn(() => Promise.resolve(SOR_POLICY_ROW)),
+      },
+      integrationMapping: { findMany: jest.fn(() => Promise.resolve([])) },
+      channelOrderLink: { findMany: jest.fn(() => Promise.resolve([])) },
+    };
+    const prisma = {
+      ...tx,
+      $transaction: jest.fn(async (fn: (client: unknown) => Promise<unknown>) => {
+        transactions += 1;
+        // 1a transacao = pagina (persistPage); 2a = commit final.
+        if (options.failFinalCommit && transactions === 2) {
+          timeline.push('commit:failed');
+          throw new Error('deadlock detected');
+        }
+        const result = await fn(tx);
+        timeline.push(`transaction:${transactions}`);
+        return result;
+      }),
+    };
+    const sendCommand = jest.fn((_: unknown, command: { type: string }) => {
+      timeline.push(`ack:${command.type}`);
+      return Promise.resolve({ kind: 'SUCCESS' });
+    });
+    const adapter = {
+      provider: 'ifood',
+      contractVersion: 1,
+      mode: 'READ_ONLY',
+      streams: ['orders'],
+      baselineStreams: [],
+      streamContracts: [
+        { stream: 'orders', mode: 'DELTA', entityTypes: ['ORDER'] },
+      ],
+      supportedCommands: [],
+      pull: jest.fn(() =>
+        Promise.resolve({
+          records: [],
+          nextCursor: null,
+          watermark: null,
+          acknowledgeTokens: ['ev-1', 'ev-2'],
+          channelEvents: [],
+        }),
+      ),
+      sendCommand,
+    };
+    const service = Object.create(IntegrationSyncService.prototype) as {
+      executeClaimed(claim: unknown): Promise<unknown>;
+      prisma: unknown;
+      entitlements: unknown;
+      connections: unknown;
+      registry: unknown;
+      realtime: unknown;
+    };
+    service.prisma = prisma;
+    service.entitlements = { resolveMany: () => Promise.resolve([]) };
+    service.connections = {
+      assertConnectionSecretScope: () => undefined,
+      assertConnectionExecutionPolicy: () => undefined,
+      context: () => ({}),
+    };
+    service.registry = { get: () => adapter };
+    service.realtime = { emitToBranch: () => undefined };
+    const connection = {
+      id: 'conn-1',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      provider: 'ifood',
+      adapterVersion: 1,
+      executionRevision: 1,
+      status: 'ACTIVE',
+      config: {},
+      secretRef: null,
+    };
+    const run = {
+      id: 'run-1',
+      stream: 'orders',
+      adapterVersion: 1,
+      executionRevision: 1,
+      attempts: 1,
+      pagesProcessed: 0,
+      sourceExhausted: false,
+      replayFromStart: false,
+      cursorBefore: null,
+      cursorAfter: null,
+      received: 0,
+      persisted: 0,
+      deduplicated: 0,
+      discarded: 0,
+      tombstoned: 0,
+    };
+    const claim = {
+      run,
+      connection,
+      leaseToken: 'lease-1',
+      limits: resolveSyncLimits({}),
+    };
+    return { service, claim, timeline, sendCommand, prisma, adapter };
+  }
+
+  it('sucesso: ACKNOWLEDGE_EVENTS sai DEPOIS do $transaction final, com os tokens da pagina', async () => {
+    const h = harness({ failFinalCommit: false });
+    await h.service.executeClaimed(h.claim);
+    expect(h.timeline).toEqual([
+      'transaction:1',
+      'transaction:2',
+      'ack:ACKNOWLEDGE_EVENTS',
+    ]);
+    expect(h.sendCommand).toHaveBeenCalledTimes(1);
+    expect(h.sendCommand.mock.calls[0][1]).toMatchObject({
+      type: 'ACKNOWLEDGE_EVENTS',
+      idempotencyKey: 'ack:run-1:0',
+      payload: { eventIds: ['ev-1', 'ev-2'] },
+    });
+    // A pagina pediu o pull com a lista de conhecidos e o sinal (A-05/A-17).
+    const pullRequest = asRecord(h.adapter.pull.mock.calls[0][1]);
+    expect(pullRequest.knownExternalIds).toBeInstanceOf(Set);
+    expect(pullRequest.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('transacao final falha: o ack NUNCA sai e o run e marcado sem confirmar nada no parceiro', async () => {
+    const h = harness({ failFinalCommit: true });
+    await h.service.executeClaimed(h.claim);
+    expect(h.sendCommand).not.toHaveBeenCalled();
+    expect(h.timeline).toEqual([
+      'transaction:1',
+      'commit:failed',
+      // A 3a transacao e a do catch (marca o run); nenhum ack entre elas.
+      'transaction:3',
+    ]);
+  });
+});
+
+/** A-17: o timeout da pagina dispara o cancelamento ANTES de rejeitar. */
+describe('withTimeout cancela a operacao (A-17)', () => {
+  it('chama onTimeout e rejeita com o codigo; operacao que termina antes nao cancela', async () => {
+    const onTimeout = jest.fn();
+    await expect(
+      withTimeout(new Promise(() => undefined), 5, 'X_TIMEOUT', 'prazo', onTimeout),
+    ).rejects.toMatchObject({ code: 'X_TIMEOUT', retryable: true });
+    expect(onTimeout).toHaveBeenCalledTimes(1);
+
+    const quick = jest.fn();
+    await expect(
+      withTimeout(Promise.resolve('ok'), 50, 'X_TIMEOUT', 'prazo', quick),
+    ).resolves.toBe('ok');
+    expect(quick).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A-08 (lado do sync): o PLC de Totem (DINE_IN) materializa ja em SENT, entra
+ * no coletor do aceite vindo do parceiro e NAO enfileira ACCEPT_ORDER — a
+ * linha do diario nasce SUCCEEDED, como a de todo pedido que nasce
+ * confirmado. Sem DRAFT, a tela nao tem "Aceitar" para mostrar.
+ */
+describe('Totem (DINE_IN) com PLC isolado na pagina (A-08)', () => {
+  it('nasce SENT, abre comanda, coleta para acceptFromPartner e nao enfileira ACCEPT_ORDER', async () => {
+    const h = channelTx({
+      link: null,
+      productMappings: [
+        { externalId: 'SKU-1', externalNameKey: null, localEntityId: 'product-1' },
+      ],
+    });
+    const materialized: string[] = [];
+    const partnerConfirmed: string[] = [];
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [
+        orderRecord({
+          status: 'PLACED',
+          orderType: 'DINE_IN',
+          items: [
+            { externalRef: 'SKU-1', name: 'Prato', quantity: 1, unitPriceCents: 2500 },
+          ],
+          totalCents: 2500,
+        }),
+      ] as never,
+      1,
+      materialized,
+      [],
+      partnerConfirmed,
+    );
+
+    expect(h.orderCreates).toHaveLength(1);
+    expect(h.orderCreates[0].data).toMatchObject({
+      channel: 'DINE_IN',
+      status: OrderStatus.SENT,
+    });
+    expect(h.ticketCreates).toHaveLength(1);
+    expect(partnerConfirmed).toEqual(materialized);
+    const accept = h.commandUpserts.find(
+      (entry) => entry.create?.type === 'ACCEPT_ORDER',
+    );
+    expect(accept?.create.status).toBe('SUCCEEDED');
+    expect(
+      h.commandUpserts.some((entry) => entry.create?.status === 'PENDING'),
+    ).toBe(false);
+  });
+
+  it('PLC de DELIVERY segue DRAFT, sem comanda, fora do coletor do parceiro (controle)', async () => {
+    const h = channelTx({
+      link: null,
+      productMappings: [
+        { externalId: 'SKU-1', externalNameKey: null, localEntityId: 'product-1' },
+      ],
+    });
+    const partnerConfirmed: string[] = [];
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [
+        orderRecord({
+          status: 'PLACED',
+          orderType: 'DELIVERY',
+          items: [
+            { externalRef: 'SKU-1', name: 'Prato', quantity: 1, unitPriceCents: 2500 },
+          ],
+          totalCents: 2500,
+        }),
+      ] as never,
+      1,
+      [],
+      [],
+      partnerConfirmed,
+    );
+    expect(h.orderCreates[0].data).toMatchObject({ status: OrderStatus.DRAFT });
+    expect(h.ticketCreates).toHaveLength(0);
+    expect(partnerConfirmed).toEqual([]);
+  });
+});
+
+/**
+ * P1-5 (botao): "Sincronizar agora" logo depois de um polling nao pode virar
+ * um segundo GET dentro dos 30 s. A execucao nasce PENDING com `availableAt`
+ * = ultimo polling + 30 s; fora da janela, nasce para rodar ja.
+ */
+describe('start(): "Sincronizar agora" respeita o piso do polling (P1-5)', () => {
+  function harness(lastPollAt: Date | null) {
+    const creates: CreateArgs[] = [];
+    const tx = {
+      $queryRaw: jest.fn(() => Promise.resolve([{ locked: true }])),
+      integrationSyncRun: {
+        findFirst: jest.fn((args: FindArgs) => {
+          // 1a leitura: execucao ativa (nenhuma); 2a: a ultima, para o piso.
+          const where = (args.where ?? {}) as Args;
+          if (where.status) return Promise.resolve(null);
+          return Promise.resolve(
+            lastPollAt
+              ? { lastPollAt, startedAt: null, createdAt: lastPollAt }
+              : null,
+          );
+        }),
+        create: jest.fn((args: CreateArgs) => {
+          creates.push(args);
+          return Promise.resolve({ id: 'run-new', ...args.data });
+        }),
+      },
+      integrationSyncCursor: {
+        findUnique: jest.fn(() => Promise.resolve(null)),
+      },
+    };
+    const connection = {
+      id: 'conn-1',
+      publicId: 'pub-1',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      provider: 'ifood',
+      adapterVersion: 1,
+      executionRevision: 3,
+      status: 'ACTIVE',
+      secretRef: null,
+      config: {},
+    };
+    const service = new IntegrationSyncService(
+      {
+        $transaction: jest.fn((fn: (client: unknown) => Promise<unknown>) =>
+          fn(tx),
+        ),
+      } as never,
+      {
+        findScoped: jest.fn(() => Promise.resolve(connection)),
+        assertConnectionSecretScope: jest.fn(),
+        assertConnectionExecutionPolicy: jest.fn(),
+      } as never,
+      {
+        get: () => ({
+          contractVersion: 1,
+          streams: ['orders'],
+          streamContracts: [
+            { stream: 'orders', mode: 'DELTA', entityTypes: ['ORDER'] },
+          ],
+        }),
+      } as never,
+      { resolveMany: () => Promise.resolve([]) } as never,
+      { emitToBranch: jest.fn() } as never,
+    );
+    return { service, creates };
+  }
+  const input = {
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+    publicId: 'pub-1',
+    stream: 'orders',
+    trigger: 'user:op-1',
+  };
+
+  it('polling ha 10 s: a execucao nasce agendada para ultimo + 30 s', async () => {
+    const lastPollAt = new Date(Date.now() - 10_000);
+    const h = harness(lastPollAt);
+    await h.service.start(input);
+    expect(h.creates).toHaveLength(1);
+    expect(h.creates[0].data.availableAt).toEqual(
+      new Date(lastPollAt.getTime() + POLLING_MIN_INTERVAL_MS),
+    );
+    expect(h.creates[0].data).toMatchObject({
+      status: 'PENDING',
+      trigger: 'user:op-1',
+    });
+  });
+
+  it('polling ha 45 s (ou nunca): nasce para rodar ja (sem availableAt explicito)', async () => {
+    const stale = harness(new Date(Date.now() - 45_000));
+    await stale.service.start(input);
+    expect('availableAt' in stale.creates[0].data).toBe(false);
+    const never = harness(null);
+    await never.service.start(input);
+    expect('availableAt' in never.creates[0].data).toBe(false);
   });
 });

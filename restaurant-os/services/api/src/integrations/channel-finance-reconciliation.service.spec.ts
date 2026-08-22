@@ -1,6 +1,10 @@
 import {
   ChannelFinanceReconciliationService,
+  KNOWN_FINANCIAL_EVENT_NAMES,
+  merchantBenefitsFromLink,
   parseSignedAmountCents,
+  planReconcileWindows,
+  RECONCILE_CURSOR_STREAM,
   reconciledNetCents,
   summarizeFinancialEvents,
   type IfoodFinancialEvent,
@@ -9,11 +13,12 @@ import {
 /**
  * A conciliacao transforma o extrato REAL do parceiro em verdade do vinculo.
  * O que os testes protegem: sinal do dinheiro (custo positivo no nosso
- * modelo), liquido do VINCULO = o que sobra para a casa (bruto - taxas reais,
- * nunca a soma do repasse — pedido pago na entrega nao passa pelo repasse),
- * janela que cobre a vida financeira inteira do pedido (fatia parcial nunca
- * sobrescreve total), sandbox 404 pulado sem barulho, idempotencia (mesmo
- * extrato nao gera escrita) e PARTNER como estado final.
+ * modelo), liquido do VINCULO = o que sobra para a casa (SACOLA - taxas
+ * reais, nunca a soma do repasse — pedido pago na entrega nao passa pelo
+ * repasse), janelas de 7 dias com cursor persistido (fatia parcial nunca
+ * sobrescreve total; loja grande nao trunca para sempre), sandbox 404 pulado
+ * sem barulho, idempotencia (mesmo extrato nao gera escrita) e PARTNER como
+ * estado final.
  */
 
 describe('parseSignedAmountCents', () => {
@@ -45,7 +50,11 @@ describe('summarizeFinancialEvents', () => {
   it('agrupa por pedido com custo POSITIVO e liquido = soma do que impacta repasse', () => {
     const summary = summarizeFinancialEvents([
       event({ name: 'ORDER_PAYMENT', amount: { value: '96.00' } }),
-      event({ name: 'ORDER_COMMISSION', amount: { value: '-11.52' } }),
+      event({
+        name: 'ORDER_COMMISSION',
+        amount: { value: '-11.52' },
+        billing: { baseValue: '96.00', feePercentage: '12' },
+      }),
       event({ name: 'PAYMENT_TRANSACTION_FEE', amount: { value: '-3.07' } }),
       event({ name: 'DELIVERY_FEE_IFOOD', amount: { value: '-8.00' } }),
     ]);
@@ -53,12 +62,83 @@ describe('summarizeFinancialEvents', () => {
       commissionCents: 1_152,
       paymentFeeCents: 307,
       deliveryFeeCents: 800,
+      baseCents: 9_600,
+      subsidyCents: null,
+      serviceFeeCents: null,
+      refundCents: null,
       // 9600 - 1152 - 307 - 800.
       netCents: 7_341,
+      unknownEventNames: [],
     });
   });
 
-  it('evento sem impacto de repasse fica FORA do liquido', () => {
+  it('a sonda do Financial v3: subsidio do iFood soma, taxa de servico e passagem, a base e a sacola', () => {
+    // Extrato REAL (sandbox, 22/08/2026): sacola 59,80; cupom 10 do iFood;
+    // taxa de servico 0,99; Pix 50,79; saleBalance publicado 50,71.
+    const summary = summarizeFinancialEvents([
+      event({ name: 'ORDER_PAYMENT', amount: { value: '50.79' } }),
+      event({
+        name: 'ORDER_COMMISSION',
+        amount: { value: '-7.18' },
+        billing: { baseValue: '59.80', feePercentage: '12' },
+      }),
+      event({ name: 'PAYMENT_TRANSACTION_FEE', amount: { value: '-1.91' } }),
+      event({ name: 'SERVICE_FEE', amount: { value: '-0.99' } }),
+      event({ name: 'IFOOD_SUBSIDY', amount: { value: '10.00' } }),
+    ]);
+    const order = summary.get('pedido-1');
+    expect(order).toMatchObject({
+      commissionCents: 718,
+      paymentFeeCents: 191,
+      baseCents: 5_980,
+      subsidyCents: 1_000,
+      serviceFeeCents: 99,
+      refundCents: null,
+      // Repasse: 50,79 + 10,00 - 7,18 - 1,91 - 0,99 = 50,71.
+      netCents: 5_071,
+      unknownEventNames: [],
+    });
+    // E o liquido DA CASA pela sacola da o mesmo 50,71 — a taxa de servico
+    // nao entra (passagem) e o cupom e do iFood (nao e desconto da loja).
+    expect(
+      reconciledNetCents({
+        grossCents: 5_079,
+        baseCents: order?.baseCents ?? null,
+        merchantBenefitsCents: 0,
+        commissionCents: order?.commissionCents ?? null,
+        paymentFeeCents: order?.paymentFeeCents ?? null,
+        deliveryFeeCents: 0,
+        deliveredBy: 'MERCHANT',
+      }),
+    ).toBe(5_071);
+  });
+
+  it('estornos entram com sinal e nomes desconhecidos sao listados, nunca somados em silencio', () => {
+    const summary = summarizeFinancialEvents([
+      event({ name: 'ORDER_PAYMENT', amount: { value: '50.00' } }),
+      event({ name: 'ORDER_COMMISSION', amount: { value: '-6.00' } }),
+      event({ name: 'REFUND_ORDER_PARTIAL', amount: { value: '-5.00' } }),
+      event({ name: 'CHARGEBACK_CARD', amount: { value: '-2.00' } }),
+      event({ name: 'NEW_PARTNER_FEE_2027', amount: { value: '-1.00' } }),
+      event({ name: undefined, amount: { value: '-0.10' } }),
+    ]);
+    expect(summary.get('pedido-1')).toMatchObject({
+      commissionCents: 600,
+      refundCents: -700,
+      // O repasse soma tudo que o parceiro marcou como impacto — inclusive o
+      // desconhecido, que e o que o parceiro vai transferir de fato.
+      netCents: 5_000 - 600 - 700 - 100 - 10,
+      unknownEventNames: ['(sem nome)', 'NEW_PARTNER_FEE_2027'],
+    });
+    for (const name of ['ORDER_COMMISSION', 'IFOOD_SUBSIDY', 'SERVICE_FEE']) {
+      expect(KNOWN_FINANCIAL_EVENT_NAMES.has(name)).toBe(true);
+    }
+  });
+
+  it('hasTransferImpact=false exclui o evento de TODAS as parcelas, nao so do liquido', () => {
+    // Uma comissao que o parceiro marca "sem impacto no repasse" e lancamento
+    // informativo/estornado: soma-la gravaria como PARTNER uma cobranca que
+    // nunca vai sair do repasse.
     const summary = summarizeFinancialEvents([
       event({ name: 'ORDER_PAYMENT', amount: { value: '50.00' } }),
       event({
@@ -66,9 +146,14 @@ describe('summarizeFinancialEvents', () => {
         amount: { value: '-6.00' },
         hasTransferImpact: false,
       }),
+      event({
+        name: 'PAYMENT_TRANSACTION_FEE',
+        amount: { value: '-1.60' },
+        hasTransferImpact: false,
+      }),
     ]);
-    expect(summary.get('pedido-1')).toEqual({
-      commissionCents: 600,
+    expect(summary.get('pedido-1')).toMatchObject({
+      commissionCents: null,
       paymentFeeCents: null,
       deliveryFeeCents: null,
       netCents: 5_000,
@@ -88,17 +173,18 @@ describe('summarizeFinancialEvents', () => {
     const summary = summarizeFinancialEvents([
       event({ name: 'ORDER_COMMISSION', amount: { value: '-5.00' } }),
     ]);
-    expect(summary.get('pedido-1')).toEqual({
+    expect(summary.get('pedido-1')).toMatchObject({
       commissionCents: 500,
       paymentFeeCents: null,
       deliveryFeeCents: null,
+      baseCents: null,
       netCents: -500,
     });
   });
 });
 
 describe('reconciledNetCents', () => {
-  it('liquido da casa = bruto - taxas reais, com a entrega descontada so quando o parceiro entrega', () => {
+  it('liquido da casa = base - taxas reais, com a entrega descontada so quando o parceiro entrega', () => {
     const base = {
       grossCents: 9_600,
       commissionCents: 1_152,
@@ -113,7 +199,25 @@ describe('reconciledNetCents', () => {
     expect(reconciledNetCents({ ...base, deliveredBy: null })).toBe(8_141);
   });
 
-  it('null propaga: sem bruto, comissao ou taxa de pagamento nao ha liquido', () => {
+  it('a sacola (baseCents) vence o total pago; cupom da loja e estorno entram; subsidio/taxa de servico nao', () => {
+    // Sacola 59,80 com cupom de 5,00 da LOJA: o cliente pagou 54,80 + 0,99 de
+    // taxa de servico. Comissao e taxa sobre a sacola; liquido = 59,80 - 5,00
+    // - 7,18 - 1,91 = 45,71. Um estorno de 2,00 desconta.
+    expect(
+      reconciledNetCents({
+        grossCents: 5_579,
+        baseCents: 5_980,
+        merchantBenefitsCents: 500,
+        refundCents: -200,
+        commissionCents: 718,
+        paymentFeeCents: 191,
+        deliveryFeeCents: 0,
+        deliveredBy: 'MERCHANT',
+      }),
+    ).toBe(5_980 - 500 - 718 - 191 - 200);
+  });
+
+  it('null propaga: sem base, comissao ou taxa de pagamento nao ha liquido', () => {
     expect(
       reconciledNetCents({
         grossCents: null,
@@ -172,6 +276,52 @@ describe('reconciledNetCents', () => {
   });
 });
 
+describe('merchantBenefitsFromLink', () => {
+  it('soma so o cupom da LOJA gravado no vinculo; sem lista, null', () => {
+    expect(
+      merchantBenefitsFromLink([
+        { valueCents: 500, sponsor: 'MERCHANT' },
+        { valueCents: 1_000, sponsor: 'IFOOD' },
+        { valueCents: 250, sponsor: 'loja' },
+        { valueCents: -9, sponsor: 'MERCHANT' },
+      ]),
+    ).toBe(750);
+    expect(merchantBenefitsFromLink(null)).toBeNull();
+    expect(merchantBenefitsFromLink([])).toBe(0);
+  });
+});
+
+describe('planReconcileWindows', () => {
+  it('sem cursor: 4 janelas de 7 dias cobrindo os ultimos 28, a consulta 3 dias mais larga no inicio', () => {
+    const windows = planReconcileWindows(null, '2026-07-31');
+    expect(windows.map((w) => [w.begin, w.end, w.fetchBegin, w.closed])).toEqual([
+      ['2026-07-04', '2026-07-10', '2026-07-01', true],
+      ['2026-07-11', '2026-07-17', '2026-07-08', true],
+      ['2026-07-18', '2026-07-24', '2026-07-15', true],
+      // A janela que contem hoje fica ABERTA: o parceiro ainda pode publicar
+      // a comissao de ontem amanha. Relida a cada rodada, cursor parado.
+      ['2026-07-25', '2026-07-31', '2026-07-22', false],
+    ]);
+  });
+
+  it('com cursor: comeca no dia seguinte ao fim da ultima janela fechada e nao passa de hoje', () => {
+    const windows = planReconcileWindows('2026-07-24', '2026-07-31');
+    expect(windows.map((w) => [w.begin, w.end, w.closed])).toEqual([
+      ['2026-07-25', '2026-07-31', false],
+    ]);
+    // Cursor em dia: nada a ler.
+    expect(planReconcileWindows('2026-07-31', '2026-07-31')).toEqual([]);
+  });
+
+  it('atraso grande: no maximo 4 janelas por rodada, o resto fica para a proxima', () => {
+    const windows = planReconcileWindows('2026-05-01', '2026-07-31');
+    expect(windows).toHaveLength(4);
+    expect(windows[0].begin).toBe('2026-05-02');
+    expect(windows[3].end).toBe('2026-05-29');
+    expect(windows.every((w) => w.closed)).toBe(true);
+  });
+});
+
 type AnyRecord = Record<string, any>;
 
 function buildHarness(options: {
@@ -179,6 +329,7 @@ function buildHarness(options: {
   link?: AnyRecord | null;
   fetchError?: Error & { code?: string };
   adapterWithoutMethod?: boolean;
+  cursor?: { id: string; cursor: string | null; version: number } | null;
 }) {
   const connectionRow = {
     id: 'conn-1',
@@ -191,6 +342,7 @@ function buildHarness(options: {
     config: { merchantId: 'merchant-1' },
   };
   const updates: AnyRecord[] = [];
+  const cursorWrites: AnyRecord[] = [];
   const prisma: AnyRecord = {
     $queryRaw: jest.fn(async () => [connectionRow]),
     channelOrderLink: {
@@ -198,6 +350,17 @@ function buildHarness(options: {
       update: jest.fn(async (args: AnyRecord) => {
         updates.push(args);
         return args;
+      }),
+    },
+    integrationSyncCursor: {
+      findFirst: jest.fn(async () => options.cursor ?? null),
+      create: jest.fn(async (args: AnyRecord) => {
+        cursorWrites.push({ op: 'create', ...args });
+        return { id: 'cursor-new', version: 1 };
+      }),
+      updateMany: jest.fn(async (args: AnyRecord) => {
+        cursorWrites.push({ op: 'updateMany', ...args });
+        return { count: 1 };
       }),
     },
   };
@@ -226,7 +389,7 @@ function buildHarness(options: {
     connections as any,
     registry as any,
   );
-  return { service, prisma, updates, fetchFinancialEvents };
+  return { service, prisma, updates, cursorWrites, fetchFinancialEvents };
 }
 
 const PARTNER_EVENTS: IfoodFinancialEvent[] = [
@@ -252,6 +415,7 @@ function coveredLink(overrides: Record<string, any> = {}) {
     createdAt: new Date(),
     grossCents: 9_600,
     deliveredBy: 'MERCHANT',
+    benefits: null,
     commissionCents: 1_000, // estimativa antiga
     paymentFeeCents: 320,
     deliveryFeeCents: 500,
@@ -279,7 +443,66 @@ describe('ChannelFinanceReconciliationService', () => {
       deliveryFeeCents: 500,
       // Liquido DA CASA com as taxas reais: 9600 - 1152 - 320 (entrega
       // propria nao desconta a taxa de entrega). NUNCA a soma do repasse.
+      // Sem `billing.baseValue` no evento, a base e o total pago do vinculo.
       netCents: 8_128,
+      financeSource: 'PARTNER',
+    });
+  });
+
+  it('sonda do Financial v3: o vinculo do pedido real termina com liquido PARTNER = 5071', async () => {
+    // Sacola 59,80; cupom 10 do IFOOD (no vinculo como benefits); taxa de
+    // servico 0,99 (passagem); Pix 50,79. O parceiro publicou 7,18 + 1,91 e
+    // saleBalance 50,71 — o liquido conciliado bate com ele.
+    const h = buildHarness({
+      events: [
+        {
+          name: 'ORDER_PAYMENT',
+          amount: { value: '50.79' },
+          reference: { type: 'ORDER', id: 'pedido-sonda' },
+          hasTransferImpact: true,
+        },
+        {
+          name: 'ORDER_COMMISSION',
+          amount: { value: '-7.18' },
+          billing: { baseValue: '59.80', feePercentage: '12' },
+          reference: { type: 'ORDER', id: 'pedido-sonda' },
+          hasTransferImpact: true,
+        },
+        {
+          name: 'PAYMENT_TRANSACTION_FEE',
+          amount: { value: '-1.91' },
+          reference: { type: 'ORDER', id: 'pedido-sonda' },
+          hasTransferImpact: true,
+        },
+        {
+          name: 'SERVICE_FEE',
+          amount: { value: '-0.99' },
+          reference: { type: 'ORDER', id: 'pedido-sonda' },
+          hasTransferImpact: true,
+        },
+        {
+          name: 'IFOOD_SUBSIDY',
+          amount: { value: '10.00' },
+          reference: { type: 'ORDER', id: 'pedido-sonda' },
+          hasTransferImpact: true,
+        },
+      ],
+      link: coveredLink({
+        grossCents: 5_079,
+        benefits: [{ valueCents: 1_000, sponsor: 'IFOOD', description: 'cupom' }],
+        commissionCents: 609, // estimativa antiga sobre o total pago
+        paymentFeeCents: 163,
+        deliveryFeeCents: 0,
+        netCents: 4_307,
+      }),
+    });
+    await h.service.reconcileDueConnections(new Date());
+    expect(h.updates).toHaveLength(1);
+    expect(h.updates[0].data).toEqual({
+      commissionCents: 718,
+      paymentFeeCents: 191,
+      deliveryFeeCents: 0,
+      netCents: 5_071,
       financeSource: 'PARTNER',
     });
   });
@@ -316,11 +539,11 @@ describe('ChannelFinanceReconciliationService', () => {
     });
   });
 
-  it('vinculo mais velho que a janela fica INTACTO: fatia parcial nao vira total', async () => {
-    // Dia D+40: o iFood publica um ajuste de +2.00 para um pedido antigo. A
-    // janela so ve o ajuste — escrever a soma da fatia (-200) por cima do
-    // total ja conciliado (1152) corromperia um numero PARTNER que nada mais
-    // pode corrigir.
+  it('vinculo fora da janela fica INTATO: fatia parcial nao vira total', async () => {
+    // Dia D+60: o iFood publica um ajuste de +2.00 para um pedido antigo. As
+    // janelas desta rodada (ultimos 28 dias) so veem o ajuste — escrever a
+    // soma da fatia (-200) por cima do total ja conciliado (1152) corromperia
+    // um numero PARTNER que nada mais pode corrigir.
     const now = new Date('2026-07-31T12:00:00Z');
     const h = buildHarness({
       events: [
@@ -341,12 +564,83 @@ describe('ChannelFinanceReconciliationService', () => {
     const summary = await h.service.reconcileDueConnections(now);
     expect(h.updates).toHaveLength(0);
     expect(summary.updated).toBe(0);
-    // E a consulta cobre a vida financeira do pedido (30 dias), nao 24h —
-    // ajuste e evento original entram na MESMA soma.
+    // Janelas de 7 dias, cada consulta 3 dias mais larga no inicio para
+    // pegar o evento publicado antes de o vinculo existir.
+    expect(h.fetchFinancialEvents.mock.calls.map((call: any[]) => call[1])).toEqual([
+      expect.objectContaining({ beginDate: '2026-07-01', endDate: '2026-07-10' }),
+      expect.objectContaining({ beginDate: '2026-07-08', endDate: '2026-07-17' }),
+      expect.objectContaining({ beginDate: '2026-07-15', endDate: '2026-07-24' }),
+      expect.objectContaining({ beginDate: '2026-07-22', endDate: '2026-07-31' }),
+    ]);
+    expect(summary.windows).toBe(4);
+  });
+
+  it('so a janela que CONTEM o vinculo grava — um pedido de 12 dias atras nao recebe a soma de hoje', async () => {
+    const now = new Date('2026-07-31T12:00:00Z');
+    const h = buildHarness({
+      events: PARTNER_EVENTS,
+      link: coveredLink({ createdAt: new Date('2026-07-19T10:00:00Z') }),
+    });
+    await h.service.reconcileDueConnections(now);
+    // Quatro janelas leem o mesmo extrato (stub), mas so [07-18..07-24]
+    // cobre o vinculo: UMA escrita, nao quatro.
+    expect(h.updates).toHaveLength(1);
+  });
+
+  it('persiste o cursor so das janelas FECHADAS (create na primeira, updateMany com version depois)', async () => {
+    const now = new Date('2026-07-31T12:00:00Z');
+    const h = buildHarness({ events: [] });
+    await h.service.reconcileDueConnections(now);
+    // 3 janelas fechadas (07-10, 07-17, 07-24); a de 07-31 fica aberta.
+    expect(h.cursorWrites.map((w) => [w.op, w.data.cursor])).toEqual([
+      ['create', '2026-07-10'],
+      ['updateMany', '2026-07-17'],
+      ['updateMany', '2026-07-24'],
+    ]);
+    expect(h.cursorWrites[0].data).toMatchObject({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      connectionId: 'conn-1',
+      stream: RECONCILE_CURSOR_STREAM,
+      version: 1,
+    });
+    // O updateMany e condicionado ao tenant e a versao lida: a segunda
+    // escrita usa a versao que a primeira deixou.
+    expect(h.cursorWrites[1].where).toEqual({
+      id: 'cursor-new',
+      tenantId: 'tenant-1',
+      version: 1,
+    });
+    expect(h.cursorWrites[2].where).toEqual({
+      id: 'cursor-new',
+      tenantId: 'tenant-1',
+      version: 2,
+    });
+    expect(h.prisma.integrationSyncCursor.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: 'tenant-1',
+          connectionId: 'conn-1',
+          stream: RECONCILE_CURSOR_STREAM,
+        },
+      }),
+    );
+  });
+
+  it('com cursor persistido, a rodada comeca depois dele em vez de reler 28 dias', async () => {
+    const now = new Date('2026-07-31T12:00:00Z');
+    const h = buildHarness({
+      events: [],
+      cursor: { id: 'cursor-1', cursor: '2026-07-24', version: 5 },
+    });
+    await h.service.reconcileDueConnections(now);
+    expect(h.fetchFinancialEvents).toHaveBeenCalledTimes(1);
     expect(h.fetchFinancialEvents.mock.calls[0][1]).toMatchObject({
-      beginDate: '2026-07-01',
+      beginDate: '2026-07-22',
       endDate: '2026-07-31',
     });
+    // Janela aberta: o cursor NAO avanca.
+    expect(h.cursorWrites).toHaveLength(0);
   });
 
   it('e idempotente: extrato identico em link ja PARTNER nao gera escrita', async () => {
@@ -374,12 +668,14 @@ describe('ChannelFinanceReconciliationService', () => {
       { connectionId: 'conn-1', reason: 'FINANCIAL_UNAVAILABLE' },
     ]);
     expect(h.updates).toHaveLength(0);
+    expect(h.cursorWrites).toHaveLength(0);
   });
 
-  it('paginacao que nao acaba dentro do teto: pulado com FINANCIAL_EVENTS_TRUNCATED, sem gravar total pela metade', async () => {
-    // Uma loja grande num mes cheio pode passar de 20 paginas de 100. Somar
-    // so o que coube e carimbar PARTNER seria um total truncado com cara de
-    // conciliado; pular preserva a estimativa ate uma leitura completa.
+  it('janela que nao acaba dentro do teto: FINANCIAL_EVENTS_TRUNCATED, cursor parado, sem gravar total pela metade', async () => {
+    // Uma semana de loja grande pode passar de 20 paginas de 100. Somar so o
+    // que coube e carimbar PARTNER seria um total truncado com cara de
+    // conciliado; a janela fica aberta e a rodada para — a proxima tenta a
+    // MESMA semana de novo, em vez de pular 30 dias para sempre.
     const h = buildHarness({ events: PARTNER_EVENTS, link: coveredLink() });
     h.fetchFinancialEvents.mockImplementation(async () => ({
       page: 1,
@@ -392,6 +688,25 @@ describe('ChannelFinanceReconciliationService', () => {
     ]);
     expect(h.fetchFinancialEvents).toHaveBeenCalledTimes(20);
     expect(h.updates).toHaveLength(0);
+    expect(h.cursorWrites).toHaveLength(0);
+  });
+
+  it('nomes de evento desconhecidos sobem no resumo da rodada', async () => {
+    const h = buildHarness({
+      events: [
+        {
+          name: 'MYSTERY_FEE',
+          amount: { value: '-1.00' },
+          reference: { type: 'ORDER', id: 'pedido-1' },
+          hasTransferImpact: true,
+        },
+      ],
+      link: coveredLink(),
+    });
+    const summary = await h.service.reconcileDueConnections(new Date());
+    expect(summary.unknownEventNames).toEqual([
+      { connectionId: 'conn-1', names: ['MYSTERY_FEE'] },
+    ]);
   });
 
   it('adapter ainda sem fetchFinancialEvents: pulado com nome proprio', async () => {
@@ -402,14 +717,15 @@ describe('ChannelFinanceReconciliationService', () => {
     ]);
   });
 
-  it('respeita o intervalo por conexao: duas rodadas seguidas so consultam uma vez', async () => {
+  it('respeita o intervalo por conexao: duas rodadas seguidas leem uma rodada so', async () => {
     const h = buildHarness({ events: [] });
     const now = new Date('2026-07-31T12:00:00Z');
     await h.service.reconcileDueConnections(now);
     await h.service.reconcileDueConnections(
       new Date(now.getTime() + 60_000), // 1 min depois, intervalo padrao 1h
     );
-    expect(h.fetchFinancialEvents).toHaveBeenCalledTimes(1);
+    // 4 janelas da primeira rodada; a segunda nao consulta nada.
+    expect(h.fetchFinancialEvents).toHaveBeenCalledTimes(4);
   });
 
   it('pedido sem vinculo espelhado e ignorado sem escrita', async () => {

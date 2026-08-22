@@ -66,9 +66,12 @@ export const IFOOD_ENDPOINT_FAMILIES: readonly IfoodEndpointFamily[] = [
  * unico 4xx numa conexao recem-ligada seria "100% de erro".
  * `minEventsForAckRatio`: o ack e assincrono (diario de comandos), entao os
  * eventos do ULTIMO polling ainda nao confirmados nao podem virar violacao.
- * `pollingFastIntervalsTolerated`: o "Sincronizar agora" do operador logo
- * apos o polling agendado e UM intervalo curto legitimo; a violacao exige
- * repeticao alem da tolerancia.
+ * `pollingFastIntervalsTolerated`: ZERO desde 22/08/2026. A tolerancia de 2
+ * existia para o "Sincronizar agora" logo apos o polling agendado — mas esse
+ * botao agora AGENDA a execucao para `ultimo polling + 30 s` em vez de
+ * disparar um GET dentro da janela (integration-sync `start`), e a
+ * retentativa do run falho tem piso de 30 s. Nao sobrou intervalo curto
+ * legitimo: o primeiro ja e a violacao que o parceiro contaria.
  */
 export const IFOOD_MISUSE_THRESHOLDS = {
   windowMs: 24 * 60 * 60 * 1_000,
@@ -86,7 +89,7 @@ export const IFOOD_MISUSE_THRESHOLDS = {
   minEventsForAckRatio: 20,
   orderDetailMaxReads: 10,
   pollingMinIntervalMs: 30_000,
-  pollingFastIntervalsTolerated: 2,
+  pollingFastIntervalsTolerated: 0,
   inactivityMs: 90 * 24 * 60 * 60 * 1_000,
   /** Teto de amostras por conexao: acima disto as mais antigas caem. */
   maxSamplesPerConnection: 100_000,

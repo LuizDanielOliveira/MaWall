@@ -26,7 +26,7 @@ function snapshot(
     },
     productsWithoutMapping: 0,
     ordersAwaitingReprocess: 0,
-    finance: { partnerSourcedLinks: 5, totalLinks: 10 },
+    finance: { partnerSourcedLinks: 5, totalLinks: 10, homologationHeader: false },
     disputes: { open: 0 },
     webhook: {
       routeEnabled: true,
@@ -74,19 +74,20 @@ describe('prontidao para producao — nucleo puro', () => {
         connection: null,
         catalog: { activeMappings: 0, lastPublishedAt: null },
         productsWithoutMapping: null,
-        finance: { partnerSourcedLinks: 0, totalLinks: 0 },
+        finance: { partnerSourcedLinks: 0, totalLinks: 0, homologationHeader: false },
         disputes: { open: 0 },
         webhook: { routeEnabled: false, lastReceiptAt: null, receipts: 0 },
         adapter: null,
       });
 
-      // Disputas e a UNICA excecao legitima: zero disputa aberta e um fato
-      // observado, nao uma ausencia de informacao.
+      // Disputas e o header de homologacao sao as DUAS excecoes legitimas:
+      // zero disputa aberta e "o ambiente nao pede dado sintetico ao
+      // Financial" sao fatos observados, nao ausencia de informacao.
       expect(
         result.items
           .filter((entry) => entry.status === 'READY')
           .map((entry) => entry.key),
-      ).toEqual(['disputes_pending']);
+      ).toEqual(['finance_homologation_header', 'disputes_pending']);
     });
 
     it('sem conexao, os itens dependentes ficam BLOCKED e nao UNKNOWN', () => {
@@ -198,7 +199,9 @@ describe('prontidao para producao — nucleo puro', () => {
   describe('financeiro', () => {
     it('so aprova com pedido realmente conciliado pelo parceiro', () => {
       const result = buildProductionReadiness(
-        snapshot({ finance: { partnerSourcedLinks: 0, totalLinks: 80 } }),
+        snapshot({
+          finance: { partnerSourcedLinks: 0, totalLinks: 80, homologationHeader: false },
+        }),
       );
 
       expect(item(result, 'finance_reconciliation').status).toBe(
@@ -210,6 +213,35 @@ describe('prontidao para producao — nucleo puro', () => {
       expect(item(result, 'finance_reconciliation').detail).toMatch(
         /ESTIMATIVA/,
       );
+    });
+
+    it('header de homologacao ligado e ACTION_REQUIRED do sistema: o Financial responde dado sintetico', () => {
+      const on = buildProductionReadiness(
+        snapshot({
+          finance: { partnerSourcedLinks: 5, totalLinks: 10, homologationHeader: true },
+        }),
+      );
+      expect(item(on, 'finance_homologation_header')).toMatchObject({
+        status: 'ACTION_REQUIRED',
+        owner: 'SYSTEM',
+        evidence: { homologationHeader: true },
+      });
+      expect(item(on, 'finance_homologation_header').detail).toMatch(
+        /IFOOD_FINANCIAL_HOMOLOGATION_HEADER/,
+      );
+      expect(item(on, 'finance_homologation_header').detail).toMatch(/preflight/);
+
+      // Desligado e um fato observado na configuracao: READY, como o zero de
+      // disputas — e independente da conciliacao ter acontecido ou nao.
+      const off = buildProductionReadiness(
+        snapshot({
+          finance: { partnerSourcedLinks: 0, totalLinks: 0, homologationHeader: false },
+        }),
+      );
+      expect(item(off, 'finance_homologation_header')).toMatchObject({
+        status: 'READY',
+        evidence: { homologationHeader: false },
+      });
     });
   });
 

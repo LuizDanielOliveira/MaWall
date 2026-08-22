@@ -68,6 +68,19 @@ export type ChannelOrderPayload = {
   benefitsCents?: number | null;
   pendingCents?: number | null;
   deliveryObservations?: string | null;
+  /**
+   * Observacao do PEDIDO (`extraInfo` do iFood): o que o cliente escreveu
+   * para a loja, nao para o entregador ("sem talher", "cortar em 8"). Ate
+   * 22/08/2026 o adapter nem lia o campo — a informacao existia no parceiro
+   * e nunca chegava a cozinha nem a comanda.
+   */
+  orderObservations?: string | null;
+  /**
+   * Instante em que o PARCEIRO criou o pedido (ISO cru do iFood). E o
+   * relogio do SLA de aceite: o parceiro conta os 8 min daqui, e o nosso
+   * `createdAt` local so existe depois do polling (ate 30 s de atraso).
+   */
+  createdAt?: string | null;
   /** Codigo que o ENTREGADOR informa na coleta (deliveredBy=IFOOD). */
   pickupCode?: string | null;
   /** Localizador do 0800 intermediado do cliente (expira ~3h pos-entrega). */
@@ -75,6 +88,15 @@ export type ChannelOrderPayload = {
   orderType?: string | null;
   deliveryAddress?: {
     formatted?: string | null;
+    /**
+     * Partes do endereco, para montar a linha quando o parceiro omite
+     * `formattedAddress` (o sandbox ja mandou so `streetName`/`streetNumber`).
+     */
+    street?: string | null;
+    number?: string | null;
+    city?: string | null;
+    state?: string | null;
+    postalCode?: string | null;
     neighborhood?: string | null;
     complement?: string | null;
     /**
@@ -168,6 +190,12 @@ export type MaterializationPlan = {
    * os dois sao consequencia do aceite, nao da chegada.
    */
   awaitingAcceptance: boolean;
+  /**
+   * Observacao do PEDIDO (para a loja), separada da observacao da ENTREGA
+   * (para o entregador) porque quem le e outra pessoa: esta vai para a
+   * cozinha e a comanda; a da entrega vai para a rua.
+   */
+  orderObservations: string | null;
   /** Entrega: dados que so fazem sentido quando o pedido e aceito. */
   delivery: {
     /** `MERCHANT` = frota propria; `IFOOD` = entregador do parceiro. */
@@ -498,13 +526,26 @@ export function planChannelOrderMaterialization(
     return { kind: 'SKIPPED', reason: MATERIALIZATION_REASONS.CANCELLED };
   }
 
-  const status = STATUS_MAP[sourceStatus];
-  if (!status) {
+  const mappedStatus = STATUS_MAP[sourceStatus];
+  if (!mappedStatus) {
     return {
       kind: 'SKIPPED',
       reason: `channel_order_status_unmapped:${sourceStatus || 'EMPTY'}`,
     };
   }
+  const channel = channelFromOrderType(text(payload.orderType));
+  // TOTEM / salao (DINE_IN): o cliente ja esta sentado e o pedido nao passa
+  // por aceite — nao ha "recusar" um cliente na mesa, e o parceiro confirma
+  // o pedido de Totem sozinho. Quando o PLC chega ISOLADO na pagina (o CFM
+  // do parceiro vem no polling seguinte), materializa-lo como DRAFT deixava
+  // um "Aceitar" na fila para um pedido que ninguem precisa aceitar e a
+  // cozinha parada ate alguem clicar. Nasce confirmado: o sync o leva pelo
+  // pipeline do aceite vindo do parceiro (sem ecoar ACCEPT_ORDER).
+  const dineIn = channel === OrderChannel.DINE_IN;
+  const status =
+    dineIn && mappedStatus === OrderStatus.DRAFT
+      ? OrderStatus.SENT
+      : mappedStatus;
 
   const items = payload.items ?? [];
   if (items.length === 0) {
@@ -609,7 +650,7 @@ export function planChannelOrderMaterialization(
         // obrigatorio como o TAKEOUT. Materializa-lo como DELIVERY (ate
         // 22/08/2026) mandava o pedido para a Central de Rotas esperando um
         // motoboy para um cliente sentado na mesa.
-        channel: channelFromOrderType(text(payload.orderType)),
+        channel,
         code: payload.displayId?.toString().trim() || null,
         customerName: payload.customerName?.toString().trim() || null,
         customerPhone: payload.customerPhone?.toString().trim() || null,
@@ -631,10 +672,26 @@ export function planChannelOrderMaterialization(
         (intCents(payload.deliveryFeeCents) ?? 0) -
         (intCents(payload.additionalFeesCents) ?? 0) +
         (intCents(payload.benefitsCents) ?? 0),
-      awaitingAcceptance: AWAITING_ACCEPTANCE.has(sourceStatus),
+      // DINE_IN nunca aguarda aceite (ver `dineIn` acima).
+      awaitingAcceptance: !dineIn && AWAITING_ACCEPTANCE.has(sourceStatus),
+      orderObservations: text(payload.orderObservations),
       delivery: extractChannelDelivery(payload),
     },
   };
+}
+
+/**
+ * Instante em que o PARCEIRO criou o pedido, ou null quando o payload nao o
+ * traz ou o traz ilegivel. Nunca inventa: um SLA contado de um relogio
+ * errado e pior que um contado do relogio local.
+ */
+export function extractChannelPartnerCreatedAt(
+  payload: ChannelOrderPayload,
+): Date | null {
+  const raw = text(payload.createdAt);
+  if (!raw) return null;
+  const at = new Date(raw);
+  return Number.isFinite(at.getTime()) ? at : null;
 }
 
 /**
@@ -656,7 +713,7 @@ export function extractChannelDelivery(payload: ChannelOrderPayload) {
   const nullIsland = latitude === 0 && longitude === 0;
   return {
     deliveredBy: text(payload.deliveredBy),
-    addressLine: text(address.formatted),
+    addressLine: text(address.formatted) ?? composeAddressLine(address),
     neighborhood: text(address.neighborhood),
     complement: text(address.complement),
     // Referencia preservada: antes era descartada aqui e o entregador saia
@@ -670,6 +727,36 @@ export function extractChannelDelivery(payload: ChannelOrderPayload) {
     pendingCents: finite(payload.pendingCents),
     observations: text(payload.deliveryObservations),
   };
+}
+
+/**
+ * Linha de endereco montada das PARTES, quando o parceiro nao manda o
+ * `formattedAddress` (o sandbox do iFood ja entregou pedido so com
+ * `streetName`/`streetNumber`/`city`). Ate 22/08/2026 o pedido nascia SEM
+ * endereco na nota e na rota — com as partes todas no payload.
+ *
+ * Formato: `rua, numero · complemento · bairro · cidade/UF · CEP` — o mesmo
+ * conteudo que o `formattedAddress` do parceiro carrega quando vem. Parte
+ * ausente some com o separador; nenhuma parte = null (nao e endereco).
+ */
+export function composeAddressLine(
+  address: NonNullable<ChannelOrderPayload['deliveryAddress']>,
+): string | null {
+  const street = text(address.street);
+  const number = text(address.number);
+  const city = text(address.city);
+  const state = text(address.state);
+  const streetPart =
+    street && number ? `${street}, ${number}` : (street ?? number);
+  const cityPart = city && state ? `${city}/${state}` : (city ?? state);
+  const parts = [
+    streetPart,
+    text(address.complement),
+    text(address.neighborhood),
+    cityPart,
+    text(address.postalCode),
+  ].filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 /**
@@ -805,16 +892,66 @@ function cents(value: number | null): number | null {
 }
 
 /**
- * Calcula o financeiro congelavel de um pedido de canal (formula v2).
+ * Patrocinadores de cupom cujo valor SAI do bolso da loja. O parceiro escreve
+ * `MERCHANT` em `sponsorshipValues[].name`; `LOJA` cobre o dialeto em
+ * portugues que a doc publica ja mostrou. `IFOOD` e qualquer outro nome e
+ * dinheiro do parceiro — nao toca o liquido da casa.
+ */
+export const MERCHANT_SPONSOR_NAMES: ReadonlySet<string> = new Set([
+  'MERCHANT',
+  'LOJA',
+]);
+
+/**
+ * Soma dos cupons bancados pela LOJA (centavos). Null quando o payload nao
+ * trouxe `benefits[]` — zero so quando trouxe e nenhum e da loja.
+ */
+export function merchantSponsoredBenefitsCents(
+  payload: ChannelOrderPayload,
+): number | null {
+  if (!Array.isArray(payload.benefits)) return null;
+  let total = 0;
+  for (const raw of payload.benefits) {
+    if (!raw || typeof raw !== 'object') continue;
+    const sponsor = text(raw.sponsor)?.toUpperCase() ?? '';
+    if (!MERCHANT_SPONSOR_NAMES.has(sponsor)) continue;
+    total += intCents(raw.valueCents) ?? 0;
+  }
+  return total;
+}
+
+/**
+ * Calcula o financeiro congelavel de um pedido de canal (formula v3).
+ *
+ * A BASE da comissao e da taxa de pagamento e a SACOLA (`subTotalCents`, a
+ * soma dos itens antes de taxa de entrega, taxa de servico e cupom) — e o
+ * que o parceiro comissiona de fato. Ate 22/08/2026 a formula incidia sobre o
+ * total PAGO, que inclui a taxa de servico (que e do iFood) e ja descontou o
+ * cupom (que pode ser do iFood): a estimativa divergia do extrato em todo
+ * pedido com cupom ou taxa de servico. `grossCents` (total pago) continua
+ * congelado como informacao; quando o payload nao traz a sacola, ele e o
+ * fallback da base.
+ *
+ * Exemplo REAL da sonda do Financial v3 (sandbox, 22/08/2026):
+ *   sacola 59,80 · cupom 10,00 patrocinado pelo IFOOD · taxa de servico 0,99
+ *   (do iFood, passagem) · cliente pagou 50,79 no Pix
+ *   comissao 12% x 59,80 = 7,176 -> 7,18
+ *   taxa de pagamento 3,2% x 59,80 = 1,9136 -> 1,91
+ *   liquido da casa = 59,80 - 0 (cupom da loja) - 7,18 - 1,91 = 50,71
+ *   (= `saleBalance` que o parceiro publica; a taxa de servico e o cupom do
+ *   iFood nao entram, e o cupom da LOJA entraria como desconto).
  *
  * Regras (decididas, nao heuristicas):
  * - a comissao muda conforme QUEM entrega (`commissionBpsIfoodDelivery` vs
- *   `commissionBps`) e incide sobre o BRUTO;
+ *   `commissionBps`) e incide sobre a SACOLA (fallback: total pago);
  * - a taxa de pagamento online so existe em pedido prepago; `prepaid=false`
  *   produz taxa ZERO (valor real), `prepaid=null` produz taxa null ("nao sei");
- * - a taxa de entrega so sai do liquido quando o parceiro entrega — na entrega
- *   propria ela e receita da casa;
- * - liquido exige bruto + comissao + taxa de pagamento conhecidos; qualquer
+ *   incide sobre a MESMA base da comissao;
+ * - o liquido da casa = base - cupons patrocinados pela LOJA - comissao -
+ *   taxa de pagamento - (taxa de entrega, so quando o parceiro entrega — na
+ *   entrega propria ela e receita da casa); taxa de servico do parceiro e
+ *   cupom do parceiro NUNCA entram (sao passagem);
+ * - liquido exige base + comissao + taxa de pagamento conhecidos; qualquer
  *   ausencia derruba o liquido para null, NUNCA para um numero pela metade;
  *   quando o PARCEIRO entrega, a taxa de entrega entra na mesma regra —
  *   desconhecida (null) derruba o liquido, porque `?? 0` ali afirmaria
@@ -829,6 +966,12 @@ export function computeChannelFinance(
   // Mesmo extrator da materializacao/aceite: um segundo parser divergiria.
   const delivery = extractChannelDelivery(payload);
   const grossCents = cents(finite(payload.totalCents));
+  // Base comissionada: a sacola. Sem ela no payload, o total pago (a unica
+  // base que existe) — e a estimativa fica marcada pela propria ausencia.
+  const subTotalCents = cents(finite(payload.subTotalCents));
+  const baseCents = subTotalCents ?? grossCents;
+  // Cupom da LOJA e desconto que a casa deu; do iFood e passagem.
+  const merchantBenefitsCents = merchantSponsoredBenefitsCents(payload) ?? 0;
   const deliveryFeeCents = cents(delivery.feeCents);
   const pendingCents = cents(delivery.pendingCents);
 
@@ -845,8 +988,8 @@ export function computeChannelFinance(
   // Math.round, nunca truncamento: 12,5% de R$ 49,99 da 624,875 centavos, e
   // truncar sistematicamente roubaria um centavo de cada pedido.
   const commissionCents =
-    bps !== null && grossCents !== null
-      ? Math.round((grossCents * bps) / 10000)
+    bps !== null && baseCents !== null
+      ? Math.round((baseCents * bps) / 10000)
       : null;
 
   // Taxa de pagamento: pedido NAO prepago tem taxa zero REAL (o parceiro so
@@ -854,8 +997,8 @@ export function computeChannelFinance(
   // sei" — null, nunca zero em silencio.
   const paymentFeeCents =
     prepaid === true
-      ? paymentFeeBps !== null && grossCents !== null
-        ? Math.round((grossCents * paymentFeeBps) / 10000)
+      ? paymentFeeBps !== null && baseCents !== null
+        ? Math.round((baseCents * paymentFeeBps) / 10000)
         : null
       : prepaid === false
         ? 0
@@ -864,13 +1007,14 @@ export function computeChannelFinance(
     prepaid === true && paymentFeeCents !== null ? paymentFeeBps : null;
 
   const netCents =
-    grossCents !== null &&
+    baseCents !== null &&
     commissionCents !== null &&
     paymentFeeCents !== null &&
     // Taxa de entrega desconhecida com entrega do PARCEIRO e uma parcela que
     // falta: `?? 0` a chamaria de entrega gratis e inflaria o liquido.
     !(partnerDelivery && deliveryFeeCents === null)
-      ? grossCents -
+      ? baseCents -
+        merchantBenefitsCents -
         commissionCents -
         paymentFeeCents -
         (partnerDelivery ? (deliveryFeeCents ?? 0) : 0)
@@ -1151,7 +1295,138 @@ export const ORDER_TIMELINE_FULLCODES = new Set([
   'DELIVERY_CANCELLATION_REQUESTED',
   'CONSUMER_CANCELLATION_ACCEPTED',
   'CONSUMER_CANCELLATION_DENIED',
+  // O CAN em si. O status do pedido ja era aplicado por ele, mas o METADATA
+  // (quem cancelou, por que, com que codigo) era descartado no ack: a tela
+  // dizia "Cancelado no canal pelo parceiro" sem origem nem motivo, e o
+  // operador ligava para o iFood para descobrir o que o evento ja trazia.
+  'CANCELLED',
 ]);
+
+/**
+ * Codigo curto do evento de CICLO DE VIDA do pedido (polling do iFood) ->
+ * status externo, no MESMO vocabulario que o adapter grava em
+ * `payload.status` (`STATUS_BY_CODE`). Os dois precisam coincidir: o status
+ * do vinculo e lido por `TERMINAL_ORDER_STATUS`/`PARTNER_CONFIRMED_STATUS`
+ * no sync tanto quando vem do registro quanto quando vem so do evento.
+ */
+export const PARTNER_STATUS_BY_EVENT_CODE: Readonly<Record<string, string>> = {
+  PLC: 'PLACED',
+  CFM: 'CONFIRMED',
+  RTP: 'READY',
+  DSP: 'DISPATCHED',
+  CON: 'CONCLUDED',
+  CAN: 'CANCELLED',
+};
+
+/** Evento de status do pedido vindo do polling, ja saneado. */
+export type ChannelOrderStatusEvent = {
+  /** Codigo curto do parceiro (PLC, CFM, ...). */
+  code: string;
+  /** Status externo normalizado (PLACED, CONFIRMED, ...). */
+  externalStatus: string;
+  /** ISO do instante do evento; null quando o parceiro nao o informou. */
+  at: string | null;
+  /** Metadata enxuto (CANCEL_*), quando o evento o trouxe. */
+  metadata?: Record<string, string>;
+};
+
+/**
+ * Eventos de STATUS do pedido (`page.channelEvents`), o mais NOVO por pedido.
+ *
+ * E a ponte do item A-05: para pedido JA vinculado o adapter nao rele o
+ * detalhe a cada CFM/RTP/DSP/CON/CAN (orcamento de 10 leituras por pedido do
+ * iFood) e emite so o evento. O sync aplica o status por aqui, sem registro.
+ *
+ * Mesmo criterio de cronologia do adapter: `createdAt` decide; sem ele vale a
+ * ordem da pagina (o ultimo sobrescreve), porque perder um CAN entregue por
+ * ultimo e pior que regredir um estado intermediario.
+ */
+export function groupOrderStatusEventsByOrder(
+  events: unknown,
+): Map<string, ChannelOrderStatusEvent> {
+  const byOrder = new Map<
+    string,
+    ChannelOrderStatusEvent & { createdAtMs: number | null }
+  >();
+  if (!Array.isArray(events)) return byOrder;
+  for (const raw of events) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const entry = raw as Record<string, unknown>;
+    const code = typeof entry.code === 'string' ? entry.code.trim() : '';
+    const externalStatus = PARTNER_STATUS_BY_EVENT_CODE[code];
+    if (!externalStatus) continue;
+    const orderId =
+      typeof entry.orderId === 'string' ? entry.orderId.trim() : '';
+    if (!orderId) continue;
+    const atRaw =
+      typeof entry.createdAt === 'string'
+        ? entry.createdAt
+        : typeof entry.at === 'string'
+          ? entry.at
+          : null;
+    const parsedMs = atRaw ? Date.parse(atRaw) : Number.NaN;
+    const createdAtMs = Number.isNaN(parsedMs) ? null : parsedMs;
+    const current = byOrder.get(orderId);
+    const olderThanCurrent =
+      current !== undefined &&
+      current.createdAtMs !== null &&
+      createdAtMs !== null &&
+      createdAtMs < current.createdAtMs;
+    if (olderThanCurrent) continue;
+    const metadata = slimMetadata(entry.metadata);
+    byOrder.set(orderId, {
+      code,
+      externalStatus,
+      at: createdAtMs !== null ? new Date(createdAtMs).toISOString() : null,
+      ...(metadata ? { metadata } : {}),
+      createdAtMs,
+    });
+  }
+  const result = new Map<string, ChannelOrderStatusEvent>();
+  for (const [orderId, { createdAtMs: _ignored, ...event }] of byOrder) {
+    result.set(orderId, event);
+  }
+  return result;
+}
+
+/**
+ * Motivo do cancelamento vindo do parceiro, composto do metadata do CAN.
+ *
+ * `Cancelado no canal pelo parceiro.` continua sendo a base (e o que a tela,
+ * a auditoria e os relatorios ja conhecem); origem e motivo entram quando o
+ * evento os trouxe. Sem metadata, a frase fixa de sempre — nunca inventa.
+ */
+export function describePartnerCancellation(
+  metadata: Record<string, string> | null | undefined,
+): string {
+  const base = 'Cancelado no canal pelo parceiro';
+  if (!metadata) return `${base}.`;
+  const origin = metadata.CANCEL_ORIGIN;
+  const reason = metadata.CANCEL_REASON;
+  const code = metadata.CANCEL_CODE;
+  const occurrence = metadata.CANCELLATION_OCCURRENCE_TYPE;
+  const parts: string[] = [];
+  if (origin) parts.push(`origem: ${origin}`);
+  if (code) parts.push(`codigo ${code}`);
+  if (occurrence) parts.push(`ocorrencia: ${occurrence}`);
+  const head = parts.length > 0 ? `${base} (${parts.join(', ')})` : base;
+  return reason ? `${head}: ${reason}` : `${head}.`;
+}
+
+/**
+ * Metadata do ULTIMO `CANCELLED` da linha do tempo do vinculo — e de la que
+ * o caminho por REGISTRO (detalhe do pedido) le origem e motivo, porque o
+ * detalhe do iFood nao carrega o evento, so o polling.
+ */
+export function latestCancellationMetadata(
+  timeline: readonly ChannelLogisticsEvent[],
+): Record<string, string> | null {
+  for (let index = timeline.length - 1; index >= 0; index -= 1) {
+    const event = timeline[index];
+    if (event.fullCode === 'CANCELLED') return event.metadata ?? null;
+  }
+  return null;
+}
 
 /** Entrada da linha do tempo persistida em `ChannelOrderLink.logisticsEvents`. */
 export type ChannelLogisticsEvent = {
@@ -1185,6 +1460,9 @@ const LOGISTICS_METADATA_KEYS = [
   'CANCEL_ORIGIN',
   'CANCEL_STAGE',
   'CANCEL_USER',
+  // Tipo da ocorrencia do CAN (ex.: ORDER_CANCELLED_BY_CONSUMER): junto com
+  // CANCEL_ORIGIN/CANCEL_CODE/CANCEL_REASON compoe o `cancelReason` do pedido.
+  'CANCELLATION_OCCURRENCE_TYPE',
 ] as const;
 
 function slimMetadata(value: unknown): Record<string, string> | undefined {

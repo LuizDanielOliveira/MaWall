@@ -170,6 +170,7 @@ describe('M4 — renderização de documentos térmicos', () => {
             preparationStartAt: '2026-08-21T21:20:00.000Z',
           },
           deliveryObservations: 'Deixar na portaria\nNão tocar a campainha',
+          orderObservations: 'Sem talher\nCortar em 8',
         },
       },
     };
@@ -214,6 +215,10 @@ describe('M4 — renderização de documentos térmicos', () => {
     expect(text).toContain('OBS. DA ENTREGA:');
     expect(text).toContain('Deixar na portaria\n');
     expect(text).toContain('N\x84o tocar a campainha\n');
+    // Observacao do PEDIDO (extraInfo) em secao propria, separada da entrega.
+    expect(text).toContain('OBS. DO PEDIDO:');
+    expect(text).toContain('Sem talher\n');
+    expect(text).toContain('Cortar em 8\n');
   });
 
   it('conta final: totais, pagamentos e rodapé não-fiscal', () => {

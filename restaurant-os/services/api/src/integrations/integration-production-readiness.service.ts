@@ -85,7 +85,11 @@ export class IntegrationProductionReadinessService {
         // `productsWithoutMapping`, que vira `null` porque a contagem existe e
         // nao pode ser feita.
         ordersAwaitingReprocess: 0,
-        finance: { partnerSourcedLinks: 0, totalLinks: 0 },
+        finance: {
+          partnerSourcedLinks: 0,
+          totalLinks: 0,
+          homologationHeader: this.financialHomologationHeaderEnabled(),
+        },
         disputes: { open: 0 },
         webhook: {
           routeEnabled: this.webhookRouteEnabled(),
@@ -230,7 +234,11 @@ export class IntegrationProductionReadinessService {
         .mayMaterializeOrder
         ? mirroredNotMaterialized
         : 0,
-      finance: { partnerSourcedLinks, totalLinks },
+      finance: {
+        partnerSourcedLinks,
+        totalLinks,
+        homologationHeader: this.financialHomologationHeaderEnabled(),
+      },
       disputes: { open: openDisputes },
       webhook: {
         routeEnabled: this.webhookRouteEnabled(),
@@ -239,6 +247,18 @@ export class IntegrationProductionReadinessService {
       },
       adapter: this.adapterCapabilities(connection.adapterVersion),
     };
+  }
+
+  /**
+   * `IFOOD_FINANCIAL_HOMOLOGATION_HEADER` lido da config TIPADA (o schema
+   * declara a chave com default `false`): ligado, o Financial v3 responde
+   * dado sintetico e o item do checklist cobra o desligamento.
+   */
+  private financialHomologationHeaderEnabled() {
+    return (
+      this.config.get<string>('IFOOD_FINANCIAL_HOMOLOGATION_HEADER', 'false') ===
+      'true'
+    );
   }
 
   private webhookRouteEnabled() {

@@ -3441,6 +3441,7 @@ const ptBR = {
       title: "Pedido agendado",
       deliveryAtLabel: "Entrega combinada",
       prepareAtLabel: "Iniciar preparo",
+      receivedAtLabel: "Recebido",
       dontStartBefore:
         "Não inicie o preparo antes da hora — o cliente escolheu este horário e o prazo do iFood conta a partir dele.",
       whenToday: "hoje às {{time}}",
@@ -3537,6 +3538,7 @@ const ptBR = {
     },
     channelDelivery: {
       observationsTitle: "Observações da entrega",
+      orderObservationsTitle: "Observações do pedido",
     },
     channelSla: {
       remaining: "Aceitar em {{time}}",
@@ -7005,6 +7007,7 @@ const ptBR = {
         benefitOther: "Cupom ({{sponsor}})",
         document: "CPF/CNPJ na nota",
         deliveryObservations: "Observações da entrega",
+        orderObservations: "Observações do pedido",
         method: {
           credit: "Crédito",
           debit: "Débito",

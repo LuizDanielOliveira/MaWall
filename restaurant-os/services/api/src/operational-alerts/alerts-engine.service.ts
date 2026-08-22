@@ -1104,10 +1104,14 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       }
       if (report.violations.length === 0) continue;
       violating.push(connection.id);
+      // POLLING_TOO_FAST: o PRIMEIRO intervalo curto e WARNING (tolerancia
+      // zero no gravador; um unico escorregao — restart de pod, clique
+      // manual numa versao antiga — nao e bloqueio iminente); repetido vira
+      // CRITICAL, porque ai e cadencia, e cadencia e o que o iFood pune.
       const critical = report.violations.some(
         (violation) =>
           violation.type === 'ACK_RATIO_LOW' ||
-          violation.type === 'POLLING_TOO_FAST',
+          (violation.type === 'POLLING_TOO_FAST' && violation.fastIntervals > 1),
       );
       const summary = report.violations
         .map((violation) => describeIfoodMisuseViolation(violation))

@@ -393,14 +393,23 @@ describe('IfoodMisuseMetricsRecorder', () => {
     });
     expect(snapshot.violations).toEqual([]);
 
-    // "Sincronizar agora" duas vezes: tolerado (2).
+    // Tolerancia ZERO (P1-5): o PRIMEIRO intervalo curto ja e violacao. O
+    // "Sincronizar agora" deixou de ser motivo legitimo — ele agenda a
+    // execucao para `ultimo + 30 s` em vez de furar a janela.
     poll(T0 + 95_050);
-    poll(T0 + 100_050);
     snapshot = recorder.snapshot(CONNECTION, T0 + 100_050);
-    expect(snapshot.polling.fastIntervals).toBe(2);
-    expect(snapshot.violations).toEqual([]);
+    expect(snapshot.polling.fastIntervals).toBe(1);
+    expect(snapshot.violations).toEqual([
+      {
+        type: 'POLLING_TOO_FAST',
+        minIntervalMs: 5_000,
+        limitMs: 30_000,
+        fastIntervals: 1,
+      },
+    ]);
 
-    // A terceira vez vira violacao.
+    // Repetido: a contagem sobe (e o alerta vira CRITICAL no motor).
+    poll(T0 + 100_050);
     poll(T0 + 105_050);
     snapshot = recorder.snapshot(CONNECTION, T0 + 110_000);
     expect(snapshot.violations).toEqual([
@@ -465,7 +474,7 @@ describe('IfoodMisuseMetricsRecorder', () => {
       minEventsForAckRatio: 20,
       orderDetailMaxReads: 10,
       pollingMinIntervalMs: 30_000,
-      pollingFastIntervalsTolerated: 2,
+      pollingFastIntervalsTolerated: 0,
       inactivityMs: 90 * 24 * HOUR,
     });
     // Observacao sem conexao e ignorada em silencio.

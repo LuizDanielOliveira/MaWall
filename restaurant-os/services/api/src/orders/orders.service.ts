@@ -136,6 +136,8 @@ type ChannelLinkProjection = {
   orderTiming: string | null;
   scheduledTo: Date | null;
   preparationStartAt: Date | null;
+  /** Relogio do PARCEIRO (A-06): o SLA de aceite do cartao conta daqui. */
+  partnerCreatedAt: Date | null;
   externalStatus: string;
   connectionId: string;
   externalId: string;
@@ -152,6 +154,7 @@ const CHANNEL_LINK_SELECT = {
   orderTiming: true,
   scheduledTo: true,
   preparationStartAt: true,
+  partnerCreatedAt: true,
   externalStatus: true,
   connectionId: true,
   externalId: true,

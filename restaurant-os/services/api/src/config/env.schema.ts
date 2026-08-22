@@ -299,6 +299,19 @@ export const envSchema = z
      */
     IFOOD_WEBHOOK_ENABLED: z.enum(['true', 'false']).default('false'),
     /**
+     * Header `x-request-homologation: true` nas chamadas do Financial v3.
+     *
+     * O sandbox do iFood so responde o modulo Financial com este header; em
+     * PRODUCAO ele faz o parceiro devolver dado de HOMOLOGACAO no lugar do
+     * extrato real — comissao, repasse e conciliacao da loja sairiam de um
+     * conjunto sintetico com carimbo de verdade. Por isso e ambiente, nunca
+     * configuracao de conexao, nasce `false` e o preflight de producao
+     * recusa o deploy com ele ligado (`FINANCIAL_HOMOLOGATION_HEADER_IN_PRODUCTION`).
+     */
+    IFOOD_FINANCIAL_HOMOLOGATION_HEADER: z
+      .enum(['true', 'false'])
+      .default('false'),
+    /**
      * Quanto tempo a rota do iFood espera a INGESTAO duravel.
      *
      * Existe porque o 202 e um acknowledgment definitivo: o parceiro nao
