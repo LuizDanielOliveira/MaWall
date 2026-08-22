@@ -19,6 +19,10 @@ import type {
   CanonicalRecord,
 } from '../contracts/canonical-contract';
 import type { CommandOutcome } from '../provider-command-journal';
+import {
+  classifyPartnerRejection,
+  formatPartnerRejection,
+} from '../catalog-publication';
 import { FetchHttpTransport } from './fetch-http.transport';
 
 /**
@@ -196,6 +200,69 @@ export type IfoodOpeningHoursShift = {
 export type IfoodOpeningHours = {
   storeId: string | null;
   shifts: IfoodOpeningHoursShift[];
+};
+
+/**
+ * Item da LISTA de merchants que a credencial enxerga (checklist Merchant do
+ * iFood, item 1: `GET /merchants` com id, name, corporateName).
+ *
+ * Shape da DOC PUBLICA — NAO confirmado por sonda: o `testConnection` so
+ * conta a lista, nunca leu os campos. Por isso tudo alem do `id` e nullable.
+ */
+export type IfoodMerchantListing = {
+  id: string;
+  name: string | null;
+  corporateName: string | null;
+};
+
+/**
+ * Operacao declarada no CADASTRO da loja (delivery/takeout/indoor...).
+ *
+ * A doc publica mostra `{name, salesChannels[]}`; versoes antigas falavam em
+ * `type`/`salesChannel`. O parser aceita os dois dialetos porque o shape
+ * NAO foi confirmado por sonda — e uma chave trocada nao pode esconder a
+ * operacao inteira da tela de homologacao.
+ */
+export type IfoodMerchantOperation = {
+  name: string;
+  salesChannels: string[];
+};
+
+/**
+ * Endereco do cadastro. So o que o parceiro mandou: campo ausente e `null`,
+ * nunca um valor inventado. `district` da doc vira `neighborhood` aqui (e
+ * `neighborhood` cru tambem e aceito).
+ */
+export type IfoodMerchantAddress = {
+  street: string | null;
+  number: string | null;
+  complement: string | null;
+  neighborhood: string | null;
+  city: string | null;
+  state: string | null;
+  postalCode: string | null;
+  country: string | null;
+  latitude: number | null;
+  longitude: number | null;
+};
+
+/**
+ * Detalhe do merchant (`GET /merchants/{merchantId}`), saneado.
+ *
+ * Shape da DOC PUBLICA — NAO confirmado por sonda na loja de teste. Os
+ * campos extras da doc (averageTicket, exclusive, createdAt...) ficam de
+ * fora de proposito: a tela de homologacao pede nome, razao social,
+ * operacoes e endereco, e cada campo a mais e uma suposicao a mais.
+ */
+export type IfoodMerchantDetails = {
+  id: string;
+  name: string | null;
+  corporateName: string | null;
+  description: string | null;
+  type: string | null;
+  status: string | null;
+  operations: IfoodMerchantOperation[];
+  address: IfoodMerchantAddress | null;
 };
 
 /** Resposta ja publicada pela loja numa avaliacao. */
@@ -499,6 +566,20 @@ const INTERRUPTION_PATH = (merchantId: string, interruptionId: string) =>
 const OPENING_HOURS_PATH = (merchantId: string) =>
   `${MERCHANTS_PATH}/${merchantId}/opening-hours`;
 /**
+ * Checklist Merchant do iFood, item 1: lista paginada de merchants e detalhe
+ * de UM merchant. Caminhos da DOC PUBLICA (`GET /merchants?page&size` e
+ * `GET /merchants/{merchantId}`) — NAO confirmados por sonda: ate aqui o
+ * adapter so chamava `GET /merchants` sem paginacao, para contar, no
+ * `testConnection`. Os shapes de resposta tambem vem da doc; ver
+ * `IfoodMerchantListing` e `IfoodMerchantDetails`.
+ */
+const MERCHANTS_LIST_PATH = (page: number, size: number) =>
+  `${MERCHANTS_PATH}?page=${page}&size=${size}`;
+const MERCHANT_DETAILS_PATH = (merchantId: string) =>
+  `${MERCHANTS_PATH}/${merchantId}`;
+/** Teto de `size` da lista: a doc fala em ate 100 por pagina. */
+const MERCHANTS_LIST_MAX_SIZE = 100;
+/**
  * Catalogo do merchant. Recebe o UUID, nunca o id numerico de exibicao do
  * portal — o numerico e legado e a API responde 404 ou erro de formato.
  */
@@ -524,6 +605,13 @@ const ITEMS_PATH = (merchantId: string) =>
 /** Disponibilidade em lote, por `externalCode` — o nosso id de produto. */
 const ITEM_STATUS_PATH = (merchantId: string) =>
   `/catalog/v2.0/merchants/${merchantId}/items/status`;
+/**
+ * Preco em lote, pelo `itemId` DO PARCEIRO (mesma regra do status: o corpo
+ * sem `itemId` volta 400). `{ itemId, price: { value } }` — o MESMO formato
+ * de preco que o `PUT /items` da publicacao envia e que o parceiro aceita.
+ */
+const ITEM_PRICE_PATH = (merchantId: string) =>
+  `/catalog/v2.0/merchants/${merchantId}/items/price`;
 /** Upload de imagem de catalogo. Devolve o caminho relativo do arquivo. */
 const IMAGE_UPLOAD_PATH = (merchantId: string) =>
   `/catalog/v2.0/merchants/${merchantId}/image/upload`;
@@ -890,6 +978,8 @@ export class IfoodAdapter implements IntegrationAdapter {
     'READY_TO_PICKUP',
     'PAUSE_CATALOG_ITEM',
     'RESUME_CATALOG_ITEM',
+    // Entra no enum pela migration `catalog_item_price_command`.
+    'UPDATE_CATALOG_ITEM_PRICE',
     'REPORT_DRIVER_ASSIGNED',
     'REPORT_DISPATCHED',
     'REPORT_ARRIVED_AT_DESTINATION',
@@ -1472,9 +1562,12 @@ export class IfoodAdapter implements IntegrationAdapter {
       }),
     });
     if (response.status < 200 || response.status >= 300) {
+      // O MOTIVO do parceiro vai junto, como no PUT do item: um 4xx mudo aqui
+      // ("recusada com HTTP 409") nao diz se a secao ja existe com outro nome
+      // ou se o nome estourou o limite — e sao consertos diferentes.
       throw new IntegrationAdapterError(
         'IFOOD_CATEGORY_CREATE_FAILED',
-        `Criacao de categoria recusada com HTTP ${response.status}.`,
+        `Criacao de categoria recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
         response.status >= 500 || response.status === 429,
       );
     }
@@ -1530,7 +1623,9 @@ export class IfoodAdapter implements IntegrationAdapter {
       if (response.status >= 500 || response.status === 429) {
         return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
       }
-      // O MOTIVO entra no erro, nao so o status.
+      // O MOTIVO entra no erro, nao so o status — e a CLASSE da recusa
+      // (conflito / nao encontrado / validacao) vai na frente, para a tela
+      // traduzir.
       //
       // Um 400 mudo custou uma rodada inteira de diagnostico: a API dizia
       // exatamente qual campo faltava ("item.productId must be a UUID") e o
@@ -1538,7 +1633,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       // corrige lendo a reclamacao.
       return {
         kind: 'PERMANENT',
-        error: `HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        error: describePartnerRejection(response.status, response.body),
       };
     } catch (error) {
       // Rejeicao pre-flight (rate limiter/disjuntor) vira TRANSIENT: a
@@ -1608,11 +1703,12 @@ export class IfoodAdapter implements IntegrationAdapter {
       if (response.status >= 500 || response.status === 429) {
         return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
       }
-      // O motivo do parceiro entra no erro: um 400 mudo aqui ja custou uma
-      // rodada inteira de diagnostico na publicacao.
+      // O motivo do parceiro entra no erro (um 400 mudo aqui ja custou uma
+      // rodada inteira de diagnostico na publicacao), com a classe da recusa
+      // na frente, no mesmo formato do PUT do item.
       return {
         kind: 'PERMANENT',
-        error: `HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        error: describePartnerRejection(response.status, response.body),
       };
     } catch (error) {
       // Pre-flight barrado (embargo de 429, disjuntor) = TRANSIENT; o resto
@@ -1621,6 +1717,75 @@ export class IfoodAdapter implements IntegrationAdapter {
         error,
         `ifood item status ${status} falhou`,
       );
+    }
+  }
+
+  /**
+   * Preco de UM item no parceiro (checklist Catalog: PATCH de preco).
+   *
+   * Mesma mecanica do status: o comando carrega o NOSSO id de produto
+   * (`externalCode` do item la) e a traducao para o `itemId` do parceiro
+   * acontece aqui, lendo o catalogo. Item ja no preco pedido = SUCCESS sem
+   * PATCH (um retry nao pode ficar em loop sobre um estado ja correto).
+   * Preco ausente ou invalido no payload e PERMANENT: repetir nao o inventa.
+   *
+   * O corpo e `{ itemId, price: { value } }`, em reais — o mesmo `price` que
+   * o `PUT /items` da publicacao envia. Shape do PATCH vem da doc publica
+   * (NAO provado por sonda ate a primeira execucao real); uma recusa 4xx
+   * chega classificada (`describePartnerRejection`) para a tela traduzir.
+   */
+  private async patchItemPrice(
+    context: AdapterContext,
+    externalCode: string,
+    priceCents: unknown,
+  ): Promise<CommandOutcome> {
+    if (!Number.isSafeInteger(priceCents) || (priceCents as number) < 0) {
+      return {
+        kind: 'PERMANENT',
+        error: `IFOOD_ITEM_PRICE_INVALID:${String(priceCents)}`,
+      };
+    }
+    const targetCents = priceCents as number;
+    try {
+      const merchantId = this.merchantId(context);
+      const accessToken = await this.accessToken(context);
+      const partner = await this.fetchPartnerCatalog(context);
+      const item = partner.items.find(
+        (candidate) => candidate.externalCode === externalCode,
+      );
+      if (!item) {
+        return {
+          kind: 'PERMANENT',
+          error: `IFOOD_ITEM_NOT_IN_CATALOG:${externalCode}`,
+        };
+      }
+      if (item.priceCents === targetCents) {
+        return { kind: 'SUCCESS', providerRef: `PRICE:${targetCents}:${item.id}` };
+      }
+      const response = await this.http().request({
+        method: 'PATCH',
+        url: `${IFOOD_BASE_URL}${ITEM_PRICE_PATH(merchantId)}`,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          itemId: item.id,
+          price: { value: targetCents / 100 },
+        }),
+      });
+      if (response.status >= 200 && response.status < 300) {
+        return { kind: 'SUCCESS', providerRef: `PRICE:${targetCents}:${item.id}` };
+      }
+      if (response.status >= 500 || response.status === 429) {
+        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+      }
+      return {
+        kind: 'PERMANENT',
+        error: describePartnerRejection(response.status, response.body),
+      };
+    } catch (error) {
+      return commandOutcomeFromError(error, 'ifood item price falhou');
     }
   }
 
@@ -1754,6 +1919,15 @@ export class IfoodAdapter implements IntegrationAdapter {
         context,
         command.externalId,
         command.type === 'PAUSE_CATALOG_ITEM' ? 'UNAVAILABLE' : 'AVAILABLE',
+      );
+    }
+    // Preco alterado no cadastro. Lookup por string: o literal entra no enum
+    // pela migration `catalog_item_price_command` (mesmo padrao dos REPORT_*).
+    if ((command.type as string) === 'UPDATE_CATALOG_ITEM_PRICE') {
+      return this.patchItemPrice(
+        context,
+        command.externalId,
+        command.payload?.priceCents,
       );
     }
 
@@ -3149,6 +3323,140 @@ export class IfoodAdapter implements IntegrationAdapter {
   }
 
   /**
+   * Merchants que a credencial ENXERGA (checklist Merchant, item 1).
+   *
+   * `GET /merchants?page&size`, shape da doc publica `[{id, name,
+   * corporateName}]` — NAO confirmado por sonda (o `testConnection` so conta
+   * a lista). Tolerante a campo ausente: entrada sem `id` e descartada, nome
+   * e razao social viram `null`. Lista vazia (204, `[]` ou corpo nulo) e uma
+   * resposta legitima — uma credencial recem-criada pode nao ter loja
+   * vinculada — e NUNCA lanca.
+   *
+   * 401/403 e 404 sao erros tipados NAO repetiveis (credencial sem escopo ou
+   * rota que o parceiro nao reconhece: repetir da o mesmo); 5xx/429 sao
+   * repetiveis.
+   */
+  async listMerchants(
+    context: AdapterContext,
+    options: { page?: number; size?: number } = {},
+  ): Promise<IfoodMerchantListing[]> {
+    const page =
+      Number.isSafeInteger(options.page) && (options.page as number) >= 1
+        ? (options.page as number)
+        : 1;
+    const size =
+      Number.isSafeInteger(options.size) && (options.size as number) >= 1
+        ? Math.min(options.size as number, MERCHANTS_LIST_MAX_SIZE)
+        : 50;
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${MERCHANTS_LIST_PATH(page, size)}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 204) return [];
+    if (response.status === 401 || response.status === 403) {
+      throw new IntegrationAdapterError(
+        'IFOOD_MERCHANT_FORBIDDEN',
+        `A credencial nao tem acesso ao modulo Merchant (HTTP ${response.status} do parceiro).`,
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_MERCHANTS_LIST_FAILED',
+        `Lista de merchants recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    // Corpo nulo/vazio no 2xx e lista vazia; objeto que nao e lista (HTML de
+    // proxy) e malformed — "nenhuma loja" seria a leitura errada dele.
+    if (response.body === null || response.body === undefined) return [];
+    if (!Array.isArray(response.body)) {
+      throw new IntegrationAdapterError(
+        'IFOOD_MERCHANTS_MALFORMED',
+        'Resposta da lista de merchants nao e uma lista.',
+      );
+    }
+    return (response.body as unknown[]).flatMap((entry) => {
+      const merchant = (entry ?? {}) as Record<string, unknown>;
+      const id = nullableText(merchant.id);
+      if (!id) return [];
+      return [
+        {
+          id,
+          name: nullableText(merchant.name),
+          corporateName: nullableText(merchant.corporateName),
+        },
+      ];
+    });
+  }
+
+  /**
+   * Detalhe do merchant DA CONEXAO (checklist Merchant, item 1).
+   *
+   * `GET /merchants/{merchantId}`, shape da doc publica — NAO confirmado por
+   * sonda. Devolve so o que veio: nome, razao social, operacoes declaradas
+   * no cadastro e endereco; campo ausente e `null`, endereco sem nenhum campo
+   * legivel e `null`. Nada e inventado para a tela parecer completa.
+   *
+   * 404 e `IFOOD_MERCHANT_NOT_FOUND` (nao repetivel): o merchantId da conexao
+   * nao existe para esta credencial — e um erro de CADASTRO nosso, e repetir
+   * so devolve o mesmo 404. 401/403 idem (escopo). 5xx/429 repetiveis.
+   */
+  async fetchMerchantDetails(
+    context: AdapterContext,
+  ): Promise<IfoodMerchantDetails> {
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${MERCHANT_DETAILS_PATH(encodeURIComponent(merchantId))}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 404) {
+      throw new IntegrationAdapterError(
+        'IFOOD_MERCHANT_NOT_FOUND',
+        'O iFood nao encontrou o merchant desta conexao (confira o merchantId).',
+      );
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new IntegrationAdapterError(
+        'IFOOD_MERCHANT_FORBIDDEN',
+        `A credencial nao tem acesso a este merchant (HTTP ${response.status} do parceiro).`,
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_MERCHANT_DETAILS_FAILED',
+        `Detalhe do merchant recusado com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    const body = response.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      // 2xx sem objeto viraria um cadastro "sem nome, sem endereco" — que a
+      // tela de homologacao leria como dado real do parceiro.
+      throw new IntegrationAdapterError(
+        'IFOOD_MERCHANT_DETAILS_MALFORMED',
+        'Resposta do detalhe do merchant nao e um objeto.',
+      );
+    }
+    const merchant = body as Record<string, unknown>;
+    return {
+      // O id do CORPO manda quando vem; sem ele, o da conexao — e o mesmo
+      // identificador que a requisicao acabou de usar.
+      id: nullableText(merchant.id) ?? merchantId,
+      name: nullableText(merchant.name),
+      corporateName: nullableText(merchant.corporateName),
+      description: nullableText(merchant.description),
+      type: nullableText(merchant.type),
+      status: nullableText(merchant.status),
+      operations: merchantOperations(merchant.operations),
+      address: merchantAddress(merchant.address),
+    };
+  }
+
+  /**
    * Status operacional da loja, por operacao (Onda 2).
    *
    * Shape provado por sonda (ver `MERCHANT_STATUS_PATH`). Sem cache aqui — o
@@ -4121,6 +4429,78 @@ function nullableText(value: unknown): string | null {
 }
 
 /**
+ * Operacoes do CADASTRO do merchant, nos dois dialetos que a doc publica ja
+ * mostrou: `{name, salesChannels[]}` e `{type, salesChannel}`. Shape NAO
+ * confirmado por sonda; entrada sem nome legivel e descartada (uma operacao
+ * "sem nome" na tela de homologacao nao diz nada a ninguem).
+ */
+function merchantOperations(raw: unknown): IfoodMerchantOperation[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    // String crua ("DELIVERY") tambem e aceita: e o dialeto mais antigo.
+    if (typeof entry === 'string') {
+      const name = nullableText(entry);
+      return name ? [{ name, salesChannels: [] }] : [];
+    }
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+    const operation = entry as Record<string, unknown>;
+    const name = nullableText(operation.name) ?? nullableText(operation.type);
+    if (!name) return [];
+    const channels = Array.isArray(operation.salesChannels)
+      ? operation.salesChannels
+      : operation.salesChannel !== undefined
+        ? [operation.salesChannel]
+        : [];
+    return [
+      {
+        name,
+        salesChannels: channels.flatMap((channel) => {
+          const text = nullableText(channel);
+          return text ? [text] : [];
+        }),
+      },
+    ];
+  });
+}
+
+/**
+ * Endereco do cadastro: so o que veio. Todos os campos `null` = endereco
+ * ausente (`null`), para a tela dizer "o iFood nao informou endereco" em vez
+ * de renderizar uma linha de virgulas.
+ */
+function merchantAddress(raw: unknown): IfoodMerchantAddress | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const address = raw as Record<string, unknown>;
+  const coordinate = (value: unknown): number | null => {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && value.trim()) {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+    return null;
+  };
+  const result: IfoodMerchantAddress = {
+    street: nullableText(address.street) ?? nullableText(address.streetName),
+    // `number` pode vir numerico na doc; a tela so exibe texto.
+    number:
+      nullableText(address.number) ??
+      nullableText(address.streetNumber) ??
+      (typeof address.number === 'number' ? String(address.number) : null),
+    complement: nullableText(address.complement),
+    neighborhood:
+      nullableText(address.district) ?? nullableText(address.neighborhood),
+    city: nullableText(address.city),
+    state: nullableText(address.state),
+    postalCode:
+      nullableText(address.postalCode) ?? nullableText(address.zipCode),
+    country: nullableText(address.country),
+    latitude: coordinate(address.latitude),
+    longitude: coordinate(address.longitude),
+  };
+  return Object.values(result).some((value) => value !== null) ? result : null;
+}
+
+/**
  * Carimbo do provedor -> ISO canonico (round-trip estrito) ou null.
  *
  * Ilegivel vira null em vez de lancar: um carimbo quebrado nao pode custar o
@@ -4307,7 +4687,15 @@ function reviewWindowInstant(value: unknown, field: string): string | null {
   return new Date(parsed).toISOString();
 }
 
-/** Codigo de erro do Shipping (`{code, message, details}`). */
+/**
+ * O `code` que o provedor pos no corpo do erro, quando existe.
+ *
+ * Formatos conhecidos: `{code, message, details}` do Shipping,
+ * `{ error: { code } }` do Catalog, `{ errorType }` do Review v2 e
+ * `{ title }` do Spring. E o sinal que separa "Conflict" de "BadRequest"
+ * quando o status HTTP sozinho nao conta (o iFood devolve 400 para os dois em
+ * alguns endpoints).
+ */
 function providerErrorCode(body: unknown): string | null {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const source = body as Record<string, unknown>;
@@ -4318,7 +4706,10 @@ function providerErrorCode(body: unknown): string | null {
   return (
     nullableText(source.code) ??
     nullableText(nested?.code) ??
-    nullableText(source.errorType)
+    nullableText(source.errorType) ??
+    nullableText(nested?.errorType) ??
+    nullableText(source.title) ??
+    nullableText(nested?.title)
   );
 }
 
@@ -4952,4 +5343,26 @@ export function describeProviderError(body: unknown): string {
         .join('; ')
     : '';
   return `${message}${details ? ` (${details})` : ''}`.slice(0, 400);
+}
+
+/**
+ * Recusa 4xx do catalogo num formato que a tela sabe traduzir.
+ *
+ * `CommandOutcome` so carrega uma string, entao a classe (CONFLICT / NOT_FOUND
+ * / VALIDATION / REJECTED) viaja dentro dela, no formato de
+ * `formatPartnerRejection` — o servico de publicacao a recupera com
+ * `parsePartnerRejection` e o operador le "conflito no parceiro" em vez de
+ * `FullItemDto is not valid`. O motivo original continua no fim da string.
+ */
+export function describePartnerRejection(status: number, body: unknown) {
+  const detail = describeProviderError(body);
+  return formatPartnerRejection(
+    status,
+    classifyPartnerRejection({
+      status,
+      code: providerErrorCode(body),
+      message: detail,
+    }),
+    detail,
+  );
 }

@@ -23,12 +23,14 @@ import type { IfoodAdapter } from './adapters/ifood.adapter';
 import {
   buildItemUpsertPayload,
   categoryKey,
+  parsePartnerRejection,
   planCatalogPublication,
   type ItemPlan,
   type LocalImageCache,
   type LocalMenuProduct,
   type LocalModifierGroup,
   type PartnerCatalogSnapshot,
+  type PartnerRejectionKey,
   type PublicationBlocker,
   type PublicationPlan,
 } from './catalog-publication';
@@ -89,8 +91,15 @@ const PUBLICATION_DEADLINE_MS = 45_000;
 const AUDIT_ITEM_LIMIT = 100;
 /** Erro do parceiro cabe na tela e no log; o resto e ruido. */
 const PROVIDER_ERROR_MAX_CHARS = 500;
-/** Teto do download de foto — a imagem viaja em base64 no corpo do upload. */
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+/**
+ * Teto do download de foto: o limite de upload do iFood (5 MB).
+ *
+ * Era 10 MB "defensivo" contra o corpo JSON do upload, mas o parceiro recusa
+ * acima de 5 MB — e a recusa chegava como aviso de foto depois do PUT, com o
+ * download inteiro ja feito. Conferir o teto real aqui poupa o upload fadado e
+ * diz ao operador o numero que ele precisa respeitar.
+ */
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /**
  * Teto de tempo do download de UMA foto.
  *
@@ -267,6 +276,19 @@ export type PublishedItemResult = {
   status: ItemPlan['status'];
   providerRef: string | null;
   error: string | null;
+  /**
+   * Classe da recusa do parceiro, so em `REJECTED`: CONFLICT / NOT_FOUND /
+   * VALIDATION / outra. E o que a tela traduz — o 4xx do iFood vem em ingles
+   * e com nome de DTO, e a homologacao cobra que o operador leia uma frase,
+   * nao o JSON. `error` continua inteiro para o diario e para o log.
+   */
+  outcomeKey: PartnerRejectionKey | null;
+  /**
+   * O texto do parceiro sem o prefixo de status, em qualquer falha. A tela o
+   * mostra em fonte pequena sob a classe traduzida: e nele que esta o campo
+   * recusado, que e o que se corrige.
+   */
+  detail: string | null;
   /**
    * Aviso do pipeline de foto (download/upload que falhou). NUNCA muda o
    * `outcome`: o item publicou com o preco certo, e a foto e acessorio — o
@@ -1075,6 +1097,7 @@ export class CatalogPublicationService {
           outcome.kind === 'SUCCESS'
             ? null
             : outcome.error.slice(0, PROVIDER_ERROR_MAX_CHARS),
+        ...describeItemFailure(outcome),
         photoWarning: image.warning,
       });
     }
@@ -1183,9 +1206,10 @@ export class CatalogPublicationService {
         throw new Error('Download da imagem devolveu um arquivo vazio.');
       }
       if (bytes.length > MAX_IMAGE_BYTES) {
-        // Teto local defensivo: um arquivo gigante estouraria o corpo JSON do
-        // upload (a imagem viaja em base64) e seguraria a publicacao inteira.
-        throw new Error('A imagem excede o limite de 10 MB do upload.');
+        // O teto e o do parceiro: subir um arquivo maior so compraria a recusa
+        // dele depois (e a imagem viaja em base64 no corpo JSON do upload, que
+        // seguraria a publicacao inteira enquanto isso).
+        throw new Error('A imagem excede o limite de 5 MB do iFood.');
       }
       const contentType = response.headers.get('content-type');
       return {
@@ -2041,10 +2065,29 @@ function itemResultBase(item: ItemPlan): PublishedItemResult {
     status: item.status,
     providerRef: null,
     error: null,
+    outcomeKey: null,
+    detail: null,
     photoWarning: null,
     mappingWritten: false,
     mappingError: null,
   };
+}
+
+/**
+ * Classe e motivo legiveis de uma falha por item.
+ *
+ * So a recusa DEFINITIVA ganha classe: e nela que o parceiro explicou algo
+ * (conflito, item sumido, campo invalido) e e ela que o operador corrige.
+ * Transitorio e desconhecido ja tem rotulo proprio na tela ("falha
+ * temporaria", "sem confirmacao") e o texto cru basta como detalhe.
+ */
+function describeItemFailure(
+  outcome: CommandOutcome,
+): Pick<PublishedItemResult, 'outcomeKey' | 'detail'> {
+  if (outcome.kind === 'SUCCESS') return { outcomeKey: null, detail: null };
+  const error = outcome.error.slice(0, PROVIDER_ERROR_MAX_CHARS);
+  if (outcome.kind !== 'PERMANENT') return { outcomeKey: null, detail: error };
+  return parsePartnerRejection(error);
 }
 
 /**

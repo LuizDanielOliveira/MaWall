@@ -40,6 +40,8 @@ import {
   type IntegrationReconciliationIssue,
   type IntegrationSyncRun,
   type MerchantInterruption,
+  type MerchantProfile,
+  type MerchantProfileAddress,
   type MerchantStatus,
   type MerchantStatusValidation,
   type MerchantUnavailable,
@@ -3050,6 +3052,50 @@ function merchantValidationLabel(
 }
 
 /**
+ * Endereco do cadastro em DUAS linhas, so com o que veio: "Rua X, 123 -
+ * compl. — Bairro" e "Cidade/UF — CEP — Pais". Campo ausente some, nunca
+ * vira virgula solta; tudo ausente devolve [] e a tela diz "nao informado".
+ */
+function formatMerchantAddress(
+  address: MerchantProfileAddress | null,
+): string[] {
+  if (!address) return [];
+  const streetLine = [
+    [address.street, address.number].filter(Boolean).join(", "),
+    address.complement,
+  ]
+    .filter(Boolean)
+    .join(" - ");
+  const firstLine = [streetLine, address.neighborhood]
+    .filter(Boolean)
+    .join(" — ");
+  const cityLine = [
+    [address.city, address.state].filter(Boolean).join("/"),
+    address.postalCode,
+    address.country,
+  ]
+    .filter(Boolean)
+    .join(" — ");
+  return [firstLine, cityLine].filter((line) => line.length > 0);
+}
+
+/**
+ * Motivo da falha do cadastro em linguagem de dono quando o codigo e
+ * conhecido; o codigo cru quando nao e — esconder o codigo tiraria do
+ * suporte a unica pista do que o parceiro respondeu.
+ */
+function merchantProfileReasonLabel(t: Translator, reason: string): string {
+  const key = (
+    {
+      IFOOD_MERCHANT_NOT_FOUND: "notFound",
+      IFOOD_MERCHANT_FORBIDDEN: "forbidden",
+      ADAPTER_UNSUPPORTED: "unsupported",
+    } as Record<string, string | undefined>
+  )[reason];
+  return key ? t(`integrations.center.merchant.profile.reason.${key}`) : reason;
+}
+
+/**
  * "Loja no iFood": o painel que responde, sem abrir o Portal do Parceiro,
  * as tres perguntas de quem opera — a loja esta aberta? por que nao esta?
  * e como pauso/reabro/ajusto o horario AGORA?
@@ -3099,8 +3145,11 @@ function ChannelMerchantPanel({
     connection.publicId,
     "merchant-opening-hours",
   ];
+  const profileKey = ["integrations", connection.publicId, "merchant-profile"];
   /** Proxima leitura de status atravessa o cache do servidor (?refresh=1). */
   const forceStatusRef = useRef(false);
+  /** Idem para o cadastro: o botao "Atualizar" ignora os 60s de cache. */
+  const forceProfileRef = useRef(false);
   const reconcileTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -3132,6 +3181,17 @@ function ChannelMerchantPanel({
     // rapido demais para depender de F5.
     staleTime: 30_000,
     refetchInterval: 60_000,
+  });
+  const profile = useQuery({
+    queryKey: profileKey,
+    queryFn: () => {
+      const refresh = forceProfileRef.current;
+      forceProfileRef.current = false;
+      return api.fetchMerchantProfile(token, connection.publicId, { refresh });
+    },
+    // Cadastro muda por semanas: sem intervalo — quem quer ver a mudanca
+    // feita no Portal do Parceiro clica em "Atualizar".
+    staleTime: 60_000,
   });
   const interruptions = useQuery({
     queryKey: interruptionsKey,
@@ -3197,6 +3257,12 @@ function ChannelMerchantPanel({
     // um blip de 2s respondia na hora sem nunca voltar ao parceiro.
     forceStatusRef.current = true;
     void status.refetch();
+  }
+
+  /** "Atualizar" do cadastro: atravessa os 60s de cache (?refresh=1). */
+  function refreshProfile() {
+    forceProfileRef.current = true;
+    void profile.refetch();
   }
 
   /**
@@ -3415,6 +3481,18 @@ function ChannelMerchantPanel({
   }
 
   const statusUnavailable = merchantUnavailableReason(status.data);
+  const profileUnavailable = merchantUnavailableReason(profile.data);
+  // Perfil LEGIVEL = a resposta nao degradou inteira. O detalhe pode estar
+  // ausente (`merchant: null` com motivo) enquanto a lista respondeu — e essa
+  // combinacao e a pista de merchantId errado, entao os dois sao mostrados.
+  const profileData =
+    profile.data && profileUnavailable === null
+      ? (profile.data as MerchantProfile)
+      : null;
+  const merchantDetails = profileData?.merchant ?? null;
+  const merchantAddressLines = formatMerchantAddress(
+    merchantDetails?.address ?? null,
+  );
   // A lista do parceiro NAO e "pausas ativas": pausa encerrada continua nela
   // por horas (medido ~1h45). Sem este filtro o painel anunciava loja pausada,
   // com botao "Reabrir agora", enquanto a loja vendia — e o clique caia num
@@ -3457,6 +3535,206 @@ function ChannelMerchantPanel({
           {t("integrations.center.merchant.brand")}
         </span>
       </header>
+
+      {/* ---------------------------------------------------- cadastro */}
+      {/* Checklist Merchant do iFood, item 1: GET /merchants (lista) e GET
+          /merchants/{id} (detalhe) demonstrados pela UI. Shapes da doc
+          publica, ainda NAO confirmados por sonda: so o que veio aparece. */}
+      <div
+        className="integration-merchant-profile"
+        aria-label={t("integrations.center.merchant.profile.aria")}
+      >
+        <div className="integration-merchant-blockhead">
+          <Store size={14} aria-hidden="true" />
+          <strong>{t("integrations.center.merchant.profile.title")}</strong>
+          <button
+            type="button"
+            className="cust-ghost"
+            onClick={refreshProfile}
+            disabled={profile.isFetching}
+          >
+            <RefreshCcw size={13} aria-hidden="true" />
+            {profile.isFetching
+              ? t("integrations.center.merchant.profile.refreshing")
+              : t("integrations.center.merchant.profile.refresh")}
+          </button>
+        </div>
+
+        {profile.isLoading ? (
+          <p role="status">
+            {t("integrations.center.merchant.profile.loading")}
+          </p>
+        ) : profile.isError || profileUnavailable !== null ? (
+          <div className="integration-merchant-unavailable" role="alert">
+            <AlertTriangle size={14} />
+            <span>
+              {t("integrations.center.merchant.profile.failed", {
+                reason: profileUnavailable
+                  ? merchantProfileReasonLabel(t, profileUnavailable)
+                  : profile.error instanceof ApiError
+                    ? profile.error.message
+                    : t("integrations.center.merchant.unavailable"),
+              })}
+            </span>
+            <button className="cust-ghost" onClick={refreshProfile}>
+              {t("integrations.center.retry")}
+            </button>
+          </div>
+        ) : profileData ? (
+          <>
+            {merchantDetails ? (
+              <dl className="integration-merchant-profile-fields">
+                <div>
+                  <dt>{t("integrations.center.merchant.profile.name")}</dt>
+                  <dd>
+                    {merchantDetails.name ??
+                      t("integrations.center.merchant.profile.notInformed")}
+                  </dd>
+                </div>
+                <div>
+                  <dt>
+                    {t("integrations.center.merchant.profile.corporateName")}
+                  </dt>
+                  <dd>
+                    {merchantDetails.corporateName ??
+                      t("integrations.center.merchant.profile.notInformed")}
+                  </dd>
+                </div>
+                <div>
+                  <dt>
+                    {t("integrations.center.merchant.profile.merchantId")}
+                  </dt>
+                  <dd>
+                    <code>{merchantDetails.id}</code>
+                  </dd>
+                </div>
+                {(merchantDetails.type || merchantDetails.status) && (
+                  <div>
+                    <dt>{t("integrations.center.merchant.profile.kind")}</dt>
+                    <dd>
+                      {[merchantDetails.type, merchantDetails.status]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt>
+                    {t("integrations.center.merchant.profile.operations")}
+                  </dt>
+                  <dd>
+                    {merchantDetails.operations.length === 0 ? (
+                      t("integrations.center.merchant.profile.operationsEmpty")
+                    ) : (
+                      <ul className="integration-merchant-profile-operations">
+                        {merchantDetails.operations.map((operation) => (
+                          <li
+                            key={`${operation.name}:${operation.salesChannels.join(",")}`}
+                          >
+                            {/* Conhecida vira "Entrega"/"Retirada"/"Salao";
+                                desconhecida sai CRUA — inventar rotulo
+                                esconderia uma operacao nova do parceiro. */}
+                            <span className="integration-merchant-chip is-ok">
+                              {merchantOperationLabel(t, operation.name)}
+                            </span>
+                            {operation.salesChannels.length > 0 && (
+                              <small>{operation.salesChannels.join(", ")}</small>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("integrations.center.merchant.profile.address")}</dt>
+                  <dd>
+                    {merchantAddressLines.length === 0
+                      ? t("integrations.center.merchant.profile.addressEmpty")
+                      : merchantAddressLines.map((line) => (
+                          <span
+                            key={line}
+                            className="integration-merchant-profile-addressline"
+                          >
+                            {line}
+                          </span>
+                        ))}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              // Detalhe falhou mas a lista abaixo respondeu: o 404 aqui e
+              // merchantId errado na conexao, e a lista e a pista para acertar.
+              <div className="integration-merchant-unavailable" role="alert">
+                <AlertTriangle size={14} />
+                <span>
+                  {t("integrations.center.merchant.profile.failed", {
+                    reason: merchantProfileReasonLabel(
+                      t,
+                      profileData.merchantReason ?? "PROVIDER_ERROR",
+                    ),
+                  })}
+                </span>
+              </div>
+            )}
+
+            <div className="integration-merchant-profile-listing">
+              <strong>
+                {t("integrations.center.merchant.profile.listed")}
+              </strong>
+              <small>
+                {t("integrations.center.merchant.profile.listedHint", {
+                  page: profileData.listedPage.page,
+                  size: profileData.listedPage.size,
+                  count: profileData.listedMerchants.length,
+                })}
+              </small>
+              {profileData.listedMerchantsReason !== null ? (
+                <p role="alert">
+                  {t("integrations.center.merchant.profile.listedFailed", {
+                    reason: merchantProfileReasonLabel(
+                      t,
+                      profileData.listedMerchantsReason,
+                    ),
+                  })}
+                </p>
+              ) : profileData.listedMerchants.length === 0 ? (
+                <p>{t("integrations.center.merchant.profile.listedEmpty")}</p>
+              ) : (
+                <ul>
+                  {profileData.listedMerchants.map((listing) => (
+                    <li
+                      key={listing.id}
+                      className={
+                        merchantDetails && listing.id === merchantDetails.id
+                          ? "is-linked"
+                          : undefined
+                      }
+                    >
+                      <code>{listing.id}</code>
+                      <span>
+                        {listing.name ??
+                          t("integrations.center.merchant.profile.notInformed")}
+                      </span>
+                      {listing.corporateName && (
+                        <small>{listing.corporateName}</small>
+                      )}
+                      {merchantDetails && listing.id === merchantDetails.id && (
+                        <em>{t("integrations.center.merchant.profile.linked")}</em>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <small className="integration-merchant-profile-fetchedat">
+              {t("integrations.center.merchant.profile.fetchedAt", {
+                time: formatDateTime(profileData.fetchedAt),
+              })}
+            </small>
+          </>
+        ) : null}
+      </div>
 
       {/* ------------------------------------------------------ status */}
       <div

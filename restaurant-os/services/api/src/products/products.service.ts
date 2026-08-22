@@ -16,7 +16,10 @@ import {
   type AiActionLease,
 } from '../database/ai-action-lease';
 import { PrismaService } from '../database/prisma.service';
-import { ChannelAvailabilityService } from '../integrations/channel-availability.service';
+import {
+  ChannelAvailabilityService,
+  type ChannelAvailabilityResult,
+} from '../integrations/channel-availability.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
@@ -449,7 +452,7 @@ export class ProductsService {
       typeof data.isAvailable === 'boolean' &&
       data.isAvailable !== current.isAvailable
     ) {
-      await this.channelAvailability?.propagate(
+      const availabilityResult = await this.channelAvailability?.propagate(
         this.prisma,
         { tenantId: user.tenantId, branchId },
         [id],
@@ -462,6 +465,31 @@ export class ProductsService {
           requestedBy: 'cardapio',
         },
       );
+      // Fora de transacao: o comando ja esta visivel, escoa agora (<= 2 s).
+      if (availabilityResult) {
+        this.channelAvailability?.drainNow(availabilityResult, user);
+      }
+    }
+
+    // Preco novo no cadastro sobe ao parceiro por PATCH, sem republicar.
+    // So quando MUDOU: salvar o formulario sem mexer no preco nao pode
+    // gastar cota nem escrever comando.
+    if (
+      typeof data.priceCents === 'number' &&
+      data.priceCents !== current.priceCents
+    ) {
+      const priceResult = await this.channelAvailability?.propagatePrice(
+        this.prisma,
+        { tenantId: user.tenantId, branchId },
+        id,
+        data.priceCents,
+        {
+          reason: 'Preco alterado no cadastro',
+          actorId: user.sub,
+          requestedBy: 'cardapio',
+        },
+      );
+      if (priceResult) this.channelAvailability?.drainNow(priceResult, user);
     }
 
     const product = await this.findOne(user, id);
@@ -502,6 +530,7 @@ export class ProductsService {
       );
     }
 
+    let availabilityResult: ChannelAvailabilityResult | undefined;
     await this.prisma.$transaction(async (tx) => {
       if (
         actionLease &&
@@ -537,7 +566,7 @@ export class ProductsService {
       // o salao usa quando acaba o prato, e ate aqui ele parava no cardapio
       // local — o marketplace continuava vendendo. Dentro da transacao de
       // proposito: se a troca de disponibilidade nao valer, a pausa some junto.
-      await this.channelAvailability?.propagate(
+      availabilityResult = await this.channelAvailability?.propagate(
         tx,
         { tenantId: user.tenantId, branchId },
         [id],
@@ -564,6 +593,13 @@ export class ProductsService {
         );
       }
     });
+
+    // DEPOIS do commit: o 86 da tela tem que chegar ao parceiro em ate 2 s, e
+    // a varredura de 5 s nao garante isso. Se a transacao nao fechou, nao
+    // chega aqui — e nao ha comando para escoar.
+    if (availabilityResult) {
+      this.channelAvailability?.drainNow(availabilityResult, user);
+    }
 
     const product = await this.findOne(user, id);
     this.emitProductEvent(

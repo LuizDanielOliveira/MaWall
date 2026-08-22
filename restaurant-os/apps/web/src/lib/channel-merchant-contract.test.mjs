@@ -9,8 +9,10 @@ import { readCatalogSource } from "./locale-catalog.mjs";
  *
  * O que este arquivo prende — cada item ja e um jeito conhecido de quebrar a
  * loja de verdade, nao hipotese:
- *  1. as SEIS rotas do backend, letra por letra: rota errada e 404 silencioso
+ *  1. as SETE rotas do backend, letra por letra: rota errada e 404 silencioso
  *     (o guard fail-closed responde igual para rota inexistente e proibida);
+ *     a setima e o CADASTRO (checklist Merchant do iFood, item 1: lista e
+ *     detalhe do merchant demonstrados pela UI);
  *  2. o PUT de horarios sai SEMPRE com a semana inteira — o parceiro
  *     SUBSTITUI o horario, entao dia omitido = loja FECHADA naquele dia. Um
  *     envio "so do dia que mudou" fecharia a loja nos outros seis;
@@ -43,7 +45,7 @@ const printButton = read("../components/documents/PrintButton.tsx");
 const ptBR = readCatalogSource("pt-BR");
 const enUS = readCatalogSource("en-US");
 
-test("api.ts declares the six merchant routes exactly as the backend serves them", () => {
+test("api.ts declares the seven merchant routes exactly as the backend serves them", () => {
   const base = String.raw`\/integrations\/connections\/\$\{encodeURIComponent\(publicId\)\}\/merchant`;
 
   assert.match(
@@ -55,6 +57,18 @@ test("api.ts declares the six merchant routes exactly as the backend serves them
   // PROCESSO, e sem ela o painel podia responder do cache de uma replica que
   // nunca soube da pausa (ou do cache negativo de um blip ja resolvido).
   assert.match(apiSource, /options\.refresh \? `\$\{path\}\?refresh=1` : path/);
+
+  // Cadastro (checklist Merchant item 1): mesma rota-base, mesmo `?refresh=1`
+  // do status — o botao "Atualizar" atravessa os 60s de cache do servidor.
+  assert.match(
+    apiSource,
+    /fetchMerchantProfile\(\s*token: string,\s*publicId: string,\s*options: \{ refresh\?: boolean \} = \{\},/,
+  );
+  assert.match(apiSource, new RegExp(base + "\\/profile`"));
+  assert.match(
+    apiSource,
+    /merchant\/profile`;\s*return apiFetch<MerchantProfile \| MerchantUnavailable>\(\s*options\.refresh \? `\$\{path\}\?refresh=1` : path,/,
+  );
 
   assert.match(
     apiSource,

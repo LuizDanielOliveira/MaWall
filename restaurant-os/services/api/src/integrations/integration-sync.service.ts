@@ -90,6 +90,7 @@ import {
   type MaterializationPlan,
   type MissingProductMapping,
 } from './channel-order-materializer';
+import { registerImmediateCommandDrain } from './channel-availability.service';
 import { ChannelFinanceReconciliationService } from './channel-finance-reconciliation.service';
 import { ChannelLogisticsReporterService } from './channel-logistics-reporter.service';
 import { ChannelOrderProgressService } from './channel-order-progress.service';
@@ -154,6 +155,33 @@ export const PROVIDER_WEBHOOK_LIMITS_BY_VERSION = {
 } as const;
 export const CURRENT_PROVIDER_WEBHOOK_CONTRACT_VERSION = 1 as const;
 
+/**
+ * Eleicao das conexoes que ESCOAM comandos: a mesma de `enqueueDueConnections`.
+ * PAUSED e DISCONNECTED sao decisao do operador; DEGRADED continua tendo
+ * pedido para responder. Uma constante so, usada pela varredura e pelo
+ * escoamento imediato (`drainConnectionNow`), para os dois nunca divergirem.
+ */
+const DRAINABLE_CONNECTION_WHERE: Prisma.IntegrationConnectionWhereInput = {
+  status: {
+    in: [IntegrationConnectionStatus.ACTIVE, IntegrationConnectionStatus.DEGRADED],
+  },
+};
+
+const DRAINABLE_CONNECTION_SELECT = {
+  id: true,
+  tenantId: true,
+  branchId: true,
+  provider: true,
+  adapterVersion: true,
+  mode: true,
+  secretRef: true,
+  config: true,
+} as const;
+
+type DrainableConnection = Prisma.IntegrationConnectionGetPayload<{
+  select: typeof DRAINABLE_CONNECTION_SELECT;
+}>;
+
 @Injectable()
 export class IntegrationSyncService {
   /** Relogio da varredura de escoamento; ver COMMAND_DRAIN_SWEEP_INTERVAL_MS. */
@@ -192,7 +220,16 @@ export class IntegrationSyncService {
     // tick no fim de processPending, @Optional() aqui, try/catch isolado la.
     @Optional()
     private readonly orderProgress?: ChannelOrderProgressService,
-  ) {}
+  ) {
+    // O "86" da tela precisa refletir no parceiro em ate 2 s, e a varredura
+    // roda a cada 5 s. Este servico e quem sabe escoar uma conexao; o de
+    // disponibilidade (registrado em outros modulos, sem acesso a este) avisa
+    // por esta funcao de processo quando acabou de enfileirar. Ver
+    // `drainConnectionNow`.
+    registerImmediateCommandDrain((connectionId, tenantId) =>
+      this.drainConnectionNow(connectionId, tenantId),
+    );
+  }
 
   async start(input: StartSyncInput) {
     const connection = await this.connections.findScoped(
@@ -474,50 +511,77 @@ export class IntegrationSyncService {
    */
   async drainDueConnections(nowValue = new Date()) {
     const connections = await this.prisma.integrationConnection.findMany({
-      // Mesma eleicao de `enqueueDueConnections`: PAUSED e DISCONNECTED sao
-      // decisao do operador, e DEGRADED continua tendo pedido para responder.
-      where: {
-        status: {
-          in: [
-            IntegrationConnectionStatus.ACTIVE,
-            IntegrationConnectionStatus.DEGRADED,
-          ],
-        },
-      },
-      select: {
-        id: true,
-        tenantId: true,
-        branchId: true,
-        provider: true,
-        adapterVersion: true,
-        mode: true,
-        secretRef: true,
-        config: true,
-      },
+      where: DRAINABLE_CONNECTION_WHERE,
+      // Job de PLATAFORMA (cross-tenant de proposito, como enqueueDueConnections):
+      // o tenantId sai na selecao e volta literal em toda escrita.
+      select: { ...DRAINABLE_CONNECTION_SELECT, tenantId: true },
     });
 
     let drained = 0;
     for (const connection of connections) {
       try {
-        await this.assertEntitled(connection.tenantId, connection.provider);
-        this.connections.assertConnectionSecretScope(connection);
-        const adapter = this.registry.get(
-          connection.provider,
-          connection.adapterVersion,
-        );
-        await drainProviderCommands(
-          this.prisma,
-          adapter,
-          this.connections.context(connection),
-          connection,
-          nowValue,
-        );
+        await this.drainConnection(connection, nowValue);
         drained += 1;
       } catch {
         /* o diario preserva o comando; a proxima varredura tenta de novo */
       }
     }
     return { drained, connections: connections.length };
+  }
+
+  /**
+   * Escoa UMA conexao agora, fora do relogio da varredura.
+   *
+   * Existe para o "86" da tela: pausar/reabrir um item enfileira o PATCH de
+   * status no diario, e esperar a varredura de 5 s estoura os 2 s que a
+   * homologacao do catalogo cobra entre a acao do operador e o reflexo no
+   * parceiro. O intervalo global NAO muda — ele protege o banco; este caminho
+   * so adianta o que a varredura faria de qualquer forma.
+   *
+   * Mesma eleicao, mesmas guardas e o MESMO `drainProviderCommands` da
+   * varredura: kill switch fresco, claim por linha (`PENDING -> IN_FLIGHT`
+   * condicional) e chave de idempotencia do diario. Correr em paralelo com a
+   * varredura e seguro por isso — cada comando sai uma vez, seja por quem for.
+   *
+   * Nunca lanca: conexao que nao esta viva (ou que falhou) devolve `false` e o
+   * comando continua PENDING para a varredura.
+   */
+  async drainConnectionNow(
+    connectionId: string,
+    tenantId: string,
+    nowValue = new Date(),
+  ): Promise<boolean> {
+    const connection = await this.prisma.integrationConnection.findFirst({
+      where: { id: connectionId, tenantId, ...DRAINABLE_CONNECTION_WHERE },
+      select: DRAINABLE_CONNECTION_SELECT,
+    });
+    if (!connection) return false;
+    try {
+      await this.drainConnection(connection, nowValue);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** O passo por conexao da varredura — lanca para o chamador decidir. */
+  private async drainConnection(
+    connection: DrainableConnection,
+    nowValue: Date,
+  ) {
+    await this.assertEntitled(connection.tenantId, connection.provider);
+    this.connections.assertConnectionSecretScope(connection);
+    const adapter = this.registry.get(
+      connection.provider,
+      connection.adapterVersion,
+    );
+    await drainProviderCommands(
+      this.prisma,
+      adapter,
+      this.connections.context(connection),
+      connection,
+      nowValue,
+    );
   }
 
   async processPending(limit = 10) {

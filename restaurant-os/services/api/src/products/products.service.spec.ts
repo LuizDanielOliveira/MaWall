@@ -15,7 +15,11 @@ describe('ProductsService menu rules', () => {
     const audit = {
       create: jest.fn(),
     };
-    const channelAvailability = { propagate: jest.fn() };
+    const channelAvailability = {
+      propagate: jest.fn(async () => ({ enqueued: 0, outcomes: [] })),
+      propagatePrice: jest.fn(async () => ({ enqueued: 0, outcomes: [] })),
+      drainNow: jest.fn(),
+    };
     const service = new ProductsService(
       prisma as never,
       realtime as never,

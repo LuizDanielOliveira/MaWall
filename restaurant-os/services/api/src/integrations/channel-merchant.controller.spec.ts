@@ -28,6 +28,9 @@ describe('ChannelMerchantController', () => {
 
   it.each([
     ['status', 'settings.view'],
+    // Cadastro (nome, razao social, operacoes, endereco) e leitura pura:
+    // conferir o que o iFood tem da loja nao exige reconfigurar integracoes.
+    ['profile', 'settings.view'],
     ['interruptions', 'settings.view'],
     ['openingHours', 'settings.view'],
     // Escrita: pausar tira a loja do ar (e o iFood cobra penalidade de quem
@@ -54,6 +57,10 @@ describe('ChannelMerchantController', () => {
     expect(route('status')).toEqual({
       method: RequestMethod.GET,
       path: 'connections/:publicId/merchant/status',
+    });
+    expect(route('profile')).toEqual({
+      method: RequestMethod.GET,
+      path: 'connections/:publicId/merchant/profile',
     });
     expect(route('interruptions')).toEqual({
       method: RequestMethod.GET,

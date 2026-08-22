@@ -146,6 +146,19 @@ export type PartnerCatalogSnapshot = {
 };
 
 /**
+ * Limites do catalogo do parceiro, conferidos AQUI e nao so la.
+ *
+ * O iFood recusa nome acima de 100 caracteres e descricao acima de 500 com um
+ * 400 por item — depois do clique, no relatorio, um item por vez. Conferir no
+ * plano transforma a recusa num impedimento que o operador ve ANTES de
+ * publicar, com o tamanho atual e o teto na mesma linha. Exportados porque o
+ * blocker carrega o teto (`limit`): um numero escrito a mao na prosa da tela
+ * mentiria nos dois idiomas no dia em que o parceiro mudasse a regra.
+ */
+export const PARTNER_NAME_MAX_CHARS = 100;
+export const PARTNER_DESCRIPTION_MAX_CHARS = 500;
+
+/**
  * Motivo estruturado que impede publicar.
  *
  * Codigo de maquina, nunca frase pronta: o texto que o operador le nasce no
@@ -159,13 +172,32 @@ export type PublicationBlocker = {
    * ser impedimento. O que continua travando e grupo obrigatorio sem NENHUMA
    * opcao ativa — publicado assim, o cliente nao consegue completar o pedido
    * (o app exige a escolha e nao ha o que escolher).
+   *
+   * `ZERO_PRICE` e separado de `INVALID_PRICE` de proposito: zero e um preco
+   * que alguem DECIDIU (brinde, item de campanha) e continua sendo lido como
+   * zero — nunca cai para o preco da casa. So que o parceiro exige preco
+   * positivo no item, entao a decisao nao tem como subir: o blocker diz isso
+   * com o nome do produto, em vez de deixar o 400 do parceiro explicar.
+   *
+   * `NAME_TOO_LONG` / `DESCRIPTION_TOO_LONG` carregam `length` (tamanho atual)
+   * e `limit` (teto do parceiro) para a tela dizer quanto cortar.
    */
-  code: 'INVALID_PRICE' | 'MISSING_CATEGORY' | 'REQUIRED_GROUP_WITHOUT_OPTIONS';
+  code:
+    | 'INVALID_PRICE'
+    | 'ZERO_PRICE'
+    | 'NAME_TOO_LONG'
+    | 'DESCRIPTION_TOO_LONG'
+    | 'MISSING_CATEGORY'
+    | 'REQUIRED_GROUP_WITHOUT_OPTIONS';
   /** Nome do produto ou da secao, para o operador achar o alvo no cardapio. */
   name: string;
   priceCents?: number;
   /** Grupo que causou o impedimento, quando o alvo e um grupo. */
   groupName?: string;
+  /** Tamanho atual do campo que estourou, em caracteres. */
+  length?: number;
+  /** Teto do parceiro para esse campo, em caracteres. */
+  limit?: number;
 };
 
 /** Aviso que nao trava a publicacao, mas muda a decisao de quem revisa. */
@@ -363,9 +395,11 @@ export function planCatalogPublication(input: {
   // ── Itens ────────────────────────────────────────────────────────────────
   const items: ItemPlan[] = [];
   for (const product of publishable) {
-    // `channelPriceCents` de 0 e um preco VALIDO (brinde, item de campanha).
-    // Testar por veracidade transformaria zero em "sem preco de canal" e
-    // publicaria o preco do salao no lugar.
+    // `channelPriceCents` de 0 e um preco VALIDO de LER (brinde, item de
+    // campanha). Testar por veracidade transformaria zero em "sem preco de
+    // canal" e publicaria o preco do salao no lugar — sobre uma decisao de
+    // alguem. O que o zero VIRA (impedimento `ZERO_PRICE`, porque o parceiro
+    // nao aceita item sem preco) e decidido logo abaixo, ja com o zero lido.
     const hasChannelPrice =
       product.channelPriceCents !== null &&
       product.channelPriceCents !== undefined;
@@ -382,6 +416,44 @@ export function planCatalogPublication(input: {
         name: product.name,
         priceCents,
       });
+      continue;
+    }
+    if (priceCents === 0) {
+      // Zero continua sendo zero (ver o comentario acima: nunca vira preco da
+      // casa), mas nao publica — o parceiro recusa item com preco zero. O
+      // brinde se monta como promocao no portal de la; aqui ele e impedimento
+      // nomeado, nao um 400 generico depois do clique.
+      blockers.push({
+        code: 'ZERO_PRICE',
+        name: product.name,
+        priceCents,
+      });
+      continue;
+    }
+
+    // Tamanho ANTES do PUT: o parceiro recusa nome > 100 e descricao > 500
+    // com um 400 por item. Os dois sao conferidos juntos para o operador ver
+    // tudo que precisa cortar naquele produto numa leitura so.
+    const tooLong: PublicationBlocker[] = [];
+    if (product.name.length > PARTNER_NAME_MAX_CHARS) {
+      tooLong.push({
+        code: 'NAME_TOO_LONG',
+        name: product.name,
+        length: product.name.length,
+        limit: PARTNER_NAME_MAX_CHARS,
+      });
+    }
+    const descriptionLength = product.description?.length ?? 0;
+    if (descriptionLength > PARTNER_DESCRIPTION_MAX_CHARS) {
+      tooLong.push({
+        code: 'DESCRIPTION_TOO_LONG',
+        name: product.name,
+        length: descriptionLength,
+        limit: PARTNER_DESCRIPTION_MAX_CHARS,
+      });
+    }
+    if (tooLong.length > 0) {
+      blockers.push(...tooLong);
       continue;
     }
 
@@ -814,5 +886,122 @@ export function buildItemUpsertPayload(
         productId: option.localModifierId,
       })),
     ),
+  };
+}
+
+/**
+ * Classe de recusa do parceiro, para a tela traduzir.
+ *
+ * A homologacao do catalogo cobra que CONFLICT / NOT_FOUND / VALIDATION_ERROR
+ * cheguem ao operador como mensagem — nao como o JSON em ingles do 4xx. O
+ * texto original continua indo junto (em `detail`), porque e nele que esta o
+ * campo recusado; a classe e o que a tela sabe explicar em portugues.
+ *
+ * `PARTNER_REJECTED` e o resto: 4xx que nao cabe nas tres classes (401/403 de
+ * credencial, 405, ...). Continua sendo recusa definitiva — repetir da o mesmo
+ * resultado — so nao tem explicacao melhor que "o parceiro recusou".
+ */
+export type PartnerRejectionKey =
+  | 'PARTNER_CONFLICT'
+  | 'PARTNER_NOT_FOUND'
+  | 'PARTNER_VALIDATION'
+  | 'PARTNER_REJECTED';
+
+const PARTNER_REJECTION_KEYS: ReadonlySet<string> = new Set<PartnerRejectionKey>(
+  ['PARTNER_CONFLICT', 'PARTNER_NOT_FOUND', 'PARTNER_VALIDATION', 'PARTNER_REJECTED'],
+);
+
+const CONFLICT_PHRASES = /conflict|already[ _-]?exist|duplicat/i;
+const NOT_FOUND_PHRASES = /not[ _-]?found|does not exist|no such|not_in_catalog/i;
+const VALIDATION_CODES = /validation|bad[ _-]?request|invalid|unprocessable/i;
+const VALIDATION_PHRASES =
+  /invalid|is not valid|must be|required|too long|exceed|max(?:imum)? (?:length|size)|not a /i;
+
+/**
+ * Classifica uma recusa a partir do que o parceiro devolveu.
+ *
+ * PURA e com tres sinais em ordem de confianca: o status HTTP (409 e 404 sao
+ * inequivocos), depois o `code`/`errorType` do corpo (o iFood manda
+ * `Conflict`, `NotFound`, `VALIDATION_ERROR`, `BadRequest`), depois frases da
+ * mensagem ("already exists", "not found", "must be a UUID"). As frases de
+ * conflito e de ausencia vencem o 400 generico de proposito: um 400 dizendo
+ * "category not found" e uma secao que sumiu do portal, nao um payload errado
+ * — e o conserto e outro (reler o plano, nao editar o item).
+ */
+export function classifyPartnerRejection(input: {
+  status?: number | null;
+  code?: string | null;
+  message?: string | null;
+}): PartnerRejectionKey {
+  const status = input.status ?? null;
+  const code = input.code ?? '';
+  const message = input.message ?? '';
+  const text = `${code} ${message}`;
+
+  if (status === 409) return 'PARTNER_CONFLICT';
+  if (status === 404) return 'PARTNER_NOT_FOUND';
+  if (CONFLICT_PHRASES.test(text)) return 'PARTNER_CONFLICT';
+  if (NOT_FOUND_PHRASES.test(text)) return 'PARTNER_NOT_FOUND';
+  if (
+    status === 400 ||
+    status === 422 ||
+    VALIDATION_CODES.test(code) ||
+    VALIDATION_PHRASES.test(message)
+  ) {
+    return 'PARTNER_VALIDATION';
+  }
+  return 'PARTNER_REJECTED';
+}
+
+/**
+ * Formato UNICO da recusa no diario: `<classe> HTTP <status>: <motivo>`.
+ *
+ * O desfecho de comando (`CommandOutcome`) so carrega uma string, entao a
+ * classe viaja dentro dela — com prefixo estavel para `parsePartnerRejection`
+ * recupera-la sem reclassificar, e com o status e o motivo em seguida para o
+ * diario continuar legivel por quem le a coluna crua.
+ */
+export function formatPartnerRejection(
+  status: number,
+  key: PartnerRejectionKey,
+  detail: string,
+): string {
+  return `${key} HTTP ${status}: ${detail}`;
+}
+
+/**
+ * Recupera classe e motivo de um erro de recusa, venha ele de onde vier.
+ *
+ * Aceita o formato de `formatPartnerRejection`, o formato antigo `HTTP 400:
+ * motivo` (fixtures e diarios gravados antes desta classe) e texto livre sem
+ * status (`IFOOD_ITEM_NOT_IN_CATALOG:prod-1`). Quando a classe nao veio
+ * pronta, reclassifica pelo status e pela mensagem — a tela precisa de UMA
+ * resposta para qualquer string que o diario devolva.
+ *
+ * `detail` e o que sobra depois do prefixo: o texto do parceiro, que e o que
+ * a tela mostra em fonte pequena abaixo da classe traduzida.
+ */
+export function parsePartnerRejection(error: string): {
+  outcomeKey: PartnerRejectionKey;
+  detail: string;
+} {
+  const match = /(?:^|\s)(?:(PARTNER_[A-Z_]+) )?HTTP (\d{3})(?::\s*([\s\S]*))?$/.exec(
+    error,
+  );
+  if (!match) {
+    return {
+      outcomeKey: classifyPartnerRejection({ message: error }),
+      detail: error,
+    };
+  }
+  const [, key, statusText, rest] = match;
+  const status = Number(statusText);
+  const detail = (rest ?? '').trim() || `HTTP ${status}`;
+  if (key && PARTNER_REJECTION_KEYS.has(key)) {
+    return { outcomeKey: key as PartnerRejectionKey, detail };
+  }
+  return {
+    outcomeKey: classifyPartnerRejection({ status, message: detail }),
+    detail,
   };
 }

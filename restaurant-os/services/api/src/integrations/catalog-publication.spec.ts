@@ -126,12 +126,16 @@ describe('planCatalogPublication', () => {
       expect(plan.items[0].priceSource).toBe('HOUSE');
     });
 
-    it('preco de canal ZERO e valido e nao cai para o da casa', () => {
+    it('preco de canal ZERO e lido como zero e vira impedimento ZERO_PRICE, nunca o preco da casa', () => {
       // Brinde ou item de campanha. Testar por veracidade transformaria zero em
-      // "sem preco de canal" e publicaria o preco do salao.
+      // "sem preco de canal" e publicaria o preco do salao (2500) por cima de
+      // uma decisao. O parceiro exige preco positivo, entao o zero nao sobe:
+      // vira impedimento com o nome do produto, em vez de um 400 depois.
       const plan = run([product({ priceCents: 2500, channelPriceCents: 0 })]);
-      expect(plan.items[0].priceCents).toBe(0);
-      expect(plan.items[0].priceSource).toBe('CHANNEL');
+      expect(plan.items).toHaveLength(0);
+      expect(plan.blockers).toEqual([
+        { code: 'ZERO_PRICE', name: 'Batata Frita', priceCents: 0 },
+      ]);
     });
 
     it('NUNCA altera o preco da casa', () => {
