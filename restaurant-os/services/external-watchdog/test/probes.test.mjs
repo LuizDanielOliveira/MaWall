@@ -310,6 +310,66 @@ test("a backup finished AFTER the release became expected, with another SHA, is 
   assert.equal(backup.code, "RELEASE_IDENTITY_DIVERGED");
 });
 
+/**
+ * Publicacao em andamento: a frota troca de versao servico a servico (API em
+ * 1 min, Kafka em 6). Durante 20 min apos o primeiro tick sob a tag nova a
+ * versao ANTERIOR e legitima; depois disso, versao antiga no ar e publicacao
+ * travada — divergencia de verdade.
+ */
+test("during the release transition window the previous release is still accepted", async () => {
+  const expected = "f".repeat(40);
+  const environment = enabledEnvironment({
+    CF_VERSION_METADATA: {
+      ...enabledEnvironment().CF_VERSION_METADATA,
+      tag: expected,
+    },
+  });
+  seedBackup(environment.BACKUPS);
+  // A frota (healthyFetcher) ainda responde SHA — a versao anterior. A tag
+  // anterior fica registrada como "previous" ao trocar para a nova.
+  environment.WATCHDOG_STATE.values.set(
+    "release:production:first-seen",
+    JSON.stringify({ version: 2, releaseSha: SHA, previousReleaseSha: null, at: "2026-08-12T00:00:00.000Z" }),
+  );
+  const config = readWatchdogConfig(environment);
+  const within = await runDueProbes(config, { now: NOW, force: true, fetcher: healthyFetcher() });
+  for (const check of ["api-version", "admin-version", "menu-version", "api-fleet"]) {
+    assert.equal(within.find((r) => r.check === check).ok, true, check);
+  }
+  const window = JSON.parse(environment.WATCHDOG_STATE.values.get("release:production:first-seen"));
+  assert.equal(window.releaseSha, expected);
+  assert.equal(window.previousReleaseSha, SHA);
+
+  const later = new Date(NOW.getTime() + 21 * 60 * 1_000);
+  const after = await runDueProbes(config, {
+    now: later,
+    force: true,
+    fetcher: healthyFetcher({ clock: () => later }),
+  });
+  for (const check of ["api-version", "admin-version", "menu-version", "api-fleet"]) {
+    const result = after.find((r) => r.check === check);
+    assert.equal(result.ok, false, check);
+    assert.equal(result.code, "RELEASE_IDENTITY_DIVERGED", check);
+  }
+});
+
+test("a release sha that is neither expected nor previous diverges even inside the window", async () => {
+  const expected = "f".repeat(40);
+  const environment = enabledEnvironment({
+    CF_VERSION_METADATA: {
+      ...enabledEnvironment().CF_VERSION_METADATA,
+      tag: expected,
+    },
+  });
+  seedBackup(environment.BACKUPS);
+  environment.WATCHDOG_STATE.values.set(
+    "release:production:first-seen",
+    JSON.stringify({ version: 2, releaseSha: expected, previousReleaseSha: "a".repeat(40), at: NOW.toISOString() }),
+  );
+  const results = await runDueProbes(readWatchdogConfig(environment), { now: NOW, force: true, fetcher: healthyFetcher() });
+  assert.equal(results.find((r) => r.check === "api-version").code, "RELEASE_IDENTITY_DIVERGED");
+});
+
 test("first-seen is written once per release and reused on later ticks", async () => {
   const expected = "f".repeat(40);
   const environment = enabledEnvironment({
