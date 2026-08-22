@@ -3836,6 +3836,10 @@ export function buildChannelFulfillmentNote(
       `Entrega: ${delivery.addressLine}${complemento ? ` (${complemento})` : ''}`,
     );
   }
+  // Ponto de referencia em linha propria: e o que o entregador le na porta
+  // ("portao azul, ao lado da padaria"). Ate 22/08/2026 o adapter lia o
+  // campo e o plano o descartava — a informacao existia e nao chegava a rua.
+  if (delivery.reference) linhas.push(`Ref.: ${delivery.reference}`);
   if (delivery.observations) linhas.push(`Obs.: ${delivery.observations}`);
   if (delivery.deliveredBy === 'IFOOD') {
     // Distincao operacional: nao adianta despachar entregador proprio.

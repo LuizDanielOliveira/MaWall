@@ -611,6 +611,76 @@ describe('OrdersService workflow guards', () => {
     ).rejects.toThrow('Somente pedidos em rascunho');
   });
 
+  /*
+   * O BYPASS DO IFOOD. Este metodo cancela so localmente; um pedido do iFood
+   * com vinculo precisa do cancelamento com aviso ao parceiro (recusa no
+   * rascunho, `POST /channel-orders/:id/cancel` depois do aceite). Sem esta
+   * guarda a cozinha parava e o iFood seguia com o pedido vivo.
+   */
+  it('pedido do iFood com vinculo: 409 mandando cancelar pelo parceiro, sem escrever nada', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.SENT,
+          origin: OrderOrigin.IFOOD,
+          channelLink: { id: 'link-1' },
+          items: [],
+        }),
+      },
+      $transaction: jest.fn(),
+    };
+    const settings = {
+      ensureBranchSettings: jest.fn().mockResolvedValue({
+        blockSaleWithoutStock: false,
+        allowCancelSentOrderBeforePreparation: true,
+      }),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {} as never,
+      settings as never,
+    );
+
+    await expect(
+      service.cancel(user as never, 'order-1', { reason: 'Cliente desistiu' }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_ORDER_USE_PARTNER_CANCELLATION' },
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('pedido do iFood SEM vinculo (reclassificado a mao) continua cancelavel aqui', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          status: OrderStatus.IN_PREPARATION,
+          origin: OrderOrigin.IFOOD,
+          channelLink: null,
+          items: [],
+        }),
+      },
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {} as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
+    );
+
+    // Passa da guarda do iFood e cai na regra generica da filial — a prova de
+    // que o vinculo, e nao a origem sozinha, e o que fecha a porta.
+    await expect(
+      service.cancel(user as never, 'order-1', { reason: 'Cliente desistiu' }),
+    ).rejects.toThrow('Somente pedidos em rascunho');
+  });
+
   it('blocks adding a regular product without a production station', async () => {
     const prisma = {
       order: {

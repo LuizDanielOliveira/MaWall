@@ -278,6 +278,7 @@ describe('planChannelOrderMaterialization', () => {
           formatted: 'Rua TESTE, 999',
           neighborhood: 'Centro',
           complement: 'Ap 12',
+          reference: 'Portao azul',
           latitude: -23.5,
           longitude: -46.6,
         },
@@ -292,6 +293,8 @@ describe('planChannelOrderMaterialization', () => {
       addressLine: 'Rua TESTE, 999',
       neighborhood: 'Centro',
       complement: 'Ap 12',
+      // Ponto de referencia era descartado aqui: o entregador saia sem ele.
+      reference: 'Portao azul',
       latitude: -23.5,
       longitude: -46.6,
       feeCents: 500,
@@ -1441,8 +1444,20 @@ describe('extractChannelSchedule / preparationStartsInFuture', () => {
     expect(schedule).toEqual({
       orderTiming: null,
       scheduledTo: null,
+      scheduledToEnd: null,
       preparationStartAt: null,
     });
+  });
+
+  it('le o FIM da janela (scheduledToEnd) — a comanda imprime a janela inteira', () => {
+    const schedule = extractChannelSchedule({
+      orderTiming: 'SCHEDULED',
+      scheduledTo: '2026-08-01T19:00:00.000Z',
+      scheduledToEnd: '2026-08-01T19:30:00.000Z',
+    });
+    expect(schedule.scheduledToEnd?.toISOString()).toBe(
+      '2026-08-01T19:30:00.000Z',
+    );
   });
 
   it('preparationStartsInFuture: futuro true, passado/null false', () => {

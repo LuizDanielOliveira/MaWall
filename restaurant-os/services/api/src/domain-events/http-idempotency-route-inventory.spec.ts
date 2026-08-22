@@ -45,11 +45,18 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `PROVIDER_CONVERGENCE`: sao reconsulta e varredura, e um recibo devolveria
   // a resposta ANTERIOR no lugar do estado atual. O que garante exatidao nelas
   // e a chave derivada `payment-charge:{id}` do registerPayment.
-  total: 238,
-  required: 192,
+  //
+  // +1 em `total` e `required` (22/08/2026): `POST /channel-orders/:id/cancel`,
+  // o cancelamento de pedido do iFood JA ACEITO com aviso ao parceiro. Entra
+  // como REQUIRED pelo mesmo motivo da recusa (`/reject`): grava pedido,
+  // comandas, corrida e a intencao no diario numa transacao so, e um duplo
+  // clique nao pode enfileirar dois REQUEST_CANCELLATION (o parceiro limita a
+  // 5 eventos por codigo a cada 12 h).
+  total: 239,
+  required: 193,
   explicitSkip: 46,
   legacy: 0,
-  sha256: '2526322a5c709d9b424d3827c4c66b241209e22b70ef0a62623c61a7686a376c',
+  sha256: '2d9cbf60453408ae0bca421a9b68b6bfcbd240b2af1eddf0f67b9eefd756d37c',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

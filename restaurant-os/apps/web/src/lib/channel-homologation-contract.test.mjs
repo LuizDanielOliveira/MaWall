@@ -429,6 +429,100 @@ test("the dispute badge selection survives the page guard — the target order m
   assert.match(ordersCenter, /!disputeOrderIds\.has\(selectedOrderId\)/);
 });
 
+/*
+ * O passo "confirmar -> cancelar" da homologacao. Ate esta onda, o pedido do
+ * iFood JA ACEITO so tinha o "Cancelar pedido" generico, que cancelava so
+ * aqui e deixava o pedido vivo no marketplace. O que este contrato prende:
+ * a rota nova letra por letra, o generico escondido para iFood, o MESMO
+ * formulario de motivos dinamicos, sucesso dito como "solicitado" (nunca
+ * "cancelado") e "Tentar de novo" tambem na lista vazia.
+ */
+test("an ACCEPTED iFood order is cancelled on the partner, never by the generic local cancel", () => {
+  // A rota e o corpo: mesmo shape da recusa (motivo + codigo do catalogo).
+  assert.match(
+    apiSource,
+    /cancelChannelOrder\(\s*token: string,\s*id: string,\s*body: \{ reason: string; cancellationCode\?: string \},\s*\)/,
+  );
+  assert.match(apiSource, /`\/channel-orders\/\$\{id\}\/cancel`/);
+
+  // A central chama a rota do parceiro com o codigo, e diz "solicitado".
+  assert.match(
+    ordersCenter,
+    /async function cancelChannelOrder\(reason: string, cancellationCode: string\)/,
+  );
+  assert.match(
+    ordersCenter,
+    /api\.cancelChannelOrder\(token, selectedOrderId, \{\s*reason,\s*cancellationCode,\s*\}\)/,
+  );
+  assert.match(ordersCenter, /orders\.review\.cancelOnPartnerRequested/);
+  assert.match(ordersCenter, /onCancelChannel=\{cancelChannelOrder\}/);
+
+  // O painel: botao so para iFood em status aceito nao terminal...
+  assert.match(detailPanel, /const canCancelOnPartner =/);
+  assert.match(
+    detailPanel,
+    /CHANNEL_CANCELLABLE_STATUSES[\s\S]*?\["SENT", "IN_PREPARATION", "PARTIALLY_READY", "READY"\]/,
+  );
+  assert.match(detailPanel, /orders\.review\.cancelOnPartner"/);
+  // ...o generico ESCONDIDO para iFood (o backend responde 409 de qualquer
+  // jeito, mas oferecer o botao e convidar ao erro)...
+  assert.match(
+    detailPanel,
+    /order\.status === "DRAFT" &&\s*!isIfoodOrder &&\s*canCancel &&/,
+  );
+  // ...o MESMO formulario de motivos dinamicos (um so bloco, usado duas
+  // vezes), e o envio com o codigo exato do parceiro.
+  assert.match(detailPanel, /const ifoodReasonPicker = \(/);
+  // Uma definicao + dois usos (recusa e cancelamento) = tres ocorrencias.
+  assert.equal(
+    (detailPanel.match(/\bifoodReasonPicker\b/g) ?? []).length,
+    3,
+    "o seletor de motivos precisa ser usado na recusa E no cancelamento",
+  );
+  assert.match(detailPanel, /onCancelChannel\(reasonText, chosen\.code\)/);
+  // Sem codigo escolhido o botao trava.
+  assert.match(
+    detailPanel,
+    /disabled=\{!canCancel \|\| cancelling \|\| rejectCode === null\}/,
+  );
+  // A lista e consultada a cada abertura: os motivos validos para o pedido
+  // aceito nao sao os do rascunho.
+  assert.match(detailPanel, /staleTime: 0,/);
+  // "Tentar de novo" no vazio, nao so no erro.
+  const emptyBlock = detailPanel.slice(
+    detailPanel.indexOf("cancellationReasons.length === 0"),
+    detailPanel.indexOf("cancellationReasons.length === 0") + 700,
+  );
+  assert.match(emptyBlock, /reasonsEmpty/);
+  assert.match(emptyBlock, /reasonsQuery\.refetch\(\)/);
+  assert.match(emptyBlock, /reasonsRetry/);
+
+  // Strings nos DOIS catalogos — e a de sucesso diz "solicitado", nunca
+  // "cancelado": o desfecho no parceiro e assincrono.
+  for (const [name, catalogue] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    for (const key of [
+      "cancelOnPartner:",
+      "cancelOnPartnerTitle:",
+      "cancelOnPartnerSubtitle:",
+      "cancelOnPartnerConfirm:",
+      "cancelOnPartnerSending:",
+      "cancelOnPartnerRequested:",
+    ]) {
+      assert.ok(catalogue.includes(key), `${name} sem a chave ${key}`);
+    }
+    const requested = catalogue.match(/cancelOnPartnerRequested:\s*"([^"]+)"/);
+    assert.ok(requested, `${name}: cancelOnPartnerRequested sem valor`);
+    assert.doesNotMatch(
+      requested[1],
+      /^(Pedido cancelado|Order cancelled)/,
+      `${name}: sucesso nao pode afirmar "cancelado" antes do parceiro responder`,
+    );
+  }
+});
+
 test("a denied cancellation (CANCELLATION_REQUEST_FAILED) is loud, labeled and bilingual", () => {
   // Rotulo na linha do tempo (a linha crua passava batida)...
   assert.match(
@@ -457,6 +551,261 @@ test("a denied cancellation (CANCELLATION_REQUEST_FAILED) is loud, labeled and b
       "refusedBody:",
     ]) {
       assert.ok(catalogue.includes(key), `${name} sem ${key}`);
+    }
+  }
+});
+
+/* ======================================================================
+ * EXIBICAO OBRIGATORIA (homologacao Order): observacoes da ENTREGA em
+ * destaque ao receber e em secao propria; displayId + localizador; SLA de
+ * aceite de 8 min regressivo; quebras de linha preservadas; bloco ENTREGA na
+ * comanda impressa (HTML) com todos os campos.
+ * ==================================================================== */
+
+const storefrontAlert = read("../features/commerce/StorefrontAlert.tsx");
+const storefrontAlertCss = read("../features/commerce/storefront-alert.css");
+const ticketDocument = read("../components/documents/TicketDocument.tsx");
+const printCss = read("../documents.print.css");
+const globalCss = read("../styles.css");
+const kdsCss = read("../kds/kds.css");
+const ordersUtils = read("../components/orders/orders.utils.ts");
+
+test("the awaiting queue exposes delivery observations, locator and pickup code (typed, nullable)", () => {
+  const awaitingType = apiSource.slice(
+    apiSource.indexOf("export type AwaitingChannelOrder = {"),
+    apiSource.indexOf("export type ChannelOrderLogistics = {"),
+  );
+  for (const field of [
+    "deliveryObservations?: string | null;",
+    "pickupCode?: string | null;",
+    "customerPhoneLocalizer?: string | null;",
+    "customerDocument?: string | null;",
+  ]) {
+    assert.ok(awaitingType.includes(field), `AwaitingChannelOrder sem ${field}`);
+  }
+});
+
+test("the incoming call shows delivery observations in their own highlighted block, with line breaks", () => {
+  assert.match(
+    storefrontAlert,
+    /deliveryObservations: order\.deliveryObservations/,
+  );
+  assert.match(
+    storefrontAlert,
+    /<div className="sfr__delivery-obs" role="status">/,
+  );
+  assert.match(storefrontAlert, /\{current\.deliveryObservations\}/);
+  const obsCss = storefrontAlertCss.slice(
+    storefrontAlertCss.indexOf(".sfr__delivery-obs-text"),
+  );
+  assert.match(obsCss, /white-space: pre-line/);
+  // displayId + localizador em <code> selecionavel.
+  assert.match(storefrontAlert, /#\{current\.displayId\}/);
+  assert.match(storefrontAlert, /\{current\.localizer\}/);
+  const codeCss = storefrontAlertCss.slice(
+    storefrontAlertCss.indexOf(".sfr__code"),
+  );
+  assert.match(codeCss, /user-select: all/);
+});
+
+test("the acceptance SLA is a LIVE countdown with 'expiring' (< 2 min) and 'overdue' states — call and card", () => {
+  // Helper unico: prazo = createdAt + SLA (imediato) ou preparationStartAt +
+  // SLA (agendado), SLA vindo do summary do backend quando existe.
+  assert.match(
+    ordersUtils,
+    /export const CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS = 8 \* 60;/,
+  );
+  assert.match(
+    ordersUtils,
+    /export const CHANNEL_ORDER_ACCEPTANCE_WARNING_MS = 2 \* 60_000;/,
+  );
+  assert.match(ordersUtils, /export function channelAcceptanceDeadlineMs\(/);
+  assert.match(
+    ordersUtils,
+    /if \(delta <= 0\) return \{ state: "overdue", clock \};/,
+  );
+  assert.match(storefrontAlert, /channelData\?\.summary\.overdueAfterSeconds/);
+  assert.match(
+    storefrontAlert,
+    /describeChannelAcceptanceSla\(current\.acceptanceDeadlineMs, now\)/,
+  );
+  assert.match(storefrontAlert, /className=\{`sfr__sla is-\$\{sla\.state\}`\}/);
+  for (const state of [".sfr__sla.is-warning", ".sfr__sla.is-overdue"]) {
+    assert.ok(
+      storefrontAlertCss.includes(state),
+      `storefront-alert.css sem ${state}`,
+    );
+  }
+  // Card da lista: so iFood em DRAFT, com o mesmo relogio do card.
+  assert.match(
+    orderCard,
+    /order\.origin === "IFOOD" && order\.status === "DRAFT"/,
+  );
+  assert.match(
+    orderCard,
+    /describeChannelAcceptanceSla\(acceptanceDeadline, now\)/,
+  );
+  assert.match(orderCard, /orders\.channelSla\.overdue/);
+  assert.match(orderCard, /orders\.channelSla\.warning/);
+  assert.match(orderCard, /orders\.channelSla\.remaining/);
+  assert.ok(globalCss.includes(".order-acceptance-sla.is-overdue"));
+});
+
+test("the detail panel has a dedicated delivery-observations section (role=status) above the items, and notes keep line breaks", () => {
+  assert.match(
+    detailPanel,
+    /className="order-detail-section channel-delivery-observations"\s*role="status"/,
+  );
+  assert.match(detailPanel, /orders\.channelDelivery\.observationsTitle/);
+  // A secao vem ANTES da lista de itens.
+  assert.ok(
+    detailPanel.indexOf("channel-delivery-observations") <
+      detailPanel.indexOf("<OrderItemsList"),
+    "observacoes da entrega precisam vir acima dos itens",
+  );
+  // O resto da nota segue no cartao (sem duplicar a observacao) em pre-line.
+  assert.match(
+    detailPanel,
+    /const channelNote = readChannelFulfillmentNote\(order\?\.fulfillmentNote\);/,
+  );
+  assert.match(detailPanel, /className="order-fulfillment-note"/);
+  const obsCss = ordersCss.slice(
+    ordersCss.indexOf(".channel-delivery-observations-text"),
+  );
+  assert.match(obsCss, /white-space: pre-line/);
+  assert.match(ordersCss, /\.order-fulfillment-note \{\s*white-space: pre-line;/);
+  // Notas de item (detalhe, KDS e comanda HTML) preservam o \n.
+  const itemNoteStart = globalCss.indexOf(".order-item-note,");
+  assert.match(
+    globalCss.slice(itemNoteStart, itemNoteStart + 400),
+    /white-space: pre-line/,
+  );
+  const kdsNoteStart = kdsCss.indexOf(".kds-ticket-note {");
+  assert.match(
+    kdsCss.slice(kdsNoteStart, kdsNoteStart + 300),
+    /white-space: pre-line/,
+  );
+  const docNoteStart = printCss.indexOf(".doc-ticket-note {");
+  assert.match(
+    printCss.slice(docNoteStart, docNoteStart + 300),
+    /white-space: pre-line/,
+  );
+});
+
+test("the printed ticket (HTML) renders the delivery block with every mandatory field and keeps the table ticket unchanged", () => {
+  // Tipo espelhado do backend.
+  assert.match(apiSource, /export type TicketChannelInfo = \{/);
+  assert.match(apiSource, /channel\?: TicketChannelInfo;/);
+  // Rotulo: "iFood #displayId" no lugar de "Mesa" so quando ha canal.
+  assert.match(ticketDocument, /documents\.ticket\.channel\.provider/);
+  assert.match(ticketDocument, /#\{channel\.displayId \?\? d\.table\}/);
+  assert.match(ticketDocument, /: t\("documents\.ticket\.table"\)/);
+  // Campos do bloco.
+  for (const field of [
+    "channel.customerName",
+    "channel.customerPhone",
+    "channel.localizer",
+    "channel.pickupCode",
+    "channel.deliveredBy",
+    "channel.address.line",
+    "channel.address.complement",
+    "channel.address.neighborhood",
+    "channel.address.reference",
+    "schedule.scheduledTo",
+    "schedule.scheduledToEnd",
+    "schedule.preparationStartAt",
+    "method.brand",
+    "method.changeForCents",
+    "benefit.sponsor",
+    "channel.customerDocument",
+    "channel.deliveryObservations",
+  ]) {
+    assert.ok(ticketDocument.includes(field), `TicketDocument sem ${field}`);
+  }
+  // Observacoes da entrega em secao propria, com pre-line na impressao.
+  assert.match(ticketDocument, /className="doc-ticket-delivery-obs"/);
+  const obsPrint = printCss.slice(
+    printCss.indexOf(".doc-ticket-delivery-obs-text"),
+  );
+  assert.match(obsPrint, /white-space: pre-line/);
+  // O hint do localizador explica que e o ENTREGADOR que digita no 0800.
+  assert.match(ticketDocument, /documents\.ticket\.channel\.localizerHint/);
+});
+
+test("the locator hint says the COURIER dials it on the 0800 line — not that the customer presents it", () => {
+  for (const [name, catalogue] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    const hints = [...catalogue.matchAll(/localizerHint:\s*"([^"]+)"/g)].map(
+      (match) => match[1],
+    );
+    assert.ok(hints.length >= 2, `${name}: localizerHint do painel e da comanda`);
+    for (const hint of hints) {
+      assert.match(hint, /0800/, `${name}: hint sem o 0800`);
+      assert.doesNotMatch(
+        hint,
+        /cliente apresenta|customer presents/i,
+        `${name}: hint ainda diz que o cliente apresenta o localizador`,
+      );
+    }
+  }
+});
+
+test("every mandatory-display string exists in BOTH catalogues", () => {
+  for (const [name, catalogue] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    assert.ok(
+      catalogue.includes("channelDelivery: {"),
+      `${name} sem channelDelivery`,
+    );
+    assert.ok(
+      catalogue.includes("observationsTitle:"),
+      `${name} sem observationsTitle`,
+    );
+    const slaStart = catalogue.indexOf("channelSla: {");
+    const sla = catalogue.slice(slaStart, slaStart + 300);
+    for (const key of ["remaining:", "warning:", "overdue:"]) {
+      assert.ok(sla.includes(key), `${name} sem channelSla.${key}`);
+    }
+    const anchor = catalogue.indexOf("deliveredByPartner:");
+    const ticketChannel = catalogue.slice(anchor - 600, anchor + 1600);
+    for (const key of [
+      "provider:",
+      "title:",
+      "customer:",
+      "phone:",
+      "localizer:",
+      "localizerHint:",
+      "pickupCode:",
+      "deliveredBy:",
+      "deliveredByPartner:",
+      "deliveredByMerchant:",
+      "address:",
+      "complement:",
+      "neighborhood:",
+      "reference:",
+      "scheduled:",
+      "scheduleWindow:",
+      "prepareAt:",
+      "prepaid:",
+      "payOnDelivery:",
+      "changeFor:",
+      "benefitIfood:",
+      "benefitMerchant:",
+      "benefitOther:",
+      "document:",
+      "deliveryObservations:",
+      "mealVoucher:",
+      "foodVoucher:",
+      "unknown:",
+    ]) {
+      assert.ok(
+        ticketChannel.includes(key),
+        `${name} sem documents.ticket.channel.${key}`,
+      );
     }
   }
 });

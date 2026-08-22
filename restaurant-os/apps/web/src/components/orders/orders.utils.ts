@@ -271,10 +271,10 @@ export function formatOrderMoney(cents: number) {
 }
 
 /**
- * Data humana curta para pedido AGENDADO ("hoje às 19:30"). O operador decide
- * com o relógio da loja na cabeça: dia relativo + hora local comunica mais
- * rápido que uma data completa — e para depois de amanhã a data explícita
- * volta, porque "sexta" ambíguo custa um preparo no dia errado.
+ * Data humana curta para pedido AGENDADO ("hoje as 19:30"). O operador decide
+ * com o relogio da loja na cabeca: dia relativo + hora local comunica mais
+ * rapido que uma data completa — e para depois de amanha a data explicita
+ * volta, porque "sexta" ambiguo custa um preparo no dia errado.
  */
 export function formatScheduleWhen(
   t: Translator,
@@ -328,4 +328,127 @@ export function getOrderErrorMessage(t: Translator, error: unknown) {
   }
 
   return message;
+}
+
+/**
+ * SLA de ACEITE do pedido de canal, em segundos — espelho de
+ * `CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS` do backend (8 min do iFood). Quando
+ * a fila devolve `summary.overdueAfterSeconds`, ele vence esta constante; ela
+ * existe para o card da lista, que nao tem o summary a mao.
+ */
+export const CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS = 8 * 60;
+
+/** Janela de aviso antes do vencimento ("vencendo"): 2 minutos. */
+export const CHANNEL_ORDER_ACCEPTANCE_WARNING_MS = 2 * 60_000;
+
+/**
+ * Instante-limite para aceitar um pedido de canal (ms), ou null se nao der
+ * para saber.
+ *
+ * Pedido IMEDIATO: contado da chegada (`createdAt`). AGENDADO: contado do
+ * inicio do preparo (`preparationStartAt`) — e dali que o parceiro conta os
+ * 8 minutos, e contar da chegada cancelaria sozinho um pedido de amanha.
+ */
+export function channelAcceptanceDeadlineMs(
+  input: {
+    createdAt: string;
+    orderTiming?: string | null;
+    preparationStartAt?: string | null;
+  },
+  slaSeconds = CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
+): number | null {
+  const scheduled =
+    (input.orderTiming ?? "").toUpperCase() === "SCHEDULED" &&
+    input.preparationStartAt
+      ? Date.parse(input.preparationStartAt)
+      : Number.NaN;
+  const base = Number.isFinite(scheduled)
+    ? scheduled
+    : Date.parse(input.createdAt);
+  if (!Number.isFinite(base)) return null;
+  return base + slaSeconds * 1_000;
+}
+
+export type ChannelAcceptanceSla = {
+  /** 'ok' = folga; 'warning' = vencendo (< 2 min); 'overdue' = vencido. */
+  state: "ok" | "warning" | "overdue";
+  /** mm:ss que faltam (ou que ja passaram, quando vencido). */
+  clock: string;
+};
+
+/** Cronometro do SLA de aceite: mm:ss (ou Hh MMmin quando falta mais de 1h). */
+export function describeChannelAcceptanceSla(
+  deadlineMs: number,
+  nowMs: number,
+): ChannelAcceptanceSla {
+  const delta = deadlineMs - nowMs;
+  const abs = Math.abs(delta);
+  const totalSeconds = Math.floor(abs / 1_000);
+  const hours = Math.floor(totalSeconds / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  const seconds = totalSeconds % 60;
+  const clock =
+    hours > 0
+      ? `${hours}h ${String(minutes).padStart(2, "0")}min`
+      : `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  if (delta <= 0) return { state: "overdue", clock };
+  if (delta <= CHANNEL_ORDER_ACCEPTANCE_WARNING_MS) {
+    return { state: "warning", clock };
+  }
+  return { state: "ok", clock };
+}
+
+/**
+ * Leitura da nota operacional do pedido de canal (`Order.fulfillmentNote`).
+ *
+ * Gemea do leitor do backend (documents/channel-fulfillment-note-reader):
+ * a nota e montada pelo sync como linhas com prefixo fixo, e `Obs.:` e o UNICO
+ * lugar onde as observacoes da entrega sobrevivem depois da materializacao.
+ * A observacao pode ter varias linhas — continua ate o proximo prefixo
+ * conhecido, nunca corta no primeiro `\n`. O que nao e observacao volta em
+ * `rest`, na ordem, para a tela nao esconder nada da nota.
+ */
+const NOTE_OBSERVATION_PREFIX = /^Obs\.?:\s*/i;
+const NOTE_KNOWN_PREFIXES = [
+  /^Entrega:/i,
+  NOTE_OBSERVATION_PREFIX,
+  /^Logistica do parceiro/i,
+  /^Taxa de entrega:/i,
+  /^Pago no aplicativo/i,
+  /^A receber na entrega:/i,
+  /^Divergencia de /i,
+  /^Ref\.?:/i,
+];
+
+export function readChannelFulfillmentNote(
+  note: string | null | undefined,
+): { deliveryObservations: string | null; rest: string | null } {
+  if (typeof note !== "string" || !note.trim()) {
+    return { deliveryObservations: null, rest: null };
+  }
+  const observation: string[] = [];
+  const rest: string[] = [];
+  let inObservation = false;
+  for (const raw of note.split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    const startsKnown = NOTE_KNOWN_PREFIXES.some((prefix) =>
+      prefix.test(line),
+    );
+    if (inObservation && !startsKnown) {
+      observation.push(line);
+      continue;
+    }
+    inObservation = false;
+    if (NOTE_OBSERVATION_PREFIX.test(line)) {
+      observation.push(line.replace(NOTE_OBSERVATION_PREFIX, ""));
+      inObservation = true;
+      continue;
+    }
+    if (line.trim()) rest.push(line);
+  }
+  const text = observation.join("\n").trim();
+  return {
+    deliveryObservations: text || null,
+    rest: rest.length > 0 ? rest.join("\n") : null,
+  };
 }

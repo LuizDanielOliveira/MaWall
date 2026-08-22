@@ -110,7 +110,10 @@ test("a chamada nao expoe dado de contato do cliente", () => {
   // Ela ocupa a tela inteira do balcao — e MAIS visivel para a sala do que a
   // faixa era. Telefone e endereco continuam so na caixa de entrada, atras de
   // permissao.
-  for (const campo of ["customerPhone", "addressLabel"]) {
+  // `customerPhoneLocalizer` NAO e contato: e o codigo intermediado que o
+  // ENTREGADOR digita no 0800 do iFood (exibicao obrigatoria da homologacao)
+  // — o telefone real continua fora da chamada.
+  for (const campo of ["customerPhone(?!Localizer)", "addressLabel"]) {
     assert.doesNotMatch(
       banner,
       new RegExp(campo),

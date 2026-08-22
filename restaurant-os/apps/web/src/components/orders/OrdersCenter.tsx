@@ -745,6 +745,39 @@ export function OrdersCenter({
     }
   }
 
+  // Pedido do iFood JA ACEITO: cancela pelo PARCEIRO, nunca por `cancelOrder`
+  // (aquele cancela so aqui e o backend recusa com 409 para pedido do iFood).
+  // A mensagem de sucesso e "solicitado": o desfecho no iFood e assincrono e
+  // chega como evento CANCELLED ou CANCELLATION_REQUEST_FAILED no polling.
+  async function cancelChannelOrder(reason: string, cancellationCode: string) {
+    if (!canCancelRef.current) return false;
+    if (!token || !selectedOrderId) return false;
+    if (!orderAuthorityKnown) {
+      setMessage(
+        t("remoteData.authorityRequired", {
+          defaultValue: "Atualize os dados antes de alterar este pedido.",
+        }),
+      );
+      return false;
+    }
+    setCancelling(true);
+    setMessage(null);
+    try {
+      await api.cancelChannelOrder(token, selectedOrderId, {
+        reason,
+        cancellationCode,
+      });
+      await refresh();
+      setMessage(t("orders.review.cancelOnPartnerRequested"));
+      return true;
+    } catch (error) {
+      setMessage(getOrderErrorMessage(t, error));
+      return false;
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   async function cancelOrder(reason: string) {
     if (!canCancelRef.current) return false;
     if (!token || !selectedOrderId) return false;
@@ -1061,6 +1094,7 @@ export function OrdersCenter({
               onAccept={acceptChannelOrder}
               onReject={rejectChannelOrder}
               onCancel={cancelOrder}
+              onCancelChannel={cancelChannelOrder}
               onOpenTable={onOpenTable}
               onGoToKitchen={onGoToKitchen}
               onGoToBar={onGoToBar}

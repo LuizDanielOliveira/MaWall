@@ -1,0 +1,185 @@
+# Homologação iFood — runbook para passar de primeira
+
+> Escrito em 22/08/2026 a partir da doc oficial (developer.ifood.com.br, lida
+> por trechos indexados — o portal bloqueia fetch direto) e de uma auditoria
+> de 6 dimensões do código no HEAD `ff20c0ef`. Tudo que está aqui como "nosso
+> comportamento" foi lido no código ou provado no sandbox; o que ainda não foi
+> provado está marcado como **A PROVAR**.
+
+## 0. Decisão de escopo (dono)
+
+| Módulo | Processo oficial | Aplica-se a nós? | Ordem sugerida |
+| --- | --- | --- | --- |
+| **Order** (+ Events) | Wizard self-service no Portal (Homologação > Nova homologação), 8 passos, relatório na hora, **1 tentativa por app a cada 4 h**, depois análise final de especialistas. (Portal antigo: chamado + sessão de ~45 min, 15 dias por reprovação.) | **Sim — é o que libera produção.** | 1º |
+| **Catalog** | Chamado + reunião com analista; demonstra pela UI final (curl isolado cancela a reunião); 15 dias por reprovação. | Sim (publicamos cardápio). | 2º |
+| **Merchant** | Chamado + checklist de endpoints (merchants, status, interruptions, opening-hours). | Sim (painel "Loja no iFood"). | 2º (pode ir junto do Catalog) |
+| **Financial** | Chamado + formulário + reunião; exige TODAS as APIs (Sales, Financial Events, Reconciliation, On-Demand, Settlement, Anticipation); integração parcial = rejeição. | Sim, mas **hoje estamos ~20%** (só Financial Events). | 3º — depois de construir o módulo |
+| **Review** | Chamado + checklist; precisa de avaliações recentes 2–3 dias antes. | Sim (já respondemos avaliações). | 3º |
+| **Logistics** | Chamado + sessão; critérios para **integradora logística que entrega em nome do lojista** (excludeHeartbeat, assignDriver > goingToOrigin > arrivedAtOrigin > dispatch > arrivedAtDestination, verifyDeliveryCode). | **Provavelmente não.** Loja com entrega própria fecha o ciclo pelo Order (`dispatch` com `deliveredBy: MERCHANT`). | Só se um dia formos operador logístico |
+| **Shipping** (Sob Demanda) | Processo padrão por chamado. | Opcional (diferencial já construído). | Depois do Order |
+
+Conta **Profissional (CNPJ)** é obrigatória em todos. O app de **teste** é
+homologado; o app de **produção** só é criado depois (Order NÃO pode ser
+adicionado a um app existente — exige app novo + homologação).
+
+## 1. Pré-requisitos do nosso lado (checklist antes de abrir o wizard)
+
+Ambiente onde o wizard vai rodar (o portal gera pedidos de teste para a loja
+de teste; nosso sistema precisa estar pollando essa loja):
+
+- [ ] `NODE_ENV` **≠ production** (em produção o stop-ship `INT_01_NOT_CERTIFIED`
+      desliga `IFOOD_ENABLED`/`INTEGRATION_WRITES_ENABLED` e **não existe poller**).
+      Usar o ambiente local (como em 21–22/08) ou um staging com o mesmo SHA.
+- [ ] `IFOOD_ENABLED=true`, `INTEGRATION_WRITES_ENABLED=true`,
+      `INTEGRATION_SYNC_ENABLED=true` (literal), `BACKGROUND_JOBS_MODE=queue`
+      com role `all` (inline NÃO arma o scheduler).
+- [ ] Conexão iFood da filial **ACTIVE** (`b44702e9…` = Urso 2 / Matriz), com
+      `merchantId` da loja de teste e credenciais do app de teste.
+- [ ] **Só uma conexão** pollando a loja de teste (a "Restaurante Demo" está
+      PAUSED — duas conexões disputam o ack e duplicam pedidos).
+- [ ] Autoridade ORDER = `RESTAURANT_OS_SOR` com `ownsOrderLifecycle`
+      (materializa, abre comanda, comanda de estoque conforme matriz).
+- [ ] Catálogo **publicado** (não só vínculos manuais): o item
+      `catalog_published` da prontidão precisa estar READY. Pedido de teste
+      usa itens do catálogo da loja de teste; com itens genéricos
+      ("PRODUTO 1 - NÃO ENTREGAR…") os vínculos por nome já existem.
+- [ ] Comissão configurada (12% / 23% / 3,2% são os presets oficiais; trocar
+      pelos números do contrato antes de produção).
+- [ ] `autoAcceptOrders` **desligado** na conexão durante o wizard: o passo
+      "confirmar" é seu, e com aceite automático o roteiro "status alterado
+      no Gestor de Pedidos" vira corrida (409 no nosso confirm).
+- [ ] Painel de prontidão (`/api/integrations/readiness`): `connection_active`,
+      `polling_recent`, `orders_awaiting_reprocess`, `products_unmapped`,
+      `cancellation_reasons`, `disputes_pending` todos READY.
+- [ ] Impressora/PDF da comanda configurada (o analista pede para ver a comanda).
+- [ ] Internet estável; tela do sistema aberta em **Central de Pedidos**, com
+      som ligado; KDS aberto em outra aba; `Integrações > iFood > Saúde` numa
+      terceira.
+
+## 2. O que o wizard testa e o que fazer em cada passo
+
+Fonte: critérios oficiais do módulo Order/Events. Coluna "nosso lado" = onde
+clicar e o que o analista vai ver.
+
+| # | Passo do wizard | Critério oficial | Nosso lado |
+| --- | --- | --- | --- |
+| 1 | Selecionar app de teste, loja de teste, tipo **Polling** | — | Nada a fazer. Não escolher Webhook (exige URL pública HTTPS; polling é o que está provado). |
+| 2 | Conectividade | Polling a cada 30 s com `x-polling-merchants`; ack de TODOS os eventos, uma vez, logo após persistir; 204 = vazio. | Automático. Evidência: `IntegrationSyncCursor.updatedAt` andando a cada ~30 s; `Saúde` mostra "leitura de eventos há menos de 5 min". |
+| 3 | Pedido imediato: **receber** | Materializar em ≤30 s; exibir tudo (§3). Detalhe 404 logo após o evento → retry com backoff até 10 min (corrigido em 22/08: antes confirmávamos o evento e perdíamos o pedido). | A campainha toca e o pedido aparece em **Central de Pedidos > Aguardando**. Não precisa recarregar. |
+| 4 | **Confirmar** | Até **8 min** do `createdAt` (IMMEDIATE). 202 assíncrono; o CFM volta pelo polling. | Clicar **Aceitar**. Diário: `ACCEPT_ORDER SUCCEEDED`; comanda abre na cozinha; evento CFM fecha o laço. Cronômetro do SLA na fila (22/08). |
+| 5 | **Cancelar** (pedido imediato) | `GET cancellationReasons` **dinâmico** (hardcode reprova) → operador escolhe → `POST requestCancellation` com `cancellationCode` → refletir CANCELLED / CANCELLATION_REQUEST_FAILED. | Pedido novo: **Recusar** (abre a lista ao vivo). Pedido já aceito: **Cancelar no iFood** (22/08 — antes não existia caminho pelo parceiro). Mensagem honesta: "cancelamento solicitado"; o CAN do polling fecha. |
+| 6 | **Despachar** | `POST dispatch` com entrega própria (`deliveredBy MERCHANT`); TAKEOUT usa `readyToPickup` e nunca `dispatch`; entrega do iFood nunca recebe nosso dispatch. | Cozinha: **Marcar pronto** → passe **Entregue ao salão** (TAKEOUT: botão **Avisar o iFood** = readyToPickup); saída para entrega pela **Central de Rotas** (despacho) ou `POST /api/channel-orders/:id/dispatch` (quem não usa a Central; exige header `idempotency-key`). Diário: `DISPATCH_ORDER SUCCEEDED` (provado 21/08). |
+| 7 | **Concluir** | Entrega própria: o iFood conclui sozinho após o dispatch (evento CON); entregador pode confirmar em confirmacao-entrega-propria.ifood.com.br com o **localizador**. | Nada a clicar. CON → pedido local DELIVERED. |
+| 8 | Relatório | Aprovado → análise final de especialistas → orientação para o app de produção. Rejeitado → corrigir e tentar de novo **4 h** depois. | Guardar o relatório em `docs/releases/`. |
+
+Critérios adicionais que o avaliador (ou a análise final) olha:
+
+- **Pedido AGENDADO** (orderTiming SCHEDULED): pode confirmar ao receber;
+  confirmar até 8 min após `preparationStartDateTime`; **nunca** abrir cozinha
+  nem anunciar preparo antes da hora (corrigido 22/08 para pedido sem praça de
+  produção); `startPreparation` na hora. Nosso lado: chip **AGENDADO** na fila,
+  Aceitar grava SENT sem comanda, o tick abre a comanda na hora; alarme no
+  preparationStart.
+- **Status alterado por outro app**: confirmar/cancelar no **Gestor de
+  Pedidos web** da loja de teste → nossa fila reflete no polling seguinte
+  (CFM promove sem re-confirmar; CAN cancela pedido, comanda e itens; diário
+  reconciliado pelo evento — 22/08).
+- **Plataforma de Negociação**: HANDSHAKE_DISPUTE → card com prazo regressivo,
+  aceitar/recusar (motivo)/contraproposta (REFUND, ADDITIONAL_TIME);
+  HANDSHAKE_SETTLEMENT fecha. **A PROVAR**: o sandbox pode não disparar
+  disputa — mostrar a tela e o código se o avaliador perguntar.
+- **Duplicados/fora de ordem**: at-least-once, sem ordem; dedupe por efeito
+  (vínculo único por pedido; terminal não regride).
+- **Token**: renovado só perto de expirar (cache com 30 s de folga; 401 força
+  um token novo uma vez — 22/08). **Rate limit**: 429 → backoff + Retry-After.
+- **Uso indevido** (vale para a métrica pós-homologação): erro ≤2% em
+  /orders/{id}, /confirm, /requestCancellation; ≤1% em /events:polling; ACK
+  ≥95%; **nunca consultar o mesmo pedido >10 vezes** (nosso retry de 404 tem
+  orçamento de 9 leituras em ~10 min).
+
+## 3. Exibição obrigatória — onde cada campo aparece
+
+| Campo (payload) | Fila (campainha/card) | Detalhe do pedido | Comanda impressa |
+| --- | --- | --- | --- |
+| Bandeira do cartão / pago no app vs cobrar na entrega | — | ✅ | ✅ bloco ENTREGA (22/08) |
+| Troco (`cash.changeFor`) | — | ✅ | ✅ (22/08) |
+| Cupom com patrocinador (IFOOD/MERCHANT) | — | ✅ | ✅ (22/08) |
+| CPF/CNPJ na nota | — | ✅ | ✅ (22/08) |
+| Observações dos itens | ✅ (22/08) | ✅ | ✅ |
+| **Observações da entrega** em destaque | ✅ destaque (22/08) | ✅ seção própria (22/08) | ✅ seção ENTREGA (22/08) |
+| displayId / localizador / código de coleta | ✅ (22/08) | ✅ | ✅ (22/08) |
+| Endereço + complemento + referência | — | ✅ | ✅ (22/08) |
+| Janela do agendado | ✅ chip | ✅ | ✅ (22/08) |
+
+## 4. Ensaio no sandbox (fazer ANTES de abrir o wizard)
+
+Cada linha é um pedido de teste gerado no Portal (Testes > Gerar pedido de
+teste; o modo manual permite cenários como agendado, takeout, dinheiro com
+troco, cupom). Registrar resultado e `ProviderCommandJournal`.
+
+1. Imediato DELIVERY, pagamento no app → receber → Aceitar → KDS → Entregue →
+   despachar → CON. **Provado 21/08** (#3683): ACCEPT_ORDER, START_PREPARATION,
+   DISPATCH_ORDER SUCCEEDED.
+2. Imediato → Aceitar → **Cancelar no iFood** com motivo da lista → CAN volta →
+   pedido/comanda/itens cancelados. **A PROVAR** (código novo de 22/08).
+3. Imediato → **Recusar** com motivo → CAN. **A PROVAR no sandbox atual**
+   (provado em julho).
+4. Agendado (manual) → chip AGENDADO → Aceitar → comanda só na hora →
+   startPreparation na hora → despachar. **A PROVAR**.
+5. Confirmar no **Gestor de Pedidos** da loja de teste → fila local promove
+   sem re-confirmar (diário ACCEPT_ORDER fechado por `partner-event:CFM`).
+   **A PROVAR**.
+6. Cancelar no Gestor de Pedidos → CAN → cancela local + auditoria
+   `channel_order.cancelled_by_partner`. **A PROVAR**.
+7. Dinheiro com troco + cupom iFood + observação de item + observação de
+   entrega → conferir fila, detalhe e comanda impressa. **A PROVAR**.
+8. TAKEOUT (se o gerador permitir) → Aceitar → KDS pronto → botão **Avisar o
+   iFood** no passe (readyToPickup) → nunca despachar. **A PROVAR**.
+9. Derrubar a API por 2 min com pedido pendente → subir → nada duplica, ack
+   só depois do commit (22/08). **A PROVAR**.
+
+## 5. Depois de aprovado
+
+1. Portal: criar o **app de produção** (Centralizado/SaaS; módulos Order,
+   Catalog, Merchant, Review, Shipping, Analytics; visibilidade Privado até a
+   primeira loja real).
+2. Código: PR que remove `IFOOD_ENABLED` e `INTEGRATION_WRITES_ENABLED` de
+   `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` (`services/api/src/config/release-capabilities.ts`)
+   anexando o relatório da homologação em `docs/releases/int01-certification-<data>.md`.
+   Release com convergência da frota (10 serviços) e re-tag do watchdog.
+3. Railway (API `intelligent-charm`): `IFOOD_ENABLED=true`,
+   `INTEGRATION_WRITES_ENABLED=true`, `INTEGRATION_SYNC_ENABLED=true`; webhook
+   opcional (`IFOOD_WEBHOOK_ENABLED=true` + URL pública + IPs
+   34.202.11.230, 34.228.183.194, 44.207.41.97, 44.208.105.236, 54.85.55.192 —
+   podem mudar).
+4. Conexão de produção: credenciais do app de produção seladas pela UI
+   (step-up), `merchantId` da loja real, comissão do contrato, catálogo
+   publicado, autoridade ORDER.
+5. Permissões: Meus Apps > Permissões > loja por CNPJ → lojista aprova no
+   Portal do Parceiro → novo token (propaga em até 10 min).
+6. Widget (chat/notificações): URL gerada no Portal → `config.widgetUrl` (https).
+7. Janela de estabilidade de 30 dias com as métricas de uso indevido
+   observadas (ver §2) antes de qualquer segundo marketplace.
+
+## 6. Riscos conhecidos e honestos (ainda abertos em 22/08)
+
+- Módulo **Financial** ~20%: Sales, Settlement, Reconciliation (CSV.gz),
+  On-Demand e Anticipation não existem; sem header `x-request-homologation`
+  no sandbox. Pacote próprio antes de pedir essa homologação.
+- **Catalog**: sem validação prévia de título ≤100 / descrição ≤500 / preço >0
+  (erro do parceiro chega cru); sem `PATCH /items/price` (preço só por
+  publicação completa com MFA); pausa de item é assíncrona (drain a cada 5 s).
+- **Merchant**: não exibimos `GET /merchants` nem `GET /merchants/{id}`
+  (nome, razão social, operações, endereço) — 1º item do checklist desse módulo.
+- Webhook: o 202 espera a ingestão (≤2,5 s) — em pico vira 503 e derruba o ACK;
+  sem allowlist de IPs; KEEPALIVE sem `{merchantIds}`. Usar **polling** na
+  homologação e na produção inicial.
+- Sem métricas de uso indevido (taxa de erro por endpoint, ACK ratio,
+  leituras por pedido, inatividade de 90 dias).
+- Estoque não é estornado quando o parceiro cancela (não existe
+  `releaseOrderItems`); a conta do canal não é cancelada pelo CAN.
+- Disputas: alternativas oferecidas por cenário fixo, não pelo
+  `metadata.alternatives` do evento; sem som; sem evidências no REJECT.
+- `goingToDestination` (logística reversa) respondeu 202 na sonda de 31/07 mas
+  não está na doc (os passos documentados são goingToOrigin/arrivedAtOrigin/
+  dispatch/arrivedAtDestination). Só importa para a homologação Logistics.

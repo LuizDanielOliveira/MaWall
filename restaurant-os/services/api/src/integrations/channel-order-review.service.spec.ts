@@ -114,7 +114,12 @@ interface GeoCandidate {
 }
 
 interface OrderUpdateManyArgs {
-  where: { status?: OrderStatus; [key: string]: unknown };
+  // `in` porque o cancelamento do pedido ACEITO aceita mais de um status de
+  // partida (SENT, em preparo, pronto) — o CAS e sobre um conjunto.
+  where: {
+    status?: OrderStatus | { in: OrderStatus[] };
+    [key: string]: unknown;
+  };
   data: {
     status: OrderStatus;
     sentAt?: Date;
@@ -171,6 +176,24 @@ interface DisputeUpdateArgs {
 interface KitchenTicketRow {
   kitchenStationId: string;
   [key: string]: unknown;
+}
+
+interface KitchenTicketUpdateManyArgs {
+  where: Record<string, unknown>;
+  data: { status: string; [key: string]: unknown };
+}
+
+interface DeliveryUpdateManyArgs {
+  where: Record<string, unknown>;
+  data: { status: string; cancelReason?: string; [key: string]: unknown };
+}
+
+/** Corrida existente do pedido, para o cancelamento do pedido aceito. */
+interface ExistingDelivery {
+  id: string;
+  status: string;
+  courierId: string | null;
+  settledAt: Date | null;
 }
 
 interface BillRow {
@@ -241,6 +264,8 @@ function buildHarness(
     connectionStatus?: string | null;
     /** Linha ORDER da matriz que o kill switch le (default: concede comando). */
     killSwitchPolicy?: TestPolicy | null;
+    /** Corrida JA existente do pedido (default: nenhuma). */
+    delivery?: ExistingDelivery | null;
   } = {},
 ) {
   const kitchenTickets: KitchenTicketRow[] = [];
@@ -254,14 +279,22 @@ function buildHarness(
   const billItems: BillItemRow[] = [];
   const linkUpdates: LinkUpdateArgs[] = [];
   const disputeUpdates: DisputeUpdateArgs[] = [];
+  const ticketUpdates: KitchenTicketUpdateManyArgs[] = [];
+  const deliveryUpdates: DeliveryUpdateManyArgs[] = [];
   // Simula a linha no banco: `updateMany` condicionado ao status so acerta uma
   // linha se o estado ainda for o esperado, como o Postgres faria.
   let currentStatus: OrderStatus | null = order?.status ?? null;
+  const statusMatches = (expected: OrderUpdateManyArgs['where']['status']) => {
+    if (expected && typeof expected === 'object') {
+      return currentStatus !== null && expected.in.includes(currentStatus);
+    }
+    return currentStatus === expected;
+  };
 
   const tx = {
     order: {
       updateMany: jest.fn(({ where, data }: OrderUpdateManyArgs) => {
-        if (currentStatus !== where.status) {
+        if (!statusMatches(where.status)) {
           return Promise.resolve({ count: 0 });
         }
         currentStatus = data.status;
@@ -290,6 +323,15 @@ function buildHarness(
         kitchenTickets.push(data);
         return Promise.resolve({ id: `ticket-${kitchenTickets.length}` });
       }),
+      // O cancelamento do pedido aceito derruba as comandas abertas em lote.
+      updateMany: jest.fn((args: KitchenTicketUpdateManyArgs) => {
+        ticketUpdates.push(args);
+        return Promise.resolve({ count: 1 });
+      }),
+    },
+    // Liberacao do entregador quando a corrida cai (cancel-delivery-within).
+    courier: {
+      updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
     },
     channelOrderLink: {
       updateMany: jest.fn((args: LinkUpdateArgs) => {
@@ -329,6 +371,15 @@ function buildHarness(
         deliveries.push(data);
         return Promise.resolve({ id: 'delivery-1' });
       }),
+      // A porta da corrida para o cancelamento do pedido ACEITO: `null` e
+      // "pedido sem corrida"; a linha, quando existe, decide entre cair e
+      // travar (ja baixada). `count` zero = o entregador fica livre.
+      findFirst: jest.fn(() => Promise.resolve(options.delivery ?? null)),
+      updateMany: jest.fn((args: DeliveryUpdateManyArgs) => {
+        deliveryUpdates.push(args);
+        return Promise.resolve({ count: 1 });
+      }),
+      count: jest.fn(() => Promise.resolve(0)),
       // O backfill do pedido que NASCE confirmado usa `createMany` com
       // `skipDuplicates`: entre a leitura e a escrita o aceite humano pode ter
       // criado a rota, e `DeliveryOrder.orderId` e unico.
@@ -494,6 +545,8 @@ function buildHarness(
     billItems,
     linkUpdates,
     disputeUpdates,
+    ticketUpdates,
+    deliveryUpdates,
     status: () => currentStatus,
   };
 }
@@ -1554,6 +1607,264 @@ describe('recusa com codigo do catalogo do parceiro', () => {
   });
 });
 
+/**
+ * O passo "confirmar -> cancelar" da homologacao. Ate aqui o pedido ACEITO
+ * so tinha o cancelamento generico (local): a cozinha parava e o iFood seguia
+ * com o pedido vivo. O que esta suite prende: o codigo do catalogo e exigido
+ * com a MESMA regra da recusa, tudo local cai na MESMA transacao, e a
+ * intencao chega ao diario com o contrato do adapter.
+ */
+describe('cancelamento do pedido ACEITO com aviso ao parceiro (cancelAccepted)', () => {
+  const cancellableAdapter = (over: Partial<TestAdapter> = {}) => ({
+    supportedCommands: ['ACCEPT_ORDER', 'REQUEST_CANCELLATION'],
+    ...over,
+  });
+  const acceptedOrder = (status: OrderStatus = OrderStatus.IN_PREPARATION) =>
+    channelOrder({ status });
+
+  it('exige o codigo do catalogo quando a conexao suporta cancelamento (400, nada gravado)', async () => {
+    const h = buildHarness(acceptedOrder(), { adapter: cancellableAdapter() });
+
+    await expect(
+      h.service.cancelAccepted(USER, 'order-1', { reason: 'Acabou o item' }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_CANCELLATION_CODE_REQUIRED' },
+    });
+    expect(h.updates).toHaveLength(0);
+    expect(h.commands).toHaveLength(0);
+    expect(h.ticketUpdates).toHaveLength(0);
+    expect(h.status()).toBe(OrderStatus.IN_PREPARATION);
+  });
+
+  it('exige motivo, como a recusa', async () => {
+    const h = buildHarness(acceptedOrder(), { adapter: cancellableAdapter() });
+    await expect(
+      h.service.cancelAccepted(USER, 'order-1', {
+        reason: '  ',
+        cancellationCode: '501',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.updates).toHaveLength(0);
+  });
+
+  it('DRAFT: 409 mandando usar a recusa — rascunho se recusa, nao se cancela', async () => {
+    const h = buildHarness(acceptedOrder(OrderStatus.DRAFT), {
+      adapter: cancellableAdapter(),
+    });
+    await expect(
+      h.service.cancelAccepted(USER, 'order-1', {
+        reason: 'Acabou o item',
+        cancellationCode: '501',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_CANCEL_USE_REJECT' },
+    });
+    expect(h.updates).toHaveLength(0);
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it.each([OrderStatus.CANCELLED, OrderStatus.DELIVERED])(
+    'status terminal %s: 409 sem tocar em nada',
+    async (status) => {
+      const h = buildHarness(acceptedOrder(status), {
+        adapter: cancellableAdapter(),
+      });
+      await expect(
+        h.service.cancelAccepted(USER, 'order-1', {
+          reason: 'Acabou o item',
+          cancellationCode: '501',
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'CHANNEL_CANCEL_ORDER_TERMINAL' },
+      });
+      expect(h.updates).toHaveLength(0);
+      expect(h.commands).toHaveLength(0);
+    },
+  );
+
+  it('pedido sem vinculo com o iFood: 400 — o cancelamento e o generico', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.SENT,
+        origin: OrderOrigin.PUBLIC_LINK,
+        channelLink: null,
+      }),
+    );
+    await expect(
+      h.service.cancelAccepted(USER, 'order-1', { reason: 'Acabou o item' }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_CANCEL_NOT_PARTNER_ORDER' },
+    });
+    expect(h.updates).toHaveLength(0);
+  });
+
+  it('grava CANCELLED, derruba as comandas abertas e enfileira {code, description} na MESMA transacao', async () => {
+    const h = buildHarness(acceptedOrder(), { adapter: cancellableAdapter() });
+
+    const result = await h.service.cancelAccepted(USER, 'order-1', {
+      reason: 'Acabou o item principal',
+      cancellationCode: '501',
+    });
+
+    expect(h.status()).toBe(OrderStatus.CANCELLED);
+    expect(result).toMatchObject({
+      id: 'order-1',
+      status: OrderStatus.CANCELLED,
+    });
+    expect(h.updates[0].data.cancelReason).toBe('Acabou o item principal');
+    // CAS sobre o CONJUNTO de status cancelaveis — nunca um update cego, e
+    // nunca alcancando o rascunho (esse e da recusa).
+    const cas = h.updates[0].where.status as { in: OrderStatus[] };
+    expect(cas.in).toEqual(
+      expect.arrayContaining([
+        OrderStatus.SENT,
+        OrderStatus.IN_PREPARATION,
+        OrderStatus.READY,
+      ]),
+    );
+    expect(cas.in).not.toContain(OrderStatus.DRAFT);
+    // Comandas abertas caem, escopadas por tenant/filial.
+    expect(h.ticketUpdates).toHaveLength(1);
+    expect(h.ticketUpdates[0].where).toMatchObject({
+      orderId: 'order-1',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+    });
+    expect(h.ticketUpdates[0].data.status).toBe('CANCELLED');
+    // Diario com o contrato do adapter.
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].create.type).toBe(
+      ProviderCommandType.REQUEST_CANCELLATION,
+    );
+    expect(h.commands[0].create.payload).toEqual({
+      code: '501',
+      description: 'Acabou o item principal',
+    });
+    expect(h.commands[0].create.status).toBeUndefined();
+    // Tudo dentro de UMA transacao.
+    expect(h.prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('a corrida cai junto, na mesma transacao, e a Central e avisada DEPOIS', async () => {
+    const h = buildHarness(acceptedOrder(OrderStatus.READY), {
+      adapter: cancellableAdapter(),
+      delivery: {
+        id: 'delivery-9',
+        status: 'ASSIGNED',
+        courierId: 'courier-1',
+        settledAt: null,
+      },
+    });
+
+    await h.service.cancelAccepted(USER, 'order-1', {
+      reason: 'Cliente desistiu',
+      cancellationCode: '506',
+    });
+
+    expect(h.deliveryUpdates).toHaveLength(1);
+    expect(h.deliveryUpdates[0].data).toMatchObject({
+      status: 'CANCELLED',
+      cancelReason: 'Cliente desistiu',
+      cancelledById: 'user-1',
+    });
+    expect(h.emitted).toContainEqual(
+      expect.objectContaining({
+        event: 'delivery.updated',
+        data: { deliveryOrderId: 'delivery-9', transition: 'cancel' },
+      }),
+    );
+  });
+
+  it('corrida JA BAIXADA: 409 proprio e NADA commita (o updateMany do pedido reverte junto)', async () => {
+    const h = buildHarness(acceptedOrder(OrderStatus.READY), {
+      adapter: cancellableAdapter(),
+      delivery: {
+        id: 'delivery-9',
+        status: 'DELIVERED',
+        courierId: 'courier-1',
+        settledAt: new Date(),
+      },
+    });
+
+    await expect(
+      h.service.cancelAccepted(USER, 'order-1', {
+        reason: 'Cliente desistiu',
+        cancellationCode: '506',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_CANCEL_DELIVERY_SETTLED' },
+    });
+    // O comando NAO chegou a ser enfileirado: a excecao saiu antes dele, e a
+    // transacao real reverteria o pedido e as comandas junto.
+    expect(h.commands).toHaveLength(0);
+    expect(h.audits).toHaveLength(0);
+  });
+
+  it('auditoria: channel_order.cancelled com usuario, motivo, codigo e referencia do parceiro', async () => {
+    const h = buildHarness(acceptedOrder(OrderStatus.SENT), {
+      adapter: cancellableAdapter(),
+    });
+
+    await h.service.cancelAccepted(USER, 'order-1', {
+      reason: 'Fora da area',
+      cancellationCode: '506',
+    });
+
+    expect(h.audits[0]).toMatchObject({
+      action: 'channel_order.cancelled',
+      entity: 'Order',
+      entityId: 'order-1',
+      userId: 'user-1',
+      after: {
+        reason: 'Fora da area',
+        cancellationCode: '506',
+        originRef: 'ext-1',
+        externalId: 'ext-1',
+        previousStatus: OrderStatus.SENT,
+      },
+    });
+    expect(h.emitted).toContainEqual(
+      expect.objectContaining({
+        event: 'order.cancelled',
+        data: { orderId: 'order-1' },
+      }),
+    );
+  });
+
+  it('segundo cancelamento simultaneo: 409 sem enfileirar de novo', async () => {
+    const h = buildHarness(acceptedOrder(), { adapter: cancellableAdapter() });
+    await h.service.cancelAccepted(USER, 'order-1', {
+      reason: 'Acabou o item',
+      cancellationCode: '501',
+    });
+    // A leitura do harness devolve o pedido original (IN_PREPARATION), mas o
+    // CAS do updateMany ve o status atual (CANCELLED) e afeta zero linhas.
+    await expect(
+      h.service.cancelAccepted(USER, 'order-1', {
+        reason: 'Acabou o item',
+        cancellationCode: '501',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_CANCEL_ORDER_CHANGED' },
+    });
+    expect(h.commands).toHaveLength(1);
+  });
+
+  it('adapter conhecido SEM suporte ao comando: cancela localmente e o diario nasce ABANDONED', async () => {
+    const h = buildHarness(acceptedOrder(), {
+      adapter: { supportedCommands: ['ACCEPT_ORDER'] },
+    });
+
+    await h.service.cancelAccepted(USER, 'order-1', {
+      reason: 'Acabou o item',
+    });
+
+    expect(h.status()).toBe(OrderStatus.CANCELLED);
+    expect(h.commands[0].create.status).toBe('ABANDONED');
+    expect(h.commands[0].create.payload).toEqual({ reason: 'Acabou o item' });
+  });
+});
+
 describe('disputas (Plataforma de Negociacao)', () => {
   const openDispute = (over: Partial<DisputeRow> = {}): DisputeRow => ({
     id: 'row-1',
@@ -2145,12 +2456,70 @@ describe('fila de aceite (listAwaiting) com agendamento', () => {
     // E o select PEDE o vinculo: select do Prisma e excludente — sem esta
     // linha a resposta nunca carregaria os campos e o chip seria codigo morto.
     const select = h.prisma.order.findMany.mock.calls[0][0].select;
-    expect(select.channelLink).toEqual({
-      select: {
-        orderTiming: true,
-        scheduledTo: true,
-        preparationStartAt: true,
+    expect(select.channelLink.select).toMatchObject({
+      orderTiming: true,
+      scheduledTo: true,
+      preparationStartAt: true,
+      // Exibicao obrigatoria na chamada de aceite (localizador, coleta,
+      // bandeira/troco, cupom, CPF) — mesma leitura, sem consulta extra.
+      pickupCode: true,
+      customerPhoneLocalizer: true,
+      customerDocument: true,
+      paymentContext: true,
+      benefits: true,
+    });
+  });
+
+  it('achata no nivel raiz as observacoes da ENTREGA (da nota) e os campos de exibicao obrigatoria do vinculo', async () => {
+    const h = buildHarness(null);
+    h.prisma.order.findMany.mockResolvedValue([
+      {
+        id: 'order-1',
+        code: '3683',
+        createdAt: new Date(),
+        fulfillmentNote:
+          'Entrega: Rua A, 1\nObs.: Deixar na portaria\nNão tocar a campainha\nPago no aplicativo — NAO cobrar na entrega.',
+        items: [],
+        channelLink: {
+          orderTiming: 'IMMEDIATE',
+          scheduledTo: null,
+          preparationStartAt: null,
+          pickupCode: '9876',
+          customerPhoneLocalizer: '12345678',
+          customerDocument: '12345678901',
+          paymentContext: {
+            methods: [
+              { method: 'CASH', brand: null, prepaid: false, changeForCents: 5000 },
+            ],
+          },
+          benefits: [{ valueCents: 500, sponsor: 'IFOOD', description: null }],
+        },
       },
+      { id: 'order-2', code: 'P-2', createdAt: new Date(), fulfillmentNote: null, items: [], channelLink: null },
+    ]);
+
+    const rows = await h.service.listAwaiting(USER);
+
+    expect(rows[0]).toMatchObject({
+      // Multilinha preservada: a observacao do cliente nao e cortada no \n.
+      deliveryObservations: 'Deixar na portaria\nNão tocar a campainha',
+      pickupCode: '9876',
+      customerPhoneLocalizer: '12345678',
+      customerDocument: '12345678901',
+      payment: {
+        methods: [
+          { method: 'CASH', brand: null, prepaid: false, changeForCents: 5000 },
+        ],
+      },
+      benefits: [{ valueCents: 500, sponsor: 'IFOOD', description: null }],
+    });
+    expect(rows[1]).toMatchObject({
+      deliveryObservations: null,
+      pickupCode: null,
+      customerPhoneLocalizer: null,
+      customerDocument: null,
+      payment: null,
+      benefits: null,
     });
   });
 });

@@ -1,6 +1,10 @@
 import { useTranslation } from "react-i18next";
-import type { DocumentEnvelope, TicketDocumentData } from "../../lib/api";
-import { formatDateTime } from "./documents.utils";
+import type {
+  DocumentEnvelope,
+  TicketChannelInfo,
+  TicketDocumentData,
+} from "../../lib/api";
+import { formatDateTime, formatMoney, formatTime } from "./documents.utils";
 
 /** Comanda da cozinha ou do bar — sem preco, foco no preparo. */
 export function TicketDocument({
@@ -11,13 +15,31 @@ export function TicketDocument({
   const { t } = useTranslation();
   const d = envelope.data;
   const tz = envelope.branch.timezone;
+  const channel = d.channel ?? null;
 
   return (
     <div className="doc-body doc-ticket">
       <dl className="doc-meta">
         <div>
-          <dt>{t("documents.ticket.table")}</dt>
-          <dd>{d.table}</dd>
+          {/* Pedido de canal: o rotulo grande e o numero do app ("iFood #1234"),
+              nunca "Mesa 1234" — e por ele que o entregador e o cliente
+              chamam o pedido. */}
+          <dt>
+            {channel
+              ? t("documents.ticket.channel.provider", {
+                  provider: providerLabel(channel.provider),
+                })
+              : t("documents.ticket.table")}
+          </dt>
+          <dd>
+            {channel ? (
+              <span className="doc-ticket-channel-code">
+                #{channel.displayId ?? d.table}
+              </span>
+            ) : (
+              d.table
+            )}
+          </dd>
         </div>
         <div>
           <dt>{t("documents.ticket.order")}</dt>
@@ -75,6 +97,232 @@ export function TicketDocument({
       <p className="doc-ticket-total">
         {t("documents.ticket.itemCount", { count: d.itemCount })}
       </p>
+
+      {channel && <TicketChannelBlock channel={channel} timezone={tz} />}
     </div>
   );
+}
+
+function providerLabel(provider: string) {
+  return provider === "IFOOD" ? "iFood" : provider;
+}
+
+/**
+ * Bloco ENTREGA da comanda de pedido de canal.
+ *
+ * E o que o analista da homologacao confere NO PAPEL e o que o entregador le
+ * sem abrir tela nenhuma: numero do app, cliente, localizador (que ELE digita
+ * no 0800 do iFood para falar com o cliente), codigo de coleta, endereco com
+ * complemento e referencia, pagamento com bandeira e troco, cupom com
+ * patrocinador, CPF/CNPJ, janela do agendado e — em secao propria — as
+ * observacoes da entrega.
+ */
+function TicketChannelBlock({
+  channel,
+  timezone,
+}: {
+  channel: TicketChannelInfo;
+  timezone: string;
+}) {
+  const { t } = useTranslation();
+  const schedule =
+    channel.schedule?.orderTiming === "SCHEDULED" ? channel.schedule : null;
+
+  return (
+    <section className="doc-ticket-channel">
+      <hr className="doc-rule" />
+      <p className="doc-section-title">
+        {t("documents.ticket.channel.title")}
+      </p>
+      <dl className="doc-meta">
+        {channel.customerName && (
+          <div>
+            <dt>{t("documents.ticket.channel.customer")}</dt>
+            <dd>{channel.customerName}</dd>
+          </div>
+        )}
+        {channel.customerPhone && (
+          <div>
+            <dt>{t("documents.ticket.channel.phone")}</dt>
+            <dd>{channel.customerPhone}</dd>
+          </div>
+        )}
+        {channel.localizer && (
+          <div>
+            <dt>{t("documents.ticket.channel.localizer")}</dt>
+            <dd>
+              <span className="doc-ticket-channel-code">
+                {channel.localizer}
+              </span>
+            </dd>
+          </div>
+        )}
+        {channel.pickupCode && (
+          <div>
+            <dt>{t("documents.ticket.channel.pickupCode")}</dt>
+            <dd>
+              <span className="doc-ticket-channel-code">
+                {channel.pickupCode}
+              </span>
+            </dd>
+          </div>
+        )}
+        {channel.deliveredBy && (
+          <div>
+            <dt>{t("documents.ticket.channel.deliveredBy")}</dt>
+            <dd>
+              {channel.deliveredBy === "IFOOD"
+                ? t("documents.ticket.channel.deliveredByPartner")
+                : t("documents.ticket.channel.deliveredByMerchant")}
+            </dd>
+          </div>
+        )}
+      </dl>
+      {channel.localizer && (
+        <p className="doc-ticket-channel-hint">
+          {t("documents.ticket.channel.localizerHint")}
+        </p>
+      )}
+
+      {channel.address && (
+        <dl className="doc-meta">
+          {channel.address.line && (
+            <div>
+              <dt>{t("documents.ticket.channel.address")}</dt>
+              <dd>{channel.address.line}</dd>
+            </div>
+          )}
+          {channel.address.complement && (
+            <div>
+              <dt>{t("documents.ticket.channel.complement")}</dt>
+              <dd>{channel.address.complement}</dd>
+            </div>
+          )}
+          {channel.address.neighborhood && (
+            <div>
+              <dt>{t("documents.ticket.channel.neighborhood")}</dt>
+              <dd>{channel.address.neighborhood}</dd>
+            </div>
+          )}
+          {channel.address.reference && (
+            <div>
+              <dt>{t("documents.ticket.channel.reference")}</dt>
+              <dd>{channel.address.reference}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+
+      {schedule && (
+        <dl className="doc-meta">
+          <div>
+            <dt>{t("documents.ticket.channel.scheduled")}</dt>
+            <dd>
+              {schedule.scheduledTo
+                ? schedule.scheduledToEnd
+                  ? t("documents.ticket.channel.scheduleWindow", {
+                      start: formatDateTime(schedule.scheduledTo, timezone),
+                      end: formatTime(schedule.scheduledToEnd, timezone),
+                    })
+                  : formatDateTime(schedule.scheduledTo, timezone)
+                : "-"}
+            </dd>
+          </div>
+          {schedule.preparationStartAt && (
+            <div>
+              <dt>{t("documents.ticket.channel.prepareAt")}</dt>
+              <dd>{formatDateTime(schedule.preparationStartAt, timezone)}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+
+      {(channel.payment.length > 0 ||
+        channel.benefits.length > 0 ||
+        channel.customerDocument) && (
+        <dl className="doc-meta">
+          {channel.payment.map((method, index) => (
+            <div key={`method-${index}`}>
+              <dt>
+                {[method.brand, paymentMethodLabel(t, method.method)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </dt>
+              <dd>
+                {method.prepaid === true
+                  ? t("documents.ticket.channel.prepaid")
+                  : method.prepaid === false
+                    ? t("documents.ticket.channel.payOnDelivery")
+                    : ""}
+              </dd>
+            </div>
+          ))}
+          {channel.payment.map((method, index) =>
+            typeof method.changeForCents === "number" ? (
+              <div key={`change-${index}`}>
+                <dt className="doc-ticket-channel-change">
+                  {t("documents.ticket.channel.changeFor")}
+                </dt>
+                <dd className="doc-ticket-channel-change">
+                  {formatMoney(method.changeForCents)}
+                </dd>
+              </div>
+            ) : null,
+          )}
+          {channel.benefits.map((benefit, index) => (
+            <div key={`benefit-${index}`}>
+              <dt>
+                {benefit.sponsor === "IFOOD"
+                  ? t("documents.ticket.channel.benefitIfood")
+                  : benefit.sponsor === "MERCHANT"
+                    ? t("documents.ticket.channel.benefitMerchant")
+                    : t("documents.ticket.channel.benefitOther", {
+                        sponsor: benefit.sponsor ?? "?",
+                      })}
+                {benefit.description ? ` · ${benefit.description}` : ""}
+              </dt>
+              <dd>-{formatMoney(benefit.valueCents)}</dd>
+            </div>
+          ))}
+          {channel.customerDocument && (
+            <div>
+              <dt>{t("documents.ticket.channel.document")}</dt>
+              <dd>{channel.customerDocument}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+
+      {/* Observacoes da ENTREGA: secao propria com moldura — "portao azul",
+          "nao tocar a campainha". Quebra de linha do cliente preservada. */}
+      {channel.deliveryObservations && (
+        <div className="doc-ticket-delivery-obs">
+          <p className="doc-ticket-delivery-obs-title">
+            {t("documents.ticket.channel.deliveryObservations")}
+          </p>
+          <p className="doc-ticket-delivery-obs-text">
+            {channel.deliveryObservations}
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const channelPaymentKey: Record<string, string> = {
+  CREDIT: "documents.ticket.channel.method.credit",
+  DEBIT: "documents.ticket.channel.method.debit",
+  CASH: "documents.ticket.channel.method.cash",
+  PIX: "documents.ticket.channel.method.pix",
+  MEAL_VOUCHER: "documents.ticket.channel.method.mealVoucher",
+  FOOD_VOUCHER: "documents.ticket.channel.method.foodVoucher",
+};
+
+function paymentMethodLabel(
+  t: (key: string, options?: Record<string, unknown>) => string,
+  method: string | null,
+) {
+  if (!method) return t("documents.ticket.channel.method.unknown");
+  const key = channelPaymentKey[method.toUpperCase()];
+  return key ? t(key) : method;
 }

@@ -2034,6 +2034,9 @@ export class OrdersService {
       include: {
         items: true,
         session: { select: { bill: { select: { id: true } } } },
+        // So o id: a pergunta aqui e "este pedido tem para quem pedir
+        // cancelamento no parceiro?", e a resposta e a existencia do vinculo.
+        channelLink: { select: { id: true } },
       },
     });
 
@@ -2043,6 +2046,31 @@ export class OrdersService {
 
     if (order.status === OrderStatus.CANCELLED) {
       throw new BadRequestException('Pedido já cancelado');
+    }
+
+    /*
+     * PEDIDO DO IFOOD NAO SE CANCELA POR AQUI.
+     *
+     * Este metodo cancela LOCALMENTE: pedido, comandas e corrida caem, e o
+     * parceiro nunca fica sabendo — o iFood segue com o pedido vivo, o cliente
+     * esperando e a loja penalizada por um cancelamento que nunca foi pedido.
+     * Era o bypass que deixava o "Cancelar pedido" generico contornar a recusa
+     * com motivo do catalogo (DRAFT) e o cancelamento com aviso ao parceiro
+     * (aceito), os dois em `ChannelOrderReviewService`.
+     *
+     * O criterio e origem IFOOD COM vinculo: e o vinculo que da ao comando
+     * REQUEST_CANCELLATION um destino. Pedido reclassificado a mao (sem
+     * vinculo) continua cancelavel aqui, porque nao ha parceiro para avisar.
+     * O sync do parceiro (CAN) nao passa por este metodo — ele tem o caminho
+     * proprio dentro da transacao do polling.
+     */
+    if (order.origin === OrderOrigin.IFOOD && order.channelLink) {
+      throw new ConflictException({
+        code: 'CHANNEL_ORDER_USE_PARTNER_CANCELLATION',
+        message:
+          'Pedido do iFood: cancele pelo iFood, com um motivo do catálogo do ' +
+          'parceiro, para o cancelamento chegar ao cliente.',
+      });
     }
 
     const settings = await this.settingsService.ensureBranchSettings(

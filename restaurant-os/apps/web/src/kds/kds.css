@@ -1033,6 +1033,9 @@
   color: var(--kds-preparing);
   font-size: 11.5px;
   font-weight: 650;
+  /* Nota multilinha do pedido de canal: cada linha do cliente e uma linha. */
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .mode-kiosk .kds-ticket-note {

@@ -200,6 +200,33 @@ test("code inputs honor the no-assumed-length contract (backend DTO accepts 1-32
   assert.ok(!enUS.includes("4 to 6 digits"), "en-US ainda promete 4-6 digitos");
 });
 
+test("the locator hint explains the COURIER dials it on the partner's 0800 line", () => {
+  // O localizador NAO e codigo que o cliente apresenta: e o numero que o
+  // entregador digita no 0800 do iFood para falar com o cliente (telefone
+  // intermediado). O hint antigo invertia os papeis e ensinava errado.
+  for (const [name, catalogue] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    const block = catalogue.slice(
+      catalogue.indexOf("channelLogistics: {"),
+      catalogue.indexOf("courierFallback:"),
+    );
+    const hint = block.match(/localizerHint:\s*"([^"]+)"/)?.[1] ?? "";
+    assert.match(hint, /0800/, `${name}: localizerHint sem o 0800`);
+    assert.match(
+      hint,
+      /entregador|courier/i,
+      `${name}: localizerHint sem dizer que e o entregador que usa`,
+    );
+    assert.doesNotMatch(
+      hint,
+      /cliente apresenta|customer presents/i,
+      `${name}: localizerHint ainda diz que o cliente apresenta`,
+    );
+  }
+});
+
 test("the pickup check reports which source validated, and the drop check degrades honestly", () => {
   // Verde/vermelho nunca sozinho: o texto diz se foi conferencia LOCAL ou
   // confirmacao do PARCEIRO.

@@ -52,6 +52,19 @@ describe('M4 — encoder ESC/POS', () => {
       'quatro',
     ]);
   });
+
+  it('wrapText respeita quebra de linha explícita e preserva o recuo', () => {
+    // A nota do item de canal e multilinha; achatar escondia o "sem cebola".
+    expect(wrapText('X-Burger\n+ Ponto: mal\n- Sem cebola', 42)).toEqual([
+      'X-Burger',
+      '+ Ponto: mal',
+      '- Sem cebola',
+    ]);
+    expect(wrapText('  Obs: um dois tres', 12)).toEqual([
+      '  Obs: um',
+      '  dois tres',
+    ]);
+  });
 });
 
 describe('M4 — renderização de documentos térmicos', () => {
@@ -98,8 +111,109 @@ describe('M4 — renderização de documentos térmicos', () => {
     expect(text).toContain('+ Ponto: Ao ponto');
     expect(text).toContain('Obs: sem picles');
     expect(text).toContain('Total de itens');
+    // Comanda da casa NAO ganha bloco ENTREGA.
+    expect(text).not.toContain('ENTREGA');
     // Corte no final.
     expect(text).toContain('\x1dVB\x00');
+  });
+
+  it('comanda de canal (iFood): rotulo IFOOD #displayId, nota multilinha e bloco ENTREGA completo', () => {
+    const envelope: DocumentEnvelope = {
+      type: 'KITCHEN_TICKET',
+      title: 'Comanda Cozinha',
+      issuedAt: '2026-08-21T15:00:00.000Z',
+      layout: 'thermal-80mm',
+      branch,
+      footer: [],
+      data: {
+        ticketCode: 'K-ABC123',
+        station: 'Chapa',
+        table: '3683',
+        orderCode: '#A1B2C3',
+        attendant: null,
+        sentAt: '2026-08-21T14:58:00.000Z',
+        itemCount: 1,
+        items: [
+          {
+            quantity: 1,
+            name: 'X-Burger',
+            notes: 'X-Burger iFood\n+ Ponto: mal passado\nObs.: sem cebola',
+            modifiers: [],
+          },
+        ],
+        channel: {
+          provider: 'IFOOD',
+          displayId: '3683',
+          customerName: 'Maria Silva',
+          customerPhone: '0800 007 0110',
+          localizer: '12345678',
+          pickupCode: '9876',
+          deliveredBy: 'IFOOD',
+          address: {
+            line: 'Rua TESTE, 999',
+            complement: 'Ap 12',
+            neighborhood: 'Centro',
+            reference: 'Portão azul',
+          },
+          payment: [
+            { method: 'CASH', brand: null, prepaid: false, changeForCents: 10000 },
+            { method: 'CREDIT', brand: 'VISA', prepaid: true, changeForCents: null },
+          ],
+          benefits: [
+            { valueCents: 500, sponsor: 'IFOOD', description: 'Cupom 5' },
+          ],
+          customerDocument: '12345678901',
+          schedule: {
+            orderTiming: 'SCHEDULED',
+            scheduledTo: '2026-08-21T22:00:00.000Z',
+            scheduledToEnd: '2026-08-21T22:30:00.000Z',
+            preparationStartAt: '2026-08-21T21:20:00.000Z',
+          },
+          deliveryObservations: 'Deixar na portaria\nNão tocar a campainha',
+        },
+      },
+    };
+
+    const text = Buffer.from(renderEnvelopeToEscPos(envelope)).toString(
+      'latin1',
+    );
+    // Rotulo grande e o numero do app, nunca "MESA 3683".
+    expect(text).toContain('IFOOD #3683');
+    expect(text).not.toContain('MESA 3683');
+    // Nota multilinha: tres linhas no papel, com o recuo mantido.
+    expect(text).toContain('  Obs: X-Burger iFood\n');
+    expect(text).toContain('  + Ponto: mal passado\n');
+    expect(text).toContain('  Obs.: sem cebola\n');
+    // Bloco ENTREGA com todos os campos da homologacao.
+    expect(text).toContain('ENTREGA');
+    expect(text).toContain('Cliente: Maria Silva');
+    expect(text).toContain('Localizador');
+    expect(text).toContain('12345678');
+    expect(text).toContain('0800');
+    expect(text).toContain('Cod. coleta');
+    expect(text).toContain('9876');
+    expect(text).toContain('Entregador iFood');
+    expect(text).toContain('End.: Rua TESTE, 999');
+    expect(text).toContain('Compl.: Ap 12');
+    expect(text).toContain('Bairro: Centro');
+    // Referencia em CP860: "Port\x84o azul".
+    expect(text).toContain('Ref.: Port\x84o azul');
+    expect(text).toContain('AGENDADO');
+    expect(text).toContain('19:00-19:30');
+    expect(text).toContain('Iniciar preparo');
+    expect(text).toContain('Cobrar na entrega');
+    expect(text).toContain('TROCO PARA');
+    expect(text).toContain('R$ 100,00');
+    expect(text).toContain('VISA');
+    expect(text).toContain('Pago no app');
+    expect(text).toContain('Cupom iFood (Cupom 5)');
+    expect(text).toContain('-R$ 5,00');
+    expect(text).toContain('CPF/CNPJ na nota');
+    expect(text).toContain('12345678901');
+    // Observacoes da entrega em secao propria, multilinha.
+    expect(text).toContain('OBS. DA ENTREGA:');
+    expect(text).toContain('Deixar na portaria\n');
+    expect(text).toContain('N\x84o tocar a campainha\n');
   });
 
   it('conta final: totais, pagamentos e rodapé não-fiscal', () => {

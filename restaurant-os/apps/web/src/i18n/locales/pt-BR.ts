@@ -3145,6 +3145,14 @@ const ptBR = {
       reasonPick: "Motivo da recusa (lista do iFood)",
       reasonDetailLabel: "Detalhe para o registro (opcional)",
       reasonDetailPlaceholder: "Ex.: acabou o item principal do pedido",
+      cancelOnPartner: "Cancelar no iFood",
+      cancelOnPartnerTitle: "Cancelar este pedido no iFood",
+      cancelOnPartnerSubtitle:
+        "O pedido já foi aceito: o cancelamento é pedido ao iFood com um motivo da lista dele. A cozinha e a entrega param aqui na hora.",
+      cancelOnPartnerConfirm: "Solicitar cancelamento",
+      cancelOnPartnerSending: "Solicitando...",
+      cancelOnPartnerRequested:
+        "Cancelamento solicitado ao iFood. A resposta do parceiro aparece na linha do tempo do pedido.",
     },
     status: {
       draft: "Rascunho",
@@ -3367,7 +3375,7 @@ const ptBR = {
         "O entregador informa este código na retirada — confira antes de liberar a sacola.",
       localizerLabel: "Localizador do cliente",
       localizerHint:
-        "Código de 8 dígitos que o cliente apresenta na entrega própria. Expira 3 horas depois da entrega.",
+        "O entregador digita este código de 8 dígitos no 0800 do iFood para falar com o cliente (telefone intermediado). Expira 3 horas depois da entrega.",
       courierFallback: "Entregador do iFood",
       vehicle: {
         motorcycle: "Moto",
@@ -3490,6 +3498,14 @@ const ptBR = {
       sending: "Avisando o iFood...",
       done: "iFood avisado — pedido pronto.",
       error: "Não consegui avisar o iFood agora. Tente de novo.",
+    },
+    channelDelivery: {
+      observationsTitle: "Observações da entrega",
+    },
+    channelSla: {
+      remaining: "Aceitar em {{time}}",
+      warning: "Vencendo · {{time}}",
+      overdue: "Aceite vencido há {{time}}",
     },
     timeline: {
       title: "Histórico do pedido",
@@ -6926,6 +6942,43 @@ const ptBR = {
       attendant: "Atendente",
       notes: "Obs: {{notes}}",
       itemCount: "Total de itens: {{count}}",
+      channel: {
+        provider: "{{provider}}",
+        title: "Entrega",
+        customer: "Cliente",
+        phone: "Telefone",
+        localizer: "Localizador",
+        localizerHint:
+          "O entregador digita o localizador no 0800 do iFood para falar com o cliente.",
+        pickupCode: "Código de coleta",
+        deliveredBy: "Quem entrega",
+        deliveredByPartner: "Entregador do iFood",
+        deliveredByMerchant: "Entrega própria",
+        address: "Endereço",
+        complement: "Complemento",
+        neighborhood: "Bairro",
+        reference: "Referência",
+        scheduled: "Agendado para",
+        scheduleWindow: "{{start}} até {{end}}",
+        prepareAt: "Iniciar preparo",
+        prepaid: "Pago no app",
+        payOnDelivery: "Cobrar na entrega",
+        changeFor: "Troco para",
+        benefitIfood: "Cupom do iFood",
+        benefitMerchant: "Cupom da loja",
+        benefitOther: "Cupom ({{sponsor}})",
+        document: "CPF/CNPJ na nota",
+        deliveryObservations: "Observações da entrega",
+        method: {
+          credit: "Crédito",
+          debit: "Débito",
+          cash: "Dinheiro",
+          pix: "Pix",
+          mealVoucher: "Vale-refeição",
+          foodVoucher: "Vale-alimentação",
+          unknown: "Pagamento",
+        },
+      },
     },
     bill: {
       table: "Mesa",

@@ -32,6 +32,9 @@ describe('ChannelOrdersController permissions', () => {
     ['tracking', 'order.view'],
     ['accept', 'order.send_to_kitchen'],
     ['reject', 'order.item.cancel'],
+    // Cancelar pedido JA ACEITO pelo parceiro e o mesmo ato da recusa, depois
+    // do aceite: mesma permissao. Nunca `order.view` — muda estado no iFood.
+    ['cancel', 'order.item.cancel'],
     // Homologacao onda 1: quem VE os motivos de cancelamento e quem pode
     // recusar; responder disputa mexe em dinheiro no parceiro (nunca leitura).
     ['cancellationReasons', 'order.item.cancel'],
