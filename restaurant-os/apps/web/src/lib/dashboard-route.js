@@ -48,6 +48,7 @@ export const DASHBOARD_INTEGRATION_TABS = Object.freeze([
   "store",
   "catalog",
   "reviews",
+  "finance",
   "activity",
   "health",
   "settings",

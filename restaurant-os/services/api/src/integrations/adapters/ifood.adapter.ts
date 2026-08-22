@@ -101,11 +101,108 @@ export type IfoodDeliveryTrackingResult =
  */
 export type IfoodFinancialEvent = {
   name: string | null;
+  /** Texto do parceiro (ex.: `IN_APP_PAYMENT_CREDIT`, `SERVICE_FEE_IFOOD`). */
+  description: string | null;
+  /** `IFOOD` na sonda; o parceiro separa produtos (marketplace, logistica). */
+  product: string | null;
+  /** `ORDER_CONCLUDED`, `SINGLE_OCCURRENCE`, `LOGISTIC_SHIPPING_CHARGE`... */
+  trigger: string | null;
+  /** Competencia `YYYY-MM` da apuracao. */
+  competence: string | null;
+  /** Janela de apuracao (seg-dom) e o id do saldo em que o evento entra. */
+  period: { beginDate: string | null; endDate: string | null; balanceId: string | null };
   amount: { value: string | null };
   billing: { baseValue: string | null; feePercentage: string | null };
-  reference: { type: string | null; id: string | null };
+  reference: { type: string | null; id: string | null; date: string | null };
   hasTransferImpact: boolean | null;
   settlement: { expectedDate: string | null };
+  /** Quem responde pelo valor (`MERCHANT` | `IFOOD`) e o meio, quando ha. */
+  payment: { method: string | null; liability: string | null };
+};
+
+/**
+ * Venda do Financial v3 (`GET /sales`), saneada. Shape PROVADO por sonda no
+ * sandbox em 22/08/2026 (header `x-request-homologation: true`).
+ *
+ * Dinheiro fica em CENTAVOS com sinal: o `billingSummary` e a verdade
+ * por pedido (comissao, taxa de pagamento, taxa de servico, subsidio) e o
+ * `saleBalance` e o que sobra para a loja daquele pedido.
+ */
+export type IfoodSale = {
+  id: string;
+  shortId: string | null;
+  createdAt: string | null;
+  type: string | null;
+  category: string | null;
+  salesChannel: string | null;
+  currentStatus: string | null;
+  merchantId: string | null;
+  gross: { bagCents: number | null; deliveryFeeCents: number | null; serviceFeeCents: number | null };
+  benefits: {
+    totalCents: number | null;
+    entries: Array<{ target: string | null; valueCents: number | null; sponsorships: Array<{ name: string | null; valueCents: number | null }> }>;
+  };
+  delivery: {
+    type: string | null;
+    logisticProvider: string | null;
+    deliveryProduct: string | null;
+    schedulingType: string | null;
+    grossCents: number | null;
+    discountCents: number | null;
+    netCents: number | null;
+  };
+  payments: Array<{ method: string | null; type: string | null; valueCents: number | null; liability: string | null; currency: string | null }>;
+  statusHistory: Array<{ value: string | null; createdAt: string | null }>;
+  billing: {
+    saleBalanceCents: number | null;
+    entries: Array<{ name: string | null; valueCents: number | null }>;
+  };
+};
+
+export type IfoodSalesPage = {
+  page: number;
+  size: number;
+  total: number | null;
+  pageCount: number | null;
+  beginSalesDate: string | null;
+  endSalesDate: string | null;
+  sales: IfoodSale[];
+};
+
+/** Liquidacao (`GET /settlements`) e antecipacao (`GET /anticipations`): MESMO envelope. */
+export type IfoodSettlementItem = {
+  id: string | null;
+  type: string | null;
+  product: string | null;
+  status: string | null;
+  amountCents: number | null;
+  paymentDate: string | null;
+  /** Dados bancarios MASCARADOS (so os 4 ultimos digitos, quando ha). */
+  account: { bank: string | null; suffix: string | null } | null;
+  raw: Record<string, unknown>;
+};
+
+export type IfoodSettlementsPage = {
+  beginDate: string | null;
+  endDate: string | null;
+  balanceCents: number | null;
+  merchantId: string | null;
+  settlements: IfoodSettlementItem[];
+};
+
+/** `GET /reconciliation?competence=YYYY-MM`: ponteiro para o CSV.gz mensal. */
+export type IfoodReconciliationFile = {
+  competence: string;
+  downloadPath: string;
+  createdAt: string | null;
+};
+
+/** `POST /reconciliation/on-demand` (202) e `GET .../on-demand/{id}`. */
+export type IfoodOnDemandReconciliation = {
+  requestId: string;
+  status: string | null;
+  competence: string | null;
+  downloadPath: string | null;
 };
 
 export type IfoodFinancialEventsPage = {
@@ -690,6 +787,42 @@ const LOGISTICS_ORDER_PATH = (orderId: string) =>
  */
 const FINANCIAL_EVENTS_PATH = (merchantId: string) =>
   `/financial/v3.0/merchants/${merchantId}/financial-events`;
+/**
+ * Demais APIs do Financial v3, PROVADAS por sonda no sandbox (22/08/2026)
+ * com o header `x-request-homologation: true`:
+ * - sales: janela MAXIMA de 8 dias (400 acima disso), paginacao `page`;
+ * - reconciliation: `competence=YYYY-MM` -> `{downloadPath, createdAt}` (S3
+ *   assinado, CSV.gz com `;`); 404 quando o mes nao tem arquivo;
+ * - on-demand: POST 202 `{requestId, competence, merchantId}`; GET do
+ *   status `{id, status, competence, downloadPath?}`;
+ * - settlements: `beginPaymentDate/endPaymentDate`;
+ * - anticipations: `beginCalculationDate/endCalculationDate` (o par de
+ *   pagamento responde 400 "calculation or payment").
+ */
+const FINANCIAL_SALES_PATH = (merchantId: string) =>
+  `/financial/v3.0/merchants/${merchantId}/sales`;
+const FINANCIAL_RECONCILIATION_PATH = (merchantId: string) =>
+  `/financial/v3.0/merchants/${merchantId}/reconciliation`;
+const FINANCIAL_ON_DEMAND_PATH = (merchantId: string) =>
+  `${FINANCIAL_RECONCILIATION_PATH(merchantId)}/on-demand`;
+const FINANCIAL_SETTLEMENTS_PATH = (merchantId: string) =>
+  `/financial/v3.0/merchants/${merchantId}/settlements`;
+const FINANCIAL_ANTICIPATIONS_PATH = (merchantId: string) =>
+  `/financial/v3.0/merchants/${merchantId}/anticipations`;
+/** Teto de `sales`: o parceiro recusa janela maior com 400. */
+export const IFOOD_SALES_MAX_WINDOW_DAYS = 8;
+/** Teto documentado de `financial-events` por consulta. */
+export const IFOOD_FINANCIAL_EVENTS_MAX_WINDOW_DAYS = 33;
+/**
+ * Header que o sandbox exige para o Financial responder com dados de
+ * homologacao (sem ele: 404/400). E ambiente, nao configuracao de conexao:
+ * ligado no ambiente local durante a homologacao, NUNCA em producao.
+ */
+export function financialHomologationHeader(): Record<string, string> {
+  return process.env.IFOOD_FINANCIAL_HOMOLOGATION_HEADER === 'true'
+    ? { 'x-request-homologation': 'true' }
+    : {};
+}
 /**
  * Modulo REVIEW — avaliacoes da loja e resposta ao cliente (Onda 3).
  *
@@ -3249,7 +3382,10 @@ export class IfoodAdapter implements IntegrationAdapter {
     const response = await this.http().request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${FINANCIAL_EVENTS_PATH(merchantId)}?${query.toString()}`,
-      headers: { Authorization: `Bearer ${accessToken}` },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...financialHomologationHeader(),
+      },
     });
     if (response.status === 404 || response.status === 403) {
       throw new IntegrationAdapterError(
@@ -3296,8 +3432,23 @@ export class IfoodAdapter implements IntegrationAdapter {
         const billing = (event.billing ?? {}) as Record<string, unknown>;
         const reference = (event.reference ?? {}) as Record<string, unknown>;
         const settlement = (event.settlement ?? {}) as Record<string, unknown>;
+        const period = (event.period ?? {}) as Record<string, unknown>;
+        const payment = (event.payment ?? {}) as Record<string, unknown>;
         return {
           name: nullableText(event.name),
+          description: nullableText(event.description),
+          product: nullableText(event.product),
+          trigger: nullableText(event.trigger),
+          competence: nullableText(event.competence),
+          period: {
+            beginDate: flexibleText(period.beginDate),
+            endDate: flexibleText(period.endDate),
+            balanceId: flexibleText(period.idSaldo),
+          },
+          payment: {
+            method: nullableText(payment.method),
+            liability: nullableText(payment.liability),
+          },
           // STRING com sinal, intocada ("-11.52"): converter aqui esconderia
           // sinal e arredondamento de quem concilia centavos.
           amount: { value: decimalString(amount.value) },
@@ -3311,6 +3462,7 @@ export class IfoodAdapter implements IntegrationAdapter {
               reference.id === null || reference.id === undefined
                 ? null
                 : String(reference.id).trim() || null,
+            date: flexibleText(reference.date),
           },
           hasTransferImpact:
             typeof event.hasTransferImpact === 'boolean'
@@ -3320,6 +3472,274 @@ export class IfoodAdapter implements IntegrationAdapter {
         };
       }),
     };
+  }
+
+  /**
+   * Vendas do Financial v3 (`GET /sales`), uma pagina.
+   *
+   * Janela maxima de 8 dias (o parceiro responde 400 acima disso — provado
+   * por sonda); quem precisa de mais fatia em janelas e chama varias vezes.
+   * 404/403 viram `FINANCIAL_UNAVAILABLE` (credencial sem o modulo), como nos
+   * eventos. Corpo 2xx que nao e objeto e malformed, nunca "sem vendas".
+   */
+  async fetchSales(
+    context: AdapterContext,
+    range: { beginDate: string; endDate: string; page?: number },
+  ): Promise<IfoodSalesPage> {
+    assertFinancialWindow(range, IFOOD_SALES_MAX_WINDOW_DAYS, 'sales');
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const query = new URLSearchParams({
+      beginSalesDate: range.beginDate,
+      endSalesDate: range.endDate,
+      page: String(range.page ?? 1),
+    });
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${FINANCIAL_SALES_PATH(merchantId)}?${query.toString()}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...financialHomologationHeader(),
+      },
+    });
+    const body = this.financialBody(response, 'IFOOD_SALES');
+    const list = Array.isArray(body.sales)
+      ? (body.sales as Array<Record<string, unknown>>)
+      : [];
+    return {
+      page: finiteNumber(body.page) ?? range.page ?? 1,
+      size: finiteNumber(body.size) ?? list.length,
+      total: finiteNumber(body.total),
+      pageCount: finiteNumber(body.pageCount),
+      beginSalesDate: flexibleText(body.beginSalesDate),
+      endSalesDate: flexibleText(body.endSalesDate),
+      sales: list.flatMap((entry) => {
+        const sale = parseIfoodSale(entry);
+        return sale ? [sale] : [];
+      }),
+    };
+  }
+
+  /**
+   * Arquivo de conciliacao MENSAL (`GET /reconciliation?competence`).
+   * 404 = o mes ainda nao tem arquivo (erro tipado, nao repetivel agora).
+   */
+  async fetchReconciliationFile(
+    context: AdapterContext,
+    competence: string,
+  ): Promise<IfoodReconciliationFile> {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/u.test(competence)) {
+      throw new IntegrationAdapterError(
+        'IFOOD_RECONCILIATION_COMPETENCE_INVALID',
+        'Competencia deve ser YYYY-MM.',
+      );
+    }
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${FINANCIAL_RECONCILIATION_PATH(merchantId)}?competence=${competence}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...financialHomologationHeader(),
+      },
+    });
+    if (response.status === 404) {
+      throw new IntegrationAdapterError(
+        'IFOOD_RECONCILIATION_FILE_NOT_FOUND',
+        `O parceiro ainda nao gerou o arquivo de conciliacao de ${competence}.`,
+      );
+    }
+    const body = this.financialBody(response, 'IFOOD_RECONCILIATION');
+    const downloadPath = nullableText(body.downloadPath);
+    if (!downloadPath || !/^https:\/\//u.test(downloadPath)) {
+      throw new IntegrationAdapterError(
+        'IFOOD_RECONCILIATION_MALFORMED',
+        'Resposta da conciliacao sem downloadPath https.',
+      );
+    }
+    return {
+      competence,
+      downloadPath,
+      createdAt: flexibleText(body.createdAt),
+    };
+  }
+
+  /**
+   * Pede a conciliacao SOB DEMANDA de um periodo (POST, 202). O parceiro
+   * devolve um `requestId` para consultar; a doc fala em 409 quando ja existe
+   * pedido igual em andamento, reaproveitando o id — o sandbox devolveu 202
+   * com id novo no re-POST, entao os dois caminhos sao aceitos.
+   */
+  async requestOnDemandReconciliation(
+    context: AdapterContext,
+    range: { beginDate: string; endDate: string },
+  ): Promise<IfoodOnDemandReconciliation> {
+    assertFinancialWindow(range, IFOOD_FINANCIAL_EVENTS_MAX_WINDOW_DAYS, 'on-demand');
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const query = new URLSearchParams({
+      beginDate: range.beginDate,
+      endDate: range.endDate,
+    });
+    const response = await this.http().request({
+      method: 'POST',
+      url: `${IFOOD_BASE_URL}${FINANCIAL_ON_DEMAND_PATH(merchantId)}?${query.toString()}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        ...financialHomologationHeader(),
+      },
+    });
+    const accepted =
+      (response.status >= 200 && response.status < 300) ||
+      response.status === 409;
+    if (!accepted) this.financialBody(response, 'IFOOD_RECONCILIATION_ON_DEMAND');
+    const body = (
+      response.body && typeof response.body === 'object'
+        ? response.body
+        : {}
+    ) as Record<string, unknown>;
+    const requestId = nullableText(body.requestId) ?? nullableText(body.id);
+    if (!requestId) {
+      throw new IntegrationAdapterError(
+        'IFOOD_RECONCILIATION_ON_DEMAND_MALFORMED',
+        `Pedido de conciliacao sem requestId (HTTP ${response.status}).`,
+      );
+    }
+    return {
+      requestId,
+      status: nullableText(body.status) ?? (response.status === 409 ? 'existing' : 'created'),
+      competence: nullableText(body.competence),
+      downloadPath: nullableText(body.downloadPath),
+    };
+  }
+
+  /** Situacao de um pedido sob demanda; `downloadPath` so quando pronto. */
+  async fetchOnDemandReconciliation(
+    context: AdapterContext,
+    requestId: string,
+  ): Promise<IfoodOnDemandReconciliation> {
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${FINANCIAL_ON_DEMAND_PATH(merchantId)}/${encodeURIComponent(requestId)}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...financialHomologationHeader(),
+      },
+    });
+    if (response.status === 404) {
+      throw new IntegrationAdapterError(
+        'IFOOD_RECONCILIATION_ON_DEMAND_NOT_FOUND',
+        'O parceiro nao encontrou este pedido de conciliacao.',
+      );
+    }
+    const body = this.financialBody(response, 'IFOOD_RECONCILIATION_ON_DEMAND');
+    return {
+      requestId: nullableText(body.id) ?? nullableText(body.requestId) ?? requestId,
+      status: nullableText(body.status),
+      competence: nullableText(body.competence),
+      downloadPath: nullableText(body.downloadPath),
+    };
+  }
+
+  /** Liquidacoes por data de PAGAMENTO. */
+  fetchSettlements(
+    context: AdapterContext,
+    range: { beginDate: string; endDate: string },
+  ): Promise<IfoodSettlementsPage> {
+    return this.fetchSettlementLike(
+      context,
+      FINANCIAL_SETTLEMENTS_PATH,
+      { beginPaymentDate: range.beginDate, endPaymentDate: range.endDate },
+      'IFOOD_SETTLEMENTS',
+    );
+  }
+
+  /** Antecipacoes por data de CALCULO (o par de pagamento responde 400). */
+  fetchAnticipations(
+    context: AdapterContext,
+    range: { beginDate: string; endDate: string },
+  ): Promise<IfoodSettlementsPage> {
+    return this.fetchSettlementLike(
+      context,
+      FINANCIAL_ANTICIPATIONS_PATH,
+      {
+        beginCalculationDate: range.beginDate,
+        endCalculationDate: range.endDate,
+      },
+      'IFOOD_ANTICIPATIONS',
+    );
+  }
+
+  private async fetchSettlementLike(
+    context: AdapterContext,
+    path: (merchantId: string) => string,
+    query: Record<string, string>,
+    codePrefix: string,
+  ): Promise<IfoodSettlementsPage> {
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${path(merchantId)}?${new URLSearchParams(query).toString()}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...financialHomologationHeader(),
+      },
+    });
+    const body = this.financialBody(response, codePrefix);
+    const list = Array.isArray(body.settlements)
+      ? (body.settlements as unknown[])
+      : Array.isArray(body.anticipations)
+        ? (body.anticipations as unknown[])
+        : [];
+    return {
+      beginDate: flexibleText(body.beginDate),
+      endDate: flexibleText(body.endDate),
+      balanceCents: moneyCents(body.balance),
+      merchantId: nullableText(body.merchantId),
+      settlements: list.flatMap(parseSettlementEntries),
+    };
+  }
+
+  /**
+   * Tratamento comum das respostas do Financial v3: 404/403 = modulo
+   * indisponivel para a credencial (esperado fora de homologacao), outros
+   * nao-2xx = erro tipado com o motivo, 2xx sem objeto = malformed.
+   */
+  private financialBody(
+    response: { status: number; body: unknown },
+    codePrefix: string,
+  ): Record<string, unknown> {
+    if (response.status === 404 || response.status === 403) {
+      throw new IntegrationAdapterError(
+        'FINANCIAL_UNAVAILABLE',
+        `Financial v3 indisponivel para esta credencial (HTTP ${response.status}). ` +
+          'No sandbox exige o header de homologacao; em producao, o modulo homologado.',
+        false,
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        `${codePrefix}_FAILED`,
+        `Financial recusou com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    if (
+      !response.body ||
+      typeof response.body !== 'object' ||
+      Array.isArray(response.body)
+    ) {
+      throw new IntegrationAdapterError(
+        `${codePrefix}_MALFORMED`,
+        'Resposta do Financial nao e um objeto JSON.',
+      );
+    }
+    return response.body as Record<string, unknown>;
   }
 
   /**
@@ -4421,6 +4841,171 @@ export class IfoodAdapter implements IntegrationAdapter {
   private http() {
     return this.configuredHttp ?? new FetchHttpTransport();
   }
+}
+
+/** Janela de datas do Financial: ISO `YYYY-MM-DD`, ordenada, dentro do teto. */
+function assertFinancialWindow(
+  range: { beginDate: string; endDate: string },
+  maxDays: number,
+  api: string,
+) {
+  const iso = /^\d{4}-\d{2}-\d{2}$/u;
+  if (!iso.test(range.beginDate) || !iso.test(range.endDate)) {
+    throw new IntegrationAdapterError(
+      'IFOOD_FINANCIAL_WINDOW_INVALID',
+      `Datas de ${api} devem ser YYYY-MM-DD.`,
+    );
+  }
+  const begin = Date.parse(`${range.beginDate}T00:00:00Z`);
+  const end = Date.parse(`${range.endDate}T00:00:00Z`);
+  if (!Number.isFinite(begin) || !Number.isFinite(end) || end < begin) {
+    throw new IntegrationAdapterError(
+      'IFOOD_FINANCIAL_WINDOW_INVALID',
+      `Janela de ${api} invalida (fim antes do inicio).`,
+    );
+  }
+  const days = Math.round((end - begin) / 86_400_000) + 1;
+  if (days > maxDays) {
+    throw new IntegrationAdapterError(
+      'IFOOD_FINANCIAL_WINDOW_TOO_LONG',
+      `Janela de ${api} de ${days} dias excede o teto de ${maxDays} do parceiro.`,
+    );
+  }
+}
+
+/** Reais (numero ou string) -> centavos com sinal; ausente/invalido = null. */
+function moneyCents(value: unknown): number | null {
+  const parsed = finiteNumber(value);
+  return parsed === null ? null : Math.round(parsed * 100);
+}
+
+function parseIfoodSale(entry: unknown): IfoodSale | null {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  const sale = entry as Record<string, unknown>;
+  const id = nullableText(sale.id);
+  if (!id) return null;
+  const merchant = (sale.merchant ?? {}) as Record<string, unknown>;
+  const gross = (sale.saleGrossValue ?? {}) as Record<string, unknown>;
+  const benefits = (sale.benefits ?? {}) as Record<string, unknown>;
+  const delivery = (sale.delivery ?? {}) as Record<string, unknown>;
+  const deliveryParameters = (delivery.deliveryParameters ?? {}) as Record<string, unknown>;
+  const deliveryPrices = (delivery.prices ?? {}) as Record<string, unknown>;
+  const payments = (sale.payments ?? {}) as Record<string, unknown>;
+  const billing = (sale.billingSummary ?? {}) as Record<string, unknown>;
+  const list = (value: unknown) => (Array.isArray(value) ? value : []);
+  const record = (value: unknown) =>
+    (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  return {
+    id,
+    shortId: flexibleText(sale.shortId),
+    createdAt: flexibleText(sale.createdAt),
+    type: nullableText(sale.type),
+    category: nullableText(sale.category),
+    salesChannel: nullableText(sale.salesChannel),
+    currentStatus: nullableText(sale.currentStatus),
+    merchantId: nullableText(merchant.id),
+    gross: {
+      bagCents: moneyCents(gross.bag),
+      deliveryFeeCents: moneyCents(gross.deliveryFee),
+      serviceFeeCents: moneyCents(gross.serviceFee),
+    },
+    benefits: {
+      totalCents: moneyCents(benefits.totalValue),
+      entries: list(benefits.benefits).map((item) => {
+        const benefit = record(item);
+        return {
+          target: nullableText(benefit.target),
+          valueCents: moneyCents(benefit.value),
+          sponsorships: list(benefit.sponsorships).map((sponsor) => {
+            const sponsorship = record(sponsor);
+            return {
+              name: nullableText(sponsorship.name),
+              valueCents: moneyCents(sponsorship.value),
+            };
+          }),
+        };
+      }),
+    },
+    delivery: {
+      type: nullableText(delivery.type),
+      logisticProvider: nullableText(deliveryParameters.logisticProvider),
+      deliveryProduct: nullableText(deliveryParameters.deliveryProduct),
+      schedulingType: nullableText(deliveryParameters.schedulingType),
+      grossCents: moneyCents(deliveryPrices.grossValue),
+      discountCents: moneyCents(deliveryPrices.discount),
+      netCents: moneyCents(deliveryPrices.netValue),
+    },
+    payments: list(payments.methods).map((item) => {
+      const method = record(item);
+      return {
+        method: nullableText(method.method),
+        type: nullableText(method.type),
+        valueCents: moneyCents(method.value),
+        liability: nullableText(method.liability),
+        currency: nullableText(method.currency),
+      };
+    }),
+    statusHistory: list(sale.orderStatusHistory).map((item) => {
+      const status = record(item);
+      return {
+        value: nullableText(status.value),
+        createdAt: flexibleText(status.createdAt),
+      };
+    }),
+    billing: {
+      saleBalanceCents: moneyCents(billing.saleBalance),
+      entries: list(billing.billingEntries).map((item) => {
+        const entryRecord = record(item);
+        return {
+          name: nullableText(entryRecord.name),
+          valueCents: moneyCents(entryRecord.value),
+        };
+      }),
+    },
+  };
+}
+
+/**
+ * Liquidacoes: o envelope traz `settlements[]`, cada um com `closingItems[]`
+ * (doc publica) — ou entradas chatas. Os dois sao aceitos. Dados bancarios
+ * NUNCA saem inteiros: so banco e os 4 ultimos digitos da conta.
+ */
+function parseSettlementEntries(entry: unknown): IfoodSettlementItem[] {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+  const settlement = entry as Record<string, unknown>;
+  const items = Array.isArray(settlement.closingItems)
+    ? (settlement.closingItems as unknown[])
+    : [settlement];
+  return items.flatMap((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+    const closing = item as Record<string, unknown>;
+    const account =
+      closing.accountDetails && typeof closing.accountDetails === 'object'
+        ? (closing.accountDetails as Record<string, unknown>)
+        : null;
+    const accountNumber = account
+      ? flexibleText(account.account ?? account.accountNumber ?? account.number)
+      : null;
+    const { accountDetails: _omitted, ...raw } = closing;
+    void _omitted;
+    return [
+      {
+        id: flexibleText(closing.id),
+        type: nullableText(closing.type),
+        product: nullableText(closing.product),
+        status: nullableText(closing.status),
+        amountCents: moneyCents(closing.amount ?? closing.value),
+        paymentDate: flexibleText(closing.paymentDate ?? closing.date),
+        account: account
+          ? {
+              bank: flexibleText(account.bank ?? account.bankName ?? account.bankCode),
+              suffix: accountNumber ? accountNumber.slice(-4) : null,
+            }
+          : null,
+        raw,
+      },
+    ];
+  });
 }
 
 /** Texto do provedor: vazio e ausencia, nao string vazia. */

@@ -1,0 +1,451 @@
+import { BadRequestException } from '@nestjs/common';
+import { gzipSync } from 'node:zlib';
+import {
+  ChannelFinanceService,
+  assertFinanceRange,
+  decimalToCents,
+  decodeReconciliationBuffer,
+  parseReconciliationCsv,
+  salesReportToCsv,
+  summarizeReconciliation,
+} from './channel-finance.service';
+import type { IfoodSale } from './adapters/ifood.adapter';
+
+/**
+ * Financeiro do canal lido do parceiro (homologacao Financial).
+ *
+ * O que estes testes prendem: a janela e recusada ANTES da rede com codigo
+ * proprio; o CSV de conciliacao (cabecalho REAL da sonda de 22/08/2026) e
+ * lido com `impacto_no_repasse`; a venda do parceiro e cruzada com o NOSSO
+ * vinculo e a divergencia de comissao compara custo com custo; o modulo
+ * ausente degrada com motivo, nunca 500; o cache segura o martelo.
+ */
+
+const CSV_HEADER =
+  'competencia;data_fato_gerador;fato_gerador;tipo_lancamento;descricao_lancamento;valor;base_calculo;percentual_taxa;pedido_associado_ifood;pedido_associado_ifood_curto;pedido_associado_externo;motivo_cancelamento;descricao_ocorrencia;data_criacao_pedido_associado;data_repasse_esperada;valor_transacao;loja_id;loja_id_curto;loja_id_externo;cnpj;titulo;data_faturamento;data_apuracao_inicio;data_apuracao_fim;valor_cesta_inicial;valor_cesta_final;responsavel_transacao;canal_vendas;impacto_no_repasse;parcela_pagamento;pedido_detalhes;id_saldo';
+
+const CSV_ROWS = [
+  '2025-08;2025-07-31T00:00:00.000Z;Ocorrencia Avulsa;Ocorrência;Pacote de anúncios;-9.66;;;;;;;;;2025-08-27;122.01;loja-1;XXXXXXX;;99999999999999;186781539;2025-07-31T21:00:00.000Z;2025-08-01;2025-08-03;;;LOJA;;SIM;;;190190415',
+  '2025-08;2025-08-01T15:23:33.832Z;Pedido Concluído;Comissão;PARTIAL_AREA_MARKETPLACE_COMMISSION;-7.18;59.8;12;f892eb0b;0686;;;;2025-08-01T15:23:33.832Z;2025-08-27;59.8;loja-1;XXXXXXX;;99999999999999;186781539;2025-08-01T16:06:48.454Z;2025-08-01;2025-08-03;59.8;49.8;IFOOD;IFOOD;SIM;;;190190415',
+  '2025-08;2025-08-01T15:23:33.832Z;Pedido Concluído;Pagamento;IN_APP_PAYMENT_CREDIT;50.79;50.79;;f892eb0b;0686;;;;2025-08-01T15:23:33.832Z;2025-08-27;50.79;loja-1;XXXXXXX;;99999999999999;186781539;2025-08-01T16:06:48.454Z;2025-08-01;2025-08-03;59.8;49.8;IFOOD;IFOOD;SIM;;;190190415',
+  '2025-08;2025-08-02T10:00:00.000Z;Pedido Concluído;Pagamento;OFFLINE;30.00;30.00;;outro-pedido;0700;;;;2025-08-02T10:00:00.000Z;;30.00;loja-1;XXXXXXX;;99999999999999;186781539;2025-08-02T10:30:00.000Z;2025-08-01;2025-08-03;30;30;LOJA;IFOOD;NAO;;;190190415',
+];
+
+describe('assertFinanceRange', () => {
+  it('recusa formato, ordem e janela acima do teto com codigos proprios (400, nao o 400 cru do parceiro)', () => {
+    expect(() => assertFinanceRange({ beginDate: '2026/08/01', endDate: '2026-08-02' }, 8)).toThrow(
+      BadRequestException,
+    );
+    expect(() => assertFinanceRange({ beginDate: '2026-08-05', endDate: '2026-08-01' }, 8)).toThrow(
+      expect.objectContaining({
+        response: expect.objectContaining({ code: 'CHANNEL_FINANCE_RANGE_INVALID' }),
+      }),
+    );
+    expect(() => assertFinanceRange({ beginDate: '2026-08-01', endDate: '2026-08-09' }, 8)).toThrow(
+      expect.objectContaining({
+        response: expect.objectContaining({
+          code: 'CHANNEL_FINANCE_RANGE_TOO_LONG',
+          maxDays: 8,
+          days: 9,
+        }),
+      }),
+    );
+    // 8 dias inclusivos cabem.
+    expect(assertFinanceRange({ beginDate: '2026-08-01', endDate: '2026-08-08' }, 8)).toEqual({
+      beginDate: '2026-08-01',
+      endDate: '2026-08-08',
+    });
+  });
+});
+
+describe('decimalToCents', () => {
+  it('preserva o sinal e aceita virgula; vazio e null, nunca zero', () => {
+    expect(decimalToCents('-7.18')).toBe(-718);
+    expect(decimalToCents('50,79')).toBe(5079);
+    expect(decimalToCents(10)).toBe(1000);
+    expect(decimalToCents('')).toBeNull();
+    expect(decimalToCents(null)).toBeNull();
+    expect(decimalToCents('abc')).toBeNull();
+  });
+});
+
+describe('CSV de conciliacao do parceiro', () => {
+  it('le o cabecalho real (32 colunas) e resume impacto_no_repasse, tipos e pedidos', () => {
+    const parsed = parseReconciliationCsv([CSV_HEADER, ...CSV_ROWS].join('\n'));
+    expect(parsed.columns).toHaveLength(32);
+    expect(parsed.columns[0]).toBe('competencia');
+    expect(parsed.columns[28]).toBe('impacto_no_repasse');
+    expect(parsed.rows).toHaveLength(4);
+    expect(parsed.rows[1].pedido_associado_ifood).toBe('f892eb0b');
+
+    const summary = summarizeReconciliation(parsed);
+    expect(summary.rows).toBe(4);
+    // Liquido conciliado = soma das linhas com impacto SIM: -9.66 -7.18 +50.79.
+    expect(summary.transferImpactRows).toBe(3);
+    expect(summary.transferImpactCents).toBe(-966 - 718 + 5079);
+    expect(summary.orders).toBe(2);
+    expect(summary.byType).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: 'Pagamento', count: 2, valueCents: 5079 + 3000 }),
+        expect.objectContaining({ type: 'Comissão', count: 1, valueCents: -718 }),
+      ]),
+    );
+    // CNPJ nunca sai para a tela: nem nas colunas, nem na amostra.
+    expect(summary.columns).not.toContain('cnpj');
+    expect(JSON.stringify(summary.sample)).not.toContain('99999999999999');
+    expect(summary.sample[1]).toMatchObject({ valor: '-7.18', impacto_no_repasse: 'SIM' });
+  });
+
+  it('campo entre aspas com ponto-e-virgula dentro nao quebra a coluna', () => {
+    const parsed = parseReconciliationCsv('a;b;c\n1;"x;y";3');
+    expect(parsed.rows[0]).toEqual({ a: '1', b: 'x;y', c: '3' });
+  });
+
+  it('gzip (magic 1f 8b) e texto puro sao lidos do mesmo jeito', () => {
+    const text = `${CSV_HEADER}\n${CSV_ROWS[0]}`;
+    expect(decodeReconciliationBuffer(gzipSync(Buffer.from(text, 'utf8')))).toBe(text);
+    expect(decodeReconciliationBuffer(Buffer.from(text, 'utf8'))).toBe(text);
+  });
+});
+
+type AnyRecord = Record<string, any>;
+
+const SALE: IfoodSale = {
+  id: 'sale-1',
+  shortId: '0686',
+  createdAt: '2025-08-01T15:23:33.832Z',
+  type: 'ORDER',
+  category: 'FOOD',
+  salesChannel: 'IFOOD',
+  currentStatus: 'CONCLUDED',
+  merchantId: 'merchant-1',
+  gross: { bagCents: 5980, deliveryFeeCents: 0, serviceFeeCents: -99 },
+  benefits: { totalCents: 1000, entries: [] },
+  delivery: {
+    type: 'DELIVERY',
+    logisticProvider: 'MERCHANT',
+    deliveryProduct: null,
+    schedulingType: 'IMMEDIATE',
+    grossCents: 0,
+    discountCents: 0,
+    netCents: 0,
+  },
+  payments: [{ method: 'PIX', type: 'ONLINE', valueCents: 5079, liability: 'IFOOD', currency: 'BRL' }],
+  statusHistory: [],
+  billing: {
+    saleBalanceCents: 5071,
+    entries: [
+      { name: 'PAYMENT_TRANSACTION_FEE', valueCents: -191 },
+      { name: 'ORDER_PAYMENT', valueCents: 5079 },
+      { name: 'SERVICE_FEE', valueCents: -99 },
+      { name: 'ORDER_COMMISSION', valueCents: -718 },
+      { name: 'IFOOD_SUBSIDY', valueCents: 1000 },
+    ],
+  },
+};
+
+const USER = { sub: 'user-1', tenantId: 'tenant-1', branchId: 'branch-1' } as any;
+
+function buildHarness(options: {
+  adapter?: AnyRecord | null;
+  links?: AnyRecord[];
+  registryThrows?: boolean;
+} = {}) {
+  const connection = {
+    id: 'conn-1',
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+    provider: 'ifood',
+    adapterVersion: 1,
+    mode: 'READ_ONLY',
+    secretRef: null,
+    config: { merchantId: 'merchant-1' },
+  };
+  const prisma: AnyRecord = {
+    channelOrderLink: {
+      findMany: jest.fn(async () => options.links ?? []),
+    },
+  };
+  const connections: AnyRecord = {
+    findScoped: jest.fn(async () => connection),
+    context: jest.fn(() => ({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      connectionId: 'conn-1',
+      secretRef: null,
+      config: { merchantId: 'merchant-1' },
+    })),
+  };
+  const adapter = options.adapter === undefined ? {} : options.adapter;
+  const registry: AnyRecord = {
+    get: jest.fn(() => {
+      if (options.registryThrows) throw new Error('sem adapter');
+      return adapter;
+    }),
+  };
+  const service = new ChannelFinanceService(prisma as any, connections as any, registry as any);
+  return { service, prisma, adapter, connections };
+}
+
+describe('ChannelFinanceService.sales', () => {
+  it('cruza a venda do parceiro com o NOSSO vinculo e compara comissao custo com custo', async () => {
+    const fetchSales = jest.fn(async () => ({
+      page: 1,
+      size: 1,
+      total: 1,
+      pageCount: 1,
+      beginSalesDate: '2025-08-01',
+      endSalesDate: '2025-08-08',
+      sales: [SALE],
+    }));
+    const h = buildHarness({
+      adapter: { fetchSales },
+      links: [
+        {
+          externalId: 'sale-1',
+          orderId: 'order-1',
+          grossCents: 5980,
+          commissionCents: 718,
+          paymentFeeCents: 191,
+          netCents: 5071,
+          financeSource: 'ESTIMATE',
+          order: { code: 'A-0042' },
+        },
+      ],
+    });
+
+    const report = await h.service.sales(USER, 'pub-1', {
+      beginDate: '2025-08-01',
+      endDate: '2025-08-08',
+    });
+
+    expect('unavailable' in report).toBe(false);
+    if ('unavailable' in report) return;
+    expect(report.pages).toEqual({ read: 1, announced: 1, truncated: false });
+    expect(report.summary).toMatchObject({
+      count: 1,
+      concluded: 1,
+      grossBagCents: 5980,
+      commissionCents: -718,
+      paymentFeeCents: -191,
+      serviceFeeCents: -99,
+      subsidyCents: 1000,
+      balanceCents: 5071,
+      unmatched: 0,
+    });
+    expect(report.rows[0].partner).toEqual({
+      commissionCents: -718,
+      paymentFeeCents: -191,
+      serviceFeeCents: -99,
+      subsidyCents: 1000,
+      deliveryFeeCents: null,
+      balanceCents: 5071,
+    });
+    // Nossa estimativa (718, custo) bateu com o parceiro (-718, debito).
+    expect(report.rows[0].local).toMatchObject({
+      orderCode: 'A-0042',
+      commissionCents: 718,
+      financeSource: 'ESTIMATE',
+      commissionDivergenceCents: 0,
+    });
+    expect(h.prisma.channelOrderLink.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: 'tenant-1', connectionId: 'conn-1', externalId: { in: ['sale-1'] } },
+      }),
+    );
+  });
+
+  it('venda sem vinculo nosso e legitima: local null e contada em unmatched', async () => {
+    const h = buildHarness({
+      adapter: {
+        fetchSales: jest.fn(async () => ({ page: 1, size: 1, total: 1, pageCount: 1, beginSalesDate: null, endSalesDate: null, sales: [SALE] })),
+      },
+      links: [],
+    });
+    const report = await h.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-02' });
+    if ('unavailable' in report) throw new Error('indisponivel');
+    expect(report.rows[0].local).toBeNull();
+    expect(report.summary.unmatched).toBe(1);
+  });
+
+  it('le todas as paginas anunciadas e marca truncated quando bate no teto', async () => {
+    const fetchSales = jest.fn(async (_context: unknown, range: { page?: number }) => ({
+      page: range.page ?? 1,
+      size: 1,
+      total: 3,
+      pageCount: 3,
+      beginSalesDate: null,
+      endSalesDate: null,
+      sales: [{ ...SALE, id: `sale-${range.page}` }],
+    }));
+    const h = buildHarness({ adapter: { fetchSales } });
+    const report = await h.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-02' });
+    if ('unavailable' in report) throw new Error('indisponivel');
+    expect(fetchSales).toHaveBeenCalledTimes(3);
+    expect(report.rows.map((row) => row.sale.id)).toEqual(['sale-1', 'sale-2', 'sale-3']);
+    expect(report.pages).toEqual({ read: 3, announced: 3, truncated: false });
+
+    const endless = buildHarness({
+      adapter: {
+        fetchSales: jest.fn(async (_c: unknown, range: { page?: number }) => ({
+          page: range.page ?? 1, size: 1, total: 999, pageCount: 999, beginSalesDate: null, endSalesDate: null,
+          sales: [{ ...SALE, id: `sale-${range.page}` }],
+        })),
+      },
+    });
+    const truncated = await endless.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-02' });
+    if ('unavailable' in truncated) throw new Error('indisponivel');
+    expect(truncated.pages).toEqual({ read: 20, announced: 999, truncated: true });
+  });
+
+  it('janela acima de 8 dias e 400 com codigo proprio, sem tocar o parceiro', async () => {
+    const fetchSales = jest.fn();
+    const h = buildHarness({ adapter: { fetchSales } });
+    await expect(
+      h.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-20' }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_FINANCE_RANGE_TOO_LONG', maxDays: 8 },
+    });
+    expect(fetchSales).not.toHaveBeenCalled();
+  });
+
+  it('credencial sem o modulo degrada com motivo (nunca 500) e o cache da falha e curto', async () => {
+    const error = Object.assign(new Error('HTTP 404'), { code: 'FINANCIAL_UNAVAILABLE' });
+    const fetchSales = jest.fn(async () => {
+      throw error;
+    });
+    const h = buildHarness({ adapter: { fetchSales } });
+    const report = await h.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-02' });
+    expect(report).toEqual({ unavailable: true, reason: 'FINANCIAL_UNAVAILABLE', detail: 'HTTP 404' });
+    // Mesma consulta dentro do TTL: cache, sem segunda chamada.
+    await h.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-02' });
+    expect(fetchSales).toHaveBeenCalledTimes(1);
+  });
+
+  it('adapter sem o modulo financeiro: ADAPTER_UNSUPPORTED', async () => {
+    const h = buildHarness({ adapter: {} });
+    expect(await h.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-02' })).toEqual({
+      unavailable: true,
+      reason: 'ADAPTER_UNSUPPORTED',
+      detail: null,
+    });
+  });
+
+  it('refresh forcado atravessa o cache, com piso de 5s entre forcados', async () => {
+    const fetchSales = jest.fn(async () => ({ page: 1, size: 0, total: 0, pageCount: 1, beginSalesDate: null, endSalesDate: null, sales: [] }));
+    const h = buildHarness({ adapter: { fetchSales } });
+    const input = { beginDate: '2025-08-01', endDate: '2025-08-02' };
+    await h.service.sales(USER, 'pub-1', input);
+    await h.service.sales(USER, 'pub-1', input);
+    expect(fetchSales).toHaveBeenCalledTimes(1);
+    await h.service.sales(USER, 'pub-1', { ...input, refresh: true });
+    expect(fetchSales).toHaveBeenCalledTimes(2);
+    // Segundo refresh imediato: piso de 5s segura o martelo.
+    await h.service.sales(USER, 'pub-1', { ...input, refresh: true });
+    expect(fetchSales).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('ChannelFinanceService.events / settlements / reconciliation', () => {
+  it('eventos: soma so o que tem impacto no repasse e lista as datas esperadas', async () => {
+    const event = (name: string, value: string, impact: boolean, date: string | null) => ({
+      name, description: null, product: 'IFOOD', trigger: 'ORDER_CONCLUDED', competence: '2025-08',
+      period: { beginDate: null, endDate: null, balanceId: null },
+      amount: { value }, billing: { baseValue: null, feePercentage: null },
+      reference: { type: 'ORDER', id: 'o1', date: null }, hasTransferImpact: impact,
+      settlement: { expectedDate: date }, payment: { method: null, liability: 'MERCHANT' },
+    });
+    const fetchFinancialEvents = jest.fn(async () => ({
+      page: 1, size: 100, hasNextPage: false,
+      financialEvents: [
+        event('ORDER_PAYMENT', '50.79', true, '2025-08-27'),
+        event('ORDER_COMMISSION', '-7.18', true, '2025-08-27'),
+        event('ORDER_PAYMENT', '30.00', false, null),
+      ],
+    }));
+    const h = buildHarness({ adapter: { fetchFinancialEvents } });
+    const report = await h.service.events(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-31' });
+    if ('unavailable' in report) throw new Error('indisponivel');
+    expect(report.summary.count).toBe(3);
+    expect(report.summary.transferImpactCents).toBe(5079 - 718);
+    expect(report.summary.expectedSettlementDates).toEqual(['2025-08-27']);
+    expect(report.summary.byName[0]).toEqual({ name: 'ORDER_PAYMENT', count: 2, valueCents: 8079, transferImpact: true });
+  });
+
+  it('eventos: janela acima de 33 dias e recusada antes da rede', async () => {
+    const fetchFinancialEvents = jest.fn();
+    const h = buildHarness({ adapter: { fetchFinancialEvents } });
+    await expect(
+      h.service.events(USER, 'pub-1', { beginDate: '2025-07-01', endDate: '2025-08-31' }),
+    ).rejects.toMatchObject({ response: { code: 'CHANNEL_FINANCE_RANGE_TOO_LONG', maxDays: 33 } });
+    expect(fetchFinancialEvents).not.toHaveBeenCalled();
+  });
+
+  it('liquidacoes e antecipacoes passam o periodo ao adapter e devolvem o envelope com fetchedAt', async () => {
+    const page = { beginDate: '2025-08-01', endDate: '2025-09-30', balanceCents: 0, merchantId: 'merchant-1', settlements: [] };
+    const fetchSettlements = jest.fn(async () => page);
+    const fetchAnticipations = jest.fn(async () => page);
+    const h = buildHarness({ adapter: { fetchSettlements, fetchAnticipations } });
+    const settlements = await h.service.settlements(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-09-30' });
+    const anticipations = await h.service.anticipations(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-09-30' });
+    expect(settlements).toMatchObject({ settlements: [], range: { beginDate: '2025-08-01', endDate: '2025-09-30' } });
+    expect(anticipations).toMatchObject({ settlements: [] });
+    expect(fetchSettlements).toHaveBeenCalledWith(expect.anything(), { beginDate: '2025-08-01', endDate: '2025-09-30' });
+    expect(fetchAnticipations).toHaveBeenCalledTimes(1);
+  });
+
+  it('conciliacao mensal: competencia invalida e 400; mes sem arquivo degrada com o codigo do adapter', async () => {
+    const fetchReconciliationFile = jest.fn(async () => {
+      throw Object.assign(new Error('sem arquivo'), { code: 'IFOOD_RECONCILIATION_FILE_NOT_FOUND' });
+    });
+    const h = buildHarness({ adapter: { fetchReconciliationFile } });
+    await expect(h.service.reconciliation(USER, 'pub-1', { competence: '2026-13' })).rejects.toMatchObject({
+      response: { code: 'CHANNEL_FINANCE_COMPETENCE_INVALID' },
+    });
+    expect(await h.service.reconciliation(USER, 'pub-1', { competence: '2026-08' })).toEqual({
+      unavailable: true,
+      reason: 'IFOOD_RECONCILIATION_FILE_NOT_FOUND',
+      detail: 'sem arquivo',
+    });
+  });
+
+  it('conciliacao sob demanda: requestId invalido e 400; POST devolve o pedido com fetchedAt', async () => {
+    const requestOnDemandReconciliation = jest.fn(async () => ({
+      requestId: 'req-1', status: 'created', competence: '2026-08', downloadPath: null,
+    }));
+    const h = buildHarness({ adapter: { requestOnDemandReconciliation } });
+    const request = await h.service.requestOnDemand(USER, 'pub-1', { beginDate: '2026-08-15', endDate: '2026-08-22' });
+    expect(request).toMatchObject({ requestId: 'req-1', status: 'created', summary: null });
+    await expect(h.service.onDemandStatus(USER, 'pub-1', 'nao vale!')).rejects.toMatchObject({
+      response: { code: 'CHANNEL_FINANCE_REQUEST_ID_INVALID' },
+    });
+  });
+});
+
+describe('salesReportToCsv', () => {
+  it('uma linha por venda, com a nossa conta ao lado e divergencia; valores em reais com ponto', () => {
+    const csv = salesReportToCsv({
+      range: { beginDate: '2025-08-01', endDate: '2025-08-08' },
+      fetchedAt: '2026-08-22T12:00:00.000Z',
+      pages: { read: 1, announced: 1, truncated: false },
+      summary: {
+        count: 1, concluded: 1, cancelled: 0, grossBagCents: 5980, commissionCents: -718, paymentFeeCents: -191,
+        serviceFeeCents: -99, subsidyCents: 1000, deliveryFeeCents: 0, balanceCents: 5071, unmatched: 0,
+      },
+      rows: [
+        {
+          sale: SALE,
+          partner: { commissionCents: -718, paymentFeeCents: -191, serviceFeeCents: -99, subsidyCents: 1000, deliveryFeeCents: null, balanceCents: 5071 },
+          local: { orderId: 'order-1', orderCode: 'A-0042', grossCents: 5980, commissionCents: 718, paymentFeeCents: 191, netCents: 5071, financeSource: 'ESTIMATE', commissionDivergenceCents: 0 },
+        },
+      ],
+    });
+    const lines = csv.trim().split('\r\n');
+    expect(lines[0].replace(/^﻿/u, '')).toBe(
+      'pedido_ifood;pedido_curto;criado_em;status;canal;entrega;bruto_sacola;taxa_entrega;taxa_servico;comissao_ifood;taxa_pagamento;subsidio_ifood;saldo_venda;nosso_pedido;nossa_comissao_estimada;nosso_liquido;fonte_nossa;divergencia_comissao',
+    );
+    expect(lines[1]).toBe(
+      'sale-1;0686;2025-08-01T15:23:33.832Z;CONCLUDED;IFOOD;MERCHANT;59.80;0.00;-0.99;-7.18;-1.91;10.00;50.71;A-0042;7.18;50.71;ESTIMATE;0.00',
+    );
+  });
+});
