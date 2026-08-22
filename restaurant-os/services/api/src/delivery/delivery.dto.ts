@@ -12,6 +12,7 @@ import {
   IsOptional,
   IsString,
   Max,
+  Matches,
   MaxLength,
   Min,
   MinLength,
@@ -305,6 +306,14 @@ export class CreateCourierDto {
   @IsOptional()
   @IsString()
   @MaxLength(30)
+  // O iFood (logistica reversa, assignDriver) exige 9 a 13 digitos no
+  // telefone do entregador e responde 400 para menos: um cadastro "123" vira
+  // REJECTED em todo pedido que esse entregador assumir. Barrar aqui e
+  // mais barato que explicar o erro depois. Formatacao livre; contam-se so
+  // os digitos.
+  @Matches(/^(?:\D*\d){9,13}\D*$/, {
+    message: 'Telefone do entregador precisa ter entre 9 e 13 digitos.',
+  })
   phone?: string;
 
   @IsOptional()
@@ -376,6 +385,14 @@ export class UpdateCourierDto {
   @IsOptional()
   @IsString()
   @MaxLength(30)
+  // O iFood (logistica reversa, assignDriver) exige 9 a 13 digitos no
+  // telefone do entregador e responde 400 para menos: um cadastro "123" vira
+  // REJECTED em todo pedido que esse entregador assumir. Barrar aqui e
+  // mais barato que explicar o erro depois. Formatacao livre; contam-se so
+  // os digitos.
+  @Matches(/^(?:\D*\d){9,13}\D*$/, {
+    message: 'Telefone do entregador precisa ter entre 9 e 13 digitos.',
+  })
   phone?: string;
 
   @IsOptional()

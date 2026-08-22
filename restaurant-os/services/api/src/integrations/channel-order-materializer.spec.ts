@@ -298,10 +298,64 @@ describe('planChannelOrderMaterialization', () => {
       latitude: -23.5,
       longitude: -46.6,
       feeCents: 500,
+      // Nao mandou = null; zero seria "mandou e e zero".
+      additionalFeesCents: null,
       // Zero e informacao: o marketplace ja recebeu. Distinto de `null`.
       pendingCents: 0,
       observations: 'Portaria',
     });
+  });
+
+  /**
+   * A nota do pedido chamava a taxa de entrega inteira de "divergencia". O
+   * analista da homologacao le "Divergencia de R$ 9,00" como erro de soma —
+   * e a conta do parceiro fechava: itens + taxa + taxas adicionais - cupom.
+   */
+  it('divergencia e LIQUIDA do que o parceiro explica (taxa, taxas adicionais, cupom)', () => {
+    const result = planChannelOrderMaterialization(
+      payload({
+        totalCents: 2_700,
+        deliveryFeeCents: 500,
+        additionalFeesCents: 100,
+        benefitsCents: 0,
+        items: [
+          { externalRef: 'SKU-PIZZA', name: 'Pizza', quantity: 1, unitPriceCents: 2_100 },
+        ],
+      }),
+      mappings,
+    );
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') return;
+    expect(result.plan.order.subtotalCents).toBe(2_100);
+    expect(result.plan.order.totalCents).toBe(2_700);
+    expect(result.plan.totalDivergenceCents).toBe(0);
+    expect(result.plan.delivery.additionalFeesCents).toBe(100);
+  });
+
+  it('o total da linha declarado pelo parceiro vence quando o optionsPrice nao fecha (customizacao de terceiro nivel)', () => {
+    const result = planChannelOrderMaterialization(
+      payload({
+        totalCents: 1_600,
+        items: [
+          {
+            externalRef: 'SKU-PIZZA',
+            name: 'Combo',
+            quantity: 1,
+            unitPriceCents: 500,
+            optionsPriceCents: 800,
+            totalPriceCents: 1_600,
+            options: [
+              { name: 'Complemento 1', quantity: 1, unitPriceCents: 200 },
+            ],
+          },
+        ],
+      }),
+      mappings,
+    );
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') return;
+    expect(result.plan.items[0].unitPriceCents).toBe(1_600);
+    expect(result.plan.totalDivergenceCents).toBe(0);
   });
 
   it('nao inventa entrega quando o pedido nao traz endereco', () => {

@@ -3897,6 +3897,12 @@ export class IfoodAdapter implements IntegrationAdapter {
       pendingCents: this.cents(payments.pending),
       deliveryFeeCents: this.cents(total.deliveryFee),
       benefitsCents: this.cents(total.benefits),
+      // subTotal e additionalFees fecham a conta do parceiro:
+      // orderAmount = subTotal + deliveryFee + additionalFees - benefits.
+      // Sem os dois, qualquer taxa de servico/embalagem virava "divergencia"
+      // na nota do pedido — e o analista da homologacao le isso como erro.
+      subTotalCents: this.cents(total.subTotal),
+      additionalFeesCents: this.cents(total.additionalFees),
       paymentMethods: Array.isArray(payments.methods)
         ? payments.methods.slice(0, 10).map((entry) => {
             const method = (entry ?? {}) as Record<string, unknown>;
@@ -4216,10 +4222,17 @@ export function assignDriverBody(payload: Record<string, unknown> | undefined) {
       : // Generico e melhor que comando morto: o reporte e informativo (o
         // cliente ve quem entrega), nao financeiro.
         'Entregador da casa';
-  const digits =
+  const rawDigits =
     typeof payload?.workerPhone === 'string'
       ? payload.workerPhone.replace(/\D/g, '')
       : '';
+  // O parceiro exige 9 a 13 digitos e responde 400 "Field 'workerPhone'"
+  // para menos (visto no sandbox em 22/08 com um cadastro "123"). Telefone
+  // fora da faixa sai do corpo em vez de derrubar o reporte inteiro: o nome
+  // e o veiculo ainda chegam ao cliente. O cadastro do entregador valida a
+  // faixa na entrada; isto aqui e a rede para dado antigo.
+  const digits =
+    rawDigits.length >= 9 && rawDigits.length <= 13 ? rawDigits : '';
   const vehicle =
     typeof payload?.workerVehicleType === 'string' &&
     payload.workerVehicleType.trim()

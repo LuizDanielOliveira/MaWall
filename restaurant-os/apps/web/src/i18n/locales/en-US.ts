@@ -130,6 +130,7 @@ const enUS: TranslationResource = {
     },
   },
   common: {
+    back: "Back",
     moneyInput: {
       empty: "Enter a monetary amount.",
       negative: "The amount cannot be negative.",

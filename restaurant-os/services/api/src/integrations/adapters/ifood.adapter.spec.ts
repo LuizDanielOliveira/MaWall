@@ -3079,6 +3079,18 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       expect('workerPhone' in body).toBe(false);
     });
 
+    it('telefone fora de 9-13 digitos e omitido: o parceiro responde 400 e o reporte inteiro morria (sandbox 22/08, cadastro "123")', () => {
+      expect('workerPhone' in assignDriverBody({ workerPhone: '123' })).toBe(
+        false,
+      );
+      expect(
+        'workerPhone' in assignDriverBody({ workerPhone: '12345678901234' }),
+      ).toBe(false);
+      expect(assignDriverBody({ workerPhone: '11912345678' }).workerPhone).toBe(
+        '11912345678',
+      );
+    });
+
     it('sem nome usa o generico — reporte informativo e melhor que comando morto', () => {
       expect(assignDriverBody(undefined).workerName).toBe('Entregador da casa');
     });

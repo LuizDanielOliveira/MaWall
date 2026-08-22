@@ -40,6 +40,7 @@ const KNOWN_LINE_PREFIXES = [
   OBSERVATION_PREFIX,
   PARTNER_LOGISTICS_PREFIX,
   /^Taxa de entrega:/i,
+  /^Taxas adicionais do parceiro:/i,
   /^Pago no aplicativo/i,
   /^A receber na entrega:/i,
   /^Divergencia de /i,
