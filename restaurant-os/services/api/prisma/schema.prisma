@@ -5047,6 +5047,15 @@ model IntegrationWebhookReceipt {
   attempts              Int       @default(0)
   leaseToken            String?
   leaseUntil            DateTime?
+  /// Corpo do evento JA AUTENTICADO, gravado na MESMA escrita do claim para
+  /// que o 202 possa sair antes do processamento: com ele o recibo e
+  /// recuperavel depois de um crash (o processador assincrono o consome).
+  /// Nulo nas linhas legadas (caminho sincrono) e LIMPO quando o recibo
+  /// fecha (PROCESSED/FAILED) — o recibo de longa vida continua minimizado.
+  payload               Json?
+  /// So os headers do allowlist do controller (content-type, user-agent,
+  /// x-ifood-*). Nunca assinatura, cookie ou authorization.
+  headers               Json?
   updatedAt             DateTime  @default(now()) @updatedAt
 
   connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "IntegrationWebhookReceipt_scope_fkey")
@@ -5152,6 +5161,14 @@ enum ProviderCommandType {
   /// guarda o `catalogId` e `externalId` o nome normalizado da secao — o mesmo
   /// trio (merchantRef, externalId, type) que o indice de alvo ja usa.
   CREATE_CATALOG_CATEGORY
+  /// Resposta da LOJA ao pedido de cancelamento do CLIENTE
+  /// (CONSUMER_CANCELLATION_REQUESTED no polling): POST
+  /// /orders/{id}/acceptCancellation ou /denyCancellation. Enfileirados como
+  /// os comandos de ciclo (REQUIRES_CONFIRMATION): o 409 do parceiro significa
+  /// "ja decidido" e repetir as cegas nao converge. Sem resposta o parceiro
+  /// decide sozinho e a loja e penalizada — por isso existe a rota e o card.
+  ACCEPT_CONSUMER_CANCELLATION
+  DENY_CONSUMER_CANCELLATION
 }
 
 enum ProviderCommandStatus {

@@ -1,0 +1,232 @@
+import {
+  ProviderCommandStatus,
+  type Prisma,
+  type ProviderCommandType,
+} from '@prisma/client';
+import type { ChannelLogisticsEvent } from './channel-order-materializer';
+
+/**
+ * O PEDIDO DE CANCELAMENTO DO CLIENTE (CONSUMER_CANCELLATION_REQUESTED) e a
+ * resposta da loja a ele.
+ *
+ * Ate 22/08/2026 o evento entrava na linha do tempo e parava ali: nao havia
+ * comando, rota nem card — a loja nunca respondia, o parceiro decidia sozinho
+ * por decurso de prazo e a loja era penalizada. Este modulo e a UNICA leitura
+ * desse estado (painel do pedido e rota de decisao leem a mesma funcao).
+ *
+ * Fonte de verdade: o ultimo CONSUMER_CANCELLATION_REQUESTED da linha do tempo,
+ * o que veio DEPOIS dele (ACCEPTED/DENIED/CANCELLED) e a ultima linha
+ * ACCEPT_/DENY_CONSUMER_CANCELLATION do diario para o pedido.
+ */
+
+/**
+ * Literais por string: entram no enum pela migration
+ * `consumer_cancellation_commands`. Cast duplo (mesmo padrao do adapter) para
+ * compilar antes E depois de o client regenerar.
+ */
+export const ACCEPT_CONSUMER_CANCELLATION_COMMAND =
+  'ACCEPT_CONSUMER_CANCELLATION' as unknown as ProviderCommandType;
+export const DENY_CONSUMER_CANCELLATION_COMMAND =
+  'DENY_CONSUMER_CANCELLATION' as unknown as ProviderCommandType;
+
+export type ChannelConsumerCancellationState =
+  /** O cliente pediu e a loja ainda nao respondeu: decidir ANTES do prazo. */
+  | 'PENDING'
+  /** A decisao esta no diario (em voo ou aceita pelo parceiro, 202). */
+  | 'DECISION_SENT'
+  /** O parceiro recusou/nao confirmou a decisao (409 = ja decidido, 4xx, timeout). */
+  | 'DECISION_REFUSED'
+  /** O parceiro publicou CONSUMER_CANCELLATION_ACCEPTED (ou o CAN). */
+  | 'ACCEPTED'
+  /** O parceiro publicou CONSUMER_CANCELLATION_DENIED. */
+  | 'DENIED'
+  /** O prazo informado pelo parceiro venceu sem decisao: ele decide sozinho. */
+  | 'EXPIRED';
+
+export type ChannelConsumerCancellation = {
+  state: ChannelConsumerCancellationState;
+  requestedAt: string;
+  /** CANCEL_REASON / CANCEL_CODE / CANCEL_STAGE do evento, quando vieram. */
+  reason: string | null;
+  code: string | null;
+  stage: string | null;
+  /** Prazo para decidir, SE o evento trouxe um (o contrato nao o garante). */
+  expiresAt: string | null;
+  decision: 'ACCEPT' | 'DENY' | null;
+  commandStatus: ProviderCommandStatus | null;
+  /** Motivo do parceiro (lastError do diario) quando a decisao foi recusada. */
+  partnerReason: string | null;
+  /** Os dois botoes fazem sentido: pendente, dentro do prazo e sem decisao. */
+  canDecide: boolean;
+};
+
+export type ConsumerCancellationCommandRow = {
+  id: string;
+  type: ProviderCommandType;
+  status: ProviderCommandStatus;
+  createdAt: Date;
+  lastError: string | null;
+  abandonReason: string | null;
+};
+
+const EXPIRES_AT_KEYS = ['expiresAt', 'EXPIRES_AT'] as const;
+
+function readExpiresAt(metadata: Record<string, string> | undefined) {
+  if (!metadata) return null;
+  for (const key of EXPIRES_AT_KEYS) {
+    const value = metadata[key];
+    if (typeof value === 'string' && Number.isFinite(Date.parse(value))) {
+      return new Date(value).toISOString();
+    }
+  }
+  return null;
+}
+
+const SETTLED_BY_PARTNER = new Set([
+  'CONSUMER_CANCELLATION_ACCEPTED',
+  'CONSUMER_CANCELLATION_DENIED',
+  'CANCELLED',
+]);
+
+const REFUSED_COMMAND_STATUSES = new Set<ProviderCommandStatus>([
+  ProviderCommandStatus.FAILED,
+  ProviderCommandStatus.REJECTED,
+  ProviderCommandStatus.ABANDONED,
+]);
+
+export function resolveConsumerCancellation(input: {
+  timeline: readonly ChannelLogisticsEvent[];
+  /** Linhas ACCEPT_/DENY_CONSUMER_CANCELLATION do pedido, qualquer ordem. */
+  commands: readonly ConsumerCancellationCommandRow[];
+  externalStatus: string | null;
+  now?: Date;
+}): ChannelConsumerCancellation | null {
+  const ordered = [...input.timeline].sort((left, right) =>
+    left.at.localeCompare(right.at),
+  );
+  let requestIndex = -1;
+  for (let index = ordered.length - 1; index >= 0; index -= 1) {
+    if (ordered[index].fullCode === 'CONSUMER_CANCELLATION_REQUESTED') {
+      requestIndex = index;
+      break;
+    }
+  }
+  if (requestIndex < 0) return null;
+  const request = ordered[requestIndex];
+  const base = {
+    requestedAt: request.at,
+    reason: request.metadata?.CANCEL_REASON ?? null,
+    code: request.metadata?.CANCEL_CODE ?? null,
+    stage: request.metadata?.CANCEL_STAGE ?? null,
+    expiresAt: readExpiresAt(request.metadata),
+  };
+
+  // O parceiro ja publicou o desfecho: vence qualquer coisa que o diario diga.
+  const settled = ordered
+    .slice(requestIndex + 1)
+    .find((event) => SETTLED_BY_PARTNER.has(event.fullCode));
+  if (settled || input.externalStatus === 'CANCELLED') {
+    return {
+      ...base,
+      state:
+        settled?.fullCode === 'CONSUMER_CANCELLATION_DENIED'
+          ? 'DENIED'
+          : 'ACCEPTED',
+      decision: null,
+      commandStatus: null,
+      partnerReason: null,
+      canDecide: false,
+    };
+  }
+
+  // A decisao da loja, se houve uma DEPOIS deste pedido (a chave do diario e
+  // por tipo e pedido: uma decisao de um pedido anterior do mesmo cliente no
+  // mesmo pedido externo seria mais antiga que o evento).
+  const requestedAtMs = Date.parse(request.at);
+  const command = [...input.commands]
+    .filter((row) => row.createdAt.getTime() >= requestedAtMs)
+    .sort(
+      (left, right) => right.createdAt.getTime() - left.createdAt.getTime(),
+    )[0];
+  if (command) {
+    const decision =
+      (command.type as string) === 'ACCEPT_CONSUMER_CANCELLATION'
+        ? 'ACCEPT'
+        : 'DENY';
+    if (REFUSED_COMMAND_STATUSES.has(command.status)) {
+      return {
+        ...base,
+        state: 'DECISION_REFUSED',
+        decision,
+        commandStatus: command.status,
+        partnerReason: command.lastError ?? command.abandonReason ?? null,
+        canDecide: false,
+      };
+    }
+    return {
+      ...base,
+      state: 'DECISION_SENT',
+      decision,
+      commandStatus: command.status,
+      partnerReason: null,
+      canDecide: false,
+    };
+  }
+
+  const nowMs = (input.now ?? new Date()).getTime();
+  if (base.expiresAt && Date.parse(base.expiresAt) <= nowMs) {
+    return {
+      ...base,
+      state: 'EXPIRED',
+      decision: null,
+      commandStatus: null,
+      partnerReason: null,
+      canDecide: false,
+    };
+  }
+  return {
+    ...base,
+    state: 'PENDING',
+    decision: null,
+    commandStatus: null,
+    partnerReason: null,
+    canDecide: true,
+  };
+}
+
+/** As linhas de decisao do diario para UM pedido externo. */
+export async function loadConsumerCancellationCommands(
+  prisma: {
+    providerCommandJournal: {
+      findMany: (
+        args: Prisma.ProviderCommandJournalFindManyArgs,
+      ) => Promise<ConsumerCancellationCommandRow[]>;
+    };
+  },
+  scope: { tenantId: string; branchId: string },
+  target: { connectionId: string; externalId: string },
+): Promise<ConsumerCancellationCommandRow[]> {
+  return prisma.providerCommandJournal.findMany({
+    where: {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      connectionId: target.connectionId,
+      externalId: target.externalId,
+      type: {
+        in: [
+          ACCEPT_CONSUMER_CANCELLATION_COMMAND,
+          DENY_CONSUMER_CANCELLATION_COMMAND,
+        ],
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      type: true,
+      status: true,
+      createdAt: true,
+      lastError: true,
+      abandonReason: true,
+    },
+  });
+}

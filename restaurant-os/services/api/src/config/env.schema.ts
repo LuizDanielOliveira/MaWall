@@ -10,6 +10,7 @@ import {
   outboxDatabaseTiming,
 } from './outbox-database-timeout';
 import { parseTenantGuardCanaryConfig } from '../database/tenant-guard.policy';
+import { IFOOD_WEBHOOK_DEFAULT_ALLOWED_IPS } from '../webhooks/ifood-webhook-ip-allowlist';
 
 const optionalMfaEncryptionKey = z.preprocess(
   (value) => (value === '' ? undefined : value),
@@ -284,8 +285,9 @@ export const envSchema = z
       .default(3_600),
     WEBHOOKS_ENABLED: z.enum(['true', 'false']).default('false'),
     /**
-     * Rota de entrada dos eventos do iFood
-     * (`POST /webhooks/providers/ifood/:publicId`).
+     * Rotas de entrada dos eventos do iFood (`POST /webhooks/providers/ifood`,
+     * a URL unica por app, e `POST /webhooks/providers/ifood/:publicId`, a
+     * forma antiga por conexao).
      *
      * SEPARADA de `WEBHOOKS_ENABLED`, que governa o fan-out de SAIDA e por
      * isso exige Kafka e o relay do outbox. Esta aqui e so entrada: depende de
@@ -312,13 +314,16 @@ export const envSchema = z
       .enum(['true', 'false'])
       .default('false'),
     /**
-     * Quanto tempo a rota do iFood espera a INGESTAO duravel.
+     * Quanto tempo a rota do iFood espera o CLAIM duravel.
      *
      * Existe porque o 202 e um acknowledgment definitivo: o parceiro nao
      * reentrega evento confirmado. Responder antes de qualquer escrita durar
      * transformaria um restart no meio da requisicao em evento que nunca
-     * existiu. A resposta so sai depois do recibo processado; falha ou timeout
-     * vira 503 para redelivery. Nunca existe budget zero/202 imediato.
+     * existiu. Desde P1-4 o claim grava o corpo autenticado junto do recibo,
+     * entao o orcamento protege SO o claim (uma transacao curta) — o parser
+     * e a persistencia correm depois, no processador assincrono. Falha ou
+     * timeout do claim vira 503 para redelivery. Nunca existe budget
+     * zero/202 sem recibo.
      */
     IFOOD_WEBHOOK_ACK_BUDGET_MS: z.coerce
       .number()
@@ -326,6 +331,17 @@ export const envSchema = z
       .min(1)
       .max(4_500)
       .default(2_500),
+    /**
+     * IPs de ORIGEM aceitos na rota do webhook do iFood (P2-6), separados
+     * por virgula. Conferidos contra `req.ip` ANTES do HMAC; fora da lista e
+     * 401 sem detalhe. O default sao os 5 IPs publicados pelo parceiro.
+     * String VAZIA desliga a conferencia — necessario onde o proxy da frente
+     * nao preserva o IP de origem (`TRUST_PROXY` precisa estar certo para a
+     * lista funcionar; ver docs/ifood-homologacao-runbook.md).
+     */
+    IFOOD_WEBHOOK_ALLOWED_IPS: z
+      .string()
+      .default(IFOOD_WEBHOOK_DEFAULT_ALLOWED_IPS.join(',')),
     WEBHOOK_SIGNING_TOLERANCE_SECONDS: z.coerce
       .number()
       .int()

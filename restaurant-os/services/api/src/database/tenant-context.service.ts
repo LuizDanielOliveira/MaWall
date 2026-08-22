@@ -32,6 +32,13 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
   'payment-webhook-lookup': ['PaymentChargesService.lookupWebhookCharge'],
   'integration-webhook-lookup': [
     'IntegrationProviderWebhookService.resolveConnectionForSignature',
+    // URL unica por app do iFood: o evento chega sem publicId e a conexao
+    // dona e resolvida pelo merchantId do corpo (P1-3). Mesmo poder, mesma
+    // auditoria, mesmo arquivo que o lookup por publicId.
+    'IntegrationProviderWebhookService.resolveConnectionsForMerchant',
+    // KEEPALIVE por app (sem merchantId): lista as conexoes vivas do provider
+    // para conferir a assinatura e responder os merchantIds da credencial.
+    'IntegrationProviderWebhookService.listLiveConnectionsForProvider',
   ],
   'kafka-envelope-routing': ['KafkaInboxConsumerService.assertScopeOwnership'],
   'payment-reconciliation-sweep': [

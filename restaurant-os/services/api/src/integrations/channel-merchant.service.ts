@@ -264,8 +264,16 @@ const STATUS_FAILURE_CACHE_TTL_MS = 5_000;
  * inclusive quando o GET cai em OUTRA replica, cujo cache em memoria nunca
  * soube da pausa que acabou de ser criada aqui. O piso e o que impede o
  * clique nervoso de virar martelo no rate limit do parceiro.
+ *
+ * 30 s, e nao 5 s (auditoria A-15, 22/08/2026): o proprio parceiro so
+ * reavalia o status numa janela de 30 s, e o painel com auto-refresh em
+ * varias abas virava 12 leituras/min por loja sem nenhuma informacao nova.
+ * O instante seguinte a PAUSAR/REABRIR nao paga o piso: a escrita apaga a
+ * entrada do cache nesta replica (`statusCache.delete`), e sem entrada a
+ * forcada passa direto — so o clique repetido sem escrita espera. Publico
+ * para o spec ler em vez de copiar o numero.
  */
-const STATUS_REFRESH_MIN_INTERVAL_MS = 5_000;
+export const STATUS_REFRESH_MIN_INTERVAL_MS = 30_000;
 
 /**
  * Cadastro (nome, razao social, operacoes, endereco) muda por semanas, nao
@@ -326,7 +334,7 @@ export class ChannelMerchantService {
    * da loja vinculada + lista do que a credencial enxerga.
    *
    * Leitura pura — sem auditoria. Cache de 60s por `tenant:conexao` com o
-   * mesmo `refresh` forcado (e o mesmo piso de 5s) do status: o botao
+   * mesmo `refresh` forcado (e o mesmo piso de 30s) do status: o botao
    * "Atualizar" da tela atravessa o cache desta replica sem virar martelo no
    * parceiro. A conexao e escopada por tenant E filial (`findScoped`), como
    * todo o resto deste servico — o cache nunca mistura lojas.

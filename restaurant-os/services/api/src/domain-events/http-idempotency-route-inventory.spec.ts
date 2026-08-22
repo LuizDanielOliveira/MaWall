@@ -58,11 +58,21 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // motivo do `/cancel` ao lado: devolve pedido, itens, comandas e corrida ao
   // estado anterior numa transacao so, e um duplo clique nao pode reabrir
   // (nem tentar reabrir) duas vezes.
-  total: 241,
-  required: 194,
-  explicitSkip: 47,
+  //
+  // +2 em `total` e `required` (22/08/2026):
+  // `POST /channel-orders/:id/consumer-cancellation/accept` e `.../deny`, a
+  // resposta da loja ao cancelamento pedido pelo CLIENTE. REQUIRED como o
+  // `/ready` ao lado: enfileira um comando no diario numa transacao, e um
+  // duplo clique nao pode virar duas decisoes (a segunda seria 409 no
+  // parceiro e uma linha REJECTED no diario sobre um pedido ja decidido).
+  // 22/08 (W2 auditoria, webhook): +1 SIGNED_CALLBACK — a URL UNICA por app
+  // do iFood (`POST /webhooks/providers/ifood`), mesma autenticacao HMAC e
+  // mesma dedupe por `providerEventId` da rota por publicId, que continua.
+  total: 244,
+  required: 196,
+  explicitSkip: 48,
   legacy: 0,
-  sha256: '2fcaf08d01506b6eb40000c04270ee28ab82fde36229e36d9cd3ba0a381d3671',
+  sha256: '10db74d5b71ac631c9aa3b1703b435fa9a8bffe4359bac5c2a3ab34df02d5ee8',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -123,6 +133,7 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /simulator/what-if': 'READ_ONLY_POST',
   'POST /webhook-endpoints': 'ONE_TIME_SECRET',
   'POST /webhook-endpoints/:id/signing-secret/rotate': 'ONE_TIME_SECRET',
+  'POST /webhooks/providers/ifood': 'SIGNED_CALLBACK',
   'POST /webhooks/providers/ifood/:publicId': 'SIGNED_CALLBACK',
   'PUT /integrations/connections/:publicId/merchant/opening-hours':
     'CANONICAL_DEFAULT_OFF',

@@ -150,6 +150,26 @@ const DEFAULT_SYNC_LIMITS: IntegrationSyncProcessingLimits = {
 const MAX_SYNC_ATTEMPTS = 5;
 const WEBHOOK_HANDLE_TIMEOUT_MS = 30_000;
 /**
+ * Processador assincrono dos recibos de webhook (P1-4).
+ *
+ * Lease do processador: parser (ate WEBHOOK_HANDLE_TIMEOUT_MS) + persistencia
+ * com folga. Vencido sem fechar o recibo, o proximo tick reivindica de novo —
+ * e assim que um crash no meio do processamento se recupera.
+ *
+ * Reagendamento dos erros retryable (404 do detalhe, 5xx/429, timeout):
+ * 1 s, 2 s, 4 s — o mesmo escalonamento do retry de 404 do polling. Na
+ * quinta reivindicacao (1 da rota + 4 do processador) o recibo fica FAILED
+ * e o polling, que nao confirma o evento ate ler o detalhe, resolve.
+ */
+const WEBHOOK_RECEIPT_PROCESS_LEASE_MS = WEBHOOK_HANDLE_TIMEOUT_MS + 30_000;
+export const WEBHOOK_RECEIPT_RETRY_DELAYS_MS: readonly number[] = [
+  1_000, 2_000, 4_000,
+];
+export const WEBHOOK_RECEIPT_MAX_ATTEMPTS =
+  1 + WEBHOOK_RECEIPT_RETRY_DELAYS_MS.length + 1;
+/** Recibos por tick. O tick e de 1 s e cada recibo custa um GET no parceiro. */
+const WEBHOOK_RECEIPT_BATCH_SIZE = 10;
+/**
  * Intervalo PROPRIO da varredura de escoamento, como os demais satelites do
  * ciclo. O job roda a cada segundo e a varredura toca todas as conexoes vivas:
  * na cadencia do job ela dobraria o custo de banco do ciclo sem comprar nada,
@@ -617,6 +637,14 @@ export class IntegrationSyncService {
     // metodo. Cada um controla o proprio intervalo e cada um e isolado por
     // try/catch: conciliacao financeira falhando nao pode atrasar pedido
     // chegando, e vice-versa.
+    try {
+      // PRIMEIRO, e em todo tick: recibos de webhook que ja responderam 202 e
+      // esperam parser + persistencia (P1-4). E o caminho do pedido chegando
+      // em tempo real — nada acima dele pode atrasa-lo.
+      await this.processWebhookReceipts();
+    } catch {
+      /* o proximo tick reencontra os recibos pelo lease vencido */
+    }
     try {
       await this.financeReconciliation?.reconcileDueConnections();
     } catch {
@@ -1306,6 +1334,15 @@ export class IntegrationSyncService {
      * cadastrada no Portal do parceiro.
      */
     source?: 'PARTNER' | 'PLATFORM';
+    /**
+     * `true` = 202 imediato com recibo duravel (P1-4): o claim grava o corpo
+     * autenticado e os headers do allowlist na MESMA escrita do recibo e
+     * devolve logo; quem roda o parser e a persistencia e o
+     * `processWebhookReceipts` do tick do scheduler. `false` (padrao, o
+     * caminho da porta generica) = claim sem payload e processamento
+     * sincrono, como sempre foi.
+     */
+    defer?: boolean;
   }) {
     const connection = await this.connections.findScoped(
       input.tenantId,
@@ -1349,72 +1386,34 @@ export class IntegrationSyncService {
       providerEventId: eventId,
       bodyHash: checksum(input.body),
       source: input.source ?? 'PLATFORM',
+      ...(input.defer
+        ? { deferred: { payload: input.body, headers: input.headers } }
+        : {}),
     });
     if (!claim.claimed) {
       return {
         duplicate: true,
         inFlight: claim.inFlight,
+        // Recibo em voo COM payload e recuperavel depois de um crash: o
+        // chamador pode confirmar a redelivery com 202 em vez de 503.
+        durable: claim.durable,
         receiptId: claim.receiptId,
       };
     }
+    if (input.defer) {
+      // O recibo ja e duravel (payload gravado no claim). O que vem abaixo —
+      // parser com GET no parceiro e persistencia — roda no processador.
+      return { duplicate: false, deferred: true, receiptId: claim.receiptId };
+    }
 
     try {
-      const parsed = await withTimeout(
-        adapter.handleWebhook(this.connections.context(connection), {
-          providerEventId: eventId,
-          headers: input.headers,
-          body: input.body,
-        }),
-        WEBHOOK_HANDLE_TIMEOUT_MS,
-        'INTEGRATION_WEBHOOK_TIMEOUT',
-        'O parser do webhook excedeu o prazo seguro.',
-      );
-      // Forma rica (`{records, channelEvents}`) OU a lista antiga: adapter que
-      // nao tem eventos de canal segue devolvendo so os registros.
-      const records = parseProviderWebhookRecords(
-        Array.isArray(parsed) ? parsed : parsed.records,
-      );
-      // Eventos CRUS do webhook — o mesmo canal do polling. Sem eles, todo
-      // evento que nao e estado de pedido (HANDSHAKE_DISPUTE com prazo
-      // correndo, ASSIGN_DRIVER, REQUEST_DRIVER_SUCCESS/FAILED) era descartado
-      // em silencio e AINDA recebia 202, que o parceiro trata como
-      // confirmacao definitiva: nunca reentregava.
-      const channelEvents = Array.isArray(parsed)
-        ? undefined
-        : parsed.channelEvents;
-      const allowedEntityTypes = new Set<CanonicalEntityType>(
-        adapter.streamContracts.flatMap((contract) => [
-          ...contract.entityTypes,
-        ]),
-      );
-      const unexpectedEntity = records.find(
-        (record) => !allowedEntityTypes.has(record.entityType),
-      );
-      if (unexpectedEntity) {
-        throw new IntegrationAdapterError(
-          'INTEGRATION_WEBHOOK_ENTITY_TYPE_VIOLATION',
-          `O webhook retornou ${unexpectedEntity.entityType}, fora do contrato do adapter.`,
-        );
-      }
-      const outcome = await this.persistPage({
+      const outcome = await this.executeWebhookReceipt({
         connection,
-        adapterVersion: adapter.contractVersion,
-        executionRevision: connection.executionRevision,
-        syncRunId: null,
-        webhookReceipt: {
-          id: claim.receiptId,
-          leaseToken: claim.leaseToken,
-          adapterVersion: connection.adapterVersion,
-          executionRevision: connection.executionRevision,
-          webhookSecretRevision: connection.webhookSecretRevision,
-        },
-        stream: 'webhook',
-        records,
-        nextCursor: null,
-        watermark: new Date().toISOString(),
-        // GRAVADOS na mesma transacao da pagina, ANTES do 202 do controller:
-        // o parceiro nao reentrega o que ja confirmou.
-        channelEvents,
+        adapter,
+        receipt: { id: claim.receiptId, leaseToken: claim.leaseToken },
+        providerEventId: eventId,
+        headers: input.headers,
+        body: input.body,
       });
       return { duplicate: false, receiptId: claim.receiptId, ...outcome };
     } catch (error) {
@@ -1435,6 +1434,268 @@ export class IntegrationSyncService {
         },
       });
       throw error;
+    }
+  }
+
+  /**
+   * Parser + persistencia de UM recibo de webhook, nos DOIS caminhos
+   * (sincrono e processador assincrono). O recibo fecha PROCESSED dentro da
+   * transacao da pagina, fenceado pelo lease; quem chama decide o que fazer
+   * com o erro (o sincrono marca FAILED e propaga; o processador reagenda os
+   * retryable e so depois marca FAILED).
+   */
+  private async executeWebhookReceipt(input: {
+    connection: {
+      id: string;
+      tenantId: string;
+      branchId: string;
+      provider: string;
+      adapterVersion: number;
+      executionRevision: number;
+      webhookSecretRevision: number;
+      mode: IntegrationConnection['mode'];
+      secretRef: string | null;
+      config: Prisma.JsonValue | null;
+    };
+    adapter: IntegrationAdapter;
+    receipt: { id: string; leaseToken: string };
+    providerEventId: string;
+    headers: Record<string, string>;
+    body: unknown;
+  }) {
+    const { connection, adapter } = input;
+    if (!adapter.handleWebhook) {
+      throw new IntegrationAdapterError(
+        'INTEGRATION_WEBHOOK_PARSER_MISSING',
+        'O provider nao oferece parser de webhook.',
+      );
+    }
+    const parsed = await withTimeout(
+      adapter.handleWebhook(this.connections.context(connection), {
+        providerEventId: input.providerEventId,
+        headers: input.headers,
+        body: input.body,
+      }),
+      WEBHOOK_HANDLE_TIMEOUT_MS,
+      'INTEGRATION_WEBHOOK_TIMEOUT',
+      'O parser do webhook excedeu o prazo seguro.',
+    );
+    // Forma rica (`{records, channelEvents}`) OU a lista antiga: adapter que
+    // nao tem eventos de canal segue devolvendo so os registros.
+    const records = parseProviderWebhookRecords(
+      Array.isArray(parsed) ? parsed : parsed.records,
+    );
+    // Eventos CRUS do webhook — o mesmo canal do polling. Sem eles, todo
+    // evento que nao e estado de pedido (HANDSHAKE_DISPUTE com prazo
+    // correndo, ASSIGN_DRIVER, REQUEST_DRIVER_SUCCESS/FAILED) era descartado
+    // em silencio e AINDA recebia 202, que o parceiro trata como
+    // confirmacao definitiva: nunca reentregava.
+    const channelEvents = Array.isArray(parsed)
+      ? undefined
+      : parsed.channelEvents;
+    const allowedEntityTypes = new Set<CanonicalEntityType>(
+      adapter.streamContracts.flatMap((contract) => [...contract.entityTypes]),
+    );
+    const unexpectedEntity = records.find(
+      (record) => !allowedEntityTypes.has(record.entityType),
+    );
+    if (unexpectedEntity) {
+      throw new IntegrationAdapterError(
+        'INTEGRATION_WEBHOOK_ENTITY_TYPE_VIOLATION',
+        `O webhook retornou ${unexpectedEntity.entityType}, fora do contrato do adapter.`,
+      );
+    }
+    return this.persistPage({
+      connection,
+      adapterVersion: adapter.contractVersion,
+      executionRevision: connection.executionRevision,
+      syncRunId: null,
+      webhookReceipt: {
+        id: input.receipt.id,
+        leaseToken: input.receipt.leaseToken,
+        adapterVersion: connection.adapterVersion,
+        executionRevision: connection.executionRevision,
+        webhookSecretRevision: connection.webhookSecretRevision,
+      },
+      stream: 'webhook',
+      records,
+      nextCursor: null,
+      watermark: new Date().toISOString(),
+      // GRAVADOS na mesma transacao da pagina que fecha o recibo: o que o
+      // recibo diz PROCESSED esta no banco.
+      channelEvents,
+    });
+  }
+
+  /**
+   * Processador ASSINCRONO dos recibos de webhook (P1-4).
+   *
+   * Consome os recibos PROCESSING que tem payload (os da rota do parceiro,
+   * que ja responderam 202) e cujo lease venceu: o claim da rota nasce com o
+   * lease JA VENCIDO (e a forma de dizer "pronto para processar" sem coluna
+   * nova), o processador reivindica com um lease proprio e roda o parser +
+   * a persistencia. Recibo SEM payload e legado do caminho sincrono e fica
+   * de fora: nao ha o que processar.
+   *
+   * Erro retryable (404 do detalhe, 5xx/429 do parceiro, timeout) reagenda
+   * pelo lease: 1 s, 2 s, 4 s. Esgotado, o recibo fica FAILED com o codigo
+   * — o polling, que nao confirma o evento ate ler o detalhe, e quem resolve
+   * (a doc do parceiro manda tratar o webhook como at-least-once e manter o
+   * polling como fonte). Erro permanente fecha FAILED de imediato.
+   *
+   * Um recibo por vez, na ordem de chegada. Roda no tick do scheduler de
+   * integracao (ver `processPending`), dentro do escopo de sistema do job.
+   */
+  async processWebhookReceipts(limit = WEBHOOK_RECEIPT_BATCH_SIZE) {
+    const now = new Date();
+    const due = await this.prisma.integrationWebhookReceipt.findMany({
+      where: {
+        status: 'PROCESSING',
+        payload: { not: Prisma.DbNull },
+        leaseUntil: { lte: now },
+      },
+      orderBy: { receivedAt: 'asc' },
+      take: Math.min(50, Math.max(1, limit)),
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        connectionId: true,
+        adapterVersion: true,
+        executionRevision: true,
+        webhookSecretRevision: true,
+        providerEventId: true,
+        payload: true,
+        headers: true,
+      },
+    });
+    const processed: Array<{ id: string; outcome: string }> = [];
+    for (const receipt of due) {
+      const outcome = await this.processWebhookReceipt(receipt);
+      if (outcome) processed.push({ id: receipt.id, outcome });
+    }
+    return processed;
+  }
+
+  private async processWebhookReceipt(receipt: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    connectionId: string;
+    adapterVersion: number;
+    executionRevision: number;
+    webhookSecretRevision: number;
+    providerEventId: string;
+    payload: Prisma.JsonValue | null;
+    headers: Prisma.JsonValue | null;
+  }): Promise<string | null> {
+    const leaseToken = randomUUID();
+    const claimedAt = new Date();
+    // Reivindicacao ATOMICA: so um processo leva o recibo, e o `attempts`
+    // conta esta tentativa. Quem perde a corrida (count 0) simplesmente pula.
+    const claimed = await this.prisma.integrationWebhookReceipt.updateMany({
+      where: {
+        id: receipt.id,
+        tenantId: receipt.tenantId,
+        status: 'PROCESSING',
+        leaseUntil: { lte: claimedAt },
+      },
+      data: {
+        leaseToken,
+        leaseUntil: new Date(
+          claimedAt.getTime() + WEBHOOK_RECEIPT_PROCESS_LEASE_MS,
+        ),
+        attempts: { increment: 1 },
+      },
+    });
+    if (claimed.count !== 1) return null;
+    const owned = await this.prisma.integrationWebhookReceipt.findFirst({
+      where: { id: receipt.id, tenantId: receipt.tenantId, leaseToken },
+      select: { attempts: true },
+    });
+    const attempts = owned?.attempts ?? WEBHOOK_RECEIPT_MAX_ATTEMPTS;
+
+    try {
+      const connection = await this.prisma.integrationConnection.findFirst({
+        where: {
+          id: receipt.connectionId,
+          tenantId: receipt.tenantId,
+          branchId: receipt.branchId,
+        },
+      });
+      if (!connection) {
+        throw new IntegrationAdapterError(
+          'INTEGRATION_WEBHOOK_CONNECTION_MISSING',
+          'A conexao do recibo nao existe mais.',
+        );
+      }
+      // As revisoes do recibo sao as verificadas na assinatura. Conexao que
+      // rotacionou adapter/execucao/segredo depois do 202 invalida o recibo —
+      // o polling le o evento de novo sob a revisao nova.
+      if (
+        connection.adapterVersion !== receipt.adapterVersion ||
+        connection.executionRevision !== receipt.executionRevision ||
+        connection.webhookSecretRevision !== receipt.webhookSecretRevision
+      ) {
+        throw new IntegrationAdapterError(
+          'INTEGRATION_WEBHOOK_REVISION_MISMATCH',
+          'A fonte ou o segredo mudou entre o 202 e o processamento.',
+        );
+      }
+      this.connections.assertConnectionSecretScope(connection);
+      this.connections.assertConnectionExecutionPolicy(connection);
+      assertConnectionActiveForRequest(connection.status);
+      const adapter = this.registry.get(
+        connection.provider,
+        connection.adapterVersion,
+      );
+      await this.executeWebhookReceipt({
+        connection,
+        adapter,
+        receipt: { id: receipt.id, leaseToken },
+        providerEventId: receipt.providerEventId,
+        headers: jsonStringRecord(receipt.headers),
+        body: receipt.payload,
+      });
+      return 'PROCESSED';
+    } catch (error) {
+      const code = errorCode(error);
+      const retryDelayMs = webhookReceiptRetryDelayMs(attempts, error);
+      if (retryDelayMs !== null) {
+        // Reagenda pelo lease, sem sair de PROCESSING: o proximo tick depois
+        // do vencimento reivindica de novo. Payload fica.
+        await this.prisma.integrationWebhookReceipt.updateMany({
+          where: { id: receipt.id, tenantId: receipt.tenantId, leaseToken },
+          data: {
+            errorCode: code,
+            leaseUntil: new Date(Date.now() + retryDelayMs),
+          },
+        });
+        webhookReceiptLogger.warn(
+          `Recibo de webhook ${receipt.id} (evento ${receipt.providerEventId}) reagendado em ${retryDelayMs} ms apos ${code} (tentativa ${attempts}).`,
+        );
+        return 'RESCHEDULED';
+      }
+      // Terminal: FAILED com o codigo, payload LIMPO (o recibo de longa vida
+      // continua minimizado). Uma redelivery do parceiro reivindica de novo
+      // com corpo fresco; sem redelivery, o polling resolve.
+      await this.prisma.integrationWebhookReceipt.updateMany({
+        where: { id: receipt.id, tenantId: receipt.tenantId, leaseToken },
+        data: {
+          status: 'FAILED',
+          errorCode: code,
+          leaseToken: null,
+          leaseUntil: null,
+          payload: Prisma.DbNull,
+          headers: Prisma.DbNull,
+        },
+      });
+      // So codigo e identificadores: corpo de webhook carrega dado de
+      // cliente, e nao entra em log.
+      webhookReceiptLogger.error(
+        `Recibo de webhook ${receipt.id} (evento ${receipt.providerEventId}) falhou em definitivo: ${code} (tentativa ${attempts}); o polling resolve.`,
+      );
+      return 'FAILED';
     }
   }
 
@@ -1558,8 +1819,15 @@ export class IntegrationSyncService {
     providerEventId: string;
     bodyHash: string;
     source: 'PARTNER' | 'PLATFORM';
+    /**
+     * Presente = claim DURAVEL (P1-4): corpo autenticado e headers do
+     * allowlist gravados na mesma escrita do recibo, e lease nascendo JA
+     * VENCIDO — o sinal de "pronto" para o processador assincrono. Ausente =
+     * claim legado, sem payload, com o lease de 10 min do caminho sincrono.
+     */
+    deferred?: { payload: unknown; headers: Record<string, string> };
   }): Promise<
-    | { claimed: false; receiptId: string; inFlight: boolean }
+    | { claimed: false; receiptId: string; inFlight: boolean; durable: boolean }
     | { claimed: true; receiptId: string; leaseToken: string }
   > {
     return this.prisma.$transaction(async (tx) => {
@@ -1614,21 +1882,38 @@ export class IntegrationSyncService {
           claimed: false as const,
           receiptId: existing.id,
           inFlight: false,
+          durable: false,
         };
       }
+      const existingDurable =
+        existing?.status === 'PROCESSING' && existing.payload !== null;
       if (
         existing?.status === 'PROCESSING' &&
-        existing.leaseUntil &&
-        existing.leaseUntil > now
+        ((existing.leaseUntil && existing.leaseUntil > now) ||
+          // Recibo duravel esperando (ou sendo) processado: o processador e
+          // o dono dele agora. Reivindicar de novo so inflaria `attempts` e
+          // trocaria o token debaixo de quem esta processando.
+          existingDurable)
       ) {
         return {
           claimed: false as const,
           receiptId: existing.id,
           inFlight: true,
+          durable: existingDurable,
         };
       }
       const leaseToken = randomUUID();
-      const leaseUntil = new Date(now.getTime() + 10 * 60_000);
+      // Legado: lease de 10 min, porque o chamador processa em seguida.
+      // Duravel: lease ja vencido — o processador reivindica no proximo tick.
+      const leaseUntil = input.deferred
+        ? now
+        : new Date(now.getTime() + 10 * 60_000);
+      const durableColumns = input.deferred
+        ? {
+            payload: jsonInput(input.deferred.payload),
+            headers: input.deferred.headers as Prisma.InputJsonObject,
+          }
+        : {};
       const receipt = existing
         ? await tx.integrationWebhookReceipt.update({
             where: { id: existing.id },
@@ -1638,6 +1923,7 @@ export class IntegrationSyncService {
               leaseToken,
               leaseUntil,
               attempts: { increment: 1 },
+              ...durableColumns,
             },
           })
         : await tx.integrationWebhookReceipt.create({
@@ -1655,6 +1941,7 @@ export class IntegrationSyncService {
               attempts: 1,
               leaseToken,
               leaseUntil,
+              ...durableColumns,
             },
           });
       return { claimed: true as const, receiptId: receipt.id, leaseToken };
@@ -1965,6 +2252,10 @@ export class IntegrationSyncService {
             processedAt: committedAt,
             leaseToken: null,
             leaseUntil: null,
+            // O corpo ja virou registro/evento de canal: o recibo de longa
+            // vida volta a ser so hash + desfecho (retencao minimizada).
+            payload: Prisma.DbNull,
+            headers: Prisma.DbNull,
           },
         });
         if (completed.count !== 1) {
@@ -2593,6 +2884,53 @@ export const PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS = 5 * 60_000;
 const providerCommandDrainLogger = new Logger('ProviderCommandDrain');
 /** Pedido anunciado pelo parceiro cujo detalhe nao pode ser lido (404). */
 const unavailableOrderLogger = new Logger('ChannelOrderDetailUnavailable');
+/** Processador assincrono dos recibos de webhook (P1-4). */
+const webhookReceiptLogger = new Logger('IntegrationWebhookReceipts');
+
+/**
+ * Corpo do evento -> coluna JSON do recibo. `null`/`undefined` viram JSON
+ * null (distinto do DbNull, que e "sem payload" = recibo legado); o resto
+ * ja e JSON porque veio do parser do corpo da requisicao.
+ */
+function jsonInput(value: unknown): Prisma.InputJsonValue | typeof Prisma.JsonNull {
+  if (value === null || value === undefined) return Prisma.JsonNull;
+  return value as Prisma.InputJsonValue;
+}
+
+/**
+ * Headers gravados no recibo (JSON) -> mapa de strings para o parser. So o
+ * allowlist do controller chega aqui; qualquer outra forma vira vazio.
+ */
+function jsonStringRecord(value: Prisma.JsonValue | null): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    ),
+  );
+}
+
+/**
+ * Quanto esperar antes de reprocessar um recibo que falhou, ou `null` para
+ * desistir (FAILED). So erro RETRYABLE do adapter (404 do detalhe, 5xx/429,
+ * timeout do parser) e reagendado; o resto e permanente. `attempts` conta
+ * o claim da rota (1) mais cada reivindicacao do processador — a primeira
+ * falha do processador ve 2 e espera 1 s, depois 2 s, depois 4 s; na quinta
+ * reivindicacao o recibo fica para o polling.
+ */
+export function webhookReceiptRetryDelayMs(
+  attempts: number,
+  error: unknown,
+): number | null {
+  const retryable =
+    error instanceof IntegrationAdapterError && error.retryable === true;
+  if (!retryable) return null;
+  if (attempts >= WEBHOOK_RECEIPT_MAX_ATTEMPTS) return null;
+  const index = Math.max(0, attempts - 2);
+  return WEBHOOK_RECEIPT_RETRY_DELAYS_MS[
+    Math.min(index, WEBHOOK_RECEIPT_RETRY_DELAYS_MS.length - 1)
+  ];
+}
 
 /**
  * Envia os comandos devidos e registra o desfecho.

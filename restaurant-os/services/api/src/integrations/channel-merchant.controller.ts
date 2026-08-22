@@ -116,8 +116,9 @@ export class ChannelMerchantController {
    *
    * `?refresh=1` e a releitura FORCADA do operador (botao "Tentar novamente"
    * e o instante seguinte a pausar/reabrir): atravessa o cache em memoria
-   * DESTA replica, que pode nem saber da pausa criada em outra. O piso de 5s
-   * por conexao mora no servico — clique nervoso nao vira martelo no parceiro.
+   * DESTA replica, que pode nem saber da pausa criada em outra. O piso de 30s
+   * por conexao mora no servico (a escrita o dispensa apagando o cache) —
+   * clique nervoso nao vira martelo no parceiro.
    */
   @Get('connections/:publicId/merchant/status')
   @RequirePermissions('settings.view')
@@ -135,7 +136,7 @@ export class ChannelMerchantController {
    * Cadastro do merchant no parceiro (checklist Merchant, item 1): detalhe
    * da loja vinculada + lista do que a credencial enxerga. Leitura pura, cache
    * de 60s no servico; `?refresh=1` atravessa o cache como no status (mesmo
-   * piso de 5s). `settings.view` pelo mesmo motivo do status: conferir o
+   * piso de 30s). `settings.view` pelo mesmo motivo do status: conferir o
    * cadastro nao e reconfigurar a integracao.
    */
   @Get('connections/:publicId/merchant/profile')

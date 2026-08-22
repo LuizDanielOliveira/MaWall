@@ -24,9 +24,12 @@ import {
   scheduledAvailableAt,
   stableStringify,
   sweepPartnerConfirmedDraftOrders,
+  WEBHOOK_RECEIPT_MAX_ATTEMPTS,
+  webhookReceiptRetryDelayMs,
   withTimeout,
 } from './integration-sync.service';
 import { PARTNER_COMMITTED_STATUSES } from './channel-order-materializer';
+import { IntegrationAdapterError } from './contracts/integration-adapter';
 
 describe('IntegrationSyncService primitives', () => {
   it('produces stable checksums independent of object key insertion order', () => {
@@ -1586,6 +1589,83 @@ describe('receiveWebhook leva os eventos CRUS para a mesma transacao da pagina',
     expect(service.persistPage).toHaveBeenCalledWith(
       expect.objectContaining({ records: [], channelEvents: undefined }),
     );
+  });
+
+  it('com `defer` o claim leva corpo + headers e devolve ANTES do parser (P1-4)', async () => {
+    // O 202 da rota do parceiro sai depois desta chamada. Se o parser (GET
+    // do detalhe no iFood) rodasse aqui, o 202 voltaria a depender do
+    // parceiro responder em 2 s.
+    const handleWebhook = jest.fn<Promise<unknown>, unknown[]>(() =>
+      Promise.resolve({ records: [], channelEvents: [] }),
+    );
+    const { service } = webhookService(handleWebhook);
+    const body = { id: 'evt-1', code: 'PLC', orderId: 'order-1' };
+
+    await expect(
+      service.receiveWebhook({
+        ...input,
+        body,
+        headers: { 'x-ifood-event-type': 'PLACED' },
+        source: 'PARTNER',
+        defer: true,
+      }),
+    ).resolves.toEqual({
+      duplicate: false,
+      deferred: true,
+      receiptId: 'receipt-1',
+    });
+
+    expect(service.claimWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: 'PARTNER',
+        deferred: { payload: body, headers: { 'x-ifood-event-type': 'PLACED' } },
+      }),
+    );
+    expect(handleWebhook).not.toHaveBeenCalled();
+    expect(service.persistPage).not.toHaveBeenCalled();
+  });
+
+  it('sem `defer` o claim segue sem payload e o parser roda na hora (porta generica)', async () => {
+    const handleWebhook = jest.fn<Promise<unknown>, unknown[]>(() =>
+      Promise.resolve([]),
+    );
+    const { service } = webhookService(handleWebhook);
+
+    await service.receiveWebhook(input);
+
+    expect(service.claimWebhook).toHaveBeenCalledWith(
+      expect.not.objectContaining({ deferred: expect.anything() }),
+    );
+    expect(handleWebhook).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('webhookReceiptRetryDelayMs: escalonamento do processador (P1-4/W7)', () => {
+  const retryable = new IntegrationAdapterError('IFOOD_ORDER_DETAIL_UNAVAILABLE', 'x', true);
+  const permanent = new IntegrationAdapterError('IFOOD_ORDER_INVALID', 'x');
+
+  it('1 s, 2 s, 4 s a partir da primeira tentativa do processador, depois desiste', () => {
+    // attempts=1 e o claim da rota; o processador ve 2 na primeira falha.
+    expect(webhookReceiptRetryDelayMs(2, retryable)).toBe(1_000);
+    expect(webhookReceiptRetryDelayMs(3, retryable)).toBe(2_000);
+    expect(webhookReceiptRetryDelayMs(4, retryable)).toBe(4_000);
+    expect(webhookReceiptRetryDelayMs(WEBHOOK_RECEIPT_MAX_ATTEMPTS, retryable)).toBeNull();
+    expect(webhookReceiptRetryDelayMs(99, retryable)).toBeNull();
+  });
+
+  it('erro permanente (ou que nao e do adapter) nao e reagendado', () => {
+    expect(webhookReceiptRetryDelayMs(2, permanent)).toBeNull();
+    expect(webhookReceiptRetryDelayMs(2, new Error('boom'))).toBeNull();
+  });
+
+  it('o timeout do parser e retryable (withTimeout lanca IntegrationAdapterError retryable)', async () => {
+    const error = await withTimeout(
+      new Promise(() => {}),
+      1,
+      'INTEGRATION_WEBHOOK_TIMEOUT',
+      'x',
+    ).catch((caught: unknown) => caught);
+    expect(webhookReceiptRetryDelayMs(2, error)).toBe(1_000);
   });
 });
 

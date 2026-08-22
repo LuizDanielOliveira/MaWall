@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../features/commerce/commerce-v2.css";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -249,6 +250,7 @@ export function OrdersCenter({
   canReview,
   canSignalReady,
   canConfirmDelivery,
+  canDispatch,
   realtimeActive,
   onOpenTable,
   onGoToFloor,
@@ -274,6 +276,8 @@ export function OrdersCenter({
   canSignalReady: boolean;
   /** `delivery.deliver`: confirmar o codigo na porta conclui no parceiro. */
   canConfirmDelivery: boolean;
+  /** `delivery.dispatch`: "saiu para entrega" do pedido do iFood (frota propria). */
+  canDispatch: boolean;
   realtimeActive: boolean;
   onOpenTable: (tableId: string) => void;
   onGoToFloor: () => void;
@@ -480,6 +484,31 @@ export function OrdersCenter({
     refetchInterval: 60_000,
   });
   const openDisputes = disputesQuery.data ?? [];
+  // SOM quando uma disputa NOVA chega (A-02): a disputa tem prazo em minutos
+  // e, passado ele, o iFood decide sozinho — e dinheiro. O mesmo bipe duplo
+  // do alerta critico, NUNCA na primeira leitura (abrir a central com uma
+  // disputa antiga nao e "chegou agora") e uma vez por disputa: a lista e
+  // relida a cada 60s/realtime e nao pode bipar de novo pela mesma.
+  const seenDisputeIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!disputesQuery.data) return;
+    const current = new Set(disputesQuery.data.map((item) => item.disputeId));
+    const seen = seenDisputeIdsRef.current;
+    seenDisputeIdsRef.current = current;
+    if (!seen) return;
+    const arrived = [...current].some((id) => !seen.has(id));
+    if (arrived) playAlertSound(true);
+  }, [disputesQuery.data]);
+  // O navegador bloqueia audio ate um gesto: destrava no primeiro.
+  useEffect(() => {
+    const prime = () => primeAlertSound();
+    window.addEventListener("pointerdown", prime, { once: true });
+    window.addEventListener("keydown", prime, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", prime);
+      window.removeEventListener("keydown", prime);
+    };
+  }, []);
   // Pedidos-alvo de disputa aberta: o guard de selecao NAO pode roubar a
   // selecao deles. Disputa AFTER_DELIVERY mira, por definicao, pedido ja
   // entregue — o mais provavel de estar FORA da pagina corrente da lista, e o
@@ -1089,6 +1118,7 @@ export function OrdersCenter({
               canReview={canReview && orderAuthorityKnown}
               canSignalReady={canSignalReady && orderAuthorityKnown}
               canConfirmDelivery={canConfirmDelivery && orderAuthorityKnown}
+              canDispatch={canDispatch && orderAuthorityKnown}
               remoteAuthorityKnown={orderAuthorityKnown}
               reviewing={reviewing}
               onAccept={acceptChannelOrder}

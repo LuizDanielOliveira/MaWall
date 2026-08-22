@@ -108,6 +108,12 @@ export const PROVIDER_COMMAND_REPLAY_SAFETY: Readonly<
   DISPATCH_ORDER: 'REQUIRES_CONFIRMATION',
   CONCLUDE_ORDER: 'REQUIRES_CONFIRMATION',
   REQUEST_CANCELLATION: 'REQUIRES_CONFIRMATION',
+  // Resposta da loja ao cancelamento pedido pelo CLIENTE. O parceiro aceita
+  // UMA decisao por pedido (409 depois), mas nada prova que um reenvio apos
+  // timeout nao cruza com a decisao automatica por decurso de prazo — e e
+  // dinheiro (estorno ao cliente). Mesma regra do REQUEST_CANCELLATION.
+  ACCEPT_CONSUMER_CANCELLATION: 'REQUIRES_CONFIRMATION',
+  DENY_CONSUMER_CANCELLATION: 'REQUIRES_CONFIRMATION',
   // Mobilizam gente e custam corrida. O proprio schema diz que estes dois nao
   // sao enfileirados justamente porque "retentativa automatica de chamar
   // entregador pode alocar um segundo motoboy".

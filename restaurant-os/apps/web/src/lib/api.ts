@@ -3528,12 +3528,19 @@ export type ChannelOrderLogistics = {
   }> | null;
   /** CPF/CNPJ que o cliente pediu na nota — exibicao obrigatoria. */
   customerDocument: string | null;
-  /** Disputa ABERTA da Plataforma de Negociacao, se houver. */
+  /**
+   * Disputa ABERTA da Plataforma de Negociacao, se houver. `alternatives`
+   * sao as CONTRAPROPOSTAS que o proprio HANDSHAKE_DISPUTE trouxe, com os
+   * limites do parceiro: a tela monta um botao por alternativa — nunca por
+   * cenario. Opcional: backend anterior ao campo nao o devolve (sem ele, so
+   * aceitar/rejeitar existem).
+   */
   dispute: {
     disputeId: string;
     action: string | null;
     scenario: string | null;
     expiresAt: string | null;
+    alternatives?: ChannelDisputeAlternative[];
   } | null;
   /**
    * O estado HONESTO do cancelamento pedido daqui (POST :id/cancel): o
@@ -3542,6 +3549,49 @@ export type ChannelOrderLogistics = {
    * dizendo que o parceiro NAO cancelou e que ha estado anterior guardado.
    */
   cancellation: ChannelOrderCancellation | null;
+  /**
+   * O cancelamento pedido pelo CLIENTE (CONSUMER_CANCELLATION_REQUESTED) e a
+   * resposta da loja a ele. `null` = o cliente nao pediu. Opcional: backend
+   * anterior ao campo nao o devolve.
+   */
+  consumerCancellation?: ChannelConsumerCancellation | null;
+};
+
+/**
+ * Uma contraproposta oferecida pelo iFood na disputa. `type` e o do parceiro
+ * (REFUND, ADDITIONAL_TIME, BENEFIT...); o backend so traduz REFUND e
+ * ADDITIONAL_TIME — os outros aparecem como informacao, sem botao que
+ * devolveria 400. Limites `null` = o parceiro nao limitou.
+ */
+export type ChannelDisputeAlternative = {
+  id: string;
+  type: string;
+  maxAmountCents: number | null;
+  allowedAmountsCents: number[] | null;
+  allowedMinutes: number[] | null;
+};
+
+export type ChannelConsumerCancellationState =
+  | "PENDING"
+  | "DECISION_SENT"
+  | "DECISION_REFUSED"
+  | "ACCEPTED"
+  | "DENIED"
+  | "EXPIRED";
+
+export type ChannelConsumerCancellation = {
+  state: ChannelConsumerCancellationState;
+  requestedAt: string;
+  reason: string | null;
+  code: string | null;
+  stage: string | null;
+  /** Prazo para decidir, SO se o parceiro o publicou — nunca inventado. */
+  expiresAt: string | null;
+  decision: "ACCEPT" | "DENY" | null;
+  commandStatus: string | null;
+  partnerReason: string | null;
+  /** Os dois botoes fazem sentido: pendente, no prazo e sem decisao. */
+  canDecide: boolean;
 };
 
 export type ChannelCancellationState =
@@ -7029,6 +7079,44 @@ export const api = {
       method: "POST",
       token,
     });
+  },
+
+  /**
+   * "Saiu para entrega" com frota PROPRIA (dispatch do modulo Order no
+   * parceiro). 202: o comando e assincrono (diario -> parceiro). Quem usa a
+   * Central de Rotas nao precisa disto — a varredura enfileira o MESMO
+   * comando com a mesma chave quando a entrega vai a DISPATCHED; chamar os
+   * dois nao duplica. Exige `delivery.dispatch`.
+   */
+  dispatchChannelOrder(token: string, orderId: string) {
+    return apiFetch<{ enqueued: boolean }>(
+      `/channel-orders/${orderId}/dispatch`,
+      { method: "POST", token },
+    );
+  },
+
+  /**
+   * Resposta da loja ao cancelamento pedido pelo CLIENTE
+   * (CONSUMER_CANCELLATION_REQUESTED): aceitar ou negar ANTES do prazo. 202:
+   * o desfecho chega como evento do parceiro (e o CAN, no aceite). Exige
+   * `order.item.cancel` — aceitar cancela o pedido.
+   */
+  decideConsumerCancellation(
+    token: string,
+    orderId: string,
+    decision: "accept" | "deny",
+  ) {
+    // Dois caminhos LITERAIS (e nao `/${decision}`): o contrato que cruza o
+    // cliente com os controllers so enxerga rota escrita por extenso.
+    return decision === "accept"
+      ? apiFetch<{ enqueued: boolean; decision: "ACCEPT" | "DENY" }>(
+          `/channel-orders/${orderId}/consumer-cancellation/accept`,
+          { method: "POST", token },
+        )
+      : apiFetch<{ enqueued: boolean; decision: "ACCEPT" | "DENY" }>(
+          `/channel-orders/${orderId}/consumer-cancellation/deny`,
+          { method: "POST", token },
+        );
   },
 
   /** Codigo de coleta, localizador, entregador e timeline DELIVERY do pedido. */

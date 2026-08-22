@@ -3415,6 +3415,39 @@ const enUS: TranslationResource = {
       responded: "Reply sent to iFood.",
       respondError:
         "iFood did not register the reply right now. Try again before the deadline.",
+      refundMax: "iFood accepts a refund of up to {{amount}}.",
+      refundAllowed: "Amounts iFood accepts:",
+      minutesAllowed: "Times iFood accepts:",
+      minutesChip_one: "{{count}} min",
+      minutesChip_other: "{{count}} min",
+      unsupportedAlternatives:
+        "iFood also offered: {{types}} — answer that option in the Order Manager.",
+    },
+    consumerCancel: {
+      chip: "Customer asked to cancel",
+      title: "The customer asked to cancel this order",
+      requestedAt: "Requested at {{time}}",
+      deadline: "Reply within {{time}}",
+      accept: "Accept cancellation",
+      deny: "Deny cancellation",
+      sending: "Sending to iFood...",
+      decisionSent:
+        "Decision sent to iFood: {{decision}}. The outcome arrives as an event.",
+      decisionRefused:
+        "iFood did not register the decision ({{decision}}) — it had already decided or refused.",
+      accepted: "Cancellation accepted: iFood cancelled the order.",
+      denied: "Cancellation denied: the order continues.",
+      expired: "Deadline over — iFood decided on its own.",
+      locked:
+        "You do not have permission to reply. Call someone who can cancel order items before the deadline runs out.",
+      error: "Could not send the decision right now. Try again.",
+    },
+    channelDispatch: {
+      button: "Out for delivery",
+      sending: "Notifying iFood...",
+      done: "iFood notified — out for delivery.",
+      hint: "Own delivery: tells iFood the order left. Dispatching from the Routes Center already does this.",
+      error: "Could not notify iFood right now. Try again.",
     },
     channelCancel: {
       refusedTitle: "iFood denied the cancellation",

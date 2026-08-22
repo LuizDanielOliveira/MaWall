@@ -3476,6 +3476,39 @@ const ptBR = {
       responded: "Resposta enviada ao iFood.",
       respondError:
         "O iFood não registrou a resposta agora. Tente de novo antes do prazo.",
+      refundMax: "O iFood aceita reembolso de até {{amount}}.",
+      refundAllowed: "Valores aceitos pelo iFood:",
+      minutesAllowed: "Tempos aceitos pelo iFood:",
+      minutesChip_one: "{{count}} min",
+      minutesChip_other: "{{count}} min",
+      unsupportedAlternatives:
+        "O iFood também ofereceu: {{types}} — responda essa opção no Gestor de Pedidos.",
+    },
+    consumerCancel: {
+      chip: "Cliente pediu cancelamento",
+      title: "O cliente pediu para cancelar este pedido",
+      requestedAt: "Pedido às {{time}}",
+      deadline: "Responda em {{time}}",
+      accept: "Aceitar cancelamento",
+      deny: "Negar cancelamento",
+      sending: "Enviando ao iFood...",
+      decisionSent:
+        "Decisão enviada ao iFood: {{decision}}. O desfecho chega como evento.",
+      decisionRefused:
+        "O iFood não registrou a decisão ({{decision}}) — ele já havia decidido ou recusou.",
+      accepted: "Cancelamento aceito: o iFood cancelou o pedido.",
+      denied: "Cancelamento negado: o pedido continua.",
+      expired: "Prazo esgotado — o iFood decidiu sozinho.",
+      locked:
+        "Você não tem permissão para responder. Chame quem pode cancelar item de pedido antes do prazo acabar.",
+      error: "Não consegui enviar a decisão agora. Tente de novo.",
+    },
+    channelDispatch: {
+      button: "Saiu para entrega",
+      sending: "Avisando o iFood...",
+      done: "iFood avisado — saiu para entrega.",
+      hint: "Entrega própria: avisa o iFood que o pedido saiu. Quem despacha pela Central de Rotas não precisa clicar aqui.",
+      error: "Não consegui avisar o iFood agora. Tente de novo.",
     },
     channelCancel: {
       refusedTitle: "O iFood negou o cancelamento",

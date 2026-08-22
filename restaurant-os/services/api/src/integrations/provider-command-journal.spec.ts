@@ -258,6 +258,10 @@ describe('PROVIDER_COMMAND_REPLAY_SAFETY', () => {
       ProviderCommandType.REQUEST_CANCELLATION,
       'REQUEST_DRIVER',
       'CANCEL_DRIVER_REQUEST',
+      // Resposta ao cancelamento pedido pelo cliente: dinheiro (estorno) e
+      // uma decisao so por pedido no parceiro — nunca reenvio cego.
+      'ACCEPT_CONSUMER_CANCELLATION',
+      'DENY_CONSUMER_CANCELLATION',
     ]) {
       expect([type, isReplaySafe(type)]).toEqual([type, false]);
     }

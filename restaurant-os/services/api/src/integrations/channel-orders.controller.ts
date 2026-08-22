@@ -312,6 +312,39 @@ export class ChannelOrdersController {
     return this.review.notifyDispatched(user, id);
   }
 
+  /**
+   * Resposta da loja ao CANCELAMENTO PEDIDO PELO CLIENTE
+   * (CONSUMER_CANCELLATION_REQUESTED): aceitar ou negar. 202: o comando e
+   * assincrono (diario -> parceiro -> CONSUMER_CANCELLATION_ACCEPTED/DENIED no
+   * polling). Sem resposta o parceiro decide sozinho e a loja e penalizada.
+   *
+   * `order.item.cancel`, a MESMA permissao da recusa e do cancelamento no
+   * parceiro: aceitar aqui cancela o pedido (o CAN vem em seguida), e quem
+   * pode cancelar e quem pode decidir. Idempotencia HTTP REQUERIDA (duplo
+   * clique nao pode virar duas decisoes — a segunda seria 409 do parceiro).
+   */
+  @RateLimitFailClosed()
+  @Post(':id/consumer-cancellation/accept')
+  @HttpCode(202)
+  @RequirePermissions('order.item.cancel')
+  acceptConsumerCancellation(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    return this.review.decideConsumerCancellation(user, id, 'ACCEPT');
+  }
+
+  @RateLimitFailClosed()
+  @Post(':id/consumer-cancellation/deny')
+  @HttpCode(202)
+  @RequirePermissions('order.item.cancel')
+  denyConsumerCancellation(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    return this.review.decideConsumerCancellation(user, id, 'DENY');
+  }
+
   // ===== Logistica do pedido de canal ======================================
   //
   // Tudo sob `order.view`: quem opera o balcao precisa ver codigo de coleta e

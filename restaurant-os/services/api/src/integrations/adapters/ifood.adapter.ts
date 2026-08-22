@@ -47,6 +47,12 @@ export type IfoodPolledEvent = {
   code: string;
   fullCode: string | null;
   orderId: string | null;
+  /**
+   * Loja dona do evento. E a chave de roteamento da URL UNICA por app do
+   * webhook (o evento chega sem publicId): descarta-la aqui deixava a rota
+   * sem como saber de quem e o evento.
+   */
+  merchantId: string | null;
   createdAt: string | null;
   /** Objeto cru do parceiro; ausencia vira null, nunca lanca. */
   metadata: Record<string, unknown> | null;
@@ -753,6 +759,18 @@ const CANCELLATION_REASONS_PATH = (orderId: string) =>
 const REQUEST_CANCELLATION_PATH = (orderId: string) =>
   `/order/v1.0/orders/${orderId}/requestCancellation`;
 /**
+ * Resposta da loja ao cancelamento pedido pelo CLIENTE
+ * (CONSUMER_CANCELLATION_REQUESTED). 202 = registrada; o desfecho chega como
+ * CONSUMER_CANCELLATION_ACCEPTED/DENIED (e o CAN, no aceite) pelo polling.
+ * 409 = o parceiro JA decidiu (a loja respondeu antes, ou o prazo venceu e
+ * ele decidiu sozinho): repetir nao muda nada. Caminhos da doc publica
+ * (NAO provados por sonda ate a primeira execucao real).
+ */
+const CONSUMER_CANCELLATION_DECISION_PATH = (
+  orderId: string,
+  action: 'acceptCancellation' | 'denyCancellation',
+) => `/order/v1.0/orders/${orderId}/${action}`;
+/**
  * Plataforma de Negociacao (handshake). Responder ANTES do `expiresAt` do
  * evento HANDSHAKE_DISPUTE; a resolucao chega como HANDSHAKE_SETTLEMENT.
  *
@@ -1017,7 +1035,18 @@ export const IFOOD_MAX_ACK_IDS = 2000;
  * exatamente o "pedido nao chegou ao PDV" (cancelamento 901) da homologacao.
  */
 export const ORDER_DETAIL_404_RETRY_DELAY_MS = 1_000;
+/**
+ * Codigo do `handleWebhook` quando o detalhe do pedido responde 404: o
+ * processador de recibos do sync o reconhece como retryable e, esgotado o
+ * reagendamento curto, deixa o recibo FAILED com ele para o polling.
+ */
+export const ORDER_DETAIL_UNAVAILABLE_CODE = 'IFOOD_ORDER_DETAIL_UNAVAILABLE';
 export const ORDER_DETAIL_404_GIVE_UP_MS = 10 * 60_000;
+/**
+ * Validade do instantaneo do catalogo usado pelos comandos de item (86 e
+ * preco). Publico para o spec ler em vez de copiar o numero.
+ */
+export const CATALOG_SNAPSHOT_CACHE_TTL_MS = 30_000;
 /** Espera entre pollings para reler um detalhe que deu 404 (dobra a cada vez). */
 export const ORDER_DETAIL_404_POLL_BACKOFF_MS = 30_000;
 /**
@@ -1138,6 +1167,10 @@ export function normalizeIfoodEvent(entry: unknown): IfoodPolledEvent {
         : typeof event.order_id === 'string'
           ? event.order_id
           : null,
+    merchantId:
+      typeof event.merchantId === 'string' && event.merchantId.trim()
+        ? event.merchantId.trim()
+        : null,
     createdAt: typeof event.createdAt === 'string' ? event.createdAt : null,
     // Cru de proposito (workerName, deliveryId, HANDSHAKE_VALIDATION_TYPE
     // ...): decidir o que persistir e do consumidor. Ausencia vira null —
@@ -1200,6 +1233,10 @@ export class IfoodAdapter implements IntegrationAdapter {
     'ANSWER_REVIEW',
     'REQUEST_DRIVER',
     'CANCEL_DRIVER_REQUEST',
+    // Resposta ao cancelamento pedido pelo CLIENTE. Entram no enum pela
+    // migration `consumer_cancellation_commands` (mesmo cast duplo).
+    'ACCEPT_CONSUMER_CANCELLATION',
+    'DENY_CONSUMER_CANCELLATION',
   ] as unknown as readonly ProviderCommandType[];
   readonly streams = ['orders'] as const;
   /**
@@ -1248,6 +1285,26 @@ export class IfoodAdapter implements IntegrationAdapter {
   private readonly detailMisses = new Map<
     string,
     { attempts: number; nextAttemptAtMs: number; firstSeenAtMs: number }
+  >();
+  /**
+   * Instantaneo do catalogo do parceiro por CONEXAO, para os comandos de
+   * item (86/preco) traduzirem o nosso id no `itemId` do parceiro.
+   *
+   * Cada PATCH precisava de 2 GETs (catalogos + categorias com itens) para
+   * achar UM item: um drain com N comandos da mesma loja custava 2N+N
+   * chamadas e batia no rate limit do parceiro antes de terminar o 86 de um
+   * cardapio. Com o cache, N comandos no mesmo drain custam 2 GETs + N
+   * PATCHes. Validade curta (30 s): o catalogo muda pela publicacao — que
+   * invalida aqui na hora — e pelo Portal do parceiro, cuja mudanca a
+   * proxima janela apanha. O item PATCHado e corrigido no proprio instantaneo
+   * para o comando seguinte sobre ele nao ler o estado de antes.
+   */
+  private readonly catalogSnapshotCache = new Map<
+    string,
+    {
+      expiresAtMs: number;
+      snapshot: Awaited<ReturnType<IfoodAdapter['fetchPartnerCatalog']>>;
+    }
   >();
 
   private sweepDetailMisses(nowMs: number) {
@@ -1586,6 +1643,33 @@ export class IfoodAdapter implements IntegrationAdapter {
    * onde a conversao acontece, e deixar float circular pelo resto do sistema
    * reintroduziria erro de arredondamento em dinheiro.
    */
+  /**
+   * Instantaneo do catalogo para os COMANDOS de item (ver
+   * `catalogSnapshotCache`). A publicacao e o diff continuam lendo
+   * `fetchPartnerCatalog` direto: o lado esquerdo de um diff de precos nunca
+   * pode vir de 30 s atras.
+   */
+  private async cachedPartnerCatalog(context: AdapterContext) {
+    const key = context.connectionId;
+    const nowMs = Date.now();
+    const cached = this.catalogSnapshotCache.get(key);
+    if (cached && cached.expiresAtMs > nowMs) return cached.snapshot;
+    const snapshot = await this.fetchPartnerCatalog(context);
+    this.catalogSnapshotCache.set(key, {
+      expiresAtMs: nowMs + CATALOG_SNAPSHOT_CACHE_TTL_MS,
+      snapshot,
+    });
+    return snapshot;
+  }
+
+  /**
+   * Esquece o instantaneo da conexao: chamado por toda escrita no catalogo
+   * (publicacao de item, criacao de secao). O comando seguinte rele.
+   */
+  private forgetCatalogSnapshot(context: AdapterContext) {
+    this.catalogSnapshotCache.delete(context.connectionId);
+  }
+
   async fetchPartnerCatalog(context: AdapterContext) {
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
@@ -1813,6 +1897,8 @@ export class IfoodAdapter implements IntegrationAdapter {
     context: AdapterContext,
     input: { catalogId: string; name: string; sequence: number },
   ): Promise<{ id: string }> {
+    // Escrita no catalogo: o instantaneo dos comandos de item ja nao vale.
+    this.forgetCatalogSnapshot(context);
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
     const response = await this.http(context).request({
@@ -1873,6 +1959,9 @@ export class IfoodAdapter implements IntegrationAdapter {
     context: AdapterContext,
     payload: unknown,
   ): Promise<CommandOutcome> {
+    // Escrita no catalogo: o instantaneo dos comandos de item ja nao vale
+    // (antes do PUT, para um PUT que falha no meio tambem derrubar o cache).
+    this.forgetCatalogSnapshot(context);
     try {
       const merchantId = this.merchantId(context);
       const accessToken = await this.accessToken(context);
@@ -1938,8 +2027,9 @@ export class IfoodAdapter implements IntegrationAdapter {
       // volta 400 "PatchItemStatusDto is not valid"). O comando carrega o nosso
       // id porque e o unico estavel do nosso lado; a traducao para o id do
       // parceiro acontece aqui, lendo o catalogo — e nao numa coluna local, que
-      // ficaria obsoleta na primeira recriacao do item la.
-      const partner = await this.fetchPartnerCatalog(context);
+      // ficaria obsoleta na primeira recriacao do item la. Instantaneo com
+      // cache de 30 s por conexao: N comandos no mesmo drain = 2 GETs + N PATCHes.
+      const partner = await this.cachedPartnerCatalog(context);
       const item = partner.items.find(
         (candidate) => candidate.externalCode === externalCode,
       );
@@ -1967,6 +2057,9 @@ export class IfoodAdapter implements IntegrationAdapter {
         }),
       );
       if (response.status >= 200 && response.status < 300) {
+        // O instantaneo passa a refletir o PATCH: o proximo comando sobre o
+        // mesmo item (na mesma janela) nao le o estado de antes.
+        item.status = status;
         return { kind: 'SUCCESS', providerRef: `${status}:${item.id}` };
       }
       if (response.status >= 500 || response.status === 429) {
@@ -2017,7 +2110,8 @@ export class IfoodAdapter implements IntegrationAdapter {
     const targetCents = priceCents as number;
     try {
       const merchantId = this.merchantId(context);
-      const partner = await this.fetchPartnerCatalog(context);
+      // Mesmo instantaneo cacheado do status (ver `catalogSnapshotCache`).
+      const partner = await this.cachedPartnerCatalog(context);
       const item = partner.items.find(
         (candidate) => candidate.externalCode === externalCode,
       );
@@ -2045,6 +2139,8 @@ export class IfoodAdapter implements IntegrationAdapter {
         }),
       );
       if (response.status >= 200 && response.status < 300) {
+        // Ver o PATCH de status: o instantaneo reflete o preco novo.
+        item.priceCents = targetCents;
         return { kind: 'SUCCESS', providerRef: `PRICE:${targetCents}:${item.id}` };
       }
       if (response.status >= 500 || response.status === 429) {
@@ -2180,6 +2276,22 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
     if (command.type === 'REQUEST_CANCELLATION') {
       return this.requestCancellation(context, command);
+    }
+    // Resposta ao cancelamento pedido pelo cliente. Comparacao por string: os
+    // literais entram no enum pela migration `consumer_cancellation_commands`.
+    if ((command.type as string) === 'ACCEPT_CONSUMER_CANCELLATION') {
+      return this.decideConsumerCancellation(
+        context,
+        command.externalId,
+        'acceptCancellation',
+      );
+    }
+    if ((command.type as string) === 'DENY_CONSUMER_CANCELLATION') {
+      return this.decideConsumerCancellation(
+        context,
+        command.externalId,
+        'denyCancellation',
+      );
     }
 
     if (
@@ -3106,7 +3218,21 @@ export class IfoodAdapter implements IntegrationAdapter {
       event.orderId,
       event.code,
     );
-    return { records: record ? [record] : [], channelEvents };
+    if (!record) {
+      // 404 no detalhe logo depois do evento e a consistencia eventual
+      // documentada do parceiro (ver ORDER_DETAIL_404_RETRY_DELAY_MS). Antes
+      // isto devolvia `records: []` e o recibo fechava PROCESSED em silencio:
+      // um PLC confirmado ao parceiro cujo pedido o PDV nunca viu. Agora e
+      // erro RETRYABLE: o processador assincrono do recibo reagenda (1 s,
+      // 2 s, 4 s) e, persistindo, deixa o recibo FAILED com este codigo para
+      // o polling — que nao confirma o evento ate ler o detalhe — resolver.
+      throw new IntegrationAdapterError(
+        ORDER_DETAIL_UNAVAILABLE_CODE,
+        `Detalhe do pedido ${event.orderId} respondeu 404 ao evento ${event.code}.`,
+        true,
+      );
+    }
+    return { records: [record], channelEvents };
   }
 
   /**
@@ -3335,6 +3461,60 @@ export class IfoodAdapter implements IntegrationAdapter {
     } catch (error) {
       // Pre-flight barrado = TRANSIENT (nada saiu); o resto segue UNKNOWN.
       return commandOutcomeFromError(error, 'ifood requestCancellation falhou');
+    }
+  }
+
+  /**
+   * Aceita ou nega o cancelamento pedido pelo CLIENTE
+   * (CONSUMER_CANCELLATION_REQUESTED). Ver `CONSUMER_CANCELLATION_DECISION_PATH`.
+   *
+   * 202 = SUCCESS (o desfecho chega como evento). 5xx/429 = TRANSIENT. 409 =
+   * PERMANENT com codigo proprio (`IFOOD_CONSUMER_CANCELLATION_ALREADY_DECIDED`):
+   * o parceiro ja decidiu — pela loja, antes, ou sozinho por decurso de prazo.
+   * E PERMANENT (nao SUCCESS) de proposito: a nossa decisao NAO foi aplicada,
+   * e o diario precisa dizer isso para a tela nao afirmar "aceito" sobre um
+   * cancelamento que o iFood negou sozinho. Demais 4xx = PERMANENT com a
+   * reclamacao descrita.
+   */
+  private async decideConsumerCancellation(
+    context: AdapterContext,
+    orderId: string,
+    action: 'acceptCancellation' | 'denyCancellation',
+  ): Promise<CommandOutcome> {
+    try {
+      const response = await this.withFreshTokenOn401(context, (accessToken) =>
+        this.http(context).request({
+          method: 'POST',
+          url: `${IFOOD_BASE_URL}${CONSUMER_CANCELLATION_DECISION_PATH(
+            encodeURIComponent(orderId),
+            action,
+          )}`,
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: '{}',
+        }),
+      );
+      if (response.status >= 200 && response.status < 300) {
+        return { kind: 'SUCCESS', providerRef: `${action}:${orderId}` };
+      }
+      if (response.status >= 500 || response.status === 429) {
+        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+      }
+      if (response.status === 409) {
+        return {
+          kind: 'PERMANENT',
+          error: `IFOOD_CONSUMER_CANCELLATION_ALREADY_DECIDED: ${describeProviderError(response.body)}`,
+        };
+      }
+      return {
+        kind: 'PERMANENT',
+        error: `HTTP ${response.status}: ${describeProviderError(response.body)}`,
+      };
+    } catch (error) {
+      // Pre-flight barrado = TRANSIENT (nada saiu); o resto segue UNKNOWN.
+      return commandOutcomeFromError(error, `ifood ${action} falhou`);
     }
   }
 

@@ -89,7 +89,11 @@ const EXPECTED_PUBLIC_ROUTES = [
   // lado: lá a assinatura é a nossa (emitida por `rotateSecret`), aqui é a do
   // parceiro sobre o corpo cru. O que NÃO se separa é o que acontece depois —
   // o evento entra no mesmo `receiveWebhook`, com o mesmo recibo e a mesma
-  // idempotência por `providerEventId`.
+  // idempotência por `providerEventId`. A forma SEM publicId é a URL única
+  // por app (a que o Portal do parceiro aceita): a conexão dona é resolvida
+  // pelo merchantId do corpo e a assinatura conferida contra o clientSecret
+  // dela; allowlist de IPs de origem antes do HMAC nas duas.
+  'POST /webhooks/providers/ifood',
   'POST /webhooks/providers/ifood/:publicId',
   // Storefront público. Não são rotas sem guarda: o `PublicStoreGuard` toma o
   // lugar do JWT, resolvendo o slug, vinculando o tenant ao contexto e exigindo
