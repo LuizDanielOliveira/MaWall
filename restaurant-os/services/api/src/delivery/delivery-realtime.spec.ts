@@ -308,6 +308,110 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
     expect(elapsedMs).toBeLessThan(REALTIME_BUDGET_MS);
   });
 
+  /**
+   * Pedido do iFood cuja matriz de autoridade deixa a conta com o parceiro:
+   * nao existe conta local, e ate 22/08/2026 a baixa era recusada — a corrida
+   * ficava em rota para sempre e o motoboy nunca "voltava". Pago no
+   * aplicativo fecha sem dinheiro; cobrar na porta sem conta continua
+   * recusado, com a causa escrita.
+   */
+  describe('pedido de canal sem conta local', () => {
+    const actor = {
+      sub: 'operador-1',
+      tenantId: TENANT,
+      branchId: BRANCH,
+      email: 'operador@mawall.invalid',
+      authVersion: 1,
+    };
+
+    it('pago no aplicativo baixa sem registrar dinheiro e avisa a filial', async () => {
+      const settled = {
+        id: DELIVERY_ID,
+        paymentStatus: 'PREPAID',
+        amountReceivedCents: 0,
+        changeCents: 0,
+        courierId: COURIER_ID,
+        returnedAt: null,
+      };
+      const tx: AnyRecord = {
+        deliveryOrder: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          findFirstOrThrow: jest.fn().mockResolvedValue({ arrivedAt: null }),
+          update: jest.fn().mockResolvedValue(settled),
+        },
+        $queryRaw: jest.fn().mockResolvedValue([{ id: DELIVERY_ID }]),
+        bill: { findFirstOrThrow: jest.fn() },
+        externalPaymentRecord: { create: jest.fn() },
+      };
+      const prisma: AnyRecord = {
+        deliveryOrder: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: DELIVERY_ID,
+            order: {
+              origin: 'IFOOD',
+              bill: null,
+              channelLink: { prepaid: true },
+            },
+          }),
+        },
+        $transaction: jest.fn(
+          async (run: (client: AnyRecord) => Promise<unknown>) => run(tx),
+        ),
+      };
+      const h = buildService(prisma, {
+        bills: { closeBillWithin: jest.fn() },
+      });
+
+      const result = await h.service.completeDelivery(
+        TENANT,
+        BRANCH,
+        DELIVERY_ID,
+        {},
+        actor,
+      );
+
+      expect(result).toMatchObject({
+        ok: true,
+        paymentStatus: 'PREPAID',
+        receivedCents: 0,
+        awaitingCourierReturn: true,
+      });
+      // Nenhum dinheiro: sem recebimento, sem caixa, sem conta fechada.
+      expect(tx.externalPaymentRecord.create).not.toHaveBeenCalled();
+      expect(tx.bill.findFirstOrThrow).not.toHaveBeenCalled();
+      expect(tx.deliveryOrder.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ status: 'DISPATCHED' }),
+          data: expect.objectContaining({ status: 'DELIVERED' }),
+        }),
+      );
+      expectDeliveryEvent(h, 'settle');
+    });
+
+    it('cobrar na porta sem conta continua recusado, com a causa escrita', async () => {
+      const prisma: AnyRecord = {
+        deliveryOrder: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: DELIVERY_ID,
+            order: {
+              origin: 'IFOOD',
+              bill: null,
+              channelLink: { prepaid: false },
+            },
+          }),
+        },
+        $transaction: jest.fn(),
+      };
+      const h = buildService(prisma, {});
+      await expect(
+        h.service.completeDelivery(TENANT, BRANCH, DELIVERY_ID, {}, actor),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'DELIVERY_BILL_REQUIRED' }),
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
   it('confirmar o retorno avisa a filial', async () => {
     const prisma: AnyRecord = {
       deliveryOrder: {

@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import {
   BillStatus,
+  OrderOrigin,
   CourierStatus,
   OrderChannel,
   PaymentMethod,
@@ -1820,12 +1821,48 @@ export class DeliveryService {
     // da transacao as duas linhas sao travadas e relidas na ordem global.
     const preflight = await this.prisma.deliveryOrder.findFirst({
       where: { id: deliveryId, tenantId, branchId },
-      select: { order: { select: { bill: { select: { id: true } } } } },
+      select: {
+        order: {
+          select: {
+            origin: true,
+            bill: { select: { id: true } },
+            channelLink: { select: { prepaid: true } },
+          },
+        },
+      },
     });
     if (!preflight) throw new NotFoundException('Entrega não encontrada');
     const preflightBillId = preflight.order?.bill?.id;
     if (!preflightBillId) {
-      throw new BadRequestException('A entrega não possui uma conta vinculada');
+      // PEDIDO DE CANAL SEM CONTA AQUI. Acontece quando a matriz de
+      // autoridade da conexao deixa a conta com o parceiro (`ownsBilling`
+      // desligado): o dinheiro nao e nosso, nao ha o que registrar no caixa
+      // — mas a entrega existe, o motoboy esta na rua e precisa voltar. Ate
+      // 22/08/2026 esta baixa era recusada com "nao possui conta vinculada",
+      // e a corrida ficava em rota para sempre.
+      //
+      // So o caso PAGO NO APLICATIVO passa sem conta: e o unico em que "nao
+      // registrar dinheiro" e a verdade. Cobrar na porta sem conta e
+      // recusado — o recebimento precisa de onde entrar.
+      if (
+        preflight.order?.origin === OrderOrigin.IFOOD &&
+        preflight.order?.channelLink?.prepaid === true
+      ) {
+        return this.settlePartnerPaidDelivery(
+          tenantId,
+          branchId,
+          deliveryId,
+          input,
+          actor,
+        );
+      }
+      throw new BadRequestException({
+        code: 'DELIVERY_BILL_REQUIRED',
+        message:
+          preflight.order?.origin === OrderOrigin.IFOOD
+            ? 'Este pedido do iFood nao abriu conta aqui (a matriz de autoridade da conexao deixa a conta com o parceiro) e nao esta pago no aplicativo: nao ha onde registrar o recebimento. Ative "Conta" em Integracoes > iFood > Autoridade para os proximos pedidos.'
+            : 'A entrega não possui uma conta vinculada',
+      });
     }
 
     const settlement = await this.prisma.$transaction(async (tx) => {
@@ -2050,6 +2087,88 @@ export class DeliveryService {
     });
     this.announce(tenantId, branchId, deliveryId, 'settle');
     return this.settlementResponse(settlement.settled);
+  }
+
+  /**
+   * Baixa de entrega de pedido de canal PAGO NO APLICATIVO sem conta local.
+   *
+   * Mesmo CAS e mesmas travas da baixa com dinheiro, menos o dinheiro: nenhum
+   * `ExternalPaymentRecord`, nenhum caixa, nenhuma conta fechada — porque nao
+   * existe conta. A auditoria registra `settledBy: PARTNER` para o relatorio
+   * nao confundir esta baixa com um recebimento em zero.
+   */
+  private async settlePartnerPaidDelivery(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+    input: CompleteDeliveryDto,
+    actor: JwtPayload,
+  ): Promise<DeliverySettlementResult> {
+    const now = new Date();
+    const settled = await this.prisma.$transaction(async (tx) => {
+      const lockedDelivery = await lockDeliveryForUpdate(
+        tx,
+        tenantId,
+        branchId,
+        deliveryId,
+      );
+      if (!lockedDelivery)
+        throw new NotFoundException('Entrega não encontrada');
+      const delivery = await tx.deliveryOrder.findFirstOrThrow({
+        where: { id: deliveryId, tenantId, branchId },
+        select: { arrivedAt: true },
+      });
+      const claimed = await tx.deliveryOrder.updateMany({
+        where: { id: deliveryId, tenantId, branchId, status: 'DISPATCHED' },
+        data: {
+          status: 'DELIVERED',
+          arrivedAt: delivery.arrivedAt ?? now,
+          deliveredAt: now,
+          settledAt: now,
+          version: { increment: 1 },
+        },
+      });
+      if (claimed.count !== 1) {
+        await this.rejectLostSettlementClaim(
+          tx,
+          tenantId,
+          branchId,
+          deliveryId,
+        );
+      }
+      return tx.deliveryOrder.update({
+        where: { id: deliveryId },
+        data: {
+          paymentStatus: 'PREPAID',
+          paymentMethod: null,
+          amountReceivedCents: 0,
+          changeCents: 0,
+          settlementPaymentId: null,
+          deliveryProofNote: input.proofNote?.trim() || null,
+        },
+      });
+    });
+
+    await this.audit.create({
+      tenantId,
+      branchId,
+      userId: actor.sub,
+      action: 'delivery.settled',
+      entity: 'DeliveryOrder',
+      entityId: deliveryId,
+      metadata: {
+        courierId: settled.courierId,
+        paymentStatus: 'PREPAID',
+        settledBy: 'PARTNER',
+        payments: [],
+        receivedCents: 0,
+        tenderedCents: 0,
+        changeCents: 0,
+        cashRegisterId: null,
+      },
+    });
+    this.announce(tenantId, branchId, deliveryId, 'settle');
+    return this.settlementResponse(settled);
   }
 
   /**
