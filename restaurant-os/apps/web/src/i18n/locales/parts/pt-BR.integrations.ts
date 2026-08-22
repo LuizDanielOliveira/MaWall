@@ -351,6 +351,39 @@ const ptBRIntegrations = {
         loading: "Consultando o iFood…",
         unavailable: "Não foi possível falar com o iFood agora.",
         unavailableWithReason: "Não foi possível falar com o iFood: {{reason}}",
+        // Checklist Merchant do iFood, item 1: o cadastro da loja lido do
+        // parceiro (GET /merchants e GET /merchants/{id}) mostrado pela UI.
+        profile: {
+          title: "Cadastro no iFood",
+          aria: "Cadastro da loja no iFood",
+          refresh: "Atualizar",
+          refreshing: "Atualizando…",
+          loading: "Lendo o cadastro no iFood…",
+          failed: "Não foi possível ler o cadastro no iFood: {{reason}}",
+          name: "Nome",
+          corporateName: "Razão social",
+          merchantId: "ID do merchant",
+          kind: "Tipo / situação",
+          operations: "Operações",
+          operationsEmpty: "O iFood não informou operações para esta loja.",
+          address: "Endereço",
+          addressEmpty: "O iFood não informou endereço para esta loja.",
+          notInformed: "Não informado",
+          listed: "Lojas visíveis para esta credencial",
+          listedHint:
+            "Página {{page}}, até {{size}} por página — {{count}} encontrada(s).",
+          listedEmpty: "Nenhuma loja listada para esta credencial.",
+          listedFailed: "Não foi possível listar as lojas: {{reason}}",
+          linked: "Vinculada a esta conexão",
+          fetchedAt: "Lido do iFood em {{time}}.",
+          reason: {
+            notFound:
+              "o iFood não encontrou o merchant desta conexão — confira o ID do merchant na configuração",
+            forbidden:
+              "a credencial não tem acesso ao módulo Merchant (401/403 do iFood)",
+            unsupported: "esta conexão não expõe o cadastro da loja",
+          },
+        },
         state: {
           ok: "Aberta",
           warning: "Atenção",
@@ -987,6 +1020,12 @@ const ptBRIntegrations = {
           title: "Publicação bloqueada",
           body: "Corrija os itens abaixo no cardápio e leia o plano de novo.",
           invalidPrice: "Preço inválido para publicar: {{name}}.",
+          zeroPrice:
+            "{{name}} está com preço zero. O iFood não aceita item sem preço: defina um preço de canal maior que zero (brinde se monta como promoção no portal do parceiro).",
+          nameTooLong:
+            "{{name}}: o nome tem {{length}} caracteres e o iFood aceita até {{limit}}. Encurte o nome no cardápio e leia o plano de novo.",
+          descriptionTooLong:
+            "{{name}}: a descrição tem {{length}} caracteres e o iFood aceita até {{limit}}. Encurte a descrição no cardápio e leia o plano de novo.",
           missingCategory:
             "Produto sem categoria não pode ser publicado: {{name}}.",
           requiredGroupEmpty:
@@ -1093,6 +1132,15 @@ const ptBRIntegrations = {
             skipped: "Não enviado",
           },
           noReason: "O parceiro não informou o motivo.",
+          rejection: {
+            conflict:
+              "Conflito no parceiro: já existe um item ou seção com esse nome lá. Ajuste o nome (ou importe o cardápio do iFood) e leia o plano de novo.",
+            notFound:
+              "O parceiro não encontrou o item ou a seção. Leia o plano de novo para recriar o que falta.",
+            validation:
+              "O parceiro recusou um campo do item. Veja o detalhe, corrija no cardápio e leia o plano de novo.",
+            rejected: "O parceiro recusou o item.",
+          },
           imageWarning: "O item subiu, mas a foto não: {{reason}}",
         },
         notices: {

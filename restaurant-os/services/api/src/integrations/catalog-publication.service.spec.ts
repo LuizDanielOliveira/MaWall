@@ -501,17 +501,20 @@ describe('CatalogPublicationService', () => {
       expect(preview.publishable).toBe(false);
     });
 
-    it('preco de canal ZERO e preco valido e vence o preco do salao', async () => {
+    it('preco de canal ZERO e lido como zero: vira impedimento ZERO_PRICE, nunca o preco do salao', async () => {
       // `||` no lugar de `??` transformaria zero em "sem preco de canal" e
-      // publicaria o preco do salao sobre uma decisao de brinde.
+      // publicaria o preco do salao sobre uma decisao de brinde. O parceiro
+      // recusa preco zero, entao o brinde trava a publicacao com nome.
       const h = buildHarness({
         products: [product({ channelPrices: [{ priceCents: 0 }] })],
       });
 
       const preview = await h.service.preview(USER, PUBLIC_ID);
 
-      expect(preview.plan.items[0].priceCents).toBe(0);
-      expect(preview.plan.items[0].priceSource).toBe('CHANNEL');
+      expect(preview.plan.items).toHaveLength(0);
+      expect(preview.plan.blockers).toEqual([
+        expect.objectContaining({ code: 'ZERO_PRICE', priceCents: 0 }),
+      ]);
     });
 
     it('produto sem categoria vira impedimento e trava a publicacao', async () => {

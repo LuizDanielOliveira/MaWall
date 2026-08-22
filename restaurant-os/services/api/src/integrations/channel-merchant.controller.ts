@@ -131,6 +131,25 @@ export class ChannelMerchantController {
     });
   }
 
+  /**
+   * Cadastro do merchant no parceiro (checklist Merchant, item 1): detalhe
+   * da loja vinculada + lista do que a credencial enxerga. Leitura pura, cache
+   * de 60s no servico; `?refresh=1` atravessa o cache como no status (mesmo
+   * piso de 5s). `settings.view` pelo mesmo motivo do status: conferir o
+   * cadastro nao e reconfigurar a integracao.
+   */
+  @Get('connections/:publicId/merchant/profile')
+  @RequirePermissions('settings.view')
+  profile(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Query('refresh') refresh?: string,
+  ) {
+    return this.merchant.merchantProfile(user, publicId, {
+      refresh: refresh === '1' || refresh === 'true',
+    });
+  }
+
   @Get('connections/:publicId/merchant/interruptions')
   @RequirePermissions('settings.view')
   interruptions(

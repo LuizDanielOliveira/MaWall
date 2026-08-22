@@ -447,7 +447,7 @@ test("blockers fecham o gate e aparecem com o motivo", () => {
   // (com keys duplicadas) que nao dizem qual grupo reativar.
   assert.match(
     panel,
-    /\{blockers\.map\(\(blocker\) => \(\s*<li\s*key=\{`\$\{blocker\.code\}:\$\{blocker\.name\}:\$\{blocker\.groupName \?\? ""\}`\}\s*>\s*\{t\(blockerKey\(blocker\.code\), \{\s*name: blocker\.name,\s*groupName: blocker\.groupName \?\? "",\s*\}\)\}/,
+    /\{blockers\.map\(\(blocker\) => \(\s*<li\s*key=\{`\$\{blocker\.code\}:\$\{blocker\.name\}:\$\{blocker\.groupName \?\? ""\}`\}\s*>\s*\{t\(blockerKey\(blocker\.code\), \{\s*name: blocker\.name,\s*groupName: blocker\.groupName \?\? "",\s*length: blocker\.length \?\? 0,\s*limit: blocker\.limit \?\? 0,\s*\}\)\}/,
     "cada motivo e acionavel: listado e traduzido por codigo, com o grupo alvo",
   );
   // O mapa de codigos e TOTAL sobre o tipo do cliente; codigo sem chave viraria
@@ -766,10 +766,18 @@ test("o resultado pos-publicacao nao colapsa falha em sucesso", () => {
   assert.match(panel, /failed\.length > 0 \? "is-partial" : "is-ok"/);
   // Item por item, com o motivo do parceiro — que e a unica pista acionavel.
   assert.match(panel, /\{result\.items\.map\(\(entry\) => \(/);
+  // A recusa definitiva chega CLASSIFICADA (outcomeKey) e e traduzida; sem
+  // classe, o detalhe/erro cru do parceiro continua sendo mostrado — nunca
+  // uma falha muda.
   assert.match(
     panel,
-    /isFailedPublicationOutcome\(entry\.outcome\) && \(\s*<small>\s*\{entry\.error \?\?/,
+    /isFailedPublicationOutcome\(entry\.outcome\) && \(\s*<small>[\s\S]*?\{entry\.outcomeKey\s*\? t\(rejectionKey\(entry\.outcomeKey\)\)\s*: \(entry\.detail \?\?\s*entry\.error \?\?/,
     "falha sem motivo visivel e falha que ninguem conserta",
+  );
+  assert.match(
+    panel,
+    /entry\.outcomeKey && entry\.detail && \(/,
+    "a classe traduzida nao pode esconder o detalhe do parceiro (e nele que esta o campo a corrigir)",
   );
   assert.match(panel, /publication\.result\.noReason/);
   // Vocabulario do SERVIDOR: publicado e PUBLISHED, e UNCHANGED nao e falha.

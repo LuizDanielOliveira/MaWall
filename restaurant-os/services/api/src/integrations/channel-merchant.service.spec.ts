@@ -266,6 +266,253 @@ describe('ChannelMerchantService', () => {
     });
   });
 
+  describe('merchantProfile (cadastro no iFood — checklist Merchant item 1)', () => {
+    /** Shape da DOC PUBLICA, ja saneado pelo adapter (nao confirmado por sonda). */
+    const RAW_DETAILS = {
+      id: 'merchant-1',
+      name: 'Loja Teste',
+      corporateName: 'Loja Teste LTDA',
+      description: null,
+      type: 'RESTAURANT',
+      status: 'AVAILABLE',
+      operations: [
+        { name: 'DELIVERY', salesChannels: ['IFOOD'] },
+        { name: 'TAKEOUT', salesChannels: [] },
+      ],
+      address: {
+        street: 'Rua das Flores',
+        number: '123',
+        complement: null,
+        neighborhood: 'Centro',
+        city: 'Sao Paulo',
+        state: 'SP',
+        postalCode: '01000-000',
+        country: 'BR',
+        latitude: -23.55,
+        longitude: -46.63,
+      },
+    };
+    const RAW_LIST = [
+      { id: 'merchant-1', name: 'Loja Teste', corporateName: 'Loja Teste LTDA' },
+      { id: 'merchant-2', name: null, corporateName: null },
+    ];
+
+    it('junta detalhe + lista (pagina 1, ate 50) e carimba fetchedAt', async () => {
+      const fetchMerchantDetails = jest.fn(async () => RAW_DETAILS);
+      const listMerchants = jest.fn(async () => RAW_LIST);
+      const h = buildHarness({ fetchMerchantDetails, listMerchants });
+
+      const result = await h.service.merchantProfile(USER, 'public-1');
+
+      expect(result).toEqual({
+        merchant: RAW_DETAILS,
+        merchantReason: null,
+        listedMerchants: RAW_LIST,
+        listedMerchantsReason: null,
+        listedPage: { page: 1, size: 50 },
+        fetchedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      });
+      expect(listMerchants).toHaveBeenCalledWith(expect.anything(), {
+        page: 1,
+        size: 50,
+      });
+      // Leitura pura: nenhuma linha de auditoria.
+      expect(h.audits).toHaveLength(0);
+    });
+
+    it('cacheia por 60s por tenant:conexao; refresh atravessa com piso de 5s', async () => {
+      const fetchMerchantDetails = jest.fn(async () => RAW_DETAILS);
+      const listMerchants = jest.fn(async () => RAW_LIST);
+      const h = buildHarness({ fetchMerchantDetails, listMerchants });
+      const clock = jest.spyOn(Date, 'now');
+
+      clock.mockReturnValue(5_000_000);
+      await h.service.merchantProfile(USER, 'public-1');
+      clock.mockReturnValue(5_050_000);
+      await h.service.merchantProfile(USER, 'public-1');
+      // 50s depois ainda e cache: cadastro muda por semanas, nao por segundos.
+      expect(fetchMerchantDetails).toHaveBeenCalledTimes(1);
+
+      // 61s: expirou.
+      clock.mockReturnValue(5_061_000);
+      await h.service.merchantProfile(USER, 'public-1');
+      expect(fetchMerchantDetails).toHaveBeenCalledTimes(2);
+
+      // "Atualizar" atravessa o cache na hora...
+      clock.mockReturnValue(5_062_000);
+      await h.service.merchantProfile(USER, 'public-1', { refresh: true });
+      expect(fetchMerchantDetails).toHaveBeenCalledTimes(3);
+      // ...mas o clique nervoso respeita o piso de 5s entre forcadas.
+      clock.mockReturnValue(5_063_000);
+      await h.service.merchantProfile(USER, 'public-1', { refresh: true });
+      expect(fetchMerchantDetails).toHaveBeenCalledTimes(3);
+      clock.mockReturnValue(5_068_000);
+      await h.service.merchantProfile(USER, 'public-1', { refresh: true });
+      expect(fetchMerchantDetails).toHaveBeenCalledTimes(4);
+    });
+
+    it('o cache e por TENANT e por conexao: uma loja nunca le o cadastro da outra', async () => {
+      const fetchMerchantDetails = jest.fn(async () => RAW_DETAILS);
+      const listMerchants = jest.fn(async () => RAW_LIST);
+      const h = buildHarness({ fetchMerchantDetails, listMerchants });
+
+      await h.service.merchantProfile(USER, 'public-1');
+      await h.service.merchantProfile(
+        { ...USER, tenantId: 'tenant-2' },
+        'public-1',
+      );
+      h.connections.findScoped.mockResolvedValueOnce({
+        ...CONNECTION,
+        id: 'conn-2',
+        publicId: 'public-2',
+      });
+      await h.service.merchantProfile(USER, 'public-2');
+
+      expect(fetchMerchantDetails).toHaveBeenCalledTimes(3);
+      // E a conexao e sempre lida escopada por tenant E filial.
+      expect(h.connections.findScoped).toHaveBeenCalledWith(
+        'tenant-1',
+        'branch-1',
+        'public-1',
+      );
+      expect(h.connections.findScoped).toHaveBeenCalledWith(
+        'tenant-2',
+        'branch-1',
+        'public-1',
+      );
+    });
+
+    it('detalhe 404 com lista viva: merchant null + motivo, lista preservada', async () => {
+      const h = buildHarness({
+        fetchMerchantDetails: jest.fn(async () => {
+          throw new IntegrationAdapterError(
+            'IFOOD_MERCHANT_NOT_FOUND',
+            'nao achou',
+          );
+        }),
+        listMerchants: jest.fn(async () => RAW_LIST),
+      });
+      await expect(
+        h.service.merchantProfile(USER, 'public-1'),
+      ).resolves.toMatchObject({
+        merchant: null,
+        merchantReason: 'IFOOD_MERCHANT_NOT_FOUND',
+        listedMerchants: RAW_LIST,
+        listedMerchantsReason: null,
+      });
+    });
+
+    it('lista falhando com detalhe vivo: cadastro inteiro + motivo da lista', async () => {
+      const h = buildHarness({
+        fetchMerchantDetails: jest.fn(async () => RAW_DETAILS),
+        listMerchants: jest.fn(async () => {
+          throw Object.assign(new Error('503'), {
+            code: 'IFOOD_MERCHANTS_LIST_FAILED',
+          });
+        }),
+      });
+      await expect(
+        h.service.merchantProfile(USER, 'public-1'),
+      ).resolves.toMatchObject({
+        merchant: RAW_DETAILS,
+        merchantReason: null,
+        listedMerchants: [],
+        listedMerchantsReason: 'IFOOD_MERCHANTS_LIST_FAILED',
+      });
+    });
+
+    it('as duas falhando degrada para {unavailable, reason}, nunca 500', async () => {
+      const h = buildHarness({
+        fetchMerchantDetails: jest.fn(async () => {
+          throw Object.assign(new Error('x'), { code: 'IFOOD_HTTP_503' });
+        }),
+        listMerchants: jest.fn(async () => {
+          throw new Error('sem codigo');
+        }),
+      });
+      await expect(
+        h.service.merchantProfile(USER, 'public-1'),
+      ).resolves.toEqual({ unavailable: true, reason: 'IFOOD_HTTP_503' });
+    });
+
+    it('falha NAO fica 60s no cache: o "Atualizar" chega ao parceiro em 5s', async () => {
+      const fetchMerchantDetails = jest
+        .fn()
+        .mockRejectedValueOnce(
+          Object.assign(new Error('blip'), { code: 'IFOOD_HTTP_503' }),
+        )
+        .mockResolvedValue(RAW_DETAILS);
+      const h = buildHarness({
+        fetchMerchantDetails,
+        listMerchants: jest.fn(async () => RAW_LIST),
+      });
+      const clock = jest.spyOn(Date, 'now');
+
+      clock.mockReturnValue(7_000_000);
+      await expect(
+        h.service.merchantProfile(USER, 'public-1'),
+      ).resolves.toMatchObject({ merchant: null });
+      clock.mockReturnValue(7_006_000);
+      await expect(
+        h.service.merchantProfile(USER, 'public-1'),
+      ).resolves.toMatchObject({ merchant: RAW_DETAILS });
+      expect(fetchMerchantDetails).toHaveBeenCalledTimes(2);
+    });
+
+    it('adapter sem os metodos (ou registry sem adapter) degrada tipado', async () => {
+      await expect(
+        buildHarness({}).service.merchantProfile(USER, 'public-1'),
+      ).resolves.toEqual({ unavailable: true, reason: 'ADAPTER_UNSUPPORTED' });
+      await expect(
+        buildHarness(null).service.merchantProfile(USER, 'public-1'),
+      ).resolves.toEqual({ unavailable: true, reason: 'ADAPTER_UNSUPPORTED' });
+    });
+
+    it('re-saneia o que o adapter devolve: lista corta em 50 e entrada sem id cai', async () => {
+      const h = buildHarness({
+        fetchMerchantDetails: jest.fn(async () => ({
+          id: 'merchant-1',
+          operations: [{ name: 'DELIVERY' }, { salesChannels: ['x'] }],
+          address: { street: '', city: 'Rio' },
+          extra: 'ignorado',
+        })),
+        listMerchants: jest.fn(async () => [
+          { name: 'sem id' },
+          ...Array.from({ length: 60 }, (_, index) => ({ id: `m-${index}` })),
+        ]),
+      });
+      const result = (await h.service.merchantProfile(
+        USER,
+        'public-1',
+      )) as AnyRecord;
+      expect(result.merchant).toEqual({
+        id: 'merchant-1',
+        name: null,
+        corporateName: null,
+        description: null,
+        type: null,
+        status: null,
+        operations: [{ name: 'DELIVERY', salesChannels: [] }],
+        address: expect.objectContaining({ street: null, city: 'Rio' }),
+      });
+      expect(result.listedMerchants).toHaveLength(50);
+      expect(result.listedMerchants[0]).toEqual({
+        id: 'm-0',
+        name: null,
+        corporateName: null,
+      });
+    });
+
+    it('usuario sem filial ativa nem chega ao parceiro', async () => {
+      const fetchMerchantDetails = jest.fn(async () => RAW_DETAILS);
+      const h = buildHarness({ fetchMerchantDetails });
+      await expect(
+        h.service.merchantProfile({ ...USER, branchId: null }, 'public-1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(fetchMerchantDetails).not.toHaveBeenCalled();
+    });
+  });
+
   describe('interruptions (pausas)', () => {
     it('lista normalizada do adapter (array cru, como a tela le)', async () => {
       const h = buildHarness({

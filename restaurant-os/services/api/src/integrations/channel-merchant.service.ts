@@ -28,8 +28,29 @@ import { IntegrationKillSwitchService } from './integration-kill-switch.service'
  * - fetchOpeningHours(context) -> {storeId?, shifts:[{dayOfWeek, start,
  *   duration}]}
  * - putOpeningHours(context, {storeId, shifts}) -> void (201)
+ * - listMerchants(context, {page, size}) -> [{id, name?, corporateName?}]
+ *   (checklist Merchant item 1; shape da doc, NAO confirmado por sonda)
+ * - fetchMerchantDetails(context) -> {id, name?, corporateName?,
+ *   operations:[{name, salesChannels[]}], address?} | erro tipado
+ *   IFOOD_MERCHANT_NOT_FOUND no 404
  */
 type IfoodMerchantCapable = {
+  listMerchants?: (
+    context: AdapterContext,
+    options: { page?: number; size?: number },
+  ) => Promise<
+    Array<{ id: string; name?: string | null; corporateName?: string | null }>
+  >;
+  fetchMerchantDetails?: (context: AdapterContext) => Promise<{
+    id: string;
+    name?: string | null;
+    corporateName?: string | null;
+    description?: string | null;
+    type?: string | null;
+    status?: string | null;
+    operations?: Array<{ name: string; salesChannels?: string[] }>;
+    address?: Record<string, unknown> | null;
+  }>;
   fetchMerchantStatus?: (context: AdapterContext) => Promise<
     Array<{
       operation: string;
@@ -147,6 +168,65 @@ export type MerchantOpeningHoursResult =
   | { storeId: string | null; shifts: OpeningHoursShiftInput[] }
   | MerchantUnavailable;
 
+/** Item da lista de merchants que a credencial enxerga. */
+export interface MerchantListing {
+  id: string;
+  name: string | null;
+  corporateName: string | null;
+}
+
+export interface MerchantProfileOperation {
+  name: string;
+  salesChannels: string[];
+}
+
+export interface MerchantProfileAddress {
+  street: string | null;
+  number: string | null;
+  complement: string | null;
+  neighborhood: string | null;
+  city: string | null;
+  state: string | null;
+  postalCode: string | null;
+  country: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+/** Cadastro do merchant no parceiro: so o que ele mandou, nada inventado. */
+export interface MerchantProfileDetails {
+  id: string;
+  name: string | null;
+  corporateName: string | null;
+  description: string | null;
+  type: string | null;
+  status: string | null;
+  operations: MerchantProfileOperation[];
+  address: MerchantProfileAddress | null;
+}
+
+/**
+ * Cadastro no iFood (checklist Merchant, item 1): detalhe do merchant da
+ * conexao + a lista (paginada) do que a credencial enxerga.
+ *
+ * As duas leituras sao INDEPENDENTES e a resposta diz qual falhou:
+ * `merchant: null` + `merchantReason` quando so o detalhe falhou (a lista
+ * ainda prova que a credencial autentica e enxerga lojas), e
+ * `listedMerchantsReason` quando so a lista falhou. So quando AS DUAS falham
+ * o resultado inteiro degrada para `{unavailable, reason}`.
+ */
+export interface MerchantProfile {
+  merchant: MerchantProfileDetails | null;
+  merchantReason: string | null;
+  /** Ate `MERCHANT_LIST_SIZE` itens da primeira pagina. */
+  listedMerchants: MerchantListing[];
+  listedMerchantsReason: string | null;
+  listedPage: { page: number; size: number };
+  fetchedAt: string;
+}
+
+export type MerchantProfileResult = MerchantProfile | MerchantUnavailable;
+
 export const WEEK_DAYS = [
   'MONDAY',
   'TUESDAY',
@@ -188,6 +268,17 @@ const STATUS_FAILURE_CACHE_TTL_MS = 5_000;
 const STATUS_REFRESH_MIN_INTERVAL_MS = 5_000;
 
 /**
+ * Cadastro (nome, razao social, operacoes, endereco) muda por semanas, nao
+ * por segundos: 60s de cache positivo e o dobro do status. A falha segue o
+ * TTL curto do status, pelo mesmo motivo de la — o "Atualizar" tem que
+ * chegar ao parceiro quando o blip passa.
+ */
+const PROFILE_CACHE_TTL_MS = 60_000;
+/** Primeira pagina da lista de merchants: o que a tela mostra. */
+const MERCHANT_LIST_PAGE = 1;
+const MERCHANT_LIST_SIZE = 50;
+
+/**
  * Gestao da LOJA no parceiro (onda 2): status por operacao, pausas
  * (interruptions) e horarios de funcionamento, por conexao.
  *
@@ -223,6 +314,103 @@ export class ChannelMerchantService {
       value: MerchantStatusResult;
     }
   >();
+
+  /** Mesmo desenho do cache de status, chave `tenant:conexao`. */
+  private readonly profileCache = new Map<
+    string,
+    { expiresAt: number; forcedAt: number; value: MerchantProfileResult }
+  >();
+
+  /**
+   * Cadastro do merchant no parceiro (checklist Merchant, item 1): detalhe
+   * da loja vinculada + lista do que a credencial enxerga.
+   *
+   * Leitura pura — sem auditoria. Cache de 60s por `tenant:conexao` com o
+   * mesmo `refresh` forcado (e o mesmo piso de 5s) do status: o botao
+   * "Atualizar" da tela atravessa o cache desta replica sem virar martelo no
+   * parceiro. A conexao e escopada por tenant E filial (`findScoped`), como
+   * todo o resto deste servico — o cache nunca mistura lojas.
+   */
+  async merchantProfile(
+    user: JwtPayload,
+    publicId: string,
+    options: { refresh?: boolean } = {},
+  ): Promise<MerchantProfileResult> {
+    const { connection, partner } = await this.partner(user, publicId);
+    const cacheKey = `${user.tenantId}:${connection.id}`;
+    const cached = this.profileCache.get(cacheKey);
+    const now = Date.now();
+    const forced =
+      options.refresh === true &&
+      (!cached || now - cached.forcedAt >= STATUS_REFRESH_MIN_INTERVAL_MS);
+    if (!forced && cached && cached.expiresAt > now) return cached.value;
+
+    const value = await this.readProfile(partner);
+    const fetchedAt = Date.now();
+    // "Positivo" = o detalhe veio. Lista falhando com detalhe em maos ainda e
+    // um cadastro legivel; detalhe ausente fica com o TTL curto da falha, para
+    // o "Atualizar" chegar ao parceiro quando o blip passar.
+    const positive = !isUnavailable(value) && value.merchant !== null;
+    this.profileCache.set(cacheKey, {
+      forcedAt: forced ? fetchedAt : (cached?.forcedAt ?? 0),
+      expiresAt:
+        fetchedAt +
+        (positive ? PROFILE_CACHE_TTL_MS : STATUS_FAILURE_CACHE_TTL_MS),
+      value,
+    });
+    return value;
+  }
+
+  /**
+   * As duas leituras saem em paralelo e cada uma falha SOZINHA: a lista que
+   * responde prova que a credencial autentica mesmo quando o merchantId da
+   * conexao esta errado (404 no detalhe) — e essa e exatamente a pista que o
+   * dono precisa para corrigir o cadastro.
+   */
+  private async readProfile(
+    partner: { adapter: IfoodMerchantCapable; context: AdapterContext } | null,
+  ): Promise<MerchantProfileResult> {
+    if (!partner) {
+      return { unavailable: true, reason: 'ADAPTER_UNSUPPORTED' };
+    }
+    const { adapter, context } = partner;
+    const fetchMerchantDetails = adapter.fetchMerchantDetails;
+    if (typeof fetchMerchantDetails !== 'function') {
+      return { unavailable: true, reason: 'ADAPTER_UNSUPPORTED' };
+    }
+    const [details, listing] = await Promise.allSettled([
+      fetchMerchantDetails.call(adapter, context),
+      typeof adapter.listMerchants === 'function'
+        ? adapter.listMerchants(context, {
+            page: MERCHANT_LIST_PAGE,
+            size: MERCHANT_LIST_SIZE,
+          })
+        : Promise.reject(
+            Object.assign(new Error('listMerchants ausente'), {
+              code: 'ADAPTER_UNSUPPORTED',
+            }),
+          ),
+    ]);
+    if (details.status === 'rejected' && listing.status === 'rejected') {
+      return { unavailable: true, reason: reasonOf(details.reason) };
+    }
+    return {
+      merchant:
+        details.status === 'fulfilled'
+          ? normalizeMerchantDetails(details.value)
+          : null,
+      merchantReason:
+        details.status === 'rejected' ? reasonOf(details.reason) : null,
+      listedMerchants:
+        listing.status === 'fulfilled'
+          ? normalizeMerchantListing(listing.value)
+          : [],
+      listedMerchantsReason:
+        listing.status === 'rejected' ? reasonOf(listing.reason) : null,
+      listedPage: { page: MERCHANT_LIST_PAGE, size: MERCHANT_LIST_SIZE },
+      fetchedAt: new Date().toISOString(),
+    };
+  }
 
   /**
    * Estado da loja por operacao.
@@ -806,6 +994,99 @@ function reasonOf(error: unknown): string {
     if (code) return code;
   }
   return 'PROVIDER_ERROR';
+}
+
+function isUnavailable(
+  value: MerchantProfileResult,
+): value is MerchantUnavailable {
+  return (value as MerchantUnavailable).unavailable === true;
+}
+
+/**
+ * Re-saneia o detalhe que o adapter devolveu. O adapter ja limpa, mas este
+ * servico e duck-typed sobre ele (ver `IfoodMerchantCapable`): um adapter
+ * de outra versao pode devolver campo a mais ou a menos, e a tela so pode
+ * contar com o shape publicado em `MerchantProfileDetails`.
+ */
+function normalizeMerchantDetails(raw: unknown): MerchantProfileDetails | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const merchant = raw as Record<string, unknown>;
+  const id = textOrNull(merchant.id);
+  if (!id) return null;
+  return {
+    id,
+    name: textOrNull(merchant.name),
+    corporateName: textOrNull(merchant.corporateName),
+    description: textOrNull(merchant.description),
+    type: textOrNull(merchant.type),
+    status: textOrNull(merchant.status),
+    operations: Array.isArray(merchant.operations)
+      ? merchant.operations.flatMap((entry) => {
+          if (!entry || typeof entry !== 'object') return [];
+          const operation = entry as Record<string, unknown>;
+          const name = textOrNull(operation.name);
+          if (!name) return [];
+          return [
+            {
+              name,
+              salesChannels: Array.isArray(operation.salesChannels)
+                ? operation.salesChannels.flatMap((channel) => {
+                    const text = textOrNull(channel);
+                    return text ? [text] : [];
+                  })
+                : [],
+            },
+          ];
+        })
+      : [],
+    address: normalizeMerchantAddress(merchant.address),
+  };
+}
+
+function normalizeMerchantAddress(raw: unknown): MerchantProfileAddress | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const address = raw as Record<string, unknown>;
+  const numberOrNull = (value: unknown) =>
+    typeof value === 'number' && Number.isFinite(value) ? value : null;
+  const result: MerchantProfileAddress = {
+    street: textOrNull(address.street),
+    number: textOrNull(address.number),
+    complement: textOrNull(address.complement),
+    neighborhood: textOrNull(address.neighborhood),
+    city: textOrNull(address.city),
+    state: textOrNull(address.state),
+    postalCode: textOrNull(address.postalCode),
+    country: textOrNull(address.country),
+    latitude: numberOrNull(address.latitude),
+    longitude: numberOrNull(address.longitude),
+  };
+  return Object.values(result).some((value) => value !== null) ? result : null;
+}
+
+/** Primeira pagina, no maximo `MERCHANT_LIST_SIZE`; entrada sem id cai. */
+function normalizeMerchantListing(raw: unknown): MerchantListing[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .flatMap((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        return [];
+      }
+      const merchant = entry as Record<string, unknown>;
+      const id = textOrNull(merchant.id);
+      if (!id) return [];
+      return [
+        {
+          id,
+          name: textOrNull(merchant.name),
+          corporateName: textOrNull(merchant.corporateName),
+        },
+      ];
+    })
+    .slice(0, MERCHANT_LIST_SIZE);
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
 /** Parser tolerante por contrato: entrada sem os campos minimos e descartada. */

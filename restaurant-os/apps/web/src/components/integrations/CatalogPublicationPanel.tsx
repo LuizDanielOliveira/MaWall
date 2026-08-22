@@ -19,6 +19,7 @@ import {
   type CatalogPublicationBlocker,
   type CatalogPublicationItemPlan,
   type CatalogPublicationOutcome,
+  type CatalogPublicationRejectionKey,
   type CatalogPublicationResult,
   type IntegrationConnection,
 } from "../../lib/api";
@@ -407,6 +408,8 @@ export function CatalogPublicationPanel({
                       {t(blockerKey(blocker.code), {
                         name: blocker.name,
                         groupName: blocker.groupName ?? "",
+                        length: blocker.length ?? 0,
+                        limit: blocker.limit ?? 0,
                       })}
                     </li>
                   ))}
@@ -956,8 +959,20 @@ function PublicationResult({ result }: { result: CatalogPublicationResult }) {
             <em>{t(outcomeKey(entry.outcome))}</em>
             {isFailedPublicationOutcome(entry.outcome) && (
               <small>
-                {entry.error ??
-                  t("integrations.center.publication.result.noReason")}
+                {/* Recusa definitiva chega CLASSIFICADA: a frase traduzida
+                    (conflito, item sumido, campo invalido) vem na frente e o
+                    texto cru do parceiro fica como detalhe. */}
+                {entry.outcomeKey
+                  ? t(rejectionKey(entry.outcomeKey))
+                  : (entry.detail ??
+                    entry.error ??
+                    t("integrations.center.publication.result.noReason"))}
+                {entry.outcomeKey && entry.detail && (
+                  <span className="catalog-publication__detail">
+                    {" — "}
+                    {entry.detail}
+                  </span>
+                )}
               </small>
             )}
             {/* Foto que falhou num item que SUBIU e AVISO, nunca falha: preco
@@ -998,6 +1013,21 @@ function priceSourceKey(source: CatalogPublicationItemPlan["priceSource"]) {
 
 /** Mapa TOTAL sobre o vocabulario do SERVIDOR: chave faltando aqui viraria
     `t(undefined)` — rotulo vazio na linha do relatorio que mais importa. */
+function rejectionKey(key: CatalogPublicationRejectionKey) {
+  return (
+    {
+      PARTNER_CONFLICT:
+        "integrations.center.publication.result.rejection.conflict",
+      PARTNER_NOT_FOUND:
+        "integrations.center.publication.result.rejection.notFound",
+      PARTNER_VALIDATION:
+        "integrations.center.publication.result.rejection.validation",
+      PARTNER_REJECTED:
+        "integrations.center.publication.result.rejection.rejected",
+    } as const
+  )[key];
+}
+
 function outcomeKey(outcome: CatalogPublicationOutcome) {
   return (
     {
@@ -1015,6 +1045,12 @@ function blockerKey(code: CatalogPublicationBlocker["code"]) {
   return (
     {
       INVALID_PRICE: "integrations.center.publication.blockers.invalidPrice",
+      // Limites do parceiro conferidos antes do PUT: preco > 0, nome <= 100,
+      // descricao <= 500. A frase traz quanto cortar (length/limit).
+      ZERO_PRICE: "integrations.center.publication.blockers.zeroPrice",
+      NAME_TOO_LONG: "integrations.center.publication.blockers.nameTooLong",
+      DESCRIPTION_TOO_LONG:
+        "integrations.center.publication.blockers.descriptionTooLong",
       MISSING_CATEGORY:
         "integrations.center.publication.blockers.missingCategory",
       // Grupo obrigatorio agora SOBE com o item; o que trava e grupo

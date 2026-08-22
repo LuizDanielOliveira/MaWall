@@ -32,8 +32,37 @@ import { deriveCommandIdempotencyKey } from './provider-command-journal';
  * (`ProviderCommandJournal`) DENTRO da mesma transacao que mudou a
  * disponibilidade. Se a transacao do estoque der rollback, o comando
  * desaparece junto — nunca pausamos no iFood um produto que continuou
- * disponivel aqui. Quem entrega e o `drainProviderCommands` do scheduler.
+ * disponivel aqui. Quem entrega e o `drainProviderCommands` do scheduler —
+ * na varredura de 5 s, ou AGORA, via `drainNow`, quando o chamador avisa que
+ * a transacao fechou (ver o escoamento imediato abaixo).
  */
+
+/**
+ * Escoamento IMEDIATO de uma conexao, registrado por quem sabe escoar.
+ *
+ * A varredura do scheduler roda a cada 5 s; a homologacao do catalogo cobra
+ * que pausar/reabrir um item na tela apareca no parceiro em ate 2 s. O
+ * `IntegrationSyncService` sabe escoar (adapter, credencial, kill switch), mas
+ * este servico nao pode importa-lo: ele e registrado como classe em
+ * `InventoryModule`/`ProductsModule`, e arrastar o modulo de sincronizacao
+ * para dentro deles seria o ciclo que o comentario acima explica. O registro
+ * e de PROCESSO (uma funcao, nao uma injecao) porque ha tres instancias deste
+ * servico — uma por modulo — e todas precisam alcancar o MESMO escoador.
+ *
+ * Sem escoador registrado nada muda: o comando fica no diario e a varredura
+ * o entrega, como sempre entregou.
+ */
+export type ImmediateCommandDrain = (
+  connectionId: string,
+  tenantId: string,
+) => Promise<unknown>;
+let immediateDrain: ImmediateCommandDrain | null = null;
+
+export function registerImmediateCommandDrain(
+  drain: ImmediateCommandDrain | null,
+) {
+  immediateDrain = drain;
+}
 
 /** Janela e teto do freio de oscilacao — ver `decideCatalogAvailabilityCommand`. */
 export const AVAILABILITY_OSCILLATION_WINDOW_MS = 60 * 60_000;
@@ -64,7 +93,13 @@ export type ChannelAvailabilityDecision =
   /** Muitas viradas na janela: parou de propagar para nao pingar o cliente. */
   | 'OSCILLATION_GUARD'
   /** Vinculo existe, mas o item no parceiro nao carrega o NOSSO codigo. */
-  | 'NOT_PUBLISHED_BY_US';
+  | 'NOT_PUBLISHED_BY_US'
+  /**
+   * So para preco: a conexao tem preco PROPRIO para este produto
+   * (`ProductChannelPrice`), entao o preco da casa mudar nao muda o que a
+   * loja de la mostra — nada a enviar.
+   */
+  | 'CHANNEL_PRICE_OVERRIDES';
 
 export type ChannelAvailabilityOutcome = {
   productId: string;
@@ -339,6 +374,182 @@ export class ChannelAvailabilityService {
 
     await this.auditOutcomes(db, scope, outcomes, available, context);
     return { enqueued, outcomes };
+  }
+
+  /**
+   * Propaga o PRECO DA CASA de um produto para os canais que o publicaram
+   * SEM preco proprio (checklist Catalog: mudanca de preco reflete na loja
+   * sem republicar o cardapio).
+   *
+   * O preco publicado e `channelPrice ?? priceCents` (mesma regra do
+   * planejador da publicacao): conexao com `ProductChannelPrice` continua
+   * mostrando o preco dela e NAO recebe comando. Cada mudanca e uma epoca
+   * nova na chave de idempotencia (contagem exata dos comandos de preco ja
+   * emitidos para o par produto x conexao): dois salvamentos seguidos viram
+   * dois comandos, e o ultimo vence no parceiro porque o PATCH e absoluto.
+   *
+   * Mesmo contrato de `propagate`: `db` e a transacao de quem mudou o preco,
+   * produto sem vinculo nao faz nada (nem auditoria), e o chamador chama
+   * `drainNow` DEPOIS do commit.
+   */
+  async propagatePrice(
+    db: AvailabilityDb,
+    scope: ChannelAvailabilityScope,
+    productId: string,
+    priceCents: number,
+    context: { reason: string; actorId?: string | null; requestedBy: string },
+  ): Promise<ChannelAvailabilityResult> {
+    if (!productId || !Number.isSafeInteger(priceCents) || priceCents < 0) {
+      return EMPTY_RESULT;
+    }
+    const type = 'UPDATE_CATALOG_ITEM_PRICE' as ProviderCommandType;
+    const mappings = await db.integrationMapping.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        externalEntityType: IntegrationEntityType.PRODUCT,
+        localEntityType: 'Product',
+        localEntityId: productId,
+        archivedAt: null,
+        connection: { status: { in: LIVE_CONNECTION_STATUSES } },
+      },
+      select: {
+        connectionId: true,
+        externalId: true,
+        localEntityId: true,
+        connection: { select: { config: true } },
+      },
+    });
+    if (mappings.length === 0) return EMPTY_RESULT;
+
+    const overrides = await db.productChannelPrice.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        productId,
+        connectionId: { in: mappings.map((mapping) => mapping.connectionId) },
+      },
+      select: { connectionId: true },
+    });
+    const overridden = new Set(overrides.map((row) => row.connectionId));
+
+    const outcomes: ChannelAvailabilityOutcome[] = [];
+    let enqueued = 0;
+    for (const mapping of mappings) {
+      const base = { productId, connectionId: mapping.connectionId, type };
+      // Mesmo criterio da pausa: so o que NOS publicamos tem `externalCode`
+      // igual ao nosso id, e e por ele que o adapter acha o item la.
+      if (mapping.externalId !== productId) {
+        outcomes.push({ ...base, decision: 'NOT_PUBLISHED_BY_US' });
+        continue;
+      }
+      if (overridden.has(mapping.connectionId)) {
+        outcomes.push({ ...base, decision: 'CHANNEL_PRICE_OVERRIDES' });
+        continue;
+      }
+      const attemptEpoch = await db.providerCommandJournal.count({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          connectionId: mapping.connectionId,
+          externalId: productId,
+          type,
+        },
+      });
+      const merchantRef = merchantRefFromConfig(
+        mapping.connection.config,
+        mapping.connectionId,
+      );
+      const idempotencyKey = deriveCommandIdempotencyKey({
+        connectionId: mapping.connectionId,
+        merchantRef,
+        externalId: productId,
+        type,
+        attemptEpoch,
+      });
+      await db.providerCommandJournal.upsert({
+        where: {
+          connectionId_idempotencyKey: {
+            connectionId: mapping.connectionId,
+            idempotencyKey,
+          },
+        },
+        create: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          connectionId: mapping.connectionId,
+          merchantRef,
+          externalId: productId,
+          type,
+          idempotencyKey,
+          payload: { priceCents, reason: context.reason },
+          requestedBy: context.requestedBy,
+        },
+        update: {},
+      });
+      enqueued += 1;
+      outcomes.push({ ...base, decision: 'ENQUEUED' });
+    }
+
+    if (this.audit && outcomes.length > 0) {
+      await this.audit.createWithin(db, {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        userId: context.actorId ?? null,
+        action: 'channel_catalog.item_price_changed',
+        entity: 'Product',
+        entityId: productId,
+        after: {
+          priceCents,
+          reason: context.reason,
+          requestedBy: context.requestedBy,
+          channels: outcomes.map((outcome) => ({
+            connectionId: outcome.connectionId,
+            decision: outcome.decision,
+            command: outcome.type,
+          })),
+        },
+      });
+    }
+    return { enqueued, outcomes };
+  }
+
+  /**
+   * Escoa AGORA as conexoes que acabaram de receber comando.
+   *
+   * Chamado pelo dono da transacao DEPOIS do commit — nunca de dentro de
+   * `propagate`: la o comando ainda nao e visivel para a conexao do drain (e,
+   * se a transacao der rollback, nao existe). Fire-and-forget de proposito:
+   * a resposta da tela nao espera o parceiro, e uma falha aqui nao e perda,
+   * porque o comando continua PENDING no diario e a varredura de 5 s o
+   * reencontra. O drain reivindica cada linha com `PENDING -> IN_FLIGHT`
+   * condicional, entao correr em paralelo com a varredura e seguro: cada
+   * comando sai uma vez.
+   *
+   * Uma chamada por conexao, mesmo que varios produtos tenham enfileirado
+   * nela: o drain de uma conexao ja leva todos os seus comandos devidos.
+   */
+  drainNow(
+    result: ChannelAvailabilityResult,
+    scope: Pick<ChannelAvailabilityScope, 'tenantId'>,
+  ): void {
+    const drain = immediateDrain;
+    if (!drain) return;
+    const connectionIds = new Set(
+      result.outcomes
+        .filter((outcome) => outcome.decision === 'ENQUEUED')
+        .map((outcome) => outcome.connectionId),
+    );
+    for (const connectionId of connectionIds) {
+      // `Promise.resolve().then` cobre tambem o throw SINCRONO do escoador:
+      // um `drain(id).catch` deixaria esse caso subir ate a rota que acabou
+      // de salvar a disponibilidade — e a disponibilidade JA esta salva.
+      void Promise.resolve()
+        .then(() => drain(connectionId, scope.tenantId))
+        .catch(() => {
+          /* a varredura de 5 s reencontra o comando, que continua PENDING */
+        });
+    }
   }
 
   /**

@@ -5124,6 +5124,12 @@ enum ProviderCommandType {
   REQUEST_DRIVER
   /// Cancela SO o entregador (o pedido continua vivo). Mesma regra do acima.
   CANCEL_DRIVER_REQUEST
+  /// Preco alterado no cadastro sobe ao parceiro por PATCH /items/price
+  /// (valor ABSOLUTO: reaplicar converge). Enfileirado como a pausa: a
+  /// homologacao do catalogo cobra que a mudanca de preco reflita na loja
+  /// sem republicar o cardapio inteiro. Carrega o nosso id de produto em
+  /// `externalId` e `{ priceCents }` no payload.
+  UPDATE_CATALOG_ITEM_PRICE
   /// Responde uma avaliacao em nome da loja. ESTE e enfileirado: responder e
   /// idempotente do lado do parceiro (uma resposta por avaliacao) e o diario
   /// da retry e auditoria de graca.

@@ -1116,6 +1116,64 @@ export type MerchantOpeningHours = {
 };
 
 /**
+ * "Cadastro no iFood" (checklist Merchant, item 1): o que o parceiro tem da
+ * loja — nome, razao social, operacoes declaradas e endereco — mais a lista
+ * do que a credencial enxerga. Shapes da DOC PUBLICA do iFood, ainda NAO
+ * confirmados por sonda: todo campo alem do `id` e nullable e a tela so
+ * mostra o que veio.
+ */
+export type MerchantListing = {
+  id: string;
+  name: string | null;
+  corporateName: string | null;
+};
+
+export type MerchantProfileOperation = {
+  /** delivery / takeout / indoor… — traduzido na tela; desconhecido sai cru. */
+  name: string;
+  salesChannels: string[];
+};
+
+export type MerchantProfileAddress = {
+  street: string | null;
+  number: string | null;
+  complement: string | null;
+  neighborhood: string | null;
+  city: string | null;
+  state: string | null;
+  postalCode: string | null;
+  country: string | null;
+  latitude: number | null;
+  longitude: number | null;
+};
+
+export type MerchantProfileDetails = {
+  id: string;
+  name: string | null;
+  corporateName: string | null;
+  description: string | null;
+  type: string | null;
+  status: string | null;
+  operations: MerchantProfileOperation[];
+  address: MerchantProfileAddress | null;
+};
+
+/**
+ * Detalhe e lista falham SEPARADOS: `merchant: null` + `merchantReason`
+ * quando so o detalhe falhou (um 404 aqui e merchantId errado na conexao, e
+ * a lista que respondeu e a pista para corrigir); `listedMerchantsReason`
+ * quando so a lista falhou. As duas falhando = `MerchantUnavailable`.
+ */
+export type MerchantProfile = {
+  merchant: MerchantProfileDetails | null;
+  merchantReason: string | null;
+  listedMerchants: MerchantListing[];
+  listedMerchantsReason: string | null;
+  listedPage: { page: number; size: number };
+  fetchedAt: string;
+};
+
+/**
  * Matriz de autoridade da conexao: quem manda em que.
  *
  * E a decisao que governa se o pedido do canal MATERIALIZA aqui — se vira
@@ -1253,9 +1311,25 @@ export type CatalogPublicationBlocker = {
    * grupos. O que ainda trava e grupo obrigatorio sem NENHUMA opcao ativa —
    * publicado assim, o cliente nao conseguiria completar o pedido no parceiro.
    */
-  code: "INVALID_PRICE" | "MISSING_CATEGORY" | "REQUIRED_GROUP_WITHOUT_OPTIONS";
+  /**
+   * `ZERO_PRICE`, `NAME_TOO_LONG` e `DESCRIPTION_TOO_LONG` sao os limites que o
+   * parceiro cobra por item (preco > 0, nome <= 100, descricao <= 500): o
+   * planejador os pega ANTES do PUT para a faixa dizer o que cortar, em vez
+   * de um 400 em ingles depois do clique.
+   */
+  code:
+    | "INVALID_PRICE"
+    | "ZERO_PRICE"
+    | "NAME_TOO_LONG"
+    | "DESCRIPTION_TOO_LONG"
+    | "MISSING_CATEGORY"
+    | "REQUIRED_GROUP_WITHOUT_OPTIONS";
   name: string;
   priceCents?: number;
+  /** Tamanho atual do campo que estourou, em caracteres. */
+  length?: number;
+  /** Teto do parceiro para esse campo, em caracteres. */
+  limit?: number;
   /**
    * Grupo que causou o impedimento, quando o alvo e um grupo. Sem ele um
    * produto com DOIS grupos obrigatorios vazios rende duas linhas identicas
@@ -1357,6 +1431,12 @@ export type CatalogPublicationCategoryResult = {
   error: string | null;
 };
 
+export type CatalogPublicationRejectionKey =
+  | "PARTNER_CONFLICT"
+  | "PARTNER_NOT_FOUND"
+  | "PARTNER_VALIDATION"
+  | "PARTNER_REJECTED";
+
 export type CatalogPublicationItemResult = {
   localProductId: string;
   externalCode: string;
@@ -1371,6 +1451,14 @@ export type CatalogPublicationItemResult = {
   status: "AVAILABLE" | "UNAVAILABLE";
   providerRef: string | null;
   error: string | null;
+  /**
+   * Classe da recusa do parceiro, so em REJECTED (conflito / nao encontrado /
+   * validacao / outra): e o que a tela traduz. O 4xx do iFood vem em ingles e
+   * com nome de DTO; a homologacao cobra que o operador leia uma frase.
+   */
+  outcomeKey: CatalogPublicationRejectionKey | null;
+  /** O texto do parceiro sem o prefixo de status, em fonte pequena sob a classe. */
+  detail: string | null;
   mappingWritten: boolean;
   mappingError: string | null;
   /**
@@ -8191,6 +8279,23 @@ export const api = {
   ) {
     const path = `/integrations/connections/${encodeURIComponent(publicId)}/merchant/status`;
     return apiFetch<MerchantStatus[] | MerchantUnavailable>(
+      options.refresh ? `${path}?refresh=1` : path,
+      { token },
+    );
+  },
+  /**
+   * Cadastro do merchant no iFood (nome, razao social, operacoes, endereco)
+   * + lista do que a credencial enxerga. Cache de 60s no backend; `refresh`
+   * e o botao "Atualizar" da tela e atravessa o cache (piso de 5s no
+   * servidor), pelo mesmo desenho do status.
+   */
+  fetchMerchantProfile(
+    token: string,
+    publicId: string,
+    options: { refresh?: boolean } = {},
+  ) {
+    const path = `/integrations/connections/${encodeURIComponent(publicId)}/merchant/profile`;
+    return apiFetch<MerchantProfile | MerchantUnavailable>(
       options.refresh ? `${path}?refresh=1` : path,
       { token },
     );

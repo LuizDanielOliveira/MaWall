@@ -346,6 +346,39 @@ const enUSIntegrations: IntegrationsResource = {
         loading: "Checking with iFood…",
         unavailable: "Could not reach iFood right now.",
         unavailableWithReason: "Could not reach iFood: {{reason}}",
+        // iFood Merchant homologation checklist, item 1: the store record read
+        // from the partner (GET /merchants and GET /merchants/{id}) shown in UI.
+        profile: {
+          title: "iFood store record",
+          aria: "Store record on iFood",
+          refresh: "Refresh",
+          refreshing: "Refreshing…",
+          loading: "Reading the store record on iFood…",
+          failed: "Could not read the store record on iFood: {{reason}}",
+          name: "Name",
+          corporateName: "Legal name",
+          merchantId: "Merchant ID",
+          kind: "Type / status",
+          operations: "Operations",
+          operationsEmpty: "iFood reported no operations for this store.",
+          address: "Address",
+          addressEmpty: "iFood reported no address for this store.",
+          notInformed: "Not provided",
+          listed: "Stores visible to this credential",
+          listedHint:
+            "Page {{page}}, up to {{size}} per page — {{count}} found.",
+          listedEmpty: "No store listed for this credential.",
+          listedFailed: "Could not list the stores: {{reason}}",
+          linked: "Linked to this connection",
+          fetchedAt: "Read from iFood at {{time}}.",
+          reason: {
+            notFound:
+              "iFood did not find the merchant of this connection — check the merchant ID in the settings",
+            forbidden:
+              "the credential has no access to the Merchant module (401/403 from iFood)",
+            unsupported: "this connection does not expose the store record",
+          },
+        },
         state: {
           ok: "Open",
           warning: "Attention",
@@ -970,6 +1003,12 @@ const enUSIntegrations: IntegrationsResource = {
           title: "Publishing is blocked",
           body: "Fix the items below in the menu and read the plan again.",
           invalidPrice: "Invalid price to publish: {{name}}.",
+          zeroPrice:
+            "{{name}} has a zero price. iFood does not accept items without a price: set a channel price above zero (giveaways are set up as promotions in the partner portal).",
+          nameTooLong:
+            "{{name}}: the name has {{length}} characters and iFood accepts up to {{limit}}. Shorten it in the menu and read the plan again.",
+          descriptionTooLong:
+            "{{name}}: the description has {{length}} characters and iFood accepts up to {{limit}}. Shorten it in the menu and read the plan again.",
           missingCategory:
             "A product without a category cannot be published: {{name}}.",
           requiredGroupEmpty:
@@ -1074,6 +1113,15 @@ const enUSIntegrations: IntegrationsResource = {
             skipped: "Not sent",
           },
           noReason: "The partner gave no reason.",
+          rejection: {
+            conflict:
+              "Conflict at the partner: an item or section with that name already exists there. Adjust the name (or import the iFood menu) and read the plan again.",
+            notFound:
+              "The partner could not find the item or section. Read the plan again to recreate what is missing.",
+            validation:
+              "The partner rejected one of the item fields. Check the detail, fix it in the menu and read the plan again.",
+            rejected: "The partner rejected the item.",
+          },
           imageWarning: "The item went up, but the photo did not: {{reason}}",
         },
         notices: {

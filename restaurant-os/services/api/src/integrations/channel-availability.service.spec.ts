@@ -119,6 +119,8 @@ function buildHarness(
     mappings?: AnyRecord[];
     history?: AnyRecord[];
     emitted?: number;
+    /** Conexoes com preco PROPRIO para o produto (ProductChannelPrice). */
+    priceOverrides?: string[];
   } = {},
 ) {
   const upserts: AnyRecord[] = [];
@@ -126,6 +128,11 @@ function buildHarness(
   const db: AnyRecord = {
     integrationMapping: {
       findMany: jest.fn(async () => options.mappings ?? []),
+    },
+    productChannelPrice: {
+      findMany: jest.fn(async () =>
+        (options.priceOverrides ?? []).map((connectionId) => ({ connectionId })),
+      ),
     },
     providerCommandJournal: {
       findMany: jest.fn(async () => options.history ?? []),
@@ -162,6 +169,108 @@ function publishedMapping(overrides: AnyRecord = {}): AnyRecord {
     ...overrides,
   };
 }
+
+describe('ChannelAvailabilityService.propagatePrice', () => {
+  const PRICE_CONTEXT = {
+    reason: 'Preco alterado no cadastro',
+    actorId: 'user-1',
+    requestedBy: 'cardapio',
+  };
+
+  it('produto sem vinculo nao faz nada — nem auditoria', async () => {
+    const h = buildHarness({ mappings: [] });
+    const result = await h.service.propagatePrice(
+      h.db as never,
+      SCOPE,
+      'produto-1',
+      1990,
+      PRICE_CONTEXT,
+    );
+    expect(result).toEqual({ enqueued: 0, outcomes: [] });
+    expect(h.audits).toHaveLength(0);
+  });
+
+  it('preco invalido nem consulta o banco', async () => {
+    const h = buildHarness({ mappings: [publishedMapping()] });
+    await h.service.propagatePrice(h.db as never, SCOPE, 'produto-1', 12.5, PRICE_CONTEXT);
+    await h.service.propagatePrice(h.db as never, SCOPE, 'produto-1', -1, PRICE_CONTEXT);
+    expect(h.db.integrationMapping.findMany).not.toHaveBeenCalled();
+  });
+
+  it('produto publicado por nos => UPDATE_CATALOG_ITEM_PRICE com o preco no payload', async () => {
+    const h = buildHarness({ mappings: [publishedMapping()], emitted: 2 });
+    const result = await h.service.propagatePrice(
+      h.db as never,
+      SCOPE,
+      'produto-1',
+      1990,
+      PRICE_CONTEXT,
+    );
+
+    expect(result.enqueued).toBe(1);
+    expect(h.upserts).toHaveLength(1);
+    expect(h.upserts[0].create).toMatchObject({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      connectionId: 'conn-1',
+      externalId: 'produto-1',
+      type: 'UPDATE_CATALOG_ITEM_PRICE',
+      payload: { priceCents: 1990, reason: 'Preco alterado no cadastro' },
+      requestedBy: 'cardapio',
+    });
+    // Epoca = quantos comandos de preco ja sairam para o par: a terceira
+    // mudanca ganha chave nova em vez de ser engolida pelo upsert.
+    expect(h.upserts[0].create.idempotencyKey).toBe(
+      deriveCommandIdempotencyKey({
+        connectionId: 'conn-1',
+        merchantRef: 'merchant-1',
+        externalId: 'produto-1',
+        type: 'UPDATE_CATALOG_ITEM_PRICE' as never,
+        attemptEpoch: 2,
+      }),
+    );
+    expect(h.audits[0]).toMatchObject({
+      action: 'channel_catalog.item_price_changed',
+      entityId: 'produto-1',
+      after: { priceCents: 1990 },
+    });
+  });
+
+  it('conexao com preco PROPRIO para o produto nao recebe comando', async () => {
+    const h = buildHarness({
+      mappings: [publishedMapping()],
+      priceOverrides: ['conn-1'],
+    });
+    const result = await h.service.propagatePrice(
+      h.db as never,
+      SCOPE,
+      'produto-1',
+      1990,
+      PRICE_CONTEXT,
+    );
+    expect(result.enqueued).toBe(0);
+    expect(result.outcomes[0].decision).toBe('CHANNEL_PRICE_OVERRIDES');
+    expect(h.upserts).toHaveLength(0);
+    // A decisao fica na trilha: quem pergunta "por que o iFood nao mudou"
+    // le que aquela conexao tem preco proprio.
+    expect(h.audits).toHaveLength(1);
+  });
+
+  it('vinculo manual (externalId do parceiro) nao e publicado por nos', async () => {
+    const h = buildHarness({
+      mappings: [publishedMapping({ externalId: 'codigo-do-parceiro' })],
+    });
+    const result = await h.service.propagatePrice(
+      h.db as never,
+      SCOPE,
+      'produto-1',
+      1990,
+      PRICE_CONTEXT,
+    );
+    expect(result.outcomes[0].decision).toBe('NOT_PUBLISHED_BY_US');
+    expect(h.upserts).toHaveLength(0);
+  });
+});
 
 describe('ChannelAvailabilityService.propagate', () => {
   it('produto sem vinculo de canal nao faz NADA', async () => {

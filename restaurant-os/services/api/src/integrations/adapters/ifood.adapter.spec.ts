@@ -1202,6 +1202,156 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     });
   });
 
+  describe('UPDATE_CATALOG_ITEM_PRICE (PATCH /items/price)', () => {
+    // Checklist Catalog: preco alterado no cadastro reflete na loja sem
+    // republicar. O comando carrega o NOSSO id; o `itemId` do parceiro sai
+    // do catalogo lido na hora, como no status.
+    // Ordem das chaves IMPORTA: o stub casa por `includes`, e a URL das
+    // categorias (`/catalogs/cat-1/categories?includeItems=true`) contem
+    // `/catalogs` — a chave mais especifica vem primeiro.
+    const catalogStubs = (priceValue: number) => ({
+      '/oauth/token': [TOKEN_OK],
+      'includeItems=true': [
+        {
+          status: 200,
+          body: [
+            {
+              id: 'c1',
+              name: 'Lanches',
+              status: 'AVAILABLE',
+              items: [
+                {
+                  id: 'i1',
+                  externalCode: 'produto-1',
+                  name: 'X-Salada',
+                  price: { value: priceValue },
+                  status: 'AVAILABLE',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      '/catalogs': [
+        {
+          status: 200,
+          body: [{ catalogId: 'cat-1', context: ['DEFAULT'] }],
+        },
+      ],
+    });
+    const priceCommand = (payload?: Record<string, unknown>) => ({
+      type: commandType('UPDATE_CATALOG_ITEM_PRICE'),
+      externalId: 'produto-1',
+      idempotencyKey: 'price-1',
+      payload,
+    });
+
+    it('e um comando declarado pelo adapter', () => {
+      expect(adapterCommands()).toContain('UPDATE_CATALOG_ITEM_PRICE');
+    });
+
+    it('traduz o nosso id para o itemId do parceiro e envia o preco em reais', async () => {
+      const { adapter, calls } = buildAdapter({
+        ...catalogStubs(12.5),
+        '/items/price': [{ status: 200 }],
+      });
+
+      const outcome = await adapter.sendCommand(
+        context,
+        priceCommand({ priceCents: 1990 }),
+      );
+
+      expect(outcome).toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'PRICE:1990:i1',
+      });
+      const patch = calls.find((call) => call.url.endsWith('/items/price'));
+      expect(patch?.method).toBe('PATCH');
+      expect(patch?.url).toContain('/catalog/v2.0/merchants/merchant-1/items/price');
+      expect(JSON.parse(String(patch?.body))).toEqual({
+        itemId: 'i1',
+        price: { value: 19.9 },
+      });
+    });
+
+    it('item ja no preco pedido e sucesso SEM PATCH (retry nao entra em loop)', async () => {
+      const { adapter, calls } = buildAdapter(catalogStubs(19.9));
+
+      const outcome = await adapter.sendCommand(
+        context,
+        priceCommand({ priceCents: 1990 }),
+      );
+
+      expect(outcome.kind).toBe('SUCCESS');
+      expect(calls.some((call) => call.url.endsWith('/items/price'))).toBe(
+        false,
+      );
+    });
+
+    it('item que nao esta no catalogo do parceiro e recusa definitiva', async () => {
+      const { adapter } = buildAdapter(catalogStubs(12.5));
+
+      const outcome = await adapter.sendCommand(context, {
+        ...priceCommand({ priceCents: 1990 }),
+        externalId: 'produto-inexistente',
+      });
+
+      expect(outcome).toEqual({
+        kind: 'PERMANENT',
+        error: 'IFOOD_ITEM_NOT_IN_CATALOG:produto-inexistente',
+      });
+    });
+
+    it('payload sem preco inteiro e recusa definitiva sem tocar a rede', async () => {
+      const { adapter, calls } = buildAdapter(catalogStubs(12.5));
+
+      expect(await adapter.sendCommand(context, priceCommand())).toEqual({
+        kind: 'PERMANENT',
+        error: 'IFOOD_ITEM_PRICE_INVALID:undefined',
+      });
+      expect(
+        await adapter.sendCommand(context, priceCommand({ priceCents: 12.5 })),
+      ).toEqual({
+        kind: 'PERMANENT',
+        error: 'IFOOD_ITEM_PRICE_INVALID:12.5',
+      });
+      expect(calls).toHaveLength(0);
+    });
+
+    it('4xx e recusa classificada; 5xx e transitorio', async () => {
+      const rejected = buildAdapter({
+        ...catalogStubs(12.5),
+        '/items/price': [
+          {
+            status: 400,
+            body: { error: { code: 'BadRequest', message: 'price invalid' } },
+          },
+        ],
+      });
+      const outcome = await rejected.adapter.sendCommand(
+        context,
+        priceCommand({ priceCents: 1990 }),
+      );
+      expect(outcome.kind).toBe('PERMANENT');
+      expect(outcome.kind === 'PERMANENT' && outcome.error).toContain(
+        'price invalid',
+      );
+
+      const unavailable = buildAdapter({
+        ...catalogStubs(12.5),
+        '/items/price': [{ status: 503 }],
+      });
+      expect(
+        (
+          await unavailable.adapter.sendCommand(
+            context,
+            priceCommand({ priceCents: 1990 }),
+          )
+        ).kind,
+      ).toBe('TRANSIENT');
+    });
+  });
+
   describe('fetchPartnerCatalog', () => {
     const CATALOGS_OK: StubResponse = {
       status: 200,
@@ -2585,6 +2735,231 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
    * DELETE 204/404/409-RecentlyCreated; opening-hours GET/PUT com a semana
    * inteira.
    */
+  describe('checklist Merchant item 1 — lista e detalhe do merchant', () => {
+    // Shapes da DOC PUBLICA, nao de sonda: estes testes prendem a tolerancia
+    // do parser, nao o formato real do parceiro.
+    it('listMerchants pede page/size e devolve id, name, corporateName', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/merchants?page=': [
+          {
+            status: 200,
+            body: [
+              {
+                id: 'merchant-1',
+                name: 'Loja Teste',
+                corporateName: 'Loja Teste LTDA',
+              },
+              // Campos ausentes viram null, nunca string vazia inventada.
+              { id: 'merchant-2' },
+              // Sem id nao ha como vincular: descartado.
+              { name: 'sem id' },
+              null,
+            ],
+          },
+        ],
+      });
+
+      await expect(
+        adapter.listMerchants(context, { page: 2, size: 10 }),
+      ).resolves.toEqual([
+        {
+          id: 'merchant-1',
+          name: 'Loja Teste',
+          corporateName: 'Loja Teste LTDA',
+        },
+        { id: 'merchant-2', name: null, corporateName: null },
+      ]);
+      const list = calls.find((call) => call.url.includes('/merchants?'));
+      expect(list?.method).toBe('GET');
+      expect(list?.url).toBe(
+        'https://merchant-api.ifood.com.br/merchant/v1.0/merchants?page=2&size=10',
+      );
+    });
+
+    it('listMerchants: padrao page=1&size=50 e teto 100', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/merchants?page=': [{ status: 200, body: [] }],
+      });
+      await adapter.listMerchants(context);
+      await adapter.listMerchants(context, { page: 0, size: 500 });
+      const urls = calls
+        .filter((call) => call.url.includes('/merchants?'))
+        .map((call) => call.url.split('?')[1]);
+      expect(urls).toEqual(['page=1&size=50', 'page=1&size=100']);
+    });
+
+    it('lista vazia (204, [] ou corpo nulo) nunca lanca', async () => {
+      for (const stub of [
+        { status: 204 },
+        { status: 200, body: [] },
+        { status: 200, body: null },
+      ] as StubResponse[]) {
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          '/merchants?page=': [stub],
+        });
+        await expect(adapter.listMerchants(context)).resolves.toEqual([]);
+      }
+    });
+
+    it('listMerchants: 401/403 e erro tipado NAO repetivel; 5xx/429 repetivel', async () => {
+      for (const status of [401, 403]) {
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          '/merchants?page=': [{ status, body: { error: 'no scope' } }],
+        });
+        await expect(adapter.listMerchants(context)).rejects.toMatchObject({
+          code: 'IFOOD_MERCHANT_FORBIDDEN',
+          retryable: false,
+        });
+      }
+      for (const status of [429, 503]) {
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          '/merchants?page=': [{ status, body: { message: 'later' } }],
+        });
+        await expect(adapter.listMerchants(context)).rejects.toMatchObject({
+          code: 'IFOOD_MERCHANTS_LIST_FAILED',
+          retryable: true,
+        });
+      }
+    });
+
+    it('fetchMerchantDetails le GET /merchants/{id} e saneia operacoes e endereco', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/merchants/merchant-1': [
+          {
+            status: 200,
+            body: {
+              id: 'merchant-1',
+              name: 'Loja Teste',
+              corporateName: 'Loja Teste LTDA',
+              type: 'RESTAURANT',
+              status: 'AVAILABLE',
+              averageTicket: 42, // extra da doc: fica de fora
+              operations: [
+                { name: 'DELIVERY', salesChannels: ['IFOOD', 'WHITELABEL'] },
+                // Dialeto antigo: type + salesChannel singular.
+                { type: 'TAKEOUT', salesChannel: 'IFOOD' },
+                'INDOOR',
+                { salesChannels: ['IFOOD'] }, // sem nome: descartada
+              ],
+              address: {
+                street: 'Rua das Flores',
+                number: 123,
+                district: 'Centro',
+                city: 'Sao Paulo',
+                state: 'SP',
+                postalCode: '01000-000',
+                country: 'BR',
+                latitude: '-23.55',
+                longitude: -46.63,
+              },
+            },
+          },
+        ],
+      });
+
+      await expect(adapter.fetchMerchantDetails(context)).resolves.toEqual({
+        id: 'merchant-1',
+        name: 'Loja Teste',
+        corporateName: 'Loja Teste LTDA',
+        description: null,
+        type: 'RESTAURANT',
+        status: 'AVAILABLE',
+        operations: [
+          { name: 'DELIVERY', salesChannels: ['IFOOD', 'WHITELABEL'] },
+          { name: 'TAKEOUT', salesChannels: ['IFOOD'] },
+          { name: 'INDOOR', salesChannels: [] },
+        ],
+        address: {
+          street: 'Rua das Flores',
+          number: '123',
+          complement: null,
+          neighborhood: 'Centro',
+          city: 'Sao Paulo',
+          state: 'SP',
+          postalCode: '01000-000',
+          country: 'BR',
+          latitude: -23.55,
+          longitude: -46.63,
+        },
+      });
+      const details = calls.find((call) =>
+        call.url.endsWith('/merchants/merchant-1'),
+      );
+      expect(details?.method).toBe('GET');
+    });
+
+    it('detalhe sem operacoes/endereco devolve [] e null — nada inventado', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/merchants/merchant-1': [
+          { status: 200, body: { name: 'So nome', address: {} } },
+        ],
+      });
+      await expect(adapter.fetchMerchantDetails(context)).resolves.toEqual({
+        id: 'merchant-1',
+        name: 'So nome',
+        corporateName: null,
+        description: null,
+        type: null,
+        status: null,
+        operations: [],
+        address: null,
+      });
+    });
+
+    it('404 do detalhe e MERCHANT_NOT_FOUND, nao repetivel', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/merchants/merchant-1': [
+          { status: 404, body: { error: { code: 'NotFound' } } },
+        ],
+      });
+      await expect(adapter.fetchMerchantDetails(context)).rejects.toMatchObject(
+        { code: 'IFOOD_MERCHANT_NOT_FOUND', retryable: false },
+      );
+    });
+
+    it('detalhe: 401/403 nao repetivel; 5xx/429 repetivel; 2xx sem objeto e malformed', async () => {
+      for (const status of [401, 403]) {
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          '/merchants/merchant-1': [{ status, body: {} }],
+        });
+        await expect(
+          adapter.fetchMerchantDetails(context),
+        ).rejects.toMatchObject({
+          code: 'IFOOD_MERCHANT_FORBIDDEN',
+          retryable: false,
+        });
+      }
+      for (const status of [429, 502]) {
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          '/merchants/merchant-1': [{ status, body: { message: 'later' } }],
+        });
+        await expect(
+          adapter.fetchMerchantDetails(context),
+        ).rejects.toMatchObject({
+          code: 'IFOOD_MERCHANT_DETAILS_FAILED',
+          retryable: true,
+        });
+      }
+      const malformed = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/merchants/merchant-1': [{ status: 200, body: [] }],
+      });
+      await expect(
+        malformed.adapter.fetchMerchantDetails(context),
+      ).rejects.toMatchObject({ code: 'IFOOD_MERCHANT_DETAILS_MALFORMED' });
+    });
+  });
+
   describe('Onda 2 — merchant: status operacional', () => {
     it('mapeia operacao, validations e reopenable do shape real do parceiro', async () => {
       const { adapter } = buildAdapter({

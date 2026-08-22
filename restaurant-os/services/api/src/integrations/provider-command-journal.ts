@@ -79,6 +79,9 @@ export const PROVIDER_COMMAND_REPLAY_SAFETY: Readonly<
   // PATCH para um status ABSOLUTO (AVAILABLE/UNAVAILABLE). Reaplicar converge.
   PAUSE_CATALOG_ITEM: 'REPLAY_SAFE',
   RESUME_CATALOG_ITEM: 'REPLAY_SAFE',
+  // PATCH para um preco ABSOLUTO (`{priceCents}` no payload). Reaplicar
+  // converge: o item fica com o ultimo preco pedido, nunca soma.
+  UPDATE_CATALOG_ITEM_PRICE: 'REPLAY_SAFE',
   // Relatos de logistica da frota PROPRIA: cada um afirma um estado absoluto
   // do pedido ("saiu", "chegou"), nao um incremento, e nenhum move dinheiro. O
   // proprio adapter ja registra a prova ao mapear o 409 destes POSTs: "o pedido
