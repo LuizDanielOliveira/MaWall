@@ -60,6 +60,12 @@ export type ChannelOrderPayload = {
   items?: ChannelOrderItemPayload[];
   deliveredBy?: string | null;
   deliveryFeeCents?: number | null;
+  /** Soma dos itens declarada pelo parceiro (antes de taxa e cupom). */
+  subTotalCents?: number | null;
+  /** Taxas adicionais do parceiro (servico, embalagem). */
+  additionalFeesCents?: number | null;
+  /** Cupons/beneficios abatidos do total (valor positivo). */
+  benefitsCents?: number | null;
   pendingCents?: number | null;
   deliveryObservations?: string | null;
   /** Codigo que o ENTREGADOR informa na coleta (deliveredBy=IFOOD). */
@@ -174,6 +180,8 @@ export type MaterializationPlan = {
     latitude: number | null;
     longitude: number | null;
     feeCents: number | null;
+    /** Taxas adicionais do parceiro (servico, embalagem); null = nao mandou. */
+    additionalFeesCents: number | null;
     /** Zero significa que o marketplace ja recebeu do cliente. */
     pendingCents: number | null;
     observations: string | null;
@@ -395,6 +403,23 @@ export function channelItemOptionsUnitCents(
       unitCents = unitCents / quantity;
     }
   }
+
+  // O TOTAL DA LINHA declarado pelo parceiro e o que o cliente pagou por ela.
+  // Quando nem o optionsPrice declarado nem a soma das opcoes fecham com esse
+  // total (o sandbox do iFood manda customizacoes de terceiro nivel fora do
+  // optionsPrice: 500 + 800 declarados para uma linha de 1600), a linha
+  // vence: o resto e o complemento que faltou contar. So sobe, nunca desce —
+  // cobrar menos que o declarado e exatamente o erro que o caixa nao pega.
+  if (
+    Number.isSafeInteger(quantity) &&
+    quantity >= 1 &&
+    baseCents !== null &&
+    lineCents !== null &&
+    lineCents % quantity === 0
+  ) {
+    const impliedUnitCents = lineCents / quantity - baseCents;
+    if (impliedUnitCents > unitCents) unitCents = impliedUnitCents;
+  }
   return unitCents;
 }
 
@@ -591,10 +616,19 @@ export function planChannelOrderMaterialization(
         totalCents,
       },
       items: planned,
-      // Publicado em vez de corrigido: a diferenca costuma ser taxa de entrega
-      // ou promocao que o parceiro nao detalha. Forcar `totalCents` a igualar a
-      // soma dos itens apagaria a evidencia dessa diferenca.
-      totalDivergenceCents: totalCents - subtotalCents,
+      // Publicado em vez de corrigido, mas LIQUIDO do que o parceiro explica:
+      // taxa de entrega, taxas adicionais e cupom entram na conta do parceiro
+      // (orderAmount = subTotal + deliveryFee + additionalFees - benefits) e
+      // nao sao divergencia. Ate 22/08/2026 a taxa de entrega inteira aparecia
+      // como "Divergencia de R$ X" na nota do pedido — o analista da
+      // homologacao le isso como erro de soma. So o que sobrar depois de
+      // abater o explicado e divergencia de verdade.
+      totalDivergenceCents:
+        totalCents -
+        subtotalCents -
+        (intCents(payload.deliveryFeeCents) ?? 0) -
+        (intCents(payload.additionalFeesCents) ?? 0) +
+        (intCents(payload.benefitsCents) ?? 0),
       awaitingAcceptance: AWAITING_ACCEPTANCE.has(sourceStatus),
       delivery: extractChannelDelivery(payload),
     },
@@ -630,6 +664,7 @@ export function extractChannelDelivery(payload: ChannelOrderPayload) {
     latitude: nullIsland ? null : latitude,
     longitude: nullIsland ? null : longitude,
     feeCents: finite(payload.deliveryFeeCents),
+    additionalFeesCents: finite(payload.additionalFeesCents),
     pendingCents: finite(payload.pendingCents),
     observations: text(payload.deliveryObservations),
   };

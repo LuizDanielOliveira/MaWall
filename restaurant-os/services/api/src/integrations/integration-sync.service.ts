@@ -3850,6 +3850,13 @@ export function buildChannelFulfillmentNote(
       `Taxa de entrega: ${formatMoney(delivery.feeCents, regionalization, { whitespace: 'ascii' })}`,
     );
   }
+  // Taxa de servico/embalagem do parceiro: entra na conta dele, e nomeada
+  // aqui para nao sobrar como "divergencia" na linha de baixo.
+  if (delivery.additionalFeesCents) {
+    linhas.push(
+      `Taxas adicionais do parceiro: ${formatMoney(delivery.additionalFeesCents, regionalization, { whitespace: 'ascii' })}`,
+    );
+  }
   if (delivery.pendingCents !== null) {
     linhas.push(
       delivery.pendingCents === 0

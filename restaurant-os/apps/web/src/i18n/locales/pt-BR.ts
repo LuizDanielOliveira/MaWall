@@ -129,6 +129,7 @@ const ptBR = {
   },
 
   common: {
+    back: "Voltar",
     moneyInput: {
       empty: "Informe um valor monetário.",
       negative: "O valor não pode ser negativo.",
