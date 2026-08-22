@@ -794,6 +794,11 @@ export class IntegrationSyncService {
           'A sincronizacao excedeu o limite seguro de paginas.',
         );
       }
+      /** Acks das paginas deste run, enviados so depois do commit final. */
+      const pendingAcknowledgements: Array<{
+        pageNumber: number;
+        eventIds: string[];
+      }> = [];
       for (
         let pageNumber = run.pagesProcessed;
         !run.sourceExhausted && pageNumber < limits.maxPages;
@@ -857,25 +862,29 @@ export class IntegrationSyncService {
         persisted += outcome.persisted;
         deduplicated += records.length - outcome.persisted;
 
-        // Confirma DEPOIS de persistir, nunca antes. Se a gravacao falhar, o
-        // evento nao foi confirmado e volta no proximo ciclo — que e a
-        // recuperacao que o provedor oferece. Confirmar antes o perderia para
-        // sempre.
-        //
-        // A falha do ack nao derruba a sincronizacao: os dados ja estao
-        // salvos, e o unico custo de nao confirmar e reprocessar um evento que
-        // o upsert idempotente absorve.
-        if (page.acknowledgeTokens?.length && adapter.sendCommand) {
-          try {
-            await adapter.sendCommand(this.connections.context(connection), {
-              type: 'ACKNOWLEDGE_EVENTS',
-              externalId: `sync:${run.id}`,
-              idempotencyKey: `ack:${run.id}:${pageNumber}`,
-              payload: { eventIds: page.acknowledgeTokens },
-            });
-          } catch {
-            /* reprocessar e barato; perder evento nao e */
-          }
+        // Pedido cujo detalhe deu 404: o adapter ja decidiu NAO confirmar o
+        // evento (volta no proximo polling). So o caso em que ele desistiu
+        // (evento velho demais) vira pendencia — o PDV nunca viu o pedido e
+        // alguem precisa conferir no Gestor de Pedidos.
+        await this.recordUnavailableOrders(
+          connection,
+          run.executionRevision,
+          (page as { unavailableOrders?: unknown }).unavailableOrders,
+        );
+
+        // Confirma DEPOIS do commit final, nunca antes. Ate 21/08/2026 o ack
+        // saia aqui, entre a pagina staged e a transacao que a promove: uma
+        // falha NAO retryable naquela transacao (revisao de conexao alterada,
+        // conflito de entrega ja baixada, erro de banco) apagava os registros
+        // staged do run inteiro — com o evento JA confirmado no parceiro, o
+        // pedido sumia dos dois lados. Segurando o ack ate o commit, a mesma
+        // falha deixa o evento voltar no proximo polling, que e a recuperacao
+        // que o provedor oferece; o upsert idempotente absorve a reentrega.
+        if (page.acknowledgeTokens?.length) {
+          pendingAcknowledgements.push({
+            pageNumber,
+            eventIds: page.acknowledgeTokens,
+          });
         }
 
         nextCursor = page.nextCursor;
@@ -1039,6 +1048,24 @@ export class IntegrationSyncService {
         });
         return finished;
       });
+
+      // Os dados estao COMMITADOS: agora o evento pode ser confirmado. A
+      // falha do ack nao derruba a sincronizacao — o unico custo de nao
+      // confirmar e reprocessar um evento que o upsert idempotente absorve.
+      if (adapter.sendCommand) {
+        for (const ack of pendingAcknowledgements) {
+          try {
+            await adapter.sendCommand(this.connections.context(connection), {
+              type: 'ACKNOWLEDGE_EVENTS',
+              externalId: `sync:${run.id}`,
+              idempotencyKey: `ack:${run.id}:${ack.pageNumber}`,
+              payload: { eventIds: ack.eventIds },
+            });
+          } catch {
+            /* reprocessar e barato; perder evento nao e */
+          }
+        }
+      }
 
       // O pedido do marketplace acabou de existir: avisa as telas abertas.
       //
@@ -1520,6 +1547,86 @@ export class IntegrationSyncService {
           });
       return { claimed: true as const, receiptId: receipt.id, leaseToken };
     });
+  }
+
+  /**
+   * Pedidos cujo detalhe respondeu 404 no pull (consistencia eventual do
+   * parceiro). O adapter segura o ack dos nao-expirados — eles voltam sozinhos
+   * no proximo polling. Os EXPIRADOS (evento com mais de 10 min) foram
+   * confirmados para nao inflar o polling por 8 h, e por isso viram pendencia
+   * CRITICAL: e um pedido que o parceiro anunciou e o PDV nunca mostrou.
+   *
+   * Chave por pedido: o mesmo pedido reaparecendo nao abre dez pendencias.
+   * Falha aqui nao derruba o sync — a pendencia e diagnostico, nao dado.
+   */
+  private async recordUnavailableOrders(
+    connection: { id: string; tenantId: string; branchId: string },
+    executionRevision: number,
+    raw: unknown,
+  ) {
+    if (!Array.isArray(raw) || raw.length === 0) return;
+    const now = new Date();
+    for (const entry of raw) {
+      if (!entry || typeof entry !== 'object') continue;
+      const item = entry as {
+        orderId?: unknown;
+        eventCode?: unknown;
+        eventCreatedAt?: unknown;
+        expired?: unknown;
+      };
+      if (typeof item.orderId !== 'string' || !item.orderId) continue;
+      if (item.expired !== true) {
+        unavailableOrderLogger.warn(
+          `Detalhe do pedido ${item.orderId} indisponivel (404); evento ${String(item.eventCode ?? '?')} segurado para o proximo polling.`,
+        );
+        continue;
+      }
+      const issueKey = `ORDER_DETAIL_UNAVAILABLE:${item.orderId}`;
+      try {
+        await this.prisma.integrationReconciliationIssue.upsert({
+          where: {
+            connectionId_executionRevision_issueKey: {
+              connectionId: connection.id,
+              executionRevision,
+              issueKey,
+            },
+          },
+          create: {
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            connectionId: connection.id,
+            executionRevision,
+            issueKey,
+            issueType: 'ORDER_DETAIL_UNAVAILABLE',
+            severity: 'CRITICAL',
+            entityType: IntegrationEntityType.ORDER,
+            externalId: item.orderId,
+            expected: {
+              eventCode: String(item.eventCode ?? 'UNKNOWN'),
+              eventCreatedAt:
+                typeof item.eventCreatedAt === 'string'
+                  ? item.eventCreatedAt
+                  : null,
+            },
+            actual: {
+              detail: 'HTTP 404 por mais de 10 minutos; evento confirmado e descartado',
+              gaveUpAt: now.toISOString(),
+            },
+          },
+          update: {
+            lastSeenAt: now,
+            actual: {
+              detail: 'HTTP 404 por mais de 10 minutos; evento confirmado e descartado',
+              gaveUpAt: now.toISOString(),
+            },
+          },
+        });
+      } catch (error) {
+        unavailableOrderLogger.error(
+          `Falha ao registrar pendencia do pedido ${item.orderId}: ${safeErrorMessage(error)}`,
+        );
+      }
+    }
   }
 
   private async persistPage(input: {
@@ -2266,6 +2373,8 @@ export const PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS = 5 * 60_000;
  * modulo, nao num service.
  */
 const providerCommandDrainLogger = new Logger('ProviderCommandDrain');
+/** Pedido anunciado pelo parceiro cujo detalhe nao pode ser lido (404). */
+const unavailableOrderLogger = new Logger('ChannelOrderDetailUnavailable');
 
 /**
  * Envia os comandos devidos e registra o desfecho.
@@ -3391,23 +3500,38 @@ export async function linkChannelOrders(
            * quem cancelou foi o parceiro. O MOTIVO e obrigatorio e e ele que
            * explica a corrida que sumiu.
            *
-           * Corrida ja baixada LANCA e aborta a transacao inteira, o que e o
-           * comportamento certo: o parceiro dizer "cancelado" depois de a
+           * Corrida ja baixada LANCA: o parceiro dizer "cancelado" depois de a
            * mercadoria ter sido entregue e recebida e uma divergencia que
-           * precisa de humano, nao de um update silencioso.
+           * precisa de humano, nao de um update silencioso. Ate 21/08/2026 o
+           * lancamento abortava a transacao INTEIRA da pagina — e, com o ack
+           * segurado ate o commit, o mesmo evento voltaria a cada polling
+           * derrubando todos os outros pedidos da conexao junto. A divergencia
+           * continua exigindo humano: ela vira pendencia CRITICAL por pedido,
+           * e a pagina segue.
            */
-          await cancelDeliveryWithin(
-            tx,
-            {
-              tenantId: connection.tenantId,
-              branchId: connection.branchId,
+          try {
+            await cancelDeliveryWithin(
+              tx,
+              {
+                tenantId: connection.tenantId,
+                branchId: connection.branchId,
+                orderId: existing.orderId,
+              },
+              {
+                reason: 'Cancelado no canal pelo parceiro.',
+                cancelledById: null,
+              },
+            );
+          } catch (error) {
+            if (!(error instanceof ConflictException)) throw error;
+            await raiseTerminalDivergenceIssue(tx, connection, {
+              externalId: existing.externalId,
               orderId: existing.orderId,
-            },
-            {
-              reason: 'Cancelado no canal pelo parceiro.',
-              cancelledById: null,
-            },
-          );
+              executionRevision: input.executionRevision,
+              partnerStatus: 'CANCELLED',
+              detail: safeErrorMessage(error),
+            });
+          }
         }
         updatedSink?.push(existing.orderId);
       }
@@ -3712,6 +3836,57 @@ async function loadProductMappings(
  * tambem desbloqueia todos os pedidos futuros que usem o mesmo item, em vez de
  * exigir uma decisao por pedido.
  */
+/**
+ * O parceiro declarou um estado terminal que o pedido local nao pode mais
+ * assumir (ex.: CANCELLED depois de a entrega ter sido baixada e recebida).
+ * Nao e erro de sistema: e uma divergencia que precisa de humano (estorno?
+ * contestacao?). Uma pendencia por pedido; reentrega do evento so renova
+ * `lastSeenAt`.
+ */
+async function raiseTerminalDivergenceIssue(
+  tx: Prisma.TransactionClient,
+  connection: { id: string; tenantId: string; branchId: string },
+  input: {
+    externalId: string;
+    orderId: string;
+    executionRevision: number;
+    partnerStatus: string;
+    detail: string;
+  },
+) {
+  const issueKey = `ORDER_TERMINAL_DIVERGENCE:${input.externalId}`;
+  const actual = {
+    orderId: input.orderId,
+    partnerStatus: input.partnerStatus,
+    detail: input.detail,
+  };
+  await tx.integrationReconciliationIssue.upsert({
+    where: {
+      connectionId_executionRevision_issueKey: {
+        connectionId: connection.id,
+        executionRevision: input.executionRevision,
+        issueKey,
+      },
+    },
+    create: {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      connectionId: connection.id,
+      executionRevision: input.executionRevision,
+      issueKey,
+      issueType: 'ORDER_TERMINAL_DIVERGENCE',
+      severity: 'CRITICAL',
+      entityType: IntegrationEntityType.ORDER,
+      externalId: input.externalId,
+      localEntityType: 'Order',
+      localEntityId: input.orderId,
+      expected: { partnerStatus: input.partnerStatus },
+      actual,
+    },
+    update: { lastSeenAt: new Date(), actual },
+  });
+}
+
 async function raiseProductMappingIssues(
   tx: Prisma.TransactionClient,
   connection: { id: string; tenantId: string; branchId: string },

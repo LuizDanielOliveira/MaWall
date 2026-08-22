@@ -198,12 +198,12 @@ const enUSIntegrations: IntegrationsResource = {
           homologation_order: {
             title: "Order module homologation",
             detail:
-              "In the Partner Portal run the self-service homologation: confirm, cancel, dispatch and conclude. Requires a company account and allows one attempt every 4 hours.",
+              "Self-service wizard in Developer Portal > Homologation > New homologation (app owner only, company account): app, test store, Polling; tests connectivity, confirm, cancel, dispatch and conclude. Instant report plus a final expert review. Rejected: fix and retry only 4 hours later. If the Portal still shows the legacy process, it is a ticket + ~45 minute session and a 15 day wait per failure.",
           },
           homologation_logistics: {
             title: "Logistics module homologation",
             detail:
-              "Schedule the 45 to 60 minute remote-access session in the Portal. Delivery code verification is mandatory; failing costs a 15 day wait.",
+              "Only for integrators that run a fleet on behalf of the store. A store with its own delivery closes the loop through the Order module (dispatch as MERCHANT). If homologating: ~45 minute remote-access session, order assignDriver > goingToOrigin > arrivedAtOrigin > dispatch > arrivedAtDestination and mandatory delivery code; failing costs a 15 day wait.",
           },
           homologation_financial: {
             title: "Financial module homologation",
@@ -456,7 +456,7 @@ const enUSIntegrations: IntegrationsResource = {
         noCredential:
           "Without the partner credentials (clientId, clientSecret and merchantId) on the connection, nothing leaves this screen: no command reaches iFood.",
         cost:
-          "Sending a production command to a store that is not homologated can burn the registration. Order homologation allows 1 attempt every 4 hours; failing Logistics costs a 15-day wait.",
+          "Sending a production command to a store that is not homologated can burn the registration. Order: wizard with 1 attempt every 4 hours; Catalog, Financial, Merchant and Review: analyst session and a 15-day wait per failure.",
         docLink:
           "Decision record: docs/releases/int01-owner-release-2026-08-16.md",
       },

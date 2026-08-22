@@ -127,20 +127,131 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     ).toBe('merchant-1');
   });
 
-  it('pedido 404 é ignorado (evento atrasado) sem derrubar a página', async () => {
-    const { adapter } = buildAdapter({
-      '/oauth/token': [TOKEN_OK],
-      'events:polling': [
-        { status: 200, body: [{ code: 'CAN', orderId: 'order-x' }] },
-      ],
-      '/order/v1.0/orders/order-x': [{ status: 404 }],
+  /**
+   * 404 no detalhe logo depois do evento e consistencia eventual documentada
+   * pelo iFood ("retry com backoff por ate 10 min"). O comportamento antigo
+   * — ignorar o pedido E confirmar o evento — era literalmente o "pedido nao
+   * chegou ao PDV" (cancelamento 901) que reprova a homologacao.
+   */
+  describe('detalhe do pedido 404 (consistencia eventual)', () => {
+    const recentEvent = {
+      id: 'ev-x',
+      code: 'PLC',
+      orderId: 'order-x',
+      createdAt: new Date().toISOString(),
+    };
+
+    it('releitura curta resolve: o pedido entra e o evento e confirmado', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [{ status: 200, body: [recentEvent] }],
+        '/order/v1.0/orders/order-x': [
+          { status: 404 },
+          {
+            status: 200,
+            body: {
+              id: 'order-x',
+              displayId: '#9',
+              merchant: { id: 'merchant-1' },
+              total: { orderAmount: 10 },
+              items: [{ name: 'X', quantity: 1, unitPrice: 10 }],
+            },
+          },
+        ],
+      });
+      adapter.orderDetailRetryDelayMs = 0;
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+      });
+      expect(page.records).toHaveLength(1);
+      expect(page.acknowledgeTokens).toEqual(['ev-x']);
+      expect(page.unavailableOrders).toBeUndefined();
+      expect(
+        calls.filter((call) => call.url.includes('/orders/order-x')),
+      ).toHaveLength(2);
     });
-    const page = await adapter.pull(context, {
-      stream: 'orders',
-      cursor: null,
-      limit: 10,
+
+    it('404 persistente com evento recente: NAO confirma, o evento volta no proximo polling', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: [recentEvent, { id: 'ev-keep', code: 'KEEPALIVE' }],
+          },
+        ],
+        '/order/v1.0/orders/order-x': [{ status: 404 }],
+      });
+      adapter.orderDetailRetryDelayMs = 0;
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+      });
+      expect(page.records).toEqual([]);
+      // O KEEPALIVE segue confirmado; so o evento do pedido fica segurado.
+      expect(page.acknowledgeTokens).toEqual(['ev-keep']);
+      expect(page.unavailableOrders).toEqual([
+        expect.objectContaining({
+          orderId: 'order-x',
+          eventCode: 'PLC',
+          expired: false,
+        }),
+      ]);
     });
-    expect(page.records).toEqual([]);
+
+    it('segundo polling antes do backoff vencer NAO rele o detalhe (orcamento de 10 consultas) e segue segurando o ack', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [{ status: 200, body: [recentEvent] }],
+        '/order/v1.0/orders/order-x': [{ status: 404 }],
+      });
+      adapter.orderDetailRetryDelayMs = 0;
+      const pullOnce = () =>
+        adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 });
+      await pullOnce();
+      const readsAfterFirst = calls.filter((call) =>
+        call.url.includes('/orders/order-x'),
+      ).length;
+      // Primeira vez: leitura + 3 releituras em backoff curto.
+      expect(readsAfterFirst).toBe(4);
+      const second = await pullOnce();
+      const readsAfterSecond = calls.filter((call) =>
+        call.url.includes('/orders/order-x'),
+      ).length;
+      expect(readsAfterSecond).toBe(4);
+      expect(second.acknowledgeTokens).toEqual([]);
+      expect(second.unavailableOrders?.[0]).toMatchObject({
+        orderId: 'order-x',
+        expired: false,
+      });
+    });
+
+    it('404 por mais de 10 min: desiste, confirma o evento e marca expirado para virar pendencia', async () => {
+      const staleEvent = {
+        ...recentEvent,
+        createdAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+      };
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [{ status: 200, body: [staleEvent] }],
+        '/order/v1.0/orders/order-x': [{ status: 404 }],
+      });
+      adapter.orderDetailRetryDelayMs = 0;
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+      });
+      expect(page.records).toEqual([]);
+      expect(page.acknowledgeTokens).toEqual(['ev-x']);
+      expect(page.unavailableOrders?.[0]).toMatchObject({
+        orderId: 'order-x',
+        expired: true,
+      });
+    });
   });
 
   it('sem merchantId na conexão, recusa com código claro', async () => {
