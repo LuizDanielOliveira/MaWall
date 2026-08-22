@@ -186,7 +186,9 @@ export type IfoodSettlementItem = {
   paymentDate: string | null;
   /** Dados bancarios MASCARADOS (so os 4 ultimos digitos, quando ha). */
   account: { bank: string | null; suffix: string | null } | null;
-  raw: Record<string, unknown>;
+  /** Janela de calculo do repasse (antecipacoes a trazem; liquidacoes podem). */
+  calculationStartDate: string | null;
+  calculationEndDate: string | null;
 };
 
 export type IfoodSettlementsPage = {
@@ -824,6 +826,12 @@ export const IFOOD_FINANCIAL_EVENTS_MAX_WINDOW_DAYS = 33;
  * Header que o sandbox exige para o Financial responder com dados de
  * homologacao (sem ele: 404/400). E ambiente, nao configuracao de conexao:
  * ligado no ambiente local durante a homologacao, NUNCA em producao.
+ *
+ * Le `process.env` porque o adapter nao recebe ConfigService; a chave e
+ * DECLARADA no env.schema (`IFOOD_FINANCIAL_HOMOLOGATION_HEADER`, enum
+ * true|false, default false) e o preflight de producao reprova o deploy com
+ * ela ligada (`FINANCIAL_HOMOLOGATION_HEADER_IN_PRODUCTION`) — a leitura
+ * crua aqui nunca alcanca producao com `true`.
  */
 export function financialHomologationHeader(): Record<string, string> {
   return process.env.IFOOD_FINANCIAL_HOMOLOGATION_HEADER === 'true'
@@ -889,6 +897,27 @@ const REVIEW_SUMMARY_PATH = (merchantId: string) =>
  */
 const REVIEW_ANSWER_PATH = (merchantId: string, reviewId: string) =>
   `/review/v2.0/merchants/${merchantId}/reviews/${reviewId}/answers`;
+/** Uma avaliacao pelo id (leitura AO VIVO no parceiro, fora do espelho). */
+const REVIEW_DETAIL_PATH = (merchantId: string, reviewId: string) =>
+  `/review/v2.0/merchants/${merchantId}/reviews/${reviewId}`;
+/**
+ * Teto de `pageSize` do Review v2. A doc publica o maximo em 50; pedir mais
+ * e ser capado em silencio pelo parceiro (a resposta ecoa `size` menor e
+ * quem pagina achando que leu 100 PULA avaliacoes).
+ */
+export const IFOOD_REVIEW_PAGE_SIZE_MAX = 50;
+/**
+ * Regras do modulo Review publicadas pelo parceiro e mostradas na tela:
+ * - a loja tem 5 dias corridos a partir da publicacao para responder;
+ * - a resposta publicada pode ser editada por 10 minutos (no app do
+ *   parceiro; a API v2 nao expoe PUT, entao a tela so AVISA);
+ * - a politica de avaliacoes e a URL publica abaixo (constante unica para a
+ *   API e a tela nao divergirem).
+ */
+export const IFOOD_REVIEW_ANSWER_WINDOW_DAYS = 5;
+export const IFOOD_REVIEW_ANSWER_EDIT_WINDOW_MINUTES = 10;
+export const IFOOD_REVIEW_POLICY_URL =
+  'https://www.ifood.com.br/politica-de-avaliacoes';
 /**
  * Modulo SHIPPING — Sob Demanda (entregador do iFood).
  *
@@ -991,13 +1020,53 @@ export const ORDER_DETAIL_404_RETRY_DELAY_MS = 1_000;
 export const ORDER_DETAIL_404_GIVE_UP_MS = 10 * 60_000;
 /** Espera entre pollings para reler um detalhe que deu 404 (dobra a cada vez). */
 export const ORDER_DETAIL_404_POLL_BACKOFF_MS = 30_000;
-/** Leituras entre pollings antes de desistir (4 in-loop + 5 = 9 < 10). */
-export const ORDER_DETAIL_404_MAX_POLL_ATTEMPTS = 6;
+/**
+ * Fatores do backoff curto DENTRO do mesmo pull (1 s, 2 s): a primeira vez
+ * faz a leitura + estas releituras. Eram tres (1, 2, 4 s); com o orcamento
+ * abaixo, duas bastam — a maioria dos 404 de consistencia eventual resolve
+ * no primeiro segundo, e o resto volta no polling seguinte de graca.
+ */
+export const ORDER_DETAIL_404_IN_PULL_RETRY_FACTORS: readonly number[] = [1, 2];
+/**
+ * Leituras ENTRE pollings antes de desistir. Orcamento total do pedido, pela
+ * politica de uso indevido do iFood (>10 consultas ao mesmo pedido):
+ *
+ *   3 (primeiro pull: 1 + 2 releituras) + 4 (uma por polling elegivel,
+ *   com backoff 30 s / 60 s / 2 min / 4 min = ~7,5 min) = 7
+ *
+ * Sobram 3 de folga para o resto do ciclo do pedido. Com `knownExternalIds`
+ * (A-05) os eventos de status de um pedido JA vinculado nao releem o
+ * detalhe, entao o caso comum fecha em 1 leitura; e o vinculo sem pedido
+ * local (mapeamento pendente) le uma vez por evento de status, o que com
+ * CFM/RTP/DSP ainda fecha em 10. O teto por idade (GIVE_UP, 10 min) continua
+ * valendo por cima.
+ */
+export const ORDER_DETAIL_404_MAX_POLL_ATTEMPTS = 5;
+/**
+ * Teto da SOMA dos sleeps de 404 numa pagina: a pagina e o que o sync
+ * cronometra (`pullTimeoutMs`, 5-60 s). Dormir 3 s por pedido em 20 pedidos
+ * novos com 404 seriam 60 s de pagina — o timeout abandonava a promessa e a
+ * pagina seguia rodando por baixo.
+ */
+export const ORDER_DETAIL_404_MAX_SLEEP_PER_PAGE_MS = 6_000;
 
-function sleep(ms: number) {
-  return ms > 0
-    ? new Promise<void>((resolve) => setTimeout(resolve, ms))
-    : Promise.resolve();
+/**
+ * Dorme `ms`, acordando ANTES se `signal` disparar. Sinal ja disparado = nao
+ * dorme. Nunca lanca: quem chama decide o que fazer com o cancelamento.
+ */
+function sleep(ms: number, signal?: AbortSignal) {
+  if (ms <= 0 || signal?.aborted) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      clearTimeout(timer);
+      resolve();
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 const ORDER_EVENT_CODES = new Set([
@@ -1335,8 +1404,36 @@ export class IfoodAdapter implements IntegrationAdapter {
     const unavailableOrders: IfoodUnavailableOrder[] = [];
     const nowMs = Date.now();
     this.sweepDetailMisses(nowMs);
+    // Orcamento de SONO da pagina (A-17): a soma dos backoffs curtos de 404
+    // nao passa do teto, e o sinal de cancelamento do sync acorda qualquer
+    // espera em andamento.
+    let sleptMs = 0;
+    const signal = request.signal;
     for (const orderId of orderIds) {
+      if (signal?.aborted) {
+        // Prazo da pagina vencido no sync: o que nao foi lido NAO e
+        // confirmado (sai de `fetchedOrders`) e volta no proximo polling.
+        fetchedOrders.delete(orderId);
+        continue;
+      }
       const status = statusByOrder.get(orderId);
+      // ===== A-05: evento de STATUS de pedido JA VINCULADO nao rele o detalhe.
+      //
+      // O detalhe do iFood nao traz status — o evento e a unica fonte — e o
+      // sync ja sabe aplicar CFM/RTP/DSP/CON/CAN a partir do proprio evento
+      // (`applyChannelOrderStatusEvents`). Reler o detalhe a cada evento
+      // gastava 1 consulta por status num orcamento de 10 por pedido que o
+      // iFood fiscaliza. O PLC (pedido novo) e o unico que precisa do corpo;
+      // pedido nao vinculado (mapeamento pendente, materializacao que falhou)
+      // continua relendo, porque o espelho precisa do corpo mais recente.
+      // O evento segue em `channelEvents` e e confirmado normalmente.
+      if (
+        status &&
+        status.code !== 'PLC' &&
+        request.knownExternalIds?.has(orderId)
+      ) {
+        continue;
+      }
       const miss = this.detailMisses.get(orderId);
       const eventCreatedAtMs = status?.createdAtMs ?? null;
       const eventCreatedAt =
@@ -1362,10 +1459,11 @@ export class IfoodAdapter implements IntegrationAdapter {
       };
 
       // Orcamento de leituras: "consultar o mesmo pedido mais de 10 vezes" e
-      // infracao de uso indevido no iFood. A primeira vez faz ate 4 leituras
-      // em backoff curto (1s, 2s, 4s); as seguintes, UMA por polling e so
-      // quando o intervalo dobrado venceu (30s, 60s, 2min, 4min, 8min) —
-      // 9 leituras espalhadas por ~10 minutos, como a doc recomenda.
+      // infracao de uso indevido no iFood. A primeira vez faz ate 3 leituras
+      // em backoff curto (1s, 2s); as seguintes, UMA por polling e so quando
+      // o intervalo dobrado venceu (30s, 60s, 2min, 4min) — 7 leituras ao todo
+      // (ver ORDER_DETAIL_404_MAX_POLL_ATTEMPTS), com folga para o resto do
+      // ciclo do pedido.
       if (miss && nowMs < miss.nextAttemptAtMs) {
         unavailable(false);
         continue;
@@ -1386,8 +1484,19 @@ export class IfoodAdapter implements IntegrationAdapter {
       );
       if (record === null && !miss && this.orderDetailRetryDelayMs >= 0) {
         // Consistencia eventual: o evento chegou antes de o detalhe existir.
-        for (const factor of [1, 2, 4]) {
-          await sleep(this.orderDetailRetryDelayMs * factor);
+        // As releituras param quando o orcamento de sono da pagina acaba ou
+        // o sync cancelou o prazo — o pedido volta no proximo polling.
+        for (const factor of ORDER_DETAIL_404_IN_PULL_RETRY_FACTORS) {
+          const delayMs = this.orderDetailRetryDelayMs * factor;
+          if (
+            signal?.aborted ||
+            sleptMs + delayMs > ORDER_DETAIL_404_MAX_SLEEP_PER_PAGE_MS
+          ) {
+            break;
+          }
+          await sleep(delayMs, signal);
+          sleptMs += delayMs;
+          if (signal?.aborted) break;
           record = await this.fetchOrder(
             context,
             accessToken,
@@ -1823,7 +1932,6 @@ export class IfoodAdapter implements IntegrationAdapter {
   ): Promise<CommandOutcome> {
     try {
       const merchantId = this.merchantId(context);
-      const accessToken = await this.accessToken(context);
 
       // O endpoint exige o `itemId` DO PARCEIRO, singular — nao aceita
       // `externalCode` (provado contra a API real: qualquer corpo sem `itemId`
@@ -1847,15 +1955,17 @@ export class IfoodAdapter implements IntegrationAdapter {
         return { kind: 'SUCCESS', providerRef: `${status}:${item.id}` };
       }
 
-      const response = await this.http(context).request({
-        method: 'PATCH',
-        url: `${IFOOD_BASE_URL}${ITEM_STATUS_PATH(merchantId)}`,
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ itemId: item.id, status }),
-      });
+      const response = await this.withFreshTokenOn401(context, (token) =>
+        this.http(context).request({
+          method: 'PATCH',
+          url: `${IFOOD_BASE_URL}${ITEM_STATUS_PATH(merchantId)}`,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ itemId: item.id, status }),
+        }),
+      );
       if (response.status >= 200 && response.status < 300) {
         return { kind: 'SUCCESS', providerRef: `${status}:${item.id}` };
       }
@@ -1907,7 +2017,6 @@ export class IfoodAdapter implements IntegrationAdapter {
     const targetCents = priceCents as number;
     try {
       const merchantId = this.merchantId(context);
-      const accessToken = await this.accessToken(context);
       const partner = await this.fetchPartnerCatalog(context);
       const item = partner.items.find(
         (candidate) => candidate.externalCode === externalCode,
@@ -1921,18 +2030,20 @@ export class IfoodAdapter implements IntegrationAdapter {
       if (item.priceCents === targetCents) {
         return { kind: 'SUCCESS', providerRef: `PRICE:${targetCents}:${item.id}` };
       }
-      const response = await this.http(context).request({
-        method: 'PATCH',
-        url: `${IFOOD_BASE_URL}${ITEM_PRICE_PATH(merchantId)}`,
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          itemId: item.id,
-          price: { value: targetCents / 100 },
+      const response = await this.withFreshTokenOn401(context, (token) =>
+        this.http(context).request({
+          method: 'PATCH',
+          url: `${IFOOD_BASE_URL}${ITEM_PRICE_PATH(merchantId)}`,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            itemId: item.id,
+            price: { value: targetCents / 100 },
+          }),
         }),
-      });
+      );
       if (response.status >= 200 && response.status < 300) {
         return { kind: 'SUCCESS', providerRef: `PRICE:${targetCents}:${item.id}` };
       }
@@ -1954,16 +2065,17 @@ export class IfoodAdapter implements IntegrationAdapter {
     action: 'confirm' | 'startPreparation' | 'dispatch' | 'readyToPickup',
   ): Promise<CommandOutcome> {
     try {
-      const accessToken = await this.accessToken(context);
-      const response = await this.http(context).request({
-        method: 'POST',
-        url: `${IFOOD_BASE_URL}${ORDER_PATH(encodeURIComponent(orderId))}/${action}`,
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: '{}',
-      });
+      const response = await this.withFreshTokenOn401(context, (accessToken) =>
+        this.http(context).request({
+          method: 'POST',
+          url: `${IFOOD_BASE_URL}${ORDER_PATH(encodeURIComponent(orderId))}/${action}`,
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: '{}',
+        }),
+      );
       if (response.status >= 200 && response.status < 300) {
         return { kind: 'SUCCESS', providerRef: `${action}:${orderId}` };
       }
@@ -2253,9 +2365,11 @@ export class IfoodAdapter implements IntegrationAdapter {
       Number.isFinite(options.page) && Number(options.page) >= 1
         ? Math.floor(Number(options.page))
         : 1;
+    // Capado em 50 ANTES da rede: acima disso o parceiro ecoa um `size`
+    // menor e o chamador que confiasse no pedido pularia avaliacoes.
     const size =
       Number.isFinite(options.size) && Number(options.size) >= 1
-        ? Math.floor(Number(options.size))
+        ? Math.min(IFOOD_REVIEW_PAGE_SIZE_MAX, Math.floor(Number(options.size)))
         : 10;
     const params = new URLSearchParams({
       page: String(page),
@@ -2352,6 +2466,62 @@ export class IfoodAdapter implements IntegrationAdapter {
       total,
       pageCount,
     };
+  }
+
+  /**
+   * UMA avaliacao, lida AO VIVO no parceiro (`GET .../reviews/{id}`).
+   *
+   * Existe para a tela conferir o estado no iFood sem esperar a proxima
+   * varredura do espelho: "ja foi respondida la?", "o texto publicado e o
+   * nosso?". 404 vira `IFOOD_REVIEW_NOT_FOUND` (avaliacao removida ou id
+   * alheio), 403 o mesmo erro tipado da lista. O item passa por `parseReview`
+   * — mesmo parser, mesma tolerancia de shape.
+   */
+  async fetchReview(
+    context: AdapterContext,
+    reviewId: string,
+  ): Promise<IfoodReview> {
+    const id = typeof reviewId === 'string' ? reviewId.trim() : '';
+    if (!id) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_ID_INVALID',
+        'Avaliacao sem identificador: nada para ler.',
+      );
+    }
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http(context).request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${REVIEW_DETAIL_PATH(merchantId, encodeURIComponent(id))}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 404) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_NOT_FOUND',
+        'O iFood nao encontrou esta avaliacao (ela pode ter sido removida).',
+      );
+    }
+    if (response.status === 403) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEWS_FORBIDDEN',
+        'O modulo de avaliacoes nao esta habilitado para esta credencial (403 do parceiro).',
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_FETCH_FAILED',
+        `Avaliacao recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    const review = parseReview(response.body);
+    if (!review) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_MALFORMED',
+        'Resposta da avaliacao nao e um objeto com id.',
+      );
+    }
+    return review;
   }
 
   /**
@@ -2457,6 +2627,18 @@ export class IfoodAdapter implements IntegrationAdapter {
       throw new IntegrationAdapterError(
         'IFOOD_REVIEW_NOT_FOUND',
         'O iFood nao encontrou esta avaliacao (ela pode ter sido removida).',
+      );
+    }
+    if (response.status === 409 || response.status === 422) {
+      // O parceiro aceita UMA resposta por avaliacao. 409/422 aqui e "ja
+      // existe resposta publicada" — repetir o POST nunca vai mudar isso, e
+      // o consumidor do comando precisa marcar a avaliacao como respondida em
+      // vez de oferecer "envie de novo". Por isso NAO repetivel e com codigo
+      // proprio (o generico viraria REJECTED recuperavel na tela).
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_ALREADY_ANSWERED',
+        `O iFood ja tem uma resposta publicada para esta avaliacao (HTTP ${response.status}).`,
+        false,
       );
     }
     throw new IntegrationAdapterError(
@@ -3044,14 +3226,15 @@ export class IfoodAdapter implements IntegrationAdapter {
     context: AdapterContext,
     externalId: string,
   ): Promise<IfoodCancellationReason[]> {
-    const accessToken = await this.accessToken(context);
-    const response = await this.http(context).request({
-      method: 'GET',
-      url: `${IFOOD_BASE_URL}${CANCELLATION_REASONS_PATH(
-        encodeURIComponent(externalId),
-      )}`,
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const response = await this.withFreshTokenOn401(context, (accessToken) =>
+      this.http(context).request({
+        method: 'GET',
+        url: `${IFOOD_BASE_URL}${CANCELLATION_REASONS_PATH(
+          encodeURIComponent(externalId),
+        )}`,
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }),
+    );
     // 204 provado por sonda no sandbox (2026-07-31): pedido sem motivo valido
     // AGORA responde sem corpo. E lista vazia legitima — "nenhum motivo
     // aceito neste estado" — nunca erro nem shape malformado.
@@ -3120,21 +3303,22 @@ export class IfoodAdapter implements IntegrationAdapter {
       };
     }
     try {
-      const accessToken = await this.accessToken(context);
-      const response = await this.http(context).request({
-        method: 'POST',
-        url: `${IFOOD_BASE_URL}${REQUEST_CANCELLATION_PATH(
-          encodeURIComponent(command.externalId),
-        )}`,
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          reason: description ?? code,
-          cancellationCode: code,
+      const response = await this.withFreshTokenOn401(context, (accessToken) =>
+        this.http(context).request({
+          method: 'POST',
+          url: `${IFOOD_BASE_URL}${REQUEST_CANCELLATION_PATH(
+            encodeURIComponent(command.externalId),
+          )}`,
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            reason: description ?? code,
+            cancellationCode: code,
+          }),
         }),
-      });
+      );
       if (response.status >= 200 && response.status < 300) {
         return {
           kind: 'SUCCESS',
@@ -3629,6 +3813,16 @@ export class IfoodAdapter implements IntegrationAdapter {
     ) as Record<string, unknown>;
     const requestId = nullableText(body.requestId) ?? nullableText(body.id);
     if (!requestId) {
+      if (response.status === 409) {
+        // "Ja existe pedido igual em andamento" SEM o ponteiro: nao e corpo
+        // malformado, e estado do parceiro. Tipado a parte para o servico
+        // reaproveitar o ultimo pedido persistido do mesmo periodo.
+        throw new IntegrationAdapterError(
+          'IFOOD_RECONCILIATION_ON_DEMAND_EXISTING',
+          'O parceiro ja tem um pedido de conciliacao igual em andamento e nao devolveu o requestId.',
+          false,
+        );
+      }
       throw new IntegrationAdapterError(
         'IFOOD_RECONCILIATION_ON_DEMAND_MALFORMED',
         `Pedido de conciliacao sem requestId (HTTP ${response.status}).`,
@@ -3927,12 +4121,13 @@ export class IfoodAdapter implements IntegrationAdapter {
     context: AdapterContext,
   ): Promise<IfoodMerchantOperationStatus[]> {
     const merchantId = this.merchantId(context);
-    const accessToken = await this.accessToken(context);
-    const response = await this.http(context).request({
-      method: 'GET',
-      url: `${IFOOD_BASE_URL}${MERCHANT_STATUS_PATH(merchantId)}`,
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const response = await this.withFreshTokenOn401(context, (accessToken) =>
+      this.http(context).request({
+        method: 'GET',
+        url: `${IFOOD_BASE_URL}${MERCHANT_STATUS_PATH(merchantId)}`,
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }),
+    );
     if (response.status < 200 || response.status >= 300) {
       throw new IntegrationAdapterError(
         'IFOOD_MERCHANT_STATUS_FAILED',
@@ -4005,12 +4200,13 @@ export class IfoodAdapter implements IntegrationAdapter {
     context: AdapterContext,
   ): Promise<IfoodMerchantInterruption[]> {
     const merchantId = this.merchantId(context);
-    const accessToken = await this.accessToken(context);
-    const response = await this.http(context).request({
-      method: 'GET',
-      url: `${IFOOD_BASE_URL}${INTERRUPTIONS_PATH(merchantId)}`,
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const response = await this.withFreshTokenOn401(context, (accessToken) =>
+      this.http(context).request({
+        method: 'GET',
+        url: `${IFOOD_BASE_URL}${INTERRUPTIONS_PATH(merchantId)}`,
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }),
+    );
     if (response.status === 204) return [];
     if (response.status < 200 || response.status >= 300) {
       // Retryable em 5xx/429: a sonda viu um 503 transitorio de proxy aqui.
@@ -4075,20 +4271,21 @@ export class IfoodAdapter implements IntegrationAdapter {
       );
     }
     const merchantId = this.merchantId(context);
-    const accessToken = await this.accessToken(context);
-    const response = await this.http(context).request({
-      method: 'POST',
-      url: `${IFOOD_BASE_URL}${INTERRUPTIONS_PATH(merchantId)}`,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        description,
-        start: input.start,
-        end: input.end,
+    const response = await this.withFreshTokenOn401(context, (accessToken) =>
+      this.http(context).request({
+        method: 'POST',
+        url: `${IFOOD_BASE_URL}${INTERRUPTIONS_PATH(merchantId)}`,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          description,
+          start: input.start,
+          end: input.end,
+        }),
       }),
-    });
+    );
     if (response.status === 409) {
       throw new IntegrationAdapterError(
         'IFOOD_INTERRUPTION_OVERLAP',
@@ -4146,15 +4343,16 @@ export class IfoodAdapter implements IntegrationAdapter {
       );
     }
     const merchantId = this.merchantId(context);
-    const accessToken = await this.accessToken(context);
-    const response = await this.http(context).request({
-      method: 'DELETE',
-      url: `${IFOOD_BASE_URL}${INTERRUPTION_PATH(
-        merchantId,
-        encodeURIComponent(id),
-      )}`,
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const response = await this.withFreshTokenOn401(context, (accessToken) =>
+      this.http(context).request({
+        method: 'DELETE',
+        url: `${IFOOD_BASE_URL}${INTERRUPTION_PATH(
+          merchantId,
+          encodeURIComponent(id),
+        )}`,
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }),
+    );
     if (response.status === 404) return { removed: false };
     if (response.status === 409) {
       throw new IntegrationAdapterError(
@@ -4182,12 +4380,13 @@ export class IfoodAdapter implements IntegrationAdapter {
    */
   async fetchOpeningHours(context: AdapterContext): Promise<IfoodOpeningHours> {
     const merchantId = this.merchantId(context);
-    const accessToken = await this.accessToken(context);
-    const response = await this.http(context).request({
-      method: 'GET',
-      url: `${IFOOD_BASE_URL}${OPENING_HOURS_PATH(merchantId)}`,
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const response = await this.withFreshTokenOn401(context, (accessToken) =>
+      this.http(context).request({
+        method: 'GET',
+        url: `${IFOOD_BASE_URL}${OPENING_HOURS_PATH(merchantId)}`,
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }),
+    );
     if (response.status < 200 || response.status >= 300) {
       throw new IntegrationAdapterError(
         'IFOOD_OPENING_HOURS_FAILED',
@@ -4256,23 +4455,24 @@ export class IfoodAdapter implements IntegrationAdapter {
         'PUT de horarios sem nenhum turno fecharia a loja a semana inteira.',
       );
     }
-    const accessToken = await this.accessToken(context);
-    const response = await this.http(context).request({
-      method: 'PUT',
-      url: `${IFOOD_BASE_URL}${OPENING_HOURS_PATH(merchantId)}`,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        storeId: nullableText(input.storeId) ?? merchantId,
-        shifts: input.shifts.map((shift) => ({
-          dayOfWeek: shift.dayOfWeek,
-          start: shift.start,
-          duration: shift.duration,
-        })),
+    const response = await this.withFreshTokenOn401(context, (accessToken) =>
+      this.http(context).request({
+        method: 'PUT',
+        url: `${IFOOD_BASE_URL}${OPENING_HOURS_PATH(merchantId)}`,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          storeId: nullableText(input.storeId) ?? merchantId,
+          shifts: input.shifts.map((shift) => ({
+            dayOfWeek: shift.dayOfWeek,
+            start: shift.start,
+            duration: shift.duration,
+          })),
+        }),
       }),
-    });
+    );
     if (response.status < 200 || response.status >= 300) {
       throw new IntegrationAdapterError(
         'IFOOD_OPENING_HOURS_PUT_FAILED',
@@ -4366,6 +4566,11 @@ export class IfoodAdapter implements IntegrationAdapter {
         ...this.deliveryFields(order),
         ...this.paymentFields(order),
         ...this.scheduleFields(order),
+        // Observacao do PEDIDO (`extraInfo`, raiz do pedido): o que o cliente
+        // escreveu para a LOJA ("sem talher", "cortar em 8"). Diferente de
+        // `delivery.observations` (para o entregador). Ate 22/08/2026 o campo
+        // nao era lido e a cozinha nunca via o pedido do cliente.
+        orderObservations: nullableText(order.extraInfo),
         benefits: this.benefitEntries(order),
         items: items.slice(0, 100).map((entry) => {
           const item = (entry ?? {}) as Record<string, unknown>;
@@ -4740,6 +4945,27 @@ export class IfoodAdapter implements IntegrationAdapter {
     return `${context.connectionId}:${context.secretRef}`;
   }
 
+  /**
+   * Envia com o token do cache; num 401, rele o token UMA vez e repete.
+   *
+   * O polling ja fazia isto (token revogado/rotacionado do lado do parceiro
+   * com o cache ainda "no prazo"); as ESCRITAS nao — um confirm, um pedido
+   * de cancelamento ou uma pausa da loja voltavam 401 -> PERMANENT/erro ate o
+   * proximo polling renovar o token por tabela (A-11). UMA releitura: se o
+   * token novo tambem falhar, a credencial e que esta errada e o 401 segue
+   * para quem chamou decidir.
+   *
+   * Nao cobre a familia financeira/avaliacoes, que tem dono proprio.
+   */
+  private async withFreshTokenOn401(
+    context: AdapterContext,
+    send: (accessToken: string) => Promise<HttpResponse>,
+  ): Promise<HttpResponse> {
+    const first = await send(await this.accessToken(context));
+    if (first.status !== 401) return first;
+    return send(await this.accessToken(context, true));
+  }
+
   private async accessToken(context: AdapterContext, forceRefresh = false) {
     if (!this.secrets || !context.secretRef) {
       throw new IntegrationAdapterError(
@@ -5066,8 +5292,6 @@ function parseSettlementEntries(entry: unknown): IfoodSettlementItem[] {
     const accountNumber = account
       ? flexibleText(account.account ?? account.accountNumber ?? account.number)
       : null;
-    const { accountDetails: _omitted, ...raw } = closing;
-    void _omitted;
     return [
       {
         id: flexibleText(closing.id),
@@ -5082,11 +5306,33 @@ function parseSettlementEntries(entry: unknown): IfoodSettlementItem[] {
               suffix: accountNumber ? accountNumber.slice(-4) : null,
             }
           : null,
-        raw,
+        // ALLOWLIST, nunca o objeto cru: ate 22/08/2026 o item inteiro (menos
+        // accountDetails) seguia em `raw` ate o navegador, e qualquer campo
+        // novo do parceiro (documento, chave Pix, agencia fora de
+        // accountDetails) iria junto sem ninguem decidir. So o que a tela usa
+        // e o que a sonda provou inofensivo passa.
+        calculationStartDate: flexibleText(closing.calculationStartDate),
+        calculationEndDate: flexibleText(closing.calculationEndDate),
       },
     ];
   });
 }
+
+/**
+ * Campos de um item de liquidacao que podem sair para a tela. Exportado para
+ * o spec provar que NADA alem disto atravessa o adapter.
+ */
+export const IFOOD_SETTLEMENT_ITEM_FIELDS = Object.freeze([
+  'id',
+  'type',
+  'product',
+  'status',
+  'amountCents',
+  'paymentDate',
+  'account',
+  'calculationStartDate',
+  'calculationEndDate',
+] as const);
 
 /** Texto do provedor: vazio e ausencia, nao string vazia. */
 function nullableText(value: unknown): string | null {

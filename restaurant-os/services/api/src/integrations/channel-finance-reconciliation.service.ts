@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AdapterRegistryService } from './adapter-registry.service';
+import { MERCHANT_SPONSOR_NAMES } from './channel-order-materializer';
 import type { AdapterContext } from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
 
@@ -22,6 +23,16 @@ import { IntegrationConnectionsService } from './integration-connections.service
  * - campo sem evento correspondente mantem a estimativa — sobrescrever com
  *   null apagaria um numero que ainda e a melhor informacao disponivel;
  * - idempotente: valores identicos nao geram escrita.
+ *
+ * JANELAS E CURSOR (22/08/2026). Ate aqui o job lia UMA janela de 30 dias a
+ * cada rodada, com teto de 20 paginas x 100 eventos: uma loja com mais de
+ * 2000 eventos no mes truncava e era PULADA para sempre — nenhum pedido dela
+ * chegava a PARTNER. Agora a leitura anda em janelas de 7 dias, com o fim da
+ * ultima janela FECHADA persistido no cursor `financial-events` da conexao
+ * (IntegrationSyncCursor, o mesmo modelo do polling de pedidos). Cada rodada
+ * avanca no maximo 4 janelas; uma janela so fecha quando o parceiro ja teve a
+ * margem para publicar as taxas do ultimo dia dela, e ate la e relida a cada
+ * rodada (o comportamento antigo, agora limitado a uma ou duas janelas).
  */
 
 /**
@@ -51,6 +62,7 @@ export type IfoodFinancialEvent = {
   name?: string;
   /** String COM SINAL, ex. "-11.52". */
   amount?: { value?: unknown };
+  /** `baseValue` do ORDER_COMMISSION e a SACOLA que o parceiro comissionou. */
   billing?: { baseValue?: unknown; feePercentage?: unknown };
   reference?: { type?: string; id?: string };
   hasTransferImpact?: boolean;
@@ -63,15 +75,53 @@ export type OrderFinancialSummary = {
   paymentFeeCents: number | null;
   deliveryFeeCents: number | null;
   /**
+   * Base comissionada pelo parceiro (`billing.baseValue` do ORDER_COMMISSION)
+   * — a SACOLA. E a base do liquido conciliado; sem ela, quem concilia cai
+   * para o total pago do vinculo.
+   */
+  baseCents: number | null;
+  /** IFOOD_SUBSIDY: o reembolso do cupom do parceiro (positivo). Informativo. */
+  subsidyCents: number | null;
+  /** SERVICE_FEE: taxa de servico do parceiro, PASSAGEM — nunca entra no liquido da casa. */
+  serviceFeeCents: number | null;
+  /** REFUND_x / estornos / chargebacks, COM SINAL (negativo devolve dinheiro). */
+  refundCents: number | null;
+  /**
    * Soma de amount.value com hasTransferImpact=true — o que o parceiro vai
    * TRANSFERIR. NAO e o `netCents` do vinculo: aquele significa "o que sobra
-   * para a casa" (bruto - taxas), e num pedido pago na entrega o bruto nunca
+   * para a casa" (sacola - taxas), e num pedido pago na entrega a sacola nunca
    * passa pelo repasse. Quem concilia recalcula o liquido da casa a partir
    * das TAXAS reais (ver `reconciledNetCents`); este campo fica como
    * informacao do repasse.
    */
   netCents: number | null;
+  /**
+   * Nomes de evento que este resumo NAO sabe classificar. Um evento novo do
+   * parceiro (uma taxa nova) entraria em silencio no repasse e em nada mais;
+   * listado aqui, aparece no log da rodada e no teste que pina os nomes.
+   */
+  unknownEventNames: string[];
 };
+
+/** Nomes de evento que o resumo classifica. Qualquer outro vai para `unknownEventNames`. */
+export const KNOWN_FINANCIAL_EVENT_NAMES: ReadonlySet<string> = new Set([
+  'ORDER_COMMISSION',
+  'PAYMENT_TRANSACTION_FEE',
+  'DELIVERY_FEE_IFOOD',
+  'ORDER_PAYMENT',
+  'IFOOD_SUBSIDY',
+  'SERVICE_FEE',
+]);
+
+/** Estorno/chargeback: o nome varia por produto, o prefixo e a familia nao. */
+function isRefundEventName(name: string): boolean {
+  return (
+    name.startsWith('REFUND_') ||
+    name.includes('_REFUND') ||
+    name.includes('CHARGEBACK') ||
+    name.includes('ESTORNO')
+  );
+}
 
 /**
  * "-11.52" -> -1152. String com sinal e o formato OFICIAL do parceiro; numero
@@ -95,6 +145,12 @@ export function parseSignedAmountCents(value: unknown): number | null {
  * soma do que impacta repasse. Campo sem evento fica null — null aqui
  * significa "o parceiro nao falou disso", e quem consome preserva a
  * estimativa em vez de apagar.
+ *
+ * `hasTransferImpact=false` vale para TODAS as parcelas, nao so para o
+ * liquido: um evento que o parceiro marca como "sem impacto no repasse" e um
+ * lancamento informativo/estornado, e soma-lo na comissao gravaria como
+ * PARTNER uma cobranca que nunca vai sair do repasse. `true` e ausente
+ * contam; so o `false` explicito e excluido.
  */
 export function summarizeFinancialEvents(
   events: readonly IfoodFinancialEvent[],
@@ -103,7 +159,12 @@ export function summarizeFinancialEvents(
     commission: number | null;
     paymentFee: number | null;
     deliveryFee: number | null;
+    base: number | null;
+    subsidy: number | null;
+    serviceFee: number | null;
+    refund: number | null;
     net: number | null;
+    unknown: Set<string>;
   };
   const byOrder = new Map<string, Accumulator>();
   for (const event of events) {
@@ -117,19 +178,38 @@ export function summarizeFinancialEvents(
       commission: null,
       paymentFee: null,
       deliveryFee: null,
+      base: null,
+      subsidy: null,
+      serviceFee: null,
+      refund: null,
       net: null,
+      unknown: new Set<string>(),
     };
-    if (event.name === 'ORDER_COMMISSION') {
-      bucket.commission = (bucket.commission ?? 0) - cents;
-    } else if (event.name === 'PAYMENT_TRANSACTION_FEE') {
-      bucket.paymentFee = (bucket.paymentFee ?? 0) - cents;
-    } else if (event.name === 'DELIVERY_FEE_IFOOD') {
-      bucket.deliveryFee = (bucket.deliveryFee ?? 0) - cents;
+    byOrder.set(orderId, bucket);
+    const name = typeof event.name === 'string' ? event.name : '';
+    if (!KNOWN_FINANCIAL_EVENT_NAMES.has(name) && !isRefundEventName(name)) {
+      bucket.unknown.add(name || '(sem nome)');
     }
     if (event.hasTransferImpact === true) {
       bucket.net = (bucket.net ?? 0) + cents;
     }
-    byOrder.set(orderId, bucket);
+    // Daqui para baixo so o que de fato impacta o repasse (ou nao diz).
+    if (event.hasTransferImpact === false) continue;
+    if (name === 'ORDER_COMMISSION') {
+      bucket.commission = (bucket.commission ?? 0) - cents;
+      const base = parseSignedAmountCents(event.billing?.baseValue);
+      if (base !== null && bucket.base === null) bucket.base = base;
+    } else if (name === 'PAYMENT_TRANSACTION_FEE') {
+      bucket.paymentFee = (bucket.paymentFee ?? 0) - cents;
+    } else if (name === 'DELIVERY_FEE_IFOOD') {
+      bucket.deliveryFee = (bucket.deliveryFee ?? 0) - cents;
+    } else if (name === 'IFOOD_SUBSIDY') {
+      bucket.subsidy = (bucket.subsidy ?? 0) + cents;
+    } else if (name === 'SERVICE_FEE') {
+      bucket.serviceFee = (bucket.serviceFee ?? 0) - cents;
+    } else if (isRefundEventName(name)) {
+      bucket.refund = (bucket.refund ?? 0) + cents;
+    }
   }
   return new Map(
     [...byOrder.entries()].map(([orderId, bucket]) => [
@@ -138,7 +218,12 @@ export function summarizeFinancialEvents(
         commissionCents: bucket.commission,
         paymentFeeCents: bucket.paymentFee,
         deliveryFeeCents: bucket.deliveryFee,
+        baseCents: bucket.base,
+        subsidyCents: bucket.subsidy,
+        serviceFeeCents: bucket.serviceFee,
+        refundCents: bucket.refund,
         netCents: bucket.net,
+        unknownEventNames: [...bucket.unknown].sort(),
       },
     ]),
   );
@@ -158,55 +243,153 @@ type ReconcilableConnection = {
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 
-/**
- * Janela de consulta: 30 dias (o maximo da API e 33). A janela precisa cobrir
- * a VIDA financeira inteira do pedido, porque a soma dos eventos so e um
- * TOTAL absoluto quando todos os eventos do pedido estao dentro dela — uma
- * fatia parcial (so o ajuste de D+3, so a liquidacao) sobrescreveria um total
- * ja conciliado com um pedaco.
- */
-export const RECONCILE_WINDOW_DAYS = 30;
+/** Stream do cursor persistido desta conciliacao (IntegrationSyncCursor). */
+export const RECONCILE_CURSOR_STREAM = 'financial-events';
 
 /**
- * Margem de seguranca da cobertura: o vinculo nasce quando NOS vimos o
- * pedido, que pode ser alguns dias depois do evento financeiro mais antigo
- * (sincronizacao atrasada). Um vinculo criado a menos de esta margem do
- * inicio da janela pode ter evento fora dela — e fica de fora da conciliacao
- * em vez de receber um total pela metade.
+ * Tamanho da janela que o cursor anda. 7 dias x 20 paginas x 100 eventos =
+ * 2000 eventos por semana, contra 2000 por mes da janela unica de antes.
+ */
+export const RECONCILE_WINDOW_DAYS = 7;
+
+/** Janelas por rodada: 4 x 7 = 28 dias — o atraso maximo que uma rodada recupera. */
+export const RECONCILE_MAX_WINDOWS_PER_RUN = 4;
+
+/**
+ * Sem cursor (primeira rodada, ou replay), a leitura comeca aqui atras:
+ * exatamente as 4 janelas de uma rodada, para a primeira execucao cobrir
+ * tudo o que a janela unica antiga cobria.
+ */
+export const RECONCILE_INITIAL_LOOKBACK_DAYS =
+  RECONCILE_WINDOW_DAYS * RECONCILE_MAX_WINDOWS_PER_RUN;
+
+/**
+ * Margem de seguranca da cobertura, nos dois lados da janela.
+ *
+ * INICIO: o vinculo nasce quando NOS vimos o pedido, que pode ser alguns dias
+ * depois do evento financeiro mais antigo (sincronizacao atrasada). A
+ * consulta ao parceiro comeca `margem` dias ANTES da janela do cursor, e os
+ * eventos so gravam em vinculo criado DENTRO da janela — assim a soma de um
+ * pedido inclui o que o parceiro publicou antes de o vinculo existir.
+ *
+ * FIM: o parceiro publica a comissao na conclusao do pedido, que pode cair no
+ * dia seguinte. Uma janela so FECHA (cursor avanca) quando o fim dela esta a
+ * mais de `margem` dias de hoje; ate la e relida a cada rodada.
  */
 export const RECONCILE_COVERAGE_MARGIN_DAYS = 3;
+
+const DAY_MS = 24 * 60 * 60 * 1_000;
 
 function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+function dayStart(iso: string): Date {
+  return new Date(`${iso}T00:00:00.000Z`);
+}
+
+function addDays(iso: string, days: number): string {
+  return isoDay(new Date(dayStart(iso).getTime() + days * DAY_MS));
+}
+
+/** Um trecho do cursor (o que grava) e a consulta ao parceiro (mais larga). */
+export type ReconcileWindow = {
+  /** Vinculos criados de `begin` 00:00 ate `end` 23:59:59 (UTC) gravam. */
+  begin: string;
+  end: string;
+  /** O que se pede ao parceiro: `begin - margem` ate `end`. */
+  fetchBegin: string;
+  fetchEnd: string;
+  /** `end` ja esta a mais de `margem` dias de hoje: o cursor pode avancar. */
+  closed: boolean;
+};
+
+/**
+ * As janelas desta rodada, a partir do cursor (fim da ultima janela fechada)
+ * ou do lookback inicial. Pura para o teste fixar o relogio.
+ */
+export function planReconcileWindows(
+  cursor: string | null,
+  today: string,
+): ReconcileWindow[] {
+  const start = cursor
+    ? addDays(cursor, 1)
+    : addDays(today, -(RECONCILE_INITIAL_LOOKBACK_DAYS - 1));
+  const closeBefore = addDays(today, -RECONCILE_COVERAGE_MARGIN_DAYS);
+  const windows: ReconcileWindow[] = [];
+  let begin = start;
+  while (begin <= today && windows.length < RECONCILE_MAX_WINDOWS_PER_RUN) {
+    const naturalEnd = addDays(begin, RECONCILE_WINDOW_DAYS - 1);
+    const end = naturalEnd < today ? naturalEnd : today;
+    windows.push({
+      begin,
+      end,
+      fetchBegin: addDays(begin, -RECONCILE_COVERAGE_MARGIN_DAYS),
+      fetchEnd: end,
+      closed: end < closeBefore,
+    });
+    begin = addDays(end, 1);
+  }
+  return windows;
+}
+
+/** Cupons patrocinados pela LOJA gravados no vinculo (`benefits` Json). */
+export function merchantBenefitsFromLink(benefits: unknown): number | null {
+  if (!Array.isArray(benefits)) return null;
+  let total = 0;
+  for (const raw of benefits) {
+    if (!raw || typeof raw !== 'object') continue;
+    const entry = raw as { valueCents?: unknown; sponsor?: unknown };
+    const sponsor =
+      typeof entry.sponsor === 'string' ? entry.sponsor.trim().toUpperCase() : '';
+    if (!MERCHANT_SPONSOR_NAMES.has(sponsor)) continue;
+    const value = Number(entry.valueCents);
+    if (Number.isSafeInteger(value) && value >= 0) total += value;
+  }
+  return total;
+}
+
 /**
  * Liquido DA CASA com os numeros reais do parceiro: mesma formula da
- * estimativa (`computeChannelFinance`) — bruto - comissao - taxa de pagamento
- * - (taxa de entrega, so quando o parceiro entrega). NUNCA a soma do repasse:
- * num pedido pago na entrega o bruto nao passa pelo repasse, e a soma
- * colapsaria para "-comissao" — um canal saudavel apareceria negativo no
- * relatorio.
+ * estimativa (`computeChannelFinance`, v3) — SACOLA - cupons da loja -
+ * comissao - taxa de pagamento - (taxa de entrega, so quando o parceiro
+ * entrega) + estornos. NUNCA a soma do repasse: num pedido pago na entrega a
+ * sacola nao passa pelo repasse, e a soma colapsaria para "-comissao" — um
+ * canal saudavel apareceria negativo no relatorio.
  *
- * Null propaga: sem bruto, comissao ou taxa de pagamento conhecidos nao ha
+ * A base e `baseCents` (o `billing.baseValue` do ORDER_COMMISSION, a sacola
+ * que o parceiro comissionou); sem ela, `grossCents` do vinculo (total pago),
+ * que e o que existe. Taxa de servico e subsidio do parceiro sao PASSAGEM e
+ * nao entram — no exemplo da sonda (sacola 59,80, cupom 10 do iFood, taxa de
+ * servico 0,99, comissao 7,18, taxa de pagamento 1,91) o liquido e 50,71,
+ * igual ao saleBalance publicado.
+ *
+ * Null propaga: sem base, comissao ou taxa de pagamento conhecidos nao ha
  * liquido — numero pela metade e chute, e null nunca vira zero.
  *
- * A QUARTA parcela segue a MESMA regra: quando o parceiro entrega
- * (`deliveredBy === 'IFOOD'`) a taxa de entrega SAI do liquido, entao taxa
- * desconhecida (null) derruba o liquido para null tambem. Tratar `null` como
- * `0` aqui gravaria "entrega gratis" com o carimbo `financeSource: 'PARTNER'`
- * — numero conciliado real, inflado pela taxa inteira. Zero continua sendo
+ * A taxa de entrega segue a MESMA regra: quando o parceiro entrega
+ * (`deliveredBy === 'IFOOD'`) ela SAI do liquido, entao taxa desconhecida
+ * (null) derruba o liquido para null tambem. Tratar `null` como `0` aqui
+ * gravaria "entrega gratis" com o carimbo `financeSource: 'PARTNER'` —
+ * numero conciliado real, inflado pela taxa inteira. Zero continua sendo
  * zero: entrega gratis e valor legitimo e produz liquido normal.
  */
 export function reconciledNetCents(input: {
   grossCents: number | null;
+  /** Sacola comissionada pelo parceiro; ausente cai para `grossCents`. */
+  baseCents?: number | null;
+  /** Cupons da LOJA; ausente = 0 (nao ha desconto conhecido). */
+  merchantBenefitsCents?: number | null;
+  /** Estornos com sinal (negativo devolve); ausente = 0. */
+  refundCents?: number | null;
   commissionCents: number | null;
   paymentFeeCents: number | null;
   deliveryFeeCents: number | null;
   deliveredBy: string | null;
 }): number | null {
+  const base = input.baseCents ?? input.grossCents;
   if (
-    input.grossCents === null ||
+    base === null ||
     input.commissionCents === null ||
     input.paymentFeeCents === null
   ) {
@@ -215,10 +398,12 @@ export function reconciledNetCents(input: {
   const partnerDelivery = input.deliveredBy === 'IFOOD';
   if (partnerDelivery && input.deliveryFeeCents === null) return null;
   return (
-    input.grossCents -
+    base -
+    (input.merchantBenefitsCents ?? 0) -
     input.commissionCents -
     input.paymentFeeCents -
-    (partnerDelivery ? (input.deliveryFeeCents ?? 0) : 0)
+    (partnerDelivery ? (input.deliveryFeeCents ?? 0) : 0) +
+    (input.refundCents ?? 0)
   );
 }
 
@@ -251,14 +436,18 @@ export class ChannelFinanceReconciliationService {
    *
    * A leitura das conexoes e deliberadamente cross-tenant (e um job de
    * plataforma, como enqueueDueConnections) e por isso vai em SQL cru; toda
-   * escrita em vinculo volta a ter tenantId literal.
+   * escrita em vinculo e em cursor volta a ter tenantId literal.
    */
   async reconcileDueConnections(now = new Date()) {
     const summary = {
       connections: 0,
       updated: 0,
       unchanged: 0,
+      /** Janelas lidas nesta rodada (todas as conexoes). */
+      windows: 0,
       skipped: [] as Array<{ connectionId: string; reason: string }>,
+      /** Nomes de evento que o resumo nao classifica, por conexao. */
+      unknownEventNames: [] as Array<{ connectionId: string; names: string[] }>,
     };
     const connections = await this.prisma.$queryRaw<ReconcilableConnection[]>(
       Prisma.sql`
@@ -281,15 +470,21 @@ export class ChannelFinanceReconciliationService {
       summary.connections += 1;
       try {
         const outcome = await this.reconcileConnection(connection, now);
-        if ('skippedReason' in outcome) {
+        summary.windows += outcome.windows;
+        if (outcome.unknownEventNames.length > 0) {
+          summary.unknownEventNames.push({
+            connectionId: connection.id,
+            names: outcome.unknownEventNames,
+          });
+        }
+        if (outcome.skippedReason) {
           summary.skipped.push({
             connectionId: connection.id,
             reason: outcome.skippedReason,
           });
-        } else {
-          summary.updated += outcome.updated;
-          summary.unchanged += outcome.unchanged;
         }
+        summary.updated += outcome.updated;
+        summary.unchanged += outcome.unchanged;
       } catch (error) {
         // Sem stack e sem corpo: mensagem de provedor pode carregar dado.
         summary.skipped.push({
@@ -304,9 +499,20 @@ export class ChannelFinanceReconciliationService {
   private async reconcileConnection(
     connection: ReconcilableConnection,
     now: Date,
-  ): Promise<
-    { updated: number; unchanged: number } | { skippedReason: string }
-  > {
+  ): Promise<{
+    updated: number;
+    unchanged: number;
+    windows: number;
+    unknownEventNames: string[];
+    skippedReason: string | null;
+  }> {
+    const outcome = {
+      updated: 0,
+      unchanged: 0,
+      windows: 0,
+      unknownEventNames: [] as string[],
+      skippedReason: null as string | null,
+    };
     const adapter = this.registry.get(
       connection.provider,
       connection.adapterVersion,
@@ -314,59 +520,89 @@ export class ChannelFinanceReconciliationService {
     if (typeof adapter.fetchFinancialEvents !== 'function') {
       // O adapter ainda nao expoe o modulo financeiro: pular com nome proprio
       // e mais honesto do que quebrar o ciclo de sincronizacao.
-      return { skippedReason: 'ADAPTER_WITHOUT_FINANCIAL_EVENTS' };
+      return { ...outcome, skippedReason: 'ADAPTER_WITHOUT_FINANCIAL_EVENTS' };
     }
     const context = this.connections.context(connection);
 
-    // Janela LONGA de proposito (ver RECONCILE_WINDOW_DAYS): a soma dos
-    // eventos so e um total absoluto quando a janela cobre a vida financeira
-    // inteira do pedido — ajuste e liquidacao publicados dias depois entram
-    // na MESMA soma do evento original, em vez de sobrescrever o total com
-    // uma fatia.
-    const windowStart = new Date(
-      now.getTime() - RECONCILE_WINDOW_DAYS * 24 * 60 * 60 * 1_000,
-    );
-    const coverageStart = new Date(
-      windowStart.getTime() +
-        RECONCILE_COVERAGE_MARGIN_DAYS * 24 * 60 * 60 * 1_000,
-    );
-    const beginDate = isoDay(windowStart);
-    const endDate = isoDay(now);
+    const cursorRow = await this.prisma.integrationSyncCursor.findFirst({
+      where: {
+        tenantId: connection.tenantId,
+        connectionId: connection.id,
+        stream: RECONCILE_CURSOR_STREAM,
+      },
+      select: { id: true, cursor: true, version: true },
+    });
+    const windows = planReconcileWindows(cursorRow?.cursor ?? null, isoDay(now));
+    const unknown = new Set<string>();
+    let cursorState: { id: string; version: number } | null = cursorRow
+      ? { id: cursorRow.id, version: cursorRow.version }
+      : null;
 
-    const events: IfoodFinancialEvent[] = [];
-    for (let page = 1; page <= MAX_PAGES; page += 1) {
-      let response: IfoodFinancialEventsPage;
-      try {
-        response = await adapter.fetchFinancialEvents(context, {
-          beginDate,
-          endDate,
-          page,
-          size: PAGE_SIZE,
-        });
-      } catch (error) {
-        // Sandbox e credencial sem o modulo Financial v3 respondem 404 — o
-        // adapter tipa como FINANCIAL_UNAVAILABLE. E o caminho ESPERADO fora
-        // de producao homologada: pula com motivo, sem barulho.
-        if (reconciliationErrorCode(error).includes('FINANCIAL_UNAVAILABLE')) {
-          return { skippedReason: 'FINANCIAL_UNAVAILABLE' };
+    for (const window of windows) {
+      const events: IfoodFinancialEvent[] = [];
+      let truncated = false;
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        let response: IfoodFinancialEventsPage;
+        try {
+          response = await adapter.fetchFinancialEvents(context, {
+            beginDate: window.fetchBegin,
+            endDate: window.fetchEnd,
+            page,
+            size: PAGE_SIZE,
+          });
+        } catch (error) {
+          // Sandbox e credencial sem o modulo Financial v3 respondem 404 — o
+          // adapter tipa como FINANCIAL_UNAVAILABLE. E o caminho ESPERADO fora
+          // de producao homologada: pula com motivo, sem barulho.
+          if (reconciliationErrorCode(error).includes('FINANCIAL_UNAVAILABLE')) {
+            return { ...outcome, skippedReason: 'FINANCIAL_UNAVAILABLE' };
+          }
+          throw error;
         }
-        throw error;
+        events.push(...(response.financialEvents ?? []));
+        if (response.hasNextPage !== true) break;
+        if (page === MAX_PAGES) truncated = true;
       }
-      events.push(...(response.financialEvents ?? []));
-      if (response.hasNextPage !== true) break;
-      if (page === MAX_PAGES) {
-        // TRUNCOU: a ultima pagina ainda anunciava mais. Somar so o que
-        // coube e gravar como PARTNER escreveria um total pela metade com o
-        // carimbo de "conciliado" — pular com motivo preserva a estimativa e
-        // o proximo ciclo (janela mais curta ou loja menor) tenta de novo.
-        return { skippedReason: 'FINANCIAL_EVENTS_TRUNCATED' };
+      outcome.windows += 1;
+      if (truncated) {
+        // TRUNCOU: a ultima pagina ainda anunciava mais. Somar so o que coube
+        // e gravar como PARTNER escreveria um total pela metade com o carimbo
+        // de "conciliado" — a janela fica ABERTA (cursor nao avanca) e a
+        // rodada para aqui; a proxima tenta de novo a mesma semana.
+        outcome.skippedReason = 'FINANCIAL_EVENTS_TRUNCATED';
+        break;
+      }
+
+      const byOrder = summarizeFinancialEvents(events);
+      const applied = await this.applyWindow(connection, window, byOrder, unknown);
+      outcome.updated += applied.updated;
+      outcome.unchanged += applied.unchanged;
+
+      if (window.closed) {
+        cursorState = await this.advanceCursor(
+          connection,
+          cursorState,
+          window.end,
+        );
       }
     }
+    outcome.unknownEventNames = [...unknown].sort();
+    return outcome;
+  }
 
-    const byOrder = summarizeFinancialEvents(events);
+  /** Grava os resumos de UMA janela nos vinculos que ela cobre. */
+  private async applyWindow(
+    connection: ReconcilableConnection,
+    window: ReconcileWindow,
+    byOrder: Map<string, OrderFinancialSummary>,
+    unknown: Set<string>,
+  ): Promise<{ updated: number; unchanged: number }> {
+    const coverageStart = dayStart(window.begin);
+    const coverageEnd = new Date(dayStart(window.end).getTime() + DAY_MS);
     let updated = 0;
     let unchanged = 0;
     for (const [externalOrderId, summary] of byOrder) {
+      for (const name of summary.unknownEventNames) unknown.add(name);
       const link = await this.prisma.channelOrderLink.findFirst({
         where: {
           tenantId: connection.tenantId,
@@ -379,6 +615,7 @@ export class ChannelFinanceReconciliationService {
           createdAt: true,
           grossCents: true,
           deliveredBy: true,
+          benefits: true,
           commissionCents: true,
           paymentFeeCents: true,
           deliveryFeeCents: true,
@@ -390,12 +627,15 @@ export class ChannelFinanceReconciliationService {
       // merchant da mesma conta): nada a atualizar.
       if (!link) continue;
 
-      // COBERTURA: vinculo mais velho que a janela pode ter evento fora dela
-      // (a liquidacao de hoje sem a venda de 40 dias atras). Somar so a fatia
-      // visivel e escrever como total corromperia um numero ja conciliado —
-      // pular com a estimativa/conciliacao anterior intacta e o caminho
-      // honesto.
-      if (link.createdAt < coverageStart) continue;
+      // COBERTURA: so o vinculo criado DENTRO desta janela grava. A consulta
+      // comecou `margem` dias antes dela (os eventos que o parceiro publicou
+      // antes de o vinculo existir estao na soma), e o que vier em janela
+      // posterior (ajuste de D+9) e fatia parcial — escrever a fatia como
+      // total corromperia um numero ja conciliado. O vinculo de outra janela
+      // fica intacto.
+      if (link.createdAt < coverageStart || link.createdAt >= coverageEnd) {
+        continue;
+      }
 
       // So os campos que o parceiro FALOU: campo sem evento mantem a
       // estimativa — apagar com null jogaria fora a melhor informacao
@@ -409,12 +649,15 @@ export class ChannelFinanceReconciliationService {
         paymentFeeCents,
         deliveryFeeCents,
         // O liquido do vinculo e "o que sobra para a casa" — recalculado com
-        // as taxas REAIS sobre o bruto do pedido, nunca a soma do repasse
+        // as taxas REAIS sobre a SACOLA comissionada, nunca a soma do repasse
         // (que num pedido pago na entrega seria so "-comissao"). Quando o
-        // calculo nao fecha (bruto desconhecido), a estimativa anterior fica.
+        // calculo nao fecha (base desconhecida), a estimativa anterior fica.
         netCents:
           reconciledNetCents({
             grossCents: link.grossCents,
+            baseCents: summary.baseCents,
+            merchantBenefitsCents: merchantBenefitsFromLink(link.benefits),
+            refundCents: summary.refundCents,
             commissionCents,
             paymentFeeCents,
             deliveryFeeCents,
@@ -439,6 +682,50 @@ export class ChannelFinanceReconciliationService {
       updated += 1;
     }
     return { updated, unchanged };
+  }
+
+  /**
+   * Persiste o fim da janela FECHADA no cursor `financial-events`.
+   *
+   * Mesmas chaves do polling de pedidos (connectionId + stream, tenant e
+   * filial na linha) e `updateMany` condicionado a `version`: se outra
+   * rodada avancou o cursor no meio desta, esta nao volta ele para tras nem
+   * pisa na versao alheia — a proxima rodada rele a partir do que venceu.
+   */
+  private async advanceCursor(
+    connection: ReconcilableConnection,
+    cursorRow: { id: string; version: number } | null,
+    endDate: string,
+  ): Promise<{ id: string; version: number }> {
+    const watermark = new Date(dayStart(endDate).getTime() + DAY_MS - 1);
+    if (!cursorRow) {
+      const created = await this.prisma.integrationSyncCursor.create({
+        data: {
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          connectionId: connection.id,
+          stream: RECONCILE_CURSOR_STREAM,
+          cursor: endDate,
+          watermark,
+          version: 1,
+        },
+        select: { id: true, version: true },
+      });
+      return created;
+    }
+    await this.prisma.integrationSyncCursor.updateMany({
+      where: {
+        id: cursorRow.id,
+        tenantId: connection.tenantId,
+        version: cursorRow.version,
+      },
+      data: {
+        cursor: endDate,
+        watermark,
+        version: { increment: 1 },
+      },
+    });
+    return { id: cursorRow.id, version: cursorRow.version + 1 };
   }
 }
 

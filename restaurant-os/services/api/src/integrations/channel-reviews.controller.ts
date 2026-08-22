@@ -119,6 +119,18 @@ export class ChannelReviewsController {
     });
   }
 
+  /**
+   * A avaliacao como o PARCEIRO a ve AGORA (leitura ao vivo, fora do
+   * espelho). Mesma permissao da lista: e leitura de desempenho. Quando o
+   * parceiro ja mostra resposta e o espelho nao, o servico marca a linha como
+   * respondida (texto do parceiro, sem autor local).
+   */
+  @Get(':id/partner')
+  @RequirePermissions('report.view')
+  partner(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.reviews.fetchPartnerReview(user, id);
+  }
+
   @Post(':id/answer')
   @HttpCode(200)
   @RequirePermissions('report.view', 'settings.manage')

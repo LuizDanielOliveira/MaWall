@@ -63,6 +63,24 @@ export interface PullRequest {
   stream: string;
   cursor: string | null;
   limit: number;
+  /**
+   * `externalId`s de pedidos que o sync JA VINCULOU a um pedido local.
+   *
+   * O adapter usa isto para NAO reler o detalhe do pedido a cada evento de
+   * STATUS (CFM/RTP/DSP/CON/CAN) de um pedido conhecido: o iFood conta
+   * "consultar o mesmo pedido mais de 10 vezes" como uso indevido, e o ciclo
+   * completo de um pedido (PLC + 4 status + releituras de 404) ja passava
+   * disso. Para esses, o adapter emite so o evento (`channelEvents`) e o
+   * sync aplica o status por ele. Ausente = comportamento antigo (rele tudo).
+   */
+  knownExternalIds?: ReadonlySet<string>;
+  /**
+   * Cancelamento do prazo da pagina. `withTimeout` do sync abandona a
+   * promessa, mas a pagina continuava rodando por baixo (sleeps de 404 e
+   * GETs) — e o run seguinte disputava o mesmo polling. O adapter honra o
+   * sinal nas esperas: sinal disparado = para de dormir e devolve o que tem.
+   */
+  signal?: AbortSignal;
 }
 
 export interface AdapterHealth {

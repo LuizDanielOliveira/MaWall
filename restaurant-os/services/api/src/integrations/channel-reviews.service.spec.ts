@@ -6,7 +6,9 @@ import {
 } from './adapters/ifood.adapter';
 import {
   ChannelReviewsService,
+  deliveryFromCommand,
   deliveryFromCommandStatus,
+  isRecoverableDelivery,
   mergeSummaries,
   normalizePartnerReview,
   normalizePartnerSummary,
@@ -724,6 +726,38 @@ describe('ChannelReviewsService.answer', () => {
     });
   });
 
+  it('parceiro respondeu 409/422 ("ja respondida"): estado FINAL, sem "envie de novo" — novo POST e 409', async () => {
+    // O diario guarda REJECTED com o codigo do adapter no lastError. Antes,
+    // REJECTED era sempre recuperavel e a tela oferecia o formulario de novo
+    // — e o parceiro respondia 409 de novo, para sempre.
+    const { prisma } = buildPrisma({
+      reviews: [{ ...review(), answered: true, answeredAt: new Date() }],
+      commands: [
+        {
+          connectionId: 'conn-1',
+          externalId: 'ext-1',
+          status: ProviderCommandStatus.REJECTED,
+          lastError: 'IFOOD_REVIEW_ALREADY_ANSWERED: O iFood ja tem uma resposta publicada para esta avaliacao (HTTP 409).',
+        },
+      ],
+    });
+    const h = buildService(prisma, {});
+
+    await expect(
+      h.service.answer(USER, 'review-1', 'resposta valida do lojista'),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_REVIEW_ALREADY_ANSWERED' },
+    });
+
+    // E a lista mostra o estado proprio, sem o erro tecnico ao lado.
+    const page = await h.service.list(USER, {});
+    expect(page.items[0]).toMatchObject({
+      answered: true,
+      answerDelivery: 'ALREADY_ANSWERED',
+      answerError: null,
+    });
+  });
+
   it('resposta ainda EM VOO continua sendo 409 (reenviar geraria duas)', async () => {
     const { prisma } = buildPrisma({
       reviews: [{ ...review(), answered: true, answeredAt: new Date() }],
@@ -972,6 +1006,101 @@ describe('ChannelReviewsService.list', () => {
     expect(result.items[0].answered).toBe(true);
     // Respondido AQUI, ainda nao entregue LA — a distincao que o dono precisa.
     expect(result.items[0].answerDelivery).toBe('PENDING');
+  });
+});
+
+describe('deliveryFromCommand (status + lastError)', () => {
+  it('REJECTED com IFOOD_REVIEW_ALREADY_ANSWERED vira ALREADY_ANSWERED, que NAO e recuperavel', () => {
+    expect(
+      deliveryFromCommand({
+        status: ProviderCommandStatus.REJECTED,
+        lastError: 'IFOOD_REVIEW_ALREADY_ANSWERED: ja publicada (HTTP 422)',
+      }),
+    ).toBe('ALREADY_ANSWERED');
+    // Outra recusa continua REJECTED e recuperavel.
+    expect(
+      deliveryFromCommand({
+        status: ProviderCommandStatus.REJECTED,
+        lastError: 'IFOOD_REVIEW_ANSWER_FORBIDDEN: 403',
+      }),
+    ).toBe('REJECTED');
+    // O prefixo so conta em REJECTED: SUCCEEDED com lixo no lastError e SENT.
+    expect(
+      deliveryFromCommand({
+        status: ProviderCommandStatus.SUCCEEDED,
+        lastError: 'IFOOD_REVIEW_ALREADY_ANSWERED',
+      }),
+    ).toBe('SENT');
+    expect(isRecoverableDelivery('ALREADY_ANSWERED')).toBe(false);
+    expect(isRecoverableDelivery('REJECTED')).toBe(true);
+  });
+});
+
+describe('ChannelReviewsService.fetchPartnerReview', () => {
+  const review = () => ({
+    id: 'review-1',
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+    connectionId: 'conn-1',
+    externalId: 'ext-1',
+    answered: false,
+    answerText: null,
+    answeredAt: null,
+    answeredByUserId: null,
+  });
+
+  it('le o parceiro ao vivo e, se la ja ha resposta, marca o espelho como respondido com o texto DO PARCEIRO', async () => {
+    const { prisma, calls, reviews } = buildPrisma({ reviews: [review()] });
+    const fetchReview = jest.fn(async () => ({
+      id: 'ext-1',
+      rating: 2,
+      comment: 'Frio',
+      customerName: 'Ana',
+      orderId: 'order-x',
+      createdAt: '2026-08-20T12:00:00.000Z',
+      answered: true,
+      answer: { text: 'Sentimos muito.', createdAt: '2026-08-21T09:00:00.000Z' },
+    }));
+    const h = buildService(prisma, { fetchReview });
+
+    const view = await h.service.fetchPartnerReview(USER, 'review-1');
+    expect(fetchReview).toHaveBeenCalledWith(expect.anything(), 'ext-1');
+    expect(view.unavailable).toBe(false);
+    expect(view.partner).toMatchObject({ id: 'ext-1', answered: true, answer: { text: 'Sentimos muito.' } });
+    expect(view.mirror).toMatchObject({
+      answered: true,
+      answerText: 'Sentimos muito.',
+      answeredByUserId: null,
+    });
+    expect(calls.updated[0].where).toMatchObject({ id: 'review-1', tenantId: 'tenant-1', answered: false });
+    expect(reviews[0].answered).toBe(true);
+  });
+
+  it('parceiro SEM resposta nao apaga o texto gravado aqui; 404 la e 404 aqui; adapter sem o metodo degrada com motivo', async () => {
+    const local = { ...review(), answered: true, answerText: 'na fila', answeredAt: new Date(), answeredByUserId: 'user-1' };
+    const { prisma, calls } = buildPrisma({ reviews: [local] });
+    const h = buildService(prisma, {
+      fetchReview: jest.fn(async () => ({ id: 'ext-1', rating: 5, comment: null, customerName: null, orderId: null, createdAt: null, answered: false, answer: null })),
+    });
+    const view = await h.service.fetchPartnerReview(USER, 'review-1');
+    expect(view.mirror.answerText).toBe('na fila');
+    expect(calls.updated).toHaveLength(0);
+
+    const gone = buildService(prisma, {
+      fetchReview: jest.fn(async () => {
+        throw Object.assign(new Error('404'), { code: 'IFOOD_REVIEW_NOT_FOUND' });
+      }),
+    });
+    await expect(gone.service.fetchPartnerReview(USER, 'review-1')).rejects.toMatchObject({
+      response: { code: 'CHANNEL_REVIEW_PARTNER_NOT_FOUND' },
+    });
+
+    const without = buildService(prisma, {});
+    expect(await without.service.fetchPartnerReview(USER, 'review-1')).toMatchObject({
+      unavailable: true,
+      reason: 'ADAPTER_WITHOUT_REVIEW_DETAIL',
+      partner: null,
+    });
   });
 });
 

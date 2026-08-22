@@ -305,6 +305,19 @@ function TicketChannelBlock({
           </p>
         </div>
       )}
+
+      {/* Observacao do PEDIDO (extraInfo): o que o cliente pediu a LOJA —
+          e a cozinha que le esta no papel. Mesma moldura da entrega. */}
+      {channel.orderObservations && (
+        <div className="doc-ticket-delivery-obs">
+          <p className="doc-ticket-delivery-obs-title">
+            {t("documents.ticket.channel.orderObservations")}
+          </p>
+          <p className="doc-ticket-delivery-obs-text">
+            {channel.orderObservations}
+          </p>
+        </div>
+      )}
     </section>
   );
 }

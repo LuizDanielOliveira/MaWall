@@ -45,9 +45,40 @@ describe('readChannelFulfillmentNote', () => {
     expect(readChannelFulfillmentNote(null)).toEqual({
       addressLine: null,
       deliveryObservations: null,
+      orderObservations: null,
       partnerLogistics: false,
       rest: [],
     });
+  });
+
+  /**
+   * A-01: a observacao do PEDIDO (`Obs. do pedido:`) e um campo proprio.
+   * `^Obs\.?:` NAO a engole (ha " do pedido" entre o ponto e os dois pontos),
+   * e cada uma encerra a outra — as duas podem ter varias linhas.
+   */
+  it('separa a observacao do PEDIDO da observacao da ENTREGA, as duas multilinha', () => {
+    const reading = readChannelFulfillmentNote(
+      [
+        'Entrega: Rua A, 1',
+        'Obs.: Portao azul',
+        'Nao tocar a campainha',
+        'Obs. do pedido: Sem talher',
+        'Cortar em 8',
+        'Taxa de entrega: R$ 5,00',
+      ].join('\n'),
+    );
+    expect(reading.deliveryObservations).toBe(
+      'Portao azul\nNao tocar a campainha',
+    );
+    expect(reading.orderObservations).toBe('Sem talher\nCortar em 8');
+    expect(reading.rest).toEqual(['Taxa de entrega: R$ 5,00']);
+  });
+
+  it('observacao do PEDIDO sozinha nao vira observacao da entrega', () => {
+    const reading = readChannelFulfillmentNote('Obs. do pedido: Sem talher');
+    expect(reading.orderObservations).toBe('Sem talher');
+    expect(reading.deliveryObservations).toBeNull();
+    expect(reading.rest).toEqual([]);
   });
 
   it('aceita o prefixo com e sem ponto (Obs: / Obs.:) e CRLF', () => {

@@ -290,6 +290,14 @@ function renderTicketChannel(
     }
     builder.bold(false);
   }
+  // Observacao do PEDIDO (extraInfo): e a que a COZINHA precisa ler no papel.
+  if (channel.orderObservations) {
+    builder.hr().bold(true).line('OBS. DO PEDIDO:');
+    for (const line of wrapText(channel.orderObservations)) {
+      builder.line(line);
+    }
+    builder.bold(false);
+  }
 }
 
 function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {

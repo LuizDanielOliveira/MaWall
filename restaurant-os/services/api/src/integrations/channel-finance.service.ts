@@ -175,6 +175,34 @@ export type FinanceOnDemandReport = IfoodOnDemandReconciliation & {
   summaryReason: string | null;
 };
 
+/**
+ * Pedido de conciliacao sob demanda PERSISTIDO (ChannelFinanceOnDemandRequest).
+ * E o que a tela lista e sonda: o `requestId` do parceiro deixa de viver so no
+ * estado do navegador, e o arquivo que fica pronto minutos depois continua
+ * alcancavel depois de fechar a aba.
+ */
+export type FinanceOnDemandRequestRow = {
+  id: string;
+  requestId: string;
+  beginDate: string;
+  endDate: string;
+  competence: string | null;
+  status: string | null;
+  downloadPath: string | null;
+  requestedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastCheckedAt: string | null;
+};
+
+export type FinanceOnDemandList = {
+  fetchedAt: string;
+  items: FinanceOnDemandRequestRow[];
+};
+
+/** Quantos pedidos sob demanda a tela lista por conexao (os mais recentes). */
+export const ON_DEMAND_LIST_LIMIT = 20;
+
 export type FinanceResult<T> = T | FinanceUnavailable;
 
 /** Cache positivo curto: o operador alterna abas; o parceiro tem cota. */
@@ -186,6 +214,13 @@ const MAX_PAGES = 20;
 const EVENTS_PAGE_SIZE = 100;
 /** CSV.gz de conciliacao: um mes de loja grande cabe folgado em 20 MB. */
 const RECONCILIATION_MAX_BYTES = 20 * 1024 * 1024;
+/**
+ * Teto do CSV DESCOMPRIMIDO. O limite de 20 MB acima e do download; um gzip
+ * de texto repetitivo expande 50-100x, e `gunzipSync` sem teto alocaria o
+ * arquivo inteiro na memoria do processo da API (gzip bomb, ou so um mes
+ * anormal). Estourar vira `FILE_TOO_LARGE` — o link para baixar continua.
+ */
+export const RECONCILIATION_MAX_INFLATED_BYTES = 64 * 1024 * 1024;
 const RECONCILIATION_DOWNLOAD_TIMEOUT_MS = 20_000;
 const RECONCILIATION_SAMPLE_ROWS = 200;
 /** Colunas do CSV que nunca saem para a tela. */
@@ -355,7 +390,22 @@ function billingEntry(sale: IfoodSale, name: string): number | null {
   return entries.reduce((total, entry) => total + (entry.valueCents ?? 0), 0);
 }
 
-/** Linha da exportacao CSV (nossa), uma por venda do parceiro. */
+/**
+ * Linha da exportacao CSV (nossa), uma por venda do parceiro.
+ *
+ * UMA convencao de sinal no arquivo inteiro: debito NEGATIVO, como o parceiro
+ * publica. A nossa estimativa de comissao e guardada POSITIVA (custo) no
+ * vinculo e, ate 22/08/2026, saia assim no CSV ao lado do `-7.18` do iFood —
+ * duas colunas vizinhas com sinais opostos para o mesmo dinheiro, e a
+ * divergencia (custo - custo) sem sinal de referencia. Aqui as duas colunas
+ * nossas viram debito: `nossa_comissao_estimada` sai negativa e
+ * `divergencia_comissao` e (parceiro - nossa) no mesmo sinal, entao valor
+ * NEGATIVO = o parceiro cobrou MAIS do que estimamos. A primeira linha do
+ * arquivo e um comentario com a convencao, para quem abre no Excel.
+ */
+export const SALES_CSV_SIGN_NOTE =
+  '# convencao de sinal: debito negativo em todas as colunas de dinheiro (comissao_ifood, taxa_pagamento, nossa_comissao_estimada); divergencia_comissao = comissao_ifood - nossa_comissao_estimada (negativo = o iFood cobrou mais que a estimativa)';
+
 export function salesReportToCsv(report: FinanceSalesReport): string {
   const header = [
     'pedido_ifood',
@@ -383,8 +433,18 @@ export function salesReportToCsv(report: FinanceSalesReport): string {
     const text = value ?? '';
     return /[;"\n]/u.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
-  const lines = [header.join(';')];
+  const lines = [SALES_CSV_SIGN_NOTE, header.join(';')];
   for (const row of report.rows) {
+    // Nossa estimativa e custo positivo no vinculo; no arquivo vira debito.
+    const ourCommissionDebit =
+      row.local?.commissionCents === null || row.local?.commissionCents === undefined
+        ? null
+        : -row.local.commissionCents;
+    // Divergencia no MESMO sinal das colunas ao lado: (comissao_ifood -
+    // nossa), os dois como debito = (-P) - (-N) = N - P, que e exatamente o
+    // `commissionDivergenceCents` do relatorio (nossa - parceiro, em custo).
+    // Negativo = o iFood cobrou MAIS do que a estimativa.
+    const divergenceDebit = row.local?.commissionDivergenceCents ?? null;
     lines.push(
       [
         cell(row.sale.id),
@@ -401,10 +461,10 @@ export function salesReportToCsv(report: FinanceSalesReport): string {
         money(row.partner.subsidyCents),
         money(row.partner.balanceCents),
         cell(row.local?.orderCode ?? row.local?.orderId ?? null),
-        money(row.local?.commissionCents ?? null),
+        money(ourCommissionDebit),
         money(row.local?.netCents ?? null),
         cell(row.local?.financeSource ?? null),
-        money(row.local?.commissionDivergenceCents ?? null),
+        money(divergenceDebit),
       ].join(';'),
     );
   }
@@ -602,20 +662,110 @@ export class ChannelFinanceService {
     if (!partner || typeof partner.adapter.requestOnDemandReconciliation !== 'function') {
       return unsupported();
     }
+    const branchId = user.branchId as string;
+    let request: IfoodOnDemandReconciliation;
     try {
-      const request = await partner.adapter.requestOnDemandReconciliation(
+      request = await partner.adapter.requestOnDemandReconciliation(
         partner.context,
         range,
       );
-      return {
-        ...request,
-        fetchedAt: new Date().toISOString(),
-        summary: null,
-        summaryReason: null,
-      };
     } catch (error) {
+      if (errorCode(error) === 'IFOOD_RECONCILIATION_ON_DEMAND_EXISTING') {
+        // 409 SEM requestId no corpo: o parceiro diz que ja existe pedido
+        // igual em andamento mas nao devolve o ponteiro. A ultima linha
+        // persistida do MESMO periodo e esse ponteiro — reaproveitar e o
+        // caminho; sem linha, a verdade e "existe la e nao temos o id".
+        const previous = await this.prisma.channelFinanceOnDemandRequest.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            connectionId: partner.connection.id,
+            beginDate: range.beginDate,
+            endDate: range.endDate,
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (!previous) return unavailableFrom(error);
+        return {
+          requestId: previous.requestId,
+          status: previous.status,
+          competence: previous.competence,
+          downloadPath: previous.downloadPath,
+          fetchedAt: new Date().toISOString(),
+          summary: null,
+          summaryReason: null,
+        };
+      }
       return unavailableFrom(error);
     }
+    // Persistido ANTES de responder: o 202 do parceiro e a unica vez que o
+    // requestId aparece, e a tela que fechar perde o arquivo sem esta linha.
+    // O 409 com requestId cai na MESMA linha (chave connectionId+requestId).
+    await this.prisma.channelFinanceOnDemandRequest.upsert({
+      where: {
+        connectionId_requestId: {
+          connectionId: partner.connection.id,
+          requestId: request.requestId,
+        },
+      },
+      create: {
+        tenantId: user.tenantId,
+        branchId,
+        connectionId: partner.connection.id,
+        beginDate: range.beginDate,
+        endDate: range.endDate,
+        competence: request.competence,
+        requestId: request.requestId,
+        status: request.status ?? 'created',
+        downloadPath: request.downloadPath,
+        requestedById: user.sub,
+      },
+      update: {
+        status: request.status ?? 'existing',
+        competence: request.competence ?? undefined,
+        downloadPath: request.downloadPath ?? undefined,
+      },
+    });
+    return {
+      ...request,
+      fetchedAt: new Date().toISOString(),
+      summary: null,
+      summaryReason: null,
+    };
+  }
+
+  /** Pedidos sob demanda PERSISTIDOS desta conexao, do mais novo ao mais velho. */
+  async listOnDemand(
+    user: JwtPayload,
+    publicId: string,
+  ): Promise<FinanceOnDemandList> {
+    const partner = await this.partner(user, publicId);
+    const items = partner
+      ? await this.prisma.channelFinanceOnDemandRequest.findMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId: user.branchId as string,
+            connectionId: partner.connection.id,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: ON_DEMAND_LIST_LIMIT,
+        })
+      : [];
+    return {
+      fetchedAt: new Date().toISOString(),
+      items: items.map((row) => ({
+        id: row.id,
+        requestId: row.requestId,
+        beginDate: row.beginDate,
+        endDate: row.endDate,
+        competence: row.competence,
+        status: row.status,
+        downloadPath: row.downloadPath,
+        requestedById: row.requestedById,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+        lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
+      })),
+    };
   }
 
   async onDemandStatus(
@@ -639,6 +789,22 @@ export class ChannelFinanceService {
         partner.context,
         id,
       );
+      // A linha persistida acompanha o parceiro: status, competencia e o
+      // downloadPath assim que existir (nunca apagado por uma leitura que
+      // veio sem ele — o link assinado e o que a tela oferece depois).
+      await this.prisma.channelFinanceOnDemandRequest.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          connectionId: partner.connection.id,
+          requestId: id,
+        },
+        data: {
+          status: status.status ?? undefined,
+          competence: status.competence ?? undefined,
+          downloadPath: status.downloadPath ?? undefined,
+          lastCheckedAt: new Date(),
+        },
+      });
       const summary = status.downloadPath
         ? await this.downloadSummary(status.downloadPath)
         : { summary: null, summaryReason: null };
@@ -701,7 +867,15 @@ export class ChannelFinanceService {
       if (buffer.byteLength > RECONCILIATION_MAX_BYTES) {
         return { summary: null, summaryReason: 'DOWNLOAD_TOO_LARGE' };
       }
-      const text = decodeReconciliationBuffer(buffer);
+      let text: string;
+      try {
+        text = decodeReconciliationBuffer(buffer);
+      } catch (error) {
+        if (isInflateTooLarge(error)) {
+          return { summary: null, summaryReason: 'FILE_TOO_LARGE' };
+        }
+        throw error;
+      }
       const parsed = parseReconciliationCsv(text);
       if (parsed.columns.length === 0) {
         return { summary: null, summaryReason: 'FILE_EMPTY' };
@@ -859,11 +1033,29 @@ function unavailableFrom(error: unknown): FinanceUnavailable {
   };
 }
 
-/** gzip (magic 1f 8b) ou texto puro — o S3 do parceiro serve os dois. */
+/**
+ * gzip (magic 1f 8b) ou texto puro — o S3 do parceiro serve os dois.
+ *
+ * `maxOutputLength` e o teto do INFLADO: sem ele, 20 MB de gzip podem virar
+ * gigabytes na memoria da API. Estourar lanca `ERR_BUFFER_TOO_LARGE`, que
+ * `downloadSummary` traduz em `FILE_TOO_LARGE`.
+ */
 export function decodeReconciliationBuffer(buffer: Buffer): string {
   const gzip = buffer.length > 2 && buffer[0] === 0x1f && buffer[1] === 0x8b;
-  const bytes = gzip ? gunzipSync(buffer) : buffer;
+  const bytes = gzip
+    ? gunzipSync(buffer, { maxOutputLength: RECONCILIATION_MAX_INFLATED_BYTES })
+    : buffer;
   return bytes.toString('utf8');
+}
+
+/** zlib estourou `maxOutputLength` (codigo `ERR_BUFFER_TOO_LARGE`). */
+export function isInflateTooLarge(error: unknown): boolean {
+  return (
+    !!error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 'ERR_BUFFER_TOO_LARGE'
+  );
 }
 
 function summarizeSales(rows: FinanceSaleRow[]): FinanceSalesReport['summary'] {

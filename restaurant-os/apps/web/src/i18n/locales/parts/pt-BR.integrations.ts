@@ -140,6 +140,7 @@ const ptBRIntegrations = {
             expectedDates: "próximos repasses esperados",
           },
           columns: {
+            date: "Data",
             name: "Evento",
             reference: "Referência",
             amount: "Valor",
@@ -151,6 +152,8 @@ const ptBRIntegrations = {
         settlements: {
           title: "Repasses (liquidações)",
           window: "Pagamentos de {{begin}} a {{end}}.",
+          schedule:
+            "Apuração semanal seg–dom, pagamento na quarta, D+30 padrão; D+1/D+7 com plano de antecipação.",
           balance: "Saldo informado pelo iFood: {{value}}",
           empty: "Nenhum repasse no período.",
           columns: {
@@ -190,6 +193,13 @@ const ptBRIntegrations = {
           noPermission: "Pedir conciliação exige permissão de configurar integrações.",
           status: "Pedido {{id}} · situação: {{status}} · competência {{competence}}",
           pending: "O iFood ainda está gerando o arquivo. Verifique em alguns minutos.",
+          listTitle: "Pedidos de conciliação desta conexão",
+          listEmpty: "Nenhum pedido de conciliação sob demanda ainda.",
+          polling: "Há pedido sem arquivo — verificando no iFood a cada {{seconds}} s.",
+          rowPeriod: "{{begin}} a {{end}}",
+          rowRequestedAt: "pedido em {{at}}",
+          rowPending: "aguardando o arquivo",
+          view: "Ver resumo",
         },
       },
       reviews: {
@@ -242,8 +252,25 @@ const ptBRIntegrations = {
           REJECTED: "O iFood recusou esta resposta — envie de novo",
           FAILED: "Falha ao enviar ao iFood — envie de novo",
           ABANDONED: "Envio desistiu depois de várias tentativas — envie de novo",
+          ALREADY_ANSWERED:
+            "O iFood já tinha uma resposta publicada para esta avaliação — registrada como respondida",
           PARTNER: "Respondida no aplicativo do iFood",
         },
+        policyLink: "Política de Avaliações do iFood",
+        rules:
+          "Regras do iFood: a loja tem {{days}} dias para responder cada avaliação; a resposta publicada pode ser editada por {{minutes}} minutos, no app do iFood.",
+        deadline: "Responder até {{at}} ({{days}} dias)",
+        deadlineOver: "Prazo de resposta venceu em {{at}}",
+        deadlineUnknown: "Prazo de {{days}} dias a partir da publicação (data não informada)",
+        editWindow:
+          "Depois de publicada, a resposta pode ser editada por {{minutes}} minutos — no app do iFood.",
+        partnerCheck: "Ver no iFood",
+        partnerChecking: "Consultando o iFood…",
+        partnerAnswered: "No iFood, às {{at}}: já tem resposta publicada",
+        partnerUnanswered: "No iFood, às {{at}}: ainda sem resposta",
+        partnerUnavailable: "O iFood não pôde ser consultado ({{reason}}).",
+        partnerGone: "O iFood não encontrou esta avaliação (pode ter sido removida).",
+        partnerError: "Não foi possível consultar o iFood agora.",
         alreadyAnswered:
           "Esta avaliação já tem resposta enviada — recarregue para ver.",
         answerLocked: "Responder avaliação exige permissão de configuração.",

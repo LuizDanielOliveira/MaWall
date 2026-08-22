@@ -134,6 +134,7 @@ const enUSIntegrations: IntegrationsResource = {
             expectedDates: "next expected payouts",
           },
           columns: {
+            date: "Date",
             name: "Event",
             reference: "Reference",
             amount: "Amount",
@@ -145,6 +146,8 @@ const enUSIntegrations: IntegrationsResource = {
         settlements: {
           title: "Payouts (settlements)",
           window: "Payments from {{begin}} to {{end}}.",
+          schedule:
+            "Weekly Mon–Sun statement, paid on Wednesday, D+30 by default; D+1/D+7 with an anticipation plan.",
           balance: "Balance reported by iFood: {{value}}",
           empty: "No payouts in the period.",
           columns: {
@@ -184,6 +187,13 @@ const enUSIntegrations: IntegrationsResource = {
           noPermission: "Requesting reconciliation requires the integrations settings permission.",
           status: "Request {{id}} · status: {{status}} · month {{competence}}",
           pending: "iFood is still generating the file. Check again in a few minutes.",
+          listTitle: "Reconciliation requests for this connection",
+          listEmpty: "No on-demand reconciliation requests yet.",
+          polling: "A request has no file yet — checking iFood every {{seconds}} s.",
+          rowPeriod: "{{begin}} to {{end}}",
+          rowRequestedAt: "requested at {{at}}",
+          rowPending: "waiting for the file",
+          view: "View summary",
         },
       },
       reviews: {
@@ -235,8 +245,25 @@ const enUSIntegrations: IntegrationsResource = {
           REJECTED: "iFood refused this answer — send it again",
           FAILED: "Sending to iFood failed — send it again",
           ABANDONED: "Sending gave up after several attempts — send it again",
+          ALREADY_ANSWERED:
+            "iFood already had a published answer for this review — recorded as answered",
           PARTNER: "Answered in the iFood app",
         },
+        policyLink: "iFood Review Policy",
+        rules:
+          "iFood rules: the store has {{days}} days to answer each review; a published answer can be edited for {{minutes}} minutes, in the iFood app.",
+        deadline: "Answer by {{at}} ({{days}} days)",
+        deadlineOver: "Answer deadline passed on {{at}}",
+        deadlineUnknown: "{{days}}-day deadline from publication (date not provided)",
+        editWindow:
+          "Once published, the answer can be edited for {{minutes}} minutes — in the iFood app.",
+        partnerCheck: "Check on iFood",
+        partnerChecking: "Checking iFood…",
+        partnerAnswered: "On iFood, at {{at}}: already has a published answer",
+        partnerUnanswered: "On iFood, at {{at}}: still unanswered",
+        partnerUnavailable: "iFood could not be checked ({{reason}}).",
+        partnerGone: "iFood did not find this review (it may have been removed).",
+        partnerError: "Could not check iFood right now.",
         alreadyAnswered:
           "This review already has an answer sent — reload to see it.",
         answerLocked: "Answering a review requires the settings permission.",

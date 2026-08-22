@@ -1410,7 +1410,9 @@ export type ChannelFinanceSettlementItem = {
   amountCents: number | null;
   paymentDate: string | null;
   account: { bank: string | null; suffix: string | null } | null;
-  raw: Record<string, unknown>;
+  /** Janela de calculo do repasse (antecipacoes a trazem). */
+  calculationStartDate: string | null;
+  calculationEndDate: string | null;
 };
 
 export type ChannelFinanceSettlementsReport = {
@@ -1449,6 +1451,30 @@ export type ChannelFinanceOnDemandReport = {
   fetchedAt: string;
   summary: ChannelFinanceReconciliationSummary | null;
   summaryReason: string | null;
+};
+
+/**
+ * Pedido de conciliacao sob demanda PERSISTIDO no servidor. O `requestId`
+ * deixa de viver so no estado da aba: a lista sobrevive ao F5 e a tela
+ * sonda cada pedido sem `downloadPath` com backoff ate o arquivo existir.
+ */
+export type ChannelFinanceOnDemandRequestRow = {
+  id: string;
+  requestId: string;
+  beginDate: string;
+  endDate: string;
+  competence: string | null;
+  status: string | null;
+  downloadPath: string | null;
+  requestedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastCheckedAt: string | null;
+};
+
+export type ChannelFinanceOnDemandList = {
+  fetchedAt: string;
+  items: ChannelFinanceOnDemandRequestRow[];
 };
 
 export type ChannelFinanceResult<T> = T | ChannelFinanceUnavailable;
@@ -3303,6 +3329,12 @@ export type OrderChannelSchedule = {
   scheduledTo: string | null;
   /** Momento de COMECAR o preparo. O atraso conta a partir daqui. */
   preparationStartAt: string | null;
+  /**
+   * Instante em que o PARCEIRO criou o pedido. O SLA de aceite (8 min do
+   * iFood) conta daqui — `createdAt` local nasce no polling, ate 30 s depois.
+   * Opcional: backend anterior a coluna nao o devolve.
+   */
+  partnerCreatedAt?: string | null;
   /** Ultimo status publicado pelo parceiro (ex.: CONFIRMED, CANCELLED). */
   externalStatus?: string | null;
   /**
@@ -3416,6 +3448,8 @@ export type AwaitingChannelOrder = {
   scheduledTo?: string | null;
   /** Momento de COMECAR o preparo — o backend ja o resolve para o agendado. */
   preparationStartAt?: string | null;
+  /** Relogio do PARCEIRO: o SLA de aceite conta daqui (ver OrderChannelSchedule). */
+  partnerCreatedAt?: string | null;
   /**
    * Exibicao OBRIGATORIA na chamada de aceite (homologacao iFood). Todos
    * opcionais: a chamada degrada sem eles num backend anterior.
@@ -3424,6 +3458,8 @@ export type AwaitingChannelOrder = {
    * nota do pedido (`Obs.:`) pelo backend — pode ter varias linhas.
    */
   deliveryObservations?: string | null;
+  /** Observacao do PEDIDO (extraInfo, linha `Obs. do pedido:`) — para a loja. */
+  orderObservations?: string | null;
   pickupCode?: string | null;
   /** Localizador que o ENTREGADOR digita no 0800 do iFood. */
   customerPhoneLocalizer?: string | null;
@@ -3657,9 +3693,42 @@ export type ChannelReview = {
 /**
  * REJECTED/FAILED/ABANDONED sao finais e SEM resposta publicada — o backend
  * aceita uma tentativa nova nesses tres, e so nesses tres.
+ *
+ * ALREADY_ANSWERED e final COM resposta publicada: o parceiro recusou o
+ * envio (409/422) porque ja existe resposta la. Nao ha "enviar de novo".
  */
 export type ChannelReviewAnswerDelivery =
-  "PENDING" | "IN_FLIGHT" | "SENT" | "REJECTED" | "FAILED" | "ABANDONED";
+  | "PENDING"
+  | "IN_FLIGHT"
+  | "SENT"
+  | "REJECTED"
+  | "FAILED"
+  | "ABANDONED"
+  | "ALREADY_ANSWERED";
+
+/** A avaliacao como o PARCEIRO a ve agora, ao lado do nosso espelho. */
+export type ChannelReviewPartnerView = {
+  fetchedAt: string;
+  unavailable: boolean;
+  reason: string | null;
+  partner: {
+    id: string;
+    rating: number | null;
+    comment: string | null;
+    customerName: string | null;
+    orderId: string | null;
+    createdAt: string | null;
+    answered: boolean;
+    answer: { text: string; createdAt: string | null } | null;
+  } | null;
+  mirror: {
+    id: string;
+    answered: boolean;
+    answerText: string | null;
+    answeredAt: string | null;
+    answeredByUserId: string | null;
+  };
+};
 
 /**
  * Resumo das avaliacoes. Todos os campos anulaveis: quando o parceiro nao
@@ -5750,6 +5819,8 @@ export type TicketChannelInfo = {
     preparationStartAt: string | null;
   } | null;
   deliveryObservations: string | null;
+  /** Observacao do PEDIDO (extraInfo) — para a loja, nao para o entregador. */
+  orderObservations?: string | null;
 };
 
 export type TicketDocumentData = {
@@ -7022,6 +7093,17 @@ export const api = {
     return apiFetch<ChannelReviewAnswerResult>(
       `/channel-reviews/${id}/answer`,
       { method: "POST", token, body: { text } },
+    );
+  },
+
+  /**
+   * A avaliacao lida AO VIVO no parceiro. Quando o iFood ja mostra resposta
+   * e o espelho nao, o backend marca a avaliacao como respondida.
+   */
+  channelReviewPartner(token: string, id: string) {
+    return apiFetch<ChannelReviewPartnerView>(
+      `/channel-reviews/${id}/partner`,
+      { token },
     );
   },
 
@@ -8783,6 +8865,13 @@ export const api = {
   ) {
     return apiFetch<ChannelFinanceResult<ChannelFinanceOnDemandReport>>(
       `/integrations/connections/${encodeURIComponent(publicId)}/finance/reconciliation/on-demand/${encodeURIComponent(requestId)}`,
+      { token },
+    );
+  },
+  /** Pedidos sob demanda persistidos da conexao (os 20 mais recentes). */
+  channelFinanceOnDemandList(token: string, publicId: string) {
+    return apiFetch<ChannelFinanceOnDemandList>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/finance/reconciliation/on-demand`,
       { token },
     );
   },

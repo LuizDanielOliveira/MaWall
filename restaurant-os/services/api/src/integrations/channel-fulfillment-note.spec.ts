@@ -43,6 +43,7 @@ describe('buildChannelFulfillmentNote', () => {
       ],
       totalDivergenceCents: 0,
       awaitingAcceptance: true,
+      orderObservations: null,
       delivery: {
         deliveredBy: null,
         addressLine: null,
@@ -91,6 +92,31 @@ describe('buildChannelFulfillmentNote', () => {
       'Ref.: Portao azul, ao lado da padaria',
       'Obs.: Deixar na portaria',
     ]);
+  });
+
+  /**
+   * A-01: a observacao do PEDIDO (extraInfo, para a loja) e outra linha, com
+   * outro prefixo — o leitor separa as duas, e uma nunca engole a outra.
+   */
+  it('observacao do PEDIDO sai em linha propria, depois da observacao da entrega', () => {
+    const nota = note(
+      plan(
+        { addressLine: 'Rua TESTE, 999', observations: 'Deixar na portaria' },
+        { orderObservations: 'Sem talher\nCortar em 8' },
+      ),
+    );
+    expect(nota?.split('\n')).toEqual([
+      'Entrega: Rua TESTE, 999',
+      'Obs.: Deixar na portaria',
+      'Obs. do pedido: Sem talher',
+      'Cortar em 8',
+    ]);
+  });
+
+  it('observacao do PEDIDO sozinha ja e nota (pedido de retirada sem endereco)', () => {
+    expect(note(plan({}, { orderObservations: 'Sem talher' }))).toBe(
+      'Obs. do pedido: Sem talher',
+    );
   });
 
   it('avisa explicitamente quando o pedido ja foi pago no aplicativo', () => {

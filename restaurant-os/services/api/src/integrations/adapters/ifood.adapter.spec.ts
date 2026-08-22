@@ -2,7 +2,11 @@ import { createHmac } from 'node:crypto';
 import type { ProviderCommandType } from '@prisma/client';
 import {
   IFOOD_EXTERNAL_ORDER_EVIDENCE,
+  IFOOD_REVIEW_PAGE_SIZE_MAX,
+  IFOOD_SETTLEMENT_ITEM_FIELDS,
   IfoodAdapter,
+  ORDER_DETAIL_404_GIVE_UP_MS,
+  ORDER_DETAIL_404_POLL_BACKOFF_MS,
   assignDriverBody,
   buildShippingExternalOrderPayload,
 } from './ifood.adapter';
@@ -215,13 +219,13 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       const readsAfterFirst = calls.filter((call) =>
         call.url.includes('/orders/order-x'),
       ).length;
-      // Primeira vez: leitura + 3 releituras em backoff curto.
-      expect(readsAfterFirst).toBe(4);
+      // Primeira vez: leitura + 2 releituras em backoff curto (1 s, 2 s).
+      expect(readsAfterFirst).toBe(3);
       const second = await pullOnce();
       const readsAfterSecond = calls.filter((call) =>
         call.url.includes('/orders/order-x'),
       ).length;
-      expect(readsAfterSecond).toBe(4);
+      expect(readsAfterSecond).toBe(3);
       expect(second.acknowledgeTokens).toEqual([]);
       expect(second.unavailableOrders?.[0]).toMatchObject({
         orderId: 'order-x',
@@ -251,6 +255,397 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         orderId: 'order-x',
         expired: true,
       });
+    });
+
+    /**
+     * A-05: o orcamento do iFood e "no maximo 10 consultas ao mesmo pedido".
+     * O ciclo inteiro de um 404 persistente — ate desistir — precisa caber
+     * nele COM FOLGA, porque os eventos de status de um pedido nao vinculado
+     * ainda podem custar um GET cada. O relogio e avancado para vencer cada
+     * backoff (30 s, 60 s, 2 min...) e o polling roda ate o adapter desistir.
+     */
+    it('404 persistente: o ciclo inteiro ate desistir fica em 7 leituras (< 10, com folga)', async () => {
+      jest.useFakeTimers();
+      try {
+        const startMs = Date.parse('2026-08-22T12:00:00.000Z');
+        jest.setSystemTime(startMs);
+        const event = {
+          ...recentEvent,
+          createdAt: new Date(startMs).toISOString(),
+        };
+        const { adapter, calls } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          'events:polling': [{ status: 200, body: [event] }],
+          '/order/v1.0/orders/order-x': [{ status: 404 }],
+        });
+        adapter.orderDetailRetryDelayMs = 0;
+        let expired = false;
+        let pulls = 0;
+        let expiredAtMs = 0;
+        while (!expired && pulls < 20) {
+          const page = await adapter.pull(context, {
+            stream: 'orders',
+            cursor: null,
+            limit: 10,
+          });
+          pulls += 1;
+          expired = page.unavailableOrders?.[0]?.expired === true;
+          if (expired) expiredAtMs = Date.now();
+          // O relogio salta EXATAMENTE o backoff dobrado (30 s, 60 s, 2 min,
+          // 4 min) para a releitura ser elegivel no polling seguinte — o
+          // teste mede LEITURAS, nao espera.
+          jest.setSystemTime(
+            Date.now() + ORDER_DETAIL_404_POLL_BACKOFF_MS * 2 ** (pulls - 1),
+          );
+        }
+        expect(expired).toBe(true);
+        const reads = calls.filter((call) =>
+          call.url.includes('/orders/order-x'),
+        ).length;
+        // 3 no primeiro pull + 1 em cada um dos 4 pollings elegiveis.
+        expect(reads).toBe(7);
+        expect(reads).toBeLessThan(10);
+        // E tudo isso dentro da janela de 10 min da doc do iFood (~7,5 min).
+        expect(expiredAtMs - startMs).toBeLessThan(ORDER_DETAIL_404_GIVE_UP_MS);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
+  /**
+   * A-05: evento de STATUS de pedido JA VINCULADO nao rele o detalhe.
+   *
+   * O detalhe do iFood nao traz status — o evento e a unica fonte — e cada
+   * GET conta no orcamento de 10 por pedido. Para pedido que o sync ja
+   * vinculou (`knownExternalIds`), CFM/RTP/DSP/CON/CAN viram so evento em
+   * `channelEvents` (e sao confirmados); o PLC continua lendo o corpo.
+   */
+  describe('orcamento de leituras por pedido (knownExternalIds)', () => {
+    const ORDER = {
+      id: 'order-k',
+      displayId: '42',
+      items: [{ name: 'X', quantity: 1, unitPrice: 10 }],
+      total: { orderAmount: 10 },
+    };
+
+    it('PLC de pedido novo = 1 GET de detalhe', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          { status: 200, body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-k' }] },
+        ],
+        '/order/v1.0/orders/order-k': [{ status: 200, body: ORDER }],
+      });
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+        knownExternalIds: new Set<string>(),
+      });
+      expect(page.records).toHaveLength(1);
+      expect(
+        calls.filter((call) => call.url.includes('/orders/order-k')),
+      ).toHaveLength(1);
+      expect(page.acknowledgeTokens).toEqual(['ev-1']);
+    });
+
+    it('CFM/DSP/CON de pedido conhecido = 0 GET, evento segue em channelEvents e e confirmado', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: [
+              { id: 'ev-cfm', code: 'CFM', fullCode: 'CONFIRMED', orderId: 'order-k' },
+              { id: 'ev-dsp', code: 'DSP', fullCode: 'DISPATCHED', orderId: 'order-k' },
+              { id: 'ev-con', code: 'CON', fullCode: 'CONCLUDED', orderId: 'order-k' },
+            ],
+          },
+        ],
+        '/order/v1.0/orders/order-k': [{ status: 200, body: ORDER }],
+      });
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+        knownExternalIds: new Set(['order-k']),
+      });
+      expect(page.records).toEqual([]);
+      expect(
+        calls.filter((call) => call.url.includes('/orders/order-k')),
+      ).toHaveLength(0);
+      expect(page.channelEvents.map((event) => event.code)).toEqual([
+        'CFM',
+        'DSP',
+        'CON',
+      ]);
+      expect(page.acknowledgeTokens).toEqual(['ev-cfm', 'ev-dsp', 'ev-con']);
+    });
+
+    it('CFM de pedido NAO conhecido continua relendo o detalhe (o espelho precisa do corpo)', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          { status: 200, body: [{ id: 'ev-cfm', code: 'CFM', orderId: 'order-k' }] },
+        ],
+        '/order/v1.0/orders/order-k': [{ status: 200, body: ORDER }],
+      });
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+        knownExternalIds: new Set(['outro-pedido']),
+      });
+      expect(page.records).toHaveLength(1);
+      expect(
+        calls.filter((call) => call.url.includes('/orders/order-k')),
+      ).toHaveLength(1);
+    });
+
+    it('PLC de pedido conhecido (reentrega) ainda le o corpo — e o unico evento com o pedido inteiro', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          { status: 200, body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-k' }] },
+        ],
+        '/order/v1.0/orders/order-k': [{ status: 200, body: ORDER }],
+      });
+      await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+        knownExternalIds: new Set(['order-k']),
+      });
+      expect(
+        calls.filter((call) => call.url.includes('/orders/order-k')),
+      ).toHaveLength(1);
+    });
+  });
+
+  /**
+   * A-17: o prazo da pagina no sync (`withTimeout`) abandonava a promessa,
+   * mas a pagina seguia dormindo e lendo por baixo. O `AbortSignal` do
+   * `PullRequest` acorda os sleeps de 404 e o que nao foi lido volta no
+   * proximo polling (nao e confirmado).
+   */
+  describe('cancelamento da pagina (AbortSignal)', () => {
+    it('sinal disparado no meio do backoff: para de reler, nao confirma o evento e devolve a pagina', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: [
+              { id: 'ev-a', code: 'PLC', orderId: 'order-a', createdAt: new Date().toISOString() },
+              { id: 'ev-b', code: 'PLC', orderId: 'order-b', createdAt: new Date().toISOString() },
+            ],
+          },
+        ],
+        '/order/v1.0/orders/order-a': [{ status: 404 }],
+        '/order/v1.0/orders/order-b': [{ status: 404 }],
+      });
+      // Sleep REAL (50 ms) para o sinal ter onde acordar.
+      adapter.orderDetailRetryDelayMs = 50;
+      const controller = new AbortController();
+      const pending = adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+        signal: controller.signal,
+      });
+      // Primeira leitura de order-a ja saiu; o adapter esta dormindo.
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      controller.abort();
+      const page = await pending;
+      // order-a: 1 leitura (as releituras foram canceladas); order-b: nenhuma.
+      expect(
+        calls.filter((call) => call.url.includes('/orders/order-a')),
+      ).toHaveLength(1);
+      expect(
+        calls.filter((call) => call.url.includes('/orders/order-b')),
+      ).toHaveLength(0);
+      expect(page.records).toEqual([]);
+      expect(page.acknowledgeTokens).toEqual([]);
+    });
+
+    it('a soma dos sleeps de 404 numa pagina e limitada (ORDER_DETAIL_404_MAX_SLEEP_PER_PAGE_MS)', async () => {
+      const events = Array.from({ length: 6 }, (_, index) => ({
+        id: `ev-${index}`,
+        code: 'PLC',
+        orderId: `order-${index}`,
+        createdAt: new Date().toISOString(),
+      }));
+      const stubs: Record<string, StubResponse[]> = {
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [{ status: 200, body: events }],
+      };
+      for (const event of events) {
+        stubs[`/order/v1.0/orders/${event.orderId}`] = [{ status: 404 }];
+      }
+      const { adapter, calls } = buildAdapter(stubs);
+      // 1 s * (1 + 2) = 3 s de sono por pedido; 6 pedidos = 18 s > teto de 6 s.
+      // Com o relogio falso ninguem espera: so se conta quantas releituras
+      // o orcamento permitiu.
+      jest.useFakeTimers();
+      try {
+        adapter.orderDetailRetryDelayMs = 1_000;
+        const pending = adapter.pull(context, {
+          stream: 'orders',
+          cursor: null,
+          limit: 10,
+        });
+        await jest.advanceTimersByTimeAsync(60_000);
+        const page = await pending;
+        const reads = calls.filter((call) =>
+          call.url.includes('/order/v1.0/orders/'),
+        ).length;
+        // 6 leituras iniciais + releituras so ate 6 s de sono: 1 s + 2 s
+        // (pedido 0) + 1 s + 2 s (pedido 1) = 6 s -> 4 releituras.
+        expect(reads).toBe(6 + 4);
+        expect(page.records).toEqual([]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
+  /**
+   * A-11: 401 numa ESCRITA (token revogado/rotacionado do lado do parceiro
+   * com o cache ainda "no prazo") rele o token UMA vez e repete. Antes, so o
+   * polling fazia isso; um confirm voltava 401 -> PERMANENT e o pedido
+   * morria por decurso.
+   */
+  describe('401 fora do polling renova o token (withFreshTokenOn401)', () => {
+    it('confirm: 401 -> token novo -> 202 = SUCCESS, com dois tokens pedidos', async () => {
+      const { adapter, request } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/confirm': [{ status: 401 }, { status: 202 }],
+      });
+      const outcome = await adapter.sendCommand!(context, {
+        type: commandType('ACCEPT_ORDER'),
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+      });
+      expect(outcome.kind).toBe('SUCCESS');
+      expect(
+        request.mock.calls.filter(([input]) => input.url.includes('/oauth/token')),
+      ).toHaveLength(2);
+      expect(
+        request.mock.calls.filter(([input]) => input.url.endsWith('/confirm')),
+      ).toHaveLength(2);
+    });
+
+    it('401 duas vezes seguidas NAO entra em loop: uma releitura so, e o 401 vira PERMANENT', async () => {
+      const { adapter, request } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/confirm': [{ status: 401 }],
+      });
+      const outcome = await adapter.sendCommand!(context, {
+        type: commandType('ACCEPT_ORDER'),
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+      });
+      expect(outcome.kind).toBe('PERMANENT');
+      expect(
+        request.mock.calls.filter(([input]) => input.url.endsWith('/confirm')),
+      ).toHaveLength(2);
+    });
+
+    it('requestCancellation e motivos de cancelamento tambem renovam no 401', async () => {
+      const { adapter, request } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/requestCancellation': [{ status: 401 }, { status: 202 }],
+        '/cancellationReasons': [
+          { status: 401 },
+          { status: 200, body: [{ cancelCodeId: '501', description: 'Sem estoque' }] },
+        ],
+      });
+      const outcome = await adapter.sendCommand!(context, {
+        type: commandType('REQUEST_CANCELLATION'),
+        externalId: 'order-1',
+        idempotencyKey: 'k2',
+        payload: { code: '501', description: 'Sem estoque' },
+      });
+      expect(outcome.kind).toBe('SUCCESS');
+      const reasons = await adapter.fetchCancellationReasons(context, 'order-1');
+      expect(reasons).toEqual([{ code: '501', description: 'Sem estoque' }]);
+      expect(
+        request.mock.calls.filter(([input]) => input.url.includes('/oauth/token')),
+      ).toHaveLength(3);
+    });
+
+    it('merchant: status da loja renova no 401', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/status': [
+          { status: 401 },
+          {
+            status: 200,
+            body: [{ operation: 'DELIVERY', salesChannel: 'IFOOD', available: true, state: 'OK' }],
+          },
+        ],
+      });
+      const status = await adapter.fetchMerchantStatus(context);
+      expect(status).toHaveLength(1);
+    });
+  });
+
+  /**
+   * A-01: `extraInfo` e a observacao do PEDIDO (para a loja), distinta de
+   * `delivery.observations` (para o entregador). Nao era lida.
+   */
+  describe('observacao do pedido (extraInfo)', () => {
+    it('entra no payload canonico como orderObservations, separada da observacao da entrega', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          { status: 200, body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-1' }] },
+        ],
+        '/order/v1.0/orders/order-1': [
+          {
+            status: 200,
+            body: {
+              id: 'order-1',
+              displayId: '7',
+              extraInfo: 'Sem talher, cortar em 8',
+              delivery: { observations: 'Portao azul' },
+              items: [],
+              total: { orderAmount: 10 },
+            },
+          },
+        ],
+      });
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+      });
+      expect(page.records[0]?.payload).toMatchObject({
+        orderObservations: 'Sem talher, cortar em 8',
+        deliveryObservations: 'Portao azul',
+      });
+    });
+
+    it('extraInfo ausente ou vazio = null, nunca string vazia', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          { status: 200, body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-1' }] },
+        ],
+        '/order/v1.0/orders/order-1': [
+          {
+            status: 200,
+            body: { id: 'order-1', displayId: '7', extraInfo: '   ', items: [] },
+          },
+        ],
+      });
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+      });
+      expect(page.records[0]?.payload.orderObservations).toBeNull();
     });
   });
 
@@ -2461,6 +2856,22 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       });
     });
 
+    it('409 SEM requestId e estado tipado (EXISTING), nao corpo malformado; 2xx sem id continua MALFORMED', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/on-demand?': [
+          { status: 409, body: { message: 'already requested for this period' } },
+          { status: 202, body: { competence: '2026-08' } },
+        ],
+      });
+      await expect(
+        adapter.requestOnDemandReconciliation(context, { beginDate: '2026-08-15', endDate: '2026-08-22' }),
+      ).rejects.toMatchObject({ code: 'IFOOD_RECONCILIATION_ON_DEMAND_EXISTING', retryable: false });
+      await expect(
+        adapter.requestOnDemandReconciliation(context, { beginDate: '2026-08-15', endDate: '2026-08-22' }),
+      ).rejects.toMatchObject({ code: 'IFOOD_RECONCILIATION_ON_DEMAND_MALFORMED' });
+    });
+
     it('liquidacoes por data de pagamento e antecipacoes por data de CALCULO, mesmo envelope, banco mascarado', async () => {
       const { adapter, calls } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
@@ -2513,8 +2924,13 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
           account: { bank: '341', suffix: '6789' },
         }),
       ]);
-      // Dados bancarios inteiros nunca saem no `raw`.
-      expect(JSON.stringify(settlements.settlements[0].raw)).not.toContain('123456789');
+      // ALLOWLIST: nada alem dos campos declarados atravessa o adapter — nem
+      // `raw`, nem a conta inteira, nem um campo novo que o parceiro invente.
+      expect(Object.keys(settlements.settlements[0]).sort()).toEqual(
+        [...IFOOD_SETTLEMENT_ITEM_FIELDS].sort(),
+      );
+      expect(JSON.stringify(settlements.settlements[0])).not.toContain('123456789');
+      expect(JSON.stringify(settlements.settlements[0])).not.toContain('0001');
       expect(calls.find((call) => call.url.includes('/settlements'))?.url).toContain(
         'beginPaymentDate=2025-08-01&endPaymentDate=2025-09-30',
       );
@@ -3867,6 +4283,59 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       expect(url).toContain('page=1');
     });
 
+    it('pageSize e capado em 50 ANTES da rede: acima disso o parceiro ecoa menos e a paginacao pularia avaliacoes', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          { status: 200, body: { page: 1, size: 50, reviews: [], total: 0, pageCount: 0 } },
+        ],
+      });
+      const page = await adapter.fetchReviews(context, { page: 1, size: 500 });
+      expect(calls[calls.length - 1].url).toContain(`pageSize=${IFOOD_REVIEW_PAGE_SIZE_MAX}`);
+      expect(calls[calls.length - 1].url).not.toContain('pageSize=500');
+      expect(page.size).toBe(50);
+    });
+
+    it('fetchReview le UMA avaliacao ao vivo; 404 e IFOOD_REVIEW_NOT_FOUND, 403 e o mesmo tipado da lista', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews/rev-1': [
+          {
+            status: 200,
+            body: {
+              id: 'rev-1',
+              score: 2,
+              comment: 'Frio',
+              createdAt: '2026-08-20T12:00:00Z',
+              answer: { text: 'Sentimos muito, vamos melhorar.', createdAt: '2026-08-21T09:00:00Z' },
+            },
+          },
+        ],
+        '/reviews/rev-404': [{ status: 404, body: { errorMessage: 'Not Found' } }],
+        '/reviews/rev-403': [{ status: 403, body: {} }],
+      });
+      const review = await adapter.fetchReview(context, 'rev-1');
+      expect(calls[calls.length - 1].url).toBe(
+        'https://merchant-api.ifood.com.br/review/v2.0/merchants/merchant-1/reviews/rev-1',
+      );
+      expect(review).toMatchObject({
+        id: 'rev-1',
+        rating: 2,
+        comment: 'Frio',
+        answered: true,
+        answer: { text: 'Sentimos muito, vamos melhorar.' },
+      });
+      await expect(adapter.fetchReview(context, 'rev-404')).rejects.toMatchObject({
+        code: 'IFOOD_REVIEW_NOT_FOUND',
+      });
+      await expect(adapter.fetchReview(context, 'rev-403')).rejects.toMatchObject({
+        code: 'IFOOD_REVIEWS_FORBIDDEN',
+      });
+      await expect(adapter.fetchReview(context, '  ')).rejects.toMatchObject({
+        code: 'IFOOD_REVIEW_ID_INVALID',
+      });
+    });
+
     it('le a avaliacao e diz que ha proxima pagina pelo pageCount', async () => {
       const { adapter } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
@@ -4204,6 +4673,21 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         code: 'IFOOD_REVIEW_NOT_FOUND',
         retryable: false,
       });
+    });
+
+    it('409/422 = ja respondida: erro proprio, NAO repetivel — o comando nao pode virar "envie de novo"', async () => {
+      for (const status of [409, 422]) {
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          answers: [{ status, body: { errorMessage: 'Review already answered' } }],
+        });
+        await expect(
+          adapter.answerReview(context, 'rev-1', 'Obrigado pelo retorno!'),
+        ).rejects.toMatchObject({
+          code: 'IFOOD_REVIEW_ALREADY_ANSWERED',
+          retryable: false,
+        });
+      }
     });
 
     it('403 e tipado; 400 do parceiro chega descrito', async () => {

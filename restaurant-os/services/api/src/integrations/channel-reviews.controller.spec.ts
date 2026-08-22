@@ -32,6 +32,10 @@ describe('ChannelReviewsController', () => {
     expect(permissionFor('list')).toEqual(['report.view']);
   });
 
+  it('ler a avaliacao no parceiro (ao vivo) exige a MESMA permissao da lista', () => {
+    expect(permissionFor('partner')).toEqual(['report.view']);
+  });
+
   it('responder exige report.view E settings.manage', () => {
     // O PermissionGuard usa `every`: as duas sao exigidas, nao uma delas.
     expect(permissionFor('answer')).toEqual(['report.view', 'settings.manage']);
@@ -46,6 +50,10 @@ describe('ChannelReviewsController', () => {
       path: Reflect.getMetadata(PATH_METADATA, handler(method)) as string,
     });
     expect(route('list')).toEqual({ method: RequestMethod.GET, path: '/' });
+    expect(route('partner')).toEqual({
+      method: RequestMethod.GET,
+      path: ':id/partner',
+    });
     expect(route('answer')).toEqual({
       method: RequestMethod.POST,
       path: ':id/answer',

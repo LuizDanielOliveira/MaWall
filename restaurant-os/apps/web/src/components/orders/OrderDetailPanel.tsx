@@ -38,6 +38,7 @@ import {
   getOrderTableLabel,
   getOrderTotalCents,
   orderChannelLabel,
+  channelReceivedAt,
   readChannelFulfillmentNote,
   shortOrderId,
 } from "./orders.utils";
@@ -1238,6 +1239,24 @@ export function OrderDetailPanel({
               </strong>
             </div>
           )}
+          {/* Hora de RECEBIMENTO (relogio do parceiro quando existe): o SLA
+              do agendado conta do inicio do preparo, mas quem decide precisa
+              ver quando o cliente fechou o pedido. */}
+          {order && (
+            <div className="channel-schedule-row">
+              <span>{t("orders.channelSchedule.receivedAtLabel")}</span>
+              <strong>
+                {formatScheduleWhen(
+                  t,
+                  channelReceivedAt({
+                    createdAt: order.createdAt,
+                    partnerCreatedAt:
+                      order.channelLink?.partnerCreatedAt ?? null,
+                  }),
+                )}
+              </strong>
+            </div>
+          )}
           {preparationNotDue && (
             <p className="channel-schedule-warning" role="status">
               {t("orders.channelSchedule.dontStartBefore")}
@@ -1260,6 +1279,23 @@ export function OrderDetailPanel({
           </header>
           <p className="channel-delivery-observations-text">
             {channelNote.deliveryObservations}
+          </p>
+        </section>
+      )}
+
+      {/* OBSERVACOES DO PEDIDO (extraInfo do parceiro): o que o cliente pediu
+          a LOJA ("sem talher", "cortar em 8"). Secao propria, irma da de
+          entrega — quem le esta e a cozinha, nao o entregador. */}
+      {isChannelOrder && channelNote.orderObservations && (
+        <section
+          className="order-detail-section channel-delivery-observations channel-order-observations"
+          role="status"
+        >
+          <header>
+            <strong>{t("orders.channelDelivery.orderObservationsTitle")}</strong>
+          </header>
+          <p className="channel-delivery-observations-text">
+            {channelNote.orderObservations}
           </p>
         </section>
       )}

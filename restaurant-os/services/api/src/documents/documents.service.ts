@@ -318,6 +318,10 @@ export class DocumentsService {
           : null,
       deliveryObservations:
         delivery?.observations ?? note.deliveryObservations,
+      // Observacao do PEDIDO: espelho primeiro (`orderObservations` do
+      // payload canonico), nota do pedido (`Obs. do pedido:`) como reserva.
+      orderObservations:
+        textOrNull(payload?.orderObservations) ?? note.orderObservations,
     };
   }
 

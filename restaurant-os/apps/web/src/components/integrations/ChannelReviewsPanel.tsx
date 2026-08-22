@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, MessageSquare, Send, Star } from "lucide-react";
+import {
+  AlertTriangle,
+  Clock,
+  ExternalLink,
+  MessageSquare,
+  Send,
+  Star,
+} from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -10,6 +17,13 @@ import {
   type ChannelReviewSummary,
 } from "../../lib/api";
 import { usePermissions } from "../../auth/permissions";
+import {
+  IFOOD_REVIEW_POLICY_URL,
+  REVIEW_ANSWER_EDIT_WINDOW_MINUTES,
+  REVIEW_ANSWER_WINDOW_DAYS,
+  reviewAnswerDaysLeft,
+  reviewAnswerDeadline,
+} from "../../lib/channel-reviews-ui";
 import { formatDateTime } from "../../ui/formatters";
 
 /**
@@ -31,7 +45,13 @@ import { formatDateTime } from "../../ui/formatters";
  *  - o 2xx do envio prova gravacao local + enfileiramento, nao publicacao no
  *    iFood: o texto de sucesso diz exatamente isso;
  *  - "respondido aqui" NAO e "publicado la": `answerDelivery` separa os dois, e
- *    resposta recusada pelo parceiro volta a oferecer o formulario.
+ *    resposta recusada pelo parceiro volta a oferecer o formulario — EXCETO
+ *    quando a recusa foi "ja respondida" (ALREADY_ANSWERED): ai o estado e
+ *    final e o formulario nao volta, porque o parceiro recusaria de novo;
+ *  - as regras do parceiro ficam VISIVEIS: link fixo para a Politica de
+ *    Avaliacoes, prazo de 5 dias para responder em cada avaliacao aberta e o
+ *    aviso de que a resposta publicada so pode ser editada por 10 minutos (no
+ *    app do iFood — a API nao expoe edicao, entao a tela avisa e nao finge).
  */
 
 /**
@@ -60,7 +80,8 @@ type AnsweredFilter = "all" | "unanswered" | "answered";
  */
 function deliveryTone(delivery: ChannelReviewAnswerDelivery | null) {
   if (delivery === null) return "partner";
-  if (delivery === "SENT") return "sent";
+  // ALREADY_ANSWERED: o parceiro ja tinha resposta — e "publicada", nao falha.
+  if (delivery === "SENT" || delivery === "ALREADY_ANSWERED") return "sent";
   if (RETRYABLE_DELIVERY.has(delivery)) return "failed";
   return "pending";
 }
@@ -164,6 +185,42 @@ function SummaryCard({
   );
 }
 
+/** Prazo de resposta do parceiro (publicacao + 5 dias), so em avaliacao aberta. */
+function AnswerDeadline({ publishedAt }: { publishedAt: string | null }) {
+  const { t } = useTranslation();
+  const deadline = reviewAnswerDeadline(publishedAt);
+  const daysLeft = reviewAnswerDaysLeft(publishedAt);
+  if (!deadline || daysLeft === null) {
+    return (
+      <small className="channel-review-deadline is-unknown">
+        <Clock size={11} aria-hidden="true" />{" "}
+        {t("integrations.center.reviews.deadlineUnknown", {
+          days: REVIEW_ANSWER_WINDOW_DAYS,
+        })}
+      </small>
+    );
+  }
+  if (daysLeft <= 0) {
+    return (
+      <small className="channel-review-deadline is-over">
+        <Clock size={11} aria-hidden="true" />{" "}
+        {t("integrations.center.reviews.deadlineOver", {
+          at: formatDateTime(deadline.toISOString()),
+        })}
+      </small>
+    );
+  }
+  return (
+    <small className={`channel-review-deadline${daysLeft <= 1 ? " is-urgent" : ""}`}>
+      <Clock size={11} aria-hidden="true" />{" "}
+      {t("integrations.center.reviews.deadline", {
+        at: formatDateTime(deadline.toISOString()),
+        days: daysLeft,
+      })}
+    </small>
+  );
+}
+
 function ReviewRow({
   review,
   canAnswer,
@@ -171,6 +228,7 @@ function ReviewRow({
   pending,
   errorMessage,
   answeredNow,
+  token,
 }: {
   review: ChannelReview;
   canAnswer: boolean;
@@ -178,10 +236,22 @@ function ReviewRow({
   pending: boolean;
   errorMessage: string | null;
   answeredNow: boolean;
+  token: string;
 }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  // Leitura AO VIVO no parceiro: "la ja tem resposta?". Quando tem e o
+  // espelho nao sabia, o backend marca a avaliacao como respondida.
+  const partner = useMutation({
+    mutationFn: () => api.channelReviewPartner(token, review.id),
+    onSuccess: (view) => {
+      if (view.mirror.answered !== review.answered) {
+        void queryClient.invalidateQueries({ queryKey: ["channel-reviews"] });
+      }
+    },
+  });
   const trimmed = text.trim();
   const valid = trimmed.length >= ANSWER_MIN && trimmed.length <= ANSWER_MAX;
   // A recusa do parceiro e o UNICO caso em que a avaliacao volta a aceitar
@@ -215,6 +285,8 @@ function ReviewRow({
             {t("integrations.center.reviews.noOrder")}
           </small>
         )}
+        {/* O prazo do parceiro so importa enquanto a avaliacao esta ABERTA. */}
+        {!review.answered && <AnswerDeadline publishedAt={review.publishedAt} />}
       </div>
 
       {review.comment ? (
@@ -254,9 +326,14 @@ function ReviewRow({
 
       {!showForm ? null : answeredNow ? (
         // Sucesso do POST: gravado aqui e ENFILEIRADO para o parceiro. Dizer
-        // "publicado no iFood" seria mentir — o envio real e assincrono.
+        // "publicado no iFood" seria mentir — o envio real e assincrono. E a
+        // edicao (10 min) so existe no app do parceiro: a tela AVISA, nao
+        // oferece um botao que a API nao tem.
         <p className="channel-review-queued" role="status">
-          {t("integrations.center.reviews.queued")}
+          {t("integrations.center.reviews.queued")}{" "}
+          {t("integrations.center.reviews.editWindow", {
+            minutes: REVIEW_ANSWER_EDIT_WINDOW_MINUTES,
+          })}
         </p>
       ) : canAnswer ? (
         open ? (
@@ -331,6 +408,50 @@ function ReviewRow({
           {t("integrations.center.reviews.answerLocked")}
         </p>
       )}
+
+      <div className="channel-review-partner">
+        <button
+          type="button"
+          className="cust-ghost channel-review-partner-check"
+          onClick={() => partner.mutate()}
+          disabled={partner.isPending}
+        >
+          <ExternalLink size={12} aria-hidden="true" />{" "}
+          {partner.isPending
+            ? t("integrations.center.reviews.partnerChecking")
+            : t("integrations.center.reviews.partnerCheck")}
+        </button>
+        {partner.isError && (
+          <small className="channel-review-partner-state is-failed" role="alert">
+            {partner.error instanceof ApiError && partner.error.status === 404
+              ? t("integrations.center.reviews.partnerGone")
+              : t("integrations.center.reviews.partnerError")}
+          </small>
+        )}
+        {partner.data &&
+          (partner.data.unavailable || !partner.data.partner ? (
+            <small className="channel-review-partner-state is-failed" role="status">
+              {t("integrations.center.reviews.partnerUnavailable", {
+                reason: partner.data.reason ?? "—",
+              })}
+            </small>
+          ) : partner.data.partner.answered ? (
+            <small className="channel-review-partner-state is-answered" role="status">
+              {t("integrations.center.reviews.partnerAnswered", {
+                at: formatDateTime(partner.data.fetchedAt),
+              })}
+              {partner.data.partner.answer?.text
+                ? ` · ${partner.data.partner.answer.text}`
+                : ""}
+            </small>
+          ) : (
+            <small className="channel-review-partner-state is-open" role="status">
+              {t("integrations.center.reviews.partnerUnanswered", {
+                at: formatDateTime(partner.data.fetchedAt),
+              })}
+            </small>
+          ))}
+      </div>
     </li>
   );
 }
@@ -421,7 +542,24 @@ export function ChannelReviewsPanel({ token }: { token: string }) {
           </strong>
           <span>{t("integrations.center.reviews.subtitle")}</span>
         </div>
+        {/* Regras do parceiro, SEMPRE visiveis: a politica e o prazo de
+            resposta. Sem isto o operador descobria a regra pela recusa. */}
+        <a
+          className="channel-review-policy"
+          href={IFOOD_REVIEW_POLICY_URL}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <ExternalLink size={12} aria-hidden="true" />{" "}
+          {t("integrations.center.reviews.policyLink")}
+        </a>
       </header>
+      <p className="channel-review-rules">
+        {t("integrations.center.reviews.rules", {
+          days: REVIEW_ANSWER_WINDOW_DAYS,
+          minutes: REVIEW_ANSWER_EDIT_WINDOW_MINUTES,
+        })}
+      </p>
 
       <SummaryCard summary={data?.summary ?? null} mirrorOk={mirrorOk} />
 
@@ -514,6 +652,7 @@ export function ChannelReviewsPanel({ token }: { token: string }) {
                 errorMessage={answerErrorFor(review.id)}
                 answeredNow={answeredIds.includes(review.id)}
                 onAnswer={(text) => answer.mutate({ id: review.id, text })}
+                token={token}
               />
             ))}
           </ul>

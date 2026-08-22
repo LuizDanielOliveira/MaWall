@@ -3380,6 +3380,7 @@ const enUS: TranslationResource = {
       title: "Scheduled order",
       deliveryAtLabel: "Agreed delivery",
       prepareAtLabel: "Start preparing",
+      receivedAtLabel: "Received",
       dontStartBefore:
         "Do not start preparing early — the customer picked this time and the iFood deadline counts from it.",
       whenToday: "today at {{time}}",
@@ -3476,6 +3477,7 @@ const enUS: TranslationResource = {
     },
     channelDelivery: {
       observationsTitle: "Delivery notes",
+      orderObservationsTitle: "Order notes",
     },
     channelSla: {
       remaining: "Accept within {{time}}",
@@ -6916,6 +6918,7 @@ const enUS: TranslationResource = {
         benefitOther: "Coupon ({{sponsor}})",
         document: "Customer tax ID (invoice)",
         deliveryObservations: "Delivery notes",
+        orderObservations: "Order notes",
         method: {
           credit: "Credit",
           debit: "Debit",

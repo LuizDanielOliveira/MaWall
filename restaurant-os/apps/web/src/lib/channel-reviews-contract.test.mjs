@@ -36,7 +36,7 @@ const realtimeRouter = read("../realtime/realtime-query-router.ts");
 const ptBR = readCatalogSource("pt-BR");
 const enUS = readCatalogSource("en-US");
 
-test("api.ts declares the two review routes exactly as the backend serves them", () => {
+test("api.ts declares the three review routes exactly as the backend serves them", () => {
   assert.match(
     apiSource,
     /channelReviews\(token: string, query\?: ChannelReviewsQuery\)/,
@@ -57,6 +57,34 @@ test("api.ts declares the two review routes exactly as the backend serves them",
     apiSource.indexOf("ONDA 3 — Sob Demanda"),
   );
   assert.match(answerBlock, /method: "POST", token, body: \{ text \}/);
+
+  // Leitura AO VIVO no parceiro: GET /channel-reviews/:id/partner.
+  assert.match(apiSource, /channelReviewPartner\(token: string, id: string\)/);
+  assert.match(apiSource, /`\/channel-reviews\/\$\{id\}\/partner`/);
+});
+
+test("the partner's rules are visible: policy link, 5-day deadline, 10-minute edit notice, 'already answered' is final", () => {
+  const reviewsUi = read("./channel-reviews-ui.ts");
+  const serverAdapter = read(
+    "../../../../services/api/src/integrations/adapters/ifood.adapter.ts",
+  );
+  // A URL da politica e UMA constante, documentada, igual a da API.
+  assert.match(reviewsUi, /export const IFOOD_REVIEW_POLICY_URL =\s*"https:\/\/www\.ifood\.com\.br\/politica-de-avaliacoes";/);
+  assert.match(serverAdapter, /export const IFOOD_REVIEW_POLICY_URL =\s*'https:\/\/www\.ifood\.com\.br\/politica-de-avaliacoes';/);
+  assert.match(reviewsUi, /export const REVIEW_ANSWER_WINDOW_DAYS = 5;/);
+  assert.match(reviewsUi, /export const REVIEW_ANSWER_EDIT_WINDOW_MINUTES = 10;/);
+  assert.match(serverAdapter, /export const IFOOD_REVIEW_ANSWER_WINDOW_DAYS = 5;/);
+  assert.match(serverAdapter, /export const IFOOD_REVIEW_ANSWER_EDIT_WINDOW_MINUTES = 10;/);
+  assert.match(panel, /href=\{IFOOD_REVIEW_POLICY_URL\}/);
+  assert.match(panel, /<AnswerDeadline publishedAt=\{review\.publishedAt\} \/>/);
+  assert.match(panel, /reviews\.editWindow/);
+  // ALREADY_ANSWERED existe no tipo, NAO e repetivel e pinta como publicada.
+  assert.match(apiSource, /\| "ALREADY_ANSWERED";/);
+  assert.match(panel, /if \(delivery === "SENT" \|\| delivery === "ALREADY_ANSWERED"\) return "sent";/);
+  assert.doesNotMatch(panel, /RETRYABLE_DELIVERY = new Set<ChannelReviewAnswerDelivery>\(\[[^\]]*ALREADY_ANSWERED/);
+  // O parceiro capa a pagina em 50 e o adapter recorta ANTES da rede.
+  assert.match(serverAdapter, /export const IFOOD_REVIEW_PAGE_SIZE_MAX = 50;/);
+  assert.match(serverAdapter, /Math\.min\(IFOOD_REVIEW_PAGE_SIZE_MAX, Math\.floor\(Number\(options\.size\)\)\)/);
 });
 
 test("the api types keep nulls that the partner really sends", () => {
@@ -275,6 +303,20 @@ test("every review string exists in BOTH catalogues", () => {
     "previous:",
     "next:",
     "pageOf:",
+    "ALREADY_ANSWERED:",
+    "policyLink:",
+    "rules:",
+    "deadline:",
+    "deadlineOver:",
+    "deadlineUnknown:",
+    "editWindow:",
+    "partnerCheck:",
+    "partnerChecking:",
+    "partnerAnswered:",
+    "partnerUnanswered:",
+    "partnerUnavailable:",
+    "partnerGone:",
+    "partnerError:",
   ];
   for (const [name, catalogue] of [
     ["pt-BR", ptBR],

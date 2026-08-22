@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Banknote,
   Download,
@@ -7,11 +7,12 @@ import {
   ReceiptText,
   RefreshCw,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ApiError,
   api,
+  type ChannelFinanceOnDemandRequestRow,
   type ChannelFinanceReconciliationSummary,
   type ChannelFinanceResult,
   type ChannelFinanceSaleRow,
@@ -25,7 +26,10 @@ import {
   type FinanceRange as Range,
   clampRange,
   daysBetween,
+  financeEventDate,
+  hasPendingOnDemand,
   isFinanceUnavailable as isUnavailable,
+  onDemandPollInterval,
 } from "../../lib/channel-finance-ui";
 import {
   addCalendarDays,
@@ -74,6 +78,7 @@ export function ChannelFinancePanel({
   canManage: boolean;
 }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const today = currentBranchDateKey();
   const [range, setRange] = useState<Range>({
     beginDate: addCalendarDays(today, -6),
@@ -81,6 +86,9 @@ export function ChannelFinancePanel({
   });
   const [competence, setCompetence] = useState(currentCompetence);
   const [onDemandId, setOnDemandId] = useState<string | null>(null);
+  // Tentativas de polling seguidas com pedido ainda sem arquivo: decide o
+  // intervalo (30 s dobrando ate 5 min). Zera quando nada esta pendente.
+  const [pollAttempt, setPollAttempt] = useState(0);
 
   const rangeValid =
     /^\d{4}-\d{2}-\d{2}$/.test(range.beginDate) &&
@@ -148,11 +156,47 @@ export function ChannelFinancePanel({
     staleTime: 10_000,
     retry: false,
   });
+  // Lista PERSISTIDA dos pedidos sob demanda. Enquanto houver pedido sem
+  // arquivo, a propria leitura sonda o status no parceiro (o backend grava o
+  // resultado na linha) e rele a lista; o intervalo cresce com backoff.
+  const onDemandListKey = ["channel-finance", connection.publicId, "on-demand-list"];
+  const onDemandList = useQuery({
+    queryKey: onDemandListKey,
+    queryFn: async () => {
+      const list = await api.channelFinanceOnDemandList(token, connection.publicId);
+      const pending = list.items.filter((item) => !item.downloadPath).slice(0, 5);
+      if (pending.length === 0) return list;
+      await Promise.all(
+        pending.map((item) =>
+          api
+            .channelFinanceOnDemandStatus(token, connection.publicId, item.requestId)
+            .catch(() => null),
+        ),
+      );
+      return api.channelFinanceOnDemandList(token, connection.publicId);
+    },
+    refetchInterval: (query) =>
+      hasPendingOnDemand(query.state.data?.items)
+        ? onDemandPollInterval(pollAttempt)
+        : false,
+    refetchIntervalInBackground: false,
+    staleTime: 10_000,
+    retry: false,
+  });
+  const onDemandPending = hasPendingOnDemand(onDemandList.data?.items);
+  useEffect(() => {
+    // Cada leitura com pendencia sobe um degrau do backoff; sem pendencia,
+    // volta ao inicio para o proximo pedido comecar em 30 s.
+    if (!onDemandList.dataUpdatedAt) return;
+    setPollAttempt((current) => (onDemandPending ? current + 1 : 0));
+  }, [onDemandList.dataUpdatedAt, onDemandPending]);
   const requestOnDemand = useMutation({
     mutationFn: () =>
       api.channelFinanceRequestOnDemand(token, connection.publicId, eventsRange.range),
     onSuccess: (result) => {
       if (!isUnavailable(result)) setOnDemandId(result.requestId);
+      setPollAttempt(0);
+      void queryClient.invalidateQueries({ queryKey: onDemandListKey });
     },
   });
   const exportCsv = useMutation({
@@ -444,6 +488,7 @@ export function ChannelFinancePanel({
                     <table className="catalog-publication__table channel-finance__table">
                       <thead>
                         <tr>
+                          <th>{t("integrations.center.finance.events.columns.date")}</th>
                           <th>{t("integrations.center.finance.events.columns.name")}</th>
                           <th>{t("integrations.center.finance.events.columns.reference")}</th>
                           <th>{t("integrations.center.finance.events.columns.amount")}</th>
@@ -455,9 +500,24 @@ export function ChannelFinancePanel({
                       <tbody>
                         {report.events.map((event, index) => (
                           <tr key={`${event.reference.id ?? "x"}:${event.name ?? "x"}:${index}`}>
+                            {/* Data do EVENTO (reference.date no evento de pedido,
+                                competencia/periodo no lancamento avulso): sem ela o
+                                operador nao sabia a que dia o lancamento pertencia. */}
+                            <td>
+                              {(() => {
+                                const date = financeEventDate(event);
+                                return date ? formatDate(date) : "—";
+                              })()}
+                            </td>
                             <td>
                               <strong>{event.name ?? "—"}</strong>
-                              <small>{event.description ?? event.trigger ?? ""}</small>
+                              <small>
+                                {event.description ?? ""}
+                                {/* O gatilho SEMPRE, separado da descricao: e ele que
+                                    diz se foi pedido concluido, ocorrencia avulsa ou
+                                    cobranca de logistica. */}
+                                {event.trigger ? ` · ${event.trigger}` : ""}
+                              </small>
                             </td>
                             <td>
                               {event.reference.id
@@ -509,6 +569,11 @@ export function ChannelFinancePanel({
             end: formatDate(settlementsRange.endDate),
           })}
         >
+          {/* Regra de repasse do parceiro, fixa: o operador perguntava "quando
+              cai?" e a tela so mostrava datas soltas. */}
+          <p className="channel-finance__muted channel-finance__schedule">
+            {t("integrations.center.finance.settlements.schedule")}
+          </p>
           <QueryState
             query={settlements}
             t={t}
@@ -637,6 +702,15 @@ export function ChannelFinancePanel({
               {unavailableLabel(t, requestOnDemand.data)}
             </p>
           )}
+          <OnDemandRequestList
+            items={onDemandList.data?.items ?? []}
+            loading={onDemandList.isPending}
+            pending={onDemandPending}
+            pollSeconds={Math.round(onDemandPollInterval(pollAttempt) / 1000)}
+            selectedId={onDemandId}
+            onSelect={setOnDemandId}
+            t={t}
+          />
           {onDemandId && (
             <QueryState
               query={onDemand}
@@ -680,6 +754,86 @@ export function ChannelFinancePanel({
 }
 
 type Translator = (key: string, options?: Record<string, unknown>) => string;
+
+/**
+ * Pedidos sob demanda PERSISTIDOS: sobrevivem ao F5 e a aba fechada. Cada
+ * linha sem arquivo e sondada pelo polling com backoff; quando o arquivo
+ * chega, o link aparece aqui sem clique.
+ */
+function OnDemandRequestList({
+  items,
+  loading,
+  pending,
+  pollSeconds,
+  selectedId,
+  onSelect,
+  t,
+}: {
+  items: ChannelFinanceOnDemandRequestRow[];
+  loading: boolean;
+  pending: boolean;
+  pollSeconds: number;
+  selectedId: string | null;
+  onSelect: (requestId: string) => void;
+  t: Translator;
+}) {
+  return (
+    <div className="channel-finance__onDemandList">
+      <strong>{t("integrations.center.finance.onDemand.listTitle")}</strong>
+      {loading ? (
+        <p role="status" className="channel-finance__muted">
+          {t("integrations.center.finance.loading")}
+        </p>
+      ) : items.length === 0 ? (
+        <p className="channel-finance__muted">
+          {t("integrations.center.finance.onDemand.listEmpty")}
+        </p>
+      ) : (
+        <>
+          {pending && (
+            <p role="status" className="channel-finance__muted">
+              {t("integrations.center.finance.onDemand.polling", { seconds: pollSeconds })}
+            </p>
+          )}
+          <ul className="channel-finance__byName">
+            {items.map((item) => (
+              <li key={item.id} className={item.requestId === selectedId ? "is-active" : undefined}>
+                <span>
+                  {t("integrations.center.finance.onDemand.rowPeriod", {
+                    begin: formatDate(item.beginDate),
+                    end: formatDate(item.endDate),
+                  })}
+                  <small>
+                    {t("integrations.center.finance.onDemand.rowRequestedAt", {
+                      at: formatDateTime(item.createdAt),
+                    })}
+                  </small>
+                </span>
+                <em>{item.status ?? "—"}</em>
+                {item.downloadPath ? (
+                  <>
+                    <a href={item.downloadPath} target="_blank" rel="noreferrer">
+                      {t("integrations.center.finance.reconciliation.download")}
+                    </a>
+                    <button
+                      type="button"
+                      className="cust-ghost"
+                      onClick={() => onSelect(item.requestId)}
+                    >
+                      {t("integrations.center.finance.onDemand.view")}
+                    </button>
+                  </>
+                ) : (
+                  <small>{t("integrations.center.finance.onDemand.rowPending")}</small>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
 
 function unavailableLabel(t: Translator, value: ChannelFinanceUnavailable) {
   const known: Record<string, string> = {

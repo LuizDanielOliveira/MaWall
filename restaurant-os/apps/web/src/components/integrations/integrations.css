@@ -2737,6 +2737,72 @@
   color: var(--ros-text-soft);
 }
 
+/* Regras do parceiro sempre visiveis: politica (no cabecalho) e prazo. */
+.channel-review-policy {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ros-brand-strong);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.channel-review-policy:hover {
+  text-decoration: underline;
+}
+
+.channel-review-rules {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+}
+
+/* Prazo de resposta (publicacao + 5 dias) numa avaliacao ABERTA. */
+.channel-review-deadline {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ros-text-soft);
+  font-weight: 600;
+}
+
+.channel-review-deadline.is-urgent,
+.channel-review-deadline.is-over {
+  color: var(--ros-danger);
+}
+
+.channel-review-deadline.is-unknown {
+  color: var(--ros-text-muted);
+  font-weight: 500;
+}
+
+/* Leitura ao vivo no parceiro: botao discreto + estado lido. */
+.channel-review-partner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.channel-review-partner-check {
+  font-size: 11px;
+}
+
+.channel-review-partner-state {
+  font-size: 10.5px;
+  color: var(--ros-text-soft);
+}
+
+.channel-review-partner-state.is-answered {
+  color: var(--ros-success-strong);
+}
+
+.channel-review-partner-state.is-failed {
+  color: var(--ros-danger);
+}
+
 /* Enfileirado != publicado no iFood. Tom informativo, nunca de sucesso. */
 .channel-review-queued {
   margin: 0;
@@ -3806,4 +3872,27 @@
 .channel-finance__onDemandStatus p {
   margin: 0;
   font-size: 11px;
+}
+/* Regra de repasse do parceiro, fixa sob o bloco de liquidacoes. */
+.channel-finance__schedule {
+  font-style: italic;
+}
+/* Pedidos sob demanda persistidos: lista com link quando o arquivo chega. */
+.channel-finance__onDemandList {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--ros-border);
+}
+.channel-finance__onDemandList > strong {
+  font-size: 12px;
+}
+.channel-finance__onDemandList li.is-active {
+  outline: 1px solid var(--ros-brand-strong);
+  outline-offset: -1px;
+}
+.channel-finance__onDemandList li a {
+  color: var(--ros-brand-strong);
+  font-size: 11px;
+  font-weight: 600;
 }

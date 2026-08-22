@@ -2,7 +2,15 @@ import { OrderChannel, OrderItemStatus, OrderStatus } from '@prisma/client';
 import {
   buildChannelItemNotes,
   channelItemOptionsUnitCents,
+  composeAddressLine,
   computeChannelFinance,
+  describePartnerCancellation,
+  extractChannelDelivery,
+  extractChannelPartnerCreatedAt,
+  groupOrderStatusEventsByOrder,
+  latestCancellationMetadata,
+  PARTNER_STATUS_BY_EVENT_CODE,
+  merchantSponsoredBenefitsCents,
   courierFromTimeline,
   extractChannelDisputeEvents,
   extractChannelLogisticsIdentity,
@@ -1120,6 +1128,74 @@ describe('computeChannelFinance (v2)', () => {
     expect(finance.netCents).toBe(0);
   });
 
+  it('sonda do Financial v3: comissao e taxa de pagamento incidem sobre a SACOLA, e o liquido bate com o saleBalance do parceiro', () => {
+    // Pedido REAL da sonda (sandbox, 22/08/2026): sacola 59,80; cupom de
+    // 10,00 do IFOOD; taxa de servico 0,99 (do iFood); cliente pagou 50,79.
+    // O parceiro publicou ORDER_COMMISSION -7,18, PAYMENT_TRANSACTION_FEE
+    // -1,91 e saleBalance 50,71. Sobre o total PAGO (formula antiga) a
+    // comissao daria 6,09 e a taxa 1,63 — 1,36 de divergencia em cada pedido
+    // com cupom.
+    const finance = computeChannelFinance(
+      {
+        totalCents: 5_079,
+        subTotalCents: 5_980,
+        additionalFeesCents: 99,
+        benefitsCents: 1_000,
+        benefits: [{ valueCents: 1_000, sponsor: 'IFOOD', description: 'cupom' }],
+        deliveryFeeCents: 0,
+        pendingCents: 0,
+        deliveredBy: 'MERCHANT',
+      },
+      FLEX,
+    );
+    expect(finance.grossCents).toBe(5_079);
+    expect(finance.commissionCents).toBe(718);
+    expect(finance.paymentFeeCents).toBe(191);
+    // 5980 - 0 (cupom e do iFood) - 718 - 191 = 5071 = saleBalance.
+    expect(finance.netCents).toBe(5_071);
+  });
+
+  it('cupom patrocinado pela LOJA sai do liquido; do iFood nao', () => {
+    const merchantCoupon = computeChannelFinance(
+      {
+        totalCents: 4_980,
+        subTotalCents: 5_980,
+        benefitsCents: 1_000,
+        benefits: [{ valueCents: 1_000, sponsor: 'MERCHANT', description: 'cupom da casa' }],
+        pendingCents: 0,
+        deliveredBy: 'MERCHANT',
+      },
+      FLEX,
+    );
+    // Comissao e taxa seguem sobre a sacola cheia (o parceiro comissiona
+    // antes do desconto da loja); o cupom da loja e desconto do liquido.
+    expect(merchantCoupon.commissionCents).toBe(718);
+    expect(merchantCoupon.paymentFeeCents).toBe(191);
+    expect(merchantCoupon.netCents).toBe(5_980 - 1_000 - 718 - 191);
+
+    // Dialeto em portugues e caixa baixa tambem sao a loja.
+    expect(
+      merchantSponsoredBenefitsCents({
+        benefits: [
+          { valueCents: 300, sponsor: 'loja' },
+          { valueCents: 700, sponsor: 'IFOOD' },
+          { valueCents: 50, sponsor: null },
+        ],
+      }),
+    ).toBe(300);
+    // Sem `benefits[]` no payload: null (nao sabemos), nunca zero afirmado.
+    expect(merchantSponsoredBenefitsCents({})).toBeNull();
+  });
+
+  it('sem sacola no payload, a base cai para o total pago (fallback explicito)', () => {
+    const finance = computeChannelFinance(
+      { totalCents: 5_079, pendingCents: 0, deliveredBy: 'MERCHANT' },
+      FLEX,
+    );
+    expect(finance.commissionCents).toBe(Math.round((5_079 * 1_200) / 10_000));
+    expect(finance.netCents).toBe(5_079 - 609 - 163);
+  });
+
   it('pendingCents zero = pago no app; positivo = cobrar na entrega', () => {
     expect(
       computeChannelFinance({ ...base, pendingCents: 0 }, rates()).prepaid,
@@ -1698,5 +1774,274 @@ describe('pedidos de cancelamento do polling na linha do tempo', () => {
         },
       },
     ]);
+  });
+});
+
+/**
+ * A-08: Totem / salao (DINE_IN) nao passa por aceite. Com o PLC isolado na
+ * pagina (o CFM do parceiro vem no polling seguinte), o pedido nascia DRAFT
+ * com "Aceitar" na fila e a cozinha parada — para um cliente sentado na mesa.
+ */
+describe('DINE_IN (Totem) nasce confirmado', () => {
+  const mappings = new Map([['SKU-PIZZA', 'product-pizza']]);
+  const base: ChannelOrderPayload = {
+    displayId: '1',
+    totalCents: 3_800,
+    items: [
+      { externalRef: 'SKU-PIZZA', name: 'Pizza', quantity: 1, unitPriceCents: 3_800 },
+    ],
+  };
+
+  it('PLC de DINE_IN materializa SENT, sem aguardar aceite', () => {
+    const result = planChannelOrderMaterialization(
+      { ...base, status: 'PLACED', orderType: 'DINE_IN' },
+      mappings,
+    );
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') return;
+    expect(result.plan.order.channel).toBe(OrderChannel.DINE_IN);
+    expect(result.plan.order.status).toBe(OrderStatus.SENT);
+    expect(result.plan.awaitingAcceptance).toBe(false);
+  });
+
+  it('PLC de DELIVERY continua DRAFT aguardando aceite (o gate e SO do DINE_IN)', () => {
+    const result = planChannelOrderMaterialization(
+      { ...base, status: 'PLACED', orderType: 'DELIVERY' },
+      mappings,
+    );
+    if (result.kind !== 'PLANNED') throw new Error(result.kind);
+    expect(result.plan.order.status).toBe(OrderStatus.DRAFT);
+    expect(result.plan.awaitingAcceptance).toBe(true);
+  });
+
+  it('DINE_IN cancelado na origem continua SKIPPED (nasce morto, nao nasce confirmado)', () => {
+    expect(
+      planChannelOrderMaterialization(
+        { ...base, status: 'CANCELLED', orderType: 'DINE_IN' },
+        mappings,
+      ),
+    ).toEqual({ kind: 'SKIPPED', reason: MATERIALIZATION_REASONS.CANCELLED });
+  });
+});
+
+/**
+ * A-01: a observacao do PEDIDO (extraInfo) chega ao plano em campo proprio,
+ * separada da observacao da ENTREGA.
+ */
+describe('orderObservations no plano', () => {
+  const mappings = new Map([['SKU-PIZZA', 'product-pizza']]);
+  const base: ChannelOrderPayload = {
+    status: 'CONFIRMED',
+    items: [
+      { externalRef: 'SKU-PIZZA', name: 'Pizza', quantity: 1, unitPriceCents: 100 },
+    ],
+  };
+  it('copia o texto e separa da observacao da entrega', () => {
+    const result = planChannelOrderMaterialization(
+      { ...base, orderObservations: ' Sem talher ', deliveryObservations: 'Portao azul' },
+      mappings,
+    );
+    if (result.kind !== 'PLANNED') throw new Error(result.kind);
+    expect(result.plan.orderObservations).toBe('Sem talher');
+    expect(result.plan.delivery.observations).toBe('Portao azul');
+  });
+  it('ausente/vazio = null', () => {
+    const result = planChannelOrderMaterialization(
+      { ...base, orderObservations: '  ' },
+      mappings,
+    );
+    if (result.kind !== 'PLANNED') throw new Error(result.kind);
+    expect(result.plan.orderObservations).toBeNull();
+  });
+});
+
+/**
+ * A-16: o sandbox ja mandou pedido sem `formattedAddress` e com as partes
+ * (rua, numero, cidade) — o pedido nascia sem endereco na nota e na rota.
+ */
+describe('extractChannelDelivery — endereco montado das partes', () => {
+  it('sem formattedAddress monta `rua, numero · complemento · bairro · cidade/UF · CEP`', () => {
+    const delivery = extractChannelDelivery({
+      deliveryAddress: {
+        formatted: null,
+        street: 'Rua das Flores',
+        number: '123',
+        complement: 'Ap 45',
+        neighborhood: 'Centro',
+        city: 'Sao Paulo',
+        state: 'SP',
+        postalCode: '01000-000',
+      },
+    });
+    expect(delivery.addressLine).toBe(
+      'Rua das Flores, 123 · Ap 45 · Centro · Sao Paulo/SP · 01000-000',
+    );
+    // Os campos proprios continuam preenchidos (a nota e a rota os usam).
+    expect(delivery.complement).toBe('Ap 45');
+    expect(delivery.neighborhood).toBe('Centro');
+  });
+
+  it('formattedAddress presente VENCE as partes', () => {
+    const delivery = extractChannelDelivery({
+      deliveryAddress: {
+        formatted: 'Rua TESTE, 999',
+        street: 'Outra',
+        number: '1',
+      },
+    });
+    expect(delivery.addressLine).toBe('Rua TESTE, 999');
+  });
+
+  it('parte ausente some com o separador; so a rua ja e linha; nada = null', () => {
+    expect(composeAddressLine({ street: 'Rua A', city: 'Cidade' })).toBe(
+      'Rua A · Cidade',
+    );
+    expect(composeAddressLine({ street: 'Rua A' })).toBe('Rua A');
+    expect(composeAddressLine({ state: 'SP' })).toBe('SP');
+    expect(composeAddressLine({})).toBeNull();
+    expect(extractChannelDelivery({}).addressLine).toBeNull();
+  });
+});
+
+/**
+ * A-10: o metadata do CAN (quem cancelou, por que, com que codigo) era
+ * descartado no ack. Agora o CANCELLED entra na linha do tempo com o
+ * metadata enxuto e o motivo do pedido e composto dele.
+ */
+describe('CANCELLED na linha do tempo e o motivo composto', () => {
+  it('CANCELLED entra na timeline com CANCEL_* e CANCELLATION_OCCURRENCE_TYPE, nada alem', () => {
+    const grouped = groupLogisticsEventsByOrder([
+      {
+        id: 'ev-can',
+        code: 'CAN',
+        fullCode: 'CANCELLED',
+        orderId: 'ext-1',
+        createdAt: '2026-08-22T12:00:00Z',
+        metadata: {
+          CANCEL_ORIGIN: 'CONSUMER',
+          CANCEL_CODE: '501',
+          CANCEL_REASON: 'Cliente desistiu',
+          CANCELLATION_OCCURRENCE_TYPE: 'ORDER_CANCELLED_BY_CONSUMER',
+          somethingElse: 'nao entra',
+        },
+      },
+    ]);
+    expect(grouped.get('ext-1')).toEqual([
+      {
+        fullCode: 'CANCELLED',
+        at: '2026-08-22T12:00:00.000Z',
+        metadata: {
+          CANCEL_ORIGIN: 'CONSUMER',
+          CANCEL_CODE: '501',
+          CANCEL_REASON: 'Cliente desistiu',
+          CANCELLATION_OCCURRENCE_TYPE: 'ORDER_CANCELLED_BY_CONSUMER',
+        },
+      },
+    ]);
+  });
+
+  it('describePartnerCancellation compoe origem, codigo, ocorrencia e motivo; sem metadata e a frase fixa', () => {
+    expect(describePartnerCancellation(null)).toBe(
+      'Cancelado no canal pelo parceiro.',
+    );
+    expect(describePartnerCancellation({})).toBe(
+      'Cancelado no canal pelo parceiro.',
+    );
+    expect(
+      describePartnerCancellation({
+        CANCEL_ORIGIN: 'CONSUMER',
+        CANCEL_CODE: '501',
+        CANCEL_REASON: 'Cliente desistiu',
+      }),
+    ).toBe(
+      'Cancelado no canal pelo parceiro (origem: CONSUMER, codigo 501): Cliente desistiu',
+    );
+    expect(describePartnerCancellation({ CANCEL_ORIGIN: 'IFOOD' })).toBe(
+      'Cancelado no canal pelo parceiro (origem: IFOOD).',
+    );
+  });
+
+  it('latestCancellationMetadata le o ULTIMO CANCELLED da timeline', () => {
+    const timeline: ChannelLogisticsEvent[] = [
+      { fullCode: 'ASSIGN_DRIVER', at: '2026-08-22T11:00:00.000Z' },
+      {
+        fullCode: 'CANCELLED',
+        at: '2026-08-22T12:00:00.000Z',
+        metadata: { CANCEL_ORIGIN: 'MERCHANT' },
+      },
+    ];
+    expect(latestCancellationMetadata(timeline)).toEqual({
+      CANCEL_ORIGIN: 'MERCHANT',
+    });
+    expect(latestCancellationMetadata([])).toBeNull();
+  });
+});
+
+/**
+ * A-05: eventos de STATUS do pedido sem registro — o mais novo por pedido,
+ * no mesmo vocabulario de status que o adapter grava no registro.
+ */
+describe('groupOrderStatusEventsByOrder', () => {
+  it('agrupa por pedido e mantem o evento mais NOVO pelo createdAt', () => {
+    const grouped = groupOrderStatusEventsByOrder([
+      { code: 'CFM', orderId: 'ext-1', createdAt: '2026-08-22T12:05:00Z' },
+      { code: 'PLC', orderId: 'ext-1', createdAt: '2026-08-22T12:00:00Z' },
+      {
+        code: 'CAN',
+        orderId: 'ext-2',
+        createdAt: '2026-08-22T12:01:00Z',
+        metadata: { CANCEL_ORIGIN: 'CONSUMER', other: 'x' },
+      },
+      { code: 'ADR', fullCode: 'ASSIGN_DRIVER', orderId: 'ext-3' },
+      { code: 'KEEPALIVE' },
+    ]);
+    expect(grouped.get('ext-1')).toEqual({
+      code: 'CFM',
+      externalStatus: 'CONFIRMED',
+      at: '2026-08-22T12:05:00.000Z',
+    });
+    expect(grouped.get('ext-2')).toEqual({
+      code: 'CAN',
+      externalStatus: 'CANCELLED',
+      at: '2026-08-22T12:01:00.000Z',
+      metadata: { CANCEL_ORIGIN: 'CONSUMER' },
+    });
+    expect(grouped.has('ext-3')).toBe(false);
+    expect(grouped.size).toBe(2);
+  });
+
+  it('sem createdAt vale a ordem da pagina (o ultimo sobrescreve)', () => {
+    const grouped = groupOrderStatusEventsByOrder([
+      { code: 'PLC', orderId: 'ext-1' },
+      { code: 'CAN', orderId: 'ext-1' },
+    ]);
+    expect(grouped.get('ext-1')?.externalStatus).toBe('CANCELLED');
+    expect(grouped.get('ext-1')?.at).toBeNull();
+  });
+
+  it('o vocabulario de status e o MESMO do registro do adapter', () => {
+    expect(PARTNER_STATUS_BY_EVENT_CODE).toEqual({
+      PLC: 'PLACED',
+      CFM: 'CONFIRMED',
+      RTP: 'READY',
+      DSP: 'DISPATCHED',
+      CON: 'CONCLUDED',
+      CAN: 'CANCELLED',
+    });
+    expect(groupOrderStatusEventsByOrder(null).size).toBe(0);
+  });
+});
+
+/** A-06: relogio do parceiro, nunca inventado. */
+describe('extractChannelPartnerCreatedAt', () => {
+  it('le o createdAt ISO do payload (com e sem milissegundos)', () => {
+    expect(
+      extractChannelPartnerCreatedAt({ createdAt: '2026-08-22T12:00:00Z' }),
+    ).toEqual(new Date('2026-08-22T12:00:00.000Z'));
+  });
+  it('ausente ou ilegivel = null', () => {
+    expect(extractChannelPartnerCreatedAt({})).toBeNull();
+    expect(extractChannelPartnerCreatedAt({ createdAt: 'ontem' })).toBeNull();
+    expect(extractChannelPartnerCreatedAt({ createdAt: '' })).toBeNull();
   });
 });

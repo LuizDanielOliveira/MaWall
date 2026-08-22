@@ -7,6 +7,9 @@ import {
   decodeReconciliationBuffer,
   parseReconciliationCsv,
   salesReportToCsv,
+  SALES_CSV_SIGN_NOTE,
+  RECONCILIATION_MAX_INFLATED_BYTES,
+  isInflateTooLarge,
   summarizeReconciliation,
 } from './channel-finance.service';
 import type { IfoodSale } from './adapters/ifood.adapter';
@@ -110,6 +113,11 @@ describe('CSV de conciliacao do parceiro', () => {
 
 type AnyRecord = Record<string, any>;
 
+/** O Prisma ignora `undefined` no update; o duble precisa fazer o mesmo. */
+function definedOnly(data: AnyRecord): AnyRecord {
+  return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
+}
+
 const SALE: IfoodSale = {
   id: 'sale-1',
   shortId: '0686',
@@ -150,6 +158,7 @@ function buildHarness(options: {
   adapter?: AnyRecord | null;
   links?: AnyRecord[];
   registryThrows?: boolean;
+  onDemandRows?: AnyRecord[];
 } = {}) {
   const connection = {
     id: 'conn-1',
@@ -161,9 +170,43 @@ function buildHarness(options: {
     secretRef: null,
     config: { merchantId: 'merchant-1' },
   };
+  const onDemandRows: AnyRecord[] = options.onDemandRows ?? [];
   const prisma: AnyRecord = {
     channelOrderLink: {
       findMany: jest.fn(async () => options.links ?? []),
+    },
+    channelFinanceOnDemandRequest: {
+      upsert: jest.fn(async (args: AnyRecord) => {
+        const existing = onDemandRows.find(
+          (row) => row.requestId === args.where.connectionId_requestId.requestId,
+        );
+        if (existing) {
+          Object.assign(existing, definedOnly(args.update));
+          return existing;
+        }
+        const created = { id: `row-${onDemandRows.length + 1}`, ...args.create, createdAt: new Date(), updatedAt: new Date(), lastCheckedAt: null };
+        onDemandRows.push(created);
+        return created;
+      }),
+      updateMany: jest.fn(async (args: AnyRecord) => {
+        let count = 0;
+        for (const row of onDemandRows) {
+          if (row.requestId === args.where.requestId) {
+            Object.assign(row, definedOnly(args.data));
+            count += 1;
+          }
+        }
+        return { count };
+      }),
+      findFirst: jest.fn(async (args: AnyRecord) =>
+        [...onDemandRows]
+          .reverse()
+          .find(
+            (row) =>
+              row.beginDate === args.where.beginDate && row.endDate === args.where.endDate,
+          ) ?? null,
+      ),
+      findMany: jest.fn(async () => [...onDemandRows].reverse()),
     },
   };
   const connections: AnyRecord = {
@@ -184,7 +227,7 @@ function buildHarness(options: {
     }),
   };
   const service = new ChannelFinanceService(prisma as any, connections as any, registry as any);
-  return { service, prisma, adapter, connections };
+  return { service, prisma, adapter, connections, onDemandRows };
 }
 
 describe('ChannelFinanceService.sales', () => {
@@ -420,6 +463,101 @@ describe('ChannelFinanceService.events / settlements / reconciliation', () => {
       response: { code: 'CHANNEL_FINANCE_REQUEST_ID_INVALID' },
     });
   });
+
+  it('sob demanda PERSISTE o pedido (tenant, filial, periodo, requestId) e o 409 com id cai na mesma linha', async () => {
+    const requestOnDemandReconciliation = jest
+      .fn()
+      .mockResolvedValueOnce({ requestId: 'req-1', status: 'created', competence: '2026-08', downloadPath: null })
+      .mockResolvedValueOnce({ requestId: 'req-1', status: 'existing', competence: '2026-08', downloadPath: null });
+    const h = buildHarness({ adapter: { requestOnDemandReconciliation } });
+    const range = { beginDate: '2026-08-15', endDate: '2026-08-22' };
+    await h.service.requestOnDemand(USER, 'pub-1', range);
+    await h.service.requestOnDemand(USER, 'pub-1', range);
+    expect(h.prisma.channelFinanceOnDemandRequest.upsert).toHaveBeenCalledTimes(2);
+    expect(h.prisma.channelFinanceOnDemandRequest.upsert.mock.calls[0][0]).toMatchObject({
+      where: { connectionId_requestId: { connectionId: 'conn-1', requestId: 'req-1' } },
+      create: {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        connectionId: 'conn-1',
+        beginDate: '2026-08-15',
+        endDate: '2026-08-22',
+        competence: '2026-08',
+        requestId: 'req-1',
+        status: 'created',
+        requestedById: 'user-1',
+      },
+    });
+    // Uma linha, nao duas: o 409 reaproveitou o id.
+    expect(h.onDemandRows).toHaveLength(1);
+    expect(h.onDemandRows[0].status).toBe('existing');
+
+    const list = await h.service.listOnDemand(USER, 'pub-1');
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).toMatchObject({ requestId: 'req-1', beginDate: '2026-08-15', endDate: '2026-08-22', downloadPath: null });
+    expect(h.prisma.channelFinanceOnDemandRequest.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: 'tenant-1', branchId: 'branch-1', connectionId: 'conn-1' },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+    );
+  });
+
+  it('409 SEM requestId reaproveita a ultima linha do mesmo periodo em vez de MALFORMED', async () => {
+    const existing = Object.assign(new Error('409'), { code: 'IFOOD_RECONCILIATION_ON_DEMAND_EXISTING' });
+    const requestOnDemandReconciliation = jest.fn(async () => {
+      throw existing;
+    });
+    const range = { beginDate: '2026-08-15', endDate: '2026-08-22' };
+    const h = buildHarness({
+      adapter: { requestOnDemandReconciliation },
+      onDemandRows: [
+        { id: 'row-old', tenantId: 'tenant-1', connectionId: 'conn-1', requestId: 'req-old', beginDate: '2026-08-15', endDate: '2026-08-22', competence: '2026-08', status: 'processing', downloadPath: null, requestedById: 'user-1', createdAt: new Date('2026-08-22T10:00:00Z'), updatedAt: new Date(), lastCheckedAt: null },
+      ],
+    });
+    const reused = await h.service.requestOnDemand(USER, 'pub-1', range);
+    expect(reused).toMatchObject({ requestId: 'req-old', status: 'processing', competence: '2026-08' });
+    expect(h.prisma.channelFinanceOnDemandRequest.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: 'tenant-1', connectionId: 'conn-1', beginDate: '2026-08-15', endDate: '2026-08-22' },
+      }),
+    );
+
+    // Sem linha do periodo: a verdade e "existe la e nao temos o id".
+    const bare = buildHarness({ adapter: { requestOnDemandReconciliation } });
+    expect(await bare.service.requestOnDemand(USER, 'pub-1', range)).toEqual({
+      unavailable: true,
+      reason: 'IFOOD_RECONCILIATION_ON_DEMAND_EXISTING',
+      detail: '409',
+    });
+  });
+
+  it('consultar o status atualiza a linha (status, downloadPath, lastCheckedAt) sem apagar um downloadPath ja conhecido', async () => {
+    const fetchOnDemandReconciliation = jest
+      .fn()
+      .mockResolvedValueOnce({ requestId: 'req-1', status: 'done', competence: '2026-08', downloadPath: 'http://insecure.example/x.csv.gz' })
+      .mockResolvedValueOnce({ requestId: 'req-1', status: 'done', competence: '2026-08', downloadPath: null });
+    const h = buildHarness({
+      adapter: { fetchOnDemandReconciliation },
+      onDemandRows: [
+        { id: 'row-1', tenantId: 'tenant-1', connectionId: 'conn-1', requestId: 'req-1', beginDate: '2026-08-15', endDate: '2026-08-22', competence: null, status: 'created', downloadPath: null, requestedById: 'user-1', createdAt: new Date(), updatedAt: new Date(), lastCheckedAt: null },
+      ],
+    });
+    const first = await h.service.onDemandStatus(USER, 'pub-1', 'req-1');
+    expect(first).toMatchObject({ status: 'done', summaryReason: 'DOWNLOAD_URL_NOT_HTTPS' });
+    expect(h.onDemandRows[0]).toMatchObject({ status: 'done', competence: '2026-08', downloadPath: 'http://insecure.example/x.csv.gz' });
+    expect(h.onDemandRows[0].lastCheckedAt).toBeInstanceOf(Date);
+    expect(h.prisma.channelFinanceOnDemandRequest.updateMany.mock.calls[0][0].where).toEqual({
+      tenantId: 'tenant-1',
+      connectionId: 'conn-1',
+      requestId: 'req-1',
+    });
+
+    await h.service.onDemandStatus(USER, 'pub-1', 'req-1');
+    // Leitura sem downloadPath NAO apaga o link ja persistido.
+    expect(h.onDemandRows[0].downloadPath).toBe('http://insecure.example/x.csv.gz');
+  });
 });
 
 describe('salesReportToCsv', () => {
@@ -441,11 +579,58 @@ describe('salesReportToCsv', () => {
       ],
     });
     const lines = csv.trim().split('\r\n');
-    expect(lines[0].replace(/^﻿/u, '')).toBe(
+    // Primeira linha: a convencao de sinal, para quem abre no Excel.
+    expect(lines[0].replace(/^﻿/u, '')).toBe(SALES_CSV_SIGN_NOTE);
+    expect(lines[0]).toMatch(/debito negativo/);
+    expect(lines[1]).toBe(
       'pedido_ifood;pedido_curto;criado_em;status;canal;entrega;bruto_sacola;taxa_entrega;taxa_servico;comissao_ifood;taxa_pagamento;subsidio_ifood;saldo_venda;nosso_pedido;nossa_comissao_estimada;nosso_liquido;fonte_nossa;divergencia_comissao',
     );
-    expect(lines[1]).toBe(
-      'sale-1;0686;2025-08-01T15:23:33.832Z;CONCLUDED;IFOOD;MERCHANT;59.80;0.00;-0.99;-7.18;-1.91;10.00;50.71;A-0042;7.18;50.71;ESTIMATE;0.00',
+    // UMA convencao: a nossa comissao sai como debito (-7.18), igual a do
+    // parceiro ao lado, e a divergencia no mesmo sinal.
+    expect(lines[2]).toBe(
+      'sale-1;0686;2025-08-01T15:23:33.832Z;CONCLUDED;IFOOD;MERCHANT;59.80;0.00;-0.99;-7.18;-1.91;10.00;50.71;A-0042;-7.18;50.71;ESTIMATE;0.00',
     );
+  });
+
+  it('divergencia: negativa quando o iFood cobrou MAIS que a estimativa (parceiro - nossa, em debito)', () => {
+    const csv = salesReportToCsv({
+      range: { beginDate: '2025-08-01', endDate: '2025-08-08' },
+      fetchedAt: '2026-08-22T12:00:00.000Z',
+      pages: { read: 1, announced: 1, truncated: false },
+      summary: {
+        count: 1, concluded: 1, cancelled: 0, grossBagCents: 5980, commissionCents: -718, paymentFeeCents: -191,
+        serviceFeeCents: -99, subsidyCents: 1000, deliveryFeeCents: 0, balanceCents: 5071, unmatched: 0,
+      },
+      rows: [
+        {
+          sale: SALE,
+          partner: { commissionCents: -718, paymentFeeCents: -191, serviceFeeCents: -99, subsidyCents: 1000, deliveryFeeCents: null, balanceCents: 5071 },
+          // Estimativa antiga sobre o total pago: 6,09. O parceiro cobrou 7,18.
+          // No relatorio a divergencia (nossa - parceiro, em custo) e -109; no
+          // arquivo, em debito, tambem -1.09: "o iFood cobrou 1,09 a mais".
+          local: { orderId: 'order-1', orderCode: 'A-0042', grossCents: 5079, commissionCents: 609, paymentFeeCents: 163, netCents: 4307, financeSource: 'ESTIMATE', commissionDivergenceCents: 609 - 718 },
+        },
+      ],
+    });
+    const row = csv.trim().split('\r\n')[2].split(';');
+    expect(row[14]).toBe('-6.09');
+    expect(row[17]).toBe('-1.09');
+  });
+});
+
+describe('decodeReconciliationBuffer com teto do inflado', () => {
+  it('gzip que estoura RECONCILIATION_MAX_INFLATED_BYTES lanca ERR_BUFFER_TOO_LARGE, que vira FILE_TOO_LARGE', () => {
+    // 65 MB de zeros comprimem para ~64 KB: passa no teto do download e
+    // estouraria a memoria no inflado sem `maxOutputLength`.
+    const bomb = gzipSync(Buffer.alloc(RECONCILIATION_MAX_INFLATED_BYTES + 1024 * 1024, 0x30));
+    expect(bomb.byteLength).toBeLessThan(1024 * 1024);
+    let thrown: unknown = null;
+    try {
+      decodeReconciliationBuffer(bomb);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(isInflateTooLarge(thrown)).toBe(true);
+    expect(isInflateTooLarge(new Error('outra coisa'))).toBe(false);
   });
 });

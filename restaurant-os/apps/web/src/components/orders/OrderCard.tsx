@@ -6,6 +6,7 @@ import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderStatusPill } from "./OrderStatusPill";
 import {
   channelAcceptanceDeadlineMs,
+  channelReceivedAt,
   describeChannelAcceptanceSla,
   formatOrderMoney,
   formatOrderTime,
@@ -52,6 +53,9 @@ export function OrderCard({
     order.origin === "IFOOD" && order.status === "DRAFT"
       ? channelAcceptanceDeadlineMs({
           createdAt: order.createdAt,
+          // Relogio do PARCEIRO: o iFood conta os 8 min de quando o cliente
+          // fechou o pedido, nao de quando o polling o trouxe.
+          partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
           orderTiming: order.channelLink?.orderTiming ?? null,
           preparationStartAt: order.channelLink?.preparationStartAt ?? null,
         })
@@ -130,7 +134,13 @@ export function OrderCard({
           {stations.length > 0
             ? stations.join(" / ")
             : t("orders.common.createdAtTime", {
-                time: formatOrderTime(order.createdAt),
+                time: formatOrderTime(
+                  channelReceivedAt({
+                    createdAt: order.createdAt,
+                    partnerCreatedAt:
+                      order.channelLink?.partnerCreatedAt ?? null,
+                  }),
+                ),
               })}
         </span>
         {acceptanceSla ? (

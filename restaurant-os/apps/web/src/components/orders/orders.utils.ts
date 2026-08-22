@@ -360,6 +360,12 @@ export const CHANNEL_ORDER_ACCEPTANCE_WARNING_MS = 2 * 60_000;
 export function channelAcceptanceDeadlineMs(
   input: {
     createdAt: string;
+    /**
+     * Relogio do PARCEIRO: quando presente, vence o `createdAt` local — o
+     * parceiro conta os 8 min de quando o cliente fechou o pedido, e o nosso
+     * `createdAt` nasce ate 30 s depois, no polling.
+     */
+    partnerCreatedAt?: string | null;
     orderTiming?: string | null;
     preparationStartAt?: string | null;
   },
@@ -372,9 +378,24 @@ export function channelAcceptanceDeadlineMs(
       : Number.NaN;
   const base = Number.isFinite(scheduled)
     ? scheduled
-    : Date.parse(input.createdAt);
+    : Date.parse(channelReceivedAt(input));
   if (!Number.isFinite(base)) return null;
   return base + slaSeconds * 1_000;
+}
+
+/**
+ * Quando o pedido de canal foi RECEBIDO: o relogio do parceiro quando ele
+ * existe, senao o local. E o que o card e o painel mostram como "recebido
+ * as", e o que o SLA do imediato conta.
+ */
+export function channelReceivedAt(input: {
+  createdAt: string;
+  partnerCreatedAt?: string | null;
+}): string {
+  const partner = input.partnerCreatedAt;
+  return partner && Number.isFinite(Date.parse(partner))
+    ? partner
+    : input.createdAt;
 }
 
 export type ChannelAcceptanceSla = {
@@ -417,9 +438,12 @@ export function describeChannelAcceptanceSla(
  * `rest`, na ordem, para a tela nao esconder nada da nota.
  */
 const NOTE_OBSERVATION_PREFIX = /^Obs\.?:\s*/i;
+const NOTE_ORDER_OBSERVATION_PREFIX = /^Obs\.? do pedido:\s*/i;
 const NOTE_KNOWN_PREFIXES = [
   /^Entrega:/i,
   NOTE_OBSERVATION_PREFIX,
+  NOTE_ORDER_OBSERVATION_PREFIX,
+  /^Taxas adicionais do parceiro:/i,
   /^Logistica do parceiro/i,
   /^Taxa de entrega:/i,
   /^Pago no aplicativo/i,
@@ -430,33 +454,47 @@ const NOTE_KNOWN_PREFIXES = [
 
 export function readChannelFulfillmentNote(
   note: string | null | undefined,
-): { deliveryObservations: string | null; rest: string | null } {
+): {
+  deliveryObservations: string | null;
+  /** Observacao do PEDIDO (`Obs. do pedido:`, extraInfo) — para a loja. */
+  orderObservations: string | null;
+  rest: string | null;
+} {
   if (typeof note !== "string" || !note.trim()) {
-    return { deliveryObservations: null, rest: null };
+    return { deliveryObservations: null, orderObservations: null, rest: null };
   }
   const observation: string[] = [];
+  const orderObservation: string[] = [];
   const rest: string[] = [];
-  let inObservation = false;
+  // Qual observacao multilinha esta aberta (cada uma no seu balde).
+  let open: string[] | null = null;
   for (const raw of note.split(/\r?\n/)) {
     const line = raw.trimEnd();
     const startsKnown = NOTE_KNOWN_PREFIXES.some((prefix) =>
       prefix.test(line),
     );
-    if (inObservation && !startsKnown) {
-      observation.push(line);
+    if (open && !startsKnown) {
+      open.push(line);
       continue;
     }
-    inObservation = false;
+    open = null;
+    if (NOTE_ORDER_OBSERVATION_PREFIX.test(line)) {
+      orderObservation.push(line.replace(NOTE_ORDER_OBSERVATION_PREFIX, ""));
+      open = orderObservation;
+      continue;
+    }
     if (NOTE_OBSERVATION_PREFIX.test(line)) {
       observation.push(line.replace(NOTE_OBSERVATION_PREFIX, ""));
-      inObservation = true;
+      open = observation;
       continue;
     }
     if (line.trim()) rest.push(line);
   }
   const text = observation.join("\n").trim();
+  const orderText = orderObservation.join("\n").trim();
   return {
     deliveryObservations: text || null,
+    orderObservations: orderText || null,
     rest: rest.length > 0 ? rest.join("\n") : null,
   };
 }

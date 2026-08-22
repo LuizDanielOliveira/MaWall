@@ -9,6 +9,7 @@ import {
 } from '../contracts/integration-adapter';
 import {
   IfoodMisuseMetricsRecorder,
+  packIfoodRequestSamples,
   type IfoodRequestObservation,
 } from '../ifood-misuse-metrics';
 
@@ -102,15 +103,15 @@ describe('IfoodAdapter x gravador de uso indevido', () => {
     expect(snapshot.sampled).toBe(true);
     expect(snapshot.families.polling).toMatchObject({ requests: 1, ok: 1 });
     expect(snapshot.ack.eventsReceived).toBe(2);
-    // ord-1: 1 leitura; ord-2: 404 + 3 releituras em backoff curto = 4.
+    // ord-1: 1 leitura; ord-2: 404 + 2 releituras em backoff curto = 3.
     expect(snapshot.families['order-detail']).toMatchObject({
-      requests: 5,
+      requests: 4,
       ok: 1,
-      errors4xx: 4,
-      status404: 4,
+      errors4xx: 3,
+      status404: 3,
     });
     expect(snapshot.orderDetail.topOrders).toEqual([
-      { orderId: 'ord-2', reads: 4 },
+      { orderId: 'ord-2', reads: 3 },
       { orderId: 'ord-1', reads: 1 },
     ]);
     // O token tambem passa pelo gravador (familia `other`).
@@ -118,6 +119,68 @@ describe('IfoodAdapter x gravador de uso indevido', () => {
     // Nada alem do que o transporte realmente fez.
     expect(snapshot.totals.requests).toBe(calls.length);
     expect(recorder.connectionIds()).toEqual(['conn-misuse']);
+  });
+
+  /**
+   * P2-8: a observacao do token leva o corpo da requisicao (e nele o
+   * clientSecret) ate o gravador — e o gravador so pode guardar a AMOSTRA
+   * compacta. Nenhuma amostra exportada, nenhum pacote serializado e nenhum
+   * retrato pode carregar o segredo.
+   */
+  it('never keeps the clientSecret in samples, packs or snapshots after the token POST', async () => {
+    const recorder = new IfoodMisuseMetricsRecorder();
+    const seen: IfoodRequestObservation[] = [];
+    const sink = {
+      record(observation: IfoodRequestObservation) {
+        seen.push(observation);
+        recorder.record(observation);
+      },
+    };
+    const { adapter, calls } = buildAdapter(
+      {
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [{ status: 204 }],
+      },
+      sink,
+    );
+    await adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 });
+
+    // O transporte DE FATO mandou o segredo no corpo do token (form-urlencoded):
+    // a prova de que o teste olha o caminho certo.
+    const tokenCall = calls.find((call) => call.url.includes('/oauth/token'));
+    expect(tokenCall?.body).toContain('clientSecret=cs');
+    expect(seen.some((obs) => String(obs.requestBody ?? '').includes('cs'))).toBe(
+      true,
+    );
+
+    const samples = recorder.exportSamples('conn-misuse');
+    expect(samples.length).toBeGreaterThan(0);
+    const serialized = [
+      JSON.stringify(samples),
+      packIfoodRequestSamples(samples),
+      JSON.stringify(recorder.snapshot('conn-misuse')),
+    ];
+    for (const text of serialized) {
+      expect(text).not.toContain('clientSecret');
+      expect(text).not.toContain('client_secret');
+      expect(text).not.toMatch(/cs/);
+      expect(text).not.toContain('cid');
+      expect(text).not.toContain('tok');
+    }
+    // A amostra e so o que a politica mede: sem url nem corpo.
+    for (const sample of samples) {
+      expect(Object.keys(sample).sort()).toEqual(
+        [
+          'ackedEvents',
+          'atMs',
+          'eventsReceived',
+          'family',
+          'orderId',
+          'redeliveredEvents',
+          'status',
+        ].sort(),
+      );
+    }
   });
 
   it('records the acknowledgment with the number of ids it confirmed', async () => {
