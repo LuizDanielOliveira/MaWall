@@ -172,6 +172,83 @@ export class ChannelOrderProgressService {
   }
 
   /**
+   * Enfileira `READY_TO_PICKUP` dos pedidos de RETIRADA/SALAO do parceiro cuja
+   * producao terminou.
+   *
+   * Em TAKEOUT e DINE_IN o aviso de pronto e OBRIGATORIO no iFood: e ele que
+   * chama o cliente ao balcao/serve na mesa. Ate 22/08/2026 o unico gatilho
+   * era o botao "Avisar o iFood" no passe do KDS — e no ensaio do sandbox o
+   * operador marcou pronto, entregou e nunca viu o botao; o pedido ficou
+   * "em preparo" no parceiro para sempre. O marco aqui e o mesmo que o KDS
+   * usa: todos os itens prontos (pedido READY ou alem). A rota manual
+   * continua existindo e compartilha a chave: os dois nunca mandam dois.
+   *
+   * DELIVERY fica de fora de proposito: ali o readyToPickup e so um aviso de
+   * coleta opcional, e a Central de Rotas e quem fala com o parceiro.
+   */
+  async notifyReadyForPickupOrders(now = new Date()) {
+    const since = new Date(now.getTime() - CHANNEL_PROGRESS_LOOKBACK_MS);
+    const due = await this.prisma.$queryRaw<DueLink[]>(Prisma.sql`
+      SELECT
+        link."tenantId",
+        link."branchId",
+        link."connectionId",
+        link."merchantRef",
+        link."externalId",
+        link."orderId"
+      FROM "ChannelOrderLink" AS link
+      JOIN "Order" AS pedido
+        ON pedido."id" = link."orderId"
+       AND pedido."tenantId" = link."tenantId"
+       AND pedido."branchId" = link."branchId"
+      WHERE link."orderId" IS NOT NULL
+        AND link."createdAt" >= ${since}
+        AND pedido."channel" IN ('TAKEAWAY'::"OrderChannel", 'DINE_IN'::"OrderChannel")
+        -- Pronto ou ja entregue no balcao: o que importa e que a producao
+        -- terminou. PARTIALLY_READY nao conta — metade do pedido nao chama
+        -- o cliente.
+        AND pedido."status" IN ('READY'::"OrderStatus", 'DELIVERED'::"OrderStatus")
+        -- Agendado so depois da hora de preparo combinada (o tick carimba).
+        AND (
+          link."preparationStartAt" IS NULL
+          OR link."preparationStartAt" <= ${now}
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM "ProviderCommandJournal" AS cmd
+          WHERE cmd."connectionId" = link."connectionId"
+            AND cmd."merchantRef" = link."merchantRef"
+            AND cmd."externalId" = link."externalId"
+            AND cmd."type" = 'READY_TO_PICKUP'::"ProviderCommandType"
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM "ProviderCommandJournal" AS aceite
+          WHERE aceite."connectionId" = link."connectionId"
+            AND aceite."merchantRef" = link."merchantRef"
+            AND aceite."externalId" = link."externalId"
+            AND aceite."type" = 'ACCEPT_ORDER'::"ProviderCommandType"
+            AND aceite."status" <> 'SUCCEEDED'::"ProviderCommandStatus"
+        )
+      ORDER BY link."createdAt" ASC
+      LIMIT 50
+    `);
+
+    let enqueued = 0;
+    for (const link of due) {
+      if (
+        await this.enqueue(
+          link,
+          ProviderCommandType.READY_TO_PICKUP,
+          undefined,
+          'producao-concluida',
+        )
+      ) {
+        enqueued += 1;
+      }
+    }
+    return { scanned: due.length, enqueued };
+  }
+
+  /**
    * Enfileira `DISPATCH_ORDER` dos pedidos que SAIRAM para entrega com frota
    * propria.
    *
@@ -222,9 +299,9 @@ export class ChannelOrderProgressService {
         AND entrega."dispatchedAt" IS NOT NULL
         AND entrega."dispatchedAt" >= ${since}
         AND (link."deliveredBy" = 'MERCHANT' OR link."deliveredBy" IS NULL)
-        -- TAKEOUT usa readyToPickup, nunca dispatch: o cliente busca no balcao
-        -- e nao ha nada saindo para entrega.
-        AND pedido."channel" <> 'TAKEAWAY'::"OrderChannel"
+        -- TAKEOUT e DINE_IN usam readyToPickup, nunca dispatch: o cliente
+        -- busca no balcao/come no salao e nao ha nada saindo para entrega.
+        AND pedido."channel" = 'DELIVERY'::"OrderChannel"
         AND pedido."status" <> 'CANCELLED'::"OrderStatus"
         AND NOT EXISTS (
           SELECT 1 FROM "ProviderCommandJournal" AS cmd

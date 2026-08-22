@@ -116,6 +116,14 @@ export function isOrderCritical(order: Order, now = Date.now()) {
 
 export function getOrderTableLabel(t: Translator, order: Order) {
   const table = order.session?.table;
+  // Pedido de salao que VEIO DO PARCEIRO (Totem/autoatendimento do iFood)
+  // nao tem mesa aberta aqui: chama-lo de "Mesa" mandava o garcom procurar
+  // uma mesa que nao existe. O rotulo diz de onde ele veio.
+  if (order.channel === "DINE_IN" && order.origin === "IFOOD" && !table) {
+    const identity = order.customerName || order.code;
+    const label = t("orders.channel.partnerDineIn");
+    return identity ? `${label} · ${identity}` : label;
+  }
   if (order.channel === "DINE_IN") {
     return (
       table?.name ||

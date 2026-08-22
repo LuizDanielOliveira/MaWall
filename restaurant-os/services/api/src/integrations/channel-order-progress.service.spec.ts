@@ -144,6 +144,50 @@ describe('startPreparationForProducingOrders', () => {
   });
 });
 
+/**
+ * Em TAKEOUT e DINE_IN o aviso de pronto e OBRIGATORIO no parceiro. O unico
+ * gatilho era o botao do passe, que o operador nao viu no ensaio do sandbox
+ * (22/08): o pedido ficou "em preparo" no iFood para sempre.
+ */
+describe('notifyReadyForPickupOrders', () => {
+  it('enfileira READY_TO_PICKUP uma vez por pedido pronto de retirada/salao', async () => {
+    const h = buildHarness([linkRow()]);
+    const result = await h.service.notifyReadyForPickupOrders(NOW);
+    expect(result).toEqual({ scanned: 1, enqueued: 1 });
+    expect(h.upserts).toHaveLength(1);
+    expect(h.upserts[0].create.type).toBe(ProviderCommandType.READY_TO_PICKUP);
+    expect(h.upserts[0].create.requestedBy).toBe('producao-concluida');
+    // Mesma chave da rota manual do passe: os dois nunca mandam dois.
+    expect(h.upserts[0].create.idempotencyKey).toBe(
+      deriveCommandIdempotencyKey({
+        connectionId: 'conn-1',
+        merchantRef: 'merchant-1',
+        externalId: 'pedido-externo-1',
+        type: ProviderCommandType.READY_TO_PICKUP,
+      }),
+    );
+  });
+
+  it('so retirada/salao, so producao terminada, so depois da hora do agendado, so com aceite confirmado', async () => {
+    const h = buildHarness([]);
+    await h.service.notifyReadyForPickupOrders(NOW);
+    const sql = sqlTextOf(h.prisma);
+    expect(sql).toContain(`pedido."channel" IN ('TAKEAWAY'`);
+    expect(sql).toContain(`'DINE_IN'`);
+    expect(sql).toContain(`pedido."status" IN ('READY'`);
+    expect(sql).toContain('link."preparationStartAt" <=');
+    expect(sql).toContain(`cmd."type" = 'READY_TO_PICKUP'`);
+    expect(sql).toContain(`aceite."status" <> 'SUCCEEDED'`);
+  });
+
+  it('comando ja no diario (botao do passe) nao e reenfileirado', async () => {
+    const h = buildHarness([linkRow()], true);
+    const result = await h.service.notifyReadyForPickupOrders(NOW);
+    expect(result).toEqual({ scanned: 1, enqueued: 0 });
+    expect(h.upserts).toHaveLength(0);
+  });
+});
+
 describe('dispatchDepartedOrders', () => {
   it('enfileira DISPATCH_ORDER com o corpo do contrato de frota propria', async () => {
     const h = buildHarness([linkRow()]);
@@ -166,10 +210,10 @@ describe('dispatchDepartedOrders', () => {
     );
   });
 
-  it('TAKEOUT usa readyToPickup, nunca dispatch', async () => {
+  it('TAKEOUT e DINE_IN usam readyToPickup, nunca dispatch: so DELIVERY despacha', async () => {
     const h = buildHarness([]);
     await h.service.dispatchDepartedOrders(NOW);
-    expect(sqlTextOf(h.prisma)).toContain(`pedido."channel" <> 'TAKEAWAY'`);
+    expect(sqlTextOf(h.prisma)).toContain(`pedido."channel" = 'DELIVERY'`);
   });
 
   it('a chave do DISPATCH_ORDER e diferente da do REPORT_DISPATCHED', async () => {

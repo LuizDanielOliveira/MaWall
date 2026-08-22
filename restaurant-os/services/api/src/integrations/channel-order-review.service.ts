@@ -2047,11 +2047,13 @@ export class ChannelOrderReviewService {
     if (!order || !order.channelLink) {
       throw new NotFoundException('Este pedido nao veio de um canal externo.');
     }
-    // O contrato do comando: TAKEOUT sempre (notifica o cliente a buscar);
-    // DELIVERY permitido como aviso de coleta. Outros canais nao tem
-    // readyToPickup — enfileirar seria comando sem significado no parceiro.
+    // O contrato do comando: TAKEOUT e DINE_IN sempre (notifica o cliente a
+    // buscar/retirar no balcao); DELIVERY permitido como aviso de coleta.
+    // Outros canais nao tem readyToPickup — enfileirar seria comando sem
+    // significado no parceiro.
     if (
       order.channel !== OrderChannel.TAKEAWAY &&
+      order.channel !== OrderChannel.DINE_IN &&
       order.channel !== OrderChannel.DELIVERY
     ) {
       throw new ConflictException(

@@ -111,8 +111,25 @@ describe('planChannelOrderMaterialization', () => {
     expect(result.plan.order.channel).toBe(OrderChannel.TAKEAWAY);
   });
 
+  /**
+   * DINE_IN e o "FOOD_SELF_SERVICE" do gerador de testes do iFood (Totem):
+   * consumo no salao. Como DELIVERY, ia para a Central de Rotas esperando
+   * motoboy para um cliente sentado na mesa — visto no sandbox em 22/08.
+   */
+  it('orderType DINE_IN (e o legado INDOOR) materializa como DINE_IN', () => {
+    for (const orderType of ['DINE_IN', 'dine_in', 'INDOOR']) {
+      const result = planChannelOrderMaterialization(
+        payload({ orderType }),
+        mappings,
+      );
+      expect(result.kind).toBe('PLANNED');
+      if (result.kind !== 'PLANNED') continue;
+      expect(result.plan.order.channel).toBe(OrderChannel.DINE_IN);
+    }
+  });
+
   it('orderType ausente ou desconhecido segue DELIVERY (comportamento historico)', () => {
-    for (const orderType of [undefined, null, 'DELIVERY', 'INDOOR']) {
+    for (const orderType of [undefined, null, 'DELIVERY', 'DRIVE_THRU']) {
       const result = planChannelOrderMaterialization(
         payload({ orderType }),
         mappings,
