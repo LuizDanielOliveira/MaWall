@@ -155,11 +155,74 @@ export function fingerprint(...parts) {
   return hash.toString(16).padStart(8, "0");
 }
 
+/**
+ * Janela de PUBLICACAO. Os 10 servicos da frota nao trocam de versao no mesmo
+ * instante: a API termina em 1 min, o consumidor Kafka em 6, e por esse
+ * intervalo a frota esta legitimamente em duas versoes — a anterior e a que
+ * a tag do Worker espera. Ate 22/08/2026 cada publicacao rendia um SEV2
+ * "versoes misturadas" para o dono, sem nada a fazer. A janela diz: durante
+ * RELEASE_TRANSITION_MS a partir do primeiro tick sob a tag nova, a versao
+ * ANTERIOR tambem e aceita; depois dela, versao antiga no ar e divergencia
+ * de verdade (publicacao travada no meio). Uma escrita KV por release.
+ */
+export const RELEASE_TRANSITION_MS = 20 * MINUTE;
+
+export async function loadReleaseWindow(config, now) {
+  const releaseKey = `release:${config.environment}:first-seen`;
+  const stored = await config.state.get(releaseKey, "json");
+  if (
+    stored &&
+    stored.releaseSha === config.expectedReleaseSha &&
+    Number.isFinite(Date.parse(stored.at ?? ""))
+  ) {
+    return {
+      expectedReleaseSha: config.expectedReleaseSha,
+      firstSeenMs: Date.parse(stored.at),
+      previousReleaseSha:
+        typeof stored.previousReleaseSha === "string" &&
+        /^[a-f0-9]{40}$/u.test(stored.previousReleaseSha)
+          ? stored.previousReleaseSha
+          : null,
+    };
+  }
+  const previousReleaseSha =
+    stored &&
+    typeof stored.releaseSha === "string" &&
+    /^[a-f0-9]{40}$/u.test(stored.releaseSha) &&
+    stored.releaseSha !== config.expectedReleaseSha
+      ? stored.releaseSha
+      : null;
+  await config.state.put(
+    releaseKey,
+    JSON.stringify({
+      version: 2,
+      releaseSha: config.expectedReleaseSha,
+      previousReleaseSha,
+      at: now.toISOString(),
+    }),
+  );
+  return {
+    expectedReleaseSha: config.expectedReleaseSha,
+    firstSeenMs: now.getTime(),
+    previousReleaseSha,
+  };
+}
+
+export function withinReleaseTransition(release, now) {
+  return (
+    release !== null &&
+    release !== undefined &&
+    release.previousReleaseSha !== null &&
+    now.getTime() - release.firstSeenMs < RELEASE_TRANSITION_MS
+  );
+}
+
 export async function runDueProbes(
   config,
   { now = new Date(), fetcher = fetch, force = false } = {},
 ) {
   const results = [];
+  const release = await loadReleaseWindow(config, now);
   for (const probe of PROBES) {
     if (probe.configured && !probe.configured(config)) {
       // Deliberadamente sem fetch, sem escrita em KV e sem alerta: a falta de
@@ -180,11 +243,12 @@ export async function runDueProbes(
     const definition = probe.definition(config);
     let observation;
     try {
-      const detail = await probe.run(config, { now, fetcher });
+      const detail = await probe.run(config, { now, fetcher, release });
       assertExpectedReleaseIdentity(
         config,
         detail,
         probe.identityBearing === true,
+        { release, now },
       );
       observation = {
         check: probe.check,
@@ -223,7 +287,7 @@ export async function runDueProbes(
   return results;
 }
 
-async function runBackupProbe(config, { now }) {
+async function runBackupProbe(config, { now, release = null }) {
   const listed = [];
   const seenCursors = new Set();
   let cursor;
@@ -313,26 +377,7 @@ async function runBackupProbe(config, { now }) {
   //
   // "Quando esta versao passou a ser esperada" e gravado no KV na primeira
   // sonda sob a tag nova — uma escrita por release, nao por tick.
-  const releaseKey = `release:${config.environment}:first-seen`;
-  const stored = await config.state.get(releaseKey, "json");
-  let firstSeenMs;
-  if (
-    stored &&
-    stored.releaseSha === config.expectedReleaseSha &&
-    Number.isFinite(Date.parse(stored.at ?? ""))
-  ) {
-    firstSeenMs = Date.parse(stored.at);
-  } else {
-    firstSeenMs = now.getTime();
-    await config.state.put(
-      releaseKey,
-      JSON.stringify({
-        version: 1,
-        releaseSha: config.expectedReleaseSha,
-        at: now.toISOString(),
-      }),
-    );
-  }
+  const firstSeenMs = release ? release.firstSeenMs : now.getTime();
   const predatesRelease =
     manifest.releaseSha !== config.expectedReleaseSha &&
     manifest.finishedAt < firstSeenMs;
@@ -630,9 +675,19 @@ export function assertExpectedReleaseIdentity(
   config,
   detail,
   identityRequired = false,
+  { release = null, now = new Date() } = {},
 ) {
   const releaseSha = detail?.releaseSha;
   if (releaseSha === undefined && !identityRequired) return;
+  // Publicacao em andamento: a versao ANTERIOR ainda e legitima por
+  // RELEASE_TRANSITION_MS a partir do primeiro tick sob a tag nova.
+  if (
+    typeof releaseSha === "string" &&
+    withinReleaseTransition(release, now) &&
+    releaseSha === release.previousReleaseSha
+  ) {
+    return;
+  }
   // A sonda ja decidiu que a identidade deste sinal e a da versao ANTERIOR e
   // que isso e esperado (ver runBackupProbe). So ela pode dizer isso, e so
   // com o carimbo de tempo a favor.
