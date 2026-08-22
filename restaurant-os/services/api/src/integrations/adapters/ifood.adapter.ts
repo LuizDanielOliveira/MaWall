@@ -750,6 +750,8 @@ export const IFOOD_REVIEW_WINDOW_SAFETY_MS = 5 * 60 * 1_000;
  */
 export const IFOOD_REVIEW_ITEM_SHAPE = 'UNCONFIRMED_EMPTY_TEST_STORE';
 export const IFOOD_MAX_EVENTS_PER_PULL = 100;
+/** Teto documentado do iFood para ids por requisicao de acknowledgment. */
+export const IFOOD_MAX_ACK_IDS = 2000;
 /**
  * 404 no detalhe logo depois do evento e CONSISTENCIA EVENTUAL documentada
  * pelo iFood ("retry com backoff por ate 10 minutos"). Uma segunda leitura
@@ -1666,15 +1668,24 @@ export class IfoodAdapter implements IntegrationAdapter {
    */
   async pollEvents(context: AdapterContext): Promise<IfoodPolledEvent[]> {
     const merchantId = this.merchantId(context);
-    const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
-      method: 'GET',
-      url: `${IFOOD_BASE_URL}${EVENTS_PATH}`,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'x-polling-merchants': merchantId,
-      },
-    });
+    const poll = async (forceRefresh: boolean) => {
+      const accessToken = await this.accessToken(context, forceRefresh);
+      return this.http().request({
+        method: 'GET',
+        url: `${IFOOD_BASE_URL}${EVENTS_PATH}`,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'x-polling-merchants': merchantId,
+        },
+      });
+    };
+    let response = await poll(false);
+    // 401 com token dentro do prazo = token revogado/rotacionado do lado do
+    // parceiro. Sem esta releitura o cache envenenado derrubava o polling (e
+    // a loja, que so fica online enquanto ele roda) por ate 6 h. UMA
+    // releitura: se o token novo tambem falhar, a credencial e que esta
+    // errada e o erro abaixo e o certo.
+    if (response.status === 401) response = await poll(true);
     // 204 = sem eventos novos: pagina vazia, nunca erro.
     if (response.status === 204) return [];
     if (response.status < 200 || response.status >= 300) {
@@ -1815,25 +1826,31 @@ export class IfoodAdapter implements IntegrationAdapter {
 
     try {
       const accessToken = await this.accessToken(context);
-      const response = await this.http().request({
-        method: 'POST',
-        url: `${IFOOD_BASE_URL}${ACKNOWLEDGMENT_PATH}`,
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(eventIds.map((id) => ({ id }))),
-      });
-
-      if (response.status >= 200 && response.status < 300) {
-        return { kind: 'SUCCESS', providerRef: command.idempotencyKey };
+      // O iFood aceita no maximo 2000 ids por requisicao de ack. Uma fila
+      // acumulada depois de uma indisponibilidade longa passa disso, e um
+      // POST unico voltaria 4xx — com TODOS os eventos seguindo sem ack,
+      // reentregues a cada 30 s e contando strike.
+      for (let start = 0; start < eventIds.length; start += IFOOD_MAX_ACK_IDS) {
+        const chunk = eventIds.slice(start, start + IFOOD_MAX_ACK_IDS);
+        const response = await this.http().request({
+          method: 'POST',
+          url: `${IFOOD_BASE_URL}${ACKNOWLEDGMENT_PATH}`,
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(chunk.map((id) => ({ id }))),
+        });
+        if (response.status >= 200 && response.status < 300) continue;
+        // 5xx e 429 sao indisponibilidade: o iFood recusou na porta, entao
+        // nada deste lote foi confirmado e repetir e seguro. Os lotes ja
+        // confirmados nao voltam; os seguintes voltam no proximo polling.
+        if (response.status >= 500 || response.status === 429) {
+          return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+        }
+        return { kind: 'PERMANENT', error: `HTTP ${response.status}` };
       }
-      // 5xx e 429 sao indisponibilidade: o iFood recusou na porta, entao nada
-      // foi confirmado e repetir e seguro.
-      if (response.status >= 500 || response.status === 429) {
-        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
-      }
-      return { kind: 'PERMANENT', error: `HTTP ${response.status}` };
+      return { kind: 'SUCCESS', providerRef: command.idempotencyKey };
     } catch (error) {
       // Timeout / socket cortado: a requisicao pode ter chegado. `UNKNOWN`
       // preserva essa duvida ate a reconciliacao — colapsar em TRANSIENT

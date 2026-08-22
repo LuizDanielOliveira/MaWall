@@ -18,6 +18,7 @@ import {
   ProviderCommandType,
   KitchenTicketStatus,
   OrderChannel,
+  OrderItemStatus,
   OrderOrigin,
   OrderStatus,
   Prisma,
@@ -3494,6 +3495,45 @@ export async function linkChannelOrders(
               },
             },
             data: { status: KitchenTicketStatus.CANCELLED },
+          });
+          // Os ITENS tambem: o KDS filtra comanda por status, mas e a tag de
+          // item cancelado que a cozinha ve e o relatorio conta. Sem isto a
+          // comanda sumia da tela sem dizer por que — e o analista da
+          // homologacao pergunta exatamente "como o PDV mostra o
+          // cancelamento vindo do cliente".
+          await tx.orderItem.updateMany({
+            where: {
+              orderId: existing.orderId,
+              tenantId: connection.tenantId,
+              branchId: connection.branchId,
+              status: { notIn: [OrderItemStatus.CANCELLED] },
+              cancelledAt: null,
+            },
+            data: {
+              status: OrderItemStatus.CANCELLED,
+              cancelledAt: now,
+              cancelReason: 'Cancelado no canal pelo parceiro.',
+            },
+          });
+          // Trilha: quem cancelou foi o parceiro, sem usuario local. A
+          // auditoria e o que permite responder "quando e por quem" numa
+          // contestacao de cliente.
+          await tx.auditLog.create({
+            data: {
+              tenantId: connection.tenantId,
+              branchId: connection.branchId,
+              userId: null,
+              action: 'channel_order.cancelled_by_partner',
+              entity: 'Order',
+              entityId: existing.orderId,
+              before: { status: 'ACTIVE' },
+              after: { status: OrderStatus.CANCELLED },
+              metadata: {
+                connectionId: connection.id,
+                externalId: record.externalId,
+                externalStatus,
+              },
+            },
           });
           /*
            * E A CORRIDA TAMBEM (C3(c) do plano do link publico).

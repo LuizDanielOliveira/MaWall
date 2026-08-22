@@ -259,6 +259,7 @@ function channelTx(
   const linkCreates: CreateArgs[] = [];
   const orderUpdates: UpdateArgs[] = [];
   const ticketUpdates: UpdateArgs[] = [];
+  const itemUpdates: UpdateArgs[] = [];
   const deliveryUpdates: UpdateArgs[] = [];
   const disputeCreates: CreateArgs[] = [];
   const disputeUpdates: UpdateArgs[] = [];
@@ -366,6 +367,14 @@ function channelTx(
             (args.data.kitchenStationId as string | null | undefined) ?? null,
         }),
       ),
+      // CAN do parceiro marca os itens como cancelados (tag no KDS).
+      updateMany: jest.fn((args: UpdateArgs) => {
+        itemUpdates.push(args);
+        return Promise.resolve({ count: 1 });
+      }),
+    },
+    auditLog: {
+      create: jest.fn((args: CreateArgs) => Promise.resolve(args)),
     },
     product: {
       findMany: jest.fn<
@@ -453,6 +462,7 @@ function channelTx(
     ticketCreates,
     commandUpserts,
     journalUpdates,
+    itemUpdates,
     billCreates,
     billItemCreates,
   };
@@ -708,6 +718,22 @@ describe('linkChannelOrders reflete status terminal do parceiro no pedido local'
     // A cozinha para junto: comanda de venda cancelada nao produz.
     expect(h.ticketUpdates).toHaveLength(1);
     expect(h.ticketUpdates[0].data.status).toBe(KitchenTicketStatus.CANCELLED);
+    // Os itens ganham a tag de cancelado (e o que o KDS e o relatorio leem)
+    // e a trilha registra que quem cancelou foi o parceiro, sem usuario.
+    expect(h.itemUpdates).toHaveLength(1);
+    expect(h.itemUpdates[0].data).toMatchObject({
+      status: 'CANCELLED',
+      cancelReason: expect.stringMatching(/parceiro/i),
+    });
+    expect(h.tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'channel_order.cancelled_by_partner',
+          entityId: 'order-1',
+          userId: null,
+        }),
+      }),
+    );
     expect(updatedSink).toContain('order-1');
   });
 

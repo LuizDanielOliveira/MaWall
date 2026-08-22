@@ -274,6 +274,22 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     ).rejects.toThrow('Credenciais iFood');
   });
 
+  it('401 no polling com token ainda no prazo força UM token novo e segue (token revogado do lado do parceiro)', async () => {
+    const { adapter, request } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      'events:polling': [{ status: 401 }, { status: 204 }],
+    });
+    const page = await adapter.pull(context, {
+      stream: 'orders',
+      cursor: null,
+      limit: 10,
+    });
+    expect(page.records).toEqual([]);
+    const tokenCalls = request.mock.calls.filter(([input]) =>
+      input.url.includes('/oauth/token'),
+    );
+    expect(tokenCalls).toHaveLength(2);
+  });
   it('token é cacheado entre pulls (uma autenticação para dois pollings)', async () => {
     const { adapter, request } = buildAdapter({
       '/oauth/token': [TOKEN_OK],
@@ -1065,6 +1081,24 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       ]);
     });
 
+    it('fila acumulada acima de 2000 ids sai em lotes (teto documentado do parceiro)', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events/acknowledgment': [{ status: 202 }],
+      });
+      const eventIds = Array.from({ length: 2001 }, (_, i) => `evt-${i}`);
+      const outcome = await adapter.sendCommand(context, {
+        ...ackCommand,
+        payload: { eventIds },
+      });
+      expect(outcome.kind).toBe('SUCCESS');
+      const acks = calls.filter((call) =>
+        call.url.includes('events/acknowledgment'),
+      );
+      expect(acks).toHaveLength(2);
+      expect(JSON.parse(acks[0].body ?? '[]')).toHaveLength(2000);
+      expect(JSON.parse(acks[1].body ?? '[]')).toHaveLength(1);
+    });
     it('recusa o ack sem eventos em vez de fazer uma chamada vazia', async () => {
       const { adapter, calls } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
 
