@@ -3175,6 +3175,7 @@ const ptBR = {
     },
     channel: {
       dineIn: "Mesa",
+      partnerDineIn: "Salão · Totem",
       counter: "Balcão",
       takeaway: "Retirada",
       delivery: "Entrega",

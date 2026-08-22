@@ -3118,6 +3118,7 @@ const enUS: TranslationResource = {
     },
     channel: {
       dineIn: "Table",
+      partnerDineIn: "Dine-in · Kiosk",
       counter: "Counter",
       takeaway: "Takeaway",
       delivery: "Delivery",
