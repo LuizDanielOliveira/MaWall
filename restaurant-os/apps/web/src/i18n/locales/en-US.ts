@@ -3088,6 +3088,14 @@ const enUS: TranslationResource = {
       reasonPick: "Rejection reason (iFood list)",
       reasonDetailLabel: "Detail for the record (optional)",
       reasonDetailPlaceholder: "e.g. the order's main item ran out",
+      cancelOnPartner: "Cancel on iFood",
+      cancelOnPartnerTitle: "Cancel this order on iFood",
+      cancelOnPartnerSubtitle:
+        "The order was already accepted: the cancellation is requested from iFood with a reason from its list. Kitchen and delivery stop here right away.",
+      cancelOnPartnerConfirm: "Request cancellation",
+      cancelOnPartnerSending: "Requesting...",
+      cancelOnPartnerRequested:
+        "Cancellation requested from iFood. The partner's answer shows up in the order timeline.",
     },
     status: {
       draft: "Draft",
@@ -3306,7 +3314,7 @@ const enUS: TranslationResource = {
         "The courier states this code at pickup — check it before handing over the bag.",
       localizerLabel: "Customer locator",
       localizerHint:
-        "8-digit code the customer presents on own delivery. Expires 3 hours after delivery.",
+        "The courier dials this 8-digit code on iFood's 0800 line to reach the customer (masked phone). Expires 3 hours after delivery.",
       courierFallback: "iFood courier",
       vehicle: {
         motorcycle: "Motorcycle",
@@ -3427,6 +3435,14 @@ const enUS: TranslationResource = {
       sending: "Notifying iFood...",
       done: "iFood notified — order ready.",
       error: "Could not notify iFood right now. Try again.",
+    },
+    channelDelivery: {
+      observationsTitle: "Delivery notes",
+    },
+    channelSla: {
+      remaining: "Accept within {{time}}",
+      warning: "Expiring · {{time}}",
+      overdue: "Acceptance overdue by {{time}}",
     },
     timeline: {
       title: "Order history",
@@ -6835,6 +6851,43 @@ const enUS: TranslationResource = {
       attendant: "Attendant",
       notes: "Notes: {{notes}}",
       itemCount: "Total items: {{count}}",
+      channel: {
+        provider: "{{provider}}",
+        title: "Delivery",
+        customer: "Customer",
+        phone: "Phone",
+        localizer: "Locator",
+        localizerHint:
+          "The courier dials the locator on iFood's 0800 line to reach the customer.",
+        pickupCode: "Pickup code",
+        deliveredBy: "Delivered by",
+        deliveredByPartner: "iFood courier",
+        deliveredByMerchant: "Own delivery",
+        address: "Address",
+        complement: "Complement",
+        neighborhood: "Neighborhood",
+        reference: "Reference",
+        scheduled: "Scheduled for",
+        scheduleWindow: "{{start}} to {{end}}",
+        prepareAt: "Start preparing",
+        prepaid: "Paid in the app",
+        payOnDelivery: "Charge on delivery",
+        changeFor: "Change for",
+        benefitIfood: "iFood coupon",
+        benefitMerchant: "Store coupon",
+        benefitOther: "Coupon ({{sponsor}})",
+        document: "Customer tax ID (invoice)",
+        deliveryObservations: "Delivery notes",
+        method: {
+          credit: "Credit",
+          debit: "Debit",
+          cash: "Cash",
+          pix: "Pix",
+          mealVoucher: "Meal voucher",
+          foodVoucher: "Food voucher",
+          unknown: "Payment",
+        },
+      },
     },
     bill: {
       table: "Table",

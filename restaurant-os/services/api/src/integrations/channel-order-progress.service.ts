@@ -100,6 +100,16 @@ export class ChannelOrderProgressService {
         -- DRAFT ainda espera decisao; cancelado nao produz. Qualquer outro
         -- estado significa que o pedido foi aceito e vive.
         AND pedido."status" NOT IN ('DRAFT'::"OrderStatus", 'CANCELLED'::"OrderStatus")
+        -- AGENDADO nunca anuncia preparo antes da hora combinada. O criterio
+        -- de homologacao e literal ("nunca antecipar o preparo"), e o ramo
+        -- "sem etapa de preparo" abaixo elegia o pedido no aceite — um
+        -- agendado sem praca de producao mandava startPreparation horas antes
+        -- de preparationStartDateTime. IMMEDIATE traz preparationStartAt ==
+        -- createdAt (sempre passado) e nao e afetado.
+        AND (
+          link."preparationStartAt" IS NULL
+          OR link."preparationStartAt" <= ${now}
+        )
         AND (
           -- A producao comecou de fato: existe comanda (nasce IN_PREPARATION
           -- nos tres caminhos de canal).
@@ -115,6 +125,10 @@ export class ChannelOrderProgressService {
               AND item."tenantId" = link."tenantId"
               AND item."kitchenStationId" IS NOT NULL
           )
+          -- ...ou a matriz de autoridade nega comanda e o tick de agendados
+          -- ja carimbou a hora do preparo: sem este ramo, esse pedido nunca
+          -- recebia START_PREPARATION.
+          OR link."preparationHandledAt" IS NOT NULL
         )
         -- Ja enfileirado (em qualquer estado): o diario e a memoria.
         AND NOT EXISTS (

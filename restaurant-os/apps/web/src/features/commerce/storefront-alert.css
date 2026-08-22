@@ -160,6 +160,91 @@
   overflow-wrap: anywhere;
 }
 
+/* Numero do app + localizador: monoespacado e selecionavel em um clique — quem
+   confere compara digito a digito com o que o entregador fala no 0800. */
+.sfr__ids {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  margin: 0.375rem 0 0;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text-muted);
+}
+
+.sfr__code {
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-md);
+  font-weight: 700;
+  color: var(--ros-text);
+  user-select: all;
+}
+
+/* OBSERVACOES DA ENTREGA: bloco proprio, com borda warning e texto em
+   `pre-line` — e o "portao azul / nao tocar a campainha" que o entregador
+   precisa ler, e a quebra de linha do cliente faz parte do recado. */
+.sfr__delivery-obs {
+  margin: 0.875rem 0 0;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--ros-warning);
+  border-left-width: 4px;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  text-align: left;
+}
+
+.sfr__delivery-obs-label {
+  display: block;
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sfr__delivery-obs-text {
+  margin: 0.25rem 0 0;
+  font-size: var(--ros-text-md);
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* SLA de aceite: tres estados, nenhum deles so cor — o texto muda junto. */
+.sfr__sla {
+  margin: 0.5rem 0 0;
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+
+.sfr__sla strong {
+  font-family: var(--ros-font-mono);
+  color: var(--ros-text);
+}
+
+.sfr__sla.is-warning {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.sfr__sla.is-warning strong {
+  color: var(--ros-warning-strong);
+}
+
+.sfr__sla.is-overdue {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.sfr__sla.is-overdue strong {
+  color: var(--ros-danger-strong);
+}
+
 /* AGENDADO: a faixa existe para desfazer a leitura de urgencia do cronometro.
    Um pedido marcado para amanha as 20h com mm:ss subindo e indistinguivel de
    um imediato atrasando — e quem atende manda produzir. */

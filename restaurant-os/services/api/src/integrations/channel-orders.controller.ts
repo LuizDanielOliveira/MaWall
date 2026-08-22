@@ -57,6 +57,13 @@ export class RejectChannelOrderDto {
   cancellationCode?: string;
 }
 
+/**
+ * Cancelamento de pedido JA ACEITO: mesmo corpo da recusa (motivo + codigo do
+ * catalogo do parceiro). Classe propria para a rota ter DTO com nome honesto
+ * e poder divergir amanha sem arrastar a recusa junto.
+ */
+export class CancelChannelOrderDto extends RejectChannelOrderDto {}
+
 /** Resposta de disputa da Plataforma de Negociacao. */
 export class RespondDisputeDto {
   @IsIn(['ACCEPT', 'REJECT', 'ALTERNATIVE'])
@@ -171,6 +178,33 @@ export class ChannelOrdersController {
     @Body() body: RejectChannelOrderDto,
   ) {
     return this.review.reject(user, id, body.reason, body.cancellationCode);
+  }
+
+  /**
+   * Cancela um pedido do iFood JA ACEITO pedindo o cancelamento ao parceiro
+   * (requestCancellation com codigo do catalogo). E o passo
+   * "confirmar -> cancelar" da homologacao: ate esta rota existir, o pedido
+   * aceito so tinha o cancelamento generico, que parava a cozinha e deixava o
+   * pedido vivo no iFood.
+   *
+   * Mesma permissao, mesmo rate limit e mesma idempotencia HTTP da recusa —
+   * e o mesmo ato, so que depois do aceite. 200 e nao 202 porque o efeito
+   * LOCAL e sincrono (pedido, comandas e corrida caem na resposta); so o
+   * desfecho no parceiro chega depois, pelo polling.
+   */
+  @RateLimitFailClosed()
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @RequirePermissions('order.item.cancel')
+  cancel(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: CancelChannelOrderDto,
+  ) {
+    return this.review.cancelAccepted(user, id, {
+      reason: body.reason,
+      cancellationCode: body.cancellationCode,
+    });
   }
 
   /**

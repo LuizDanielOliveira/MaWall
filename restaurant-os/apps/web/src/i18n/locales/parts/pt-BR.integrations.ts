@@ -202,12 +202,12 @@ const ptBRIntegrations = {
           homologation_order: {
             title: "Homologação do módulo Order",
             detail:
-              "No Portal do Parceiro, rode a homologação self-service: confirmar, cancelar, despachar e concluir. Exige conta CNPJ e permite uma tentativa a cada 4 horas.",
+              "Wizard self-service em Portal do Desenvolvedor > Homologação > Nova homologação (só o dono do app, conta CNPJ): app, loja de teste, Polling; testa conectividade, confirmar, cancelar, despachar e concluir. Relatório na hora e análise final de especialistas. Rejeitou: corrige e tenta de novo só 4 horas depois. Se o Portal mostrar o processo antigo, é chamado + sessão de ~45 min e 15 dias por reprovação.",
           },
           homologation_logistics: {
             title: "Homologação do módulo Logistics",
             detail:
-              "Agende no Portal a sessão de 45 a 60 minutos com acesso remoto. A verificação do código de entrega é obrigatória; reprovar custa 15 dias de espera.",
+              "Só para quem opera frota em nome do lojista. Loja com entrega própria fecha o ciclo pelo módulo Order (dispatch como MERCHANT). Se for homologar: sessão de ~45 min com acesso remoto, ordem assignDriver > goingToOrigin > arrivedAtOrigin > dispatch > arrivedAtDestination e código de entrega obrigatório; reprovar custa 15 dias.",
           },
           homologation_financial: {
             title: "Homologação do módulo Financial",
@@ -467,7 +467,7 @@ const ptBRIntegrations = {
         noCredential:
           "Sem credencial do parceiro (clientId, clientSecret e merchantId) na conexão, nada sai desta tela: nenhum comando chega ao iFood.",
         cost:
-          "Mandar comando de produção para uma loja não homologada pode queimar o cadastro. A homologação Order permite 1 tentativa a cada 4 horas; reprovar Logistics custa 15 dias de espera.",
+          "Mandar comando de produção para uma loja não homologada pode queimar o cadastro. Order: wizard com 1 tentativa a cada 4 horas; Catalog, Financial, Merchant e Review: sessão com analista e 15 dias por reprovação.",
         docLink: "Registro da decisão: docs/releases/int01-owner-release-2026-08-16.md",
       },
       refresh: "Atualizar",

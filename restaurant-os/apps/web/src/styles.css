@@ -4573,6 +4573,10 @@ textarea:focus-visible {
   margin-top: 5px !important;
   color: var(--warning) !important;
   font-weight: 750;
+  /* Nota do item de canal e multilinha ('Nome / + opcao / - Sem x / Obs.');
+     sem pre-line o \n vira espaco e o "sem cebola" some no meio da linha. */
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .production-ticket-item .modifier-summary {
@@ -6445,6 +6449,29 @@ textarea:focus-visible {
 
 .order-delay.critical {
   color: var(--danger);
+}
+
+/* SLA de aceite do iFood no card (pedido DRAFT): regressivo em mono, com os
+   tres estados ditos em texto — 'vencendo' e 'vencido' nao sao so cor. */
+.order-acceptance-sla {
+  color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.order-acceptance-sla.is-warning {
+  color: var(--warning);
+}
+
+.order-acceptance-sla.is-overdue {
+  color: var(--danger);
+}
+
+.order-card.is-acceptance-overdue {
+  border-color: rgba(163, 58, 49, 0.38);
+  border-left-color: var(--danger);
 }
 
 .orders-pagination {
@@ -16650,6 +16677,8 @@ textarea:focus-visible {
 .order-fulfillment-card > div:last-child { border-bottom: 0; }
 .order-fulfillment-card > div span { color: var(--muted); font-size: 11px; }
 .order-fulfillment-card > div strong { color: var(--text); font-size: 12px; overflow-wrap: anywhere; }
+/* Nota operacional do pedido de canal e multilinha: o \n do sync e quebra. */
+.order-fulfillment-card .order-fulfillment-note { white-space: pre-line; }
 
 .ndl-overlay { position: fixed; inset: 0; z-index: 2700; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 20px; animation: ndl-fade 0.18s ease; }
 @keyframes ndl-fade { from { opacity: 0; } to { opacity: 1; } }

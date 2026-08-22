@@ -4,6 +4,8 @@ import type { Order } from "../../lib/api";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderStatusPill } from "./OrderStatusPill";
 import {
+  channelAcceptanceDeadlineMs,
+  describeChannelAcceptanceSla,
   formatOrderMoney,
   formatOrderTime,
   formatScheduleWhen,
@@ -42,6 +44,21 @@ export function OrderCard({
   // `null` = o payload nao permite saber o total (mesa sem a lista de itens).
   // O card diz isso; o R$ 0,00 antigo era uma afirmacao falsa sobre dinheiro.
   const totalCents = getOrderTotalCents(order);
+  // SLA de ACEITE do iFood (8 min): so enquanto o pedido esta em DRAFT — e o
+  // unico periodo em que o parceiro cancela sozinho. Agendado conta do inicio
+  // do preparo, como o backend; o cronometro usa o mesmo `now` do card.
+  const acceptanceDeadline =
+    order.origin === "IFOOD" && order.status === "DRAFT"
+      ? channelAcceptanceDeadlineMs({
+          createdAt: order.createdAt,
+          orderTiming: order.channelLink?.orderTiming ?? null,
+          preparationStartAt: order.channelLink?.preparationStartAt ?? null,
+        })
+      : null;
+  const acceptanceSla =
+    acceptanceDeadline !== null
+      ? describeChannelAcceptanceSla(acceptanceDeadline, now)
+      : null;
 
   return (
     <button
@@ -50,6 +67,7 @@ export function OrderCard({
         selected ? "is-selected" : "",
         late ? "is-late" : "",
         critical ? "is-critical" : "",
+        acceptanceSla?.state === "overdue" ? "is-acceptance-overdue" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -106,7 +124,21 @@ export function OrderCard({
                 time: formatOrderTime(order.createdAt),
               })}
         </span>
-        {critical ? (
+        {acceptanceSla ? (
+          <strong
+            className={`order-acceptance-sla is-${acceptanceSla.state}`}
+            role={acceptanceSla.state === "ok" ? undefined : "status"}
+          >
+            {t(
+              acceptanceSla.state === "overdue"
+                ? "orders.channelSla.overdue"
+                : acceptanceSla.state === "warning"
+                  ? "orders.channelSla.warning"
+                  : "orders.channelSla.remaining",
+              { time: acceptanceSla.clock },
+            )}
+          </strong>
+        ) : critical ? (
           <strong className="order-delay critical">
             {t("orders.card.critical")}
           </strong>

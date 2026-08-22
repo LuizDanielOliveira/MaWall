@@ -37,6 +37,7 @@ import {
   getOrderTableLabel,
   getOrderTotalCents,
   orderChannelLabel,
+  readChannelFulfillmentNote,
   shortOrderId,
 } from "./orders.utils";
 
@@ -51,6 +52,15 @@ const billStatusKey: Record<string, string> = {
 
 /** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
 type Translator = (key: string, options?: Record<string, unknown>) => string;
+
+/**
+ * Status em que o pedido do iFood JA ACEITO ainda pode ser cancelado NO
+ * PARCEIRO (POST /channel-orders/:id/cancel). Espelho da lista branca do
+ * backend: DRAFT e recusa, entregue/cancelado e terminal.
+ */
+const CHANNEL_CANCELLABLE_STATUSES: ReadonlySet<Order["status"]> = new Set<
+  Order["status"]
+>(["SENT", "IN_PREPARATION", "PARTIALLY_READY", "READY"]);
 
 /**
  * Eventos DELIVERY confirmados no polling do iFood (case por FULLCODE — os
@@ -158,6 +168,7 @@ export function OrderDetailPanel({
   onAccept,
   onReject,
   onCancel,
+  onCancelChannel,
   onOpenTable,
   onGoToKitchen,
   onGoToBar,
@@ -187,6 +198,15 @@ export function OrderDetailPanel({
   onAccept: () => Promise<boolean>;
   onReject: (reason: string, cancellationCode?: string) => Promise<boolean>;
   onCancel: (reason: string) => Promise<boolean>;
+  /**
+   * Cancelar pedido do iFood JA ACEITO, pelo parceiro: o codigo e obrigatorio
+   * (vem da mesma lista dinamica da recusa). Nunca `onCancel` para iFood —
+   * aquele cancela so aqui e deixa o pedido vivo no marketplace.
+   */
+  onCancelChannel: (
+    reason: string,
+    cancellationCode: string,
+  ) => Promise<boolean>;
   onOpenTable: (tableId: string) => void;
   onGoToKitchen: () => void;
   onGoToBar: () => void;
@@ -207,6 +227,11 @@ export function OrderDetailPanel({
   const [showReject, setShowReject] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectDetail, setRejectDetail] = useState("");
+  // `showReject` abre o formulario de motivos nos DOIS fluxos — recusa do
+  // rascunho e cancelamento do pedido ja aceito — de proposito: e o MESMO
+  // formulario (lista dinamica + detalhe), e qual dos dois aparece e decidido
+  // pelo status do pedido (DRAFT recusa; aceito cancela no parceiro), que
+  // nunca e os dois ao mesmo tempo.
   const [rejectCode, setRejectCode] = useState<string | null>(null);
   const [showPickupCheck, setShowPickupCheck] = useState(false);
   const [pickupInput, setPickupInput] = useState("");
@@ -295,10 +320,18 @@ export function OrderDetailPanel({
 
   // A lista de motivos vem SEMPRE da API do parceiro — os codigos mudam por
   // pedido e por horario, e exibir motivo que o iFood nao aceita agora reprova
-  // a homologacao. staleTime curto: cobre o abre-fecha do modal sem servir
-  // lista velha (o backend tambem nao cacheia alem de 60s).
+  // a homologacao. staleTime ZERO: cada abertura do formulario pergunta de
+  // novo. Os motivos validos para um pedido aceito nao sao os mesmos do
+  // rascunho, e uma lista de 30s atras podia ser a do outro estado — por
+  // isso o status tambem entra na chave: se o pedido mudar de estado com o
+  // formulario aberto, a lista e refeita em vez de servir a do estado antigo.
   const reasonsQuery = useQuery({
-    queryKey: ["channel-orders", "cancellation-reasons", orderId],
+    queryKey: [
+      "channel-orders",
+      "cancellation-reasons",
+      orderId,
+      order?.status ?? null,
+    ],
     queryFn: () => {
       if (!cancelAuthorityRef.current) {
         throw new Error("REMOTE_AUTHORITY_UNKNOWN");
@@ -313,7 +346,7 @@ export function OrderDetailPanel({
     // carregar os motivos" com um "Tentar de novo" que nunca funcionaria.
     enabled:
       Boolean(token && orderId) && isIfoodOrder && showReject && canCancel,
-    staleTime: 30_000,
+    staleTime: 0,
     refetchOnWindowFocus: false,
   });
   const cancellationReasons = canCancel ? (reasonsQuery.data ?? []) : [];
@@ -348,6 +381,13 @@ export function OrderDetailPanel({
     paymentMethods.length > 0 ||
     benefits.length > 0 ||
     customerDocument !== null;
+
+  // Observacoes da ENTREGA vivem so na nota do pedido (`Obs.:`): separadas
+  // aqui para ganhar secao propria; o resto da nota segue no cartao.
+  const channelNote = readChannelFulfillmentNote(order?.fulfillmentNote);
+  const fulfillmentNoteRest = isChannelOrder
+    ? channelNote.rest
+    : (order?.fulfillmentNote ?? null);
 
   // Relogio de 1s SO enquanto ha prazo correndo (disputa ou agendado) — e o
   // que anima o contador regressivo sem custar um re-render por segundo em
@@ -571,6 +611,39 @@ export function OrderDetailPanel({
     (order.channel === "TAKEAWAY" || order.channel === "DELIVERY") &&
     !preparationNotDue;
 
+  // Cancelar NO PARCEIRO so existe para o pedido do iFood que JA foi aceito e
+  // ainda nao saiu da producao. DRAFT e recusa; entregue/cancelado e terminal.
+  // Lista branca de status, espelho da do backend: um status novo nao vira
+  // cancelavel sem alguem decidir.
+  const canCancelOnPartner =
+    channelCommandAuthorityKnown &&
+    canCancel &&
+    isIfoodOrder &&
+    CHANNEL_CANCELLABLE_STATUSES.has(order.status);
+
+  function resetReasonForm() {
+    setRejectReason("");
+    setRejectDetail("");
+    setRejectCode(null);
+  }
+
+  async function confirmChannelCancellation() {
+    if (!cancelAuthorityRef.current) return;
+    // Mesma regra da recusa: o codigo vem da lista dinamica, o texto livre e
+    // detalhe opcional que vira o motivo registrado aqui.
+    const chosen = cancellationReasons.find((item) => item.code === rejectCode);
+    if (!chosen) return;
+    const detail = rejectDetail.trim();
+    const reasonText = (detail.length >= 3 ? detail : chosen.description).slice(
+      0,
+      200,
+    );
+    const done = await onCancelChannel(reasonText, chosen.code);
+    if (!done) return;
+    setShowReject(false);
+    resetReasonForm();
+  }
+
   async function confirmRejection() {
     if (!cancelAuthorityRef.current) return;
     // Recusa de pedido do iFood EXIGE um codigo da lista dinamica do parceiro
@@ -606,6 +679,83 @@ export function OrderDetailPanel({
     setShowCancel(false);
     setReason("");
   }
+
+  // O MESMO formulario para recusar (DRAFT) e cancelar o aceito: um so lugar
+  // que le a lista dinamica, para os dois nunca divergirem no que exibem.
+  //
+  // A lista NUNCA e local: cada item veio do GET cancellation-reasons deste
+  // pedido. Hardcode de motivo reprova a homologacao — e pior, recusaria com
+  // um codigo que o parceiro nao aceita naquele horario.
+  //
+  // "Tentar de novo" existe no erro E na lista vazia: o parceiro responde 200
+  // com lista vazia quando ainda nao fechou o estado do pedido, e sem o botao
+  // o operador fechava e reabria o painel para forcar outra consulta.
+  const ifoodReasonPicker = (
+    <>
+      <span className="order-reject-pick">{t("orders.review.reasonPick")}</span>
+      {reasonsQuery.isLoading ? (
+        <p className="channel-logistics-hint">
+          {t("orders.review.reasonsLoading")}
+        </p>
+      ) : reasonsQuery.isError ? (
+        <div className="order-reject-reasons-error">
+          <p className="channel-code-result is-unavailable" role="status">
+            {t("orders.review.reasonsError")}
+          </p>
+          <button
+            className="ros-button is-ghost"
+            onClick={() => void reasonsQuery.refetch()}
+            disabled={!canCancel}
+          >
+            {t("orders.review.reasonsRetry")}
+          </button>
+        </div>
+      ) : (
+        <div
+          className="order-reject-reasons"
+          role="radiogroup"
+          aria-label={t("orders.review.reasonPick")}
+        >
+          {cancellationReasons.map((reasonOption) => (
+            <label key={reasonOption.code} className="order-reject-reason">
+              <input
+                type="radio"
+                name="channel-reject-reason-code"
+                value={reasonOption.code}
+                checked={rejectCode === reasonOption.code}
+                onChange={() => setRejectCode(reasonOption.code)}
+              />
+              <span>{reasonOption.description}</span>
+            </label>
+          ))}
+          {cancellationReasons.length === 0 && (
+            <div className="order-reject-reasons-error">
+              <p className="channel-logistics-hint" role="status">
+                {t("orders.review.reasonsEmpty")}
+              </p>
+              <button
+                className="ros-button is-ghost"
+                onClick={() => void reasonsQuery.refetch()}
+                disabled={!canCancel || reasonsQuery.isFetching}
+              >
+                {t("orders.review.reasonsRetry")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      <label htmlFor="channel-reject-detail">
+        {t("orders.review.reasonDetailLabel")}
+      </label>
+      <input
+        id="channel-reject-detail"
+        value={rejectDetail}
+        onChange={(event) => setRejectDetail(event.target.value)}
+        placeholder={t("orders.review.reasonDetailPlaceholder")}
+        maxLength={200}
+      />
+    </>
+  );
 
   return (
     <aside className="order-detail-panel">
@@ -911,6 +1061,24 @@ export function OrderDetailPanel({
         </section>
       )}
 
+      {/* OBSERVACOES DA ENTREGA em secao propria, ANTES da decisao e dos
+          itens: e o que o cliente escreveu para o entregador ("portao azul",
+          "nao tocar a campainha"). Exibicao obrigatoria da homologacao — e
+          ficava enterrada no meio da nota, sem destaque e sem quebra de linha. */}
+      {isChannelOrder && channelNote.deliveryObservations && (
+        <section
+          className="order-detail-section channel-delivery-observations"
+          role="status"
+        >
+          <header>
+            <strong>{t("orders.channelDelivery.observationsTitle")}</strong>
+          </header>
+          <p className="channel-delivery-observations-text">
+            {channelNote.deliveryObservations}
+          </p>
+        </section>
+      )}
+
       {awaitingReview && (
         <section className="order-review-panel">
           <div className="order-review-headline">
@@ -925,73 +1093,7 @@ export function OrderDetailPanel({
           {showReject && canCancel ? (
             <div className="order-review-reject">
               {isIfoodOrder ? (
-                <>
-                  {/* A lista NUNCA e local: cada item veio do GET
-                      cancellation-reasons deste pedido. Hardcode de motivo
-                      reprova a homologacao — e pior, recusaria com um codigo
-                      que o parceiro nao aceita naquele horario. */}
-                  <span className="order-reject-pick">
-                    {t("orders.review.reasonPick")}
-                  </span>
-                  {reasonsQuery.isLoading ? (
-                    <p className="channel-logistics-hint">
-                      {t("orders.review.reasonsLoading")}
-                    </p>
-                  ) : reasonsQuery.isError ? (
-                    <div className="order-reject-reasons-error">
-                      <p
-                        className="channel-code-result is-unavailable"
-                        role="status"
-                      >
-                        {t("orders.review.reasonsError")}
-                      </p>
-                      <button
-                        className="ros-button is-ghost"
-                        onClick={() => void reasonsQuery.refetch()}
-                        disabled={!canCancel}
-                      >
-                        {t("orders.review.reasonsRetry")}
-                      </button>
-                    </div>
-                  ) : (
-                    <div
-                      className="order-reject-reasons"
-                      role="radiogroup"
-                      aria-label={t("orders.review.reasonPick")}
-                    >
-                      {cancellationReasons.map((reasonOption) => (
-                        <label
-                          key={reasonOption.code}
-                          className="order-reject-reason"
-                        >
-                          <input
-                            type="radio"
-                            name="channel-reject-reason-code"
-                            value={reasonOption.code}
-                            checked={rejectCode === reasonOption.code}
-                            onChange={() => setRejectCode(reasonOption.code)}
-                          />
-                          <span>{reasonOption.description}</span>
-                        </label>
-                      ))}
-                      {cancellationReasons.length === 0 && (
-                        <p className="channel-logistics-hint">
-                          {t("orders.review.reasonsEmpty")}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                  <label htmlFor="channel-reject-detail">
-                    {t("orders.review.reasonDetailLabel")}
-                  </label>
-                  <input
-                    id="channel-reject-detail"
-                    value={rejectDetail}
-                    onChange={(event) => setRejectDetail(event.target.value)}
-                    placeholder={t("orders.review.reasonDetailPlaceholder")}
-                    maxLength={200}
-                  />
-                </>
+                ifoodReasonPicker
               ) : (
                 <>
                   <label htmlFor="channel-reject-reason">
@@ -1118,10 +1220,16 @@ export function OrderDetailPanel({
               <strong>{order.delivery.addressLine}</strong>
             </div>
           )}
-          {order.fulfillmentNote && (
+          {/* Pedido de canal: a observacao da entrega ja tem secao propria
+              acima; aqui fica o RESTO da nota (endereco, taxa, pagamento),
+              com as quebras de linha preservadas (pre-line). Pedido do link
+              publico nao tem prefixo conhecido: a nota inteira cai em `rest`. */}
+          {fulfillmentNoteRest && (
             <div>
               <span>{t("orders.detail.instruction")}</span>
-              <strong>{order.fulfillmentNote}</strong>
+              <strong className="order-fulfillment-note">
+                {fulfillmentNoteRest}
+              </strong>
             </div>
           )}
         </section>
@@ -1675,7 +1783,12 @@ export function OrderDetailPanel({
             {t("orders.detail.viewBill")}
           </button>
         )}
+        {/* O cancelamento GENERICO nunca aparece para pedido do iFood: ele
+            cancela so aqui (o backend responde 409), e o pedido seguiria vivo
+            no marketplace. Rascunho do iFood se RECUSA (painel de decisao);
+            aceito se cancela NO PARCEIRO (botao abaixo). */}
         {order.status === "DRAFT" &&
+          !isIfoodOrder &&
           canCancel &&
           channelCommandAuthorityKnown && (
             <button
@@ -1685,7 +1798,57 @@ export function OrderDetailPanel({
               {t("orders.detail.cancelOrder")}
             </button>
           )}
+        {canCancelOnPartner && (
+          <button
+            className="is-danger"
+            onClick={() => {
+              setShowReject((current) => !current);
+              resetReasonForm();
+            }}
+            disabled={cancelling}
+          >
+            {t("orders.review.cancelOnPartner")}
+          </button>
+        )}
       </footer>
+
+      {/* Cancelar NO PARCEIRO: mesmo formulario da recusa (lista dinamica +
+          detalhe). O rotulo diz "solicitar": o desfecho no iFood e assincrono
+          e chega como evento — afirmar "cancelado" antes disso seria mentira. */}
+      {showReject && canCancelOnPartner && (
+        <section className="order-review-panel">
+          <div className="order-review-headline">
+            <strong>{t("orders.review.cancelOnPartnerTitle")}</strong>
+            <span>{t("orders.review.cancelOnPartnerSubtitle")}</span>
+          </div>
+          <div className="order-review-reject">
+            {ifoodReasonPicker}
+            <div className="order-review-actions">
+              <button
+                className="ros-button is-ghost"
+                onClick={() => {
+                  setShowReject(false);
+                  resetReasonForm();
+                }}
+                disabled={cancelling}
+              >
+                {t("common.back")}
+              </button>
+              <button
+                className="ros-button is-danger"
+                onClick={() => void confirmChannelCancellation()}
+                // Sem codigo da lista nao ha cancelamento valido no parceiro
+                // (o backend responderia 400 CHANNEL_CANCELLATION_CODE_REQUIRED).
+                disabled={!canCancel || cancelling || rejectCode === null}
+              >
+                {cancelling
+                  ? t("orders.review.cancelOnPartnerSending")
+                  : t("orders.review.cancelOnPartnerConfirm")}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       {showCancel && canCancel && channelCommandAuthorityKnown && (
         <div className="order-cancel-form">

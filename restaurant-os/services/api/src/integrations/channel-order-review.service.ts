@@ -26,6 +26,12 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { AddressSearchService } from '../delivery/address-search.service';
 /*
+ * A MESMA funcao que o cancelamento interno e o CAN do parceiro usam para
+ * derrubar a corrida dentro da transacao de quem cancelou o pedido. Uma
+ * terceira copia divergiria na primeira correcao feita so numa delas.
+ */
+import { cancelDeliveryWithin } from '../delivery/cancel-delivery-within';
+/*
  * A FORMULA DA PROMESSA, IMPORTADA (A3/F5). O canal e o TERCEIRO criador de
  * corrida, e deixa-lo de fora era o que mantinha o prazo do parceiro medido
  * contra o ETA do proprio despacho — a mesma trapaca que a frente fecha nos
@@ -36,6 +42,7 @@ import { StockService } from '../inventory/stock.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { AdapterRegistryService } from './adapter-registry.service';
 import type { AwaitingChannelOrderSort } from './dto/awaiting-channel-orders-query.dto';
+import { readChannelFulfillmentNote } from '../documents/channel-fulfillment-note-reader';
 import { openChannelBillWithin, planChannelBill } from './channel-bill';
 import {
   extractChannelDelivery,
@@ -64,6 +71,19 @@ import {
 import { deriveCommandIdempotencyKey } from './provider-command-journal';
 
 export const CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS = 8 * 60;
+
+/**
+ * Status em que um pedido de canal JA ACEITO ainda pode ser cancelado com
+ * aviso ao parceiro. Lista BRANCA, nao "tudo menos terminal": um status novo
+ * no enum nao pode virar cancelavel sem alguem decidir isso. DRAFT fica de
+ * fora porque rascunho se RECUSA (`reject`), nao se cancela.
+ */
+export const CANCELLABLE_ACCEPTED_STATUSES: readonly OrderStatus[] = [
+  OrderStatus.SENT,
+  OrderStatus.IN_PREPARATION,
+  OrderStatus.PARTIALLY_READY,
+  OrderStatus.READY,
+];
 
 function awaitingDateIdWhere(
   request: PreparedCursorRequest,
@@ -191,6 +211,39 @@ type DeliveryRouteResolution =
     };
 
 /**
+ * Campos de EXIBICAO OBRIGATORIA da fila de aceite, achatados no nivel raiz.
+ *
+ * As observacoes da entrega nao tem coluna: so existem na nota do pedido
+ * (`Obs.:`), entao a fila as le de la com o mesmo leitor da comanda — sem
+ * segunda consulta ao espelho por pedido (a fila devolve ate 100 linhas). O
+ * resto vem do vinculo, congelado na materializacao. Tudo anulavel: null e
+ * "o parceiro nao mandou", nunca valor inventado.
+ */
+function flattenAwaitingDisplay(
+  fulfillmentNote: string | null,
+  link:
+    | {
+        pickupCode?: string | null;
+        customerPhoneLocalizer?: string | null;
+        customerDocument?: string | null;
+        paymentContext?: unknown;
+        benefits?: unknown;
+      }
+    | null
+    | undefined,
+) {
+  return {
+    deliveryObservations:
+      readChannelFulfillmentNote(fulfillmentNote).deliveryObservations,
+    pickupCode: link?.pickupCode ?? null,
+    customerPhoneLocalizer: link?.customerPhoneLocalizer ?? null,
+    customerDocument: link?.customerDocument ?? null,
+    payment: (link?.paymentContext as { methods?: unknown[] } | null) ?? null,
+    benefits: (link?.benefits as unknown[] | null) ?? null,
+  };
+}
+
+/**
  * Hora PROMETIDA ao cliente para esta entrega (`DeliveryOrder.promisedAt`).
  *
  * O adiamento do preparo protegia so a comanda: a entrega nascia PENDING com
@@ -305,6 +358,14 @@ export class ChannelOrderReviewService {
             orderTiming: true,
             scheduledTo: true,
             preparationStartAt: true,
+            // Exibicao obrigatoria NA CHAMADA de aceite: localizador, codigo
+            // de coleta, bandeira/troco, cupom e CPF vem do vinculo (sem
+            // segunda leitura por pedido).
+            pickupCode: true,
+            customerPhoneLocalizer: true,
+            customerDocument: true,
+            paymentContext: true,
+            benefits: true,
           },
         },
         items: {
@@ -326,6 +387,7 @@ export class ChannelOrderReviewService {
       orderTiming: channelLink?.orderTiming ?? null,
       scheduledTo: channelLink?.scheduledTo ?? null,
       preparationStartAt: channelLink?.preparationStartAt ?? null,
+      ...flattenAwaitingDisplay(order.fulfillmentNote, channelLink),
     }));
   }
 
@@ -376,6 +438,12 @@ export class ChannelOrderReviewService {
               orderTiming: true,
               scheduledTo: true,
               preparationStartAt: true,
+              // Mesmos campos de exibicao obrigatoria do `listAwaiting`.
+              pickupCode: true,
+              customerPhoneLocalizer: true,
+              customerDocument: true,
+              paymentContext: true,
+              benefits: true,
             },
           },
           items: {
@@ -440,6 +508,7 @@ export class ChannelOrderReviewService {
         orderTiming: channelLink?.orderTiming ?? null,
         scheduledTo: channelLink?.scheduledTo ?? null,
         preparationStartAt: channelLink?.preparationStartAt ?? null,
+        ...flattenAwaitingDisplay(order.fulfillmentNote, channelLink),
       })),
       summary: {
         total,
@@ -1227,6 +1296,237 @@ export class ChannelOrderReviewService {
       orderId: order.id,
     });
     return rejected;
+  }
+
+  /**
+   * Cancela um pedido do iFood JA ACEITO, avisando o parceiro.
+   *
+   * Ate aqui so a recusa do rascunho (`reject`) chegava ao parceiro. Um pedido
+   * aceito — SENT, em preparo, pronto — so tinha o "Cancelar pedido" generico
+   * de `OrdersService.cancel`, que cancela LOCALMENTE: a cozinha parava, e o
+   * iFood seguia com o pedido vivo, o cliente esperando e a loja sendo
+   * penalizada por um cancelamento que nunca foi pedido. E exatamente o passo
+   * "confirmar -> cancelar" que a homologacao testa.
+   *
+   * A regra do codigo e a MESMA da recusa: quando a conexao suporta
+   * REQUEST_CANCELLATION, o codigo do catalogo do parceiro e obrigatorio —
+   * sem ele o parceiro devolve 400 e o cancelamento existiria so aqui.
+   *
+   * Tudo que muda localmente muda NA MESMA transacao: pedido, comandas
+   * abertas, corrida e a intencao no diario. Um cancelamento que commita o
+   * pedido e so depois derruba a corrida deixa o entregador a caminho de um
+   * endereco onde ninguem espera mais nada.
+   *
+   * Kill switch: igual a recusa, nao ha gate explicito aqui — a intencao vai
+   * para o diario e e o drain (`IntegrationSyncService`) que segura PENDING
+   * enquanto a conexao estiver pausada ou a matriz negar COMMAND_PROVIDER.
+   * Gatear aqui deixaria o pedido vivo nos dois lados com o cliente esperando.
+   *
+   * O desfecho no parceiro e ASSINCRONO (evento CANCELLED ou
+   * CANCELLATION_REQUEST_FAILED no polling); por isso a UI diz "cancelamento
+   * solicitado", nunca "cancelado".
+   */
+  async cancelAccepted(
+    user: JwtPayload,
+    orderId: string,
+    input: { reason: string; cancellationCode?: string },
+  ) {
+    const branchId = this.requireBranch(user);
+    const motivo = input.reason?.trim();
+    if (!motivo || motivo.length < 3) {
+      throw new BadRequestException('Informe o motivo do cancelamento.');
+    }
+    const codigo = input.cancellationCode?.trim() || null;
+
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId: user.tenantId, branchId },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        origin: true,
+        originRef: true,
+        channelLink: {
+          select: { connectionId: true, merchantRef: true, externalId: true },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Pedido nao encontrado.');
+    // So o pedido do iFood COM vinculo tem para quem pedir o cancelamento. O
+    // link publico e o pedido interno continuam no cancelamento generico.
+    if (order.origin !== OrderOrigin.IFOOD || !order.channelLink) {
+      throw new BadRequestException({
+        code: 'CHANNEL_CANCEL_NOT_PARTNER_ORDER',
+        message:
+          'Este pedido nao tem vinculo com o iFood; use o cancelamento normal.',
+      });
+    }
+    // Rascunho e decisao, nao cancelamento: a recusa e o caminho — e ela que
+    // carrega as regras do SLA de aceite.
+    if (order.status === OrderStatus.DRAFT) {
+      throw new ConflictException({
+        code: 'CHANNEL_CANCEL_USE_REJECT',
+        message:
+          'Este pedido ainda aguarda decisao: recuse-o em vez de cancelar.',
+      });
+    }
+    if (!CANCELLABLE_ACCEPTED_STATUSES.includes(order.status)) {
+      throw new ConflictException({
+        code: 'CHANNEL_CANCEL_ORDER_TERMINAL',
+        message:
+          order.status === OrderStatus.CANCELLED
+            ? 'Este pedido ja foi cancelado.'
+            : 'Este pedido ja foi entregue; cancelar agora exige estorno.',
+      });
+    }
+
+    // Mesma consulta da recusa: e o adapter que diz se o comando enfileirado
+    // tem para onde ir — e, se tem, o codigo do catalogo e obrigatorio.
+    const partner = await this.partnerAdapter(
+      user.tenantId,
+      branchId,
+      order.channelLink.connectionId,
+    );
+    const supportsCancellation =
+      partner?.adapter.supportedCommands?.includes('REQUEST_CANCELLATION') ===
+      true;
+    if (!codigo && supportsCancellation) {
+      throw new BadRequestException({
+        code: 'CHANNEL_CANCELLATION_CODE_REQUIRED',
+        message:
+          'Este canal exige um motivo do catalogo do parceiro: escolha um ' +
+          'codigo de cancelamento (GET /channel-orders/:id/cancellation-reasons).',
+      });
+    }
+
+    const previousStatus = order.status;
+    const { cancelled, delivery } = await this.prisma.$transaction(
+      async (tx) => {
+        const now = new Date();
+        // CAS pelo status: entre a leitura e a escrita o parceiro pode ter
+        // cancelado (CAN do polling) ou a entrega pode ter concluido. Um
+        // update incondicional traria um pedido entregue de volta a CANCELLED.
+        const transitioned = await tx.order.updateMany({
+          where: {
+            id: order.id,
+            tenantId: user.tenantId,
+            branchId,
+            status: { in: [...CANCELLABLE_ACCEPTED_STATUSES] },
+          },
+          data: {
+            status: OrderStatus.CANCELLED,
+            cancelledAt: now,
+            cancelReason: motivo,
+          },
+        });
+        if (transitioned.count !== 1) {
+          throw new ConflictException({
+            code: 'CHANNEL_CANCEL_ORDER_CHANGED',
+            message:
+              'Este pedido mudou de estado durante o cancelamento. Atualize ' +
+              'e tente de novo.',
+          });
+        }
+
+        // A cozinha para junto — mesmo conjunto de status que o CAN do
+        // parceiro derruba, para os dois cancelamentos serem indistinguiveis
+        // na tela do KDS.
+        await tx.kitchenTicket.updateMany({
+          where: {
+            orderId: order.id,
+            tenantId: user.tenantId,
+            branchId,
+            status: {
+              in: [
+                KitchenTicketStatus.OPEN,
+                KitchenTicketStatus.IN_PREPARATION,
+                KitchenTicketStatus.READY,
+              ],
+            },
+          },
+          data: { status: KitchenTicketStatus.CANCELLED, cancelledAt: now },
+        });
+
+        // Corrida ja baixada LANCA e aborta tudo: dinheiro ja mudou de mao e
+        // mercadoria ja foi entregue — isso e estorno no caixa, nao efeito de
+        // um botao. O 409 e proprio para a tela explicar o que travou.
+        let cancelledDelivery: Awaited<
+          ReturnType<typeof cancelDeliveryWithin>
+        > = null;
+        try {
+          cancelledDelivery = await cancelDeliveryWithin(
+            tx,
+            { tenantId: user.tenantId, branchId, orderId: order.id },
+            { reason: motivo, cancelledById: user.sub },
+          );
+        } catch (error) {
+          if (!(error instanceof ConflictException)) throw error;
+          throw new ConflictException({
+            code: 'CHANNEL_CANCEL_DELIVERY_SETTLED',
+            message:
+              'A entrega deste pedido ja foi baixada. Cancelar agora exige ' +
+              'estorno no caixa e devolucao da mercadoria.',
+          });
+        }
+
+        // A intencao para o parceiro, com o MESMO contrato e a mesma
+        // disposicao da recusa (ABANDONED quando o adapter conhecido nao
+        // suporta o comando — PENDING seria mentira).
+        await this.enqueueProviderCommand(
+          tx,
+          order,
+          ProviderCommandType.REQUEST_CANCELLATION,
+          codigo ? { code: codigo, description: motivo } : { reason: motivo },
+          partner && !supportsCancellation
+            ? {
+                abandonReason:
+                  'Adapter da conexao nao suporta REQUEST_CANCELLATION: o ' +
+                  'cancelamento vale localmente, mas o parceiro NAO foi avisado.',
+              }
+            : undefined,
+        );
+
+        const row = await tx.order.findUniqueOrThrow({
+          where: {
+            tenantId_branchId_id: {
+              tenantId: user.tenantId,
+              branchId,
+              id: order.id,
+            },
+          },
+          select: { id: true, code: true, status: true },
+        });
+        return { cancelled: row, delivery: cancelledDelivery };
+      },
+    );
+
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'channel_order.cancelled',
+      entity: 'Order',
+      entityId: order.id,
+      after: {
+        reason: motivo,
+        originRef: order.originRef,
+        externalId: order.channelLink.externalId,
+        previousStatus,
+        ...(codigo ? { cancellationCode: codigo } : {}),
+      },
+    });
+    this.realtime.emitToBranch(user.tenantId, branchId, 'order.cancelled', {
+      orderId: order.id,
+    });
+    // A Central de Rotas so sabe que a corrida caiu DEPOIS do commit — antes
+    // dele o fato ainda podia reverter.
+    if (delivery) {
+      this.realtime.emitToBranch(user.tenantId, branchId, 'delivery.updated', {
+        deliveryOrderId: delivery.deliveryId,
+        transition: 'cancel',
+      });
+    }
+    return cancelled;
   }
 
   /**

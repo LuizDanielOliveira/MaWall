@@ -1,6 +1,6 @@
 {
   "generatedBy": "scripts/check-i18n-adoption.mjs",
-  "total": 1685,
+  "total": 1524,
   "files": {
     "app/App.tsx": 1,
     "components/alerts/alerts-control.ts": 42,
@@ -30,12 +30,11 @@
     "components/menu/MenuFiltersPopover.tsx": 7,
     "components/menu/ProductInspector.tsx": 27,
     "components/menu/ProductTable.tsx": 15,
-    "components/orders/orders.utils.ts": 7,
     "components/settings/PersonalizationPanel.tsx": 25,
     "components/settings/SettingsCenter.tsx": 2,
     "design-system/v2/accent-runtime.ts": 23,
     "features/commerce/order-alarm.ts": 118,
-    "features/commerce/StorefrontAlert.tsx": 168,
+    "features/commerce/StorefrontAlert.tsx": 14,
     "features/commerce/StorefrontInbox.tsx": 1,
     "features/floor/FloorSection.tsx": 3,
     "kds/kds-api.ts": 9,

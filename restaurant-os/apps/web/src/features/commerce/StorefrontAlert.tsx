@@ -15,6 +15,11 @@ import {
   formatTime,
 } from "../../ui/formatters";
 import {
+  CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
+  channelAcceptanceDeadlineMs,
+  describeChannelAcceptanceSla,
+} from "../../components/orders/orders.utils";
+import {
   holdScreenAwake,
   onAlarmState,
   startAlarm,
@@ -25,16 +30,16 @@ import "./storefront-alert.css";
 
 type Props = {
   token: string | null;
-  /** `order.view` + `order.create`: quem não pode decidir não deve ser acordado. */
+  /** `order.view` + `order.create`: quem nao pode decidir nao deve ser acordado. */
   canReview: boolean;
   /**
    * `order.send_to_kitchen` — aceitar pedido de canal externo promove o pedido
-   * e abre comanda, então exige a mesma permissão de mandar para a cozinha.
+   * e abre comanda, entao exige a mesma permissao de mandar para a cozinha.
    *
-   * Separado de `canReview` porque as duas origens não custam a mesma coisa:
-   * quem tem permissão para o link mas não para o canal veria a chamada do
-   * iFood tocar e o botão falhar. Acordar alguém para uma decisão que ele não
-   * pode tomar é pior do que não acordar.
+   * Separado de `canReview` porque as duas origens nao custam a mesma coisa:
+   * quem tem permissao para o link mas nao para o canal veria a chamada do
+   * iFood tocar e o botao falhar. Acordar alguem para uma decisao que ele nao
+   * pode tomar e pior do que nao acordar.
    */
   canAcceptChannel: boolean;
   onOpenInbox: () => void;
@@ -43,12 +48,12 @@ type Props = {
 const money = formatCurrency;
 
 /**
- * Só o primeiro nome.
+ * So o primeiro nome.
  *
- * A chamada ocupa a tela inteira do tablet do balcão — ela é MAIS visível para
- * o salão do que a faixa que existia antes, não menos. O primeiro nome basta
+ * A chamada ocupa a tela inteira do tablet do balcao — ela e MAIS visivel para
+ * o salao do que a faixa que existia antes, nao menos. O primeiro nome basta
  * para chamar o cliente e casar com o pedido na retirada; o nome completo, o
- * telefone e o endereço continuam na caixa de entrada, atrás de permissão.
+ * telefone e o endereco continuam na caixa de entrada, atras de permissao.
  */
 function callerName(fullName: string) {
   return fullName.trim().split(/\s+/)[0] ?? fullName;
@@ -57,13 +62,13 @@ function callerName(fullName: string) {
 /**
  * Marca do iFood na chamada.
  *
- * Existe por um motivo operacional, não decorativo: pedido do link e pedido do
- * marketplace têm consequências diferentes — o do iFood já foi pago no
- * aplicativo, tem prazo do parceiro correndo e cancela sozinho se ninguém
- * aceitar. Quem atende precisa saber qual é ANTES de ler qualquer texto, e cor
+ * Existe por um motivo operacional, nao decorativo: pedido do link e pedido do
+ * marketplace tem consequencias diferentes — o do iFood ja foi pago no
+ * aplicativo, tem prazo do parceiro correndo e cancela sozinho se ninguem
+ * aceitar. Quem atende precisa saber qual e ANTES de ler qualquer texto, e cor
  * e forma chegam antes de palavra.
  *
- * Wordmark em texto, não imagem: a página é servida offline no tablet do balcão
+ * Wordmark em texto, nao imagem: a pagina e servida offline no tablet do balcao
  * e um arquivo externo seria mais uma coisa para faltar.
  */
 function IfoodMark() {
@@ -78,8 +83,8 @@ function IfoodMark() {
  * A chamada, normalizada.
  *
  * As duas origens chegam por endpoints diferentes, com formatos diferentes e
- * ações de aceite diferentes. Normalizar aqui é o que permite UMA campainha:
- * duas telas concorrendo pela camada de topo dariam duas chamadas simultâneas
+ * acoes de aceite diferentes. Normalizar aqui e o que permite UMA campainha:
+ * duas telas concorrendo pela camada de topo dariam duas chamadas simultaneas
  * para o mesmo operador, e a segunda cobriria a primeira.
  */
 type IncomingCall = {
@@ -91,17 +96,32 @@ type IncomingCall = {
   note: string | null;
   lines: Array<{ key: string; quantity: number; name: string }>;
   /**
-   * Hora combinada com o cliente, quando o pedido é AGENDADO. Null = imediato.
+   * Hora combinada com o cliente, quando o pedido e AGENDADO. Null = imediato.
    *
-   * A chamada ocupa a tela inteira e some assim que alguém aceita: era a
-   * ÚNICA superfície que o operador via, e ela mostrava um agendado de amanhã
-   * às 20h com o mesmo cronômetro mm:ss de um pedido imediato. Quem atende
+   * A chamada ocupa a tela inteira e some assim que alguem aceita: era a
+   * UNICA superficie que o operador via, e ela mostrava um agendado de amanha
+   * as 20h com o mesmo cronometro mm:ss de um pedido imediato. Quem atende
    * tratava como imediato — aceitava e mandava produzir.
    */
   scheduledTo: string | null;
+  /**
+   * Exibicao OBRIGATORIA do iFood na hora de aceitar. `deliveryObservations`
+   * e o que o cliente escreveu PARA A ENTREGA ("portao azul", "nao tocar a
+   * campainha") — fica em destaque porque a chamada e a unica tela que o
+   * operador ve antes de decidir. `displayId` e o numero que o cliente ve no
+   * app; `localizer` e o que o entregador digita no 0800 do iFood.
+   */
+  displayId: string | null;
+  localizer: string | null;
+  deliveryObservations: string | null;
+  /**
+   * Limite para aceitar (ms) — imediato conta da chegada, agendado conta do
+   * inicio do preparo. Null = sem SLA (link publico nao cancela sozinho).
+   */
+  acceptanceDeadlineMs: number | null;
 };
 
-/** `"canal:abc"` -> `["canal", "abc"]`. O id local pode conter `:`; a origem não. */
+/** `"canal:abc"` -> `["canal", "abc"]`. O id local pode conter `:`; a origem nao. */
 function splitCallId(callId: string): [string, string] {
   const at = callId.indexOf(":");
   return [callId.slice(0, at), callId.slice(at + 1)];
@@ -116,10 +136,15 @@ function fromTicket(ticket: PublicOrderTicket): IncomingCall {
     totalCents: ticket.totalCents,
     createdAt: ticket.createdAt,
     note: ticket.customerNote ?? null,
-    // Link público não agenda: o pedido é sempre para agora.
+    // Link publico nao agenda: o pedido e sempre para agora.
     scheduledTo: null,
-    // Índice na chave: o mesmo produto aparece em DUAS linhas quando o cliente
-    // pede observações diferentes, e `productId` repetiria.
+    displayId: null,
+    localizer: null,
+    deliveryObservations: null,
+    // Link publico nao cancela sozinho: nao ha prazo do parceiro correndo.
+    acceptanceDeadlineMs: null,
+    // Indice na chave: o mesmo produto aparece em DUAS linhas quando o cliente
+    // pede observacoes diferentes, e `productId` repetiria.
     lines: lines.map((line, index) => ({
       key: `${line.productId}:${index}`,
       quantity: line.quantity,
@@ -128,23 +153,35 @@ function fromTicket(ticket: PublicOrderTicket): IncomingCall {
   };
 }
 
-function fromChannelOrder(order: AwaitingChannelOrder): IncomingCall {
+function fromChannelOrder(
+  order: AwaitingChannelOrder,
+  slaSeconds: number,
+): IncomingCall {
+  const isIfood = order.origin === "IFOOD";
   return {
     id: `canal:${order.id}`,
-    source: order.origin === "IFOOD" ? "IFOOD" : "PUBLIC_LINK",
-    // O marketplace nem sempre manda nome; o código do pedido identifica tão
+    source: isIfood ? "IFOOD" : "PUBLIC_LINK",
+    // O marketplace nem sempre manda nome; o codigo do pedido identifica tao
     // bem quanto para chamar na cozinha.
     customerName: order.customerName?.trim() || `Pedido ${order.code ?? ""}`,
     totalCents: order.totalCents,
     createdAt: order.createdAt,
     note: null,
     // AGENDADO viaja para a chamada. Sem isto o campo era descartado aqui e a
-    // hora marcada só existia na lista da central e no painel de detalhe —
-    // que ninguém abre com a chamada tomando a tela.
+    // hora marcada so existia na lista da central e no painel de detalhe —
+    // que ninguem abre com a chamada tomando a tela.
     scheduledTo:
       (order.orderTiming ?? "").toUpperCase() === "SCHEDULED"
         ? (order.preparationStartAt ?? order.scheduledTo ?? null)
         : null,
+    displayId: order.code?.trim() || null,
+    localizer: order.customerPhoneLocalizer?.trim() || null,
+    deliveryObservations: order.deliveryObservations?.trim() || null,
+    // So o iFood cancela por decurso de prazo; o SLA vem do summary da fila
+    // (`overdueAfterSeconds`) para bater com o que o backend conta.
+    acceptanceDeadlineMs: isIfood
+      ? channelAcceptanceDeadlineMs(order, slaSeconds)
+      : null,
     lines: order.items.map((item) => ({
       key: item.id,
       quantity: item.quantity,
@@ -154,10 +191,10 @@ function fromChannelOrder(order: AwaitingChannelOrder): IncomingCall {
 }
 
 /**
- * "hoje às 19:30" / "amanhã às 20:00" / "12/08 às 20:00".
+ * "hoje as 19:30" / "amanha as 20:00" / "12/08 as 20:00".
  *
- * Dia relativo + hora local comunica mais rápido que uma data completa, e a
- * data explícita volta a partir de depois de amanhã porque "sexta" ambíguo
+ * Dia relativo + hora local comunica mais rapido que uma data completa, e a
+ * data explicita volta a partir de depois de amanha porque "sexta" ambiguo
  * custa um preparo no dia errado.
  */
 function scheduleLabel(iso: string, nowMs: number) {
@@ -176,7 +213,7 @@ function scheduleLabel(iso: string, nowMs: number) {
   }
 }
 
-/** mm:ss — o cliente do outro lado conta em segundos, não em "há pouco". */
+/** mm:ss — o cliente do outro lado conta em segundos, nao em "ha pouco". */
 function elapsedLabel(fromIso: string, nowMs: number) {
   const seconds = Math.max(0, Math.floor((nowMs - Date.parse(fromIso)) / 1000));
   const minutes = Math.floor(seconds / 60);
@@ -184,29 +221,29 @@ function elapsedLabel(fromIso: string, nowMs: number) {
 }
 
 /**
- * Chamada de pedido novo — o link público tocando na operação.
+ * Chamada de pedido novo — o link publico tocando na operacao.
  *
- * A metáfora é um telefone, e ela decide tudo o que está aqui:
+ * A metafora e um telefone, e ela decide tudo o que esta aqui:
  *
- * 1. TOCA POR CIMA DE TUDO. É um `<dialog>` com `showModal()`, o que coloca o
+ * 1. TOCA POR CIMA DE TUDO. E um `<dialog>` com `showModal()`, o que coloca o
  *    elemento na *top layer* do navegador — acima de qualquer `z-index`,
- *    inclusive dos 9999 que já existem no sistema. Empilhar `z-index` seria uma
- *    corrida que a próxima tela em tela cheia venceria. `Esc` NÃO fecha: uma
- *    chamada se atende ou se recusa, não se dispensa sem querer.
+ *    inclusive dos 9999 que ja existem no sistema. Empilhar `z-index` seria uma
+ *    corrida que a proxima tela em tela cheia venceria. `Esc` NAO fecha: uma
+ *    chamada se atende ou se recusa, nao se dispensa sem querer.
  *
- * 2. QUEM ESTÁ CHAMANDO VEM PRIMEIRO. O nome do cliente é o maior elemento da
- *    tela, como o identificador de chamadas — é o que o operador vai gritar
- *    para a cozinha. O telefone NÃO aparece: este modal fica de frente para o
- *    salão, e a caixa de entrada já mostra o contato para quem tem permissão.
+ * 2. QUEM ESTA CHAMANDO VEM PRIMEIRO. O nome do cliente e o maior elemento da
+ *    tela, como o identificador de chamadas — e o que o operador vai gritar
+ *    para a cozinha. O telefone NAO aparece: este modal fica de frente para o
+ *    salao, e a caixa de entrada ja mostra o contato para quem tem permissao.
  *
- * 3. ATENDER PARA A CAMPAINHA, MAS NÃO O PEDIDO. Depois de "Aceitar" ou "Ver
+ * 3. ATENDER PARA A CAMPAINHA, MAS NAO O PEDIDO. Depois de "Aceitar" ou "Ver
  *    pedidos", este bilhete para de tocar para sempre; um bilhete NOVO toca de
- *    novo. Sem isso, ir para a caixa de entrada com três pedidos abertos
- *    deixaria a campainha presa em cima de quem está justamente resolvendo.
+ *    novo. Sem isso, ir para a caixa de entrada com tres pedidos abertos
+ *    deixaria a campainha presa em cima de quem esta justamente resolvendo.
  *
- * 4. SOM BLOQUEADO CONTINUA SENDO DITO EM VOZ ALTA. O navegador recusa áudio em
- *    aba sem gesto prévio — exatamente o tablet do balcão, ligado o dia todo.
- *    Um alarme mudo que ninguém sabe que está mudo é pior que nenhum alarme.
+ * 4. SOM BLOQUEADO CONTINUA SENDO DITO EM VOZ ALTA. O navegador recusa audio em
+ *    aba sem gesto previo — exatamente o tablet do balcao, ligado o dia todo.
+ *    Um alarme mudo que ninguem sabe que esta mudo e pior que nenhum alarme.
  */
 export function StorefrontAlert({
   token,
@@ -228,8 +265,8 @@ export function StorefrontAlert({
     queryKey: ["storefront-inbox"],
     queryFn: () => api.storefront.inbox(token as string),
     enabled: Boolean(token) && canReview,
-    // Rede de segurança apenas: o roteador de realtime invalida esta chave em
-    // `public_order.*`, então na prática o pedido chega antes deste intervalo.
+    // Rede de seguranca apenas: o roteador de realtime invalida esta chave em
+    // `public_order.*`, entao na pratica o pedido chega antes deste intervalo.
     refetchInterval: 30_000,
   });
 
@@ -241,7 +278,7 @@ export function StorefrontAlert({
         sort: "oldest",
       }),
     enabled: Boolean(token) && canReview && canAcceptChannel,
-    // Mesma rede de segurança do link: a materialização emite `order.created`
+    // Mesma rede de seguranca do link: a materializacao emite `order.created`
     // e o roteador de realtime invalida `orders`, mas o marketplace cancela
     // sozinho por decurso de prazo — perder o aviso aqui custa a venda.
     refetchInterval: 30_000,
@@ -252,11 +289,18 @@ export function StorefrontAlert({
   const storefrontTickets = canReview ? (data ?? []) : [];
   const awaitingChannelOrders =
     canReview && canAcceptChannel ? (channelData?.items ?? []) : [];
+  // O SLA de aceite vem do backend (summary.overdueAfterSeconds); a constante
+  // local so cobre a primeira resposta, antes do summary chegar.
+  const acceptanceSlaSeconds =
+    channelData?.summary.overdueAfterSeconds ??
+    CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS;
   const pending: IncomingCall[] = [
     ...storefrontTickets.map(fromTicket),
-    ...awaitingChannelOrders.map(fromChannelOrder),
+    ...awaitingChannelOrders.map((order) =>
+      fromChannelOrder(order, acceptanceSlaSeconds),
+    ),
   ]
-    // Mais antigo primeiro: quem espera há mais tempo é quem está mais perto de
+    // Mais antigo primeiro: quem espera ha mais tempo e quem esta mais perto de
     // ser cancelado pelo parceiro.
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   const pendingIds = pending.map((call) => call.id).join(",");
@@ -275,7 +319,7 @@ export function StorefrontAlert({
     pendingTotal - answeredPending - (current ? 1 : 0),
   );
 
-  // Poda: lembrar de bilhete que já saiu da fila só faria a lista crescer sem
+  // Poda: lembrar de bilhete que ja saiu da fila so faria a lista crescer sem
   // fim numa tela que fica aberta o dia inteiro.
   useEffect(() => {
     const alive = new Set(pendingIds ? pendingIds.split(",") : []);
@@ -288,14 +332,14 @@ export function StorefrontAlert({
   useEffect(() => onAlarmState(setSound), []);
 
   // Desmontar com a campainha tocando (logout, troca de rota) deixaria o
-  // `setInterval` do alarme vivo sem nenhuma tela capaz de pará-lo: som sem
-  // origem visível até fechar a aba. Efeito próprio, sem dependências, porque
-  // isto precisa rodar SÓ no desmonte — no efeito abaixo ele cortaria o toque
+  // `setInterval` do alarme vivo sem nenhuma tela capaz de para-lo: som sem
+  // origem visivel ate fechar a aba. Efeito proprio, sem dependencias, porque
+  // isto precisa rodar SO no desmonte — no efeito abaixo ele cortaria o toque
   // a cada troca de bilhete.
   useEffect(() => () => stopAlarm(), []);
 
-  // Qualquer gesto do usuário serve para destravar o áudio, e tentamos a cada
-  // um: a permissão não é vitalícia e o navegador não avisa quando cai.
+  // Qualquer gesto do usuario serve para destravar o audio, e tentamos a cada
+  // um: a permissao nao e vitalicia e o navegador nao avisa quando cai.
   useEffect(() => {
     const unlock = () => void unlockAudio();
     window.addEventListener("pointerdown", unlock);
@@ -331,7 +375,7 @@ export function StorefrontAlert({
     return () => clearInterval(timer);
   }, [ringingId]);
 
-  // O título da aba é o único canal que alcança quem está em OUTRA aba — e
+  // O titulo da aba e o unico canal que alcanca quem esta em OUTRA aba — e
   // funciona mesmo com o som bloqueado.
   useEffect(() => {
     if (waiting.length === 0) return;
@@ -347,12 +391,12 @@ export function StorefrontAlert({
     };
   }, [waiting.length]);
 
-  // Uma mutação para as duas origens: o id normalizado carrega de onde veio,
-  // então quem chama não precisa saber qual endpoint usar — e não há como
-  // aceitar um pedido de canal pela rota do link, que falharia em silêncio.
+  // Uma mutacao para as duas origens: o id normalizado carrega de onde veio,
+  // entao quem chama nao precisa saber qual endpoint usar — e nao ha como
+  // aceitar um pedido de canal pela rota do link, que falharia em silencio.
   const accept = useMutation({
     // Retorno descartado: as duas rotas devolvem formatos diferentes e a
-    // chamada não usa nenhum deles — o que importa é ter dado certo.
+    // chamada nao usa nenhum deles — o que importa e ter dado certo.
     mutationFn: async (callId: string): Promise<void> => {
       if (!token || !reviewAuthorityRef.current) {
         throw new Error("FORBIDDEN");
@@ -372,7 +416,7 @@ export function StorefrontAlert({
     },
   });
 
-  /** Silencia TUDO o que está na fila agora — não só o bilhete visível. */
+  /** Silencia TUDO o que esta na fila agora — nao so o bilhete visivel. */
   const answerAll = useCallback(() => {
     setAnswered((previous) => [...previous, ...waiting.map((call) => call.id)]);
   }, [waiting]);
@@ -384,7 +428,7 @@ export function StorefrontAlert({
   }, [answerAll, onOpenInbox]);
 
   // A campainha nasce aberta: `showModal` no ref de montagem entra na top layer
-  // no mesmo quadro em que o elemento existe, sem um piscar em que ele está no
+  // no mesmo quadro em que o elemento existe, sem um piscar em que ele esta no
   // fluxo normal e ainda coberto pelo resto da tela.
   const mountDialog = useCallback((node: HTMLDialogElement | null) => {
     if (node && !node.open) node.showModal();
@@ -399,6 +443,12 @@ export function StorefrontAlert({
   const schedule = current.scheduledTo
     ? scheduleLabel(current.scheduledTo, now)
     : null;
+  // Cronometro do SLA de aceite (8 min do iFood): 'vencendo' abaixo de 2 min
+  // e 'vencido' depois do prazo — o parceiro cancela sozinho a partir dali.
+  const sla =
+    current.acceptanceDeadlineMs !== null
+      ? describeChannelAcceptanceSla(current.acceptanceDeadlineMs, now)
+      : null;
 
   return createPortal(
     <dialog
@@ -407,15 +457,15 @@ export function StorefrontAlert({
         isIfood ? "sfr--ifood" : ""
       }`}
       // TODOS os tokens `--ros-*` vivem sob `[data-ui-version="2"]`, nunca em
-      // `:root`. Portal vai para o `body`, fora da árvore que carrega esse
+      // `:root`. Portal vai para o `body`, fora da arvore que carrega esse
       // atributo — sem repeti-lo aqui, cada `var(--ros-*)` deste arquivo
-      // resolveria para nada e a chamada apareceria sem estilo nenhum. É a
+      // resolveria para nada e a chamada apareceria sem estilo nenhum. E a
       // mesma dupla de atributos que os outros modais em portal declaram.
       data-ui-version="2"
       data-ui-scope="portal"
       aria-labelledby="sfr-title"
-      // Um pedido esperando não se dispensa com a tecla que fecha qualquer
-      // outra coisa. Sai por decisão, e a decisão está nos botões.
+      // Um pedido esperando nao se dispensa com a tecla que fecha qualquer
+      // outra coisa. Sai por decisao, e a decisao esta nos botoes.
       onCancel={(event) => event.preventDefault()}
     >
       <div className="sfr__card">
@@ -423,8 +473,8 @@ export function StorefrontAlert({
           <span className="sfr__ring" />
           <span className="sfr__ring sfr__ring--late" />
           <span className="sfr__avatar">
-            {/* Som bloqueado ganha do resto: um alarme mudo que ninguém sabe
-                que está mudo é o pior estado possível, e o ícone é o único
+            {/* Som bloqueado ganha do resto: um alarme mudo que ninguem sabe
+                que esta mudo e o pior estado possivel, e o icone e o unico
                 aviso que sobra. */}
             {sound.blocked ? (
               <VolumeX size={30} />
@@ -441,6 +491,24 @@ export function StorefrontAlert({
         </p>
         <h2 className="sfr__who">{callerName(current.customerName)}</h2>
 
+        {/* Numero do app e localizador: e por eles que o entregador e o
+            cliente falam do pedido. O localizador vai no 0800 do iFood. */}
+        {isIfood && (current.displayId || current.localizer) ? (
+          <p className="sfr__ids">
+            {current.displayId ? (
+              <span>
+                iFood <code className="sfr__code">#{current.displayId}</code>
+              </span>
+            ) : null}
+            {current.localizer ? (
+              <span title="O entregador digita este número no 0800 do iFood para falar com o cliente">
+                Localizador{" "}
+                <code className="sfr__code">{current.localizer}</code>
+              </span>
+            ) : null}
+          </p>
+        ) : null}
+
         <p className="sfr__amount">
           {money(current.totalCents)}
           <span className="sfr__amount-sub">
@@ -449,8 +517,8 @@ export function StorefrontAlert({
         </p>
 
         <ul className="sfr__lines">
-          {/* Índice como chave: o mesmo produto aparece em DUAS linhas quando o
-              cliente pede observações diferentes, e `productId` repetiria. */}
+          {/* Indice como chave: o mesmo produto aparece em DUAS linhas quando o
+              cliente pede observacoes diferentes, e `productId` repetiria. */}
           {shown.map((line) => (
             <li key={line.key}>
               <span className="sfr__qty">{line.quantity}×</span>
@@ -462,9 +530,24 @@ export function StorefrontAlert({
 
         {current.note ? <p className="sfr__note">“{current.note}”</p> : null}
 
-        {/* AGENDADO vem ANTES do cronômetro e com destaque próprio: sem a
-            faixa, o mm:ss subindo é lido como "está atrasando" e alguém manda
-            produzir um pedido prometido para amanhã. */}
+        {/* OBSERVACOES DA ENTREGA em destaque: e o que o cliente escreveu para
+            o entregador ("portao azul", "nao tocar a campainha"). Exibicao
+            obrigatoria da homologacao — e a chamada e a unica tela que o
+            operador ve antes de aceitar. `pre-line` preserva as linhas. */}
+        {current.deliveryObservations ? (
+          <div className="sfr__delivery-obs" role="status">
+            <span className="sfr__delivery-obs-label">
+              Observações da entrega
+            </span>
+            <p className="sfr__delivery-obs-text">
+              {current.deliveryObservations}
+            </p>
+          </div>
+        ) : null}
+
+        {/* AGENDADO vem ANTES do cronometro e com destaque proprio: sem a
+            faixa, o mm:ss subindo e lido como "esta atrasando" e alguem manda
+            produzir um pedido prometido para amanha. */}
         {schedule ? (
           <p className="sfr__scheduled" role="status">
             AGENDADO · entrega {schedule}
@@ -479,6 +562,24 @@ export function StorefrontAlert({
           ) : null}
         </p>
 
+        {/* SLA de aceite do iFood: contagem REGRESSIVA, com estado proprio
+            para 'vencendo' (< 2 min) e 'vencido' — depois do prazo o parceiro
+            cancela sozinho e a venda ja foi. */}
+        {sla ? (
+          <p
+            className={`sfr__sla is-${sla.state}`}
+            role={sla.state === "ok" ? undefined : "status"}
+          >
+            {sla.state === "overdue"
+              ? "Prazo de aceite vencido há "
+              : sla.state === "warning"
+                ? "Vencendo: aceite em "
+                : "Aceitar em "}
+            <strong>{sla.clock}</strong>
+            {sla.state === "overdue" ? " — o iFood pode cancelar" : null}
+          </p>
+        ) : null}
+
         {sound.blocked ? (
           <p className="sfr__blocked">
             O navegador bloqueou o som. Toque na tela para liberar.
@@ -486,7 +587,7 @@ export function StorefrontAlert({
         ) : null}
 
         {/* Comparar com `variables` amarra o erro ao bilhete que falhou. Sem
-            isso a falha de um pedido ficaria pendurada na tela do PRÓXIMO, que
+            isso a falha de um pedido ficaria pendurada na tela do PROXIMO, que
             ainda nem foi tentado — e o operador recusaria um pedido bom. */}
         {accept.isError && accept.variables === current.id ? (
           <p className="sfr__error" role="status">

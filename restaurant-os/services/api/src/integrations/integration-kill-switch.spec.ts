@@ -450,10 +450,15 @@ describe('drainProviderCommands x kill switch — a fault matrix do funil', () =
       new Date('2026-08-06T12:00:00.000Z'),
     );
 
-    expect(h.prisma.providerCommandJournal.update).toHaveBeenCalledTimes(1);
-    const written = h.prisma.providerCommandJournal.update.mock.calls[0][0] as {
+    // O desfecho e gravado por `updateMany` condicionado a IN_FLIGHT (a
+    // prova do parceiro vinda pelo polling nunca e sobrescrita); a ultima
+    // chamada e o fechamento, a anterior e o claim PENDING -> IN_FLIGHT.
+    const calls = h.prisma.providerCommandJournal.updateMany.mock.calls;
+    const written = calls[calls.length - 1][0] as {
+      where: { status: string };
       data: { status: string; lastError: string };
     };
+    expect(written.where.status).toBe('IN_FLIGHT');
     // PENDING reagendado (nao FAILED) e o motivo carrega o codigo pre-flight.
     expect(written.data.status).toBe('PENDING');
     expect(written.data.lastError).toContain('INTEGRATION_HTTP_RATE_LIMITED:');

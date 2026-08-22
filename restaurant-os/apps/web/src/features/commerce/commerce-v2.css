@@ -2129,6 +2129,38 @@
   line-height: 1.45;
 }
 
+/* OBSERVACOES DA ENTREGA: secao propria, moldura warning e texto em pre-line.
+   E o recado do cliente para o entregador ("portao azul", "nao tocar a
+   campainha") — exibicao obrigatoria da homologacao, e a quebra de linha faz
+   parte do recado. */
+.commerce-v2 .channel-delivery-observations {
+  display: grid;
+  gap: 0.35rem;
+  border-color: var(--ros-warning);
+  border-inline-start: 4px solid var(--ros-warning);
+  background: var(--ros-warning-soft);
+}
+
+.commerce-v2 .channel-delivery-observations > header > strong {
+  color: var(--ros-warning-strong);
+}
+
+.commerce-v2 .channel-delivery-observations-text {
+  margin: 0;
+  color: var(--ros-text);
+  font-size: 0.92rem;
+  font-weight: 650;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Resto da nota operacional (endereco, taxa, pagamento) com as linhas que o
+   sync escreveu — antes o \n virava espaco e a nota saia num bloco so. */
+.commerce-v2 .order-fulfillment-note {
+  white-space: pre-line;
+}
+
 /* Disputa: a moldura e do iFood (a pendencia e do parceiro, com prazo do
    parceiro) — o resto da tela continua na paleta da casa. */
 .commerce-v2 .channel-dispute {

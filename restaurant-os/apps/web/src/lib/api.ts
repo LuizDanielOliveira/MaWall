@@ -2995,6 +2995,20 @@ export type AwaitingChannelOrder = {
   scheduledTo?: string | null;
   /** Momento de COMECAR o preparo — o backend ja o resolve para o agendado. */
   preparationStartAt?: string | null;
+  /**
+   * Exibicao OBRIGATORIA na chamada de aceite (homologacao iFood). Todos
+   * opcionais: a chamada degrada sem eles num backend anterior.
+   *
+   * `deliveryObservations` e o delivery.observations do parceiro, lido da
+   * nota do pedido (`Obs.:`) pelo backend — pode ter varias linhas.
+   */
+  deliveryObservations?: string | null;
+  pickupCode?: string | null;
+  /** Localizador que o ENTREGADOR digita no 0800 do iFood. */
+  customerPhoneLocalizer?: string | null;
+  customerDocument?: string | null;
+  payment?: ChannelOrderLogistics["payment"];
+  benefits?: ChannelOrderLogistics["benefits"];
   items: Array<{
     id: string;
     quantity: number;
@@ -5249,6 +5263,48 @@ export type TicketDocumentItem = {
   modifiers: { group: string; name: string }[];
 };
 
+/**
+ * Bloco ENTREGA da comanda de pedido de canal (espelha
+ * `TicketChannelInfo` do backend). Tudo anulavel: null = o parceiro nao
+ * mandou, nunca valor inventado.
+ */
+export type TicketChannelInfo = {
+  provider: string;
+  /** Numero curto do pedido no app do parceiro (displayId). */
+  displayId: string | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  /** Localizador que o ENTREGADOR digita no 0800 do parceiro. */
+  localizer: string | null;
+  pickupCode: string | null;
+  deliveredBy: string | null;
+  address: {
+    line: string | null;
+    complement: string | null;
+    neighborhood: string | null;
+    reference: string | null;
+  } | null;
+  payment: Array<{
+    method: string | null;
+    brand: string | null;
+    prepaid: boolean | null;
+    changeForCents: number | null;
+  }>;
+  benefits: Array<{
+    valueCents: number;
+    sponsor: string | null;
+    description: string | null;
+  }>;
+  customerDocument: string | null;
+  schedule: {
+    orderTiming: string | null;
+    scheduledTo: string | null;
+    scheduledToEnd: string | null;
+    preparationStartAt: string | null;
+  } | null;
+  deliveryObservations: string | null;
+};
+
 export type TicketDocumentData = {
   ticketCode: string;
   station: string;
@@ -5258,6 +5314,8 @@ export type TicketDocumentData = {
   sentAt: string;
   itemCount: number;
   items: TicketDocumentItem[];
+  /** Presente SO em pedido de canal (iFood). */
+  channel?: TicketChannelInfo;
 };
 
 export type BillDocumentItem = {
@@ -6331,6 +6389,26 @@ export const api = {
     body: { reason: string; cancellationCode?: string },
   ) {
     return apiFetch<Order>(`/channel-orders/${id}/reject`, {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  /**
+   * Cancela um pedido do iFood JA ACEITO pedindo o cancelamento ao parceiro
+   * (o passo "confirmar -> cancelar" da homologacao). Mesmo corpo da recusa:
+   * `cancellationCode` da lista dinamica e obrigatorio, e o backend cancela
+   * pedido, comandas e corrida localmente enquanto enfileira o pedido ao
+   * iFood — o desfecho la chega depois, como evento. Nunca `cancelOrder`
+   * para pedido do iFood: aquele cancela so aqui e o backend responde 409.
+   */
+  cancelChannelOrder(
+    token: string,
+    id: string,
+    body: { reason: string; cancellationCode?: string },
+  ) {
+    return apiFetch<Order>(`/channel-orders/${id}/cancel`, {
       method: "POST",
       token,
       body,

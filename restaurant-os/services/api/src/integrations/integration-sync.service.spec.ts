@@ -259,12 +259,14 @@ function channelTx(
   const linkCreates: CreateArgs[] = [];
   const orderUpdates: UpdateArgs[] = [];
   const ticketUpdates: UpdateArgs[] = [];
+  const itemUpdates: UpdateArgs[] = [];
   const deliveryUpdates: UpdateArgs[] = [];
   const disputeCreates: CreateArgs[] = [];
   const disputeUpdates: UpdateArgs[] = [];
   const orderCreates: CreateArgs[] = [];
   const ticketCreates: CreateArgs[] = [];
   const commandUpserts: UpsertArgs[] = [];
+  const journalUpdates: UpdateArgs[] = [];
   const billCreates: CreateArgs[] = [];
   const billItemCreates: Args[] = [];
   const tx = {
@@ -365,6 +367,14 @@ function channelTx(
             (args.data.kitchenStationId as string | null | undefined) ?? null,
         }),
       ),
+      // CAN do parceiro marca os itens como cancelados (tag no KDS).
+      updateMany: jest.fn((args: UpdateArgs) => {
+        itemUpdates.push(args);
+        return Promise.resolve({ count: 1 });
+      }),
+    },
+    auditLog: {
+      create: jest.fn((args: CreateArgs) => Promise.resolve(args)),
     },
     product: {
       findMany: jest.fn<
@@ -401,6 +411,12 @@ function channelTx(
       upsert: jest.fn((args: UpsertArgs) => {
         commandUpserts.push(args);
         return Promise.resolve(args);
+      }),
+      // Reconciliacao do diario pelo evento do parceiro (CFM/DSP/RTP/CAN):
+      // nenhum cenario deste harness tem linha pendente, entao `count: 0`.
+      updateMany: jest.fn((args: UpdateArgs) => {
+        journalUpdates.push(args);
+        return Promise.resolve({ count: 0 });
       }),
     },
     deliveryOrder: {
@@ -445,6 +461,8 @@ function channelTx(
     orderCreates,
     ticketCreates,
     commandUpserts,
+    journalUpdates,
+    itemUpdates,
     billCreates,
     billItemCreates,
   };
@@ -700,6 +718,22 @@ describe('linkChannelOrders reflete status terminal do parceiro no pedido local'
     // A cozinha para junto: comanda de venda cancelada nao produz.
     expect(h.ticketUpdates).toHaveLength(1);
     expect(h.ticketUpdates[0].data.status).toBe(KitchenTicketStatus.CANCELLED);
+    // Os itens ganham a tag de cancelado (e o que o KDS e o relatorio leem)
+    // e a trilha registra que quem cancelou foi o parceiro, sem usuario.
+    expect(h.itemUpdates).toHaveLength(1);
+    expect(h.itemUpdates[0].data).toMatchObject({
+      status: 'CANCELLED',
+      cancelReason: expect.stringMatching(/parceiro/i),
+    });
+    expect(h.tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'channel_order.cancelled_by_partner',
+          entityId: 'order-1',
+          userId: null,
+        }),
+      }),
+    );
     expect(updatedSink).toContain('order-1');
   });
 
@@ -832,6 +866,89 @@ describe('linkChannelOrders — CFM do parceiro e DSP (homologacao onda 1)', () 
     // acceptFromPartner, DEPOIS do commit, pelo pipeline do aceite.
     expect(h.orderUpdates).toHaveLength(0);
     expect(partnerConfirmedSink).toEqual(['order-1']);
+  });
+
+  /**
+   * O evento do parceiro e a PROVA que o diario esperava. Sem isto, um
+   * ACCEPT_ORDER que voltou 409 (analista confirmou no Gestor de Pedidos um
+   * segundo antes) ficava REJECTED e travava START_PREPARATION e DISPATCH
+   * daquele pedido para sempre.
+   */
+  describe('reconciliacao do diario pelo evento do parceiro', () => {
+    it('CFM fecha ACCEPT_ORDER pendente/falhado/rejeitado como SUCCEEDED, sem tocar IN_FLIGHT', async () => {
+      const h = channelTx();
+      await linkChannelOrders(
+        h.tx as never,
+        CONNECTION,
+        [orderRecord({ status: 'CONFIRMED' })] as never,
+        1,
+        [],
+        [],
+        [],
+      );
+      const accept = h.journalUpdates.find(
+        (entry) => entry.where.type === 'ACCEPT_ORDER',
+      );
+      expect(accept).toBeDefined();
+      expect(accept?.where).toMatchObject({
+        connectionId: 'conn-1',
+        externalId: 'ext-1',
+        status: { in: ['PENDING', 'FAILED', 'REJECTED'] },
+      });
+      expect(accept?.data).toMatchObject({
+        status: 'SUCCEEDED',
+        providerRef: 'partner-event:CONFIRMED',
+        lastError: null,
+      });
+    });
+
+    it('DSP do parceiro grava a linha DISPATCH_ORDER como partner-sync para a varredura nao ecoar um despacho', async () => {
+      const h = channelTx();
+      await linkChannelOrders(
+        h.tx as never,
+        CONNECTION,
+        [orderRecord({ status: 'DISPATCHED' })] as never,
+        1,
+        [],
+        [],
+      );
+      const partnerLine = h.commandUpserts.find(
+        (entry) => entry.create?.requestedBy === 'partner-sync',
+      );
+      expect(partnerLine?.create).toMatchObject({
+        type: 'DISPATCH_ORDER',
+        status: 'SUCCEEDED',
+        externalId: 'ext-1',
+      });
+      expect(partnerLine?.update).toEqual({});
+    });
+
+    it('CAN abandona os comandos do ciclo de vida que ainda nao sairam (sem efeito possivel)', async () => {
+      const h = channelTx();
+      await linkChannelOrders(
+        h.tx as never,
+        CONNECTION,
+        [orderRecord({ status: 'CANCELLED' })] as never,
+        1,
+        [],
+        [],
+      );
+      const abandon = h.journalUpdates.find(
+        (entry) => entry.data?.status === 'ABANDONED',
+      );
+      expect(abandon?.where).toMatchObject({
+        externalId: 'ext-1',
+        type: {
+          in: [
+            'ACCEPT_ORDER',
+            'START_PREPARATION',
+            'READY_TO_PICKUP',
+            'DISPATCH_ORDER',
+          ],
+        },
+      });
+      expect(abandon?.data.abandonReason).toMatch(/cancelado no parceiro/i);
+    });
   });
 
   it('DSP marca dispatchedAt da rota local se nulo (updateMany condicionado)', async () => {

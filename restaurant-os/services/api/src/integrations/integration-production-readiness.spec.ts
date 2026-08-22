@@ -286,7 +286,8 @@ describe('prontidao para producao — nucleo puro', () => {
     it('cada uma entrega o passo exato, nao um "procure no Portal"', () => {
       const result = buildProductionReadiness(snapshot());
 
-      expect(item(result, 'homologation_order').detail).toMatch(/4 horas/);
+      expect(item(result, 'homologation_order').detail).toMatch(/4 h/);
+      expect(item(result, 'homologation_order').detail).toMatch(/Nova homologacao/);
       expect(item(result, 'homologation_logistics').detail).toMatch(
         /verifyDeliveryCode/,
       );

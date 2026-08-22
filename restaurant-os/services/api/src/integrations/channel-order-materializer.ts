@@ -71,6 +71,11 @@ export type ChannelOrderPayload = {
     formatted?: string | null;
     neighborhood?: string | null;
     complement?: string | null;
+    /**
+     * Ponto de referencia ("portao azul", "em frente a padaria"). Exibicao
+     * OBRIGATORIA na homologacao: o entregador acha a casa por ele.
+     */
+    reference?: string | null;
     latitude?: number | null;
     longitude?: number | null;
   } | null;
@@ -79,6 +84,8 @@ export type ChannelOrderPayload = {
   orderTiming?: string | null;
   /** Inicio da janela de entrega prometida (ISO), pedido SCHEDULED. */
   scheduledTo?: string | null;
+  /** Fim da janela de entrega prometida (ISO) — a comanda imprime a JANELA. */
+  scheduledToEnd?: string | null;
   /** Momento de COMECAR o preparo (ISO): deliveryDateTimeStart - deliveryTime. */
   preparationStartAt?: string | null;
   /** CPF/CNPJ que o cliente pediu na nota. */
@@ -162,6 +169,8 @@ export type MaterializationPlan = {
     addressLine: string | null;
     neighborhood: string | null;
     complement: string | null;
+    /** Ponto de referencia do endereco; null = o parceiro nao mandou. */
+    reference: string | null;
     latitude: number | null;
     longitude: number | null;
     feeCents: number | null;
@@ -614,6 +623,10 @@ export function extractChannelDelivery(payload: ChannelOrderPayload) {
     addressLine: text(address.formatted),
     neighborhood: text(address.neighborhood),
     complement: text(address.complement),
+    // Referencia preservada: antes era descartada aqui e o entregador saia
+    // sem o "portao azul" que o cliente digitou — e o analista da homologacao
+    // confere exatamente esse campo na tela e na comanda.
+    reference: text(address.reference),
     latitude: nullIsland ? null : latitude,
     longitude: nullIsland ? null : longitude,
     feeCents: finite(payload.deliveryFeeCents),
@@ -873,6 +886,11 @@ export type ChannelOrderSchedule = {
   /** 'IMMEDIATE' | 'SCHEDULED' | null (payload nao informou). */
   orderTiming: string | null;
   scheduledTo: Date | null;
+  /**
+   * Fim da janela prometida. NAO tem coluna no vinculo (sem migration nesta
+   * onda): quem precisa dele le o espelho do payload, como a comanda faz.
+   */
+  scheduledToEnd: Date | null;
   preparationStartAt: Date | null;
 };
 
@@ -889,6 +907,7 @@ export function extractChannelSchedule(
   return {
     orderTiming: text(payload.orderTiming),
     scheduledTo: isoDate(payload.scheduledTo),
+    scheduledToEnd: isoDate(payload.scheduledToEnd),
     preparationStartAt: isoDate(payload.preparationStartAt),
   };
 }

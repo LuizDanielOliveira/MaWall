@@ -7,6 +7,7 @@ export {
   formatDate,
   formatDateTime,
   formatQuantity,
+  formatTime,
 } from "../../ui/formatters";
 
 /** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */

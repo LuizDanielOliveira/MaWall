@@ -121,6 +121,27 @@ describe('startPreparationForProducingOrders', () => {
     await h.service.startPreparationForProducingOrders(NOW);
     expect(sqlTextOf(h.prisma)).toContain(`pedido."status" NOT IN ('DRAFT'`);
   });
+
+  it('AGENDADO nunca anuncia preparo antes da hora: a eleicao exige preparationStartAt vencido', async () => {
+    // Criterio literal da homologacao ("nunca antecipar o preparo"). O ramo
+    // "sem etapa de preparo" elegia no aceite, e um agendado sem praca de
+    // producao mandava startPreparation horas antes da hora combinada.
+    const h = buildHarness([]);
+    await h.service.startPreparationForProducingOrders(NOW);
+    const sql = sqlTextOf(h.prisma);
+    expect(sql).toContain('link."preparationStartAt" IS NULL');
+    expect(sql).toContain('link."preparationStartAt" <=');
+    const query = h.prisma.$queryRaw.mock.calls[0][0];
+    expect(query.values).toContainEqual(NOW);
+  });
+
+  it('matriz que nega comanda ainda anuncia preparo: o tick de agendados carimba preparationHandledAt', async () => {
+    const h = buildHarness([]);
+    await h.service.startPreparationForProducingOrders(NOW);
+    expect(sqlTextOf(h.prisma)).toContain(
+      'link."preparationHandledAt" IS NOT NULL',
+    );
+  });
 });
 
 describe('dispatchDepartedOrders', () => {

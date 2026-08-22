@@ -3,19 +3,46 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { BillStatus, CashMovementType, PaymentMethod } from '@prisma/client';
+import {
+  BillStatus,
+  CashMovementType,
+  IntegrationEntityType,
+  IntegrationRecordOperation,
+  OrderOrigin,
+  PaymentMethod,
+} from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  extractChannelDelivery,
+  extractChannelPaymentContext,
+  extractChannelSchedule,
+  type ChannelOrderPayload,
+} from '../integrations/channel-order-materializer';
 import { ReportsService } from '../reports/reports.service';
 import { ReportQueryDto } from '../reports/dto/report-query.dto';
+import { readChannelFulfillmentNote } from './channel-fulfillment-note-reader';
 import { PrintLogDto } from './dto/print-log.dto';
 import type {
   DocumentBranchInfo,
   DocumentEnvelope,
   DocumentLayout,
   DocumentType,
+  TicketChannelInfo,
+  TicketDocumentData,
 } from './documents.types';
+
+/** Texto util ou nada — string vazia nao e dado. */
+function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function isoOrNull(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
 
 @Injectable()
 export class DocumentsService {
@@ -83,7 +110,14 @@ export class DocumentsService {
       where: { id: ticketId, tenantId: user.tenantId, branchId },
       include: {
         kitchenStation: true,
-        order: { include: { session: { include: { table: true } } } },
+        order: {
+          include: {
+            session: { include: { table: true } },
+            // Vinculo de canal: e dele que saem localizador, codigo de
+            // coleta, pagamento congelado e agendamento do bloco ENTREGA.
+            channelLink: true,
+          },
+        },
         items: {
           include: {
             orderItem: { include: { product: true, modifiers: true } },
@@ -124,7 +158,7 @@ export class DocumentsService {
         };
       });
 
-    const data = {
+    const data: TicketDocumentData = {
       ticketCode: this.code(isBar ? 'B' : 'K', ticket.id),
       station: ticket.kitchenStation.name,
       table:
@@ -138,6 +172,12 @@ export class DocumentsService {
       items,
     };
 
+    // Bloco ENTREGA so para pedido de canal: a comanda da casa nao ganha a
+    // chave (nem `channel: undefined`), para continuar identica ao snapshot.
+    if (ticket.order.origin === OrderOrigin.IFOOD) {
+      data.channel = await this.ticketChannelInfo(user, ticket.order);
+    }
+
     const branch = await this.branchInfo(user);
 
     return this.envelope(
@@ -147,6 +187,138 @@ export class DocumentsService {
       branch,
       data,
     );
+  }
+
+  /**
+   * Bloco ENTREGA da comanda de um pedido de canal.
+   *
+   * Tres fontes, nesta ordem de confianca:
+   * 1. o VINCULO (`ChannelOrderLink`): localizador, codigo de coleta,
+   *    pagamento/cupom/CPF congelados na materializacao e agendamento;
+   * 2. o ESPELHO do payload (`IntegrationExternalRecord` mais recente): e o
+   *    unico lugar com endereco completo (complemento + referencia), as
+   *    observacoes da entrega e o fim da janela do agendado — nada disso tem
+   *    coluna propria;
+   * 3. a nota do pedido (`fulfillmentNote`), quando o espelho sumiu: ela e
+   *    derivada do mesmo payload e ainda carrega endereco e observacoes.
+   *
+   * Nunca lanca: comanda sem bloco completo e melhor que cozinha sem comanda.
+   */
+  private async ticketChannelInfo(
+    user: JwtPayload,
+    order: {
+      id: string;
+      origin: OrderOrigin;
+      code: string | null;
+      originRef: string | null;
+      customerName: string | null;
+      customerPhone: string | null;
+      fulfillmentNote: string | null;
+      channelLink: {
+        connectionId: string;
+        externalId: string;
+        pickupCode: string | null;
+        customerPhoneLocalizer: string | null;
+        deliveredBy: string | null;
+        orderTiming: string | null;
+        scheduledTo: Date | null;
+        preparationStartAt: Date | null;
+        customerDocument: string | null;
+        paymentContext: unknown;
+        benefits: unknown;
+      } | null;
+    },
+  ): Promise<TicketChannelInfo> {
+    const link = order.channelLink;
+    const mirror = link
+      ? await this.prisma.integrationExternalRecord.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            branchId: this.getBranchId(user),
+            connectionId: link.connectionId,
+            entityType: IntegrationEntityType.ORDER,
+            externalId: link.externalId,
+            operation: IntegrationRecordOperation.UPSERT,
+            committedAt: { not: null },
+          },
+          orderBy: { committedAt: 'desc' },
+          select: { payload: true },
+        })
+      : null;
+    const payload =
+      mirror?.payload && typeof mirror.payload === 'object'
+        ? (mirror.payload as ChannelOrderPayload)
+        : null;
+
+    // O MESMO extrator da materializacao e da rota: um segundo parser
+    // divergiria, e o endereco sairia de um jeito na tela e de outro no papel.
+    const delivery = payload ? extractChannelDelivery(payload) : null;
+    const note = readChannelFulfillmentNote(order.fulfillmentNote);
+    const schedule = payload ? extractChannelSchedule(payload) : null;
+
+    // Pagamento congelado no vinculo vence o espelho: e o que a conciliacao
+    // usa. O espelho cobre o vinculo anterior a feature (colunas nulas).
+    const linkPayment = link
+      ? extractChannelPaymentContext({
+          paymentMethodsDetail: (
+            link.paymentContext as { methods?: unknown[] } | null
+          )?.methods as ChannelOrderPayload['paymentMethodsDetail'],
+          benefits: link.benefits as ChannelOrderPayload['benefits'],
+          customerDocument: link.customerDocument,
+        })
+      : null;
+    const payloadPayment = payload ? extractChannelPaymentContext(payload) : null;
+    const payment =
+      linkPayment?.paymentContext ?? payloadPayment?.paymentContext ?? null;
+    const benefits = linkPayment?.benefits ?? payloadPayment?.benefits ?? [];
+
+    const addressLine = delivery?.addressLine ?? note.addressLine;
+    const orderTiming = link?.orderTiming ?? schedule?.orderTiming ?? null;
+    const scheduledTo = isoOrNull(link?.scheduledTo ?? schedule?.scheduledTo);
+    const preparationStartAt = isoOrNull(
+      link?.preparationStartAt ?? schedule?.preparationStartAt,
+    );
+    const scheduledToEnd = isoOrNull(schedule?.scheduledToEnd);
+
+    return {
+      provider: order.origin,
+      // `code` e o displayId do parceiro (o numero que o cliente ve no app);
+      // `originRef` e o UUID longo — serve de ultimo recurso, nunca de rotulo.
+      displayId: textOrNull(order.code) ?? textOrNull(order.originRef),
+      customerName:
+        textOrNull(order.customerName) ?? textOrNull(payload?.customerName),
+      customerPhone:
+        textOrNull(order.customerPhone) ?? textOrNull(payload?.customerPhone),
+      localizer:
+        textOrNull(link?.customerPhoneLocalizer) ??
+        textOrNull(payload?.customerPhoneLocalizer),
+      pickupCode:
+        textOrNull(link?.pickupCode) ?? textOrNull(payload?.pickupCode),
+      deliveredBy:
+        textOrNull(link?.deliveredBy) ??
+        delivery?.deliveredBy ??
+        (note.partnerLogistics ? 'IFOOD' : null),
+      address: addressLine
+        ? {
+            line: addressLine,
+            complement: delivery?.complement ?? null,
+            neighborhood: delivery?.neighborhood ?? null,
+            reference: delivery?.reference ?? null,
+          }
+        : null,
+      payment: payment?.methods ?? [],
+      benefits,
+      customerDocument:
+        textOrNull(link?.customerDocument) ??
+        payloadPayment?.customerDocument ??
+        null,
+      schedule:
+        orderTiming || scheduledTo || preparationStartAt
+          ? { orderTiming, scheduledTo, scheduledToEnd, preparationStartAt }
+          : null,
+      deliveryObservations:
+        delivery?.observations ?? note.deliveryObservations,
+    };
   }
 
   // ---- Pré-conta / conta final ------------------------------------------

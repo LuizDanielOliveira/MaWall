@@ -6,6 +6,8 @@ import {
 import type {
   DocumentBranchInfo,
   DocumentEnvelope,
+  TicketChannelInfo,
+  TicketDocumentData,
 } from '../documents/documents.types';
 import { EscPosBuilder, THERMAL_COLUMNS, wrapText } from './escpos-encoder';
 
@@ -15,21 +17,7 @@ import { EscPosBuilder, THERMAL_COLUMNS, wrapText } from './escpos-encoder';
  * num renderizador chave→valor legível (nunca falha por tipo novo).
  */
 
-interface TicketData {
-  ticketCode: string;
-  station: string;
-  table: string;
-  orderCode: string;
-  attendant: string | null;
-  sentAt: string;
-  itemCount: number;
-  items: Array<{
-    quantity: number;
-    name: string;
-    notes: string | null;
-    modifiers: Array<{ group: string; name: string }>;
-  }>;
-}
+type TicketData = TicketDocumentData;
 
 interface BillItem {
   quantity: number;
@@ -104,10 +92,21 @@ function renderTicket(
   envelope: DocumentEnvelope,
 ): void {
   const data = envelope.data as TicketData;
+  const channel = data.channel ?? null;
+  builder.align('center').doubleSize(true);
+  // Pedido de canal: o rotulo grande e o numero do app ("IFOOD #1234"), que e
+  // o que o entregador e o cliente chamam — "MESA 1234" mentiria sobre o que
+  // ele e. Pedido da casa segue byte a byte como sempre foi.
+  if (channel) {
+    builder.line(
+      channel.displayId
+        ? `${providerLabel(channel.provider)} #${channel.displayId}`
+        : providerLabel(channel.provider),
+    );
+  } else {
+    builder.line(`MESA ${data.table}`);
+  }
   builder
-    .align('center')
-    .doubleSize(true)
-    .line(`MESA ${data.table}`)
     .doubleSize(false)
     .align('left')
     .row(data.ticketCode, data.orderCode)
@@ -133,11 +132,164 @@ function renderTicket(
       }
     }
     if (item.notes) {
-      for (const line of wrapText(`  Obs: ${item.notes}`)) builder.line(line);
+      // Nota MULTILINHA ('Nome\n+ opcao\n- Sem x\nObs.: y'): cada linha do
+      // cliente vira linha no papel. Achatar tudo numa so escondia o "sem
+      // cebola" no meio do nome do complemento.
+      const [first, ...others] = item.notes.split(/\r?\n/);
+      for (const line of wrapText(`  Obs: ${first}`)) builder.line(line);
+      for (const extra of others) {
+        for (const line of wrapText(`  ${extra}`)) builder.line(line);
+      }
     }
   }
 
   builder.hr().row('Total de itens', String(data.itemCount));
+
+  if (channel) renderTicketChannel(builder, channel, envelope.branch);
+}
+
+function providerLabel(provider: string): string {
+  return provider === 'IFOOD' ? 'IFOOD' : provider.toUpperCase();
+}
+
+function paymentMethodLabel(method: string | null): string {
+  switch ((method ?? '').toUpperCase()) {
+    case 'CREDIT':
+      return 'Crédito';
+    case 'DEBIT':
+      return 'Débito';
+    case 'CASH':
+      return 'Dinheiro';
+    case 'PIX':
+      return 'Pix';
+    case 'MEAL_VOUCHER':
+      return 'Vale-refeição';
+    case 'FOOD_VOUCHER':
+      return 'Vale-alimentação';
+    default:
+      return method ?? 'Pagamento';
+  }
+}
+
+/** Janela do agendado: "21/08 19:00-19:30" (fim so quando o espelho tem). */
+function scheduleWindow(
+  schedule: NonNullable<TicketChannelInfo['schedule']>,
+  branch: DocumentBranchInfo,
+): string | null {
+  if (!schedule.scheduledTo) return null;
+  const start = clock(schedule.scheduledTo, branch);
+  if (!schedule.scheduledToEnd) return start;
+  // Mesmo dia: so a hora do fim (a data ja esta no inicio).
+  const end = clock(schedule.scheduledToEnd, branch);
+  const endTime = end.slice(-5);
+  return `${start}-${endTime}`;
+}
+
+/**
+ * Bloco ENTREGA da comanda de canal. Tudo que a homologacao confere no papel
+ * — e o que o entregador precisa ler sem abrir tela nenhuma. As observacoes
+ * da entrega fecham o bloco em secao propria e em negrito: e a linha que
+ * evita campainha tocada as 23h e sacola deixada no portao errado.
+ */
+function renderTicketChannel(
+  builder: EscPosBuilder,
+  channel: TicketChannelInfo,
+  branch: DocumentBranchInfo,
+): void {
+  builder.hr().align('center').bold(true).line('ENTREGA').bold(false);
+  builder.align('left');
+
+  if (channel.displayId) {
+    builder.row(`${providerLabel(channel.provider)} #`, channel.displayId);
+  }
+  if (channel.customerName) {
+    for (const line of wrapText(`Cliente: ${channel.customerName}`)) {
+      builder.line(line);
+    }
+  }
+  if (channel.customerPhone) builder.row('Telefone', channel.customerPhone);
+  if (channel.localizer) {
+    // O ENTREGADOR digita este numero no 0800 do parceiro para falar com o
+    // cliente (telefone intermediado). Nao e codigo que o cliente apresenta.
+    builder.bold(true).row('Localizador', channel.localizer).bold(false);
+    builder.line('  (digitar no 0800 do iFood p/ falar c/ cliente)');
+  }
+  if (channel.pickupCode) {
+    builder.bold(true).row('Cod. coleta', channel.pickupCode).bold(false);
+  }
+  if (channel.deliveredBy) {
+    builder.row(
+      'Quem entrega',
+      channel.deliveredBy === 'IFOOD' ? 'Entregador iFood' : 'Entrega propria',
+    );
+  }
+
+  if (channel.address) {
+    const { line, complement, neighborhood, reference } = channel.address;
+    if (line) for (const row of wrapText(`End.: ${line}`)) builder.line(row);
+    if (complement) {
+      for (const row of wrapText(`Compl.: ${complement}`)) builder.line(row);
+    }
+    if (neighborhood) {
+      for (const row of wrapText(`Bairro: ${neighborhood}`)) builder.line(row);
+    }
+    if (reference) {
+      for (const row of wrapText(`Ref.: ${reference}`)) builder.line(row);
+    }
+  }
+
+  if (channel.schedule?.orderTiming === 'SCHEDULED') {
+    const window = scheduleWindow(channel.schedule, branch);
+    builder.bold(true).row('AGENDADO', window ?? '').bold(false);
+    if (channel.schedule.preparationStartAt) {
+      builder.row(
+        'Iniciar preparo',
+        clock(channel.schedule.preparationStartAt, branch),
+      );
+    }
+  }
+
+  for (const method of channel.payment) {
+    const label = [method.brand, paymentMethodLabel(method.method)]
+      .filter(Boolean)
+      .join(' ');
+    const state =
+      method.prepaid === true
+        ? 'Pago no app'
+        : method.prepaid === false
+          ? 'Cobrar na entrega'
+          : '';
+    builder.row(`Pgto: ${label}`, state);
+    if (method.changeForCents !== null) {
+      builder
+        .bold(true)
+        .row('TROCO PARA', money(method.changeForCents, branch))
+        .bold(false);
+    }
+  }
+  for (const benefit of channel.benefits) {
+    const sponsor =
+      benefit.sponsor === 'IFOOD'
+        ? 'Cupom iFood'
+        : benefit.sponsor === 'MERCHANT'
+          ? 'Cupom da loja'
+          : `Cupom ${benefit.sponsor ?? ''}`.trim();
+    builder.row(
+      benefit.description ? `${sponsor} (${benefit.description})` : sponsor,
+      `-${money(benefit.valueCents, branch)}`,
+    );
+  }
+  if (channel.customerDocument) {
+    builder.row('CPF/CNPJ na nota', channel.customerDocument);
+  }
+
+  if (channel.deliveryObservations) {
+    builder.hr().bold(true).line('OBS. DA ENTREGA:');
+    for (const line of wrapText(channel.deliveryObservations)) {
+      builder.line(line);
+    }
+    builder.bold(false);
+  }
 }
 
 function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {

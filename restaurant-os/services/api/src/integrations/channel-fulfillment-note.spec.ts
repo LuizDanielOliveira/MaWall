@@ -53,6 +53,7 @@ describe('buildChannelFulfillmentNote', () => {
         feeCents: null,
         pendingCents: null,
         observations: null,
+        reference: null,
         ...delivery,
       },
       ...overrides,
@@ -77,6 +78,21 @@ describe('buildChannelFulfillmentNote', () => {
    * A distincao que evita cobranca dupla. `pendingCents: 0` significa que o
    * marketplace ja recebeu do cliente.
    */
+  it('ponto de referencia sai em linha propria, entre o endereco e a observacao', () => {
+    const nota = note(
+      plan({
+        addressLine: 'Rua TESTE, 999',
+        reference: 'Portao azul, ao lado da padaria',
+        observations: 'Deixar na portaria',
+      }),
+    );
+    expect(nota?.split('\n')).toEqual([
+      'Entrega: Rua TESTE, 999',
+      'Ref.: Portao azul, ao lado da padaria',
+      'Obs.: Deixar na portaria',
+    ]);
+  });
+
   it('avisa explicitamente quando o pedido ja foi pago no aplicativo', () => {
     const nota = note(plan({ pendingCents: 0 }));
 

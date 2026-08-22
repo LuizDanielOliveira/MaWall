@@ -146,23 +146,40 @@ export class EscPosBuilder {
   }
 }
 
-/** Quebra texto em linhas de até `width` colunas respeitando palavras. */
+/**
+ * Quebra texto em linhas de até `width` colunas respeitando palavras.
+ *
+ * Quebra de linha EXPLÍCITA (`\n`) é respeitada: a nota do item de canal vem
+ * como 'Nome\n+ opção\n- Sem x\nObs.: y', e o `split(/\s+/)` antigo achatava
+ * tudo numa linha só — o "sem cebola" sumia no meio do nome do complemento.
+ * A indentação de cada linha é preservada (até 8 colunas) para o recuo do
+ * "  Obs:" continuar alinhado nas linhas seguintes.
+ */
 export function wrapText(text: string, width = THERMAL_COLUMNS): string[] {
+  return text
+    .split(/\r?\n/)
+    .flatMap((line) => wrapLine(line, width));
+}
+
+function wrapLine(text: string, width: number): string[] {
+  const indent = Math.min((text.match(/^ */)?.[0].length ?? 0), 8);
+  const usable = Math.max(width - indent, 1);
+  const pad = ' '.repeat(indent);
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = '';
   for (const word of words) {
     if (current.length === 0) {
-      current = word.slice(0, width);
+      current = word.slice(0, usable);
       continue;
     }
-    if (current.length + 1 + word.length <= width) {
+    if (current.length + 1 + word.length <= usable) {
       current += ` ${word}`;
     } else {
-      lines.push(current);
-      current = word.slice(0, width);
+      lines.push(pad + current);
+      current = word.slice(0, usable);
     }
   }
-  if (current.length > 0) lines.push(current);
+  if (current.length > 0) lines.push(pad + current);
   return lines;
 }

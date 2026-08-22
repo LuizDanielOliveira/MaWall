@@ -50,8 +50,25 @@ export type IfoodPolledEvent = {
  * segundo polling separado disputaria a mesma fila com o ack e perderia
  * eventos ja confirmados por esta pagina.
  */
+/**
+ * Pedido cujo evento chegou no polling mas cujo detalhe respondeu 404 nesta
+ * leitura. `expired: false` = o evento NAO foi confirmado e volta no proximo
+ * polling (o retry com backoff que a doc do iFood exige, de graca pela
+ * cadencia de 30 s). `expired: true` = o evento tem mais de
+ * `ORDER_DETAIL_404_GIVE_UP_MS`: foi confirmado para nao inflar o polling por
+ * 8 h, e o sync abre pendencia operacional — alguem precisa olhar o Gestor de
+ * Pedidos, porque o PDV nunca viu esse pedido.
+ */
+export type IfoodUnavailableOrder = {
+  orderId: string;
+  eventCode: string;
+  eventCreatedAt: string | null;
+  expired: boolean;
+};
+
 export type IfoodOrdersPage = CanonicalPage & {
   channelEvents: IfoodPolledEvent[];
+  unavailableOrders?: IfoodUnavailableOrder[];
 };
 
 /** Posicao/ETA do entregador da logistica iFood. Shape parcial confirmado; tudo opcional. */
@@ -733,6 +750,27 @@ export const IFOOD_REVIEW_WINDOW_SAFETY_MS = 5 * 60 * 1_000;
  */
 export const IFOOD_REVIEW_ITEM_SHAPE = 'UNCONFIRMED_EMPTY_TEST_STORE';
 export const IFOOD_MAX_EVENTS_PER_PULL = 100;
+/** Teto documentado do iFood para ids por requisicao de acknowledgment. */
+export const IFOOD_MAX_ACK_IDS = 2000;
+/**
+ * 404 no detalhe logo depois do evento e CONSISTENCIA EVENTUAL documentada
+ * pelo iFood ("retry com backoff por ate 10 minutos"). Uma segunda leitura
+ * curta dentro do mesmo pull resolve a maioria; o resto volta no polling
+ * seguinte porque o evento NAO e confirmado. Confirmar no primeiro 404 era
+ * exatamente o "pedido nao chegou ao PDV" (cancelamento 901) da homologacao.
+ */
+export const ORDER_DETAIL_404_RETRY_DELAY_MS = 1_000;
+export const ORDER_DETAIL_404_GIVE_UP_MS = 10 * 60_000;
+/** Espera entre pollings para reler um detalhe que deu 404 (dobra a cada vez). */
+export const ORDER_DETAIL_404_POLL_BACKOFF_MS = 30_000;
+/** Leituras entre pollings antes de desistir (4 in-loop + 5 = 9 < 10). */
+export const ORDER_DETAIL_404_MAX_POLL_ATTEMPTS = 6;
+
+function sleep(ms: number) {
+  return ms > 0
+    ? new Promise<void>((resolve) => setTimeout(resolve, ms))
+    : Promise.resolve();
+}
 
 const ORDER_EVENT_CODES = new Set([
   'PLC', // placed
@@ -897,6 +935,29 @@ export class IfoodAdapter implements IntegrationAdapter {
     { accessToken: string; expiresAt: number }
   >();
   private readonly tokenRequests = new Map<string, Promise<string>>();
+  /**
+   * Espera entre a primeira e a segunda leitura do detalhe que deu 404.
+   * Publico de proposito: o spec zera para nao dormir; negativo desliga a
+   * releitura.
+   */
+  orderDetailRetryDelayMs = ORDER_DETAIL_404_RETRY_DELAY_MS;
+  /**
+   * Pedidos cujo detalhe deu 404, com o orcamento de releitura. Por processo
+   * de proposito: o que importa e nao martelar o parceiro a partir DAQUI; um
+   * restart zera e recomeca o backoff, o que e aceitavel.
+   */
+  private readonly detailMisses = new Map<
+    string,
+    { attempts: number; nextAttemptAtMs: number; firstSeenAtMs: number }
+  >();
+
+  private sweepDetailMisses(nowMs: number) {
+    for (const [orderId, miss] of this.detailMisses) {
+      if (nowMs - miss.firstSeenAtMs > 2 * ORDER_DETAIL_404_GIVE_UP_MS) {
+        this.detailMisses.delete(orderId);
+      }
+    }
+  }
 
   constructor(
     @Optional()
@@ -1032,19 +1093,88 @@ export class IfoodAdapter implements IntegrationAdapter {
     const fetchedOrders = new Set(orderIds);
 
     const records: CanonicalRecord[] = [];
+    const unavailableOrders: IfoodUnavailableOrder[] = [];
+    const nowMs = Date.now();
+    this.sweepDetailMisses(nowMs);
     for (const orderId of orderIds) {
-      const record = await this.fetchOrder(
-        accessToken,
-        orderId,
-        statusByOrder.get(orderId)?.code,
-      );
-      if (record) records.push(record);
+      const status = statusByOrder.get(orderId);
+      const miss = this.detailMisses.get(orderId);
+      const eventCreatedAtMs = status?.createdAtMs ?? null;
+      const eventCreatedAt =
+        eventCreatedAtMs !== null
+          ? new Date(eventCreatedAtMs).toISOString()
+          : null;
+      const ageMs =
+        eventCreatedAtMs !== null ? nowMs - eventCreatedAtMs : null;
+      const unavailable = (expired: boolean) => {
+        // Tirar o pedido de `fetchedOrders` e o que impede o ack abaixo de
+        // confirmar o evento: ele volta no proximo polling. Expirado e
+        // confirmado — nao para "dar certo", e sim para nao inflar o polling
+        // por 8 h com um evento que o iFood nunca vai completar; o sync abre
+        // pendencia para um humano.
+        if (expired) this.detailMisses.delete(orderId);
+        else fetchedOrders.delete(orderId);
+        unavailableOrders.push({
+          orderId,
+          eventCode: status?.code ?? 'UNKNOWN',
+          eventCreatedAt,
+          expired,
+        });
+      };
+
+      // Orcamento de leituras: "consultar o mesmo pedido mais de 10 vezes" e
+      // infracao de uso indevido no iFood. A primeira vez faz ate 4 leituras
+      // em backoff curto (1s, 2s, 4s); as seguintes, UMA por polling e so
+      // quando o intervalo dobrado venceu (30s, 60s, 2min, 4min, 8min) —
+      // 9 leituras espalhadas por ~10 minutos, como a doc recomenda.
+      if (miss && nowMs < miss.nextAttemptAtMs) {
+        unavailable(false);
+        continue;
+      }
+      if (
+        miss &&
+        (miss.attempts >= ORDER_DETAIL_404_MAX_POLL_ATTEMPTS ||
+          (ageMs !== null && ageMs > ORDER_DETAIL_404_GIVE_UP_MS))
+      ) {
+        unavailable(true);
+        continue;
+      }
+      let record = await this.fetchOrder(accessToken, orderId, status?.code);
+      if (record === null && !miss && this.orderDetailRetryDelayMs >= 0) {
+        // Consistencia eventual: o evento chegou antes de o detalhe existir.
+        for (const factor of [1, 2, 4]) {
+          await sleep(this.orderDetailRetryDelayMs * factor);
+          record = await this.fetchOrder(accessToken, orderId, status?.code);
+          if (record) break;
+        }
+      }
+      if (record) {
+        this.detailMisses.delete(orderId);
+        records.push(record);
+        continue;
+      }
+      const attempts = (miss?.attempts ?? 0) + 1;
+      if (
+        attempts >= ORDER_DETAIL_404_MAX_POLL_ATTEMPTS ||
+        (ageMs !== null && ageMs > ORDER_DETAIL_404_GIVE_UP_MS)
+      ) {
+        unavailable(true);
+        continue;
+      }
+      this.detailMisses.set(orderId, {
+        attempts,
+        nextAttemptAtMs:
+          nowMs + ORDER_DETAIL_404_POLL_BACKOFF_MS * 2 ** (attempts - 1),
+        firstSeenAtMs: miss?.firstSeenAtMs ?? nowMs,
+      });
+      unavailable(false);
     }
 
     return {
       records,
       nextCursor: null,
       watermark: new Date().toISOString(),
+      ...(unavailableOrders.length ? { unavailableOrders } : {}),
       // Confirma o que foi CONSUMIDO, nao a pagina inteira. A documentacao do
       // iFood manda confirmar inclusive o que a integracao ignora (evento nao
       // confirmado volta em todo polling e o custo nunca cai) — e e o que
@@ -1538,15 +1668,24 @@ export class IfoodAdapter implements IntegrationAdapter {
    */
   async pollEvents(context: AdapterContext): Promise<IfoodPolledEvent[]> {
     const merchantId = this.merchantId(context);
-    const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
-      method: 'GET',
-      url: `${IFOOD_BASE_URL}${EVENTS_PATH}`,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'x-polling-merchants': merchantId,
-      },
-    });
+    const poll = async (forceRefresh: boolean) => {
+      const accessToken = await this.accessToken(context, forceRefresh);
+      return this.http().request({
+        method: 'GET',
+        url: `${IFOOD_BASE_URL}${EVENTS_PATH}`,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'x-polling-merchants': merchantId,
+        },
+      });
+    };
+    let response = await poll(false);
+    // 401 com token dentro do prazo = token revogado/rotacionado do lado do
+    // parceiro. Sem esta releitura o cache envenenado derrubava o polling (e
+    // a loja, que so fica online enquanto ele roda) por ate 6 h. UMA
+    // releitura: se o token novo tambem falhar, a credencial e que esta
+    // errada e o erro abaixo e o certo.
+    if (response.status === 401) response = await poll(true);
     // 204 = sem eventos novos: pagina vazia, nunca erro.
     if (response.status === 204) return [];
     if (response.status < 200 || response.status >= 300) {
@@ -1687,25 +1826,31 @@ export class IfoodAdapter implements IntegrationAdapter {
 
     try {
       const accessToken = await this.accessToken(context);
-      const response = await this.http().request({
-        method: 'POST',
-        url: `${IFOOD_BASE_URL}${ACKNOWLEDGMENT_PATH}`,
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(eventIds.map((id) => ({ id }))),
-      });
-
-      if (response.status >= 200 && response.status < 300) {
-        return { kind: 'SUCCESS', providerRef: command.idempotencyKey };
+      // O iFood aceita no maximo 2000 ids por requisicao de ack. Uma fila
+      // acumulada depois de uma indisponibilidade longa passa disso, e um
+      // POST unico voltaria 4xx — com TODOS os eventos seguindo sem ack,
+      // reentregues a cada 30 s e contando strike.
+      for (let start = 0; start < eventIds.length; start += IFOOD_MAX_ACK_IDS) {
+        const chunk = eventIds.slice(start, start + IFOOD_MAX_ACK_IDS);
+        const response = await this.http().request({
+          method: 'POST',
+          url: `${IFOOD_BASE_URL}${ACKNOWLEDGMENT_PATH}`,
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(chunk.map((id) => ({ id }))),
+        });
+        if (response.status >= 200 && response.status < 300) continue;
+        // 5xx e 429 sao indisponibilidade: o iFood recusou na porta, entao
+        // nada deste lote foi confirmado e repetir e seguro. Os lotes ja
+        // confirmados nao voltam; os seguintes voltam no proximo polling.
+        if (response.status >= 500 || response.status === 429) {
+          return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+        }
+        return { kind: 'PERMANENT', error: `HTTP ${response.status}` };
       }
-      // 5xx e 429 sao indisponibilidade: o iFood recusou na porta, entao nada
-      // foi confirmado e repetir e seguro.
-      if (response.status >= 500 || response.status === 429) {
-        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
-      }
-      return { kind: 'PERMANENT', error: `HTTP ${response.status}` };
+      return { kind: 'SUCCESS', providerRef: command.idempotencyKey };
     } catch (error) {
       // Timeout / socket cortado: a requisicao pode ter chegado. `UNKNOWN`
       // preserva essa duvida ate a reconciliacao — colapsar em TRANSIENT

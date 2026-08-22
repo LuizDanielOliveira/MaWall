@@ -439,7 +439,7 @@ function homologationItems(): ReadinessItem[] {
       status: 'ACTION_REQUIRED',
       owner: 'MERCHANT',
       detail:
-        'Homologacao self-service no Portal do Desenvolvedor: confirmar, cancelar, despachar e concluir um pedido de teste. Exige conta com CNPJ e permite 1 tentativa a cada 4 horas.',
+        'Wizard self-service no Portal do Desenvolvedor (Homologacao > Nova homologacao, so o dono do app, conta CNPJ): escolhe app, loja de teste e Polling; testa conectividade, confirmar, cancelar, despachar e concluir pedido; relatorio na hora e analise final de especialistas. Rejeitou: corrigir e tentar de novo so 4 horas depois (1 tentativa por app a cada 4 h). Se o Portal ainda mostrar o processo antigo, e chamado + sessao de ~45 min com analista e 15 dias por reprovacao.',
     },
     {
       key: 'homologation_logistics',
@@ -447,7 +447,7 @@ function homologationItems(): ReadinessItem[] {
       status: 'ACTION_REQUIRED',
       owner: 'MERCHANT',
       detail:
-        'Sessao agendada de 45 a 60 minutos com acesso remoto. O codigo de entrega (verifyDeliveryCode) e obrigatorio na demonstracao. Reprovar custa 15 dias de espera para a proxima.',
+        'So se aplica a quem opera frota para o lojista (integradora logistica); loja com entrega propria fecha o ciclo pelo modulo Order com dispatch deliveredBy MERCHANT. Se for homologar: chamado em Suporte > Chamados > Homologacao, sessao de ~45 min com acesso remoto, ordem assignDriver > goingToOrigin > arrivedAtOrigin > dispatch > arrivedAtDestination e o codigo de entrega (verifyDeliveryCode) obrigatorio. Reprovar custa 15 dias de espera para a proxima.',
     },
     {
       key: 'homologation_financial',
