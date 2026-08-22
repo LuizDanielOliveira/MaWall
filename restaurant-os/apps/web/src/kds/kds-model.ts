@@ -199,7 +199,11 @@ export function needsChannelReadySignal(ticket: KitchenTicket): boolean {
   if (!order) return false;
   if (order.origin !== "IFOOD") return false;
   if (order.status === "DRAFT" || order.status === "CANCELLED") return false;
-  return order.channel === "TAKEAWAY" || order.channel === "DELIVERY";
+  return (
+    order.channel === "TAKEAWAY" ||
+    order.channel === "DINE_IN" ||
+    order.channel === "DELIVERY"
+  );
 }
 
 export function ticketCode(ticket: KitchenTicket): string {

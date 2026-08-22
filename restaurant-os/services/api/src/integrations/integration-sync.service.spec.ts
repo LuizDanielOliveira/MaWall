@@ -1087,6 +1087,46 @@ describe('linkChannelOrders — CFM do parceiro e DSP (homologacao onda 1)', () 
     expect(h.ticketCreates).toHaveLength(0);
   });
 
+  /**
+   * Pedido que nasce CONFIRMADO no parceiro (Gestor de Pedidos, analista da
+   * homologacao) ja foi aceito la. Ate 22/08/2026 a materializacao enfileirava
+   * um ACCEPT_ORDER de verdade e o drain mandava um segundo POST /confirm —
+   * o sandbox tolera, producao responde 409 e travava preparo/despacho.
+   */
+  it('pedido que nasce confirmado registra o aceite como feito pelo parceiro, sem enviar POST /confirm', async () => {
+    const h = channelTx({
+      link: null,
+      productMappings: [
+        { externalId: 'SKU-1', externalNameKey: null, localEntityId: 'product-1' },
+      ],
+    });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [
+        orderRecord({
+          status: 'CONFIRMED',
+          items: [
+            { externalRef: 'SKU-1', name: 'Prato', quantity: 1, unitPriceCents: 2500 },
+          ],
+          totalCents: 2500,
+        }),
+      ] as never,
+      1,
+    );
+
+    const accept = h.commandUpserts.find(
+      (entry) => entry.create?.type === 'ACCEPT_ORDER',
+    );
+    expect(accept?.create).toMatchObject({
+      requestedBy: 'materializacao-de-canal',
+      status: 'SUCCEEDED',
+      providerRef: 'partner-confirmed-before-materialization',
+    });
+    expect(accept?.create.respondedAt).toBeInstanceOf(Date);
+  });
+
   it('imediato confirmado abre comanda normalmente (o gate e SO do agendado)', async () => {
     const h = channelTx({
       link: null,

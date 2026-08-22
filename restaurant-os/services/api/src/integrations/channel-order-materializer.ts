@@ -604,10 +604,12 @@ export function planChannelOrderMaterialization(
         // entrega) e o operador esperar um motoboy que nao existe, com o
         // cliente parado no balcao. Ausente/desconhecido cai para DELIVERY,
         // o comportamento historico do canal.
-        channel:
-          text(payload.orderType)?.toUpperCase() === 'TAKEOUT'
-            ? OrderChannel.TAKEAWAY
-            : OrderChannel.DELIVERY,
+        // DINE_IN (o "FOOD_SELF_SERVICE" do gerador de testes do iFood) e
+        // consumo no salao: sem endereco, sem entrega, e com readyToPickup
+        // obrigatorio como o TAKEOUT. Materializa-lo como DELIVERY (ate
+        // 22/08/2026) mandava o pedido para a Central de Rotas esperando um
+        // motoboy para um cliente sentado na mesa.
+        channel: channelFromOrderType(text(payload.orderType)),
         code: payload.displayId?.toString().trim() || null,
         customerName: payload.customerName?.toString().trim() || null,
         customerPhone: payload.customerPhone?.toString().trim() || null,
@@ -1449,6 +1451,20 @@ export function courierFromTimeline(
     };
   }
   return null;
+}
+
+/** orderType do parceiro -> forma de atendimento local. */
+export function channelFromOrderType(orderType: string | null): OrderChannel {
+  switch (orderType?.toUpperCase()) {
+    case 'TAKEOUT':
+      return OrderChannel.TAKEAWAY;
+    case 'DINE_IN':
+    case 'INDOOR':
+      return OrderChannel.DINE_IN;
+    default:
+      // Ausente/desconhecido cai para DELIVERY, o comportamento historico.
+      return OrderChannel.DELIVERY;
+  }
 }
 
 /**

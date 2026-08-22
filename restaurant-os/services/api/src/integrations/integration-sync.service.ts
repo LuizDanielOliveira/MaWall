@@ -572,6 +572,15 @@ export class IntegrationSyncService {
       /* o proximo ciclo reelege: a eleicao e por ausencia da linha no diario */
     }
     try {
+      // Pronto para retirada: enfileira READY_TO_PICKUP dos pedidos de
+      // retirada/salao do parceiro cuja producao terminou (obrigatorio em
+      // TAKEOUT e DINE_IN; o botao do passe continua existindo e divide a
+      // mesma chave).
+      await this.orderProgress?.notifyReadyForPickupOrders();
+    } catch {
+      /* idem: a eleicao e por ausencia da linha no diario */
+    }
+    try {
       // Despacho: enfileira DISPATCH_ORDER das entregas com frota PROPRIA que
       // sairam. NAO substitui o REPORT_DISPATCHED da logistica reversa — modulo
       // diferente, gatilho diferente, chave diferente.
@@ -4347,12 +4356,17 @@ async function writeChannelOrder(
     }
   }
 
-  // CONFIRMACAO no parceiro. Enfileirada no diario dentro da MESMA transacao
-  // que criou o pedido: se a gravacao do pedido falhar, o comando desaparece
-  // junto, e nunca confirmamos no iFood um pedido que nao existe aqui.
+  // CONFIRMACAO no parceiro — registrada como JA FEITA, sem enviar nada.
   //
-  // Nao e opcional — pedido que ninguem confirma o iFood cancela por decurso
-  // de prazo. Era por isso que todo pedido de teste morria sozinho.
+  // Este ponto so e alcancado por pedido que NAO aguarda aceite (o `return`
+  // acima cuida do PLACED): ele nasceu CFM/RTP/DSP/CON no parceiro, ou seja,
+  // alguem ja confirmou la (Gestor de Pedidos, analista da homologacao,
+  // nosso POST anterior). Ate 22/08/2026 o diario enfileirava um ACCEPT_ORDER
+  // de verdade aqui e o drain mandava um segundo POST /confirm — o sandbox
+  // tolera, producao responde 409. A linha SUCCEEDED existe pelo mesmo motivo
+  // de sempre: as varreduras de preparo/despacho exigem o aceite no diario
+  // antes de seguir, e o aceite humano/automatico desiste em `status !==
+  // DRAFT`. Gravada na MESMA transacao que criou o pedido, como antes.
   if (decision.mayCommandProvider) {
     const idempotencyKey = deriveCommandIdempotencyKey({
       connectionId: connection.id,
@@ -4376,6 +4390,9 @@ async function writeChannelOrder(
         type: ProviderCommandType.ACCEPT_ORDER,
         idempotencyKey,
         requestedBy: 'materializacao-de-canal',
+        status: ProviderCommandStatus.SUCCEEDED,
+        providerRef: 'partner-confirmed-before-materialization',
+        respondedAt: new Date(),
       },
       // Ja existe: nao reabre. Reenfileirar confirmaria de novo um pedido que
       // o parceiro ja aceitou.

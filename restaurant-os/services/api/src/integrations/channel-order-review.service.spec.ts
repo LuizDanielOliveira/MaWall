@@ -2262,9 +2262,9 @@ describe('readyToPickup (avisar que esta pronto)', () => {
     expect(h.audits[0].action).toBe('channel_order.ready_to_pickup');
   });
 
-  it('canal sem readyToPickup no parceiro (ex.: DINE_IN): 409, nada enfileirado', async () => {
+  it('canal sem readyToPickup no parceiro (ex.: COUNTER): 409, nada enfileirado', async () => {
     const h = buildHarness(
-      channelOrder({ status: OrderStatus.SENT, channel: 'DINE_IN' }),
+      channelOrder({ status: OrderStatus.SENT, channel: 'COUNTER' }),
     );
     await expect(h.service.notifyReady(USER, 'order-1')).rejects.toBeInstanceOf(
       ConflictException,
