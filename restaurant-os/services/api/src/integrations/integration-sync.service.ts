@@ -2522,10 +2522,17 @@ export async function drainProviderCommands(
       outcome,
       now,
     );
-    await prisma.providerCommandJournal.update({
-      // Prisma aceita filtro extra alem da chave no update: o tenant literal
-      // custa nada e impede o update de alcancar diario de outro cliente.
-      where: { id: command.id, tenantId: connection.tenantId },
+    await prisma.providerCommandJournal.updateMany({
+      // O tenant literal custa nada e impede o update de alcancar diario de
+      // outro cliente. Condicionado a IN_FLIGHT: se o evento do parceiro
+      // (CFM/DSP/RTP/CAN) fechou esta linha enquanto o POST estava no ar, a
+      // prova dele vence o nosso desfecho — um 409 "ja confirmado" nao pode
+      // sobrescrever um SUCCEEDED provado pelo polling.
+      where: {
+        id: command.id,
+        tenantId: connection.tenantId,
+        status: ProviderCommandStatus.IN_FLIGHT,
+      },
       data: {
         status: transition.status,
         attempts: transition.attempts,
@@ -3525,9 +3532,9 @@ export async function linkChannelOrders(
           } catch (error) {
             if (!(error instanceof ConflictException)) throw error;
             await raiseTerminalDivergenceIssue(tx, connection, {
-              externalId: existing.externalId,
+              externalId: record.externalId,
               orderId: existing.orderId,
-              executionRevision: input.executionRevision,
+              executionRevision,
               partnerStatus: 'CANCELLED',
               detail: safeErrorMessage(error),
             });
@@ -3576,6 +3583,25 @@ export async function linkChannelOrders(
         data: { dispatchedAt: now },
       });
       if (marked.count === 1) updatedSink?.push(existing.orderId);
+    }
+
+    // O evento do parceiro e a PROVA que o diario esperava. Sem isto, um
+    // ACCEPT_ORDER que voltou 409 (o analista confirmou no Gestor de Pedidos
+    // um segundo antes) ficava REJECTED e travava START_PREPARATION e
+    // DISPATCH daquele pedido para sempre, com o pedido confirmado de fato.
+    if (existing && record.operation !== 'DELETE') {
+      await reconcileJournalFromPartnerStatus(
+        tx,
+        {
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          connectionId: connection.id,
+          merchantRef,
+          externalId: record.externalId,
+        },
+        externalStatus,
+        now,
+      );
     }
 
     if (orderId) materialized += 1;
@@ -3836,6 +3862,140 @@ async function loadProductMappings(
  * tambem desbloqueia todos os pedidos futuros que usem o mesmo item, em vez de
  * exigir uma decisao por pedido.
  */
+/**
+ * Evento de status do parceiro -> comando NOSSO que ele prova. Um CFM no
+ * polling significa que o pedido esta confirmado la, nao importa se foi o
+ * nosso POST /confirm, o Gestor de Pedidos ou o analista da homologacao.
+ */
+const PARTNER_STATUS_PROVES_COMMAND: Record<string, ProviderCommandType> = {
+  CFM: ProviderCommandType.ACCEPT_ORDER,
+  CONFIRMED: ProviderCommandType.ACCEPT_ORDER,
+  RTP: ProviderCommandType.READY_TO_PICKUP,
+  READY_TO_PICKUP: ProviderCommandType.READY_TO_PICKUP,
+  DSP: ProviderCommandType.DISPATCH_ORDER,
+  DISPATCHED: ProviderCommandType.DISPATCH_ORDER,
+};
+
+/** Comandos do ciclo de vida que um CAN do parceiro torna sem sentido. */
+const LIFECYCLE_COMMANDS_CLOSED_BY_CANCEL: ProviderCommandType[] = [
+  ProviderCommandType.ACCEPT_ORDER,
+  ProviderCommandType.START_PREPARATION,
+  ProviderCommandType.READY_TO_PICKUP,
+  ProviderCommandType.DISPATCH_ORDER,
+];
+
+/**
+ * Fecha o diario com a VERDADE do parceiro.
+ *
+ * O diario so conhecia o desfecho do proprio POST. Quando o parceiro ja tinha
+ * aplicado o efeito por outro caminho (Gestor de Pedidos, analista da
+ * homologacao, nosso POST anterior cuja resposta se perdeu), o POST voltava
+ * 409 -> REJECTED, e as varreduras de progresso — que exigem ACCEPT_ORDER
+ * SUCCEEDED — travavam START_PREPARATION e DISPATCH daquele pedido para
+ * sempre. O evento do polling e a reconciliacao durável que o
+ * `requiresReconciliation` pedia e ninguem fazia.
+ *
+ * Linhas IN_FLIGHT ficam de fora de proposito: o drain fecha a sua so se ela
+ * ainda estiver IN_FLIGHT, entao a ordem entre os dois nao importa — quem
+ * chegar primeiro escreve, e a prova do parceiro nunca e sobrescrita.
+ *
+ * DSP sem linha nossa ganha uma linha SUCCEEDED `partner-sync`: a varredura
+ * de despacho consulta o diario para nao despachar duas vezes, e sem a linha
+ * ela ecoaria um POST /dispatch de volta para um pedido que o parceiro ja
+ * despachou (4xx, REJECTED, ruido na homologacao).
+ */
+async function reconcileJournalFromPartnerStatus(
+  tx: Prisma.TransactionClient,
+  scope: {
+    tenantId: string;
+    branchId: string;
+    connectionId: string;
+    merchantRef: string;
+    externalId: string;
+  },
+  externalStatus: string,
+  now: Date,
+) {
+  const target = {
+    connectionId: scope.connectionId,
+    merchantRef: scope.merchantRef,
+    externalId: scope.externalId,
+  };
+  const proves = PARTNER_STATUS_PROVES_COMMAND[externalStatus];
+  if (proves) {
+    await tx.providerCommandJournal.updateMany({
+      where: {
+        ...target,
+        tenantId: scope.tenantId,
+        type: proves,
+        status: {
+          in: [
+            ProviderCommandStatus.PENDING,
+            ProviderCommandStatus.FAILED,
+            ProviderCommandStatus.REJECTED,
+          ],
+        },
+      },
+      data: {
+        status: ProviderCommandStatus.SUCCEEDED,
+        providerRef: `partner-event:${externalStatus}`,
+        respondedAt: now,
+        nextAttemptAt: null,
+        lastError: null,
+      },
+    });
+    if (proves === ProviderCommandType.DISPATCH_ORDER) {
+      const idempotencyKey = deriveCommandIdempotencyKey({
+        ...target,
+        type: proves,
+      });
+      await tx.providerCommandJournal.upsert({
+        where: {
+          connectionId_idempotencyKey: {
+            connectionId: scope.connectionId,
+            idempotencyKey,
+          },
+        },
+        create: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          ...target,
+          type: proves,
+          idempotencyKey,
+          status: ProviderCommandStatus.SUCCEEDED,
+          providerRef: `partner-event:${externalStatus}`,
+          respondedAt: now,
+          requestedBy: 'partner-sync',
+        },
+        update: {},
+      });
+    }
+    return;
+  }
+  if (TERMINAL_ORDER_STATUS[externalStatus] === OrderStatus.CANCELLED) {
+    await tx.providerCommandJournal.updateMany({
+      where: {
+        ...target,
+        tenantId: scope.tenantId,
+        type: { in: LIFECYCLE_COMMANDS_CLOSED_BY_CANCEL },
+        status: {
+          in: [
+            ProviderCommandStatus.PENDING,
+            ProviderCommandStatus.FAILED,
+            ProviderCommandStatus.REJECTED,
+          ],
+        },
+      },
+      data: {
+        status: ProviderCommandStatus.ABANDONED,
+        abandonReason: 'Pedido cancelado no parceiro; comando sem efeito.',
+        nextAttemptAt: null,
+        respondedAt: now,
+      },
+    });
+  }
+}
+
 /**
  * O parceiro declarou um estado terminal que o pedido local nao pode mais
  * assumir (ex.: CANCELLED depois de a entrega ter sido baixada e recebida).
