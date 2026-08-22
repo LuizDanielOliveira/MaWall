@@ -371,8 +371,83 @@ describe('OrdersService workflow guards', () => {
         orderTiming: true,
         scheduledTo: true,
         preparationStartAt: true,
+        // Estado do cancelamento de canal no cartao: o status do parceiro e
+        // os ids que acham a linha do diario (estes dois ficam de fora da
+        // resposta — ver `withChannelCancellation`).
+        externalStatus: true,
+        connectionId: true,
+        externalId: true,
       },
     });
+  });
+
+  it('a lista anota o estado do cancelamento de canal e esconde os ids internos do vinculo', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: 'order-1',
+        status: OrderStatus.CANCELLED,
+        channelLink: {
+          orderTiming: 'IMMEDIATE',
+          scheduledTo: null,
+          preparationStartAt: null,
+          externalStatus: 'CONFIRMED',
+          connectionId: 'conn-1',
+          externalId: 'ext-1',
+        },
+      },
+      { id: 'order-2', status: OrderStatus.SENT, channelLink: null },
+    ]);
+    const journalFindMany = jest.fn().mockResolvedValue([
+      {
+        id: 'cmd-1',
+        connectionId: 'conn-1',
+        externalId: 'ext-1',
+        status: 'REJECTED',
+        payload: { code: '501' },
+        createdAt: new Date('2026-08-22T12:00:00.000Z'),
+        lastError: 'HTTP 400',
+        lastErrorAt: null,
+        respondedAt: null,
+        abandonReason: null,
+      },
+    ]);
+    const prisma = {
+      order: { findMany, count: jest.fn().mockResolvedValue(2) },
+      providerCommandJournal: { findMany: journalFindMany },
+      $transaction: jest
+        .fn()
+        .mockImplementation((operations: Array<Promise<unknown>>) =>
+          Promise.all(operations),
+        ),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {} as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
+    );
+
+    const result = await service.findAll(user as never, {} as never);
+
+    // UMA consulta ao diario para a pagina, escopada por tenant e filial.
+    expect(journalFindMany).toHaveBeenCalledTimes(1);
+    expect(journalFindMany.mock.calls[0][0].where).toMatchObject({
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      type: 'REQUEST_CANCELLATION',
+    });
+    expect(result.data[0].channelLink).toEqual({
+      orderTiming: 'IMMEDIATE',
+      scheduledTo: null,
+      preparationStartAt: null,
+      externalStatus: 'CONFIRMED',
+      cancellation: 'REFUSED_BY_PARTNER',
+    });
+    expect(result.data[1].channelLink).toBeNull();
   });
 
   it('cancels a draft order with audit and timeline', async () => {

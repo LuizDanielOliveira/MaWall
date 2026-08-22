@@ -1117,6 +1117,141 @@ export type MerchantOpeningHours = {
 };
 
 /**
+ * "Uso da API do iFood": o que a politica de uso indevido do parceiro mede
+ * nas ultimas 24 h, visto do nosso lado (gravador por conexao, mesclado
+ * entre processos). Espelho de `IfoodMisuseSnapshot` +
+ * `IfoodMisuseReport` do backend (services/api/src/integrations/
+ * ifood-misuse-metrics.ts e .service.ts).
+ *
+ * `sampled: false` = nenhuma chamada na janela (conexao parada ou processo
+ * recem-subido sem espelho) — e um ESTADO da tela, nao um retrato zerado.
+ */
+export type IfoodEndpointFamily =
+  | "polling"
+  | "ack"
+  | "order-detail"
+  | "confirm"
+  | "startPreparation"
+  | "readyToPickup"
+  | "dispatch"
+  | "requestCancellation"
+  | "merchants"
+  | "merchant-status"
+  | "interruptions"
+  | "catalog"
+  | "financial"
+  | "other";
+
+export type IfoodMisuseFamilyStats = {
+  requests: number;
+  ok: number;
+  errors4xx: number;
+  errors5xx: number;
+  status401: number;
+  status404: number;
+  status429: number;
+  transportFailures: number;
+  /** `null` = sem resposta do parceiro na janela. */
+  errorRatePct: number | null;
+  /** `null` = a politica nao mede taxa nesta familia. */
+  thresholdPct: number | null;
+  violated: boolean;
+};
+
+export type IfoodMisuseViolation =
+  | {
+      type: "ERROR_RATE_ENDPOINT";
+      family: IfoodEndpointFamily;
+      ratePct: number;
+      thresholdPct: number;
+      requests: number;
+      errors: number;
+    }
+  | {
+      type: "ACK_RATIO_LOW";
+      ratioPct: number;
+      thresholdPct: number;
+      received: number;
+      acknowledged: number;
+    }
+  | {
+      type: "ORDER_DETAIL_OVERREAD";
+      orders: number;
+      maxReads: number;
+      limit: number;
+    }
+  | {
+      type: "POLLING_TOO_FAST";
+      minIntervalMs: number;
+      limitMs: number;
+      fastIntervals: number;
+    }
+  | { type: "INACTIVITY"; lastActivityAtMs: number | null; limitMs: number };
+
+export type IfoodMisuseViolationType = IfoodMisuseViolation["type"];
+
+export type IfoodMisuseReport = {
+  connectionId: string;
+  observedAtMs: number;
+  windowMs: number;
+  sampled: boolean;
+  firstSampleAtMs: number | null;
+  lastActivityAtMs: number | null;
+  totals: {
+    requests: number;
+    errors4xx: number;
+    errors5xx: number;
+    transportFailures: number;
+  };
+  families: Record<IfoodEndpointFamily, IfoodMisuseFamilyStats>;
+  ack: {
+    eventsReceived: number;
+    eventsAcknowledged: number;
+    ratioPct: number | null;
+    redeliveredEvents: number;
+  };
+  orderDetail: {
+    orders: number;
+    reads: number;
+    overReadOrders: number;
+    maxReadsPerOrder: number;
+    topOrders: Array<{ orderId: string; reads: number }>;
+  };
+  polling: {
+    requests: number;
+    lastAtMs: number | null;
+    minIntervalMs: number | null;
+    fastIntervals: number;
+  };
+  violations: IfoodMisuseViolation[];
+  thresholds: {
+    errorRatePctByFamily: Partial<Record<IfoodEndpointFamily, number>>;
+    minRequestsForErrorRate: number;
+    ackRatioMinPct: number;
+    minEventsForAckRatio: number;
+    orderDetailMaxReads: number;
+    pollingMinIntervalMs: number;
+    pollingFastIntervalsTolerated: number;
+    inactivityMs: number;
+  };
+  /** De quantos processos as amostras vieram; `configured: false` = sem Redis. */
+  mirror: { configured: boolean; processes: number; error: string | null };
+};
+
+export type IfoodMisuseResponse = {
+  connection: {
+    publicId: string;
+    provider: string;
+    displayName: string;
+    status: string;
+    lastSuccessfulSyncAt: string | null;
+  };
+  /** `false` = provedor sem politica de uso indevido medida (nao e iFood). */
+  supported: boolean;
+  report: IfoodMisuseReport | null;
+};
+
+/**
  * "Cadastro no iFood" (checklist Merchant, item 1): o que o parceiro tem da
  * loja — nome, razao social, operacoes declaradas e endereco — mais a lista
  * do que a credencial enxerga. Shapes da DOC PUBLICA do iFood, ainda NAO
@@ -3168,6 +3303,14 @@ export type OrderChannelSchedule = {
   scheduledTo: string | null;
   /** Momento de COMECAR o preparo. O atraso conta a partir daqui. */
   preparationStartAt: string | null;
+  /** Ultimo status publicado pelo parceiro (ex.: CONFIRMED, CANCELLED). */
+  externalStatus?: string | null;
+  /**
+   * Estado do cancelamento de canal, SO para pedido CANCELLED (o cartao da
+   * lista precisa distinguir "solicitado ao iFood" de "cancelado pelo iFood"
+   * e de "o iFood recusou" sem uma chamada de logistica por pedido).
+   */
+  cancellation?: ChannelCancellationState | null;
 };
 
 export type DeliveryOrderSummary = {
@@ -3356,6 +3499,32 @@ export type ChannelOrderLogistics = {
     scenario: string | null;
     expiresAt: string | null;
   } | null;
+  /**
+   * O estado HONESTO do cancelamento pedido daqui (POST :id/cancel): o
+   * pedido cancela localmente na hora e o veredito do iFood chega depois.
+   * `null` = nenhum cancelamento de canal em curso. `canReopen` e o backend
+   * dizendo que o parceiro NAO cancelou e que ha estado anterior guardado.
+   */
+  cancellation: ChannelOrderCancellation | null;
+};
+
+export type ChannelCancellationState =
+  | "REQUESTED"
+  | "CANCELLED_BY_PARTNER"
+  | "REFUSED_BY_PARTNER"
+  | "UNCONFIRMED_BY_PARTNER"
+  | "NOT_DELIVERED_TO_PARTNER";
+
+export type ChannelOrderCancellation = {
+  state: ChannelCancellationState;
+  commandStatus: string | null;
+  requestedAt: string | null;
+  requestedBy: string | null;
+  requestedByName: string | null;
+  reason: string | null;
+  cancellationCode: string | null;
+  partnerReason: string | null;
+  canReopen: boolean;
 };
 
 /**
@@ -6730,6 +6899,19 @@ export const api = {
   },
 
   /**
+   * REABRE o pedido do iFood cujo cancelamento o parceiro recusou (ou nao
+   * confirmou): o pedido esta cancelado aqui e vivo la. O backend devolve
+   * pedido, itens, comandas e corrida ao estado guardado no pedido de
+   * cancelamento. So e oferecido quando `logistics.cancellation.canReopen`.
+   */
+  reopenChannelOrder(token: string, id: string) {
+    return apiFetch<Order>(`/channel-orders/${id}/reopen`, {
+      method: "POST",
+      token,
+    });
+  },
+
+  /**
    * Motivos de cancelamento aceitos AGORA para este pedido — direto do iFood,
    * sem cache maior que 60s no backend. A lista muda por pedido e por hora do
    * dia; exibir qualquer motivo que nao veio daqui reprova a homologacao.
@@ -8675,6 +8857,19 @@ export const api = {
     return apiFetch<void>(
       `/integrations/connections/${encodeURIComponent(publicId)}/merchant/opening-hours`,
       { method: "PUT", token, body },
+    );
+  },
+  /**
+   * Uso da API do iFood nas ultimas 24 h (politica de uso indevido do
+   * parceiro): taxa de erro por endpoint, ACK de eventos, leituras por
+   * pedido, cadencia do polling e inatividade. `settings.view` no servidor,
+   * pelo mesmo motivo do status da loja: ver que o polling esta rapido
+   * demais nao e reconfigurar integracao.
+   */
+  fetchIfoodMisuse(token: string, publicId: string) {
+    return apiFetch<IfoodMisuseResponse>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/misuse`,
+      { token },
     );
   },
 

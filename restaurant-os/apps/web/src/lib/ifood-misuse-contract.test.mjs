@@ -1,0 +1,199 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
+
+/**
+ * Contrato do bloco "Uso da API do iFood" (aba Saude do Centro de
+ * Integracoes) com o backend.
+ *
+ * O que este arquivo prende:
+ *  1. a rota do `api.ts`, letra por letra, contra o controller do backend —
+ *     rota errada e 404 silencioso (o guard fail-closed responde igual para
+ *     rota inexistente e proibida), e a permissao e `settings.view`;
+ *  2. o tipo do `api.ts` espelha o do backend: as MESMAS familias de endpoint
+ *     e os MESMOS tipos de violacao, na mesma ordem — a tela faz `switch`
+ *     no tipo, e um tipo novo no servidor sem texto na tela viraria
+ *     "Violacao desconhecida";
+ *  3. toda string do bloco existe nos DOIS catalogos, inclusive as montadas
+ *     por template (`families.names.<familia>`, `violations.<TIPO>`).
+ */
+
+const read = (relative) =>
+  readFileSync(new URL(relative, import.meta.url), "utf8");
+
+const apiSource = read("./api.ts");
+const center = read("../components/integrations/IntegrationCenter.tsx");
+const backendCore = read(
+  "../../../../services/api/src/integrations/ifood-misuse-metrics.ts",
+);
+const backendController = read(
+  "../../../../services/api/src/integrations/ifood-misuse.controller.ts",
+);
+const ptBR = readCatalogSource("pt-BR");
+const enUS = readCatalogSource("en-US");
+
+test("api.ts declares the misuse route exactly as the backend serves it", () => {
+  assert.match(
+    apiSource,
+    /fetchIfoodMisuse\(token: string, publicId: string\)/,
+  );
+  assert.match(
+    apiSource,
+    /`\/integrations\/connections\/\$\{encodeURIComponent\(publicId\)\}\/misuse`/,
+  );
+  assert.match(apiSource, /apiFetch<IfoodMisuseResponse>\(/);
+
+  assert.match(backendController, /@Controller\('integrations'\)/);
+  assert.match(backendController, /@Get\('connections\/:publicId\/misuse'\)/);
+  assert.match(backendController, /@RequirePermissions\('settings\.view'\)/);
+  // A conexao e lida ESCOPADA (tenant + filial), nunca por publicId solto.
+  assert.match(
+    backendController,
+    /findScoped\(\s*user\.tenantId,\s*user\.branchId,\s*publicId,\s*\)/,
+  );
+});
+
+function unionMembers(source, typeName) {
+  const block = source.match(
+    new RegExp(`export type ${typeName} =([\\s\\S]*?);\\n`),
+  );
+  assert.ok(block, `${typeName} ausente`);
+  return [...block[1].matchAll(/["']([A-Za-z-]+)["']/g)].map((m) => m[1]);
+}
+
+test("the api.ts types mirror the backend families and violation types", () => {
+  const backendFamilies = unionMembers(backendCore, "IfoodEndpointFamily");
+  const webFamilies = unionMembers(apiSource, "IfoodEndpointFamily");
+  assert.deepEqual(webFamilies, backendFamilies);
+  assert.equal(backendFamilies.length, 14);
+
+  const violationTypes = (source) =>
+    [...source.matchAll(/type: ["']([A-Z_]+)["'];/g)].map((m) => m[1]);
+  const backendViolations = violationTypes(
+    backendCore.match(
+      /export type IfoodMisuseViolation =([\s\S]*?)export type IfoodMisuseViolationType/,
+    )[1],
+  );
+  const webViolations = violationTypes(
+    apiSource.match(
+      /export type IfoodMisuseViolation =([\s\S]*?)export type IfoodMisuseViolationType/,
+    )[1],
+  );
+  assert.deepEqual(webViolations, backendViolations);
+  assert.deepEqual(backendViolations, [
+    "ERROR_RATE_ENDPOINT",
+    "ACK_RATIO_LOW",
+    "ORDER_DETAIL_OVERREAD",
+    "POLLING_TOO_FAST",
+    "INACTIVITY",
+  ]);
+
+  // A tela tem um caso por tipo — sem isso um tipo cai no "desconhecida".
+  for (const type of backendViolations) {
+    assert.match(
+      center,
+      new RegExp(`case "${type}":`),
+      `IntegrationCenter sem case para ${type}`,
+    );
+  }
+  // E os campos que a tela le existem no retrato do backend.
+  for (const field of [
+    "families",
+    "ack",
+    "orderDetail",
+    "polling",
+    "violations",
+    "thresholds",
+    "sampled",
+    "totals",
+  ]) {
+    assert.match(backendCore, new RegExp(`\\b${field}:`));
+    assert.match(apiSource, new RegExp(`\\b${field}:`));
+  }
+  assert.match(
+    apiSource,
+    /mirror: \{ configured: boolean; processes: number; error: string \| null \}/,
+  );
+});
+
+test("every misuse string exists in BOTH catalogs", () => {
+  const used = new Set();
+  for (const match of center.matchAll(
+    /"integrations\.center\.misuse\.([a-zA-Z0-9_.]+)"/g,
+  )) {
+    used.add(match[1]);
+  }
+  assert.ok(used.size > 25, "o bloco deveria usar dezenas de strings");
+  // Chaves montadas por template literal.
+  const families = unionMembers(backendCore, "IfoodEndpointFamily");
+  for (const family of families) used.add(`families.names.${family}`);
+  for (const type of [
+    "ERROR_RATE_ENDPOINT",
+    "ACK_RATIO_LOW",
+    "ORDER_DETAIL_OVERREAD",
+    "POLLING_TOO_FAST",
+    "INACTIVITY",
+    "unknown",
+  ]) {
+    used.add(`violations.${type}`);
+  }
+  // Plurais do i18next: a tela pede a base, o catalogo tem _one/_other.
+  for (const plural of ["mirrorProcesses", "topOrderReads"]) {
+    assert.ok(used.has(plural), `a tela precisa usar misuse.${plural}`);
+    used.delete(plural);
+    used.add(`${plural}_one`);
+    used.add(`${plural}_other`);
+  }
+
+  for (const [name, source] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    const block = source.split(/\r?\n/);
+    const start = block.findIndex((line) => /^ {6}misuse: \{$/.test(line));
+    assert.ok(
+      start >= 0,
+      `${name}: bloco misuse ausente em integrations.center`,
+    );
+
+    const leaves = new Set();
+    const stack = [];
+    for (let i = start + 1; i < block.length; i += 1) {
+      const line = block[i];
+      if (/^ {6}\},?$/.test(line)) break;
+      const open = line.match(/^\s+"?([a-zA-Z0-9_-]+)"?: \{$/);
+      if (open) {
+        stack.push(open[1]);
+        continue;
+      }
+      if (/^\s+\},?$/.test(line)) {
+        stack.pop();
+        continue;
+      }
+      const leaf = line.match(/^\s+"?([a-zA-Z0-9_-]+)"?:/);
+      if (leaf) leaves.add([...stack, leaf[1]].join("."));
+    }
+
+    for (const key of used) {
+      assert.ok(
+        leaves.has(key),
+        `${name}: falta integrations.center.misuse.${key}`,
+      );
+    }
+  }
+});
+
+test("the block lives in the health tab, only for iFood, keyed by connection", () => {
+  assert.match(
+    center,
+    /\(!hubExperience \|\| activeTab === "health"\) &&\s*selected\.provider === "ifood" && \(\s*<IfoodApiUsageCard/,
+  );
+  assert.match(center, /key=\{`misuse-\$\{selected\.publicId\}`\}/);
+  assert.match(center, /api\.fetchIfoodMisuse\(token, connection\.publicId\)/);
+  // Reler sozinho: a violacao nasce de um polling, nao de um F5.
+  assert.match(
+    center,
+    /queryKey: \["integration-ifood-misuse", connection\.publicId\]/,
+  );
+});

@@ -1140,6 +1140,17 @@ export const DELIVERY_EVENT_FULLCODES = new Set([
  */
 export const ORDER_TIMELINE_FULLCODES = new Set([
   'CANCELLATION_REQUEST_FAILED',
+  // Os PEDIDOS de cancelamento, que ate 22/08/2026 eram so confirmados (ack)
+  // e sumiam: o eco do nosso proprio pedido (CANCELLATION_REQUESTED), o
+  // cliente pedindo pelo app (CONSUMER_CANCELLATION_REQUESTED, que abre uma
+  // janela de decisao da loja) e a logistica do parceiro pedindo
+  // (DELIVERY_CANCELLATION_REQUESTED). Sem eles na linha do tempo o
+  // operador descobre o pedido de cancelamento pelo CAN, quando ja e tarde.
+  'CANCELLATION_REQUESTED',
+  'CONSUMER_CANCELLATION_REQUESTED',
+  'DELIVERY_CANCELLATION_REQUESTED',
+  'CONSUMER_CANCELLATION_ACCEPTED',
+  'CONSUMER_CANCELLATION_DENIED',
 ]);
 
 /** Entrada da linha do tempo persistida em `ChannelOrderLink.logisticsEvents`. */
@@ -1167,6 +1178,13 @@ const LOGISTICS_METADATA_KEYS = [
   'workerExternalUuid',
   'HANDSHAKE_VALIDATION_TYPE',
   'code',
+  // Metadata dos eventos de cancelamento do iFood (CANCEL_* em caixa alta,
+  // como o parceiro publica). E o "por que" que a linha do tempo mostra.
+  'CANCEL_CODE',
+  'CANCEL_REASON',
+  'CANCEL_ORIGIN',
+  'CANCEL_STAGE',
+  'CANCEL_USER',
 ] as const;
 
 function slimMetadata(value: unknown): Record<string, string> | undefined {

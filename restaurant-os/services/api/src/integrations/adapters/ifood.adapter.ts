@@ -5,14 +5,21 @@ import {
   INTEGRATION_HTTP_TRANSPORT,
   INTEGRATION_SECRET_RESOLVER,
   IntegrationAdapterError,
+  requestNeverDispatched,
   type AdapterContext,
   type AdapterWebhookRequest,
   type AdapterWebhookResult,
+  type HttpResponse,
   type IntegrationAdapter,
   type IntegrationHttpTransport,
   type IntegrationSecretResolver,
   type PullRequest,
 } from '../contracts/integration-adapter';
+import {
+  IFOOD_MISUSE_METRICS,
+  type IfoodMisuseMetricsSink,
+  type IfoodRequestObservation,
+} from '../ifood-misuse-metrics';
 import type { ProviderCommandType } from '@prisma/client';
 import type {
   CanonicalPage,
@@ -1189,11 +1196,20 @@ export class IfoodAdapter implements IntegrationAdapter {
     @Optional()
     @Inject(INTEGRATION_HTTP_TRANSPORT)
     private readonly configuredHttp?: IntegrationHttpTransport,
+    /**
+     * Gravador de uso indevido (politica do parceiro: taxa de erro, ack,
+     * releitura de pedido, cadencia do polling). Opcional: sem ele o adapter
+     * e identico ao de antes — e o spec que constroi `new IfoodAdapter(secrets,
+     * transport)` continua valendo.
+     */
+    @Optional()
+    @Inject(IFOOD_MISUSE_METRICS)
+    private readonly misuse?: IfoodMisuseMetricsSink,
   ) {}
 
   async testConnection(context: AdapterContext) {
     const accessToken = await this.accessToken(context, true);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${MERCHANTS_PATH}`,
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -1242,7 +1258,7 @@ export class IfoodAdapter implements IntegrationAdapter {
   }> {
     try {
       const merchantId = this.merchantId(context);
-      const response = await this.http().request({
+      const response = await this.http(context).request({
         method: 'GET',
         url: `${IFOOD_BASE_URL}${CATALOGS_PATH(merchantId)}`,
         headers: { Authorization: `Bearer ${accessToken}` },
@@ -1362,12 +1378,22 @@ export class IfoodAdapter implements IntegrationAdapter {
         unavailable(true);
         continue;
       }
-      let record = await this.fetchOrder(accessToken, orderId, status?.code);
+      let record = await this.fetchOrder(
+        context,
+        accessToken,
+        orderId,
+        status?.code,
+      );
       if (record === null && !miss && this.orderDetailRetryDelayMs >= 0) {
         // Consistencia eventual: o evento chegou antes de o detalhe existir.
         for (const factor of [1, 2, 4]) {
           await sleep(this.orderDetailRetryDelayMs * factor);
-          record = await this.fetchOrder(accessToken, orderId, status?.code);
+          record = await this.fetchOrder(
+            context,
+            accessToken,
+            orderId,
+            status?.code,
+          );
           if (record) break;
         }
       }
@@ -1456,7 +1482,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     const accessToken = await this.accessToken(context);
     const authorized = { Authorization: `Bearer ${accessToken}` };
 
-    const catalogsResponse = await this.http().request({
+    const catalogsResponse = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${CATALOGS_PATH(merchantId)}`,
       headers: authorized,
@@ -1489,7 +1515,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       );
     }
 
-    const categoriesResponse = await this.http().request({
+    const categoriesResponse = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${CATEGORIES_WITH_ITEMS_PATH(merchantId, catalogId)}`,
       headers: authorized,
@@ -1640,7 +1666,7 @@ export class IfoodAdapter implements IntegrationAdapter {
   ): Promise<{ imagePath: string }> {
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'POST',
       url: `${IFOOD_BASE_URL}${IMAGE_UPLOAD_PATH(merchantId)}`,
       headers: {
@@ -1680,7 +1706,7 @@ export class IfoodAdapter implements IntegrationAdapter {
   ): Promise<{ id: string }> {
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'POST',
       url: `${IFOOD_BASE_URL}${CATEGORIES_PATH(merchantId, input.catalogId)}`,
       headers: {
@@ -1741,7 +1767,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     try {
       const merchantId = this.merchantId(context);
       const accessToken = await this.accessToken(context);
-      const response = await this.http().request({
+      const response = await this.http(context).request({
         method: 'PUT',
         url: `${IFOOD_BASE_URL}${ITEMS_PATH(merchantId)}`,
         headers: {
@@ -1821,7 +1847,7 @@ export class IfoodAdapter implements IntegrationAdapter {
         return { kind: 'SUCCESS', providerRef: `${status}:${item.id}` };
       }
 
-      const response = await this.http().request({
+      const response = await this.http(context).request({
         method: 'PATCH',
         url: `${IFOOD_BASE_URL}${ITEM_STATUS_PATH(merchantId)}`,
         headers: {
@@ -1895,7 +1921,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       if (item.priceCents === targetCents) {
         return { kind: 'SUCCESS', providerRef: `PRICE:${targetCents}:${item.id}` };
       }
-      const response = await this.http().request({
+      const response = await this.http(context).request({
         method: 'PATCH',
         url: `${IFOOD_BASE_URL}${ITEM_PRICE_PATH(merchantId)}`,
         headers: {
@@ -1929,7 +1955,7 @@ export class IfoodAdapter implements IntegrationAdapter {
   ): Promise<CommandOutcome> {
     try {
       const accessToken = await this.accessToken(context);
-      const response = await this.http().request({
+      const response = await this.http(context).request({
         method: 'POST',
         url: `${IFOOD_BASE_URL}${ORDER_PATH(encodeURIComponent(orderId))}/${action}`,
         headers: {
@@ -1968,7 +1994,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     const merchantId = this.merchantId(context);
     const poll = async (forceRefresh: boolean) => {
       const accessToken = await this.accessToken(context, forceRefresh);
-      return this.http().request({
+      return this.http(context).request({
         method: 'GET',
         url: `${IFOOD_BASE_URL}${EVENTS_PATH}`,
         headers: {
@@ -2139,7 +2165,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       // reentregues a cada 30 s e contando strike.
       for (let start = 0; start < eventIds.length; start += IFOOD_MAX_ACK_IDS) {
         const chunk = eventIds.slice(start, start + IFOOD_MAX_ACK_IDS);
-        const response = await this.http().request({
+        const response = await this.http(context).request({
           method: 'POST',
           url: `${IFOOD_BASE_URL}${ACKNOWLEDGMENT_PATH}`,
           headers: {
@@ -2258,7 +2284,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     if (to) params.set('dateTo', to);
 
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${REVIEWS_PATH(merchantId)}?${params.toString()}`,
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -2341,7 +2367,7 @@ export class IfoodAdapter implements IntegrationAdapter {
   ): Promise<IfoodReviewSummaryResult> {
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${REVIEW_SUMMARY_PATH(merchantId)}`,
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -2406,7 +2432,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'POST',
       url: `${IFOOD_BASE_URL}${REVIEW_ANSWER_PATH(
         merchantId,
@@ -2490,7 +2516,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
 
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${path}`,
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -2579,7 +2605,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       );
     }
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'POST',
       url: `${IFOOD_BASE_URL}${SHIPPING_REQUEST_DRIVER_PATH(
         encodeURIComponent(order),
@@ -2629,7 +2655,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     const trimmedReason =
       typeof reason === 'string' && reason.trim() ? reason.trim() : null;
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'POST',
       url: `${IFOOD_BASE_URL}${SHIPPING_CANCEL_DRIVER_PATH(
         encodeURIComponent(order),
@@ -2714,7 +2740,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'POST',
       url: `${IFOOD_BASE_URL}${SHIPPING_EXTERNAL_ORDER_PATH(merchantId)}`,
       headers: {
@@ -2803,7 +2829,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       );
     }
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${SHIPPING_SAFE_DELIVERY_PATH(
         encodeURIComponent(order),
@@ -2893,6 +2919,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
     const accessToken = await this.accessToken(context);
     const record = await this.fetchOrder(
+      context,
       accessToken,
       event.orderId,
       event.code,
@@ -2968,7 +2995,7 @@ export class IfoodAdapter implements IntegrationAdapter {
         action === 'assignDriver'
           ? JSON.stringify(assignDriverBody(command.payload))
           : '{}';
-      const response = await this.http().request({
+      const response = await this.http(context).request({
         method: 'POST',
         url: `${IFOOD_BASE_URL}${LOGISTICS_ORDER_PATH(
           encodeURIComponent(command.externalId),
@@ -3018,7 +3045,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     externalId: string,
   ): Promise<IfoodCancellationReason[]> {
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${CANCELLATION_REASONS_PATH(
         encodeURIComponent(externalId),
@@ -3094,7 +3121,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
     try {
       const accessToken = await this.accessToken(context);
-      const response = await this.http().request({
+      const response = await this.http(context).request({
         method: 'POST',
         url: `${IFOOD_BASE_URL}${REQUEST_CANCELLATION_PATH(
           encodeURIComponent(command.externalId),
@@ -3173,7 +3200,7 @@ export class IfoodAdapter implements IntegrationAdapter {
           : '{}';
     }
     const accessToken = await this.accessToken(context);
-    const result = await this.http().request({
+    const result = await this.http(context).request({
       method: 'POST',
       url: `${IFOOD_BASE_URL}${path}`,
       headers: {
@@ -3206,7 +3233,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     externalId: string,
   ): Promise<IfoodDeliveryTrackingResult> {
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${TRACKING_PATH(encodeURIComponent(externalId))}`,
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -3317,7 +3344,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       );
     }
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'POST',
       url: `${IFOOD_BASE_URL}${path}`,
       headers: {
@@ -3379,7 +3406,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     });
     if (range.page !== undefined) query.set('page', String(range.page));
     if (range.size !== undefined) query.set('size', String(range.size));
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${FINANCIAL_EVENTS_PATH(merchantId)}?${query.toString()}`,
       headers: {
@@ -3494,7 +3521,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       endSalesDate: range.endDate,
       page: String(range.page ?? 1),
     });
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${FINANCIAL_SALES_PATH(merchantId)}?${query.toString()}`,
       headers: {
@@ -3536,7 +3563,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${FINANCIAL_RECONCILIATION_PATH(merchantId)}?competence=${competence}`,
       headers: {
@@ -3582,7 +3609,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       beginDate: range.beginDate,
       endDate: range.endDate,
     });
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'POST',
       url: `${IFOOD_BASE_URL}${FINANCIAL_ON_DEMAND_PATH(merchantId)}?${query.toString()}`,
       headers: {
@@ -3622,7 +3649,7 @@ export class IfoodAdapter implements IntegrationAdapter {
   ): Promise<IfoodOnDemandReconciliation> {
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${FINANCIAL_ON_DEMAND_PATH(merchantId)}/${encodeURIComponent(requestId)}`,
       headers: {
@@ -3682,7 +3709,7 @@ export class IfoodAdapter implements IntegrationAdapter {
   ): Promise<IfoodSettlementsPage> {
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${path(merchantId)}?${new URLSearchParams(query).toString()}`,
       headers: {
@@ -3769,7 +3796,7 @@ export class IfoodAdapter implements IntegrationAdapter {
         ? Math.min(options.size as number, MERCHANTS_LIST_MAX_SIZE)
         : 50;
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${MERCHANTS_LIST_PATH(page, size)}`,
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -3828,7 +3855,7 @@ export class IfoodAdapter implements IntegrationAdapter {
   ): Promise<IfoodMerchantDetails> {
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${MERCHANT_DETAILS_PATH(encodeURIComponent(merchantId))}`,
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -3901,7 +3928,7 @@ export class IfoodAdapter implements IntegrationAdapter {
   ): Promise<IfoodMerchantOperationStatus[]> {
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${MERCHANT_STATUS_PATH(merchantId)}`,
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -3979,7 +4006,7 @@ export class IfoodAdapter implements IntegrationAdapter {
   ): Promise<IfoodMerchantInterruption[]> {
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${INTERRUPTIONS_PATH(merchantId)}`,
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -4049,7 +4076,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'POST',
       url: `${IFOOD_BASE_URL}${INTERRUPTIONS_PATH(merchantId)}`,
       headers: {
@@ -4120,7 +4147,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'DELETE',
       url: `${IFOOD_BASE_URL}${INTERRUPTION_PATH(
         merchantId,
@@ -4156,7 +4183,7 @@ export class IfoodAdapter implements IntegrationAdapter {
   async fetchOpeningHours(context: AdapterContext): Promise<IfoodOpeningHours> {
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${OPENING_HOURS_PATH(merchantId)}`,
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -4230,7 +4257,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       );
     }
     const accessToken = await this.accessToken(context);
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'PUT',
       url: `${IFOOD_BASE_URL}${OPENING_HOURS_PATH(merchantId)}`,
       headers: {
@@ -4256,11 +4283,12 @@ export class IfoodAdapter implements IntegrationAdapter {
   }
 
   private async fetchOrder(
+    context: AdapterContext,
     accessToken: string,
     orderId: string,
     eventCode?: string,
   ): Promise<CanonicalRecord | null> {
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${ORDER_PATH(encodeURIComponent(orderId))}`,
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -4796,7 +4824,7 @@ export class IfoodAdapter implements IntegrationAdapter {
   private async requestAccessToken(context: AdapterContext, cacheKey: string) {
     const { clientId, clientSecret } = await this.resolveCredentials(context);
 
-    const response = await this.http().request({
+    const response = await this.http(context).request({
       method: 'POST',
       url: `${IFOOD_BASE_URL}${TOKEN_PATH}`,
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -4838,8 +4866,60 @@ export class IfoodAdapter implements IntegrationAdapter {
     return accessToken;
   }
 
-  private http() {
-    return this.configuredHttp ?? new FetchHttpTransport();
+  /**
+   * Transporte da chamada, envolvido pelo gravador de uso indevido quando ha
+   * um e a chamada tem conexao. O envoltorio so OBSERVA: resposta e erro
+   * seguem identicos, e uma falha do proprio gravador e engolida — a metrica
+   * nunca pode derrubar o polling que ela mede. Rejeicao pre-flight
+   * (`neverDispatched`: limiter/disjuntor) nao vira amostra, porque o
+   * parceiro nunca viu a requisicao e a politica dele nao a conta.
+   */
+  private http(
+    context?: Pick<AdapterContext, 'connectionId'>,
+  ): IntegrationHttpTransport {
+    const transport = this.configuredHttp ?? new FetchHttpTransport();
+    const sink = this.misuse;
+    const connectionId = context?.connectionId;
+    if (!sink || !connectionId) return transport;
+    return {
+      request: async (request) => {
+        let response: HttpResponse;
+        try {
+          response = await transport.request(request);
+        } catch (error) {
+          if (!requestNeverDispatched(error)) {
+            this.observeMisuse(sink, {
+              connectionId,
+              method: request.method,
+              url: request.url,
+              status: 0,
+              requestBody: request.body ?? null,
+            });
+          }
+          throw error;
+        }
+        this.observeMisuse(sink, {
+          connectionId,
+          method: request.method,
+          url: request.url,
+          status: response.status,
+          requestBody: request.body ?? null,
+          responseBody: response.body,
+        });
+        return response;
+      },
+    };
+  }
+
+  private observeMisuse(
+    sink: IfoodMisuseMetricsSink,
+    observation: IfoodRequestObservation,
+  ) {
+    try {
+      sink.record(observation);
+    } catch {
+      // Ver `http()`: o gravador nunca derruba a chamada observada.
+    }
   }
 }
 

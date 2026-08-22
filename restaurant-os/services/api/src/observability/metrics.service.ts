@@ -207,6 +207,42 @@ export type IntegrationMetricSnapshot = {
   unconfirmedCommands: Record<ProviderCommandType, number>;
 };
 
+/**
+ * Uso da API do iFood nas ultimas 24 h, por conexao — o que a politica de
+ * uso indevido do parceiro mede. Alimentado pela sonda de integracoes a
+ * partir do gravador (`IfoodMisuseMetricsService.snapshotAll`), que mescla
+ * os processos via Redis: o polling roda no worker e o scrape sai da API.
+ *
+ * Tipo proprio (e nao o snapshot do gravador) de proposito: a serie so
+ * carrega numero; `topOrders` e afins ficam na rota.
+ */
+export type IfoodMisuseMetricSnapshot = {
+  observedAtMs: number | null;
+  connections: IfoodMisuseConnectionMetric[];
+};
+
+export type IfoodMisuseConnectionMetric = {
+  connectionId: string;
+  families: Array<{
+    family: string;
+    requests: number;
+    errors4xx: number;
+    errors5xx: number;
+    transportFailures: number;
+    /** `null` = sem resposta do parceiro na janela. */
+    errorRatePct: number | null;
+  }>;
+  eventsReceived: number;
+  eventsAcknowledged: number;
+  redeliveredEvents: number;
+  ackRatioPct: number | null;
+  orderDetailOverReadOrders: number;
+  orderDetailMaxReads: number;
+  pollingMinIntervalMs: number | null;
+  /** Tipo -> 1 quando violado AGORA, 0 caso contrario; todos os tipos saem. */
+  violations: Record<string, 0 | 1>;
+};
+
 export type DatabaseMetricSnapshot = {
   observedAtMs: number | null;
   maxSnapshotAgeSeconds: number;
@@ -354,6 +390,7 @@ export class MetricsService {
   private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
   private outbox: OutboxMetricSnapshot | null = null;
   private integrations: IntegrationMetricSnapshot | null = null;
+  private ifoodMisuse: IfoodMisuseMetricSnapshot | null = null;
   private database: DatabaseMetricSnapshot | null = null;
   private inFlight = 0;
 
@@ -422,6 +459,17 @@ export class MetricsService {
       pendingCommands: { ...snapshot.pendingCommands },
       unconfirmedCommands: { ...snapshot.unconfirmedCommands },
       oldestDueCommandAgeSeconds: { ...snapshot.oldestDueCommandAgeSeconds },
+    };
+  }
+
+  observeIfoodMisuse(snapshot: IfoodMisuseMetricSnapshot) {
+    this.ifoodMisuse = {
+      observedAtMs: snapshot.observedAtMs,
+      connections: snapshot.connections.map((connection) => ({
+        ...connection,
+        families: connection.families.map((family) => ({ ...family })),
+        violations: { ...connection.violations },
+      })),
     };
   }
 
@@ -674,6 +722,7 @@ export class MetricsService {
     this.renderDatabase(lines);
     this.renderOutbox(lines);
     this.renderIntegrations(lines);
+    this.renderIfoodMisuse(lines);
     this.renderInbox(lines);
     this.renderPublicQuoteQuota(lines);
     this.renderPublicOrder(lines);
@@ -888,6 +937,96 @@ export class MetricsService {
       lines.push(
         `restaurant_os_integration_unconfirmed_commands${labelSet({ type })} ${snapshot.unconfirmedCommands[type] ?? 0}`,
       );
+    }
+  }
+
+  private renderIfoodMisuse(lines: string[]) {
+    const snapshot = this.ifoodMisuse;
+    if (!snapshot) return;
+    const connections = [...snapshot.connections].sort((a, b) =>
+      a.connectionId.localeCompare(b.connectionId),
+    );
+    lines.push(
+      '# HELP restaurant_os_ifood_api_requests_24h Chamadas a API do iFood nas ultimas 24 h, por conexao e familia de endpoint.',
+      '# TYPE restaurant_os_ifood_api_requests_24h gauge',
+    );
+    for (const connection of connections) {
+      for (const family of connection.families) {
+        lines.push(
+          `restaurant_os_ifood_api_requests_24h${labelSet({ connection: connection.connectionId, family: family.family })} ${family.requests}`,
+        );
+      }
+    }
+    lines.push(
+      '# HELP restaurant_os_ifood_api_errors_24h Respostas de erro da API do iFood nas ultimas 24 h, por conexao, familia e classe (4xx, 5xx, transport).',
+      '# TYPE restaurant_os_ifood_api_errors_24h gauge',
+    );
+    for (const connection of connections) {
+      for (const family of connection.families) {
+        const base = {
+          connection: connection.connectionId,
+          family: family.family,
+        };
+        lines.push(
+          `restaurant_os_ifood_api_errors_24h${labelSet({ ...base, class: '4xx' })} ${family.errors4xx}`,
+          `restaurant_os_ifood_api_errors_24h${labelSet({ ...base, class: '5xx' })} ${family.errors5xx}`,
+          `restaurant_os_ifood_api_errors_24h${labelSet({ ...base, class: 'transport' })} ${family.transportFailures}`,
+        );
+      }
+    }
+    lines.push(
+      '# HELP restaurant_os_ifood_api_error_rate_pct Taxa de erro (4xx+5xx sobre respostas) na API do iFood nas ultimas 24 h; -1 significa sem resposta na janela.',
+      '# TYPE restaurant_os_ifood_api_error_rate_pct gauge',
+    );
+    for (const connection of connections) {
+      for (const family of connection.families) {
+        lines.push(
+          `restaurant_os_ifood_api_error_rate_pct${labelSet({ connection: connection.connectionId, family: family.family })} ${(family.errorRatePct ?? -1).toFixed(2)}`,
+        );
+      }
+    }
+    lines.push(
+      '# HELP restaurant_os_ifood_events_received_24h Eventos entregues pelo polling do iFood nas ultimas 24 h.',
+      '# TYPE restaurant_os_ifood_events_received_24h gauge',
+      '# HELP restaurant_os_ifood_events_acknowledged_24h Eventos confirmados (acknowledgment) ao iFood nas ultimas 24 h.',
+      '# TYPE restaurant_os_ifood_events_acknowledged_24h gauge',
+      '# HELP restaurant_os_ifood_events_redelivered_24h Eventos que o iFood reentregou por falta de ack (strike) nas ultimas 24 h.',
+      '# TYPE restaurant_os_ifood_events_redelivered_24h gauge',
+      '# HELP restaurant_os_ifood_ack_ratio_pct Eventos confirmados sobre entregues nas ultimas 24 h; -1 significa nenhum evento.',
+      '# TYPE restaurant_os_ifood_ack_ratio_pct gauge',
+      '# HELP restaurant_os_ifood_order_detail_overread_orders Pedidos cujo detalhe foi lido mais de 10 vezes nas ultimas 24 h.',
+      '# TYPE restaurant_os_ifood_order_detail_overread_orders gauge',
+      '# HELP restaurant_os_ifood_order_detail_max_reads Maior numero de leituras do detalhe de um mesmo pedido nas ultimas 24 h.',
+      '# TYPE restaurant_os_ifood_order_detail_max_reads gauge',
+      '# HELP restaurant_os_ifood_polling_min_interval_seconds Menor intervalo entre dois pollings respondidos nas ultimas 24 h; -1 significa menos de dois pollings.',
+      '# TYPE restaurant_os_ifood_polling_min_interval_seconds gauge',
+    );
+    for (const connection of connections) {
+      const labels = labelSet({ connection: connection.connectionId });
+      lines.push(
+        `restaurant_os_ifood_events_received_24h${labels} ${connection.eventsReceived}`,
+        `restaurant_os_ifood_events_acknowledged_24h${labels} ${connection.eventsAcknowledged}`,
+        `restaurant_os_ifood_events_redelivered_24h${labels} ${connection.redeliveredEvents}`,
+        `restaurant_os_ifood_ack_ratio_pct${labels} ${(connection.ackRatioPct ?? -1).toFixed(2)}`,
+        `restaurant_os_ifood_order_detail_overread_orders${labels} ${connection.orderDetailOverReadOrders}`,
+        `restaurant_os_ifood_order_detail_max_reads${labels} ${connection.orderDetailMaxReads}`,
+        `restaurant_os_ifood_polling_min_interval_seconds${labels} ${
+          connection.pollingMinIntervalMs === null
+            ? '-1'
+            : (connection.pollingMinIntervalMs / 1000).toFixed(3)
+        }`,
+      );
+    }
+    lines.push(
+      '# HELP restaurant_os_ifood_misuse_violation A politica de uso indevido do iFood esta sendo violada AGORA (1) por esta conexao e tipo.',
+      '# TYPE restaurant_os_ifood_misuse_violation gauge',
+    );
+    for (const connection of connections) {
+      for (const type of Object.keys(connection.violations).sort()) {
+        lines.push(
+          `restaurant_os_ifood_misuse_violation${labelSet({ connection: connection.connectionId, type })} ${connection.violations[type]}`,
+        );
+      }
     }
   }
 

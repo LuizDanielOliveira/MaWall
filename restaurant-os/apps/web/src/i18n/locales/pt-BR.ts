@@ -3399,6 +3399,11 @@ const ptBR = {
         pickupCodeValidated: "Código de coleta validado",
         dropCodeValidated: "Código de entrega validado",
         cancellationRequestFailed: "iFood negou o cancelamento",
+        cancellationRequested: "Cancelamento solicitado ao iFood",
+        consumerCancellationRequested: "Cliente pediu o cancelamento pelo app",
+        deliveryCancellationRequested: "Entrega do iFood pediu o cancelamento",
+        consumerCancellationAccepted: "Cancelamento do cliente aceito",
+        consumerCancellationDenied: "Cancelamento do cliente negado",
       },
       checkPickup: "Conferir código da coleta",
       pickupCheckLabel: "Digite o código que o entregador informou",
@@ -3475,6 +3480,35 @@ const ptBR = {
       refusedTitle: "O iFood negou o cancelamento",
       refusedBody:
         "A recusa vale aqui, mas o pedido continua ativo no iFood — trate-o lá para a loja não ser penalizada.",
+      chip: {
+        requested: "Cancelamento solicitado ao iFood",
+        cancelledByPartner: "Cancelado pelo iFood",
+        refused: "iFood recusou o cancelamento",
+        unconfirmed: "iFood não confirmou o cancelamento",
+        notDelivered: "iFood não foi avisado",
+      },
+      requestedTitle: "Cancelamento solicitado ao iFood",
+      requestedBody:
+        "O pedido já parou aqui; o iFood ainda não respondeu. Ele só vira cancelado de verdade quando o iFood confirmar.",
+      requestedBy: "Pedido por {{name}}",
+      requestedReason: "Motivo: {{reason}}",
+      requestedCode: "Código do catálogo: {{code}}",
+      cancelledByPartnerTitle: "Cancelado pelo iFood",
+      cancelledByPartnerBody:
+        "O iFood confirmou o cancelamento. Conta e estoque foram acertados automaticamente quando possível.",
+      unconfirmedTitle: "O iFood não confirmou o cancelamento",
+      unconfirmedBody:
+        "O pedido de cancelamento não teve resposta. Confira no Gestor de Pedidos antes de reabrir: o pedido pode estar vivo lá.",
+      notDeliveredTitle: "O iFood não foi avisado",
+      notDeliveredBody:
+        "Esta conexão não envia cancelamento ao iFood. O pedido foi cancelado só aqui — trate-o no Gestor de Pedidos.",
+      partnerReason: "Resposta do iFood: {{reason}}",
+      reopenHint:
+        "O pedido continua ativo no iFood. Reabra aqui para a cozinha voltar a produzi-lo, ou cancele-o no Gestor de Pedidos.",
+      reopen: "Reabrir pedido",
+      reopening: "Reabrindo...",
+      reopened: "Pedido reaberto — a produção voltou ao estado anterior.",
+      reopenError: "Não consegui reabrir o pedido agora. Tente de novo.",
     },
     channelPayment: {
       title: "Pagamento do canal",

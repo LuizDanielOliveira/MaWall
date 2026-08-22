@@ -3,6 +3,7 @@ import {
   Logger,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
@@ -32,7 +33,16 @@ import {
   safeErrorDescriptor,
 } from '../observability/safe-log';
 import { SettingsService } from '../settings/settings.service';
-import { PUBLIC_LINK_DELIVERY_WITHOUT_RUN } from './alert.constants';
+import {
+  CHANNEL_API_MISUSE,
+  PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
+} from './alert.constants';
+import {
+  describeIfoodMisuseViolation,
+  withInactivityFallback,
+  type IfoodMisuseSnapshot,
+} from '../integrations/ifood-misuse-metrics';
+import { IfoodMisuseMetricsService } from '../integrations/ifood-misuse-metrics.service';
 import {
   OperationalAlertsService,
   type AlertInput,
@@ -175,6 +185,9 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     private readonly alerts: OperationalAlertsService,
     private readonly audit: AuditLogService,
     private readonly idempotency: IdempotencyService,
+    // Opcional: o spec constroi o motor sem ele e a checagem do iFood e pulada.
+    @Optional()
+    private readonly ifoodMisuse?: IfoodMisuseMetricsService,
   ) {}
 
   onModuleInit() {
@@ -332,6 +345,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkReservations(ctx, settings, now, claim);
           await this.checkWaitlist(ctx, settings, now, claim);
           await this.checkChannelIntegration(ctx, now, claim);
+          await this.checkIfoodApiMisuse(ctx, now, claim);
           await this.checkIdempotencyPressure(ctx, claim);
           await this.checkPublicStorefrontFlood(
             ctx,
@@ -1034,6 +1048,85 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       degraded,
     );
     await this.resolveStaleAlerts(claim, ['CHANNEL_COMMAND_STUCK'], stuck);
+  }
+
+  // ---- Uso indevido da API do iFood --------------------------------------
+
+  /**
+   * AVISA ANTES DE O PARCEIRO BLOQUEAR A INTEGRACAO.
+   *
+   * A politica de uso indevido do iFood mede nas ultimas 24 h: taxa de erro
+   * por endpoint, ack de eventos abaixo de 95% (100 strikes = 5 min de
+   * bloqueio), o mesmo pedido lido mais de 10 vezes, polling abaixo de 30 s e
+   * 90 dias sem uso. Nenhuma dessas condicoes produz erro numa tela — o que
+   * aparece e a loja parando de receber pedido.
+   *
+   * O retrato vem do gravador (`IfoodMisuseMetricsService`), que mescla o
+   * que o worker do polling mediu com o que este processo mediu. Um alerta
+   * por conexao, com o resumo das violacoes; some sozinho quando o retrato
+   * volta a ficar limpo.
+   */
+  private async checkIfoodApiMisuse(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    if (!this.ifoodMisuse) return;
+    const connections = await this.prisma.integrationConnection.findMany({
+      where: {
+        // Literais (nao spread) pelo mesmo motivo de checkChannelIntegration:
+        // a catraca de escopo de tenant le o texto dos argumentos.
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        provider: 'ifood',
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      select: { id: true, displayName: true, lastSuccessfulSyncAt: true },
+    });
+
+    const violating: string[] = [];
+    for (const connection of connections) {
+      let report: IfoodMisuseSnapshot;
+      try {
+        report = withInactivityFallback(
+          await this.ifoodMisuse.snapshot(connection.id, now.getTime()),
+          connection.lastSuccessfulSyncAt?.getTime() ?? null,
+        );
+      } catch {
+        // Retrato indisponivel nao e violacao; o alerta anterior, se houver,
+        // e resolvido abaixo so quando a leitura volta limpa.
+        continue;
+      }
+      if (report.violations.length === 0) continue;
+      violating.push(connection.id);
+      const critical = report.violations.some(
+        (violation) =>
+          violation.type === 'ACK_RATIO_LOW' ||
+          violation.type === 'POLLING_TOO_FAST',
+      );
+      const summary = report.violations
+        .map((violation) => describeIfoodMisuseViolation(violation))
+        .join(' · ');
+      await this.upsertAlert(claim, {
+        ...ctx,
+        type: CHANNEL_API_MISUSE,
+        severity: critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
+        title: 'Uso da API do iFood fora da política',
+        message: `${connection.displayName}: ${summary}. O iFood pode bloquear a integração; abra Integrações > Saúde.`,
+        entity: 'IntegrationConnection',
+        entityId: connection.id,
+        metadata: {
+          violations: report.violations.map((violation) => violation.type),
+          observedAt: new Date(report.observedAtMs).toISOString(),
+        },
+      });
+    }
+    await this.resolveStaleAlerts(claim, [CHANNEL_API_MISUSE], violating);
   }
 
   // ---- Pressao de comandos ambiguos --------------------------------------

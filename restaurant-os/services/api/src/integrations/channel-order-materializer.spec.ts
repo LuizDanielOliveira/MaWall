@@ -1666,3 +1666,37 @@ describe('CANCELLATION_REQUEST_FAILED na linha do tempo', () => {
     ]);
   });
 });
+
+describe('pedidos de cancelamento do polling na linha do tempo', () => {
+  it.each([
+    'CANCELLATION_REQUESTED',
+    'CONSUMER_CANCELLATION_REQUESTED',
+    'DELIVERY_CANCELLATION_REQUESTED',
+  ])('%s deixa de ser so confirmado: entra na timeline com o motivo do parceiro', (fullCode) => {
+    const grouped = groupLogisticsEventsByOrder([
+      {
+        fullCode,
+        orderId: 'order-1',
+        createdAt: '2026-08-22T12:00:00.000Z',
+        metadata: {
+          CANCEL_CODE: '501',
+          CANCEL_REASON: 'PROBLEMAS DE SISTEMA NA LOJA',
+          CANCEL_ORIGIN: 'MERCHANT',
+          // Objeto aninhado e descartado: o metadata persistido e ENXUTO.
+          CANCELLATION_OCCURRENCE: { restaurant: {} },
+        },
+      },
+    ]);
+    expect(grouped.get('order-1')).toEqual([
+      {
+        fullCode,
+        at: '2026-08-22T12:00:00.000Z',
+        metadata: {
+          CANCEL_CODE: '501',
+          CANCEL_REASON: 'PROBLEMAS DE SISTEMA NA LOJA',
+          CANCEL_ORIGIN: 'MERCHANT',
+        },
+      },
+    ]);
+  });
+});

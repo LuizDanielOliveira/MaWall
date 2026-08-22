@@ -456,6 +456,85 @@
   font-size: 10px;
 }
 
+/* Uso da API do iFood (aba Saude): mesma casca do data-health-card, mais a
+   tabela por endpoint e a lista de violacoes. */
+.ifood-usage-card > div {
+  grid-template-columns: repeat(4, 1fr);
+}
+.ifood-usage-card .ifood-usage-meta {
+  display: block;
+  margin-top: 8px;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
+.ifood-usage-card .ifood-usage-heading {
+  margin: 12px 0 6px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ros-text-muted);
+}
+.ifood-usage-violations {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ifood-usage-violations li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--ros-warning) 45%, var(--ros-border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ros-warning) 8%, transparent);
+  color: var(--ros-text);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.ifood-usage-violations li svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ros-warning);
+}
+/* `.data-health-card > div` e o grid de 4 colunas dos numeros; a tabela e
+   outro div filho direto e precisa sair dele, senao fica numa coluna so. */
+.ifood-usage-card > .ifood-usage-table-wrap {
+  display: block;
+  grid-template-columns: none;
+  overflow-x: auto;
+}
+.ifood-usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.ifood-usage-table th,
+.ifood-usage-table td {
+  padding: 5px 8px;
+  text-align: right;
+  border-top: 1px solid var(--ros-border);
+  white-space: nowrap;
+}
+.ifood-usage-table th:first-child,
+.ifood-usage-table td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+.ifood-usage-table th {
+  border-top: 0;
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.ifood-usage-table tr.is-violated td {
+  color: var(--ros-warning);
+  font-weight: 600;
+}
+
 .sync-timeline,
 .issue-list {
   display: grid;

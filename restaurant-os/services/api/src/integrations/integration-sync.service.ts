@@ -7,6 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import {
+  BillStatus,
   FiscalDocumentStatus,
   FiscalDocumentType,
   IntegrationAuthorityMode,
@@ -29,6 +30,8 @@ import { randomUUID } from 'node:crypto';
 import { formatMoney, type Regionalization } from '@restaurant-os/money-core';
 import { PrismaService } from '../database/prisma.service';
 import { cancelDeliveryWithin } from '../delivery/cancel-delivery-within';
+import { releaseOrderItemsWithin } from '../inventory/release-order-items';
+import { CANCELLATION_REFUSED_ISSUE_TYPE } from './channel-cancellation-state';
 import {
   descendingDateIdWhere,
   type PreparedCursorRequest,
@@ -416,11 +419,13 @@ export class IntegrationSyncService {
    * anterior ainda roda.
    */
   async enqueueDueConnections(nowValue = new Date()) {
-    // 30s e o teto que o iFood aceita para manter a loja online. O limite
-    // inferior evita que uma configuracao errada vire martelo no provedor.
+    // 30s e o teto que o iFood aceita para manter a loja online E o piso que
+    // ele exige: polling mais rapido que 30 s conta como uso indevido (politica
+    // de misuse do parceiro). O piso local e 30 por isso — uma configuracao
+    // errada nao pode virar martelo nem infracao no provedor.
     const configured = Number(process.env.CHANNEL_SYNC_INTERVAL_SECONDS ?? 30);
     const intervalSeconds = Number.isFinite(configured)
-      ? Math.min(300, Math.max(5, configured))
+      ? Math.min(300, Math.max(30, configured))
       : 30;
     const dueBefore = new Date(nowValue.getTime() - intervalSeconds * 1_000);
 
@@ -2617,7 +2622,89 @@ export async function drainProviderCommands(
         respondedAt: transition.respondedAt ?? command.respondedAt,
       },
     });
+
+    // CANCELAMENTO QUE O PARCEIRO NAO ACEITOU (ou nao confirmou) NAO PODE SER
+    // MUDO. O pedido esta CANCELLED aqui e VIVO no iFood: a cozinha parou, o
+    // cliente espera e a loja e penalizada. A pendencia CRITICAL e o alerta
+    // operacional (mesmo motor de ORDER_DETAIL_UNAVAILABLE), com o motivo do
+    // parceiro — e e ela que a tela do pedido le para oferecer "Reabrir".
+    if (
+      command.type === ProviderCommandType.REQUEST_CANCELLATION &&
+      (transition.status === ProviderCommandStatus.FAILED ||
+        transition.status === ProviderCommandStatus.REJECTED)
+    ) {
+      try {
+        await raiseCancellationRefusedIssue(prisma, command, {
+          status: transition.status,
+          error: transition.lastError ?? 'sem detalhe do parceiro',
+          now,
+        });
+      } catch (error) {
+        providerCommandDrainLogger.error(
+          `Falha ao registrar pendencia de cancelamento recusado (${command.externalId}): ${safeErrorMessage(error)}`,
+        );
+      }
+    }
   }
+}
+
+/**
+ * Pendencia `CANCELLATION_REFUSED_BY_PARTNER`, uma por pedido externo.
+ *
+ * `executionRevision` fixo em 1 de proposito: o drain nao carrega a revisao
+ * da conexao, e a pendencia e do PEDIDO — ela precisa ser encontrada (e
+ * resolvida pelo "Reabrir") pela chave estavel (tipo, pedido), nao por
+ * revisao de sincronizacao.
+ */
+async function raiseCancellationRefusedIssue(
+  prisma: Pick<PrismaService, 'integrationReconciliationIssue'>,
+  command: {
+    tenantId: string;
+    branchId: string;
+    connectionId: string;
+    externalId: string;
+    payload: Prisma.JsonValue | null;
+  },
+  outcome: { status: ProviderCommandStatus; error: string; now: Date },
+) {
+  const payload =
+    command.payload && typeof command.payload === 'object'
+      ? (command.payload as Record<string, unknown>)
+      : {};
+  const orderId =
+    typeof payload.orderId === 'string' ? (payload.orderId as string) : null;
+  const issueKey = `${CANCELLATION_REFUSED_ISSUE_TYPE}:${command.externalId}`;
+  const actual = {
+    orderId,
+    commandStatus: outcome.status,
+    partnerReason: outcome.error,
+    at: outcome.now.toISOString(),
+  };
+  await prisma.integrationReconciliationIssue.upsert({
+    where: {
+      connectionId_executionRevision_issueKey: {
+        connectionId: command.connectionId,
+        executionRevision: 1,
+        issueKey,
+      },
+    },
+    create: {
+      tenantId: command.tenantId,
+      branchId: command.branchId,
+      connectionId: command.connectionId,
+      executionRevision: 1,
+      issueKey,
+      issueType: CANCELLATION_REFUSED_ISSUE_TYPE,
+      severity: 'CRITICAL',
+      entityType: IntegrationEntityType.ORDER,
+      externalId: command.externalId,
+      localEntityType: 'Order',
+      localEntityId: orderId,
+      expected: { partnerStatus: 'CANCELLED' },
+      actual,
+    },
+    update: { lastSeenAt: outcome.now, status: 'OPEN', resolvedAt: null, actual },
+  });
 }
 
 async function winningRecordsForEntity(
@@ -3291,6 +3378,9 @@ export async function linkChannelOrders(
       },
       select: {
         orderId: true,
+        // O status externo ANTERIOR: e por ele que o CAN sobre um pedido ja
+        // cancelado aqui (a casa pediu) sabe se e novidade ou reentrega.
+        externalStatus: true,
         materializedAt: true,
         grossCents: true,
         deliveryFeeCents: true,
@@ -3550,25 +3640,55 @@ export async function linkChannelOrders(
               }
             : { status: OrderStatus.DELIVERED },
       });
+      // O CAN tem efeitos em DUAS camadas, e elas nao nascem juntas:
+      //
+      // 1. a TRANSICAO (pedido/comandas/itens/corrida) so acontece uma vez,
+      //    quando o pedido ainda estava vivo aqui — `transitioned.count`;
+      // 2. a LIQUIDACAO (conta e estoque) precisa rodar TAMBEM quando o
+      //    pedido ja estava CANCELLED localmente, porque foi a casa que pediu
+      //    o cancelamento (`cancelAccepted`) e o CAN e o parceiro CONFIRMANDO.
+      //    Ate 22/08/2026 esse caminho nao tocava em nada: a conta ficava
+      //    PAYMENT_REQUESTED para sempre e o insumo baixado nunca voltava.
+      //
+      // A liquidacao e idempotente por construcao (CAS de status na conta;
+      // chave unica do movimento no estoque), entao o evento reentregue nao
+      // dobra nada — e a auditoria so e escrita quando algo de fato mudou.
+      let cancellationEffects: PartnerCancellationEffects | null = null;
+      if (terminalStatus === OrderStatus.CANCELLED) {
+        // Guarda dos itens ANTES de marca-los CANCELLED: a devolucao ao
+        // estoque decide pelos carimbos, que sobrevivem; o status nao.
+        const ticketsCancelled =
+          transitioned.count === 1
+            ? // A cozinha para junto: comanda aberta de venda cancelada e
+              // producao que ninguem vai servir.
+              (
+                await tx.kitchenTicket.updateMany({
+                  where: {
+                    orderId: existing.orderId,
+                    tenantId: connection.tenantId,
+                    branchId: connection.branchId,
+                    status: {
+                      in: [
+                        KitchenTicketStatus.OPEN,
+                        KitchenTicketStatus.IN_PREPARATION,
+                        KitchenTicketStatus.READY,
+                      ],
+                    },
+                  },
+                  data: { status: KitchenTicketStatus.CANCELLED },
+                })
+              ).count
+            : 0;
+        cancellationEffects = await settlePartnerCancellation(tx, connection, {
+          orderId: existing.orderId,
+          externalId: record.externalId,
+          executionRevision,
+          now,
+        });
+        cancellationEffects.ticketsCancelled = ticketsCancelled;
+      }
       if (transitioned.count === 1) {
         if (terminalStatus === OrderStatus.CANCELLED) {
-          // A cozinha para junto: comanda aberta de venda cancelada e
-          // producao que ninguem vai servir.
-          await tx.kitchenTicket.updateMany({
-            where: {
-              orderId: existing.orderId,
-              tenantId: connection.tenantId,
-              branchId: connection.branchId,
-              status: {
-                in: [
-                  KitchenTicketStatus.OPEN,
-                  KitchenTicketStatus.IN_PREPARATION,
-                  KitchenTicketStatus.READY,
-                ],
-              },
-            },
-            data: { status: KitchenTicketStatus.CANCELLED },
-          });
           // Os ITENS tambem: o KDS filtra comanda por status, mas e a tag de
           // item cancelado que a cozinha ve e o relatorio conta. Sem isto a
           // comanda sumia da tela sem dizer por que — e o analista da
@@ -3590,7 +3710,8 @@ export async function linkChannelOrders(
           });
           // Trilha: quem cancelou foi o parceiro, sem usuario local. A
           // auditoria e o que permite responder "quando e por quem" numa
-          // contestacao de cliente.
+          // contestacao de cliente — e LISTA o que o CAN fez com a conta, o
+          // estoque e as comandas, porque e isso que o caixa pergunta depois.
           await tx.auditLog.create({
             data: {
               tenantId: connection.tenantId,
@@ -3605,6 +3726,7 @@ export async function linkChannelOrders(
                 connectionId: connection.id,
                 externalId: record.externalId,
                 externalStatus,
+                effects: cancellationEffects as unknown as Prisma.InputJsonValue,
               },
             },
           });
@@ -3654,6 +3776,40 @@ export async function linkChannelOrders(
           }
         }
         updatedSink?.push(existing.orderId);
+      } else if (cancellationEffects) {
+        // O pedido JA estava cancelado aqui (a casa pediu, via
+        // REQUEST_CANCELLATION) e o CAN e o parceiro confirmando: a conta e o
+        // estoque sao liquidados agora, com trilha propria — e a tela sai de
+        // "cancelamento solicitado" para "cancelado pelo iFood".
+        if (cancellationEffects.changed) {
+          await tx.auditLog.create({
+            data: {
+              tenantId: connection.tenantId,
+              branchId: connection.branchId,
+              userId: null,
+              action: 'channel_order.cancellation_confirmed_by_partner',
+              entity: 'Order',
+              entityId: existing.orderId,
+              before: { status: OrderStatus.CANCELLED },
+              after: { status: OrderStatus.CANCELLED },
+              metadata: {
+                connectionId: connection.id,
+                externalId: record.externalId,
+                externalStatus,
+                effects:
+                  cancellationEffects as unknown as Prisma.InputJsonValue,
+              },
+            },
+          });
+        }
+        // `order.updated` so quando algo mudou de fato (liquidacao ou o
+        // proprio status externo): o evento reentregue nao acorda a tela.
+        if (
+          cancellationEffects.changed ||
+          existing.externalStatus !== externalStatus
+        ) {
+          updatedSink?.push(existing.orderId);
+        }
       }
     }
 
@@ -4169,6 +4325,229 @@ async function raiseTerminalDivergenceIssue(
     },
     update: { lastSeenAt: new Date(), actual },
   });
+}
+
+/**
+ * Pendencia por PEDIDO, generica: uma por (tipo, pedido externo); reentrega
+ * do evento so renova `lastSeenAt` e o `actual`. E a mesma forma de
+ * `raiseTerminalDivergenceIssue` e de `ORDER_DETAIL_UNAVAILABLE`, que e o
+ * motor de alerta operacional que a Central de Integracoes ja mostra.
+ */
+async function raiseChannelOrderIssue(
+  tx: Prisma.TransactionClient,
+  connection: { id: string; tenantId: string; branchId: string },
+  input: {
+    issueType: string;
+    severity: 'CRITICAL' | 'WARNING';
+    externalId: string;
+    orderId: string | null;
+    localEntityType?: string;
+    localEntityId?: string | null;
+    executionRevision: number;
+    expected: Prisma.InputJsonValue;
+    actual: Prisma.InputJsonValue;
+  },
+) {
+  const issueKey = `${input.issueType}:${input.externalId}`;
+  await tx.integrationReconciliationIssue.upsert({
+    where: {
+      connectionId_executionRevision_issueKey: {
+        connectionId: connection.id,
+        executionRevision: input.executionRevision,
+        issueKey,
+      },
+    },
+    create: {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      connectionId: connection.id,
+      executionRevision: input.executionRevision,
+      issueKey,
+      issueType: input.issueType,
+      severity: input.severity,
+      entityType: IntegrationEntityType.ORDER,
+      externalId: input.externalId,
+      localEntityType: input.localEntityType ?? 'Order',
+      localEntityId: input.localEntityId ?? input.orderId,
+      expected: input.expected,
+      actual: input.actual,
+    },
+    update: { lastSeenAt: new Date(), actual: input.actual },
+  });
+}
+
+/** O que o CAN do parceiro fez com a conta e o estoque — vai para a auditoria. */
+export type PartnerCancellationEffects = {
+  bill:
+    | { effect: 'NONE' }
+    | { effect: 'ALREADY_CANCELLED'; billId: string }
+    | { effect: 'CANCELLED'; billId: string; status: string }
+    | {
+        effect: 'NEEDS_REFUND';
+        billId: string;
+        status: string;
+        paidCents: number;
+      };
+  stock:
+    | { effect: 'NOTHING_TO_RELEASE' }
+    | {
+        effect: 'RELEASED';
+        lines: Array<{
+          orderItemId: string;
+          ingredientId: string;
+          quantity: number;
+          movementId: string;
+        }>;
+        alreadyReleased: string[];
+      }
+    | { effect: 'PREPARATION_STARTED'; startedItemIds: string[] };
+  ticketsCancelled: number;
+  /** Algo foi ESCRITO nesta passagem (conta cancelada ou insumo devolvido). */
+  changed: boolean;
+};
+
+/**
+ * LIQUIDA a conta e o estoque de um pedido que o parceiro cancelou.
+ *
+ * (a) CONTA. A conta do canal nasce `PAYMENT_REQUESTED` (a receber na
+ *     porta) e sem pagamento. Com o pedido cancelado ela vira CANCELLED na
+ *     mesma transacao — senao fica "a receber" para sempre, contando no
+ *     caixa uma venda que nao existe. Conta com pagamento registrado NAO e
+ *     cancelada: dinheiro que entrou precisa de estorno, e estorno e decisao
+ *     humana — vira pendencia CRITICAL `BILL_NEEDS_REFUND`.
+ *
+ * (b) ESTOQUE. So volta quando NENHUM item comecou o preparo; pedido em
+ *     preparo e desperdicio, nao estoque, e isso fica registrado no
+ *     `effects` da auditoria em vez de sumir. Ver `release-order-items.ts`.
+ *
+ * Idempotente: a conta so transiciona por CAS de status, e a devolucao e
+ * protegida pela chave unica do movimento. `changed` diz se ESTA passagem
+ * escreveu algo — e o que decide se ha auditoria a gravar.
+ */
+async function settlePartnerCancellation(
+  tx: Prisma.TransactionClient,
+  connection: { id: string; tenantId: string; branchId: string },
+  input: {
+    orderId: string;
+    externalId: string;
+    executionRevision: number;
+    now: Date;
+  },
+): Promise<PartnerCancellationEffects> {
+  const scope = { tenantId: connection.tenantId, branchId: connection.branchId };
+  let changed = false;
+
+  let billEffect: PartnerCancellationEffects['bill'] = { effect: 'NONE' };
+  const bill = await tx.bill.findFirst({
+    where: {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      orderId: input.orderId,
+    },
+    select: { id: true, status: true, paidCents: true },
+  });
+  if (bill) {
+    const unpaidOpen =
+      (bill.status === BillStatus.OPEN ||
+        bill.status === BillStatus.PAYMENT_REQUESTED) &&
+      bill.paidCents === 0;
+    if (bill.status === BillStatus.CANCELLED) {
+      billEffect = { effect: 'ALREADY_CANCELLED', billId: bill.id };
+    } else if (unpaidOpen) {
+      const cancelled = await tx.bill.updateMany({
+        where: {
+          id: bill.id,
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          status: { in: [BillStatus.OPEN, BillStatus.PAYMENT_REQUESTED] },
+          paidCents: 0,
+        },
+        data: {
+          status: BillStatus.CANCELLED,
+          closedAt: input.now,
+          closedBy: null,
+        },
+      });
+      if (cancelled.count === 1) {
+        changed = true;
+        billEffect = {
+          effect: 'CANCELLED',
+          billId: bill.id,
+          status: bill.status,
+        };
+      } else {
+        // Perdeu a corrida para um pagamento que entrou agora: cai no caso
+        // de estorno na proxima passagem (o evento continua reentregue ate o
+        // commit; aqui so nao se finge que cancelou).
+        billEffect = {
+          effect: 'NEEDS_REFUND',
+          billId: bill.id,
+          status: bill.status,
+          paidCents: bill.paidCents,
+        };
+      }
+    } else {
+      billEffect = {
+        effect: 'NEEDS_REFUND',
+        billId: bill.id,
+        status: bill.status,
+        paidCents: bill.paidCents,
+      };
+    }
+    if (billEffect.effect === 'NEEDS_REFUND') {
+      await raiseChannelOrderIssue(tx, connection, {
+        issueType: 'BILL_NEEDS_REFUND',
+        severity: 'CRITICAL',
+        externalId: input.externalId,
+        orderId: input.orderId,
+        localEntityType: 'Bill',
+        localEntityId: bill.id,
+        executionRevision: input.executionRevision,
+        expected: { billStatus: BillStatus.CANCELLED, paidCents: 0 },
+        actual: {
+          orderId: input.orderId,
+          billStatus: bill.status,
+          paidCents: bill.paidCents,
+          detail:
+            'Pedido cancelado no parceiro com pagamento registrado na conta; ' +
+            'estorno e decisao humana.',
+        },
+      });
+    }
+  }
+
+  const items = await tx.orderItem.findMany({
+    where: {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      orderId: input.orderId,
+    },
+    select: { id: true },
+  });
+  const release = await releaseOrderItemsWithin(
+    tx,
+    { ...scope, orderId: input.orderId },
+    items.map((item) => item.id),
+    'Devolucao ao estoque: pedido cancelado no canal pelo parceiro.',
+  );
+  let stockEffect: PartnerCancellationEffects['stock'];
+  if (release.outcome === 'RELEASED') {
+    if (release.lines.length > 0) changed = true;
+    stockEffect = {
+      effect: 'RELEASED',
+      lines: release.lines,
+      alreadyReleased: release.alreadyReleased,
+    };
+  } else if (release.outcome === 'PREPARATION_STARTED') {
+    stockEffect = {
+      effect: 'PREPARATION_STARTED',
+      startedItemIds: release.startedItemIds,
+    };
+  } else {
+    stockEffect = { effect: 'NOTHING_TO_RELEASE' };
+  }
+
+  return { bill: billEffect, stock: stockEffect, ticketsCancelled: 0, changed };
 }
 
 async function raiseProductMappingIssues(

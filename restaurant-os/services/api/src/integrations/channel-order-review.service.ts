@@ -11,6 +11,7 @@ import {
   IntegrationRecordOperation,
   KitchenTicketStatus,
   OrderChannel,
+  OrderItemStatus,
   OrderOrigin,
   OrderStatus,
   Prisma,
@@ -44,6 +45,15 @@ import { AdapterRegistryService } from './adapter-registry.service';
 import type { AwaitingChannelOrderSort } from './dto/awaiting-channel-orders-query.dto';
 import { readChannelFulfillmentNote } from '../documents/channel-fulfillment-note-reader';
 import { openChannelBillWithin, planChannelBill } from './channel-bill';
+import {
+  CANCELLATION_REFUSED_ISSUE_TYPE,
+  cancellationTargetKey,
+  loadLatestCancellationCommands,
+  previousStateOf,
+  resolveChannelCancellation,
+  syntheticCancellationEvents,
+  type ChannelCancellation,
+} from './channel-cancellation-state';
 import {
   extractChannelDelivery,
   preparationStartsInFuture,
@@ -1349,6 +1359,12 @@ export class ChannelOrderReviewService {
         channelLink: {
           select: { connectionId: true, merchantRef: true, externalId: true },
         },
+        // O ESTADO ANTERIOR vai para o payload do comando: se o parceiro
+        // recusar o cancelamento, "Reabrir pedido" devolve exatamente isto
+        // em vez de adivinhar em que fase a producao estava.
+        items: { select: { id: true, status: true } },
+        kitchenTickets: { select: { id: true, status: true } },
+        delivery: { select: { id: true, status: true } },
       },
     });
     if (!order) throw new NotFoundException('Pedido nao encontrado.');
@@ -1400,6 +1416,7 @@ export class ChannelOrderReviewService {
     }
 
     const previousStatus = order.status;
+    const link = order.channelLink;
     const { cancelled, delivery } = await this.prisma.$transaction(
       async (tx) => {
         const now = new Date();
@@ -1472,11 +1489,50 @@ export class ChannelOrderReviewService {
         // A intencao para o parceiro, com o MESMO contrato e a mesma
         // disposicao da recusa (ABANDONED quando o adapter conhecido nao
         // suporta o comando — PENDING seria mentira).
+        //
+        // O payload carrega, alem do contrato do adapter ({code,
+        // description}), quem pediu, quando, e o ESTADO ANTERIOR do pedido
+        // (`previousState`). O adapter le so `code`/`description`; o resto e
+        // para a linha do tempo ("cancelamento solicitado por X: motivo") e
+        // para o "Reabrir pedido" quando o parceiro recusa.
+        //
+        // `attemptEpoch`: pedido reaberto e cancelado DE NOVO precisa de uma
+        // chave nova — a antiga aponta para a linha ABANDONED da recusa.
+        const priorRequests = await tx.providerCommandJournal.count({
+          where: {
+            tenantId: user.tenantId,
+            connectionId: link.connectionId,
+            merchantRef: link.merchantRef,
+            externalId: link.externalId,
+            type: ProviderCommandType.REQUEST_CANCELLATION,
+          },
+        });
         await this.enqueueProviderCommand(
           tx,
           order,
           ProviderCommandType.REQUEST_CANCELLATION,
-          codigo ? { code: codigo, description: motivo } : { reason: motivo },
+          {
+            ...(codigo
+              ? { code: codigo, description: motivo }
+              : { reason: motivo }),
+            orderId: order.id,
+            requestedBy: user.sub,
+            requestedAt: now.toISOString(),
+            previousState: {
+              orderStatus: previousStatus,
+              items: order.items.map((item) => ({
+                id: item.id,
+                status: item.status,
+              })),
+              tickets: order.kitchenTickets.map((ticket) => ({
+                id: ticket.id,
+                status: ticket.status,
+              })),
+              delivery: order.delivery
+                ? { id: order.delivery.id, status: order.delivery.status }
+                : null,
+            },
+          },
           partner && !supportsCancellation
             ? {
                 abandonReason:
@@ -1484,6 +1540,7 @@ export class ChannelOrderReviewService {
                   'cancelamento vale localmente, mas o parceiro NAO foi avisado.',
               }
             : undefined,
+          priorRequests,
         );
 
         const row = await tx.order.findUniqueOrThrow({
@@ -2218,7 +2275,21 @@ export class ChannelOrderReviewService {
   async logistics(user: JwtPayload, orderId: string) {
     const branchId = this.requireBranch(user);
     const link = await this.loadChannelLink(user.tenantId, branchId, orderId);
-    const timeline = this.timelineOf(link.logisticsEvents);
+    const storedTimeline = this.timelineOf(link.logisticsEvents);
+    // O cancelamento pedido DAQUI e o seu desfecho no diario: e o que separa
+    // "cancelamento solicitado ao iFood" de "cancelado pelo iFood" na tela, e
+    // o que entra na linha do tempo como evento sintetico quando o parceiro
+    // nao publicou o equivalente.
+    const cancellation = await this.channelCancellation(
+      user.tenantId,
+      branchId,
+      orderId,
+      link,
+      storedTimeline,
+    );
+    const timeline = [...storedTimeline, ...cancellation.syntheticEvents].sort(
+      (left, right) => left.at.localeCompare(right.at),
+    );
     // Disputa ABERTA deste pedido: o painel mostra o prazo regressivo junto
     // da logistica — e depois do prazo nao ha mais o que decidir.
     const dispute = await this.prisma.channelOrderDispute.findFirst({
@@ -2269,7 +2340,319 @@ export class ChannelOrderReviewService {
       benefits: (link.benefits as unknown[] | null) ?? [],
       customerDocument: link.customerDocument,
       dispute,
+      cancellation: cancellation.cancellation,
     };
+  }
+
+  /**
+   * Estado do cancelamento de canal deste pedido (ver
+   * `channel-cancellation-state.ts`) + os eventos sinteticos da linha do
+   * tempo + o nome de quem pediu, resolvido aqui porque o diario so guarda
+   * o id.
+   */
+  private async channelCancellation(
+    tenantId: string,
+    branchId: string,
+    orderId: string,
+    link: { connectionId: string; externalId: string; externalStatus: string },
+    timeline: readonly ChannelLogisticsEvent[],
+  ): Promise<{
+    cancellation: (ChannelCancellation & { requestedByName: string | null }) | null;
+    syntheticEvents: ChannelLogisticsEvent[];
+  }> {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId, branchId },
+      select: { status: true },
+    });
+    if (!order) return { cancellation: null, syntheticEvents: [] };
+    const commands = await loadLatestCancellationCommands(
+      this.prisma,
+      { tenantId, branchId },
+      [link],
+    );
+    const command = commands.get(cancellationTargetKey(link)) ?? null;
+    const resolved = resolveChannelCancellation({
+      orderStatus: order.status,
+      externalStatus: link.externalStatus,
+      command,
+      timeline,
+    });
+    if (!resolved) return { cancellation: null, syntheticEvents: [] };
+    const requester = resolved.requestedBy
+      ? await this.prisma.user.findFirst({
+          where: { id: resolved.requestedBy, tenantId },
+          select: { name: true },
+        })
+      : null;
+    return {
+      cancellation: { ...resolved, requestedByName: requester?.name ?? null },
+      syntheticEvents: syntheticCancellationEvents(command, timeline),
+    };
+  }
+
+  /**
+   * REABRE um pedido do iFood cujo cancelamento o parceiro NAO aceitou.
+   *
+   * O cenario: `cancelAccepted` cancelou aqui na hora (cozinha parou, corrida
+   * caiu) e o REQUEST_CANCELLATION voltou FAILED/REJECTED — ou foi aceito
+   * (202) e o parceiro recusou depois (CANCELLATION_REQUEST_FAILED). O pedido
+   * esta CANCELLED aqui e VIVO la: o cliente espera, e a unica saida honesta
+   * e devolver o pedido ao estado em que estava ANTES do pedido de
+   * cancelamento — que foi guardado no payload do comando exatamente para
+   * nao ser adivinhado.
+   *
+   * Guardas (todas 409 com codigo): pedido nao cancelado; parceiro JA
+   * cancelou (CAN no vinculo — nao ha o que reabrir); diario sem recusa
+   * terminal; payload sem estado anterior (recusa do rascunho, que nao
+   * guarda). A corrida volta a PENDING sem entregador: o motoboy de antes
+   * pode ter sido liberado e realocado, e re-atribuir e decisao da Central
+   * de Rotas, nao efeito colateral.
+   */
+  async reopen(user: JwtPayload, orderId: string) {
+    const branchId = this.requireBranch(user);
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId: user.tenantId, branchId },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        origin: true,
+        originRef: true,
+        channelLink: {
+          select: {
+            connectionId: true,
+            merchantRef: true,
+            externalId: true,
+            externalStatus: true,
+            logisticsEvents: true,
+          },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Pedido nao encontrado.');
+    if (order.origin !== OrderOrigin.IFOOD || !order.channelLink) {
+      throw new BadRequestException({
+        code: 'CHANNEL_CANCEL_NOT_PARTNER_ORDER',
+        message: 'Este pedido nao tem vinculo com o iFood.',
+      });
+    }
+    if (order.status !== OrderStatus.CANCELLED) {
+      throw new ConflictException({
+        code: 'CHANNEL_REOPEN_NOT_CANCELLED',
+        message: 'Este pedido nao esta cancelado; nao ha o que reabrir.',
+      });
+    }
+    const link = order.channelLink;
+    const commands = await loadLatestCancellationCommands(
+      this.prisma,
+      { tenantId: user.tenantId, branchId },
+      [link],
+    );
+    const command = commands.get(cancellationTargetKey(link)) ?? null;
+    const resolved = resolveChannelCancellation({
+      orderStatus: order.status,
+      externalStatus: link.externalStatus,
+      command,
+      timeline: this.timelineOf(link.logisticsEvents),
+    });
+    if (resolved?.state === 'CANCELLED_BY_PARTNER') {
+      throw new ConflictException({
+        code: 'CHANNEL_REOPEN_PARTNER_CANCELLED',
+        message:
+          'O iFood ja cancelou este pedido; nao e possivel reabri-lo aqui.',
+      });
+    }
+    if (!resolved || !command || !resolved.canReopen) {
+      throw new ConflictException({
+        code: 'CHANNEL_REOPEN_NOT_REFUSED',
+        message:
+          'So e possivel reabrir um pedido cujo cancelamento o iFood recusou ' +
+          'ou nao confirmou.',
+      });
+    }
+    const previous = previousStateOf(command);
+    if (!previous) {
+      throw new ConflictException({
+        code: 'CHANNEL_REOPEN_NO_PREVIOUS_STATE',
+        message:
+          'Este cancelamento nao guardou o estado anterior do pedido; reabra ' +
+          'pelo fluxo normal.',
+      });
+    }
+
+    const reopened = await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      // CAS pelo status: o CAN pode ter chegado entre a leitura e a escrita.
+      const transitioned = await tx.order.updateMany({
+        where: {
+          id: order.id,
+          tenantId: user.tenantId,
+          branchId,
+          status: OrderStatus.CANCELLED,
+        },
+        data: {
+          status: previous.orderStatus,
+          cancelledAt: null,
+          cancelReason: null,
+        },
+      });
+      if (transitioned.count !== 1) {
+        throw new ConflictException({
+          code: 'CHANNEL_REOPEN_ORDER_CHANGED',
+          message:
+            'Este pedido mudou de estado durante a reabertura. Atualize e ' +
+            'tente de novo.',
+        });
+      }
+      // Itens e comandas voltam UM A UM ao status guardado — so os que ainda
+      // estao CANCELLED (um item cancelado pelo KDS antes do pedido de
+      // cancelamento ja era CANCELLED no estado anterior e continua assim).
+      let itemsRestored = 0;
+      for (const item of previous.items) {
+        if (item.status === OrderItemStatus.CANCELLED) continue;
+        const restored = await tx.orderItem.updateMany({
+          where: {
+            id: item.id,
+            orderId: order.id,
+            tenantId: user.tenantId,
+            branchId,
+            status: OrderItemStatus.CANCELLED,
+          },
+          data: {
+            status: item.status as OrderItemStatus,
+            cancelledAt: null,
+            cancelledBy: null,
+            cancelReason: null,
+          },
+        });
+        itemsRestored += restored.count;
+      }
+      let ticketsRestored = 0;
+      for (const ticket of previous.tickets) {
+        if (ticket.status === KitchenTicketStatus.CANCELLED) continue;
+        const restored = await tx.kitchenTicket.updateMany({
+          where: {
+            id: ticket.id,
+            orderId: order.id,
+            tenantId: user.tenantId,
+            branchId,
+            status: KitchenTicketStatus.CANCELLED,
+          },
+          data: {
+            status: ticket.status as KitchenTicketStatus,
+            cancelledAt: null,
+          },
+        });
+        ticketsRestored += restored.count;
+      }
+      let deliveryRestored = false;
+      if (previous.delivery && previous.delivery.status !== 'CANCELLED') {
+        const restored = await tx.deliveryOrder.updateMany({
+          where: {
+            id: previous.delivery.id,
+            orderId: order.id,
+            tenantId: user.tenantId,
+            branchId,
+            status: DeliveryStatus.CANCELLED,
+          },
+          data: {
+            status: DeliveryStatus.PENDING,
+            courierId: null,
+            cancelledAt: null,
+            cancelledById: null,
+            cancelReason: null,
+            version: { increment: 1 },
+          },
+        });
+        deliveryRestored = restored.count === 1;
+      }
+      // A linha recusada vira ABANDONED com motivo humano: o diario nao
+      // pode continuar dizendo "recusado" sobre um pedido que voltou a viver,
+      // e a proxima solicitacao nasce com chave nova (attemptEpoch).
+      await tx.providerCommandJournal.updateMany({
+        where: {
+          id: command.id,
+          tenantId: user.tenantId,
+          status: {
+            in: [
+              ProviderCommandStatus.FAILED,
+              ProviderCommandStatus.REJECTED,
+              ProviderCommandStatus.SUCCEEDED,
+            ],
+          },
+        },
+        data: {
+          status: ProviderCommandStatus.ABANDONED,
+          abandonReason:
+            'Pedido reaberto pelo operador: o parceiro nao aceitou o cancelamento.',
+          nextAttemptAt: null,
+        },
+      });
+      // A pendencia do alerta fecha junto — foi atendida.
+      await tx.integrationReconciliationIssue.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          connectionId: link.connectionId,
+          issueType: CANCELLATION_REFUSED_ISSUE_TYPE,
+          externalId: link.externalId,
+          status: { in: ['OPEN', 'ACKNOWLEDGED'] },
+        },
+        data: {
+          status: 'RESOLVED',
+          resolvedAt: now,
+          resolvedBy: user.sub,
+          resolutionNote: 'Pedido reaberto pelo operador.',
+        },
+      });
+      const row = await tx.order.findUniqueOrThrow({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: user.tenantId,
+            branchId,
+            id: order.id,
+          },
+        },
+        select: { id: true, code: true, status: true },
+      });
+      return {
+        row,
+        effects: {
+          itemsRestored,
+          ticketsRestored,
+          deliveryRestored,
+          previousDeliveryStatus: previous.delivery?.status ?? null,
+        },
+      };
+    });
+
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'channel_order.reopened',
+      entity: 'Order',
+      entityId: order.id,
+      before: { status: OrderStatus.CANCELLED },
+      after: {
+        status: previous.orderStatus,
+        originRef: order.originRef,
+        externalId: link.externalId,
+        commandStatus: command.status,
+        partnerReason: resolved.partnerReason,
+        ...reopened.effects,
+      },
+    });
+    this.realtime.emitToBranch(user.tenantId, branchId, 'order.updated', {
+      orderId: order.id,
+    });
+    if (reopened.effects.deliveryRestored) {
+      this.realtime.emitToBranch(user.tenantId, branchId, 'delivery.updated', {
+        deliveryOrderId: previous.delivery?.id ?? null,
+        transition: 'reopen',
+      });
+    }
+    return reopened.row;
   }
 
   /**
@@ -2469,6 +2852,9 @@ export class ChannelOrderReviewService {
         connectionId: true,
         merchantRef: true,
         externalId: true,
+        // O status do parceiro: e o que diz se o CAN ja chegou (cancelamento
+        // confirmado) ou se a tela ainda deve dizer "solicitado".
+        externalStatus: true,
         pickupCode: true,
         customerPhoneLocalizer: true,
         deliveredBy: true,
@@ -2982,6 +3368,13 @@ export class ChannelOrderReviewService {
      * e visivel como terminal, nunca como um PENDING que nenhum drain elegera.
      */
     disposition?: { abandonReason: string },
+    /**
+     * RECOMECO deliberado (ver `deriveCommandIdempotencyKey`): o pedido
+     * reaberto depois de o parceiro recusar o cancelamento precisa poder
+     * pedir de novo, e com epoch 0 o upsert encontraria a linha antiga
+     * (ABANDONED) e nao enfileiraria nada.
+     */
+    attemptEpoch?: number,
   ) {
     const link = order.channelLink;
     // Pedido de canal sem vinculo nao tem para quem mandar comando. Acontece
@@ -2997,6 +3390,7 @@ export class ChannelOrderReviewService {
       merchantRef: link.merchantRef,
       externalId: link.externalId,
       type,
+      ...(attemptEpoch ? { attemptEpoch } : {}),
     });
     await tx.providerCommandJournal.upsert({
       where: {

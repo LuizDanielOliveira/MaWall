@@ -11,6 +11,14 @@ import { AlertSeverity } from '@prisma/client';
 export const PUBLIC_LINK_DELIVERY_WITHOUT_RUN =
   'PUBLIC_LINK_DELIVERY_WITHOUT_RUN';
 
+/**
+ * A integracao esta violando a politica de uso indevido da API do iFood
+ * (medida nas ultimas 24 h). O parceiro pune a INTEGRACAO — bloqueio de
+ * minutos por strikes de ack, descredenciamento por taxa de erro — e nada
+ * disso aparece como erro numa tela: a loja simplesmente para de receber.
+ */
+export const CHANNEL_API_MISUSE = 'CHANNEL_API_MISUSE';
+
 export type AlertModule =
   | 'KITCHEN'
   | 'BAR'
@@ -45,6 +53,11 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // certo aqui: pedido do marketplace expirando nao e assunto de um cargo so.
   CHANNEL_INTEGRATION_DEGRADED: 'SYSTEM',
   CHANNEL_COMMAND_STUCK: 'SYSTEM',
+  // Politica de uso indevido da API do iFood (taxa de erro, ack, releitura
+  // de pedido, cadencia do polling). 'SYSTEM' pelos mesmos motivos dos de
+  // canal: o bloqueio do parceiro tira a loja do ar inteira, e nao e assunto
+  // de um cargo so.
+  [CHANNEL_API_MISUSE]: 'SYSTEM',
   // Pressao de comandos ambiguos e 'SYSTEM' pela mesma razao dos de canal: o
   // teto e da CONTA, nao de um cargo. E quando ele fecha, quem descobre e o
   // caixa — entao o aviso nao pode ficar visivel so para quem cuida de

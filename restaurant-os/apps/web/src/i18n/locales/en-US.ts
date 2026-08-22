@@ -3338,6 +3338,13 @@ const enUS: TranslationResource = {
         pickupCodeValidated: "Pickup code validated",
         dropCodeValidated: "Delivery code validated",
         cancellationRequestFailed: "iFood denied the cancellation",
+        cancellationRequested: "Cancellation requested to iFood",
+        consumerCancellationRequested:
+          "Customer requested the cancellation in the app",
+        deliveryCancellationRequested:
+          "iFood delivery requested the cancellation",
+        consumerCancellationAccepted: "Customer cancellation accepted",
+        consumerCancellationDenied: "Customer cancellation denied",
       },
       checkPickup: "Check the pickup code",
       pickupCheckLabel: "Type the code the courier stated",
@@ -3412,6 +3419,35 @@ const enUS: TranslationResource = {
       refusedTitle: "iFood denied the cancellation",
       refusedBody:
         "The local rejection stands, but the order is still active on iFood — handle it there so the store is not penalized.",
+      chip: {
+        requested: "Cancellation requested to iFood",
+        cancelledByPartner: "Cancelled by iFood",
+        refused: "iFood refused the cancellation",
+        unconfirmed: "iFood did not confirm the cancellation",
+        notDelivered: "iFood was not notified",
+      },
+      requestedTitle: "Cancellation requested to iFood",
+      requestedBody:
+        "The order already stopped here; iFood has not answered yet. It only becomes truly cancelled once iFood confirms.",
+      requestedBy: "Requested by {{name}}",
+      requestedReason: "Reason: {{reason}}",
+      requestedCode: "Catalog code: {{code}}",
+      cancelledByPartnerTitle: "Cancelled by iFood",
+      cancelledByPartnerBody:
+        "iFood confirmed the cancellation. Bill and stock were settled automatically where possible.",
+      unconfirmedTitle: "iFood did not confirm the cancellation",
+      unconfirmedBody:
+        "The cancellation request got no answer. Check the Order Manager before reopening: the order may still be live there.",
+      notDeliveredTitle: "iFood was not notified",
+      notDeliveredBody:
+        "This connection does not send cancellations to iFood. The order was cancelled only here — handle it in the Order Manager.",
+      partnerReason: "iFood response: {{reason}}",
+      reopenHint:
+        "The order is still active on iFood. Reopen it here so the kitchen produces it again, or cancel it in the Order Manager.",
+      reopen: "Reopen order",
+      reopening: "Reopening...",
+      reopened: "Order reopened — production went back to its previous state.",
+      reopenError: "Could not reopen the order right now. Try again.",
     },
     channelPayment: {
       title: "Channel payment",
