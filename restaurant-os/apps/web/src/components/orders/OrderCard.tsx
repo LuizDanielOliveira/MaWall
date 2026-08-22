@@ -1,6 +1,7 @@
 import { ChevronRight, Clock3 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
+import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderStatusPill } from "./OrderStatusPill";
 import {
@@ -84,6 +85,14 @@ export function OrderCard({
               origin={order.origin}
               originRef={order.originRef}
             />
+            {/* Pedido CANCELLED do iFood: "solicitado ao iFood" ate o parceiro
+                confirmar; "recusou"/"nao confirmou" e alerta — o pedido esta
+                VIVO la. O estado vem anotado na lista (sem chamada extra). */}
+            {order.status === "CANCELLED" && (
+              <ChannelCancellationChip
+                state={order.channelLink?.cancellation ?? null}
+              />
+            )}
             {/* Chip AGENDADO na fila: hora marcada explica por que o pedido
                 esta "parado" — sem ele, um agendado de 19h30 pareceria um
                 imediato atrasando e alguem abriria a cozinha cedo. */}

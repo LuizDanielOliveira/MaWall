@@ -208,6 +208,24 @@ export class ChannelOrdersController {
   }
 
   /**
+   * REABRE um pedido do iFood cujo cancelamento o parceiro recusou (ou nao
+   * confirmou): o pedido esta CANCELLED aqui e VIVO la. Devolve pedido,
+   * itens, comandas e corrida ao estado guardado no payload do
+   * REQUEST_CANCELLATION, fecha a pendencia do alerta e abandona a linha
+   * recusada do diario. Mesma permissao do cancelamento: quem pode cancelar
+   * e quem pode desfazer o cancelamento. Idempotencia HTTP REQUERIDA: o
+   * duplo clique nao pode reabrir duas vezes (o segundo falha por CAS, mas
+   * o recibo poupa o 409 na tela).
+   */
+  @RateLimitFailClosed()
+  @Post(':id/reopen')
+  @HttpCode(200)
+  @RequirePermissions('order.item.cancel')
+  reopen(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.review.reopen(user, id);
+  }
+
+  /**
    * Motivos de cancelamento do CATALOGO DO PARCEIRO, ao vivo — a lista
    * exibida vem SEMPRE da API (hardcode reprova homologacao). Mesma permissao
    * da recusa: quem ve os motivos e quem vai recusar.

@@ -16,8 +16,18 @@ import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import {
   MetricsService,
+  type IfoodMisuseConnectionMetric,
+  type IfoodMisuseMetricSnapshot,
   type IntegrationMetricSnapshot,
 } from '../observability/metrics.service';
+import {
+  IFOOD_ENDPOINT_FAMILIES,
+  IFOOD_MISUSE_VIOLATION_TYPES,
+} from './ifood-misuse-metrics';
+import {
+  IfoodMisuseMetricsService,
+  type IfoodMisuseReport,
+} from './ifood-misuse-metrics.service';
 
 /**
  * Intervalo e tolerancia sao constantes, nao variaveis de ambiente: a sonda
@@ -89,6 +99,10 @@ export class IntegrationObservabilityService
     private readonly metrics: MetricsService,
     @Optional()
     private readonly tenantContext: TenantContextService = new TenantContextService(),
+    // Opcional: o spec constroi a sonda sem ele e as series do iFood
+    // simplesmente nao saem.
+    @Optional()
+    private readonly ifoodMisuse?: IfoodMisuseMetricsService,
   ) {}
 
   onModuleInit() {
@@ -250,7 +264,57 @@ export class IntegrationObservabilityService
     }
 
     this.metrics.observeIntegrations(this.snapshot);
+    await this.refreshIfoodMisuse();
   }
+
+  /**
+   * Uso da API do iFood -> serie. Separado do retrato do banco porque a
+   * fonte e outra (o gravador + o espelho no Redis) e uma falha aqui nao
+   * pode marcar a sonda de integracoes como cega.
+   */
+  private async refreshIfoodMisuse() {
+    if (!this.ifoodMisuse) return;
+    try {
+      const reports = await this.ifoodMisuse.snapshotAll();
+      this.metrics.observeIfoodMisuse(toIfoodMisuseMetricSnapshot(reports));
+    } catch {
+      this.logger.warn('ifood_misuse_probe_failed');
+    }
+  }
+}
+
+/** Retrato do gravador -> so os numeros que viram serie. Exportado para o spec. */
+export function toIfoodMisuseMetricSnapshot(
+  reports: readonly IfoodMisuseReport[],
+): IfoodMisuseMetricSnapshot {
+  const connections: IfoodMisuseConnectionMetric[] = reports.map((report) => {
+    const violations = {} as Record<string, 0 | 1>;
+    for (const type of IFOOD_MISUSE_VIOLATION_TYPES) violations[type] = 0;
+    for (const violation of report.violations) violations[violation.type] = 1;
+    return {
+      connectionId: report.connectionId,
+      families: IFOOD_ENDPOINT_FAMILIES.map((family) => {
+        const stats = report.families[family];
+        return {
+          family,
+          requests: stats.requests,
+          errors4xx: stats.errors4xx,
+          errors5xx: stats.errors5xx,
+          transportFailures: stats.transportFailures,
+          errorRatePct: stats.errorRatePct,
+        };
+      }),
+      eventsReceived: report.ack.eventsReceived,
+      eventsAcknowledged: report.ack.eventsAcknowledged,
+      redeliveredEvents: report.ack.redeliveredEvents,
+      ackRatioPct: report.ack.ratioPct,
+      orderDetailOverReadOrders: report.orderDetail.overReadOrders,
+      orderDetailMaxReads: report.orderDetail.maxReadsPerOrder,
+      pollingMinIntervalMs: report.polling.minIntervalMs,
+      violations,
+    };
+  });
+  return { observedAtMs: Date.now(), connections };
 }
 
 type ConnectionRow = { status: string; total: bigint };

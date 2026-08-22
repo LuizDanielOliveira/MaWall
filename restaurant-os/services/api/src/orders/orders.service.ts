@@ -33,6 +33,12 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
 import {
+  cancellationTargetKey,
+  loadLatestCancellationCommands,
+  resolveChannelCancellation,
+  type ChannelCancellationState,
+} from '../integrations/channel-cancellation-state';
+import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
 } from '../domain-events/domain-events.service';
@@ -116,6 +122,40 @@ function reverterEventosDaSessao<
   if (Array.isArray(eventos)) eventos.reverse();
   return pedido;
 }
+
+/**
+ * O vinculo de canal como a LISTA e o DETALHE o devolvem.
+ *
+ * `connectionId`/`externalId` sao lidos so para achar a linha do diario (e
+ * ficam de fora da resposta: ids internos de integracao nao sao contrato da
+ * tela); `externalStatus` e `cancellation` entram porque o cartao precisa
+ * distinguir "cancelamento solicitado ao iFood" de "cancelado pelo iFood" e
+ * de "o iFood recusou" — sem uma chamada de logistica por pedido da lista.
+ */
+type ChannelLinkProjection = {
+  orderTiming: string | null;
+  scheduledTo: Date | null;
+  preparationStartAt: Date | null;
+  externalStatus: string;
+  connectionId: string;
+  externalId: string;
+};
+
+type ChannelLinkView = Omit<
+  ChannelLinkProjection,
+  'connectionId' | 'externalId'
+> & {
+  cancellation: ChannelCancellationState | null;
+};
+
+const CHANNEL_LINK_SELECT = {
+  orderTiming: true,
+  scheduledTo: true,
+  preparationStartAt: true,
+  externalStatus: true,
+  connectionId: true,
+  externalId: true,
+} as const;
 
 @Injectable()
 export class OrdersService {
@@ -309,7 +349,7 @@ export class OrdersService {
               ? [{ status: 'asc' }, { createdAt: 'desc' }]
               : [{ createdAt: 'desc' }];
 
-    const [data, total] = await this.prisma.$transaction([
+    const [rows, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
         orderBy,
@@ -319,6 +359,7 @@ export class OrdersService {
       }),
       this.prisma.order.count({ where }),
     ]);
+    const data = await this.withChannelCancellation(user, branchId, rows);
 
     return {
       data,
@@ -326,6 +367,63 @@ export class OrdersService {
       page,
       limit,
     };
+  }
+
+  /**
+   * Anota em `channelLink.cancellation` o estado do cancelamento de canal
+   * (ver `channel-cancellation-state.ts`) — UMA consulta ao diario para a
+   * pagina inteira, e so quando ha pedido do iFood cancelado nela. Os ids
+   * internos do vinculo saem da resposta.
+   */
+  private async withChannelCancellation<
+    T extends {
+      status: OrderStatus;
+      channelLink: ChannelLinkProjection | null;
+    },
+  >(
+    user: JwtPayload,
+    branchId: string,
+    rows: T[],
+  ): Promise<Array<Omit<T, 'channelLink'> & { channelLink: ChannelLinkView | null }>> {
+    const targets = rows.flatMap((row) =>
+      row.status === OrderStatus.CANCELLED && row.channelLink
+        ? [
+            {
+              connectionId: row.channelLink.connectionId,
+              externalId: row.channelLink.externalId,
+            },
+          ]
+        : [],
+    );
+    const commands = await loadLatestCancellationCommands(
+      this.prisma,
+      { tenantId: user.tenantId, branchId },
+      targets,
+    );
+    return rows.map((row) => {
+      const { channelLink, ...rest } = row;
+      // Pedido sem vinculo segue como veio: a forma da linha e a do Prisma.
+      if (!channelLink) return row as Omit<T, 'channelLink'> & { channelLink: null };
+      const { connectionId, externalId, ...visible } = channelLink;
+      const resolved =
+        row.status === OrderStatus.CANCELLED
+          ? resolveChannelCancellation({
+              orderStatus: row.status,
+              externalStatus: channelLink.externalStatus,
+              command:
+                commands.get(
+                  cancellationTargetKey({ connectionId, externalId }),
+                ) ?? null,
+              // A lista nao carrega a linha do tempo (Json por pedido): o
+              // "recusou depois do 202" so aparece no detalhe, que a le.
+              timeline: [],
+            })
+          : null;
+      return {
+        ...rest,
+        channelLink: { ...visible, cancellation: resolved?.state ?? null },
+      };
+    });
   }
 
   async findCursorPage(
@@ -342,7 +440,7 @@ export class OrdersService {
     }
     const branchId = this.getBranchId(user);
     const where = this.orderCursorWhere(user, branchId, query, request.asOf);
-    return this.prisma.order.findMany({
+    const rows = await this.prisma.order.findMany({
       where: {
         tenantId: user.tenantId,
         branchId,
@@ -355,6 +453,7 @@ export class OrdersService {
       take: request.limit + 1,
       include: this.orderListInclude(),
     });
+    return this.withChannelCancellation(user, branchId, rows);
   }
 
   /**
@@ -551,13 +650,7 @@ export class OrdersService {
       include: {
         // Mesmo agendamento da lista: o painel de detalhe aplica a MESMA
         // regra de atraso, e duas fontes divergiriam.
-        channelLink: {
-          select: {
-            orderTiming: true,
-            scheduledTo: true,
-            preparationStartAt: true,
-          },
-        },
+        channelLink: { select: CHANNEL_LINK_SELECT },
         delivery: true,
         bill: {
           include: { items: true, payments: true },
@@ -630,7 +723,10 @@ export class OrdersService {
       throw new NotFoundException('Pedido não encontrado');
     }
 
-    return reverterEventosDaSessao(order);
+    const [annotated] = await this.withChannelCancellation(user, branchId, [
+      order,
+    ]);
+    return reverterEventosDaSessao(annotated);
   }
 
   async create(user: JwtPayload, dto: CreateOrderDto) {
@@ -2422,13 +2518,7 @@ export class OrdersService {
       // imediato "atrasando ha 10 horas": o chip AGENDADO so existia enquanto
       // o pedido estava na fila de aceite (que so devolve DRAFT) e sumia
       // exatamente no instante em que o `sentAt` do aceite comecava a contar.
-      channelLink: {
-        select: {
-          orderTiming: true,
-          scheduledTo: true,
-          preparationStartAt: true,
-        },
-      },
+      channelLink: { select: CHANNEL_LINK_SELECT },
       session: {
         include: {
           table: true,

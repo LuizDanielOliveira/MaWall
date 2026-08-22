@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { SettingsModule } from '../settings/settings.module';
 import { DomainEventsModule } from '../domain-events/domain-events.module';
+import { IfoodMisuseMetricsModule } from '../integrations/ifood-misuse-metrics.module';
 import { AlertDeliveryService } from './alert-delivery.service';
 import { WebPushTransport } from './alert-push.transport';
 import { AlertsEngineService } from './alerts-engine.service';
@@ -14,7 +15,16 @@ import { PushSubscriptionController } from './push-subscription.controller';
   // DomainEventsModule entra por causa de `checkIdempotencyPressure`: o motor
   // precisa ler quantos comandos ambiguos a conta acumulou para avisar ANTES de
   // o teto recusar registro de pagamento.
-  imports: [AuthModule, SettingsModule, DomainEventsModule],
+  // IfoodMisuseMetricsModule entra por causa de `checkIfoodApiMisuse`: o
+  // motor le o retrato de uso da API do iFood (gravador + espelho) para avisar
+  // antes de o parceiro bloquear a integracao. E um modulo minusculo, sem
+  // dependencia de volta — importar o IntegrationsModule inteiro seria ciclo.
+  imports: [
+    AuthModule,
+    SettingsModule,
+    DomainEventsModule,
+    IfoodMisuseMetricsModule,
+  ],
   controllers: [OperationalAlertsController, PushSubscriptionController],
   providers: [
     OperationalAlertsService,

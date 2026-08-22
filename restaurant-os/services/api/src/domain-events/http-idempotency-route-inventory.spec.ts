@@ -52,11 +52,17 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // comandas, corrida e a intencao no diario numa transacao so, e um duplo
   // clique nao pode enfileirar dois REQUEST_CANCELLATION (o parceiro limita a
   // 5 eventos por codigo a cada 12 h).
-  total: 240,
-  required: 193,
+  //
+  // +1 em `total` e `required` (22/08/2026): `POST /channel-orders/:id/reopen`,
+  // o desfazer do cancelamento que o iFood recusou. REQUIRED pelo mesmo
+  // motivo do `/cancel` ao lado: devolve pedido, itens, comandas e corrida ao
+  // estado anterior numa transacao so, e um duplo clique nao pode reabrir
+  // (nem tentar reabrir) duas vezes.
+  total: 241,
+  required: 194,
   explicitSkip: 47,
   legacy: 0,
-  sha256: 'd6eeccb0e58d0be48764fe12acbf633ea1ea84a401c84e0214317003abc938f3',
+  sha256: '2fcaf08d01506b6eb40000c04270ee28ab82fde36229e36d9cd3ba0a381d3671',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

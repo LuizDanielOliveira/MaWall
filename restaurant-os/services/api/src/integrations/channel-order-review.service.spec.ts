@@ -54,6 +54,7 @@ interface TestChannelLink {
   courierVehicleType?: string | null;
   courierPhotoUrl?: string | null;
   logisticsEvents?: Array<Record<string, unknown>>;
+  externalStatus?: string;
 }
 
 interface TestOrderItem {
@@ -63,6 +64,7 @@ interface TestOrderItem {
   unitPriceCents?: number;
   stockConsumedAt?: Date | null;
   product?: { name: string };
+  status?: string;
 }
 
 interface TestOrder {
@@ -77,7 +79,8 @@ interface TestOrder {
   customerName?: string;
   customerPhone?: string;
   totalCents?: number;
-  delivery?: { id: string } | null;
+  delivery?: { id: string; status?: string } | null;
+  kitchenTickets?: Array<{ id: string; status: string }>;
 }
 
 interface TestAdapter {
@@ -218,6 +221,33 @@ interface LinkUpdateArgs {
   data: Record<string, unknown>;
 }
 
+interface JournalUpdateManyArgs {
+  where: Record<string, unknown>;
+  data: { status: string; abandonReason?: string; [key: string]: unknown };
+}
+
+interface ItemUpdateManyArgs {
+  where: { id?: string; status?: string; [key: string]: unknown };
+  data: { status: string; [key: string]: unknown };
+}
+
+interface IssueUpdateManyArgs {
+  where: Record<string, unknown>;
+  data: { status: string; [key: string]: unknown };
+}
+
+/** Linha REQUEST_CANCELLATION do diario, como o estado do cancelamento a le. */
+interface CancellationCommandRow {
+  id: string;
+  status: string;
+  payload: Record<string, unknown> | null;
+  createdAt: Date;
+  lastError: string | null;
+  lastErrorAt: Date | null;
+  respondedAt: Date | null;
+  abandonReason: string | null;
+}
+
 interface AuditEntry {
   action: string;
   after: {
@@ -266,9 +296,17 @@ function buildHarness(
     killSwitchPolicy?: TestPolicy | null;
     /** Corrida JA existente do pedido (default: nenhuma). */
     delivery?: ExistingDelivery | null;
+    /**
+     * Linhas REQUEST_CANCELLATION do diario para o alvo (mais recente
+     * primeiro), como `loadLatestCancellationCommands` as le.
+     */
+    cancellationCommands?: CancellationCommandRow[];
   } = {},
 ) {
   const kitchenTickets: KitchenTicketRow[] = [];
+  const journalUpdates: JournalUpdateManyArgs[] = [];
+  const itemUpdates: ItemUpdateManyArgs[] = [];
+  const issueUpdates: IssueUpdateManyArgs[] = [];
   const ticketItems: Array<Record<string, unknown>> = [];
   const commands: CommandUpsertArgs[] = [];
   const updates: OrderUpdateManyArgs[] = [];
@@ -395,12 +433,38 @@ function buildHarness(
           return Promise.resolve(args.create);
         },
       ),
+      // Quantos REQUEST_CANCELLATION ja existem para o alvo: decide o
+      // `attemptEpoch` do proximo (pedido reaberto e cancelado de novo).
+      count: jest.fn(() =>
+        Promise.resolve(options.cancellationCommands?.length ?? 0),
+      ),
+      // O "Reabrir" abandona a linha recusada.
+      updateMany: jest.fn((args: JournalUpdateManyArgs) => {
+        journalUpdates.push(args);
+        return Promise.resolve({ count: 1 });
+      }),
+    },
+    orderItem: {
+      updateMany: jest.fn((args: ItemUpdateManyArgs) => {
+        itemUpdates.push(args);
+        return Promise.resolve({ count: 1 });
+      }),
+    },
+    integrationReconciliationIssue: {
+      updateMany: jest.fn((args: IssueUpdateManyArgs) => {
+        issueUpdates.push(args);
+        return Promise.resolve({ count: 1 });
+      }),
     },
   };
 
   const prisma = {
     order: {
-      findFirst: jest.fn(() => Promise.resolve(order)),
+      // `kitchenTickets` sempre lista (como o Prisma devolve): o estado
+      // anterior do cancelamento a percorre.
+      findFirst: jest.fn(() =>
+        Promise.resolve(order ? { kitchenTickets: [], ...order } : null),
+      ),
       findMany: jest.fn<Promise<AwaitingDbRow[]>, [OrderFindManyArgs]>(() =>
         Promise.resolve([]),
       ),
@@ -427,6 +491,22 @@ function buildHarness(
     },
     channelOrderLink: {
       findFirst: jest.fn(() => Promise.resolve(order?.channelLink ?? null)),
+    },
+    // O diario lido FORA da transacao (estado do cancelamento na logistica e
+    // no "Reabrir") e o nome de quem pediu.
+    providerCommandJournal: {
+      findMany: jest.fn(() =>
+        Promise.resolve(
+          (options.cancellationCommands ?? []).map((row) => ({
+            connectionId: 'conn-1',
+            externalId: 'ext-1',
+            ...row,
+          })),
+        ),
+      ),
+    },
+    user: {
+      findFirst: jest.fn(() => Promise.resolve({ name: 'Maria Operadora' })),
     },
     channelOrderDispute: {
       findFirst: jest.fn(() => Promise.resolve(options.dispute ?? null)),
@@ -547,6 +627,9 @@ function buildHarness(
     disputeUpdates,
     ticketUpdates,
     deliveryUpdates,
+    journalUpdates,
+    itemUpdates,
+    issueUpdates,
     status: () => currentStatus,
   };
 }
@@ -1736,13 +1819,88 @@ describe('cancelamento do pedido ACEITO com aviso ao parceiro (cancelAccepted)',
     expect(h.commands[0].create.type).toBe(
       ProviderCommandType.REQUEST_CANCELLATION,
     );
-    expect(h.commands[0].create.payload).toEqual({
+    // O contrato do adapter ({code, description}) continua intacto; o resto
+    // do payload e para a linha do tempo e para o "Reabrir".
+    expect(h.commands[0].create.payload).toMatchObject({
       code: '501',
       description: 'Acabou o item principal',
+      orderId: 'order-1',
+      requestedBy: 'user-1',
     });
     expect(h.commands[0].create.status).toBeUndefined();
     // Tudo dentro de UMA transacao.
     expect(h.prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('guarda o ESTADO ANTERIOR (pedido, itens, comandas, corrida) no payload do comando', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.IN_PREPARATION,
+        items: [
+          { id: 'item-1', kitchenStationId: 's1', quantity: 1, product: { name: 'P' }, status: 'SENT' },
+          { id: 'item-2', kitchenStationId: 's1', quantity: 1, product: { name: 'P' }, status: 'IN_PREPARATION' },
+        ],
+        kitchenTickets: [{ id: 'ticket-1', status: 'IN_PREPARATION' }],
+        delivery: { id: 'delivery-9', status: 'ASSIGNED' },
+      }),
+      {
+        adapter: cancellableAdapter(),
+        delivery: {
+          id: 'delivery-9',
+          status: 'ASSIGNED',
+          courierId: null,
+          settledAt: null,
+        },
+      },
+    );
+
+    await h.service.cancelAccepted(USER, 'order-1', {
+      reason: 'Acabou',
+      cancellationCode: '501',
+    });
+
+    const payload = h.commands[0].create.payload as Record<string, unknown>;
+    expect(payload.previousState).toEqual({
+      orderStatus: OrderStatus.IN_PREPARATION,
+      items: [
+        { id: 'item-1', status: 'SENT' },
+        { id: 'item-2', status: 'IN_PREPARATION' },
+      ],
+      tickets: [{ id: 'ticket-1', status: 'IN_PREPARATION' }],
+      delivery: { id: 'delivery-9', status: 'ASSIGNED' },
+    });
+    expect(typeof payload.requestedAt).toBe('string');
+  });
+
+  it('pedido reaberto e cancelado DE NOVO ganha chave nova no diario (attemptEpoch)', async () => {
+    const abandoned: CancellationCommandRow = {
+      id: 'cmd-1',
+      status: 'ABANDONED',
+      payload: null,
+      createdAt: new Date('2026-08-22T12:00:00.000Z'),
+      lastError: 'HTTP 400',
+      lastErrorAt: null,
+      respondedAt: null,
+      abandonReason: 'Pedido reaberto pelo operador',
+    };
+    const fresh = buildHarness(acceptedOrder(), {
+      adapter: cancellableAdapter(),
+    });
+    const again = buildHarness(acceptedOrder(), {
+      adapter: cancellableAdapter(),
+      cancellationCommands: [abandoned],
+    });
+    await fresh.service.cancelAccepted(USER, 'order-1', {
+      reason: 'Acabou',
+      cancellationCode: '501',
+    });
+    await again.service.cancelAccepted(USER, 'order-1', {
+      reason: 'Acabou',
+      cancellationCode: '501',
+    });
+    expect(again.commands[0].create.idempotencyKey).not.toBe(
+      fresh.commands[0].create.idempotencyKey,
+    );
   });
 
   it('a corrida cai junto, na mesma transacao, e a Central e avisada DEPOIS', async () => {
@@ -1861,7 +2019,9 @@ describe('cancelamento do pedido ACEITO com aviso ao parceiro (cancelAccepted)',
 
     expect(h.status()).toBe(OrderStatus.CANCELLED);
     expect(h.commands[0].create.status).toBe('ABANDONED');
-    expect(h.commands[0].create.payload).toEqual({ reason: 'Acabou o item' });
+    expect(h.commands[0].create.payload).toMatchObject({
+      reason: 'Acabou o item',
+    });
   });
 });
 
@@ -2885,5 +3045,246 @@ describe('autoAcceptEnabled (leitura do toggle da conexao)', () => {
     expect(autoAcceptEnabled([{ autoAcceptOrders: true }] as never)).toBe(
       false,
     );
+  });
+});
+
+/**
+ * ESTADO HONESTO DO CANCELAMENTO (auditoria de 22/08/2026, P1).
+ *
+ * `cancelAccepted` cancela aqui na hora e o veredito do parceiro chega depois.
+ * A logistica do pedido expoe `cancellation` (solicitado / cancelado pelo
+ * parceiro / recusado / nao confirmado) e a linha do tempo ganha os eventos
+ * sinteticos; o "Reabrir pedido" devolve o estado guardado no payload — e so
+ * quando o parceiro NAO cancelou.
+ */
+describe('estado do cancelamento na logistica e "Reabrir pedido" (reopen)', () => {
+  const PREVIOUS = {
+    orderStatus: OrderStatus.IN_PREPARATION,
+    items: [
+      { id: 'item-1', status: 'SENT' },
+      { id: 'item-2', status: 'CANCELLED' },
+    ],
+    tickets: [{ id: 'ticket-1', status: 'IN_PREPARATION' }],
+    delivery: { id: 'delivery-9', status: 'ASSIGNED' },
+  };
+  const command = (
+    overrides: Partial<CancellationCommandRow> = {},
+  ): CancellationCommandRow => ({
+    id: 'cmd-1',
+    status: 'PENDING',
+    payload: {
+      code: '501',
+      description: 'Acabou o item',
+      orderId: 'order-1',
+      requestedBy: 'user-1',
+      requestedAt: '2026-08-22T12:00:00.000Z',
+      previousState: PREVIOUS,
+    },
+    createdAt: new Date('2026-08-22T12:00:00.000Z'),
+    lastError: null,
+    lastErrorAt: null,
+    respondedAt: null,
+    abandonReason: null,
+    ...overrides,
+  });
+  const cancelledOrder = (link: Partial<TestChannelLink> = {}) =>
+    channelOrder({
+      status: OrderStatus.CANCELLED,
+      channelLink: { ...LINK, ...link },
+    });
+
+  it('REQUEST_CANCELLATION pendente: "solicitado", com quem pediu e motivo, e evento sintetico na timeline', async () => {
+    const h = buildHarness(cancelledOrder({ logisticsEvents: [] }), {
+      cancellationCommands: [command()],
+    });
+
+    const logistics = await h.service.logistics(USER, 'order-1');
+
+    expect(logistics.cancellation).toMatchObject({
+      state: 'REQUESTED',
+      commandStatus: 'PENDING',
+      requestedBy: 'user-1',
+      requestedByName: 'Maria Operadora',
+      reason: 'Acabou o item',
+      cancellationCode: '501',
+      canReopen: false,
+    });
+    expect(logistics.timeline).toEqual([
+      { fullCode: 'CANCELLATION_REQUESTED', at: '2026-08-22T12:00:00.000Z' },
+    ]);
+  });
+
+  it('CAN no vinculo vence tudo: "cancelado pelo parceiro" e nada de reabrir', async () => {
+    const h = buildHarness(cancelledOrder({ externalStatus: 'CANCELLED' }), {
+      cancellationCommands: [command({ status: 'REJECTED' })],
+    });
+    const logistics = await h.service.logistics(USER, 'order-1');
+    expect(logistics.cancellation?.state).toBe('CANCELLED_BY_PARTNER');
+    expect(logistics.cancellation?.canReopen).toBe(false);
+    await expect(h.service.reopen(USER, 'order-1')).rejects.toMatchObject({
+      response: { code: 'CHANNEL_REOPEN_PARTNER_CANCELLED' },
+    });
+    expect(h.updates).toHaveLength(0);
+  });
+
+  it('REJECTED (4xx): "recusado" com o motivo do parceiro, evento sintetico de recusa e reabrir liberado', async () => {
+    const h = buildHarness(cancelledOrder({ logisticsEvents: [] }), {
+      cancellationCommands: [
+        command({
+          status: 'REJECTED',
+          lastError: 'HTTP 400: cancellation window expired',
+          lastErrorAt: new Date('2026-08-22T12:00:05.000Z'),
+        }),
+      ],
+    });
+    const logistics = await h.service.logistics(USER, 'order-1');
+    expect(logistics.cancellation).toMatchObject({
+      state: 'REFUSED_BY_PARTNER',
+      partnerReason: 'HTTP 400: cancellation window expired',
+      canReopen: true,
+    });
+    expect(logistics.timeline.map((event) => event.fullCode)).toEqual([
+      'CANCELLATION_REQUESTED',
+      'CANCELLATION_REQUEST_FAILED',
+    ]);
+  });
+
+  it('FAILED (efeito desconhecido) e "nao confirmado", nao "recusado" — e tambem reabre', async () => {
+    const h = buildHarness(cancelledOrder(), {
+      cancellationCommands: [
+        command({ status: 'FAILED', lastError: 'socket hang up' }),
+      ],
+    });
+    const logistics = await h.service.logistics(USER, 'order-1');
+    expect(logistics.cancellation).toMatchObject({
+      state: 'UNCONFIRMED_BY_PARTNER',
+      partnerReason: 'socket hang up',
+      canReopen: true,
+    });
+  });
+
+  it('202 aceito e CANCELLATION_REQUEST_FAILED do parceiro depois: recusado, sem duplicar o evento', async () => {
+    const h = buildHarness(
+      cancelledOrder({
+        logisticsEvents: [
+          {
+            fullCode: 'CANCELLATION_REQUEST_FAILED',
+            at: '2026-08-22T12:03:00.000Z',
+          },
+        ],
+      }),
+      { cancellationCommands: [command({ status: 'SUCCEEDED' })] },
+    );
+    const logistics = await h.service.logistics(USER, 'order-1');
+    expect(logistics.cancellation?.state).toBe('REFUSED_BY_PARTNER');
+    expect(logistics.cancellation?.canReopen).toBe(true);
+    expect(
+      logistics.timeline.filter(
+        (event) => event.fullCode === 'CANCELLATION_REQUEST_FAILED',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('pedido vivo ou cancelado sem diario: sem bloco de cancelamento', async () => {
+    const alive = buildHarness(channelOrder({ status: OrderStatus.SENT }), {
+      cancellationCommands: [command()],
+    });
+    expect(
+      (await alive.service.logistics(USER, 'order-1')).cancellation,
+    ).toBeNull();
+    const local = buildHarness(cancelledOrder());
+    expect(
+      (await local.service.logistics(USER, 'order-1')).cancellation,
+    ).toBeNull();
+  });
+
+  it('reopen devolve pedido, itens, comandas e corrida ao estado anterior, abandona a linha e fecha a pendencia', async () => {
+    const h = buildHarness(cancelledOrder(), {
+      cancellationCommands: [
+        command({ status: 'REJECTED', lastError: 'HTTP 400' }),
+      ],
+    });
+
+    const result = await h.service.reopen(USER, 'order-1');
+
+    expect(result).toMatchObject({
+      id: 'order-1',
+      status: OrderStatus.IN_PREPARATION,
+    });
+    expect(h.status()).toBe(OrderStatus.IN_PREPARATION);
+    // CAS: so sai de CANCELLED.
+    expect(h.updates[0].where.status).toBe(OrderStatus.CANCELLED);
+    expect(h.updates[0].data).toMatchObject({
+      status: OrderStatus.IN_PREPARATION,
+      cancelledAt: null,
+    });
+    // Itens: o que era SENT volta a SENT; o que JA era CANCELLED fica.
+    expect(h.itemUpdates).toHaveLength(1);
+    expect(h.itemUpdates[0].where).toMatchObject({
+      id: 'item-1',
+      tenantId: 'tenant-1',
+      status: 'CANCELLED',
+    });
+    expect(h.itemUpdates[0].data.status).toBe('SENT');
+    expect(h.ticketUpdates).toHaveLength(1);
+    expect(h.ticketUpdates[0].data.status).toBe('IN_PREPARATION');
+    // Corrida volta a PENDING sem entregador: re-atribuir e da Central.
+    expect(h.deliveryUpdates).toHaveLength(1);
+    expect(h.deliveryUpdates[0].data).toMatchObject({
+      status: 'PENDING',
+      courierId: null,
+    });
+    // Diario: a linha recusada vira ABANDONED com motivo humano.
+    expect(h.journalUpdates).toHaveLength(1);
+    expect(h.journalUpdates[0].data.status).toBe('ABANDONED');
+    expect(h.journalUpdates[0].data.abandonReason).toMatch(/reaberto/i);
+    // Pendencia do alerta resolvida.
+    expect(h.issueUpdates).toHaveLength(1);
+    expect(h.issueUpdates[0].where).toMatchObject({
+      tenantId: 'tenant-1',
+      issueType: 'CANCELLATION_REFUSED_BY_PARTNER',
+      externalId: 'ext-1',
+    });
+    expect(h.issueUpdates[0].data.status).toBe('RESOLVED');
+    // Auditoria e tempo real.
+    expect(h.audits[0].action).toBe('channel_order.reopened');
+    expect(h.audits[0].after).toMatchObject({
+      status: OrderStatus.IN_PREPARATION,
+      partnerReason: 'HTTP 400',
+      itemsRestored: 1,
+      ticketsRestored: 1,
+      deliveryRestored: true,
+    });
+    expect(h.emitted).toContainEqual(
+      expect.objectContaining({ event: 'order.updated' }),
+    );
+  });
+
+  it('reopen recusa pedido vivo, cancelamento ainda pendente e payload sem estado anterior', async () => {
+    const alive = buildHarness(channelOrder({ status: OrderStatus.SENT }));
+    await expect(alive.service.reopen(USER, 'order-1')).rejects.toMatchObject({
+      response: { code: 'CHANNEL_REOPEN_NOT_CANCELLED' },
+    });
+
+    const pending = buildHarness(cancelledOrder(), {
+      cancellationCommands: [command()],
+    });
+    await expect(
+      pending.service.reopen(USER, 'order-1'),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_REOPEN_NOT_REFUSED' },
+    });
+
+    const noState = buildHarness(cancelledOrder(), {
+      cancellationCommands: [
+        command({ status: 'REJECTED', payload: { code: '501' } }),
+      ],
+    });
+    await expect(
+      noState.service.reopen(USER, 'order-1'),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_REOPEN_NOT_REFUSED' },
+    });
+    expect(noState.updates).toHaveLength(0);
   });
 });

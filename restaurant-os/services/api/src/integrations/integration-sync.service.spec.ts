@@ -197,6 +197,7 @@ const BILLING_POLICY_ROW: PolicyRow = { ...SOR_POLICY_ROW, ownsBilling: true };
 type LinkRow = {
   id: string;
   orderId: string | null;
+  externalStatus?: string;
   materializedAt: Date | null;
   grossCents: number;
   deliveryFeeCents: number | null;
@@ -252,9 +253,22 @@ function channelTx(
     pendingLinks?: Array<{ externalId: string; financeSource: string }>;
     /** Espelho mais recente que a segunda passada rele para materializar. */
     mirrorPayload?: Args | null;
+    /**
+     * Liquidacao do CAN: a conta do pedido (default: nenhuma), os itens com
+     * baixa registrada e os que COMECARAM o preparo, e se o pedido local ja
+     * estava CANCELLED (a casa pediu antes do CAN).
+     */
+    bill?: { id: string; status: string; paidCents: number } | null;
+    consumedItems?: Array<{ id: string; ingredientId: string; quantity: number }>;
+    startedItemIds?: string[];
+    orderAlreadyCancelled?: boolean;
   } = {},
 ) {
   const upserts: UpsertArgs[] = [];
+  const billUpdates: UpdateArgs[] = [];
+  const stockMovementCreates: CreateArgs[] = [];
+  const ingredientUpdates: UpdateArgs[] = [];
+  const issueUpserts: UpsertArgs[] = [];
   const linkUpdates: UpdateArgs[] = [];
   const linkCreates: CreateArgs[] = [];
   const orderUpdates: UpdateArgs[] = [];
@@ -342,6 +356,12 @@ function channelTx(
         billCreates.push(args);
         return Promise.resolve({ id: `bill-${billCreates.length}` });
       }),
+      // A conta do pedido que o CAN liquida. `null` = pedido sem conta.
+      findFirst: jest.fn(() => Promise.resolve(options.bill ?? null)),
+      updateMany: jest.fn((args: UpdateArgs) => {
+        billUpdates.push(args);
+        return Promise.resolve({ count: 1 });
+      }),
     },
     billItem: {
       createMany: jest.fn((args: { data: Args[] }) => {
@@ -349,10 +369,47 @@ function channelTx(
         return Promise.resolve({ count: args.data.length });
       }),
     },
+    // Devolucao ao estoque (release-order-items): a guarda de preparo le os
+    // itens com carimbo, a devolucao le os com baixa e o razao por item.
+    stockMovement: {
+      findMany: jest.fn((args: FindArgs) => {
+        const referenceId = (args.where as Args).referenceId as string;
+        return Promise.resolve(
+          (options.consumedItems ?? [])
+            .filter((item) => item.id === referenceId)
+            .map((item) => ({
+              ingredientId: item.ingredientId,
+              quantity: -item.quantity,
+              unitCostCents: 100,
+              totalCostCents: 100 * item.quantity,
+            })),
+        );
+      }),
+      findFirst: jest.fn(() => Promise.resolve(null)),
+      create: jest.fn((args: CreateArgs) => {
+        stockMovementCreates.push(args);
+        return Promise.resolve({ id: `mv-${stockMovementCreates.length}` });
+      }),
+    },
+    ingredient: {
+      updateMany: jest.fn((args: UpdateArgs) => {
+        ingredientUpdates.push(args);
+        return Promise.resolve({ count: 1 });
+      }),
+    },
+    integrationReconciliationIssue: {
+      upsert: jest.fn((args: UpsertArgs) => {
+        issueUpserts.push(args);
+        return Promise.resolve(args);
+      }),
+    },
     order: {
       updateMany: jest.fn((args: UpdateArgs) => {
         orderUpdates.push(args);
-        return Promise.resolve({ count: 1 });
+        // Pedido ja cancelado aqui: o CAS `status notIn [CANCELLED]` perde.
+        return Promise.resolve({
+          count: options.orderAlreadyCancelled ? 0 : 1,
+        });
       }),
       create: jest.fn((args: CreateArgs) => {
         orderCreates.push(args);
@@ -371,6 +428,24 @@ function channelTx(
       updateMany: jest.fn((args: UpdateArgs) => {
         itemUpdates.push(args);
         return Promise.resolve({ count: 1 });
+      }),
+      // Leituras da liquidacao do CAN: com `OR` e a guarda de preparo (itens
+      // que comecaram); com `stockConsumedAt` sao os itens com baixa; sem
+      // nada e "todos os itens do pedido".
+      findMany: jest.fn((args: FindArgs) => {
+        const where = (args.where ?? {}) as Args;
+        if (where.OR) {
+          return Promise.resolve(
+            (options.startedItemIds ?? []).map((id) => ({ id })),
+          );
+        }
+        const consumed = (options.consumedItems ?? []).map(({ id }) => ({
+          id,
+        }));
+        if (where.stockConsumedAt) return Promise.resolve(consumed);
+        return Promise.resolve(
+          consumed.length > 0 ? consumed : [{ id: 'item-1' }],
+        );
       }),
     },
     auditLog: {
@@ -403,6 +478,9 @@ function channelTx(
         ticketCreates.push(args);
         return Promise.resolve({ id: `ticket-${ticketCreates.length}` });
       }),
+      // Guarda de preparo por comanda (READY/DELIVERED): nenhum cenario
+      // deste harness chegou la.
+      findMany: jest.fn(() => Promise.resolve([])),
     },
     kitchenTicketItem: {
       create: jest.fn((args: CreateArgs) => Promise.resolve(args)),
@@ -465,6 +543,10 @@ function channelTx(
     itemUpdates,
     billCreates,
     billItemCreates,
+    billUpdates,
+    stockMovementCreates,
+    ingredientUpdates,
+    issueUpserts,
   };
 }
 
@@ -735,6 +817,189 @@ describe('linkChannelOrders reflete status terminal do parceiro no pedido local'
       }),
     );
     expect(updatedSink).toContain('order-1');
+  });
+
+  /*
+   * INTEGRIDADE DO CANCELAMENTO (auditoria de 22/08/2026, P1): o CAN nao
+   * pode deixar a conta "a receber" nem o insumo baixado para sempre — e nao
+   * pode inventar estoque de um prato que ja foi para a chapa.
+   */
+  it('CAN cancela a conta do canal sem pagamento, na MESMA transacao e com tenant', async () => {
+    const h = channelTx({
+      bill: { id: 'bill-1', status: BillStatus.PAYMENT_REQUESTED, paidCents: 0 },
+    });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ status: 'CANCELLED' })] as never,
+      1,
+    );
+
+    expect(h.billUpdates).toHaveLength(1);
+    expect(h.billUpdates[0].where).toMatchObject({
+      id: 'bill-1',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      paidCents: 0,
+    });
+    expect(h.billUpdates[0].data.status).toBe(BillStatus.CANCELLED);
+    expect(h.issueUpserts).toHaveLength(0);
+    // A auditoria LISTA o que foi feito: conta, estoque e comandas.
+    const audit = (h.tx.auditLog.create as jest.Mock).mock.calls[0][0] as {
+      data: { metadata: { effects: Args } };
+    };
+    expect(audit.data.metadata.effects).toMatchObject({
+      bill: { effect: 'CANCELLED', billId: 'bill-1' },
+      stock: { effect: 'NOTHING_TO_RELEASE' },
+      ticketsCancelled: 2,
+    });
+  });
+
+  it('CAN com conta JA PAGA nao cancela a conta: levanta BILL_NEEDS_REFUND (humano decide o estorno)', async () => {
+    const h = channelTx({
+      bill: { id: 'bill-1', status: BillStatus.PAID, paidCents: 5_000 },
+    });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ status: 'CANCELLED' })] as never,
+      1,
+    );
+
+    expect(h.billUpdates).toHaveLength(0);
+    expect(h.issueUpserts).toHaveLength(1);
+    expect(h.issueUpserts[0].create).toMatchObject({
+      tenantId: 'tenant-1',
+      issueType: 'BILL_NEEDS_REFUND',
+      severity: 'CRITICAL',
+      localEntityType: 'Bill',
+      localEntityId: 'bill-1',
+      externalId: 'ext-1',
+    });
+  });
+
+  it('CAN antes de qualquer preparo DEVOLVE o insumo baixado (inverso do movimento congelado)', async () => {
+    const h = channelTx({
+      consumedItems: [
+        { id: 'item-1', ingredientId: 'ing-farinha', quantity: 0.5 },
+      ],
+    });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ status: 'CANCELLED' })] as never,
+      1,
+    );
+
+    expect(h.ingredientUpdates).toHaveLength(1);
+    expect(h.ingredientUpdates[0].where).toMatchObject({
+      id: 'ing-farinha',
+      tenantId: 'tenant-1',
+    });
+    expect(h.stockMovementCreates).toHaveLength(1);
+    expect(h.stockMovementCreates[0].data).toMatchObject({
+      type: 'ADJUSTMENT',
+      referenceType: 'ORDER_ITEM_RELEASE',
+      referenceId: 'item-1',
+      tenantId: 'tenant-1',
+    });
+    const audit = (h.tx.auditLog.create as jest.Mock).mock.calls[0][0] as {
+      data: { metadata: { effects: { stock: Args } } };
+    };
+    expect(audit.data.metadata.effects.stock).toMatchObject({
+      effect: 'RELEASED',
+      lines: [{ orderItemId: 'item-1', ingredientId: 'ing-farinha' }],
+    });
+  });
+
+  it('CAN com item JA EM PREPARO nao devolve nada — e a auditoria diz por que', async () => {
+    const h = channelTx({
+      consumedItems: [
+        { id: 'item-1', ingredientId: 'ing-farinha', quantity: 0.5 },
+      ],
+      startedItemIds: ['item-1'],
+    });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ status: 'CANCELLED' })] as never,
+      1,
+    );
+
+    expect(h.ingredientUpdates).toHaveLength(0);
+    expect(h.stockMovementCreates).toHaveLength(0);
+    const audit = (h.tx.auditLog.create as jest.Mock).mock.calls[0][0] as {
+      data: { metadata: { effects: { stock: Args } } };
+    };
+    expect(audit.data.metadata.effects.stock).toEqual({
+      effect: 'PREPARATION_STARTED',
+      startedItemIds: ['item-1'],
+    });
+  });
+
+  it('CAN sobre pedido JA cancelado aqui (a casa pediu) liquida conta e estoque com trilha propria', async () => {
+    const h = channelTx({
+      orderAlreadyCancelled: true,
+      link: existingLink({ externalStatus: 'CONFIRMED' }),
+      bill: { id: 'bill-1', status: BillStatus.PAYMENT_REQUESTED, paidCents: 0 },
+      consumedItems: [
+        { id: 'item-1', ingredientId: 'ing-farinha', quantity: 0.5 },
+      ],
+    });
+    const updatedSink: string[] = [];
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ status: 'CANCELLED' })] as never,
+      1,
+      [],
+      updatedSink,
+    );
+
+    // Transicao perdida (ja estava CANCELLED): nem comanda nem item de novo.
+    expect(h.ticketUpdates).toHaveLength(0);
+    expect(h.itemUpdates).toHaveLength(0);
+    // ...mas a liquidacao roda: conta cancelada e insumo de volta.
+    expect(h.billUpdates).toHaveLength(1);
+    expect(h.stockMovementCreates).toHaveLength(1);
+    expect(h.tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'channel_order.cancellation_confirmed_by_partner',
+          entityId: 'order-1',
+        }),
+      }),
+    );
+    // A tela sai de "cancelamento solicitado" para "cancelado pelo iFood".
+    expect(updatedSink).toContain('order-1');
+  });
+
+  it('CAN reentregue sobre pedido ja liquidado nao escreve nem audita de novo', async () => {
+    const h = channelTx({
+      orderAlreadyCancelled: true,
+      link: existingLink({ externalStatus: 'CANCELLED' }),
+      bill: { id: 'bill-1', status: BillStatus.CANCELLED, paidCents: 0 },
+    });
+    const updatedSink: string[] = [];
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ status: 'CANCELLED' })] as never,
+      1,
+      [],
+      updatedSink,
+    );
+
+    expect(h.billUpdates).toHaveLength(0);
+    expect(h.stockMovementCreates).toHaveLength(0);
+    expect(h.tx.auditLog.create).not.toHaveBeenCalled();
+    expect(updatedSink).toEqual([]);
   });
 
   it('CON conclui o pedido local como entregue, sem tocar nas comandas', async () => {
@@ -2279,6 +2544,89 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
     );
     expect(adapter.sendCommand).toHaveBeenCalledTimes(2);
     expect(h.rows[0].status).toBe('SUCCEEDED');
+  });
+
+  /*
+   * REQUEST_CANCELLATION recusado pelo parceiro nao pode ser mudo: o pedido
+   * esta CANCELLED aqui e VIVO la. O drain abre a pendencia CRITICAL com o
+   * motivo do parceiro — e o "Reabrir pedido" da tela le exatamente ela.
+   */
+  it('REQUEST_CANCELLATION rejeitado (4xx) abre CANCELLATION_REFUSED_BY_PARTNER com o motivo', async () => {
+    const h = journalHarness(
+      row({
+        type: 'REQUEST_CANCELLATION',
+        payload: { code: '501', description: 'Acabou', orderId: 'order-local-1' },
+      }),
+    );
+    const issueUpserts: UpsertArgs[] = [];
+    const prisma = {
+      ...h.prisma,
+      integrationReconciliationIssue: {
+        upsert: jest.fn((args: UpsertArgs) => {
+          issueUpserts.push(args);
+          return Promise.resolve(args);
+        }),
+      },
+    };
+    const adapter = {
+      supportedCommands: ['REQUEST_CANCELLATION'],
+      sendCommand: jest.fn(() =>
+        Promise.resolve({
+          kind: 'PERMANENT',
+          error: 'HTTP 400: cancellation window expired',
+        }),
+      ),
+    };
+
+    await drainProviderCommands(
+      prisma as never,
+      adapter as never,
+      {} as never,
+      CONN,
+      first,
+    );
+
+    expect(h.rows[0].status).toBe('REJECTED');
+    expect(issueUpserts).toHaveLength(1);
+    expect(issueUpserts[0].create).toMatchObject({
+      tenantId: 'tenant-1',
+      issueType: 'CANCELLATION_REFUSED_BY_PARTNER',
+      severity: 'CRITICAL',
+      externalId: 'order-1',
+      localEntityId: 'order-local-1',
+      actual: {
+        commandStatus: 'REJECTED',
+        partnerReason: 'HTTP 400: cancellation window expired',
+      },
+    });
+    // A pendencia REABRE se ja existia resolvida (uma segunda recusa).
+    expect(issueUpserts[0].update).toMatchObject({
+      status: 'OPEN',
+      resolvedAt: null,
+    });
+  });
+
+  it('outro comando rejeitado NAO abre a pendencia de cancelamento', async () => {
+    const h = journalHarness(row({ type: 'DISPATCH_ORDER' }));
+    const upsert = jest.fn();
+    const prisma = {
+      ...h.prisma,
+      integrationReconciliationIssue: { upsert },
+    };
+    await drainProviderCommands(
+      prisma as never,
+      {
+        supportedCommands: ['DISPATCH_ORDER'],
+        sendCommand: jest.fn(() =>
+          Promise.resolve({ kind: 'PERMANENT', error: 'HTTP 409' }),
+        ),
+      } as never,
+      {} as never,
+      CONN,
+      first,
+    );
+    expect(h.rows[0].status).toBe('REJECTED');
+    expect(upsert).not.toHaveBeenCalled();
   });
 });
 

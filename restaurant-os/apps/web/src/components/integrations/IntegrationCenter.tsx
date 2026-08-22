@@ -33,6 +33,8 @@ import {
   type IntegrationConnection,
   type IntegrationAuthorityMode,
   type IntegrationAuthorityPolicy,
+  type IfoodEndpointFamily,
+  type IfoodMisuseViolation,
   type IntegrationDataHealth,
   type IntegrationInboundReceipt,
   type IntegrationProvider,
@@ -1434,6 +1436,20 @@ export function IntegrationCenter({
                 activeTab === "health") && (
                 <DataHealthCard health={selectedHealth} connection={selected} />
               )}
+
+              {/* Uso da API do iFood (politica de uso indevido do parceiro):
+                  taxa de erro por endpoint, ACK, leituras por pedido e
+                  cadencia do polling nas ultimas 24 h. So na aba Saude e so
+                  para o iFood — e a unica integracao com politica medida.
+                  `key` por conexao porque o retrato e DELA. */}
+              {(!hubExperience || activeTab === "health") &&
+                selected.provider === "ifood" && (
+                  <IfoodApiUsageCard
+                    key={`misuse-${selected.publicId}`}
+                    token={token as string}
+                    connection={selected}
+                  />
+                )}
 
               {/* A URL que o lojista precisa CADASTRAR no Portal. Vem antes
                   do checklist porque e o item que o checklist manda fazer e
@@ -4161,6 +4177,295 @@ function ChannelMerchantPanel({
             recusar e decisao humana. */}
         <p>{t("integrations.center.merchant.autoAccept.body")}</p>
       </div>
+    </section>
+  );
+}
+
+/**
+ * "Uso da API do iFood": o que a politica de uso indevido do parceiro mede
+ * nas ultimas 24 h, lido do gravador por conexao (mesclado entre processos).
+ *
+ * Tres estados honestos, nunca um retrato zerado fingindo saude:
+ * `sampled: false` (nenhuma chamada na janela, ou o processo do polling ainda
+ * nao espelhou), `mirror.error` (o espelho nao respondeu: o retrato e so
+ * deste processo) e o retrato de verdade com as violacoes por tipo.
+ */
+const IFOOD_MISUSE_FAMILY_ORDER: IfoodEndpointFamily[] = [
+  "polling",
+  "ack",
+  "order-detail",
+  "confirm",
+  "startPreparation",
+  "readyToPickup",
+  "dispatch",
+  "requestCancellation",
+  "merchants",
+  "merchant-status",
+  "interruptions",
+  "catalog",
+  "financial",
+  "other",
+];
+
+function IfoodApiUsageCard({
+  token,
+  connection,
+}: {
+  token: string;
+  connection: IntegrationConnection;
+}) {
+  const { t } = useTranslation();
+  const usage = useQuery({
+    queryKey: ["integration-ifood-misuse", connection.publicId],
+    queryFn: () => api.fetchIfoodMisuse(token, connection.publicId),
+    // A janela e de 24 h, mas a violacao nasce de um polling: reler a cada
+    // minuto e o que faz o aviso aparecer antes do bloqueio do parceiro.
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  const report = usage.data?.report ?? null;
+  const familyName = (family: IfoodEndpointFamily) =>
+    t(`integrations.center.misuse.families.names.${family}`);
+  const seconds = (ms: number) =>
+    t("integrations.center.misuse.stats.seconds", {
+      value: formatNumber(ms / 1000, { maximumFractionDigits: 1 }),
+    });
+  const describe = (violation: IfoodMisuseViolation) => {
+    switch (violation.type) {
+      case "ERROR_RATE_ENDPOINT":
+        return t("integrations.center.misuse.violations.ERROR_RATE_ENDPOINT", {
+          rate: violation.ratePct,
+          family: familyName(violation.family),
+          threshold: violation.thresholdPct,
+          errors: violation.errors,
+          requests: violation.requests,
+        });
+      case "ACK_RATIO_LOW":
+        return t("integrations.center.misuse.violations.ACK_RATIO_LOW", {
+          ratio: violation.ratioPct,
+          threshold: violation.thresholdPct,
+          acknowledged: violation.acknowledged,
+          received: violation.received,
+        });
+      case "ORDER_DETAIL_OVERREAD":
+        return t("integrations.center.misuse.violations.ORDER_DETAIL_OVERREAD", {
+          orders: violation.orders,
+          limit: violation.limit,
+          max: violation.maxReads,
+        });
+      case "POLLING_TOO_FAST":
+        return t("integrations.center.misuse.violations.POLLING_TOO_FAST", {
+          limit: Math.round(violation.limitMs / 1000),
+          count: violation.fastIntervals,
+          min: formatNumber(violation.minIntervalMs / 1000, {
+            maximumFractionDigits: 1,
+          }),
+        });
+      case "INACTIVITY":
+        return t("integrations.center.misuse.violations.INACTIVITY", {
+          days: Math.round(violation.limitMs / 86_400_000),
+        });
+      default:
+        return t("integrations.center.misuse.violations.unknown");
+    }
+  };
+  const tone =
+    report && report.violations.length > 0
+      ? "is-warning"
+      : report?.sampled
+        ? "is-good"
+        : "is-stale";
+  const mirrorLabel = report
+    ? report.mirror.error
+      ? t("integrations.center.misuse.mirrorError", {
+          code: report.mirror.error,
+        })
+      : report.mirror.configured
+        ? t("integrations.center.misuse.mirrorProcesses", {
+            count: report.mirror.processes,
+          })
+        : t("integrations.center.misuse.mirrorUnconfigured")
+    : null;
+  const activeFamilies = report
+    ? IFOOD_MISUSE_FAMILY_ORDER.filter(
+        (family) =>
+          report.families[family].requests > 0 ||
+          report.families[family].thresholdPct !== null,
+      )
+    : [];
+
+  return (
+    <section className={`data-health-card ifood-usage-card ${tone}`}>
+      <header>
+        <Gauge size={18} />
+        <strong>{t("integrations.center.misuse.title")}</strong>
+        <span>{t("integrations.center.misuse.subtitle")}</span>
+      </header>
+      {usage.isLoading && <p>{t("integrations.center.misuse.loading")}</p>}
+      {usage.isError && (
+        <p>
+          <AlertTriangle size={14} /> {t("integrations.center.misuse.error")}
+        </p>
+      )}
+      {usage.data && !usage.data.supported && (
+        <p>{t("integrations.center.misuse.unsupported")}</p>
+      )}
+      {report && !report.sampled && (
+        <p>{t("integrations.center.misuse.noSample")}</p>
+      )}
+      {report && report.sampled && (
+        <>
+          <div>
+            <span>
+              <strong>{formatNumber(report.totals.requests)}</strong>{" "}
+              {t("integrations.center.misuse.stats.requests")}
+            </span>
+            <span>
+              <strong>
+                {formatNumber(report.totals.errors4xx + report.totals.errors5xx)}
+              </strong>{" "}
+              {t("integrations.center.misuse.stats.errors")}
+            </span>
+            <span>
+              <strong>
+                {report.ack.ratioPct === null
+                  ? t("integrations.center.misuse.stats.notMeasured")
+                  : `${formatNumber(report.ack.ratioPct, { maximumFractionDigits: 1 })}%`}
+              </strong>{" "}
+              {t("integrations.center.misuse.stats.ackRatio")}
+            </span>
+            <span>
+              <strong>
+                {report.polling.minIntervalMs === null
+                  ? t("integrations.center.misuse.stats.notMeasured")
+                  : seconds(report.polling.minIntervalMs)}
+              </strong>{" "}
+              {t("integrations.center.misuse.stats.pollingMinInterval")}
+            </span>
+            <span>
+              <strong>{formatNumber(report.orderDetail.reads)}</strong>{" "}
+              {t("integrations.center.misuse.stats.orderReads")}
+            </span>
+            <span>
+              <strong>{formatNumber(report.orderDetail.overReadOrders)}</strong>{" "}
+              {t("integrations.center.misuse.stats.overRead", {
+                limit: report.thresholds.orderDetailMaxReads,
+              })}
+            </span>
+            <span>
+              <strong>{formatNumber(report.ack.redeliveredEvents)}</strong>{" "}
+              {t("integrations.center.misuse.stats.redelivered")}
+            </span>
+            <span>
+              <strong>{formatNumber(report.totals.transportFailures)}</strong>{" "}
+              {t("integrations.center.misuse.stats.transportFailures")}
+            </span>
+          </div>
+          <small className="ifood-usage-meta">
+            {t("integrations.center.misuse.stats.ackDetail", {
+              acknowledged: report.ack.eventsAcknowledged,
+              received: report.ack.eventsReceived,
+            })}
+            {" · "}
+            {t("integrations.center.misuse.stats.orderReadsDetail", {
+              reads: report.orderDetail.reads,
+              orders: report.orderDetail.orders,
+              max: report.orderDetail.maxReadsPerOrder,
+            })}
+            {" · "}
+            {formatNumber(report.polling.requests)}{" "}
+            {t("integrations.center.misuse.stats.pollingRequests")}
+            {mirrorLabel ? ` · ${mirrorLabel}` : ""}
+            {" · "}
+            {t("integrations.center.misuse.observedAt", {
+              time: formatDateTime(new Date(report.observedAtMs).toISOString()),
+            })}
+          </small>
+
+          <h4 className="ifood-usage-heading">
+            {t("integrations.center.misuse.violations.heading")}
+          </h4>
+          {report.violations.length === 0 ? (
+            <small className="ifood-usage-meta">
+              {t("integrations.center.misuse.violations.none")}
+            </small>
+          ) : (
+            <ul className="ifood-usage-violations">
+              {report.violations.map((violation, index) => (
+                <li key={`${violation.type}-${index}`}>
+                  <AlertTriangle size={14} />
+                  <span>{describe(violation)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <h4 className="ifood-usage-heading">
+            {t("integrations.center.misuse.families.heading")}
+          </h4>
+          {activeFamilies.length === 0 ? (
+            <small className="ifood-usage-meta">
+              {t("integrations.center.misuse.families.empty")}
+            </small>
+          ) : (
+            <div className="ifood-usage-table-wrap">
+              <table className="ifood-usage-table">
+                <thead>
+                  <tr>
+                    <th>{t("integrations.center.misuse.families.endpoint")}</th>
+                    <th>{t("integrations.center.misuse.families.requests")}</th>
+                    <th>{t("integrations.center.misuse.families.errors4xx")}</th>
+                    <th>{t("integrations.center.misuse.families.errors5xx")}</th>
+                    <th>{t("integrations.center.misuse.families.rate")}</th>
+                    <th>{t("integrations.center.misuse.families.threshold")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeFamilies.map((family) => {
+                    const stats = report.families[family];
+                    return (
+                      <tr
+                        key={family}
+                        className={stats.violated ? "is-violated" : undefined}
+                      >
+                        <td>{familyName(family)}</td>
+                        <td>{formatNumber(stats.requests)}</td>
+                        <td>{formatNumber(stats.errors4xx)}</td>
+                        <td>{formatNumber(stats.errors5xx)}</td>
+                        <td>
+                          {stats.errorRatePct === null
+                            ? t("integrations.center.misuse.stats.notMeasured")
+                            : `${formatNumber(stats.errorRatePct, { maximumFractionDigits: 2 })}%`}
+                        </td>
+                        <td>
+                          {stats.thresholdPct === null
+                            ? t("integrations.center.misuse.families.noThreshold")
+                            : `${stats.thresholdPct}%`}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {report.orderDetail.topOrders.length > 0 && (
+            <small className="ifood-usage-meta">
+              {t("integrations.center.misuse.topOrders")}:{" "}
+              {report.orderDetail.topOrders
+                .map(
+                  (entry) =>
+                    `${entry.orderId} (${t("integrations.center.misuse.topOrderReads", { count: entry.reads })})`,
+                )
+                .join(" · ")}
+            </small>
+          )}
+          <small className="ifood-usage-meta">
+            {t("integrations.center.misuse.thresholdsNote")}
+          </small>
+        </>
+      )}
     </section>
   );
 }

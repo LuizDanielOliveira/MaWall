@@ -1,0 +1,56 @@
+import { useTranslation } from "react-i18next";
+import type { ChannelCancellationState } from "../../lib/api";
+
+/**
+ * Chip do estado do cancelamento de canal.
+ *
+ * `cancelAccepted` cancela o pedido aqui na hora e pede ao iFood; o veredito
+ * chega depois. Entre um e outro a tela NAO pode dizer "cancelado" como fato
+ * consumado — o pedido esta vivo la, com o cliente esperando. A MESMA tabela
+ * serve o cartao da lista e o painel: duas copias divergiriam na primeira
+ * correcao e o operador veria dois estados para o mesmo pedido.
+ *
+ * `null` = sem chip: pedido vivo, ou cancelado sem passar pelo parceiro.
+ */
+const CHIP_BY_STATE: Record<
+  ChannelCancellationState,
+  { key: string; tone: "pending" | "done" | "alert" }
+> = {
+  REQUESTED: { key: "orders.channelCancel.chip.requested", tone: "pending" },
+  CANCELLED_BY_PARTNER: {
+    key: "orders.channelCancel.chip.cancelledByPartner",
+    tone: "done",
+  },
+  REFUSED_BY_PARTNER: {
+    key: "orders.channelCancel.chip.refused",
+    tone: "alert",
+  },
+  UNCONFIRMED_BY_PARTNER: {
+    key: "orders.channelCancel.chip.unconfirmed",
+    tone: "alert",
+  },
+  NOT_DELIVERED_TO_PARTNER: {
+    key: "orders.channelCancel.chip.notDelivered",
+    tone: "alert",
+  },
+};
+
+export function ChannelCancellationChip({
+  state,
+}: {
+  state: ChannelCancellationState | null | undefined;
+}) {
+  const { t } = useTranslation();
+  if (!state) return null;
+  const chip = CHIP_BY_STATE[state];
+  if (!chip) return null;
+  return (
+    <i
+      className={`channel-cancellation-chip is-${chip.tone}`}
+      // Recusa e nao-confirmacao sao ALERTAS: o pedido esta vivo no iFood.
+      role={chip.tone === "alert" ? "status" : undefined}
+    >
+      {t(chip.key)}
+    </i>
+  );
+}

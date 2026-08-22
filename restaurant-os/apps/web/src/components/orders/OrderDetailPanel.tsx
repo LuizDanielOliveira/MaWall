@@ -27,6 +27,7 @@ import {
   RemoteDataBoundary,
   useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
+import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderStatusPill } from "./OrderStatusPill";
 import { OrderTimeline } from "./OrderTimeline";
@@ -94,6 +95,18 @@ const logisticsEventKeys: Record<string, string> = {
   // esta CANCELLED aqui e VIVO la — sem rotulo, a linha crua passa batida.
   CANCELLATION_REQUEST_FAILED:
     "orders.channelLogistics.events.cancellationRequestFailed",
+  // Os PEDIDOS de cancelamento (antes so confirmados no polling e perdidos):
+  // o nosso (eco do parceiro ou sintetico do diario), o do cliente pelo app
+  // e o da logistica do iFood. Sem rotulo, o operador descobre pelo CAN.
+  CANCELLATION_REQUESTED: "orders.channelLogistics.events.cancellationRequested",
+  CONSUMER_CANCELLATION_REQUESTED:
+    "orders.channelLogistics.events.consumerCancellationRequested",
+  DELIVERY_CANCELLATION_REQUESTED:
+    "orders.channelLogistics.events.deliveryCancellationRequested",
+  CONSUMER_CANCELLATION_ACCEPTED:
+    "orders.channelLogistics.events.consumerCancellationAccepted",
+  CONSUMER_CANCELLATION_DENIED:
+    "orders.channelLogistics.events.consumerCancellationDenied",
 };
 
 function logisticsEventLabel(t: Translator, fullCode: string) {
@@ -459,12 +472,33 @@ export function OrderDetailPanel({
   const disputeRejectReason = disputeRejectInput.trim();
   const disputeRejectValid = disputeRejectReason.length >= 3;
 
+  // O estado HONESTO do cancelamento pedido daqui: "solicitado" ate o iFood
+  // responder; "cancelado pelo iFood" no CAN; "recusou"/"nao confirmou" no
+  // FAILED/REJECTED do diario. Vem do backend (uma unica leitura, a mesma da
+  // lista) — a tela nunca deduz isso do status do pedido.
+  const channelCancellation = logistics?.cancellation ?? null;
   // O parceiro recusou o cancelamento que a recusa local enfileirou
   // (CANCELLATION_REQUEST_FAILED na timeline): o pedido esta cancelado AQUI e
   // segue VIVO no iFood — sem alerta, ninguem produz e a loja e penalizada.
   const cancellationRefused = (logistics?.timeline ?? []).some(
     (event) => event.fullCode === "CANCELLATION_REQUEST_FAILED",
-  );
+  ) || channelCancellation?.state === "REFUSED_BY_PARTNER";
+
+  const reopenChannel = useMutation({
+    mutationFn: () => {
+      if (!cancelAuthorityRef.current) {
+        throw new Error("REMOTE_AUTHORITY_UNKNOWN");
+      }
+      return api.reopenChannelOrder(token as string, orderId as string);
+    },
+    onSuccess: () => {
+      // Pedido, comandas e corrida voltaram: lista, detalhe, logistica e KDS
+      // precisam reler — e a pendencia do alerta fechou.
+      void queryClient.invalidateQueries({ queryKey: ["channel-orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["integrations"] });
+    },
+  });
 
   const readyNotify = useMutation({
     mutationFn: () => {
@@ -509,6 +543,7 @@ export function OrderDetailPanel({
   const resetDropVerify = dropVerify.reset;
   const resetDisputeRespond = disputeRespond.reset;
   const resetReadyNotify = readyNotify.reset;
+  const resetReopenChannel = reopenChannel.reset;
   useEffect(() => {
     setShowCancel(false);
     setReason("");
@@ -529,12 +564,14 @@ export function OrderDetailPanel({
     resetDropVerify();
     resetDisputeRespond();
     resetReadyNotify();
+    resetReopenChannel();
   }, [
     orderId,
     resetPickupCheck,
     resetDropVerify,
     resetDisputeRespond,
     resetReadyNotify,
+    resetReopenChannel,
   ]);
 
   useEffect(() => {
@@ -774,6 +811,17 @@ export function OrderDetailPanel({
 
       <div className="order-detail-status">
         <OrderStatusPill status={order.status} />
+        {/* O pedido CANCELLED do iFood nao e "cancelado" ate o parceiro
+            confirmar: o chip diz em que pe o cancelamento esta. Le o mesmo
+            estado da lista (`order.channelLink.cancellation`) como retaguarda
+            enquanto a logistica ainda nao respondeu. */}
+        <ChannelCancellationChip
+          state={
+            channelCancellation?.state ??
+            order.channelLink?.cancellation ??
+            null
+          }
+        />
         <span>
           {t("orders.detail.createdAt", {
             time: formatOrderTime(order.createdAt),
@@ -1025,6 +1073,143 @@ export function OrderDetailPanel({
           <p className="channel-code-result is-unavailable">
             {t("orders.channelCancel.refusedBody")}
           </p>
+          {channelCancellation?.partnerReason && (
+            <p className="channel-logistics-hint">
+              {t("orders.channelCancel.partnerReason", {
+                reason: channelCancellation.partnerReason,
+              })}
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* O cancelamento pedido DAQUI, em cada fase: solicitado (o iFood ainda
+          nao respondeu), confirmado pelo iFood, nao confirmado (timeout) ou
+          nunca enviado. A recusa explicita tem a secao acima. Quem pediu e o
+          motivo aparecem sempre — e a contestacao do cliente que pergunta. */}
+      {channelCancellation && channelCancellation.state !== "REFUSED_BY_PARTNER" && (
+        <section
+          className={`order-detail-section channel-cancel-state is-${channelCancellation.state.toLowerCase().replaceAll("_", "-")}`}
+          role={
+            channelCancellation.state === "CANCELLED_BY_PARTNER"
+              ? undefined
+              : "status"
+          }
+        >
+          <strong>
+            {t(
+              channelCancellation.state === "CANCELLED_BY_PARTNER"
+                ? "orders.channelCancel.cancelledByPartnerTitle"
+                : channelCancellation.state === "UNCONFIRMED_BY_PARTNER"
+                  ? "orders.channelCancel.unconfirmedTitle"
+                  : channelCancellation.state === "NOT_DELIVERED_TO_PARTNER"
+                    ? "orders.channelCancel.notDeliveredTitle"
+                    : "orders.channelCancel.requestedTitle",
+            )}
+          </strong>
+          <p
+            className={
+              channelCancellation.state === "CANCELLED_BY_PARTNER"
+                ? "channel-logistics-hint"
+                : "channel-code-result is-unavailable"
+            }
+          >
+            {t(
+              channelCancellation.state === "CANCELLED_BY_PARTNER"
+                ? "orders.channelCancel.cancelledByPartnerBody"
+                : channelCancellation.state === "UNCONFIRMED_BY_PARTNER"
+                  ? "orders.channelCancel.unconfirmedBody"
+                  : channelCancellation.state === "NOT_DELIVERED_TO_PARTNER"
+                    ? "orders.channelCancel.notDeliveredBody"
+                    : "orders.channelCancel.requestedBody",
+            )}
+          </p>
+          {channelCancellation.partnerReason && (
+            <p className="channel-logistics-hint">
+              {t("orders.channelCancel.partnerReason", {
+                reason: channelCancellation.partnerReason,
+              })}
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* Quem pediu, quando e por que — a linha CANCELLATION_REQUESTED da
+          timeline so tem hora; o detalhe vive aqui. */}
+      {channelCancellation && (channelCancellation.requestedByName || channelCancellation.reason) && (
+        <dl className="channel-cancel-request">
+          {channelCancellation.requestedAt && (
+            <div>
+              <dt>{logisticsEventLabel(t, "CANCELLATION_REQUESTED")}</dt>
+              <dd>{formatOrderTime(channelCancellation.requestedAt)}</dd>
+            </div>
+          )}
+          {channelCancellation.requestedByName && (
+            <div>
+              <dd>
+                {t("orders.channelCancel.requestedBy", {
+                  name: channelCancellation.requestedByName,
+                })}
+              </dd>
+            </div>
+          )}
+          {channelCancellation.reason && (
+            <div>
+              <dd>
+                {t("orders.channelCancel.requestedReason", {
+                  reason: channelCancellation.reason,
+                })}
+              </dd>
+            </div>
+          )}
+          {channelCancellation.cancellationCode && (
+            <div>
+              <dd>
+                {t("orders.channelCancel.requestedCode", {
+                  code: channelCancellation.cancellationCode,
+                })}
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+
+      {/* REABRIR: so quando o backend diz que o parceiro NAO cancelou e que
+          o estado anterior foi guardado (`canReopen`). Mesma permissao do
+          cancelamento (`order.item.cancel`) e mesma autoridade remota: um
+          botao que devolve 403 e pior que nenhum. */}
+      {channelCancellation?.canReopen && canCancel && (
+        <section className="order-detail-section channel-cancel-reopen">
+          <p className="channel-logistics-hint">
+            {t("orders.channelCancel.reopenHint")}
+          </p>
+          {reopenChannel.isSuccess ? (
+            <p className="channel-code-result is-valid" role="status">
+              {t("orders.channelCancel.reopened")}
+            </p>
+          ) : (
+            <>
+              <button
+                className="ros-button is-primary"
+                onClick={() => {
+                  if (!cancelAuthorityRef.current) return;
+                  reopenChannel.mutate();
+                }}
+                disabled={
+                  reopenChannel.isPending || !channelCommandAuthorityKnown
+                }
+              >
+                {reopenChannel.isPending
+                  ? t("orders.channelCancel.reopening")
+                  : t("orders.channelCancel.reopen")}
+              </button>
+              {reopenChannel.isError && (
+                <p className="channel-code-result is-unavailable" role="alert">
+                  {t("orders.channelCancel.reopenError")}
+                </p>
+              )}
+            </>
+          )}
         </section>
       )}
 

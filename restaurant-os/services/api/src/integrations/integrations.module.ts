@@ -24,6 +24,8 @@ import {
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { IntegrationKillSwitchService } from './integration-kill-switch.service';
 import { IntegrationObservabilityService } from './integration-observability.service';
+import { IfoodMisuseMetricsModule } from './ifood-misuse-metrics.module';
+import { IfoodMisuseController } from './ifood-misuse.controller';
 import { IntegrationReconciliationService } from './integration-reconciliation.service';
 import { IntegrationSyncService } from './integration-sync.service';
 import { DeliveryModule } from '../delivery/delivery.module';
@@ -55,7 +57,17 @@ import { IntegrationsController } from './integrations.controller';
 import { IntegrationsPlatformController } from './integrations-platform.controller';
 
 @Module({
-  imports: [SecretsModule, CommercialModule, InventoryModule, DeliveryModule],
+  imports: [
+    SecretsModule,
+    CommercialModule,
+    InventoryModule,
+    DeliveryModule,
+    // Gravador de uso indevido da API do iFood: alimentado pelo adapter
+    // (token IFOOD_MISUSE_METRICS) e lido pela rota, pela sonda de metricas e
+    // pelo motor de alertas. Modulo proprio porque o motor de alertas nao
+    // pode importar este modulo inteiro.
+    IfoodMisuseMetricsModule,
+  ],
   controllers: [
     IntegrationsController,
     IntegrationsPlatformController,
@@ -67,6 +79,9 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     CatalogImportController,
     ChannelFinanceController,
     ChannelMerchantController,
+    // Uso da API do iFood (politica de uso indevido do parceiro), por
+    // conexao. Leitura pura, settings.view — mesmo raciocinio do merchant.
+    IfoodMisuseController,
     // Onda 3: avaliacoes da loja (report.view / +settings.manage para
     // responder) e Sob Demanda (delivery.manage / delivery.view). Fora do
     // IntegrationsController de proposito: aquele exige settings.manage na

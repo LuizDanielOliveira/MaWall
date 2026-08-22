@@ -42,6 +42,11 @@ import {
   StockAdjustmentDto,
 } from './dto/stock-action.dto';
 import { StockMovementQueryDto } from './dto/stock-movement-query.dto';
+import {
+  releaseOrderItemsWithin,
+  type ReleaseOrderItemsOutcome,
+  type ReleaseOrderItemsScope,
+} from './release-order-items';
 
 type TransactionClient = Prisma.TransactionClient;
 
@@ -620,6 +625,29 @@ export class StockService {
     }
 
     return changes;
+  }
+
+  /**
+   * DEVOLVE ao estoque a baixa dos itens de um pedido cancelado ANTES do
+   * preparo (CAN do parceiro sobre pedido que ninguem comecou a fazer).
+   *
+   * Delega a `releaseOrderItemsWithin`: o CAN roda dentro da transacao do
+   * polling, numa funcao sem DI, e uma segunda implementacao aqui divergiria
+   * na primeira correcao. Ver o cabecalho de `release-order-items.ts` para as
+   * tres regras (inverso do movimento congelado, idempotente pela chave
+   * unica, pedido em preparo nao devolve).
+   *
+   * Nao mexe no alerta de estoque baixo nem reativa produto auto-indisponivel:
+   * a devolucao so AUMENTA saldo, e o proximo movimento do ingrediente
+   * reconcilia o alerta. Reativar produto e decisao humana.
+   */
+  releaseOrderItems(
+    tx: TransactionClient,
+    scope: ReleaseOrderItemsScope,
+    orderItemIds: readonly string[],
+    reason: string,
+  ): Promise<ReleaseOrderItemsOutcome> {
+    return releaseOrderItemsWithin(tx, scope, orderItemIds, reason);
   }
 
   /**

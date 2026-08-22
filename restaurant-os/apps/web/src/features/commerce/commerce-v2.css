@@ -2098,6 +2098,100 @@
   margin-right: 0.35rem;
 }
 
+/* ===== Estado do cancelamento de canal (solicitado / confirmado / recusado) ===== */
+/* A mesma forma do chip AGENDADO: e um chip de ESTADO, nao um botao. O tom
+   diz a fase — aguardando (info), fato consumado (success) e alerta (danger:
+   o pedido esta vivo no iFood e alguem precisa agir). */
+.commerce-v2 .channel-cancellation-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  margin-right: 0.35rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: var(--ros-radius-pill, 999px);
+  font-family: var(--ros-font-ui);
+  font-size: 0.68rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.commerce-v2 .channel-cancellation-chip.is-pending {
+  background: var(--ros-info-soft);
+  color: var(--ros-info);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ros-info) 34%, transparent);
+}
+
+.commerce-v2 .channel-cancellation-chip.is-done {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ros-success) 34%, transparent);
+}
+
+.commerce-v2 .channel-cancellation-chip.is-alert {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ros-danger) 40%, transparent);
+}
+
+/* A secao da recusa (ja existia sem regra) e a das outras fases partilham a
+   moldura: borda a esquerda no tom do estado, para o olho achar antes de ler. */
+.commerce-v2 .channel-cancel-refused,
+.commerce-v2 .channel-cancel-state,
+.commerce-v2 .channel-cancel-reopen {
+  display: grid;
+  gap: 0.4rem;
+  border-left: 3px solid var(--ros-danger);
+  padding-left: 0.75rem;
+}
+
+.commerce-v2 .channel-cancel-state.is-requested {
+  border-left-color: var(--ros-info);
+}
+
+.commerce-v2 .channel-cancel-state.is-cancelled-by-partner {
+  border-left-color: var(--ros-success);
+}
+
+.commerce-v2 .channel-cancel-reopen {
+  border-left-color: var(--ros-warning);
+}
+
+.commerce-v2 .channel-cancel-reopen .ros-button {
+  justify-self: start;
+}
+
+/* Quem pediu, quando e por que: lista de definicao compacta, sem titulo
+   proprio — e o detalhe da linha CANCELLATION_REQUESTED da timeline. */
+.commerce-v2 .channel-cancel-request {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0 0 0 0.75rem;
+  font-size: 0.82rem;
+  color: var(--ros-text-muted);
+}
+
+.commerce-v2 .channel-cancel-request div {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.commerce-v2 .channel-cancel-request dt {
+  font-weight: 600;
+  color: var(--ros-text);
+}
+
+.commerce-v2 .channel-cancel-request dd {
+  margin: 0;
+}
+
 .commerce-v2 .channel-schedule {
   display: grid;
   gap: 0.45rem;
