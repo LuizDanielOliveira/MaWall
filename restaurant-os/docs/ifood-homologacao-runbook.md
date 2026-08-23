@@ -242,12 +242,21 @@ header de assinatura (hex vs base64) e o corpo do KEEPALIVE (se traz
   parceiro** (exige URL pública HTTPS). Formato do header de assinatura e
   corpo do KEEPALIVE seguem A PROVAR. Usar **polling** na homologação; ligar
   o webhook em produção só com o polling mantido como fonte.
-- Sem métricas de uso indevido (taxa de erro por endpoint, ACK ratio,
-  leituras por pedido, inatividade de 90 dias).
-- Estoque não é estornado quando o parceiro cancela (não existe
-  `releaseOrderItems`); a conta do canal não é cancelada pelo CAN.
-- Disputas: alternativas oferecidas por cenário fixo, não pelo
-  `metadata.alternatives` do evento; sem som; sem evidências no REJECT.
+- **Auditoria adversarial de 22/08** (2 auditores, critério por critério; 3
+  bloqueantes, 11 P1, ~20 P2 — todos corrigidos nos PRs #82–#84, `main
+  136957be`): métricas de uso indevido + alerta `CHANNEL_API_MISUSE` + card na
+  aba Saúde; piso de polling 30 s medido no instante do GET; leituras por
+  pedido ≤10 (status de pedido vinculado sem GET); `extraInfo` (obs. do
+  pedido) lido e impresso; SLA de 8 min pelo `createdAt` do iFood; Totem nasce
+  confirmado; CAN cancela a conta sem pagamento e devolve estoque só antes do
+  preparo; "cancelamento solicitado" + Reabrir quando o iFood recusa;
+  cancelamento pedido pelo cliente com aceitar/negar; disputas pelas
+  alternativas do evento com som; "Saiu para entrega" no detalhe; base da
+  comissão = sacola; header financeiro barrado em produção; conciliação sob
+  demanda persistida com polling; Review com política/prazo/edição. O que
+  segue **A PROVAR com tráfego real** está listado nos itens acima.
+- Evidências no REJECT da disputa: o DTO não expõe `evidences` (não
+  inventado). Recusa de rascunho (`reject`) não guarda estado para reabrir.
 - `goingToDestination` (logística reversa) respondeu 202 na sonda de 31/07 mas
   não está na doc (os passos documentados são goingToOrigin/arrivedAtOrigin/
   dispatch/arrivedAtDestination). Só importa para a homologação Logistics.
