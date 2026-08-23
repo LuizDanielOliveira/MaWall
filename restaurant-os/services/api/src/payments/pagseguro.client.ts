@@ -123,6 +123,18 @@ function paidSummaryCents(charge: Record<string, unknown>): number | null {
   return typeof paid === 'number' && Number.isInteger(paid) ? paid : null;
 }
 
+/**
+ * Valor PAGO de uma charge PAID: `amount.summary.paid` quando o provedor o
+ * informa, senao `amount.value` (o valor da charge). Ambos ausentes = null.
+ */
+function paidChargeCents(charge: Record<string, unknown>): number | null {
+  const summaryPaid = paidSummaryCents(charge);
+  if (summaryPaid !== null) return summaryPaid;
+  const amount = isRecord(charge.amount) ? charge.amount : undefined;
+  const value = amount?.value;
+  return typeof value === 'number' && Number.isInteger(value) ? value : null;
+}
+
 function luhnValid(digits: string): boolean {
   let sum = 0;
   let double = false;
@@ -412,6 +424,14 @@ export interface PagSeguroChargeStatus {
    * o provedor expirar sozinho.
    */
   authorizedChargeId: string | null;
+  /**
+   * Centavos que o provedor afirma ter CAPTURADO na charge PAID
+   * (`amount.summary.paid`, com `amount.value` como reserva). E o numero que
+   * a liquidacao confere contra `PaymentCharge.amountCents` antes de levar
+   * dinheiro ao razao: um PAID de 10 centavos NUNCA liquida uma conta de
+   * 5.000. Null = o provedor nao informou valor legivel.
+   */
+  paidCents: number | null;
   /** Total ja estornado segundo `amount.summary.refunded` (null = ilegivel). */
   refundedCents: number | null;
   /** Taxa retida pelo gateway, quando o provedor a informa. Null = nao veio. */
@@ -769,6 +789,7 @@ export class PagSeguroClient {
         authorizedCharge.id
           ? authorizedCharge.id
           : null,
+      paidCents: paidCharge ? paidChargeCents(paidCharge) : null,
       refundedCents,
       // Sempre da charge PAGA: e ela que carrega o dinheiro que entrou. Uma
       // charge cancelada nao tem taxa a reter nem deposito a fazer.

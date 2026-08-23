@@ -58,6 +58,17 @@ const REFUND_UNSETTLED_PREFIX = 'REFUND_UNSETTLED:';
  */
 const REFUND_ATTEMPT_PREFIX = 'REFUND_ATTEMPT:';
 
+/**
+ * Marcador de DIVERGENCIA DE VALOR: o provedor confirmou PAID com centavos
+ * diferentes dos cobrados. Formato: `PAGSEGURO_AMOUNT_MISMATCH:{pago}!={cobrado}`.
+ * A cobranca fica PENDING (nunca PAID) e entra na fila de conciliacao manual.
+ */
+export const AMOUNT_MISMATCH_PREFIX = 'PAGSEGURO_AMOUNT_MISMATCH:';
+
+export function isAmountMismatchMarker(settleError: string | null): boolean {
+  return Boolean(settleError?.startsWith(AMOUNT_MISMATCH_PREFIX));
+}
+
 function isRefundMarker(settleError: string | null): boolean {
   return Boolean(
     settleError?.startsWith(REFUND_UNSETTLED_PREFIX) ||
@@ -1160,6 +1171,46 @@ export class PaymentChargesService {
       return charge;
     }
 
+    /*
+     * O VALOR PAGO TEM DE SER O VALOR COBRADO — antes de qualquer escrita.
+     *
+     * O provedor confirma o VERBO (PAID) e o VALOR (`paidCents`). Ate 23/08
+     * so o verbo era lido: um PAID de 10 centavos liquidava uma conta de
+     * 5.000 com `charge.amountCents`, porque o razao copiava o pedido e nao o
+     * comprovante. Divergencia aqui e recusada FECHADA: a cobranca nao vira
+     * PAID, nada entra no razao, e o fato fica gravado em `settleError` para
+     * conciliacao manual — e alertado no log estruturado. Valor ausente (null)
+     * segue o contrato anterior: o provedor nao informou, nada a conferir.
+     */
+    // `!= null` e nao `!== null`: cobre ausente (undefined) e nulo — a mesma
+    // licao de `feeCents` logo abaixo; quem constroi o objeto nem sempre e o
+    // client tipado.
+    if (
+      consulted.paidCents != null &&
+      consulted.paidCents !== charge.amountCents
+    ) {
+      const marker = `${AMOUNT_MISMATCH_PREFIX}${consulted.paidCents}!=${charge.amountCents}`;
+      this.logger.warn(
+        JSON.stringify({
+          event: 'pix_charge_amount_mismatch',
+          chargeRef: opaqueOperationalRef(charge.id),
+          expectedCents: charge.amountCents,
+          paidCents: consulted.paidCents,
+        }),
+      );
+      if (charge.settleError === marker) return charge;
+      return this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: { settleError: marker.slice(0, 500) },
+      });
+    }
+
     const paid = await this.prisma.paymentCharge.update({
       where: {
         tenantId_branchId_id: {
@@ -1444,6 +1495,12 @@ export class PaymentChargesService {
           else summary.settled += 1;
         } else if (outcome.status === 'EXPIRED') summary.expired += 1;
         else if (outcome.status === 'PAID' && outcome.settleError) {
+          summary.requiresManual += 1;
+        } else if (
+          outcome.status === 'PENDING' &&
+          isAmountMismatchMarker(outcome.settleError)
+        ) {
+          // Provedor diz PAID com outro valor: dinheiro existe la, nao aqui.
           summary.requiresManual += 1;
         } else if (outcome.status === 'PAID' && outcome.publicOrderTicketId) {
           // Pre-pagamento recebido. Nao e pendencia: o dinheiro ESTA la.

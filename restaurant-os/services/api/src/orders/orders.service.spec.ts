@@ -478,7 +478,10 @@ describe('OrdersService workflow guards', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       order: {
-        update: jest.fn().mockResolvedValue({
+        // CAS de status: o servico reivindica a linha com `updateMany`
+        // (status != CANCELLED) e rele com `findFirstOrThrow`.
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findFirstOrThrow: jest.fn().mockResolvedValue({
           ...draftOrder,
           status: OrderStatus.CANCELLED,
         }),
@@ -585,7 +588,8 @@ describe('OrdersService workflow guards', () => {
     const tx = {
       orderItem: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       order: {
-        update: jest.fn().mockResolvedValue({
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findFirstOrThrow: jest.fn().mockResolvedValue({
           ...draftOrder,
           status: OrderStatus.CANCELLED,
         }),

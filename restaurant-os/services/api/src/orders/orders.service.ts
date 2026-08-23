@@ -2251,13 +2251,41 @@ export class OrdersService {
           }
         }
 
-        const updatedOrder = await tx.order.update({
-          where: { id: order.id },
+        /*
+         * CAS NO STATUS, DENTRO DA TRANSACAO (PAY-FINANCIAL-FLOOR-001).
+         *
+         * A leitura la em cima ("Pedido ja cancelado") acontece FORA desta
+         * transacao. Em 23/08/2026 a prova de concorrencia mostrou o furo: seis
+         * cancelamentos do mesmo pedido disparados no mesmo tick liam todos
+         * SENT, entravam todos aqui e todos commitavam — seis eventos de
+         * sessao, seis linhas de auditoria e o carimbo `cancelledAt` reescrito
+         * pelo ultimo. O piso `total >= pago` ja segurava (a conta e travada
+         * por `recalculateBill`), mas "um so vence" nao.
+         *
+         * `updateMany` com `status != CANCELLED` e o compare-and-set: o segundo
+         * contendor espera o lock da linha, reavalia o WHERE ja com o commit do
+         * primeiro, afeta zero linhas e a transacao inteira reverte — evento,
+         * auditoria e mudanca de itens incluidos. A ordem dos locks (itens ->
+         * conta -> pedido) e a mesma de antes, de proposito.
+         */
+        const claimed = await tx.order.updateMany({
+          where: {
+            id: order.id,
+            tenantId: user.tenantId,
+            branchId,
+            status: { not: OrderStatus.CANCELLED },
+          },
           data: {
             status: OrderStatus.CANCELLED,
             cancelledAt: now,
             cancelReason: dto.reason,
           },
+        });
+        if (claimed.count !== 1) {
+          throw new BadRequestException('Pedido já cancelado');
+        }
+        const updatedOrder = await tx.order.findFirstOrThrow({
+          where: { id: order.id, tenantId: user.tenantId, branchId },
         });
 
         if (order.tableSessionId) {

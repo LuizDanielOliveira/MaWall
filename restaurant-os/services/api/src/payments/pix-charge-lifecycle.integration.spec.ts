@@ -32,6 +32,10 @@ import {
   pagseguroWebhookPaidBody,
   type FakePagSeguroScript,
 } from '../../test/provider-harness';
+import {
+  pagseguroAuthenticityToken,
+  PagSeguroWebhookAuthenticityPolicy,
+} from './pagseguro-webhook-authenticity';
 import { PagSeguroWebhookController } from './pagseguro-webhook.controller';
 import { PagSeguroClient } from './pagseguro.client';
 import { PaymentChargesService } from './payment-charges.service';
@@ -163,7 +167,23 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       harness.tenantContext,
       refunds,
     );
-    const webhook = new PagSeguroWebhookController(charges);
+    const controller = new PagSeguroWebhookController(
+      charges,
+      new PagSeguroWebhookAuthenticityPolicy(
+        new ConfigService({ PAGSEGURO_TOKEN: FAKE_TOKEN }),
+      ),
+    );
+    // Entrega ASSINADA como o PagBank assina (sha256 de token-corpo cru): o
+    // controller agora e fail-closed, entao o harness assina cada entrega.
+    const webhook = {
+      receive(body: Record<string, unknown>) {
+        const rawBody = Buffer.from(JSON.stringify(body), 'utf8');
+        return controller.receive(
+          { body, rawBody },
+          pagseguroAuthenticityToken(FAKE_TOKEN, rawBody),
+        );
+      },
+    };
     return { transport, charges, refunds, webhook };
   }
 

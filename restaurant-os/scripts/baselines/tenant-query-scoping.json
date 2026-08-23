@@ -50,7 +50,7 @@
     "services/api/src/orders/order-item-state.projection.ts": 4,
     "services/api/src/orders/order-state.projection.ts": 6,
     "services/api/src/orders/order-state.query.ts": 1,
-    "services/api/src/orders/orders.service.ts": 16,
+    "services/api/src/orders/orders.service.ts": 15,
     "services/api/src/partner-api/partner-api-key.guard.ts": 1,
     "services/api/src/payments/payment-charges.service.ts": 2,
     "services/api/src/products/products.service.ts": 2,
