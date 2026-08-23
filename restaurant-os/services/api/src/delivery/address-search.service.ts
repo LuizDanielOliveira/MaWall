@@ -141,6 +141,8 @@ type MapboxFeature = {
 export class AddressSearchService {
   private readonly logger = new Logger(AddressSearchService.name);
   private readonly cache = new Map<string, CacheEntry>();
+  /** Buscas identicas ainda em voo, por chave de cache. Ver `search`. */
+  private readonly inFlight = new Map<string, Promise<AddressCandidate[]>>();
 
   /** Token de SERVIDOR. O público é restrito por URL e tomaria 403 aqui. */
   private get token(): string {
@@ -169,6 +171,28 @@ export class AddressSearchService {
     const cached = this.readCache(key);
     if (cached) return cached;
 
+    /**
+     * DEDUPE EM VOO — esta e a tela onde a repeticao SIMULTANEA acontece.
+     *
+     * Aqui e busca por tecla digitada: com debounce curto, a tecla seguinte
+     * dispara antes de a anterior voltar. O cache so e escrito DEPOIS da
+     * resposta, entao todas as chamadas iguais em voo o erram e a loja paga N
+     * vezes pela MESMA pergunta. A segunda passa a esperar a primeira.
+     */
+    const running = this.inFlight.get(key);
+    if (running) return running;
+    const promise = this.resolveSearch(q, origin, key).finally(() =>
+      this.inFlight.delete(key),
+    );
+    this.inFlight.set(key, promise);
+    return promise;
+  }
+
+  private async resolveSearch(
+    q: string,
+    origin: { lat: number; lng: number } | null,
+    key: string,
+  ): Promise<AddressCandidate[]> {
     /**
      * CEP DENTRO da frase, não só a frase inteira.
      *

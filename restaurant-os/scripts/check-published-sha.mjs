@@ -161,6 +161,29 @@ if (fleet.status === "drifted" || fleet.status === "incomplete") {
   );
 }
 
+// A MESMA REGRA VALE PARA AS ORIGENS, e ela faltava. Uma origem que nao
+// respondeu (`unreachable`) nao afirma deriva — por isso ela nao entra em
+// `NON_CONFORMING_STATUSES` nem vira anotacao amarela no modo informativo. Mas
+// numa PROMOCAO "nao consegui olhar" nao pode imprimir o mesmo PASS de "olhei e
+// esta certo": com uma das duas origens fora do ar, o acordo entre elas cai
+// para `insufficient` e o gate aprovava dizendo "2 origem(ns) coerentes entre
+// si" tendo lido uma. E o buraco que o bloco da frota logo acima ja fechava do
+// outro lado.
+if (strict) {
+  for (const result of results) {
+    if (result.status === "unreachable") {
+      blockers.push(
+        `${result.id}: ${result.status} (${result.detail}) — em --strict, origem nao consultada bloqueia a promocao`,
+      );
+    }
+  }
+  if (consistency.status === "insufficient") {
+    blockers.push(
+      `origens: ${consistency.detail} — em --strict, acordo nao verificado bloqueia a promocao`,
+    );
+  }
+}
+
 console.log(
   JSON.stringify(
     {

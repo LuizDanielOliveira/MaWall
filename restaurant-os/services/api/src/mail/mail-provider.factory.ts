@@ -7,18 +7,24 @@ import {
 import type { FakeMailerAdapter } from './fake.mailer';
 import type { MailerPort } from './mailer.port';
 import type { NoopMailer } from './noop.mailer';
+import type { ResendMailerAdapter } from './resend.mailer';
 
 /**
  * Selecao do adapter por MAIL_PROVIDER. `noop` e o default e falha alto;
- * `fake` captura em memoria (dev/teste). Provedor real entra aqui quando
- * BLK-EMAIL-001 destravar — e entra atras do cofre, nunca de env crua.
+ * `fake` captura em memoria (dev/teste); `resend` e o provedor REAL e so entra
+ * por opt-in explicito — e sempre atras do cofre, nunca de env crua. Qualquer
+ * valor desconhecido cai no noop (falha alto) em vez de escolher um transporte
+ * por acidente.
  */
 export function selectMailer(
   provider: string | undefined,
   fake: FakeMailerAdapter,
   noop: NoopMailer,
+  resend: ResendMailerAdapter,
 ): MailerPort {
-  return provider === 'fake' ? fake : noop;
+  if (provider === 'fake') return fake;
+  if (provider === 'resend') return resend;
+  return noop;
 }
 
 /**

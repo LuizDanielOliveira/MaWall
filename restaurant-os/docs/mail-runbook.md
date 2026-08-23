@@ -1,7 +1,10 @@
 # Runbook — E-mail transacional (MAIL-001)
 
 Estado: **default-off**. A camada de envio existe, esta provada localmente e
-NAO entrega nada: nenhum provedor real esta instalado (blocker BLK-EMAIL-001).
+NAO entrega nada com os defaults. O provedor real (Resend) ja tem adapter, mas
+so entra por opt-in duplo: `MAIL_PROVIDER=resend` mais `MAIL_ENABLED=true`
+(e, em producao, a credencial do cofre). O que continua bloqueado por
+BLK-EMAIL-001 e a homologacao externa: dominio proprio + DNS verificado.
 Os fluxos manuais atuais continuam sendo o caminho oficial de entrega
 (super-admin copia o `actionUrl` do convite/reset e entrega pelo canal que
 preferir).
@@ -13,6 +16,8 @@ preferir).
 | Porta `MailerPort` | `services/api/src/mail/mailer.port.ts` | Contrato de transporte. Adapters nunca decidem politica. |
 | `NoopMailer` (default) | `services/api/src/mail/noop.mailer.ts` | Falha alto se alguem ligar envio sem provedor. |
 | `FakeMailerAdapter` | `services/api/src/mail/fake.mailer.ts` | Captura em memoria (dev/teste), com falha roteirizavel. |
+| `ResendMailerAdapter` | `services/api/src/mail/resend.mailer.ts` | Provedor REAL: POST `https://api.resend.com/emails`, Bearer do cofre, `Idempotency-Key` = chave do journal, teto de request proprio. |
+| Erros tipados | `services/api/src/mail/mail-transport.errors.ts` | Classe por familia de falha e `retryable`; o journal carimba RETRYABLE/PERMANENT em vez de string livre. |
 | Templates versionados | `services/api/src/mail/templates/mail-templates.ts` | Convite de owner, recuperacao de senha, cobranca (invoice) e alerta operacional. Subject nunca carrega URL/token; HTML sempre escapado. |
 | `MailService` | `services/api/src/mail/mail.service.ts` | Orquestra: reserva idempotente no journal -> suppression -> kill switch -> render -> envio. |
 | Suppression global | tabela `EmailSuppression` | Uma linha por endereco normalizado, motivo BOUNCE/COMPLAINT/MANUAL. Vale para TODOS os remetentes e tenants. |
@@ -23,9 +28,11 @@ preferir).
 
 | Env | Default | Notas |
 | --- | --- | --- |
-| `MAIL_ENABLED` | `false` | Kill switch geral. Em producao, `true` e RECUSADO no boot enquanto so existirem noop/fake. |
-| `MAIL_PROVIDER` | `noop` | `fake` liga o adapter de captura (dev/teste). |
-| `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | — | Remetente. Obrigatorios quando o provedor real entrar. |
+| `MAIL_ENABLED` | `false` | Kill switch geral. Em producao, `true` e RECUSADO no boot com noop/fake, e com `resend` exige `MAIL_PROVIDER_SECRET_REF` **e** `MAIL_FROM_ADDRESS`. |
+| `MAIL_PROVIDER` | `noop` | `fake` liga o adapter de captura (dev/teste); `resend` liga o provedor real. |
+| `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | — | Remetente. Sem `MAIL_FROM_ADDRESS`, o adapter do Resend usa `MAIL_RESEND_FROM_FALLBACK` — aceitavel em dev, RECUSADO no boot em producao (o remetente compartilhado so entrega para o dono da conta do provedor). |
+| `MAIL_RESEND_FROM_FALLBACK` | `onboarding@resend.dev` | Remetente compartilhado do Resend, unico aceito enquanto nao houver dominio proprio verificado. |
+| `MAIL_RESEND_TIMEOUT_MS` | `15000` | Teto do request ao provedor (max 30s), estritamente menor que o teto de transporte do MailService (60s). |
 | `MAIL_PROVIDER_SECRET_REF` | — | Ref de cofre `sealed:v{N}:...` ou `scoped:v{N}:...`. O zod rejeita qualquer outra forma. |
 
 Para experimentar localmente: `MAIL_ENABLED=true MAIL_PROVIDER=fake` e as
@@ -99,9 +106,11 @@ Para promover MAIL-001 alem de LOCALLY_PROVEN e preciso, nesta ordem:
    `canary@<dominio>`) para provar convite/reset/cobranca/alerta reais antes
    de ligar `MAIL_ENABLED` para tenants.
 
-Com 1-4 no lugar, o proximo passo tecnico e: adapter do provedor +
-`MAIL_FROM_ADDRESS` + afrouxar o gate de producao do `env.schema.ts` (que
-hoje recusa `MAIL_ENABLED=true` em producao de proposito) + integrar os
-call-sites (convite em `tenants.service.ts`, reset em
-`identity-action.service.ts`, cobranca em `commercial/billing.service.ts`,
-alerta critico no motor de alertas), mantendo o fallback manual.
+O adapter do provedor ja existe (`resend.mailer.ts`) e o gate de producao do
+`env.schema.ts` ja tem a porta: com `MAIL_ENABLED=true` ele exige
+`MAIL_PROVIDER=resend` + `MAIL_PROVIDER_SECRET_REF` + `MAIL_FROM_ADDRESS`, e
+recusa qualquer combinacao que "enviaria" sem entregar. Falta o que so a
+homologacao fecha (1-6 acima) e integrar os call-sites (convite em
+`tenants.service.ts`, reset em `identity-action.service.ts`, cobranca em
+`commercial/billing.service.ts`, alerta critico no motor de alertas),
+mantendo o fallback manual.

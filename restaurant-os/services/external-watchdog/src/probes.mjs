@@ -274,8 +274,17 @@ export async function runDueProbes(
     let notificationError = null;
     try {
       await recordObservation(config, observation, { fetcher });
-    } catch {
-      notificationError = "RECEIVER_DELIVERY_FAILED";
+    } catch (error) {
+      // O ROTULO TEM QUE APONTAR PARA O LUGAR CERTO. `recordObservation` falha
+      // por dois motivos bem diferentes: o canal do dono recusou a entrega
+      // (`RECEIVER_DELIVERY_FAILED`) ou o KV de estado saiu do ar. Carimbar os
+      // dois como falha do receiver manda quem le o resultado investigar o
+      // Discord enquanto o problema esta no estado — e foi assim que a suite
+      // ficou verde afirmando "receiver fora" num cenario de KV fora.
+      notificationError =
+        error?.message === "RECEIVER_DELIVERY_FAILED"
+          ? "RECEIVER_DELIVERY_FAILED"
+          : "OBSERVATION_NOT_RECORDED";
     }
     results.push({
       check: probe.check,

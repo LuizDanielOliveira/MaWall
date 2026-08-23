@@ -80,10 +80,68 @@ export function fakeEnvelopeData(
 }
 
 /**
- * Redis fake minimo: get/set(NX,PX)/eval com os tres scripts usados pelo
- * runtime e pelo fence da campanha (renovacao por pexpire, release por del
- * condicional e takeover por compare-and-set). TTL nao e simulado — os testes
- * provam posse e CAS, nao expiracao por relogio.
+ * Cercamento de resolucao: os dois scripts Lua do runtime recebem
+ * KEYS[1]=lock, KEYS[2..count+1]=tombstones terminais e
+ * KEYS[count+2..2*count+1]=tombstones legados. O script de LEITURA
+ * (assertResolutionFenceAvailable) traz 3 ARGV (count, allowed_legacy,
+ * lock_token); o de ESCRITA (fenceDeadLetterResolution) traz 5 (count, marker,
+ * ttl, allowed_legacy, lock_token) e carimba os tombstones.
+ *
+ * O fake executa EXATAMENTE o programa que recebeu: cada guarda so vale se
+ * estiver escrita no script. E isso que torna o corpo do Lua load-bearing —
+ * esvaziar um dos scripts deixa de ser invisivel para as provas.
+ */
+function evalResolutionFence(
+  script: string,
+  store: Map<string, string>,
+  keys: string[],
+  argv: string[],
+): Promise<number> {
+  const count = Number(argv[0]);
+  const writes = argv.length >= 5;
+  const marker = writes ? argv[1] : null;
+  const allowedLegacy = writes ? argv[3] : argv[1];
+  const lockToken = writes ? argv[4] : argv[2];
+  const terminalKeys = keys.slice(1, count + 1);
+  const legacyKeys = keys.slice(count + 1, count * 2 + 1);
+  if (
+    script.includes('RESOLUTION_LOCK_LOST') &&
+    store.get(keys[0]) !== lockToken
+  ) {
+    return Promise.reject(new Error('RESOLUTION_LOCK_LOST'));
+  }
+  if (script.includes('TERMINAL_RESOLUTION_CONFLICT')) {
+    for (const key of terminalKeys) {
+      const current = store.get(key);
+      if (current !== undefined && current !== marker) {
+        return Promise.reject(new Error('TERMINAL_RESOLUTION_CONFLICT'));
+      }
+    }
+  }
+  if (script.includes('LEGACY_RESOLUTION_CONFLICT')) {
+    for (const key of legacyKeys) {
+      const current = store.get(key);
+      if (
+        current !== undefined &&
+        current !== marker &&
+        current !== allowedLegacy
+      ) {
+        return Promise.reject(new Error('LEGACY_RESOLUTION_CONFLICT'));
+      }
+    }
+  }
+  if (marker !== null && script.includes("redis.call('set'")) {
+    for (const key of [...terminalKeys, ...legacyKeys]) store.set(key, marker);
+  }
+  return Promise.resolve(count);
+}
+
+/**
+ * Redis fake minimo: get/set(NX,PX)/eval com os scripts usados pelo runtime e
+ * pelo fence da campanha — renovacao por pexpire, release por del condicional,
+ * takeover por compare-and-set (todos de UMA chave) e os dois scripts de
+ * cercamento de resolucao (multi-chave, delegados acima). TTL nao e simulado —
+ * os testes provam posse, CAS e tombstone, nao expiracao por relogio.
  */
 export function createFakeRedis() {
   const store = new Map<string, string>();
@@ -97,13 +155,17 @@ export function createFakeRedis() {
       store.set(key, value);
       return Promise.resolve('OK' as const);
     },
-    eval: (script, _numberOfKeys, ...args) => {
-      const key = String(args[0]);
-      const expected = String(args[1]);
-      if (store.get(key) !== expected) return Promise.resolve(0);
+    eval: (script, numberOfKeys, ...args) => {
+      const keys = args.slice(0, numberOfKeys).map(String);
+      const argv = args.slice(numberOfKeys).map(String);
+      if (numberOfKeys !== 1) {
+        return evalResolutionFence(script, store, keys, argv);
+      }
+      const key = keys[0];
+      if (store.get(key) !== argv[0]) return Promise.resolve(0);
       if (script.includes('pexpire')) return Promise.resolve(1);
       if (script.includes("redis.call('set'")) {
-        store.set(key, String(args[2]));
+        store.set(key, argv[1]);
         return Promise.resolve(1);
       }
       if (script.includes("redis.call('del'")) {
@@ -152,6 +214,8 @@ interface FakeResolutionRecord {
 export function createFakeResolutionStore() {
   const byGroup = new Map<string, FakeResolutionRecord>();
   const repairs = new Map<string, Record<string, unknown>>();
+  /** Reparos que FECHARAM — o teste confere que o replay nao duplicou efeito. */
+  const completedRepairs: Array<Record<string, unknown>> = [];
   let sequence = 0;
 
   const byId = (resolutionId: string) =>
@@ -177,6 +241,8 @@ export function createFakeResolutionStore() {
 
   return {
     records: byGroup,
+    openRepairs: repairs,
+    completedRepairs,
     findByDeadLetterId: (deadLetterId: string) =>
       Promise.resolve(
         [...byGroup.values()].find((record) =>
@@ -301,14 +367,16 @@ export function createFakeResolutionStore() {
       );
       if (!entry) throw new Error('missing fake repair');
       repairs.delete(entry[0]);
-      return Promise.resolve({
+      const closed = {
         ...entry[1],
         status: BackgroundDeadLetterResolutionStatus.COMPLETED,
         removedDeadLetterCount: (
           entry[1].items as Array<{ deadLetterId: string }>
         ).length,
         removedSourceCount: Number(entry[1].observedSourceCount),
-      });
+      };
+      completedRepairs.push(closed);
+      return Promise.resolve(closed);
     },
   };
 }
@@ -360,11 +428,29 @@ export function createFakeDeadLetterWorld(
   };
 
   const redis = createFakeRedis();
+  // BullMQ chama o estado de espera de 'wait' na CONSULTA e de 'waiting' na
+  // leitura por job. A fila fake honra os dois lados para que a lista de
+  // estados pedida pelo runtime seja load-bearing: um envelope em estado fora
+  // da lista nao aparece no inventario.
+  const queryState = (state: string) => (state === 'waiting' ? 'wait' : state);
   const deadLetterQueue = {
     client: Promise.resolve(redis),
     getJob: (id: string) => Promise.resolve(deadLetters.get(id) ?? null),
-    getJobs: (_states: string[], start: number, end: number) =>
-      Promise.resolve([...deadLetters.values()].slice(start, end + 1)),
+    getJobs: async (
+      states: string[],
+      start: number,
+      end: number,
+      asc?: boolean,
+    ) => {
+      const wanted = new Set(states.map(queryState));
+      const matching: FakeDeadLetterJob[] = [];
+      for (const job of deadLetters.values()) {
+        if (wanted.has(queryState(await job.getState()))) matching.push(job);
+      }
+      // `asc` verdadeiro = do mais antigo para o mais novo (ordem de entrada).
+      const ordered = asc === false ? matching.reverse() : matching;
+      return ordered.slice(start, end + 1);
+    },
   };
   const observability = {
     status: () => ({ ready: true }),

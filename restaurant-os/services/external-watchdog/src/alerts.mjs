@@ -28,13 +28,59 @@ const SAFE_CHECK = /^[a-z][a-z0-9-]{0,63}$/u;
 const SHA_40 = /^[a-f0-9]{40}$/u;
 const SAFE_DEPLOYMENT_ID = /^[A-Za-z0-9._:-]{1,80}$/u;
 
+/*
+ * DUAS BOCAS ESCREVEM A MESMA CHAVE, E UMA DELAS E O HTTP.
+ *
+ * `recordObservation` NAO e chamado so pelo cron: `ingest.mjs` o chama de
+ * dentro dos handlers de POST /heartbeat e de POST /alerts, e `deadman.mjs` na
+ * varredura do tick — os tres escrevem `check:<ambiente>:<check>`. Entre a
+ * LEITURA do estado e a GRAVACAO existe um await de rede inteiro (a entrega ao
+ * Discord). Um Worker atende requisicoes concorrentes no mesmo isolate, entao
+ * dois POST /alerts simultaneos liam ambos `failing` e ambos entregavam — o
+ * duplo aviso que a deduplicacao promete impedir. Na ordem inversa, uma
+ * observacao saudavel que leu o estado antes da promocao gravava `healthy` por
+ * cima do `alerting` e a mensagem de "normalizado" nunca saia.
+ *
+ * A fila e POR CHAVE (checks diferentes seguem em paralelo) e vive no isolate.
+ * KV nao tem compare-and-swap: dois isolates distintos ainda podem duplicar um
+ * aviso, e essa continua sendo a troca aceita — duplicar e melhor que perder, e
+ * a fila nunca engole a entrega, so ordena.
+ */
+const observationQueueByKey = new Map();
+
+function serializeByKey(key, operation) {
+  const previous = observationQueueByKey.get(key) ?? Promise.resolve();
+  const settled = previous.then(operation, operation);
+  // A fila guarda so o "acabou": a rejeicao de quem passou antes nao pode
+  // derrubar quem vem depois, e a chave sai do mapa quando ninguem mais espera.
+  const tail = settled.then(
+    () => undefined,
+    () => undefined,
+  );
+  observationQueueByKey.set(key, tail);
+  void tail.then(() => {
+    if (observationQueueByKey.get(key) === tail) {
+      observationQueueByKey.delete(key);
+    }
+  });
+  return settled;
+}
+
 export async function recordObservation(
   config,
   observation,
   { fetcher = fetch } = {},
 ) {
+  // A validacao fica FORA da fila: observacao fora do contrato e recusada na
+  // hora, sem ocupar o lugar de quem tem algo real para gravar.
   const normalized = normalizeObservation(config, observation);
   const key = stateKey(config.environment, normalized.check);
+  return serializeByKey(key, () =>
+    applyObservation(config, key, normalized, fetcher),
+  );
+}
+
+async function applyObservation(config, key, normalized, fetcher) {
   const stored = await readState(config.state, key);
 
   // UMA SONDA QUE PASSOU A MEDIR OUTRA COISA NAO HERDA O PLACAR DA ANTERIOR.
@@ -246,11 +292,13 @@ export async function sendToChannel(
   } catch (error) {
     return { delivered: false, channel: kind, ...classifyThrow(error) };
   }
-  const status = Number.isInteger(response.status) ? response.status : 0;
+  // Resposta malformada (nem Response, sem status inteiro) e veredito tipado
+  // com status=0 — nunca um TypeError que escapa e pula o registro de entrega.
+  const status = Number.isInteger(response?.status) ? response.status : 0;
   if (status >= 300 && status < 400) {
     return failure(kind, "RECEIVER_REDIRECTED", `status=${status}`);
   }
-  if (!response.ok) {
+  if (!response?.ok) {
     return failure(kind, "RECEIVER_HTTP_ERROR", `status=${status}`);
   }
   return {

@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { MetricsService } from '../observability/metrics.service';
 import { RoutingProvider } from './routing-provider';
 
 /**
@@ -50,8 +51,10 @@ describe('o roteirizador fora do ar deixa rastro', () => {
     expect(avisos).toHaveLength(1);
     const aviso = JSON.parse(avisos[0]) as Record<string, unknown>;
     expect(aviso.event).toBe('routing_provider_unavailable');
-    expect(aviso.detalhe).toBe('HTTP 403');
-    expect(aviso.host).toBe('router.project-osrm.org');
+    // Nomes do allowlist do `SafeStructuredLogger`: com `host`/`detalhe` o
+    // aviso chegava ao agregador so como impressao digital sha256.
+    expect(aviso.reason).toBe('HTTP 403');
+    expect(aviso.provider).toBe('router.project-osrm.org');
     expect(aviso.quedas).toBe(1);
     expect(provider.routingFailures['router.project-osrm.org']).toBe(1);
   });
@@ -71,17 +74,33 @@ describe('o roteirizador fora do ar deixa rastro', () => {
     }
   });
 
-  it('rede fora fica em debug, mas a queda continua contada', async () => {
+  it('rede fora avisa com os mesmos campos do 4xx e alimenta o /metrics', async () => {
     global.fetch = jest
       .fn()
       .mockRejectedValue(new Error('fetch failed')) as never;
-    const provider = new RoutingProvider();
+    const metrics = new MetricsService();
+    const provider = new RoutingProvider(metrics);
 
     await provider.route(ORIGEM, DESTINO);
 
-    // Timeout e rede fora acontecem em rajada: um `warn` por tentativa afogaria
-    // o log exatamente quando ele importa. O contador, esse, nao perde nada.
-    expect(avisos).toHaveLength(0);
-    expect(provider.routingFailures['router.project-osrm.org']).toBe(1);
+    // ANTES este ramo so fazia `logger.debug(texto livre)` — que o
+    // `SafeStructuredLogger` reduz a `messageFingerprint` — e a prova aceitava
+    // ZERO aviso porque o contador "alimentava o alerta". Nao alimentava:
+    // `routingFailures` nao tinha nenhum leitor de producao.
+    expect(avisos).toHaveLength(1);
+    const aviso = JSON.parse(avisos[0]) as Record<string, unknown>;
+    expect(aviso.event).toBe('routing_provider_unavailable');
+    expect(aviso.provider).toBe('router.project-osrm.org');
+    expect(aviso.reason).toBe('network');
+    expect(aviso.quedas).toBe(1);
+
+    // A rajada continua sem afogar o log: a linha e uma por host por minuto.
+    // O que ficou sem linha viaja em `quedasSilenciadas` e, inteiro, na serie.
+    await provider.route({ lat: -23.5, lng: -46.6 }, DESTINO);
+    expect(avisos).toHaveLength(1);
+    expect(provider.routingFailures['router.project-osrm.org']).toBe(2);
+    expect(metrics.renderPrometheus()).toContain(
+      'restaurant_os_routing_provider_failures_total{provider="osrm",reason="network"} 2',
+    );
   });
 });

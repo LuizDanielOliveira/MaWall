@@ -1,0 +1,15 @@
+{
+  "id": "nfce-harness-1",
+  "referencia": "pedido-harness-1",
+  "status": "autorizada",
+  "created_at": "2026-08-06T11:59:00.000Z",
+  "data_emissao": "2026-08-06T12:00:00.000Z",
+  "chave": "35260800000000000191650010000000421000000420",
+  "serie": 1,
+  "numero": 42,
+  "valor_total": "R$ 42,50",
+  "consumidor": {
+    "nome": "CONSUMIDOR PLACEHOLDER",
+    "cpf": "CPF-DO-CONSUMIDOR-PLACEHOLDER"
+  }
+}

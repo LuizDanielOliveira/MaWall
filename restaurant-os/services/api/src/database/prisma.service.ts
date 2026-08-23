@@ -10,7 +10,6 @@ import { TenantContextService } from './tenant-context.service';
 import {
   createTenantGuardExtension,
   loadTenantScopedModels,
-  resolveTenantGuardMode,
 } from './tenant-guard.extension';
 
 const DATABASE_READINESS_POLICY = {
@@ -170,7 +169,15 @@ export class PrismaService
 
   constructor(
     configService: ConfigService,
-    tenantContext: TenantContextService = new TenantContextService(),
+    /**
+     * O contexto padrao nasce da MESMA porta de configuracao deste servico. Sem
+     * o argumento, ele lia `process.env` direto enquanto o construtor abaixo
+     * lia o `ConfigService` - dois leitores independentes do mesmo
+     * TENANT_GUARD_MODE, livres para discordar.
+     */
+    tenantContext: TenantContextService = new TenantContextService(
+      configService,
+    ),
   ) {
     const connectionString = configService.getOrThrow<string>('DATABASE_URL');
     const poolSize = configService.get<number>('DATABASE_POOL_SIZE', 10);
@@ -228,10 +235,15 @@ export class PrismaService
     // preserva o tipo/DI do PrismaService e redireciona o acesso a dados para
     // o client estendido; specs que fazem `new PrismaService(config)` seguem
     // funcionando (o guard fica inerte sem contexto de tenant).
-    const mode = resolveTenantGuardMode(
-      configService.get<string>('TENANT_GUARD_MODE'),
-      nodeEnvironment,
-    );
+    // UM leitor decide se o guard existe. Antes este construtor resolvia
+    // TENANT_GUARD_MODE por conta propria enquanto a policy do
+    // TenantContextService resolvia de novo, por outra porta. Como `off` faz a
+    // extensao NAO ser instalada, qualquer divergencia entregava um client sem
+    // guard nenhum enquanto a policy do MESMO processo continuava respondendo
+    // `enforce` a quem perguntasse (`shouldEnforce`, `guardDescriptor`) - sem
+    // erro, sem log. Agora o modo vem do mesmo objeto que decide
+    // observe/enforce em runtime: os dois leitores nao podem mais discordar.
+    const mode = tenantContext.guardDescriptor().mode;
     const extended = (mode === 'off'
       ? this
       : this.$extends(

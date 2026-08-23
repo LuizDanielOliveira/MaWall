@@ -720,17 +720,82 @@ describe('e-mail transacional (MAIL-001)', () => {
     ).toBe('sealed:v1:abc123');
   });
 
+  const production = {
+    ...base,
+    NODE_ENV: 'production' as const,
+    MFA_ENCRYPTION_KEY: 'c'.repeat(64),
+  };
+
   it('falha fechado ao ligar envio em producao enquanto so ha noop/fake', () => {
-    const production = {
-      ...base,
-      NODE_ENV: 'production' as const,
-      MFA_ENCRYPTION_KEY: 'c'.repeat(64),
-    };
+    // Sem MAIL_PROVIDER (default noop) e com fake EXPLICITO: os dois reprovam
+    // pelo mesmo motivo — nenhum dos dois entrega e-mail de verdade.
     expect(() => validateEnv({ ...production, MAIL_ENABLED: 'true' })).toThrow(
       'provedor real',
     );
+    expect(() =>
+      validateEnv({
+        ...production,
+        MAIL_ENABLED: 'true',
+        MAIL_PROVIDER: 'fake',
+      }),
+    ).toThrow('provedor real');
     // Desligado (default) segue valido em producao.
     expect(validateEnv({ ...production }).MAIL_ENABLED).toBe('false');
+  });
+
+  it('provedor real em producao exige credencial de cofre E remetente proprio', () => {
+    // Ramo NOVO da trava: resend passa pelo teste do "provedor real", entao e
+    // aqui que a producao deixa de mentir "enviado". Sem credencial o adapter
+    // falharia em TODO envio; sem remetente proprio ele cairia no endereco
+    // compartilhado do provedor, que so entrega para o dono da conta.
+    expect(() =>
+      validateEnv({
+        ...production,
+        MAIL_ENABLED: 'true',
+        MAIL_PROVIDER: 'resend',
+        MAIL_FROM_ADDRESS: 'nao-responda@cantina.dev',
+      }),
+    ).toThrow('MAIL_PROVIDER_SECRET_REF');
+    expect(() =>
+      validateEnv({
+        ...production,
+        MAIL_ENABLED: 'true',
+        MAIL_PROVIDER: 'resend',
+        MAIL_PROVIDER_SECRET_REF: 'sealed:v1:abc123',
+      }),
+    ).toThrow('MAIL_FROM_ADDRESS');
+
+    // Com os dois no lugar, e SO com os dois, o boot em producao aceita.
+    const ligado = validateEnv({
+      ...production,
+      MAIL_ENABLED: 'true',
+      MAIL_PROVIDER: 'resend',
+      MAIL_PROVIDER_SECRET_REF: 'sealed:v1:abc123',
+      MAIL_FROM_ADDRESS: 'nao-responda@cantina.dev',
+    });
+    expect(ligado.MAIL_ENABLED).toBe('true');
+    expect(ligado.MAIL_PROVIDER).toBe('resend');
+  });
+
+  it('teto do request ao provedor tem piso e teto validados no boot', () => {
+    // O maximo (30s) e o que mantem o adapter desistindo ANTES do teto de
+    // transporte do MailService (60s); uma env acima disso inverteria a ordem
+    // e por isso nem valida.
+    expect(validateEnv({ ...base }).MAIL_RESEND_TIMEOUT_MS).toBe(15_000);
+    expect(
+      validateEnv({ ...base, MAIL_RESEND_TIMEOUT_MS: '1000' })
+        .MAIL_RESEND_TIMEOUT_MS,
+    ).toBe(1_000);
+    expect(
+      validateEnv({ ...base, MAIL_RESEND_TIMEOUT_MS: '30000' })
+        .MAIL_RESEND_TIMEOUT_MS,
+    ).toBe(30_000);
+    expect(() =>
+      validateEnv({ ...base, MAIL_RESEND_TIMEOUT_MS: '999' }),
+    ).toThrow('MAIL_RESEND_TIMEOUT_MS');
+    expect(() =>
+      validateEnv({ ...base, MAIL_RESEND_TIMEOUT_MS: '30001' }),
+    ).toThrow('MAIL_RESEND_TIMEOUT_MS');
   });
 });
 

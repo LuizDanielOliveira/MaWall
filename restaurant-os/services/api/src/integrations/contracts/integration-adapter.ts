@@ -1,5 +1,6 @@
 import type { ProviderCommandType } from '@prisma/client';
 import type { CanonicalEntityType, CanonicalPage } from './canonical-contract';
+import type { IntegrationProviderManifest } from './integration-provider-manifest';
 import type { CommandOutcome } from '../provider-command-journal';
 
 export const INTEGRATION_SECRET_RESOLVER = Symbol(
@@ -125,6 +126,17 @@ export interface IntegrationAdapter {
     mode: 'SNAPSHOT' | 'DELTA';
     entityTypes: readonly CanonicalEntityType[];
   }[];
+  /**
+   * Manifesto de apresentacao declarado pelo PROPRIO adapter.
+   *
+   * Opcional: os adapters que a UI ja conhece continuam sendo servidos pela
+   * tabela de `integration-provider-manifest.ts`, e quem nao declara nada
+   * recebe a apresentacao generica. Existe para que um adapter fora daquela
+   * tabela consiga dizer o que sabe fazer em vez de herdar em silencio as tres
+   * capabilities comuns — e para que o registro tenha o que VALIDAR no boot:
+   * o que ninguem declara tambem nao pode ser recusado.
+   */
+  readonly manifest?: IntegrationProviderManifest;
   testConnection(context: AdapterContext): Promise<AdapterHealth>;
   pull(context: AdapterContext, request: PullRequest): Promise<CanonicalPage>;
   /**

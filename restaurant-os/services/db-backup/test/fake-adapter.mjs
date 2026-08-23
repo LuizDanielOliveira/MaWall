@@ -246,7 +246,14 @@ export class FakeAdapter {
       snapshotId: call.snapshotId,
     });
     this.operations.push("pg_dump");
-    if (this.options.failDump) throw new Error("raw DATABASE_URL password");
+    // A mensagem crua carrega o DATABASE_URL DE VERDADE (o mesmo valor da
+    // config): sem isso, o scanner de vazamento das provas nao teria o que
+    // procurar e passaria por construcao.
+    if (this.options.failDump) {
+      throw new Error(
+        "pg_dump: connection to postgresql://test@127.0.0.1:5432/source failed",
+      );
+    }
     this.files.set(
       call.outputPath,
       Buffer.alloc(this.options.dumpSize ?? 4_096, 0x42),
@@ -303,7 +310,10 @@ export class FakeAdapter {
 
   async putJson({ key, value, metadata }) {
     this.operations.push(`put:json:${key}`);
-    if (this.options.failPutJson) throw new Error("AccessDenied secret");
+    // Idem: a credencial REAL do storage dentro do texto cru do erro.
+    if (this.options.failPutJson) {
+      throw new Error("AccessDenied for accessKeyId=test-access-key");
+    }
     this.objects.set(key, {
       json: structuredClone(value),
       body: Buffer.from(`${JSON.stringify(value)}\n`),

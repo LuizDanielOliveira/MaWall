@@ -12,6 +12,9 @@
   "ifood/order-detail-poison.json": "bbb2d64ba106ad1ff23c6101692c16efe2f4e1efec474f2d7bfd61bdba6cdea4",
   "ifood/order-detail.json": "a82cb10009b5bb7182ba64bf68df507d710fa170dd8dd88193144c9810dda325",
   "ifood/token-ok.json": "a4f2a300e43e7bbefdd0cdc896c58e4ca43af28e9ae9afb99f9fdf3aadb30f4c",
+  "nuvem-fiscal/nfce-authorized.json": "f5b84464e8f9b037de4a00dbd86c539c8f98091b833aae5c32ae3042e43f81d0",
+  "nuvem-fiscal/nfce-schema-drift.json": "de4aa1c9886dbed81ac329fb536492a12f0f7fc97510bfb228953f7737f85fe3",
+  "nuvem-fiscal/token-ok.json": "946d74036d4be8d7330eebd22559e7b0a672af23d45406e19e3e2fec1e362b58",
   "pagseguro/card-capture-paid.json": "eac56e5c02a1480683282c08d5b302114de0262b4285e88bd5d519f843150595",
   "pagseguro/card-order-analysis.json": "02eebc77e2d3f927d2eafee5001d7683ef26df6539dfeb83422091c7a149d584",
   "pagseguro/card-order-authorized.json": "c2df58d7d04277784af8528fd84f78efaa117bfb625a90de8170092734a8aee5",
@@ -29,5 +32,6 @@
   "pagseguro/order-refunded.json": "ef1851a1e85e64446336f39c91bb0330ae40d75e46a2e5d6b6dd820b1e19b593",
   "pagseguro/refund-accepted.json": "238096575a25fb1f4cdc1f5bd2e7c99c9c53257c3af056f5bcfa153f44ac92df",
   "pagseguro/refund-partial-paid.json": "0a5ce891e25338f4ee405fbf90bc59d62af7ae6ae2bd722b60e1978007f0d6d0",
-  "pagseguro/webhook-charge-paid.json": "4d8918b68415c494f8c6e12d0eb9aa45654bcf996d159620a8919c35528e3ba1"
+  "pagseguro/webhook-charge-paid.json": "4d8918b68415c494f8c6e12d0eb9aa45654bcf996d159620a8919c35528e3ba1",
+  "registry/provider-manifests.json": "1a0448ef948354641d52409decf278202bd913acc6e097cb25505a8aae9af409"
 }

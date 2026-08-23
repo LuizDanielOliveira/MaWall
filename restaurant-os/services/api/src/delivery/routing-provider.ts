@@ -1,8 +1,14 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   haversineMeters,
   type LatLng,
 } from '../core-ai/routing/route-optimizer';
+import {
+  MetricsService,
+  type RoutingFailureReason,
+  type RoutingProviderLabel,
+} from '../observability/metrics.service';
+import { safeErrorDescriptor } from '../observability/safe-log';
 
 /**
  * ROTEAMENTO DE RUA REAL — provedor plugável, COM TRÂNSITO.
@@ -49,6 +55,20 @@ export interface RouteOption extends RealRoute {
   trafficDelaySec: number | null;
 }
 
+/**
+ * Por que a queda de REDE/PRAZO precisa carregar o erro e a de HTTP nao: o
+ * status ja e a causa inteira (`HTTP 429` nao tem segunda leitura), enquanto
+ * "nao respondeu" pode ser DNS, TLS, socket fechado ou corpo ilegivel — e sem
+ * a classe do erro o operador so sabe que algo aconteceu.
+ */
+type QuedaDeRoteamento =
+  | { tipo: 'http_error'; status: number }
+  | { tipo: Exclude<RoutingFailureReason, 'http_error'>; error: unknown };
+
+/** Prazo do aborto e janela do aviso: um numero por linha, nao dois magicos. */
+const PRAZO_DE_ABORTO_MS = 6_000;
+const JANELA_DE_AVISO_MS = 60_000;
+
 @Injectable()
 export class RoutingProvider {
   private readonly logger = new Logger(RoutingProvider.name);
@@ -60,9 +80,23 @@ export class RoutingProvider {
   private readonly TTL = 3 * 60_000; // trânsito muda: cache curto
   /** Quantas vezes cada host de roteamento falhou desde o boot do processo. */
   private readonly quedasPorHost = new Map<string, number>();
+  /** Instante do ultimo aviso emitido por host, e o que ficou sem linha. */
+  private readonly ultimoAvisoPorHost = new Map<string, number>();
+  private readonly quedasSilenciadasPorHost = new Map<string, number>();
   private readonly osrmBase =
     process.env.OSRM_URL ?? 'https://router.project-osrm.org';
+  private readonly osrmHost = hostDe(this.osrmBase);
   private readonly mapboxToken = process.env.MAPBOX_TOKEN ?? '';
+
+  /**
+   * `metrics` e `@Optional()` porque este provedor nasce A MAO em mais de
+   * vinte pontos de spec e num stub da jornada, e nenhum deles conhece o
+   * container. Em producao ele SEMPRE chega: vem de `ObservabilityModule`,
+   * que e `@Global()` e e importado pelo `AppModule` que sobe a API e os
+   * workers — os dois modulos que declaram este provider (`DeliveryModule` e
+   * `PublicStoreModule`) estao dentro desse alcance.
+   */
+  constructor(@Optional() private readonly metrics?: MetricsService) {}
 
   /** Há provedor de trânsito ao vivo configurado? (para a UI e diagnósticos) */
   get hasLiveTraffic(): boolean {
@@ -119,19 +153,45 @@ export class RoutingProvider {
     { data: Record<string, unknown>; at: number }
   >();
 
+  /**
+   * DEDUPE EM VOO — a segunda pergunta identica ESPERA, nao compra de novo.
+   *
+   * O cache so e escrito DEPOIS que a resposta chega. Duas chamadas iguais
+   * disparadas no mesmo instante (a Central abrindo desenha o mapa e recalcula
+   * a taxa; o operador clica duas vezes) erram o cache as DUAS e viram duas
+   * chamadas pagas. O `finally` solta a chave inclusive quando a producao
+   * rejeita, para uma falha nao envenenar o proximo pedido.
+   */
+  private dedupe<T>(
+    inFlight: Map<string, Promise<T>>,
+    key: string,
+    produce: () => Promise<T>,
+  ): Promise<T> {
+    const running = inFlight.get(key);
+    if (running) return running;
+    const promise = produce().finally(() => inFlight.delete(key));
+    inFlight.set(key, promise);
+    return promise;
+  }
+
+  private readonly inFlightRoute = new Map<string, Promise<RealRoute>>();
+  private readonly inFlightRoutes = new Map<string, Promise<RouteOption[]>>();
+
   async route(origin: LatLng, dest: LatLng): Promise<RealRoute> {
     const key = `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${dest.lat.toFixed(4)},${dest.lng.toFixed(4)}`;
     const cached = this.cache.get(key);
     if (cached && Date.now() - cached.at < this.TTL) return cached.route;
 
-    const route =
-      (this.mapboxToken
-        ? await this.fetchMapbox(origin, dest).catch(() => null)
-        : null) ??
-      (await this.fetchOsrm(origin, dest).catch(() => null)) ??
-      this.straight(origin, dest);
-    this.cache.set(key, { route, at: Date.now() });
-    return route;
+    return this.dedupe(this.inFlightRoute, key, async () => {
+      const route =
+        (this.mapboxToken
+          ? await this.fetchMapbox(origin, dest).catch(() => null)
+          : null) ??
+        (await this.fetchOsrm(origin, dest).catch(() => null)) ??
+        this.straight(origin, dest);
+      this.cache.set(key, { route, at: Date.now() });
+      return route;
+    });
   }
 
   async routes(origin: LatLng, dest: LatLng): Promise<RouteOption[]> {
@@ -139,6 +199,16 @@ export class RoutingProvider {
     const cached = this.alternativesCache.get(key);
     if (cached && Date.now() - cached.at < this.TTL) return cached.routes;
 
+    return this.dedupe(this.inFlightRoutes, key, () =>
+      this.resolveRoutes(origin, dest, key),
+    );
+  }
+
+  private async resolveRoutes(
+    origin: LatLng,
+    dest: LatLng,
+    key: string,
+  ): Promise<RouteOption[]> {
     const found = (this.mapboxToken
       ? await this.fetchMapboxRoutes(origin, dest).catch(() => null)
       : null) ??
@@ -261,21 +331,22 @@ export class RoutingProvider {
 
   private async getJson<T>(url: string): Promise<T | null> {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 6000);
+    const timer = setTimeout(() => ctrl.abort(), PRAZO_DE_ABORTO_MS);
     try {
       const res = await fetch(url, { signal: ctrl.signal });
       if (!res.ok) {
-        this.registrarQueda(url, `HTTP ${res.status}`);
+        this.registrarQueda(url, { tipo: 'http_error', status: res.status });
         return null;
       }
       return (await res.json()) as T;
     } catch (error) {
-      const m = error instanceof Error ? error.message : String(error);
-      // Rede fora e timeout continuam em `debug`: eles acontecem em rajada e um
-      // `warn` por tentativa afogaria o log justamente quando ele importa. O
-      // contador sobe do mesmo jeito — e ele e quem alimenta o alerta.
-      this.logger.debug(`Roteamento indisponível (${m})`);
-      this.contarQueda(url);
+      // QUEM ABORTOU FOI ESTE ARQUIVO. A classificacao le o proprio sinal, e
+      // nao o nome do erro: `AbortError` chega de bibliotecas diferentes com
+      // nomes diferentes, e o unico motivo de aborto aqui e o prazo acima.
+      this.registrarQueda(url, {
+        tipo: ctrl.signal.aborted ? 'timeout' : 'network',
+        error,
+      });
       return null;
     } finally {
       clearTimeout(timer);
@@ -294,18 +365,76 @@ export class RoutingProvider {
    * SO O HOST VAI PARA O LOG, NUNCA A URL. A chamada do Mapbox leva
    * `access_token` na query string: logar a URL publicaria o segredo no arquivo
    * de log, no agregador e em qualquer print que alguem colar num chamado.
+   *
+   * OS NOMES DOS CAMPOS SAO OS DO ALLOWLIST, E ISSO NAO E ESTILO. O logger do
+   * processo e o `SafeStructuredLogger` (api.bootstrap.ts): ele reparseia este
+   * JSON e troca por impressao digital sha256 todo campo de texto cujo NOME nao
+   * esteja em `SAFE_TEXT_FIELDS`. Com `host`/`detalhe`/`consequencia` o
+   * operador via `hostFingerprint` e `detalheFingerprint` — ou seja, sabia que
+   * caiu, e nao QUAL provedor caiu nem POR QUE, que e a unica coisa que este
+   * aviso existe para dizer. `provider`, `reason` e `outcome` estao no
+   * allowlist e chegam legiveis ao agregador.
+   *
+   * REDE FORA E PRAZO ESTOURADO PASSAM PELA MESMA PORTA. Ate aqui esse ramo
+   * so fazia `logger.debug(texto livre)`, e texto livre vira
+   * `{event:'application.message', messageFingerprint}` no saneador: nada
+   * legivel chegava ao agregador. E o aborto e de 6 s, entao toda janela lenta
+   * da Mapbox cai exatamente ali — a taxa de entrega degradava para linha reta
+   * durante a queda inteira sem um sinal que o operador conseguisse ler.
+   *
+   * O MOTIVO DE ELE TER FICADO EM `debug` CONTINUA VALENDO, E E RESOLVIDO
+   * AQUI. Queda de rede acontece em rajada e um `warn` por tentativa afogaria
+   * o log justamente quando ele importa; por isso a linha e limitada a uma por
+   * host por minuto, e o que foi suprimido viaja em `quedasSilenciadas` — a
+   * rajada nunca fica invisivel, so deixa de ser N linhas. A contagem cheia
+   * sai pela metrica, que nao tem esse teto.
+   *
+   * `quedas` e `quedasSilenciadas` sao NUMEROS: o saneador so exige allowlist
+   * de nome para campo de TEXTO, entao eles chegam inteiros sem entrar na
+   * lista. `errorType`/`errorCode`/`errorFingerprint` vem de
+   * `safeErrorDescriptor`, que publica a classe do erro por um canal ja
+   * allowlisted e joga a mensagem so no hash — a mensagem de um `fetch` que
+   * falhou pode carregar a URL, e a URL carrega o `access_token`.
    */
-  private registrarQueda(url: string, detalhe: string) {
+  private registrarQueda(url: string, queda: QuedaDeRoteamento) {
     const host = this.contarQueda(url);
+    // O rotulo da metrica e o PROVEDOR, nao o host: `OSRM_URL` vem do
+    // ambiente e uma serie nova por configuracao inutilizaria o painel.
+    this.metrics?.observeRoutingFailure(
+      this.rotuloDoProvedor(host),
+      queda.tipo,
+    );
+
+    const agora = Date.now();
+    const silenciadas = this.quedasSilenciadasPorHost.get(host) ?? 0;
+    if (agora - (this.ultimoAvisoPorHost.get(host) ?? 0) < JANELA_DE_AVISO_MS) {
+      this.quedasSilenciadasPorHost.set(host, silenciadas + 1);
+      return;
+    }
+    this.ultimoAvisoPorHost.set(host, agora);
+    this.quedasSilenciadasPorHost.set(host, 0);
     this.logger.warn(
       JSON.stringify({
         event: 'routing_provider_unavailable',
-        host,
-        detalhe,
+        provider: host,
+        reason:
+          queda.tipo === 'http_error' ? `HTTP ${queda.status}` : queda.tipo,
         quedas: this.quedasPorHost.get(host) ?? 0,
-        consequencia: 'rota cai para linha reta ate o provedor voltar',
+        quedasSilenciadas: silenciadas,
+        outcome: 'rota cai para linha reta ate o provedor voltar',
+        ...(queda.tipo === 'http_error'
+          ? {}
+          : safeErrorDescriptor(queda.error)),
       }),
     );
+  }
+
+  private rotuloDoProvedor(host: string): RoutingProviderLabel {
+    if (host === this.osrmHost) return 'osrm';
+    if (host === 'api.mapbox.com' || host.endsWith('.mapbox.com')) {
+      return 'mapbox';
+    }
+    return 'other';
   }
 
   private contarQueda(url: string): string {
@@ -315,8 +444,15 @@ export class RoutingProvider {
   }
 
   /**
-   * Quedas por host desde o boot. Leitura para diagnostico e para a regra de
-   * alerta operacional que compara despachos em `straight` com o total.
+   * Quedas por host desde o boot — leitura de DIAGNOSTICO, num processo so.
+   *
+   * Nao e (e nunca foi) o que o operador le: este getter nao tinha nenhum
+   * chamador de producao, e um contador em memoria de uma instancia nao
+   * atravessa o balanceador. Quem alimenta painel e alerta e
+   * `restaurant_os_routing_provider_failures_total` no `/metrics`, escrita em
+   * `registrarQueda`. O getter fica porque continua util para depurar um
+   * processo isolado e porque separa host a host, coisa que a serie (de
+   * proposito) nao faz.
    */
   get routingFailures(): Record<string, number> {
     return Object.fromEntries(this.quedasPorHost);
