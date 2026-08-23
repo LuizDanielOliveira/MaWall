@@ -51,6 +51,68 @@ describe('contrato da rota do webhook do iFood', () => {
     );
   });
 
+  it('a URL UNICA por app (P1-3) existe, responde 202 e mora ao lado da antiga', () => {
+    // O Portal do parceiro aceita UMA URL HTTPS por app; os eventos de todos
+    // os merchants chegam nela sem publicId. A rota antiga continua, por
+    // compat com cadastros ja feitos.
+    const handler = handlerOf(
+      IfoodPartnerWebhookController.prototype,
+      'receiveForApp',
+    );
+    const controller = Reflect.getMetadata(
+      PATH_METADATA,
+      IfoodPartnerWebhookController,
+    );
+
+    expect(`${controller}/${Reflect.getMetadata(PATH_METADATA, handler)}`).toBe(
+      'webhooks/providers/ifood',
+    );
+    expect(Reflect.getMetadata(HTTP_CODE_METADATA, handler)).toBe(202);
+  });
+
+  it('a URL unica entrega publicId NULO e o IP de origem ao servico', () => {
+    const receive = jest.fn();
+    const controller = new IfoodPartnerWebhookController({
+      receive,
+    } as never);
+
+    controller.receiveForApp('sig', {
+      headers: { 'content-type': 'application/json' },
+      body: { id: 'evt-1', merchantId: 'merchant-1' },
+      rawBody: Buffer.from('{}'),
+      ip: '34.202.11.230',
+    } as never);
+
+    expect(receive).toHaveBeenCalledWith(
+      expect.objectContaining({
+        publicId: null,
+        signature: 'sig',
+        ip: '34.202.11.230',
+        body: { id: 'evt-1', merchantId: 'merchant-1' },
+      }),
+    );
+  });
+
+  it('a URL por conexao tambem leva o IP (a allowlist vale nas duas)', () => {
+    const receive = jest.fn();
+    const controller = new IfoodPartnerWebhookController({
+      receive,
+    } as never);
+
+    controller.receive('public-1', undefined, {
+      headers: {},
+      body: undefined,
+      ip: '::ffff:34.202.11.230',
+    } as never);
+
+    expect(receive).toHaveBeenCalledWith(
+      expect.objectContaining({
+        publicId: 'public-1',
+        ip: '::ffff:34.202.11.230',
+      }),
+    );
+  });
+
   it('declara quem a autentica, ja que o JWT nao a alcanca', () => {
     const reason = Reflect.getMetadata(
       PUBLIC_ROUTE_KEY,
@@ -75,7 +137,12 @@ describe('contrato da rota do webhook do iFood', () => {
     } as never);
 
     expect(receive).toHaveBeenCalledWith(
-      expect.objectContaining({ signature: null, rawBody: Buffer.alloc(0) }),
+      expect.objectContaining({
+        signature: null,
+        rawBody: Buffer.alloc(0),
+        // Sem IP no socket a allowlist ligada recusa; o servico decide.
+        ip: null,
+      }),
     );
   });
 });

@@ -46,6 +46,16 @@ import type { AwaitingChannelOrderSort } from './dto/awaiting-channel-orders-que
 import { readChannelFulfillmentNote } from '../documents/channel-fulfillment-note-reader';
 import { openChannelBillWithin, planChannelBill } from './channel-bill';
 import {
+  ACCEPT_CONSUMER_CANCELLATION_COMMAND,
+  DENY_CONSUMER_CANCELLATION_COMMAND,
+  loadConsumerCancellationCommands,
+  resolveConsumerCancellation,
+} from './channel-consumer-cancellation';
+import {
+  disputeAlternativesOf,
+  disputeProposalViolation,
+} from './channel-dispute-alternatives';
+import {
   CANCELLATION_REFUSED_ISSUE_TYPE,
   cancellationTargetKey,
   loadLatestCancellationCommands,
@@ -207,8 +217,17 @@ type DeliveryRouteResolution =
       latitude: number;
       longitude: number;
       feeCents: number | null;
-      /** De onde a coordenada veio — payload do parceiro ou geocodificacao. */
-      source: 'PAYLOAD' | 'GEOCODED';
+      /**
+       * De onde a coordenada veio — payload do parceiro, geocodificacao ou,
+       * em `NO_COORDINATES`, o PONTO DA FILIAL como alfinete provisorio: o
+       * endereco existe em texto mas nenhuma fonte o localizou, e a entrega
+       * precisa existir mesmo assim para a Central de Rotas lista-la e
+       * despacha-la (antes, o pedido aceito simplesmente nao tinha corrida —
+       * e ninguem descobria ate o cliente ligar). O marcador tambem vai em
+       * `DeliveryOrder.routeSource` para a corrida dizer que o alfinete nao
+       * e do cliente.
+       */
+      source: 'PAYLOAD' | 'GEOCODED' | 'NO_COORDINATES';
     }
   | {
       kind: 'SKIP';
@@ -668,6 +687,9 @@ export class ChannelOrderReviewService {
             neighborhood: route.neighborhood,
             latitude: route.latitude,
             longitude: route.longitude,
+            // Alfinete provisorio na filial (ver DeliveryRouteResolution).
+            routeSource:
+              route.source === 'NO_COORDINATES' ? 'NO_COORDINATES' : undefined,
             items: order.items.map((item) => ({
               name: item.product.name,
               qty: item.quantity,
@@ -900,6 +922,9 @@ export class ChannelOrderReviewService {
             neighborhood: route.neighborhood,
             latitude: route.latitude,
             longitude: route.longitude,
+            // Alfinete provisorio na filial (ver DeliveryRouteResolution).
+            routeSource:
+              route.source === 'NO_COORDINATES' ? 'NO_COORDINATES' : undefined,
             items: order.items.map((item) => ({
               name: item.product.name,
               qty: item.quantity,
@@ -1126,6 +1151,9 @@ export class ChannelOrderReviewService {
             neighborhood: route.neighborhood,
             latitude: route.latitude,
             longitude: route.longitude,
+            // Alfinete provisorio na filial (ver DeliveryRouteResolution).
+            routeSource:
+              route.source === 'NO_COORDINATES' ? 'NO_COORDINATES' : undefined,
             items: order.items.map((item) => ({
               name: item.product.name,
               qty: item.quantity,
@@ -2009,7 +2037,15 @@ export class ChannelOrderReviewService {
     }
     const type =
       typeof body.type === 'string' ? body.type.trim().toUpperCase() : '';
-    const alternativeId = this.findDisputeAlternative(disputePayload, type);
+    // A alternativa inteira (id + LIMITES), nao so o id: o parceiro publica
+    // valor maximo/valores permitidos/minutos permitidos no HANDSHAKE_DISPUTE,
+    // e conferir aqui poupa a chamada que voltaria 400 com o prazo correndo.
+    const alternative =
+      disputeAlternativesOf(disputePayload).find(
+        (candidate) => candidate.type === type,
+      ) ?? null;
+    const alternativeId =
+      alternative?.id ?? this.findDisputeAlternative(disputePayload, type);
     if (!alternativeId) {
       throw new BadRequestException({
         code: 'CHANNEL_DISPUTE_ALTERNATIVE_UNAVAILABLE',
@@ -2029,6 +2065,19 @@ export class ChannelOrderReviewService {
       // Centavos INTEIROS -> decimal exato por aritmetica inteira (nunca
       // float): a sonda provou que o parceiro exige `amount` no REFUND.
       const cents = amountCents as number;
+      const violation = alternative
+        ? disputeProposalViolation(alternative, { amountCents: cents })
+        : null;
+      if (violation) {
+        throw new BadRequestException({
+          code: violation,
+          message:
+            'O valor proposto esta fora do que o parceiro permite para esta ' +
+            'disputa (veja os limites da alternativa).',
+          maxAmountCents: alternative?.maxAmountCents ?? null,
+          allowedAmountsCents: alternative?.allowedAmountsCents ?? null,
+        });
+      }
       const amount = `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
       return {
         kind: 'ALTERNATIVE',
@@ -2041,6 +2090,18 @@ export class ChannelOrderReviewService {
         throw new BadRequestException({
           code: 'CHANNEL_DISPUTE_MINUTES_REQUIRED',
           message: 'Informe os minutos adicionais como inteiro (> 0).',
+        });
+      }
+      const violation = alternative
+        ? disputeProposalViolation(alternative, { minutes: minutes as number })
+        : null;
+      if (violation) {
+        throw new BadRequestException({
+          code: violation,
+          message:
+            'Os minutos propostos nao estao entre os que o parceiro permite ' +
+            'para esta disputa.',
+          allowedMinutes: alternative?.allowedMinutes ?? null,
         });
       }
       return {
@@ -2287,6 +2348,116 @@ export class ChannelOrderReviewService {
     return { enqueued: true };
   }
 
+  /**
+   * Responde ao CANCELAMENTO PEDIDO PELO CLIENTE (CONSUMER_CANCELLATION_REQUESTED).
+   *
+   * Ate aqui o evento entrava na linha do tempo e ninguem respondia: o
+   * parceiro decidia sozinho por decurso de prazo e a loja era penalizada.
+   * Enfileira ACCEPT_/DENY_CONSUMER_CANCELLATION (202 assincrono, mesmo
+   * desenho do readyToPickup). O efeito LOCAL do aceite NAO acontece aqui: o
+   * parceiro publica o CAN (e o CONSUMER_CANCELLATION_ACCEPTED) e e o sync
+   * que cancela o pedido, a cozinha e a corrida — como em todo cancelamento
+   * que vem do parceiro. Decidir duas vezes (ou sobre um pedido ja decidido)
+   * e 409 AQUI, antes de gastar a chamada para ouvir o 409 de la.
+   */
+  async decideConsumerCancellation(
+    user: JwtPayload,
+    orderId: string,
+    decision: 'ACCEPT' | 'DENY',
+  ) {
+    const branchId = this.requireBranch(user);
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId: user.tenantId, branchId },
+      select: {
+        id: true,
+        status: true,
+        channelLink: {
+          select: {
+            connectionId: true,
+            merchantRef: true,
+            externalId: true,
+            externalStatus: true,
+            logisticsEvents: true,
+          },
+        },
+      },
+    });
+    if (!order || !order.channelLink) {
+      throw new NotFoundException('Este pedido nao veio de um canal externo.');
+    }
+    const link = order.channelLink;
+    const pending = resolveConsumerCancellation({
+      timeline: this.timelineOf(link.logisticsEvents),
+      commands: await loadConsumerCancellationCommands(
+        this.prisma,
+        { tenantId: user.tenantId, branchId },
+        link,
+      ),
+      externalStatus: link.externalStatus,
+    });
+    if (!pending) {
+      throw new ConflictException({
+        code: 'CHANNEL_CONSUMER_CANCELLATION_NOT_REQUESTED',
+        message: 'O cliente nao pediu o cancelamento deste pedido.',
+      });
+    }
+    if (!pending.canDecide) {
+      throw new ConflictException({
+        code: 'CHANNEL_CONSUMER_CANCELLATION_ALREADY_DECIDED',
+        message:
+          pending.state === 'EXPIRED'
+            ? 'O prazo para responder venceu: o iFood decide sozinho.'
+            : 'Este pedido de cancelamento ja tem resposta.',
+        state: pending.state,
+      });
+    }
+    if (order.status === OrderStatus.CANCELLED) {
+      throw new ConflictException({
+        code: 'CHANNEL_CONSUMER_CANCELLATION_ORDER_CANCELLED',
+        message: 'Este pedido ja esta cancelado.',
+      });
+    }
+
+    const type =
+      decision === 'ACCEPT'
+        ? ACCEPT_CONSUMER_CANCELLATION_COMMAND
+        : DENY_CONSUMER_CANCELLATION_COMMAND;
+    await this.prisma.$transaction(async (tx) => {
+      await this.enqueueProviderCommand(tx, order, type, {
+        decision,
+        requestedBy: user.sub,
+        requestedAt: new Date().toISOString(),
+        consumerRequestedAt: pending.requestedAt,
+        consumerReason: pending.reason,
+        consumerCode: pending.code,
+      });
+    });
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action:
+        decision === 'ACCEPT'
+          ? 'channel_order.consumer_cancellation_accepted'
+          : 'channel_order.consumer_cancellation_denied',
+      entity: 'Order',
+      entityId: order.id,
+      after: {
+        externalId: link.externalId,
+        consumerRequestedAt: pending.requestedAt,
+        consumerReason: pending.reason,
+        consumerCode: pending.code,
+      },
+    });
+    // A logistica deste pedido muda de "pendente" para "decisao enviada":
+    // quem estiver com o painel aberto (inclusive outro operador) precisa ver.
+    this.realtime.emitToBranch(user.tenantId, branchId, 'order.updated', {
+      orderId: order.id,
+      reason: 'CONSUMER_CANCELLATION_DECIDED',
+    });
+    return { enqueued: true, decision };
+  }
+
   // ===== Logistica do pedido de canal =========================================
 
   /**
@@ -2328,7 +2499,19 @@ export class ChannelOrderReviewService {
         action: true,
         scenario: true,
         expiresAt: true,
+        payload: true,
       },
+    });
+    // O pedido de cancelamento do CLIENTE e a resposta da loja a ele: o card
+    // com os dois botoes le daqui, e a rota de decisao le a MESMA funcao.
+    const consumerCancellation = resolveConsumerCancellation({
+      timeline,
+      commands: await loadConsumerCancellationCommands(
+        this.prisma,
+        { tenantId: user.tenantId, branchId },
+        link,
+      ),
+      externalStatus: link.externalStatus,
     });
     return {
       pickupCode: link.pickupCode,
@@ -2361,8 +2544,19 @@ export class ChannelOrderReviewService {
       payment: (link.paymentContext as { methods?: unknown[] } | null) ?? null,
       benefits: (link.benefits as unknown[] | null) ?? [],
       customerDocument: link.customerDocument,
-      dispute,
+      // As CONTRAPROPOSTAS vem do proprio HANDSHAKE_DISPUTE (com limites): a
+      // tela monta um botao por alternativa em vez de adivinhar pelo cenario.
+      dispute: dispute
+        ? {
+            disputeId: dispute.disputeId,
+            action: dispute.action,
+            scenario: dispute.scenario,
+            expiresAt: dispute.expiresAt,
+            alternatives: disputeAlternativesOf(dispute.payload),
+          }
+        : null,
       cancellation: cancellation.cancellation,
+      consumerCancellation,
     };
   }
 
@@ -3058,6 +3252,10 @@ export class ChannelOrderReviewService {
               neighborhood: route.neighborhood,
               latitude: route.latitude,
               longitude: route.longitude,
+              routeSource:
+                route.source === 'NO_COORDINATES'
+                  ? 'NO_COORDINATES'
+                  : undefined,
               items: order.items.map((item) => ({
                 name: item.product.name,
                 qty: item.quantity,
@@ -3257,6 +3455,28 @@ export class ChannelOrderReviewService {
       }
     } catch {
       // Rede fora nao pode segurar o aceite; o motivo abaixo vai a auditoria.
+    }
+
+    // Endereco em texto sem coordenada de fonte nenhuma: a corrida NASCE
+    // MESMO ASSIM, alfinetada no ponto da filial e marcada NO_COORDINATES
+    // (`DeliveryOrder.latitude/longitude` sao NOT NULL). Sem isto o pedido
+    // aceito ficava sem corrida e fora da Central de Rotas, que e quem
+    // despacha. Filial sem o proprio ponto marcado nao tem onde alfinetar: ai
+    // segue SKIP, com o motivo na auditoria.
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId, tenantId },
+      select: { latitude: true, longitude: true },
+    });
+    if (branch?.latitude != null && branch.longitude != null) {
+      return {
+        kind: 'CREATE',
+        addressLine: delivery.addressLine,
+        neighborhood: delivery.neighborhood,
+        latitude: branch.latitude,
+        longitude: branch.longitude,
+        feeCents: delivery.feeCents,
+        source: 'NO_COORDINATES',
+      };
     }
     return { kind: 'SKIP', reason: 'NO_COORDINATES' };
   }

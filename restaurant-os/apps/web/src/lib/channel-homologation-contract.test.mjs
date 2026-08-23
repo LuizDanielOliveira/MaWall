@@ -98,9 +98,11 @@ test("the api types keep the pinned homologation shapes (money in integer cents)
       `ChannelOrderLogistics sem o campo ${field}`,
     );
   }
+  // A-02: a disputa carrega as ALTERNATIVAS do parceiro (opcional: backend
+  // anterior ao campo nao o devolve, e a tela degrada para aceitar/rejeitar).
   assert.match(
     apiSource,
-    /dispute: \{\s*disputeId: string;\s*action: string \| null;\s*scenario: string \| null;\s*expiresAt: string \| null;\s*\} \| null;/,
+    /dispute: \{\s*disputeId: string;\s*action: string \| null;\s*scenario: string \| null;\s*expiresAt: string \| null;\s*alternatives\?: ChannelDisputeAlternative\[\];\s*\} \| null;/,
   );
 });
 
@@ -170,26 +172,35 @@ test("the dispute card has a LIVE mm:ss deadline and stops offering actions afte
   );
   assert.match(detailPanel, /if \(!dispute \|\| disputeExpired\) return;/);
   assert.match(detailPanel, /orders\.channelDispute\.expired/);
-  // Cenarios com as acoes CERTAS: DELAY nao rejeita (aceita ou propoe tempo);
-  // reembolso so nos cenarios pos-entrega.
-  assert.match(
-    detailPanel,
-    /const canRejectDispute = dispute\?\.scenario !== "DELAY";/,
-  );
-  assert.match(
-    detailPanel,
-    /dispute\?\.scenario === "AFTER_DELIVERY" \|\|\s*dispute\?\.scenario === "AFTER_DELIVERY_PARTIALLY";/,
-  );
-  assert.match(detailPanel, /const canProposeTime = dispute\?\.scenario === "DELAY";/);
+  // A-02: as acoes vem das ALTERNATIVAS que o HANDSHAKE_DISPUTE trouxe, nunca
+  // de uma tabela por cenario. Aceitar/rejeitar existem sempre; um botao por
+  // alternativa traduzivel (REFUND, ADDITIONAL_TIME); as outras viram aviso.
+  assert.doesNotMatch(detailPanel, /dispute\?\.scenario === "DELAY"/);
+  assert.doesNotMatch(detailPanel, /dispute\?\.scenario === "AFTER_DELIVERY"/);
+  assert.match(detailPanel, /const disputeAlternatives = dispute\?\.alternatives \?\? \[\];/);
+  assert.match(detailPanel, /const refundAlternative = disputeAlternativeOf\(/);
+  assert.match(detailPanel, /const timeAlternative = disputeAlternativeOf\(/);
+  assert.match(detailPanel, /\{refundAlternative && \(/);
+  assert.match(detailPanel, /\{timeAlternative && \(/);
+  assert.match(detailPanel, /orders\.channelDispute\.unsupportedAlternatives/);
+  // Os LIMITES do parceiro valem no campo: teto no parser, lista literal.
+  assert.match(detailPanel, /const refundMaxCents = refundAlternative\?\.maxAmountCents \?\? null;/);
+  assert.match(detailPanel, /refundMaxCents \?\? MAX_MONEY_INPUT_CENTS,/);
+  assert.match(detailPanel, /refundAllowedCents\.includes\(refundResult\.cents\)/);
+  assert.match(detailPanel, /allowedMinutes === null \|\| allowedMinutes\.includes\(value\)/);
+  assert.match(detailPanel, /orders\.channelDispute\.refundMax/);
+  assert.match(detailPanel, /orders\.channelDispute\.minutesAllowed/);
   // Reembolso usa o parser canonico da filial; invalido/zero/excesso nunca
   // vira proposta nem e reinterpretado silenciosamente.
   assert.match(
     detailPanel,
     /const refundResult = useMemo\([\s\S]*parseMoneyInput\(refundInput, \{[\s\S]*minCents: 1,[\s\S]*maxCents:/,
   );
+  // A-02: o valor so vira proposta se passar no parser E na lista de valores
+  // permitidos pelo parceiro (quando ele publicou uma).
   assert.match(
     detailPanel,
-    /const refundCents = refundResult\.ok \? refundResult\.cents : null;/,
+    /const refundCents =\s*refundResult\.ok &&\s*\(refundAllowedCents === null \|\|\s*refundAllowedCents\.includes\(refundResult\.cents\)\)\s*\? refundResult\.cents\s*: null;/,
   );
   assert.match(detailPanel, /aria-invalid=\{!refundResult\.ok\}/);
   assert.match(detailPanel, /type: "REFUND", amountCents: refundCents/);

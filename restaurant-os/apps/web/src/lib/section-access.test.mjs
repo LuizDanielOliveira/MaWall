@@ -248,4 +248,22 @@ test("matriz do frontend espelha os controllers nos pontos antes contraditórios
     ),
     true,
   );
+  // "Saiu para entrega" do pedido do iFood: a permissao do despacho, nunca a
+  // de leitura nem a de confirmar entrega.
+  assert.equal(
+    sectionAllowsAction(
+      "orders",
+      "channel-dispatch",
+      context(["order.view", "delivery.deliver"]),
+    ),
+    false,
+  );
+  assert.equal(
+    sectionAllowsAction(
+      "orders",
+      "channel-dispatch",
+      context(["order.view", "delivery.dispatch"]),
+    ),
+    true,
+  );
 });

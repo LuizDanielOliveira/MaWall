@@ -163,6 +163,49 @@ describe('planCatalogPublication', () => {
     });
   });
 
+  describe('limites de texto do parceiro (A-13)', () => {
+    // O parceiro recusa nome > 100 e descricao > 500 com um 400 por item. O
+    // impedimento carrega `length` e `limit` para a tela dizer quanto cortar
+    // — e o item NAO entra no plano (um PUT fadado gastaria o orcamento).
+    it('nome com 101 caracteres e NAME_TOO_LONG com length/limit', () => {
+      const name = 'N'.repeat(101);
+      const plan = run([product({ name })]);
+      expect(plan.items).toHaveLength(0);
+      expect(plan.blockers).toEqual([
+        { code: 'NAME_TOO_LONG', name, length: 101, limit: 100 },
+      ]);
+    });
+
+    it('descricao com 501 caracteres e DESCRIPTION_TOO_LONG com length/limit', () => {
+      const plan = run([product({ description: 'D'.repeat(501) })]);
+      expect(plan.items).toHaveLength(0);
+      expect(plan.blockers).toEqual([
+        {
+          code: 'DESCRIPTION_TOO_LONG',
+          name: 'Batata Frita',
+          length: 501,
+          limit: 500,
+        },
+      ]);
+    });
+
+    it('exatamente no teto (100/500) publica; os dois estouros aparecem JUNTOS', () => {
+      const ok = run([
+        product({ name: 'N'.repeat(100), description: 'D'.repeat(500) }),
+      ]);
+      expect(ok.blockers).toEqual([]);
+      expect(ok.items).toHaveLength(1);
+
+      const both = run([
+        product({ name: 'N'.repeat(101), description: 'D'.repeat(501) }),
+      ]);
+      expect(both.blockers.map((blocker) => blocker.code)).toEqual([
+        'NAME_TOO_LONG',
+        'DESCRIPTION_TOO_LONG',
+      ]);
+    });
+  });
+
   describe('disponibilidade', () => {
     it('produto indisponivel aqui sobe PAUSADO, nao e omitido', () => {
       // Omitir deixaria o item visivel no parceiro com o estado antigo, e o

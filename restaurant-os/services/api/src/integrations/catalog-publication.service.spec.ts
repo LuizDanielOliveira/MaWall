@@ -4,8 +4,13 @@ import {
   IntegrationConnectionStatus,
   ProviderCommandStatus,
 } from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
 import { BackgroundJobLeaseLostError } from '../background-jobs/background-job-lease.service';
-import { CatalogPublicationService } from './catalog-publication.service';
+import {
+  CatalogPublicationService,
+  ITEM_IMAGE_CONCURRENCY,
+  ITEM_PUBLISH_CONCURRENCY,
+} from './catalog-publication.service';
 import { IntegrationAdapterError } from './contracts/integration-adapter';
 import type { CommandOutcome } from './provider-command-journal';
 
@@ -2071,6 +2076,140 @@ describe('CatalogPublicationService', () => {
       ).rejects.toThrow(/tempo limite/);
       // O fetch precisa receber o sinal — sem ele o abort nao alcanca o socket.
       expect(fetchSpy.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+    });
+  });
+
+  /**
+   * A-13 / A-03b (auditoria Catalog, 22/08/2026).
+   */
+  describe('publish — foto acima do teto e 100+ itens no orcamento', () => {
+    // `USER` e `any` na aparelhagem antiga; tipado aqui para estes testes nao
+    // somarem ao orcamento de lint a cada chamada.
+    const OPERATOR = USER as JwtPayload;
+
+    it('foto maior que 5 MB vira AVISO de foto e o PUT do item segue sem imagePath', async () => {
+      // O teto e o do parceiro: subir o arquivo so compraria a recusa dele
+      // depois. Mas foto e acessorio — o preco do item nao fica refem dela.
+      const h = buildHarness({
+        products: [product({ imageUrl: 'https://fotos.local/gigante.png' })],
+        partner: [
+          catalog({ categories: [{ id: 'if-cat-1', name: 'Pizzas' }] }),
+        ],
+      });
+      const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(Buffer.alloc(5 * 1024 * 1024 + 1, 1), {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        }),
+      );
+      const preview = await h.service.preview(OPERATOR, PUBLIC_ID);
+
+      const result = await h.service.publish(
+        OPERATOR,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const uploadImage = h.adapter.uploadCatalogImage as jest.Mock;
+      expect(uploadImage).not.toHaveBeenCalled();
+      expect(h.publishItem).toHaveBeenCalledTimes(1);
+      const [, payload] = h.publishItem.mock.calls[0] as [
+        unknown,
+        { products: Array<{ imagePath?: string }> },
+      ];
+      expect(payload.products[0].imagePath).toBeUndefined();
+      expect(result.items[0]).toMatchObject({ outcome: 'PUBLISHED' });
+      expect(result.items[0].photoWarning).toMatch(/5 MB/);
+      // Nada e cacheado: um upload que nao aconteceu nao prova nada.
+      const metadata = h.creates[0].metadata as { image?: unknown } | undefined;
+      expect(metadata?.image).toBeUndefined();
+    });
+
+    it('20 itens sobem com ate 6 PUTs em voo, fotos resolvidas ANTES, relatorio na ordem do plano', async () => {
+      const products = Array.from({ length: 20 }, (_, index) =>
+        product({
+          id: `prod-${index + 1}`,
+          name: `Pizza ${String(index + 1).padStart(2, '0')}`,
+          priceCents: 4000 + index,
+          imageUrl: index < 8 ? `https://fotos.local/${index + 1}.png` : null,
+        }),
+      );
+      const h = buildHarness({
+        products,
+        partner: [
+          catalog({ categories: [{ id: 'if-cat-1', name: 'Pizzas' }] }),
+        ],
+      });
+      const target = h.service as unknown as {
+        downloadImage: (
+          url: string,
+        ) => Promise<{ bytes: Buffer; contentType: string }>;
+      };
+      const sequence: string[] = [];
+      let imagesInFlight = 0;
+      let maxImagesInFlight = 0;
+      jest.spyOn(target, 'downloadImage').mockImplementation(async (url) => {
+        imagesInFlight += 1;
+        maxImagesInFlight = Math.max(maxImagesInFlight, imagesInFlight);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        imagesInFlight -= 1;
+        sequence.push(`foto:${url}`);
+        return { bytes: Buffer.from(url), contentType: 'image/png' };
+      });
+      // O transporte falso CONTA a concorrencia: e a medida do item, nao a
+      // duracao.
+      const PUT_MS = 20;
+      let inFlight = 0;
+      let maxInFlight = 0;
+      h.publishItem.mockImplementation(async () => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        sequence.push('put');
+        await new Promise((resolve) => setTimeout(resolve, PUT_MS));
+        inFlight -= 1;
+        return SUCCESS;
+      });
+      const preview = await h.service.preview(OPERATOR, PUBLIC_ID);
+
+      const startedAt = Date.now();
+      const result = await h.service.publish(
+        OPERATOR,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      const elapsedMs = Date.now() - startedAt;
+
+      expect(h.publishItem).toHaveBeenCalledTimes(20);
+      expect(maxInFlight).toBe(ITEM_PUBLISH_CONCURRENCY);
+      expect(maxImagesInFlight).toBeLessThanOrEqual(ITEM_IMAGE_CONCURRENCY);
+      expect(maxImagesInFlight).toBeGreaterThan(1);
+      // Todas as fotos resolvidas ANTES do primeiro PUT.
+      expect(sequence.indexOf('put')).toBe(8);
+      // ceil(20/6) = 4 rodadas de PUT_MS; sequencial seriam 20. A folga e
+      // para o relogio da maquina, nao para o desenho: metade do sequencial
+      // ja prova que os PUTs nao sairam um atras do outro.
+      expect(elapsedMs).toBeLessThan((20 * PUT_MS) / 2);
+      // Relatorio na ORDEM DO PLANO, um resultado por item, todos PUBLISHED.
+      expect(result.items.map((item) => item.name)).toEqual(
+        preview.plan.items.map((item) => item.name),
+      );
+      expect(result.items.every((item) => item.outcome === 'PUBLISHED')).toBe(
+        true,
+      );
+      expect(result.summary.published).toBe(20);
+      // As 8 fotos subiram e foram cacheadas no vinculo dos itens certos.
+      expect(h.adapter.uploadCatalogImage as jest.Mock).toHaveBeenCalledTimes(8);
+      const cachedImageOwners = h.creates
+        .filter(
+          (row) =>
+            (row.metadata as { image?: unknown } | undefined)?.image !==
+            undefined,
+        )
+        .map((row) => String(row.localEntityId));
+      expect(cachedImageOwners).toEqual(
+        products.slice(0, 8).map((row) => String(row.id)),
+      );
     });
   });
 

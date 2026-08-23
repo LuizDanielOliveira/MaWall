@@ -5,6 +5,7 @@ import type { IntegrationKillSwitchService } from './integration-kill-switch.ser
 import {
   assertWeekConsistent,
   ChannelMerchantService,
+  STATUS_REFRESH_MIN_INTERVAL_MS,
 } from './channel-merchant.service';
 
 type AnyRecord = Record<string, any>;
@@ -219,8 +220,12 @@ describe('ChannelMerchantService', () => {
       clock.mockRestore();
     });
 
-    it('refresh atravessa o cache POSITIVO, com piso de 5s entre forcadas', async () => {
-      const fetchMerchantStatus = jest.fn(async () => RAW_STATUS);
+    it('refresh atravessa o cache POSITIVO, com piso de 30s entre forcadas', async () => {
+      // A-15 (22/08/2026): o piso e 30s, a mesma janela em que o proprio
+      // parceiro reavalia o status. O numero vem da constante exportada — o
+      // spec prende o VALOR e o comportamento, nunca um numero copiado.
+      expect(STATUS_REFRESH_MIN_INTERVAL_MS).toBe(30_000);
+      const fetchMerchantStatus = jest.fn().mockResolvedValue(RAW_STATUS);
       const h = buildHarness({ fetchMerchantStatus });
       const clock = jest.spyOn(Date, 'now');
 
@@ -234,15 +239,43 @@ describe('ChannelMerchantService', () => {
       await h.service.status(USER, 'public-1', { refresh: true });
       expect(fetchMerchantStatus).toHaveBeenCalledTimes(2);
 
-      // Clique nervoso nao vira martelo no rate limit do parceiro.
-      clock.mockReturnValue(2_002_000);
+      // Clique nervoso nao vira martelo no rate limit do parceiro: 6s depois
+      // (o antigo piso de 5s ja teria passado) continua servindo do cache.
+      clock.mockReturnValue(2_007_000);
+      await h.service.status(USER, 'public-1', { refresh: true });
+      expect(fetchMerchantStatus).toHaveBeenCalledTimes(2);
+      clock.mockReturnValue(2_030_500);
       await h.service.status(USER, 'public-1', { refresh: true });
       expect(fetchMerchantStatus).toHaveBeenCalledTimes(2);
 
       // Passado o piso, a proxima forcada volta ao parceiro.
-      clock.mockReturnValue(2_006_500);
+      clock.mockReturnValue(2_031_500);
       await h.service.status(USER, 'public-1', { refresh: true });
       expect(fetchMerchantStatus).toHaveBeenCalledTimes(3);
+    });
+
+    it('logo depois de PAUSAR, a forcada passa mesmo dentro do piso de 30s', async () => {
+      // A excecao do piso: a escrita apaga a entrada do cache, e sem entrada
+      // nao ha `forcedAt` contra o qual medir — o operador ve a loja fechada
+      // na hora, nao 30s depois.
+      const fetchMerchantStatus = jest.fn().mockResolvedValue(RAW_STATUS);
+      const h = buildHarness({
+        fetchMerchantStatus,
+        createInterruption: jest.fn().mockResolvedValue({ id: 'i-1' }),
+      });
+      const clock = jest.spyOn(Date, 'now');
+
+      clock.mockReturnValue(3_000_000);
+      await h.service.status(USER, 'public-1', { refresh: true });
+      expect(fetchMerchantStatus).toHaveBeenCalledTimes(1);
+      clock.mockReturnValue(3_002_000);
+      await h.service.createInterruption(USER, 'public-1', {
+        description: 'Pausa de teste',
+        minutes: 30,
+      });
+      clock.mockReturnValue(3_003_000);
+      await h.service.status(USER, 'public-1', { refresh: true });
+      expect(fetchMerchantStatus).toHaveBeenCalledTimes(2);
     });
 
     it('le a conexao escopada por tenant e filial', async () => {
@@ -320,7 +353,7 @@ describe('ChannelMerchantService', () => {
       expect(h.audits).toHaveLength(0);
     });
 
-    it('cacheia por 60s por tenant:conexao; refresh atravessa com piso de 5s', async () => {
+    it('cacheia por 60s por tenant:conexao; refresh atravessa com piso de 30s', async () => {
       const fetchMerchantDetails = jest.fn(async () => RAW_DETAILS);
       const listMerchants = jest.fn(async () => RAW_LIST);
       const h = buildHarness({ fetchMerchantDetails, listMerchants });
@@ -342,11 +375,14 @@ describe('ChannelMerchantService', () => {
       clock.mockReturnValue(5_062_000);
       await h.service.merchantProfile(USER, 'public-1', { refresh: true });
       expect(fetchMerchantDetails).toHaveBeenCalledTimes(3);
-      // ...mas o clique nervoso respeita o piso de 5s entre forcadas.
+      // ...mas o clique nervoso respeita o piso de 30s entre forcadas.
       clock.mockReturnValue(5_063_000);
       await h.service.merchantProfile(USER, 'public-1', { refresh: true });
       expect(fetchMerchantDetails).toHaveBeenCalledTimes(3);
       clock.mockReturnValue(5_068_000);
+      await h.service.merchantProfile(USER, 'public-1', { refresh: true });
+      expect(fetchMerchantDetails).toHaveBeenCalledTimes(3);
+      clock.mockReturnValue(5_093_000);
       await h.service.merchantProfile(USER, 'public-1', { refresh: true });
       expect(fetchMerchantDetails).toHaveBeenCalledTimes(4);
     });

@@ -49,6 +49,10 @@ describe('ChannelOrdersController permissions', () => {
     // dos passos que a homologacao testa. Nunca `order.notify_ready` (aviso de
     // producao) nem `order.send_to_kitchen` (que ACEITA pedido de canal).
     ['dispatch', 'delivery.dispatch'],
+    // Responder ao cancelamento pedido pelo CLIENTE: aceitar cancela o pedido
+    // (o CAN vem em seguida) — a mesma permissao de cancelar, nunca leitura.
+    ['acceptConsumerCancellation', 'order.item.cancel'],
+    ['denyConsumerCancellation', 'order.item.cancel'],
   ] as Array<[keyof ChannelOrdersController, string]>)(
     '%s requer %s',
     (method, permission) => {

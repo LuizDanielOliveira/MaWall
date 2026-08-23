@@ -164,6 +164,41 @@ Roteiro do ensaio (Integrações > conexão iFood > aba **Financeiro**):
 5. Sob demanda: "Pedir conciliação do período" → requestId → "Verificar".
 6. Repasses/antecipações: no sandbox vêm vazios (é o esperado; a tela diz "nenhum").
 
+## 4c. Webhook (opcional — o polling continua sendo a fonte)
+
+Estado em 22/08 (pacote W2 auditoria, P1-3/P1-4/P2-6/P2-7/W7). A doc do
+parceiro é clara: webhook é **at-least-once, fora de ordem, com dedupe por
+`id`**; o **polling continua rodando como fonte/fallback**; resposta **202 em
+≤ 2 s** e processamento assíncrono; KEEPALIVE a cada 30 s; **uma URL HTTPS
+por app**. O nosso lado agora segue isso à risca:
+
+| Item | Como está |
+| --- | --- |
+| URL a cadastrar no Portal | **`POST https://<host>/api/webhooks/providers/ifood`** (única por app; a conexão dona é resolvida pelo `merchantId` do corpo). A forma antiga `…/ifood/:publicId` continua por compatibilidade, mas **não cadastre mais** — o Portal aceita uma URL só. |
+| Assinatura | `X-IFood-Signature` = HMAC-SHA256(corpo cru, clientSecret) em hex (base64 também aceito), tempo constante. O clientSecret é por conexão (selado): na URL única a assinatura é conferida contra cada conexão viva daquele merchant (normalmente 1; 2+ só se o mesmo merchant estiver cadastrado duas vezes — a que fecha vence). |
+| Merchant sem conexão | Na URL única o iFood entrega eventos de **todos** os merchants do app. Evento de merchant sem conexão ACTIVE/DEGRADED responde **202 e é descartado com log** (`Evento … do merchant … descartado`) — 401 faria o parceiro reentregar e derrubaria o ACK ratio do app inteiro. Cadastre a loja e o polling traz o que ficou. |
+| IPs de origem | `IFOOD_WEBHOOK_ALLOWED_IPS` (default: `34.202.11.230,34.228.183.194,44.207.41.97,44.208.105.236,54.85.55.192` — podem mudar). Conferido contra `req.ip` **antes** do HMAC; fora da lista = 401 sem detalhe, log só com o IP. **String vazia desliga.** Exige `TRUST_PROXY` correto para o proxy da frente (Railway), senão todo webhook chega com o IP do proxy e é recusado — se isso acontecer, o sintoma é 401 em massa com `origem <ip-do-proxy> fora da allowlist` no log; ajuste `TRUST_PROXY` ou esvazie a lista. |
+| 202 imediato | A rota autentica e grava o **recibo durável** (`IntegrationWebhookReceipt` com `payload` + `headers` do allowlist) numa transação curta, dentro de `IFOOD_WEBHOOK_ACK_BUDGET_MS` (2,5 s) — e responde 202. O GET do detalhe no parceiro e a materialização correm **depois**, no processador `processWebhookReceipts` (tick de 1 s do scheduler de integração, com lease). Estourar o orçamento ou falhar o claim = 503 (reentrega). |
+| Crash | Recibo `PROCESSING` com payload sobrevive a restart: o próximo tick (ou o próximo processo) o reivindica quando o lease vence. Redelivery de evento já durável responde 202 (dedupe por `providerEventId` + hash do corpo). |
+| 404 no detalhe (W7) | Não fecha mais `PROCESSED` vazio. O processador reagenda em 1 s, 2 s, 4 s; persistindo, o recibo fica `FAILED` com `IFOOD_ORDER_DETAIL_UNAVAILABLE` e o **polling** (que não confirma o evento até ler o detalhe) resolve. Uma redelivery do parceiro reabre o recibo. |
+| KEEPALIVE | Após o HMAC, `code`/`fullCode` = `KEEPALIVE` responde **202 `{ "merchantIds": [...] }`** sem claim/transação. Na URL única sem `merchantId` no corpo, a lista são os merchants de toda conexão viva cuja assinatura fecha (= a credencial do app). |
+| Flags | `IFOOD_WEBHOOK_ENABLED=true` (além de `IFOOD_ENABLED`/`INTEGRATION_WRITES_ENABLED`). Rota fechada responde 404. |
+| Recibos | `Integrações > iFood > Saúde` lista os recibos (`source: PARTNER` = veio da URL pública). `payload`/`headers` são limpos quando o recibo fecha (PROCESSED/FAILED) — a linha de longa vida continua minimizada. |
+
+Ensaio local sem o Portal (assina com o clientSecret da conexão):
+
+```powershell
+$body = '{"id":"evt-1","code":"KEEPALIVE","fullCode":"KEEPALIVE"}'
+$sig = [BitConverter]::ToString((New-Object System.Security.Cryptography.HMACSHA256 ([Text.Encoding]::UTF8.GetBytes($clientSecret))).ComputeHash([Text.Encoding]::UTF8.GetBytes($body))).Replace('-','').ToLower()
+Invoke-WebRequest -Method POST -Uri http://localhost:3333/api/webhooks/providers/ifood -ContentType application/json -Headers @{ 'X-IFood-Signature' = $sig } -Body $body
+```
+
+Com `IFOOD_WEBHOOK_ALLOWED_IPS` no default o ensaio local responde 401
+(origem `::1`/`127.0.0.1` fora da lista): esvazie a variável no ambiente do
+ensaio. Ainda **A PROVAR** com tráfego real do parceiro: formato exato do
+header de assinatura (hex vs base64) e o corpo do KEEPALIVE (se traz
+`merchantId`) — as duas formas são aceitas.
+
 ## 5. Depois de aprovado
 
 1. Portal: criar o **app de produção** (Centralizado/SaaS; módulos Order,
@@ -175,9 +210,10 @@ Roteiro do ensaio (Integrações > conexão iFood > aba **Financeiro**):
    Release com convergência da frota (10 serviços) e re-tag do watchdog.
 3. Railway (API `intelligent-charm`): `IFOOD_ENABLED=true`,
    `INTEGRATION_WRITES_ENABLED=true`, `INTEGRATION_SYNC_ENABLED=true`; webhook
-   opcional (`IFOOD_WEBHOOK_ENABLED=true` + URL pública + IPs
-   34.202.11.230, 34.228.183.194, 44.207.41.97, 44.208.105.236, 54.85.55.192 —
-   podem mudar).
+   opcional (`IFOOD_WEBHOOK_ENABLED=true` + URL única
+   `https://<host>/api/webhooks/providers/ifood` cadastrada no Portal +
+   `TRUST_PROXY` correto para a allowlist `IFOOD_WEBHOOK_ALLOWED_IPS` — ver §4c).
+   O polling continua ligado com ou sem webhook.
 4. Conexão de produção: credenciais do app de produção seladas pela UI
    (step-up), `merchantId` da loja real, comissão do contrato, catálogo
    publicado, autoridade ORDER.
@@ -200,9 +236,12 @@ Roteiro do ensaio (Integrações > conexão iFood > aba **Financeiro**):
 - **Merchant** (22/08): `GET /merchants` e `GET /merchants/{id}` estão na tela
   (bloco "Cadastro no iFood"); shapes da doc, confirmados só na primeira
   abertura da tela contra o sandbox.
-- Webhook: o 202 espera a ingestão (≤2,5 s) — em pico vira 503 e derruba o ACK;
-  sem allowlist de IPs; KEEPALIVE sem `{merchantIds}`. Usar **polling** na
-  homologação e na produção inicial.
+- Webhook (22/08, §4c): 202 imediato com recibo durável, URL única por app,
+  allowlist de IPs e KEEPALIVE com `{merchantIds}` estão FEITOS e provados
+  em spec (unitário + Postgres real); **nunca receberam tráfego real do
+  parceiro** (exige URL pública HTTPS). Formato do header de assinatura e
+  corpo do KEEPALIVE seguem A PROVAR. Usar **polling** na homologação; ligar
+  o webhook em produção só com o polling mantido como fonte.
 - Sem métricas de uso indevido (taxa de erro por endpoint, ACK ratio,
   leituras por pedido, inatividade de 90 dias).
 - Estoque não é estornado quando o parceiro cancela (não existe

@@ -20,6 +20,37 @@ import { SecretResolverService } from '../secrets/secret-resolver.service';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { TenantContextService } from '../database/tenant-context.service';
 
+/**
+ * O que toda porta de webhook precisa saber da conexao para autenticar e
+ * ingerir: identidade/escopo, versoes verificadas (viajam ate o claim) e os
+ * dois segredos (o nosso, rotacionado, e o do parceiro via secretRef).
+ * `tenantId` fica FORA daqui de proposito: cada consulta o escreve
+ * explicitamente no select, que e a marca de consulta de plataforma
+ * consciente que o gate de escopo de tenant reconhece.
+ */
+const WEBHOOK_CONNECTION_SELECT = {
+  id: true,
+  publicId: true,
+  branchId: true,
+  provider: true,
+  mode: true,
+  adapterVersion: true,
+  executionRevision: true,
+  secretRef: true,
+  config: true,
+  webhookSecretRef: true,
+  webhookSignatureVersion: true,
+  webhookSecretRevision: true,
+} as const;
+
+/**
+ * Teto de conexoes candidatas por requisicao na URL unica. Uma credencial
+ * do iFood raramente tem mais que algumas dezenas de merchants; acima disto
+ * o custo por KEEPALIVE (um unseal por candidata a cada 30 s) deixa de ser
+ * desprezivel e o certo e revisar o desenho, nao subir o teto.
+ */
+export const MAX_WEBHOOK_CONNECTION_CANDIDATES = 200;
+
 @Injectable()
 export class IntegrationProviderWebhookService {
   constructor(
@@ -165,20 +196,73 @@ export class IntegrationProviderWebhookService {
             // resto do kernel considera morto seria uma porta com regra propria.
             status: { in: [...LIVE_CONNECTION_STATUSES] },
           },
-          select: {
-            id: true,
-            tenantId: true,
-            branchId: true,
-            provider: true,
-            mode: true,
-            adapterVersion: true,
-            executionRevision: true,
-            secretRef: true,
-            config: true,
-            webhookSecretRef: true,
-            webhookSignatureVersion: true,
-            webhookSecretRevision: true,
+          // `tenantId` explicito na consulta: e a marca da consulta de
+          // plataforma consciente que o gate de escopo de tenant reconhece.
+          select: { tenantId: true, ...WEBHOOK_CONNECTION_SELECT },
+        }),
+    );
+  }
+
+  /**
+   * As conexoes vivas de `provider` cujo `config.merchantId` e o do corpo do
+   * evento — a resolucao da URL UNICA por app (P1-3), onde o evento chega sem
+   * publicId. Normalmente UMA; mais de uma so se o mesmo merchant foi
+   * cadastrado duas vezes (o chamador tenta a assinatura em cada uma e fica
+   * com a primeira que fecha). Lista vazia = merchant sem conexao: o chamador
+   * descarta com 202 e log, porque o parceiro manda para a URL do app os
+   * eventos de TODOS os merchants dele, inclusive os ainda nao cadastrados
+   * aqui.
+   *
+   * Cross-tenant pelo mesmo motivo e com o mesmo allowlist do lookup por
+   * publicId: esta linha e o que descobre o tenant.
+   */
+  resolveConnectionsForMerchant(provider: string, merchantId: string) {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'integration-webhook-lookup',
+        owner: 'IntegrationProviderWebhookService.resolveConnectionsForMerchant',
+        reason: 'Resolver o tenant dono do merchant do callback de integracao',
+      },
+      () =>
+        this.prisma.integrationConnection.findMany({
+          where: {
+            provider,
+            status: { in: [...LIVE_CONNECTION_STATUSES] },
+            config: { path: ['merchantId'], equals: merchantId },
           },
+          orderBy: { updatedAt: 'desc' },
+          take: MAX_WEBHOOK_CONNECTION_CANDIDATES,
+          // `tenantId` explicito na consulta: e a marca da consulta de
+          // plataforma consciente que o gate de escopo de tenant reconhece.
+          select: { tenantId: true, ...WEBHOOK_CONNECTION_SELECT },
+        }),
+    );
+  }
+
+  /**
+   * Conexoes vivas de `provider`, para o KEEPALIVE por APP (sem merchantId
+   * no corpo): a assinatura e conferida contra cada uma ate fechar, e a
+   * resposta lista os merchantIds das que compartilham a credencial. Teto
+   * fixo: o KEEPALIVE chega a cada 30 s e cada candidata custa um unseal.
+   */
+  listLiveConnectionsForProvider(provider: string) {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'integration-webhook-lookup',
+        owner: 'IntegrationProviderWebhookService.listLiveConnectionsForProvider',
+        reason: 'Conferir o KEEPALIVE do app contra as conexoes vivas do provider',
+      },
+      () =>
+        this.prisma.integrationConnection.findMany({
+          where: {
+            provider,
+            status: { in: [...LIVE_CONNECTION_STATUSES] },
+          },
+          orderBy: { updatedAt: 'desc' },
+          take: MAX_WEBHOOK_CONNECTION_CANDIDATES,
+          // `tenantId` explicito na consulta: e a marca da consulta de
+          // plataforma consciente que o gate de escopo de tenant reconhece.
+          select: { tenantId: true, ...WEBHOOK_CONNECTION_SELECT },
         }),
     );
   }

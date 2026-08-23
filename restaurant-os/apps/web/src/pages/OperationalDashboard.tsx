@@ -1436,6 +1436,11 @@ export function OperationalDashboard() {
                 "channel-delivery-confirm",
                 sectionAccessContext,
               )}
+              canDispatch={sectionAllowsAction(
+                "orders",
+                "channel-dispatch",
+                sectionAccessContext,
+              )}
               realtimeActive={connected}
               onOpenTable={(tableId) => {
                 setSelectedTableId(tableId);

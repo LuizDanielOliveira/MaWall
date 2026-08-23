@@ -77,6 +77,19 @@ import {
 /** Teto de chamadas de publicacao por requisicao. */
 const MAX_ITEMS_PER_PUBLICATION = 200;
 /**
+ * PUTs de item em voo ao mesmo tempo.
+ *
+ * Sequencial, 100 itens custavam ~100 x RTT (com foto, mais o download e o
+ * upload de cada uma) e estouravam os 45 s de parede com metade do cardapio
+ * por subir — o relatorio dizia DEADLINE sobre itens que nunca foram
+ * tentados. Seis em paralelo cabem na lane de escrita do parceiro (o 429 e
+ * TRANSIENT e aparece no relatorio, nunca e escondido) e poem 100 itens
+ * dentro do orcamento. Publicos para o spec ler em vez de copiar o numero.
+ */
+export const ITEM_PUBLISH_CONCURRENCY = 6;
+/** Fotos resolvidas (download/hash/upload) em paralelo, ANTES dos PUTs. */
+export const ITEM_IMAGE_CONCURRENCY = 4;
+/**
  * Orcamento de parede da requisicao.
  *
  * O transporte usa timeout por chamada; sem um teto agregado, um cardapio
@@ -1003,13 +1016,22 @@ export class CatalogPublicationService {
   }
 
   /**
-   * Publica item por item, sequencialmente.
+   * Publica os itens do plano: fotos resolvidas ANTES, em paralelo limitado
+   * (`ITEM_IMAGE_CONCURRENCY`), e PUTs em paralelo limitado
+   * (`ITEM_PUBLISH_CONCURRENCY`), um PUT por item.
    *
-   * O `PUT /items` do parceiro nao e transacional em lote e paralelizar trocaria
-   * atribuibilidade de erro por 429. Cada item do plano recebe UM resultado,
-   * inclusive `UNCHANGED` e `SKIPPED`: lista incompleta obrigaria a tela a
-   * inferir por ausencia, e inferir errado aqui e dizer "publicado" sobre item
-   * que nao subiu.
+   * O `PUT /items` do parceiro nao e transacional em lote: continua UM item
+   * por chamada, e cada item do plano recebe UM resultado, inclusive
+   * `UNCHANGED` e `SKIPPED`, NA ORDEM DO PLANO — lista incompleta ou fora de
+   * ordem obrigaria a tela a inferir por ausencia, e inferir errado aqui e
+   * dizer "publicado" sobre item que nao subiu. A atribuibilidade de erro
+   * por item nao muda com a concorrencia (cada PUT e uma promessa propria) e
+   * o 429 do parceiro continua TRANSIENT, visivel no relatorio.
+   *
+   * Os cortes (teto de chamadas, prazo de parede, lease perdida) sao decididos
+   * na ORDEM do plano, no instante em que cada PUT e iniciado: o mesmo plano
+   * com os mesmos tempos produz o mesmo relatorio, e a idempotencia por
+   * `externalCode` do PUT nao depende de quem chegou primeiro.
    */
   private async publishItems(params: {
     adapter: CatalogPublishingAdapter;
@@ -1024,85 +1046,157 @@ export class CatalogPublicationService {
     /** Uploads confirmados nesta execucao, para gravar no cache do vinculo. */
     uploadedImages: Map<string, LocalImageCache>;
   }> {
-    const results: PublishedItemResult[] = [];
     const uploadedImages = new Map<string, LocalImageCache>();
-    let calls = 0;
+    const items = params.plan.items;
+    // Um resultado por posicao do plano; preenchido fora de ordem, lido em ordem.
+    const results: Array<PublishedItemResult | null> = items.map(() => null);
 
-    for (const item of params.plan.items) {
-      const base = itemResultBase(item);
-
+    // 1) O que NAO vai ao parceiro e decidido antes de qualquer rede:
+    //    UNCHANGED. O teto, o prazo, a lease e a categoria sem id sao
+    //    conferidos no instante de cada PUT (abaixo), na mesma ordem de antes.
+    const candidates: Array<{
+      index: number;
+      partnerCategoryId: string | null;
+    }> = [];
+    items.forEach((item, index) => {
       if (item.action === 'UNCHANGED') {
         // Nem e chamado: o parceiro ja tem exatamente isto. Chamar de novo
         // gastaria cota para nao mudar nada. Vale para a foto tambem: o plano
         // so diz UNCHANGED quando provou que a foto de la e a nossa.
-        results.push({ ...base, outcome: 'UNCHANGED' });
-        continue;
+        results[index] = { ...itemResultBase(item), outcome: 'UNCHANGED' };
+        return;
       }
-      if (params.leaseContext.signal.aborted) {
-        // Lease perdida significa que outra replica pode estar publicando esta
-        // mesma conexao. Continuar seria escrever no catalogo de dois lugares.
-        results.push({ ...base, outcome: 'SKIPPED', skipReason: 'LEASE_LOST' });
-        continue;
-      }
-      if (calls >= MAX_ITEMS_PER_PUBLICATION) {
-        results.push({ ...base, outcome: 'SKIPPED', skipReason: 'CAP' });
-        continue;
-      }
-      if (Date.now() > params.deadlineAt) {
-        results.push({ ...base, outcome: 'SKIPPED', skipReason: 'DEADLINE' });
-        continue;
-      }
+      candidates.push({
+        index,
+        partnerCategoryId:
+          params.categoryIdByLocal.get(item.localCategoryId) ?? null,
+      });
+    });
 
-      const partnerCategoryId = params.categoryIdByLocal.get(
-        item.localCategoryId,
-      );
-      if (!partnerCategoryId) {
-        // NUNCA chamar `buildItemUpsertPayload` com categoria vazia: o item
-        // subiria pendurado em secao nenhuma, visivel para o cliente e
-        // invisivel no cardapio.
-        results.push({
+    // 2) Fotos ANTES dos PUTs, em paralelo limitado: `imagePath` viaja no
+    //    proprio payload do item. A resolucao nunca lanca — falha vira aviso,
+    //    porque foto e acessorio e o preco do item nao pode ficar refem do CDN.
+    //    So os candidatos com foto E com secao pagam o download.
+    const images = new Map<
+      number,
+      Awaited<ReturnType<CatalogPublicationService['resolveItemImage']>>
+    >();
+    await mapWithConcurrency(
+      candidates.filter(
+        ({ index, partnerCategoryId }) =>
+          Boolean(items[index].imageUrl) && partnerCategoryId !== null,
+      ),
+      ITEM_IMAGE_CONCURRENCY,
+      async ({ index }) => {
+        if (params.leaseContext.signal.aborted) return;
+        if (Date.now() > params.deadlineAt) return;
+        const item = items[index];
+        images.set(
+          index,
+          await this.resolveItemImage({
+            adapter: params.adapter,
+            context: params.context,
+            item,
+            cache: params.imageCacheByProduct.get(item.localProductId) ?? null,
+          }),
+        );
+      },
+    );
+
+    // 3) PUTs em paralelo limitado. `calls` conta PUTs INICIADOS, na ordem do
+    //    plano — e o teto e o prazo sao conferidos no inicio de cada um.
+    let calls = 0;
+    await mapWithConcurrency(
+      candidates,
+      ITEM_PUBLISH_CONCURRENCY,
+      async ({ index, partnerCategoryId }) => {
+        const item = items[index];
+        const base = itemResultBase(item);
+        // Foto que ficou de fora da etapa 2 (a etapa acabou por prazo/lease)
+        // resolve aqui, tarde mas pelo mesmo caminho. Sem URL nao ha o que
+        // resolver — e nao se cede o laco (nenhum `await`), para que os cortes
+        // abaixo sejam conferidos no MESMO instante em que o PUT e iniciado.
+        let image = images.get(index) ?? null;
+        if (!image && item.imageUrl && partnerCategoryId !== null) {
+          image = await this.resolveItemImage({
+            adapter: params.adapter,
+            context: params.context,
+            item,
+            cache: params.imageCacheByProduct.get(item.localProductId) ?? null,
+          });
+        }
+        if (!image) image = { imagePath: null, warning: null, freshCache: null };
+
+        // Os cortes, imediatamente antes do PUT: o que decide e o relogio e a
+        // lease no instante em que ESTE PUT comecaria.
+        if (params.leaseContext.signal.aborted) {
+          // Lease perdida significa que outra replica pode estar publicando
+          // esta mesma conexao. Continuar seria escrever no catalogo de dois
+          // lugares.
+          results[index] = {
+            ...base,
+            outcome: 'SKIPPED',
+            skipReason: 'LEASE_LOST',
+          };
+          return;
+        }
+        if (calls >= MAX_ITEMS_PER_PUBLICATION) {
+          results[index] = { ...base, outcome: 'SKIPPED', skipReason: 'CAP' };
+          return;
+        }
+        if (Date.now() > params.deadlineAt) {
+          results[index] = {
+            ...base,
+            outcome: 'SKIPPED',
+            skipReason: 'DEADLINE',
+          };
+          return;
+        }
+        if (partnerCategoryId === null) {
+          // NUNCA chamar `buildItemUpsertPayload` com categoria vazia: o item
+          // subiria pendurado em secao nenhuma, visivel para o cliente e
+          // invisivel no cardapio.
+          results[index] = {
+            ...base,
+            outcome: 'SKIPPED',
+            skipReason: 'CATEGORY_FAILED',
+          };
+          return;
+        }
+
+        calls += 1;
+        const outcome = await params.adapter.publishPartnerItem(
+          params.context,
+          buildItemUpsertPayload(item, partnerCategoryId, image.imagePath),
+        );
+        if (outcome.kind === 'SUCCESS' && image.freshCache) {
+          // So cacheia foto de item ACEITO: um PUT recusado nao provou nada
+          // sobre o que a loja mostra.
+          uploadedImages.set(item.localProductId, image.freshCache);
+        }
+        results[index] = {
           ...base,
-          outcome: 'SKIPPED',
-          skipReason: 'CATEGORY_FAILED',
-        });
-        continue;
-      }
+          outcome: publishedOutcome(outcome),
+          providerRef:
+            outcome.kind === 'SUCCESS' ? (outcome.providerRef ?? null) : null,
+          error:
+            outcome.kind === 'SUCCESS'
+              ? null
+              : outcome.error.slice(0, PROVIDER_ERROR_MAX_CHARS),
+          ...describeItemFailure(outcome),
+          photoWarning: image.warning,
+        };
+      },
+    );
 
-      // Foto ANTES do PUT: `imagePath` viaja no proprio payload do item. A
-      // resolucao nunca lanca — falha vira aviso, porque foto e acessorio e o
-      // preco do item nao pode ficar refem do CDN.
-      const image = await this.resolveItemImage({
-        adapter: params.adapter,
-        context: params.context,
-        item,
-        cache: params.imageCacheByProduct.get(item.localProductId) ?? null,
-      });
-
-      calls += 1;
-      const outcome = await params.adapter.publishPartnerItem(
-        params.context,
-        buildItemUpsertPayload(item, partnerCategoryId, image.imagePath),
-      );
-      if (outcome.kind === 'SUCCESS' && image.freshCache) {
-        // So cacheia foto de item ACEITO: um PUT recusado nao provou nada
-        // sobre o que a loja mostra.
-        uploadedImages.set(item.localProductId, image.freshCache);
-      }
-      results.push({
-        ...base,
-        outcome: publishedOutcome(outcome),
-        providerRef:
-          outcome.kind === 'SUCCESS' ? (outcome.providerRef ?? null) : null,
-        error:
-          outcome.kind === 'SUCCESS'
-            ? null
-            : outcome.error.slice(0, PROVIDER_ERROR_MAX_CHARS),
-        ...describeItemFailure(outcome),
-        photoWarning: image.warning,
-      });
-    }
-
-    return { items: results, uploadedImages };
+    return {
+      // Toda posicao foi escrita por uma das tres etapas; o filtro e so para
+      // o tipo. Um buraco aqui seria bug, nao estado.
+      items: results.filter(
+        (entry): entry is PublishedItemResult => entry !== null,
+      ),
+      uploadedImages,
+    };
   }
 
   /**
@@ -2048,6 +2142,32 @@ function partnerOptionState(
             s: option.status ?? null,
           })),
   }));
+}
+
+/**
+ * Executa `task` sobre `entries` com no maximo `limit` em voo, INICIANDO na
+ * ordem da lista. Nao devolve nada: quem chama escreve no seu proprio vetor
+ * por indice, que e o que mantem o relatorio na ordem do plano. Uma tarefa
+ * que lanca derruba o lote (como o `for` sequencial derrubava) — as tarefas
+ * daqui nao lancam por contrato (o adapter devolve outcome).
+ */
+async function mapWithConcurrency<T>(
+  entries: readonly T[],
+  limit: number,
+  task: (entry: T) => Promise<void>,
+): Promise<void> {
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.max(1, Math.min(limit, entries.length)) },
+    async () => {
+      while (next < entries.length) {
+        const entry = entries[next];
+        next += 1;
+        await task(entry);
+      }
+    },
+  );
+  await Promise.all(workers);
 }
 
 function itemResultBase(item: ItemPlan): PublishedItemResult {

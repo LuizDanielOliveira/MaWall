@@ -2332,6 +2332,51 @@
   font-size: 0.95rem;
 }
 
+/* Os LIMITES da alternativa (teto, valores/minutos permitidos), lidos do
+   proprio HANDSHAKE_DISPUTE: texto curto + chips que preenchem o campo. */
+.commerce-v2 .channel-dispute-limits {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--ros-text-soft);
+}
+
+.commerce-v2 .channel-dispute-limit-chip {
+  padding: 0.15rem 0.55rem;
+  min-height: 0;
+  font-family: var(--ros-font-mono);
+  font-size: 0.76rem;
+}
+
+/* O cancelamento pedido pelo CLIENTE: moldura de pendencia enquanto a loja
+   nao responde; depois, a cor do desfecho. O chip e da casa (nao do
+   parceiro): quem decide aqui e a loja. */
+.commerce-v2 .channel-consumer-cancel {
+  display: grid;
+  gap: 0.45rem;
+  border-left: 3px solid var(--ros-warning);
+  padding-left: 0.75rem;
+}
+
+.commerce-v2 .channel-consumer-cancel.is-accepted,
+.commerce-v2 .channel-consumer-cancel.is-decision-sent {
+  border-left-color: var(--ros-success);
+}
+
+.commerce-v2 .channel-consumer-cancel.is-denied,
+.commerce-v2 .channel-consumer-cancel.is-decision-refused,
+.commerce-v2 .channel-consumer-cancel.is-expired {
+  border-left-color: var(--ros-danger);
+}
+
+.commerce-v2 .channel-dispute-chip.is-consumer {
+  background: var(--ros-warning);
+  color: var(--ros-text-inverse);
+}
+
 /* Pagamento do canal: exibicao obrigatoria de homologacao. */
 .commerce-v2 .channel-payment {
   display: grid;
@@ -2393,6 +2438,11 @@
   display: grid;
   gap: 0.4rem;
   justify-items: start;
+}
+
+/* "Saiu para entrega": mesma moldura do "pronto" — e o passo seguinte. */
+.commerce-v2 .channel-dispatch .channel-logistics-hint {
+  margin: 0;
 }
 
 /* Recusa com motivos dinamicos: radios grandes, um por linha — a lista vem

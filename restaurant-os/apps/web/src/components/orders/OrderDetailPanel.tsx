@@ -7,12 +7,19 @@ import {
   CreditCard,
   Handshake,
   MapPin,
+  Truck,
+  UserX,
   Wine,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type ChannelDisputeResponse, type Order } from "../../lib/api";
+import {
+  api,
+  type ChannelDisputeAlternative,
+  type ChannelDisputeResponse,
+  type Order,
+} from "../../lib/api";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
@@ -161,6 +168,30 @@ function paymentMethodLabel(t: Translator, method: string | null) {
   return key ? t(key) : method.replaceAll("_", " ");
 }
 
+/**
+ * Tipos de contraproposta que o BACKEND traduz para o parceiro. Alternativa
+ * de outro tipo (BENEFIT...) aparece como informacao, nunca como botao: um
+ * botao que sempre devolve 400 e pior que nenhum botao.
+ */
+const DISPUTE_REFUND_TYPE = "REFUND";
+const DISPUTE_TIME_TYPE = "ADDITIONAL_TIME";
+
+function disputeAlternativeOf(
+  alternatives: readonly ChannelDisputeAlternative[],
+  type: string,
+) {
+  return alternatives.find((entry) => entry.type === type) ?? null;
+}
+
+/** Estados do cancelamento pedido pelo CLIENTE que viram frase na tela. */
+const consumerCancellationStateKeys: Record<string, string> = {
+  DECISION_SENT: "orders.consumerCancel.decisionSent",
+  DECISION_REFUSED: "orders.consumerCancel.decisionRefused",
+  ACCEPTED: "orders.consumerCancel.accepted",
+  DENIED: "orders.consumerCancel.denied",
+  EXPIRED: "orders.consumerCancel.expired",
+};
+
 /** mm:ss ate o prazo — depois dele o iFood decide sozinho. */
 function disputeCountdown(expiresAtMs: number, nowMs: number) {
   const seconds = Math.max(0, Math.floor((expiresAtMs - nowMs) / 1000));
@@ -177,6 +208,7 @@ export function OrderDetailPanel({
   canReview,
   canSignalReady,
   canConfirmDelivery,
+  canDispatch,
   remoteAuthorityKnown,
   reviewing,
   onAccept,
@@ -206,6 +238,11 @@ export function OrderDetailPanel({
   canSignalReady: boolean;
   /** `delivery.deliver`: confirmar o codigo conclui a entrega no parceiro. */
   canConfirmDelivery: boolean;
+  /**
+   * `delivery.dispatch`: "saiu para entrega" do pedido do iFood com frota
+   * propria — o mesmo ato (e a mesma permissao) do despacho na Central.
+   */
+  canDispatch: boolean;
   /** Autoridade da lista + detalhe, comprovada pelo pai via REST. */
   remoteAuthorityKnown: boolean;
   reviewing: boolean;
@@ -236,6 +273,7 @@ export function OrderDetailPanel({
   const channelAuthorityRef = useRef(false);
   const readyAuthorityRef = useRef(false);
   const deliveryConfirmAuthorityRef = useRef(false);
+  const dispatchAuthorityRef = useRef(false);
   const [showCancel, setShowCancel] = useState(false);
   const [reason, setReason] = useState("");
   const [showReject, setShowReject] = useState(false);
@@ -303,6 +341,7 @@ export function OrderDetailPanel({
   readyAuthorityRef.current = canSignalReady && channelCommandAuthorityKnown;
   deliveryConfirmAuthorityRef.current =
     canConfirmDelivery && channelCommandAuthorityKnown;
+  dispatchAuthorityRef.current = canDispatch && channelCommandAuthorityKnown;
   // 403/404/409 sao vereditos autoritativos: mesmo que o React Query ainda
   // retenha um payload anterior, ele nao pode continuar exposto como atual.
   // Falhas de disponibilidade preservam o snapshot como stale e a boundary
@@ -381,12 +420,31 @@ export function OrderDetailPanel({
     ? Date.parse(dispute.expiresAt)
     : null;
   const disputeExpired = disputeExpiresMs !== null && disputeExpiresMs <= nowTs;
-  // DELAY nao tem "rejeitar" na plataforma: ou aceita, ou propoe mais tempo.
-  const canRejectDispute = dispute?.scenario !== "DELAY";
-  const canProposeRefund =
-    dispute?.scenario === "AFTER_DELIVERY" ||
-    dispute?.scenario === "AFTER_DELIVERY_PARTIALLY";
-  const canProposeTime = dispute?.scenario === "DELAY";
+  // Os botoes vem das ALTERNATIVAS que o proprio HANDSHAKE_DISPUTE trouxe —
+  // nunca de uma tabela por cenario: um cenario novo do parceiro, ou um
+  // antigo com outra oferta, mostrava botao que so devolvia 400 ou escondia
+  // a contraproposta que existia. Aceitar e rejeitar existem sempre.
+  const disputeAlternatives = dispute?.alternatives ?? [];
+  const refundAlternative = disputeAlternativeOf(
+    disputeAlternatives,
+    DISPUTE_REFUND_TYPE,
+  );
+  const timeAlternative = disputeAlternativeOf(
+    disputeAlternatives,
+    DISPUTE_TIME_TYPE,
+  );
+  const unsupportedAlternatives = disputeAlternatives.filter(
+    (entry) =>
+      entry.type !== DISPUTE_REFUND_TYPE && entry.type !== DISPUTE_TIME_TYPE,
+  );
+
+  // O cancelamento pedido pelo CLIENTE e a resposta da loja: o estado vem
+  // do backend (a mesma funcao que a rota de decisao le) — a tela nunca o
+  // deduz da linha do tempo.
+  const consumerCancellation = logistics?.consumerCancellation ?? null;
+  const consumerExpiresMs = consumerCancellation?.expiresAt
+    ? Date.parse(consumerCancellation.expiresAt)
+    : null;
 
   const paymentMethods = logistics?.payment?.methods ?? [];
   const benefits = logistics?.benefits ?? [];
@@ -403,10 +461,11 @@ export function OrderDetailPanel({
     ? channelNote.rest
     : (order?.fulfillmentNote ?? null);
 
-  // Relogio de 1s SO enquanto ha prazo correndo (disputa ou agendado) — e o
-  // que anima o contador regressivo sem custar um re-render por segundo em
-  // todo pedido comum.
-  const needsClock = Boolean(dispute) || isScheduled;
+  // Relogio de 1s SO enquanto ha prazo correndo (disputa, agendado ou o
+  // cancelamento do cliente com prazo) — e o que anima o contador regressivo
+  // sem custar um re-render por segundo em todo pedido comum.
+  const needsClock =
+    Boolean(dispute) || isScheduled || consumerExpiresMs !== null;
   useEffect(() => {
     if (!needsClock) return;
     setNowTs(Date.now());
@@ -447,6 +506,7 @@ export function OrderDetailPanel({
 
   // Dinheiro digitado vira CENTAVOS INTEIROS aqui. Entrada invalida continua
   // invalida: nunca e reinterpretada como zero nem enviada ao parceiro.
+  const refundMaxCents = refundAlternative?.maxAmountCents ?? null;
   const refundResult = useMemo(
     () =>
       parseMoneyInput(refundInput, {
@@ -457,16 +517,30 @@ export function OrderDetailPanel({
           // nem teto infinito: cai no mesmo piso de 1 centavo que ja valia para
           // o pedido ausente, e o servidor continua sendo quem recusa o excesso.
           Math.max(1, (order ? getOrderTotalCents(order) : null) ?? 1),
+          // O teto publicado pelo parceiro na alternativa, quando existe:
+          // digitar acima dele so compraria o 400 com o prazo correndo.
+          refundMaxCents ?? MAX_MONEY_INPUT_CENTS,
         ),
       }),
-    [order, refundInput],
+    [order, refundInput, refundMaxCents],
   );
-  const refundCents = refundResult.ok ? refundResult.cents : null;
+  const refundAllowedCents = refundAlternative?.allowedAmountsCents ?? null;
+  const refundCents =
+    refundResult.ok &&
+    (refundAllowedCents === null ||
+      refundAllowedCents.includes(refundResult.cents))
+      ? refundResult.cents
+      : null;
 
+  const allowedMinutes = timeAlternative?.allowedMinutes ?? null;
   const additionalMinutes = useMemo(() => {
     const value = Number(minutesInput.trim());
-    return Number.isInteger(value) && value > 0 ? value : null;
-  }, [minutesInput]);
+    if (!Number.isInteger(value) || value <= 0) return null;
+    // Lista de minutos permitidos vale literalmente, como no backend.
+    return allowedMinutes === null || allowedMinutes.includes(value)
+      ? value
+      : null;
+  }, [allowedMinutes, minutesInput]);
 
   // Mesmo minimo do backend (3): travar aqui evita gastar a ida ao servidor
   // — e a chamada ao parceiro — para ouvir o mesmo 400.
@@ -514,6 +588,40 @@ export function OrderDetailPanel({
     },
   });
 
+  // "Saiu para entrega" (A-03): o dispatch do pedido no parceiro, pela tela,
+  // para a loja que entrega com gente propria sem passar pela Central.
+  const dispatchNotify = useMutation({
+    mutationFn: () => {
+      if (!dispatchAuthorityRef.current) {
+        throw new Error("REMOTE_AUTHORITY_UNKNOWN");
+      }
+      return api.dispatchChannelOrder(token as string, orderId as string);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["channel-orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    },
+  });
+
+  // Resposta ao cancelamento pedido pelo CLIENTE (A-04): a mesma permissao
+  // e autoridade do cancelamento — aceitar cancela o pedido.
+  const consumerDecide = useMutation({
+    mutationFn: (decision: "accept" | "deny") => {
+      if (!cancelAuthorityRef.current) {
+        throw new Error("REMOTE_AUTHORITY_UNKNOWN");
+      }
+      return api.decideConsumerCancellation(
+        token as string,
+        orderId as string,
+        decision,
+      );
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["channel-orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    },
+  });
+
   // Tracking so existe na logistica do IFOOD e so depois de alocar entregador
   // — o backend calcula `trackingAvailable` (ASSIGN_DRIVER na timeline)
   // exatamente para esta tela nao chamar o endpoint antes da alocacao. E e
@@ -545,6 +653,8 @@ export function OrderDetailPanel({
   const resetDisputeRespond = disputeRespond.reset;
   const resetReadyNotify = readyNotify.reset;
   const resetReopenChannel = reopenChannel.reset;
+  const resetDispatchNotify = dispatchNotify.reset;
+  const resetConsumerDecide = consumerDecide.reset;
   useEffect(() => {
     setShowCancel(false);
     setReason("");
@@ -566,6 +676,8 @@ export function OrderDetailPanel({
     resetDisputeRespond();
     resetReadyNotify();
     resetReopenChannel();
+    resetDispatchNotify();
+    resetConsumerDecide();
   }, [
     orderId,
     resetPickupCheck,
@@ -573,6 +685,8 @@ export function OrderDetailPanel({
     resetDisputeRespond,
     resetReadyNotify,
     resetReopenChannel,
+    resetDispatchNotify,
+    resetConsumerDecide,
   ]);
 
   useEffect(() => {
@@ -647,6 +761,28 @@ export function OrderDetailPanel({
     order.status !== "DRAFT" &&
     order.status !== "CANCELLED" &&
     (order.channel === "TAKEAWAY" || order.channel === "DELIVERY") &&
+    !preparationNotDue;
+
+  // "Saiu para entrega" (A-03): pedido do iFood de ENTREGA com frota PROPRIA
+  // (`deliveredBy` do parceiro != IFOOD; ausente conta como propria, como no
+  // backend), ja aceito, nao cancelado, ainda nao despachado (nem aqui nem no
+  // parceiro) e — agendado — so depois do inicio de preparo. Sucesso trava o
+  // botao: o desfecho real chega como evento.
+  const deliveryDispatched =
+    order.delivery?.status === "DISPATCHED" ||
+    order.delivery?.status === "DELIVERED" ||
+    order.channelLink?.externalStatus === "DISPATCHED" ||
+    order.channelLink?.externalStatus === "CONCLUDED";
+  const canDispatchOrder =
+    channelCommandAuthorityKnown &&
+    canDispatch &&
+    isIfoodOrder &&
+    order.channel === "DELIVERY" &&
+    logistics?.deliveredBy !== "IFOOD" &&
+    order.status !== "DRAFT" &&
+    order.status !== "CANCELLED" &&
+    order.status !== "DELIVERED" &&
+    !deliveryDispatched &&
     !preparationNotDue;
 
   // Cancelar NO PARCEIRO so existe para o pedido do iFood que JA foi aceito e
@@ -894,19 +1030,19 @@ export function OrderDetailPanel({
                       ? t("orders.channelDispute.responding")
                       : t("orders.channelDispute.accept")}
                   </button>
-                  {canRejectDispute && (
-                    <button
-                      className="ros-button is-danger"
-                      disabled={disputeRespond.isPending}
-                      // Rejeitar EXIGE motivo (o parceiro devolve 400
-                      // DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem {reason}):
-                      // o clique abre o formulario, nunca dispara vazio.
-                      onClick={() => setDisputeMode("REJECT")}
-                    >
-                      {t("orders.channelDispute.reject")}
-                    </button>
-                  )}
-                  {canProposeRefund && (
+                  <button
+                    className="ros-button is-danger"
+                    disabled={disputeRespond.isPending}
+                    // Rejeitar EXIGE motivo (o parceiro devolve 400
+                    // DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem {reason}):
+                    // o clique abre o formulario, nunca dispara vazio.
+                    onClick={() => setDisputeMode("REJECT")}
+                  >
+                    {t("orders.channelDispute.reject")}
+                  </button>
+                  {/* Um botao por ALTERNATIVA que o parceiro ofereceu (e que o
+                      backend traduz). Os limites aparecem no formulario. */}
+                  {refundAlternative && (
                     <button
                       className="ros-button is-ghost"
                       disabled={disputeRespond.isPending}
@@ -915,7 +1051,7 @@ export function OrderDetailPanel({
                       {t("orders.channelDispute.proposeRefund")}
                     </button>
                   )}
-                  {canProposeTime && (
+                  {timeAlternative && (
                     <button
                       className="ros-button is-ghost"
                       disabled={disputeRespond.isPending}
@@ -923,6 +1059,15 @@ export function OrderDetailPanel({
                     >
                       {t("orders.channelDispute.proposeTime")}
                     </button>
+                  )}
+                  {unsupportedAlternatives.length > 0 && (
+                    <p className="channel-dispute-limits" role="status">
+                      {t("orders.channelDispute.unsupportedAlternatives", {
+                        types: unsupportedAlternatives
+                          .map((entry) => entry.type.replaceAll("_", " "))
+                          .join(", "),
+                      })}
+                    </p>
                   )}
                 </div>
               ) : disputeMode === "REJECT" ? (
@@ -1009,6 +1154,32 @@ export function OrderDetailPanel({
                       {t(moneyInputErrorKey(refundResult.code))}
                     </span>
                   )}
+                  {/* Os LIMITES da alternativa, antes de digitar: teto e/ou a
+                      lista de valores que o parceiro aceita (clique preenche). */}
+                  {refundMaxCents !== null && (
+                    <p className="channel-dispute-limits">
+                      {t("orders.channelDispute.refundMax", {
+                        amount: formatOrderMoney(refundMaxCents),
+                      })}
+                    </p>
+                  )}
+                  {refundAllowedCents && (
+                    <div className="channel-dispute-limits">
+                      <span>{t("orders.channelDispute.refundAllowed")}</span>
+                      {refundAllowedCents.map((cents) => (
+                        <button
+                          key={cents}
+                          type="button"
+                          className="ros-button is-ghost channel-dispute-limit-chip"
+                          onClick={() =>
+                            setRefundInput((cents / 100).toFixed(2))
+                          }
+                        >
+                          {formatOrderMoney(cents)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="channel-dispute-form">
@@ -1050,11 +1221,149 @@ export function OrderDetailPanel({
                       {t("common.back")}
                     </button>
                   </div>
+                  {allowedMinutes && (
+                    <div className="channel-dispute-limits">
+                      <span>{t("orders.channelDispute.minutesAllowed")}</span>
+                      {allowedMinutes.map((minutes) => (
+                        <button
+                          key={minutes}
+                          type="button"
+                          className="ros-button is-ghost channel-dispute-limit-chip"
+                          onClick={() => setMinutesInput(String(minutes))}
+                        >
+                          {t("orders.channelDispute.minutesChip", {
+                            count: minutes,
+                          })}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               {disputeRespond.isError && (
                 <p className="channel-code-result is-unavailable" role="status">
                   {t("orders.channelDispute.respondError")}
+                </p>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {/* O CLIENTE pediu para cancelar (CONSUMER_CANCELLATION_REQUESTED): a
+          loja responde aceitando ou negando — sem resposta, o iFood decide
+          sozinho e a loja e penalizada. O estado vem do backend; o prazo so
+          aparece se o parceiro o publicou. */}
+      {consumerCancellation && (
+        <section
+          className={`order-detail-section channel-consumer-cancel is-${consumerCancellation.state.toLowerCase().replaceAll("_", "-")}`}
+          role={consumerCancellation.state === "PENDING" ? "alert" : "status"}
+        >
+          <header className="channel-dispute-header">
+            <span className="channel-dispute-chip is-consumer">
+              <UserX size={13} />
+              {t("orders.consumerCancel.chip")}
+            </span>
+            {consumerExpiresMs !== null &&
+              consumerCancellation.state === "PENDING" &&
+              consumerExpiresMs > nowTs && (
+                <strong className="channel-dispute-countdown">
+                  {t("orders.consumerCancel.deadline", {
+                    time: disputeCountdown(consumerExpiresMs, nowTs),
+                  })}
+                </strong>
+              )}
+          </header>
+          <strong>{t("orders.consumerCancel.title")}</strong>
+          <p className="channel-logistics-hint">
+            {t("orders.consumerCancel.requestedAt", {
+              time: formatOrderTime(consumerCancellation.requestedAt),
+            })}
+            {consumerCancellation.reason
+              ? ` · ${t("orders.channelCancel.requestedReason", { reason: consumerCancellation.reason })}`
+              : ""}
+            {consumerCancellation.code
+              ? ` · ${t("orders.channelCancel.requestedCode", { code: consumerCancellation.code })}`
+              : ""}
+          </p>
+          {consumerCancellation.state !== "PENDING" ? (
+            <p
+              className={`channel-code-result ${
+                consumerCancellation.state === "DECISION_REFUSED" ||
+                consumerCancellation.state === "EXPIRED"
+                  ? "is-unavailable"
+                  : "is-valid"
+              }`}
+              role="status"
+            >
+              {t(
+                consumerCancellationStateKeys[consumerCancellation.state] ??
+                  "orders.consumerCancel.decisionSent",
+                {
+                  decision: t(
+                    consumerCancellation.decision === "DENY"
+                      ? "orders.consumerCancel.deny"
+                      : "orders.consumerCancel.accept",
+                  ),
+                },
+              )}
+              {consumerCancellation.partnerReason
+                ? ` ${t("orders.channelCancel.partnerReason", { reason: consumerCancellation.partnerReason })}`
+                : ""}
+            </p>
+          ) : consumerDecide.isSuccess ? (
+            <p className="channel-code-result is-valid" role="status">
+              {t("orders.consumerCancel.decisionSent", {
+                decision: t(
+                  consumerDecide.variables === "deny"
+                    ? "orders.consumerCancel.deny"
+                    : "orders.consumerCancel.accept",
+                ),
+              })}
+            </p>
+          ) : !canCancel ? (
+            <p className="channel-review-locked" role="status">
+              {t("orders.consumerCancel.locked")}
+            </p>
+          ) : (
+            <>
+              <div className="channel-dispute-actions">
+                <button
+                  className="ros-button is-danger"
+                  disabled={
+                    consumerDecide.isPending ||
+                    !consumerCancellation.canDecide ||
+                    !channelCommandAuthorityKnown
+                  }
+                  onClick={() => {
+                    if (!cancelAuthorityRef.current) return;
+                    consumerDecide.mutate("accept");
+                  }}
+                >
+                  {consumerDecide.isPending
+                    ? t("orders.consumerCancel.sending")
+                    : t("orders.consumerCancel.accept")}
+                </button>
+                <button
+                  className="ros-button is-primary"
+                  disabled={
+                    consumerDecide.isPending ||
+                    !consumerCancellation.canDecide ||
+                    !channelCommandAuthorityKnown
+                  }
+                  onClick={() => {
+                    if (!cancelAuthorityRef.current) return;
+                    consumerDecide.mutate("deny");
+                  }}
+                >
+                  {consumerDecide.isPending
+                    ? t("orders.consumerCancel.sending")
+                    : t("orders.consumerCancel.deny")}
+                </button>
+              </div>
+              {consumerDecide.isError && (
+                <p className="channel-code-result is-unavailable" role="status">
+                  {t("orders.consumerCancel.error")}
                 </p>
               )}
             </>
@@ -1974,6 +2283,38 @@ export function OrderDetailPanel({
           {readyNotify.isError && (
             <p className="channel-code-result is-unavailable" role="status">
               {t("orders.channelReady.error")}
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* "Saiu para entrega": o dispatch do pedido no parceiro, pela tela, para
+          a loja que entrega com gente propria. Sucesso trava o botao — o
+          desfecho real chega como evento; e a Central de Rotas, quando usada,
+          enfileira o MESMO comando (mesma chave), sem duplicar. */}
+      {canDispatchOrder && (
+        <section className="order-detail-section channel-ready channel-dispatch">
+          <button
+            className="ros-button is-primary"
+            disabled={dispatchNotify.isPending || dispatchNotify.isSuccess}
+            onClick={() => {
+              if (!dispatchAuthorityRef.current) return;
+              dispatchNotify.mutate();
+            }}
+          >
+            <Truck size={15} />
+            {dispatchNotify.isPending
+              ? t("orders.channelDispatch.sending")
+              : dispatchNotify.isSuccess
+                ? t("orders.channelDispatch.done")
+                : t("orders.channelDispatch.button")}
+          </button>
+          <p className="channel-logistics-hint">
+            {t("orders.channelDispatch.hint")}
+          </p>
+          {dispatchNotify.isError && (
+            <p className="channel-code-result is-unavailable" role="status">
+              {t("orders.channelDispatch.error")}
             </p>
           )}
         </section>

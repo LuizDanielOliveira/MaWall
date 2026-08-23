@@ -2,12 +2,20 @@ import { Logger } from '@nestjs/common';
 import { validateEnv } from '../config/env.schema';
 import {
   IfoodPartnerWebhookService,
+  isKeepalive,
   MAX_IFOOD_WEBHOOK_BODY_BYTES,
   readEvents,
 } from './ifood-partner-webhook.service';
+import {
+  IFOOD_WEBHOOK_DEFAULT_ALLOWED_IPS,
+  ifoodWebhookIpAllowed,
+  normalizeClientIp,
+  parseIfoodWebhookAllowedIps,
+} from './ifood-webhook-ip-allowlist';
 
 const CONNECTION = {
   id: 'conn-1',
+  publicId: 'public-1',
   tenantId: 'tenant-1',
   branchId: 'branch-1',
   provider: 'ifood',
@@ -15,11 +23,14 @@ const CONNECTION = {
   adapterVersion: 3,
   executionRevision: 7,
   secretRef: 'scoped:secret',
-  config: {},
+  config: { merchantId: 'merchant-1' },
   webhookSecretRef: null,
   webhookSignatureVersion: 1,
   webhookSecretRevision: 2,
 };
+
+/** Um IP da allowlist publicada pelo parceiro. */
+const IFOOD_IP = IFOOD_WEBHOOK_DEFAULT_ALLOWED_IPS[0];
 
 type Harness = ReturnType<typeof harness>;
 
@@ -40,10 +51,20 @@ function harness(
     env?: Record<string, string>;
     /** Orcamento de espera do ack. Curto nos testes para nao somar segundos. */
     ackBudgetMs?: number;
+    /**
+     * `IFOOD_WEBHOOK_ALLOWED_IPS`. Ausente = allowlist DESLIGADA (string
+     * vazia), para os testes de HMAC/ingestao nao dependerem do IP.
+     */
+    allowedIps?: string;
+    /** Conexoes resolvidas pelo merchantId do corpo (URL unica). */
+    merchantConnections?: unknown[];
+    /** Conexoes vivas do provider (KEEPALIVE por app). */
+    liveConnections?: unknown[];
   } = {},
 ) {
   const receiveWebhook =
-    options.receiveWebhook ?? jest.fn().mockResolvedValue({ duplicate: false });
+    options.receiveWebhook ??
+    jest.fn().mockResolvedValue({ duplicate: false, deferred: true });
   const verify = jest.fn(options.verify ?? (() => true));
   const adapter =
     options.adapterHasVerifier === false
@@ -62,6 +83,9 @@ function harness(
         if (key === 'IFOOD_WEBHOOK_ACK_BUDGET_MS') {
           return options.ackBudgetMs ?? 50;
         }
+        if (key === 'IFOOD_WEBHOOK_ALLOWED_IPS') {
+          return options.allowedIps ?? '';
+        }
         if (options.env && key in options.env) return options.env[key];
         return options.enabled === false ? fallback : 'true';
       },
@@ -78,6 +102,12 @@ function harness(
             .mockResolvedValue(
               'connection' in options ? options.connection : CONNECTION,
             ),
+      resolveConnectionsForMerchant: options.connectionError
+        ? jest.fn().mockRejectedValue(options.connectionError)
+        : jest.fn().mockResolvedValue(options.merchantConnections ?? []),
+      listLiveConnectionsForProvider: options.connectionError
+        ? jest.fn().mockRejectedValue(options.connectionError)
+        : jest.fn().mockResolvedValue(options.liveConnections ?? []),
     } as never,
   );
 
@@ -85,15 +115,26 @@ function harness(
 }
 
 function request(overrides: Record<string, unknown> = {}) {
-  const body = { id: 'evt-1', code: 'PLC', orderId: 'order-1' };
+  const body = {
+    id: 'evt-1',
+    code: 'PLC',
+    orderId: 'order-1',
+    merchantId: 'merchant-1',
+  };
   return {
     publicId: 'public-1',
     signature: 'abc123',
     headers: { 'content-type': 'application/json' },
     rawBody: Buffer.from(JSON.stringify(body)),
     body,
+    ip: IFOOD_IP,
     ...overrides,
   };
+}
+
+/** Requisicao na URL UNICA por app: sem publicId, a conexao vem do corpo. */
+function appRequest(overrides: Record<string, unknown> = {}) {
+  return request({ publicId: null, ...overrides });
 }
 
 async function expectRejected(harnessed: Harness, input = request()) {
@@ -424,6 +465,358 @@ describe('webhook do iFood', () => {
     // Cada chamada leva o EVENTO, nao o lote: o parser do adapter recebe
     // sempre a mesma forma.
     expect(calls[0][0].body).toEqual({ id: 'evt-1' });
+  });
+});
+
+describe('202 imediato com recibo duravel (P1-4)', () => {
+  it('pede ao sync o claim DIFERIDO: corpo gravado no recibo, parser depois', async () => {
+    // O que a rota espera e o claim duravel; o GET do detalhe no parceiro e
+    // a persistencia correm no processador do scheduler. E assim que o 202
+    // cabe em 2 s sem mentir.
+    const test = harness();
+
+    await expect(test.service.receive(request())).resolves.toEqual({
+      received: true,
+      events: 1,
+    });
+
+    expect(test.receiveWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({ defer: true, source: 'PARTNER' }),
+    );
+  });
+
+  it('redelivery de um recibo em voo COM payload recebe 202 (ja e duravel)', async () => {
+    // Antes, todo recibo PROCESSING virava 503 porque so tinha hash + lease.
+    // Com o payload gravado, o evento sobrevive a um crash: a redelivery
+    // nao tem mais o que acrescentar.
+    const test = harness({
+      receiveWebhook: jest.fn().mockResolvedValue({
+        duplicate: true,
+        inFlight: true,
+        durable: true,
+        receiptId: 'receipt-durable',
+      }),
+    });
+
+    await expect(test.service.receive(request())).resolves.toEqual({
+      received: true,
+      events: 1,
+    });
+  });
+
+  it('redelivery de um recibo em voo SEM payload (legado) segue 503', async () => {
+    const test = harness({
+      receiveWebhook: jest.fn().mockResolvedValue({
+        duplicate: true,
+        inFlight: true,
+        durable: false,
+        receiptId: 'receipt-legacy',
+      }),
+    });
+
+    await expect(test.service.receive(request())).rejects.toMatchObject({
+      status: 503,
+    });
+  });
+});
+
+describe('allowlist de IPs de origem (P2-6)', () => {
+  it('IP fora da lista e recusado ANTES do HMAC, sem detalhe e sem corpo no log', async () => {
+    const warnings = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const test = harness({
+      allowedIps: IFOOD_WEBHOOK_DEFAULT_ALLOWED_IPS.join(','),
+    });
+    const body = { id: 'evt-1', code: 'PLC', customer: { name: 'Fulano' } };
+
+    const error = await test.service
+      .receive(
+        request({
+          ip: '203.0.113.9',
+          body,
+          rawBody: Buffer.from(JSON.stringify(body)),
+        }),
+      )
+      .catch((caught: { status: number; message: string }) => caught);
+
+    expect(error).toMatchObject({ status: 401, message: 'Webhook recusado.' });
+    expect(test.verify).not.toHaveBeenCalled();
+    expect(test.receiveWebhook).not.toHaveBeenCalled();
+    const logged = warnings.mock.calls.flat().join(' ');
+    expect(logged).toContain('203.0.113.9');
+    expect(logged).not.toContain('Fulano');
+    expect(logged).not.toContain('abc123');
+    warnings.mockRestore();
+  });
+
+  it('IP da lista passa, inclusive mapeado em IPv6 pelo socket dual-stack', async () => {
+    const test = harness({
+      allowedIps: IFOOD_WEBHOOK_DEFAULT_ALLOWED_IPS.join(','),
+    });
+
+    await expect(
+      test.service.receive(request({ ip: IFOOD_IP })),
+    ).resolves.toEqual({ received: true, events: 1 });
+    await expect(
+      test.service.receive(request({ ip: `::ffff:${IFOOD_IP}` })),
+    ).resolves.toEqual({ received: true, events: 1 });
+  });
+
+  it('IP desconhecido com a lista ligada e recusa; lista vazia desliga a conferencia', async () => {
+    const on = harness({ allowedIps: IFOOD_IP });
+    await expect(
+      on.service.receive(request({ ip: null })),
+    ).rejects.toMatchObject({ status: 401 });
+
+    const off = harness({ allowedIps: '' });
+    await expect(
+      off.service.receive(request({ ip: '203.0.113.9' })),
+    ).resolves.toEqual({ received: true, events: 1 });
+  });
+
+  it('a conferencia vem DEPOIS da flag do ambiente: rota fechada continua 404', async () => {
+    const test = harness({ enabled: false, allowedIps: IFOOD_IP });
+
+    await expect(
+      test.service.receive(request({ ip: '203.0.113.9' })),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('parse da lista: virgulas, espacos, caixa e IPv4 mapeado', () => {
+    expect(parseIfoodWebhookAllowedIps(undefined)).toBeNull();
+    expect(parseIfoodWebhookAllowedIps('')).toBeNull();
+    expect(parseIfoodWebhookAllowedIps(' , ')).toBeNull();
+    expect([
+      ...(parseIfoodWebhookAllowedIps(' 1.2.3.4, ::FFFF:5.6.7.8 ,') ?? []),
+    ]).toEqual(['1.2.3.4', '5.6.7.8']);
+    expect(normalizeClientIp('::ffff:1.2.3.4')).toBe('1.2.3.4');
+    expect(normalizeClientIp('2001:DB8::1')).toBe('2001:db8::1');
+    expect(ifoodWebhookIpAllowed('x', null)).toBe(true);
+    expect(ifoodWebhookIpAllowed(null, new Set(['1.2.3.4']))).toBe(false);
+  });
+
+  it('o default do ambiente sao os 5 IPs publicados e a string vazia sobrevive ao parse', () => {
+    const base = {
+      DATABASE_URL: 'postgresql://user@localhost:5432/db',
+      JWT_ACCESS_SECRET: 'a'.repeat(32),
+      JWT_REFRESH_SECRET: 'b'.repeat(32),
+    };
+    expect(validateEnv({ ...base }).IFOOD_WEBHOOK_ALLOWED_IPS).toBe(
+      IFOOD_WEBHOOK_DEFAULT_ALLOWED_IPS.join(','),
+    );
+    expect(IFOOD_WEBHOOK_DEFAULT_ALLOWED_IPS).toHaveLength(5);
+    // Vazio e a forma de DESLIGAR: o zod so aplica default em undefined.
+    expect(
+      validateEnv({ ...base, IFOOD_WEBHOOK_ALLOWED_IPS: '' })
+        .IFOOD_WEBHOOK_ALLOWED_IPS,
+    ).toBe('');
+  });
+});
+
+describe('KEEPALIVE (P2-7)', () => {
+  const keepaliveBody = (extra: Record<string, unknown> = {}) => {
+    const body = {
+      id: 'ka-1',
+      code: 'KEEPALIVE',
+      fullCode: 'KEEPALIVE',
+      ...extra,
+    };
+    return { body, rawBody: Buffer.from(JSON.stringify(body)) };
+  };
+
+  it('na URL por conexao responde os merchantIds da conexao SEM claim', async () => {
+    const test = harness();
+
+    await expect(
+      test.service.receive(request(keepaliveBody())),
+    ).resolves.toEqual({ merchantIds: ['merchant-1'] });
+
+    expect(test.verify).toHaveBeenCalledTimes(1);
+    expect(test.receiveWebhook).not.toHaveBeenCalled();
+    expect(test.runWithTenantScope).not.toHaveBeenCalled();
+  });
+
+  it('na URL unica com merchantId responde pelo merchant do corpo', async () => {
+    const test = harness({ merchantConnections: [CONNECTION] });
+
+    await expect(
+      test.service.receive(
+        appRequest(keepaliveBody({ merchantId: 'merchant-1' })),
+      ),
+    ).resolves.toEqual({ merchantIds: ['merchant-1'] });
+    expect(test.receiveWebhook).not.toHaveBeenCalled();
+  });
+
+  it('na URL unica sem merchantId lista os merchants de toda conexao cuja assinatura fecha', async () => {
+    // KEEPALIVE por app: a credencial e o conjunto de conexoes que assinam
+    // com o mesmo clientSecret. A de outro app (assinatura nao fecha) fica
+    // de fora; o mesmo merchant em duas conexoes aparece uma vez.
+    const other = {
+      ...CONNECTION,
+      id: 'conn-2',
+      publicId: 'public-2',
+      config: { merchantId: 'merchant-2' },
+    };
+    const foreign = {
+      ...CONNECTION,
+      id: 'conn-3',
+      publicId: 'public-3',
+      config: { merchantId: 'merchant-3' },
+    };
+    const duplicate = { ...CONNECTION, id: 'conn-4', publicId: 'public-4' };
+    const test = harness({
+      liveConnections: [CONNECTION, other, foreign, duplicate],
+      verify: (context: unknown) =>
+        (context as { connection: { id: string } }).connection.id !== 'conn-3',
+    });
+
+    await expect(
+      test.service.receive(appRequest(keepaliveBody())),
+    ).resolves.toEqual({ merchantIds: ['merchant-1', 'merchant-2'] });
+    expect(test.verify).toHaveBeenCalledTimes(4);
+    expect(test.receiveWebhook).not.toHaveBeenCalled();
+  });
+
+  it('KEEPALIVE com assinatura errada e recusado como qualquer evento', async () => {
+    const test = harness({ verify: () => false });
+
+    await expect(
+      test.service.receive(request(keepaliveBody())),
+    ).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('reconhece o KEEPALIVE por code ou fullCode, so em corpo unico', () => {
+    expect(isKeepalive({ code: 'KEEPALIVE' })).toBe(true);
+    expect(isKeepalive({ fullCode: 'KEEPALIVE' })).toBe(true);
+    expect(isKeepalive({ code: 'PLC' })).toBe(false);
+    expect(isKeepalive([{ code: 'KEEPALIVE' }])).toBe(false);
+    expect(isKeepalive('KEEPALIVE')).toBe(false);
+  });
+});
+
+describe('URL unica por app (P1-3)', () => {
+  it('resolve a conexao pelo merchantId do corpo e ingere com o publicId DELA', async () => {
+    const test = harness({ merchantConnections: [CONNECTION] });
+
+    await expect(test.service.receive(appRequest())).resolves.toEqual({
+      received: true,
+      events: 1,
+    });
+
+    expect(test.receiveWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        publicId: 'public-1',
+        providerEventId: 'evt-1',
+        verifiedAdapterVersion: 3,
+        verifiedExecutionRevision: 7,
+        verifiedWebhookSecretRevision: 2,
+      }),
+    );
+  });
+
+  it('tenta a assinatura em cada candidata do merchant e fica com a que fecha', async () => {
+    // O clientSecret e por conexao (selado): com o mesmo merchant em duas
+    // conexoes, a assinatura so fecha na que tem a credencial do app que
+    // enviou.
+    const stale = { ...CONNECTION, id: 'conn-old', publicId: 'public-old' };
+    const test = harness({
+      merchantConnections: [stale, CONNECTION],
+      verify: (context: unknown) =>
+        (context as { connection: { id: string } }).connection.id === 'conn-1',
+    });
+
+    await expect(test.service.receive(appRequest())).resolves.toEqual({
+      received: true,
+      events: 1,
+    });
+    expect(test.verify).toHaveBeenCalledTimes(2);
+    expect(test.receiveWebhook).toHaveBeenCalledTimes(1);
+    expect(test.receiveWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({ publicId: 'public-1' }),
+    );
+  });
+
+  it('merchant sem conexao: 202 com descarte LOGADO, nunca 401', async () => {
+    // O parceiro entrega na URL do app os eventos de todos os merchants dele,
+    // inclusive os ainda nao cadastrados aqui. 401 faria o iFood reentregar e
+    // contaria contra o ACK ratio do app inteiro.
+    const warnings = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const test = harness({ merchantConnections: [] });
+    const body = {
+      id: 'evt-9',
+      code: 'PLC',
+      orderId: 'order-9',
+      merchantId: 'merchant-desconhecido',
+      customer: { name: 'Fulano' },
+    };
+
+    await expect(
+      test.service.receive(
+        appRequest({ body, rawBody: Buffer.from(JSON.stringify(body)) }),
+      ),
+    ).resolves.toEqual({ received: true, events: 0, discarded: true });
+
+    expect(test.verify).not.toHaveBeenCalled();
+    expect(test.receiveWebhook).not.toHaveBeenCalled();
+    const logged = warnings.mock.calls.flat().join(' ');
+    expect(logged).toContain('merchant-desconhecido');
+    expect(logged).toContain('PLC');
+    expect(logged).not.toContain('Fulano');
+    warnings.mockRestore();
+  });
+
+  it('evento sem merchantId na URL unica nao tem dono: recusa uniforme', async () => {
+    const test = harness({ liveConnections: [CONNECTION] });
+    const body = { id: 'evt-1', code: 'PLC', orderId: 'order-1' };
+
+    await expect(
+      test.service.receive(
+        appRequest({ body, rawBody: Buffer.from(JSON.stringify(body)) }),
+      ),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(test.receiveWebhook).not.toHaveBeenCalled();
+  });
+
+  it('lote que mistura merchants e recusado inteiro (400) em vez de ingerir pela metade', async () => {
+    const test = harness({ merchantConnections: [CONNECTION] });
+    const body = [
+      { id: 'evt-1', merchantId: 'merchant-1' },
+      { id: 'evt-2', merchantId: 'merchant-2' },
+    ];
+
+    await expect(
+      test.service.receive(
+        appRequest({ body, rawBody: Buffer.from(JSON.stringify(body)) }),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(test.receiveWebhook).not.toHaveBeenCalled();
+  });
+
+  it('falha de banco ao resolver o merchant e 503, para o parceiro reentregar', async () => {
+    const test = harness({
+      connectionError: Object.assign(new Error('pool timeout'), {
+        code: 'P2024',
+      }),
+    });
+
+    await expect(test.service.receive(appRequest())).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(test.verify).not.toHaveBeenCalled();
+  });
+
+  it('a URL por conexao (compat) nao consulta o merchant do corpo', async () => {
+    const test = harness({ merchantConnections: [] });
+
+    await expect(test.service.receive(request())).resolves.toEqual({
+      received: true,
+      events: 1,
+    });
   });
 });
 

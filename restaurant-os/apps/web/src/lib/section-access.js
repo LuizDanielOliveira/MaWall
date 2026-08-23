@@ -198,6 +198,9 @@ export const SECTION_ACCESS = Object.freeze({
       action("order-send", { allOf: ["order.send_to_kitchen"] }),
       action("order-notify", { allOf: ["order.notify_ready"] }),
       action("channel-delivery-confirm", { allOf: ["delivery.deliver"] }),
+      // "Saiu para entrega" do pedido do iFood com frota propria: o MESMO ato
+      // do despacho na Central de Rotas, a mesma permissao.
+      action("channel-dispatch", { allOf: ["delivery.dispatch"] }),
     ],
   }),
   billing: section({

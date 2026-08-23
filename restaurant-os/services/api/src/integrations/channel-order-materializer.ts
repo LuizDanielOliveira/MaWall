@@ -1463,6 +1463,11 @@ const LOGISTICS_METADATA_KEYS = [
   // Tipo da ocorrencia do CAN (ex.: ORDER_CANCELLED_BY_CONSUMER): junto com
   // CANCEL_ORIGIN/CANCEL_CODE/CANCEL_REASON compoe o `cancelReason` do pedido.
   'CANCELLATION_OCCURRENCE_TYPE',
+  // Prazo de decisao do CONSUMER_CANCELLATION_REQUESTED, SE o parceiro o
+  // publicar (a doc nao fixa o nome; os dois formatos conhecidos ficam). Sem
+  // ele o card da loja mostra o pedido sem contador — nunca um prazo inventado.
+  'expiresAt',
+  'EXPIRES_AT',
 ] as const;
 
 function slimMetadata(value: unknown): Record<string, string> | undefined {

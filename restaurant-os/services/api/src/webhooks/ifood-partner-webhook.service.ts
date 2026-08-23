@@ -15,7 +15,13 @@ import { AdapterRegistryService } from '../integrations/adapter-registry.service
 import { IntegrationConnectionsService } from '../integrations/integration-connections.service';
 import { IntegrationSyncService } from '../integrations/integration-sync.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { normalizeIfoodEvent } from '../integrations/adapters/ifood.adapter';
 import { IntegrationProviderWebhookService } from './integration-provider-webhook.service';
+import {
+  ifoodWebhookIpAllowed,
+  IFOOD_WEBHOOK_DEFAULT_ALLOWED_IPS,
+  parseIfoodWebhookAllowedIps,
+} from './ifood-webhook-ip-allowlist';
 
 /**
  * Teto do corpo aceito. O parceiro manda UM evento por requisicao (algumas
@@ -30,6 +36,17 @@ export const MAX_IFOOD_WEBHOOK_BODY_BYTES = 256 * 1024;
 export const MAX_IFOOD_WEBHOOK_EVENTS = 50;
 
 const IFOOD_PROVIDER = 'ifood';
+
+/**
+ * O que uma porta precisa da conexao: escopo, versoes verificadas e o
+ * `publicId` que o `receiveWebhook` usa para reabrir a conexao no tenant.
+ * `config` carrega o merchantId (resposta do KEEPALIVE).
+ */
+type WebhookConnection = NonNullable<
+  Awaited<
+    ReturnType<IntegrationProviderWebhookService['resolveConnectionForSignature']>
+  >
+>;
 
 type VerifiableAdapter = {
   verifyWebhookSignature?: (
@@ -71,89 +88,99 @@ export class IfoodPartnerWebhookService {
     private readonly providerWebhooks: IntegrationProviderWebhookService,
   ) {}
 
+  /**
+   * Entrada do webhook nas DUAS formas de URL.
+   *
+   * `publicId` presente = forma antiga, uma URL por conexao (compat).
+   * `publicId` nulo = URL UNICA por app (P1-3), a que o Portal do parceiro
+   * aceita: a conexao dona e resolvida pelo `merchantId` do corpo, e a
+   * assinatura e conferida contra o clientSecret de cada conexao candidata
+   * (o segredo e por conexao, selado; normalmente ha UMA candidata).
+   *
+   * Ordem das defesas, da mais barata para a mais cara: flag do ambiente,
+   * allowlist de IP (P2-6), teto de tamanho, forma do corpo, HMAC. O
+   * KEEPALIVE (P2-7) sai logo depois do HMAC, sem tocar o banco de recibos.
+   */
   async receive(input: {
-    publicId: string;
+    publicId: string | null;
     signature: string | null;
     headers: Record<string, string>;
     rawBody: Buffer;
     body: unknown;
+    /** `req.ip` (ja resolvido pelo trust proxy). */
+    ip: string | null;
   }) {
     this.assertEnabled();
+    this.assertIpAllowed(input.ip);
 
     if (input.rawBody.length > MAX_IFOOD_WEBHOOK_BODY_BYTES) {
       throw new PayloadTooLargeException('Corpo do webhook excede o limite.');
     }
 
-    let connection: Awaited<
-      ReturnType<
-        IntegrationProviderWebhookService['resolveConnectionForSignature']
-      >
-    >;
-    try {
-      connection = await this.providerWebhooks.resolveConnectionForSignature(
-        IFOOD_PROVIDER,
-        input.publicId,
-      );
-    } catch {
-      // Uma falha de banco antes de resolver a conexao significa que nenhum
-      // receipt foi provado. 401 seria mentira (nao conferimos a assinatura) e
-      // 202 perderia o evento; 503 pede a redelivery segura do parceiro.
-      throw ingestionUnavailable();
-    }
-    // Conexao inexistente, desligada ou fora de politica respondem igual a
-    // assinatura errada: quem esta do lado de fora nao aprende nada sobre
-    // quais publicIds existem.
-    if (!connection) throw rejected();
-
-    let context: AdapterContext;
-    let adapter: VerifiableAdapter;
-    try {
-      context = this.connections.context(connection);
-      adapter = this.registry.get(
-        connection.provider,
-        connection.adapterVersion,
-      ) as VerifiableAdapter;
-    } catch {
-      throw rejected();
-    }
-
-    // Adapter sem verificador NAO libera a rota: sem quem confira a assinatura
-    // esta porta nao tem autenticacao nenhuma, e o unico comportamento correto
-    // e recusar todo mundo. Degradar para "aceita sem conferir" trocaria um
-    // recurso ausente por um buraco aberto.
-    if (typeof adapter.verifyWebhookSignature !== 'function') {
-      throw rejected();
-    }
-
-    let valid = false;
-    try {
-      valid = await adapter.verifyWebhookSignature(context, {
-        rawBody: input.rawBody,
-        signature: input.signature,
-        headers: input.headers,
-      });
-    } catch {
-      valid = false;
-    }
-    if (!valid) throw rejected();
-
     const events = readEvents(input.body, input.rawBody);
     if (events.length === 0) {
       throw new BadRequestException('Evento sem identificador.');
     }
+    const keepalive = isKeepalive(input.body);
+    const merchantId = readMerchantId(events);
+    if (merchantId === MIXED_MERCHANTS) {
+      // Lote com merchants diferentes nao tem UMA conexao dona; o parceiro
+      // manda um evento por requisicao e isto nunca acontece de verdade.
+      throw new BadRequestException('Lote com mais de um merchant.');
+    }
+
+    const candidates = await this.resolveCandidates(
+      input.publicId,
+      merchantId,
+      keepalive,
+    );
+    if (candidates.length === 0) {
+      if (input.publicId === null && merchantId) {
+        // URL unica: o parceiro entrega nela os eventos de TODOS os merchants
+        // do app, inclusive os que ainda nao tem conexao aqui. Recusar com
+        // 401 faria o iFood reentregar e contaria contra o ACK ratio do app
+        // inteiro; o evento e descartado com rastro. Sem assinatura
+        // conferida (nao ha segredo para conferir), a resposta nao carrega
+        // nada alem do proprio descarte.
+        this.logger.warn(
+          `Evento ${describeEventCode(events)} do merchant ${merchantId} descartado: nenhuma conexao iFood ativa para ele.`,
+        );
+        return keepalive
+          ? { merchantIds: [] as string[] }
+          : { received: true, events: 0, discarded: true };
+      }
+      // Conexao inexistente, desligada ou fora de politica respondem igual a
+      // assinatura errada: quem esta do lado de fora nao aprende nada sobre
+      // quais publicIds existem.
+      throw rejected();
+    }
+
+    const verified = await this.verifyAgainst(candidates, input, {
+      // KEEPALIVE por app: a resposta lista os merchants da CREDENCIAL, que e
+      // o conjunto de conexoes cuja assinatura fecha com o mesmo segredo.
+      collectAll: keepalive && input.publicId === null && !merchantId,
+    });
+    if (verified.length === 0) throw rejected();
+    const connection = verified[0];
+
+    if (keepalive) {
+      // Atalho do KEEPALIVE (P2-7): o parceiro so quer saber que a URL esta
+      // viva e quais merchants ela atende. Sem claim, sem transacao, sem
+      // FOR UPDATE — a cada 30 s isto seria a carga dominante da rota.
+      return { merchantIds: uniqueMerchantIds(verified) };
+    }
 
     // O 202 e um acknowledgment DEFINITIVO: o iFood nao reentrega evento
-    // confirmado. Por isso a resposta espera a ingestao dentro de um ORCAMENTO
-    // — o suficiente para o recibo do `receiveWebhook` existir no banco antes
-    // do ack, que e o unico jeito de um restart no meio da requisicao nao
-    // apagar o evento da existencia. Falha conhecida dentro do orcamento vira
-    // 5xx e o parceiro reentrega.
+    // confirmado. Por isso a resposta espera o CLAIM DURAVEL dentro de um
+    // ORCAMENTO — o recibo com o corpo autenticado existindo no banco e o
+    // unico jeito de um restart no meio da requisicao nao apagar o evento da
+    // existencia. Parser (GET do detalhe no parceiro) e persistencia correm
+    // DEPOIS do 202, no processador assincrono do sync (P1-4).
     //
-    // Estourar o orcamento NAO autoriza 202. O claim pode ainda nem ter
-    // commitado, ou pode ter gravado apenas um lease sem o payload. Em ambos os
-    // casos so a redelivery preserva o evento depois de um crash.
+    // Estourar o orcamento NAO autoriza 202: o claim pode ainda nem ter
+    // commitado, e so a redelivery preserva o evento depois de um crash.
     const ingestions = events.map((event) =>
-      this.ingest(connection, input.publicId, event, input.headers),
+      this.ingest(connection, event, input.headers),
     );
     const settled = await withinBudget(
       Promise.allSettled(ingestions),
@@ -164,7 +191,8 @@ export class IfoodPartnerWebhookService {
       settled.some(
         (result) =>
           result.status === 'rejected' ||
-          (result.status === 'fulfilled' && isReceiptInFlight(result.value)),
+          (result.status === 'fulfilled' &&
+            isReceiptInFlightWithoutPayload(result.value)),
       )
     ) {
       // 503, nao o erro cru: o parceiro decide reentregar pelo status, e
@@ -175,7 +203,105 @@ export class IfoodPartnerWebhookService {
     return { received: true, events: events.length };
   }
 
-  /** Orcamento de espera do ack duravel, em ms. Nunca admite 202 imediato. */
+  /**
+   * Conexoes que PODEM ser donas do evento. Falha de banco aqui e 503: nenhum
+   * recibo foi provado, 401 seria mentira (nao conferimos a assinatura) e 202
+   * perderia o evento.
+   */
+  private async resolveCandidates(
+    publicId: string | null,
+    merchantId: string | null,
+    keepalive: boolean,
+  ): Promise<WebhookConnection[]> {
+    try {
+      if (publicId !== null) {
+        const connection =
+          await this.providerWebhooks.resolveConnectionForSignature(
+            IFOOD_PROVIDER,
+            publicId,
+          );
+        return connection ? [connection] : [];
+      }
+      if (merchantId) {
+        return await this.providerWebhooks.resolveConnectionsForMerchant(
+          IFOOD_PROVIDER,
+          merchantId,
+        );
+      }
+      // Sem publicId e sem merchantId so o KEEPALIVE por app faz sentido:
+      // qualquer conexao viva da credencial confere a assinatura. Evento de
+      // pedido sem merchantId nao tem dono e cai na recusa uniforme.
+      if (keepalive) {
+        return await this.providerWebhooks.listLiveConnectionsForProvider(
+          IFOOD_PROVIDER,
+        );
+      }
+      return [];
+    } catch {
+      throw ingestionUnavailable();
+    }
+  }
+
+  /**
+   * Confere a assinatura contra cada candidata; devolve as que fecham (a
+   * primeira, ou todas com `collectAll`). Adapter sem verificador NAO libera
+   * a rota: sem quem confira a assinatura esta porta nao tem autenticacao
+   * nenhuma, e o unico comportamento correto e recusar todo mundo.
+   */
+  private async verifyAgainst(
+    candidates: WebhookConnection[],
+    input: {
+      rawBody: Buffer;
+      signature: string | null;
+      headers: Record<string, string>;
+    },
+    options: { collectAll: boolean },
+  ): Promise<WebhookConnection[]> {
+    const verified: WebhookConnection[] = [];
+    for (const connection of candidates) {
+      let valid = false;
+      try {
+        const context: AdapterContext = this.connections.context(connection);
+        const adapter = this.registry.get(
+          connection.provider,
+          connection.adapterVersion,
+        ) as VerifiableAdapter;
+        if (typeof adapter.verifyWebhookSignature !== 'function') continue;
+        valid = await adapter.verifyWebhookSignature(context, {
+          rawBody: input.rawBody,
+          signature: input.signature,
+          headers: input.headers,
+        });
+      } catch {
+        valid = false;
+      }
+      if (!valid) continue;
+      verified.push(connection);
+      if (!options.collectAll) break;
+    }
+    return verified;
+  }
+
+  /**
+   * Allowlist de IPs de origem (P2-6), ANTES do HMAC. Fora da lista e a
+   * mesma recusa 401 de assinatura errada; o log leva so o IP e a rota —
+   * nunca corpo nem headers.
+   */
+  private assertIpAllowed(ip: string | null) {
+    const allowlist = parseIfoodWebhookAllowedIps(
+      this.config.get<string>(
+        'IFOOD_WEBHOOK_ALLOWED_IPS',
+        IFOOD_WEBHOOK_DEFAULT_ALLOWED_IPS.join(','),
+      ),
+    );
+    if (ifoodWebhookIpAllowed(ip, allowlist)) return;
+    this.logger.warn(
+      `Webhook do iFood recusado: origem ${ip ?? 'desconhecida'} fora da allowlist de IPs.`,
+    );
+    throw rejected();
+  }
+
+  /** Orcamento de espera do claim duravel, em ms. Nunca admite 202 sem recibo. */
   private ackBudgetMs(): number {
     const raw = Number(
       this.config.get<string | number>('IFOOD_WEBHOOK_ACK_BUDGET_MS', 2_500),
@@ -185,13 +311,13 @@ export class IfoodPartnerWebhookService {
 
   private ingest(
     connection: {
+      publicId: string;
       tenantId: string;
       branchId: string;
       adapterVersion: number;
       executionRevision: number;
       webhookSecretRevision: number;
     },
-    publicId: string,
     event: { providerEventId: string; body: unknown },
     headers: Record<string, string>,
   ) {
@@ -205,7 +331,7 @@ export class IfoodPartnerWebhookService {
         this.sync.receiveWebhook({
           tenantId: connection.tenantId,
           branchId: connection.branchId,
-          publicId,
+          publicId: connection.publicId,
           providerEventId: event.providerEventId,
           headers,
           body: event.body,
@@ -217,6 +343,9 @@ export class IfoodPartnerWebhookService {
           // porta generica (assinada com o nosso segredo) nao prova nada
           // sobre o cadastro no Portal.
           source: 'PARTNER',
+          // 202 imediato com recibo duravel: o claim grava o corpo e devolve;
+          // o processador assincrono do sync faz o resto.
+          defer: true,
         }),
     );
     // A rede de seguranca fica presa a promise que devolvemos: se o orcamento
@@ -276,13 +405,69 @@ async function withinBudget<T>(
   }
 }
 
-function isReceiptInFlight(value: unknown): boolean {
-  return Boolean(
-    value &&
-    typeof value === 'object' &&
-    'inFlight' in value &&
-    (value as { inFlight?: unknown }).inFlight === true,
+/**
+ * Replay de um recibo em voo SEM payload (legado do caminho sincrono): nao e
+ * recuperavel depois de um crash, entao a redelivery espera o dono concluir
+ * ou o lease vencer (503). Em voo COM payload e duravel — 202.
+ */
+function isReceiptInFlightWithoutPayload(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const receipt = value as { inFlight?: unknown; durable?: unknown };
+  return receipt.inFlight === true && receipt.durable !== true;
+}
+
+/** `code` ou `fullCode` KEEPALIVE num corpo de evento unico. */
+export function isKeepalive(body: unknown): boolean {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+  const event = body as Record<string, unknown>;
+  return event.code === 'KEEPALIVE' || event.fullCode === 'KEEPALIVE';
+}
+
+const MIXED_MERCHANTS = Symbol('MIXED_MERCHANTS');
+
+/**
+ * O merchantId comum aos eventos do corpo (pelo MESMO saneador do polling),
+ * `null` quando nenhum evento o traz e `MIXED_MERCHANTS` quando o lote
+ * mistura merchants.
+ */
+function readMerchantId(
+  events: Array<{ body: unknown }>,
+): string | null | typeof MIXED_MERCHANTS {
+  const ids = new Set(
+    events
+      .map((event) => normalizeIfoodEvent(event.body).merchantId)
+      .filter((id): id is string => id !== null),
   );
+  if (ids.size > 1) return MIXED_MERCHANTS;
+  return ids.size === 1 ? [...ids][0] : null;
+}
+
+function uniqueMerchantIds(connections: WebhookConnection[]): string[] {
+  const ids = new Set<string>();
+  for (const connection of connections) {
+    const id = connectionMerchantId(connection.config);
+    if (id) ids.add(id);
+  }
+  return [...ids];
+}
+
+function connectionMerchantId(config: unknown): string | null {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    return null;
+  }
+  const value = (config as Record<string, unknown>).merchantId;
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/** Codigos dos eventos, para log — nunca o corpo. */
+function describeEventCode(events: Array<{ body: unknown }>): string {
+  const codes = new Set(
+    events.map((event) => {
+      const normalized = normalizeIfoodEvent(event.body);
+      return normalized.fullCode ?? normalized.code ?? '?';
+    }),
+  );
+  return [...codes].filter(Boolean).join(',') || '?';
 }
 
 /** Extrai os eventos do corpo ja verificado, cada um com sua chave de dedupe. */

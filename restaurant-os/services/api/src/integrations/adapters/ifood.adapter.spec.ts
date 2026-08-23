@@ -1,12 +1,14 @@
 import { createHmac } from 'node:crypto';
 import type { ProviderCommandType } from '@prisma/client';
 import {
+  CATALOG_SNAPSHOT_CACHE_TTL_MS,
   IFOOD_EXTERNAL_ORDER_EVIDENCE,
   IFOOD_REVIEW_PAGE_SIZE_MAX,
   IFOOD_SETTLEMENT_ITEM_FIELDS,
   IfoodAdapter,
   ORDER_DETAIL_404_GIVE_UP_MS,
   ORDER_DETAIL_404_POLL_BACKOFF_MS,
+  ORDER_DETAIL_UNAVAILABLE_CODE,
   assignDriverBody,
   buildShippingExternalOrderPayload,
 } from './ifood.adapter';
@@ -1747,6 +1749,236 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     });
   });
 
+  /**
+   * A-14 (auditoria Catalog, 22/08/2026): cada comando de item custava 3
+   * chamadas (2 GETs do catalogo + 1 PATCH). N comandos no mesmo drain agora
+   * custam 2 GETs + N PATCHes: o instantaneo e cacheado por conexao por 30 s
+   * e esquecido por toda escrita no catalogo.
+   */
+  describe('instantaneo do catalogo cacheado para os comandos de item', () => {
+    const catalogStubs = () => ({
+      '/oauth/token': [TOKEN_OK],
+      'includeItems=true': [
+        {
+          status: 200,
+          body: [
+            {
+              id: 'c1',
+              name: 'Lanches',
+              status: 'AVAILABLE',
+              items: [
+                {
+                  id: 'i1',
+                  externalCode: 'produto-1',
+                  name: 'X-Salada',
+                  price: { value: 10 },
+                  status: 'AVAILABLE',
+                },
+                {
+                  id: 'i2',
+                  externalCode: 'produto-2',
+                  name: 'X-Bacon',
+                  price: { value: 12 },
+                  status: 'AVAILABLE',
+                },
+                {
+                  id: 'i3',
+                  externalCode: 'produto-3',
+                  name: 'X-Tudo',
+                  price: { value: 15 },
+                  status: 'AVAILABLE',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      '/catalogs': [
+        {
+          status: 200,
+          body: [{ catalogId: 'cat-1', context: ['DEFAULT'] }],
+        },
+      ],
+      '/items/status': [{ status: 200 }],
+      '/items/price': [{ status: 200 }],
+    });
+    const catalogGets = (calls: HttpRequest[]) =>
+      calls.filter(
+        (call) =>
+          call.method === 'GET' &&
+          (call.url.includes('/catalogs') || call.url.includes('includeItems')),
+      ).length;
+    const patches = (calls: HttpRequest[]) =>
+      calls.filter((call) => call.method === 'PATCH').length;
+    const pause = (externalId: string) => ({
+      type: commandType('PAUSE_CATALOG_ITEM'),
+      externalId,
+      idempotencyKey: `pause-${externalId}`,
+    });
+
+    it('N comandos no mesmo drain custam 2 GETs + N PATCHes', async () => {
+      const { adapter, calls } = buildAdapter(catalogStubs());
+
+      await adapter.sendCommand(context, pause('produto-1'));
+      await adapter.sendCommand(context, pause('produto-2'));
+      await adapter.sendCommand(context, {
+        type: commandType('UPDATE_CATALOG_ITEM_PRICE'),
+        externalId: 'produto-3',
+        idempotencyKey: 'price-3',
+        payload: { priceCents: 1990 },
+      });
+
+      expect(catalogGets(calls)).toBe(2);
+      expect(patches(calls)).toBe(3);
+    });
+
+    it('o PATCH corrige o instantaneo: pausar e retomar o MESMO item na janela faz os dois PATCHes', async () => {
+      const { adapter, calls } = buildAdapter(catalogStubs());
+
+      await adapter.sendCommand(context, pause('produto-1'));
+      const outcome = await adapter.sendCommand(context, {
+        type: commandType('RESUME_CATALOG_ITEM'),
+        externalId: 'produto-1',
+        idempotencyKey: 'resume-1',
+      });
+
+      // Sem a correcao o instantaneo diria AVAILABLE e o RESUME viraria
+      // "ja esta assim" sem PATCH — a loja ficaria pausada.
+      expect(outcome).toEqual({ kind: 'SUCCESS', providerRef: 'AVAILABLE:i1' });
+      expect(patches(calls)).toBe(2);
+      expect(catalogGets(calls)).toBe(2);
+    });
+
+    it('a publicacao de item esquece o instantaneo: o comando seguinte rele o catalogo', async () => {
+      const { adapter, calls } = buildAdapter({
+        ...catalogStubs(),
+        '/items': [{ status: 200 }],
+      });
+
+      await adapter.sendCommand(context, pause('produto-1'));
+      await adapter.publishPartnerItem(context, { item: {} });
+      await adapter.sendCommand(context, pause('produto-2'));
+
+      expect(catalogGets(calls)).toBe(4);
+    });
+
+    it('o instantaneo vence em 30 s; a conexao e a chave (outra conexao rele)', async () => {
+      const { adapter, calls } = buildAdapter(catalogStubs());
+      const clock = jest.spyOn(Date, 'now');
+      clock.mockReturnValue(1_000_000);
+      await adapter.sendCommand(context, pause('produto-1'));
+      clock.mockReturnValue(1_000_000 + CATALOG_SNAPSHOT_CACHE_TTL_MS - 1);
+      await adapter.sendCommand(context, pause('produto-2'));
+      expect(catalogGets(calls)).toBe(2);
+
+      clock.mockReturnValue(1_000_000 + CATALOG_SNAPSHOT_CACHE_TTL_MS + 1);
+      await adapter.sendCommand(context, pause('produto-3'));
+      expect(catalogGets(calls)).toBe(4);
+
+      await adapter.sendCommand(
+        { ...context, connectionId: 'conn-2' },
+        pause('produto-1'),
+      );
+      expect(catalogGets(calls)).toBe(6);
+      clock.mockRestore();
+    });
+  });
+
+  /**
+   * A-04 (auditoria Order, 22/08/2026): resposta da loja ao cancelamento
+   * pedido pelo CLIENTE. 202 = registrada; 409 = o parceiro ja decidiu.
+   */
+  describe('ACCEPT_/DENY_CONSUMER_CANCELLATION', () => {
+    const decision = (name: string) => ({
+      type: commandType(name),
+      externalId: 'order-1',
+      idempotencyKey: `${name}-1`,
+    });
+
+    it('sao comandos declarados pelo adapter', () => {
+      expect(adapterCommands()).toEqual(
+        expect.arrayContaining([
+          'ACCEPT_CONSUMER_CANCELLATION',
+          'DENY_CONSUMER_CANCELLATION',
+        ]),
+      );
+    });
+
+    it('aceitar = POST /orders/{id}/acceptCancellation; negar = /denyCancellation (202 = SUCCESS)', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/acceptCancellation': [{ status: 202 }],
+        '/denyCancellation': [{ status: 202 }],
+      });
+
+      expect(
+        await adapter.sendCommand(
+          context,
+          decision('ACCEPT_CONSUMER_CANCELLATION'),
+        ),
+      ).toEqual({ kind: 'SUCCESS', providerRef: 'acceptCancellation:order-1' });
+      expect(
+        await adapter.sendCommand(context, decision('DENY_CONSUMER_CANCELLATION')),
+      ).toEqual({ kind: 'SUCCESS', providerRef: 'denyCancellation:order-1' });
+
+      const posts = calls.filter(
+        (call) => call.method === 'POST' && call.url.includes('/order/'),
+      );
+      expect(posts.map((call) => call.url)).toEqual([
+        expect.stringContaining('/order/v1.0/orders/order-1/acceptCancellation'),
+        expect.stringContaining('/order/v1.0/orders/order-1/denyCancellation'),
+      ]);
+    });
+
+    it('409 = o parceiro JA decidiu: PERMANENT com codigo proprio, nunca SUCCESS', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/acceptCancellation': [
+          {
+            status: 409,
+            body: { error: { code: 'Conflict', message: 'already decided' } },
+          },
+        ],
+      });
+      const outcome = await adapter.sendCommand(
+        context,
+        decision('ACCEPT_CONSUMER_CANCELLATION'),
+      );
+      expect(outcome.kind).toBe('PERMANENT');
+      expect(outcome.kind === 'PERMANENT' && outcome.error).toContain(
+        'IFOOD_CONSUMER_CANCELLATION_ALREADY_DECIDED',
+      );
+    });
+
+    it('outros 4xx sao permanentes; 5xx/429 transitorios', async () => {
+      const bad = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/denyCancellation': [{ status: 400, body: { message: 'nope' } }],
+      });
+      expect(
+        (
+          await bad.adapter.sendCommand(
+            context,
+            decision('DENY_CONSUMER_CANCELLATION'),
+          )
+        ).kind,
+      ).toBe('PERMANENT');
+
+      const down = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/denyCancellation': [{ status: 503 }],
+      });
+      expect(
+        (
+          await down.adapter.sendCommand(
+            context,
+            decision('DENY_CONSUMER_CANCELLATION'),
+          )
+        ).kind,
+      ).toBe('TRANSIENT');
+    });
+  });
+
   describe('fetchPartnerCatalog', () => {
     const CATALOGS_OK: StubResponse = {
       status: 200,
@@ -2150,6 +2382,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         code: 'ADR',
         fullCode: 'ASSIGN_DRIVER',
         orderId: 'order-1',
+        merchantId: null,
         createdAt: '2026-07-31T12:00:00Z',
         metadata: expect.objectContaining({
           workerName: 'Maria Entregadora',
@@ -2235,10 +2468,33 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
           code: 'DAR',
           fullCode: 'DELIVERY_PICKUP_CODE_REQUESTED',
           orderId: 'order-1',
+          merchantId: null,
           createdAt: null,
           metadata: null,
         },
       ]);
+    });
+
+    it('preserva o merchantId do evento (chave de roteamento da URL unica do webhook)', async () => {
+      // O saneador e UM so para polling e webhook. Descartar o merchantId
+      // aqui deixava a URL unica por app sem como saber de quem e o evento.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: [
+              { id: 'evt-1', code: 'PLC', orderId: 'o1', merchantId: ' m-1 ' },
+              { id: 'evt-2', code: 'PLC', orderId: 'o2', merchantId: '' },
+              { id: 'evt-3', code: 'PLC', orderId: 'o3', merchantId: 42 },
+            ],
+          },
+        ],
+      });
+
+      const events = await adapter.pollEvents(context);
+
+      expect(events.map((event) => event.merchantId)).toEqual(['m-1', null, null]);
     });
 
     it('evento sem fullCode segue vivo com os campos historicos', async () => {
@@ -5247,6 +5503,28 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       expect(calls.some((call) => call.url.includes('/orders/order-9'))).toBe(
         true,
       );
+    });
+
+    it('404 no detalhe de um evento de pedido e erro RETRYABLE, nunca PROCESSED vazio (W7)', async () => {
+      // Antes devolvia `records: []` e o recibo fechava PROCESSED em
+      // silencio: um PLC confirmado ao parceiro cujo pedido o PDV nunca viu.
+      // O processador de recibos reagenda (1 s, 2 s, 4 s) e, persistindo,
+      // deixa o recibo FAILED com este codigo para o polling resolver.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/order/v1.0/orders/order-404': [{ status: 404, body: {} }],
+      });
+
+      await expect(
+        adapter.handleWebhook(context, {
+          providerEventId: 'evt-404',
+          headers: {},
+          body: { id: 'evt-404', code: 'PLC', orderId: 'order-404' },
+        }),
+      ).rejects.toMatchObject({
+        code: ORDER_DETAIL_UNAVAILABLE_CODE,
+        retryable: true,
+      });
     });
 
     it('evento que NAO e estado de pedido nao vira registro — mas VIAJA em channelEvents', async () => {

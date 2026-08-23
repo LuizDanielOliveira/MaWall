@@ -236,6 +236,16 @@ interface IssueUpdateManyArgs {
   data: { status: string; [key: string]: unknown };
 }
 
+/** Linha ACCEPT_/DENY_CONSUMER_CANCELLATION do diario (decisao da loja). */
+interface ConsumerDecisionRow {
+  id: string;
+  type: string;
+  status: string;
+  createdAt: Date;
+  lastError: string | null;
+  abandonReason: string | null;
+}
+
 /** Linha REQUEST_CANCELLATION do diario, como o estado do cancelamento a le. */
 interface CancellationCommandRow {
   id: string;
@@ -301,6 +311,13 @@ function buildHarness(
      * primeiro), como `loadLatestCancellationCommands` as le.
      */
     cancellationCommands?: CancellationCommandRow[];
+    /** Decisoes da loja ao cancelamento pedido pelo CLIENTE, no diario. */
+    consumerDecisions?: ConsumerDecisionRow[];
+    /**
+     * Ponto da FILIAL: o alfinete provisorio da corrida sem coordenada.
+     * Default: filial sem ponto marcado (o caso que continua SKIP).
+     */
+    branchCoordinates?: { latitude: number; longitude: number } | null;
   } = {},
 ) {
   const kitchenTickets: KitchenTicketRow[] = [];
@@ -495,13 +512,29 @@ function buildHarness(
     // O diario lido FORA da transacao (estado do cancelamento na logistica e
     // no "Reabrir") e o nome de quem pediu.
     providerCommandJournal: {
-      findMany: jest.fn(() =>
-        Promise.resolve(
+      // Duas leituras compartilham o mock: REQUEST_CANCELLATION (estado do
+      // cancelamento) e ACCEPT_/DENY_CONSUMER_CANCELLATION (decisao da loja).
+      // O filtro por `type.in` e o que o Prisma real faria.
+      findMany: jest.fn((args?: { where?: { type?: unknown } }) => {
+        const type = args?.where?.type;
+        if (type && typeof type === 'object' && 'in' in type) {
+          return Promise.resolve(options.consumerDecisions ?? []);
+        }
+        return Promise.resolve(
           (options.cancellationCommands ?? []).map((row) => ({
             connectionId: 'conn-1',
             externalId: 'ext-1',
             ...row,
           })),
+        );
+      }),
+    },
+    branch: {
+      findFirst: jest.fn(() =>
+        Promise.resolve(
+          options.branchCoordinates === undefined
+            ? { latitude: null, longitude: null }
+            : options.branchCoordinates,
         ),
       ),
     },
@@ -1281,8 +1314,9 @@ describe('rota de entrega no aceite', () => {
     });
   });
 
-  it('geocodificacao sem resultado NAO derruba o aceite', async () => {
+  it('geocodificacao sem resultado NAO derruba o aceite (filial SEM ponto: sem corrida)', async () => {
     // A cozinha vem primeiro; a rota e consequencia. O motivo vai a auditoria.
+    // Filial sem o proprio ponto marcado nao tem onde alfinetar a corrida.
     const h = buildHarness(deliveryOrder());
     h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(
       MIRROR({ deliveryAddress: { formatted: 'Rua Teste, 123' } }),
@@ -1296,6 +1330,37 @@ describe('rota de entrega no aceite', () => {
     expect(h.audits[0].after.delivery).toEqual({
       created: false,
       reason: 'NO_COORDINATES',
+    });
+  });
+
+  it('A-03: endereco sem coordenada + filial COM ponto = corrida nasce alfinetada na filial, marcada NO_COORDINATES', async () => {
+    // Antes: pedido aceito, cozinha produzindo e NENHUMA corrida — a Central
+    // de Rotas nao listava e ninguem despachava. A corrida precisa existir
+    // (lat/lng sao NOT NULL): o ponto da filial e o alfinete provisorio e o
+    // marcador diz que ele nao e do cliente.
+    const h = buildHarness(deliveryOrder(), {
+      branchCoordinates: { latitude: -23.56, longitude: -46.65 },
+    });
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(
+      MIRROR({ deliveryAddress: { formatted: 'Rua Sem Mapa, 9' } }),
+    );
+    h.addressSearch.search.mockResolvedValue([]);
+
+    await h.service.accept(USER, 'order-1');
+
+    expect(h.status()).toBe(OrderStatus.SENT);
+    expect(h.deliveries).toHaveLength(1);
+    expect(h.deliveries[0]).toMatchObject({
+      orderId: 'order-1',
+      addressLine: 'Rua Sem Mapa, 9',
+      latitude: -23.56,
+      longitude: -46.65,
+      routeSource: 'NO_COORDINATES',
+      status: 'PENDING',
+    });
+    expect(h.audits[0].after.delivery).toEqual({
+      created: true,
+      source: 'NO_COORDINATES',
     });
   });
 
@@ -2223,6 +2288,99 @@ describe('disputas (Plataforma de Negociacao)', () => {
     });
   });
 
+  it('A-02: reembolso ACIMA do maximo publicado na alternativa e 400 SEM gastar rede', async () => {
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: openDispute({
+        payload: {
+          orderId: 'ext-1',
+          at: '2026-07-31T18:00:00Z',
+          metadata: {
+            alternatives: [
+              {
+                id: 'alt-9',
+                type: 'REFUND',
+                metadata: { maxAmount: { value: '20.00', currency: 'BRL' } },
+              },
+            ],
+          },
+        },
+      }),
+    });
+
+    await expect(
+      h.service.respondDispute(USER, 'disp-1', {
+        kind: 'ALTERNATIVE',
+        body: { type: 'REFUND', amountCents: 2001 },
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_DISPUTE_REFUND_ABOVE_MAX', maxAmountCents: 2000 },
+    });
+    expect(respondDispute).not.toHaveBeenCalled();
+
+    // No teto, passa — e vai com o id da alternativa.
+    await h.service.respondDispute(USER, 'disp-1', {
+      kind: 'ALTERNATIVE',
+      body: { type: 'REFUND', amountCents: 2000 },
+    });
+    expect(respondDispute).toHaveBeenCalledWith(expect.anything(), 'disp-1', {
+      kind: 'ALTERNATIVE',
+      body: { alternativeId: 'alt-9', type: 'REFUND', amount: { value: '20.00' } },
+    });
+  });
+
+  it('A-02: a logistica expoe as ALTERNATIVAS da disputa com limites — a tela monta um botao por alternativa', async () => {
+    const row = openDispute({
+        payload: {
+          orderId: 'ext-1',
+          at: '2026-07-31T18:00:00Z',
+          metadata: {
+            alternatives: [
+              {
+                id: 'alt-9',
+                type: 'REFUND',
+                metadata: { maxAmount: { value: '20.00' } },
+              },
+              {
+                id: 'alt-2',
+                type: 'ADDITIONAL_TIME',
+                metadata: { allowedsAdditionalTime: ['5', '10'] },
+              },
+            ],
+          },
+        },
+      });
+    const h = buildHarness(channelOrder({ status: OrderStatus.DELIVERED }), {
+      dispute: row,
+    });
+
+    const logistics = await h.service.logistics(USER, 'order-1');
+
+    expect(logistics.dispute).toEqual({
+      disputeId: 'disp-1',
+      action: 'ACCEPT_OR_REJECT',
+      scenario: 'AFTER_DELIVERY',
+      expiresAt: row.expiresAt,
+      alternatives: [
+        {
+          id: 'alt-9',
+          type: 'REFUND',
+          maxAmountCents: 2000,
+          allowedAmountsCents: null,
+          allowedMinutes: null,
+        },
+        {
+          id: 'alt-2',
+          type: 'ADDITIONAL_TIME',
+          maxAmountCents: null,
+          allowedAmountsCents: null,
+          allowedMinutes: [5, 10],
+        },
+      ],
+    });
+  });
+
   it('contraproposta sem alternativa correspondente: 400 SEM gastar rede nem claim', async () => {
     const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
     const h = buildHarness(channelOrder(), {
@@ -2494,6 +2652,143 @@ describe('readyToPickup (avisar que esta pronto)', () => {
  * (modulo Logistics, `goingToDestination`) alimenta o rastreio do cliente com o
  * movimento do nosso entregador e continua saindo pela varredura de logistica.
  */
+/**
+ * A-04 (auditoria Order, 22/08/2026): CONSUMER_CANCELLATION_REQUESTED sem
+ * resposta. A loja precisa aceitar ou negar ANTES do prazo; sem isto o
+ * parceiro decide sozinho e a loja e penalizada.
+ */
+describe('cancelamento pedido pelo CLIENTE (decideConsumerCancellation)', () => {
+  const REQUESTED = {
+    fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+    at: '2026-08-22T12:00:00.000Z',
+    metadata: { CANCEL_REASON: 'Pedi errado', CANCEL_CODE: '902' },
+  };
+  const requestedOrder = (
+    events: Array<Record<string, unknown>> = [REQUESTED],
+    status: OrderStatus = OrderStatus.IN_PREPARATION,
+  ) =>
+    channelOrder({
+      status,
+      channel: 'DELIVERY',
+      channelLink: { ...LINK, externalStatus: 'CONFIRMED', logisticsEvents: events },
+    });
+
+  it('a logistica expoe o pedido PENDENTE com motivo/codigo e os botoes liberados', async () => {
+    const h = buildHarness(requestedOrder());
+    const logistics = await h.service.logistics(USER, 'order-1');
+    expect(logistics.consumerCancellation).toMatchObject({
+      state: 'PENDING',
+      requestedAt: REQUESTED.at,
+      reason: 'Pedi errado',
+      code: '902',
+      expiresAt: null,
+      canDecide: true,
+    });
+  });
+
+  it('ACEITAR enfileira ACCEPT_CONSUMER_CANCELLATION com a intencao no payload e audita', async () => {
+    const h = buildHarness(requestedOrder());
+
+    await expect(
+      h.service.decideConsumerCancellation(USER, 'order-1', 'ACCEPT'),
+    ).resolves.toEqual({ enqueued: true, decision: 'ACCEPT' });
+
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].create.type).toBe('ACCEPT_CONSUMER_CANCELLATION');
+    expect(h.commands[0].create.payload).toMatchObject({
+      decision: 'ACCEPT',
+      requestedBy: 'user-1',
+      consumerRequestedAt: REQUESTED.at,
+      consumerReason: 'Pedi errado',
+      consumerCode: '902',
+    });
+    // O efeito LOCAL nao acontece aqui: quem cancela e o CAN do parceiro.
+    expect(h.status()).toBe(OrderStatus.IN_PREPARATION);
+    expect(h.audits[0].action).toBe(
+      'channel_order.consumer_cancellation_accepted',
+    );
+    expect(h.emitted).toEqual([
+      expect.objectContaining({
+        event: 'order.updated',
+        data: { orderId: 'order-1', reason: 'CONSUMER_CANCELLATION_DECIDED' },
+      }),
+    ]);
+  });
+
+  it('NEGAR enfileira DENY_CONSUMER_CANCELLATION', async () => {
+    const h = buildHarness(requestedOrder());
+    await h.service.decideConsumerCancellation(USER, 'order-1', 'DENY');
+    expect(h.commands[0].create.type).toBe('DENY_CONSUMER_CANCELLATION');
+    expect(h.audits[0].action).toBe(
+      'channel_order.consumer_cancellation_denied',
+    );
+  });
+
+  it('sem pedido do cliente na linha do tempo: 409 e nada enfileirado', async () => {
+    const h = buildHarness(requestedOrder([]));
+    await expect(
+      h.service.decideConsumerCancellation(USER, 'order-1', 'ACCEPT'),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_CONSUMER_CANCELLATION_NOT_REQUESTED' },
+    });
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it('ja decidido (decisao no diario): 409 AQUI, antes de gastar a chamada para ouvir o 409 de la', async () => {
+    const h = buildHarness(requestedOrder(), {
+      consumerDecisions: [
+        {
+          id: 'cmd-1',
+          type: 'DENY_CONSUMER_CANCELLATION',
+          status: 'PENDING',
+          createdAt: new Date('2026-08-22T12:01:00.000Z'),
+          lastError: null,
+          abandonReason: null,
+        },
+      ],
+    });
+    await expect(
+      h.service.decideConsumerCancellation(USER, 'order-1', 'ACCEPT'),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'CHANNEL_CONSUMER_CANCELLATION_ALREADY_DECIDED',
+        state: 'DECISION_SENT',
+      },
+    });
+    expect(h.commands).toHaveLength(0);
+    const logistics = await h.service.logistics(USER, 'order-1');
+    expect(logistics.consumerCancellation).toMatchObject({
+      state: 'DECISION_SENT',
+      decision: 'DENY',
+      canDecide: false,
+    });
+  });
+
+  it('o parceiro ja publicou o desfecho (DENIED): 409 e o estado e DENIED', async () => {
+    const h = buildHarness(
+      requestedOrder([
+        REQUESTED,
+        {
+          fullCode: 'CONSUMER_CANCELLATION_DENIED',
+          at: '2026-08-22T12:03:00.000Z',
+        },
+      ]),
+    );
+    await expect(
+      h.service.decideConsumerCancellation(USER, 'order-1', 'DENY'),
+    ).rejects.toMatchObject({
+      response: { state: 'DENIED' },
+    });
+  });
+
+  it('pedido sem vinculo de canal: 404', async () => {
+    const h = buildHarness(channelOrder({ channelLink: null }));
+    await expect(
+      h.service.decideConsumerCancellation(USER, 'order-1', 'ACCEPT'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
 describe('dispatch (saiu para entrega, frota propria)', () => {
   it('pedido de entrega aceito enfileira DISPATCH_ORDER com {deliveredBy: MERCHANT}', async () => {
     const h = buildHarness(
