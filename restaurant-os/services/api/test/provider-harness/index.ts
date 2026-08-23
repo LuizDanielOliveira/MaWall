@@ -42,6 +42,11 @@ export {
 } from './scripted-transport';
 export { HarnessClock } from './harness-clock';
 export {
+  FakeMasterKeyProvider,
+  type FakeKmsCall,
+  type FakeKmsFault,
+} from './fake-master-key-provider';
+export {
   FakePagSeguroTransport,
   pagseguroGoldenReplies,
   pagseguroWebhookPaidBody,

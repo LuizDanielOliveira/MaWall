@@ -4,12 +4,21 @@ import {
   createHash,
   randomBytes,
 } from 'node:crypto';
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import {
+  EnvMasterKeyProvider,
+  MASTER_KEY_PROVIDER,
+  SecretVaultError,
+  type MasterKeyProvider,
+} from './master-key.provider';
 
 const SEALED_PATTERN = /^sealed:v(\d+):([A-Za-z0-9_-]+)$/;
 const SCOPED_PATTERN = /^scoped:v(\d+):([A-Za-z0-9_-]{22}):([A-Za-z0-9_-]+)$/;
 const ENV_PATTERN = /^env:(ROS_[A-Z0-9_]{3,120})$/;
+
+const NONCE_BYTES = 12;
+const TAG_BYTES = 16;
 
 export interface SecretScope {
   tenantId: string;
@@ -32,16 +41,30 @@ export type SecretRefDescription =
  * Small secret-vault boundary. Secret references can point to an allow-listed
  * environment variable or to AES-256-GCM ciphertext sealed with a versioned
  * master key. Plaintext is never persisted by callers.
+ *
+ * O material de chave vem EXCLUSIVAMENTE da porta MasterKeyProvider (o "KMS").
+ * Sem provider injetado, o cofre usa o provider local de ambiente — o mesmo
+ * comportamento de sempre. Com um provider injetado (fake nos testes, KMS de
+ * nuvem no futuro), o ConfigService deixa de ser consultado para chave alguma.
  */
 @Injectable()
 export class SecretResolverService {
-  constructor(private readonly config: ConfigService) {}
+  private readonly keys: MasterKeyProvider;
+
+  constructor(
+    private readonly config: ConfigService,
+    @Optional()
+    @Inject(MASTER_KEY_PROVIDER)
+    keyProvider?: MasterKeyProvider,
+  ) {
+    this.keys = keyProvider ?? new EnvMasterKeyProvider(config);
+  }
 
   seal(secret: string) {
-    if (!secret) throw unavailable();
-    const version = this.config.get<number>('SECRETS_MASTER_KEY_VERSION', 1);
-    const key = this.keyFor(version);
-    const nonce = randomBytes(12);
+    if (!secret) throw new SecretVaultError('SECRET_EMPTY_VALUE');
+    const version = this.keys.currentVersion();
+    const key = this.keys.keyFor(version);
+    const nonce = randomBytes(NONCE_BYTES);
     const cipher = createCipheriv('aes-256-gcm', key, nonce);
     const encrypted = Buffer.concat([
       cipher.update(secret, 'utf8'),
@@ -55,10 +78,10 @@ export class SecretResolverService {
   }
 
   sealScoped(secret: string, scope: SecretScope) {
-    if (!secret) throw unavailable();
-    const version = this.config.get<number>('SECRETS_MASTER_KEY_VERSION', 1);
-    const key = this.keyFor(version);
-    const nonce = randomBytes(12);
+    if (!secret) throw new SecretVaultError('SECRET_EMPTY_VALUE');
+    const version = this.keys.currentVersion();
+    const key = this.keys.keyFor(version);
+    const nonce = randomBytes(NONCE_BYTES);
     const aad = scopeIdentity(scope);
     const cipher = createCipheriv('aes-256-gcm', key, nonce);
     cipher.setAAD(Buffer.from(aad, 'utf8'));
@@ -97,17 +120,12 @@ export class SecretResolverService {
 
   /** Versao da chave que sela HOJE (N). */
   currentKeyVersion(): number {
-    return this.config.get<number>('SECRETS_MASTER_KEY_VERSION', 1);
+    return this.keys.currentVersion();
   }
 
   /** Versao da chave anterior (N-1) ainda aceita em leitura, se configurada. */
   previousKeyVersion(): number | null {
-    const version = this.config.get<number>(
-      'SECRETS_MASTER_KEY_PREVIOUS_VERSION',
-    );
-    if (version === undefined || version === null) return null;
-    const numeric = Number(version);
-    return Number.isInteger(numeric) && numeric > 0 ? numeric : null;
+    return this.keys.previousVersion();
   }
 
   resolve(secretRef: string, scope?: SecretScope): Promise<string> {
@@ -118,91 +136,76 @@ export class SecretResolverService {
       const envMatch = ENV_PATTERN.exec(secretRef);
       if (envMatch) {
         const value = this.config.get<string>(envMatch[1]);
-        if (!value) throw unavailable();
+        if (!value) throw new SecretVaultError('SECRET_EMPTY_VALUE');
         return value;
       }
 
       const sealed = SEALED_PATTERN.exec(secretRef);
-      if (!sealed) throw unavailable();
+      if (!sealed) throw new SecretVaultError('SECRET_REF_INVALID');
       const version = Number(sealed[1]);
-      const key = this.keyFor(version);
-      let payload: Buffer;
-      try {
-        payload = Buffer.from(sealed[2], 'base64url');
-      } catch {
-        throw unavailable();
-      }
-      if (payload.length < 12 + 16 + 1) throw unavailable();
-
-      try {
-        const nonce = payload.subarray(0, 12);
-        const tag = payload.subarray(12, 28);
-        const encrypted = payload.subarray(28);
-        const decipher = createDecipheriv('aes-256-gcm', key, nonce);
-        decipher.setAuthTag(tag);
-        return Buffer.concat([
-          decipher.update(encrypted),
-          decipher.final(),
-        ]).toString('utf8');
-      } catch {
-        throw unavailable();
-      }
+      const key = this.keys.keyFor(version);
+      const payload = decodePayload(sealed[2]);
+      return open(key, payload, null);
     });
   }
 
   private resolveScoped(secretRef: string, scope: SecretScope) {
     const match = SCOPED_PATTERN.exec(secretRef);
+    if (!match) throw new SecretVaultError('SECRET_REF_INVALID');
     const aad = scopeIdentity(scope);
-    if (!match || match[2] !== scopeDigest(aad)) throw unavailable();
-    const version = Number(match[1]);
-    const key = this.keyFor(version);
-    const payload = Buffer.from(match[3], 'base64url');
-    if (payload.length < 12 + 16 + 1) throw unavailable();
-    try {
-      const nonce = payload.subarray(0, 12);
-      const tag = payload.subarray(12, 28);
-      const encrypted = payload.subarray(28);
-      const decipher = createDecipheriv('aes-256-gcm', key, nonce);
-      decipher.setAAD(Buffer.from(aad, 'utf8'));
-      decipher.setAuthTag(tag);
-      return Buffer.concat([
-        decipher.update(encrypted),
-        decipher.final(),
-      ]).toString('utf8');
-    } catch {
-      throw unavailable();
+    if (match[2] !== scopeDigest(aad)) {
+      // Escopo divergente e detectado ANTES de pedir chave ou decifrar: um
+      // tenant nunca consome material de chave para tentar abrir a ref de outro.
+      throw new SecretVaultError('SECRET_SCOPE_MISMATCH');
     }
-  }
-
-  private keyFor(version: number) {
-    const currentVersion = this.config.get<number>(
-      'SECRETS_MASTER_KEY_VERSION',
-      1,
-    );
-    const previousVersion = this.config.get<number>(
-      'SECRETS_MASTER_KEY_PREVIOUS_VERSION',
-    );
-    const encoded =
-      version === currentVersion
-        ? this.config.get<string>('SECRETS_MASTER_KEY')
-        : version === previousVersion
-          ? this.config.get<string>('SECRETS_MASTER_KEY_PREVIOUS')
-          : undefined;
-    if (!encoded || !/^[a-fA-F0-9]{64}$/.test(encoded)) throw unavailable();
-    return Buffer.from(encoded, 'hex');
+    const version = Number(match[1]);
+    const key = this.keys.keyFor(version);
+    const payload = decodePayload(match[3]);
+    return open(key, payload, Buffer.from(aad, 'utf8'));
   }
 }
 
+function decodePayload(encoded: string): Buffer {
+  let payload: Buffer;
+  try {
+    payload = Buffer.from(encoded, 'base64url');
+  } catch {
+    throw new SecretVaultError('SECRET_CIPHERTEXT_CORRUPT');
+  }
+  if (payload.length < NONCE_BYTES + TAG_BYTES + 1) {
+    throw new SecretVaultError('SECRET_CIPHERTEXT_CORRUPT');
+  }
+  return payload;
+}
+
+/**
+ * Abre um envelope. Falha de autenticacao GCM (tag, nonce, corpo ou chave
+ * errada) vira SECRET_CIPHERTEXT_CORRUPT — o cofre nao distingue os casos de
+ * proposito: o que importa e que NADA parcial e devolvido.
+ */
+function open(key: Buffer, payload: Buffer, aad: Buffer | null): string {
+  try {
+    const nonce = payload.subarray(0, NONCE_BYTES);
+    const tag = payload.subarray(NONCE_BYTES, NONCE_BYTES + TAG_BYTES);
+    const encrypted = payload.subarray(NONCE_BYTES + TAG_BYTES);
+    const decipher = createDecipheriv('aes-256-gcm', key, nonce);
+    if (aad) decipher.setAAD(aad);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([
+      decipher.update(encrypted),
+      decipher.final(),
+    ]).toString('utf8');
+  } catch {
+    throw new SecretVaultError('SECRET_CIPHERTEXT_CORRUPT');
+  }
+}
+
+// Separador NUL preservado byte a byte: ele faz parte do AAD de TODA ref
+// `scoped:` ja persistida. Trocar o separador tornaria o banco ilegivel.
 function scopeIdentity(scope: SecretScope) {
   return `${scope.tenantId}\u0000${scope.branchId}\u0000${scope.provider}`;
 }
 
 function scopeDigest(identity: string) {
   return createHash('sha256').update(identity).digest('base64url').slice(0, 22);
-}
-
-function unavailable() {
-  return new ServiceUnavailableException(
-    'Referência de segredo indisponível ou inválida',
-  );
 }

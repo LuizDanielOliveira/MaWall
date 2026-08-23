@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { BillsModule } from '../bills/bills.module';
+import { PagSeguroWebhookAuthenticityPolicy } from './pagseguro-webhook-authenticity';
 import { PagSeguroWebhookController } from './pagseguro-webhook.controller';
 import { PagSeguroClient } from './pagseguro.client';
 import { PaymentChargesService } from './payment-charges.service';
@@ -14,6 +15,7 @@ import { RefundIntentService } from './refund-intent.service';
   controllers: [PaymentsController, PagSeguroWebhookController],
   providers: [
     PagSeguroClient,
+    PagSeguroWebhookAuthenticityPolicy,
     PaymentChargesService,
     RefundIntentService,
     PixChargeReconcilerMonitor,

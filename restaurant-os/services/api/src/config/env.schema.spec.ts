@@ -813,3 +813,34 @@ describe('signup self-service (ONB-SELF-001)', () => {
     expect(validateEnv({ ...production }).SELF_SIGNUP_ENABLED).toBe('false');
   });
 });
+
+describe('PagSeguro webhook authenticity (PAY-PIX-PILOT-001)', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://user@localhost:5432/db',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    NODE_ENV: 'development',
+  };
+
+  it('nasce fail-closed: a validacao do callback e obrigatoria por padrao', () => {
+    expect(validateEnv(base).PAGSEGURO_WEBHOOK_AUTHENTICITY).toBe('required');
+  });
+
+  it('permite desligar SO em sandbox e reprova o boot com off em producao', () => {
+    expect(
+      validateEnv({ ...base, PAGSEGURO_WEBHOOK_AUTHENTICITY: 'off' })
+        .PAGSEGURO_WEBHOOK_AUTHENTICITY,
+    ).toBe('off');
+    expect(() =>
+      validateEnv({
+        ...base,
+        PAGSEGURO_ENV: 'production',
+        PAGSEGURO_WEBHOOK_AUTHENTICITY: 'off',
+      }),
+    ).toThrow('exclusivo de sandbox');
+    expect(
+      validateEnv({ ...base, PAGSEGURO_ENV: 'production' })
+        .PAGSEGURO_WEBHOOK_AUTHENTICITY,
+    ).toBe('required');
+  });
+});

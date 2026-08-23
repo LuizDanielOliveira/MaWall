@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ConfigService as NestConfigService } from '@nestjs/config';
 import { ConfigService } from '@nestjs/config';
+import { FakeMasterKeyProvider } from '../../test/provider-harness';
 import {
   IntegrationConnectionStatus,
   IntegrationMode,
@@ -523,6 +524,228 @@ describe('secret vault rotation (dual-key rewrap)', () => {
     }
   });
 
+  ti(
+    'FAULT_INJECTION: KMS cai no meio da conexao — nenhuma das duas refs e re-selada (nada parcial) e ambas continuam abrindo com v1',
+    async () => {
+      const fixture = await createFixtures();
+      const kms = fakeKms();
+      const resolver = new SecretResolverService(new ConfigService({}), kms);
+      const service = rewrapService(resolver);
+
+      // Ordem dos pedidos de chave na conexao: abrir secretRef (v1), selar
+      // (v2), abrir webhookSecretRef (v1), selar (v2). O KMS cai no 4o pedido
+      // — a PRIMEIRA ref ja estava re-selada em memoria quando a segunda falha.
+      kms.failNext('ok', 'ok', 'ok', 'upstream');
+      const report = await service.run({
+        execute: true,
+        requestedBy: 'spec-operator',
+        tenantId,
+      });
+
+      const connectionTargets = report.targets.filter((target) =>
+        target.target.startsWith('IntegrationConnection.'),
+      );
+      expect(
+        connectionTargets.reduce((sum, target) => sum + target.unreadable, 0),
+      ).toBe(2);
+      expect(
+        connectionTargets.reduce((sum, target) => sum + target.rewrapped, 0),
+      ).toBe(0);
+      expect(report.previousKeyDrained).toBe(false);
+
+      // NADA PARCIAL: a ref que ja tinha sido re-selada em memoria NAO foi
+      // gravada sozinha — a transacao da conexao e tudo-ou-nada.
+      const connection = await prisma.integrationConnection.findUniqueOrThrow({
+        where: { id: fixture.connection.id },
+      });
+      expect(connection.secretRef).toBe(fixture.connection.secretRef);
+      expect(connection.webhookSecretRef).toBe(
+        fixture.connection.webhookSecretRef,
+      );
+      expect(connection).toMatchObject({
+        executionRevision: 1,
+        status: IntegrationConnectionStatus.ACTIVE,
+        webhookSecretRevision: 0,
+      });
+      // Os endpoints (fora da transacao que caiu) seguiram normalmente.
+      const endpoint = await prisma.webhookEndpoint.findUniqueOrThrow({
+        where: { id: fixture.endpoint.id },
+      });
+      expect(endpoint.secretRef).toMatch(/^scoped:v2:/);
+      expect(endpoint.nextSecretRef).toMatch(/^scoped:v2:/);
+
+      // A versao anterior continua VALIDA: dual-key abre as refs v1 intactas.
+      await expect(
+        resolver.resolve(connection.secretRef!, fixture.connectionScope),
+      ).resolves.toBe(fixture.canaries.connectionSecret.value);
+      await expect(
+        resolver.resolve(connection.webhookSecretRef!, fixture.connectionScope),
+      ).resolves.toBe(fixture.canaries.webhookSecret.value);
+      await expect(
+        resolver.resolve(endpoint.secretRef, fixture.endpointScope),
+      ).resolves.toBe(fixture.canaries.endpointSecret.value);
+
+      // Nenhuma trilha de auditoria com contagem de conexao: nada foi re-selado la.
+      const audits = await prisma.auditLog.findMany({
+        where: { tenantId, action: 'secret.rewrapped' },
+      });
+      expect(audits).toHaveLength(1);
+      expect(audits[0].metadata).toMatchObject({
+        rewrapped: {
+          'WebhookEndpoint.secretRef': 1,
+          'WebhookEndpoint.nextSecretRef': 1,
+        },
+      });
+
+      // KMS de volta: a rodada seguinte converge sem tocar no que ja estava em v2.
+      const converged = await service.run({
+        execute: true,
+        requestedBy: 'spec-operator',
+        tenantId,
+      });
+      expect(converged.totals.rewrapped).toBe(2);
+      expect(converged.totals.unreadable).toBe(0);
+      expect(converged.previousKeyDrained).toBe(true);
+      const settled = await prisma.integrationConnection.findUniqueOrThrow({
+        where: { id: fixture.connection.id },
+      });
+      expect(settled.secretRef).toMatch(/^scoped:v2:/);
+      expect(settled.webhookSecretRef).toMatch(/^scoped:v2:/);
+      await expect(
+        vaultV2Only.resolve(settled.secretRef!, fixture.connectionScope),
+      ).resolves.toBe(fixture.canaries.connectionSecret.value);
+    },
+  );
+
+  ti(
+    'FAULT_INJECTION: KMS cai depois da conexao — o re-selado abre com v2, o nao alcancado abre com v1, e a rodada seguinte converge',
+    async () => {
+      const fixture = await createFixtures();
+      const kms = fakeKms();
+      const resolver = new SecretResolverService(new ConfigService({}), kms);
+      const service = rewrapService(resolver);
+
+      // 4 pedidos bons (a conexao inteira) e depois o KMS some de vez.
+      kms.failNext('ok', 'ok', 'ok', 'ok', 'timeout', 'timeout');
+      const report = await service.run({
+        execute: true,
+        requestedBy: 'spec-operator',
+        tenantId,
+      });
+      expect(report.totals.rewrapped).toBe(2);
+      expect(report.totals.unreadable).toBe(2);
+      expect(report.previousKeyDrained).toBe(false);
+
+      const connection = await prisma.integrationConnection.findUniqueOrThrow({
+        where: { id: fixture.connection.id },
+      });
+      const endpoint = await prisma.webhookEndpoint.findUniqueOrThrow({
+        where: { id: fixture.endpoint.id },
+      });
+      expect(connection.secretRef).toMatch(/^scoped:v2:/);
+      expect(connection.webhookSecretRef).toMatch(/^scoped:v2:/);
+      expect(endpoint.secretRef).toBe(fixture.endpoint.secretRef);
+      expect(endpoint.nextSecretRef).toBe(fixture.endpoint.nextSecretRef);
+
+      // Os dois lados abrem no cofre dual-key: nada ficou ilegivel.
+      await expect(
+        resolver.resolve(connection.secretRef!, fixture.connectionScope),
+      ).resolves.toBe(fixture.canaries.connectionSecret.value);
+      await expect(
+        resolver.resolve(endpoint.secretRef, fixture.endpointScope),
+      ).resolves.toBe(fixture.canaries.endpointSecret.value);
+      await expect(
+        resolver.resolve(endpoint.nextSecretRef!, fixture.endpointScope),
+      ).resolves.toBe(fixture.canaries.nextSecret.value);
+
+      const converged = await service.run({
+        execute: true,
+        requestedBy: 'spec-operator',
+        tenantId,
+      });
+      expect(converged.totals.rewrapped).toBe(2);
+      expect(converged.previousKeyDrained).toBe(true);
+      expect(drainGateFailure({ ...converged, tenantFilter: null })).toBeNull();
+    },
+  );
+
+  ti(
+    'REPLAY_IDEMPOTENCY: a mesma rotacao v1->v2 executada 2x em sequencia e 2x em paralelo re-sela cada ref exatamente uma vez — nunca v3, nunca ilegivel',
+    async () => {
+      const fixture = await createFixtures();
+      const kms = fakeKms();
+      const resolver = new SecretResolverService(new ConfigService({}), kms);
+      const service = rewrapService(resolver);
+      const command = {
+        execute: true,
+        requestedBy: 'spec-operator',
+        tenantId,
+      };
+
+      // Replay em PARALELO: duas execucoes do mesmo comando disputam as
+      // mesmas linhas. O advisory lock + FOR UPDATE (conexao) e a guarda
+      // otimista (endpoint) garantem que cada ref e re-selada UMA vez.
+      const [first, second] = await Promise.all([
+        service.run(command),
+        service.run(command),
+      ]);
+      expect(first.totals.rewrapped + second.totals.rewrapped).toBe(4);
+      expect(first.totals.unreadable + second.totals.unreadable).toBe(0);
+
+      // Replay em SEQUENCIA: nada mais a fazer, nenhuma escrita.
+      const third = await service.run(command);
+      expect(third.totals.rewrapped).toBe(0);
+      expect(third.totals.byVersionAfter).toEqual({ v2: 4, v9: 1 });
+      expect(third.previousKeyDrained).toBe(true);
+
+      // Cada pedido de chave ao KMS foi v1 (abrir) ou v2 (selar) — nunca
+      // uma terceira versao nasceu do replay.
+      const versions = new Set(kms.keyForCalls().map((call) => call.version));
+      expect([...versions].sort()).toEqual([1, 2]);
+      // O que e garantido e o que foi ESCRITO (4 re-selagens, acima), nao o
+      // numero de aberturas: o endpoint usa guarda otimista DEPOIS de abrir,
+      // entao o replay paralelo pode abrir a mesma ref duas vezes e gravar uma.
+      expect(
+        kms.keyForCalls().filter((call) => call.version === 1).length,
+      ).toBeGreaterThanOrEqual(4);
+
+      const connection = await prisma.integrationConnection.findUniqueOrThrow({
+        where: { id: fixture.connection.id },
+      });
+      const endpoint = await prisma.webhookEndpoint.findUniqueOrThrow({
+        where: { id: fixture.endpoint.id },
+      });
+      for (const [ref, scope, expected] of [
+        [connection.secretRef!, fixture.connectionScope, fixture.canaries.connectionSecret.value],
+        [connection.webhookSecretRef!, fixture.connectionScope, fixture.canaries.webhookSecret.value],
+        [endpoint.secretRef, fixture.endpointScope, fixture.canaries.endpointSecret.value],
+        [endpoint.nextSecretRef!, fixture.endpointScope, fixture.canaries.nextSecret.value],
+      ] as const) {
+        expect(ref).toMatch(/^scoped:v2:/);
+        await expect(vaultV2Only.resolve(ref, scope)).resolves.toBe(expected);
+      }
+      expect(connection).toMatchObject({
+        executionRevision: 1,
+        status: IntegrationConnectionStatus.ACTIVE,
+        webhookSecretRevision: 0,
+      });
+
+      // Auditoria: uma entrada por execucao que re-selou algo (no maximo 2),
+      // e a soma das contagens auditadas e exatamente 4.
+      const audits = await prisma.auditLog.findMany({
+        where: { tenantId, action: 'secret.rewrapped' },
+      });
+      expect(audits.length).toBeGreaterThanOrEqual(1);
+      expect(audits.length).toBeLessThanOrEqual(2);
+      const audited = audits.reduce((sum, audit) => {
+        const counts = (audit.metadata as { rewrapped: Record<string, number> })
+          .rewrapped;
+        return sum + Object.values(counts).reduce((a, b) => a + b, 0);
+      }, 0);
+      expect(audited).toBe(4);
+    },
+  );
+
   it('proibe rewrap tenant-wide quando o canario seleciona somente uma filial', async () => {
     const branchCanaryContext = new TenantContextService(
       new ConfigService({
@@ -628,6 +851,14 @@ describe('secret vault rotation (dual-key rewrap)', () => {
       );
     },
   );
+
+  /** KMS falso ja promovido para v2 com v1 ainda legivel (N-1). */
+  function fakeKms() {
+    return new FakeMasterKeyProvider(
+      { current: 2, previous: 1 },
+      { 1: KEY_V1, 2: KEY_V2 },
+    );
+  }
 
   function rewrapService(resolver: SecretResolverService) {
     return new SecretRewrapService(

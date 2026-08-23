@@ -1126,6 +1126,18 @@ export const envSchema = z
       })
       .optional(),
     /*
+     * AUTENTICIDADE DO CALLBACK — fail-closed por padrao.
+     *
+     * O PagBank assina cada notificacao com `x-authenticity-token` (SHA-256
+     * de `{token}-{corpo cru}`). `required` recusa com 401 qualquer callback
+     * sem o header valido. `off` existe SO para homologar o esquema em
+     * sandbox: em PAGSEGURO_ENV=production o boot e reprovado (superRefine
+     * abaixo) e a politica em runtime ignora o valor de qualquer forma.
+     */
+    PAGSEGURO_WEBHOOK_AUTHENTICITY: z
+      .enum(['required', 'off'])
+      .default('required'),
+    /*
      * CARTAO ONLINE NO LINK — as duas chaves que ficam do lado do NAVEGADOR.
      *
      * `PAGSEGURO_CARD_PUBLIC_KEY` e a chave PUBLICA de criptografia do PagBank.
@@ -1201,6 +1213,17 @@ export const envSchema = z
       .default('UNVERIFIED'),
   })
   .superRefine((env, ctx) => {
+    if (
+      env.PAGSEGURO_ENV === 'production' &&
+      env.PAGSEGURO_WEBHOOK_AUTHENTICITY === 'off'
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAGSEGURO_WEBHOOK_AUTHENTICITY'],
+        message:
+          'PAGSEGURO_WEBHOOK_AUTHENTICITY=off e exclusivo de sandbox: em producao o callback do PagBank e sempre autenticado',
+      });
+    }
     if (env.TENANT_GUARD_MODE === 'canary') {
       try {
         parseTenantGuardCanaryConfig(env.TENANT_GUARD_CANARY_SCOPES);
