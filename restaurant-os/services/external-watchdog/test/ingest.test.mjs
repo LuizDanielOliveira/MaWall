@@ -416,6 +416,65 @@ test("synthetic heartbeat reports release divergence while keeping arrival deadm
   assert.match(deliveries[0].content, /RELEASE_IDENTITY_DIVERGED/u);
 });
 
+test("synthetic heartbeat na JANELA de publicacao com a versao anterior segue saudavel, e depois dela vira divergencia", async () => {
+  // O robo esta subindo: a tag do vigia ja e a nova, o batimento dele ainda
+  // carrega a anterior. Isso e publicacao em andamento, nao versoes misturadas.
+  const NEW_TAG = "f".repeat(40);
+  const environment = enabledEnvironment({
+    CF_VERSION_METADATA: {
+      ...enabledEnvironment().CF_VERSION_METADATA,
+      tag: NEW_TAG,
+    },
+  });
+  environment.WATCHDOG_STATE.values.set(
+    "release:production:first-seen",
+    JSON.stringify({
+      version: 2,
+      releaseSha: NEW_TAG,
+      previousReleaseSha: SHA,
+      at: NOW.toISOString(),
+    }),
+  );
+  const deliveries = [];
+  const capture = {
+    override: async (url, init) => {
+      if (!url.includes("discord.com")) return null;
+      deliveries.push(JSON.parse(init.body));
+      return new Response(null, { status: 204 });
+    },
+  };
+
+  const dentro = await routeRequest(post("/heartbeat", heartbeat()), environment, {
+    now: NOW,
+    fetcher: healthyFetcher(capture),
+  });
+  assert.equal(dentro.status, 202);
+  assert.equal((await currentHeartbeat(environment)).status, "healthy");
+  assert.equal(
+    JSON.parse(
+      environment.WATCHDOG_STATE.values.get(
+        "check:production:synthetic-monitor",
+      ),
+    ).phase,
+    "healthy",
+  );
+  assert.equal(deliveries.length, 0, "publicacao em andamento nao acorda ninguem");
+
+  // Passada a janela, a mesma versao anterior no ar e divergencia de verdade.
+  const depois = new Date(NOW.getTime() + 21 * 60 * 1_000);
+  const fora = await routeRequest(
+    post("/heartbeat", heartbeat({ observedAt: depois.toISOString() })),
+    environment,
+    { now: depois, fetcher: healthyFetcher(capture) },
+  );
+  assert.equal(fora.status, 202);
+  const stored = await currentHeartbeat(environment);
+  assert.equal(stored.status, "failed");
+  assert.equal(stored.code, "RELEASE_IDENTITY_DIVERGED");
+  assert.equal(deliveries.length, 1);
+  assert.match(deliveries[0].content, /RELEASE_IDENTITY_DIVERGED/u);
+});
+
 test("Alertmanager receiver discards annotations and unknown labels before forwarding", async () => {
   const environment = enabledEnvironment();
   const deliveries = [];

@@ -5,6 +5,7 @@ import {
   HEARTBEAT_ORDERING_STATUS,
   SYNTHETIC_HEARTBEAT_SOURCE,
 } from "./heartbeat-authority-contract.mjs";
+import { readReleaseWindow, withinReleaseTransition } from "./probes.mjs";
 
 export { HEARTBEAT_ORDERING_STATUS } from "./heartbeat-authority-contract.mjs";
 
@@ -93,7 +94,23 @@ export async function handleHeartbeat(
     );
   }
 
-  const normalizedPayload = normalizeHeartbeatIdentity(payload, config);
+  // Uma LEITURA de KV por batimento, nunca escrita: quem carimba o inicio da
+  // janela e o laco de sondas. A janela precisa ser a MESMA para os dois
+  // caminhos, senao o robo volta a gritar sozinho a cada publicacao.
+  let release = null;
+  try {
+    release = await readReleaseWindow(config, now);
+  } catch {
+    // Sem janela, o comportamento e o antigo: comparar seco. Falha de KV nunca
+    // pode transformar um batimento saudavel em recusa.
+    release = null;
+  }
+  const normalizedPayload = normalizeHeartbeatIdentity(
+    payload,
+    config,
+    release,
+    now,
+  );
   if (normalizedPayload.source === "alertmanager") {
     return handleLegacyAlertmanagerHeartbeat(normalizedPayload, config, {
       now,
@@ -357,10 +374,32 @@ export function validateHeartbeat(value, config, now) {
   return value;
 }
 
-function normalizeHeartbeatIdentity(payload, config) {
+/*
+ * A JANELA DE PUBLICACAO VALE AQUI TAMBEM (23/08/2026).
+ *
+ * `assertExpectedReleaseIdentity` aprendeu em 22/08 que, durante
+ * RELEASE_TRANSITION_MS a partir da troca de tag, a versao ANTERIOR ainda e
+ * legitima — a frota nao troca de release no mesmo instante. Este caminho
+ * ficou de fora: o batimento do robo sintetico chega por HTTP, nao pelo laco
+ * de sondas, e comparava a versao dele com a esperada sem janela nenhuma.
+ * Resultado medido em 23/08 as 16:30Z: re-taguei o vigia para 8812a058 e o
+ * robo — que ainda estava subindo, servindo 52cf7fb6 corretamente — mandou o
+ * batimento seguinte e virou SEV2 "versoes misturadas" no Discord do dono.
+ * Nao havia nada a fazer com esse alerta: a publicacao estava em andamento.
+ *
+ * Com a janela, versao anterior durante a transicao e aceita como saudavel;
+ * passada a janela, versao velha continua sendo divergencia de verdade
+ * (publicacao travada no meio) — que e exatamente o que o alerta existe para
+ * dizer.
+ */
+function normalizeHeartbeatIdentity(payload, config, release, now) {
   if (
     payload.source === "synthetic-monitor" &&
-    payload.releaseSha !== config.expectedReleaseSha
+    payload.releaseSha !== config.expectedReleaseSha &&
+    !(
+      withinReleaseTransition(release, now) &&
+      payload.releaseSha === release.previousReleaseSha
+    )
   ) {
     return {
       ...payload,
