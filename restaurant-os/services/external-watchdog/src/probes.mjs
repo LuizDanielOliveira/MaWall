@@ -208,6 +208,46 @@ export async function loadReleaseWindow(config, now) {
   };
 }
 
+/**
+ * Leitura SEM ESCRITA da janela, para quem nao e dono dela.
+ *
+ * Quem carimba o inicio da janela e o laco de sondas (`loadReleaseWindow`).
+ * O receptor de batimento so precisa CONSULTAR — e nao pode escrever: ele
+ * responde antes da decisao de autoridade, e um KV gravado ali quebraria a
+ * regra de que nada e persistido sem essa decisao (test/ingest.test.mjs).
+ *
+ * Quando o registro ainda aponta para a tag ANTERIOR, a troca acabou de
+ * acontecer e o laco de sondas ainda nao carimbou: nesse instante a versao
+ * anterior e a do registro, e a janela conta a partir de agora. O carimbo
+ * verdadeiro chega no proximo tick (<= 5 min) e substitui esta estimativa.
+ */
+export async function readReleaseWindow(config, now) {
+  const stored = await config.state.get(
+    `release:${config.environment}:first-seen`,
+    "json",
+  );
+  if (!stored || typeof stored.releaseSha !== "string") return null;
+  if (stored.releaseSha === config.expectedReleaseSha) {
+    const at = Date.parse(stored.at ?? "");
+    if (!Number.isFinite(at)) return null;
+    return {
+      expectedReleaseSha: config.expectedReleaseSha,
+      firstSeenMs: at,
+      previousReleaseSha:
+        typeof stored.previousReleaseSha === "string" &&
+        /^[a-f0-9]{40}$/u.test(stored.previousReleaseSha)
+          ? stored.previousReleaseSha
+          : null,
+    };
+  }
+  if (!/^[a-f0-9]{40}$/u.test(stored.releaseSha)) return null;
+  return {
+    expectedReleaseSha: config.expectedReleaseSha,
+    firstSeenMs: now.getTime(),
+    previousReleaseSha: stored.releaseSha,
+  };
+}
+
 export function withinReleaseTransition(release, now) {
   return (
     release !== null &&
