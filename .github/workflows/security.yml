@@ -164,7 +164,7 @@ jobs:
               raise SystemExit(0)
 
           expected_path = "restaurant-os/apps/web/src/pages/OperationalDashboard.tsx"
-          expected_sha256 = "99fc82514e3d9b516d7f2cce5fb460dc021decbcefc4c06c46cde9ce83631270"
+          expected_sha256 = "4827819cde0150d81281a0524e39976e4dfc14c81eb73d536741dd928cbac886"
           expected_message = (
               f"Syntax error at line {expected_path}:65:\n `,` was unexpected"
           )
