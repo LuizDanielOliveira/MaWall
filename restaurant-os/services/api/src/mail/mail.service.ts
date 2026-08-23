@@ -13,6 +13,7 @@ import {
   MailSuppressionService,
   normalizeEmailAddress,
 } from './mail-suppression.service';
+import { MailTimeoutError, MailTransportError } from './mail-transport.errors';
 import {
   MAIL_TEMPLATE_VERSIONS,
   renderMailTemplate,
@@ -226,7 +227,7 @@ export class MailService {
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
-        const timeout = new Error(
+        const timeout = new MailTimeoutError(
           `Transporte de e-mail estourou o teto de ${MAIL_SEND_TIMEOUT_MS}ms e foi abortado.`,
         );
         controller.abort(timeout);
@@ -443,7 +444,24 @@ function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === 'P2002';
 }
 
+/**
+ * Texto do desfecho no journal.
+ *
+ * Falha tipada de transporte entra CARIMBADA com a classe e com RETRYABLE /
+ * PERMANENT: sem esse carimbo, "o provedor caiu" (repetir) e "o provedor
+ * recusou esta mensagem" (nunca vai passar) ficam indistinguiveis no journal e
+ * o operador so tem uma string livre para adivinhar. A mensagem em si ja nasce
+ * sanitizada no adapter — nunca corpo do provedor, nunca destinatario, nunca
+ * credencial.
+ */
 function describeError(error: unknown): string {
+  if (error instanceof MailTransportError) {
+    const status = error.status === null ? '' : ` status=${error.status}`;
+    return `${error.code} ${error.kind}${status}: ${error.message}`.slice(
+      0,
+      ERROR_MAX_LENGTH,
+    );
+  }
   const message =
     error instanceof Error ? error.message : JSON.stringify(error);
   return (message || 'Erro desconhecido de entrega').slice(0, ERROR_MAX_LENGTH);

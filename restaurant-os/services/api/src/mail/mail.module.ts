@@ -9,12 +9,13 @@ import { MailSuppressionService } from './mail-suppression.service';
 import { MailService } from './mail.service';
 import { MAILER_PORT } from './mailer.port';
 import { NoopMailer } from './noop.mailer';
+import { ResendMailerAdapter } from './resend.mailer';
 
 /**
  * MAIL-001 — modulo de e-mail transacional, DEFAULT-OFF.
  *
- * Nenhum provedor real existe (BLK-EMAIL-001): com os defaults
- * (MAIL_ENABLED=false, MAIL_PROVIDER=noop) o MailService registra
+ * Existe um provedor real (`resend`), mas ele so entra por opt-in duplo: com
+ * os defaults (MAIL_ENABLED=false, MAIL_PROVIDER=noop) o MailService registra
  * SKIPPED_DISABLED no journal e nada sai do processo. Os call-sites (convite
  * de owner, recuperacao de senha, cobranca, alerta critico) plugam no
  * MailService quando o envio for ligado — os fluxos manuais atuais
@@ -24,17 +25,29 @@ import { NoopMailer } from './noop.mailer';
   providers: [
     NoopMailer,
     FakeMailerAdapter,
+    MailProviderCredentialsService,
+    ResendMailerAdapter,
     {
       provide: MAILER_PORT,
-      inject: [ConfigService, FakeMailerAdapter, NoopMailer],
+      inject: [
+        ConfigService,
+        FakeMailerAdapter,
+        NoopMailer,
+        ResendMailerAdapter,
+      ],
       useFactory: (
         config: ConfigService,
         fake: FakeMailerAdapter,
         noop: NoopMailer,
+        resend: ResendMailerAdapter,
       ) =>
-        selectMailer(config.get<string>('MAIL_PROVIDER', 'noop'), fake, noop),
+        selectMailer(
+          config.get<string>('MAIL_PROVIDER', 'noop'),
+          fake,
+          noop,
+          resend,
+        ),
     },
-    MailProviderCredentialsService,
     MailSuppressionService,
     MailService,
   ],

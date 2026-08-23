@@ -36,6 +36,12 @@ const CACHE_TTL_MS = 7 * 24 * 3_600_000;
 export class GeocodingProvider {
   private readonly logger = new Logger(GeocodingProvider.name);
   private readonly cache = new Map<string, CacheEntry>();
+  /**
+   * DEDUPE EM VOO. O cache so e escrito DEPOIS que a resposta chega, entao duas
+   * perguntas identicas disparadas ao mesmo tempo erram o cache as DUAS e viram
+   * duas chamadas pagas. A segunda passa a esperar a primeira.
+   */
+  private readonly inFlight = new Map<string, Promise<GeocodeResult | null>>();
   private readonly nominatimBase =
     process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org';
 
@@ -55,6 +61,21 @@ export class GeocodingProvider {
     const cached = this.readCache(key);
     if (cached !== undefined) return cached;
 
+    const running = this.inFlight.get(key);
+    if (running) return running;
+    const promise = this.resolve(q, countryCode, key).finally(() =>
+      this.inFlight.delete(key),
+    );
+    this.inFlight.set(key, promise);
+    return promise;
+  }
+
+  /** A cadeia de verdade: principal, reserva, e o cache escrito no fim. */
+  private async resolve(
+    q: string,
+    countryCode: string,
+    key: string,
+  ): Promise<GeocodeResult | null> {
     const viaMapbox = await this.geocodeWithMapbox(q, countryCode);
     if (viaMapbox) {
       this.writeCache(key, viaMapbox);

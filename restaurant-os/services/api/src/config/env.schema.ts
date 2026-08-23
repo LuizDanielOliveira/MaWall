@@ -784,14 +784,34 @@ export const envSchema = z
     AUTH_ACTION_LINK_DEV_EXPOSE: z.enum(['true', 'false']).default('false'),
 
     // ── E-mail transacional (MAIL-001) — DEFAULT-OFF ───────────────────────
-    // Nenhum provedor real existe no monorepo (BLK-EMAIL-001). `noop` falha
-    // alto se alguem ligar o envio sem provedor; `fake` captura em memoria
-    // para dev/teste. Envio so acontece com MAIL_ENABLED=true, e o superRefine
-    // abaixo proibe ligar em producao enquanto so existirem noop/fake.
+    // `noop` falha alto se alguem ligar o envio sem provedor; `fake` captura
+    // em memoria para dev/teste; `resend` e o provedor REAL (adapter em
+    // src/mail/resend.mailer.ts), que so entrega com a credencial do cofre.
+    // Envio so acontece com MAIL_ENABLED=true, e o superRefine abaixo proibe
+    // ligar em producao com noop/fake — eles nao entregam nada.
     MAIL_ENABLED: z.enum(['true', 'false']).default('false'),
-    MAIL_PROVIDER: z.enum(['noop', 'fake']).default('noop'),
+    MAIL_PROVIDER: z.enum(['noop', 'fake', 'resend']).default('noop'),
     MAIL_FROM_ADDRESS: z.string().email().optional(),
     MAIL_FROM_NAME: z.string().min(1).max(120).optional(),
+    /**
+     * Remetente usado pelo adapter do Resend enquanto nao houver dominio
+     * proprio verificado — sem dominio, o provedor so aceita este endereco.
+     */
+    MAIL_RESEND_FROM_FALLBACK: z
+      .string()
+      .email()
+      .default('onboarding@resend.dev'),
+    /**
+     * Teto do request ao provedor. O maximo (30s) e estritamente menor que o
+     * teto de transporte do MailService (60s), que por sua vez e menor que a
+     * janela de reclaim do journal: quem desiste primeiro e sempre o adapter.
+     */
+    MAIL_RESEND_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(30_000)
+      .default(15_000),
     /**
      * Referencia de COFRE (sealed:/scoped:) para a credencial do provedor real
      * quando BLK-EMAIL-001 destravar. O regex rejeita segredo cru e tambem
@@ -1481,17 +1501,37 @@ export const envSchema = z
     }
 
     if (env.NODE_ENV === 'production' && env.MAIL_ENABLED === 'true') {
-      // Fail-closed enquanto BLK-EMAIL-001 (provedor real + dominio + DNS) nao
-      // destravar: noop nao entrega e fake engole em silencio. Ligar qualquer
-      // um dos dois em producao seria mentir para o operador que o convite ou
-      // a recuperacao de senha "foi enviada". Quando o primeiro adapter real
-      // existir, esta regra passa a exigir provider real + MAIL_FROM_ADDRESS.
-      ctx.addIssue({
-        code: 'custom',
-        path: ['MAIL_ENABLED'],
-        message:
-          'MAIL_ENABLED=true em producao exige um provedor real de e-mail; noop/fake nao entregam (BLK-EMAIL-001)',
-      });
+      // Fail-closed: noop nao entrega e fake engole em silencio. Ligar
+      // qualquer um dos dois em producao seria mentir para o operador que o
+      // convite ou a recuperacao de senha "foi enviada".
+      if (env.MAIL_PROVIDER !== 'resend') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['MAIL_ENABLED'],
+          message:
+            'MAIL_ENABLED=true em producao exige um provedor real de e-mail; noop/fake nao entregam (BLK-EMAIL-001)',
+        });
+      } else if (!env.MAIL_PROVIDER_SECRET_REF) {
+        // Provedor real sem credencial do cofre falharia em TODO envio, um a
+        // um, com o journal enchendo de FAILED. Barrar no boot e mais honesto.
+        ctx.addIssue({
+          code: 'custom',
+          path: ['MAIL_PROVIDER_SECRET_REF'],
+          message:
+            'MAIL_PROVIDER=resend com envio ligado exige MAIL_PROVIDER_SECRET_REF (referencia sealed:/scoped: do cofre)',
+        });
+      } else if (!env.MAIL_FROM_ADDRESS) {
+        // Sem remetente proprio o adapter cai no endereco compartilhado de
+        // sandbox do Resend, que so entrega para o dono da conta: o convite
+        // sairia com status "enviado" e nunca chegaria ao destinatario. Em
+        // producao o remetente do dominio verificado e obrigatorio.
+        ctx.addIssue({
+          code: 'custom',
+          path: ['MAIL_FROM_ADDRESS'],
+          message:
+            'MAIL_ENABLED=true com provedor real em producao exige MAIL_FROM_ADDRESS de dominio verificado; o remetente compartilhado do provedor so entrega para o dono da conta',
+        });
+      }
     }
     if (env.NODE_ENV === 'production' && env.SELF_SIGNUP_ENABLED === 'true') {
       // Fail-closed enquanto BLK-EMAIL-001/BLK-BILLING-001 nao destravarem: sem

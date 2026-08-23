@@ -38,14 +38,142 @@ export type BillingChargeOutcome =
   | { status: 'SUCCEEDED'; externalPaymentId: string }
   | { status: 'FAILED'; failureCode: string };
 
+/** Consulta do desfecho de UMA tentativa ja enviada (mesma chave da cobranca). */
+export interface BillingChargeQuery {
+  tenantId: string;
+  externalInvoiceId: string;
+  idempotencyKey: string;
+}
+
+/**
+ * Resultado da consulta. `UNKNOWN` e o unico jeito honesto de dizer "o
+ * provider nunca viu esta chave": nao existe desfecho nulo que o chamador
+ * possa confundir com recusa.
+ */
+export type BillingChargeLookup = BillingChargeOutcome | { status: 'UNKNOWN' };
+
+/**
+ * Estorno de uma cobranca ja aprovada. `amountCents` e sempre inteiro
+ * positivo em centavos e nunca pode exceder o valor cobrado.
+ */
+export interface BillingRefundRequest {
+  tenantId: string;
+  externalPaymentId: string;
+  amountCents: number;
+  reason: string;
+  /** Chave deterministica do estorno. Mesma chave nunca estorna duas vezes. */
+  idempotencyKey: string;
+}
+
+export type BillingRefundOutcome =
+  | { status: 'REFUNDED'; externalRefundId: string; amountCents: number }
+  | { status: 'REJECTED'; failureCode: string };
+
 export interface BillingChargeProviderPort {
   readonly provider: string;
   readonly enabled: boolean;
   charge(request: BillingChargeRequest): Promise<BillingChargeOutcome>;
+  /** Consulta o desfecho de uma tentativa. NUNCA cobra. */
+  getCharge(query: BillingChargeQuery): Promise<BillingChargeLookup>;
+  /** Devolve dinheiro de uma cobranca aprovada. Idempotente por chave. */
+  refund(request: BillingRefundRequest): Promise<BillingRefundOutcome>;
 }
 
-export class BillingChargeProviderDisabledError extends Error {
+/**
+ * Classe de falha da porta — o chamador decide o que fazer SEM ler mensagem.
+ * `TIMEOUT`/`UNAVAILABLE` sao desfecho DESCONHECIDO (retentavel com a mesma
+ * chave); `MALFORMED`/`NOT_FOUND`/`DISABLED` nao adianta retentar.
+ *
+ * `retryable` responde "adianta retentar?" e NUNCA "houve efeito?". As duas
+ * perguntas so coincidem quando a resposta do provider foi LEGIVEL:
+ *
+ *  - `NOT_FOUND`/`DISABLED`: recusa estruturada (ou chamada que nem saiu) —
+ *    prova que nenhuma cobranca nasceu;
+ *  - `MALFORMED`: 200 com corpo ilegivel e AMBIGUO — o pedido foi processado e
+ *    o cartao pode estar capturado; so a consulta pela mesma chave desempata.
+ *
+ * Quem LE esses campos e `chargeErrorDisposition` em
+ * subscription-lifecycle.service.ts: retentavel volta pela mesma chave (com
+ * consulta antes), ambiguo reconcilia ANTES de queimar a tentativa, e so a
+ * falha que prova ausencia de efeito vira degrau de dunning direto. Campo
+ * declarado sem leitor e enfeite — este aqui dirige dinheiro.
+ */
+export type BillingChargeFailureClass =
+  'TIMEOUT' | 'UNAVAILABLE' | 'MALFORMED' | 'NOT_FOUND' | 'DISABLED';
+
+/**
+ * Erro tipado da porta de cobranca.
+ *
+ * A mensagem e FIXA por classe: nunca ecoa payload, identidade de tenant,
+ * chave idempotente nem credencial do provider — quem escreve log ou audit
+ * copia `message` sem virar vazamento. O detalhe do transporte fica com o
+ * adapter, nao sobe pela porta.
+ */
+export abstract class BillingChargeError extends Error {
+  abstract readonly code: string;
+  abstract readonly failureClass: BillingChargeFailureClass;
+  abstract readonly retryable: boolean;
+}
+
+export class BillingChargeTimeoutError extends BillingChargeError {
+  readonly code = 'BILLING_CHARGE_TIMEOUT';
+  readonly failureClass = 'TIMEOUT' as const;
+  readonly retryable = true;
+
+  constructor() {
+    super('Provider de cobranca nao respondeu dentro do prazo.');
+    this.name = 'BillingChargeTimeoutError';
+  }
+}
+
+export class BillingChargeUnavailableError extends BillingChargeError {
+  readonly code = 'BILLING_CHARGE_UNAVAILABLE';
+  readonly failureClass = 'UNAVAILABLE' as const;
+  readonly retryable = true;
+
+  constructor() {
+    super('Provider de cobranca indisponivel.');
+    this.name = 'BillingChargeUnavailableError';
+  }
+}
+
+export class BillingChargeProtocolError extends BillingChargeError {
+  readonly code = 'BILLING_CHARGE_MALFORMED_RESPONSE';
+  readonly failureClass = 'MALFORMED' as const;
+  readonly retryable = false;
+
+  constructor() {
+    super('Resposta do provider de cobranca fora do contrato.');
+    this.name = 'BillingChargeProtocolError';
+  }
+}
+
+export class BillingChargeNotFoundError extends BillingChargeError {
+  readonly code = 'BILLING_CHARGE_NOT_FOUND';
+  readonly failureClass = 'NOT_FOUND' as const;
+  readonly retryable = false;
+
+  constructor() {
+    super('Cobranca inexistente no provider.');
+    this.name = 'BillingChargeNotFoundError';
+  }
+}
+
+export class BillingChargeInvalidRequestError extends BillingChargeError {
+  readonly code = 'BILLING_CHARGE_INVALID_REQUEST';
+  readonly failureClass = 'MALFORMED' as const;
+  readonly retryable = false;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'BillingChargeInvalidRequestError';
+  }
+}
+
+export class BillingChargeProviderDisabledError extends BillingChargeError {
   readonly code = 'BILLING_CHARGE_PROVIDER_DISABLED';
+  readonly failureClass = 'DISABLED' as const;
+  readonly retryable = false;
 
   constructor() {
     super(
@@ -69,6 +197,14 @@ export class DisabledBillingChargeProvider implements BillingChargeProviderPort 
   readonly enabled = false;
 
   charge(): Promise<BillingChargeOutcome> {
+    return Promise.reject(new BillingChargeProviderDisabledError());
+  }
+
+  getCharge(): Promise<BillingChargeLookup> {
+    return Promise.reject(new BillingChargeProviderDisabledError());
+  }
+
+  refund(): Promise<BillingRefundOutcome> {
     return Promise.reject(new BillingChargeProviderDisabledError());
   }
 }

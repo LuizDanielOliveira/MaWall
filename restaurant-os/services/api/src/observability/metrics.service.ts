@@ -126,6 +126,41 @@ const PUBLIC_ORDER_REFUSAL_REASONS: readonly PublicOrderRefusalReason[] = [
   'other',
 ];
 
+/**
+ * QUEDA DO ROTEIRIZADOR DE RUA — o contador que nao tinha leitor.
+ *
+ * `RoutingProvider` ja contava as quedas por host desde o boot, mas o unico
+ * consumidor era o getter `routingFailures`, lido so por spec. Contador sem
+ * leitor de producao nao e observabilidade: com o provedor fora do ar a
+ * cotacao CONTINUA respondendo, so que em linha reta (haversine x
+ * sinuosidade). A taxa de entrega vira estimativa e a area de cobertura
+ * encolhe sem nenhum erro, que e o pior formato possivel para um defeito de
+ * dinheiro.
+ *
+ * O ROTULO E O PROVEDOR, NUNCA O HOST CRU. `OSRM_URL` vem do ambiente: usar o
+ * host abriria uma serie nova a cada troca de configuracao, e o resto deste
+ * arquivo trata conjunto de rotulos fechado e estavel entre scrapes como
+ * regra. `other` existe para que um provedor novo nunca nasca invisivel.
+ *
+ * `reason` separa o ramo que era CEGO (`timeout`/`network`) do que ja gritava
+ * (`http_error`), porque as acoes do operador sao diferentes: cota estourada
+ * se resolve no painel do parceiro, janela lenta se resolve esperando ou
+ * trocando de provedor — e sem o rotulo as duas viram o mesmo numero.
+ */
+export type RoutingProviderLabel = 'mapbox' | 'osrm' | 'other';
+export type RoutingFailureReason = 'http_error' | 'network' | 'timeout';
+
+const ROUTING_PROVIDER_LABELS: readonly RoutingProviderLabel[] = [
+  'mapbox',
+  'osrm',
+  'other',
+];
+const ROUTING_FAILURE_REASONS: readonly RoutingFailureReason[] = [
+  'http_error',
+  'network',
+  'timeout',
+];
+
 type InboxDeliverySeries = {
   consumer: string;
   outcome: InboxDeliveryOutcome;
@@ -384,6 +419,7 @@ export class MetricsService {
     PublicOrderRefusalReason,
     number
   >();
+  private readonly routingFailures = new Map<string, number>();
   private rateLimitDegraded = 0;
   private rateLimitDependencyDenied = 0;
   private quotesWithoutCartSession = 0;
@@ -536,6 +572,27 @@ export class MetricsService {
    * nada mais no sistema denuncia isso — nem log, porque a linha de aviso e
    * uma so por queda, e nem erro, porque o pedido segue normalmente.
    */
+  /**
+   * O roteirizador de rua nao respondeu e a rota desceu um degrau.
+   *
+   * Mesma politica de `observeQuoteQuota`: rotulo desconhecido nunca cria
+   * serie nova — cai no lado conservador (`other`/`network`) e continua sendo
+   * contado, porque perder a contagem e pior que contar sob um nome generico.
+   */
+  observeRoutingFailure(
+    provider: RoutingProviderLabel,
+    reason: RoutingFailureReason,
+  ) {
+    const safeProvider = ROUTING_PROVIDER_LABELS.includes(provider)
+      ? provider
+      : 'other';
+    const safeReason = ROUTING_FAILURE_REASONS.includes(reason)
+      ? reason
+      : 'network';
+    const key = `${safeProvider}:${safeReason}`;
+    this.routingFailures.set(key, (this.routingFailures.get(key) ?? 0) + 1);
+  }
+
   observeRateLimitDegraded() {
     this.rateLimitDegraded += 1;
   }
@@ -726,6 +783,7 @@ export class MetricsService {
     this.renderInbox(lines);
     this.renderPublicQuoteQuota(lines);
     this.renderPublicOrder(lines);
+    this.renderRouting(lines);
     this.renderRateLimit(lines);
 
     return `${lines.join('\n')}\n`;
@@ -830,6 +888,29 @@ export class MetricsService {
           this.publicOrderRefusals.get(reason) ?? 0
         }`,
       );
+    }
+  }
+
+  /**
+   * As nove combinacoes saem SEMPRE, inclusive zeradas, pelo mesmo motivo das
+   * series do link publico: sem a serie presente o alerta nao consegue separar
+   * "o roteirizador esta de pe" de "a metrica sumiu" — e o silencio seria lido
+   * como saude, que e exatamente o estado em que esta queda vivia.
+   */
+  private renderRouting(lines: string[]) {
+    lines.push(
+      '# HELP restaurant_os_routing_provider_failures_total Quedas do roteirizador de rua por provedor e familia de causa; enquanto sobem, a rota e a taxa de entrega saem em linha reta em vez de rua real.',
+      '# TYPE restaurant_os_routing_provider_failures_total counter',
+    );
+    for (const provider of ROUTING_PROVIDER_LABELS) {
+      for (const reason of ROUTING_FAILURE_REASONS) {
+        lines.push(
+          `restaurant_os_routing_provider_failures_total${labelSet({
+            provider,
+            reason,
+          })} ${this.routingFailures.get(`${provider}:${reason}`) ?? 0}`,
+        );
+      }
     }
   }
 

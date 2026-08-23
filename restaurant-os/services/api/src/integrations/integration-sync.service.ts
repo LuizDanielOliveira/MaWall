@@ -46,16 +46,18 @@ import type {
 } from './contracts/canonical-contract';
 import { parseCanonicalRecord } from './contracts/canonical-contract';
 import {
-  commandOutcomeFromError,
   IntegrationAdapterError,
   type AdapterContext,
   type IntegrationAdapter,
 } from './contracts/integration-adapter';
+import { deriveCommandIdempotencyKey } from './provider-command-journal';
 import {
-  deriveCommandIdempotencyKey,
-  nextCommandState,
-  type CommandOutcome,
-} from './provider-command-journal';
+  dispatchProviderCommand,
+  dueProviderCommandsWhere,
+  expiredProviderCommandClaimWhere,
+  providerCommandOutcomeFields,
+  type ProviderCommandStore,
+} from './provider-command-dispatch';
 import {
   resolveAuthority,
   type AuthorityDecision,
@@ -2882,6 +2884,48 @@ export const PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS = 5 * 60_000;
  * modulo, nao num service.
  */
 const providerCommandDrainLogger = new Logger('ProviderCommandDrain');
+
+/**
+ * As duas escritas condicionais do passo por comando, sobre Prisma.
+ *
+ * A condicao e a garantia, nao um detalhe do `where`: o claim so vence a
+ * partir de PENDING (dois drenadores => um envio) e o desfecho so e gravado
+ * enquanto a linha estiver IN_FLIGHT (o evento do parceiro que fechou a linha
+ * durante o POST vence o nosso desfecho). `count === 1` e o que transporta as
+ * duas condicoes para quem chama.
+ */
+function prismaProviderCommandStore(
+  prisma: PrismaService,
+  tenantId: string,
+): ProviderCommandStore {
+  return {
+    async claim(command) {
+      const claimed = await prisma.providerCommandJournal.updateMany({
+        where: {
+          id: command.id,
+          tenantId,
+          status: ProviderCommandStatus.PENDING,
+        },
+        data: { status: ProviderCommandStatus.IN_FLIGHT },
+      });
+      return claimed.count === 1;
+    },
+    async writeOutcome(command, transition, now) {
+      // O tenant literal custa nada e impede o update de alcancar diario de
+      // outro cliente.
+      const written = await prisma.providerCommandJournal.updateMany({
+        where: {
+          id: command.id,
+          tenantId,
+          status: ProviderCommandStatus.IN_FLIGHT,
+        },
+        data: providerCommandOutcomeFields(command, transition, now),
+      });
+      return written.count === 1;
+    },
+  };
+}
+
 /** Pedido anunciado pelo parceiro cujo detalhe nao pode ser lido (404). */
 const unavailableOrderLogger = new Logger('ChannelOrderDetailUnavailable');
 /** Processador assincrono dos recibos de webhook (P1-4). */
@@ -3012,93 +3056,50 @@ export async function drainProviderCommands(
   // estado que a publicacao seguinte le como "nada foi criado la", criando a
   // mesma secao de novo. O recibo perderia a duvida que ele existe para guardar.
   await prisma.providerCommandJournal.updateMany({
-    where: {
-      tenantId: connection.tenantId,
-      connectionId: connection.id,
-      status: ProviderCommandStatus.IN_FLIGHT,
-      type: { in: [...supported] },
-      updatedAt: {
-        lt: new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
-      },
-    },
+    // O escopo vai LITERAL no argumento, e nao pela variavel `scope`: a catraca
+    // `check-tenant-query-scoping` le o texto do argumento, e where montado por
+    // construtor esconderia dela o `tenantId` que o construtor de fato aplica.
+    // Query tenant-scoped tem de PARECER tenant-scoped para quem audita.
+    where: expiredProviderCommandClaimWhere(
+      { tenantId: connection.tenantId, connectionId: connection.id },
+      supported,
+      new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
+    ),
     data: { status: ProviderCommandStatus.PENDING },
   });
 
   const due = await prisma.providerCommandJournal.findMany({
-    where: {
-      tenantId: connection.tenantId,
-      connectionId: connection.id,
-      status: ProviderCommandStatus.PENDING,
-      type: { in: [...supported] },
-      OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
-    },
+    where: dueProviderCommandsWhere(
+      { tenantId: connection.tenantId, connectionId: connection.id },
+      supported,
+      now,
+    ),
     orderBy: { createdAt: 'asc' },
     take: 20,
   });
 
+  // O passo por comando (claim -> envio -> escrita condicional) mora em
+  // `provider-command-dispatch.ts` sobre uma PORTA de persistencia. Aqui fica
+  // so o laco do lote e o que exige o banco: a pendencia de cancelamento.
+  const store = prismaProviderCommandStore(prisma, connection.tenantId);
   for (const command of due) {
-    const claimed = await prisma.providerCommandJournal.updateMany({
-      where: {
-        id: command.id,
-        tenantId: connection.tenantId,
-        status: ProviderCommandStatus.PENDING,
-      },
-      data: { status: ProviderCommandStatus.IN_FLIGHT },
-    });
-    if (claimed.count !== 1) continue;
-
-    let outcome: CommandOutcome;
-    try {
-      outcome = await adapter.sendCommand(context, {
-        type: command.type,
-        externalId: command.externalId,
-        idempotencyKey: command.idempotencyKey,
-        payload: (command.payload ?? undefined) as
-          Record<string, unknown> | undefined,
-      });
-    } catch (error) {
-      // Excecao do transporte nao diz se o provedor aplicou: `UNKNOWN`
-      // preserva a duvida ate a reconciliacao. A excecao PRE-FLIGHT
-      // (`neverDispatched` — rate limiter, disjuntor) e a unica que prova o
-      // contrario e vira TRANSIENT; este mapa aqui cobre qualquer adapter
-      // futuro sem catch proprio — sem ele, o embargo de 429 na lane de
-      // escrita abriria reconciliacao humana para requisicao que nunca saiu.
-      outcome = commandOutcomeFromError(error, 'comando falhou');
-    }
-
-    const transition = nextCommandState(
-      {
-        status: command.status,
-        attempts: command.attempts,
-        maxAttempts: command.maxAttempts,
-        // Decide se um efeito DESCONHECIDO pode ser reenviado: sem o tipo, um
-        // timeout de `dispatch` voltaria a ser um segundo `dispatch`.
-        type: command.type,
-      },
-      outcome,
+    const result = await dispatchProviderCommand({
+      adapter,
+      context,
+      command,
+      store,
       now,
-    );
-    await prisma.providerCommandJournal.updateMany({
-      // O tenant literal custa nada e impede o update de alcancar diario de
-      // outro cliente. Condicionado a IN_FLIGHT: se o evento do parceiro
-      // (CFM/DSP/RTP/CAN) fechou esta linha enquanto o POST estava no ar, a
-      // prova dele vence o nosso desfecho — um 409 "ja confirmado" nao pode
-      // sobrescrever um SUCCEEDED provado pelo polling.
-      where: {
-        id: command.id,
-        tenantId: connection.tenantId,
-        status: ProviderCommandStatus.IN_FLIGHT,
-      },
-      data: {
-        status: transition.status,
-        attempts: transition.attempts,
-        nextAttemptAt: transition.nextAttemptAt,
-        providerRef: transition.providerRef ?? command.providerRef,
-        lastError: transition.lastError ?? null,
-        lastErrorAt: transition.lastError ? now : command.lastErrorAt,
-        respondedAt: transition.respondedAt ?? command.respondedAt,
-      },
     });
+    if (result.kind === 'NOT_CLAIMED') continue;
+    if (result.kind === 'UNSUPPORTED') {
+      // So alcancavel se a eleicao acima parar de filtrar por tipo: a guarda e
+      // defesa em profundidade, e nao pode ser muda quando disparar.
+      providerCommandDrainLogger.warn(
+        `Comando ${command.type} nao declarado pelo adapter ${adapter.provider} na conexao ${connection.id}: recusado antes do envio.`,
+      );
+      continue;
+    }
+    const transition = result.transition;
 
     // CANCELAMENTO QUE O PARCEIRO NAO ACEITOU (ou nao confirmou) NAO PODE SER
     // MUDO. O pedido esta CANCELLED aqui e VIVO no iFood: a cozinha parou, o

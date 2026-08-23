@@ -1,15 +1,25 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
-import { EmailDeliveryStatus, SignupAttemptStatus } from '@prisma/client';
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Test, type TestingModule } from '@nestjs/testing';
+import {
+  EmailDeliveryStatus,
+  ProvisionAttemptStatus,
+  SignupAttemptStatus,
+  SubscriptionStatus,
+} from '@prisma/client';
+import { AuditActorContextService } from '../audit/audit-actor-context.service';
 import { AuditLogService } from '../audit/audit.service';
 import { IdentityActionService } from '../auth/identity-action.service';
+import { BILLING_CHARGE_PROVIDER } from '../commercial/billing-charge.port';
 import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
-import type { ResourceCapacityService } from '../commercial/resource-capacity.service';
+import { FakeBillingChargeProvider } from '../commercial/fake-billing-charge.provider';
+import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { FakeMailerAdapter } from '../mail/fake.mailer';
 import { MailSuppressionService } from '../mail/mail-suppression.service';
+import { MailProviderUnavailableError } from '../mail/mail-transport.errors';
 import { MailService } from '../mail/mail.service';
 import { TenantsService } from '../tenants/tenants.service';
 import {
@@ -55,6 +65,8 @@ describe('self-signup — funil publico idempotente (ONB-SELF-001)', () => {
   let serviceOn: SelfSignupService;
   let serviceOnB: SelfSignupService;
   let serviceOff: SelfSignupService;
+  let tenantsOn: TenantsService;
+  let commercialOn: CommercialProvisioningService;
   let templateTenantId: string;
   const tenantIds = new Set<string>();
   const clientRequestIds = new Set<string>();
@@ -83,7 +95,10 @@ describe('self-signup — funil publico idempotente (ONB-SELF-001)', () => {
     templateTenantId = await seedTemplateTenant(prismaA);
 
     transport = new FakeMailerAdapter();
-    serviceOn = buildStack(guardedPrismaA, configOn, transport);
+    const stackOn = buildFullStack(guardedPrismaA, configOn, transport);
+    serviceOn = stackOn.signup;
+    tenantsOn = stackOn.tenants;
+    commercialOn = stackOn.commercial;
     serviceOnB = buildStack(prismaB, configOn, transport);
     serviceOff = buildStack(guardedPrismaA, configOff, transport);
   });
@@ -398,7 +413,302 @@ describe('self-signup — funil publico idempotente (ONB-SELF-001)', () => {
     ).find((entry) => entry.step === 'verification_mail.recorded');
     expect(mailEntry?.details?.outcome).toBe('SKIPPED_DISABLED');
   });
+
+  // -------------------------------------------------------------------------
+  // Perfil EXTERNAL_ADAPTER contra banco REAL. Os mesmos nomes de prova rodam
+  // sem banco em onboarding-provisioning-adapters.spec.ts; aqui o que muda e
+  // que o provisionamento, o journal e a assinatura sao os de producao.
+  // -------------------------------------------------------------------------
+
+  it('CONTRACT: ONB-ASSISTED-001 provisionamento assistido devolve ids, estado TRIAL e journal sem segredo', async () => {
+    const request = provisionInput();
+
+    const provisioned = await tenantsOn.provision(request, ASSISTED_ACTOR);
+    tenantIds.add(provisioned.id);
+
+    // Saida do contrato: ids, chave do run e o convite de uso unico.
+    expect(Object.keys(provisioned).sort()).toEqual([
+      'activation',
+      'id',
+      'name',
+      'onboardingRunId',
+      'ownerEmail',
+      'replayed',
+      'slug',
+    ]);
+    expect(provisioned.onboardingRunId).toBe(request.onboardingRunId);
+    expect(provisioned.ownerEmail).toBe(request.ownerEmail.toLowerCase());
+    expect(provisioned.replayed).toBe(false);
+    expect(provisioned.activation.actionUrl).toContain('token=');
+    expect(provisioned.activation.expiresAt.getTime()).toBeGreaterThan(
+      Date.now(),
+    );
+
+    // Estados persistidos: run COMPLETED e conta em TRIAL (nunca paga).
+    const run = await prismaA.provisionAttempt.findUniqueOrThrow({
+      where: { onboardingRunId: request.onboardingRunId },
+      select: {
+        status: true,
+        requestedBy: true,
+        ownerEmail: true,
+        tenantId: true,
+        completedAt: true,
+        journal: true,
+      },
+    });
+    expect(run.status).toBe(ProvisionAttemptStatus.COMPLETED);
+    expect(run.requestedBy).toBe(ASSISTED_ACTOR);
+    expect(run.completedAt).not.toBeNull();
+    const subscription = await prismaA.tenantSubscription.findFirstOrThrow({
+      where: { tenantId: provisioned.id },
+      select: { status: true, externalProvider: true, externalReference: true },
+    });
+    expect(subscription.status).toBe(SubscriptionStatus.TRIAL);
+    expect(subscription.externalProvider).toBe('tenant-provisioning');
+    expect(subscription.externalReference).toBe(provisioned.id);
+
+    // PII/segredo MINIMOS no log persistido: o journal registra etapas, nunca
+    // o token do convite nem o hash da senha sentinela.
+    // O token viaja no FRAGMENTO (nao contamina log/Referer), entao a leitura
+    // e pelo hash — nao por searchParams.
+    const token = new URLSearchParams(
+      new URL(provisioned.activation.actionUrl).hash.slice(1),
+    ).get('token');
+    expect(token).toBeTruthy();
+    const journal = JSON.stringify(run.journal);
+    expect(journal).not.toContain(token);
+    expect(journal).not.toContain('$argon2');
+
+    // Erro TIPADO por classe de falha: entrada invalida e 400, e-mail em uso e
+    // 409 com codigo estavel — e o corpo do 409 nao devolve o endereco.
+    await expect(
+      tenantsOn.provision({ ...provisionInput(), name: 'A' }, ASSISTED_ACTOR),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    const taken = tenantsOn.provision(
+      { ...provisionInput(), ownerEmail: request.ownerEmail },
+      ASSISTED_ACTOR,
+    );
+    await expect(taken).rejects.toBeInstanceOf(ConflictException);
+    const conflict = await taken.catch((caught: ConflictException) => caught);
+    const body = JSON.stringify((conflict as ConflictException).getResponse());
+    expect(body).toContain('PROVISION_OWNER_EMAIL_TAKEN');
+    expect(body).not.toContain(request.ownerEmail.toLowerCase());
+  });
+
+  it('FAKE_ADAPTER: ONB-ASSISTED-001 provisionar nao toca a porta de cobranca — o provider fake ligado ao grafo registra zero invocacoes', async () => {
+    const billing = new FakeBillingChargeProvider();
+    // O provisionamento inteiro sai de um container onde
+    // BILLING_CHARGE_PROVIDER E este contador: nao ha objeto orfao ao lado do
+    // teste. Se qualquer peca do caminho assistido passar a injetar a porta e
+    // cobrar no ato do provisionamento, o zero abaixo vira vermelho.
+    // O container NAO e fechado de proposito: `close()` roda onModuleDestroy
+    // em todo provider, e o PrismaService aqui e o COMPARTILHADO da suite —
+    // encerrar o pool dele derrubaria os testes seguintes.
+    const moduleRef = await buildProvisioningGraph(
+      guardedPrismaA,
+      configOn,
+      billing,
+    );
+    expect(moduleRef.get(BILLING_CHARGE_PROVIDER)).toBe(billing);
+    const tenants = moduleRef.get(TenantsService);
+    const request = provisionInput();
+
+    const provisioned = await tenants.provision(request, ASSISTED_ACTOR);
+    tenantIds.add(provisioned.id);
+
+    // A conta nasce com assinatura de TRIAL e nenhuma fatura: nao existe
+    // tenant "pago" recem-provisionado nem cobranca disparada no ato.
+    await expect(
+      prismaA.tenantSubscription.count({
+        where: { tenantId: provisioned.id, status: SubscriptionStatus.TRIAL },
+      }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.billingInvoice.count({ where: { tenantId: provisioned.id } }),
+    ).resolves.toBe(0);
+    expect(billing.calls).toBe(0);
+    expect(billing.charges).toHaveLength(0);
+    expect(billing.lookups).toBe(0);
+    // E o caminho ASSISTIDO nao manda e-mail nenhum: o convite so vira
+    // mensagem no funil publico (SelfSignupService), que entrega o link
+    // devolvido aqui. Por isso o transporte fake continua vazio.
+    expect(transport.sentMessages).toHaveLength(0);
+  });
+
+  it('FAULT_INJECTION: ONB-ASSISTED-001 falha do gancho comercial no meio da transacao nao deixa nada parcial', async () => {
+    const request = provisionInput();
+    const injected = jest
+      .spyOn(commercialOn, 'provisionTrialWithin')
+      .mockRejectedValueOnce(
+        new BadRequestException(
+          'Plano de trial padrao indisponivel para provisionamento.',
+        ),
+      );
+
+    try {
+      await expect(
+        tenantsOn.provision(request, ASSISTED_ACTOR),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    } finally {
+      injected.mockRestore();
+    }
+
+    // Nada parcial: sem tenant, sem dono, sem run, sem assinatura fantasma.
+    const email = request.ownerEmail.toLowerCase();
+    await expect(
+      prismaA.tenant.count({ where: { name: request.name } }),
+    ).resolves.toBe(0);
+    await expect(prismaA.user.count({ where: { email } })).resolves.toBe(0);
+    await expect(
+      prismaA.provisionAttempt.count({
+        where: { onboardingRunId: request.onboardingRunId },
+      }),
+    ).resolves.toBe(0);
+
+    // A MESMA chave depois da falha continua utilizavel: o run nao ficou preso.
+    const recovered = await tenantsOn.provision(request, ASSISTED_ACTOR);
+    tenantIds.add(recovered.id);
+    expect(recovered.replayed).toBe(false);
+    expect(recovered.onboardingRunId).toBe(request.onboardingRunId);
+  });
+
+  it('FAULT_INJECTION: ONB-SELF-001 e-mail 5xx nao corrompe a conta e o convite continua re-enviavel', async () => {
+    const input = signupInput();
+    transport.failNextWith(
+      new MailProviderUnavailableError(
+        'MAIL_PROVIDER_UNAVAILABLE',
+        'provedor de e-mail indisponivel',
+        503,
+      ),
+    );
+
+    const receipt = await serviceOn.signup(input, '203.0.113.9');
+    const tenantId = await trackTenant(input.clientRequestId);
+
+    // A conta ficou INTEGRA mesmo com o provedor fora.
+    expect(receipt.status).toBe('RECEIVED');
+    expect(tenantId).not.toBeNull();
+    const attempt = await prismaA.signupAttempt.findUniqueOrThrow({
+      where: { clientRequestId: input.clientRequestId },
+      select: { status: true, journal: true, email: true },
+    });
+    expect(attempt.status).toBe(SignupAttemptStatus.PROVISIONED);
+    await expect(
+      prismaA.user.count({ where: { email: attempt.email } }),
+    ).resolves.toBe(1);
+
+    // O journal de envio carimba a CLASSE da falha e o veredito de retentativa,
+    // sem vazar destinatario nem token.
+    const failed = await prismaA.emailDeliveryAttempt.findFirstOrThrow({
+      where: { tenantId: tenantId!, status: EmailDeliveryStatus.FAILED },
+      select: { error: true, sentAt: true, providerMessageId: true },
+    });
+    expect(failed.error).toContain('MAIL_PROVIDER_UNAVAILABLE');
+    expect(failed.error).toContain('RETRYABLE');
+    expect(failed.error).not.toContain(attempt.email);
+    expect(failed.error).not.toContain('token=');
+    expect(failed.sentAt).toBeNull();
+    expect(failed.providerMessageId).toBeNull();
+
+    // Convite RE-ENVIAVEL: repostar o mesmo pedido reemite e entrega.
+    const replay = await serviceOn.signup(input, '203.0.113.9');
+
+    expect(replay).toEqual(receipt);
+    expect(transport.sentMessages).toHaveLength(1);
+    await expect(
+      prismaA.emailDeliveryAttempt.count({
+        where: {
+          tenantId: tenantId!,
+          template: 'owner-invite',
+          status: EmailDeliveryStatus.SENT,
+        },
+      }),
+    ).resolves.toBe(1);
+    // E continua UM tenant: falha de e-mail nunca duplica conta.
+    await expect(
+      prismaA.provisionAttempt.count({ where: { tenantId: tenantId! } }),
+    ).resolves.toBe(1);
+  });
+
+  it('REPLAY_IDEMPOTENCY: ONB-ASSISTED-001 o mesmo onboardingRunId N vezes converge para UM tenant', async () => {
+    const request = provisionInput();
+
+    const first = await tenantsOn.provision(request, ASSISTED_ACTOR);
+    tenantIds.add(first.id);
+    const second = await tenantsOn.provision(request, ASSISTED_ACTOR);
+    const third = await tenantsOn.provision(request, ASSISTED_ACTOR);
+
+    expect(second.id).toBe(first.id);
+    expect(third.id).toBe(first.id);
+    expect(second.replayed).toBe(true);
+    expect(third.replayed).toBe(true);
+
+    const email = request.ownerEmail.toLowerCase();
+    await expect(
+      prismaA.tenant.count({ where: { id: first.id } }),
+    ).resolves.toBe(1);
+    await expect(prismaA.user.count({ where: { email } })).resolves.toBe(1);
+    await expect(
+      prismaA.provisionAttempt.count({ where: { tenantId: first.id } }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.tenantSubscription.count({ where: { tenantId: first.id } }),
+    ).resolves.toBe(1);
+
+    // O run terminal nao e reaberto: uma unica etapa `run.completed`.
+    const run = await prismaA.provisionAttempt.findUniqueOrThrow({
+      where: { onboardingRunId: request.onboardingRunId },
+      select: { journal: true, status: true },
+    });
+    expect(run.status).toBe(ProvisionAttemptStatus.COMPLETED);
+    const completions = (run.journal as Array<{ step: string }>).filter(
+      (entry) => entry.step === 'run.completed',
+    );
+    expect(completions).toHaveLength(1);
+  });
+
+  it('REPLAY_IDEMPOTENCY: ONB-SELF-001 o mesmo pedido de signup N vezes converge para UM tenant e UM run', async () => {
+    const input = signupInput();
+
+    const receipts = [
+      await serviceOn.signup(input, '203.0.113.9'),
+      await serviceOn.signup(input, '203.0.113.9'),
+      await serviceOn.signup(input, '203.0.113.9'),
+    ];
+    const tenantId = await trackTenant(input.clientRequestId);
+
+    expect(receipts[1]).toEqual(receipts[0]);
+    expect(receipts[2]).toEqual(receipts[0]);
+    expect(tenantId).not.toBeNull();
+
+    const email = input.email.trim().toLowerCase();
+    await expect(
+      prismaA.signupAttempt.count({
+        where: { clientRequestId: input.clientRequestId },
+      }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.provisionAttempt.count({ where: { ownerEmail: email } }),
+    ).resolves.toBe(1);
+    await expect(prismaA.user.count({ where: { email } })).resolves.toBe(1);
+    await expect(
+      prismaA.tenantSubscription.count({ where: { tenantId: tenantId! } }),
+    ).resolves.toBe(1);
+  });
 });
+
+/** Ator do caminho ASSISTIDO (super-admin), distinto do funil publico. */
+const ASSISTED_ACTOR = 'super-admin@mawall.invalid';
+
+function provisionInput() {
+  const suffix = randomUUID();
+  return {
+    name: `Restaurante Assistido ${suffix}`,
+    ownerName: 'Dono Assistido',
+    ownerEmail: `assisted-owner-${suffix}@mawall.invalid`,
+    onboardingRunId: `assisted-run-${suffix}`,
+  };
+}
 
 function signupInput(): SelfSignupInput {
   const suffix = randomUUID();
@@ -415,16 +725,35 @@ function buildStack(
   config: ConfigService,
   transport: FakeMailerAdapter,
 ): SelfSignupService {
+  return buildFullStack(prisma, config, transport).signup;
+}
+
+/**
+ * Mesma pilha do funil publico, com as pecas EXPOSTAS: as provas de perfil
+ * EXTERNAL_ADAPTER precisam falar direto com o provisionamento assistido
+ * (ONB-ASSISTED-001) e injetar falha no gancho comercial, sem duplicar fiacao.
+ */
+function buildFullStack(
+  prisma: PrismaService,
+  config: ConfigService,
+  transport: FakeMailerAdapter,
+): {
+  signup: SelfSignupService;
+  tenants: TenantsService;
+  mail: MailService;
+  commercial: CommercialProvisioningService;
+} {
   const audit = new AuditLogService(prisma);
   const identity = new IdentityActionService(prisma, config, audit);
   const capacity = {
     assertBranchCreationAllowedWithin: jest.fn().mockResolvedValue(undefined),
     assertUserActivationAllowedWithin: jest.fn().mockResolvedValue(undefined),
   } as unknown as ResourceCapacityService;
+  const commercial = new CommercialProvisioningService();
   const tenants = new TenantsService(
     prisma,
     audit,
-    new CommercialProvisioningService(),
+    commercial,
     capacity,
     identity,
     new TenantContextService(),
@@ -435,12 +764,48 @@ function buildStack(
     transport,
     new MailSuppressionService(prisma),
   );
-  return new SelfSignupService(
+  const signup = new SelfSignupService(
     prisma,
     tenants,
     mail,
     new TenantContextService(),
   );
+  return { signup, tenants, mail, commercial };
+}
+
+/**
+ * Mesma pilha de provisionamento, porem montada pelo CONTAINER do Nest e com a
+ * porta de cobranca ligada ao adapter fake.
+ *
+ * E a diferenca entre observar um contador solto e observar a porta: aqui
+ * qualquer peca do caminho assistido que venha a injetar
+ * BILLING_CHARGE_PROVIDER recebe exatamente este objeto, entao "zero
+ * cobrancas" e uma afirmacao sobre o produto, nao sobre um objeto que ninguem
+ * chamou.
+ */
+function buildProvisioningGraph(
+  prisma: PrismaService,
+  config: ConfigService,
+  billing: FakeBillingChargeProvider,
+): Promise<TestingModule> {
+  const capacity = {
+    assertBranchCreationAllowedWithin: jest.fn().mockResolvedValue(undefined),
+    assertUserActivationAllowedWithin: jest.fn().mockResolvedValue(undefined),
+  } as unknown as ResourceCapacityService;
+  return Test.createTestingModule({
+    providers: [
+      { provide: PrismaService, useValue: prisma },
+      { provide: ConfigService, useValue: config },
+      { provide: TenantContextService, useValue: new TenantContextService() },
+      { provide: ResourceCapacityService, useValue: capacity },
+      { provide: BILLING_CHARGE_PROVIDER, useValue: billing },
+      AuditActorContextService,
+      AuditLogService,
+      IdentityActionService,
+      CommercialProvisioningService,
+      TenantsService,
+    ],
+  }).compile();
 }
 
 async function seedTemplateTenant(prisma: PrismaService) {

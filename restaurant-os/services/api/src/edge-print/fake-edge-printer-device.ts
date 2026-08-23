@@ -7,6 +7,13 @@ import {
   EdgePrintRejectCode,
   parseEdgePrintJobEnvelope,
 } from '@restaurant-os/contracts';
+import {
+  EdgePrintDeviceCall,
+  EdgePrintDevicePort,
+  EdgePrintPrinterFault,
+  ProcessQueueOptions,
+  ProcessedDelivery,
+} from './edge-print-device.port';
 import { EdgePrintSpoolService } from './edge-print-spool.service';
 
 /**
@@ -31,25 +38,20 @@ export interface FakePrintedReceipt {
   bytes: Buffer;
 }
 
-export interface ProcessQueueOptions {
-  now?: Date;
-  max?: number;
-  leaseMs?: number;
-  /** Corrompe os bytes em transito (o checksum do envelope nao bate mais). */
-  corruptPayload?: boolean;
-  /** Imprime mas perde o ack no caminho de volta (simula queda de rede). */
-  dropAck?: boolean;
-}
-
-export interface ProcessedDelivery {
-  envelope: EdgePrintJobEnvelope;
-  ack: EdgePrintAck;
-  ackDelivered: boolean;
-}
-
-export class FakeEdgePrinterDevice {
+export class FakeEdgePrinterDevice implements EdgePrintDevicePort {
   /** Tudo que saiu no papel, na ordem. O teste de exactly-once conta aqui. */
   readonly printedReceipts: FakePrintedReceipt[] = [];
+
+  /** Registro das chamadas do laco puxa-imprime-confirma, na ordem. */
+  readonly calls: EdgePrintDeviceCall[] = [];
+
+  /**
+   * Estado FISICO da impressora. Diferente das falhas de transporte, ele
+   * dura ate alguem religar o aparelho ou repor o papel: enquanto estiver
+   * setado, todo envelope e rejeitado como PRINTER_ERROR (retryavel) sem
+   * encostar no papel.
+   */
+  private printerFault: EdgePrintPrinterFault | null = null;
 
   /**
    * Livro-razao duravel do agente: jobId -> ack ja emitido. E ele que
@@ -73,7 +75,17 @@ export class FakeEdgePrinterDevice {
       },
       now,
     );
+    this.calls.push({ name: 'pair' });
     return this.grant;
+  }
+
+  /** Impressora sem papel / desligada, ate `clearPrinterFault`. */
+  setPrinterFault(fault: EdgePrintPrinterFault): void {
+    this.printerFault = fault;
+  }
+
+  clearPrinterFault(): void {
+    this.printerFault = null;
   }
 
   get deviceId(): string {
@@ -96,6 +108,12 @@ export class FakeEdgePrinterDevice {
   processQueue(options: ProcessQueueOptions = {}): ProcessedDelivery[] {
     const identity = this.identity();
     const now = options.now ?? new Date();
+    if (options.offline) {
+      // Sem rede o agente nem chega ao spool: nenhuma tentativa e consumida
+      // e o job continua pendente do lado do servidor.
+      this.calls.push({ name: 'pull-skipped-offline' });
+      return [];
+    }
     const envelopes = this.spool.pull(
       {
         deviceId: identity.deviceId,
@@ -107,11 +125,31 @@ export class FakeEdgePrinterDevice {
     );
 
     return envelopes.map((clean) => {
+      this.calls.push({
+        name: 'pull',
+        jobId: clean.jobId,
+        attempt: clean.attempt,
+      });
       const envelope = options.corruptPayload ? corruptInTransit(clean) : clean;
       const ack = this.receive(envelope, now);
       let ackDelivered = false;
       if (!options.dropAck) {
-        this.spool.ack(ack, { deviceSecret: identity.deviceSecret }, now);
+        // Ack adulterado no transporte sai daqui como corpo invalido: quem
+        // recusa e o contrato do lado do servidor, nao o dispositivo.
+        this.spool.ack(
+          options.malformAck ? malformAckInTransit(ack) : ack,
+          { deviceSecret: identity.deviceSecret },
+          now,
+        );
+        this.calls.push({
+          name: 'ack',
+          jobId: ack.jobId,
+          attempt: ack.attempt,
+          outcome: ack.outcome,
+          ...(ack.rejectCode !== undefined
+            ? { rejectCode: ack.rejectCode }
+            : {}),
+        });
         ackDelivered = true;
       }
       return { envelope, ack, ackDelivered };
@@ -133,11 +171,30 @@ export class FakeEdgePrinterDevice {
     }
 
     const envelope = parseEdgePrintJobEnvelope(value);
+    this.calls.push({
+      name: 'receive',
+      jobId: envelope.jobId,
+      attempt: envelope.attempt,
+    });
 
     // Dedupe antes de encostar na impressora: reentrega de job ja impresso
     // reemite o MESMO ack.
     const remembered = this.ackLedger.get(envelope.jobId);
     if (remembered) return remembered;
+
+    if (this.printerFault) {
+      // Falha fisica: nada sai no papel e nada entra no livro-razao, entao a
+      // proxima entrega tenta de novo quando o balcao resolver.
+      return this.reject(
+        envelope,
+        'PRINTER_ERROR',
+        now,
+        undefined,
+        this.printerFault === 'PAPER_OUT'
+          ? 'Impressora sem papel.'
+          : 'Impressora offline.',
+      );
+    }
 
     const bytes = Buffer.from(envelope.payloadBase64, 'base64');
     const computed = createHash('sha256').update(bytes).digest('hex');
@@ -171,6 +228,7 @@ export class FakeEdgePrinterDevice {
     rejectCode: EdgePrintRejectCode,
     now: Date,
     computedChecksum?: string,
+    message?: string,
   ): EdgePrintAck {
     return {
       protocolVersion: EDGE_PRINT_PROTOCOL_VERSION,
@@ -180,6 +238,7 @@ export class FakeEdgePrinterDevice {
       outcome: 'REJECTED',
       checksumSha256: computedChecksum ?? envelope.checksumSha256,
       rejectCode,
+      ...(message !== undefined ? { message } : {}),
       ackedAt: now.toISOString(),
     };
   }
@@ -210,6 +269,14 @@ function probeUnsupportedVersion(value: unknown): EdgePrintJobEnvelope | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Resposta malformada no caminho de volta: o corpo do ack chega ilegivel ao
+ * servidor. O checksum e o campo mais exposto a truncamento de transporte.
+ */
+function malformAckInTransit(ack: EdgePrintAck): Record<string, unknown> {
+  return { ...ack, checksumSha256: 'resposta-truncada' };
 }
 
 /** Corrupcao de transporte: bytes mudam, o envelope continua bem-formado. */

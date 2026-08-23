@@ -17,6 +17,8 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import {
   BILLING_CHARGE_PROVIDER,
+  BillingChargeError,
+  type BillingChargeLookup,
   type BillingChargeOutcome,
   type BillingChargeProviderPort,
 } from './billing-charge.port';
@@ -86,6 +88,71 @@ export function chargeIdempotencyKey(
   attempt: number,
 ) {
   return `${externalInvoiceId}#a${attempt}`;
+}
+
+/**
+ * Marca, no proprio registro da fatura, que ESTA chave de cobranca saiu sem
+ * desfecho conhecido. E o unico estado que permite ao proximo tick CONSULTAR
+ * antes de cobrar de novo.
+ */
+const PENDING_CHARGE_KEY = 'pendingChargeKey';
+
+/**
+ * O que fazer com um erro da porta de cobranca.
+ *
+ * A porta declara `failureClass`/`retryable` por classe de falha e ate
+ * 23/08/2026 NENHUM codigo lia esses campos: todo erro caia no mesmo caminho
+ * "nao mexe no estado". Consequencia real de uma falha que nunca vai dar certo
+ * (resposta fora do contrato, pedido invalido, cobranca inexistente): a fatura
+ * ficava OPEN para sempre, chargeAttempts parado, a assinatura nunca virava
+ * PAST_DUE nem SUSPENDED — acesso de graca eterno, com uma linha de audit por
+ * tick por fatura.
+ *
+ *  - RETRY_SAME_KEY: desfecho DESCONHECIDO (timeout/indisponivel, ou erro nao
+ *    tipado do adapter). O dinheiro pode ter movido; o proximo tick reconcilia
+ *    pela MESMA chave antes de cobrar.
+ *  - RECONCILE_BEFORE_BURN: falha definitiva de forma AMBIGUA quanto ao efeito.
+ *    Retentar nunca vai aprovar, mas o pedido pode ter sido capturado — so
+ *    queima a tentativa depois que a consulta PROVAR que o provider nunca viu
+ *    a chave.
+ *  - BURN_ATTEMPT: falha definitiva DESTA tentativa cuja classe PROVA que o
+ *    efeito nao aconteceu. Queima a tentativa como uma recusa: degrau de
+ *    dunning e, esgotada a carencia, suspensao.
+ *  - HALT: provider desligado (BLK-BILLING-001). Nao e inadimplencia do
+ *    assinante: audita e para, sem queimar tentativa. O kill switch do tick ja
+ *    impede chegar aqui com o provider default-off.
+ *
+ * A REGRA que separa BURN_ATTEMPT de RECONCILE_BEFORE_BURN e uma so: queimar a
+ * tentativa cunha a chave #a(n+1) e manda dinheiro DE NOVO, entao so pode
+ * queimar a classe de falha que PROVA que nao houve efeito.
+ */
+export type ChargeErrorDisposition =
+  'RETRY_SAME_KEY' | 'RECONCILE_BEFORE_BURN' | 'BURN_ATTEMPT' | 'HALT';
+
+export function chargeErrorDisposition(error: unknown): ChargeErrorDisposition {
+  if (!(error instanceof BillingChargeError)) return 'RETRY_SAME_KEY';
+  if (error.failureClass === 'DISABLED') return 'HALT';
+  if (error.retryable) return 'RETRY_SAME_KEY';
+  // `retryable = false` responde "adianta retentar?", NAO "houve efeito?".
+  // MALFORMED e o desfecho AMBIGUO da porta: 200 com corpo ilegivel significa
+  // que o pedido FOI processado — o cartao pode estar capturado e a resposta e
+  // que nao deu para ler. Queimar aqui cunharia a chave da tentativa seguinte
+  // e cobraria a MESMA fatura duas vezes, com o primeiro pagamento perdido.
+  // NOT_FOUND e resposta LEGIVEL e estruturada do provider recusando o pedido:
+  // essa sim prova que nenhuma cobranca nasceu.
+  return error.failureClass === 'MALFORMED'
+    ? 'RECONCILE_BEFORE_BURN'
+    : 'BURN_ATTEMPT';
+}
+
+/**
+ * Rotulo do erro para audit/dunning. Erro TIPADO entra pelo `code` (constante
+ * fixa da porta): audit e metadata de fatura nunca copiam texto que um adapter
+ * real possa ter montado com payload, chave ou identidade do tenant.
+ */
+export function chargeErrorLabel(error: unknown): string {
+  if (error instanceof BillingChargeError) return error.code;
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -805,7 +872,7 @@ export class SubscriptionLifecycleService {
       }),
       this.prisma.billingInvoice.findFirst({
         where: { id: invoice.id, tenantId: invoice.tenantId },
-        select: { status: true, chargeAttempts: true },
+        select: { status: true, chargeAttempts: true, metadata: true },
       }),
     ]);
     if (
@@ -826,6 +893,20 @@ export class SubscriptionLifecycleService {
       invoice.externalInvoiceId,
       attempt,
     );
+    // A tentativa anterior saiu com desfecho DESCONHECIDO nesta MESMA chave:
+    // consultar antes de cobrar. Provider real expira a janela de idempotencia
+    // (Stripe: 24h) e um POST com a chave vencida cobra DE NOVO — a consulta e
+    // o unico jeito de descobrir que o dinheiro ja saiu.
+    if (readPendingChargeKey(currentInvoice.metadata) === idempotencyKey) {
+      const settled = await this.reconcilePendingCharge(
+        invoice,
+        attempt,
+        idempotencyKey,
+        now,
+        report,
+      );
+      if (settled) return;
+    }
     let outcome: BillingChargeOutcome;
     try {
       outcome = await this.chargeProvider.charge({
@@ -838,8 +919,30 @@ export class SubscriptionLifecycleService {
         idempotencyKey,
       });
     } catch (error) {
-      // Desfecho DESCONHECIDO (nao e recusa): nao mexe no estado. O proximo
-      // tick reusa a MESMA idempotencyKey e o provider resolve o replay.
+      const disposition = chargeErrorDisposition(error);
+      if (disposition === 'BURN_ATTEMPT') {
+        // Falha DEFINITIVA desta tentativa e SEM efeito no provider (a classe
+        // prova): tratar como recusa, senao a fatura fica OPEN para sempre e a
+        // conta usa o sistema de graca.
+        await this.recordChargeFailure(
+          invoice,
+          attempt,
+          chargeErrorLabel(error),
+          now,
+        );
+        report.chargesFailed += 1;
+        return;
+      }
+      if (
+        disposition === 'RETRY_SAME_KEY' ||
+        disposition === 'RECONCILE_BEFORE_BURN'
+      ) {
+        // Desfecho DESCONHECIDO ou AMBIGUO (nao e recusa): nao mexe no
+        // dinheiro, mas deixa a chave em voo marcada — e a marca que autoriza
+        // CONSULTAR antes de cobrar, aqui e no proximo tick se a consulta
+        // tambem cair.
+        await this.markPendingCharge(invoice, idempotencyKey);
+      }
       await this.audit.create({
         tenantId: invoice.tenantId,
         userId: LIFECYCLE_ACTOR,
@@ -848,9 +951,34 @@ export class SubscriptionLifecycleService {
         entityId: invoice.id,
         metadata: {
           idempotencyKey,
-          error: error instanceof Error ? error.message : String(error),
+          disposition,
+          error: chargeErrorLabel(error),
         },
       });
+      if (disposition === 'RECONCILE_BEFORE_BURN') {
+        // Falha que nunca vai aprovar, mas que NAO prova ausencia de efeito
+        // (corpo ilegivel = o pedido foi processado). Consultar a chave antes
+        // de queimar a tentativa: se o provider capturou, o desfecho e
+        // liquidado aqui e a chave #a(n+1) nunca nasce; se a consulta tambem
+        // falhar, a fatura fica em quarentena com a marca em voo.
+        const settled = await this.reconcilePendingCharge(
+          invoice,
+          attempt,
+          idempotencyKey,
+          now,
+          report,
+        );
+        if (settled) return;
+        // UNKNOWN: o provider nunca viu a chave. AGORA esta provado que nao
+        // houve efeito e a tentativa pode virar degrau de dunning.
+        await this.recordChargeFailure(
+          invoice,
+          attempt,
+          chargeErrorLabel(error),
+          now,
+        );
+        report.chargesFailed += 1;
+      }
       return;
     }
     if (outcome.status === 'SUCCEEDED') {
@@ -865,6 +993,87 @@ export class SubscriptionLifecycleService {
       );
       report.chargesFailed += 1;
     }
+  }
+
+  /**
+   * Resolve uma tentativa que ficou em desfecho DESCONHECIDO consultando o
+   * provider pela MESMA chave. Devolve `true` quando o tick nao deve cobrar:
+   * ou porque o desfecho ja existe la (liquidado aqui), ou porque a consulta
+   * tambem falhou e continua desconhecido — cobrar as cegas com a janela de
+   * idempotencia possivelmente vencida e dinheiro em dobro no cartao do dono.
+   */
+  private async reconcilePendingCharge(
+    invoice: DueInvoice,
+    attempt: number,
+    idempotencyKey: string,
+    now: Date,
+    report: LifecycleTickReport,
+  ): Promise<boolean> {
+    let lookup: BillingChargeLookup;
+    try {
+      lookup = await this.chargeProvider.getCharge({
+        tenantId: invoice.tenantId,
+        externalInvoiceId: invoice.externalInvoiceId,
+        idempotencyKey,
+      });
+    } catch (error) {
+      // Consulta sem resposta = QUARENTENA deliberada da fatura, nao dunning:
+      // queimar a tentativa aqui criaria a chave #a(n+1) e cobraria de novo um
+      // dinheiro que pode ja ter saido. A fatura fica parada com trilha de
+      // audit por tick ate o provider responder ou o super-admin reconciliar
+      // pela mao (BillingService.reconcile).
+      await this.audit.create({
+        tenantId: invoice.tenantId,
+        userId: LIFECYCLE_ACTOR,
+        action: 'commercial.subscription.charge_lookup_errored',
+        entity: 'BillingInvoice',
+        entityId: invoice.id,
+        metadata: { idempotencyKey, error: chargeErrorLabel(error) },
+      });
+      return true;
+    }
+    // UNKNOWN e o unico "pode cobrar": o provider nunca viu esta chave.
+    if (lookup.status === 'UNKNOWN') return false;
+    await this.audit.create({
+      tenantId: invoice.tenantId,
+      userId: LIFECYCLE_ACTOR,
+      action: 'commercial.subscription.charge_reconciled',
+      entity: 'BillingInvoice',
+      entityId: invoice.id,
+      metadata: { idempotencyKey, status: lookup.status },
+    });
+    if (lookup.status === 'SUCCEEDED') {
+      await this.recordChargeSuccess(invoice, lookup.externalPaymentId, now);
+      report.chargesSucceeded += 1;
+      return true;
+    }
+    await this.recordChargeFailure(invoice, attempt, lookup.failureCode, now);
+    report.chargesFailed += 1;
+    return true;
+  }
+
+  /**
+   * Grava a chave em voo no metadata da fatura. Sem lock de proposito: o valor
+   * e deterministico (a chave da tentativa corrente), entao dois ticks
+   * concorrentes escrevem o MESMO conteudo. Marca velha e inofensiva — a chave
+   * carrega o numero da tentativa, e tentativa ja registrada nunca volta a ser
+   * a corrente.
+   */
+  private async markPendingCharge(invoice: DueInvoice, idempotencyKey: string) {
+    const current = await this.prisma.billingInvoice.findFirst({
+      where: { id: invoice.id, tenantId: invoice.tenantId },
+      select: { metadata: true },
+    });
+    if (!current) return;
+    await this.prisma.billingInvoice.updateMany({
+      where: { id: invoice.id, tenantId: invoice.tenantId },
+      data: {
+        metadata: {
+          ...asJsonObject(current.metadata),
+          [PENDING_CHARGE_KEY]: idempotencyKey,
+        },
+      },
+    });
   }
 
   private async recordChargeSuccess(
@@ -1082,4 +1291,19 @@ function auditJson(value: unknown): Prisma.InputJsonValue | undefined {
   return value === null || value === undefined
     ? undefined
     : (JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue);
+}
+
+function asJsonObject(metadata: Prisma.JsonValue | null): Prisma.JsonObject {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return {};
+  }
+  return metadata;
+}
+
+/** Chave de cobranca em voo gravada na fatura, se houver. */
+function readPendingChargeKey(
+  metadata: Prisma.JsonValue | null,
+): string | null {
+  const pending = asJsonObject(metadata)[PENDING_CHARGE_KEY];
+  return typeof pending === 'string' ? pending : null;
 }

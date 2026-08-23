@@ -610,7 +610,9 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
             state as (typeof DEAD_LETTER_AVAILABLE_STATES)[number],
           ),
           queuedAt: new Date(job.timestamp).toISOString(),
-          data: this.isDeadLetterData(job.data) ? job.data : null,
+          data: this.isDeadLetterData(job.data)
+            ? this.projectDeadLetterEnvelope(job.data)
+            : null,
         };
       }),
     );
@@ -2958,6 +2960,35 @@ return 0
       typeof candidate.errorFingerprint === 'string' &&
       /^[a-f0-9]{64}$/.test(candidate.errorFingerprint)
     );
+  }
+
+  /**
+   * OPS-DLQ-001: `isDeadLetterData` e uma guarda de FORMA — ela exige os campos
+   * obrigatorios e nao recusa chaves extras. Devolver o corpo do job cru no
+   * inventario entregaria ao admin qualquer coisa que um produtor tenha gravado
+   * junto do envelope (payload do pedido, stack, tenantId). A barreira contra
+   * vazamento e esta projecao explicita: so os campos declarados saem.
+   */
+  private projectDeadLetterEnvelope(
+    data: DeadLetterJobData,
+  ): DeadLetterJobData {
+    const base = {
+      sourceQueue: data.sourceQueue,
+      sourceJobName: data.sourceJobName,
+      sourceJobRef: data.sourceJobRef,
+      attempts: data.attempts,
+      failedAt: data.failedAt,
+      errorType: data.errorType,
+      errorFingerprint: data.errorFingerprint,
+    };
+    if (data.schemaVersion === 2) {
+      return { ...base, schemaVersion: 2, scheduledAt: data.scheduledAt };
+    }
+    // Envelope legado (v1) pode nem declarar `scheduledAt`; a projecao preserva
+    // a ausencia em vez de inventar um campo que o produtor nunca gravou.
+    return Object.prototype.hasOwnProperty.call(data, 'scheduledAt')
+      ? { ...base, schemaVersion: 1, scheduledAt: data.scheduledAt ?? null }
+      : { ...base, schemaVersion: 1 };
   }
 
   private isDefinitionEnabled(

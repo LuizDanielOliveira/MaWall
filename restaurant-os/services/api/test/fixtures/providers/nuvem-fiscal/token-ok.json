@@ -1,0 +1,6 @@
+{
+  "access_token": "NUVEM-FISCAL-ACCESS-TOKEN-PLACEHOLDER",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "scope": "nfce"
+}

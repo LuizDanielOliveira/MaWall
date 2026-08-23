@@ -7,6 +7,7 @@ import {
   selectMailer,
 } from './mail-provider.factory';
 import { NoopMailer } from './noop.mailer';
+import { ResendMailerAdapter } from './resend.mailer';
 
 /**
  * MAIL-001 — selecao de adapter e fronteira de credencial.
@@ -39,11 +40,19 @@ function vault(): SecretResolverService {
 describe('selectMailer (MAIL-001)', () => {
   const fake = new FakeMailerAdapter();
   const noop = new NoopMailer();
+  const resend = new ResendMailerAdapter(
+    configStub({}),
+    new MailProviderCredentialsService(configStub({}), vault()),
+  );
 
-  it('usa noop por default e fake somente por opt-in', () => {
-    expect(selectMailer(undefined, fake, noop)).toBe(noop);
-    expect(selectMailer('noop', fake, noop)).toBe(noop);
-    expect(selectMailer('fake', fake, noop)).toBe(fake);
+  it('usa noop por default e fake/resend somente por opt-in', () => {
+    expect(selectMailer(undefined, fake, noop, resend)).toBe(noop);
+    expect(selectMailer('noop', fake, noop, resend)).toBe(noop);
+    expect(selectMailer('fake', fake, noop, resend)).toBe(fake);
+    expect(selectMailer('resend', fake, noop, resend)).toBe(resend);
+    // Valor desconhecido cai no noop, que falha alto: nunca num transporte
+    // escolhido por acidente.
+    expect(selectMailer('sendgrid', fake, noop, resend)).toBe(noop);
   });
 
   it('noop falha alto em vez de fingir entrega', async () => {

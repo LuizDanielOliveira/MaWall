@@ -1,0 +1,938 @@
+// OPS-ALERT-001 — corrente de alerta humano, ponta externa (perfil EXTERNAL_ADAPTER).
+//
+// O adapter sob prova e `alerts.mjs`: ele recebe uma observacao de check, decide
+// se vira alerta (dedupe por `check:<ambiente>:<check>` em KV), renderiza o texto
+// humano (`message.mjs`) e entrega no sink externo (webhook do Discord) por um
+// `fetcher` injetado. Cada `it` carrega o tipo de prova no nome:
+//   CONTRACT           — forma de entrada/saida, erros tipados, nenhum segredo vaza.
+//   FAKE_ADAPTER       — o sink fake registra cada chamada; nada escapa ao fetch global.
+//   FAULT_INJECTION    — 429/5xx/timeout/rede/resposta malformada/KV fora.
+//   REPLAY_IDEMPOTENCY — N observacoes iguais = 1 envio; re-tick identico nao regrava.
+//   CONCURRENCY        — duas requisicoes simultaneas na MESMA chave de dedupe.
+//   NEGATIVE_AUTH      — a boca HTTP que escreve nesta corrente recusa quem nao tem o token.
+//
+// A corrente tem DUAS bocas de escrita, e a segunda e HTTP: `POST /alerts` e
+// `POST /heartbeat` chamam `recordObservation` de dentro de handlers de
+// requisicao (`ingest.mjs`), nao so o cron. Por isso as provas de CONCURRENCY e
+// de NEGATIVE_AUTH entram pela rota real (`routeRequest`), nao pelo adapter.
+//
+// Sem acento de proposito (catraca i18n): o texto humano com acento mora em
+// `message.mjs` e e coberto por `message.test.mjs`.
+
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+
+import {
+  buildAlert,
+  deliverAlert,
+  readState,
+  recordObservation,
+  sendToChannel,
+  stateKey,
+} from "../src/alerts.mjs";
+import { routeRequest, runScheduledSafely } from "../src/index.mjs";
+import { runDueProbes } from "../src/probes.mjs";
+import {
+  MemoryKv,
+  NOW,
+  SHA,
+  enabledEnvironment,
+  healthyFetcher,
+  post,
+  readTestWatchdogConfig,
+  seedBackup,
+  withTestBackups,
+} from "./helpers.mjs";
+
+/*
+ * FAKE_ADAPTER, no arquivo inteiro: NENHUM it pode falar com o fetch global.
+ * A corrente so atravessa portas injetadas, e um refactor que esquecesse de
+ * repassar o `fetcher` sairia batendo em discord.com de verdade — verde nos
+ * its que nao armam a propria armadilha e com um POST real para fora.
+ */
+const REAL_FETCH = globalThis.fetch;
+before(() => {
+  globalThis.fetch = async (input) => {
+    throw new Error(`fetch global proibido nesta suite: ${String(input)}`);
+  };
+});
+after(() => {
+  globalThis.fetch = REAL_FETCH;
+});
+
+const MINUTE = 60 * 1_000;
+const CHECK = "api-ready";
+const CHECK_KEY = stateKey("production", CHECK);
+const DELIVERY_KEY = "delivery:production:latest";
+// Placeholder MAIUSCULO, nunca um token real: o que importa e que ESTA string
+// nunca apareca em texto, estado ou log.
+const WEBHOOK_TOKEN = "DISCORD_WEBHOOK_TOKEN_PLACEHOLDER_0000000000";
+const WEBHOOK_URL = `https://discord.com/api/webhooks/123456789/${WEBHOOK_TOKEN}`;
+
+/**
+ * FAKE_ADAPTER: sink do Discord em memoria. Registra TODA chamada (url, metodo,
+ * cabecalhos, corpo decodificado, modo de redirect, sinal de timeout) e responde
+ * pelo roteiro enfileirado — sem roteiro, responde 204 como o Discord real
+ * responde a um webhook aceito.
+ */
+class FakeDiscordSink {
+  calls = [];
+  #script = [];
+  #gate = null;
+
+  enqueue(...steps) {
+    this.#script.push(...steps);
+    return this;
+  }
+
+  /**
+   * CONCURRENCY: segura TODA entrega ate quem chamou soltar. E a barreira que
+   * mantem a primeira requisicao parada no meio do ler-decidir-gravar enquanto
+   * a segunda tenta passar por cima.
+   */
+  hold() {
+    let release;
+    this.#gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    return () => {
+      this.#gate = null;
+      release();
+    };
+  }
+
+  fetcher = async (input, init = {}) => {
+    let body = init.body;
+    try {
+      body = JSON.parse(init.body);
+    } catch {
+      // Corpo que nao e JSON fica cru para o teste acusar.
+    }
+    this.calls.push({
+      url: String(input),
+      method: init.method,
+      headers: init.headers,
+      redirect: init.redirect,
+      signal: init.signal,
+      // O CONJUNTO de opcoes, nao so as que o teste conhece: o incidente de
+      // 16/08 foi uma opcao que o Node aceita e o workerd recusa.
+      initKeys: Object.keys(init).sort(),
+      body,
+    });
+    if (this.#gate) await this.#gate;
+    const step = this.#script.length > 0 ? this.#script.shift() : http(204);
+    return step();
+  };
+}
+
+/** Deixa o event loop girar de verdade (microtarefas + timers). */
+async function drainEventLoop(turns = 5) {
+  for (let turn = 0; turn < turns; turn += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  }
+}
+
+/** Espera uma condicao acontecer sem prender o teste para sempre. */
+async function until(condition, label) {
+  for (let turn = 0; turn < 500; turn += 1) {
+    if (condition()) return;
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  }
+  throw new Error(`condicao nunca aconteceu: ${label}`);
+}
+
+/**
+ * Envelope do Alertmanager como o receiver real manda. `status` "firing" vira
+ * observacao imediata; "resolved" vira observacao saudavel.
+ */
+function alertmanagerEnvelope(status, overrides = {}) {
+  return {
+    version: "4",
+    groupKey: "{}:{alertname=\"ApiReadyDown\"}",
+    truncatedAlerts: 0,
+    status,
+    receiver: "mawall-watchdog",
+    groupLabels: {},
+    commonLabels: {},
+    commonAnnotations: {},
+    externalURL: "https://alertmanager.example.invalid",
+    alerts: [
+      {
+        status,
+        labels: {
+          alertname: "ApiReadyDown",
+          environment: "production",
+          check: CHECK,
+          code: "READY_DATABASE_DOWN",
+          severity: "critical",
+        },
+        annotations: { summary: "banco fora" },
+        startsAt: NOW.toISOString(),
+        endsAt: minutesAfter(60).toISOString(),
+        generatorURL: "https://prometheus.example.invalid/graph",
+        fingerprint: "abc123",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function http(status) {
+  return () => new Response(null, { status });
+}
+
+function throws(name, message) {
+  return () => {
+    const error = new Error(message);
+    error.name = name;
+    throw error;
+  };
+}
+
+function resolves(value) {
+  return () => value;
+}
+
+/**
+ * KV em memoria que conta escritas por chave e pode ser derrubado por operacao
+ * (`failOn.get` / `failOn.put`) ou so para um prefixo de chave.
+ */
+class CountingKv extends MemoryKv {
+  puts = new Map();
+  failOn = { get: null, put: null };
+
+  async get(key, type) {
+    if (this.failOn.get !== null && key.startsWith(this.failOn.get)) {
+      throw new Error("KV GET failed: 500 internal error");
+    }
+    return super.get(key, type);
+  }
+
+  async put(key, value) {
+    if (this.failOn.put !== null && key.startsWith(this.failOn.put)) {
+      throw new Error("KV PUT failed: 429 rate limited (10048)");
+    }
+    this.puts.set(key, (this.puts.get(key) ?? 0) + 1);
+    return super.put(key, value);
+  }
+}
+
+function scenario(overrides = {}) {
+  const kv = new CountingKv();
+  const sink = new FakeDiscordSink();
+  const environment = enabledEnvironment({
+    WATCHDOG_STATE: kv,
+    DISCORD_WEBHOOK_URL: WEBHOOK_URL,
+    ...overrides,
+  });
+  const config = readTestWatchdogConfig(environment);
+  return { kv, sink, environment, config };
+}
+
+function failing(at, overrides = {}) {
+  return {
+    check: CHECK,
+    ok: false,
+    observedAt: at.toISOString(),
+    code: "READY_DATABASE_DOWN",
+    definition: "0badc0de",
+    releaseSha: SHA,
+    ...overrides,
+  };
+}
+
+function healthy(at, overrides = {}) {
+  return {
+    check: CHECK,
+    ok: true,
+    observedAt: at.toISOString(),
+    definition: "0badc0de",
+    releaseSha: SHA,
+    ...overrides,
+  };
+}
+
+function minutesAfter(minutes) {
+  return new Date(NOW.getTime() + minutes * MINUTE);
+}
+
+async function captureConsoleError(run) {
+  const lines = [];
+  const original = console.error;
+  console.error = (...parts) => {
+    lines.push(parts.map(String).join(" "));
+  };
+  try {
+    return { result: await run(), lines };
+  } finally {
+    console.error = original;
+  }
+}
+
+const ALERT = Object.freeze({
+  severity: "SEV1",
+  environment: "production",
+  check: CHECK,
+  observedAt: NOW.toISOString(),
+  releaseSha: SHA.slice(0, 12),
+  code: "READY_DATABASE_DOWN",
+  firstFailureAt: minutesAfter(-5).toISOString(),
+  consecutiveFailures: 2,
+  runbook: "observability-watchdog",
+});
+
+describe("OPS-ALERT-001 corrente de alerta humano: sink externo (Discord)", () => {
+  it("CONTRACT: buildAlert fecha o envelope do alerta (severidade, codigo, check, ambiente, sha curto, runbook) e o congela", () => {
+    const { config } = scenario();
+    const alert = buildAlert(config, {
+      severity: "SEV2",
+      check: "api-fleet",
+      observedAt: NOW.toISOString(),
+      releaseSha: SHA,
+      code: "FLEET_JOBS_DOWN",
+      firstFailureAt: minutesAfter(-10).toISOString(),
+      consecutiveFailures: 3,
+    });
+    assert.deepEqual(alert, {
+      severity: "SEV2",
+      environment: "production",
+      check: "api-fleet",
+      observedAt: NOW.toISOString(),
+      releaseSha: SHA.slice(0, 12),
+      code: "FLEET_JOBS_DOWN",
+      firstFailureAt: minutesAfter(-10).toISOString(),
+      consecutiveFailures: 3,
+      runbook: "observability-watchdog",
+    });
+    assert.ok(Object.isFrozen(alert));
+    assert.equal(
+      buildAlert(config, { ...alert, releaseSha: undefined }).releaseSha,
+      null,
+    );
+    // A chave de deduplicacao e derivada so de ambiente + check, nunca do
+    // texto, da hora ou do codigo: e ela que segura o "ja avisei".
+    assert.equal(CHECK_KEY, "check:production:api-ready");
+  });
+
+  it("CONTRACT: observacao fora do contrato e recusada com erro tipado antes de tocar KV ou o canal", async () => {
+    const { kv, sink, config } = scenario();
+    const cases = [
+      [failing(NOW, { check: "API READY" }), /OBSERVATION_CHECK_INVALID/u],
+      [failing(NOW, { observedAt: "ontem" }), /OBSERVATION_TIME_INVALID/u],
+      [failing(NOW, { code: "nao-e-codigo" }), /OBSERVATION_CODE_INVALID/u],
+      [failing(NOW, { severity: "SEV9" }), /OBSERVATION_SEVERITY_INVALID/u],
+    ];
+    for (const [observation, expected] of cases) {
+      await assert.rejects(
+        recordObservation(config, observation, { fetcher: sink.fetcher }),
+        expected,
+      );
+    }
+    assert.equal(sink.calls.length, 0);
+    assert.equal(kv.values.size, 0);
+  });
+
+  it("CONTRACT: o sink recebe POST JSON {content} com redirect manual e timeout, e devolve o veredito tipado", async () => {
+    const { kv, sink, config } = scenario();
+
+    await deliverAlert(config, ALERT, { fetcher: sink.fetcher });
+
+    assert.equal(sink.calls.length, 1);
+    const [call] = sink.calls;
+    assert.equal(call.url, WEBHOOK_URL);
+    assert.equal(call.method, "POST");
+    assert.equal(call.headers["Content-Type"], "application/json");
+    assert.equal(call.redirect, "manual");
+    // TRAVA DE OPCOES DE FETCH: o canal do dono ficou mudo por uma opcao que o
+    // Node ACEITA e o workerd RECUSA (`redirect: "error"`), com a suite verde
+    // em cima. Fixar o conjunto inteiro faz qualquer opcao nova parar aqui —
+    // inclusive uma que este runtime aceitaria em silencio.
+    assert.deepEqual(call.initKeys, [
+      "body",
+      "headers",
+      "method",
+      "redirect",
+      "signal",
+    ]);
+    assert.deepEqual(Object.keys(call.body), ["content"]);
+    assert.equal(typeof call.body.content, "string");
+    assert.ok(call.body.content.length <= 2_000);
+    // Texto humano: gravidade, consequencia, o que fazer e o detalhe por ultimo.
+    const lines = call.body.content.split("\n");
+    assert.match(lines[0], /URGENTE/u);
+    assert.match(lines[3], /^O que fazer: /u);
+    assert.match(lines[4], /^Detalhe t.cnico: /u);
+    assert.match(lines[4], /erro=READY_DATABASE_DOWN/u);
+    assert.match(lines[4], /gravidade=SEV1/u);
+    assert.match(lines[4], /falhas seguidas=2/u);
+    assert.match(lines[4], new RegExp(`vers.o=${SHA.slice(0, 12)}`, "u"));
+
+    const outcome = await sendToChannel(config.alertChannel, "texto", {
+      fetcher: sink.fetcher,
+    });
+    assert.deepEqual(outcome, {
+      delivered: true,
+      channel: "discord",
+      code: "DELIVERED",
+      detail: null,
+      reason: null,
+    });
+    assert.deepEqual(JSON.parse(kv.values.get(DELIVERY_KEY)), {
+      version: 1,
+      observedAt: ALERT.observedAt,
+      status: "delivered",
+      channel: "discord",
+      code: "DELIVERED",
+      detail: null,
+    });
+  });
+
+  it("CONTRACT: nem o texto do alerta, nem o estado em KV, nem o erro, nem o log carregam a URL do webhook ou o token", async () => {
+    const { kv, sink, config } = scenario();
+    // O erro de rede do runtime costuma citar a URL inteira — com o token.
+    sink.enqueue(throws("TypeError", `fetch failed: ${WEBHOOK_URL}`));
+
+    const { lines } = await captureConsoleError(async () => {
+      await assert.rejects(
+        deliverAlert(config, ALERT, { fetcher: sink.fetcher }),
+        (error) => {
+          assert.equal(error.message, "RECEIVER_DELIVERY_FAILED");
+          return true;
+        },
+      );
+      await deliverAlert(config, ALERT, { fetcher: sink.fetcher });
+    });
+
+    const leak = /discord\.com|WEBHOOK_TOKEN_PLACEHOLDER|https?:/iu;
+    assert.equal(sink.calls.length, 2);
+    assert.doesNotMatch(sink.calls[1].body.content, leak);
+    for (const [key, value] of kv.values) {
+      assert.doesNotMatch(value, leak, `estado ${key} vazou segredo`);
+    }
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^WATCHDOG_DELIVERY_FAILED channel=discord code=RECEIVER_REQUEST_REJECTED name=TypeError/u);
+    assert.doesNotMatch(lines[0], leak);
+    assert.match(lines[0], /reason=fetch failed: \[url\]/u);
+  });
+
+  it("FAKE_ADAPTER: a corrente fala so com o fetcher injetado — o fake registra cada chamada e nada escapa para o fetch global", async () => {
+    const { kv, sink, config } = scenario();
+    const globalCalls = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (input) => {
+      globalCalls.push(String(input));
+      throw new Error("fetch global nao deveria ser usado");
+    };
+    try {
+      await recordObservation(config, failing(NOW), { fetcher: sink.fetcher });
+      const second = await recordObservation(config, failing(minutesAfter(5)), {
+        fetcher: sink.fetcher,
+      });
+      assert.deepEqual(second, { alerted: true, recovered: false });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    assert.equal(globalCalls.length, 0);
+    assert.equal(sink.calls.length, 1);
+    assert.equal(sink.calls[0].url, WEBHOOK_URL);
+    assert.match(sink.calls[0].body.content, /erro=READY_DATABASE_DOWN/u);
+    // E o estado passou pelo KV fake, nao por nenhum binding real.
+    assert.equal(kv.puts.get(CHECK_KEY), 2);
+    assert.equal(kv.puts.get(DELIVERY_KEY), 1);
+  });
+
+  it("FAULT_INJECTION: Discord 429 nao queima a deduplicacao — o estado fica em 'failing', a falha e registrada e o proximo tick reenvia", async () => {
+    const { kv, sink, config } = scenario();
+    await recordObservation(config, failing(NOW), { fetcher: sink.fetcher });
+    const before = await readState(kv, CHECK_KEY);
+
+    sink.enqueue(http(429));
+    const { result: settled, lines } = await captureConsoleError(() =>
+      recordObservation(config, failing(minutesAfter(5)), {
+        fetcher: sink.fetcher,
+      }).then(
+        (value) => ({ status: "resolved", value }),
+        (error) => ({ status: "rejected", message: error.message }),
+      ),
+    );
+
+    // 0) a invariante: sem entrega confirmada o estado NAO vira `alerting` —
+    //    senao o proximo tick deduplica um alerta que o dono nunca recebeu.
+    assert.equal((await readState(kv, CHECK_KEY)).phase, "failing");
+    // 1) a tentativa existiu, ficou registrada (KV + log) e foi sinalizada a
+    //    quem chamou — nunca engolida em silencio
+    assert.deepEqual(settled, {
+      status: "rejected",
+      message: "RECEIVER_DELIVERY_FAILED",
+    });
+    assert.equal(sink.calls.length, 1);
+    assert.deepEqual(JSON.parse(kv.values.get(DELIVERY_KEY)), {
+      version: 1,
+      observedAt: minutesAfter(5).toISOString(),
+      status: "failed",
+      channel: "discord",
+      code: "RECEIVER_HTTP_ERROR",
+      detail: "status=429",
+    });
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /WATCHDOG_DELIVERY_FAILED .*code=RECEIVER_HTTP_ERROR status=429/u);
+    // 2) o estado anterior foi preservado: nada de `alerting` sem entrega
+    const after = await readState(kv, CHECK_KEY);
+    assert.deepEqual(after, before);
+    assert.equal(after.phase, "failing");
+    assert.equal(after.lastAlertAt, null);
+
+    // 3) o tick seguinte tenta de novo e desta vez o dono recebe
+    const retried = await recordObservation(config, failing(minutesAfter(10)), {
+      fetcher: sink.fetcher,
+    });
+    assert.deepEqual(retried, { alerted: true, recovered: false });
+    assert.equal(sink.calls.length, 2);
+    const state = await readState(kv, CHECK_KEY);
+    assert.equal(state.phase, "alerting");
+    assert.equal(state.lastAlertAt, minutesAfter(10).toISOString());
+    // O placar conta observacoes PERSISTIDAS: a do tick com 429 foi descartada
+    // junto com a promocao (estado anterior intacto), entao o reenvio sai com
+    // 2 falhas seguidas, nao 3 — e o "desde quando" continua sendo o primeiro.
+    assert.equal(state.consecutiveFailures, 2);
+    assert.equal(state.firstFailureAt, NOW.toISOString());
+    assert.match(sink.calls[1].body.content, /falhas seguidas=2/u);
+  });
+
+  it("FAULT_INJECTION: 5xx, timeout, erro de rede e resposta malformada viram vereditos tipados distintos — e nenhum promove o estado", async () => {
+    const faults = [
+      [http(503), "RECEIVER_HTTP_ERROR", "status=503"],
+      [http(500), "RECEIVER_HTTP_ERROR", "status=500"],
+      [http(302), "RECEIVER_REDIRECTED", "status=302"],
+      [throws("TimeoutError", "The operation was aborted due to timeout"), "RECEIVER_TIMEOUT", "name=TimeoutError"],
+      [throws("AbortError", "aborted"), "RECEIVER_TIMEOUT", "name=AbortError"],
+      [throws("Error", "ECONNRESET"), "RECEIVER_NETWORK_ERROR", "name=Error"],
+      [throws("TypeError", "fetch failed"), "RECEIVER_REQUEST_REJECTED", "name=TypeError"],
+      // Resposta que nao e uma Response: sem status inteiro e sem `ok`.
+      [resolves({ status: "weird", body: "<html>" }), "RECEIVER_HTTP_ERROR", "status=0"],
+      [resolves(null), "RECEIVER_HTTP_ERROR", "status=0"],
+    ];
+    for (const [fault, code, detail] of faults) {
+      const { kv, sink, config } = scenario();
+      await recordObservation(config, failing(NOW), { fetcher: sink.fetcher });
+      const before = await readState(kv, CHECK_KEY);
+
+      const outcome = await sendToChannel(config.alertChannel, "texto", {
+        fetcher: sink.enqueue(fault).fetcher,
+      });
+      assert.equal(outcome.delivered, false, `${code} deveria falhar`);
+      assert.equal(outcome.code, code);
+      assert.equal(outcome.detail, detail);
+      assert.equal(outcome.channel, "discord");
+
+      sink.enqueue(fault);
+      await captureConsoleError(() =>
+        assert.rejects(
+          recordObservation(config, failing(minutesAfter(5)), {
+            fetcher: sink.fetcher,
+          }),
+          /RECEIVER_DELIVERY_FAILED/u,
+        ),
+      );
+      assert.deepEqual(await readState(kv, CHECK_KEY), before, `${code} mudou o estado`);
+      const delivery = JSON.parse(kv.values.get(DELIVERY_KEY));
+      assert.equal(delivery.status, "failed");
+      assert.equal(delivery.code, code);
+      assert.equal(delivery.detail, detail);
+      assert.equal(sink.calls.length, 2);
+    }
+  });
+
+  it("FAULT_INJECTION: o prazo do config corta a entrega travada — o sinal aborta de verdade e o veredito sai RECEIVER_TIMEOUT", async () => {
+    const { kv, config } = scenario();
+    // O prazo real de producao. Encurtado abaixo so para caber num teste: o
+    // que se prova e que a entrega LE este campo e que o sinal dispara.
+    assert.equal(config.requestTimeoutMs, 4_000);
+    const signals = [];
+    const stalled = async (_input, init = {}) => {
+      signals.push(init.signal);
+      // Sink que nunca responde: quem corta a chamada e o AbortSignal montado
+      // pela corrente, nao o teste.
+      return new Promise((_resolve, reject) => {
+        init.signal.addEventListener("abort", () => {
+          reject(init.signal.reason);
+        });
+      });
+    };
+
+    // O relogio de `AbortSignal.timeout` e um timer sem referencia: no Worker
+    // ha uma requisicao viva segurando o laco, aqui nao ha nada — sem este
+    // batimento o processo termina antes de o sinal disparar.
+    const keepAlive = setInterval(() => {}, 5);
+    const started = Date.now();
+    try {
+      await captureConsoleError(() =>
+        assert.rejects(
+          deliverAlert({ ...config, requestTimeoutMs: 20 }, ALERT, {
+            fetcher: stalled,
+          }),
+          /RECEIVER_DELIVERY_FAILED/u,
+        ),
+      );
+    } finally {
+      clearInterval(keepAlive);
+    }
+    const elapsed = Date.now() - started;
+
+    assert.equal(signals.length, 1);
+    assert.ok(signals[0] instanceof AbortSignal);
+    assert.equal(signals[0].aborted, true);
+    assert.equal(signals[0].reason.name, "TimeoutError");
+    // Prazo do config, nao o padrao interno de 4 s: com o padrao a chamada
+    // teria ficado presa 4 segundos.
+    assert.ok(elapsed < 1_000, `entrega travada por ${elapsed}ms`);
+    assert.deepEqual(JSON.parse(kv.values.get(DELIVERY_KEY)), {
+      version: 1,
+      observedAt: ALERT.observedAt,
+      status: "failed",
+      channel: "discord",
+      code: "RECEIVER_TIMEOUT",
+      detail: "name=TimeoutError",
+    });
+  });
+
+  it("FAULT_INJECTION: falha no meio da operacao (entregue, KV recusa gravar) nao perde o alerta — o estado anterior fica e o tick seguinte reenvia", async () => {
+    const { kv, sink, config } = scenario();
+    await recordObservation(config, failing(NOW), { fetcher: sink.fetcher });
+    const before = await readState(kv, CHECK_KEY);
+
+    // A entrega sai (204), mas a escrita que a seguiria falha.
+    kv.failOn.put = "delivery:";
+    await assert.rejects(
+      recordObservation(config, failing(minutesAfter(5)), {
+        fetcher: sink.fetcher,
+      }),
+      /KV PUT failed/u,
+    );
+    assert.equal(sink.calls.length, 1);
+    assert.deepEqual(await readState(kv, CHECK_KEY), before);
+
+    // Entrega-pelo-menos-uma-vez: KV de volta, o tick seguinte fecha o ciclo.
+    kv.failOn.put = null;
+    const retried = await recordObservation(config, failing(minutesAfter(10)), {
+      fetcher: sink.fetcher,
+    });
+    assert.deepEqual(retried, { alerted: true, recovered: false });
+    assert.equal(sink.calls.length, 2);
+    assert.equal((await readState(kv, CHECK_KEY)).phase, "alerting");
+  });
+
+  it("FAULT_INJECTION: KV indisponivel nao derruba o tick — as sondas seguem, cada resultado sai carimbado e o cron avisa em vez de morrer", async () => {
+    // (a) KV fora so para o estado dos checks: o laco de sondas completa.
+    const partial = scenario();
+    seedBackup(partial.environment.BACKUPS);
+    partial.kv.failOn.get = "check:";
+    const results = await captureConsoleError(() =>
+      runDueProbes(partial.config, {
+        now: NOW,
+        force: true,
+        fetcher: healthyFetcher({
+          override: async (url) =>
+            url.endsWith("/health/ready")
+              ? new Response(null, { status: 503 })
+              : undefined,
+        }),
+      }),
+    );
+    assert.equal(results.result.length, 11);
+    // O ROTULO APONTA PARA O LUGAR CERTO: aqui quem caiu foi o KV de estado, e
+    // nao o receiver. `!== null` deixaria passar `undefined` e deixaria passar
+    // "RECEIVER_DELIVERY_FAILED" — mandando quem le investigar o Discord por um
+    // problema que nao e dele.
+    assert.deepEqual(
+      [
+        ...new Set(
+          results.result.map(({ notificationError }) => notificationError),
+        ),
+      ],
+      ["OBSERVATION_NOT_RECORDED"],
+    );
+    assert.equal(results.result.find(({ check }) => check === CHECK).code, "HTTP_UNAVAILABLE");
+    assert.equal(results.result.find(({ check }) => check === "api-live").ok, true);
+
+    // (b) KV fora por inteiro: o cron nao morre calado — vira status "failed",
+    // log e alerta humano de "vigia parou", pelo canal do dono. A corrente
+    // inteira (cron -> deadman/sondas -> recordObservation -> sendToChannel)
+    // roda com o fetch global armadilhado: nada pode escapar do fake.
+    const total = scenario();
+    seedBackup(total.environment.BACKUPS);
+    total.kv.failOn.get = "";
+    total.kv.failOn.put = "";
+    const escaped = [];
+    const originalGlobalFetch = globalThis.fetch;
+    globalThis.fetch = async (input) => {
+      escaped.push(String(input));
+      throw new Error("fetch global nao deveria ser usado");
+    };
+    let scheduled;
+    try {
+      scheduled = await captureConsoleError(() =>
+        runScheduledSafely(
+          total.environment,
+          withTestBackups(total.environment, {
+            now: NOW,
+            force: true,
+            fetcher: healthyFetcher({
+              override: async (url, init) =>
+                url.includes("discord.com")
+                  ? total.sink.fetcher(url, init)
+                  : undefined,
+            }),
+          }),
+        ),
+      );
+    } finally {
+      globalThis.fetch = originalGlobalFetch;
+    }
+    const { result, lines } = scheduled;
+    assert.deepEqual(escaped, []);
+    assert.deepEqual(result, {
+      status: "failed",
+      code: "WATCHDOG_SCHEDULED_FAILED",
+      checks: [],
+      notified: true,
+    });
+    assert.equal(total.sink.calls.length, 1);
+    assert.match(total.sink.calls[0].body.content, /vigia do sistema parou de rodar/u);
+    assert.match(total.sink.calls[0].body.content, /erro=WATCHDOG_SCHEDULED_FAILED/u);
+    assert.ok(lines.some((line) => line.startsWith("WATCHDOG_SCHEDULED_FAILED")));
+  });
+
+  it("REPLAY_IDEMPOTENCY: a mesma falha observada N vezes gera exatamente 1 envio, e o estado 'alerting' identico nao regrava KV", async () => {
+    const { kv, sink, config } = scenario();
+    await recordObservation(config, failing(NOW), { fetcher: sink.fetcher });
+    const alerted = await recordObservation(config, failing(minutesAfter(5)), {
+      fetcher: sink.fetcher,
+    });
+    assert.deepEqual(alerted, { alerted: true, recovered: false });
+    const putsAfterAlert = kv.puts.get(CHECK_KEY);
+    const stateAfterAlert = kv.values.get(CHECK_KEY);
+
+    // Dez ticks seguintes (5 em 5 min, dentro da hora): mesma falha, mesmo sha.
+    for (let tick = 2; tick <= 11; tick += 1) {
+      const replay = await recordObservation(
+        config,
+        failing(minutesAfter(5 * tick)),
+        { fetcher: sink.fetcher },
+      );
+      assert.deepEqual(replay, {
+        alerted: false,
+        recovered: false,
+        deduplicated: true,
+      });
+    }
+    assert.equal(sink.calls.length, 1);
+    assert.equal(kv.puts.get(CHECK_KEY), putsAfterAlert);
+    assert.equal(kv.values.get(CHECK_KEY), stateAfterAlert);
+    assert.equal(kv.puts.get(DELIVERY_KEY), 1);
+
+    // Reexecutar EXATAMENTE a mesma observacao (mesmo observedAt) em estado
+    // terminal e no-op: nenhum envio, nenhuma escrita.
+    const same = await recordObservation(config, failing(minutesAfter(5)), {
+      fetcher: sink.fetcher,
+    });
+    assert.deepEqual(same, { alerted: false, recovered: false, deduplicated: true });
+    assert.equal(sink.calls.length, 1);
+    assert.equal(kv.puts.get(CHECK_KEY), putsAfterAlert);
+  });
+
+  it("REPLAY_IDEMPOTENCY: mudar o codigo da falha regrava o estado mas continua sem reenviar — so a recuperacao abre um novo envio", async () => {
+    const { kv, sink, config } = scenario();
+    await recordObservation(config, failing(NOW), { fetcher: sink.fetcher });
+    await recordObservation(config, failing(minutesAfter(5)), {
+      fetcher: sink.fetcher,
+    });
+    const putsAfterAlert = kv.puts.get(CHECK_KEY);
+
+    const changed = await recordObservation(
+      config,
+      failing(minutesAfter(10), { code: "READY_JOBS_DOWN" }),
+      { fetcher: sink.fetcher },
+    );
+    assert.deepEqual(changed, { alerted: false, recovered: false, deduplicated: true });
+    assert.equal(sink.calls.length, 1);
+    assert.equal(kv.puts.get(CHECK_KEY), putsAfterAlert + 1);
+    const state = await readState(kv, CHECK_KEY);
+    assert.equal(state.phase, "alerting");
+    assert.equal(state.code, "READY_JOBS_DOWN");
+    assert.equal(state.lastAlertAt, minutesAfter(5).toISOString());
+
+    const recovered = await recordObservation(config, healthy(minutesAfter(15)), {
+      fetcher: sink.fetcher,
+    });
+    assert.deepEqual(recovered, { alerted: false, recovered: true });
+    assert.equal(sink.calls.length, 2);
+    assert.match(sink.calls[1].body.content, /NORMALIZADO/u);
+    assert.match(sink.calls[1].body.content, /erro=RECOVERED/u);
+  });
+
+  it("REPLAY_IDEMPOTENCY: re-tick saudavel com estado identico nao regrava KV nem reenvia, e a recuperacao sai uma vez so", async () => {
+    const { kv, sink, config } = scenario();
+    await recordObservation(config, failing(NOW), { fetcher: sink.fetcher });
+    await recordObservation(config, failing(minutesAfter(5)), {
+      fetcher: sink.fetcher,
+    });
+    await recordObservation(config, healthy(minutesAfter(10)), {
+      fetcher: sink.fetcher,
+    });
+    assert.equal(sink.calls.length, 2);
+    const putsAfterRecovery = kv.puts.get(CHECK_KEY);
+    const stateAfterRecovery = kv.values.get(CHECK_KEY);
+
+    for (let tick = 3; tick <= 12; tick += 1) {
+      const replay = await recordObservation(
+        config,
+        healthy(minutesAfter(5 * tick)),
+        { fetcher: sink.fetcher },
+      );
+      assert.deepEqual(replay, { alerted: false, recovered: false });
+    }
+    assert.equal(sink.calls.length, 2);
+    assert.equal(kv.puts.get(CHECK_KEY), putsAfterRecovery);
+    assert.equal(kv.values.get(CHECK_KEY), stateAfterRecovery);
+
+    // Passada uma hora o relogio ganha UM refresh (age do /metrics), sem envio.
+    await recordObservation(config, healthy(minutesAfter(10 + 60)), {
+      fetcher: sink.fetcher,
+    });
+    assert.equal(kv.puts.get(CHECK_KEY), putsAfterRecovery + 1);
+    assert.equal(sink.calls.length, 2);
+  });
+
+  it("CONCURRENCY: dois POST /alerts simultaneos no mesmo check entregam UM alerta so — a corrida do ler-decidir-gravar nao passa", async () => {
+    const { kv, sink, environment } = scenario();
+    const options = { now: NOW, fetcher: sink.fetcher };
+    // A entrega fica presa: a primeira requisicao ja LEU o estado e ainda NAO
+    // gravou — a janela exata em que a deduplicacao nao existe.
+    const release = sink.hold();
+
+    const first = routeRequest(
+      post("/alerts", alertmanagerEnvelope("firing")),
+      environment,
+      options,
+    );
+    await until(() => sink.calls.length === 1, "primeira entrega no sink");
+    assert.equal(kv.puts.get(CHECK_KEY), undefined);
+
+    const second = routeRequest(
+      post("/alerts", alertmanagerEnvelope("firing")),
+      environment,
+      options,
+    );
+    // Sem fila por chave, a segunda requisicao le o MESMO estado anterior,
+    // decide alertar e chama o sink dentro destas voltas do event loop.
+    await drainEventLoop();
+    assert.equal(sink.calls.length, 1, "a segunda requisicao duplicou o aviso");
+
+    release();
+    const responses = await Promise.all([first, second]);
+    assert.deepEqual(
+      responses.map(({ status }) => status),
+      [202, 202],
+    );
+    assert.equal(sink.calls.length, 1);
+    assert.match(sink.calls[0].body.content, /erro=READY_DATABASE_DOWN/u);
+    const state = await readState(kv, CHECK_KEY);
+    assert.equal(state.phase, "alerting");
+    // Uma promocao, uma entrega registrada: a segunda requisicao deduplicou.
+    assert.equal(kv.puts.get(CHECK_KEY), 1);
+    assert.equal(kv.puts.get(DELIVERY_KEY), 1);
+  });
+
+  it("CONCURRENCY: recuperacao concorrente nao apaga a promocao — o dono recebe o alerta E o 'normalizado', nesta ordem", async () => {
+    const { kv, sink, environment } = scenario();
+    const options = { now: NOW, fetcher: sink.fetcher };
+    const release = sink.hold();
+
+    const firing = routeRequest(
+      post("/alerts", alertmanagerEnvelope("firing")),
+      environment,
+      options,
+    );
+    await until(() => sink.calls.length === 1, "primeira entrega no sink");
+
+    const resolved = routeRequest(
+      post("/alerts", alertmanagerEnvelope("resolved")),
+      environment,
+      options,
+    );
+    // Sem fila, a observacao saudavel le o estado ANTERIOR a promocao: grava
+    // `healthy` por cima do `alerting` sem mandar nada, e o dono fica com um
+    // "URGENTE" que nunca ganha fecho.
+    await drainEventLoop();
+    assert.equal(kv.puts.get(CHECK_KEY), undefined);
+
+    release();
+    await Promise.all([firing, resolved]);
+    assert.equal(sink.calls.length, 2);
+    assert.match(sink.calls[0].body.content, /URGENTE/u);
+    assert.match(sink.calls[1].body.content, /NORMALIZADO/u);
+    assert.match(sink.calls[1].body.content, /erro=RECOVERED/u);
+    const state = await readState(kv, CHECK_KEY);
+    assert.equal(state.phase, "healthy");
+  });
+
+  it("NEGATIVE_AUTH: POST /alerts sem o token do vigia e 401 — nada entra em KV e nada sai para o canal do dono", async () => {
+    const { kv, sink, environment } = scenario();
+    const options = { now: NOW, fetcher: sink.fetcher };
+    const envelope = alertmanagerEnvelope("firing");
+    const url = "https://watchdog.example.invalid/alerts";
+    const body = JSON.stringify(envelope);
+    const rejected = [
+      ["outro token do mesmo tamanho", post("/alerts", envelope, "c".repeat(32))],
+      ["um caractere trocado", post("/alerts", envelope, `${"b".repeat(31)}c`)],
+      ["token certo com sobra", post("/alerts", envelope, `${"b".repeat(32)}x`)],
+      ["token vazio", post("/alerts", envelope, "")],
+      [
+        "esquema errado",
+        new Request(url, {
+          method: "POST",
+          headers: {
+            Authorization: `Token ${"b".repeat(32)}`,
+            "Content-Type": "application/json",
+          },
+          body,
+        }),
+      ],
+      [
+        "sem cabecalho de autorizacao",
+        new Request(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+        }),
+      ],
+    ];
+
+    for (const [label, request] of rejected) {
+      const response = await routeRequest(request, environment, options);
+      assert.equal(response.status, 401, label);
+      assert.deepEqual(await response.json(), { code: "UNAUTHORIZED" }, label);
+    }
+    // A recusa acontece ANTES de qualquer efeito: sem estado, sem heartbeat,
+    // sem mensagem. Um envelope de terceiro nao consegue nem acordar o dono nem
+    // silenciar o dead-man do Alertmanager.
+    assert.equal(sink.calls.length, 0);
+    assert.equal(kv.values.size, 0);
+    assert.equal(kv.puts.size, 0);
+
+    // Contraprova: o MESMO envelope com o token certo atravessa e alerta.
+    const accepted = await routeRequest(
+      post("/alerts", envelope),
+      environment,
+      options,
+    );
+    assert.equal(accepted.status, 202);
+    assert.equal(sink.calls.length, 1);
+    assert.equal((await readState(kv, CHECK_KEY)).phase, "alerting");
+  });
+});

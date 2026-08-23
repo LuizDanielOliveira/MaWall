@@ -333,7 +333,18 @@ function assertUnknownDrivesReconciliation(
     'timeout pos-envio tem efeito desconhecido no provedor',
   );
   const transition = nextCommandState(
-    { status: ProviderCommandStatus.PENDING, attempts: 0, maxAttempts: 1 },
+    {
+      status: ProviderCommandStatus.PENDING,
+      attempts: 0,
+      maxAttempts: 1,
+      // O cenario generico nao conhece o TIPO do comando observado, e o campo
+      // e obrigatorio de proposito no diario (e ele que decide se um efeito
+      // desconhecido pode ser reenviado). Um tipo nao classificado exercita o
+      // lado fail-closed, que e o piso exigido aqui: duvida pede conferencia.
+      // Ate 23/08/2026 o campo simplesmente faltava — no runtime chegava
+      // `undefined` e a matriz acertava por acidente.
+      type: 'HARNESS_UNCLASSIFIED_COMMAND',
+    },
     outcome,
     new Date('2026-08-06T12:00:00.000Z'),
   );

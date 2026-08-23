@@ -4,7 +4,10 @@ import {
   type IntegrationAdapter,
 } from './contracts/integration-adapter';
 import { CANONICAL_ENTITY_TYPES } from './contracts/canonical-contract';
-import { providerManifestFor } from './contracts/integration-provider-manifest';
+import {
+  assertProviderManifest,
+  providerManifestFor,
+} from './contracts/integration-provider-manifest';
 
 export const INTEGRATION_ADAPTERS = Symbol('INTEGRATION_ADAPTERS');
 
@@ -19,6 +22,11 @@ export class AdapterRegistryService {
     this.adapters = new Map();
     for (const adapter of adapters) {
       assertAdapterManifest(adapter);
+      // O manifesto de APRESENTACAO entra na mesma porta que o de streams: um
+      // provider so passa a existir aqui depois de declarar capabilities do
+      // vocabulario fechado e um setupSchema coerente. Validar so na leitura
+      // deixaria o processo subir e quebrar na tela de quem configura.
+      assertProviderManifest(adapter.provider, providerManifestFor(adapter));
       const versions =
         this.adapters.get(adapter.provider) ??
         new Map<number, IntegrationAdapter>();
