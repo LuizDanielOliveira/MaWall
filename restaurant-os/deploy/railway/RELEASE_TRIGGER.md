@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-08-24-dlq-campaign-authority`
+Release: `2026-08-24-pix-amount-and-watchdog-contract`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -50,6 +50,17 @@ the API on 2026-08-07.
   uma transacao extra porque o marcador comum de release mudou.
 
 ## Historico de gatilhos
+
+- 2026-08-24 (2): release trigger — o valor que o provedor nao confirma deixa
+  de liquidar, e o vigia passa a cobrar identidade so de quem este roster
+  inclui. Do lado do dinheiro: PAID sem centavos legiveis liquidava com o
+  valor COBRADO, o razao copiando o pedido onde nao havia comprovante; agora
+  recusa, marca e vai para a conciliacao. Do lado do vigia: o robo sintetico
+  esta EXCLUIDO aqui embaixo por decisao propria, e mesmo assim o batimento
+  dele era comparado com a versao da frota — um SEV2 recorrente que ninguem
+  podia resolver. A autoridade sobre quem precisa compartilhar o SHA e este
+  arquivo. Selagem necessaria porque `web` e `menu` nao observam
+  `services/api/**` nem `services/external-watchdog/**`.
 
 - 2026-08-24: release trigger — a campanha da fila de mortos entra em escopo
   de sistema. Tres correcoes no caminho da DLQ, todas medidas contra producao

@@ -393,17 +393,23 @@ test("synthetic heartbeat reports release divergence while keeping arrival deadm
     },
   );
   assert.equal(response.status, 202);
+  // O contrato de deploy EXCLUI o robo do roster de release: ele so e
+  // reconstruido quando o codigo dele muda, entao a versao dele fica para tras
+  // POR DESENHO. Cobrar dele a versao da frota era exigir uma invariante que o
+  // contrato nao promete, e produzia um SEV2 recorrente sem acao possivel.
   const stored = await currentHeartbeat(environment);
-  assert.equal(stored.status, "failed");
-  assert.equal(stored.code, "RELEASE_IDENTITY_DIVERGED");
+  assert.equal(stored.status, "healthy");
+  assert.equal(stored.code, null);
   assert.equal(
     JSON.parse(
       environment.WATCHDOG_STATE.values.get(
         "check:production:synthetic-monitor",
       ),
-    ).code,
-    "RELEASE_IDENTITY_DIVERGED",
+    ).phase,
+    "healthy",
   );
+  // A VIDA do robo continua vigiada por um check proprio — e ela que diz se o
+  // robo parou, que e a pergunta que importa.
   assert.equal(
     JSON.parse(
       environment.WATCHDOG_STATE.values.get(
@@ -412,8 +418,42 @@ test("synthetic heartbeat reports release divergence while keeping arrival deadm
     ).phase,
     "healthy",
   );
-  assert.equal(deliveries.length, 1);
-  assert.match(deliveries[0].content, /RELEASE_IDENTITY_DIVERGED/u);
+  assert.equal(deliveries.length, 0, "versao do robo nao acorda ninguem");
+});
+
+test("a versao divergente do robo continua VISIVEL no log, mesmo sem virar alerta", async () => {
+  // Deixar de alertar nao pode virar deixar de saber: a deriva sai no log
+  // estruturado do Worker, com a janela de publicacao qualificando o caso.
+  const environment = enabledEnvironment({
+    CF_VERSION_METADATA: {
+      ...enabledEnvironment().CF_VERSION_METADATA,
+      tag: "f".repeat(40),
+    },
+  });
+  const linhas = [];
+  const original = console.log;
+  console.log = (...args) => linhas.push(args.join(" "));
+  try {
+    await routeRequest(post("/heartbeat", heartbeat()), environment, {
+      now: NOW,
+      fetcher: healthyFetcher(),
+    });
+  } finally {
+    console.log = original;
+  }
+  const deriva = linhas
+    .map((linha) => {
+      try {
+        return JSON.parse(linha);
+      } catch {
+        return null;
+      }
+    })
+    .filter((entry) => entry?.event === "WATCHDOG_HEARTBEAT_RELEASE_DRIFT");
+  assert.equal(deriva.length, 1);
+  assert.equal(deriva[0].source, "synthetic-monitor");
+  assert.equal(deriva[0].releaseSha, SHA);
+  assert.equal(deriva[0].expectedReleaseSha, "f".repeat(40));
 });
 
 test("synthetic heartbeat na JANELA de publicacao com a versao anterior segue saudavel, e depois dela vira divergencia", async () => {
@@ -460,7 +500,11 @@ test("synthetic heartbeat na JANELA de publicacao com a versao anterior segue sa
   );
   assert.equal(deliveries.length, 0, "publicacao em andamento nao acorda ninguem");
 
-  // Passada a janela, a mesma versao anterior no ar e divergencia de verdade.
+  // E DEPOIS DA JANELA TAMBEM segue saudavel — esta e a mudanca de 24/08. A
+  // janela resolvia o robo atrasado por MINUTOS; o robo esta atrasado por
+  // DESENHO, porque o contrato de deploy o exclui do roster de release. Cobrar
+  // a versao dele produzia um SEV2 recorrente que ninguem podia resolver, e a
+  // janela apenas adiava esse alerta em 20 minutos.
   const depois = new Date(NOW.getTime() + 21 * 60 * 1_000);
   const fora = await routeRequest(
     post("/heartbeat", heartbeat({ observedAt: depois.toISOString() })),
@@ -469,10 +513,28 @@ test("synthetic heartbeat na JANELA de publicacao com a versao anterior segue sa
   );
   assert.equal(fora.status, 202);
   const stored = await currentHeartbeat(environment);
-  assert.equal(stored.status, "failed");
-  assert.equal(stored.code, "RELEASE_IDENTITY_DIVERGED");
-  assert.equal(deliveries.length, 1);
-  assert.match(deliveries[0].content, /RELEASE_IDENTITY_DIVERGED/u);
+  assert.equal(stored.status, "healthy");
+  assert.equal(stored.code, null);
+  assert.equal(deliveries.length, 0, "versao do robo nunca acorda ninguem");
+});
+
+test("CONTRATO: superficie do roster continua reprovando versao divergente", async () => {
+  // A folga vale SO para quem o contrato exclui. Se esta prova ficar verde por
+  // engano, o vigia parou de vigiar a identidade de release inteira — e a
+  // capacidade REL-SHA-001 estaria provada por uma ferramenta cega.
+  const { readWatchdogConfig } = await import("../src/config.mjs");
+  const { assertExpectedReleaseIdentity } = await import("../src/probes.mjs");
+  const config = readWatchdogConfig(enabledEnvironment());
+  assert.throws(
+    () =>
+      assertExpectedReleaseIdentity(
+        config,
+        { releaseSha: "a".repeat(40) },
+        true,
+        { release: null, now: NOW },
+      ),
+    (error) => error.code === "RELEASE_IDENTITY_DIVERGED",
+  );
 });
 
 test("Alertmanager receiver discards annotations and unknown labels before forwarding", async () => {
