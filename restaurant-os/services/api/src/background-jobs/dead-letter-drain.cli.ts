@@ -112,8 +112,19 @@ export function runDrainWithinSystemScope<T>(
   );
 }
 
-async function main(): Promise<void> {
-  const args = parseArguments(process.argv.slice(2));
+/**
+ * A costura de teste do CLI. O defeito medido em 24/08/2026 nao morava no
+ * involucro do escopo — morava AQUI, no despacho que decide o que roda dentro
+ * dele. Provar o involucro sozinho deixava passar reverter esta linha; com a
+ * infra injetavel, uma prova dirige o comando real e observa o escopo ATIVO no
+ * instante em que o runner toca a infraestrutura. Mesmo padrao do CLI de
+ * retencao.
+ */
+export async function runDrainCli(
+  argv: string[],
+  createInfra: (execute: boolean) => Promise<DrainInfra> = createDrainInfra,
+): Promise<void> {
+  const args = parseArguments(argv);
 
   if (args.command === 'report') {
     const journal = new FileDrainJournal(required(args, 'journal'));
@@ -174,7 +185,7 @@ async function main(): Promise<void> {
     );
   }
 
-  const infra = await createDrainInfra(config.mode === 'execute');
+  const infra = await createInfra(config.mode === 'execute');
   try {
     const runner = new DeadLetterDrainRunner(config, {
       executor: infra.service,
@@ -199,7 +210,7 @@ async function main(): Promise<void> {
   }
 }
 
-interface DrainInfra {
+export interface DrainInfra {
   service: BackgroundJobsService;
   inventory: DrainInventorySource;
   fence: ReturnType<typeof backgroundJobsRedisOps> | null;
@@ -483,7 +494,7 @@ function print(value: unknown): void {
  */
 /* istanbul ignore next -- entrada de processo; specs chamam as funcoes exportadas */
 if (require.main === module) {
-  main().catch((error: unknown) => {
+  runDrainCli(process.argv.slice(2)).catch((error: unknown) => {
     const message =
       error instanceof Error ? error.message : 'Erro desconhecido na drenagem';
     process.stderr.write(`[dlq-drain] ${message}\n`);

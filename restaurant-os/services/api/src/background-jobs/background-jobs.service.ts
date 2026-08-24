@@ -111,6 +111,19 @@ const DEAD_LETTER_SCAN_PAGE_SIZE = 100;
  */
 const SOURCE_FAILURE_SCAN_BUDGET_MS = 15_000;
 /**
+ * O LOTE paga uma varredura para todos os grupos da janela, e a campanha
+ * operada roda de FORA da rede da Railway (o CLI fala com o Redis por um proxy
+ * TCP). Medido em 24/08/2026 contra producao, com a lista de falhas no teto de
+ * retencao (5.000 por fila): 25s em `background-outbound-v1`, 53s em
+ * `background-critical-v1`, 14s em `background-analytics-v1`. Com 15s as duas
+ * primeiras familias eram RECUSADAS antes de descartar um unico envelope.
+ *
+ * O orcamento maior nao substitui a degradacao abaixo: ele existe para que a
+ * varredura normalmente TERMINE, e a degradacao para que um pico de rede nao
+ * transforme uma campanha de horas em zero trabalho feito.
+ */
+const BATCH_SOURCE_FAILURE_SCAN_BUDGET_MS = 90_000;
+/**
  * Orcamento da SELECAO do lote na DLQ. Estourar o orcamento nao e erro: a
  * requisicao devolve os grupos ja selecionados e diz que a varredura parou por
  * tempo. Falhar aqui deixaria a fila grande — exatamente o caso que o lote
@@ -1151,11 +1164,19 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     identity: DeadLetterGroupIdentity,
   ): Promise<SourceQueueJob[]> {
     const matches: SourceQueueJob[] = [];
-    await this.scanSourceFailures(queue, identity.sourceQueue, (job, data) => {
-      if (this.identityFromData(data).groupKey === identity.groupKey) {
-        matches.push(job);
-      }
-    });
+    // Grupo unico: o operador esta esperando a resposta de UMA resolucao. Uma
+    // varredura incompleta aqui responderia "esse grupo nao tem falha fonte"
+    // sem ter olhado a fila inteira, entao o estouro continua sendo erro.
+    await this.scanSourceFailures(
+      queue,
+      identity.sourceQueue,
+      (job, data) => {
+        if (this.identityFromData(data).groupKey === identity.groupKey) {
+          matches.push(job);
+        }
+      },
+      { budgetMs: SOURCE_FAILURE_SCAN_BUDGET_MS, onBudgetExhausted: 'throw' },
+    );
     this.assertSingleSourceFailure(matches);
     return matches;
   }
@@ -1169,8 +1190,12 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     queue: NonNullable<BackgroundJobsService['producerQueue']>,
     sourceQueue: BackgroundSourceQueueName,
     visit: (job: SourceQueueJob, data: DeadLetterJobData) => void,
-  ): Promise<void> {
-    const deadline = Date.now() + SOURCE_FAILURE_SCAN_BUDGET_MS;
+    options: {
+      budgetMs: number;
+      onBudgetExhausted: 'throw' | 'stop';
+    },
+  ): Promise<{ budgetExhausted: boolean }> {
+    const deadline = Date.now() + options.budgetMs;
     let start = 0;
     for (;;) {
       const jobs = await queue.getJobs(
@@ -1186,12 +1211,17 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         // reconferido.
         visit(job, deadLetterDataFromFailedJob(job, undefined, sourceQueue));
       }
-      if (jobs.length < DEAD_LETTER_SCAN_PAGE_SIZE) break;
+      if (jobs.length < DEAD_LETTER_SCAN_PAGE_SIZE) {
+        return { budgetExhausted: false };
+      }
       start += jobs.length;
       if (Date.now() >= deadline) {
-        throw new ConflictException(
-          'Fila de falhas excede o limite seguro de resolucao',
-        );
+        if (options.onBudgetExhausted === 'throw') {
+          throw new ConflictException(
+            'Fila de falhas excede o limite seguro de resolucao',
+          );
+        }
+        return { budgetExhausted: true };
       }
     }
   }
@@ -1213,21 +1243,43 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
    */
   private async indexBatchSourceFailures(
     entries: readonly DeadLetterBatchEntry[],
-  ): Promise<Map<string, SourceQueueJob[]>> {
+  ): Promise<{
+    index: Map<string, SourceQueueJob[]>;
+    budgetExhausted: boolean;
+  }> {
     const index = new Map<string, SourceQueueJob[]>();
     const sourceQueues = new Set(
       entries.map((entry) => entry.identity.sourceQueue),
     );
+    let budgetExhausted = false;
     for (const sourceQueue of sourceQueues) {
       const queue = this.sourceQueue(sourceQueue);
-      await this.scanSourceFailures(queue, sourceQueue, (job, data) => {
-        const groupKey = this.identityFromData(data).groupKey;
-        const bucket = index.get(groupKey);
-        if (bucket) bucket.push(job);
-        else index.set(groupKey, [job]);
-      });
+      // Estourar o orcamento NAO derruba o lote, pela mesma razao que ja vale
+      // para a selecao: recusar a janela inteira deixaria a fila grande — o
+      // caso que o lote existe para resolver — sem nenhuma saida. Um indice
+      // parcial tem exatamente a consequencia de uma falha que chegasse depois
+      // dele: o tombstone terminal ja gravado faz o reconciliador remover a
+      // falha fonte na proxima passada. O relatorio diz que isso aconteceu.
+      const scan = await this.scanSourceFailures(
+        queue,
+        sourceQueue,
+        (job, data) => {
+          const groupKey = this.identityFromData(data).groupKey;
+          const bucket = index.get(groupKey);
+          if (bucket) bucket.push(job);
+          else index.set(groupKey, [job]);
+        },
+        {
+          budgetMs: BATCH_SOURCE_FAILURE_SCAN_BUDGET_MS,
+          onBudgetExhausted: 'stop',
+        },
+      );
+      budgetExhausted ||= scan.budgetExhausted;
+      /* JOGAR FORA a varredura parcial seria pior: o indice ja tem as falhas
+         pareadas do pedaco varrido, e descarta-las mandaria 100% das falhas
+         fonte para o reconciliador em vez de so a cauda. */
     }
-    return index;
+    return { index, budgetExhausted };
   }
 
   private async resolveSourceFailures(
@@ -1894,13 +1946,20 @@ return 0
       scope,
       limit,
     );
-    const sourceFailureIndex = await this.indexBatchSourceFailures(
+    const sourceFailures = await this.indexBatchSourceFailures(
       selection.entries,
     );
     const items = await this.runDeadLetterBatch(selection.entries, (entry) =>
-      this.resolveBatchEntry(operation, scope, sourceFailureIndex, entry),
+      this.resolveBatchEntry(operation, scope, sourceFailures.index, entry),
     );
-    return this.buildBatchReport(operation, scope, limit, selection, items);
+    return this.buildBatchReport(
+      operation,
+      scope,
+      limit,
+      selection,
+      items,
+      sourceFailures.budgetExhausted,
+    );
   }
 
   private validateBatchRequest(
@@ -2271,6 +2330,7 @@ return 0
     limit: number,
     selection: DeadLetterBatchSelection,
     items: DeadLetterBatchItemReport[],
+    sourceScanBudgetExhausted: boolean,
   ): DeadLetterBatchReport {
     const category =
       operation.outcome === BackgroundDeadLetterResolutionOutcome.DISCARD
@@ -2318,6 +2378,7 @@ return 0
         truncatedByLimit: selection.truncatedByLimit,
         scanExhausted: selection.scanExhausted,
         scanBudgetExhausted: selection.scanBudgetExhausted,
+        sourceScanBudgetExhausted,
         rejected: selection.rejected,
       },
       totals,
@@ -2342,6 +2403,7 @@ return 0
         removedDeadLetterCount: totals.removedDeadLetterCount,
         removedSourceCount: totals.removedSourceCount,
         truncatedByLimit: report.selection.truncatedByLimit,
+        sourceScanBudgetExhausted: report.selection.sourceScanBudgetExhausted,
       }),
     );
     return report;
@@ -2573,26 +2635,39 @@ return 0
         }),
       );
     }
-    if (budget <= 0) return;
+    // LIMPEZA ACIMA DO TETO. A pausa existe para nao REPOVOAR a DLQ; remover
+    // uma falha que ja carrega tombstone terminal nao escreve nada nela — so
+    // encolhe os dois lados. Sem esta passada, a promessa que o lote degradado
+    // faz (a falha fonte que sobrou e removida na proxima passada) seria falsa
+    // exatamente na condicao que PRODUZ a degradacao: uma DLQ grande. Foi o
+    // que se mediu no incidente de 18-19/07: com 71.347 envelopes o
+    // reconciliador ficava em zero passadas ate a drenagem terminar.
+    const cleanupOnly = budget <= 0;
 
     const sources = this.reconciliationQueues();
     for (const [sourceQueueName, sourceQueue] of sources) {
-      if (this.closing || budget <= 0) return;
+      if (this.closing) return;
+      if (!cleanupOnly && budget <= 0) return;
       budget -= await this.reconcileFinalFailedJobsForQueue(
         sourceQueueName,
         sourceQueue,
         deadLetterQueue,
         budget,
+        cleanupOnly,
       );
     }
   }
 
-  /** Retorna quantos envelopes foram materializados nesta passada. */
+  /**
+   * Retorna quantos envelopes foram MATERIALIZADOS nesta passada — em modo
+   * limpeza sempre zero, porque limpar nao consome orcamento de retencao.
+   */
   private async reconcileFinalFailedJobsForQueue(
     sourceQueueName: BackgroundSourceQueueName,
     sourceQueue: MainQueue,
     deadLetterQueue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
     budget: number,
+    cleanupOnly: boolean,
   ): Promise<number> {
     const client = backgroundJobsRedisOps(await deadLetterQueue.client);
     let offset =
@@ -2602,6 +2677,7 @@ return 0
     let pages = 0;
     let scanned = 0;
     let reconciled = 0;
+    let cleaned = 0;
 
     while (pages < FAILED_JOB_RECONCILIATION_MAX_PAGES && !this.closing) {
       const pageStart = offset;
@@ -2615,7 +2691,9 @@ return 0
       scanned += jobs.length;
 
       for (const job of jobs) {
-        if (reconciled >= budget) break;
+        // Em modo limpeza o orcamento ja esta negativo por definicao: usa-lo
+        // como corte pararia a passada antes do primeiro job.
+        if (!cleanupOnly && reconciled >= budget) break;
         if ((await job.getState()) !== 'failed') continue;
 
         const data = deadLetterDataFromFailedJob(
@@ -2627,8 +2705,12 @@ return 0
         if (
           await this.cleanupRedrivenFailure(client, job, deadLetterQueue, jobId)
         ) {
+          cleaned += 1;
           continue;
         }
+        // Acima do teto a passada e SO de limpeza: a falha sem tombstone fica
+        // onde esta, porque materializa-la e exatamente o que a pausa impede.
+        if (cleanupOnly) continue;
         if (await deadLetterQueue.getJob(jobId)) continue;
 
         await deadLetterQueue.add('background.dead-letter', data, {
@@ -2641,6 +2723,7 @@ return 0
         if (
           await this.cleanupRedrivenFailure(client, job, deadLetterQueue, jobId)
         ) {
+          cleaned += 1;
           continue;
         }
         reconciled += 1;
@@ -2648,7 +2731,7 @@ return 0
 
       // Orcamento estourado no meio da pagina: sair sem avancar o cursor, para
       // que o restante dela seja retomado quando houver espaco na DLQ.
-      if (reconciled >= budget) break;
+      if (!cleanupOnly && reconciled >= budget) break;
 
       if (jobs.length < FAILED_JOB_RECONCILIATION_PAGE_SIZE) {
         offset = 0;
@@ -2662,12 +2745,16 @@ return 0
       this.setFailedJobReconciliationOffset(sourceQueueName, offset);
     }
 
-    if (reconciled > 0) {
+    if (reconciled > 0 || cleaned > 0) {
       this.logger.warn(
         JSON.stringify({
           event: 'background_job_dead_letter_reconciled',
           scanned,
           reconciled,
+          // Passada de limpeza acima do teto nao materializa nada; sem este
+          // numero ela seria trabalho invisivel no log.
+          cleaned,
+          cleanupOnly,
           pages,
           queue: sourceQueueName,
           nextOffset: offset,

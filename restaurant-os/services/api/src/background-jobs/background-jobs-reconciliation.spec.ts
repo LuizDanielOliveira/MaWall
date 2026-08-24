@@ -211,7 +211,7 @@ describe('BackgroundJobsService failed-job reconciliation', () => {
     expect(redis.get).toHaveBeenCalledTimes(3);
   });
 
-  it('para de reidratar a DLQ acima do teto de retencao, sem apagar nada', async () => {
+  it('para de REIDRATAR a DLQ acima do teto de retencao', async () => {
     const source = failedJob();
     const { internals, sourceQueue, deadLetterQueue } = build([source]);
     // 5.000 falhas retidas x 4 filas de origem: acima disso a reconciliacao
@@ -220,7 +220,47 @@ describe('BackgroundJobsService failed-job reconciliation', () => {
 
     await internals.reconcileFinalFailedJobs();
 
-    expect(sourceQueue.getJobs).not.toHaveBeenCalled();
+    // A falha SEM tombstone continua onde esta: materializa-la e exatamente o
+    // que a pausa impede. A varredura acontece — e o preco da limpeza abaixo.
+    expect(sourceQueue.getJobs).toHaveBeenCalled();
+    expect(deadLetterQueue.add).not.toHaveBeenCalled();
+    expect(source.remove).not.toHaveBeenCalled();
+  });
+
+  it('REC-CLEAN-01: acima do teto ele ainda LIMPA a falha que ja tem tombstone terminal', async () => {
+    // Este e o elo que a degradacao do lote promete. Sem esta passada a
+    // promessa seria falsa exatamente na condicao que a produz: com 71.347
+    // envelopes (incidente de 18-19/07) o reconciliador ficava em ZERO
+    // passadas ate a drenagem inteira terminar — horas —, e a falha fonte
+    // orfa esperava por todo esse tempo.
+    const sourceRemove = jest.fn().mockResolvedValue(undefined);
+    const source = failedJob({ remove: sourceRemove as never });
+    const { internals, deadLetterQueue, redis } = build([source]);
+    deadLetterQueue.count.mockResolvedValue(71_347);
+    redis.get.mockResolvedValueOnce('discard:resolution-1');
+
+    await internals.reconcileFinalFailedJobs();
+
+    expect(sourceRemove).toHaveBeenCalledTimes(1);
+    // Limpar encolhe os dois lados; nao escreve UM envelope na DLQ. E por isso
+    // que a limpeza pode rodar acima do teto sem afrouxar a retencao.
+    expect(deadLetterQueue.add).not.toHaveBeenCalled();
+  });
+
+  it('REC-CLEAN-02: a limpeza acima do teto nao consome orcamento nem para na primeira fila', async () => {
+    // O orcamento e negativo acima do teto. Se ele fosse usado como corte, a
+    // passada de limpeza pararia antes do primeiro job — e a promessa voltaria
+    // a ser falsa sem nenhum teste ficar vermelho.
+    const sourceRemove = jest.fn().mockResolvedValue(undefined);
+    const source = failedJob({ remove: sourceRemove as never });
+    const { internals, sourceQueue, deadLetterQueue, redis } = build([source]);
+    deadLetterQueue.count.mockResolvedValue(1_000_000);
+    redis.get.mockResolvedValue('discard:resolution-1');
+
+    await internals.reconcileFinalFailedJobs();
+
+    expect(sourceQueue.getJobs).toHaveBeenCalled();
+    expect(sourceRemove).toHaveBeenCalled();
     expect(deadLetterQueue.add).not.toHaveBeenCalled();
   });
 
