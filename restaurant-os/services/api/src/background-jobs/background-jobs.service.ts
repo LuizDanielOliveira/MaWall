@@ -1275,6 +1275,9 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         },
       );
       budgetExhausted ||= scan.budgetExhausted;
+      /* JOGAR FORA a varredura parcial seria pior: o indice ja tem as falhas
+         pareadas do pedaco varrido, e descarta-las mandaria 100% das falhas
+         fonte para o reconciliador em vez de so a cauda. */
     }
     return { index, budgetExhausted };
   }
@@ -2632,26 +2635,39 @@ return 0
         }),
       );
     }
-    if (budget <= 0) return;
+    // LIMPEZA ACIMA DO TETO. A pausa existe para nao REPOVOAR a DLQ; remover
+    // uma falha que ja carrega tombstone terminal nao escreve nada nela — so
+    // encolhe os dois lados. Sem esta passada, a promessa que o lote degradado
+    // faz (a falha fonte que sobrou e removida na proxima passada) seria falsa
+    // exatamente na condicao que PRODUZ a degradacao: uma DLQ grande. Foi o
+    // que se mediu no incidente de 18-19/07: com 71.347 envelopes o
+    // reconciliador ficava em zero passadas ate a drenagem terminar.
+    const cleanupOnly = budget <= 0;
 
     const sources = this.reconciliationQueues();
     for (const [sourceQueueName, sourceQueue] of sources) {
-      if (this.closing || budget <= 0) return;
+      if (this.closing) return;
+      if (!cleanupOnly && budget <= 0) return;
       budget -= await this.reconcileFinalFailedJobsForQueue(
         sourceQueueName,
         sourceQueue,
         deadLetterQueue,
         budget,
+        cleanupOnly,
       );
     }
   }
 
-  /** Retorna quantos envelopes foram materializados nesta passada. */
+  /**
+   * Retorna quantos envelopes foram MATERIALIZADOS nesta passada — em modo
+   * limpeza sempre zero, porque limpar nao consome orcamento de retencao.
+   */
   private async reconcileFinalFailedJobsForQueue(
     sourceQueueName: BackgroundSourceQueueName,
     sourceQueue: MainQueue,
     deadLetterQueue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
     budget: number,
+    cleanupOnly: boolean,
   ): Promise<number> {
     const client = backgroundJobsRedisOps(await deadLetterQueue.client);
     let offset =
@@ -2661,6 +2677,7 @@ return 0
     let pages = 0;
     let scanned = 0;
     let reconciled = 0;
+    let cleaned = 0;
 
     while (pages < FAILED_JOB_RECONCILIATION_MAX_PAGES && !this.closing) {
       const pageStart = offset;
@@ -2674,7 +2691,9 @@ return 0
       scanned += jobs.length;
 
       for (const job of jobs) {
-        if (reconciled >= budget) break;
+        // Em modo limpeza o orcamento ja esta negativo por definicao: usa-lo
+        // como corte pararia a passada antes do primeiro job.
+        if (!cleanupOnly && reconciled >= budget) break;
         if ((await job.getState()) !== 'failed') continue;
 
         const data = deadLetterDataFromFailedJob(
@@ -2686,8 +2705,12 @@ return 0
         if (
           await this.cleanupRedrivenFailure(client, job, deadLetterQueue, jobId)
         ) {
+          cleaned += 1;
           continue;
         }
+        // Acima do teto a passada e SO de limpeza: a falha sem tombstone fica
+        // onde esta, porque materializa-la e exatamente o que a pausa impede.
+        if (cleanupOnly) continue;
         if (await deadLetterQueue.getJob(jobId)) continue;
 
         await deadLetterQueue.add('background.dead-letter', data, {
@@ -2700,6 +2723,7 @@ return 0
         if (
           await this.cleanupRedrivenFailure(client, job, deadLetterQueue, jobId)
         ) {
+          cleaned += 1;
           continue;
         }
         reconciled += 1;
@@ -2707,7 +2731,7 @@ return 0
 
       // Orcamento estourado no meio da pagina: sair sem avancar o cursor, para
       // que o restante dela seja retomado quando houver espaco na DLQ.
-      if (reconciled >= budget) break;
+      if (!cleanupOnly && reconciled >= budget) break;
 
       if (jobs.length < FAILED_JOB_RECONCILIATION_PAGE_SIZE) {
         offset = 0;
@@ -2721,12 +2745,16 @@ return 0
       this.setFailedJobReconciliationOffset(sourceQueueName, offset);
     }
 
-    if (reconciled > 0) {
+    if (reconciled > 0 || cleaned > 0) {
       this.logger.warn(
         JSON.stringify({
           event: 'background_job_dead_letter_reconciled',
           scanned,
           reconciled,
+          // Passada de limpeza acima do teto nao materializa nada; sem este
+          // numero ela seria trabalho invisivel no log.
+          cleaned,
+          cleanupOnly,
           pages,
           queue: sourceQueueName,
           nextOffset: offset,

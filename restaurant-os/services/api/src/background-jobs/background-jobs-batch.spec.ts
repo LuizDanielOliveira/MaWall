@@ -701,13 +701,50 @@ describe('BackgroundJobsService drenagem em lote da DLQ', () => {
       getState: jest.fn().mockResolvedValue('failed'),
       remove: jest.fn().mockResolvedValue(undefined),
     }));
+    // Uma falha fonte PAREADA com um envelope real, na PRIMEIRA pagina — ou
+    // seja, DENTRO do pedaco varrido antes do corte. Sem ela a prova aceitaria
+    // um indice vazio: os 100 jobs orfaos nao pareiam com envelope nenhum, e
+    // `removedSourceCount` seria 0 com indice cheio, parcial OU jogado fora.
+    const pareada = {
+      id: 'repeat:outbox-relay-v1:1783943995000',
+      name: JOB,
+      data: { schemaVersion: 2, source: 'job-scheduler', schedulerId: 'x' },
+      attemptsMade: ATTEMPTS,
+      opts: { attempts: ATTEMPTS },
+      timestamp: Date.parse('2026-08-02T11:59:55.000Z'),
+      finishedOn: Date.parse('2026-08-02T12:00:00.000Z'),
+      failedReason: 'Redis connection lost',
+      getState: jest.fn().mockResolvedValue('failed'),
+      remove: jest.fn().mockResolvedValue(undefined),
+    };
+    const dadosPareada = deadLetterDataFromFailedJob(
+      pareada as never,
+      undefined,
+      SOURCE_QUEUE,
+    );
+    const idPareada = deadLetterJobId(dadosPareada);
+    built.deadLetters.set(idPareada, {
+      id: idPareada,
+      data: dadosPareada as unknown as Record<string, unknown>,
+      timestamp: Date.parse('2026-08-02T12:00:01.000Z'),
+      getState: jest.fn().mockResolvedValue('waiting'),
+      remove: jest.fn(() => {
+        built.deadLetters.delete(idPareada);
+        return Promise.resolve(undefined);
+      }),
+    });
+
     // Relogio controlado: cada pagina custa 40s, entao o orcamento de 90s
     // acaba NO MEIO da varredura, e nao no fim de uma fila curta.
     let agora = Date.parse('2026-08-24T12:00:00.000Z');
     const relogio = jest.spyOn(Date, 'now').mockImplementation(() => agora);
+    let chamada = 0;
     built.producerQueue.getJobs.mockImplementation(() => {
       agora += 40_000;
-      return Promise.resolve(pagina);
+      chamada += 1;
+      return Promise.resolve(
+        chamada === 1 ? [pareada, ...pagina.slice(1)] : pagina,
+      );
     });
 
     try {
@@ -715,15 +752,18 @@ describe('BackgroundJobsService drenagem em lote da DLQ', () => {
 
       // O trabalho foi FEITO: nem excecao, nem janela perdida.
       expect(report.totals).toMatchObject({
-        groups: 3,
-        resolved: 3,
+        groups: 4,
+        resolved: 4,
         failed: 0,
-        removedDeadLetterCount: 3,
+        removedDeadLetterCount: 4,
       });
-      // E o corte aparece: a falha fonte que sobrou fica para o reconciliador,
-      // e quem le o relatorio sabe disso sem precisar deduzir.
+      // O corte aparece — a falha fonte da cauda nao varrida fica para o
+      // reconciliador, e quem le o relatorio sabe disso sem precisar deduzir.
       expect(report.selection.sourceScanBudgetExhausted).toBe(true);
-      expect(report.totals.removedSourceCount).toBe(0);
+      // E o pedaco JA varrido nao e jogado fora: a falha pareada da primeira
+      // pagina foi removida junto, com o corte ligado.
+      expect(report.totals.removedSourceCount).toBe(1);
+      expect(pareada.remove).toHaveBeenCalledTimes(1);
       expect(built.producerQueue.getJobs.mock.calls.length).toBeGreaterThan(1);
     } finally {
       relogio.mockRestore();

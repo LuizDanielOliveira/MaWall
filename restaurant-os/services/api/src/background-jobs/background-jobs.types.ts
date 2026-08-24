@@ -427,7 +427,10 @@ export interface DeadLetterBatchReport {
      * A varredura da fila de FALHAS (para remover o job fonte junto) parou por
      * orcamento. Os grupos foram resolvidos e o tombstone terminal ficou
      * gravado; a falha fonte que sobrou e removida pelo reconciliador na
-     * proxima passada. Nunca e silencioso: sai no relatorio e no log.
+     * proxima passada — inclusive acima do teto de retencao, onde ele roda em
+     * modo limpeza justamente para esta promessa valer com a DLQ grande, que e
+     * a condicao que produz o truncamento. Nunca e silencioso: sai no
+     * relatorio e no log.
      */
     sourceScanBudgetExhausted: boolean;
     /** Identidades recusadas antes de qualquer escrita, com o motivo. */

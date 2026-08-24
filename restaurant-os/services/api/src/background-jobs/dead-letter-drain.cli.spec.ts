@@ -4,8 +4,12 @@ import {
   SYSTEM_SCOPE_ALLOWLIST,
   TenantContextService,
 } from '../database/tenant-context.service';
+import { rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   DLQ_DRAIN_SYSTEM_SCOPE,
+  runDrainCli,
   runDrainWithinSystemScope,
 } from './dead-letter-drain.cli';
 
@@ -105,6 +109,73 @@ describe('CLI de drenagem da DLQ - escopo de sistema', () => {
       }),
     ).rejects.toBe(explosao);
 
+    expect(tenantContext.current()?.scope ?? null).toBeNull();
+  });
+  it('CONTRACT: o comando drain roda dentro do escopo - medido no despacho REAL, nao no involucro', async () => {
+    // Esta e a prova que faltava. As quatro acima exercitam
+    // `runDrainWithinSystemScope` diretamente: reverter a linha de despacho em
+    // `runDrainCli` (voltar a chamar `runner.run()` fora do escopo) deixava
+    // todas elas verdes e a campanha voltava a ser 24/08/2026 - 71.347
+    // varridos, 71.347 "Falha nao classificada", zero removidos.
+    //
+    // Aqui o CLI e dirigido de verdade, com a infraestrutura injetada, e o
+    // escopo e observado NO INSTANTE em que o runner toca a infra.
+    const tenantContext = new TenantContextService();
+    const escopos: Array<Record<string, unknown> | null> = [];
+    const journal = join(
+      tmpdir(),
+      `dlq-drain-cli-${process.pid}-${Math.random().toString(16).slice(2)}.jsonl`,
+    );
+
+    const infra = {
+      service: {
+        discardDeadLetterBatch: () => Promise.reject(new Error('nao usado')),
+        redriveDeadLetterBatch: () => Promise.reject(new Error('nao usado')),
+      },
+      inventory: {
+        page: () => {
+          const ativo = tenantContext.current()?.scope ?? null;
+          escopos.push(
+            ativo ? (ativo as unknown as Record<string, unknown>) : null,
+          );
+          return Promise.resolve([]);
+        },
+      },
+      fence: null,
+      tenantContext,
+      close: () => Promise.resolve(),
+    };
+
+    const stdout = jest
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    try {
+      await runDrainCli(
+        [
+          'drain',
+          '--source-job=outbox.relay',
+          '--reason=Prova de despacho do CLI dentro do escopo de sistema',
+          '--actor-tenant=tenant-de-prova',
+          '--requested-by=prova',
+          `--journal=${journal}`,
+        ],
+        () => Promise.resolve(infra as never),
+      );
+    } finally {
+      stdout.mockRestore();
+      rmSync(journal, { force: true });
+    }
+
+    // O inventario e a PRIMEIRA coisa que o runner faz depois de abrir o
+    // diario: se o escopo nao estivesse ativo ali, nao estaria em lugar nenhum.
+    expect(escopos).toHaveLength(1);
+    expect(escopos[0]).toMatchObject({
+      kind: 'system',
+      name: 'dlq-drain-campaign',
+      owner: 'DeadLetterDrainCli.main',
+      subject: 'drain',
+    });
+    // E o escopo fecha: o processo nao continua com poder de sistema ligado.
     expect(tenantContext.current()?.scope ?? null).toBeNull();
   });
 });
