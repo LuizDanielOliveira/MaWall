@@ -105,11 +105,16 @@ function buildService(
           settlementDateIso: null,
           ...overrides.cardResult,
         }),
-    consultCharge: jest
-      .fn()
-      .mockResolvedValue(
-        overrides.consult ?? { paid: true, providerStatus: 'PAID' },
-      ),
+    consultCharge: jest.fn().mockResolvedValue({
+      // O cliente REAL sempre devolve `paidCents` (numero, ou null quando o
+      // corpo veio ilegivel). O duble o omitia, e a liquidacao caia no caminho
+      // de "valor ausente" sem ninguem notar — o mesmo buraco encontrado no
+      // duble do Pix em 24/08. PAID sem valor nao existe no provedor real.
+      paidCents: chargeRow.amountCents,
+      paid: true,
+      providerStatus: 'PAID',
+      ...overrides.consult,
+    }),
   };
   const bills = { registerPayment: jest.fn().mockResolvedValue({ ok: true }) };
   const service = new PaymentChargesService(

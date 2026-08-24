@@ -39,6 +39,7 @@ import { PagSeguroWebhookController } from './pagseguro-webhook.controller';
 import { PagSeguroClient } from './pagseguro.client';
 import {
   AMOUNT_MISMATCH_PREFIX,
+  AMOUNT_UNREADABLE_PREFIX,
   PaymentChargesService,
 } from './payment-charges.service';
 import { RefundIntentService } from './refund-intent.service';
@@ -490,6 +491,89 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
   );
 
   ti(
+    'FAULT_INJECTION: provedor responde PAID SEM valor legivel -> recusado (PENDING + marcador), zero centavos no razao; quando o valor volta, liquida uma vez',
+    async () => {
+      // Ate 24/08 este caso liquidava com `charge.amountCents`: o razao
+      // copiava o PEDIDO na unica situacao em que nao havia COMPROVANTE para
+      // copiar. `paidChargeCents` le `amount.summary.paid` com `amount.value`
+      // de reserva, entao apagar os dois e a unica forma honesta de produzir
+      // `paidCents === null` — e o que um corpo truncado/alterado produziria.
+      const fixture = await seedRequestedBill();
+      const semValor = pagseguroGoldenReplies.orderPaid();
+      const cobrancaSemValor = (
+        semValor.body as {
+          charges: Array<{ amount: Record<string, unknown> }>;
+        }
+      ).charges[0];
+      delete cobrancaSemValor.amount.value;
+      delete (cobrancaSemValor.amount as { summary?: unknown }).summary;
+      const { transport, charges, deliver, warn } = pixHarness({
+        createOrder: [pagseguroGoldenReplies.orderCreated()],
+        // 2 respostas ilegiveis (webhook + varredura) e depois o provedor
+        // volta a informar o valor.
+        consultOrder: [
+          semValor,
+          semValor,
+          pagseguroGoldenReplies.orderPaid(),
+        ],
+      });
+      const charge = await charges.createPixCharge(
+        fixture.user,
+        fixture.billId,
+        { amountCents: BILL_TOTAL_CENTS },
+      );
+
+      await expect(deliver(pagseguroWebhookPaidBody(charge.id))).resolves.toEqual(
+        { ok: true },
+      );
+      const recusada = await chargeRow(charge.id);
+      expect(recusada.status).toBe('PENDING');
+      expect(recusada.paidAt).toBeNull();
+      expect(recusada.settleError).toBe(
+        `${AMOUNT_UNREADABLE_PREFIX}${BILL_TOTAL_CENTS}`,
+      );
+      // O razao nao recebe um centavo: nao ha comprovante para copiar.
+      expect(await paymentsOf(fixture.billId)).toHaveLength(0);
+
+      const alertas = warn.mock.calls
+        .map(([message]) => JSON.parse(String(message)) as Record<string, unknown>)
+        .filter((entry) => entry.event === 'pix_charge_amount_unreadable');
+      expect(alertas).toHaveLength(1);
+      expect(alertas[0]).toMatchObject({
+        expectedCents: BILL_TOTAL_CENTS,
+        paidCents: null,
+      });
+      // O log operacional nunca carrega o id real da cobranca.
+      expect(JSON.stringify(alertas[0])).not.toContain(charge.id);
+
+      // A varredura chama de conciliacao manual, nao de "ainda pendente":
+      // dizer que o cliente nao pagou seria o oposto do que aconteceu.
+      const resumo = await charges.reconcileStuckCharges({
+        scope: { tenantId, branchId: fixture.branchId },
+        now: new Date(Date.now() + 10_000),
+        graceMs: 0,
+      });
+      expect(resumo).toMatchObject({
+        scanned: 1,
+        requiresManual: 1,
+        settled: 0,
+        stillPending: 0,
+      });
+
+      // Provedor volta a informar o valor: liquida exatamente uma vez.
+      await deliver(pagseguroWebhookPaidBody(charge.id));
+      expect(await chargeRow(charge.id)).toMatchObject({
+        status: 'SETTLED',
+        settleError: null,
+      });
+      const pagamentos = await paymentsOf(fixture.billId);
+      expect(pagamentos).toHaveLength(1);
+      expect(pagamentos[0].amountCents).toBe(BILL_TOTAL_CENTS);
+      expect(transport.consultOrderCalls().length).toBeGreaterThanOrEqual(2);
+    },
+  );
+
+  ti(
     'FAULT_INJECTION: provedor diz PAID duas vezes com valores diferentes -> a segunda e ignorada (sem consulta) e o razao guarda so a primeira',
     async () => {
       const fixture = await seedRequestedBill();
@@ -618,11 +702,99 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
       const payments = await paymentsOf(fixture.billId);
       expect(payments).toHaveLength(1);
       expect(payments[0].amountCents).toBe(BILL_TOTAL_CENTS);
-      expect(await chargeRow(charge.id)).toMatchObject({ status: 'SETTLED' });
+      // A cobranca fechou E fechou LIMPA. ATENCAO ao ler esta assercao: ela
+      // NAO e a prova do carimbo — a ordem da corrida nao e controlavel aqui
+      // e ela continuou verde com o conserto revertido (medido em 24/08).
+      // Quem prova a invariante e o teste "CONCURRENCY: o carimbo de falha
+      // NAO alcanca cobranca ja liquidada". Aqui isto vale como rede de
+      // seguranca do caminho feliz, nada mais.
+      expect(await chargeRow(charge.id)).toMatchObject({
+        status: 'SETTLED',
+        settleError: null,
+      });
+      const varredura = await charges.reconcileStuckCharges({
+        scope: { tenantId, branchId: fixture.branchId },
+        now: new Date(Date.now() + 10_000),
+        graceMs: 0,
+      });
+      expect(varredura.requiresManual).toBe(0);
       const bill = await bills.findOne(fixture.user, fixture.billId);
       expect(bill.paidCents).toBe(BILL_TOTAL_CENTS);
       expect(bill.status).toBe(BillStatus.PAID);
       expect(bill.totalCents).toBe(BILL_TOTAL_CENTS);
+    },
+  );
+
+  ti(
+    'CONCURRENCY: o carimbo de falha NAO alcanca cobranca ja liquidada (a corrida real nao se reproduz; a invariante sim)',
+    async () => {
+      // Por que este teste existe em vez de uma corrida: o defeito so aparece
+      // quando o PERDEDOR entra no catch DEPOIS de o vencedor ter gravado
+      // SETTLED. Rodar dez webhooks juntos nao garante essa ordem — medido em
+      // 24/08: com o conserto revertido, o teste dos dez continuou verde. Uma
+      // prova que passa com o defeito presente nao e prova.
+      //
+      // Entao exercita-se a INVARIANTE onde ela vive: o UPDATE condicional, com
+      // o Postgres de verdade decidindo se a linha casa.
+      const fixture = await seedRequestedBill();
+      const { charges, deliver } = pixHarness({
+        createOrder: [pagseguroGoldenReplies.orderCreated()],
+        consultOrder: [pagseguroGoldenReplies.orderPaid()],
+      });
+      const charge = await charges.createPixCharge(
+        fixture.user,
+        fixture.billId,
+        { amountCents: BILL_TOTAL_CENTS },
+      );
+      await deliver(pagseguroWebhookPaidBody(charge.id));
+      const liquidada = await chargeRow(charge.id);
+      expect(liquidada).toMatchObject({ status: 'SETTLED', settleError: null });
+
+      const carimbar = (
+        charges as unknown as {
+          markSettleFailure(
+            locator: { id: string; tenantId: string; branchId: string },
+            failureType: string,
+          ): Promise<{ status: string; settleError: string | null }>;
+        }
+      ).markSettleFailure.bind(charges);
+      const locator = {
+        id: charge.id,
+        tenantId: liquidada.tenantId,
+        branchId: liquidada.branchId,
+      };
+
+      // SETTLED: o carimbo nao alcanca. A cobranca fechou e continua limpa.
+      const depois = await carimbar(locator, 'ConflictException');
+      expect(depois).toMatchObject({ status: 'SETTLED', settleError: null });
+      expect(await chargeRow(charge.id)).toMatchObject({ settleError: null });
+
+      // A varredura confirma o efeito que interessa ao operador: nada de
+      // "dinheiro exigindo humano" numa cobranca que esta certa.
+      const varredura = await charges.reconcileStuckCharges({
+        scope: { tenantId, branchId: fixture.branchId },
+        now: new Date(Date.now() + 10_000),
+        graceMs: 0,
+      });
+      expect(varredura.requiresManual).toBe(0);
+
+      // E a guarda NAO e um "nunca escreve": antes de liquidar, o carimbo
+      // continua sendo gravado — e ele que leva o caso para a fila.
+      await prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: locator.tenantId,
+            branchId: locator.branchId,
+            id: locator.id,
+          },
+        },
+        data: { status: 'PAID' },
+      });
+      const antes = await carimbar(locator, 'ConflictException');
+      expect(antes).toMatchObject({
+        status: 'PAID',
+        settleError: 'ConflictException',
+      });
     },
   );
 
