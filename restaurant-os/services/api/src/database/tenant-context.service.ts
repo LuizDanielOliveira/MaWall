@@ -51,6 +51,12 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
     'SelfSignupService.signup',
   ],
   'data-retention-administration': ['RetentionCli.main'],
+  // Campanha de disposicao da fila de mortos: o diario duravel e a auditoria
+  // por grupo sao tenant-scoped, e a campanha atravessa TODOS os tenants por
+  // natureza (a fila e da plataforma, nao de um cliente). Sem este escopo a
+  // campanha e recusada grupo a grupo sob enforce — medido em producao em
+  // 24/08/2026: 71.347 varridos, 71.347 recusados, zero removidos.
+  'dlq-drain-campaign': ['DeadLetterDrainCli.main'],
   'platform-administration': ['SuperAdminGuard.canActivate'],
   'test-fixture': ['TenantIsolationTestHarness'],
 } as const satisfies Record<string, readonly string[]>;
