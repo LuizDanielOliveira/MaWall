@@ -433,6 +433,8 @@ describe('BackgroundJobsService drenagem em lote da DLQ', () => {
       selectedGroups: 3,
       truncatedByLimit: false,
       scanExhausted: true,
+      // Varredura completa: nada ficou para o reconciliador.
+      sourceScanBudgetExhausted: false,
     });
     expect(report.items).toHaveLength(3);
     expect(report.items.every((item) => item.status === 'RESOLVED')).toBe(true);
@@ -675,5 +677,95 @@ describe('BackgroundJobsService drenagem em lote da DLQ', () => {
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(resolutions.begin).not.toHaveBeenCalled();
+  });
+  it('DEG-01: fila de falhas maior que o orcamento nao derruba a janela - resolve e AVISA no relatorio', async () => {
+    const built = build({
+      envelopes: [{ index: 1 }, { index: 2 }, { index: 3 }],
+    });
+    // Medido em producao em 24/08/2026: com a lista de falhas no teto de
+    // retencao (5.000) e o CLI falando com o Redis por um proxy TCP, a
+    // varredura custa 25s em background-outbound-v1 e 53s em
+    // background-critical-v1. Com o orcamento antigo de 15s o lote inteiro era
+    // RECUSADO com ConflictException, e a campanha das 71.347 mensagens do
+    // incidente de julho nao descartava uma unica: as duas maiores familias
+    // nem chegavam a escrever.
+    const pagina = Array.from({ length: 100 }, (_, i) => ({
+      id: `repeat:outbox-relay-v1:orfa-${i}`,
+      name: JOB,
+      data: { schemaVersion: 2, source: 'job-scheduler', schedulerId: 'x' },
+      attemptsMade: ATTEMPTS,
+      opts: { attempts: ATTEMPTS },
+      timestamp: Date.parse('2026-08-02T11:59:55.000Z'),
+      finishedOn: Date.parse('2026-08-02T12:00:00.000Z'),
+      failedReason: 'Redis connection lost',
+      getState: jest.fn().mockResolvedValue('failed'),
+      remove: jest.fn().mockResolvedValue(undefined),
+    }));
+    // Relogio controlado: cada pagina custa 40s, entao o orcamento de 90s
+    // acaba NO MEIO da varredura, e nao no fim de uma fila curta.
+    let agora = Date.parse('2026-08-24T12:00:00.000Z');
+    const relogio = jest.spyOn(Date, 'now').mockImplementation(() => agora);
+    built.producerQueue.getJobs.mockImplementation(() => {
+      agora += 40_000;
+      return Promise.resolve(pagina);
+    });
+
+    try {
+      const report = await built.service.discardDeadLetterBatch(discardBatch());
+
+      // O trabalho foi FEITO: nem excecao, nem janela perdida.
+      expect(report.totals).toMatchObject({
+        groups: 3,
+        resolved: 3,
+        failed: 0,
+        removedDeadLetterCount: 3,
+      });
+      // E o corte aparece: a falha fonte que sobrou fica para o reconciliador,
+      // e quem le o relatorio sabe disso sem precisar deduzir.
+      expect(report.selection.sourceScanBudgetExhausted).toBe(true);
+      expect(report.totals.removedSourceCount).toBe(0);
+      expect(built.producerQueue.getJobs.mock.calls.length).toBeGreaterThan(1);
+    } finally {
+      relogio.mockRestore();
+    }
+  });
+
+  it('DEG-02: o grupo UNICO continua recusando varredura incompleta', async () => {
+    // A degradacao vale para o LOTE, que existe justamente para a fila grande.
+    // No caminho interativo o operador espera a resposta de UMA resolucao:
+    // responder "esse grupo nao tem falha fonte" sem ter olhado a fila inteira
+    // seria mentira, entao ali o estouro continua sendo erro.
+    const built = build({ envelopes: [{ index: 1 }] });
+    const pagina = Array.from({ length: 100 }, (_, i) => ({
+      id: `repeat:outbox-relay-v1:orfa-${i}`,
+      name: JOB,
+      data: { schemaVersion: 2, source: 'job-scheduler', schedulerId: 'x' },
+      attemptsMade: ATTEMPTS,
+      opts: { attempts: ATTEMPTS },
+      timestamp: Date.parse('2026-08-02T11:59:55.000Z'),
+      finishedOn: Date.parse('2026-08-02T12:00:00.000Z'),
+      failedReason: 'Redis connection lost',
+      getState: jest.fn().mockResolvedValue('failed'),
+      remove: jest.fn().mockResolvedValue(undefined),
+    }));
+    let agora = Date.parse('2026-08-24T12:00:00.000Z');
+    const relogio = jest.spyOn(Date, 'now').mockImplementation(() => agora);
+    built.producerQueue.getJobs.mockImplementation(() => {
+      agora += 20_000;
+      return Promise.resolve(pagina);
+    });
+
+    try {
+      await expect(
+        built.service.redriveDeadLetter({
+          deadLetterJobId: envelopeId(1),
+          confirmation: `REDRIVE:${envelopeId(1)}`,
+          reason: 'Reprocessamento interativo de um grupo unico pelo operador',
+          actor,
+        } as never),
+      ).rejects.toThrow('Fila de falhas excede o limite seguro de resolucao');
+    } finally {
+      relogio.mockRestore();
+    }
   });
 });
