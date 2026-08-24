@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-08-15-rel-00-waiter-journey-and-authority`
+Release: `2026-08-24-dlq-campaign-authority`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -50,6 +50,20 @@ the API on 2026-08-07.
   uma transacao extra porque o marcador comum de release mudou.
 
 ## Historico de gatilhos
+
+- 2026-08-24: release trigger — a campanha da fila de mortos entra em escopo
+  de sistema. Tres correcoes no caminho da DLQ, todas medidas contra producao
+  no mesmo dia: o CLI passou a abrir o SystemScope `dlq-drain-campaign` antes
+  de tocar o banco (sem ele o guard em enforce recusou 71.347 vezes e a
+  campanha descartou zero); a varredura da fila de falhas ganhou orcamento
+  proprio no lote e degrada em vez de recusar (15s derrubavam as duas maiores
+  familias, que medem 25s e 53s pelo proxy); e o reconciliador passou a rodar
+  em modo LIMPEZA acima do teto de retencao, porque acima de 20.000 envelopes
+  ele executava zero passadas — exatamente a condicao em que o lote degradado
+  promete que ele limpa. Esta selagem existe porque `web` e `menu` ficaram
+  corretamente SKIPPED: a onda so tocou `services/api/**`, e o vigia apitou
+  RELEASE_IDENTITY_DIVERGED por 30 minutos ate o roster voltar a servir um
+  SHA unico. O marcador e o remedio previsto para isso.
 
 - 2026-08-15 (2): release trigger — a onda do garcom e da autoridade. Catorze
   becos sem saida viraram caminho (recibo que escondia a rodada seguinte,
