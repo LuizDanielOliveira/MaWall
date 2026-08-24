@@ -14,6 +14,15 @@ function buildService(overrides: {
   consult?: {
     paid: boolean;
     providerStatus: string;
+    /**
+     * Centavos que o provedor afirma ter capturado. O cliente REAL sempre
+     * devolve esta chave (numero, ou null quando o corpo veio ilegivel); o
+     * duble a omitia, e por isso sete provas de liquidacao exercitavam sem
+     * saber o caminho de "valor ausente" — que ate 24/08 liquidava usando o
+     * valor COBRADO. Quando o caminho passou a recusar, elas cairam juntas:
+     * o duble e que estava mentindo, nao as provas.
+     */
+    paidCents?: number | null;
     feeCents?: number | null;
     settlementDateIso?: string | null;
   };
@@ -109,6 +118,31 @@ function buildService(overrides: {
         rowsById.set(id, merged);
         return Promise.resolve(merged);
       }),
+      /**
+       * UPDATE CONDICIONAL, como o banco faz: o `where` decide se a linha e
+       * tocada. Um duble que ignorasse o filtro devolveria verde para o
+       * carimbo de falha alcancando cobranca ja liquidada — o defeito que
+       * `markSettleFailure` existe para impedir. A prova determinista dele
+       * mora na suite de integracao, contra Postgres; aqui o duble so precisa
+       * nao MENTIR sobre a semantica.
+       */
+      updateMany: jest
+        .fn()
+        .mockImplementation(
+          (args: {
+            where?: { id?: string; status?: { not?: string } };
+            data: Record<string, unknown>;
+          }) => {
+            const id = args.where?.id ?? chargeRow.id;
+            const row = rowsById.get(id);
+            const excluded = args.where?.status?.not;
+            if (!row || (excluded && row.status === excluded)) {
+              return Promise.resolve({ count: 0 });
+            }
+            rowsById.set(id, { ...row, ...args.data });
+            return Promise.resolve({ count: 1 });
+          },
+        ),
       findUnique: jest.fn().mockImplementation((args?: ChargeWhere) => {
         if (overrides.charge === null) return Promise.resolve(null);
         const id = args?.where?.tenantId_branchId_id?.id;
@@ -144,11 +178,18 @@ function buildService(overrides: {
       status: 'PENDING',
       expiresAtIso: null,
     }),
-    consultCharge: jest
-      .fn()
-      .mockResolvedValue(
-        overrides.consult ?? { paid: false, providerStatus: 'PENDING' },
-      ),
+    consultCharge: jest.fn().mockResolvedValue(
+      overrides.consult
+        ? {
+            // Fidelidade ao contrato do cliente: PAID sem `paidCents` nao
+            // existe no provedor real, entao o duble tambem nao inventa esse
+            // estado por omissao. Quem quiser prova-lo passa `paidCents: null`
+            // de proposito.
+            paidCents: overrides.consult.paid ? chargeRow.amountCents : null,
+            ...overrides.consult,
+          }
+        : { paid: false, providerStatus: 'PENDING', paidCents: null },
+    ),
   };
   const bills = {
     registerPayment: overrides.registerRejects

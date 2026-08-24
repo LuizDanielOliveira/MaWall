@@ -69,6 +69,28 @@ export function isAmountMismatchMarker(settleError: string | null): boolean {
   return Boolean(settleError?.startsWith(AMOUNT_MISMATCH_PREFIX));
 }
 
+/**
+ * Marcador de VALOR ILEGIVEL: o provedor confirmou o VERBO (PAID) mas nao
+ * informou centavos que dessem para ler — nem `amount.summary.paid` nem
+ * `amount.value`. Formato: `PAGSEGURO_AMOUNT_UNREADABLE:{cobrado}`.
+ *
+ * Ate 24/08 este caso liquidava usando `charge.amountCents`, ou seja: o razao
+ * copiava o PEDIDO na unica situacao em que nao havia COMPROVANTE para copiar
+ * — exatamente a invariante que o resto deste arquivo protege. Nao ha meio
+ * termo honesto: sem valor legivel nao ha o que conferir, entao nao ha o que
+ * levar ao razao. A cobranca fica PENDING e entra na fila de conciliacao,
+ * igual a divergencia. Se uma reconsulta trouxer o valor, ela liquida sozinha.
+ */
+export const AMOUNT_UNREADABLE_PREFIX = 'PAGSEGURO_AMOUNT_UNREADABLE:';
+
+/** Divergente OU ilegivel: nos dois casos o valor pago nao foi confirmado. */
+export function isAmountUnverifiedMarker(settleError: string | null): boolean {
+  return (
+    isAmountMismatchMarker(settleError) ||
+    Boolean(settleError?.startsWith(AMOUNT_UNREADABLE_PREFIX))
+  );
+}
+
 function isRefundMarker(settleError: string | null): boolean {
   return Boolean(
     settleError?.startsWith(REFUND_UNSETTLED_PREFIX) ||
@@ -1179,20 +1201,37 @@ export class PaymentChargesService {
      * 5.000 com `charge.amountCents`, porque o razao copiava o pedido e nao o
      * comprovante. Divergencia aqui e recusada FECHADA: a cobranca nao vira
      * PAID, nada entra no razao, e o fato fica gravado em `settleError` para
-     * conciliacao manual — e alertado no log estruturado. Valor ausente (null)
-     * segue o contrato anterior: o provedor nao informou, nada a conferir.
+     * conciliacao manual — e alertado no log estruturado.
+     *
+     * VALOR AUSENTE recebe o MESMO tratamento desde 24/08. Ate entao ele
+     * seguia o contrato anterior ("o provedor nao informou, nada a conferir")
+     * e liquidava com `charge.amountCents` — o razao copiando o PEDIDO
+     * justamente onde nao havia COMPROVANTE para copiar. `paidChargeCents` le
+     * `amount.summary.paid` com `amount.value` de reserva, entao null aqui
+     * significa corpo ilegivel, e nao operacao normal: recusar e raro por
+     * construcao, e quando acontece e exatamente o caso que um humano precisa
+     * ver. Uma reconsulta que traga o valor liquida sozinha na varredura.
      */
     // `!= null` e nao `!== null`: cobre ausente (undefined) e nulo — a mesma
     // licao de `feeCents` logo abaixo; quem constroi o objeto nem sempre e o
     // client tipado.
-    if (
-      consulted.paidCents != null &&
-      consulted.paidCents !== charge.amountCents
-    ) {
-      const marker = `${AMOUNT_MISMATCH_PREFIX}${consulted.paidCents}!=${charge.amountCents}`;
+    const amountRefusal =
+      consulted.paidCents == null
+        ? {
+            marker: `${AMOUNT_UNREADABLE_PREFIX}${charge.amountCents}`,
+            event: 'pix_charge_amount_unreadable',
+          }
+        : consulted.paidCents !== charge.amountCents
+          ? {
+              marker: `${AMOUNT_MISMATCH_PREFIX}${consulted.paidCents}!=${charge.amountCents}`,
+              event: 'pix_charge_amount_mismatch',
+            }
+          : null;
+    if (amountRefusal) {
+      const marker = amountRefusal.marker;
       this.logger.warn(
         JSON.stringify({
-          event: 'pix_charge_amount_mismatch',
+          event: amountRefusal.event,
           chargeRef: opaqueOperationalRef(charge.id),
           expectedCents: charge.amountCents,
           paidCents: consulted.paidCents,
@@ -1321,19 +1360,57 @@ export class PaymentChargesService {
           ...descriptor,
         }),
       );
-      return await this.prisma.paymentCharge.update({
-        where: {
-          tenantId_branchId_id: {
-            tenantId: paid.tenantId,
-            branchId: paid.branchId,
-            id: paid.id,
-          },
-        },
-        data: {
-          settleError: descriptor.errorType.slice(0, 500),
-        },
-      });
+      return await this.markSettleFailure(paid, descriptor.errorType);
     }
+  }
+
+  /**
+   * Carimbo de falha de liquidacao — valido SOMENTE enquanto a cobranca ainda
+   * nao liquidou.
+   *
+   * CONCORRENCIA: dez webhooks do mesmo pagamento correm juntos. O perdedor
+   * estoura `ConflictException` DEPOIS de outro ja ter liquidado, e gravar o
+   * nome da excecao aqui carimbava "dinheiro exigindo humano" numa cobranca
+   * que ja fechou: a varredura contava o caso em `requiresManual` e mandava o
+   * operador conferir o extrato de algo que estava certo. Fila de conciliacao
+   * com falso positivo e pior que fila vazia — ensina a ignorar a fila.
+   *
+   * A guarda vive DENTRO do proprio UPDATE. Ler o status antes e escrever
+   * depois reabriria exatamente a janela que este metodo existe para fechar, e
+   * o banco e o unico lugar onde as duas coisas acontecem juntas.
+   *
+   * Existe como metodo proprio porque a corrida real nao se reproduz em teste
+   * sem instrumentar o interleaving: aqui a invariante e exercitavel direto,
+   * com o Postgres de verdade decidindo se a linha casa.
+   */
+  private async markSettleFailure(
+    charge: PaymentChargeLocator,
+    failureType: string,
+  ): Promise<PaymentCharge> {
+    const identity = {
+      tenantId: charge.tenantId,
+      branchId: charge.branchId,
+      id: charge.id,
+    };
+    await this.prisma.paymentCharge.updateMany({
+      // `tenantId` LITERAL, e nao espalhado de `identity`: o gate de escopo le
+      // o AST, e um spread esconde dele a chave que ele existe para conferir.
+      // A guarda de tenant vale exatamente o que o verificador consegue ver.
+      where: {
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+        id: charge.id,
+        status: { not: 'SETTLED' },
+      },
+      data: { settleError: failureType.slice(0, 500) },
+    });
+    const current = await this.prisma.paymentCharge.findUnique({
+      where: { tenantId_branchId_id: identity },
+    });
+    if (!current) {
+      throw new NotFoundException('Cobranca nao encontrada');
+    }
+    return current;
   }
 
   /**
@@ -1498,9 +1575,12 @@ export class PaymentChargesService {
           summary.requiresManual += 1;
         } else if (
           outcome.status === 'PENDING' &&
-          isAmountMismatchMarker(outcome.settleError)
+          isAmountUnverifiedMarker(outcome.settleError)
         ) {
-          // Provedor diz PAID com outro valor: dinheiro existe la, nao aqui.
+          // Provedor diz PAID com outro valor — ou sem valor legivel: nos dois
+          // casos o dinheiro existe la e nao aqui, e ninguem confere sozinho.
+          // Cair em `stillPending` diria ao operador que o cliente nao pagou,
+          // que e o oposto do que aconteceu.
           summary.requiresManual += 1;
         } else if (outcome.status === 'PAID' && outcome.publicOrderTicketId) {
           // Pre-pagamento recebido. Nao e pendencia: o dinheiro ESTA la.
