@@ -95,22 +95,17 @@ export async function handleHeartbeat(
   }
 
   // Uma LEITURA de KV por batimento, nunca escrita: quem carimba o inicio da
-  // janela e o laco de sondas. A janela precisa ser a MESMA para os dois
-  // caminhos, senao o robo volta a gritar sozinho a cada publicacao.
+  // janela e o laco de sondas. A janela e usada apenas para qualificar o log
+  // de deriva de versao abaixo — ela nao decide mais desfecho nenhum aqui.
   let release = null;
   try {
     release = await readReleaseWindow(config, now);
   } catch {
-    // Sem janela, o comportamento e o antigo: comparar seco. Falha de KV nunca
-    // pode transformar um batimento saudavel em recusa.
+    // Falha de KV nunca pode mudar o desfecho de um batimento saudavel.
     release = null;
   }
-  const normalizedPayload = normalizeHeartbeatIdentity(
-    payload,
-    config,
-    release,
-    now,
-  );
+  noteHeartbeatReleaseDrift(payload, config, release, now);
+  const normalizedPayload = payload;
   if (normalizedPayload.source === "alertmanager") {
     return handleLegacyAlertmanagerHeartbeat(normalizedPayload, config, {
       now,
@@ -375,39 +370,47 @@ export function validateHeartbeat(value, config, now) {
 }
 
 /*
- * A JANELA DE PUBLICACAO VALE AQUI TAMBEM (23/08/2026).
+ * O CONTRATO DE DEPLOY MANDA AQUI (24/08/2026).
  *
- * `assertExpectedReleaseIdentity` aprendeu em 22/08 que, durante
- * RELEASE_TRANSITION_MS a partir da troca de tag, a versao ANTERIOR ainda e
- * legitima — a frota nao troca de release no mesmo instante. Este caminho
- * ficou de fora: o batimento do robo sintetico chega por HTTP, nao pelo laco
- * de sondas, e comparava a versao dele com a esperada sem janela nenhuma.
- * Resultado medido em 23/08 as 16:30Z: re-taguei o vigia para 8812a058 e o
- * robo — que ainda estava subindo, servindo 52cf7fb6 corretamente — mandou o
- * batimento seguinte e virou SEV2 "versoes misturadas" no Discord do dono.
- * Nao havia nada a fazer com esse alerta: a publicacao estava em andamento.
+ * Historico: em 23/08 este caminho ganhou a janela de publicacao, porque o
+ * robo que ainda estava subindo virava SEV2 assim que a tag do vigia mudava.
+ * A janela resolveu o caso do robo ATRASADO por minutos, e escondeu o
+ * problema de fundo por mais um dia — ate 24/08, quando o mesmo alerta voltou
+ * e nao passou mais: `deploy/railway/RELEASE_TRIGGER.md` EXCLUI o robo do
+ * roster de release, com justificativa propria ("um release comum nao deve
+ * fazer o robo executar uma transacao extra"). Ele so e reconstruido quando o
+ * codigo dele muda, logo a versao dele fica para tras POR DESENHO e nenhuma
+ * janela alcanca isso.
  *
- * Com a janela, versao anterior durante a transicao e aceita como saudavel;
- * passada a janela, versao velha continua sendo divergencia de verdade
- * (publicacao travada no meio) — que e exatamente o que o alerta existe para
- * dizer.
+ * Exigir dele a versao da frota era cobrar uma invariante que o contrato nao
+ * promete. O resultado pratico era um SEV2 recorrente sem acao possivel — e
+ * alerta sem acao ensina a ignorar alerta, que e o oposto do que uma corrente
+ * de aviso existe para fazer.
+ *
+ * O que CONTINUA vigiado, sem afrouxar nada: a vida do robo (dead-man, com
+ * check proprio) e o DESFECHO da jornada (SEV1). Divergencia de versao das
+ * superficies que o contrato inclui — api, admin, menu — segue reprovando em
+ * `assertExpectedReleaseIdentity`. Aqui a versao vira LOG, para a deriva ficar
+ * visivel a quem for procurar sem acordar ninguem.
  */
-function normalizeHeartbeatIdentity(payload, config, release, now) {
+function noteHeartbeatReleaseDrift(payload, config, release, now) {
   if (
-    payload.source === "synthetic-monitor" &&
-    payload.releaseSha !== config.expectedReleaseSha &&
-    !(
-      withinReleaseTransition(release, now) &&
-      payload.releaseSha === release.previousReleaseSha
-    )
+    payload.source !== "synthetic-monitor" ||
+    payload.releaseSha === config.expectedReleaseSha
   ) {
-    return {
-      ...payload,
-      status: "failed",
-      code: "RELEASE_IDENTITY_DIVERGED",
-    };
+    return;
   }
-  return payload;
+  console.log(
+    JSON.stringify({
+      event: "WATCHDOG_HEARTBEAT_RELEASE_DRIFT",
+      source: payload.source,
+      releaseSha: payload.releaseSha,
+      expectedReleaseSha: config.expectedReleaseSha,
+      // Publicacao em andamento continua sendo distinguivel no log, mesmo sem
+      // mudar desfecho: e a diferenca entre "ainda subindo" e "ficou para tras".
+      withinReleaseTransition: withinReleaseTransition(release, now),
+    }),
+  );
 }
 
 function heartbeatDisposition(payload, previous) {
