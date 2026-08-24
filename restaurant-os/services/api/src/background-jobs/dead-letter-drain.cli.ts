@@ -3,6 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  TenantContextService,
+  type SystemScopeRequest,
+} from '../database/tenant-context.service';
 import { BackgroundDeadLetterResolutionStore } from './background-dead-letter-resolution.store';
 import { allBackgroundSourceQueueNames } from './background-job-topology';
 import { BackgroundJobsService } from './background-jobs.service';
@@ -72,6 +76,41 @@ type ParsedArguments = {
   command: string;
   options: Map<string, string>;
 };
+
+/**
+ * TEN-01 — a campanha roda FORA de requisicao HTTP, e com o tenant guard em
+ * enforce nenhuma escrita anda sem TenantScope/SystemScope ativo. O diario
+ * duravel de resolucao e a auditoria por grupo sao modelos tenant-scoped: sem
+ * escopo declarado, CADA grupo falha e a campanha termina com
+ * `removedDeadLetterCount: 0` e um punhado de "Falha nao classificada".
+ *
+ * Medido em producao em 24/08/2026: 71.347 envelopes varridos, 71.347 falhas,
+ * zero removidos — a campanha inteira recusada, um grupo de cada vez, com a
+ * mesma impressao digital. O CLI de retencao ja carregava esta licao no
+ * cabecalho; este nao. O escopo e administrativo e nominal, como o de la.
+ */
+export const DLQ_DRAIN_SYSTEM_SCOPE = {
+  name: 'dlq-drain-campaign',
+  owner: 'DeadLetterDrainCli.main',
+  reason:
+    'Executar campanha autorizada de inventario e disposicao da fila de mortos (diario duravel e auditoria por grupo) via CLI operado por humano',
+} as const satisfies SystemScopeRequest;
+
+/**
+ * Costura minima para a prova existir: o `main` monta a infraestrutura real e
+ * nao da para injeta-la sem reescrever o CLI, mas o ATO que importa — abrir o
+ * escopo nomeado antes de qualquer trabalho — cabe aqui e e testavel sozinho.
+ */
+export function runDrainWithinSystemScope<T>(
+  tenantContext: Pick<TenantContextService, 'runWithSystemScope'>,
+  command: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  return tenantContext.runWithSystemScope(
+    { ...DLQ_DRAIN_SYSTEM_SCOPE, subject: command },
+    work,
+  );
+}
 
 async function main(): Promise<void> {
   const args = parseArguments(process.argv.slice(2));
@@ -143,8 +182,11 @@ async function main(): Promise<void> {
       fence: infra.fence,
       journal,
     });
-    const report =
-      args.command === 'resume' ? await runner.resume() : await runner.run();
+    const report = await runDrainWithinSystemScope(
+      infra.tenantContext,
+      args.command,
+      () => (args.command === 'resume' ? runner.resume() : runner.run()),
+    );
     print(report);
     if (report.mode === 'dry-run') {
       process.stderr.write(
@@ -161,6 +203,10 @@ interface DrainInfra {
   service: BackgroundJobsService;
   inventory: DrainInventorySource;
   fence: ReturnType<typeof backgroundJobsRedisOps> | null;
+  /** O MESMO contexto que entrou no PrismaService: quem instala o guard e
+   * quem abre o escopo tem de ser um so, senao o escopo aberto aqui nao e o
+   * escopo que a extensao consulta la. */
+  tenantContext: TenantContextService;
   close(): Promise<void>;
 }
 
@@ -172,7 +218,8 @@ interface DrainInfra {
  */
 async function createDrainInfra(execute: boolean): Promise<DrainInfra> {
   const config = new ConfigService(process.env);
-  const prisma = new PrismaService(config);
+  const tenantContext = new TenantContextService(config);
+  const prisma = new PrismaService(config, tenantContext);
   await prisma.onModuleInit();
   const resolutions = new BackgroundDeadLetterResolutionStore(
     prisma,
@@ -244,6 +291,7 @@ async function createDrainInfra(execute: boolean): Promise<DrainInfra> {
     service,
     inventory,
     fence,
+    tenantContext,
     close: async () => {
       await Promise.allSettled([
         ...[...queues.values()].map((queue) => queue.close()),
@@ -423,9 +471,22 @@ function print(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 
-main().catch((error: unknown) => {
-  const message =
-    error instanceof Error ? error.message : 'Erro desconhecido na drenagem';
-  process.stderr.write(`[dlq-drain] ${message}\n`);
-  process.exitCode = 1;
-});
+/*
+ * ENTRADA DE PROCESSO, NAO EFEITO DE IMPORT.
+ *
+ * Sem esta guarda, qualquer `import` deste arquivo EXECUTA a campanha: a spec
+ * que so queria conferir o escopo de sistema disparava `main()` sem
+ * argumentos, o catch marcava `process.exitCode = 1` e o jest saia vermelho
+ * com 444 suites e 5.256 testes verdes — um processo reprovado por um modulo
+ * que nao devia ter feito nada ao ser lido. O CLI de retencao ja usava esta
+ * guarda; este passou a usar.
+ */
+/* istanbul ignore next -- entrada de processo; specs chamam as funcoes exportadas */
+if (require.main === module) {
+  main().catch((error: unknown) => {
+    const message =
+      error instanceof Error ? error.message : 'Erro desconhecido na drenagem';
+    process.stderr.write(`[dlq-drain] ${message}\n`);
+    process.exitCode = 1;
+  });
+}
