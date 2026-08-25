@@ -48,6 +48,15 @@ export const REWRAP_TARGETS = [
   'IntegrationConnection.webhookSecretRef',
   'WebhookEndpoint.secretRef',
   'WebhookEndpoint.nextSecretRef',
+  /*
+   * A CREDENCIAL QUE RECEBE DINHEIRO. Entrou aqui no mesmo commit que criou a
+   * coluna, e nao depois, porque "depois" tem um custo assimetrico: uma coluna
+   * de ciphertext fora desta lista nunca e re-selada, entao a chave mestra
+   * antiga NUNCA pode ser revogada — e a unica forma de descobrir isso e a
+   * rotacao ficar eternamente "nao drenada", meses adiante, sem apontar para a
+   * coluna esquecida.
+   */
+  'PaymentProviderAccount.credentialRef',
 ] as const;
 export type RewrapTarget = (typeof REWRAP_TARGETS)[number];
 
@@ -242,6 +251,19 @@ export class SecretRewrapService {
           stats,
         );
         for (const [target, count] of endpointResult.rewrapped) {
+          tenantRewrapped.set(
+            target,
+            (tenantRewrapped.get(target) ?? 0) + count,
+          );
+        }
+
+        const accountResult = await this.processPaymentAccounts(
+          tenantId,
+          input.execute,
+          batchSize,
+          stats,
+        );
+        for (const [target, count] of accountResult.rewrapped) {
           tenantRewrapped.set(
             target,
             (tenantRewrapped.get(target) ?? 0) + count,
@@ -644,6 +666,98 @@ export class SecretRewrapService {
           rewrapped,
           'WebhookEndpoint.nextSecretRef',
         );
+      }
+      if (page.length < batchSize) break;
+    }
+    return { rewrapped };
+  }
+
+  /**
+   * Re-sela a credencial das contas de recebimento.
+   *
+   * Bem mais simples que `processConnections`, e por um motivo estrutural e nao
+   * por sorte: `IntegrationConnection` tem gatilhos que invalidam cursores e
+   * derrubam execucoes a cada troca de `secretRef`, entao aquele metodo precisa
+   * tomar advisory lock, adiar quando ha trabalho em voo e RESTAURAR o que os
+   * gatilhos mutaram. `PaymentProviderAccount` nao tem cursor, execucao nem
+   * gatilho — re-selar e so trocar o ciphertext.
+   */
+  private async processPaymentAccounts(
+    tenantId: string,
+    execute: boolean,
+    batchSize: number,
+    stats: Map<RewrapTarget, TargetStats>,
+  ): Promise<{ rewrapped: Map<RewrapTarget, number> }> {
+    const target: RewrapTarget = 'PaymentProviderAccount.credentialRef';
+    const entry = stats.get(target)!;
+    const rewrapped = new Map<RewrapTarget, number>();
+    let cursor: string | undefined;
+
+    for (;;) {
+      const page = await this.prisma.paymentProviderAccount.findMany({
+        where: { tenantId, credentialRef: { not: null } },
+        select: {
+          id: true,
+          tenantId: true,
+          branchId: true,
+          provider: true,
+          credentialRef: true,
+        },
+        orderBy: { id: 'asc' },
+        take: batchSize,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      if (page.length === 0) break;
+      cursor = page[page.length - 1].id;
+
+      for (const row of page) {
+        const ref = row.credentialRef;
+        if (ref === null) continue;
+        const { bucket, versionKey } = this.classify(ref);
+        if (bucket !== 'previous') {
+          entry.record(versionKey, versionKey);
+          if (bucket === 'current') entry.alreadyCurrent += 1;
+          if (bucket === 'unknown') entry.unknownVersion += 1;
+          continue;
+        }
+        if (!execute) {
+          entry.record(versionKey, versionKey);
+          continue;
+        }
+
+        /*
+         * O escopo do RE-SELO tem de ser identico ao da selagem original —
+         * `tenant\0branch\0provider`. Errar aqui produziria uma ref que abre
+         * hoje (o rewrap acabou de escreve-la) e nunca mais depois, porque o
+         * leitor usa o escopo certo. Falharia na primeira cobranca seguinte, e
+         * a causa estaria num servico de rotacao que ninguem relaciona com Pix.
+         */
+        let next: string;
+        try {
+          next = await this.reseal(ref, {
+            tenantId: row.tenantId,
+            branchId: row.branchId,
+            provider: row.provider,
+          });
+        } catch {
+          entry.record(versionKey, versionKey);
+          entry.unreadable += 1;
+          continue;
+        }
+
+        // Guarda otimista: so re-sela se a ref continua a que classificamos.
+        const updated = await this.prisma.paymentProviderAccount.updateMany({
+          where: { id: row.id, tenantId: row.tenantId, credentialRef: ref },
+          data: { credentialRef: next },
+        });
+        if (updated.count === 1) {
+          entry.record(versionKey, `v${this.secrets.currentKeyVersion()}`);
+          entry.rewrapped += 1;
+          this.bump(rewrapped, target);
+        } else {
+          entry.record(versionKey, versionKey);
+          entry.skippedConcurrent += 1;
+        }
       }
       if (page.length < batchSize) break;
     }

@@ -1215,6 +1215,53 @@ export const envSchema = z
       .enum(['auto', 'true', 'false'])
       .default('false'),
 
+    /*
+     * MERCADO PAGO — Pix que credita a conta DO RESTAURANTE.
+     *
+     * Repare no que NAO existe aqui: nao ha `MERCADOPAGO_TOKEN`. E deliberado.
+     * Um token de acesso nesta lista seria uma conta so, global, recebendo o
+     * dinheiro de todos os restaurantes — que e exatamente o defeito que este
+     * trilho existe para nao repetir (ver `pix-online-provider.port.ts`). As
+     * credenciais de recebimento moram em `IntegrationConnection`, uma por
+     * filial, seladas com escopo. As variaveis abaixo sao apenas a identidade
+     * da APLICACAO MaWall, que e a mesma para todo mundo.
+     *
+     * Nao ha `MERCADOPAGO_ENV` tambem por decisao: o proprio token declara o
+     * ambiente no prefixo (`APP_USR-` producao, `TEST-` teste) e derivar dele e
+     * a unica forma que nao permite um token de producao rodando sob um rotulo
+     * de sandbox.
+     */
+    MERCADOPAGO_CLIENT_ID: z.string().optional(),
+    MERCADOPAGO_CLIENT_SECRET: z.string().optional(),
+    /*
+     * Precisa ser BYTE A BYTE o `callback_url` cadastrado na aplicacao: o
+     * Mercado Pago compara a string na troca do `code` e recusa por barra final
+     * sobrando. Medido em 25/08/2026 na aplicacao 194744422882179.
+     */
+    MERCADOPAGO_REDIRECT_URI: z
+      .string()
+      .url()
+      .refine((value) => value.startsWith('https://'), {
+        message: 'MERCADOPAGO_REDIRECT_URI precisa ser https',
+      })
+      .optional(),
+    /*
+     * Para onde o provedor avisa. Vai em CADA cobranca (`notification_url` por
+     * pagamento, confirmado gravado na medicao de 25/08/2026) e nao depende da
+     * configuracao do painel — que aponta para uma aplicacao so e nao
+     * sobreviveria a um lojista com webhook proprio.
+     */
+    MERCADOPAGO_WEBHOOK_URL: z
+      .string()
+      .url()
+      .refine((value) => value.startsWith('https://'), {
+        message:
+          'MERCADOPAGO_WEBHOOK_URL precisa ser https: o provedor recusa callback em texto claro',
+      })
+      .optional(),
+    /** Segredo de assinatura do webhook (`x-signature`), gerado no painel. */
+    MERCADOPAGO_WEBHOOK_SECRET: z.string().optional(),
+
     // Trilhos regulados: o binario nunca confunde "codigo pronto" com
     // homologacao concluida. Escrita nasce desligada e falha fechado ate o
     // estado de certificacao corresponder ao ambiente solicitado.
@@ -1242,6 +1289,46 @@ export const envSchema = z
         path: ['PAGSEGURO_WEBHOOK_AUTHENTICITY'],
         message:
           'PAGSEGURO_WEBHOOK_AUTHENTICITY=off e exclusivo de sandbox: em producao o callback do PagBank e sempre autenticado',
+      });
+    }
+    /*
+     * OAUTH E TUDO-OU-NADA. Meio configurado e pior que desligado: a tela
+     * ofereceria "vincular sua conta", o lojista clicaria, autorizaria no
+     * Mercado Pago, voltaria — e a troca do `code` falharia por falta de
+     * segredo. Ele teria dado a autorizacao e ficaria sem o vinculo, sem saber
+     * disso. Reprovar no boot custa um deploy; o outro custa a confianca do
+     * cliente na primeira coisa que ele fez no sistema.
+     */
+    const oauthDeclarado = [
+      ['MERCADOPAGO_CLIENT_ID', env.MERCADOPAGO_CLIENT_ID],
+      ['MERCADOPAGO_CLIENT_SECRET', env.MERCADOPAGO_CLIENT_SECRET],
+      ['MERCADOPAGO_REDIRECT_URI', env.MERCADOPAGO_REDIRECT_URI],
+    ] as const;
+    const faltando = oauthDeclarado.filter(([, valor]) => !valor);
+    if (faltando.length && faltando.length < oauthDeclarado.length) {
+      for (const [nome] of faltando) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [nome],
+          message:
+            `${nome} e obrigatorio quando o OAuth do Mercado Pago e declarado: ` +
+            'vinculo pela metade autoriza no provedor e nao grava a credencial',
+        });
+      }
+    }
+    /*
+     * WEBHOOK SEM SEGREDO NAO E WEBHOOK — e uma rota publica que qualquer um
+     * pode chamar dizendo "a cobranca 123 foi paga". A consulta autoritativa
+     * protege o dinheiro depois, mas nao ha razao para aceitar o aviso forjado
+     * antes.
+     */
+    if (env.MERCADOPAGO_WEBHOOK_URL && !env.MERCADOPAGO_WEBHOOK_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MERCADOPAGO_WEBHOOK_SECRET'],
+        message:
+          'MERCADOPAGO_WEBHOOK_SECRET e obrigatorio junto de MERCADOPAGO_WEBHOOK_URL: ' +
+          'callback sem assinatura aceita aviso de pagamento forjado',
       });
     }
     if (env.TENANT_GUARD_MODE === 'canary') {

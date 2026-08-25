@@ -657,6 +657,7 @@ model Tenant {
   aiChatUserRateLimits    AiChatUserRateLimit[]
   partnerApplications     PartnerApplication[]
   apiCredentials          ApiCredential[]
+  paymentProviderAccounts PaymentProviderAccount[]
   webhookEndpoints        WebhookEndpoint[]
   webhookDeliveries       WebhookDelivery[]
   billingInvoices         BillingInvoice[]
@@ -709,6 +710,8 @@ model Branch {
   bills          Bill[]
   paymentCharges PaymentCharge[]
   refundIntents  RefundIntent[]
+
+  paymentProviderAccounts PaymentProviderAccount[]
 
   aiInsights               AiInsight[]
   aiRecommendations        AiRecommendation[]
@@ -3073,6 +3076,25 @@ model PaymentCharge {
   provider            String            @default("pagseguro")
   providerChargeId    String?
   environment         String            @default("sandbox")
+  /// A CONTA QUE RECEBEU, como o provedor a identifica (`collector_id` no
+  /// Mercado Pago). Nao e segredo: e um numero de conta de RECEBIMENTO, do
+  /// mesmo tipo que vai impresso num QR Code.
+  ///
+  /// Existe por causa de um defeito que nao tem sintoma. Ate 25/08/2026 o Pix
+  /// online lia uma credencial global (`PAGSEGURO_TOKEN`), entao toda cobranca
+  /// de toda filial de todo cliente creditava a MESMA conta — a do dono do
+  /// MaWall. O QR nascia, o cliente pagava, a comanda fechava; nada no sistema
+  /// ficava vermelho. So o extrato bancario contava, meses depois.
+  ///
+  /// Sem esta coluna, "cada restaurante recebe o seu" e uma afirmacao sobre o
+  /// codigo, verificavel apenas lendo o codigo. Com ela e uma afirmacao sobre o
+  /// DADO: da para varrer o razao e perguntar se alguma filial ja recebeu numa
+  /// conta que nao e a dela, sem confiar em nenhuma linha de logica.
+  ///
+  /// NULO nas linhas historicas de proposito. Preencher com a conta do dono
+  /// seria reescrever o passado dizendo que estava certo; nulo diz a verdade —
+  /// "esta cobranca e de antes de o sistema saber de quem era a conta".
+  accountRef          String?
   /// O TRILHO, declarado por quem cria a linha. Ver `PaymentChargeRail`.
   ///
   /// `@default(PIX)` nao e preferencia: ate esta coluna existir, cobranca de
@@ -3170,6 +3192,7 @@ model PaymentCharge {
   @@index([tenantId, branchId, publicOrderTicketId])
   @@index([billSplitId])
   @@index([tenantId, branchId, status])
+  @@index([tenantId, branchId, accountRef])
 }
 
 /// PX-02 — uma intencao por cobranca e um unico valor: o total capturado.
@@ -6148,4 +6171,104 @@ model MediaAsset {
   @@index([tenantId, branchId, kind, createdAt])
   /// Alimenta a retencao: varrer imagem orfa antiga sem escanear a tabela.
   @@index([createdAt])
+}
+
+/// PARA ONDE O DINHEIRO DE UMA FILIAL VAI. Uma linha por filial por provedor.
+///
+/// Existe como tabela PROPRIA, e nao como mais um `IntegrationConnection`, por
+/// uma razao que so apareceu depois de tentar o contrario. `IntegrationConnection`
+/// carrega cursores, execucoes, recibos, mapeamentos e revisoes — a maquinaria de
+/// SINCRONIZAR PEDIDOS de um canal. Um gatilho (`advance_integration_connection_revisions`)
+/// vigia `secretRef` e, a cada troca, rebaixa a conexao para DRAFT e invalida
+/// todo esse estado. Para o iFood isso e exatamente certo: credencial nova pode
+/// ser outra loja, e o cursor tem de ser revalidado.
+///
+/// Para uma conta que RECEBE, e desastroso e silencioso. O token do OAuth gira
+/// sozinho (o Mercado Pago devolve 180 dias e renova), a renovacao gravaria em
+/// `secretRef`, o gatilho rebaixaria a linha, e o Pix daquela filial pararia meio
+/// ano depois do vinculo dizendo "esta filial nunca vinculou uma conta" — o
+/// oposto da verdade, com seis meses entre a causa e o sintoma.
+///
+/// Aqui nao ha cursor para invalidar nem execucao para derrubar, entao nao ha
+/// gatilho: renovar credencial e operacao ROTINEIRA e nao troca de fonte. O que
+/// e troca de fonte de verdade — apontar a filial para OUTRA conta — muda
+/// `externalAccountRef`, e isso passa pela regra de servico que recusa reapontar
+/// uma conta viva sem revogar antes.
+model PaymentProviderAccount {
+  id       String @id @default(uuid())
+  /// Id que aparece em URL e tela. O `id` interno nunca sai da API.
+  publicId String @unique @default(uuid())
+  tenantId String
+  branchId String
+  /// `mercadopago`. String e nao enum: congelar o vocabulario antes do segundo
+  /// provedor inventa um contrato que ninguem assinou.
+  provider String
+
+  status PaymentProviderAccountStatus @default(PENDING_AUTHORIZATION)
+
+  /// A CONTA, como o provedor a identifica (`collector_id`). NAO e segredo: e um
+  /// endereco de recebimento, do mesmo tipo que vai impresso num QR Code. E o
+  /// unico campo desta tabela que pode ser logado e mostrado em tela.
+  externalAccountRef String?
+
+  /// Ciphertext do par de tokens OAuth, selado COM ESCOPO
+  /// (`scoped:v{N}:{digest}:{payload}`, AAD = tenant\0branch\0provider). Um ref
+  /// copiado para a linha de outra filial e criptograficamente inabrivel — a
+  /// divergencia falha antes de pedir material de chave, em vez de mandar
+  /// dinheiro para o lugar errado.
+  ///
+  /// Guarda os DOIS tokens juntos de proposito. O Mercado Pago devolve
+  /// `access_token` e `refresh_token` na mesma resposta e ambos giram na mesma
+  /// renovacao; separa-los em duas colunas criaria uma janela em que um foi
+  /// gravado e o outro nao, e a linha ficaria com um par que nunca existiu.
+  credentialRef String?
+
+  /// Vencimento do access token guardado. Texto claro de proposito: nao e
+  /// segredo, e ter de abrir o cofre so para saber se precisa renovar
+  /// transformaria uma decisao barata numa operacao privilegiada.
+  credentialExpiresAt DateTime?
+
+  /// `production` | `sandbox`, derivado do PREFIXO do token no momento do
+  /// vinculo. Gravado para poder ser CONSULTADO (varrer quem esta em sandbox em
+  /// producao); a decisao em tempo de execucao continua saindo do token vivo,
+  /// que e a unica fonte que nao pode divergir do que de fato acontece.
+  environment String @default("production")
+
+  /// Nome que o lojista ve. Sem valor de autoridade.
+  displayName String?
+
+  authorizedAt DateTime?
+  revokedAt    DateTime?
+  /// Ultimo motivo de recusa, para a tela explicar em vez de so falhar.
+  lastErrorCode String?
+
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  /// UMA conta por filial por provedor. `IntegrationConnection` permite varias
+  /// conexoes do mesmo provedor numa filial; aqui isso seria um defeito, nao uma
+  /// funcionalidade: "para onde vai o dinheiro desta venda?" precisa ter
+  /// exatamente uma resposta, e duas linhas ativas fariam a resposta depender da
+  /// ordenacao da consulta.
+  @@unique([tenantId, branchId, provider])
+  @@index([tenantId, branchId, status])
+  @@index([provider, externalAccountRef])
+}
+
+enum PaymentProviderAccountStatus {
+  /// Linha criada, lojista ainda nao voltou da tela do provedor. Nao cobra.
+  PENDING_AUTHORIZATION
+  /// Autorizada e cobrando.
+  ACTIVE
+  /// O lojista revogou no painel do provedor, ou a renovacao falhou. Nao cobra,
+  /// e a tela pede para refazer o vinculo — que e um clique.
+  REVOKED
+  /// Desligada pelo MaWall (inadimplencia, suspeita, pedido do dono da conta).
+  /// Distinta de REVOKED porque a causa e outra e o caminho de volta tambem.
+  SUSPENDED
 }

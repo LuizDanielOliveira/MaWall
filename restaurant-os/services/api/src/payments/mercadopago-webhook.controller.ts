@@ -1,0 +1,127 @@
+import {
+  Controller,
+  HttpCode,
+  Headers,
+  Logger,
+  NotFoundException,
+  Post,
+  Query,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { ConfigService } from '@nestjs/config';
+import { NonCookieMutation } from '../auth/decorators/csrf-transport.decorator';
+import { PublicRoute } from '../auth/decorators/public-route.decorator';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.decorator';
+import {
+  MERCADOPAGO_REQUEST_ID_HEADER,
+  MERCADOPAGO_SIGNATURE_HEADER,
+  MercadoPagoWebhookAuthenticityPolicy,
+} from './mercadopago-webhook-authenticity';
+import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
+import { PaymentChargesService } from './payment-charges.service';
+
+/**
+ * WEBHOOK DO MERCADO PAGO.
+ *
+ * O corpo nao tem autoridade nenhuma — nem sobre "pago", nem sobre valor, nem
+ * sobre quem recebeu. Ele so aponta QUAL cobranca reconsultar; quem decide e a
+ * consulta autenticada ao provedor, feita com a credencial DA FILIAL dona da
+ * cobranca. Um aviso forjado que passasse pela assinatura no maximo provocaria
+ * uma consulta inocua.
+ *
+ * A assinatura e verificada mesmo assim, e por um motivo diferente do dinheiro:
+ * sem ela, qualquer um na internet dispara consultas autenticadas ao provedor
+ * (custo, rate-limit da conta do LOJISTA, ruido de log) e enumera ids por tempo
+ * de resposta.
+ *
+ * Repare que o `data.id` vem da QUERY STRING e nao do corpo. Nao e preferencia:
+ * o manifesto que o Mercado Pago assina e montado sobre o parametro da URL, e
+ * ler o id do corpo produziria uma assinatura que nunca bate — com o sintoma
+ * mais enganoso possivel, um 401 constante que parece ataque e e erro de
+ * montagem. `readMercadoPagoWebhookVerdicts` existe para distinguir os dois.
+ */
+@PublicRoute(
+  'Webhook do Mercado Pago, que nao possui sessao no sistema. Autentica a ' +
+    'origem por HMAC-SHA256 sobre o manifesto id/request-id/ts (fail-closed, ' +
+    'sem valvula de escape) e nao confia no corpo: o aviso so aponta QUAL ' +
+    'cobranca olhar e quem decide pago e a re-consulta autenticada com a ' +
+    'credencial da filial, entao aviso forjado nao altera estado financeiro.',
+)
+@ApiExcludeController()
+@NonCookieMutation('provider-callback')
+@Controller('payments/webhooks')
+export class MercadoPagoWebhookController {
+  private readonly logger = new Logger(MercadoPagoWebhookController.name);
+
+  constructor(
+    private readonly charges: PaymentChargesService,
+    private readonly authenticity: MercadoPagoWebhookAuthenticityPolicy,
+    private readonly config: ConfigService,
+  ) {}
+
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @RateLimitFailClosed()
+  @SkipHttpIdempotency({
+    reason: 'SIGNED_CALLBACK',
+    justification:
+      'Callback autenticado por HMAC sobre o manifesto do provedor: corpo sem autoridade, reconsulta autenticada por filial e liquidacao idempotente.',
+  })
+  @HttpCode(200)
+  @Post('mercadopago')
+  async receive(
+    @Query('data.id') resourceId?: string,
+    @Query('type') type?: string,
+    @Query('topic') topic?: string,
+    @Headers(MERCADOPAGO_SIGNATURE_HEADER) signature?: string | string[],
+    @Headers(MERCADOPAGO_REQUEST_ID_HEADER) requestId?: string | string[],
+  ): Promise<{ ok: true }> {
+    /*
+     * Default-off na SUPERFICIE: sem segredo configurado a rota nem existe.
+     * 404 e nao 401 de proposito — uma instalacao que nao usa Mercado Pago nao
+     * deve anunciar que teria um webhook dele se estivesse configurada.
+     */
+    if (!this.config.get<string>('MERCADOPAGO_WEBHOOK_SECRET', '')) {
+      throw new NotFoundException();
+    }
+
+    const id = typeof resourceId === 'string' ? resourceId.trim() : '';
+
+    // Origem ANTES de qualquer outra coisa: quem nao prova ser o provedor nao
+    // recebe diagnostico, nem sobre formato nem sobre existencia da cobranca.
+    const verdict = this.authenticity.verify({
+      signatureHeader: signature,
+      requestIdHeader: requestId,
+      resourceId: id || null,
+    });
+    if (!verdict.ok) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'mercadopago_webhook_rejected',
+          reason: verdict.reason,
+        }),
+      );
+      throw new UnauthorizedException('Webhook nao autenticado.');
+    }
+
+    /*
+     * O Mercado Pago manda varios assuntos pela mesma URL — `payment`,
+     * `merchant_order`, `mp-connect` (vinculo autorizado/revogado) e outros que
+     * o painel permitir marcar. Só `payment` carrega id de cobranca; os demais
+     * sao ACEITOS com 200 e ignorados.
+     *
+     * 200 e nao 400 porque o provedor trata resposta de erro como falha de
+     * entrega e reentrega por horas: recusar o que nao interessa criaria uma
+     * fila de reentrega perpetua para avisos que estao perfeitamente corretos.
+     * O campo veio como `type` na notificacao nova e `topic` na legada, e nos
+     * lemos os dois porque a conta pode ter as duas marcadas no painel.
+     */
+    const assunto = (type ?? topic ?? '').trim();
+    if (assunto !== 'payment') return { ok: true };
+
+    await this.charges.settleFromWebhook(id, MERCADOPAGO_PROVIDER);
+    return { ok: true };
+  }
+}

@@ -1,0 +1,198 @@
+/**
+ * PORTA DE SAIDA DO PIX ONLINE — quem recebe o dinheiro e PARTE DO CONTRATO.
+ *
+ * O defeito que esta porta existe para tornar impossivel: `PagSeguroClient` le
+ * a credencial de `ConfigService` e so dela. Uma unica variavel de ambiente,
+ * um unico token, uma unica conta bancaria — e treze filiais de treze donos
+ * diferentes gerando QR que credita SEMPRE a mesma conta. Nao ha teste de
+ * unidade que pegue isso, porque cada teste isolado passa: o codigo esta
+ * certo, a conta e que era uma so. `tenantId` aparece ZERO vezes naquele
+ * arquivo, e era esse o furo.
+ *
+ * A correcao nao e "passar o tenantId adiante". E tornar a pergunta
+ * inescapavel: nao existe provedor de Pix neste sistema que nao esteja
+ * amarrado a um escopo. `PixOnlineProviderRegistry.for(escopo)` e o UNICO
+ * caminho para obter um provedor, e ele devolve algo que ja sabe de quem e a
+ * conta. Sem credencial para aquela filial, a resposta e um erro tipado — e
+ * jamais o silencioso "usa a global".
+ *
+ * `accountRef` fecha o laco. Ele e o identificador OPACO da conta que recebe,
+ * conforme o proprio provedor a nomeia, e viaja junto com toda cobranca criada.
+ * E o que permite uma prova por execucao: cobranca da filial A carrega o
+ * accountRef de A, e nenhum outro. Sem esse campo, "cada um recebe o seu" e
+ * uma afirmacao sobre o codigo; com ele, e uma asserção sobre o dado.
+ */
+
+/**
+ * A QUEM pertence o dinheiro desta cobranca. Ambos os campos sao obrigatorios
+ * de proposito: o tenant sozinho nao basta porque a conta bancaria e por
+ * FILIAL (duas lojas do mesmo dono podem ter CNPJ e conta distintos), e a
+ * filial sozinha nao basta porque nenhuma consulta neste sistema roda sem o
+ * tenant que a isola.
+ */
+export interface PixOnlineScope {
+  tenantId: string;
+  branchId: string;
+}
+
+export type PixOnlineEnvironment = 'sandbox' | 'production';
+
+export interface PixOnlineChargeInput {
+  /** Referencia LOCAL da cobranca — a mesma que vira chave de idempotencia. */
+  referenceId: string;
+  amountCents: number;
+  expiresAtIso: string;
+  idempotencyKey: string;
+  /** Nome de quem paga, quando o sistema sabe. Conta de mesa e anonima. */
+  payerName?: string;
+}
+
+export interface PixOnlineCharge {
+  providerChargeId: string;
+  qrText: string | null;
+  qrImageUrl: string | null;
+  status: string;
+  expiresAtIso: string | null;
+  /**
+   * Conta que RECEBE, como o provedor a identifica. Nao e segredo (e um
+   * numero de conta de recebimento, nao uma credencial) e por isso pode ser
+   * gravado e auditado. E a prova materializada de que o dinheiro foi para o
+   * lugar certo.
+   */
+  accountRef: string;
+}
+
+export interface PixOnlineChargeStatus {
+  providerChargeId: string;
+  /** true SO quando o provedor confirma pagamento liquidado. */
+  paid: boolean;
+  providerStatus: string;
+  /**
+   * Id do objeto que o estorno exige. No PagBank o pedido (ORDE_) e a cobranca
+   * (CHAR_) sao entidades diferentes e so a segunda pode ser cancelada; no
+   * Mercado Pago pagamento e um so e este campo repete o id. A porta esconde a
+   * diferenca porque quem estorna nao deveria precisar saber de qual provedor
+   * veio o dinheiro.
+   */
+  refundableChargeId: string | null;
+  /** Id do objeto ja estornado — a prova que uma retentativa perdida encontra. */
+  refundedChargeId: string | null;
+  /** Autorizado e nao capturado. So cartao chega aqui; Pix devolve null. */
+  authorizedChargeId: string | null;
+}
+
+export interface PixOnlineRefundInput {
+  refundableChargeId: string;
+  amountCents: number;
+  idempotencyKey: string;
+}
+
+export interface PixOnlineRefund {
+  providerRefundId: string;
+  status: string;
+  /** Valor CONFIRMADO pelo provedor — ja validado contra o pedido. */
+  refundedCents: number;
+}
+
+/**
+ * Um provedor JA AMARRADO a uma conta. Repare que nenhum metodo recebe escopo:
+ * quando voce tem esta instancia em maos, a pergunta "de quem e o dinheiro?"
+ * ja foi respondida e nao pode mais ser respondida errado.
+ */
+export interface PixOnlineProvider {
+  /** Nome do provedor: `pagseguro`, `mercadopago`. Vai para log e auditoria. */
+  readonly provider: string;
+  readonly environment: PixOnlineEnvironment;
+  /** Conta que recebe. Ver `PixOnlineCharge.accountRef`. */
+  readonly accountRef: string;
+
+  createPixCharge(input: PixOnlineChargeInput): Promise<PixOnlineCharge>;
+  /**
+   * Consulta AUTORITATIVA — o webhook nunca decide "pago". Quem decide e esta
+   * resposta, buscada com a credencial da conta que recebeu.
+   */
+  consultCharge(providerChargeId: string): Promise<PixOnlineChargeStatus>;
+  refundPixCharge(input: PixOnlineRefundInput): Promise<PixOnlineRefund>;
+}
+
+export type PixOnlineUnavailableReason =
+  /** A filial nunca vinculou uma conta de recebimento. */
+  | 'NO_ACCOUNT_LINKED'
+  /** Vinculo existe mas foi revogado pelo lojista no painel do provedor. */
+  | 'ACCOUNT_REVOKED'
+  /** Credencial existe e nao pode ser aberta (cofre fora, chave trocada). */
+  | 'CREDENTIAL_UNREADABLE'
+  /** Pix online desligado para esta filial por configuracao. */
+  | 'DISABLED_FOR_BRANCH';
+
+/**
+ * A recusa TIPADA — e a razao de esta porta existir.
+ *
+ * O caminho perigoso nao e o erro: e o fallback. "Sem credencial da filial,
+ * usa a do sistema" e uma linha que qualquer pessoa escreveria achando que
+ * esta sendo prestativa, e que manda o dinheiro do cliente para a conta
+ * errada sem nenhum sintoma — o QR nasce, o cliente paga, a comanda fecha. So
+ * o extrato bancario, meses depois, conta a verdade.
+ *
+ * Por isso a ausencia de credencial e um ERRO e nao um valor: quem chama nao
+ * tem como confundi-lo com sucesso, e nao existe provedor `default` nesta
+ * hierarquia para cair dentro.
+ */
+export class PixOnlineProviderUnavailableError extends Error {
+  readonly name = 'PixOnlineProviderUnavailableError';
+  readonly code = 'PIX_ONLINE_PROVIDER_UNAVAILABLE';
+
+  constructor(
+    readonly reason: PixOnlineUnavailableReason,
+    /** Mensagem FIXA por razao — nunca ecoa credencial nem identidade. */
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export const PIX_ONLINE_UNAVAILABLE_MESSAGES: Readonly<
+  Record<PixOnlineUnavailableReason, string>
+> = Object.freeze({
+  NO_ACCOUNT_LINKED:
+    'Esta filial ainda nao vinculou uma conta de recebimento para Pix online.',
+  ACCOUNT_REVOKED:
+    'O vinculo da conta de recebimento foi revogado no provedor; refaca a autorizacao.',
+  CREDENTIAL_UNREADABLE:
+    'Credencial da conta de recebimento indisponivel para leitura.',
+  DISABLED_FOR_BRANCH: 'Pix online desabilitado para esta filial.',
+});
+
+export function pixOnlineUnavailable(
+  reason: PixOnlineUnavailableReason,
+): PixOnlineProviderUnavailableError {
+  return new PixOnlineProviderUnavailableError(
+    reason,
+    PIX_ONLINE_UNAVAILABLE_MESSAGES[reason],
+  );
+}
+
+export const PIX_ONLINE_PROVIDER_REGISTRY = Symbol(
+  'PIX_ONLINE_PROVIDER_REGISTRY',
+);
+
+/**
+ * O UNICO caminho para obter um provedor de Pix. Nao ha construtor publico de
+ * provedor em lugar nenhum deste modulo por decisao, e nao por acaso: enquanto
+ * `new AlgumClient()` for possivel fora daqui, alguem vai instanciar um com a
+ * credencial global e o furo volta.
+ */
+export interface PixOnlineProviderRegistry {
+  /**
+   * Devolve o provedor da filial ou LANCA `PixOnlineProviderUnavailableError`.
+   * Nunca devolve `null`, e nunca devolve o provedor de outra filial.
+   */
+  for(scope: PixOnlineScope): Promise<PixOnlineProvider>;
+
+  /**
+   * Responde "esta filial consegue cobrar?" SEM abrir credencial e sem lancar.
+   * Existe para a tela poder esconder o botao; jamais para decidir cobranca —
+   * quem cobra chama `for()` e trata a recusa.
+   */
+  availableFor(scope: PixOnlineScope): Promise<boolean>;
+}

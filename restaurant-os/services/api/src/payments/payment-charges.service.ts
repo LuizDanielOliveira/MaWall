@@ -1016,8 +1016,20 @@ export class PaymentChargesService {
    * Webhook: recebe SO o id de referencia e re-consulta o provedor
    * (anti-spoof por construcao — payload do webhook nunca decide nada).
    */
-  async settleFromWebhook(referenceOrProviderId: string): Promise<void> {
-    const charge = await this.lookupWebhookCharge(referenceOrProviderId);
+  /**
+   * `provider` e PARAMETRO e nao constante desde 25/08/2026 (entrada do
+   * Mercado Pago). Repare que ele nao tem default: um default silencioso faria
+   * o callback de um provedor procurar cobranca de outro, e a busca e por
+   * `providerChargeId`, que so e unico DENTRO de um provedor
+   * (`@@unique([provider, providerChargeId])`). Sem o par completo, o id 12345
+   * do Mercado Pago poderia casar com o 12345 do PagBank e liquidar a cobranca
+   * errada de outro cliente. Quem chama declara de quem veio o aviso.
+   */
+  async settleFromWebhook(
+    referenceOrProviderId: string,
+    provider: string,
+  ): Promise<void> {
+    const charge = await this.lookupWebhookCharge(referenceOrProviderId, provider);
     if (!charge) return;
     try {
       await this.settleIfPaid(charge);
@@ -1034,17 +1046,19 @@ export class PaymentChargesService {
 
   private lookupWebhookCharge(
     referenceOrProviderId: string,
+    provider: string,
   ): Promise<PaymentChargeLocator | null> {
     return this.tenantContext.runWithSystemScope(
       {
         name: 'payment-webhook-lookup',
         owner: 'PaymentChargesService.lookupWebhookCharge',
-        reason: 'Resolver somente o tenant dono de um callback PagSeguro',
+        reason:
+          'Resolver somente o tenant dono de um callback de provedor de pagamento',
       },
       () =>
         this.prisma.paymentCharge.findFirst({
           where: {
-            provider: 'pagseguro',
+            provider,
             OR: [
               { id: referenceOrProviderId },
               { providerChargeId: referenceOrProviderId },

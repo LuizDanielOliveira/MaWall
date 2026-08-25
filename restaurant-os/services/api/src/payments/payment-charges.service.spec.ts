@@ -624,7 +624,7 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
   it('webhook com referência desconhecida é inócuo', async () => {
     const { service, prisma, pagseguro } = buildService({});
     prisma.paymentCharge.findFirst.mockResolvedValue(null);
-    await service.settleFromWebhook('forged-id');
+    await service.settleFromWebhook('forged-id', 'pagseguro');
     expect(pagseguro.consultCharge).not.toHaveBeenCalled();
   });
 });

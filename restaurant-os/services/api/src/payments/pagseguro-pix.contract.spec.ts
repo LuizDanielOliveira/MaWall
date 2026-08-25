@@ -825,8 +825,8 @@ describe('contrato de entrega — cobranca Pix (servico sobre o fake)', () => {
     const body = pagseguroWebhookPaidBody('ch-1');
     const reference = body.reference_id as string;
 
-    await harness.service.settleFromWebhook(reference);
-    await harness.service.settleFromWebhook(reference);
+    await harness.service.settleFromWebhook(reference, 'pagseguro');
+    await harness.service.settleFromWebhook(reference, 'pagseguro');
 
     expect(harness.charge()?.status).toBe('SETTLED');
     expect(harness.registeredKeys).toEqual(['payment-charge:ch-1']);
@@ -845,7 +845,7 @@ describe('contrato de entrega — cobranca Pix (servico sobre o fake)', () => {
     });
 
     // O webhook chega ANTES de a resposta da criacao ter sido persistida.
-    await harness.service.settleFromWebhook('ch-1');
+    await harness.service.settleFromWebhook('ch-1', 'pagseguro');
     expect(harness.transport.consultOrderCalls()).toHaveLength(0);
     expect(harness.charge()?.status).toBe('PENDING');
     expect(harness.bills.registerPayment).not.toHaveBeenCalled();

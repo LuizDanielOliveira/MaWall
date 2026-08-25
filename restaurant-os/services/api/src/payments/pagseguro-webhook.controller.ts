@@ -103,7 +103,7 @@ export class PagSeguroWebhookController {
     }
     const reference = extractReference(body);
     if (reference) {
-      await this.charges.settleFromWebhook(reference);
+      await this.charges.settleFromWebhook(reference, 'pagseguro');
     }
     return { ok: true };
   }
