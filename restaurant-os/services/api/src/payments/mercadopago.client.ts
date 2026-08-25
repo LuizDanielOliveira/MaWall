@@ -83,6 +83,31 @@ export function reaisParaCentavos(valor: unknown): number | null {
   return Math.round(valor * 100);
 }
 
+/**
+ * QUANTO O PROVEDOR RETEVE, somado dos itens que ele mesmo discrimina.
+ *
+ * `fee_details` e uma LISTA — pode trazer `mercadopago_fee`, `financing_fee`,
+ * `application_fee` e outras, e o que importa para a conciliacao e a soma. Somar
+ * so o primeiro item daria certo em quase todo pagamento e erraria exatamente
+ * naqueles em que ha mais de uma retencao, que sao os que alguem vai conferir.
+ *
+ * Devolve `null`, e nao zero, quando a lista esta ausente ou ilegivel: zero
+ * afirmaria "taxa nenhuma", que e uma afirmacao sobre dinheiro. Lista VAZIA,
+ * porem, e informacao — o provedor disse que nao reteve nada — e vira 0.
+ */
+function somaDasTaxas(corpo: Record<string, unknown>): number | null {
+  const detalhes = corpo.fee_details;
+  if (!Array.isArray(detalhes)) return null;
+  let centavos = 0;
+  for (const item of detalhes) {
+    const linha = objeto(item);
+    const valor = reaisParaCentavos(linha?.amount);
+    if (valor === null) return null;
+    centavos += valor;
+  }
+  return centavos;
+}
+
 /** Status do MP em que o dinheiro esta COMPROVADAMENTE na conta. */
 const STATUS_PAGO = 'approved';
 /**
@@ -252,6 +277,9 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
       // Pix nunca fica autorizado-e-nao-capturado. So cartao, e cartao nao
       // passa por aqui.
       authorizedChargeId: null,
+      paidCents: pago ? reaisParaCentavos(corpo.transaction_amount) : null,
+      feeCents: pago ? somaDasTaxas(corpo) : null,
+      settlementDateIso: pago ? texto(corpo.money_release_date) : null,
     };
   }
 

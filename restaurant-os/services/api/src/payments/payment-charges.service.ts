@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -23,8 +24,37 @@ import {
   opaqueOperationalRef,
   safeErrorDescriptor,
 } from '../observability/safe-log';
+import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
 import { PagSeguroClient } from './pagseguro.client';
+import {
+  PIX_ONLINE_PROVIDER_REGISTRY,
+  type PixOnlineProviderRegistry,
+} from './pix-online-provider.port';
+
 import { RefundIntentService } from './refund-intent.service';
+
+/**
+ * O MINIMO que este servico precisa de um provedor para decidir dinheiro:
+ * saber em que ambiente esta e responder, com autoridade, se a cobranca foi
+ * paga. E de proposito menor que qualquer um dos dois clientes reais — o
+ * caminho da liquidacao nao deve enxergar criar, estornar nem capturar.
+ */
+/**
+ * O que o controller de webhook faz com o resultado. `RETRY` vira 5xx para que
+ * o provedor reentregue; `OK` vira 200. Nao ha terceiro caso de proposito —
+ * "aviso que nao era para mim" tambem e OK, porque reentregar nao ajudaria.
+ */
+export type WebhookSettlementOutcome = 'OK' | 'RETRY';
+
+interface AuthoritativeChargeProvider {
+  environment(): 'sandbox' | 'production';
+  consultCharge(providerChargeId: string): Promise<{
+    paid: boolean;
+    paidCents: number | null;
+    feeCents: number | null;
+    settlementDateIso: string | null;
+  }>;
+}
 
 const CHARGE_EXPIRES_MIN = 30;
 
@@ -159,7 +189,71 @@ export class PaymentChargesService {
     private readonly tenantContext: TenantContextService = new TenantContextService(),
     @Optional()
     private readonly refunds?: RefundIntentService,
+    /*
+     * O registry do Pix por filial. OPCIONAL porque dezenas de specs constroem
+     * este servico a mao com quatro argumentos, e torna-lo obrigatorio faria a
+     * suite inteira quebrar por uma dependencia que a maioria dos casos nao
+     * exerce. Ausente, o comportamento e o de antes: so PagSeguro.
+     */
+    @Optional()
+    @Inject(PIX_ONLINE_PROVIDER_REGISTRY)
+    private readonly pixProviders?: PixOnlineProviderRegistry,
   ) {}
+
+  /**
+   * QUEM RESPONDE PELA COBRANCA — decidido pela COLUNA `provider` da linha, e
+   * nunca por configuracao do processo.
+   *
+   * Este metodo existe por causa de um defeito que ja estava no ar: a varredura
+   * de stuck-paid e a re-consulta chamavam `this.pagseguro` direto. Com o
+   * Mercado Pago no sistema isso significava que uma cobranca dele, paga e com
+   * webhook perdido, nao tinha NENHUMA rede embaixo — nem a re-consulta (que
+   * perguntaria ao provedor errado) nem a varredura (que filtrava
+   * `provider: 'pagseguro'`). Dinheiro de cliente sumindo sem sintoma.
+   *
+   * Devolve `null` quando nao ha caminho autoritativo para aquela linha
+   * (provedor desconhecido, filial sem vinculo, credencial revogada). `null`
+   * significa "nao sei", e quem chama tem de tratar como nao-sei: jamais como
+   * "nao pago". A diferenca e a que separa uma cobranca esperando de uma
+   * cobranca marcada EXPIRED com dinheiro dentro do provedor.
+   */
+  private async resolveAuthoritativeProvider(charge: {
+    tenantId: string;
+    branchId: string;
+    provider: string;
+  }): Promise<AuthoritativeChargeProvider | null> {
+    if (charge.provider === 'pagseguro') {
+      return this.pagseguro.enabled() ? this.pagseguro : null;
+    }
+    if (charge.provider === MERCADOPAGO_PROVIDER && this.pixProviders) {
+      try {
+        const pix = await this.pixProviders.for({
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+        });
+        /*
+         * Adaptacao de UMA linha, e ela e deliberada em vez de uniformizada nas
+         * duas pontas. `PixOnlineProvider` expoe `environment` como PROPRIEDADE
+         * porque a instancia ja nasce amarrada a uma credencial e o ambiente e
+         * um fato dela; `PagSeguroClient` expoe como METODO porque le do
+         * ConfigService a cada chamada e o valor pode mudar sob os pes.
+         *
+         * Essa diferenca descreve algo verdadeiro sobre os dois trilhos, entao
+         * apaga-la mentiria em favor da simetria. A ponte fica aqui, onde os
+         * dois se encontram.
+         */
+        return {
+          environment: () => pix.environment,
+          consultCharge: (id) => pix.consultCharge(id),
+        };
+      } catch {
+        // Vinculo ausente ou revogado. Nao ha consulta autoritativa possivel
+        // para esta linha agora — e inventar uma seria pior que nao ter.
+        return null;
+      }
+    }
+    return null;
+  }
 
   /** Mantem o callback publico invisivel enquanto a integracao externa esta off. */
   webhookEnabled(): boolean {
@@ -1028,12 +1122,34 @@ export class PaymentChargesService {
   async settleFromWebhook(
     referenceOrProviderId: string,
     provider: string,
-  ): Promise<void> {
+  ): Promise<WebhookSettlementOutcome> {
     const charge = await this.lookupWebhookCharge(referenceOrProviderId, provider);
-    if (!charge) return;
+    if (!charge) return 'OK';
     try {
       await this.settleIfPaid(charge);
+      return 'OK';
     } catch (error) {
+      /*
+       * A FALHA DE LIQUIDACAO PRECISA CHEGAR AO PROVEDOR.
+       *
+       * Ate 25/08/2026 este catch escrevia um `logger.warn` e devolvia void; o
+       * controller respondia 200 logo em seguida. Do ponto de vista do provedor
+       * isso e "entregue com sucesso": ele risca a notificacao e NAO reentrega.
+       * O cliente pagou, o aviso chegou, a liquidacao falhou por um soluco de
+       * banco — e nao sobrou ninguem para tentar de novo. O dinheiro fica no
+       * provedor e a conta continua aberta, sem nada vermelho em lugar nenhum.
+       *
+       * Devolver RETRY faz o controller responder 5xx e o provedor reentregar.
+       * Isso e seguro porque a liquidacao e idempotente por construcao (settle
+       * exactly-once, mesma chave): uma reentrega sobre uma cobranca ja
+       * liquidada nao move dinheiro duas vezes.
+       *
+       * E RETRY para QUALQUER falha, e nao so para as classificadas como
+       * transitorias, por uma assimetria de custo: retentar uma falha
+       * permanente custa algumas horas de reentrega e ruido de log, ate o
+       * provedor desistir e a varredura de stuck-paid assumir; NAO retentar uma
+       * falha transitoria custa o pagamento de um cliente.
+       */
       this.logger.warn(
         JSON.stringify({
           event: 'pix_charge_webhook_settle_failed',
@@ -1041,6 +1157,7 @@ export class PaymentChargesService {
           ...safeErrorDescriptor(error),
         }),
       );
+      return 'RETRY';
     }
   }
 
@@ -1259,13 +1376,42 @@ export class PaymentChargesService {
      * fora de alcance. Marcar EXPIRED ou FAILED seria inventar um desfecho para
      * dinheiro que este processo nao tem como consultar.
      */
-    if (charge.environment !== this.pagseguro.environment()) {
+    /*
+     * O PROVEDOR SAI DA LINHA, e nao do processo.
+     *
+     * Ate 25/08/2026 este caminho chamava `this.pagseguro` direto. Com o
+     * Mercado Pago no sistema isso virou um buraco silencioso: a cobranca dele
+     * seria consultada contra o PagBank, que responderia 404 para sempre — e um
+     * `failed` permanente e o disfarce perfeito para a PRIMEIRA falha de
+     * verdade.
+     */
+    const provider = await this.resolveAuthoritativeProvider(charge);
+    if (!provider) {
+      /*
+       * SEM CAMINHO AUTORITATIVO A COBRANCA FICA COMO ESTA.
+       *
+       * Nao ha desfecho honesto a inventar aqui: o vinculo da filial pode ter
+       * sido revogado no painel do provedor cinco minutos atras, e a cobranca
+       * do cliente continua viva do lado de la. Marcar EXPIRED seria declarar
+       * "nao pago" sobre dinheiro que este processo nao consegue consultar.
+       */
+      this.logger.warn(
+        JSON.stringify({
+          event: 'pix_charge_without_authoritative_provider',
+          chargeRef: opaqueOperationalRef(charge.id),
+          provider: charge.provider,
+        }),
+      );
+      return charge;
+    }
+
+    if (charge.environment !== provider.environment()) {
       this.logger.warn(
         JSON.stringify({
           event: 'pix_charge_skipped_other_environment',
           chargeRef: opaqueOperationalRef(charge.id),
           chargeEnvironment: charge.environment,
-          currentEnvironment: this.pagseguro.environment(),
+          currentEnvironment: provider.environment(),
         }),
       );
       return charge;
@@ -1283,9 +1429,7 @@ export class PaymentChargesService {
      */
     if (charge.status === 'PAID' && charge.publicOrderTicketId) return charge;
 
-    const consulted = await this.pagseguro.consultCharge(
-      charge.providerChargeId,
-    );
+    const consulted = await provider.consultCharge(charge.providerChargeId);
     if (!consulted.paid) {
       if (
         charge.expiresAt &&
@@ -1609,16 +1753,34 @@ export class PaymentChargesService {
       prepaidAwaitingReview: 0,
       failed: 0,
     };
-    // Default-off por construcao: sem token nao existe consulta autoritativa,
-    // entao nao existe varredura — e nenhuma chamada de rede.
-    if (!this.pagseguro.enabled()) return summary;
+    /*
+     * DEFAULT-OFF POR PROVEDOR, e nao pelo PagBank sozinho.
+     *
+     * A guarda antiga era `if (!this.pagseguro.enabled()) return summary`. Ela
+     * fazia sentido quando so existia um trilho e virou um defeito no dia em que
+     * apareceu o segundo: numa instalacao SEM token PagBank — que e exatamente o
+     * destino, com o Mercado Pago assumindo o Pix — a varredura inteira virava
+     * no-op. Toda cobranca do Mercado Pago paga com webhook perdido ficaria
+     * presa em PENDING para sempre, sem rede nenhuma embaixo, e sem nada no
+     * resumo indicando que a varredura tinha desistido.
+     *
+     * Agora cada trilho decide por si, e o resumo so e devolvido vazio quando
+     * NENHUM deles tem caminho autoritativo.
+     */
+    const trilhosVivos: string[] = [];
+    if (this.pagseguro.enabled()) trilhosVivos.push('pagseguro');
+    if (this.pixProviders) trilhosVivos.push(MERCADOPAGO_PROVIDER);
+    if (trilhosVivos.length === 0) return summary;
 
     const now = options.now ?? new Date();
     const graceMs = options.graceMs ?? 60_000;
     const limit = Math.min(Math.max(options.limit ?? 25, 1), 100);
     const query = {
       where: {
-        provider: 'pagseguro',
+        // Um `IN` dos trilhos com caminho autoritativo, e nao a constante
+        // 'pagseguro' cravada. Cobranca de trilho desligado fica de fora da
+        // varredura em vez de gerar consulta que ninguem consegue responder.
+        provider: { in: trilhosVivos },
         updatedAt: { lt: new Date(now.getTime() - graceMs) },
         OR: [
           { providerChargeId: { not: null }, status: { in: ['PENDING', 'PAID'] } },

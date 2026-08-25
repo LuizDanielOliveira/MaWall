@@ -6,6 +6,7 @@ import {
   NotFoundException,
   Post,
   Query,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
@@ -121,7 +122,23 @@ export class MercadoPagoWebhookController {
     const assunto = (type ?? topic ?? '').trim();
     if (assunto !== 'payment') return { ok: true };
 
-    await this.charges.settleFromWebhook(id, MERCADOPAGO_PROVIDER);
+    const desfecho = await this.charges.settleFromWebhook(
+      id,
+      MERCADOPAGO_PROVIDER,
+    );
+    /*
+     * 5xx quando a liquidacao falhou — e nao 200 com log.
+     *
+     * Responder 200 diz ao provedor "recebi e resolvi", e ele risca a
+     * notificacao. Se a liquidacao tinha falhado, o aviso morre ali e o
+     * pagamento do cliente fica sem ninguem para converge-lo. Ver o porque
+     * inteiro em `settleFromWebhook`.
+     */
+    if (desfecho === 'RETRY') {
+      throw new ServiceUnavailableException(
+        'Falha ao liquidar a cobranca; reenvie a notificacao.',
+      );
+    }
     return { ok: true };
   }
 }

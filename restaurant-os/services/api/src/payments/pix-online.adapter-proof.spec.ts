@@ -499,7 +499,7 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
       // A assinatura certa do corpo certo passa — uma unica vez chamada.
       await expect(controller.receive(request, header)).resolves.toEqual({ ok: true });
       expect(charges.settleFromWebhook).toHaveBeenCalledTimes(1);
-      expect(charges.settleFromWebhook).toHaveBeenCalledWith('charge-1');
+      expect(charges.settleFromWebhook).toHaveBeenCalledWith('charge-1', 'pagseguro');
     });
 
     it('FAULT_INJECTION: webhook malformado (assinado) -> 400 e nada muda; sem credencial -> 404 antes de tudo', async () => {

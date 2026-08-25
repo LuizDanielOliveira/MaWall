@@ -68,7 +68,7 @@ describe('PagSeguroWebhookController security boundary', () => {
     await expect(controller.receive(request, header)).resolves.toEqual({
       ok: true,
     });
-    expect(charges.settleFromWebhook).toHaveBeenCalledWith('charge-1');
+    expect(charges.settleFromWebhook).toHaveBeenCalledWith('charge-1', 'pagseguro');
     expect(charges.settleFromWebhook).toHaveBeenCalledTimes(1);
   });
 
@@ -203,7 +203,7 @@ describe('PagSeguroWebhookController security boundary', () => {
     expect(readPagSeguroWebhookVerdicts()).toEqual([
       { verdict: 'ACCEPTED_UNENFORCED', count: 1 },
     ]);
-    expect(charges.settleFromWebhook).toHaveBeenCalledWith('cobranca-4');
+    expect(charges.settleFromWebhook).toHaveBeenCalledWith('cobranca-4', 'pagseguro');
   });
 
   it('CONTRACT: em producao a autenticidade e obrigatoria mesmo com a variavel em off', async () => {

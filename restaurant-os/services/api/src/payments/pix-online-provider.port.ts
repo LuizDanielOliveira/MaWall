@@ -79,6 +79,36 @@ export interface PixOnlineChargeStatus {
   refundedChargeId: string | null;
   /** Autorizado e nao capturado. So cartao chega aqui; Pix devolve null. */
   authorizedChargeId: string | null;
+
+  /**
+   * Centavos que o provedor afirma ter CAPTURADO. E o numero que a liquidacao
+   * confere contra `PaymentCharge.amountCents` antes de levar dinheiro ao
+   * razao: um pago de 10 centavos nunca liquida uma conta de 5.000. Null = o
+   * provedor nao informou valor legivel.
+   */
+  paidCents: number | null;
+
+  /*
+   * OS DOIS CAMPOS QUE TORNAM O FECHAMENTO DO MES POSSIVEL.
+   *
+   * `PaymentCharge.feeCents` e `settlementDate` existem no schema desde sempre
+   * e vivem NULOS, com um comentario explicando por que: o PagBank nao manda
+   * taxa nem data de repasse em lugar nenhum da consulta de pedido, e eles so
+   * aparecem no extrato — o mesmo endpoint que falta. Sem eles nao ha como
+   * casar o deposito do provedor com o que foi vendido, e a conciliacao D+1
+   * (PX-01/PX-02) era impossivel de provar por ausencia de dado, nao por falta
+   * de codigo.
+   *
+   * O Mercado Pago devolve os dois na propria consulta do pagamento
+   * (`fee_details` e `money_release_date`, medido em 25/08/2026). Por isso eles
+   * entram na PORTA e nao no adapter: quem conserta a conciliacao e quem
+   * consome, e ele nao pode precisar saber de qual provedor veio o dinheiro.
+   *
+   * Continuam ANULAVEIS de proposito. Zero seria a mentira pior — afirmaria
+   * taxa nenhuma — e provedor que nao informa tem de poder dizer "nao sei".
+   */
+  feeCents: number | null;
+  settlementDateIso: string | null;
 }
 
 export interface PixOnlineRefundInput {
