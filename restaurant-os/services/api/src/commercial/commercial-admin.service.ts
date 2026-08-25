@@ -17,19 +17,27 @@ import {
   assertCommercialReplay,
   commercialOperationFingerprint,
 } from './commercial-idempotency';
-import { assertSubscriptionTransition } from './commercial.types';
+import {
+  assertSubscriptionTransition,
+  LIVE_SUBSCRIPTION_STATUSES,
+} from './commercial.types';
 import {
   DEFAULT_REACTIVATION_DAYS,
   reactivationPeriodEnd,
   subscriptionAccess,
 } from './subscription-access';
 
-const CURRENT_STATUSES = [
-  SubscriptionStatus.TRIAL,
-  SubscriptionStatus.ACTIVE,
-  SubscriptionStatus.PAST_DUE,
-  SubscriptionStatus.SUSPENDED,
-] as const;
+/*
+ * "CORRENTE" = tudo que nao e CANCELLED, e a lista mora num lugar so.
+ *
+ * Era uma copia local dos mesmos quatro valores, e ao acrescentar os degraus da
+ * regua de 25/08/2026 ela viraria tres defeitos silenciosos de uma vez: uma
+ * conta em LIMITED nao seria encontrada pelo PATCH ("Assinatura atual nao
+ * encontrada"), a reativacao criaria uma linha NOVA em vez de reativar a
+ * existente, e atribuir plano deixaria a anterior viva — duas assinaturas
+ * correntes no mesmo tenant.
+ */
+const CURRENT_STATUSES = LIVE_SUBSCRIPTION_STATUSES;
 
 /** Status que CONCEDEM acesso e por isso exigem periodo vigente. */
 const ACCESS_GRANTING_STATUSES = [
@@ -225,6 +233,8 @@ export class CommercialAdminService {
     currentPeriodStart?: Date;
     currentPeriodEnd?: Date;
     graceEndsAt?: Date | null;
+    /** A data prometida no aviso de D+25. Obrigatoria em SUSPENSION_SCHEDULED. */
+    suspensionScheduledFor?: Date | null;
   }) {
     return this.prisma.$transaction(async (tx) => {
       await lockCommercialTenant(tx, input.tenantId);
@@ -281,6 +291,36 @@ export class CommercialAdminService {
           'Assinatura inadimplente exige fim do periodo de carencia.',
         );
       }
+      /*
+       * ESTADO QUE PROMETE DATA TEM DE TER DATA — o mesmo padrao que a linha
+       * acima aplica a `PAST_DUE`, e que o CHECK do banco agora impoe.
+       *
+       * A politica de 25/08/2026 diz "D+25: aviso formal com data e hora da
+       * suspensao". Gravar `SUSPENSION_SCHEDULED` sem
+       * `suspensionScheduledFor` produziria um aviso que promete
+       * previsibilidade e entrega "quando o job resolver rodar" — que e pior do
+       * que nao avisar. Sem esta guarda, o `PATCH` do super-admin aceitaria o
+       * estado incompleto, porque a validacao da rota so confere se o valor
+       * pertence ao enum.
+       */
+      const suspensionScheduledFor =
+        input.suspensionScheduledFor === undefined
+          ? current.suspensionScheduledFor
+          : input.suspensionScheduledFor;
+      if (
+        suspensionScheduledFor &&
+        !Number.isFinite(suspensionScheduledFor.getTime())
+      ) {
+        throw new BadRequestException('Data da suspensao agendada invalida.');
+      }
+      if (
+        input.status === SubscriptionStatus.SUSPENSION_SCHEDULED &&
+        !suspensionScheduledFor
+      ) {
+        throw new BadRequestException(
+          'Suspensao agendada exige a data e hora prometida ao cliente.',
+        );
+      }
       const clearsDunning =
         input.status === SubscriptionStatus.ACTIVE ||
         input.status === SubscriptionStatus.CANCELLED;
@@ -298,6 +338,15 @@ export class CommercialAdminService {
               : null,
           cancelledAt:
             input.status === SubscriptionStatus.CANCELLED ? new Date() : null,
+          // A data so sobrevive no estado que a promete. Sair de
+          // SUSPENSION_SCHEDULED — por pagamento ou por acordo — apaga a
+          // promessa junto: uma data de suspensao pendurada numa conta ACTIVE
+          // reapareceria no proximo relatorio como um corte marcado que
+          // ninguem marcou.
+          suspensionScheduledFor:
+            input.status === SubscriptionStatus.SUSPENSION_SCHEDULED
+              ? suspensionScheduledFor
+              : null,
           // Reativacao/cancelamento manual zera o DEGRAU de dunning da
           // assinatura (dunningAttempts) e desagenda a recobranca
           // (nextChargeAt). Atencao ao efeito: com dunningAttempts=0 uma

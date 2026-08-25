@@ -6584,10 +6584,13 @@ const enUS: TranslationResource = {
       usageAria: "Usage of {{capability}}",
       consumed: "{{value}} consumed",
       reserved: "{{value}} reserved",
+      // Ver a nota no pt-BR: os dois catálogos precisam dizer a mesma coisa.
       status: {
         trial: "Trial",
         active: "Active",
         pastDue: "Past due",
+        limited: "Past due · no new setup",
+        suspensionScheduled: "Suspension scheduled",
         suspended: "Suspended",
         cancelled: "Cancelled",
       },

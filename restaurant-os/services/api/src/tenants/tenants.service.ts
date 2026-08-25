@@ -249,6 +249,18 @@ export class TenantsService {
         byTenant.set(row.tenantId, row);
         continue;
       }
+      /*
+       * O DESEMPATE SO SABE QUE `CANCELLED` PERDE — e isso basta por causa de
+       * uma garantia que mora no BANCO, nao aqui: o indice unico parcial
+       * `TenantSubscription_one_current_per_tenant_key` admite no maximo UMA
+       * linha viva por conta. Havendo duas, a escolha passaria a depender do
+       * `orderBy createdAt desc` da consulta, que nao e regra nenhuma.
+       *
+       * Ao acrescentar os degraus `LIMITED` e `SUSPENSION_SCHEDULED` em
+       * 25/08/2026, o predicado daquele indice foi alargado junto — se nao
+       * fosse, os dois estados novos ficariam de fora da unicidade e este
+       * desempate viraria ordenacao em silencio.
+       */
       if (
         chosen.status === SubscriptionStatus.CANCELLED &&
         row.status !== SubscriptionStatus.CANCELLED

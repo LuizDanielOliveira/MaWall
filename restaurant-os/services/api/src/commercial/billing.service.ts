@@ -33,6 +33,29 @@ const PROVIDERS: BillingProviderAdapter[] = [
 /** Carencia aberta quando uma fatura vence sem quitacao (dias). */
 const RECONCILE_GRACE_DAYS = 7;
 
+/**
+ * Estados em que a reconciliacao do provedor ainda aplica inadimplencia.
+ *
+ * `SUSPENDED` e `CANCELLED` ficam de fora: la a regua ja terminou de agir, e
+ * reaplicar nao teria efeito nenhum alem de ruido de auditoria.
+ */
+const DUNNABLE_STATUSES: readonly SubscriptionStatus[] = [
+  SubscriptionStatus.TRIAL,
+  SubscriptionStatus.ACTIVE,
+  SubscriptionStatus.PAST_DUE,
+  SubscriptionStatus.LIMITED,
+  SubscriptionStatus.SUSPENSION_SCHEDULED,
+];
+
+/**
+ * Degraus JA avancados: quem esta neles nao volta para `PAST_DUE` so porque a
+ * reconciliacao passou por ali. A regua so avanca.
+ */
+const DUNNING_ADVANCED_STATUSES: readonly SubscriptionStatus[] = [
+  SubscriptionStatus.LIMITED,
+  SubscriptionStatus.SUSPENSION_SCHEDULED,
+];
+
 @Injectable()
 export class BillingService {
   constructor(
@@ -299,20 +322,37 @@ export class BillingService {
       where: { id: subscriptionId, tenantId },
     });
     if (!subscription) return false;
-    if (
-      subscription.status !== SubscriptionStatus.TRIAL &&
-      subscription.status !== SubscriptionStatus.ACTIVE &&
-      subscription.status !== SubscriptionStatus.PAST_DUE
-    ) {
+    /*
+     * A RECONCILIACAO ALCANCA OS DEGRAUS NOVOS.
+     *
+     * Este e o caminho do PROVEDOR: quando um webhook se perde e a reconciliacao
+     * descobre uma fatura vencida, e aqui que a inadimplencia e aplicada. Sem os
+     * degraus da regua nesta lista, uma conta em `LIMITED` viraria no-op — o
+     * unico caminho de recuperacao de webhook perdido deixaria de existir
+     * exatamente para as contas que mais dependem dele.
+     */
+    if (!DUNNABLE_STATUSES.includes(subscription.status)) {
       return false;
     }
     const graceEndsAt =
       subscription.graceEndsAt ??
       new Date(now.getTime() + RECONCILE_GRACE_DAYS * 24 * 60 * 60_000);
+    /*
+     * O ALVO NUNCA REGRIDE.
+     *
+     * `PAST_DUE` era o alvo unico enquanto a carencia durava, o que estava certo
+     * quando so existia um degrau. Com a regua, uma conta ja em `LIMITED` seria
+     * empurrada de volta para `PAST_DUE` — regressao que a tabela de transicoes
+     * recusa (e com razao: seria devolver ao cliente a expansao que ele acabou
+     * de perder). Dentro da carencia, o alvo passa a ser o MAIOR entre o estado
+     * atual e `PAST_DUE`; ou seja, quem ja avancou fica onde esta.
+     */
     const target =
       graceEndsAt <= now
         ? SubscriptionStatus.SUSPENDED
-        : SubscriptionStatus.PAST_DUE;
+        : DUNNING_ADVANCED_STATUSES.includes(subscription.status)
+          ? subscription.status
+          : SubscriptionStatus.PAST_DUE;
     assertSubscriptionTransition(subscription.status, target);
     await tx.tenantSubscription.update({
       where: { tenantId_id: { tenantId, id: subscription.id } },

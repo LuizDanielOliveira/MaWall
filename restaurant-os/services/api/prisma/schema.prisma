@@ -424,11 +424,27 @@ enum BackgroundDeadLetterResolutionStatus {
   COMPLETED
 }
 
+/// A regua de inadimplencia aprovada em 25/08/2026, do primeiro aviso ao fim do
+/// contrato. A ordem dos valores E a regua, e cada degrau tem um significado
+/// operacional distinto — nao sao sinonimos de "devendo".
 enum SubscriptionStatus {
   TRIAL
   ACTIVE
+  /// D+1. Atrasada, e a operacao continua INTEGRAL. Capability marcada como
+  /// `dunningRestricted` degrada; nada mais muda.
   PAST_DUE
+  /// D+15. Bloqueia EXPANSAO administrativa — nova filial, novo usuario, nova
+  /// integracao, upgrade. A operacao continua integral: PDV, caixa, mesas,
+  /// pedidos, link publico, KDS, impressao, pagamentos e fiscal ja configurado.
+  /// Quem esta com fome nao espera por causa de uma fatura.
+  LIMITED
+  /// D+25. O restaurante recebeu data e hora (`suspensionScheduledFor`).
+  /// Operacao AINDA integral — este e um estado de aviso, nao de corte.
+  SUSPENSION_SCHEDULED
+  /// D+30. Nao aceita pedido NOVO; pedidos existentes podem ser concluidos, e
+  /// faturas, pagamento da mensalidade, suporte e exportacao continuam.
   SUSPENDED
+  /// D+60. Fim do contrato e inicio da retencao. Terminal.
   CANCELLED
 }
 
@@ -4564,6 +4580,11 @@ model TenantSubscription {
   currentPeriodStart   DateTime
   currentPeriodEnd     DateTime
   graceEndsAt          DateTime?
+  /// A data e hora prometida ao restaurante no aviso de D+25. Obrigatoria
+  /// quando `status = SUSPENSION_SCHEDULED` (CHECK no banco): um aviso formal
+  /// sem data e pior do que aviso nenhum, porque promete previsibilidade e
+  /// entrega "quando o job resolver rodar".
+  suspensionScheduledFor DateTime?
   cancelledAt          DateTime?
   cancelAtPeriodEnd    Boolean            @default(false)
   dunningAttempts      Int                @default(0)
@@ -4590,6 +4611,7 @@ model TenantSubscription {
   @@index([status, trialEndsAt])
   @@index([status, nextChargeAt])
   @@index([status, graceEndsAt])
+  @@index([status, suspensionScheduledFor])
 }
 
 model SubscriptionOverride {

@@ -12,7 +12,17 @@
 .pt-plan-card > div strong { font-size: 20px; }
 .pt-plan-card small { grid-column: 1 / -1; color: var(--ros-text-soft); }
 .pt-chip { align-self: start; padding: 4px 7px; border-radius: 999px; background: var(--ros-success-soft); color: var(--ros-color-success-700, #1f6246); font-size: 9px; font-weight: 800; }
+/*
+  A REGUA DE INADIMPLENCIA TEM COR, e o padrao do chip e VERDE.
+  Sem estas tres linhas, uma conta a cinco dias da suspensao aparece no painel
+  com a mesma cor de uma conta saudavel — o unico lugar onde o super-admin
+  olharia antes de ligar para o cliente.
+*/
 .pt-plan-card.is-past_due .pt-chip { background: var(--ros-warning-soft); color: var(--ros-warning); }
+.pt-plan-card.is-limited .pt-chip { background: var(--ros-warning-soft); color: var(--ros-warning); }
+.pt-plan-card.is-suspension_scheduled .pt-chip { background: var(--ros-danger-soft); color: var(--ros-danger); }
+.pt-plan-card.is-suspended .pt-chip,
+.pt-plan-card.is-cancelled .pt-chip { background: var(--ros-danger-soft); color: var(--ros-danger); }
 .pt-admin-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .pt-admin-actions button,
 .pt-admin-form button,

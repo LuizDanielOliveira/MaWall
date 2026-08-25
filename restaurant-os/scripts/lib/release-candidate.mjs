@@ -360,6 +360,51 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "adiciona CARD_ONLINE a PublicOrderPaymentIntent sem default ou backfill; o mesmo stop-ship de cartao impede a intencao nova durante convivencia com N-1",
   },
+  /*
+   * A REGUA DE INADIMPLENCIA (25/08/2026) — quatro excecoes, e o argumento e o
+   * mesmo para as quatro: NENHUM ESCRITOR PRODUZ OS VALORES NOVOS.
+   *
+   * O relogio que promoveria uma assinatura a LIMITED ou SUSPENSION_SCHEDULED e
+   * `SubscriptionLifecycleService.tick()`, e ele so roda com
+   * `BILLING_LIFECYCLE_ENABLED=true` E um provider de cobranca diferente de
+   * `disabled` — os dois default-off, e o enum de provider nem sequer admite um
+   * valor real. Ou seja: a janela N-1 se fecha por CONSTRUCAO, sem flag nova,
+   * porque a primeira linha com o valor novo so pode nascer depois de uma
+   * decisao explicita de producao. Uma instancia N-1 nunca LE o que ninguem
+   * escreveu.
+   */
+  {
+    path: "services/api/prisma/migrations/20260825120000_regua_de_inadimplencia_limited_e_agendada/migration.sql",
+    rule: "alter-type-add-value",
+    statementSha256:
+      "a5f82ef17109e5b9437b30e0321c06233ad38a4323f2d1ce80ca2c368d3bd4c8",
+    rationale:
+      "adiciona LIMITED a SubscriptionStatus sem default nem backfill; o unico escritor e o tick do lifecycle, default-off em duas camadas (BILLING_LIFECYCLE_ENABLED e BILLING_CHARGE_PROVIDER), entao nenhuma linha usa o valor durante a convivencia com N-1",
+  },
+  {
+    path: "services/api/prisma/migrations/20260825120000_regua_de_inadimplencia_limited_e_agendada/migration.sql",
+    rule: "alter-type-add-value",
+    statementSha256:
+      "fa0208501b5fff1df8596c5616911c3b89c775b37b4cd82be4a84a72629f3ed4",
+    rationale:
+      "adiciona SUSPENSION_SCHEDULED a SubscriptionStatus sob a mesma condicao do LIMITED; alem do default-off do tick, o CHECK do banco exige suspensionScheduledFor, entao o estado nem pode ser gravado incompleto",
+  },
+  {
+    path: "services/api/prisma/migrations/20260825120100_regua_de_inadimplencia_invariantes/migration.sql",
+    rule: "drop-index",
+    statementSha256:
+      "cd33bea84d3bab498f4996c03b40c236894d8ca4ca31ad9e8662becd36e51513",
+    rationale:
+      "derruba TenantSubscription_one_current_per_tenant_key so para recria-lo na MESMA transacao com predicado ESTRITAMENTE mais abrangente (os dois estados novos entram na lista de status vivos); em nenhum instante existe janela sem indice, e a garantia de uma assinatura viva por conta so fica mais forte",
+  },
+  {
+    path: "services/api/prisma/migrations/20260825120100_regua_de_inadimplencia_invariantes/migration.sql",
+    rule: "drop-constraint",
+    statementSha256:
+      "5697dba71b9eeabdb9f3a3e62cf69d613d4b163c18056c3f633d59a204155b15",
+    rationale:
+      "DROP CONSTRAINT IF EXISTS de uma constraint que ainda nao existe em nenhum ambiente — e a metade idempotente de um par DROP+ADD que CRIA a exigencia de suspensionScheduledFor; nao remove garantia nenhuma porque nao havia garantia a remover",
+  },
 ]);
 
 export const RELEASE_SERVICES = RAILWAY_RELEASE_SERVICES;

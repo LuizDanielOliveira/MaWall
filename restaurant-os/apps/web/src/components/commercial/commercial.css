@@ -73,7 +73,12 @@
 .commerce-plan > div:first-child span { color: var(--ros-text-muted); font-size: 11px; font-weight: 750; text-transform: uppercase; }
 .commerce-plan > div:first-child strong { font-size: 24px; letter-spacing: -.03em; }
 .commerce-plan-status { padding: 5px 9px; border-radius: 999px; background: var(--ros-success-soft); color: var(--ros-color-success-700, #1f6246); font-size: 11px; font-weight: 800; }
-.commerce-plan.is-past_due .commerce-plan-status { background: var(--ros-warning-soft); color: var(--ros-warning); }
+.commerce-plan.is-past_due .commerce-plan-status,
+/* D+15: atraso com consequencia. Amarelo, porque a loja ainda vende. */
+.commerce-plan.is-limited .commerce-plan-status { background: var(--ros-warning-soft); color: var(--ros-warning); }
+/* D+25: ja existe data marcada. Vermelho, mesmo com a operacao inteira de pe —
+   a cor aqui nao descreve o estado do sistema, e sim a urgencia da conversa. */
+.commerce-plan.is-suspension_scheduled .commerce-plan-status { background: var(--ros-danger-soft); color: var(--ros-danger); }
 .commerce-plan.is-suspended .commerce-plan-status,
 .commerce-plan.is-cancelled .commerce-plan-status { background: var(--ros-danger-soft); color: var(--ros-danger); }
 .commerce-period { display: flex; align-items: center; gap: 7px; color: var(--ros-text-soft); font-size: 12px; }

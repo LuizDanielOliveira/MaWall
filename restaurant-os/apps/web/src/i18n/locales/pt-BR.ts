@@ -6677,10 +6677,17 @@ const ptBR = {
       usageAria: "Uso de {{capability}}",
       consumed: "{{value}} consumido",
       reserved: "{{value}} reservado",
+      // Os rótulos que o DONO DO RESTAURANTE lê. Eles não descrevem o estado
+      // técnico — descrevem o que muda para ele, porque "LIMITED" não diz nada
+      // a quem está tentando entender por que não consegue cadastrar a filial
+      // nova. "Em carência" virou "Em atraso" pelo mesmo motivo: a carência
+      // agora vai até a suspensão, e o cliente não tem por que aprender isso.
       status: {
         trial: "Trial",
         active: "Ativo",
-        pastDue: "Em carência",
+        pastDue: "Em atraso",
+        limited: "Em atraso · sem novos cadastros",
+        suspensionScheduled: "Suspensão agendada",
         suspended: "Suspenso",
         cancelled: "Cancelado",
       },

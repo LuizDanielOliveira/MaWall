@@ -5,12 +5,30 @@ import {
   type TenantSubscription,
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import type { ResolvedEntitlement } from './commercial.types';
+import {
+  LIVE_SUBSCRIPTION_STATUSES,
+  OPERATING_SUBSCRIPTION_STATUSES,
+  type ResolvedEntitlement,
+} from './commercial.types';
 import {
   isSubscriptionEffective,
   subscriptionAccess,
   type SubscriptionAccess,
 } from './subscription-access';
+
+/**
+ * Os degraus da regua em que a capability restrita fica DESLIGADA.
+ *
+ * Lista propria, e nao um `!== ACTIVE`, porque o conjunto tem de crescer
+ * junto com a regua e ser lido de um lugar so. `SUSPENDED` e `CANCELLED` nao
+ * entram: la a assinatura deixa de ser efetiva e o bloqueio e total, por
+ * outro caminho.
+ */
+const DUNNING_DEGRADED_STATUSES: readonly SubscriptionStatus[] = [
+  SubscriptionStatus.PAST_DUE,
+  SubscriptionStatus.LIMITED,
+  SubscriptionStatus.SUSPENSION_SCHEDULED,
+];
 
 type DbClient = Prisma.TransactionClient | PrismaService;
 type SubscriptionWithPlan = TenantSubscription & {
@@ -259,13 +277,21 @@ export class EntitlementsService {
       };
     }
 
-    // Degradacao de inadimplencia (BILL-SAAS-001): durante a carencia
-    // (PAST_DUE) as capabilities marcadas com config.dunningRestricted
-    // desligam; as demais continuam — pagar dentro da carencia restaura tudo.
-    // Suspensao/cancelamento bloqueiam TUDO por outro caminho: a assinatura
-    // deixa de ser efetiva em findEffectiveSubscription.
+    /*
+     * Degradacao de inadimplencia (BILL-SAAS-001): a partir da carencia, as
+     * capabilities marcadas com `config.dunningRestricted` desligam; as demais
+     * continuam — pagar restaura tudo. Suspensao e cancelamento bloqueiam TUDO
+     * por outro caminho: a assinatura deixa de ser efetiva em
+     * `findEffectiveSubscription`.
+     *
+     * OS DEGRAUS NOVOS ENTRARAM AQUI PORQUE SEM ELES A DEGRADACAO REVERTIA.
+     * Comparar so com `PAST_DUE` significava que promover a conta para
+     * `LIMITED` no D+15 RELIGARIA tudo que foi desligado no D+1 — o cliente
+     * inadimplente ha quinze dias recuperaria o que perdeu no primeiro,
+     * premiado por piorar. A regua so avanca; a degradacao tambem.
+     */
     const degraded =
-      subscription.status === SubscriptionStatus.PAST_DUE &&
+      DUNNING_DEGRADED_STATUSES.includes(subscription.status) &&
       isDunningRestricted(planEntitlement.config);
 
     return {
@@ -292,13 +318,29 @@ export class EntitlementsService {
         tenantId,
         startsAt: { lte: now },
         currentPeriodStart: { lte: now },
-        status: {
-          in: [
-            SubscriptionStatus.TRIAL,
-            SubscriptionStatus.ACTIVE,
-            SubscriptionStatus.PAST_DUE,
-          ],
-        },
+        /*
+         * OS DEGRAUS DE INADIMPLENCIA QUE AINDA OPERAM.
+         *
+         * Esta lista quase virou o defeito mais grave da regua de 25/08/2026.
+         * A politica diz que em `LIMITED` (D+15) e `SUSPENSION_SCHEDULED`
+         * (D+25) "a operacao continua integral: PDV, caixa, mesas, pedidos,
+         * link publico, KDS, impressao, pagamentos". Se os dois nao estivessem
+         * aqui, a linha NUNCA sairia do banco, `resolve()` cairia em
+         * `source: 'NONE', enabled: false` para TODA capability — inclusive
+         * `pos.core` — e o PDV fecharia exatamente no dia em que a politica
+         * manda que continue. Sem excecao, sem log, sem teste vermelho.
+         *
+         * A regra para entrar nesta lista nao e "esta em dia": e "a operacao
+         * continua". `SUSPENDED` fica de fora porque ali o corte e o ponto;
+         * `CANCELLED` porque o contrato acabou.
+         *
+         * Quem decide de fato e `isSubscriptionEffective` logo abaixo — este
+         * `where` so evita trazer linha que jamais passaria. Alargar aqui nao
+         * afrouxa nada; ESTREITAR aqui apaga a assinatura em silencio.
+         */
+        // O espalhamento nao e estilo: `readonly` quebra a inferencia do Prisma
+        // e derruba o tipo de retorno da consulta inteira junto.
+        status: { in: [...OPERATING_SUBSCRIPTION_STATUSES] },
       },
       include: {
         planVersion: {
@@ -334,14 +376,12 @@ export class EntitlementsService {
     const current = await db.tenantSubscription.findFirst({
       where: {
         tenantId,
-        status: {
-          in: [
-            SubscriptionStatus.TRIAL,
-            SubscriptionStatus.ACTIVE,
-            SubscriptionStatus.PAST_DUE,
-            SubscriptionStatus.SUSPENDED,
-          ],
-        },
+        // "Corrente" = tudo que nao e CANCELLED. Os degraus novos entram pelo
+        // mesmo motivo dos outros: uma conta em LIMITED tem de aparecer no
+        // painel do super-admin. Sem eles, ela caia no fallback de CANCELLED e
+        // a tela mostrava uma assinatura antiga, encerrada, como se fosse a
+        // atual — e `reactivate` criaria uma linha NOVA em vez de reativar.
+        status: { in: [...LIVE_SUBSCRIPTION_STATUSES] },
       },
       include,
       orderBy: { createdAt: 'desc' },
