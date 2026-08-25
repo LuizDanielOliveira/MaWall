@@ -1,4 +1,7 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { PaymentChargesService } from './payment-charges.service';
+import { pixOnlineUnavailable } from './pix-online-provider.port';
+import { pixRegistryDouble } from './testing/pix-registry-double';
 
 const USER = {
   sub: 'u1',
@@ -212,6 +215,9 @@ function buildService(overrides: {
     prisma as never,
     pagseguro as never,
     bills as never,
+    undefined as never,
+    undefined,
+    pixRegistryDouble(pagseguro as never) as never,
   );
   return { service, prisma, pagseguro, bills };
 }
@@ -345,11 +351,49 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
     );
   });
 
-  it('sem token configurado o recurso está desligado com erro claro', async () => {
-    const { service } = buildService({ enabled: false });
-    await expect(
-      service.createPixCharge(USER, 'bill-1', { amountCents: 100 }),
-    ).rejects.toThrow('PAGSEGURO_TOKEN');
+  /*
+   * A REGRA MUDOU EM 25/08/2026, E O TESTE MUDOU COM ELA.
+   *
+   * Antes, o Pix estava ligado quando existia `PAGSEGURO_TOKEN` — uma
+   * credencial global. Era essa globalidade o defeito: treze filiais de treze
+   * donos creditavam a mesma conta. Agora a habilitacao e POR FILIAL, e a
+   * pergunta que este teste faz e a que passou a importar: "esta filial tem
+   * conta de recebimento vinculada?".
+   *
+   * O teste continua guardando a mesma propriedade de sempre — sem caminho
+   * legitimo, a recusa e alta e clara em vez de silenciosa — so que agora sobre
+   * a pergunta certa.
+   */
+  it('sem conta de recebimento vinculada, recusa alto em vez de emitir', async () => {
+    const { prisma, pagseguro, bills } = buildService({});
+    // Registry que recusa: e o que o real faz numa filial que nunca vinculou.
+    const semVinculo = {
+      for: async () => {
+        throw pixOnlineUnavailable('NO_ACCOUNT_LINKED');
+      },
+      availableFor: async () => false,
+    };
+    const semConta = new PaymentChargesService(
+      prisma as never,
+      pagseguro as never,
+      bills as never,
+      undefined as never,
+      undefined,
+      semVinculo as never,
+    );
+
+    const erro = await semConta
+      .createPixCharge(USER, 'bill-1', { amountCents: 100 })
+      .then(
+        () => null,
+        (e: unknown) => e,
+      );
+    expect(erro).toBeInstanceOf(ServiceUnavailableException);
+    // O motivo viaja no corpo para a tela poder escolher entre "vincule sua
+    // conta" e "refaca a autorizacao", que sao botoes diferentes.
+    expect(
+      (erro as ServiceUnavailableException).getResponse(),
+    ).toMatchObject({ reason: 'NO_ACCOUNT_LINKED' });
   });
 
   it('recusa Pix em conta OPEN para nunca receber no provedor antes do domínio', async () => {

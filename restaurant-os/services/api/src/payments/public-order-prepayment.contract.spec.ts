@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import { pixRegistryDouble } from './testing/pix-registry-double';
 import { Prisma } from '@prisma/client';
 import {
   FakePagSeguroTransport,
@@ -316,6 +317,7 @@ function buildHarness(options: {
     bills as never,
     new TenantContextService(),
     refunds as never,
+    pixRegistryDouble(client as never) as never,
   );
   return {
     service,

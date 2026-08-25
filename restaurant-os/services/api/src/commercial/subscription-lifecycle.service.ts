@@ -73,7 +73,7 @@ export { BILLING_CYCLE_DAYS };
  *
  *   D-7   gerar a cobranca e avisar o responsavel financeiro
  *   D-3   lembrete
- *   D0    cobrar; Pix e boleto continuam disponiveis
+ *   D0    cobrar no CARTAO EM ARQUIVO
  *   D+1   PAST_DUE — atrasada, operacao INTEGRAL
  *   D+3   segunda tentativa
  *   D+5   ultima tentativa automatica
@@ -86,6 +86,29 @@ export { BILLING_CYCLE_DAYS };
  * Todos medidos a partir do INICIO da inadimplencia, nunca do "agora": dois
  * ticks no mesmo instante precisam calcular o mesmo degrau, e um tick que
  * atrasou nao pode reiniciar a contagem em prejuizo do cliente.
+ *
+ * CARTAO EM ARQUIVO E O UNICO MEIO — decisao do dono em 25/08/2026, revisando a
+ * linha D0 original, que dizia "Pix e boleto continuam disponiveis".
+ *
+ * A revisao nao e cosmetica: e ela que torna esta regua implementavel como
+ * esta. `BillingChargeProviderPort.charge()` devolve `SUCCEEDED | FAILED` de
+ * forma SINCRONA, e `executeChargeForInvoice` ramifica em exatamente dois
+ * caminhos — nao existe terceiro. Cartao cabe nisso porque a autorizacao e
+ * imediata: ou o emissor aprovou, ou recusou.
+ *
+ * Pix e boleto nao cabem, e o modo como NAO cabem e instrutivo. Uma cobranca
+ * Pix nasce "criada, esperando o cliente pagar", e um adapter teria de escolher
+ * entre duas mentiras: devolver algo que o tick interpreta como "ainda nao sei"
+ * — e ai cada passagem emitiria um QR novo, um por tick — ou devolver FAILED, e
+ * ai o cliente com um QR valido na mao viraria inadimplente no mesmo instante,
+ * com a regua de 30 dias correndo contra ele.
+ *
+ * Abrir Pix/boleto um dia e possivel e tem preco conhecido: um terceiro membro
+ * `AWAITING_PAYMENT` na porta, um gate anti-reemissao no tick, um webhook
+ * publico assinado para a assinatura (hoje a rota de ingest esta atras de tres
+ * guards e nenhum PSP alcanca) e um reconciliador proprio. Enquanto a decisao
+ * for cartao-unico, nada disso precisa existir — e esta nota fica aqui para que
+ * a proxima pessoa saiba que a ausencia foi escolhida, e nao esquecida.
  */
 export const DUNNING_RETRY_OFFSETS_DAYS: readonly number[] = [1, 3, 5];
 export const DUNNING_STRONG_ALERT_DAY = 7;

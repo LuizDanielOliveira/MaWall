@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import { pixRegistryDouble } from './testing/pix-registry-double';
 import {
   FakePagSeguroTransport,
   pagseguroGoldenReplies,
@@ -804,10 +805,14 @@ function buildServiceHarness(options: {
     prisma as never,
     client,
     bills as never,
+    undefined as never,
+    undefined,
+    pixRegistryDouble(client as never) as never,
   );
   return {
     service,
     prisma,
+    client,
     transport,
     bills,
     registeredKeys,
@@ -1095,7 +1100,24 @@ describe('contrato de entrega — cobranca Pix (servico sobre o fake)', () => {
     expect(harness.transport.calls).toHaveLength(0);
   });
 
-  it('reconciler: sem token e no-op absoluto — nenhuma consulta, nenhuma varredura', async () => {
+  /*
+   * ESTE TESTE AFIRMAVA UM DEFEITO, e o defeito era exatamente a condicao que
+   * ele checava.
+   *
+   * A versao antiga dizia: "sem PAGSEGURO_TOKEN, o reconciliador e no-op
+   * absoluto". Isso era verdade e era desejavel enquanto existia um trilho so.
+   * Com o Mercado Pago, virou o pior comportamento possivel: numa instalacao
+   * sem token PagBank — que e o destino — a varredura inteira desistia, e toda
+   * cobranca do Mercado Pago paga com webhook perdido ficava presa em PENDING
+   * para sempre, com um resumo de zeros indistinguivel de "varri e nao achei
+   * nada".
+   *
+   * A propriedade que valia a pena guardar continua guardada, so que enunciada
+   * certo: o no-op e por AUSENCIA DE QUALQUER CAMINHO AUTORITATIVO, e nao por
+   * ausencia de um provedor especifico. Ver tambem
+   * `redes-embaixo-do-dinheiro.spec.ts`.
+   */
+  it('reconciler: sem NENHUM trilho autoritativo e no-op absoluto', async () => {
     const savedToken = process.env.PAGSEGURO_TOKEN;
     delete process.env.PAGSEGURO_TOKEN;
     try {
@@ -1104,12 +1126,36 @@ describe('contrato de entrega — cobranca Pix (servico sobre o fake)', () => {
         charge: chargeRow({}),
         token: null,
       });
-      const summary = await harness.service.reconcileStuckCharges({
+      // O harness injeta um registry vivo; aqui o cenario e o oposto — nenhum
+      // trilho — entao o servico e remontado sem ele.
+      const semTrilho = new PaymentChargesService(
+        harness.prisma as never,
+        harness.client as never,
+        {} as never,
+      );
+      const summary = await semTrilho.reconcileStuckCharges({
         scope: 'SYSTEM_SWEEP',
       });
       expect(summary.scanned).toBe(0);
       expect(harness.prisma.paymentCharge.findMany).not.toHaveBeenCalled();
       expect(harness.transport.calls).toHaveLength(0);
+    } finally {
+      if (savedToken !== undefined) process.env.PAGSEGURO_TOKEN = savedToken;
+    }
+  });
+
+  /* E o outro lado da mesma moeda: COM um trilho vivo, ela varre. */
+  it('reconciler: com o trilho por filial vivo, a varredura acontece mesmo sem token PagBank', async () => {
+    const savedToken = process.env.PAGSEGURO_TOKEN;
+    delete process.env.PAGSEGURO_TOKEN;
+    try {
+      const harness = buildServiceHarness({
+        script: {},
+        charge: chargeRow({}),
+        token: null,
+      });
+      await harness.service.reconcileStuckCharges({ scope: 'SYSTEM_SWEEP' });
+      expect(harness.prisma.paymentCharge.findMany).toHaveBeenCalled();
     } finally {
       if (savedToken !== undefined) process.env.PAGSEGURO_TOKEN = savedToken;
     }
