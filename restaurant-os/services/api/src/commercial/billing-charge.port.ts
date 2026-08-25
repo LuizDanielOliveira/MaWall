@@ -34,8 +34,56 @@ export interface BillingChargeRequest {
   idempotencyKey: string;
 }
 
+/**
+ * O QUE O CLIENTE PRECISA RECEBER PARA CONSEGUIR PAGAR.
+ *
+ * Uma cobranca de cartao nao produz artefato nenhum — ela ja aconteceu. Pix e
+ * boleto produzem: sem o copia-e-cola ou a linha digitavel nas maos de alguem,
+ * a cobranca existe no provedor e nao existe para o pagador.
+ *
+ * Discriminado por `kind` e nao um saco de campos opcionais: "boleto com qrText
+ * nulo" e um estado que nao deveria ser representavel, e um `string | null`
+ * para cada meio deixaria quatro combinacoes invalidas de pe.
+ */
+export type BillingChargeArtifact =
+  | { kind: 'PIX'; qrText: string; qrImageUrl: string | null }
+  | { kind: 'BOLETO'; digitableLine: string; url: string | null };
+
+/**
+ * TRES DESFECHOS, e o terceiro entrou em 25/08/2026 com a decisao do dono de
+ * manter Pix e boleto ao lado do cartao.
+ *
+ * Ate aqui so havia SUCCEEDED e FAILED, e isso nao era descuido: o contrato
+ * pressupunha autorizacao SINCRONA, que e como cartao funciona — ou o emissor
+ * aprovou, ou recusou, em dois segundos.
+ *
+ * Pix e boleto nao cabiam nessa forma, e o modo como NAO cabiam vale escrito.
+ * Uma cobranca Pix nasce criada e esperando; um adapter sem terceiro desfecho
+ * teria de escolher entre duas mentiras:
+ *
+ *  - devolver algo que o tick lesse como "nao sei" — e ai cada passagem do
+ *    relogio emitiria um QR novo, um por hora, todos validos ao mesmo tempo;
+ *  - devolver FAILED — e ai o cliente com um boleto valido na mao viraria
+ *    inadimplente no mesmo instante, com a regua de 30 dias correndo contra ele.
+ *
+ * `AWAITING_PAYMENT` e a verdade que faltava: a cobranca EXISTE, ninguem falhou,
+ * e o desfecho chega depois — por webhook assinado ou pelo reconciliador.
+ */
 export type BillingChargeOutcome =
   | { status: 'SUCCEEDED'; externalPaymentId: string }
+  | {
+      status: 'AWAITING_PAYMENT';
+      /** Id da cobranca EMITIDA (nao do pagamento, que ainda nao existe). */
+      externalChargeId: string;
+      /**
+       * Quando ela deixa de valer no provedor. Obrigatorio: sem prazo, uma
+       * cobranca esperando fica esperando para sempre e a fatura nunca volta a
+       * ser cobravel — o cliente ficaria com um boleto vencido e o sistema
+       * achando que ainda ha algo em voo.
+       */
+      expiresAt: Date;
+      artifact: BillingChargeArtifact;
+    }
   | { status: 'FAILED'; failureCode: string };
 
 /** Consulta do desfecho de UMA tentativa ja enviada (mesma chave da cobranca). */

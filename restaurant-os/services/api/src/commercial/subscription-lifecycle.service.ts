@@ -73,7 +73,7 @@ export { BILLING_CYCLE_DAYS };
  *
  *   D-7   gerar a cobranca e avisar o responsavel financeiro
  *   D-3   lembrete
- *   D0    cobrar no CARTAO EM ARQUIVO
+ *   D0    cobrar no cartao em arquivo; Pix e boleto continuam disponiveis
  *   D+1   PAST_DUE — atrasada, operacao INTEGRAL
  *   D+3   segunda tentativa
  *   D+5   ultima tentativa automatica
@@ -87,28 +87,6 @@ export { BILLING_CYCLE_DAYS };
  * ticks no mesmo instante precisam calcular o mesmo degrau, e um tick que
  * atrasou nao pode reiniciar a contagem em prejuizo do cliente.
  *
- * CARTAO EM ARQUIVO E O UNICO MEIO — decisao do dono em 25/08/2026, revisando a
- * linha D0 original, que dizia "Pix e boleto continuam disponiveis".
- *
- * A revisao nao e cosmetica: e ela que torna esta regua implementavel como
- * esta. `BillingChargeProviderPort.charge()` devolve `SUCCEEDED | FAILED` de
- * forma SINCRONA, e `executeChargeForInvoice` ramifica em exatamente dois
- * caminhos — nao existe terceiro. Cartao cabe nisso porque a autorizacao e
- * imediata: ou o emissor aprovou, ou recusou.
- *
- * Pix e boleto nao cabem, e o modo como NAO cabem e instrutivo. Uma cobranca
- * Pix nasce "criada, esperando o cliente pagar", e um adapter teria de escolher
- * entre duas mentiras: devolver algo que o tick interpreta como "ainda nao sei"
- * — e ai cada passagem emitiria um QR novo, um por tick — ou devolver FAILED, e
- * ai o cliente com um QR valido na mao viraria inadimplente no mesmo instante,
- * com a regua de 30 dias correndo contra ele.
- *
- * Abrir Pix/boleto um dia e possivel e tem preco conhecido: um terceiro membro
- * `AWAITING_PAYMENT` na porta, um gate anti-reemissao no tick, um webhook
- * publico assinado para a assinatura (hoje a rota de ingest esta atras de tres
- * guards e nenhum PSP alcanca) e um reconciliador proprio. Enquanto a decisao
- * for cartao-unico, nada disso precisa existir — e esta nota fica aqui para que
- * a proxima pessoa saiba que a ausencia foi escolhida, e nao esquecida.
  */
 export const DUNNING_RETRY_OFFSETS_DAYS: readonly number[] = [1, 3, 5];
 export const DUNNING_STRONG_ALERT_DAY = 7;
@@ -319,6 +297,16 @@ export interface LifecycleTickReport {
   chargesSucceeded: number;
   chargesFailed: number;
   /*
+   * COBRANCAS EMITIDAS E ESPERANDO O PAGADOR — Pix e boleto.
+   *
+   * Separado de `chargesSucceeded` e de `chargesFailed` porque nao e nenhum dos
+   * dois, e somar a qualquer um deles mentiria em direcoes opostas: junto do
+   * sucesso, o relatorio diria que entrou dinheiro que nao entrou; junto da
+   * falha, diria que o cliente esta inadimplente quando ele acabou de receber
+   * um QR valido.
+   */
+  chargesAwaiting: number;
+  /*
    * OS DOIS CONTADORES NOVOS EXISTEM PARA AS PROMOCOES DEIXAREM RASTO.
    *
    * Sem eles, os degraus de D+15 e D+25 rodariam em silencio: o relatorio do
@@ -385,6 +373,7 @@ export class SubscriptionLifecycleService {
       cyclesOpened: 0,
       chargesSucceeded: 0,
       chargesFailed: 0,
+      chargesAwaiting: 0,
       limited: 0,
       suspensionScheduled: 0,
       suspended: 0,
@@ -919,6 +908,24 @@ export class SubscriptionLifecycleService {
         provider: this.chargeProvider.provider,
         status: BillingInvoiceStatus.OPEN,
         amountCents: { gt: 0 },
+        /*
+         * A TRAVA ANTI-REEMISSAO. Fatura com cobranca VIVA nao entra no lote.
+         *
+         * Sem ela, uma fatura com Pix emitido e nao pago seria elegivel em TODA
+         * passagem do relogio: um QR novo por hora, todos validos ao mesmo
+         * tempo, e a chance real de o cliente pagar mais de um. Com cartao isso
+         * nunca aconteceu porque a autorizacao e sincrona — o defeito so nasce
+         * quando existe cobranca que espera.
+         *
+         * A condicao e "sem cobranca em voo OU a que existia ja venceu". O
+         * `lte: now` e o que devolve a fatura ao lote quando o prazo passa: sem
+         * ele, um boleto vencido travaria a fatura para sempre e o cliente
+         * ficaria sem forma de pagar e sem cobranca nova.
+         */
+        OR: [
+          { pendingChargeId: null },
+          { pendingChargeExpiresAt: { lte: now } },
+        ],
         subscription: {
           OR: [
             { status: SubscriptionStatus.ACTIVE, dunningAttempts: 0 },
@@ -1313,15 +1320,24 @@ export class SubscriptionLifecycleService {
     if (outcome.status === 'SUCCEEDED') {
       await this.recordChargeSuccess(invoice, outcome.externalPaymentId, now);
       report.chargesSucceeded += 1;
-    } else {
-      await this.recordChargeFailure(
-        invoice,
-        attempt,
-        outcome.failureCode,
-        now,
-      );
-      report.chargesFailed += 1;
+      return;
     }
+    /*
+     * O TERCEIRO CAMINHO. Cobranca EMITIDA e esperando o pagador — Pix e boleto
+     * chegam aqui, e cartao nunca chega.
+     *
+     * Nao queima tentativa e nao promove degrau de dunning, e as duas coisas sao
+     * o ponto: ninguem falhou. O cliente recebeu um QR ou uma linha digitavel
+     * valida e tem ate `expiresAt` para usa-la. Contar isso como recusa poria a
+     * regua de 30 dias a correr contra alguem que esta com a cobranca na mao.
+     */
+    if (outcome.status === 'AWAITING_PAYMENT') {
+      await this.recordChargeAwaitingPayment(invoice, outcome, now);
+      report.chargesAwaiting += 1;
+      return;
+    }
+    await this.recordChargeFailure(invoice, attempt, outcome.failureCode, now);
+    report.chargesFailed += 1;
   }
 
   /**
@@ -1376,6 +1392,20 @@ export class SubscriptionLifecycleService {
       report.chargesSucceeded += 1;
       return true;
     }
+    /*
+     * A consulta encontrou uma cobranca VIVA e ainda nao paga.
+     *
+     * Devolve `true` — "o tick nao deve cobrar" — que e o desfecho certo e o
+     * mais importante desta funcao inteira. Devolver `false` aqui faria o tick
+     * seguir para `charge()` e emitir um SEGUNDO Pix para a mesma fatura, com o
+     * primeiro ainda valido: dois QR na mao do cliente, e a chance real de ele
+     * pagar os dois.
+     */
+    if (lookup.status === 'AWAITING_PAYMENT') {
+      await this.recordChargeAwaitingPayment(invoice, lookup, now);
+      report.chargesAwaiting += 1;
+      return true;
+    }
     await this.recordChargeFailure(invoice, attempt, lookup.failureCode, now);
     report.chargesFailed += 1;
     return true;
@@ -1402,6 +1432,68 @@ export class SubscriptionLifecycleService {
           [PENDING_CHARGE_KEY]: idempotencyKey,
         },
       },
+    });
+  }
+
+  /**
+   * Grava a cobranca EMITIDA e esperando o pagador.
+   *
+   * Nao cria `BillingPayment`: nao houve pagamento. Nao mexe em
+   * `chargeAttempts`: ninguem falhou. Nao toca no status da assinatura: o
+   * cliente esta com uma cobranca valida na mao e nao deve nada ainda.
+   *
+   * O que ela faz e uma coisa so — deixar escrito na fatura que HA uma cobranca
+   * viva, com prazo. E dessa marca que a trava anti-reemissao do proximo tick
+   * depende: sem ela, cada passagem do relogio emitiria um Pix novo com o
+   * anterior ainda valido, e o cliente poderia pagar os dois.
+   */
+  private async recordChargeAwaitingPayment(
+    invoice: DueInvoice,
+    outcome: Extract<BillingChargeOutcome, { status: 'AWAITING_PAYMENT' }>,
+    now: Date,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await lockCommercialTenant(tx, invoice.tenantId);
+      const currentInvoice = await tx.billingInvoice.findFirst({
+        where: { id: invoice.id, tenantId: invoice.tenantId },
+        select: { status: true },
+      });
+      /*
+       * Fatura ja liquidada ou anulada enquanto a cobranca estava no ar: NAO
+       * grava a marca. Gravar reabriria a porta para o proximo tick achar que
+       * ha algo em voo sobre uma fatura que nao precisa mais de nada — e, pior,
+       * mostraria ao cliente um QR de uma conta que ja foi paga.
+       */
+      if (!currentInvoice || currentInvoice.status !== BillingInvoiceStatus.OPEN) {
+        return;
+      }
+      await tx.billingInvoice.updateMany({
+        where: { id: invoice.id, tenantId: invoice.tenantId },
+        data: {
+          pendingChargeId: outcome.externalChargeId,
+          pendingChargeExpiresAt: outcome.expiresAt,
+          pendingChargeArtifact: outcome.artifact as unknown as Prisma.InputJsonValue,
+        },
+      });
+      await this.audit.createWithin(tx, {
+        tenantId: invoice.tenantId,
+        userId: LIFECYCLE_ACTOR,
+        action: 'commercial.subscription.charge_awaiting_payment',
+        entity: 'BillingInvoice',
+        entityId: invoice.id,
+        /*
+         * O artefato NAO entra na auditoria. Copia-e-cola e linha digitavel nao
+         * sao segredo, mas sao dado de PAGAMENTO de um cliente identificado, e
+         * a trilha de auditoria e lida por gente que nao precisa dele. O id e o
+         * prazo bastam para reconstruir o que aconteceu.
+         */
+        metadata: {
+          externalChargeId: outcome.externalChargeId,
+          expiresAt: outcome.expiresAt.toISOString(),
+          artifactKind: outcome.artifact.kind,
+          at: now.toISOString(),
+        },
+      });
     });
   }
 
@@ -1623,6 +1715,7 @@ function emptyReport(now: Date): LifecycleTickReport {
     limited: 0,
     suspensionScheduled: 0,
     cyclesOpened: 0,
+    chargesAwaiting: 0,
     chargesSucceeded: 0,
     chargesFailed: 0,
     suspended: 0,

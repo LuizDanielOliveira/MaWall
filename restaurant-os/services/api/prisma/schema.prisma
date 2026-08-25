@@ -4677,6 +4677,30 @@ model BillingInvoice {
   periodEnd         DateTime?
   dueAt             DateTime?
   paidAt            DateTime?
+
+  /// ===== A COBRANCA EMITIDA E AINDA NAO PAGA (Pix e boleto) =====
+  ///
+  /// Cartao nunca chega aqui: a autorizacao dele e sincrona, ou aprovou ou
+  /// recusou. Pix e boleto nascem "criados e esperando", e ate 25/08/2026 o
+  /// sistema nao tinha onde guardar esse estado — a porta de cobranca so sabia
+  /// dizer "pago" ou "falhou".
+  ///
+  /// Os tres campos moram na FATURA e nao numa tabela de cobrancas, e isso e o
+  /// que torna a invariante barata: "uma cobranca viva por fatura" vira um fato
+  /// de coluna em vez de uma consulta com GROUP BY. A trava anti-reemissao do
+  /// relogio le exatamente daqui — sem ela, cada passagem emitiria um QR novo
+  /// com o anterior ainda valido, e o cliente poderia pagar os dois.
+  ///
+  /// `pendingChargeExpiresAt` e OBRIGATORIO junto do id (ha um CHECK): cobranca
+  /// em voo sem prazo trava a fatura para sempre, porque nada volta a torna-la
+  /// cobravel.
+  pendingChargeId         String?
+  pendingChargeExpiresAt  DateTime?
+  /// Copia-e-cola do Pix ou linha digitavel do boleto, no formato discriminado
+  /// de `BillingChargeArtifact`. NAO e segredo — e o que o cliente precisa ver
+  /// para conseguir pagar, e ja viaja por e-mail e por tela.
+  pendingChargeArtifact   Json?
+
   metadata          Json?
   createdAt         DateTime             @default(now())
   updatedAt         DateTime             @updatedAt
@@ -4689,6 +4713,7 @@ model BillingInvoice {
   @@unique([provider, externalInvoiceId])
   @@index([tenantId, status, dueAt])
   @@index([subscriptionId, createdAt])
+  @@index([pendingChargeExpiresAt])
 }
 
 model BillingPayment {
