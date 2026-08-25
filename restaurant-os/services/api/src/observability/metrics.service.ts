@@ -9,6 +9,7 @@ import {
   readTenantGuardPassthroughs,
   readTenantGuardViolations,
 } from '../database/tenant-guard.extension';
+import { readPagSeguroWebhookVerdicts } from '../payments/pagseguro-webhook-authenticity';
 
 const HTTP_DURATION_BUCKETS_SECONDS = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
@@ -745,6 +746,20 @@ export class MetricsService {
         })} ${violation.count}`,
       );
     }
+    // CALLBACK DO PROVEDOR DE PAGAMENTO: o denominador (aceitos) sai junto com
+    // o numerador (recusados) de proposito. Uma serie so de recusa nao permite
+    // distinguir "o provedor parou de assinar" de "o provedor parou de chamar",
+    // e as duas exigem acoes opostas.
+    lines.push(
+      '# HELP restaurant_os_pagseguro_webhook_verdicts_total Vereditos de autenticidade do callback PagSeguro, sem corpo nem header.',
+      '# TYPE restaurant_os_pagseguro_webhook_verdicts_total counter',
+    );
+    for (const item of readPagSeguroWebhookVerdicts()) {
+      lines.push(
+        `restaurant_os_pagseguro_webhook_verdicts_total${labelSet({ verdict: item.verdict })} ${item.count}`,
+      );
+    }
+
     lines.push(
       '# HELP restaurant_os_tenant_guard_actions_total Violacoes do tenant guard por decisao de policy, sem identificador de cliente.',
       '# TYPE restaurant_os_tenant_guard_actions_total counter',

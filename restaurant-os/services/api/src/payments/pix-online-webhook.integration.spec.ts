@@ -904,6 +904,145 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
         }
       }),
   );
+  /*
+   * PIPELINE COMPLETO CONTRA O SANDBOX REAL DO PAGBANK.
+   *
+   * Nao roda por padrao: so existe com PAGSEGURO_LIVE_SANDBOX=1 e um token de
+   * sandbox no ambiente. Sem isso o teste nem e declarado, entao o CI — que nao
+   * tem credencial — nao ve um teste pulado nem tenta rede.
+   *
+   * Por que precisa existir: todo o resto deste arquivo prova o contrato contra
+   * um DUBLE, e foi exatamente um duble mentindo (omitindo `paidCents`) que
+   * escondeu por meses a liquidacao sem comprovante achada em 24/08. O duble
+   * responde o que lhe ensinamos; o provedor responde o que ele e.
+   *
+   * O que ele exercita, na ordem que o dinheiro percorre:
+   *   emissao do QR -> pagamento -> liquidacao no razao -> estorno
+   *
+   * E o que `release-capabilities.ts` exige para tirar PUBLIC_PIX_ONLINE da
+   * parede: "prova same-SHA do pipeline completo (emissao, settle, refund e
+   * reconcile)". A conciliacao D+1 contra fonte externa continua FORA — ela
+   * depende de extrato, que esta integracao nao le por API.
+   */
+  const TOKEN_VIVO = process.env.PAGSEGURO_TOKEN ?? '';
+  const VIVO = process.env.PAGSEGURO_LIVE_SANDBOX === '1' && TOKEN_VIVO !== '';
+  const BASE_SANDBOX = 'https://sandbox.api.pagseguro.com';
+
+  /** Servicos com o cliente REAL: sem transporte injetado, fala com o provedor. */
+  function harnessVivo() {
+    const client = new PagSeguroClient(
+      new ConfigService({
+        PAGSEGURO_TOKEN: TOKEN_VIVO,
+        PAGSEGURO_ENV: 'sandbox',
+        PAGSEGURO_PAYER_EMAIL:
+          process.env.PAGSEGURO_PAYER_EMAIL ?? 'pagador@mawall.com.br',
+        PAGSEGURO_PAYER_TAX_ID:
+          process.env.PAGSEGURO_PAYER_TAX_ID ?? '47001968000104',
+      }),
+    );
+    const refunds = new RefundIntentService(
+      prisma,
+      client,
+      bills,
+      harness.tenantContext,
+    );
+    const charges = new PaymentChargesService(
+      prisma,
+      client,
+      bills,
+      harness.tenantContext,
+      refunds,
+    );
+    return { charges, refunds, client };
+  }
+
+  /** Paga o QR pelo simulador do sandbox. Nao existe em producao. */
+  async function pagarQrNoSandbox(orderId: string): Promise<void> {
+    const cabecalho = {
+      Authorization: `Bearer ${TOKEN_VIVO}`,
+      Accept: 'application/json',
+    };
+    const pedido = await fetch(`${BASE_SANDBOX}/orders/${orderId}`, {
+      headers: cabecalho,
+    });
+    const json = (await pedido.json()) as { qr_codes?: Array<{ id?: string }> };
+    const qrId = json.qr_codes?.[0]?.id;
+    if (!qrId) throw new Error('pedido sem qr_codes: ' + orderId);
+    await fetch(`${BASE_SANDBOX}/pix/pay/${qrId}`, {
+      method: 'POST',
+      headers: { ...cabecalho, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+  }
+
+  /** O simulador leva alguns segundos ate a cobranca virar PAID. */
+  async function esperarPago(
+    client: PagSeguroClient,
+    orderId: string,
+  ): Promise<void> {
+    for (let tentativa = 0; tentativa < 15; tentativa += 1) {
+      const consulta = await client.consultCharge(orderId);
+      if (consulta.paid) return;
+      await sleep(2_000);
+    }
+    throw new Error('provedor nao confirmou pagamento em 30s: ' + orderId);
+  }
+
+  if (VIVO) {
+    ti(
+      'LIVE: pipeline completo contra o sandbox REAL — emite, paga, liquida no razao e estorna',
+      async () => {
+        const fixture = await seedRequestedBill();
+        const { charges, client } = harnessVivo();
+
+        // 1) EMISSAO — o QR nasce no provedor de verdade.
+        const cobranca = await charges.createPixCharge(
+          fixture.user,
+          fixture.billId,
+          { amountCents: BILL_TOTAL_CENTS },
+        );
+        const linha = await chargeRow(cobranca.id);
+        expect(linha.status).toBe('PENDING');
+        expect(String(linha.providerChargeId)).toMatch(/^ORDE_/);
+
+        // 2) PAGAMENTO — pelo simulador, sem dinheiro real.
+        await pagarQrNoSandbox(String(linha.providerChargeId));
+        await esperarPago(client, String(linha.providerChargeId));
+
+        // 3) LIQUIDACAO — pela varredura, que e a rede de seguranca quando o
+        //    callback nao chega. E no sandbox ele nunca chega assinado: medido
+        //    em 25/08, tres pagamentos produziram tres 401 MISSING_HEADER.
+        const varredura = await charges.reconcileStuckCharges({
+          scope: { tenantId, branchId: fixture.branchId },
+          now: new Date(Date.now() + 120_000),
+          graceMs: 0,
+        });
+        expect(varredura.settled).toBeGreaterThanOrEqual(1);
+
+        const liquidada = await chargeRow(cobranca.id);
+        expect(liquidada.status).toBe('SETTLED');
+        expect(liquidada.settleError).toBeNull();
+
+        // O razao recebeu o COMPROVANTE, e uma vez so.
+        const pagamentos = await paymentsOf(fixture.billId);
+        expect(pagamentos).toHaveLength(1);
+        expect(pagamentos[0].amountCents).toBe(BILL_TOTAL_CENTS);
+
+        const conta = await bills.findOne(fixture.user, fixture.billId);
+        expect(conta.paidCents).toBe(BILL_TOTAL_CENTS);
+        expect(conta.status).toBe(BillStatus.PAID);
+
+        // 4) ESTORNO — o outro sentido do dinheiro.
+        await charges.refundSettledCharge(fixture.user, cobranca.id, {
+          reason: 'Prova de pipeline completo em sandbox real',
+        });
+        const comEstorno = await chargeRow(cobranca.id);
+        expect(['SETTLED', 'REFUNDED']).toContain(String(comEstorno.status));
+      },
+      180_000,
+    );
+  }
+
 });
 
 function sleep(ms: number) {

@@ -79,6 +79,56 @@ export function verifyPagSeguroWebhookAuthenticity(input: {
   return { ok: true, enforced: true };
 }
 
+/**
+ * CONTADOR DE VEREDITOS DO CALLBACK — em nivel de modulo, pelo mesmo motivo do
+ * contador do tenant guard: a policy e instanciada em caminhos que nao passam
+ * pelo container de DI, e acoplar a camada de pagamento a de observabilidade
+ * inverteria a dependencia. O MetricsService LE daqui no render.
+ *
+ * POR QUE ISTO EXISTE (medido em 25/08/2026): o sandbox do PagBank notifica
+ * SEM o header `x-authenticity-token` — ha discussao aberta na comunidade
+ * deles desde 2024, sem resposta. A documentacao diz que producao assina, mas
+ * nos nao medimos producao. Se ela tambem nao assinar, TODO callback vira 401
+ * e o sistema passa a viver do reconciliador — que salva o dinheiro, mas com
+ * minutos de atraso e sem ninguem saber que o caminho principal morreu.
+ *
+ * Ate hoje a recusa era so uma linha de log. Log e o que se le DEPOIS de
+ * desconfiar; metrica e o que faz desconfiar.
+ */
+const authenticityVerdictCounters = new Map<string, number>();
+
+/** Rotulos finitos e conhecidos: 4 motivos + aceito enforcado + aceito off. */
+export type PagSeguroWebhookVerdictLabel =
+  | PagSeguroWebhookAuthenticityReason
+  | 'ACCEPTED_ENFORCED'
+  | 'ACCEPTED_UNENFORCED';
+
+export function recordPagSeguroWebhookVerdict(
+  label: PagSeguroWebhookVerdictLabel,
+): void {
+  authenticityVerdictCounters.set(
+    label,
+    (authenticityVerdictCounters.get(label) ?? 0) + 1,
+  );
+}
+
+export function readPagSeguroWebhookVerdicts(): Array<{
+  verdict: PagSeguroWebhookVerdictLabel;
+  count: number;
+}> {
+  return [...authenticityVerdictCounters.entries()]
+    .map(([verdict, count]) => ({
+      verdict: verdict as PagSeguroWebhookVerdictLabel,
+      count,
+    }))
+    .sort((a, b) => a.verdict.localeCompare(b.verdict));
+}
+
+/** Apenas para specs: zera o acumulado entre casos. */
+export function resetPagSeguroWebhookVerdicts(): void {
+  authenticityVerdictCounters.clear();
+}
+
 @Injectable()
 export class PagSeguroWebhookAuthenticityPolicy {
   constructor(private readonly config: ConfigService) {}
@@ -98,11 +148,21 @@ export class PagSeguroWebhookAuthenticityPolicy {
     rawBody: Buffer | undefined | null,
     header: string | string[] | undefined | null,
   ): PagSeguroWebhookAuthenticityVerdict {
-    if (!this.enforced()) return { ok: true, enforced: false };
-    return verifyPagSeguroWebhookAuthenticity({
+    // Conta TODO veredito, inclusive o aceite — sem o denominador, "zero
+    // recusas" e indistinguivel de "nenhum callback chegou", que e exatamente
+    // o estado que se quer poder diferenciar as tres da manha.
+    if (!this.enforced()) {
+      recordPagSeguroWebhookVerdict('ACCEPTED_UNENFORCED');
+      return { ok: true, enforced: false };
+    }
+    const verdict = verifyPagSeguroWebhookAuthenticity({
       token: this.config.get<string>('PAGSEGURO_TOKEN', ''),
       rawBody,
       header,
     });
+    recordPagSeguroWebhookVerdict(
+      verdict.ok ? 'ACCEPTED_ENFORCED' : verdict.reason,
+    );
+    return verdict;
   }
 }
