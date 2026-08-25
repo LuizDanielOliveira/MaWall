@@ -137,7 +137,6 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
    *     (restaurant_os_pagseguro_webhook_verdicts_total), entao "producao
    *     tambem nao assina" deixa de ser uma descoberta de madrugada.
    */
-  PUBLIC_PIX_ONLINE: 'PX_01_PX_02_NOT_CERTIFIED',
   // INT-01 segue sem homologacao real de provider. Credencial ausente e uma
   // dependencia adicional, nao a parede principal: mesmo com credencial e sync
   // configurados, producao deve continuar sem efeito externo.
