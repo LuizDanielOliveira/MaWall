@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-08-24-pix-amount-and-watchdog-contract`
+Release: `2026-08-25-pix-callback-verdict`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -50,6 +50,21 @@ the API on 2026-08-07.
   uma transacao extra porque o marcador comum de release mudou.
 
 ## Historico de gatilhos
+
+- 2026-08-25: release trigger — o veredito do callback do PagBank vira metrica
+  e o pipeline Pix ganha prova contra o provedor real. Medido no sandbox: tres
+  pagamentos produziram tres callbacks e os tres viraram 401 MISSING_HEADER,
+  porque o sandbox notifica SEM o cabecalho de autenticidade (reclamacao aberta
+  na comunidade do PagBank desde 2024, sem resposta). A recusa era invisivel —
+  uma linha de log —, e agora ha contador por veredito com o denominador junto:
+  sem os aceitos contados, "zero recusas" nao se distingue de "nenhum callback
+  chegou", e as duas situacoes pedem acoes opostas. Junto vai a prova do
+  pipeline completo (emissao, pagamento, liquidacao no razao, estorno) contra o
+  sandbox REAL, primeira das duas evidencias exigidas para tirar
+  PUBLIC_PIX_ONLINE da parede; a segunda, conciliacao D+1, depende da API de
+  extrato EDI, que o PagBank documenta como sem ambiente de teste. Esta selagem
+  existe porque `web` e `menu` ficaram corretamente SKIPPED: a onda so tocou
+  `services/api/**`.
 
 - 2026-08-24 (2): release trigger — o valor que o provedor nao confirma deixa
   de liquidar, e o vigia passa a cobrar identidade so de quem este roster
