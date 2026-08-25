@@ -323,6 +323,34 @@ describe('production deploy preflight', () => {
       'api',
     );
 
+    /*
+     * A AFIRMACAO CERTA E DE DIFERENCA, e nao `ok: true`.
+     *
+     * A revisao adversarial apontou, com razao, que filtrar por
+     * `name === 'PUBLIC_PIX_ONLINE'` deixaria passar um bloqueio novo que
+     * recusasse o boot com OUTRO rotulo. Mas `ok: true` tambem nao serve: o
+     * fixture `base` nao e um ambiente de producao completo de proposito, entao
+     * ele carrega recusas que nada tem a ver com Pix — e o teste passaria a
+     * medir a completude do fixture.
+     *
+     * O que este caso realmente afirma: ligar o Pix nao ACRESCENTA recusa
+     * nenhuma. A comparacao e do conjunto inteiro contra o mesmo ambiente com a
+     * capacidade desligada, entao um bloqueio novo aparece aqui com qualquer
+     * rotulo que ele tenha.
+     */
+    const semPix = checkProductionDeploy(
+      {
+        ...base,
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_PICKUP: 'true',
+        PUBLIC_PIX_ONLINE: 'false',
+      },
+      'api',
+    );
+    const serializa = (r: { issues: Array<{ code: string; name: string }> }) =>
+      r.issues.map((i) => `${i.code}/${i.name}`).sort();
+
+    expect(serializa(pix)).toEqual(serializa(semPix));
     expect(
       pix.issues.filter((issue) => issue.name === 'PUBLIC_PIX_ONLINE'),
     ).toEqual([]);

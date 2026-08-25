@@ -7,8 +7,11 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { shouldRunPixChargeReconciler } from '../config/runtime-flags';
+import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { safeErrorDescriptor } from '../observability/safe-log';
 import { PaymentChargesService } from './payment-charges.service';
+import { recordPublicPixExposure } from './public-pix-exposure';
 import { RefundIntentService } from './refund-intent.service';
 
 const DEFAULT_INTERVAL_MS = 60_000;
@@ -34,6 +37,14 @@ export class PixChargeReconcilerMonitor
     private readonly charges: PaymentChargesService,
     @Optional()
     private readonly refunds?: RefundIntentService,
+    /*
+     * OPCIONAIS E POR ULTIMO, pela regra que ja vale nos outros construtores
+     * deste repositorio: specs montam por POSICAO, e dependencia nova no meio
+     * desloca em silencio todas as seguintes. Ausentes, `measureExposure` e um
+     * no-op — o medidor nunca pode ser motivo de a reconciliacao nao subir.
+     */
+    @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly tenantContext?: TenantContextService,
   ) {}
 
   onModuleInit() {
@@ -95,7 +106,66 @@ export class PixChargeReconcilerMonitor
         }),
       );
     } finally {
+      // NO `finally`, e nao depois do `catch`: a medicao tem de acontecer em
+      // TODO ciclo, inclusive nos que a varredura ou o estorno falharam. E
+      // justamente no ciclo ruim que saber quantas filiais estao expostas
+      // importa mais.
+      await this.measureExposure();
       this.running = false;
+    }
+  }
+
+  /**
+   * QUANTAS FILIAIS PODEM RECEBER PIX DE UM CLIENTE ANONIMO AGORA.
+   *
+   * Mora neste monitor por oportunismo honesto: ele ja tem timer sem
+   * sobreposicao, ja e default-off, e ja e o lugar onde o dinheiro do Pix e
+   * observado. Criar um segundo timer para uma contagem de uma linha seria
+   * infraestrutura sem beneficio.
+   *
+   * Roda DEPOIS da varredura e do estorno, e num `try` proprio: um medidor que
+   * derrubasse a reconciliacao seria a observabilidade quebrando a coisa
+   * observada. Falha aqui deixa a serie velha, e o proprio
+   * `measured_at_seconds` denuncia isso.
+   *
+   * `groupBy` por `tenantId` em vez de `count`: a pergunta e da plataforma, mas
+   * a resposta util tem duas dimensoes (quantas filiais, em quantas contas) e
+   * uma conta com tres filiais abertas nao e o mesmo risco que tres contas com
+   * uma cada.
+   */
+  private async measureExposure(): Promise<void> {
+    if (!this.prisma || !this.tenantContext) return;
+    try {
+      const grupos = await this.tenantContext.runWithSystemScope(
+        {
+          name: 'public-pix-exposure-gauge',
+          owner: 'PixChargeReconcilerMonitor.measureExposure',
+          reason:
+            'Contar filiais capazes de cobrar Pix de cliente anonimo, em toda a plataforma',
+        },
+        () =>
+          this.prisma!.branchSettings.groupBy({
+            by: ['tenantId'],
+            where: { publicOrderOnlinePixMode: { not: 'DISABLED' } },
+            _count: { _all: true },
+          }),
+      );
+      const branches = grupos.reduce(
+        (total, grupo) => total + grupo._count._all,
+        0,
+      );
+      recordPublicPixExposure({
+        branches,
+        tenants: grupos.length,
+        measuredAtMs: Date.now(),
+      });
+    } catch (error) {
+      this.logger.error(
+        JSON.stringify({
+          event: 'public_pix_exposure_measure_failed',
+          ...safeErrorDescriptor(error),
+        }),
+      );
     }
   }
 

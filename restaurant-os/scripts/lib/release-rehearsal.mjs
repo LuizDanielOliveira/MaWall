@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 
 import {
   BETA_PROFILE,
+  environmentFlagAccepted,
+  flagsAcceptedAgainst,
   RELEASE_SERVICES,
   candidateInventoryBindingProblems,
   candidateManifestProblems,
@@ -914,9 +916,14 @@ function validateReleaseBindings(report, bindings, problems) {
   ) {
     problems.push("RELEASE_PROGRAM_TRUTH_DIGEST_MISMATCH");
   }
+  // Compara o ambiente OBSERVADO com a intenção declarada no manifesto. Cede
+  // apenas no valor de reversão de uma capacidade em canário — pelo mesmo
+  // motivo de `validateFeatureFlags`, e escrito por inteiro em
+  // release-candidate.mjs (BETA_PROFILE_CANARY_REVERSIBLE).
   if (
-    canonicalJson(report.featureFlags) !==
-    canonicalJson(candidateManifest.betaProfile)
+    !record(report.featureFlags) ||
+    !record(candidateManifest.betaProfile) ||
+    !flagsAcceptedAgainst(report.featureFlags, candidateManifest.betaProfile)
   ) {
     problems.push("RELEASE_CANDIDATE_MANIFEST_FLAGS_MISMATCH");
   }
@@ -1423,8 +1430,21 @@ function validateFeatureFlags(flags, problems) {
     "RELEASE_FEATURE_FLAGS",
     problems,
   );
-  for (const [key, expected] of Object.entries(BETA_PROFILE)) {
-    if (flags[key] !== expected) {
+  /*
+   * IGUALDADE EXATA, EXCETO PARA O VALOR DE REVERSÃO DE UM CANÁRIO.
+   *
+   * Estes `flags` são o ambiente REAL, não o manifesto. `environmentFlagAccepted`
+   * aceita o valor do perfil e, só para as chaves declaradas reversíveis, o
+   * valor que o kill-switch produz — para que puxar o freio de uma capacidade
+   * em canário nunca seja uma ação que invalida a evidência de release. O
+   * motivo inteiro, e o que faz este mapa esvaziar, estão em
+   * `release-candidate.mjs` (BETA_PROFILE_CANARY_REVERSIBLE).
+   *
+   * Para toda chave NÃO reversível — que é a esmagadora maioria, e todas as
+   * outras paredes de dinheiro — nada mudou: divergência é problema.
+   */
+  for (const key of Object.keys(BETA_PROFILE)) {
+    if (!environmentFlagAccepted(key, flags[key])) {
       problems.push(`RELEASE_FEATURE_FLAG_MISMATCH:${key}`);
     }
   }

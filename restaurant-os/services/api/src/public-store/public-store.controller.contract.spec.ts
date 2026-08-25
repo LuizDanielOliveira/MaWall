@@ -387,6 +387,64 @@ describe('PublicStoreController PUB-01 contracts', () => {
     expect(payload.onlinePayment.pix).toBe('disabled');
   });
 
+  /*
+   * O TERCEIRO CASO, E POR QUE ELE PRECISOU EXISTIR.
+   *
+   * Uma revisão adversarial mutou o payload para
+   * `pix: (settings?.publicOrderOnlinePixMode ?? 'DISABLED').toLowerCase()` —
+   * apagando a chave de RELEASE e deixando só a política da filial. Este
+   * arquivo ficou inteiramente VERDE: os dois casos acima usam
+   * `PUBLIC_PIX_ONLINE: 'true'`, então nenhum deles consegue enxergar a chave
+   * de release desaparecer. O único vermelho veio de um regex sobre o
+   * texto-fonte em `store-appearance.spec.ts` — que qualquer refactor legítimo
+   * (extrair a expressão para um helper) derrubaria sem derrubar comportamento.
+   *
+   * Aqui a filial PEDE (`REQUIRED`) e a capacidade está desligada. As duas
+   * chaves estão em série, então quem estiver fechada fecha — e este é o único
+   * caso do arquivo capaz de provar qual das duas é a que fechou.
+   */
+  it('capability desligada fecha o Pix no link mesmo com a filial em REQUIRED', async () => {
+    const prisma = {
+      branchSettings: {
+        findFirst: jest.fn().mockResolvedValue({
+          publicOrderAcceptsPickup: true,
+          publicOrderAcceptsDelivery: false,
+          publicOrderOnlinePixMode: 'REQUIRED',
+          publicOrderPrepayAboveCents: 12_000,
+          publicOrderAcceptsVoucher: false,
+        }),
+      },
+    };
+    const config = {
+      get: (key: string) =>
+        ({
+          NODE_ENV: 'production',
+          PUBLIC_STORE_ENABLED: 'true',
+          PUBLIC_STOREFRONT: 'true',
+          PUBLIC_PICKUP: 'true',
+          PUBLIC_PIX_ONLINE: 'false',
+        })[key],
+    } as ConfigService;
+    const controller = new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      { issueCartSession: jest.fn().mockReturnValue('cart-session') } as never,
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      config,
+    );
+
+    const payload = await controller.store(STORE);
+
+    expect(payload.onlinePayment.pix).toBe('disabled');
+    // O limiar continua viajando: ele descreve a política da filial, e não a
+    // capacidade. Zera-lo aqui esconderia a configuração de quem for reabrir.
+    expect(payload.onlinePayment.requiredAboveCents).toBe(12_000);
+  });
+
   it('permite exercitar vale fora de producao com capability e filial ligadas', async () => {
     const prisma = {
       branchSettings: {

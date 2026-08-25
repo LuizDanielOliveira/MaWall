@@ -53,6 +53,37 @@ const FINGERPRINT = "sha256:534648fcd839b823";
 const DATAMODEL_FINGERPRINT =
   "sha256:bf9edc28232bda477f28e86f04b13bc6e891c2467ea71e48122ea60b8bbf0f7d";
 
+/*
+ * O KILL-SWITCH DO CANÁRIO NÃO PODE CUSTAR EVIDÊNCIA — e as outras paredes não
+ * podem ganhar essa folga junto.
+ *
+ * Este par nasceu de uma revisão adversarial em 25/08/2026: ao virar
+ * `PUBLIC_PIX_ONLINE` para "true" no perfil, desligar a variável em produção
+ * (a forma mais rápida de abortar o canário) passaria a produzir
+ * `RELEASE_FEATURE_FLAG_MISMATCH`. Um controle de segurança que custa caro
+ * puxar é um controle que não se puxa.
+ *
+ * O primeiro caso prova que o freio pode ser puxado. O SEGUNDO é o que impede
+ * a folga de virar buraco: `PUBLIC_CARD_ONLINE` divergindo continua sendo
+ * problema. Sem ele, alguém acrescenta uma chave ao mapa de reversíveis e
+ * nenhum teste percebe.
+ */
+test("ambiente com o canário do Pix revertido continua íntegro", () => {
+  const report = releaseReport();
+  report.featureFlags = { ...BETA_PROFILE, PUBLIC_PIX_ONLINE: "false" };
+  assert.deepEqual(releaseProblems(report), []);
+});
+
+test("divergência em capacidade NÃO reversível continua reprovando", () => {
+  const report = releaseReport();
+  report.featureFlags = { ...BETA_PROFILE, PUBLIC_CARD_ONLINE: "true" };
+  assert.ok(
+    releaseProblems(report).includes(
+      "RELEASE_FEATURE_FLAG_MISMATCH:PUBLIC_CARD_ONLINE",
+    ),
+  );
+});
+
 test("accepts a complete staging release and measured rollback", () => {
   const report = releaseReport();
   assert.deepEqual(releaseProblems(report), []);

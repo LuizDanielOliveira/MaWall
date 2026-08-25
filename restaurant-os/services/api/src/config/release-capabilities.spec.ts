@@ -19,6 +19,23 @@ const explicitOff = Object.fromEntries(
  * Se a conciliacao D+1 nao vier ou nao bater, a entrada volta la — e AQUI so
  * este booleano e as duas linhas de arrayContaining mudam junto.
  *
+ * "BARATA" É DENTRO DESTE ARQUIVO, E O NÚMERO INTEIRO É OUTRO. A reversao
+ * completa toca OITO arquivos, e escrever so o pedaco local seria subestimar
+ * um trabalho que alguem pode precisar fazer com pressa, de madrugada, com
+ * relogio de 24h correndo:
+ *   1. config/release-capabilities.ts        (a entrada volta)
+ *   2. config/release-capabilities.spec.ts   (este arquivo)
+ *   3. config/production-deploy-preflight.spec.ts
+ *   4. public-store/public-store.controller.contract.spec.ts
+ *   5. scripts/lib/release-candidate.mjs     (BETA_PROFILE e o mapa reversivel)
+ *   6. scripts/tests/release-candidate.test.mjs
+ *   7. docs/releases/rel-00-beta-candidate.json
+ *   8. docs/releases/rel-01-rehearsal.template.json
+ * O kill-switch RÁPIDO nao e nenhum desses: e `PUBLIC_PIX_ONLINE=false` na env
+ * de producao, que por desenho NAO invalida a evidencia de release enquanto o
+ * canario corre (ver BETA_PROFILE_CANARY_REVERSIBLE). Estes oito sao a
+ * reversao DEFINITIVA, que vem depois e sem pressa.
+ *
  * Nenhuma outra prova deste arquivo depende do estado do canario. Em especial,
  * o fail-closed com env vazia continua exigindo false: ausencia de configuracao
  * nunca liga dinheiro, com ou sem parede de catalogo.

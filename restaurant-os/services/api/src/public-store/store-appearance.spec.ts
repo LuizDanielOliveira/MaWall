@@ -83,11 +83,17 @@ describe('Pix online: gravavel, mas nunca mentiroso', () => {
 
   it('devolve `disabled` com a capacidade desligada, MESMO com o modo gravado', () => {
     /*
-     * Este e o ponto inteiro de o campo ser gravavel sem risco.
-     * `release-capabilities.ts` forca `PUBLIC_PIX_ONLINE=false` em producao. Se
-     * o payload repetisse o que esta no banco, a loja ofereceria "Pague com Pix"
-     * numa filial onde o provedor nao esta ligado — e o cliente descobriria isso
-     * DEPOIS de escolher a forma de pagamento.
+     * ATE 25/08/2026 este comentario dizia que `release-capabilities.ts` forca
+     * `PUBLIC_PIX_ONLINE=false` em producao, e que por isso o campo era
+     * gravavel sem risco. A parede virou canario e essa frase deixou de ser
+     * verdade — em producao o campo agora VALE. Deixa-la seria repetir o erro
+     * de comentario que explica errado, que ja custou caro neste repositorio.
+     *
+     * O que este caso mede continua igual e continua sendo o motivo de a guarda
+     * existir: com a capacidade DESLIGADA — hoje isso e a env, nao mais o
+     * catalogo — o payload responde `disabled` mesmo com o modo gravado. Sem
+     * isso a loja ofereceria "Pague com Pix" onde o provedor nao esta ligado, e
+     * o cliente descobriria DEPOIS de escolher a forma de pagamento.
      */
     expect(pixForPayload('OFFERED', false)).toBe('disabled');
     expect(pixForPayload('REQUIRED', false)).toBe('disabled');

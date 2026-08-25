@@ -24,9 +24,26 @@ manifesto nem nos smokes.
    projeto, ambiente e serviço e ter sido capturado entre uma hora antes e o
    instante `startedAt` do ensaio. Estado parcial, captura futura/velha,
    `BUILD_ONLY` ou serviço ausente continua `NO_GO`.
-5. Mantenha `PUBLIC_PIX_ONLINE=false`, `PUBLIC_DELIVERY=false`, integrações de
-   escrita, impersonação e onboarding self-service desligados; preserve
-   `AI_MODE=read-only` e `DELIVERY_ENABLED=true` exatamente como no perfil beta.
+5. Mantenha `PUBLIC_DELIVERY=false`, integrações de escrita, impersonação e
+   onboarding self-service desligados; preserve `AI_MODE=read-only` e
+   `DELIVERY_ENABLED=true` exatamente como no perfil beta.
+
+   **`PUBLIC_PIX_ONLINE` mudou de lado em 25/08/2026 e este passo dizia o
+   contrário.** Ele saiu da parede como canário (o motivo e o critério de
+   reversão estão em `services/api/src/config/release-capabilities.ts`), e o
+   perfil beta agora declara `"true"`. Seguir a instrução antiga — deixar em
+   `false` porque o runbook mandava — produziria um `NO_GO` por
+   `RELEASE_FEATURE_FLAG_MISMATCH`, sem nada de errado no sistema.
+
+   O que vale hoje: enquanto o canário corre, **os dois valores são aceitos no
+   ambiente** e nenhum deles reprova o ensaio. `false` é o kill-switch, e ele
+   foi desenhado para não custar evidência justamente para poder ser puxado sem
+   consultar ninguém (`BETA_PROFILE_CANARY_REVERSIBLE` em
+   `scripts/lib/release-candidate.mjs`). Se você o puxou, anote por quê e avise
+   — a reversão definitiva é um PR de oito arquivos, e ela vem depois, sem
+   pressa.
+
+   Quando o canário resolver, esta folga some e o passo volta a ter um valor só.
 6. Confirme o pré-requisito N-1 `PUBLIC_STORE_ENABLED=true`; ele é separado
    das flags públicas e precisa coincidir no snapshot, no evidence REL-00 e no
    manifesto REL-01.
