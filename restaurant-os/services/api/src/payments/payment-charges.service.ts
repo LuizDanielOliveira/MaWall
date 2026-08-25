@@ -1155,6 +1155,46 @@ export class PaymentChargesService {
       charge.status === 'FAILED' ||
       !charge.providerChargeId
     ) {
+      /*
+       * RESERVA ABANDONADA — a cobranca que a fase 2 nunca alcancou.
+       *
+       * A emissao e em duas fases de proposito: a fase 1 reserva a linha e
+       * commita, e SO DEPOIS a fase 2 emite o QR no provedor. Quando a fase 2
+       * falha (provedor fora, token errado, rede), fica uma linha PENDING sem
+       * `providerChargeId` — e ate 25/08/2026 ela nao tinha NENHUM caminho para
+       * um estado terminal:
+       *   - a varredura de stuck-paid exige `providerChargeId: { not: null }`,
+       *     entao nunca a via;
+       *   - a expiracao mora depois de `consultCharge(providerChargeId)`, que
+       *     nao existe para ela.
+       * Resultado medido em producao: uma cobranca de 18/08/2026 presa em
+       * PENDING por sete dias, deixando a mesa com "Pix pendente" e escondendo
+       * o botao de gerar um QR novo. Nao e dinheiro perdido — e uma conta que
+       * o operador nao consegue destravar sozinho.
+       *
+       * Aqui nao ha nada a consultar: o provedor nunca soube desta cobranca.
+       * Passado o prazo, o unico desfecho honesto e EXPIRED, e ele se decide
+       * localmente. `status: 'PENDING'` no WHERE fecha a corrida com uma fase 2
+       * atrasada que chegue no meio.
+       */
+      if (
+        charge.status === 'PENDING' &&
+        !charge.providerChargeId &&
+        charge.expiresAt &&
+        charge.expiresAt.getTime() < Date.now()
+      ) {
+        const expirada = await this.prisma.paymentCharge.updateMany({
+          where: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+            status: 'PENDING',
+            providerChargeId: null,
+          },
+          data: { status: 'EXPIRED' },
+        });
+        if (expirada.count === 1) return { ...charge, status: 'EXPIRED' };
+      }
       return charge;
     }
 
@@ -1506,19 +1546,33 @@ export class PaymentChargesService {
     const query = {
       where: {
         provider: 'pagseguro',
-        providerChargeId: { not: null },
         updatedAt: { lt: new Date(now.getTime() - graceMs) },
         OR: [
-          { status: { in: ['PENDING', 'PAID'] } },
+          { providerChargeId: { not: null }, status: { in: ['PENDING', 'PAID'] } },
+          /*
+           * RESERVA ABANDONADA. `providerChargeId` saiu do topo do WHERE e
+           * virou condicao POR RAMO para este caso caber: a cobranca cuja fase
+           * 2 nunca emitiu o QR nao tem id de provedor, e por isso era invisivel
+           * aqui — presa em PENDING para sempre. Ela nao gera chamada de rede;
+           * `settleIfPaidWithinTenant` a resolve localmente (o porque esta
+           * escrito la, na guarda de `!charge.providerChargeId`).
+           */
+          {
+            providerChargeId: null,
+            status: 'PENDING' as const,
+            expiresAt: { lt: now },
+          },
           // Estorno interrompido no meio (intencao com desfecho desconhecido
           // ou cancel confirmado sem compensacao local): a charge e SETTLED,
           // mas ha dinheiro em transito — a varredura LISTA o caso em vez de
           // deixa-lo invisivel ate alguem conferir o extrato do provedor.
           {
+            providerChargeId: { not: null },
             status: 'SETTLED',
             settleError: { startsWith: REFUND_ATTEMPT_PREFIX },
           },
           {
+            providerChargeId: { not: null },
             status: 'SETTLED',
             settleError: { startsWith: REFUND_UNSETTLED_PREFIX },
           },
