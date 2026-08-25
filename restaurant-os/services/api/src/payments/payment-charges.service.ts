@@ -48,6 +48,33 @@ import { RefundIntentService } from './refund-intent.service';
  */
 export type WebhookSettlementOutcome = 'OK' | 'RETRY';
 
+/**
+ * O nome do provedor como um HUMANO o le no razao e no extrato.
+ *
+ * Existe porque a nota de liquidacao cravava "PagSeguro" em toda linha. Quem
+ * concilia le esta nota ao lado do extrato do banco; um nome errado ali nao
+ * quebra nada e custa uma tarde de alguem tentando entender por que a conta nao
+ * fecha.
+ *
+ * Provedor desconhecido devolve a propria chave em vez de um rotulo generico:
+ * "mercadopago" e feio e VERDADEIRO; "Provedor" seria bonito e inutil.
+ */
+/**
+ * Os trilhos que sabem devolver dinheiro.
+ *
+ * Lista e nao `!== 'pagseguro'` porque a pergunta certa e "este provedor sabe
+ * estornar?", e nao "este provedor e aquele um que eu conheco". A diferenca
+ * apareceu no dia em que o trilho vivo virou outro e a negacao passou a recusar
+ * exatamente as cobrancas que existiam.
+ */
+const ESTORNAVEIS: readonly string[] = ['pagseguro', MERCADOPAGO_PROVIDER];
+
+function nomeDoProvedor(provider: string): string {
+  if (provider === 'pagseguro') return 'PagSeguro';
+  if (provider === MERCADOPAGO_PROVIDER) return 'Mercado Pago';
+  return provider;
+}
+
 interface AuthoritativeChargeProvider {
   environment(): 'sandbox' | 'production';
   consultCharge(providerChargeId: string): Promise<{
@@ -1735,9 +1762,19 @@ export class PaymentChargesService {
           method: cardRail ? 'CARD_ONLINE' : 'PIX_ONLINE',
           amountCents: charge.amountCents,
           billSplitId: charge.billSplitId ?? undefined,
-          note: cardRail
-            ? `Cartao online PagSeguro (${charge.providerChargeId})`
-            : `Pix integrado PagSeguro (${charge.providerChargeId})`,
+          /*
+           * A NOTA NOMEIA O PROVEDOR DA LINHA, e nao um cravado no codigo.
+           *
+           * Ate 25/08/2026 esta nota dizia "PagSeguro" em TODA liquidacao —
+           * inclusive nas do Mercado Pago, que ja podiam acontecer. Uma mentira
+           * escrita no livro do dinheiro, e do tipo mais caro: ela nao quebra
+           * nada, nao aparece em teste nenhum, e so e descoberta por alguem
+           * tentando casar a nota com o extrato e nao conseguindo entender por
+           * que a conta nao fecha.
+           */
+          note: `${cardRail ? 'Cartao online' : 'Pix integrado'} ${nomeDoProvedor(
+            charge.provider,
+          )} (${charge.providerChargeId})`,
         },
         `payment-charge:${charge.id}`,
       );
@@ -1828,8 +1865,24 @@ export class PaymentChargesService {
       where: { id: chargeId, tenantId: user.tenantId, branchId },
     });
     if (!charge) throw new NotFoundException('Cobranca nao encontrada.');
-    if (charge.provider !== 'pagseguro') {
-      throw new BadRequestException('Provedor sem estorno integrado.');
+    /*
+     * ESTORNO E POR PROVEDOR, e ate 25/08/2026 esta linha dizia que so PagBank
+     * tinha estorno — quando o unico trilho vivo passou a ser o Mercado Pago.
+     *
+     * O efeito era o pior possivel numa tela de dinheiro: o operador ve a
+     * cobranca paga, clica em estornar, e recebe "Provedor sem estorno
+     * integrado". O cliente esta na frente dele pedindo o dinheiro de volta, o
+     * dinheiro existe na conta do restaurante, e o sistema simplesmente recusa
+     * sem dizer o que fazer.
+     *
+     * A checagem que sobra e a que importa de verdade: existe caminho
+     * autoritativo para ESTA cobranca? Quem responde e a mesma resolucao por
+     * coluna que a consulta e a varredura ja usam.
+     */
+    if (!ESTORNAVEIS.includes(charge.provider)) {
+      throw new BadRequestException(
+        `Provedor sem estorno integrado (${nomeDoProvedor(charge.provider)}).`,
+      );
     }
     const amountCents = input.amountCents ?? charge.amountCents;
     if (

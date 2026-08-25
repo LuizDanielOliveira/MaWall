@@ -77,6 +77,16 @@ export interface PixOnlineChargeStatus {
   refundableChargeId: string | null;
   /** Id do objeto ja estornado — a prova que uma retentativa perdida encontra. */
   refundedChargeId: string | null;
+  /**
+   * Centavos que o provedor afirma JA ter devolvido nesta cobranca.
+   *
+   * Existe pelo mesmo motivo que `paidCents`: sem ele, uma retentativa cuja
+   * resposta se perdeu encontraria a cobranca marcada como estornada e teria de
+   * ACREDITAR que o valor devolvido foi o pedido. Com ele, o comprovante e
+   * conferido por centavo antes de virar linha no razao. Null = o provedor nao
+   * informou valor legivel, que e diferente de zero.
+   */
+  refundedCents: number | null;
   /** Autorizado e nao capturado. So cartao chega aqui; Pix devolve null. */
   authorizedChargeId: string | null;
 

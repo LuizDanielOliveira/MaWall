@@ -72,6 +72,7 @@ export function pixProviderDouble(
         ...c,
         refundableChargeId: null,
         refundedChargeId: null,
+        refundedCents: null,
         authorizedChargeId: null,
       };
     },

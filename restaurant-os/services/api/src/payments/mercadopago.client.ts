@@ -274,6 +274,10 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
       // pagamento. Sem o par pedido/cobranca do PagBank, o id se repete.
       refundableChargeId: pago ? id : null,
       refundedChargeId: STATUS_ESTORNADO.has(status) ? id : null,
+      // `transaction_amount_refunded` e o proprio provedor dizendo quanto ja
+      // devolveu. Ele existe mesmo em estorno PARCIAL, entao serve tanto para
+      // conferir por centavo quanto para saber que ainda ha saldo a devolver.
+      refundedCents: reaisParaCentavos(corpo.transaction_amount_refunded),
       // Pix nunca fica autorizado-e-nao-capturado. So cartao, e cartao nao
       // passa por aqui.
       authorizedChargeId: null,

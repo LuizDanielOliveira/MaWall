@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   Logger,
+  Optional,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -21,7 +23,23 @@ import { lockBillForUpdate } from '../database/transaction-locks';
 import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
 import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
 import { opaqueOperationalRef } from '../observability/safe-log';
+import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
 import { PagSeguroClient } from './pagseguro.client';
+import {
+  PIX_ONLINE_PROVIDER_REGISTRY,
+  type PixOnlineProvider,
+  type PixOnlineProviderRegistry,
+} from './pix-online-provider.port';
+
+/**
+ * Os trilhos que sabem devolver dinheiro.
+ *
+ * Lista, e nao uma negacao contra o provedor antigo. A pergunta certa e "este
+ * provedor sabe estornar?", e nao "este provedor e aquele que eu conheco" — a
+ * diferenca apareceu no dia em que o trilho vivo virou outro e a negacao passou
+ * a recusar exatamente as cobrancas que existiam.
+ */
+const ESTORNAVEIS: readonly string[] = ['pagseguro', MERCADOPAGO_PROVIDER];
 
 const REFUND_TOPIC = 'restaurant.payments.v1';
 const MAX_ATTEMPTS = 8;
@@ -80,10 +98,29 @@ export class RefundIntentService {
     private readonly pagseguro: PagSeguroClient,
     private readonly bills: BillsService,
     private readonly tenantContext: TenantContextService = new TenantContextService(),
+    /*
+     * OPCIONAL e POR ULTIMO, pela regra que ja vale nos outros construtores
+     * deste repositorio: specs montam por POSICAO, e uma dependencia nova no
+     * meio desloca em silencio todas as seguintes.
+     */
+    @Optional()
+    @Inject(PIX_ONLINE_PROVIDER_REGISTRY)
+    private readonly pixProviders?: PixOnlineProviderRegistry,
   ) {}
 
+  /**
+   * O worker de estorno esta vivo?
+   *
+   * Perguntava so ao PagBank, e isso o matava EM SILENCIO no dia em que o
+   * token dele saisse: `processDue` devolvia {claimed:0} sem lancar, e o
+   * monitor so registra quando claimou algo. Fila de estorno parada, nada
+   * vermelho, dinheiro de cliente sem caminho de volta.
+   *
+   * E a mesma familia do defeito ja corrigido na varredura de stuck-paid,
+   * no arquivo ao lado — ninguem tinha vindo a este.
+   */
   providerEnabled(): boolean {
-    return this.pagseguro.enabled();
+    return this.pagseguro.enabled() || Boolean(this.pixProviders);
   }
 
   /**
@@ -123,7 +160,7 @@ export class RefundIntentService {
     if (input.reason.trim().length < 3) {
       throw new BadRequestException('Informe o motivo do estorno.');
     }
-    if (preflight.provider !== 'pagseguro') {
+    if (!ESTORNAVEIS.includes(preflight.provider)) {
       throw new BadRequestException('Provedor sem estorno integrado.');
     }
 
@@ -286,7 +323,12 @@ export class RefundIntentService {
       WHERE "tenantId" = ${input.tenantId}
         AND "branchId" = ${input.branchId}
         AND "billId" = ${input.billId}
-        AND "provider" = 'pagseguro'
+        -- Os DOIS trilhos, e nao a constante do provedor antigo. Com pagseguro
+        -- cravado aqui, cancelar uma entrega paga no Mercado Pago nao
+        -- encontrava a cobranca, caia em DELIVERY_CANCEL_REQUIRES_REFUND e
+        -- mandava estornar pelo caixa — onde a outra trava recusava. O
+        -- operador ficava sem nenhuma saida, com o dinheiro do cliente parado.
+        AND "provider" IN ('pagseguro', 'mercadopago')
         AND "status" IN (
           'PENDING'::"PaymentChargeStatus",
           'PAID'::"PaymentChargeStatus",
@@ -452,6 +494,105 @@ export class RefundIntentService {
     return intent;
   }
 
+  /**
+   * O DESFECHO DE UM ESTORNO NO MERCADO PAGO.
+   *
+   * Espelha a logica do PagBank sem espelhar a FORMA dela, porque os dois
+   * modelos sao diferentes de verdade: la o pedido e a cobranca sao entidades
+   * separadas e o que se cancela e a segunda; aqui o pagamento e um so e o
+   * estorno e um recurso filho dele.
+   *
+   * A ordem das tres perguntas e a mesma, e ela importa: primeiro "ja foi
+   * estornado?" (para a retentativa de uma resposta perdida nao devolver duas
+   * vezes), depois "esta pago?" (o unico caso que devolve dinheiro), e so entao
+   * "morreu sem capturar?" (que fecha o intent sem mover centavo).
+   */
+  private async resolveMercadoPagoRefund(
+    intent: ClaimedRefund,
+    charge: { tenantId: string; branchId: string; paidAt: Date | null; status: string },
+    providerChargeId: string,
+  ): Promise<{
+    outcome: RefundIntentOutcome;
+    providerRefundId: string;
+    refundedCents: number;
+    providerStatus: string;
+  }> {
+    if (!this.pixProviders) {
+      throw new RefundWorkerError('REFUND_PROVIDER_UNSUPPORTED');
+    }
+    let provedor: PixOnlineProvider;
+    try {
+      provedor = await this.pixProviders.for({
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+      });
+    } catch {
+      /*
+       * Vinculo revogado depois da cobranca. NAO e desfecho: e ausencia de
+       * caminho. O intent volta para retentativa, porque o lojista pode
+       * reautorizar em um clique e o dinheiro do cliente continua la.
+       */
+      throw new RefundWorkerError('REFUND_PROVIDER_UNSUPPORTED');
+    }
+
+    const consulted = await provedor.consultCharge(providerChargeId);
+
+    if (consulted.refundedChargeId) {
+      /*
+       * JA ESTORNADO. O comprovante e conferido POR CENTAVO antes de virar
+       * linha no razao — sem isso, a retentativa de uma resposta perdida
+       * aceitaria como prova um estorno de OUTRO valor.
+       */
+      if (consulted.refundedCents !== intent.amountCents) {
+        throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+      }
+      return {
+        outcome: RefundIntentOutcome.REFUNDED,
+        providerRefundId: consulted.refundedChargeId,
+        refundedCents: consulted.refundedCents,
+        providerStatus: consulted.providerStatus,
+      };
+    }
+
+    if (consulted.paid && consulted.refundableChargeId) {
+      const refund = await provedor.refundPixCharge({
+        refundableChargeId: consulted.refundableChargeId,
+        amountCents: intent.amountCents,
+        // A MESMA chave do trilho antigo: o intent e a identidade do estorno,
+        // e ela nao pode mudar por causa do provedor.
+        idempotencyKey: `refund-intent:${intent.id}`,
+      });
+      return {
+        outcome: RefundIntentOutcome.REFUNDED,
+        providerRefundId: refund.providerRefundId,
+        refundedCents: refund.refundedCents,
+        providerStatus: refund.status,
+      };
+    }
+
+    if (
+      this.isProviderNotCapturedTerminal(consulted.providerStatus) &&
+      !charge.paidAt &&
+      charge.status !== 'PAID' &&
+      charge.status !== 'SETTLED'
+    ) {
+      return {
+        outcome: RefundIntentOutcome.NOT_CAPTURED,
+        providerRefundId: providerChargeId,
+        refundedCents: 0,
+        providerStatus: consulted.providerStatus,
+      };
+    }
+
+    /*
+     * Nem estornado, nem pago, nem terminalmente nao-capturado: o provedor
+     * ainda nao decidiu. Erro RETENTAVEL, e nunca um desfecho inventado — a
+     * unica coisa pior que demorar para estornar e registrar um estorno que
+     * nao aconteceu.
+     */
+    throw new RefundWorkerError('REFUND_PROVIDER_NOT_TERMINAL');
+  }
+
   private async executeClaimed(intent: ClaimedRefund): Promise<void> {
     const charge = await this.prisma.paymentCharge.findFirst({
       where: {
@@ -461,7 +602,17 @@ export class RefundIntentService {
       },
     });
     if (!charge) throw new RefundWorkerError('REFUND_CHARGE_MISSING');
-    if (charge.provider !== 'pagseguro' || intent.provider !== 'pagseguro') {
+    if (
+      !ESTORNAVEIS.includes(charge.provider) ||
+      charge.provider !== intent.provider
+    ) {
+      /*
+       * A igualdade entre os dois provedores continua exigida, e nao e
+       * formalidade: `providerChargeId` so e unico DENTRO de um provedor
+       * (`@@unique([provider, providerChargeId])`). Um intent gravado sob um
+       * provedor executando contra a cobranca de outro devolveria dinheiro da
+       * transacao errada.
+       */
       throw new RefundWorkerError('REFUND_PROVIDER_UNSUPPORTED');
     }
     const providerChargeId = intent.providerChargeId ?? charge.providerChargeId;
@@ -469,11 +620,37 @@ export class RefundIntentService {
       throw new RefundWorkerError('REFUND_PROVIDER_CHARGE_PENDING');
     }
 
-    const consulted = await this.pagseguro.consultCharge(providerChargeId);
+    /*
+     * O MERCADO PAGO TEM O PROPRIO CAMINHO, e nao um adaptador que finge
+     * simetria.
+     *
+     * Os dois modelos de estorno sao genuinamente diferentes: no PagBank o
+     * pedido (ORDE_) e a cobranca (CHAR_) sao entidades separadas e o que se
+     * cancela e a segunda, entao ha `paidChargeId` e `canceledChargeId` para
+     * desencontrar; no Mercado Pago pagamento e um so e o estorno e um recurso
+     * filho dele. Espremer os dois numa interface comum criaria campos que
+     * significam coisas diferentes conforme o provedor — que e o tipo de
+     * abstracao que engana quem le e nao ajuda quem escreve.
+     */
     let outcome: RefundIntentOutcome;
     let providerRefundId: string;
     let refundedCents: number;
     let providerStatus: string;
+
+    if (charge.provider === MERCADOPAGO_PROVIDER) {
+      /*
+       * SO O DESFECHO e resolvido por provedor. Tudo que vem depois — a
+       * reversao no razao, o digest do recibo, a transicao da cobranca e a
+       * conclusao transacional do intent — continua sendo UM caminho so.
+       *
+       * Duplicar aquela metade criaria uma segunda fonte de verdade sobre
+       * dinheiro devolvido, e as duas divergiriam no primeiro conserto feito
+       * so num lado.
+       */
+      ({ outcome, providerRefundId, refundedCents, providerStatus } =
+        await this.resolveMercadoPagoRefund(intent, charge, providerChargeId));
+    } else {
+    const consulted = await this.pagseguro.consultCharge(providerChargeId);
 
     if (consulted.canceledChargeId) {
       if (consulted.refundedCents !== intent.amountCents) {
@@ -505,6 +682,7 @@ export class RefundIntentService {
       providerStatus = consulted.providerStatus;
     } else {
       throw new RefundWorkerError('REFUND_PROVIDER_NOT_TERMINAL');
+    }
     }
 
     if (outcome === RefundIntentOutcome.REFUNDED && charge.billId) {
