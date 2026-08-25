@@ -376,8 +376,11 @@ const enUS: TranslationResource = {
             "Orders above the amount below are only sent once Pix is paid.",
         },
         prepayAbove: "Require Pix above",
+        // Ver a nota longa no pt-BR: este texto se inverteu em 25/08/2026 com o
+        // canario do Pix. Os dois catalogos precisam dizer a MESMA coisa, senao
+        // a versao em ingles continua prometendo que ligar aqui nao faz nada.
         releaseNotice:
-          "The Pix online setting is saved, but the store only starts offering Pix once the feature is enabled for your account. That does not apply to meal vouchers, which show up for customers as soon as you turn them on.",
+          "Turning this on takes effect immediately: anyone opening your link will see the option to pay by Pix. The money lands in the store's PagBank account, not the cash drawer — it stays out of the till count and you reconcile it from the statement. This does not change meal vouchers, which always worked this way.",
         voucher: {
           label: "Meal voucher on delivery",
           on: "Customers pick meal voucher on the site and the card reader goes with the courier. Only turn this on if it accepts Sodexo, Alelo, VR or Ticket.",

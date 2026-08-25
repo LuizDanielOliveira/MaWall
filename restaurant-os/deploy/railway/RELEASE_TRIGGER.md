@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-08-25-pix-callback-verdict`
+Release: `2026-08-25-pix-canario-producao`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.

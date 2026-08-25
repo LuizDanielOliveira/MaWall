@@ -165,11 +165,22 @@ describe('PublicStoreController PUB-01 contracts', () => {
     expect(orders.create).not.toHaveBeenCalled();
   });
 
+  /*
+   * A QUARTA COLUNA ENTROU EM 25/08/2026, e a razao dela e o Pix.
+   *
+   * Antes, `NODE_ENV: 'production'` bastava para as quatro linhas: o perfil
+   * beta forcava todas as capacidades a false, mesmo com a env pedindo true.
+   * Com o canario do Pix (motivo em release-capabilities.ts) isso deixou de
+   * valer para UMA delas — entao a linha do Pix desliga a capacidade
+   * explicitamente. O que este contrato mede continua igual e continua valendo:
+   * a recusa acontece na precondicao, antes do handler de dominio.
+   */
   it.each([
     [
       'delivery',
       { ...request(), fulfillment: 'DELIVERY' as const },
       'Entrega indisponivel',
+      {},
     ],
     [
       'Pix online',
@@ -178,6 +189,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
       },
       'Pix online indisponivel',
+      { PUBLIC_PIX_ONLINE: 'false' },
     ],
     [
       'vale-refeicao',
@@ -186,6 +198,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
       },
       'Vale-refeicao indisponivel',
+      {},
     ],
     [
       'cartao online',
@@ -194,12 +207,14 @@ describe('PublicStoreController PUB-01 contracts', () => {
         paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE,
       },
       'Cartao online indisponivel',
+      {},
     ],
   ])(
-    'perfil beta de producao recusa %s antes do handler de dominio',
-    async (_name, body, message) => {
+    'producao recusa %s antes do handler de dominio',
+    async (_name, body, message, releaseOverrides) => {
       const { controller, orders, runTransactional } = buildController({
         NODE_ENV: 'production',
+        ...releaseOverrides,
       });
 
       await expect(
@@ -288,7 +303,21 @@ describe('PublicStoreController PUB-01 contracts', () => {
     expect(payload.fulfillment).toEqual({ pickup: true, delivery: false });
     expect(payload.capabilities).toEqual({ coupon: false, addressMap: false });
     expect(payload.onlinePayment).toEqual({
-      pix: 'disabled',
+      /*
+       * ERA `'disabled'` ATE 25/08/2026, E A MUDANCA E O PONTO.
+       *
+       * Enquanto PUBLIC_PIX_ONLINE era parede de catalogo, esta linha dizia
+       * 'disabled' MESMO com a filial em REQUIRED: a capacidade de release
+       * vencia a politica da filial, e o link publico nunca anunciava Pix.
+       *
+       * Com o canario, a capacidade parou de vencer — e a politica da filial
+       * (`publicOrderOnlinePixMode`) passou a ser a UNICA chave entre o canario
+       * e um cliente anonimo pagando pelo link. Este caso e o teste-irmao logo
+       * abaixo existem para que essa troca de responsabilidade seja visivel:
+       * aqui a filial optou (REQUIRED) e o link anuncia; la ela nao optou
+       * (DISABLED) e o link continua fechado, com a mesma env de producao.
+       */
+      pix: 'required',
       requiredAboveCents: 12_000,
       /*
        * `null`, e nao um objeto com `mode: disabled`.
@@ -305,6 +334,57 @@ describe('PublicStoreController PUB-01 contracts', () => {
     // A instancia N ainda nao publica o enum enquanto uma N-1 puder ler o
     // pedido, mesmo que a filial ja tenha optado pelo vale.
     expect(payload.onDeliveryPayment).toEqual({ voucher: false });
+  });
+
+  /*
+   * A SEGUNDA CHAVE DO PIX PUBLICO, com prova propria.
+   *
+   * Este caso nasceu junto com o canario de 25/08/2026. Ele existe porque a
+   * unica coisa que hoje separa o canario de um cliente anonimo pagando pelo
+   * link e uma coluna do banco com default DISABLED — e coluna sem teste vira,
+   * mais cedo ou mais tarde, um UPDATE que ninguem relacionou com dinheiro.
+   *
+   * Mesma env de producao do caso acima, mesma capacidade ligada: so a politica
+   * da filial muda. Se alguem apagar essa condicao do controller para
+   * "simplificar", este caso fica vermelho antes de a loja abrir sozinha.
+   */
+  it('filial em DISABLED nao anuncia Pix no link, mesmo com a capability ligada', async () => {
+    const prisma = {
+      branchSettings: {
+        findFirst: jest.fn().mockResolvedValue({
+          publicOrderAcceptsPickup: true,
+          publicOrderAcceptsDelivery: false,
+          publicOrderOnlinePixMode: 'DISABLED',
+          publicOrderPrepayAboveCents: 0,
+          publicOrderAcceptsVoucher: false,
+        }),
+      },
+    };
+    const config = {
+      get: (key: string) =>
+        ({
+          NODE_ENV: 'production',
+          PUBLIC_STORE_ENABLED: 'true',
+          PUBLIC_STOREFRONT: 'true',
+          PUBLIC_PICKUP: 'true',
+          PUBLIC_PIX_ONLINE: 'true',
+        })[key],
+    } as ConfigService;
+    const controller = new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      { issueCartSession: jest.fn().mockReturnValue('cart-session') } as never,
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      config,
+    );
+
+    const payload = await controller.store(STORE);
+
+    expect(payload.onlinePayment.pix).toBe('disabled');
   });
 
   it('permite exercitar vale fora de producao com capability e filial ligadas', async () => {

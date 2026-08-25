@@ -67,12 +67,20 @@ describe('release capabilities as execute-only idempotency policies', () => {
       idempotency as never,
       undefined,
       {
+        /*
+         * ATE 25/08/2026 este caso pedia `PUBLIC_PIX_ONLINE: 'true'` e contava
+         * com a parede de catalogo para resolve-lo como false. A parede virou
+         * canario, entao a recusa agora tem de vir da PROPRIA env — o que este
+         * teste mede continua sendo o mesmo, e e o que importa: quando a
+         * capacidade esta desligada, a recusa acontece ANTES do intent e antes
+         * de qualquer chamada ao provedor.
+         */
         get: (key: string) =>
           ({
             NODE_ENV: 'production',
             PUBLIC_STORE_ENABLED: 'true',
             PUBLIC_STOREFRONT: 'true',
-            PUBLIC_PIX_ONLINE: 'true',
+            PUBLIC_PIX_ONLINE: 'false',
           })[key],
       } as never,
     );

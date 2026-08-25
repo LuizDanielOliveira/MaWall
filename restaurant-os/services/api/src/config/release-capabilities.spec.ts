@@ -11,6 +11,20 @@ const explicitOff = Object.fromEntries(
   ]),
 );
 
+/*
+ * CANARIO DO PIX (25/08/2026) — UM valor, para a reversao ser barata.
+ *
+ * PUBLIC_PIX_ONLINE saiu de BETA_BLOCKED_CONDITIONAL_CAPABILITIES como canario
+ * com criterio de reversao (o porque esta escrito em release-capabilities.ts).
+ * Se a conciliacao D+1 nao vier ou nao bater, a entrada volta la — e AQUI so
+ * este booleano e as duas linhas de arrayContaining mudam junto.
+ *
+ * Nenhuma outra prova deste arquivo depende do estado do canario. Em especial,
+ * o fail-closed com env vazia continua exigindo false: ausencia de configuracao
+ * nunca liga dinheiro, com ou sem parede de catalogo.
+ */
+const PIX_CANARIO_LIGADO = true;
+
 describe('release capabilities', () => {
   it('falha fechado para toda capacidade arriscada ausente', () => {
     expect(resolveReleaseCapabilities({})).toEqual({
@@ -139,7 +153,8 @@ describe('release capabilities', () => {
       PUBLIC_STOREFRONT: true,
       PUBLIC_PICKUP: true,
       PUBLIC_DELIVERY: false,
-      PUBLIC_PIX_ONLINE: false,
+      // Canario: nao ha mais parede de catalogo sobre o Pix, entao o opt-in vale.
+      PUBLIC_PIX_ONLINE: PIX_CANARIO_LIGADO,
       PUBLIC_CARD_ONLINE: false,
       PUBLIC_VOUCHER_ON_DELIVERY: false,
       AI_MODE: 'off',
@@ -154,7 +169,6 @@ describe('release capabilities', () => {
     expect(releaseCapabilityIssues(requested)).toEqual(
       expect.arrayContaining([
         { code: 'DL_01_NOT_CERTIFIED', name: 'PUBLIC_DELIVERY' },
-        { code: 'PX_01_PX_02_NOT_CERTIFIED', name: 'PUBLIC_PIX_ONLINE' },
         { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
         {
           code: 'PUBLIC_LINK_NOT_REVALIDATED',
@@ -196,7 +210,8 @@ describe('release capabilities', () => {
 
     it('mantem os stop-ships desligados mesmo com opt-in e dependencias', () => {
       expect(resolveReleaseCapabilities(ligado)).toMatchObject({
-        PUBLIC_PIX_ONLINE: false,
+        // Canario: o Pix passa a seguir o opt-in; o resto continua parede.
+        PUBLIC_PIX_ONLINE: PIX_CANARIO_LIGADO,
         PUBLIC_CARD_ONLINE: false,
         PUBLIC_VOUCHER_ON_DELIVERY: false,
         IFOOD_ENABLED: false,
@@ -204,7 +219,6 @@ describe('release capabilities', () => {
       });
       expect(releaseCapabilityIssues(ligado)).toEqual(
         expect.arrayContaining([
-          { code: 'PX_01_PX_02_NOT_CERTIFIED', name: 'PUBLIC_PIX_ONLINE' },
           { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
           {
             code: 'PUBLIC_LINK_NOT_REVALIDATED',

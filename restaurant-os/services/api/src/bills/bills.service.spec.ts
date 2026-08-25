@@ -239,12 +239,23 @@ describe('BillsService workflow guards', () => {
     ).rejects.toThrow('Solicite a conta antes de registrar um pagamento');
   });
 
+  /*
+   * A ENV DO PIX VIROU 'false' EM 25/08/2026, e a mudanca e so de fixture.
+   *
+   * O caso pedia `PUBLIC_PIX_ONLINE: 'true'` e contava com a parede de catalogo
+   * para derruba-lo em producao — a parede virou canario
+   * (release-capabilities.ts), entao a recusa passa a vir da propria env. O que
+   * este teste guarda nao mudou: a porta HUMANA de recebimento recusa o metodo
+   * ANTES de tocar o banco, e nao depois. `PUBLIC_CARD_ONLINE` continua 'true'
+   * de proposito — ali a parede segue de pe, e o caso do cartao ainda prova
+   * que ela vence a env.
+   */
   it.each([
-    [PaymentMethod.PIX_ONLINE, 'Pix online'],
-    [PaymentMethod.CARD_ONLINE, 'Cartao online'],
+    [PaymentMethod.PIX_ONLINE, 'Pix online', 'false'],
+    [PaymentMethod.CARD_ONLINE, 'Cartao online', 'true'],
   ] as const)(
-    'bloqueia %s no registro central enquanto a capability de producao esta hard-off',
-    async (method, message) => {
+    'bloqueia %s no registro central quando a capacidade esta desligada',
+    async (method, message, pixEnv) => {
       const { prisma, service } = createService(
         {
           bill: {
@@ -259,7 +270,7 @@ describe('BillsService workflow guards', () => {
           NODE_ENV: 'production',
           PUBLIC_STORE_ENABLED: 'true',
           PUBLIC_STOREFRONT: 'true',
-          PUBLIC_PIX_ONLINE: 'true',
+          PUBLIC_PIX_ONLINE: pixEnv,
           PUBLIC_CARD_ONLINE: 'true',
         },
       );

@@ -41,10 +41,16 @@ export const BETA_PROFILE = Object.freeze({
   PUBLIC_STOREFRONT: "true",
   PUBLIC_PICKUP: "true",
   PUBLIC_DELIVERY: "false",
-  PUBLIC_PIX_ONLINE: "false",
+  // CANARIO DO PIX (25/08/2026). Esta linha nao e so uma expectativa de
+  // manifesto: `release-rehearsal.mjs` compara RELEASE_FEATURE_FLAGS do
+  // ambiente REAL contra este perfil, entao virar "true" aqui OBRIGA a variavel
+  // PUBLIC_PIX_ONLINE de producao a estar "true" — perfil e realidade nao podem
+  // divergir em silencio. O motivo do canario, e o criterio que o reverte, estao
+  // em services/api/src/config/release-capabilities.ts.
+  PUBLIC_PIX_ONLINE: "true",
   // Cartao esta em BLOCKED_EXTERNAL_CONTRACT (provider, KYC, 3DS, antifraude
-  // e escopo PCI); Pix/iFood/writes permanecem paredes de certificacao. Em
-  // ambos os casos producao resolve "false" ate a prova correspondente.
+  // e escopo PCI); iFood/writes permanecem paredes de certificacao. Em ambos os
+  // casos producao resolve "false" ate a prova correspondente.
   PUBLIC_CARD_ONLINE: "false",
   // O link publico ainda nao foi revalidado no mesmo SHA.
   PUBLIC_VOUCHER_ON_DELIVERY: "false",
@@ -261,7 +267,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     statementSha256:
       "377e37f995a4d6e427b0140cb0a3cb27c3338885bbc1d594cc720a7355d02e47",
     rationale:
-      "adiciona PIX_ONLINE sem default nem backfill; PUBLIC_PIX_ONLINE barra tanto o fluxo publico quanto o registro central de pagamentos durante N-1",
+      "adiciona PIX_ONLINE sem default nem backfill; a janela N-1 desta migracao fechou por CONVERGENCIA (a frota inteira roda SHA posterior a 17/08/2026 e conhece o valor), nao pela flag — por isso o canario de 25/08 que liga PUBLIC_PIX_ONLINE nao a reabre: nenhum leitor vivo desconhece PIX_ONLINE",
   },
   {
     path: "services/api/prisma/migrations/20260818010000_vale_refeicao_no_link/migration.sql",

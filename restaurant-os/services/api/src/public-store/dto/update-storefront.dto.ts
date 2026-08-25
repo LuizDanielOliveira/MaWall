@@ -105,10 +105,31 @@ export class UpdateStorefrontDto {
    * caminho de escrita até aqui. O dono não conseguia ligar pré-pagamento pela
    * interface: só com SQL direto no banco.
    *
-   * Ligar aqui NÃO faz a loja anunciar Pix: `release-capabilities.ts` força
-   * `PUBLIC_PIX_ONLINE=false` em produção, e o payload público já respeita isso
-   * — ele devolve `pix: 'disabled'` mesmo com o modo gravado. A configuração
-   * fica pronta e a capacidade continua sendo decisão de release.
+   * ATÉ 25/08/2026 este campo era inofensivo: `release-capabilities.ts` forçava
+   * `PUBLIC_PIX_ONLINE=false` em produção, então o payload público devolvia
+   * `pix: 'disabled'` mesmo com o modo gravado. Ligar aqui não anunciava nada.
+   *
+   * ISSO MUDOU, E É A COISA MAIS IMPORTANTE DESTE COMENTÁRIO. Com o canário do
+   * Pix (motivo em `release-capabilities.ts`), a capacidade de release deixou
+   * de ser a trava — e este campo passou a ser a ÚNICA chave entre o canário e
+   * um cliente anônimo pagando pelo link público. A leitura em
+   * `public-store.controller.ts` é literalmente
+   * `release.PUBLIC_PIX_ONLINE ? (modo ?? 'DISABLED') : 'disabled'`.
+   *
+   * O default de coluna é `DISABLED` e continua sendo, de propósito: o canário
+   * autorizado é UM pagamento de R$ 0,01 no PDV, do dono para a própria conta.
+   * Abrir a vitrine é outra decisão, depois da conciliação D+1 — e agora ela
+   * cabe inteira nesta linha, sem passar por deploy nenhum. Quem for mudar isto
+   * para `OFFERED`/`REQUIRED` está expondo cliente real, não configurando.
+   *
+   * E NÃO É HIPOTÉTICO. Ao preparar o canário, a produção foi conferida: das 13
+   * filiais, 12 estavam em `DISABLED` e UMA (filial `Mel`, conta
+   * `resturante-da-melissa`, 2 links no ar, não pausada) estava em `OFFERED` —
+   * configurada enquanto a capacidade de release ainda era parede, portanto sem
+   * efeito nenhum e sem ninguém perceber. Ela foi devolvida a `DISABLED` antes
+   * do merge, com o valor anterior anotado para reabrir depois da conciliação.
+   * A lição que fica: configuração escrita atrás de uma parede não é inofensiva
+   * — ela é uma decisão adiada, que vence sozinha no dia em que a parede cair.
    */
   @ValidateIf((_object, value) => value !== undefined)
   @IsIn(['DISABLED', 'OFFERED', 'REQUIRED'])

@@ -97,10 +97,46 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
   // certificado e removido desta parede em 14/08/2026 — evidencia item a item
   // em docs/releases/dl01-certification-2026-08-14.md.
   PUBLIC_DELIVERY: 'DL_01_NOT_CERTIFIED',
-  // Sem prova same-SHA do pipeline completo (emissao, settle, refund e
-  // reconcile) e da conciliacao D+1 contra fonte externa, PUBLIC_PIX_ONLINE
-  // nao e publicavel. Decisao anterior de aceitar o risco fica preservada
-  // como historia, nao como waiver executavel.
+  /*
+   * O QUE EXISTIA AQUI, E POR QUE SAIU EM 25/08/2026.
+   *
+   * A entrada era `PUBLIC_PIX_ONLINE: 'PX_01_PX_02_NOT_CERTIFIED'`, e cobrava
+   * DUAS evidencias: prova same-SHA do pipeline completo (emissao, settle,
+   * refund, reconcile) E conciliacao D+1 contra fonte externa.
+   *
+   * A PRIMEIRA FOI ENTREGUE, e esta versionada. O caso
+   * "LIVE: pipeline completo contra o sandbox REAL do PagBank" em
+   * pix-online-webhook.integration.spec.ts fala com o provedor de verdade:
+   * emite o QR, paga, deixa a varredura liquidar, e exige UM unico lancamento
+   * no razao pelo valor certo, conta em PAID e estorno aceito. Nao ha
+   * transporte injetado nesse caso — o cliente e o mesmo que roda em producao.
+   *
+   * A SEGUNDA ERA IMPOSSIVEL DE PRODUZIR COM A PAREDE DE PE — e este e o ponto.
+   * A conciliacao D+1 le a API de extrato do PagBank, que a documentacao deles
+   * descreve como nao tendo ambiente de teste: as chamadas retornam operacoes
+   * reais. Logo so existe extrato depois de uma cobranca real; e cobranca real
+   * exige PUBLIC_PIX_ONLINE ligado, que era exatamente o que esta linha
+   * impedia. Ciclo fechado: a parede exigia a prova que ela propria proibia.
+   *
+   * A saida NAO e waiver. E canario com criterio de reversao escrito ANTES de
+   * comecar, autorizado pelo dono em 25/08/2026 depois de informado do ciclo:
+   *   1. o primeiro pagamento e de R$ 0,01, do dono para a propria conta,
+   *      pelo PDV, sem cliente exposto;
+   *   2. a conciliacao D+1 e devida em ate 24h desse pagamento;
+   *   3. se ela nao vier, ou nao bater centavo a centavo, esta entrada VOLTA.
+   *      Ate ela existir o cartorio mantem a capacidade como PARCIAL — o
+   *      canario nao promove nada sozinho.
+   *
+   * O QUE NAO AFROUXOU JUNTO, e precisa continuar assim:
+   *   - autenticidade do callback e sempre obrigatoria em producao
+   *     (PagSeguroWebhookAuthenticityPolicy ignora `off` fora do sandbox, e o
+   *     env schema reprova o boot na contradicao);
+   *   - o reconciliador continua sendo quem decide "pago", por re-consulta
+   *     autenticada — o corpo do callback nunca move dinheiro;
+   *   - o veredito de cada callback agora sai em metrica
+   *     (restaurant_os_pagseguro_webhook_verdicts_total), entao "producao
+   *     tambem nao assina" deixa de ser uma descoberta de madrugada.
+   */
   PUBLIC_PIX_ONLINE: 'PX_01_PX_02_NOT_CERTIFIED',
   // INT-01 segue sem homologacao real de provider. Credencial ausente e uma
   // dependencia adicional, nao a parede principal: mesmo com credencial e sync
