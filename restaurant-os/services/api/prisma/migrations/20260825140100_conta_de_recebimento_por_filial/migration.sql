@@ -58,3 +58,18 @@ ALTER TABLE "PaymentProviderAccount"
     "status" <> 'ACTIVE'
     OR ("credentialRef" IS NOT NULL AND "externalAccountRef" IS NOT NULL)
   );
+
+-- VALIDACAO EXPLICITA DA FK COMPOSTA.
+--
+-- O Postgres ja valida uma FK criada com ADD CONSTRAINT numa tabela vazia, entao
+-- esta linha nao muda nada em runtime. Ela existe para o CONTRATO de isolamento
+-- (`scripts/check-tenant-isolation.mjs`): a lista de
+-- `requiredValidatedConstraints` e verificada contra o historico de migracoes, e
+-- uma constraint que aparece so no `ADD` nao conta como provada.
+--
+-- Nao e burocracia. A pergunta que o contrato responde e "existe alguma aresta
+-- por onde a linha de um tenant alcance a filial de outro?", e a resposta so vale
+-- se vier do historico do banco em vez da leitura de um schema — que pode
+-- descrever uma intencao que a migracao nao executou.
+ALTER TABLE "PaymentProviderAccount"
+  VALIDATE CONSTRAINT "PaymentProviderAccount_tenantId_branchId_fkey";

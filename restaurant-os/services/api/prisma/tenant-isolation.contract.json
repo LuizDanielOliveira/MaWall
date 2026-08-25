@@ -103,6 +103,7 @@
       "OrderItem",
       "OrderItemModifier",
       "PaymentCharge",
+      "PaymentProviderAccount",
       "PaymentReversal",
       "Product",
       "ProductChannelPrice",
@@ -1093,6 +1094,20 @@
         "id"
       ],
       "constraint": "StorefrontHourlyVisit_tenantId_branchId_fkey"
+    },
+    {
+      "model": "PaymentProviderAccount",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "PaymentProviderAccount_tenantId_branchId_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -1205,7 +1220,8 @@
     "AiChatUserRateLimit_tenant_scope_fkey",
     "AiChatUserRateLimit_user_scope_fkey",
     "AiChatUserRateLimit_count_check",
-    "StorefrontHourlyVisit_tenantId_branchId_fkey"
+    "StorefrontHourlyVisit_tenantId_branchId_fkey",
+    "PaymentProviderAccount_tenantId_branchId_fkey"
   ],
   "acceptedDebt": [
     {
