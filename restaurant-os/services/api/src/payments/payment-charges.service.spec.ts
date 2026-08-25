@@ -45,6 +45,18 @@ function buildService(overrides: {
     billSplitId: null,
     provider: 'pagseguro',
     providerChargeId: 'ORDE_1',
+    /*
+     * `environment` ENTROU NO DUBLE EM 25/08/2026 porque ele nunca foi
+     * opcional: a coluna e `String @default("sandbox")`, entao toda linha real
+     * carrega um valor. Omiti-lo aqui era o duble descrevendo um banco que nao
+     * existe — e quando a guarda de "cobranca de outro ambiente nao se
+     * consulta" chegou, `undefined !== 'sandbox'` fez nove casos pularem o
+     * settle e ficarem vermelhos.
+     *
+     * O conserto certo era o DUBLE, nao a guarda: quando a producao sempre tem
+     * o campo e o teste nunca tem, quem esta errado e o teste.
+     */
+    environment: 'sandbox',
     amountCents: 5000,
     status: 'PENDING',
     paidAt: null,

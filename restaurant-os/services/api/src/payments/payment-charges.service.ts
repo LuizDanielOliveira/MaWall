@@ -1150,6 +1150,28 @@ export class PaymentChargesService {
     });
     if (!charge) throw new NotFoundException('Cobranca nao encontrada.');
     if (charge.status === 'SETTLED') return charge;
+
+    /*
+     * COBRANCA DE OUTRO AMBIENTE NAO SE CONSULTA — nunca, em nenhuma direcao.
+     *
+     * `providerChargeId` so existe dentro do ambiente que o emitiu: um pedido
+     * criado no sandbox nao existe em producao, e vice-versa. Consultar
+     * atravessado devolve 404 para sempre, e o efeito nao e so ruido de log —
+     * cada ciclo soma `failed`, e um `failed: 1` permanente e o disfarce
+     * perfeito para a PRIMEIRA falha de verdade. Alarme que nunca zera e alarme
+     * que ninguem le.
+     *
+     * QUANDO ISSO ACONTECE, e por que nao e hipotetico: o canario do Pix
+     * (25/08/2026) troca `PAGSEGURO_ENV` de sandbox para producao, e o criterio
+     * de reversao dele preve trocar de volta. No minuto da reversao, toda
+     * cobranca emitida em producao vira exatamente este caso. A guarda existe
+     * para que a reversao — que precisa ser barata — nao deixe uma varredura
+     * quebrada atras de si.
+     *
+     * Nao muda status: a cobranca do outro ambiente nao esta errada, esta fora
+     * de alcance. Marcar EXPIRED ou FAILED aqui seria inventar um desfecho para
+     * dinheiro que este processo nao tem como consultar.
+     */
     if (
       charge.status === 'CANCELLED' ||
       charge.status === 'FAILED' ||
@@ -1195,6 +1217,43 @@ export class PaymentChargesService {
         });
         if (expirada.count === 1) return { ...charge, status: 'EXPIRED' };
       }
+      return charge;
+    }
+
+    /*
+     * COBRANCA DE OUTRO AMBIENTE NAO SE CONSULTA — em nenhuma direcao.
+     *
+     * `providerChargeId` so existe DENTRO do ambiente que o emitiu: um pedido
+     * criado no sandbox nao existe em producao, e vice-versa. Consultar
+     * atravessado devolve 404 para sempre, e o efeito nao e so ruido de log —
+     * cada ciclo soma `failed`, e um `failed: 1` permanente e o disfarce
+     * perfeito para a PRIMEIRA falha de verdade. Alarme que nunca zera e alarme
+     * que ninguem le.
+     *
+     * QUANDO ISSO ACONTECE, e por que nao e hipotetico: o canario do Pix
+     * (25/08/2026) troca `PAGSEGURO_ENV` de sandbox para producao, e o criterio
+     * de reversao dele preve trocar de volta. No minuto da reversao, TODA
+     * cobranca emitida em producao vira exatamente este caso. Esta guarda existe
+     * para que a reversao — que precisa ser barata para ser usada — nao deixe
+     * uma varredura permanentemente quebrada atras de si.
+     *
+     * Fica DEPOIS da reserva abandonada de proposito: aquela nao tem id de
+     * provedor, entao nao pertence a ambiente nenhum e expira localmente sem
+     * rede. Colocar esta guarda antes prenderia reservas mortas para sempre.
+     *
+     * E NAO muda status: a cobranca do outro ambiente nao esta errada, esta
+     * fora de alcance. Marcar EXPIRED ou FAILED seria inventar um desfecho para
+     * dinheiro que este processo nao tem como consultar.
+     */
+    if (charge.environment !== this.pagseguro.environment()) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'pix_charge_skipped_other_environment',
+          chargeRef: opaqueOperationalRef(charge.id),
+          chargeEnvironment: charge.environment,
+          currentEnvironment: this.pagseguro.environment(),
+        }),
+      );
       return charge;
     }
 

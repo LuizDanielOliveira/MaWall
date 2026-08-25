@@ -41,6 +41,9 @@ function buildService(
     publicOrderTicketId: 'ticket-1',
     provider: 'pagseguro',
     providerChargeId: null,
+    // Coluna `String @default("sandbox")` — nunca nula no banco real. Ver a
+    // nota longa em payment-charges.service.spec.ts.
+    environment: 'sandbox',
     rail: 'CARD',
     amountCents: 4500,
     installments: 3,

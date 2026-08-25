@@ -1032,6 +1032,69 @@ describe('contrato de entrega — cobranca Pix (servico sobre o fake)', () => {
     expect(harness.transport.calls).toHaveLength(0);
   });
 
+  /*
+   * COBRANCA DE OUTRO AMBIENTE — o custo escondido de reverter o canario.
+   *
+   * `providerChargeId` so existe dentro do ambiente que o emitiu. Quando o
+   * canario do Pix for revertido (`PAGSEGURO_ENV` volta a sandbox), toda
+   * cobranca emitida em producao passa a ser consultada no sandbox: 404 para
+   * sempre, e um `failed: 1` permanente que disfarca a PRIMEIRA falha de
+   * verdade. Um controle de reversao que deixa a varredura quebrada atras de si
+   * e um controle que alguem vai hesitar em usar.
+   */
+  it('cobranca de outro ambiente e pulada sem consultar e sem mudar status', async () => {
+    const harness = buildServiceHarness({
+      script: {},
+      // Cliente em sandbox (default do harness) x cobranca emitida em producao.
+      charge: chargeRow({ environment: 'production', status: 'PENDING' }),
+    });
+
+    const summary = await harness.service.reconcileStuckCharges({
+      scope: 'SYSTEM_SWEEP',
+      now: new Date(Date.now() + 5_000),
+      graceMs: 0,
+    });
+
+    // Ela E varrida — a varredura nao sabe de ambiente, quem sabe e o settle.
+    expect(summary).toMatchObject({ scanned: 1, failed: 0, settled: 0 });
+    expect(harness.transport.calls).toHaveLength(0);
+    // Fora de alcance NAO e desfecho: inventar EXPIRED ou FAILED aqui seria
+    // decidir sobre dinheiro que este processo nao consegue consultar.
+    expect(harness.charge()?.status).toBe('PENDING');
+  });
+
+  it('reserva abandonada expira mesmo vinda de outro ambiente', async () => {
+    /*
+     * A ORDEM DAS DUAS GUARDAS IMPORTA, e este caso e quem a prende.
+     *
+     * Sem id de provedor a cobranca nao pertence a ambiente nenhum: nao ha o
+     * que consultar, e a expiracao e local. Se a guarda de ambiente viesse
+     * ANTES da reserva abandonada, reservas mortas do outro ambiente ficariam
+     * PENDING para sempre — exatamente o defeito que a expiracao local
+     * consertou.
+     */
+    const harness = buildServiceHarness({
+      script: {},
+      charge: chargeRow({
+        environment: 'production',
+        providerChargeId: null,
+        qrText: null,
+        status: 'PENDING',
+        expiresAt: new Date(Date.now() - 60_000),
+      }),
+    });
+
+    const summary = await harness.service.reconcileStuckCharges({
+      scope: 'SYSTEM_SWEEP',
+      now: new Date(Date.now() + 5_000),
+      graceMs: 0,
+    });
+
+    expect(summary).toMatchObject({ scanned: 1, expired: 1, failed: 0 });
+    expect(harness.charge()?.status).toBe('EXPIRED');
+    expect(harness.transport.calls).toHaveLength(0);
+  });
+
   it('reconciler: sem token e no-op absoluto — nenhuma consulta, nenhuma varredura', async () => {
     const savedToken = process.env.PAGSEGURO_TOKEN;
     delete process.env.PAGSEGURO_TOKEN;
