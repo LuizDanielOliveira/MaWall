@@ -842,6 +842,20 @@ export const envSchema = z
     // superRefine abaixo proibe ligar em producao enquanto so existir fake.
     BILLING_LIFECYCLE_ENABLED: z.enum(['true', 'false']).default('false'),
     BILLING_CHARGE_PROVIDER: z.enum(['disabled', 'fake']).default('disabled'),
+    /*
+     * Cadencia do relogio da regua (`SubscriptionLifecycleMonitor`). Uma hora
+     * por padrao: a regua conta em DIAS, entao minutos nao mudam degrau nenhum
+     * e um intervalo curto so multiplicaria varredura de banco.
+     *
+     * O minimo de 60s existe para que ninguem consiga transformar isto num laco
+     * ocupado por engano — o tick abre transacao por assinatura, e um intervalo
+     * de milissegundos seria uma negacao de servico contra o proprio banco.
+     */
+    BILLING_LIFECYCLE_TICK_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(60_000)
+      .default(3_600_000),
 
     // Chave exclusiva para envelopes AES-256-GCM de segredos TOTP. Nunca use
     // JWT_ACCESS_SECRET aqui. Em desenvolvimento ausente, MFA falha fechado;
