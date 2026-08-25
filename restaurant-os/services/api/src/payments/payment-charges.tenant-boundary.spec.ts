@@ -13,6 +13,13 @@ type ChargeRow = {
   branchId: string;
   provider: string;
   providerChargeId: string;
+  /**
+   * Coluna `String @default("sandbox")` no schema — nunca nula no banco real.
+   * O settle recusa consultar cobranca de outro ambiente, entao um duble sem
+   * este campo faria a cobranca ser pulada e este teste mediria o caminho
+   * errado. Ver a nota longa em payment-charges.service.spec.ts.
+   */
+  environment: string;
   status: string;
   settleError: string | null;
   publicOrderTicketId: string | null;
@@ -105,6 +112,7 @@ describe('PaymentCharges tenant boundary', () => {
     };
     const pagseguro = {
       enabled: jest.fn().mockReturnValue(true),
+      environment: jest.fn().mockReturnValue('sandbox'),
       consultCharge: jest.fn(() => {
         const scope = tenantContext.current()?.scope;
         expect(scope?.kind).toBe('tenant');
@@ -127,6 +135,7 @@ describe('PaymentCharges tenant boundary', () => {
       branchId: 'branch-a',
       provider: 'pagseguro',
       providerChargeId: 'provider-a',
+      environment: 'sandbox',
       status: 'PENDING',
       settleError: null,
       publicOrderTicketId: null,
