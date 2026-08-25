@@ -305,8 +305,15 @@ describe('production deploy preflight', () => {
     expect(lines.join('')).not.toContain(token);
   });
 
-  it('recusa Pix público sem a certificacao financeira completa', () => {
-    const result = checkProductionDeploy(
+  /*
+   * ESTE TESTE ERA O INVERSO ATE 25/08/2026: exigia que o preflight RECUSASSE o
+   * boot com `PUBLIC_PIX_ONLINE=true`. A parede saiu como canario com criterio
+   * de reversao — o motivo inteiro esta em release-capabilities.ts, e nao se
+   * repete aqui. O que este caso passa a guardar e o limite do canario: ele
+   * abriu UMA capacidade, e nao a familia de dinheiro.
+   */
+  it('aceita Pix público sob o canario, sem soltar as outras paredes de dinheiro', () => {
+    const pix = checkProductionDeploy(
       {
         ...base,
         PUBLIC_STOREFRONT: 'true',
@@ -316,10 +323,54 @@ describe('production deploy preflight', () => {
       'api',
     );
 
-    expect(result.ok).toBe(false);
-    expect(result.issues).toContainEqual({
-      code: 'PX_01_PX_02_NOT_CERTIFIED',
-      name: 'PUBLIC_PIX_ONLINE',
+    /*
+     * A AFIRMACAO CERTA E DE DIFERENCA, e nao `ok: true`.
+     *
+     * A revisao adversarial apontou, com razao, que filtrar por
+     * `name === 'PUBLIC_PIX_ONLINE'` deixaria passar um bloqueio novo que
+     * recusasse o boot com OUTRO rotulo. Mas `ok: true` tambem nao serve: o
+     * fixture `base` nao e um ambiente de producao completo de proposito, entao
+     * ele carrega recusas que nada tem a ver com Pix — e o teste passaria a
+     * medir a completude do fixture.
+     *
+     * O que este caso realmente afirma: ligar o Pix nao ACRESCENTA recusa
+     * nenhuma. A comparacao e do conjunto inteiro contra o mesmo ambiente com a
+     * capacidade desligada, entao um bloqueio novo aparece aqui com qualquer
+     * rotulo que ele tenha.
+     */
+    const semPix = checkProductionDeploy(
+      {
+        ...base,
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_PICKUP: 'true',
+        PUBLIC_PIX_ONLINE: 'false',
+      },
+      'api',
+    );
+    const serializa = (r: { issues: Array<{ code: string; name: string }> }) =>
+      r.issues.map((i) => `${i.code}/${i.name}`).sort();
+
+    expect(serializa(pix)).toEqual(serializa(semPix));
+    expect(
+      pix.issues.filter((issue) => issue.name === 'PUBLIC_PIX_ONLINE'),
+    ).toEqual([]);
+
+    // Cartao esta em BLOCKED_EXTERNAL_CONTRACT (BLK-CARD-001) e nao andou junto.
+    const comCartao = checkProductionDeploy(
+      {
+        ...base,
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_PICKUP: 'true',
+        PUBLIC_PIX_ONLINE: 'true',
+        PUBLIC_CARD_ONLINE: 'true',
+      },
+      'api',
+    );
+
+    expect(comCartao.ok).toBe(false);
+    expect(comCartao.issues).toContainEqual({
+      code: 'BLK_CARD_001_NOT_APPROVED',
+      name: 'PUBLIC_CARD_ONLINE',
     });
   });
 
@@ -387,11 +438,6 @@ describe('production deploy preflight', () => {
         { PUBLIC_STOREFRONT: 'true', PUBLIC_DELIVERY: 'true' },
         'DL_01_NOT_CERTIFIED',
         'PUBLIC_DELIVERY',
-      ],
-      [
-        { PUBLIC_STOREFRONT: 'true', PUBLIC_PIX_ONLINE: 'true' },
-        'PX_01_PX_02_NOT_CERTIFIED',
-        'PUBLIC_PIX_ONLINE',
       ],
       [
         { IMPERSONATION_ENABLED: 'true' },

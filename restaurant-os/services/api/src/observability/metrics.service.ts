@@ -10,6 +10,7 @@ import {
   readTenantGuardViolations,
 } from '../database/tenant-guard.extension';
 import { readPagSeguroWebhookVerdicts } from '../payments/pagseguro-webhook-authenticity';
+import { readPublicPixExposure } from '../payments/public-pix-exposure';
 
 const HTTP_DURATION_BUCKETS_SECONDS = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
@@ -757,6 +758,28 @@ export class MetricsService {
     for (const item of readPagSeguroWebhookVerdicts()) {
       lines.push(
         `restaurant_os_pagseguro_webhook_verdicts_total${labelSet({ verdict: item.verdict })} ${item.count}`,
+      );
+    }
+
+    /*
+     * EXPOSICAO DO PIX PUBLICO — quantas filiais podem receber Pix de um
+     * cliente ANONIMO agora. A serie so sai depois da primeira medicao, e essa
+     * ausencia e deliberada: "nunca medido" nao pode ser lido como "zero
+     * filiais expostas", que e o alivio falso que este medidor existe para nao
+     * dar. Ausencia de serie e detectavel; um zero mentiroso nao e.
+     */
+    const exposicaoPix = readPublicPixExposure();
+    if (exposicaoPix) {
+      lines.push(
+        '# HELP restaurant_os_public_pix_exposed_branches Filiais com publicOrderOnlinePixMode diferente de DISABLED, isto e, capazes de cobrar Pix de cliente anonimo.',
+        '# TYPE restaurant_os_public_pix_exposed_branches gauge',
+        `restaurant_os_public_pix_exposed_branches ${exposicaoPix.branches}`,
+        '# HELP restaurant_os_public_pix_exposed_tenants Contas distintas com ao menos uma filial nessa condicao.',
+        '# TYPE restaurant_os_public_pix_exposed_tenants gauge',
+        `restaurant_os_public_pix_exposed_tenants ${exposicaoPix.tenants}`,
+        '# HELP restaurant_os_public_pix_exposure_measured_at_seconds Instante da ultima medicao, para distinguir medidor parado de exposicao zero.',
+        '# TYPE restaurant_os_public_pix_exposure_measured_at_seconds gauge',
+        `restaurant_os_public_pix_exposure_measured_at_seconds ${Math.floor(exposicaoPix.measuredAtMs / 1000)}`,
       );
     }
 

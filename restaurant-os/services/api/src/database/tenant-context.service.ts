@@ -57,6 +57,13 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
   // campanha e recusada grupo a grupo sob enforce — medido em producao em
   // 24/08/2026: 71.347 varridos, 71.347 recusados, zero removidos.
   'dlq-drain-campaign': ['DeadLetterDrainCli.main'],
+  // Quantas filiais tem a SEGUNDA chave do Pix publico aberta. A pergunta e da
+  // plataforma inteira por natureza — ela existe para responder "o canario
+  // expoe algum cliente anonimo agora?", e uma resposta por tenant nao responde
+  // isso. Nasceu de uma conferencia MANUAL em 25/08/2026 que achou uma filial
+  // em OFFERED com 2 links no ar, configurada atras da parede e esquecida;
+  // conferencia manual nao se repete sozinha, medicao sim.
+  'public-pix-exposure-gauge': ['PixChargeReconcilerMonitor.measureExposure'],
   'platform-administration': ['SuperAdminGuard.canActivate'],
   'test-fixture': ['TenantIsolationTestHarness'],
 } as const satisfies Record<string, readonly string[]>;

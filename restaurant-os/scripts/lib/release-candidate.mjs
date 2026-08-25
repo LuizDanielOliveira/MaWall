@@ -37,14 +37,87 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
   "restaurant-os/.claude/settings.local.json",
 ]);
 
+/**
+ * O VALOR QUE O AMBIENTE PODE TER SEM INVALIDAR A EVIDÊNCIA, quando a
+ * capacidade é um canário com critério de reversão.
+ *
+ * POR QUE ISTO EXISTE — um defeito de desenho apanhado por revisão adversarial
+ * em 25/08/2026, antes de ir para produção. Ao virar `PUBLIC_PIX_ONLINE` para
+ * `"true"` no `BETA_PROFILE`, e como `validateFeatureFlags` compara o ambiente
+ * REAL por igualdade exata, desligar a variável passaria a produzir
+ * `RELEASE_FEATURE_FLAG_MISMATCH`. Ou seja: a forma MAIS RÁPIDA de abortar o
+ * canário — mexer numa variável — viraria uma ação que invalida a evidência de
+ * release, e o critério de reversão nº 3 só seria executável por deploy, com o
+ * relógio de 24h correndo.
+ *
+ * Um controle de segurança que custa caro puxar é um controle que não se puxa.
+ * Essa é a falha, e ela é pior do que o risco que a igualdade exata protegia.
+ *
+ * A separação que resolve, e ela é deliberada:
+ *   - o MANIFESTO (`docs/releases/*.json`) declara a INTENÇÃO e continua exato.
+ *     Reverter o canário é mudança de código — 8 arquivos, listados no critério
+ *     de reversão — e o manifesto muda junto, como qualquer intenção muda.
+ *   - o AMBIENTE pode legitimamente estar nos dois estados enquanto o canário
+ *     corre. Aqui a igualdade cede, e só para as chaves listadas abaixo.
+ *
+ * Quem conta o estado de FATO não é este arquivo: `/health/version` publica
+ * `featureFlags.PUBLIC_PIX_ONLINE`, e o watchdog o lê. Aceitar aqui não
+ * esconde nada — move a pergunta para quem sabe respondê-la.
+ *
+ * ESTE MAPA ESVAZIA quando o canário resolver: com a conciliação D+1 batendo,
+ * `"true"` vira o único valor legítimo; sem ela, a parede volta e o único
+ * legítimo é `"false"`. Nos dois casos esta entrada sai.
+ */
+export const BETA_PROFILE_CANARY_REVERSIBLE = Object.freeze({
+  PUBLIC_PIX_ONLINE: "false",
+});
+
+/**
+ * O ambiente aceita o valor do perfil, ou o valor de reversão do canário
+ * quando a chave for reversível. Manifesto NÃO usa isto — ver a nota acima.
+ */
+export function environmentFlagAccepted(key, value) {
+  return flagAcceptedAgainst(key, value, BETA_PROFILE[key]);
+}
+
+/**
+ * Mesma regra, contra um valor DECLARADO qualquer — usada para cruzar o
+ * ambiente observado com o `betaProfile` do manifesto do candidato. São dois
+ * cruzamentos diferentes (perfil e manifesto) e os dois precisam ceder juntos:
+ * tolerar num e não no outro deixaria o kill-switch caro pelo outro caminho,
+ * que é exatamente o defeito que esta folga existe para corrigir.
+ */
+export function flagAcceptedAgainst(key, value, declared) {
+  if (value === declared) return true;
+  return (
+    Object.hasOwn(BETA_PROFILE_CANARY_REVERSIBLE, key) &&
+    value === BETA_PROFILE_CANARY_REVERSIBLE[key]
+  );
+}
+
+/** Todo par chave/valor observado é aceito contra o declarado, sem sobras. */
+export function flagsAcceptedAgainst(observed, declared) {
+  const chaves = new Set([...Object.keys(observed), ...Object.keys(declared)]);
+  for (const key of chaves) {
+    if (!flagAcceptedAgainst(key, observed[key], declared[key])) return false;
+  }
+  return true;
+}
+
 export const BETA_PROFILE = Object.freeze({
   PUBLIC_STOREFRONT: "true",
   PUBLIC_PICKUP: "true",
   PUBLIC_DELIVERY: "false",
-  PUBLIC_PIX_ONLINE: "false",
+  // CANARIO DO PIX (25/08/2026). Esta linha nao e so uma expectativa de
+  // manifesto: `release-rehearsal.mjs` compara RELEASE_FEATURE_FLAGS do
+  // ambiente REAL contra este perfil, entao virar "true" aqui OBRIGA a variavel
+  // PUBLIC_PIX_ONLINE de producao a estar "true" — perfil e realidade nao podem
+  // divergir em silencio. O motivo do canario, e o criterio que o reverte, estao
+  // em services/api/src/config/release-capabilities.ts.
+  PUBLIC_PIX_ONLINE: "true",
   // Cartao esta em BLOCKED_EXTERNAL_CONTRACT (provider, KYC, 3DS, antifraude
-  // e escopo PCI); Pix/iFood/writes permanecem paredes de certificacao. Em
-  // ambos os casos producao resolve "false" ate a prova correspondente.
+  // e escopo PCI); iFood/writes permanecem paredes de certificacao. Em ambos os
+  // casos producao resolve "false" ate a prova correspondente.
   PUBLIC_CARD_ONLINE: "false",
   // O link publico ainda nao foi revalidado no mesmo SHA.
   PUBLIC_VOUCHER_ON_DELIVERY: "false",
@@ -261,7 +334,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     statementSha256:
       "377e37f995a4d6e427b0140cb0a3cb27c3338885bbc1d594cc720a7355d02e47",
     rationale:
-      "adiciona PIX_ONLINE sem default nem backfill; PUBLIC_PIX_ONLINE barra tanto o fluxo publico quanto o registro central de pagamentos durante N-1",
+      "adiciona PIX_ONLINE sem default nem backfill; a janela N-1 desta migracao fechou por CONVERGENCIA (a frota inteira roda SHA posterior a 17/08/2026 e conhece o valor), nao pela flag — por isso o canario de 25/08 que liga PUBLIC_PIX_ONLINE nao a reabre: nenhum leitor vivo desconhece PIX_ONLINE",
   },
   {
     path: "services/api/prisma/migrations/20260818010000_vale_refeicao_no_link/migration.sql",

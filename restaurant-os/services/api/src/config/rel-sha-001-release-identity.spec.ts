@@ -140,10 +140,14 @@ describe('REL-SHA-001 identidade de release do processo', () => {
     const limpo = checkProductionDeploy(productionEnvironment(), 'api');
     expect(limpo).toEqual({ ok: true, issues: [] });
 
+    // Ate 25/08/2026 o segundo caso proibido era PUBLIC_PIX_ONLINE. Ele virou
+    // canario (motivo em release-capabilities.ts); o cartao ocupa o lugar aqui
+    // porque o que este teste mede e a FORMA do relatorio com duas recusas de
+    // familias diferentes, nao qual capacidade especifica esta fechada.
     const proibido = checkProductionDeploy(
       productionEnvironment({
         IMPERSONATION_ENABLED: 'true',
-        PUBLIC_PIX_ONLINE: 'true',
+        PUBLIC_CARD_ONLINE: 'true',
       }),
       'api',
     );
@@ -152,7 +156,7 @@ describe('REL-SHA-001 identidade de release do processo', () => {
     expect(proibido.issues).toEqual(
       expect.arrayContaining([
         { code: 'SUP_01_NOT_CERTIFIED', name: 'IMPERSONATION_ENABLED' },
-        { code: 'PX_01_PX_02_NOT_CERTIFIED', name: 'PUBLIC_PIX_ONLINE' },
+        { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
       ]),
     );
     for (const issue of proibido.issues) {

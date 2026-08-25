@@ -433,9 +433,14 @@ function checkProviderWriteDurability(
  * que a mantinha de pe era a propria checagem, nao o risco que ela descrevia.
  *
  * Esta checagem especifica saiu por merito: a condicao escrita foi cumprida.
- * Isso nao remove o stop-ship mais amplo de PUBLIC_PIX_ONLINE, restaurado em
- * 20/08/2026 enquanto emissao/settle/reconcile e prova financeira externa nao
- * estiverem fechados no mesmo candidato.
+ *
+ * ATUALIZACAO 25/08/2026 — o stop-ship mais amplo de PUBLIC_PIX_ONLINE, que
+ * esta nota dizia continuar de pe, tambem saiu. Emissao/settle/reconcile foram
+ * fechados no mesmo candidato e estao provados contra o provedor real; a prova
+ * financeira externa (conciliacao D+1) ficou como canario com criterio de
+ * reversao, porque a API de extrato do PagBank nao tem ambiente de teste e a
+ * parede proibia justamente a cobranca que geraria o extrato. O registro
+ * completo — incluindo o que reverte — vive em release-capabilities.ts.
  */
 
 function checkSinapseQueueCapacity(env: Env, issues: ProductionDeployIssue[]) {

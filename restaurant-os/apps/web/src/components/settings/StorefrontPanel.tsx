@@ -334,10 +334,17 @@ export function StorefrontPanel({ token, canManage }: Props) {
         servico de pedidos, sem NENHUMA tela que gravasse: so dava para ligar
         com SQL direto. Aqui ele passa a ser configuravel.
 
-        A frase de honestidade nao e enfeite: `release-capabilities.ts` forca
-        `PUBLIC_PIX_ONLINE=false` em producao, e o payload publico devolve
-        `pix: "disabled"` mesmo com o modo gravado. Sem dizer isso, o dono liga
-        a chave, nao ve Pix na loja e conclui que o sistema esta quebrado.
+        A frase de honestidade nao e enfeite, e ela TROCOU DE LADO em
+        25/08/2026. Enquanto `release-capabilities.ts` forcava
+        `PUBLIC_PIX_ONLINE=false` em producao, ela existia para o dono nao
+        concluir que o sistema estava quebrado ao ligar e nao ver Pix na loja.
+
+        Com o canario do Pix a capacidade deixou de ser parede, e este radio
+        virou a UNICA coisa entre a loja e um cliente pagando de verdade — sem
+        deploy, sem revisao de codigo, no clique. O aviso agora diz o contrario
+        (`payment.releaseNotice`), porque manter o texto antigo seria colocar um
+        "nao acontece nada" exatamente na frente do gesto que passou a
+        acontecer.
       */}
       {/*
         O FUNIL — a primeira vez que o dono consegue ver se o link VENDE.

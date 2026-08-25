@@ -705,16 +705,58 @@ function buildServiceHarness(options: {
           row = { ...row, ...data, updatedAt: new Date() };
           return Promise.resolve({ ...row });
         }),
+      /*
+       * `updateMany` entrou junto com a expiracao da RESERVA ABANDONADA. Ele
+       * confere as condicoes do WHERE que decidem a corrida — `status` e
+       * `providerChargeId` — em vez de aplicar cegamente: um duble que sempre
+       * escreve nao distinguiria "expirou" de "a fase 2 chegou primeiro", que
+       * e exatamente o que aquele WHERE existe para separar.
+       */
+      updateMany: jest
+        .fn()
+        .mockImplementation(
+          ({
+            where,
+            data,
+          }: {
+            where: { status?: string; providerChargeId?: string | null };
+            data: Partial<ChargeRow>;
+          }) => {
+            if (!row) return Promise.resolve({ count: 0 });
+            if (where.status !== undefined && row.status !== where.status) {
+              return Promise.resolve({ count: 0 });
+            }
+            if (
+              where.providerChargeId === null &&
+              row.providerChargeId !== null
+            ) {
+              return Promise.resolve({ count: 0 });
+            }
+            row = { ...row, ...data, updatedAt: new Date() };
+            return Promise.resolve({ count: 1 });
+          },
+        ),
       findMany: jest.fn().mockImplementation(() => {
-        // Espelha a varredura real: PENDING/PAID sempre; SETTLED so quando ha
-        // estorno interrompido (marcador REFUND_* no settleError).
+        // Espelha a varredura real: com id de provedor, PENDING/PAID sempre e
+        // SETTLED so com estorno interrompido (marcador REFUND_*). SEM id de
+        // provedor, so a reserva abandonada — PENDING ja vencida.
+        const comProvedor = Boolean(row?.providerChargeId);
+        const reservaAbandonada =
+          row != null &&
+          !comProvedor &&
+          row.status === 'PENDING' &&
+          row.expiresAt != null &&
+          row.expiresAt.getTime() < Date.now();
         const sweepable =
           row &&
-          (row.status === 'PENDING' ||
-            row.status === 'PAID' ||
-            (row.status === 'SETTLED' &&
-              (row.settleError?.startsWith('REFUND_ATTEMPT:') === true ||
-                row.settleError?.startsWith('REFUND_UNSETTLED:') === true)));
+          (reservaAbandonada ||
+            (comProvedor &&
+              (row.status === 'PENDING' ||
+                row.status === 'PAID' ||
+                (row.status === 'SETTLED' &&
+                  (row.settleError?.startsWith('REFUND_ATTEMPT:') === true ||
+                    row.settleError?.startsWith('REFUND_UNSETTLED:') ===
+                      true)))));
         return Promise.resolve(
           sweepable && row
             ? [
@@ -931,6 +973,63 @@ describe('contrato de entrega — cobranca Pix (servico sobre o fake)', () => {
     expect(harness.transport.calls).toHaveLength(0);
     expect(harness.charge()?.status).toBe('SETTLED');
     expect(harness.charge()?.settleError).toBe('REFUND_ATTEMPT:2000');
+  });
+
+  /*
+   * RESERVA ABANDONADA — os dois lados, porque so o par prova a regra.
+   *
+   * A emissao commita a linha ANTES de falar com o provedor. Quando a fase 2
+   * falha, sobra PENDING sem `providerChargeId`, e ate 25/08/2026 essa linha
+   * nao tinha caminho para estado terminal nenhum: a varredura exigia id de
+   * provedor e a expiracao morava depois da consulta. Medido em producao: uma
+   * cobranca presa em PENDING por sete dias, com a mesa exibindo "Pix pendente"
+   * e o botao de gerar QR novo escondido.
+   */
+  it('reserva abandonada e vencida vira EXPIRED sem tocar o provedor', async () => {
+    const harness = buildServiceHarness({
+      script: {},
+      charge: chargeRow({
+        providerChargeId: null,
+        qrText: null,
+        status: 'PENDING',
+        expiresAt: new Date(Date.now() - 60_000),
+      }),
+    });
+
+    const summary = await harness.service.reconcileStuckCharges({
+      scope: 'SYSTEM_SWEEP',
+      now: new Date(Date.now() + 5_000),
+      graceMs: 0,
+    });
+
+    expect(summary).toMatchObject({ scanned: 1, expired: 1, failed: 0 });
+    expect(harness.charge()?.status).toBe('EXPIRED');
+    // O provedor nunca soube desta cobranca: consultar seria inventar trafego
+    // contra um id que nao existe.
+    expect(harness.transport.calls).toHaveLength(0);
+  });
+
+  it('reserva abandonada AINDA no prazo continua PENDING — a fase 2 pode chegar', async () => {
+    const harness = buildServiceHarness({
+      script: {},
+      charge: chargeRow({
+        providerChargeId: null,
+        qrText: null,
+        status: 'PENDING',
+        expiresAt: new Date(Date.now() + 300_000),
+      }),
+    });
+
+    const summary = await harness.service.reconcileStuckCharges({
+      scope: 'SYSTEM_SWEEP',
+      now: new Date(Date.now() + 5_000),
+      graceMs: 0,
+    });
+
+    // Nem varrida: expirar antes do prazo mataria um QR que ainda vai nascer.
+    expect(summary).toMatchObject({ scanned: 0, expired: 0 });
+    expect(harness.charge()?.status).toBe('PENDING');
+    expect(harness.transport.calls).toHaveLength(0);
   });
 
   it('reconciler: sem token e no-op absoluto — nenhuma consulta, nenhuma varredura', async () => {

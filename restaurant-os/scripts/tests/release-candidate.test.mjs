@@ -1148,7 +1148,11 @@ test("worktree aceita somente o settings local exato e recusa toda outra sujeira
 test("manifesto v2 separa policy de migration e rollback observado por servico", () => {
   const manifest = validManifest();
   assert.deepEqual(candidateManifestProblems(manifest), []);
-  assert.equal(manifest.betaProfile.PUBLIC_PIX_ONLINE, "false");
+  // Canario de 25/08/2026: o Pix e a UNICA capacidade de dinheiro que virou
+  // "true" no perfil. As vizinhas continuam aqui de proposito — se o canario
+  // arrastar iFood ou escritas junto, este caso fica vermelho.
+  assert.equal(manifest.betaProfile.PUBLIC_PIX_ONLINE, "true");
+  assert.equal(manifest.betaProfile.PUBLIC_CARD_ONLINE, "false");
   assert.equal(manifest.betaProfile.IFOOD_ENABLED, "false");
   assert.equal(manifest.betaProfile.INTEGRATION_WRITES_ENABLED, "false");
 

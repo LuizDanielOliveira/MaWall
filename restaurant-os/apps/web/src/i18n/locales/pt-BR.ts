@@ -388,8 +388,16 @@ const ptBR = {
         prepayAbove: "Exigir Pix acima de",
         // O AVISO DE RELEASE É SÓ DO PIX. Escrevê-lo como se valesse para a
         // seção inteira faria o dono ligar o vale e não acreditar que ligou.
+        //
+        // ESTE TEXTO SE INVERTEU EM 25/08/2026, e a inversão é o ponto. Ele
+        // dizia "fica guardada, mas a loja só passa a oferecer quando o recurso
+        // for liberado" — verdade enquanto a capacidade de release era parede.
+        // Com o canário do Pix (motivo em release-capabilities.ts) a parede
+        // caiu, e este rádio virou a ÚNICA coisa entre a loja e um cliente
+        // pagando de verdade. Um aviso que diz "não acontece nada" na frente do
+        // gesto que agora acontece é pior do que aviso nenhum.
         releaseNotice:
-          "A configuração de Pix online fica guardada, mas a loja só passa a oferecer Pix quando o recurso for liberado para a sua conta. Isso não vale para o vale-refeição, que passa a aparecer para o cliente assim que você liga.",
+          "Ligar aqui vale na hora: quem abrir o link já vê a opção de pagar por Pix. O dinheiro cai na conta do PagBank da loja, não na gaveta — ele não entra na conferência de caixa e você confere pelo extrato. Isso não muda o vale-refeição, que sempre funcionou assim.",
         voucher: {
           label: "Vale-refeição na entrega",
           // O lado LIGADO diz onde o cliente vê, e o lado DESLIGADO diz o que

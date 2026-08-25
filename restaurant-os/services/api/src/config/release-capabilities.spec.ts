@@ -11,6 +11,37 @@ const explicitOff = Object.fromEntries(
   ]),
 );
 
+/*
+ * CANARIO DO PIX (25/08/2026) — UM valor, para a reversao ser barata.
+ *
+ * PUBLIC_PIX_ONLINE saiu de BETA_BLOCKED_CONDITIONAL_CAPABILITIES como canario
+ * com criterio de reversao (o porque esta escrito em release-capabilities.ts).
+ * Se a conciliacao D+1 nao vier ou nao bater, a entrada volta la — e AQUI so
+ * este booleano e as duas linhas de arrayContaining mudam junto.
+ *
+ * "BARATA" É DENTRO DESTE ARQUIVO, E O NÚMERO INTEIRO É OUTRO. A reversao
+ * completa toca OITO arquivos, e escrever so o pedaco local seria subestimar
+ * um trabalho que alguem pode precisar fazer com pressa, de madrugada, com
+ * relogio de 24h correndo:
+ *   1. config/release-capabilities.ts        (a entrada volta)
+ *   2. config/release-capabilities.spec.ts   (este arquivo)
+ *   3. config/production-deploy-preflight.spec.ts
+ *   4. public-store/public-store.controller.contract.spec.ts
+ *   5. scripts/lib/release-candidate.mjs     (BETA_PROFILE e o mapa reversivel)
+ *   6. scripts/tests/release-candidate.test.mjs
+ *   7. docs/releases/rel-00-beta-candidate.json
+ *   8. docs/releases/rel-01-rehearsal.template.json
+ * O kill-switch RÁPIDO nao e nenhum desses: e `PUBLIC_PIX_ONLINE=false` na env
+ * de producao, que por desenho NAO invalida a evidencia de release enquanto o
+ * canario corre (ver BETA_PROFILE_CANARY_REVERSIBLE). Estes oito sao a
+ * reversao DEFINITIVA, que vem depois e sem pressa.
+ *
+ * Nenhuma outra prova deste arquivo depende do estado do canario. Em especial,
+ * o fail-closed com env vazia continua exigindo false: ausencia de configuracao
+ * nunca liga dinheiro, com ou sem parede de catalogo.
+ */
+const PIX_CANARIO_LIGADO = true;
+
 describe('release capabilities', () => {
   it('falha fechado para toda capacidade arriscada ausente', () => {
     expect(resolveReleaseCapabilities({})).toEqual({
@@ -139,7 +170,8 @@ describe('release capabilities', () => {
       PUBLIC_STOREFRONT: true,
       PUBLIC_PICKUP: true,
       PUBLIC_DELIVERY: false,
-      PUBLIC_PIX_ONLINE: false,
+      // Canario: nao ha mais parede de catalogo sobre o Pix, entao o opt-in vale.
+      PUBLIC_PIX_ONLINE: PIX_CANARIO_LIGADO,
       PUBLIC_CARD_ONLINE: false,
       PUBLIC_VOUCHER_ON_DELIVERY: false,
       AI_MODE: 'off',
@@ -154,7 +186,6 @@ describe('release capabilities', () => {
     expect(releaseCapabilityIssues(requested)).toEqual(
       expect.arrayContaining([
         { code: 'DL_01_NOT_CERTIFIED', name: 'PUBLIC_DELIVERY' },
-        { code: 'PX_01_PX_02_NOT_CERTIFIED', name: 'PUBLIC_PIX_ONLINE' },
         { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
         {
           code: 'PUBLIC_LINK_NOT_REVALIDATED',
@@ -196,7 +227,8 @@ describe('release capabilities', () => {
 
     it('mantem os stop-ships desligados mesmo com opt-in e dependencias', () => {
       expect(resolveReleaseCapabilities(ligado)).toMatchObject({
-        PUBLIC_PIX_ONLINE: false,
+        // Canario: o Pix passa a seguir o opt-in; o resto continua parede.
+        PUBLIC_PIX_ONLINE: PIX_CANARIO_LIGADO,
         PUBLIC_CARD_ONLINE: false,
         PUBLIC_VOUCHER_ON_DELIVERY: false,
         IFOOD_ENABLED: false,
@@ -204,7 +236,6 @@ describe('release capabilities', () => {
       });
       expect(releaseCapabilityIssues(ligado)).toEqual(
         expect.arrayContaining([
-          { code: 'PX_01_PX_02_NOT_CERTIFIED', name: 'PUBLIC_PIX_ONLINE' },
           { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
           {
             code: 'PUBLIC_LINK_NOT_REVALIDATED',
