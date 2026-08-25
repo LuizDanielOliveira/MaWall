@@ -1,7 +1,15 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { BillsModule } from '../bills/bills.module';
-import { MercadoPagoProviderRegistry } from './mercadopago-provider.registry';
+import {
+  MERCADOPAGO_TOKEN_REFRESHER,
+  MercadoPagoProviderRegistry,
+} from './mercadopago-provider.registry';
+import { MercadoPagoOAuthService } from './mercadopago-oauth.service';
+import {
+  MercadoPagoCallbackController,
+  MercadoPagoLinkController,
+} from './mercadopago-oauth.controller';
 import { MercadoPagoWebhookAuthenticityPolicy } from './mercadopago-webhook-authenticity';
 import { MercadoPagoWebhookController } from './mercadopago-webhook.controller';
 import { PagSeguroWebhookAuthenticityPolicy } from './pagseguro-webhook-authenticity';
@@ -29,15 +37,28 @@ import { RefundIntentService } from './refund-intent.service';
     PaymentsController,
     PagSeguroWebhookController,
     MercadoPagoWebhookController,
+    MercadoPagoLinkController,
+    MercadoPagoCallbackController,
   ],
   providers: [
     PagSeguroClient,
     PagSeguroWebhookAuthenticityPolicy,
     MercadoPagoWebhookAuthenticityPolicy,
+    MercadoPagoOAuthService,
     MercadoPagoProviderRegistry,
     {
       provide: PIX_ONLINE_PROVIDER_REGISTRY,
       useExisting: MercadoPagoProviderRegistry,
+    },
+    /*
+     * O renovador e o proprio servico de OAuth. Amarrado por SIMBOLO e nao por
+     * classe para que o registry nao dependa dele em tempo de compilacao: o
+     * registry e o caminho do DINHEIRO e precisa poder ser instanciado num
+     * teste sem arrastar troca de token, HTTP e cofre atras.
+     */
+    {
+      provide: MERCADOPAGO_TOKEN_REFRESHER,
+      useExisting: MercadoPagoOAuthService,
     },
     PaymentChargesService,
     RefundIntentService,

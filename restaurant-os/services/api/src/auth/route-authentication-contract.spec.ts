@@ -69,6 +69,15 @@ const EXPECTED_PUBLIC_ROUTES = [
   // quais vulnerabilidades conhecidas se aplicam.
   'GET /health/version',
   'GET /metrics',
+  // Volta do OAuth do Mercado Pago. Quem retorna da tela do provedor nao carrega
+  // sessao nossa, e por isso o que autentica e o `state` assinado por HMAC,
+  // emitido na metade AUTENTICADA do fluxo (POST /payments/accounts/.../link,
+  // com permissao e segundo fator) e amarrado a uma linha que nos criamos para
+  // a filial em que o operador ja estava logado. Nenhum identificador de filial
+  // vindo da URL e aceito — sem isso, alguem chamaria este callback com um
+  // `code` proprio e a filial de outra pessoa, e passaria a receber as vendas
+  // dela sem que nada parecesse errado.
+  'GET /payments/accounts/mercadopago/callback',
   'GET /v1/branches',
   'GET /v1/orders',
   'GET /v1/orders/:id',
@@ -85,6 +94,13 @@ const EXPECTED_PUBLIC_ROUTES = [
   'POST /auth/support/stop',
   'POST /integrations/v1/providers/:provider/connections/:publicId/events',
   'POST /payments/webhooks/pagseguro',
+  // Webhook do Mercado Pago. Autentica a origem por HMAC-SHA256 sobre o
+  // manifesto `id;request-id;ts` do provedor, fail-closed e SEM valvula de
+  // escape — a que existe no do PagBank nasceu de uma necessidade real (o
+  // sandbox dele nao assina) que aqui nao existe. O corpo nao tem autoridade:
+  // ele so aponta QUAL cobranca olhar, e quem decide "pago" e a re-consulta
+  // autenticada feita com a credencial DA FILIAL dona daquela cobranca.
+  'POST /payments/webhooks/mercadopago',
   // Webhook do iFood. Porta SEPARADA da de cima porque o segredo é do outro
   // lado: lá a assinatura é a nossa (emitida por `rotateSecret`), aqui é a do
   // parceiro sobre o corpo cru. O que NÃO se separa é o que acontece depois —
