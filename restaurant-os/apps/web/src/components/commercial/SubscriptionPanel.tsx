@@ -319,7 +319,7 @@ function subscriptionStatus(t: Translator, value: string) {
   } as Record<string, string>)[value];
   // O fallback devolve o valor CRU. Sem as duas chaves acima, o dono do
   // restaurante leria "SUSPENSION_SCHEDULED" em caixa alta e em ingles, na tela
-  // que existe justamente para avisá-lo com clareza.
+  // que existe justamente para avisa-lo com clareza.
   return key ? t(key) : value;
 }
 

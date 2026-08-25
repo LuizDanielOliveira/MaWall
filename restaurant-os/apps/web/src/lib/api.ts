@@ -2196,11 +2196,11 @@ export type CommercialEntitlement = {
 };
 
 /**
- * Espelho MANUAL do enum `SubscriptionStatus` do servidor. Ele não é gerado —
- * quando a régua de inadimplência ganhou `LIMITED` (D+15) e
- * `SUSPENSION_SCHEDULED` (D+25) em 25/08/2026, o TypeScript só reclamou onde
+ * Espelho MANUAL do enum `SubscriptionStatus` do servidor. Ele nao e gerado —
+ * quando a regua de inadimplencia ganhou `LIMITED` (D+15) e
+ * `SUSPENSION_SCHEDULED` (D+25) em 25/08/2026, o TypeScript so reclamou onde
  * havia narrowing exaustivo; na maioria dos pontos o valor viaja como string e
- * passaria calado, chegando à tela em caixa alta e em inglês.
+ * passaria calado, chegando a tela em caixa alta e em ingles.
  */
 export type CommercialSubscriptionStatus =
   | "TRIAL"
@@ -6305,7 +6305,7 @@ export const api = {
       graceEndsAt?: string | null;
       /**
        * A data e hora prometida ao restaurante no aviso de D+25. O servidor
-       * RECUSA `SUSPENSION_SCHEDULED` sem ela — um aviso formal sem data é pior
+       * RECUSA `SUSPENSION_SCHEDULED` sem ela — um aviso formal sem data e pior
        * do que aviso nenhum.
        */
       suspensionScheduledFor?: string | null;
