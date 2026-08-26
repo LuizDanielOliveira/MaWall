@@ -45,6 +45,7 @@ import {
   moneyInputErrorKey,
   parseMoneyInput,
 } from "../../ui/formatters";
+import { paymentMethodLabel } from "../billing/billing.utils";
 import { PrintButton } from "../documents/PrintButton";
 import "./payment-panel.css";
 
@@ -77,6 +78,21 @@ const PIX_POLL_MS = 3_000;
  * "Mais metodos".
  */
 const MORE_METHODS: PaymentMethod[] = ["VOUCHER", "COURTESY"];
+
+/*
+ * Icone para o que a LIQUIDACAO produz, e nao o operador.
+ *
+ * Espelha a distincao que os rotulos ja fazem: QR para o Pix que veio do
+ * gateway, cartao para o cobrado no link, e a carteira das maquininhas para o
+ * aparelho que o sistema mandou cobrar. `CHANNEL_PREPAID` e `PENDING` caem no
+ * generico de proposito — nao sao trilho nosso.
+ */
+const SETTLED_METHOD_ICON: Partial<Record<PaymentMethod, LucideIcon>> = {
+  PIX_ONLINE: QrCode,
+  CARD_ONLINE: CreditCard,
+  CARD_TERMINAL_CREDIT: WalletCards,
+  CARD_TERMINAL_DEBIT: WalletCards,
+};
 
 /* Metodos que passam por maquininha: o operador espera o terminal responder. */
 const TERMINAL_METHODS: PaymentMethod[] = ["DEBIT_MACHINE", "CREDIT_MACHINE"];
@@ -419,6 +435,27 @@ export function PaymentPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, bill.id, pixCharge?.id, pixCharge?.status]);
 
+  /*
+   * O QUE NAO SE ESCOLHE TAMBEM PRECISA DE NOME — e ate 26/08/2026 nao tinha.
+   *
+   * `methodOptions` e a lista do que o OPERADOR pode marcar. Mas a comanda
+   * tambem recebe lancamentos que nascem da LIQUIDACAO: `PIX_ONLINE`,
+   * `CARD_ONLINE`, as duas maquininhas do sistema e o pre-pago do marketplace.
+   * Nenhum deles esta (nem pode estar) na lista de registrar a mao — o proprio
+   * tipo `PaymentMethod` diz isso: "aparece nos rotulos e nos relatorios, e em
+   * nenhuma lista de registrar pagamento".
+   *
+   * O fallback antigo dava a TODOS eles o rotulo `methodPending`, "Pendente".
+   * Era a palavra oposta ao que aconteceu: sao exatamente os metodos em que o
+   * dinheiro JA entrou, conferido contra o provedor antes de virar linha. Um
+   * Pix online liquidado aparecia na mesa como "Pendente" — e o operador, lendo
+   * pendencia onde ha pagamento, ou cobra de novo ou segura a mesa esperando
+   * algo que ja chegou.
+   *
+   * `paymentMethodLabel` e o catalogo canonico, exaustivo por tipo, que os
+   * relatorios e a gaveta ja usam. Aqui ele passa a ser a segunda parada, e a
+   * unica coisa que continua caindo em "Pendente" e o proprio `PENDING`.
+   */
   function methodMeta(value: PaymentMethod): {
     label: string;
     Icon: LucideIcon;
@@ -426,8 +463,8 @@ export function PaymentPanel({
     const option = methodOptions.find((candidate) => candidate.value === value);
     if (option) return { label: option.label, Icon: option.Icon };
     return {
-      label: t("tableOps.paypanel.methodPending"),
-      Icon: Coins,
+      label: paymentMethodLabel(t, value),
+      Icon: SETTLED_METHOD_ICON[value] ?? Coins,
     };
   }
 
