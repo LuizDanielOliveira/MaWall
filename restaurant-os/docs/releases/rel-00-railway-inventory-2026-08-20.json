@@ -233,7 +233,9 @@
         "rootDirectory": "/restaurant-os"
       },
       "variables": {
-        "missingRequiredNames": [],
+        "missingRequiredNames": [
+          "TERMINAL_PAYMENTS"
+        ],
         "names": [
           "AI_DAILY_COST_CAP_CENTS",
           "AI_MODE",
@@ -338,7 +340,6 @@
           "SELF_SERVICE_ONBOARDING",
           "SUPER_ADMIN_EMAILS",
           "TENANT_GUARD_MODE",
-          "TERMINAL_PAYMENTS",
           "TRUST_PROXY",
           "VAPID_PRIVATE_KEY",
           "VAPID_PUBLIC_KEY",
@@ -675,7 +676,9 @@
         "rootDirectory": "/restaurant-os"
       },
       "variables": {
-        "missingRequiredNames": [],
+        "missingRequiredNames": [
+          "TERMINAL_PAYMENTS"
+        ],
         "names": [
           "AI_MODE",
           "ALERTS_ENGINE_ENABLED",
@@ -761,7 +764,6 @@
           "SECRETS_MASTER_KEY",
           "SELF_SERVICE_ONBOARDING",
           "TENANT_GUARD_MODE",
-          "TERMINAL_PAYMENTS",
           "TRUST_PROXY",
           "WEBHOOKS_ENABLED",
           "WORKER_HEALTH_ENABLED"
@@ -1293,7 +1295,9 @@
         "rootDirectory": "/restaurant-os"
       },
       "variables": {
-        "missingRequiredNames": [],
+        "missingRequiredNames": [
+          "TERMINAL_PAYMENTS"
+        ],
         "names": [
           "AI_MODE",
           "ALERTS_ENGINE_ENABLED",
@@ -1365,7 +1369,6 @@
           "SECRETS_MASTER_KEY",
           "SELF_SERVICE_ONBOARDING",
           "TENANT_GUARD_MODE",
-          "TERMINAL_PAYMENTS",
           "TRUST_PROXY",
           "WEBHOOKS_ENABLED",
           "WORKER_HEALTH_ENABLED"
@@ -1471,7 +1474,9 @@
         "rootDirectory": "/restaurant-os"
       },
       "variables": {
-        "missingRequiredNames": [],
+        "missingRequiredNames": [
+          "TERMINAL_PAYMENTS"
+        ],
         "names": [
           "AI_MODE",
           "ALERTS_ENGINE_ENABLED",
@@ -1543,7 +1548,6 @@
           "SECRETS_MASTER_KEY",
           "SELF_SERVICE_ONBOARDING",
           "TENANT_GUARD_MODE",
-          "TERMINAL_PAYMENTS",
           "TRUST_PROXY",
           "WEBHOOKS_ENABLED",
           "WORKER_HEALTH_ENABLED"
@@ -1649,7 +1653,9 @@
         "rootDirectory": "/restaurant-os"
       },
       "variables": {
-        "missingRequiredNames": [],
+        "missingRequiredNames": [
+          "TERMINAL_PAYMENTS"
+        ],
         "names": [
           "AI_MODE",
           "ALERTS_ENGINE_ENABLED",
@@ -1728,7 +1734,6 @@
           "SECRETS_MASTER_KEY",
           "SELF_SERVICE_ONBOARDING",
           "TENANT_GUARD_MODE",
-          "TERMINAL_PAYMENTS",
           "TRUST_PROXY",
           "WEBHOOKS_ENABLED",
           "WORKER_HEALTH_ENABLED"
