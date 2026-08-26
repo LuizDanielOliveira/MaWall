@@ -365,10 +365,18 @@ export class PublicStoreController {
          * politica de 3DS). Espremer isso em `pix: 'card'` obrigaria a tela a
          * escolher entre as duas formas e a inventar os quatro campos.
          *
-         * `null` enquanto `PUBLIC_CARD_ONLINE` estiver fechada — que e o estado
-         * de hoje por BLK-CARD-001 —, e a loja se comporta exatamente como se
-         * esta frente nao existisse. A regra do storefront e a mesma do resto
-         * deste payload: ausente ou nulo significa DESLIGADO.
+         * `null` enquanto `PUBLIC_CARD_ONLINE` estiver fechada, e a loja se
+         * comporta exatamente como se esta frente nao existisse. A regra do
+         * storefront e a mesma do resto deste payload: ausente ou nulo
+         * significa DESLIGADO.
+         *
+         * Ate 26/08/2026 este comentario dizia que a capacidade fechada "e o
+         * estado de hoje por BLK-CARD-001". O dono aprovou aquele bloqueio
+         * naquele dia e a parede de catalogo saiu, entao a frase virou mentira:
+         * a capacidade nao esta mais fechada por decreto do catalogo — ela
+         * segue a env, nasce `false` por ausencia, e a filial (vinculo OAuth
+         * com chave publica gravada, mais a politica local dela) e a segunda
+         * chave.
          */
         card: resolveOnlineCardPolicy({
           releaseEnabled: release.PUBLIC_CARD_ONLINE,

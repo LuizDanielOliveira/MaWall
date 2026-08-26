@@ -57,29 +57,52 @@ const DATAMODEL_FINGERPRINT =
  * O KILL-SWITCH DO CANÁRIO NÃO PODE CUSTAR EVIDÊNCIA — e as outras paredes não
  * podem ganhar essa folga junto.
  *
- * Este par nasceu de uma revisão adversarial em 25/08/2026: ao virar
+ * Este trio nasceu de uma revisão adversarial em 25/08/2026: ao virar
  * `PUBLIC_PIX_ONLINE` para "true" no perfil, desligar a variável em produção
  * (a forma mais rápida de abortar o canário) passaria a produzir
  * `RELEASE_FEATURE_FLAG_MISMATCH`. Um controle de segurança que custa caro
  * puxar é um controle que não se puxa.
  *
- * O primeiro caso prova que o freio pode ser puxado. O SEGUNDO é o que impede
- * a folga de virar buraco: `PUBLIC_CARD_ONLINE` divergindo continua sendo
- * problema. Sem ele, alguém acrescenta uma chave ao mapa de reversíveis e
- * nenhum teste percebe.
+ * Os dois primeiros casos provam que o freio pode ser puxado — um por trilho
+ * que saiu da parede de catálogo. O do cartão entrou em 26/08/2026, quando o
+ * dono aprovou `BLK-CARD-001`: a decisão dele nomeia `PUBLIC_CARD_ONLINE=false`
+ * na env como kill-switch rápido "que por desenho não invalida a evidência de
+ * release", e essa frase precisa de um teste que a segure
+ * (docs/releases/cartao-online-decisao-do-dono-2026-08-26.md).
+ *
+ * O ÚLTIMO É O QUE IMPEDE A FOLGA DE VIRAR BURACO, e ele PRECISOU trocar de
+ * alvo. Até 26/08 o alvo era `PUBLIC_CARD_ONLINE` — exatamente a chave que
+ * acabou de entrar no mapa de reversíveis, o que teria deixado o caso
+ * vermelho. Apagá-lo teria removido a única prova de que a lista de reversíveis
+ * é estreita; então ele passou a mirar `TERMINAL_PAYMENTS`, que continua atrás
+ * de `BLK-TEF-001` (`BLOCKED_HARDWARE`) e é a última parede de dinheiro de pé.
+ * Sem este caso, alguém acrescenta uma chave ao mapa e nenhum teste percebe.
  */
 test("ambiente com o canário do Pix revertido continua íntegro", () => {
+  // O `assert.equal` NÃO é decoração. Sem ele o caso passa VAZIO: se alguém
+  // devolver a capacidade a "false" no perfil, o spread já entrega "false" e a
+  // igualdade exata basta — o teste ficaria verde sem exercitar folga nenhuma,
+  // e a chave sobraria no mapa de reversíveis sem ninguém notar. Pinar o
+  // estado DECLARADO é o que faz o caso medir a distância entre perfil e env.
+  assert.equal(BETA_PROFILE.PUBLIC_PIX_ONLINE, "true");
   const report = releaseReport();
   report.featureFlags = { ...BETA_PROFILE, PUBLIC_PIX_ONLINE: "false" };
   assert.deepEqual(releaseProblems(report), []);
 });
 
+test("ambiente com o cartão revertido continua íntegro", () => {
+  assert.equal(BETA_PROFILE.PUBLIC_CARD_ONLINE, "true");
+  const report = releaseReport();
+  report.featureFlags = { ...BETA_PROFILE, PUBLIC_CARD_ONLINE: "false" };
+  assert.deepEqual(releaseProblems(report), []);
+});
+
 test("divergência em capacidade NÃO reversível continua reprovando", () => {
   const report = releaseReport();
-  report.featureFlags = { ...BETA_PROFILE, PUBLIC_CARD_ONLINE: "true" };
+  report.featureFlags = { ...BETA_PROFILE, TERMINAL_PAYMENTS: "true" };
   assert.ok(
     releaseProblems(report).includes(
-      "RELEASE_FEATURE_FLAG_MISMATCH:PUBLIC_CARD_ONLINE",
+      "RELEASE_FEATURE_FLAG_MISMATCH:TERMINAL_PAYMENTS",
     ),
   );
 });

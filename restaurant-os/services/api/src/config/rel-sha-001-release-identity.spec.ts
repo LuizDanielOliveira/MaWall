@@ -140,14 +140,21 @@ describe('REL-SHA-001 identidade de release do processo', () => {
     const limpo = checkProductionDeploy(productionEnvironment(), 'api');
     expect(limpo).toEqual({ ok: true, issues: [] });
 
-    // Ate 25/08/2026 o segundo caso proibido era PUBLIC_PIX_ONLINE. Ele virou
-    // canario (motivo em release-capabilities.ts); o cartao ocupa o lugar aqui
-    // porque o que este teste mede e a FORMA do relatorio com duas recusas de
-    // familias diferentes, nao qual capacidade especifica esta fechada.
+    // O QUE ESTE TESTE MEDE E A FORMA DO RELATORIO — duas recusas de familias
+    // diferentes, cada issue com exatamente `code` e `name`, e nenhum VALOR
+    // recebido no serializado. QUAL capacidade esta fechada e acidente, e por
+    // isso o alvo ja mudou duas vezes sem o caso perder nada:
+    //   - ate 25/08/2026 era PUBLIC_PIX_ONLINE, que virou canario;
+    //   - ate 26/08/2026 era PUBLIC_CARD_ONLINE, ate o dono aprovar
+    //     BLK-CARD-001 (docs/releases/cartao-online-decisao-do-dono-2026-08-26.md);
+    //   - hoje e TERMINAL_PAYMENTS, sob BLK-TEF-001. `BLOCKED_HARDWARE` nao se
+    //     fecha com assinatura: a evidencia e venda, cancelamento, QUEDA,
+    //     retomada e settlement em aparelho real. E a parede de dinheiro que
+    //     sobrou de pe, e enquanto ela estiver la este caso tem alvo.
     const proibido = checkProductionDeploy(
       productionEnvironment({
         IMPERSONATION_ENABLED: 'true',
-        PUBLIC_CARD_ONLINE: 'true',
+        TERMINAL_PAYMENTS: 'true',
       }),
       'api',
     );
@@ -156,7 +163,7 @@ describe('REL-SHA-001 identidade de release do processo', () => {
     expect(proibido.issues).toEqual(
       expect.arrayContaining([
         { code: 'SUP_01_NOT_CERTIFIED', name: 'IMPERSONATION_ENABLED' },
-        { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
+        { code: 'BLK_TEF_001_NOT_CERTIFIED', name: 'TERMINAL_PAYMENTS' },
       ]),
     );
     for (const issue of proibido.issues) {

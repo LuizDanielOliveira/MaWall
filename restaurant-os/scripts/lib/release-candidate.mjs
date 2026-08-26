@@ -39,7 +39,7 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
 
 /**
  * O VALOR QUE O AMBIENTE PODE TER SEM INVALIDAR A EVIDÊNCIA, quando a
- * capacidade é um canário com critério de reversão.
+ * capacidade saiu da parede de catálogo com critério de reversão escrito.
  *
  * POR QUE ISTO EXISTE — um defeito de desenho apanhado por revisão adversarial
  * em 25/08/2026, antes de ir para produção. Ao virar `PUBLIC_PIX_ONLINE` para
@@ -55,21 +55,36 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
  *
  * A separação que resolve, e ela é deliberada:
  *   - o MANIFESTO (`docs/releases/*.json`) declara a INTENÇÃO e continua exato.
- *     Reverter o canário é mudança de código — 8 arquivos, listados no critério
- *     de reversão — e o manifesto muda junto, como qualquer intenção muda.
- *   - o AMBIENTE pode legitimamente estar nos dois estados enquanto o canário
- *     corre. Aqui a igualdade cede, e só para as chaves listadas abaixo.
+ *     Reverter é mudança de código — 8 arquivos, listados no critério de
+ *     reversão — e o manifesto muda junto, como qualquer intenção muda.
+ *   - o AMBIENTE pode legitimamente estar nos dois estados. Aqui a igualdade
+ *     cede, e só para as chaves listadas abaixo.
  *
  * Quem conta o estado de FATO não é este arquivo: `/health/version` publica
- * `featureFlags.PUBLIC_PIX_ONLINE`, e o watchdog o lê. Aceitar aqui não
- * esconde nada — move a pergunta para quem sabe respondê-la.
+ * `featureFlags`, e o watchdog o lê. Aceitar aqui não esconde nada — move a
+ * pergunta para quem sabe respondê-la.
  *
- * ESTE MAPA ESVAZIA quando o canário resolver: com a conciliação D+1 batendo,
+ * O CARTÃO ENTROU EM 26/08/2026, e entrou porque a decisão do dono nomeou
+ * exatamente este mecanismo: *"kill-switch rápido, que não é reversão
+ * definitiva: `PUBLIC_CARD_ONLINE=false` na env de produção. Por desenho, isso
+ * não invalida a evidência de release"*
+ * (docs/releases/cartao-online-decisao-do-dono-2026-08-26.md). Essa frase só é
+ * verdade se a chave estiver aqui — sem ela, o freio do cartão custaria
+ * evidência, que é a falha de 25/08 repetida com outro nome.
+ *
+ * ESTA LISTA É ESTREITA DE PROPÓSITO, e a estreiteza tem prova própria: em
+ * `scripts/tests/release-rehearsal.test.mjs` há um caso negativo que exige que
+ * uma capacidade FORA daqui continue reprovando ao divergir. Hoje esse caso usa
+ * TERMINAL_PAYMENTS. Acrescentar uma chave aqui sem olhar aquele caso é como a
+ * folga vira buraco.
+ *
+ * CADA ENTRADA SAI quando o trilho dela resolver: com a evidência batendo,
  * `"true"` vira o único valor legítimo; sem ela, a parede volta e o único
- * legítimo é `"false"`. Nos dois casos esta entrada sai.
+ * legítimo é `"false"`. Nos dois casos a entrada sai.
  */
 export const BETA_PROFILE_CANARY_REVERSIBLE = Object.freeze({
   PUBLIC_PIX_ONLINE: "false",
+  PUBLIC_CARD_ONLINE: "false",
 });
 
 /**
@@ -115,10 +130,21 @@ export const BETA_PROFILE = Object.freeze({
   // divergir em silencio. O motivo do canario, e o criterio que o reverte, estao
   // em services/api/src/config/release-capabilities.ts.
   PUBLIC_PIX_ONLINE: "true",
-  // Cartao esta em BLOCKED_EXTERNAL_CONTRACT (provider, KYC, 3DS, antifraude
-  // e escopo PCI); iFood/writes permanecem paredes de certificacao. Em ambos os
-  // casos producao resolve "false" ate a prova correspondente.
-  PUBLIC_CARD_ONLINE: "false",
+  // CARTAO ONLINE (26/08/2026). Ate esta data a linha dizia "false" e o
+  // comentario explicava que o cartao estava em BLOCKED_EXTERNAL_CONTRACT
+  // (provider, KYC, 3DS, antifraude e escopo PCI) — o valor era CONSEQUENCIA da
+  // parede, nao escolha: producao resolvia "false" mesmo com a env pedindo
+  // "true", entao declarar outra coisa aqui teria sido mentira.
+  //
+  // O dono aprovou BLK-CARD-001 e a parede saiu do catalogo; o valor virou
+  // escolha, e a escolha esta em
+  // docs/releases/cartao-online-decisao-do-dono-2026-08-26.md. Como no Pix,
+  // esta linha nao e so expectativa de manifesto: `release-rehearsal.mjs`
+  // compara RELEASE_FEATURE_FLAGS do ambiente REAL contra este perfil, entao
+  // "true" aqui OBRIGA PUBLIC_CARD_ONLINE de producao a estar "true" — perfil e
+  // realidade nao podem divergir em silencio. O freio continua barato: a chave
+  // esta em BETA_PROFILE_CANARY_REVERSIBLE logo acima.
+  PUBLIC_CARD_ONLINE: "true",
   // A maquininha esta em BLOCKED_HARDWARE (BLK-TEF-001): a evidencia que fecha
   // aquele bloqueio nao e um teste, e venda, cancelamento, QUEDA, retomada e
   // settlement em aparelho real — e a queda no meio de uma cobranca, com o
@@ -397,7 +423,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     statementSha256:
       "dba7d8cb53b5acf8d8f72fb4ed293561029ac412649ee606790529735762bc8b",
     rationale:
-      "adiciona CARD_ONLINE a PaymentMethod sem default ou backfill; PUBLIC_CARD_ONLINE barra fluxo publico e registro central antes da certificacao",
+      "adiciona CARD_ONLINE a PaymentMethod sem default ou backfill; a janela N-1 desta migracao fechou por CONVERGENCIA (a migracao e de 18/08/2026 e a frota inteira roda SHA posterior — o vigia externo de 26/08 acusou RELEASE_IDENTITY_DIVERGED, e nao FLEET_UNHEALTHY, o que prova frota internamente consistente servindo o HEAD do main), nao pela flag — por isso a decisao do dono de 26/08 que liga PUBLIC_CARD_ONLINE nao a reabre: nenhum leitor vivo desconhece CARD_ONLINE",
   },
   {
     path: "services/api/prisma/migrations/20260818020000_cartao_online_no_link/migration.sql",
@@ -405,7 +431,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     statementSha256:
       "2e59d53aaf382b6b5a14c41b1af0e6bed1935a333781e7a0cd55522189c6ca41",
     rationale:
-      "adiciona CARD_ONLINE a PublicOrderPaymentIntent sem default ou backfill; o mesmo stop-ship de cartao impede a intencao nova durante convivencia com N-1",
+      "adiciona CARD_ONLINE a PublicOrderPaymentIntent sem default ou backfill; mesma convergencia do enum irmao acima, e pela mesma data — o argumento nao pode ser o stop-ship, que saiu em 26/08/2026, e nao precisa ser: o valor novo e de 18/08 e nao ha processo vivo anterior a ele",
   },
   /*
    * A REGUA DE INADIMPLENCIA (25/08/2026) — quatro excecoes, e o argumento e o

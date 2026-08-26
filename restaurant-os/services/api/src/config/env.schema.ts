@@ -160,6 +160,22 @@ export const envSchema = z
     PUBLIC_DELIVERY: z.enum(['true', 'false']).optional(),
     PUBLIC_PIX_ONLINE: z.enum(['true', 'false']).optional(),
     PUBLIC_CARD_ONLINE: z.enum(['true', 'false']).optional(),
+    /*
+     * A MAQUININHA ERA A UNICA DAS TREZE QUE NAO ESTAVA AQUI.
+     *
+     * `TERMINAL_PAYMENTS` entrou no catalogo de capacidades em 26/08/2026 e nao
+     * entrou nesta lista. As outras doze estao todas, e a assimetria e o
+     * defeito: sem a declaracao a variavel nao passa pelo enum ('true'/'false'),
+     * entao um `TERMINAL_PAYMENTS=1` ou `=yes` no painel viraria "desligado" em
+     * silencio, sem uma linha de erro no boot, num trilho que move dinheiro.
+     *
+     * O conserto de uma linha vale menos que a prova ao lado dele: um caso em
+     * `release-capabilities.spec.ts` percorre `RELEASE_CAPABILITY_KEYS` e exige
+     * que TODA capacidade tenha declaracao aqui. Capacidade nova nasce
+     * reprovando ate alguem escrever a linha — que e a unica forma de a
+     * decima-quarta nao repetir isto.
+     */
+    TERMINAL_PAYMENTS: z.enum(['true', 'false']).optional(),
     PUBLIC_VOUCHER_ON_DELIVERY: z.enum(['true', 'false']).optional(),
     AI_MODE: z.enum(['off', 'shadow', 'read-only', 'autonomous']).optional(),
     IFOOD_ENABLED: z.enum(['true', 'false']).optional(),

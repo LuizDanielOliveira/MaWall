@@ -240,22 +240,31 @@ describe('BillsService workflow guards', () => {
   });
 
   /*
-   * A ENV DO PIX VIROU 'false' EM 25/08/2026, e a mudanca e so de fixture.
+   * AS DUAS ENVS VIRARAM 'false', UMA DE CADA VEZ, E POR MOTIVOS IGUAIS.
    *
-   * O caso pedia `PUBLIC_PIX_ONLINE: 'true'` e contava com a parede de catalogo
-   * para derruba-lo em producao — a parede virou canario
-   * (release-capabilities.ts), entao a recusa passa a vir da propria env. O que
-   * este teste guarda nao mudou: a porta HUMANA de recebimento recusa o metodo
-   * ANTES de tocar o banco, e nao depois. `PUBLIC_CARD_ONLINE` continua 'true'
-   * de proposito — ali a parede segue de pe, e o caso do cartao ainda prova
-   * que ela vence a env.
+   * Em 25/08/2026 foi a do Pix: o caso pedia `PUBLIC_PIX_ONLINE: 'true'` e
+   * contava com a parede de catalogo para derruba-lo em producao. A parede
+   * virou canario e a recusa passou a vir da propria env. Na epoca ficou
+   * escrito aqui que `PUBLIC_CARD_ONLINE` continuava 'true' de proposito,
+   * "porque ali a parede segue de pe".
+   *
+   * Em 26/08/2026 ela nao segue mais: o dono aprovou BLK-CARD-001 e o cartao
+   * saiu da lista (ver docs/releases/cartao-online-decisao-do-dono-2026-08-26.md).
+   * O caso do cartao virou o unico vermelho da suite inteira — e virou pelo
+   * motivo certo, porque ele afirmava exatamente a parede que acabou de cair.
+   *
+   * O QUE ESTE TESTE GUARDA NAO MUDOU NAS DUAS VEZES: a porta HUMANA de
+   * recebimento recusa o metodo ANTES de tocar o banco, e nao depois. Um garcom
+   * nao anota "cartao online" numa comanda quando o trilho esta desligado — e
+   * se anotasse, fecharia a conta como paga sem dinheiro nenhum em lugar nenhum.
+   * O que mudou foi so DE ONDE vem a recusa: do catalogo para a env.
    */
   it.each([
-    [PaymentMethod.PIX_ONLINE, 'Pix online', 'false'],
-    [PaymentMethod.CARD_ONLINE, 'Cartao online', 'true'],
+    [PaymentMethod.PIX_ONLINE, 'Pix online', 'false', 'true'],
+    [PaymentMethod.CARD_ONLINE, 'Cartao online', 'true', 'false'],
   ] as const)(
     'bloqueia %s no registro central quando a capacidade esta desligada',
-    async (method, message, pixEnv) => {
+    async (method, message, pixEnv, cardEnv) => {
       const { prisma, service } = createService(
         {
           bill: {
@@ -271,7 +280,7 @@ describe('BillsService workflow guards', () => {
           PUBLIC_STORE_ENABLED: 'true',
           PUBLIC_STOREFRONT: 'true',
           PUBLIC_PIX_ONLINE: pixEnv,
-          PUBLIC_CARD_ONLINE: 'true',
+          PUBLIC_CARD_ONLINE: cardEnv,
         },
       );
 

@@ -152,19 +152,49 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
   // configurados, producao deve continuar sem efeito externo.
   IFOOD_ENABLED: 'INT_01_NOT_CERTIFIED',
   INTEGRATION_WRITES_ENABLED: 'INT_01_NOT_CERTIFIED',
-  // NAO e falta de certificacao — e falta de CONTRATO. BLK-CARD-001
-  // (docs/program/blockers.md) e `BLOCKED_EXTERNAL_CONTRACT` com dono
-  // Owner/Payments/Legal: aprovar provider e modelo, KYC, 3DS, antifraude e
-  // escopo PCI e decisao humana que ainda nao foi tomada. Nenhum teste, nenhum
-  // documento de aceite e nenhuma prova tecnica escrita aqui dentro consegue
-  // fechar esse bloqueio — por isso o codigo dele nomeia o bloqueio, e nao uma
-  // homologacao pendente.
-  //
-  // Enquanto isto estiver aqui, `PUBLIC_CARD_ONLINE=true` em producao resolve
-  // `false` E o preflight recusa o boot nomeando a contradicao. O trabalho que
-  // o proprio registro do bloqueio autoriza — adapter token-only e fake — cabe
-  // inteiro atras desta parede.
-  PUBLIC_CARD_ONLINE: 'BLK_CARD_001_NOT_APPROVED',
+  /*
+   * O QUE EXISTIA AQUI, E POR QUE SAIU EM 26/08/2026.
+   *
+   * A entrada era `PUBLIC_CARD_ONLINE: 'BLK_CARD_001_NOT_APPROVED'`, e o
+   * proprio comentario dela dizia a coisa mais importante: NAO era falta de
+   * certificacao, era falta de CONTRATO. `BLK-CARD-001` e
+   * `BLOCKED_EXTERNAL_CONTRACT` com dono Owner/Payments/Legal, e a acao humana
+   * registrada e "aprovar provider/modelo, KYC, 3DS, antifraude e escopo PCI".
+   *
+   * NENHUM teste fecha um bloqueio desses — e o comentario antigo dizia isso
+   * com todas as letras. O que fecha e a decisao do dono, e ela foi tomada em
+   * 26/08/2026. Ver docs/releases/cartao-online-decisao-do-dono-2026-08-26.md,
+   * que registra o que foi aceito e o criterio de reversao.
+   *
+   * DUAS COISAS MUDARAM ENTRE A ESCRITA DA PAREDE E A DECISAO, e as duas
+   * baratearam o que estava sendo decidido:
+   *
+   *   1. O PROVEDOR. A parede foi escrita quando o trilho era PagBank, cuja
+   *      homologacao de cartao era uma fila externa. O trilho hoje e Mercado
+   *      Pago por OAuth de filial, e o Checkout API nao tem esse portao: a
+   *      credencial de producao transaciona. O que sobrava do bloqueio era
+   *      mesmo so a decisao.
+   *
+   *   2. O ESCOPO PCI. Com Secure Fields o numero, a validade e o CVV moram em
+   *      iframes do provedor: nao ha `value` para ler, nao ha evento que
+   *      carregue o valor, nao ha `ref` que aponte para dentro. O PAN nao passa
+   *      pelo servidor NEM pelo nosso JavaScript. Isso e o regime PCI mais leve
+   *      que existe, e era justamente "escopo PCI" que o bloqueio mandava
+   *      aprovar.
+   *
+   * O QUE NAO ANDOU JUNTO, e precisa continuar visivel:
+   *   - o POST do desafio 3DS continua NAO implementado. Quando o emissor pede
+   *     confirmacao, a loja diz isso e manda usar outra forma. E venda perdida
+   *     numa minoria de casos — nunca um desfecho errado, nunca dinheiro em
+   *     lugar errado. Sair da parede nao inventou esse caminho;
+   *   - nada foi medido contra conta real com cartao habilitado. Os cabecalhos
+   *     dos adapters distinguem, com todas as letras, o que foi medido do que
+   *     veio do contrato publicado;
+   *   - `PUBLIC_CARD_ONLINE` continua nascendo `false`. Sair daqui torna
+   *     POSSIVEL ligar, e nao liga nada sozinho: a filial ainda precisa de
+   *     vinculo OAuth com chave publica, e a politica local dela e a segunda
+   *     chave.
+   */
   /*
    * BLK-TEF-001 e BLOCKED_HARDWARE, dono Owner/Payments/Hardware Partner. A
    * evidencia que o fecha nao e um teste: e venda, cancelamento, QUEDA,
@@ -278,10 +308,12 @@ export function resolveReleaseCapabilities(
     // acrescentava fechadura nenhuma sobre o link; so cobrava do dono uma
     // decisao que ele nao queria tomar.
     //
-    // O QUE NAO ANDOU JUNTO: `PUBLIC_CARD_ONLINE` continua em
-    // BETA_BLOCKED_CONDITIONAL_CAPABILITIES sob BLK_CARD_001_NOT_APPROVED —
-    // em producao resolve `false` e o preflight recusa o boot. Mudou de quem
-    // esta linha DEPENDE, nao se o trilho esta liberado.
+    // ATE 26/08/2026 havia aqui uma ressalva dizendo que `PUBLIC_CARD_ONLINE`
+    // continuava atras de BLK-CARD-001. O dono decidiu o bloqueio naquele dia e
+    // a parede saiu; a ressalva ficaria mentindo. As DUAS linhas abaixo agora
+    // dependem so de si mesmas — o que continua sendo o ponto deste bloco:
+    // trilho de pagamento nao e superficie de vitrine, e quem fecha o link
+    // publico e o `PublicStoreGuard`, nao o `&& storefront` que morava aqui.
     PUBLIC_PIX_ONLINE: configuredBoolean(values.PUBLIC_PIX_ONLINE, false),
     PUBLIC_CARD_ONLINE: configuredBoolean(values.PUBLIC_CARD_ONLINE, false),
     // Sem acoplamento com a vitrine, pela mesma razao dos trilhos acima: a
