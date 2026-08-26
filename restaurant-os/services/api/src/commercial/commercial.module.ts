@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { HttpTransportModule } from '../integrations/http-transport.module';
+import { SecretsModule } from '../secrets/secrets.module';
 import { ConfigService } from '@nestjs/config';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { CommercialController } from './commercial.controller';
@@ -39,15 +40,29 @@ import { ResourceCapacityService } from './resource-capacity.service';
  */
 @Module({
   /*
-   * `HttpTransportModule` entrou em 26/08/2026 junto do adapter do Mercado
-   * Pago, que injeta INTEGRATION_HTTP_TRANSPORT. Este modulo nao tinha ARRAY
-   * de imports nenhum, e a licao ja foi paga uma vez: em `PaymentsModule` a
-   * mesma ausencia derrubou CINCO servicos no boot, com `node dist/main`
-   * saindo com codigo 1 e sem uma linha de log — a falha acontece antes de
-   * existir logger. Ver `grafo-de-injecao.spec.ts`, que e o unico spec que
-   * monta o container de verdade.
+   * OS DOIS IMPORTS SAO DO MESMO ADAPTER, e a segunda metade chegou atrasada.
+   *
+   * `MercadoPagoBillingChargeProvider` (26/08/2026) injeta QUATRO coisas:
+   * ConfigService, INTEGRATION_HTTP_TRANSPORT, PrismaService e
+   * SecretResolverService. Este modulo nao tinha ARRAY de imports nenhum, e a
+   * licao ja tinha sido paga uma vez: em `PaymentsModule` a mesma ausencia
+   * derrubou CINCO servicos no boot, com `node dist/main` saindo com codigo 1
+   * e sem uma linha de log — a falha acontece antes de existir logger.
+   *
+   * `HttpTransportModule` entrou naquele dia. `SecretsModule` NAO, e o defeito
+   * sobreviveu ao proprio comentario que avisava sobre ele. Ficou invisivel
+   * porque `SecretsModule` e `@Global()`: com o `AppModule` inteiro de pe o
+   * token esta disponivel em todo lugar e producao sobe. So quebra onde o
+   * modulo e montado SOZINHO — que e exatamente o que a suite de integracao
+   * faz, e ela nao roda no CI de PR (e `workflow_dispatch`). As 461 suites
+   * unitarias nao pegam porque TODAS constroem estas classes a mao.
+   *
+   * `IntegrationsModule` e `WebhooksModule` ja importam `SecretsModule`
+   * explicitamente apesar do `@Global()`, pela mesma razao: um modulo que
+   * depende de um token tem de DIZER que depende, senao a unica coisa que o
+   * segura de pe e a ordem em que outro modulo foi carregado.
    */
-  imports: [HttpTransportModule],
+  imports: [HttpTransportModule, SecretsModule],
   controllers: [
     CommercialController,
     CommercialPlatformController,

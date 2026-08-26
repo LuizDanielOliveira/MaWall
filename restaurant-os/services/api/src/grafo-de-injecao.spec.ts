@@ -1,6 +1,13 @@
+import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { AppModule } from './app.module';
+import { AuditModule } from './audit/audit.module';
+import { CommercialModule } from './commercial/commercial.module';
+import { DatabaseModule } from './database/database.module';
+import { PaymentsModule } from './payments/payments.module';
 import { PrismaService } from './database/prisma.service';
+import { ProjectionsModule } from './projections/projections.module';
+import { RealtimeModule } from './realtime/realtime.module';
 import { CARD_ONLINE_PROVIDER_REGISTRY } from './payments/card-online-provider.port';
 import { MercadoPagoCardRegistry } from './payments/mercadopago-card.registry';
 import { MercadoPagoProviderRegistry } from './payments/mercadopago-provider.registry';
@@ -35,19 +42,19 @@ import { PublicStoreController } from './public-store/public-store.controller';
  * teste ser PULADO em silencio na maquina de quem mais precisa dele — que e
  * exatamente como o defeito chegou em producao.
  */
+const prismaFalso = {
+  $connect: async () => undefined,
+  $disconnect: async () => undefined,
+  onModuleInit: async () => undefined,
+  onModuleDestroy: async () => undefined,
+  $on: () => undefined,
+  $transaction: async () => undefined,
+  $queryRaw: async () => [],
+  $executeRaw: async () => 0,
+};
+
 describe('o grafo de injecao monta', () => {
   it('o container resolve todo provider do AppModule', async () => {
-    const prismaFalso = {
-      $connect: async () => undefined,
-      $disconnect: async () => undefined,
-      onModuleInit: async () => undefined,
-      onModuleDestroy: async () => undefined,
-      $on: () => undefined,
-      $transaction: async () => undefined,
-      $queryRaw: async () => [],
-      $executeRaw: async () => 0,
-    };
-
     const modulo = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
       .useValue(prismaFalso)
@@ -107,6 +114,64 @@ describe('o grafo de injecao monta', () => {
     expect(
       (controller as unknown as { cardProviders?: unknown }).cardProviders,
     ).toBeInstanceOf(MercadoPagoCardRegistry);
+    await modulo.close();
+  }, 120_000);
+
+  /**
+   * O SEGUNDO CASO, e a classe de defeito que o primeiro NAO enxerga.
+   *
+   * O caso acima monta o `AppModule` inteiro. Isso responde "producao sobe?" e
+   * responde bem — mas responde bem DEMAIS: `SecretsModule`, `DatabaseModule` e
+   * `AuthModule` sao `@Global()`, entao basta que UM modulo qualquer do grafo
+   * os carregue para que os tokens deles fiquem disponiveis em todo lugar. Um
+   * modulo que injeta `SecretResolverService` sem importar `SecretsModule`
+   * passa aqui, todo dia, sem sintoma.
+   *
+   * Foi exatamente o que aconteceu em 26/08/2026: `CommercialModule` ganhou o
+   * adapter de cobranca do Mercado Pago, que injeta QUATRO dependencias, e o
+   * modulo declarou UMA das duas importacoes que faltavam. O sistema subiu. O
+   * que quebrou foi todo `Test.createTestingModule` que monta o modulo sozinho
+   * — e essa suite e `workflow_dispatch`, entao o CI de PR nao a executa.
+   *
+   * Este caso monta os modulos de dinheiro SOZINHOS, com o minimo explicito ao
+   * lado, e pergunta a unica coisa que o primeiro nao pergunta: este modulo se
+   * sustenta pelo que ele proprio declara, ou so pelo que outro carregou antes?
+   *
+   * ONDE FICA A LINHA, e por que ela nao e "zero globais".
+   *
+   * Este repositorio usa `@Global()` para INFRAESTRUTURA de verdade —
+   * configuracao, banco, auditoria, realtime — e dezenas de modulos contam com
+   * isso ha meses. Exigir que cada um os declare seria um refatoramento do
+   * projeto inteiro disfarçado de teste, e reprovaria codigo que nao tem
+   * defeito nenhum.
+   *
+   * Entao a infraestrutura entra aqui, nominalmente, e o que o teste cobra e o
+   * resto: toda dependencia de DOMINIO que o modulo injeta tem de vir de um
+   * `imports` que ele mesmo escreveu. `SecretsModule` NAO esta nesta lista de
+   * proposito — era ele que faltava, e e ele que o teste tem de continuar
+   * cobrando. Se amanha um modulo de dinheiro passar a injetar um servico de
+   * outro dominio sem importar o modulo dele, este caso fica vermelho antes do
+   * merge, e nao numa suite que o CI de PR nao executa.
+   */
+  it.each([
+    ['PaymentsModule', PaymentsModule],
+    ['CommercialModule', CommercialModule],
+  ])('%s se sustenta sozinho, sem o AppModule por baixo', async (_nome, alvo) => {
+    const modulo = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+        DatabaseModule,
+        AuditModule,
+        ProjectionsModule,
+        RealtimeModule,
+        alvo,
+      ],
+    })
+      .overrideProvider(PrismaService)
+      .useValue(prismaFalso)
+      .compile();
+
+    expect(modulo).toBeDefined();
     await modulo.close();
   }, 120_000);
 });
