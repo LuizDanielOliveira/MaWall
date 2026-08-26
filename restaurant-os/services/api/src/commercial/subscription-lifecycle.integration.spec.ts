@@ -86,8 +86,101 @@ describe('Subscription lifecycle (clock-driven)', () => {
     );
   });
 
+  /*
+   * A LIMPEZA QUE ESTE ARQUIVO NAO TINHA — e a razao de ela so passar a fazer
+   * falta agora.
+   *
+   * Enquanto o `tick` varria sob o contexto do teste, o guard INJETAVA
+   * `tenantId` em cada consulta e a varredura enxergava, sem querer, apenas o
+   * tenant do caso em execucao. Os tenants dos casos anteriores ficavam no
+   * banco descartavel e nao atrapalhavam ninguem — a suite era isolada por
+   * ACIDENTE, pelo mesmo defeito que este PR conserta.
+   *
+   * Com a varredura correta (escopo de sistema, como em producao), ela passa a
+   * enxergar TODOS os assinantes do banco, que e exatamente o que se espera
+   * dela. Sem esta limpeza, um caso herda as assinaturas dos anteriores e os
+   * contadores do relatorio (`chargesFailed`, `cyclesOpened`) somam trabalho
+   * que nao e dele — e a falha aparece longe de quem a causou.
+   *
+   * A ordem respeita as FKs: pagamentos, depois faturas, depois a assinatura.
+   * `Restrict` em `BillingInvoice_subscription_scope_fkey` recusa qualquer
+   * atalho.
+   *
+   * O `Tenant` em si NAO e apagado, e a omissao e deliberada: quem confunde a
+   * varredura e a ASSINATURA, nao a linha do tenant. Apaga-lo exigiria
+   * perseguir toda tabela que o referencia (`BillingEventReceipt` e a primeira
+   * a recusar) para limpar dado que nao muda o resultado de teste nenhum, num
+   * banco que e destruido ao fim da suite de qualquer forma.
+   */
+  afterEach(async () => {
+    await tenantFixture.runInTenant(async () => {
+      await prisma.billingPayment.deleteMany({ where: { tenantId } });
+      await prisma.billingInvoice.deleteMany({ where: { tenantId } });
+      await prisma.tenantSubscription.deleteMany({ where: { tenantId } });
+    });
+  });
+
   afterAll(async () => {
     if (prisma) await prisma.onModuleDestroy();
+  });
+
+  /*
+   * O TICK RODA SEM DONO — E TODO O RESTO DESTE ARQUIVO ESCONDIA ISSO.
+   *
+   * Repare que este caso usa `it`, e nao o `ti` de todos os outros. Nao e
+   * estilo: `ti` embrulha o corpo em `runInTenant(tenantId, ...)`, ou seja,
+   * entrega ao `tick` um contexto de tenant que EM PRODUCAO ele nunca tem — o
+   * `SubscriptionLifecycleMonitor` o dispara de um `setTimeout`, sem
+   * requisicao, sem usuario, sem tenant.
+   *
+   * Com o guard em `enforce`, `withTenantScopedWhere` INJETA `tenantId` a
+   * partir do contexto. Sem contexto, a primeira varredura da regua estoura — e
+   * o `try/catch` do monitor engole a excecao e a transforma numa unica linha
+   * de log `billing_lifecycle_tick_failed`. A regua inteira (abrir ciclo,
+   * cobrar, retentar, limitar, agendar, suspender) ficaria parada em silencio,
+   * com um timer rodando de hora em hora para provar que estava viva.
+   *
+   * A suite passava verde porque cada caso montava o mundo que o codigo
+   * esperava — o mesmo formato de defeito das travas de dupla cobranca: a prova
+   * validava a si mesma.
+   *
+   * E ele prova as DUAS metades do conserto, nao so a primeira. A varredura
+   * roda sob escopo de SISTEMA (a pergunta "quem vence hoje?" nao tem dono),
+   * mas cada linha encontrada volta para o escopo do SEU tenant antes de ser
+   * trabalhada. Sem essa segunda metade, o tick achava assinaturas de todos os
+   * tenants e as processava sob o contexto errado — que e violacao de
+   * isolamento, nao conserto.
+   */
+  it('o relogio roda sem contexto de tenant, do jeito que o timer o chama', async () => {
+    const semeado = await tenantFixture.runInTenant(() =>
+      seedSubscription({
+        priceCents: 9_900,
+        status: SubscriptionStatus.TRIAL,
+        startsAt: addDays(T0, -14),
+        trialEndsAt: T0,
+        periodStart: addDays(T0, -14),
+        periodEnd: T0,
+      }),
+    );
+    clock.set(addHours(T0, 1));
+
+    // SEM `runInTenant`: e este o ponto do caso.
+    const report = await service.tick();
+
+    expect(report).toMatchObject({
+      enabled: true,
+      cyclesOpened: 1,
+      chargesSucceeded: 1,
+      chargesFailed: 0,
+    });
+
+    // A conferencia tem dono conhecido, entao volta para o escopo dele.
+    const updated = await tenantFixture.runInTenant(() =>
+      prisma.tenantSubscription.findUniqueOrThrow({
+        where: { id: semeado.subscription.id },
+      }),
+    );
+    expect(updated.status).toBe(SubscriptionStatus.ACTIVE);
   });
 
   ti(
