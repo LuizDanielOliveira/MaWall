@@ -5,6 +5,8 @@ import { commercialOperationFingerprint } from '../commercial/commercial-idempot
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { MailService } from '../mail/mail.service';
+import { persistedIpPseudonym } from '../observability/persisted-pseudonym';
+import { ConfigService } from '@nestjs/config';
 import {
   PROVISION_CONCURRENT_RETRY,
   TenantsService,
@@ -150,6 +152,16 @@ export class SelfSignupService {
     private readonly tenants: TenantsService,
     private readonly mail: MailService,
     private readonly tenantContext: TenantContextService = new TenantContextService(),
+    /*
+     * Entra com default pelo mesmo motivo de `tenantContext` logo acima: o Nest
+     * resolve `ConfigService` (o ConfigModule e global), e os tres specs que
+     * constroem este servico a mao continuam valendo sem argumento novo.
+     *
+     * Um `ConfigService` vazio devolve `undefined` para `LOG_PSEUDONYM_KEY`, e
+     * `persistedIpPseudonym` responde `null` a isso — a coluna diz "nao
+     * registrado" em vez de guardar um pseudonimo que nao duraria.
+     */
+    private readonly config: ConfigService = new ConfigService(),
   ) {}
 
   async signup(
@@ -220,6 +232,19 @@ export class SelfSignupService {
    * `clientRequestId` quem decide a corrida: a perdedora recebe P2002, le a
    * linha do vencedor e retoma o mesmo run em vez de abrir outro.
    */
+  /**
+   * Pseudonimo do endereco de quem se cadastrou. Dominio proprio: o mesmo IP
+   * vira referencias diferentes aqui e em `auth.account-action`, para que uma
+   * tabela vazada nao permita cruzar as duas superficies.
+   */
+  private ipRef(ip: string | undefined): string | null {
+    return persistedIpPseudonym(
+      ip,
+      'onboarding.signup',
+      this.config.get<string>('LOG_PSEUDONYM_KEY'),
+    );
+  }
+
   private async claimAttempt(input: {
     clientRequestId: string;
     fingerprint: string;
@@ -240,10 +265,21 @@ export class SelfSignupService {
           // Run unico derivado AQUI (nao do cliente): o cliente controla a
           // idempotencia do signup, nunca a chave interna do provisionamento.
           onboardingRunId: `self-signup-${randomUUID()}`,
-          requestIp: input.requestIp?.trim() || null,
+          /*
+           * PSEUDONIMO, e nao o endereco — nos DOIS lugares.
+           *
+           * O `journal` e um `Json` que fica na linha para sempre, e ele
+           * carregava a mesma copia do IP que a coluna. Consertar so a coluna
+           * teria a aparencia exata de conserto e deixaria o dado pessoal
+           * intacto do lado, num campo que nenhuma varredura de schema
+           * enxerga — a forma mais silenciosa de continuar guardando.
+           *
+           * `null` significa NAO REGISTRADO. Ver `persisted-pseudonym.ts`.
+           */
+          requestIpRef: this.ipRef(input.requestIp),
           journal: [
             journalEntry('signup.received', {
-              requestIp: input.requestIp?.trim() || null,
+              requestIpRef: this.ipRef(input.requestIp),
             }),
           ],
         },

@@ -22,6 +22,7 @@ import { BarModule } from './bar/bar.module';
 import { KitchenModule } from './kitchen/kitchen.module';
 import { BillsModule } from './bills/bills.module';
 import { PaymentsModule } from './payments/payments.module';
+import { RetentionModule } from './data-retention/retention.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ModifierGroupsModule } from './modifier-groups/modifier-groups.module';
 import { InventoryModule } from './inventory/inventory.module';
@@ -136,6 +137,7 @@ import { MediaModule } from './media/media.module';
     BarModule,
     BillsModule,
     PaymentsModule,
+    RetentionModule,
     DocumentsModule,
     EdgePrintModule,
     RealtimeModule,

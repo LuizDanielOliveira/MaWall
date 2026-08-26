@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AuditActorContextService } from './audit-actor-context.service';
+import { redactAuditPayload } from './audit-personal-data-redaction';
 
 export type CreateAuditLogInput = {
   id?: string;
@@ -32,6 +33,24 @@ export class AuditLogService {
     input: CreateAuditLogInput,
   ) {
     const attributed = this.actorContext.attribute(input);
+    /*
+     * A REDACAO MORA AQUI, no unico ponto por onde toda trilha passa.
+     *
+     * Nao esta no chamador porque ja houve um chamador que esqueceu: os
+     * `customer.created` e `customer.updated` copiavam a LINHA INTEIRA do
+     * cliente — nome, telefone, e-mail, nascimento, preferencias — para
+     * `before`/`after`. `AuditLog` e `ARCHIVE_ONLY` por 1.825 dias e a purga
+     * recusa a classe por politica, entao apagar o cliente NAO apagava o
+     * cliente: o direito de eliminacao respondia 200 e o dado seguia por cinco
+     * anos numa tabela sem caminho de saida.
+     *
+     * Pedir a cada chamador que redija e pedir que ninguem esqueca, para
+     * sempre. Aqui e uma linha que vale para todos — inclusive para o proximo,
+     * que ainda nao existe.
+     *
+     * Ver `audit-personal-data-redaction.ts` para o que sobrevive e por que a
+     * trilha continua respondendo o que uma trilha precisa responder.
+     */
     return tx.auditLog.create({
       data: {
         ...(attributed.id ? { id: attributed.id } : {}),
@@ -41,9 +60,9 @@ export class AuditLogService {
         action: attributed.action,
         entity: attributed.entity,
         entityId: attributed.entityId ?? null,
-        before: attributed.before,
-        after: attributed.after,
-        metadata: attributed.metadata,
+        before: redactAuditPayload(attributed.before),
+        after: redactAuditPayload(attributed.after),
+        metadata: redactAuditPayload(attributed.metadata),
       },
     });
   }

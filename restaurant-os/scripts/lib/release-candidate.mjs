@@ -197,6 +197,47 @@ const SANDBOX_ADAPTER_MODES = new Set([
 // statement normalizado pelo mesmo parser da policy: qualquer byte semantico
 // diferente volta a ser bloqueado. Nunca adicione curingas aqui.
 export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
+  /*
+   * IP E DADO PESSOAL (LGPD), e tres colunas o guardavam em texto claro.
+   *
+   * Estes tres `DROP COLUMN` sao destrutivos DE PROPOSITO: apagar o dado
+   * pessoal e a acao pedida, e nao um efeito colateral dela. E a unica excecao
+   * desta lista em que a perda de dado E o objetivo declarado.
+   *
+   * Converter o historico em pseudonimo exigiria o HMAC dentro do SQL, com a
+   * chave viajando para dentro de um arquivo versionado e aplicada por qualquer
+   * um que rode `migrate deploy`. O ganho seria correlacionar tentativas
+   * antigas; o custo, transformar material de chave em conteudo de
+   * repositorio.
+   *
+   * N-1: as colunas `...Ref` entram ANTES dos drops, no mesmo arquivo, e o
+   * codigo da versao anterior nao le nenhuma das tres (o unico leitor era
+   * `mfa.service.ts`, migrado na mesma revisao).
+   */
+  {
+    path: "services/api/prisma/migrations/20260826120000_ip_e_dado_pessoal/migration.sql",
+    rule: "drop-column",
+    statementSha256:
+      "d653407b936b6b6fda0877ff7d85e0f48cd6ca4856e9e238507b996efc878a85",
+    rationale:
+      "descarta AccountActionToken.requestedIp, endereco IP em texto claro; a coluna requestedIpRef com HMAC entra antes no mesmo arquivo",
+  },
+  {
+    path: "services/api/prisma/migrations/20260826120000_ip_e_dado_pessoal/migration.sql",
+    rule: "drop-column",
+    statementSha256:
+      "a4628b372ab2570a6945eea77079e6aa8012bb5b1326e06ffc523fe4f284a135",
+    rationale:
+      "descarta MfaLoginChallenge.ip, endereco IP em texto claro; a coluna ipRef com HMAC entra antes no mesmo arquivo",
+  },
+  {
+    path: "services/api/prisma/migrations/20260826120000_ip_e_dado_pessoal/migration.sql",
+    rule: "drop-column",
+    statementSha256:
+      "f50581b5115b1ceda66a30a9a3b2273623ff1abd664333b0e140458570b3b3e2",
+    rationale:
+      "descarta SignupAttempt.requestIp, endereco IP em texto claro; a coluna requestIpRef com HMAC entra antes no mesmo arquivo",
+  },
   {
     path: "services/api/prisma/migrations/20260812010000_tenant_isolation_public_coupon_relations/migration.sql",
     rule: "drop-constraint",

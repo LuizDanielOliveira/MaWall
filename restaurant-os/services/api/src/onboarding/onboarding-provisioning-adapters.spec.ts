@@ -356,7 +356,7 @@ type SignupRow = {
   restaurantName: string;
   ownerName: string;
   onboardingRunId: string;
-  requestIp: string | null;
+  requestIpRef: string | null;
   rejectionReason: string | null;
   journal: Prisma.JsonValue;
   provisionedAt: Date | null;
@@ -680,7 +680,21 @@ describe('onboarding — contrato do provisionamento e das portas externas', () 
     // Entrada normalizada ANTES de persistir: a linha e canonica.
     expect(row.email).toBe(OWNER_EMAIL);
     expect(row.status).toBe(SignupAttemptStatus.PROVISIONED);
-    expect(row.requestIp).toBe('203.0.113.9');
+    /*
+     * A LINHA GUARDA UM PSEUDONIMO, e NAO o endereco.
+     *
+     * Esta assercao dizia `expect(row.requestIp).toBe('203.0.113.9')` — ela
+     * fixava o defeito: IP e dado pessoal (LGPD), e a coluna o guardava em
+     * texto claro enquanto `PublicOrderTicket.sourceIpHash`, na mesma base, ja
+     * fazia o contrario com um comentario explicando por que.
+     *
+     * A propriedade que importa nao e "existe um valor": e que o endereco NAO
+     * ESTA EM LUGAR NENHUM da linha. O `journal` e um `Json` que fica ali para
+     * sempre e carregava a mesma copia; consertar so a coluna teria a aparencia
+     * exata de conserto.
+     */
+    expect(row.requestIpRef).toMatch(/^[0-9a-f]{24}$/);
+    expect(JSON.stringify(row)).not.toContain('203.0.113.9');
     // Segredo de uso unico jamais entra em log persistido.
     expect(JSON.stringify(row.journal)).not.toContain(ACTIVATION_TOKEN);
     expect(JSON.stringify(store.mail)).not.toContain(ACTIVATION_TOKEN);

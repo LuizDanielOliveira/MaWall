@@ -1342,7 +1342,10 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // que so ALARGA o predicado na mesma transacao (nunca ha janela sem indice),
   // e o DROP IF EXISTS de uma constraint que ainda nao existe em ambiente
   // nenhum — metade idempotente do par que CRIA a exigencia da data prometida.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 22);
+  // 22 -> 25 em 26/08/2026: os tres `DROP COLUMN` que descartam endereco IP em
+  // texto claro (`20260826120000_ip_e_dado_pessoal`). Sao a unica excecao desta
+  // lista em que a PERDA DE DADO e o objetivo declarado, e nao um custo aceito.
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 25);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

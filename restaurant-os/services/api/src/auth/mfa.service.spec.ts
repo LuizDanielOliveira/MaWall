@@ -53,7 +53,10 @@ describe('MfaService concurrency and recovery', () => {
           tokenHash: 'hash',
           authVersion: user.authVersion,
           remember: false,
-          ip: '127.0.0.1',
+          // A COLUNA GUARDA O PSEUDONIMO, nao o endereco. O `127.0.0.1` saiu
+          // daqui porque saiu do banco: `MfaLoginChallenge.ip` virou `ipRef`
+          // e a transformacao passou a acontecer na ESCRITA do desafio.
+          ipRef: 'ab'.repeat(12),
           expiresAt: new Date(Date.now() + 60_000),
           consumedAt: null,
           user,

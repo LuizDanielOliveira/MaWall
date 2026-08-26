@@ -50,7 +50,17 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
     'TenantsService.rollbackProvision',
     'SelfSignupService.signup',
   ],
-  'data-retention-administration': ['RetentionCli.main'],
+  /*
+   * Retencao/LGPD. DOIS donos, e a distincao importa para quem le a auditoria
+   * de escopo: `RetentionCli.main` e um humano rodando um comando;
+   * `RetentionMonitor.tick` e o relogio passando. O prazo de guarda atravessa
+   * TODOS os tenants por natureza — e uma obrigacao da plataforma, nao um
+   * pedido de um cliente —, e sob enforce uma varredura sem tenant e recusada.
+   */
+  'data-retention-administration': [
+    'RetentionCli.main',
+    'RetentionMonitor.tick',
+  ],
   // Campanha de disposicao da fila de mortos: o diario duravel e a auditoria
   // por grupo sao tenant-scoped, e a campanha atravessa TODOS os tenants por
   // natureza (a fila e da plataforma, nao de um cliente). Sem este escopo a

@@ -1703,7 +1703,18 @@ model AccountActionToken {
   expiresAt   DateTime
   consumedAt  DateTime?
   revokedAt   DateTime?
-  requestedIp String?                @db.VarChar(128)
+  /// PSEUDONIMO do endereco de quem pediu, nunca o endereco.
+  ///
+  /// IP e dado pessoal (LGPD), e esta coluna guardava o endereco em texto
+  /// claro — enquanto `PublicOrderTicket.sourceIpHash`, na mesma base, ja fazia
+  /// o certo com um comentario dizendo exatamente isso. A trilha continua
+  /// respondendo o que ela existe para responder ("e o mesmo remetente de novo?")
+  /// porque o HMAC e estavel; o que some e a capacidade de dizer QUEM.
+  ///
+  /// `null` significa NAO REGISTRADO, e nao "veio sem endereco": sem
+  /// `LOG_PSEUDONYM_KEY` estavel o pseudonimo nao duraria entre reinicios, e
+  /// gravar um instavel seria pior que nao gravar — ver `persisted-pseudonym.ts`.
+  requestedIpRef String?              @db.VarChar(64)
   createdBy   String?                @db.VarChar(254)
   createdAt   DateTime               @default(now())
 
@@ -1857,7 +1868,8 @@ model MfaLoginChallenge {
   tokenHash   String    @unique
   authVersion Int
   remember    Boolean   @default(false)
-  ip          String?
+  /// PSEUDONIMO do endereco. Ver `AccountActionToken.requestedIpRef`.
+  ipRef       String?   @db.VarChar(64)
   expiresAt   DateTime
   consumedAt  DateTime?
   createdAt   DateTime  @default(now())
@@ -5811,7 +5823,8 @@ model SignupAttempt {
   ownerName            String
   /// Chave do run entregue ao provisionamento assistido (TenantsService).
   onboardingRunId      String              @unique
-  requestIp            String?
+  /// PSEUDONIMO do endereco. Ver `AccountActionToken.requestedIpRef`.
+  requestIpRef         String?             @db.VarChar(64)
   rejectionReason      String?
   journal              Json
   provisionedAt        DateTime?
