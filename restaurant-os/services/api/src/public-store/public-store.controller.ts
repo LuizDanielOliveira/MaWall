@@ -55,6 +55,11 @@ import {
   CARD_ONLINE_PROVIDER_REGISTRY,
   type CardOnlineProviderRegistry,
 } from '../payments/card-online-provider.port';
+import { podeOferecerPix, resolveOnlinePixMode } from './online-pix-policy';
+import {
+  PIX_ONLINE_PROVIDER_REGISTRY,
+  type PixOnlineProviderRegistry,
+} from '../payments/pix-online-provider.port';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
@@ -155,6 +160,18 @@ export class PublicStoreController {
     @Optional()
     @Inject(CARD_ONLINE_PROVIDER_REGISTRY)
     private readonly cardProviders?: CardOnlineProviderRegistry,
+    /*
+     * O REGISTRY DE PIX, pelo mesmo motivo do de cartao ao lado: responder se a
+     * filial TEM CONTA capaz de receber antes de a loja anunciar que recebe.
+     *
+     * `@Optional` significa o que precisa significar: ausente, a resposta e
+     * "nao sabemos", e "nao sabemos" fecha o Pix — ver `resolveOnlinePixMode`.
+     * Anunciar Pix sem saber se ha conta e prometer ao cliente um pagamento que
+     * pode nao existir, e ele so descobre depois de fechar a sacola.
+     */
+    @Optional()
+    @Inject(PIX_ONLINE_PROVIDER_REGISTRY)
+    private readonly pixProviders?: PixOnlineProviderRegistry,
   ) {}
 
   /** Cabeçalho da loja: nome, marca, tempo de preparo, aviso. */
@@ -233,6 +250,32 @@ export class PublicStoreController {
         branchId: store.branchId,
       });
       contaDeCartao = chave ? { provider: 'mercadopago', publicKey: chave } : null;
+    }
+
+    /*
+     * A CONTA DE PIX DA FILIAL — a mesma pergunta, o mesmo cuidado de custo.
+     *
+     * `null` = nao perguntamos (a filial nem oferece Pix, ou nao ha registry
+     * neste processo), e nao "nao tem". Os dois casos fecham o Pix, mas por
+     * caminhos diferentes: o primeiro nem gasta a consulta.
+     *
+     * `availableFor` NAO abre credencial e NAO renova token — ele responde uma
+     * pergunta de tela. Este e o consumidor que faltava: o metodo existia no
+     * registry desde o inicio, com o comentario dizendo "para a tela poder
+     * esconder o botao", e nenhuma tela chamava.
+     */
+    let contaDePixPronta: boolean | null = null;
+    if (
+      this.pixProviders &&
+      podeOferecerPix(
+        release.PUBLIC_PIX_ONLINE,
+        settings?.publicOrderOnlinePixMode ?? null,
+      )
+    ) {
+      contaDePixPronta = await this.pixProviders.availableFor({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+      });
     }
 
     return {
@@ -355,9 +398,24 @@ export class PublicStoreController {
        * sumiram, e o número é a explicação.
        */
       onlinePayment: {
-        pix: release.PUBLIC_PIX_ONLINE
-          ? (settings?.publicOrderOnlinePixMode ?? 'DISABLED').toLowerCase()
-          : 'disabled',
+        /*
+         * TRES ENTRADAS, e nao mais duas — a terceira e a CONTA QUE RECEBE.
+         *
+         * Ate aqui esta linha era `release && coluna`, enquanto o cartao logo
+         * abaixo ja exigia conta vinculada. A assimetria nao aparecia porque a
+         * coluna do Pix nascia `DISABLED`: para anunciar Pix alguem tinha de
+         * liga-lo a mao, e quem ligava acabara de vincular a conta.
+         *
+         * Com o Pix nascendo `OFFERED`, ela viraria defeito imediato — TODA
+         * filial anunciaria "pague por Pix", inclusive as que nunca
+         * autorizaram o provedor, e o cliente descobriria no fim da sacola que
+         * nao ha QR. Ver `online-pix-policy.ts`.
+         */
+        pix: resolveOnlinePixMode({
+          releaseEnabled: release.PUBLIC_PIX_ONLINE,
+          branchMode: settings?.publicOrderOnlinePixMode ?? null,
+          accountReady: contaDePixPronta,
+        }),
         requiredAboveCents: settings?.publicOrderPrepayAboveCents ?? 0,
         /*
          * CARTAO: um objeto ao lado do Pix, e nao um terceiro valor DENTRO

@@ -1472,8 +1472,22 @@ model BranchSettings {
   /// Por isso exigir nunca vale para todo mundo: vale acima de um valor, ou a
   /// partir do segundo pedido do mesmo remetente na hora.
   ///
-  /// `DISABLED` e o default e mantem o comportamento de hoje intacto.
-  publicOrderOnlinePixMode    PublicOrderOnlinePixMode @default(DISABLED)
+  /// NASCE `OFFERED` desde 26/08/2026, e antes nascia `DISABLED`.
+  ///
+  /// A regra da casa e "toda forma nasce desligada", e a excecao aqui tem uma
+  /// trava que a sustenta: o payload publico so anuncia Pix quando a filial TEM
+  /// CONTA DE RECEBIMENTO capaz de emitir (`online-pix-policy.ts`). Numa filial
+  /// que nunca autorizou o provedor, esta coluna ligada nao muda nada — o
+  /// cliente continua sem ver Pix.
+  ///
+  /// Ate esta data o payload decidia o Pix com DUAS entradas (capability e esta
+  /// coluna) enquanto o cartao ao lado ja decidia com TRES. A assimetria ficava
+  /// escondida atras do proprio default: para anunciar Pix alguem tinha de
+  /// liga-lo a mao, e quem ligava acabara de vincular a conta. O consumidor que
+  /// faltava era `PixOnlineProviderRegistry.availableFor`, que existia desde o
+  /// inicio com o comentario "para a tela poder esconder o botao" e nunca fora
+  /// chamado.
+  publicOrderOnlinePixMode    PublicOrderOnlinePixMode @default(OFFERED)
   /// Acima deste valor o pre-pagamento e exigido, quando o modo e `REQUIRED`.
   /// `0` = exige em qualquer valor.
   publicOrderPrepayAboveCents Int                      @default(0)
@@ -1550,7 +1564,12 @@ model BranchSettings {
   /// `card: null` enquanto ela estiver fechada. Sao duas chaves em serie de
   /// proposito — uma protege o AMBIENTE (contrato com o provedor, KYC, escopo
   /// PCI), a outra protege a FILIAL que ainda nao combinou isso com ninguem.
-  publicOrderAcceptsOnlineCard       Boolean @default(false)
+  /// NASCE LIGADO desde 26/08/2026, e ligar aqui continua NAO ligando cartao
+  /// para o cliente: `resolveOnlineCardPolicy` exige conta vinculada com chave
+  /// publica e devolve `disabled` sem ela. Esta trava sempre existiu — e por
+  /// isso o cartao pode nascer ligado sem prometer nada que a filial nao tenha
+  /// como cumprir. A capability `PUBLIC_CARD_ONLINE` continua por cima.
+  publicOrderAcceptsOnlineCard       Boolean @default(true)
   /// Teto de parcelas oferecido no link. `1` = so a vista.
   ///
   /// O teto e da LOJA porque o custo e dela: parcelar antecipa a taxa e adia o
