@@ -985,19 +985,34 @@ export class BillsService {
           'O estado da conta mudou. Atualize a tela antes de aplicar o desconto.',
         );
       }
-      const activePixCharge = await tx.paymentCharge.findFirst({
+      /*
+       * A BUSCA NAO FILTRA POR PROVEDOR — e isso e um conserto, nao um
+       * esquecimento.
+       *
+       * Ate 26/08/2026 havia aqui `provider: 'pagseguro'`. Era inofensivo
+       * enquanto existia um trilho so. No dia em que a emissao passou a gravar
+       * `provider: emissor.provider` — hoje sempre `mercadopago`, o unico
+       * registry amarrado — esta guarda deixou de enxergar QUALQUER cobranca do
+       * trilho vivo. Ela continuava verde em todo teste, porque cada teste
+       * isolado montava a cobranca que ela sabia procurar.
+       *
+       * A identidade de "cobranca ativa deste alvo" e o ALVO mais o STATUS.
+       * Quem emitiu nao entra nela — o mesmo argumento que
+       * `payment-charges.service.ts` ja escreve na busca irma, e que foi
+       * corrigido la enquanto estas duas ficaram para tras.
+       */
+      const activeCharge = await tx.paymentCharge.findFirst({
         where: {
           tenantId: user.tenantId,
           branchId,
           billId: bill.id,
-          provider: 'pagseguro',
           status: { in: ['PENDING', 'PAID'] },
         },
         select: { id: true },
       });
-      if (activePixCharge) {
+      if (activeCharge) {
         throw new ConflictException(
-          'Existe uma cobranca Pix ativa. Concilie-a antes de alterar o total da conta.',
+          'Existe uma cobranca online ativa. Concilie-a antes de alterar o total da conta.',
         );
       }
       const subtotalCents = current.items.reduce(
@@ -1519,20 +1534,35 @@ export class BillsService {
         }
       }
 
-      const activePixCharge = await tx.paymentCharge.findFirst({
+      /*
+       * A BUSCA NAO FILTRA POR PROVEDOR — e isso e um conserto, nao um
+       * esquecimento.
+       *
+       * Ate 26/08/2026 havia aqui `provider: 'pagseguro'`. Era inofensivo
+       * enquanto existia um trilho so. No dia em que a emissao passou a gravar
+       * `provider: emissor.provider` — hoje sempre `mercadopago`, o unico
+       * registry amarrado — esta guarda deixou de enxergar QUALQUER cobranca do
+       * trilho vivo. Ela continuava verde em todo teste, porque cada teste
+       * isolado montava a cobranca que ela sabia procurar.
+       *
+       * A identidade de "cobranca ativa deste alvo" e o ALVO mais o STATUS.
+       * Quem emitiu nao entra nela — o mesmo argumento que
+       * `payment-charges.service.ts` ja escreve na busca irma, e que foi
+       * corrigido la enquanto estas duas ficaram para tras.
+       */
+      const activeCharge = await tx.paymentCharge.findFirst({
         where: {
           tenantId: user.tenantId,
           branchId,
           billId: bill.id,
           billSplitId: dto.billSplitId ?? null,
-          provider: 'pagseguro',
           status: { in: ['PENDING', 'PAID'] },
         },
         select: { id: true },
       });
       if (
-        activePixCharge &&
-        requestIdempotencyKey !== `payment-charge:${activePixCharge.id}`
+        activeCharge &&
+        requestIdempotencyKey !== `payment-charge:${activeCharge.id}`
       ) {
         // Com `code`, a tela do garcom explica a saida (conciliar ou cancelar a
         // cobranca) em vez de repetir a frase do servidor. Reconhecer a FRASE
@@ -1540,7 +1570,7 @@ export class BillsService {
         throw new ConflictException({
           code: 'PIX_CHARGE_ACTIVE',
           message:
-            'Existe uma cobranca Pix ativa para este saldo. Concilie-a antes de registrar outro pagamento.',
+            'Existe uma cobranca online ativa para este saldo. Concilie-a antes de registrar outro pagamento.',
         });
       }
 
