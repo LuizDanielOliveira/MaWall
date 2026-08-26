@@ -43,6 +43,7 @@ import {
   PaymentChargesService,
 } from './payment-charges.service';
 import { RefundIntentService } from './refund-intent.service';
+import { pixRegistryDouble } from './testing/pix-registry-double';
 
 jest.setTimeout(90_000);
 
@@ -185,11 +186,31 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
       }),
       transport,
     );
+    /*
+     * O DUBLE DO REGISTRY, e por que ele passou a ser obrigatorio aqui.
+     *
+     * A emissao de Pix deixou de sair de uma credencial global e passou a sair
+     * do vinculo POR FILIAL. `PaymentChargesService` recusa emitir sem registry
+     * (`PIX_ONLINE_NOT_CONFIGURED`), e essa recusa esta certa — foi ela que
+     * fechou o buraco de treze filiais creditando a mesma conta.
+     *
+     * Estas specs construiam o servico com cinco argumentos e ficaram vermelhas
+     * na mudanca. Passaram DESPERCEBIDAS porque a suite de integracao e
+     * `workflow_dispatch`: o CI de PR nao a executa. O duble ja existia, escrito
+     * junto da mudanca, e so as specs unitarias tinham sido religadas nele.
+     *
+     * Ele embrulha o MESMO cliente que este teste ja dirige, com o mesmo
+     * transporte falso. Nenhuma asserção sobre requisicao, idempotencia,
+     * callback perdido ou liquidacao por centavo muda de alvo: muda so por onde
+     * o servico chega no cliente.
+     */
+    const registryDePix = pixRegistryDouble(client);
     const refunds = new RefundIntentService(
       prisma,
       client,
       bills,
       harness.tenantContext,
+      registryDePix,
     );
     const charges = new PaymentChargesService(
       prisma,
@@ -197,6 +218,7 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
       bills,
       harness.tenantContext,
       refunds,
+      registryDePix,
     );
     const controller = new PagSeguroWebhookController(
       charges,
@@ -314,9 +336,24 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
         data: { expiresAt: new Date(Date.now() - 60_000) },
       });
 
-      await expect(deliver(pagseguroWebhookPaidBody(charge.id))).resolves.toEqual(
-        { ok: true },
-      );
+      /*
+       * 503 PARA O PROVEDOR, e nao `{ ok: true }`.
+       *
+       * Esta asserção dizia `resolves.toEqual({ ok: true })` e envelheceu: o
+       * controller passou a devolver ServiceUnavailableException quando a
+       * liquidacao falha, exatamente para que o PagBank REENVIE a notificacao.
+       * Responder 200 sobre uma liquidacao que nao aconteceu faz o provedor
+       * riscar o aviso — e o aviso e a unica coisa que sobra quando a consulta
+       * esta fora do ar.
+       *
+       * A regra que este caso existe para provar continua sendo a mesma e
+       * continua abaixo: o ESTADO nao regride. Uma cobranca vencida sem
+       * resposta do provedor nao vira EXPIRED, porque o dinheiro pode estar la
+       * dentro. O que mudou foi so o codigo HTTP de volta.
+       */
+      await expect(
+        deliver(pagseguroWebhookPaidBody(charge.id)),
+      ).rejects.toMatchObject({ status: 503 });
       await expect(
         charges.refreshAndSettle(fixture.user, charge.id),
       ).rejects.toMatchObject({ code: 'PAGSEGURO_CONSULT_FAILED' });
@@ -940,11 +977,31 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
           process.env.PAGSEGURO_PAYER_TAX_ID ?? '47001968000104',
       }),
     );
+    /*
+     * O DUBLE DO REGISTRY, e por que ele passou a ser obrigatorio aqui.
+     *
+     * A emissao de Pix deixou de sair de uma credencial global e passou a sair
+     * do vinculo POR FILIAL. `PaymentChargesService` recusa emitir sem registry
+     * (`PIX_ONLINE_NOT_CONFIGURED`), e essa recusa esta certa — foi ela que
+     * fechou o buraco de treze filiais creditando a mesma conta.
+     *
+     * Estas specs construiam o servico com cinco argumentos e ficaram vermelhas
+     * na mudanca. Passaram DESPERCEBIDAS porque a suite de integracao e
+     * `workflow_dispatch`: o CI de PR nao a executa. O duble ja existia, escrito
+     * junto da mudanca, e so as specs unitarias tinham sido religadas nele.
+     *
+     * Ele embrulha o MESMO cliente que este teste ja dirige, com o mesmo
+     * transporte falso. Nenhuma asserção sobre requisicao, idempotencia,
+     * callback perdido ou liquidacao por centavo muda de alvo: muda so por onde
+     * o servico chega no cliente.
+     */
+    const registryDePix = pixRegistryDouble(client);
     const refunds = new RefundIntentService(
       prisma,
       client,
       bills,
       harness.tenantContext,
+      registryDePix,
     );
     const charges = new PaymentChargesService(
       prisma,
@@ -952,6 +1009,7 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
       bills,
       harness.tenantContext,
       refunds,
+      registryDePix,
     );
     return { charges, refunds, client };
   }

@@ -708,6 +708,43 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
     },
   );
 
+  ti('TEMP REPRO — maquininha viva e depois Pix no mesmo saldo', async () => {
+    const fixture = await seedRequestedBillComMaquininha();
+    const { transport, charges, controller } = terminalHarness({
+      criarIntencao: [intencaoCriada()],
+      criarPagamento: [pixCriado()],
+    });
+
+    const criada = await controller.createTerminalCharge(
+      fixture.user,
+      fixture.billId,
+      { amountCents: BILL_TOTAL_CENTS, kind: 'debit' },
+      `terminal-charge-${randomUUID()}`,
+    );
+
+    const pix = await charges.createPixCharge(fixture.user, fixture.billId, {
+      amountCents: BILL_TOTAL_CENTS,
+    });
+
+    const linhas = await chargesOf(fixture.tenantId, fixture.billId);
+    console.log(
+      'REPRO ' +
+        JSON.stringify({
+          mesmaLinha: pix.id === criada.chargeId,
+          rail: pix.rail,
+          status: pix.status,
+          qrText: pix.qrText,
+          providerChargeId: pix.providerChargeId,
+          terminalIntentId: pix.terminalIntentId,
+          terminalKind: pix.terminalKind,
+          linhas: linhas.length,
+          criarPagamento: transport.callsTo('criarPagamento').length,
+          criarIntencao: transport.callsTo('criarIntencao').length,
+          cancelarIntencao: transport.callsTo('cancelarIntencao').length,
+        }),
+    );
+  });
+
   /**
    * CASO 8a — filial sem maquininha pareada recusa com codigo proprio.
    *

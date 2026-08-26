@@ -356,7 +356,19 @@ export class PaymentChargesService {
      * O registry do Pix por filial. OPCIONAL porque dezenas de specs constroem
      * este servico a mao com quatro argumentos, e torna-lo obrigatorio faria a
      * suite inteira quebrar por uma dependencia que a maioria dos casos nao
-     * exerce. Ausente, o comportamento e o de antes: so PagSeguro.
+     * exerce.
+     *
+     * AUSENTE NAO E "cai para o PagBank" — e importante nao ler assim. Sem
+     * registry, `resolvePixIssuer` RECUSA emitir (`PIX_ONLINE_NOT_CONFIGURED`),
+     * porque emitir com credencial global e exatamente o defeito que este
+     * registry existe para tornar impossivel. O que continua funcionando sem
+     * ele e so a CONSULTA de cobranca antiga, que a coluna `provider` da linha
+     * enderece ao PagBank — dinheiro que ja saiu por la e precisa de alguem
+     * para perguntar.
+     *
+     * A distincao custou duas suites de integracao vermelhas por semanas: elas
+     * construiam o servico com cinco argumentos e batiam na recusa. Ver
+     * `testing/pix-registry-double.ts`, que existe para isso.
      */
     @Optional()
     @Inject(PIX_ONLINE_PROVIDER_REGISTRY)
