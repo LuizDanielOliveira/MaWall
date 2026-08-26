@@ -4,9 +4,11 @@ import {
   ArrowLeft,
   Banknote,
   CheckCircle2,
+  Copy,
   CreditCard,
   Minus,
   Plus,
+  QrCode,
   ReceiptText,
   Users,
 } from "lucide-react";
@@ -21,8 +23,14 @@ import {
   type BillItem,
   type BillSplit,
   type ExternalPaymentRecord,
+  type PaymentCharge,
   type PaymentMethod,
 } from "../../lib/api";
+import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import {
+  canOfferPixOnline,
+  isPixOnlineUnavailableError,
+} from "../../lib/pix-online-capability.js";
 import { haptic } from "../../lib/haptics";
 import {
   isCashRegisterRequired,
@@ -51,6 +59,17 @@ import {
 } from "../waiter-data";
 import { useWaiterDemo } from "../waiter-demo";
 
+/*
+ * OS METODOS QUE O GARCOM REGISTRA A MAO.
+ *
+ * `PIX_ONLINE` NAO esta aqui, e a ausencia e deliberada. Estes cinco descrevem
+ * dinheiro que ja aconteceu fora do sistema e que alguem esta ANOTANDO; o Pix
+ * online e o contrario — e o sistema que emite a cobranca e o provedor que
+ * confirma. Coloca-lo nesta lista deixaria o garcom marcar "Pix online" e
+ * digitar um valor, ou seja, DECLARAR pago um dinheiro que ninguem viu chegar.
+ * Ele mora na secao propria abaixo, onde quem carimba pago e a consulta ao
+ * provedor.
+ */
 const METHODS: PaymentMethod[] = [
   "CASH",
   "CREDIT_MACHINE",
@@ -58,6 +77,17 @@ const METHODS: PaymentMethod[] = [
   "PIX_EXTERNAL",
   "VOUCHER",
 ];
+
+/**
+ * Cadencia da pergunta ao provedor enquanto o QR esta na mesa.
+ *
+ * Tres segundos e o mesmo intervalo do salao (`PaymentPanel`), e a igualdade
+ * importa: o garcom e o caixa olham a MESMA cobranca, e duas cadencias
+ * diferentes fariam a conta parecer liquidada em um aparelho e pendente no
+ * outro por alguns segundos — no exato instante em que alguem pergunta "ja
+ * caiu?".
+ */
+const PIX_POLL_MS = 3_000;
 
 type SplitMode = "EQUAL" | "BY_SEAT" | "BY_ITEM";
 type ItemAllocation = Record<string, number>;
@@ -274,7 +304,46 @@ export function WaiterCheckout() {
     method: PaymentMethod;
   } | null>(null);
 
+  /*
+   * A COBRANCA PIX VIVA, se houver uma.
+   *
+   * Estado local e nao query porque ela nasce de um toque e morre quando
+   * liquida: uma query com chave estavel a traria de volta depois do sucesso,
+   * e o garcom veria o QR de uma conta que ja fechou.
+   */
+  const [pixCharge, setPixCharge] = useState<PaymentCharge | null>(null);
+  const [pixCreating, setPixCreating] = useState(false);
+  const [pixCopied, setPixCopied] = useState(false);
+
   const { allowOverpayment } = useOperationalFlags(token);
+  const effectiveFeatureFlags = useEffectiveFeatureFlags();
+  /*
+   * `canOfferPixOnline` exige que a API tenha dito `true` EXPLICITAMENTE.
+   *
+   * Carregando, resposta antiga e erro nao viram permissao: o botao fica fora
+   * da tela ate existir autoridade. Um QR oferecido sobre um default otimista
+   * seria uma promessa ao cliente que o servidor recusaria no toque seguinte,
+   * com ele ja de celular na mao.
+   */
+  const pixOnlineEnabled = canOfferPixOnline(effectiveFeatureFlags);
+
+  /*
+   * QR MORTO NAO PRENDE A MESA.
+   *
+   * Vivo (PENDING/PAID), ele bloqueia o registro manual: anotar dinheiro pela
+   * mesma conta enquanto o cliente tem um QR aberto cobraria duas vezes — uma
+   * na mao do garcom, outra quando o Pix liquidar.
+   *
+   * Expirado, falhado ou cancelado ele esta MORTO, e continuar travando
+   * prenderia a mesa numa espera que nunca termina, com o garcom sem NENHUMA
+   * forma de fechar a conta. E por isso que sao duas variaveis e nao uma
+   * pergunta sobre `pixCharge !== null`.
+   */
+  const pixMorto =
+    pixCharge !== null &&
+    pixCharge.status !== "PENDING" &&
+    pixCharge.status !== "PAID";
+  const pixVivo = pixCharge !== null && !pixMorto;
   const canRegisterPayment = Boolean(
     user?.permissions.includes("bill.payment.register"),
   );
@@ -398,6 +467,7 @@ export function WaiterCheckout() {
     !canRegisterPayment ||
     wrongBillStatus ||
     wholeBillLocked ||
+    pixVivo ||
     remaining <= 0;
   const registerBlockReason = !bill
     ? null
@@ -407,9 +477,11 @@ export function WaiterCheckout() {
         ? t("waiter.checkout.errors.notRequested")
         : wholeBillLocked
           ? t("waiter.checkout.blocked.splitsSettled")
-          : hasSplits && !effectiveBillSplitId
-            ? t("waiter.checkout.blocked.splitSurplus")
-            : null;
+          : pixVivo
+            ? t("waiter.checkout.blocked.pixLive")
+            : hasSplits && !effectiveBillSplitId
+              ? t("waiter.checkout.blocked.splitSurplus")
+              : null;
 
   /**
    * A conta mudou DEPOIS que este valor foi estabelecido.
@@ -511,6 +583,143 @@ export function WaiterCheckout() {
       setSplitCount(Math.min(SPLIT_MAX, session.partySize));
     }
   }, [session?.id, session?.partySize]);
+
+  /*
+   * ENQUANTO O QR ESTA NA MESA, A TELA PERGUNTA AO PROVEDOR.
+   *
+   * O webhook e o caminho rapido e o reconciliador e a rede embaixo dele, mas
+   * nenhum dos dois avisa ESTE aparelho. Sem o poll, o garcom fica olhando um
+   * QR que ja foi pago, sem saber, com o cliente esperando para ir embora.
+   *
+   * Quem carimba pago e `SETTLED` vindo do servidor — nunca esta tela. A conta
+   * e RELIDA depois, e nao deduzida: somar o valor localmente afirmaria um
+   * dinheiro que este aparelho nunca viu chegar, que e o defeito que a porta de
+   * pagamento inteira existe para tornar impossivel.
+   */
+  useEffect(() => {
+    if (!token || !pixCharge) return;
+    if (pixCharge.status !== "PENDING" && pixCharge.status !== "PAID") return;
+    let vivo = true;
+    const timer = window.setInterval(() => {
+      void (async () => {
+        try {
+          const atualizada = await api.payments.refreshCharge(
+            token,
+            pixCharge.id,
+          );
+          if (!vivo) return;
+          if (atualizada.status !== "SETTLED") {
+            setPixCharge(atualizada);
+            return;
+          }
+          window.clearInterval(timer);
+          setPixCharge(null);
+          haptic("success");
+          setError(null);
+          /*
+           * O ALVO SAI DA COBRANCA, e nao da tela.
+           *
+           * `billId` e anulavel porque uma cobranca de pre-pagamento do link
+           * publico nasce apontando para o TICKET — conta ainda nao existe.
+           * No garcom a cobranca sempre nasce de uma conta, mas ler `bill?.id`
+           * daqui pegaria a conta que a TELA mostra AGORA, que pode ja ser
+           * outra se a mesa virou enquanto o QR estava aberto. Sem alvo, o
+           * `refresh` abaixo ainda recarrega tudo pelas queries.
+           */
+          const alvo = pixCharge.billId;
+          if (!alvo) {
+            await refresh();
+            return;
+          }
+          const fresca = await api.bill(token, alvo);
+          if (!vivo) return;
+          if (session?.id) {
+            queryClient.setQueryData(["bill", "session", session.id], fresca);
+          }
+          const restante = billRemainingCents(fresca);
+          setAmountText(amountToInput(restante));
+          setSeededRemaining(restante);
+          setReceipt({
+            receivedCents: pixCharge.amountCents,
+            appliedCents: pixCharge.amountCents,
+            remainingCents: restante,
+            /*
+             * Pix nao tem troco. Zero aqui e um FATO do meio de pagamento, e
+             * nao um valor ausente: o cliente transfere o centavo exato.
+             */
+            changeCents: 0,
+            method: "PIX_ONLINE",
+          });
+          await refresh();
+        } catch {
+          /* rede oscilou: a proxima volta tenta de novo */
+        }
+      })();
+    }, PIX_POLL_MS);
+    return () => {
+      vivo = false;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, pixCharge?.id, pixCharge?.status]);
+
+  async function criarCobrancaPix() {
+    if (!token || pixCreating || pixVivo) return;
+    if (demoMode) {
+      /*
+       * A DEMONSTRACAO NAO FALA COM O PROVEDOR.
+       *
+       * Todo o resto deste app tem caminho de demo; este nao pode ter um que
+       * finja. Um QR de mentira e indistinguivel de um de verdade na tela, e
+       * alguem acabaria mostrando um para um cliente pagar.
+       */
+      setError(t("waiter.checkout.pixOnline.demoBlocked"));
+      return;
+    }
+    if (amountCents === null || amountCents <= 0) {
+      setError(t("waiter.checkout.errors.invalidAmount"));
+      return;
+    }
+    setPixCreating(true);
+    setError(null);
+    try {
+      const criada = await api.payments.createPixCharge(
+        token,
+        bill?.id ?? "",
+        amountCents,
+        billSplitId ?? undefined,
+      );
+      haptic("success");
+      setPixCharge(criada);
+      setPixCopied(false);
+    } catch (err) {
+      haptic("error");
+      /*
+       * A filial sem conta vinculada e o caso COMUM, e nao a excecao — e ele tem
+       * uma acao concreta do outro lado (vincular a conta em Configuracoes).
+       * Vesti-lo de "erro ao criar cobranca" mandaria o garcom chamar suporte
+       * por algo que o dono resolve em um clique.
+       */
+      setError(
+        isPixOnlineUnavailableError(err)
+          ? t("waiter.checkout.pixOnline.unavailable")
+          : paymentErrorText(err, t),
+      );
+    } finally {
+      setPixCreating(false);
+    }
+  }
+
+  async function copiarCodigoPix() {
+    if (!pixCharge?.qrText) return;
+    try {
+      await navigator.clipboard.writeText(pixCharge.qrText);
+      setPixCopied(true);
+      haptic("success");
+    } catch {
+      setError(t("waiter.checkout.pixOnline.copyError"));
+    }
+  }
 
   const refresh = () =>
     Promise.all([
@@ -1497,6 +1706,116 @@ export function WaiterCheckout() {
           ))}
         </div>
       </section>
+
+      {/*
+        PIX ONLINE — secao PROPRIA, e nao mais um botao na barra de metodos.
+
+        Os cinco metodos ao lado sao anotacoes: dinheiro que ja aconteceu, que
+        alguem esta registrando. Este e o unico em que o SISTEMA cobra e o
+        PROVEDOR confirma, e a diferenca precisa estar na tela: quem toca aqui
+        nao esta declarando nada, esta pedindo um QR. Misturar os dois deixaria
+        o garcom marcar "Pix online", digitar um valor e dar por paga uma conta
+        que ninguem transferiu.
+
+        A secao inteira some quando a capability nao foi afirmada pela API —
+        nao fica cinza. Botao desabilitado sem explicacao e a mesma promessa
+        vazia, so que mais lenta de descobrir.
+      */}
+      {pixOnlineEnabled && (
+        <section className="wt-panel wt-pix">
+          <div className="wt-section-title">
+            <QrCode size={18} />
+            <strong>{t("waiter.checkout.pixOnline.title")}</strong>
+          </div>
+
+          {!pixCharge && (
+            <>
+              <p className="wt-pix-hint">
+                {t("waiter.checkout.pixOnline.hint")}
+              </p>
+              <button
+                type="button"
+                className="wt-btn wt-btn-secondary"
+                disabled={
+                  registerBlocked ||
+                  pixCreating ||
+                  amountCents === null ||
+                  amountCents <= 0
+                }
+                aria-busy={pixCreating}
+                onClick={() => void criarCobrancaPix()}
+              >
+                <QrCode size={16} />
+                {pixCreating
+                  ? t("waiter.checkout.pixOnline.creating")
+                  : t("waiter.checkout.pixOnline.create", {
+                      amount: amountCents === null ? "—" : money(amountCents),
+                    })}
+              </button>
+            </>
+          )}
+
+          {pixCharge && (
+            <div className="wt-pix-live">
+              <strong className="wt-pix-amount">
+                {money(pixCharge.amountCents)}
+              </strong>
+
+              {!pixMorto && pixCharge.qrImageUrl && (
+                <img
+                  className="wt-pix-qr"
+                  src={pixCharge.qrImageUrl}
+                  alt={t("waiter.checkout.pixOnline.qrAlt")}
+                />
+              )}
+
+              {!pixMorto && pixCharge.qrText && (
+                <button
+                  type="button"
+                  className="wt-btn wt-btn-secondary"
+                  onClick={() => void copiarCodigoPix()}
+                >
+                  {pixCopied ? <CheckCircle2 size={16} /> : <Copy size={16} />}
+                  {pixCopied
+                    ? t("waiter.checkout.pixOnline.copied")
+                    : t("waiter.checkout.pixOnline.copy")}
+                </button>
+              )}
+
+              <p className="wt-pix-status" role="status">
+                {pixCharge.status === "PAID"
+                  ? t("waiter.checkout.pixOnline.paidSettling")
+                  : pixCharge.status === "EXPIRED"
+                    ? t("waiter.checkout.pixOnline.expired")
+                    : pixCharge.status === "CANCELLED"
+                      ? t("waiter.checkout.pixOnline.cancelled")
+                      : pixCharge.status === "FAILED"
+                        ? t("waiter.checkout.pixOnline.failed")
+                        : t("waiter.checkout.pixOnline.waiting")}
+              </p>
+
+              {/*
+                DISPENSAR SO APARECE COM O QR MORTO.
+                Enquanto ele vive, um botao de fechar convidaria o garcom a
+                sumir com a tela enquanto o cliente ainda pode pagar — e o
+                dinheiro chegaria com a mesa ja liberada.
+              */}
+              {pixMorto && (
+                <button
+                  type="button"
+                  className="wt-btn"
+                  onClick={() => {
+                    setPixCharge(null);
+                    setPixCopied(false);
+                  }}
+                >
+                  {t("waiter.checkout.pixOnline.dismiss")}
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       <label className="wt-note-field">
         <span>{t("waiter.checkout.noteLabel")}</span>

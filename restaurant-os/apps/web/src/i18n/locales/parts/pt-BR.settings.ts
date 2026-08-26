@@ -227,6 +227,8 @@ const ptBRSettings = {
           required:
             "Pedidos acima do valor abaixo só são enviados com o Pix já pago.",
         },
+        onlineOnly:
+          "Com R$ 0,00 aqui, este link passa a aceitar SOMENTE pagamento online: dinheiro, cartão na entrega e vale-refeição deixam de aparecer para o cliente. Para manter as formas na porta, informe o valor a partir do qual o pré-pagamento é exigido.",
         prepayAbove: "Exigir Pix acima de",
         // O AVISO DE RELEASE É SÓ DO PIX. Escrevê-lo como se valesse para a
         // seção inteira faria o dono ligar o vale e não acreditar que ligou.

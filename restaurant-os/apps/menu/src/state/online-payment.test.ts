@@ -578,3 +578,104 @@ test('o ambiente do provedor vem do SERVIDOR, nao do modo de build', () => {
     'SANDBOX',
   );
 });
+
+/**
+ * O LINK QUE SO ACEITA PAGAMENTO ONLINE.
+ *
+ * Nao existe uma quarta chave para isto, e a ausencia e deliberada: um
+ * interruptor "so online" ao lado de `REQUIRED` + piso seria uma SEGUNDA regra
+ * decidindo a mesma coisa, e as duas divergiriam no primeiro ajuste — a filial
+ * marcaria "so online" e deixaria o piso em R$ 50, e ninguem saberia dizer qual
+ * vale. A configuracao e `REQUIRED` com piso ZERO, que ja significa exatamente
+ * "todo pedido paga antes" porque a comparacao e `total > piso`.
+ *
+ * Estas provas existem porque essa leitura e uma DEDUCAO, e deducao nao
+ * sobrevive a refatoracao sozinha. Trocar o `>` por `>=` em qualquer um dos
+ * lados devolveria as formas de porta a uma loja que decidiu nao ter nenhuma —
+ * e o sintoma seria um entregador saindo com comida nao paga, nao um teste
+ * vermelho.
+ */
+test('REQUIRED com piso zero apaga TODA forma paga na porta', () => {
+  const policy = paymentPolicy(
+    { pix: 'required', requiredAboveCents: 0 },
+    // O vale ligado de proposito: ele e a forma de porta que um filtro
+    // descuidado mais facilmente deixaria escapar, porque entra por outra
+    // origem no payload (`onDeliveryPayment`) e por um `splice` no meio da
+    // lista.
+    { voucher: true },
+    1_00,
+  );
+
+  assert.equal(policy.mandatory, true);
+  assert.deepEqual(intentsFor(policy), ['PIX_ONLINE']);
+  assert.deepEqual(
+    paymentCardsFor(policy, false).map((card) => card.intent),
+    ['PIX_ONLINE'],
+  );
+});
+
+test('so-online mantem o cartao online, que tambem paga antes', () => {
+  /*
+   * A exigencia e sobre O DINHEIRO ENTRAR ANTES, nao sobre ser Pix. Devolver
+   * so `PIX_ONLINE` aqui esconderia o cartao justamente de quem quer parcelar
+   * — e o pedido caro e o que mais doi perder.
+   */
+  const policy = paymentPolicy(
+    {
+      pix: 'required',
+      requiredAboveCents: 0,
+      card: {
+        mode: 'offered',
+        publicKey: 'PUB-KEY',
+        maxInstallments: 6,
+        minInstallmentCents: 500,
+        threeDSecure: 'off',
+        threeDSecureSession: '',
+        environment: 'production',
+      },
+    },
+    { voucher: true },
+    20_000,
+  );
+
+  assert.deepEqual(intentsFor(policy), ['PIX_ONLINE', 'CARD_ONLINE']);
+});
+
+test('piso zero nao muda nada numa loja que apenas OFERECE', () => {
+  /*
+   * O piso so tem significado sob `required`. Uma loja em `offered` que gravou
+   * zero — o default da coluna — nao pode perder as formas de porta por causa
+   * disso: seria uma loja virando so-online sem ninguem ter pedido.
+   */
+  const policy = paymentPolicy(
+    { pix: 'offered', requiredAboveCents: 0 },
+    { voucher: false },
+    1_00,
+  );
+
+  assert.equal(policy.mandatory, false);
+  assert.deepEqual(intentsFor(policy), [
+    'PIX_ONLINE',
+    'CASH_ON_DELIVERY',
+    'CARD_ON_DELIVERY',
+    'PIX_ON_DELIVERY',
+  ]);
+});
+
+test('sacola vazia nao vira so-online por engano', () => {
+  /*
+   * `total > 0` e falso com a sacola zerada, entao mesmo em REQUIRED/piso zero
+   * as formas de porta continuam listadas. Nao e um caso que o cliente alcanca
+   * (nao ha checkout de zero), e a prova existe para fixar que a comparacao e
+   * ESTRITA: um `>=` aqui deixaria a tela sem forma nenhuma de pagamento no
+   * primeiro render, antes de o primeiro item entrar.
+   */
+  const policy = paymentPolicy(
+    { pix: 'required', requiredAboveCents: 0 },
+    { voucher: false },
+    0,
+  );
+
+  assert.equal(policy.mandatory, false);
+  assert.ok(intentsFor(policy).includes('CASH_ON_DELIVERY'));
+});

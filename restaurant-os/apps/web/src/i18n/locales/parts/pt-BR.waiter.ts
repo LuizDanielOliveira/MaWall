@@ -655,6 +655,36 @@ const ptBRWaiter = {
             "Todas as divisões já foram pagas e não há saldo fora delas. Refaça a divisão pelo PDV ou chame o gerente.",
           splitSurplus:
             "As divisões existentes já foram pagas: este valor entra como saldo da conta.",
+          pixLive:
+            "Há um Pix aberto nesta conta. Registrar à mão agora cobraria duas vezes — espere o cliente pagar, ou aguarde o código expirar.",
+        },
+        /*
+         * Pix online no garçom. A seção existe separada dos cinco métodos ao
+         * lado porque ela é a única em que o SISTEMA cobra: os outros são
+         * anotações de dinheiro que já aconteceu.
+         */
+        pixOnline: {
+          title: "Cobrar por Pix",
+          hint:
+            "Gera um código para o cliente pagar do celular dele. O sistema confirma sozinho quando o dinheiro cai — você não precisa anotar nada depois.",
+          create: "Gerar código de {{amount}}",
+          creating: "Gerando…",
+          qrAlt: "Código QR do Pix desta conta",
+          copy: "Copiar código",
+          copied: "Código copiado",
+          copyError: "Não foi possível copiar. Mostre o QR ao cliente.",
+          waiting: "Esperando o pagamento…",
+          paidSettling: "Pagamento recebido, fechando a conta…",
+          expired:
+            "O código expirou sem pagamento. Gere outro, ou registre por outro meio.",
+          cancelled: "A cobrança foi cancelada. Gere outra se ainda for cobrar.",
+          failed:
+            "A cobrança falhou no provedor. Gere outra, ou registre por outro meio.",
+          dismiss: "Dispensar",
+          unavailable:
+            "Esta filial ainda não vinculou uma conta de recebimento. O dono resolve em Configurações → Recebimento; até lá, cobre por outro meio.",
+          demoBlocked:
+            "A demonstração não gera Pix de verdade. Saia dela para cobrar.",
         },
         errors: {
           noBill: "Conta não encontrada.",

@@ -635,6 +635,35 @@ const enUSWaiter: WaiterResource = {
             "Every split is already paid and there is no balance outside them. Redo the split on the POS or call your manager.",
           splitSurplus:
             "The existing splits are already paid: this amount goes to the bill balance.",
+          pixLive:
+            "There is an open Pix on this bill. Recording by hand now would charge twice — wait for the customer to pay, or for the code to expire.",
+        },
+        /*
+         * Online Pix in the waiter app. It sits apart from the five methods
+         * beside it because it is the only one where the SYSTEM charges: the
+         * others are records of money that already happened.
+         */
+        pixOnline: {
+          title: "Charge by Pix",
+          hint:
+            "Generates a code for the customer to pay from their phone. The system confirms on its own when the money lands — you do not have to record anything afterwards.",
+          create: "Generate a {{amount}} code",
+          creating: "Generating…",
+          qrAlt: "Pix QR code for this bill",
+          copy: "Copy code",
+          copied: "Code copied",
+          copyError: "Could not copy. Show the QR to the customer.",
+          waiting: "Waiting for payment…",
+          paidSettling: "Payment received, closing the bill…",
+          expired:
+            "The code expired without payment. Generate another, or record by another method.",
+          cancelled: "The charge was cancelled. Generate another if you still need to charge.",
+          failed:
+            "The charge failed at the provider. Generate another, or record by another method.",
+          dismiss: "Dismiss",
+          unavailable:
+            "This branch has not linked a receiving account yet. The owner sorts it out in Settings → Payouts; until then, charge by another method.",
+          demoBlocked: "The demo does not generate a real Pix. Leave it to charge.",
         },
         errors: {
           noBill: "Bill not found.",

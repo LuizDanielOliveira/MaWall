@@ -3119,3 +3119,60 @@ section.wt-now-action[data-state="production"] {
   gap: 0.5rem;
   grid-template-columns: 1fr 1fr;
 }
+
+/* ── Pix online no garcom ─────────────────────────────────────────────────
+
+   A secao vive separada da barra de metodos de proposito: os cinco metodos ao
+   lado sao ANOTACOES de dinheiro que ja aconteceu, e este e o unico em que o
+   sistema cobra e o provedor confirma. A separacao visual e o que impede o
+   garcom de tratar "gerar um QR" como "dar por pago".                       */
+
+.wt-pix {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.wt-pix-hint {
+  margin: 0;
+  color: var(--wt-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.wt-pix-live {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem;
+  border: 1px solid var(--wt-border);
+  border-radius: var(--wt-radius);
+  background: var(--wt-surface-soft);
+}
+
+.wt-pix-amount {
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* O QR e lido POR UMA CAMERA, atraves da tela de outra pessoa, muitas vezes
+   com o celular do cliente tremendo. `image-rendering: pixelated` preserva as
+   bordas duras dos modulos ao ampliar; a interpolacao suave do navegador
+   borra exatamente o contraste que o leitor precisa. O fundo branco literal
+   nao e cor de marca escapando do token: o padrao Pix exige quiet zone clara,
+   e um QR escuro sobre tema escuro simplesmente nao le. */
+.wt-pix-qr {
+  width: min(15rem, 62vw);
+  height: auto;
+  padding: 0.5rem;
+  border-radius: var(--wt-radius-sm);
+  background: #fff;
+  image-rendering: pixelated;
+}
+
+.wt-pix-status {
+  margin: 0;
+  color: var(--wt-muted);
+  font-size: 0.8125rem;
+  text-align: center;
+}

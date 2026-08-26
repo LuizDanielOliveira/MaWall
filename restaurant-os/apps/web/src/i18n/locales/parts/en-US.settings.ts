@@ -225,6 +225,8 @@ const enUSSettings = {
           required:
             "Orders above the amount below are only sent once Pix is paid.",
         },
+        onlineOnly:
+          "With 0 here, this link accepts ONLY online payment: cash, card on delivery and meal voucher stop appearing to the customer. To keep the at-the-door methods, enter the amount above which prepayment is required.",
         prepayAbove: "Require Pix above",
         // Ver a nota longa no pt-BR: este texto se inverteu em 25/08/2026 com o
         // canario do Pix. Os dois catalogos precisam dizer a MESMA coisa, senao
