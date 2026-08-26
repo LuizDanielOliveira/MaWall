@@ -91,11 +91,20 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // pede nada ao Mercado Pago (o token do lojista so morre quando ELE revoga no
   // painel dele), entao o interceptor pode ser dono da transacao sem segurar
   // conexao de banco esperando terceiro.
-  total: 247,
+  // +1 em `total` e `explicitSkip` (26/08/2026): `POST /billing/webhooks/mercadopago`,
+  // o aviso de que a MENSALIDADE foi paga. SIGNED_CALLBACK pela mesma razao do
+  // callback do Pix ao lado — HMAC do provedor sobre o manifesto, corpo sem
+  // autoridade, e a liquidacao decidida por re-consulta idempotente pela chave
+  // que emitiu a cobranca.
+  //
+  // Segredo PROPRIO e nao o do Pix: as duas contas do Mercado Pago sao
+  // diferentes (uma recebe as vendas do restaurante, a outra a mensalidade do
+  // MaWall) e cada uma assina com a sua chave.
+  total: 248,
   required: 197,
-  explicitSkip: 50,
+  explicitSkip: 51,
   legacy: 0,
-  sha256: '09fce6b12f4d0b81472532b9ff8f5f85cc31d06a8940c570a5beaa7cd9fdbaa2',
+  sha256: '5f60bdd04e65d4e8474dc865eebde8fccb4b87da5d7af3c83de10198a883ebff',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -140,6 +149,7 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /payments/charges/:id/refresh': 'PROVIDER_CONVERGENCE',
   'POST /payments/charges/reconcile': 'PROVIDER_CONVERGENCE',
   'POST /payments/accounts/mercadopago/link': 'READ_ONLY_POST',
+  'POST /billing/webhooks/mercadopago': 'SIGNED_CALLBACK',
   'POST /payments/webhooks/mercadopago': 'SIGNED_CALLBACK',
   'POST /payments/webhooks/pagseguro': 'SIGNED_CALLBACK',
   'POST /platform/background-jobs/dead-letter/:id/discard':

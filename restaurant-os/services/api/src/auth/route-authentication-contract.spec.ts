@@ -100,6 +100,7 @@ const EXPECTED_PUBLIC_ROUTES = [
   // sandbox dele nao assina) que aqui nao existe. O corpo nao tem autoridade:
   // ele so aponta QUAL cobranca olhar, e quem decide "pago" e a re-consulta
   // autenticada feita com a credencial DA FILIAL dona daquela cobranca.
+  'POST /billing/webhooks/mercadopago',
   'POST /payments/webhooks/mercadopago',
   // Webhook do iFood. Porta SEPARADA da de cima porque o segredo é do outro
   // lado: lá a assinatura é a nossa (emitida por `rotateSecret`), aqui é a do

@@ -1436,6 +1436,139 @@ export class SubscriptionLifecycleService {
   }
 
   /**
+   * A CONVERGENCIA DE UMA COBRANCA QUE ESPERAVA — o caminho que faltava.
+   *
+   * Uma cobranca `AWAITING_PAYMENT` e a unica deste sistema cujo desfecho chega
+   * DEPOIS e por fora: o cliente paga o Pix as onze da noite e ninguem aqui
+   * fica sabendo. Sem este metodo a fatura so voltava a se mexer quando o prazo
+   * vencia e o relogio a devolvia ao lote — ou seja, o cliente pagava e
+   * continuava marcado como devendo ate a cobranca EXPIRAR.
+   *
+   * UM SO CAMINHO PARA DOIS GATILHOS, de proposito. O webhook (rapido) e o
+   * reconciliador (lento, nao depende de aviso nenhum) chamam exatamente esta
+   * funcao. Dois caminhos separados divergiriam no primeiro conserto, e o
+   * desenho inteiro depende de que um possa falhar sem o dinheiro sumir — foi
+   * a ausencia dessa segunda rede que virou defeito no trilho do Pix.
+   *
+   * QUEM DECIDE "PAGO" E A CONSULTA, e nunca o aviso. O webhook so diz QUAL
+   * cobranca olhar; o desfecho sai de `getCharge` pela mesma chave idempotente
+   * que emitiu. Um aviso forjado que passasse pela assinatura no maximo
+   * provocaria uma consulta inocua.
+   */
+  async convergePendingCharge(externalChargeId: string): Promise<
+    'SETTLED' | 'STILL_AWAITING' | 'RELEASED' | 'NOT_FOUND'
+  > {
+    const referencia = externalChargeId.trim();
+    if (!referencia) return 'NOT_FOUND';
+
+    const fatura = await this.prisma.billingInvoice.findFirst({
+      where: {
+        provider: this.chargeProvider.provider,
+        pendingChargeId: referencia,
+        status: BillingInvoiceStatus.OPEN,
+      },
+      select: {
+        id: true,
+        tenantId: true,
+        subscriptionId: true,
+        externalInvoiceId: true,
+        amountCents: true,
+        currency: true,
+        metadata: true,
+      },
+    });
+    /*
+     * Nao achar NAO e erro. O provedor avisa sobre pagamentos que nao sao
+     * nossos (a conta do MaWall recebe outras coisas), reenvia avisos de
+     * cobrancas ja liquidadas, e manda o mesmo evento mais de uma vez. Tratar
+     * ausencia como falha faria o webhook devolver 5xx para avisos
+     * perfeitamente corretos, e o provedor reentregaria por horas.
+     */
+    if (!fatura) return 'NOT_FOUND';
+
+    const chaveIdempotente = readPendingChargeKey(fatura.metadata);
+    if (!chaveIdempotente) return 'NOT_FOUND';
+
+    const desfecho = await this.chargeProvider.getCharge({
+      tenantId: fatura.tenantId,
+      externalInvoiceId: fatura.externalInvoiceId,
+      idempotencyKey: chaveIdempotente,
+    });
+
+    const alvo: DueInvoice = {
+      id: fatura.id,
+      tenantId: fatura.tenantId,
+      subscriptionId: fatura.subscriptionId,
+      externalInvoiceId: fatura.externalInvoiceId,
+      amountCents: fatura.amountCents,
+      currency: fatura.currency,
+    };
+
+    if (desfecho.status === 'SUCCEEDED') {
+      await this.recordChargeSuccess(
+        alvo,
+        desfecho.externalPaymentId,
+        this.clock.now(),
+      );
+      return 'SETTLED';
+    }
+
+    if (desfecho.status === 'FAILED') {
+      /*
+       * RECUSA LIBERA A FATURA, e nao avanca a inadimplencia.
+       *
+       * A tentativa ja foi contada quando a cobranca nasceu; conta-la de novo
+       * aqui puniria o cliente duas vezes pelo mesmo boleto. O que este ramo
+       * faz e tirar a trava anti-reemissao, para que a proxima passagem do
+       * relogio possa emitir uma cobranca nova — que e a acao util.
+       */
+      await this.releasePendingCharge(alvo, desfecho.failureCode);
+      return 'RELEASED';
+    }
+
+    /*
+     * `AWAITING_PAYMENT` e `UNKNOWN` nao mexem em nada, e a diferenca entre os
+     * dois nao importa aqui: os dois significam "ainda nao ha desfecho", e o
+     * caminho de saida e o mesmo — esperar o prazo e deixar o relogio devolver
+     * a fatura ao lote.
+     */
+    return 'STILL_AWAITING';
+  }
+
+  /**
+   * Tira a trava anti-reemissao de uma fatura cuja cobranca morreu no provedor.
+   *
+   * Deixa `pendingChargeArtifact` limpo junto: um copia-e-cola que nao cobra
+   * mais e pior que nenhum — o cliente pagaria um QR morto.
+   */
+  private async releasePendingCharge(invoice: DueInvoice, motivo: string) {
+    await this.prisma.$transaction(async (tx) => {
+      await lockCommercialTenant(tx, invoice.tenantId);
+      const atual = await tx.billingInvoice.findFirst({
+        where: { id: invoice.id, tenantId: invoice.tenantId },
+        select: { status: true },
+      });
+      if (!atual || atual.status !== BillingInvoiceStatus.OPEN) return;
+      await tx.billingInvoice.updateMany({
+        where: { id: invoice.id, tenantId: invoice.tenantId },
+        data: {
+          pendingChargeId: null,
+          pendingChargeExpiresAt: null,
+          pendingChargeArtifact: Prisma.DbNull,
+        },
+      });
+      await this.audit.createWithin(tx, {
+        tenantId: invoice.tenantId,
+        userId: LIFECYCLE_ACTOR,
+        action: 'commercial.subscription.charge_released',
+        entity: 'BillingInvoice',
+        entityId: invoice.id,
+        metadata: { failureCode: motivo },
+      });
+    });
+  }
+
+  /**
    * Grava a cobranca EMITIDA e esperando o pagador.
    *
    * Nao cria `BillingPayment`: nao houve pagamento. Nao mexe em
