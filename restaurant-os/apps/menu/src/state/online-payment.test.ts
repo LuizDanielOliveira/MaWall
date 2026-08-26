@@ -707,3 +707,129 @@ test('sacola vazia nao vira so-online por engano', () => {
   assert.equal(policy.mandatory, false);
   assert.ok(intentsFor(policy).includes('CASH_ON_DELIVERY'));
 });
+
+/**
+ * A LOJA SO-ONLINE — as tres formas da porta com interruptor.
+ *
+ * Ate esta frente `intentsFor` cravava dinheiro, cartao e Pix na entrega numa
+ * lista literal, e o contrato dizia por que: elas "estao sempre disponiveis".
+ * Deixaram de estar. Uma loja pode decidir que so recebe pago dentro do link —
+ * sem troco na rua, sem maquininha com o entregador —, e se a tela continuasse
+ * oferecendo dinheiro o cliente escolheria, preencheria tudo e levaria a recusa
+ * do servidor no envio.
+ */
+
+test('loja so-online nao oferece nenhuma forma na porta', () => {
+  const policy = paymentPolicy(
+    { pix: 'offered', requiredAboveCents: 0 },
+    { cash: false, card: false, pix: false, voucher: false },
+    9_000,
+  );
+
+  assert.deepEqual(intentsFor(policy), ['PIX_ONLINE']);
+});
+
+test('desligar UMA forma da porta nao derruba as outras duas', () => {
+  const policy = paymentPolicy(
+    { pix: 'disabled', requiredAboveCents: 0 },
+    { cash: false, card: true, pix: true, voucher: false },
+    9_000,
+  );
+
+  assert.deepEqual(intentsFor(policy), [
+    'CARD_ON_DELIVERY',
+    'PIX_ON_DELIVERY',
+  ]);
+});
+
+test('API sem os campos novos continua oferecendo as tres', () => {
+  /*
+   * O caso do rollback parcial, e o mais importante desta leva: contra uma API
+   * anterior a esta frente `onDeliveryPayment` traz so `voucher`. Se ausente
+   * significasse desligado, a tela ficaria SEM NENHUMA forma de pagamento —
+   * uma lista vazia, sem nada para tocar e sem mensagem que explique.
+   */
+  const policy = paymentPolicy(
+    { pix: 'disabled', requiredAboveCents: 0 },
+    { voucher: false },
+    9_000,
+  );
+
+  assert.deepEqual(intentsFor(policy), [
+    'CASH_ON_DELIVERY',
+    'CARD_ON_DELIVERY',
+    'PIX_ON_DELIVERY',
+  ]);
+});
+
+test('`onDeliveryPayment` ausente por inteiro tambem oferece as tres', () => {
+  const policy = paymentPolicy(
+    { pix: 'disabled', requiredAboveCents: 0 },
+    null,
+    9_000,
+  );
+
+  assert.deepEqual(intentsFor(policy), [
+    'CASH_ON_DELIVERY',
+    'CARD_ON_DELIVERY',
+    'PIX_ON_DELIVERY',
+  ]);
+});
+
+test('o vale segue o cartao, e vai para o fim quando o cartao sai', () => {
+  /*
+   * O `splice(2, …)` literal so estava certo enquanto a lista da porta tinha as
+   * tres formas nesta ordem. Sem o cartao, ele poria o vale no lugar errado —
+   * antes do Pix numa lista de dois itens, ou antes do dinheiro numa de um.
+   */
+  const comCartao = paymentPolicy(
+    { pix: 'disabled', requiredAboveCents: 0 },
+    { cash: true, card: true, pix: true, voucher: true },
+    9_000,
+  );
+  assert.deepEqual(intentsFor(comCartao), [
+    'CASH_ON_DELIVERY',
+    'CARD_ON_DELIVERY',
+    'VOUCHER_ON_DELIVERY',
+    'PIX_ON_DELIVERY',
+  ]);
+
+  const semCartao = paymentPolicy(
+    { pix: 'disabled', requiredAboveCents: 0 },
+    { cash: true, card: false, pix: true, voucher: true },
+    9_000,
+  );
+  assert.deepEqual(intentsFor(semCartao), [
+    'CASH_ON_DELIVERY',
+    'PIX_ON_DELIVERY',
+    'VOUCHER_ON_DELIVERY',
+  ]);
+});
+
+test('a escolha velha do cliente cai numa forma que a loja ainda aceita', () => {
+  // O cliente abriu a aba quando a loja aceitava dinheiro, montou a sacola, e a
+  // loja virou so-online no meio. Sem a correcao ele levaria 400 no envio,
+  // depois de digitar endereco e telefone.
+  const policy = paymentPolicy(
+    { pix: 'offered', requiredAboveCents: 0 },
+    { cash: false, card: false, pix: false, voucher: false },
+    9_000,
+  );
+
+  assert.equal(coerceIntent('CASH_ON_DELIVERY', policy), 'PIX_ONLINE');
+});
+
+test('todo cartao desenhado corresponde a uma forma que a loja aceita', () => {
+  // `paymentCardsFor` deriva de `intentsFor`; esta assercao existe para que um
+  // atalho futuro dentro do desenho nao reintroduza a lista fixa.
+  const policy = paymentPolicy(
+    { pix: 'offered', requiredAboveCents: 0 },
+    { cash: false, card: false, pix: false, voucher: false },
+    9_000,
+  );
+
+  assert.deepEqual(
+    paymentCardsFor(policy, false).map((cartao) => cartao.intent),
+    ['PIX_ONLINE'],
+  );
+});

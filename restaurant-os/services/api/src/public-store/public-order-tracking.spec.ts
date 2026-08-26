@@ -74,6 +74,7 @@ describe('jornada publica do pedido', () => {
         'serverNow',
         'rejectReason',
         'paymentStatus',
+        'awaitingPayment',
       ];
 
       const estados: TrackingSnapshot[] = [
@@ -104,6 +105,66 @@ describe('jornada publica do pedido', () => {
         expect(Object.keys(projectPublicTracking(estado, SERVIDOR))).toEqual(
           esperado,
         );
+      }
+    });
+
+    it('diz "aguardando pagamento" so enquanto a loja nao recebeu o pedido', () => {
+      const retido = projectPublicTracking(
+        snapshot({
+          ticket: {
+            status: PublicOrderTicketStatus.PENDING_REVIEW,
+            releasedToStoreAt: null,
+          },
+          order: null,
+        }),
+        SERVIDOR,
+      );
+      expect(retido.awaitingPayment).toBe(true);
+      // O degrau continua sendo o do TICKET: ninguem revisou. Um valor novo
+      // aqui derrubaria a vitrine de quem esta com a aba aberta.
+      expect(retido.journeyStep).toBe('PENDING_REVIEW');
+
+      const liberado = projectPublicTracking(
+        snapshot({
+          ticket: {
+            status: PublicOrderTicketStatus.PENDING_REVIEW,
+            releasedToStoreAt: ENVIO,
+          },
+          order: null,
+        }),
+        SERVIDOR,
+      );
+      expect(liberado.awaitingPayment).toBe(false);
+    });
+
+    it('retrato sem a coluna significa RECEBIDO, e nao "aguardando"', () => {
+      // Construtor anterior a esta coluna: `releasedToStoreAt` ausente. Um
+      // teste de veracidade (`!snapshot.ticket.releasedToStoreAt`) marcaria
+      // todo pedido antigo como aguardando pagamento.
+      const antigo = projectPublicTracking(
+        snapshot({
+          ticket: { status: PublicOrderTicketStatus.PENDING_REVIEW },
+          order: null,
+        }),
+        SERVIDOR,
+      );
+      expect(antigo.awaitingPayment).toBe(false);
+    });
+
+    it('desfecho nunca pede pagamento — nem o que morreu retido', () => {
+      for (const status of [
+        PublicOrderTicketStatus.REJECTED,
+        PublicOrderTicketStatus.EXPIRED,
+        PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER,
+      ]) {
+        const morto = projectPublicTracking(
+          snapshot({
+            ticket: { status, releasedToStoreAt: null },
+            order: null,
+          }),
+          SERVIDOR,
+        );
+        expect(morto.awaitingPayment).toBe(false);
       }
     });
 

@@ -399,7 +399,16 @@ describe('PublicStoreController PUB-01 contracts', () => {
     });
     // A instancia N ainda nao publica o enum enquanto uma N-1 puder ler o
     // pedido, mesmo que a filial ja tenha optado pelo vale.
-    expect(payload.onDeliveryPayment).toEqual({ voucher: false });
+    //
+    // As tres formas classicas viajam LIGADAS por ausencia — e o default do
+    // schema, e ele preserva o que toda loja ja vendia antes de existir
+    // interruptor. Ver o caso "loja so-online" mais abaixo para o contrario.
+    expect(payload.onDeliveryPayment).toEqual({
+      cash: true,
+      card: true,
+      pix: true,
+      voucher: false,
+    });
   });
 
   /*
@@ -541,7 +550,12 @@ describe('PublicStoreController PUB-01 contracts', () => {
     );
 
     const payload = await controller.store(STORE);
-    expect(payload.onDeliveryPayment).toEqual({ voucher: true });
+    expect(payload.onDeliveryPayment).toEqual({
+      cash: true,
+      card: true,
+      pix: true,
+      voucher: true,
+    });
   });
 
   it('vale-refeicao desligado na filial nao viaja como ligado', async () => {
@@ -568,8 +582,82 @@ describe('PublicStoreController PUB-01 contracts', () => {
 
       const payload = await controller.store(STORE);
 
-      expect(payload.onDeliveryPayment).toEqual({ voucher: false });
+      expect(payload.onDeliveryPayment).toEqual({
+        cash: true,
+        card: true,
+        pix: true,
+        voucher: false,
+      });
     }
+  });
+
+  it('a loja so-online publica as tres formas da porta DESLIGADAS', async () => {
+    /*
+     * O caso que esta frente existe para servir: a filial decidiu que so
+     * recebe pago dentro do link — sem troco, sem maquininha na rua, sem
+     * ninguem cobrando na porta.
+     *
+     * Se o payload continuasse dizendo `cash: true`, a tela ofereceria
+     * dinheiro, o cliente escolheria, preencheria endereco e telefone e levaria
+     * 400 no envio (`resolvePaymentIntent` recusa). Perder a venda no ultimo
+     * toque e pior do que nunca te-la oferecido.
+     */
+    const prisma = {
+      branchSettings: {
+        findFirst: jest.fn().mockResolvedValue({
+          publicOrderAcceptsCashOnDelivery: false,
+          publicOrderAcceptsCardOnDelivery: false,
+          publicOrderAcceptsPixOnDelivery: false,
+          publicOrderAcceptsVoucher: false,
+          publicOrderPaymentFirst: true,
+        }),
+      },
+    };
+    const controller = new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      { issueCartSession: jest.fn().mockReturnValue('cart-session') } as never,
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { get: () => undefined } as ConfigService,
+    );
+
+    const payload = await controller.store(STORE);
+
+    expect(payload.onDeliveryPayment).toEqual({
+      cash: false,
+      card: false,
+      pix: false,
+      voucher: false,
+    });
+    // E a tela precisa saber que o pedido so chega a loja depois de pago —
+    // senao ela diz "pedido enviado" e o cliente espera uma confirmacao que a
+    // loja nao tem como dar.
+    expect(payload.paymentFirst).toBe(true);
+  });
+
+  it('filial sem linha de settings nao promete pagar antes', async () => {
+    // Default do schema, e a leitura precisa concordar com ele: uma loja que
+    // nunca abriu esta tela recebe o pedido na hora, como sempre recebeu.
+    const prisma = {
+      branchSettings: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const controller = new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      { issueCartSession: jest.fn().mockReturnValue('cart-session') } as never,
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { get: () => undefined } as ConfigService,
+    );
+
+    expect((await controller.store(STORE)).paymentFirst).toBe(false);
   });
 
   it.each(['track', 'cancel'] as const)(

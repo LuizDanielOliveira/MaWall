@@ -47,6 +47,12 @@ export type StorefrontConfig = {
    * mais barato para a loja e nao vira contestacao meses depois.
    */
   acceptsOnlineCard: boolean;
+  /** As tres formas que se pagam na porta. Nascem LIGADAS — ver o schema. */
+  acceptsCashOnDelivery: boolean;
+  acceptsCardOnDelivery: boolean;
+  acceptsPixOnDelivery: boolean;
+  /** O pedido pago online so chega a loja depois que o dinheiro entra. */
+  paymentFirst: boolean;
   /** Teto de parcelas da filial. `1` = so a vista. */
   cardMaxInstallments: number;
   /** Piso por parcela, em centavos. `0` desliga o piso. */
@@ -147,6 +153,10 @@ export class StorefrontAdminService {
         publicOrderAcceptsOnlineCard: true,
         publicOrderCardMaxInstallments: true,
         publicOrderCardMinInstallmentCents: true,
+        publicOrderAcceptsCashOnDelivery: true,
+        publicOrderAcceptsCardOnDelivery: true,
+        publicOrderAcceptsPixOnDelivery: true,
+        publicOrderPaymentFirst: true,
         publicQuoteHourlyCap: true,
         publicOrderHourlyCap: true,
         publicOrderHourlyValueCapCents: true,
@@ -204,6 +214,21 @@ export class StorefrontAdminService {
       // sem linha de settings le na tela exatamente o que o storefront responde
       // ao cliente — desligado, a vista, piso de R$ 5.
       acceptsOnlineCard: settings?.publicOrderAcceptsOnlineCard ?? false,
+      /*
+       * OS MESMOS DEFAULTS DO SCHEMA, e aqui eles sao `true` — ao contrario de
+       * todos os vizinhos.
+       *
+       * Repetir o default certo importa mais neste bloco do que nos outros: se
+       * a tela lesse `false` para uma filial sem linha de settings, o dono veria
+       * tres interruptores desligados numa loja que aceita dinheiro na porta
+       * agora mesmo, e a primeira coisa que ele faria seria liga-los — gravando
+       * uma linha para "corrigir" algo que ja estava certo. Um painel que
+       * mostra o contrario do que o cliente ve ensina a nao confiar no painel.
+       */
+      acceptsCashOnDelivery: settings?.publicOrderAcceptsCashOnDelivery ?? true,
+      acceptsCardOnDelivery: settings?.publicOrderAcceptsCardOnDelivery ?? true,
+      acceptsPixOnDelivery: settings?.publicOrderAcceptsPixOnDelivery ?? true,
+      paymentFirst: settings?.publicOrderPaymentFirst ?? false,
       cardMaxInstallments: settings?.publicOrderCardMaxInstallments ?? 1,
       cardMinInstallmentCents:
         settings?.publicOrderCardMinInstallmentCents ?? 500,
@@ -346,6 +371,10 @@ export class StorefrontAdminService {
       prepayAboveCents?: number;
       acceptsVoucher?: boolean;
       acceptsOnlineCard?: boolean;
+      acceptsCashOnDelivery?: boolean;
+      acceptsCardOnDelivery?: boolean;
+      acceptsPixOnDelivery?: boolean;
+      paymentFirst?: boolean;
       cardMaxInstallments?: number;
       cardMinInstallmentCents?: number;
       logoUrl?: string | null;
@@ -430,6 +459,76 @@ export class StorefrontAdminService {
         // receber pedido despublica o link, que é uma porta fechada honesta.
         throw new BadRequestException(
           'A loja precisa aceitar retirada ou entrega: para parar de receber pedidos, despublique o link',
+        );
+      }
+    }
+
+    if (
+      input.acceptsCashOnDelivery !== undefined ||
+      input.acceptsCardOnDelivery !== undefined ||
+      input.acceptsPixOnDelivery !== undefined ||
+      input.acceptsVoucher !== undefined ||
+      input.acceptsOnlineCard !== undefined ||
+      input.onlinePixMode !== undefined
+    ) {
+      /*
+       * A LOJA PRECISA DE PELO MENOS UMA FORMA DE SER PAGA.
+       *
+       * Pelo ESTADO RESULTANTE, e nao pelo payload — a mesma licao que o bloco
+       * de modalidade acima ja pagou: comparar o corpo com o estado anterior
+       * deixa passar o PUT que desliga a ultima forma junto com as outras, em
+       * que nenhuma delas estava desligada quando a checagem rodou.
+       *
+       * SEM ISTO O DESFECHO E O PIOR DA TELA. A loja fica no ar, o cliente
+       * escolhe os pratos, digita nome, telefone e endereco — e ai a lista de
+       * pagamento vem vazia. Ele nao tem o que tocar e nao ha mensagem que
+       * explique; ele fecha a aba. Nada disso aparece em relatorio nenhum.
+       *
+       * O QUE ESTA CONTAGEM NAO PROMETE. Ligar `onlinePixMode` ou
+       * `acceptsOnlineCard` conta como "a filial declarou uma forma", e nao
+       * como "o cliente consegue pagar por ela": a capability de release e o
+       * vinculo OAuth continuam por cima, e sao duas paredes que este servico
+       * nao enxerga. Exigir a conta vinculada aqui impediria o dono de
+       * PREPARAR a configuracao antes de autorizar no painel do provedor — que
+       * e a ordem natural de quem esta montando a loja.
+       */
+      const settings = await this.prisma.branchSettings.findFirst({
+        where: { tenantId: user.tenantId, branchId },
+        select: {
+          publicOrderAcceptsCashOnDelivery: true,
+          publicOrderAcceptsCardOnDelivery: true,
+          publicOrderAcceptsPixOnDelivery: true,
+          publicOrderAcceptsVoucher: true,
+          publicOrderAcceptsOnlineCard: true,
+          publicOrderOnlinePixMode: true,
+        },
+      });
+
+      const formas = [
+        input.acceptsCashOnDelivery ??
+          settings?.publicOrderAcceptsCashOnDelivery ??
+          true,
+        input.acceptsCardOnDelivery ??
+          settings?.publicOrderAcceptsCardOnDelivery ??
+          true,
+        input.acceptsPixOnDelivery ??
+          settings?.publicOrderAcceptsPixOnDelivery ??
+          true,
+        input.acceptsVoucher ?? settings?.publicOrderAcceptsVoucher ?? false,
+        input.acceptsOnlineCard ??
+          settings?.publicOrderAcceptsOnlineCard ??
+          false,
+        (input.onlinePixMode ??
+          settings?.publicOrderOnlinePixMode ??
+          'DISABLED') !== 'DISABLED',
+      ];
+
+      if (!formas.some(Boolean)) {
+        // A frase nomeia a saida que continua existindo, como a da modalidade
+        // acima: quem quer parar de receber pedido despublica o link, que e uma
+        // porta fechada honesta.
+        throw new BadRequestException(
+          'A loja precisa aceitar pelo menos uma forma de pagamento: ligue o Pix ou o cartao no link, ou mantenha uma forma na entrega. Para parar de receber pedidos, despublique o link',
         );
       }
     }
@@ -547,6 +646,26 @@ export class StorefrontAdminService {
        */
       ...(input.acceptsOnlineCard !== undefined
         ? { publicOrderAcceptsOnlineCard: input.acceptsOnlineCard }
+        : {}),
+
+      /*
+       * AS TRES DA PORTA E A RETENCAO. Tambem FORA do `defensiveMode`, e por um
+       * motivo que vale escrever: durante um ataque, desligar dinheiro na porta
+       * parece defesa e nao e — quem faz trote nao paga de jeito nenhum, e quem
+       * paga em dinheiro e o cliente legitimo do bairro. O que contem trote e o
+       * teto por hora e o pre-pagamento, que ja tem os proprios comandos.
+       */
+      ...(input.acceptsCashOnDelivery !== undefined
+        ? { publicOrderAcceptsCashOnDelivery: input.acceptsCashOnDelivery }
+        : {}),
+      ...(input.acceptsCardOnDelivery !== undefined
+        ? { publicOrderAcceptsCardOnDelivery: input.acceptsCardOnDelivery }
+        : {}),
+      ...(input.acceptsPixOnDelivery !== undefined
+        ? { publicOrderAcceptsPixOnDelivery: input.acceptsPixOnDelivery }
+        : {}),
+      ...(input.paymentFirst !== undefined
+        ? { publicOrderPaymentFirst: input.paymentFirst }
         : {}),
       ...(input.cardMaxInstallments !== undefined
         ? { publicOrderCardMaxInstallments: input.cardMaxInstallments }

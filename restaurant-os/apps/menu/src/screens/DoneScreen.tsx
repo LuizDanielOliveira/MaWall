@@ -187,6 +187,14 @@ export function DoneScreen({
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(
     awaitingOnlinePayment ? "PENDING" : null,
   );
+  /**
+   * A LOJA JA RECEBEU ESTE PEDIDO?
+   *
+   * Comeca em `awaitingOnlinePayment` porque quem acabou de escolher pagar
+   * agora ainda nao tem resposta de tracking nenhuma, e a primeira pintura e
+   * justamente onde a frase errada aparece. O servidor corrige em seguida.
+   */
+  const [awaitingPayment, setAwaitingPayment] = useState(awaitingOnlinePayment);
   /** Segundos que faltam para o codigo vencer. Conta de verdade, e para em 0. */
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
 
@@ -268,6 +276,11 @@ export function DoneScreen({
           // o cliente pode ter pago pelo app do banco em outro aparelho, e e o
           // provedor quem sabe.
           setPaymentStatus(result.paymentStatus);
+          // `?? false` e nao `?? awaitingPayment`: uma API anterior a este
+          // campo nao esta escondendo o pedido de ninguem, e herdar o valor
+          // anterior manteria a frase de "pague primeiro" para sempre contra
+          // ela.
+          setAwaitingPayment(result.awaitingPayment ?? false);
           setPromised(
             result.promisedWindow
               ? {
@@ -386,12 +399,16 @@ export function DoneScreen({
 
   useEffect(() => {
     if (!step) return;
-    document.title = `${COPY[step].title} · ${store.name}`;
+    const titulo =
+      awaitingPayment && step === 'PENDING_REVIEW'
+        ? t.track.awaitingPaymentTitle
+        : COPY[step].title;
+    document.title = `${titulo} · ${store.name}`;
     if (previousStep.current && previousStep.current !== step) {
-      setJourneyAnnouncement(t.track.statusChanged(COPY[step].title));
+      setJourneyAnnouncement(t.track.statusChanged(titulo));
     }
     previousStep.current = step;
-  }, [step, store.name]);
+  }, [awaitingPayment, step, store.name]);
 
   // Reabriu o link e a primeira resposta ainda não chegou. Enquanto isso a tela
   // diz o que está fazendo — em vez de piscar uma confirmação sem pedido.
@@ -415,7 +432,24 @@ export function DoneScreen({
     );
   }
 
-  const copy = COPY[step];
+  /*
+   * A FRASE MUDA QUANDO A LOJA AINDA NAO RECEBEU O PEDIDO.
+   *
+   * `COPY.PENDING_REVIEW` diz "aguardando a confirmacao da loja" e "assim que a
+   * cozinha aceitar, seu pedido entra na fila". Numa filial que exige pagamento
+   * antes isso e falso nas duas linhas: a loja nao tem o pedido, a cozinha nao
+   * vai aceitar nada, e ninguem la sabe que ele existe. Quem le aquela frase
+   * espera — e esperar e exatamente o que nao resolve.
+   *
+   * A substituicao acontece so no degrau de revisao: nos desfechos e depois do
+   * aceite o pedido ja andou, e `awaitingPayment` do servidor tambem ja e
+   * falso ali. As duas condicoes concordam de proposito — uma resposta atrasada
+   * nao pode fazer a tela voltar a pedir pagamento de um pedido em preparo.
+   */
+  const copy =
+    awaitingPayment && step === 'PENDING_REVIEW'
+      ? { title: t.track.awaitingPaymentTitle, body: t.track.awaitingPaymentBody }
+      : COPY[step];
   const failed = isBadEnding(step);
   /**
    * Qual é A ação desta tela, agora.

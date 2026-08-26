@@ -26,6 +26,7 @@ import { MercadoPagoPointRegistry } from './mercadopago-point.registry';
 import { PaymentTerminalsService } from './payment-terminals.service';
 import { PaymentTerminalsController } from './payment-terminals.controller';
 import { PixChargeReconcilerMonitor } from './pix-charge-reconciler.monitor';
+import { PublicOrderReleaseHub } from './public-order-release.port';
 import { RefundIntentService } from './refund-intent.service';
 
 /**
@@ -104,10 +105,21 @@ import { RefundIntentService } from './refund-intent.service';
     PaymentChargesService,
     RefundIntentService,
     PixChargeReconcilerMonitor,
+    /*
+     * O ponto de encontro com o storefront, num sentido so.
+     *
+     * Provider AQUI e nao la porque quem consome e `PaymentChargesService`, e
+     * o Nest resolve dependencia no injetor do modulo que declara o consumidor.
+     * `PublicStoreModule` ja importa este modulo e se registra no hub quando
+     * sobe — assim o storefront conhece pagamentos e pagamentos continua sem
+     * conhecer o storefront. Ver o cabecalho de `public-order-release.port.ts`.
+     */
+    PublicOrderReleaseHub,
   ],
   exports: [
     PaymentChargesService,
     RefundIntentService,
+    PublicOrderReleaseHub,
     PIX_ONLINE_PROVIDER_REGISTRY,
     // A loja publica precisa DELE, e nao do servico de cobranca, para decidir
     // se desenha o formulario: a pergunta e "qual e a chave publica desta

@@ -166,6 +166,20 @@ export type PaymentPolicy = OnlinePixPolicy & {
    * loja recusa — com a comida ja na mao do cliente.
    */
   voucher?: boolean;
+  /**
+   * AS TRES FORMAS CLASSICAS DA PORTA — dinheiro, cartao e Pix na entrega.
+   *
+   * Opcionais, e ausente significa LIGADO. E o oposto do vale logo acima, e o
+   * oposto de propósito: o vale e forma NOVA, que a loja so pode prometer se
+   * combinou com a operadora; estas tres ja estavam vendendo em toda filial
+   * antes de existir interruptor. Ausente e o caso concreto de uma API anterior
+   * a esta frente, e naquele mundo a loja aceita as tres — tratar a ausencia
+   * como desligado apagaria TODA forma de pagamento da tela num rollback
+   * parcial, e o cliente veria uma lista vazia sem nada para tocar.
+   */
+  cash?: boolean;
+  cardOnDelivery?: boolean;
+  pixOnDelivery?: boolean;
 };
 
 /** As duas metades da politica, montadas de uma vez a partir da loja. */
@@ -178,6 +192,11 @@ export function paymentPolicy(
     ...onlinePixPolicy(online, totalCents),
     card: onlineCardPolicy(online?.card),
     voucher: onDelivery?.voucher === true,
+    // `!== false` e nao `=== true`: ausente precisa continuar significando
+    // ligado. Ver o comentario dos tres campos em `PaymentPolicy`.
+    cash: onDelivery?.cash !== false,
+    cardOnDelivery: onDelivery?.card !== false,
+    pixOnDelivery: onDelivery?.pix !== false,
   };
 }
 
@@ -207,11 +226,24 @@ export function intentsFor(policy: PaymentPolicy): PaymentIntent[] {
    */
   if (policy.mandatory) return online;
 
-  const naEntrega: PaymentIntent[] = [
-    'CASH_ON_DELIVERY',
-    'CARD_ON_DELIVERY',
-    'PIX_ON_DELIVERY',
-  ];
+  /*
+   * A PORTA DEIXOU DE SER UMA LISTA FIXA.
+   *
+   * Ate esta frente as tres estavam cravadas aqui, e o comentario do contrato
+   * dizia por que: elas "estao sempre disponiveis". Uma loja pode decidir que
+   * nao — que so recebe pago dentro do link, sem troco na rua e sem maquininha
+   * com o entregador. Mantida a lista fixa, a tela ofereceria dinheiro, o
+   * cliente escolheria, preencheria endereco e telefone e levaria a recusa do
+   * servidor no envio: a venda perdida no ultimo toque, que e a pior forma de
+   * perde-la.
+   *
+   * `!== false` em `paymentPolicy` ja garante que uma API antiga continua
+   * entregando as tres.
+   */
+  const naEntrega: PaymentIntent[] = [];
+  if (policy.cash !== false) naEntrega.push('CASH_ON_DELIVERY');
+  if (policy.cardOnDelivery !== false) naEntrega.push('CARD_ON_DELIVERY');
+  if (policy.pixOnDelivery !== false) naEntrega.push('PIX_ON_DELIVERY');
   /*
    * O VALE ENTRA DEPOIS DO CARTAO, e nao no fim.
    *
@@ -221,7 +253,20 @@ export function intentsFor(policy: PaymentPolicy): PaymentIntent[] {
    * segunda, e o cliente de almoco de dia util e exatamente quem tem pressa.
    */
   if (policy.voucher) {
-    naEntrega.splice(2, 0, 'VOUCHER_ON_DELIVERY');
+    /*
+     * DEPOIS DO CARTAO, e nao mais no indice 2 fixo.
+     *
+     * O indice literal so estava certo enquanto a lista da porta tinha as tres
+     * formas sempre, nesta ordem. Com as tres podendo faltar, `splice(2, …)`
+     * poe o vale em qualquer lugar — inclusive antes do dinheiro numa loja que
+     * so desligou o cartao. A ancora e o VIZINHO: o vale e irmao do cartao na
+     * cabeca de quem paga (mesma maquininha, mesma senha), e e ali que o olho
+     * procura. Sem cartao na lista, ele vai para o fim, que continua sendo
+     * depois de tudo que se paga na porta.
+     */
+    const depoisDoCartao = naEntrega.indexOf('CARD_ON_DELIVERY');
+    if (depoisDoCartao === -1) naEntrega.push('VOUCHER_ON_DELIVERY');
+    else naEntrega.splice(depoisDoCartao + 1, 0, 'VOUCHER_ON_DELIVERY');
   }
   // O online vem PRIMEIRO quando existe: e o unico que termina o pedido agora,
   // e enterra-lo abaixo de tres cartoes o transformaria num recurso que so quem

@@ -6,6 +6,7 @@ import {
   HttpException,
   HttpStatus,
   Optional,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -56,6 +57,7 @@ import { PublicOrderInboxService } from './public-order-inbox.service';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import { resolvePaymentIntent } from './payment-intent';
 import type { ResolvedStore } from './public-store-resolver.service';
+import { MOTIVO_SEM_COBRANCA, SEM_COBRANCA } from './public-order-tracking';
 import {
   ITEM_NOTE_MAX,
   ORDER_NOTE_MAX,
@@ -587,6 +589,12 @@ export class PublicOrderService {
         publicOrderAcceptsOnlineCard: true,
         publicOrderCardMaxInstallments: true,
         publicOrderCardMinInstallmentCents: true,
+        publicOrderAcceptsCashOnDelivery: true,
+        publicOrderAcceptsCardOnDelivery: true,
+        publicOrderAcceptsPixOnDelivery: true,
+        // A filial exige o dinheiro ANTES de o pedido chegar na mesa dela. Ver
+        // `retidoAtePagar` mais abaixo, e o comentario da coluna no schema.
+        publicOrderPaymentFirst: true,
       },
     });
     if (!settings) {
@@ -870,6 +878,18 @@ export class PublicOrderService {
        */
       onlineCardEnabled:
         release.PUBLIC_CARD_ONLINE && settings.publicOrderAcceptsOnlineCard,
+      /*
+       * AS TRES DA PORTA, cada uma com a chave da filial.
+       *
+       * Sem capability global por cima, e a diferenca importa: dinheiro,
+       * cartao e Pix na entrega ja existem no enum desde a primeira versao —
+       * nao ha Prisma N-1 que nao saiba le-los, que e a unica coisa que a
+       * capability do vale protege. O que existe e a decisao da loja, e ela
+       * mora inteira na coluna.
+       */
+      cashOnDeliveryEnabled: settings.publicOrderAcceptsCashOnDelivery,
+      cardOnDeliveryEnabled: settings.publicOrderAcceptsCardOnDelivery,
+      pixOnDeliveryEnabled: settings.publicOrderAcceptsPixOnDelivery,
       regionalization: store,
     });
 
@@ -937,6 +957,29 @@ export class PublicOrderService {
         'Pedidos deste valor precisam ser pagos na hora do pedido.',
       );
     }
+
+    /*
+     * O PEDIDO QUE PAGA ANTES NAO CHEGA A LOJA ANTES DE PAGAR.
+     *
+     * O QUE ESTAVA ERRADO ATE AQUI. O pre-pagamento protegia o CAIXA e nao a
+     * COZINHA. O QR nascia, e o ticket ia para a caixa de entrada no MESMO
+     * instante: o dono via "pedido novo pelo link" com um botao de aceitar, e
+     * o cliente via "em preparo" com um QR que ele ainda nao tinha lido. Com
+     * `publicOrderAutoAccept` ligado era pior — comanda, conta e baixa de
+     * estoque nasciam antes de qualquer centavo entrar. Um trote com Pix online
+     * custava exatamente o mesmo que um trote sem: comida feita.
+     *
+     * Retido, o ticket EXISTE (ele precisa existir: cobranca sem pedido e
+     * dinheiro sem dono) e simplesmente nao esta na mesa de ninguem. Quem o
+     * entrega a loja e a LIQUIDACAO — o unico evento que prova pagamento. Ver
+     * `PublicOrderInboxService.liberarAposPagamento`.
+     *
+     * SO PARA QUEM PAGA AGORA. Reter um pedido que vai ser pago na porta seria
+     * segurar para sempre um pagamento que, por definicao, so acontece na
+     * entrega — `pagaAntes` ja e exatamente essa distincao, e reusa-lo aqui
+     * impede que as duas regras discordem.
+     */
+    const retidoAtePagar = settings.publicOrderPaymentFirst && pagaAntes;
 
     if (payment.cashChangeCents !== null && payment.cashChangeCents > 0) {
       await this.assertWithinChangeCap(
@@ -1006,6 +1049,14 @@ export class PublicOrderService {
         totalCents,
         menuEtag: menu.etag,
         expiresAt,
+        /*
+         * O INSTANTE EM QUE A LOJA RECEBEU — nulo enquanto ela nao recebeu.
+         *
+         * `agora` e nao `new Date()`: o mesmo relogio que decidiu `expiresAt`
+         * duas linhas acima. Dois instantes diferentes para o mesmo pedido e
+         * como um ticket nasce ja com um milissegundo de historia inventada.
+         */
+        releasedToStoreAt: retidoAtePagar ? null : agora,
         // `null` = para agora. A coluna e o unico lugar que separa a fila de
         // agora da aba de agendados; derivar isso do `expiresAt` faria os dois
         // conceitos brigarem na primeira mudanca de TTL.
@@ -1084,7 +1135,18 @@ export class PublicOrderService {
             .catch(() => undefined);
         }
       };
-      scheduleAfterCommit(notifyCreated);
+      /*
+       * O AVISO SO SAI SE A LOJA RECEBEU O PEDIDO.
+       *
+       * Este e o "PEDIDO NOVO PELO LINK" que acendia na tela do dono enquanto o
+       * cliente ainda estava com o QR aberto. O ticket retido nao acende nada:
+       * um aviso de pedido que nao esta na fila ensina o operador a procurar na
+       * caixa de entrada uma linha que ele nao vai encontrar — e, das duas
+       * vezes que ele nao encontrar, na terceira ele para de olhar o aviso.
+       *
+       * O aviso do pedido retido sai na LIBERACAO, junto com a linha na fila.
+       */
+      if (!retidoAtePagar) scheduleAfterCommit(notifyCreated);
       /*
        * O CARTAO NAO PASSA PELO AUTOMATICO AQUI — ele passa DEPOIS DE PAGAR.
        *
@@ -1098,7 +1160,15 @@ export class PublicOrderService {
        * Quem chama o automatico do cartao e a fase 2, depois do `paid`. Ver
        * `PublicStoreController.create`.
        */
-      if (!scheduledFor && !querCartao) {
+      /*
+       * `!retidoAtePagar`: o aceite automatico e a forma mais rapida de o
+       * sistema produzir comida, e por isso e onde a retencao mais importa.
+       * Sem esta condicao, uma loja com autoaceite ligado transformaria o
+       * ticket retido em comanda no mesmo segundo — a retencao valeria so para
+       * quem aceita a mao, que sao exatamente as lojas que ja tinham um humano
+       * olhando. O automatico do pedido retido roda na LIBERACAO.
+       */
+      if (!scheduledFor && !querCartao && !retidoAtePagar) {
         const autoAccept = () =>
           this.inbox
             .aceitarAutomaticamente(store.tenantId, store.branchId, ticket.id)
@@ -1134,17 +1204,52 @@ export class PublicOrderService {
             ).chargeId
           : null;
 
+      const prePagamento = await this.emitirPrePagamento(
+        store,
+        ticket,
+        payment.paymentIntent,
+      );
+
+      /*
+       * TICKET RETIDO SEM QR E UM BECO SEM SAIDA — e o unico lugar onde este
+       * fluxo pode produzir um.
+       *
+       * `emitirPrePagamento` engole a falha do provedor de proposito: o pedido
+       * ja esta gravado, a loja ja foi avisada, e o cliente cai para pagamento
+       * na entrega. Esse raciocinio inteiro depende de existir pagamento na
+       * entrega. Retido, nao existe: sem QR o cliente NAO TEM COMO PAGAR, e
+       * sem pagar o pedido nunca chega a loja. Ele ficaria seis horas numa tela
+       * dizendo "aguardando pagamento" sem nada para pagar, e expiraria em
+       * silencio.
+       *
+       * Entao o pedido e desfeito e o cliente recebe um erro que manda tentar
+       * de novo — que e a acao certa, porque a proxima tentativa provavelmente
+       * funciona. Reenviar gera `clientRequestId` novo; o ticket recusado nao
+       * atrapalha.
+       *
+       * SO PIX. O cartao nao passa por aqui: `emitirPrePagamento` devolve vazio
+       * para ele por desenho, e quem cobra e a fase 2, no controller, com os
+       * quatro desfechos dela. Tratar o vazio do cartao como falha recusaria
+       * todo pedido de cartao antes de a cobranca ser tentada.
+       */
+      if (
+        retidoAtePagar &&
+        payment.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE &&
+        !prePagamento.payment
+      ) {
+        await this.desfazerTicketSemCobranca(store, ticket.id);
+        throw new ServiceUnavailableException(
+          'Nao conseguimos gerar o pagamento agora. Tente enviar o pedido de novo',
+        );
+      }
+
       return withReceiptIdentity(
         {
           trackingToken: token,
           status: ticket.status,
           totalCents: ticket.totalCents,
           ...(scheduledFor ? { scheduledFor: scheduledFor.toISOString() } : {}),
-          ...(await this.emitirPrePagamento(
-            store,
-            ticket,
-            payment.paymentIntent,
-          )),
+          ...prePagamento,
         },
         ticket.id,
         false,
@@ -1620,6 +1725,59 @@ export class PublicOrderService {
         }),
       );
       return {};
+    }
+  }
+
+  /**
+   * DESFAZ O TICKET RETIDO QUE NAO CONSEGUIU NASCER COBRAVEL.
+   *
+   * O ticket ja passou pelo commit quando isto roda — nao ha transacao para
+   * abortar. Entao ele e RECUSADO, e a recusa e a verdade: a loja nao recebeu
+   * este pedido, ninguem vai prepara-lo e o cliente foi avisado na mesma
+   * resposta.
+   *
+   * CAS E NAO `update` DIRETO, pelo motivo de sempre neste modulo: entre o
+   * commit do ticket e esta linha cabe um cancelamento do proprio cliente
+   * (C3a). Sobrescrever `CANCELLED_BY_CUSTOMER` por `REJECTED` faria a
+   * desistencia dele contar como recusa da loja no alerta de taxa de recusa —
+   * exatamente o defeito que aquele valor de enum existe para impedir.
+   *
+   * `reviewedBy` recebe um sentinela, e nao um usuario: o enum ja carrega
+   * outros dois (`auto-accept` e `customer-cancel`), e o campo vazio obrigaria
+   * o proximo turno a procurar o colega que recusou em silencio.
+   *
+   * FALHA AQUI NAO DERRUBA A RESPOSTA. O chamador ja decidiu devolver erro ao
+   * cliente; um segundo erro em cima trocaria uma mensagem util ("tente de
+   * novo") por um 500. O ticket sem recusa expira pelo prazo normal.
+   */
+  private async desfazerTicketSemCobranca(
+    store: ResolvedStore,
+    ticketId: string,
+  ): Promise<void> {
+    try {
+      await this.prisma.publicOrderTicket.updateMany({
+        where: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          id: ticketId,
+          status: PublicOrderTicketStatus.PENDING_REVIEW,
+        },
+        data: {
+          status: PublicOrderTicketStatus.REJECTED,
+          rejectReason: MOTIVO_SEM_COBRANCA,
+          reviewedBy: SEM_COBRANCA,
+          reviewedAt: new Date(),
+        },
+      });
+    } catch (error) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'public_order_undo_failed',
+          ticketRef: ticketId,
+          motivo: error instanceof Error ? error.message : 'desconhecido',
+          consequencia: 'o ticket retido segue ate expirar pelo prazo normal',
+        }),
+      );
     }
   }
 

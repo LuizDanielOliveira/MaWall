@@ -377,6 +377,26 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
         "store.onDeliveryPayment",
       );
       boolean(onDelivery.voucher, "store.onDeliveryPayment.voucher");
+      /*
+       * OS TRES CLASSICOS SAO OPCIONAIS, e ausentes por um motivo real: contra
+       * uma API anterior a esta frente eles nao vem, e naquele mundo a loja
+       * aceita as tres. Exigi-los aqui derrubaria a vitrine inteira num deploy
+       * em que ela subisse antes da API — e derrubaria por causa de tres
+       * campos cuja ausencia a tela ja sabe interpretar.
+       *
+       * Quando VEM, o tipo e conferido: um `"false"` em texto viraria
+       * verdadeiro no `if` da tela e ofereceria dinheiro numa loja so-online.
+       */
+      for (const forma of ["cash", "card", "pix"] as const) {
+        if (onDelivery[forma] !== undefined) {
+          boolean(onDelivery[forma], `store.onDeliveryPayment.${forma}`);
+        }
+      }
+    }
+    // Mesma regra: ausente = API mais velha, e o comportamento de sempre e o
+    // pedido chegar a loja na hora.
+    if (store.paymentFirst !== undefined) {
+      boolean(store.paymentFirst, "store.paymentFirst");
     }
     return value as Store;
   },
@@ -577,6 +597,12 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
           ["PENDING", "PAID", "EXPIRED", "REFUNDED"],
           "trackedOrder.paymentStatus",
         );
+      }
+      // Opcional pela mesma razao das tres formas da porta: uma API anterior a
+      // esta frente nao manda o campo, e ausente significa "a loja ja recebeu",
+      // que e o comportamento de sempre.
+      if (tracked.awaitingPayment !== undefined) {
+        boolean(tracked.awaitingPayment, "trackedOrder.awaitingPayment");
       }
       return value as TrackedOrder;
     },

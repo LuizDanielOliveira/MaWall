@@ -563,10 +563,105 @@ export function StorefrontPanel({ token, canManage }: Props) {
           </>
         ) : null}
 
+        {/*
+          PAGAR PRIMEIRO — o interruptor que separa proteger o CAIXA de proteger
+          a COZINHA.
+
+          Ate ele existir, o pre-pagamento fazia so a primeira coisa: o QR
+          nascia e o ticket ia para a caixa de entrada no MESMO instante. Com
+          aceite automatico ligado, comanda, conta e baixa de estoque nasciam
+          antes de qualquer centavo entrar — um trote com Pix online custava
+          exatamente o mesmo que um trote sem.
+
+          Fica junto do Pix e do cartao porque so alcanca quem paga AGORA:
+          reter um pedido que vai ser pago na porta seria segurar para sempre um
+          pagamento que, por definicao, so acontece na entrega.
+        */}
+        <Toggle
+          label={t("settings.storefront.payment.paymentFirst.label")}
+          hint={
+            data.paymentFirst
+              ? t("settings.storefront.payment.paymentFirst.on")
+              : t("settings.storefront.payment.paymentFirst.off")
+          }
+          checked={data.paymentFirst}
+          disabled={!canManage}
+          onChange={(paymentFirst) => update.mutate({ paymentFirst })}
+        />
+
         <p className="sfp__note">
           <TriangleAlert size={14} aria-hidden="true" />
           {t("settings.storefront.payment.releaseNotice")}
         </p>
+      </section>
+
+      {/*
+        O QUE SE PAGA NA PORTA — bloco proprio, e nao mais uma linha no de cima.
+
+        As duas coisas nao sao a mesma: a secao anterior descreve dinheiro que
+        entra ANTES, dentro do site, com cobranca e estorno; esta descreve o que
+        acontece quando o entregador toca a campainha. Junta-las obrigaria quem
+        le a saber que "vale-refeicao" nao e pagamento online.
+
+        AS TRES NASCEM LIGADAS e sao o padrao do delivery brasileiro. Quem quer
+        a loja so-online desliga as tres aqui e liga o Pix (e/ou o cartao) na
+        secao de cima — e o servidor recusa desligar TUDO, porque uma loja sem
+        nenhuma forma de pagamento fica no ar mostrando uma lista vazia ao
+        cliente que ja montou a sacola inteira.
+      */}
+      {/*
+        `data-sfp-section="pagamento"`, o MESMO valor da secao de cima e nao um
+        terceiro: o seletor de abas casa com `~=` (lista de palavras separadas
+        por espaco), entao um valor proprio como "pagamento-na-porta" nao
+        casaria com aba nenhuma — o bloco existiria no DOM e ficaria escondido
+        em todas elas. Sao dois blocos do mesmo assunto para quem opera, e uma
+        aba so para quem procura.
+      */}
+      <section data-sfp-section="pagamento" className="sfp__block">
+        <h3 className="sfp__title">
+          {t("settings.storefront.onDelivery.title")}
+        </h3>
+        <p className="sfp__hint">{t("settings.storefront.onDelivery.hint")}</p>
+
+        <Toggle
+          label={t("settings.storefront.onDelivery.cash.label")}
+          hint={
+            data.acceptsCashOnDelivery
+              ? t("settings.storefront.onDelivery.cash.on")
+              : t("settings.storefront.onDelivery.cash.off")
+          }
+          checked={data.acceptsCashOnDelivery}
+          disabled={!canManage}
+          onChange={(acceptsCashOnDelivery) =>
+            update.mutate({ acceptsCashOnDelivery })
+          }
+        />
+        <Toggle
+          label={t("settings.storefront.onDelivery.card.label")}
+          hint={
+            data.acceptsCardOnDelivery
+              ? t("settings.storefront.onDelivery.card.on")
+              : t("settings.storefront.onDelivery.card.off")
+          }
+          checked={data.acceptsCardOnDelivery}
+          disabled={!canManage}
+          onChange={(acceptsCardOnDelivery) =>
+            update.mutate({ acceptsCardOnDelivery })
+          }
+        />
+        <Toggle
+          label={t("settings.storefront.onDelivery.pix.label")}
+          hint={
+            data.acceptsPixOnDelivery
+              ? t("settings.storefront.onDelivery.pix.on")
+              : t("settings.storefront.onDelivery.pix.off")
+          }
+          checked={data.acceptsPixOnDelivery}
+          disabled={!canManage}
+          onChange={(acceptsPixOnDelivery) =>
+            update.mutate({ acceptsPixOnDelivery })
+          }
+        />
       </section>
 
       <div data-sfp-section="capacidade">

@@ -391,6 +391,36 @@ const ptBRSettings = {
           releaseNotice:
             "O cartão fica guardado como preferência e só aparece para o cliente quando o recurso for liberado para a sua conta.",
         },
+        // PROTEGER O CAIXA E PROTEGER A COZINHA SÃO DUAS COISAS, e este
+        // interruptor é a segunda. O lado ligado diz o que a loja ganha; o lado
+        // desligado diz o que ela está pagando hoje sem saber.
+        paymentFirst: {
+          label: "Só preparar depois de receber",
+          on: "O pedido pago pelo site só aparece aqui depois que o dinheiro cai. Trote não vira comida.",
+          off: "O pedido aparece aqui assim que é enviado, mesmo sem o Pix ter sido pago — e, com o aceite automático ligado, a cozinha começa antes de receber.",
+        },
+      },
+      // O QUE SE PAGA NA PORTA — bloco próprio, e não mais uma linha no de
+      // cima. Dinheiro que entra ANTES, dentro do site, e dinheiro que entra
+      // na campainha são assuntos diferentes para quem opera.
+      onDelivery: {
+        title: "Pagamento na entrega",
+        hint: "O que o entregador aceita quando toca a campainha. Desligue as três para que a loja só receba pago pelo site.",
+        cash: {
+          label: "Dinheiro na entrega",
+          on: "O cliente informa com quanto vai pagar e o entregador leva o troco.",
+          off: "Quem só tem dinheiro não encontra como pedir. Desligue apenas se a sua operação não leva troco para a rua.",
+        },
+        card: {
+          label: "Cartão na entrega",
+          on: "A maquininha vai com o entregador. É a forma mais usada de quem não paga antes.",
+          off: "Quem paga com cartão na porta não encontra a opção — e é a maioria de quem não quer pagar adiantado.",
+        },
+        pix: {
+          label: "Pix na entrega",
+          on: "O cliente transfere para a chave da casa na hora da entrega. Cai direto na conta, sem taxa.",
+          off: "Quem preferia transferir na porta não encontra a opção.",
+        },
       },
       identity: {
         title: "A cara da loja",

@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -48,6 +49,10 @@ import { preparationStartsInFuture } from '../integrations/channel-order-materia
 import { DirectOrderService } from '../orders/direct-order.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
+import {
+  PublicOrderReleaseHub,
+  type PublicOrderRelease,
+} from '../payments/public-order-release.port';
 import { RefundIntentService } from '../payments/refund-intent.service';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 /*
@@ -168,7 +173,9 @@ type SnapshotLine = {
  * caixa e o relatório respondem "quem aceitou este pedido" com um nome.
  */
 @Injectable()
-export class PublicOrderInboxService {
+export class PublicOrderInboxService
+  implements OnModuleInit, PublicOrderRelease
+{
   private readonly logger = new Logger(PublicOrderInboxService.name);
 
   constructor(
@@ -191,7 +198,28 @@ export class PublicOrderInboxService {
     @Optional() private readonly config?: ConfigService,
     /** Opcional somente para construtores manuais legados de specs. */
     @Optional() private readonly refunds?: RefundIntentService,
+    /*
+     * O ponto de encontro com o modulo de pagamentos — ver
+     * `public-order-release.port.ts`.
+     *
+     * OPCIONAL porque dezenas de specs constroem este servico a mao. Ausente
+     * significa que ninguem vai avisar sobre liquidacao, e um teste que nao
+     * exerce pre-pagamento nao precisa saber que isto existe.
+     */
+    @Optional() private readonly releaseHub?: PublicOrderReleaseHub,
   ) {}
+
+  /**
+   * O storefront assume o outro lado do hub.
+   *
+   * `onModuleInit` e nao o construtor: no construtor o Nest ainda esta montando
+   * o grafo, e registrar `this` antes de as dependencias dele existirem
+   * publicaria um objeto meio construido para um chamador que pode dispara-lo a
+   * qualquer momento.
+   */
+  onModuleInit(): void {
+    this.releaseHub?.bind(this);
+  }
 
   /**
    * A fila do operador — e, desde D2, DUAS filas.
@@ -218,6 +246,20 @@ export class PublicOrderInboxService {
         tenantId: user.tenantId,
         branchId,
         status: status ?? PublicOrderTicketStatus.PENDING_REVIEW,
+        /*
+         * SO O QUE JA CHEGOU A LOJA — e isto vale para as duas filas e para
+         * qualquer `status` pedido.
+         *
+         * O pedido que a filial exige receber pago nasce com este instante
+         * nulo (ver `BranchSettings.publicOrderPaymentFirst`) e so ganha valor
+         * quando a cobranca liquida. Sem esta condicao ele apareceria aqui no
+         * segundo em que foi gravado, com botao de aceitar, e a retencao
+         * inteira nao valeria nada.
+         *
+         * Todo ticket anterior a esta coluna recebeu `createdAt` no backfill,
+         * entao nenhuma fila existente muda de tamanho hoje.
+         */
+        releasedToStoreAt: { not: null },
         // Ticket antigo tem `scheduledFor` nulo e precisa continuar na fila de
         // agora — por isso o `OR` com `null`, e nao um `lte` sozinho: um filtro
         // por data pura esconderia a base historica inteira no dia do deploy.
@@ -407,6 +449,103 @@ export class PublicOrderInboxService {
       ticketId,
       user.sub,
     );
+  }
+
+  /**
+   * O PEDIDO PAGO CHEGA A LOJA — e este e o unico caminho por onde ele chega.
+   *
+   * Chamado pelo hub quando `PaymentChargesService` prova, consultando o
+   * provedor, que a cobranca do ticket foi paga. Ate aqui o pedido nao existia
+   * para a loja: fora da fila, sem aviso, sem aceite automatico. Ver
+   * `BranchSettings.publicOrderPaymentFirst`.
+   *
+   * TRES GARANTIAS, e cada uma paga por um defeito concreto:
+   *
+   * 1. CAS EM `releasedToStoreAt: null`. A mesma liquidacao chega por webhook e
+   *    por varredura, e as duas passam por aqui — sem o CAS o operador
+   *    receberia dois avisos do mesmo pedido, e o aceite automatico rodaria
+   *    duas vezes. `updateMany` devolve a CONTAGEM, entao quem venceu sabe que
+   *    venceu; quem perdeu sai em silencio, sem log de erro para um caso que e
+   *    normal.
+   *
+   * 2. `status: PENDING_REVIEW` NO MESMO `where`. Um ticket que expirou, que o
+   *    cliente cancelou ou que ja foi decidido nao pode voltar para a fila
+   *    porque o dinheiro chegou atrasado. Esse dinheiro e conciliacao —
+   *    `esperandoDecisaoHumana` no servico de cobrancas ja o separa —, e nao
+   *    comida. E e por isso que a expiracao do ticket retido nao precisa saber
+   *    que a retencao existe: ela move o status, e mover o status fecha esta
+   *    porta.
+   *
+   * 3. O AVISO E O AUTOMATICO SO DEPOIS DA ESCRITA. Na ordem inversa, uma falha
+   *    na escrita deixaria o operador com um aviso de pedido que nao esta na
+   *    fila — e duas vezes assim ele para de olhar o aviso.
+   */
+  async releaseAfterPayment(input: {
+    tenantId: string;
+    branchId: string;
+    ticketId: string;
+  }): Promise<void> {
+    const { tenantId, branchId, ticketId } = input;
+    const liberados = await this.prisma.publicOrderTicket.updateMany({
+      where: {
+        tenantId,
+        branchId,
+        id: ticketId,
+        status: PublicOrderTicketStatus.PENDING_REVIEW,
+        releasedToStoreAt: null,
+      },
+      data: { releasedToStoreAt: new Date() },
+    });
+    // Zero linhas e o caso COMUM, e nao um erro: pedido que nunca foi retido
+    // (a filial nao exige pagar antes), segunda notificacao da mesma cobranca,
+    // ticket ja decidido. Nenhum deles merece log.
+    if (liberados.count === 0) return;
+
+    const ticket = await this.prisma.publicOrderTicket.findFirst({
+      where: { tenantId, branchId, id: ticketId },
+      select: { id: true, totalCents: true, scheduledFor: true },
+    });
+    if (!ticket) return;
+
+    await this.audit.create({
+      tenantId,
+      branchId,
+      userId: null,
+      action: 'public_order.released_after_payment',
+      entity: 'PublicOrderTicket',
+      entityId: ticketId,
+      metadata: { totalCents: ticket.totalCents },
+    });
+
+    /*
+     * O MESMO EVENTO DE SEMPRE (`public_order.received`), e nao um novo.
+     *
+     * Para a loja este e o instante em que o pedido chegou — nao interessa que
+     * ele estava gravado ha dois minutos esperando um Pix. Um evento proprio
+     * obrigaria toda tela, som e contador a aprender um segundo nome para a
+     * mesma coisa, e o primeiro que esquecesse ficaria mudo justamente nos
+     * pedidos pagos.
+     */
+    this.realtime.emitToBranch(tenantId, branchId, 'public_order.received', {
+      ticketId: ticket.id,
+      totalCents: ticket.totalCents,
+    });
+
+    /*
+     * O AUTOMATICO DO PEDIDO RETIDO RODA AQUI — e so aqui.
+     *
+     * `PublicOrderService.create` o pula quando o ticket nasce retido. Se ele
+     * nao rodasse tambem neste ponto, a loja que ligou o aceite automatico
+     * passaria a ter fila humana APENAS nos pedidos pagos antecipadamente, sem
+     * entender por que — o recurso pelo qual ela optou desligado exatamente nos
+     * pedidos mais seguros que ela recebe.
+     *
+     * O agendado continua fora, pela mesma razao do outro caminho: aceitar
+     * agora um pedido para sabado abriria comanda e baixaria estoque hoje.
+     */
+    if (!ticket.scheduledFor) {
+      await this.aceitarAutomaticamente(tenantId, branchId, ticket.id);
+    }
   }
 
   /**
@@ -693,6 +832,8 @@ export class PublicOrderInboxService {
         paymentIntent: true,
         cashTenderedCents: true,
         cashChangeCents: true,
+        // A retencao por pagamento. Ver o `ConflictException` logo abaixo.
+        releasedToStoreAt: true,
       },
     });
 
@@ -703,6 +844,27 @@ export class PublicOrderInboxService {
       // leitura é advisory e fica a um instante de distância da escrita. Quem
       // decide quem venceu é o CAS lá embaixo, dentro da transação.
       throw new ConflictException('Este pedido ja foi revisado');
+    }
+
+    /*
+     * PEDIDO RETIDO NAO SE ACEITA — nem pelo id, nem por engano.
+     *
+     * A fila ja nao o mostra, e a fila nao e a garantia: esta rota aceita um id
+     * qualquer, e um id sobrevive num link aberto, num histórico de navegacao e
+     * numa aba que ficou de ontem. Sem esta recusa, bastaria alcancar o id para
+     * transformar em comida um pedido que ninguem pagou — que e exatamente o
+     * furo que a retencao existe para fechar.
+     *
+     * A mensagem diz o ESTADO e nao a configuracao: quem lê e o operador, e ele
+     * precisa saber que o dinheiro ainda nao entrou, nao que a filial tem uma
+     * coluna ligada. Ela tambem nao manda esperar para sempre — o pedido
+     * aparece sozinho na fila quando o pagamento cair.
+     */
+    if (ticket.releasedToStoreAt === null) {
+      throw new ConflictException(
+        'Este pedido ainda nao foi pago. Ele entra na fila assim que o ' +
+          'pagamento for confirmado.',
+      );
     }
 
     const release = resolveReleaseCapabilitiesFrom((key) =>
@@ -971,6 +1133,18 @@ export class PublicOrderInboxService {
             branchId,
             id: ticket.id,
             status: PublicOrderTicketStatus.PENDING_REVIEW,
+            /*
+             * A RETENCAO TAMBEM E PARTE DO CAS, e pelo mesmo motivo do prazo
+             * logo abaixo: a leitura la em cima e advisory e fica a um instante
+             * de distancia desta escrita.
+             *
+             * A corrida real e curta e existe: o operador clica em Aceitar no
+             * mesmo segundo em que o cliente cancela pelo link, ou em que a
+             * liquidacao ainda esta a caminho. Sem a condicao aqui, o unico
+             * jeito de perder essa corrida seria o status mudar — e a retencao
+             * NAO muda o status, de proposito.
+             */
+            releasedToStoreAt: { not: null },
             // O PRAZO É PARTE DO CAS, e não só da leitura lá em cima.
             //
             // O job de expiração roda de 5 em 5 minutos, tem kill switch

@@ -10401,6 +10401,34 @@ export type StorefrontConfig = StorefrontCaps & {
    * decisao de release.
    */
   acceptsOnlineCard: boolean;
+  /**
+   * AS TRES FORMAS QUE SE PAGAM NA PORTA — dinheiro, cartao e Pix na entrega.
+   *
+   * Elas ganharam interruptor porque uma loja pode decidir que so recebe pago
+   * dentro do link: sem troco na rua, sem maquininha com o entregador, sem
+   * ninguem cobrando na porta. Antes disso a decisao nao existia — as tres eram
+   * aceitas sempre, e a unica forma de recusa-las era despublicar a loja.
+   *
+   * NASCEM LIGADAS, ao contrario do vale e do cartao acima. Aquelas duas sao
+   * formas NOVAS, que ninguem pode prometer sem ter combinado com uma
+   * operadora; estas ja estavam vendendo em toda filial desde o primeiro dia.
+   */
+  acceptsCashOnDelivery: boolean;
+  acceptsCardOnDelivery: boolean;
+  acceptsPixOnDelivery: boolean;
+  /**
+   * O PEDIDO PAGO ONLINE SO CHEGA A LOJA DEPOIS QUE O DINHEIRO ENTRA.
+   *
+   * Ligado, o ticket de Pix ou cartao no link nasce RETIDO: fora da fila, sem
+   * aviso em tempo real, sem aceite automatico. A liquidacao da cobranca e quem
+   * o entrega a loja. Ele continua expirando no mesmo prazo — quem nao pagou
+   * nao virou pedido.
+   *
+   * SO VALE PARA QUEM PAGA AGORA. Ligar isto sem oferecer Pix ou cartao no link
+   * nao muda nada, e nao e erro: e uma loja preparando a configuracao antes de
+   * vincular a conta de recebimento.
+   */
+  paymentFirst: boolean;
   /** Teto de parcelas oferecido no link. `1` = so a vista. */
   cardMaxInstallments: number;
   /** Piso por parcela, em centavos. `0` = sem piso (politica legitima). */
@@ -10452,6 +10480,10 @@ export type StorefrontConfigInput = StorefrontCaps & {
   prepayAboveCents: number;
   acceptsVoucher: boolean;
   acceptsOnlineCard: boolean;
+  acceptsCashOnDelivery: boolean;
+  acceptsCardOnDelivery: boolean;
+  acceptsPixOnDelivery: boolean;
+  paymentFirst: boolean;
   cardMaxInstallments: number;
   cardMinInstallmentCents: number;
   logoUrl: string | null;

@@ -200,6 +200,10 @@ export class PublicStoreController {
         publicOrderAcceptsOnlineCard: true,
         publicOrderCardMaxInstallments: true,
         publicOrderCardMinInstallmentCents: true,
+        publicOrderAcceptsCashOnDelivery: true,
+        publicOrderAcceptsCardOnDelivery: true,
+        publicOrderAcceptsPixOnDelivery: true,
+        publicOrderPaymentFirst: true,
       },
     });
 
@@ -409,10 +413,46 @@ export class PublicStoreController {
        * politica da filial continua sendo a segunda chave operacional.
        */
       onDeliveryPayment: {
+        /*
+         * AS TRES DA PORTA PASSARAM A VIAJAR, e o comentario acima dizia o
+         * contrario ate aqui: "dinheiro, cartao e Pix na entrega continuam
+         * sempre disponiveis e por isso NAO viajam aqui: publicar `cash: true`
+         * fixo seria oferecer um interruptor que nao existe".
+         *
+         * O interruptor passou a existir. Uma loja pode decidir que so recebe
+         * pago dentro do link — sem troco, sem maquininha na rua, sem ninguem
+         * cobrando na porta —, e essa decisao precisa chegar na tela: senao ela
+         * oferece dinheiro, o cliente escolhe, preenche tudo e leva 400 no
+         * envio. Perder a venda no ultimo toque e pior do que nunca te-la
+         * oferecido.
+         *
+         * `?? true` e o default do schema, e ele preserva o comportamento de
+         * hoje: filial sem linha de settings continua recebendo na porta. Ver o
+         * comentario das colunas sobre por que estas tres nascem LIGADAS,
+         * contra a regra da casa.
+         */
+        cash: settings?.publicOrderAcceptsCashOnDelivery ?? true,
+        card: settings?.publicOrderAcceptsCardOnDelivery ?? true,
+        pix: settings?.publicOrderAcceptsPixOnDelivery ?? true,
         voucher:
           release.PUBLIC_VOUCHER_ON_DELIVERY &&
           (settings?.publicOrderAcceptsVoucher ?? false),
       },
+      /*
+       * O PEDIDO SO CHEGA A LOJA DEPOIS DE PAGO — a tela precisa saber ANTES.
+       *
+       * Sem este campo o cliente le "pedido enviado" e fica esperando a loja
+       * confirmar um pedido que a loja nao recebeu. A diferenca entre "ja
+       * chegou la, pague quando quiser" e "pague para que chegue la" muda o que
+       * a pessoa faz nos proximos trinta segundos, e ela nao tem como deduzir
+       * isso do resto do payload.
+       *
+       * FORA de `onlinePayment` de proposito: aquele objeto descreve o que a
+       * loja aceita; isto descreve o que acontece DEPOIS de escolher. Enfiar
+       * dentro obrigaria a tela a ler uma politica de cobranca para descobrir
+       * uma regra de fila.
+       */
+      paymentFirst: settings?.publicOrderPaymentFirst ?? false,
     };
   }
 
@@ -860,6 +900,10 @@ export class PublicStoreController {
         rejectReason: true,
         orderId: true,
         paymentIntent: true,
+        // A retencao por pagamento. Sem esta coluna a projecao devolveria
+        // `awaitingPayment: false` para um pedido que ainda nao chegou a loja,
+        // e a tela diria "confirmando com a loja" para quem ainda nao pagou.
+        releasedToStoreAt: true,
       },
     });
 

@@ -51,6 +51,7 @@ import {
   type CardOnlineProviderRegistry,
 } from './card-online-provider.port';
 
+import { PublicOrderReleaseHub } from './public-order-release.port';
 import { RefundIntentService } from './refund-intent.service';
 
 /**
@@ -403,6 +404,18 @@ export class PaymentChargesService {
     @Optional()
     @Inject(POINT_TERMINAL_REGISTRY)
     private readonly pointTerminals?: PointTerminalRegistry,
+    /*
+     * QUEM ACENDE A FILA quando um pre-pagamento do link liquida.
+     *
+     * OPCIONAL pela mesma razao pratica dos tres registries acima — dezenas de
+     * specs constroem este servico a mao —, e tambem por desenho: um processo
+     * que nao carrega o storefront (worker de analytics, script de
+     * conciliacao) nao tem fila para acender, e ausente ali e o estado certo.
+     * Ver o cabecalho de `public-order-release.port.ts` sobre por que a
+     * ausencia nunca vira excecao.
+     */
+    @Optional()
+    private readonly publicOrderRelease?: PublicOrderReleaseHub,
   ) {}
 
   /**
@@ -3024,7 +3037,25 @@ export class PaymentChargesService {
      *
      * Se o pedido for recusado ou expirar, o mesmo caminho estorna — o dinheiro
      * nunca fica preso num limbo sem dono.
+     *
+     * O QUE MUDOU: PARAR NAO E MAIS FICAR CALADO. Numa filial que exige
+     * pagamento antes (`publicOrderPaymentFirst`), o ticket nasce RETIDO — fora
+     * da fila, sem aviso, sem aceite automatico — e esta e a unica linha do
+     * sistema que sabe, com prova do provedor, que o dinheiro entrou. Sem o
+     * aviso daqui o pedido pago ficaria invisivel ate expirar: o cliente
+     * pagaria e a comida nunca comecaria.
+     *
+     * O `await` e proposital e o hub NUNCA propaga erro (ver
+     * `PublicOrderReleaseHub`): a liquidacao nao pode ser desfeita por uma
+     * falha ao acender a fila.
      */
+    if (paid.publicOrderTicketId) {
+      await this.publicOrderRelease?.releaseAfterPayment({
+        tenantId: paid.tenantId,
+        branchId: paid.branchId,
+        ticketId: paid.publicOrderTicketId,
+      });
+    }
     if (!paid.billId) return paid;
 
     // Lido da LINHA e nao do formato da resposta: uma cobranca de cartao cujo

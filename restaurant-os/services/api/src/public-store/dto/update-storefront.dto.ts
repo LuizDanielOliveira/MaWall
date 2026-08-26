@@ -194,6 +194,66 @@ export class UpdateStorefrontDto {
   acceptsOnlineCard?: boolean;
 
   /**
+   * AS TRÊS FORMAS QUE SE PAGAM NA PORTA — dinheiro, cartão e Pix na entrega.
+   *
+   * Elas ganharam interruptor porque uma loja pode decidir que só recebe pago
+   * dentro do link: sem troco na rua, sem maquininha com o entregador, sem
+   * ninguém cobrando na porta. Antes disso a decisão não existia — as três eram
+   * aceitas sempre, por construção, e a única forma de recusá-las era despublicar
+   * a loja.
+   *
+   * ELAS NASCEM `true` NO SCHEMA, ao contrário do vale e do cartão acima. Não é
+   * inconsistência: aquelas duas são formas NOVAS, que ninguém pode passar a
+   * prometer sem ter combinado com uma operadora. Estas três já estavam
+   * vendendo em toda filial desde o primeiro dia, e nascer desligadas fecharia
+   * todas as lojas do sistema no dia do deploy.
+   *
+   * DESLIGAR AS QUATRO AO MESMO TEMPO SEM LIGAR NADA ONLINE é recusado pelo
+   * serviço, não aqui: a regra olha o ESTADO FINAL da filial (o que já está
+   * gravado mais o que este corpo muda), e um DTO só enxerga o corpo. Ver
+   * `assertAlgumaFormaDePagamento`.
+   *
+   * `@ValidateIf` e não `@IsOptional()` pelo motivo já escrito no topo da
+   * classe: `null` chegaria ao serviço, passaria pelo `!== undefined` e viraria
+   * um `null` numa coluna `NOT NULL`.
+   */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  acceptsCashOnDelivery?: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  acceptsCardOnDelivery?: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  acceptsPixOnDelivery?: boolean;
+
+  /**
+   * O PEDIDO PAGO ONLINE SÓ CHEGA À LOJA DEPOIS QUE O DINHEIRO ENTRA.
+   *
+   * Ligado, o ticket de Pix ou cartão no link nasce RETIDO: fora da fila, sem
+   * aviso em tempo real, sem aceite automático. A liquidação da cobrança é quem
+   * o entrega à loja. Ele continua expirando no mesmo prazo — quem não pagou
+   * não virou pedido.
+   *
+   * SÓ VALE PARA QUEM PAGA AGORA. Reter um pedido que vai ser pago na porta
+   * seria segurar para sempre um pagamento que, por definição, só acontece na
+   * entrega — por isso ligar isto sem ligar Pix ou cartão online não muda nada,
+   * e não é erro: é uma loja preparando a configuração antes de vincular a
+   * conta de recebimento.
+   *
+   * Booleano e não enum: ou a loja produz antes de receber, ou não produz. Não
+   * há terceiro estado — "às vezes" já existe e chama-se
+   * `publicOrderOnlinePixMode: REQUIRED` com `prepayAboveCents`, que decide
+   * QUANDO exigir pagamento; este campo decide o que fazer com o pedido
+   * ENQUANTO ele não foi pago.
+   */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  paymentFirst?: boolean;
+
+  /**
    * Teto de parcelas oferecido no link. `1` = só à vista.
    *
    * O máximo de 12 não é limite do provedor (ele aceita 24): é o ponto em que

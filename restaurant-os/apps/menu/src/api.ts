@@ -170,6 +170,19 @@ export type Store = {
    * tres formas de sempre.
    */
   onDeliveryPayment?: OnDeliveryPayment | null;
+  /**
+   * O pedido so chega a loja depois que o pagamento e confirmado?
+   *
+   * Muda o que a tela DIZ depois do envio, e nao o que ela oferece: com isto
+   * ligado, "pedido enviado, aguarde a confirmacao da loja" e mentira — a loja
+   * nao recebeu nada e nao vai receber ate o Pix cair. Quem le a frase errada
+   * fica esperando em vez de pagar.
+   *
+   * Opcional pelo mesmo motivo dos campos acima: contra uma API anterior a
+   * esta frente ele nao vem, e ausente significa o comportamento de sempre —
+   * o pedido chega a loja na hora.
+   */
+  paymentFirst?: boolean;
 };
 
 export type PaymentIntent =
@@ -320,14 +333,30 @@ export type SealedCard = {
 };
 
 /**
- * O que a loja recebe NA PORTA alem de dinheiro, cartao e Pix.
+ * O QUE A LOJA RECEBE NA PORTA — as quatro formas, e nao mais so o vale.
  *
- * Booleano e nao um modo de tres estados como o Pix online: nao existe "exigir
- * vale". Dinheiro, cartao e Pix na entrega nao viajam aqui porque estao sempre
- * disponiveis — publica-los como `true` fixo seria descrever um interruptor
- * que nao existe.
+ * ATE ESTA FRENTE ESTE COMENTARIO DIZIA que dinheiro, cartao e Pix na entrega
+ * "estao sempre disponiveis" e por isso nao viajavam: publica-los como `true`
+ * fixo seria descrever um interruptor que nao existe. O interruptor passou a
+ * existir. Uma loja pode decidir que so recebe pago dentro do link — sem troco
+ * na rua, sem maquininha com o entregador —, e essa decisao precisa chegar
+ * aqui: senao a tela oferece dinheiro, o cliente escolhe, preenche tudo e leva
+ * a recusa no envio.
+ *
+ * OS TRES CLASSICOS SAO OPCIONAIS E AUSENTE SIGNIFICA LIGADO — o oposto da
+ * regra do vale logo abaixo, e de proposito. Contra uma API anterior a esta
+ * frente eles simplesmente nao vem, e nesse mundo a loja aceita todos: tratar
+ * a ausencia como desligado esconderia toda forma de pagamento da tela no
+ * primeiro deploy em que a vitrine subisse antes da API.
+ *
+ * `voucher` continua obrigatorio e continua sendo o contrario: ausente e
+ * DESLIGADO, porque anunciar vale sem credenciamento manda o entregador ate a
+ * porta para descobrir la que a maquininha recusa.
  */
 export type OnDeliveryPayment = {
+  cash?: boolean;
+  card?: boolean;
+  pix?: boolean;
   voucher: boolean;
 };
 
@@ -380,7 +409,7 @@ export type JourneyStep =
   | "CANCELADO";
 
 /**
- * O corpo do acompanhamento. OITO campos, e a lista e fechada no servidor com
+ * O corpo do acompanhamento. NOVE campos, e a lista e fechada no servidor com
  * um teste de conjunto exato — nao ha endereco, entregador nem id de pedido
  * para ler aqui, e nao e esquecimento: o link circula em grupo de familia.
  */
@@ -400,6 +429,19 @@ export type TrackedOrder = {
    * nada do provedor, nada de valor pago separado do total.
    */
   paymentStatus: PaymentStatus | null;
+  /**
+   * A LOJA AINDA NAO RECEBEU ESTE PEDIDO, porque ele ainda nao foi pago.
+   *
+   * Campo NOVO e opcional em vez de um degrau novo em `JourneyStep`: aquele
+   * enum e validado item a item pelo `public-response-schemas`, e um valor
+   * desconhecido derruba a tela de quem esta com a aba aberta desde antes do
+   * deploy — que e exatamente quem acabou de pedir. Um booleano desconhecido
+   * e ignorado em silencio.
+   *
+   * `PENDING_REVIEW` continua sendo a verdade sobre o ticket: ninguem da loja
+   * revisou. Isto acrescenta que ninguem PODE revisar ainda.
+   */
+  awaitingPayment?: boolean;
 };
 
 export type Fulfillment = "PICKUP" | "DELIVERY";

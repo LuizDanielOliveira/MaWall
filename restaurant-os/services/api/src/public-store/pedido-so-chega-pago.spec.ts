@@ -1,0 +1,262 @@
+import { PublicOrderTicketStatus } from '@prisma/client';
+import { PublicOrderInboxService } from './public-order-inbox.service';
+import { PublicOrderReleaseHub } from '../payments/public-order-release.port';
+
+/**
+ * A OUTRA METADE DA RETENCAO: o pedido pago CHEGA na loja.
+ *
+ * `PublicOrderService.create` deixa o ticket retido (`releasedToStoreAt` nulo)
+ * quando a filial exige pagamento antes — provado em
+ * `public-order-agendado-e-prepagamento.spec.ts`. Este arquivo mede o outro
+ * lado: o unico caminho pelo qual esse ticket sai da retencao.
+ *
+ * POR QUE ISSO PRECISA DE PROVA PROPRIA. Uma retencao sem liberacao e pior do
+ * que nenhuma retencao: o cliente paga e a comida nunca comeca. E a liberacao
+ * mora atras de uma ligacao tardia entre dois modulos (o hub em
+ * `payments/public-order-release.port.ts`), que e exatamente o tipo de fio que
+ * ninguem percebe ter arrebentado ate alguem reclamar por telefone.
+ */
+
+const TENANT = 'tenant-1';
+const BRANCH = 'branch-1';
+const TICKET = 'ticket-1';
+
+type Linha = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  status: PublicOrderTicketStatus;
+  releasedToStoreAt: Date | null;
+  scheduledFor: Date | null;
+  totalCents: number;
+};
+
+function harness(overrides: Partial<Linha> = {}) {
+  const linha: Linha = {
+    id: TICKET,
+    tenantId: TENANT,
+    branchId: BRANCH,
+    status: PublicOrderTicketStatus.PENDING_REVIEW,
+    releasedToStoreAt: null,
+    scheduledFor: null,
+    totalCents: 3_000,
+    ...overrides,
+  };
+
+  const publicOrderTicket = {
+    updateMany: jest.fn(
+      ({
+        where,
+        data,
+      }: {
+        where: Record<string, unknown>;
+        data: { releasedToStoreAt: Date };
+      }) => {
+        const casa =
+          where.tenantId === linha.tenantId &&
+          where.branchId === linha.branchId &&
+          where.id === linha.id &&
+          where.status === linha.status &&
+          // `{ releasedToStoreAt: null }` no `where` e o CAS que impede a
+          // segunda notificacao da mesma cobranca de acender a fila de novo.
+          linha.releasedToStoreAt === null;
+        if (!casa) return Promise.resolve({ count: 0 });
+        linha.releasedToStoreAt = data.releasedToStoreAt;
+        return Promise.resolve({ count: 1 });
+      },
+    ),
+    findFirst: jest.fn(() => Promise.resolve(linha)),
+  };
+
+  const emitToBranch = jest.fn();
+  const audit = { create: jest.fn().mockResolvedValue(undefined) };
+
+  const service = new PublicOrderInboxService(
+    { publicOrderTicket } as never,
+    {} as never,
+    { emitToBranch } as never,
+    audit as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
+
+  // O aceite automatico tem contrato proprio (teto por hora, releitura de
+  // preco, materializacao). Aqui interessa APENAS se ele foi acionado.
+  const aceitarAutomaticamente = jest
+    .spyOn(service, 'aceitarAutomaticamente')
+    .mockResolvedValue(true);
+
+  return {
+    service,
+    linha,
+    emitToBranch,
+    audit,
+    aceitarAutomaticamente,
+    updateMany: publicOrderTicket.updateMany,
+  };
+}
+
+describe('a liquidacao entrega o pedido a loja', () => {
+  it('libera, avisa a fila e aciona o aceite automatico', async () => {
+    const { service, linha, emitToBranch, aceitarAutomaticamente } = harness();
+
+    await service.releaseAfterPayment({
+      tenantId: TENANT,
+      branchId: BRANCH,
+      ticketId: TICKET,
+    });
+
+    expect(linha.releasedToStoreAt).toBeInstanceOf(Date);
+    /*
+     * O MESMO evento de sempre, e nao um novo. Para a loja este e o instante em
+     * que o pedido chegou — nao interessa que ele estava gravado ha dois
+     * minutos esperando um Pix. Um evento proprio obrigaria toda tela, som e
+     * contador a aprender um segundo nome para a mesma coisa.
+     */
+    expect(emitToBranch).toHaveBeenCalledWith(
+      TENANT,
+      BRANCH,
+      'public_order.received',
+      { ticketId: TICKET, totalCents: 3_000 },
+    );
+    expect(aceitarAutomaticamente).toHaveBeenCalledWith(TENANT, BRANCH, TICKET);
+  });
+
+  it('a segunda notificacao da mesma cobranca nao acende a fila de novo', async () => {
+    /*
+     * A mesma liquidacao chega por webhook E por varredura. Sem o CAS o
+     * operador receberia dois avisos do mesmo pedido — e duas vezes assim ele
+     * para de olhar o aviso.
+     */
+    const { service, emitToBranch, aceitarAutomaticamente } = harness();
+    const entrada = {
+      tenantId: TENANT,
+      branchId: BRANCH,
+      ticketId: TICKET,
+    };
+
+    await service.releaseAfterPayment(entrada);
+    await service.releaseAfterPayment(entrada);
+
+    expect(emitToBranch).toHaveBeenCalledTimes(1);
+    expect(aceitarAutomaticamente).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    PublicOrderTicketStatus.EXPIRED,
+    PublicOrderTicketStatus.REJECTED,
+    PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER,
+    PublicOrderTicketStatus.ACCEPTED,
+  ])('dinheiro atrasado nao ressuscita ticket %s', async (status) => {
+    /*
+     * O pagamento que chega depois do desfecho e CONCILIACAO, e nao comida:
+     * `esperandoDecisaoHumana`, no servico de cobrancas, ja o separa. Voltar o
+     * ticket para a fila aqui poria na mesa do operador um pedido que o cliente
+     * cancelou, ou que expirou ontem.
+     *
+     * Isto tambem e o motivo de a varredura de expiracao nao precisar saber que
+     * a retencao existe: ela move o status, e mover o status fecha esta porta.
+     */
+    const { service, linha, emitToBranch, aceitarAutomaticamente } = harness({
+      status,
+    });
+
+    await service.releaseAfterPayment({
+      tenantId: TENANT,
+      branchId: BRANCH,
+      ticketId: TICKET,
+    });
+
+    expect(linha.releasedToStoreAt).toBeNull();
+    expect(emitToBranch).not.toHaveBeenCalled();
+    expect(aceitarAutomaticamente).not.toHaveBeenCalled();
+  });
+
+  it('o agendado fica fora do aceite automatico, e ainda assim entra na fila', async () => {
+    // Aceitar agora um pedido para sabado abriria comanda e baixaria estoque
+    // hoje — a mesma regra do outro caminho. Mas ele PRECISA aparecer na aba de
+    // agendados, senao pagar teria escondido o pedido para sempre.
+    const { service, linha, emitToBranch, aceitarAutomaticamente } = harness({
+      scheduledFor: new Date('2026-08-17T21:15:00.000Z'),
+    });
+
+    await service.releaseAfterPayment({
+      tenantId: TENANT,
+      branchId: BRANCH,
+      ticketId: TICKET,
+    });
+
+    expect(linha.releasedToStoreAt).toBeInstanceOf(Date);
+    expect(emitToBranch).toHaveBeenCalledTimes(1);
+    expect(aceitarAutomaticamente).not.toHaveBeenCalled();
+  });
+});
+
+describe('o hub entre pagamentos e a loja', () => {
+  it('sem ninguem do outro lado, a liquidacao nao quebra', async () => {
+    /*
+     * O caso real: um processo que nao carrega o storefront (worker de
+     * analytics, script de conciliacao, uma spec que constroi o servico de
+     * cobrancas a mao). Ele nao tem fila para acender — e um `throw` aqui
+     * derrubaria a liquidacao de uma cobranca que ja foi PAGA de verdade.
+     */
+    const hub = new PublicOrderReleaseHub();
+
+    await expect(
+      hub.releaseAfterPayment({
+        tenantId: TENANT,
+        branchId: BRANCH,
+        ticketId: TICKET,
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('a falha da liberacao NAO desfaz a liquidacao', async () => {
+    // O dinheiro entrou: isso e fato do provedor e ja esta gravado. Propagar o
+    // erro faria a liquidacao inteira ser retentada contra uma linha ja paga.
+    const hub = new PublicOrderReleaseHub();
+    hub.bind({
+      releaseAfterPayment: () => Promise.reject(new Error('banco fora do ar')),
+    });
+
+    await expect(
+      hub.releaseAfterPayment({
+        tenantId: TENANT,
+        branchId: BRANCH,
+        ticketId: TICKET,
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('o storefront se registra sozinho quando o modulo sobe', () => {
+    /*
+     * A ligacao tardia e o unico fio entre os dois modulos, e ela e invisivel:
+     * nada no grafo do Nest quebra se `onModuleInit` deixar de registrar. O que
+     * quebra e a retencao inteira, em producao, sem log — o pedido pago
+     * simplesmente nunca chega na loja.
+     */
+    const hub = new PublicOrderReleaseHub();
+    const bind = jest.spyOn(hub, 'bind');
+    const { service } = harness();
+    const comHub = new PublicOrderInboxService(
+      { publicOrderTicket: {} } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      undefined,
+      undefined,
+      undefined,
+      hub,
+    );
+
+    comHub.onModuleInit();
+
+    expect(bind).toHaveBeenCalledWith(comHub);
+    // E o servico sem hub (construtor manual de spec) nao explode ao subir.
+    expect(() => service.onModuleInit()).not.toThrow();
+  });
+});
