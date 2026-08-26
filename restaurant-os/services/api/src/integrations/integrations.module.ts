@@ -21,6 +21,7 @@ import {
   INTEGRATION_HTTP_TRANSPORT,
   INTEGRATION_SECRET_RESOLVER,
 } from './contracts/integration-adapter';
+import { HttpTransportModule } from './http-transport.module';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { IntegrationKillSwitchService } from './integration-kill-switch.service';
 import { IntegrationObservabilityService } from './integration-observability.service';
@@ -58,6 +59,7 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
 
 @Module({
   imports: [
+    HttpTransportModule,
     SecretsModule,
     CommercialModule,
     InventoryModule,
@@ -186,19 +188,10 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
       provide: INTEGRATION_SECRET_RESOLVER,
       useExisting: SecretResolverService,
     },
-    {
-      provide: INTEGRATION_HTTP_TRANSPORT,
-      // Decorators, nao substitutos: o limiter decide se a chamada CABE no
-      // orcamento do provedor, o disjuntor decide SE ela sai com o host de
-      // pe, e o transporte real continua sendo o mesmo. O limiter fica POR
-      // FORA para que um bloqueio local nunca conte como falha no disjuntor.
-      // Uma instancia por processo de proposito — orcamento e circuito
-      // precisam ser compartilhados por todos os adapters do mesmo host.
-      useFactory: () =>
-        new RateLimitedHttpTransport(
-          new CircuitBreakerHttpTransport(new FetchHttpTransport()),
-        ),
-    },
+    // O transporte saiu daqui para `http-transport.module.ts`: o trilho de
+    // pagamento tambem precisa dele, e importar este modulo de la fecharia
+    // o ciclo Integrations -> Delivery -> Payments. A instancia continua
+    // sendo UMA por processo, que e o que o limiter e o disjuntor exigem.
   ],
   exports: [
     ReleaseCapabilityGuard,

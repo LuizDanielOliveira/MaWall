@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { BillsModule } from '../bills/bills.module';
+import { HttpTransportModule } from '../integrations/http-transport.module';
 import {
   MERCADOPAGO_TOKEN_REFRESHER,
   MercadoPagoProviderRegistry,
@@ -32,7 +33,14 @@ import { RefundIntentService } from './refund-intent.service';
  * não admite fallback para a primeira.
  */
 @Module({
-  imports: [AuthModule, BillsModule],
+  /*
+   * `HttpTransportModule` entrou em 26/08/2026: o registry e o servico de
+   * OAuth do Mercado Pago injetam INTEGRATION_HTTP_TRANSPORT, e sem ele o
+   * Nest falha no boot ANTES de qualquer log — `node dist/main` sai com
+   * codigo 1 sem uma linha de erro. Foi assim que cinco servicos caeram de
+   * uma vez, e nenhum spec pegou porque todos constroem estas classes a mao.
+   */
+  imports: [AuthModule, BillsModule, HttpTransportModule],
   controllers: [
     PaymentsController,
     PagSeguroWebhookController,
