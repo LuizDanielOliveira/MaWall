@@ -68,11 +68,21 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // 22/08 (W2 auditoria, webhook): +1 SIGNED_CALLBACK — a URL UNICA por app
   // do iFood (`POST /webhooks/providers/ifood`), mesma autenticacao HMAC e
   // mesma dedupe por `providerEventId` da rota por publicId, que continua.
-  total: 244,
+  // +2 em `total` e `explicitSkip` (25/08/2026): o trilho do Mercado Pago.
+  // `POST /payments/webhooks/mercadopago` e SIGNED_CALLBACK pela mesma razao do
+  // callback do PagBank ao lado — HMAC do provedor sobre o manifesto e corpo
+  // sem autoridade, com a liquidacao decidida por re-consulta idempotente.
+  // `POST /payments/accounts/mercadopago/link` e READ_ONLY_POST porque, apesar
+  // do verbo, ele nao move dinheiro nem troca credencial: cria (ou reaproveita)
+  // uma linha PENDING_AUTHORIZATION e devolve uma URL. Quem de fato vincula e o
+  // callback assinado, e um duplo clique aqui produz a mesma linha e outro
+  // `state` — dois states validos para a mesma conta sao inofensivos porque
+  // ambos apontam para ela.
+  total: 246,
   required: 196,
-  explicitSkip: 48,
+  explicitSkip: 50,
   legacy: 0,
-  sha256: '10db74d5b71ac631c9aa3b1703b435fa9a8bffe4359bac5c2a3ab34df02d5ee8',
+  sha256: 'dfc4fa1ef4771ceda86bf80de4767cdc9279311a641de0475b403074c0240e15',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -116,6 +126,8 @@ const APPROVED_EXPLICIT_SKIPS = {
     'PROVIDER_CONVERGENCE',
   'POST /payments/charges/:id/refresh': 'PROVIDER_CONVERGENCE',
   'POST /payments/charges/reconcile': 'PROVIDER_CONVERGENCE',
+  'POST /payments/accounts/mercadopago/link': 'READ_ONLY_POST',
+  'POST /payments/webhooks/mercadopago': 'SIGNED_CALLBACK',
   'POST /payments/webhooks/pagseguro': 'SIGNED_CALLBACK',
   'POST /platform/background-jobs/dead-letter/:id/discard':
     'CANONICAL_DEFAULT_OFF',

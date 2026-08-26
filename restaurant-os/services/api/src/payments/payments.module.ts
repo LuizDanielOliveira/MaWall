@@ -1,25 +1,73 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { BillsModule } from '../bills/bills.module';
+import {
+  MERCADOPAGO_TOKEN_REFRESHER,
+  MercadoPagoProviderRegistry,
+} from './mercadopago-provider.registry';
+import { MercadoPagoOAuthService } from './mercadopago-oauth.service';
+import {
+  MercadoPagoCallbackController,
+  MercadoPagoLinkController,
+} from './mercadopago-oauth.controller';
+import { MercadoPagoWebhookAuthenticityPolicy } from './mercadopago-webhook-authenticity';
+import { MercadoPagoWebhookController } from './mercadopago-webhook.controller';
 import { PagSeguroWebhookAuthenticityPolicy } from './pagseguro-webhook-authenticity';
 import { PagSeguroWebhookController } from './pagseguro-webhook.controller';
 import { PagSeguroClient } from './pagseguro.client';
 import { PaymentChargesService } from './payment-charges.service';
 import { PaymentsController } from './payments.controller';
+import { PIX_ONLINE_PROVIDER_REGISTRY } from './pix-online-provider.port';
 import { PixChargeReconcilerMonitor } from './pix-charge-reconciler.monitor';
 import { RefundIntentService } from './refund-intent.service';
 
-/** M3 — Pix integrado (PagSeguro): jornal de cobranças + settle exactly-once. */
+/**
+ * M3 — Pix integrado: jornal de cobranças + settle exactly-once.
+ *
+ * Dois trilhos convivem de propósito, e a diferença entre eles é DE QUEM É A
+ * CONTA que recebe. O `PagSeguroClient` lê uma credencial global e por isso só
+ * pode servir cobrança do próprio dono do sistema; o registry do Mercado Pago
+ * resolve uma credencial POR FILIAL e é o único caminho que credita a conta do
+ * restaurante. Ver `pix-online-provider.port.ts` para por que a segunda forma
+ * não admite fallback para a primeira.
+ */
 @Module({
   imports: [AuthModule, BillsModule],
-  controllers: [PaymentsController, PagSeguroWebhookController],
+  controllers: [
+    PaymentsController,
+    PagSeguroWebhookController,
+    MercadoPagoWebhookController,
+    MercadoPagoLinkController,
+    MercadoPagoCallbackController,
+  ],
   providers: [
     PagSeguroClient,
     PagSeguroWebhookAuthenticityPolicy,
+    MercadoPagoWebhookAuthenticityPolicy,
+    MercadoPagoOAuthService,
+    MercadoPagoProviderRegistry,
+    {
+      provide: PIX_ONLINE_PROVIDER_REGISTRY,
+      useExisting: MercadoPagoProviderRegistry,
+    },
+    /*
+     * O renovador e o proprio servico de OAuth. Amarrado por SIMBOLO e nao por
+     * classe para que o registry nao dependa dele em tempo de compilacao: o
+     * registry e o caminho do DINHEIRO e precisa poder ser instanciado num
+     * teste sem arrastar troca de token, HTTP e cofre atras.
+     */
+    {
+      provide: MERCADOPAGO_TOKEN_REFRESHER,
+      useExisting: MercadoPagoOAuthService,
+    },
     PaymentChargesService,
     RefundIntentService,
     PixChargeReconcilerMonitor,
   ],
-  exports: [PaymentChargesService, RefundIntentService],
+  exports: [
+    PaymentChargesService,
+    RefundIntentService,
+    PIX_ONLINE_PROVIDER_REGISTRY,
+  ],
 })
 export class PaymentsModule {}

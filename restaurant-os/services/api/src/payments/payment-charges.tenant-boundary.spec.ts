@@ -144,7 +144,7 @@ describe('PaymentCharges tenant boundary', () => {
     };
     const { service, prisma, pagseguro, scopes } = setup([row]);
 
-    await service.settleFromWebhook(row.providerChargeId);
+    await service.settleFromWebhook(row.providerChargeId, 'pagseguro');
 
     expect(pagseguro.consultCharge).toHaveBeenCalledWith(row.providerChargeId);
     expect(prisma.paymentCharge.update).toHaveBeenCalledTimes(1);

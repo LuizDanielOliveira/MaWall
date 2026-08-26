@@ -20,7 +20,22 @@ export type FinancialRiskAction =
   | 'payment.charge.refund'
   | 'cash.wallet.withdraw'
   | 'cash.movement.withdraw'
-  | 'cash-register.reopen';
+  | 'cash-register.reopen'
+  /*
+   * TROCAR A CONTA QUE RECEBE E A OPERACAO MAIS SENSIVEL DO SISTEMA.
+   *
+   * As outras acoes desta lista movem uma conta, um caixa, uma cobranca. Esta
+   * move TODAS as vendas futuras da filial, e nao produz nenhum lancamento para
+   * alguem estranhar: a partir do vinculo, todo QR emitido credita a conta nova
+   * e a operacao segue exatamente igual. Uma sessao sequestrada por dez minutos
+   * bastaria — e o dono descobriria no extrato, semanas depois.
+   *
+   * Ela cabe aqui e nao numa permissao propria porque o segundo fator e a
+   * defesa certa: quem opera a filial legitimamente ja tem `settings.manage`, e
+   * o que se quer provar nao e o papel, e sim que quem esta no teclado agora e a
+   * pessoa.
+   */
+  | 'payment.account.link';
 
 @Injectable()
 export class FinancialStepUpPolicy {

@@ -1,0 +1,362 @@
+/**
+ * ADAPTER DO MERCADO PAGO — Pix online que credita a conta DO RESTAURANTE.
+ *
+ * A diferenca estrutural para `pagseguro.client.ts` cabe numa linha: aquele le
+ * a credencial de `ConfigService` (uma so, global, a conta do dono do MaWall);
+ * este RECEBE a credencial no construtor e nao tem como buscar outra. Nao ha
+ * `this.config` aqui de proposito — a classe nao sabe ler variavel de
+ * ambiente, entao nao tem como cair no fallback que mandaria o dinheiro de
+ * treze restaurantes para uma conta so.
+ *
+ * Quem constroi isto e o registry (`mercadopago-provider.registry.ts`), que
+ * resolve a credencial POR FILIAL. Ver `pix-online-provider.port.ts`.
+ *
+ * Medido contra `https://api.mercadopago.com` em 25/08/2026, conta de
+ * producao, antes de uma linha ser escrita:
+ *   - `POST /v1/payments` com `payment_method_id: pix` -> 201 e QR, SEM
+ *     homologacao previa (o PagBank devolve 403 `whitelist access required`);
+ *   - `transaction_amount` faz round-trip exato de centavos (12.34 -> 1234,
+ *     0.07 -> 7, 11.29 -> 1129);
+ *   - `date_of_expiration` aceita tanto sufixo `Z` quanto offset explicito;
+ *   - `notification_url` por pagamento e GRAVADO — o webhook e por cobranca e
+ *     nao depende de configuracao global do painel.
+ */
+
+import {
+  IntegrationAdapterError,
+  type HttpResponse,
+  type IntegrationHttpTransport,
+} from '../integrations/contracts/integration-adapter';
+import {
+  pixOnlineUnavailable,
+  type PixOnlineCharge,
+  type PixOnlineChargeInput,
+  type PixOnlineChargeStatus,
+  type PixOnlineEnvironment,
+  type PixOnlineProvider,
+  type PixOnlineRefund,
+  type PixOnlineRefundInput,
+} from './pix-online-provider.port';
+
+const BASE_URL = 'https://api.mercadopago.com';
+
+/**
+ * Credencial de UMA conta de recebimento. `accessToken` chega ja aberto pelo
+ * cofre e nunca e logado, serializado nem devolvido por metodo publico.
+ */
+export interface MercadoPagoCredential {
+  accessToken: string;
+  /** `collector_id` do lojista — conta que recebe. Nao e segredo. */
+  accountRef: string;
+  environment: PixOnlineEnvironment;
+  /** Para onde o provedor avisa mudanca de status DESTA cobranca. */
+  notificationUrl: string;
+}
+
+/**
+ * Centavos -> reais, do jeito que sobrevive a ponto flutuante.
+ *
+ * `amountCents / 100` sozinho produz 11.290000000000001 para alguns valores, e
+ * `JSON.stringify` manda esse numero inteiro no corpo. O provedor aceitaria e
+ * a divergencia de um centesimo so apareceria na conciliacao. `toFixed(2)`
+ * corta na casa que existe em dinheiro antes de virar numero de novo.
+ */
+export function centavosParaReais(amountCents: number): number {
+  if (!Number.isInteger(amountCents) || amountCents <= 0) {
+    throw new IntegrationAdapterError(
+      'MERCADOPAGO_INVALID_AMOUNT',
+      'Valor da cobranca precisa ser inteiro positivo em centavos.',
+      false,
+      true,
+    );
+  }
+  return Number((amountCents / 100).toFixed(2));
+}
+
+/**
+ * Reais -> centavos na volta. `Math.round` e obrigatorio e nao cosmetico:
+ * `12.34 * 100` da 1233.9999999999998 e `Math.trunc` devolveria 1233 — um
+ * centavo a menos em toda cobranca terminada em .34, para sempre.
+ */
+export function reaisParaCentavos(valor: unknown): number | null {
+  if (typeof valor !== 'number' || !Number.isFinite(valor)) return null;
+  return Math.round(valor * 100);
+}
+
+/**
+ * QUANTO O PROVEDOR RETEVE, somado dos itens que ele mesmo discrimina.
+ *
+ * `fee_details` e uma LISTA — pode trazer `mercadopago_fee`, `financing_fee`,
+ * `application_fee` e outras, e o que importa para a conciliacao e a soma. Somar
+ * so o primeiro item daria certo em quase todo pagamento e erraria exatamente
+ * naqueles em que ha mais de uma retencao, que sao os que alguem vai conferir.
+ *
+ * Devolve `null`, e nao zero, quando a lista esta ausente ou ilegivel: zero
+ * afirmaria "taxa nenhuma", que e uma afirmacao sobre dinheiro. Lista VAZIA,
+ * porem, e informacao — o provedor disse que nao reteve nada — e vira 0.
+ */
+function somaDasTaxas(corpo: Record<string, unknown>): number | null {
+  const detalhes = corpo.fee_details;
+  if (!Array.isArray(detalhes)) return null;
+  let centavos = 0;
+  for (const item of detalhes) {
+    const linha = objeto(item);
+    const valor = reaisParaCentavos(linha?.amount);
+    if (valor === null) return null;
+    centavos += valor;
+  }
+  return centavos;
+}
+
+/** Status do MP em que o dinheiro esta COMPROVADAMENTE na conta. */
+const STATUS_PAGO = 'approved';
+/**
+ * `approved` sem `accredited` existe: o pagamento foi aceito mas o valor ainda
+ * nao foi creditado. Tratar isso como pago fecharia a comanda antes do
+ * dinheiro entrar.
+ */
+const DETALHE_CREDITADO = 'accredited';
+
+const STATUS_ESTORNADO = new Set(['refunded', 'charged_back']);
+
+function objeto(valor: unknown): Record<string, unknown> | null {
+  return valor && typeof valor === 'object' && !Array.isArray(valor)
+    ? (valor as Record<string, unknown>)
+    : null;
+}
+
+function texto(valor: unknown): string | null {
+  return typeof valor === 'string' && valor.trim() ? valor : null;
+}
+
+/**
+ * FALHA FECHADA em corpo ilegivel — a licao que o PagBank ja cobrou uma vez.
+ *
+ * Um 200 com HTML de gateway na frente, ou um envelope de schema novo, NAO e
+ * prova de "nao pago". Tratar lixo como nao-pago ja marcou cobranca vencida
+ * como EXPIRED com dinheiro dentro do provedor. Sem `id` legivel, a resposta e
+ * recusada como erro RETENTAVEL e a cobranca continua viva.
+ */
+function exigeCorpo(response: HttpResponse, code: string): Record<string, unknown> {
+  const corpo = objeto(response.body);
+  if (!corpo || !texto(String(corpo.id ?? ''))) {
+    throw new IntegrationAdapterError(
+      code,
+      'Resposta do provedor fora do contrato.',
+      true,
+    );
+  }
+  return corpo;
+}
+
+export class MercadoPagoPixClient implements PixOnlineProvider {
+  readonly provider = 'mercadopago';
+
+  constructor(
+    private readonly credential: MercadoPagoCredential,
+    private readonly http: IntegrationHttpTransport,
+  ) {}
+
+  get environment(): PixOnlineEnvironment {
+    return this.credential.environment;
+  }
+
+  get accountRef(): string {
+    return this.credential.accountRef;
+  }
+
+  /**
+   * Cabecalhos. Metodo PRIVADO e sem retorno guardado: o token so existe
+   * dentro do objeto que vai para o transporte, e nunca em campo de instancia
+   * que um `JSON.stringify(this)` de log alcancaria.
+   */
+  private headers(idempotencyKey?: string): Record<string, string> {
+    return {
+      Authorization: `Bearer ${this.credential.accessToken}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : {}),
+    };
+  }
+
+  async createPixCharge(input: PixOnlineChargeInput): Promise<PixOnlineCharge> {
+    const response = await this.http.request({
+      method: 'POST',
+      url: `${BASE_URL}/v1/payments`,
+      headers: this.headers(input.idempotencyKey),
+      body: JSON.stringify({
+        transaction_amount: centavosParaReais(input.amountCents),
+        description: 'Pedido',
+        payment_method_id: 'pix',
+        external_reference: input.referenceId,
+        date_of_expiration: input.expiresAtIso,
+        // Por PAGAMENTO, e nao do painel: a cobranca carrega para onde avisar.
+        // Confirmado gravado na medicao de 25/08/2026.
+        notification_url: this.credential.notificationUrl,
+        payer: {
+          email: 'pagador@mawall.com.br',
+          first_name: (input.payerName?.trim() || 'Cliente').slice(0, 60),
+        },
+      }),
+    });
+
+    if (response.status < 200 || response.status >= 300) {
+      throw this.recusa('MERCADOPAGO_CHARGE_FAILED', response);
+    }
+    const corpo = exigeCorpo(response, 'MERCADOPAGO_CHARGE_MALFORMED');
+
+    const interacao = objeto(corpo.point_of_interaction);
+    const dados = objeto(interacao?.transaction_data);
+    const imagem = texto(dados?.qr_code_base64);
+
+    /*
+     * O accountRef vem da RESPOSTA e nao da credencial guardada.
+     *
+     * Se um dia a credencial de uma filial for trocada pela de outra — erro de
+     * migracao, vinculo refeito no lugar errado, copia-e-cola no cofre — o
+     * campo guardado continuaria dizendo o que esperavamos, enquanto o
+     * dinheiro iria para outro lugar. `collector_id` e o provedor dizendo de
+     * QUEM e a conta que acabou de receber a cobranca. Quem confere, confere
+     * contra a resposta.
+     */
+    const collector = corpo.collector_id;
+    const contaQueRecebeu =
+      typeof collector === 'number' || typeof collector === 'string'
+        ? String(collector)
+        : null;
+    if (!contaQueRecebeu) {
+      throw new IntegrationAdapterError(
+        'MERCADOPAGO_CHARGE_WITHOUT_COLLECTOR',
+        'Provedor nao informou a conta que recebe.',
+        true,
+      );
+    }
+
+    return {
+      providerChargeId: String(corpo.id),
+      qrText: texto(dados?.qr_code),
+      qrImageUrl: imagem ? `data:image/png;base64,${imagem}` : null,
+      status: texto(corpo.status) ?? 'pending',
+      expiresAtIso: texto(corpo.date_of_expiration),
+      accountRef: contaQueRecebeu,
+    };
+  }
+
+  async consultCharge(providerChargeId: string): Promise<PixOnlineChargeStatus> {
+    const response = await this.http.request({
+      method: 'GET',
+      url: `${BASE_URL}/v1/payments/${encodeURIComponent(providerChargeId)}`,
+      headers: this.headers(),
+    });
+
+    if (response.status === 404) {
+      throw new IntegrationAdapterError(
+        'MERCADOPAGO_CHARGE_NOT_FOUND',
+        'Cobranca inexistente no provedor.',
+        false,
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw this.recusa('MERCADOPAGO_CONSULT_FAILED', response);
+    }
+    const corpo = exigeCorpo(response, 'MERCADOPAGO_CONSULT_MALFORMED');
+
+    const status = texto(corpo.status) ?? '';
+    const detalhe = texto(corpo.status_detail) ?? '';
+    const pago = status === STATUS_PAGO && detalhe === DETALHE_CREDITADO;
+    const id = String(corpo.id);
+
+    return {
+      providerChargeId: id,
+      paid: pago,
+      providerStatus: detalhe ? `${status}/${detalhe}` : status,
+      // No MP pagamento e uma entidade so: o que se estorna e o proprio
+      // pagamento. Sem o par pedido/cobranca do PagBank, o id se repete.
+      refundableChargeId: pago ? id : null,
+      refundedChargeId: STATUS_ESTORNADO.has(status) ? id : null,
+      // `transaction_amount_refunded` e o proprio provedor dizendo quanto ja
+      // devolveu. Ele existe mesmo em estorno PARCIAL, entao serve tanto para
+      // conferir por centavo quanto para saber que ainda ha saldo a devolver.
+      refundedCents: reaisParaCentavos(corpo.transaction_amount_refunded),
+      // Pix nunca fica autorizado-e-nao-capturado. So cartao, e cartao nao
+      // passa por aqui.
+      authorizedChargeId: null,
+      paidCents: pago ? reaisParaCentavos(corpo.transaction_amount) : null,
+      feeCents: pago ? somaDasTaxas(corpo) : null,
+      settlementDateIso: pago ? texto(corpo.money_release_date) : null,
+    };
+  }
+
+  async refundPixCharge(input: PixOnlineRefundInput): Promise<PixOnlineRefund> {
+    const response = await this.http.request({
+      method: 'POST',
+      url: `${BASE_URL}/v1/payments/${encodeURIComponent(
+        input.refundableChargeId,
+      )}/refunds`,
+      headers: this.headers(input.idempotencyKey),
+      body: JSON.stringify({ amount: centavosParaReais(input.amountCents) }),
+    });
+
+    if (response.status < 200 || response.status >= 300) {
+      throw this.recusa('MERCADOPAGO_REFUND_FAILED', response);
+    }
+    const corpo = exigeCorpo(response, 'MERCADOPAGO_REFUND_MALFORMED');
+
+    /*
+     * O COMPROVANTE E VALIDADO POR CENTAVO.
+     *
+     * Aceitar o 200 como prova permitiria que a resposta cacheada de uma
+     * tentativa com OUTRO valor virasse comprovante deste estorno. O que volta
+     * no razao e o que o provedor CONFIRMA ter devolvido, e se os dois numeros
+     * discordam ninguem escreve nada: alguem olha.
+     */
+    const devolvido = reaisParaCentavos(corpo.amount);
+    if (devolvido !== input.amountCents) {
+      throw new IntegrationAdapterError(
+        'MERCADOPAGO_REFUND_MISMATCH',
+        'Valor estornado pelo provedor difere do valor pedido.',
+        false,
+      );
+    }
+
+    return {
+      providerRefundId: String(corpo.id),
+      status: texto(corpo.status) ?? 'unknown',
+      refundedCents: devolvido,
+    };
+  }
+
+  /**
+   * Traduz a recusa do provedor SEM ecoar o corpo.
+   *
+   * Corpo de erro de gateway de pagamento carrega dado do pagador e, em alguns
+   * casos, eco de cabecalho. Sobe o codigo e a classificacao; o detalhe fica no
+   * provedor, onde ja esta.
+   */
+  private recusa(code: string, response: HttpResponse): IntegrationAdapterError {
+    const retentavel = response.status >= 500 || response.status === 429;
+    const corpo = objeto(response.body);
+    const mpCode = corpo ? texto(corpo.error) : null;
+
+    /*
+     * 401 tem tratamento proprio: nao e "provedor fora do ar", e o lojista
+     * tendo revogado a autorizacao no painel dele. Retentar nao resolve e
+     * marcar a filial como quebrada assusta a toa — o certo e mandar refazer o
+     * vinculo, que e um clique.
+     */
+    if (response.status === 401 || response.status === 403) {
+      return Object.assign(
+        pixOnlineUnavailable('ACCOUNT_REVOKED'),
+        { code, retryable: false },
+      ) as unknown as IntegrationAdapterError;
+    }
+
+    return new IntegrationAdapterError(
+      code,
+      `Provedor recusou com HTTP ${response.status}${
+        mpCode ? ` (${mpCode})` : ''
+      }.`,
+      retentavel,
+    );
+  }
+}

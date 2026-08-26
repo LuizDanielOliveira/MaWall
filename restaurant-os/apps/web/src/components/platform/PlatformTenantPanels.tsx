@@ -32,6 +32,7 @@ import {
   api,
   type CommercialEntitlement,
   type CommercialSubscriptionReactivation,
+  type CommercialSubscriptionStatus,
   type IntegrationDataHealth,
   type OnboardingRun,
 } from "../../lib/api";
@@ -71,10 +72,14 @@ export function PlatformTenantPlanPanel({
   const [periodStart, setPeriodStart] = useState(todayInput());
   const [periodEnd, setPeriodEnd] = useState(daysFromNowInput(30));
   const [trialEnd, setTrialEnd] = useState(daysFromNowInput(14));
-  const [nextStatus, setNextStatus] = useState<
-    "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED"
-  >("ACTIVE");
-  const [graceEnd, setGraceEnd] = useState(daysFromNowInput(7));
+  // Tipo do espelho, e nao uma segunda copia da uniao: era a copia que fazia o
+  // TypeScript aceitar em silencio um estado que a tela nao sabe desenhar.
+  const [nextStatus, setNextStatus] =
+    useState<CommercialSubscriptionStatus>("ACTIVE");
+  // A carencia agora vai ate a suspensao (D+30), e nao mais ate D+7. O padrao
+  // do formulario acompanha, senao o super-admin marca uma carencia que vence
+  // antes do primeiro degrau da regua.
+  const [graceEnd, setGraceEnd] = useState(daysFromNowInput(30));
   const [capability, setCapability] = useState("");
   const [overrideEnabled, setOverrideEnabled] = useState<
     "unchanged" | "true" | "false"
@@ -134,8 +139,18 @@ export function PlatformTenantPlanPanel({
     mutationFn: () =>
       api.platformUpdateTenantSubscription(token, tenantId, {
         status: nextStatus,
-        ...(nextStatus === "PAST_DUE"
+        // A carencia e exigida a partir do primeiro degrau e acompanha a conta
+        // pelos seguintes: e dela que a regua deriva D+15, D+25 e D+30.
+        ...(nextStatus === "PAST_DUE" ||
+        nextStatus === "LIMITED" ||
+        nextStatus === "SUSPENSION_SCHEDULED"
           ? { graceEndsAt: inputDateIso(graceEnd) }
+          : {}),
+        // O servidor recusa `SUSPENSION_SCHEDULED` sem data. Aqui ela e a
+        // propria carencia: o cliente recebe por escrito a MESMA data que a
+        // rede de seguranca usa, para que promessa e execucao nao divirjam.
+        ...(nextStatus === "SUSPENSION_SCHEDULED"
+          ? { suspensionScheduledFor: inputDateIso(graceEnd) }
           : {}),
       }),
     onSuccess: () => {
@@ -1295,27 +1310,60 @@ function subscriptionStatus(t: Translator, value: string) {
       TRIAL: "platformPage.tenant.subscriptionStatus.trial",
       ACTIVE: "platformPage.tenant.subscriptionStatus.active",
       PAST_DUE: "platformPage.tenant.subscriptionStatus.pastDue",
+      LIMITED: "platformPage.tenant.subscriptionStatus.limited",
+      SUSPENSION_SCHEDULED:
+        "platformPage.tenant.subscriptionStatus.suspensionScheduled",
       SUSPENDED: "platformPage.tenant.subscriptionStatus.suspended",
       CANCELLED: "platformPage.tenant.subscriptionStatus.cancelled",
     } as Record<string, string>
   )[value];
   return key ? t(key) : value;
 }
+/**
+ * COPIA CLIENTE DA TABELA DE TRANSICOES — e o `?? ["CANCELLED"]` do fim e a
+ * parte perigosa.
+ *
+ * Quando a regua ganhou `LIMITED` e `SUSPENSION_SCHEDULED` em 25/08/2026, uma
+ * conta nesses estados caia no fallback: a UNICA opcao oferecida ao super-admin
+ * seria **cancelar o cliente**. Nao estoura, nao avisa — apresenta a pior acao
+ * possivel como se fosse a unica.
+ *
+ * A tabela real e `SUBSCRIPTION_TRANSITIONS` em
+ * `services/api/src/commercial/commercial.types.ts`, e o servidor recusa o que
+ * nao estiver la. Isto aqui existe so para nao OFERECER o invalido.
+ */
 function allowedStatuses(
   value: string,
-): Array<"TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED"> {
+): CommercialSubscriptionStatus[] {
   return (
     (
       {
         TRIAL: ["TRIAL", "ACTIVE", "SUSPENDED", "CANCELLED"],
         ACTIVE: ["ACTIVE", "PAST_DUE", "SUSPENDED", "CANCELLED"],
-        PAST_DUE: ["PAST_DUE", "ACTIVE", "SUSPENDED", "CANCELLED"],
+        PAST_DUE: [
+          "PAST_DUE",
+          "ACTIVE",
+          "LIMITED",
+          "SUSPENSION_SCHEDULED",
+          "SUSPENDED",
+          "CANCELLED",
+        ],
+        LIMITED: [
+          "LIMITED",
+          "ACTIVE",
+          "SUSPENSION_SCHEDULED",
+          "SUSPENDED",
+          "CANCELLED",
+        ],
+        SUSPENSION_SCHEDULED: [
+          "SUSPENSION_SCHEDULED",
+          "ACTIVE",
+          "SUSPENDED",
+          "CANCELLED",
+        ],
         SUSPENDED: ["SUSPENDED", "ACTIVE", "CANCELLED"],
         CANCELLED: ["CANCELLED"],
-      } as Record<
-        string,
-        Array<"TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED">
-      >
+      } as Record<string, CommercialSubscriptionStatus[]>
     )[value] ?? ["CANCELLED"]
   );
 }

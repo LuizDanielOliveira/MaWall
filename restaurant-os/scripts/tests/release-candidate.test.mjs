@@ -1336,7 +1336,13 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // CashMovement, que devolve vida ao ajuste negativo de caixa (15/08).
   // Da 14a a 18a sao valores de enum aditivos, sem default/backfill, presos a
   // hard-offs ou defaults false durante a convivencia com N-1 (16-18/08).
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 18);
+  // Da 19a a 22a e a regua de inadimplencia (25/08): dois valores de enum
+  // (LIMITED e SUSPENSION_SCHEDULED) cujo unico escritor e o tick do lifecycle,
+  // default-off em DUAS camadas; mais o DROP+CREATE do indice unico parcial,
+  // que so ALARGA o predicado na mesma transacao (nunca ha janela sem indice),
+  // e o DROP IF EXISTS de uma constraint que ainda nao existe em ambiente
+  // nenhum — metade idempotente do par que CRIA a exigencia da data prometida.
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 22);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

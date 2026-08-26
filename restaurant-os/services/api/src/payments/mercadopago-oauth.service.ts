@@ -1,0 +1,477 @@
+/**
+ * O "UM CLIQUE" DO RESTAURANTE.
+ *
+ * O lojista clica em vincular, cai na tela do Mercado Pago — que e do Mercado
+ * Pago, com a marca do Mercado Pago —, autoriza, e volta. Ele nao digita token,
+ * nao copia chave, nao cria conta em lugar nenhum e nao entrega ao MaWall nada
+ * que ele possa perder. Se um dia quiser sair, revoga no painel dele, sem nos
+ * pedir licenca.
+ *
+ * O contraste com a alternativa e o argumento inteiro: pedir a chave de API da
+ * conta do lojista funcionaria tecnicamente e significaria pedir a senha do
+ * cofre dele — com o MaWall virando fiel depositario de credencial de terceiro,
+ * sem revogacao do lado de la e sem nenhuma forma de provar, depois, que nao
+ * usou aquilo para nada alem do combinado.
+ *
+ * Medido em producao em 25/08/2026 antes de escrever: a aplicacao aceita o
+ * fluxo, `/oauth/token` responde, e a resposta da troca ja traz `user_id` — o
+ * `collector_id` da conta que vai receber. Nao e preciso uma segunda chamada
+ * para saber de quem e a conta.
+ */
+
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../database/prisma.service';
+import {
+  MASTER_KEY_PROVIDER,
+  type MasterKeyProvider,
+} from '../secrets/master-key.provider';
+import { SecretResolverService } from '../secrets/secret-resolver.service';
+import {
+  INTEGRATION_HTTP_TRANSPORT,
+  type IntegrationHttpTransport,
+} from '../integrations/contracts/integration-adapter';
+import {
+  MERCADOPAGO_PROVIDER,
+  ambienteDoToken,
+  parseTokenPair,
+  type MercadoPagoTokenPair,
+  type MercadoPagoTokenRefresher,
+} from './mercadopago-provider.registry';
+import {
+  deriveStateKey,
+  signOAuthState,
+  verifyOAuthState,
+} from './mercadopago-oauth-state';
+
+const OAUTH_BASE = 'https://api.mercadopago.com';
+const AUTHORIZATION_BASE = 'https://auth.mercadopago.com.br/authorization';
+
+/**
+ * Renova com folga, e nao no vencimento.
+ *
+ * O provedor devolve ~180 dias. Renovar no ultimo dia significa que qualquer
+ * indisponibilidade dele naquela janela vira Pix parado; renovar com 7 dias de
+ * folga da 7 dias de tentativas antes de o vinculo de fato morrer.
+ */
+const MARGEM_DE_RENOVACAO_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type LinkFailureReason =
+  | 'OAUTH_NOT_CONFIGURED'
+  | 'STATE_INVALID'
+  | 'ACCOUNT_NOT_PENDING'
+  | 'EXCHANGE_REFUSED'
+  | 'ACCOUNT_ALREADY_LINKED_ELSEWHERE';
+
+export class MercadoPagoLinkError extends Error {
+  readonly name = 'MercadoPagoLinkError';
+  constructor(readonly reason: LinkFailureReason, message: string) {
+    super(message);
+  }
+}
+
+interface RespostaDeToken {
+  accessToken: string;
+  refreshToken: string;
+  collectorId: string;
+  expiresInSeconds: number;
+}
+
+@Injectable()
+export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
+  private readonly logger = new Logger(MercadoPagoOAuthService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly secrets: SecretResolverService,
+    @Inject(MASTER_KEY_PROVIDER)
+    private readonly keys: MasterKeyProvider,
+    @Inject(INTEGRATION_HTTP_TRANSPORT)
+    private readonly http: IntegrationHttpTransport,
+  ) {}
+
+  configured(): boolean {
+    return Boolean(
+      this.config.get<string>('MERCADOPAGO_CLIENT_ID', '') &&
+        this.config.get<string>('MERCADOPAGO_CLIENT_SECRET', '') &&
+        this.config.get<string>('MERCADOPAGO_REDIRECT_URI', ''),
+    );
+  }
+
+  /**
+   * Passo 1: cria a linha PENDENTE e devolve a URL para onde mandar o lojista.
+   *
+   * A linha nasce ANTES da autorizacao de proposito. Sem ela, o `state` teria de
+   * carregar tenant e filial vindos do cliente, e o callback teria de confiar
+   * neles; com ela, o state carrega apenas o id de uma linha que NOS criamos,
+   * para uma filial em que quem clicou ja estava autenticado.
+   */
+  async beginLink(input: {
+    tenantId: string;
+    branchId: string;
+    userId: string;
+    displayName?: string;
+  }): Promise<{ authorizationUrl: string; accountPublicId: string }> {
+    if (!this.configured()) {
+      throw new MercadoPagoLinkError(
+        'OAUTH_NOT_CONFIGURED',
+        'Vinculo de conta de recebimento nao esta configurado neste ambiente.',
+      );
+    }
+
+    /*
+     * `upsert` e nao `create`: ha um unique em (tenant, filial, provedor), e
+     * um lojista que comeca o vinculo, desiste no meio e tenta de novo nao pode
+     * receber um erro de chave duplicada por isso. Refazer o vinculo e o caminho
+     * NORMAL de recuperacao — e o que a tela manda fazer quando o token vence ou
+     * quando ele revogou no painel.
+     */
+    const conta = await this.prisma.paymentProviderAccount.upsert({
+      where: {
+        tenantId_branchId_provider: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          provider: MERCADOPAGO_PROVIDER,
+        },
+      },
+      create: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        provider: MERCADOPAGO_PROVIDER,
+        status: 'PENDING_AUTHORIZATION',
+        displayName: input.displayName ?? null,
+        createdBy: input.userId,
+      },
+      /*
+       * O update NAO toca em `credentialRef`, `externalAccountRef` nem `status`.
+       *
+       * Comecar um novo vinculo nao pode derrubar o que ja funciona: se o
+       * lojista clica em "vincular" por curiosidade e fecha a aba do Mercado
+       * Pago, a conta ATIVA dele tem de continuar cobrando. So a conclusao da
+       * autorizacao — em `completeLink` — troca credencial.
+       */
+      update: { displayName: input.displayName ?? undefined },
+      select: { id: true, publicId: true },
+    });
+
+    const { state } = signOAuthState(this.stateKey(), {
+      accountId: conta.id,
+      tenantId: input.tenantId,
+      branchId: input.branchId,
+      now: Date.now(),
+    });
+
+    const url = new URL(AUTHORIZATION_BASE);
+    url.searchParams.set(
+      'client_id',
+      this.config.get<string>('MERCADOPAGO_CLIENT_ID', ''),
+    );
+    url.searchParams.set('response_type', 'code');
+    url.searchParams.set('platform_id', 'mp');
+    url.searchParams.set(
+      'redirect_uri',
+      this.config.get<string>('MERCADOPAGO_REDIRECT_URI', ''),
+    );
+    url.searchParams.set('state', state);
+
+    return { authorizationUrl: url.toString(), accountPublicId: conta.publicId };
+  }
+
+  /**
+   * Passo 2: o lojista voltou. Troca o `code` por tokens e ativa a conta.
+   */
+  async completeLink(input: { code: string; state: string }): Promise<{
+    tenantId: string;
+    branchId: string;
+    accountPublicId: string;
+  }> {
+    if (!this.configured()) {
+      throw new MercadoPagoLinkError(
+        'OAUTH_NOT_CONFIGURED',
+        'Vinculo de conta de recebimento nao esta configurado neste ambiente.',
+      );
+    }
+
+    const verdict = verifyOAuthState(this.stateKey(), input.state, Date.now());
+    if (!verdict.ok) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'mercadopago_oauth_state_rejected',
+          reason: verdict.reason,
+        }),
+      );
+      throw new MercadoPagoLinkError(
+        'STATE_INVALID',
+        'Autorizacao invalida ou expirada. Refaca o vinculo.',
+      );
+    }
+    const { accountId, tenantId, branchId } = verdict.payload;
+
+    const conta = await this.prisma.paymentProviderAccount.findFirst({
+      where: { id: accountId, tenantId, branchId },
+      select: { id: true, publicId: true },
+    });
+    if (!conta) {
+      throw new MercadoPagoLinkError(
+        'ACCOUNT_NOT_PENDING',
+        'Vinculo nao encontrado. Refaca a operacao.',
+      );
+    }
+
+    const tokens = await this.exchange({
+      grant_type: 'authorization_code',
+      code: input.code,
+      redirect_uri: this.config.get<string>('MERCADOPAGO_REDIRECT_URI', ''),
+    });
+
+    await this.assertAccountNotClaimedElsewhere(tokens.collectorId, tenantId);
+
+    const credentialRef = this.secrets.sealScoped(
+      JSON.stringify({
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      } satisfies MercadoPagoTokenPair),
+      { tenantId, branchId, provider: MERCADOPAGO_PROVIDER },
+    );
+
+    await this.prisma.paymentProviderAccount.updateMany({
+      where: { id: conta.id, tenantId, branchId },
+      data: {
+        status: 'ACTIVE',
+        credentialRef,
+        externalAccountRef: tokens.collectorId,
+        credentialExpiresAt: new Date(
+          Date.now() + tokens.expiresInSeconds * 1000,
+        ),
+        environment: ambienteDoToken(tokens.accessToken),
+        authorizedAt: new Date(),
+        revokedAt: null,
+        lastErrorCode: null,
+      },
+    });
+
+    return { tenantId, branchId, accountPublicId: conta.publicId };
+  }
+
+  /**
+   * A MESMA CONTA DO PROVEDOR VINCULADA A DOIS DONOS DIFERENTES.
+   *
+   * Duas filiais do MESMO dono podem legitimamente compartilhar uma conta
+   * Mercado Pago — e comum em rede pequena, e bloquear isso seria inventar uma
+   * regra que o mundo real nao tem. Duas CONTAS DIFERENTES do MaWall
+   * apontando para a mesma conta de recebimento e outra coisa: significa que as
+   * vendas de um cliente estao creditando o banco de outro.
+   *
+   * Isso quase nunca e ataque; e quase sempre um lojista que autorizou logado na
+   * conta Mercado Pago errada — a pessoal, ou a do socio. Recusar aqui devolve
+   * um erro que ele entende no ato, em vez de um problema que so aparece na
+   * conciliacao do mes seguinte, quando o dinheiro ja se misturou.
+   */
+  private async assertAccountNotClaimedElsewhere(
+    collectorId: string,
+    tenantId: string,
+  ): Promise<void> {
+    const conflito = await this.prisma.paymentProviderAccount.findFirst({
+      where: {
+        provider: MERCADOPAGO_PROVIDER,
+        externalAccountRef: collectorId,
+        status: 'ACTIVE',
+        tenantId: { not: tenantId },
+      },
+      select: { id: true },
+    });
+    if (conflito) {
+      this.logger.warn(
+        JSON.stringify({ event: 'mercadopago_account_claimed_elsewhere' }),
+      );
+      throw new MercadoPagoLinkError(
+        'ACCOUNT_ALREADY_LINKED_ELSEWHERE',
+        'Esta conta do Mercado Pago ja esta vinculada a outro estabelecimento. ' +
+          'Confira se voce autorizou com a conta certa.',
+      );
+    }
+  }
+
+  /**
+   * Renovacao. Implementa `MercadoPagoTokenRefresher`, chamada pelo registry
+   * ANTES de cada cobranca.
+   *
+   * Devolve `null` — e nunca o token velho — quando nao consegue renovar. O
+   * token velho produziria 401 no meio da cobranca, com o erro chegando ao
+   * cliente que esta com o celular na mao esperando o QR; `null` vira
+   * `ACCOUNT_REVOKED`, que a tela sabe explicar e que se resolve com um clique.
+   */
+  async freshAccessToken(input: {
+    tenantId: string;
+    branchId: string;
+    accountId: string;
+  }): Promise<string | null> {
+    const conta = await this.prisma.paymentProviderAccount.findFirst({
+      where: {
+        id: input.accountId,
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        status: 'ACTIVE',
+      },
+      select: { credentialRef: true, credentialExpiresAt: true },
+    });
+    if (!conta?.credentialRef) return null;
+
+    let par: MercadoPagoTokenPair | null;
+    try {
+      par = parseTokenPair(
+        await this.secrets.resolve(conta.credentialRef, {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          provider: MERCADOPAGO_PROVIDER,
+        }),
+      );
+    } catch {
+      return null;
+    }
+    if (!par) return null;
+
+    const vence = conta.credentialExpiresAt?.getTime() ?? 0;
+    if (vence - Date.now() > MARGEM_DE_RENOVACAO_MS) return par.accessToken;
+
+    let novos: RespostaDeToken;
+    try {
+      novos = await this.exchange({
+        grant_type: 'refresh_token',
+        refresh_token: par.refreshToken,
+      });
+    } catch {
+      /*
+       * NAO derruba a conta para REVOKED aqui.
+       *
+       * A falha pode ser o provedor fora do ar, e marcar REVOKED por
+       * indisponibilidade transformaria um soluco de minutos numa filial que
+       * precisa refazer o vinculo a mao. Enquanto houver folga (a margem de 7
+       * dias), o token atual ainda serve e a proxima cobranca tenta de novo.
+       */
+      this.logger.warn(
+        JSON.stringify({ event: 'mercadopago_token_refresh_failed' }),
+      );
+      return vence > Date.now() ? par.accessToken : null;
+    }
+
+    await this.prisma.paymentProviderAccount.updateMany({
+      where: {
+        id: input.accountId,
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+      },
+      data: {
+        credentialRef: this.secrets.sealScoped(
+          JSON.stringify({
+            accessToken: novos.accessToken,
+            refreshToken: novos.refreshToken,
+          } satisfies MercadoPagoTokenPair),
+          {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            provider: MERCADOPAGO_PROVIDER,
+          },
+        ),
+        credentialExpiresAt: new Date(
+          Date.now() + novos.expiresInSeconds * 1000,
+        ),
+      },
+    });
+    return novos.accessToken;
+  }
+
+  /**
+   * Desvincula. NAO apaga a linha: o historico de qual conta recebeu o que
+   * continua sendo parte do razao, e uma linha sumida transformaria uma pergunta
+   * respondivel ("para onde foi o dinheiro daquela venda?") em arqueologia.
+   */
+  async revoke(input: {
+    tenantId: string;
+    branchId: string;
+    reason: string;
+  }): Promise<void> {
+    await this.prisma.paymentProviderAccount.updateMany({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        provider: MERCADOPAGO_PROVIDER,
+      },
+      data: {
+        status: 'REVOKED',
+        credentialRef: null,
+        credentialExpiresAt: null,
+        revokedAt: new Date(),
+        lastErrorCode: input.reason.slice(0, 120),
+      },
+    });
+  }
+
+  /**
+   * A troca propriamente dita. Um so metodo para os dois `grant_type` porque a
+   * resposta e identica e duplicar a validacao criaria duas respostas para
+   * "quantos segundos este token dura?".
+   */
+  private async exchange(
+    extra: Record<string, string>,
+  ): Promise<RespostaDeToken> {
+    const response = await this.http.request({
+      method: 'POST',
+      url: `${OAUTH_BASE}/oauth/token`,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        client_id: this.config.get<string>('MERCADOPAGO_CLIENT_ID', ''),
+        client_secret: this.config.get<string>('MERCADOPAGO_CLIENT_SECRET', ''),
+        ...extra,
+      }),
+    });
+
+    const corpo =
+      response.body && typeof response.body === 'object'
+        ? (response.body as Record<string, unknown>)
+        : null;
+
+    if (response.status < 200 || response.status >= 300 || !corpo) {
+      /*
+       * O corpo do erro NAO sobe e NAO e logado. Numa troca de OAuth ele ecoa o
+       * `code`, e em algumas recusas o proprio `client_secret` enviado. Sobe o
+       * status, que basta para operar.
+       */
+      throw new MercadoPagoLinkError(
+        'EXCHANGE_REFUSED',
+        `Provedor recusou a autorizacao (HTTP ${response.status}).`,
+      );
+    }
+
+    const accessToken = corpo.access_token;
+    const refreshToken = corpo.refresh_token;
+    const userId = corpo.user_id;
+    const expiresIn = corpo.expires_in;
+
+    if (
+      typeof accessToken !== 'string' ||
+      !accessToken ||
+      typeof refreshToken !== 'string' ||
+      !refreshToken ||
+      (typeof userId !== 'string' && typeof userId !== 'number') ||
+      typeof expiresIn !== 'number'
+    ) {
+      throw new MercadoPagoLinkError(
+        'EXCHANGE_REFUSED',
+        'Resposta de autorizacao do provedor fora do contrato.',
+      );
+    }
+
+    return {
+      accessToken,
+      refreshToken,
+      collectorId: String(userId),
+      expiresInSeconds: expiresIn,
+    };
+  }
+
+  private stateKey(): Buffer {
+    return deriveStateKey(this.keys.keyFor(this.keys.currentVersion()));
+  }
+}

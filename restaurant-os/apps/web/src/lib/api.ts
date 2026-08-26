@@ -2195,8 +2195,21 @@ export type CommercialEntitlement = {
   periodEnd?: string | null;
 };
 
+/**
+ * Espelho MANUAL do enum `SubscriptionStatus` do servidor. Ele nao e gerado —
+ * quando a regua de inadimplencia ganhou `LIMITED` (D+15) e
+ * `SUSPENSION_SCHEDULED` (D+25) em 25/08/2026, o TypeScript so reclamou onde
+ * havia narrowing exaustivo; na maioria dos pontos o valor viaja como string e
+ * passaria calado, chegando a tela em caixa alta e em ingles.
+ */
 export type CommercialSubscriptionStatus =
-  "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED";
+  | "TRIAL"
+  | "ACTIVE"
+  | "PAST_DUE"
+  | "LIMITED"
+  | "SUSPENSION_SCHEDULED"
+  | "SUSPENDED"
+  | "CANCELLED";
 
 /**
  * Espelho de `SubscriptionAccessState` do servidor
@@ -6286,10 +6299,16 @@ export const api = {
     token: string,
     tenantId: string,
     body: {
-      status: "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED";
+      status: CommercialSubscriptionStatus;
       currentPeriodStart?: string;
       currentPeriodEnd?: string;
       graceEndsAt?: string | null;
+      /**
+       * A data e hora prometida ao restaurante no aviso de D+25. O servidor
+       * RECUSA `SUSPENSION_SCHEDULED` sem ela — um aviso formal sem data e pior
+       * do que aviso nenhum.
+       */
+      suspensionScheduledFor?: string | null;
     },
   ) {
     return apiFetch<{ id: string; status: string }>(

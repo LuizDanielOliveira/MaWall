@@ -55,8 +55,24 @@ test("api.ts declares the misuse route exactly as the backend serves it", () => 
 });
 
 function unionMembers(source, typeName) {
+  /*
+   * `\r?\n`, e nao `\n`.
+   *
+   * Este contrato compara o CONTEUDO de duas unioes — as familias que o backend
+   * declara contra as que o front espelha. Quebra de linha nao faz parte da
+   * pergunta, e ancorar em `\n` fazia o teste depender de um detalhe do sistema
+   * de arquivos: o repositorio guarda LF, mas no Windows a copia de trabalho
+   * nasce CRLF (`core.autocrlf`), entao `;\n` nunca casava e o teste falhava
+   * com "IfoodEndpointFamily ausente" — dizendo que o tipo nao existe quando ele
+   * esta la, byte por byte igual ao do CI.
+   *
+   * O sintoma e cruel porque a mensagem aponta para o lugar errado: quem a le
+   * vai procurar um tipo que alguem removeu, e nao ha nada para achar. Em
+   * 25/08/2026 isso reprovou a etapa "contratos do front" do gate local sem uma
+   * linha de codigo nova ter mudado o conteudo.
+   */
   const block = source.match(
-    new RegExp(`export type ${typeName} =([\\s\\S]*?);\\n`),
+    new RegExp(`export type ${typeName} =([\\s\\S]*?);\\r?\\n`),
   );
   assert.ok(block, `${typeName} ausente`);
   return [...block[1].matchAll(/["']([A-Za-z-]+)["']/g)].map((m) => m[1]);

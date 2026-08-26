@@ -311,9 +311,15 @@ function subscriptionStatus(t: Translator, value: string) {
     TRIAL: "commercial.subscription.status.trial",
     ACTIVE: "commercial.subscription.status.active",
     PAST_DUE: "commercial.subscription.status.pastDue",
+    LIMITED: "commercial.subscription.status.limited",
+    SUSPENSION_SCHEDULED:
+      "commercial.subscription.status.suspensionScheduled",
     SUSPENDED: "commercial.subscription.status.suspended",
     CANCELLED: "commercial.subscription.status.cancelled",
   } as Record<string, string>)[value];
+  // O fallback devolve o valor CRU. Sem as duas chaves acima, o dono do
+  // restaurante leria "SUSPENSION_SCHEDULED" em caixa alta e em ingles, na tela
+  // que existe justamente para avisa-lo com clareza.
   return key ? t(key) : value;
 }
 

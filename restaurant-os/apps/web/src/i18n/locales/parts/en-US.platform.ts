@@ -89,8 +89,10 @@ const enUSPlatform: PlatformResource = {
       subscriptionStatus: {
         trial: "Trial",
         active: "Active",
-        pastDue: "In grace period",
-        suspended: "Suspended",
+        pastDue: "Past due (D+1)",
+        limited: "Limited (D+15)",
+        suspensionScheduled: "Suspension scheduled (D+25)",
+        suspended: "Suspended (D+30)",
         cancelled: "Cancelled",
       },
       runStatus: {

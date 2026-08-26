@@ -89,11 +89,16 @@ const ptBRPlatform = {
     },
     tenant: {
       closeForm: "Fechar {{title}}",
+      // Painel do SUPER-ADMIN: aqui o degrau da régua é informação útil, então
+      // ele aparece. Na tela do dono do restaurante, não — lá o que importa é
+      // o que ele perde, e não em que degrau está.
       subscriptionStatus: {
         trial: "Trial",
         active: "Ativo",
-        pastDue: "Em carência",
-        suspended: "Suspenso",
+        pastDue: "Em atraso (D+1)",
+        limited: "Limitada (D+15)",
+        suspensionScheduled: "Suspensão agendada (D+25)",
+        suspended: "Suspenso (D+30)",
         cancelled: "Cancelado",
       },
       runStatus: {

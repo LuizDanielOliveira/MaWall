@@ -53,16 +53,111 @@ import {
  *    o segundo gravador de uma corrida vira no-op.
  *
  * Ciclo fake-first de 30 dias fixos (calendario real vem com o provider real,
- * BLK-BILLING-001). Dunning em degraus D+1/D+3/D+5 do inicio da carencia, com
- * suspensao quando a carencia (7 dias) expira. Cancelamento e SEMPRE no fim do
+ * BLK-BILLING-001). A regua de inadimplencia esta logo abaixo, em constantes
+ * nomeadas: tentativas em D+1/D+3/D+5, LIMITED em D+15, aviso com data em D+25,
+ * suspensao em D+30 e cancelamento em D+60. Cancelamento e SEMPRE no fim do
  * ciclo e nunca apaga dados; suspensao tambem nao.
  */
 
 // O tamanho do ciclo mora em commercial.types: o lifecycle, a liquidacao de
 // fatura paga e a reativacao manual precisam da MESMA janela.
 export { BILLING_CYCLE_DAYS };
-export const DUNNING_GRACE_DAYS = 7;
+
+/*
+ * A REGUA DE INADIMPLENCIA, aprovada pelo dono em 25/08/2026.
+ *
+ * Os numeros anteriores (carencia de 7 dias, suspensao ao fim dela) nao tinham
+ * dono: eu os encontrei no codigo, nao foram decididos por ninguem. Estes
+ * foram, e a regua inteira vive aqui — em dias contados do vencimento (D0),
+ * porque e assim que ela foi escrita e e assim que o dono a le:
+ *
+ *   D-7   gerar a cobranca e avisar o responsavel financeiro
+ *   D-3   lembrete
+ *   D0    cobrar no cartao em arquivo; Pix e boleto continuam disponiveis
+ *   D+1   PAST_DUE — atrasada, operacao INTEGRAL
+ *   D+3   segunda tentativa
+ *   D+5   ultima tentativa automatica
+ *   D+7   alerta forte no painel e nos canais financeiros
+ *   D+15  LIMITED — bloqueia expansao administrativa; operacao INTEGRAL
+ *   D+25  SUSPENSION_SCHEDULED — aviso com data e hora; operacao INTEGRAL
+ *   D+30  SUSPENDED — sem pedido novo; existentes concluem; dados preservados
+ *   D+60  CANCELLED — fim do contrato e inicio da retencao
+ *
+ * Todos medidos a partir do INICIO da inadimplencia, nunca do "agora": dois
+ * ticks no mesmo instante precisam calcular o mesmo degrau, e um tick que
+ * atrasou nao pode reiniciar a contagem em prejuizo do cliente.
+ *
+ */
 export const DUNNING_RETRY_OFFSETS_DAYS: readonly number[] = [1, 3, 5];
+export const DUNNING_STRONG_ALERT_DAY = 7;
+export const DUNNING_LIMITED_DAY = 15;
+export const DUNNING_SUSPENSION_NOTICE_DAY = 25;
+export const DUNNING_SUSPENSION_DAY = 30;
+export const DUNNING_CANCELLATION_DAY = 60;
+
+/**
+ * A "carencia" passa a durar ate a SUSPENSAO, e nao ate o primeiro degrau.
+ *
+ * Ate 25/08/2026 `graceEndsAt` era D+7 e a suspensao acontecia ali; os dois
+ * numeros eram o mesmo numero. Na regua nova eles se separam: D+7 e um alerta
+ * (nada muda de estado) e a suspensao e D+30.
+ *
+ * `graceEndsAt` acompanha a SUSPENSAO, e a escolha e deliberada. Ele e lido por
+ * `subscription-access.ts` como o instante em que o ramo `PAST_DUE` deixa de
+ * conceder acesso — ou seja, e a REDE quando o relogio falha. Se ele apontasse
+ * para D+15, uma conta cujo tick nao rodou seria cortada quinze dias antes da
+ * data prometida ao restaurante, por um caminho que ninguem relacionaria com o
+ * job parado. Apontando para D+30, o pior caso de um relogio travado e o
+ * cliente operar de graca ate a data que ele ja esperava — e nunca ser
+ * surpreendido.
+ *
+ * Quem quer saber "quando suspende de fato" le `suspensionScheduledFor`, que e
+ * a data prometida por escrito no aviso de D+25.
+ */
+export const DUNNING_GRACE_DAYS = DUNNING_SUSPENSION_DAY;
+
+/**
+ * Os estados de onde se pode chegar a `SUSPENDED` em D+30.
+ *
+ * Os tres, e nao so `SUSPENSION_SCHEDULED`: um tick parado pode ter pulado os
+ * degraus intermediarios, e nenhuma conta pode ficar imune a suspensao por
+ * causa de um job que nao rodou.
+ */
+const SUSPENDABLE_STATUSES: readonly SubscriptionStatus[] = [
+  SubscriptionStatus.SUSPENSION_SCHEDULED,
+  SubscriptionStatus.LIMITED,
+  SubscriptionStatus.PAST_DUE,
+];
+
+/**
+ * Degraus em que ainda se TENTA COBRAR.
+ *
+ * A divida nao congela porque a conta avancou na regua — ao contrario: e
+ * depois do D+15 que receber importa mais. `SUSPENDED` fica de fora porque a
+ * cobranca automatica ja se esgotou ali; dali em diante o caminho e o cliente
+ * pagar a fatura, e esse caminho reativa (ver REACTIVATABLE_STATUSES).
+ */
+const COLLECTABLE_STATUSES: readonly SubscriptionStatus[] = [
+  SubscriptionStatus.ACTIVE,
+  SubscriptionStatus.PAST_DUE,
+  SubscriptionStatus.LIMITED,
+  SubscriptionStatus.SUSPENSION_SCHEDULED,
+];
+
+/**
+ * Degraus de onde um pagamento devolve a conta para ACTIVE.
+ *
+ * TODOS os vivos, incluindo `SUSPENDED`: quem paga tem de voltar, e a meta
+ * declarada na politica e cinco minutos. `CANCELLED` fica de fora por ser
+ * terminal — la a volta e assinatura nova, preservando o historico.
+ */
+const REACTIVATABLE_STATUSES: readonly SubscriptionStatus[] = [
+  SubscriptionStatus.ACTIVE,
+  SubscriptionStatus.PAST_DUE,
+  SubscriptionStatus.LIMITED,
+  SubscriptionStatus.SUSPENSION_SCHEDULED,
+  SubscriptionStatus.SUSPENDED,
+];
 
 const LIFECYCLE_ACTOR = 'subscription-lifecycle';
 const LIFECYCLE_RECEIPT_PROVIDER = 'subscription-lifecycle';
@@ -201,6 +296,26 @@ export interface LifecycleTickReport {
   cyclesOpened: number;
   chargesSucceeded: number;
   chargesFailed: number;
+  /*
+   * COBRANCAS EMITIDAS E ESPERANDO O PAGADOR — Pix e boleto.
+   *
+   * Separado de `chargesSucceeded` e de `chargesFailed` porque nao e nenhum dos
+   * dois, e somar a qualquer um deles mentiria em direcoes opostas: junto do
+   * sucesso, o relatorio diria que entrou dinheiro que nao entrou; junto da
+   * falha, diria que o cliente esta inadimplente quando ele acabou de receber
+   * um QR valido.
+   */
+  chargesAwaiting: number;
+  /*
+   * OS DOIS CONTADORES NOVOS EXISTEM PARA AS PROMOCOES DEIXAREM RASTO.
+   *
+   * Sem eles, os degraus de D+15 e D+25 rodariam em silencio: o relatorio do
+   * tick mostraria zero em tudo enquanto contas eram limitadas e suspensoes
+   * agendadas. Operacao que nao aparece no relatorio da operacao e operacao
+   * que ninguem confere.
+   */
+  limited: number;
+  suspensionScheduled: number;
   suspended: number;
 }
 
@@ -258,12 +373,30 @@ export class SubscriptionLifecycleService {
       cyclesOpened: 0,
       chargesSucceeded: 0,
       chargesFailed: 0,
+      chargesAwaiting: 0,
+      limited: 0,
+      suspensionScheduled: 0,
       suspended: 0,
     };
     if (!report.enabled) return report;
     await this.processDueCancellations(now, report);
     await this.openDueCycles(now, report);
     await this.collectDueCharges(now, report);
+    /*
+     * OS DEGRAUS EM ORDEM, e a ordem importa em duas direcoes.
+     *
+     * Para frente: `LIMITED` antes de `SUSPENSION_SCHEDULED` antes de
+     * `SUSPENDED`, para que um tick que rodou depois de muito tempo parado
+     * atravesse a regua inteira num ciclo so, em vez de andar um degrau por
+     * minuto enquanto o cliente ja passou da data.
+     *
+     * Para tras: a cobranca (`collectDueCharges`) roda ANTES de qualquer
+     * promocao. Um pagamento que entra neste mesmo tick devolve a conta para
+     * ACTIVE e nenhuma das tres fases a encontra — que e exatamente o desfecho
+     * certo, e nao precisa de nenhuma checagem extra para acontecer.
+     */
+    await this.promoteToLimited(now, report);
+    await this.scheduleSuspension(now, report);
     await this.suspendExpiredGrace(now, report);
     return report;
   }
@@ -549,10 +682,16 @@ export class SubscriptionLifecycleService {
         OR: [
           { status: SubscriptionStatus.TRIAL, trialEndsAt: { lte: now } },
           {
+            // Um cliente que PEDIU cancelamento e depois caiu na regua tem o
+            // pedido honrado do mesmo jeito. Sem os degraus novos aqui, o
+            // pedido ficaria pendente indefinidamente — e a conta seguiria
+            // sendo cobrada de alguem que ja avisou que ia sair.
             status: {
               in: [
                 SubscriptionStatus.ACTIVE,
                 SubscriptionStatus.PAST_DUE,
+                SubscriptionStatus.LIMITED,
+                SubscriptionStatus.SUSPENSION_SCHEDULED,
                 SubscriptionStatus.SUSPENDED,
               ],
             },
@@ -769,11 +908,49 @@ export class SubscriptionLifecycleService {
         provider: this.chargeProvider.provider,
         status: BillingInvoiceStatus.OPEN,
         amountCents: { gt: 0 },
+        /*
+         * A TRAVA ANTI-REEMISSAO. Fatura com cobranca VIVA nao entra no lote.
+         *
+         * Sem ela, uma fatura com Pix emitido e nao pago seria elegivel em TODA
+         * passagem do relogio: um QR novo por hora, todos validos ao mesmo
+         * tempo, e a chance real de o cliente pagar mais de um. Com cartao isso
+         * nunca aconteceu porque a autorizacao e sincrona — o defeito so nasce
+         * quando existe cobranca que espera.
+         *
+         * A condicao e "sem cobranca em voo OU a que existia ja venceu". O
+         * `lte: now` e o que devolve a fatura ao lote quando o prazo passa: sem
+         * ele, um boleto vencido travaria a fatura para sempre e o cliente
+         * ficaria sem forma de pagar e sem cobranca nova.
+         */
+        OR: [
+          { pendingChargeId: null },
+          { pendingChargeExpiresAt: { lte: now } },
+        ],
         subscription: {
           OR: [
             { status: SubscriptionStatus.ACTIVE, dunningAttempts: 0 },
+            /*
+             * OS DEGRAUS DE INADIMPLENCIA QUE AINDA COBRAM.
+             *
+             * Era so `PAST_DUE`, e isso fazia a cobranca PARAR exatamente
+             * quando ela mais importa: promovida a `LIMITED` no D+15, a
+             * assinatura nunca mais recebia uma tentativa, e a divida
+             * congelava enquanto a regua seguia andando ate a suspensao. O
+             * cliente seria suspenso sem que o sistema tentasse receber dele
+             * depois do D+5.
+             *
+             * `graceEndsAt > now` continua sendo o limite: depois do D+30 a
+             * cobranca automatica se esgotou, e o caminho passa a ser o cliente
+             * pagar a fatura — que reativa por `REACTIVATABLE_STATUSES`.
+             */
             {
-              status: SubscriptionStatus.PAST_DUE,
+              status: {
+                in: [
+                  SubscriptionStatus.PAST_DUE,
+                  SubscriptionStatus.LIMITED,
+                  SubscriptionStatus.SUSPENSION_SCHEDULED,
+                ],
+              },
               nextChargeAt: { lte: now },
               graceEndsAt: { gt: now },
             },
@@ -796,10 +973,161 @@ export class SubscriptionLifecycleService {
     }
   }
 
+  /**
+   * O INSTANTE EM QUE A INADIMPLENCIA COMECOU — D0 da regua.
+   *
+   * Derivado de `graceEndsAt` menos a janela, e nunca do "agora", pelo mesmo
+   * motivo que `nextDunningRetryAt` ja usava: dois ticks no mesmo instante
+   * precisam calcular o mesmo degrau, e um tick atrasado nao pode reiniciar a
+   * contagem em prejuizo do cliente.
+   */
+  private dunningStartedAt(graceEndsAt: Date): Date {
+    return addDays(graceEndsAt, -DUNNING_GRACE_DAYS);
+  }
+
+  /**
+   * D+15 — LIMITED. Bloqueia EXPANSAO administrativa; a operacao continua
+   * integral. Ninguem esta com fome esperando por um cadastro de filial.
+   */
+  private async promoteToLimited(now: Date, report: LifecycleTickReport) {
+    await this.advanceDunningStage({
+      now,
+      report,
+      from: [SubscriptionStatus.PAST_DUE],
+      to: SubscriptionStatus.LIMITED,
+      dayOffset: DUNNING_LIMITED_DAY,
+      action: 'commercial.subscription.limited_for_nonpayment',
+      counter: 'limited',
+    });
+  }
+
+  /**
+   * D+25 — SUSPENSION_SCHEDULED. A operacao AINDA e integral; o que muda e que
+   * o restaurante passa a ter uma data e hora por escrito. Sem gravar a data,
+   * este estado seria um aviso que promete previsibilidade e entrega "quando o
+   * job resolver rodar" — por isso o banco tem CHECK exigindo a coluna.
+   */
+  private async scheduleSuspension(now: Date, report: LifecycleTickReport) {
+    await this.advanceDunningStage({
+      now,
+      report,
+      // `PAST_DUE` entra junto porque o tick pode ter ficado parado e pulado o
+      // degrau de D+15: a conta nao pode ficar presa esperando um degrau que
+      // ja passou.
+      from: [SubscriptionStatus.LIMITED, SubscriptionStatus.PAST_DUE],
+      to: SubscriptionStatus.SUSPENSION_SCHEDULED,
+      dayOffset: DUNNING_SUSPENSION_NOTICE_DAY,
+      action: 'commercial.subscription.suspension_scheduled',
+      counter: 'suspensionScheduled',
+      // A data prometida e o proprio fim da carencia: D+30. O cliente recebe a
+      // mesma data que a rede de seguranca usa, entao promessa e execucao nao
+      // podem divergir.
+      schedulesSuspension: true,
+    });
+  }
+
+  /**
+   * O motor comum dos degraus de D+15 e D+25.
+   *
+   * Um so, e nao dois quase iguais, porque tudo que e delicado aqui e igual nos
+   * dois: o lock por tenant, a RE-LEITURA do estado dentro da transacao (o
+   * segundo gravador de uma corrida vira no-op), a recusa por
+   * `assertSubscriptionTransition` e a auditoria com antes e depois. Duplicar
+   * isso e duplicar as chances de esquecer um deles em um dos lados.
+   */
+  private async advanceDunningStage(input: {
+    now: Date;
+    report: LifecycleTickReport;
+    from: SubscriptionStatus[];
+    to: SubscriptionStatus;
+    dayOffset: number;
+    action: string;
+    counter: 'limited' | 'suspensionScheduled';
+    schedulesSuspension?: boolean;
+  }) {
+    const { now, report } = input;
+    /*
+     * O CORTE NO BANCO E POR `graceEndsAt`, e o degrau exato e conferido em
+     * memoria logo abaixo. Poderia ser tudo em SQL, mas a aritmetica de dias
+     * ficaria escrita em dois lugares — e o dia em que os dois divergirem, a
+     * consulta traz a conta e a checagem a devolve, para sempre, sem erro.
+     */
+    const limite = addDays(now, DUNNING_GRACE_DAYS - input.dayOffset);
+    const due = await this.prisma.tenantSubscription.findMany({
+      where: {
+        status: { in: input.from },
+        graceEndsAt: { not: null, lte: limite },
+      },
+      select: { id: true, tenantId: true },
+      orderBy: { createdAt: 'asc' },
+      take: TICK_BATCH,
+    });
+    for (const candidate of due) {
+      await this.prisma.$transaction(async (tx) => {
+        await lockCommercialTenant(tx, candidate.tenantId);
+        const subscription = await tx.tenantSubscription.findFirst({
+          where: { id: candidate.id, tenantId: candidate.tenantId },
+        });
+        if (
+          !subscription ||
+          !input.from.includes(subscription.status) ||
+          !subscription.graceEndsAt
+        ) {
+          return;
+        }
+        const degrau = addDays(
+          this.dunningStartedAt(subscription.graceEndsAt),
+          input.dayOffset,
+        );
+        if (degrau > now) return;
+
+        assertSubscriptionTransition(subscription.status, input.to);
+        const updated = await tx.tenantSubscription.update({
+          where: {
+            tenantId_id: {
+              tenantId: subscription.tenantId,
+              id: subscription.id,
+            },
+          },
+          data: {
+            status: input.to,
+            ...(input.schedulesSuspension
+              ? { suspensionScheduledFor: subscription.graceEndsAt }
+              : {}),
+          },
+        });
+        await this.audit.createWithin(tx, {
+          tenantId: subscription.tenantId,
+          userId: LIFECYCLE_ACTOR,
+          action: input.action,
+          entity: 'TenantSubscription',
+          entityId: subscription.id,
+          before: auditJson(subscription),
+          after: auditJson(updated),
+        });
+        report[input.counter] += 1;
+      });
+    }
+  }
+
   private async suspendExpiredGrace(now: Date, report: LifecycleTickReport) {
     const due = await this.prisma.tenantSubscription.findMany({
       where: {
-        status: SubscriptionStatus.PAST_DUE,
+        /*
+         * OS TRES ESTADOS QUE PODEM CHEGAR A D+30.
+         *
+         * Nao so `SUSPENSION_SCHEDULED`: um tick parado pode ter pulado os
+         * degraus de D+15 e D+25, e a conta nao pode ficar imune a suspensao
+         * por causa de um job que nao rodou. `graceEndsAt` e a data em todos os
+         * casos, entao a rede de seguranca vale igual para os tres.
+         */
+        status: {
+          in: [
+            SubscriptionStatus.SUSPENSION_SCHEDULED,
+            SubscriptionStatus.LIMITED,
+            SubscriptionStatus.PAST_DUE,
+          ],
+        },
         graceEndsAt: { lte: now },
       },
       select: { id: true, tenantId: true },
@@ -814,7 +1142,7 @@ export class SubscriptionLifecycleService {
         });
         if (
           !subscription ||
-          subscription.status !== SubscriptionStatus.PAST_DUE ||
+          !SUSPENDABLE_STATUSES.includes(subscription.status) ||
           !subscription.graceEndsAt ||
           subscription.graceEndsAt > now
         ) {
@@ -875,10 +1203,18 @@ export class SubscriptionLifecycleService {
         select: { status: true, chargeAttempts: true, metadata: true },
       }),
     ]);
+    /*
+     * COBRAR CONTINUA EM TODOS OS DEGRAUS DA REGUA.
+     *
+     * Comparar so com ACTIVE/PAST_DUE fazia a cobranca PARAR exatamente quando
+     * ela mais importa: uma conta promovida a LIMITED no D+15 nunca mais teria
+     * uma tentativa, e a divida congelaria enquanto a regua seguia andando
+     * para a suspensao. O cliente seria suspenso sem que o sistema tentasse
+     * receber dele depois do D+5.
+     */
     if (
       !subscription ||
-      (subscription.status !== SubscriptionStatus.ACTIVE &&
-        subscription.status !== SubscriptionStatus.PAST_DUE)
+      !COLLECTABLE_STATUSES.includes(subscription.status)
     ) {
       return;
     }
@@ -984,15 +1320,24 @@ export class SubscriptionLifecycleService {
     if (outcome.status === 'SUCCEEDED') {
       await this.recordChargeSuccess(invoice, outcome.externalPaymentId, now);
       report.chargesSucceeded += 1;
-    } else {
-      await this.recordChargeFailure(
-        invoice,
-        attempt,
-        outcome.failureCode,
-        now,
-      );
-      report.chargesFailed += 1;
+      return;
     }
+    /*
+     * O TERCEIRO CAMINHO. Cobranca EMITIDA e esperando o pagador — Pix e boleto
+     * chegam aqui, e cartao nunca chega.
+     *
+     * Nao queima tentativa e nao promove degrau de dunning, e as duas coisas sao
+     * o ponto: ninguem falhou. O cliente recebeu um QR ou uma linha digitavel
+     * valida e tem ate `expiresAt` para usa-la. Contar isso como recusa poria a
+     * regua de 30 dias a correr contra alguem que esta com a cobranca na mao.
+     */
+    if (outcome.status === 'AWAITING_PAYMENT') {
+      await this.recordChargeAwaitingPayment(invoice, outcome, now);
+      report.chargesAwaiting += 1;
+      return;
+    }
+    await this.recordChargeFailure(invoice, attempt, outcome.failureCode, now);
+    report.chargesFailed += 1;
   }
 
   /**
@@ -1047,6 +1392,20 @@ export class SubscriptionLifecycleService {
       report.chargesSucceeded += 1;
       return true;
     }
+    /*
+     * A consulta encontrou uma cobranca VIVA e ainda nao paga.
+     *
+     * Devolve `true` — "o tick nao deve cobrar" — que e o desfecho certo e o
+     * mais importante desta funcao inteira. Devolver `false` aqui faria o tick
+     * seguir para `charge()` e emitir um SEGUNDO Pix para a mesma fatura, com o
+     * primeiro ainda valido: dois QR na mao do cliente, e a chance real de ele
+     * pagar os dois.
+     */
+    if (lookup.status === 'AWAITING_PAYMENT') {
+      await this.recordChargeAwaitingPayment(invoice, lookup, now);
+      report.chargesAwaiting += 1;
+      return true;
+    }
     await this.recordChargeFailure(invoice, attempt, lookup.failureCode, now);
     report.chargesFailed += 1;
     return true;
@@ -1073,6 +1432,68 @@ export class SubscriptionLifecycleService {
           [PENDING_CHARGE_KEY]: idempotencyKey,
         },
       },
+    });
+  }
+
+  /**
+   * Grava a cobranca EMITIDA e esperando o pagador.
+   *
+   * Nao cria `BillingPayment`: nao houve pagamento. Nao mexe em
+   * `chargeAttempts`: ninguem falhou. Nao toca no status da assinatura: o
+   * cliente esta com uma cobranca valida na mao e nao deve nada ainda.
+   *
+   * O que ela faz e uma coisa so — deixar escrito na fatura que HA uma cobranca
+   * viva, com prazo. E dessa marca que a trava anti-reemissao do proximo tick
+   * depende: sem ela, cada passagem do relogio emitiria um Pix novo com o
+   * anterior ainda valido, e o cliente poderia pagar os dois.
+   */
+  private async recordChargeAwaitingPayment(
+    invoice: DueInvoice,
+    outcome: Extract<BillingChargeOutcome, { status: 'AWAITING_PAYMENT' }>,
+    now: Date,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await lockCommercialTenant(tx, invoice.tenantId);
+      const currentInvoice = await tx.billingInvoice.findFirst({
+        where: { id: invoice.id, tenantId: invoice.tenantId },
+        select: { status: true },
+      });
+      /*
+       * Fatura ja liquidada ou anulada enquanto a cobranca estava no ar: NAO
+       * grava a marca. Gravar reabriria a porta para o proximo tick achar que
+       * ha algo em voo sobre uma fatura que nao precisa mais de nada — e, pior,
+       * mostraria ao cliente um QR de uma conta que ja foi paga.
+       */
+      if (!currentInvoice || currentInvoice.status !== BillingInvoiceStatus.OPEN) {
+        return;
+      }
+      await tx.billingInvoice.updateMany({
+        where: { id: invoice.id, tenantId: invoice.tenantId },
+        data: {
+          pendingChargeId: outcome.externalChargeId,
+          pendingChargeExpiresAt: outcome.expiresAt,
+          pendingChargeArtifact: outcome.artifact as unknown as Prisma.InputJsonValue,
+        },
+      });
+      await this.audit.createWithin(tx, {
+        tenantId: invoice.tenantId,
+        userId: LIFECYCLE_ACTOR,
+        action: 'commercial.subscription.charge_awaiting_payment',
+        entity: 'BillingInvoice',
+        entityId: invoice.id,
+        /*
+         * O artefato NAO entra na auditoria. Copia-e-cola e linha digitavel nao
+         * sao segredo, mas sao dado de PAGAMENTO de um cliente identificado, e
+         * a trilha de auditoria e lida por gente que nao precisa dele. O id e o
+         * prazo bastam para reconstruir o que aconteceu.
+         */
+        metadata: {
+          externalChargeId: outcome.externalChargeId,
+          expiresAt: outcome.expiresAt.toISOString(),
+          artifactKind: outcome.artifact.kind,
+          at: now.toISOString(),
+        },
+      });
     });
   }
 
@@ -1133,10 +1554,19 @@ export class SubscriptionLifecycleService {
       const subscription = await tx.tenantSubscription.findFirst({
         where: { id: invoice.subscriptionId, tenantId: invoice.tenantId },
       });
+      /*
+       * PAGAR REATIVA DE QUALQUER DEGRAU — inclusive de SUSPENDED.
+       *
+       * A lista antiga (ACTIVE/PAST_DUE) tinha duas consequencias, e a segunda e
+       * pior: um pagamento que chegasse em LIMITED marcava a fatura como paga e
+       * NAO tocava a assinatura, deixando a conta limitada para sempre, quitada.
+       * E uma conta ja SUSPENSA que pagasse por este caminho tambem nao reabria
+       * — o defeito que `settleSubscriptionAfterPayment` foi criado para
+       * corrigir no caminho do webhook, e que aqui continuava aberto.
+       */
       if (
         subscription &&
-        (subscription.status === SubscriptionStatus.ACTIVE ||
-          subscription.status === SubscriptionStatus.PAST_DUE)
+        REACTIVATABLE_STATUSES.includes(subscription.status)
       ) {
         assertSubscriptionTransition(
           subscription.status,
@@ -1195,10 +1625,16 @@ export class SubscriptionLifecycleService {
       const subscription = await tx.tenantSubscription.findFirst({
         where: { id: invoice.subscriptionId, tenantId: invoice.tenantId },
       });
+      /*
+       * A RECUSA CONTINUA CONTANDO NOS DEGRAUS NOVOS.
+       *
+       * Sem isto, uma tentativa que falhasse em LIMITED nao incrementaria o
+       * degrau nem reagendaria a proxima — a inadimplencia ficaria congelada
+       * num estado que nao avanca e nao cobra.
+       */
       if (
         !subscription ||
-        (subscription.status !== SubscriptionStatus.ACTIVE &&
-          subscription.status !== SubscriptionStatus.PAST_DUE)
+        !COLLECTABLE_STATUSES.includes(subscription.status)
       ) {
         return;
       }
@@ -1276,7 +1712,10 @@ function emptyReport(now: Date): LifecycleTickReport {
     enabled: true,
     now,
     cancelled: 0,
+    limited: 0,
+    suspensionScheduled: 0,
     cyclesOpened: 0,
+    chargesAwaiting: 0,
     chargesSucceeded: 0,
     chargesFailed: 0,
     suspended: 0,

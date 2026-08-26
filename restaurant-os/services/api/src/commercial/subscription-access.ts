@@ -33,6 +33,22 @@ export type SubscriptionAccessState =
   | 'TRIAL'
   /** Concede acesso: inadimplente dentro da carencia. */
   | 'GRACE'
+  /**
+   * Concede acesso: inadimplente ha 15 dias ou mais. A operacao continua
+   * INTEGRAL; o que fecha e a expansao administrativa (nova filial, novo
+   * usuario, nova integracao, upgrade).
+   *
+   * Existe como estado PROPRIO, e nao como `GRACE`, porque o rotulo e a unica
+   * coisa que o dono do restaurante ve. Deixar `LIMITED` cair no catch-all de
+   * `ACTIVE` — que e o que acontecia antes desta linha — faria o painel exibir
+   * uma conta saudavel a quinze dias do corte.
+   */
+  | 'LIMITED'
+  /**
+   * Concede acesso: a suspensao tem data e hora marcadas, e o restaurante foi
+   * avisado. Ainda e estado de AVISO, nao de corte — por isso concede.
+   */
+  | 'SUSPENSION_SCHEDULED'
   /** Bloqueia: assinatura futura (ainda nao comecou). */
   | 'NOT_STARTED'
   /** Bloqueia: o periodo contratado terminou. */
@@ -51,11 +67,20 @@ export type SubscriptionAccessState =
    */
   | 'NONE';
 
-/** Estados em que o portao esta ABERTO. */
+/**
+ * Estados em que o portao esta ABERTO.
+ *
+ * `LIMITED` e `SUSPENSION_SCHEDULED` concedem de propósito: a politica de
+ * 25/08/2026 manda que a operacao continue integral nos dois. Quem consulta
+ * "posso operar?" recebe sim; quem consulta "posso EXPANDIR?" usa
+ * `EXPANSION_BLOCKED_STATUSES`, que e outra pergunta e outra lista.
+ */
 const GRANTING_STATES: readonly SubscriptionAccessState[] = [
   'ACTIVE',
   'TRIAL',
   'GRACE',
+  'LIMITED',
+  'SUSPENSION_SCHEDULED',
 ];
 
 export type SubscriptionAccessBlocker =
@@ -195,6 +220,27 @@ function explain(
       );
     }
     return granted('GRACE');
+  }
+  /*
+   * OS DOIS DEGRAUS NOVOS CONCEDEM, E TEM RAMO PROPRIO POR DUAS RAZOES.
+   *
+   * A primeira e o ROTULO: sem estas linhas eles cairiam no catch-all
+   * `granted('ACTIVE')` la embaixo, e o painel do dono exibiria uma conta
+   * saudavel a quinze dias — ou a cinco — do corte.
+   *
+   * A segunda e mais grave e menos obvia: o catch-all passa antes pelo teste de
+   * `currentPeriodEnd` logo abaixo. O ramo de `PAST_DUE` evita esse teste DE
+   * PROPOSITO ("o periodo pode ja ter vencido: e justamente o motivo de existir
+   * carencia"). Ao promover D+1 -> D+15, a conta perderia essa protecao e o
+   * portao fecharia por periodo vencido — cortando a operacao exatamente onde a
+   * politica manda que ela continue, e por um caminho que ninguem relacionaria
+   * com a promocao.
+   */
+  if (subscription.status === SubscriptionStatus.LIMITED) {
+    return granted('LIMITED');
+  }
+  if (subscription.status === SubscriptionStatus.SUSPENSION_SCHEDULED) {
+    return granted('SUSPENSION_SCHEDULED');
   }
   if (subscription.currentPeriodEnd <= now) {
     return blocked(

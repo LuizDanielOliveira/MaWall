@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
   Post,
+  ServiceUnavailableException,
   Req,
   UnauthorizedException,
   type RawBodyRequest,
@@ -103,7 +104,17 @@ export class PagSeguroWebhookController {
     }
     const reference = extractReference(body);
     if (reference) {
-      await this.charges.settleFromWebhook(reference);
+      const desfecho = await this.charges.settleFromWebhook(
+        reference,
+        'pagseguro',
+      );
+      // Mesma correcao do callback do Mercado Pago, e pelo mesmo motivo: 200
+      // sobre uma liquidacao que falhou faz o provedor riscar a notificacao.
+      if (desfecho === 'RETRY') {
+        throw new ServiceUnavailableException(
+          'Falha ao liquidar a cobranca; reenvie a notificacao.',
+        );
+      }
     }
     return { ok: true };
   }

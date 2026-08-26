@@ -450,7 +450,25 @@ export const ONDA3_REQUIRED_INDEXES = [
     'TenantSubscription',
     ['tenantId'],
     true,
-    ['status', 'trial', 'active', 'past_due', 'suspended'],
+    /*
+     * OS TOKENS SAO CONFERIDOS POR CONTENCAO, NAO POR IGUALDADE — e por isso
+     * esta lista tinha de crescer junto com a regua de 25/08/2026.
+     *
+     * `predicateMatches` faz `expectedTokens.every(t => predicado.includes(t))`.
+     * Um predicado que esquecesse `limited` continuaria contendo `status`,
+     * `trial`, `active`, `past_due` e `suspended` — e o preflight passaria
+     * VERDE sobre um indice que ja nao garante "uma assinatura viva por conta".
+     * A checagem que existe para detectar drift seria a ultima a percebe-lo.
+     */
+    [
+      'status',
+      'trial',
+      'active',
+      'past_due',
+      'limited',
+      'suspension_scheduled',
+      'suspended',
+    ],
   ),
   index(
     'IntegrationExternalRecord_identity_key',

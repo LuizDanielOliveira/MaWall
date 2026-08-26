@@ -424,11 +424,27 @@ enum BackgroundDeadLetterResolutionStatus {
   COMPLETED
 }
 
+/// A regua de inadimplencia aprovada em 25/08/2026, do primeiro aviso ao fim do
+/// contrato. A ordem dos valores E a regua, e cada degrau tem um significado
+/// operacional distinto — nao sao sinonimos de "devendo".
 enum SubscriptionStatus {
   TRIAL
   ACTIVE
+  /// D+1. Atrasada, e a operacao continua INTEGRAL. Capability marcada como
+  /// `dunningRestricted` degrada; nada mais muda.
   PAST_DUE
+  /// D+15. Bloqueia EXPANSAO administrativa — nova filial, novo usuario, nova
+  /// integracao, upgrade. A operacao continua integral: PDV, caixa, mesas,
+  /// pedidos, link publico, KDS, impressao, pagamentos e fiscal ja configurado.
+  /// Quem esta com fome nao espera por causa de uma fatura.
+  LIMITED
+  /// D+25. O restaurante recebeu data e hora (`suspensionScheduledFor`).
+  /// Operacao AINDA integral — este e um estado de aviso, nao de corte.
+  SUSPENSION_SCHEDULED
+  /// D+30. Nao aceita pedido NOVO; pedidos existentes podem ser concluidos, e
+  /// faturas, pagamento da mensalidade, suporte e exportacao continuam.
   SUSPENDED
+  /// D+60. Fim do contrato e inicio da retencao. Terminal.
   CANCELLED
 }
 
@@ -641,6 +657,7 @@ model Tenant {
   aiChatUserRateLimits    AiChatUserRateLimit[]
   partnerApplications     PartnerApplication[]
   apiCredentials          ApiCredential[]
+  paymentProviderAccounts PaymentProviderAccount[]
   webhookEndpoints        WebhookEndpoint[]
   webhookDeliveries       WebhookDelivery[]
   billingInvoices         BillingInvoice[]
@@ -693,6 +710,8 @@ model Branch {
   bills          Bill[]
   paymentCharges PaymentCharge[]
   refundIntents  RefundIntent[]
+
+  paymentProviderAccounts PaymentProviderAccount[]
 
   aiInsights               AiInsight[]
   aiRecommendations        AiRecommendation[]
@@ -3057,6 +3076,25 @@ model PaymentCharge {
   provider            String            @default("pagseguro")
   providerChargeId    String?
   environment         String            @default("sandbox")
+  /// A CONTA QUE RECEBEU, como o provedor a identifica (`collector_id` no
+  /// Mercado Pago). Nao e segredo: e um numero de conta de RECEBIMENTO, do
+  /// mesmo tipo que vai impresso num QR Code.
+  ///
+  /// Existe por causa de um defeito que nao tem sintoma. Ate 25/08/2026 o Pix
+  /// online lia uma credencial global (`PAGSEGURO_TOKEN`), entao toda cobranca
+  /// de toda filial de todo cliente creditava a MESMA conta — a do dono do
+  /// MaWall. O QR nascia, o cliente pagava, a comanda fechava; nada no sistema
+  /// ficava vermelho. So o extrato bancario contava, meses depois.
+  ///
+  /// Sem esta coluna, "cada restaurante recebe o seu" e uma afirmacao sobre o
+  /// codigo, verificavel apenas lendo o codigo. Com ela e uma afirmacao sobre o
+  /// DADO: da para varrer o razao e perguntar se alguma filial ja recebeu numa
+  /// conta que nao e a dela, sem confiar em nenhuma linha de logica.
+  ///
+  /// NULO nas linhas historicas de proposito. Preencher com a conta do dono
+  /// seria reescrever o passado dizendo que estava certo; nulo diz a verdade —
+  /// "esta cobranca e de antes de o sistema saber de quem era a conta".
+  accountRef          String?
   /// O TRILHO, declarado por quem cria a linha. Ver `PaymentChargeRail`.
   ///
   /// `@default(PIX)` nao e preferencia: ate esta coluna existir, cobranca de
@@ -3154,6 +3192,7 @@ model PaymentCharge {
   @@index([tenantId, branchId, publicOrderTicketId])
   @@index([billSplitId])
   @@index([tenantId, branchId, status])
+  @@index([tenantId, branchId, accountRef])
 }
 
 /// PX-02 — uma intencao por cobranca e um unico valor: o total capturado.
@@ -4564,6 +4603,11 @@ model TenantSubscription {
   currentPeriodStart   DateTime
   currentPeriodEnd     DateTime
   graceEndsAt          DateTime?
+  /// A data e hora prometida ao restaurante no aviso de D+25. Obrigatoria
+  /// quando `status = SUSPENSION_SCHEDULED` (CHECK no banco): um aviso formal
+  /// sem data e pior do que aviso nenhum, porque promete previsibilidade e
+  /// entrega "quando o job resolver rodar".
+  suspensionScheduledFor DateTime?
   cancelledAt          DateTime?
   cancelAtPeriodEnd    Boolean            @default(false)
   dunningAttempts      Int                @default(0)
@@ -4590,6 +4634,7 @@ model TenantSubscription {
   @@index([status, trialEndsAt])
   @@index([status, nextChargeAt])
   @@index([status, graceEndsAt])
+  @@index([status, suspensionScheduledFor])
 }
 
 model SubscriptionOverride {
@@ -4632,6 +4677,30 @@ model BillingInvoice {
   periodEnd         DateTime?
   dueAt             DateTime?
   paidAt            DateTime?
+
+  /// ===== A COBRANCA EMITIDA E AINDA NAO PAGA (Pix e boleto) =====
+  ///
+  /// Cartao nunca chega aqui: a autorizacao dele e sincrona, ou aprovou ou
+  /// recusou. Pix e boleto nascem "criados e esperando", e ate 25/08/2026 o
+  /// sistema nao tinha onde guardar esse estado — a porta de cobranca so sabia
+  /// dizer "pago" ou "falhou".
+  ///
+  /// Os tres campos moram na FATURA e nao numa tabela de cobrancas, e isso e o
+  /// que torna a invariante barata: "uma cobranca viva por fatura" vira um fato
+  /// de coluna em vez de uma consulta com GROUP BY. A trava anti-reemissao do
+  /// relogio le exatamente daqui — sem ela, cada passagem emitiria um QR novo
+  /// com o anterior ainda valido, e o cliente poderia pagar os dois.
+  ///
+  /// `pendingChargeExpiresAt` e OBRIGATORIO junto do id (ha um CHECK): cobranca
+  /// em voo sem prazo trava a fatura para sempre, porque nada volta a torna-la
+  /// cobravel.
+  pendingChargeId         String?
+  pendingChargeExpiresAt  DateTime?
+  /// Copia-e-cola do Pix ou linha digitavel do boleto, no formato discriminado
+  /// de `BillingChargeArtifact`. NAO e segredo — e o que o cliente precisa ver
+  /// para conseguir pagar, e ja viaja por e-mail e por tela.
+  pendingChargeArtifact   Json?
+
   metadata          Json?
   createdAt         DateTime             @default(now())
   updatedAt         DateTime             @updatedAt
@@ -4644,6 +4713,7 @@ model BillingInvoice {
   @@unique([provider, externalInvoiceId])
   @@index([tenantId, status, dueAt])
   @@index([subscriptionId, createdAt])
+  @@index([pendingChargeExpiresAt])
 }
 
 model BillingPayment {
@@ -6126,4 +6196,104 @@ model MediaAsset {
   @@index([tenantId, branchId, kind, createdAt])
   /// Alimenta a retencao: varrer imagem orfa antiga sem escanear a tabela.
   @@index([createdAt])
+}
+
+/// PARA ONDE O DINHEIRO DE UMA FILIAL VAI. Uma linha por filial por provedor.
+///
+/// Existe como tabela PROPRIA, e nao como mais um `IntegrationConnection`, por
+/// uma razao que so apareceu depois de tentar o contrario. `IntegrationConnection`
+/// carrega cursores, execucoes, recibos, mapeamentos e revisoes — a maquinaria de
+/// SINCRONIZAR PEDIDOS de um canal. Um gatilho (`advance_integration_connection_revisions`)
+/// vigia `secretRef` e, a cada troca, rebaixa a conexao para DRAFT e invalida
+/// todo esse estado. Para o iFood isso e exatamente certo: credencial nova pode
+/// ser outra loja, e o cursor tem de ser revalidado.
+///
+/// Para uma conta que RECEBE, e desastroso e silencioso. O token do OAuth gira
+/// sozinho (o Mercado Pago devolve 180 dias e renova), a renovacao gravaria em
+/// `secretRef`, o gatilho rebaixaria a linha, e o Pix daquela filial pararia meio
+/// ano depois do vinculo dizendo "esta filial nunca vinculou uma conta" — o
+/// oposto da verdade, com seis meses entre a causa e o sintoma.
+///
+/// Aqui nao ha cursor para invalidar nem execucao para derrubar, entao nao ha
+/// gatilho: renovar credencial e operacao ROTINEIRA e nao troca de fonte. O que
+/// e troca de fonte de verdade — apontar a filial para OUTRA conta — muda
+/// `externalAccountRef`, e isso passa pela regra de servico que recusa reapontar
+/// uma conta viva sem revogar antes.
+model PaymentProviderAccount {
+  id       String @id @default(uuid())
+  /// Id que aparece em URL e tela. O `id` interno nunca sai da API.
+  publicId String @unique @default(uuid())
+  tenantId String
+  branchId String
+  /// `mercadopago`. String e nao enum: congelar o vocabulario antes do segundo
+  /// provedor inventa um contrato que ninguem assinou.
+  provider String
+
+  status PaymentProviderAccountStatus @default(PENDING_AUTHORIZATION)
+
+  /// A CONTA, como o provedor a identifica (`collector_id`). NAO e segredo: e um
+  /// endereco de recebimento, do mesmo tipo que vai impresso num QR Code. E o
+  /// unico campo desta tabela que pode ser logado e mostrado em tela.
+  externalAccountRef String?
+
+  /// Ciphertext do par de tokens OAuth, selado COM ESCOPO
+  /// (`scoped:v{N}:{digest}:{payload}`, AAD = tenant\0branch\0provider). Um ref
+  /// copiado para a linha de outra filial e criptograficamente inabrivel — a
+  /// divergencia falha antes de pedir material de chave, em vez de mandar
+  /// dinheiro para o lugar errado.
+  ///
+  /// Guarda os DOIS tokens juntos de proposito. O Mercado Pago devolve
+  /// `access_token` e `refresh_token` na mesma resposta e ambos giram na mesma
+  /// renovacao; separa-los em duas colunas criaria uma janela em que um foi
+  /// gravado e o outro nao, e a linha ficaria com um par que nunca existiu.
+  credentialRef String?
+
+  /// Vencimento do access token guardado. Texto claro de proposito: nao e
+  /// segredo, e ter de abrir o cofre so para saber se precisa renovar
+  /// transformaria uma decisao barata numa operacao privilegiada.
+  credentialExpiresAt DateTime?
+
+  /// `production` | `sandbox`, derivado do PREFIXO do token no momento do
+  /// vinculo. Gravado para poder ser CONSULTADO (varrer quem esta em sandbox em
+  /// producao); a decisao em tempo de execucao continua saindo do token vivo,
+  /// que e a unica fonte que nao pode divergir do que de fato acontece.
+  environment String @default("production")
+
+  /// Nome que o lojista ve. Sem valor de autoridade.
+  displayName String?
+
+  authorizedAt DateTime?
+  revokedAt    DateTime?
+  /// Ultimo motivo de recusa, para a tela explicar em vez de so falhar.
+  lastErrorCode String?
+
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  /// UMA conta por filial por provedor. `IntegrationConnection` permite varias
+  /// conexoes do mesmo provedor numa filial; aqui isso seria um defeito, nao uma
+  /// funcionalidade: "para onde vai o dinheiro desta venda?" precisa ter
+  /// exatamente uma resposta, e duas linhas ativas fariam a resposta depender da
+  /// ordenacao da consulta.
+  @@unique([tenantId, branchId, provider])
+  @@index([tenantId, branchId, status])
+  @@index([provider, externalAccountRef])
+}
+
+enum PaymentProviderAccountStatus {
+  /// Linha criada, lojista ainda nao voltou da tela do provedor. Nao cobra.
+  PENDING_AUTHORIZATION
+  /// Autorizada e cobrando.
+  ACTIVE
+  /// O lojista revogou no painel do provedor, ou a renovacao falhou. Nao cobra,
+  /// e a tela pede para refazer o vinculo — que e um clique.
+  REVOKED
+  /// Desligada pelo MaWall (inadimplencia, suspeita, pedido do dono da conta).
+  /// Distinta de REVOKED porque a causa e outra e o caminho de volta tambem.
+  SUSPENDED
 }

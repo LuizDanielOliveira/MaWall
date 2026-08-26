@@ -91,6 +91,12 @@ export class CommercialPlatformController {
       currentPeriodStart?: string;
       currentPeriodEnd?: string;
       graceEndsAt?: string | null;
+      /**
+       * A data prometida no aviso de D+25. O SERVICO e quem a exige para
+       * `SUSPENSION_SCHEDULED` — a validacao desta rota so confere se o status
+       * pertence ao enum, e por isso ela sozinha aceitaria o estado incompleto.
+       */
+      suspensionScheduledFor?: string | null;
     },
   ) {
     if (
@@ -110,6 +116,10 @@ export class CommercialPlatformController {
         ? requiredDate(body.currentPeriodEnd, 'currentPeriodEnd')
         : undefined,
       graceEndsAt: optionalDate(body.graceEndsAt, 'graceEndsAt'),
+      suspensionScheduledFor: optionalDate(
+        body.suspensionScheduledFor,
+        'suspensionScheduledFor',
+      ),
     });
   }
 

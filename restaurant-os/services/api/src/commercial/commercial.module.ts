@@ -18,6 +18,7 @@ import { CommercialAdminService } from './commercial-admin.service';
 import { CommercialProvisioningService } from './commercial-provisioning.service';
 import { EntitlementsService } from './entitlements.service';
 import { FakeBillingChargeProvider } from './fake-billing-charge.provider';
+import { SubscriptionLifecycleMonitor } from './subscription-lifecycle.monitor';
 import { SubscriptionLifecycleService } from './subscription-lifecycle.service';
 import { UsageReservationsService } from './usage-reservations.service';
 import { ResourceCapacityService } from './resource-capacity.service';
@@ -72,6 +73,7 @@ import { ResourceCapacityService } from './resource-capacity.service';
         ),
     },
     SubscriptionLifecycleService,
+    SubscriptionLifecycleMonitor,
   ],
   exports: [
     CommercialAdminService,
