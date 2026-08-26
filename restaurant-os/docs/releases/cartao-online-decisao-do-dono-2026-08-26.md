@@ -144,6 +144,36 @@ confere na gaveta dinheiro que está no gateway.
 
 ---
 
+## O livro do programa não foi editado à mão, e isso é deliberado
+
+`docs/program/blockers.md` **não** foi tocado por esta decisão, embora seja onde
+`BLK-CARD-001` mora.
+
+A primeira versão deste trabalho editou aquele arquivo à mão. O
+`check-program-truth` reprovou — e reprovou com razão. Aqueles documentos se
+declaram uma **projeção de um control plane somente-leitura**, e o gate confere
+duas coisas que uma edição manual não consegue honrar: a ancoragem do baseline
+(`current-state.md` está 121 commits atrás do HEAD, teto 25) e a rederivação do
+digest. O próprio gate avisa que *"reancorar sem reler reprova na checagem de
+rederivação"* — ou seja, não existe meia-regeneração honesta.
+
+Pior: editar `docs/program/**` faz o classificador do CI **ligar** o
+`check-program-truth` no check obrigatório. Uma edição bem-intencionada no
+ledger transformou um vermelho que morava no job manual num vermelho que
+bloqueia o merge — sem consertar nada.
+
+Então o registro autoritativo da decisão é **este arquivo**. O ledger do
+programa há de ser re-derivado do control plane pelo dono, com os passos que só
+rodam no WSL dele, e aí `BLK-CARD-001` passa a refletir a aprovação de
+26/08/2026 pela via que aquele documento reconhece.
+
+**E aprovar não é homologar.** A evidência que o registro do blocker exige
+(auth/capture/3DS/refund/chargeback/settlement homologados) **não** foi
+produzida. O que mudou foi a parede de catálogo, pela decisão de quem o próprio
+blocker nomeia como dono.
+
+---
+
 ## Critério de reversão, escrito antes
 
 A entrada volta para `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` se qualquer uma

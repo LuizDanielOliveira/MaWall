@@ -175,32 +175,8 @@ trabalho local default-off que não produza efeito externo.
 - **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Owner/Payments/Legal
 - **Destrava:** `PAY-CARD-001`, `CHK-CARD-001`; gate G6.
 - **Ação humana:** aprovar provider/modelo, KYC, 3DS, antifraude e escopo PCI.
-  **Decisão do dono em 26/08/2026: aprovada**, registrada em
-  `docs/releases/cartao-online-decisao-do-dono-2026-08-26.md`. Duas coisas
-  barateiam o que foi decidido: o trilho deixou de ser PagBank (habilitação de
-  cartão por fila externa) e passou a ser Mercado Pago por OAuth de filial, cujo
-  Checkout API não tem esse portão; e com Secure Fields o PAN não passa pelo
-  servidor nem pelo nosso JavaScript, o que põe a operação no regime PCI mais
-  leve que existe — e "escopo PCI" era o item mais caro da lista. O risco
-  aceito está nomeado na decisão: cartão não presente tem chargeback, ele cai na
-  conta Mercado Pago da filial que recebeu, o antifraude é o do provedor e não
-  há 3DS obrigatório.
 - **Evidência que fecha:** auth/capture/3DS/refund/chargeback/settlement homologados.
 - **Trabalho independente:** adapter token-only e fake.
-- **Estado observado no repositório:** a decisão do dono removeu
-  `PUBLIC_CARD_ONLINE` de `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` em
-  `services/api/src/config/release-capabilities.ts`, e o perfil beta
-  (`docs/releases/rel-00-beta-candidate.json`) passou a declarar `"true"`. A
-  evidência de homologação acima **não** foi produzida — o blocker permanece
-  aberto até o control plane lavrar a decisão, pela mesma razão de
-  `BLK-GITHUB-GOV-001`: aprovar não é homologar. Três pendências estão
-  declaradas na decisão e continuam abertas: o POST do desafio 3DS não está
-  implementado (a loja recusa com 402 próprio e manda usar outra forma — venda
-  perdida, nunca desfecho errado); nada foi medido contra conta real com cartão
-  habilitado; e `application_fee` não é preenchida, então cada venda credita a
-  filial integralmente. O critério de reversão foi escrito antes e está na
-  decisão; o kill-switch rápido é `PUBLIC_CARD_ONLINE=false` na env, que por
-  desenho não invalida a evidência de release.
 
 ## E — IA, Help e privacidade
 
