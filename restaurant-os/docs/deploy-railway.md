@@ -194,6 +194,38 @@ Referencias obrigatorias para todos os processos:
 - `BACKGROUND_JOBS_REDRIVE_ENABLED=false`.
 - `BACKGROUND_JOBS_DISCARD_ENABLED=false`.
 
+### Capacidades de release: TODAS explicitas, sempre
+
+`releaseCapabilityIssues` percorre `RELEASE_CAPABILITY_KEYS` e exige que CADA
+capacidade do catalogo chegue como string nao vazia. Faltando uma, o preflight
+reprova com `RELEASE_CAPABILITY_REQUIRED:<NOME>` e o processo sai com codigo 1
+ANTES de subir — o preflight esta encadeado com `&&` no startCommand.
+
+Isso vale para os CINCO processos de backend: `api`, `worker`, `worker-outbound`,
+`worker-analytics` e `kafka-consumer`. `web` e `menu` nao leem o catalogo.
+
+**Capacidade nova no catalogo e uma acao no PAINEL antes do merge, e nao depois.**
+Em 26/08/2026 `TERMINAL_PAYMENTS` entrou no catalogo e ninguem a criou no painel:
+build e initialization passaram nos cinco servicos e o `Pre deploy command`
+reprovou em menos de 30 segundos em todos. A Railway segurou a versao anterior,
+entao producao nao caiu — mas o release inteiro ficou parado por uma variavel.
+
+O sinal que existia para avisar disso e
+`services.<servico>.variables.missingRequiredNames` no inventario
+(`docs/releases/rel-00-railway-inventory-*.json`). Ele e calculado como
+`requiredNames` menos `names`, e a semantica dos dois NAO e a mesma:
+
+| campo | significado | quem edita |
+|---|---|---|
+| `requiredNames` | o que o catalogo do candidato exige | derivado; acompanha o codigo |
+| `names` | o que o painel REALMENTE tem | so quem olhou o painel |
+| `missingRequiredNames` | a diferenca — a lista de coisas a criar | derivado dos dois |
+
+Acrescentar o nome novo em `names` junto de `requiredNames` faz
+`missingRequiredNames` continuar vazio e o gate passar — e foi exatamente assim
+que o aviso morreu naquele dia. `names` e uma OBSERVACAO: escrever nele algo que
+o painel nao tem e falsificar a observacao, nao atualizar o documento.
+
 Para a topologia com lanes:
 
 - `REDIS_URL` deve referenciar o Redis privado e persistente;
