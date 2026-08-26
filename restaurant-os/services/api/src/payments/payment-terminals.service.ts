@@ -1,0 +1,276 @@
+/**
+ * O PAREAMENTO DA MAQUININHA COM A FILIAL.
+ *
+ * Este servico responde uma pergunta que `MercadoPagoOAuthService` nao responde:
+ * a conta diz PARA ONDE o dinheiro vai; a maquininha diz POR ONDE ele entra. As
+ * duas sao independentes — uma filial pode ter conta e nenhuma maquininha (so
+ * cobra online), ou trocar de aparelho sem tocar na conta.
+ *
+ * NENHUMA CREDENCIAL PASSA POR AQUI. O aparelho e alcancado com o mesmo token
+ * OAuth da conta da filial, aberto pelo registry; o que este servico guarda e um
+ * numero de serie, que vem impresso na etiqueta de tras do aparelho e nao abre
+ * nada.
+ */
+
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { JwtPayload } from '../auth/auth.types';
+import { PrismaService } from '../database/prisma.service';
+import {
+  POINT_TERMINAL_REGISTRY,
+  PointTerminalUnavailableError,
+  type PointDevice,
+  type PointTerminalRegistry,
+} from './point-terminal.port';
+import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
+
+/** O retrato de um aparelho pareado, como a tela o le. */
+export interface PairedTerminal {
+  publicId: string;
+  label: string;
+  /**
+   * O numero de serie. NAO e segredo — esta impresso na etiqueta do aparelho —
+   * e a tela precisa dele: uma casa com tres maquininhas iguais so distingue
+   * qual e qual por ele.
+   */
+  deviceId: string;
+  acceptsRemoteOrders: boolean;
+  active: boolean;
+  lastSeenAt: string | null;
+}
+
+export interface TerminalPanel {
+  /**
+   * Sem conta vinculada nao adianta procurar aparelho — nao ha com que
+   * perguntar. A tela usa isto para mandar o lojista vincular a conta PRIMEIRO,
+   * em vez de mostrar um botao de busca que so pode falhar.
+   */
+  accountLinked: boolean;
+  terminals: PairedTerminal[];
+}
+
+@Injectable()
+export class PaymentTerminalsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    /*
+     * Por SIMBOLO e nao por classe: `PointTerminalRegistry` e uma interface, e
+     * o Nest nao injeta interface. Amarrar pela classe concreta tambem
+     * funcionaria e custaria a propriedade que a porta existe para dar — este
+     * servico passaria a depender, em tempo de compilacao, do adapter de um
+     * provedor especifico.
+     */
+    @Inject(POINT_TERMINAL_REGISTRY)
+    private readonly registry: PointTerminalRegistry,
+  ) {}
+
+  async panel(user: JwtPayload): Promise<TerminalPanel> {
+    const branchId = this.requireBranch(user);
+    const [conta, linhas] = await Promise.all([
+      this.prisma.paymentProviderAccount.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          provider: MERCADOPAGO_PROVIDER,
+          status: 'ACTIVE',
+        },
+        select: { credentialRef: true, externalAccountRef: true },
+      }),
+      this.prisma.paymentTerminal.findMany({
+        where: { tenantId: user.tenantId, branchId },
+        orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
+      }),
+    ]);
+
+    return {
+      accountLinked: Boolean(conta?.credentialRef && conta.externalAccountRef),
+      terminals: linhas.map((linha) => ({
+        publicId: linha.publicId,
+        label: linha.label,
+        deviceId: linha.deviceId,
+        acceptsRemoteOrders: linha.acceptsRemoteOrders,
+        active: linha.active,
+        lastSeenAt: linha.lastSeenAt?.toISOString() ?? null,
+      })),
+    };
+  }
+
+  /**
+   * PERGUNTA AO PROVEDOR quais aparelhos existem nesta conta.
+   *
+   * Rota separada de `panel` de proposito: esta custa uma ida a rede e abre
+   * credencial, e a tela de configuracoes e carregada muitas vezes por dia. Uma
+   * busca automatica em cada carregamento gastaria uma renovacao de token para
+   * responder uma pergunta que so importa no dia em que alguem compra uma
+   * maquininha nova.
+   */
+  async discover(user: JwtPayload): Promise<{ devices: PointDevice[] }> {
+    const branchId = this.requireBranch(user);
+    const provedor = await this.provedor(user.tenantId, branchId);
+    return { devices: await provedor.listDevices() };
+  }
+
+  /**
+   * PAREIA E ATIVA — e a ordem dentro da transacao nao e negociavel.
+   *
+   * Ha um indice unico PARCIAL no banco garantindo uma so linha ativa por
+   * filial. Ativar antes de desativar as outras viola o indice e a transacao
+   * inteira aborta; o lojista veria um erro de banco de dados ao trocar de
+   * maquininha no meio do turno. Desativar primeiro e o unico caminho.
+   */
+  async pair(
+    user: JwtPayload,
+    input: { deviceId: string; label: string },
+  ): Promise<TerminalPanel> {
+    const branchId = this.requireBranch(user);
+
+    /*
+     * O MODO INTEGRADO E LIGADO ANTES DE ESCREVER a linha ativa.
+     *
+     * Se ele falhar, a filial fica com uma maquininha pareada que ignora
+     * cobrancas em silencio — o pior estado deste trilho, porque o garcom toca
+     * "Debito" e nada acende, sem erro em lugar nenhum. Ligando antes, a falha
+     * chega a quem esta na tela de configuracoes, que e quem pode resolver.
+     */
+    const provedor = await this.provedor(user.tenantId, branchId);
+    await provedor.enableRemoteOrders(input.deviceId);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.paymentTerminal.updateMany({
+        where: { tenantId: user.tenantId, branchId, active: true },
+        data: { active: false },
+      });
+      const existente = await tx.paymentTerminal.findFirst({
+        where: { provider: MERCADOPAGO_PROVIDER, deviceId: input.deviceId },
+        select: { id: true, tenantId: true },
+      });
+      if (existente && existente.tenantId !== user.tenantId) {
+        /*
+         * O MESMO APARELHO EM DOIS DONOS. O indice unico ja recusaria, mas o
+         * erro seria de banco; aqui o lojista le uma frase que explica.
+         *
+         * Nao e ataque: e quase sempre um aparelho devolvido e realocado sem
+         * ninguem desparear. Recusar agora evita que a cobranca de um cliente
+         * acenda a maquininha que esta na loja de outro.
+         */
+        throw new ServiceUnavailableException({
+          code: 'TERMINAL_CLAIMED_ELSEWHERE',
+          message:
+            'Esta maquininha ja esta pareada com outro estabelecimento. ' +
+            'Desvincule-a la antes de parear aqui.',
+        });
+      }
+      if (existente) {
+        await tx.paymentTerminal.updateMany({
+          where: { id: existente.id, tenantId: user.tenantId },
+          data: {
+            branchId,
+            label: input.label,
+            acceptsRemoteOrders: true,
+            active: true,
+            lastSeenAt: new Date(),
+          },
+        });
+        return;
+      }
+      await tx.paymentTerminal.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          provider: MERCADOPAGO_PROVIDER,
+          deviceId: input.deviceId,
+          label: input.label,
+          acceptsRemoteOrders: true,
+          active: true,
+          lastSeenAt: new Date(),
+          createdBy: user.sub,
+        },
+      });
+    });
+
+    return this.panel(user);
+  }
+
+  async activate(user: JwtPayload, publicId: string): Promise<TerminalPanel> {
+    const branchId = this.requireBranch(user);
+    const alvo = await this.prisma.paymentTerminal.findFirst({
+      where: { publicId, tenantId: user.tenantId, branchId },
+      select: { id: true, deviceId: true },
+    });
+    if (!alvo) throw new NotFoundException('Maquininha nao encontrada.');
+
+    // Mesma ordem do pareamento, e pela mesma razao: o indice parcial recusa
+    // duas ativas, entao a antiga sai antes de a nova entrar.
+    const provedor = await this.provedor(user.tenantId, branchId);
+    await provedor.enableRemoteOrders(alvo.deviceId);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.paymentTerminal.updateMany({
+        where: { tenantId: user.tenantId, branchId, active: true },
+        data: { active: false },
+      });
+      await tx.paymentTerminal.updateMany({
+        where: { id: alvo.id, tenantId: user.tenantId },
+        data: { active: true, acceptsRemoteOrders: true, lastSeenAt: new Date() },
+      });
+    });
+    return this.panel(user);
+  }
+
+  /**
+   * DESPAREIA — e apaga a linha, ao contrario do que o vinculo da CONTA faz.
+   *
+   * A conta nao pode ser apagada porque "qual conta recebeu esta venda" e parte
+   * do razao. A maquininha nao: a cobranca ja guarda `terminalDeviceId` na
+   * propria linha, entao o historico sobrevive sem esta tabela. Manter a linha
+   * so acumularia aparelhos devolvidos numa tela que o lojista usa para
+   * escolher qual esta na mao dele agora.
+   */
+  async unpair(user: JwtPayload, publicId: string): Promise<TerminalPanel> {
+    const branchId = this.requireBranch(user);
+    const removidas = await this.prisma.paymentTerminal.deleteMany({
+      where: { publicId, tenantId: user.tenantId, branchId },
+    });
+    if (removidas.count === 0) {
+      throw new NotFoundException('Maquininha nao encontrada.');
+    }
+    return this.panel(user);
+  }
+
+  private async provedor(tenantId: string, branchId: string) {
+    try {
+      return await this.registry.for({ tenantId, branchId });
+    } catch (error) {
+      if (error instanceof PointTerminalUnavailableError) {
+        throw new ServiceUnavailableException({
+          code: error.code,
+          reason: error.reason,
+          message: error.message,
+        });
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * SESSAO SEM FILIAL NAO PAREIA MAQUININHA.
+   *
+   * Mesma recusa do vinculo da conta, e pelo mesmo motivo: escolher uma filial
+   * por uma sessao de escopo de conta — "a primeira", "a unica" — colocaria o
+   * sistema decidindo em qual sala fica o aparelho a partir de uma heuristica.
+   */
+  private requireBranch(user: JwtPayload): string {
+    if (!user.branchId) {
+      throw new ServiceUnavailableException({
+        code: 'TERMINAL_BRANCH_REQUIRED',
+        message:
+          'Entre na filial que vai usar a maquininha para parear ou trocar o aparelho.',
+      });
+    }
+    return user.branchId;
+  }
+}

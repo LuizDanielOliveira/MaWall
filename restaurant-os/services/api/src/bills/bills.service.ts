@@ -102,8 +102,25 @@ type BillSplitPlan = {
 
 const paymentMethodSearchTerms: Record<PaymentMethod, string[]> = {
   CASH: ['cash', 'dinheiro'],
-  CREDIT_MACHINE: ['credit_machine', 'credito', 'cartao credito'],
-  DEBIT_MACHINE: ['debit_machine', 'debito', 'cartao debito'],
+  // 'maquininha' entra nos DOIS de aparelho — nestes e nos dois de terminal la
+  // embaixo. Deixa-la so nos novos faria a busca por "maquininha" devolver
+  // apenas as vendas cobradas pelo sistema e esconder as digitadas na
+  // maquininha de outra adquirente, que e o oposto do que o operador espera de
+  // uma palavra generica.
+  CREDIT_MACHINE: [
+    'credit_machine',
+    'credito',
+    'cartao credito',
+    'maquininha',
+    'maquineta',
+  ],
+  DEBIT_MACHINE: [
+    'debit_machine',
+    'debito',
+    'cartao debito',
+    'maquininha',
+    'maquineta',
+  ],
   PIX_EXTERNAL: ['pix_external', 'pix'],
   VOUCHER: ['voucher', 'vale'],
   COURTESY: ['courtesy', 'cortesia'],
@@ -145,6 +162,37 @@ const paymentMethodSearchTerms: Record<PaymentMethod, string[]> = {
     'gateway',
     'pagseguro',
     'pagbank',
+  ],
+  // Mesma regra dos dois acima, com uma diferenca que importa: aqui o plastico
+  // ENCOSTOU num aparelho, entao 'maquininha' e o termo repetido de
+  // `CREDIT_MACHINE`/`DEBIT_MACHINE` — o operador que procura essa venda lembra
+  // do aparelho, nao de quem cobrou. Quem precisa separar os dois trilhos de
+  // maquininha digita "point", "mercado pago" ou "tef"; nenhum deles aparece
+  // nos metodos antigos, e nenhum termo de link ("cartao do link", "pagseguro")
+  // aparece aqui.
+  CARD_TERMINAL_CREDIT: [
+    'card_terminal_credit',
+    'cartao',
+    'credito',
+    'cartao credito',
+    'maquininha',
+    'maquineta',
+    'point',
+    'mercado pago',
+    'mercadopago',
+    'tef',
+  ],
+  CARD_TERMINAL_DEBIT: [
+    'card_terminal_debit',
+    'cartao',
+    'debito',
+    'cartao debito',
+    'maquininha',
+    'maquineta',
+    'point',
+    'mercado pago',
+    'mercadopago',
+    'tef',
   ],
 };
 
@@ -1254,6 +1302,35 @@ export class BillsService {
     if (method === PaymentMethod.CARD_ONLINE && !release.PUBLIC_CARD_ONLINE) {
       throw new ConflictException('Cartao online indisponivel neste momento');
     }
+    // A MAQUININHA DA CASA NAO TEM PORTA HUMANA, e a recusa aqui e SEM
+    // capability de proposito: as duas de cima consultam uma chave que existe,
+    // e para o terminal nao existe trilho nenhum ainda (BLK-TEF-001). Sem esta
+    // parede, hoje, o garcom escolhe "Debito" na tela da conta, a conta fecha
+    // como PAGA e o dinheiro nao esta em lugar nenhum: fora da conferencia de
+    // gaveta (o valor nao entra em `reconciliationMethods`) e ausente do extrato
+    // Mercado Pago, porque cobranca nenhuma foi criada. Diferenca de gaveta
+    // alguem procura; conta paga com dinheiro que nao existe ninguem procura.
+    //
+    // Isto NAO alcanca a liquidacao: quem converte a resposta da maquininha em
+    // pagamento chama `registerPayment` no servico, e esta parede so guarda o
+    // `executePrecondition` da rota HTTP.
+    //
+    // A CHAVE AGORA EXISTE (`TERMINAL_PAYMENTS`, atras de BLK-TEF-001), entao a
+    // recusa deixou de ser incondicional e ficou simetrica as duas de cima. O
+    // comportamento de hoje nao muda em nada: a capability nasce `false`, e em
+    // producao a parede beta a resolve como `false` mesmo se alguem configurar
+    // `true`. O que muda e o dia em que o hardware for certificado — a porta
+    // humana abre junto, em vez de continuar fechada por uma linha que ninguem
+    // lembraria de procurar.
+    if (
+      (method === PaymentMethod.CARD_TERMINAL_CREDIT ||
+        method === PaymentMethod.CARD_TERMINAL_DEBIT) &&
+      !release.TERMINAL_PAYMENTS
+    ) {
+      throw new ConflictException(
+        'Cartao na maquininha indisponivel neste momento',
+      );
+    }
   }
 
   /**
@@ -1973,6 +2050,13 @@ export class BillsService {
           // continua vendo a cobranca — e o proximo passo dele e o chargeback,
           // que custa taxa e reputacao na adquirente.
           PaymentMethod.CARD_ONLINE,
+          // O comprovante da maquininha EXISTE e tem NSU — e por isso mesmo
+          // exigi-lo aqui custa nada e vale tudo. O dinheiro esta na conta
+          // Mercado Pago da filial, e um estorno so no razao fecharia a conta
+          // aqui enquanto o cliente continua vendo a cobranca na fatura; o
+          // proximo passo dele e o chargeback, que custa taxa e reputacao.
+          PaymentMethod.CARD_TERMINAL_CREDIT,
+          PaymentMethod.CARD_TERMINAL_DEBIT,
         ]);
         if (externallyCaptured.has(payment.method) && !providerReference) {
           throw new BadRequestException(

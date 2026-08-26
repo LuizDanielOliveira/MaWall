@@ -13,6 +13,15 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
   PUBLIC_DELIVERY: { kind: 'boolean', scope: 'global', safeDefault: false },
   PUBLIC_PIX_ONLINE: { kind: 'boolean', scope: 'global', safeDefault: false },
   PUBLIC_CARD_ONLINE: { kind: 'boolean', scope: 'global', safeDefault: false },
+  /*
+   * A MAQUININHA — e o nome NAO comeca com `PUBLIC_` de proposito.
+   *
+   * As duas de cima sao trilhos que um cliente anonimo alcanca. Esta e o
+   * oposto: quem toca e um funcionario, ao lado da mesa, num aparelho que
+   * pertence a casa. O prefixo errado convidaria a proxima pessoa a amarra-la
+   * a vitrine — exatamente o acoplamento que acabou de sair daqui.
+   */
+  TERMINAL_PAYMENTS: { kind: 'boolean', scope: 'global', safeDefault: false },
   PUBLIC_VOUCHER_ON_DELIVERY: {
     kind: 'boolean',
     scope: 'global',
@@ -57,6 +66,7 @@ export type ReleaseCapabilities = {
   PUBLIC_DELIVERY: boolean;
   PUBLIC_PIX_ONLINE: boolean;
   PUBLIC_CARD_ONLINE: boolean;
+  TERMINAL_PAYMENTS: boolean;
   PUBLIC_VOUCHER_ON_DELIVERY: boolean;
   AI_MODE: AiMode;
   IFOOD_ENABLED: boolean;
@@ -155,6 +165,17 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
   // o proprio registro do bloqueio autoriza — adapter token-only e fake — cabe
   // inteiro atras desta parede.
   PUBLIC_CARD_ONLINE: 'BLK_CARD_001_NOT_APPROVED',
+  /*
+   * BLK-TEF-001 e BLOCKED_HARDWARE, dono Owner/Payments/Hardware Partner. A
+   * evidencia que o fecha nao e um teste: e venda, cancelamento, QUEDA,
+   * retomada e settlement em aparelho real. Nada escrito aqui dentro produz
+   * isso — e a queda no meio de uma cobranca, com o cliente segurando o cartao,
+   * e justamente o caso que so o hardware conta.
+   *
+   * O que o proprio registro do bloqueio autoriza — "protocolo tipado e
+   * terminal fake" — cabe inteiro atras desta parede, e e o que existe hoje.
+   */
+  TERMINAL_PAYMENTS: 'BLK_TEF_001_NOT_CERTIFIED',
   // Vale no link participa da mesma revalidacao de catalogo/cupom/modifiers e
   // horario. A politica local da filial continua sendo a segunda chave e
   // nasce false; o rollout so abre depois da prova same-SHA do link publico.
@@ -263,6 +284,9 @@ export function resolveReleaseCapabilities(
     // esta linha DEPENDE, nao se o trilho esta liberado.
     PUBLIC_PIX_ONLINE: configuredBoolean(values.PUBLIC_PIX_ONLINE, false),
     PUBLIC_CARD_ONLINE: configuredBoolean(values.PUBLIC_CARD_ONLINE, false),
+    // Sem acoplamento com a vitrine, pela mesma razao dos trilhos acima: a
+    // maquininha cobra a mesa, e a mesa nao depende de haver link publico.
+    TERMINAL_PAYMENTS: configuredBoolean(values.TERMINAL_PAYMENTS, false),
     PUBLIC_VOUCHER_ON_DELIVERY:
       configuredBoolean(values.PUBLIC_VOUCHER_ON_DELIVERY, false) && storefront,
     AI_MODE: effectiveAiMode,
@@ -472,6 +496,7 @@ function requestedReleaseCapabilities(
     PUBLIC_DELIVERY: configuredBoolean(values.PUBLIC_DELIVERY, false),
     PUBLIC_PIX_ONLINE: configuredBoolean(values.PUBLIC_PIX_ONLINE, false),
     PUBLIC_CARD_ONLINE: configuredBoolean(values.PUBLIC_CARD_ONLINE, false),
+    TERMINAL_PAYMENTS: configuredBoolean(values.TERMINAL_PAYMENTS, false),
     PUBLIC_VOUCHER_ON_DELIVERY: configuredBoolean(
       values.PUBLIC_VOUCHER_ON_DELIVERY,
       false,

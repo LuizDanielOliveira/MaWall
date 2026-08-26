@@ -12,8 +12,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  IsIn,
   IsInt,
   IsOptional,
+  Max,
   IsString,
   IsUUID,
   MaxLength,
@@ -38,6 +40,35 @@ export class CreatePixChargeDto {
   @IsInt()
   @Min(1)
   amountCents!: number;
+
+  @IsOptional()
+  @IsUUID()
+  billSplitId?: string;
+}
+
+export class CreateTerminalChargeDto {
+  @IsInt()
+  @Min(1)
+  amountCents!: number;
+
+  /**
+   * O que a maquininha vai pedir ao cliente. Sao trilhos DIFERENTES para o
+   * dinheiro: debito liquida em D+1 e nao parcela, credito em D+30 e tem MDR
+   * maior. Nao ha default — escolher por quem cobra decidiria, em silencio, em
+   * qual linha do relatorio a venda cai.
+   */
+  @IsIn(['credit', 'debit'])
+  kind!: 'credit' | 'debit';
+
+  /**
+   * Parcelas. Ausente vale 1; teto de 12 aqui e limite do VOCABULARIO — o teto
+   * real e o que o emissor aceita, e um corpo montado a mao nao pede 900.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  installments?: number;
 
   @IsOptional()
   @IsUUID()
@@ -73,6 +104,14 @@ const PIX_CHARGE_IDEMPOTENCY = {
    * conexao do banco e a trava da conta esperando a rede do provedor.
    */
   create: { scope: MONEY_COMMAND_SCOPES.createPixCharge },
+  /**
+   * Mesma divisao do Pix, e pelo mesmo motivo: a intencao duravel precisa do
+   * recibo transacional, e a ordem para a maquininha NAO pode sair com uma
+   * transacao aberta. O interceptor generico so sabe embrulhar o handler
+   * inteiro — e embrulhar aqui seria segurar a conexao do banco e a trava da
+   * comanda enquanto uma pessoa procura o cartao na carteira.
+   */
+  terminal: { scope: MONEY_COMMAND_SCOPES.createTerminalCharge },
   /**
    * Aqui o interceptor pode ser o dono (`execution: 'http'`): o request de
    * estorno nao toca em rede nenhuma. Ele grava RefundIntent + outbox e
@@ -138,6 +177,114 @@ export class PaymentsController {
     // garante que replay e duplo clique devolvem SEMPRE o mesmo id: nenhuma
     // repeticao desta rota consegue nascer como uma segunda cobranca.
     return this.charges.issuePixChargeQr(user, chargeId);
+  }
+
+  /**
+   * COBRAR NA MAQUININHA — o garcom toca, o aparelho acende.
+   *
+   * `bill.payment.register`, a mesma chave de quem recebe qualquer outro
+   * dinheiro. Inventar uma chave propria daria ao dono mais uma coisa para
+   * configurar sem lhe dar nenhuma protecao a mais: quem pode anotar "debito na
+   * maquininha" a mao ja pode cobrar.
+   */
+  @RequirePermissions('bill.payment.register')
+  @RequireIdempotency(PIX_CHARGE_IDEMPOTENCY.terminal)
+  @Post('bills/:billId/terminal-charges')
+  async createTerminalCharge(
+    @CurrentUser() user: JwtPayload,
+    @Param('billId') billId: string,
+    @Body() dto: CreateTerminalChargeDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config?.get(key),
+    );
+    // FASE 1 — so banco. A trava da conta, o saldo devido, a escolha do
+    // aparelho e a linha PENDING fecham junto com o recibo, ou nada disso
+    // existiu.
+    const { chargeId } = await runCriticalBranchCommand(
+      this.idempotency,
+      user,
+      {
+        ...PIX_CHARGE_IDEMPOTENCY.terminal,
+        key: idempotencyKey,
+        request: { billId, ...dto },
+        resourceType: 'PaymentCharge',
+        resourceId: billId,
+        /*
+         * A PAREDE DE RELEASE ANTES DO JOURNAL, igual a do Pix.
+         *
+         * `executePrecondition` roda so em execucao NOVA: um recibo COMPLETED
+         * pula esta checagem e chega a fase 2 com o mesmo `chargeId`. Isso e
+         * indispensavel — sem ele, desligar a capability no meio de um turno
+         * deixaria cobrancas ja criadas sem como convergir, com o cliente
+         * segurando o cartao numa maquininha que ninguem mais consegue
+         * consultar.
+         */
+        executePrecondition: () => {
+          if (!release.TERMINAL_PAYMENTS) {
+            throw new ConflictException(
+              'Cartao na maquininha indisponivel neste momento',
+            );
+          }
+        },
+        handler: ({ tx }) =>
+          this.charges.reserveTerminalChargeWithin(tx, user, billId, dto),
+      },
+    );
+
+    /*
+     * FASE 2 — depois do COMMIT, e so entao, a ordem vai para o aparelho.
+     *
+     * O recibo acima garante que replay e duplo toque devolvem SEMPRE o mesmo
+     * `chargeId`, e `sendTerminalIntent` converge sem rede quando a intencao ja
+     * existe. Nenhuma repeticao desta rota consegue acender a maquininha duas
+     * vezes para a mesma conta — que e o defeito que o cliente descobre
+     * encostando o cartao duas vezes.
+     */
+    return this.charges.sendTerminalIntent(user, chargeId);
+  }
+
+  /**
+   * O POLL DA TELA enquanto o cliente esta com o cartao na mao.
+   *
+   * Sem recibo HTTP, pela mesma razao do `refresh` do Pix: um recibo guardaria
+   * a PRIMEIRA resposta e a devolveria em todo replay — o garcom perguntaria o
+   * estado de agora e receberia o de trinta segundos atras, que neste trilho e
+   * a diferenca entre "peca para encostar o cartao" e "pronto".
+   */
+  @RequirePermissions('bill.payment.register')
+  @SkipHttpIdempotency({
+    reason: 'PROVIDER_CONVERGENCE',
+    justification:
+      'Reconsulta a intencao na maquininha; o unico efeito de dinheiro entra pela chave derivada payment-charge:{id}, e um recibo devolveria o estado velho no lugar do atual.',
+  })
+  @Post('charges/:id/terminal/refresh')
+  refreshTerminal(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.charges.refreshTerminalCharge(user, id);
+  }
+
+  /**
+   * CANCELAR a cobranca que esta na maquininha.
+   *
+   * Sem recibo HTTP, e a razao e mais forte aqui do que no poll: o desfecho
+   * desta chamada e uma CORRIDA com o cliente. Um recibo devolveria o veredito
+   * da primeira tentativa — "cancelei" — para uma segunda tentativa feita
+   * depois de o cliente ja ter pago, e a tela reabriria uma conta que tem
+   * dinheiro dentro.
+   *
+   * O que substitui o recibo e a convergencia: `ALREADY_PAID` leva ao mesmo
+   * caminho de liquidacao do poll, pela mesma chave derivada.
+   */
+  @RequirePermissions('bill.payment.register')
+  @SkipHttpIdempotency({
+    reason: 'PROVIDER_CONVERGENCE',
+    justification:
+      'O desfecho e uma corrida com o cliente; um recibo devolveria "cancelei" depois de ele ter pago. A convergencia entra pela chave derivada payment-charge:{id}.',
+  })
+  @Post('charges/:id/terminal/cancel')
+  cancelTerminal(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.charges.cancelTerminalCharge(user, id);
   }
 
   @RequirePermissions('bill.payment.register')

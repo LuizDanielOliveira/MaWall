@@ -27,6 +27,19 @@ export const MONEY_COMMAND_SCOPES = {
    */
   createPixCharge: 'payment.pix-charge.create',
   /**
+   * Rota HTTP real: POST payments/bills/:billId/terminal-charges (kernel
+   * transacional aberto no controller, igual ao do Pix). O recibo cobre SOMENTE
+   * a intencao duravel — a ordem para a maquininha sai depois do commit, com o
+   * id da cobranca como chave de idempotencia do provedor.
+   *
+   * ESCOPO PROPRIO e nao reuso do de Pix: o journal e lido por guardas de
+   * retencao e por conciliacao, e um nome que dissesse "pix-charge" numa
+   * cobranca de maquininha faria quem investiga uma divergencia procurar no
+   * lugar errado. Vale o mesmo argumento que criou este arquivo — uma copia a
+   * mao ja envelheceu uma vez, com 100% dos pagamentos morrendo em 409.
+   */
+  createTerminalCharge: 'payment.terminal-charge.create',
+  /**
    * Rota HTTP real: POST payments/charges/:id/refund (recibo aberto pelo
    * interceptor). O request grava RefundIntent + outbox e nada mais; quem fala
    * com o PSP e o worker do PX-02, fora de qualquer transacao.

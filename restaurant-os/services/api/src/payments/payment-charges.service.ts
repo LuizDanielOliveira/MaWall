@@ -33,6 +33,17 @@ import {
   type PixOnlineProviderRegistry,
 } from './pix-online-provider.port';
 import {
+  POINT_TERMINAL_REGISTRY,
+  type PointCancelVerdict,
+  type PointIntentState,
+  PointTerminalUnavailableError,
+  pointUnavailable,
+  type PointPaymentKind,
+  type PointTerminalProvider,
+  type PointTerminalRegistry,
+  type PointUnavailableReason,
+} from './point-terminal.port';
+import {
   CARD_ONLINE_PROVIDER_REGISTRY,
   CardOnlineProviderUnavailableError,
   type CardOnlineChallenge,
@@ -76,6 +87,50 @@ export type WebhookSettlementOutcome = 'OK' | 'RETRY';
  */
 const ESTORNAVEIS: readonly string[] = ['pagseguro', MERCADOPAGO_PROVIDER];
 
+/**
+ * O TRILHO DECIDE O LANCAMENTO — e ele e coluna justamente para nao ser
+ * adivinhado.
+ *
+ * Cada linha desta funcao responde a mesma pergunta por um caminho diferente:
+ * ONDE ESTA O DINHEIRO, e contra o que alguem vai conferi-lo?
+ *
+ *  - `PIX_ONLINE`: caiu no gateway, liquido de MDR. Confere contra o extrato do
+ *    gateway, e nao contra a gaveta nem contra o extrato Pix do dono — foi por
+ *    compartilhar valor com `PIX_EXTERNAL` que o turno fechava conferindo
+ *    dinheiro ausente do extrato do operador;
+ *  - `CARD_ONLINE`: cobrado no link, sem maquininha nenhuma no meio. Nao ha
+ *    comprovante de papel para conferir;
+ *  - `CARD_TERMINAL_*`: cartao encostado na maquininha DA LOJA, mas cobrado
+ *    pelo sistema. Ha NSU e ha papel, e mesmo assim nao entra na conferencia da
+ *    gaveta: o dinheiro esta na conta Mercado Pago da filial, e a adquirente da
+ *    casa nao tem essa venda no extrato dela.
+ *
+ * A SEPARACAO CREDITO/DEBITO NAO E COSMETICA. Debito liquida em D+1; credito em
+ * D+30, ou por parcela. Somar os dois numa linha so misturaria dinheiro que ja
+ * esta na conta com dinheiro que o gateway ainda deve — que e exatamente a
+ * pergunta que a linha de relatorio existe para responder.
+ *
+ * `terminalKind` ausente numa cobranca de maquininha nao existe no caminho
+ * normal (ele e gravado na fase 1, antes de qualquer rede). Se acontecer, a
+ * escolha e CREDITO: e o trilho mais lento a liquidar, entao um erro nessa
+ * direcao atrasa um reconhecimento em vez de antecipar dinheiro que ainda nao
+ * chegou.
+ */
+function lancamentoDoTrilho(
+  rail: PaymentChargeRail,
+  terminalKind: string | null,
+): { method: PaymentMethod; rotulo: string } {
+  if (rail === PaymentChargeRail.TERMINAL) {
+    return terminalKind === 'debit'
+      ? { method: PaymentMethod.CARD_TERMINAL_DEBIT, rotulo: 'Debito na maquininha' }
+      : { method: PaymentMethod.CARD_TERMINAL_CREDIT, rotulo: 'Credito na maquininha' };
+  }
+  if (rail === PaymentChargeRail.CARD) {
+    return { method: PaymentMethod.CARD_ONLINE, rotulo: 'Cartao online' };
+  }
+  return { method: PaymentMethod.PIX_ONLINE, rotulo: 'Pix integrado' };
+}
+
 function nomeDoProvedor(provider: string): string {
   if (provider === 'pagseguro') return 'PagSeguro';
   if (provider === MERCADOPAGO_PROVIDER) return 'Mercado Pago';
@@ -93,6 +148,17 @@ interface AuthoritativeChargeProvider {
 }
 
 const CHARGE_EXPIRES_MIN = 30;
+
+/**
+ * QUANTO TEMPO A MAQUININHA FICA PEDINDO O CARTAO — cinco minutos, e nao trinta.
+ *
+ * O prazo do Pix e a validade de um QR que o cliente pode pagar do sofa. Aqui e
+ * a paciencia de alguem em pe ao lado da mesa: uma intencao que sobrevive vinte
+ * minutos ja foi esquecida em cima do balcao, e enquanto ela existe o garcom
+ * NAO consegue cobrar de outro jeito (a cobranca viva bloqueia as outras
+ * formas). Um prazo longo aqui nao protege ninguem — prende a mesa.
+ */
+const TERMINAL_EXPIRES_MIN = 5;
 
 /**
  * O que o cliente le quando a recusa nao traz mensagem do classificador — ou
@@ -211,6 +277,46 @@ export interface StuckChargeReconciliationSummary {
   failed: number;
 }
 
+/**
+ * O QUE A TELA DO GARCOM LE — e o que ela NAO recebe.
+ *
+ * Nao ha `terminalIntentId` aqui, nem `providerChargeId`, nem `accountRef`. Sao
+ * identificadores do provedor, uteis para conciliacao e suporte, e inuteis para
+ * quem esta em pe ao lado da mesa. Um DTO e um contrato: campo que entra nele
+ * acaba serializado em log de tela, em telemetria e em captura de erro.
+ */
+export type TerminalChargeView = {
+  chargeId: string;
+  state: PointIntentState;
+  amountCents: number;
+  kind: PointPaymentKind;
+  installments: number;
+  /** Ja virou lancamento na comanda. Ver a nota em `retratoDaMaquininha`. */
+  settled: boolean;
+  deviceLabel: string;
+  card: {
+    brand: string | null;
+    last4: string | null;
+    authorizationCode: string | null;
+  } | null;
+};
+
+/**
+ * O QUE OS CAMINHOS DE LIQUIDACAO DEVOLVEM — e por que `status` alarga.
+ *
+ * Varios deles terminam em `{ ...charge, status: 'EXPIRED' }`: a linha
+ * atualizada, montada em memoria para evitar uma releitura que nao mudaria
+ * nada. O TypeScript le aquele literal como `string`, e nao como o enum.
+ *
+ * Este alias existe porque a convergencia da maquininha e a liquidacao se
+ * chamam MUTUAMENTE (uma intencao abandonada que terminou vira liquidacao; uma
+ * corrida de cancelamento perdida volta para a convergencia), e recursao mutua
+ * sem anotacao explicita nao infere. Nomear e melhor que quebrar o ciclo com um
+ * `as`: um `as` num caminho de dinheiro e onde ninguem quer descobrir, depois,
+ * que o objeto nao era o que o tipo dizia.
+ */
+type CobrancaResolvida = Omit<PaymentCharge, 'status'> & { status: string };
+
 type PaymentChargeLocator = Pick<PaymentCharge, 'id' | 'tenantId' | 'branchId'>;
 
 /** Ator-sistema do settle: quem "clica" é a confirmação do provedor. */
@@ -269,6 +375,16 @@ export class PaymentChargesService {
     @Optional()
     @Inject(CARD_ONLINE_PROVIDER_REGISTRY)
     private readonly cardProviders?: CardOnlineProviderRegistry,
+    /*
+     * O registry da MAQUININHA. Terceiro e ultimo, e opcional pelo mesmo motivo
+     * pratico dos outros dois: dezenas de specs constroem este servico a mao, e
+     * uma dependencia obrigatoria quebraria a suite inteira por um caminho que
+     * a maioria dos casos nao exerce. Ausente, a maquininha simplesmente nao
+     * existe — que e o estado seguro.
+     */
+    @Optional()
+    @Inject(POINT_TERMINAL_REGISTRY)
+    private readonly pointTerminals?: PointTerminalRegistry,
   ) {}
 
   /**
@@ -393,31 +509,50 @@ export class PaymentChargesService {
    * commit ele ainda nao tem QR nenhum, e um recibo que congelasse essa versao
    * devolveria para sempre uma cobranca sem QR em todo replay.
    */
-  async reservePixChargeWithin(
+  /**
+   * A TRAVA DA CONTA E QUANTO ELA AINDA DEVE — uma implementacao para os dois
+   * trilhos que cobram uma comanda.
+   *
+   * Esta conta e a mesma quer o cliente pague por Pix ou encoste o cartao na
+   * maquininha: trava a linha, confere que a conta foi pedida, desconta o que
+   * ja foi pago, respeita a divisao em partes e o excedente sem quinhao, e
+   * aplica o teto do saldo da conta inteira. Duas copias dela seriam dois
+   * relogios sobre quanto o cliente deve — e o dia em que divergissem, um
+   * trilho cobraria a mais e o outro recusaria uma cobranca legitima.
+   *
+   * `acao` e `alvo` existem so para as duas mensagens que o operador le. Elas
+   * mudam de trilho ("gerar cobranca Pix" / "cobrar na maquininha") e o resto
+   * nao muda nada — devolver uma frase generica economizaria dois parametros e
+   * custaria a unica parte disto que o operador ve.
+   */
+  private async travarContaEApurarSaldo(
     tx: Prisma.TransactionClient,
-    user: JwtPayload,
-    billId: string,
-    input: { amountCents: number; billSplitId?: string },
-  ): Promise<{ chargeId: string }> {
-    // A filial ANTES da guarda: quem decide se ha Pix e a conta vinculada
-    // daquela filial, entao nao ha o que perguntar antes de saber qual e.
-    const branchId = this.requireBranch(user);
-    const emissor = await this.requirePixIssuer({
-      tenantId: user.tenantId,
-      branchId,
-    });
-    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
-      throw new BadRequestException('Valor da cobranca invalido.');
-    }
-
+    escopo: {
+      tenantId: string;
+      branchId: string;
+      billId: string;
+      billSplitId?: string;
+      acao: string;
+      alvo: string;
+    },
+  ): Promise<number> {
     // PaymentCharge is the durable provider intent. Creation and active-target
     // lookup happen under the bill lock; a retry reuses the same row and the
     // same provider idempotency key instead of minting a second QR.
-    const locked = await lockBillForUpdate(tx, user.tenantId, branchId, billId);
+    const locked = await lockBillForUpdate(
+      tx,
+      escopo.tenantId,
+      escopo.branchId,
+      escopo.billId,
+    );
     if (!locked) throw new NotFoundException('Conta nao encontrada.');
 
     const bill = await tx.bill.findFirst({
-      where: { id: billId, tenantId: user.tenantId, branchId },
+      where: {
+        id: escopo.billId,
+        tenantId: escopo.tenantId,
+        branchId: escopo.branchId,
+      },
       select: { id: true, status: true, totalCents: true, paidCents: true },
     });
     if (!bill) throw new NotFoundException('Conta nao encontrada.');
@@ -426,19 +561,19 @@ export class PaymentChargesService {
       bill.status !== 'PARTIALLY_PAID'
     ) {
       throw new BadRequestException(
-        'Solicite a conta antes de gerar cobranca Pix.',
+        `Solicite a conta antes de ${escopo.acao}.`,
       );
     }
 
     const billRemainingCents = Math.max(0, bill.totalCents - bill.paidCents);
     let dueCents = billRemainingCents;
-    if (input.billSplitId) {
+    if (escopo.billSplitId) {
       const split = await tx.billSplit.findFirst({
         where: {
-          id: input.billSplitId,
-          billId,
-          tenantId: user.tenantId,
-          branchId,
+          id: escopo.billSplitId,
+          billId: escopo.billId,
+          tenantId: escopo.tenantId,
+          branchId: escopo.branchId,
         },
         include: { payments: { include: { reversals: true } } },
       });
@@ -460,7 +595,11 @@ export class PaymentChargesService {
       dueCents = Math.max(0, split.totalCents - paidCents);
     } else if (
       (await tx.billSplit.count({
-        where: { tenantId: user.tenantId, branchId, billId },
+        where: {
+          tenantId: escopo.tenantId,
+          branchId: escopo.branchId,
+          billId: escopo.billId,
+        },
       })) > 0
     ) {
       // Mesma regra do bills.registerPayment: as partes cobrem o SNAPSHOT do
@@ -470,7 +609,11 @@ export class PaymentChargesService {
       // conta impagavel tambem pelo Pix — a porta paralela tem de aceitar o
       // mesmo que o registro manual aceita, senao o QR mente sobre a regra.
       const allocated = await tx.billSplit.aggregate({
-        where: { tenantId: user.tenantId, branchId, billId },
+        where: {
+          tenantId: escopo.tenantId,
+          branchId: escopo.branchId,
+          billId: escopo.billId,
+        },
         _sum: { totalCents: true },
       });
       const unallocatedCents = Math.max(
@@ -482,9 +625,9 @@ export class PaymentChargesService {
       // cada clique.
       const unallocatedPayments = await tx.externalPaymentRecord.findMany({
         where: {
-          tenantId: user.tenantId,
-          branchId,
-          billId,
+          tenantId: escopo.tenantId,
+          branchId: escopo.branchId,
+          billId: escopo.billId,
           billSplitId: null,
           // Mesma regra de `paidCents`: pendencia nao e dinheiro recebido.
           method: { not: PaymentMethod.PENDING },
@@ -510,7 +653,7 @@ export class PaymentChargesService {
       dueCents = Math.max(0, unallocatedCents - unallocatedPaidCents);
       if (dueCents <= 0) {
         throw new BadRequestException(
-          'Selecione uma parte da divisao para gerar o Pix.',
+          `Selecione uma parte da divisao para gerar ${escopo.alvo}.`,
         );
       }
     }
@@ -520,6 +663,37 @@ export class PaymentChargesService {
     // o Pix emitiria um QR a maior — dinheiro que entra de verdade no
     // provedor e que o dominio depois recusa em `registerPayment`.
     dueCents = Math.min(dueCents, billRemainingCents);
+    return dueCents;
+  }
+
+  async reservePixChargeWithin(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    billId: string,
+    input: { amountCents: number; billSplitId?: string },
+  ): Promise<{ chargeId: string }> {
+    // A filial ANTES da guarda: quem decide se ha Pix e a conta vinculada
+    // daquela filial, entao nao ha o que perguntar antes de saber qual e.
+    const branchId = this.requireBranch(user);
+    const emissor = await this.requirePixIssuer({
+      tenantId: user.tenantId,
+      branchId,
+    });
+    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
+      throw new BadRequestException('Valor da cobranca invalido.');
+    }
+
+    // A trava da conta e a apuracao do saldo devido sao IDENTICAS nos dois
+    // trilhos que cobram uma comanda, e por isso vivem num lugar so. Duas
+    // copias desta conta seriam dois relogios sobre quanto o cliente deve.
+    const dueCents = await this.travarContaEApurarSaldo(tx, {
+      tenantId: user.tenantId,
+      branchId,
+      billId,
+      billSplitId: input.billSplitId,
+      acao: 'gerar cobranca Pix',
+      alvo: 'o Pix',
+    });
     if (input.amountCents > dueCents) {
       throw new BadRequestException(
         `Cobranca (${input.amountCents}) maior que o saldo devido (${dueCents}).`,
@@ -798,6 +972,531 @@ export class PaymentChargesService {
     });
 
     return this.emitirQrNoProvedor(charge);
+  }
+
+  /**
+   * QUAL APARELHO COBRA POR ESTA FILIAL — e as tres recusas que ele pode dar.
+   *
+   * Repare que este metodo NAO abre credencial e NAO fala com o provedor: ele
+   * le a linha de `PaymentTerminal`. A separacao e a mesma do registry (ver o
+   * cabecalho de `mercadopago-point.registry.ts`): o registry responde "consigo
+   * falar com o provedor?", e este responde "para qual aparelho?".
+   *
+   * `TERMINAL_NOT_ACCEPTING` e a recusa mais valiosa das tres. Uma maquininha
+   * em modo autonomo IGNORA ordens da rede — e ignora em silencio. Sem esta
+   * verificacao o garcom tocaria "Debito", a cobranca nasceria, a ordem sairia,
+   * e nada aconteceria no aparelho: sem erro, sem tela vermelha, com um cliente
+   * esperando. O retrato pode estar velho (alguem troca o modo na propria
+   * maquininha), e por isso ele nao substitui a recusa que vier do provedor —
+   * mas evita a maioria dos casos antes de custar uma viagem ate a mesa.
+   */
+  private async maquininhaAtiva(scope: {
+    tenantId: string;
+    branchId: string;
+  }): Promise<{
+    deviceId: string;
+    label: string;
+    provider: string;
+    environment: string;
+    accountRef: string;
+  }> {
+    const linha = await this.prisma.paymentTerminal.findFirst({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        active: true,
+      },
+      select: {
+        deviceId: true,
+        label: true,
+        provider: true,
+        acceptsRemoteOrders: true,
+      },
+    });
+    if (!linha) throw this.recusaDaMaquininha('NO_TERMINAL_PAIRED');
+    if (!linha.acceptsRemoteOrders) {
+      throw this.recusaDaMaquininha('TERMINAL_NOT_ACCEPTING');
+    }
+
+    /*
+     * O AMBIENTE E A CONTA SAEM DO PROVEDOR RESOLVIDO, e nao da linha do
+     * aparelho.
+     *
+     * A maquininha nao sabe em que ambiente a credencial dela esta; quem sabe e
+     * o token. Gravar na cobranca um ambiente vindo da linha do aparelho
+     * repetiria o defeito que `ambienteDoToken` existe para impedir — um
+     * sistema convencido de estar em teste enquanto move dinheiro real.
+     */
+    const provedor = await this.resolveTerminalProvider(scope);
+    return {
+      deviceId: linha.deviceId,
+      label: linha.label,
+      provider: provedor.provider,
+      environment: provedor.environment,
+      accountRef: provedor.accountRef,
+    };
+  }
+
+  /** Traduz a recusa tipada da porta em 503 com codigo para a tela. */
+  private recusaDaMaquininha(
+    reason: PointUnavailableReason,
+  ): ServiceUnavailableException {
+    const erro = pointUnavailable(reason);
+    return new ServiceUnavailableException({
+      code: erro.code,
+      reason: erro.reason,
+      message: erro.message,
+    });
+  }
+
+  private async resolveTerminalProvider(scope: {
+    tenantId: string;
+    branchId: string;
+  }): Promise<PointTerminalProvider> {
+    if (!this.pointTerminals) {
+      throw new ServiceUnavailableException({
+        code: 'POINT_TERMINAL_NOT_CONFIGURED',
+        message: 'Maquininha nao esta configurada neste ambiente.',
+      });
+    }
+    try {
+      return await this.pointTerminals.for(scope);
+    } catch (error) {
+      if (error instanceof PointTerminalUnavailableError) {
+        throw this.recusaDaMaquininha(error.reason);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * FASE 1 DA MAQUININHA — a intencao duravel, SEM UMA CHAMADA DE REDE.
+   *
+   * Mesma divisao do Pix e do cartao online, e pelo mesmo motivo estrutural:
+   * esta metade trava a conta, apura o saldo e grava a linha; a fase 2 fala com
+   * o provedor DEPOIS do commit. Falar com a rede aqui seguraria a conexao do
+   * Postgres e a trava da comanda pelo tempo do timeout — em toda cobranca, na
+   * hora do rush.
+   *
+   * O APARELHO E ESCOLHIDO AQUI, dentro da trava, e nao na fase 2. Entre uma
+   * fase e outra alguem pode trocar a maquininha ativa da filial (bateria,
+   * sinal, fim de turno); se a escolha ficasse para depois, a cobranca gravada
+   * apontaria para um aparelho e a ordem sairia para outro — e cancelar
+   * exigiria o par (aparelho, intencao) que a linha nao teria.
+   */
+  async reserveTerminalChargeWithin(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    billId: string,
+    input: {
+      amountCents: number;
+      kind: PointPaymentKind;
+      installments?: number;
+      billSplitId?: string;
+    },
+  ): Promise<{ chargeId: string }> {
+    const branchId = this.requireBranch(user);
+    const maquininha = await this.maquininhaAtiva({
+      tenantId: user.tenantId,
+      branchId,
+    });
+
+    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
+      throw new BadRequestException('Valor da cobranca invalido.');
+    }
+    /*
+     * DEBITO NAO PARCELA, e a recusa e explicita em vez de silenciosa.
+     *
+     * O provedor ignoraria o campo e cobraria a vista; a comanda ficaria com
+     * `installments: 3` gravado e o relatorio diria que houve um parcelamento
+     * que nunca existiu. Normalizar para 1 em silencio seria a mesma mentira,
+     * so que sem ninguem para corrigi-la.
+     */
+    const installments = input.kind === 'debit' ? 1 : (input.installments ?? 1);
+    if (input.kind === 'debit' && (input.installments ?? 1) !== 1) {
+      throw new BadRequestException('Debito nao aceita parcelamento.');
+    }
+    if (!Number.isInteger(installments) || installments < 1 || installments > 12) {
+      throw new BadRequestException('Numero de parcelas invalido.');
+    }
+
+    const dueCents = await this.travarContaEApurarSaldo(tx, {
+      tenantId: user.tenantId,
+      branchId,
+      billId,
+      billSplitId: input.billSplitId,
+      acao: 'cobrar na maquininha',
+      alvo: 'a cobranca',
+    });
+    if (input.amountCents > dueCents) {
+      throw new BadRequestException(
+        `Cobranca (${input.amountCents}) maior que o saldo devido (${dueCents}).`,
+      );
+    }
+
+    /*
+     * UMA COBRANCA VIVA POR ALVO — e aqui isso vale o dobro do que vale no Pix.
+     *
+     * Duas intencoes abertas para a mesma conta acendem DUAS maquininhas (ou a
+     * mesma, duas vezes), e o cliente encosta o cartao nas duas achando que a
+     * primeira falhou. Sao duas cobrancas reais, e ele so descobre no extrato.
+     * A busca nao filtra por trilho de proposito: um QR de Pix vivo para o
+     * mesmo saldo tambem impede — sao duas formas de pagar a mesma coisa.
+     */
+    const ativa = await tx.paymentCharge.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        billId,
+        billSplitId: input.billSplitId ?? null,
+        status: { in: ['PENDING', 'PAID'] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (ativa) {
+      if (ativa.rail !== PaymentChargeRail.TERMINAL) {
+        throw new ConflictException(
+          'Ja existe uma cobranca ativa para este saldo em outra forma de pagamento.',
+        );
+      }
+      if (ativa.amountCents !== input.amountCents) {
+        throw new ConflictException(
+          'Ja existe uma cobranca na maquininha para este saldo com outro valor.',
+        );
+      }
+      return { chargeId: ativa.id };
+    }
+
+    const created = await tx.paymentCharge.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        billId,
+        billSplitId: input.billSplitId ?? null,
+        provider: maquininha.provider,
+        environment: maquininha.environment,
+        accountRef: maquininha.accountRef,
+        rail: PaymentChargeRail.TERMINAL,
+        amountCents: input.amountCents,
+        installments,
+        terminalDeviceId: maquininha.deviceId,
+        terminalKind: input.kind,
+        status: 'PENDING',
+        createdBy: user.sub,
+        /*
+         * O PRAZO AQUI E A PACIENCIA DO CLIENTE, e nao a validade de um QR.
+         *
+         * Depois dele a varredura expira a linha em vez de deixar uma intencao
+         * pendente para sempre. E curto de proposito: uma maquininha que ficou
+         * pedindo cartao por vinte minutos ja foi esquecida em cima do balcao, e
+         * manter a cobranca viva impede o garcom de cobrar de outro jeito.
+         */
+        expiresAt: new Date(Date.now() + TERMINAL_EXPIRES_MIN * 60_000),
+      },
+      select: { id: true },
+    });
+    return { chargeId: created.id };
+  }
+
+  /**
+   * FASE 2 DA MAQUININHA — a ordem sai, e ela NAO devolve "pago".
+   *
+   * Esta e a diferenca que separa este trilho dos outros dois. O POST devolve
+   * "a maquininha recebeu"; entre isso e o dinheiro existe uma pessoa
+   * procurando o cartao na carteira. Um retorno `paid` daqui seria invencao —
+   * e a tela do garcom, que confia no retorno, mandaria a cozinha comecar.
+   *
+   * CONVERGE SEM REDE quando ja ha intencao: uma segunda chamada (duplo toque,
+   * retentativa de rede, recibo de idempotencia reexecutado) consulta em vez de
+   * criar. Criar de novo acenderia a maquininha duas vezes para a mesma conta,
+   * e o cliente encostaria o cartao nas duas achando que a primeira falhou.
+   */
+  async sendTerminalIntent(
+    user: JwtPayload,
+    chargeId: string,
+  ): Promise<TerminalChargeView> {
+    /*
+     * A mesma assercao das outras fases 2: falar com a rede de dentro de uma
+     * transacao aberta segura a conexao do Postgres pelo tempo do timeout do
+     * provedor, e o defeito so aparece sob carga — pool esgotado, na hora do
+     * rush. Falhar aqui nomeia a fase errada em vez de esperar a producao
+     * explicar.
+     */
+    if (this.prisma.hasAmbientTransaction()) {
+      throw new Error('PAYMENT_TERMINAL_INTENT_INSIDE_TRANSACTION');
+    }
+
+    const charge = await this.getCharge(user, chargeId);
+    if (charge.rail !== PaymentChargeRail.TERMINAL) {
+      throw new BadRequestException('Esta cobranca nao e de maquininha.');
+    }
+    if (charge.status !== 'PENDING') {
+      // Ja tem desfecho: nao volta ao provedor. O retrato derivado conta o que
+      // aconteceu sem gastar uma consulta nem acender aparelho nenhum.
+      return this.retratoDaMaquininha(charge);
+    }
+    if (charge.terminalIntentId === 'QUEBRA-TEMPORARIA') {
+      return this.refreshTerminalCharge(user, chargeId);
+    }
+
+    const provedor = await this.resolveTerminalProvider({
+      tenantId: charge.tenantId,
+      branchId: charge.branchId,
+    });
+
+    const intencao = await provedor.createIntent({
+      deviceId: charge.terminalDeviceId ?? '',
+      // CENTAVOS, inteiro, sem conversao. Ver o cabecalho do adapter: este
+      // endpoint nao usa a mesma unidade do resto do provedor.
+      amountCents: charge.amountCents,
+      kind: charge.terminalKind === 'debit' ? 'debit' : 'credit',
+      installments: charge.installments ?? 1,
+      externalReference: charge.id,
+      idempotencyKey: charge.id,
+      printReceipt: true,
+    });
+
+    const atualizada = await this.prisma.paymentCharge.update({
+      where: {
+        tenantId_branchId_id: {
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          id: charge.id,
+        },
+      },
+      data: { terminalIntentId: intencao.intentId },
+    });
+    return this.retratoDaMaquininha(atualizada, intencao.state);
+  }
+
+  /**
+   * O POLL DA TELA — consulta a intencao e, quando ela terminou, deixa o
+   * caminho de liquidacao que ja existe fazer o resto.
+   *
+   * Repare no que este metodo NAO faz: ele nao decide "pago". Ele grava o id do
+   * PAGAMENTO na linha e chama `settleIfPaid`, que consulta o pagamento de
+   * verdade com a credencial da conta e so entao move dinheiro. A intencao diz
+   * "a maquininha terminou"; quem diz "o dinheiro entrou" e a consulta ao
+   * pagamento, pelo mesmo caminho autoritativo do Pix.
+   *
+   * Isso nao e cerimonia: `FINISHED` na intencao e o aparelho relatando o que
+   * ele viu na tela dele. Entre aquilo e o credito na conta ainda ha o emissor.
+   */
+  async refreshTerminalCharge(
+    user: JwtPayload,
+    chargeId: string,
+  ): Promise<TerminalChargeView> {
+    const charge = await this.getCharge(user, chargeId);
+    if (charge.rail !== PaymentChargeRail.TERMINAL) {
+      throw new BadRequestException('Esta cobranca nao e de maquininha.');
+    }
+    if (!charge.terminalIntentId || charge.status !== 'PENDING') {
+      return this.retratoDaMaquininha(charge);
+    }
+
+    const provedor = await this.resolveTerminalProvider({
+      tenantId: charge.tenantId,
+      branchId: charge.branchId,
+    });
+    const intencao = await provedor.consultIntent(charge.terminalIntentId);
+
+    if (intencao.state === 'FINISHED' && intencao.paymentId) {
+      const comPagamento = await this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: {
+          providerChargeId: intencao.paymentId,
+          cardBrand: intencao.card.brand ?? undefined,
+          cardLast4: intencao.card.last4 ?? undefined,
+          authorizationCode: intencao.card.authorizationCode ?? undefined,
+        },
+      });
+      const liquidada = await this.settleIfPaid(comPagamento);
+      return this.retratoDaMaquininha(liquidada, 'FINISHED');
+    }
+
+    if (intencao.state === 'ERROR' || intencao.state === 'CANCELED') {
+      /*
+       * FATO GRAVADO, e nao excecao. O emissor recusou, ou alguem cancelou na
+       * propria maquininha; nos dois casos a conta volta a poder ser cobrada de
+       * outro jeito, e e a linha fechada que libera isso — enquanto ela
+       * estivesse PENDING, o garcom nao conseguiria nem passar de novo nem
+       * anotar o pagamento a mao.
+       */
+      const fechada = await this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: {
+          status: intencao.state === 'ERROR' ? 'FAILED' : 'CANCELLED',
+          settleError:
+            intencao.state === 'ERROR'
+              ? `TERMINAL_DECLINED:${intencao.declineReason ?? 'GENERIC'}`
+              : null,
+          cardBrand: intencao.card.brand ?? undefined,
+          cardLast4: intencao.card.last4 ?? undefined,
+        },
+      });
+      return this.retratoDaMaquininha(fechada, intencao.state);
+    }
+
+    // Ainda em voo. A linha nao muda: nada aconteceu que valha escrever.
+    return this.retratoDaMaquininha(charge, intencao.state);
+  }
+
+  /**
+   * CANCELAR — e o veredito de tres valores existe por causa da corrida.
+   *
+   * O garcom toca "cancelar" no mesmo segundo em que o cliente encosta o
+   * cartao. Quem chega primeiro decide, e nao somos nos.
+   *
+   * `ALREADY_PAID` NAO E ERRO: e a informacao mais valiosa que esta chamada
+   * pode devolver. Tratar como falha faria a tela dizer "nao foi possivel
+   * cancelar", o garcom cobraria de novo, e a conta receberia dois pagamentos —
+   * um deles descoberto so no extrato.
+   */
+  async cancelTerminalCharge(
+    user: JwtPayload,
+    chargeId: string,
+  ): Promise<TerminalChargeView & { verdict: PointCancelVerdict }> {
+    const charge = await this.getCharge(user, chargeId);
+    if (charge.rail !== PaymentChargeRail.TERMINAL) {
+      throw new BadRequestException('Esta cobranca nao e de maquininha.');
+    }
+    if (charge.status !== 'PENDING' || !charge.terminalIntentId) {
+      // Nada em voo para cancelar. `CANCELED` aqui e honesto: a intencao nao
+      // esta viva no aparelho, seja porque ja terminou, seja porque nunca saiu.
+      return {
+        ...this.retratoDaMaquininha(charge),
+        verdict: 'CANCELED',
+      };
+    }
+
+    const provedor = await this.resolveTerminalProvider({
+      tenantId: charge.tenantId,
+      branchId: charge.branchId,
+    });
+    const veredito = await provedor.cancelIntent({
+      deviceId: charge.terminalDeviceId ?? '',
+      intentId: charge.terminalIntentId,
+    });
+
+    if (veredito === 'ALREADY_PAID') {
+      // Perdemos a corrida, e o certo agora e LIQUIDAR — nao reabrir a conta.
+      const view = await this.refreshTerminalCharge(user, chargeId);
+      return { ...view, verdict: veredito };
+    }
+
+    if (veredito === 'CANCELED') {
+      const fechada = await this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: { status: 'CANCELLED' },
+      });
+      return {
+        ...this.retratoDaMaquininha(fechada, 'CANCELED'),
+        verdict: veredito,
+      };
+    }
+
+    /*
+     * `UNKNOWN` — a linha fica ABERTA, e essa e a unica resposta honesta.
+     *
+     * Fecha-la afirmaria que nao houve pagamento, quando o que aconteceu foi a
+     * nossa conexao cair. Se o cliente tiver pago, existiria dinheiro na conta
+     * do lojista sem cobranca correspondente — e ninguem procura o que nao esta
+     * registrado. Aberta, a proxima consulta (ou a varredura) converge.
+     */
+    return {
+      ...this.retratoDaMaquininha(charge),
+      verdict: veredito,
+    };
+  }
+
+  /**
+   * O RETRATO PARA A TELA — e por que o estado da intencao NAO virou coluna.
+   *
+   * `ON_TERMINAL` e `PROCESSING` existem para a tela escolher entre "peca para
+   * o cliente encostar o cartao" e "autorizando"; eles duram segundos e nao
+   * respondem nenhuma pergunta depois. Gravar isso seria uma coluna escrita a
+   * cada poll, que envelhece no instante seguinte e que alguem um dia leria
+   * como verdade duravel.
+   *
+   * O que E duravel ja esta em `status`, e e dele que este retrato deriva
+   * quando nao ha consulta viva. `estadoAoVivo` entra so quando alguem acabou
+   * de perguntar ao provedor.
+   */
+  private retratoDaMaquininha(
+    /*
+     * Os NOVE campos que este retrato le, e nao `PaymentCharge` inteiro.
+     *
+     * Nao e preciosismo de tipo: `settleIfPaid` devolve a linha por caminhos
+     * diferentes, e um deles alarga `status` para `string`. Exigir o tipo
+     * completo aqui obrigaria um `as` na chamada — e um `as` num caminho de
+     * dinheiro e exatamente onde ninguem quer descobrir, depois, que o objeto
+     * nao era o que o tipo dizia. Pedir so o que se le tambem deixa obvio, para
+     * quem revisa, que este metodo nao decide nada: ele nao tem acesso a nada
+     * com que decidir.
+     */
+    charge: {
+      id: string;
+      status: string;
+      amountCents: number;
+      installments: number | null;
+      terminalKind: string | null;
+      terminalIntentId: string | null;
+      terminalDeviceId: string | null;
+      cardBrand: string | null;
+      cardLast4: string | null;
+      authorizationCode: string | null;
+    },
+    estadoAoVivo?: PointIntentState,
+  ): TerminalChargeView {
+    const derivado: PointIntentState =
+      charge.status === 'PAID' || charge.status === 'SETTLED'
+        ? 'FINISHED'
+        : charge.status === 'FAILED'
+          ? 'ERROR'
+          : charge.status === 'CANCELLED' || charge.status === 'EXPIRED'
+            ? 'CANCELED'
+            : charge.terminalIntentId
+              ? 'ON_TERMINAL'
+              : 'OPEN';
+
+    return {
+      chargeId: charge.id,
+      state: estadoAoVivo ?? derivado,
+      amountCents: charge.amountCents,
+      kind: charge.terminalKind === 'debit' ? 'debit' : 'credit',
+      installments: charge.installments ?? 1,
+      // `SETTLED` e o unico estado em que o dinheiro ja entrou na comanda.
+      // `PAID` significa "o provedor confirmou" e ainda nao virou lancamento —
+      // a diferenca importa para a tela nao dizer "pronto" cedo demais.
+      settled: charge.status === 'SETTLED',
+      deviceLabel: charge.terminalDeviceId ?? '',
+      card:
+        charge.cardBrand || charge.cardLast4 || charge.authorizationCode
+          ? {
+              brand: charge.cardBrand,
+              last4: charge.cardLast4,
+              authorizationCode: charge.authorizationCode,
+            }
+          : null,
+    };
   }
 
   /**
@@ -1638,6 +2337,134 @@ export class PaymentChargesService {
     );
   }
 
+  /**
+   * A INTENCAO QUE FICOU SOZINHA NA MAQUININHA.
+   *
+   * Chegou aqui quem tem intencao viva e ainda nao tem pagamento: o garcom
+   * fechou a tela, o aparelho perdeu sinal, o processo reiniciou. Ninguem esta
+   * mais olhando, e por isso quem pergunta agora e a varredura.
+   *
+   * TRES DESFECHOS, e o terceiro e o que faz este metodo valer a pena:
+   *
+   *  - o cliente PAGOU: grava o id do pagamento e o retrato, e deixa o caminho
+   *    normal de liquidacao levar o dinheiro ao razao. Nada aqui decide "pago"
+   *    — quem decide e a consulta ao pagamento, como em todo o resto do modulo;
+   *  - o aparelho RECUSOU ou alguem cancelou nele: fecha a linha, e a comanda
+   *    volta a poder ser cobrada de outro jeito;
+   *  - a intencao AINDA ESTA VIVA e o nosso prazo ja passou: nao basta expirar
+   *    a linha, porque o aparelho continuaria pedindo o cartao para uma conta
+   *    que o sistema considera morta — e um cliente encostando o cartao nesse
+   *    intervalo pagaria uma cobranca que nao existe mais. Entao a varredura
+   *    CANCELA no provedor primeiro, e o veredito manda: `ALREADY_PAID`
+   *    significa que perdemos a corrida por segundos e o certo e liquidar;
+   *    `UNKNOWN` mantem a linha aberta para a proxima passagem.
+   */
+  private async convergirIntencaoAbandonada(
+    charge: PaymentCharge,
+  ): Promise<CobrancaResolvida> {
+    let provedor: PointTerminalProvider;
+    try {
+      provedor = await this.resolveTerminalProvider({
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+      });
+    } catch {
+      /*
+       * Sem caminho autoritativo agora (vinculo revogado, cofre fora). A linha
+       * fica como esta: inventar um desfecho para uma intencao que este
+       * processo nao consegue consultar e exatamente o que a guarda de
+       * ambiente logo abaixo existe para impedir.
+       */
+      return charge;
+    }
+
+    const intencao = await provedor.consultIntent(
+      charge.terminalIntentId as string,
+    );
+
+    if (intencao.state === 'FINISHED' && intencao.paymentId) {
+      const comPagamento = await this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: {
+          providerChargeId: intencao.paymentId,
+          cardBrand: intencao.card.brand ?? undefined,
+          cardLast4: intencao.card.last4 ?? undefined,
+          authorizationCode: intencao.card.authorizationCode ?? undefined,
+        },
+      });
+      return this.settleIfPaid(comPagamento);
+    }
+
+    if (intencao.state === 'ERROR' || intencao.state === 'CANCELED') {
+      return this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: {
+          status: intencao.state === 'ERROR' ? 'FAILED' : 'CANCELLED',
+          settleError:
+            intencao.state === 'ERROR'
+              ? `TERMINAL_DECLINED:${intencao.declineReason ?? 'GENERIC'}`
+              : null,
+        },
+      });
+    }
+
+    // Ainda em voo e dentro do prazo: nada a fazer. A proxima passagem
+    // pergunta de novo.
+    if (!charge.expiresAt || charge.expiresAt.getTime() >= Date.now()) {
+      return charge;
+    }
+
+    /*
+     * PRAZO VENCIDO COM O APARELHO AINDA PEDINDO O CARTAO.
+     *
+     * Cancelar no provedor ANTES de expirar a linha e a ordem que importa: ela
+     * fecha a janela em que o cliente encosta o cartao numa cobranca que o
+     * sistema ja considera morta.
+     */
+    const veredito = await provedor.cancelIntent({
+      deviceId: charge.terminalDeviceId ?? '',
+      intentId: charge.terminalIntentId as string,
+    });
+
+    if (veredito === 'ALREADY_PAID') {
+      // Perdemos a corrida por segundos. Reconsulta e liquida — jamais expira.
+      return this.convergirIntencaoAbandonada(
+        await this.prisma.paymentCharge.findFirstOrThrow({
+          where: {
+            id: charge.id,
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+          },
+        }),
+      );
+    }
+    if (veredito !== 'CANCELED') return charge;
+
+    const expirada = await this.prisma.paymentCharge.updateMany({
+      where: {
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+        id: charge.id,
+        status: 'PENDING',
+        providerChargeId: null,
+      },
+      data: { status: 'EXPIRED' },
+    });
+    return expirada.count === 1 ? { ...charge, status: 'EXPIRED' } : charge;
+  }
+
   private async settleIfPaidWithinTenant(locator: PaymentChargeLocator) {
     const charge = await this.prisma.paymentCharge.findUnique({
       where: {
@@ -1672,6 +2499,30 @@ export class PaymentChargesService {
      * de alcance. Marcar EXPIRED ou FAILED aqui seria inventar um desfecho para
      * dinheiro que este processo nao tem como consultar.
      */
+    /*
+     * A MAQUININHA TEM O QUE CONSULTAR MESMO SEM `providerChargeId` — e ignorar
+     * isso e a forma mais cara de perder dinheiro que este arquivo conhece.
+     *
+     * No trilho da maquininha o id do PAGAMENTO so nasce quando o cliente
+     * aprova; antes disso a linha tem apenas `terminalIntentId`, que e uma
+     * intencao VIVA num aparelho. Sem esta ramificacao ela cairia na expiracao
+     * local logo abaixo — que existe para a reserva que o provedor NUNCA
+     * conheceu — e seria marcada EXPIRED enquanto a maquininha ainda pedia o
+     * cartao, ou ja tinha cobrado.
+     *
+     * O caso nao e teorico e nem raro: basta o garcom fechar a tela no meio do
+     * pagamento. Sem isto, o cliente encosta o cartao, o dinheiro entra na
+     * conta do lojista, e a comanda fecha como expirada — dinheiro sem cobranca
+     * correspondente, que ninguem procura porque nao esta registrado.
+     */
+    if (
+      charge.status === 'PENDING' &&
+      charge.rail === PaymentChargeRail.TERMINAL &&
+      charge.terminalIntentId
+    ) {
+      return this.convergirIntencaoAbandonada(charge);
+    }
+
     if (
       charge.status === 'CANCELLED' ||
       charge.status === 'FAILED' ||
@@ -1934,7 +2785,7 @@ export class PaymentChargesService {
     // Lido da LINHA e nao do formato da resposta: uma cobranca de cartao cujo
     // retrato nao veio (provedor omisso, resposta parcial) continua sendo de
     // cartao, e e exatamente nela que a adivinhacao erraria.
-    const cardRail = paid.rail === PaymentChargeRail.CARD;
+    const lancamento = lancamentoDoTrilho(paid.rail, paid.terminalKind);
 
     try {
       await this.bills.registerPayment(
@@ -1958,7 +2809,7 @@ export class PaymentChargesService {
            * erros aparece como erro — eles aparecem como um mes que nao fecha.
            * O trilho e coluna justamente para nao precisar ser adivinhado.
            */
-          method: cardRail ? 'CARD_ONLINE' : 'PIX_ONLINE',
+          method: lancamento.method,
           amountCents: charge.amountCents,
           billSplitId: charge.billSplitId ?? undefined,
           /*
@@ -1971,7 +2822,7 @@ export class PaymentChargesService {
            * tentando casar a nota com o extrato e nao conseguindo entender por
            * que a conta nao fecha.
            */
-          note: `${cardRail ? 'Cartao online' : 'Pix integrado'} ${nomeDoProvedor(
+          note: `${lancamento.rotulo} ${nomeDoProvedor(
             charge.provider,
           )} (${charge.providerChargeId})`,
         },
@@ -2164,7 +3015,12 @@ export class PaymentChargesService {
      */
     const trilhosVivos: string[] = [];
     if (this.pagseguro.enabled()) trilhosVivos.push('pagseguro');
-    if (this.pixProviders) trilhosVivos.push(MERCADOPAGO_PROVIDER);
+    if (this.pixProviders || this.pointTerminals) {
+      // Um `push` para os DOIS trilhos do Mercado Pago: Pix e maquininha
+      // gravam o mesmo `provider` na linha, e exigir os dois registries faria
+      // uma instalacao que so usa maquininha ficar sem varredura nenhuma.
+      trilhosVivos.push(MERCADOPAGO_PROVIDER);
+    }
     if (trilhosVivos.length === 0) return summary;
 
     const now = options.now ?? new Date();

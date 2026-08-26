@@ -117,6 +117,28 @@ const KERNEL_OWNED_MONEY_ROUTES: Record<string, HttpCommandProof> = {
     service: 'PaymentChargesService',
     proof: 'payments/pix-charge-lifecycle.integration.spec.ts',
   },
+  /**
+   * A cobranca na MAQUININHA entra neste tier pela mesma divisao estrutural da
+   * Pix logo acima — recibo sobre a intencao duravel, provedor DEPOIS do commit
+   * —, mas o que a fase 2 faz aqui e diferente em especie: ela nao emite um QR
+   * que fica esperando, ela ACENDE um aparelho na frente do cliente.
+   *
+   * E por isso que a prova pela rota vale mais neste trilho do que em qualquer
+   * outro. Um QR emitido duas vezes e um QR que ninguem le; uma intencao criada
+   * duas vezes e uma maquininha pedindo o cartao de novo, e o cliente encosta
+   * achando que a primeira falhou. Sao duas cobrancas reais, e ele so descobre
+   * no extrato. So um teste que atravessa o controller ve isso: a convergencia
+   * mora na costura entre o recibo do kernel (que devolve o mesmo `chargeId`) e
+   * a fase 2 (que consulta em vez de criar quando ja ha intencao). Chamar o
+   * servico direto pula exatamente a metade que decide.
+   */
+  'POST /payments/bills/:billId/terminal-charges': {
+    scope: 'payment.terminal-charge.create',
+    controller: 'PaymentsController',
+    handler: 'createTerminalCharge',
+    service: 'PaymentChargesService',
+    proof: 'payments/terminal-charge-lifecycle.integration.spec.ts',
+  },
 };
 
 /**
@@ -164,6 +186,28 @@ const KERNEL_SKIPPED_MONEY_ROUTES: Record<string, string> = {
   // usa la dentro — a mesma para poll, webhook e reconciliador.
   'POST /payments/charges/:id/refresh': 'PROVIDER_CONVERGENCE',
   'POST /payments/charges/reconcile': 'PROVIDER_CONVERGENCE',
+  // O poll da maquininha, e a leitura e a MESMA do `refresh` do Pix acima: um
+  // recibo guardaria a primeira resposta e a devolveria em todo replay. Aqui o
+  // custo dessa inversao e maior porque a janela e menor — o garcom pergunta
+  // "e agora?" com o cliente em pe ao lado dele, e receberia o estado de trinta
+  // segundos atras, que neste trilho e a diferenca entre "peca para encostar o
+  // cartao" e "pronto".
+  'POST /payments/charges/:id/terminal/refresh': 'PROVIDER_CONVERGENCE',
+  /*
+   * O cancelamento tem o MESMO rotulo do poll e um argumento mais forte: o
+   * desfecho desta chamada e uma CORRIDA com o cliente, e nao uma consulta.
+   *
+   * Um recibo devolveria o veredito da primeira tentativa — "cancelei" — para
+   * uma segunda feita depois de o cliente ja ter encostado o cartao. A tela
+   * reabriria uma conta que tem dinheiro dentro, e o resultado e o pior estado
+   * que este modulo consegue produzir: dinheiro na conta do lojista sem
+   * cobranca correspondente. Ninguem procura o que nao esta registrado.
+   *
+   * Sem recibo, `ALREADY_PAID` chega inteiro ate o servico e leva ao mesmo
+   * caminho de liquidacao do poll, pela mesma chave derivada
+   * `payment-charge:{id}`.
+   */
+  'POST /payments/charges/:id/terminal/cancel': 'PROVIDER_CONVERGENCE',
   'POST /payments/webhooks/pagseguro': 'SIGNED_CALLBACK',
 };
 

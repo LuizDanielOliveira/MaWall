@@ -5,6 +5,8 @@ import { CARD_ONLINE_PROVIDER_REGISTRY } from './payments/card-online-provider.p
 import { MercadoPagoCardRegistry } from './payments/mercadopago-card.registry';
 import { MercadoPagoProviderRegistry } from './payments/mercadopago-provider.registry';
 import { PIX_ONLINE_PROVIDER_REGISTRY } from './payments/pix-online-provider.port';
+import { POINT_TERMINAL_REGISTRY } from './payments/point-terminal.port';
+import { MercadoPagoPointRegistry } from './payments/mercadopago-point.registry';
 import { PublicStoreController } from './public-store/public-store.controller';
 
 /**
@@ -85,6 +87,11 @@ describe('o grafo de injecao monta', () => {
       strict: false,
     });
     expect(registryDePix).toBeInstanceOf(MercadoPagoProviderRegistry);
+
+    const registryDaMaquininha = modulo.get(POINT_TERMINAL_REGISTRY, {
+      strict: false,
+    });
+    expect(registryDaMaquininha).toBeInstanceOf(MercadoPagoPointRegistry);
 
     /*
      * E O CONTROLLER DA LOJA PUBLICA RECEBEU O DELE.

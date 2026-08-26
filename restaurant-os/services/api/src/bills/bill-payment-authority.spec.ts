@@ -54,6 +54,12 @@ describe('bill-payment-authority — mapa de metodo para permissao', () => {
       PaymentMethod.VOUCHER,
       PaymentMethod.PENDING,
       PaymentMethod.CHANNEL_PREPAID,
+      // A maquininha cobrada pelo sistema tambem recebe dinheiro, entao mora na
+      // chave de receber. A parede que a torna inalcancavel hoje e de TRILHO
+      // (`assertManualOnlinePaymentEnabled`), nao de permissao: escondida numa
+      // chave, ela viraria uma linha que o dono liga sem saber o que abriu.
+      PaymentMethod.CARD_TERMINAL_CREDIT,
+      PaymentMethod.CARD_TERMINAL_DEBIT,
     ]) {
       expect(requiredPermissionForBillPayment(method)).toBe(
         BILL_PAYMENT_PERMISSIONS.register,

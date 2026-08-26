@@ -199,6 +199,43 @@ enum PaymentMethod {
   /// os `Record<PaymentMethod, …>` forcem cada consumidor a decidir o que fazer
   /// com ele ANTES de existir o primeiro centavo.
   CARD_ONLINE
+
+  /// CARTAO ENCOSTADO NA MAQUININHA DA LOJA, cobrado PELO SISTEMA.
+  ///
+  /// ONDE O DINHEIRO ESTA: na conta Mercado Pago DA FILIAL — a mesma de
+  /// `PIX_ONLINE` e `CARD_ONLINE`, porque a maquininha e daquela conta. A
+  /// conferencia e contra o extrato DELA.
+  ///
+  /// POR QUE NAO E `CREDIT_MACHINE`/`DEBIT_MACHINE`. Aqueles dois significam um
+  /// fato preciso: o operador DIGITOU o valor numa maquininha de outra
+  /// adquirente e guardou um papel com NSU para conferir na gaveta no
+  /// fechamento. Aqui existe comprovante e existe NSU, mas o operador nao
+  /// digita nada — o sistema mandou a ordem, o sistema recebeu a resposta —, e
+  /// a venda NAO esta no extrato da adquirente da casa. Colapsar os dois pediria
+  /// ao operador que conferisse, contra um extrato que nao tem essa venda,
+  /// dinheiro que ele nunca contou: a mesma diferenca inexistente que
+  /// `CHANNEL_PREPAID` e `PIX_ONLINE` foram criados para evitar. Por isso os
+  /// dois valores abaixo ficam FORA de `reconciliationMethods`.
+  ///
+  /// POR QUE DOIS VALORES e nao um. Debito liquida em D+1 e nao parcela;
+  /// credito liquida em D+30 (ou por parcela) e tem MDR maior. Um valor so
+  /// somaria, numa linha de relatorio, dinheiro que ja esta na conta com
+  /// dinheiro que o gateway ainda deve — e essa e exatamente a pergunta que a
+  /// linha existe para responder. E a mesma razao pela qual
+  /// `CREDIT_MACHINE`/`DEBIT_MACHINE` sempre foram dois.
+  ///
+  /// NADA AQUI GUARDA CARTAO. A linha do razao e o valor; o retrato do
+  /// instrumento (bandeira, quatro ultimos digitos, autorizacao) mora em
+  /// `PaymentCharge` e nunca inclui o numero completo — ele nao chega nem ao
+  /// nosso processo: quem le o cartao e o aparelho.
+  ///
+  /// NASCE INALCANCAVEL: `BLK-TEF-001` e `BLOCKED_HARDWARE`, e a evidencia que o
+  /// fecha e venda, cancelamento, queda, retomada e settlement em hardware real.
+  /// Os valores existem no vocabulario para que os `Record<PaymentMethod, ...>`
+  /// forcem cada consumidor a decidir o que fazer com eles ANTES de existir o
+  /// primeiro centavo.
+  CARD_TERMINAL_CREDIT
+  CARD_TERMINAL_DEBIT
 }
 
 enum BillStatus {
@@ -658,6 +695,7 @@ model Tenant {
   partnerApplications     PartnerApplication[]
   apiCredentials          ApiCredential[]
   paymentProviderAccounts PaymentProviderAccount[]
+  paymentTerminals        PaymentTerminal[]
   /// A conta de onde SAI a mensalidade deste tenant. Ver o modelo para a
   /// diferenca de direcao entre esta relacao e a de cima.
   saasBillingCustomers    SaasBillingCustomer[]
@@ -715,6 +753,7 @@ model Branch {
   refundIntents  RefundIntent[]
 
   paymentProviderAccounts PaymentProviderAccount[]
+  paymentTerminals        PaymentTerminal[]
 
   aiInsights               AiInsight[]
   aiRecommendations        AiRecommendation[]
@@ -3042,6 +3081,17 @@ enum PaymentChargeStatus {
 enum PaymentChargeRail {
   PIX
   CARD
+
+  /// CARTAO PRESENTE, na maquininha da propria loja.
+  ///
+  /// Trilho proprio e nao um `CARD` com marcador, porque as tres perguntas que
+  /// definem um trilho tem respostas diferentes: quem inicia (o garcom, e nao o
+  /// cliente), como o desfecho chega (assincrono, pela maquininha, e nao na
+  /// resposta do POST) e o que se cancela (uma intencao viva num aparelho, e
+  /// nao uma cobranca ja decidida). Um marcador dentro de `CARD` obrigaria todo
+  /// consumidor a lembrar de olhar o marcador — e o dia em que um esquecesse, a
+  /// conciliacao trataria uma intencao aberta como cobranca abandonada.
+  TERMINAL
 }
 
 /// Journal duravel da devolucao iniciada por uma decisao operacional.
@@ -3183,6 +3233,43 @@ model PaymentCharge {
   /// pede quando o dono liga para contestar ou rastrear uma cobranca; sem ele a
   /// conversa comeca sem prova.
   authorizationCode String?
+
+  /// A INTENCAO VIVA NA MAQUININHA — e por que ela nao cabe em `providerChargeId`.
+  ///
+  /// Sao duas entidades do provedor, com ciclos diferentes. A INTENCAO e "pedi
+  /// para o aparelho cobrar" e existe desde o toque do garcom; o PAGAMENTO so
+  /// nasce quando o cliente aprova, e e ele que `providerChargeId` guarda,
+  /// porque e ele que a conciliacao consulta e o estorno exige.
+  ///
+  /// Espremer as duas na mesma coluna produziria o defeito mais caro deste
+  /// trilho: entre o toque e a aprovacao a coluna teria o id da intencao, e uma
+  /// varredura que a lesse como id de pagamento consultaria o pagamento com um
+  /// id que nao e de pagamento — 404 —, concluiria "nao existe" e marcaria a
+  /// cobranca como perdida com o cliente ainda com o cartao na mao.
+  terminalIntentId  String?
+
+  /// EM QUAL aparelho, e nao so "num aparelho".
+  ///
+  /// Cancelar uma intencao exige o par (aparelho, intencao) — o provedor nao
+  /// aceita cancelar so pelo id da intencao. Sem esta coluna, uma filial com
+  /// duas maquininhas nao teria como abortar a cobranca depois de um reinicio
+  /// do processo: a informacao de qual aparelho estava cobrando so existiria na
+  /// memoria de quem enviou.
+  terminalDeviceId  String?
+
+  /// CREDITO OU DEBITO — o que o cliente encostou, e nao o que pedimos.
+  ///
+  /// Parece derivavel e nao e: `installments = 1` vale tanto para debito quanto
+  /// para credito a vista. Sem esta coluna a liquidacao teria de adivinhar entre
+  /// `CARD_TERMINAL_CREDIT` e `CARD_TERMINAL_DEBIT`, e errar significa somar,
+  /// numa linha de relatorio, dinheiro que ja esta na conta (debito, D+1) com
+  /// dinheiro que o gateway ainda deve (credito, D+30) — que e exatamente a
+  /// pergunta que aquela linha existe para responder.
+  ///
+  /// Texto e nao enum pelo mesmo motivo de `provider`: o vocabulario dos trilhos
+  /// de cartao presente pertence ao provedor, e congela-lo aqui inventa um
+  /// contrato que ninguem assinou.
+  terminalKind      String?
 
   status      PaymentChargeStatus @default(PENDING)
   settleError String?
@@ -6437,6 +6524,72 @@ model PaymentProviderAccount {
   @@unique([tenantId, branchId, provider])
   @@index([tenantId, branchId, status])
   @@index([provider, externalAccountRef])
+}
+
+/// A MAQUININHA PAREADA COM UMA FILIAL.
+///
+/// Linha separada de `PaymentProviderAccount` de proposito, e a separacao
+/// responde uma pergunta que a outra tabela nao responde: a conta diz PARA ONDE
+/// o dinheiro vai; esta diz POR ONDE ele entra. Sao independentes — uma filial
+/// pode ter conta vinculada e nenhuma maquininha (so cobra online), ou trocar de
+/// aparelho sem tocar na conta.
+///
+/// NAO GUARDA CREDENCIAL NENHUMA. O aparelho e alcancado com o mesmo token
+/// OAuth da conta da filial; o que esta aqui e um identificador que o proprio
+/// provedor imprime na etiqueta do aparelho.
+model PaymentTerminal {
+  id       String @id @default(uuid())
+  /// Id que aparece em URL e tela. O `id` interno nunca sai da API.
+  publicId String @unique @default(uuid())
+  tenantId String
+  branchId String
+  /// `mercadopago`. String e nao enum, pelo mesmo motivo da conta: congelar o
+  /// vocabulario antes do segundo fabricante inventa um contrato que ninguem
+  /// assinou.
+  provider String
+
+  /// O identificador do aparelho no provedor. Nao e segredo: e o numero de
+  /// serie, impresso na etiqueta de tras da maquininha.
+  deviceId String
+
+  /// Nome que o lojista escolhe ("Salao", "Balcao", "Delivery"). Uma casa com
+  /// tres aparelhos precisa saber qual esta na mao de quem.
+  label String
+
+  /// O aparelho aceita ordens pela rede na ULTIMA vez que perguntamos.
+  ///
+  /// Retrato, e nao autoridade: alguem pode trocar o modo na propria maquininha
+  /// a qualquer momento. Serve para a tela avisar antes de o garcom tentar; a
+  /// cobranca real trata a recusa que vier do provedor.
+  acceptsRemoteOrders Boolean @default(false)
+
+  /// A maquininha que a filial usa AGORA.
+  ///
+  /// Uma casa pode ter varias pareadas e so uma ativa por vez — trocar de
+  /// aparelho no meio do turno e comum (bateria, sinal). Quem garante a resposta
+  /// unica para "para qual aparelho mando esta cobranca?" e o indice unico
+  /// parcial criado na migration, que o Prisma nao sabe declarar.
+  active Boolean @default(false)
+
+  /// Ultima vez que o provedor confirmou a existencia deste aparelho.
+  lastSeenAt DateTime?
+
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  /// O MESMO APARELHO NAO PODE ESTAR EM DUAS FILIAIS.
+  ///
+  /// Ele e um objeto fisico: esta numa sala, e numa so. Duas linhas apontando
+  /// para o mesmo `deviceId` fariam a cobranca de uma filial acender a
+  /// maquininha que esta na outra — e o cliente da segunda encostaria o cartao
+  /// numa conta que nao e a da mesa dele.
+  @@unique([provider, deviceId])
+  @@index([tenantId, branchId, active])
 }
 
 enum PaymentProviderAccountStatus {

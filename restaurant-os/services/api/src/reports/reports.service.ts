@@ -1219,6 +1219,22 @@ export class ReportsService {
       // Tambem e a unica linha que responde "quanto o gateway ainda me deve em
       // cartao" — no credito o repasse e D+30, ou por parcela.
       cardOnlineCents: get(PaymentMethod.CARD_ONLINE),
+      // DUAS linhas, e nem uma nem tres. Nao entram em `creditMachineCents` /
+      // `debitMachineCents` porque a adquirente da casa nao tem essa venda no
+      // extrato — quem cobrou foi o sistema, e o dinheiro caiu na conta Mercado
+      // Pago da filial. Nao entram em `cardOnlineCents` porque aquela linha
+      // responde pelo cartao do LINK, que nunca encostou em aparelho nenhum:
+      // juntar as duas cobrancas numa linha so faria o dono conferir contra um
+      // extrato o total de outro, e nenhuma das duas conferencias apontaria
+      // onde.
+      //
+      // E sao duas entre si porque o debito liquida em D+1 e o credito em D+30
+      // (ou por parcela). Uma linha unica somaria dinheiro que ja esta na conta
+      // com dinheiro que o provedor ainda deve — que e exatamente a pergunta
+      // que estas linhas existem para responder, e a mesma razao pela qual
+      // `CREDIT_MACHINE` e `DEBIT_MACHINE` sempre foram dois valores.
+      cardTerminalCreditCents: get(PaymentMethod.CARD_TERMINAL_CREDIT),
+      cardTerminalDebitCents: get(PaymentMethod.CARD_TERMINAL_DEBIT),
       voucherCents: get(PaymentMethod.VOUCHER),
       pendingCents: get(PaymentMethod.PENDING),
       totalCents: grouped
