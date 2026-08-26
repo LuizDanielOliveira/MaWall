@@ -22,6 +22,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import {
   MASTER_KEY_PROVIDER,
   type MasterKeyProvider,
@@ -65,7 +66,10 @@ export type LinkFailureReason =
 
 export class MercadoPagoLinkError extends Error {
   readonly name = 'MercadoPagoLinkError';
-  constructor(readonly reason: LinkFailureReason, message: string) {
+  constructor(
+    readonly reason: LinkFailureReason,
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -116,7 +120,12 @@ export interface MercadoPagoAccountStatus {
    * Um campo aqui so acrescentaria uma copia a mais para alguem manter em dia.
    */
   cardReady: boolean;
-  state: 'NEVER_LINKED' | 'PENDING_AUTHORIZATION' | 'ACTIVE' | 'REVOKED' | 'SUSPENDED';
+  state:
+    | 'NEVER_LINKED'
+    | 'PENDING_AUTHORIZATION'
+    | 'ACTIVE'
+    | 'REVOKED'
+    | 'SUSPENDED';
   accountPublicId: string | null;
   /** `collector_id`. Endereco de recebimento, nao credencial. */
   accountRef: string | null;
@@ -153,13 +162,22 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
     private readonly keys: MasterKeyProvider,
     @Inject(INTEGRATION_HTTP_TRANSPORT)
     private readonly http: IntegrationHttpTransport,
+    /*
+     * O ESCOPO DE TENANT ENTRA AQUI PORQUE A VOLTA DO PROVEDOR NAO TEM SESSAO.
+     *
+     * `completeLink` roda a partir de uma rota PUBLICA — quem volta da tela do
+     * Mercado Pago nao carrega prova de identidade nossa, e e o `state`
+     * assinado que autentica a volta. Sem sessao nao ha contexto de tenant, e
+     * o guard em `enforce` recusa TODA consulta que chegue sem ele.
+     */
+    private readonly tenantContext: TenantContextService,
   ) {}
 
   configured(): boolean {
     return Boolean(
       this.config.get<string>('MERCADOPAGO_CLIENT_ID', '') &&
-        this.config.get<string>('MERCADOPAGO_CLIENT_SECRET', '') &&
-        this.config.get<string>('MERCADOPAGO_REDIRECT_URI', ''),
+      this.config.get<string>('MERCADOPAGO_CLIENT_SECRET', '') &&
+      this.config.get<string>('MERCADOPAGO_REDIRECT_URI', ''),
     );
   }
 
@@ -239,7 +257,10 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
     );
     url.searchParams.set('state', state);
 
-    return { authorizationUrl: url.toString(), accountPublicId: conta.publicId };
+    return {
+      authorizationUrl: url.toString(),
+      accountPublicId: conta.publicId,
+    };
   }
 
   /**
@@ -272,61 +293,83 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
     }
     const { accountId, tenantId, branchId } = verdict.payload;
 
-    const conta = await this.prisma.paymentProviderAccount.findFirst({
-      where: { id: accountId, tenantId, branchId },
-      select: { id: true, publicId: true },
-    });
-    if (!conta) {
-      throw new MercadoPagoLinkError(
-        'ACCOUNT_NOT_PENDING',
-        'Vinculo nao encontrado. Refaca a operacao.',
+    /*
+     * O `state` ASSINADO E A AUTORIZACAO **E** O ESCOPO.
+     *
+     * Daqui para baixo tudo toca o banco, e esta rota e PUBLICA: sem sessao,
+     * nao ha contexto de tenant, e `tenant-guard.extension` em `enforce` recusa
+     * qualquer consulta que chegue sem ele — com `TenantScopeRequiredError`,
+     * que NAO e `MercadoPagoLinkError`. O catch do controller a convertia no
+     * generico `?mercadopago=erro`, e o vinculo era impossivel de concluir: o
+     * lojista autorizava no Mercado Pago, voltava, e a filial continuava sem
+     * conta, sem nada dizendo por que.
+     *
+     * O dono nao precisa ser descoberto: ele ja veio DENTRO do state que nos
+     * mesmos assinamos em `beginLink`, junto do id da conta. Entao a volta
+     * roda inteira sob o escopo daquele tenant — e nao sob escopo de sistema,
+     * que seria jogar fora a rede de protecao tendo o dono em maos.
+     *
+     * A unica consulta que fica de fora e a de conflito
+     * (`assertAccountNotClaimedElsewhere`), que pergunta por OUTROS tenants por
+     * definicao e por isso carrega escopo de sistema proprio.
+     */
+    return this.tenantContext.runWithTenant(tenantId, async () => {
+      const conta = await this.prisma.paymentProviderAccount.findFirst({
+        where: { id: accountId, tenantId, branchId },
+        select: { id: true, publicId: true },
+      });
+      if (!conta) {
+        throw new MercadoPagoLinkError(
+          'ACCOUNT_NOT_PENDING',
+          'Vinculo nao encontrado. Refaca a operacao.',
+        );
+      }
+
+      const tokens = await this.exchange({
+        grant_type: 'authorization_code',
+        code: input.code,
+        redirect_uri: this.config.get<string>('MERCADOPAGO_REDIRECT_URI', ''),
+      });
+
+      await this.assertAccountNotClaimedElsewhere(tokens.collectorId, tenantId);
+
+      const credentialRef = this.secrets.sealScoped(
+        JSON.stringify({
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+        } satisfies MercadoPagoTokenPair),
+        { tenantId, branchId, provider: MERCADOPAGO_PROVIDER },
       );
-    }
 
-    const tokens = await this.exchange({
-      grant_type: 'authorization_code',
-      code: input.code,
-      redirect_uri: this.config.get<string>('MERCADOPAGO_REDIRECT_URI', ''),
+      await this.prisma.paymentProviderAccount.updateMany({
+        where: { id: conta.id, tenantId, branchId },
+        data: {
+          status: 'ACTIVE',
+          credentialRef,
+          externalAccountRef: tokens.collectorId,
+          credentialExpiresAt: new Date(
+            Date.now() + tokens.expiresInSeconds * 1000,
+          ),
+          environment: ambienteDoToken(tokens.accessToken),
+          /*
+           * A chave publica na MESMA escrita do token, e nao numa segunda.
+           *
+           * Separadas, existiria uma janela em que a linha teria a credencial de
+           * uma conta e a chave publica de outra (a anterior, de um vinculo
+           * refeito). O navegador tokenizaria contra uma conta e a API cobraria
+           * de outra — recusa muda no ultimo toque, sem nada vermelho no caminho
+           * para explicar. Ou as duas descrevem a mesma conta, ou o vinculo nao
+           * aconteceu.
+           */
+          publicKey: tokens.publicKey,
+          authorizedAt: new Date(),
+          revokedAt: null,
+          lastErrorCode: null,
+        },
+      });
+
+      return { tenantId, branchId, accountPublicId: conta.publicId };
     });
-
-    await this.assertAccountNotClaimedElsewhere(tokens.collectorId, tenantId);
-
-    const credentialRef = this.secrets.sealScoped(
-      JSON.stringify({
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
-      } satisfies MercadoPagoTokenPair),
-      { tenantId, branchId, provider: MERCADOPAGO_PROVIDER },
-    );
-
-    await this.prisma.paymentProviderAccount.updateMany({
-      where: { id: conta.id, tenantId, branchId },
-      data: {
-        status: 'ACTIVE',
-        credentialRef,
-        externalAccountRef: tokens.collectorId,
-        credentialExpiresAt: new Date(
-          Date.now() + tokens.expiresInSeconds * 1000,
-        ),
-        environment: ambienteDoToken(tokens.accessToken),
-        /*
-         * A chave publica na MESMA escrita do token, e nao numa segunda.
-         *
-         * Separadas, existiria uma janela em que a linha teria a credencial de
-         * uma conta e a chave publica de outra (a anterior, de um vinculo
-         * refeito). O navegador tokenizaria contra uma conta e a API cobraria
-         * de outra — recusa muda no ultimo toque, sem nada vermelho no caminho
-         * para explicar. Ou as duas descrevem a mesma conta, ou o vinculo nao
-         * aconteceu.
-         */
-        publicKey: tokens.publicKey,
-        authorizedAt: new Date(),
-        revokedAt: null,
-        lastErrorCode: null,
-      },
-    });
-
-    return { tenantId, branchId, accountPublicId: conta.publicId };
   }
 
   /**
@@ -347,15 +390,35 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
     collectorId: string,
     tenantId: string,
   ): Promise<void> {
-    const conflito = await this.prisma.paymentProviderAccount.findFirst({
-      where: {
-        provider: MERCADOPAGO_PROVIDER,
-        externalAccountRef: collectorId,
-        status: 'ACTIVE',
-        tenantId: { not: tenantId },
+    /*
+     * A UNICA PERGUNTA DESTE ARQUIVO QUE OLHA PARA FORA DO PROPRIO TENANT.
+     *
+     * `tenantId: { not: tenantId }` e o oposto de escopo de tenant: ela existe
+     * justamente para enxergar o vizinho. Sob o guard em `enforce` isso e uma
+     * violacao — e corretamente, porque a intencao precisa ser DECLARADA em vez
+     * de deduzida do `where`.
+     *
+     * O `select` devolve so `id`: a resposta e SE existe outro dono, nunca QUEM
+     * e nem o que ele tem.
+     */
+    const conflito = await this.tenantContext.runWithSystemScope(
+      {
+        name: 'mercadopago-account-conflict-check',
+        owner: 'MercadoPagoOAuthService.assertAccountNotClaimedElsewhere',
+        reason:
+          'Conferir se esta conta do Mercado Pago ja credita outro estabelecimento',
       },
-      select: { id: true },
-    });
+      () =>
+        this.prisma.paymentProviderAccount.findFirst({
+          where: {
+            provider: MERCADOPAGO_PROVIDER,
+            externalAccountRef: collectorId,
+            status: 'ACTIVE',
+            tenantId: { not: tenantId },
+          },
+          select: { id: true },
+        }),
+    );
     if (conflito) {
       this.logger.warn(
         JSON.stringify({ event: 'mercadopago_account_claimed_elsewhere' }),
@@ -535,7 +598,8 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
      * sem autorizar. Tratar isso como vinculado mostraria "conta conectada" para
      * uma filial que devolve NO_ACCOUNT_LINKED na primeira venda.
      */
-    const linked = conta.status === 'ACTIVE' && Boolean(conta.externalAccountRef);
+    const linked =
+      conta.status === 'ACTIVE' && Boolean(conta.externalAccountRef);
 
     return {
       configured,
@@ -594,7 +658,10 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
     const response = await this.http.request({
       method: 'POST',
       url: `${OAUTH_BASE}/oauth/token`,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
       body: JSON.stringify({
         client_id: this.config.get<string>('MERCADOPAGO_CLIENT_ID', ''),
         client_secret: this.config.get<string>('MERCADOPAGO_CLIENT_SECRET', ''),

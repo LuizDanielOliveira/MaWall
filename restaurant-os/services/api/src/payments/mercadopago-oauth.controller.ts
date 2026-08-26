@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Logger,
   Post,
   Query,
   Res,
@@ -13,6 +14,7 @@ import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
+import { safeErrorDescriptor } from '../observability/safe-log';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
@@ -108,7 +110,9 @@ export class MercadoPagoLinkController {
    */
   @RequirePermissions('settings.view')
   @Get()
-  async status(@CurrentUser() user: JwtPayload): Promise<MercadoPagoAccountStatus> {
+  async status(
+    @CurrentUser() user: JwtPayload,
+  ): Promise<MercadoPagoAccountStatus> {
     /*
      * SESSAO DE ESCOPO DE CONTA NAO RECEBE UM ESTADO INVENTADO.
      *
@@ -216,6 +220,8 @@ export class MercadoPagoLinkController {
 @NonCookieMutation('provider-callback')
 @Controller('payments/accounts/mercadopago')
 export class MercadoPagoCallbackController {
+  private readonly logger = new Logger(MercadoPagoCallbackController.name);
+
   constructor(
     private readonly oauth: MercadoPagoOAuthService,
     private readonly config: ConfigService,
@@ -263,6 +269,29 @@ export class MercadoPagoCallbackController {
     } catch (error) {
       const motivo =
         error instanceof MercadoPagoLinkError ? error.reason : 'ERRO';
+      /*
+       * O DESFECHO INESPERADO PRECISA DEIXAR RASTRO — e ate 26/08/2026 nao
+       * deixava.
+       *
+       * `MercadoPagoLinkError` e recusa PREVISTA: o proprio codigo do redirect
+       * ja conta o que houve, e a tela sabe traduzir. Qualquer outra excecao e
+       * outra coisa — um defeito nosso — e virava `?mercadopago=erro` sem uma
+       * linha de log em lugar nenhum. Foi assim que o vinculo ficou impossivel
+       * de concluir por horas: `TenantScopeRequiredError` era engolido aqui, e
+       * do lado de fora so restava a palavra "erro".
+       *
+       * So o ramo inesperado loga, e em `error`: a recusa prevista acontece o
+       * tempo todo (state expirado e rotina) e encheria o log de ruido ate
+       * ninguem mais olhar.
+       */
+      if (!(error instanceof MercadoPagoLinkError)) {
+        this.logger.error(
+          JSON.stringify({
+            event: 'mercadopago_oauth_callback_failed',
+            ...safeErrorDescriptor(error),
+          }),
+        );
+      }
       res.redirect(302, destino(motivo.toLowerCase()));
     }
   }
