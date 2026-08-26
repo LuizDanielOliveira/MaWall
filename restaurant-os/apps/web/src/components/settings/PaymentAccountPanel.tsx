@@ -314,6 +314,20 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
           </p>
         ) : null}
 
+        {situacao === "VINCULADA" && !status.cardReady ? (
+          /*
+           * VINCULADA E SEM CARTAO — o estado que a tela nao sabia contar.
+           *
+           * Nao e uma `Situacao` propria de proposito: o cracha continua
+           * dizendo "Recebendo", porque a conta REALMENTE recebe. O que falta e
+           * uma forma de pagamento, e transformar isso num estado de erro faria
+           * um lojista com Pix funcionando achar que esta parado.
+           */
+          <p className="pac__warn" role="status">
+            {t("settings.paymentAccount.cardPending")}
+          </p>
+        ) : null}
+
         {situacao === "SEM_FILIAL" ? (
           <p className="pac__hint">
             <Building2 size={15} aria-hidden="true" />

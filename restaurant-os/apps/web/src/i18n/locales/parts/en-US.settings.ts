@@ -60,6 +60,8 @@ const enUSSettings = {
       sandbox: "Test account",
       branchHint:
         "Enter a branch to see and change its receiving account. Each branch has its own.",
+      cardPending:
+        "This account receives by Pix but not yet by card: it was authorized before card existed here. Re-link to enable it — Pix keeps working the whole time.",
       state: {
         VINCULADA: "Receiving",
         PENDENTE: "Authorization not finished",

@@ -227,6 +227,81 @@ describe('a tela do vinculo', () => {
   /*
    * AMBIENTE SEM OAUTH: a tela nao pode oferecer um botao que so da erro.
    */
+  /*
+   * "VINCULADA" E "COBRA CARTAO" SAO PERGUNTAS DIFERENTES.
+   *
+   * O caso real: uma filial que autorizou antes de a chave publica passar a ser
+   * gravada. A credencial dela e valida, a conta esta certa, o Pix emite QR
+   * normalmente — e o cartao nao tem como ser tokenizado no navegador, porque
+   * nao ha chave para isso.
+   *
+   * Sem um campo proprio, a tela mostraria "Recebendo" e o lojista concluiria
+   * que esta tudo de pe. Quem descobriria a diferenca seria um cliente tentando
+   * pagar com cartao no link — e o lojista nem saberia que havia o que
+   * consertar, porque nada nesta tela estaria errado.
+   */
+  it('vinculada sem chave publica recebe por Pix e NAO por cartao', async () => {
+    const { service } = servico(CONFIG_COM_OAUTH, {
+      publicId: 'pub-1',
+      status: 'ACTIVE',
+      externalAccountRef: '516844801',
+      environment: 'production',
+      displayName: 'Loja',
+      authorizedAt: new Date('2026-08-01T12:00:00Z'),
+      credentialExpiresAt: new Date('2027-01-01T12:00:00Z'),
+      revokedAt: null,
+      lastErrorCode: null,
+      publicKey: null,
+    });
+
+    const estado = await service.status({ tenantId: 't-1', branchId: 'b-1' });
+    expect(estado.linked).toBe(true);
+    expect(estado.cardReady).toBe(false);
+  });
+
+  it('vinculada COM chave publica cobra nas duas formas', async () => {
+    const { service } = servico(CONFIG_COM_OAUTH, {
+      publicId: 'pub-1',
+      status: 'ACTIVE',
+      externalAccountRef: '516844801',
+      environment: 'production',
+      displayName: 'Loja',
+      authorizedAt: new Date('2026-08-01T12:00:00Z'),
+      credentialExpiresAt: new Date('2027-01-01T12:00:00Z'),
+      revokedAt: null,
+      lastErrorCode: null,
+      publicKey: 'APP_USR-chave-publica',
+    });
+
+    const estado = await service.status({ tenantId: 't-1', branchId: 'b-1' });
+    expect(estado.cardReady).toBe(true);
+  });
+
+  it('conta REVOGADA nunca cobra cartao, mesmo com chave publica guardada', async () => {
+    /*
+     * A chave publica sobrevive a revogacao na linha — ela nao e apagada, e nao
+     * deve ser: e um dado da conta, nao uma credencial. `cardReady` derivado so
+     * dela diria que a filial cobra cartao enquanto o token dela ja nao vale.
+     * Por isso ele exige `linked` PRIMEIRO.
+     */
+    const { service } = servico(CONFIG_COM_OAUTH, {
+      publicId: 'pub-1',
+      status: 'REVOKED',
+      externalAccountRef: '516844801',
+      environment: 'production',
+      displayName: 'Loja',
+      authorizedAt: new Date('2026-08-01T12:00:00Z'),
+      credentialExpiresAt: null,
+      revokedAt: new Date('2026-08-20T12:00:00Z'),
+      lastErrorCode: 'OPERATOR:trocou de conta',
+      publicKey: 'APP_USR-chave-publica',
+    });
+
+    const estado = await service.status({ tenantId: 't-1', branchId: 'b-1' });
+    expect(estado.linked).toBe(false);
+    expect(estado.cardReady).toBe(false);
+  });
+
   it('avisa que o ambiente nao tem OAuth configurado, em vez de deixar o botao la', async () => {
     const { service } = servico(CONFIG_SEM_OAUTH, null);
     const retrato = await service.status({ tenantId: 't-1', branchId: 'b-1' });

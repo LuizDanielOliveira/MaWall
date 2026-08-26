@@ -64,6 +64,16 @@ const ptBRSettings = {
       sandbox: "Conta de teste",
       branchHint:
         "Entre em uma filial para ver e alterar a conta que recebe. Cada filial tem a sua.",
+      /*
+       * O AVISO QUE EVITA UMA DESCOBERTA PELO CLIENTE.
+       *
+       * Uma filial vinculada antes de a chave pública passar a ser gravada tem
+       * Pix funcionando e cartão não. Sem esta linha, o painel diz "Recebendo",
+       * o lojista conclui que está tudo de pé, e quem descobre a diferença é um
+       * cliente tentando pagar com cartão no link.
+       */
+      cardPending:
+        "Esta conta recebe por Pix, mas ainda não recebe por cartão: a autorização foi feita antes de o cartão existir aqui. Refaça o vínculo para habilitar — o Pix continua funcionando durante todo o processo.",
       state: {
         VINCULADA: "Recebendo",
         PENDENTE: "Autorização não concluída",

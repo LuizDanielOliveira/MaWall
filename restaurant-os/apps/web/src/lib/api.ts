@@ -10190,6 +10190,16 @@ export type MercadoPagoAccountStatus = {
   configured: boolean;
   /** Cobra AGORA. Diferente de "existe uma linha": ver `state`. */
   linked: boolean;
+  /**
+   * Cobra AGORA NO CARTAO — pergunta diferente de `linked`.
+   *
+   * Uma filial vinculada antes de a chave publica passar a ser gravada tem Pix
+   * de pe e cartao nao. Sem este campo a tela mostraria "conta conectada" e o
+   * lojista concluiria que esta tudo certo, ate um cliente reclamar que a loja
+   * nao oferece cartao. A chave em si nao sobe: quem precisa dela e o navegador
+   * do cliente final, servido pela loja publica, e nao este painel.
+   */
+  cardReady: boolean;
   state:
     | "NEVER_LINKED"
     | "PENDING_AUTHORIZATION"
