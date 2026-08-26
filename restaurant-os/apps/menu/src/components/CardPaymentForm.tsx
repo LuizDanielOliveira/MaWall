@@ -3,78 +3,75 @@ import type { SealedCard } from '../api';
 import { tc } from '../card-strings';
 import { money } from '../format';
 import {
-  brandShape,
-  cardFieldError,
   coerceInstallments,
-  EMPTY_CARD_FIELDS,
+  EMPTY_CARD_HOLDER_FIELDS,
+  holderFieldError,
   installmentPlan,
-  maskCardNumber,
-  maskExpiry,
   maskTaxId,
-  type CardField,
-  type CardFields,
+  type CardHolderField,
+  type CardHolderFields,
 } from '../state/card-form';
 import {
+  createCardSdk,
   loadCardSdk,
+  mountSecureFields,
   prepareCardPayment,
+  SECURE_FIELD_IDS,
+  type CardSdk,
   type SealFailureReason,
+  type SecureFieldsHandle,
 } from '../state/card-tokenization';
 import type { OnlineCardPolicy } from '../state/online-payment';
 
 /**
- * OS DADOS DO CARTÃO — e o único componente desta loja que os enxerga.
+ * O FORMULÁRIO DE CARTÃO — e o que ele NÃO enxerga é a mudança desta versão.
  *
- * Os cinco campos vivem no `useState` DESTE componente e não sobem para o
- * checkout, para o `App` nem para o `localStorage`. O que sobe, quando o
- * cliente aperta "Pagar", é o `SealedCard`: um blob cifrado no navegador com a
- * chave pública do provedor. Nosso servidor nunca vê o número.
+ * ANTES (PagBank): cinco `<input>` nossos, e o número, a validade e o CVV
+ * viviam no `useState` deste componente. Isso mantinha o PAN fora do servidor,
+ * mas não fora do nosso JavaScript — os dezesseis dígitos passavam por um
+ * `onChange` a cada tecla, e a garantia de que ninguém os registrava era
+ * disciplina, sustentada por um teste de contrato que proíbe `console` neste
+ * arquivo.
  *
- * POR ISSO A INTERFACE É UM `ref` E NÃO UM `onChange`. Um `onChange` que
- * entregasse os campos ao checkout colocaria o PAN no estado de um componente
- * de 970 linhas, a um registro de depuração de distância de virar incidente —
- * e um teste de contrato proíbe literalmente esse registro neste arquivo. Aqui o
- * checkout tem exatamente um verbo — `seal()` — e recebe de volta só o blob.
+ * AGORA (Mercado Pago Secure Fields): número, validade e código de segurança
+ * são IFRAMES do provedor, montados dentro de três `<div>` vazias deste
+ * componente. Este arquivo não tem `value`, `ref` nem `onChange` para eles, e
+ * não é por escolha de estilo: não existe API para ler o que está lá dentro. A
+ * política de mesma-origem do navegador está entre este código e aquele texto.
+ *
+ * O QUE CONTINUA NOSSO: o nome impresso e o CPF do titular — dois campos de
+ * texto comum que o SDK recebe como parâmetro — e o parcelamento, que é regra
+ * da filial. Só isso mora no `useState` daqui.
+ *
+ * A INTERFACE CONTINUA SENDO UM `ref` COM UM VERBO SÓ. Um `onChange` que
+ * entregasse os campos ao checkout colocaria dado de portador no estado de um
+ * componente de mil linhas, a um registro de depuração de distância de virar
+ * incidente. Aqui o checkout tem exatamente `seal()`, e recebe de volta só o
+ * token.
  *
  * CARREGADO SOB DEMANDA. Este arquivo é um pedaço próprio: quem paga em
- * dinheiro, que é a maioria, não baixa uma linha dele. E a biblioteca de
- * criptografia não está empacotada aqui — ela vem do CDN do provedor, porque
- * hospedá-la nos puxaria para dentro do escopo PCI (ver `card-tokenization`).
+ * dinheiro, que é a maioria, não baixa uma linha dele. E a biblioteca do
+ * provedor não está empacotada aqui — ela vem do CDN dele, porque hospedá-la
+ * nos puxaria para dentro do escopo PCI (ver `card-tokenization`).
  */
 
 export type CardFormHandle = {
   /**
-   * Autentica (quando a filial exige 3-D Secure), cifra e devolve o blob.
+   * Resolve a bandeira, pede o token ao provedor e devolve o pacote.
    *
-   * Devolve `null` quando não deu — e a razão já está pintada na tela, com o
-   * foco no campo certo. O checkout não precisa saber por quê: ele só não
-   * envia.
+   * Devolve `null` quando não deu — e a razão já está pintada na tela. O
+   * checkout não precisa saber por quê: ele só não envia.
    */
   seal(): Promise<SealedCard | null>;
 };
 
-type Phase =
-  | 'idle'
-  | 'preparing'
-  | 'three_ds'
-  | 'three_ds_challenge'
-  | 'encrypting'
-  | 'approved';
-
-/**
- * O id do retângulo onde o desafio do banco aparece.
- *
- * Constante porque ele viaja para o SDK do provedor por NOME, e não por
- * referência: um id digitado duas vezes é um desafio que abre por cima da
- * página inteira porque o SDK não achou o elemento.
- */
-const CHALLENGE_CONTAINER_ID = 'card-3ds-challenge';
+type Phase = 'idle' | 'loading' | 'preparing' | 'approved';
 
 export function CardPaymentForm({
   policy,
   totalCents,
   currency,
   locale,
-  customer,
   disabled = false,
   ref,
 }: {
@@ -82,22 +79,34 @@ export function CardPaymentForm({
   totalCents: number;
   currency: string;
   locale: string;
-  customer: { name: string; phone: string };
   disabled?: boolean;
   ref?: React.Ref<CardFormHandle>;
 }) {
-  const [fields, setFields] = useState<CardFields>(EMPTY_CARD_FIELDS);
+  const [fields, setFields] = useState<CardHolderFields>(
+    EMPTY_CARD_HOLDER_FIELDS,
+  );
   const [installments, setInstallments] = useState(1);
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [phase, setPhase] = useState<Phase>('loading');
   const [invalid, setInvalid] = useState<{
-    field: CardField;
+    field: CardHolderField;
     message: string;
   } | null>(null);
   const [failure, setFailure] = useState<SealFailureReason | null>(null);
 
-  const inputs = useRef<Partial<Record<CardField, HTMLInputElement | null>>>({});
+  const inputs = useRef<Partial<Record<CardHolderField, HTMLInputElement | null>>>(
+    {},
+  );
+  /*
+   * O SDK E OS CAMPOS VIVEM EM `ref`, e não em `useState`, por uma razão que
+   * não é performance: eles são objetos com IFRAMES pendurados. Guardá-los em
+   * estado faria cada re-render (uma tecla no nome, uma troca de parcela)
+   * competir com a identidade deles, e um `setState` inocente em outro lugar
+   * remontaria os campos — apagando o que o cliente já digitou no meio do
+   * cartão, sem nenhum erro no caminho.
+   */
+  const sdkRef = useRef<CardSdk | null>(null);
+  const secureRef = useRef<SecureFieldsHandle | null>(null);
 
-  const shape = brandShape(fields.number);
   const plan = installmentPlan(totalCents, policy);
   const chosen = coerceInstallments(installments, plan);
 
@@ -111,29 +120,63 @@ export function CardPaymentForm({
   }, [chosen, installments]);
 
   /*
-   * A BIBLIOTECA COMEÇA A VIR AGORA, na montagem — não no toque em "Pagar".
+   * A BIBLIOTECA VEM E OS CAMPOS SOBEM AQUI, na montagem — não no toque em
+   * "Pagar".
    *
-   * Entre escolher cartão e terminar de digitar cinco campos há, no mínimo,
-   * dezenas de segundos; num 3G ruim isso é a diferença entre o script já
-   * estar lá e o cliente olhar para um botão parado no momento mais caro do
-   * fluxo. Falha em silêncio de propósito: o erro pertence ao `seal()`, que é
-   * quando ele passa a impedir alguma coisa.
+   * Diferença dura em relação ao trilho anterior: lá o SDK só era NECESSÁRIO no
+   * fim, e buscá-lo cedo era otimização. Aqui os campos de número, validade e
+   * código de segurança SÃO o SDK — sem ele montado não há onde digitar, e a
+   * tela seria três retângulos vazios. Por isso a fase inicial é `loading` e
+   * não `idle`: prometer um formulário pronto antes de os iframes existirem é
+   * como o cliente toca num campo que não responde e conclui que o site
+   * quebrou.
+   *
+   * A chave pública entra no construtor e é a DA CONTA DA FILIAL que recebe;
+   * por isso a dependência em `policy.publicKey` — uma loja que troque de conta
+   * enquanto a aba está aberta precisa de campos novos, não dos antigos
+   * apontando para a conta anterior.
    */
   useEffect(() => {
-    void loadCardSdk().catch(() => undefined);
-  }, []);
+    let alive = true;
+    setPhase('loading');
+    void loadCardSdk()
+      .then((Sdk) => {
+        if (!alive) return;
+        const sdk = createCardSdk(Sdk, policy.publicKey, locale);
+        const mounted = mountSecureFields(sdk, {
+          cardNumber: '',
+          expirationDate: 'MM/AA',
+          securityCode: '',
+        });
+        if (!alive) {
+          mounted?.destroy();
+          return;
+        }
+        if (!mounted) {
+          setPhase('idle');
+          setFailure('fields');
+          return;
+        }
+        sdkRef.current = sdk;
+        secureRef.current = mounted;
+        setPhase('idle');
+      })
+      .catch(() => {
+        if (!alive) return;
+        setPhase('idle');
+        setFailure('sdk');
+      });
+    return () => {
+      alive = false;
+      secureRef.current?.destroy();
+      secureRef.current = null;
+      sdkRef.current = null;
+    };
+  }, [policy.publicKey, locale]);
 
-  function change(field: CardField, raw: string) {
+  function change(field: CardHolderField, raw: string) {
     const value =
-      field === 'number'
-        ? maskCardNumber(raw)
-        : field === 'expiry'
-          ? maskExpiry(raw)
-          : field === 'taxId'
-            ? maskTaxId(raw)
-            : field === 'cvc'
-              ? raw.replace(/\D+/g, '').slice(0, shape.cvcLength)
-              : raw.slice(0, 60);
+      field === 'taxId' ? maskTaxId(raw) : raw.slice(0, 60);
     setFields((current) => ({ ...current, [field]: value }));
     // O erro some no primeiro toque no campo acusado: mantê-lo aceso enquanto
     // a pessoa corrige faz ela achar que a correção não pegou.
@@ -145,7 +188,7 @@ export function CardPaymentForm({
     ref,
     (): CardFormHandle => ({
       async seal() {
-        const problem = cardFieldError(fields, new Date());
+        const problem = holderFieldError(fields);
         if (problem) {
           setInvalid(problem);
           inputs.current[problem.field]?.focus();
@@ -153,29 +196,35 @@ export function CardPaymentForm({
         }
         setInvalid(null);
         setFailure(null);
-        setPhase('preparing');
-        let sdk;
-        try {
-          sdk = await loadCardSdk();
-        } catch {
-          setPhase('idle');
+        const sdk = sdkRef.current;
+        const secure = secureRef.current;
+        /*
+         * Falha fechada, e as duas metades têm motivos diferentes: sem `sdk` a
+         * biblioteca não chegou; sem `secure` os campos não subiram. As frases
+         * são distintas porque o conserto é distinto — uma é conexão, a outra é
+         * recarregar a página.
+         */
+        if (!sdk) {
           setFailure('sdk');
           return null;
         }
-        setPhase(
-          policy.threeDSecure === 'required' ? 'three_ds' : 'encrypting',
-        );
+        if (!secure) {
+          setFailure('fields');
+          return null;
+        }
+        setPhase('preparing');
         const prepared = await prepareCardPayment({
           sdk,
           fields,
-          policy,
           installments: chosen,
-          amountCents: totalCents,
-          currency,
-          environment: policy.environment,
-          customer,
-          challengeContainerId: CHALLENGE_CONTAINER_ID,
-          onChallenge: () => setPhase('three_ds_challenge'),
+          bin: secure.bin(),
+          /*
+           * `null` sempre, hoje: este checkout não pede e-mail. Ver
+           * `prepareCardPayment` — quem decide o que mandar quando o cliente
+           * não informou é o servidor, e não uma linha a mais no formulário
+           * mais curto do produto.
+           */
+          payerEmail: null,
         });
         if (!prepared.ok) {
           setPhase('idle');
@@ -186,12 +235,12 @@ export function CardPaymentForm({
         return prepared.sealed;
       },
     }),
-    [fields, chosen, policy, totalCents, currency, customer],
+    [fields, chosen],
   );
 
-  const busy = phase !== 'idle' && phase !== 'approved';
+  const busy = phase === 'loading' || phase === 'preparing';
   const locked = disabled || busy;
-  const errorOf = (field: CardField) =>
+  const errorOf = (field: CardHolderField) =>
     invalid?.field === field ? invalid.message : null;
 
   return (
@@ -201,83 +250,52 @@ export function CardPaymentForm({
         {tc.secure}
       </p>
 
-      <label className="shop-field">
-        <span className="shop-field__label">{tc.numberLabel}</span>
-        <input
-          ref={(node) => {
-            inputs.current.number = node;
-          }}
-          value={fields.number}
-          onChange={(event) => change('number', event.target.value)}
-          // `inputMode="numeric"` abre o teclado de números no celular: sem
-          // ele são dezesseis dígitos caçados num teclado de letras.
-          inputMode="numeric"
-          autoComplete="cc-number"
-          placeholder={tc.numberPlaceholder}
-          disabled={locked}
-          aria-invalid={errorOf('number') ? 'true' : undefined}
-          aria-describedby={errorOf('number') ? 'card-number-error' : undefined}
+      {/*
+        OS TRÊS RETÂNGULOS EMPRESTADOS.
+
+        São `<div>` vazias, e o `id` de cada uma viaja para o SDK por NOME (ver
+        `SECURE_FIELD_IDS`). O iframe do provedor nasce dentro delas.
+
+        O `<label>` é um `<span>` com `id` e não um `<label htmlFor>`: `htmlFor`
+        aponta para um controle de formulário, e aqui não há nenhum deste lado
+        da fronteira — o controle está dentro do iframe, fora do alcance do
+        documento. Um `htmlFor` apontando para uma `<div>` é um rótulo que
+        leitor de tela anuncia e clique nenhum ativa.
+      */}
+      <div className="shop-field">
+        <span className="shop-field__label" id="card-number-label">
+          {tc.numberLabel}
+        </span>
+        <div
+          className="shop-cardpay__secure-field"
+          id={SECURE_FIELD_IDS.cardNumber}
+          aria-labelledby="card-number-label"
         />
-        {errorOf('number') ? (
-          <span className="shop-field__error" id="card-number-error" role="alert">
-            {errorOf('number')}
-          </span>
-        ) : null}
-      </label>
+      </div>
 
       <div className="shop-cardpay__row">
-        <label className="shop-field">
-          <span className="shop-field__label">{tc.expiryLabel}</span>
-          <input
-            ref={(node) => {
-              inputs.current.expiry = node;
-            }}
-            value={fields.expiry}
-            onChange={(event) => change('expiry', event.target.value)}
-            inputMode="numeric"
-            autoComplete="cc-exp"
-            placeholder={tc.expiryPlaceholder}
-            disabled={locked}
-            aria-invalid={errorOf('expiry') ? 'true' : undefined}
-            aria-describedby={
-              errorOf('expiry') ? 'card-expiry-error' : undefined
-            }
+        <div className="shop-field">
+          <span className="shop-field__label" id="card-expiry-label">
+            {tc.expiryLabel}
+          </span>
+          <div
+            className="shop-cardpay__secure-field"
+            id={SECURE_FIELD_IDS.expirationDate}
+            aria-labelledby="card-expiry-label"
           />
-          {errorOf('expiry') ? (
-            <span
-              className="shop-field__error"
-              id="card-expiry-error"
-              role="alert"
-            >
-              {errorOf('expiry')}
-            </span>
-          ) : null}
-        </label>
+        </div>
 
-        <label className="shop-field">
-          <span className="shop-field__label">{tc.cvcLabel}</span>
-          <input
-            ref={(node) => {
-              inputs.current.cvc = node;
-            }}
-            value={fields.cvc}
-            onChange={(event) => change('cvc', event.target.value)}
-            inputMode="numeric"
-            autoComplete="cc-csc"
-            disabled={locked}
-            aria-invalid={errorOf('cvc') ? 'true' : undefined}
-            aria-describedby={errorOf('cvc') ? 'card-cvc-error' : 'card-cvc-hint'}
+        <div className="shop-field">
+          <span className="shop-field__label" id="card-cvc-label">
+            {tc.cvcLabel}
+          </span>
+          <div
+            className="shop-cardpay__secure-field"
+            id={SECURE_FIELD_IDS.securityCode}
+            aria-labelledby="card-cvc-label"
           />
-          {errorOf('cvc') ? (
-            <span className="shop-field__error" id="card-cvc-error" role="alert">
-              {errorOf('cvc')}
-            </span>
-          ) : (
-            <span className="shop-field__hint" id="card-cvc-hint">
-              {shape.cvcLength === 4 ? tc.cvcHintAmex : tc.cvcHint}
-            </span>
-          )}
-        </label>
+          <span className="shop-field__hint">{tc.cvcHint}</span>
+        </div>
       </div>
 
       <label className="shop-field">
@@ -366,46 +384,28 @@ export function CardPaymentForm({
         </label>
       ) : null}
 
-      {/*
-        O DESAFIO DO BANCO EMISSOR mora aqui dentro.
-
-        O SDK do provedor desenha o iframe do emissor neste contêiner — a senha
-        do cliente aparece numa página do banco, dentro de um quadro do
-        provedor, e nunca nesta página nem no nosso servidor. Alguns emissores
-        respondem sem desafio nenhum e o contêiner nem chega a ser usado; por
-        isso ele só ocupa espaço quando há desafio de verdade.
-      */}
-      <div
-        id={CHALLENGE_CONTAINER_ID}
-        className={
-          phase === 'three_ds_challenge'
-            ? 'shop-cardpay__challenge is-on'
-            : 'shop-cardpay__challenge'
-        }
-        aria-live="polite"
-      />
-
       {/* UMA linha de estado, e ela diz o que está acontecendo AGORA. Um
-          spinner mudo durante um 3-D Secure de oito segundos é o que faz o
+          spinner mudo durante uma tokenização de três segundos é o que faz o
           cliente apertar "Pagar" outra vez. */}
       {busy ? (
         <p className="shop-cardpay__status" role="status">
           <strong>
-            {phase === 'preparing'
-              ? tc.statusPreparing
-              : phase === 'encrypting'
-                ? tc.statusEncrypting
-                : phase === 'three_ds_challenge'
-                  ? tc.status3ds
-                  : tc.statusCharging}
+            {phase === 'loading' ? tc.statusLoading : tc.statusPreparing}
           </strong>
-          {phase === 'three_ds' || phase === 'three_ds_challenge' ? (
-            <span>{tc.status3dsHint}</span>
-          ) : null}
+          {phase === 'preparing' ? <span>{tc.statusTokenizing}</span> : null}
         </p>
       ) : null}
 
       {phase === 'approved' ? (
+        /*
+         * "Cartão confirmado", e NUNCA "pagamento aprovado".
+         *
+         * Neste ponto o que existe é um token: o provedor reconheceu o cartão e
+         * emitiu um identificador de uso único. Ninguém cobrou nada ainda — a
+         * cobrança acontece no servidor, depois do envio, e pode ser recusada
+         * ou virar desafio do emissor. A frase antiga dizia "Pagamento
+         * aprovado" aqui, e era mentira em qualquer trilho.
+         */
         <p className="shop-cardpay__status is-ok" role="status">
           <strong>{tc.statusApproved}</strong>
         </p>
@@ -416,20 +416,20 @@ export function CardPaymentForm({
           <strong>
             {failure === 'sdk'
               ? tc.errorSdk
-              : failure === 'encrypt'
-                ? tc.errorEncrypt
-                : failure === 'three_ds_rejected'
-                  ? tc.error3dsRejected
-                  : tc.error3ds}
+              : failure === 'fields'
+                ? tc.errorFields
+                : failure === 'brand'
+                  ? tc.errorBrand
+                  : tc.errorTokenize}
           </strong>
           <span>
             {failure === 'sdk'
               ? tc.errorSdkHint
-              : failure === 'encrypt'
-                ? tc.errorEncryptHint
-                : failure === 'three_ds_rejected'
-                  ? tc.error3dsRejectedHint
-                  : tc.error3dsHint}
+              : failure === 'fields'
+                ? tc.errorFieldsHint
+                : failure === 'brand'
+                  ? tc.errorBrandHint
+                  : tc.errorTokenizeHint}
           </span>
         </p>
       ) : null}

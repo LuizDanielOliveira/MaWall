@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-08-26-trilho-mercado-pago`
+Release: `2026-08-26-2-cartao-online-e-maquininha`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -50,6 +50,41 @@ the API on 2026-08-07.
   uma transacao extra porque o marcador comum de release mudou.
 
 ## Historico de gatilhos
+
+- 2026-08-26 (2): release trigger — o trilho de pagamento fecha nos tres lugares
+  onde se paga, e o cartao sai da parede. O garcom cobra na MAQUININHA pela tela
+  do MaWall (intencao na Point, desfecho assincrono, veredito de cancelamento com
+  TRES valores porque `ALREADY_PAID` nao e erro); o link publico cobra CARTAO com
+  Secure Fields, onde o PAN nao passa pelo servidor nem pelo nosso JavaScript; e
+  as duas coisas creditam a conta Mercado Pago DA FILIAL, por OAuth, sem passar
+  pela conta do MaWall.
+
+  `BLK-CARD-001` foi APROVADO pelo dono neste dia e `PUBLIC_CARD_ONLINE` saiu de
+  `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` — ver
+  docs/releases/cartao-online-decisao-do-dono-2026-08-26.md, com o risco aceito e
+  o criterio de reversao escritos antes. O bloqueio nunca foi certificacao: era
+  `BLOCKED_EXTERNAL_CONTRACT` esperando uma decisao de dono, e o Secure Fields
+  tinha barateado o item mais caro da lista (escopo PCI) desde que o texto foi
+  escrito. `TERMINAL_PAYMENTS` continua atras de `BLK-TEF-001`, que e hardware e
+  nao decisao.
+
+  A onda tambem carrega cinco defeitos de dinheiro achados enquanto ela era
+  fechada, e vale nomea-los porque nenhum tinha sintoma: o Pix na mesa
+  reaproveitava a cobranca da MAQUININHA (duas formas de pagar vivas na mesma
+  linha, que liquida uma vez so); o desafio 3DS recusava o pedido deixando
+  dinheiro capturavel sem estorno agendado; so o Pix conferia se a conta de
+  recebimento tinha mudado entre a reserva e a cobranca; o comparador de status
+  de estorno lia a string inteira quando o Mercado Pago manda `status/detalhe`,
+  transformando abandono — o caso normal — em alerta CRITICAL; e `CommercialModule`
+  declarava metade do que injeta, de pe so porque um modulo global cobria a falta.
+
+  Junto vem a razao de tudo isso ter passado: a suite de integracao e
+  `workflow_dispatch` e o ultimo dispatch manual tinha sido em 15/08. Rodada
+  contra Postgres 16 de verdade, ela tinha CINCO suites vermelhas em `main` —
+  incluindo as duas provas de ponta a ponta do proprio trilho Pix, que estavam
+  assim desde a troca para credencial por filial. As cinco entram verdes nesta
+  onda. Alem delas, o guarda de tenant recusava todo SQL cru com comentario, e
+  cancelar entrega com conta morria em 500 opaco por causa disso.
 
 - 2026-08-25: release trigger — o veredito do callback do PagBank vira metrica
   e o pipeline Pix ganha prova contra o provedor real. Medido no sandbox: tres

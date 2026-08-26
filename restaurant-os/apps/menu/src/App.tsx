@@ -1064,8 +1064,8 @@ export function App() {
      *
      * O `frozen` e o comando gravado em `localStorage` por sete dias, para que
      * um timeout no meio do envio possa ser refeito byte a byte. O cartao
-     * cifrado nao pode morar la: e dado de portador sobrevivendo ao pedido, ao
-     * F5 e a quem pegar o celular depois — e o blob do provedor e de uso unico,
+     * tokenizado nao pode morar la: e dado de portador sobrevivendo ao pedido,
+     * ao F5 e a quem pegar o celular depois — e o token e de uso unico,
      * entao guarda-lo nao compra nem a recuperacao que justificaria o risco.
      *
      * Ele viaja como parametro separado, vivo so nesta chamada, e a costura
@@ -1213,7 +1213,7 @@ export function App() {
         intent: PaymentIntent;
         tenderedCents: number | null;
         note: string;
-        /** Blob cifrado no navegador. Nao ha PAN em lugar nenhum daqui. */
+        /** Token emitido no navegador. Nao ha PAN em lugar nenhum daqui. */
         card?: SealedCard | null;
       };
     }) => {
@@ -1349,9 +1349,9 @@ export function App() {
         /*
          * O CARTAO E A FORMA TEM DE CONCORDAR — nos dois sentidos.
          *
-         * Cartao online sem blob significaria pedido nascido sem pagamento
+         * Cartao online sem token significaria pedido nascido sem pagamento
          * nenhum: a loja separaria a comida, o entregador sairia, e o dinheiro
-         * nao existiria em lugar nenhum. E blob viajando com QUALQUER outra
+         * nao existiria em lugar nenhum. E token viajando com QUALQUER outra
          * forma seria uma cobranca de cartao em cima de quem escolheu pagar em
          * dinheiro na porta.
          *

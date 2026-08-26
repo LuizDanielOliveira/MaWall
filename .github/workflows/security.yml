@@ -164,19 +164,25 @@ jobs:
               raise SystemExit(0)
 
           expected_path = "restaurant-os/apps/web/src/pages/OperationalDashboard.tsx"
-          expected_sha256 = "4827819cde0150d81281a0524e39976e4dfc14c81eb73d536741dd928cbac886"
+          expected_sha256 = "153e043f879ca360e2a924ffd6d7aea4f7cdd653d1c837bd6ac732f6e631e0bd"
           expected_message = (
               f"Syntax error at line {expected_path}:65:\n `,` was unexpected"
           )
+          # Re-fixado em 26/08/2026. `SettingsCenter` ganhou `withLocalePart`
+          # (o catalogo de traducao de Configuracoes saiu do nucleo para uma
+          # parte lazy), o que acrescentou duas linhas ao arquivo e deslocou
+          # todas as posicoes a partir da oitava. Continuam sendo as MESMAS 16
+          # ocorrencias do mesmo defeito de parser — nenhuma nova, nenhuma a
+          # menos, e o total segue conferido logo abaixo.
           expected_spans = [
               (65, 15, 65, 16), (70, 11, 70, 12),
               (75, 12, 75, 13), (80, 13, 80, 14),
               (98, 14, 98, 15), (103, 11, 103, 12),
-              (108, 16, 108, 17), (120, 15, 120, 16),
-              (127, 16, 127, 17), (149, 13, 149, 14),
-              (154, 16, 154, 17), (159, 11, 159, 12),
-              (167, 13, 167, 14), (173, 11, 173, 12),
-              (179, 15, 179, 16), (205, 11, 205, 12),
+              (108, 16, 108, 17), (121, 17, 121, 18),
+              (129, 16, 129, 17), (151, 13, 151, 14),
+              (156, 16, 156, 17), (161, 11, 161, 12),
+              (169, 13, 169, 14), (175, 11, 175, 12),
+              (181, 15, 181, 16), (207, 11, 207, 12),
           ]
           actual_sha256 = hashlib.sha256(open(expected_path, "rb").read()).hexdigest()
 

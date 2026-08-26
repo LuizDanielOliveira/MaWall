@@ -1,0 +1,277 @@
+/**
+ * PORTA DE SAIDA DO CARTAO ONLINE — o gemeo de `pix-online-provider.port.ts`,
+ * e pelo mesmo motivo estrutural.
+ *
+ * O trilho de cartao que existia antes desta porta chamava
+ * `PagSeguroClient.createCardCharge` DIRETO de `payment-charges.service.ts`, e
+ * gravava `provider: 'pagseguro'` como literal na linha. `PagSeguroClient` le a
+ * credencial de `ConfigService`: uma variavel de ambiente, um token, uma conta
+ * bancaria. O resultado e identico ao furo que o Pix ja teve — toda venda de
+ * cartao de toda filial de todo cliente creditando a MESMA conta, sem nenhum
+ * sintoma no caminho. A diferenca e que no cartao ninguem le um QR antes de
+ * pagar: o cliente digita dezesseis digitos e confia.
+ *
+ * A correcao e a mesma e nao e uma verificacao a mais: e a AUSENCIA de um
+ * caminho. Nao existe, neste modulo, construtor publico de provedor de cartao;
+ * `CardOnlineProviderRegistry.for(escopo)` e a unica porta, e ela devolve algo
+ * que ja sabe de quem e a conta ou lanca. Nao ha provedor `default` para cair
+ * dentro.
+ *
+ * O QUE ESTA PORTA ACRESCENTA sobre a do Pix, e por que:
+ *
+ *  - `publicKey`. O cartao e cifrado (ou, no Mercado Pago, TOKENIZADO) dentro
+ *    do navegador com a chave publica DA CONTA QUE RECEBE. Publicar a chave de
+ *    uma conta enquanto se cobra em outra produz uma recusa muda no ultimo
+ *    toque; e publicar a chave global do MaWall enquanto o dinheiro vai para o
+ *    lojista e a mesma inversao do furo do Pix, vista do outro lado. Por isso
+ *    ela viaja NA PORTA, amarrada a mesma instancia que vai cobrar;
+ *
+ *  - `CHALLENGE` como desfecho de primeira classe. Ver `CardOnlineOutcome`.
+ */
+
+import type { PixOnlineEnvironment } from './pix-online-provider.port';
+
+/** Mesma forma do escopo do Pix: conta bancaria e por FILIAL, sempre. */
+export interface CardOnlineScope {
+  tenantId: string;
+  branchId: string;
+}
+
+/**
+ * O QUE O NAVEGADOR MANDA — e repare no que NAO esta aqui.
+ *
+ * Nao ha numero, validade, CVV nem nome impresso. O que atravessa e um
+ * `cardToken`: um identificador de uso unico que o SDK do provedor emitiu
+ * DENTRO do navegador, contra a chave publica da conta que recebe. Nosso
+ * servidor nunca ve o PAN — nao em log, nao em DTO, nao em banco — e e isso, e
+ * so isso, que mantem a empresa fora do escopo do PCI-DSS.
+ *
+ * O tipo e a fronteira. Um campo a mais aqui e um campo a mais atravessando o
+ * nosso processo, e a revisao que o acrescentar tem de justificar exatamente
+ * isso.
+ */
+export interface CardOnlineChargeInput {
+  /** Referencia LOCAL — a mesma que vira chave de idempotencia no provedor. */
+  referenceId: string;
+  amountCents: number;
+  installments: number;
+  /**
+   * O token do cartao, emitido no navegador. Opaco: nao e lido, nao e
+   * recortado, nao e gravado e nao aparece em log nenhum.
+   */
+  cardToken: string;
+  /**
+   * Bandeira, como o provedor a nomeia (`master`, `visa`, `elo`...). Vem do
+   * navegador porque quem descobre a bandeira e o SDK, a partir dos primeiros
+   * digitos — que nunca chegam aqui.
+   */
+  paymentMethodId: string;
+  /** Emissor, quando o SDK o resolve. Ausencia e legitima e nao bloqueia. */
+  issuerId?: string | null;
+  /**
+   * E-mail do pagador. O Mercado Pago EXIGE um; quando o cliente nao informou,
+   * quem chama decide o que mandar — esta porta nao inventa endereco.
+   */
+  payerEmail: string;
+  /** CPF do titular, quando o cliente informou. Digitos, sem mascara. */
+  payerDocument?: string | null;
+  description?: string;
+  idempotencyKey: string;
+}
+
+/**
+ * O VOCABULARIO DE RECUSA, e a regra de ouro dele: descreve o que o CLIENTE
+ * deve fazer, nunca o que a verificacao viu.
+ *
+ * SUPERCONJUNTO do vocabulario do PagBank, e nao um segundo vocabulario. Os
+ * seis primeiros membros sao os mesmos, com o mesmo significado: eles ja sao
+ * consumidos por `payment-charges.service.ts` e pelas frases da loja, e duas
+ * listas para a mesma pergunta sao como dois relogios — garantia de divergir.
+ *
+ * `CALL_ISSUER` e o setimo, e ele existe porque o Mercado Pago distingue um
+ * caso que o PagBank nao distinguia: `cc_rejected_call_for_authorize` e
+ * `cc_rejected_card_disabled` sao recusas em que O MESMO CARTAO passa depois de
+ * um telefonema ou da liberacao no app do banco. Espremer isso em `GENERIC`
+ * mandaria o cliente trocar de cartao — nao seria mentira, mas jogaria fora uma
+ * venda que a frase certa recupera. Um membro a mais custa uma frase; a fusao
+ * custa a compra.
+ */
+export type CardDeclineReason =
+  | 'INSUFFICIENT_FUNDS'
+  | 'CARD_DATA'
+  | 'AUTHENTICATION'
+  | 'ANTIFRAUD'
+  | 'ISSUER_UNAVAILABLE'
+  | 'CALL_ISSUER'
+  | 'GENERIC';
+
+/**
+ * AS QUATRO COISAS QUE PODEM TER ACONTECIDO — e nenhuma delas e "excecao".
+ *
+ *  - `AUTHORIZED`: capturado. Ha dinheiro.
+ *  - `DECLINED`: o emissor disse nao. E FATO gravado, e nao falha: virar
+ *    excecao apagaria QUAL cartao foi recusado, que e a unica coisa que o
+ *    suporte consegue usar depois.
+ *  - `IN_PROCESS`: antifraude analisando, ou autorizado sem captura. Nao e pago
+ *    e nao e recusado — afirmar qualquer extremo aqui seria inventar.
+ *  - `CHALLENGE`: o emissor quer autenticar o portador (3-D Secure) ANTES de
+ *    decidir.
+ *
+ * O QUARTO EXISTE PORQUE O SILENCIO SOBRE ELE E UM DEFEITO. No desenho do
+ * Mercado Pago o desafio 3DS nao e uma sessao pedida antes (como no PagBank):
+ * ele volta NA RESPOSTA do pagamento, com uma URL para o navegador abrir. Sem
+ * este desfecho, essa resposta cairia no balde de `IN_PROCESS` e a cobranca
+ * ficaria PENDING para sempre — o cliente esperando um desafio que ninguem
+ * desenhou, ate o pedido expirar. Perder a venda em silencio e o pior dos
+ * mundos: nao ha erro para investigar e nao ha dinheiro.
+ */
+export type CardOnlineOutcome =
+  | 'AUTHORIZED'
+  | 'DECLINED'
+  | 'IN_PROCESS'
+  | 'CHALLENGE';
+
+/**
+ * O RETRATO DO CARTAO — quatro campos, e nenhum deles capaz de conter PAN.
+ *
+ * `last4` tem CHECK no banco exigindo exatamente quatro digitos: se um
+ * mapeamento futuro tentar escrever o numero inteiro aqui, o INSERT falha em
+ * vez de vazar.
+ */
+export interface CardOnlinePortrait {
+  brand: string | null;
+  last4: string | null;
+  authorizationCode: string | null;
+  threeDSStatus: string | null;
+}
+
+/**
+ * O QUE O NAVEGADOR PRECISA PARA DESENHAR O DESAFIO DO BANCO.
+ *
+ * Sao dados do PROVEDOR para o EMISSOR; nada aqui e nosso e nada aqui e
+ * segredo do portador. A senha do cliente e o app do banco vivem dentro do
+ * iframe que esta URL abre, e nunca passam por esta API.
+ */
+export interface CardOnlineChallenge {
+  externalResourceUrl: string;
+  /** Payload que o emissor espera de volta no POST do iframe. */
+  creq: string | null;
+}
+
+export interface CardOnlineCharge {
+  providerChargeId: string;
+  outcome: CardOnlineOutcome;
+  /** Status cru do provedor. Vai para auditoria, nunca para o cliente. */
+  providerStatus: string;
+  providerStatusDetail: string | null;
+  /** Preenchido SO em `DECLINED`. */
+  declineReason: CardDeclineReason | null;
+  /** Frase pronta para o cliente ler. Preenchida so em `DECLINED`. */
+  customerMessage: string | null;
+  /** Preenchido SO em `CHALLENGE`. */
+  challenge: CardOnlineChallenge | null;
+  card: CardOnlinePortrait;
+  /** Centavos que o provedor afirma ter capturado. Null = nao informou. */
+  paidCents: number | null;
+  feeCents: number | null;
+  settlementDateIso: string | null;
+  /** Conta que RECEBEU. A prova materializada, por execucao. */
+  accountRef: string;
+}
+
+/**
+ * Um provedor JA AMARRADO a uma conta. Nenhum metodo recebe escopo: quando
+ * voce tem esta instancia, "de quem e o dinheiro?" ja foi respondido e nao
+ * pode mais ser respondido errado.
+ */
+export interface CardOnlineProvider {
+  readonly provider: string;
+  readonly environment: PixOnlineEnvironment;
+  readonly accountRef: string;
+  /**
+   * A chave PUBLICA da conta que recebe — a que o navegador usa para tokenizar.
+   *
+   * PODE SER NULA, e isso nao e um descuido: contas vinculadas antes de esta
+   * coluna existir nao a tem, e o provedor pode nao devolve-la. Nula significa
+   * "esta filial nao oferece cartao" — a loja simplesmente nao mostra o
+   * formulario, que e infinitamente melhor que mostra-lo e falhar no ultimo
+   * toque. Ver `resolveOnlineCardPolicy`.
+   */
+  readonly publicKey: string | null;
+
+  createCardCharge(input: CardOnlineChargeInput): Promise<CardOnlineCharge>;
+}
+
+export type CardOnlineUnavailableReason =
+  | 'NO_ACCOUNT_LINKED'
+  | 'ACCOUNT_REVOKED'
+  | 'CREDENTIAL_UNREADABLE'
+  | 'NO_PUBLIC_KEY'
+  | 'DISABLED_FOR_BRANCH';
+
+/**
+ * A recusa TIPADA — a razao de esta porta existir, dita uma vez mais porque no
+ * cartao ela custa mais caro.
+ *
+ * "Sem credencial da filial, usa a do sistema" e uma linha que qualquer pessoa
+ * escreveria achando que esta ajudando, e que credita a conta errada sem
+ * nenhum sintoma. Ausencia de credencial e um ERRO e nao um valor: quem chama
+ * nao tem como confundi-lo com sucesso.
+ */
+export class CardOnlineProviderUnavailableError extends Error {
+  readonly name = 'CardOnlineProviderUnavailableError';
+  readonly code = 'CARD_ONLINE_PROVIDER_UNAVAILABLE';
+
+  constructor(
+    readonly reason: CardOnlineUnavailableReason,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export const CARD_ONLINE_UNAVAILABLE_MESSAGES: Readonly<
+  Record<CardOnlineUnavailableReason, string>
+> = Object.freeze({
+  NO_ACCOUNT_LINKED:
+    'Esta filial ainda nao vinculou uma conta de recebimento para cartao online.',
+  ACCOUNT_REVOKED:
+    'O vinculo da conta de recebimento foi revogado no provedor; refaca a autorizacao.',
+  CREDENTIAL_UNREADABLE:
+    'Credencial da conta de recebimento indisponivel para leitura.',
+  NO_PUBLIC_KEY:
+    'A conta vinculada nao publicou a chave usada para proteger o cartao no navegador; refaca a autorizacao.',
+  DISABLED_FOR_BRANCH: 'Cartao online desabilitado para esta filial.',
+});
+
+export function cardOnlineUnavailable(
+  reason: CardOnlineUnavailableReason,
+): CardOnlineProviderUnavailableError {
+  return new CardOnlineProviderUnavailableError(
+    reason,
+    CARD_ONLINE_UNAVAILABLE_MESSAGES[reason],
+  );
+}
+
+export const CARD_ONLINE_PROVIDER_REGISTRY = Symbol(
+  'CARD_ONLINE_PROVIDER_REGISTRY',
+);
+
+export interface CardOnlineProviderRegistry {
+  /**
+   * Devolve o provedor da filial ou LANCA. Nunca devolve `null`, e nunca
+   * devolve o provedor de outra filial.
+   */
+  for(scope: CardOnlineScope): Promise<CardOnlineProvider>;
+
+  /**
+   * Responde "esta filial consegue cobrar no cartao?" SEM abrir credencial e
+   * sem lancar, devolvendo junto a chave publica que a loja precisa publicar.
+   *
+   * Existe para a tela decidir se desenha o formulario; jamais para decidir
+   * cobranca — quem cobra chama `for()` e trata a recusa. Entre esta consulta e
+   * a cobranca o lojista pode ter revogado o vinculo no painel do provedor, e
+   * so a tentativa real descobre isso.
+   */
+  publicKeyFor(scope: CardOnlineScope): Promise<string | null>;
+}

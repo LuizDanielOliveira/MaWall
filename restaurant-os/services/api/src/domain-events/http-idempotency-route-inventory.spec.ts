@@ -78,11 +78,54 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // callback assinado, e um duplo clique aqui produz a mesma linha e outro
   // `state` — dois states validos para a mesma conta sao inofensivos porque
   // ambos apontam para ela.
-  total: 246,
-  required: 196,
-  explicitSkip: 50,
+  // +1 em `total` e `required` (26/08/2026): `POST /payments/accounts/mercadopago/unlink`,
+  // a outra metade da tela do vinculo. Entra como REQUIRED — e nao como skip,
+  // ao contrario do `/link` logo acima — porque as duas rotas nao fazem a mesma
+  // coisa apesar de parecerem simetricas: `/link` devolve uma URL e nada mais,
+  // enquanto `unlink` APAGA a credencial da filial e devolve o estado
+  // resultante. Sem recibo, uma retentativa da rede devolveria um retrato
+  // colhido depois, potencialmente ja com o lojista tendo revinculado — o
+  // operador leria "desvinculado" numa filial que voltou a cobrar.
+  //
+  // `execution: 'http'` porque o handler nao toca a rede: revogar aqui nao
+  // pede nada ao Mercado Pago (o token do lojista so morre quando ELE revoga no
+  // painel dele), entao o interceptor pode ser dono da transacao sem segurar
+  // conexao de banco esperando terceiro.
+  // +1 em `total` e `explicitSkip` (26/08/2026): `POST /billing/webhooks/mercadopago`,
+  // o aviso de que a MENSALIDADE foi paga. SIGNED_CALLBACK pela mesma razao do
+  // callback do Pix ao lado — HMAC do provedor sobre o manifesto, corpo sem
+  // autoridade, e a liquidacao decidida por re-consulta idempotente pela chave
+  // que emitiu a cobranca.
+  //
+  // Segredo PROPRIO e nao o do Pix: as duas contas do Mercado Pago sao
+  // diferentes (uma recebe as vendas do restaurante, a outra a mensalidade do
+  // MaWall) e cada uma assina com a sua chave.
+  // +7 em `total` (26/08/2026): o trilho da MAQUININHA, o unico deste modulo em
+  // que o cartao esta PRESENTE. Quatro entram como REQUIRED e tres como skip
+  // explicito, e a divisao nao segue o verbo — segue quem sofre o replay.
+  //
+  // REQUIRED (+4):
+  //  - `POST /payments/bills/:billId/terminal-charges` e o comando de dinheiro,
+  //    `execution: 'domain'` pela mesma divisao do Pix: o recibo fecha sobre a
+  //    intencao duravel e a ordem so sai para o aparelho DEPOIS do commit. O
+  //    replay que ele impede e concreto — sem recibo, o duplo toque do garcom
+  //    cria duas intencoes, a maquininha pede o cartao de novo, e o cliente
+  //    encosta achando que a primeira falhou. Sao duas cobrancas reais.
+  //  - `pair`, `:publicId/activate` e `DELETE :publicId` sao configuracao, e
+  //    ficam com `execution: 'http'` porque nao seguram transacao esperando
+  //    rede. O recibo importa por REPLAY e nao por duplo clique: trocar a
+  //    maquininha ativa da filial e uma escrita que uma retentativa perdida
+  //    poderia refazer por cima de uma troca que alguem ja fez nos segundos
+  //    seguintes — o aparelho voltaria a ser o que estava sem bateria.
+  //
+  // EXPLICIT SKIP (+3): `terminal/refresh`, `terminal/cancel` e
+  // `terminals/discover`, cada um justificado na entrada correspondente de
+  // `APPROVED_EXPLICIT_SKIPS`.
+  total: 255,
+  required: 201,
+  explicitSkip: 54,
   legacy: 0,
-  sha256: 'dfc4fa1ef4771ceda86bf80de4767cdc9279311a641de0475b403074c0240e15',
+  sha256: '5afb417a903feefe508fb464cf9dc5bec3c0a4dec54692f124ef9a793cc0e7fb',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -126,7 +169,29 @@ const APPROVED_EXPLICIT_SKIPS = {
     'PROVIDER_CONVERGENCE',
   'POST /payments/charges/:id/refresh': 'PROVIDER_CONVERGENCE',
   'POST /payments/charges/reconcile': 'PROVIDER_CONVERGENCE',
+  // O poll da maquininha enquanto o cliente esta com o cartao na mao. Mesma
+  // razao do `refresh` do Pix logo acima — um recibo guardaria a PRIMEIRA
+  // resposta —, com a janela encurtada: o garcom pergunta "e agora?" a cada
+  // segundo, e receber o estado de trinta segundos atras e a diferenca entre
+  // "peca para encostar o cartao" e "pronto".
+  'POST /payments/charges/:id/terminal/refresh': 'PROVIDER_CONVERGENCE',
+  // Mesmo rotulo do poll ao lado, argumento MAIS FORTE: o desfecho desta rota e
+  // uma corrida com o cliente, e nao uma consulta. Um recibo devolveria
+  // "cancelei" — o veredito da primeira tentativa — para uma segunda feita
+  // depois de ele ja ter pago, e a tela reabriria uma conta que tem dinheiro
+  // dentro. Isso produz dinheiro na conta do lojista sem cobranca
+  // correspondente, que e o unico estado deste modulo que ninguem procura,
+  // porque nao esta registrado em lugar nenhum. Sem recibo, o `ALREADY_PAID` do
+  // provedor chega inteiro e liquida pela chave derivada `payment-charge:{id}`.
+  'POST /payments/charges/:id/terminal/cancel': 'PROVIDER_CONVERGENCE',
+  // POST por CUSTO e nao por efeito: le a lista de aparelhos da conta do
+  // lojista para a tela de pareamento. Nao escreve linha nenhuma, nao move
+  // dinheiro e nao troca credencial — um recibo aqui gravaria journal a cada
+  // abertura de tela para congelar uma resposta que o lojista abriu a tela
+  // justamente para ver atualizada (ele acabou de ligar a maquininha nova).
+  'POST /payments/terminals/discover': 'READ_ONLY_POST',
   'POST /payments/accounts/mercadopago/link': 'READ_ONLY_POST',
+  'POST /billing/webhooks/mercadopago': 'SIGNED_CALLBACK',
   'POST /payments/webhooks/mercadopago': 'SIGNED_CALLBACK',
   'POST /payments/webhooks/pagseguro': 'SIGNED_CALLBACK',
   'POST /platform/background-jobs/dead-letter/:id/discard':
@@ -201,6 +266,13 @@ const CRITICAL_COMMAND_ROUTES = {
   // PagBank DEPOIS do commit. Embrulhar o handler inteiro seria segurar banco e
   // trava da conta esperando a rede do provedor.
   'POST /payments/bills/:billId/pix-charges': 'payment.pix-charge.create',
+  // A cobranca na maquininha entra aqui pela mesma divisao do Pix acima, e o
+  // que fica FORA da transacao e mais caro: a fase 2 acende um aparelho e a
+  // resposta dele depende de uma pessoa procurando o cartao na carteira.
+  // Embrulhar o handler inteiro no interceptor seguraria a conexao do Postgres
+  // e a trava da comanda por esse tempo — em toda cobranca, na hora do rush.
+  'POST /payments/bills/:billId/terminal-charges':
+    'payment.terminal-charge.create',
   'POST /public/v1/s/:storeSlug/orders': 'public-order.create',
   'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel': 'public-order.cancel',
   'POST /stock-movements/adjustment': 'stock.adjustment',

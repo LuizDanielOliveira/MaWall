@@ -78,6 +78,17 @@
   min-width: 0;
 }
 
+/*
+ * Os dois paineis do dinheiro empilhados na aba "Recebimento": a conta que
+ * recebe e a maquininha pareada. Ficam na MESMA aba porque a segunda pergunta
+ * so tem resposta depois da primeira — sem conta vinculada nao ha como falar
+ * com aparelho nenhum.
+ */
+.set-money-panels {
+  display: grid;
+  gap: 1.75rem;
+}
+
 .set-panel {
   display: flex;
   flex-direction: column;

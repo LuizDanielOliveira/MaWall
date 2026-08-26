@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readCatalogSource } from "./locale-catalog.mjs";
 import test from "node:test";
 
 /**
@@ -23,14 +24,17 @@ const painel = readFileSync(
   new URL("../components/settings/AlertDeliveryPanel.tsx", import.meta.url),
   "utf8",
 );
-const ptBR = readFileSync(
-  new URL("../i18n/locales/pt-BR.ts", import.meta.url),
-  "utf8",
-);
-const enUS = readFileSync(
-  new URL("../i18n/locales/en-US.ts", import.meta.url),
-  "utf8",
-);
+/*
+ * NUCLEO + PARTES, e nao so o nucleo.
+ *
+ * `settings.alertDelivery` mudou de arquivo em 26/08/2026 quando o namespace
+ * `settings` saiu do catalogo base para uma parte lazy. Um contrato que le so
+ * o nucleo passaria a nao enxergar exatamente as frases que ele existe para
+ * cobrar — e ficaria verde sobre um catalogo vazio, que e a pior forma de
+ * passar. `readCatalogSource` le nucleo e partes como um texto so.
+ */
+const ptBR = readCatalogSource("pt-BR");
+const enUS = readCatalogSource("en-US");
 
 /** Todo motivo que o modulo sabe produzir precisa existir nos DOIS catalogos. */
 const MOTIVOS = [

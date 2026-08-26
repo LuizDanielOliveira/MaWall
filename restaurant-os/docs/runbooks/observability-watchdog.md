@@ -35,7 +35,52 @@ impede a ativacao. Todo sinal que carrega identidade (fleet/version da API,
 health/version de admin e menu, manifest de backup e heartbeat synthetic) deve
 publicar exatamente esse SHA. Divergencia nunca vira verde: gera
 `RELEASE_IDENTITY_DIVERGED` imediatamente, com gravidade SEV2 porque a venda
-pode seguir enquanto o release misturado e concluido ou revertido.
+segue enquanto a mistura e resolvida.
+
+### `RELEASE_IDENTITY_DIVERGED`: a assimetria que este alerta esconde
+
+O SHA esperado e o `--tag` do deploy do **proprio Worker**. O vigia nao consulta
+uma fonte de verdade externa sobre "qual e o release corrente": ele julga a
+frota inteira contra a versao que ele mesmo recebeu por ultimo. A consequencia e
+que uma publicacao que atualize API, admin e menu e **esqueca o
+`wrangler deploy --tag <sha>` do watchdog** produz SEV2 com a frota impecavel —
+o vigia acusa o mundo de estar errado porque quem ficou para tras foi ele.
+
+Foi o incidente de 26/08/2026, 07:55: `api-version` e `api-fleet` abriram SEV2
+com `versão=f4875ba0d63f`, que era exatamente o HEAD de `origin/main` (merge do
+PR #100). A API estava certa e atual; o Worker e que rodava com um tag anterior.
+
+O proprio codigo do erro ja carrega uma prova lateral: `validateApiFleet` exige
+`ok: true` e `problems` vazio **antes** de a identidade ser conferida. Frota
+degradada sai como `FLEET_UNHEALTHY`. Se o que chegou foi
+`RELEASE_IDENTITY_DIVERGED`, a frota esta internamente consistente e o unico
+desacordo e de carimbo de versao.
+
+Por isso o detalhe tecnico do alerta publica **os dois lados**:
+
+```
+... | versão=f4875ba0d63f | versão esperada=0123456789ab | guia=observability-watchdog
+```
+
+Ambos passam pelo mesmo corte de 12 caracteres (`shortSha`, em `buildAlert`),
+justamente para poderem ser lidos um contra o outro sem contar digitos. E essa
+comparacao — e so ela — que separa os dois casos:
+
+- **`versão esperada` bate com o HEAD do `main`, `versão` esta atras dele:** a
+  publicacao da frota travou no meio. Concluir ou reverter o release e a acao.
+- **`versão` bate com o HEAD do `main`, `versão esperada` esta atras dele:** o
+  esquecido foi o vigia. A acao e o re-tag do watchdog (armadilha 2 da secao
+  "Bindings e valores"), e **reverter aqui derrubaria a versao correta**.
+
+Confira com `git rev-parse origin/main` e, se preciso, `git log --oneline` entre
+os dois SHAs. O campo so aparece quando existe: alerta que nao e de divergencia
+mantem a linha tecnica byte a byte como antes.
+
+O vigia nao afirma qual dos dois lados envelheceu porque genuinamente nao tem
+como saber, e por isso o texto de acao do dono manda comparar em vez de mandar
+reverter — a versao anterior desse texto sugeria "concluir ou reverter a
+publicacao" sem dizer contra o que, e no dia 26/08 o palpite obediente teria
+tirado producao de cima do HEAD do `main`.
 
 O backup so passa quando o ultimo manifest COMMITTED tem schema/allowlist
 validos, ambiente, chave canonica e prefixo corretos, idade maxima de 30 horas,
@@ -66,6 +111,12 @@ Desde 15/08 às 16:10, há 2 horas e 40 min.
 O que fazer: Pare de lançar pedidos novos no sistema, anote no papel e chame o suporte. Não feche o caixa até normalizar.
 Detalhe técnico: verificação=api-ready | erro=HTTP_UNAVAILABLE | gravidade=SEV1 | ambiente=production | falhas seguidas=2 | guia=observability-watchdog
 ```
+
+A ultima linha e montada campo a campo e cada um so entra quando existe:
+`versão=` aparece em alerta que carrega identidade de release, e
+`versão esperada=` **so** em `RELEASE_IDENTITY_DIVERGED` (ver a secao dedicada
+acima). Nenhum outro alerta ganhou campo novo, e ha teste fixando o texto exato
+de varios deles.
 
 Marcadores: 🔴 SEV1, 🟡 SEV2, 🔵 SEV3, 🟢 recuperacao. Horario no fuso
 `America/Sao_Paulo`. O texto e limitado aos 2000 caracteres do Discord e continua

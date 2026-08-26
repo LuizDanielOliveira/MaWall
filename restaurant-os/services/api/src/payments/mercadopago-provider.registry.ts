@@ -102,6 +102,145 @@ export function ambienteDoToken(token: string): PixOnlineEnvironment {
   return token.startsWith('TEST-') ? 'sandbox' : 'production';
 }
 
+/**
+ * A CONTA ABERTA — um retrato so, para os dois trilhos.
+ *
+ * `publicKey` viaja junto de proposito, mesmo o Pix nao usando: ela e um campo
+ * DA MESMA CONTA, gravado na mesma escrita do vinculo. Um retrato que trouxesse
+ * o token de uma conta e obrigasse a segunda consulta para a chave publica
+ * abriria a janela em que as duas descrevem contas diferentes — o navegador
+ * tokenizando para um lado enquanto a API cobra do outro.
+ */
+export interface ContaDoMercadoPago {
+  accountId: string;
+  accessToken: string;
+  accountRef: string;
+  publicKey: string | null;
+}
+
+export type MercadoPagoAccountFailure =
+  | 'NO_ACCOUNT_LINKED'
+  | 'ACCOUNT_REVOKED'
+  | 'CREDENTIAL_UNREADABLE';
+
+/**
+ * Recusa NEUTRA de trilho. Cada registry a traduz para o vocabulario da sua
+ * porta (`pixOnlineUnavailable`, `cardOnlineUnavailable`).
+ *
+ * Ela existe para que a resolucao da conta nao precise saber se quem perguntou
+ * vai emitir um QR ou cobrar um cartao. No dia em que houver um terceiro
+ * trilho, a resposta a "de quem e esta conta e da para abrir?" continua sendo
+ * uma so.
+ */
+export class MercadoPagoAccountError extends Error {
+  readonly name = 'MercadoPagoAccountError';
+  constructor(readonly reason: MercadoPagoAccountFailure) {
+    super(reason);
+  }
+}
+
+export interface ResolucaoDeConta {
+  prisma: PrismaService;
+  secrets: SecretResolverService;
+  refresher?: MercadoPagoTokenRefresher;
+}
+
+/**
+ * DE QUEM E A CONTA DESTA FILIAL, E DA PARA ABRIR? — uma implementacao, e uma so.
+ *
+ * Esta funcao e livre e nao um metodo porque ela e compartilhada por DOIS
+ * registries (Pix e cartao) que nao herdam um do outro. Duplica-la seria criar
+ * dois relogios para a pergunta mais cara do sistema: quem recebe o dinheiro. O
+ * dia em que as duas copias divergissem, uma filial cobraria cartao numa conta
+ * e Pix em outra, e nada ficaria vermelho.
+ *
+ * A ORDEM IMPORTA: renovar antes de abrir. O Mercado Pago devolve 180 dias, o
+ * que significa que a primeira quebra chegaria meio ano depois do vinculo, com
+ * ninguem lembrando de onde ela vem. Se o renovador diz que nao conseguiu, o
+ * vinculo esta revogado — usar o token velho so trocaria um erro claro por um
+ * 401 no meio da cobranca.
+ */
+export async function resolverContaDoMercadoPago(
+  deps: ResolucaoDeConta,
+  scope: PixOnlineScope,
+): Promise<ContaDoMercadoPago> {
+  const conta = await deps.prisma.paymentProviderAccount.findFirst({
+    where: {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      provider: MERCADOPAGO_PROVIDER,
+      status: 'ACTIVE',
+    },
+    select: {
+      id: true,
+      credentialRef: true,
+      externalAccountRef: true,
+      publicKey: true,
+    },
+  });
+
+  /*
+   * Estes dois nulos sao teoricamente impossiveis: ha um CHECK no banco
+   * exigindo `credentialRef` e `externalAccountRef` nao-nulos quando o status e
+   * ACTIVE. A verificacao fica assim mesmo porque o CHECK protege o BANCO e
+   * este codigo tambem roda contra dubles de teste, onde o CHECK nao existe — e
+   * um duble que devolve ACTIVE sem credencial deve falhar como falha em
+   * producao, nao explodir com TypeError numa linha adiante.
+   */
+  if (!conta?.credentialRef || !conta.externalAccountRef) {
+    throw new MercadoPagoAccountError('NO_ACCOUNT_LINKED');
+  }
+
+  const accessToken = await abrirToken(deps, scope, {
+    id: conta.id,
+    credentialRef: conta.credentialRef,
+  });
+
+  return {
+    accountId: conta.id,
+    accessToken,
+    accountRef: conta.externalAccountRef,
+    publicKey: conta.publicKey ?? null,
+  };
+}
+
+async function abrirToken(
+  deps: ResolucaoDeConta,
+  scope: PixOnlineScope,
+  conta: { id: string; credentialRef: string },
+): Promise<string> {
+  if (deps.refresher) {
+    const renovado = await deps.refresher.freshAccessToken({
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      accountId: conta.id,
+    });
+    if (!renovado) throw new MercadoPagoAccountError('ACCOUNT_REVOKED');
+    return renovado;
+  }
+
+  let plaintext: string;
+  try {
+    plaintext = await deps.secrets.resolve(conta.credentialRef, {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      provider: MERCADOPAGO_PROVIDER,
+    });
+  } catch {
+    /*
+     * O catch e NU de proposito: a excecao do cofre pode carregar a ref e o
+     * digest do escopo, e nada disso deve subir por um caminho que termina em
+     * log de requisicao. Quem trata sabe o que fazer com
+     * `CREDENTIAL_UNREADABLE`; o detalhe fica no cofre.
+     */
+    throw new MercadoPagoAccountError('CREDENTIAL_UNREADABLE');
+  }
+
+  const par = parseTokenPair(plaintext);
+  if (!par) throw new MercadoPagoAccountError('CREDENTIAL_UNREADABLE');
+  return par.accessToken;
+}
+
 @Injectable()
 export class MercadoPagoProviderRegistry implements PixOnlineProviderRegistry {
   constructor(
@@ -116,27 +255,25 @@ export class MercadoPagoProviderRegistry implements PixOnlineProviderRegistry {
   ) {}
 
   async for(scope: PixOnlineScope): Promise<PixOnlineProvider> {
-    const conta = await this.activeAccount(scope);
-    if (!conta) throw pixOnlineUnavailable('NO_ACCOUNT_LINKED');
-
-    /*
-     * Estes dois nulos sao teoricamente impossiveis: ha um CHECK no banco
-     * exigindo `credentialRef` e `externalAccountRef` nao-nulos quando o status
-     * e ACTIVE. A verificacao fica assim mesmo porque o CHECK protege o BANCO e
-     * este codigo tambem roda contra dublês de teste, onde o CHECK nao existe —
-     * e um dublê que devolve ACTIVE sem credencial deve falhar como falha em
-     * producao, nao explodir com TypeError numa linha adiante.
-     */
-    if (!conta.credentialRef || !conta.externalAccountRef) {
-      throw pixOnlineUnavailable('NO_ACCOUNT_LINKED');
+    let conta: ContaDoMercadoPago;
+    try {
+      conta = await resolverContaDoMercadoPago(
+        { prisma: this.prisma, secrets: this.secrets, refresher: this.refresher },
+        scope,
+      );
+    } catch (error) {
+      // A traducao para o vocabulario DESTE trilho. O resolvedor nao sabe se
+      // quem perguntou vai emitir um QR ou cobrar um cartao, e nao deve saber.
+      if (error instanceof MercadoPagoAccountError) {
+        throw pixOnlineUnavailable(error.reason);
+      }
+      throw error;
     }
 
-    const accessToken = await this.accessToken(scope, conta);
-
     const credential: MercadoPagoCredential = {
-      accessToken,
-      accountRef: conta.externalAccountRef,
-      environment: ambienteDoToken(accessToken),
+      accessToken: conta.accessToken,
+      accountRef: conta.accountRef,
+      environment: ambienteDoToken(conta.accessToken),
       notificationUrl: this.notificationUrl(),
     };
     return new MercadoPagoPixClient(credential, this.http);
@@ -150,66 +287,16 @@ export class MercadoPagoProviderRegistry implements PixOnlineProviderRegistry {
    * tentativa real descobre isso.
    */
   async availableFor(scope: PixOnlineScope): Promise<boolean> {
-    const conta = await this.activeAccount(scope);
-    return Boolean(conta?.credentialRef && conta.externalAccountRef);
-  }
-
-  private activeAccount(scope: PixOnlineScope) {
-    return this.prisma.paymentProviderAccount.findFirst({
+    const conta = await this.prisma.paymentProviderAccount.findFirst({
       where: {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
         provider: MERCADOPAGO_PROVIDER,
         status: 'ACTIVE',
       },
-      select: { id: true, credentialRef: true, externalAccountRef: true },
+      select: { credentialRef: true, externalAccountRef: true },
     });
-  }
-
-  /**
-   * Abre a credencial da filial — renovando antes, se houver renovador.
-   *
-   * A ordem importa. Renovar primeiro e abrir depois evita o caso em que o
-   * token guardado ja venceu: o Mercado Pago devolve 180 dias, o que significa
-   * que a primeira quebra chegaria meio ano depois do vinculo, com ninguem
-   * lembrando de onde ela vem. Se o renovador diz que nao conseguiu, o vinculo
-   * esta revogado — usar o token velho so trocaria um erro claro por um 401 no
-   * meio da cobranca.
-   */
-  private async accessToken(
-    scope: PixOnlineScope,
-    conta: { id: string; credentialRef: string | null },
-  ): Promise<string> {
-    if (this.refresher) {
-      const renovado = await this.refresher.freshAccessToken({
-        tenantId: scope.tenantId,
-        branchId: scope.branchId,
-        accountId: conta.id,
-      });
-      if (!renovado) throw pixOnlineUnavailable('ACCOUNT_REVOKED');
-      return renovado;
-    }
-
-    let plaintext: string;
-    try {
-      plaintext = await this.secrets.resolve(conta.credentialRef as string, {
-        tenantId: scope.tenantId,
-        branchId: scope.branchId,
-        provider: MERCADOPAGO_PROVIDER,
-      });
-    } catch {
-      /*
-       * O catch e NU de proposito: a excecao do cofre pode carregar a ref e o
-       * digest do escopo, e nada disso deve subir por um caminho que termina em
-       * log de requisicao. Quem trata sabe o que fazer com
-       * `CREDENTIAL_UNREADABLE`; o detalhe fica no cofre.
-       */
-      throw pixOnlineUnavailable('CREDENTIAL_UNREADABLE');
-    }
-
-    const par = parseTokenPair(plaintext);
-    if (!par) throw pixOnlineUnavailable('CREDENTIAL_UNREADABLE');
-    return par.accessToken;
+    return Boolean(conta?.credentialRef && conta.externalAccountRef);
   }
 
   private notificationUrl(): string {

@@ -22,6 +22,8 @@ const paymentMethodKey: Record<PaymentMethod, string> = {
   PIX_EXTERNAL: "cash.paymentMethod.pixExternal",
   PIX_ONLINE: "cash.paymentMethod.pixOnline",
   CARD_ONLINE: "cash.paymentMethod.cardOnline",
+  CARD_TERMINAL_CREDIT: "cash.paymentMethod.cardTerminalCredit",
+  CARD_TERMINAL_DEBIT: "cash.paymentMethod.cardTerminalDebit",
   VOUCHER: "cash.paymentMethod.voucher",
   COURTESY: "cash.paymentMethod.courtesy",
   PENDING: "cash.paymentMethod.pending",

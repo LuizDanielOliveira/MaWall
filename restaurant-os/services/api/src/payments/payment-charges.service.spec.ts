@@ -60,6 +60,24 @@ function buildService(overrides: {
      * o campo e o teste nunca tem, quem esta errado e o teste.
      */
     environment: 'sandbox',
+    /*
+     * `accountRef` E A CONTA QUE VAI RECEBER, gravada pela fase 1.
+     *
+     * A coluna e `String?` so por causa de linhas anteriores ao registry por
+     * filial; toda cobranca nova carrega o valor. Sem ele aqui, a guarda de
+     * "a conta nao pode ter mudado entre as duas fases" (`exigirMesmaConta`)
+     * nunca era exercitada — `if (charge.accountRef && ...)` saia curto. O
+     * valor e o mesmo `CONTA_DE_TESTE` que o duble do registry devolve, entao
+     * os casos existentes passam pela guarda em vez de contorna-la.
+     */
+    accountRef: '516844801',
+    /*
+     * `rail` pela MESMA razao do campo acima: a coluna e
+     * `PaymentChargeRail @default(PIX)` e nao aceita nulo, entao producao
+     * sempre tem valor. Quando a guarda de trilho chegou (o Pix reaproveitava
+     * cobranca da maquininha), `undefined !== 'PIX'` recusou casos legitimos.
+     */
+    rail: 'PIX',
     amountCents: 5000,
     status: 'PENDING',
     paidAt: null,
@@ -79,8 +97,17 @@ function buildService(overrides: {
   const rowsById = new Map<string, Record<string, unknown>>([
     [chargeRow.id, chargeRow],
   ]);
-  if (overrides.activeCharge) {
-    rowsById.set(String(overrides.activeCharge.id), overrides.activeCharge);
+  /*
+   * O default da coluna aplicado no duble, e nao caso a caso: um `activeCharge`
+   * escrito a mao sem `rail` descreveria uma linha que o banco nao consegue
+   * produzir. Quem quiser testar OUTRO trilho declara `rail` no literal, e este
+   * `??` sai do caminho.
+   */
+  const activeCharge = overrides.activeCharge
+    ? { rail: 'PIX', ...overrides.activeCharge }
+    : overrides.activeCharge;
+  if (activeCharge) {
+    rowsById.set(String(activeCharge.id), activeCharge);
   }
   type ChargeWhere = { where?: { tenantId_branchId_id?: { id?: string } } };
   type ChargeWrite = ChargeWhere & { data: Record<string, unknown> };
@@ -170,9 +197,9 @@ function buildService(overrides: {
         .mockImplementation(({ where }: { where?: { status?: unknown } }) =>
           Promise.resolve(
             where?.status
-              ? overrides.activeCharge === undefined
+              ? activeCharge === undefined
                 ? null
-                : overrides.activeCharge
+                : activeCharge
               : chargeRow,
           ),
         ),

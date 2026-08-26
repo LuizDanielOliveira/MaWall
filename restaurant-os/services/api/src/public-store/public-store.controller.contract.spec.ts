@@ -174,6 +174,17 @@ describe('PublicStoreController PUB-01 contracts', () => {
    * valer para UMA delas — entao a linha do Pix desliga a capacidade
    * explicitamente. O que este contrato mede continua igual e continua valendo:
    * a recusa acontece na precondicao, antes do handler de dominio.
+   *
+   * EM 26/08/2026 A LINHA DO CARTAO PRECISOU DA MESMA COLUNA, pelo mesmo
+   * motivo mecanico: o dono aprovou BLK-CARD-001
+   * (docs/releases/cartao-online-decisao-do-dono-2026-08-26.md), a entrada saiu
+   * de BETA_BLOCKED_CONDITIONAL_CAPABILITIES e `NODE_ENV: 'production'` parou
+   * de derrubar a capacidade sozinho. Note o que isso muda no que o caso
+   * afirma, porque nao e pouco: antes ele provava que a PAREDE DE CATALOGO
+   * fechava o cartao; agora prova que a CAPACIDADE DESLIGADA fecha o cartao —
+   * e essa e a unica fechadura que sobrou nesta camada. Se alguem apagar a
+   * condicao do controller, este caso fica vermelho, que e exatamente o
+   * servico que ele tem de prestar depois da parede sair.
    */
   it.each([
     [
@@ -207,7 +218,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE,
       },
       'Cartao online indisponivel',
-      {},
+      { PUBLIC_CARD_ONLINE: 'false' },
     ],
   ])(
     'producao recusa %s antes do handler de dominio',
@@ -224,6 +235,54 @@ describe('PublicStoreController PUB-01 contracts', () => {
       expect(orders.create).not.toHaveBeenCalled();
     },
   );
+
+  /*
+   * A OUTRA METADE DA MESMA MOEDA, e ela precisou ser escrita em 26/08/2026.
+   *
+   * A tabela acima prova que a capacidade DESLIGADA fecha o cartao. Sozinha,
+   * ela e verdadeira nos dois mundos: com a parede de catalogo de pe (que
+   * forcava `false` em producao) e sem ela. Ou seja, depois que BLK-CARD-001
+   * foi aprovado, NENHUM caso deste arquivo notaria a parede voltando — e um
+   * arquivo que nao nota a volta da parede tambem nao afirma a saida dela.
+   *
+   * Este caso e o que falta: em producao, com a capacidade LIGADA, o cartao
+   * atravessa a precondicao e chega ao dominio. Repor a entrada em
+   * BETA_BLOCKED_CONDITIONAL_CAPABILITIES deixa este caso vermelho, que e
+   * exatamente o servico que ele existe para prestar.
+   *
+   * A SEGUNDA ASSERÇÃO É O LIMITE, e vale tanto quanto a primeira: no MESMO
+   * ambiente de producao, com a env pedindo vale-refeicao igualmente ligado, o
+   * vale continua barrado. A saida do cartao nao pode ser lida como "producao
+   * parou de fechar coisas".
+   */
+  it('producao com a capacidade ligada deixa o cartao chegar ao dominio, sem soltar o vale', async () => {
+    const cartao = buildController({ NODE_ENV: 'production' });
+
+    await cartao.controller.create(
+      STORE,
+      { ...request(), paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE },
+      '203.0.113.7',
+      REQUEST_ID,
+    );
+
+    expect(cartao.runTransactional).toHaveBeenCalledTimes(1);
+    expect(cartao.orders.create).toHaveBeenCalledTimes(1);
+
+    const vale = buildController({ NODE_ENV: 'production' });
+
+    await expect(
+      vale.controller.create(
+        STORE,
+        {
+          ...request(),
+          paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
+        },
+        '203.0.113.7',
+        REQUEST_ID,
+      ),
+    ).rejects.toThrow('Vale-refeicao indisponivel');
+    expect(vale.orders.create).not.toHaveBeenCalled();
+  });
 
   it.each([
     PublicOrderPaymentIntent.PIX_ONLINE,
@@ -323,11 +382,18 @@ describe('PublicStoreController PUB-01 contracts', () => {
        * `null`, e nao um objeto com `mode: disabled`.
        *
        * Os dois significam coisas diferentes e a diferenca e o que este
-       * contrato protege: `null` e "esta API nao tem cartao" (capability
-       * fechada por BLK-CARD-001, que e o estado de hoje), enquanto
+       * contrato protege: `null` e "esta API nao tem cartao", enquanto
        * `{ mode: disabled }` seria uma instalacao COM cartao cuja filial
        * escolheu nao usar. Se um dia esta linha virar objeto sem ninguem
-       * mexer na capability, alguem afrouxou a parede.
+       * mexer na configuracao acima, alguem afrouxou a fechadura.
+       *
+       * ATE 26/08/2026 O `null` VINHA DE GRACA, pela parede de catalogo:
+       * BLK-CARD-001 forcava PUBLIC_CARD_ONLINE a false em producao, e a
+       * config deste caso nem precisava mencionar a chave. O dono aprovou o
+       * bloqueio naquele dia; a parede saiu, e o `null` agora vem de a config
+       * acima NAO declarar PUBLIC_CARD_ONLINE — ausencia resolve false, que e
+       * o fail-closed do catalogo. Mesmo valor esperado, fechadura diferente,
+       * e vale saber qual e quando este caso ficar vermelho um dia.
        */
       card: null,
     });

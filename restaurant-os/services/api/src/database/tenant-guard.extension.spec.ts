@@ -1227,6 +1227,159 @@ describe('tenant-guard', () => {
       ).toBeNull();
     });
 
+    /**
+     * COMENTARIO DE SQL: a limpeza nao pode abrir uma porta, e o jeito de
+     * provar isso e atacar por dentro.
+     *
+     * O QUE ACONTECEU. Ate 26/08/2026 o classificador recusava QUALQUER
+     * statement que contivesse `--` ou uma sequencia de bloco, sem tentar ler.
+     * Era honesto enquanto ninguem soubesse separar comentario de codigo, e
+     * custou caro: o SELECT de `PaymentCharge` que decide se cancelar uma
+     * entrega exige estorno PROVA o tenant e carrega cinco linhas de comentario
+     * explicando a escolha dos trilhos. Resultado, em producao: cancelar
+     * qualquer entrega com conta morria com `RawSqlTenantScopeError`, um erro
+     * sem mapeamento HTTP — 500 opaco onde o dominio tinha um 409 pronto.
+     *
+     * A limpeza agora entrega ao classificador o que o Postgres REALMENTE
+     * executa. O risco de fazer isso e inverter o sinal: apagar de menos ainda
+     * recusa demais (barulhento, e alguem conserta), mas apagar DE MAIS aceita
+     * um statement perigoso — o `OR TRUE` some da vista do classificador e
+     * continua indo para o banco. Estes casos existem para prender essa
+     * inversao, e o par de linhas comentada/executada e o coracao deles.
+     */
+    it('comentario de SQL some da classificacao sem esconder o que o banco executa', () => {
+      const scoped = 'SELECT * FROM "Order" WHERE "tenantId" = $1';
+
+      // O caso que estava quebrado: predicado provado, comentario ao lado.
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [`${scoped}\n  -- os DOIS trilhos, e nao a constante antiga`, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBe('tenant-predicate');
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [`SELECT * FROM "Order" /* por que os dois */ WHERE "tenantId" = $1`, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBe('tenant-predicate');
+
+      /*
+       * O PAR QUE IMPORTA. No Postgres `--` acaba no fim da LINHA, e a
+       * normalizacao troca `\n` por espaco DEPOIS. Se a limpeza rodasse sobre o
+       * texto normalizado, o `OR TRUE` da linha seguinte pareceria comentado —
+       * sumiria da classificacao e iria para o banco assim mesmo. Este e o
+       * unico jeito de a limpeza virar bypass, e as duas linhas abaixo o
+       * prendem: comentado passa, executado nao.
+       */
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [`${scoped} /* OR TRUE */`, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBe('tenant-predicate');
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [`${scoped} -- nota\n OR TRUE`, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [`${scoped} -- nota\n UNION SELECT * FROM "Order"`, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [`${scoped} -- nota\n ; SELECT 1`, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBeNull();
+
+      /*
+       * `--` DENTRO DE LITERAL: o tokenizador acerta, e o statement e recusado
+       * mesmo assim — de proposito, e vale registrar por que.
+       *
+       * O tokenizador NAO apaga nada ali dentro: `'-- x'` e texto, e apagar
+       * inventaria um SQL que ninguem escreveu (levando o predicado junto).
+       * Como consequencia o `--` SOBREVIVE ate `hasTenantPredicate`, que recusa
+       * qualquer texto com `--`, `/*`, `*` + `/` ou `;` — e o veredito final e
+       * `null`.
+       *
+       * Isso e recusa por conservadorismo, nao defeito: escrever um literal com
+       * `--` em SQL cru fica indisponivel, e o call site usa o ORM. O que
+       * importa e a DIRECAO do erro — o guarda erra recusando, nunca aceitando.
+       * Se um dia esta linha comecar a devolver `tenant-predicate`, alguem
+       * afrouxou o classificador e este caso e quem avisa.
+       */
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [`SELECT * FROM "Order" WHERE "note" = '-- nao e comentario' AND "tenantId" = $1`, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      // E o mesmo literal SEM `--` passa: nao e o literal que incomoda.
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [`SELECT * FROM "Order" WHERE "note" = 'texto' AND "tenantId" = $1`, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBe('tenant-predicate');
+
+      // FECHA FECHADO no que nao sabe tokenizar. `null` aqui e recusa, e recusa
+      // e o lado seguro de errar: literal aberto, bloco aberto, bloco aninhado
+      // sem fechar, e `$` solto (dollar-quoting) nao viram "aceito por duvida".
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [`${scoped} -- nota\n AND "note" = 'aberto`, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [`${scoped} /* aberto`, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [`${scoped} /* a /* b */`, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      // Bloco ANINHADO e fechado nos dois niveis: o Postgres aninha, entao
+      // contar profundidade e o unico jeito de achar o fechamento certo.
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [`${scoped} /* a /* b */ c */`, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBe('tenant-predicate');
+
+      // Sem comentario nenhum o texto sai byte a byte igual — o comportamento
+      // de antes desta limpeza continua exatamente onde estava.
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [scoped, 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBe('tenant-predicate');
+    });
+
     it('findForeignTenantId acha tenant alheio em qualquer profundidade e ignora o próprio', () => {
       const proprio = {
         users: [{ tenantId: 't1', roles: [{ role: { tenantId: 't1' } }] }],

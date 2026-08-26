@@ -12,12 +12,25 @@ const explicitOff = Object.fromEntries(
 );
 
 /*
- * CANARIO DO PIX (25/08/2026) — UM valor, para a reversao ser barata.
+ * DOIS TRILHOS DE DINHEIRO JA SAIRAM DA PAREDE DE CATALOGO — UM valor por
+ * trilho, para a reversao ser barata.
  *
- * PUBLIC_PIX_ONLINE saiu de BETA_BLOCKED_CONDITIONAL_CAPABILITIES como canario
- * com criterio de reversao (o porque esta escrito em release-capabilities.ts).
- * Se a conciliacao D+1 nao vier ou nao bater, a entrada volta la — e AQUI so
- * este booleano e as duas linhas de arrayContaining mudam junto.
+ * PUBLIC_PIX_ONLINE saiu de BETA_BLOCKED_CONDITIONAL_CAPABILITIES em
+ * 25/08/2026, como canario com criterio de reversao: se a conciliacao D+1 nao
+ * vier ou nao bater, a entrada volta.
+ *
+ * PUBLIC_CARD_ONLINE saiu em 26/08/2026, e o motivo tem outra forma. BLK-CARD-001
+ * sempre foi `BLOCKED_EXTERNAL_CONTRACT` com dono Owner/Payments/Legal, nunca
+ * `NOT_CERTIFIED`: a acao registrada era "aprovar provider/modelo, KYC, 3DS,
+ * antifraude e escopo PCI". Nenhum teste fecha um bloqueio desses — o proprio
+ * comentario da entrada dizia isso com todas as letras. O que o fecha e a
+ * assinatura de quem o bloqueio nomeava como dono, e ela foi dada. O criterio
+ * de reversao tambem foi escrito ANTES, em
+ * docs/releases/cartao-online-decisao-do-dono-2026-08-26.md.
+ *
+ * O porque de cada saida esta em release-capabilities.ts. Se qualquer um dos
+ * dois precisar voltar, a entrada volta LA — e AQUI so o booleano
+ * correspondente e as linhas de arrayContaining que ele governa mudam junto.
  *
  * "BARATA" É DENTRO DESTE ARQUIVO, E O NÚMERO INTEIRO É OUTRO. A reversao
  * completa toca OITO arquivos, e escrever so o pedaco local seria subestimar
@@ -31,16 +44,28 @@ const explicitOff = Object.fromEntries(
  *   6. scripts/tests/release-candidate.test.mjs
  *   7. docs/releases/rel-00-beta-candidate.json
  *   8. docs/releases/rel-01-rehearsal.template.json
- * O kill-switch RÁPIDO nao e nenhum desses: e `PUBLIC_PIX_ONLINE=false` na env
- * de producao, que por desenho NAO invalida a evidencia de release enquanto o
- * canario corre (ver BETA_PROFILE_CANARY_REVERSIBLE). Estes oito sao a
+ * A lista valeu para o Pix em 25/08 e valeu de novo para o cartao em 26/08, sem
+ * um ponto a mais nem a menos — e essa e a evidencia de que ela esta certa.
+ * Alem dela, `config/rel-sha-001-release-identity.spec.ts` e
+ * `scripts/tests/release-rehearsal.test.mjs` precisam de um alvo ainda proibido
+ * para o caso negativo deles; hoje esse alvo e TERMINAL_PAYMENTS.
+ *
+ * O kill-switch RÁPIDO nao e nenhum desses: e `PUBLIC_PIX_ONLINE=false` ou
+ * `PUBLIC_CARD_ONLINE=false` na env de producao, que por desenho NAO invalida a
+ * evidencia de release (ver BETA_PROFILE_CANARY_REVERSIBLE). Estes oito sao a
  * reversao DEFINITIVA, que vem depois e sem pressa.
  *
- * Nenhuma outra prova deste arquivo depende do estado do canario. Em especial,
+ * A MAQUININHA NAO ANDOU JUNTO. TERMINAL_PAYMENTS continua atras de
+ * BLK-TEF-001 (`BLOCKED_HARDWARE`) e e a unica parede de dinheiro de pe neste
+ * catalogo. Varios casos abaixo carregam TERMINAL_PAYMENTS ligado justamente
+ * para que a saida de um trilho nunca arraste o outro em silencio.
+ *
+ * Nenhuma outra prova deste arquivo depende do estado desses dois. Em especial,
  * o fail-closed com env vazia continua exigindo false: ausencia de configuracao
  * nunca liga dinheiro, com ou sem parede de catalogo.
  */
 const PIX_CANARIO_LIGADO = true;
+const CARTAO_LIBERADO = true;
 
 describe('release capabilities', () => {
   it('falha fechado para toda capacidade arriscada ausente', () => {
@@ -50,6 +75,7 @@ describe('release capabilities', () => {
       PUBLIC_DELIVERY: false,
       PUBLIC_PIX_ONLINE: false,
       PUBLIC_CARD_ONLINE: false,
+      TERMINAL_PAYMENTS: false,
       PUBLIC_VOUCHER_ON_DELIVERY: false,
       AI_MODE: 'off',
       IFOOD_ENABLED: false,
@@ -134,7 +160,12 @@ describe('release capabilities', () => {
       PUBLIC_STOREFRONT: false,
       PUBLIC_PICKUP: false,
       PUBLIC_DELIVERY: false,
-      PUBLIC_PIX_ONLINE: false,
+      // O Pix NAO esta nesta lista desde 26/08/2026, e a diferenca e do que
+      // cada nome depende. `PUBLIC_STOREFRONT=true` sem o gate N-1 e uma
+      // contradicao do LINK PUBLICO, e derruba as superficies do link. O
+      // trilho de Pix do PDV nao e uma delas: nada nesse conflito diz que o
+      // garcom deixou de poder cobrar Pix na comanda da mesa 7.
+      PUBLIC_PIX_ONLINE: true,
       PUBLIC_COUPON: false,
       PUBLIC_ADDRESS_MAP: false,
       IFOOD_ENABLED: false,
@@ -154,6 +185,7 @@ describe('release capabilities', () => {
       PUBLIC_DELIVERY: 'true',
       PUBLIC_PIX_ONLINE: 'true',
       PUBLIC_CARD_ONLINE: 'true',
+      TERMINAL_PAYMENTS: 'true',
       PUBLIC_VOUCHER_ON_DELIVERY: 'true',
       AI_MODE: 'autonomous',
       AI_PROVIDER: 'openai',
@@ -170,9 +202,14 @@ describe('release capabilities', () => {
       PUBLIC_STOREFRONT: true,
       PUBLIC_PICKUP: true,
       PUBLIC_DELIVERY: false,
-      // Canario: nao ha mais parede de catalogo sobre o Pix, entao o opt-in vale.
+      // Sem parede de catalogo sobre Pix (25/08) nem sobre cartao (26/08), o
+      // opt-in dos dois trilhos passa a valer em producao. Tudo o que continua
+      // listado abaixo prova, no MESMO resolve, que nada foi arrastado junto.
       PUBLIC_PIX_ONLINE: PIX_CANARIO_LIGADO,
-      PUBLIC_CARD_ONLINE: false,
+      PUBLIC_CARD_ONLINE: CARTAO_LIBERADO,
+      // BLK-TEF-001 e `BLOCKED_HARDWARE` e nao foi decidido por ninguem: a
+      // maquininha segue hard-off com o mesmo opt-in que ligou os outros dois.
+      TERMINAL_PAYMENTS: false,
       PUBLIC_VOUCHER_ON_DELIVERY: false,
       AI_MODE: 'off',
       IMPERSONATION_ENABLED: false,
@@ -186,7 +223,7 @@ describe('release capabilities', () => {
     expect(releaseCapabilityIssues(requested)).toEqual(
       expect.arrayContaining([
         { code: 'DL_01_NOT_CERTIFIED', name: 'PUBLIC_DELIVERY' },
-        { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
+        { code: 'BLK_TEF_001_NOT_CERTIFIED', name: 'TERMINAL_PAYMENTS' },
         {
           code: 'PUBLIC_LINK_NOT_REVALIDATED',
           name: 'PUBLIC_VOUCHER_ON_DELIVERY',
@@ -209,6 +246,16 @@ describe('release capabilities', () => {
         { code: 'DL_01_NOT_CERTIFIED', name: 'DELIVERY_ENABLED' },
       ]),
     );
+    // AUSENCIA AFIRMADA, e nao ausencia por omissao. Ate 26/08/2026 a linha do
+    // cartao estava no arrayContaining acima; tira-la dali so faria o caso
+    // parar de exigi-la. Esta asserção exige o contrario — que ela NAO esteja
+    // mais no relatorio — entao repor a entrada em
+    // BETA_BLOCKED_CONDITIONAL_CAPABILITIES deixa este caso vermelho.
+    expect(releaseCapabilityIssues(requested)).not.toEqual(
+      expect.arrayContaining([
+        { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
+      ]),
+    );
   });
 
   describe('stop-ships de dinheiro, enum N-1 e integracoes', () => {
@@ -219,6 +266,7 @@ describe('release capabilities', () => {
       PUBLIC_STOREFRONT: 'true',
       PUBLIC_PIX_ONLINE: 'true',
       PUBLIC_CARD_ONLINE: 'true',
+      TERMINAL_PAYMENTS: 'true',
       PUBLIC_VOUCHER_ON_DELIVERY: 'true',
       IFOOD_ENABLED: 'true',
       INTEGRATION_WRITES_ENABLED: 'true',
@@ -227,16 +275,21 @@ describe('release capabilities', () => {
 
     it('mantem os stop-ships desligados mesmo com opt-in e dependencias', () => {
       expect(resolveReleaseCapabilities(ligado)).toMatchObject({
-        // Canario: o Pix passa a seguir o opt-in; o resto continua parede.
+        // Os dois trilhos que ja tiveram a parede de catalogo removida passam a
+        // seguir o opt-in: o Pix em 25/08/2026, o cartao em 26/08/2026. TUDO o
+        // que vem depois continua parede, e e por isso que este caso segue
+        // valendo — o mesmo opt-in que ligou os dois primeiros nao liga nenhum
+        // dos outros quatro.
         PUBLIC_PIX_ONLINE: PIX_CANARIO_LIGADO,
-        PUBLIC_CARD_ONLINE: false,
+        PUBLIC_CARD_ONLINE: CARTAO_LIBERADO,
+        TERMINAL_PAYMENTS: false,
         PUBLIC_VOUCHER_ON_DELIVERY: false,
         IFOOD_ENABLED: false,
         INTEGRATION_WRITES_ENABLED: false,
       });
       expect(releaseCapabilityIssues(ligado)).toEqual(
         expect.arrayContaining([
-          { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
+          { code: 'BLK_TEF_001_NOT_CERTIFIED', name: 'TERMINAL_PAYMENTS' },
           {
             code: 'PUBLIC_LINK_NOT_REVALIDATED',
             name: 'PUBLIC_VOUCHER_ON_DELIVERY',
@@ -248,6 +301,14 @@ describe('release capabilities', () => {
           },
         ]),
       );
+      // A metade que o cartao trouxe: o relatorio nao PODE mais nomear
+      // BLK-CARD-001. Sem esta linha, repor a entrada no catalogo passaria por
+      // aqui sem acender nada.
+      expect(releaseCapabilityIssues(ligado)).not.toEqual(
+        expect.arrayContaining([
+          { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
+        ]),
+      );
     });
 
     it('continua exercitavel fora de producao para testes de adapter', () => {
@@ -256,11 +317,128 @@ describe('release capabilities', () => {
       ).toMatchObject({
         PUBLIC_PIX_ONLINE: true,
         PUBLIC_CARD_ONLINE: true,
+        TERMINAL_PAYMENTS: true,
         PUBLIC_VOUCHER_ON_DELIVERY: true,
         IFOOD_ENABLED: true,
         INTEGRATION_WRITES_ENABLED: true,
       });
     });
+  });
+
+  /*
+   * PIX NA MESA NAO PAGA PEDAGIO DE VITRINE (26/08/2026).
+   *
+   * Ate esta data `PUBLIC_PIX_ONLINE` e `PUBLIC_CARD_ONLINE` resolviam
+   * `&& PUBLIC_STOREFRONT`. Consequencia no mundo real: para aceitar Pix numa
+   * comanda de mesa — rota autenticada de PDV, `POST
+   * /payments/bills/:billId/pix-charges` — o dono tinha de publicar a loja
+   * anonima na internet. O acoplamento nunca foi a fechadura do link publico:
+   * `PublicStoreGuard`, em `@UseGuards` de classe sobre `@Controller('public/v1')`,
+   * devolve 404 em TODA a superficie anonima quando `PUBLIC_STOREFRONT` e falso,
+   * antes de resolver slug. Estes casos existem para que ninguem restaure o
+   * `&& storefront` achando que ele fechava alguma coisa.
+   */
+  describe('trilhos de pagamento nao dependem da loja publica', () => {
+    it('liga Pix no salao com a vitrine anonima fechada', () => {
+      const values = {
+        ...explicitOff,
+        PUBLIC_STOREFRONT: 'false',
+        PUBLIC_PIX_ONLINE: 'true',
+      };
+
+      expect(resolveReleaseCapabilities(values)).toMatchObject({
+        PUBLIC_PIX_ONLINE: true,
+        // E a loja continua fechada no mesmo resolve: o Pix subiu sozinho.
+        PUBLIC_STOREFRONT: false,
+        PUBLIC_PICKUP: false,
+      });
+      expect(releaseCapabilityIssues(values)).toEqual([]);
+    });
+
+    it('nao afrouxa o que so existe no link: pickup segue preso ao storefront', () => {
+      const values = {
+        ...explicitOff,
+        PUBLIC_STOREFRONT: 'false',
+        PUBLIC_PICKUP: 'true',
+        PUBLIC_PIX_ONLINE: 'true',
+      };
+
+      expect(resolveReleaseCapabilities(values)).toMatchObject({
+        PUBLIC_PICKUP: false,
+        PUBLIC_PIX_ONLINE: true,
+      });
+      expect(releaseCapabilityIssues(values)).toEqual([
+        { code: 'PUBLIC_STOREFRONT_REQUIRED', name: 'PUBLIC_PICKUP' },
+      ]);
+    });
+
+    it('nao emite mais PUBLIC_STOREFRONT_REQUIRED para Pix nem para cartao', () => {
+      const issues = releaseCapabilityIssues({
+        ...explicitOff,
+        PUBLIC_STOREFRONT: 'false',
+        PUBLIC_PIX_ONLINE: 'true',
+        PUBLIC_CARD_ONLINE: 'true',
+      });
+
+      // A recusa exigia do operador o unico conserto perigoso disponivel:
+      // abrir a vitrine anonima para calar o preflight.
+      expect(issues).not.toContainEqual({
+        code: 'PUBLIC_STOREFRONT_REQUIRED',
+        name: 'PUBLIC_PIX_ONLINE',
+      });
+      expect(issues).not.toContainEqual({
+        code: 'PUBLIC_STOREFRONT_REQUIRED',
+        name: 'PUBLIC_CARD_ONLINE',
+      });
+    });
+
+    /*
+     * ESTE PAR ERA O INVERSO ATE 26/08/2026: exigia que o cartao resolvesse
+     * `false` em producao e que o relatorio nomeasse BLK_CARD_001_NOT_APPROVED.
+     *
+     * O bloqueio era `BLOCKED_EXTERNAL_CONTRACT` com dono Owner/Payments/Legal,
+     * e a acao registrada era aprovar provider/modelo, KYC, 3DS, antifraude e
+     * escopo PCI. Nada disso era prova a produzir: era assinatura a dar, e o
+     * dono a deu em 26/08/2026
+     * (docs/releases/cartao-online-decisao-do-dono-2026-08-26.md).
+     *
+     * O QUE O CASO PASSA A PROVAR e a soma de duas coisas que precisam andar
+     * juntas, e a segunda e a que importa mais:
+     *   1. o cartao segue o opt-in em producao, com vitrine aberta E fechada —
+     *      as duas, porque desde o desacoplamento sao dois caminhos distintos
+     *      no resolver e um deles poderia regredir sozinho;
+     *   2. a saida do cartao NAO arrastou a maquininha. TERMINAL_PAYMENTS entra
+     *      ligado no mesmo ambiente e tem de continuar resolvendo `false` sob
+     *      BLK_TEF_001_NOT_CERTIFIED. `BLOCKED_HARDWARE` nao se fecha com
+     *      assinatura nenhuma: so com venda, cancelamento, QUEDA, retomada e
+     *      settlement em aparelho real.
+     */
+    it.each([['com vitrine aberta', 'true'], ['com vitrine fechada', 'false']])(
+      'cartao online segue o opt-in em producao %s, sem soltar a maquininha',
+      (_caso, storefront) => {
+        const values = {
+          ...explicitOff,
+          NODE_ENV: 'production',
+          PUBLIC_STORE_ENABLED: storefront,
+          PUBLIC_STOREFRONT: storefront,
+          PUBLIC_CARD_ONLINE: 'true',
+          TERMINAL_PAYMENTS: 'true',
+        };
+
+        expect(resolveReleaseCapabilities(values)).toMatchObject({
+          PUBLIC_CARD_ONLINE: CARTAO_LIBERADO,
+          TERMINAL_PAYMENTS: false,
+        });
+        expect(releaseCapabilityIssues(values)).not.toContainEqual({
+          code: 'BLK_CARD_001_NOT_APPROVED',
+          name: 'PUBLIC_CARD_ONLINE',
+        });
+        expect(releaseCapabilityIssues(values)).toContainEqual({
+          code: 'BLK_TEF_001_NOT_CERTIFIED',
+          name: 'TERMINAL_PAYMENTS',
+        });
+      },
+    );
   });
 
   it('producao aceita entregas admin e IA read-only sobre o adapter deterministico', () => {

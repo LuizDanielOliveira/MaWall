@@ -531,12 +531,36 @@ export function StorefrontPanel({ token, canManage }: Props) {
         {/* O limiar so faz sentido quando a exigencia e POR VALOR. Mostra-lo
             nos outros dois modos seria oferecer um controle inerte. */}
         {data.onlinePixMode === "REQUIRED" ? (
-          <MoneyField
-            label={t("settings.storefront.payment.prepayAbove")}
-            valueCents={data.prepayAboveCents}
-            disabled={!canManage}
-            onCommit={(prepayAboveCents) => update.mutate({ prepayAboveCents })}
-          />
+          <>
+            <MoneyField
+              label={t("settings.storefront.payment.prepayAbove")}
+              valueCents={data.prepayAboveCents}
+              disabled={!canManage}
+              onCommit={(prepayAboveCents) =>
+                update.mutate({ prepayAboveCents })
+              }
+            />
+            {/*
+              PISO ZERO JA E "SO ONLINE" — e ninguem tinha como saber disso.
+
+              A comparacao e `total > piso` dos dois lados, entao um piso zero
+              torna a exigencia valida para todo pedido: dinheiro, cartao na
+              porta e vale somem da tela do cliente. Isso e um comportamento
+              real e provado, mas ate aqui era uma DEDUCAO — o dono lia
+              "exigir acima de R$ 0,00" e nao tinha como concluir que acabara
+              de fechar a loja para pagamento na entrega.
+
+              A frase e o conserto, e nao um interruptor novo. Um "so online"
+              ao lado do piso seria uma SEGUNDA regra decidindo a mesma coisa,
+              e as duas divergiriam no primeiro ajuste — marcada "so online" e
+              com piso em R$ 50, ninguem saberia dizer qual vale.
+            */}
+            {data.prepayAboveCents === 0 ? (
+              <p className="sfp__hint" role="note">
+                {t("settings.storefront.payment.onlineOnly")}
+              </p>
+            ) : null}
+          </>
         ) : null}
 
         <p className="sfp__note">

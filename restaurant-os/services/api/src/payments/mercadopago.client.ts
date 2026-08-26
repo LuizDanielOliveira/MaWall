@@ -95,7 +95,7 @@ export function reaisParaCentavos(valor: unknown): number | null {
  * afirmaria "taxa nenhuma", que e uma afirmacao sobre dinheiro. Lista VAZIA,
  * porem, e informacao — o provedor disse que nao reteve nada — e vira 0.
  */
-function somaDasTaxas(corpo: Record<string, unknown>): number | null {
+export function somaDasTaxas(corpo: Record<string, unknown>): number | null {
   const detalhes = corpo.fee_details;
   if (!Array.isArray(detalhes)) return null;
   let centavos = 0;
@@ -119,13 +119,13 @@ const DETALHE_CREDITADO = 'accredited';
 
 const STATUS_ESTORNADO = new Set(['refunded', 'charged_back']);
 
-function objeto(valor: unknown): Record<string, unknown> | null {
+export function objeto(valor: unknown): Record<string, unknown> | null {
   return valor && typeof valor === 'object' && !Array.isArray(valor)
     ? (valor as Record<string, unknown>)
     : null;
 }
 
-function texto(valor: unknown): string | null {
+export function texto(valor: unknown): string | null {
   return typeof valor === 'string' && valor.trim() ? valor : null;
 }
 
@@ -137,7 +137,7 @@ function texto(valor: unknown): string | null {
  * como EXPIRED com dinheiro dentro do provedor. Sem `id` legivel, a resposta e
  * recusada como erro RETENTAVEL e a cobranca continua viva.
  */
-function exigeCorpo(response: HttpResponse, code: string): Record<string, unknown> {
+export function exigeCorpo(response: HttpResponse, code: string): Record<string, unknown> {
   const corpo = objeto(response.body);
   if (!corpo || !texto(String(corpo.id ?? ''))) {
     throw new IntegrationAdapterError(

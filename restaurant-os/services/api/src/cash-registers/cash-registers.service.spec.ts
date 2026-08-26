@@ -473,4 +473,104 @@ describe('CashRegistersService', () => {
     expect(tx.cashRegister.update).toHaveBeenCalledTimes(1);
     expect(current.reopenCount).toBe(1);
   });
+
+  /*
+   * O QUE O OPERADOR CONFERE NA GAVETA — a lista inteira, e nada alem dela.
+   *
+   * A assercao e de CONJUNTO EXATO de proposito. Um `arrayContaining` continua
+   * verde no dia em que alguem "completa" a lista com um metodo cujo dinheiro
+   * nunca passou pela casa, e e exatamente assim que a falha volta: o cartao da
+   * maquininha cobrada pelo sistema tem comprovante e tem NSU, entao parece
+   * conferivel — mas a venda nao esta no extrato da adquirente da casa, e sim
+   * na conta Mercado Pago da filial. Somado aqui, ele pede ao operador que
+   * procure, numa pilha de comprovantes que nao tem essa venda, dinheiro que
+   * ele nunca contou; o turno fecha com uma diferenca que nao existe e a
+   * madrugada inteira vai embora atras dela.
+   *
+   * A outra metade da prova e igualmente importante: os cinco que sempre foram
+   * conferidos continuam sendo. Uma correcao que emudece a gaveta e pior que o
+   * defeito que ela corrige.
+   */
+  it('a conferencia de gaveta e exatamente os cinco metodos da casa — maquininha do sistema fica fora', async () => {
+    const { prisma, service } = createService();
+
+    await service.close(user as never, cashRegister.id, {
+      countedCashCents: 20_000,
+    });
+
+    const [[{ data }]] = (
+      prisma.cashMethodReconciliation as unknown as {
+        createMany: jest.Mock;
+      }
+    ).createMany.mock.calls as Array<[{ data: Array<{ method: string }> }]>;
+    expect(data.map((row) => row.method)).toEqual([
+      PaymentMethod.CASH,
+      PaymentMethod.CREDIT_MACHINE,
+      PaymentMethod.DEBIT_MACHINE,
+      PaymentMethod.PIX_EXTERNAL,
+      PaymentMethod.VOUCHER,
+    ]);
+  });
+
+  /*
+   * O MESMO CORTE, COM DINHEIRO DE VERDADE EM CADA LADO.
+   *
+   * O teste acima prova a lista; este prova a consequencia. A venda cobrada
+   * pela maquininha do sistema aparece no RESUMO — ela existe, o dono precisa
+   * ve-la — e nao aparece nem na gaveta esperada nem entre os totais que o
+   * operador confirma no fechamento. Sao tres afirmacoes diferentes sobre o
+   * mesmo pagamento, e so as tres juntas descrevem o lugar dele.
+   */
+  it('cartao cobrado pelo sistema aparece no resumo, nao na gaveta e nao na conferencia', async () => {
+    const { prisma, service } = createService({
+      externalPaymentRecord: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'payment-cash',
+            method: PaymentMethod.CASH,
+            amountCents: 50_000,
+            reversals: [],
+          },
+          {
+            id: 'payment-terminal-debit',
+            method: PaymentMethod.CARD_TERMINAL_DEBIT,
+            amountCents: 30_000,
+            reversals: [],
+          },
+          {
+            id: 'payment-terminal-credit',
+            method: PaymentMethod.CARD_TERMINAL_CREDIT,
+            amountCents: 12_000,
+            reversals: [],
+          },
+        ]),
+      },
+    });
+
+    const summary = await service.calculateSummary(user as never, cashRegister);
+    expect(summary.payments.CARD_TERMINAL_DEBIT.amountCents).toBe(30_000);
+    expect(summary.payments.CARD_TERMINAL_CREDIT.amountCents).toBe(12_000);
+    // 20.000 de abertura + 50.000 em dinheiro. Os 42.000 de cartao estao na
+    // conta do provedor, e nao na gaveta que alguem vai contar.
+    expect(summary.cash.expectedCashCents).toBe(70_000);
+
+    await service.close(user as never, cashRegister.id, {
+      countedCashCents: 70_000,
+    });
+
+    const [[{ data }]] = (
+      prisma.cashMethodReconciliation as unknown as {
+        createMany: jest.Mock;
+      }
+    ).createMany.mock.calls as Array<[{ data: Array<{ method: string }> }]>;
+    expect(data.map((row) => row.method)).not.toContain(
+      PaymentMethod.CARD_TERMINAL_DEBIT,
+    );
+    expect(data.map((row) => row.method)).not.toContain(
+      PaymentMethod.CARD_TERMINAL_CREDIT,
+    );
+    expect(
+      data.find((row) => row.method === PaymentMethod.CASH),
+    ).toMatchObject({ systemAmountCents: 70_000, confirmedAmountCents: 70_000 });
+  });
 });

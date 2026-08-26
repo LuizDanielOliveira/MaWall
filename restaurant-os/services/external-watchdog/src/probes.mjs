@@ -307,6 +307,7 @@ export async function runDueProbes(
         code: checked.code,
         immediate: checked.immediate,
         releaseSha: checked.releaseSha,
+        expectedReleaseSha: checked.expectedReleaseSha,
         deploymentId: checked.deploymentId,
       };
     }
@@ -710,6 +711,14 @@ function normalizeCheckError(error, fallback) {
         /^[a-f0-9]{40}$/u.test(error.releaseSha)
           ? error.releaseSha
           : undefined,
+      // Mesma regua do encontrado, de proposito: um "esperado" que passasse por
+      // aqui com formato diferente viraria uma comparacao entre coisas que nao
+      // se comparam, que e pior do que nao mostrar comparacao nenhuma.
+      expectedReleaseSha:
+        typeof error.expectedReleaseSha === "string" &&
+        /^[a-f0-9]{40}$/u.test(error.expectedReleaseSha)
+          ? error.expectedReleaseSha
+          : undefined,
       deploymentId:
         typeof error.deploymentId === "string" &&
         /^[A-Za-z0-9._:-]{1,80}$/u.test(error.deploymentId)
@@ -745,9 +754,20 @@ export function assertExpectedReleaseIdentity(
     throw new CheckError("RELEASE_IDENTITY_INVALID", { immediate: true });
   }
   if (releaseSha !== config.expectedReleaseSha) {
+    // O ESPERADO SAI JUNTO PORQUE O VIGIA NAO SABE QUEM ESTA VELHO.
+    //
+    // `config.expectedReleaseSha` e o `--tag` do deploy do PROPRIO Worker: ele
+    // julga a frota inteira contra a versao que ele mesmo recebeu por ultimo.
+    // Uma publicacao que esqueca o Worker produz exatamente este erro com a
+    // frota impecavel — foi o caso de 26/08/2026, quando a API servia o HEAD do
+    // `main` e quem estava atrasado era o vigia. Mandar so o encontrado obriga
+    // quem le a abrir o painel da Cloudflare para descobrir contra o que a
+    // comparacao foi feita, e quem nao abre chuta — o chute errado aqui e uma
+    // reversao de producao.
     throw new CheckError("RELEASE_IDENTITY_DIVERGED", {
       immediate: true,
       releaseSha,
+      expectedReleaseSha: config.expectedReleaseSha,
       deploymentId: detail.deploymentId,
     });
   }

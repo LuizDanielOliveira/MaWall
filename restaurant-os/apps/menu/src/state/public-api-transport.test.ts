@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { api } from '../api.ts';
+import {
+  api,
+  CARD_CHALLENGE_CODE,
+  CARD_DECLINED_CODE,
+  ShopError,
+} from '../api.ts';
 
 test('GET não força preflight e POST envia snapshot/UUID sem reserializar', async () => {
   const originalFetch = globalThis.fetch;
@@ -85,4 +90,79 @@ test('cancel e um POST token-scoped, com chave idempotente e sem corpo', async (
   assert.equal(requests[0].init.body, undefined);
   assert.equal(headers.get('content-type'), null);
   assert.equal(headers.get('idempotency-key'), key);
+});
+
+/**
+ * OS DOIS 402 DO CARTAO CHEGAM DISTINGUIVEIS ATE A TELA.
+ *
+ * O transporte carimbava `http_<status>` em toda falha de servidor, e isso
+ * bastava enquanto STATUS e DESFECHO eram a mesma coisa. Deixaram de ser: o
+ * emissor que RECUSA e o emissor que quer CONFIRMAR o portador respondem os
+ * dois 402, e mandam o cliente para lugares opostos — trocar de cartao contra
+ * trocar de forma de pagamento.
+ *
+ * Sem esta prova, a regressao e mudissima: os dois caem no mesmo ramo, a loja
+ * diz "cartao recusado" para um cartao que ninguem recusou, e o cliente liga
+ * para o banco a toa. Nenhum typecheck, nenhum build e nenhum teste de
+ * comportamento reprovaria por isso.
+ */
+async function erroDoEnvio(corpo: unknown, status = 402): Promise<ShopError> {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify(corpo), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    })) as typeof fetch;
+  try {
+    await api.placeOrderSnapshot(
+      'cantina',
+      '{"clientRequestId":"x","items":[]}',
+      'ffffffff-ffff-4fff-8fff-ffffffffffff',
+    );
+    throw new Error('o envio deveria ter falhado');
+  } catch (caught) {
+    assert.ok(caught instanceof ShopError);
+    return caught;
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+test('o codigo do CORPO distingue os dois 402 do cartao', async () => {
+  const desafio = await erroDoEnvio({
+    code: CARD_CHALLENGE_CODE,
+    message: 'O banco emissor pediu uma confirmação.',
+  });
+  assert.equal(desafio.status, 402);
+  assert.equal(desafio.code, CARD_CHALLENGE_CODE);
+
+  const recusa = await erroDoEnvio({
+    code: CARD_DECLINED_CODE,
+    message: 'O pagamento não foi aprovado.',
+  });
+  assert.equal(recusa.status, 402);
+  assert.equal(recusa.code, CARD_DECLINED_CODE);
+  assert.notEqual(desafio.code, recusa.code);
+});
+
+test('corpo sem codigo — ou com codigo torto — cai no http_<status>', async () => {
+  /*
+   * A rota e PUBLICA e ANONIMA, e este valor acaba gravado no `localStorage`
+   * do aparelho (`markRejected`). Um `code` sem teto e sem alfabeto seria um
+   * canal para empurrar bytes arbitrarios para dentro do armazenamento do
+   * cliente por cima de uma resposta de erro.
+   *
+   * O `http_<status>` de sempre e a resposta certa aqui: ele nunca mente, so
+   * diz menos.
+   */
+  for (const corpo of [
+    { message: 'sem codigo' },
+    { code: '', message: 'vazio' },
+    { code: 'minusculo', message: 'fora do alfabeto' },
+    { code: 42, message: 'nem string e' },
+    { code: `X${'A'.repeat(200)}`, message: 'sem teto' },
+  ]) {
+    const erro = await erroDoEnvio(corpo, 400);
+    assert.equal(erro.code, 'http_400', JSON.stringify(corpo));
+  }
 });

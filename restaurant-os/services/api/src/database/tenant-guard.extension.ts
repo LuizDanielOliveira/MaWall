@@ -744,6 +744,105 @@ function normalizeRawSql(text: string) {
   return text.trim().replace(/\s+/g, ' ');
 }
 
+/**
+ * COMENTARIO DE SQL NAO E SQL — e o classificador tratava os dois como a mesma
+ * coisa.
+ *
+ * O QUE ACONTECEU. `cancelDelivery` de qualquer entrega com conta morria com
+ * `RawSqlTenantScopeError`, um erro SEM mapeamento HTTP: o operador recebia 500
+ * opaco onde o dominio tinha um 409 com codigo pronto para ele. A causa nao era
+ * corrida nem falta de escopo — o SELECT de `PaymentCharge` que decide se o
+ * cancelamento exige estorno PROVA seu tenant (`"tenantId" = <parametro igual ao
+ * TenantScope ativo>`), mas carrega cinco linhas de comentario `--` explicando a
+ * escolha dos trilhos. `hasTenantPredicate` recusava o statement inteiro por
+ * causa delas, e a prova de tenant, que estava la, nunca era lida.
+ *
+ * POR QUE A RECUSA EXISTIA E POR QUE ELA NAO PODE SIMPLESMENTE SAIR.
+ * `normalizeRawSql` troca `\n` por espaco. Depois disso um `-- x` parece
+ * comentar o RESTO DO TEXTO, quando no PostgreSQL ele acaba no fim da LINHA.
+ * Ou seja: o texto normalizado MENTE sobre o que esta comentado, e quem
+ * classificasse em cima dele erraria para os dois lados. Recusar tudo era a
+ * saida honesta enquanto ninguem soubesse separar codigo de comentario.
+ *
+ * POR QUE ISTO NAO AFROUXA NADA. Esta funcao devolve o que o PostgreSQL
+ * REALMENTE executaria, e as verificacoes seguintes (`;`, `OR`/`UNION`,
+ * predicado de tenant) continuam identicas, aplicadas a esse texto. Um `OR TRUE`
+ * escondido num comentario deixa de reprovar (ele nunca executou); um `OR TRUE`
+ * de verdade continua reprovando. Statement sem comentario nenhum sai daqui
+ * byte a byte igual ao que entrou — o comportamento de hoje.
+ *
+ * FECHA FECHADO no que nao sabe tokenizar: literal ou bloco sem fechamento, e
+ * `$` (dollar-quoting, ou parametro que sobrou solto). `null` significa "nao
+ * classifico", e quem chama ja trata isso como recusa.
+ */
+function stripSqlComments(text: string): string | null {
+  if (!text.includes('--') && !text.includes('/*')) return text;
+
+  let output = '';
+  let index = 0;
+  while (index < text.length) {
+    const char = text[index];
+    // Literal e identificador citado sao TEXTO: `'--'` e `"a--b"` nao abrem
+    // comentario nenhum, e apagar dali dentro inventaria um SQL que ninguem
+    // escreveu. O escape das duas formas e a aspa dobrada.
+    if (char === "'" || char === '"') {
+      output += char;
+      index += 1;
+      let closed = false;
+      while (index < text.length) {
+        if (text[index] === char) {
+          if (text[index + 1] === char) {
+            output += char + char;
+            index += 2;
+            continue;
+          }
+          output += char;
+          index += 1;
+          closed = true;
+          break;
+        }
+        output += text[index];
+        index += 1;
+      }
+      if (!closed) return null;
+      continue;
+    }
+    if (char === '$') return null;
+    if (char === '-' && text[index + 1] === '-') {
+      while (index < text.length && text[index] !== '\n') index += 1;
+      // Espaco no lugar do comentario: sem ele `a--x\nAND b` viraria `aAND b` e
+      // dois tokens separados no banco chegariam colados ao classificador.
+      output += ' ';
+      continue;
+    }
+    if (char === '/' && text[index + 1] === '*') {
+      // Bloco do PostgreSQL ANINHA; contar profundidade e o unico jeito de achar
+      // o fechamento certo de `/* a /* b */ c */`.
+      let depth = 0;
+      while (index < text.length) {
+        if (text[index] === '/' && text[index + 1] === '*') {
+          depth += 1;
+          index += 2;
+          continue;
+        }
+        if (text[index] === '*' && text[index + 1] === '/') {
+          depth -= 1;
+          index += 2;
+          if (depth === 0) break;
+          continue;
+        }
+        index += 1;
+      }
+      if (depth !== 0) return null;
+      output += ' ';
+      continue;
+    }
+    output += char;
+    index += 1;
+  }
+  return output;
+}
+
 function isAdvisoryLockOnly(text: string): boolean {
   const normalized = normalizeRawSql(text);
   if (normalized.includes(';')) return false;
@@ -839,8 +938,17 @@ export function resolveTenantRawSqlIntent(
   args: unknown,
   tenantId: string,
 ): TenantRawSqlIntent | null {
-  const statement = rawSqlStatement(operation, args);
-  if (!statement) return null;
+  const parsed = rawSqlStatement(operation, args);
+  if (!parsed) return null;
+  // Os TRES classificadores enxergam o mesmo texto: o que o banco executa. Um
+  // comentario tambem quebrava as ancoras `^...$` do advisory lock e do
+  // statement_timeout, entao a limpeza mora aqui e nao dentro de um deles.
+  const sanitizedText = stripSqlComments(parsed.text);
+  if (sanitizedText === null) return null;
+  const statement: RawSqlStatement = {
+    text: sanitizedText,
+    values: parsed.values,
+  };
   if (isAdvisoryLockOnly(statement.text)) return 'advisory-lock';
   if (isLocalStatementTimeoutOnly(statement)) {
     return 'local-statement-timeout';

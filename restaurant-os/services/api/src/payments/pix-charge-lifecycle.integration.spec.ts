@@ -41,6 +41,7 @@ import { PagSeguroClient } from './pagseguro.client';
 import { PaymentChargesService } from './payment-charges.service';
 import { PaymentsController } from './payments.controller';
 import { RefundIntentService } from './refund-intent.service';
+import { pixRegistryDouble } from './testing/pix-registry-double';
 
 jest.setTimeout(60_000);
 
@@ -154,11 +155,31 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       }),
       transport,
     );
+    /*
+     * O DUBLE DO REGISTRY, e por que ele passou a ser obrigatorio aqui.
+     *
+     * A emissao de Pix deixou de sair de uma credencial global e passou a sair
+     * do vinculo POR FILIAL. `PaymentChargesService` recusa emitir sem registry
+     * (`PIX_ONLINE_NOT_CONFIGURED`), e essa recusa esta certa — foi ela que
+     * fechou o buraco de treze filiais creditando a mesma conta.
+     *
+     * Estas specs construiam o servico com cinco argumentos e ficaram vermelhas
+     * na mudanca. Passaram DESPERCEBIDAS porque a suite de integracao e
+     * `workflow_dispatch`: o CI de PR nao a executa. O duble ja existia, escrito
+     * junto da mudanca, e so as specs unitarias tinham sido religadas nele.
+     *
+     * Ele embrulha o MESMO cliente que este teste ja dirige, com o mesmo
+     * transporte falso. Nenhuma asserção sobre requisicao, idempotencia,
+     * callback perdido ou liquidacao por centavo muda de alvo: muda so por onde
+     * o servico chega no cliente.
+     */
+    const registryDePix = pixRegistryDouble(client);
     const refunds = new RefundIntentService(
       prisma,
       client,
       bills,
       harness.tenantContext,
+      registryDePix,
     );
     const charges = new PaymentChargesService(
       prisma,
@@ -166,6 +187,7 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       bills,
       harness.tenantContext,
       refunds,
+      registryDePix,
     );
     const controller = new PagSeguroWebhookController(
       charges,

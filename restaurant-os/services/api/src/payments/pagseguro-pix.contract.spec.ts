@@ -596,6 +596,7 @@ interface ChargeRow {
   provider: string;
   providerChargeId: string | null;
   environment: string;
+  rail: string;
   amountCents: number;
   qrText: string | null;
   qrImageUrl: string | null;
@@ -619,6 +620,15 @@ function chargeRow(overrides: Partial<ChargeRow>): ChargeRow {
     provider: 'pagseguro',
     providerChargeId: ORDER_ID,
     environment: 'sandbox',
+    /*
+     * `rail` E COLUNA NAO-NULA COM DEFAULT (`PaymentChargeRail @default(PIX)`),
+     * entao toda linha real carrega um valor. Omiti-lo aqui era o duble
+     * descrevendo um banco que nao existe — a mesma licao que `environment` ja
+     * tinha custado. Quando a guarda "cobranca de outro TRILHO nao se
+     * reaproveita" chegou, `undefined !== 'PIX'` recusou casos legitimos.
+     * O conserto certo e o duble, nao a guarda.
+     */
+    rail: 'PIX',
     amountCents: 5000,
     qrText: 'pix-copia-e-cola',
     qrImageUrl: null,

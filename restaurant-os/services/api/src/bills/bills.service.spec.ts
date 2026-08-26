@@ -240,22 +240,31 @@ describe('BillsService workflow guards', () => {
   });
 
   /*
-   * A ENV DO PIX VIROU 'false' EM 25/08/2026, e a mudanca e so de fixture.
+   * AS DUAS ENVS VIRARAM 'false', UMA DE CADA VEZ, E POR MOTIVOS IGUAIS.
    *
-   * O caso pedia `PUBLIC_PIX_ONLINE: 'true'` e contava com a parede de catalogo
-   * para derruba-lo em producao — a parede virou canario
-   * (release-capabilities.ts), entao a recusa passa a vir da propria env. O que
-   * este teste guarda nao mudou: a porta HUMANA de recebimento recusa o metodo
-   * ANTES de tocar o banco, e nao depois. `PUBLIC_CARD_ONLINE` continua 'true'
-   * de proposito — ali a parede segue de pe, e o caso do cartao ainda prova
-   * que ela vence a env.
+   * Em 25/08/2026 foi a do Pix: o caso pedia `PUBLIC_PIX_ONLINE: 'true'` e
+   * contava com a parede de catalogo para derruba-lo em producao. A parede
+   * virou canario e a recusa passou a vir da propria env. Na epoca ficou
+   * escrito aqui que `PUBLIC_CARD_ONLINE` continuava 'true' de proposito,
+   * "porque ali a parede segue de pe".
+   *
+   * Em 26/08/2026 ela nao segue mais: o dono aprovou BLK-CARD-001 e o cartao
+   * saiu da lista (ver docs/releases/cartao-online-decisao-do-dono-2026-08-26.md).
+   * O caso do cartao virou o unico vermelho da suite inteira — e virou pelo
+   * motivo certo, porque ele afirmava exatamente a parede que acabou de cair.
+   *
+   * O QUE ESTE TESTE GUARDA NAO MUDOU NAS DUAS VEZES: a porta HUMANA de
+   * recebimento recusa o metodo ANTES de tocar o banco, e nao depois. Um garcom
+   * nao anota "cartao online" numa comanda quando o trilho esta desligado — e
+   * se anotasse, fecharia a conta como paga sem dinheiro nenhum em lugar nenhum.
+   * O que mudou foi so DE ONDE vem a recusa: do catalogo para a env.
    */
   it.each([
-    [PaymentMethod.PIX_ONLINE, 'Pix online', 'false'],
-    [PaymentMethod.CARD_ONLINE, 'Cartao online', 'true'],
+    [PaymentMethod.PIX_ONLINE, 'Pix online', 'false', 'true'],
+    [PaymentMethod.CARD_ONLINE, 'Cartao online', 'true', 'false'],
   ] as const)(
     'bloqueia %s no registro central quando a capacidade esta desligada',
-    async (method, message, pixEnv) => {
+    async (method, message, pixEnv, cardEnv) => {
       const { prisma, service } = createService(
         {
           bill: {
@@ -271,7 +280,7 @@ describe('BillsService workflow guards', () => {
           PUBLIC_STORE_ENABLED: 'true',
           PUBLIC_STOREFRONT: 'true',
           PUBLIC_PIX_ONLINE: pixEnv,
-          PUBLIC_CARD_ONLINE: 'true',
+          PUBLIC_CARD_ONLINE: cardEnv,
         },
       );
 
@@ -1310,5 +1319,309 @@ describe('BillsService workflow guards', () => {
     expect(tx.paymentReversal.create).toHaveBeenCalledTimes(1);
     expect(audit.createWithin).toHaveBeenCalledTimes(1);
     expect(audit.createWithin.mock.calls[0]?.[0]).toBe(tx);
+  });
+
+  /*
+   * A PORTA HUMANA NAO EMITE COBRANCA NA MAQUININHA — enquanto o trilho estiver
+   * fechado, e ela abre junto com ele.
+   *
+   * O valor novo entra no enum e a tela de conta passaria a aceita-lo como
+   * qualquer outro: o garcom toca "Debito", a conta fecha como PAGA, e o
+   * dinheiro nao esta em lugar nenhum — nao na gaveta (o valor esta fora de
+   * `reconciliationMethods`) e nao no extrato do provedor, porque cobranca
+   * nenhuma foi criada. Diferenca de gaveta o operador procura; conta paga com
+   * dinheiro que nunca existiu ninguem procura.
+   *
+   * A recusa consulta `TERMINAL_PAYMENTS`, simetrica as duas de cima. Os tres
+   * casos abaixo cobrem as tres situacoes que existem de verdade, e a ordem
+   * importa para ler: hoje, producao, e o dia seguinte a certificacao.
+   */
+  it.each([
+    PaymentMethod.CARD_TERMINAL_CREDIT,
+    PaymentMethod.CARD_TERMINAL_DEBIT,
+  ])('recusa %s enquanto o trilho da maquininha estiver fechado', (method) => {
+    const { service } = createService({}, {}, {
+      NODE_ENV: 'test',
+      PUBLIC_STORE_ENABLED: 'true',
+      PUBLIC_STOREFRONT: 'true',
+      PUBLIC_PIX_ONLINE: 'true',
+      PUBLIC_CARD_ONLINE: 'true',
+    });
+
+    // Ligar todos os OUTROS trilhos e parte da prova: nenhuma chave vizinha
+    // abre esta porta por tabela.
+    expect(() => service.assertManualOnlinePaymentEnabled(method)).toThrow(
+      'Cartao na maquininha indisponivel',
+    );
+  });
+
+  it.each([
+    PaymentMethod.CARD_TERMINAL_CREDIT,
+    PaymentMethod.CARD_TERMINAL_DEBIT,
+  ])('recusa %s em PRODUCAO mesmo com a chave ligada por escrito', (method) => {
+    /*
+     * A parede beta de BLK-TEF-001. Configurar `TERMINAL_PAYMENTS=true` num
+     * processo de producao nao abre nada: `resolveReleaseCapabilities` resolve
+     * `false` para toda capacidade daquela lista, e o preflight ainda recusa o
+     * boot nomeando a contradicao. Este caso e o que impede alguem "destravar"
+     * o trilho por variavel de ambiente antes do hardware existir.
+     */
+    const { service } = createService({}, {}, {
+      NODE_ENV: 'production',
+      TERMINAL_PAYMENTS: 'true',
+    });
+
+    expect(() => service.assertManualOnlinePaymentEnabled(method)).toThrow(
+      'Cartao na maquininha indisponivel',
+    );
+  });
+
+  it.each([
+    PaymentMethod.CARD_TERMINAL_CREDIT,
+    PaymentMethod.CARD_TERMINAL_DEBIT,
+  ])('deixa passar %s quando o trilho estiver certificado', (method) => {
+    /*
+     * O dia seguinte a BLK-TEF-001 fechar. A porta humana precisa abrir junto,
+     * e nao continuar fechada por uma linha que ninguem lembraria de procurar:
+     * quando a maquininha estiver em producao, um pagamento que o sistema
+     * perdeu (cobranca criada, resposta perdida, dinheiro na conta) so entra na
+     * comanda por aqui.
+     */
+    const { service } = createService({}, {}, {
+      NODE_ENV: 'test',
+      TERMINAL_PAYMENTS: 'true',
+    });
+
+    expect(() =>
+      service.assertManualOnlinePaymentEnabled(method),
+    ).not.toThrow();
+  });
+
+  it('a recusa da maquininha nao respinga nos metodos da casa', () => {
+    const { service } = createService({}, {}, { NODE_ENV: 'test' });
+
+    // Sem esta assercao, "fechar a porta" poderia ter fechado o turno de todo
+    // mundo — que e a regressao mais cara que uma parede pode causar.
+    for (const method of [
+      PaymentMethod.CASH,
+      PaymentMethod.CREDIT_MACHINE,
+      PaymentMethod.DEBIT_MACHINE,
+      PaymentMethod.PIX_EXTERNAL,
+      PaymentMethod.VOUCHER,
+      PaymentMethod.COURTESY,
+    ]) {
+      expect(() =>
+        service.assertManualOnlinePaymentEnabled(method),
+      ).not.toThrow();
+    }
+  });
+
+  /*
+   * ESTORNO DE CARTAO DA MAQUININHA EXIGE O COMPROVANTE DO PROVEDOR.
+   *
+   * O comprovante EXISTE e tem NSU — e por isso exigi-lo custa nada. Sem a
+   * exigencia, o estorno acontece so no razao: a conta fecha aqui e o cliente
+   * continua vendo a cobranca na fatura. O passo seguinte dele e o chargeback,
+   * que custa taxa e reputacao na adquirente, e ai ja nao ha o que conciliar.
+   */
+  it.each([
+    PaymentMethod.CARD_TERMINAL_CREDIT,
+    PaymentMethod.CARD_TERMINAL_DEBIT,
+  ])('estorno manual de %s sem NSU do provedor e recusado', async (method) => {
+    const payment = {
+      id: 'payment-terminal',
+      billId: bill.id,
+      billSplitId: null,
+      method,
+      amountCents: 4_000,
+      reversals: [],
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: bill.id }]),
+      bill: {
+        findFirst: jest.fn().mockResolvedValue({
+          status: BillStatus.PAYMENT_REQUESTED,
+          closedAt: null,
+        }),
+      },
+      paymentReversal: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn(),
+      },
+      externalPaymentRecord: {
+        findFirst: jest.fn().mockResolvedValue(payment),
+      },
+    };
+    const { service } = createService({
+      bill: {
+        findFirst: jest.fn().mockResolvedValue({
+          ...bill,
+          status: BillStatus.PAYMENT_REQUESTED,
+        }),
+      },
+      paymentReversal: { findFirst: jest.fn().mockResolvedValue(null) },
+      $transaction: jest
+        .fn()
+        .mockImplementation((callback: (client: typeof tx) => unknown) =>
+          Promise.resolve(callback(tx)),
+        ),
+    });
+
+    await expect(
+      service.reversePayment(
+        user as never,
+        bill.id,
+        payment.id,
+        {
+          kind: PaymentReversalKind.VOID,
+          amountCents: 4_000,
+          reason: 'Cliente desistiu',
+        },
+        'reversal-terminal-sem-nsu',
+      ),
+    ).rejects.toThrow('NSU');
+    expect(tx.paymentReversal.create).not.toHaveBeenCalled();
+  });
+
+  it('estorno de dinheiro continua sem exigir comprovante de provedor', async () => {
+    // O contraponto: `CASH` nao tem provedor nenhum, e exigir NSU dele
+    // travaria o troco de uma cobranca em duplicidade no balcao.
+    const payment = {
+      id: 'payment-cash',
+      billId: bill.id,
+      billSplitId: null,
+      method: PaymentMethod.CASH,
+      amountCents: 4_000,
+      reversals: [],
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: bill.id }]),
+      bill: {
+        findFirst: jest.fn().mockResolvedValue({
+          status: BillStatus.PAYMENT_REQUESTED,
+          closedAt: null,
+        }),
+        findUnique: jest.fn().mockResolvedValue({
+          ...bill,
+          status: BillStatus.PAYMENT_REQUESTED,
+          serviceFeeCents: 0,
+          discountCents: 0,
+          items: [{ totalCents: 4_000 }],
+          payments: [payment],
+        }),
+        update: jest.fn().mockImplementation(({ data }) =>
+          Promise.resolve({ ...bill, ...data }),
+        ),
+      },
+      paymentReversal: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({
+          id: 'reversal-cash',
+          billId: bill.id,
+          paymentId: payment.id,
+          amountCents: 4_000,
+        }),
+      },
+      externalPaymentRecord: {
+        findFirst: jest.fn().mockResolvedValue(payment),
+      },
+      tableSessionEvent: {
+        create: jest.fn().mockResolvedValue({ id: 'event-1' }),
+      },
+    };
+    const { service } = createService({
+      bill: {
+        findFirst: jest.fn().mockResolvedValue({
+          ...bill,
+          status: BillStatus.PAYMENT_REQUESTED,
+        }),
+      },
+      paymentReversal: { findFirst: jest.fn().mockResolvedValue(null) },
+      $transaction: jest
+        .fn()
+        .mockImplementation((callback: (client: typeof tx) => unknown) =>
+          Promise.resolve(callback(tx)),
+        ),
+    });
+    jest.spyOn(service, 'findOne').mockResolvedValue({
+      ...bill,
+      status: BillStatus.PAYMENT_REQUESTED,
+    } as never);
+
+    await service.reversePayment(
+      user as never,
+      bill.id,
+      payment.id,
+      {
+        kind: PaymentReversalKind.VOID,
+        amountCents: 4_000,
+        reason: 'Cobranca em duplicidade',
+      },
+      'reversal-cash-001',
+    );
+
+    expect(tx.paymentReversal.create).toHaveBeenCalledTimes(1);
+  });
+
+  /*
+   * "MAQUININHA" TEM DE ACHAR AS DUAS MAQUININHAS.
+   *
+   * A busca da lista de contas nao e um filtro tecnico: e o operador digitando a
+   * palavra que ele usa para o aparelho. Se 'maquininha' so estivesse nos dois
+   * valores novos, quem procurasse a venda cobrada na maquininha da OUTRA
+   * adquirente — a que ele mesmo digitou — nao acharia nada, e a palavra
+   * generica passaria a significar um trilho so. Quem precisa separar digita
+   * "point" ou "mercado pago", e ai sim a busca estreita.
+   */
+  it('busca por "maquininha" alcanca os quatro metodos de aparelho', async () => {
+    const { prisma, service } = createService({
+      bill: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      $transaction: jest.fn().mockResolvedValue([[], 0]),
+    });
+
+    await service.findAll(user as never, { search: 'maquininha' } as never);
+
+    const [{ where }] = (
+      prisma.bill as unknown as { findMany: jest.Mock }
+    ).findMany.mock.calls[0] as [
+      { where: { OR: Array<Record<string, unknown>> } },
+    ];
+    const porMetodo = where.OR.find((clause) => 'payments' in clause) as
+      | { payments: { some: { method: { in: PaymentMethod[] } } } }
+      | undefined;
+    expect(porMetodo?.payments.some.method.in).toEqual([
+      PaymentMethod.CREDIT_MACHINE,
+      PaymentMethod.DEBIT_MACHINE,
+      PaymentMethod.CARD_TERMINAL_CREDIT,
+      PaymentMethod.CARD_TERMINAL_DEBIT,
+    ]);
+  });
+
+  it('busca por "point" separa a maquininha cobrada pelo sistema', async () => {
+    const { prisma, service } = createService({
+      bill: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      $transaction: jest.fn().mockResolvedValue([[], 0]),
+    });
+
+    await service.findAll(user as never, { search: 'point' } as never);
+
+    const [{ where }] = (
+      prisma.bill as unknown as { findMany: jest.Mock }
+    ).findMany.mock.calls[0] as [
+      { where: { OR: Array<Record<string, unknown>> } },
+    ];
+    const porMetodo = where.OR.find((clause) => 'payments' in clause) as
+      | { payments: { some: { method: { in: PaymentMethod[] } } } }
+      | undefined;
+    expect(porMetodo?.payments.some.method.in).toEqual([
+      PaymentMethod.CARD_TERMINAL_CREDIT,
+      PaymentMethod.CARD_TERMINAL_DEBIT,
+    ]);
   });
 });

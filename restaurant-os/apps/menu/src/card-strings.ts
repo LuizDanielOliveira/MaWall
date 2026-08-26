@@ -3,9 +3,8 @@
  *
  * O dicionário principal viaja no pacote de ENTRADA: ele é importado por
  * `App.tsx`, e o navegador de quem abriu o link no Instagram baixa cada byte
- * dele antes de o primeiro preço aparecer. Estas trinta e poucas frases só
- * existem depois de a pessoa ter escolhido pagar com cartão — e a maioria
- * jamais escolhe.
+ * dele antes de o primeiro preço aparecer. Estas frases só existem depois de a
+ * pessoa ter escolhido pagar com cartão — e a maioria jamais escolhe.
  *
  * Este módulo é importado SOMENTE por `state/card-form.ts` e por
  * `components/CardPaymentForm.tsx`, que são carregados sob demanda. Um import
@@ -15,29 +14,37 @@
  *
  * O tom é o de `strings.ts`: imperativo na ação, erro que nunca culpa o
  * cliente e sempre diz COMO resolver, número sempre com unidade.
+ *
+ * ENCOLHEU NA MIGRAÇÃO PARA O MERCADO PAGO, e o que sumiu diz o que mudou:
+ * `errorNumber`, `errorExpiry`, `errorCvc` e as dicas de quantos dígitos tem o
+ * código de segurança eram frases NOSSAS sobre campos NOSSOS. Esses campos
+ * agora são iframes do provedor, que valida e escreve o próprio erro em
+ * português (ver o `locale` em `createCardSdk`). Manter as frases aqui
+ * produziria duas mensagens sobre o mesmo campo, e a nossa seria a errada.
  */
 export const tc = {
   /** Título do bloco. Curto: quem chegou aqui já sabe que vai pagar. */
   title: "Dados do cartão",
   /*
-   * A LINHA DE SEGURANÇA, e ela é literalmente verdadeira.
+   * A LINHA DE SEGURANÇA, e ela ficou MAIS verdadeira que a anterior.
    *
-   * Não é um selo decorativo: os dados são cifrados no navegador com a chave
-   * pública do provedor e o restaurante — e nós — recebemos apenas um bloco
-   * embaralhado. Escrever isso em uma frase é o que faz alguém digitar
-   * dezesseis dígitos numa página que abriu por um link do Instagram.
+   * A frase antiga era "os dados são embaralhados no seu aparelho antes de
+   * sair", o que descrevia a criptografia do trilho antigo. Agora o número não
+   * é embaralhado por nós: ele é digitado DENTRO de um campo do banco de
+   * pagamentos, que esta página só emoldura. Dizer isso em uma frase curta é o
+   * que faz alguém digitar dezesseis dígitos numa página que abriu por um link
+   * do Instagram.
    */
-  secure: "Os dados são embaralhados no seu aparelho antes de sair.",
+  secure: "Os campos do cartão são do banco de pagamentos. O número não passa por esta loja.",
 
   numberLabel: "Número do cartão",
-  numberPlaceholder: "0000 0000 0000 0000",
   expiryLabel: "Validade",
-  expiryPlaceholder: "MM/AA",
   cvcLabel: "Código de segurança",
-  // Diz ONDE está o número, porque é a pergunta que todo mundo faz. O Amex é
-  // a exceção que quebra a explicação padrão, então ele tem a sua.
-  cvcHint: "Os 3 números do verso do cartão.",
-  cvcHintAmex: "Os 4 números da frente do cartão.",
+  // Diz ONDE está o número, porque é a pergunta que todo mundo faz. Sem a
+  // variante do Amex: quem sabe qual bandeira é, agora, é o provedor — e uma
+  // dica nossa que dissesse "3 números" a um portador de Amex mandaria contar
+  // errado.
+  cvcHint: "Os números impressos no cartão, fora o número principal.",
   holderLabel: "Nome impresso no cartão",
   holderPlaceholder: "Como está escrito no cartão",
   taxIdLabel: "CPF do titular",
@@ -56,12 +63,6 @@ export const tc = {
   installmentsFloor: (piso: string) =>
     `Esta loja parcela em valores a partir de ${piso} por parcela.`,
 
-  errorNumber: "Confira o número do cartão.",
-  errorNumberBrand: "Não reconhecemos essa bandeira. Confira o número.",
-  errorExpiry: "Confira a validade. Use MM/AA.",
-  errorExpiryPast: "Esta validade já passou. Confira o mês e o ano.",
-  errorCvc: (digitos: number) =>
-    `O código de segurança tem ${digitos} números.`,
   errorHolder: "Escreva o nome como está impresso no cartão.",
   errorTaxId: "Confira o CPF do titular do cartão.",
 
@@ -70,12 +71,10 @@ export const tc = {
    * que eu faço agora" — sem os dois, uma tela que fica dois segundos parada
    * vira um toque duplo no botão de pagar.
    */
+  statusLoading: "Abrindo o pagamento seguro.",
   statusPreparing: "Preparando o pagamento com segurança.",
-  statusEncrypting: "Embaralhando os dados do cartão.",
-  status3ds: "O banco do seu cartão está confirmando que é você.",
-  status3dsHint: "Não feche esta página. Isso leva alguns segundos.",
-  statusCharging: "Confirmando o pagamento com o banco.",
-  statusApproved: "Pagamento aprovado.",
+  statusTokenizing: "Confirmando o cartão com o banco de pagamentos.",
+  statusApproved: "Cartão confirmado. Enviando o pedido.",
 
   /*
    * AS FALHAS QUE NÃO SÃO RECUSA DO BANCO. Elas precisam de frases próprias
@@ -86,10 +85,24 @@ export const tc = {
   errorSdk: "Não foi possível abrir o pagamento seguro.",
   errorSdkHint:
     "Confira sua conexão e tente de novo, ou escolha outra forma de pagamento.",
-  errorEncrypt: "Não foi possível preparar o cartão neste aparelho.",
-  errorEncryptHint: "Tente de novo ou escolha outra forma de pagamento.",
-  error3ds: "O banco não confirmou que é você.",
-  error3dsHint: "Tente de novo, use outro cartão ou escolha outra forma.",
-  error3dsRejected: "O banco do seu cartão não autorizou esta compra.",
-  error3dsRejectedHint: "Use outro cartão ou escolha outra forma de pagamento.",
+  // Os campos do provedor não subiram. Não é erro do cliente e não adianta ele
+  // reler o que digitou: não há o que reler, porque os campos não apareceram.
+  errorFields: "Os campos seguros do cartão não abriram.",
+  errorFieldsHint:
+    "Atualize a página e tente de novo, ou escolha outra forma de pagamento.",
+  /*
+   * A BANDEIRA NÃO FOI RECONHECIDA — e esta é a frase que mais custa acertar.
+   *
+   * Ela aparece quando o provedor não soube dizer qual é o cartão a partir dos
+   * primeiros dígitos: número incompleto, ou uma bandeira que esta conta não
+   * aceita. Nos dois casos o conserto é o mesmo e está no campo do número, mas
+   * NÓS não podemos apontar o cursor para lá — o campo é um iframe do provedor.
+   * Por isso a frase precisa dizer qual campo conferir, em vez de contar com o
+   * foco.
+   */
+  errorBrand: "Não reconhecemos esse cartão.",
+  errorBrandHint:
+    "Confira o número do cartão. Se estiver certo, esta loja pode não aceitar essa bandeira.",
+  errorTokenize: "Não foi possível preparar o cartão neste aparelho.",
+  errorTokenizeHint: "Tente de novo ou escolha outra forma de pagamento.",
 } as const;

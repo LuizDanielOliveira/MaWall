@@ -635,6 +635,136 @@ const enUSWaiter: WaiterResource = {
             "Every split is already paid and there is no balance outside them. Redo the split on the POS or call your manager.",
           splitSurplus:
             "The existing splits are already paid: this amount goes to the bill balance.",
+          pixLive:
+            "There is an open Pix on this bill. Recording by hand now would charge twice — wait for the customer to pay, or for the code to expire.",
+          /*
+           * Same rule as Pix, for the same defect: while the card machine is
+           * charging, recording "debit card" by hand puts TWO payments on the
+           * same bill — one typed by the waiter and one written when the device
+           * approves. Neither is easy to find later.
+           */
+          terminalLive:
+            "The card machine is charging this bill. Recording by hand now would charge twice — wait for the customer to tap, or cancel the charge.",
+        },
+        /*
+         * Online Pix in the waiter app. It sits apart from the five methods
+         * beside it because it is the only one where the SYSTEM charges: the
+         * others are records of money that already happened.
+         */
+        pixOnline: {
+          title: "Charge by Pix",
+          hint:
+            "Generates a code for the customer to pay from their phone. The system confirms on its own when the money lands — you do not have to record anything afterwards.",
+          create: "Generate a {{amount}} code",
+          creating: "Generating…",
+          qrAlt: "Pix QR code for this bill",
+          copy: "Copy code",
+          copied: "Code copied",
+          copyError: "Could not copy. Show the QR to the customer.",
+          waiting: "Waiting for payment…",
+          paidSettling: "Payment received, closing the bill…",
+          expired:
+            "The code expired without payment. Generate another, or record by another method.",
+          cancelled: "The charge was cancelled. Generate another if you still need to charge.",
+          failed:
+            "The charge failed at the provider. Generate another, or record by another method.",
+          dismiss: "Dismiss",
+          unavailable:
+            "This branch has not linked a receiving account yet. The owner sorts it out in Settings → Payouts; until then, charge by another method.",
+          demoBlocked: "The demo does not generate a real Pix. Leave it to charge.",
+        },
+        /*
+         * THE CARD MACHINE AS A PERIPHERAL.
+         *
+         * A second section of its own, for the same reason as online Pix: the
+         * five methods beside it are RECORDS of money that already happened,
+         * and here it is the system that wakes the device up. The material
+         * difference is that on this rail the card is PRESENT — there is an
+         * authorization code and there is a receipt — which is why the copy
+         * talks about the device and the card, never about "confirming" a
+         * payment.
+         */
+        terminal: {
+          title: "Charge on the card machine",
+          hint:
+            "Sends the amount to the card machine paired with this branch. It wakes up asking for the card and the result comes back on its own — you record nothing afterwards.",
+          kindLabel: "How the customer will pay",
+          kind: {
+            debit: "Debit",
+            credit: "Credit",
+          },
+          installmentsLabel: "Installments",
+          installmentsOption: "{{count}}x",
+          /* Credit only: debit does not split into installments, and offering
+             the choice there would promise what the machine refuses after the
+             customer already heard "how many payments?". */
+          installmentsHint: "Debit has no installments.",
+          charge: "Charge {{amount}} on the machine",
+          sending: "Sending to the card machine…",
+          /* The line the waiter says out loud to the customer. It comes before
+             any technical state on purpose. */
+          tapCard: "Ask the customer to tap their card",
+          device: "Device: {{device}}",
+          state: {
+            OPEN: "Waking the card machine…",
+            ON_TERMINAL: "The card machine is asking for the card.",
+            PROCESSING: "Card read. Authorizing with the bank…",
+            FINISHED: "Approved. Closing the bill…",
+            CANCELED: "The charge was canceled. Nothing was debited.",
+            ERROR:
+              "It did not go through. The bank or the machine declined — nothing was debited. Try again, or collect by another method.",
+          },
+          cardLine: "{{brand}} •••• {{last4}}",
+          authorizationCode: "Auth {{code}}",
+          cancel: "Cancel charge",
+          canceling: "Canceling…",
+          cancelFailed:
+            "Could not reach the server to cancel. The charge is still on the card machine — check the device before trying again.",
+          /*
+           * THE THREE OUTCOMES OF CANCELING, and none of them is "it failed".
+           *
+           * `alreadyPaid` is the one the screen cannot get wrong: the tap
+           * arrived after the card did. Saying "failed" here would make the
+           * waiter charge a customer who was ALREADY debited a second time.
+           */
+          cancelVerdict: {
+            alreadyPaid:
+              "Too late: the customer had already paid. The card was debited and the bill is being closed — do not charge again.",
+            canceled:
+              "Charge canceled. The card machine stopped and nothing was debited.",
+            unknown:
+              "Could not confirm the cancellation. Check the card machine before charging again: if the customer paid, the bill closes on its own in a moment.",
+          },
+          /* O stop-ship do PRODUTO (409), diferente dos seis motivos de
+             filial (503): ali o dono conserta, aqui nao ha o que consertar. */
+          disabled:
+            "Charging on the card machine is not released in this version yet. It is not this branch nor the device — charge on the machine by hand and record it as debit or credit.",
+          retry: "Try again",
+          dismiss: "Dismiss",
+          demoBlocked:
+            "The demo does not talk to the card machine. Leave it to charge.",
+          /*
+           * THE SIX REFUSAL REASONS, each with its own way out.
+           *
+           * A generic line here ("card machine unavailable") sends the waiter
+           * to support for three things the owner fixes in one click and for
+           * one that clears on its own. Six sentences because there are six
+           * different ways out, and two of them are not even his to take.
+           */
+          unavailable: {
+            NO_ACCOUNT_LINKED:
+              "This branch has not linked a receiving account yet, so there is no way to talk to any card machine. The owner sorts it out in Settings → Payouts; until then, collect by another method.",
+            ACCOUNT_REVOKED:
+              "This branch's receiving account was revoked at Mercado Pago. Until it is linked again the card machine takes no charge from the system — collect by another method and tell your manager.",
+            CREDENTIAL_UNREADABLE:
+              "The system could not read this branch's account credential right now. This usually clears on its own: try again in a moment; if it persists, collect by another method.",
+            NO_TERMINAL_PAIRED:
+              "No card machine is paired with this branch. Only the owner can pair one, in Settings → Payouts. Charge on the machine by hand and record it as debit or credit.",
+            TERMINAL_NOT_ACCEPTING:
+              "This branch's card machine is in standalone mode: it ignores charges sent by the system. Type the amount on the device itself and record it by hand; the owner turns integrated mode on in Settings → Payouts.",
+            DISABLED_FOR_BRANCH:
+              "Charging on the card machine is turned off for this branch. This is not a failure — collect by another method and talk to your manager if it needs turning on.",
+          },
         },
         errors: {
           noBill: "Bill not found.",
@@ -646,6 +776,12 @@ const enUSWaiter: WaiterResource = {
           staleBill:
             "The last read of this bill failed. The amounts below may be out of date.",
           noAmount: "Enter an amount to collect.",
+          /* `pixOnline` and the card machine both called this key from day one
+             and it never existed in any catalog: i18next runs with no textual
+             fallback, so the waiter literally read
+             "waiter.checkout.errors.invalidAmount" when charging with an empty
+             field. */
+          invalidAmount: "Enter a valid amount before charging. Nothing was sent.",
           overCash:
             "An amount above the remaining balance is only allowed in cash for change calculation.",
           overpaymentDisabled:

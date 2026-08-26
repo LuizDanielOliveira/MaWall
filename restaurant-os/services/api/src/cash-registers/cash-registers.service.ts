@@ -61,6 +61,20 @@ const manualMovementTypes: CashMovementType[] = [
  * da casa nao vai ter essa venda no extrato. Ele se confere contra o extrato do
  * PagSeguro, no fim do mes, e nao contra nada que esteja no balcao hoje a noite.
  *
+ * `CARD_TERMINAL_CREDIT` e `CARD_TERMINAL_DEBIT` ficam de fora tambem, e sao os
+ * que mais parecem pertencer: o cartao ENCOSTOU num aparelho que esta no
+ * balcao, sai comprovante e o comprovante tem NSU. So que o NSU nao e o
+ * criterio — o criterio e contra QUAL papel o operador confere, e essa venda
+ * nao esta no extrato da adquirente da casa: ela foi cobrada pelo sistema e
+ * caiu na conta Mercado Pago da filial, o mesmo lugar de `PIX_ONLINE` e
+ * `CARD_ONLINE`. Somadas aqui, elas inflariam o total de "cartao" que o
+ * operador bate contra a pilha de comprovantes da adquirente, e o turno
+ * fecharia com uma diferenca que ninguem consegue explicar porque ela nao
+ * existe — o mesmo defeito dos outros tres, com a agravante de que aqui existe
+ * um papel na mao dele para reforcar a ilusao de que o numero devia bater.
+ * Repare que o operador nao digitou nada: quem mandou a ordem e recebeu a
+ * resposta foi o sistema, entao nao ha conferencia humana a fazer.
+ *
  * Adicionar um metodo novo a esta lista e uma decisao de conciliacao, nao um
  * detalhe de completude. A pergunta e sempre a mesma: contra QUAL papel o
  * operador confere isso?

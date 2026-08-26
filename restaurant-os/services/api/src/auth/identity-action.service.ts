@@ -10,6 +10,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { persistedIpPseudonym } from '../observability/persisted-pseudonym';
 import { pseudonymousOperationalRef } from '../observability/safe-log';
 import {
   isPrivilegedRoleKey,
@@ -113,7 +114,24 @@ export class IdentityActionService {
         tokenHash: hashToken(token),
         expiresAt,
         createdBy: input.createdBy?.trim() || null,
-        requestedIp: input.requestedIp?.slice(0, 128) || null,
+        /*
+         * PSEUDONIMO, e nao o endereco.
+         *
+         * A coluna guardava o IP em texto claro enquanto, DUAS LINHAS ABAIXO,
+         * a mesma informacao ja entrava na auditoria pseudonimizada
+         * (`requestedIpRef`). A trilha estava certa e a tabela estava errada,
+         * sobre o mesmo dado, no mesmo fluxo — a assimetria que este bloco
+         * fecha.
+         *
+         * `null` significa NAO REGISTRADO: sem chave estavel, um pseudonimo
+         * gravado nao casaria com o proximo do mesmo endereco, e a coluna
+         * passaria a afirmar remetentes distintos onde ha um so.
+         */
+        requestedIpRef: persistedIpPseudonym(
+          input.requestedIp,
+          'auth.account-action',
+          this.config.get<string>('LOG_PSEUDONYM_KEY'),
+        ),
       },
     });
 

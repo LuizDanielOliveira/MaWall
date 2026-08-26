@@ -1,6 +1,20 @@
+import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { AppModule } from './app.module';
+import { AuditModule } from './audit/audit.module';
+import { CommercialModule } from './commercial/commercial.module';
+import { DatabaseModule } from './database/database.module';
+import { PaymentsModule } from './payments/payments.module';
 import { PrismaService } from './database/prisma.service';
+import { ProjectionsModule } from './projections/projections.module';
+import { RealtimeModule } from './realtime/realtime.module';
+import { CARD_ONLINE_PROVIDER_REGISTRY } from './payments/card-online-provider.port';
+import { MercadoPagoCardRegistry } from './payments/mercadopago-card.registry';
+import { MercadoPagoProviderRegistry } from './payments/mercadopago-provider.registry';
+import { PIX_ONLINE_PROVIDER_REGISTRY } from './payments/pix-online-provider.port';
+import { POINT_TERMINAL_REGISTRY } from './payments/point-terminal.port';
+import { MercadoPagoPointRegistry } from './payments/mercadopago-point.registry';
+import { PublicStoreController } from './public-store/public-store.controller';
 
 /**
  * O TESTE QUE FALTAVA, e o dia em que a falta apareceu.
@@ -28,19 +42,19 @@ import { PrismaService } from './database/prisma.service';
  * teste ser PULADO em silencio na maquina de quem mais precisa dele — que e
  * exatamente como o defeito chegou em producao.
  */
+const prismaFalso = {
+  $connect: async () => undefined,
+  $disconnect: async () => undefined,
+  onModuleInit: async () => undefined,
+  onModuleDestroy: async () => undefined,
+  $on: () => undefined,
+  $transaction: async () => undefined,
+  $queryRaw: async () => [],
+  $executeRaw: async () => 0,
+};
+
 describe('o grafo de injecao monta', () => {
   it('o container resolve todo provider do AppModule', async () => {
-    const prismaFalso = {
-      $connect: async () => undefined,
-      $disconnect: async () => undefined,
-      onModuleInit: async () => undefined,
-      onModuleDestroy: async () => undefined,
-      $on: () => undefined,
-      $transaction: async () => undefined,
-      $queryRaw: async () => [],
-      $executeRaw: async () => 0,
-    };
-
     const modulo = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
       .useValue(prismaFalso)
@@ -50,6 +64,113 @@ describe('o grafo de injecao monta', () => {
      * `compile()` ja teria lancado se algum token nao resolvesse — e e esse o
      * teste. A asserção existe para o caso nao ter passado por acidente.
      */
+    expect(modulo).toBeDefined();
+
+    /*
+     * AS DEPENDENCIAS `@Optional()` QUE PRECISAM ESTAR LA DE VERDADE.
+     *
+     * `compile()` acima prova que o grafo monta. Ele NAO prova que uma
+     * dependencia opcional foi de fato injetada — e essa e uma segunda classe
+     * de defeito, silenciosa de um jeito diferente: nada quebra, o processo
+     * sobe, e a funcionalidade simplesmente nao existe.
+     *
+     * Os registries de pagamento sao `@Optional()` por um motivo pratico e
+     * legitimo: dezenas de specs constroem estes servicos a mao, e torna-los
+     * obrigatorios quebraria a suite inteira por uma dependencia que a maioria
+     * dos casos nao exerce. O preco e este: se alguem remover o provider do
+     * modulo, ou trocar o simbolo, ou reordenar os parametros do construtor do
+     * controller (que os specs constroem POR POSICAO), o resultado em producao
+     * e uma loja que nunca oferece cartao e um PDV que nunca emite QR — sem
+     * erro, sem log, sem nada vermelho. O lojista descobre por um cliente.
+     *
+     * Estas asserções sao a unica coisa entre esse cenario e o ar.
+     */
+    const registryDeCartao = modulo.get(CARD_ONLINE_PROVIDER_REGISTRY, {
+      strict: false,
+    });
+    expect(registryDeCartao).toBeInstanceOf(MercadoPagoCardRegistry);
+
+    const registryDePix = modulo.get(PIX_ONLINE_PROVIDER_REGISTRY, {
+      strict: false,
+    });
+    expect(registryDePix).toBeInstanceOf(MercadoPagoProviderRegistry);
+
+    const registryDaMaquininha = modulo.get(POINT_TERMINAL_REGISTRY, {
+      strict: false,
+    });
+    expect(registryDaMaquininha).toBeInstanceOf(MercadoPagoPointRegistry);
+
+    /*
+     * E O CONTROLLER DA LOJA PUBLICA RECEBEU O DELE.
+     *
+     * Resolver o token no container nao basta: o `@Optional()` mora no
+     * CONSTRUTOR do controller, e um parametro na posicao errada continua
+     * resolvendo `undefined` com o provider presente e o modulo importado. E
+     * exatamente esse o defeito que ja aconteceu neste arquivo — 21 testes
+     * quebraram de uma vez com um `this.config` indefinido por dependencia nova
+     * inserida no meio da lista.
+     */
+    const controller = modulo.get(PublicStoreController, { strict: false });
+    expect(
+      (controller as unknown as { cardProviders?: unknown }).cardProviders,
+    ).toBeInstanceOf(MercadoPagoCardRegistry);
+    await modulo.close();
+  }, 120_000);
+
+  /**
+   * O SEGUNDO CASO, e a classe de defeito que o primeiro NAO enxerga.
+   *
+   * O caso acima monta o `AppModule` inteiro. Isso responde "producao sobe?" e
+   * responde bem — mas responde bem DEMAIS: `SecretsModule`, `DatabaseModule` e
+   * `AuthModule` sao `@Global()`, entao basta que UM modulo qualquer do grafo
+   * os carregue para que os tokens deles fiquem disponiveis em todo lugar. Um
+   * modulo que injeta `SecretResolverService` sem importar `SecretsModule`
+   * passa aqui, todo dia, sem sintoma.
+   *
+   * Foi exatamente o que aconteceu em 26/08/2026: `CommercialModule` ganhou o
+   * adapter de cobranca do Mercado Pago, que injeta QUATRO dependencias, e o
+   * modulo declarou UMA das duas importacoes que faltavam. O sistema subiu. O
+   * que quebrou foi todo `Test.createTestingModule` que monta o modulo sozinho
+   * — e essa suite e `workflow_dispatch`, entao o CI de PR nao a executa.
+   *
+   * Este caso monta os modulos de dinheiro SOZINHOS, com o minimo explicito ao
+   * lado, e pergunta a unica coisa que o primeiro nao pergunta: este modulo se
+   * sustenta pelo que ele proprio declara, ou so pelo que outro carregou antes?
+   *
+   * ONDE FICA A LINHA, e por que ela nao e "zero globais".
+   *
+   * Este repositorio usa `@Global()` para INFRAESTRUTURA de verdade —
+   * configuracao, banco, auditoria, realtime — e dezenas de modulos contam com
+   * isso ha meses. Exigir que cada um os declare seria um refatoramento do
+   * projeto inteiro disfarçado de teste, e reprovaria codigo que nao tem
+   * defeito nenhum.
+   *
+   * Entao a infraestrutura entra aqui, nominalmente, e o que o teste cobra e o
+   * resto: toda dependencia de DOMINIO que o modulo injeta tem de vir de um
+   * `imports` que ele mesmo escreveu. `SecretsModule` NAO esta nesta lista de
+   * proposito — era ele que faltava, e e ele que o teste tem de continuar
+   * cobrando. Se amanha um modulo de dinheiro passar a injetar um servico de
+   * outro dominio sem importar o modulo dele, este caso fica vermelho antes do
+   * merge, e nao numa suite que o CI de PR nao executa.
+   */
+  it.each([
+    ['PaymentsModule', PaymentsModule],
+    ['CommercialModule', CommercialModule],
+  ])('%s se sustenta sozinho, sem o AppModule por baixo', async (_nome, alvo) => {
+    const modulo = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+        DatabaseModule,
+        AuditModule,
+        ProjectionsModule,
+        RealtimeModule,
+        alvo,
+      ],
+    })
+      .overrideProvider(PrismaService)
+      .useValue(prismaFalso)
+      .compile();
+
     expect(modulo).toBeDefined();
     await modulo.close();
   }, 120_000);

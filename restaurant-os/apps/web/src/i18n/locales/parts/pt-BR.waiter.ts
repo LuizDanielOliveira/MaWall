@@ -655,6 +655,136 @@ const ptBRWaiter = {
             "Todas as divisões já foram pagas e não há saldo fora delas. Refaça a divisão pelo PDV ou chame o gerente.",
           splitSurplus:
             "As divisões existentes já foram pagas: este valor entra como saldo da conta.",
+          pixLive:
+            "Há um Pix aberto nesta conta. Registrar à mão agora cobraria duas vezes — espere o cliente pagar, ou aguarde o código expirar.",
+          /*
+           * Mesma regra do Pix, pelo mesmo defeito: enquanto a maquininha está
+           * cobrando, anotar "débito na maquininha" à mão põe DOIS pagamentos
+           * na mesma conta — um digitado pelo garçom e outro gravado quando o
+           * aparelho aprovar. Nenhum dos dois é fácil de achar depois.
+           */
+          terminalLive:
+            "A maquininha está cobrando esta conta. Registrar à mão agora cobraria duas vezes — espere o cliente encostar o cartão, ou cancele a cobrança.",
+        },
+        /*
+         * Pix online no garçom. A seção existe separada dos cinco métodos ao
+         * lado porque ela é a única em que o SISTEMA cobra: os outros são
+         * anotações de dinheiro que já aconteceu.
+         */
+        pixOnline: {
+          title: "Cobrar por Pix",
+          hint:
+            "Gera um código para o cliente pagar do celular dele. O sistema confirma sozinho quando o dinheiro cai — você não precisa anotar nada depois.",
+          create: "Gerar código de {{amount}}",
+          creating: "Gerando…",
+          qrAlt: "Código QR do Pix desta conta",
+          copy: "Copiar código",
+          copied: "Código copiado",
+          copyError: "Não foi possível copiar. Mostre o QR ao cliente.",
+          waiting: "Esperando o pagamento…",
+          paidSettling: "Pagamento recebido, fechando a conta…",
+          expired:
+            "O código expirou sem pagamento. Gere outro, ou registre por outro meio.",
+          cancelled: "A cobrança foi cancelada. Gere outra se ainda for cobrar.",
+          failed:
+            "A cobrança falhou no provedor. Gere outra, ou registre por outro meio.",
+          dismiss: "Dispensar",
+          unavailable:
+            "Esta filial ainda não vinculou uma conta de recebimento. O dono resolve em Configurações → Recebimento; até lá, cobre por outro meio.",
+          demoBlocked:
+            "A demonstração não gera Pix de verdade. Saia dela para cobrar.",
+        },
+        /*
+         * A MAQUININHA COMO PERIFERICO.
+         *
+         * Segunda seção própria da tela, pelo mesmo motivo do Pix online: os
+         * cinco métodos ao lado são ANOTAÇÕES de dinheiro que já aconteceu, e
+         * aqui é o sistema que manda a maquininha acordar. A diferença material
+         * é que neste trilho o cartão está PRESENTE — existe NSU e existe
+         * comprovante —, e é por isso que o texto fala do aparelho e do cartão,
+         * e nunca de "confirmar" um pagamento.
+         */
+        terminal: {
+          title: "Cobrar na maquininha",
+          hint:
+            "Manda o valor para a maquininha pareada com esta filial. Ela acorda pedindo o cartão e o resultado volta sozinho — você não anota nada depois.",
+          kindLabel: "Como o cliente vai pagar",
+          kind: {
+            debit: "Débito",
+            credit: "Crédito",
+          },
+          installmentsLabel: "Parcelas",
+          installmentsOption: "{{count}}x",
+          /* Só no crédito: débito não parcela, e oferecer a escolha ali seria
+             prometer o que a maquininha recusa depois de o cliente já ter
+             ouvido "em quantas vezes?". */
+          installmentsHint: "Débito não parcela.",
+          charge: "Cobrar {{amount}} na maquininha",
+          sending: "Mandando para a maquininha…",
+          /* A frase que o garçom fala em voz alta para o cliente. Ela vem
+             antes de qualquer estado técnico de propósito. */
+          tapCard: "Peça para o cliente encostar o cartão",
+          device: "Aparelho: {{device}}",
+          state: {
+            OPEN: "Acordando a maquininha…",
+            ON_TERMINAL: "A maquininha está pedindo o cartão.",
+            PROCESSING: "Cartão lido. Autorizando com o banco…",
+            FINISHED: "Aprovado. Fechando a conta…",
+            CANCELED: "A cobrança foi cancelada. Nada foi debitado.",
+            ERROR:
+              "Não passou. O banco ou a maquininha recusaram — nada foi debitado. Tente de novo, ou receba por outro meio.",
+          },
+          cardLine: "{{brand}} •••• {{last4}}",
+          authorizationCode: "NSU {{code}}",
+          cancel: "Cancelar cobrança",
+          canceling: "Cancelando…",
+          cancelFailed:
+            "Não foi possível falar com o servidor para cancelar. A cobrança continua na maquininha — confira o aparelho antes de tentar de novo.",
+          /*
+           * OS TRÊS DESFECHOS DO CANCELAMENTO, e nenhum deles é "deu erro".
+           *
+           * `alreadyPaid` é o que a tela não pode errar: o clique chegou depois
+           * do cartão. Dizer "falhou" aqui faria o garçom cobrar de novo um
+           * cliente que JÁ foi debitado.
+           */
+          cancelVerdict: {
+            alreadyPaid:
+              "Chegou tarde: o cliente já tinha pago. O cartão foi debitado e a conta está sendo fechada — não cobre de novo.",
+            canceled:
+              "Cobrança cancelada. A maquininha parou e nada foi debitado.",
+            unknown:
+              "Não deu para confirmar o cancelamento. Olhe a maquininha antes de cobrar de novo: se o cliente pagou, a conta fecha sozinha em instantes.",
+          },
+          /* O stop-ship do PRODUTO (409), diferente dos seis motivos de
+             filial (503): ali o dono conserta, aqui nao ha o que consertar. */
+          disabled:
+            "Cobrar pela maquininha ainda não está liberado nesta versão do sistema. Não é problema desta filial nem do aparelho — cobre na maquininha à mão e registre como débito ou crédito.",
+          retry: "Tentar de novo",
+          dismiss: "Dispensar",
+          demoBlocked:
+            "A demonstração não fala com a maquininha. Saia dela para cobrar.",
+          /*
+           * OS SEIS MOTIVOS DE RECUSA, cada um com a sua saída.
+           *
+           * Um texto genérico aqui ("maquininha indisponível") manda o garçom
+           * chamar o suporte por três coisas que o dono resolve num clique e
+           * por uma que passa sozinha. São seis frases porque são seis saídas
+           * diferentes, e duas delas nem são com ele.
+           */
+          unavailable: {
+            NO_ACCOUNT_LINKED:
+              "Esta filial ainda não vinculou uma conta de recebimento, então não há como falar com maquininha nenhuma. O dono resolve em Configurações → Recebimento; até lá, receba por outro meio.",
+            ACCOUNT_REVOKED:
+              "O vínculo da conta de recebimento desta filial foi revogado no Mercado Pago. Enquanto não for refeito, a maquininha não recebe cobrança do sistema — receba por outro meio e avise o gerente.",
+            CREDENTIAL_UNREADABLE:
+              "O sistema não conseguiu ler a credencial da conta desta filial agora. Isso costuma passar sozinho: tente de novo em instantes; se insistir, receba por outro meio.",
+            NO_TERMINAL_PAIRED:
+              "Nenhuma maquininha está pareada com esta filial. Só o dono pareia, em Configurações → Recebimento. Cobre na maquininha à mão e registre como débito ou crédito.",
+            TERMINAL_NOT_ACCEPTING:
+              "A maquininha desta filial está em modo autônomo: ela ignora cobranças enviadas pelo sistema. Digite o valor no próprio aparelho e registre à mão; o dono liga o modo integrado em Configurações → Recebimento.",
+            DISABLED_FOR_BRANCH:
+              "Cobrar pela maquininha está desligado para esta filial. Não é falha — receba por outro meio e fale com o gerente se precisar ligar.",
+          },
         },
         errors: {
           noBill: "Conta não encontrada.",
@@ -666,6 +796,13 @@ const ptBRWaiter = {
           staleBill:
             "A última leitura da conta falhou. Os valores abaixo podem estar desatualizados.",
           noAmount: "Informe um valor para receber.",
+          /* `pixOnline` e a maquininha já chamavam esta chave desde o primeiro
+             dia e ela nunca existiu em catálogo nenhum: o i18next roda sem
+             fallback textual, então o garçom lia literalmente
+             "waiter.checkout.errors.invalidAmount" ao tocar em cobrar com o
+             campo vazio. */
+          invalidAmount:
+            "Informe um valor válido antes de cobrar. Nada foi enviado.",
           overCash:
             "Valor acima do restante só é permitido em dinheiro para cálculo de troco.",
           overpaymentDisabled:

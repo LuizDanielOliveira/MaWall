@@ -534,4 +534,34 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
     ).rejects.toThrow(/na hora do pedido/);
     expect(criados).toHaveLength(0);
   });
+
+  /*
+   * O LINK QUE SO ACEITA PAGAMENTO ONLINE.
+   *
+   * Nao ha uma quarta chave para isto, e a ausencia e deliberada: um
+   * interruptor "so online" ao lado do piso seria uma SEGUNDA regra decidindo
+   * a mesma coisa, e as duas divergiriam no primeiro ajuste. A configuracao e
+   * `REQUIRED` com piso ZERO, e ela ja significa "todo pedido paga antes"
+   * porque a comparacao e `total > piso`.
+   *
+   * Isso e uma DEDUCAO, e deducao nao sobrevive a refatoracao sozinha. Trocar
+   * o `>` por `>=` aqui devolveria pagar-na-porta a uma loja que decidiu nao
+   * ter nenhuma forma na porta, e o sintoma seria um entregador saindo com
+   * comida nao paga — nao um teste vermelho. A regra espelhada no cliente tem
+   * a prova gemea em `apps/menu/src/state/online-payment.test.ts`; as duas
+   * existem porque uma regua so de um lado deixa o cliente escolher uma forma
+   * que o servidor recusa depois do formulario inteiro preenchido.
+   */
+  it('EXIGIDO com piso ZERO recusa pagar na porta em QUALQUER valor', async () => {
+    const { service, criados } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.REQUIRED,
+      prepayAboveCents: 0,
+    });
+
+    await expect(
+      service.create(STORE, pedido(), '203.0.113.9'),
+    ).rejects.toThrow(/na hora do pedido/);
+    expect(criados).toHaveLength(0);
+  });
 });

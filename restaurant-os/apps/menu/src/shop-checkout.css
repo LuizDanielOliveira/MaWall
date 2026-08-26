@@ -767,30 +767,36 @@
 }
 
 /*
- * O RETÂNGULO DO DESAFIO DO BANCO.
+ * O RETÂNGULO EMPRESTADO AO PROVEDOR — onde o iframe do campo seguro entra.
  *
- * Ele nasce com altura zero e sem borda: a maioria dos cartões autentica sem
- * desafio nenhum, e um quadro vazio reservado no meio do formulário faria
- * parecer que alguma coisa não carregou. Quando o desafio existe, o iframe do
- * emissor chega e o bloco abre.
+ * Ele imita `.shop-field input` de propósito: borda, raio e altura iguais. O
+ * cliente não pode perceber que três dos campos deste formulário são de outro
+ * documento — um campo com moldura diferente no meio dos outros parece um
+ * anúncio embutido, e é exatamente aí que alguém desiste de digitar dezesseis
+ * dígitos.
+ *
+ * A ALTURA É FIXA e não `auto`. O iframe do provedor nasce depois do primeiro
+ * quadro; com altura automática o bloco começa com zero pixels e cresce quando
+ * o campo chega, empurrando o formulário inteiro para baixo debaixo do dedo de
+ * quem já estava tocando em outro campo.
  */
-.shop-cardpay__challenge {
-  display: none;
-}
-
-.shop-cardpay__challenge.is-on {
-  display: block;
-  min-height: 24rem;
+.shop-cardpay__secure-field {
+  box-sizing: border-box;
+  width: 100%;
+  height: 2.875rem;
+  padding: 0 0.875rem;
   border-radius: var(--ros-radius-sm);
   border: 1px solid var(--ros-border-strong);
-  background: var(--ros-surface);
+  background: var(--shop-elev-1);
   overflow: hidden;
 }
 
-.shop-cardpay__challenge iframe {
+/* O iframe ocupa o retângulo inteiro: sobra em volta vira uma faixa morta que
+   não responde ao toque, e o cliente conclui que o campo está travado. */
+.shop-cardpay__secure-field iframe {
   display: block;
   width: 100%;
-  min-height: 24rem;
+  height: 100%;
   border: 0;
 }
 

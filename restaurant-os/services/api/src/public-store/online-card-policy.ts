@@ -1,56 +1,90 @@
 /**
- * A POLITICA DE CARTAO QUE A LOJA PUBLICA — e as quatro coisas que precisam
- * estar de pe ao mesmo tempo para o formulario de cartao existir.
+ * A POLITICA DE CARTAO QUE A LOJA PUBLICA — e as tres coisas que precisam
+ * estar de pe ao mesmo tempo para o formulario existir.
  *
  * Funcao pura, fora do controller, pelo mesmo motivo de `payment-intent.ts`: a
- * decisao "esta loja oferece cartao?" tem quatro entradas de origens
- * diferentes (release, banco, ambiente, provedor) e nenhuma delas e obvia. Num
- * `return` de controller ela viraria uma expressao de cinco linhas que ninguem
- * consegue testar sem subir o Nest inteiro.
+ * decisao "esta loja oferece cartao?" tem entradas de origens diferentes
+ * (release, banco, conta vinculada) e nenhuma delas e obvia. Num `return` de
+ * controller ela viraria uma expressao de cinco linhas que ninguem consegue
+ * testar sem subir o Nest inteiro.
  *
  * FALHA FECHADA EM TODOS OS CAMINHOS. Faltando qualquer peca, a resposta e
  * `disabled` — e nao "oferece e da erro depois". Quem paga com cartao e nao
  * encontra a opcao paga de outro jeito; quem encontra a opcao, digita os
  * dezesseis digitos e leva um erro no ultimo toque, fecha a aba.
+ *
+ * ---------------------------------------------------------------------------
+ * O QUE MUDOU NA MIGRACAO PARA O MERCADO PAGO, e por que duas entradas sumiram.
+ *
+ * A versao anterior lia `PAGSEGURO_CARD_PUBLIC_KEY` e `PAGSEGURO_TOKEN` do
+ * AMBIENTE: uma chave publica, um token, uma conta bancaria — para todas as
+ * filiais de todos os clientes. O mesmo furo que o Pix ja teve, e no cartao ele
+ * custa mais caro, porque ninguem le um QR antes de digitar dezesseis digitos.
+ * Agora a chave publica vem da CONTA VINCULADA da filial, e ela e a chave da
+ * conta que vai receber o dinheiro daquela venda. Sem conta vinculada, sem
+ * cartao — nao ha credencial global para cair dentro.
+ *
+ * `threeDSecure` e `threeDSecureSession` sairam do contrato, e a remocao e a
+ * correcao. Elas descreviam o desenho do PagBank, em que a autenticacao e uma
+ * SESSAO pedida ao provedor ANTES de o cliente digitar. No Mercado Pago o 3-D
+ * Secure nao existe assim: o desafio volta na RESPOSTA do pagamento, com um
+ * endereco para o navegador abrir. Manter os dois campos publicaria uma
+ * promessa que esta loja nao tem como cumprir — e, pior, o gate antigo
+ * (`required` sem sessao = nao oferece) travaria o cartao para sempre, porque a
+ * sessao nunca vai existir neste provedor. Quem trata o desafio agora e o
+ * desfecho `CHALLENGE` da porta de cartao.
+ * ---------------------------------------------------------------------------
  */
 
 /** O que a vitrine consome. Minusculas de proposito: contrato pequeno e estavel. */
 export type PublicOnlineCardPolicy = {
   mode: 'disabled' | 'offered';
   /**
-   * A chave PUBLICA do provedor, usada exclusivamente dentro do navegador.
+   * QUAL SDK a loja deve carregar. `null` quando nao ha cartao.
    *
-   * PUBLICAR ESTA CHAVE E SEGURO E E O DESENHO DO PAGBANK: ela existe para
-   * cifrar o cartao no cliente e aparece no HTML de qualquer loja que use o
-   * SDK deles. O que nunca sai daqui e o TOKEN da conta (`PAGSEGURO_TOKEN`),
-   * que so existe dentro do processo da API.
+   * Existe porque a loja precisa escolher uma biblioteca ANTES de saber
+   * qualquer outra coisa, e escolher errado e uma tela que monta, aceita os
+   * dados e falha no ultimo toque. Publicar o nome do provedor tambem impede a
+   * classe de defeito em que uma API nova conversa com uma loja antiga: a loja
+   * que nao reconhece o nome nao oferece cartao, em vez de tentar o SDK que ela
+   * conhece contra uma conta que nao e daquele provedor.
+   */
+  provider: 'mercadopago' | null;
+  /**
+   * A chave PUBLICA DA CONTA QUE RECEBE, usada exclusivamente no navegador.
    *
-   * `null` quando a instalacao nao configurou — e nesse caso `mode` ja e
-   * `disabled`, porque sem ela a unica alternativa seria o numero do cartao
-   * passar pelo nosso servidor, que e exatamente o que esta frente existe para
-   * impedir.
+   * PUBLICAR ESTA CHAVE E SEGURO E E O DESENHO DO PROVEDOR: ela existe para
+   * tokenizar o cartao no cliente e aparece no HTML de qualquer loja que use o
+   * SDK deles. O que ela permite fazer e criar um token que so credita a conta
+   * dela mesma. O que nunca sai daqui e o TOKEN da conta, que so existe dentro
+   * do processo da API e nem sequer atravessa esta funcao.
    */
   publicKey: string | null;
   maxInstallments: number;
   minInstallmentCents: number;
-  threeDSecure: 'off' | 'required';
   /**
-   * Sessao 3-D Secure de curta duracao.
+   * Qual ambiente a credencial da FILIAL exerce.
    *
-   * HOJE E SEMPRE `null`, e isso e uma pendencia declarada e nao um esquecimento:
-   * a sessao nasce de um endpoint do provedor cujo contrato so e confirmado na
-   * homologacao (BLK-CARD-001). Com `threeDSecure: 'required'` e sessao nula a
-   * loja NAO oferece cartao — falhar fechado aqui custa uma venda; falhar
-   * aberto entrega ao lojista uma cobranca sem autenticacao, e o prejuizo do
-   * chargeback e dele.
-   */
-  threeDSecureSession: string | null;
-  /**
-   * Qual credencial o SERVIDOR esta usando. Quem sabe isso e ele, nunca o modo
-   * de build da loja: apontar o SDK para producao com chave de teste (ou o
-   * contrario) produz uma recusa sem mensagem, no ultimo toque do fluxo.
+   * Sai do prefixo da propria chave, e nao de uma coluna nem de uma variavel
+   * do processo. Uma coluna dizendo `sandbox` com uma chave de producao dentro
+   * seria uma loja inteira convencida de estar em teste enquanto move dinheiro
+   * real — e o SDK apontado para o ambiente errado produz uma recusa sem
+   * mensagem, no ultimo toque do fluxo.
    */
   environment: 'sandbox' | 'production';
+};
+
+/** A conta vinculada da filial, como esta funcao precisa dela. */
+export type OnlineCardAccount = {
+  /** `mercadopago`. Vem da linha, nunca de uma constante daqui. */
+  provider: string;
+  /**
+   * `null` quando a conta foi vinculada antes de esta coluna existir, ou
+   * quando o provedor nao devolveu a chave. Nula significa "esta filial nao
+   * oferece cartao", e o lojista descobre isso no painel dele
+   * (`MercadoPagoAccountStatus.cardReady`), nunca no ultimo toque do cliente.
+   */
+  publicKey: string | null;
 };
 
 export type OnlineCardPolicyInput = {
@@ -62,33 +96,50 @@ export type OnlineCardPolicyInput = {
     maxInstallments: number;
     minInstallmentCents: number;
   } | null;
-  /** O que a instalacao configurou. Ver `env.schema.ts`. */
-  environment: {
-    /**
-     * A instalacao tem `PAGSEGURO_TOKEN`? — a pergunta que faltava, e cuja
-     * ausencia produzia o pior tipo de defeito: um que so aparece no ULTIMO
-     * toque.
-     *
-     * A chave publica e o token sao duas variaveis independentes. Uma
-     * instalacao com a chave publica e sem o token ofereceria o formulario,
-     * aceitaria os dezesseis digitos e morreria com 503 dentro do comando
-     * (`requireCardEnabled`), depois de o cliente ja ter escolhido a comida.
-     * Aqui a mesma condicao vira "a loja nao oferece cartao" — e o cliente paga
-     * de outro jeito, sem descobrir nada.
-     *
-     * SO A PRESENCA atravessa este parametro, nunca o valor: o token e o
-     * segredo da conta e nao pode chegar perto de um payload publico.
-     */
-    apiTokenConfigured?: boolean;
-    publicKey?: string | null;
-    /** `PAGSEGURO_ENV`. Qualquer coisa diferente de `production` e sandbox. */
-    providerEnvironment?: string | null;
-    /** `PAGSEGURO_CARD_3DS`. Ausente = `required`, que e o lado seguro. */
-    threeDSecure?: string | null;
-    /** Sessao 3DS ja emitida, quando um dia existir quem a emita. */
-    threeDSecureSession?: string | null;
-  };
+  /**
+   * A conta de recebimento da filial. `null` = nunca vinculou, ou o vinculo
+   * esta revogado. Quem resolve isto e o registry de cartao, e ele nao abre
+   * credencial nenhuma para responder — ver `publicKeyFor`.
+   */
+  account: OnlineCardAccount | null;
 };
+
+/**
+ * O UNICO PROVEDOR DE CARTAO DESTE SISTEMA HOJE.
+ *
+ * Comparar contra uma constante, em vez de aceitar qualquer string, e o que
+ * impede uma linha de banco com `provider: 'pagseguro'` — sobra de migracao,
+ * dado de teste, linha antiga — de fazer a loja carregar o SDK errado com a
+ * chave certa. O `mode` resultante e `disabled`, que e a resposta segura.
+ */
+const PROVEDOR_SUPORTADO = 'mercadopago';
+
+/**
+ * O AMBIENTE SAI DO PREFIXO DA CHAVE, e nao de configuracao.
+ *
+ * Mesma doutrina de `ambienteDoToken` no registry, e pelo mesmo motivo: a
+ * unica fonte que nao pode divergir do que de fato acontece e a propria
+ * credencial. Uma configuracao dizendo o contrario nao muda para onde o
+ * dinheiro vai; so muda o que a tela acredita.
+ */
+function ambienteDaChave(publicKey: string): 'sandbox' | 'production' {
+  return publicKey.startsWith('TEST-') ? 'sandbox' : 'production';
+}
+
+/**
+ * A PERGUNTA BARATA, feita ANTES de ir ao banco.
+ *
+ * Existe para o controller decidir se vale consultar a conta vinculada. A rota
+ * do cardapio e recarregada por todo visitante anonimo, e uma consulta por
+ * pageview para descobrir que a filial nem aceita cartao seria trabalho puro:
+ * as duas entradas daqui ja moram em memoria quando a rota monta a resposta.
+ */
+export function podeOferecerCartao(
+  releaseEnabled: boolean,
+  branch: { acceptsOnlineCard: boolean } | null,
+): boolean {
+  return releaseEnabled && branch?.acceptsOnlineCard === true;
+}
 
 /**
  * `null` significa "esta API nao tem cartao", e e diferente de
@@ -96,27 +147,14 @@ export type OnlineCardPolicyInput = {
  *
  * O primeiro e o estado de hoje: a capability esta fechada, e a loja se comporta
  * exatamente como se esta frente nao existisse. O segundo e uma loja numa
- * instalacao COM cartao que escolheu nao usar — e a diferenca importa para quem
- * for depurar, porque so o segundo prova que a configuracao chegou ate aqui.
+ * instalacao COM cartao que escolheu nao usar, ou que ainda nao vinculou conta —
+ * e a diferenca importa para quem for depurar, porque so o segundo prova que a
+ * configuracao chegou ate aqui.
  */
 export function resolveOnlineCardPolicy(
   input: OnlineCardPolicyInput,
 ): PublicOnlineCardPolicy | null {
   if (!input.releaseEnabled) return null;
-
-  const publicKey = (input.environment.publicKey ?? '').trim();
-  const threeDSecure =
-    (input.environment.threeDSecure ?? 'required').trim().toLowerCase() ===
-    'off'
-      ? 'off'
-      : 'required';
-  const threeDSecureSession = (
-    input.environment.threeDSecureSession ?? ''
-  ).trim();
-  const providerEnvironment =
-    input.environment.providerEnvironment === 'production'
-      ? 'production'
-      : 'sandbox';
 
   /*
    * O TETO E O PISO SAO PUBLICADOS MESMO COM O CARTAO DESLIGADO.
@@ -135,27 +173,29 @@ export function resolveOnlineCardPolicy(
     Math.trunc(input.branch?.minInstallmentCents ?? 0) || 0,
   );
 
+  const chave = (input.account?.publicKey ?? '').trim();
   const offered =
     input.branch?.acceptsOnlineCard === true &&
-    // Sem credencial da conta a cobranca morreria com 503 DEPOIS de o cliente
-    // digitar o cartao. Aqui a opcao simplesmente nao aparece.
-    input.environment.apiTokenConfigured === true &&
-    // Sem chave publica nao ha como cifrar no navegador.
-    publicKey.length > 0 &&
-    // Exigir autenticacao e nao ter com que autenticar e uma promessa que
-    // quebra no ultimo passo, com os dezesseis digitos ja digitados.
-    (threeDSecure === 'off' || threeDSecureSession.length > 0);
+    input.account?.provider === PROVEDOR_SUPORTADO &&
+    // Sem chave publica nao ha como tokenizar no navegador, e a alternativa
+    // seria o numero do cartao passar pelo nosso servidor — que e exatamente o
+    // que esta frente existe para impedir.
+    chave.length > 0;
 
   return {
     mode: offered ? 'offered' : 'disabled',
-    // A chave so viaja quando a loja de fato oferece: publicar credencial de
+    provider: offered ? PROVEDOR_SUPORTADO : null,
+    // A chave so viaja quando a loja de fato oferece: publicar a credencial de
     // uma instalacao que nao usa cartao seria expor superficie a toa.
-    publicKey: offered ? publicKey : null,
+    publicKey: offered ? chave : null,
     maxInstallments,
     minInstallmentCents,
-    threeDSecure,
-    threeDSecureSession:
-      offered && threeDSecureSession ? threeDSecureSession : null,
-    environment: providerEnvironment,
+    /*
+     * Sem chave, `sandbox`. E o lado seguro do unico jeito que essa escolha
+     * pode ser insegura: uma loja desligada anunciando `production` nao muda
+     * nada hoje, mas convida quem for depurar amanha a concluir que a
+     * credencial de producao ja estaria valendo.
+     */
+    environment: chave ? ambienteDaChave(chave) : 'sandbox',
   };
 }

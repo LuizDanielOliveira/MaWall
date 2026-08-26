@@ -44,6 +44,7 @@ describe('production deploy preflight', () => {
     PUBLIC_DELIVERY: 'false',
     PUBLIC_PIX_ONLINE: 'false',
     PUBLIC_CARD_ONLINE: 'false',
+    TERMINAL_PAYMENTS: 'false',
     PUBLIC_VOUCHER_ON_DELIVERY: 'false',
     AI_MODE: 'off',
     IFOOD_ENABLED: 'false',
@@ -309,10 +310,19 @@ describe('production deploy preflight', () => {
    * ESTE TESTE ERA O INVERSO ATE 25/08/2026: exigia que o preflight RECUSASSE o
    * boot com `PUBLIC_PIX_ONLINE=true`. A parede saiu como canario com criterio
    * de reversao — o motivo inteiro esta em release-capabilities.ts, e nao se
-   * repete aqui. O que este caso passa a guardar e o limite do canario: ele
-   * abriu UMA capacidade, e nao a familia de dinheiro.
+   * repete aqui. O que este caso passa a guardar e o limite da abertura: ela
+   * abriu capacidades NOMEADAS, e nao a familia de dinheiro.
+   *
+   * EM 26/08/2026 O CARTAO ENTROU NO MESMO LADO. A metade final do caso exigia
+   * `BLK_CARD_001_NOT_APPROVED` com `PUBLIC_CARD_ONLINE=true`; o dono aprovou o
+   * bloqueio (docs/releases/cartao-online-decisao-do-dono-2026-08-26.md) e essa
+   * exigencia virou mentira. Ela foi trocada por duas outras, e nenhuma prova
+   * se perdeu: a mesma comparacao de conjunto que o Pix usa, agora tambem para
+   * o cartao, MAIS a maquininha ocupando o lugar de parede que ainda recusa o
+   * boot. Sem essa terceira parte o caso pararia de guardar o limite e passaria
+   * a so celebrar as aberturas.
    */
-  it('aceita Pix público sob o canario, sem soltar as outras paredes de dinheiro', () => {
+  it('aceita Pix e cartao publicos, sem soltar as outras paredes de dinheiro', () => {
     const pix = checkProductionDeploy(
       {
         ...base,
@@ -355,22 +365,57 @@ describe('production deploy preflight', () => {
       pix.issues.filter((issue) => issue.name === 'PUBLIC_PIX_ONLINE'),
     ).toEqual([]);
 
-    // Cartao esta em BLOCKED_EXTERNAL_CONTRACT (BLK-CARD-001) e nao andou junto.
-    const comCartao = checkProductionDeploy(
+    /*
+     * O CARTAO, PELA MESMA REGUA — e de proposito pela mesma, e nao por
+     * `not.toContainEqual('BLK_CARD_001_NOT_APPROVED')`. Aquilo provaria so que
+     * um rotulo especifico sumiu; um bloqueio novo com outro nome passaria
+     * batido. A diferenca de conjunto pega qualquer rotulo.
+     */
+    const cartao = checkProductionDeploy(
+      {
+        ...base,
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_PICKUP: 'true',
+        PUBLIC_CARD_ONLINE: 'true',
+      },
+      'api',
+    );
+    const semCartao = checkProductionDeploy(
+      {
+        ...base,
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_PICKUP: 'true',
+        PUBLIC_CARD_ONLINE: 'false',
+      },
+      'api',
+    );
+
+    expect(serializa(cartao)).toEqual(serializa(semCartao));
+    expect(
+      cartao.issues.filter((issue) => issue.name === 'PUBLIC_CARD_ONLINE'),
+    ).toEqual([]);
+
+    // A MAQUININHA NAO ANDOU JUNTO, e este e o limite que o caso guarda.
+    // TERMINAL_PAYMENTS esta em BLOCKED_HARDWARE (BLK-TEF-001): a evidencia que
+    // fecha aquele bloqueio nao e assinatura nem teste, e aparelho real caindo
+    // no meio de uma cobranca. Ligar os dois trilhos abertos e a maquininha
+    // junto tem de continuar derrubando o boot, nomeando SO a maquininha.
+    const comMaquininha = checkProductionDeploy(
       {
         ...base,
         PUBLIC_STOREFRONT: 'true',
         PUBLIC_PICKUP: 'true',
         PUBLIC_PIX_ONLINE: 'true',
         PUBLIC_CARD_ONLINE: 'true',
+        TERMINAL_PAYMENTS: 'true',
       },
       'api',
     );
 
-    expect(comCartao.ok).toBe(false);
-    expect(comCartao.issues).toContainEqual({
-      code: 'BLK_CARD_001_NOT_APPROVED',
-      name: 'PUBLIC_CARD_ONLINE',
+    expect(comMaquininha.ok).toBe(false);
+    expect(comMaquininha.issues).toContainEqual({
+      code: 'BLK_TEF_001_NOT_CERTIFIED',
+      name: 'TERMINAL_PAYMENTS',
     });
   });
 
@@ -571,10 +616,32 @@ describe('production deploy preflight', () => {
     );
   });
 
+  /*
+   * PUBLIC_PIX_ONLINE SAIU DESTA TABELA EM 26/08/2026, e a linha estava aqui
+   * por acidente. A parede de catalogo do Pix ja tinha virado canario em
+   * 25/08; o que ainda derrubava o boot era outra coisa — `base` declara
+   * `PUBLIC_STOREFRONT=false`, e o resolver emitia
+   * `PUBLIC_STOREFRONT_REQUIRED/PUBLIC_PIX_ONLINE`. Ou seja: este caso passou a
+   * afirmar que Pix no PDV exige loja publica aberta, que e exatamente o
+   * defeito corrigido em release-capabilities.ts, e nao a certificacao que o
+   * nome do teste promete. O caso "aceita Pix e cartao publicos" acima continua
+   * guardando o limite da abertura por diferenca de conjunto.
+   *
+   * PUBLIC_CARD_ONLINE SAIU DESTA TABELA EM 26/08/2026, e por um motivo
+   * legitimo: o dono aprovou BLK-CARD-001
+   * (docs/releases/cartao-online-decisao-do-dono-2026-08-26.md) e a entrada
+   * saiu do catalogo. A LINHA NAO FOI APAGADA — foi trocada por
+   * TERMINAL_PAYMENTS. O que esta tabela mede e que o perfil beta recusa
+   * ATIVACAO de pacote condicional proibido, e essa medida so existe enquanto
+   * houver ao menos um pacote de dinheiro ainda proibido na lista. Hoje ha
+   * exatamente um: a maquininha, sob BLK-TEF-001 (`BLOCKED_HARDWARE`), cuja
+   * evidencia e aparelho real e nao assinatura. Apagar a linha em vez de
+   * troca-la teria removido a unica coisa que impede a proxima parede de
+   * dinheiro de cair sem ninguem perceber.
+   */
   it.each([
     ['PUBLIC_DELIVERY', { DELIVERY_ENABLED: 'true', PUBLIC_DELIVERY: 'true' }],
-    ['PUBLIC_PIX_ONLINE', { PUBLIC_PIX_ONLINE: 'true' }],
-    ['PUBLIC_CARD_ONLINE', { PUBLIC_CARD_ONLINE: 'true' }],
+    ['TERMINAL_PAYMENTS', { TERMINAL_PAYMENTS: 'true' }],
     ['PUBLIC_VOUCHER_ON_DELIVERY', { PUBLIC_VOUCHER_ON_DELIVERY: 'true' }],
     [
       'IFOOD_ENABLED',

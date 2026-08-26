@@ -50,7 +50,17 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
     'TenantsService.rollbackProvision',
     'SelfSignupService.signup',
   ],
-  'data-retention-administration': ['RetentionCli.main'],
+  /*
+   * Retencao/LGPD. DOIS donos, e a distincao importa para quem le a auditoria
+   * de escopo: `RetentionCli.main` e um humano rodando um comando;
+   * `RetentionMonitor.tick` e o relogio passando. O prazo de guarda atravessa
+   * TODOS os tenants por natureza — e uma obrigacao da plataforma, nao um
+   * pedido de um cliente —, e sob enforce uma varredura sem tenant e recusada.
+   */
+  'data-retention-administration': [
+    'RetentionCli.main',
+    'RetentionMonitor.tick',
+  ],
   // Campanha de disposicao da fila de mortos: o diario duravel e a auditoria
   // por grupo sao tenant-scoped, e a campanha atravessa TODOS os tenants por
   // natureza (a fila e da plataforma, nao de um cliente). Sem este escopo a
@@ -64,6 +74,44 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
   // em OFFERED com 2 links no ar, configurada atras da parede e esquecida;
   // conferencia manual nao se repete sozinha, medicao sim.
   'public-pix-exposure-gauge': ['PixChargeReconcilerMonitor.measureExposure'],
+  /*
+   * PAREAMENTO DE MAQUININHA. A pergunta e "este aparelho ja pertence a
+   * ALGUEM?", e ela e anterior a qualquer tenant por natureza: filtrada por
+   * dono, responderia sempre "nao".
+   *
+   * O escopo entrou em 26/08/2026 porque a omissao do `tenantId` no `where` NAO
+   * sobrevivia — o guarda injeta o tenant ativo, a consulta voltava escopada na
+   * filial atual, e a recusa `TERMINAL_CLAIMED_ELSEWHERE` era codigo morto. O
+   * indice unico ainda barrava o pareamento duplo; o que se perdia era a frase
+   * que o lojista le no lugar de um erro de banco.
+   *
+   * O `select` daquela consulta carrega so `id` e `tenantId`: a resposta diz SE
+   * ha outro dono, e nao QUEM e nem o que ele tem.
+   */
+  'terminal-pairing': ['PaymentTerminalsService.pair'],
+  /*
+   * MENSALIDADE DO MAWALL — dois nomes, e a separacao e o ponto.
+   *
+   * "De qual assinante e esta cobranca?" o webhook nao responde: ele traz so o
+   * id da cobranca no provedor. O dono e a RESPOSTA da consulta, nao o ponto de
+   * partida — e por isso ela e legitimamente anterior a qualquer tenant.
+   *
+   * A varredura e outra coisa: ela nasce de um relogio, enumera quem tem
+   * cobranca sem desfecho, e so entao passa a ter dono. Sao dois nomes e nao um
+   * porque, no log das 3 da manha, "chegou um aviso" e "o relogio passou" pedem
+   * investigacoes diferentes. Assim que o dono e conhecido, os dois caminhos
+   * saem daqui e entram no escopo daquele tenant.
+   *
+   * O que os trouxe: sob enforce o webhook respondia 5xx e o Mercado Pago
+   * reentregava por horas, e a varredura morria na PRIMEIRA consulta — engolida
+   * pelo `try/catch` do tick, que a transformava num `failures: 1` e um log.
+   */
+  'saas-billing-webhook-lookup': [
+    'SubscriptionLifecycleService.convergePendingCharge',
+  ],
+  'saas-billing-reconciliation-sweep': [
+    'BillingInvoiceReconcilerMonitor.varrer',
+  ],
   'platform-administration': ['SuperAdminGuard.canActivate'],
   'test-fixture': ['TenantIsolationTestHarness'],
 } as const satisfies Record<string, readonly string[]>;

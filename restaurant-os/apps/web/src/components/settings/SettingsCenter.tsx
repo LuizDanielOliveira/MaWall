@@ -51,6 +51,8 @@ import { AlertDeliveryPanel } from "./AlertDeliveryPanel";
 import { SubscriptionPanel } from "../commercial/SubscriptionPanel";
 import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";
 import { MfaSecurityPanel } from "./MfaSecurityPanel";
+import { PaymentAccountPanel } from "./PaymentAccountPanel";
+import { PointTerminalPanel } from "./PointTerminalPanel";
 import { StorefrontPanel } from "./StorefrontPanel";
 import { PersonalizationPanel } from "./PersonalizationPanel";
 import { settingGroups, type SettingField } from "./settings.config";
@@ -121,6 +123,13 @@ export function SettingsCenter({
       if (panel === "personalization") return canView;
       if (panel === "alert-delivery") return canViewAlerts;
       if (panel === "storefront") return canManageStorefront;
+      /*
+       * `canView` (settings.view) e nao `canManage`, porque a rota de LEITURA
+       * pede settings.view. Quem so enxerga configuracoes precisa poder ver se
+       * a filial recebe — a pergunta aparece antes de qualquer venda —, e o
+       * botao de vincular fica escondido por `canManage` dentro do painel.
+       */
+      if (panel === "payment-account") return canView;
       if (panel === "subscription") return canManage;
       if (panel === "users") return showAdmin;
       return canView && settingGroups.some((group) => group.id === panel);
@@ -128,14 +137,15 @@ export function SettingsCenter({
     [canManage, canManageStorefront, canView, canViewAlerts, showAdmin],
   );
   const [active, setActive] = useState<string>(() =>
-    initialSettingsPanel(canManage, defaultPanel),
+    initialSettingsPanel(canManage, canView, defaultPanel),
   );
 
   useEffect(() => {
-    const sync = () => setActive(initialSettingsPanel(canManage, defaultPanel));
+    const sync = () =>
+      setActive(initialSettingsPanel(canManage, canView, defaultPanel));
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
-  }, [canManage, defaultPanel]);
+  }, [canManage, canView, defaultPanel]);
 
   // Uma permissao pode mudar com a tela aberta. O painel protegido desmonta
   // no mesmo render (guards abaixo) e a navegacao volta para uma opcao ainda
@@ -239,6 +249,15 @@ export function SettingsCenter({
               {t("settings.tabs.storefront", "Loja online")}
             </button>
           )}
+          {canView && (
+            <button
+              className={active === "payment-account" ? "is-active" : ""}
+              onClick={() => selectPanel("payment-account")}
+            >
+              <Landmark size={16} />
+              {t("settings.tabs.paymentAccount", "Recebimento")}
+            </button>
+          )}
           {showAdmin && (
             <button
               className={active === "users" ? "is-active" : ""}
@@ -262,6 +281,21 @@ export function SettingsCenter({
         <div className="set-body">
           {active === "storefront" && canManageStorefront ? (
             <StorefrontPanel token={token} canManage={canManageStorefront} />
+          ) : active === "payment-account" && canView ? (
+            /*
+              OS DOIS PAINEIS DO DINHEIRO NA MESMA ABA, e nesta ordem.
+
+              Sao perguntas diferentes — "esta filial recebe?" e "quando o
+              garcom tocar em Debito, algum aparelho acende?" — mas a segunda
+              so tem resposta depois da primeira: sem conta vinculada nao ha
+              como falar com maquininha nenhuma. Separar em duas abas faria o
+              lojista parar na primeira, ler "Recebendo", e nunca descobrir que
+              o cartao da mesa continua sendo digitado a mao.
+            */
+            <div className="set-money-panels">
+              <PaymentAccountPanel token={token} canManage={canManage} />
+              <PointTerminalPanel token={token} canManage={canManage} />
+            </div>
           ) : active === "subscription" && canManage ? (
             <SubscriptionPanel token={token as string} />
           ) : active === "personalization" && canView ? (
@@ -307,7 +341,28 @@ export function SettingsCenter({
   );
 }
 
-function initialSettingsPanel(canManage: boolean, fallback: string): string {
+function initialSettingsPanel(
+  canManage: boolean,
+  canView: boolean,
+  fallback: string,
+): string {
+  /*
+   * QUEM VOLTA DO MERCADO PAGO CAI NA TELA QUE EXPLICA O RESULTADO.
+   *
+   * O callback do OAuth devolve `/app/settings?mercadopago=<resultado>`, e sem
+   * esta linha o lojista chegava em Configuracoes > Geral: a aba de
+   * Recebimento — a unica que sabe traduzir `account_already_linked_elsewhere`
+   * em uma frase — nem chegava a montar, e a mensagem sobre o que aconteceu
+   * com a conta bancaria dele simplesmente nao existia.
+   *
+   * O parametro NAO decide permissao: sem `settings.view` a aba nao abre, e o
+   * `useEffect` de `panelAllowed` devolveria o operador para o painel padrao
+   * de qualquer forma. A URL escolhe a tela; o servidor continua escolhendo o
+   * que ela pode ler.
+   */
+  if (canView && new URLSearchParams(window.location.search).has("mercadopago")) {
+    return "payment-account";
+  }
   const route = parseDashboardRoute(window.location.pathname);
   return canManage &&
     route?.section === "settings" &&

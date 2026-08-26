@@ -328,10 +328,10 @@ test('a forma escolhida se corrige quando a sacola cresce e passa do piso', () =
 
 const CARTAO_LIGADO = {
   mode: 'offered',
-  publicKey: 'CHAVE-PUBLICA',
+  provider: 'mercadopago',
+  publicKey: 'TEST-CHAVE-PUBLICA',
   maxInstallments: 6,
   minInstallmentCents: 1_000,
-  threeDSecure: 'off',
 } as const;
 
 test('loja sem o campo de cartao nao oferece cartao', () => {
@@ -358,7 +358,7 @@ test('loja sem o campo de cartao nao oferece cartao', () => {
 
 test('cartao SEM CHAVE PUBLICA nao e oferecido — a opcao some, nao fica cinza', () => {
   /*
-   * Sem chave publica nao ha como cifrar no navegador, e a unica alternativa
+   * Sem chave publica nao ha como tokenizar no navegador, e a unica alternativa
    * seria o numero do cartao passar pelo nosso servidor — que e exatamente o
    * que esta frente inteira existe para impedir. Entre nao vender e sair do
    * escopo PCI, nao vender.
@@ -369,27 +369,54 @@ test('cartao SEM CHAVE PUBLICA nao e oferecido — a opcao some, nao fica cinza'
   }
 });
 
-test('3DS exigido SEM sessao nao e oferecido', () => {
-  // Exigir autenticacao e nao ter com que autenticar e uma promessa que quebra
-  // no ultimo passo. Falhar aberto entregaria ao lojista uma cobranca sem
-  // autenticacao — e o estorno por contestacao e dele.
-  for (const sessao of [undefined, null, '']) {
-    assert.equal(
-      onlineCardPolicy({
-        ...CARTAO_LIGADO,
-        threeDSecure: 'required',
-        threeDSecureSession: sessao,
-      }).offered,
-      false,
-    );
+test('trilho desconhecido — ou ausente — NAO cai no SDK antigo', () => {
+  /*
+   * A FALHA FECHADA MAIS CARA DESTA MIGRACAO.
+   *
+   * Durante a troca convivem filiais ja no Mercado Pago e envelopes antigos sem
+   * `provider`. Um padrao generoso aqui — "sem provider? deve ser o de sempre"
+   * — carregaria o SDK do trilho anterior contra a chave publica de uma conta
+   * do Mercado Pago: o cartao seria recusado no ultimo toque, sem mensagem
+   * util, e a filial passaria dias achando que o problema e do cliente.
+   *
+   * Nao oferecer cartao custa uma venda. Oferecer o cartao errado custa a venda
+   * TAMBEM, mais a confianca de quem digitou dezesseis digitos a toa.
+   */
+  for (const trilho of [undefined, null, '', 'pagseguro', 'stripe', 'MERCADOPAGO']) {
+    const policy = onlineCardPolicy({ ...CARTAO_LIGADO, provider: trilho });
+    assert.equal(policy.offered, false, JSON.stringify(trilho));
+    assert.equal(policy.provider, 'none');
   }
+  const ligado = onlineCardPolicy({ ...CARTAO_LIGADO, provider: ' mercadopago ' });
+  // Espaco no fim de uma variavel de ambiente e o defeito mais banal que
+  // existe, e aqui ele desligaria o cartao de uma filial inteira sem sintoma.
+  assert.equal(ligado.offered, true);
+  assert.equal(ligado.provider, 'mercadopago');
+});
+
+test('os vestigios de 3DS do trilho anterior nao decidem mais nada', () => {
+  /*
+   * No PagBank a autenticacao era uma SESSAO pedida antes da cifra, e sem ela o
+   * cartao nao podia ser oferecido. No Mercado Pago o desafio volta na RESPOSTA
+   * da cobranca: nao ha o que pedir antes.
+   *
+   * Uma guarda que continuasse exigindo a sessao desligaria o cartao de TODAS
+   * as filiais, em silencio, com a aparencia de rigor — e o payload novo nem
+   * publica o campo. Por isso os dois valores extremos precisam dar no mesmo
+   * lugar: oferecido.
+   */
   assert.equal(
-    onlineCardPolicy({
-      ...CARTAO_LIGADO,
-      threeDSecure: 'required',
-      threeDSecureSession: 'SESSAO',
-    }).offered,
+    onlineCardPolicy({ ...CARTAO_LIGADO, threeDSecure: 'required' }).offered,
     true,
+  );
+  assert.equal(
+    onlineCardPolicy({ ...CARTAO_LIGADO, threeDSecure: 'off' }).offered,
+    true,
+  );
+  assert.equal(onlineCardPolicy(CARTAO_LIGADO).offered, true);
+  assert.ok(
+    !Object.hasOwn(onlineCardPolicy(CARTAO_LIGADO), 'threeDSecureSession'),
+    'a sessao 3DS nao pode sobreviver na politica: um campo que ninguem le e um campo que alguem volta a ler',
   );
 });
 
@@ -561,20 +588,122 @@ test('parcelas fora da faixa sao normalizadas, e nao viram tela quebrada', () =>
   );
 });
 
-test('o ambiente do provedor vem do SERVIDOR, nao do modo de build', () => {
+test('o ambiente NAO viaja mais para dentro da politica', () => {
   /*
-   * Apontar o SDK para producao com chave de teste (ou o contrario) produz uma
-   * recusa sem mensagem, no ultimo toque do fluxo. Quem sabe qual credencial
-   * foi usada e quem a usou.
+   * O SDK do PagBank recebia `env` e por isso a politica traduzia
+   * `production`/`sandbox` para o vocabulario dele (`PROD`/`SANDBOX`). O
+   * MercadoPago.js V2 nao recebe ambiente nenhum: quem escolhe e a propria
+   * chave publica (`TEST-...` contra `APP_USR-...`).
+   *
+   * Manter o campo traduzido seria pior que remove-lo. Ele pareceria
+   * significativo, nao steer nada, e no dia em que alguem o passasse adiante o
+   * SDK receberia `PROD` — vocabulario de OUTRO provedor — sem erro nenhum no
+   * caminho. O envelope continua trazendo o campo; a politica e que parou de
+   * repeti-lo.
    */
-  assert.equal(onlineCardPolicy(CARTAO_LIGADO).environment, 'SANDBOX');
-  assert.equal(
-    onlineCardPolicy({ ...CARTAO_LIGADO, environment: 'production' })
-      .environment,
-    'PROD',
+  for (const ambiente of ['production', 'sandbox', undefined]) {
+    const policy = onlineCardPolicy({ ...CARTAO_LIGADO, environment: ambiente });
+    assert.equal(policy.offered, true);
+    assert.ok(!Object.hasOwn(policy, 'environment'));
+  }
+});
+
+/**
+ * O LINK QUE SO ACEITA PAGAMENTO ONLINE.
+ *
+ * Nao existe uma quarta chave para isto, e a ausencia e deliberada: um
+ * interruptor "so online" ao lado de `REQUIRED` + piso seria uma SEGUNDA regra
+ * decidindo a mesma coisa, e as duas divergiriam no primeiro ajuste — a filial
+ * marcaria "so online" e deixaria o piso em R$ 50, e ninguem saberia dizer qual
+ * vale. A configuracao e `REQUIRED` com piso ZERO, que ja significa exatamente
+ * "todo pedido paga antes" porque a comparacao e `total > piso`.
+ *
+ * Estas provas existem porque essa leitura e uma DEDUCAO, e deducao nao
+ * sobrevive a refatoracao sozinha. Trocar o `>` por `>=` em qualquer um dos
+ * lados devolveria as formas de porta a uma loja que decidiu nao ter nenhuma —
+ * e o sintoma seria um entregador saindo com comida nao paga, nao um teste
+ * vermelho.
+ */
+test('REQUIRED com piso zero apaga TODA forma paga na porta', () => {
+  const policy = paymentPolicy(
+    { pix: 'required', requiredAboveCents: 0 },
+    // O vale ligado de proposito: ele e a forma de porta que um filtro
+    // descuidado mais facilmente deixaria escapar, porque entra por outra
+    // origem no payload (`onDeliveryPayment`) e por um `splice` no meio da
+    // lista.
+    { voucher: true },
+    1_00,
   );
-  assert.equal(
-    onlineCardPolicy({ ...CARTAO_LIGADO, environment: 'sandbox' }).environment,
-    'SANDBOX',
+
+  assert.equal(policy.mandatory, true);
+  assert.deepEqual(intentsFor(policy), ['PIX_ONLINE']);
+  assert.deepEqual(
+    paymentCardsFor(policy, false).map((card) => card.intent),
+    ['PIX_ONLINE'],
   );
+});
+
+test('so-online mantem o cartao online, que tambem paga antes', () => {
+  /*
+   * A exigencia e sobre O DINHEIRO ENTRAR ANTES, nao sobre ser Pix. Devolver
+   * so `PIX_ONLINE` aqui esconderia o cartao justamente de quem quer parcelar
+   * — e o pedido caro e o que mais doi perder.
+   */
+  const policy = paymentPolicy(
+    {
+      pix: 'required',
+      requiredAboveCents: 0,
+      card: {
+        mode: 'offered',
+        provider: 'mercadopago',
+        publicKey: 'APP_USR-PUB-KEY',
+        maxInstallments: 6,
+        minInstallmentCents: 500,
+        environment: 'production',
+      },
+    },
+    { voucher: true },
+    20_000,
+  );
+
+  assert.deepEqual(intentsFor(policy), ['PIX_ONLINE', 'CARD_ONLINE']);
+});
+
+test('piso zero nao muda nada numa loja que apenas OFERECE', () => {
+  /*
+   * O piso so tem significado sob `required`. Uma loja em `offered` que gravou
+   * zero — o default da coluna — nao pode perder as formas de porta por causa
+   * disso: seria uma loja virando so-online sem ninguem ter pedido.
+   */
+  const policy = paymentPolicy(
+    { pix: 'offered', requiredAboveCents: 0 },
+    { voucher: false },
+    1_00,
+  );
+
+  assert.equal(policy.mandatory, false);
+  assert.deepEqual(intentsFor(policy), [
+    'PIX_ONLINE',
+    'CASH_ON_DELIVERY',
+    'CARD_ON_DELIVERY',
+    'PIX_ON_DELIVERY',
+  ]);
+});
+
+test('sacola vazia nao vira so-online por engano', () => {
+  /*
+   * `total > 0` e falso com a sacola zerada, entao mesmo em REQUIRED/piso zero
+   * as formas de porta continuam listadas. Nao e um caso que o cliente alcanca
+   * (nao ha checkout de zero), e a prova existe para fixar que a comparacao e
+   * ESTRITA: um `>=` aqui deixaria a tela sem forma nenhuma de pagamento no
+   * primeiro render, antes de o primeiro item entrar.
+   */
+  const policy = paymentPolicy(
+    { pix: 'required', requiredAboveCents: 0 },
+    { voucher: false },
+    0,
+  );
+
+  assert.equal(policy.mandatory, false);
+  assert.ok(intentsFor(policy).includes('CASH_ON_DELIVERY'));
 });

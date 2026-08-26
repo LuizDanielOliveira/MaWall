@@ -13,6 +13,15 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
   PUBLIC_DELIVERY: { kind: 'boolean', scope: 'global', safeDefault: false },
   PUBLIC_PIX_ONLINE: { kind: 'boolean', scope: 'global', safeDefault: false },
   PUBLIC_CARD_ONLINE: { kind: 'boolean', scope: 'global', safeDefault: false },
+  /*
+   * A MAQUININHA — e o nome NAO comeca com `PUBLIC_` de proposito.
+   *
+   * As duas de cima sao trilhos que um cliente anonimo alcanca. Esta e o
+   * oposto: quem toca e um funcionario, ao lado da mesa, num aparelho que
+   * pertence a casa. O prefixo errado convidaria a proxima pessoa a amarra-la
+   * a vitrine — exatamente o acoplamento que acabou de sair daqui.
+   */
+  TERMINAL_PAYMENTS: { kind: 'boolean', scope: 'global', safeDefault: false },
   PUBLIC_VOUCHER_ON_DELIVERY: {
     kind: 'boolean',
     scope: 'global',
@@ -57,6 +66,7 @@ export type ReleaseCapabilities = {
   PUBLIC_DELIVERY: boolean;
   PUBLIC_PIX_ONLINE: boolean;
   PUBLIC_CARD_ONLINE: boolean;
+  TERMINAL_PAYMENTS: boolean;
   PUBLIC_VOUCHER_ON_DELIVERY: boolean;
   AI_MODE: AiMode;
   IFOOD_ENABLED: boolean;
@@ -142,19 +152,60 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
   // configurados, producao deve continuar sem efeito externo.
   IFOOD_ENABLED: 'INT_01_NOT_CERTIFIED',
   INTEGRATION_WRITES_ENABLED: 'INT_01_NOT_CERTIFIED',
-  // NAO e falta de certificacao — e falta de CONTRATO. BLK-CARD-001
-  // (docs/program/blockers.md) e `BLOCKED_EXTERNAL_CONTRACT` com dono
-  // Owner/Payments/Legal: aprovar provider e modelo, KYC, 3DS, antifraude e
-  // escopo PCI e decisao humana que ainda nao foi tomada. Nenhum teste, nenhum
-  // documento de aceite e nenhuma prova tecnica escrita aqui dentro consegue
-  // fechar esse bloqueio — por isso o codigo dele nomeia o bloqueio, e nao uma
-  // homologacao pendente.
-  //
-  // Enquanto isto estiver aqui, `PUBLIC_CARD_ONLINE=true` em producao resolve
-  // `false` E o preflight recusa o boot nomeando a contradicao. O trabalho que
-  // o proprio registro do bloqueio autoriza — adapter token-only e fake — cabe
-  // inteiro atras desta parede.
-  PUBLIC_CARD_ONLINE: 'BLK_CARD_001_NOT_APPROVED',
+  /*
+   * O QUE EXISTIA AQUI, E POR QUE SAIU EM 26/08/2026.
+   *
+   * A entrada era `PUBLIC_CARD_ONLINE: 'BLK_CARD_001_NOT_APPROVED'`, e o
+   * proprio comentario dela dizia a coisa mais importante: NAO era falta de
+   * certificacao, era falta de CONTRATO. `BLK-CARD-001` e
+   * `BLOCKED_EXTERNAL_CONTRACT` com dono Owner/Payments/Legal, e a acao humana
+   * registrada e "aprovar provider/modelo, KYC, 3DS, antifraude e escopo PCI".
+   *
+   * NENHUM teste fecha um bloqueio desses — e o comentario antigo dizia isso
+   * com todas as letras. O que fecha e a decisao do dono, e ela foi tomada em
+   * 26/08/2026. Ver docs/releases/cartao-online-decisao-do-dono-2026-08-26.md,
+   * que registra o que foi aceito e o criterio de reversao.
+   *
+   * DUAS COISAS MUDARAM ENTRE A ESCRITA DA PAREDE E A DECISAO, e as duas
+   * baratearam o que estava sendo decidido:
+   *
+   *   1. O PROVEDOR. A parede foi escrita quando o trilho era PagBank, cuja
+   *      homologacao de cartao era uma fila externa. O trilho hoje e Mercado
+   *      Pago por OAuth de filial, e o Checkout API nao tem esse portao: a
+   *      credencial de producao transaciona. O que sobrava do bloqueio era
+   *      mesmo so a decisao.
+   *
+   *   2. O ESCOPO PCI. Com Secure Fields o numero, a validade e o CVV moram em
+   *      iframes do provedor: nao ha `value` para ler, nao ha evento que
+   *      carregue o valor, nao ha `ref` que aponte para dentro. O PAN nao passa
+   *      pelo servidor NEM pelo nosso JavaScript. Isso e o regime PCI mais leve
+   *      que existe, e era justamente "escopo PCI" que o bloqueio mandava
+   *      aprovar.
+   *
+   * O QUE NAO ANDOU JUNTO, e precisa continuar visivel:
+   *   - o POST do desafio 3DS continua NAO implementado. Quando o emissor pede
+   *     confirmacao, a loja diz isso e manda usar outra forma. E venda perdida
+   *     numa minoria de casos — nunca um desfecho errado, nunca dinheiro em
+   *     lugar errado. Sair da parede nao inventou esse caminho;
+   *   - nada foi medido contra conta real com cartao habilitado. Os cabecalhos
+   *     dos adapters distinguem, com todas as letras, o que foi medido do que
+   *     veio do contrato publicado;
+   *   - `PUBLIC_CARD_ONLINE` continua nascendo `false`. Sair daqui torna
+   *     POSSIVEL ligar, e nao liga nada sozinho: a filial ainda precisa de
+   *     vinculo OAuth com chave publica, e a politica local dela e a segunda
+   *     chave.
+   */
+  /*
+   * BLK-TEF-001 e BLOCKED_HARDWARE, dono Owner/Payments/Hardware Partner. A
+   * evidencia que o fecha nao e um teste: e venda, cancelamento, QUEDA,
+   * retomada e settlement em aparelho real. Nada escrito aqui dentro produz
+   * isso — e a queda no meio de uma cobranca, com o cliente segurando o cartao,
+   * e justamente o caso que so o hardware conta.
+   *
+   * O que o proprio registro do bloqueio autoriza — "protocolo tipado e
+   * terminal fake" — cabe inteiro atras desta parede, e e o que existe hoje.
+   */
+  TERMINAL_PAYMENTS: 'BLK_TEF_001_NOT_CERTIFIED',
   // Vale no link participa da mesma revalidacao de catalogo/cupom/modifiers e
   // horario. A politica local da filial continua sendo a segunda chave e
   // nasce false; o rollout so abre depois da prova same-SHA do link publico.
@@ -236,10 +287,38 @@ export function resolveReleaseCapabilities(
     PUBLIC_PICKUP:
       configuredBoolean(values.PUBLIC_PICKUP, legacyStorefront) && storefront,
     PUBLIC_DELIVERY: publicDelivery,
-    PUBLIC_PIX_ONLINE:
-      configuredBoolean(values.PUBLIC_PIX_ONLINE, false) && storefront,
-    PUBLIC_CARD_ONLINE:
-      configuredBoolean(values.PUBLIC_CARD_ONLINE, false) && storefront,
+    // TRILHO DE PAGAMENTO, NAO SUPERFICIE DO LINK PUBLICO.
+    //
+    // Ate 26/08/2026 estas duas linhas terminavam em `&& storefront`. O efeito
+    // pratico era este: para cobrar Pix numa MESA do salao — `POST
+    // /payments/bills/:billId/pix-charges`, atras de JwtAuthGuard e da permissao
+    // `bill.payment.register`, mais o recebimento manual em bills.service — o
+    // dono era obrigado a ligar junto a vitrine anonima na internet. Duas
+    // decisoes de risco que nao tem nada em comum (aceitar Pix de um cliente que
+    // esta na frente do garcom; publicar um link de pedidos para o mundo)
+    // ficavam amarradas num interruptor so, e a unica saida para a primeira era
+    // aceitar a segunda.
+    //
+    // DESACOPLAR NAO ABRE A LOJA PUBLICA, e a prova disso nao esta neste
+    // arquivo: esta em public-store.guard.ts. O `PublicStoreGuard` entra por
+    // `@UseGuards` de CLASSE sobre `@Controller('public/v1')` e a PRIMEIRA coisa
+    // que ele faz e devolver 404 quando `PUBLIC_STOREFRONT` e falso — para todas
+    // as rotas do controller, antes de resolver slug, vincular tenant ou tocar
+    // no banco. Quem fecha a vitrine e o guard. O `&& storefront` daqui nao
+    // acrescentava fechadura nenhuma sobre o link; so cobrava do dono uma
+    // decisao que ele nao queria tomar.
+    //
+    // ATE 26/08/2026 havia aqui uma ressalva dizendo que `PUBLIC_CARD_ONLINE`
+    // continuava atras de BLK-CARD-001. O dono decidiu o bloqueio naquele dia e
+    // a parede saiu; a ressalva ficaria mentindo. As DUAS linhas abaixo agora
+    // dependem so de si mesmas — o que continua sendo o ponto deste bloco:
+    // trilho de pagamento nao e superficie de vitrine, e quem fecha o link
+    // publico e o `PublicStoreGuard`, nao o `&& storefront` que morava aqui.
+    PUBLIC_PIX_ONLINE: configuredBoolean(values.PUBLIC_PIX_ONLINE, false),
+    PUBLIC_CARD_ONLINE: configuredBoolean(values.PUBLIC_CARD_ONLINE, false),
+    // Sem acoplamento com a vitrine, pela mesma razao dos trilhos acima: a
+    // maquininha cobra a mesa, e a mesa nao depende de haver link publico.
+    TERMINAL_PAYMENTS: configuredBoolean(values.TERMINAL_PAYMENTS, false),
     PUBLIC_VOUCHER_ON_DELIVERY:
       configuredBoolean(values.PUBLIC_VOUCHER_ON_DELIVERY, false) && storefront,
     AI_MODE: effectiveAiMode,
@@ -288,10 +367,12 @@ export function resolveReleaseCapabilities(
     resolved.PUBLIC_DELIVERY &&
     resolved.PUBLIC_STOREFRONT &&
     resolved.DELIVERY_ENABLED;
-  resolved.PUBLIC_PIX_ONLINE =
-    resolved.PUBLIC_PIX_ONLINE && resolved.PUBLIC_STOREFRONT;
-  resolved.PUBLIC_CARD_ONLINE =
-    resolved.PUBLIC_CARD_ONLINE && resolved.PUBLIC_STOREFRONT;
+  // Pix e cartao online NAO reaparecem nesta lista de proposito: sao trilhos de
+  // dinheiro do PDV/comanda, e reaplicar `PUBLIC_STOREFRONT` aqui devolveria,
+  // por um caminho diferente, exatamente o acoplamento removido acima — o dono
+  // teria de expor a loja publica na internet para cobrar Pix numa mesa. A
+  // parede que importa para o cartao (BLK-CARD-001) roda logo acima, no bloco
+  // de producao, e nao depende do storefront para valer.
   resolved.PUBLIC_VOUCHER_ON_DELIVERY =
     resolved.PUBLIC_VOUCHER_ON_DELIVERY && resolved.PUBLIC_STOREFRONT;
   resolved.PUBLIC_COUPON = resolved.PUBLIC_COUPON && resolved.PUBLIC_STOREFRONT;
@@ -375,12 +456,13 @@ export function releaseCapabilityIssues(
   ) {
     addIssue(issues, 'PUBLIC_DELIVERY_DEPENDENCY_REQUIRED', 'PUBLIC_DELIVERY');
   }
-  if (flags.PUBLIC_PIX_ONLINE && !flags.PUBLIC_STOREFRONT) {
-    addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_PIX_ONLINE');
-  }
-  if (flags.PUBLIC_CARD_ONLINE && !flags.PUBLIC_STOREFRONT) {
-    addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_CARD_ONLINE');
-  }
+  // Nao existe `PUBLIC_STOREFRONT_REQUIRED` para Pix nem para cartao online, e
+  // a ausencia e deliberada. Enquanto existiu, o preflight recusava o boot de um
+  // ambiente perfeitamente coerente — salao cobrando Pix na comanda, link
+  // publico fechado — obrigando o operador a "consertar" a contradicao ligando a
+  // vitrine anonima. A recusa relatava um risco que o PublicStoreGuard ja
+  // eliminava sozinho (404 em todo /public/v1 sem PUBLIC_STOREFRONT), e o
+  // conserto que ela sugeria era o unico caminho realmente perigoso.
   if (flags.PUBLIC_VOUCHER_ON_DELIVERY && !flags.PUBLIC_STOREFRONT) {
     addIssue(
       issues,
@@ -446,6 +528,7 @@ function requestedReleaseCapabilities(
     PUBLIC_DELIVERY: configuredBoolean(values.PUBLIC_DELIVERY, false),
     PUBLIC_PIX_ONLINE: configuredBoolean(values.PUBLIC_PIX_ONLINE, false),
     PUBLIC_CARD_ONLINE: configuredBoolean(values.PUBLIC_CARD_ONLINE, false),
+    TERMINAL_PAYMENTS: configuredBoolean(values.TERMINAL_PAYMENTS, false),
     PUBLIC_VOUCHER_ON_DELIVERY: configuredBoolean(
       values.PUBLIC_VOUCHER_ON_DELIVERY,
       false,

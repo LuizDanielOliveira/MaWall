@@ -97,6 +97,17 @@ export class SubscriptionLifecycleMonitor
         report.cancelled +
           report.cyclesOpened +
           report.chargesSucceeded +
+          /*
+           * `chargesAwaiting` entrou em 26/08/2026, junto do provider real.
+           *
+           * Ele existia no relatorio desde que Pix e boleto ganharam o terceiro
+           * desfecho, e nao estava nesta soma. O efeito: um ciclo que emitiu
+           * QR para todos os assinantes de Pix — que e o desfecho NORMAL de uma
+           * assinatura por Pix, nao a excecao — passava sem uma linha de log.
+           * O relogio parecia nao ter feito nada exatamente nas noites em que
+           * ele fez o que se espera dele.
+           */
+          report.chargesAwaiting +
           report.chargesFailed +
           report.limited +
           report.suspensionScheduled +

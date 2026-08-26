@@ -77,12 +77,23 @@ const REQUIRED_MANIFEST_KEYS = Object.freeze(
   [...MANIFEST_KEYS].filter((key) => key !== "deploymentId"),
 );
 
+/**
+ * `expectedReleaseSha` existe porque UMA divergencia sozinha nao e um fato
+ * acionavel. Em 26/08/2026 o dono recebeu dois SEV2 dizendo
+ * `versão=f4875ba0d63f` e mais nada: aquele SHA era o HEAD de `origin/main`, a
+ * API estava exatamente onde deveria estar, e a unica acao que a mensagem
+ * sugeria ("concluir ou reverter a publicacao") teria tirado producao de cima
+ * da versao certa. Divergencia e uma comparacao; quem so carrega um dos dois
+ * lados nao esta relatando a comparacao, esta relatando metade dela — e a
+ * metade que falta e justamente a que diz quem ficou para tras.
+ */
 export class CheckError extends Error {
   constructor(
     code,
     {
       immediate = false,
       releaseSha = undefined,
+      expectedReleaseSha = undefined,
       deploymentId = undefined,
     } = {},
   ) {
@@ -91,6 +102,7 @@ export class CheckError extends Error {
     this.code = code;
     this.immediate = immediate;
     this.releaseSha = releaseSha;
+    this.expectedReleaseSha = expectedReleaseSha;
     this.deploymentId = deploymentId;
   }
 }

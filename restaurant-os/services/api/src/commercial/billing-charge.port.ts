@@ -258,14 +258,23 @@ export class DisabledBillingChargeProvider implements BillingChargeProviderPort 
 }
 
 /**
- * Selecao por BILLING_CHARGE_PROVIDER. Qualquer valor que nao seja `fake`
- * (inclusive ausencia) cai no provider desabilitado — default-off por
- * construcao, igual ao selectMailer de MAIL-001.
+ * Selecao por BILLING_CHARGE_PROVIDER. Qualquer valor NAO RECONHECIDO —
+ * inclusive ausencia e inclusive erro de digitacao — cai no provider
+ * desabilitado: default-off por construcao, igual ao selectMailer de MAIL-001.
+ *
+ * `real` e opcional porque o adapter do Mercado Pago injeta transporte HTTP,
+ * cofre e banco, e nem todo chamador desta funcao tem os tres em maos (os
+ * specs da porta, por exemplo). Ausente significa DESLIGADO, nunca "usa o
+ * proximo da lista" — um fallback silencioso aqui cobraria a mensalidade pelo
+ * caminho errado sem ninguem escolher.
  */
 export function selectBillingChargeProvider(
   code: string | undefined,
   fake: BillingChargeProviderPort,
   disabled: BillingChargeProviderPort,
+  real?: BillingChargeProviderPort,
 ): BillingChargeProviderPort {
-  return code === 'fake' ? fake : disabled;
+  if (code === 'fake') return fake;
+  if (code === 'mercadopago') return real ?? disabled;
+  return disabled;
 }

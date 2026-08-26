@@ -1,4 +1,59 @@
 import { validateEnv } from './env.schema';
+import { RELEASE_CAPABILITY_DEFINITIONS } from './release-capabilities';
+
+/**
+ * TODA CAPACIDADE DE RELEASE PRECISA ATRAVESSAR O SCHEMA — e uma das treze nao
+ * atravessava.
+ *
+ * O QUE ACONTECEU. `TERMINAL_PAYMENTS` entrou no catalogo em 26/08/2026 e nao
+ * entrou em `envSchema`. As outras doze estavam todas la. `validateEnv` devolve
+ * `parsed.data`, e um objeto zod DESCARTA chave que ele nao conhece — entao a
+ * unica capacidade de fora era tambem a unica cujo valor nao era validado
+ * contra `'true' | 'false'`. Um `TERMINAL_PAYMENTS=1` no painel viraria
+ * "desligado" em silencio, sem uma linha no boot, num trilho que move dinheiro.
+ *
+ * ESTE CASO E ESTRUTURAL DE PROPOSITO. Um caso por capacidade seria uma lista a
+ * mao — e lista a mao foi exatamente o mecanismo da falha: alguem acrescentou a
+ * decima-terceira em um lugar e esqueceu do outro. Aqui a fonte e
+ * `RELEASE_CAPABILITY_DEFINITIONS`, entao a decima-quarta nasce reprovando ate
+ * alguem escrever a linha dela no schema.
+ *
+ * A PROVA E DE COMPORTAMENTO, e nao de forma: em vez de espiar o `.shape` do
+ * zod (que muda de formato entre versoes e nao diz nada sobre o que chega na
+ * aplicacao), ela PASSA um valor por `validateEnv` e exige que ele SOBREVIVA do
+ * outro lado. E isso que o processo de producao vai ler.
+ */
+describe('capacidades de release atravessam o schema de ambiente', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://user@localhost:5432/db',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    NODE_ENV: 'development',
+  };
+
+  it.each(Object.entries(RELEASE_CAPABILITY_DEFINITIONS))(
+    '%s sobrevive a validacao com o valor declarado',
+    (nome, definicao) => {
+      const valor = definicao.kind === 'ai-mode' ? 'read-only' : 'true';
+      const validado = validateEnv({ ...base, [nome]: valor }) as Record<
+        string,
+        unknown
+      >;
+      expect(validado[nome]).toBe(valor);
+    },
+  );
+
+  it('recusa valor fora do enum em vez de trata-lo como desligado', () => {
+    // A metade que a declaracao compra: sem ela nao ha recusa nenhuma, e o
+    // valor invalido vira silencio. Com ela, o boot para e nomeia a variavel.
+    for (const [nome, definicao] of Object.entries(
+      RELEASE_CAPABILITY_DEFINITIONS,
+    )) {
+      if (definicao.kind !== 'boolean') continue;
+      expect(() => validateEnv({ ...base, [nome]: 'sim' })).toThrow(nome);
+    }
+  });
+});
 
 describe('MFA environment validation', () => {
   const base = {
@@ -907,5 +962,77 @@ describe('PagSeguro webhook authenticity (PAY-PIX-PILOT-001)', () => {
       validateEnv({ ...base, PAGSEGURO_ENV: 'production' })
         .PAGSEGURO_WEBHOOK_AUTHENTICITY,
     ).toBe('required');
+  });
+});
+
+/**
+ * O VINCULO DO MERCADO PAGO PRECISA SABER PARA ONDE DEVOLVER O LOJISTA.
+ *
+ * Estas provas cobrem a fronteira que so o boot consegue defender: uma
+ * configuracao pela metade que nao quebra nada visivel e estraga exatamente a
+ * primeira coisa que o dono do restaurante faz no sistema.
+ */
+describe('Mercado Pago OAuth environment validation', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://user@localhost:5432/db',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+  };
+
+  const trio = {
+    MERCADOPAGO_CLIENT_ID: 'client-id',
+    MERCADOPAGO_CLIENT_SECRET: 'client-secret',
+    MERCADOPAGO_REDIRECT_URI:
+      'https://api.exemplo.test/api/payments/accounts/mercadopago/callback',
+  };
+
+  it('recusa o boot quando o OAuth existe e nao ha para onde voltar', () => {
+    /*
+     * Sem `FRONTEND_URL`, `frontendBase()` devolve string vazia e o callback
+     * emite um `Location` RELATIVO. O navegador o resolve contra o host da
+     * API, e o lojista que acabou de autorizar acesso a conta bancaria dele
+     * cai num 404 em `api.<dominio>`.
+     *
+     * O vinculo em si teria funcionado — a credencial foi trocada e gravada
+     * antes do redirect. So a tela some. E isso torna o defeito PIOR: ele nao
+     * se parece com configuracao faltando, se parece com sistema quebrado.
+     */
+    expect(() =>
+      validateEnv({ ...base, NODE_ENV: 'production', ...trio }),
+    ).toThrow('FRONTEND_URL');
+  });
+
+  it('deixa o boot passar quando o destino de volta existe', () => {
+    expect(
+      validateEnv({
+        ...base,
+        NODE_ENV: 'production',
+        MFA_ENCRYPTION_KEY: 'ab'.repeat(32),
+        ...trio,
+        FRONTEND_URL: 'https://painel.exemplo.test',
+      }).FRONTEND_URL,
+    ).toBe('https://painel.exemplo.test');
+  });
+
+  it('nao cobra FRONTEND_URL de quem nao declarou o OAuth', () => {
+    // A exigencia e do VINCULO, nao do produto: uma instalacao sem Mercado
+    // Pago nenhum nao pode deixar de subir por causa de uma tela que ela nao
+    // tem.
+    expect(() =>
+      validateEnv({ ...base, NODE_ENV: 'development' }),
+    ).not.toThrow();
+  });
+
+  it('continua exigindo o trio inteiro do OAuth', () => {
+    // A regra que ja existia, fixada junto: meio OAuth autoriza no provedor e
+    // nao grava a credencial.
+    expect(() =>
+      validateEnv({
+        ...base,
+        NODE_ENV: 'development',
+        MERCADOPAGO_CLIENT_ID: 'client-id',
+        FRONTEND_URL: 'https://painel.exemplo.test',
+      }),
+    ).toThrow('MERCADOPAGO_CLIENT_SECRET');
   });
 });

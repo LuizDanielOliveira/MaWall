@@ -1219,7 +1219,41 @@ export class ReportsService {
       // Tambem e a unica linha que responde "quanto o gateway ainda me deve em
       // cartao" — no credito o repasse e D+30, ou por parcela.
       cardOnlineCents: get(PaymentMethod.CARD_ONLINE),
+      // DUAS linhas, e nem uma nem tres. Nao entram em `creditMachineCents` /
+      // `debitMachineCents` porque a adquirente da casa nao tem essa venda no
+      // extrato — quem cobrou foi o sistema, e o dinheiro caiu na conta Mercado
+      // Pago da filial. Nao entram em `cardOnlineCents` porque aquela linha
+      // responde pelo cartao do LINK, que nunca encostou em aparelho nenhum:
+      // juntar as duas cobrancas numa linha so faria o dono conferir contra um
+      // extrato o total de outro, e nenhuma das duas conferencias apontaria
+      // onde.
+      //
+      // E sao duas entre si porque o debito liquida em D+1 e o credito em D+30
+      // (ou por parcela). Uma linha unica somaria dinheiro que ja esta na conta
+      // com dinheiro que o provedor ainda deve — que e exatamente a pergunta
+      // que estas linhas existem para responder, e a mesma razao pela qual
+      // `CREDIT_MACHINE` e `DEBIT_MACHINE` sempre foram dois valores.
+      cardTerminalCreditCents: get(PaymentMethod.CARD_TERMINAL_CREDIT),
+      cardTerminalDebitCents: get(PaymentMethod.CARD_TERMINAL_DEBIT),
       voucherCents: get(PaymentMethod.VOUCHER),
+      /*
+       * AS DUAS LINHAS QUE FALTAVAM, e o defeito que a ausencia delas causava.
+       *
+       * `totalCents` soma TODO metodo que nao e `PENDING`. As linhas nomeadas
+       * acima sao o que a tela desenha como barras. Enquanto `COURTESY` e
+       * `CHANNEL_PREPAID` existiam no enum e nao aqui, um periodo com qualquer
+       * um dos dois produzia um grafico cuja soma das barras era MENOR que o
+       * total impresso ao lado — e nada ficava vermelho. O dono olha um
+       * relatorio que nao bate consigo mesmo e nao tem como descobrir por que.
+       *
+       * Elas nao se juntam a nenhuma linha existente, pela mesma regra que
+       * separa todas as outras: cada uma responde "onde esta o dinheiro e
+       * contra o que se confere". Cortesia nao esta em lugar nenhum — foi
+       * perdoada, e some da conferencia de caixa; pre-pago de canal esta com o
+       * marketplace e vira repasse, nao recebimento da casa.
+       */
+      courtesyCents: get(PaymentMethod.COURTESY),
+      channelPrepaidCents: get(PaymentMethod.CHANNEL_PREPAID),
       pendingCents: get(PaymentMethod.PENDING),
       totalCents: grouped
         .filter((g) => g.method !== PaymentMethod.PENDING)

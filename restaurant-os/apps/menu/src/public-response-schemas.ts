@@ -314,11 +314,23 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
        * (BLK-CARD-001) e nenhuma API publica este objeto. Recusar a resposta
        * inteira por causa dele derrubaria a loja para todo mundo.
        *
-       * `publicKey` e `threeDSecureSession` sao `plainString`/nulaveis e nao
-       * `string`: vazio e um valor legitimo do servidor ("liguei o modo mas
-       * ainda nao tenho chave"), e quem transforma isso em "nao oferecer" e a
-       * politica, nao o parser. Recusar aqui trocaria uma opcao ausente por
-       * uma loja que nao abre.
+       * `publicKey` e `provider` sao nulaveis e nao `string`: vazio e um valor
+       * legitimo do servidor ("liguei o modo mas a filial ainda nao vinculou
+       * conta"), e quem transforma isso em "nao oferecer" e a politica, nao o
+       * parser. Recusar aqui trocaria uma opcao ausente por uma loja que nao
+       * abre.
+       *
+       * `provider` NAO E UM ENUM AQUI, e isso e deliberado. Um enum fechado
+       * derrubaria a loja inteira no dia em que o servidor publicasse um
+       * trilho novo — cardapio, precos e Pix junto, por causa de um campo que
+       * so decide se um formulario aparece. O parser aceita a string; quem
+       * fecha a porta e `onlineCardPolicy`, que so reconhece `mercadopago`.
+       *
+       * `threeDSecure` deixou de ser exigido e `threeDSecureSession` saiu:
+       * eram a forma do trilho anterior (sessao pedida ANTES da cifra), e no
+       * Mercado Pago o desafio volta na resposta da cobranca. Exigir aqui um
+       * campo que o servidor novo nao publica mais seria uma loja que nao abre
+       * por causa de um vestigio.
        */
       if (payment.card !== null && payment.card !== undefined) {
         const card = record(payment.card, "store.onlinePayment.card");
@@ -327,6 +339,7 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
           ["disabled", "offered"],
           "store.onlinePayment.card.mode",
         );
+        nullableString(card.provider, "store.onlinePayment.card.provider");
         nullableString(card.publicKey, "store.onlinePayment.card.publicKey");
         nonNegativeInteger(
           card.maxInstallments,
@@ -336,18 +349,11 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
           card.minInstallmentCents,
           "store.onlinePayment.card.minInstallmentCents",
         );
-        enumValue(
-          card.threeDSecure,
-          ["off", "required"],
-          "store.onlinePayment.card.threeDSecure",
-        );
-        if (
-          card.threeDSecureSession !== null &&
-          card.threeDSecureSession !== undefined
-        ) {
-          plainString(
-            card.threeDSecureSession,
-            "store.onlinePayment.card.threeDSecureSession",
+        if (card.threeDSecure !== null && card.threeDSecure !== undefined) {
+          enumValue(
+            card.threeDSecure,
+            ["off", "required"],
+            "store.onlinePayment.card.threeDSecure",
           );
         }
         if (card.environment !== null && card.environment !== undefined) {

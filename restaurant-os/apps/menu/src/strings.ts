@@ -695,6 +695,29 @@ export const t = {
     cardDeclined: "O pagamento não foi aprovado.",
     cardDeclinedHint:
       "Nada foi cobrado. Confira os dados, tente outro cartão ou escolha outra forma de pagamento.",
+
+    /*
+     * O BANCO PEDIU CONFIRMAÇÃO — e esta é a frase mais fácil de escrever
+     * errado desta tela inteira.
+     *
+     * As duas saídas óbvias são MENTIRA. "Pagamento aprovado" manda a cozinha
+     * separar comida que ninguém pagou. "Cartão recusado" manda o cliente
+     * ligar para o banco por um cartão que o banco não recusou — ele pediu
+     * para falar com o dono antes de decidir, que é o oposto de negar.
+     *
+     * Então a frase diz as três coisas verdadeiras, nesta ordem: o banco quer
+     * confirmar, a compra NÃO foi concluída, e o caminho que termina o pedido
+     * hoje é outra forma de pagamento. Sem a terceira, o cliente fica olhando
+     * para uma tela que descreve um problema e não oferece saída — que é como
+     * se abandona um checkout preenchido até o fim.
+     *
+     * "Nada foi cobrado" repete o que a recusa já dizia, e repete de
+     * propósito: é a informação que decide se a pessoa vai conferir a fatura e
+     * ligar para a loja.
+     */
+    cardChallenge: "Seu banco precisa confirmar esta compra.",
+    cardChallengeHint:
+      "Nada foi cobrado e o pedido não foi concluído. Escolha outra forma de pagamento para finalizar.",
   },
 
   // Falar com a loja. Quatro frases mandavam o cliente "falar com o

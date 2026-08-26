@@ -17,6 +17,7 @@ import {
   MfaCryptoService,
 } from './mfa-crypto.service';
 import { TotpProviderService } from './totp-provider.service';
+import { persistedIpPseudonym } from '../observability/persisted-pseudonym';
 
 const RECOVERY_CODE_COUNT = 10;
 const RECOVERY_CODE_BYTES = 10;
@@ -345,7 +346,16 @@ export class MfaService {
           tokenHash,
           authVersion: user.authVersion,
           remember,
-          ip: ip?.slice(0, 128),
+          /*
+           * PSEUDONIMO do endereco. Ver `AccountActionToken.requestedIpRef` e
+           * `persisted-pseudonym.ts`: o desafio de login precisa responder "e o
+           * mesmo remetente de novo?", e nao "quem e".
+           */
+          ipRef: persistedIpPseudonym(
+            ip,
+            'auth.mfa-challenge',
+            this.configService.get<string>('LOG_PSEUDONYM_KEY'),
+          ),
           expiresAt,
         },
       });
@@ -425,7 +435,16 @@ export class MfaService {
           metadata: {
             mfa: true,
             factor: prepared.kind,
-            ipRef: challenge.ip ? this.identityRef(challenge.ip) : null,
+            /*
+             * A COLUNA JA E O PSEUDONIMO — nao ha mais o que pseudonimizar.
+             *
+             * Antes esta linha lia o endereco em texto claro da coluna e o
+             * transformava aqui, o que deixava a trilha correta e a tabela
+             * errada sobre o mesmo dado. Agora a transformacao acontece na
+             * escrita do desafio, e a auditoria apenas carrega adiante o que ja
+             * chegou pseudonimizado.
+             */
+            ipRef: challenge.ipRef,
           },
         },
       });

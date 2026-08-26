@@ -58,6 +58,15 @@ const METHOD_AUTHORITY: Record<PaymentMethod, string> = {
   // permissao a mais para configurar sem lhe dar nenhuma protecao a mais: quem
   // pode registrar cartao na maquininha ja pode registrar dinheiro.
   [PaymentMethod.CARD_ONLINE]: BILL_PAYMENT_PERMISSIONS.register,
+  // A maquininha da casa cobra sozinha, entao a leitura e a mesma dos dois
+  // acima: a chave so importa quando um humano digita o metodo a mao. Uma chave
+  // propria daria ao dono mais uma linha para configurar sem lhe dar protecao
+  // nenhuma — quem pode registrar o cartao da maquininha de outra adquirente ja
+  // pode registrar dinheiro. Quem NAO deve entrar por aqui e barrado por
+  // `assertManualOnlinePaymentEnabled`, que e onde mora a decisao de trilho;
+  // misturar as duas coisas faria a permissao mentir sobre o que ela protege.
+  [PaymentMethod.CARD_TERMINAL_CREDIT]: BILL_PAYMENT_PERMISSIONS.register,
+  [PaymentMethod.CARD_TERMINAL_DEBIT]: BILL_PAYMENT_PERMISSIONS.register,
   [PaymentMethod.COURTESY]: BILL_PAYMENT_PERMISSIONS.courtesy,
 };
 

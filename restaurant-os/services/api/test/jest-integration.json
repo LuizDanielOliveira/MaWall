@@ -75,6 +75,7 @@
     "<rootDir>/secrets/secret-vault-rotation.integration.spec.ts",
     "<rootDir>/payments/pix-charge-lifecycle.integration.spec.ts",
     "<rootDir>/payments/pix-online-webhook.integration.spec.ts",
+    "<rootDir>/payments/terminal-charge-lifecycle.integration.spec.ts",
     "<rootDir>/mail/mail-journal.integration.spec.ts",
     "<rootDir>/onboarding/self-signup.integration.spec.ts",
     "<rootDir>/onboarding/onboarding-branch-facts.integration.spec.ts",

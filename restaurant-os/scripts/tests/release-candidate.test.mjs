@@ -1148,11 +1148,20 @@ test("worktree aceita somente o settings local exato e recusa toda outra sujeira
 test("manifesto v2 separa policy de migration e rollback observado por servico", () => {
   const manifest = validManifest();
   assert.deepEqual(candidateManifestProblems(manifest), []);
-  // Canario de 25/08/2026: o Pix e a UNICA capacidade de dinheiro que virou
-  // "true" no perfil. As vizinhas continuam aqui de proposito — se o canario
-  // arrastar iFood ou escritas junto, este caso fica vermelho.
+  // AS DUAS CAPACIDADES DE DINHEIRO QUE SAIRAM DA PAREDE, e nada alem delas.
+  // O Pix virou "true" no canario de 25/08/2026; o cartao virou "true" em
+  // 26/08/2026, quando o dono aprovou BLK-CARD-001
+  // (docs/releases/cartao-online-decisao-do-dono-2026-08-26.md).
+  //
+  // AS VIZINHAS CONTINUAM AQUI DE PROPOSITO, e agora valem mais do que quando
+  // so o Pix tinha saido: cada saida individual e uma chance de arrastar as
+  // outras junto, e este caso e onde isso apareceria. A maquininha entrou na
+  // lista porque, com o cartao liberado, ela e a UNICA parede de dinheiro que
+  // sobrou de pe (BLK-TEF-001, `BLOCKED_HARDWARE`).
   assert.equal(manifest.betaProfile.PUBLIC_PIX_ONLINE, "true");
-  assert.equal(manifest.betaProfile.PUBLIC_CARD_ONLINE, "false");
+  assert.equal(manifest.betaProfile.PUBLIC_CARD_ONLINE, "true");
+  assert.equal(manifest.betaProfile.TERMINAL_PAYMENTS, "false");
+  assert.equal(manifest.betaProfile.PUBLIC_VOUCHER_ON_DELIVERY, "false");
   assert.equal(manifest.betaProfile.IFOOD_ENABLED, "false");
   assert.equal(manifest.betaProfile.INTEGRATION_WRITES_ENABLED, "false");
 
@@ -1342,7 +1351,10 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // que so ALARGA o predicado na mesma transacao (nunca ha janela sem indice),
   // e o DROP IF EXISTS de uma constraint que ainda nao existe em ambiente
   // nenhum — metade idempotente do par que CRIA a exigencia da data prometida.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 22);
+  // 22 -> 25 em 26/08/2026: os tres `DROP COLUMN` que descartam endereco IP em
+  // texto claro (`20260826120000_ip_e_dado_pessoal`). Sao a unica excecao desta
+  // lista em que a PERDA DE DADO e o objetivo declarado, e nao um custo aceito.
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 25);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

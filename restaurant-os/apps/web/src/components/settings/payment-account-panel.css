@@ -1,0 +1,254 @@
+/**
+ * Aba "Recebimento" em Configuracoes — a conta que recebe o dinheiro das
+ * vendas desta filial.
+ *
+ * Tokens do design system, sem cor literal. O par `--ros-brand-action` +
+ * `--ros-on-brand` anda SEMPRE junto no botao primario: fixar so um dos dois
+ * foi como o CTA do garcom acabou com 3,21:1 de contraste.
+ */
+
+.pac {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 44rem;
+
+  /*
+   * PISO DE TOQUE — 44px, e o `max()` e o que garante que ele seja um PISO.
+   *
+   * `--ros-control-md` cai para 38px sob `data-density="compact"`, herdado de
+   * qualquer ancestral. O `max()` permite que a densidade AUMENTE o alvo e
+   * nunca que ela o encolha abaixo do minimo.
+   */
+  --pac-touch: max(44px, var(--ros-control-md));
+}
+
+.pac__loading {
+  color: var(--ros-ink-muted);
+}
+
+.pac__retry {
+  justify-self: start;
+}
+
+.pac__head h3 {
+  margin: 0 0 0.375rem;
+  font-family: var(--ros-font-display);
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.pac__head p {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  max-width: 38rem;
+}
+
+.pac__failure {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  /* `-strong` e nao `-danger`: a variante 600 mede 3,98:1 sobre o fundo suave
+     e reprova como texto. */
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  font-size: 0.875rem;
+}
+
+/* O aviso que o callback do provedor deixa na URL. Some no proximo F5 porque
+   o parametro e removido assim que lido — ver `limparResultadoDaUrl`. */
+.pac__callback {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  font-size: 0.875rem;
+}
+
+.pac__callback--ok {
+  color: var(--ros-success-strong);
+  background: var(--ros-success-soft);
+}
+
+.pac__callback--warn {
+  color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+}
+
+.pac__card {
+  display: grid;
+  gap: 0.875rem;
+  padding: 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+}
+
+.pac__status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pac__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--ros-radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--ros-ink-muted);
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border);
+}
+
+.pac__badge--vinculada {
+  color: var(--ros-success-strong);
+  background: var(--ros-success-soft);
+  border-color: color-mix(in srgb, var(--ros-success-strong) 26%, transparent);
+}
+
+.pac__badge--revogada,
+.pac__badge--suspensa {
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  border-color: color-mix(in srgb, var(--ros-danger-strong) 26%, transparent);
+}
+
+.pac__badge--pendente,
+.pac__badge--nunca,
+.pac__badge--sem_filial,
+.pac__badge--sem_oauth {
+  color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+  border-color: color-mix(in srgb, var(--ros-warning-strong) 26%, transparent);
+}
+
+/* Filial em sandbox dentro de producao: o QR nasce, a comanda fecha, e o
+   dinheiro nao existe. Nao ha outro sintoma ate alguem ler o extrato, entao
+   este selo usa o tom de perigo mesmo quando o vinculo esta ativo. */
+.pac__badge--sandbox {
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  border-color: color-mix(in srgb, var(--ros-danger-strong) 26%, transparent);
+}
+
+.pac__explain {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  line-height: 1.5;
+}
+
+.pac__facts {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  margin: 0;
+}
+
+.pac__facts dt {
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+}
+
+.pac__facts dd {
+  margin: 0.125rem 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pac__warn {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+  font-size: 0.875rem;
+}
+
+.pac__hint {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  margin: 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.pac__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pac__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4375rem;
+  min-height: var(--pac-touch);
+  padding: 0 0.875rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.pac__btn--primary {
+  border-color: transparent;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+.pac__btn--danger {
+  border-color: transparent;
+  /* Mesma dupla de `.ds-btn-danger` em ui/components.css: `--ros-danger`
+     com branco literal. Aqui o branco NAO e cor de marca escapando do token
+     — e o par que o design system ja fixou para superficie de perigo cheia, e
+     divergir dele criaria dois vermelhos de botao no mesmo produto. */
+  background: var(--ros-danger);
+  color: #fff;
+}
+
+.pac__btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pac__confirm {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--ros-danger-strong) 30%, transparent);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-danger-soft);
+}
+
+.pac__field {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.pac__label {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.pac__field input {
+  min-height: var(--pac-touch);
+  padding: 0 0.625rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font: inherit;
+}

@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import {
+  CARD_CHALLENGE_CODE,
   SHOP_REFUSED,
   ShopError,
   type Fulfillment,
@@ -118,12 +119,12 @@ export function CheckoutScreen({
       tenderedCents: number | null;
       note: string;
       /**
-       * O cartao CIFRADO, quando a forma escolhida foi cartao online.
+       * O cartao TOKENIZADO, quando a forma escolhida foi cartao online.
        *
        * Nao ha campo de cartao neste formulario, e nao e omissao: o numero, a
-       * validade, o CVV, o nome e o CPF vivem dentro do `CardPaymentForm` e
-       * saem de la ja embaralhados pela chave publica do provedor. O que
-       * atravessa esta fronteira e o blob — e e por isso que ele e a unica
+       * validade e o codigo de seguranca sequer existem no nosso JavaScript —
+       * sao iframes do provedor dentro do `CardPaymentForm`. O que atravessa
+       * esta fronteira e um token de uso unico, e e por isso que ele e a unica
        * coisa de cartao que existe em qualquer tipo acima deste componente.
        */
       card?: SealedCard | null;
@@ -259,12 +260,11 @@ export function CheckoutScreen({
   /*
    * O CARTAO ONLINE — e a razao de este componente NAO ter estado de cartao.
    *
-   * `cardRef` e a fronteira: o formulario guarda os cinco campos dentro dele e
-   * expoe um verbo so, `seal()`, que devolve o blob ja cifrado. Um `onChange`
-   * que subisse os campos ate aqui poria o numero do cartao no estado de uma
-   * tela de mil linhas — e a partir dai ele estaria a um `console.log` de
-   * distancia de virar incidente, alem de arrastar a empresa para dentro do
-   * escopo PCI.
+   * `cardRef` e a fronteira: o formulario guarda o titular e o parcelamento
+   * dentro dele — e o numero, a validade e o codigo nem sequer estao no alcance
+   * dele — e expoe um verbo so, `seal()`, que devolve o token. Um `onChange`
+   * que subisse os campos ate aqui poria dado de portador no estado de uma tela
+   * de mil linhas, a um registro de depuracao de distancia de virar incidente.
    */
   const isCardOnline = effectiveIntent === 'CARD_ONLINE';
   const cardRef = useRef<CardFormHandle | null>(null);
@@ -353,14 +353,13 @@ export function CheckoutScreen({
     setError(null);
 
     /*
-     * O CARTAO E CIFRADO AQUI, e nao la dentro do envio.
+     * O CARTAO E TOKENIZADO AQUI, e nao la dentro do envio.
      *
-     * Este e o ultimo ponto em que ainda da para desistir sem custo: o blob do
+     * Este e o ultimo ponto em que ainda da para desistir sem custo: o token do
      * provedor e de uso unico e expira, entao produzi-lo antes de todas as
-     * outras travas passarem seria queima-lo a toa. E o 3-D Secure acontece
-     * dentro deste `seal()` — pode abrir o desafio do banco emissor, pode
-     * demorar, pode ser recusado —, o que so faz sentido depois de a loja
-     * estar aberta, a sacola valida e o telefone conferido.
+     * outras travas passarem seria queima-lo a toa. E ele custa duas idas a
+     * rede (bandeira e emissao), o que so faz sentido depois de a loja estar
+     * aberta, a sacola valida e o telefone conferido.
      *
      * `null` de volta significa que o formulario JA pintou o motivo e ja levou
      * o foco ao campo certo. Uma segunda mensagem aqui competiria com aquela.
@@ -410,12 +409,41 @@ export function CheckoutScreen({
             title: t.errors.quoteStale,
             hint: t.errors.quoteStaleHint,
           });
+        } else if (caught.code === CARD_CHALLENGE_CODE) {
+          /*
+           * O BANCO EMISSOR PEDIU CONFIRMACAO DO PORTADOR (3-D Secure).
+           *
+           * VEM ANTES DO 402 GENERICO DE PROPOSITO: os dois chegam com o MESMO
+           * status, e a ordem inversa faria este ramo nunca executar. O que os
+           * separa e o `code` do corpo — nunca a frase, que e traduzivel.
+           *
+           * As duas saidas obvias sao MENTIRA aqui, e cada uma custa de um
+           * jeito: "pagamento aprovado" manda a cozinha separar comida que
+           * ninguem pagou; "cartao recusado" manda o cliente ligar para o banco
+           * por um cartao que o banco NAO recusou — ele pediu para falar com o
+           * dono antes de decidir.
+           *
+           * Entao a frase diz o que aconteceu e o que fazer AGORA: o banco
+           * precisa confirmar, a compra nao foi concluida, e o caminho que
+           * termina o pedido hoje e outra forma de pagamento.
+           *
+           * ISTO E PENDENCIA DECLARADA, e nao esquecimento: abrir o desafio
+           * exigiria postar um formulario num iframe do emissor, com um formato
+           * que so a homologacao do provedor define (BLK-CARD-001) e num
+           * dominio que nenhuma CSP nossa conhece ainda. O envelope publico
+           * sequer traz a URL do desafio — ver `CARD_CHALLENGE_CODE` em
+           * `api.ts`.
+           */
+          setError({
+            title: t.errors.cardChallenge,
+            hint: t.errors.cardChallengeHint,
+          });
         } else if (caught.status === 402) {
           /*
-           * CARTAO RECUSADO. 402 e o unico status que significa "a compra nao
-           * foi autorizada" — e ele precisa de frase propria porque o desfecho
-           * do cliente e outro: nao ha o que corrigir na sacola nem no
-           * endereco, ha um cartao que nao passou.
+           * CARTAO RECUSADO. 402 e o status de "a compra nao foi autorizada" —
+           * e ele precisa de frase propria porque o desfecho do cliente e
+           * outro: nao ha o que corrigir na sacola nem no endereco, ha um
+           * cartao que nao passou.
            *
            * A mensagem NAO vem do servidor. O provedor devolve motivos que a
            * bandeira manda nao repassar (limite, suspeita de fraude), e
@@ -891,7 +919,6 @@ export function CheckoutScreen({
                   totalCents={totalCents}
                   currency={store.currency}
                   locale={store.locale}
-                  customer={{ name: name.trim(), phone: digits }}
                   disabled={locked}
                 />
               </Suspense>

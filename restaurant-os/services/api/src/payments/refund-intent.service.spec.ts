@@ -329,6 +329,100 @@ describe('RefundIntentService (PX-02)', () => {
     expect(tx.outboxEvent.create).not.toHaveBeenCalled();
   });
 
+  /*
+   * O DESAFIO 3DS DO LINK PUBLICO — a porta que faltava, e o que a falta dela
+   * custava.
+   *
+   * A fase 2 do cartao roda DEPOIS do commit e nao tem transacao na mao, entao
+   * `createForPublicOrderWithin` estava fora do alcance dela. Sem uma porta
+   * propria, o desafio recusava o ticket sem abrir devolucao nenhuma: com
+   * `capture: true` no envio ao provedor, o portador que concluisse o desafio
+   * depois pagava de verdade um pedido que nao existia mais, e nada no sistema
+   * mandava devolver.
+   *
+   * A cobranca do desafio esta PENDING, e nao PAID — e e por isso que ela conta:
+   * o SQL travado ja incluia PENDING de proposito, para o callback que chega
+   * depois da decisao encontrar a intencao ja gravada.
+   */
+  it('abre a devolucao de um ticket do link cuja cobranca de cartao segue viva', async () => {
+    const created = intent({
+      paymentChargeId: 'charge-3ds',
+      provider: 'mercadopago',
+      providerChargeId: 'MP-3DS-1',
+      amountCents: 4500,
+      createdBy: 'public-store-card-challenge',
+    });
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          id: 'charge-3ds',
+          tenantId: TENANT,
+          branchId: BRANCH,
+          billId: null,
+          publicOrderTicketId: 'ticket-3ds',
+          provider: 'mercadopago',
+          providerChargeId: 'MP-3DS-1',
+          amountCents: 4500,
+          status: 'PENDING',
+          paidAt: null,
+        },
+      ]),
+      refundIntent: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest
+          .fn<Promise<typeof created>, [DataCall]>()
+          .mockResolvedValue(created),
+      },
+      outboxEvent: {
+        create: jest
+          .fn<Promise<{ id: string }>, [DataCall]>()
+          .mockResolvedValue({ id: 'outbox-3ds' }),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+        Promise.resolve(callback(tx)),
+      ),
+    };
+    const service = new RefundIntentService(
+      prisma as never,
+      { enabled: () => true } as never,
+      {} as never,
+    );
+
+    const intents = await service.createForPublicOrderTicket({
+      tenantId: TENANT,
+      branchId: BRANCH,
+      publicOrderTicketId: 'ticket-3ds',
+      reason: 'Desafio 3DS do cartao nao concluido',
+      createdBy: 'public-store-card-challenge',
+    });
+
+    // A porta abre a transacao SOZINHA — e essa e a diferenca que a torna
+    // chamavel de fora do kernel transacional.
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(intents).toHaveLength(1);
+
+    const gravado = tx.refundIntent.create.mock.calls.at(0)?.at(0);
+    expect(gravado?.data).toMatchObject({
+      tenantId: TENANT,
+      branchId: BRANCH,
+      // AMARRADA AQUELA COBRANCA, e com o valor que a linha travada afirma —
+      // nao um valor que o chamador tenha passado por fora.
+      paymentChargeId: 'charge-3ds',
+      amountCents: 4500,
+      provider: 'mercadopago',
+      providerChargeId: 'MP-3DS-1',
+      publicOrderTicketId: 'ticket-3ds',
+      billId: null,
+      deliveryOrderId: null,
+      commandId: 'refund:charge-3ds',
+      createdBy: 'public-store-card-challenge',
+    });
+    const outbox = tx.outboxEvent.create.mock.calls.at(0)?.at(0);
+    expect(outbox?.data.eventType).toBe('payment.refund.requested');
+  });
+
   it('move para DLQ, abre alerta critico e emite outbox ao esgotar tentativas', async () => {
     const tx = {
       refundIntent: {

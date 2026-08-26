@@ -199,6 +199,43 @@ enum PaymentMethod {
   /// os `Record<PaymentMethod, …>` forcem cada consumidor a decidir o que fazer
   /// com ele ANTES de existir o primeiro centavo.
   CARD_ONLINE
+
+  /// CARTAO ENCOSTADO NA MAQUININHA DA LOJA, cobrado PELO SISTEMA.
+  ///
+  /// ONDE O DINHEIRO ESTA: na conta Mercado Pago DA FILIAL — a mesma de
+  /// `PIX_ONLINE` e `CARD_ONLINE`, porque a maquininha e daquela conta. A
+  /// conferencia e contra o extrato DELA.
+  ///
+  /// POR QUE NAO E `CREDIT_MACHINE`/`DEBIT_MACHINE`. Aqueles dois significam um
+  /// fato preciso: o operador DIGITOU o valor numa maquininha de outra
+  /// adquirente e guardou um papel com NSU para conferir na gaveta no
+  /// fechamento. Aqui existe comprovante e existe NSU, mas o operador nao
+  /// digita nada — o sistema mandou a ordem, o sistema recebeu a resposta —, e
+  /// a venda NAO esta no extrato da adquirente da casa. Colapsar os dois pediria
+  /// ao operador que conferisse, contra um extrato que nao tem essa venda,
+  /// dinheiro que ele nunca contou: a mesma diferenca inexistente que
+  /// `CHANNEL_PREPAID` e `PIX_ONLINE` foram criados para evitar. Por isso os
+  /// dois valores abaixo ficam FORA de `reconciliationMethods`.
+  ///
+  /// POR QUE DOIS VALORES e nao um. Debito liquida em D+1 e nao parcela;
+  /// credito liquida em D+30 (ou por parcela) e tem MDR maior. Um valor so
+  /// somaria, numa linha de relatorio, dinheiro que ja esta na conta com
+  /// dinheiro que o gateway ainda deve — e essa e exatamente a pergunta que a
+  /// linha existe para responder. E a mesma razao pela qual
+  /// `CREDIT_MACHINE`/`DEBIT_MACHINE` sempre foram dois.
+  ///
+  /// NADA AQUI GUARDA CARTAO. A linha do razao e o valor; o retrato do
+  /// instrumento (bandeira, quatro ultimos digitos, autorizacao) mora em
+  /// `PaymentCharge` e nunca inclui o numero completo — ele nao chega nem ao
+  /// nosso processo: quem le o cartao e o aparelho.
+  ///
+  /// NASCE INALCANCAVEL: `BLK-TEF-001` e `BLOCKED_HARDWARE`, e a evidencia que o
+  /// fecha e venda, cancelamento, queda, retomada e settlement em hardware real.
+  /// Os valores existem no vocabulario para que os `Record<PaymentMethod, ...>`
+  /// forcem cada consumidor a decidir o que fazer com eles ANTES de existir o
+  /// primeiro centavo.
+  CARD_TERMINAL_CREDIT
+  CARD_TERMINAL_DEBIT
 }
 
 enum BillStatus {
@@ -658,6 +695,10 @@ model Tenant {
   partnerApplications     PartnerApplication[]
   apiCredentials          ApiCredential[]
   paymentProviderAccounts PaymentProviderAccount[]
+  paymentTerminals        PaymentTerminal[]
+  /// A conta de onde SAI a mensalidade deste tenant. Ver o modelo para a
+  /// diferenca de direcao entre esta relacao e a de cima.
+  saasBillingCustomers    SaasBillingCustomer[]
   webhookEndpoints        WebhookEndpoint[]
   webhookDeliveries       WebhookDelivery[]
   billingInvoices         BillingInvoice[]
@@ -712,6 +753,7 @@ model Branch {
   refundIntents  RefundIntent[]
 
   paymentProviderAccounts PaymentProviderAccount[]
+  paymentTerminals        PaymentTerminal[]
 
   aiInsights               AiInsight[]
   aiRecommendations        AiRecommendation[]
@@ -1703,7 +1745,18 @@ model AccountActionToken {
   expiresAt   DateTime
   consumedAt  DateTime?
   revokedAt   DateTime?
-  requestedIp String?                @db.VarChar(128)
+  /// PSEUDONIMO do endereco de quem pediu, nunca o endereco.
+  ///
+  /// IP e dado pessoal (LGPD), e esta coluna guardava o endereco em texto
+  /// claro — enquanto `PublicOrderTicket.sourceIpHash`, na mesma base, ja fazia
+  /// o certo com um comentario dizendo exatamente isso. A trilha continua
+  /// respondendo o que ela existe para responder ("e o mesmo remetente de novo?")
+  /// porque o HMAC e estavel; o que some e a capacidade de dizer QUEM.
+  ///
+  /// `null` significa NAO REGISTRADO, e nao "veio sem endereco": sem
+  /// `LOG_PSEUDONYM_KEY` estavel o pseudonimo nao duraria entre reinicios, e
+  /// gravar um instavel seria pior que nao gravar — ver `persisted-pseudonym.ts`.
+  requestedIpRef String?              @db.VarChar(64)
   createdBy   String?                @db.VarChar(254)
   createdAt   DateTime               @default(now())
 
@@ -1857,7 +1910,8 @@ model MfaLoginChallenge {
   tokenHash   String    @unique
   authVersion Int
   remember    Boolean   @default(false)
-  ip          String?
+  /// PSEUDONIMO do endereco. Ver `AccountActionToken.requestedIpRef`.
+  ipRef       String?   @db.VarChar(64)
   expiresAt   DateTime
   consumedAt  DateTime?
   createdAt   DateTime  @default(now())
@@ -3027,6 +3081,17 @@ enum PaymentChargeStatus {
 enum PaymentChargeRail {
   PIX
   CARD
+
+  /// CARTAO PRESENTE, na maquininha da propria loja.
+  ///
+  /// Trilho proprio e nao um `CARD` com marcador, porque as tres perguntas que
+  /// definem um trilho tem respostas diferentes: quem inicia (o garcom, e nao o
+  /// cliente), como o desfecho chega (assincrono, pela maquininha, e nao na
+  /// resposta do POST) e o que se cancela (uma intencao viva num aparelho, e
+  /// nao uma cobranca ja decidida). Um marcador dentro de `CARD` obrigaria todo
+  /// consumidor a lembrar de olhar o marcador — e o dia em que um esquecesse, a
+  /// conciliacao trataria uma intencao aberta como cobranca abandonada.
+  TERMINAL
 }
 
 /// Journal duravel da devolucao iniciada por uma decisao operacional.
@@ -3168,6 +3233,43 @@ model PaymentCharge {
   /// pede quando o dono liga para contestar ou rastrear uma cobranca; sem ele a
   /// conversa comeca sem prova.
   authorizationCode String?
+
+  /// A INTENCAO VIVA NA MAQUININHA — e por que ela nao cabe em `providerChargeId`.
+  ///
+  /// Sao duas entidades do provedor, com ciclos diferentes. A INTENCAO e "pedi
+  /// para o aparelho cobrar" e existe desde o toque do garcom; o PAGAMENTO so
+  /// nasce quando o cliente aprova, e e ele que `providerChargeId` guarda,
+  /// porque e ele que a conciliacao consulta e o estorno exige.
+  ///
+  /// Espremer as duas na mesma coluna produziria o defeito mais caro deste
+  /// trilho: entre o toque e a aprovacao a coluna teria o id da intencao, e uma
+  /// varredura que a lesse como id de pagamento consultaria o pagamento com um
+  /// id que nao e de pagamento — 404 —, concluiria "nao existe" e marcaria a
+  /// cobranca como perdida com o cliente ainda com o cartao na mao.
+  terminalIntentId  String?
+
+  /// EM QUAL aparelho, e nao so "num aparelho".
+  ///
+  /// Cancelar uma intencao exige o par (aparelho, intencao) — o provedor nao
+  /// aceita cancelar so pelo id da intencao. Sem esta coluna, uma filial com
+  /// duas maquininhas nao teria como abortar a cobranca depois de um reinicio
+  /// do processo: a informacao de qual aparelho estava cobrando so existiria na
+  /// memoria de quem enviou.
+  terminalDeviceId  String?
+
+  /// CREDITO OU DEBITO — o que o cliente encostou, e nao o que pedimos.
+  ///
+  /// Parece derivavel e nao e: `installments = 1` vale tanto para debito quanto
+  /// para credito a vista. Sem esta coluna a liquidacao teria de adivinhar entre
+  /// `CARD_TERMINAL_CREDIT` e `CARD_TERMINAL_DEBIT`, e errar significa somar,
+  /// numa linha de relatorio, dinheiro que ja esta na conta (debito, D+1) com
+  /// dinheiro que o gateway ainda deve (credito, D+30) — que e exatamente a
+  /// pergunta que aquela linha existe para responder.
+  ///
+  /// Texto e nao enum pelo mesmo motivo de `provider`: o vocabulario dos trilhos
+  /// de cartao presente pertence ao provedor, e congela-lo aqui inventa um
+  /// contrato que ninguem assinou.
+  terminalKind      String?
 
   status      PaymentChargeStatus @default(PENDING)
   settleError String?
@@ -4714,6 +4816,13 @@ model BillingInvoice {
   @@index([tenantId, status, dueAt])
   @@index([subscriptionId, createdAt])
   @@index([pendingChargeExpiresAt])
+  /// O CAMINHO RAPIDO tambem precisa de indice.
+  ///
+  /// O webhook do provedor diz o id da COBRANCA, nunca o da fatura, entao
+  /// `pendingChargeId` e a unica ponte entre o aviso e a linha. Havia indice
+  /// para a varredura (`pendingChargeExpiresAt`, o caminho LENTO) e nenhum
+  /// para o webhook — o rapido era sequencial e o lento era indexado.
+  @@index([pendingChargeId])
 }
 
 model BillingPayment {
@@ -5811,7 +5920,8 @@ model SignupAttempt {
   ownerName            String
   /// Chave do run entregue ao provisionamento assistido (TenantsService).
   onboardingRunId      String              @unique
-  requestIp            String?
+  /// PSEUDONIMO do endereco. Ver `AccountActionToken.requestedIpRef`.
+  requestIpRef         String?             @db.VarChar(64)
   rejectionReason      String?
   journal              Json
   provisionedAt        DateTime?
@@ -6219,6 +6329,114 @@ model MediaAsset {
 /// e troca de fonte de verdade — apontar a filial para OUTRA conta — muda
 /// `externalAccountRef`, e isso passa pela regra de servico que recusa reapontar
 /// uma conta viva sem revogar antes.
+/// A CONTA DE QUEM PAGA O MAWALL — o inverso exato de `PaymentProviderAccount`.
+///
+/// As duas guardam vinculo com o Mercado Pago e por isso parecem a mesma coisa.
+/// Elas apontam em DIRECOES OPOSTAS, e confundi-las mandaria a mensalidade do
+/// MaWall para a conta do restaurante ou as vendas do restaurante para a conta
+/// do MaWall:
+///
+///   `PaymentProviderAccount` — dinheiro ENTRA no restaurante. Por FILIAL,
+///   porque duas lojas do mesmo dono podem ter CNPJ e conta distintos, e a
+///   credencial e do LOJISTA (OAuth, revogavel por ele).
+///
+///   `SaasBillingCustomer` (aqui) — dinheiro SAI do restaurante para o MaWall.
+///   Por TENANT, porque a assinatura e da conta e nao de uma loja, e a
+///   credencial e NOSSA: quem cobra e o MaWall, com o token do MaWall. O que
+///   esta tabela guarda do cliente e o meio de pagamento que ELE cadastrou.
+///
+/// Reusar a outra tabela teria funcionado nos primeiros testes e produzido, na
+/// primeira cobranca real, exatamente o defeito que a porta de Pix inteira
+/// existe para tornar impossivel.
+model SaasBillingCustomer {
+  id       String @id @default(uuid())
+  /// Id que aparece em URL e tela. O `id` interno nunca sai da API.
+  publicId String @unique @default(uuid())
+  tenantId String
+  /// `mercadopago`. String e nao enum, como em `PaymentProviderAccount`:
+  /// congelar o vocabulario antes do segundo provedor inventa um contrato que
+  /// ninguem assinou.
+  provider String
+
+  status SaasBillingCustomerStatus @default(PENDING_SETUP)
+
+  /// `customer_id` do Mercado Pago. NAO e segredo: e o identificador do
+  /// pagador dentro da conta do MaWall, do mesmo tipo que aparece num extrato.
+  externalCustomerRef String?
+
+  /// `preapproval` id — a assinatura recorrente de cartao, quando existe.
+  /// Nulo em tenant que paga por Pix ou boleto avulso, que e um estado
+  /// legitimo e nao um vinculo incompleto.
+  externalSubscriptionRef String?
+
+  /// Ciphertext do `card_id` do cartao em arquivo, selado COM ESCOPO
+  /// (AAD = tenant provider). Um ref copiado para a linha de outro tenant e
+  /// criptograficamente inabrivel — a divergencia falha antes de pedir
+  /// material de chave, em vez de cobrar o cartao da pessoa errada.
+  ///
+  /// O NUMERO DO CARTAO NAO PASSA POR AQUI em nenhuma forma. O `card_id` e uma
+  /// referencia opaca que o Mercado Pago devolve depois de o navegador
+  /// tokenizar; e o que mantem o PAN fora deste servidor.
+  credentialRef String?
+
+  /// Vencimento do cartao em arquivo, para avisar ANTES de a cobranca falhar.
+  /// Texto claro de proposito: nao e segredo, e abrir o cofre so para saber se
+  /// o cartao vai vencer transformaria um aviso barato numa operacao
+  /// privilegiada.
+  credentialExpiresAt DateTime?
+
+  /// `production` | `sandbox`, derivado do PREFIXO do token no momento do
+  /// cadastro. Gravado para poder ser CONSULTADO.
+  environment String @default("production")
+
+  /// O que o dono ve: bandeira e quatro ultimos digitos. Sem valor de
+  /// autoridade, e o unico pedaco do cartao que pode circular.
+  displayName String?
+
+  /// Meio preferido desta conta. A decisao do dono em 25/08/2026 foi cartao
+  /// PRINCIPALMENTE, com Pix e boleto disponiveis — entao o campo tem default
+  /// e nao e obrigatorio.
+  defaultMethod SaasBillingMethod @default(CARD)
+
+  authorizedAt DateTime?
+  revokedAt    DateTime?
+  /// Ultimo motivo de recusa, para a tela explicar em vez de so falhar.
+  lastErrorCode String?
+
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  /// UMA conta de pagamento por tenant por provedor. Duas linhas ativas fariam
+  /// "de onde sai a mensalidade?" depender da ordenacao da consulta.
+  @@unique([tenantId, provider])
+  /// O webhook chega dizendo so o id do pagador no provedor.
+  @@index([provider, externalCustomerRef])
+  @@index([status])
+}
+
+enum SaasBillingCustomerStatus {
+  /// Linha criada, o dono ainda nao terminou de cadastrar o meio. Nao cobra.
+  PENDING_SETUP
+  /// Cadastrada e cobravel.
+  ACTIVE
+  /// O dono removeu o meio, ou o cartao foi recusado em definitivo. Nao cobra,
+  /// e a tela pede para cadastrar de novo.
+  REVOKED
+  /// Desligada pelo MaWall. Distinta de REVOKED porque a causa e outra e o
+  /// caminho de volta tambem.
+  SUSPENDED
+}
+
+enum SaasBillingMethod {
+  CARD
+  PIX
+  BOLETO
+}
+
 model PaymentProviderAccount {
   id       String @id @default(uuid())
   /// Id que aparece em URL e tela. O `id` interno nunca sai da API.
@@ -6235,6 +6453,29 @@ model PaymentProviderAccount {
   /// endereco de recebimento, do mesmo tipo que vai impresso num QR Code. E o
   /// unico campo desta tabela que pode ser logado e mostrado em tela.
   externalAccountRef String?
+
+  /// A CHAVE PUBLICA da conta, usada EXCLUSIVAMENTE dentro do navegador do
+  /// cliente para tokenizar o cartao.
+  ///
+  /// Texto claro, ao lado de `credentialRef` que e ciphertext, e a diferenca e
+  /// de natureza e nao de rigor: esta chave existe PARA SER PUBLICADA. Ela
+  /// aparece no HTML de qualquer loja que use o SDK do provedor, e o que ela
+  /// permite fazer e criar um token que so credita a conta dela mesma. Selar
+  /// no cofre um valor que a proxima linha manda para um navegador anonimo
+  /// seria cerimonia sem seguranca — e pior, ensinaria que abrir o cofre num
+  /// caminho publico e normal.
+  ///
+  /// ANULAVEL porque contas vinculadas antes desta coluna nao a tem e porque o
+  /// provedor pode nao devolve-la. Nula significa "esta filial nao oferece
+  /// cartao": a loja nao desenha o formulario. Falhar fechado aqui custa uma
+  /// venda; falhar aberto entrega dezesseis digitos digitados a um erro no
+  /// ultimo toque.
+  ///
+  /// PERTENCE A MESMA CONTA que `credentialRef`: as duas sao gravadas na mesma
+  /// escrita do vinculo. Uma chave publica de uma conta com o token de outra
+  /// tokenizaria para um lado e cobraria do outro — recusa muda, sem sintoma
+  /// legivel para quem estiver depurando.
+  publicKey String?
 
   /// Ciphertext do par de tokens OAuth, selado COM ESCOPO
   /// (`scoped:v{N}:{digest}:{payload}`, AAD = tenant\0branch\0provider). Um ref
@@ -6283,6 +6524,72 @@ model PaymentProviderAccount {
   @@unique([tenantId, branchId, provider])
   @@index([tenantId, branchId, status])
   @@index([provider, externalAccountRef])
+}
+
+/// A MAQUININHA PAREADA COM UMA FILIAL.
+///
+/// Linha separada de `PaymentProviderAccount` de proposito, e a separacao
+/// responde uma pergunta que a outra tabela nao responde: a conta diz PARA ONDE
+/// o dinheiro vai; esta diz POR ONDE ele entra. Sao independentes — uma filial
+/// pode ter conta vinculada e nenhuma maquininha (so cobra online), ou trocar de
+/// aparelho sem tocar na conta.
+///
+/// NAO GUARDA CREDENCIAL NENHUMA. O aparelho e alcancado com o mesmo token
+/// OAuth da conta da filial; o que esta aqui e um identificador que o proprio
+/// provedor imprime na etiqueta do aparelho.
+model PaymentTerminal {
+  id       String @id @default(uuid())
+  /// Id que aparece em URL e tela. O `id` interno nunca sai da API.
+  publicId String @unique @default(uuid())
+  tenantId String
+  branchId String
+  /// `mercadopago`. String e nao enum, pelo mesmo motivo da conta: congelar o
+  /// vocabulario antes do segundo fabricante inventa um contrato que ninguem
+  /// assinou.
+  provider String
+
+  /// O identificador do aparelho no provedor. Nao e segredo: e o numero de
+  /// serie, impresso na etiqueta de tras da maquininha.
+  deviceId String
+
+  /// Nome que o lojista escolhe ("Salao", "Balcao", "Delivery"). Uma casa com
+  /// tres aparelhos precisa saber qual esta na mao de quem.
+  label String
+
+  /// O aparelho aceita ordens pela rede na ULTIMA vez que perguntamos.
+  ///
+  /// Retrato, e nao autoridade: alguem pode trocar o modo na propria maquininha
+  /// a qualquer momento. Serve para a tela avisar antes de o garcom tentar; a
+  /// cobranca real trata a recusa que vier do provedor.
+  acceptsRemoteOrders Boolean @default(false)
+
+  /// A maquininha que a filial usa AGORA.
+  ///
+  /// Uma casa pode ter varias pareadas e so uma ativa por vez — trocar de
+  /// aparelho no meio do turno e comum (bateria, sinal). Quem garante a resposta
+  /// unica para "para qual aparelho mando esta cobranca?" e o indice unico
+  /// parcial criado na migration, que o Prisma nao sabe declarar.
+  active Boolean @default(false)
+
+  /// Ultima vez que o provedor confirmou a existencia deste aparelho.
+  lastSeenAt DateTime?
+
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  /// O MESMO APARELHO NAO PODE ESTAR EM DUAS FILIAIS.
+  ///
+  /// Ele e um objeto fisico: esta numa sala, e numa so. Duas linhas apontando
+  /// para o mesmo `deviceId` fariam a cobranca de uma filial acender a
+  /// maquininha que esta na outra — e o cliente da segunda encostaria o cartao
+  /// numa conta que nao e a da mesa dele.
+  @@unique([provider, deviceId])
+  @@index([tenantId, branchId, active])
 }
 
 enum PaymentProviderAccountStatus {

@@ -75,6 +75,70 @@ interface RespostaDeToken {
   refreshToken: string;
   collectorId: string;
   expiresInSeconds: number;
+  /**
+   * A chave publica DA CONTA DO LOJISTA — a que o navegador do cliente dele vai
+   * usar para tokenizar cartao.
+   *
+   * ANULAVEL, e nao obrigatoria como as outras quatro. A diferenca e
+   * deliberada: `access_token`, `refresh_token`, `user_id` e `expires_in` sao o
+   * que faz o vinculo EXISTIR, e sem qualquer um deles nao ha o que gravar. A
+   * chave publica so habilita uma forma de pagamento a mais. Exigi-la aqui
+   * faria uma resposta sem ela derrubar o vinculo inteiro — o lojista perderia
+   * tambem o Pix, que funcionava perfeitamente, por causa de um campo que so o
+   * cartao usa.
+   */
+  publicKey: string | null;
+}
+
+/**
+ * O RETRATO DO VINCULO PARA QUEM DESENHA TELA.
+ *
+ * Deliberadamente sem `credentialRef`: um DTO e um contrato, e um campo de
+ * segredo declarado num contrato acaba serializado por alguem, algum dia, sem
+ * ma intencao nenhuma. O que nao existe no tipo nao vaza por descuido.
+ */
+export interface MercadoPagoAccountStatus {
+  /** O AMBIENTE tem OAuth configurado. Sem isso o botao nem deve aparecer. */
+  configured: boolean;
+  /** Cobra AGORA. Ver o comentario em `status()` para por que nao e so "existe". */
+  linked: boolean;
+  /**
+   * Cobra AGORA NO CARTAO — que e uma pergunta diferente de `linked`.
+   *
+   * Uma filial vinculada antes de a chave publica passar a ser gravada tem Pix
+   * funcionando e cartao nao. Sem um campo proprio, a tela mostraria "conta
+   * conectada" e o lojista concluiria que tudo esta de pe, ate um cliente
+   * reclamar que a loja nao oferece cartao. Com ele, a tela consegue dizer a
+   * coisa util: refaca a autorizacao para habilitar cartao.
+   *
+   * A CHAVE EM SI NAO SOBE. Ela e publica, mas quem precisa dela e o navegador
+   * do CLIENTE FINAL, servido pela loja publica — e nao o painel do lojista.
+   * Um campo aqui so acrescentaria uma copia a mais para alguem manter em dia.
+   */
+  cardReady: boolean;
+  state: 'NEVER_LINKED' | 'PENDING_AUTHORIZATION' | 'ACTIVE' | 'REVOKED' | 'SUSPENDED';
+  accountPublicId: string | null;
+  /** `collector_id`. Endereco de recebimento, nao credencial. */
+  accountRef: string | null;
+  environment: string | null;
+  displayName: string | null;
+  authorizedAt: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  lastErrorCode: string | null;
+  /**
+   * Dias ate o token vencer, para a tela avisar ANTES de parar de cobrar.
+   *
+   * Existe por causa dos 180 dias: sem aviso, a primeira quebra chega meio ano
+   * depois do vinculo, e a mensagem que o lojista ve — "esta filial nunca
+   * vinculou uma conta" — e o oposto da verdade. Negativo significa vencido.
+   */
+  renewalDueInDays: number | null;
+}
+
+function diasAte(quando: Date | null): number | null {
+  if (!quando) return null;
+  return Math.floor((quando.getTime() - Date.now()) / (24 * 60 * 60 * 1000));
 }
 
 @Injectable()
@@ -245,6 +309,17 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
           Date.now() + tokens.expiresInSeconds * 1000,
         ),
         environment: ambienteDoToken(tokens.accessToken),
+        /*
+         * A chave publica na MESMA escrita do token, e nao numa segunda.
+         *
+         * Separadas, existiria uma janela em que a linha teria a credencial de
+         * uma conta e a chave publica de outra (a anterior, de um vinculo
+         * refeito). O navegador tokenizaria contra uma conta e a API cobraria
+         * de outra — recusa muda no ultimo toque, sem nada vermelho no caminho
+         * para explicar. Ou as duas descrevem a mesma conta, ou o vinculo nao
+         * aconteceu.
+         */
+        publicKey: tokens.publicKey,
         authorizedAt: new Date(),
         revokedAt: null,
         lastErrorCode: null,
@@ -377,9 +452,109 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
         credentialExpiresAt: new Date(
           Date.now() + novos.expiresInSeconds * 1000,
         ),
+        /*
+         * SO ESCREVE QUANDO VEIO. Um spread condicional, e nao
+         * `publicKey: novos.publicKey`.
+         *
+         * A renovacao acontece a cada 180 dias, sozinha, sem ninguem olhando.
+         * Se uma resposta de refresh omitir o campo — coisa que a troca inicial
+         * pode perfeitamente nao omitir —, atribuir direto gravaria `null` por
+         * cima de uma chave boa e o cartao daquela filial simplesmente
+         * desapareceria da loja meio ano depois do vinculo, sem erro, sem log e
+         * sem ninguem conseguir ligar o efeito a causa.
+         */
+        ...(novos.publicKey ? { publicKey: novos.publicKey } : {}),
       },
     });
     return novos.accessToken;
+  }
+
+  /**
+   * O QUE A TELA PRECISA SABER, E SO ISSO.
+   *
+   * Este metodo existe porque o painel do lojista tem UMA pergunta — "esta
+   * filial ja recebe pelo Mercado Pago?" — e a resposta honesta tem quatro
+   * formas, nao duas. Devolver so um booleano obrigaria a tela a inventar o
+   * texto de cada caso, e um vinculo REVOKED apareceria identico a um que
+   * nunca existiu; sao situacoes diferentes com caminhos de volta diferentes.
+   *
+   * Nada aqui abre o cofre. `credentialRef` NAO sai deste metodo em nenhuma
+   * forma — nem mascarado, nem em contagem de caracteres. O unico identificador
+   * que atravessa e `externalAccountRef`, que e endereco de recebimento e nao
+   * credencial (ver o comentario do campo no schema).
+   */
+  async status(input: {
+    tenantId: string;
+    branchId: string;
+  }): Promise<MercadoPagoAccountStatus> {
+    const conta = await this.prisma.paymentProviderAccount.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        provider: MERCADOPAGO_PROVIDER,
+      },
+      select: {
+        publicId: true,
+        status: true,
+        externalAccountRef: true,
+        environment: true,
+        displayName: true,
+        authorizedAt: true,
+        credentialExpiresAt: true,
+        revokedAt: true,
+        lastErrorCode: true,
+        publicKey: true,
+      },
+    });
+
+    const configured = this.configured();
+
+    if (!conta) {
+      return {
+        configured,
+        linked: false,
+        cardReady: false,
+        state: 'NEVER_LINKED',
+        accountPublicId: null,
+        accountRef: null,
+        environment: null,
+        displayName: null,
+        authorizedAt: null,
+        expiresAt: null,
+        revokedAt: null,
+        lastErrorCode: null,
+        renewalDueInDays: null,
+      };
+    }
+
+    /*
+     * `linked` responde "COBRA AGORA?", e nao "existe uma linha?".
+     *
+     * A diferenca aparece em PENDING_AUTHORIZATION: a linha existe — foi criada
+     * quando o lojista clicou — mas ele pode ter fechado a aba do Mercado Pago
+     * sem autorizar. Tratar isso como vinculado mostraria "conta conectada" para
+     * uma filial que devolve NO_ACCOUNT_LINKED na primeira venda.
+     */
+    const linked = conta.status === 'ACTIVE' && Boolean(conta.externalAccountRef);
+
+    return {
+      configured,
+      linked,
+      // Cartao exige as DUAS metades: a credencial que cobra e a chave que o
+      // navegador do cliente usa para tokenizar. Uma sem a outra tokenizaria
+      // contra uma conta e cobraria de outra.
+      cardReady: linked && Boolean(conta.publicKey),
+      state: conta.status,
+      accountPublicId: conta.publicId,
+      accountRef: conta.externalAccountRef,
+      environment: conta.environment,
+      displayName: conta.displayName,
+      authorizedAt: conta.authorizedAt?.toISOString() ?? null,
+      expiresAt: conta.credentialExpiresAt?.toISOString() ?? null,
+      revokedAt: conta.revokedAt?.toISOString() ?? null,
+      lastErrorCode: conta.lastErrorCode,
+      renewalDueInDays: diasAte(conta.credentialExpiresAt),
+    };
   }
 
   /**
@@ -463,11 +638,27 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
       );
     }
 
+    /*
+     * `public_key` entra por leitura TOLERANTE, ao contrario dos quatro campos
+     * acima que passam por uma validacao que recusa a troca inteira.
+     *
+     * Nao e falta de rigor: e a consequencia de o campo nao ser essencial ao
+     * vinculo. Um provedor que mudasse o nome dele, ou uma conta que nao o
+     * devolvesse, tem de produzir "esta filial nao oferece cartao" — nunca
+     * "esta filial nao consegue mais vincular conta nenhuma", que e o que a
+     * validacao dura produziria, derrubando junto o Pix que estava de pe.
+     */
+    const publicKey = corpo.public_key;
+
     return {
       accessToken,
       refreshToken,
       collectorId: String(userId),
       expiresInSeconds: expiresIn,
+      publicKey:
+        typeof publicKey === 'string' && publicKey.trim()
+          ? publicKey.trim()
+          : null,
     };
   }
 

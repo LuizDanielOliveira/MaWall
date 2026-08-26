@@ -5,6 +5,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsEmail,
   IsEnum,
   IsIn,
   IsInt,
@@ -12,6 +13,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   Max,
   Min,
@@ -82,21 +84,30 @@ export class PublicOrderItemDto {
  */
 export class PublicOrderCardDto {
   /**
-   * O blob. `@MaxLength` é defesa de recurso e não de fraude: sem teto, esta
-   * rota anônima repassaria megabytes ao provedor a cada requisição. O piso de
-   * 32 recusa o campo vazio ou preenchido com lixo curto antes de gastar uma
-   * ida à rede — o SDK do PagBank produz algo bem maior que isso.
+   * O TOKEN DE USO UNICO, emitido pelo SDK do provedor dentro do navegador.
+   *
+   * O campo que existia aqui era `encrypted`: um blob que o SDK do PagBank
+   * produzia a partir dos digitos que os inputs da loja seguravam. A troca nao
+   * e de nome. Com Secure Fields, o numero do cartao nao passa nem pelo
+   * JavaScript da loja — nasce e morre dentro de um iframe de outra origem — e
+   * o que chega aqui e um identificador que nao e reversivel, nao vale duas
+   * vezes e expira.
+   *
+   * A RESTRICAO DE FORMA e defesa de recurso, e nao validacao do token: quem
+   * sabe se ele vale e o provedor. O que ela impede e esta rota anonima
+   * repassar bytes arbitrarios adiante — sem teto e sem alfabeto, o campo
+   * vira um canal para empurrar payload para dentro de uma requisicao
+   * autenticada com a credencial do lojista.
    */
   @IsString()
-  @MinLength(32)
-  @MaxLength(8_192)
-  encrypted!: string;
+  @Matches(/^[A-Za-z0-9_-]{16,128}$/)
+  token!: string;
 
   /**
-   * Parcelas escolhidas. O teto REAL é a política da filial
-   * (`publicOrderCardMaxInstallments`), conferida no serviço; o 12 daqui é o
-   * limite do vocabulário, para um corpo montado à mão não pedir 900 parcelas
-   * e fazer a divisão do piso por parcela virar zero.
+   * Parcelas escolhidas. O teto REAL e a politica da filial
+   * (`publicOrderCardMaxInstallments`), conferida no servico; o 12 daqui e o
+   * limite do vocabulario, para um corpo montado a mao nao pedir 900 parcelas
+   * e fazer a divisao do piso por parcela virar zero.
    */
   @IsInt()
   @Min(1)
@@ -104,18 +115,58 @@ export class PublicOrderCardDto {
   installments!: number;
 
   /**
-   * Identificador do 3-D Secure concluído no navegador — nunca a senha do
-   * cliente, que só existe dentro do iframe do banco emissor.
+   * A BANDEIRA, como o provedor a nomeia (`master`, `visa`, `elo`...).
    *
-   * Opcional porque nem todo emissor participa do protocolo: o SDK devolve
-   * `AUTH_NOT_SUPPORTED` e seguir sem autenticação é legítimo (o risco do
-   * chargeback fica com a loja, e é por isso que a política de 3DS é uma
-   * decisão declarada, não um default silencioso).
+   * Ela vem do navegador porque quem a descobre e o SDK, a partir do BIN — os
+   * seis primeiros digitos, que identificam o EMISSOR e nao o portador. E o
+   * unico jeito de a API saber a bandeira sem ver o cartao.
+   *
+   * NAO E CONFIAVEL, e nao precisa ser: o provedor confere a bandeira contra o
+   * proprio token e recusa a divergencia. Uma bandeira mentida nao cobra
+   * ninguem; produz uma recusa.
+   */
+  @IsString()
+  @Matches(/^[a-z0-9_]{2,32}$/)
+  paymentMethodId!: string;
+
+  /**
+   * O emissor, quando o SDK o resolve. Opcional porque a resolucao depende de
+   * o BIN estar na base do provedor, e um BIN novo legitimamente nao esta —
+   * exigir aqui recusaria cartoes bons.
    */
   @IsOptional()
   @IsString()
-  @MaxLength(200)
-  authenticationId?: string | null;
+  @Matches(/^[0-9]{1,16}$/)
+  issuerId?: string | null;
+
+  /**
+   * E-MAIL DO PAGADOR — opcional, e a opcionalidade tem um custo declarado.
+   *
+   * O provedor exige o campo na cobranca. Sem ele, o servico manda uma
+   * constante nossa, que nao afirma nada sobre o cliente e por isso e o sinal
+   * mais pobre que o antifraude pode receber — taxa de aprovacao pior. E um
+   * preco escolhido: obrigar quem quer um lanche a entregar e-mail custa mais
+   * pedidos do que o antifraude devolve.
+   */
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(120)
+  payerEmail?: string | null;
+
+  /**
+   * CPF DO TITULAR, so digitos. O banco confere o CPF contra o cartao, entao a
+   * ausencia dele e uma recusa a mais em cartao de terceiro.
+   *
+   * ONZE DIGITOS EXATOS e nao "ate 14": o adapter envia
+   * `identification.type: 'CPF'`, e mandar um CNPJ debaixo desse rotulo e uma
+   * divergencia que o provedor recusa sem dizer por que. Quando houver cartao
+   * empresarial nesta loja, o tipo entra junto com o numero, no mesmo campo —
+   * nunca um numero maior sob o rotulo antigo.
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9]{11}$/)
+  payerDocument?: string | null;
 }
 
 export class CreatePublicOrderDto {

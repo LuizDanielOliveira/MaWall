@@ -369,13 +369,26 @@ export function buildAlert(config, value) {
     environment: config.environment,
     check: value.check,
     observedAt: value.observedAt,
-    releaseSha: value.releaseSha ? value.releaseSha.slice(0, 12) : null,
+    releaseSha: shortSha(value.releaseSha),
+    expectedReleaseSha: shortSha(value.expectedReleaseSha),
     code: value.code,
     firstFailureAt: value.firstFailureAt,
     consecutiveFailures: value.consecutiveFailures,
     runbook: "observability-watchdog",
   };
   return Object.freeze(alert);
+}
+
+/**
+ * UM CORTE SO PARA OS DOIS LADOS DA COMPARACAO. Encontrado e esperado existem
+ * na mensagem para serem lidos um contra o outro de bater o olho; bastaria um
+ * deles sair com outro comprimento — 12 aqui, 40 ali — para o dono precisar
+ * contar caracteres antes de concluir qualquer coisa. Cortar nos dois lugares
+ * com regras separadas e como as duas regras divergem em silencio, entao existe
+ * uma so.
+ */
+function shortSha(value) {
+  return value ? value.slice(0, 12) : null;
 }
 
 export function stateKey(environment, check) {
@@ -427,6 +440,11 @@ function normalizeObservation(config, observation) {
     immediate: Boolean(observation.immediate),
     severity: observation.severity,
     releaseSha: safeSha(observation.releaseSha),
+    // So o caminho de FALHA carrega o esperado, e so ele precisa: a comparacao
+    // e o conteudo do alerta de divergencia. Levar isso tambem para a
+    // observacao saudavel colocaria o campo dentro do "resolvido", onde nao ha
+    // divergencia nenhuma para comparar — texto a mais sem pergunta por tras.
+    expectedReleaseSha: safeSha(observation.expectedReleaseSha),
     deploymentId: safeDeploymentId(observation.deploymentId),
   };
 }

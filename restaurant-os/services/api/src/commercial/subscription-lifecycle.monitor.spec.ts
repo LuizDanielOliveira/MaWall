@@ -16,6 +16,12 @@ function relatorioVazio() {
     cancelled: 0,
     cyclesOpened: 0,
     chargesSucceeded: 0,
+    /*
+     * Faltava aqui, e a ausencia escondia o defeito irmao no monitor: sem o
+     * campo no relatorio vazio, nenhum teste conseguia sequer expressar "o
+     * ciclo so emitiu Pix" — que e o desfecho normal de uma assinatura por Pix.
+     */
+    chargesAwaiting: 0,
     chargesFailed: 0,
     limited: 0,
     suspensionScheduled: 0,
@@ -107,5 +113,40 @@ describe('o relogio da regua de inadimplencia', () => {
     await expect(m.tick()).resolves.toBeUndefined();
     await m.tick();
     expect(tick).toHaveBeenCalledTimes(2);
+  });
+
+  /*
+   * O CICLO QUE SO EMITIU PIX NAO PODE PASSAR EM SILENCIO.
+   *
+   * `chargesAwaiting` existia no relatorio e nao entrava na soma que decide se
+   * a passagem merece log. Para uma assinatura por cartao isso quase nunca
+   * aparecia; para uma por Pix, e o desfecho de TODA noite — o relogio parecia
+   * nao ter feito nada exatamente quando fez o que se espera dele.
+   */
+  it('registra a passagem que so deixou cobrancas esperando', async () => {
+    const tick = jest.fn().mockResolvedValue({
+      ...relatorioVazio(),
+      enabled: true,
+      chargesAwaiting: 3,
+    });
+    const m = monitor(
+      { BILLING_LIFECYCLE_ENABLED: 'true' },
+      tick,
+    );
+    const logado: string[] = [];
+    jest
+      .spyOn((m as never as { logger: { log: (m: string) => void } }).logger, 'log')
+      .mockImplementation((mensagem: string) => {
+        logado.push(String(mensagem));
+      });
+
+    await m.tick();
+
+    expect(logado.some((linha) => linha.includes('billing_lifecycle_tick'))).toBe(
+      true,
+    );
+    expect(logado.some((linha) => linha.includes('"chargesAwaiting":3'))).toBe(
+      true,
+    );
   });
 });

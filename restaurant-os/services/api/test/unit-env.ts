@@ -25,5 +25,19 @@ process.env.JWT_ACCESS_SECRET ??= 'unit-test-only-access-secret-32-chars';
 process.env.JWT_REFRESH_SECRET ??= 'unit-test-only-refresh-secret-32-chars';
 process.env.DATABASE_URL ??=
   'postgresql://unit-tests@127.0.0.1:5432/unit_tests_never_connect';
+/*
+ * Chave de pseudonimizacao PERSISTIDA — a que transforma endereco IP em
+ * referencia antes de ele encostar no banco (`persisted-pseudonym.ts`).
+ *
+ * Sem ela a suite exercitaria apenas o caminho de ausencia, em que a coluna
+ * fica `null`. Producao tera a chave, e e o caminho COM chave que precisa de
+ * prova: e ele que decide se dois acessos do mesmo endereco continuam
+ * correlacionaveis depois de o endereco ter sido descartado.
+ *
+ * O caminho sem chave continua provado, explicitamente, em
+ * `persisted-pseudonym.spec.ts`.
+ */
+process.env.LOG_PSEUDONYM_KEY ??=
+  'unit-test-only-pseudonym-key-32-chars-minimum';
 
 export {};

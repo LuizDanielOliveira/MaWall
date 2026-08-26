@@ -3,23 +3,29 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sealCardIntoSnapshot } from '../api.ts';
-import type { CardFields } from './card-form.ts';
+import type { CardHolderFields } from './card-form.ts';
 import {
+  CARD_API_ORIGIN,
   CARD_SDK_ORIGIN,
   CARD_SDK_URL,
+  createCardSdk,
+  loadCardSdk,
+  mountSecureFields,
   prepareCardPayment,
-  sealCard,
-  threeDSOutcome,
+  resolvePaymentMethod,
+  SECURE_FIELD_IDS,
   type CardSdk,
+  type CardSdkHost,
 } from './card-tokenization.ts';
 import { onlineCardPolicy } from './online-payment.ts';
 
 /**
- * O QUE ESTES TESTES PROTEGEM: o número do cartão não chega ao nosso servidor.
+ * O QUE ESTES TESTES PROTEGEM: o número do cartão não chega ao nosso servidor —
+ * e, desde a migração para o Mercado Pago, nem ao nosso JavaScript.
  *
  * Essa frase é a fronteira do escopo PCI-DSS da empresa inteira, e ela não é
- * verificável por leitura — um `console.log` esquecido, um campo a mais num
- * DTO ou uma telemetria bem-intencionada a quebram sem quebrar nenhum teste de
+ * verificável por leitura: um registro esquecido, um campo a mais num DTO ou
+ * uma telemetria bem-intencionada a quebram sem quebrar nenhum teste de
  * comportamento. Por isso metade do que está aqui é CONTRATO DE FONTE: os
  * arquivos são lidos como texto e o que se afirma é sobre o que eles podem
  * conter.
@@ -28,244 +34,495 @@ import { onlineCardPolicy } from './online-payment.ts';
  * o gate de navegador do repositório sobe `apps/web` — nenhum comando desta
  * casa abre este formulário. Contrato de fonte é a prova que sobra.
  *
- * Os PANs abaixo são os de teste publicados pelas bandeiras.
+ * O DUBLÊ DO SDK GUARDA UM PAN DE VERDADE, num "cofre" que imita o iframe do
+ * provedor. Ele existe para uma prova que o desenho anterior não conseguia
+ * fazer: o número está ALI, ao alcance do dublê, e mesmo assim não há caminho
+ * pelo qual o nosso código o leia — porque nenhuma função deste módulo pede o
+ * número, e o objeto que sai não tem onde guardá-lo. Os PANs abaixo são os de
+ * teste publicados pelas bandeiras.
  */
 
-const CARTAO: CardFields = Object.freeze({
-  number: '4111 1111 1111 1111',
-  expiry: '12/30',
-  cvc: '123',
+/** O que o cliente digitou DENTRO dos iframes do provedor. Nunca sai de lá. */
+const COFRE = Object.freeze({
+  number: '4111111111111111',
+  expiry: '11/30',
+  cvc: '929',
+});
+
+const TITULAR: CardHolderFields = Object.freeze({
   holder: 'Maria  Souza',
   taxId: '111.444.777-35',
 });
 
 const POLITICA = onlineCardPolicy({
   mode: 'offered',
-  publicKey: 'CHAVE-PUBLICA',
+  provider: 'mercadopago',
+  publicKey: 'TEST-CHAVE-PUBLICA',
   maxInstallments: 6,
   minInstallmentCents: 1_000,
-  threeDSecure: 'off',
 });
 
-function fakeSdk(overrides: Partial<CardSdk> = {}): CardSdk & {
-  seen: Record<string, string>[];
-} {
-  const seen: Record<string, string>[] = [];
-  return {
-    seen,
-    encryptCard(input) {
-      seen.push(input);
-      return { encryptedCard: 'BLOB-OPACO', hasErrors: false };
+type TokenInput = Record<string, string>;
+
+type FakeSdk = CardSdk & {
+  /** O que o nosso código conseguiu entregar ao provedor. */
+  tokenInputs: TokenInput[];
+  binsPerguntados: string[];
+  montados: string[];
+  desmontados: number;
+  /** Dispara o `binChange` que o campo de número emitiria. */
+  emitBin: (bin: string | null) => void;
+};
+
+function fakeSdk(
+  overrides: {
+    paymentMethods?: unknown;
+    token?: unknown;
+    tokenThrows?: boolean;
+    methodsThrows?: boolean;
+    createThrowsOn?: string;
+  } = {},
+): FakeSdk {
+  const tokenInputs: TokenInput[] = [];
+  const binsPerguntados: string[] = [];
+  const montados: string[] = [];
+  let desmontados = 0;
+  let emit: (bin: string | null) => void = () => undefined;
+
+  const sdk = {
+    tokenInputs,
+    binsPerguntados,
+    montados,
+    get desmontados() {
+      return desmontados;
     },
-    ...overrides,
-  } as CardSdk & { seen: Record<string, string>[] };
+    emitBin: (bin: string | null) => emit(bin),
+    fields: {
+      create(kind: string) {
+        if (overrides.createThrowsOn === kind) {
+          throw new Error('campo_recusado');
+        }
+        return {
+          mount(containerId: string) {
+            montados.push(`${kind}:${containerId}`);
+            return undefined;
+          },
+          unmount() {
+            desmontados += 1;
+            return undefined;
+          },
+          on(
+            event: string,
+            handler: (payload: { bin?: string | null } | null) => void,
+          ) {
+            if (event === 'binChange') {
+              emit = (bin) => handler(bin === null ? null : { bin });
+            }
+            return undefined;
+          },
+        };
+      },
+      async createCardToken(input: TokenInput) {
+        tokenInputs.push(input);
+        if (overrides.tokenThrows) throw new Error('token_recusado');
+        // `in` e nao `??`: o caso `{ token: null }` — a promessa resolve com
+        // nada — e um dos que precisam virar recusa, e um `??` o trocaria
+        // silenciosamente pelo token bom.
+        return ('token' in overrides
+          ? overrides.token
+          : { id: 'CARD-TOKEN-9K2' }) as { id?: string | null };
+      },
+    },
+    async getPaymentMethods({ bin }: { bin: string }) {
+      binsPerguntados.push(bin);
+      if (overrides.methodsThrows) throw new Error('rede');
+      return (overrides.paymentMethods ?? {
+        results: [{ id: 'master', issuer: { id: 24 } }],
+      }) as { results?: readonly unknown[] };
+    },
+  };
+  return sdk as unknown as FakeSdk;
 }
 
-test('so o blob sai: o pacote cifrado tem exatamente tres campos', () => {
+test('o SDK nasce amarrado a chave publica DA CONTA QUE RECEBE', () => {
   /*
-   * A fronteira do escopo PCI é, literalmente, a lista de campos que sai
-   * daqui. Um campo a mais — nem que fosse "só os quatro últimos dígitos" — é
-   * um dado de portador a mais atravessando o nosso servidor.
+   * A pergunta "de quem e o dinheiro?" precisa ter uma resposta so, e ela e
+   * dada aqui: a chave publica entra no CONSTRUTOR do SDK, uma vez, vinda da
+   * politica publicada pela filial.
+   *
+   * O trilho anterior usava uma chave GLOBAL do MaWall, e por isso a pergunta
+   * nao existia. Agora existe, e errar significa tokenizar contra uma conta e
+   * cobrar em outra — recusa muda no ultimo toque, sem sintoma no caminho.
+   *
+   * `locale` nao e enfeite: ele decide o idioma dos textos DENTRO dos iframes
+   * do provedor, os unicos desta tela que nao passam por `card-strings.ts`. Sem
+   * ele o cliente brasileiro le "Invalid card number" no meio de um formulario
+   * em portugues.
+   */
+  const vistos: { chave: string; locale?: string }[] = [];
+  class SdkFalso {
+    fields = {
+      create: () => ({ mount: () => undefined }),
+      createCardToken: async () => ({ id: 'T' }),
+    };
+    getPaymentMethods = async () => ({ results: [] });
+    constructor(chave: string, options?: { locale?: string }) {
+      vistos.push({ chave, locale: options?.locale });
+    }
+  }
+  createCardSdk(SdkFalso as never, POLITICA.publicKey, 'pt-BR');
+  assert.deepEqual(vistos, [
+    { chave: 'TEST-CHAVE-PUBLICA', locale: 'pt-BR' },
+  ]);
+  assert.equal(POLITICA.offered, true);
+  assert.equal(POLITICA.provider, 'mercadopago');
+});
+
+/* ────────────────────────  O PACOTE QUE SAI  ──────────────────────── */
+
+test('so o token sai: o pacote tem exatamente os seis campos do contrato', async () => {
+  /*
+   * A fronteira do escopo PCI é, literalmente, a lista de campos que sai daqui.
+   * Um campo a mais — nem que fosse "só os quatro últimos dígitos" — é um dado
+   * de portador a mais atravessando o nosso servidor.
    */
   const sdk = fakeSdk();
-  const result = sealCard(sdk, CARTAO, {
-    publicKey: POLITICA.publicKey,
+  const result = await prepareCardPayment({
+    sdk,
+    fields: TITULAR,
     installments: 3,
+    bin: '411111',
   });
 
   assert.ok(result.ok);
   assert.deepEqual(Object.keys(result.sealed).sort(), [
-    'authenticationId',
-    'encrypted',
     'installments',
+    'issuerId',
+    'payerDocument',
+    'payerEmail',
+    'paymentMethodId',
+    'token',
   ]);
-  assert.equal(result.sealed.encrypted, 'BLOB-OPACO');
+  assert.equal(result.sealed.token, 'CARD-TOKEN-9K2');
   assert.equal(result.sealed.installments, 3);
+  assert.equal(result.sealed.paymentMethodId, 'master');
+  // Número do provedor vira string aqui, e não no servidor: o contrato de fio
+  // diz `string`, e mandar `24` como número deixaria a coerção para quem
+  // recebe — que é onde `0` viraria `""` sem ninguém notar.
+  assert.equal(result.sealed.issuerId, '24');
+});
 
-  // E o que saiu não tem nada do cartão dentro.
+test('NENHUM digito do cartao atravessa o pacote que vai ao servidor', async () => {
+  /*
+   * A PROVA CENTRAL DESTE ARQUIVO, e ela mudou de natureza na migração.
+   *
+   * Antes provava que o nosso código, tendo o PAN em mãos, não o repassava.
+   * Agora prova algo mais forte: mesmo com o PAN plantado no dublê — ali, ao
+   * alcance —, não existe caminho pelo qual ele entre no resultado, porque
+   * nenhuma função deste módulo pede o número e o objeto de saída não tem
+   * campo onde ele caiba.
+   *
+   * O CPF NÃO ENTRA NESTA LISTA de proibidos, e isso é deliberado: ele viaja
+   * por contrato (`payerDocument`), porque o provedor confere o documento do
+   * pagador contra o cartão. Documento do titular é dado pessoal e está
+   * declarado; PAN, validade e código de segurança são dado de portador e não
+   * podem existir aqui de jeito nenhum.
+   */
+  const sdk = fakeSdk();
+  const result = await prepareCardPayment({
+    sdk,
+    fields: TITULAR,
+    installments: 1,
+    bin: '411111',
+  });
+  assert.ok(result.ok);
+
   const serializado = JSON.stringify(result.sealed);
-  for (const segredo of ['4111', '111111111111', '123', '12/30', '11144477735']) {
+  for (const segredo of [
+    COFRE.number,
+    COFRE.number.slice(0, 4),
+    COFRE.expiry,
+    COFRE.expiry.replace('/', ''),
+    COFRE.cvc,
+  ]) {
     assert.ok(
       !serializado.includes(segredo),
       `"${segredo}" vazou para o pacote que vai ao servidor`,
     );
   }
+
+  /*
+   * E a outra metade, que é a que prova a ARQUITETURA e não o comportamento: o
+   * que o nosso código conseguiu entregar ao provedor tem exatamente três
+   * chaves, e as três são do TITULAR. Não há `cardNumber`, não há
+   * `securityCode`, não há `expirationMonth` — e não é porque alguém lembrou de
+   * não os mandar: é porque eles nunca estiveram nesta metade do navegador.
+   */
+  assert.equal(sdk.tokenInputs.length, 1);
+  assert.deepEqual(Object.keys(sdk.tokenInputs[0]).sort(), [
+    'cardholderName',
+    'identificationNumber',
+    'identificationType',
+  ]);
+  assert.equal(sdk.tokenInputs[0].cardholderName, 'Maria Souza');
+  assert.equal(sdk.tokenInputs[0].identificationType, 'CPF');
+  assert.equal(sdk.tokenInputs[0].identificationNumber, '11144477735');
 });
 
-test('os CINCO campos entram na criptografia, inclusive o CPF', () => {
+/* ────────────────────  A BANDEIRA, PERGUNTADA  ─────────────────────── */
+
+test('a bandeira vem do provedor, pelo BIN, e nunca de uma tabela nossa', async () => {
   /*
-   * O CPF entra CIFRADO e não numa chave ao lado. A diferença é entre um dado
-   * do portador embaralhado e um dado do portador em claro no nosso corpo de
-   * requisição — e a segunda opção põe a empresa dentro do escopo por causa de
-   * um campo de antifraude.
+   * `paymentMethodId` é campo obrigatório da cobrança e o vocabulário é o do
+   * provedor — `master`, e não `mastercard`. Uma tabela de prefixos nossa
+   * erraria o nome de um cartão perfeitamente bom, e o defeito apareceria como
+   * recusa no último toque.
    */
   const sdk = fakeSdk();
-  sealCard(sdk, CARTAO, { publicKey: 'CHAVE-PUBLICA', installments: 1 });
-
-  const entrada = sdk.seen[0];
-  assert.equal(entrada.publicKey, 'CHAVE-PUBLICA');
-  assert.equal(entrada.number, '4111111111111111');
-  assert.equal(entrada.expMonth, '12');
-  // Dois dígitos viram quatro aqui, e não no componente: `30` mandado cru é
-  // uma validade no ano 30 e uma recusa sem mensagem.
-  assert.equal(entrada.expYear, '2030');
-  assert.equal(entrada.securityCode, '123');
-  assert.equal(entrada.holder, 'Maria Souza');
-  assert.equal(entrada.taxId, '11144477735');
+  await prepareCardPayment({
+    sdk,
+    fields: TITULAR,
+    installments: 1,
+    bin: '523456',
+  });
+  assert.deepEqual(sdk.binsPerguntados, ['523456']);
 });
 
-test('SDK que devolve erro nao produz pacote nenhum', () => {
-  // Um `encryptedCard` vazio com `hasErrors: false` é o caso real de uma
-  // chave pública inválida. Seguir daqui mandaria uma cobrança sem cartão.
-  for (const resposta of [
-    { hasErrors: true, encryptedCard: 'ALGO' },
-    { hasErrors: false, encryptedCard: '' },
-    { hasErrors: false },
+test('emissor ausente vira null, e nao uma string vazia', async () => {
+  // `null` e não `''`: a porta do servidor aceita a ausência, e uma string
+  // vazia seria um emissor afirmado que ninguém resolveu.
+  const sdk = fakeSdk({ paymentMethods: { results: [{ id: 'elo' }] } });
+  const result = await prepareCardPayment({
+    sdk,
+    fields: TITULAR,
+    installments: 1,
+    bin: '509000',
+  });
+  assert.ok(result.ok);
+  assert.equal(result.sealed.issuerId, null);
+});
+
+test('sem bandeira resolvida NENHUM token e emitido', async () => {
+  /*
+   * A ordem importa em dinheiro: o token é de uso único e expira. Emiti-lo
+   * antes de saber a bandeira produziria um token queimado a cada tentativa em
+   * que a consulta falha — e a consulta falha justamente quando a rede está
+   * ruim, que é quando o cliente mais tenta de novo.
+   */
+  for (const caso of [
+    { bin: null, sdk: fakeSdk() },
+    { bin: '411111', sdk: fakeSdk({ paymentMethods: { results: [] } }) },
+    { bin: '411111', sdk: fakeSdk({ paymentMethods: { results: [{ id: '' }] } }) },
+    { bin: '411111', sdk: fakeSdk({ methodsThrows: true }) },
   ]) {
-    const result = sealCard(
-      fakeSdk({ encryptCard: () => resposta }),
-      CARTAO,
-      { publicKey: 'CHAVE', installments: 1 },
-    );
+    const result = await prepareCardPayment({
+      sdk: caso.sdk,
+      fields: TITULAR,
+      installments: 1,
+      bin: caso.bin,
+    });
     assert.equal(result.ok, false);
-    assert.equal(result.ok === false && result.reason, 'encrypt');
+    assert.equal(result.ok === false && result.reason, 'brand');
+    assert.equal(
+      caso.sdk.tokenInputs.length,
+      0,
+      'o cartao nao pode ser tokenizado antes de a bandeira existir',
+    );
   }
 });
 
-test('o 3DS distingue RECUSA do banco de FALHA do fluxo', () => {
-  /*
-   * São desfechos com saídas opostas: recusa manda trocar de cartão, falha
-   * manda tentar de novo. Dizer "cartão recusado" quando o que caiu foi a
-   * conexão faz o cliente ligar para o banco à toa.
-   */
-  assert.equal(threeDSOutcome('AUTH_FLOW_COMPLETED'), 'authenticated');
-  assert.equal(threeDSOutcome('CHANGE_PAYMENT_METHOD'), 'rejected');
-  // O emissor que não participa do protocolo não pode custar a venda: seguir
-  // sem autenticação é legítimo, e o risco desse caminho é do provedor.
-  assert.equal(threeDSOutcome('AUTH_NOT_SUPPORTED'), 'unsupported');
-  assert.equal(threeDSOutcome(undefined), 'failed');
-  assert.equal(threeDSOutcome('QUALQUER_COISA_NOVA'), 'failed');
-});
-
-test('com 3DS exigido, a recusa do banco impede a cifra', () => {
-  /*
-   * A ordem importa em dinheiro: o blob do provedor é de uso único e expira.
-   * Cifrar antes de autenticar produziria um pacote para jogar fora toda vez
-   * que o banco recusasse.
-   */
-  const sdk = fakeSdk({
-    setUp: () => undefined,
-    authenticate3DS: async () => ({ status: 'CHANGE_PAYMENT_METHOD' }),
-  });
-
-  return prepareCardPayment({
-    sdk,
-    fields: CARTAO,
-    policy: onlineCardPolicy({
-      mode: 'offered',
-      publicKey: 'CHAVE',
-      maxInstallments: 1,
-      minInstallmentCents: 0,
-      threeDSecure: 'required',
-      threeDSecureSession: 'SESSAO',
-    }),
-    installments: 1,
-    amountCents: 12_000,
-    currency: 'BRL',
-    environment: 'SANDBOX',
-    customer: { name: 'Maria', phone: '11999999999' },
-  }).then((result) => {
-    assert.equal(result.ok, false);
-    assert.equal(result.ok === false && result.reason, 'three_ds_rejected');
-    assert.equal(
-      (sdk as unknown as { seen: unknown[] }).seen.length,
-      0,
-      'o cartao nao pode ser cifrado depois de o banco recusar',
-    );
-  });
-});
-
-test('com 3DS exigido e autenticado, o identificador acompanha o blob', async () => {
-  const sdk = fakeSdk({
-    setUp: () => undefined,
-    authenticate3DS: async () => ({
-      status: 'AUTH_FLOW_COMPLETED',
-      id: 'AUTH-123',
-    }),
-  });
-
-  const result = await prepareCardPayment({
-    sdk,
-    fields: CARTAO,
-    policy: onlineCardPolicy({
-      mode: 'offered',
-      publicKey: 'CHAVE',
-      maxInstallments: 1,
-      minInstallmentCents: 0,
-      threeDSecure: 'required',
-      threeDSecureSession: 'SESSAO',
-    }),
-    installments: 1,
-    amountCents: 12_000,
-    currency: 'BRL',
-    environment: 'SANDBOX',
-    customer: { name: 'Maria', phone: '11999999999' },
-  });
-
-  assert.ok(result.ok);
-  assert.equal(result.sealed.authenticationId, 'AUTH-123');
-});
-
-test('SDK sem 3DS quando a filial exige nao segue em frente', async () => {
-  /*
-   * Falha fechada: uma versão da biblioteca sem `authenticate3DS` é uma
-   * cobrança sem autenticação, e o estorno por contestação é do lojista.
-   */
-  const result = await prepareCardPayment({
-    sdk: fakeSdk(),
-    fields: CARTAO,
-    policy: onlineCardPolicy({
-      mode: 'offered',
-      publicKey: 'CHAVE',
-      maxInstallments: 1,
-      minInstallmentCents: 0,
-      threeDSecure: 'required',
-      threeDSecureSession: 'SESSAO',
-    }),
-    installments: 1,
-    amountCents: 12_000,
-    currency: 'BRL',
-    environment: 'SANDBOX',
-    customer: { name: 'Maria', phone: '11999999999' },
-  });
-
-  assert.equal(result.ok, false);
-  assert.equal(result.ok === false && result.reason, 'three_ds_failed');
-});
-
-test('sem 3DS a cifra acontece direto, e sem identificador inventado', async () => {
+test('resolvePaymentMethod nao inventa nada quando o BIN nao veio', async () => {
   const sdk = fakeSdk();
-  const result = await prepareCardPayment({
-    sdk,
-    fields: CARTAO,
-    policy: POLITICA,
-    installments: 2,
-    amountCents: 12_000,
-    currency: 'BRL',
-    environment: 'SANDBOX',
-    customer: { name: 'Maria', phone: '11999999999' },
-  });
-
-  assert.ok(result.ok);
-  // `null` e não uma string vazia: afirmar ao servidor uma autenticação que
-  // não houve seria mentir sobre quem carrega o risco da transação.
-  assert.equal(result.sealed.authenticationId, null);
+  assert.equal(await resolvePaymentMethod(sdk, null), null);
+  assert.equal(await resolvePaymentMethod(sdk, ''), null);
+  assert.deepEqual(sdk.binsPerguntados, [], 'BIN vazio nao vira consulta');
 });
+
+/* ─────────────────────  A TOKENIZAÇÃO QUE FALHA  ───────────────────── */
+
+test('tokenizacao que falha nao produz pacote nenhum', async () => {
+  /*
+   * Um `id` vazio com promessa resolvida é o caso real de uma chave pública que
+   * não pertence à conta cobrada — o defeito mais provável desta migração, em
+   * que a chave passou a ser a da filial. Seguir daqui mandaria uma cobrança
+   * sem cartão.
+   */
+  for (const overrides of [
+    { tokenThrows: true },
+    { token: { id: '' } },
+    { token: { id: null } },
+    { token: {} },
+    { token: null },
+  ]) {
+    const result = await prepareCardPayment({
+      sdk: fakeSdk(overrides),
+      fields: TITULAR,
+      installments: 1,
+      bin: '411111',
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.ok === false && result.reason, 'tokenize');
+  }
+});
+
+/* ──────────────────────  OS CAMPOS SEGUROS  ─────────────────────────── */
+
+test('os tres campos seguros sobem nos contêineres pelo id combinado', () => {
+  /*
+   * O id viaja para o SDK por NOME. Um id escrito diferente aqui e no JSX é um
+   * campo que simplesmente não aparece — sem erro, sem aviso, com o resto do
+   * formulário funcionando.
+   */
+  const sdk = fakeSdk();
+  const handle = mountSecureFields(sdk);
+  assert.ok(handle);
+  assert.deepEqual(sdk.montados, [
+    `cardNumber:${SECURE_FIELD_IDS.cardNumber}`,
+    `expirationDate:${SECURE_FIELD_IDS.expirationDate}`,
+    `securityCode:${SECURE_FIELD_IDS.securityCode}`,
+  ]);
+
+  // O BIN chega por evento e é o ÚNICO pedaço do número que este código vê.
+  assert.equal(handle.bin(), null);
+  sdk.emitBin('411111');
+  assert.equal(handle.bin(), '411111');
+  // Lixo não vira consulta: um evento com formato inesperado precisa cair em
+  // "não sei", e não em uma chamada malformada ao provedor.
+  sdk.emitBin('41');
+  assert.equal(handle.bin(), null);
+  sdk.emitBin(null);
+  assert.equal(handle.bin(), null);
+
+  handle.destroy();
+  assert.equal(sdk.desmontados, 3);
+});
+
+test('campo que nao sobe derruba os tres — e nao deixa iframe orfao', () => {
+  /*
+   * Falha fechada. Um formulário com dois campos montados e o terceiro faltando
+   * parece incompleto por CSS, não por erro: o cliente preenche o que vê,
+   * aperta "Pagar" e leva uma recusa que ninguém sabe explicar.
+   */
+  const sdk = fakeSdk({ createThrowsOn: 'securityCode' });
+  assert.equal(mountSecureFields(sdk), null);
+  assert.equal(
+    sdk.desmontados,
+    2,
+    'os campos que ja tinham subido precisam ser desmontados',
+  );
+});
+
+/* ────────────────────────  O CARREGADOR  ───────────────────────────── */
+
+type FakeScript = {
+  src: string;
+  async: boolean;
+  addEventListener(type: string, handler: () => void): void;
+  fire(type: string): void;
+};
+
+function fakeHost(options: {
+  global?: Record<string, unknown>;
+  timeoutMs?: number;
+}): { host: CardSdkHost; script: FakeScript; anexados: number } {
+  const listeners = new Map<string, (() => void)[]>();
+  const state = { anexados: 0 };
+  const script: FakeScript = {
+    src: '',
+    async: false,
+    addEventListener(type, handler) {
+      const current = listeners.get(type) ?? [];
+      current.push(handler);
+      listeners.set(type, current);
+    },
+    fire(type) {
+      for (const handler of listeners.get(type) ?? []) handler();
+    },
+  };
+  const host = {
+    document: {
+      createElement: () => script,
+      querySelector: () => null,
+      head: {
+        appendChild: () => {
+          state.anexados += 1;
+        },
+      },
+    },
+    global: options.global ?? {},
+    timeoutMs: options.timeoutMs,
+  } as unknown as CardSdkHost;
+  return {
+    host,
+    script,
+    get anexados() {
+      return state.anexados;
+    },
+  };
+}
+
+/*
+ * A ORDEM DESTES QUATRO TESTES É PARTE DO TESTE.
+ *
+ * `loadCardSdk` guarda a promessa em voo num `let` de módulo, para dois toques
+ * não baixarem o script duas vezes. As três falhas abaixo limpam esse cache —
+ * é o comportamento que se está afirmando, e é também o que permite ao teste
+ * seguinte começar do zero. Se algum dia uma falha parar de limpar, o teste que
+ * vier depois herda a rejeição e reprova: o desenho é proposital.
+ */
+
+test('CDN fora do ar: o carregador rejeita e libera a proxima tentativa', async () => {
+  const { host, script } = fakeHost({});
+  const promessa = loadCardSdk(host);
+  script.fire('error');
+  await assert.rejects(promessa, /card_sdk_unreachable/);
+
+  // A segunda tentativa precisa poder BAIXAR DE NOVO. Herdar a rejeição
+  // anterior transformaria uma queda momentânea de rede em cartão desligado
+  // para o resto da sessão.
+  const segunda = fakeHost({});
+  const outra = loadCardSdk(segunda.host);
+  segunda.script.fire('error');
+  await assert.rejects(outra, /card_sdk_unreachable/);
+});
+
+test('script que carrega INCOMPLETO nao vira SDK vazio', async () => {
+  /*
+   * Caso real: CDN servindo uma página de erro com 200, ou um bloqueador de
+   * conteúdo devolvendo um stub. Resolver aqui levaria a falha para dentro da
+   * tokenização — ou seja, depois de o cliente ter digitado tudo.
+   */
+  const { host, script } = fakeHost({ global: { MercadoPago: 'nao-e-classe' } });
+  const promessa = loadCardSdk(host);
+  script.fire('load');
+  await assert.rejects(promessa, /card_sdk_incomplete/);
+});
+
+test('rede que trava sem falhar tem teto: o carregador desiste', async () => {
+  // Rede sem teto não falha, TRAVA — e um botão parado no momento mais caro do
+  // fluxo é pior que um erro explicado.
+  const { host } = fakeHost({ timeoutMs: 5 });
+  await assert.rejects(loadCardSdk(host), /card_sdk_timeout/);
+});
+
+test('SDK ja presente resolve sem baixar nada', async () => {
+  class MercadoPagoFake {}
+  const alvo = fakeHost({ global: { MercadoPago: MercadoPagoFake } });
+  const Sdk = await loadCardSdk(alvo.host);
+  assert.equal(Sdk, MercadoPagoFake as never);
+  assert.equal(
+    alvo.anexados,
+    0,
+    'com o SDK ja carregado nenhum script deve ser anexado de novo',
+  );
+});
+
+/* ─────────────────  O CARTÃO NO CORPO DO PEDIDO  ────────────────────── */
 
 test('o cartao entra no corpo SEM tocar no comando congelado', () => {
   /*
    * O `snapshot` é o comando gravado em `localStorage` por sete dias, para o
-   * caso de a rede cair no meio do envio. O blob do cartão não pode morar lá:
+   * caso de a rede cair no meio do envio. O token do cartão não pode morar lá:
    * é dado de portador sobrevivendo ao pedido e a quem pegar o celular depois
    * — e, sendo de uso único, guardá-lo não compra nem a recuperação que
    * justificaria o risco.
@@ -274,18 +531,18 @@ test('o cartao entra no corpo SEM tocar no comando congelado', () => {
    * snapshot original continua byte a byte igual.
    */
   const snapshot = '{"clientRequestId":"abc","elapsedMs":1234,"items":[{"q":1}]}';
-  const corpo = sealCardIntoSnapshot(snapshot, {
-    encrypted: 'BLOB',
+  const cartao = {
+    token: 'CARD-TOKEN-9K2',
     installments: 3,
-    authenticationId: null,
-  });
+    paymentMethodId: 'master',
+    issuerId: '24',
+    payerEmail: null,
+    payerDocument: '11144477735',
+  };
+  const corpo = sealCardIntoSnapshot(snapshot, cartao);
 
   const enviado = JSON.parse(corpo);
-  assert.deepEqual(enviado.card, {
-    encrypted: 'BLOB',
-    installments: 3,
-    authenticationId: null,
-  });
+  assert.deepEqual(enviado.card, cartao);
   // Todos os outros bytes preservados — nada de reserializar, que é o que
   // abriria espaço para trocar `elapsedMs` ou a ordem dos itens depois de um
   // timeout.
@@ -301,7 +558,12 @@ test('o cartao entra no corpo SEM tocar no comando congelado', () => {
 test('snapshot corrompido nao vira JSON invalido em silencio', () => {
   for (const ruim of ['', '{}', 'null', '[1,2]']) {
     assert.throws(
-      () => sealCardIntoSnapshot(ruim, { encrypted: 'B', installments: 1 }),
+      () =>
+        sealCardIntoSnapshot(ruim, {
+          token: 'T',
+          installments: 1,
+          paymentMethodId: 'visa',
+        }),
       /snapshot_not_sealable/,
     );
   }
@@ -312,7 +574,7 @@ test('snapshot corrompido nao vira JSON invalido em silencio', () => {
  * fonte útil e um que ninguém consegue manter.
  *
  * As proibições abaixo são sobre o que o programa FAZ. Um comentário que
- * explica "aqui não pode haver `console.log`" contém a própria string
+ * explica "aqui não pode haver registro de depuração" contém a própria string
  * proibida, e uma varredura crua reprova o arquivo por dizer a verdade sobre
  * si mesmo. Este repositório já tem um gate assim — o de texto sem tradução em
  * `apps/web` conta caractere acentuado sem distinguir comentário de JSX — e o
@@ -333,11 +595,11 @@ function codigoDe(caminho: string): string {
 
 const fonteDe = codigoDe;
 
-test('CONTRATO: so um arquivo desta loja chama o cifrador do provedor', () => {
+test('CONTRATO: so um arquivo desta loja pede um token ao provedor', () => {
   /*
-   * `encryptCard` é o único ponto do código que vê o número do cartão. Uma
-   * segunda chamada em outro lugar seria uma segunda fronteira de escopo PCI,
-   * criada sem ninguém decidir isso.
+   * `createCardToken` é o único ponto do código que fala com o cofre do
+   * provedor. Uma segunda chamada em outro lugar seria uma segunda fronteira de
+   * escopo PCI, criada sem ninguém decidir isso.
    */
   const arquivos = [
     '../api.ts',
@@ -351,18 +613,58 @@ test('CONTRATO: so um arquivo desta loja chama o cifrador do provedor', () => {
   ];
   for (const arquivo of arquivos) {
     assert.ok(
-      !fonteDe(arquivo).includes('encryptCard'),
-      `${arquivo} chama encryptCard: a criptografia mora so em card-tokenization.ts`,
+      !fonteDe(arquivo).includes('createCardToken'),
+      `${arquivo} chama createCardToken: a tokenizacao mora so em card-tokenization.ts`,
     );
   }
-  assert.ok(fonteDe('./card-tokenization.ts').includes('encryptCard'));
+  assert.ok(fonteDe('./card-tokenization.ts').includes('createCardToken'));
+});
+
+test('CONTRATO: nada nesta loja tenta ler o numero do cartao', () => {
+  /*
+   * O trilho anterior tinha `maskCardNumber`, `passesLuhn` e `detectBrand`:
+   * funções que operavam sobre os dezesseis dígitos. Elas ficaram sem chamador
+   * quando os campos viraram iframes do provedor, e foram APAGADAS — não
+   * deixadas para trás.
+   *
+   * Isto aqui é o que impede que voltem. Código morto que sabe mexer em PAN é
+   * exatamente como a promessa "nosso JavaScript não vê o número" deixa de ser
+   * verdade: basta alguém encontrar a função pronta e pendurar um `<input>`
+   * nela para "melhorar a experiência".
+   */
+  const arquivos = [
+    '../api.ts',
+    '../App.tsx',
+    '../card-strings.ts',
+    '../screens/CheckoutScreen.tsx',
+    '../components/CardPaymentForm.tsx',
+    './card-form.ts',
+    './card-tokenization.ts',
+    './online-payment.ts',
+  ];
+  for (const arquivo of arquivos) {
+    const fonte = fonteDe(arquivo);
+    for (const proibido of [
+      'maskCardNumber',
+      'passesLuhn',
+      'detectBrand',
+      'cc-number',
+      'cc-exp',
+      'cc-csc',
+    ]) {
+      assert.ok(
+        !fonte.includes(proibido),
+        `${arquivo} menciona ${proibido}: o numero do cartao nao pode voltar para o nosso lado da fronteira`,
+      );
+    }
+  }
 });
 
 test('CONTRATO: o modulo do cartao nao registra, nao guarda e nao mede nada', () => {
   /*
-   * Um `console.log` de depuração, um `localStorage` de conveniência ou uma
-   * telemetria bem-intencionada, em QUALQUER um destes três arquivos, põem o
-   * número do cartão num lugar onde ele não pode estar — e nenhum teste de
+   * Um registro de depuração, um armazenamento de conveniência ou uma
+   * telemetria bem-intencionada, em QUALQUER um destes três arquivos, põem
+   * dado de portador num lugar onde ele não pode estar — e nenhum teste de
    * comportamento reprovaria por isso.
    */
   for (const arquivo of [
@@ -387,11 +689,12 @@ test('CONTRATO: o modulo do cartao nao registra, nao guarda e nao mede nada', ()
   }
 });
 
-test('CONTRATO: os campos do cartao nao existem fora do formulario', () => {
+test('CONTRATO: os campos do titular nao existem fora do formulario', () => {
   /*
-   * `CardFields` sai do formulário para exatamente um destino: o cifrador. Se
-   * o tipo aparecer no `App`, no checkout ou no `api.ts`, alguém abriu um
-   * caminho para o PAN subir a árvore de componentes.
+   * `CardHolderFields` sai do formulário para exatamente um destino: o
+   * tokenizador. Se o tipo aparecer no `App`, no checkout ou no `api.ts`,
+   * alguém abriu um caminho para dado de portador subir a árvore de
+   * componentes.
    */
   for (const arquivo of [
     '../api.ts',
@@ -400,10 +703,10 @@ test('CONTRATO: os campos do cartao nao existem fora do formulario', () => {
     './public-order-transaction.ts',
   ]) {
     const fonte = fonteDe(arquivo);
-    for (const proibido of ['CardFields', 'securityCode', 'cc-number']) {
+    for (const proibido of ['CardHolderFields', 'identificationNumber']) {
       assert.ok(
         !fonte.includes(proibido),
-        `${arquivo} menciona ${proibido}: os campos do cartao nao sobem do formulario`,
+        `${arquivo} menciona ${proibido}: os campos do titular nao sobem do formulario`,
       );
     }
   }
@@ -459,23 +762,54 @@ test('CONTRATO: o formulario de cartao nao pega emprestada a classe de outra tel
   }
 });
 
-test('CONTRATO: a CSP permite exatamente a origem que o SDK usa', () => {
+test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
   /*
-   * Três arquivos precisam concordar byte a byte: a constante do carregador, a
-   * CSP do build e o espelho hermético do release candidate. Divergir produz
+   * Três arquivos precisam concordar byte a byte: as constantes do carregador,
+   * a CSP do build e o espelho hermético do release candidate. Divergir produz
    * uma tela que aceita os dados e falha no último toque, com o navegador
-   * barrando antes de qualquer byte sair — ou, no candidato, um build que
-   * morre em HERMETIC_VITE_MENU_CSP_MISMATCH.
+   * barrando antes de qualquer byte sair — ou, no candidato, um build que morre
+   * em HERMETIC_VITE_MENU_CSP_MISMATCH.
+   *
+   * SÃO DUAS ORIGENS DESDE A MIGRAÇÃO, e é a parte mais fácil de esquecer: o
+   * SDK do PagBank cifrava localmente e o CDN bastava; o do Mercado Pago EMITE
+   * O TOKEN por rede, contra `api.mercadopago.com`. Uma CSP com só o CDN monta
+   * o formulário inteiro e morre no toque em "Pagar".
    */
   assert.ok(CARD_SDK_URL.startsWith(`${CARD_SDK_ORIGIN}/`));
   const vite = fonteDe('../../vite.config.ts');
   assert.ok(vite.includes(`const CARD_SDK_ORIGIN = '${CARD_SDK_ORIGIN}'`));
+  assert.ok(vite.includes(`const CARD_API_ORIGIN = '${CARD_API_ORIGIN}'`));
   assert.ok(vite.includes("`script-src 'self' ${CARD_SDK_ORIGIN}`"));
   assert.ok(vite.includes('`frame-src ${CARD_SDK_ORIGIN}`'));
+  // `connect-src` precisa das DUAS: o script vem de uma, o token nasce na
+  // outra.
+  assert.ok(
+    vite.includes('["\'self\'", CARD_SDK_ORIGIN, CARD_API_ORIGIN]'),
+    'connect-src precisa listar o CDN E a API do provedor',
+  );
 
+  /*
+   * A TERCEIRA CONCORDANCIA ATRAVESSA A FRONTEIRA DESTE APP, e e por isso que
+   * ela e afirmada AQUI: `scripts/lib/hermetic-vite-build.mjs` nao pertence a
+   * `apps/menu`, mas o build do release candidate compara o CSP que ele monta
+   * com o que `vite.config.ts` monta, byte a byte, e reprova em
+   * HERMETIC_VITE_MENU_CSP_MISMATCH quando divergem.
+   *
+   * Uma migracao de provedor que troque a origem so deste lado produz um verde
+   * local e um vermelho no candidato — a pior distancia possivel entre a falha
+   * e a causa. Este teste e o que traz essa distancia para zero.
+   */
   const hermetico = fonteDe('../../../../scripts/lib/hermetic-vite-build.mjs');
   assert.ok(
     hermetico.includes(`const MENU_CARD_SDK_ORIGIN = "${CARD_SDK_ORIGIN}"`),
-    'o espelho hermetico aponta para outra origem que a do build',
+    'scripts/lib/hermetic-vite-build.mjs aponta para outra origem de SCRIPT que a do build. ' +
+      `Ele precisa declarar: const MENU_CARD_SDK_ORIGIN = "${CARD_SDK_ORIGIN}";`,
+  );
+  assert.ok(
+    hermetico.includes(`const MENU_CARD_API_ORIGIN = "${CARD_API_ORIGIN}"`) &&
+      hermetico.includes('MENU_CARD_SDK_ORIGIN, MENU_CARD_API_ORIGIN'),
+    'scripts/lib/hermetic-vite-build.mjs nao conhece a API do provedor, e o release candidate vai morrer ' +
+      `em HERMETIC_VITE_MENU_CSP_MISMATCH. Ele precisa declarar const MENU_CARD_API_ORIGIN = "${CARD_API_ORIGIN}"; ` +
+      'e usa-lo em connect-src: new Set(["\'self\'", MENU_CARD_SDK_ORIGIN, MENU_CARD_API_ORIGIN]).',
   );
 });

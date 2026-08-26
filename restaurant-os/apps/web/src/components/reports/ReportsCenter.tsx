@@ -862,7 +862,44 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
               // aquelas o dono confere no extrato da adquirente dele, esta no
               // extrato do PagSeguro.
               [t("reports.methods.cardOnline"), d.payments.cardOnlineCents],
+              // DUAS barras, e pelo mesmo motivo estrutural das anteriores:
+              // `totalCents` ja soma estes valores, entao sem elas a soma das
+              // barras nao fecha com o total impresso ao lado — e nada avisa.
+              //
+              // Nao entram nas barras de maquininha acima: aquelas sao o
+              // aparelho de OUTRA adquirente, digitado a mao, conferido no
+              // extrato dela. Nao entram na de cartao online: aquela e o
+              // cartao do link, que nunca encostou em aparelho nenhum. Aqui o
+              // cartao encostou na maquininha da casa e quem mandou cobrar foi
+              // o sistema — tres origens, tres conferencias.
+              //
+              // Duas entre si porque debito liquida em D+1 e credito em D+30
+              // (ou por parcela). Uma barra unica somaria dinheiro que ja esta
+              // na conta com dinheiro que o provedor ainda deve.
+              [
+                t("reports.methods.cardTerminalCredit"),
+                d.payments.cardTerminalCreditCents,
+              ],
+              [
+                t("reports.methods.cardTerminalDebit"),
+                d.payments.cardTerminalDebitCents,
+              ],
               [t("reports.methods.voucher"), d.payments.voucherCents],
+              // AS DUAS ULTIMAS BARRAS existem para o grafico fechar com o
+              // proprio total. `totalCents` soma tudo que nao e pendencia; sem
+              // elas, um periodo com cortesia ou com pedido pre-pago de canal
+              // mostrava barras que somavam menos que o numero ao lado, e nao
+              // havia como o dono descobrir a diferenca.
+              //
+              // Nenhuma das duas e recebimento da casa: cortesia foi perdoada e
+              // some da conferencia de caixa; pre-pago de canal esta com o
+              // marketplace e vira repasse. Elas aparecem porque estao no total,
+              // e nao porque haja dinheiro na gaveta.
+              [t("reports.methods.courtesy"), d.payments.courtesyCents],
+              [
+                t("reports.methods.channelPrepaid"),
+                d.payments.channelPrepaidCents,
+              ],
             ]}
           />
         </Section>

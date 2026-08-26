@@ -115,10 +115,12 @@ const ReservationsCenter = retryableLazyComponent(() =>
     default: ReservationsCenter,
   })),
 );
-const SettingsCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../components/settings/SettingsCenter")>(
-    "settings",
-  ).then(({ SettingsCenter }) => ({ default: SettingsCenter })),
+const SettingsCenter = retryableLazyComponent(
+  withLocalePart("settings", () =>
+    loadSectionModule<typeof import("../components/settings/SettingsCenter")>(
+      "settings",
+    ).then(({ SettingsCenter }) => ({ default: SettingsCenter })),
+  ),
 );
 // Ver `withLocalePart`: a parte do catalogo viaja com o chunk da rota.
 const ReportsCenter = retryableLazyComponent(

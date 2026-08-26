@@ -117,8 +117,16 @@ const enUSReports: ReportsResource = {
       pix: "Pix",
       pixOnline: "Online Pix",
       cardOnline: "Online card",
+      /* The house card machine charged BY THE SYSTEM. Bars kept apart from
+         the two card-machine bars (another acquirer, typed by hand) and from
+         the online card bar (link, no device): three origins, three
+         reconciliations. And two of them because debit settles at D+1 and
+         credit at D+30. */
+      cardTerminalCredit: "Credit on the system card machine",
+      cardTerminalDebit: "Debit on the system card machine",
       voucher: "Voucher",
       courtesy: "Courtesy",
+      channelPrepaid: "Prepaid on channel",
       pending: "Pending",
     },
     columns: {

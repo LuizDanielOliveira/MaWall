@@ -26,6 +26,16 @@ import type { ResolvedStore } from './public-store-resolver.service';
 const SECRET = 'segredo-de-teste-do-storefront';
 const TICKET_ID = '5f0d3d6a-1f4d-4f7a-9d3f-5b2f0a2a9f11';
 const CHARGE_ID = 'a2c9f5b1-77aa-4b1c-9a5f-2b6b6d7c8e90';
+/**
+ * O token de uso unico, no formato que a loja emite. Nao e um segredo e nao
+ * abre nada — e um ponteiro para um cartao guardado no provedor.
+ */
+const TOKEN_DO_CARTAO = `tok_${'a'.repeat(28)}`;
+/**
+ * O NUMERO QUE NUNCA PODE APARECER. Ele nao entra em lugar nenhum do fluxo:
+ * existe so para as asserções poderem procura-lo e nao encontrar.
+ */
+const PAN_PLANTADO = '4111111111111111';
 
 const STORE: ResolvedStore = {
   tenantId: 't1',
@@ -58,7 +68,11 @@ function configOf(values: Record<string, unknown> = {}) {
  * exatamente o caminho onde perder o fio seria invisivel em producao (o cliente
  * so veria um pedido que nunca cobra).
  */
-async function receiptViaReplay(charges: unknown, inbox: unknown) {
+async function receiptViaReplay(
+  charges: unknown,
+  inbox: unknown,
+  refunds?: unknown,
+) {
   const { token, hash } = derivedTrackingToken(TICKET_ID, SECRET);
   const prisma = {
     publicOrderTicket: {
@@ -85,6 +99,12 @@ async function receiptViaReplay(charges: unknown, inbox: unknown) {
     {} as never,
     charges as never,
     {} as never,
+    // `events` e `audit` tem default no construtor; passar `undefined` os
+    // mantem. A porta de estorno vem depois deles e e o que o desafio 3DS exige
+    // antes de deixar recusar o ticket.
+    undefined,
+    undefined,
+    refunds as never,
   );
   const receipt = await service.replayPublicReceipt(STORE, {
     kind: 'mawall.public-order-receipt.v2',
@@ -106,7 +126,14 @@ function cardDto(): CreatePublicOrderDto {
     fulfillment: 'PICKUP',
     paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE,
     items: [{ productId: 'p1', quantity: 1 }],
-    card: { encrypted: 'x'.repeat(64), installments: 3 },
+    card: {
+      token: TOKEN_DO_CARTAO,
+      installments: 3,
+      paymentMethodId: 'master',
+      issuerId: '24',
+      payerEmail: 'cliente@exemplo.com',
+      payerDocument: '39053344705',
+    },
   };
 }
 
@@ -118,12 +145,7 @@ describe('cartao online no link — a politica publicada', () => {
       maxInstallments: 6,
       minInstallmentCents: 500,
     },
-    environment: {
-      apiTokenConfigured: true,
-      publicKey: 'PUBKEY',
-      providerEnvironment: 'sandbox',
-      threeDSecure: 'off',
-    },
+    account: { provider: 'mercadopago', publicKey: 'TEST-abc-123' },
   };
 
   it('capability fechada devolve null, e nao um objeto desligado', () => {
@@ -140,57 +162,88 @@ describe('cartao online no link — a politica publicada', () => {
       ...ligado,
       branch: { ...ligado.branch, acceptsOnlineCard: false },
     });
+    expect(policy).toMatchObject({
+      mode: 'disabled',
+      publicKey: null,
+      provider: null,
+    });
+  });
+
+  it('FILIAL SEM CONTA VINCULADA nao oferece cartao — e nao ha global para usar', () => {
+    /*
+     * A prova central desta migracao. Antes, a chave saia de
+     * `PAGSEGURO_CARD_PUBLIC_KEY` no ambiente: uma chave, uma conta, todas as
+     * filiais. Uma filial que nunca vinculou nada oferecia cartao e creditava
+     * a conta de outra pessoa, sem nada ficar vermelho no caminho.
+     */
+    const policy = resolveOnlineCardPolicy({ ...ligado, account: null });
     expect(policy).toMatchObject({ mode: 'disabled', publicKey: null });
   });
 
-  it('sem chave publica o cartao nao e oferecido — nao ha como cifrar', () => {
+  it('conta vinculada SEM chave publica nao oferece cartao', () => {
+    // Caso real: filial vinculada antes de a coluna existir. O Pix dela
+    // funciona, e por isso o lojista juraria que esta tudo de pe — a tela do
+    // painel e que precisa dizer "refaca a autorizacao" (`cardReady`).
     const policy = resolveOnlineCardPolicy({
       ...ligado,
-      environment: { ...ligado.environment, publicKey: '   ' },
+      account: { provider: 'mercadopago', publicKey: null },
     });
     expect(policy?.mode).toBe('disabled');
   });
 
-  it('3DS exigido sem sessao falha FECHADO', () => {
-    // Exigir autenticacao e nao ter com que autenticar e uma promessa que
-    // quebra no ultimo passo, com os dezesseis digitos ja digitados.
+  it('chave em branco nao vale como chave', () => {
     const policy = resolveOnlineCardPolicy({
       ...ligado,
-      environment: { ...ligado.environment, threeDSecure: 'required' },
+      account: { provider: 'mercadopago', publicKey: '   ' },
     });
-    expect(policy).toMatchObject({
-      mode: 'disabled',
-      threeDSecure: 'required',
-    });
+    expect(policy?.mode).toBe('disabled');
   });
 
-  it('ausencia de PAGSEGURO_CARD_3DS vale como required, e nao como off', () => {
+  it('PROVEDOR DESCONHECIDO nao carrega SDK nenhum', () => {
+    /*
+     * Uma linha sobrando de migracao, um dado de teste, uma conta antiga: com
+     * `provider: 'pagseguro'` e uma chave qualquer, a loja carregaria o SDK
+     * errado contra a chave certa e falharia no ultimo toque. Comparar contra
+     * a constante, em vez de aceitar qualquer string, faz o caso virar
+     * `disabled` — que e a resposta segura.
+     */
     const policy = resolveOnlineCardPolicy({
       ...ligado,
-      environment: { apiTokenConfigured: true, publicKey: 'PUBKEY' },
+      account: { provider: 'pagseguro', publicKey: 'PUBKEY' },
     });
-    expect(policy?.threeDSecure).toBe('required');
+    expect(policy).toMatchObject({ mode: 'disabled', provider: null });
   });
 
-  it('sem credencial da conta o cartao nao e oferecido', () => {
-    // A alternativa seria o cliente digitar os dezesseis digitos e receber 503
-    // no ultimo toque — a chave publica e o token sao duas variaveis
-    // independentes, e uma instalacao pode ter so a primeira.
-    const policy = resolveOnlineCardPolicy({
-      ...ligado,
-      environment: { ...ligado.environment, apiTokenConfigured: false },
-    });
-    expect(policy).toMatchObject({ mode: 'disabled', publicKey: null });
+  it('o ambiente sai do PREFIXO da chave, e nao de configuracao', () => {
+    // Uma coluna dizendo `sandbox` com credencial de producao dentro seria uma
+    // loja inteira convencida de estar em teste enquanto move dinheiro real.
+    expect(resolveOnlineCardPolicy(ligado)?.environment).toBe('sandbox');
+    expect(
+      resolveOnlineCardPolicy({
+        ...ligado,
+        account: { provider: 'mercadopago', publicKey: 'APP_USR-abc-123' },
+      })?.environment,
+    ).toBe('production');
   });
 
   it('oferece com teto e piso da filial, no vocabulario minusculo da vitrine', () => {
+    /*
+     * CONJUNTO EXATO, e nao `toMatchObject`. O que este payload carrega e
+     * publicado para um navegador anonimo: um campo novo aqui e superficie
+     * nova exposta, e ele tem de aparecer numa revisao em vez de passar junto.
+     *
+     * Repare no que SUMIU em relacao ao contrato anterior: `threeDSecure` e
+     * `threeDSecureSession`. Elas descreviam o desenho do PagBank (uma sessao
+     * pedida ANTES de o cliente digitar) e nao existem no Mercado Pago, onde o
+     * desafio volta na resposta do pagamento. Mante-las publicaria uma promessa
+     * que esta loja nao tem como cumprir.
+     */
     expect(resolveOnlineCardPolicy(ligado)).toEqual({
       mode: 'offered',
-      publicKey: 'PUBKEY',
+      provider: 'mercadopago',
+      publicKey: 'TEST-abc-123',
       maxInstallments: 6,
       minInstallmentCents: 500,
-      threeDSecure: 'off',
-      threeDSecureSession: null,
       environment: 'sandbox',
     });
   });
@@ -202,7 +255,10 @@ describe('cartao online no link — o blob nao entra no nosso banco (escopo PCI)
     // portador ficaria no banco, no backup e na replica.
     const canonical = PublicOrderService.canonicalIdempotencyRequest(cardDto());
     expect(canonical).not.toHaveProperty('card');
-    expect(JSON.stringify(canonical)).not.toContain('x'.repeat(64));
+    expect(JSON.stringify(canonical)).not.toContain(TOKEN_DO_CARTAO);
+    // O CPF do titular tambem viaja dentro de `card`, e ele e dado pessoal:
+    // sair da identidade tira junto do journal, do backup e da replica.
+    expect(JSON.stringify(canonical)).not.toContain('39053344705');
   });
 
   it('duas tentativas com cartoes diferentes sao o MESMO pedido', () => {
@@ -211,7 +267,11 @@ describe('cartao online no link — o blob nao entra no nosso banco (escopo PCI)
     const primeiro = cardDto();
     const segundo = {
       ...cardDto(),
-      card: { encrypted: 'y'.repeat(64), installments: 3 },
+      card: {
+        token: `tok_${'b'.repeat(28)}`,
+        installments: 3,
+        paymentMethodId: 'visa',
+      },
     };
     expect(PublicOrderService.requestFingerprint(primeiro)).toBe(
       PublicOrderService.requestFingerprint(segundo as CreatePublicOrderDto),
@@ -237,6 +297,12 @@ describe('cartao online no link — o blob nao entra no nosso banco (escopo PCI)
       'expMonth',
       'expYear',
       'encryptedCard',
+      // Guardar o token seria guardar um ponteiro para o cartao de alguem, com
+      // validade, numa tabela que vai para backup e replica. Ele e de uso unico
+      // e nao tem nenhuma pergunta que so ele responda depois da cobranca — o
+      // que a conciliacao usa e `providerChargeId`.
+      'cardToken',
+      'payerDocument',
     ]) {
       expect(model).not.toContain(proibido);
     }
@@ -302,10 +368,25 @@ describe('cartao online no link — as tres saidas da fase 2', () => {
     expect(charges.chargeReservedCard).toHaveBeenCalledWith(
       expect.objectContaining({
         chargeId: CHARGE_ID,
-        encryptedCard: 'x'.repeat(64),
-        holderName: 'Cliente do Cartao',
+        cardToken: TOKEN_DO_CARTAO,
+        paymentMethodId: 'master',
+        issuerId: '24',
+        payerEmail: 'cliente@exemplo.com',
+        payerDocument: '39053344705',
       }),
     );
+    /*
+     * E O NOME DO PORTADOR NAO ATRAVESSA MAIS.
+     *
+     * Ate a migracao esta chamada levava `holderName`, e o comentario ao lado
+     * explicava que era o nome do PEDIDO e nao o do cartao — um dado de
+     * portador viajando pelo nosso processo para nada, porque o provedor ja
+     * recebia o nome verdadeiro dentro do blob. Com Secure Fields o titular vai
+     * junto do token, e o campo simplesmente deixou de existir aqui.
+     */
+    const enviado = charges.chargeReservedCard.mock.calls[0][0];
+    expect(enviado).not.toHaveProperty('holderName');
+    expect(enviado).not.toHaveProperty('encryptedCard');
     // O automatico so pode acontecer DEPOIS de existir dinheiro.
     expect(inbox.aceitarAutomaticamente).toHaveBeenCalledWith(
       't1',
@@ -337,6 +418,140 @@ describe('cartao online no link — as tres saidas da fase 2', () => {
       'b1',
       TICKET_ID,
     );
+    expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
+  });
+
+  it('DESAFIO DO EMISSOR nao vira "recusado" nem "pago" — e tem codigo proprio', async () => {
+    /*
+     * O quarto desfecho, e a razao de ele existir separado.
+     *
+     * Sem ele, a resposta de desafio cairia em `unknown`: o cliente ficaria
+     * olhando uma tela parada, a cobranca PENDING, e o pedido morreria na
+     * expiracao — venda perdida em silencio, sem erro para investigar e sem
+     * dinheiro. E amontoa-lo em `declined` seria pior ainda: mandaria o cliente
+     * trocar de cartao quando o cartao dele estava bom.
+     */
+    const charges = {
+      chargeReservedCard: jest.fn().mockResolvedValue({
+        outcome: 'challenge',
+        chargeId: CHARGE_ID,
+        challenge: {
+          externalResourceUrl: 'https://emissor.exemplo/3ds',
+          creq: 'creq-opaco',
+        },
+      }),
+    };
+    const inbox = inboxFake();
+    const { service, receipt } = await receiptViaReplay(charges, inbox);
+
+    await expect(
+      service.cobrarCartaoSeNecessario(STORE, receipt, cardDto()),
+    ).rejects.toMatchObject({
+      status: HttpStatus.PAYMENT_REQUIRED,
+      response: { code: 'PUBLIC_ORDER_CARD_CHALLENGE_REQUIRED' },
+    });
+
+    // Codigo DIFERENTE do da recusa: a loja precisa dizer outra frase.
+    expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
+  });
+
+  /*
+   * O DEFEITO DESTE RAMO, escrito como teste.
+   *
+   * O comentario do bloco jurava que o ticket nao era recusado no desafio; as
+   * linhas abaixo dele recusavam. Como `createCardCharge` manda `capture:
+   * true`, um desafio concluido depois pelo portador vira dinheiro capturado —
+   * e ele chegava a um pedido ja recusado, com a cobranca viva no provedor e
+   * NENHUMA intencao de estorno gravada. Ninguem no sistema mandava devolver.
+   *
+   * A ordem e metade da prova: a devolucao tem de nascer ANTES da recusa. Na
+   * ordem inversa, uma falha entre as duas escritas reproduz o defeito inteiro.
+   */
+  it('DESAFIO abre a devolucao ANTES de recusar o ticket', async () => {
+    const charges = {
+      chargeReservedCard: jest.fn().mockResolvedValue({
+        outcome: 'challenge',
+        chargeId: CHARGE_ID,
+        challenge: {
+          externalResourceUrl: 'https://emissor.exemplo/3ds',
+          creq: 'creq-opaco',
+        },
+      }),
+    };
+    const inbox = inboxFake();
+    const refunds = {
+      createForPublicOrderTicket: jest.fn().mockResolvedValue([
+        { id: 'refund-1', paymentChargeId: CHARGE_ID, amountCents: 4500 },
+      ]),
+    };
+    const { service, receipt } = await receiptViaReplay(charges, inbox, refunds);
+
+    await expect(
+      service.cobrarCartaoSeNecessario(STORE, receipt, cardDto()),
+    ).rejects.toMatchObject({
+      status: HttpStatus.PAYMENT_REQUIRED,
+      response: { code: 'PUBLIC_ORDER_CARD_CHALLENGE_REQUIRED' },
+    });
+
+    // A intencao nasce para o TICKET deste pedido — e a cobranca certa e o
+    // valor certo vem de dentro do servico de estorno, que le a linha travada.
+    expect(refunds.createForPublicOrderTicket).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 't1',
+        branchId: 'b1',
+        publicOrderTicketId: TICKET_ID,
+      }),
+    );
+    expect(inbox.recusarPorCartaoNaoAutorizado).toHaveBeenCalledWith(
+      't1',
+      'b1',
+      TICKET_ID,
+    );
+    // PRIMEIRO o caminho de volta, DEPOIS a morte do pedido.
+    expect(
+      refunds.createForPublicOrderTicket.mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      inbox.recusarPorCartaoNaoAutorizado.mock.invocationCallOrder[0],
+    );
+    expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
+  });
+
+  /*
+   * SEM CAMINHO DE VOLTA, NAO SE RECUSA.
+   *
+   * Se a intencao nao pode ser gravada, recusar o ticket devolveria exatamente
+   * o estado do defeito: pedido morto e cobranca viva. O ticket sobrevive de
+   * proposito — o aceite ja recusa sem cobranca paga, e a varredura de
+   * expiracao abre a mesma intencao mais tarde.
+   */
+  it('DESAFIO nao recusa o ticket quando a devolucao nao pode ser aberta', async () => {
+    const charges = {
+      chargeReservedCard: jest.fn().mockResolvedValue({
+        outcome: 'challenge',
+        chargeId: CHARGE_ID,
+        challenge: {
+          externalResourceUrl: 'https://emissor.exemplo/3ds',
+          creq: 'creq-opaco',
+        },
+      }),
+    };
+    const inbox = inboxFake();
+    const refunds = {
+      createForPublicOrderTicket: jest
+        .fn()
+        .mockRejectedValue(new Error('banco indisponivel')),
+    };
+    const { service, receipt } = await receiptViaReplay(charges, inbox, refunds);
+
+    await expect(
+      service.cobrarCartaoSeNecessario(STORE, receipt, cardDto()),
+    ).rejects.toMatchObject({
+      status: HttpStatus.PAYMENT_REQUIRED,
+      response: { code: 'PUBLIC_ORDER_CARD_CHALLENGE_REQUIRED' },
+    });
+
+    expect(refunds.createForPublicOrderTicket).toHaveBeenCalled();
+    expect(inbox.recusarPorCartaoNaoAutorizado).not.toHaveBeenCalled();
     expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
   });
 

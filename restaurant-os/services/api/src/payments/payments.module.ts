@@ -19,6 +19,12 @@ import { PagSeguroClient } from './pagseguro.client';
 import { PaymentChargesService } from './payment-charges.service';
 import { PaymentsController } from './payments.controller';
 import { PIX_ONLINE_PROVIDER_REGISTRY } from './pix-online-provider.port';
+import { CARD_ONLINE_PROVIDER_REGISTRY } from './card-online-provider.port';
+import { MercadoPagoCardRegistry } from './mercadopago-card.registry';
+import { POINT_TERMINAL_REGISTRY } from './point-terminal.port';
+import { MercadoPagoPointRegistry } from './mercadopago-point.registry';
+import { PaymentTerminalsService } from './payment-terminals.service';
+import { PaymentTerminalsController } from './payment-terminals.controller';
 import { PixChargeReconcilerMonitor } from './pix-charge-reconciler.monitor';
 import { RefundIntentService } from './refund-intent.service';
 
@@ -47,6 +53,7 @@ import { RefundIntentService } from './refund-intent.service';
     MercadoPagoWebhookController,
     MercadoPagoLinkController,
     MercadoPagoCallbackController,
+    PaymentTerminalsController,
   ],
   providers: [
     PagSeguroClient,
@@ -58,6 +65,32 @@ import { RefundIntentService } from './refund-intent.service';
       provide: PIX_ONLINE_PROVIDER_REGISTRY,
       useExisting: MercadoPagoProviderRegistry,
     },
+    /*
+     * O REGISTRY DE CARTAO, e por que ele e uma classe a parte.
+     *
+     * As duas portas declaram `for(escopo)` com retornos diferentes, entao uma
+     * classe so nao consegue implementar as duas — e renomear um dos metodos
+     * para caber apagaria a simetria justamente onde ela ajuda a ler. O que os
+     * dois compartilham e a pergunta cara ("de quem e a conta e da para
+     * abrir?"), e ela e uma funcao unica em `mercadopago-provider.registry.ts`.
+     */
+    MercadoPagoCardRegistry,
+    {
+      provide: CARD_ONLINE_PROVIDER_REGISTRY,
+      useExisting: MercadoPagoCardRegistry,
+    },
+    /*
+     * O REGISTRY DA MAQUININHA. Terceiro trilho, terceira classe — e pelo mesmo
+     * motivo dos outros dois: as portas declaram `for(escopo)` com retornos
+     * diferentes. O que os tres compartilham e a resolucao da conta, que e uma
+     * funcao unica em `mercadopago-provider.registry.ts`.
+     */
+    MercadoPagoPointRegistry,
+    {
+      provide: POINT_TERMINAL_REGISTRY,
+      useExisting: MercadoPagoPointRegistry,
+    },
+    PaymentTerminalsService,
     /*
      * O renovador e o proprio servico de OAuth. Amarrado por SIMBOLO e nao por
      * classe para que o registry nao dependa dele em tempo de compilacao: o
@@ -76,6 +109,11 @@ import { RefundIntentService } from './refund-intent.service';
     PaymentChargesService,
     RefundIntentService,
     PIX_ONLINE_PROVIDER_REGISTRY,
+    // A loja publica precisa DELE, e nao do servico de cobranca, para decidir
+    // se desenha o formulario: a pergunta e "qual e a chave publica desta
+    // filial?", e ela e respondida sem abrir credencial nenhuma.
+    CARD_ONLINE_PROVIDER_REGISTRY,
+    POINT_TERMINAL_REGISTRY,
   ],
 })
 export class PaymentsModule {}
