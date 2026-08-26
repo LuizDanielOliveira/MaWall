@@ -6,6 +6,8 @@ import { CashMovementType } from '@prisma/client';
 import { BillsController } from '../bills/bills.controller';
 import { CashMovementAuthorityGuard } from '../cash-registers/cash-movement-authority.guard';
 import { CashRegistersController } from '../cash-registers/cash-registers.controller';
+import { MercadoPagoLinkController } from '../payments/mercadopago-oauth.controller';
+import { PaymentsController } from '../payments/payments.controller';
 import { RolesController } from '../roles/roles.controller';
 import { UsersController } from '../users/users.controller';
 import { STREET_VENDOR_PERMISSION_KEYS } from '../users/users.service';
@@ -108,6 +110,44 @@ const ACTIONS = {
     controller: BillsController,
     handler: 'reversePayment',
   },
+  /*
+   * ===== O DINHEIRO QUE ENTRA PELO PROVEDOR =====
+   *
+   * Estas quatro ações entraram em 26/08/2026, junto do trilho do Mercado
+   * Pago, e a matriz não as julgava. Ela cobria caixa, conta e RBAC — três
+   * controllers — e nenhuma das superfícies novas de dinheiro.
+   *
+   * `conta.vincular_recebimento` é a mais consequente do arquivo inteiro, e
+   * vale dizer por quê: as outras movem uma conta, um caixa, uma cobrança.
+   * Esta move TODAS AS VENDAS FUTURAS da filial, e não produz um único
+   * lançamento para alguém estranhar — a partir do vínculo, todo QR emitido
+   * credita a conta nova e a operação segue exatamente igual. O dono
+   * descobriria no extrato, semanas depois.
+   *
+   * O segundo fator é uma barreira ADICIONAL sobre ela (`payment.account.link`
+   * em `financial-step-up-policy`), e não substitui esta matriz: MFA prova
+   * QUEM está no teclado, RBAC decide QUEM pode. Aqui se julga a segunda.
+   */
+  'conta.vincular_recebimento': {
+    label: 'VINCULAR a conta que recebe as vendas da filial',
+    controller: MercadoPagoLinkController,
+    handler: 'link',
+  },
+  'conta.desvincular_recebimento': {
+    label: 'DESVINCULAR a conta que recebe as vendas da filial',
+    controller: MercadoPagoLinkController,
+    handler: 'unlink',
+  },
+  'cobranca.emitir_pix': {
+    label: 'emitir cobrança Pix integrada de uma conta',
+    controller: PaymentsController,
+    handler: 'create',
+  },
+  'cobranca.estornar_pix': {
+    label: 'ESTORNAR uma cobrança Pix integrada',
+    controller: PaymentsController,
+    handler: 'refund',
+  },
   'cargo.conceder_permissao': {
     label: 'CONCEDER permissão a um cargo',
     controller: RolesController,
@@ -173,10 +213,13 @@ const PODE: Record<string, readonly ActionKey[]> = {
     'carteira.retirar',
     'conta.fechar',
     'conta.desconto',
+    // Emite o QR da conta do cliente; NAO estorna, e NAO decide para qual
+    // conta bancaria o dinheiro vai.
+    'cobranca.emitir_pix',
   ],
   // Garçom: encerra a conta da mesa e nada mais de dinheiro. Nenhuma chave de
   // caixa — nem a de leitura.
-  waiter: ['conta.fechar'],
+  waiter: ['conta.fechar', 'cobranca.emitir_pix'],
   // Produção: zero autoridade financeira.
   kitchen: [],
   bar: [],
@@ -189,7 +232,7 @@ const PODE: Record<string, readonly ActionKey[]> = {
    * recusado depois, pelo `CashMovementAuthorityGuard`, quando o tipo pedido é
    * sangria, saída ou ajuste.
    */
-  street_vendor: ['conta.fechar'],
+  street_vendor: ['conta.fechar', 'cobranca.emitir_pix'],
 
   /**
    * ===== POSTURAS QUE O DONO PODE MONTAR =====
@@ -215,6 +258,7 @@ const PODE: Record<string, readonly ActionKey[]> = {
     'caixa.entrada',
     'conta.fechar',
     'conta.desconto',
+    'cobranca.emitir_pix',
   ],
   // O Caixa dos tenants que JÁ EXISTIAM: ninguém perdeu poder no deploy.
   caixa_pre_separacao: [
@@ -228,6 +272,7 @@ const PODE: Record<string, readonly ActionKey[]> = {
     'carteira.retirar',
     'conta.fechar',
     'conta.desconto',
+    'cobranca.emitir_pix',
   ],
   // Supervisão da gaveta: corrige o saldo esperado, mas não põe a mão no
   // dinheiro. Prova que as duas chaves são independentes de verdade — nenhuma
@@ -240,6 +285,7 @@ const PODE: Record<string, readonly ActionKey[]> = {
     'caixa.ajuste',
     'conta.fechar',
     'conta.desconto',
+    'cobranca.emitir_pix',
   ],
 };
 
@@ -327,6 +373,29 @@ const NUNCA: Record<ActionKey, readonly string[]> = {
   'conta.desconto': SEM_CAIXA,
   // Estorno é a única saída de dinheiro que o Caixa NUNCA teve.
   'conta.estornar': ['cashier', ...SEM_CAIXA, ...POSTURAS_DE_CAIXA],
+  /*
+   * A CONTA QUE RECEBE E DE QUEM CONFIGURA A FILIAL, e de mais ninguem.
+   *
+   * `settings.manage` e a chave, e ela mora em owner e manager. O Caixa
+   * emite QR o dia inteiro e NAO decide para qual banco o dinheiro vai —
+   * que e exatamente a separacao que faz a emissao ser segura.
+   */
+  'conta.vincular_recebimento': [
+    'cashier',
+    ...SEM_CAIXA,
+    ...POSTURAS_DE_CAIXA,
+  ],
+  'conta.desvincular_recebimento': [
+    'cashier',
+    ...SEM_CAIXA,
+    ...POSTURAS_DE_CAIXA,
+  ],
+  // Emitir cobranca e trabalho de quem atende: so quem nao toca em dinheiro
+  // fica de fora.
+  'cobranca.emitir_pix': SEM_NADA,
+  // Devolver dinheiro do provedor e a mesma autoridade de estornar pagamento:
+  // owner e manager. O Caixa nunca teve, e o garcom muito menos.
+  'cobranca.estornar_pix': ['cashier', ...SEM_CAIXA, ...POSTURAS_DE_CAIXA],
   'cargo.conceder_permissao': [
     'manager',
     'cashier',
