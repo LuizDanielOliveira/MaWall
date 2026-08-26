@@ -10,6 +10,7 @@ import {
   Plus,
   QrCode,
   ReceiptText,
+  Smartphone,
   Users,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,12 +26,27 @@ import {
   type ExternalPaymentRecord,
   type PaymentCharge,
   type PaymentMethod,
+  type TerminalChargeKind,
+  type TerminalChargeView,
 } from "../../lib/api";
 import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
 import {
   canOfferPixOnline,
   isPixOnlineUnavailableError,
 } from "../../lib/pix-online-capability.js";
+import {
+  POINT_UNAVAILABLE_ACTION,
+  type PointUnavailableReason,
+  canOfferTerminalCharge,
+  isTerminalDisabledError,
+  pointUnavailableReason,
+  pointUnavailableTextKey,
+  terminalCancelPlan,
+  terminalChargeIsDead,
+  terminalChargeIsLive,
+  terminalChargeMethod,
+  terminalChargeNeedsPoll,
+} from "../../lib/point-terminal.js";
 import { haptic } from "../../lib/haptics";
 import {
   isCashRegisterRequired,
@@ -88,6 +104,16 @@ const METHODS: PaymentMethod[] = [
  * caiu?".
  */
 const PIX_POLL_MS = 3_000;
+
+/**
+ * As parcelas que a tela oferece no credito.
+ *
+ * Doze e o teto de propostito: acima disso o provedor cobra taxa por parcela e
+ * a maioria dos emissores recusa, e uma opcao que so existe para virar recusa
+ * com o cliente de cartao na mao e pior que nao existir. Debito nao aparece
+ * aqui porque debito nao parcela — ver o `installments` de `createIntent`.
+ */
+const TERMINAL_INSTALLMENTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 type SplitMode = "EQUAL" | "BY_SEAT" | "BY_ITEM";
 type ItemAllocation = Record<string, number>;
@@ -315,6 +341,54 @@ export function WaiterCheckout() {
   const [pixCreating, setPixCreating] = useState(false);
   const [pixCopied, setPixCopied] = useState(false);
 
+  /*
+   * A COBRANCA NA MAQUININHA, se houver uma.
+   *
+   * Mesmo desenho do Pix e pelo mesmo motivo: nasce de um toque e morre quando
+   * liquida. A diferenca material e que aqui existe um APARELHO com uma tela
+   * acesa do outro lado — abandonar esta cobranca sem cancelar deixa a
+   * maquininha pedindo cartao para o proximo cliente que passar.
+   */
+  const [terminalCharge, setTerminalCharge] =
+    useState<TerminalChargeView | null>(null);
+  const [terminalKind, setTerminalKind] = useState<TerminalChargeKind>("debit");
+  const [terminalInstallments, setTerminalInstallments] = useState(1);
+  const [terminalCreating, setTerminalCreating] = useState(false);
+  const [terminalCanceling, setTerminalCanceling] = useState(false);
+  /*
+   * O RECADO DO CANCELAMENTO, com TOM e nao so texto.
+   *
+   * `ALREADY_PAID` e `UNKNOWN` voltam pelo mesmo clique de "cancelar" e
+   * significam coisas opostas. Guardar so a frase faria a tela pinta-las
+   * iguais, e a primeira delas — "o cliente ja pagou" — lida como falha manda
+   * o garcom cobrar de novo um cartao que ja foi debitado.
+   */
+  const [terminalNote, setTerminalNote] = useState<{
+    tone: "success" | "neutral" | "warning";
+    messageKey: string;
+  } | null>(null);
+  /*
+   * O MOTIVO PELO QUAL ESTA FILIAL NAO CONSEGUE COBRAR NA MAQUININHA.
+   *
+   * Nao ha como saber isso antes de tentar: nao existe consulta de capacidade
+   * para a maquininha como existe para o Pix online. Entao a secao aparece,
+   * o primeiro toque pergunta ao servidor, e a recusa vira a frase daquele
+   * motivo especifico — com botao de tentar de novo SO no unico motivo
+   * transitorio dos seis. Guardar isto e o que impede a tela de convidar ao
+   * mesmo toque inutil pelo resto do turno.
+   */
+  const [terminalBloqueio, setTerminalBloqueio] =
+    useState<PointUnavailableReason | null>(null);
+  /*
+   * A CONTA QUE ESTA COBRANCA COBRA, congelada na criacao.
+   *
+   * `TerminalChargeView` nao carrega `billId`, e ler `bill?.id` no momento da
+   * liquidacao pegaria a conta que a TELA mostra AGORA — que pode ja ser outra
+   * se a mesa virou enquanto o cliente procurava o cartao. O recibo iria para
+   * a conta errada sem ninguem perceber.
+   */
+  const terminalBillIdRef = useRef<string | null>(null);
+
   const { allowOverpayment } = useOperationalFlags(token);
   const effectiveFeatureFlags = useEffectiveFeatureFlags();
   /*
@@ -326,6 +400,16 @@ export function WaiterCheckout() {
    * com ele ja de celular na mao.
    */
   const pixOnlineEnabled = canOfferPixOnline(effectiveFeatureFlags);
+  /*
+   * A MAQUININHA SEGUE A MESMA DISCIPLINA, e nao por simetria.
+   *
+   * `TERMINAL_PAYMENTS` nasce `false` e atras da certificacao de TEF. Sem esta
+   * guarda a secao inteira apareceria em toda instalacao com um botao que so
+   * sabe responder 409 — a promessa vazia que esta tela existe para nao fazer.
+   * Ela SOME, e nao fica cinza: botao morto sem explicacao e a mesma promessa,
+   * so que mais lenta de descobrir.
+   */
+  const terminalEnabled = canOfferTerminalCharge(effectiveFeatureFlags);
 
   /*
    * QR MORTO NAO PRENDE A MESA.
@@ -344,6 +428,25 @@ export function WaiterCheckout() {
     pixCharge.status !== "PENDING" &&
     pixCharge.status !== "PAID";
   const pixVivo = pixCharge !== null && !pixMorto;
+
+  /*
+   * MESMA REGRA DO PIX, APLICADA A MAQUININHA — e pelo mesmo defeito.
+   *
+   * Viva (qualquer estado que nao seja `CANCELED`/`ERROR`), ela bloqueia o
+   * registro manual: anotar "debito na maquininha" a mao enquanto o sistema
+   * tambem cobra poe DOIS pagamentos na mesma conta, um digitado pelo garcom e
+   * outro gravado quando o aparelho aprovar. Nenhum dos dois e facil de achar
+   * depois, e o cliente ja foi embora.
+   *
+   * `FINISHED` ainda nao liquidado continua VIVO de proposito: o cartao ja
+   * passou e o servidor esta gravando. Solta-la ali abriria a janela de um
+   * segundo em que o garcom anota o mesmo valor que ja entrou.
+   *
+   * Morta, ela nao prende mais nada — senao a mesa ficaria presa numa espera
+   * que nunca termina, com o garcom sem NENHUMA forma de fechar a conta.
+   */
+  const terminalMorto = terminalChargeIsDead(terminalCharge);
+  const terminalVivo = terminalChargeIsLive(terminalCharge);
   const canRegisterPayment = Boolean(
     user?.permissions.includes("bill.payment.register"),
   );
@@ -468,6 +571,7 @@ export function WaiterCheckout() {
     wrongBillStatus ||
     wholeBillLocked ||
     pixVivo ||
+    terminalVivo ||
     remaining <= 0;
   const registerBlockReason = !bill
     ? null
@@ -479,9 +583,11 @@ export function WaiterCheckout() {
           ? t("waiter.checkout.blocked.splitsSettled")
           : pixVivo
             ? t("waiter.checkout.blocked.pixLive")
-            : hasSplits && !effectiveBillSplitId
-              ? t("waiter.checkout.blocked.splitSurplus")
-              : null;
+            : terminalVivo
+              ? t("waiter.checkout.blocked.terminalLive")
+              : hasSplits && !effectiveBillSplitId
+                ? t("waiter.checkout.blocked.splitSurplus")
+                : null;
 
   /**
    * A conta mudou DEPOIS que este valor foi estabelecido.
@@ -707,6 +813,223 @@ export function WaiterCheckout() {
       );
     } finally {
       setPixCreating(false);
+    }
+  }
+
+  /*
+   * ENQUANTO A MAQUININHA ESTA COM O CLIENTE, A TELA PERGUNTA AO SERVIDOR.
+   *
+   * Reusa `PIX_POLL_MS` de proposito, e nao uma constante propria: o garcom e
+   * o caixa podem estar olhando A MESMA cobranca, e duas cadencias diferentes
+   * fariam a conta parecer liquidada em um aparelho e pendente no outro por
+   * alguns segundos — no exato instante em que alguem pergunta "passou?".
+   *
+   * Quem carimba pago e `settled` vindo do servidor, nunca esta tela e nunca o
+   * estado `FINISHED` sozinho: entre o aparelho aprovar e a comanda receber o
+   * pagamento existe uma gravacao, e liberar a mesa no meio dela deixaria uma
+   * conta aberta com o cliente ja na porta.
+   */
+  useEffect(() => {
+    if (!token || !terminalChargeNeedsPoll(terminalCharge)) return;
+    const cobranca = terminalCharge as TerminalChargeView;
+    let vivo = true;
+    const timer = window.setInterval(() => {
+      void (async () => {
+        try {
+          const atualizada = await api.payments.refreshTerminalCharge(
+            token,
+            cobranca.chargeId,
+          );
+          if (!vivo) return;
+          if (!atualizada.settled) {
+            setTerminalCharge(atualizada);
+            return;
+          }
+          window.clearInterval(timer);
+          setTerminalCharge(null);
+          setTerminalNote(null);
+          haptic("success");
+          setError(null);
+
+          const alvo = terminalBillIdRef.current;
+          if (!alvo) {
+            await refresh();
+            return;
+          }
+          const fresca = await api.bill(token, alvo);
+          if (!vivo) return;
+          if (session?.id) {
+            queryClient.setQueryData(["bill", "session", session.id], fresca);
+          }
+          const restante = billRemainingCents(fresca);
+          setAmountText(amountToInput(restante));
+          setSeededRemaining(restante);
+          setReceipt({
+            receivedCents: atualizada.amountCents,
+            appliedCents: atualizada.amountCents,
+            remainingCents: restante,
+            /*
+             * Cartao nao tem troco. Zero aqui e um FATO do meio de pagamento e
+             * nao um valor ausente: o emissor debita o centavo exato.
+             */
+            changeCents: 0,
+            /*
+             * Debito e credito viram metodos DIFERENTES na comanda porque sao
+             * trilhos diferentes para o dinheiro — prazos e taxas distintos.
+             * Colapsar os dois faria o fechamento do mes somar dinheiro que
+             * ainda nao existe.
+             */
+            method: terminalChargeMethod(atualizada.kind),
+          });
+          await refresh();
+        } catch {
+          /* rede oscilou: a proxima volta tenta de novo */
+        }
+      })();
+    }, PIX_POLL_MS);
+    return () => {
+      vivo = false;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, terminalCharge?.chargeId, terminalCharge?.state, terminalCharge?.settled]);
+
+  async function cobrarNaMaquininha() {
+    if (!token || terminalCreating || terminalVivo) return;
+    if (demoMode) {
+      /*
+       * A DEMONSTRACAO NAO ACORDA APARELHO NENHUM.
+       *
+       * Aqui a proibicao e ainda mais dura que no Pix: o outro lado deste
+       * comando e um objeto FISICO na mao de alguem. Um caminho de demo que
+       * "simulasse" acabaria mandando uma cobranca de verdade para a
+       * maquininha da loja durante um treinamento.
+       */
+      setError(t("waiter.checkout.terminal.demoBlocked"));
+      return;
+    }
+    if (amountCents === null || amountCents <= 0) {
+      setError(t("waiter.checkout.errors.invalidAmount"));
+      return;
+    }
+    setTerminalCreating(true);
+    setError(null);
+    setTerminalNote(null);
+    try {
+      const criada = await api.payments.createTerminalCharge(
+        token,
+        bill?.id ?? "",
+        {
+          amountCents,
+          kind: terminalKind,
+          /*
+           * DEBITO EXIGE 1, e a tela nao confia no que esta na caixa de
+           * parcelas: trocar de credito para debito deixa o numero antigo
+           * ali, e mandar `3` num debito e uma recusa do provedor com o
+           * cliente ja de cartao na mao.
+           */
+          installments: terminalKind === "credit" ? terminalInstallments : 1,
+          billSplitId: billSplitId ?? undefined,
+        },
+      );
+      terminalBillIdRef.current = bill?.id ?? null;
+      haptic("success");
+      setTerminalBloqueio(null);
+      setTerminalCharge(criada);
+    } catch (err) {
+      haptic("error");
+      /*
+       * A RECUSA CLASSIFICADA VIRA A FRASE DAQUELE MOTIVO — nunca um generico.
+       *
+       * Sao seis motivos com seis saidas: tres o dono resolve em
+       * Configuracoes, um passa sozinho, um e decisao da filial, e um e a
+       * maquininha em modo autonomo. "Nao foi possivel cobrar" mandaria o
+       * garcom chamar o suporte por todos eles.
+       */
+      const reason = pointUnavailableReason(err);
+      const chave = pointUnavailableTextKey("waiter", reason);
+      if (reason && chave) {
+        setTerminalBloqueio(reason);
+        setError(t(chave));
+      } else if (isTerminalDisabledError(err)) {
+        /*
+         * O PRODUTO foi desligado ENTRE a leitura da capability e este toque —
+         * o turno dura horas e a tela le a autoridade uma vez. Nao e problema
+         * desta filial e nao ha o que o dono conserte: a frase manda receber
+         * por outro meio em vez de mandar parear aparelho.
+         */
+        setError(t("waiter.checkout.terminal.disabled"));
+      } else {
+        setError(paymentErrorText(err, t));
+      }
+    } finally {
+      setTerminalCreating(false);
+    }
+  }
+
+  /**
+   * CANCELAR E UMA CORRIDA — o ponto mais delicado desta tela.
+   *
+   * O garcom toca aqui no mesmo segundo em que o cliente encosta o cartao. Dos
+   * tres desfechos possiveis, NENHUM e "deu erro", e o mais perigoso e o que
+   * parece um: `ALREADY_PAID` significa que o clique chegou tarde e o cartao
+   * JA foi debitado. Trata-lo como falha — que e o reflexo, porque veio de um
+   * botao de cancelar — faria o garcom cobrar o mesmo cliente duas vezes.
+   *
+   * Por isso o veredito passa por `terminalCancelPlan`, que devolve tom e
+   * frase, e nao por um `if` escrito aqui: a regra e a mesma em qualquer tela
+   * que venha a cancelar, e ela e testada isolada.
+   */
+  async function cancelarCobrancaTerminal() {
+    if (!token || !terminalCharge || terminalCanceling) return;
+    setTerminalCanceling(true);
+    setError(null);
+    try {
+      const resposta = await api.payments.cancelTerminalCharge(
+        token,
+        terminalCharge.chargeId,
+      );
+      const plano = terminalCancelPlan(resposta.verdict);
+      setTerminalNote({ tone: plano.tone, messageKey: plano.messageKey });
+      /*
+       * `keepCharge` decide se a espera continua. Em `ALREADY_PAID` ela
+       * CONTINUA: o dinheiro existe e a comanda ainda vai receber o pagamento,
+       * entao a tela segue esperando `settled` em vez de voltar ao inicio. Em
+       * `UNKNOWN` ela tambem continua, porque fechar aqui seria escolher entre
+       * duas mentiras — "cancelou" e "pagou".
+       */
+      if (plano.keepCharge) {
+        setTerminalCharge(resposta);
+      } else {
+        setTerminalCharge(null);
+        terminalBillIdRef.current = null;
+      }
+      /*
+       * O TOQUE NO APARELHO SEGUE O TOM, e nao o clique.
+       *
+       * "O cliente ja pagou" vibra como sucesso porque E sucesso; "nao deu
+       * para confirmar" vibra como aviso. Um unico padrao para os tres faria o
+       * bolso do garcom dizer a mesma coisa em situacoes opostas.
+       */
+      haptic(
+        plano.tone === "success"
+          ? "success"
+          : plano.tone === "warning"
+            ? "warning"
+            : "confirm",
+      );
+    } catch (err) {
+      haptic("error");
+      /*
+       * Falhar em FALAR com o servidor nao e o mesmo que falhar em cancelar: a
+       * cobranca continua na maquininha. Dizer "cancelado" aqui seria a pior
+       * afirmacao possivel, porque o cliente ainda pode encostar o cartao.
+       */
+      const reason = pointUnavailableReason(err);
+      const chave = pointUnavailableTextKey("waiter", reason);
+      setError(chave ? t(chave) : t("waiter.checkout.terminal.cancelFailed"));
+    } finally {
+      setTerminalCanceling(false);
     }
   }
 
@@ -1810,6 +2133,248 @@ export function WaiterCheckout() {
                   }}
                 >
                   {t("waiter.checkout.pixOnline.dismiss")}
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/*
+        A MAQUININHA — a segunda secao em que o SISTEMA cobra.
+
+        Nao esta na barra de metodos ao lado pelo mesmo motivo do Pix online:
+        "Debito" e "Credito" ali sao ANOTACOES de um pagamento que aconteceu
+        fora, e aqui e o sistema que manda o aparelho acordar e o provedor que
+        confirma. Um cracha "Debito" que as vezes anota e as vezes cobra e a
+        forma mais direta de por dois pagamentos na mesma conta.
+
+        A secao NAO se esconde atras de uma capability porque nao existe uma:
+        nao ha como perguntar "esta filial tem maquininha?" antes de tentar. O
+        primeiro toque pergunta ao servidor, e a recusa vira a frase daquele
+        motivo — com botao de tentar de novo so no unico dos seis que passa
+        sozinho. E honesto, e e a diferenca entre "nada acontece" e "a
+        maquininha esta em modo autonomo, o dono liga em Configuracoes".
+      */}
+      {terminalEnabled && (
+        <section className="wt-panel wt-terminal">
+          <div className="wt-section-title">
+            <Smartphone size={18} />
+            <strong>{t("waiter.checkout.terminal.title")}</strong>
+          </div>
+
+          {/*
+            O RECADO DO CANCELAMENTO VIVE FORA DOS DOIS RAMOS.
+
+            Dentro do ramo da cobranca viva ele nunca seria lido no caso que
+            mais precisa dele: no veredito `CANCELED` a cobranca e SOLTA — a
+            tela volta ao inicio — e a explicacao desapareceria no mesmo
+            render em que o botao sumisse. O garcom veria a secao se resetar
+            sozinha, sem uma palavra sobre o que aconteceu com o cartao.
+          */}
+          {terminalNote && (
+            <p
+              className={`wt-terminal-note wt-terminal-note--${terminalNote.tone}`}
+              role={terminalNote.tone === "warning" ? "alert" : "status"}
+            >
+              {t(terminalNote.messageKey)}
+            </p>
+          )}
+
+          {!terminalCharge && (
+            <>
+              <p className="wt-terminal-hint">
+                {t("waiter.checkout.terminal.hint")}
+              </p>
+
+              {/*
+                O MOTIVO DA RECUSA SOBREVIVE AO TOQUE.
+                Sem isto a frase sumiria no proximo render e o garcom ficaria com
+                um botao que "nao faz nada" — de novo, e pelo resto do turno.
+              */}
+              {terminalBloqueio && (
+                <p className="wt-terminal-note wt-terminal-note--warning" role="alert">
+                  {t(pointUnavailableTextKey("waiter", terminalBloqueio) as string)}
+                </p>
+              )}
+
+              <div
+                className="wt-terminal-kinds"
+                role="radiogroup"
+                aria-label={t("waiter.checkout.terminal.kindLabel")}
+              >
+                {(["debit", "credit"] as TerminalChargeKind[]).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    role="radio"
+                    aria-checked={terminalKind === kind}
+                    aria-pressed={terminalKind === kind}
+                    className={`wt-terminal-kind ${
+                      terminalKind === kind ? "is-active" : ""
+                    }`}
+                    onClick={() => {
+                      setTerminalKind(kind);
+                      /*
+                       * Trocar para debito ZERA as parcelas em vez de guardar o
+                       * numero antigo: debito nao parcela, e mandar 3 e uma
+                       * recusa do provedor com o cliente ja de cartao na mao.
+                       */
+                      if (kind === "debit") setTerminalInstallments(1);
+                    }}
+                  >
+                    <CreditCard size={18} />
+                    <span>{t(`waiter.checkout.terminal.kind.${kind}`)}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/*
+                PARCELAS SO NO CREDITO. Aparecer no debito seria oferecer uma
+                escolha que a maquininha recusa depois de o cliente ja ter ouvido
+                "em quantas vezes?".
+              */}
+              {terminalKind === "credit" ? (
+                <label className="wt-terminal-installments">
+                  <span>{t("waiter.checkout.terminal.installmentsLabel")}</span>
+                  <select
+                    value={terminalInstallments}
+                    onChange={(event) =>
+                      setTerminalInstallments(Number(event.target.value))
+                    }
+                  >
+                    {TERMINAL_INSTALLMENTS.map((count) => (
+                      <option key={count} value={count}>
+                        {t("waiter.checkout.terminal.installmentsOption", {
+                          count,
+                        })}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="wt-terminal-hint">
+                  {t("waiter.checkout.terminal.installmentsHint")}
+                </p>
+              )}
+
+              {/*
+                O BOTAO SOME quando o motivo da recusa nao tem retentativa.
+                Cinco dos seis motivos nao mudam por tocar de novo; manter a CTA
+                ali convidaria o garcom ao mesmo toque inutil, com o cliente
+                esperando, ate ele desistir do app.
+              */}
+              {(!terminalBloqueio ||
+                POINT_UNAVAILABLE_ACTION[terminalBloqueio] === "RETRY") && (
+                <button
+                  type="button"
+                  className="wt-btn wt-btn-secondary"
+                  disabled={
+                    registerBlocked ||
+                    terminalCreating ||
+                    amountCents === null ||
+                    amountCents <= 0
+                  }
+                  aria-busy={terminalCreating}
+                  onClick={() => void cobrarNaMaquininha()}
+                >
+                  <Smartphone size={16} />
+                  {terminalCreating
+                    ? t("waiter.checkout.terminal.sending")
+                    : terminalBloqueio
+                      ? t("waiter.checkout.terminal.retry")
+                      : t("waiter.checkout.terminal.charge", {
+                          amount:
+                            amountCents === null ? "—" : money(amountCents),
+                        })}
+                </button>
+              )}
+            </>
+          )}
+
+          {terminalCharge && (
+            <div className="wt-terminal-live">
+              <strong className="wt-terminal-amount">
+                {money(terminalCharge.amountCents)}
+              </strong>
+
+              {/*
+                A FRASE QUE O GARCOM FALA EM VOZ ALTA vem antes de qualquer
+                estado tecnico. Ele esta de pe ao lado do cliente: o que ele
+                precisa da tela e a instrucao, nao o nome do estado.
+              */}
+              {!terminalMorto && !terminalCharge.settled && (
+                <strong className="wt-terminal-call">
+                  {t("waiter.checkout.terminal.tapCard")}
+                </strong>
+              )}
+
+              <span className="wt-terminal-device">
+                {t("waiter.checkout.terminal.device", {
+                  device: terminalCharge.deviceLabel,
+                })}
+              </span>
+
+              <p className="wt-terminal-status" role="status">
+                {t(`waiter.checkout.terminal.state.${terminalCharge.state}`)}
+              </p>
+
+              {/*
+                O CARTAO PRESENTE DEIXA RASTRO — e o que separa este trilho de
+                uma anotacao a mao. Bandeira, quatro digitos e NSU sao o que o
+                cliente confere no comprovante quando contesta.
+              */}
+              {terminalCharge.card && (
+                <p className="wt-terminal-card">
+                  {terminalCharge.card.brand && terminalCharge.card.last4
+                    ? t("waiter.checkout.terminal.cardLine", {
+                        brand: terminalCharge.card.brand,
+                        last4: terminalCharge.card.last4,
+                      })
+                    : null}
+                  {terminalCharge.card.authorizationCode ? (
+                    <code>
+                      {t("waiter.checkout.terminal.authorizationCode", {
+                        code: terminalCharge.card.authorizationCode,
+                      })}
+                    </code>
+                  ) : null}
+                </p>
+              )}
+
+              {/*
+                CANCELAR SO ENQUANTO HA O QUE CANCELAR.
+                Depois de morta nao ha nada na maquininha para parar, e o botao
+                vira "tentar de novo": e o que o garcom precisa quando o banco
+                recusou e o cliente ja pegou outro cartao.
+              */}
+              {!terminalMorto && !terminalCharge.settled && (
+                <button
+                  type="button"
+                  className="wt-btn"
+                  disabled={terminalCanceling}
+                  aria-busy={terminalCanceling}
+                  onClick={() => void cancelarCobrancaTerminal()}
+                >
+                  {terminalCanceling
+                    ? t("waiter.checkout.terminal.canceling")
+                    : t("waiter.checkout.terminal.cancel")}
+                </button>
+              )}
+
+              {terminalMorto && (
+                <button
+                  type="button"
+                  className="wt-btn"
+                  onClick={() => {
+                    setTerminalCharge(null);
+                    setTerminalNote(null);
+                    terminalBillIdRef.current = null;
+                  }}
+                >
+                  {terminalCharge.state === "ERROR"
+                    ? t("waiter.checkout.terminal.retry")
+                    : t("waiter.checkout.terminal.dismiss")}
                 </button>
               )}
             </div>

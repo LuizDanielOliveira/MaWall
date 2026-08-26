@@ -2892,6 +2892,13 @@ const ptBR = {
       pixExternal: "Pix externo",
       pixOnline: "Pix online",
       cardOnline: "Cartão online",
+      /* Maquininha da CASA, cobrada pelo sistema: o cartao encostou no aparelho
+         daqui, mas quem mandou cobrar foi o MaWall e o dinheiro caiu na conta
+         Mercado Pago da filial. Sao rotulos separados de "na maquininha"
+         (digitado a mao, extrato da adquirente da casa) e de "cartao online"
+         (link, sem aparelho): tres origens, tres conferencias. */
+      cardTerminalCredit: "Crédito na maquininha do sistema",
+      cardTerminalDebit: "Débito na maquininha do sistema",
       voucher: "Voucher",
       courtesy: "Cortesia",
       pending: "Pendente",
@@ -3190,6 +3197,13 @@ const ptBR = {
       pixExternal: "Pix externo",
       pixOnline: "Pix online",
       cardOnline: "Cartão online",
+      /* Maquininha da CASA, cobrada pelo sistema: o cartao encostou no aparelho
+         daqui, mas quem mandou cobrar foi o MaWall e o dinheiro caiu na conta
+         Mercado Pago da filial. Sao rotulos separados de "na maquininha"
+         (digitado a mao, extrato da adquirente da casa) e de "cartao online"
+         (link, sem aparelho): tres origens, tres conferencias. */
+      cardTerminalCredit: "Crédito na maquininha do sistema",
+      cardTerminalDebit: "Débito na maquininha do sistema",
       voucher: "Voucher",
       courtesy: "Cortesia",
       pending: "Pendente",
@@ -5197,6 +5211,13 @@ const ptBR = {
         pixExternal: "Pix externo",
         pixOnline: "Pix online",
         cardOnline: "Cartão online",
+        /* Maquininha da CASA, cobrada pelo sistema: o cartao encostou no aparelho
+           daqui, mas quem mandou cobrar foi o MaWall e o dinheiro caiu na conta
+           Mercado Pago da filial. Sao rotulos separados de "na maquininha"
+           (digitado a mao, extrato da adquirente da casa) e de "cartao online"
+           (link, sem aparelho): tres origens, tres conferencias. */
+        cardTerminalCredit: "Crédito na maquininha do sistema",
+        cardTerminalDebit: "Débito na maquininha do sistema",
         voucher: "Voucher",
         courtesy: "Cortesia",
         pending: "Pendente",
@@ -6242,6 +6263,13 @@ const ptBR = {
       pixExternal: "Pix externo",
       pixOnline: "Pix online",
       cardOnline: "Cartão online",
+      /* Maquininha da CASA, cobrada pelo sistema: o cartao encostou no aparelho
+         daqui, mas quem mandou cobrar foi o MaWall e o dinheiro caiu na conta
+         Mercado Pago da filial. Sao rotulos separados de "na maquininha"
+         (digitado a mao, extrato da adquirente da casa) e de "cartao online"
+         (link, sem aparelho): tres origens, tres conferencias. */
+      cardTerminalCredit: "Crédito na maquininha do sistema",
+      cardTerminalDebit: "Débito na maquininha do sistema",
       voucher: "Voucher",
       courtesy: "Cortesia",
       pending: "Pendente",

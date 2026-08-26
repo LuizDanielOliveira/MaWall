@@ -1037,6 +1037,30 @@ export class PaymentChargesService {
     };
   }
 
+  /**
+   * O APARELHO DESTA COBRANCA, e a recusa quando a linha nao o tem.
+   *
+   * `terminalDeviceId` e escrito na fase 1, dentro da trava, entao no caminho
+   * normal ele existe sempre. O `?? ''` que estava aqui era conveniencia de
+   * tipo, e conveniencia de tipo num caminho de dinheiro tem custo: string
+   * vazia vira `/devices//payment-intents` na URL, o provedor responde 404, e a
+   * mensagem que chega ao garcom fala de "intencao inexistente" — sobre uma
+   * cobranca que nunca existiu por outro motivo.
+   *
+   * O caso nao e impossivel: uma linha vinda de restore parcial, de uma
+   * migracao futura que mexa nestas colunas, ou de um `update` que esqueca o
+   * campo. Recusar com o codigo certo diz ao lojista o que fazer — parear uma
+   * maquininha — em vez de mandar ele investigar o provedor.
+   */
+  private aparelhoDaCobranca(charge: {
+    terminalDeviceId: string | null;
+  }): string {
+    if (!charge.terminalDeviceId) {
+      throw this.recusaDaMaquininha('NO_TERMINAL_PAIRED');
+    }
+    return charge.terminalDeviceId;
+  }
+
   /** Traduz a recusa tipada da porta em 503 com codigo para a tela. */
   private recusaDaMaquininha(
     reason: PointUnavailableReason,
@@ -1235,7 +1259,7 @@ export class PaymentChargesService {
       // aconteceu sem gastar uma consulta nem acender aparelho nenhum.
       return this.retratoDaMaquininha(charge);
     }
-    if (charge.terminalIntentId === 'QUEBRA-TEMPORARIA') {
+    if (charge.terminalIntentId) {
       return this.refreshTerminalCharge(user, chargeId);
     }
 
@@ -1245,7 +1269,7 @@ export class PaymentChargesService {
     });
 
     const intencao = await provedor.createIntent({
-      deviceId: charge.terminalDeviceId ?? '',
+      deviceId: this.aparelhoDaCobranca(charge),
       // CENTAVOS, inteiro, sem conversao. Ver o cabecalho do adapter: este
       // endpoint nao usa a mesma unidade do resto do provedor.
       amountCents: charge.amountCents,
@@ -1386,7 +1410,7 @@ export class PaymentChargesService {
       branchId: charge.branchId,
     });
     const veredito = await provedor.cancelIntent({
-      deviceId: charge.terminalDeviceId ?? '',
+      deviceId: this.aparelhoDaCobranca(charge),
       intentId: charge.terminalIntentId,
     });
 
@@ -2434,7 +2458,7 @@ export class PaymentChargesService {
      * sistema ja considera morta.
      */
     const veredito = await provedor.cancelIntent({
-      deviceId: charge.terminalDeviceId ?? '',
+      deviceId: this.aparelhoDaCobranca(charge),
       intentId: charge.terminalIntentId as string,
     });
 

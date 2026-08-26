@@ -30,6 +30,16 @@ export type ReleaseCapabilities = Readonly<{
   PUBLIC_DELIVERY: boolean;
   PUBLIC_PIX_ONLINE: boolean;
   PUBLIC_CARD_ONLINE: boolean;
+  /**
+   * Cobrar no cartao PRESENTE, na maquininha da loja.
+   *
+   * O runtime ja normalizava esta chave (ver `booleanReleaseKeys`) e o tipo nao
+   * a declarava: qualquer tela que quisesse consulta-la lia um erro do
+   * compilador sobre uma capacidade que o servidor de fato envia, e a saida
+   * facil seria um cast — que apagaria a checagem justamente onde ela protege
+   * dinheiro.
+   */
+  TERMINAL_PAYMENTS: boolean;
   PUBLIC_VOUCHER_ON_DELIVERY: boolean;
   AI_MODE: "off" | "shadow" | "read-only" | "autonomous";
   IFOOD_ENABLED: boolean;

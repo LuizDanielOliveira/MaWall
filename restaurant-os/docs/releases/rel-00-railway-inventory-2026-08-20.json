@@ -338,6 +338,7 @@
           "SELF_SERVICE_ONBOARDING",
           "SUPER_ADMIN_EMAILS",
           "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS",
           "TRUST_PROXY",
           "VAPID_PRIVATE_KEY",
           "VAPID_PUBLIC_KEY",
@@ -375,6 +376,7 @@
           "REDIS_URL",
           "SELF_SERVICE_ONBOARDING",
           "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS",
           "TRUST_PROXY",
           "VAPID_PRIVATE_KEY",
           "VAPID_PUBLIC_KEY",
@@ -759,6 +761,7 @@
           "SECRETS_MASTER_KEY",
           "SELF_SERVICE_ONBOARDING",
           "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS",
           "TRUST_PROXY",
           "WEBHOOKS_ENABLED",
           "WORKER_HEALTH_ENABLED"
@@ -793,7 +796,8 @@
           "REALTIME_REDIS_ADAPTER_ENABLED",
           "REDIS_URL",
           "SELF_SERVICE_ONBOARDING",
-          "TENANT_GUARD_MODE"
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS"
         ],
         "valuesPersisted": false
       },
@@ -1361,6 +1365,7 @@
           "SECRETS_MASTER_KEY",
           "SELF_SERVICE_ONBOARDING",
           "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS",
           "TRUST_PROXY",
           "WEBHOOKS_ENABLED",
           "WORKER_HEALTH_ENABLED"
@@ -1388,7 +1393,8 @@
           "PUBLIC_VOUCHER_ON_DELIVERY",
           "REDIS_URL",
           "SELF_SERVICE_ONBOARDING",
-          "TENANT_GUARD_MODE"
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS"
         ],
         "valuesPersisted": false
       },
@@ -1537,6 +1543,7 @@
           "SECRETS_MASTER_KEY",
           "SELF_SERVICE_ONBOARDING",
           "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS",
           "TRUST_PROXY",
           "WEBHOOKS_ENABLED",
           "WORKER_HEALTH_ENABLED"
@@ -1564,7 +1571,8 @@
           "PUBLIC_VOUCHER_ON_DELIVERY",
           "REDIS_URL",
           "SELF_SERVICE_ONBOARDING",
-          "TENANT_GUARD_MODE"
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS"
         ],
         "valuesPersisted": false
       },
@@ -1720,6 +1728,7 @@
           "SECRETS_MASTER_KEY",
           "SELF_SERVICE_ONBOARDING",
           "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS",
           "TRUST_PROXY",
           "WEBHOOKS_ENABLED",
           "WORKER_HEALTH_ENABLED"
@@ -1747,7 +1756,8 @@
           "PUBLIC_VOUCHER_ON_DELIVERY",
           "REDIS_URL",
           "SELF_SERVICE_ONBOARDING",
-          "TENANT_GUARD_MODE"
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS"
         ],
         "valuesPersisted": false
       },

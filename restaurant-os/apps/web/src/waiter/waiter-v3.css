@@ -24,6 +24,13 @@
   --wt-success-soft: var(--ros-success-soft, #ddeee4);
   --wt-warning: var(--ros-warning, #956006);
   --wt-warning-soft: var(--ros-warning-soft, #f7ecd4);
+  /* As variantes 700, para TEXTO sobre os fundos suaves acima. A 600 mede
+     4,37:1 (verde) e 4,53:1 (ambar) sobre o proprio `-soft` no tema claro: a
+     primeira reprova AA para texto normal e a segunda passa por trinta
+     centesimos. Como cracha, o par 600/soft continua valendo — o que nao vale
+     e paragrafo de aviso, que e lido inteiro e em movimento. */
+  --wt-success-strong: var(--ros-success-strong, #1c6244);
+  --wt-warning-strong: var(--ros-warning-strong, #855506);
   --wt-danger: var(--ros-danger, #c4423e);
   --wt-danger-soft: var(--ros-danger-soft, #f8e0de);
   --wt-info: var(--ros-info, #315c93);
@@ -3175,4 +3182,159 @@ section.wt-now-action[data-state="production"] {
   color: var(--wt-muted);
   font-size: 0.8125rem;
   text-align: center;
+}
+
+/* -- Maquininha no garcom ------------------------------------------------
+
+   Segunda secao em que o SISTEMA cobra, ao lado da do Pix e pelo mesmo motivo:
+   os cinco metodos da barra sao anotacoes de dinheiro que ja aconteceu. Aqui
+   quem confirma e o provedor, e a separacao visual e o que impede o garcom de
+   tratar "mandar para a maquininha" como "dar por pago".                    */
+
+.wt-terminal {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.wt-terminal-hint {
+  margin: 0;
+  color: var(--wt-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.wt-terminal-kinds {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: 1fr 1fr;
+}
+
+.wt-terminal-kind {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  /* 3rem (48px) e nao 2.75rem: este botao e tocado com o celular na mao e o
+     cliente de pe ao lado, e escolher o trilho errado manda o valor para
+     debito quando o cliente pediu credito em tres vezes. */
+  min-height: 3rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--wt-border);
+  border-radius: var(--wt-radius-sm);
+  background: var(--wt-surface);
+  color: var(--wt-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wt-terminal-kind.is-active {
+  border-color: var(--wt-accent);
+  background: var(--wt-surface-soft);
+  color: var(--wt-accent-strong);
+}
+
+.wt-terminal-installments {
+  display: grid;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--wt-muted);
+}
+
+.wt-terminal-installments select {
+  min-height: 3rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--wt-border);
+  border-radius: var(--wt-radius-sm);
+  background: var(--wt-surface);
+  color: var(--wt-text);
+  font: inherit;
+  /* DEPOIS do `font: inherit`, que zera o tamanho: abaixo de 16px o Safari do
+     iOS amplia a pagina ao abrir o seletor — na tela de cobrar. */
+  font-size: 1rem;
+}
+
+.wt-terminal-live {
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border: 1px solid var(--wt-border);
+  border-radius: var(--wt-radius);
+  background: var(--wt-surface-soft);
+  text-align: center;
+}
+
+.wt-terminal-amount {
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* A instrucao que o garcom fala em voz alta. Maior que o estado tecnico de
+   proposito: ele esta de pe, com o cliente na frente, e o que ele precisa ler
+   de relance e o que dizer — nao o nome do estado da cobranca. */
+.wt-terminal-call {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.wt-terminal-device {
+  color: var(--wt-muted);
+  font-size: 0.8125rem;
+}
+
+.wt-terminal-status {
+  margin: 0;
+  color: var(--wt-muted);
+  font-size: 0.8125rem;
+}
+
+.wt-terminal-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.wt-terminal-card code {
+  font-family: var(--ros-font-mono, ui-monospace, monospace);
+  font-weight: 700;
+}
+
+.wt-terminal-note {
+  width: 100%;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--wt-radius-sm);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+}
+
+/* "O cliente ja pagou" chega pelo botao de CANCELAR, e por isso este tom
+   existe. Pintar de vermelho tudo o que volta dali diria ao garcom que a
+   cobranca falhou sobre um cartao que ja foi debitado — e ele cobraria de
+   novo. Verde e a leitura correta: deu certo, so nao do jeito que ele pediu. */
+.wt-terminal-note--success {
+  color: var(--wt-success-strong);
+  background: var(--wt-success-soft);
+}
+
+.wt-terminal-note--neutral {
+  color: var(--wt-text);
+  background: var(--wt-surface);
+}
+
+/* O incerto tem tom PROPRIO, e nao o do erro nem o do sucesso: ele nao afirma
+   que cancelou nem que pagou, e as duas leituras erradas custam dinheiro. */
+.wt-terminal-note--warning {
+  color: var(--wt-warning-strong);
+  background: var(--wt-warning-soft);
 }

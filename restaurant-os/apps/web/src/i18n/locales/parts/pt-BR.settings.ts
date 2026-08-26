@@ -146,6 +146,115 @@ const ptBRSettings = {
       },
     },
     /*
+     * A MAQUININHA PAREADA COM A FILIAL.
+     *
+     * Mesma forma do painel vizinho — situação derivada, explicação e ação —,
+     * mas com um estado a mais que não existe no vínculo: a maquininha pode
+     * estar pareada, ativa, aparecendo na lista, e mesmo assim IGNORAR tudo o
+     * que o sistema manda. É o modo autônomo, e ele não produz erro em lugar
+     * nenhum: o garçom toca "Débito" e o aparelho simplesmente não acende. Por
+     * isso ele tem cracha próprio, frase própria e aviso em destaque.
+     */
+    pointTerminal: {
+      kicker: "Maquininha",
+      title: "Maquininha da filial",
+      subtitle:
+        "Pareie a maquininha Mercado Pago Point desta filial e o garçom passa a cobrar débito e crédito pela tela: o aparelho acorda sozinho pedindo o cartão, e o comprovante sai com NSU como em qualquer venda no cartão.",
+      loading: "Carregando…",
+      loadFailed:
+        "Não foi possível ler o estado da maquininha desta filial. Nada aqui foi alterado — tente de novo.",
+      state: {
+        SEM_CONTA: "Sem conta vinculada",
+        SEM_MAQUININHA: "Nenhuma maquininha pareada",
+        INATIVA: "Maquininha desativada",
+        MODO_AUTONOMO: "Em modo autônomo",
+        PRONTA: "Pronta para cobrar",
+      },
+      explain: {
+        SEM_CONTA:
+          "Sem uma conta de recebimento vinculada não há como falar com maquininha nenhuma: é a conta que diz de quem são os aparelhos. Vincule a conta no painel acima e volte aqui.",
+        SEM_MAQUININHA:
+          "A conta está vinculada, mas nenhum aparelho foi pareado com esta filial. Enquanto isso, o garçom continua cobrando na maquininha à mão e anotando o pagamento depois.",
+        INATIVA:
+          "Existe uma maquininha pareada com esta filial, mas ela está desativada e não recebe cobrança do sistema. Reative abaixo, ou desemparelhe se o aparelho saiu desta loja.",
+        MODO_AUTONOMO:
+          "A maquininha está pareada e ativa, mas configurada para trabalhar sozinha: ela ignora as cobranças que o sistema envia. Ligue o modo integrado para que a tela do garçom acorde o aparelho.",
+        PRONTA:
+          "O garçom já pode tocar em Débito ou Crédito na comanda: o valor vai para o aparelho abaixo, o cliente encosta o cartão, e o pagamento entra na conta sozinho.",
+      },
+      /*
+       * O AVISO QUE EVITA A FALHA MAIS SILENCIOSA DESTE FLUXO.
+       *
+       * Sem ele o painel diria "pareada" e o lojista concluiria que está tudo
+       * de pé. Quem descobre a diferença é o garçom, com o cliente na frente,
+       * tocando num botão que não faz nada.
+       */
+      autonomousWarning:
+        "Nada acende na maquininha quando o garçom cobra. O aparelho está no modo em que o valor é digitado nele mesmo, e cobranças vindas do sistema são descartadas sem erro — nem a tela do garçom nem esta aqui teriam como perceber.",
+      facts: {
+        device: "Número de série",
+        lastSeen: "Vista pela última vez",
+        never: "O provedor ainda não viu este aparelho.",
+      },
+      badges: {
+        autonomous: "Modo autônomo",
+        inactive: "Desativada",
+        ready: "Aceita cobrança do sistema",
+      },
+      actions: {
+        discover: "Procurar maquininhas",
+        discovering: "Procurando…",
+        rediscover: "Procurar outra maquininha",
+        pair: "Parear",
+        pairing: "Pareando…",
+        activate: "Reativar",
+        unpair: "Desemparelhar",
+        cancel: "Fechar",
+        retry: "Tentar de novo",
+      },
+      discover: {
+        title: "Aparelhos que o Mercado Pago vê nesta conta",
+        empty:
+          "A conta não tem nenhum aparelho. Ligue a maquininha na energia e no wi-fi, espere ela aparecer no aplicativo do Mercado Pago, e procure de novo.",
+        labelLabel: "Apelido do aparelho",
+        labelPlaceholder: "Ex.: maquininha do salão",
+        /* O apelido é o que o GARÇOM lê na hora de cobrar. Um número de série
+           ali não diz para qual aparelho olhar quando há dois no balcão. */
+        labelHint:
+          "É este nome que o garçom vê na tela ao cobrar. Use o lugar, não o modelo.",
+        autonomous:
+          "Este aparelho está em modo autônomo e vai ignorar as cobranças do sistema até o modo integrado ser ligado nele.",
+      },
+      unpair: {
+        confirm: "Desemparelhar esta maquininha",
+        warning:
+          "Desemparelhar não apaga nada do que já foi cobrado: os pagamentos deste aparelho continuam na comanda, com NSU e comprovante. O que para é o envio de novas cobranças para ele.",
+      },
+      /*
+       * OS SEIS MOTIVOS DE RECUSA DO SERVIDOR, do ponto de vista de quem
+       * administra. São as mesmas seis causas que o garçom vê, com a diferença
+       * de que aqui há o que clicar para quase todas.
+       */
+      unavailable: {
+        NO_ACCOUNT_LINKED:
+          "Esta filial não tem conta de recebimento vinculada. Vincule a conta no painel acima; sem ela não há como listar nem parear aparelho nenhum.",
+        ACCOUNT_REVOKED:
+          "O vínculo desta conta foi revogado no Mercado Pago. Refaça a autorização no painel acima — a maquininha volta a responder assim que a conta voltar.",
+        CREDENTIAL_UNREADABLE:
+          "Não foi possível ler a credencial desta conta agora. Costuma passar sozinho: tente de novo em instantes. Se insistir, refaça o vínculo no painel acima.",
+        NO_TERMINAL_PAIRED:
+          "Nenhuma maquininha está pareada com esta filial. Toque em Procurar maquininhas para listar os aparelhos da conta.",
+        TERMINAL_NOT_ACCEPTING:
+          "O aparelho está em modo autônomo e recusa ordens vindas da rede. Ligue o modo integrado nele — no aplicativo do Mercado Pago ou no menu da própria maquininha — e tente de novo.",
+        DISABLED_FOR_BRANCH:
+          "Cobrar pela maquininha está desligado para esta filial. Isso é uma decisão de configuração, não uma falha do aparelho.",
+      },
+      errors: {
+        generic: "Não foi possível concluir. Nada aqui foi alterado.",
+        labelRequired: "Dê um apelido ao aparelho antes de parear.",
+      },
+    },
+    /*
      * Aba "Link público". Todo o texto da tela mora aqui — inclusive o dos
      * tetos, que é a parte que precisa ser LIDA sob pressão e por isso não
      * pode ser um rótulo com o nome da coluna do banco.

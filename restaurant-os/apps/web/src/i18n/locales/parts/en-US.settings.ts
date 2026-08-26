@@ -135,6 +135,115 @@ const enUSSettings = {
     },
 
     /*
+     * THE CARD MACHINE PAIRED WITH THIS BRANCH.
+     *
+     * Same shape as the panel beside it — derived situation, explanation and
+     * action — but with one state the account link does not have: the machine
+     * can be paired, active, listed, and still IGNORE everything the system
+     * sends it. That is standalone mode, and it raises no error anywhere: the
+     * waiter taps "Debit" and the device simply does not light up. Hence its
+     * own badge, its own sentence and a highlighted warning.
+     */
+    pointTerminal: {
+      kicker: "Card machine",
+      title: "Branch card machine",
+      subtitle:
+        "Pair this branch's Mercado Pago Point machine and the waiter starts charging debit and credit from the screen: the device wakes up asking for the card, and the receipt carries an authorization code like any card-present sale.",
+      loading: "Loading…",
+      loadFailed:
+        "Could not read this branch's card machine state. Nothing here was changed — try again.",
+      state: {
+        SEM_CONTA: "No account linked",
+        SEM_MAQUININHA: "No card machine paired",
+        INATIVA: "Card machine deactivated",
+        MODO_AUTONOMO: "In standalone mode",
+        PRONTA: "Ready to charge",
+      },
+      explain: {
+        SEM_CONTA:
+          "Without a linked receiving account there is no way to talk to any card machine: the account is what says whose devices these are. Link the account in the panel above and come back here.",
+        SEM_MAQUININHA:
+          "The account is linked, but no device has been paired with this branch. Meanwhile the waiter keeps charging on the machine by hand and recording the payment afterwards.",
+        INATIVA:
+          "A card machine is paired with this branch, but it is deactivated and takes no charge from the system. Reactivate it below, or unpair it if the device left this store.",
+        MODO_AUTONOMO:
+          "The card machine is paired and active, but set to work on its own: it ignores the charges the system sends. Turn integrated mode on so the waiter's screen can wake the device.",
+        PRONTA:
+          "The waiter can now tap Debit or Credit on the bill: the amount goes to the device below, the customer taps their card, and the payment lands on the bill by itself.",
+      },
+      /*
+       * THE WARNING THAT PREVENTS THE QUIETEST FAILURE IN THIS FLOW.
+       *
+       * Without it the panel would say "paired" and the owner would conclude
+       * everything is up. The one who finds out is the waiter, customer in
+       * front of him, tapping a button that does nothing.
+       */
+      autonomousWarning:
+        "Nothing lights up on the card machine when the waiter charges. The device is in the mode where the amount is typed on it, and charges coming from the system are dropped with no error — neither the waiter's screen nor this one could notice.",
+      facts: {
+        device: "Serial number",
+        lastSeen: "Last seen",
+        never: "The provider has not seen this device yet.",
+      },
+      badges: {
+        autonomous: "Standalone mode",
+        inactive: "Deactivated",
+        ready: "Accepts charges from the system",
+      },
+      actions: {
+        discover: "Find card machines",
+        discovering: "Searching…",
+        rediscover: "Find another card machine",
+        pair: "Pair",
+        pairing: "Pairing…",
+        activate: "Reactivate",
+        unpair: "Unpair",
+        cancel: "Close",
+        retry: "Try again",
+      },
+      discover: {
+        title: "Devices Mercado Pago sees on this account",
+        empty:
+          "The account has no devices. Plug the card machine in, put it on wi-fi, wait for it to show up in the Mercado Pago app, and search again.",
+        labelLabel: "Device nickname",
+        labelPlaceholder: "e.g. dining room machine",
+        /* The nickname is what the WAITER reads when charging. A serial number
+           there does not say which device to look at when two sit on the bar. */
+        labelHint:
+          "This is the name the waiter sees on screen when charging. Use the place, not the model.",
+        autonomous:
+          "This device is in standalone mode and will ignore charges from the system until integrated mode is turned on for it.",
+      },
+      unpair: {
+        confirm: "Unpair this card machine",
+        warning:
+          "Unpairing erases nothing that was already charged: this device's payments stay on the bill, with authorization code and receipt. What stops is sending new charges to it.",
+      },
+      /*
+       * THE SERVER'S SIX REFUSAL REASONS, from the administrator's side. They
+       * are the same six causes the waiter sees, except that here there is
+       * something to click for almost all of them.
+       */
+      unavailable: {
+        NO_ACCOUNT_LINKED:
+          "This branch has no receiving account linked. Link the account in the panel above; without it there is no way to list or pair any device.",
+        ACCOUNT_REVOKED:
+          "This account's link was revoked at Mercado Pago. Redo the authorization in the panel above — the card machine answers again as soon as the account does.",
+        CREDENTIAL_UNREADABLE:
+          "Could not read this account's credential right now. It usually clears on its own: try again in a moment. If it persists, redo the link in the panel above.",
+        NO_TERMINAL_PAIRED:
+          "No card machine is paired with this branch. Tap Find card machines to list the devices on the account.",
+        TERMINAL_NOT_ACCEPTING:
+          "The device is in standalone mode and refuses orders coming over the network. Turn integrated mode on for it — in the Mercado Pago app or in the machine's own menu — and try again.",
+        DISABLED_FOR_BRANCH:
+          "Charging on the card machine is turned off for this branch. That is a configuration decision, not a device failure.",
+      },
+      errors: {
+        generic: "Could not finish. Nothing here was changed.",
+        labelRequired: "Give the device a nickname before pairing.",
+      },
+    },
+    /*
      * "Public link" tab. Every string of that screen lives here — including
      * the caps, which is the part that has to be READ under pressure and so
      * cannot be a label carrying the database column name.

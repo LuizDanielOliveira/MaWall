@@ -1,0 +1,348 @@
+/**
+ * Painel de pareamento da maquininha, na aba "Recebimento" de Configuracoes.
+ *
+ * Vizinho de `payment-account-panel.css` e escrito com a mesma disciplina:
+ * tokens do design system, sem cor literal, e o par `--ros-brand-action` +
+ * `--ros-on-brand` sempre junto no botao primario — fixar so um dos dois foi
+ * como o CTA do garcom acabou com 3,21:1 de contraste.
+ */
+
+.ptp {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 44rem;
+
+  /*
+   * PISO DE TOQUE — 44px, e o `max()` e o que garante que ele seja um PISO.
+   *
+   * `--ros-control-md` cai para 38px sob `data-density="compact"`, herdado de
+   * qualquer ancestral. O `max()` permite que a densidade AUMENTE o alvo e
+   * nunca que ela o encolha abaixo do minimo.
+   */
+  --ptp-touch: max(44px, var(--ros-control-md));
+}
+
+.ptp__loading {
+  color: var(--ros-ink-muted);
+}
+
+.ptp__retry {
+  justify-self: start;
+}
+
+.ptp__head h3 {
+  margin: 0 0 0.375rem;
+  font-family: var(--ros-font-display);
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.ptp__head p {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  max-width: 38rem;
+}
+
+.ptp__failure {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  /* `-strong` e nao `-danger`: a variante 600 mede 3,98:1 sobre o fundo suave
+     e reprova como texto. */
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  font-size: 0.875rem;
+}
+
+.ptp__card {
+  display: grid;
+  gap: 0.875rem;
+  padding: 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+}
+
+.ptp__discover h4 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.ptp__status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ptp__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--ros-radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--ros-ink-muted);
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border);
+}
+
+.ptp__badge--pronta {
+  color: var(--ros-success-strong);
+  background: var(--ros-success-soft);
+  border-color: color-mix(in srgb, var(--ros-success-strong) 26%, transparent);
+}
+
+/* Pareada, ativa, listada — e cega para o que o sistema manda. O tom de perigo
+   e deliberado: ela e a unica situacao desta tela que PARECE certa. */
+.ptp__badge--modo_autonomo {
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  border-color: color-mix(in srgb, var(--ros-danger-strong) 26%, transparent);
+}
+
+.ptp__badge--sem_conta,
+.ptp__badge--sem_maquininha,
+.ptp__badge--inativa {
+  color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+  border-color: color-mix(in srgb, var(--ros-warning-strong) 26%, transparent);
+}
+
+.ptp__explain {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  line-height: 1.5;
+}
+
+/* O aviso do modo autonomo. Barra lateral e peso de texto porque ele nao pode
+   ser lido como detalhe: e a diferenca entre cobrar e nao cobrar. */
+.ptp__alarm {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border-left: 3px solid var(--ros-danger-strong);
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.ptp__alarm svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+
+.ptp__devices {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ptp__device {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+}
+
+.ptp__device-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.ptp__device-head strong {
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.ptp__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0.1875rem 0.5rem;
+  border-radius: var(--ros-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 650;
+  border: 1px solid var(--ros-border);
+  color: var(--ros-ink-muted);
+  background: var(--ros-surface);
+}
+
+.ptp__tag--ok {
+  color: var(--ros-success-strong);
+  background: var(--ros-success-soft);
+  border-color: color-mix(in srgb, var(--ros-success-strong) 26%, transparent);
+}
+
+.ptp__tag--warn {
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  border-color: color-mix(in srgb, var(--ros-danger-strong) 26%, transparent);
+}
+
+.ptp__tag--off {
+  color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+  border-color: color-mix(in srgb, var(--ros-warning-strong) 26%, transparent);
+}
+
+.ptp__facts {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  margin: 0;
+}
+
+.ptp__facts dt {
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+}
+
+.ptp__facts dd {
+  margin: 0.125rem 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ptp__hint {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.ptp__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ptp__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4375rem;
+  min-height: var(--ptp-touch);
+  padding: 0 0.875rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ptp__btn--primary {
+  border-color: transparent;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+.ptp__btn--danger {
+  border-color: transparent;
+  /* Mesma dupla de `.ds-btn-danger` em ui/components.css e do painel vizinho:
+     `--ros-danger` com branco literal. O branco nao e cor de marca escapando
+     do token — e o par que o design system fixou para superficie de perigo
+     cheia, e divergir dele criaria dois vermelhos de botao no mesmo produto. */
+  background: var(--ros-danger);
+  color: #fff;
+}
+
+.ptp__btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ptp__confirm {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--ros-danger-strong) 30%, transparent);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-danger-soft);
+}
+
+.ptp__found {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ptp__found-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: var(--ptp-touch);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ptp__found-item.is-active {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-surface-soft);
+}
+
+.ptp__found-label {
+  font-weight: 650;
+}
+
+.ptp__found-item code,
+.ptp__facts code {
+  color: var(--ros-ink-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
+}
+
+.ptp__field {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.ptp__label {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.ptp__field input {
+  min-height: var(--ptp-touch);
+  padding: 0 0.625rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font: inherit;
+  /* DEPOIS do `font: inherit`, que zera o tamanho: abaixo de 16px o Safari do
+     iOS amplia a pagina no foco, e o lojista perde o painel de vista no meio
+     de digitar o apelido. */
+  font-size: 1rem;
+}

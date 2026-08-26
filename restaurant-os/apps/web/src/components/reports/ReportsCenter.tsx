@@ -862,6 +862,28 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
               // aquelas o dono confere no extrato da adquirente dele, esta no
               // extrato do PagSeguro.
               [t("reports.methods.cardOnline"), d.payments.cardOnlineCents],
+              // DUAS barras, e pelo mesmo motivo estrutural das anteriores:
+              // `totalCents` ja soma estes valores, entao sem elas a soma das
+              // barras nao fecha com o total impresso ao lado — e nada avisa.
+              //
+              // Nao entram nas barras de maquininha acima: aquelas sao o
+              // aparelho de OUTRA adquirente, digitado a mao, conferido no
+              // extrato dela. Nao entram na de cartao online: aquela e o
+              // cartao do link, que nunca encostou em aparelho nenhum. Aqui o
+              // cartao encostou na maquininha da casa e quem mandou cobrar foi
+              // o sistema — tres origens, tres conferencias.
+              //
+              // Duas entre si porque debito liquida em D+1 e credito em D+30
+              // (ou por parcela). Uma barra unica somaria dinheiro que ja esta
+              // na conta com dinheiro que o provedor ainda deve.
+              [
+                t("reports.methods.cardTerminalCredit"),
+                d.payments.cardTerminalCreditCents,
+              ],
+              [
+                t("reports.methods.cardTerminalDebit"),
+                d.payments.cardTerminalDebitCents,
+              ],
               [t("reports.methods.voucher"), d.payments.voucherCents],
             ]}
           />

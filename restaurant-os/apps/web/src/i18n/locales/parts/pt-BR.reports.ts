@@ -121,6 +121,12 @@ const ptBRReports = {
       pix: "Pix",
       pixOnline: "Pix online",
       cardOnline: "Cartão online",
+      /* Maquininha da casa cobrada PELO SISTEMA. Barras separadas das duas
+         de maquininha (outra adquirente, digitada à mão) e da de cartão
+         online (link, sem aparelho): três origens, três conferências. E duas
+         entre si porque débito liquida em D+1 e crédito em D+30. */
+      cardTerminalCredit: "Crédito na maquininha do sistema",
+      cardTerminalDebit: "Débito na maquininha do sistema",
       voucher: "Voucher",
       courtesy: "Cortesia",
       pending: "Pendente",

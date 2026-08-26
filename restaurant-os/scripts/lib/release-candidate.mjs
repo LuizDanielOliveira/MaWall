@@ -119,6 +119,11 @@ export const BETA_PROFILE = Object.freeze({
   // e escopo PCI); iFood/writes permanecem paredes de certificacao. Em ambos os
   // casos producao resolve "false" ate a prova correspondente.
   PUBLIC_CARD_ONLINE: "false",
+  // A maquininha esta em BLOCKED_HARDWARE (BLK-TEF-001): a evidencia que fecha
+  // aquele bloqueio nao e um teste, e venda, cancelamento, QUEDA, retomada e
+  // settlement em aparelho real — e a queda no meio de uma cobranca, com o
+  // cliente segurando o cartao, e justamente o caso que so o hardware conta.
+  TERMINAL_PAYMENTS: "false",
   // O link publico ainda nao foi revalidado no mesmo SHA.
   PUBLIC_VOUCHER_ON_DELIVERY: "false",
   // Certificados em 14/08/2026: AI read-only SOMENTE sobre o adapter
@@ -154,6 +159,7 @@ export const FULL_CAPABILITY_SANDBOX_CAPABILITIES = Object.freeze({
   PUBLIC_DELIVERY: "true",
   PUBLIC_PIX_ONLINE: "true",
   PUBLIC_CARD_ONLINE: "true",
+  TERMINAL_PAYMENTS: "true",
   PUBLIC_VOUCHER_ON_DELIVERY: "true",
   AI_MODE: "autonomous",
   IFOOD_ENABLED: "true",

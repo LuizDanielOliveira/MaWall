@@ -2834,6 +2834,14 @@ const enUS: TranslationResource = {
       pixExternal: "External Pix",
       pixOnline: "Online Pix",
       cardOnline: "Online card",
+      /* The house's own card machine, charged by the system: the card touched
+         the device here, but MaWall is what asked for the charge and the money
+         landed in the branch's Mercado Pago account. These are labels apart
+         from "card machine" (typed by hand, the house acquirer's statement)
+         and from "online card" (link, no device): three origins, three
+         reconciliations. */
+      cardTerminalCredit: "Credit on the system card machine",
+      cardTerminalDebit: "Debit on the system card machine",
       voucher: "Voucher",
       courtesy: "Courtesy",
       pending: "Pending",
@@ -3132,6 +3140,14 @@ const enUS: TranslationResource = {
       pixExternal: "External Pix",
       pixOnline: "Online Pix",
       cardOnline: "Online card",
+      /* The house's own card machine, charged by the system: the card touched
+         the device here, but MaWall is what asked for the charge and the money
+         landed in the branch's Mercado Pago account. These are labels apart
+         from "card machine" (typed by hand, the house acquirer's statement)
+         and from "online card" (link, no device): three origins, three
+         reconciliations. */
+      cardTerminalCredit: "Credit on the system card machine",
+      cardTerminalDebit: "Debit on the system card machine",
       voucher: "Voucher",
       courtesy: "Courtesy",
       pending: "Pending",
@@ -5120,6 +5136,14 @@ const enUS: TranslationResource = {
         pixExternal: "External Pix",
         pixOnline: "Online Pix",
         cardOnline: "Online card",
+        /* The house's own card machine, charged by the system: the card touched
+           the device here, but MaWall is what asked for the charge and the money
+           landed in the branch's Mercado Pago account. These are labels apart
+           from "card machine" (typed by hand, the house acquirer's statement)
+           and from "online card" (link, no device): three origins, three
+           reconciliations. */
+        cardTerminalCredit: "Credit on the system card machine",
+        cardTerminalDebit: "Debit on the system card machine",
         voucher: "Voucher",
         courtesy: "Courtesy",
         pending: "Pending",
@@ -6152,6 +6176,14 @@ const enUS: TranslationResource = {
       pixExternal: "External Pix",
       pixOnline: "Online Pix",
       cardOnline: "Online card",
+      /* The house's own card machine, charged by the system: the card touched
+         the device here, but MaWall is what asked for the charge and the money
+         landed in the branch's Mercado Pago account. These are labels apart
+         from "card machine" (typed by hand, the house acquirer's statement)
+         and from "online card" (link, no device): three origins, three
+         reconciliations. */
+      cardTerminalCredit: "Credit on the system card machine",
+      cardTerminalDebit: "Debit on the system card machine",
       voucher: "Voucher",
       courtesy: "Courtesy",
       pending: "Pending",

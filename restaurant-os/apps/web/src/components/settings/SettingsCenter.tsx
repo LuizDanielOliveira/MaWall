@@ -52,6 +52,7 @@ import { SubscriptionPanel } from "../commercial/SubscriptionPanel";
 import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";
 import { MfaSecurityPanel } from "./MfaSecurityPanel";
 import { PaymentAccountPanel } from "./PaymentAccountPanel";
+import { PointTerminalPanel } from "./PointTerminalPanel";
 import { StorefrontPanel } from "./StorefrontPanel";
 import { PersonalizationPanel } from "./PersonalizationPanel";
 import { settingGroups, type SettingField } from "./settings.config";
@@ -281,7 +282,20 @@ export function SettingsCenter({
           {active === "storefront" && canManageStorefront ? (
             <StorefrontPanel token={token} canManage={canManageStorefront} />
           ) : active === "payment-account" && canView ? (
-            <PaymentAccountPanel token={token} canManage={canManage} />
+            /*
+              OS DOIS PAINEIS DO DINHEIRO NA MESMA ABA, e nesta ordem.
+
+              Sao perguntas diferentes — "esta filial recebe?" e "quando o
+              garcom tocar em Debito, algum aparelho acende?" — mas a segunda
+              so tem resposta depois da primeira: sem conta vinculada nao ha
+              como falar com maquininha nenhuma. Separar em duas abas faria o
+              lojista parar na primeira, ler "Recebendo", e nunca descobrir que
+              o cartao da mesa continua sendo digitado a mao.
+            */
+            <div className="set-money-panels">
+              <PaymentAccountPanel token={token} canManage={canManage} />
+              <PointTerminalPanel token={token} canManage={canManage} />
+            </div>
           ) : active === "subscription" && canManage ? (
             <SubscriptionPanel token={token as string} />
           ) : active === "personalization" && canView ? (

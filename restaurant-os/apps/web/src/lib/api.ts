@@ -378,6 +378,22 @@ export type PaymentMethod =
   // nasce da cobranca integrada e nunca de uma escolha do operador — aparece
   // em rotulo e relatorio, e em nenhuma lista de "registrar pagamento".
   | "CARD_ONLINE"
+  // Cartao encostado na maquininha DA CASA, mas cobrado pelo sistema: a ordem
+  // saiu do MaWall e o dinheiro caiu na conta Mercado Pago da filial. Nao e
+  // `CREDIT_MACHINE`/`DEBIT_MACHINE` — aqueles sao a maquininha de outra
+  // adquirente, digitados a mao, e o dono os confere no extrato dela. Nao e
+  // `CARD_ONLINE` — aquele nunca encostou em aparelho nenhum. Sao tres origens
+  // de dinheiro com tres conferencias diferentes, e por isso tres nomes.
+  //
+  // Sao DOIS e nao um porque debito liquida em D+1 e credito em D+30 (ou por
+  // parcela): um nome so somaria dinheiro que ja esta na conta com dinheiro
+  // que o provedor ainda deve.
+  //
+  // Como o Pix online e o cartao do link, nascem de uma cobranca integrada e
+  // nunca de uma escolha do operador — aparecem em rotulo e relatorio, e em
+  // nenhuma lista de "registrar pagamento".
+  | "CARD_TERMINAL_CREDIT"
+  | "CARD_TERMINAL_DEBIT"
   | "VOUCHER"
   | "COURTESY"
   | "PENDING";
@@ -2403,6 +2419,24 @@ export type ReportOverview = {
     pixExternalCents: number;
     pixOnlineCents: number;
     cardOnlineCents: number;
+    /*
+     * MAQUININHA DA CASA COBRADA PELO SISTEMA — duas linhas, e nem uma nem
+     * tres. `totalCents` ja SOMA estes dois valores (ele so exclui `PENDING`),
+     * entao a tela precisa desenhar as duas barras: sem elas o grafico nao
+     * fecha com o proprio total impresso ao lado, e nao ha nada vermelho para
+     * avisar — o dono simplesmente le um grafico que discorda de si mesmo.
+     *
+     * Separadas de `creditMachineCents`/`debitMachineCents` (maquininha de
+     * outra adquirente, digitada a mao) e de `cardOnlineCents` (cartao do
+     * link, sem aparelho): tres origens de dinheiro, tres conferencias.
+     *
+     * Duas entre si porque debito liquida em D+1 e credito em D+30 — somar as
+     * duas misturaria dinheiro que ja esta na conta com dinheiro que o
+     * provedor ainda deve, que e a pergunta que esta linha existe para
+     * responder.
+     */
+    cardTerminalCreditCents: number;
+    cardTerminalDebitCents: number;
     voucherCents: number;
     pendingCents: number;
     totalCents: number;
@@ -5789,6 +5823,119 @@ export type PaymentCharge = {
   settleError: string | null;
   expiresAt: string | null;
   createdAt: string;
+};
+
+/**
+ * A MAQUININHA COMO PERIFERICO — o retrato de um aparelho pareado com a filial.
+ *
+ * `deviceId` e o numero de serie e NAO e segredo: ele vai impresso na etiqueta
+ * de baixo do aparelho e o proprio provedor o exibe no painel dele. Mostrar na
+ * tela e o que permite ao lojista conferir que pareou a maquininha do salao, e
+ * nao a do balcao. O que nunca aparece aqui e a credencial da conta, que mora
+ * no cofre do servidor — igual ao vinculo de recebimento.
+ */
+export type PaymentTerminal = {
+  publicId: string;
+  /** Apelido escolhido pelo lojista. E o que o garcom le na hora de cobrar. */
+  label: string;
+  deviceId: string;
+  /**
+   * O aparelho aceita ordens vindas da rede?
+   *
+   * `false` e o estado que mais engana deste fluxo inteiro: a maquininha esta
+   * pareada, ativa e aparece na lista, mas ignora tudo o que o sistema manda.
+   * O garcom toca "Debito", nada acende no aparelho, e nao ha erro em lugar
+   * nenhum. Por isso o modo viaja no retrato em vez de ficar implicito.
+   */
+  acceptsRemoteOrders: boolean;
+  active: boolean;
+  /** Quando o provedor viu o aparelho pela ultima vez. Null = nunca viu. */
+  lastSeenAt: string | null;
+};
+
+export type PaymentTerminalsView = {
+  /**
+   * Sem conta vinculada nao ha como falar com aparelho nenhum.
+   *
+   * Vem no mesmo retrato de proposito: a tela precisa distinguir "nao ha
+   * maquininha" de "nao ha nem por onde procurar", e sao acoes diferentes em
+   * telas diferentes.
+   */
+  accountLinked: boolean;
+  terminals: PaymentTerminal[];
+};
+
+/** Um aparelho como o PROVEDOR o descreve — ainda nao pareado com a filial. */
+export type PaymentTerminalDevice = {
+  id: string;
+  label: string;
+  acceptsRemoteOrders: boolean;
+};
+
+/**
+ * Debito e credito sao trilhos DIFERENTES para o dinheiro, e nao um detalhe de
+ * apresentacao: debito liquida em D+1 e nao parcela; credito liquida em D+30 e
+ * tem taxa maior. Colapsar os dois faria o fechamento do mes somar dinheiro
+ * que ainda nao existe.
+ */
+export type TerminalChargeKind = "credit" | "debit";
+
+/**
+ * ONDE A COBRANCA ESTA NA MAQUININHA. Espelha `PointIntentState` do servidor.
+ *
+ * `FINISHED` e o UNICO estado em que existe dinheiro. Nao ha "desconhecido"
+ * nesta lista de proposito: um estado que o servidor nao reconhece derruba a
+ * leitura la, e a cobranca fica aberta — em vez de virar um balde onde estados
+ * novos do provedor caem e param de ser notados.
+ */
+export type TerminalChargeState =
+  | "OPEN"
+  | "ON_TERMINAL"
+  | "PROCESSING"
+  | "FINISHED"
+  | "CANCELED"
+  | "ERROR";
+
+export type TerminalChargeView = {
+  chargeId: string;
+  state: TerminalChargeState;
+  amountCents: number;
+  kind: TerminalChargeKind;
+  installments: number;
+  /**
+   * JA VIROU PAGAMENTO NA COMANDA — diferente de `state === "FINISHED"`.
+   *
+   * Entre o aparelho aprovar e a conta receber o pagamento existe uma gravacao
+   * no servidor. Quem liquida a tela e este campo, nunca o estado: tratar
+   * `FINISHED` como liquidado faria o garcom liberar a mesa antes de a conta
+   * saber que foi paga.
+   */
+  settled: boolean;
+  /** Apelido do aparelho, para o garcom saber para onde olhar. */
+  deviceLabel: string;
+  /**
+   * O retrato do cartao. Cartao PRESENTE tem NSU e tem comprovante — e o que
+   * separa este trilho de uma anotacao a mao. Nunca contem o numero do cartao.
+   */
+  card: {
+    brand: string | null;
+    last4: string | null;
+    authorizationCode: string | null;
+  } | null;
+};
+
+/**
+ * O VEREDITO DO CANCELAMENTO, em tres valores e nao num booleano.
+ *
+ * `ALREADY_PAID` significa "chegou tarde, o cliente ja pagou" e e a informacao
+ * mais importante que esta chamada pode devolver: quem a trata como erro
+ * cobraria o mesmo cliente duas vezes. `UNKNOWN` nao afirma nem uma coisa nem
+ * outra — a cobranca fica aberta e a conciliacao resolve.
+ */
+export type TerminalCancelVerdict = "CANCELED" | "ALREADY_PAID" | "UNKNOWN";
+
+export type TerminalChargeCancelResult = TerminalChargeView & {
+  verdict: TerminalCancelVerdict;
 };
 
 // A4: plano de equipe sugerido pelo forecast de ocupacao.
@@ -9845,6 +9992,80 @@ export const api = {
         token,
       });
     },
+
+    /*
+     * COBRAR NA MAQUININHA — o unico trilho em que o cartao esta PRESENTE.
+     *
+     * As tres chamadas abaixo tem o mesmo desenho do Pix online e pelo mesmo
+     * motivo: o POST devolve "a maquininha recebeu a ordem", nunca "o cliente
+     * pagou". Entre uma coisa e outra existe uma pessoa procurando o cartao na
+     * carteira. Quem carimba pago e a consulta autoritativa do servidor.
+     */
+    async createTerminalCharge(
+      token: string,
+      billId: string,
+      input: {
+        amountCents: number;
+        kind: TerminalChargeKind;
+        installments?: number;
+        billSplitId?: string;
+      },
+    ) {
+      /*
+       * A CHAVE DE IDEMPOTENCIA CARREGA O TRILHO E AS PARCELAS.
+       *
+       * `canonicalIntent` so entra com conta, metodo, valor e parte. Sem
+       * codificar `kind` e `installments` no metodo, um debito de R$ 45,00 e um
+       * credito de R$ 45,00 na mesma conta teriam a MESMA identidade — o
+       * segundo comando seria recusado como repeticao do primeiro, e o cliente
+       * que pediu para trocar de trilho ficaria olhando um aparelho apagado.
+       *
+       * Sobreviver ao F5 e o que essa chave compra: sem ela, recarregar a tela
+       * entre o toque e a resposta manda uma SEGUNDA ordem para o aparelho.
+       */
+      const installments = input.installments ?? 1;
+      const intent = {
+        billId,
+        method: `POINT_TERMINAL:${input.kind}:${installments}`,
+        amountCents: input.amountCents,
+        billSplitId: input.billSplitId,
+      };
+      const idempotencyKey = await paymentIntentIdempotencyKey(intent);
+      const charge = await apiFetch<TerminalChargeView>(
+        `/payments/bills/${billId}/terminal-charges`,
+        {
+          method: "POST",
+          token,
+          body: {
+            amountCents: input.amountCents,
+            kind: input.kind,
+            installments,
+            billSplitId: input.billSplitId,
+          },
+          idempotencyKey,
+        },
+      );
+      await clearPaymentIntentIdempotencyKey(intent, idempotencyKey);
+      return charge;
+    },
+
+    refreshTerminalCharge(token: string, chargeId: string) {
+      return apiFetch<TerminalChargeView>(
+        `/payments/charges/${chargeId}/terminal/refresh`,
+        { method: "POST", token },
+      );
+    },
+
+    /**
+     * Cancelar e uma CORRIDA com o cliente encostando o cartao, e por isso a
+     * resposta traz um veredito alem do retrato. Ver `TerminalCancelVerdict`.
+     */
+    cancelTerminalCharge(token: string, chargeId: string) {
+      return apiFetch<TerminalChargeCancelResult>(
+        `/payments/charges/${chargeId}/terminal/cancel`,
+        { method: "POST", token },
+      );
+    },
   },
 
   documents: {
@@ -9953,6 +10174,63 @@ export const api = {
       return apiFetch<MercadoPagoAccountStatus>(
         "/payments/accounts/mercadopago/unlink",
         { method: "POST", token, body: reason ? { reason } : {} },
+      );
+    },
+  },
+
+  /**
+   * O PAREAMENTO DA MAQUININHA — quatro comandos, nenhum deles com credencial.
+   *
+   * Toda resposta devolve o retrato INTEIRO (`PaymentTerminalsView`) e nao um
+   * delta, de proposito: parear, ativar e desparear mudam o que a filial
+   * consegue cobrar, e uma tela que costura o proprio estado a partir de
+   * respostas parciais fica dizendo "pareada" sobre um aparelho que outro
+   * aparelho ja desligou. O retrato completo faz o painel voltar do servidor.
+   */
+  paymentTerminals: {
+    list(token: string) {
+      return apiFetch<PaymentTerminalsView>("/payments/terminals", { token });
+    },
+
+    /**
+     * Pergunta ao PROVEDOR quais aparelhos existem naquela conta.
+     *
+     * E uma chamada de rede para fora, e nao uma leitura do nosso banco: o
+     * lojista acabou de tirar a maquininha da caixa e ela ainda nao existe em
+     * lugar nenhum aqui. Por isso e POST — tem efeito la fora (custo, limite
+     * de chamadas) e nao pode ser repetida por um pre-fetch de navegador.
+     */
+    discover(token: string) {
+      return apiFetch<{ devices: PaymentTerminalDevice[] }>(
+        "/payments/terminals/discover",
+        { method: "POST", token },
+      );
+    },
+
+    pair(token: string, deviceId: string, label: string) {
+      return apiFetch<PaymentTerminalsView>("/payments/terminals/pair", {
+        method: "POST",
+        token,
+        body: { deviceId, label },
+      });
+    },
+
+    activate(token: string, publicId: string) {
+      return apiFetch<PaymentTerminalsView>(
+        `/payments/terminals/${publicId}/activate`,
+        { method: "POST", token },
+      );
+    },
+
+    /**
+     * Desparear NAO apaga historico: as cobrancas que aquele aparelho capturou
+     * continuam na comanda, com NSU e comprovante. O que some e a permissao de
+     * mandar ordem nova para ele.
+     */
+    unpair(token: string, publicId: string) {
+      return apiFetch<PaymentTerminalsView>(
+        `/payments/terminals/${publicId}`,
+        { method: "DELETE", token },
       );
     },
   },
