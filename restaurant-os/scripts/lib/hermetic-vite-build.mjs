@@ -89,18 +89,46 @@ function webContentSecurityPolicy(env) {
 }
 
 /**
- * Payment provider CDN. Mirrors `CARD_SDK_ORIGIN` in `apps/menu/vite.config.ts`
- * and in `apps/menu/src/state/card-tokenization.ts`; the storefront encrypts
- * card data in the browser with the provider's public key, so the crypto
- * library must be served from the provider's own domain — bundling it would
- * pull the company into PCI-DSS scope. A contract test compares the three
- * literals, because a mismatch here fails the hermetic build with
- * HERMETIC_VITE_MENU_CSP_MISMATCH.
+ * Payment provider origins. These mirror `CARD_SDK_ORIGIN` and
+ * `CARD_API_ORIGIN` in `apps/menu/vite.config.ts` and in
+ * `apps/menu/src/state/card-tokenization.ts`. The storefront tokenizes the card
+ * inside the browser against the receiving account's public key, so the
+ * provider's library must be served from the provider's own domain — bundling
+ * it would put the integrity of the code that touches the card on us, which is
+ * what pulls the company into PCI-DSS scope. With Secure Fields it would also
+ * mean serving the iframes' own document from OUR origin, dismantling the
+ * isolation that makes them safer than plain inputs in the first place.
+ *
+ * A contract test compares these literals against the app's, because a mismatch
+ * here fails the hermetic build with HERMETIC_VITE_MENU_CSP_MISMATCH — and a
+ * red hermetic build is the furthest possible distance between the failure and
+ * its cause.
+ *
+ * THE SECOND ORIGIN IS NEW, and it is not decoration. The PagBank SDK encrypted
+ * locally: one origin covered everything. The Mercado Pago SDK does not —
+ * `getPaymentMethods` and `createCardToken` are NETWORK calls to the provider's
+ * API, and that is where the token is minted. Without this host in
+ * `connect-src` the form mounts, the iframes appear, the customer types
+ * everything, and the tap on "Pay" dies in the browser without a byte reaching
+ * the network: the worst possible moment to discover a missing directive.
  */
-const MENU_CARD_SDK_ORIGIN = "https://assets.pagseguro.com.br";
+const MENU_CARD_SDK_ORIGIN = "https://sdk.mercadopago.com";
+const MENU_CARD_API_ORIGIN = "https://api.mercadopago.com";
+
+/*
+ * The two of them, on ONE line, and the formatting is load-bearing.
+ *
+ * The contract test in `apps/menu/src/state/card-tokenization.test.ts` reads
+ * this file as TEXT and looks for the two names side by side — it cannot parse
+ * JavaScript, and a multi-line `new Set([...])` hides them from it. Keeping the
+ * pair in a named constant satisfies the test without a line that prettier
+ * would wrap right back apart, and it says what the pair IS: the provider's two
+ * origins, which always travel together in `connect-src`.
+ */
+const MENU_CARD_ORIGINS = [MENU_CARD_SDK_ORIGIN, MENU_CARD_API_ORIGIN];
 
 function menuContentSecurityPolicy(env) {
-  const connectSources = new Set(["'self'", MENU_CARD_SDK_ORIGIN]);
+  const connectSources = new Set(["'self'", ...MENU_CARD_ORIGINS]);
   if (env.VITE_API_URL) {
     try {
       connectSources.add(new URL(env.VITE_API_URL).origin);
@@ -115,7 +143,9 @@ function menuContentSecurityPolicy(env) {
     "img-src 'self' data: https:",
     "font-src 'self' data:",
     `connect-src ${[...connectSources].join(" ")}`,
-    // 3-D Secure challenge iframe, hosted by the provider.
+    // The three Secure Fields iframes are born from this origin. The card
+    // number, expiry and security code live inside documents served by the
+    // provider — never by us, and never inside our JavaScript's reach.
     `frame-src ${MENU_CARD_SDK_ORIGIN}`,
     "base-uri 'none'",
     "form-action 'none'",

@@ -76,46 +76,68 @@ export function onlinePixPolicy(
  *
  * As pecas:
  *   - a filial ligou (`mode === 'offered'`);
- *   - existe chave PUBLICA. Sem ela nao ha como cifrar no navegador, e a unica
- *     alternativa seria o numero do cartao passar pelo nosso servidor — que e
- *     exatamente o que esta frente inteira existe para impedir;
- *   - se a filial exige 3-D Secure, existe sessao 3DS. Exigir autenticacao e
- *     nao ter com que autenticar e uma promessa que quebra no ultimo passo.
+ *   - o TRILHO e um que esta loja sabe operar. Ver `CARD_PROVIDER` abaixo;
+ *   - existe chave PUBLICA. Sem ela nao ha como tokenizar no navegador, e a
+ *     unica alternativa seria o numero do cartao passar pelo nosso servidor —
+ *     que e exatamente o que esta frente inteira existe para impedir.
+ *
+ * SUMIU A TERCEIRA PECA ANTIGA: "se a filial exige 3-D Secure, existe sessao
+ * 3DS". Ela era verdadeira no trilho do PagBank, onde a autenticacao era pedida
+ * ANTES da cifra e sem sessao nao havia com que autenticar. No Mercado Pago o
+ * desafio volta na RESPOSTA da cobranca, entao nao ha nada para exigir aqui —
+ * e uma guarda que exigisse uma sessao que ninguem mais emite desligaria o
+ * cartao de todas as filiais, em silencio, com a aparencia de rigor.
  */
+
+/**
+ * O UNICO TRILHO QUE ESTA LOJA SABE TOKENIZAR.
+ *
+ * Constante, comparada com `===`, e sem `default`. O desenho e de falha
+ * FECHADA por um cenario concreto e caro: durante a migracao convivem filiais
+ * ja no Mercado Pago e envelopes antigos sem `provider`. Um `??` generoso aqui
+ * — "sem provider? deve ser o de sempre" — carregaria o SDK do PagBank contra
+ * a chave publica de uma conta do Mercado Pago. O cartao seria recusado no
+ * ultimo toque, sem mensagem util, e a filial passaria dias achando que o
+ * problema e do cliente.
+ *
+ * Nao oferecer cartao custa uma venda. Oferecer o cartao errado custa a venda
+ * TAMBEM, mais a confianca de quem digitou dezesseis digitos a toa.
+ */
+export const CARD_PROVIDER = 'mercadopago';
+
 export type OnlineCardPolicy = {
   offered: boolean;
+  /** `'none'` quando a loja nao oferece cartao — ver `CARD_OFF`. */
+  provider: typeof CARD_PROVIDER | 'none';
+  /** Chave publica DA CONTA DA FILIAL QUE RECEBE. */
   publicKey: string;
   /** Sempre >= 1 depois de normalizado: `0` do servidor vira `1` (a vista). */
   maxInstallments: number;
   minInstallmentCents: number;
-  threeDSecure: 'off' | 'required';
-  threeDSecureSession: string;
-  /** `SANDBOX`/`PROD`, ja no vocabulario que o SDK do provedor espera. */
-  environment: string;
 };
 
 /** Nunca oferecido, e o valor que todo caminho de ausencia devolve. */
 const CARD_OFF: OnlineCardPolicy = Object.freeze({
   offered: false,
+  provider: 'none',
   publicKey: '',
   maxInstallments: 1,
   minInstallmentCents: 0,
-  threeDSecure: 'off',
-  threeDSecureSession: '',
-  environment: 'SANDBOX',
 });
 
 export function onlineCardPolicy(
   card: OnlineCardPayment | null | undefined,
 ): OnlineCardPolicy {
   if (!card || card.mode !== 'offered') return CARD_OFF;
+  // `trim` antes da comparacao porque um espaco no fim de uma variavel de
+  // ambiente e o defeito mais banal que existe, e aqui ele desligaria o cartao
+  // de uma filial inteira sem deixar sintoma.
+  if ((card.provider ?? '').trim() !== CARD_PROVIDER) return CARD_OFF;
   const publicKey = (card.publicKey ?? '').trim();
-  const threeDSecure = card.threeDSecure === 'required' ? 'required' : 'off';
-  const threeDSecureSession = (card.threeDSecureSession ?? '').trim();
   if (!publicKey) return CARD_OFF;
-  if (threeDSecure === 'required' && !threeDSecureSession) return CARD_OFF;
   return {
     offered: true,
+    provider: CARD_PROVIDER,
     publicKey,
     // `Math.max(1, ...)` e o unico tratamento: uma filial que gravou `0` quis
     // dizer "a vista", nao "nenhuma forma de pagar".
@@ -124,12 +146,6 @@ export function onlineCardPolicy(
       Math.min(12, Math.trunc(card.maxInstallments) || 1),
     ),
     minInstallmentCents: Math.max(0, Math.trunc(card.minInstallmentCents) || 0),
-    threeDSecure,
-    threeDSecureSession,
-    // A traducao para o vocabulario do SDK mora AQUI e nao no componente: um
-    // `if` perdido no meio do formulario e como o ambiente errado passa a
-    // depender de quem escreveu a tela.
-    environment: card.environment === 'production' ? 'PROD' : 'SANDBOX',
   };
 }
 

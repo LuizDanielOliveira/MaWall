@@ -328,10 +328,10 @@ test('a forma escolhida se corrige quando a sacola cresce e passa do piso', () =
 
 const CARTAO_LIGADO = {
   mode: 'offered',
-  publicKey: 'CHAVE-PUBLICA',
+  provider: 'mercadopago',
+  publicKey: 'TEST-CHAVE-PUBLICA',
   maxInstallments: 6,
   minInstallmentCents: 1_000,
-  threeDSecure: 'off',
 } as const;
 
 test('loja sem o campo de cartao nao oferece cartao', () => {
@@ -358,7 +358,7 @@ test('loja sem o campo de cartao nao oferece cartao', () => {
 
 test('cartao SEM CHAVE PUBLICA nao e oferecido — a opcao some, nao fica cinza', () => {
   /*
-   * Sem chave publica nao ha como cifrar no navegador, e a unica alternativa
+   * Sem chave publica nao ha como tokenizar no navegador, e a unica alternativa
    * seria o numero do cartao passar pelo nosso servidor — que e exatamente o
    * que esta frente inteira existe para impedir. Entre nao vender e sair do
    * escopo PCI, nao vender.
@@ -369,27 +369,54 @@ test('cartao SEM CHAVE PUBLICA nao e oferecido — a opcao some, nao fica cinza'
   }
 });
 
-test('3DS exigido SEM sessao nao e oferecido', () => {
-  // Exigir autenticacao e nao ter com que autenticar e uma promessa que quebra
-  // no ultimo passo. Falhar aberto entregaria ao lojista uma cobranca sem
-  // autenticacao — e o estorno por contestacao e dele.
-  for (const sessao of [undefined, null, '']) {
-    assert.equal(
-      onlineCardPolicy({
-        ...CARTAO_LIGADO,
-        threeDSecure: 'required',
-        threeDSecureSession: sessao,
-      }).offered,
-      false,
-    );
+test('trilho desconhecido — ou ausente — NAO cai no SDK antigo', () => {
+  /*
+   * A FALHA FECHADA MAIS CARA DESTA MIGRACAO.
+   *
+   * Durante a troca convivem filiais ja no Mercado Pago e envelopes antigos sem
+   * `provider`. Um padrao generoso aqui — "sem provider? deve ser o de sempre"
+   * — carregaria o SDK do trilho anterior contra a chave publica de uma conta
+   * do Mercado Pago: o cartao seria recusado no ultimo toque, sem mensagem
+   * util, e a filial passaria dias achando que o problema e do cliente.
+   *
+   * Nao oferecer cartao custa uma venda. Oferecer o cartao errado custa a venda
+   * TAMBEM, mais a confianca de quem digitou dezesseis digitos a toa.
+   */
+  for (const trilho of [undefined, null, '', 'pagseguro', 'stripe', 'MERCADOPAGO']) {
+    const policy = onlineCardPolicy({ ...CARTAO_LIGADO, provider: trilho });
+    assert.equal(policy.offered, false, JSON.stringify(trilho));
+    assert.equal(policy.provider, 'none');
   }
+  const ligado = onlineCardPolicy({ ...CARTAO_LIGADO, provider: ' mercadopago ' });
+  // Espaco no fim de uma variavel de ambiente e o defeito mais banal que
+  // existe, e aqui ele desligaria o cartao de uma filial inteira sem sintoma.
+  assert.equal(ligado.offered, true);
+  assert.equal(ligado.provider, 'mercadopago');
+});
+
+test('os vestigios de 3DS do trilho anterior nao decidem mais nada', () => {
+  /*
+   * No PagBank a autenticacao era uma SESSAO pedida antes da cifra, e sem ela o
+   * cartao nao podia ser oferecido. No Mercado Pago o desafio volta na RESPOSTA
+   * da cobranca: nao ha o que pedir antes.
+   *
+   * Uma guarda que continuasse exigindo a sessao desligaria o cartao de TODAS
+   * as filiais, em silencio, com a aparencia de rigor — e o payload novo nem
+   * publica o campo. Por isso os dois valores extremos precisam dar no mesmo
+   * lugar: oferecido.
+   */
   assert.equal(
-    onlineCardPolicy({
-      ...CARTAO_LIGADO,
-      threeDSecure: 'required',
-      threeDSecureSession: 'SESSAO',
-    }).offered,
+    onlineCardPolicy({ ...CARTAO_LIGADO, threeDSecure: 'required' }).offered,
     true,
+  );
+  assert.equal(
+    onlineCardPolicy({ ...CARTAO_LIGADO, threeDSecure: 'off' }).offered,
+    true,
+  );
+  assert.equal(onlineCardPolicy(CARTAO_LIGADO).offered, true);
+  assert.ok(
+    !Object.hasOwn(onlineCardPolicy(CARTAO_LIGADO), 'threeDSecureSession'),
+    'a sessao 3DS nao pode sobreviver na politica: um campo que ninguem le e um campo que alguem volta a ler',
   );
 });
 
@@ -561,22 +588,24 @@ test('parcelas fora da faixa sao normalizadas, e nao viram tela quebrada', () =>
   );
 });
 
-test('o ambiente do provedor vem do SERVIDOR, nao do modo de build', () => {
+test('o ambiente NAO viaja mais para dentro da politica', () => {
   /*
-   * Apontar o SDK para producao com chave de teste (ou o contrario) produz uma
-   * recusa sem mensagem, no ultimo toque do fluxo. Quem sabe qual credencial
-   * foi usada e quem a usou.
+   * O SDK do PagBank recebia `env` e por isso a politica traduzia
+   * `production`/`sandbox` para o vocabulario dele (`PROD`/`SANDBOX`). O
+   * MercadoPago.js V2 nao recebe ambiente nenhum: quem escolhe e a propria
+   * chave publica (`TEST-...` contra `APP_USR-...`).
+   *
+   * Manter o campo traduzido seria pior que remove-lo. Ele pareceria
+   * significativo, nao steer nada, e no dia em que alguem o passasse adiante o
+   * SDK receberia `PROD` — vocabulario de OUTRO provedor — sem erro nenhum no
+   * caminho. O envelope continua trazendo o campo; a politica e que parou de
+   * repeti-lo.
    */
-  assert.equal(onlineCardPolicy(CARTAO_LIGADO).environment, 'SANDBOX');
-  assert.equal(
-    onlineCardPolicy({ ...CARTAO_LIGADO, environment: 'production' })
-      .environment,
-    'PROD',
-  );
-  assert.equal(
-    onlineCardPolicy({ ...CARTAO_LIGADO, environment: 'sandbox' }).environment,
-    'SANDBOX',
-  );
+  for (const ambiente of ['production', 'sandbox', undefined]) {
+    const policy = onlineCardPolicy({ ...CARTAO_LIGADO, environment: ambiente });
+    assert.equal(policy.offered, true);
+    assert.ok(!Object.hasOwn(policy, 'environment'));
+  }
 });
 
 /**
@@ -626,11 +655,10 @@ test('so-online mantem o cartao online, que tambem paga antes', () => {
       requiredAboveCents: 0,
       card: {
         mode: 'offered',
-        publicKey: 'PUB-KEY',
+        provider: 'mercadopago',
+        publicKey: 'APP_USR-PUB-KEY',
         maxInstallments: 6,
         minInstallmentCents: 500,
-        threeDSecure: 'off',
-        threeDSecureSession: '',
         environment: 'production',
       },
     },

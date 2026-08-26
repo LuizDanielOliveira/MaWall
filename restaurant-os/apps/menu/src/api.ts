@@ -196,10 +196,11 @@ export type PaymentIntent =
    * Irmao do `PIX_ONLINE` no que importa — o dinheiro entra ANTES de a loja
    * aceitar, e a filial precisa ter habilitado —, mas com uma diferenca que
    * governa o desenho inteiro desta frente: o Pix nao tem dado de portador, e
-   * o cartao tem. O numero, a validade e o CVV NUNCA cruzam o nosso servidor:
-   * eles sao cifrados no navegador com a chave PUBLICA do provedor e o que sai
-   * daqui e um blob opaco (ver `SealedCard`). E isso, e so isso, que mantem a
-   * empresa fora do escopo do PCI-DSS.
+   * o cartao tem. O numero, a validade e o CVV NUNCA cruzam o nosso servidor —
+   * e, desde a migracao para o Mercado Pago, nem sequer cruzam o nosso
+   * JavaScript: eles sao digitados dentro de iframes do provedor e o que sai
+   * daqui e um token de uso unico (ver `SealedCard`). E isso, e so isso, que
+   * mantem a empresa fora do escopo do PCI-DSS.
    */
   | "CARD_ONLINE";
 
@@ -228,59 +229,94 @@ export type OnlinePayment = {
  *   - `mode` nunca vale `required`. Exigir cartao seria trocar fraude por
  *     faturamento perdido, e quem exige pre-pagamento ja tem o Pix, que e mais
  *     barato para a loja e nao tem contestacao;
- *   - `publicKey` e a chave PUBLICA do provedor. Ela e o que permite cifrar o
- *     cartao no navegador — sem ela o formulario nao pode existir, porque a
- *     unica alternativa seria mandar o numero em claro para o nosso servidor;
+ *   - `provider` diz QUAL trilho. Ele e novo, e e a diferenca entre uma loja
+ *     que tokeniza com o SDK certo e uma que carrega o SDK antigo contra a
+ *     credencial de outro provedor — falha muda, no ultimo toque. A loja so
+ *     oferece cartao quando reconhece o valor (ver `onlineCardPolicy`);
+ *   - `publicKey` e a chave PUBLICA DA CONTA DA FILIAL QUE RECEBE, e nao mais
+ *     uma chave global do MaWall. Ela e o que permite tokenizar o cartao no
+ *     navegador — sem ela o formulario nao pode existir, porque a unica
+ *     alternativa seria mandar o numero em claro para o nosso servidor;
  *   - `maxInstallments`/`minInstallmentCents` sao a politica de parcelamento da
- *     filial. A tela nunca oferece uma parcela abaixo do piso;
- *   - `threeDSecure` e `threeDSecureSession` andam juntos: com `required` e sem
- *     sessao, o cartao NAO e oferecido. Falhar fechado aqui custa uma venda;
- *     falhar aberto entrega ao lojista uma cobranca sem autenticacao, e o
- *     estorno por contestacao e dele.
+ *     filial. A tela nunca oferece uma parcela abaixo do piso.
+ *
+ * OS CAMPOS DE 3-D SECURE SAIRAM DO CONTRATO E O NAVEGADOR PAROU DE LE-LOS.
+ * No desenho do PagBank a autenticacao era uma SESSAO pedida antes da cifra, e
+ * por isso `threeDSecureSession` viajava aqui. No Mercado Pago o desafio volta
+ * NA RESPOSTA da cobranca, como 402 com codigo proprio (ver
+ * `CARD_CHALLENGE_CODE`), entao nao ha o que pedir antes: a sessao deixou de
+ * existir e o modo deixou de decidir qualquer coisa nesta ponta.
+ *
+ * `threeDSecure` continua DECLARADO como opcional, e `threeDSecureSession` nao
+ * aparece mais em lugar nenhum. A assimetria e proposital: um payload de uma
+ * API anterior a esta frente (rollback, deploy pela metade) ainda traz os dois,
+ * e o parser precisa aceitar sem derrubar a loja — mas um campo que continua no
+ * TIPO e um campo que alguem volta a ler.
  */
 export type OnlineCardPayment = {
   mode: "disabled" | "offered";
-  /** Chave publica do provedor, usada SO no navegador. Nunca ha chave privada aqui. */
+  /**
+   * O trilho. Hoje so `mercadopago` e reconhecido; qualquer outro valor — e a
+   * AUSENCIA — desligam o cartao. Ver o comentario de `onlineCardPolicy`: cair
+   * no SDK antigo por engano cobraria na conta errada.
+   */
+  provider?: string | null;
+  /** Chave publica DA CONTA QUE RECEBE, usada SO no navegador. */
   publicKey: string | null;
   /** Teto de parcelas da filial. `1` = so a vista. */
   maxInstallments: number;
   /** Piso por parcela, em centavos. Abaixo disso a parcela nao e oferecida. */
   minInstallmentCents: number;
-  threeDSecure: "off" | "required";
-  /** Sessao 3DS de curta duracao, emitida pelo servidor. `null` fora do 3DS. */
-  threeDSecureSession?: string | null;
+  /** Vestigio do trilho anterior. O navegador nao le mais. */
+  threeDSecure?: "off" | "required" | null;
   /**
-   * Ambiente do provedor, porque quem sabe qual credencial foi usada e o
-   * SERVIDOR — nao o modo de build desta loja. Apontar o SDK para producao
-   * com chave de teste (ou o contrario) produz uma recusa sem mensagem, no
-   * ultimo toque do fluxo. Ausente vira `sandbox`, e isso nunca decide nada na
-   * pratica: uma API que nao publica este campo tambem nao publica `mode`, e
-   * sem `mode` o cartao nem aparece.
+   * Ambiente do provedor. NAO vai para o SDK: o MercadoPago.js V2 nao recebe
+   * ambiente — quem escolhe e a propria chave publica (`TEST-...` contra
+   * `APP_USR-...`). Continua no envelope porque o servidor continua sabendo, e
+   * porque um campo que some do contrato quebra quem ainda o valida.
    */
   environment?: "sandbox" | "production" | null;
 };
 
 /**
- * O CARTAO, DEPOIS DE CIFRADO — a UNICA coisa que sai deste navegador.
+ * O CARTAO, DEPOIS DE TOKENIZADO — a UNICA coisa que sai deste navegador.
  *
- * Nao ha PAN, nao ha validade, nao ha CVV, nao ha nome e nao ha CPF aqui
- * dentro: os cinco entram no cifrador do SDK do provedor e saem como
- * `encrypted`, que e opaco para nos e so o provedor sabe abrir. Um campo a
- * mais neste tipo — nem que fosse "so os quatro ultimos digitos" — seria um
- * campo a mais atravessando o nosso servidor, e a fronteira do escopo PCI e
- * literalmente a lista de campos deste objeto.
+ * Nao ha PAN, nao ha validade e nao ha CVV aqui dentro, e desta vez por um
+ * motivo mais forte que disciplina: os tres nunca estiveram no alcance do nosso
+ * JavaScript. Eles sao digitados dentro de iframes do provedor e lidos por ele
+ * (ver `state/card-tokenization.ts`). O que sai e `token`: um identificador de
+ * USO UNICO, emitido pelo SDK contra a chave publica da conta que recebe, que
+ * nao e reversivel e expira.
  *
- * `authenticationId` e o resultado do 3-D Secure, que tambem acontece no
- * navegador: o desafio do banco emissor aparece num iframe do proprio
- * provedor, e o que volta e um identificador — nunca a senha do cliente.
+ * A fronteira do escopo PCI e literalmente a lista de campos deste objeto. Um
+ * campo a mais aqui — nem que fosse "so os quatro ultimos digitos" — e um dado
+ * de portador a mais atravessando o nosso servidor, e a revisao que o
+ * acrescentar tem de justificar exatamente isso.
+ *
+ * SUMIRAM `encrypted` E `authenticationId`, e nao por renomeacao. `encrypted`
+ * era um blob que o PagBank sabia abrir; nao existe equivalente aqui, porque o
+ * token nao carrega o cartao — ele APONTA para um cartao guardado no provedor.
+ * `authenticationId` era a prova de um 3-D Secure feito ANTES da cobranca;
+ * nesse trilho a autenticacao acontece DEPOIS, como desafio na resposta, e um
+ * campo esperando um identificador que ninguem mais emite viraria um `null`
+ * eterno que alguem um dia leria como "nao autenticado".
+ *
+ * O espelho deste tipo no servidor e `CardOnlineChargeInput`
+ * (`services/api/src/payments/card-online-provider.port.ts`).
  */
 export type SealedCard = {
-  /** Blob opaco produzido pelo SDK do provedor, no navegador. */
-  encrypted: string;
+  /** Token de uso unico emitido pelo SDK do provedor, dentro do navegador. */
+  token: string;
   /** Parcelas escolhidas. `1` = a vista. */
   installments: number;
-  /** Identificador do 3DS autenticado, quando houve autenticacao. */
-  authenticationId?: string | null;
+  /** Bandeira como o provedor a nomeia: 'master' | 'visa' | 'elo' | ... */
+  paymentMethodId: string;
+  /** Emissor, quando o SDK resolve. Ausencia e legitima. */
+  issuerId?: string | null;
+  /** E-mail do pagador, quando o cliente informou. */
+  payerEmail?: string | null;
+  /** CPF do titular, so digitos, quando informado. */
+  payerDocument?: string | null;
 };
 
 /**
@@ -592,6 +628,69 @@ export class ShopError extends Error {
 export const SHOP_REFUSED = -1;
 
 /**
+ * OS DOIS 402 DO CARTAO — e por que eles precisam de codigos diferentes.
+ *
+ * O servidor responde 402 em dois desfechos que parecem o mesmo e mandam o
+ * cliente para lugares opostos:
+ *
+ *   - `PUBLIC_ORDER_CARD_DECLINED`: o emissor disse NAO. A saida e outro cartao
+ *     ou outra forma de pagamento;
+ *   - `PUBLIC_ORDER_CARD_CHALLENGE_REQUIRED`: o emissor quer AUTENTICAR o
+ *     portador (3-D Secure) antes de decidir. Ninguem recusou nada. Mostrar
+ *     "cartao recusado" aqui manda o cliente ligar para o banco a toa; mostrar
+ *     "pagamento aprovado" manda a cozinha separar comida que ninguem pagou.
+ *     As duas frases sao mentira, e por isso este desfecho precisa da terceira.
+ *
+ * A TELA REAGE AO CODIGO E NUNCA A FRASE. O servidor manda a mensagem em
+ * portugues e a loja a exibe onde ela e a melhor disponivel, mas casar por
+ * texto e como a traducao de uma palavra vira um ramo morto sem nenhum teste
+ * vermelho — e o ramo morto aqui e justamente o que impede a loja de dizer
+ * "pedido enviado" para uma compra que o banco ainda nao autorizou.
+ *
+ * O QUE O NAVEGADOR **NAO** RECEBE, e esta e a pendencia declarada: a URL do
+ * desafio (`externalResourceUrl`) e o `creq` do emissor NAO viajam neste
+ * envelope. O servidor os tem — `CardOnlineCharge.challenge`, em
+ * `services/api/src/payments/card-online-provider.port.ts` — e nao os publica,
+ * porque abrir o desafio exigiria postar um formulario num iframe do BANCO, com
+ * um formato que so a homologacao define (BLK-CARD-001) e num dominio que
+ * nenhuma CSP nossa conhece ainda. Enquanto isso a venda se perde DIZENDO o que
+ * aconteceu, que e a diferenca entre um cliente que tenta outra forma e um
+ * cliente olhando uma tela parada.
+ *
+ * Espelho dos literais em `public-order.service.ts`. Divergir aqui nao quebra
+ * typecheck nem build: produz a frase generica de recusa em cima do unico
+ * desfecho que precisava de explicacao propria.
+ */
+export const CARD_CHALLENGE_CODE = "PUBLIC_ORDER_CARD_CHALLENGE_REQUIRED";
+export const CARD_DECLINED_CODE = "PUBLIC_ORDER_CARD_DECLINED";
+
+/**
+ * O CODIGO QUE O SERVIDOR DECLAROU, quando ele declara um.
+ *
+ * O transporte carimba `http_<status>` em toda falha de servidor, e isso
+ * bastava enquanto STATUS e DESFECHO eram a mesma coisa. Deixaram de ser: os
+ * dois 402 do cartao pedem frases opostas na tela, e a unica coisa que os
+ * distingue e o `code` do corpo — que o proprio servidor documenta como
+ * existindo "para a loja poder reagir sem depender da frase em portugues".
+ *
+ * A FORMA E CONFERIDA ANTES DE ADOTAR, e nao por desconfianca do nosso backend:
+ * este valor acaba gravado no `localStorage` do aparelho (`markRejected`), e a
+ * rota e publica e anonima. Um `code` sem teto e sem alfabeto seria um canal
+ * para empurrar bytes arbitrarios para dentro do armazenamento do cliente por
+ * cima de uma resposta de erro. Fora do formato, fica o `http_<status>` de
+ * sempre — que nunca mente, so diz menos.
+ */
+function serverDeclaredCode(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== "object" || !("code" in payload)) {
+    return fallback;
+  }
+  const code = (payload as { code?: unknown }).code;
+  return typeof code === "string" && /^[A-Z][A-Z0-9_]{2,63}$/.test(code)
+    ? code
+    : fallback;
+}
+
+/**
  * Raiz da API.
  *
  * Em produção o storefront vive em domínio PRÓPRIO — separado do admin e da
@@ -680,7 +779,9 @@ async function attempt<T>(
       message,
       error.retryAfterSeconds,
       error.kind,
-      error.code,
+      // O `code` do CORPO ganha do `http_<status>` do transporte quando ele
+      // existe e tem forma. Ver `serverDeclaredCode`.
+      serverDeclaredCode(body, error.code),
       error.schemaId,
     );
   }
@@ -837,11 +938,11 @@ export const api = {
  *
  * Ele nao pode viver dentro do `snapshot`. O snapshot e o comando CONGELADO em
  * `localStorage` (`state/public-order-transaction.ts`), guardado por sete dias
- * para o caso de a rede cair no meio do envio; gravar o blob do cartao ali
- * significaria dado de portador — cifrado, mas ainda dado de portador —
- * persistido no aparelho, sobrevivendo ao pedido, ao F5 e a quem pegar o
- * celular depois. E o blob do provedor e de uso unico e expira: um replay dele
- * dias depois nao pagaria nada, so deixaria o rastro.
+ * para o caso de a rede cair no meio do envio; gravar o token do cartao ali
+ * significaria dado de portador — um ponteiro para ele, mas ainda dado de
+ * portador — persistido no aparelho, sobrevivendo ao pedido, ao F5 e a quem
+ * pegar o celular depois. E o token do provedor e de uso unico e expira: um
+ * replay dele dias depois nao pagaria nada, so deixaria o rastro.
  *
  * Por isso a costura e AQUI, no ultimo instante antes do `fetch`, por
  * concatenacao de texto e nao por `JSON.parse`/`stringify`: reserializar
@@ -853,7 +954,7 @@ export const api = {
  * CONSEQUENCIA ACEITA: uma recuperacao pos-timeout reenvia os mesmos bytes SEM
  * o cartao. Se o primeiro POST chegou, a chave idempotente devolve o mesmo
  * resultado e esta certo; se nao chegou, o servidor recusa por falta do cartao
- * e o cliente digita de novo — que e o unico desfecho honesto, porque o blob
+ * e o cliente digita de novo — que e o unico desfecho honesto, porque o token
  * de uso unico ja nao valia mesmo.
  */
 export function sealCardIntoSnapshot(

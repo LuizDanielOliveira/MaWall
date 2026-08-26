@@ -124,11 +124,12 @@ function loadHermeticPublicProfile(): HermeticPublicProfile | null {
  * da API de Static Images, coberta por `img-src https:`.
  */
 function connectSources(env: Record<string, string>): string[] {
-  // O CDN do provedor de pagamento entra aqui além do `script-src`: a
-  // biblioteca de criptografia conversa com o provedor durante o 3-D Secure, e
-  // uma permissão só para baixar o script deixaria a autenticação morrer no
-  // meio. Ver o comentário de `CARD_SDK_ORIGIN`.
-  const out = new Set<string>(["'self'", CARD_SDK_ORIGIN]);
+  // As DUAS origens do provedor de pagamento entram aqui além do `script-src`.
+  // O CDN porque a biblioteca busca recursos próprios; a API porque é ela quem
+  // resolve a bandeira e emite o token do cartão — sem ela, o formulário monta,
+  // o cliente digita tudo e o toque em "Pagar" morre no navegador sem um byte
+  // na rede. Ver o comentário de `CARD_SDK_ORIGIN`.
+  const out = new Set<string>(["'self'", CARD_SDK_ORIGIN, CARD_API_ORIGIN]);
   if (env.VITE_API_URL) {
     try {
       out.add(new URL(env.VITE_API_URL).origin);
@@ -248,31 +249,47 @@ function buildIdentityPlugin(
 }
 
 /**
- * O CDN DO PROVEDOR DE PAGAMENTO — a única origem externa de script desta loja.
+ * AS DUAS ORIGENS DO PROVEDOR DE PAGAMENTO — as únicas externas desta loja.
  *
- * Ela existe por uma razão de conformidade, não de conveniência: o cartão de
- * crédito é cifrado NO NAVEGADOR com a chave pública do provedor, e a
- * biblioteca que faz isso tem de vir do domínio dele. Empacotá-la aqui
- * significaria assumir a integridade do código que toca o número do cartão — e
- * é exatamente isso que arrasta a empresa para dentro do escopo do PCI-DSS.
+ * Elas existem por uma razão de conformidade, não de conveniência: o cartão é
+ * TOKENIZADO no navegador pelo SDK do provedor, dentro de iframes hospedados
+ * por ele. Empacotar a biblioteca aqui significaria assumir a integridade do
+ * código que toca o número do cartão — e, com Secure Fields, significaria
+ * servir da NOSSA origem o documento dos campos, que é desmontar exatamente o
+ * isolamento que os torna melhores que os inputs do trilho anterior.
  *
- * Precisa aparecer em três diretivas, e cada uma cobre um pedaço do fluxo:
- *   `script-src`   a biblioteca em si;
- *   `connect-src`  as chamadas que ela faz ao provedor (3-D Secure);
- *   `frame-src`    o desafio do banco emissor, que abre num iframe do provedor.
+ * SÃO DUAS PORQUE O TRILHO MUDOU. O SDK do PagBank cifrava localmente e uma
+ * origem cobria tudo. O do Mercado Pago faz CHAMADAS DE REDE para resolver a
+ * bandeira (`getPaymentMethods`) e emitir o token (`createCardToken`), e essas
+ * chamadas saem para `api.mercadopago.com` — um host diferente do que serve o
+ * script. Uma CSP com só o CDN produz o pior defeito possível: a tela carrega,
+ * os campos aparecem, o cliente digita tudo e o toque em "Pagar" é barrado pelo
+ * navegador antes de qualquer byte sair.
  *
- * O valor tem de bater, byte a byte, com `CARD_SDK_ORIGIN` em
- * `src/state/card-tokenization.ts` e com o espelho hermético em
+ * Onde cada uma entra, e por quê:
+ *   `script-src`   o CDN — a biblioteca em si;
+ *   `connect-src`  o CDN e a API — os recursos da lib e a tokenização;
+ *   `frame-src`    o CDN — os três iframes dos Secure Fields nascem dele.
+ *
+ * O QUE ESTA POLÍTICA NÃO COBRE, e é pendência declarada: o desafio 3-D Secure
+ * abre num iframe do BANCO EMISSOR, num domínio que só se conhece na resposta
+ * da cobrança. Não há host para listar aqui antes da homologação, e por isso
+ * esta loja ainda não abre o desafio — ela o reconhece e diz a verdade sobre
+ * ele (ver `cardChallengeOf` em `src/state/card-tokenization.ts`).
+ *
+ * Os valores têm de bater, byte a byte, com `CARD_SDK_ORIGIN`/`CARD_API_ORIGIN`
+ * em `src/state/card-tokenization.ts` e com o espelho hermético em
  * `scripts/lib/hermetic-vite-build.mjs` — um teste de contrato compara os três,
  * porque divergir aqui produz uma tela que aceita os dados e falha no último
- * toque, com o navegador barrando antes de qualquer byte sair.
+ * toque, ou, no candidato, um build que morre em HERMETIC_VITE_MENU_CSP_MISMATCH.
  *
  * ISTO NÃO LIGA NADA. O formulário de cartão só aparece quando a filial
  * publica a política, o que depende da capability `PUBLIC_CARD_ONLINE` —
  * fechada por BLK-CARD-001, que é decisão humana pendente. A permissão fica
  * pronta; a porta continua trancada do outro lado.
  */
-const CARD_SDK_ORIGIN = 'https://assets.pagseguro.com.br';
+const CARD_SDK_ORIGIN = 'https://sdk.mercadopago.com';
+const CARD_API_ORIGIN = 'https://api.mercadopago.com';
 
 function buildCsp(env: Record<string, string>): string {
   return [
@@ -292,8 +309,9 @@ function buildCsp(env: Record<string, string>): string {
     // existe nesta diretiva.
     "font-src 'self' data:",
     `connect-src ${connectSources(env).join(' ')}`,
-    // O desafio 3-D Secure abre num iframe do provedor. Sem esta diretiva, a
-    // autenticacao do banco emissor e barrada e o cartao nunca e aprovado.
+    // Os tres campos seguros (numero, validade, codigo) sao iframes servidos
+    // pelo CDN do provedor. Sem esta diretiva eles nao nascem, e o formulario
+    // abre com tres retangulos vazios que nao respondem ao toque.
     `frame-src ${CARD_SDK_ORIGIN}`,
     // `frame-ancestors` NAO entra aqui: a especificacao manda o navegador IGNORAR
     // essa diretiva quando ela chega por <meta>, e o console avisa isso. A

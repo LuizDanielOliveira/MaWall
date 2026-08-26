@@ -1,69 +1,187 @@
 import type { SealedCard } from '../api.ts';
-import type { CardFields } from './card-form.ts';
-import type { OnlineCardPolicy } from './online-payment.ts';
+import type { CardHolderFields } from './card-form.ts';
 
 /**
- * A FRONTEIRA DO ESCOPO PCI — e ela é este arquivo, literalmente.
+ * A FRONTEIRA DO ESCOPO PCI — e ela ficou MAIS ESTREITA que a anterior.
  *
- * O número do cartão, a validade, o CVV, o nome e o CPF do portador entram
- * aqui e não saem. O que sai é `SealedCard`: um blob que o SDK do provedor
- * cifrou com a chave PÚBLICA dele, no navegador, e que só ele consegue abrir.
- * Nosso servidor nunca vê o PAN — não em log, não em DTO, não em banco — e é
- * exatamente isso que mantém a empresa FORA do escopo do PCI-DSS.
+ * O trilho antigo (PagBank) era: os nossos `<input>` do React seguravam o
+ * número, a validade e o CVV, e o SDK cifrava os valores que NÓS líamos. Isso
+ * já mantinha o PAN fora do servidor, mas não fora do nosso JavaScript: os
+ * dezesseis dígitos passavam por `useState`, por props, por um `onChange` a
+ * cada tecla, e por qualquer coisa que alguém pendurasse ali sem perceber.
  *
- * POR QUE O SDK VEM DO CDN DELES E NÃO DO NOSSO PACOTE. Não é preguiça nem
- * economia de bytes: hospedar a biblioteca de criptografia do provedor
- * significaria que a integridade do código que toca o cartão passa a ser
- * responsabilidade nossa — e é isso que puxa a empresa de volta para dentro do
- * escopo, com auditoria de mudança sobre cada byte servido. A lib mora no
- * domínio deles, versionada por eles.
+ * O trilho novo (Mercado Pago Secure Fields) tira o PAN até do navegador NOSSO:
+ * os campos de número, validade e código de segurança são IFRAMES hospedados
+ * pelo provedor, montados dentro de retângulos que emprestamos. O que o cliente
+ * digita nasce e morre dentro do documento DELES. Nosso código não tem como ler
+ * — não há `value` a que ele tenha acesso, não há evento que carregue o valor,
+ * não há `ref` que aponte para dentro. Um `console` esquecido nesta loja não
+ * teria o que registrar, porque a informação nunca esteve no alcance dele.
+ *
+ * POR QUE ISSO IMPORTA e não é preciosismo: com os inputs próprios, a prova de
+ * que o PAN não vaza era uma prova sobre o COMPORTAMENTO do nosso código, e
+ * comportamento se altera numa linha. Com os iframes, é uma prova sobre a
+ * ARQUITETURA — origem diferente, política de mesma-origem do navegador no meio
+ * —, e ela não some porque alguém acrescentou uma telemetria.
+ *
+ * O QUE ATRAVESSA O NOSSO JAVASCRIPT, e é bom dizer com todas as letras: o BIN
+ * (os seis primeiros dígitos), que o SDK devolve num evento para que se possa
+ * perguntar a bandeira. BIN não é PAN: ele identifica o EMISSOR e a faixa do
+ * produto, é o mesmo para milhões de cartões, não identifica portador e não
+ * paga nada. Ele existe aqui por uma razão concreta — a API de cobrança exige
+ * `paymentMethodId`, e quem sabe traduzir `411111` em `visa` é o provedor.
+ *
+ * O QUE SAI DAQUI não é mais um blob cifrado: é um CARD TOKEN de uso único
+ * (`SealedCard.token`), emitido pelo provedor dentro do navegador contra a
+ * chave pública DA CONTA QUE RECEBE. Ele não é reversível, não vale duas vezes
+ * e expira.
+ *
+ * POR QUE O SDK VEM DO CDN DELES E NÃO DO NOSSO PACOTE. Mesma razão de antes, e
+ * agora com um segundo motivo: hospedar a biblioteca significaria assumir a
+ * integridade do código que toca o cartão — e, com Secure Fields, significaria
+ * também servir o documento dos iframes da NOSSA origem, que é literalmente
+ * desmontar o isolamento que os torna melhores que os inputs antigos.
  *
  * CARREGADO SOB DEMANDA, e só quando o cliente escolhe cartão. Quem paga em
  * dinheiro — a maioria — não busca nada.
  *
- * TUDO DESLIGADO POR PADRÃO. Nada disto aparece enquanto a filial não
- * publicar a política de cartão, o que hoje nenhuma API faz: a capability
+ * TUDO DESLIGADO POR PADRÃO. Nada disto aparece enquanto a filial não publicar
+ * a política de cartão, o que hoje nenhuma API faz: a capability
  * `PUBLIC_CARD_ONLINE` está fechada por BLK-CARD-001, que é decisão humana
  * (provedor, KYC, 3DS, antifraude, escopo PCI) e não pendência técnica.
+ *
+ * NADA AQUI FOI MEDIDO CONTRA A API REAL DO MERCADO PAGO. A forma da biblioteca
+ * descrita abaixo vem da documentação pública do MercadoPago.js V2 e do que a
+ * porta do servidor já declara (`services/api/src/payments/
+ * card-online-provider.port.ts`); nenhuma chamada desta loja saiu para
+ * `sdk.mercadopago.com` num navegador de verdade, porque a homologação é
+ * justamente o que BLK-CARD-001 trava. Onde este arquivo diz "o SDK devolve X",
+ * leia "a documentação do provedor diz que devolve X".
  */
 
 /**
  * O endereço da biblioteca do provedor.
  *
  * Constante e exportada de propósito: ela precisa bater, byte a byte, com o
- * `script-src` da CSP em `vite.config.ts` e em `serve.mjs`. Um host aqui que a
- * política não permite é uma tela que carrega, aceita os dados e falha no
- * último toque — com o navegador barrando antes de qualquer requisição sair.
+ * `script-src` da CSP em `vite.config.ts` e com o espelho hermético do release
+ * candidate. Um host aqui que a política não permite é uma tela que carrega,
+ * aceita os dados e falha no último toque — com o navegador barrando antes de
+ * qualquer requisição sair.
  */
-export const CARD_SDK_ORIGIN = 'https://assets.pagseguro.com.br';
-export const CARD_SDK_URL = `${CARD_SDK_ORIGIN}/checkout-sdk-js/rc/dist/browser/pagseguro.min.js`;
+export const CARD_SDK_ORIGIN = 'https://sdk.mercadopago.com';
+export const CARD_SDK_URL = `${CARD_SDK_ORIGIN}/js/v2`;
+
+/**
+ * A SEGUNDA ORIGEM, e ela é nova nesta migração.
+ *
+ * O SDK do PagBank cifrava localmente: uma origem bastava para tudo. O do
+ * Mercado Pago não — `getPaymentMethods` e `createCardToken` são chamadas de
+ * REDE para a API do provedor, e é lá que o token nasce. Sem este host em
+ * `connect-src`, o formulário monta, os iframes aparecem, o cliente digita
+ * tudo e o toque em "Pagar" morre no navegador sem um byte na rede: o pior
+ * momento possível para descobrir uma diretiva faltando.
+ */
+export const CARD_API_ORIGIN = 'https://api.mercadopago.com';
 
 /** Teto de espera do script. Ver `api.ts`: rede sem teto não falha, trava. */
 export const CARD_SDK_TIMEOUT_MS = 12_000;
 
 /**
+ * ONDE OS IFRAMES DO PROVEDOR ENTRAM — por NOME, e não por referência.
+ *
+ * O SDK recebe o id do contêiner como string e procura o elemento sozinho. Um
+ * id digitado duas vezes na página, ou escrito diferente aqui e no JSX, é um
+ * campo que simplesmente não aparece — sem erro, sem aviso, com o resto do
+ * formulário funcionando. Constante compartilhada é o que impede isso.
+ */
+export const SECURE_FIELD_IDS = Object.freeze({
+  cardNumber: 'card-secure-number',
+  expirationDate: 'card-secure-expiry',
+  securityCode: 'card-secure-cvc',
+});
+
+export type SecureFieldKind = keyof typeof SECURE_FIELD_IDS;
+
+/**
  * O QUE ESTA LOJA USA DO SDK — e nada além disso.
  *
- * O tipo é nosso e descreve a superfície mínima. Duas razões: o SDK não
- * publica tipos que possamos consumir sem empacotá-lo, e uma superfície
- * estreita é o que permite um teste injetar um dublê e provar o caminho todo
- * sem rede — inclusive as recusas, que são o caminho que mais quebra.
+ * O tipo é nosso e descreve a superfície mínima. Duas razões: o SDK não publica
+ * tipos que possamos consumir sem empacotá-lo, e uma superfície estreita é o
+ * que permite um teste injetar um dublê e provar o caminho todo sem rede —
+ * inclusive as recusas, que são o caminho que mais quebra.
+ *
+ * Repare no que NÃO existe aqui: nenhum método que aceite número, validade ou
+ * código de segurança. Não é omissão — é a forma do provedor, e é ela que
+ * torna impossível esta loja enviar o PAN mesmo que alguém queira.
  */
-export type CardSdk = {
-  encryptCard(input: Record<string, string>): {
-    encryptedCard?: string | null;
-    hasErrors?: boolean;
-    errors?: unknown;
-  };
-  /** Prepara a sessão 3DS. Só existe quando a filial exige autenticação. */
-  setUp?(input: { session: string; env: string }): void;
-  authenticate3DS?(input: Record<string, unknown>): Promise<{
-    status?: string;
-    id?: string | null;
-  }>;
+export type CardSdkField = {
+  /** Recebe o id do contêiner. O iframe nasce dentro dele. */
+  mount(containerId: string): unknown;
+  unmount?(): unknown;
+  /**
+   * `binChange` é o único evento que esta loja escuta, e ele carrega o BIN —
+   * nunca o número. Ver o cabeçalho do arquivo.
+   */
+  on?(
+    event: string,
+    handler: (payload: { bin?: string | null } | null) => void,
+  ): unknown;
 };
 
-type SdkHost = {
+export type CardSdkFields = {
+  create(
+    kind: SecureFieldKind,
+    options?: Record<string, unknown>,
+  ): CardSdkField;
+  /**
+   * O token nasce aqui, e repare no que entra: SÓ os dados do titular. O
+   * número, a validade e o código são lidos pelo SDK de dentro dos iframes
+   * dele, sem passar por nós.
+   */
+  createCardToken(
+    input: Record<string, string>,
+  ): Promise<{ id?: string | null } | null>;
+};
+
+export type CardSdk = {
+  fields: CardSdkFields;
+  /** Traduz o BIN em bandeira e emissor. Ver `resolvePaymentMethod`. */
+  getPaymentMethods(input: { bin: string }): Promise<{
+    results?:
+      | readonly {
+          id?: string | null;
+          issuer?: { id?: string | number | null } | null;
+        }[]
+      | null;
+  } | null>;
+};
+
+/**
+ * O SDK do Mercado Pago é uma CLASSE, e não um objeto pronto.
+ *
+ * Diferença estrutural em relação ao PagBank, e ela governa o desenho deste
+ * módulo: a chave pública entra no CONSTRUTOR, não em cada chamada. Como a
+ * chave agora é a da conta da filial que recebe (e não mais um valor global do
+ * MaWall), instanciar cedo demais — antes de a política chegar — produziria um
+ * SDK amarrado à conta errada, cobrando na conta errada, sem nenhum sintoma no
+ * caminho.
+ */
+export type CardSdkConstructor = new (
+  publicKey: string,
+  options?: { locale?: string },
+) => CardSdk;
+
+/**
+ * O PEDACINHO DO NAVEGADOR QUE O CARREGADOR TOCA — e o motivo de ele ser
+ * injetável.
+ *
+ * Exportado porque `apps/menu` não tem renderizador de DOM nos testes: sem um
+ * host substituível, o caminho que MAIS quebra em produção (CDN fora do ar,
+ * bloqueador de conteúdo, rede que trava sem falhar) seria o único sem nenhuma
+ * cobertura — e ele é o caminho que decide se o cliente vê um erro explicado ou
+ * um botão parado.
+ */
+export type CardSdkHost = {
   document: Pick<Document, 'createElement' | 'querySelector'> & {
     head: Pick<HTMLHeadElement, 'appendChild'>;
   };
@@ -75,24 +193,24 @@ type SdkHost = {
 /**
  * A busca em voo, para dois toques não baixarem o script duas vezes.
  *
- * Guardar a PROMESSA e não o SDK é o que torna a segunda chamada gratuita
- * mesmo antes de a primeira terminar — e a falha limpa o cache, porque uma
- * rede que caiu uma vez precisa poder ser tentada de novo.
+ * Guardar a PROMESSA e não o SDK é o que torna a segunda chamada gratuita mesmo
+ * antes de a primeira terminar — e a falha limpa o cache, porque uma rede que
+ * caiu uma vez precisa poder ser tentada de novo.
  */
-let pending: Promise<CardSdk> | null = null;
+let pending: Promise<CardSdkConstructor> | null = null;
 
-function hostOf(host?: SdkHost): SdkHost {
+function hostOf(host?: CardSdkHost): CardSdkHost {
   if (host) return host;
   return {
-    document: document as unknown as SdkHost['document'],
+    document: document as unknown as CardSdkHost['document'],
     global: window as unknown as Record<string, unknown>,
   };
 }
 
-function sdkFrom(global: Record<string, unknown>): CardSdk | null {
-  const candidate = global.PagSeguro as CardSdk | undefined;
-  return candidate && typeof candidate.encryptCard === 'function'
-    ? candidate
+function sdkFrom(global: Record<string, unknown>): CardSdkConstructor | null {
+  const candidate = global.MercadoPago;
+  return typeof candidate === 'function'
+    ? (candidate as CardSdkConstructor)
     : null;
 }
 
@@ -100,18 +218,18 @@ function sdkFrom(global: Record<string, unknown>): CardSdk | null {
  * Traz a biblioteca do provedor, uma vez.
  *
  * Rejeita — em vez de resolver com um objeto vazio — quando o script carrega
- * mas não expõe `encryptCard`. Esse caso é real (CDN servindo uma página de
- * erro com 200, bloqueador de conteúdo devolvendo um stub) e resolver aqui
- * levaria a falha para dentro do `encryptCard`, onde ela já teria os dados do
- * cartão em mãos.
+ * mas não expõe o construtor. Esse caso é real (CDN servindo uma página de erro
+ * com 200, bloqueador de conteúdo devolvendo um stub) e resolver aqui levaria a
+ * falha para dentro da tokenização, ou seja, depois de o cliente ter digitado
+ * tudo.
  */
-export function loadCardSdk(host?: SdkHost): Promise<CardSdk> {
+export function loadCardSdk(host?: CardSdkHost): Promise<CardSdkConstructor> {
   const scope = hostOf(host);
   const ready = sdkFrom(scope.global);
   if (ready) return Promise.resolve(ready);
   if (pending) return pending;
 
-  pending = new Promise<CardSdk>((resolve, reject) => {
+  pending = new Promise<CardSdkConstructor>((resolve, reject) => {
     const timeoutMs = scope.timeoutMs ?? CARD_SDK_TIMEOUT_MS;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const settle = (error: Error | null) => {
@@ -145,7 +263,7 @@ export function loadCardSdk(host?: SdkHost): Promise<CardSdk> {
 }
 
 /** Busca antecipada: o cliente tocou em "Cartão agora" e ainda vai digitar. */
-export function prefetchCardSdk(host?: SdkHost): void {
+export function prefetchCardSdk(host?: CardSdkHost): void {
   void loadCardSdk(host).catch(() => {
     // Silêncio proposital, igual ao `prefetchCheckout`: o erro pertence ao
     // momento em que o cliente aperta "Pagar", não a uma busca que ele nem
@@ -153,191 +271,217 @@ export function prefetchCardSdk(host?: SdkHost): void {
   });
 }
 
-export type SealFailureReason =
-  | 'sdk'
-  | 'encrypt'
-  | 'three_ds_failed'
-  | 'three_ds_rejected';
+/**
+ * O SDK AMARRADO À CONTA QUE RECEBE.
+ *
+ * Existe como função própria — e não como um `new` solto no componente — porque
+ * é o único ponto em que a chave pública da filial encontra a biblioteca. Um
+ * `new` a mais em outro lugar seria uma segunda instância, possivelmente com
+ * outra chave, e "de quem é o dinheiro?" voltaria a ser uma pergunta que o
+ * código responde por acidente.
+ *
+ * `locale` não é enfeite: ele decide o idioma das mensagens que aparecem DENTRO
+ * dos iframes do provedor — os únicos textos desta tela que não passam por
+ * `card-strings.ts`. Sem ele o cliente brasileiro lê "Invalid card number" no
+ * meio de um formulário em português.
+ */
+export function createCardSdk(
+  Sdk: CardSdkConstructor,
+  publicKey: string,
+  locale = 'pt-BR',
+): CardSdk {
+  return new Sdk(publicKey, { locale });
+}
+
+export type SecureFieldsHandle = {
+  /**
+   * O BIN mais recente, ou `null` enquanto o cliente não digitou o suficiente.
+   * Ver o cabeçalho: BIN não é PAN.
+   */
+  bin(): string | null;
+  destroy(): void;
+};
+
+/**
+ * MONTA OS TRÊS IFRAMES DO PROVEDOR nos retângulos que a tela emprestou.
+ *
+ * Devolve `null` quando qualquer um dos três não sobe. Falha fechada, e por um
+ * motivo que só aparece em produção: um formulário com dois campos montados e o
+ * terceiro faltando parece um formulário incompleto por CSS, não por erro — o
+ * cliente preenche o que vê, aperta "Pagar" e leva uma recusa que ninguém sabe
+ * explicar. Melhor não oferecer o cartão do que oferecer um campo a menos.
+ *
+ * O `destroy` existe porque o cliente pode trocar de forma de pagamento e
+ * voltar: iframes órfãos empilhados no mesmo contêiner é como o campo passa a
+ * mostrar o que foi digitado antes.
+ */
+export function mountSecureFields(
+  sdk: CardSdk,
+  placeholders?: Partial<Record<SecureFieldKind, string>>,
+): SecureFieldsHandle | null {
+  const created: CardSdkField[] = [];
+  let bin: string | null = null;
+  try {
+    for (const kind of ['cardNumber', 'expirationDate', 'securityCode'] as const) {
+      const field = sdk.fields.create(kind, {
+        placeholder: placeholders?.[kind] ?? '',
+      });
+      field.mount(SECURE_FIELD_IDS[kind]);
+      created.push(field);
+      if (kind === 'cardNumber' && typeof field.on === 'function') {
+        field.on('binChange', (payload) => {
+          const value = payload?.bin ?? null;
+          // Só dígitos, e no máximo oito: é o que o provedor devolve e o que a
+          // consulta de bandeira aceita. Repassar o que vier sem conferir
+          // transformaria um evento inesperado numa consulta malformada.
+          bin =
+            typeof value === 'string' && /^\d{6,8}$/.test(value) ? value : null;
+        });
+      }
+    }
+  } catch {
+    for (const field of created) field.unmount?.();
+    return null;
+  }
+  return {
+    bin: () => bin,
+    destroy: () => {
+      for (const field of created) {
+        try {
+          field.unmount?.();
+        } catch {
+          // Desmontar já desmontado não é falha, e propagar aqui derrubaria a
+          // limpeza do componente por causa de um iframe que já morreu.
+        }
+      }
+    },
+  };
+}
+
+export type SealFailureReason = 'sdk' | 'fields' | 'brand' | 'tokenize';
 
 export type SealResult =
   | { ok: true; sealed: SealedCard }
   | { ok: false; reason: SealFailureReason };
 
+export type ResolvedPaymentMethod = {
+  paymentMethodId: string;
+  issuerId: string | null;
+};
+
 /**
- * O ÚNICO LUGAR DA LOJA QUE MONTA O PACOTE COM OS DADOS DO CARTÃO.
+ * A BANDEIRA, PERGUNTADA AO PROVEDOR — e não adivinhada por nós.
  *
- * Recebe os campos crus, chama o `encryptCard` do provedor e devolve APENAS o
- * blob. Nada aqui registra, mede, guarda ou repassa o que entrou: não há
- * `console`, não há telemetria, não há retorno com os quatro últimos dígitos —
- * a fronteira do escopo PCI é a lista de campos de `SealedCard`, e um campo a
- * mais nele é um campo a mais atravessando o nosso servidor.
+ * O trilho antigo tinha uma tabela de prefixos nossa (`detectBrand`), porque o
+ * que ela decidia era cosmético: quantos dígitos tem o CVV e onde pôr espaço. A
+ * tabela podia envelhecer sem custo.
  *
- * O CPF ENTRA NA CRIPTOGRAFIA e não numa chave ao lado. É a diferença entre um
- * dado do portador cifrado e um dado do portador em claro no nosso corpo de
- * requisição — e a segunda opção coloca a empresa dentro do escopo por causa
- * de um campo de antifraude.
+ * Agora `paymentMethodId` é campo OBRIGATÓRIO da cobrança (ver
+ * `CardOnlineChargeInput` na porta do servidor) e o vocabulário é o do provedor
+ * — `master`, e não `mastercard`. Uma tabela nossa aqui erraria o nome de um
+ * cartão perfeitamente bom, e o defeito apareceria como recusa no último toque.
+ * Quem tem a lista atualizada é quem cobra.
+ *
+ * `issuerId` pode faltar e isso é legítimo: a porta do servidor declara a
+ * ausência como aceitável. Inventar um número aqui seria afirmar um emissor que
+ * ninguém resolveu.
  */
-export function sealCard(
+export async function resolvePaymentMethod(
   sdk: CardSdk,
-  fields: CardFields,
-  input: { publicKey: string; installments: number; authenticationId?: string },
-): SealResult {
-  const digits = fields.number.replace(/\D+/g, '');
-  const expiry = fields.expiry.replace(/\D+/g, '');
-  const encrypted = sdk.encryptCard({
-    publicKey: input.publicKey,
-    holder: fields.holder.trim().replace(/\s+/g, ' '),
-    number: digits,
-    expMonth: expiry.slice(0, 2),
-    expYear: `20${expiry.slice(2, 4)}`,
-    securityCode: fields.cvc.replace(/\D+/g, ''),
-    taxId: fields.taxId.replace(/\D+/g, ''),
-  });
-  if (encrypted.hasErrors === true || !encrypted.encryptedCard) {
-    return { ok: false, reason: 'encrypt' };
-  }
-  return {
-    ok: true,
-    sealed: {
-      encrypted: encrypted.encryptedCard,
-      installments: input.installments,
-      authenticationId: input.authenticationId ?? null,
-    },
-  };
-}
-
-/**
- * O QUE O 3-D SECURE RESPONDE, traduzido para as três coisas que a tela faz.
- *
- * `AUTH_FLOW_COMPLETED` é o desfecho bom, com ou sem desafio na tela do banco.
- * `AUTH_NOT_SUPPORTED` é o emissor que não participa do protocolo: seguir sem
- * autenticação é legítimo, e é o próprio provedor quem assume o risco nesse
- * caminho — travar aqui recusaria cartões perfeitamente bons.
- * `CHANGE_PAYMENT_METHOD` é o emissor dizendo NÃO: insistir com o mesmo cartão
- * só produz uma recusa mais cara, então a tela manda trocar.
- */
-export function threeDSOutcome(
-  status: string | undefined,
-): 'authenticated' | 'unsupported' | 'rejected' | 'failed' {
-  if (status === 'AUTH_FLOW_COMPLETED') return 'authenticated';
-  if (status === 'AUTH_NOT_SUPPORTED') return 'unsupported';
-  if (status === 'CHANGE_PAYMENT_METHOD') return 'rejected';
-  return 'failed';
-}
-
-export type ThreeDSResult =
-  | { ok: true; authenticationId: string | null }
-  | { ok: false; reason: 'three_ds_failed' | 'three_ds_rejected' };
-
-/**
- * O DESAFIO DO BANCO EMISSOR, no navegador.
- *
- * Quem desenha o desafio é o SDK do provedor, num iframe do domínio DELE — a
- * senha do cliente e o app do banco nunca passam por esta página, e muito
- * menos pelo nosso servidor. Daqui volta um identificador de autenticação,
- * que é o que segue junto da cobrança.
- *
- * Uma falha do próprio fluxo (rede caindo no meio, iframe recusado) NÃO é
- * recusa do banco e por isso tem motivo próprio: mandar trocar de cartão
- * quando o que caiu foi a conexão faz o cliente ligar para o banco à toa.
- */
-export async function authenticateThreeDS(
-  sdk: CardSdk,
-  fields: CardFields,
-  input: {
-    session: string;
-    environment: string;
-    amountCents: number;
-    currency: string;
-    installments: number;
-    customer: { name: string; phone: string };
-    /**
-     * Onde o iframe do emissor vai aparecer. É um elemento NOSSO, dentro do
-     * formulário: sem ele o SDK abre o desafio numa camada própria, por cima
-     * de tudo, e no celular o cliente perde de vista o pedido que está
-     * pagando. O conteúdo continua sendo do provedor — nós emprestamos o
-     * retângulo, não lemos o que entra nele.
-     */
-    challengeContainerId?: string;
-    onChallenge?: () => void;
-  },
-): Promise<ThreeDSResult> {
-  if (typeof sdk.setUp !== 'function' || typeof sdk.authenticate3DS !== 'function') {
-    return { ok: false, reason: 'three_ds_failed' };
-  }
-  const expiry = fields.expiry.replace(/\D+/g, '');
+  bin: string | null,
+): Promise<ResolvedPaymentMethod | null> {
+  if (!bin) return null;
   try {
-    sdk.setUp({ session: input.session, env: input.environment });
-    const result = await sdk.authenticate3DS({
-      customer: {
-        name: fields.holder.trim(),
-        taxId: fields.taxId.replace(/\D+/g, ''),
-        phones: [{ country: '55', number: input.customer.phone }],
-      },
-      paymentMethod: {
-        type: 'CREDIT_CARD',
-        installments: input.installments,
-        card: {
-          number: fields.number.replace(/\D+/g, ''),
-          expMonth: expiry.slice(0, 2),
-          expYear: `20${expiry.slice(2, 4)}`,
-          holder: { name: fields.holder.trim() },
-        },
-      },
-      amount: { value: input.amountCents, currency: input.currency },
-      dataOnly: false,
-      challengeContainer: input.challengeContainerId,
-      beforeChallenge: input.onChallenge,
-    });
-    const outcome = threeDSOutcome(result?.status);
-    if (outcome === 'rejected') return { ok: false, reason: 'three_ds_rejected' };
-    if (outcome === 'failed') return { ok: false, reason: 'three_ds_failed' };
-    // `unsupported` segue sem identificador: não houve autenticação, e
-    // inventar um id aqui seria afirmar ao servidor uma prova que não existe.
-    return { ok: true, authenticationId: result?.id ?? null };
+    const response = await sdk.getPaymentMethods({ bin });
+    const first = response?.results?.[0];
+    const paymentMethodId =
+      typeof first?.id === 'string' && first.id.trim() !== ''
+        ? first.id.trim()
+        : null;
+    if (!paymentMethodId) return null;
+    const issuer = first?.issuer?.id;
+    return {
+      paymentMethodId,
+      issuerId:
+        typeof issuer === 'string' && issuer.trim() !== ''
+          ? issuer.trim()
+          : typeof issuer === 'number' && Number.isFinite(issuer)
+            ? String(issuer)
+            : null,
+    };
   } catch {
-    return { ok: false, reason: 'three_ds_failed' };
+    return null;
   }
 }
 
 /**
- * O CAMINHO INTEIRO, do campo digitado ao blob — na ordem que importa.
+ * O ÚNICO LUGAR DA LOJA QUE PEDE UM TOKEN DE CARTÃO.
  *
- * A autenticação vem ANTES da cifra porque o 3-D Secure é o passo que pode
- * demorar e que pode ser recusado: cifrar primeiro só produziria um blob de
- * uso único para jogar fora. E o blob nasce no último instante possível,
- * porque ele expira.
+ * Recebe os dados do TITULAR — nome impresso e CPF —, pede o token ao SDK e
+ * devolve `SealedCard`. Nada aqui registra, mede, guarda ou repassa o que
+ * entrou: não há registro, não há telemetria, não há retorno com os quatro
+ * últimos dígitos. A fronteira do escopo PCI é a lista de campos de
+ * `SealedCard`, e um campo a mais nele é um campo a mais atravessando o nosso
+ * servidor.
+ *
+ * O CPF VIAJA PARA DENTRO DO TOKEN, e não numa chave ao lado. É a diferença
+ * entre um dado do portador que o provedor guarda e um dado do portador em
+ * claro no nosso corpo de requisição. `payerDocument` no `SealedCard` existe
+ * porque a API de cobrança do provedor pede o documento do pagador junto do
+ * token; ele sai daqui só porque a porta do servidor declara o campo, e não
+ * porque alguma tela nossa precise dele.
+ *
+ * A ORDEM IMPORTA EM DINHEIRO: a bandeira é resolvida ANTES, o token DEPOIS. O
+ * token é de uso único e expira; emiti-lo primeiro para descobrir em seguida
+ * que a bandeira não veio produziria um token queimado a cada tentativa.
  */
 export async function prepareCardPayment(input: {
   sdk: CardSdk;
-  fields: CardFields;
-  policy: OnlineCardPolicy;
+  fields: CardHolderFields;
   installments: number;
-  amountCents: number;
-  currency: string;
-  environment: string;
-  customer: { name: string; phone: string };
-  challengeContainerId?: string;
-  onChallenge?: () => void;
+  bin: string | null;
+  /**
+   * E-mail do pagador. HOJE É SEMPRE `null` nesta loja, e isso é decisão e não
+   * esquecimento: o checkout público pede nome e telefone, e nada mais. Um
+   * campo de e-mail que existisse só para satisfazer o provedor acrescentaria
+   * uma linha ao formulário mais curto do produto — e quem decide o que mandar
+   * quando o cliente não informou é o servidor, que é o único lado com uma
+   * identidade de fallback legítima (ver `CardOnlineChargeInput.payerEmail`).
+   */
+  payerEmail?: string | null;
 }): Promise<SealResult> {
-  let authenticationId: string | undefined;
-  if (input.policy.threeDSecure === 'required') {
-    const authenticated = await authenticateThreeDS(input.sdk, input.fields, {
-      session: input.policy.threeDSecureSession,
-      environment: input.environment,
-      amountCents: input.amountCents,
-      currency: input.currency,
-      installments: input.installments,
-      customer: input.customer,
-      challengeContainerId: input.challengeContainerId,
-      onChallenge: input.onChallenge,
+  const method = await resolvePaymentMethod(input.sdk, input.bin);
+  if (!method) return { ok: false, reason: 'brand' };
+
+  const taxDigits = input.fields.taxId.replace(/\D+/g, '');
+  let token: { id?: string | null } | null;
+  try {
+    token = await input.sdk.fields.createCardToken({
+      cardholderName: input.fields.holder.trim().replace(/\s+/g, ' '),
+      // `CPF` fixo porque este checkout só aceita CPF (`isValidTaxId`). Mandar
+      // o tipo errado é uma recusa muda: o provedor valida documento contra
+      // tipo, e "CNPJ" com onze dígitos não passa.
+      identificationType: 'CPF',
+      identificationNumber: taxDigits,
     });
-    if (!authenticated.ok) return { ok: false, reason: authenticated.reason };
-    authenticationId = authenticated.authenticationId ?? undefined;
+  } catch {
+    return { ok: false, reason: 'tokenize' };
   }
-  return sealCard(input.sdk, input.fields, {
-    publicKey: input.policy.publicKey,
-    installments: input.installments,
-    authenticationId,
-  });
+  const id = typeof token?.id === 'string' ? token.id.trim() : '';
+  // Um token vazio com promessa resolvida é o caso real de uma chave pública
+  // que não pertence à conta cobrada. Seguir daqui mandaria uma cobrança sem
+  // cartão.
+  if (id === '') return { ok: false, reason: 'tokenize' };
+
+  return {
+    ok: true,
+    sealed: {
+      token: id,
+      installments: input.installments,
+      paymentMethodId: method.paymentMethodId,
+      issuerId: method.issuerId,
+      payerEmail: input.payerEmail ?? null,
+      payerDocument: taxDigits === '' ? null : taxDigits,
+    },
+  };
 }
