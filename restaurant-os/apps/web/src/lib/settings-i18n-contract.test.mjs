@@ -1,8 +1,23 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import ptBR from "../i18n/locales/pt-BR.ts";
-import enUS from "../i18n/locales/en-US.ts";
+/*
+ * O CATALOGO DE `settings` MUDOU DE ARQUIVO em 26/08/2026.
+ *
+ * Ele saiu do nucleo para uma parte lazy carregada junto com a rota de
+ * Configuracoes (ver LOCALE_PARTS em i18n/index.ts). Em runtime as duas metades
+ * reencontram a mesma arvore `translation` por deep-merge, entao nenhum `t()`
+ * mudou; aqui, que le os MODULOS e nao o i18next, e preciso juntar as duas na
+ * mao. Continuar importando so o nucleo deixaria este contrato verde sobre um
+ * objeto vazio — e ele existe justamente para pegar rotulo ausente.
+ */
+import ptBRCore from "../i18n/locales/pt-BR.ts";
+import enUSCore from "../i18n/locales/en-US.ts";
+import ptBRSettings from "../i18n/locales/parts/pt-BR.settings.ts";
+import enUSSettings from "../i18n/locales/parts/en-US.settings.ts";
+
+const ptBR = { ...ptBRCore, ...ptBRSettings };
+const enUS = { ...enUSCore, ...enUSSettings };
 import { settingGroups } from "../components/settings/settings.config.ts";
 
 /**
@@ -58,8 +73,20 @@ test("neither catalog carries a settings.tabs label for a group that no longer e
   // tela, entao ninguem percebe, e o proximo leitor acha que o grupo existe.
   const declared = new Set(settingGroups.map((group) => group.id));
   // `storefront` nao e um grupo de `settingGroups`: e a aba do link publico,
-  // montada a parte e gated em `branch.manage`. Idem as duas abaixo.
-  const asideGroups = new Set(["storefront", "personalization", "alertDelivery"]);
+  // montada a parte e gated em `branch.manage`. Idem as tres abaixo.
+  //
+  // `paymentAccount` (a conta que recebe) entrou em 26/08/2026 pelo mesmo
+  // motivo estrutural: `settingGroups` descreve CAMPOS de `BranchSettings`
+  // salvos por PATCH, e a conta de recebimento nao e um campo — e um vinculo
+  // OAuth com um provedor externo, com estados proprios e um segundo fator na
+  // frente. Force-la para dentro de `settingGroups` pediria um `SettingField`
+  // do tipo "nao e campo", que e a definicao de contrato deformado.
+  const asideGroups = new Set([
+    "storefront",
+    "personalization",
+    "alertDelivery",
+    "paymentAccount",
+  ]);
 
   for (const [name, catalog] of catalogs) {
     const labels = lookup(catalog, "settings.tabs") ?? {};

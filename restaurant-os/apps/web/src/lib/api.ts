@@ -9921,6 +9921,43 @@ export const api = {
   },
 
   /**
+   * A CONTA QUE RECEBE o dinheiro das vendas desta filial.
+   *
+   * Tres chamadas e nenhuma delas passa perto de uma credencial. `link` devolve
+   * uma URL do Mercado Pago para onde mandar o lojista; `status` devolve o
+   * retrato do vinculo; `unlink` desliga. O token do lojista nunca atravessa o
+   * navegador em nenhum sentido — quem o guarda e o cofre do servidor, e quem
+   * o entrega e o proprio Mercado Pago, direto para nos, no callback.
+   */
+  paymentAccount: {
+    mercadoPagoStatus(token: string) {
+      return apiFetch<MercadoPagoAccountStatus>(
+        "/payments/accounts/mercadopago",
+        { token },
+      );
+    },
+    /**
+     * Comeca o vinculo. Devolve a URL de autorizacao; quem navega e a tela.
+     *
+     * Pode exigir segundo fator — `apiFetch` ja intercepta
+     * `MFA_STEP_UP_REQUIRED` e repete o comando depois do codigo, entao aqui
+     * nao ha nada de especial a fazer.
+     */
+    linkMercadoPago(token: string) {
+      return apiFetch<{ authorizationUrl: string; accountPublicId: string }>(
+        "/payments/accounts/mercadopago/link",
+        { method: "POST", token },
+      );
+    },
+    unlinkMercadoPago(token: string, reason?: string) {
+      return apiFetch<MercadoPagoAccountStatus>(
+        "/payments/accounts/mercadopago/unlink",
+        { method: "POST", token, body: reason ? { reason } : {} },
+      );
+    },
+  },
+
+  /**
    * Link publico de pedidos. Dois lados: a caixa de entrada (onde um humano
    * aceita ou recusa o que chegou do link) e a configuracao do endereco.
    */
@@ -10139,4 +10176,40 @@ export type StorefrontConfigInput = StorefrontCaps & {
    * mesmos tetos, e as duas divergiriam no primeiro ajuste manual.
    */
   defensiveMode: boolean;
+};
+
+/**
+ * O RETRATO DO VINCULO. Espelha `MercadoPagoAccountStatus` do servidor.
+ *
+ * Sem nenhum campo de credencial, e a ausencia e o contrato: o que nao existe
+ * neste tipo nao pode ser lido por engano numa tela, num log de navegador ou
+ * num relatorio de erro que alguem cole num chat.
+ */
+export type MercadoPagoAccountStatus = {
+  /** O AMBIENTE tem OAuth configurado. Sem isso, o botao nao deve aparecer. */
+  configured: boolean;
+  /** Cobra AGORA. Diferente de "existe uma linha": ver `state`. */
+  linked: boolean;
+  state:
+    | "NEVER_LINKED"
+    | "PENDING_AUTHORIZATION"
+    | "ACTIVE"
+    | "REVOKED"
+    | "SUSPENDED";
+  accountPublicId: string | null;
+  /** `collector_id` do Mercado Pago. Endereco de recebimento, nao segredo. */
+  accountRef: string | null;
+  environment: string | null;
+  displayName: string | null;
+  authorizedAt: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  /**
+   * Ultima recusa. `OPERATOR:` prefixa o que alguem daqui escreveu ao
+   * desvincular; sem prefixo, veio do provedor. `BRANCH_REQUIRED` e o caso
+   * especial da sessao de escopo de conta, que nao esta em filial nenhuma.
+   */
+  lastErrorCode: string | null;
+  /** Dias ate o token vencer. Negativo = vencido. Null = nao ha token. */
+  renewalDueInDays: number | null;
 };

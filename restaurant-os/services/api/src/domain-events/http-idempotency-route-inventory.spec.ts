@@ -78,11 +78,24 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // callback assinado, e um duplo clique aqui produz a mesma linha e outro
   // `state` — dois states validos para a mesma conta sao inofensivos porque
   // ambos apontam para ela.
-  total: 246,
-  required: 196,
+  // +1 em `total` e `required` (26/08/2026): `POST /payments/accounts/mercadopago/unlink`,
+  // a outra metade da tela do vinculo. Entra como REQUIRED — e nao como skip,
+  // ao contrario do `/link` logo acima — porque as duas rotas nao fazem a mesma
+  // coisa apesar de parecerem simetricas: `/link` devolve uma URL e nada mais,
+  // enquanto `unlink` APAGA a credencial da filial e devolve o estado
+  // resultante. Sem recibo, uma retentativa da rede devolveria um retrato
+  // colhido depois, potencialmente ja com o lojista tendo revinculado — o
+  // operador leria "desvinculado" numa filial que voltou a cobrar.
+  //
+  // `execution: 'http'` porque o handler nao toca a rede: revogar aqui nao
+  // pede nada ao Mercado Pago (o token do lojista so morre quando ELE revoga no
+  // painel dele), entao o interceptor pode ser dono da transacao sem segurar
+  // conexao de banco esperando terceiro.
+  total: 247,
+  required: 197,
   explicitSkip: 50,
   legacy: 0,
-  sha256: 'dfc4fa1ef4771ceda86bf80de4767cdc9279311a641de0475b403074c0240e15',
+  sha256: '09fce6b12f4d0b81472532b9ff8f5f85cc31d06a8940c570a5beaa7cd9fdbaa2',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

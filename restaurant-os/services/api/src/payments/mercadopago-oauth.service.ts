@@ -77,6 +77,43 @@ interface RespostaDeToken {
   expiresInSeconds: number;
 }
 
+/**
+ * O RETRATO DO VINCULO PARA QUEM DESENHA TELA.
+ *
+ * Deliberadamente sem `credentialRef`: um DTO e um contrato, e um campo de
+ * segredo declarado num contrato acaba serializado por alguem, algum dia, sem
+ * ma intencao nenhuma. O que nao existe no tipo nao vaza por descuido.
+ */
+export interface MercadoPagoAccountStatus {
+  /** O AMBIENTE tem OAuth configurado. Sem isso o botao nem deve aparecer. */
+  configured: boolean;
+  /** Cobra AGORA. Ver o comentario em `status()` para por que nao e so "existe". */
+  linked: boolean;
+  state: 'NEVER_LINKED' | 'PENDING_AUTHORIZATION' | 'ACTIVE' | 'REVOKED' | 'SUSPENDED';
+  accountPublicId: string | null;
+  /** `collector_id`. Endereco de recebimento, nao credencial. */
+  accountRef: string | null;
+  environment: string | null;
+  displayName: string | null;
+  authorizedAt: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  lastErrorCode: string | null;
+  /**
+   * Dias ate o token vencer, para a tela avisar ANTES de parar de cobrar.
+   *
+   * Existe por causa dos 180 dias: sem aviso, a primeira quebra chega meio ano
+   * depois do vinculo, e a mensagem que o lojista ve — "esta filial nunca
+   * vinculou uma conta" — e o oposto da verdade. Negativo significa vencido.
+   */
+  renewalDueInDays: number | null;
+}
+
+function diasAte(quando: Date | null): number | null {
+  if (!quando) return null;
+  return Math.floor((quando.getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+}
+
 @Injectable()
 export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
   private readonly logger = new Logger(MercadoPagoOAuthService.name);
@@ -380,6 +417,88 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
       },
     });
     return novos.accessToken;
+  }
+
+  /**
+   * O QUE A TELA PRECISA SABER, E SO ISSO.
+   *
+   * Este metodo existe porque o painel do lojista tem UMA pergunta — "esta
+   * filial ja recebe pelo Mercado Pago?" — e a resposta honesta tem quatro
+   * formas, nao duas. Devolver so um booleano obrigaria a tela a inventar o
+   * texto de cada caso, e um vinculo REVOKED apareceria identico a um que
+   * nunca existiu; sao situacoes diferentes com caminhos de volta diferentes.
+   *
+   * Nada aqui abre o cofre. `credentialRef` NAO sai deste metodo em nenhuma
+   * forma — nem mascarado, nem em contagem de caracteres. O unico identificador
+   * que atravessa e `externalAccountRef`, que e endereco de recebimento e nao
+   * credencial (ver o comentario do campo no schema).
+   */
+  async status(input: {
+    tenantId: string;
+    branchId: string;
+  }): Promise<MercadoPagoAccountStatus> {
+    const conta = await this.prisma.paymentProviderAccount.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        provider: MERCADOPAGO_PROVIDER,
+      },
+      select: {
+        publicId: true,
+        status: true,
+        externalAccountRef: true,
+        environment: true,
+        displayName: true,
+        authorizedAt: true,
+        credentialExpiresAt: true,
+        revokedAt: true,
+        lastErrorCode: true,
+      },
+    });
+
+    const configured = this.configured();
+
+    if (!conta) {
+      return {
+        configured,
+        linked: false,
+        state: 'NEVER_LINKED',
+        accountPublicId: null,
+        accountRef: null,
+        environment: null,
+        displayName: null,
+        authorizedAt: null,
+        expiresAt: null,
+        revokedAt: null,
+        lastErrorCode: null,
+        renewalDueInDays: null,
+      };
+    }
+
+    /*
+     * `linked` responde "COBRA AGORA?", e nao "existe uma linha?".
+     *
+     * A diferenca aparece em PENDING_AUTHORIZATION: a linha existe — foi criada
+     * quando o lojista clicou — mas ele pode ter fechado a aba do Mercado Pago
+     * sem autorizar. Tratar isso como vinculado mostraria "conta conectada" para
+     * uma filial que devolve NO_ACCOUNT_LINKED na primeira venda.
+     */
+    const linked = conta.status === 'ACTIVE' && Boolean(conta.externalAccountRef);
+
+    return {
+      configured,
+      linked,
+      state: conta.status,
+      accountPublicId: conta.publicId,
+      accountRef: conta.externalAccountRef,
+      environment: conta.environment,
+      displayName: conta.displayName,
+      authorizedAt: conta.authorizedAt?.toISOString() ?? null,
+      expiresAt: conta.credentialExpiresAt?.toISOString() ?? null,
+      revokedAt: conta.revokedAt?.toISOString() ?? null,
+      lastErrorCode: conta.lastErrorCode,
+      renewalDueInDays: diasAte(conta.credentialExpiresAt),
+    };
   }
 
   /**

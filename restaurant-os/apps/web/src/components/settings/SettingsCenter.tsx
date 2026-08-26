@@ -51,6 +51,7 @@ import { AlertDeliveryPanel } from "./AlertDeliveryPanel";
 import { SubscriptionPanel } from "../commercial/SubscriptionPanel";
 import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";
 import { MfaSecurityPanel } from "./MfaSecurityPanel";
+import { PaymentAccountPanel } from "./PaymentAccountPanel";
 import { StorefrontPanel } from "./StorefrontPanel";
 import { PersonalizationPanel } from "./PersonalizationPanel";
 import { settingGroups, type SettingField } from "./settings.config";
@@ -121,6 +122,13 @@ export function SettingsCenter({
       if (panel === "personalization") return canView;
       if (panel === "alert-delivery") return canViewAlerts;
       if (panel === "storefront") return canManageStorefront;
+      /*
+       * `canView` (settings.view) e nao `canManage`, porque a rota de LEITURA
+       * pede settings.view. Quem so enxerga configuracoes precisa poder ver se
+       * a filial recebe — a pergunta aparece antes de qualquer venda —, e o
+       * botao de vincular fica escondido por `canManage` dentro do painel.
+       */
+      if (panel === "payment-account") return canView;
       if (panel === "subscription") return canManage;
       if (panel === "users") return showAdmin;
       return canView && settingGroups.some((group) => group.id === panel);
@@ -239,6 +247,15 @@ export function SettingsCenter({
               {t("settings.tabs.storefront", "Loja online")}
             </button>
           )}
+          {canView && (
+            <button
+              className={active === "payment-account" ? "is-active" : ""}
+              onClick={() => selectPanel("payment-account")}
+            >
+              <Landmark size={16} />
+              {t("settings.tabs.paymentAccount", "Recebimento")}
+            </button>
+          )}
           {showAdmin && (
             <button
               className={active === "users" ? "is-active" : ""}
@@ -262,6 +279,8 @@ export function SettingsCenter({
         <div className="set-body">
           {active === "storefront" && canManageStorefront ? (
             <StorefrontPanel token={token} canManage={canManageStorefront} />
+          ) : active === "payment-account" && canView ? (
+            <PaymentAccountPanel token={token} canManage={canManage} />
           ) : active === "subscription" && canManage ? (
             <SubscriptionPanel token={token as string} />
           ) : active === "personalization" && canView ? (

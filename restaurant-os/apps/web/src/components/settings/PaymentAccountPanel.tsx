@@ -1,0 +1,406 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  ExternalLink,
+  Landmark,
+  Link2Off,
+  RefreshCw,
+  ShieldAlert,
+} from "lucide-react";
+import { ApiError, api, type MercadoPagoAccountStatus } from "../../lib/api";
+/*
+ * `formatDateTime` e nao `Date#toLocaleString()`.
+ *
+ * O segundo le o fuso e o idioma DO APARELHO, e o app tem uma regionalizacao
+ * canonica por filial: um dono em Manaus abrindo o painel num notebook em
+ * horario de Brasilia leria a autorizacao com uma hora de diferenca. Numa data
+ * de vinculo isso e confusao; no dia em que a mesma funcao for copiada para uma
+ * tela de conciliacao, e uma cobranca no dia errado.
+ */
+import { formatDateTime } from "../../ui/formatters";
+import "./payment-account-panel.css";
+
+type Props = {
+  token: string | null;
+  canManage: boolean;
+};
+
+/**
+ * A TELA DO VINCULO — o botao que faltava para o dinheiro chegar no lugar certo.
+ *
+ * O servidor sabia vincular conta desde o dia em que o OAuth entrou; o que nao
+ * existia era onde clicar. Enquanto isso, toda cobranca Pix desta filial
+ * respondia "esta filial ainda nao vinculou uma conta de recebimento" — uma
+ * recusa correta, sobre uma acao que o dono nao tinha como executar.
+ *
+ * Esta tela nao mostra credencial nenhuma, e nao poderia: o par de tokens vai
+ * do Mercado Pago direto para o cofre do servidor, no callback. O navegador ve
+ * apenas o numero da conta que recebe, que e endereco e nao segredo — do mesmo
+ * tipo que vai impresso dentro de um QR Code.
+ */
+
+/** O que a tela decide desenhar. Deriva do par (configured, state). */
+type Situacao =
+  | "SEM_OAUTH"
+  | "SEM_FILIAL"
+  | "VINCULADA"
+  | "PENDENTE"
+  | "REVOGADA"
+  | "SUSPENSA"
+  | "NUNCA";
+
+function situacaoDe(status: MercadoPagoAccountStatus): Situacao {
+  if (!status.configured) return "SEM_OAUTH";
+  if (status.lastErrorCode === "BRANCH_REQUIRED") return "SEM_FILIAL";
+  if (status.linked) return "VINCULADA";
+  if (status.state === "PENDING_AUTHORIZATION") return "PENDENTE";
+  if (status.state === "REVOKED") return "REVOGADA";
+  if (status.state === "SUSPENDED") return "SUSPENSA";
+  return "NUNCA";
+}
+
+/**
+ * Quantos dias antes do vencimento a tela comeca a avisar.
+ *
+ * Trinta, e nao sete. O servidor ja tenta renovar sozinho com sete dias de
+ * folga (ver MARGEM_DE_RENOVACAO_MS); avisar tambem em sete transformaria o
+ * aviso ao humano em algo que so aparece quando a maquina ja esta na ultima
+ * tentativa. Trinta da tempo de alguem agir num dia util.
+ */
+const AVISO_DE_RENOVACAO_EM_DIAS = 30;
+
+/**
+ * O resultado que o callback do OAuth devolve na URL.
+ *
+ * Quem volta do Mercado Pago cai em `/settings?mercadopago=<resultado>`, porque
+ * o callback e uma navegacao de NAVEGADOR e nao uma chamada de API: devolver
+ * JSON ali seria uma tela branca com chaves na cara do lojista, no momento
+ * exato em que ele acabou de autorizar acesso a conta bancaria dele.
+ */
+function resultadoDoCallback(): string | null {
+  return new URLSearchParams(window.location.search).get("mercadopago");
+}
+
+/**
+ * Tira o parametro da URL depois de ler.
+ *
+ * Sem isto, um F5 mostraria de novo "conta vinculada" — ou pior, o aviso de
+ * recusa — sobre um estado que ja mudou desde entao. O `replaceState` nao
+ * empilha historico: o botao voltar continua indo para onde o lojista estava.
+ */
+function limparResultadoDaUrl() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("mercadopago");
+  window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+}
+
+export function PaymentAccountPanel({ token, canManage }: Props) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [falha, setFalha] = useState<string | null>(null);
+  const [motivo, setMotivo] = useState("");
+  const [confirmandoDesvinculo, setConfirmandoDesvinculo] = useState(false);
+  const [retornoDoProvedor, setRetornoDoProvedor] = useState<string | null>(
+    null,
+  );
+
+  const consulta = useQuery({
+    queryKey: ["payment-account", "mercadopago"],
+    queryFn: () => api.paymentAccount.mercadoPagoStatus(token as string),
+    enabled: Boolean(token),
+  });
+
+  /*
+   * O RETORNO DO PROVEDOR E LIDO UMA VEZ, E RECARREGA O ESTADO.
+   *
+   * O parametro na URL diz o que o callback ACHA que aconteceu; a consulta diz
+   * o que de fato ficou gravado. Mostrar so o parametro seria confiar numa
+   * mensagem de navegacao para afirmar que a filial passou a receber dinheiro.
+   */
+  useEffect(() => {
+    const resultado = resultadoDoCallback();
+    if (!resultado) return;
+    setRetornoDoProvedor(resultado);
+    limparResultadoDaUrl();
+    void queryClient.invalidateQueries({
+      queryKey: ["payment-account", "mercadopago"],
+    });
+  }, [queryClient]);
+
+  const vincular = useMutation({
+    mutationFn: () => api.paymentAccount.linkMercadoPago(token as string),
+    onSuccess: ({ authorizationUrl }) => {
+      setFalha(null);
+      /*
+       * NAVEGACAO NA MESMA ABA, de proposito.
+       *
+       * `window.open` cairia no bloqueador de pop-up de qualquer navegador
+       * moderno, porque a abertura acontece dentro de um `await` e ja perdeu o
+       * gesto do usuario. Um botao que "nao faz nada" em metade dos aparelhos
+       * e pior que uma aba a menos — e a volta traz o lojista de novo para ca,
+       * com o resultado na URL.
+       */
+      window.location.assign(authorizationUrl);
+    },
+    onError: (erro) => setFalha(mensagemDe(erro)),
+  });
+
+  const desvincular = useMutation({
+    mutationFn: () =>
+      api.paymentAccount.unlinkMercadoPago(
+        token as string,
+        motivo.trim() || undefined,
+      ),
+    onSuccess: (atualizado) => {
+      queryClient.setQueryData(["payment-account", "mercadopago"], atualizado);
+      setFalha(null);
+      setMotivo("");
+      setConfirmandoDesvinculo(false);
+      setRetornoDoProvedor(null);
+    },
+    onError: (erro) => setFalha(mensagemDe(erro)),
+  });
+
+  function mensagemDe(erro: unknown): string {
+    if (erro instanceof ApiError) {
+      const payload = erro.payload as { code?: string; message?: string } | null;
+      if (payload?.code === "MERCADOPAGO_OAUTH_NOT_CONFIGURED") {
+        return t("settings.paymentAccount.errors.notConfigured");
+      }
+      if (payload?.code === "MERCADOPAGO_BRANCH_REQUIRED") {
+        return t("settings.paymentAccount.errors.branchRequired");
+      }
+      return payload?.message ?? erro.message;
+    }
+    return t("settings.paymentAccount.errors.generic");
+  }
+
+  if (!token) return null;
+
+  if (consulta.isLoading) {
+    return <p className="pac__loading">{t("settings.paymentAccount.loading")}</p>;
+  }
+
+  if (consulta.isError || !consulta.data) {
+    return (
+      <div className="pac">
+        <Cabecalho />
+        <p className="pac__failure" role="alert">
+          {t("settings.paymentAccount.loadFailed")}
+        </p>
+        <button
+          type="button"
+          className="pac__btn pac__btn--primary pac__retry"
+          onClick={() => void consulta.refetch()}
+        >
+          <RefreshCw size={15} aria-hidden="true" />
+          {t("common.retry")}
+        </button>
+      </div>
+    );
+  }
+
+  const status = consulta.data;
+  const situacao = situacaoDe(status);
+  const emTrabalho = vincular.isPending || desvincular.isPending;
+  const renovacaoProxima =
+    status.renewalDueInDays !== null &&
+    status.renewalDueInDays <= AVISO_DE_RENOVACAO_EM_DIAS;
+
+  function Cabecalho() {
+    return (
+      <header className="pac__head">
+        <span className="cc-kicker">
+          <Landmark size={13} aria-hidden="true" />
+          {t("settings.paymentAccount.kicker")}
+        </span>
+        <h3>{t("settings.paymentAccount.title")}</h3>
+        <p>{t("settings.paymentAccount.subtitle")}</p>
+      </header>
+    );
+  }
+
+  return (
+    <div className="pac" data-pac-state={situacao}>
+      <Cabecalho />
+
+      {retornoDoProvedor ? (
+        <p
+          className={
+            retornoDoProvedor === "vinculado"
+              ? "pac__callback pac__callback--ok"
+              : "pac__callback pac__callback--warn"
+          }
+          role="status"
+        >
+          {retornoDoProvedor === "vinculado"
+            ? t("settings.paymentAccount.callback.linked")
+            : t(
+                `settings.paymentAccount.callback.${retornoDoProvedor}`,
+                t("settings.paymentAccount.callback.refused"),
+              )}
+        </p>
+      ) : null}
+
+      {falha ? (
+        <p className="pac__failure" role="alert">
+          {falha}
+        </p>
+      ) : null}
+
+      <section className="pac__card">
+        <div className="pac__status">
+          <span className={`pac__badge pac__badge--${situacao.toLowerCase()}`}>
+            {situacao === "VINCULADA" ? (
+              <CheckCircle2 size={15} aria-hidden="true" />
+            ) : (
+              <AlertTriangle size={15} aria-hidden="true" />
+            )}
+            {t(`settings.paymentAccount.state.${situacao}`)}
+          </span>
+          {status.environment === "sandbox" ? (
+            /*
+             * FILIAL EM SANDBOX DENTRO DE PRODUCAO E UM ERRO SILENCIOSO.
+             *
+             * O QR nasce, a comanda fecha, e o dinheiro nao existe. O ambiente
+             * sai do PREFIXO do token vivo, e por isso vale a pena gritar: nao
+             * ha nenhum outro sintoma ate alguem conferir o extrato.
+             */
+            <span className="pac__badge pac__badge--sandbox">
+              <ShieldAlert size={15} aria-hidden="true" />
+              {t("settings.paymentAccount.sandbox")}
+            </span>
+          ) : null}
+        </div>
+
+        <p className="pac__explain">
+          {t(`settings.paymentAccount.explain.${situacao}`)}
+        </p>
+
+        {status.accountRef ? (
+          <dl className="pac__facts">
+            <div>
+              <dt>{t("settings.paymentAccount.facts.account")}</dt>
+              <dd>
+                <code>{status.accountRef}</code>
+              </dd>
+            </div>
+            {status.authorizedAt ? (
+              <div>
+                <dt>{t("settings.paymentAccount.facts.authorizedAt")}</dt>
+                <dd>{formatDateTime(status.authorizedAt)}</dd>
+              </div>
+            ) : null}
+            {status.revokedAt ? (
+              <div>
+                <dt>{t("settings.paymentAccount.facts.revokedAt")}</dt>
+                <dd>{formatDateTime(status.revokedAt)}</dd>
+              </div>
+            ) : null}
+          </dl>
+        ) : null}
+
+        {situacao === "VINCULADA" && renovacaoProxima ? (
+          <p className="pac__warn" role="status">
+            {status.renewalDueInDays !== null && status.renewalDueInDays < 0
+              ? t("settings.paymentAccount.renewal.expired")
+              : t("settings.paymentAccount.renewal.soon", {
+                  days: status.renewalDueInDays,
+                })}
+          </p>
+        ) : null}
+
+        {situacao === "SEM_FILIAL" ? (
+          <p className="pac__hint">
+            <Building2 size={15} aria-hidden="true" />
+            {t("settings.paymentAccount.branchHint")}
+          </p>
+        ) : null}
+
+        {canManage && situacao !== "SEM_OAUTH" && situacao !== "SEM_FILIAL" ? (
+          <div className="pac__actions">
+            <button
+              type="button"
+              className="pac__btn pac__btn--primary"
+              disabled={emTrabalho}
+              onClick={() => vincular.mutate()}
+            >
+              <ExternalLink size={15} aria-hidden="true" />
+              {situacao === "VINCULADA"
+                ? t("settings.paymentAccount.actions.relink")
+                : t("settings.paymentAccount.actions.link")}
+            </button>
+
+            {status.state !== "NEVER_LINKED" && status.state !== "REVOKED" ? (
+              <button
+                type="button"
+                className="pac__btn"
+                disabled={emTrabalho}
+                onClick={() => setConfirmandoDesvinculo((v) => !v)}
+              >
+                <Link2Off size={15} aria-hidden="true" />
+                {t("settings.paymentAccount.actions.unlink")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {confirmandoDesvinculo ? (
+          /*
+           * A CONFIRMACAO PEDE UM MOTIVO, mas NAO o exige.
+           *
+           * Exigir texto para uma acao urgente — o lojista descobriu que
+           * autorizou com a conta pessoal e cada venda esta caindo no lugar
+           * errado — produz "a" digitado com pressa, que nao e trilha, e sim
+           * ruido fingindo ser trilha. A prova de quem desligou vem da sessao e
+           * do segundo fator, nao deste campo.
+           */
+          <div className="pac__confirm">
+            <label className="pac__field">
+              <span className="pac__label">
+                {t("settings.paymentAccount.unlink.reasonLabel")}
+              </span>
+              <input
+                type="text"
+                maxLength={100}
+                value={motivo}
+                placeholder={t(
+                  "settings.paymentAccount.unlink.reasonPlaceholder",
+                )}
+                onChange={(event) => setMotivo(event.target.value)}
+              />
+            </label>
+            <p className="pac__hint">
+              {t("settings.paymentAccount.unlink.warning")}
+            </p>
+            <div className="pac__actions">
+              <button
+                type="button"
+                className="pac__btn pac__btn--danger"
+                disabled={emTrabalho}
+                onClick={() => desvincular.mutate()}
+              >
+                {t("settings.paymentAccount.unlink.confirm")}
+              </button>
+              <button
+                type="button"
+                className="pac__btn"
+                disabled={emTrabalho}
+                onClick={() => {
+                  setConfirmandoDesvinculo(false);
+                  setMotivo("");
+                }}
+              >
+                {t("settings.paymentAccount.unlink.cancel")}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </section>
+    </div>
+  );
+}

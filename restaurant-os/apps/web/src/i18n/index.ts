@@ -36,6 +36,18 @@ export const LOCALE_PARTS = [
   "platform",
   "reports",
   "waiter",
+  /*
+   * "settings" saiu do núcleo em 26/08/2026 porque o núcleo tinha acabado.
+   *
+   * O chunk base chegou a menos de 1 KiB do limite que o gate de bundle impõe
+   * a uma rota lazy, o que significa que a próxima tela nova do produto
+   * reprovaria o gate qualquer que ela fosse — e havia cinco esperando na fila.
+   * `settings` era o maior namespace restante no núcleo e o único grande cujo
+   * consumo é inteiramente local a uma rota: nenhum `t("settings.…")` existe
+   * fora de `components/settings/`. O que atravessa aquela fronteira é
+   * `settings.view` / `settings.manage`, que são nomes de PERMISSÃO.
+   */
+  "settings",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -49,6 +61,7 @@ const partLoaders: Record<
     platform: () => import("./locales/parts/pt-BR.platform"),
     reports: () => import("./locales/parts/pt-BR.reports"),
     waiter: () => import("./locales/parts/pt-BR.waiter"),
+    settings: () => import("./locales/parts/pt-BR.settings"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -56,6 +69,7 @@ const partLoaders: Record<
     platform: () => import("./locales/parts/en-US.platform"),
     reports: () => import("./locales/parts/en-US.reports"),
     waiter: () => import("./locales/parts/en-US.waiter"),
+    settings: () => import("./locales/parts/en-US.settings"),
   },
 };
 

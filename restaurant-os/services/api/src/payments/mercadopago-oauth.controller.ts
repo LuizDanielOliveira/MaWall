@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
   Post,
@@ -20,11 +21,14 @@ import { NonCookieMutation } from '../auth/decorators/csrf-transport.decorator';
 import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import {
   MercadoPagoLinkError,
   MercadoPagoOAuthService,
+  type MercadoPagoAccountStatus,
 } from './mercadopago-oauth.service';
+import { UnlinkMercadoPagoDto } from './dto/unlink-mercadopago.dto';
 
 /**
  * As duas metades do vinculo, em controllers de AUTORIDADE DIFERENTE.
@@ -92,6 +96,109 @@ export class MercadoPagoLinkController {
       }
       throw error;
     }
+  }
+
+  /**
+   * O QUE A TELA LE ANTES DE DESENHAR O BOTAO.
+   *
+   * Somente `settings.view`, e sem segundo fator: perguntar "esta filial ja
+   * recebe?" nao muda nada e exigir MFA para uma leitura treinaria o lojista a
+   * digitar codigo por reflexo — que e como se ensina alguem a ser phishado.
+   * O segundo fator fica onde ele importa: em `link` e em `unlink`.
+   */
+  @RequirePermissions('settings.view')
+  @Get()
+  async status(@CurrentUser() user: JwtPayload): Promise<MercadoPagoAccountStatus> {
+    /*
+     * SESSAO DE ESCOPO DE CONTA NAO RECEBE UM ESTADO INVENTADO.
+     *
+     * Aqui a recusa de `link` viraria erro numa tela que so queria se desenhar.
+     * O caminho honesto e um estado proprio: a tela mostra "entre na filial",
+     * que e a acao real, em vez de "nunca vinculou", que seria falso para uma
+     * conta cujas filiais estao todas vinculadas.
+     */
+    if (!user.branchId) {
+      return {
+        configured: this.oauth.configured(),
+        linked: false,
+        state: 'NEVER_LINKED',
+        accountPublicId: null,
+        accountRef: null,
+        environment: null,
+        displayName: null,
+        authorizedAt: null,
+        expiresAt: null,
+        revokedAt: null,
+        lastErrorCode: 'BRANCH_REQUIRED',
+        renewalDueInDays: null,
+      };
+    }
+
+    return this.oauth.status({
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+    });
+  }
+
+  /**
+   * DESVINCULAR EXIGE O MESMO SEGUNDO FATOR QUE VINCULAR.
+   *
+   * A simetria e o ponto. Desvincular nao move dinheiro para lugar nenhum, mas
+   * PARA a cobranca da filial inteira — e uma loja que nao consegue cobrar num
+   * sabado a noite e um prejuizo tao real quanto uma venda creditada errado.
+   * Quem tem a sessao mas nao a pessoa nao pode fazer nem uma coisa nem outra.
+   */
+  @RequirePermissions('settings.manage')
+  /*
+   * RECIBO OBRIGATORIO, e `http` porque o handler NAO toca a rede.
+   *
+   * Desvincular so escreve na nossa linha — o token do lojista continua valido
+   * no lado do Mercado Pago ate ele revogar no painel dele, que e o desenho
+   * correto: nao somos nos que decidimos o que a conta DELE autoriza. Como nao
+   * ha chamada externa, o interceptor pode ser dono da unidade de trabalho sem
+   * segurar conexao de banco esperando um terceiro.
+   *
+   * O recibo importa aqui pelo replay, e nao pelo duplo clique: a resposta e o
+   * estado do vinculo, e sem recibo uma retentativa da rede devolveria um
+   * retrato colhido depois — potencialmente ja com o lojista tendo revinculado.
+   */
+  @RequireIdempotency({
+    scope: 'payment.account.unlink',
+    execution: 'http',
+  })
+  @Post('unlink')
+  async unlink(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: UnlinkMercadoPagoDto,
+  ): Promise<MercadoPagoAccountStatus> {
+    await this.stepUp.require(user, 'payment.account.link');
+
+    if (!user.branchId) {
+      throw new BadRequestException({
+        code: 'MERCADOPAGO_BRANCH_REQUIRED',
+        message:
+          'Entre na filial que vai deixar de receber para desvincular a conta.',
+      });
+    }
+
+    await this.oauth.revoke({
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      /*
+       * O motivo do OPERADOR, marcado como tal.
+       *
+       * `lastErrorCode` recebe tambem os codigos que o provedor devolve, e a
+       * tela precisa distinguir "o Mercado Pago recusou" de "alguem daqui
+       * desligou". Sem o prefixo, um desligamento deliberado apareceria para o
+       * proximo leitor como uma falha de integracao.
+       */
+      reason: `OPERATOR:${body.reason ?? 'SEM_MOTIVO'}`,
+    });
+
+    return this.oauth.status({
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+    });
   }
 }
 
