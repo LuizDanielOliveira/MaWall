@@ -47,12 +47,47 @@ function filterStorageKey(user: AuthUser | null): string {
   ].join(":");
 }
 
+/**
+ * O FILTRO QUE O GARCOM ESCOLHEU — e a leitura nunca derruba a tela.
+ *
+ * `sessionStorage` LANCA, e nao devolve nulo, em navegador com dado de site
+ * bloqueado (Safari em aba privada, Android com "bloquear cookies de
+ * terceiros" agressivo, WebView embutida). Como esta leitura roda no
+ * inicializador do `useState`, uma excecao aqui nao vira lista vazia: vira tela
+ * BRANCA, no aparelho do garcom, no meio do salao — e nao acontece no
+ * navegador do escritorio, que e exatamente o relato que trouxe este conserto.
+ */
 function storedFilter(storageKey: string): Filter | null {
   if (typeof window === "undefined") return null;
-  const value = window.sessionStorage.getItem(storageKey);
+  let value: string | null = null;
+  try {
+    value = window.sessionStorage.getItem(storageKey);
+  } catch {
+    return null;
+  }
   return FILTERS.some((filter) => filter.id === value)
     ? (value as Filter)
     : null;
+}
+
+/**
+ * SO A ESCOLHA E LEMBRADA, nunca o padrao.
+ *
+ * A versao anterior gravava `filter` num efeito a cada render, entao o PADRAO
+ * era persistido no primeiro instante da tela — antes de as mesas chegarem.
+ * Depois disso nao havia mais como distinguir "o garcom escolheu Minhas mesas"
+ * de "a tela abriu assim", e qualquer correcao baseada nos dados ficava
+ * impossivel: sempre havia um valor guardado para respeitar.
+ */
+function rememberFilter(storageKey: string, filter: Filter): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(storageKey, filter);
+  } catch {
+    // Preferencia de sessao e conveniencia. Um aparelho que recusa gravar
+    // continua operando o salao inteiro; perder a memoria do chip nao e motivo
+    // para nada quebrar.
+  }
 }
 
 function matchesFilter(
@@ -68,6 +103,20 @@ function matchesFilter(
   return true;
 }
 
+/**
+ * COM O QUE A TELA ABRE quando o garcom ainda nao escolheu nada.
+ *
+ * "Minhas mesas" para quem so e garcom, e ele e um PONTO DE PARTIDA, nao a
+ * palavra final: `mine` exige sessao ABERTA no nome da pessoa
+ * (`tableBelongsToWaiter`), e no comeco de todo turno nao existe nenhuma. Quem
+ * abre o aparelho as 11h ve zero mesa num salao cheio delas. Ver o efeito de
+ * correcao em `WaiterTables`, que troca para `all` assim que os dados provam
+ * que nao ha mesa no nome dele.
+ */
+function defaultFilter(ownOnly: boolean): Filter {
+  return ownOnly ? "mine" : "all";
+}
+
 export function WaiterTables() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -78,20 +127,67 @@ export function WaiterTables() {
   const ownOnly = isWaiterOnly(user);
   const storageKey = filterStorageKey(user);
   const [filter, setFilter] = useState<Filter>(
-    () => storedFilter(storageKey) ?? (ownOnly ? "mine" : "all"),
+    () => storedFilter(storageKey) ?? defaultFilter(ownOnly),
   );
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  /**
+   * Contra qual chave o padrao ja foi resolvido nesta montagem.
+   *
+   * Ref e nao estado: mudar isto nao redesenha nada, e um estado aqui
+   * provocaria um render a mais no caminho mais quente da tela.
+   */
+  const defaultSettledFor = useRef<string | null>(null);
 
   useEffect(() => {
-    const saved = storedFilter(storageKey);
-    setFilter(saved ?? (ownOnly ? "mine" : "all"));
+    defaultSettledFor.current = null;
+    setFilter(storedFilter(storageKey) ?? defaultFilter(ownOnly));
   }, [ownOnly, storageKey]);
 
+  /** So a ESCOLHA e lembrada. Ver `rememberFilter`. */
+  const chooseFilter = (next: Filter) => {
+    defaultSettledFor.current = storageKey;
+    setFilter(next);
+    rememberFilter(storageKey, next);
+  };
+
+  /**
+   * O PADRAO DO GARCOM SO SE CONFIRMA DEPOIS DE OLHAR AS MESAS.
+   *
+   * O DEFEITO QUE ISTO CONSERTA, e ele e o relato inteiro: no celular o salao
+   * aparecia vazio; no navegador do escritorio, cheio. Nao era layout, nem
+   * rede, nem permissao — eram DUAS CONTAS diferentes. No escritorio quem
+   * entra e gerente, cai em "Todas" e ve tudo. No aparelho quem entra e garcom,
+   * cai em "Minhas mesas" — e `mine` casa apenas mesa com SESSAO ABERTA no nome
+   * dele. No comeco do turno nao ha nenhuma. A tela dizia a verdade ("nenhuma
+   * mesa neste filtro") e a pessoa lia a unica coisa que fazia sentido para
+   * ela: o aplicativo esta quebrado.
+   *
+   * Nao da para decidir isso no `useState`: as mesas ainda estao no ar quando a
+   * tela monta. Entao o padrao e provisorio ate os dados chegarem, e roda UMA
+   * vez por chave (`defaultSettledFor`) — sem isso, o garcom que escolhesse
+   * "Minhas mesas" de proposito seria jogado de volta para "Todas" no
+   * refetch seguinte.
+   *
+   * ESCOLHA GRAVADA VENCE SEMPRE. Quem tocou no chip mandou, e nao ha
+   * correcao a fazer.
+   */
   useEffect(() => {
-    window.sessionStorage.setItem(storageKey, filter);
-  }, [filter, storageKey]);
+    if (defaultSettledFor.current === storageKey) return;
+    if (!ownOnly || storedFilter(storageKey)) {
+      defaultSettledFor.current = storageKey;
+      return;
+    }
+    // Sem resposta ainda: "nao sei" nao pode virar decisao. Espera o proximo
+    // render, que e o mesmo motivo de `WaiterTablesPending` existir.
+    if (!tables) return;
+    defaultSettledFor.current = storageKey;
+    const temMesaMinha = tables.some((table) =>
+      tableBelongsToWaiter(table, user?.id),
+    );
+    if (!temMesaMinha) setFilter("all");
+  }, [ownOnly, storageKey, tables, user?.id]);
 
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus();
@@ -322,25 +418,30 @@ export function WaiterTables() {
               type="button"
               className={`wt-chip ${filter === item.id ? "is-active" : ""}`}
               aria-pressed={filter === item.id}
-              onClick={() => setFilter(item.id)}
+              onClick={() => chooseFilter(item.id)}
             >
               {t(item.labelKey)}
             </button>
           ))}
           {/*
-            O chip tambem aparece quando o filtro esta no padrao e mesmo assim
-            nao sobrou nada: o garcom sem mesa atribuida nasce em "Minhas
-            mesas", ve a lista vazia e a unica saida — limpar o filtro — ficava
-            escondida exatamente no caso dele.
+            LIMPAR SIGNIFICA "MOSTRE TUDO" — e antes nao significava.
+            Este botao devolvia o filtro ao PADRAO (`ownOnly ? "mine" : "all"`),
+            e para o garcom o padrao era justamente "Minhas mesas": a unica
+            saida oferecida a quem estava preso numa lista vazia devolvia a
+            pessoa exatamente para a lista vazia. O comentario anterior aqui
+            descrevia esse caso e o botao nao o resolvia.
+
+            Ele tambem aparece quando nao sobrou nada mesmo sem filtro
+            explicito, porque e ai que a saida precisa estar visivel.
           */}
-          {(filter !== (ownOnly ? "mine" : "all") ||
+          {(filter !== "all" ||
             search ||
             (visible.length === 0 && !noTables)) && (
             <button
               type="button"
               className="wt-chip wt-chip-clear"
               onClick={() => {
-                setFilter(ownOnly ? "mine" : "all");
+                chooseFilter("all");
                 setSearch("");
               }}
             >
@@ -362,7 +463,15 @@ export function WaiterTables() {
           <div className="wt-empty">
             {noTables
               ? t("waiter.tables.emptySetup")
-              : t("waiter.tables.emptyFilter")}
+              : /*
+                  "Nenhuma mesa neste filtro" e verdade e nao ajuda: quem esta
+                  em "Minhas mesas" no comeco do turno precisa saber que o salao
+                  NAO esta vazio — o que falta e mesa aberta no nome dele. Sem
+                  essa frase a leitura natural e que o aparelho nao carregou.
+                */
+                filter === "mine" && !search
+                ? t("waiter.tables.emptyMine")
+                : t("waiter.tables.emptyFilter")}
           </div>
         )}
 

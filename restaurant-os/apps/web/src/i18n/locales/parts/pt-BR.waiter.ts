@@ -217,6 +217,8 @@ const ptBRWaiter = {
         loading: "Carregando mesas...",
         loadError: "Não foi possível carregar.",
         emptyFilter: "Nenhuma mesa neste filtro.",
+        emptyMine:
+          "Nenhuma mesa aberta no seu nome. Toque em Todas para ver o salão.",
         emptySetup: "Nenhuma mesa cadastrada nesta filial.",
         emptySetupHintManager:
           "Cadastre as mesas no Mapa do Salão para começar a operar.",
