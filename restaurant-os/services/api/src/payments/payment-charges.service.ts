@@ -2463,16 +2463,41 @@ export class PaymentChargesService {
     });
 
     if (veredito === 'ALREADY_PAID') {
-      // Perdemos a corrida por segundos. Reconsulta e liquida — jamais expira.
-      return this.convergirIntencaoAbandonada(
-        await this.prisma.paymentCharge.findFirstOrThrow({
-          where: {
-            id: charge.id,
+      /*
+       * PERDEMOS A CORRIDA POR SEGUNDOS — reconsulta e liquida, jamais expira.
+       *
+       * E a reconsulta e DIRETA, sem voltar por este mesmo metodo. A versao
+       * recursiva terminava no caso feliz e nao terminava no outro: se o
+       * provedor ainda respondesse `ON_TERMINAL` (a aprovacao dele leva um
+       * instante para propagar entre os dois endpoints), a recursao cancelaria
+       * de novo, receberia `ALREADY_PAID` de novo, e giraria ate o processo
+       * morrer — segurando uma conexao de banco por cobranca.
+       *
+       * Aqui, se o pagamento ja aparece, liquida; se ainda nao, a linha fica
+       * PENDING e a proxima passagem da varredura resolve. Uma passagem que nao
+       * conclui e barata; um laco que nao termina derruba o processo inteiro.
+       */
+      const depois = await provedor.consultIntent(
+        charge.terminalIntentId as string,
+      );
+      if (depois.state !== 'FINISHED' || !depois.paymentId) return charge;
+
+      const comPagamento = await this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
             tenantId: charge.tenantId,
             branchId: charge.branchId,
+            id: charge.id,
           },
-        }),
-      );
+        },
+        data: {
+          providerChargeId: depois.paymentId,
+          cardBrand: depois.card.brand ?? undefined,
+          cardLast4: depois.card.last4 ?? undefined,
+          authorizationCode: depois.card.authorizationCode ?? undefined,
+        },
+      });
+      return this.settleIfPaid(comPagamento);
     }
     if (veredito !== 'CANCELED') return charge;
 
@@ -2542,7 +2567,28 @@ export class PaymentChargesService {
     if (
       charge.status === 'PENDING' &&
       charge.rail === PaymentChargeRail.TERMINAL &&
-      charge.terminalIntentId
+      charge.terminalIntentId &&
+      /*
+       * `!providerChargeId` NAO E REDUNDANTE — sem ele isto e uma RECURSAO
+       * INFINITA, e ela nao aparece em teste de unidade nenhum.
+       *
+       * O caminho: `refreshTerminalCharge` ve a intencao FINISHED, grava o id do
+       * pagamento e chama `settleIfPaid`. A linha continua PENDING (quem a marca
+       * PAID e a liquidacao), continua sendo do trilho TERMINAL e continua com
+       * `terminalIntentId` — as tres condicoes acima. Sem esta quarta, a
+       * liquidacao desvia de volta para a convergencia, que consulta, grava o
+       * mesmo id, e chama a liquidacao de novo. Para sempre.
+       *
+       * A condicao que FALTAVA e justamente a que define este desvio: ele existe
+       * porque a maquininha tem o que consultar mesmo SEM id de pagamento.
+       * Havendo id, nao ha nada de especial — o caminho normal de liquidacao da
+       * conta do resto, e e ele que sabe levar dinheiro ao razao.
+       *
+       * Encontrado pela prova de integracao contra Postgres real: os quatro
+       * casos que chegam a liquidar estouravam o tempo limite. Nenhum spec de
+       * unidade pegava, porque todos eles paravam antes do settle.
+       */
+      !charge.providerChargeId
     ) {
       return this.convergirIntencaoAbandonada(charge);
     }
