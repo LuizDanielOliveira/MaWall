@@ -1298,12 +1298,22 @@ export const ONDA3_REQUIRED_CONSTRAINTS = [
     ],
     false,
   ),
-  // O AJUSTE de caixa e um DELTA: `adjustmentDirection = 'OUT'` grava
-  // `amountCents` negativo e as somas do esperado ja respeitam esse sinal. A
-  // checagem passou a ler o `type` (20260815170000) e por isso a constraint
-  // cobre DUAS colunas. Os tokens fixam as duas metades: o ramo do ajuste, que
-  // aceita o sinal mas recusa o zero, e o ramo dos demais tipos, que continua
-  // exigindo valor positivo — sem isso um afrouxamento geral passaria batido.
+  // O VALOR DO MOVIMENTO DE CAIXA TEM TRES REGIMES, E CADA UM ESPELHA UM DTO.
+  //
+  // O AJUSTE e um DELTA: `adjustmentDirection = 'OUT'` grava `amountCents`
+  // negativo e as somas do esperado ja respeitam esse sinal (20260815170000).
+  // A ABERTURA e o FECHAMENTO aceitam ZERO, porque `OpenCashRegisterDto` e
+  // `CloseCashRegisterDto` declaram `@Min(0)` e gravam o numero direto na
+  // coluna: abrir sem troco e fechar a gaveta vazia sao operacoes normais
+  // (20260826135000). Os DEMAIS tipos continuam exigindo valor positivo,
+  // porque `CreateCashMovementDto` continua em `@Min(1)`.
+  //
+  // Os tokens fixam os TRES ramos de proposito. Sem o ramo do meio, devolver a
+  // abertura zerada ao erro cru do PostgreSQL passaria batido aqui; sem o
+  // `else`, um afrouxamento geral para zero passaria batido tambem. Foi a
+  // ausencia do ramo do meio que deixou a abertura zerada morta por catorze
+  // dias — e que so apareceu quando o relatorio de divida MONEY-01 rodou
+  // contra a producao e achou 9 linhas `OPENING` que a regra recusava.
   checkConstraint(
     'CashMovement_amount_money01_check',
     'CashMovement',
@@ -1312,6 +1322,9 @@ export const ONDA3_REQUIRED_CONSTRAINTS = [
       'adjustment::cashmovementtype',
       '-100000000::integer',
       'amountcents <> 0',
+      'opening::cashmovementtype',
+      'closing::cashmovementtype',
+      'then amountcents >= 0 and amountcents <= 100000000',
       'else amountcents >= 1',
       '100000000',
     ],

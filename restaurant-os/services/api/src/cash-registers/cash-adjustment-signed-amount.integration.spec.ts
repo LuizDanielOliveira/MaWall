@@ -47,11 +47,33 @@ const PAYMENT_CENTS = 4_000;
  *
  * Por isso este arquivo escreve. Cada caso aqui atravessa a rota real e depois
  * LE a linha gravada, e o caso do banco exercita a checagem diretamente para
- * afirmar que a correcao ficou mais ESTRITA (zero e proibido, e negativo
- * continua proibido em sangria, entrada, saida, abertura e fechamento) em vez
- * de simplesmente afrouxada.
+ * afirmar que a correcao ficou mais ESTRITA (zero e proibido no ajuste, e
+ * negativo continua proibido em sangria, entrada, saida, abertura e
+ * fechamento) em vez de simplesmente afrouxada.
+ *
+ * ------------------------------------------------------------------------
+ * 26/08/2026 — A MESMA FAMILIA DE DEFEITO, A SEGUNDA VEZ.
+ *
+ * O conserto de 15/08 leu UMA porta de escrita (o ajuste) e derivou a regra do
+ * banco dela. As outras duas continuaram divergindo em silencio:
+ * `OpenCashRegisterDto.openingAmountCents` e
+ * `CloseCashRegisterDto.countedCashCents` declaram `@Min(0)` e gravam o numero
+ * direto na coluna, enquanto o banco exigia `>= 1` para os dois tipos. Abrir o
+ * caixa sem troco e fechar a gaveta vazia — dia so no cartao, ou sangria de
+ * tudo antes de fechar — morriam em erro cru do PostgreSQL desde 12/08/2026.
+ *
+ * NENHUM TESTE VIU, e o motivo e o mesmo de antes: todo caso deste arquivo
+ * abria o caixa com `OPENING_CENTS = 20_000`. A suite escolhia sempre o valor
+ * que a regra sabia aceitar. Quem encontrou foi o relatorio de divida MONEY-01
+ * rodado contra a PRODUCAO, que achou 9 linhas `OPENING` zeradas — anteriores a
+ * restricao, e por isso vivas — que a validacao de 20260826140000 abortaria.
+ *
+ * A correcao e `20260826135000_money01_caixa_zerado`, e os dois casos no fim
+ * deste arquivo sao a prova dela: um atravessa as rotas reais de abertura e
+ * fechamento com zero, o outro exercita a checagem no banco para afirmar que o
+ * zero abriu SO para abertura e fechamento, e para mais nada.
  */
-describe('negative cash adjustment reaches the drawer', () => {
+describe('CashMovement money01: o valor que a gaveta aceita, no banco de verdade', () => {
   let prisma: PrismaService;
   let prismaControl: PrismaService;
   let controller: CashRegistersController;
@@ -327,6 +349,115 @@ describe('negative cash adjustment reaches the drawer', () => {
       select: { amountCents: true },
     });
     expect(accepted.amountCents).toBe(-ADJUSTMENT_CENTS);
+  });
+
+  /*
+   * A GAVETA VAZIA ATRAVESSA AS DUAS ROTAS REAIS.
+   *
+   * Nao e um caso de borda inventado para exercitar a checagem: e o turno de um
+   * dia so no cartao, e o de quem faz sangria de tudo antes de fechar. As duas
+   * pontas passam pelo controller de verdade, com idempotencia de verdade, e
+   * depois a linha gravada e LIDA — porque o erro que isto cobre era o INSERT
+   * morrer, e um teste que so olhasse a resposta HTTP nao distinguiria.
+   */
+  ti('abre e fecha o caixa zerado pelas rotas reais', async () => {
+    const branchId = await seedBranch(prismaControl, tenantId);
+    const user = actor(tenantId, branchId);
+
+    const opened = await controller.open(
+      user,
+      { openingAmountCents: 0 },
+      `cash-open-${randomUUID()}`,
+    );
+    expect(opened.cashRegister.status).toBe(CashRegisterStatus.OPEN);
+
+    const openingMovement = await prismaControl.cashMovement.findFirstOrThrow({
+      where: {
+        tenantId,
+        cashRegisterId: opened.cashRegister.id,
+        type: CashMovementType.OPENING,
+      },
+      select: { amountCents: true },
+    });
+    expect(openingMovement.amountCents).toBe(0);
+
+    const closed = await controller.close(
+      user,
+      opened.cashRegister.id,
+      { countedCashCents: 0 },
+      `cash-close-${randomUUID()}`,
+    );
+    expect(closed.cashRegister.status).toBe(CashRegisterStatus.CLOSED);
+    // Abriu com zero e fechou com zero: nada entrou, nada saiu, e a gaveta
+    // bate. Diferenca diferente de zero aqui seria o esperado tendo sido
+    // derivado de outra coisa que nao a soma dos movimentos.
+    expect(closed.cash.expectedCashCents).toBe(0);
+    expect(closed.cash.differenceCents).toBe(0);
+
+    const closingMovement = await prismaControl.cashMovement.findFirstOrThrow({
+      where: {
+        tenantId,
+        cashRegisterId: opened.cashRegister.id,
+        type: CashMovementType.CLOSING,
+      },
+      select: { amountCents: true },
+    });
+    expect(closingMovement.amountCents).toBe(0);
+  });
+
+  /*
+   * O ZERO ABRIU SO ONDE DEVIA.
+   *
+   * Este caso existe para que a correcao nao possa ser lida como "o banco
+   * passou a aceitar zero". Movimentar zero real de dinheiro nao e um evento, e
+   * um engano, e `CreateCashMovementDto` continua em `@Min(1)` para IN, OUT e
+   * WITHDRAWAL. Se alguem um dia trocar o predicado por um `>= 0` geral, e aqui
+   * que a troca para.
+   */
+  ti('o zero vale para abertura e fechamento, e para mais nada', async () => {
+    const branchId = await seedBranch(prismaControl, tenantId);
+    const user = actor(tenantId, branchId);
+    const opened = await controller.open(
+      user,
+      { openingAmountCents: OPENING_CENTS },
+      `cash-open-${randomUUID()}`,
+    );
+    const base = {
+      tenantId,
+      branchId,
+      cashRegisterId: opened.cashRegister.id,
+      createdBy: 'integration-actor',
+    };
+
+    for (const type of [
+      CashMovementType.IN,
+      CashMovementType.OUT,
+      CashMovementType.WITHDRAWAL,
+    ]) {
+      await expect(
+        prismaControl.cashMovement.create({
+          data: { ...base, type, amountCents: 0, reason: `Zero em ${type}` },
+        }),
+      ).rejects.toThrow();
+    }
+
+    // Negativo em abertura e fechamento continua recusado: o zero que a
+    // correcao liberou e o piso, nao o comeco de uma faixa com sinal.
+    for (const type of [
+      CashMovementType.OPENING,
+      CashMovementType.CLOSING,
+    ]) {
+      await expect(
+        prismaControl.cashMovement.create({
+          data: {
+            ...base,
+            type,
+            amountCents: -1,
+            reason: `Negativo em ${type}`,
+          },
+        }),
+      ).rejects.toThrow();
+    }
   });
 });
 
