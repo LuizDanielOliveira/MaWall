@@ -734,6 +734,33 @@ export class PaymentChargesService {
       orderBy: { createdAt: 'desc' },
     });
     if (active) {
+      /*
+       * O TRILHO FAZ PARTE DA IDENTIDADE, e o Pix era o unico dos tres que nao
+       * perguntava.
+       *
+       * A busca acima ignora o PROVEDOR de proposito — isso esta certo e o
+       * comentario dela explica por que. Mas ignorar o TRILHO nao e a mesma
+       * coisa: um QR e uma intencao de maquininha nao sao a mesma cobranca com
+       * emissores diferentes, sao dois instrumentos vivos ao mesmo tempo.
+       *
+       * O QUE ACONTECIA. O garcom toca "Debito", a maquininha acende, o cliente
+       * hesita e pede Pix. O garcom toca Pix, esta funcao encontra a linha da
+       * maquininha (mesma conta, mesmo valor, PENDING) e DEVOLVE O ID DELA. A
+       * fase 2 do Pix passa entao a operar sobre uma linha `rail: TERMINAL` com
+       * `terminalIntentId` vivo: a maquininha continua pedindo cartao enquanto
+       * um QR e pendurado na mesma linha. O cliente pode pagar pelos dois, e a
+       * linha so liquida uma vez — a outra e dinheiro que entrou na conta do
+       * lojista sem lancamento nenhum no razao.
+       *
+       * `CARD` e `TERMINAL` ja recusavam assim, cada um com esta mesma guarda.
+       * O Pix ficou para tras porque ele existia antes de haver segundo trilho,
+       * e naquele mundo a pergunta nao tinha como ser feita.
+       */
+      if (active.rail !== PaymentChargeRail.PIX) {
+        throw new ConflictException(
+          'Ja existe uma cobranca ativa para este saldo em outra forma de pagamento.',
+        );
+      }
       if (active.amountCents !== input.amountCents) {
         throw new ConflictException(
           'Ja existe uma cobranca Pix ativa para este saldo. Use-a ou concilie-a antes de gerar outro valor.',
@@ -1198,6 +1225,27 @@ export class PaymentChargesService {
       if (ativa.amountCents !== input.amountCents) {
         throw new ConflictException(
           'Ja existe uma cobranca na maquininha para este saldo com outro valor.',
+        );
+      }
+      /*
+       * MESMO VALOR NAO E MESMA COBRANCA — falta o MEIO.
+       *
+       * Debito e credito sao lancamentos diferentes no razao (D+1 sem MDR
+       * contra D+30 com MDR) e produzem transacoes diferentes no aparelho. Sem
+       * esta guarda, o garcom que toca "Debito", desiste, e toca "Credito 3x"
+       * pelo mesmo valor recebe de volta o id da intencao de DEBITO — a
+       * maquininha continua pedindo debito a vista, o cliente aceita, e o
+       * sistema registra uma venda que o dono vai procurar no extrato de
+       * credito parcelado e nao vai achar.
+       *
+       * A recusa e 409 e nao um reaproveitamento silencioso: quem quer trocar o
+       * meio tem de cancelar a intencao viva primeiro, que e exatamente o que
+       * `cancelTerminalCharge` existe para fazer — e o que garante que o
+       * aparelho pare de pedir o cartao anterior.
+       */
+      if (ativa.terminalKind !== input.kind || ativa.installments !== installments) {
+        throw new ConflictException(
+          'Ja existe uma cobranca na maquininha para este saldo em outra forma. Cancele-a antes de trocar.',
         );
       }
       return { chargeId: ativa.id };

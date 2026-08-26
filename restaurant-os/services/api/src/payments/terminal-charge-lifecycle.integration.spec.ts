@@ -708,42 +708,103 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
     },
   );
 
-  ti('TEMP REPRO — maquininha viva e depois Pix no mesmo saldo', async () => {
-    const fixture = await seedRequestedBillComMaquininha();
-    const { transport, charges, controller } = terminalHarness({
-      criarIntencao: [intencaoCriada()],
-      criarPagamento: [pixCriado()],
-    });
+  /**
+   * CASO 7b — O MESMO ATRAVESSAMENTO, NA DIRECAO CONTRARIA.
+   *
+   * O CASO 7 acima prova Pix vivo -> maquininha recusada. A volta parecia
+   * coberta pela mesma guarda e NAO estava: `createPixCharge` procurava
+   * "cobranca ativa deste alvo" sem olhar o trilho e, achando a linha da
+   * maquininha, DEVOLVIA O ID DELA como se fosse uma cobranca de Pix.
+   *
+   * O estrago nao e um erro na tela, e pior: a intencao continua viva no
+   * aparelho pedindo o cartao enquanto um QR e pendurado na MESMA linha. O
+   * cliente pode pagar pelos dois. A linha liquida uma vez so — o outro
+   * pagamento entra na conta do lojista sem lancamento nenhum no razao, e so
+   * aparece no extrato do Mercado Pago semanas depois.
+   *
+   * `CARD` e `TERMINAL` ja faziam esta pergunta. O Pix era o unico que nao
+   * fazia, porque ele existia antes de haver um segundo trilho.
+   */
+  ti(
+    'com uma maquininha viva para o mesmo saldo, cobrar Pix e recusado',
+    async () => {
+      const fixture = await seedRequestedBillComMaquininha();
+      const { transport, charges, controller } = terminalHarness({
+        criarIntencao: [intencaoCriada()],
+        criarPagamento: [pixCriado()],
+      });
 
-    const criada = await controller.createTerminalCharge(
-      fixture.user,
-      fixture.billId,
-      { amountCents: BILL_TOTAL_CENTS, kind: 'debit' },
-      `terminal-charge-${randomUUID()}`,
-    );
+      const criada = await controller.createTerminalCharge(
+        fixture.user,
+        fixture.billId,
+        { amountCents: BILL_TOTAL_CENTS, kind: 'debit' },
+        `terminal-charge-${randomUUID()}`,
+      );
 
-    const pix = await charges.createPixCharge(fixture.user, fixture.billId, {
-      amountCents: BILL_TOTAL_CENTS,
-    });
-
-    const linhas = await chargesOf(fixture.tenantId, fixture.billId);
-    console.log(
-      'REPRO ' +
-        JSON.stringify({
-          mesmaLinha: pix.id === criada.chargeId,
-          rail: pix.rail,
-          status: pix.status,
-          qrText: pix.qrText,
-          providerChargeId: pix.providerChargeId,
-          terminalIntentId: pix.terminalIntentId,
-          terminalKind: pix.terminalKind,
-          linhas: linhas.length,
-          criarPagamento: transport.callsTo('criarPagamento').length,
-          criarIntencao: transport.callsTo('criarIntencao').length,
-          cancelarIntencao: transport.callsTo('cancelarIntencao').length,
+      await expect(
+        charges.createPixCharge(fixture.user, fixture.billId, {
+          amountCents: BILL_TOTAL_CENTS,
         }),
-    );
-  });
+      ).rejects.toThrow('outra forma de pagamento');
+
+      // Nenhum QR nasceu, e a intencao da maquininha continua exatamente como
+      // estava: uma linha, um `criarIntencao`, nenhum cancelamento colateral.
+      expect(transport.callsTo('criarPagamento')).toHaveLength(0);
+      expect(transport.callsTo('cancelarIntencao')).toHaveLength(0);
+      const linhas = await chargesOf(fixture.tenantId, fixture.billId);
+      expect(linhas).toHaveLength(1);
+      expect(linhas[0]).toMatchObject({
+        id: criada.chargeId,
+        rail: PaymentChargeRail.TERMINAL,
+        status: 'PENDING',
+      });
+    },
+  );
+
+  /**
+   * CASO 7c — MESMO VALOR NAO E MESMA COBRANCA: falta o MEIO.
+   *
+   * O reaproveitamento da maquininha conferia so o VALOR. Debito e credito sao
+   * lancamentos diferentes no razao (D+1 sem MDR contra D+30 com MDR) e sao
+   * transacoes diferentes no aparelho. Sem esta guarda, o garcom que toca
+   * "Debito", desiste e toca "Credito 3x" pelo mesmo valor recebe de volta o id
+   * da intencao de DEBITO: o aparelho segue pedindo debito a vista, o cliente
+   * aceita, e o dono procura a venda no extrato de credito parcelado.
+   */
+  ti(
+    'trocar debito por credito no mesmo saldo e recusado, e nao reaproveitado',
+    async () => {
+      const fixture = await seedRequestedBillComMaquininha();
+      const { transport, controller } = terminalHarness({
+        criarIntencao: [intencaoCriada()],
+      });
+
+      await controller.createTerminalCharge(
+        fixture.user,
+        fixture.billId,
+        { amountCents: BILL_TOTAL_CENTS, kind: 'debit' },
+        `terminal-charge-${randomUUID()}`,
+      );
+
+      await expect(
+        controller.createTerminalCharge(
+          fixture.user,
+          fixture.billId,
+          { amountCents: BILL_TOTAL_CENTS, kind: 'credit', installments: 3 },
+          `terminal-charge-${randomUUID()}`,
+        ),
+      ).rejects.toThrow('Cancele-a antes de trocar');
+
+      expect(transport.callsTo('criarIntencao')).toHaveLength(1);
+      const linhas = await chargesOf(fixture.tenantId, fixture.billId);
+      expect(linhas).toHaveLength(1);
+      expect(linhas[0]).toMatchObject({
+        rail: PaymentChargeRail.TERMINAL,
+        terminalKind: 'debit',
+        installments: 1,
+      });
+    },
+  );
 
   /**
    * CASO 8a — filial sem maquininha pareada recusa com codigo proprio.
