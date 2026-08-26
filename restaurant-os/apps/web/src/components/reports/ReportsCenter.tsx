@@ -885,6 +885,21 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
                 d.payments.cardTerminalDebitCents,
               ],
               [t("reports.methods.voucher"), d.payments.voucherCents],
+              // AS DUAS ULTIMAS BARRAS existem para o grafico fechar com o
+              // proprio total. `totalCents` soma tudo que nao e pendencia; sem
+              // elas, um periodo com cortesia ou com pedido pre-pago de canal
+              // mostrava barras que somavam menos que o numero ao lado, e nao
+              // havia como o dono descobrir a diferenca.
+              //
+              // Nenhuma das duas e recebimento da casa: cortesia foi perdoada e
+              // some da conferencia de caixa; pre-pago de canal esta com o
+              // marketplace e vira repasse. Elas aparecem porque estao no total,
+              // e nao porque haja dinheiro na gaveta.
+              [t("reports.methods.courtesy"), d.payments.courtesyCents],
+              [
+                t("reports.methods.channelPrepaid"),
+                d.payments.channelPrepaidCents,
+              ],
             ]}
           />
         </Section>

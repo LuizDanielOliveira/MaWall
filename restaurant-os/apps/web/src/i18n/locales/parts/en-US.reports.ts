@@ -126,6 +126,7 @@ const enUSReports: ReportsResource = {
       cardTerminalDebit: "Debit on the system card machine",
       voucher: "Voucher",
       courtesy: "Courtesy",
+      channelPrepaid: "Prepaid on channel",
       pending: "Pending",
     },
     columns: {

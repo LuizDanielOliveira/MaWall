@@ -2438,6 +2438,15 @@ export type ReportOverview = {
     cardTerminalCreditCents: number;
     cardTerminalDebitCents: number;
     voucherCents: number;
+    /*
+     * AS DUAS QUE FALTAVAM. `totalCents` soma todo metodo que nao e `PENDING`,
+     * e as barras sao montadas a partir das linhas NOMEADAS: enquanto estas
+     * duas nao existiam, um periodo com cortesia ou com pedido pre-pago de
+     * canal desenhava um grafico cuja soma era menor que o total ao lado, sem
+     * nada vermelho.
+     */
+    courtesyCents: number;
+    channelPrepaidCents: number;
     pendingCents: number;
     totalCents: number;
   };

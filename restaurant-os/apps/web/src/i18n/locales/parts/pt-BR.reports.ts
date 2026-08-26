@@ -129,6 +129,7 @@ const ptBRReports = {
       cardTerminalDebit: "Débito na maquininha do sistema",
       voucher: "Voucher",
       courtesy: "Cortesia",
+      channelPrepaid: "Pré-pago no canal",
       pending: "Pendente",
     },
     columns: {

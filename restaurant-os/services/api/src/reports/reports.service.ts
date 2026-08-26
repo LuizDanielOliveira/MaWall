@@ -1236,6 +1236,24 @@ export class ReportsService {
       cardTerminalCreditCents: get(PaymentMethod.CARD_TERMINAL_CREDIT),
       cardTerminalDebitCents: get(PaymentMethod.CARD_TERMINAL_DEBIT),
       voucherCents: get(PaymentMethod.VOUCHER),
+      /*
+       * AS DUAS LINHAS QUE FALTAVAM, e o defeito que a ausencia delas causava.
+       *
+       * `totalCents` soma TODO metodo que nao e `PENDING`. As linhas nomeadas
+       * acima sao o que a tela desenha como barras. Enquanto `COURTESY` e
+       * `CHANNEL_PREPAID` existiam no enum e nao aqui, um periodo com qualquer
+       * um dos dois produzia um grafico cuja soma das barras era MENOR que o
+       * total impresso ao lado — e nada ficava vermelho. O dono olha um
+       * relatorio que nao bate consigo mesmo e nao tem como descobrir por que.
+       *
+       * Elas nao se juntam a nenhuma linha existente, pela mesma regra que
+       * separa todas as outras: cada uma responde "onde esta o dinheiro e
+       * contra o que se confere". Cortesia nao esta em lugar nenhum — foi
+       * perdoada, e some da conferencia de caixa; pre-pago de canal esta com o
+       * marketplace e vira repasse, nao recebimento da casa.
+       */
+      courtesyCents: get(PaymentMethod.COURTESY),
+      channelPrepaidCents: get(PaymentMethod.CHANNEL_PREPAID),
       pendingCents: get(PaymentMethod.PENDING),
       totalCents: grouped
         .filter((g) => g.method !== PaymentMethod.PENDING)
