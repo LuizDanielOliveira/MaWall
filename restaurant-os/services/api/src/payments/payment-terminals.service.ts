@@ -27,6 +27,7 @@ import {
   type PointTerminalRegistry,
 } from './point-terminal.port';
 import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
+import { TenantContextService } from '../database/tenant-context.service';
 
 /** O retrato de um aparelho pareado, como a tela o le. */
 export interface PairedTerminal {
@@ -66,6 +67,13 @@ export class PaymentTerminalsService {
      */
     @Inject(POINT_TERMINAL_REGISTRY)
     private readonly registry: PointTerminalRegistry,
+    /*
+     * POR ULTIMO, pela regra que vale nos outros construtores deste
+     * repositorio: spec monta por POSICAO, e uma dependencia nova no meio
+     * desloca em silencio todas as seguintes. Ela existe por causa de UMA
+     * pergunta que atravessa tenants — ver `pair`.
+     */
+    private readonly tenantContext: TenantContextService,
   ) {}
 
   async panel(user: JwtPayload): Promise<TerminalPanel> {
@@ -144,10 +152,41 @@ export class PaymentTerminalsService {
         where: { tenantId: user.tenantId, branchId, active: true },
         data: { active: false },
       });
-      const existente = await tx.paymentTerminal.findFirst({
-        where: { provider: MERCADOPAGO_PROVIDER, deviceId: input.deviceId },
-        select: { id: true, tenantId: true },
-      });
+      /*
+       * A UNICA PERGUNTA DESTE ARQUIVO QUE ATRAVESSA TENANTS — e ela precisava
+       * dizer isso, em vez de contar com um `where` sem dono.
+       *
+       * O QUE ACONTECIA. A consulta omitia `tenantId` de proposito: a pergunta e
+       * "este aparelho pertence a ALGUEM?", e um filtro por tenant a responderia
+       * sempre "nao". So que o guarda de tenant INJETA `tenantId` no `where`
+       * (`withTenantScopedWhere`), entao a omissao nao sobrevivia: a consulta
+       * voltava escopada na filial atual, `existente` nunca era de outro dono, e
+       * a recusa logo abaixo era codigo morto.
+       *
+       * O indice unico ainda barrava o pareamento duplo — a seguranca nunca
+       * dependeu deste ramo. O que se perdia era a FRASE: em vez de "esta
+       * maquininha ja esta pareada com outro estabelecimento", o lojista via um
+       * erro de banco. E esse caso nao e exotico; o comentario abaixo descreve o
+       * cenario comum, um aparelho devolvido e realocado sem ninguem desparear.
+       *
+       * Escopo de SISTEMA e a forma honesta de fazer a pergunta: ela e
+       * legitimamente anterior a qualquer tenant, e o escopo e auditado — o
+       * nome, o dono e o motivo saem no log de producao. O `select` carrega
+       * apenas `id` e `tenantId`: nenhum dado de outro cliente atravessa daqui.
+       */
+      const existente = await this.tenantContext.runWithSystemScope(
+        {
+          name: 'terminal-pairing',
+          owner: 'PaymentTerminalsService.pair',
+          reason:
+            'Descobrir se a maquininha ja esta pareada em outro estabelecimento',
+        },
+        () =>
+          tx.paymentTerminal.findFirst({
+            where: { provider: MERCADOPAGO_PROVIDER, deviceId: input.deviceId },
+            select: { id: true, tenantId: true },
+          }),
+      );
       if (existente && existente.tenantId !== user.tenantId) {
         /*
          * O MESMO APARELHO EM DOIS DONOS. O indice unico ja recusaria, mas o

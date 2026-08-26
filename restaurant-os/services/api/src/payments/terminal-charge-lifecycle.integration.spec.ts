@@ -43,6 +43,7 @@ import type {
   PointTerminalProvider,
   PointTerminalRegistry,
 } from './point-terminal.port';
+import { PaymentTerminalsService } from './payment-terminals.service';
 
 jest.setTimeout(90_000);
 
@@ -705,6 +706,83 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
 
       expect(transport.callsTo('criarIntencao')).toHaveLength(0);
       expect(await chargesOf(fixture.tenantId, fixture.billId)).toHaveLength(1);
+    },
+  );
+
+  /**
+   * CASO 6b — O MESMO APARELHO EM DOIS DONOS, e o ramo que respondia por isso
+   * estava MORTO.
+   *
+   * A consulta que pergunta "esta maquininha ja pertence a alguem?" omitia
+   * `tenantId` de proposito — filtrada por dono, ela responderia sempre "nao".
+   * So que o guarda de tenant INJETA o tenant ativo no `where`, entao a omissao
+   * nao sobrevivia: a consulta voltava escopada na filial atual, `existente`
+   * nunca era de outro dono, e a recusa `TERMINAL_CLAIMED_ELSEWHERE` nunca
+   * acontecia.
+   *
+   * O indice unico ainda barrava o pareamento duplo, entao a SEGURANCA nunca
+   * dependeu deste ramo. O que se perdia era a FRASE: em vez de "esta
+   * maquininha ja esta pareada com outro estabelecimento", o lojista via um erro
+   * de banco. E o cenario nao e exotico — e um aparelho devolvido e realocado
+   * sem ninguem desparear.
+   *
+   * Este caso precisa de DOIS tenants porque a regra e sobre a fronteira entre
+   * eles. Um caso de um tenant so nao consegue distinguir "recusou porque e de
+   * outro" de "nao achou nada".
+   */
+  ti(
+    'parear maquininha que ja pertence a outro estabelecimento recusa com codigo proprio',
+    async () => {
+      // A casa de cima, que ja tem o aparelho pareado.
+      await seedRequestedBillComMaquininha();
+
+      // A casa vizinha, com o MESMO aparelho na mao.
+      const vizinho = randomUUID();
+      await harness.createTenant(prismaControl, {
+        data: {
+          id: vizinho,
+          name: 'Casa vizinha',
+          slug: `vizinha-${randomUUID()}`,
+        },
+      });
+      const fixtureVizinha = await harness.runInTenant(vizinho, () =>
+        seedOccupiedTable(prismaControl, vizinho),
+      );
+
+      const aparelho = {
+        provider: 'mercadopago',
+        environment: 'sandbox' as const,
+        accountRef: '1234567890',
+        listDevices: () => Promise.resolve([]),
+        enableRemoteOrders: jest.fn().mockResolvedValue(undefined),
+      };
+      const terminais = new PaymentTerminalsService(
+        prisma,
+        {
+          for: () => Promise.resolve(aparelho as never),
+          availableFor: () => Promise.resolve(true),
+        } as never,
+        harness.tenantContext,
+      );
+
+      await expect(
+        harness.runInTenant(vizinho, () =>
+          terminais.pair(
+            actor(vizinho, fixtureVizinha.branchId),
+            { deviceId: DEVICE_ID, label: 'Balcao' },
+          ),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'TERMINAL_CLAIMED_ELSEWHERE' },
+      });
+
+      // A casa de cima continua com o aparelho dela, intacto: a recusa da
+      // vizinha nao desativou nem moveu nada do outro lado.
+      const daCasaDeCima = await prismaControl.paymentTerminal.findMany({
+        where: { tenantId, deviceId: DEVICE_ID },
+        select: { tenantId: true, active: true },
+      });
+      expect(daCasaDeCima).toEqual([{ tenantId, active: true }]);
     },
   );
 

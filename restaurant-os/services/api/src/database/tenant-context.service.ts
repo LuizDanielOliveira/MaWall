@@ -74,6 +74,21 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
   // em OFFERED com 2 links no ar, configurada atras da parede e esquecida;
   // conferencia manual nao se repete sozinha, medicao sim.
   'public-pix-exposure-gauge': ['PixChargeReconcilerMonitor.measureExposure'],
+  /*
+   * PAREAMENTO DE MAQUININHA. A pergunta e "este aparelho ja pertence a
+   * ALGUEM?", e ela e anterior a qualquer tenant por natureza: filtrada por
+   * dono, responderia sempre "nao".
+   *
+   * O escopo entrou em 26/08/2026 porque a omissao do `tenantId` no `where` NAO
+   * sobrevivia — o guarda injeta o tenant ativo, a consulta voltava escopada na
+   * filial atual, e a recusa `TERMINAL_CLAIMED_ELSEWHERE` era codigo morto. O
+   * indice unico ainda barrava o pareamento duplo; o que se perdia era a frase
+   * que o lojista le no lugar de um erro de banco.
+   *
+   * O `select` daquela consulta carrega so `id` e `tenantId`: a resposta diz SE
+   * ha outro dono, e nao QUEM e nem o que ele tem.
+   */
+  'terminal-pairing': ['PaymentTerminalsService.pair'],
   'platform-administration': ['SuperAdminGuard.canActivate'],
   'test-fixture': ['TenantIsolationTestHarness'],
 } as const satisfies Record<string, readonly string[]>;
