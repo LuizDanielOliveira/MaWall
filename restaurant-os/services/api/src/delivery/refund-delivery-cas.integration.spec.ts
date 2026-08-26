@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { ConflictException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { PaymentMethod, Prisma, RefundIntentStatus } from '@prisma/client';
 import type { AuditLogService } from '../audit/audit.service';
@@ -219,17 +220,20 @@ describe('PX-02 + DL-01 durable refund and delivery CAS', () => {
         if (cancelOutcome.status === 'fulfilled') {
           expect(delivery.status).toBe('CANCELLED');
           expect(bill.paidCents).toBe(0);
+          // O lado do pagamento tambem precisa sair pela porta do dominio. Sem
+          // esta linha, o ramo "cancelamento venceu" nao olhava NADA do
+          // perdedor: um pagamento morto por erro cru passaria por vitoria
+          // limpa do cancelamento.
+          expect(domainRefusal(paymentOutcome)).toMatchObject({
+            code: 'DELIVERY_CANCELLED_PAYMENT_BLOCKED',
+          });
         } else {
           expect(paymentOutcome.status).toBe('fulfilled');
           expect(delivery.status).toBe('PENDING');
           expect(bill.paidCents).toBe(PARTIAL_CENTS);
-          expect(
-            (
-              cancelOutcome.reason as {
-                getResponse: () => unknown;
-              }
-            ).getResponse(),
-          ).toMatchObject({ code: 'DELIVERY_CANCEL_REQUIRES_REFUND' });
+          expect(domainRefusal(cancelOutcome)).toMatchObject({
+            code: 'DELIVERY_CANCEL_REQUIRES_REFUND',
+          });
         }
       },
     );
@@ -674,6 +678,28 @@ function rollbackAfterCallback(prisma: PrismaService) {
 type Outcome =
   | { status: 'fulfilled'; value: unknown }
   | { status: 'rejected'; reason: unknown };
+
+/**
+ * O PERDEDOR DA CORRIDA TEM DE SAIR TIPADO.
+ *
+ * Ate 26/08/2026 esta prova chamava `getResponse()` direto no motivo da
+ * rejeicao. Quando o cancelamento passou a morrer ANTES da corrida — com um
+ * `RawSqlTenantScopeError` do tenant guard, que nao tem mapeamento HTTP e
+ * chegaria ao operador como 500 opaco —, o veredito virou
+ * `TypeError: getResponse is not a function`: uma frase que nao diz nada sobre
+ * dinheiro e que mandou dois investigadores procurar erro de serializacao do
+ * PostgreSQL. Exigir `ConflictException` primeiro faz a falha NOMEAR o erro cru
+ * que chegou no lugar do 409 com codigo.
+ */
+function domainRefusal(outcome: Outcome): unknown {
+  if (outcome.status === 'fulfilled') {
+    throw new Error(
+      'O lado que perdeu a corrida deveria ter sido recusado, e foi aceito',
+    );
+  }
+  expect(outcome.reason).toBeInstanceOf(ConflictException);
+  return (outcome.reason as ConflictException).getResponse();
+}
 
 function isFulfilled(outcome: Outcome) {
   return outcome.status === 'fulfilled';
