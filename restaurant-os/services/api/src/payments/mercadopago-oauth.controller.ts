@@ -238,8 +238,18 @@ export class MercadoPagoCallbackController {
      * confianca. O resultado vai por parametro para a tela de configuracoes, que
      * sabe explicar cada caso.
      */
+    /*
+     * `/app/settings`, e NAO `/settings`.
+     *
+     * O painel e uma SPA cujo roteador so reconhece caminhos que comecam em
+     * `app` (`parseDashboardRoute`): `/settings` devolve `null`, e o lojista
+     * que autorizava no Mercado Pago voltava para a tela inicial, sem
+     * mensagem nenhuma sobre o que acabara de acontecer com a conta bancaria
+     * dele. O parametro sobrevive ao `replaceState` do painel porque ele so
+     * troca a URL quando o CAMINHO difere — e aqui ele ja e o final.
+     */
     const destino = (resultado: string) =>
-      `${this.frontendBase()}/settings?mercadopago=${resultado}`;
+      `${this.frontendBase()}/app/settings?mercadopago=${resultado}`;
 
     if (providerError || !code || !state) {
       res.redirect(302, destino('recusado'));

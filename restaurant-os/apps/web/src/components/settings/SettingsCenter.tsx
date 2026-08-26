@@ -136,14 +136,15 @@ export function SettingsCenter({
     [canManage, canManageStorefront, canView, canViewAlerts, showAdmin],
   );
   const [active, setActive] = useState<string>(() =>
-    initialSettingsPanel(canManage, defaultPanel),
+    initialSettingsPanel(canManage, canView, defaultPanel),
   );
 
   useEffect(() => {
-    const sync = () => setActive(initialSettingsPanel(canManage, defaultPanel));
+    const sync = () =>
+      setActive(initialSettingsPanel(canManage, canView, defaultPanel));
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
-  }, [canManage, defaultPanel]);
+  }, [canManage, canView, defaultPanel]);
 
   // Uma permissao pode mudar com a tela aberta. O painel protegido desmonta
   // no mesmo render (guards abaixo) e a navegacao volta para uma opcao ainda
@@ -326,7 +327,28 @@ export function SettingsCenter({
   );
 }
 
-function initialSettingsPanel(canManage: boolean, fallback: string): string {
+function initialSettingsPanel(
+  canManage: boolean,
+  canView: boolean,
+  fallback: string,
+): string {
+  /*
+   * QUEM VOLTA DO MERCADO PAGO CAI NA TELA QUE EXPLICA O RESULTADO.
+   *
+   * O callback do OAuth devolve `/app/settings?mercadopago=<resultado>`, e sem
+   * esta linha o lojista chegava em Configuracoes > Geral: a aba de
+   * Recebimento — a unica que sabe traduzir `account_already_linked_elsewhere`
+   * em uma frase — nem chegava a montar, e a mensagem sobre o que aconteceu
+   * com a conta bancaria dele simplesmente nao existia.
+   *
+   * O parametro NAO decide permissao: sem `settings.view` a aba nao abre, e o
+   * `useEffect` de `panelAllowed` devolveria o operador para o painel padrao
+   * de qualquer forma. A URL escolhe a tela; o servidor continua escolhendo o
+   * que ela pode ler.
+   */
+  if (canView && new URLSearchParams(window.location.search).has("mercadopago")) {
+    return "payment-account";
+  }
   const route = parseDashboardRoute(window.location.pathname);
   return canManage &&
     route?.section === "settings" &&

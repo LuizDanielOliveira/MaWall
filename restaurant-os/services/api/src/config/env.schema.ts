@@ -1331,6 +1331,36 @@ export const envSchema = z
       }
     }
     /*
+     * O OAUTH PRECISA SABER PARA ONDE MANDAR O LOJISTA DE VOLTA.
+     *
+     * O callback nunca devolve JSON: do outro lado ha um navegador com um
+     * lojista dentro, e o resultado vai por redirect para a tela de
+     * Configuracoes. O destino e montado sobre `FRONTEND_URL`, e essa variavel
+     * e opcional — quando falta, `frontendBase()` devolve string vazia e o
+     * `Location` sai RELATIVO. O navegador entao o resolve contra o host da
+     * API, e o lojista que acabou de autorizar acesso a conta BANCARIA dele
+     * cai num 404 em `api.<dominio>`.
+     *
+     * O vinculo em si teria funcionado: a credencial foi trocada e gravada
+     * antes do redirect. O sintoma e so a tela em branco — o que torna esse
+     * defeito pior, nao melhor, porque ele nao se parece com uma falha de
+     * configuracao e sim com um sistema quebrado, no exato momento em que a
+     * confianca do cliente esta sendo medida.
+     *
+     * Reprovar no boot custa um deploy; o outro custa a confianca do cliente na
+     * primeira coisa que ele fez no sistema — a mesma troca que a regra acima
+     * ja faz pelo trio do OAuth.
+     */
+    if (env.MERCADOPAGO_CLIENT_ID && !env.FRONTEND_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['FRONTEND_URL'],
+        message:
+          'FRONTEND_URL e obrigatorio quando o OAuth do Mercado Pago e declarado: ' +
+          'sem ele o retorno do vinculo sai relativo e cai no host da API',
+      });
+    }
+    /*
      * WEBHOOK SEM SEGREDO NAO E WEBHOOK — e uma rota publica que qualquer um
      * pode chamar dizendo "a cobranca 123 foi paga". A consulta autoritativa
      * protege o dinheiro depois, mas nao ha razao para aceitar o aviso forjado
