@@ -61,6 +61,17 @@ function buildService(overrides: {
      */
     environment: 'sandbox',
     /*
+     * `accountRef` E A CONTA QUE VAI RECEBER, gravada pela fase 1.
+     *
+     * A coluna e `String?` so por causa de linhas anteriores ao registry por
+     * filial; toda cobranca nova carrega o valor. Sem ele aqui, a guarda de
+     * "a conta nao pode ter mudado entre as duas fases" (`exigirMesmaConta`)
+     * nunca era exercitada — `if (charge.accountRef && ...)` saia curto. O
+     * valor e o mesmo `CONTA_DE_TESTE` que o duble do registry devolve, entao
+     * os casos existentes passam pela guarda em vez de contorna-la.
+     */
+    accountRef: '516844801',
+    /*
      * `rail` pela MESMA razao do campo acima: a coluna e
      * `PaymentChargeRail @default(PIX)` e nao aceita nulo, entao producao
      * sempre tem valor. Quando a guarda de trilho chegou (o Pix reaproveitava

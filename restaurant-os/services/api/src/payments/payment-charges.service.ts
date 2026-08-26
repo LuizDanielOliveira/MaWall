@@ -1327,6 +1327,11 @@ export class PaymentChargesService {
       tenantId: charge.tenantId,
       branchId: charge.branchId,
     });
+    this.exigirMesmaConta(charge, provedor, {
+      code: 'TERMINAL_ACCOUNT_CHANGED',
+      message:
+        'A conta de recebimento desta filial mudou depois que a cobranca foi aberta. Cancele e cobre de novo.',
+    });
 
     const intencao = await provedor.createIntent({
       deviceId: this.aparelhoDaCobranca(charge),
@@ -1894,6 +1899,14 @@ export class PaymentChargesService {
       tenantId: charge.tenantId,
       branchId: charge.branchId,
     });
+    // O comentario acima dizia que o registry devolve "a MESMA conta". Ele
+    // devolve a conta da filial AGORA, que nao e a mesma coisa — ver
+    // `exigirMesmaConta`.
+    this.exigirMesmaConta(charge, emissor, {
+      code: 'CARD_ACCOUNT_CHANGED',
+      message:
+        'A conta de recebimento desta filial mudou depois que a cobranca foi reservada. Cancele e gere outra.',
+    });
 
     let result;
     try {
@@ -2090,6 +2103,35 @@ export class PaymentChargesService {
    * Isso nao quebra ninguem hoje: `PUBLIC_CARD_ONLINE` esta fechada por
    * BLK-CARD-001 e nenhuma filial estava cobrando cartao.
    */
+  /**
+   * A CONTA QUE A LINHA DECLARA TEM DE SER A CONTA QUE VAI RECEBER.
+   *
+   * A fase 1 grava `accountRef` da filial; a fase 2 resolve o emissor de novo,
+   * pelo escopo. Entre as duas o lojista pode refazer o vinculo apontando para
+   * OUTRA conta — autorizou logado na conta errada e corrigiu, por exemplo. Sem
+   * esta conferencia a cobranca nasce creditando a conta nova enquanto a linha
+   * (e o razao, e o relatorio, e a conciliacao) continuam dizendo a antiga.
+   *
+   * O dinheiro nao some: ele entra na conta errada e o sistema afirma, com
+   * confianca, que entrou na certa. E o pior tipo de defeito deste trilho,
+   * porque a unica coisa que o denuncia e um extrato que ninguem cruza.
+   *
+   * O PIX JA TINHA ESTA GUARDA; cartao e maquininha nao. A assimetria e a
+   * historia deste arquivo: cada trilho escreveu a propria versao da mesma
+   * pergunta e um deles sempre ficava para tras. Por isso ela mora AQUI agora,
+   * em um lugar so, com o codigo de recusa vindo de quem chama — o que muda
+   * entre os trilhos e a frase para o operador, nunca a regra.
+   */
+  private exigirMesmaConta(
+    charge: { accountRef: string | null },
+    emissor: { accountRef: string },
+    recusa: { code: string; message: string },
+  ): void {
+    if (charge.accountRef && charge.accountRef !== emissor.accountRef) {
+      throw new ConflictException(recusa);
+    }
+  }
+
   private async resolveCardIssuer(scope: {
     tenantId: string;
     branchId: string;
@@ -2174,13 +2216,11 @@ export class PaymentChargesService {
       tenantId: charge.tenantId,
       branchId: charge.branchId,
     });
-    if (charge.accountRef && charge.accountRef !== emissor.accountRef) {
-      throw new ConflictException({
-        code: 'PIX_ACCOUNT_CHANGED',
-        message:
-          'A conta de recebimento desta filial mudou depois que a cobranca foi reservada. Cancele e gere outra.',
-      });
-    }
+    this.exigirMesmaConta(charge, emissor, {
+      code: 'PIX_ACCOUNT_CHANGED',
+      message:
+        'A conta de recebimento desta filial mudou depois que a cobranca foi reservada. Cancele e gere outra.',
+    });
 
     try {
       const created = await emissor.createPixCharge({

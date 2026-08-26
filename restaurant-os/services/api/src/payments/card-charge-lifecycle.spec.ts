@@ -44,6 +44,17 @@ function buildService(
     // Coluna `String @default("sandbox")` — nunca nula no banco real. Ver a
     // nota longa em payment-charges.service.spec.ts.
     environment: 'sandbox',
+    /*
+     * `accountRef` E NULAVEL NO BANCO, e ainda assim pertence a este duble.
+     *
+     * A coluna e `String?` porque linhas antigas nasceram antes de o registry
+     * por filial existir. Mas a fase 1 do cartao SEMPRE a grava — ela e o que
+     * amarra a cobranca a conta que vai receber. Um duble sem o campo descreve
+     * uma linha que este trilho nao produz, e foi assim que a conferencia de
+     * conta na fase 2 passou meses sem existir sem ninguem notar: a guarda
+     * `if (charge.accountRef && ...)` nunca era exercitada.
+     */
+    accountRef: CONTA_DA_FILIAL,
     rail: 'CARD',
     amountCents: 4500,
     installments: 3,
@@ -233,6 +244,41 @@ describe('cobranca de cartao — a fase 2 fora da transacao', () => {
         payerEmail: 'cliente@exemplo.com',
       }),
     );
+  });
+
+  /**
+   * A CONTA QUE A LINHA DECLARA TEM DE SER A CONTA QUE VAI RECEBER.
+   *
+   * O comentario da fase 2 dizia que "o registry devolve o cliente amarrado a
+   * MESMA conta". Ele devolve a conta da filial AGORA, que nao e a mesma coisa:
+   * entre a reserva e a cobranca o lojista pode refazer o vinculo apontando
+   * para outra conta — autorizou logado na conta errada e corrigiu, por
+   * exemplo.
+   *
+   * Sem esta conferencia o cartao e cobrado na conta NOVA enquanto a linha (e o
+   * razao, e o relatorio, e a conciliacao) continuam dizendo a antiga. O
+   * dinheiro nao some: ele entra na conta errada e o sistema afirma, com
+   * confianca, que entrou na certa. A unica coisa que denuncia isso e um
+   * extrato que ninguem cruza.
+   *
+   * O PIX JA RECUSAVA ASSIM desde que o registry chegou. Cartao e maquininha
+   * nao — e a assimetria e a historia deste arquivo inteiro.
+   */
+  it('recusa quando a conta de recebimento da filial mudou depois da reserva', async () => {
+    const { service, emissorDeCartao, cardRegistry } = buildService({});
+    // O vinculo foi refeito: o registry agora entrega OUTRA conta.
+    cardRegistry.for.mockResolvedValue({
+      ...emissorDeCartao,
+      accountRef: '999999999',
+    });
+
+    await expect(service.chargeReservedCard(CARTAO)).rejects.toMatchObject({
+      response: { code: 'CARD_ACCOUNT_CHANGED' },
+    });
+
+    // E a recusa vem ANTES de qualquer byte sair: nao existe cobranca meio
+    // feita na conta errada para alguem estornar depois.
+    expect(emissorDeCartao.createCardCharge).not.toHaveBeenCalled();
   });
 
   it('sem e-mail informado NAO inventa endereco por pedido', async () => {

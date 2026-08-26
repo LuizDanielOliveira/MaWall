@@ -299,6 +299,42 @@ export class RefundIntentService {
   }
 
   /**
+   * A MESMA PORTA, PARA QUEM NAO TEM TRANSACAO ABERTA — e ela existe porque o
+   * unico caminho de dinheiro que precisava dela rodava, por desenho, fora de
+   * qualquer transacao.
+   *
+   * O QUE ACONTECEU. A fase 2 do cartao do link publico fala com o provedor
+   * DEPOIS do commit (uma ida a rede com transacao aberta segura a conexao do
+   * Postgres pelo tempo do timeout do PSP), entao quem decide o desfecho do
+   * cartao nao tem `tx` nenhuma na mao. Sem esta porta, o desafio 3DS recusava
+   * o ticket sem abrir devolucao alguma — a cobranca continuava viva no
+   * provedor e o dinheiro capturado depois nao tinha volta.
+   *
+   * POR QUE UMA IRMA E NAO UM PARAMETRO OPCIONAL EM `...Within`. Aquela
+   * assinatura EXIGE a transacao de quem decide, e e essa exigencia que amarra
+   * a decisao ao journal: recusa, expiracao e cancelamento gravam a mudanca do
+   * ticket e a intencao juntas ou nao gravam nada. Afrouxar isso para atender
+   * um chamador sem transacao apagaria a garantia dos tres. Aqui a transacao e
+   * so desta escrita, e o chamador ordena os dois passos por conta propria —
+   * ver `abrirDevolucaoDoDesafio` em `public-order.service.ts`, que grava a
+   * intencao ANTES de recusar justamente porque nao pode grava-las juntas.
+   *
+   * Mesma porta, mesma unique por cobranca: chamar duas vezes devolve a
+   * intencao que ja existe em vez de criar a segunda.
+   */
+  async createForPublicOrderTicket(input: {
+    tenantId: string;
+    branchId: string;
+    publicOrderTicketId: string;
+    reason: string;
+    createdBy: string;
+  }) {
+    return this.prisma.$transaction((tx) =>
+      this.createForPublicOrderWithin(tx, input),
+    );
+  }
+
+  /**
    * Delivery pago so pode ser cancelado automaticamente quando UM Pix
    * integrado explica o saldo inteiro. Dinheiro, maquininha ou mistura exige o
    * fluxo humano de estorno; inventar um provider intent seria uma mentira.
@@ -940,10 +976,47 @@ export class RefundIntentService {
     return createHash('sha256').update(JSON.stringify(receipt)).digest('hex');
   }
 
+  /**
+   * "O PROVEDOR JA DECIDIU QUE NAO CAPTUROU" — e a comparacao era com a string
+   * inteira, que no Mercado Pago nunca e so o status.
+   *
+   * O QUE ACONTECIA. `mercadopago.client.ts` monta `providerStatus` como
+   * `${status}/${status_detail}` (linha 272), porque o detalhe e a unica coisa
+   * que distingue "cartao sem saldo" de "cartao bloqueado" e o journal precisa
+   * dos dois. Entao o que chega aqui e `cancelled/expired` ou
+   * `rejected/cc_rejected_3ds_challenge` — e NENHUM desses casa com uma lista de
+   * status puros.
+   *
+   * O efeito nao era perda de dinheiro, era RUIDO CARO: um desafio 3DS
+   * abandonado, ou um QR que venceu, batia em `REFUND_PROVIDER_NOT_TERMINAL`,
+   * retentava oito vezes com backoff (~8,5 min) e terminava em dead-letter com
+   * um OperationalAlert CRITICAL. Abandono e o caso NORMAL desses trilhos. Um
+   * alerta critico que dispara no caso normal e como se treina uma equipe a
+   * ignorar alerta critico — e ai o proximo, que era de verdade, passa junto.
+   *
+   * `REJECTED` entra na lista pelo mesmo motivo: e o status do Mercado Pago
+   * para pagamento recusado, e recusa e exatamente "nao capturou".
+   *
+   * O QUE NAO ENTRA, de proposito: `charged_back` e `in_mediation`. Os dois
+   * falam de dinheiro que FOI capturado e esta em disputa. Trata-los como
+   * nao-capturado fecharia o intent afirmando que nao havia o que devolver,
+   * sobre dinheiro que o cliente esta contestando. Eles continuam caindo no
+   * caminho retentavel, que termina num humano — que e onde chargeback pertence.
+   *
+   * A guarda de captura NAO mora so aqui: quem chama tambem exige `!paidAt` e
+   * status local fora de PAID/SETTLED. Esta funcao responde pelo provedor; o
+   * nosso proprio registro responde por nos.
+   */
   private isProviderNotCapturedTerminal(status: string): boolean {
-    return ['EXPIRED', 'CANCELED', 'CANCELLED', 'DECLINED', 'FAILED'].includes(
-      status.toUpperCase(),
-    );
+    const [statusPuro] = status.split('/');
+    return [
+      'EXPIRED',
+      'CANCELED',
+      'CANCELLED',
+      'DECLINED',
+      'REJECTED',
+      'FAILED',
+    ].includes(statusPuro.toUpperCase());
   }
 
   private backoffMs(attempts: number): number {
