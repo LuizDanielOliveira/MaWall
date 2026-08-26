@@ -14,6 +14,10 @@ import { EntitlementsService } from './entitlements.service';
 import { FakeBillingChargeProvider } from './fake-billing-charge.provider';
 import {
   BILLING_CYCLE_DAYS,
+  DUNNING_GRACE_DAYS,
+  DUNNING_LIMITED_DAY,
+  DUNNING_SUSPENSION_DAY,
+  DUNNING_SUSPENSION_NOTICE_DAY,
   SubscriptionLifecycleService,
   chargeIdempotencyKey,
   cycleInvoiceExternalId,
@@ -241,7 +245,11 @@ describe('Subscription lifecycle (clock-driven)', () => {
         status: SubscriptionStatus.PAST_DUE,
         dunningAttempts: 1,
       });
-      expect(pastDue.graceEndsAt).toEqual(addDays(tickNow, 7));
+      // Ate 25/08/2026 este numero era 7 e coincidia com a suspensao. A regua
+      // aprovada separou os dois: D+7 virou alerta (nao muda estado) e a
+      // carencia passou a acompanhar a SUSPENSAO. Lido daqui, e nao copiado,
+      // porque foi exatamente a copia que deixou este caso para tras.
+      expect(pastDue.graceEndsAt).toEqual(addDays(tickNow, DUNNING_GRACE_DAYS));
       expect(pastDue.nextChargeAt).toEqual(addDays(tickNow, 1));
 
       // Inadimplente degrada: capability marcada com dunningRestricted desliga,
@@ -324,12 +332,67 @@ describe('Subscription lifecycle (clock-driven)', () => {
       });
       expect(fake.charges).toHaveLength(4);
 
-      clock.set(addHours(addDays(conversionNow, 7), 1));
+      /*
+       * DAQUI PARA BAIXO ESTE CASO SO CONHECIA O D+7.
+       *
+       * Ele foi escrito quando carencia e suspensao eram o mesmo numero: um
+       * unico salto para D+7 e a conta caia. A regua aprovada em 25/08/2026
+       * separou os dois e enfiou dois degraus no meio — e como esta suite so
+       * roda por workflow_dispatch, ninguem viu o caso envelhecer.
+       *
+       * A resposta nao e trocar 7 por 30 e seguir: o caso se chama "esgota os
+       * degraus", entao ele passa a atravessar os degraus que existem. O que
+       * ele ganha de verdade e a metade que ninguem estava medindo — que em
+       * D+15 e D+25 a operacao continua INTEGRAL. Um bug que fechasse o PDV no
+       * D+15 passaria por um salto direto ao D+30 sem deixar rastro.
+       */
+
+      // D+15 — LIMITED: bloqueia EXPANSAO administrativa e mais nada. Ninguem
+      // esta com fome esperando um cadastro de filial.
+      clock.set(addHours(addDays(conversionNow, DUNNING_LIMITED_DAY), 1));
+      const limitedReport = await service.tick();
+      expect(limitedReport).toMatchObject({ limited: 1, chargesFailed: 0 });
+      await expect(
+        prisma.tenantSubscription.findUniqueOrThrow({
+          where: { id: subscription.id },
+        }),
+      ).resolves.toMatchObject({ status: SubscriptionStatus.LIMITED });
+      await expect(
+        entitlements.resolve(tenantId, 'pos.core', clock.now()),
+      ).resolves.toMatchObject({ enabled: true, source: 'PLAN' });
+
+      // D+25 — SUSPENSION_SCHEDULED: o restaurante passa a ter data e hora por
+      // escrito, e a operacao AINDA e integral. A data prometida sai do mesmo
+      // campo que a rede de seguranca usa, entao promessa e execucao nao tem
+      // como divergir — e este caso mede isso, nao a existencia da coluna.
+      clock.set(
+        addHours(addDays(conversionNow, DUNNING_SUSPENSION_NOTICE_DAY), 1),
+      );
+      const noticeReport = await service.tick();
+      expect(noticeReport).toMatchObject({
+        suspensionScheduled: 1,
+        chargesFailed: 0,
+      });
+      const notified = await prisma.tenantSubscription.findUniqueOrThrow({
+        where: { id: subscription.id },
+      });
+      expect(notified).toMatchObject({
+        status: SubscriptionStatus.SUSPENSION_SCHEDULED,
+      });
+      expect(notified.suspensionScheduledFor).toEqual(notified.graceEndsAt);
+      await expect(
+        entitlements.resolve(tenantId, 'pos.core', clock.now()),
+      ).resolves.toMatchObject({ enabled: true, source: 'PLAN' });
+
+      // D+30 — SUSPENDED, na data que foi prometida em D+25.
+      clock.set(addHours(addDays(conversionNow, DUNNING_SUSPENSION_DAY), 1));
       const suspensionReport = await service.tick();
       expect(suspensionReport).toMatchObject({
         suspended: 1,
         chargesFailed: 0,
       });
+      // A cobranca automatica se esgotou no D+5: nenhum degrau posterior
+      // arranca uma tentativa nova, nem mesmo o que suspende.
       expect(fake.charges).toHaveLength(4);
 
       const suspended = await prisma.tenantSubscription.findUniqueOrThrow({
@@ -381,7 +444,11 @@ describe('Subscription lifecycle (clock-driven)', () => {
       await service.tick(); // degrau D+3 -> tentativa 3
       clock.set(addHours(addDays(conversionNow, 5), 1));
       await service.tick(); // degrau D+5 -> tentativa 4 (esgota)
-      clock.set(addHours(addDays(conversionNow, 7), 1));
+      // Um unico tick no D+30 atravessa PAST_DUE -> LIMITED ->
+      // SUSPENSION_SCHEDULED -> SUSPENDED. Nao e atalho de teste: e a
+      // propriedade que a regua promete para o tick que ficou parado, e este
+      // caso a usa de proposito para montar o cenario em um passo.
+      clock.set(addHours(addDays(conversionNow, DUNNING_SUSPENSION_DAY), 1));
       await service.tick(); // carencia expira -> SUSPENDED
       expect(fake.charges).toHaveLength(4);
       await expect(
@@ -404,13 +471,22 @@ describe('Subscription lifecycle (clock-driven)', () => {
         new AuditLogService(prisma),
         clock,
       );
+      // O periodo contratado (T0 -> T0+30) VENCEU antes de a suspensao chegar,
+      // porque a carencia nova dura o ciclo inteiro. Com a regua velha a
+      // reativacao caia dentro do periodo e nao precisava dizer nada; agora o
+      // super-admin tem de informar um periodo vigente, que e exatamente o que
+      // a invariante de reativacao exige por escrito. Informar aqui e o
+      // cenario ficando honesto, nao a guarda sendo contornada.
       await admin.updateSubscription({
         tenantId,
         actorId: 'super-admin-1',
         status: SubscriptionStatus.ACTIVE,
+        currentPeriodEnd: addDays(conversionNow, DUNNING_SUSPENSION_DAY + 30),
       });
 
-      clock.set(addHours(addDays(conversionNow, 8), 1));
+      clock.set(
+        addHours(addDays(conversionNow, DUNNING_SUSPENSION_DAY + 1), 1),
+      );
       const report = await service.tick();
       expect(report).toMatchObject({ chargesSucceeded: 1, chargesFailed: 0 });
 

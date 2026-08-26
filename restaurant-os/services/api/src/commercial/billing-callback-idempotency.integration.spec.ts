@@ -12,6 +12,7 @@ import { FixedBillingClock } from './billing-clock';
 import { BillingService } from './billing.service';
 import { FakeBillingChargeProvider } from './fake-billing-charge.provider';
 import {
+  DUNNING_SUSPENSION_DAY,
   SubscriptionLifecycleService,
   chargeIdempotencyKey,
 } from './subscription-lifecycle.service';
@@ -649,7 +650,14 @@ describe('BILL-SAAS-001 callbacks de cobranca (replay, corrida e falha)', () => 
       });
 
       // Carencia vencida: a conta perde acesso em vez de seguir de graca.
-      clock.set(addDays(graceStart, 7));
+      //
+      // Este 7 era o fim da carencia quando o caso foi escrito. A regua
+      // aprovada em 25/08/2026 moveu a suspensao para D+30 e deixou D+7 como
+      // alerta — e com esta suite rodando so por workflow_dispatch, o caso
+      // continuou perguntando pelo numero antigo. O que ele prova nao mudou
+      // (a conta acaba suspensa, e nao usando o sistema de graca); mudou so a
+      // data em que a regua promete o corte, e ela agora e lida da regua.
+      clock.set(addDays(graceStart, DUNNING_SUSPENSION_DAY));
       const last = await service.tick();
 
       expect(last).toMatchObject({ suspended: 1 });
