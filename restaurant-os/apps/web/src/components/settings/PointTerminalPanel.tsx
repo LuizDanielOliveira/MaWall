@@ -21,6 +21,8 @@ import {
   pointUnavailableTextKey,
   terminalPanelSituation,
 } from "../../lib/point-terminal.js";
+import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 /*
  * `formatDateTime` e nao `Date#toLocaleString()`, pelo mesmo motivo do painel
  * vizinho: o segundo le o fuso DO APARELHO, e "vista pela ultima vez" com uma
@@ -76,10 +78,34 @@ export function PointTerminalPanel({ token, canManage }: Props) {
     null,
   );
 
+  /*
+   * A PAREDE DE RELEASE, LIDA AQUI E NAO SO NO SERVIDOR.
+   *
+   * `TERMINAL_PAYMENTS` esta atras de `BLK-TEF-001` (bloqueio de HARDWARE: a
+   * evidencia que o fecha e venda, queda e retomada em aparelho real). Com ela
+   * desligada, `discover`, `pair` e `activate` respondem 404 de proposito — a
+   * parede esconde ate a existencia da rota.
+   *
+   * So que este painel nao sabia disso. Ele montava inteiro, com o titulo
+   * "Maquininha da filial" e o botao "Procurar aparelhos", e o lojista clicava
+   * para receber um 404 traduzido como falha generica: a tela PROMETIA um
+   * pareamento que o servidor recusa por desenho, e o unico jeito de descobrir
+   * era tentando. Pior, ela sugeria que o cartao da mesa esta a um clique de
+   * funcionar quando ele esta atras de um bloqueio de hardware.
+   *
+   * `hold` e tratado como carregamento e `mount` desconhecido monta: uma
+   * resposta antiga da API, sem o mapa, NUNCA vira "desligado" — esconder o
+   * painel por falta de informacao seria a mesma mentira ao contrario.
+   */
+  const releasePolicy = releaseCapabilityQueryPolicy(
+    useEffectiveFeatureFlags(),
+    "TERMINAL_PAYMENTS",
+  );
+
   const consulta = useQuery({
     queryKey: ["payment-terminals"],
     queryFn: () => api.paymentTerminals.list(token as string),
-    enabled: Boolean(token),
+    enabled: Boolean(token) && releasePolicy === "mount",
   });
 
   /**
@@ -147,7 +173,21 @@ export function PointTerminalPanel({ token, canManage }: Props) {
 
   if (!token) return null;
 
-  if (consulta.isLoading) {
+  if (releasePolicy === "unavailable") {
+    return (
+      <div className="ptp">
+        <Cabecalho />
+        <p className="ptp__failure" role="status">
+          {t("settings.pointTerminal.releaseOff")}
+        </p>
+        <p className="ptp__explain">
+          {t("settings.pointTerminal.releaseOffBody")}
+        </p>
+      </div>
+    );
+  }
+
+  if (releasePolicy === "hold" || consulta.isLoading) {
     return <p className="ptp__loading">{t("settings.pointTerminal.loading")}</p>;
   }
 

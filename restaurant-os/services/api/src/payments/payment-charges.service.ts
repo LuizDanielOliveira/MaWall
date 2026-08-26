@@ -122,8 +122,14 @@ function lancamentoDoTrilho(
 ): { method: PaymentMethod; rotulo: string } {
   if (rail === PaymentChargeRail.TERMINAL) {
     return terminalKind === 'debit'
-      ? { method: PaymentMethod.CARD_TERMINAL_DEBIT, rotulo: 'Debito na maquininha' }
-      : { method: PaymentMethod.CARD_TERMINAL_CREDIT, rotulo: 'Credito na maquininha' };
+      ? {
+          method: PaymentMethod.CARD_TERMINAL_DEBIT,
+          rotulo: 'Debito na maquininha',
+        }
+      : {
+          method: PaymentMethod.CARD_TERMINAL_CREDIT,
+          rotulo: 'Credito na maquininha',
+        };
   }
   if (rail === PaymentChargeRail.CARD) {
     return { method: PaymentMethod.CARD_ONLINE, rotulo: 'Cartao online' };
@@ -720,7 +726,7 @@ export class PaymentChargesService {
         billSplitId: input.billSplitId ?? null,
         /*
          * A BUSCA NAO FILTRA POR PROVEDOR — e isso e uma correcao, nao um
-         * esquecimento. Enquanto existia um trilho so, 
+         * esquecimento. Enquanto existia um trilho so,
          * aqui era inofensivo. Com o segundo trilho ele vira risco de COBRAR
          * DUAS VEZES: a cobranca viva emitida no Mercado Pago ficaria invisivel
          * para esta consulta, o sistema concluiria que nao ha nenhuma e criaria
@@ -960,7 +966,7 @@ export class PaymentChargesService {
           publicOrderTicketId: input.ticketId,
           /*
            * A BUSCA NAO FILTRA POR PROVEDOR — e isso e uma correcao, nao um
-           * esquecimento. Enquanto existia um trilho so, 
+           * esquecimento. Enquanto existia um trilho so,
            * aqui era inofensivo. Com o segundo trilho ele vira risco de COBRAR
            * DUAS VEZES: a cobranca viva emitida no Mercado Pago ficaria invisivel
            * para esta consulta, o sistema concluiria que nao ha nenhuma e criaria
@@ -1179,7 +1185,11 @@ export class PaymentChargesService {
     if (input.kind === 'debit' && (input.installments ?? 1) !== 1) {
       throw new BadRequestException('Debito nao aceita parcelamento.');
     }
-    if (!Number.isInteger(installments) || installments < 1 || installments > 12) {
+    if (
+      !Number.isInteger(installments) ||
+      installments < 1 ||
+      installments > 12
+    ) {
       throw new BadRequestException('Numero de parcelas invalido.');
     }
 
@@ -1243,7 +1253,10 @@ export class PaymentChargesService {
        * `cancelTerminalCharge` existe para fazer — e o que garante que o
        * aparelho pare de pedir o cartao anterior.
        */
-      if (ativa.terminalKind !== input.kind || ativa.installments !== installments) {
+      if (
+        ativa.terminalKind !== input.kind ||
+        ativa.installments !== installments
+      ) {
         throw new ConflictException(
           'Ja existe uma cobranca na maquininha para este saldo em outra forma. Cancele-a antes de trocar.',
         );
@@ -1461,9 +1474,33 @@ export class PaymentChargesService {
     if (charge.rail !== PaymentChargeRail.TERMINAL) {
       throw new BadRequestException('Esta cobranca nao e de maquininha.');
     }
+    /*
+     * "NADA EM VOO" TEM DOIS DESFECHOS, E CHAMA-LOS PELO MESMO NOME ERA O ERRO.
+     *
+     * `CANCELED` chega na tela como "cancelado, nada foi debitado". Dizer isso
+     * de uma cobranca PAID ou SETTLED afirma ao operador que o cliente NAO
+     * pagou quando o dinheiro ja entrou na conta da filial — e ele libera o
+     * pedido e cobra de novo, ou solta a mesa sem baixar a comanda.
+     *
+     * E o desfecho errado que o criterio de reversao do cartao nomeia com
+     * todas as letras ("uma recusa aparecer como aprovacao, ou vice-versa"), e
+     * ele e PIOR que a venda perdida: ninguem procura o que a tela ja deu por
+     * resolvido.
+     *
+     * `ALREADY_PAID` existe no veredito justamente para isto, e o ramo da
+     * corrida logo abaixo — o provedor respondendo que perdemos a disputa — ja
+     * o usa. O estado DURAVEL da linha merece a mesma resposta que a corrida:
+     * a diferenca entre os dois e so QUANDO soubemos, nunca O QUE aconteceu.
+     */
+    if (charge.status === 'PAID' || charge.status === 'SETTLED') {
+      return {
+        ...this.retratoDaMaquininha(charge),
+        verdict: 'ALREADY_PAID',
+      };
+    }
     if (charge.status !== 'PENDING' || !charge.terminalIntentId) {
-      // Nada em voo para cancelar. `CANCELED` aqui e honesto: a intencao nao
-      // esta viva no aparelho, seja porque ja terminou, seja porque nunca saiu.
+      // Aqui `CANCELED` e honesto, e agora so aqui: a linha esta fechada sem
+      // dinheiro (CANCELLED, EXPIRED, FAILED) ou a intencao nunca saiu.
       return {
         ...this.retratoDaMaquininha(charge),
         verdict: 'CANCELED',
@@ -1689,7 +1726,7 @@ export class PaymentChargesService {
         publicOrderTicketId: input.ticketId,
         /*
          * A BUSCA NAO FILTRA POR PROVEDOR — e isso e uma correcao, nao um
-         * esquecimento. Enquanto existia um trilho so, 
+         * esquecimento. Enquanto existia um trilho so,
          * aqui era inofensivo. Com o segundo trilho ele vira risco de COBRAR
          * DUAS VEZES: a cobranca viva emitida no Mercado Pago ficaria invisivel
          * para esta consulta, o sistema concluiria que nao ha nenhuma e criaria
@@ -2305,7 +2342,10 @@ export class PaymentChargesService {
     referenceOrProviderId: string,
     provider: string,
   ): Promise<WebhookSettlementOutcome> {
-    const charge = await this.lookupWebhookCharge(referenceOrProviderId, provider);
+    const charge = await this.lookupWebhookCharge(
+      referenceOrProviderId,
+      provider,
+    );
     if (!charge) return 'OK';
     try {
       await this.settleIfPaid(charge);
@@ -2385,7 +2425,7 @@ export class PaymentChargesService {
         publicOrderTicketId: ticketId,
         /*
          * A BUSCA NAO FILTRA POR PROVEDOR — e isso e uma correcao, nao um
-         * esquecimento. Enquanto existia um trilho so, 
+         * esquecimento. Enquanto existia um trilho so,
          * aqui era inofensivo. Com o segundo trilho ele vira risco de COBRAR
          * DUAS VEZES: a cobranca viva emitida no Mercado Pago ficaria invisivel
          * para esta consulta, o sistema concluiria que nao ha nenhuma e criaria
@@ -2692,6 +2732,41 @@ export class PaymentChargesService {
     ) {
       return this.convergirIntencaoAbandonada(charge);
     }
+
+    /*
+     * PENDENCIA DECLARADA (BLK-TEF-001): A JANELA EM QUE `terminalIntentId` E
+     * NULO E O APARELHO PODE ESTAR ARMADO MESMO ASSIM.
+     *
+     * `armTerminalCharge` grava o id DEPOIS de `createIntent` voltar. Se a
+     * chamada estourar entre o provedor ter criado a intencao e nos termos lido
+     * a resposta — 5xx tardio, corpo fora do contrato, conexao caindo na volta
+     * —, fica uma linha PENDING sem id e, talvez, uma maquininha pedindo cartao.
+     * A varredura logo abaixo trata essa linha como "reserva que o provedor
+     * nunca conheceu" e a expira localmente, que e a leitura CERTA para o caso
+     * (a) — arm nunca chamado — e a leitura ERRADA para o caso (b).
+     *
+     * POR QUE NAO ESTA CONSERTADO AQUI, e a razao nao e esquecimento:
+     *
+     *   - A recuperacao ja existe pela porta da frente. `createIntent` recebe
+     *     `idempotencyKey: charge.id`, entao o operador tocar de novo devolve a
+     *     MESMA intencao, com o id. A janela e "deu erro na tela e ninguem
+     *     tentou de novo", nao "o dinheiro sumiu".
+     *   - As duas saidas obvias sao piores. Chamar `createIntent` na varredura
+     *     ARMARIA um aparelho no caso (a) — cobrar por engano e pior do que
+     *     expirar por engano. Deixar a linha PENDING para sempre reproduz o
+     *     travamento de sete dias que o comentario da reserva abandonada, logo
+     *     abaixo, descreve como defeito medido em producao.
+     *   - A saida boa (marcar a TENTATIVA de arm antes de sair, e so expirar
+     *     quem nunca tentou) e coluna nova mais mudanca de varredura, desenhada
+     *     contra semantica de provedor que ninguem mediu. `BLK-TEF-001` e
+     *     bloqueio de HARDWARE justamente por isso: o que fecha aquele bloqueio
+     *     e venda, cancelamento, QUEDA e retomada em aparelho real.
+     *
+     * Ate la a janela e inalcancavel: `TERMINAL_PAYMENTS` nasce `false`, as
+     * rotas de pareamento respondem 404 com ela desligada e o painel nao monta.
+     * Quem for fechar o BLK-TEF-001 tem aqui o caso (b) escrito por extenso,
+     * que e o que uma pendencia declarada precisa ser.
+     */
 
     if (
       charge.status === 'CANCELLED' ||
@@ -3204,7 +3279,10 @@ export class PaymentChargesService {
         provider: { in: trilhosVivos },
         updatedAt: { lt: new Date(now.getTime() - graceMs) },
         OR: [
-          { providerChargeId: { not: null }, status: { in: ['PENDING', 'PAID'] } },
+          {
+            providerChargeId: { not: null },
+            status: { in: ['PENDING', 'PAID'] },
+          },
           /*
            * RESERVA ABANDONADA. `providerChargeId` saiu do topo do WHERE e
            * virou condicao POR RAMO para este caso caber: a cobranca cuja fase

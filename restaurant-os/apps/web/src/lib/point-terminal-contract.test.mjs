@@ -469,6 +469,52 @@ test("a maquininha so aparece com autoridade EXPLICITA do servidor", () => {
   );
 });
 
+test("o painel de pareamento tambem espera a autoridade do servidor", () => {
+  /*
+   * A GUARDA DO GARCOM NAO COBRIA A DE CONFIGURACOES, e o teste acima passava
+   * verde enquanto o buraco existia.
+   *
+   * `WaiterCheckout` some quando `TERMINAL_PAYMENTS` esta off. `SettingsCenter`
+   * montava `PointTerminalPanel` sem perguntar nada: titulo "Maquininha da
+   * filial", subtitulo prometendo que "o garcom passa a cobrar debito e credito
+   * pela tela", e um botao "Procurar aparelhos" que so podia responder 404 —
+   * porque a parede de release do servidor recusa `discover`, `pair` e
+   * `activate` por desenho. A tela prometia o que o servidor esconde, e a unica
+   * forma de descobrir era clicando.
+   *
+   * As tres afirmacoes abaixo sao o que impede isso de voltar: o painel LE a
+   * capacidade, a consulta so monta com ela ligada, e existe frase propria
+   * para o estado desligado — porque cair no "loadFailed" generico diria
+   * "tente de novo" sobre algo que nao adianta tentar.
+   */
+  const painel = read("../components/settings/PointTerminalPanel.tsx");
+  assert.match(
+    painel,
+    /releaseCapabilityQueryPolicy\(\s*useEffectiveFeatureFlags\(\),\s*"TERMINAL_PAYMENTS",\s*\)/,
+  );
+  assert.match(painel, /enabled: Boolean\(token\) && releasePolicy === "mount"/);
+  assert.match(painel, /if \(releasePolicy === "unavailable"\)/);
+  /*
+   * `hold` junto do carregamento, e nao junto do desligado: enquanto o mapa de
+   * flags nao chegou, o painel nao pode AFIRMAR que a maquininha esta fora.
+   */
+  assert.match(painel, /if \(releasePolicy === "hold" \|\| consulta\.isLoading\)/);
+
+  for (const [idioma, catalogo] of catalogos) {
+    const secao = catalogo.settings?.pointTerminal;
+    assert.equal(
+      typeof secao?.releaseOff,
+      "string",
+      `${idioma}: falta settings.pointTerminal.releaseOff`,
+    );
+    assert.equal(
+      typeof secao?.releaseOffBody,
+      "string",
+      `${idioma}: falta settings.pointTerminal.releaseOffBody`,
+    );
+  }
+});
+
 test("a capability existe no tipo E na normalizacao — nao so numa das duas", () => {
   /*
    * O runtime ja normalizava `TERMINAL_PAYMENTS` e o TIPO nao a declarava.

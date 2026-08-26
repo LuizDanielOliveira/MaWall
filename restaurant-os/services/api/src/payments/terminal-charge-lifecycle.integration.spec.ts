@@ -639,6 +639,65 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
   );
 
   /**
+   * CASO 5d — CANCELAR O QUE JA FOI PAGO NAO E "CANCELADO".
+   *
+   * A cobranca ja liquidou (o poll anterior converteu a intencao em pagamento e
+   * a comanda ja tem o lancamento). O garcom, que nao viu a tela atualizar,
+   * toca "cancelar".
+   *
+   * O bloco de saida antecipada devolvia `CANCELED` para QUALQUER linha que nao
+   * estivesse PENDING — inclusive PAID e SETTLED. `CANCELED` chega na tela como
+   * "cancelado, nada foi debitado", e dizer isso de uma venda que ja creditou a
+   * filial e o desfecho errado: o garcom libera o pedido e cobra de novo, ou
+   * solta a mesa sem baixar a comanda. Nada fica vermelho, porque a tela deu o
+   * assunto por resolvido.
+   *
+   * As DUAS afirmacoes deste caso importam. O veredito tem de ser
+   * `ALREADY_PAID` — o mesmo que a corrida perdida do 5b, porque o que
+   * aconteceu e o mesmo e so o momento em que soubemos e diferente. E o
+   * provedor NAO pode ser chamado: `cancelarIntencao` fica sem roteiro de
+   * proposito, entao qualquer tentativa de mandar cancelar um pagamento
+   * concluido estoura aqui em vez de sair pela rede.
+   */
+  ti(
+    'cancelar cobranca ja liquidada: ALREADY_PAID, e o aparelho nao e tocado',
+    async () => {
+      const fixture = await seedRequestedBillComMaquininha();
+      const { charges, controller } = terminalHarness({
+        criarIntencao: [intencaoCriada()],
+        consultarIntencao: [intencaoConcluida('debit')],
+        consultarPagamento: [pagamentoAprovado()],
+      });
+
+      const criada = await controller.createTerminalCharge(
+        fixture.user,
+        fixture.billId,
+        { amountCents: BILL_TOTAL_CENTS, kind: 'debit' },
+        `terminal-charge-${randomUUID()}`,
+      );
+
+      await charges.refreshTerminalCharge(fixture.user, criada.chargeId);
+      const liquidada = await charges.getCharge(fixture.user, criada.chargeId);
+      expect(liquidada.status).toBe('SETTLED');
+
+      const resultado = await charges.cancelTerminalCharge(
+        fixture.user,
+        criada.chargeId,
+      );
+      expect(resultado.verdict).toBe('ALREADY_PAID');
+      expect(resultado.verdict).not.toBe('CANCELED');
+
+      // A linha nao se mexeu e o dinheiro continua lancado: cancelar o que ja
+      // foi pago nao pode desfazer nada.
+      const depois = await charges.getCharge(fixture.user, criada.chargeId);
+      expect(depois.status).toBe('SETTLED');
+      const lancamentos = await paymentsOf(fixture.tenantId, fixture.billId);
+      expect(lancamentos).toHaveLength(1);
+      expect(lancamentos[0].amountCents).toBe(BILL_TOTAL_CENTS);
+    },
+  );
+
+  /**
    * CASO 6 — DEBITO NAO PARCELA, e a recusa e explicita.
    *
    * Normalizar `installments: 3` para 1 em silencio seria a alternativa

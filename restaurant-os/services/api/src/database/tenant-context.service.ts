@@ -112,6 +112,22 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
   'saas-billing-reconciliation-sweep': [
     'BillingInvoiceReconcilerMonitor.varrer',
   ],
+  /*
+   * O RELOGIO DA REGUA — e por que ele precisa de nome PROPRIO.
+   *
+   * As cinco varreduras do `tick` fazem a mesma pergunta que a conciliacao:
+   * "quem, entre TODOS os assinantes, vence hoje?". Ela nao tem dono por
+   * definicao — o dono e a resposta. Sob `enforce` o guard injeta `tenantId` e,
+   * sem contexto, a primeira consulta morre; o `try/catch` do monitor engole a
+   * excecao e vira uma linha de log. A regua inteira — abrir ciclo, cobrar,
+   * retentar, limitar, agendar suspensao, suspender — ficaria silenciosamente
+   * parada, que e exatamente o defeito que ligar o relogio veio consertar.
+   *
+   * Nome separado do da conciliacao de proposito: sao dois relogios diferentes,
+   * com dois donos diferentes, e juntar os dois num nome so faria o registro
+   * autorizar um caminho que ninguem examinou.
+   */
+  'saas-billing-dunning-sweep': ['SubscriptionLifecycleService.tick'],
   'platform-administration': ['SuperAdminGuard.canActivate'],
   'test-fixture': ['TenantIsolationTestHarness'],
 } as const satisfies Record<string, readonly string[]>;

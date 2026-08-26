@@ -404,6 +404,38 @@ export class SubscriptionLifecycleService {
   }
 
   /**
+   * AS CINCO VARREDURAS DA REGUA, E POR QUE ELAS PRECISAM DE ESCOPO DE SISTEMA.
+   *
+   * "Quem, entre TODOS os assinantes, vence hoje?" e uma pergunta sem dono por
+   * definicao: o dono e a RESPOSTA. Sob `enforce` o guard injeta `tenantId` a
+   * partir do contexto, e o tick roda a partir de um timer — sem contexto
+   * nenhum. A primeira consulta morre, o `try/catch` do monitor engole a
+   * excecao e a transforma numa linha de log, e a regua inteira fica parada em
+   * silencio. O relogio foi ligado em 25/08/2026 justamente para acabar com
+   * "codigo correto que nunca acontece"; sem isto ele voltaria a nao acontecer,
+   * so que agora com um timer rodando para provar que sim.
+   *
+   * SO A DESCOBERTA passa por aqui, e a fronteira e deliberada — e a mesma que
+   * `convergePendingCharge` ja escreve: assim que a varredura devolve linhas
+   * com `tenantId`, cada uma volta a ser trabalhada sob o escopo do SEU dono,
+   * dentro da transacao por assinatura. Embrulhar o `tick` inteiro seria mais
+   * curto e jogaria fora a rede de protecao de graca em todas as escritas.
+   */
+  private varrerSemDono<T>(
+    etapa: string,
+    consulta: () => Promise<T>,
+  ): Promise<T> {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'saas-billing-dunning-sweep',
+        owner: 'SubscriptionLifecycleService.tick',
+        reason: `Descobrir quais assinantes a regua alcanca nesta etapa (${etapa})`,
+      },
+      consulta,
+    );
+  }
+
+  /**
    * Cancelamento com fim de ciclo: marca a intencao AGORA, cobra nada a mais
    * e deixa o tick executar a transicao quando o relogio cruzar o limite.
    * Reversivel via revokeCancellation ate o fim do ciclo.
@@ -678,96 +710,100 @@ export class SubscriptionLifecycleService {
     now: Date,
     report: LifecycleTickReport,
   ) {
-    const due = await this.prisma.tenantSubscription.findMany({
-      where: {
-        cancelAtPeriodEnd: true,
-        OR: [
-          { status: SubscriptionStatus.TRIAL, trialEndsAt: { lte: now } },
-          {
-            // Um cliente que PEDIU cancelamento e depois caiu na regua tem o
-            // pedido honrado do mesmo jeito. Sem os degraus novos aqui, o
-            // pedido ficaria pendente indefinidamente — e a conta seguiria
-            // sendo cobrada de alguem que ja avisou que ia sair.
-            status: {
-              in: [
-                SubscriptionStatus.ACTIVE,
-                SubscriptionStatus.PAST_DUE,
-                SubscriptionStatus.LIMITED,
-                SubscriptionStatus.SUSPENSION_SCHEDULED,
-                SubscriptionStatus.SUSPENDED,
-              ],
+    const due = await this.varrerSemDono('cancelamentos com data', () =>
+      this.prisma.tenantSubscription.findMany({
+        where: {
+          cancelAtPeriodEnd: true,
+          OR: [
+            { status: SubscriptionStatus.TRIAL, trialEndsAt: { lte: now } },
+            {
+              // Um cliente que PEDIU cancelamento e depois caiu na regua tem o
+              // pedido honrado do mesmo jeito. Sem os degraus novos aqui, o
+              // pedido ficaria pendente indefinidamente — e a conta seguiria
+              // sendo cobrada de alguem que ja avisou que ia sair.
+              status: {
+                in: [
+                  SubscriptionStatus.ACTIVE,
+                  SubscriptionStatus.PAST_DUE,
+                  SubscriptionStatus.LIMITED,
+                  SubscriptionStatus.SUSPENSION_SCHEDULED,
+                  SubscriptionStatus.SUSPENDED,
+                ],
+              },
+              currentPeriodEnd: { lte: now },
             },
-            currentPeriodEnd: { lte: now },
-          },
-        ],
-      },
-      select: { id: true, tenantId: true },
-      orderBy: { createdAt: 'asc' },
-      take: TICK_BATCH,
-    });
+          ],
+        },
+        select: { id: true, tenantId: true },
+        orderBy: { createdAt: 'asc' },
+        take: TICK_BATCH,
+      }),
+    );
     for (const candidate of due) {
-      await this.prisma.$transaction(async (tx) => {
-        await lockCommercialTenant(tx, candidate.tenantId);
-        const subscription = await tx.tenantSubscription.findFirst({
-          where: { id: candidate.id, tenantId: candidate.tenantId },
-        });
-        if (
-          !subscription ||
-          !subscription.cancelAtPeriodEnd ||
-          subscription.status === SubscriptionStatus.CANCELLED
-        ) {
-          return;
-        }
-        const boundary =
-          subscription.status === SubscriptionStatus.TRIAL
-            ? subscription.trialEndsAt
-            : subscription.currentPeriodEnd;
-        if (!boundary || boundary > now) return;
-        assertSubscriptionTransition(
-          subscription.status,
-          SubscriptionStatus.CANCELLED,
-        );
-        const updated = await tx.tenantSubscription.update({
-          where: {
-            tenantId_id: {
-              tenantId: subscription.tenantId,
-              id: subscription.id,
+      await this.tenantContext.runWithTenant(candidate.tenantId, () =>
+        this.prisma.$transaction(async (tx) => {
+          await lockCommercialTenant(tx, candidate.tenantId);
+          const subscription = await tx.tenantSubscription.findFirst({
+            where: { id: candidate.id, tenantId: candidate.tenantId },
+          });
+          if (
+            !subscription ||
+            !subscription.cancelAtPeriodEnd ||
+            subscription.status === SubscriptionStatus.CANCELLED
+          ) {
+            return;
+          }
+          const boundary =
+            subscription.status === SubscriptionStatus.TRIAL
+              ? subscription.trialEndsAt
+              : subscription.currentPeriodEnd;
+          if (!boundary || boundary > now) return;
+          assertSubscriptionTransition(
+            subscription.status,
+            SubscriptionStatus.CANCELLED,
+          );
+          const updated = await tx.tenantSubscription.update({
+            where: {
+              tenantId_id: {
+                tenantId: subscription.tenantId,
+                id: subscription.id,
+              },
             },
-          },
-          data: {
-            status: SubscriptionStatus.CANCELLED,
-            cancelledAt: boundary,
-            graceEndsAt: null,
-            nextChargeAt: null,
-          },
-        });
-        // Cancelar encerra a COBRANCA, nunca os dados: faturas abertas do
-        // lifecycle viram VOID (nao ha mais o que coletar), pagas ficam pagas
-        // e o historico inteiro permanece.
-        const voided = await tx.billingInvoice.updateMany({
-          where: {
+            data: {
+              status: SubscriptionStatus.CANCELLED,
+              cancelledAt: boundary,
+              graceEndsAt: null,
+              nextChargeAt: null,
+            },
+          });
+          // Cancelar encerra a COBRANCA, nunca os dados: faturas abertas do
+          // lifecycle viram VOID (nao ha mais o que coletar), pagas ficam pagas
+          // e o historico inteiro permanece.
+          const voided = await tx.billingInvoice.updateMany({
+            where: {
+              tenantId: subscription.tenantId,
+              subscriptionId: subscription.id,
+              provider: this.chargeProvider.provider,
+              status: BillingInvoiceStatus.OPEN,
+            },
+            data: { status: BillingInvoiceStatus.VOID, paidAt: null },
+          });
+          await this.audit.createWithin(tx, {
             tenantId: subscription.tenantId,
-            subscriptionId: subscription.id,
-            provider: this.chargeProvider.provider,
-            status: BillingInvoiceStatus.OPEN,
-          },
-          data: { status: BillingInvoiceStatus.VOID, paidAt: null },
-        });
-        await this.audit.createWithin(tx, {
-          tenantId: subscription.tenantId,
-          userId: LIFECYCLE_ACTOR,
-          action: 'commercial.subscription.lifecycle_cancelled',
-          entity: 'TenantSubscription',
-          entityId: subscription.id,
-          before: auditJson(subscription),
-          after: auditJson(updated),
-          metadata: {
-            boundary: boundary.toISOString(),
-            voidedInvoices: voided.count,
-          },
-        });
-        report.cancelled += 1;
-      });
+            userId: LIFECYCLE_ACTOR,
+            action: 'commercial.subscription.lifecycle_cancelled',
+            entity: 'TenantSubscription',
+            entityId: subscription.id,
+            before: auditJson(subscription),
+            after: auditJson(updated),
+            metadata: {
+              boundary: boundary.toISOString(),
+              voidedInvoices: voided.count,
+            },
+          });
+          report.cancelled += 1;
+        }),
+      );
     }
   }
 
@@ -778,124 +814,131 @@ export class SubscriptionLifecycleService {
    * rajada de cobrancas.
    */
   private async openDueCycles(now: Date, report: LifecycleTickReport) {
-    const due = await this.prisma.tenantSubscription.findMany({
-      where: {
-        cancelAtPeriodEnd: false,
-        OR: [
-          { status: SubscriptionStatus.TRIAL, trialEndsAt: { lte: now } },
-          { status: SubscriptionStatus.ACTIVE, currentPeriodEnd: { lte: now } },
-        ],
-      },
-      select: { id: true, tenantId: true },
-      orderBy: { createdAt: 'asc' },
-      take: TICK_BATCH,
-    });
+    const due = await this.varrerSemDono('ciclos a abrir', () =>
+      this.prisma.tenantSubscription.findMany({
+        where: {
+          cancelAtPeriodEnd: false,
+          OR: [
+            { status: SubscriptionStatus.TRIAL, trialEndsAt: { lte: now } },
+            {
+              status: SubscriptionStatus.ACTIVE,
+              currentPeriodEnd: { lte: now },
+            },
+          ],
+        },
+        select: { id: true, tenantId: true },
+        orderBy: { createdAt: 'asc' },
+        take: TICK_BATCH,
+      }),
+    );
     for (const candidate of due) {
-      await this.prisma.$transaction(async (tx) => {
-        await lockCommercialTenant(tx, candidate.tenantId);
-        const subscription = await tx.tenantSubscription.findFirst({
-          where: { id: candidate.id, tenantId: candidate.tenantId },
-          include: { planVersion: true },
-        });
-        if (!subscription || subscription.cancelAtPeriodEnd) return;
-        let periodStart: Date;
-        if (subscription.status === SubscriptionStatus.TRIAL) {
-          if (!subscription.trialEndsAt || subscription.trialEndsAt > now) {
+      await this.tenantContext.runWithTenant(candidate.tenantId, () =>
+        this.prisma.$transaction(async (tx) => {
+          await lockCommercialTenant(tx, candidate.tenantId);
+          const subscription = await tx.tenantSubscription.findFirst({
+            where: { id: candidate.id, tenantId: candidate.tenantId },
+            include: { planVersion: true },
+          });
+          if (!subscription || subscription.cancelAtPeriodEnd) return;
+          let periodStart: Date;
+          if (subscription.status === SubscriptionStatus.TRIAL) {
+            if (!subscription.trialEndsAt || subscription.trialEndsAt > now) {
+              return;
+            }
+            periodStart = subscription.trialEndsAt;
+          } else if (subscription.status === SubscriptionStatus.ACTIVE) {
+            if (subscription.currentPeriodEnd > now) return;
+            periodStart = subscription.currentPeriodEnd;
+          } else {
             return;
           }
-          periodStart = subscription.trialEndsAt;
-        } else if (subscription.status === SubscriptionStatus.ACTIVE) {
-          if (subscription.currentPeriodEnd > now) return;
-          periodStart = subscription.currentPeriodEnd;
-        } else {
-          return;
-        }
-        const periodEnd = addDays(periodStart, BILLING_CYCLE_DAYS);
-        const priceCents = subscription.planVersion.monthlyPriceCents;
-        const externalInvoiceId = cycleInvoiceExternalId(
-          subscription.id,
-          periodStart,
-        );
-        const existingInvoice = await tx.billingInvoice.findFirst({
-          where: {
-            tenantId: subscription.tenantId,
-            provider: this.chargeProvider.provider,
-            externalInvoiceId,
-          },
-        });
-        // Credito so e consumido quando a fatura NASCE; se ela ja existe
-        // (recuperacao pos-crash), o consumo ja aconteceu na mesma tx.
-        const creditApplied = existingInvoice
-          ? 0
-          : Math.min(subscription.creditCents, priceCents);
-        const amountDueCents = existingInvoice
-          ? existingInvoice.amountCents
-          : priceCents - creditApplied;
-        if (!existingInvoice) {
-          const settled = amountDueCents === 0;
-          await tx.billingInvoice.create({
-            data: {
+          const periodEnd = addDays(periodStart, BILLING_CYCLE_DAYS);
+          const priceCents = subscription.planVersion.monthlyPriceCents;
+          const externalInvoiceId = cycleInvoiceExternalId(
+            subscription.id,
+            periodStart,
+          );
+          const existingInvoice = await tx.billingInvoice.findFirst({
+            where: {
               tenantId: subscription.tenantId,
-              subscriptionId: subscription.id,
               provider: this.chargeProvider.provider,
               externalInvoiceId,
-              status: settled
-                ? BillingInvoiceStatus.PAID
-                : BillingInvoiceStatus.OPEN,
-              amountCents: amountDueCents,
-              currency: subscription.planVersion.currency,
-              dueAt: now,
-              periodStart,
-              periodEnd,
-              paidAt: settled ? now : null,
-              metadata: {
-                kind: 'cycle',
-                priceCents,
-                creditAppliedCents: creditApplied,
-              },
             },
           });
-        }
-        const wasTrial = subscription.status === SubscriptionStatus.TRIAL;
-        assertSubscriptionTransition(
-          subscription.status,
-          SubscriptionStatus.ACTIVE,
-        );
-        await tx.tenantSubscription.update({
-          where: {
-            tenantId_id: {
-              tenantId: subscription.tenantId,
-              id: subscription.id,
+          // Credito so e consumido quando a fatura NASCE; se ela ja existe
+          // (recuperacao pos-crash), o consumo ja aconteceu na mesma tx.
+          const creditApplied = existingInvoice
+            ? 0
+            : Math.min(subscription.creditCents, priceCents);
+          const amountDueCents = existingInvoice
+            ? existingInvoice.amountCents
+            : priceCents - creditApplied;
+          if (!existingInvoice) {
+            const settled = amountDueCents === 0;
+            await tx.billingInvoice.create({
+              data: {
+                tenantId: subscription.tenantId,
+                subscriptionId: subscription.id,
+                provider: this.chargeProvider.provider,
+                externalInvoiceId,
+                status: settled
+                  ? BillingInvoiceStatus.PAID
+                  : BillingInvoiceStatus.OPEN,
+                amountCents: amountDueCents,
+                currency: subscription.planVersion.currency,
+                dueAt: now,
+                periodStart,
+                periodEnd,
+                paidAt: settled ? now : null,
+                metadata: {
+                  kind: 'cycle',
+                  priceCents,
+                  creditAppliedCents: creditApplied,
+                },
+              },
+            });
+          }
+          const wasTrial = subscription.status === SubscriptionStatus.TRIAL;
+          assertSubscriptionTransition(
+            subscription.status,
+            SubscriptionStatus.ACTIVE,
+          );
+          await tx.tenantSubscription.update({
+            where: {
+              tenantId_id: {
+                tenantId: subscription.tenantId,
+                id: subscription.id,
+              },
             },
-          },
-          data: {
-            status: SubscriptionStatus.ACTIVE,
-            trialEndsAt: null,
-            currentPeriodStart: periodStart,
-            currentPeriodEnd: periodEnd,
-            graceEndsAt: null,
-            dunningAttempts: 0,
-            nextChargeAt: null,
-            creditCents: subscription.creditCents - creditApplied,
-          },
-        });
-        await this.audit.createWithin(tx, {
-          tenantId: subscription.tenantId,
-          userId: LIFECYCLE_ACTOR,
-          action: wasTrial
-            ? 'commercial.subscription.trial_converted'
-            : 'commercial.subscription.cycle_renewed',
-          entity: 'TenantSubscription',
-          entityId: subscription.id,
-          metadata: {
-            periodStart: periodStart.toISOString(),
-            periodEnd: periodEnd.toISOString(),
-            amountDueCents,
-            creditAppliedCents: creditApplied,
-          },
-        });
-        report.cyclesOpened += 1;
-      });
+            data: {
+              status: SubscriptionStatus.ACTIVE,
+              trialEndsAt: null,
+              currentPeriodStart: periodStart,
+              currentPeriodEnd: periodEnd,
+              graceEndsAt: null,
+              dunningAttempts: 0,
+              nextChargeAt: null,
+              creditCents: subscription.creditCents - creditApplied,
+            },
+          });
+          await this.audit.createWithin(tx, {
+            tenantId: subscription.tenantId,
+            userId: LIFECYCLE_ACTOR,
+            action: wasTrial
+              ? 'commercial.subscription.trial_converted'
+              : 'commercial.subscription.cycle_renewed',
+            entity: 'TenantSubscription',
+            entityId: subscription.id,
+            metadata: {
+              periodStart: periodStart.toISOString(),
+              periodEnd: periodEnd.toISOString(),
+              amountDueCents,
+              creditAppliedCents: creditApplied,
+            },
+          });
+          report.cyclesOpened += 1;
+        }),
+      );
     }
   }
 
@@ -905,73 +948,77 @@ export class SubscriptionLifecycleService {
    * dentro da carencia).
    */
   private async collectDueCharges(now: Date, report: LifecycleTickReport) {
-    const dueInvoices = await this.prisma.billingInvoice.findMany({
-      where: {
-        provider: this.chargeProvider.provider,
-        status: BillingInvoiceStatus.OPEN,
-        amountCents: { gt: 0 },
-        /*
-         * A TRAVA ANTI-REEMISSAO. Fatura com cobranca VIVA nao entra no lote.
-         *
-         * Sem ela, uma fatura com Pix emitido e nao pago seria elegivel em TODA
-         * passagem do relogio: um QR novo por hora, todos validos ao mesmo
-         * tempo, e a chance real de o cliente pagar mais de um. Com cartao isso
-         * nunca aconteceu porque a autorizacao e sincrona — o defeito so nasce
-         * quando existe cobranca que espera.
-         *
-         * A condicao e "sem cobranca em voo OU a que existia ja venceu". O
-         * `lte: now` e o que devolve a fatura ao lote quando o prazo passa: sem
-         * ele, um boleto vencido travaria a fatura para sempre e o cliente
-         * ficaria sem forma de pagar e sem cobranca nova.
-         */
-        OR: [
-          { pendingChargeId: null },
-          { pendingChargeExpiresAt: { lte: now } },
-        ],
-        subscription: {
+    const dueInvoices = await this.varrerSemDono('faturas a cobrar', () =>
+      this.prisma.billingInvoice.findMany({
+        where: {
+          provider: this.chargeProvider.provider,
+          status: BillingInvoiceStatus.OPEN,
+          amountCents: { gt: 0 },
+          /*
+           * A TRAVA ANTI-REEMISSAO. Fatura com cobranca VIVA nao entra no lote.
+           *
+           * Sem ela, uma fatura com Pix emitido e nao pago seria elegivel em TODA
+           * passagem do relogio: um QR novo por hora, todos validos ao mesmo
+           * tempo, e a chance real de o cliente pagar mais de um. Com cartao isso
+           * nunca aconteceu porque a autorizacao e sincrona — o defeito so nasce
+           * quando existe cobranca que espera.
+           *
+           * A condicao e "sem cobranca em voo OU a que existia ja venceu". O
+           * `lte: now` e o que devolve a fatura ao lote quando o prazo passa: sem
+           * ele, um boleto vencido travaria a fatura para sempre e o cliente
+           * ficaria sem forma de pagar e sem cobranca nova.
+           */
           OR: [
-            { status: SubscriptionStatus.ACTIVE, dunningAttempts: 0 },
-            /*
-             * OS DEGRAUS DE INADIMPLENCIA QUE AINDA COBRAM.
-             *
-             * Era so `PAST_DUE`, e isso fazia a cobranca PARAR exatamente
-             * quando ela mais importa: promovida a `LIMITED` no D+15, a
-             * assinatura nunca mais recebia uma tentativa, e a divida
-             * congelava enquanto a regua seguia andando ate a suspensao. O
-             * cliente seria suspenso sem que o sistema tentasse receber dele
-             * depois do D+5.
-             *
-             * `graceEndsAt > now` continua sendo o limite: depois do D+30 a
-             * cobranca automatica se esgotou, e o caminho passa a ser o cliente
-             * pagar a fatura — que reativa por `REACTIVATABLE_STATUSES`.
-             */
-            {
-              status: {
-                in: [
-                  SubscriptionStatus.PAST_DUE,
-                  SubscriptionStatus.LIMITED,
-                  SubscriptionStatus.SUSPENSION_SCHEDULED,
-                ],
-              },
-              nextChargeAt: { lte: now },
-              graceEndsAt: { gt: now },
-            },
+            { pendingChargeId: null },
+            { pendingChargeExpiresAt: { lte: now } },
           ],
+          subscription: {
+            OR: [
+              { status: SubscriptionStatus.ACTIVE, dunningAttempts: 0 },
+              /*
+               * OS DEGRAUS DE INADIMPLENCIA QUE AINDA COBRAM.
+               *
+               * Era so `PAST_DUE`, e isso fazia a cobranca PARAR exatamente
+               * quando ela mais importa: promovida a `LIMITED` no D+15, a
+               * assinatura nunca mais recebia uma tentativa, e a divida
+               * congelava enquanto a regua seguia andando ate a suspensao. O
+               * cliente seria suspenso sem que o sistema tentasse receber dele
+               * depois do D+5.
+               *
+               * `graceEndsAt > now` continua sendo o limite: depois do D+30 a
+               * cobranca automatica se esgotou, e o caminho passa a ser o cliente
+               * pagar a fatura — que reativa por `REACTIVATABLE_STATUSES`.
+               */
+              {
+                status: {
+                  in: [
+                    SubscriptionStatus.PAST_DUE,
+                    SubscriptionStatus.LIMITED,
+                    SubscriptionStatus.SUSPENSION_SCHEDULED,
+                  ],
+                },
+                nextChargeAt: { lte: now },
+                graceEndsAt: { gt: now },
+              },
+            ],
+          },
         },
-      },
-      select: {
-        id: true,
-        tenantId: true,
-        subscriptionId: true,
-        externalInvoiceId: true,
-        amountCents: true,
-        currency: true,
-      },
-      orderBy: { createdAt: 'asc' },
-      take: TICK_BATCH,
-    });
+        select: {
+          id: true,
+          tenantId: true,
+          subscriptionId: true,
+          externalInvoiceId: true,
+          amountCents: true,
+          currency: true,
+        },
+        orderBy: { createdAt: 'asc' },
+        take: TICK_BATCH,
+      }),
+    );
     for (const invoice of dueInvoices) {
-      await this.executeChargeForInvoice(invoice, now, report);
+      await this.tenantContext.runWithTenant(invoice.tenantId, () =>
+        this.executeChargeForInvoice(invoice, now, report),
+      );
     }
   }
 
@@ -1055,128 +1102,136 @@ export class SubscriptionLifecycleService {
      * consulta traz a conta e a checagem a devolve, para sempre, sem erro.
      */
     const limite = addDays(now, DUNNING_GRACE_DAYS - input.dayOffset);
-    const due = await this.prisma.tenantSubscription.findMany({
-      where: {
-        status: { in: input.from },
-        graceEndsAt: { not: null, lte: limite },
-      },
-      select: { id: true, tenantId: true },
-      orderBy: { createdAt: 'asc' },
-      take: TICK_BATCH,
-    });
+    const due = await this.varrerSemDono('degrau da regua', () =>
+      this.prisma.tenantSubscription.findMany({
+        where: {
+          status: { in: input.from },
+          graceEndsAt: { not: null, lte: limite },
+        },
+        select: { id: true, tenantId: true },
+        orderBy: { createdAt: 'asc' },
+        take: TICK_BATCH,
+      }),
+    );
     for (const candidate of due) {
-      await this.prisma.$transaction(async (tx) => {
-        await lockCommercialTenant(tx, candidate.tenantId);
-        const subscription = await tx.tenantSubscription.findFirst({
-          where: { id: candidate.id, tenantId: candidate.tenantId },
-        });
-        if (
-          !subscription ||
-          !input.from.includes(subscription.status) ||
-          !subscription.graceEndsAt
-        ) {
-          return;
-        }
-        const degrau = addDays(
-          this.dunningStartedAt(subscription.graceEndsAt),
-          input.dayOffset,
-        );
-        if (degrau > now) return;
+      await this.tenantContext.runWithTenant(candidate.tenantId, () =>
+        this.prisma.$transaction(async (tx) => {
+          await lockCommercialTenant(tx, candidate.tenantId);
+          const subscription = await tx.tenantSubscription.findFirst({
+            where: { id: candidate.id, tenantId: candidate.tenantId },
+          });
+          if (
+            !subscription ||
+            !input.from.includes(subscription.status) ||
+            !subscription.graceEndsAt
+          ) {
+            return;
+          }
+          const degrau = addDays(
+            this.dunningStartedAt(subscription.graceEndsAt),
+            input.dayOffset,
+          );
+          if (degrau > now) return;
 
-        assertSubscriptionTransition(subscription.status, input.to);
-        const updated = await tx.tenantSubscription.update({
-          where: {
-            tenantId_id: {
-              tenantId: subscription.tenantId,
-              id: subscription.id,
+          assertSubscriptionTransition(subscription.status, input.to);
+          const updated = await tx.tenantSubscription.update({
+            where: {
+              tenantId_id: {
+                tenantId: subscription.tenantId,
+                id: subscription.id,
+              },
             },
-          },
-          data: {
-            status: input.to,
-            ...(input.schedulesSuspension
-              ? { suspensionScheduledFor: subscription.graceEndsAt }
-              : {}),
-          },
-        });
-        await this.audit.createWithin(tx, {
-          tenantId: subscription.tenantId,
-          userId: LIFECYCLE_ACTOR,
-          action: input.action,
-          entity: 'TenantSubscription',
-          entityId: subscription.id,
-          before: auditJson(subscription),
-          after: auditJson(updated),
-        });
-        report[input.counter] += 1;
-      });
+            data: {
+              status: input.to,
+              ...(input.schedulesSuspension
+                ? { suspensionScheduledFor: subscription.graceEndsAt }
+                : {}),
+            },
+          });
+          await this.audit.createWithin(tx, {
+            tenantId: subscription.tenantId,
+            userId: LIFECYCLE_ACTOR,
+            action: input.action,
+            entity: 'TenantSubscription',
+            entityId: subscription.id,
+            before: auditJson(subscription),
+            after: auditJson(updated),
+          });
+          report[input.counter] += 1;
+        }),
+      );
     }
   }
 
   private async suspendExpiredGrace(now: Date, report: LifecycleTickReport) {
-    const due = await this.prisma.tenantSubscription.findMany({
-      where: {
-        /*
-         * OS TRES ESTADOS QUE PODEM CHEGAR A D+30.
-         *
-         * Nao so `SUSPENSION_SCHEDULED`: um tick parado pode ter pulado os
-         * degraus de D+15 e D+25, e a conta nao pode ficar imune a suspensao
-         * por causa de um job que nao rodou. `graceEndsAt` e a data em todos os
-         * casos, entao a rede de seguranca vale igual para os tres.
-         */
-        status: {
-          in: [
-            SubscriptionStatus.SUSPENSION_SCHEDULED,
-            SubscriptionStatus.LIMITED,
-            SubscriptionStatus.PAST_DUE,
-          ],
+    const due = await this.varrerSemDono('fim do prazo de graca', () =>
+      this.prisma.tenantSubscription.findMany({
+        where: {
+          /*
+           * OS TRES ESTADOS QUE PODEM CHEGAR A D+30.
+           *
+           * Nao so `SUSPENSION_SCHEDULED`: um tick parado pode ter pulado os
+           * degraus de D+15 e D+25, e a conta nao pode ficar imune a suspensao
+           * por causa de um job que nao rodou. `graceEndsAt` e a data em todos os
+           * casos, entao a rede de seguranca vale igual para os tres.
+           */
+          status: {
+            in: [
+              SubscriptionStatus.SUSPENSION_SCHEDULED,
+              SubscriptionStatus.LIMITED,
+              SubscriptionStatus.PAST_DUE,
+            ],
+          },
+          graceEndsAt: { lte: now },
         },
-        graceEndsAt: { lte: now },
-      },
-      select: { id: true, tenantId: true },
-      orderBy: { createdAt: 'asc' },
-      take: TICK_BATCH,
-    });
+        select: { id: true, tenantId: true },
+        orderBy: { createdAt: 'asc' },
+        take: TICK_BATCH,
+      }),
+    );
     for (const candidate of due) {
-      await this.prisma.$transaction(async (tx) => {
-        await lockCommercialTenant(tx, candidate.tenantId);
-        const subscription = await tx.tenantSubscription.findFirst({
-          where: { id: candidate.id, tenantId: candidate.tenantId },
-        });
-        if (
-          !subscription ||
-          !SUSPENDABLE_STATUSES.includes(subscription.status) ||
-          !subscription.graceEndsAt ||
-          subscription.graceEndsAt > now
-        ) {
-          return;
-        }
-        assertSubscriptionTransition(
-          subscription.status,
-          SubscriptionStatus.SUSPENDED,
-        );
-        const updated = await tx.tenantSubscription.update({
-          where: {
-            tenantId_id: {
-              tenantId: subscription.tenantId,
-              id: subscription.id,
+      await this.tenantContext.runWithTenant(candidate.tenantId, () =>
+        this.prisma.$transaction(async (tx) => {
+          await lockCommercialTenant(tx, candidate.tenantId);
+          const subscription = await tx.tenantSubscription.findFirst({
+            where: { id: candidate.id, tenantId: candidate.tenantId },
+          });
+          if (
+            !subscription ||
+            !SUSPENDABLE_STATUSES.includes(subscription.status) ||
+            !subscription.graceEndsAt ||
+            subscription.graceEndsAt > now
+          ) {
+            return;
+          }
+          assertSubscriptionTransition(
+            subscription.status,
+            SubscriptionStatus.SUSPENDED,
+          );
+          const updated = await tx.tenantSubscription.update({
+            where: {
+              tenantId_id: {
+                tenantId: subscription.tenantId,
+                id: subscription.id,
+              },
             },
-          },
-          data: {
-            status: SubscriptionStatus.SUSPENDED,
-            nextChargeAt: null,
-          },
-        });
-        await this.audit.createWithin(tx, {
-          tenantId: subscription.tenantId,
-          userId: LIFECYCLE_ACTOR,
-          action: 'commercial.subscription.suspended_for_nonpayment',
-          entity: 'TenantSubscription',
-          entityId: subscription.id,
-          before: auditJson(subscription),
-          after: auditJson(updated),
-        });
-        report.suspended += 1;
-      });
+            data: {
+              status: SubscriptionStatus.SUSPENDED,
+              nextChargeAt: null,
+            },
+          });
+          await this.audit.createWithin(tx, {
+            tenantId: subscription.tenantId,
+            userId: LIFECYCLE_ACTOR,
+            action: 'commercial.subscription.suspended_for_nonpayment',
+            entity: 'TenantSubscription',
+            entityId: subscription.id,
+            before: auditJson(subscription),
+            after: auditJson(updated),
+          });
+          report.suspended += 1;
+        }),
+      );
     }
   }
 
@@ -1214,10 +1269,7 @@ export class SubscriptionLifecycleService {
      * para a suspensao. O cliente seria suspenso sem que o sistema tentasse
      * receber dele depois do D+5.
      */
-    if (
-      !subscription ||
-      !COLLECTABLE_STATUSES.includes(subscription.status)
-    ) {
+    if (!subscription || !COLLECTABLE_STATUSES.includes(subscription.status)) {
       return;
     }
     if (

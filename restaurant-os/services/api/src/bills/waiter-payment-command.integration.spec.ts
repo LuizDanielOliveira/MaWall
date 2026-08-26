@@ -92,6 +92,10 @@ describe('waiter payment through the real HTTP command boundary', () => {
         where: { tenantId },
       });
       await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
+      // A cobranca online do caso da trava anti-dupla-cobranca: sem apagar
+      // aqui, a FK de tenant segura o `tenant.deleteMany` e o caso SEGUINTE
+      // herda o tenant sujo — a falha aparece longe de quem a causou.
+      await prismaControl.paymentCharge.deleteMany({ where: { tenantId } });
       await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
     });
   });
@@ -122,6 +126,66 @@ describe('waiter payment through the real HTTP command boundary', () => {
       }),
     ).resolves.toBe(1);
   });
+
+  /**
+   * A TRAVA ANTI-DUPLA-COBRANCA TEM DE ENXERGAR A COBRANCA DO TRILHO VIVO.
+   *
+   * O QUE ACONTECIA. A guarda filtrava `provider: 'pagseguro'`. Era inofensivo
+   * enquanto existia um trilho so; no dia em que a emissao passou a gravar
+   * `provider: emissor.provider` — hoje sempre `mercadopago` — ela deixou de
+   * enxergar QUALQUER cobranca viva, e continuou verde em todo teste, porque
+   * cada teste montava a cobranca que ela sabia procurar. Nao havia UM caso
+   * sobre esta regra no repositorio inteiro.
+   *
+   * O ESTRAGO. Garcom gera o QR no tablet; o cliente demora. O gerente abre a
+   * mesma mesa noutra tela e registra o valor em dinheiro — a tela dele nem le
+   * a cobranca ativa. Sem a trava, o pagamento entra e a conta fecha. O cliente
+   * entao paga o QR: a liquidacao bate em "conta ja fechada", a linha fica PAID
+   * com `settleError`, e o dinheiro esta na conta da filial SEM lancamento no
+   * razao. O cliente pagou duas vezes e so a fila de conciliacao sabe.
+   *
+   * O caso usa `mercadopago` de proposito: e o unico provedor que o registry
+   * amarra hoje, entao e a unica cobranca que producao consegue produzir.
+   */
+  ti(
+    'cobranca online viva do trilho ATUAL bloqueia o pagamento manual',
+    async () => {
+      const fixture = await seedRequestedBill(prismaControl, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
+
+      await prismaControl.paymentCharge.create({
+        data: {
+          tenantId: fixture.tenantId,
+          branchId: fixture.branchId,
+          billId: fixture.billId,
+          provider: 'mercadopago',
+          environment: 'production',
+          amountCents: BILL_TOTAL_CENTS,
+          status: 'PENDING',
+          createdBy: user.sub,
+          expiresAt: new Date(Date.now() + 15 * 60_000),
+        },
+      });
+
+      await expect(
+        controller.registerPayment(
+          user,
+          fixture.billId,
+          { method: PaymentMethod.CASH, amountCents: BILL_TOTAL_CENTS },
+          `waiter-${randomUUID()}`,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'PIX_CHARGE_ACTIVE' },
+      });
+
+      // E a recusa acontece ANTES de tocar o razao: nenhum lancamento nasce.
+      await expect(
+        prismaControl.externalPaymentRecord.count({
+          where: { tenantId, billId: fixture.billId },
+        }),
+      ).resolves.toBe(0);
+    },
+  );
 
   ti(
     'uma tentativa que falhou SEM efeito nao envenena a chave: o operador tenta de novo e recebe',

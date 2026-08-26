@@ -150,6 +150,9 @@ const enUSSettings = {
       subtitle:
         "Pair this branch's Mercado Pago Point machine and the waiter starts charging debit and credit from the screen: the device wakes up asking for the card, and the receipt carries an authorization code like any card-present sale.",
       loading: "Loading…",
+      releaseOff: "Charging on the card reader is not enabled in this release.",
+      releaseOffBody:
+        "Pairing is built and ready, but it stays behind a block only a real device can clear: a sale, a cancellation, a dropout and a recovery on the terminal itself. Until then, staff charge on the reader by hand and record the payment on the bill — Pix and card on the public link do not depend on this.",
       loadFailed:
         "Could not read this branch's card machine state. Nothing here was changed — try again.",
       state: {

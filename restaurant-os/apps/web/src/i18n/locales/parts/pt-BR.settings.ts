@@ -161,6 +161,9 @@ const ptBRSettings = {
       subtitle:
         "Pareie a maquininha Mercado Pago Point desta filial e o garçom passa a cobrar débito e crédito pela tela: o aparelho acorda sozinho pedindo o cartão, e o comprovante sai com NSU como em qualquer venda no cartão.",
       loading: "Carregando…",
+      releaseOff: "Cobrança na maquininha ainda não está liberada nesta versão.",
+      releaseOffBody:
+        "O pareamento existe e está pronto, mas continua atrás de um bloqueio que só uma maquininha de verdade fecha: venda, cancelamento, queda e retomada no aparelho. Enquanto isso, o garçom cobra na maquininha à mão e anota o pagamento na comanda — o Pix e o cartão no link público não dependem disto.",
       loadFailed:
         "Não foi possível ler o estado da maquininha desta filial. Nada aqui foi alterado — tente de novo.",
       state: {
