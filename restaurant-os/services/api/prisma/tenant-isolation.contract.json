@@ -28,6 +28,7 @@
       "BillingInvoice",
       "BillingPayment",
       "BillingEventReceipt",
+      "SaasBillingCustomer",
       "OnboardingStep",
       "WebhookSubscription",
       "ProvisionAttempt",

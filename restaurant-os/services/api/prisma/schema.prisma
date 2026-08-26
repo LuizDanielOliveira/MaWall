@@ -658,6 +658,9 @@ model Tenant {
   partnerApplications     PartnerApplication[]
   apiCredentials          ApiCredential[]
   paymentProviderAccounts PaymentProviderAccount[]
+  /// A conta de onde SAI a mensalidade deste tenant. Ver o modelo para a
+  /// diferenca de direcao entre esta relacao e a de cima.
+  saasBillingCustomers    SaasBillingCustomer[]
   webhookEndpoints        WebhookEndpoint[]
   webhookDeliveries       WebhookDelivery[]
   billingInvoices         BillingInvoice[]
@@ -4726,6 +4729,13 @@ model BillingInvoice {
   @@index([tenantId, status, dueAt])
   @@index([subscriptionId, createdAt])
   @@index([pendingChargeExpiresAt])
+  /// O CAMINHO RAPIDO tambem precisa de indice.
+  ///
+  /// O webhook do provedor diz o id da COBRANCA, nunca o da fatura, entao
+  /// `pendingChargeId` e a unica ponte entre o aviso e a linha. Havia indice
+  /// para a varredura (`pendingChargeExpiresAt`, o caminho LENTO) e nenhum
+  /// para o webhook — o rapido era sequencial e o lento era indexado.
+  @@index([pendingChargeId])
 }
 
 model BillingPayment {
@@ -6232,6 +6242,114 @@ model MediaAsset {
 /// e troca de fonte de verdade — apontar a filial para OUTRA conta — muda
 /// `externalAccountRef`, e isso passa pela regra de servico que recusa reapontar
 /// uma conta viva sem revogar antes.
+/// A CONTA DE QUEM PAGA O MAWALL — o inverso exato de `PaymentProviderAccount`.
+///
+/// As duas guardam vinculo com o Mercado Pago e por isso parecem a mesma coisa.
+/// Elas apontam em DIRECOES OPOSTAS, e confundi-las mandaria a mensalidade do
+/// MaWall para a conta do restaurante ou as vendas do restaurante para a conta
+/// do MaWall:
+///
+///   `PaymentProviderAccount` — dinheiro ENTRA no restaurante. Por FILIAL,
+///   porque duas lojas do mesmo dono podem ter CNPJ e conta distintos, e a
+///   credencial e do LOJISTA (OAuth, revogavel por ele).
+///
+///   `SaasBillingCustomer` (aqui) — dinheiro SAI do restaurante para o MaWall.
+///   Por TENANT, porque a assinatura e da conta e nao de uma loja, e a
+///   credencial e NOSSA: quem cobra e o MaWall, com o token do MaWall. O que
+///   esta tabela guarda do cliente e o meio de pagamento que ELE cadastrou.
+///
+/// Reusar a outra tabela teria funcionado nos primeiros testes e produzido, na
+/// primeira cobranca real, exatamente o defeito que a porta de Pix inteira
+/// existe para tornar impossivel.
+model SaasBillingCustomer {
+  id       String @id @default(uuid())
+  /// Id que aparece em URL e tela. O `id` interno nunca sai da API.
+  publicId String @unique @default(uuid())
+  tenantId String
+  /// `mercadopago`. String e nao enum, como em `PaymentProviderAccount`:
+  /// congelar o vocabulario antes do segundo provedor inventa um contrato que
+  /// ninguem assinou.
+  provider String
+
+  status SaasBillingCustomerStatus @default(PENDING_SETUP)
+
+  /// `customer_id` do Mercado Pago. NAO e segredo: e o identificador do
+  /// pagador dentro da conta do MaWall, do mesmo tipo que aparece num extrato.
+  externalCustomerRef String?
+
+  /// `preapproval` id — a assinatura recorrente de cartao, quando existe.
+  /// Nulo em tenant que paga por Pix ou boleto avulso, que e um estado
+  /// legitimo e nao um vinculo incompleto.
+  externalSubscriptionRef String?
+
+  /// Ciphertext do `card_id` do cartao em arquivo, selado COM ESCOPO
+  /// (AAD = tenant provider). Um ref copiado para a linha de outro tenant e
+  /// criptograficamente inabrivel — a divergencia falha antes de pedir
+  /// material de chave, em vez de cobrar o cartao da pessoa errada.
+  ///
+  /// O NUMERO DO CARTAO NAO PASSA POR AQUI em nenhuma forma. O `card_id` e uma
+  /// referencia opaca que o Mercado Pago devolve depois de o navegador
+  /// tokenizar; e o que mantem o PAN fora deste servidor.
+  credentialRef String?
+
+  /// Vencimento do cartao em arquivo, para avisar ANTES de a cobranca falhar.
+  /// Texto claro de proposito: nao e segredo, e abrir o cofre so para saber se
+  /// o cartao vai vencer transformaria um aviso barato numa operacao
+  /// privilegiada.
+  credentialExpiresAt DateTime?
+
+  /// `production` | `sandbox`, derivado do PREFIXO do token no momento do
+  /// cadastro. Gravado para poder ser CONSULTADO.
+  environment String @default("production")
+
+  /// O que o dono ve: bandeira e quatro ultimos digitos. Sem valor de
+  /// autoridade, e o unico pedaco do cartao que pode circular.
+  displayName String?
+
+  /// Meio preferido desta conta. A decisao do dono em 25/08/2026 foi cartao
+  /// PRINCIPALMENTE, com Pix e boleto disponiveis — entao o campo tem default
+  /// e nao e obrigatorio.
+  defaultMethod SaasBillingMethod @default(CARD)
+
+  authorizedAt DateTime?
+  revokedAt    DateTime?
+  /// Ultimo motivo de recusa, para a tela explicar em vez de so falhar.
+  lastErrorCode String?
+
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  /// UMA conta de pagamento por tenant por provedor. Duas linhas ativas fariam
+  /// "de onde sai a mensalidade?" depender da ordenacao da consulta.
+  @@unique([tenantId, provider])
+  /// O webhook chega dizendo so o id do pagador no provedor.
+  @@index([provider, externalCustomerRef])
+  @@index([status])
+}
+
+enum SaasBillingCustomerStatus {
+  /// Linha criada, o dono ainda nao terminou de cadastrar o meio. Nao cobra.
+  PENDING_SETUP
+  /// Cadastrada e cobravel.
+  ACTIVE
+  /// O dono removeu o meio, ou o cartao foi recusado em definitivo. Nao cobra,
+  /// e a tela pede para cadastrar de novo.
+  REVOKED
+  /// Desligada pelo MaWall. Distinta de REVOKED porque a causa e outra e o
+  /// caminho de volta tambem.
+  SUSPENDED
+}
+
+enum SaasBillingMethod {
+  CARD
+  PIX
+  BOLETO
+}
+
 model PaymentProviderAccount {
   id       String @id @default(uuid())
   /// Id que aparece em URL e tela. O `id` interno nunca sai da API.

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { HttpTransportModule } from '../integrations/http-transport.module';
 import { ConfigService } from '@nestjs/config';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { CommercialController } from './commercial.controller';
@@ -18,6 +19,7 @@ import { CommercialAdminService } from './commercial-admin.service';
 import { CommercialProvisioningService } from './commercial-provisioning.service';
 import { EntitlementsService } from './entitlements.service';
 import { FakeBillingChargeProvider } from './fake-billing-charge.provider';
+import { MercadoPagoBillingChargeProvider } from './mercadopago-billing-charge.provider';
 import { SubscriptionLifecycleMonitor } from './subscription-lifecycle.monitor';
 import { SubscriptionLifecycleService } from './subscription-lifecycle.service';
 import { UsageReservationsService } from './usage-reservations.service';
@@ -34,6 +36,16 @@ import { ResourceCapacityService } from './resource-capacity.service';
  * decisao explicita, nunca efeito colateral de deploy.
  */
 @Module({
+  /*
+   * `HttpTransportModule` entrou em 26/08/2026 junto do adapter do Mercado
+   * Pago, que injeta INTEGRATION_HTTP_TRANSPORT. Este modulo nao tinha ARRAY
+   * de imports nenhum, e a licao ja foi paga uma vez: em `PaymentsModule` a
+   * mesma ausencia derrubou CINCO servicos no boot, com `node dist/main`
+   * saindo com codigo 1 e sem uma linha de log — a falha acontece antes de
+   * existir logger. Ver `grafo-de-injecao.spec.ts`, que e o unico spec que
+   * monta o container de verdade.
+   */
+  imports: [HttpTransportModule],
   controllers: [
     CommercialController,
     CommercialPlatformController,
@@ -50,6 +62,7 @@ import { ResourceCapacityService } from './resource-capacity.service';
     BillingService,
     FakeBillingChargeProvider,
     DisabledBillingChargeProvider,
+    MercadoPagoBillingChargeProvider,
     {
       provide: BILLING_CLOCK,
       useClass: SystemBillingClock,
@@ -60,16 +73,19 @@ import { ResourceCapacityService } from './resource-capacity.service';
         ConfigService,
         FakeBillingChargeProvider,
         DisabledBillingChargeProvider,
+        MercadoPagoBillingChargeProvider,
       ],
       useFactory: (
         config: ConfigService,
         fake: FakeBillingChargeProvider,
         disabled: DisabledBillingChargeProvider,
+        mercadoPago: MercadoPagoBillingChargeProvider,
       ) =>
         selectBillingChargeProvider(
           config.get<string>('BILLING_CHARGE_PROVIDER', 'disabled'),
           fake,
           disabled,
+          mercadoPago,
         ),
     },
     SubscriptionLifecycleService,

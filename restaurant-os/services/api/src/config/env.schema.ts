@@ -841,7 +841,38 @@ export const envSchema = z
     // `disabled` falha alto, `fake` cobra em memoria (dev/teste). O
     // superRefine abaixo proibe ligar em producao enquanto so existir fake.
     BILLING_LIFECYCLE_ENABLED: z.enum(['true', 'false']).default('false'),
-    BILLING_CHARGE_PROVIDER: z.enum(['disabled', 'fake']).default('disabled'),
+    BILLING_CHARGE_PROVIDER: z
+      .enum(['disabled', 'fake', 'mercadopago'])
+      .default('disabled'),
+    /*
+     * O UNICO TOKEN GLOBAL DE MERCADO PAGO LEGITIMO NESTE SISTEMA.
+     *
+     * O bloco do OAuth mais abaixo diz, com todas as letras, que NAO existe
+     * `MERCADOPAGO_TOKEN` de aplicacao porque um token global significaria uma
+     * conta recebendo o dinheiro de todo mundo. Aquilo continua valendo — e
+     * este campo e a excecao que confirma a regra, nao um furo nela.
+     *
+     * A diferenca e a DIRECAO. La quem recebe e o restaurante, e por isso a
+     * credencial tem de ser dele (OAuth, por filial, revogavel por ele). Aqui
+     * quem recebe e o MaWall, de todos os assinantes: uma credencial por
+     * tenant seria o absurdo simetrico — cada restaurante pagando a
+     * mensalidade para a propria conta.
+     *
+     * A regra que separa os dois casos, para quem chegar aqui depois: a
+     * credencial pertence a quem RECEBE.
+     */
+    MERCADOPAGO_SAAS_ACCESS_TOKEN: z.string().optional(),
+    /** Para onde o provedor avisa sobre a cobranca da mensalidade. */
+    MERCADOPAGO_SAAS_WEBHOOK_URL: z
+      .string()
+      .url()
+      .refine((value) => value.startsWith('https://'), {
+        message:
+          'MERCADOPAGO_SAAS_WEBHOOK_URL precisa ser https: o provedor recusa callback em texto claro',
+      })
+      .optional(),
+    /** Segredo de assinatura do webhook da assinatura, gerado no painel. */
+    MERCADOPAGO_SAAS_WEBHOOK_SECRET: z.string().optional(),
     /*
      * Cadencia do relogio da regua (`SubscriptionLifecycleMonitor`). Uma hora
      * por padrao: a regua conta em DIAS, entao minutos nao mudam degrau nenhum
@@ -1375,6 +1406,38 @@ export const envSchema = z
           'callback sem assinatura aceita aviso de pagamento forjado',
       });
     }
+    if (
+      env.BILLING_CHARGE_PROVIDER === 'mercadopago' &&
+      !env.MERCADOPAGO_SAAS_ACCESS_TOKEN
+    ) {
+      /*
+       * PROVIDER ESCOLHIDO E SEM CREDENCIAL e a configuracao que falha mais
+       * tarde e pior: o boot passa, o relogio liga, e cada fatura de cada
+       * tenant vira uma recusa por hora. Reprovar aqui custa um deploy; o
+       * outro custa uma noite de faturas falhadas e a regua de inadimplencia
+       * correndo contra clientes que nao devem nada.
+       */
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MERCADOPAGO_SAAS_ACCESS_TOKEN'],
+        message:
+          'MERCADOPAGO_SAAS_ACCESS_TOKEN e obrigatorio com BILLING_CHARGE_PROVIDER=mercadopago: ' +
+          'sem credencial o relogio transformaria cada fatura numa recusa por hora',
+      });
+    }
+    if (
+      env.MERCADOPAGO_SAAS_WEBHOOK_URL &&
+      !env.MERCADOPAGO_SAAS_WEBHOOK_SECRET
+    ) {
+      // Webhook sem segredo e uma rota publica que qualquer um pode chamar
+      // dizendo "a mensalidade 123 foi paga". Mesma razao do callback do Pix.
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MERCADOPAGO_SAAS_WEBHOOK_SECRET'],
+        message:
+          'MERCADOPAGO_SAAS_WEBHOOK_SECRET e obrigatorio junto de MERCADOPAGO_SAAS_WEBHOOK_URL',
+      });
+    }
     if (env.TENANT_GUARD_MODE === 'canary') {
       try {
         parseTenantGuardCanaryConfig(env.TENANT_GUARD_CANARY_SCOPES);
@@ -1692,17 +1755,29 @@ export const envSchema = z
     }
     if (
       env.NODE_ENV === 'production' &&
-      env.BILLING_LIFECYCLE_ENABLED === 'true'
+      env.BILLING_LIFECYCLE_ENABLED === 'true' &&
+      env.BILLING_CHARGE_PROVIDER !== 'mercadopago'
     ) {
-      // Fail-closed enquanto BLK-BILLING-001 nao destravar: o unico provider
-      // implementado e o fake, e cobranca fake em producao seria mentir que a
-      // assinatura foi cobrada. O provider real remove esta regra quando
-      // existir, exigindo credencial de cofre + homologacao.
+      /*
+       * A PAREDE ESTREITOU, e nao caiu.
+       *
+       * Ela dizia "em producao nao existe provider real" e essa frase deixou de
+       * ser verdade: o adapter do Mercado Pago existe. O que continua sendo
+       * verdade e o que ela protegia — cobranca FAKE em producao seria mentir
+       * que a assinatura foi cobrada, e `disabled` ligado com o relogio criaria
+       * inadimplencia sem cobranca possivel.
+       *
+       * Entao a regra passa a nomear o que ela sempre quis dizer, em vez de
+       * proibir o mundo inteiro: em producao, com o relogio ligado, o provider
+       * precisa ser um que de fato cobre. A verificacao do TOKEN e a proxima
+       * regra, e ela e separada de proposito — "provider errado" e "provider
+       * certo sem credencial" sao dois consertos diferentes.
+       */
       ctx.addIssue({
         code: 'custom',
         path: ['BILLING_LIFECYCLE_ENABLED'],
         message:
-          'BILLING_LIFECYCLE_ENABLED=true em producao exige um provider real de cobranca (BLK-BILLING-001)',
+          'BILLING_LIFECYCLE_ENABLED=true em producao exige um provider real de cobranca (BILLING_CHARGE_PROVIDER=mercadopago)',
       });
     }
     if (env.WEBHOOKS_ENABLED === 'true' && !env.SECRETS_MASTER_KEY) {
