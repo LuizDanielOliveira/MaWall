@@ -32,6 +32,13 @@ import {
   type PixOnlineProvider,
   type PixOnlineProviderRegistry,
 } from './pix-online-provider.port';
+import {
+  CARD_ONLINE_PROVIDER_REGISTRY,
+  CardOnlineProviderUnavailableError,
+  type CardOnlineChallenge,
+  type CardOnlineProvider,
+  type CardOnlineProviderRegistry,
+} from './card-online-provider.port';
 
 import { RefundIntentService } from './refund-intent.service';
 
@@ -96,6 +103,27 @@ const CHARGE_EXPIRES_MIN = 30;
  * de `CARD_DECLINE_MESSAGES` no cliente do PagBank: dizer o que fazer agora,
  * e nada sobre qual verificacao pegou quem.
  */
+/**
+ * O ENDERECO QUE VIAJA QUANDO O CLIENTE NAO INFORMOU O DELE.
+ *
+ * O provedor exige `payer.email` e nao aceita ausencia. As tres saidas
+ * possiveis, e por que esta:
+ *
+ *  - inventar um endereco por pedido (`pedido-abc@...`) cria caixas que nao
+ *    existem, e todo e-mail que o provedor mandar para elas volta — a
+ *    reputacao do dominio paga a conta;
+ *  - repassar o telefone travestido de e-mail e mentir para o antifraude com
+ *    um dado que ele vai tratar como identidade;
+ *  - uma constante nossa nao afirma NADA sobre o cliente. E o sinal mais pobre
+ *    que o antifraude pode receber, e isso tem custo real em taxa de
+ *    aprovacao. E um custo escolhido, e nao um acidente: e o preco de nao
+ *    obrigar quem quer um lanche a entregar e-mail.
+ *
+ * O caminho para melhorar isso e a loja PEDIR o e-mail, opcionalmente, e
+ * manda-lo em `payerEmail` — nao trocar esta constante por uma invencao.
+ */
+const PAGADOR_SEM_EMAIL = 'pagador@mawall.com.br';
+
 const CARD_DECLINED_FALLBACK_MESSAGE =
   'Nao foi possivel concluir o pagamento com este cartao. ' +
   'Tente outro cartao ou outra forma de pagamento.';
@@ -227,6 +255,20 @@ export class PaymentChargesService {
     @Optional()
     @Inject(PIX_ONLINE_PROVIDER_REGISTRY)
     private readonly pixProviders?: PixOnlineProviderRegistry,
+    /*
+     * O registry do CARTAO por filial. Separado do de Pix pelo mesmo motivo que
+     * as portas sao separadas: uma filial pode ter Pix de pe e cartao nao (basta
+     * ter vinculado antes de a chave publica passar a ser gravada), e um
+     * registry so obrigaria os dois a estarem prontos juntos.
+     *
+     * OPCIONAL pela mesma razao pratica do de Pix: dezenas de specs constroem
+     * este servico a mao, e uma dependencia obrigatoria quebraria a suite
+     * inteira por um caminho que a maioria dos casos nao exerce. Ausente, o
+     * cartao simplesmente nao existe — que e o estado seguro.
+     */
+    @Optional()
+    @Inject(CARD_ONLINE_PROVIDER_REGISTRY)
+    private readonly cardProviders?: CardOnlineProviderRegistry,
   ) {}
 
   /**
@@ -784,7 +826,25 @@ export class PaymentChargesService {
     amountCents: number;
     installments: number;
   }): Promise<{ chargeId: string }> {
-    this.requireCardEnabled();
+    /*
+     * O EMISSOR ANTES DE QUALQUER ESCRITA — e ele e resolvido AQUI, na fase 1,
+     * mesmo quem cobra sendo a fase 2.
+     *
+     * A alternativa seria gravar a intencao primeiro e descobrir na fase 2 que
+     * a filial nao tem conta vinculada. O cliente teria escolhido a comida,
+     * montado o pedido e digitado o cartao para receber um 503 no ultimo toque
+     * — e a linha PENDING ficaria no banco esperando uma cobranca que nunca vai
+     * acontecer, ate a varredura expirar. Falhar aqui custa um pedido que nao
+     * comecou; falhar la custa um cliente que ja tinha ido embora.
+     *
+     * Isto NAO abre chamada de rede: `for()` resolve credencial e monta o
+     * cliente, sem falar com o provedor. A regra das duas fases continua
+     * intacta — quem toca a rede e `chargeReservedCard`, depois do commit.
+     */
+    const emissor = await this.resolveCardIssuer({
+      tenantId: input.tenantId,
+      branchId: input.branchId,
+    });
     if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
       throw new BadRequestException('Valor da cobranca invalido.');
     }
@@ -877,8 +937,22 @@ export class PaymentChargesService {
         // `billId` nulo: a invariante do banco exige exatamente um alvo, e o
         // alvo desta cobranca e o ticket ate alguem aceitar.
         publicOrderTicketId: input.ticketId,
-        provider: 'pagseguro',
-        environment: this.pagseguro.environment(),
+        /*
+         * O PROVEDOR E A CONTA SAEM DO EMISSOR, e nao de literais.
+         *
+         * `provider: 'pagseguro'` estava cravado aqui, e `environment` saia do
+         * ConfigService do processo. Duas afirmacoes sobre DINHEIRO escritas
+         * sem ninguem perguntar de quem era a conta — e as duas continuariam
+         * verdes em todo teste, porque cada teste isolado passava: o codigo
+         * estava certo, a conta e que era uma so.
+         *
+         * `accountRef` fecha o laco: a linha guarda para QUAL conta esta
+         * cobranca vai, o que transforma "cada um recebe o seu" de uma
+         * afirmacao sobre o codigo numa asserção sobre o dado.
+         */
+        provider: emissor.provider,
+        environment: emissor.environment,
+        accountRef: emissor.accountRef,
         rail: PaymentChargeRail.CARD,
         amountCents: input.amountCents,
         installments: input.installments,
@@ -935,18 +1009,57 @@ export class PaymentChargesService {
     tenantId: string;
     branchId: string;
     chargeId: string;
-    holderName: string;
-    /** O que o navegador cifrou. Opaco: nao e lido nem recortado. */
-    encryptedCard: string;
-    /** Id da autenticacao 3-D Secure, quando o navegador a concluiu. */
-    threeDSecureId?: string | null;
+    /*
+     * O NOME IMPRESSO NO CARTAO NAO ESTA MAIS AQUI, e a ausencia e o ponto.
+     *
+     * Ate a migracao para Secure Fields, esta funcao recebia `holderName` e o
+     * repassava ao provedor — o nome do PEDIDO, na verdade, porque o nome do
+     * portador entrava no cifrador dentro do navegador e nao existia deste
+     * lado. Era um dado de portador atravessando o nosso processo para nada.
+     *
+     * Agora o SDK do provedor recebe o nome do titular junto dos campos que ele
+     * ja le de dentro dos iframes dele, e o token sai com tudo dentro. Um
+     * parametro a menos aqui e um campo a menos na fronteira do escopo PCI.
+     */
+    /**
+     * O TOKEN DE USO UNICO emitido no navegador. Opaco: nao e lido, nao e
+     * recortado, nao e gravado.
+     *
+     * O parametro que existia aqui era `encryptedCard`, um blob que o SDK do
+     * PagBank produzia a partir dos digitos que os NOSSOS inputs seguravam. A
+     * troca por token nao e cosmetica: com Secure Fields o numero do cartao nao
+     * passa nem pelo JavaScript da loja, entao a garantia deixa de ser sobre o
+     * comportamento do nosso codigo e passa a ser sobre a arquitetura.
+     */
+    cardToken: string;
+    /** Bandeira como o provedor a nomeia. Vem do SDK, a partir do BIN. */
+    paymentMethodId: string;
+    /** Emissor, quando o SDK resolve. Ausencia e legitima e nao bloqueia. */
+    issuerId?: string | null;
+    /** E-mail do pagador, quando o cliente informou. */
+    payerEmail?: string | null;
+    /** CPF do titular, so digitos, quando informado. */
+    payerDocument?: string | null;
     description?: string;
   }): Promise<
     | { outcome: 'paid'; chargeId: string }
     | { outcome: 'declined'; chargeId: string; customerMessage: string }
+    | {
+        /**
+         * O EMISSOR QUER AUTENTICAR O PORTADOR antes de decidir.
+         *
+         * Nao e pago, nao e recusado e nao e "desconhecido": e um pedido de
+         * acao, com endereco. Sem este desfecho proprio ele cairia em
+         * `unknown`, a cobranca ficaria PENDING e o cliente esperaria para
+         * sempre um desafio que ninguem desenhou — perder a venda em silencio,
+         * sem erro para investigar e sem dinheiro.
+         */
+        outcome: 'challenge';
+        chargeId: string;
+        challenge: CardOnlineChallenge;
+      }
     | { outcome: 'unknown'; chargeId: string }
   > {
-    this.requireCardEnabled();
     /*
      * A ASSERCAO QUE TRANSFORMA A REGRA DAS DUAS FASES EM ESTRUTURA.
      *
@@ -986,34 +1099,41 @@ export class PaymentChargesService {
       throw new ConflictException('Esta cobranca nao esta mais aberta.');
     }
 
+    /*
+     * O EMISSOR DESTA LINHA, resolvido pelo escopo — e nao pelo processo.
+     *
+     * A cobranca ja guarda `provider` e `accountRef` desde a fase 1; o registry
+     * devolve o cliente amarrado a MESMA conta. Se o vinculo tiver sido
+     * revogado entre a reserva e agora, a recusa vem daqui, tipada, antes de
+     * qualquer byte sair — que e melhor do que um 401 no meio da cobranca.
+     */
+    const emissor = await this.resolveCardIssuer({
+      tenantId: charge.tenantId,
+      branchId: charge.branchId,
+    });
+
     let result;
     try {
-      result = await this.pagseguro.createCardCharge({
+      result = await emissor.createCardCharge({
         referenceId: charge.id,
         amountCents: charge.amountCents,
-        // Credito e o unico trilho desta frente. Debito online exige 3DS
-        // concluido SEMPRE (o cliente do provedor recusa pre-flight sem ele) e
-        // a loja publica ainda nao tem de onde tirar a sessao 3DS — ver o
-        // documento de certificacao, item CARD-03.
-        kind: 'CREDIT',
-        encryptedCard: input.encryptedCard,
+        cardToken: input.cardToken,
+        paymentMethodId: input.paymentMethodId,
+        issuerId: input.issuerId ?? null,
         installments: charge.installments ?? 1,
-        holderName: input.holderName,
         /*
-         * CAPTURA NA HORA, e a alternativa esta escrita no documento.
+         * O E-MAIL DO PAGADOR, e o que fazer quando nao ha um.
          *
-         * Autorizar agora e capturar so no aceite seria melhor para o dinheiro
-         * (recusa vira `void`, que devolve limite na hora e nao custa MDR) e
-         * exige duas coisas que hoje nao existem: um passo de captura DENTRO do
-         * caminho do aceite e o contrato de `/capture` e `/cancel` confirmado
-         * em homologacao. Capturar aqui reusa, byte a byte, o ciclo que o Pix
-         * ja tem provado — PAID no ticket, migracao no aceite, estorno pela
-         * `RefundIntent` na recusa e na expiracao.
+         * O provedor EXIGE o campo. Quando o cliente nao informou, o que sobra
+         * e um endereco nosso — e isso tem um custo real que vale escrever:
+         * antifraude usa o e-mail como sinal, e um valor constante para todos
+         * os pedidos e o sinal mais pobre possivel. A alternativa seria
+         * inventar um endereco por pedido, que e pior: cria caixas que nao
+         * existem e polui a reputacao do dominio. Constante e honesto: nao
+         * afirma nada sobre o cliente.
          */
-        capture: true,
-        ...(input.threeDSecureId
-          ? { threeDSecureId: input.threeDSecureId }
-          : {}),
+        payerEmail: input.payerEmail?.trim() || PAGADOR_SEM_EMAIL,
+        payerDocument: input.payerDocument ?? null,
         ...(input.description ? { description: input.description } : {}),
         idempotencyKey: charge.id,
       });
@@ -1052,7 +1172,18 @@ export class PaymentChargesService {
       authorizationCode: result.card.authorizationCode ?? undefined,
     };
 
-    if (result.declined) {
+    /*
+     * A CHAVE COMPOSTA FICA INLINE EM CADA ESCRITA, e a repeticao e o preco.
+     *
+     * Hoista-la numa variavel (`const alvo = {...}`) enxuga quatro blocos e faz
+     * `check-tenant-query-scoping` deixar de enxergar o `tenantId` — o
+     * analisador e estatico e so le o literal no `where`. O gate estaria certo
+     * em reclamar: o ponto dele nao e que a consulta ESTEJA escopada, e que o
+     * escopo seja visivel DE ONDE ELA E FEITA, para quem revisa o diff. Uma
+     * variavel a duas telas de distancia esconde exatamente o que ele existe
+     * para mostrar.
+     */
+    if (result.outcome === 'DECLINED') {
       await this.prisma.paymentCharge.update({
         where: {
           tenantId_branchId_id: {
@@ -1063,7 +1194,7 @@ export class PaymentChargesService {
         },
         data: {
           status: 'FAILED',
-          providerChargeId: result.providerChargeId ?? result.providerOrderId,
+          providerChargeId: result.providerChargeId,
           // O MOTIVO fica na coluna que ja existe para isso, na nossa
           // linguagem e sem o texto do provedor — que a bandeira pede para nao
           // repassar e que ajudaria quem esta testando cartao roubado.
@@ -1079,7 +1210,38 @@ export class PaymentChargesService {
       };
     }
 
-    if (!result.paid) {
+    if (result.outcome === 'CHALLENGE' && result.challenge) {
+      /*
+       * O DESAFIO DO EMISSOR — e a linha fica PENDING, com o id do provedor.
+       *
+       * Nada de `settleError` aqui, e isso e deliberado: aquela coluna quer
+       * dizer "a liquidacao falhou", e nao houve liquidacao nenhuma para
+       * falhar. O que aconteceu esta no retrato (`threeDSStatus`), que e onde
+       * alguem vai procurar durante uma disputa de chargeback.
+       *
+       * Guardar `providerChargeId` e o que permite a conciliacao reconsultar e
+       * convergir sozinha: se o cliente concluir o desafio, a proxima varredura
+       * ve `approved` e liquida; se nao concluir, a expiracao fecha a linha. Em
+       * nenhum dos dois caminhos alguem afirma algo que nao sabe.
+       */
+      await this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: { providerChargeId: result.providerChargeId, ...portrait },
+      });
+      return {
+        outcome: 'challenge',
+        chargeId: charge.id,
+        challenge: result.challenge,
+      };
+    }
+
+    if (result.outcome !== 'AUTHORIZED') {
       /*
        * AUTORIZADO SEM CAPTURA, ou em analise antifraude. Nao e pago e nao e
        * recusado — e um terceiro estado real do cartao, e afirmar qualquer um
@@ -1094,10 +1256,7 @@ export class PaymentChargesService {
             id: charge.id,
           },
         },
-        data: {
-          providerChargeId: result.providerChargeId ?? result.providerOrderId,
-          ...portrait,
-        },
+        data: { providerChargeId: result.providerChargeId, ...portrait },
       });
       return { outcome: 'unknown', chargeId: charge.id };
     }
@@ -1113,7 +1272,7 @@ export class PaymentChargesService {
       data: {
         status: 'PAID',
         paidAt: new Date(),
-        providerChargeId: result.providerChargeId ?? result.providerOrderId,
+        providerChargeId: result.providerChargeId,
         // Mesma regra do Pix: so o que o provedor AFIRMOU. Derivar o liquido de
         // uma taxa que nao veio gravaria "nada foi retido" — e no cartao a taxa
         // e maior e varia por parcela, entao a mentira seria maior tambem.
@@ -1131,11 +1290,51 @@ export class PaymentChargesService {
     return { outcome: 'paid', chargeId: charge.id };
   }
 
-  private requireCardEnabled(): void {
-    if (!this.pagseguro.enabled()) {
-      throw new ServiceUnavailableException(
-        'Cartao integrado desligado — configure PAGSEGURO_TOKEN.',
-      );
+  /**
+   * QUEM VAI COBRAR O CARTAO DESTA FILIAL — e por que nao ha fallback aqui.
+   *
+   * O metodo que existia neste lugar era `requireCardEnabled()`, e ele
+   * perguntava uma coisa diferente: "o PROCESSO tem `PAGSEGURO_TOKEN`?". Um
+   * token global, uma conta bancaria, e `tenantId` sem aparecer nenhuma vez —
+   * o mesmo furo que o Pix ja teve, e que no cartao custa mais caro porque
+   * ninguem le um QR antes de digitar dezesseis digitos.
+   *
+   * A tentacao ao trocar o trilho e manter o antigo como rede: "se a filial
+   * ainda nao vinculou, cobra pelo do sistema". Isso preservaria exatamente o
+   * defeito com aparencia de compatibilidade. A filial sem conta recebe uma
+   * RECUSA — e a recusa diz o que fazer, porque vincular e um clique.
+   *
+   * Isso nao quebra ninguem hoje: `PUBLIC_CARD_ONLINE` esta fechada por
+   * BLK-CARD-001 e nenhuma filial estava cobrando cartao.
+   */
+  private async resolveCardIssuer(scope: {
+    tenantId: string;
+    branchId: string;
+  }): Promise<CardOnlineProvider> {
+    if (!this.cardProviders) {
+      throw new ServiceUnavailableException({
+        code: 'CARD_ONLINE_NOT_CONFIGURED',
+        message: 'Cartao online nao esta configurado neste ambiente.',
+      });
+    }
+    try {
+      return await this.cardProviders.for(scope);
+    } catch (error) {
+      if (error instanceof CardOnlineProviderUnavailableError) {
+        /*
+         * 503 e nao 500: a filial pode cobrar de novo em um minuto, assim que
+         * alguem refizer o vinculo. O `code` viaja para a tela decidir entre
+         * "vincule sua conta" e "refaca a autorizacao", que sao botoes
+         * diferentes — e `NO_PUBLIC_KEY` e justamente o caso em que o lojista
+         * juraria que ja vinculou, porque o Pix dele funciona.
+         */
+        throw new ServiceUnavailableException({
+          code: error.code,
+          reason: error.reason,
+          message: error.message,
+        });
+      }
+      throw error;
     }
   }
 

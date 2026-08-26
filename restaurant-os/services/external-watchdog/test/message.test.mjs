@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
+import { buildAlert } from "../src/alerts.mjs";
 import {
   renderAlertMessage,
   renderScheduledFailureMessage,
@@ -144,6 +145,126 @@ test("o vigia parado avisa que o silencio a partir dali nao e boa noticia", () =
   assert.match(message, /Detectado em 15\/08 às 18:50\./u);
   assert.match(message, /erro=MENU_STATUS_URL_INVALID \| ambiente=production/u);
   assert.ok(message.length <= 2_000);
+});
+
+test("divergencia de release publica os DOIS SHAs, com o mesmo corte", () => {
+  // 26/08/2026, producao: dois SEV2 chegaram dizendo `versão=f4875ba0d63f` e
+  // mais nada. Aquele SHA era o HEAD de `origin/main` — a API estava certa e
+  // quem tinha ficado para tras era o proprio vigia, que julga todo mundo
+  // contra o `--tag` do deploy DELE. Sem o outro lado da conta o dono nao tinha
+  // contra o que comparar, e o unico caminho que a mensagem oferecia era
+  // reverter: reverter ali derrubaria justamente a versao boa. O que esta prova
+  // segura e a comparacao inteira chegando ao celular dele.
+  const found = "f4875ba0d63f7445b752dd06c1474bdfe7b3410d";
+  const expected = "0123456789abcdef0123456789abcdef01234567";
+  const line = renderAlertMessage(
+    buildAlert(
+      { environment: "production" },
+      {
+        severity: "SEV2",
+        check: "api-version",
+        observedAt: NOW,
+        releaseSha: found,
+        expectedReleaseSha: expected,
+        code: "RELEASE_IDENTITY_DIVERGED",
+        firstFailureAt: NOW,
+        consecutiveFailures: 1,
+      },
+    ),
+  )
+    .split("\n")
+    .at(-1);
+  assert.equal(
+    line,
+    "Detalhe técnico: verificação=api-version | erro=RELEASE_IDENTITY_DIVERGED | gravidade=SEV2 | ambiente=production | falhas seguidas=1 | versão=f4875ba0d63f | versão esperada=0123456789ab | guia=observability-watchdog",
+  );
+  // Um lado com 12 e o outro com 40 nao se comparam de bater o olho, que e a
+  // unica leitura que o dono vai fazer: os dois passam pelo MESMO corte.
+  assert.equal(line.match(/versão=([a-f0-9]+)/u)[1].length, 12);
+  assert.equal(line.match(/versão esperada=([a-f0-9]+)/u)[1].length, 12);
+});
+
+test("a acao da divergencia nao escolhe culpado e manda comparar", () => {
+  // O vigia GENUINAMENTE nao sabe qual dos dois lados envelheceu: API antiga e
+  // vigia esquecido produzem o mesmo erro, com a frota igualmente saudavel.
+  // "Concluir ou reverter" era um palpite disfarcado de instrucao, e o palpite
+  // errado custa uma reversao de producao.
+  const message = renderAlertMessage(
+    alert({
+      check: "api-version",
+      code: "RELEASE_IDENTITY_DIVERGED",
+      severity: "SEV2",
+      releaseSha: "f4875ba0d63f",
+      expectedReleaseSha: "0123456789ab",
+    }),
+  );
+  assert.match(message, /a comparação das duas/u);
+  assert.match(message, /pode ser o próprio vigia que está desatualizado/u);
+  assert.doesNotMatch(message, /concluir ou reverter a publicação/u);
+});
+
+test("nenhum outro alerta ganhou coluna nova no detalhe tecnico", () => {
+  // O dono le esta linha ha meses. Um campo que aparece onde nao ha pergunta
+  // por tras e ruido, e ruido e como se desaprende a ler um alerta.
+  const fleet = renderAlertMessage(
+    alert({
+      severity: "SEV2",
+      check: "api-fleet",
+      code: "FLEET_JOBS_DOWN",
+      releaseSha: "f4875ba0d63f",
+    }),
+  ).split("\n");
+  assert.equal(
+    fleet.at(-1),
+    "Detalhe técnico: verificação=api-fleet | erro=FLEET_JOBS_DOWN | gravidade=SEV2 | ambiente=production | falhas seguidas=2 | versão=f4875ba0d63f | guia=observability-watchdog",
+  );
+
+  const backup = renderAlertMessage(
+    alert({ severity: "SEV2", check: "backup-r2", code: "BACKUP_STALE" }),
+  ).split("\n");
+  assert.equal(
+    backup.at(-1),
+    "Detalhe técnico: verificação=backup-r2 | erro=BACKUP_STALE | gravidade=SEV2 | ambiente=production | falhas seguidas=2 | guia=observability-watchdog",
+  );
+
+  for (const message of [fleet, backup]) {
+    assert.doesNotMatch(message.join("\n"), /esperada/u);
+  }
+});
+
+test("sem SHA esperado a mensagem continua saindo inteira", () => {
+  // O campo e opcional em toda a corrente (`safeSha` devolve `undefined` para
+  // qualquer coisa fora do formato, e `buildAlert` normaliza para `null`). Um
+  // alerta de divergencia vindo de outra boca — o receptor do Alertmanager, por
+  // exemplo — chega sem o esperado, e um alerta pela metade ainda tem de sair:
+  // o dono precisa saber que ha versoes misturadas mesmo quando o vigia nao
+  // consegue dizer contra o que comparou.
+  //
+  // O percurso testado e o real: `buildAlert` e quem decide o que vira campo, e
+  // a mensagem so imprime o que o envelope entregou. Passar direto para
+  // `renderAlertMessage` provaria menos do que parece.
+  for (const missing of [null, undefined, ""]) {
+    const envelope = buildAlert(
+      { environment: "production" },
+      {
+        severity: "SEV2",
+        check: "api-version",
+        observedAt: NOW,
+        releaseSha: "f4875ba0d63f7445b752dd06c1474bdfe7b3410d",
+        expectedReleaseSha: missing,
+        code: "RELEASE_IDENTITY_DIVERGED",
+        firstFailureAt: "2026-08-15T19:10:44.000Z",
+        consecutiveFailures: 2,
+      },
+    );
+    const lines = renderAlertMessage(envelope).split("\n");
+    assert.equal(lines.length, 5, `quebrou com expectedReleaseSha=${missing}`);
+    assert.equal(
+      lines.at(-1),
+      "Detalhe técnico: verificação=api-version | erro=RELEASE_IDENTITY_DIVERGED | gravidade=SEV2 | ambiente=production | falhas seguidas=2 | versão=f4875ba0d63f | guia=observability-watchdog",
+    );
+    assert.match(lines[3], /^O que fazer: /u);
+  }
 });
 
 test("o arquivo de mensagens continua em UTF-8 — acento quebrado e defeito", () => {

@@ -1,0 +1,14 @@
+-- A CHAVE PUBLICA DA CONTA QUE RECEBE.
+--
+-- Coluna anulavel e sem default: nenhuma linha existente muda, nenhuma trava de
+-- tabela alem do ADD COLUMN instantaneo do Postgres 11+. Contas ja vinculadas
+-- continuam cobrando Pix normalmente e simplesmente nao oferecem cartao ate o
+-- lojista refazer a autorizacao — que e a leitura correta, porque a chave so
+-- chega numa troca de token nova.
+--
+-- Por que texto claro e nao uma referencia ao cofre: esta chave existe PARA SER
+-- PUBLICADA. Ela viaja para o navegador de qualquer cliente que abrir a loja e
+-- o que ela permite e criar um token que credita a propria conta dela. Selar no
+-- cofre um valor cujo destino e um payload publico seria cerimonia sem
+-- seguranca, e ensinaria que abrir credencial num caminho anonimo e rotina.
+ALTER TABLE "PaymentProviderAccount" ADD COLUMN "publicKey" TEXT;

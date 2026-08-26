@@ -134,7 +134,12 @@ describe('release capabilities', () => {
       PUBLIC_STOREFRONT: false,
       PUBLIC_PICKUP: false,
       PUBLIC_DELIVERY: false,
-      PUBLIC_PIX_ONLINE: false,
+      // O Pix NAO esta nesta lista desde 26/08/2026, e a diferenca e do que
+      // cada nome depende. `PUBLIC_STOREFRONT=true` sem o gate N-1 e uma
+      // contradicao do LINK PUBLICO, e derruba as superficies do link. O
+      // trilho de Pix do PDV nao e uma delas: nada nesse conflito diz que o
+      // garcom deixou de poder cobrar Pix na comanda da mesa 7.
+      PUBLIC_PIX_ONLINE: true,
       PUBLIC_COUPON: false,
       PUBLIC_ADDRESS_MAP: false,
       IFOOD_ENABLED: false,
@@ -261,6 +266,102 @@ describe('release capabilities', () => {
         INTEGRATION_WRITES_ENABLED: true,
       });
     });
+  });
+
+  /*
+   * PIX NA MESA NAO PAGA PEDAGIO DE VITRINE (26/08/2026).
+   *
+   * Ate esta data `PUBLIC_PIX_ONLINE` e `PUBLIC_CARD_ONLINE` resolviam
+   * `&& PUBLIC_STOREFRONT`. Consequencia no mundo real: para aceitar Pix numa
+   * comanda de mesa — rota autenticada de PDV, `POST
+   * /payments/bills/:billId/pix-charges` — o dono tinha de publicar a loja
+   * anonima na internet. O acoplamento nunca foi a fechadura do link publico:
+   * `PublicStoreGuard`, em `@UseGuards` de classe sobre `@Controller('public/v1')`,
+   * devolve 404 em TODA a superficie anonima quando `PUBLIC_STOREFRONT` e falso,
+   * antes de resolver slug. Estes casos existem para que ninguem restaure o
+   * `&& storefront` achando que ele fechava alguma coisa.
+   */
+  describe('trilhos de pagamento nao dependem da loja publica', () => {
+    it('liga Pix no salao com a vitrine anonima fechada', () => {
+      const values = {
+        ...explicitOff,
+        PUBLIC_STOREFRONT: 'false',
+        PUBLIC_PIX_ONLINE: 'true',
+      };
+
+      expect(resolveReleaseCapabilities(values)).toMatchObject({
+        PUBLIC_PIX_ONLINE: true,
+        // E a loja continua fechada no mesmo resolve: o Pix subiu sozinho.
+        PUBLIC_STOREFRONT: false,
+        PUBLIC_PICKUP: false,
+      });
+      expect(releaseCapabilityIssues(values)).toEqual([]);
+    });
+
+    it('nao afrouxa o que so existe no link: pickup segue preso ao storefront', () => {
+      const values = {
+        ...explicitOff,
+        PUBLIC_STOREFRONT: 'false',
+        PUBLIC_PICKUP: 'true',
+        PUBLIC_PIX_ONLINE: 'true',
+      };
+
+      expect(resolveReleaseCapabilities(values)).toMatchObject({
+        PUBLIC_PICKUP: false,
+        PUBLIC_PIX_ONLINE: true,
+      });
+      expect(releaseCapabilityIssues(values)).toEqual([
+        { code: 'PUBLIC_STOREFRONT_REQUIRED', name: 'PUBLIC_PICKUP' },
+      ]);
+    });
+
+    it('nao emite mais PUBLIC_STOREFRONT_REQUIRED para Pix nem para cartao', () => {
+      const issues = releaseCapabilityIssues({
+        ...explicitOff,
+        PUBLIC_STOREFRONT: 'false',
+        PUBLIC_PIX_ONLINE: 'true',
+        PUBLIC_CARD_ONLINE: 'true',
+      });
+
+      // A recusa exigia do operador o unico conserto perigoso disponivel:
+      // abrir a vitrine anonima para calar o preflight.
+      expect(issues).not.toContainEqual({
+        code: 'PUBLIC_STOREFRONT_REQUIRED',
+        name: 'PUBLIC_PIX_ONLINE',
+      });
+      expect(issues).not.toContainEqual({
+        code: 'PUBLIC_STOREFRONT_REQUIRED',
+        name: 'PUBLIC_CARD_ONLINE',
+      });
+    });
+
+    /*
+     * BLK-CARD-001 NAO ANDOU JUNTO. O bloqueio e `BLOCKED_EXTERNAL_CONTRACT`
+     * com dono Owner/Payments/Legal — provider, KYC, 3DS, antifraude e escopo
+     * PCI sao decisao humana pendente. Desacoplar do storefront mudou de QUEM o
+     * cartao depende; nao promoveu o trilho. Com storefront e sem storefront,
+     * porque agora sao dois caminhos distintos no resolver.
+     */
+    it.each([['com vitrine aberta', 'true'], ['com vitrine fechada', 'false']])(
+      'cartao online continua hard-off em producao %s',
+      (_caso, storefront) => {
+        const values = {
+          ...explicitOff,
+          NODE_ENV: 'production',
+          PUBLIC_STORE_ENABLED: storefront,
+          PUBLIC_STOREFRONT: storefront,
+          PUBLIC_CARD_ONLINE: 'true',
+        };
+
+        expect(resolveReleaseCapabilities(values)).toMatchObject({
+          PUBLIC_CARD_ONLINE: false,
+        });
+        expect(releaseCapabilityIssues(values)).toContainEqual({
+          code: 'BLK_CARD_001_NOT_APPROVED',
+          name: 'PUBLIC_CARD_ONLINE',
+        });
+      },
+    );
   });
 
   it('producao aceita entregas admin e IA read-only sobre o adapter deterministico', () => {

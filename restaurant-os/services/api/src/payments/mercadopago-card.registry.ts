@@ -1,0 +1,139 @@
+/**
+ * RESOLUCAO DA CONTA QUE RECEBE NO CARTAO — uma por filial, sem fallback.
+ *
+ * Gemeo de `MercadoPagoProviderRegistry`, e deliberadamente uma CLASSE
+ * SEPARADA em vez de um segundo metodo naquela. Duas razoes, e nenhuma e
+ * estetica:
+ *
+ *  1. `PixOnlineProviderRegistry.for()` e `CardOnlineProviderRegistry.for()`
+ *     tem o mesmo nome e retornos diferentes. Uma classe so nao consegue
+ *     implementar as duas interfaces, e renomear um dos metodos para caber
+ *     apagaria a simetria justamente onde ela ajuda a ler;
+ *
+ *  2. o cartao tem uma condicao a mais que o Pix nao tem — a chave publica — e
+ *     ela precisa poder recusar SOZINHA. Uma filial com Pix perfeito e sem
+ *     chave publica nao oferece cartao, e isso nao pode derrubar o Pix junto.
+ *
+ * O que NAO se duplica e a pergunta cara: de quem e a conta e da para abrir.
+ * Isso mora em `resolverContaDoMercadoPago`, uma implementacao unica que os
+ * dois registries chamam. Duas copias dela seriam dois relogios sobre para onde
+ * vai o dinheiro — e o dia em que divergissem, uma filial cobraria cartao numa
+ * conta e Pix em outra, sem nada ficar vermelho.
+ */
+
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../database/prisma.service';
+import {
+  INTEGRATION_HTTP_TRANSPORT,
+  type IntegrationHttpTransport,
+} from '../integrations/contracts/integration-adapter';
+import { SecretResolverService } from '../secrets/secret-resolver.service';
+import {
+  cardOnlineUnavailable,
+  type CardOnlineProvider,
+  type CardOnlineProviderRegistry,
+  type CardOnlineScope,
+} from './card-online-provider.port';
+import {
+  MercadoPagoCardClient,
+  type MercadoPagoCardCredential,
+} from './mercadopago-card.client';
+import {
+  MERCADOPAGO_PROVIDER,
+  MERCADOPAGO_TOKEN_REFRESHER,
+  MercadoPagoAccountError,
+  ambienteDoToken,
+  resolverContaDoMercadoPago,
+  type MercadoPagoTokenRefresher,
+} from './mercadopago-provider.registry';
+
+@Injectable()
+export class MercadoPagoCardRegistry implements CardOnlineProviderRegistry {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly secrets: SecretResolverService,
+    private readonly config: ConfigService,
+    @Inject(INTEGRATION_HTTP_TRANSPORT)
+    private readonly http: IntegrationHttpTransport,
+    @Optional()
+    @Inject(MERCADOPAGO_TOKEN_REFRESHER)
+    private readonly refresher?: MercadoPagoTokenRefresher,
+  ) {}
+
+  async for(scope: CardOnlineScope): Promise<CardOnlineProvider> {
+    let conta;
+    try {
+      conta = await resolverContaDoMercadoPago(
+        {
+          prisma: this.prisma,
+          secrets: this.secrets,
+          refresher: this.refresher,
+        },
+        scope,
+      );
+    } catch (error) {
+      if (error instanceof MercadoPagoAccountError) {
+        throw cardOnlineUnavailable(error.reason);
+      }
+      throw error;
+    }
+
+    /*
+     * A CHAVE PUBLICA RECUSA SOZINHA, e a recusa tem codigo proprio.
+     *
+     * Uma filial vinculada antes de a coluna existir tem credencial valida,
+     * conta correta e Pix funcionando — e nao tem como tokenizar cartao no
+     * navegador. Sem `NO_PUBLIC_KEY`, esse caso viraria `NO_ACCOUNT_LINKED`, e
+     * a tela diria ao lojista "voce nunca vinculou uma conta" enquanto o Pix
+     * dele emite QR normalmente. A mensagem certa e outra: refaca a
+     * autorizacao, que e o unico caminho pelo qual a chave chega.
+     */
+    if (!conta.publicKey) throw cardOnlineUnavailable('NO_PUBLIC_KEY');
+
+    const credential: MercadoPagoCardCredential = {
+      accessToken: conta.accessToken,
+      accountRef: conta.accountRef,
+      publicKey: conta.publicKey,
+      environment: ambienteDoToken(conta.accessToken),
+      notificationUrl: this.notificationUrl(),
+    };
+    return new MercadoPagoCardClient(credential, this.http);
+  }
+
+  /**
+   * A chave que a LOJA PUBLICA precisa imprimir, sem abrir credencial nenhuma.
+   *
+   * Repare que este caminho nao toca o cofre e nao renova token: ele responde
+   * uma pergunta de TELA ("desenho o formulario de cartao?"), e ela e feita a
+   * cada carregamento do cardapio por um visitante anonimo. Abrir credencial
+   * ali seria pagar uma operacao privilegiada por pageview — e, pior, colocar o
+   * cofre no caminho de uma rota publica.
+   *
+   * `null` significa "esta filial nao oferece cartao" e cobre os tres casos que
+   * a loja trata igual: nunca vinculou, vinculo revogado, ou vinculada sem
+   * chave. A distincao entre eles importa para o PAINEL do lojista (ver
+   * `MercadoPagoAccountStatus.cardReady`), nunca para o cliente com fome.
+   */
+  async publicKeyFor(scope: CardOnlineScope): Promise<string | null> {
+    const conta = await this.prisma.paymentProviderAccount.findFirst({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        provider: MERCADOPAGO_PROVIDER,
+        status: 'ACTIVE',
+      },
+      select: {
+        credentialRef: true,
+        externalAccountRef: true,
+        publicKey: true,
+      },
+    });
+    if (!conta?.credentialRef || !conta.externalAccountRef) return null;
+    return conta.publicKey ?? null;
+  }
+
+  private notificationUrl(): string {
+    return this.config.get<string>('MERCADOPAGO_WEBHOOK_URL', '') ?? '';
+  }
+}

@@ -222,10 +222,17 @@ test("every identity-bearing signal fails closed against the Worker candidate ta
   });
   seedBackup(environment.BACKUPS);
 
+  const deliveries = [];
   const results = await runDueProbes(readWatchdogConfig(environment), {
     now: NOW,
     force: true,
-    fetcher: healthyFetcher(),
+    fetcher: healthyFetcher({
+      override: async (url, init) => {
+        if (!url.startsWith("https://discord.com/api/webhooks/")) return null;
+        deliveries.push(JSON.parse(init.body).content);
+        return new Response(null, { status: 204 });
+      },
+    }),
   });
   const identityChecks = [
     "api-fleet",
@@ -267,19 +274,26 @@ test("every identity-bearing signal fails closed against the Worker candidate ta
     assert.equal(results.find((result) => result.check === check).ok, true);
   }
 
-  const message = renderAlertMessage({
-    severity: "SEV2",
-    environment: "production",
-    check: "api-version",
-    observedAt: NOW.toISOString(),
-    releaseSha: SHA,
-    code: "RELEASE_IDENTITY_DIVERGED",
-    firstFailureAt: NOW.toISOString(),
-    consecutiveFailures: 1,
-    runbook: "observability-watchdog",
-  });
+  // A mensagem cobrada aqui e a que SAIU pelo webhook, nao uma montada a mao no
+  // teste: o defeito de 26/08/2026 morava no trecho entre a sonda e o texto —
+  // `assertExpectedReleaseIdentity` sabia contra o que estava comparando e
+  // nada disso sobrevivia ate o celular do dono. Um teste que monta o alerta
+  // por conta propria pula exatamente o pedaco que quebrou.
+  const message = deliveries.find((content) =>
+    content.includes("verificação=api-version"),
+  );
+  assert.ok(message, "o alerta de api-version nao chegou ao canal");
   assert.match(message, /versões misturadas/u);
-  assert.match(message, /concluir ou reverter a publicação/u);
+  assert.match(message, new RegExp(`versão=${SHA.slice(0, 12)}\\b`, "u"));
+  assert.match(
+    message,
+    new RegExp(`versão esperada=${expected.slice(0, 12)}\\b`, "u"),
+  );
+  // O conselho nao pode escolher um culpado: nesta mesma prova quem serve outro
+  // SHA e a API, e em producao foi o vigia. Uma so das duas frases pode ser
+  // dita sem mentir — a que manda comparar.
+  assert.match(message, /a comparação das duas/u);
+  assert.doesNotMatch(message, /concluir ou reverter a publicação/u);
 });
 
 test("a backup finished AFTER the release became expected, with another SHA, is a real divergence", async () => {

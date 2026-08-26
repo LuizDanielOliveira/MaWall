@@ -571,9 +571,19 @@ describe('production deploy preflight', () => {
     );
   });
 
+  /*
+   * PUBLIC_PIX_ONLINE SAIU DESTA TABELA EM 26/08/2026, e a linha estava aqui
+   * por acidente. A parede de catalogo do Pix ja tinha virado canario em
+   * 25/08; o que ainda derrubava o boot era outra coisa — `base` declara
+   * `PUBLIC_STOREFRONT=false`, e o resolver emitia
+   * `PUBLIC_STOREFRONT_REQUIRED/PUBLIC_PIX_ONLINE`. Ou seja: este caso passou a
+   * afirmar que Pix no PDV exige loja publica aberta, que e exatamente o
+   * defeito corrigido em release-capabilities.ts, e nao a certificacao que o
+   * nome do teste promete. O caso "aceita Pix público sob o canario" acima
+   * continua guardando o limite do canario por diferenca de conjunto.
+   */
   it.each([
     ['PUBLIC_DELIVERY', { DELIVERY_ENABLED: 'true', PUBLIC_DELIVERY: 'true' }],
-    ['PUBLIC_PIX_ONLINE', { PUBLIC_PIX_ONLINE: 'true' }],
     ['PUBLIC_CARD_ONLINE', { PUBLIC_CARD_ONLINE: 'true' }],
     ['PUBLIC_VOUCHER_ON_DELIVERY', { PUBLIC_VOUCHER_ON_DELIVERY: 'true' }],
     [

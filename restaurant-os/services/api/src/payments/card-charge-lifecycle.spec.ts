@@ -82,32 +82,50 @@ function buildService(
   prisma.$transaction.mockImplementation(
     (callback: (client: typeof prisma) => Promise<unknown>) => callback(prisma),
   );
-  const pagseguro = {
-    enabled: jest.fn().mockReturnValue(true),
-    environment: jest.fn().mockReturnValue('sandbox'),
+  /*
+   * O EMISSOR DE CARTAO — um duble da PORTA, e nao mais do cliente do PagBank.
+   *
+   * A troca nao e cosmetica. O duble antigo era `pagseguro.createCardCharge`, e
+   * ele so podia existir porque o servico chamava aquele cliente DIRETO — a
+   * mesma linha que tornava impossivel cobrar na conta da filial. Um duble de
+   * registry obriga o teste a passar por `for(escopo)`, que e exatamente onde
+   * "de quem e esta conta?" e respondido.
+   */
+  const emissorDeCartao = {
+    provider: 'mercadopago',
+    environment: 'sandbox' as const,
+    accountRef: CONTA_DA_FILIAL,
+    publicKey: 'TEST-chave-publica',
     createCardCharge: overrides.cardThrows
       ? jest.fn().mockRejectedValue(new Error('socket hang up'))
       : jest.fn().mockResolvedValue({
-          providerOrderId: 'ORDE_9',
-          providerChargeId: 'CHAR_9',
-          status: 'PAID',
-          paid: true,
-          authorized: false,
-          declined: false,
+          providerChargeId: 'MP_9',
+          outcome: 'AUTHORIZED',
+          providerStatus: 'approved/accredited',
+          providerStatusDetail: 'accredited',
           declineReason: null,
           customerMessage: null,
+          challenge: null,
           card: {
-            brand: 'VISA',
+            brand: 'master',
             last4: '4321',
-            installments: 3,
-            threeDSStatus: 'AUTHENTICATED',
+            threeDSStatus: null,
             authorizationCode: 'A1B2',
           },
-          capturedCents: 4500,
+          paidCents: 4500,
           feeCents: 200,
           settlementDateIso: null,
+          accountRef: CONTA_DA_FILIAL,
           ...overrides.cardResult,
         }),
+  };
+  const cardRegistry = {
+    for: jest.fn().mockResolvedValue(emissorDeCartao),
+    publicKeyFor: jest.fn().mockResolvedValue('TEST-chave-publica'),
+  };
+  const pagseguro = {
+    enabled: jest.fn().mockReturnValue(true),
+    environment: jest.fn().mockReturnValue('sandbox'),
     consultCharge: jest.fn().mockResolvedValue({
       // O cliente REAL sempre devolve `paidCents` (numero, ou null quando o
       // corpo veio ilegivel). O duble o omitia, e a liquidacao caia no caminho
@@ -124,42 +142,117 @@ function buildService(
     prisma as never,
     pagseguro as never,
     bills as never,
+    // tenantContext, refunds e pixProviders ficam nos defaults: este arquivo
+    // testa o trilho de cartao, e arrastar os tres so tornaria mais dificil ver
+    // qual dependencia cada caso exerce de verdade.
+    undefined,
+    undefined,
+    undefined,
+    cardRegistry as never,
   );
-  return { service, prisma, pagseguro, bills, rows };
+  return {
+    service,
+    prisma,
+    pagseguro,
+    bills,
+    rows,
+    cardRegistry,
+    emissorDeCartao,
+  };
 }
+
+/** A conta que RECEBE. `collector_id` do lojista; nao e segredo. */
+const CONTA_DA_FILIAL = '516844801';
 
 const CARTAO = {
   tenantId: 't1',
   branchId: 'b1',
   chargeId: 'ch-card',
-  holderName: 'CLIENTE TESTE',
-  encryptedCard: 'blob-cifrado-no-navegador',
+  /*
+   * O QUE ATRAVESSA A FRONTEIRA, e repare no tamanho da lista.
+   *
+   * O fixture anterior tinha `holderName` e `encryptedCard`. O primeiro era um
+   * dado de portador viajando pelo nosso processo para nada; o segundo, um blob
+   * produzido a partir de digitos que os inputs da loja seguravam. Nenhum dos
+   * dois existe mais: com Secure Fields o cartao nao passa nem pelo JavaScript
+   * da loja, e o que chega aqui e um ponteiro de uso unico.
+   */
+  cardToken: `tok_${'a'.repeat(28)}`,
+  paymentMethodId: 'master',
+  issuerId: '24',
+  payerEmail: 'cliente@exemplo.com',
 };
 
 describe('cobranca de cartao — a fase 2 fora da transacao', () => {
   it('recusa partir de dentro de uma unidade de trabalho aberta', async () => {
-    const { service, pagseguro } = buildService({ ambientTransaction: true });
+    const { service, emissorDeCartao, cardRegistry } = buildService({ ambientTransaction: true });
     await expect(service.chargeReservedCard(CARTAO)).rejects.toThrow(
       'PAYMENT_CARD_CHARGE_INSIDE_TRANSACTION',
     );
     // E o mais importante: nem chegou a falar com o provedor.
-    expect(pagseguro.createCardCharge).not.toHaveBeenCalled();
+    expect(emissorDeCartao.createCardCharge).not.toHaveBeenCalled();
+    /*
+     * E O REGISTRY TAMBEM NAO FOI CONSULTADO.
+     *
+     * A convergencia sem rede acontece ANTES de resolver o emissor, e a ordem
+     * importa: resolver primeiro abriria a credencial (e, com renovador
+     * presente, gastaria uma troca de token no Mercado Pago) para uma cobranca
+     * cujo desfecho ja estava decidido. Um poll insistente da tela viraria
+     * renovacao de token em rajada.
+     */
+    expect(cardRegistry.for).not.toHaveBeenCalled();
   });
 
   it('captura com a chave de idempotencia derivada da propria cobranca', async () => {
-    const { service, pagseguro } = buildService({});
+    const { service, emissorDeCartao, cardRegistry } = buildService({});
     const resultado = await service.chargeReservedCard(CARTAO);
     expect(resultado).toEqual({ outcome: 'paid', chargeId: 'ch-card' });
-    expect(pagseguro.createCardCharge).toHaveBeenCalledWith(
+
+    /*
+     * O EMISSOR FOI PEDIDO PELO ESCOPO DA LINHA, e nao pelo do chamador.
+     *
+     * Esta asserção e a que impede a regressao mais cara possivel: cobrar a
+     * venda de uma filial na conta de outra. O escopo tem de sair de
+     * `charge.tenantId`/`charge.branchId` — o que a linha diz —, e nunca de um
+     * argumento que quem chama passou junto.
+     */
+    expect(cardRegistry.for).toHaveBeenCalledWith({
+      tenantId: 't1',
+      branchId: 'b1',
+    });
+
+    expect(emissorDeCartao.createCardCharge).toHaveBeenCalledWith(
       expect.objectContaining({
         referenceId: 'ch-card',
         idempotencyKey: 'ch-card',
         amountCents: 4500,
         installments: 3,
-        capture: true,
-        kind: 'CREDIT',
+        cardToken: CARTAO.cardToken,
+        paymentMethodId: 'master',
+        issuerId: '24',
+        payerEmail: 'cliente@exemplo.com',
       }),
     );
+  });
+
+  it('sem e-mail informado NAO inventa endereco por pedido', async () => {
+    /*
+     * O provedor exige `payer.email`. As duas saidas erradas seriam inventar um
+     * endereco por pedido — criando caixas que nao existem, cujas devolucoes
+     * queimam a reputacao do dominio — ou travestir o telefone de e-mail, que e
+     * mentir para o antifraude com um dado que ele trata como identidade.
+     *
+     * A constante nao afirma NADA sobre o cliente. E o sinal mais pobre que o
+     * antifraude pode receber, e isso custa aprovacao: e um preco escolhido,
+     * porque obrigar quem quer um lanche a entregar e-mail custa mais pedidos.
+     */
+    const { service, emissorDeCartao } = buildService({});
+    await service.chargeReservedCard({ ...CARTAO, payerEmail: null });
+
+    const enviado = emissorDeCartao.createCardCharge.mock.calls[0][0];
+    expect(enviado.payerEmail).toBe('pagador@mawall.com.br');
+    // E o telefone do pedido nao virou e-mail por nenhum caminho.
+    expect(JSON.stringify(enviado)).not.toContain('11988887777');
   });
 
   it('grava o retrato do cartao e o liquido SO com a taxa que o provedor mandou', async () => {
@@ -169,9 +262,8 @@ describe('cobranca de cartao — a fase 2 fora da transacao', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           status: 'PAID',
-          cardBrand: 'VISA',
+          cardBrand: 'master',
           cardLast4: '4321',
-          threeDSStatus: 'AUTHENTICATED',
           authorizationCode: 'A1B2',
           feeCents: 200,
           netCents: 4300,
@@ -183,12 +275,12 @@ describe('cobranca de cartao — a fase 2 fora da transacao', () => {
   it('recusa do emissor e FATO gravado, com o retrato preservado', async () => {
     const { service, prisma } = buildService({
       cardResult: {
-        status: 'DECLINED',
-        paid: false,
-        declined: true,
+        outcome: 'DECLINED',
+        providerStatus: 'rejected/cc_rejected_insufficient_amount',
+        providerStatusDetail: 'cc_rejected_insufficient_amount',
         declineReason: 'INSUFFICIENT_FUNDS',
         customerMessage: 'O cartao nao tem limite disponivel para este valor.',
-        capturedCents: null,
+        paidCents: null,
         feeCents: null,
       },
     });
@@ -215,10 +307,10 @@ describe('cobranca de cartao — a fase 2 fora da transacao', () => {
   it('autorizado sem captura tambem e desconhecido, mas guarda o id para conciliar', async () => {
     const { service, prisma } = buildService({
       cardResult: {
-        status: 'AUTHORIZED',
-        paid: false,
-        authorized: true,
-        capturedCents: null,
+        outcome: 'IN_PROCESS',
+        providerStatus: 'in_process/pending_review_manual',
+        providerStatusDetail: 'pending_review_manual',
+        paidCents: null,
       },
     });
     const resultado = await service.chargeReservedCard(CARTAO);
@@ -226,28 +318,115 @@ describe('cobranca de cartao — a fase 2 fora da transacao', () => {
     expect(prisma.paymentCharge.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          providerChargeId: 'CHAR_9',
+          providerChargeId: 'MP_9',
         }) as unknown,
       }),
     );
   });
 
+  it('DESAFIO 3DS e um desfecho proprio: nem pago, nem recusado, nem "sei la"', async () => {
+    /*
+     * O quarto desfecho, e o defeito que a ausencia dele produzia.
+     *
+     * No desenho do Mercado Pago o desafio nao e pedido antes: ele volta NA
+     * RESPOSTA do pagamento, com um endereco para o navegador abrir. Sem um
+     * desfecho proprio, essa resposta cairia em `IN_PROCESS` e a cobranca
+     * ficaria PENDING para sempre — o cliente esperando um desafio que ninguem
+     * desenhou, ate o pedido expirar. Venda perdida em silencio: sem erro para
+     * investigar e sem dinheiro.
+     *
+     * A linha fica PENDING de proposito, e SEM `settleError`: aquela coluna quer
+     * dizer "a liquidacao falhou", e nao houve liquidacao para falhar. O que
+     * aconteceu fica no retrato, que e onde alguem procura numa disputa de
+     * chargeback.
+     */
+    const { service, prisma } = buildService({
+      cardResult: {
+        outcome: 'CHALLENGE',
+        providerStatus: 'pending/pending_challenge',
+        providerStatusDetail: 'pending_challenge',
+        challenge: {
+          externalResourceUrl: 'https://emissor.exemplo/3ds',
+          creq: 'creq-opaco',
+        },
+        card: {
+          brand: 'master',
+          last4: '4321',
+          threeDSStatus: 'CHALLENGE_REQUIRED',
+          authorizationCode: null,
+        },
+        paidCents: null,
+      },
+    });
+
+    const resultado = await service.chargeReservedCard(CARTAO);
+    expect(resultado).toMatchObject({
+      outcome: 'challenge',
+      chargeId: 'ch-card',
+      challenge: { externalResourceUrl: 'https://emissor.exemplo/3ds' },
+    });
+
+    const escrita = prisma.paymentCharge.update.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(escrita.data.providerChargeId).toBe('MP_9');
+    expect(escrita.data.threeDSStatus).toBe('CHALLENGE_REQUIRED');
+    // Nao afirma desfecho nenhum: a linha continua aberta para a conciliacao.
+    expect(escrita.data.status).toBeUndefined();
+    expect(escrita.data.settleError).toBeUndefined();
+  });
+
+  it('desafio SEM endereco nao vira desafio — cai em desconhecido', async () => {
+    // Um bloco de desafio pela metade produziria uma tela de autenticacao
+    // vazia. `null` ali e a verdade: o provedor nao decidiu e nos nao temos
+    // como ajudar a decidir.
+    const { service } = buildService({
+      cardResult: {
+        outcome: 'IN_PROCESS',
+        providerStatusDetail: 'pending_challenge',
+        challenge: null,
+        paidCents: null,
+      },
+    });
+    expect((await service.chargeReservedCard(CARTAO)).outcome).toBe('unknown');
+  });
+
   it('cobranca ja paga nao volta ao provedor', async () => {
-    const { service, pagseguro } = buildService({
+    const { service, emissorDeCartao, cardRegistry } = buildService({
       charge: { status: 'PAID', paidAt: new Date() },
     });
     const resultado = await service.chargeReservedCard(CARTAO);
     expect(resultado).toEqual({ outcome: 'paid', chargeId: 'ch-card' });
-    expect(pagseguro.createCardCharge).not.toHaveBeenCalled();
+    expect(emissorDeCartao.createCardCharge).not.toHaveBeenCalled();
+    /*
+     * E O REGISTRY TAMBEM NAO FOI CONSULTADO.
+     *
+     * A convergencia sem rede acontece ANTES de resolver o emissor, e a ordem
+     * importa: resolver primeiro abriria a credencial (e, com renovador
+     * presente, gastaria uma troca de token no Mercado Pago) para uma cobranca
+     * cujo desfecho ja estava decidido. Um poll insistente da tela viraria
+     * renovacao de token em rajada.
+     */
+    expect(cardRegistry.for).not.toHaveBeenCalled();
   });
 
   it('cobranca ja recusada devolve a mesma recusa, sem nova tentativa', async () => {
-    const { service, pagseguro } = buildService({
+    const { service, emissorDeCartao, cardRegistry } = buildService({
       charge: { status: 'FAILED', settleError: 'CARD_DECLINED:GENERIC' },
     });
     const resultado = await service.chargeReservedCard(CARTAO);
     expect(resultado.outcome).toBe('declined');
-    expect(pagseguro.createCardCharge).not.toHaveBeenCalled();
+    expect(emissorDeCartao.createCardCharge).not.toHaveBeenCalled();
+    /*
+     * E O REGISTRY TAMBEM NAO FOI CONSULTADO.
+     *
+     * A convergencia sem rede acontece ANTES de resolver o emissor, e a ordem
+     * importa: resolver primeiro abriria a credencial (e, com renovador
+     * presente, gastaria uma troca de token no Mercado Pago) para uma cobranca
+     * cujo desfecho ja estava decidido. Um poll insistente da tela viraria
+     * renovacao de token em rajada.
+     */
+    expect(cardRegistry.for).not.toHaveBeenCalled();
   });
 
   it('cobranca de Pix nao pode ser cobrada como cartao', async () => {

@@ -121,6 +121,7 @@ export class MercadoPagoLinkController {
       return {
         configured: this.oauth.configured(),
         linked: false,
+        cardReady: false,
         state: 'NEVER_LINKED',
         accountPublicId: null,
         accountRef: null,

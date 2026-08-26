@@ -236,10 +236,33 @@ export function resolveReleaseCapabilities(
     PUBLIC_PICKUP:
       configuredBoolean(values.PUBLIC_PICKUP, legacyStorefront) && storefront,
     PUBLIC_DELIVERY: publicDelivery,
-    PUBLIC_PIX_ONLINE:
-      configuredBoolean(values.PUBLIC_PIX_ONLINE, false) && storefront,
-    PUBLIC_CARD_ONLINE:
-      configuredBoolean(values.PUBLIC_CARD_ONLINE, false) && storefront,
+    // TRILHO DE PAGAMENTO, NAO SUPERFICIE DO LINK PUBLICO.
+    //
+    // Ate 26/08/2026 estas duas linhas terminavam em `&& storefront`. O efeito
+    // pratico era este: para cobrar Pix numa MESA do salao — `POST
+    // /payments/bills/:billId/pix-charges`, atras de JwtAuthGuard e da permissao
+    // `bill.payment.register`, mais o recebimento manual em bills.service — o
+    // dono era obrigado a ligar junto a vitrine anonima na internet. Duas
+    // decisoes de risco que nao tem nada em comum (aceitar Pix de um cliente que
+    // esta na frente do garcom; publicar um link de pedidos para o mundo)
+    // ficavam amarradas num interruptor so, e a unica saida para a primeira era
+    // aceitar a segunda.
+    //
+    // DESACOPLAR NAO ABRE A LOJA PUBLICA, e a prova disso nao esta neste
+    // arquivo: esta em public-store.guard.ts. O `PublicStoreGuard` entra por
+    // `@UseGuards` de CLASSE sobre `@Controller('public/v1')` e a PRIMEIRA coisa
+    // que ele faz e devolver 404 quando `PUBLIC_STOREFRONT` e falso — para todas
+    // as rotas do controller, antes de resolver slug, vincular tenant ou tocar
+    // no banco. Quem fecha a vitrine e o guard. O `&& storefront` daqui nao
+    // acrescentava fechadura nenhuma sobre o link; so cobrava do dono uma
+    // decisao que ele nao queria tomar.
+    //
+    // O QUE NAO ANDOU JUNTO: `PUBLIC_CARD_ONLINE` continua em
+    // BETA_BLOCKED_CONDITIONAL_CAPABILITIES sob BLK_CARD_001_NOT_APPROVED —
+    // em producao resolve `false` e o preflight recusa o boot. Mudou de quem
+    // esta linha DEPENDE, nao se o trilho esta liberado.
+    PUBLIC_PIX_ONLINE: configuredBoolean(values.PUBLIC_PIX_ONLINE, false),
+    PUBLIC_CARD_ONLINE: configuredBoolean(values.PUBLIC_CARD_ONLINE, false),
     PUBLIC_VOUCHER_ON_DELIVERY:
       configuredBoolean(values.PUBLIC_VOUCHER_ON_DELIVERY, false) && storefront,
     AI_MODE: effectiveAiMode,
@@ -288,10 +311,12 @@ export function resolveReleaseCapabilities(
     resolved.PUBLIC_DELIVERY &&
     resolved.PUBLIC_STOREFRONT &&
     resolved.DELIVERY_ENABLED;
-  resolved.PUBLIC_PIX_ONLINE =
-    resolved.PUBLIC_PIX_ONLINE && resolved.PUBLIC_STOREFRONT;
-  resolved.PUBLIC_CARD_ONLINE =
-    resolved.PUBLIC_CARD_ONLINE && resolved.PUBLIC_STOREFRONT;
+  // Pix e cartao online NAO reaparecem nesta lista de proposito: sao trilhos de
+  // dinheiro do PDV/comanda, e reaplicar `PUBLIC_STOREFRONT` aqui devolveria,
+  // por um caminho diferente, exatamente o acoplamento removido acima — o dono
+  // teria de expor a loja publica na internet para cobrar Pix numa mesa. A
+  // parede que importa para o cartao (BLK-CARD-001) roda logo acima, no bloco
+  // de producao, e nao depende do storefront para valer.
   resolved.PUBLIC_VOUCHER_ON_DELIVERY =
     resolved.PUBLIC_VOUCHER_ON_DELIVERY && resolved.PUBLIC_STOREFRONT;
   resolved.PUBLIC_COUPON = resolved.PUBLIC_COUPON && resolved.PUBLIC_STOREFRONT;
@@ -375,12 +400,13 @@ export function releaseCapabilityIssues(
   ) {
     addIssue(issues, 'PUBLIC_DELIVERY_DEPENDENCY_REQUIRED', 'PUBLIC_DELIVERY');
   }
-  if (flags.PUBLIC_PIX_ONLINE && !flags.PUBLIC_STOREFRONT) {
-    addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_PIX_ONLINE');
-  }
-  if (flags.PUBLIC_CARD_ONLINE && !flags.PUBLIC_STOREFRONT) {
-    addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_CARD_ONLINE');
-  }
+  // Nao existe `PUBLIC_STOREFRONT_REQUIRED` para Pix nem para cartao online, e
+  // a ausencia e deliberada. Enquanto existiu, o preflight recusava o boot de um
+  // ambiente perfeitamente coerente — salao cobrando Pix na comanda, link
+  // publico fechado — obrigando o operador a "consertar" a contradicao ligando a
+  // vitrine anonima. A recusa relatava um risco que o PublicStoreGuard ja
+  // eliminava sozinho (404 em todo /public/v1 sem PUBLIC_STOREFRONT), e o
+  // conserto que ela sugeria era o unico caminho realmente perigoso.
   if (flags.PUBLIC_VOUCHER_ON_DELIVERY && !flags.PUBLIC_STOREFRONT) {
     addIssue(
       issues,

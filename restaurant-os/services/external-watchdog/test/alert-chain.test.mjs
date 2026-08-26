@@ -303,6 +303,11 @@ describe("OPS-ALERT-001 corrente de alerta humano: sink externo (Discord)", () =
       check: "api-fleet",
       observedAt: NOW.toISOString(),
       releaseSha: SHA.slice(0, 12),
+      // Quem nao e divergencia nao tem "esperado" nenhum a declarar. O campo
+      // existe no envelope e sai `null`, e `technical()` so imprime o que
+      // existe — e assim que este alerta continua com o texto que o dono ja
+      // conhece.
+      expectedReleaseSha: null,
       code: "FLEET_JOBS_DOWN",
       firstFailureAt: minutesAfter(-10).toISOString(),
       consecutiveFailures: 3,
@@ -313,6 +318,59 @@ describe("OPS-ALERT-001 corrente de alerta humano: sink externo (Discord)", () =
       buildAlert(config, { ...alert, releaseSha: undefined }).releaseSha,
       null,
     );
+    // Encontrado e esperado atravessam o MESMO corte. Se um deles ganhar regra
+    // propria, a mensagem passa a pedir que o dono compare 12 caracteres com
+    // 40 — e a comparacao que o campo existe para permitir deixa de ser
+    // possivel de bater o olho.
+    const diverged = buildAlert(config, {
+      severity: "SEV2",
+      check: "api-version",
+      observedAt: NOW.toISOString(),
+      releaseSha: SHA,
+      expectedReleaseSha: "b".repeat(40),
+      code: "RELEASE_IDENTITY_DIVERGED",
+      firstFailureAt: NOW.toISOString(),
+      consecutiveFailures: 1,
+    });
+    assert.equal(diverged.releaseSha, SHA.slice(0, 12));
+    assert.equal(diverged.expectedReleaseSha, "b".repeat(12));
+    assert.equal(
+      diverged.releaseSha.length,
+      diverged.expectedReleaseSha.length,
+    );
+  });
+
+  it("CONTRACT: um 'esperado' fora do formato e descartado, nunca impresso cru para o dono", async () => {
+    // O campo existe para SER COMPARADO com o encontrado. Um valor que nao e um
+    // SHA nao se compara com nada: publicar `versao esperada=null` ou
+    // `versao esperada=undefined` no celular do dono seria pior que a linha de
+    // antes, que ao menos nao prometia comparacao nenhuma. A regua e a mesma do
+    // encontrado, em `normalizeObservation`.
+    const { sink, config } = scenario();
+    const lixos = ["nao-e-um-sha", "ABC", SHA.slice(0, 39), 42, null, undefined];
+    for (const [index, lixo] of lixos.entries()) {
+      // Uma chave de dedupe por caso: no mesmo check o segundo alerta em diante
+      // seria engolido pelo "ja avisei" e a prova valeria por um valor so.
+      await recordObservation(
+        config,
+        failing(NOW, {
+          check: `api-version-${index}`,
+          code: "RELEASE_IDENTITY_DIVERGED",
+          immediate: true,
+          severity: "SEV2",
+          expectedReleaseSha: lixo,
+        }),
+        { fetcher: sink.fetcher },
+      );
+    }
+    assert.equal(sink.calls.length, lixos.length);
+    for (const call of sink.calls) {
+      // A ultima linha e o detalhe tecnico; o conselho acima dela cita a
+      // comparacao em prosa e continua igual, com campo ou sem campo.
+      const tecnico = call.body.content.split("\n").at(-1);
+      assert.ok(tecnico.includes(SHA.slice(0, 12)));
+      assert.equal(tecnico.includes("esperada="), false);
+    }
     // A chave de deduplicacao e derivada so de ambiente + check, nunca do
     // texto, da hora ou do codigo: e ela que segura o "ja avisei".
     assert.equal(CHECK_KEY, "check:production:api-ready");

@@ -265,13 +265,24 @@ const BY_CODE = new Map([
         "Confira as telas e o cardápio. Se estiverem funcionando, isso pode esperar o suporte no horário comercial.",
     },
   ],
+  // "CONCLUIR OU REVERTER" ERA UM CONSELHO QUE O VIGIA NAO TINHA COMO DAR.
+  //
+  // O Worker compara todo mundo contra o `--tag` do SEU proprio deploy. Ele
+  // enxerga que dois lados discordam e nunca qual dos dois envelheceu: a API
+  // servindo release antigo e o vigia esquecido numa publicacao produzem o
+  // mesmo erro, com a frota igualmente saudavel nos dois. Em 26/08/2026 foi o
+  // segundo caso, e o dono leu "concluir ou reverter" com a API exatamente no
+  // HEAD do `main` — reverter ali derrubaria a unica peca que estava certa.
+  // O texto agora manda para a UNICA coisa que decide isso e que ele passou a
+  // ter na mao: os dois SHAs lado a lado na ultima linha. Afirmar de quem e a
+  // culpa seria mais util e seria mentira.
   [
     "RELEASE_IDENTITY_DIVERGED",
     {
       title: "A publicação do sistema ficou com versões misturadas",
       what: "As partes do sistema estão no ar, mas uma delas não pertence ao mesmo release das demais. Isso pode fazer telas e API discordarem entre si.",
       action:
-        "Continue trabalhando se as telas estiverem normais, mas chame o suporte antes do horário de pico para concluir ou reverter a publicação.",
+        "Continue trabalhando se as telas estiverem normais e chame o suporte antes do horário de pico, mandando esta mensagem inteira: o detalhe técnico traz a versão encontrada e a versão esperada, e é a comparação das duas que diz qual lado ficou para trás. Não peça para reverter antes disso — pode ser o próprio vigia que está desatualizado, e aí reverter tiraria do ar justamente a versão certa.",
     },
   ],
   // O scanner de vazamento e uma heuristica sobre o NOME do campo. Quando ele
@@ -395,6 +406,21 @@ function technical(alert) {
     `falhas seguidas=${alert.consecutiveFailures}`,
   ];
   if (alert.releaseSha) parts.push(`versão=${alert.releaseSha}`);
+  // SEM O ESPERADO, "versao=" NAO E INFORMACAO — E UM NUMERO SOLTO.
+  //
+  // Em 26/08/2026 dois SEV2 de divergencia chegaram dizendo
+  // `versão=f4875ba0d63f` e nada mais. Aquele SHA era o HEAD de `origin/main`:
+  // a API estava certa, quem tinha ficado para tras era o vigia. Sem o outro
+  // lado da conta o dono nao tinha como perceber isso, e a acao que a mensagem
+  // oferecia era reverter — o que teria tirado producao de cima da versao boa.
+  // Um alerta de divergencia que so publica um dos dois SHAs troca um deploy
+  // incompleto por uma decisao no escuro.
+  //
+  // O campo so entra quando existe: alerta sem divergencia nao ganha coluna
+  // nova, e o texto que o dono ja aprendeu a ler continua identico.
+  if (alert.expectedReleaseSha) {
+    parts.push(`versão esperada=${alert.expectedReleaseSha}`);
+  }
   parts.push(`guia=${alert.runbook}`);
   return `Detalhe técnico: ${parts.join(" | ")}`;
 }

@@ -75,6 +75,19 @@ interface RespostaDeToken {
   refreshToken: string;
   collectorId: string;
   expiresInSeconds: number;
+  /**
+   * A chave publica DA CONTA DO LOJISTA — a que o navegador do cliente dele vai
+   * usar para tokenizar cartao.
+   *
+   * ANULAVEL, e nao obrigatoria como as outras quatro. A diferenca e
+   * deliberada: `access_token`, `refresh_token`, `user_id` e `expires_in` sao o
+   * que faz o vinculo EXISTIR, e sem qualquer um deles nao ha o que gravar. A
+   * chave publica so habilita uma forma de pagamento a mais. Exigi-la aqui
+   * faria uma resposta sem ela derrubar o vinculo inteiro — o lojista perderia
+   * tambem o Pix, que funcionava perfeitamente, por causa de um campo que so o
+   * cartao usa.
+   */
+  publicKey: string | null;
 }
 
 /**
@@ -89,6 +102,20 @@ export interface MercadoPagoAccountStatus {
   configured: boolean;
   /** Cobra AGORA. Ver o comentario em `status()` para por que nao e so "existe". */
   linked: boolean;
+  /**
+   * Cobra AGORA NO CARTAO — que e uma pergunta diferente de `linked`.
+   *
+   * Uma filial vinculada antes de a chave publica passar a ser gravada tem Pix
+   * funcionando e cartao nao. Sem um campo proprio, a tela mostraria "conta
+   * conectada" e o lojista concluiria que tudo esta de pe, ate um cliente
+   * reclamar que a loja nao oferece cartao. Com ele, a tela consegue dizer a
+   * coisa util: refaca a autorizacao para habilitar cartao.
+   *
+   * A CHAVE EM SI NAO SOBE. Ela e publica, mas quem precisa dela e o navegador
+   * do CLIENTE FINAL, servido pela loja publica — e nao o painel do lojista.
+   * Um campo aqui so acrescentaria uma copia a mais para alguem manter em dia.
+   */
+  cardReady: boolean;
   state: 'NEVER_LINKED' | 'PENDING_AUTHORIZATION' | 'ACTIVE' | 'REVOKED' | 'SUSPENDED';
   accountPublicId: string | null;
   /** `collector_id`. Endereco de recebimento, nao credencial. */
@@ -282,6 +309,17 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
           Date.now() + tokens.expiresInSeconds * 1000,
         ),
         environment: ambienteDoToken(tokens.accessToken),
+        /*
+         * A chave publica na MESMA escrita do token, e nao numa segunda.
+         *
+         * Separadas, existiria uma janela em que a linha teria a credencial de
+         * uma conta e a chave publica de outra (a anterior, de um vinculo
+         * refeito). O navegador tokenizaria contra uma conta e a API cobraria
+         * de outra — recusa muda no ultimo toque, sem nada vermelho no caminho
+         * para explicar. Ou as duas descrevem a mesma conta, ou o vinculo nao
+         * aconteceu.
+         */
+        publicKey: tokens.publicKey,
         authorizedAt: new Date(),
         revokedAt: null,
         lastErrorCode: null,
@@ -414,6 +452,18 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
         credentialExpiresAt: new Date(
           Date.now() + novos.expiresInSeconds * 1000,
         ),
+        /*
+         * SO ESCREVE QUANDO VEIO. Um spread condicional, e nao
+         * `publicKey: novos.publicKey`.
+         *
+         * A renovacao acontece a cada 180 dias, sozinha, sem ninguem olhando.
+         * Se uma resposta de refresh omitir o campo — coisa que a troca inicial
+         * pode perfeitamente nao omitir —, atribuir direto gravaria `null` por
+         * cima de uma chave boa e o cartao daquela filial simplesmente
+         * desapareceria da loja meio ano depois do vinculo, sem erro, sem log e
+         * sem ninguem conseguir ligar o efeito a causa.
+         */
+        ...(novos.publicKey ? { publicKey: novos.publicKey } : {}),
       },
     });
     return novos.accessToken;
@@ -453,6 +503,7 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
         credentialExpiresAt: true,
         revokedAt: true,
         lastErrorCode: true,
+        publicKey: true,
       },
     });
 
@@ -462,6 +513,7 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
       return {
         configured,
         linked: false,
+        cardReady: false,
         state: 'NEVER_LINKED',
         accountPublicId: null,
         accountRef: null,
@@ -488,6 +540,10 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
     return {
       configured,
       linked,
+      // Cartao exige as DUAS metades: a credencial que cobra e a chave que o
+      // navegador do cliente usa para tokenizar. Uma sem a outra tokenizaria
+      // contra uma conta e cobraria de outra.
+      cardReady: linked && Boolean(conta.publicKey),
       state: conta.status,
       accountPublicId: conta.publicId,
       accountRef: conta.externalAccountRef,
@@ -582,11 +638,27 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
       );
     }
 
+    /*
+     * `public_key` entra por leitura TOLERANTE, ao contrario dos quatro campos
+     * acima que passam por uma validacao que recusa a troca inteira.
+     *
+     * Nao e falta de rigor: e a consequencia de o campo nao ser essencial ao
+     * vinculo. Um provedor que mudasse o nome dele, ou uma conta que nao o
+     * devolvesse, tem de produzir "esta filial nao oferece cartao" — nunca
+     * "esta filial nao consegue mais vincular conta nenhuma", que e o que a
+     * validacao dura produziria, derrubando junto o Pix que estava de pe.
+     */
+    const publicKey = corpo.public_key;
+
     return {
       accessToken,
       refreshToken,
       collectorId: String(userId),
       expiresInSeconds: expiresIn,
+      publicKey:
+        typeof publicKey === 'string' && publicKey.trim()
+          ? publicKey.trim()
+          : null,
     };
   }
 

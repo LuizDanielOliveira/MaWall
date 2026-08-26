@@ -1689,14 +1689,11 @@ export class PublicOrderService {
       tenantId: store.tenantId,
       branchId: store.branchId,
       chargeId,
-      // O nome do PEDIDO, e nao o do portador: o nome impresso no cartao entrou
-      // no cifrador dentro do navegador e nao existe deste lado. Estao quase
-      // sempre iguais, e quando nao estao e o antifraude do provedor que
-      // decide — nossa alternativa seria pedir o nome duas vezes ao cliente ou
-      // trazer dado de portador em claro, e a segunda esta fora de questao.
-      holderName: sanitizeName(dto.customerName) || 'CLIENTE',
-      encryptedCard: dto.card.encrypted,
-      threeDSecureId: dto.card.authenticationId ?? null,
+      cardToken: dto.card.token,
+      paymentMethodId: dto.card.paymentMethodId,
+      issuerId: dto.card.issuerId ?? null,
+      payerEmail: dto.card.payerEmail ?? null,
+      payerDocument: dto.card.payerDocument ?? null,
       description: `Pedido ${store.slug}`.slice(0, 100),
     });
 
@@ -1711,6 +1708,51 @@ export class PublicOrderService {
           .catch(() => false);
       }
       return receipt;
+    }
+
+    if (resultado.outcome === 'challenge') {
+      /*
+       * O BANCO EMISSOR QUER FALAR COM O PORTADOR, e nos nao temos onde
+       * desenhar essa conversa ainda.
+       *
+       * O pedido NAO e recusado aqui, e essa e a decisao que importa. Recusar
+       * seria afirmar que o cartao nao passou, quando ninguem perguntou ao
+       * cartao ainda; e aceitar seria afirmar que passou. A cobranca fica
+       * PENDING com o id do provedor gravado, a conciliacao reconsulta, e o
+       * ticket segue o caminho de qualquer pedido sem pagamento confirmado: o
+       * aceite recusa e a expiracao fecha.
+       *
+       * 402 com codigo PROPRIO, e nao o mesmo da recusa: a loja precisa dizer
+       * uma frase diferente ("o banco pediu confirmacao"), e amontoar os dois
+       * no mesmo codigo mandaria o cliente trocar de cartao quando o cartao
+       * dele estava bom.
+       *
+       * PENDENCIA DECLARADA: o proximo passo e o navegador abrir a URL do
+       * desafio e a cobranca convergir. O formato exato desse envio depende de
+       * homologacao — e a homologacao e justamente o que BLK-CARD-001 trava.
+       * Ate la a venda se perde, mas se perde DIZENDO o que aconteceu, que e a
+       * diferenca entre um cliente que tenta outra forma e um cliente que fica
+       * olhando uma tela parada.
+       */
+      const ticketId = publicOrderReceiptTicketOf(receipt);
+      if (ticketId) {
+        await this.inbox
+          .recusarPorCartaoNaoAutorizado(
+            store.tenantId,
+            store.branchId,
+            ticketId,
+          )
+          .catch(() => undefined);
+      }
+      throw new HttpException(
+        {
+          code: 'PUBLIC_ORDER_CARD_CHALLENGE_REQUIRED',
+          message:
+            'O banco emissor pediu uma confirmação para autorizar esta compra. ' +
+            'Use outra forma de pagamento para concluir o pedido agora.',
+        },
+        HttpStatus.PAYMENT_REQUIRED,
+      );
     }
 
     if (resultado.outcome === 'declined') {

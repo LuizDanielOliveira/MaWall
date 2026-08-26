@@ -9,6 +9,7 @@ import {
   HttpCode,
   Ip,
   NotFoundException,
+  Inject,
   Optional,
   Param,
   Post,
@@ -45,7 +46,15 @@ import {
   type CaptchaVerdict,
 } from '../antifraud/captcha.service';
 import { CheckoutAttemptGuardService } from './checkout-attempt-guard.service';
-import { resolveOnlineCardPolicy } from './online-card-policy';
+import {
+  podeOferecerCartao,
+  resolveOnlineCardPolicy,
+  type OnlineCardAccount,
+} from './online-card-policy';
+import {
+  CARD_ONLINE_PROVIDER_REGISTRY,
+  type CardOnlineProviderRegistry,
+} from '../payments/card-online-provider.port';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
@@ -133,6 +142,19 @@ export class PublicStoreController {
      */
     @Optional() private readonly captcha?: CaptchaService,
     @Optional() private readonly attempts?: CheckoutAttemptGuardService,
+    /*
+     * O REGISTRY DE CARTAO ENTRA POR ULTIMO E OPCIONAL, pela regra que os dois
+     * de cima ja documentam: os specs deste controller constroem por POSICAO, e
+     * dependencia nova no meio desloca todas as seguintes.
+     *
+     * `@Optional` aqui significa exatamente o que precisa significar: ausente,
+     * a loja nao oferece cartao. Nao ha credencial global para cair dentro, e
+     * um controller montado a mao num teste deve se comportar como uma
+     * instalacao sem cartao — nunca como uma que cobra numa conta qualquer.
+     */
+    @Optional()
+    @Inject(CARD_ONLINE_PROVIDER_REGISTRY)
+    private readonly cardProviders?: CardOnlineProviderRegistry,
   ) {}
 
   /** Cabeçalho da loja: nome, marca, tempo de preparo, aviso. */
@@ -180,6 +202,34 @@ export class PublicStoreController {
         publicOrderCardMinInstallmentCents: true,
       },
     });
+
+    /*
+     * A CONTA DE CARTAO DA FILIAL — consultada SO quando ha chance de importar.
+     *
+     * Esta rota e o cardapio: ela e recarregada por todo visitante anonimo, e
+     * uma consulta por pageview para descobrir que a filial nem aceita cartao
+     * seria trabalho puro no caminho mais quente da loja. As duas condicoes
+     * baratas (`podeOferecerCartao`) ja moram em memoria aqui.
+     *
+     * `publicKeyFor` NAO abre credencial e NAO renova token: ele responde uma
+     * pergunta de tela. Colocar o cofre no caminho de uma rota publica anonima
+     * seria transformar uma leitura barata numa operacao privilegiada por
+     * visita.
+     */
+    let contaDeCartao: OnlineCardAccount | null = null;
+    if (
+      this.cardProviders &&
+      podeOferecerCartao(
+        release.PUBLIC_CARD_ONLINE,
+        settings && { acceptsOnlineCard: settings.publicOrderAcceptsOnlineCard },
+      )
+    ) {
+      const chave = await this.cardProviders.publicKeyFor({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+      });
+      contaDeCartao = chave ? { provider: 'mercadopago', publicKey: chave } : null;
+    }
 
     return {
       name: store.name,
@@ -330,18 +380,7 @@ export class PublicStoreController {
                   settings.publicOrderCardMinInstallmentCents,
               }
             : null,
-          environment: {
-            // SO A PRESENCA, nunca o valor: o token e o segredo da conta e nao
-            // pode chegar perto deste payload. Sem ele a cobranca morreria com
-            // 503 depois de o cliente digitar o cartao, entao a opcao nem
-            // aparece.
-            apiTokenConfigured: Boolean(
-              this.config?.get<string>('PAGSEGURO_TOKEN')?.trim(),
-            ),
-            publicKey: this.config?.get<string>('PAGSEGURO_CARD_PUBLIC_KEY'),
-            providerEnvironment: this.config?.get<string>('PAGSEGURO_ENV'),
-            threeDSecure: this.config?.get<string>('PAGSEGURO_CARD_3DS'),
-          },
+          account: contaDeCartao,
         }),
       },
       /*

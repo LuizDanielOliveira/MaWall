@@ -6367,6 +6367,29 @@ model PaymentProviderAccount {
   /// unico campo desta tabela que pode ser logado e mostrado em tela.
   externalAccountRef String?
 
+  /// A CHAVE PUBLICA da conta, usada EXCLUSIVAMENTE dentro do navegador do
+  /// cliente para tokenizar o cartao.
+  ///
+  /// Texto claro, ao lado de `credentialRef` que e ciphertext, e a diferenca e
+  /// de natureza e nao de rigor: esta chave existe PARA SER PUBLICADA. Ela
+  /// aparece no HTML de qualquer loja que use o SDK do provedor, e o que ela
+  /// permite fazer e criar um token que so credita a conta dela mesma. Selar
+  /// no cofre um valor que a proxima linha manda para um navegador anonimo
+  /// seria cerimonia sem seguranca — e pior, ensinaria que abrir o cofre num
+  /// caminho publico e normal.
+  ///
+  /// ANULAVEL porque contas vinculadas antes desta coluna nao a tem e porque o
+  /// provedor pode nao devolve-la. Nula significa "esta filial nao oferece
+  /// cartao": a loja nao desenha o formulario. Falhar fechado aqui custa uma
+  /// venda; falhar aberto entrega dezesseis digitos digitados a um erro no
+  /// ultimo toque.
+  ///
+  /// PERTENCE A MESMA CONTA que `credentialRef`: as duas sao gravadas na mesma
+  /// escrita do vinculo. Uma chave publica de uma conta com o token de outra
+  /// tokenizaria para um lado e cobraria do outro — recusa muda, sem sintoma
+  /// legivel para quem estiver depurando.
+  publicKey String?
+
   /// Ciphertext do par de tokens OAuth, selado COM ESCOPO
   /// (`scoped:v{N}:{digest}:{payload}`, AAD = tenant\0branch\0provider). Um ref
   /// copiado para a linha de outra filial e criptograficamente inabrivel — a
