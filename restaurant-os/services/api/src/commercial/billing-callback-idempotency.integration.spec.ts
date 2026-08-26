@@ -98,6 +98,37 @@ describe('BILL-SAAS-001 callbacks de cobranca (replay, corrida e falha)', () => 
     billing = new BillingService(prisma, new AuditLogService(prisma));
   });
 
+  /*
+   * CADA CASO LIMPA O QUE SEMEOU — e a razao de isso passar a fazer falta e o
+   * proprio conserto da regua.
+   *
+   * Ate 26/08/2026 a varredura do `tick` rodava sob o contexto do teste, e o
+   * guard INJETAVA `tenantId` em cada consulta: sem querer, ela enxergava
+   * apenas o tenant do caso em execucao. Os tenants dos casos anteriores
+   * ficavam no banco descartavel sem atrapalhar ninguem — a suite era isolada
+   * por ACIDENTE, pelo mesmo defeito que fazia a regua inteira morrer em
+   * producao (o timer dispara sem sessao, e a consulta estourava).
+   *
+   * Com a varredura correta — escopo de sistema, como em producao — ela passa a
+   * enxergar TODOS os assinantes, que e exatamente o que se espera dela. Sem
+   * esta limpeza, um caso herda as assinaturas VENCIDAS dos anteriores e o
+   * `fake.charges` (que e um gravador global) conta cobranca que nao e dele:
+   * `toHaveLength(1)` recebe 2, com `tenantId` diferente na segunda.
+   *
+   * A ordem respeita as FKs: pagamentos, depois faturas, depois a assinatura.
+   * O `Tenant` em si NAO e apagado, pela mesma razao da suite irma: quem
+   * confunde a varredura e a ASSINATURA, e persegui-lo exigiria cacar toda
+   * tabela que o referencia para limpar dado que nao muda resultado nenhum num
+   * banco que e destruido ao fim da bateria.
+   */
+  afterEach(async () => {
+    await tenantFixture.runInTenant(async () => {
+      await prisma.billingPayment.deleteMany({ where: { tenantId } });
+      await prisma.billingInvoice.deleteMany({ where: { tenantId } });
+      await prisma.tenantSubscription.deleteMany({ where: { tenantId } });
+    });
+  });
+
   afterAll(async () => {
     for (const contender of contenders ?? []) {
       await contender.prisma.onModuleDestroy();
