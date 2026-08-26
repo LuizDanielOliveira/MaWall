@@ -90,6 +90,37 @@ function texto(valor: unknown): string | null {
     : null;
 }
 
+/**
+ * ID DE RECURSO DO PROVEDOR — venha ele como string ou como numero.
+ *
+ * O QUE ACONTECEU. O Mercado Pago serializa id de recurso como NUMERO em JSON
+ * (`{"id": 1329482041}`), e `texto()` so aceita string. O caminho de COBRANCA
+ * ja sabia disso e contornava na mao (`texto(corpo.id) ?? texto(String(...))`);
+ * o caminho de ESTORNO nao contornava, entao `texto(corpo?.id)` devolvia null
+ * para toda resposta REAL e todo estorno APROVADO virava
+ * `BillingChargeProtocolError`: o dinheiro voltava para o assinante e deste
+ * lado ficava registrado que o estorno falhou.
+ *
+ * POR QUE UM HELPER, e nao a mesma coercao escrita duas vezes. Ela ja tinha
+ * divergido uma vez — e essa divergencia e o defeito acima. Repetida, a
+ * proxima leitura de id deste arquivo nasce com a mesma chance de ficar para
+ * tras; concentrada, ela so pode estar certa ou errada em toda parte, e um
+ * unico teste responde por todas.
+ *
+ * SO IDENTIFICADOR ENTRA AQUI. `status`, `status_detail`, `barcode` e
+ * `date_of_expiration` continuam passando por `texto()` e continuam exigindo
+ * string: um numero naqueles campos e corpo malformado, e coagi-lo esconderia
+ * exatamente o que este arquivo falha fechado para nao aceitar.
+ */
+function identificador(valor: unknown): string | null {
+  // `Number.isFinite` recusa NaN e Infinity, que viram "NaN"/"Infinity" em
+  // `String()` e passariam por id legivel.
+  if (typeof valor === 'number') {
+    return Number.isFinite(valor) ? String(valor) : null;
+  }
+  return texto(valor);
+}
+
 @Injectable()
 export class MercadoPagoBillingChargeProvider
   implements BillingChargeProviderPort
@@ -218,7 +249,14 @@ export class MercadoPagoBillingChargeProvider
     this.assertResposta(resposta.status);
 
     const corpo = corpoDe(resposta.body);
-    const id = texto(corpo?.id) ?? texto(corpo?.refund_id);
+    /*
+     * `refund_id` fica como segunda leitura por PRUDENCIA, e nao por evidencia:
+     * o `POST /v1/payments/{id}/refunds` responde com `id`, e `refund_id` nao
+     * aparece em nenhum corpo observado neste repositorio. Tirar o fallback sem
+     * ter olhado uma resposta real trocaria uma linha morta por um estorno
+     * perdido; ele nao custa nada e nao afrouxa nada.
+     */
+    const id = identificador(corpo?.id) ?? identificador(corpo?.refund_id);
     const devolvido = reaisParaCentavos(corpo?.amount);
     if (!id || devolvido === null) throw new BillingChargeProtocolError();
 
@@ -340,7 +378,7 @@ export class MercadoPagoBillingChargeProvider
   /** Traduz o corpo do provedor nos tres desfechos da porta. */
   private desfechoDe(corpo: Corpo, expiraEm?: Date): BillingChargeOutcome {
     const status = texto(corpo.status)?.toLowerCase() ?? '';
-    const id = texto(corpo.id) ?? texto(String(corpo.id ?? ''));
+    const id = identificador(corpo.id);
     if (!id) throw new BillingChargeProtocolError();
 
     if (STATUS_APROVADO.has(status)) {

@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import {
   BILLING_CHARGE_PROVIDER,
   BillingChargeError,
@@ -337,6 +338,7 @@ export class SubscriptionLifecycleService {
     @Inject(BILLING_CLOCK) private readonly clock: BillingClock,
     @Inject(BILLING_CHARGE_PROVIDER)
     private readonly chargeProvider: BillingChargeProviderPort,
+    private readonly tenantContext: TenantContextService,
   ) {}
 
   /**
@@ -1461,22 +1463,59 @@ export class SubscriptionLifecycleService {
     const referencia = externalChargeId.trim();
     if (!referencia) return 'NOT_FOUND';
 
-    const fatura = await this.prisma.billingInvoice.findFirst({
-      where: {
-        provider: this.chargeProvider.provider,
-        pendingChargeId: referencia,
-        status: BillingInvoiceStatus.OPEN,
+    /*
+     * ESCOPO DE SISTEMA, E SO EM VOLTA DESTA CONSULTA.
+     *
+     * O QUE ACONTECEU. Esta funcao roda pelos dois gatilhos que NAO tem tenant
+     * no contexto: o webhook do provedor (chega antes de existir tenant — o
+     * aviso traz um id de cobranca, e de quem ela e e justamente a pergunta) e
+     * a varredura horaria (um `setTimeout`, que ninguem autenticou). Sob
+     * `TENANT_GUARD_MODE=enforce`, que e um dos dois unicos modos que producao
+     * aceita, uma leitura de `BillingInvoice` sem escopo e recusada: o webhook
+     * devolvia 5xx e o Mercado Pago reentregava o mesmo aviso por horas, e a
+     * varredura morria na primeira fatura e virava uma linha de log.
+     *
+     * POR QUE ISTO E LEGITIMO. "De qual tenant e esta cobranca do provedor?" e,
+     * por construcao, uma pergunta ANTERIOR a existencia de tenant: o aviso so
+     * traz o id da cobranca, e o dono e a resposta, nao o ponto de partida. E o
+     * mesmo formato de `PaymentChargesService.lookupWebhookCharge` no trilho do
+     * Pix do salao — mas com nome PROPRIO, e nao emprestado: quem le
+     * `saas-billing-webhook-lookup` as 3 da manha sabe que a leitura sem tenant
+     * foi da MENSALIDADE, e nao do dinheiro de um restaurante. O escopo e
+     * auditado (`system_scope_entered` com nome, dono e motivo), entao uma
+     * leitura sem tenant nunca acontece em silencio.
+     *
+     * POR QUE SO A CONSULTA. Assim que `fatura.tenantId` existe, a pergunta tem
+     * dono e todo o resto volta para o escopo DAQUELE tenant (logo abaixo).
+     * Rodar sob escopo de sistema o que poderia rodar sob escopo de tenant e
+     * jogar fora a rede de protecao de graca: uma releitura errada mais tarde
+     * neste metodo passaria despercebida.
+     */
+    const fatura = await this.tenantContext.runWithSystemScope(
+      {
+        name: 'saas-billing-webhook-lookup',
+        owner: 'SubscriptionLifecycleService.convergePendingCharge',
+        reason:
+          'Descobrir de qual assinante e a cobranca de mensalidade avisada pelo provedor',
       },
-      select: {
-        id: true,
-        tenantId: true,
-        subscriptionId: true,
-        externalInvoiceId: true,
-        amountCents: true,
-        currency: true,
-        metadata: true,
-      },
-    });
+      () =>
+        this.prisma.billingInvoice.findFirst({
+          where: {
+            provider: this.chargeProvider.provider,
+            pendingChargeId: referencia,
+            status: BillingInvoiceStatus.OPEN,
+          },
+          select: {
+            id: true,
+            tenantId: true,
+            subscriptionId: true,
+            externalInvoiceId: true,
+            amountCents: true,
+            currency: true,
+            metadata: true,
+          },
+        }),
+    );
     /*
      * Nao achar NAO e erro. O provedor avisa sobre pagamentos que nao sao
      * nossos (a conta do MaWall recebe outras coisas), reenvia avisos de
@@ -1489,12 +1528,6 @@ export class SubscriptionLifecycleService {
     const chaveIdempotente = readPendingChargeKey(fatura.metadata);
     if (!chaveIdempotente) return 'NOT_FOUND';
 
-    const desfecho = await this.chargeProvider.getCharge({
-      tenantId: fatura.tenantId,
-      externalInvoiceId: fatura.externalInvoiceId,
-      idempotencyKey: chaveIdempotente,
-    });
-
     const alvo: DueInvoice = {
       id: fatura.id,
       tenantId: fatura.tenantId,
@@ -1504,35 +1537,52 @@ export class SubscriptionLifecycleService {
       currency: fatura.currency,
     };
 
-    if (desfecho.status === 'SUCCEEDED') {
-      await this.recordChargeSuccess(
-        alvo,
-        desfecho.externalPaymentId,
-        this.clock.now(),
-      );
-      return 'SETTLED';
-    }
-
-    if (desfecho.status === 'FAILED') {
-      /*
-       * RECUSA LIBERA A FATURA, e nao avanca a inadimplencia.
-       *
-       * A tentativa ja foi contada quando a cobranca nasceu; conta-la de novo
-       * aqui puniria o cliente duas vezes pelo mesmo boleto. O que este ramo
-       * faz e tirar a trava anti-reemissao, para que a proxima passagem do
-       * relogio possa emitir uma cobranca nova — que e a acao util.
-       */
-      await this.releasePendingCharge(alvo, desfecho.failureCode);
-      return 'RELEASED';
-    }
-
     /*
-     * `AWAITING_PAYMENT` e `UNKNOWN` nao mexem em nada, e a diferenca entre os
-     * dois nao importa aqui: os dois significam "ainda nao ha desfecho", e o
-     * caminho de saida e o mesmo — esperar o prazo e deixar o relogio devolver
-     * a fatura ao lote.
+     * A PARTIR DAQUI A PERGUNTA TEM DONO, e o escopo passa a ser dele.
+     *
+     * Tudo o que vem depois — a consulta ao provedor, a liquidacao, a liberacao
+     * da trava — mexe em linhas de UM tenant conhecido. Sob escopo de tenant o
+     * guarda volta a conferir cada uma delas contra `alvo.tenantId`; sob escopo
+     * de sistema ele deixaria passar qualquer coisa. E a diferenca entre uma
+     * excecao estreita e um bypass que dura o metodo inteiro.
      */
-    return 'STILL_AWAITING';
+    return this.tenantContext.runWithTenant(alvo.tenantId, async () => {
+      const desfecho = await this.chargeProvider.getCharge({
+        tenantId: alvo.tenantId,
+        externalInvoiceId: alvo.externalInvoiceId,
+        idempotencyKey: chaveIdempotente,
+      });
+
+      if (desfecho.status === 'SUCCEEDED') {
+        await this.recordChargeSuccess(
+          alvo,
+          desfecho.externalPaymentId,
+          this.clock.now(),
+        );
+        return 'SETTLED' as const;
+      }
+
+      if (desfecho.status === 'FAILED') {
+        /*
+         * RECUSA LIBERA A FATURA, e nao avanca a inadimplencia.
+         *
+         * A tentativa ja foi contada quando a cobranca nasceu; conta-la de novo
+         * aqui puniria o cliente duas vezes pelo mesmo boleto. O que este ramo
+         * faz e tirar a trava anti-reemissao, para que a proxima passagem do
+         * relogio possa emitir uma cobranca nova — que e a acao util.
+         */
+        await this.releasePendingCharge(alvo, desfecho.failureCode);
+        return 'RELEASED' as const;
+      }
+
+      /*
+       * `AWAITING_PAYMENT` e `UNKNOWN` nao mexem em nada, e a diferenca entre
+       * os dois nao importa aqui: os dois significam "ainda nao ha desfecho", e
+       * o caminho de saida e o mesmo — esperar o prazo e deixar o relogio
+       * devolver a fatura ao lote.
+       */
+      return 'STILL_AWAITING' as const;
+    });
   }
 
   /**

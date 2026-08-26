@@ -1,3 +1,4 @@
+import { TenantContextService } from '../database/tenant-context.service';
 import { ConfigService } from '@nestjs/config';
 import { BillingInvoiceReconcilerMonitor } from './billing-invoice-reconciler.monitor';
 
@@ -43,6 +44,7 @@ function monitor(opcoes: {
       }),
       prisma as never,
       { convergePendingCharge: converge } as never,
+      new TenantContextService(),
     ),
   };
 }

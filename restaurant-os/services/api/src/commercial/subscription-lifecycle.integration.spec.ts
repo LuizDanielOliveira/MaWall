@@ -11,6 +11,7 @@ import {
 import { FixedBillingClock } from './billing-clock';
 import { CommercialAdminService } from './commercial-admin.service';
 import { EntitlementsService } from './entitlements.service';
+import { BillingInvoiceReconcilerMonitor } from './billing-invoice-reconciler.monitor';
 import { FakeBillingChargeProvider } from './fake-billing-charge.provider';
 import {
   BILLING_CYCLE_DAYS,
@@ -81,6 +82,7 @@ describe('Subscription lifecycle (clock-driven)', () => {
       lifecycleConfig(),
       clock,
       fake,
+      fixture.tenantContext,
     );
   });
 
@@ -794,7 +796,156 @@ describe('Subscription lifecycle (clock-driven)', () => {
     },
   );
 
+  /*
+   * O CAMINHO QUE RODA EM PRODUCAO NAO TEM TENANT NENHUM NO CONTEXTO — e e por
+   * isso que estes casos usam `it` puro em vez de `ti`.
+   *
+   * O QUE ACONTECEU. Todo o resto deste arquivo roda dentro de `runInTenant`,
+   * entao havia TenantScope ativo e o guarda do Prisma ate injetava o
+   * `tenantId` no `where` sozinho. O webhook da mensalidade e a varredura
+   * horaria nao tem nada disso: o webhook chega antes de existir tenant (o
+   * provedor manda um id de cobranca, e descobrir de QUEM ela e e justamente a
+   * pergunta), e a varredura e um `setTimeout` que ninguem autenticou. Sob
+   * `TENANT_GUARD_MODE=enforce` — o unico modo que producao aceita junto de
+   * `canary` — os dois morriam na primeira consulta: o webhook devolvia 5xx e o
+   * Mercado Pago reentregava por horas, e a varredura morria na primeira fatura
+   * e virava uma linha de log.
+   *
+   * A DIFERENCA EXATA ENTRE O TESTE E A REALIDADE ERA O `runInTenant`. Estas
+   * provas existem para que ela nao possa voltar em silencio.
+   */
+  describe('sem tenant no contexto — o caminho do webhook e da varredura', () => {
+    it('converge uma cobranca sem saber, de antemao, de quem ela e', async () => {
+      const emVoo = await fixture.runInTenant(tenantId, () =>
+        seedCobrancaEmVoo(),
+      );
+
+      // Nenhum escopo aberto aqui. E exatamente o que o controller faz.
+      await expect(
+        service.convergePendingCharge(emVoo.chargeId),
+      ).resolves.toBe('SETTLED');
+
+      await fixture.runInTenant(tenantId, async () => {
+        const fatura = await prisma.billingInvoice.findUniqueOrThrow({
+          where: { tenantId_id: { tenantId, id: emVoo.invoiceId } },
+          include: { payments: true },
+        });
+        expect(fatura.status).toBe('PAID');
+        expect(fatura.payments).toHaveLength(1);
+        expect(fatura.payments[0]).toMatchObject({
+          status: 'SUCCEEDED',
+          amountCents: 19_900,
+          externalPaymentId: `fake-pay:${emVoo.chaveIdempotente}`,
+        });
+      });
+    });
+
+    it('aviso sobre cobranca que nao e nossa continua sendo NOT_FOUND, e nao erro', async () => {
+      /*
+       * A conta do MaWall recebe outras coisas, e o provedor reenvia avisos de
+       * cobrancas ja liquidadas. Sem escopo, "nao achei" tem de continuar
+       * sendo uma resposta — se virar excecao, o webhook devolve 5xx sobre um
+       * aviso perfeitamente correto e o provedor reentrega por horas.
+       */
+      await expect(
+        service.convergePendingCharge(`charge-de-outra-conta-${randomUUID()}`),
+      ).resolves.toBe('NOT_FOUND');
+    });
+
+    it('a varredura horaria atravessa os tenants e liquida a cobranca perdida', async () => {
+      const emVoo = await fixture.runInTenant(tenantId, () =>
+        seedCobrancaEmVoo(),
+      );
+      const monitor = new BillingInvoiceReconcilerMonitor(
+        lifecycleConfig(),
+        prisma,
+        service,
+        fixture.tenantContext,
+      );
+
+      // `tick()` de novo sem escopo: em producao ele nasce de um `setTimeout`.
+      const relatorio = await monitor.tick();
+
+      /*
+       * `failures` e o campo que denuncia a quebra de escopo, porque o
+       * `try/catch` do `tick` a transformava num numero em vez de num erro.
+       * Exigir zero aqui e o que impede a varredura de voltar a fracassar em
+       * silencio.
+       */
+      expect(relatorio.failures).toBe(0);
+      expect(relatorio.settled).toBeGreaterThanOrEqual(1);
+      await fixture.runInTenant(tenantId, async () => {
+        /*
+         * `pendingChargeId` continua preenchido de proposito: a liquidacao nao
+         * limpa a trava, e nao precisa. Quem torna a marca inerte e o status —
+         * tanto a varredura quanto a resolucao do webhook so olham faturas
+         * `OPEN`, entao uma fatura `PAID` nunca mais e reemitida nem
+         * reconvergida. Quem limpa e a RECUSA (`releasePendingCharge`), porque
+         * la a fatura continua aberta e precisa voltar a ser cobravel.
+         */
+        await expect(
+          prisma.billingInvoice.findUniqueOrThrow({
+            where: { tenantId_id: { tenantId, id: emVoo.invoiceId } },
+            include: { payments: true },
+          }),
+        ).resolves.toMatchObject({
+          status: 'PAID',
+          payments: [{ status: 'SUCCEEDED', amountCents: 19_900 }],
+        });
+      });
+    });
+  });
+
   // ── Fixtures ─────────────────────────────────────────────────────────────
+
+  /*
+   * Uma cobranca EM VOO — emitida, com prazo, e ainda sem desfecho.
+   *
+   * O provider fake so sabe aprovar ou recusar na hora, entao o estado
+   * "esperando o pagador" e montado direto na linha e o desfecho e plantado no
+   * provider pela MESMA chave idempotente que a fatura guarda. E o que
+   * `getCharge` vai reencontrar — a consulta continua sendo quem decide "pago",
+   * nunca o aviso.
+   */
+  async function seedCobrancaEmVoo() {
+    const { subscription } = await seedSubscription({
+      priceCents: 19_900,
+      status: SubscriptionStatus.ACTIVE,
+      startsAt: addDays(T0, -30),
+      periodStart: addDays(T0, -30),
+      periodEnd: addDays(T0, 1),
+    });
+    const externalInvoiceId = `slc-em-voo-${randomUUID()}`;
+    const chaveIdempotente = `${externalInvoiceId}:1`;
+    const chargeId = `mp-charge-${randomUUID()}`;
+    const fatura = await prisma.billingInvoice.create({
+      data: {
+        tenantId,
+        subscriptionId: subscription.id,
+        provider: fake.provider,
+        externalInvoiceId,
+        status: 'OPEN',
+        currency: 'BRL',
+        amountCents: 19_900,
+        chargeAttempts: 1,
+        pendingChargeId: chargeId,
+        // Ja vencida: e a cauda, que e onde o aviso se perdeu e onde a
+        // varredura tem valor.
+        pendingChargeExpiresAt: addHours(T0, -1),
+        metadata: { pendingChargeKey: chaveIdempotente },
+      },
+    });
+    await fake.charge({
+      tenantId,
+      subscriptionId: subscription.id,
+      externalInvoiceId,
+      amountCents: 19_900,
+      currency: 'BRL',
+      attempt: 1,
+      idempotencyKey: chaveIdempotente,
+    });
+    return { invoiceId: fatura.id, chargeId, chaveIdempotente };
+  }
 
   async function seedPlan(priceCents: number) {
     const code = `PLAN_${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;

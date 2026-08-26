@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { safeErrorDescriptor } from '../observability/safe-log';
 import { SubscriptionLifecycleService } from './subscription-lifecycle.service';
 
@@ -73,6 +74,7 @@ export class BillingInvoiceReconcilerMonitor
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
     private readonly lifecycle: SubscriptionLifecycleService,
+    private readonly tenantContext: TenantContextService,
   ) {}
 
   onModuleInit() {
@@ -184,29 +186,65 @@ export class BillingInvoiceReconcilerMonitor
      * de cada consulta carregar o dono, que e o que o enforce cobra e o que
      * torna esta varredura auditavel linha a linha.
      */
-    const tenants = await this.prisma.tenant.findMany({
-      select: { id: true },
-      orderBy: { id: 'asc' },
-    });
+    /*
+     * `tenantId` NO `where` NAO BASTA — medido, nao suposto.
+     *
+     * O QUE ACONTECEU. O guarda do Prisma exige ESCOPO ATIVO
+     * (`AsyncLocalStorage`) antes de olhar os argumentos, e a exigencia vale ate
+     * para modelo global: `Tenant` esta classificado como `global` no contrato
+     * e mesmo assim `tenant.findMany` sem escopo e recusado. Esta varredura
+     * nasce de um `setTimeout`, sem nenhum escopo aberto, entao ela morria na
+     * PRIMEIRA consulta — e morria em silencio, porque o `try/catch` do `tick`
+     * transforma a recusa num `failures: 1` e numa linha de log.
+     *
+     * Enumerar os tenants e, por definicao, anterior a qualquer tenant: e o
+     * caso de uso do escopo de sistema, que e auditado (`system_scope_entered`
+     * com nome, dono e motivo) em vez de silencioso.
+     */
+    const tenants = await this.tenantContext.runWithSystemScope(
+      {
+        name: 'saas-billing-reconciliation-sweep',
+        owner: 'BillingInvoiceReconcilerMonitor.varrer',
+        reason:
+          'Enumerar os assinantes cuja cobranca de mensalidade ficou sem desfecho',
+      },
+      () =>
+        this.prisma.tenant.findMany({
+          select: { id: true },
+          orderBy: { id: 'asc' },
+        }),
+    );
 
     const emVoo: Array<{ pendingChargeId: string | null }> = [];
     for (const tenant of tenants) {
       if (emVoo.length >= DEFAULT_BATCH) break;
-      const doTenant = await this.prisma.billingInvoice.findMany({
-        where: {
-          tenantId: tenant.id,
-          status: 'OPEN',
-          pendingChargeId: { not: null },
-          pendingChargeExpiresAt: { lte: limite },
-        },
-        select: { pendingChargeId: true },
-        /*
-         * Mais antigas primeiro: sao as que ha mais tempo estao sem desfecho,
-         * e portanto as que mais provavelmente perderam o aviso.
-         */
-        orderBy: { pendingChargeExpiresAt: 'asc' },
-        take: DEFAULT_BATCH - emVoo.length,
-      });
+      /*
+       * ASSIM QUE EXISTE DONO, O ESCOPO E DELE.
+       *
+       * O `tenantId` continua no `where` — ele e o que faz a consulta usar o
+       * indice e o que torna a varredura auditavel linha a linha —, mas quem
+       * autoriza a leitura e o escopo. Manter a consulta sob escopo de sistema
+       * so porque a de cima precisou dele seria estender o bypass a um trecho
+       * que tem dono conhecido, e e justamente ai que o guarda ainda protege:
+       * um `select` a mais amanha volta a ser conferido contra este tenant.
+       */
+      const doTenant = await this.tenantContext.runWithTenant(tenant.id, () =>
+        this.prisma.billingInvoice.findMany({
+          where: {
+            tenantId: tenant.id,
+            status: 'OPEN',
+            pendingChargeId: { not: null },
+            pendingChargeExpiresAt: { lte: limite },
+          },
+          select: { pendingChargeId: true },
+          /*
+           * Mais antigas primeiro: sao as que ha mais tempo estao sem desfecho,
+           * e portanto as que mais provavelmente perderam o aviso.
+           */
+          orderBy: { pendingChargeExpiresAt: 'asc' },
+          take: DEFAULT_BATCH - emVoo.length,
+        }),
+      );
       emVoo.push(...doTenant);
     }
     relatorio.scanned = emVoo.length;

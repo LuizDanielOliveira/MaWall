@@ -89,6 +89,29 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
    * ha outro dono, e nao QUEM e nem o que ele tem.
    */
   'terminal-pairing': ['PaymentTerminalsService.pair'],
+  /*
+   * MENSALIDADE DO MAWALL — dois nomes, e a separacao e o ponto.
+   *
+   * "De qual assinante e esta cobranca?" o webhook nao responde: ele traz so o
+   * id da cobranca no provedor. O dono e a RESPOSTA da consulta, nao o ponto de
+   * partida — e por isso ela e legitimamente anterior a qualquer tenant.
+   *
+   * A varredura e outra coisa: ela nasce de um relogio, enumera quem tem
+   * cobranca sem desfecho, e so entao passa a ter dono. Sao dois nomes e nao um
+   * porque, no log das 3 da manha, "chegou um aviso" e "o relogio passou" pedem
+   * investigacoes diferentes. Assim que o dono e conhecido, os dois caminhos
+   * saem daqui e entram no escopo daquele tenant.
+   *
+   * O que os trouxe: sob enforce o webhook respondia 5xx e o Mercado Pago
+   * reentregava por horas, e a varredura morria na PRIMEIRA consulta — engolida
+   * pelo `try/catch` do tick, que a transformava num `failures: 1` e um log.
+   */
+  'saas-billing-webhook-lookup': [
+    'SubscriptionLifecycleService.convergePendingCharge',
+  ],
+  'saas-billing-reconciliation-sweep': [
+    'BillingInvoiceReconcilerMonitor.varrer',
+  ],
   'platform-administration': ['SuperAdminGuard.canActivate'],
   'test-fixture': ['TenantIsolationTestHarness'],
 } as const satisfies Record<string, readonly string[]>;

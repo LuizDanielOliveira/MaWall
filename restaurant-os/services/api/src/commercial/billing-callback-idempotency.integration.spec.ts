@@ -785,6 +785,7 @@ describe('BILL-SAAS-001 callbacks de cobranca (replay, corrida e falha)', () => 
       lifecycleConfig(),
       clock,
       fake,
+      fixture.tenantContext,
     );
     return { service, fake, clock, subscription };
   }

@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { SubscriptionLifecycleService } from './subscription-lifecycle.service';
+import { TenantContextService } from '../database/tenant-context.service';
 
 /**
  * A CONVERGENCIA DE UMA COBRANCA QUE ESPERAVA.
@@ -85,6 +86,7 @@ function servico(opcoes: {
     new ConfigService({ BILLING_LIFECYCLE_ENABLED: 'true' }),
     RELOGIO as never,
     { provider: 'mercadopago', enabled: true, getCharge } as never,
+    new TenantContextService(),
   );
 
   return { service, prisma, getCharge, atualizacoes, pagamentos };

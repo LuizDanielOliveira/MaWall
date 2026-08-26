@@ -5,6 +5,7 @@ import {
   selectBillingChargeProvider,
   type BillingChargeRequest,
 } from './billing-charge.port';
+import { TenantContextService } from '../database/tenant-context.service';
 import { FixedBillingClock } from './billing-clock';
 import { FakeBillingChargeProvider } from './fake-billing-charge.provider';
 import {
@@ -182,6 +183,7 @@ describe('SubscriptionLifecycleService kill switch (default-off)', () => {
       configStub({}),
       clock,
       fake,
+      new TenantContextService(),
     );
     await expect(service.tick()).resolves.toMatchObject({
       enabled: false,
@@ -201,6 +203,7 @@ describe('SubscriptionLifecycleService kill switch (default-off)', () => {
       configStub({ BILLING_LIFECYCLE_ENABLED: 'true' }),
       clock,
       new DisabledBillingChargeProvider(),
+      new TenantContextService(),
     );
     await expect(service.tick()).resolves.toMatchObject({ enabled: false });
   });
@@ -212,6 +215,7 @@ describe('SubscriptionLifecycleService kill switch (default-off)', () => {
       configStub({}),
       clock,
       new FakeBillingChargeProvider(),
+      new TenantContextService(),
     );
     await expect(
       service.changePlan({

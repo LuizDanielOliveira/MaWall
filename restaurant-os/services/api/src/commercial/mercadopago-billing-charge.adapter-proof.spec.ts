@@ -242,6 +242,32 @@ describe('a cobranca da mensalidade no Mercado Pago', () => {
       });
     });
 
+    it('id NUMERICO do provedor vira id de pagamento em string', async () => {
+      /*
+       * O Mercado Pago manda id de recurso como numero em JSON. Todo teste
+       * deste arquivo escrevia o id como string, entao a diferenca entre o
+       * corpo do teste e o corpo real nunca aparecia — e foi por essa fresta
+       * que o caminho de estorno ficou quebrado com a suite verde.
+       */
+      const { provider } = adapter({
+        respostas: [{ status: 201, body: { id: 1329482041, status: 'approved' } }],
+      });
+      await expect(provider.charge(PEDIDO)).resolves.toEqual({
+        status: 'SUCCEEDED',
+        externalPaymentId: '1329482041',
+      });
+    });
+
+    it('corpo aprovado SEM id nenhum continua sendo recusado', async () => {
+      // A coercao aceita numero; ela nao pode virar "aceita qualquer coisa".
+      const { provider } = adapter({
+        respostas: [{ status: 201, body: { status: 'approved' } }],
+      });
+      await expect(provider.charge(PEDIDO)).rejects.toBeInstanceOf(
+        BillingChargeProtocolError,
+      );
+    });
+
     it('recusado vira FAILED com o codigo do provedor, e nao com prosa', async () => {
       const { provider } = adapter({
         respostas: [
@@ -510,6 +536,52 @@ describe('a cobranca da mensalidade no Mercado Pago', () => {
         externalRefundId: 'ref-1',
         amountCents: 19_900,
       });
+    });
+
+    it('ACEITA O ESTORNO CUJO ID VEIO COMO NUMERO', async () => {
+      /*
+       * O DEFEITO QUE ESTA PROVA FECHA: `texto()` so aceitava string, o
+       * provedor manda o id do estorno como numero, entao TODO estorno
+       * aprovado virava `BillingChargeProtocolError`. O dinheiro voltava para o
+       * assinante e o razao registrava falha de protocolo — a pior combinacao
+       * possivel, porque nada aqui reconciliava um estorno "que falhou".
+       */
+      const { provider } = adapter({
+        respostas: [{ status: 201, body: { id: 987654321, amount: 199 } }],
+      });
+      await expect(
+        provider.refund({
+          tenantId: 't-1',
+          externalPaymentId: 'pay-1',
+          amountCents: 19_900,
+          reason: 'teste',
+          idempotencyKey: 'r-1',
+        }),
+      ).resolves.toEqual({
+        status: 'REFUNDED',
+        externalRefundId: '987654321',
+        amountCents: 19_900,
+      });
+    });
+
+    it('estorno SEM id nenhum continua lancando, e a coercao nao vira frouxidao', async () => {
+      /*
+       * O outro lado da mesma moeda. Aceitar numero nao pode significar aceitar
+       * ausencia: sem id o estorno nao tem como ser reconciliado depois, e um
+       * `REFUNDED` sem referencia e pior que um erro.
+       */
+      const { provider } = adapter({
+        respostas: [{ status: 201, body: { amount: 199 } }],
+      });
+      await expect(
+        provider.refund({
+          tenantId: 't-1',
+          externalPaymentId: 'pay-1',
+          amountCents: 19_900,
+          reason: 'teste',
+          idempotencyKey: 'r-1',
+        }),
+      ).rejects.toBeInstanceOf(BillingChargeProtocolError);
     });
 
     it('recusa do provedor vira REJECTED, e nao excecao para retentar', async () => {
