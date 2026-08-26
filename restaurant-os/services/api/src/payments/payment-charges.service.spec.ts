@@ -60,6 +60,13 @@ function buildService(overrides: {
      * o campo e o teste nunca tem, quem esta errado e o teste.
      */
     environment: 'sandbox',
+    /*
+     * `rail` pela MESMA razao do campo acima: a coluna e
+     * `PaymentChargeRail @default(PIX)` e nao aceita nulo, entao producao
+     * sempre tem valor. Quando a guarda de trilho chegou (o Pix reaproveitava
+     * cobranca da maquininha), `undefined !== 'PIX'` recusou casos legitimos.
+     */
+    rail: 'PIX',
     amountCents: 5000,
     status: 'PENDING',
     paidAt: null,
@@ -79,8 +86,17 @@ function buildService(overrides: {
   const rowsById = new Map<string, Record<string, unknown>>([
     [chargeRow.id, chargeRow],
   ]);
-  if (overrides.activeCharge) {
-    rowsById.set(String(overrides.activeCharge.id), overrides.activeCharge);
+  /*
+   * O default da coluna aplicado no duble, e nao caso a caso: um `activeCharge`
+   * escrito a mao sem `rail` descreveria uma linha que o banco nao consegue
+   * produzir. Quem quiser testar OUTRO trilho declara `rail` no literal, e este
+   * `??` sai do caminho.
+   */
+  const activeCharge = overrides.activeCharge
+    ? { rail: 'PIX', ...overrides.activeCharge }
+    : overrides.activeCharge;
+  if (activeCharge) {
+    rowsById.set(String(activeCharge.id), activeCharge);
   }
   type ChargeWhere = { where?: { tenantId_branchId_id?: { id?: string } } };
   type ChargeWrite = ChargeWhere & { data: Record<string, unknown> };
@@ -170,9 +186,9 @@ function buildService(overrides: {
         .mockImplementation(({ where }: { where?: { status?: unknown } }) =>
           Promise.resolve(
             where?.status
-              ? overrides.activeCharge === undefined
+              ? activeCharge === undefined
                 ? null
-                : overrides.activeCharge
+                : activeCharge
               : chargeRow,
           ),
         ),
