@@ -128,6 +128,17 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
    * autorizar um caminho que ninguem examinou.
    */
   'saas-billing-dunning-sweep': ['SubscriptionLifecycleService.tick'],
+  /*
+   * "ESTA CONTA DO MERCADO PAGO JA CREDITA OUTRO ESTABELECIMENTO?"
+   *
+   * A pergunta olha para FORA do tenant por definicao — e o unico jeito de
+   * impedir que as vendas de um cliente caiam no banco de outro, quase sempre
+   * porque o lojista autorizou logado na conta pessoal ou na do socio. A
+   * resposta e um booleano: o `select` traz so `id`, nunca de quem e.
+   */
+  'mercadopago-account-conflict-check': [
+    'MercadoPagoOAuthService.assertAccountNotClaimedElsewhere',
+  ],
   'platform-administration': ['SuperAdminGuard.canActivate'],
   'test-fixture': ['TenantIsolationTestHarness'],
 } as const satisfies Record<string, readonly string[]>;
