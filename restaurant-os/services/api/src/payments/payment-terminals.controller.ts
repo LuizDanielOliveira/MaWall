@@ -3,10 +3,12 @@ import {
   Controller,
   Delete,
   Get,
+  NotFoundException,
   Param,
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { IsString, MaxLength, MinLength, Matches } from 'class-validator';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -15,6 +17,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { PaymentTerminalsService } from './payment-terminals.service';
 
 export class PairTerminalDto {
@@ -50,7 +53,43 @@ export class PairTerminalDto {
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('payments/terminals')
 export class PaymentTerminalsController {
-  constructor(private readonly terminals: PaymentTerminalsService) {}
+  constructor(
+    private readonly terminals: PaymentTerminalsService,
+    private readonly config: ConfigService,
+  ) {}
+
+  /**
+   * A PAREDE DE RELEASE NESTA SUPERFICIE, e por que ela faltava sem parecer que
+   * faltava.
+   *
+   * `TERMINAL_PAYMENTS` esta atras de BLK-TEF-001 e em producao resolve `false`
+   * mesmo configurada `true`. A rota que COBRA ja respeitava isso. Estas aqui
+   * nao respeitavam nenhuma — e sao piores, porque tocam o aparelho.
+   *
+   * `pair` e `activate` chamam `enableRemoteOrders`, que e um PATCH no
+   * dispositivo: ele troca o modo de operacao de uma maquininha FISICA para
+   * "recebe ordem pela rede". Com a capacidade desligada, o efeito e uma
+   * maquininha que parou de funcionar do jeito normal para o lojista e que o
+   * nosso sistema tambem nao pode usar. Ninguem no repositorio consegue
+   * desfazer isso remotamente: quem desfaz e alguem indo ate o balcao.
+   *
+   * A regra que isto viola ja estava escrita, sobre o INT-01: "mesmo com
+   * credencial e sync configurados, producao deve continuar sem efeito
+   * externo". Bloqueio que deixa escapar efeito externo nao e bloqueio.
+   *
+   * 404 E NAO 403, pelo mesmo motivo do webhook do PagBank: superficie que a
+   * instalacao nao tem nao anuncia que existe. E o que fica DE FORA desta
+   * parede e tao deliberado quanto o que fica dentro — `panel` e `unpair`
+   * continuam abertos, porque quem pareou um aparelho ANTES da parede subir
+   * precisa conseguir ver e desfazer. Uma parede que tranca a porta de saida
+   * junto e como se cria um estado do qual ninguem sai.
+   */
+  private exigirTrilhoLigado(): void {
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config.get(key),
+    );
+    if (!release.TERMINAL_PAYMENTS) throw new NotFoundException();
+  }
 
   @RequirePermissions('settings.view')
   @Get()
@@ -73,6 +112,7 @@ export class PaymentTerminalsController {
   })
   @Post('discover')
   discover(@CurrentUser() user: JwtPayload) {
+    this.exigirTrilhoLigado();
     return this.terminals.discover(user);
   }
 
@@ -89,6 +129,7 @@ export class PaymentTerminalsController {
   @RequireIdempotency({ scope: 'payment.terminal.pair', execution: 'http' })
   @Post('pair')
   pair(@CurrentUser() user: JwtPayload, @Body() body: PairTerminalDto) {
+    this.exigirTrilhoLigado();
     return this.terminals.pair(user, body);
   }
 
@@ -99,6 +140,7 @@ export class PaymentTerminalsController {
     @CurrentUser() user: JwtPayload,
     @Param('publicId') publicId: string,
   ) {
+    this.exigirTrilhoLigado();
     return this.terminals.activate(user, publicId);
   }
 
