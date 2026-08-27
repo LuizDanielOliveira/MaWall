@@ -79,6 +79,7 @@
     "<rootDir>/payments/terminal-charge-lifecycle.integration.spec.ts",
     "<rootDir>/products/product-modifier-group-isolation.integration.spec.ts",
     "<rootDir>/products/showcase-order.integration.spec.ts",
+    "<rootDir>/public-store/stranded-paid-release.integration.spec.ts",
     "<rootDir>/public-store/public-order-claim.integration.spec.ts",
     "<rootDir>/public-store/public-store.integration.spec.ts",
     "<rootDir>/secrets/secret-vault-rotation.integration.spec.ts",

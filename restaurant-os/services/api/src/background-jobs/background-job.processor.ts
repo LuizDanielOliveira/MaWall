@@ -278,13 +278,37 @@ export class BackgroundJobProcessor {
         if (!this.publicOrderExpiry) {
           throw new Error('Public order expiry worker is unavailable');
         }
+        /*
+         * LIBERAR ANTES DE EXPIRAR, e a ordem e a regra e nao uma coincidencia
+         * de leitura.
+         *
+         * As duas varreduras olham o MESMO conjunto — ticket `PENDING_REVIEW` —
+         * e um ticket pago que vence neste slot esta nas duas. `expireDue`
+         * move o status, e `releaseAfterPayment` exige `PENDING_REVIEW`: expirar
+         * primeiro fecharia a porta justamente para o pedido que tinha o melhor
+         * direito de passar, e o cliente que pagou receberia um estorno em vez
+         * do jantar.
+         *
+         * Uma falha na liberacao NAO impede a expiracao: sao dois efeitos
+         * independentes sobre linhas diferentes, e deixar de expirar tickets
+         * velhos porque uma filial falhou em liberar seria trocar um problema
+         * por outro maior.
+         */
+        const releasedResult = await this.publicOrderExpiry.releaseStrandedPaid(
+          scheduledAt,
+          execution,
+        );
         // `scheduledAt`, nao `new Date()`: o instante logico do slot e o mesmo
         // para todas as filiais da varredura.
         const result = await this.publicOrderExpiry.expireDue(
           scheduledAt,
           execution,
         );
-        return { ...result };
+        return {
+          ...result,
+          released: releasedResult.released,
+          releaseFailed: releasedResult.failed,
+        };
       }
       case BackgroundJobName.SinapsePatternRefresh: {
         return {

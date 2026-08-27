@@ -1,10 +1,23 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { PublicOrderTicketStatus } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { RefundIntentService } from '../payments/refund-intent.service';
+import {
+  PUBLIC_ORDER_RELEASE,
+  type PublicOrderRelease,
+} from '../payments/public-order-release.port';
+
+export type PublicOrderStrandedReleaseResult = {
+  /** Pares (tenant, filial) com ticket retido nesta varredura. */
+  branches: number;
+  /** Tickets pagos que ESTAVAM retidos e foram entregues a loja agora. */
+  released: number;
+  /** Filiais em que a varredura falhou; a proxima tenta de novo. */
+  failed: number;
+};
 
 export type PublicOrderExpiryResult = {
   /** Pares (tenant, filial) com ticket vencido nesta varredura. */
@@ -71,6 +84,24 @@ export class PublicOrderExpiryService {
     private readonly realtime: RealtimeService,
     private readonly audit: AuditLogService,
     @Optional() private readonly refunds?: RefundIntentService,
+    /*
+     * QUEM ENTREGA O PEDIDO PAGO A LOJA — a MESMA implementacao que a
+     * liquidacao usa, e nao uma copia.
+     *
+     * Injetado por INTERFACE e por token explicito: a implementacao concreta
+     * (`PublicOrderInboxService`) ja depende de `PaymentChargesService`, e
+     * amarrar a classe aqui puxaria metade do modulo de pagamentos para dentro
+     * de um job de varredura. A interface e a superficie inteira que este
+     * arquivo precisa — um metodo, idempotente por contrato.
+     *
+     * `@Optional()` pelo mesmo motivo de `refunds`: specs antigas constroem
+     * este servico a mao, e sem o parametro a varredura simplesmente nao acha
+     * ninguem para liberar e devolve zero — que e o comportamento certo para um
+     * processo que nao carrega o storefront.
+     */
+    @Optional()
+    @Inject(PUBLIC_ORDER_RELEASE)
+    private readonly release?: PublicOrderRelease,
   ) {}
 
   async expireDue(
@@ -179,5 +210,143 @@ export class PublicOrderExpiryService {
     }
 
     return { branches: scopes.length, expired, failed };
+  }
+
+  /**
+   * O PEDIDO QUE FOI PAGO E QUE NINGUEM ENTREGOU A LOJA.
+   *
+   * POR QUE ESTA VARREDURA PRECISOU EXISTIR. `publicOrderPaymentFirst` passou a
+   * nascer LIGADO em 27/08/2026, e com isso a retencao deixou de ser uma opcao
+   * que poucas filiais ligavam e virou o caminho normal de todo pedido pago
+   * online. Isso muda a gravidade de uma falha que sempre esteve la.
+   *
+   * O UNICO caminho que entrega um ticket retido a loja e
+   * `PublicOrderInboxService.releaseAfterPayment`, chamado pelo hub logo depois
+   * de a cobranca virar `PAID`. Essa chamada NAO propaga erro — de proposito,
+   * porque uma falha ali nao pode desfazer um pagamento que ja aconteceu. O
+   * preco desse desenho e que a falha fica muda: se o hub nao estiver ligado,
+   * se a chamada estourar, ou se o processo morrer entre a escrita do `PAID` e
+   * a liberacao, o cliente pagou e o pedido nunca aparece para ninguem.
+   *
+   * E NADA RETENTAVA. O reconciliador de cobrancas re-consulta o provedor para
+   * cobranca PENDENTE; cobranca ja `PAID` ele nao revisita, e nao deveria
+   * mesmo — o trabalho dele e descobrir pagamento, nao entregar pedido. Ficava
+   * um buraco entre os dois: dinheiro no lugar certo, comida que nunca foi
+   * feita, e ninguem varrendo o meio.
+   *
+   * POR QUE AQUI, e nao num job novo. Este servico ja varre exatamente o mesmo
+   * conjunto — ticket `PENDING_REVIEW` — sob a mesma lease, no mesmo slot, com
+   * o mesmo relogio injetado. Um job separado duplicaria a descoberta global
+   * (que e a parte cara e a unica que atravessa tenants) para reler as mesmas
+   * linhas meio minuto depois.
+   *
+   * ORDEM IMPORTA, e o chamador a respeita: liberar ANTES de expirar. Um ticket
+   * pago que vence no mesmo slot precisa chegar a loja, e nao virar estorno —
+   * `releaseAfterPayment` exige `PENDING_REVIEW`, entao expirar primeiro
+   * fecharia a porta para o pedido que tinha o melhor direito de passar.
+   *
+   * A LIBERACAO CONTINUA SENDO A DE SEMPRE. Este metodo nao escreve
+   * `releasedToStoreAt` com as proprias maos: ele descobre quem esta preso e
+   * chama o mesmo `releaseAfterPayment`, que ja carrega o CAS, a auditoria, o
+   * evento de tempo real e o aceite automatico. Duplicar aquilo aqui criaria
+   * dois lugares que precisam concordar sobre o que "chegar a loja" significa.
+   */
+  async releaseStrandedPaid(
+    now: Date,
+    execution?: BackgroundJobLeaseExecutionContext,
+  ): Promise<PublicOrderStrandedReleaseResult> {
+    execution?.signal.throwIfAborted();
+    if (!this.release) return { branches: 0, released: 0, failed: 0 };
+
+    /*
+     * A DESCOBERTA GLOBAL, e ela e a mesma da expiracao em forma e em escopo:
+     * le APENAS as chaves de escopo, e o trabalho roda uma filial por vez com
+     * `tenantId`/`branchId` explicitos. Esta declarada em
+     * `GLOBAL_SWEEP_ALLOWLIST` no gate de isolamento junto com a irma.
+     *
+     * `expiresAt: { gt: now }` estreita o conjunto ao que ainda pode virar
+     * pedido — e o mesmo recorte que `releaseAfterPayment` faria adiante, so
+     * que aplicado antes de ler qualquer linha.
+     */
+    const scopes = await this.prisma.publicOrderTicket.groupBy({
+      by: ['tenantId', 'branchId'],
+      where: {
+        status: PublicOrderTicketStatus.PENDING_REVIEW,
+        releasedToStoreAt: null,
+        expiresAt: { gt: now },
+      },
+      _count: { _all: true },
+    });
+
+    if (scopes.length === 0) return { branches: 0, released: 0, failed: 0 };
+
+    let released = 0;
+    let failed = 0;
+
+    for (const scope of scopes) {
+      execution?.signal.throwIfAborted();
+      const { tenantId, branchId } = scope;
+
+      try {
+        const presos = await this.prisma.publicOrderTicket.findMany({
+          where: {
+            tenantId,
+            branchId,
+            status: PublicOrderTicketStatus.PENDING_REVIEW,
+            releasedToStoreAt: null,
+            expiresAt: { gt: now },
+          },
+          select: { id: true },
+          orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }],
+        });
+        if (presos.length === 0) continue;
+
+        /*
+         * QUEM PAGOU, e a pergunta e feita ao BANCO e nao ao provedor.
+         *
+         * `PAID` nesta tabela ja significa "consultamos o provedor com a
+         * credencial da conta e o dinheiro entrou" — quem escreve esse estado e
+         * `settleIfPaid`, nunca um payload de webhook. Reconsultar o provedor
+         * aqui seria pagar de novo por uma resposta que ja temos gravada, e
+         * ainda por cima transformaria uma varredura de reparo numa varredura
+         * de rede.
+         */
+        const pagas = await this.prisma.paymentCharge.findMany({
+          where: {
+            tenantId,
+            branchId,
+            publicOrderTicketId: { in: presos.map((t) => t.id) },
+            status: 'PAID',
+          },
+          select: { publicOrderTicketId: true },
+        });
+
+        for (const ticketId of new Set(
+          pagas
+            .map((c) => c.publicOrderTicketId)
+            .filter((id): id is string => id !== null),
+        )) {
+          execution?.signal.throwIfAborted();
+          await this.release.releaseAfterPayment({
+            tenantId,
+            branchId,
+            ticketId,
+          });
+          released += 1;
+        }
+      } catch (error) {
+        // Uma filial que falha nao pode impedir as outras — mesma razao da
+        // expiracao. O CAS de `releaseAfterPayment` garante que a proxima
+        // varredura retoma sem entregar nada duas vezes.
+        failed += 1;
+        this.logger.warn(
+          `Falha ao liberar tickets pagos retidos (tenant=${tenantId} branch=${branchId}): ${
+            error instanceof Error ? error.message : 'erro desconhecido'
+          }`,
+        );
+      }
+    }
+
+    return { branches: scopes.length, released, failed };
   }
 }
