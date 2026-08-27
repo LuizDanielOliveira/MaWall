@@ -1945,6 +1945,7 @@ export class PublicOrderService {
     store: ResolvedStore,
     receipt: PublicOrderAccepted,
     dto: CreatePublicOrderDto,
+    sourceIp?: string,
   ): Promise<PublicOrderAccepted> {
     const chargeId = publicOrderCardChargeOf(receipt);
     if (!chargeId) return receipt;
@@ -1994,6 +1995,30 @@ export class PublicOrderService {
        * dado novo — informacao que ja estava aqui e nao viajava.
        */
       buyerName: dto.customerName,
+      /*
+       * TELEFONE E IP — nenhum dos dois e coleta nova.
+       *
+       * O telefone a loja ja EXIGE no checkout (sem ele o pedido nem e
+       * aceito), e o IP ja chega neste processo porque a guarda de tentativas
+       * o usa. O que nao acontecia era eles viajarem ate a analise de risco: um
+       * comprador com nome, telefone e origem e uma pessoa; um comprador sem
+       * nada e um numero de cartao.
+       *
+       * O IP ATRAVESSA E NAO FICA. Sob a LGPD a distincao e o ponto todo: para
+       * reconhecer um repetidor o produto guarda so o HASH com sal por filial
+       * (`hashIp` logo abaixo), e e o hash que vira coluna. Em claro ele so vai
+       * para o operador que ja processa este pagamento, que precisa do endereco
+       * para decidir risco. Nao ha caminho daqui para o banco.
+       */
+      buyerPhone: dto.customerPhone,
+      buyerIp: sourceIp ?? null,
+      /*
+       * O NOME DA LOJA NA FATURA, e nao o do intermediario. Uma linha que o
+       * cliente nao reconhece na fatura e o comeco de um chargeback por "nao
+       * fui eu" — e chargeback estraga a reputacao da conta com o mesmo motor
+       * que decide as proximas aprovacoes.
+       */
+      statementDescriptor: store.name,
       deviceId: dto.card.deviceId ?? null,
       items: await this.itensDoTicket(store, receipt),
       description: `Pedido ${store.slug}`.slice(0, 100),
