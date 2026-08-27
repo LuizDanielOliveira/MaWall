@@ -2158,6 +2158,16 @@ export class PaymentChargesService {
      * para mostrar.
      */
     if (result.outcome === 'DECLINED') {
+      // O mesmo marcador higienizado da coluna, agora tambem no log: sem ele,
+      // saber POR QUE o provedor recusou exigia abrir o banco de producao —
+      // que foi exatamente o buraco do diagnostico de 27/08.
+      this.logger.warn(
+        JSON.stringify({
+          event: 'card_charge_declined',
+          chargeRef: opaqueOperationalRef(charge.id),
+          reason: marcadorDeRecusa(result),
+        }),
+      );
       await this.prisma.paymentCharge.update({
         where: {
           tenantId_branchId_id: {
