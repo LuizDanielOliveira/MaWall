@@ -116,6 +116,29 @@ const MENU_CARD_SDK_ORIGIN = "https://sdk.mercadopago.com";
 const MENU_CARD_API_ORIGIN = "https://api.mercadopago.com";
 
 /*
+ * THE TWO FIELD ORIGINS — found by measuring, not by reading.
+ *
+ * The paragraph above says the SDK needs two origins. It needed four, and
+ * nobody knew because nobody had opened this storefront in a real browser. When
+ * someone finally did, the card form rendered and **would not accept a single
+ * keystroke** — no payment error at all, because nothing got near paying.
+ *
+ * The SDK does not serve the secure-field documents from its CDN. Before
+ * creating each iframe it preflights with `fetch` and points the iframe `src`
+ * at whichever URL answered: in production `secure-fields.mercadopago.com`,
+ * falling back to `api-static.mercadopago.com/secure-fields`. Both belong in
+ * `connect-src` (the preflight is a fetch) AND in `frame-src` (the src comes
+ * from whichever answered — the fallback included, which is used precisely when
+ * the first one fails and nobody is watching).
+ */
+const MENU_CARD_FIELDS_ORIGIN = "https://secure-fields.mercadopago.com";
+const MENU_CARD_ASSETS_ORIGIN = "https://api-static.mercadopago.com";
+const MENU_CARD_FRAME_ORIGINS = [
+  MENU_CARD_FIELDS_ORIGIN,
+  MENU_CARD_ASSETS_ORIGIN,
+];
+
+/*
  * The two of them, on ONE line, and the formatting is load-bearing.
  *
  * The contract test in `apps/menu/src/state/card-tokenization.test.ts` reads
@@ -128,7 +151,11 @@ const MENU_CARD_API_ORIGIN = "https://api.mercadopago.com";
 const MENU_CARD_ORIGINS = [MENU_CARD_SDK_ORIGIN, MENU_CARD_API_ORIGIN];
 
 function menuContentSecurityPolicy(env) {
-  const connectSources = new Set(["'self'", ...MENU_CARD_ORIGINS]);
+  const connectSources = new Set([
+    "'self'",
+    ...MENU_CARD_ORIGINS,
+    ...MENU_CARD_FRAME_ORIGINS,
+  ]);
   if (env.VITE_API_URL) {
     try {
       connectSources.add(new URL(env.VITE_API_URL).origin);
@@ -143,10 +170,12 @@ function menuContentSecurityPolicy(env) {
     "img-src 'self' data: https:",
     "font-src 'self' data:",
     `connect-src ${[...connectSources].join(" ")}`,
-    // The three Secure Fields iframes are born from this origin. The card
+    // The three Secure Fields iframes are born from these origins. The card
     // number, expiry and security code live inside documents served by the
-    // provider — never by us, and never inside our JavaScript's reach.
-    `frame-src ${MENU_CARD_SDK_ORIGIN}`,
+    // provider — never by us, and never inside our JavaScript's reach. The CDN
+    // stays listed because the SDK itself is framed from it; the field
+    // documents come from the other two. See MENU_CARD_FIELDS_ORIGIN.
+    `frame-src ${[MENU_CARD_SDK_ORIGIN, ...MENU_CARD_FRAME_ORIGINS].join(" ")}`,
     "base-uri 'none'",
     "form-action 'none'",
     "object-src 'none'",
