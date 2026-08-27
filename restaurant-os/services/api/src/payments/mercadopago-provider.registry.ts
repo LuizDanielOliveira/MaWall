@@ -103,6 +103,31 @@ export function ambienteDoToken(token: string): PixOnlineEnvironment {
 }
 
 /**
+ * O AMBIENTE DA CHAVE PUBLICA — a outra metade do par, e ela nao era olhada.
+ *
+ * O Mercado Pago prefixa as DUAS credenciais pelo ambiente: `TEST-` em teste,
+ * `APP_USR-` em producao. Ate 27/08/2026 so o token era lido; a chave publica
+ * era gravada e repassada ao navegador sem ninguem perguntar de onde ela vinha.
+ *
+ * O DEFEITO QUE ISSO PRODUZ e da pior especie: silencioso, por transacao, e
+ * indistinguivel de um cartao ruim. Com a chave de TESTE e o token de PRODUCAO
+ * (ou o inverso), o navegador tokeniza contra um ambiente e a API cobra no
+ * outro. O provedor recusa — corretamente — e o cliente le "confira os dados do
+ * cartao" sobre dezesseis digitos que estao certos. O lojista ve recusa em
+ * serie e conclui que "o cartao nao funciona".
+ *
+ * As duas chegam na MESMA escrita do vinculo, entao divergir exige um vinculo
+ * feito pela metade, uma copia manual no cofre, ou uma aplicacao de teste
+ * autorizada por engano no painel do provedor. Nenhuma dessas e exotica — a
+ * ultima e literalmente um clique no lugar errado durante o OAuth.
+ */
+export function ambienteDaChavePublica(
+  publicKey: string,
+): PixOnlineEnvironment {
+  return publicKey.startsWith('TEST-') ? 'sandbox' : 'production';
+}
+
+/**
  * A CONTA ABERTA — um retrato so, para os dois trilhos.
  *
  * `publicKey` viaja junto de proposito, mesmo o Pix nao usando: ela e um campo
@@ -119,9 +144,7 @@ export interface ContaDoMercadoPago {
 }
 
 export type MercadoPagoAccountFailure =
-  | 'NO_ACCOUNT_LINKED'
-  | 'ACCOUNT_REVOKED'
-  | 'CREDENTIAL_UNREADABLE';
+  'NO_ACCOUNT_LINKED' | 'ACCOUNT_REVOKED' | 'CREDENTIAL_UNREADABLE';
 
 /**
  * Recusa NEUTRA de trilho. Cada registry a traduz para o vocabulario da sua
@@ -258,7 +281,11 @@ export class MercadoPagoProviderRegistry implements PixOnlineProviderRegistry {
     let conta: ContaDoMercadoPago;
     try {
       conta = await resolverContaDoMercadoPago(
-        { prisma: this.prisma, secrets: this.secrets, refresher: this.refresher },
+        {
+          prisma: this.prisma,
+          secrets: this.secrets,
+          refresher: this.refresher,
+        },
         scope,
       );
     } catch (error) {

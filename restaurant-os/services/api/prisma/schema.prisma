@@ -1508,9 +1508,22 @@ model BranchSettings {
   /// vai ser pago na porta seria segurar para sempre um pagamento que, por
   /// definicao, so acontece na entrega.
   ///
-  /// NASCE DESLIGADO: ligar por default mudaria em silencio o comportamento de
-  /// toda loja que hoje aceita primeiro e cobra depois.
-  publicOrderPaymentFirst Boolean @default(false)
+  /// NASCE LIGADO desde 27/08/2026, e ate entao nascia desligado — a troca vale
+  /// registrar porque o argumento antigo era da familia certa e mesmo assim
+  /// estava errado. Ele dizia: "ligar por default mudaria em silencio o
+  /// comportamento de toda loja que hoje aceita primeiro e cobra depois". Nao
+  /// existe tal loja neste caminho: a chave so alcanca pedido pago ONLINE pelo
+  /// link, e esse trilho nasceu na mesma semana. O default `false` nao
+  /// preservava habito de ninguem — entregava comida de graca para quem
+  /// clicasse em "Pix" e fechasse a aba.
+  ///
+  /// A RETENCAO PRECISA DE UMA REDE, e ela existe: se a liberacao falhar depois
+  /// do dinheiro entrar, o pedido pago ficaria retido para sempre. Ver
+  /// `PublicOrderExpiryService.releaseStrandedPaid`, a varredura que devolve a
+  /// loja o ticket pago que ninguem liberou. Ela e o que torna este default
+  /// defensavel: sem ela, uma falha rara e opcional viraria uma falha rara
+  /// obrigatoria para toda a frota.
+  publicOrderPaymentFirst Boolean @default(true)
 
   /// AS TRES FORMAS DA PORTA, cada uma com o seu interruptor.
   ///

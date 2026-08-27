@@ -99,9 +99,12 @@ const GLOBAL_SWEEP_ALLOWLIST = [
     model: "PublicOrderTicket",
     operation: "groupBy",
     reason:
-      "Descoberta do job de expiração: precisa saber QUAIS (tenant, filial) têm " +
-      "ticket vencido antes de expirar cada uma com escopo explícito. Lê apenas " +
-      "as chaves de escopo e a contagem; a transição roda uma filial por vez.",
+      "Descoberta das DUAS varreduras deste arquivo, e as duas têm a mesma forma: " +
+      "precisam saber QUAIS (tenant, filial) têm trabalho antes de processar cada " +
+      "uma com escopo explícito. `expireDue` procura ticket vencido; " +
+      "`releaseStrandedPaid` procura ticket retido cuja cobrança já foi paga — o " +
+      "pedido que o cliente pagou e que ninguém entregou à loja. Ambas leem apenas " +
+      "as chaves de escopo e a contagem; o trabalho roda uma filial por vez.",
   },
 ];
 

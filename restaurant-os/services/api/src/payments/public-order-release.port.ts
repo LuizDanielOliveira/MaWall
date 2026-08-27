@@ -51,6 +51,17 @@ export interface PublicOrderRelease {
 }
 
 /**
+ * O token de injecao da porta.
+ *
+ * Existe porque `PublicOrderRelease` e uma INTERFACE, e interface some na
+ * compilacao — o Nest nao tem o que procurar no grafo. O alvo e sempre o mesmo
+ * objeto que o hub ja usa (`PublicOrderInboxService`); o token so permite que
+ * um segundo consumidor peca a porta sem importar a classe concreta e arrastar
+ * as dependencias dela junto. Ver `PublicOrderExpiryService.releaseStrandedPaid`.
+ */
+export const PUBLIC_ORDER_RELEASE = Symbol('PUBLIC_ORDER_RELEASE');
+
+/**
  * O ponto de encontro. Provider do modulo de pagamentos, preenchido pelo
  * storefront no boot.
  */
@@ -88,8 +99,16 @@ export class PublicOrderReleaseHub implements PublicOrderRelease {
        * cobranca. Propagar o erro daqui faria a liquidacao inteira ser
        * desfeita e retentada, e a proxima tentativa toparia com a mesma linha
        * ja paga. O ticket que ficou para tras volta na varredura de
-       * conciliacao, que e onde ele aparece como pre-pagamento pago esperando
-       * decisao.
+       * `PublicOrderExpiryService.releaseStrandedPaid`, que procura exatamente
+       * por isto: ticket retido cuja cobranca esta `PAID`.
+       *
+       * ATE 27/08/2026 ESTA FRASE ERA UMA PROMESSA SEM DONO. Ela dizia que o
+       * ticket "volta na varredura de conciliacao" — e nenhuma varredura
+       * olhava para `releasedToStoreAt`. O reconciliador re-consulta cobranca
+       * PENDENTE; cobranca ja paga ele nao revisita. O pedido ficava preso para
+       * sempre, com o dinheiro no lugar certo. A varredura citada acima e o que
+       * tornou esta frase verdadeira, e ela subiu junto com o default que
+       * transformou a retencao no caminho normal.
        */
       this.logger.error(
         JSON.stringify({

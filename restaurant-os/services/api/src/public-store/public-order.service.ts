@@ -1881,6 +1881,66 @@ export class PublicOrderService {
    *    "recusado" aqui seria mentir para quem talvez tenha sido cobrado; dizer
    *    "pago" seria pior.
    */
+  /**
+   * OS ITENS QUE JA ESTAO CONGELADOS NO TICKET, no formato do provedor.
+   *
+   * NENHUM DADO NOVO ATRAVESSA NADA. `itemsSnapshot` e o instantaneo que o
+   * proprio pedido gravou — nome e preco como o cliente os viu — e ele ja mora
+   * na nossa tabela. O que muda e que essa informacao passa a VIAJAR para a
+   * analise de risco, onde ate agora chegava uma cobranca sem descricao de item
+   * nenhuma: do ponto de vista do motor de risco, indistinguivel de um teste de
+   * cartao roubado.
+   *
+   * UMA LEITURA A MAIS numa chamada que ja vai a rede do provedor — indexada
+   * por id, e o custo dela desaparece ao lado do round-trip que vem em seguida.
+   *
+   * FALHA PARA `undefined`, e nunca para excecao: item na analise de risco e
+   * melhora de aprovacao, nao pre-requisito de cobranca. Derrubar um pagamento
+   * porque a leitura decorativa falhou seria trocar uma venda por um enfeite.
+   */
+  private async itensDoTicket(
+    store: ResolvedStore,
+    receipt: PublicOrderAccepted,
+  ): Promise<
+    | ReadonlyArray<{ title: string; quantity: number; unitPriceCents: number }>
+    | undefined
+  > {
+    const ticketId = publicOrderReceiptTicketOf(receipt);
+    if (!ticketId) return undefined;
+    try {
+      const ticket = await this.prisma.publicOrderTicket.findFirst({
+        where: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          id: ticketId,
+        },
+        select: { itemsSnapshot: true },
+      });
+      const linhas = ticket?.itemsSnapshot;
+      if (!Array.isArray(linhas)) return undefined;
+      const itens = linhas.flatMap((linha) => {
+        if (typeof linha !== 'object' || linha === null) return [];
+        const { name, quantity, unitPriceCents } = linha as Record<
+          string,
+          unknown
+        >;
+        if (typeof name !== 'string' || !name) return [];
+        if (!Number.isSafeInteger(quantity) || Number(quantity) <= 0) return [];
+        if (!Number.isSafeInteger(unitPriceCents)) return [];
+        return [
+          {
+            title: name,
+            quantity: Number(quantity),
+            unitPriceCents: Number(unitPriceCents),
+          },
+        ];
+      });
+      return itens.length ? itens : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   async cobrarCartaoSeNecessario(
     store: ResolvedStore,
     receipt: PublicOrderAccepted,
@@ -1911,6 +1971,31 @@ export class PublicOrderService {
       issuerId: dto.card.issuerId ?? null,
       payerEmail: dto.card.payerEmail ?? null,
       payerDocument: dto.card.payerDocument ?? null,
+      /*
+       * TRES SINAIS DE APROVACAO, e nenhum deles e dado de portador.
+       *
+       * O PROBLEMA QUE ELES RESOLVEM foi medido ao vivo: a primeira cobranca
+       * real desta loja voltou `cc_rejected_high_risk` — o antifraude do
+       * provedor recusando, e nao o banco emissor. Uma cobranca sem perfil de
+       * dispositivo, sem nome de comprador e sem descricao de item e, do ponto
+       * de vista do motor de risco, indistinguivel de um teste de cartao
+       * roubado.
+       *
+       * `buyerName` e o nome do PEDIDO e nunca o do titular do cartao — a
+       * distincao esta escrita na porta e custou uma volta atras: o nome do
+       * titular foi retirado do caminho do servidor de proposito, por escopo
+       * PCI, e o provedor ja o recebe na tokenizacao.
+       *
+       * `deviceId` atravessa opaco ate o cabecalho `X-meli-session-id`.
+       * Ausencia e legitima e nao bloqueia.
+       *
+       * OS ITENS JA SAO NOSSOS: e o mesmo instantaneo que o ticket congelou,
+       * recortado para o formato do provedor. Nenhuma consulta nova, nenhum
+       * dado novo — informacao que ja estava aqui e nao viajava.
+       */
+      buyerName: dto.customerName,
+      deviceId: dto.card.deviceId ?? null,
+      items: await this.itensDoTicket(store, receipt),
       description: `Pedido ${store.slug}`.slice(0, 100),
     });
 

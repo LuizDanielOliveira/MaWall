@@ -21,6 +21,7 @@
 
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import {
   brotliCompressSync,
@@ -460,6 +461,87 @@ async function storefrontHtml(html, pathname) {
   return injectStorefrontMeta(html, store, storeCanonicalUrl(slug));
 }
 
+/**
+ * O PERFIL DE DISPOSITIVO DO PROVEDOR — e como consegui-lo sem `'unsafe-inline'`.
+ *
+ * O PROBLEMA, MEDIDO AO VIVO. A primeira cobranca real desta loja voltou
+ * `cc_rejected_high_risk`: o antifraude do Mercado Pago recusando, e nao o
+ * banco emissor. Uma das entradas que mais pesam naquela decisao e o PERFIL DE
+ * DISPOSITIVO — e a nossa cobranca nao mandava nenhum.
+ *
+ * POR QUE NAO BASTAVA LIGAR O QUE O SDK JA TEM. `MercadoPago.js` coleta o
+ * perfil sozinho quando `advancedFraudPrevention` esta ligado, e nos o
+ * DESLIGAMOS de proposito (ver `createCardSdk`): aquele caminho busca um widget
+ * e o executa como `<script>` INLINE no `<head>` da loja. Permitir isso custaria
+ * `'unsafe-inline'` em `script-src`, na tela que recebe cartao, e o conteudo e
+ * dinamico — nem hash resolve.
+ *
+ * O QUE MUDA AQUI. O `security.js` e script EXTERNO e, lido do bundle servido
+ * em producao, ele faz uma coisa decisiva:
+ *
+ *     a = document.currentScript && document.currentScript.nonce || ""
+ *     "" != a && d.setAttribute("nonce", a)
+ *
+ * Ele PROPAGA o nonce da propria tag para o widget que injeta. Com um nonce por
+ * requisicao, a loja recebe o mesmo dado antifraude e a politica continua sem
+ * `'unsafe-inline'` — nenhum script injetado por terceiro executa, porque
+ * nenhum terceiro sabe o nonce deste carregamento.
+ *
+ * NONCE POR REQUISICAO, E ISSO E O PONTO INTEIRO. Um valor fixo no HTML
+ * construido seria `'unsafe-inline'` com cerimonia: qualquer injecao leria o
+ * nonce do proprio DOM e o carimbaria em si mesma. So um valor novo, aleatorio
+ * e imprevisivel a cada resposta separa "script que a loja mandou" de "script
+ * que alguem enfiou".
+ *
+ * POR QUE AQUI E NAO NO BUILD. `index.html` e artefato estatico e igual para
+ * todo mundo; nonce e propriedade da RESPOSTA. Este servidor ja reescreve o
+ * HTML por requisicao (identidade da loja, endurecimento de tracking) antes de
+ * comprimir — a maquina existe, e esta funcao entra na mesma esteira.
+ *
+ * SEM ESTE SERVIDOR, NADA DISSO ACONTECE, e o desfecho e o certo: o artefato
+ * estatico continua sem a tag e sem nonce nenhum, entao um host que sirva
+ * `dist/` cru entrega uma loja sem perfil de dispositivo — pior nota de risco,
+ * nenhuma brecha.
+ */
+const DEVICE_PROFILE_ORIGIN = 'https://www.mercadopago.com';
+const DEVICE_PROFILE_SCRIPT = `${DEVICE_PROFILE_ORIGIN}/v2/security.js`;
+
+/** O `script-src` que o build grava, e que esta funcao substitui. */
+const BUILT_SCRIPT_SRC = "script-src 'self' https://sdk.mercadopago.com";
+
+/**
+ * Costura o nonce na politica e a tag no `<head>`.
+ *
+ * Devolve o HTML INTOCADO quando nao encontra o `script-src` esperado. Um build
+ * cuja politica mudou de forma nao pode receber uma tag que a politica nao
+ * autoriza: o resultado seria um erro de CSP no console de todo cliente, sobre
+ * uma tag que nao ia funcionar mesmo. Falhar quieto e deixar a loja como estava
+ * e o unico desfecho que nao piora nada.
+ */
+export function withDeviceProfile(html, nonce) {
+  if (!html.includes(BUILT_SCRIPT_SRC)) return html;
+  if (!/<\/head>/iu.test(html)) return html;
+  const politica = html.replace(
+    BUILT_SCRIPT_SRC,
+    `script-src 'nonce-${nonce}' 'self' https://sdk.mercadopago.com ${DEVICE_PROFILE_ORIGIN}`,
+  );
+  /*
+   * `view` e `output` sao lidos pelo proprio script (`getAttribute`), e
+   * `output="deviceId"` e o que faz ele publicar `window.MP_DEVICE_SESSION_ID`
+   * — que e o unico jeito de a vitrine ler o valor. `async` porque nada na
+   * primeira pintura depende dele.
+   */
+  return politica.replace(
+    /<\/head>/iu,
+    `<script src="${DEVICE_PROFILE_SCRIPT}" view="checkout" output="deviceId" nonce="${nonce}" async></script></head>`,
+  );
+}
+
+/** Nonce de uso unico. 128 bits: adivinhar nao e um caminho de ataque. */
+export function cspNonce() {
+  return randomBytes(16).toString('base64');
+}
+
 const CONTENT_TYPES = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.html', 'text/html; charset=utf-8'],
@@ -742,10 +824,17 @@ export function createSpaServer(distribution = DIST) {
       // endurecimento do tracking vem DEPOIS da identidade, para valer também
       // sobre o canonical que ela injeta.
       if (extension === '.html') {
+        // O perfil de dispositivo entra POR ULTIMO: ele reescreve o
+        // `script-src` da politica, e fazer isso antes da identidade da loja
+        // deixaria a injecao de meta tags operando sobre um HTML que ja mudou
+        // de forma.
         raw = Buffer.from(
-          hardenTrackingHtml(
-            await storefrontHtml(raw.toString('utf8'), pathname),
-            pathname,
+          withDeviceProfile(
+            hardenTrackingHtml(
+              await storefrontHtml(raw.toString('utf8'), pathname),
+              pathname,
+            ),
+            cspNonce(),
           ),
           'utf8',
         );

@@ -1878,6 +1878,20 @@ export class PaymentChargesService {
     payerEmail?: string | null;
     /** CPF do titular, so digitos, quando informado. */
     payerDocument?: string | null;
+    /**
+     * Nome de quem fez o PEDIDO — nunca o do titular do cartao. Ver `buyerName`
+     * na porta: o nome do titular foi retirado deste caminho de proposito, e
+     * traze-lo de volta desfaria a decisao explicada logo acima.
+     */
+    buyerName?: string | null;
+    /** Perfil de dispositivo do navegador. Opaco aqui. Ver a porta. */
+    deviceId?: string | null;
+    /** O que esta sendo comprado, para a analise de risco. Ver a porta. */
+    items?: ReadonlyArray<{
+      title: string;
+      quantity: number;
+      unitPriceCents: number;
+    }>;
     description?: string;
   }): Promise<
     | { outcome: 'paid'; chargeId: string }
@@ -1980,6 +1994,9 @@ export class PaymentChargesService {
          */
         payerEmail: input.payerEmail?.trim() || PAGADOR_SEM_EMAIL,
         payerDocument: input.payerDocument ?? null,
+        buyerName: input.buyerName ?? null,
+        deviceId: input.deviceId ?? null,
+        ...(input.items?.length ? { items: input.items } : {}),
         ...(input.description ? { description: input.description } : {}),
         idempotencyKey: charge.id,
       });

@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import {
+  cspNonce,
   hardenTrackingHtml,
   injectStorefrontMeta,
   resolvePublicOrigin,
   storeCanonicalUrl,
+  withDeviceProfile,
 } from './serve.mjs';
 
 /** Onde mora o servidor, para as provas que precisam de uma cópia NOVA dele. */
@@ -820,4 +823,97 @@ test('nome com </script> nao consegue fechar a ficha e abrir um script', () => {
   const ficha = fichaDe(html);
   assert.equal(ficha.name, nome);
   assert.equal(ficha.telephone, '</script><img src=x onerror=alert(1)>');
+});
+
+/* ──────────────────  O PERFIL DE DISPOSITIVO E O NONCE  ────────────────── */
+
+/**
+ * O ANTIFRAUDE DO PROVEDOR SEM `'unsafe-inline'`.
+ *
+ * A primeira cobranca real desta loja voltou `cc_rejected_high_risk` — o
+ * antifraude do Mercado Pago recusando, e nao o banco emissor. O perfil de
+ * dispositivo e uma das entradas que mais pesam naquela decisao, e nao estava
+ * indo nenhuma: a coleta automatica do SDK injeta um `<script>` INLINE, e nos a
+ * desligamos de proposito para nao precisar de `'unsafe-inline'` na tela que
+ * recebe cartao.
+ *
+ * O `security.js` resolve isso porque propaga o `nonce` da propria tag para o
+ * widget que injeta. Estes testes protegem as tres coisas que fazem esse
+ * arranjo valer: o nonce e NOVO a cada resposta, a politica passa a
+ * autoriza-lo, e um build de forma inesperada nao ganha uma tag que a politica
+ * dele nao permite.
+ */
+
+const CSP_DO_BUILD =
+  "default-src 'self'; script-src 'self' https://sdk.mercadopago.com; base-uri 'none'";
+const PAGINA = `<html><head><meta http-equiv="Content-Security-Policy" content="${CSP_DO_BUILD}"></head><body></body></html>`;
+
+test('o nonce autoriza a tag do provedor, e so ela', () => {
+  const html = withDeviceProfile(PAGINA, 'NONCE-DE-TESTE');
+  assert.match(
+    html,
+    /script-src 'nonce-NONCE-DE-TESTE' 'self' https:\/\/sdk\.mercadopago\.com https:\/\/www\.mercadopago\.com/u,
+  );
+  assert.match(
+    html,
+    /<script src="https:\/\/www\.mercadopago\.com\/v2\/security\.js" view="checkout" output="deviceId" nonce="NONCE-DE-TESTE" async><\/script><\/head>/u,
+  );
+  // `'unsafe-inline'` NUNCA entra. Se um dia entrar, o arranjo inteiro perdeu o
+  // sentido: o nonce existe justamente para nao precisar dele.
+  assert.equal(html.includes("'unsafe-inline'"), false);
+});
+
+test('cada resposta recebe um nonce novo e imprevisivel', () => {
+  /*
+   * O PONTO INTEIRO DO MECANISMO. Um valor fixo no HTML construido seria
+   * `'unsafe-inline'` com cerimonia: qualquer injecao leria o nonce do proprio
+   * DOM e o carimbaria em si mesma. So um valor novo por resposta separa
+   * "script que a loja mandou" de "script que alguem enfiou".
+   */
+  const amostra = new Set(Array.from({ length: 200 }, () => cspNonce()));
+  assert.equal(amostra.size, 200);
+  for (const nonce of amostra) {
+    // 16 bytes em base64. Adivinhar nao e um caminho de ataque.
+    assert.match(nonce, /^[A-Za-z0-9+/]{22}==$/u);
+  }
+});
+
+test('build de forma inesperada fica INTOCADO, sem tag e sem nonce', () => {
+  /*
+   * Uma politica que mudou de forma nao pode receber uma tag que ela nao
+   * autoriza: o resultado seria um erro de CSP no console de todo cliente,
+   * sobre um script que nao ia rodar mesmo. Falhar quieto e deixar a loja como
+   * estava e o unico desfecho que nao piora nada.
+   */
+  const outraPolitica = '<html><head><meta content="script-src \'self\'"></head></html>';
+  assert.equal(withDeviceProfile(outraPolitica, 'X'), outraPolitica);
+  const semHead = `<html><body>${CSP_DO_BUILD}</body></html>`;
+  assert.equal(withDeviceProfile(semHead, 'X'), semHead);
+});
+
+test('CONTRATO: o script-src que o servidor procura e o que o build escreve', () => {
+  /*
+   * ACOPLAMENTO NOVO, E ELE E DE TEXTO. `serve.mjs` reescreve a politica
+   * procurando uma string exata; `vite.config.ts` e quem a escreve. Divergir
+   * nao quebra nada visivelmente — a loja continua abrindo, o `withDeviceProfile`
+   * devolve o HTML intocado, e o perfil de dispositivo simplesmente para de ser
+   * coletado. Uma piora silenciosa na aprovacao de cartao, sem nenhum sintoma
+   * ate alguem comparar duas taxas.
+   */
+  const vite = readFileSync(new URL('./vite.config.ts', import.meta.url), 'utf8');
+  assert.ok(
+    vite.includes("`script-src 'self' ${CARD_SDK_ORIGIN}`"),
+    'vite.config.ts mudou a forma do script-src; ajuste BUILT_SCRIPT_SRC em serve.mjs',
+  );
+  assert.ok(
+    vite.includes("const CARD_SDK_ORIGIN = 'https://sdk.mercadopago.com'"),
+    'a origem do SDK mudou; ajuste BUILT_SCRIPT_SRC em serve.mjs',
+  );
+  const serve = readFileSync(new URL('./serve.mjs', import.meta.url), 'utf8');
+  assert.ok(
+    serve.includes(
+      `const BUILT_SCRIPT_SRC = "script-src 'self' https://sdk.mercadopago.com"`,
+    ),
+    'serve.mjs precisa procurar exatamente o script-src que o build escreve',
+  );
 });

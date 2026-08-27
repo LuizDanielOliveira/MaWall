@@ -207,7 +207,7 @@ test('o SDK nasce amarrado a chave publica DA CONTA QUE RECEBE', () => {
 
 /* ────────────────────────  O PACOTE QUE SAI  ──────────────────────── */
 
-test('so o token sai: o pacote tem exatamente os seis campos do contrato', async () => {
+test('so o token sai: o pacote tem exatamente os sete campos do contrato', async () => {
   /*
    * A fronteira do escopo PCI é, literalmente, a lista de campos que sai daqui.
    * Um campo a mais — nem que fosse "só os quatro últimos dígitos" — é um dado
@@ -222,7 +222,22 @@ test('so o token sai: o pacote tem exatamente os seis campos do contrato', async
   });
 
   assert.ok(result.ok);
+  /*
+   * SETE CAMPOS DESDE 27/08/2026 — eram seis, e o campo novo e `deviceId`.
+   *
+   * Esta lista e o contrato inteiro da fronteira: o que sai daqui e tudo o que
+   * o servidor recebe sobre o cartao. Ela e afirmada por IGUALDADE e nao por
+   * "contem", e e por isso que este teste ficou vermelho no minuto em que o
+   * campo entrou — que e exatamente o que se quer de uma lista assim.
+   *
+   * `deviceId` NAO E DADO DE PORTADOR: e o perfil de dispositivo que o
+   * `security.js` do provedor publica, opaco para esta loja, e existe porque a
+   * primeira cobranca real voltou `cc_rejected_high_risk` sem nenhum sinal
+   * antifraude no caminho. Repare no que continua NAO estando aqui: numero,
+   * validade e codigo de seguranca — a prova logo abaixo cuida disso.
+   */
   assert.deepEqual(Object.keys(result.sealed).sort(), [
+    'deviceId',
     'installments',
     'issuerId',
     'payerDocument',

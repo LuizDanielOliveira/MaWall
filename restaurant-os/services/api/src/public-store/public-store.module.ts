@@ -17,6 +17,7 @@ import { StorefrontFunnelService } from './storefront-funnel.service';
 import { PublicOrderExpiryService } from './public-order-expiry.service';
 import { PublicOrderInboxController } from './public-order-inbox.controller';
 import { PublicOrderInboxService } from './public-order-inbox.service';
+import { PUBLIC_ORDER_RELEASE } from '../payments/public-order-release.port';
 import { PublicOrderService } from './public-order.service';
 import { PublicStoreResolverService } from './public-store-resolver.service';
 import { PublicStoreController } from './public-store.controller';
@@ -90,6 +91,24 @@ import { StorefrontAdminService } from './storefront-admin.service';
     CheckoutAttemptGuardService,
     PublicOrderService,
     PublicOrderInboxService,
+    /*
+     * A PORTA DE LIBERACAO, apontada para o inbox que ja esta no grafo.
+     *
+     * `useExisting` e nao `useClass`: precisa ser a MESMA instancia que o hub
+     * de pagamentos recebe em `onModuleInit`. Duas instancias entregariam o
+     * mesmo pedido por dois caminhos que nao se enxergam, e o CAS de
+     * `releaseAfterPayment` protege o banco mas nao protege o operador de
+     * receber dois avisos.
+     *
+     * Quem consome e `PublicOrderExpiryService`, para a varredura de reparo.
+     * Ele pede a INTERFACE por token em vez de injetar a classe: o inbox
+     * arrasta `PaymentChargesService`, `DirectOrderService` e o roteirizador
+     * atras dele, e um job de varredura nao precisa de nada disso no tipo.
+     */
+    {
+      provide: PUBLIC_ORDER_RELEASE,
+      useExisting: PublicOrderInboxService,
+    },
     PublicOrderExpiryService,
     StorefrontAdminService,
   ],
