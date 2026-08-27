@@ -147,9 +147,55 @@ export const EMPTY_CARD_HOLDER_FIELDS: CardHolderFields = Object.freeze({
  * `createCardSdk`). Fingir aqui uma validação que não temos como fazer daria ao
  * checkout um "está tudo certo" que o SDK contradiz meio segundo depois.
  */
+/**
+ * A LOJA ESTA NO AMBIENTE DE TESTE DO PROVEDOR?
+ *
+ * O provedor prefixa a chave publica pelo ambiente (`TEST-` em teste,
+ * `APP_USR-` em producao), e o produto inteiro ja deriva o ambiente dai —
+ * `online-card-policy.ts` no servidor faz a mesma leitura, e o registry recusa
+ * quando as duas metades da credencial discordam. Repetir a leitura aqui nao
+ * inventa configuracao nova: le o mesmo byte que ja decide tudo.
+ */
+export function ehAmbienteDeTeste(publicKey: string): boolean {
+  return publicKey.startsWith('TEST-');
+}
+
 export function holderFieldError(
   fields: CardHolderFields,
+  publicKey = '',
 ): { field: CardHolderField; message: string } | null {
+  /*
+   * EM TESTE, O NOME NAO E UM NOME — E UM COMANDO.
+   *
+   * O provedor decide o desfecho do cartao de teste pelo que esta escrito no
+   * campo do titular: `APRO` aprova, `FUND` recusa por limite, `CALL` manda
+   * ligar para o banco, `OTHE` recusa generico. Sao quatro letras, sem
+   * sobrenome — e a regra de producao logo abaixo exige duas palavras e cinco
+   * caracteres.
+   *
+   * O RESULTADO ERA UM SANDBOX INUTILIZAVEL: a loja podia vincular uma conta de
+   * teste, abrir o formulario, e nao conseguir exercitar UM cenario sequer,
+   * porque a nossa propria validacao recusava todos os valores documentados. E
+   * o pior tipo de trava, porque parece defeito do provedor.
+   *
+   * A regra de producao NAO afrouxa. Ela continua exigindo nome com sobrenome
+   * em toda loja de verdade; o que muda e so o que acontece quando a credencial
+   * diz, no proprio prefixo, que ali nao ha dinheiro nenhum em jogo. Em teste o
+   * campo so nao pode estar VAZIO — o provedor precisa de alguma coisa para
+   * ler.
+   */
+  if (ehAmbienteDeTeste(publicKey)) {
+    if (fields.holder.trim().length === 0) {
+      return { field: 'holder', message: tc.errorHolder };
+    }
+    if (!isValidTaxId(fields.taxId)) {
+      return { field: 'taxId', message: tc.errorTaxId };
+    }
+    if (fields.email.trim() !== '' && !isValidEmail(fields.email)) {
+      return { field: 'email', message: tc.errorEmail };
+    }
+    return null;
+  }
   if (!isValidHolder(fields.holder)) {
     return { field: 'holder', message: tc.errorHolder };
   }

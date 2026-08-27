@@ -149,6 +149,67 @@ test('o e-mail e conferido de leve: recusa o erro de digitacao, aceita o exotico
   assert.equal(isValidEmail(`${'a'.repeat(120)}@casa.com`), false);
 });
 
+test('em TESTE o nome do titular e um comando de quatro letras, e ele passa', () => {
+  /*
+   * O PROVEDOR DECIDE O DESFECHO PELO NOME. `APRO` aprova, `FUND` recusa por
+   * limite, `CALL` manda ligar para o banco, `OTHE` recusa generico — quatro
+   * letras, sem sobrenome. A regra de producao exige duas palavras e cinco
+   * caracteres, entao ela recusava TODOS os valores documentados.
+   *
+   * O efeito era um sandbox inutilizavel: dava para vincular a conta de teste,
+   * abrir o formulario, e nao exercitar UM cenario sequer — parecendo defeito
+   * do provedor. Esta prova e o que impede a trava de voltar.
+   */
+  const teste = 'TEST-chave-publica-de-teste';
+  for (const comando of ['APRO', 'OTHE', 'FUND', 'CALL', 'SECU', 'EXPI']) {
+    assert.equal(
+      holderFieldError(
+        { holder: comando, taxId: '123.456.789-09', email: '' },
+        teste,
+      ),
+      null,
+      comando,
+    );
+  }
+  // Vazio continua sendo erro: o provedor precisa de alguma coisa para ler.
+  assert.equal(
+    holderFieldError({ holder: '  ', taxId: '123.456.789-09', email: '' }, teste)
+      ?.field,
+    'holder',
+  );
+  // O CPF continua conferido em teste — o CPF de teste do provedor tem
+  // digitos verificadores validos, entao nao ha o que afrouxar aqui.
+  assert.equal(isValidTaxId('12345678909'), true);
+  assert.equal(
+    holderFieldError({ holder: 'APRO', taxId: '111.111.111-11', email: '' }, teste)
+      ?.field,
+    'taxId',
+  );
+});
+
+test('PRODUCAO nao afrouxa: sem chave de teste, o nome continua exigindo sobrenome', () => {
+  /*
+   * A trava do sandbox nao pode virar uma porta em toda loja de verdade. Sem o
+   * prefixo `TEST-` — e o padrao do parametro e string vazia, que tambem nao e
+   * teste — a regra antiga vale inteira.
+   */
+  for (const chave of ['APP_USR-chave-de-producao', '']) {
+    assert.equal(
+      holderFieldError({ holder: 'APRO', taxId: '123.456.789-09', email: '' }, chave)
+        ?.field,
+      'holder',
+      chave || '(sem chave)',
+    );
+  }
+  assert.equal(
+    holderFieldError(
+      { holder: 'MARIA SOUZA', taxId: '123.456.789-09', email: '' },
+      'APP_USR-chave-de-producao',
+    ),
+    null,
+  );
+});
+
 test('o piso por parcela e da LOJA, e ele corta a lista', () => {
   /*
    * Sem o piso, um pedido de R$ 60 apareceria como "12x de R$ 5,00" — o que
