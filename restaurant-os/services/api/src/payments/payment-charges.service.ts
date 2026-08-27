@@ -2518,6 +2518,76 @@ export class PaymentChargesService {
     branchId: string;
     chargeId: string;
   }): Promise<void> {
+    /*
+     * A COBRANCA SEM `providerChargeId` PRECISA SER ACHADA ANTES DE SER
+     * LIQUIDADA — e este ramo fecha o furo que a primeira versao da varredura
+     * deixou aberto, exatamente no caso mais provavel.
+     *
+     * Quando a CRIACAO lanca (credencial recem-trocada, 4xx do provedor,
+     * timeout no meio do envio), `chargeReservedCard` devolve `unknown` e a
+     * linha fica `PENDING` SEM id do provedor — o log daquele `catch` promete
+     * "a conciliacao reconsulta", e sem este ramo ela nao reconsultava: sem id,
+     * `settleIfPaid` volta cedo e nao ha nada a consultar.
+     *
+     * E A EXCECAO NAO PROVA QUE NADA NASCEU. Ela aconteceu do NOSSO lado da
+     * conversa; o provedor pode ter criado e cobrado o pagamento assim mesmo.
+     * Deixar a linha assim e escolher nao olhar para dinheiro que pode estar
+     * preso — com o ticket do pedido retido junto, ate expirar.
+     *
+     * A CHAVE E O NOSSO PROPRIO ID: a cobranca viaja com
+     * `external_reference = charge.id`. Achado o pagamento, gravamos o id e o
+     * caminho normal de liquidacao assume — nenhuma logica de dinheiro nova.
+     *
+     * `null` E RESPOSTA BOA: o provedor nao conhece a referencia, entao a
+     * criacao realmente nao chegou e a linha pode seguir para a expiracao.
+     */
+    const charge = await this.prisma.paymentCharge.findUnique({
+      where: {
+        tenantId_branchId_id: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          id: input.chargeId,
+        },
+      },
+      select: { id: true, providerChargeId: true, rail: true, status: true },
+    });
+    if (!charge) return;
+
+    if (
+      charge.status === 'PENDING' &&
+      charge.rail === PaymentChargeRail.CARD &&
+      !charge.providerChargeId
+    ) {
+      const provider = await this.resolveAuthoritativeProvider({
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        provider: MERCADOPAGO_PROVIDER,
+        rail: PaymentChargeRail.CARD,
+      });
+      const achado = await this.cardProviders
+        ?.for({ tenantId: input.tenantId, branchId: input.branchId })
+        .then((cartao) => cartao.findChargeByReference(charge.id));
+      if (!provider || !achado) return;
+
+      /*
+       * `updateMany` com `providerChargeId: null` no where: se outro caminho
+       * (o webhook, uma segunda passada da varredura) tiver gravado o id entre
+       * a leitura e agora, esta escrita nao acontece e a outra vence. Duas
+       * gravacoes do MESMO id sao inofensivas; o que nao pode e uma corrida
+       * sobrescrever um id ja conhecido por outro.
+       */
+      await this.prisma.paymentCharge.updateMany({
+        where: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          id: charge.id,
+          status: 'PENDING',
+          providerChargeId: null,
+        },
+        data: { providerChargeId: achado.providerChargeId },
+      });
+    }
+
     await this.settleIfPaid({
       tenantId: input.tenantId,
       branchId: input.branchId,

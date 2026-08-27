@@ -114,6 +114,96 @@ describe('consultCharge do cartao', () => {
   });
 });
 
+describe('findChargeByReference — a cobranca sem id do provedor', () => {
+  it('acha o pagamento pela nossa propria referencia externa', async () => {
+    /*
+     * O CASO QUE ISTO SALVA e o pior do trilho. Quando a CRIACAO da cobranca
+     * lanca — credencial recem-trocada, 4xx, timeout no meio do envio — a linha
+     * fica `PENDING` SEM `providerChargeId`, e a excecao aconteceu do NOSSO
+     * lado da conversa: ela nao prova que o provedor deixou de criar e cobrar.
+     *
+     * Sem esta busca aquela linha nao tem id para consultar e some da
+     * conciliacao: dinheiro cobrado la, invisivel aqui, ticket retido ate
+     * expirar. Era o furo que a primeira versao da varredura deixou aberto — e
+     * ele ficava exatamente no caso mais provavel.
+     */
+    const { client, pedidos } = clienteCom({
+      status: 200,
+      body: {
+        paging: { total: 1 },
+        results: [
+          {
+            id: 'pagamento-achado',
+            status: 'approved',
+            status_detail: 'accredited',
+            transaction_amount: 16,
+            money_release_date: '2026-08-27T12:00:00.000Z',
+          },
+        ],
+      },
+    });
+
+    const achado = await client.findChargeByReference('cobranca-123');
+
+    expect(pedidos[0].url).toContain('external_reference=cobranca-123');
+    expect(achado?.providerChargeId).toBe('pagamento-achado');
+    expect(achado?.paid).toBe(true);
+    expect(achado?.paidCents).toBe(1_600);
+  });
+
+  it('lista vazia devolve null — e isso e uma resposta BOA', async () => {
+    /*
+     * `null` significa que o provedor nao conhece a referencia: a criacao
+     * realmente nao chegou, e a linha pode seguir para a expiracao sem medo de
+     * estar deixando dinheiro preso. Confundir isso com falha faria a varredura
+     * repetir para sempre uma busca que ja respondeu.
+     */
+    const { client } = clienteCom({
+      status: 200,
+      body: { paging: { total: 0 }, results: [] },
+    });
+    await expect(client.findChargeByReference('nao-existe')).resolves.toBeNull();
+  });
+
+  it('entre dois retratos do mesmo pedido, o APROVADO decide', async () => {
+    /*
+     * Por construcao a referencia e unica, entao mais de um resultado nao
+     * deveria acontecer. Se acontecer, o que tem dinheiro e o que importa —
+     * pegar o primeiro da lista poderia escolher uma tentativa recusada e
+     * declarar nao-pago um pedido que foi cobrado.
+     */
+    const { client } = clienteCom({
+      status: 200,
+      body: {
+        results: [
+          { id: 'recusado', status: 'rejected', status_detail: 'cc_rejected_high_risk' },
+          {
+            id: 'aprovado',
+            status: 'approved',
+            status_detail: 'accredited',
+            transaction_amount: 16,
+          },
+        ],
+      },
+    });
+
+    const achado = await client.findChargeByReference('ref');
+
+    expect(achado?.providerChargeId).toBe('aprovado');
+    expect(achado?.paid).toBe(true);
+  });
+
+  it('falha de transporte LANCA em vez de virar "nao existe"', async () => {
+    /*
+     * Um 5xx nao e a afirmacao "nao ha pagamento com essa referencia". Trata-lo
+     * como `null` faria a varredura desistir de uma cobranca que pode estar
+     * paga — e desistir em silencio.
+     */
+    const { client } = clienteCom({ status: 500, body: { message: 'oops' } });
+    await expect(client.findChargeByReference('ref')).rejects.toThrow();
+  });
+});
+
 describe('o trilho escolhe o provedor', () => {
   it('CARD e PIX sao trilhos distintos no enum, e a conciliacao ramifica por ele', () => {
     /*
