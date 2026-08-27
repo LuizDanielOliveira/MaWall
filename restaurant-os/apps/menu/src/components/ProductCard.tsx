@@ -107,6 +107,17 @@ export function ProductCard({
               <em className="shop-card__from">{t.menu.priceFrom}</em>
             ) : null}
             {money(floor.cents, { currency, locale })}
+            {/*
+              O TEMPO DE PREPARO, quando o cardapio o manda. Discreto de
+              proposito — etiqueta apagada ao lado do preco, nunca competindo
+              com ele. `span` e nao `em`: o piso tipografico invariante forca
+              `em` a 0.875rem, e etiqueta tem o tamanho de etiqueta.
+            */}
+            {typeof item.prepMinutes === "number" && item.prepMinutes > 0 ? (
+              <span className="shop-card__prep">
+                {t.menu.prepChip(item.prepMinutes)}
+              </span>
+            ) : null}
             {soldOut ? (
               <em className="shop-card__state" id={`p-${item.id}-state`}>
                 {t.menu.soldOut}

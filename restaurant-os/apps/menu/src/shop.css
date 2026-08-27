@@ -687,31 +687,12 @@ textarea {
 
 /* ── Movimento ────────────────────────────────────────────────────────── */
 
-@keyframes shop-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes shop-rise {
-  from {
-    transform: translateY(14%);
-    opacity: 0;
-  }
-}
-
-@keyframes shop-pop {
-  from {
-    transform: scale(0.72);
-    opacity: 0;
-  }
-}
-
-@keyframes shop-shimmer {
-  to {
-    background-position: -200% 0;
-  }
-}
+/*
+ * Os keyframes desta folha moraram aqui até 27/08/2026 — duplicados em
+ * shop-v2.css com VALORES DIFERENTES, e como aquela folha importa depois,
+ * eram as cópias dela que valiam. As daqui eram peso morto que fingia ser
+ * definição. Removidas; a fonte única é shop-v2.css.
+ */
 
 /**
  * Movimento aqui é feedback, não decoração — então some por completo quando o

@@ -132,6 +132,7 @@ import {
   shouldRefreshMenu,
   type MenuRefreshTrigger,
 } from "./state/menu-refresh";
+import { fontsSettled } from "./state/fonts";
 import {
   bootRoute,
   enforceAddressBoot,
@@ -182,6 +183,26 @@ export function App() {
   const boot = useMemo(() => bootRoute(window.location.pathname), []);
   const [store, setStore] = useState<Store | null>(null);
   const [categories, setCategories] = useState<MenuCategory[] | null>(null);
+  /**
+   * O ESQUELETO E ADIADO — só aparece se a carga demorar de verdade.
+   *
+   * Quando os dados chegam rápido (revisita com cache, rede boa), pintar o
+   * esqueleto por um quadro e trocá-lo pelo conteúdo é PURO custo: as alturas
+   * das barras nunca batem com as do texto real em toda largura e escala —
+   * a 200% de texto o gate mediu a troca como 0,55 de CLS, a página inteira
+   * pulando meia tela sem gesto nenhum. Nesses casos a primeira pintura já é
+   * o cardápio de verdade, e não existe troca nenhuma.
+   *
+   * Quando a carga é lenta, o esqueleto entra DEPOIS deste prazo — sobre uma
+   * página ainda vazia, onde nada existente se move — e cumpre o papel dele:
+   * dizer a forma do que vem. O prazo é o clássico anti-flash de spinner,
+   * não uma duração de animação; por isso não vem dos tokens de movimento.
+   */
+  const [skeletonVisible, setSkeletonVisible] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSkeletonVisible(true), 200);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [availability, setAvailability] =
     useState<StoreAvailabilityObservation>(UNKNOWN_AVAILABILITY);
   const [loadError, setLoadError] = useState<ShopError | null>(null);
@@ -656,9 +677,15 @@ export function App() {
 
     // As duas requisições em PARALELO. Encadeá-las somaria uma ida-e-volta de
     // rede móvel ao tempo até o cliente ver comida na tela.
+    //
+    // `fontsSettled` espera junto (com teto curto): o conteúdo real precisa
+    // nascer nas métricas FINAIS da tipografia. Deixar o cardápio pintar na
+    // fonte reserva e re-metrificar quando o woff2 chega move a página sem
+    // gesto nenhum do cliente — o gate mediu 0,125 de CLS exatamente nisso.
     Promise.all([
       api.store(slug, { signal: controller.signal }),
       api.menu(slug, { signal: controller.signal }),
+      fontsSettled(),
     ])
       .then(([loadedStore, loadedMenu]) => {
         if (cancelled) return;
@@ -1668,6 +1695,7 @@ export function App() {
           <StoreHero
             store={store}
             availability={availability}
+            skeletonVisible={skeletonVisible}
             onOpenInfo={() => setInfoOpen(true)}
           />
           <StoreBar
@@ -1780,6 +1808,7 @@ export function App() {
           <MenuScreen
             store={store}
             categories={categories}
+            skeletonVisible={skeletonVisible}
             cart={cart}
             availability={availability.state}
             orderingEnabled={orderingEnabled}

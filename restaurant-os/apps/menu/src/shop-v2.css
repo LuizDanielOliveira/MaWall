@@ -38,27 +38,85 @@
 
 /* --- Capa da loja -------------------------------------------------------- */
 /*
- * A altura e um TETO, nao uma proporcao fixa: 1200x630 num celular estreito
- * daria uma faixa alta o bastante para empurrar o cardapio inteiro para baixo
- * da dobra, e o cliente abriria a loja sem ver um unico produto. `object-fit:
- * cover` corta pelo centro em vez de deformar a foto do restaurante.
+ * FULL-BLEED, 21/9, com TETO de altura (Onda 2 da repaginada).
+ *
+ * A capa deixa de ser um retangulo arredondado dentro da coluna e vira o pano
+ * de fundo do topo — e a altura continua sendo um teto, nao uma proporcao
+ * cega: 180px no celular e 240px no desktop e o maximo que uma foto pode
+ * custar antes de empurrar o primeiro produto para fora da dobra.
+ * `object-fit: cover` corta pelo centro em vez de deformar a foto.
+ *
+ * O TEXTO DO HERO NAO MORA AQUI DENTRO — fica no cabecalho logo abaixo, e a
+ * logo e que sobe por cima da borda. Regra dura do gate: gradiente em
+ * ANCESTRAL de texto torna o contraste imensuravel e reprova a catraca; o
+ * scrim, por isso, e um IRMAO absoluto da imagem, nunca um pai de texto.
  */
 .shop-cover {
-  max-width: 84rem;
-  margin: 0 auto;
-  padding: 0 var(--shop-gutter);
+  position: relative;
+  width: 100%;
 }
 
 .shop-cover img {
   display: block;
   width: 100%;
-  aspect-ratio: 1200 / 630;
-  max-height: 13rem;
+  aspect-ratio: 21 / 9;
+  max-height: 11.25rem;
   object-fit: cover;
-  border-radius: var(--ros-radius-md);
   /* Enquanto a imagem nao chega, o espaco ja e o dela: sem isto o cabecalho
      salta para baixo no meio da leitura. */
   background: var(--ros-brand-soft);
+}
+
+@media (min-width: 64rem) {
+  .shop-cover img {
+    max-height: 15rem;
+  }
+}
+
+/* O veu que assenta a foto na pagina e da chao a logo sobreposta. Irmao
+   absoluto SEM texto dentro — ver o comentario do bloco. */
+.shop-cover__scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(16, 12, 8, 0.32),
+    rgba(16, 12, 8, 0) 45%
+  );
+}
+
+/* A capa quebrada volta ao mesmo recorte do lugar dela — o seletor composto
+   vence a regra base de shop-accessibility.css (importada por ultimo) sem
+   tocar naquele arquivo. Texto da marca sobre o fundo suave pede o tom FORTE:
+   o tom puro mede 4,49:1 sobre o soft e reprova. */
+.shop-cover .shop-cover__fallback {
+  aspect-ratio: 21 / 9;
+  max-height: 11.25rem;
+  border-radius: 0;
+  color: var(--ros-brand-strong);
+}
+
+@media (min-width: 64rem) {
+  .shop-cover .shop-cover__fallback {
+    max-height: 15rem;
+  }
+}
+
+/* A LOGO SOBE POR CIMA DA CAPA (-36px), com anel da superficie para nao se
+   perder na foto. So quando ha capa: o irmao adjacente e o proprio teste de
+   existencia — sem capa, o cabecalho fica exatamente como era. */
+.shop-cover + .shop-identity {
+  padding-top: var(--store-space-2);
+}
+
+/* -2.75rem de margem menos os 0.5rem de padding do cabecalho = 36px de
+   sobreposicao visual sobre a capa. */
+.shop-cover + .shop-identity .shop-mark {
+  margin-top: -2.75rem;
+  align-self: flex-start;
+  border: 3px solid var(--store-surface);
+  background-clip: padding-box;
 }
 
 /* --- Identidade da loja ------------------------------------------------- */
@@ -197,15 +255,21 @@
   border-bottom: 1px solid var(--ros-border);
   transform: translateY(-100%);
   opacity: 0;
+  /* Este e o estado ESCONDIDO: a transicao declarada aqui e a de SAIDA
+     (curva exit — some depressa, sem cerimonia). So transform e opacity. */
   transition:
-    transform 200ms var(--shop-ease),
-    opacity 160ms linear;
+    transform var(--store-dur-standard) var(--store-ease-exit),
+    opacity var(--store-dur-standard) var(--store-ease-exit);
   pointer-events: none;
 }
 
 .shop-sticky.is-visible {
   transform: translateY(0);
   opacity: 1;
+  /* E esta e a ENTRADA: mesma duracao, curva de chegada. */
+  transition:
+    transform var(--store-dur-standard) var(--store-ease-enter),
+    opacity var(--store-dur-standard) var(--store-ease-enter);
   pointer-events: auto;
 }
 
@@ -328,16 +392,40 @@
 }
 
 .shop-cats__list {
+  /* O sublinhado vive DENTRO da faixa rolavel: posicionado no conteudo, ele
+     rola junto sem nenhuma conta de sincronizacao. */
+  position: relative;
   display: flex;
   gap: 0.375rem;
   overflow-x: auto;
   scrollbar-width: none;
   scroll-snap-type: x proximity;
-  padding: 0.125rem 0;
+  padding: 0.125rem 0 0.5rem;
 }
 
 .shop-cats__list::-webkit-scrollbar {
   display: none;
+}
+
+/*
+ * UM elemento de sublinhado para a faixa inteira — e por isso ele DESLIZA de
+ * uma categoria a outra em vez de nascer e morrer em cada chip. Quem o move e
+ * WAAPI (CategoryNav): translateX + scaleX medidos por getBoundingClientRect,
+ * com --store-dur-standard + --store-ease-enter lidos dos tokens na hora.
+ * `width: 16px` e a BASE da escala (UNDERLINE_BASE_PX no componente): px e
+ * nao rem porque com texto a 200% o rem cresce e a conta erraria.
+ */
+.shop-cats__underline {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 16px;
+  height: 3px;
+  border-radius: var(--store-radius-pill);
+  background: var(--ros-brand);
+  transform-origin: 0 50%;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .shop-cats__item {
@@ -345,7 +433,9 @@
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  min-height: 2.5rem;
+  /* Piso de alvo da loja (44px), nao o minimo AA: cardapio e usado com uma
+     mao, andando. */
+  min-height: var(--store-tap-min);
   padding: 0 0.875rem;
   border-radius: var(--ros-radius-pill);
   border: 1px solid var(--ros-border);
@@ -385,6 +475,11 @@
     flex-direction: column;
     overflow: visible;
     gap: 0.125rem;
+  }
+  /* No rail vertical o indicador e o proprio fundo do item ativo; um traco
+     horizontal embaixo da coluna nao aponta nada. */
+  .shop-cats__underline {
+    display: none;
   }
   .shop-cats__item {
     width: 100%;
@@ -1057,6 +1152,19 @@
 }
 
 /* --- Camada (sheet / dialog) -------------------------------------------- */
+/*
+ * A COREOGRAFIA DA CAMADA (Onda 2): entrada com spring, saida seca.
+ *
+ * Entrada: o painel SOBE a tela inteira (translateY 100% -> 0) em
+ * --store-dur-hero com --store-ease-spring — o overshoot de ~10% e o que faz
+ * a camada parecer que tem peso. Spring SO em entrada e SO em transform, como
+ * manda a lei dos tokens. O veu escurece em --store-dur-standard.
+ *
+ * Saida: --store-dur-standard + --store-ease-exit, mais rapida que a entrada
+ * — coisa que some nao merece cerimonia. Quem orquestra e o Sheet
+ * (`is-closing` + timer com a MESMA duracao lida do token); movimento
+ * reduzido nem passa por aqui: o componente fecha imediatamente.
+ */
 .shop-sheet {
   position: fixed;
   inset: 0;
@@ -1066,7 +1174,7 @@
   justify-content: center;
   background: rgba(16, 12, 8, 0.52);
   backdrop-filter: blur(3px);
-  animation: shop-fade 160ms linear;
+  animation: shop-fade var(--store-dur-standard) linear;
 }
 
 @media (min-width: 48rem) {
@@ -1084,17 +1192,37 @@
   background: var(--shop-elev-1);
   border-radius: var(--ros-radius-lg) var(--ros-radius-lg) 0 0;
   box-shadow: var(--ros-shadow-lg);
-  animation: shop-rise 220ms var(--shop-ease);
+  animation: shop-rise var(--store-dur-hero) var(--store-ease-spring);
 }
 
 @media (min-width: 48rem) {
   .shop-sheet__panel {
     max-width: 34rem;
     border-radius: var(--ros-radius-lg);
-    animation: shop-pop 200ms var(--shop-ease);
+    animation: shop-pop var(--store-dur-enter) var(--store-ease-enter);
   }
   .shop-sheet__panel.is-wide {
     max-width: 44rem;
+  }
+}
+
+/* A SAIDA. `forwards` porque o onClose real so chega quando o timer do
+   componente vence — sem o fill, o ultimo quadro voltaria ao estado aberto.
+   `pointer-events: none`: camada indo embora nao aceita segundo toque. */
+.shop-sheet.is-closing {
+  animation: shop-fade-exit var(--store-dur-standard) var(--store-ease-exit)
+    forwards;
+  pointer-events: none;
+}
+
+.shop-sheet.is-closing .shop-sheet__panel {
+  animation: shop-sink var(--store-dur-standard) var(--store-ease-exit)
+    forwards;
+}
+
+@media (min-width: 48rem) {
+  .shop-sheet.is-closing .shop-sheet__panel {
+    animation-name: shop-pop-exit;
   }
 }
 
@@ -1714,6 +1842,27 @@
 .shop-skeleton--card {
   height: 6.5rem;
 }
+/* A MESMA caixa da faixa de categorias (`.shop-cats__list`): chip de 44px
+   mais os respiros de 0.125rem e 0.5rem da lista. O rail nascia vazio no
+   esqueleto e a faixa real chegava empurrando o cardapio inteiro para baixo —
+   era o maior componente do CLS medido pelo gate no celular. */
+.shop-skeleton--cats {
+  height: calc(var(--store-tap-min) + 0.625rem);
+  border-radius: var(--store-radius-pill);
+}
+/* O lugar do estado da loja enquanto o status nao chegou: um pill com a
+   LARGURA do rotulo final ("Aberto agora"), para a linha de operacao nascer
+   com a geometria em que vai ficar. A frase "Conferindo se esta aberto"
+   quebrava a linha e o encolhimento para o rotulo final media 0.125 de CLS
+   no gate — o texto segue no .shop-sr ao lado, so para o leitor de tela.
+   Altura menor que a linha de texto vizinha de proposito: e o prazo quem
+   define a altura da fileira, entao o pill nao adiciona um pixel. */
+.shop-ops-pending {
+  display: inline-block;
+  inline-size: 5.5rem;
+  block-size: 0.75rem;
+  border-radius: var(--store-radius-pill);
+}
 
 @keyframes shop-shimmer {
   to {
@@ -1725,13 +1874,32 @@
     opacity: 0;
   }
 }
+/* A camada sobe a tela INTEIRA — e o spring da curva faz o overshoot. Os
+   keyframes terminam no estado natural de proposito: sao reutilizaveis sem
+   fill e nao saltam quando a classe sai. */
 @keyframes shop-rise {
   from {
-    transform: translateY(6%);
+    transform: translateY(100%);
   }
 }
 @keyframes shop-pop {
   from {
+    transform: scale(0.98);
+    opacity: 0;
+  }
+}
+@keyframes shop-fade-exit {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes shop-sink {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes shop-pop-exit {
+  to {
     transform: scale(0.98);
     opacity: 0;
   }
@@ -1744,7 +1912,14 @@
   .shop-sheet,
   .shop-sheet__panel,
   .shop-sticky,
-  .shop-undo {
+  .shop-undo,
+  /* Os seletores com classe de estado tem especificidade maior que os desta
+     lista; repeti-los aqui garante que nem uma troca de preferencia NO MEIO
+     de um fechamento toca animacao. (O invariante de shop-accessibility.css
+     ainda cobre tudo com !important — isto e a mesma defesa na folha.) */
+  .shop-sticky.is-visible,
+  .shop-sheet.is-closing,
+  .shop-sheet.is-closing .shop-sheet__panel {
     animation: none;
     transition: none;
   }
@@ -2003,4 +2178,150 @@
 .shop-min__fill-item b {
   font-variant-numeric: tabular-nums;
   color: var(--store-brand);
+}
+
+
+/* ======================================================================= *
+ * ONDA 1 - FUNDACAO DA REPAGINADA (27/08/2026)                            *
+ * Regras transversais que as ondas seguintes assumem como piso.           *
+ * ======================================================================= */
+
+/*
+ * PRECO E PAPEL TIPOGRAFICO PROPRIO - a segunda voz da marca depois do
+ * accent: sempre a display, sempre 700, sempre digito tabular (colunas de
+ * valores alinham sozinhas). `.shop-price` e o utilitario para markup novo;
+ * as tres classes existentes entram no mesmo papel sem tocar no TSX.
+ */
+.shop-price,
+.shop-card__price,
+.shop-conf__price,
+.shop-mod__price {
+  font-family: var(--store-font-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * FEEDBACK DE TOQUE UNIVERSAL. Toda superficie interativa responde ao dedo
+ * em 120ms - e a diferenca entre "site" e "app". `:where()` zera a
+ * especificidade de proposito: qualquer :active que um componente ja declare
+ * vence este sem guerra de cascade. So transform: compoe no compositor e
+ * nao dispara layout. O reduced-motion morre no bloco invariante de
+ * shop-accessibility.css, como toda animacao da loja.
+ */
+.shop :where(button:not(:disabled), [role='button'], a[class]):active {
+  transform: scale(0.98);
+  transition: transform var(--store-dur-micro) var(--store-ease);
+}
+
+/* ======================================================================= *
+ * ONDA 2 - CARDAPIO E CONFIGURADOR (27/08/2026)                           *
+ * Secao em destaque, selo de tempo e entrada escalonada. Toda duracao e   *
+ * curva vem dos tokens; animacao so em transform/opacity.                 *
+ * ======================================================================= */
+
+/*
+ * A SECAO EM DESTAQUE — a curadoria da LOJA, distinta de "Mais pedidos".
+ *
+ * Sem caixa em volta (a mesma regra da popular: "menos cards dentro de
+ * cards"). O que a marca e o selo DESTAQUE em etiqueta sobre o fundo suave da
+ * marca — texto no tom FORTE, porque o tom puro mede 4,49:1 sobre o soft e
+ * reprova — e um traco da marca antes do titulo. O traco e um ::before do
+ * proprio h2: pseudo-elemento nao e ancestral de texto, entao a catraca de
+ * contraste do gate nem o ve.
+ */
+.shop-section--featured .shop-section__title::before {
+  content: '';
+  flex: 0 0 auto;
+  align-self: center;
+  width: 1.125rem;
+  height: 0.1875rem;
+  border-radius: var(--store-radius-pill);
+  background: var(--store-brand);
+}
+
+.shop-section__flag {
+  /* Sem align-self: o titulo alinha por BASELINE, e o selo entra na mesma
+     linha de leitura do nome em vez de flutuar no centro geometrico. */
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--store-radius-pill);
+  background: var(--store-brand-soft);
+  color: var(--store-brand-strong);
+  font-family: var(--store-font-ui);
+  font-size: var(--store-text-label);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/*
+ * O SELO DE TEMPO do card — etiqueta apagada ao lado do preco. O tamanho de
+ * etiqueta so passa no contraste porque a cor e a muted (5,40:1 no papel,
+ * 5,97:1 no cartao); a faint nao entra em texto deste tamanho.
+ */
+.shop-card__prep {
+  font-family: var(--store-font-ui);
+  font-size: var(--store-text-label);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--store-text-muted);
+  background: var(--shop-elev-2);
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--store-radius-pill);
+  white-space: nowrap;
+}
+
+/*
+ * ENTRADA ESCALONADA DAS CELULAS — so na primeira carga.
+ *
+ * A classe `section-stagger` e posta pelo MenuScreen no primeiro render com
+ * conteudo e removida por timer depois que tudo terminou; como os keyframes
+ * terminam no estado natural, a remocao nao salta. Refresh silencioso mantem
+ * os nos de DOM (animacao nao re-toca), e celula montada DEPOIS ja nasce sem
+ * a classe.
+ *
+ * `backwards` porque ha delay: sem o fill, a celula apareceria, sumiria no
+ * inicio do proprio delay e voltaria — o pisca que denuncia stagger barato.
+ * Degraus de 40ms ate a SEXTA celula; da setima em diante todas entram juntas
+ * no ultimo degrau — o olho ja entendeu o movimento, e mais fila so atrasa o
+ * cardapio.
+ */
+@keyframes shop-cell-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.section-stagger .shop-grid > .shop-card {
+  animation: shop-cell-in var(--store-dur-enter) var(--store-ease-enter)
+    backwards;
+}
+
+.section-stagger .shop-grid > .shop-card:nth-child(2) {
+  animation-delay: 40ms;
+}
+.section-stagger .shop-grid > .shop-card:nth-child(3) {
+  animation-delay: 80ms;
+}
+.section-stagger .shop-grid > .shop-card:nth-child(4) {
+  animation-delay: 120ms;
+}
+.section-stagger .shop-grid > .shop-card:nth-child(5) {
+  animation-delay: 160ms;
+}
+.section-stagger .shop-grid > .shop-card:nth-child(n + 6) {
+  animation-delay: 200ms;
+}
+
+/*
+ * Movimento reduzido, na propria folha e DEPOIS das regras que anula: o
+ * invariante de shop-accessibility.css encurta duracoes com !important, mas
+ * NAO zera `animation-delay` — e com fill backwards a celula ficaria
+ * invisivel durante o proprio delay. Aqui morre a animacao inteira.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .section-stagger .shop-grid > .shop-card {
+    animation: none;
+  }
 }

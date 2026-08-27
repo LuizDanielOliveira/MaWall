@@ -201,7 +201,10 @@ describe('release capabilities', () => {
     expect(resolveReleaseCapabilities(requested)).toMatchObject({
       PUBLIC_STOREFRONT: true,
       PUBLIC_PICKUP: true,
-      PUBLIC_DELIVERY: false,
+      // Sem parede de catalogo sobre delivery publico desde 27/08 (canario,
+      // ver release-capabilities.ts): com storefront e DELIVERY_ENABLED
+      // ligados, o opt-in da env passa a valer em producao.
+      PUBLIC_DELIVERY: true,
       // Sem parede de catalogo sobre Pix (25/08) nem sobre cartao (26/08), o
       // opt-in dos dois trilhos passa a valer em producao. Tudo o que continua
       // listado abaixo prova, no MESMO resolve, que nada foi arrastado junto.
@@ -222,7 +225,6 @@ describe('release capabilities', () => {
     });
     expect(releaseCapabilityIssues(requested)).toEqual(
       expect.arrayContaining([
-        { code: 'DL_01_NOT_CERTIFIED', name: 'PUBLIC_DELIVERY' },
         { code: 'BLK_TEF_001_NOT_CERTIFIED', name: 'TERMINAL_PAYMENTS' },
         {
           code: 'PUBLIC_LINK_NOT_REVALIDATED',
@@ -254,6 +256,14 @@ describe('release capabilities', () => {
     expect(releaseCapabilityIssues(requested)).not.toEqual(
       expect.arrayContaining([
         { code: 'BLK_CARD_001_NOT_APPROVED', name: 'PUBLIC_CARD_ONLINE' },
+      ]),
+    );
+    // A mesma ausencia afirmada para o delivery publico (canario de 27/08):
+    // repor a entrada em BETA_BLOCKED_CONDITIONAL_CAPABILITIES deixa este
+    // caso vermelho, que e o servico que ele presta.
+    expect(releaseCapabilityIssues(requested)).not.toEqual(
+      expect.arrayContaining([
+        { code: 'DL_01_NOT_CERTIFIED', name: 'PUBLIC_DELIVERY' },
       ]),
     );
   });
