@@ -22,6 +22,27 @@ import {
 import { t } from "../strings";
 
 /**
+ * Quanto tempo SEM evento de rolagem conta como "a rolagem assentou".
+ *
+ * Não é duração de animação — é o debounce que devolve a voz ao scroll-spy
+ * depois de um toque numa categoria. Enquanto a rolagem programada viaja, o
+ * spy fica mudo: sem isso cada seção atravessada no caminho rouba o destaque
+ * por um quadro e a faixa de categorias pisca até o destino.
+ */
+const SPY_SETTLE_MS = 160;
+
+/**
+ * Quando a entrada escalonada das células já terminou com folga.
+ *
+ * Cobre o pior caso do CSS (`--store-dur-enter` 300ms + último degrau de
+ * stagger 200ms) e sobra meio degrau. Depois disso a classe `section-stagger`
+ * sai do DOM: os keyframes terminam no estado natural do elemento, então a
+ * remoção não salta — e célula montada DEPOIS (busca limpa, refresh
+ * silencioso) nasce parada, que é o "anima UMA vez" da regra.
+ */
+const STAGGER_DONE_MS = 700;
+
+/**
  * A VITRINE.
  *
  * Tres zonas no desktop largo — categorias, catalogo, pedido — e uma coluna no
@@ -36,6 +57,7 @@ import { t } from "../strings";
 export function MenuScreen({
   store,
   categories,
+  skeletonVisible,
   cart,
   availability,
   orderingEnabled,
@@ -52,6 +74,13 @@ export function MenuScreen({
 }: {
   store: Store | null;
   categories: MenuCategory[] | null;
+  /**
+   * O esqueleto é adiado pelo App (anti-flash): carga rápida pinta direto o
+   * cardápio real e nunca existe a troca esqueleto→conteúdo — que é a maior
+   * fonte de CLS medida pelo gate, porque barra nunca tem a altura do texto
+   * em toda largura e escala.
+   */
+  skeletonVisible: boolean;
   fulfillment: Fulfillment;
   onFulfillmentChange: (next: Fulfillment) => void;
   cart: {
@@ -76,6 +105,19 @@ export function MenuScreen({
   const [term, setTerm] = useState("");
   const [active, setActive] = useState<string | null>(null);
   const sectionRefs = useRef(new Map<string, HTMLElement>());
+  /**
+   * O spy está MUDO porque um toque em categoria acabou de mandar a página
+   * rolar. Refs e não estado: mudar isso não deve re-renderizar nada — só
+   * decidir se a próxima medição de rolagem fala ou fica quieta.
+   */
+  const spySuppressed = useRef(false);
+  const spySettleTimer = useRef(0);
+  /**
+   * A entrada escalonada roda na PRIMEIRA carga e nunca mais. Estado (e não
+   * ref) porque a remoção da classe precisa de um render — ver o efeito
+   * `STAGGER_DONE_MS` logo abaixo.
+   */
+  const [intro, setIntro] = useState(true);
 
   /**
    * "MAIS PEDIDOS" ANTES DAS CATEGORIAS — e só quando não há busca.
@@ -150,6 +192,9 @@ export function MenuScreen({
     let frame = 0;
     const measure = () => {
       frame = 0;
+      // Mudo enquanto uma rolagem programada viaja. Quem devolve a voz e o
+      // timer de assentamento — que zera a bandeira ANTES de medir.
+      if (spySuppressed.current) return;
       const positions = sections
         .map((section) => {
           const node = sectionRefs.current.get(section.id);
@@ -162,6 +207,19 @@ export function MenuScreen({
       setActive(activeSectionId(positions, window.scrollY));
     };
     const onScroll = () => {
+      // Um toque em categoria já escolheu o destaque e mandou a página rolar:
+      // enquanto os eventos de rolagem chegam, o spy fica mudo. Cada evento
+      // empurra o "assentou" para SPY_SETTLE_MS adiante; quando a rolagem
+      // (suave ou interrompida pelo dedo) para de emitir, a última medição
+      // devolve a voz ao spy no lugar onde a página realmente ficou.
+      if (spySuppressed.current) {
+        window.clearTimeout(spySettleTimer.current);
+        spySettleTimer.current = window.setTimeout(() => {
+          spySuppressed.current = false;
+          measure();
+        }, SPY_SETTLE_MS);
+        return;
+      }
       if (frame) return;
       frame = window.requestAnimationFrame(measure);
     };
@@ -171,11 +229,23 @@ export function MenuScreen({
     return () => {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
+      window.clearTimeout(spySettleTimer.current);
       if (frame) window.cancelAnimationFrame(frame);
     };
   }, [sections]);
 
-  if (!store || !categories) return <MenuSkeleton />;
+  // A entrada escalonada expira sozinha. Remover a classe depois que os
+  // keyframes acabaram nao salta nada (eles terminam no estado natural), e
+  // garante que refresh silencioso e busca nunca re-animam o cardapio.
+  useEffect(() => {
+    if (!store || !categories || !intro) return;
+    const timer = window.setTimeout(() => setIntro(false), STAGGER_DONE_MS);
+    return () => window.clearTimeout(timer);
+  }, [store, categories, intro]);
+
+  if (!store || !categories) {
+    return skeletonVisible ? <MenuSkeleton fulfillment={fulfillment} /> : null;
+  }
 
   const emptyMenu = categories.length === 0;
 
@@ -188,6 +258,18 @@ export function MenuScreen({
           onPick={(id) => {
             const node = sectionRefs.current.get(id);
             if (!node) return;
+            // O destaque muda JA — o sublinhado viaja direto para o destino —
+            // e o spy fica mudo ate a rolagem assentar. Sem a supressao, cada
+            // secao atravessada no caminho roubaria o destaque por um quadro.
+            spySuppressed.current = true;
+            setActive(id);
+            // Se a pagina ja esta no lugar (nenhum evento de rolagem vira),
+            // este timer devolve a voz ao spy; qualquer evento que chegar o
+            // empurra adiante a partir do handler de scroll.
+            window.clearTimeout(spySettleTimer.current);
+            spySettleTimer.current = window.setTimeout(() => {
+              spySuppressed.current = false;
+            }, SPY_SETTLE_MS);
             window.scrollTo({
               top: node.offsetTop - 96,
               behavior: preferredScrollBehavior(),
@@ -257,11 +339,20 @@ export function MenuScreen({
           sections.map((section) => (
             <section
               key={section.id}
-              className={
+              className={[
+                "shop-section",
                 section.id === POPULAR_SECTION_ID
-                  ? "shop-section shop-section--popular"
-                  : "shop-section"
-              }
+                  ? "shop-section--popular"
+                  : "",
+                // A destacada NAO muda de posicao — o servidor ja a entrega
+                // primeiro no array. A classe so muda a APARENCIA da secao.
+                section.featured ? "shop-section--featured" : "",
+                // Entrada escalonada: so na primeira carga. `intro` expira num
+                // timer e a classe some — celula montada depois nasce parada.
+                intro ? "section-stagger" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               ref={(node) => {
                 if (node) sectionRefs.current.set(section.id, node);
                 else sectionRefs.current.delete(section.id);
@@ -270,6 +361,11 @@ export function MenuScreen({
             >
               <h2 className="shop-section__title" id={`sec-${section.id}`}>
                 {section.name}
+                {section.featured ? (
+                  <span className="shop-section__flag">
+                    {t.menu.featuredBadge}
+                  </span>
+                ) : null}
                 <em>{section.total}</em>
               </h2>
               <div className="shop-grid">
@@ -374,12 +470,34 @@ function EmptyState({
  * Um spinner centralizado nao diz nada sobre o que vem; blocos no formato dos
  * cards fazem a pagina parecer que ja chegou. E como as alturas batem com as
  * reais, nao ha salto de layout quando o conteudo troca.
+ *
+ * A PARIDADE E MEDIDA, NAO ESTETICA. O gate soma layout-shift da carga
+ * inteira (CLS <= 0.1), e cada bloco que o conteudo real tem e o esqueleto
+ * nao tinha vira um empurrao na pagina no momento da troca. Os dois maiores
+ * eram invisiveis de tao obvios:
+ *
+ *   - o rail de categorias nascia VAZIO e a faixa real chega com ~54px
+ *     (`.shop-skeleton--cats` reserva exatamente a caixa da lista);
+ *   - o seletor de modalidade nao existia no esqueleto. Aqui ele e o
+ *     COMPONENTE REAL com `available: null` — que ja renderiza sozinho a
+ *     mesma linha unica que a loja so-retirada mostra depois dos dados, entao
+ *     para o caso comum a troca nem repinta o bloco.
  */
-function MenuSkeleton() {
+function MenuSkeleton({ fulfillment }: { fulfillment: Fulfillment }) {
   return (
     <div className="shop-layout" aria-busy="true">
-      <aside className="shop-layout__rail" />
+      <aside className="shop-layout__rail">
+        <div className="shop-skeleton shop-skeleton--cats" />
+      </aside>
       <main className="shop-layout__main" id="conteudo-principal">
+        <div className="shop-fulfil-top">
+          <FulfillmentPicker
+            value={fulfillment}
+            available={null}
+            disabled
+            onChange={() => {}}
+          />
+        </div>
         <div className="shop-skeleton shop-skeleton--search" />
         {[0, 1].map((section) => (
           <section key={section} className="shop-section">

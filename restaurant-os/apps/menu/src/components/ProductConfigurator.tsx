@@ -70,6 +70,12 @@ export function ProductConfigurator({
   );
   /** Só mostra erro depois de tentar adicionar: gritar antes seria injusto. */
   const [attempted, setAttempted] = useState(false);
+  /**
+   * O que o leitor de tela ouve quando o CTA foi tocado com grupo pendente.
+   * A região vive SEMPRE no DOM (`aria-live` só anuncia mudança em região que
+   * já existia) e a frase diz QUAL grupo, porque a tela rolou até ele.
+   */
+  const [blockedAnnounce, setBlockedAnnounce] = useState('');
   const groupRefs = useRef(new Map<string, HTMLElement>());
 
   const states = groupStates(item, selection);
@@ -114,6 +120,12 @@ export function ProductConfigurator({
                 // Leva o FOCO ao primeiro grupo que falta, sem perder o que já
                 // foi escolhido. Um toast dizendo "complete as opções" obriga o
                 // cliente a caçar qual delas.
+                setBlockedAnnounce(
+                  t.item.groupBlockedAnnounce(
+                    invalid.group.name,
+                    invalid.min - invalid.chosen,
+                  ),
+                );
                 const node = groupRefs.current.get(invalid.group.id);
                 node?.scrollIntoView({
                   block: 'center',
@@ -133,8 +145,15 @@ export function ProductConfigurator({
             aria-describedby={!ready && attempted ? 'conf-blocked' : undefined}
           >
             <span>{editing ? t.item.update : t.item.addToOrder}</span>
-            <strong>{money(totalCents, { currency, locale })}</strong>
+            {/* O preço VIVO do CTA: muda com quantidade e complementos, no
+                papel tipográfico de preço. */}
+            <strong className="shop-price">
+              {money(totalCents, { currency, locale })}
+            </strong>
           </button>
+          <span id="conf-blocked" className="shop-sr" aria-live="assertive">
+            {blockedAnnounce}
+          </span>
         </div>
       }
     >
@@ -162,6 +181,27 @@ export function ProductConfigurator({
       {states.map((state) => {
         const single = state.max === 1;
         const invalid = attempted && !state.satisfied;
+        /**
+         * O CHIP DE REGRA conta o estado do grupo, não só a regra:
+         *   neutro   pendente (obrigatório ainda sem escolha);
+         *   success  satisfeito, com check — obrigatório completo, ou opcional
+         *            com alguma escolha feita;
+         *   danger   SÓ depois de uma tentativa de envio. Pintar de vermelho
+         *            antes de a pessoa tentar seria gritar por nada.
+         */
+        const done = state.min > 0 ? state.satisfied : state.chosen > 0;
+        const ruleClass = [
+          'shop-mod__rule',
+          invalid
+            ? 'is-missing'
+            : done
+              ? 'is-done'
+              : state.min > 0
+                ? 'is-required'
+                : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
         return (
           <fieldset
             key={state.group.id}
@@ -174,11 +214,8 @@ export function ProductConfigurator({
           >
             <legend className="shop-mod__head">
               <span className="shop-mod__name">{state.group.name}</span>
-              <span
-                className={
-                  state.min > 0 ? 'shop-mod__rule is-required' : 'shop-mod__rule'
-                }
-              >
+              <span className={ruleClass}>
+                {done && !invalid ? <CheckGlyph /> : null}
                 {state.group.rule}
               </span>
             </legend>
@@ -281,6 +318,15 @@ export function ProductConfigurator({
         <span className="shop-field__hint">{t.item.noteHint}</span>
       </label>
     </Sheet>
+  );
+}
+
+/** O check do grupo satisfeito. Acompanha a cor do chip (`currentColor`). */
+function CheckGlyph() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+    </svg>
   );
 }
 
