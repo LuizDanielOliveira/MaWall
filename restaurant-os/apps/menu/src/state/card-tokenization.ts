@@ -127,6 +127,40 @@ export const CARD_API_ORIGIN = 'https://api.mercadopago.com';
 export const CARD_FIELDS_ORIGIN = 'https://secure-fields.mercadopago.com';
 export const CARD_ASSETS_ORIGIN = 'https://api-static.mercadopago.com';
 
+/**
+ * A QUINTA ORIGEM — a do ANTIFRAUDE, e ela nao tem "mercadopago" no nome.
+ *
+ * O QUE ACONTECEU. O `security.js` subiu, rodou, e foi barrado pela nossa
+ * propria politica antes de coletar coisa alguma. Dois erros no console de
+ * producao, os dois apontando para o MESMO host:
+ *
+ *   Connecting to 'https://www.mercadolibre.com/jms/lgz/background/etid'
+ *     violates connect-src
+ *   Framing 'https://www.mercadolibre.com/'
+ *     violates frame-src
+ *
+ * EU JA TINHA INSPECIONADO O `security.js` E PAREI CEDO DEMAIS. Ele so cita
+ * `api.mercadopago.com`, e eu tomei aquilo como a lista completa. Nao era: o
+ * script pede `POST /v1/device_sessions/web_device`, e a RESPOSTA traz um campo
+ * `widget` com ~58 KB de codigo que ele executa inline. Os hosts do antifraude
+ * de verdade estao dentro do widget, nao do carregador — e o widget so existe
+ * depois de uma chamada autenticada. Seguir a cadeia ate o fim era o trabalho;
+ * parar no primeiro arquivo custou um deploy e uma recusa real.
+ *
+ * DUAS DIRETIVAS, e as duas sao obrigatorias:
+ *   `connect-src` — `getEtag()` faz XHR em `/jms/lgz/background/etid`, disparado
+ *                   incondicionalmente quando o widget e avaliado;
+ *   `frame-src`   — `createIframe()` monta um iframe em
+ *                   `/jms/lgz/background?dps=armor`, registrado no `load`.
+ *
+ * `img-src` NAO PRECISA DE MUDANCA e vale dizer por que: o widget tambem
+ * dispara `new Image()` para `www.mercadolibre.com`, `www.mercadopago.com.br` e
+ * `www.mercadolivre.com`, e todos passam pelo `img-src 'self' data: https:` que
+ * a politica ja tem. Fica registrado para quem um dia apertar aquela diretiva:
+ * apertar sem incluir estes tres quebra o antifraude em silencio.
+ */
+export const CARD_DEVICE_ORIGIN = 'https://www.mercadolibre.com';
+
 /** Teto de espera do script. Ver `api.ts`: rede sem teto não falha, trava. */
 export const CARD_SDK_TIMEOUT_MS = 12_000;
 
