@@ -75,6 +75,55 @@ export interface CardOnlineChargeInput {
   payerEmail: string;
   /** CPF do titular, quando o cliente informou. Digitos, sem mascara. */
   payerDocument?: string | null;
+  /**
+   * NOME DE QUEM FEZ O PEDIDO — e nao o do titular do cartao.
+   *
+   * A DISTINCAO E DELIBERADA E CUSTOU UMA VOLTA ATRAS. A primeira versao deste
+   * campo carregava o nome impresso no cartao, e o comentario de
+   * `chargeReservedCard` explica por que aquilo estava errado: o nome do
+   * titular foi RETIRADO do caminho do servidor de proposito, porque ele e dado
+   * de portador e "um parametro a menos aqui e um campo a menos na fronteira do
+   * escopo PCI". O provedor ja o recebe na tokenizacao, dentro dos iframes
+   * dele; trazer de volta ao nosso processo para melhorar uma nota de risco
+   * seria desfazer uma decisao de seguranca por um ganho marginal.
+   *
+   * O nome do PEDIDO nao tem esse problema: ele ja e nosso, ja esta gravado no
+   * ticket, e e o que o provedor espera em `additional_info.payer` — que
+   * descreve quem esta comprando, nao quem e o dono do cartao.
+   */
+  buyerName?: string | null;
+  /**
+   * O PERFIL DE DISPOSITIVO, colhido no navegador pelo `security.js` do
+   * provedor e publicado em `window.MP_DEVICE_SESSION_ID`.
+   *
+   * POR QUE ELE VIAJA PELO NOSSO SERVIDOR em vez de o SDK o anexar sozinho: a
+   * coleta automatica do SDK injeta um `<script>` INLINE na pagina da loja, e
+   * permitir isso custaria `'unsafe-inline'` em `script-src` — na tela que
+   * recebe cartao. O `security.js` e script EXTERNO e propaga o `nonce` da
+   * propria tag para o widget que injeta, entao a loja consegue o mesmo dado
+   * sem afrouxar nada. Ver `apps/menu/serve.mjs`.
+   *
+   * AUSENCIA E LEGITIMA e nao bloqueia: bloqueador de conteudo, rede lenta, ou
+   * um navegador que nao terminou de coletar antes do toque em "Pagar". A
+   * cobranca sai sem ele, com nota de risco pior — que e melhor que nao sair.
+   */
+  deviceId?: string | null;
+  /**
+   * O QUE ESTA SENDO COMPRADO, para a analise de risco.
+   *
+   * O provedor documenta `additional_info` como um dos fatores de aprovacao, e
+   * a razao e concreta: uma cobranca sem descricao de item e indistinguivel de
+   * um teste de cartao. Com os itens, o antifraude ve um pedido de comida com
+   * preco coerente.
+   *
+   * NAO E FISCAL e nao substitui nada: sao os mesmos nomes e precos que ja
+   * viajam no ticket, recortados para o formato do provedor.
+   */
+  items?: ReadonlyArray<{
+    title: string;
+    quantity: number;
+    unitPriceCents: number;
+  }>;
   description?: string;
   idempotencyKey: string;
 }
@@ -126,10 +175,7 @@ export type CardDeclineReason =
  * mundos: nao ha erro para investigar e nao ha dinheiro.
  */
 export type CardOnlineOutcome =
-  | 'AUTHORIZED'
-  | 'DECLINED'
-  | 'IN_PROCESS'
-  | 'CHALLENGE';
+  'AUTHORIZED' | 'DECLINED' | 'IN_PROCESS' | 'CHALLENGE';
 
 /**
  * O RETRATO DO CARTAO — quatro campos, e nenhum deles capaz de conter PAN.

@@ -209,12 +209,46 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
    * objeto que vai para o transporte, e nunca em campo de instancia que um
    * `JSON.stringify(this)` de log alcancaria.
    */
-  private headers(idempotencyKey: string): Record<string, string> {
+  private headers(
+    idempotencyKey: string,
+    deviceId?: string | null,
+  ): Record<string, string> {
     return {
       Authorization: `Bearer ${this.credential.accessToken}`,
       'Content-Type': 'application/json',
       Accept: 'application/json',
       'X-Idempotency-Key': idempotencyKey,
+      /*
+       * O PERFIL DE DISPOSITIVO VIAJA EM CABECALHO, e nao no corpo — e o
+       * contrato do provedor, nao escolha nossa.
+       *
+       * Omitido quando nao ha device: mandar `X-meli-session-id` vazio e pior
+       * que nao mandar, porque afirma uma coleta que nao aconteceu.
+       */
+      ...(deviceId ? { 'X-meli-session-id': deviceId } : {}),
+    };
+  }
+
+  /**
+   * O nome do COMPRADOR partido em dois, porque o provedor pede assim.
+   *
+   * A primeira palavra e o primeiro nome e TODO o resto e o sobrenome — e nao
+   * "primeira e ultima". "LUIZ DANIEL DE OLIVEIRA" vira `LUIZ` + `DANIEL DE
+   * OLIVEIRA`: descartar o meio inventaria um nome que ninguem digitou, e nome
+   * que nao bate e sinal RUIM na analise, nao neutro.
+   *
+   * NAO E O NOME DO TITULAR DO CARTAO. Ver `buyerName` na porta.
+   */
+  private nomeDoPagador(
+    nome: string | null | undefined,
+  ): { first_name: string; last_name: string } | null {
+    const limpo = (nome ?? '').trim().replace(/\s+/gu, ' ');
+    if (!limpo) return null;
+    const espaco = limpo.indexOf(' ');
+    if (espaco < 0) return { first_name: limpo, last_name: limpo };
+    return {
+      first_name: limpo.slice(0, espaco),
+      last_name: limpo.slice(espaco + 1),
     };
   }
 
@@ -224,7 +258,7 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
     const response = await this.http.request({
       method: 'POST',
       url: `${BASE_URL}/v1/payments`,
-      headers: this.headers(input.idempotencyKey),
+      headers: this.headers(input.idempotencyKey, input.deviceId),
       body: JSON.stringify({
         transaction_amount: centavosParaReais(input.amountCents),
         token: input.cardToken,
@@ -256,6 +290,31 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
               }
             : {}),
         },
+        /*
+         * O QUE ESTA SENDO COMPRADO — documentado pelo provedor como fator de
+         * aprovacao, e a razao e concreta: uma cobranca sem item e
+         * indistinguivel de um teste de cartao. Com os itens, o antifraude ve
+         * um pedido de comida com preco coerente.
+         *
+         * Omitido inteiro quando nao ha item, em vez de um array vazio: `items:
+         * []` afirma "esta compra nao tem itens", que e falso e pior que o
+         * silencio.
+         */
+        ...(input.items?.length
+          ? {
+              additional_info: {
+                items: input.items.map((item, indice) => ({
+                  id: String(indice + 1),
+                  title: item.title.slice(0, 256),
+                  quantity: item.quantity,
+                  unit_price: centavosParaReais(item.unitPriceCents),
+                })),
+                ...(this.nomeDoPagador(input.buyerName)
+                  ? { payer: this.nomeDoPagador(input.buyerName) }
+                  : {}),
+              },
+            }
+          : {}),
       }),
     });
 

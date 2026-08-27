@@ -330,6 +330,23 @@ export type SealedCard = {
   payerEmail?: string | null;
   /** CPF do titular, so digitos, quando informado. */
   payerDocument?: string | null;
+  /**
+   * O PERFIL DE DISPOSITIVO colhido pelo `security.js` do provedor, publicado
+   * por ele em `window.MP_DEVICE_SESSION_ID`.
+   *
+   * Opaco: esta loja nao le, nao interpreta e nao guarda — ele atravessa ate o
+   * cabecalho `X-meli-session-id` da cobranca, no servidor.
+   *
+   * POR QUE ELE EXISTE. A primeira cobranca real desta loja voltou
+   * `cc_rejected_high_risk` — antifraude do provedor, nao o banco emissor. O
+   * perfil de dispositivo e uma das entradas que mais pesam naquela decisao, e
+   * nao estava indo nenhuma.
+   *
+   * AUSENCIA E LEGITIMA e nao bloqueia: bloqueador de conteudo, rede lenta, ou
+   * o cliente que tocou em "Pagar" antes de a coleta terminar. A cobranca sai
+   * sem ele, com nota de risco pior — que e melhor que nao sair.
+   */
+  deviceId?: string | null;
 };
 
 /**

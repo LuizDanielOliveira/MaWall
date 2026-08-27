@@ -17,7 +17,6 @@ import {
   MaxLength,
   Max,
   Min,
-  MinLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -167,6 +166,23 @@ export class PublicOrderCardDto {
   @IsString()
   @Matches(/^[0-9]{11}$/)
   payerDocument?: string | null;
+
+  /**
+   * O PERFIL DE DISPOSITIVO colhido pelo `security.js` do provedor.
+   *
+   * OPACO PARA NOS, de propósito: nao lemos, nao interpretamos e nao guardamos
+   * — ele atravessa direto para o cabecalho `X-meli-session-id` da cobranca. A
+   * restricao de forma existe pelo mesmo motivo do token: impedir que a rota
+   * anonima repasse bytes arbitrarios adiante.
+   *
+   * AUSENCIA E LEGITIMA. Bloqueador de conteudo, rede lenta, ou o cliente que
+   * tocou em "Pagar" antes de a coleta terminar. A cobranca sai sem ele, com
+   * nota de risco pior — que e melhor que nao sair.
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{8,128}$/)
+  deviceId?: string | null;
 }
 
 export class CreatePublicOrderDto {

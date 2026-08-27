@@ -576,6 +576,34 @@ export async function prepareCardPayment(input: {
       issuerId: method.issuerId,
       payerEmail: input.payerEmail ?? null,
       payerDocument: taxDigits === '' ? null : taxDigits,
+      deviceId: perfilDeDispositivo(),
     },
   };
+}
+
+/**
+ * O PERFIL DE DISPOSITIVO, lido do global que o `security.js` publica.
+ *
+ * QUEM COLOCA O SCRIPT NA PAGINA e `apps/menu/serve.mjs`, com um `nonce` por
+ * requisicao — nao este modulo, e nao o build. O motivo esta escrito la: o
+ * script injeta um `<script>` inline e propaga o nonce da propria tag para ele,
+ * e e isso que permite ter o dado antifraude sem `'unsafe-inline'` na tela que
+ * recebe cartao.
+ *
+ * LIDO NO MOMENTO DE SELAR, e nao guardado quando a tela monta: a coleta e
+ * assincrona e pode terminar depois do primeiro render. Perguntar aqui e
+ * perguntar no ultimo instante em que a resposta ainda serve.
+ *
+ * TUDO QUE NAO FOR UMA STRING UTIL VIRA `null`. O campo e opcional no contrato,
+ * e mandar `undefined` serializado ou um objeto inesperado seria trocar uma
+ * cobranca boa por um 400 de validacao — o servidor restringe a forma dele
+ * justamente porque a rota e anonima.
+ */
+function perfilDeDispositivo(): string | null {
+  if (typeof window === 'undefined') return null;
+  const bruto = (window as unknown as Record<string, unknown>)
+    .MP_DEVICE_SESSION_ID;
+  if (typeof bruto !== 'string') return null;
+  const limpo = bruto.trim();
+  return /^[A-Za-z0-9_-]{8,128}$/.test(limpo) ? limpo : null;
 }
