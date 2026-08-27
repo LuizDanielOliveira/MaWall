@@ -626,6 +626,36 @@ export type PlaceOrderResult = {
   totalCents: number;
   scheduledFor?: string;
   payment?: OnlineCharge | null;
+  /**
+   * O DESAFIO DO BANCO EMISSOR (3-D Secure), quando ele pede um.
+   *
+   * O pedido EXISTE e a cobranca esta viva: ninguem recusou nada. O que falta
+   * e o portador confirmar no aplicativo do banco, e ate esta frente essa
+   * confirmacao era impossivel — o servidor respondia 402 e a loja mandava
+   * usar outra forma de pagamento. Venda perdida com o cartao bom.
+   *
+   * OPCIONAL, e ausente e o caso comum: a maioria esmagadora dos cartoes nao
+   * abre desafio. Ausente TAMBEM cobre a API anterior a esta frente, que
+   * respondia 402 com `CARD_CHALLENGE_CODE` — aquele caminho continua tratado
+   * no checkout, pelo mesmo motivo de sempre: a vitrine pode subir antes da
+   * API, e quem sobe primeiro nao pode quebrar.
+   */
+  cardChallenge?: CardChallenge | null;
+};
+
+/**
+ * O QUE O NAVEGADOR PRECISA PARA ABRIR O DESAFIO DO BANCO.
+ *
+ * Nada aqui e segredo do portador: a senha e o aplicativo do banco vivem
+ * DENTRO da pagina que esta URL abre, e nunca passam por esta loja. `creq` e
+ * um envelope opaco que o emissor emitiu e espera de volta — de uso UNICO, e
+ * por isso ele nao e guardado em lugar nenhum.
+ */
+export type CardChallenge = {
+  /** Endereco do EMISSOR. Sempre https — a pagina do desafio recusa o resto. */
+  url: string;
+  /** `null` quando o emissor nao pediu envelope de volta. */
+  creq: string | null;
 };
 
 export class ShopError extends Error {

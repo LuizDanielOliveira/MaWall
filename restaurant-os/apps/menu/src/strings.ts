@@ -635,6 +635,19 @@ export const t = {
      * "Aguardando pagamento agora" seria a mesma coisa dita duas vezes.
      */
     trailPayment: "Pagamento",
+    /*
+     * O DESAFIO DO BANCO — tres frases, e nenhuma delas fala de 3-D Secure.
+     *
+     * Quem esta lendo quer comer. "Autenticacao 3DS" e "verificacao do
+     * emissor" sao o nome do problema para quem programa; para quem pediu, o
+     * que aconteceu e que o banco quer confirmar que e ele. O titulo diz o
+     * estado, o corpo diz o que fazer e o que acontece depois, e o botao diz
+     * o gesto.
+     */
+    challengeTitle: "Seu banco pediu uma confirmação",
+    challengeBody:
+      "O pagamento não foi recusado: o banco quer confirmar que é você. Confirme e volte para esta tela — ela se atualiza sozinha quando o pagamento entrar.",
+    challengeAction: "Confirmar com o banco",
     trailAccepted: "Confirmado pela loja",
     trailPreparing: "Em preparo",
     trailReady: "Pronto",

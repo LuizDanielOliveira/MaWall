@@ -5,6 +5,7 @@ import {
   ShopError,
   type Fulfillment,
   type JourneyStep,
+  type CardChallenge,
   type OnlineCharge,
   type PaymentStatus,
   type Store,
@@ -114,6 +115,7 @@ export function DoneScreen({
   fulfillment,
   paymentLabel,
   charge,
+  cardChallenge,
   awaitingOnlinePayment,
   onlineMethod = null,
   newOrderBlocked,
@@ -135,6 +137,14 @@ export function DoneScreen({
    * ESTADO do pagamento (que vem do servidor) em vez do codigo.
    */
   charge: OnlineCharge | null;
+  /**
+   * O DESAFIO DO BANCO EMISSOR (3-D Secure), quando ele pede um.
+   *
+   * `null` no caso comum — a maioria esmagadora dos cartoes nao abre desafio —
+   * e tambem depois de um recarregamento, porque o `creq` e de uso unico e nao
+   * sobrevive de proposito. Ver `placed.cardChallenge` em `App.tsx`.
+   */
+  cardChallenge: CardChallenge | null;
   /** O cliente escolheu pagar agora — mesmo que o QR nao tenha saido. */
   awaitingOnlinePayment: boolean;
   /**
@@ -715,6 +725,45 @@ export function DoneScreen({
             </div>
           ) : null}
         </dl>
+
+        {/*
+          O DESAFIO DO BANCO — o unico bloco desta tela que pede uma acao com
+          prazo, e por isso ele vem ANTES da trilha.
+
+          Nao abre sozinho. Um `window.open` sem gesto do usuario e bloqueado
+          como popup pelos navegadores, e o bloqueio e SILENCIOSO: a pessoa
+          ficaria numa tela que diz "confirme com o banco" sem nada ter aberto.
+          O botao tambem e a unica forma de ela reabrir se fechar a aba por
+          engano — enquanto o `creq` estiver vivo nesta sessao.
+
+          O desafio abre em OUTRA ABA e nao aqui dentro: a CSP desta loja proibe
+          enquadrar o dominio do emissor, e afrouxa-la custaria a protecao que
+          impede um XSS de exfiltrar carrinho e endereco. A aba nova e
+          `3ds.html`, um documento nosso com politica propria — ver
+          `public/3ds.js`.
+        */}
+        {cardChallenge ? (
+          <div className="shop-note is-action" role="alert">
+            <strong>{t.track.challengeTitle}</strong>
+            <p>{t.track.challengeBody}</p>
+            <button
+              type="button"
+              className="shop-btn"
+              onClick={() => {
+                /*
+                 * NO FRAGMENTO, e nao na query: fragmento nao viaja no pedido
+                 * HTTP, entao o envelope de autenticacao nao entra em log de
+                 * servidor nem em `Referer`.
+                 */
+                const dados = new URLSearchParams({ u: cardChallenge.url });
+                if (cardChallenge.creq) dados.set('c', cardChallenge.creq);
+                window.open(`./3ds.html#${dados.toString()}`, '_blank');
+              }}
+            >
+              {t.track.challengeAction}
+            </button>
+          </div>
+        ) : null}
 
         {steps ? (
           <ol className="shop-track" aria-label={t.track.timelineLabel}>

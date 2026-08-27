@@ -421,137 +421,116 @@ describe('cartao online no link — as tres saidas da fase 2', () => {
     expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
   });
 
-  it('DESAFIO DO EMISSOR nao vira "recusado" nem "pago" — e tem codigo proprio', async () => {
+  /*
+   * O QUARTO DESFECHO — e o que ele deixou de ser em 27/08/2026.
+   *
+   * ATE ENTAO O DESAFIO ERA VENDA PERDIDA, e os tres casos que moravam aqui
+   * fixavam exatamente isso: 402 com codigo proprio, estorno preventivo aberto
+   * ANTES da recusa, e a recusa cancelada quando o estorno nao podia nascer.
+   * Aquilo era o certo NAQUELE dia, e vale dizer por que: `createCardCharge`
+   * manda `capture: true`, entao um desafio concluido depois pelo portador vira
+   * dinheiro CAPTURADO — e sem caminho para o cliente concluir, esse dinheiro
+   * chegaria a um pedido que ninguem ia preparar.
+   *
+   * O caminho passou a existir. O adapter ja traduzia `three_ds_info`, a porta
+   * ja carregava o bloco, a linha ja guardava `providerChargeId` para a
+   * varredura reconsultar, e a expiracao do ticket ja abre estorno. Faltava
+   * alguem entregar o desafio ao navegador — e era essa a pendencia declarada.
+   *
+   * Os casos abaixo fixam o desenho novo: o desafio SOBE para quem pediu, o
+   * ticket fica VIVO, e nenhuma decisao nossa e tomada sobre dinheiro que o
+   * emissor ainda nao decidiu.
+   */
+  const desafioDoEmissor = () => ({
+    chargeReservedCard: jest.fn().mockResolvedValue({
+      outcome: 'challenge',
+      chargeId: CHARGE_ID,
+      challenge: {
+        externalResourceUrl: 'https://emissor.exemplo/3ds',
+        creq: 'creq-opaco',
+      },
+    }),
+  });
+
+  it('DESAFIO devolve o pedido COM o desafio, e nao um erro', async () => {
+    const inbox = inboxFake();
+    const { service, receipt } = await receiptViaReplay(
+      desafioDoEmissor(),
+      inbox,
+    );
+
+    const devolvido = await service.cobrarCartaoSeNecessario(
+      STORE,
+      receipt,
+      cardDto(),
+    );
+
     /*
-     * O quarto desfecho, e a razao de ele existir separado.
-     *
-     * Sem ele, a resposta de desafio cairia em `unknown`: o cliente ficaria
-     * olhando uma tela parada, a cobranca PENDING, e o pedido morreria na
-     * expiracao — venda perdida em silencio, sem erro para investigar e sem
-     * dinheiro. E amontoa-lo em `declined` seria pior ainda: mandaria o cliente
-     * trocar de cartao quando o cartao dele estava bom.
+     * O RENOME NA FRONTEIRA E PARTE DO CONTRATO. `externalResourceUrl` e o
+     * vocabulario do provedor; a vitrine anonima le `url`. Repassar o objeto
+     * da porta faria uma mudanca de nome no adapter atravessar direto para uma
+     * tela que pode estar uma versao atras.
      */
-    const charges = {
-      chargeReservedCard: jest.fn().mockResolvedValue({
-        outcome: 'challenge',
-        chargeId: CHARGE_ID,
-        challenge: {
-          externalResourceUrl: 'https://emissor.exemplo/3ds',
-          creq: 'creq-opaco',
-        },
-      }),
-    };
-    const inbox = inboxFake();
-    const { service, receipt } = await receiptViaReplay(charges, inbox);
-
-    await expect(
-      service.cobrarCartaoSeNecessario(STORE, receipt, cardDto()),
-    ).rejects.toMatchObject({
-      status: HttpStatus.PAYMENT_REQUIRED,
-      response: { code: 'PUBLIC_ORDER_CARD_CHALLENGE_REQUIRED' },
+    expect(devolvido.cardChallenge).toEqual({
+      url: 'https://emissor.exemplo/3ds',
+      creq: 'creq-opaco',
     });
 
-    // Codigo DIFERENTE do da recusa: a loja precisa dizer outra frase.
-    expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
+    /*
+     * O NUMERO DO CARTAO NAO ATRAVESSA — e a assercao que `PAN_PLANTADO`
+     * existia para fazer desde que este arquivo nasceu, sem nunca ter sido
+     * escrita.
+     *
+     * Ela vale mais NESTE desfecho do que em qualquer outro: o desafio e o
+     * unico caminho em que um payload do provedor sai desta API para o
+     * navegador e de la para um dominio de TERCEIRO. Se algum dia o adapter
+     * passar a copiar mais do corpo da cobranca para dentro do bloco, o PAN
+     * sairia junto para o banco emissor por um caminho que ninguem revisa.
+     */
+    expect(JSON.stringify(devolvido)).not.toContain(PAN_PLANTADO);
+    // O recibo continua sendo o recibo: o desafio nao substitui nada.
+    expect(devolvido.trackingToken).toBe(receipt.trackingToken);
   });
 
-  /*
-   * O DEFEITO DESTE RAMO, escrito como teste.
-   *
-   * O comentario do bloco jurava que o ticket nao era recusado no desafio; as
-   * linhas abaixo dele recusavam. Como `createCardCharge` manda `capture:
-   * true`, um desafio concluido depois pelo portador vira dinheiro capturado —
-   * e ele chegava a um pedido ja recusado, com a cobranca viva no provedor e
-   * NENHUMA intencao de estorno gravada. Ninguem no sistema mandava devolver.
-   *
-   * A ordem e metade da prova: a devolucao tem de nascer ANTES da recusa. Na
-   * ordem inversa, uma falha entre as duas escritas reproduz o defeito inteiro.
-   */
-  it('DESAFIO abre a devolucao ANTES de recusar o ticket', async () => {
-    const charges = {
-      chargeReservedCard: jest.fn().mockResolvedValue({
-        outcome: 'challenge',
-        chargeId: CHARGE_ID,
-        challenge: {
-          externalResourceUrl: 'https://emissor.exemplo/3ds',
-          creq: 'creq-opaco',
-        },
-      }),
-    };
+  it('DESAFIO nao mata o pedido nem manda dinheiro de volta', async () => {
+    /*
+     * O oposto exato do que este arquivo fixava ontem, e a inversao e o ponto.
+     *
+     * Recusar aqui mandaria o cliente refazer o pedido enquanto o emissor ainda
+     * pode aprovar; estornar preventivamente devolveria dinheiro que talvez
+     * nem tenha sido capturado. Nenhuma das duas afirma o que se sabe.
+     *
+     * Quem decide sao os dois caminhos que ja existiam: concluiu, a liquidacao
+     * libera; nao concluiu, a expiracao fecha e abre a devolucao.
+     */
     const inbox = inboxFake();
     const refunds = {
-      createForPublicOrderTicket: jest.fn().mockResolvedValue([
-        { id: 'refund-1', paymentChargeId: CHARGE_ID, amountCents: 4500 },
-      ]),
+      createForPublicOrderTicket: jest.fn(),
     };
-    const { service, receipt } = await receiptViaReplay(charges, inbox, refunds);
-
-    await expect(
-      service.cobrarCartaoSeNecessario(STORE, receipt, cardDto()),
-    ).rejects.toMatchObject({
-      status: HttpStatus.PAYMENT_REQUIRED,
-      response: { code: 'PUBLIC_ORDER_CARD_CHALLENGE_REQUIRED' },
-    });
-
-    // A intencao nasce para o TICKET deste pedido — e a cobranca certa e o
-    // valor certo vem de dentro do servico de estorno, que le a linha travada.
-    expect(refunds.createForPublicOrderTicket).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tenantId: 't1',
-        branchId: 'b1',
-        publicOrderTicketId: TICKET_ID,
-      }),
+    const { service, receipt } = await receiptViaReplay(
+      desafioDoEmissor(),
+      inbox,
+      refunds,
     );
-    expect(inbox.recusarPorCartaoNaoAutorizado).toHaveBeenCalledWith(
-      't1',
-      'b1',
-      TICKET_ID,
-    );
-    // PRIMEIRO o caminho de volta, DEPOIS a morte do pedido.
-    expect(
-      refunds.createForPublicOrderTicket.mock.invocationCallOrder[0],
-    ).toBeLessThan(
-      inbox.recusarPorCartaoNaoAutorizado.mock.invocationCallOrder[0],
-    );
-    expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
-  });
 
-  /*
-   * SEM CAMINHO DE VOLTA, NAO SE RECUSA.
-   *
-   * Se a intencao nao pode ser gravada, recusar o ticket devolveria exatamente
-   * o estado do defeito: pedido morto e cobranca viva. O ticket sobrevive de
-   * proposito — o aceite ja recusa sem cobranca paga, e a varredura de
-   * expiracao abre a mesma intencao mais tarde.
-   */
-  it('DESAFIO nao recusa o ticket quando a devolucao nao pode ser aberta', async () => {
-    const charges = {
-      chargeReservedCard: jest.fn().mockResolvedValue({
-        outcome: 'challenge',
-        chargeId: CHARGE_ID,
-        challenge: {
-          externalResourceUrl: 'https://emissor.exemplo/3ds',
-          creq: 'creq-opaco',
-        },
-      }),
-    };
-    const inbox = inboxFake();
-    const refunds = {
-      createForPublicOrderTicket: jest
-        .fn()
-        .mockRejectedValue(new Error('banco indisponivel')),
-    };
-    const { service, receipt } = await receiptViaReplay(charges, inbox, refunds);
+    await service.cobrarCartaoSeNecessario(STORE, receipt, cardDto());
 
-    await expect(
-      service.cobrarCartaoSeNecessario(STORE, receipt, cardDto()),
-    ).rejects.toMatchObject({
-      status: HttpStatus.PAYMENT_REQUIRED,
-      response: { code: 'PUBLIC_ORDER_CARD_CHALLENGE_REQUIRED' },
-    });
-
-    expect(refunds.createForPublicOrderTicket).toHaveBeenCalled();
     expect(inbox.recusarPorCartaoNaoAutorizado).not.toHaveBeenCalled();
+    expect(refunds.createForPublicOrderTicket).not.toHaveBeenCalled();
+  });
+
+  it('DESAFIO nao produz comida: o aceite automatico nao roda', async () => {
+    // A cobranca esta PENDING. Aceitar aqui seria comida contra um pagamento
+    // que o emissor ainda nao autorizou — e o aceite ja recusa ticket de cartao
+    // sem cobranca paga, entao rodar o automatico so gastaria uma tentativa.
+    const inbox = inboxFake();
+    const { service, receipt } = await receiptViaReplay(
+      desafioDoEmissor(),
+      inbox,
+    );
+
+    await service.cobrarCartaoSeNecessario(STORE, receipt, cardDto());
+
     expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
   });
 

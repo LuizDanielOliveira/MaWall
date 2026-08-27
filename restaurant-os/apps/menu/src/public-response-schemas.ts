@@ -509,6 +509,25 @@ export const orderResponseV1: RuntimeSchema<PlaceOrderResult> = Object.freeze({
     if (order.scheduledFor !== undefined) {
       timestamp(order.scheduledFor, "order.scheduledFor");
     }
+    /*
+     * O DESAFIO DO EMISSOR — validado quando vem, ignorado quando nao vem.
+     *
+     * Ausente e o caso comum (a maioria dos cartoes nao abre desafio) e tambem
+     * a API anterior a esta frente. Exigir aqui derrubaria todo pedido de toda
+     * loja por um campo que quase nunca existe.
+     *
+     * `url` e conferido como TEXTO aqui; que ele seja https e conferido na
+     * pagina do desafio, que e quem de fato navega. Duas guardas para a mesma
+     * coisa em camadas diferentes: esta protege o contrato, aquela protege o
+     * navegador.
+     */
+    if (order.cardChallenge !== undefined && order.cardChallenge !== null) {
+      const desafio = record(order.cardChallenge, "order.cardChallenge");
+      string(desafio.url, "order.cardChallenge.url");
+      if (desafio.creq !== null) {
+        string(desafio.creq, "order.cardChallenge.creq");
+      }
+    }
     return value as PlaceOrderResult;
   },
 });

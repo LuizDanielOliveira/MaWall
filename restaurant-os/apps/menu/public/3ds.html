@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Confirmação do seu banco</title>
+    <!--
+      A CSP DESTA PAGINA — larga so no que o desafio exige, fechada em tudo o
+      mais. Ver o cabecalho de `3ds.js` para por que ela e separada da loja.
+
+        default-src 'none'   nada carrega por engano
+        script-src 'self'    so o nosso arquivo, sem inline e sem terceiro
+        style-src 'unsafe-inline'  o pouco de estilo mora aqui dentro
+        frame-src https:     o dominio do emissor so se conhece na resposta
+        form-action https:   o POST do desafio vai para esse dominio
+
+      `frame-ancestors 'none'` continua vindo por cabecalho HTTP (`serve.mjs`),
+      entao esta pagina nao pode ser embutida por ninguem.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-src https:; form-action https:; base-uri 'none'; object-src 'none'"
+    />
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        margin: 0;
+        font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+      }
+      header { padding: 1rem 1.25rem; }
+      h1 { font-size: 1.0625rem; margin: 0; }
+      p { margin: 0.35rem 0 0; opacity: 0.75; font-size: 0.875rem; }
+      #alvo { flex: 1 1 auto; border: 0; width: 100%; min-height: 60vh; }
+      #aviso { margin: 1.25rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Confirmação do seu banco</h1>
+      <p>
+        Conclua a verificação abaixo. Ao terminar, volte para a página do
+        pedido — ela se atualiza sozinha assim que o pagamento for confirmado.
+      </p>
+    </header>
+    <!--
+      O iframe nasce escondido e so aparece quando o formulario e montado: um
+      quadro vazio na tela sugere que alguma coisa carregou e falhou, quando na
+      verdade nada foi enviado ainda.
+    -->
+    <iframe id="alvo" name="desafio" title="Confirmação do seu banco" hidden></iframe>
+    <p id="aviso" role="alert" hidden></p>
+    <script src="./3ds.js"></script>
+  </body>
+</html>

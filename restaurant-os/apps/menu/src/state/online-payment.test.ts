@@ -833,3 +833,33 @@ test('todo cartao desenhado corresponde a uma forma que a loja aceita', () => {
     ['PIX_ONLINE'],
   );
 });
+
+/**
+ * O ENDERECO DO DESAFIO 3-D SECURE, montado como a tela monta.
+ *
+ * A tela abre `./3ds.html#u=<url>&c=<creq>` numa aba nova. Estes casos fixam a
+ * MONTAGEM, que e onde o defeito silencioso mora: um `creq` com `+` ou `=` (e
+ * ele e base64, entao tem os dois) chega truncado ao emissor se alguem
+ * concatenar a mao em vez de deixar `URLSearchParams` escapar.
+ *
+ * O desafio abre em branco quando isso acontece, e a pessoa conclui que o
+ * banco recusou o cartao dela.
+ */
+
+test("o creq sobrevive ao fragmento, com base64 e tudo", () => {
+  const dados = new URLSearchParams({ u: "https://emissor.exemplo/3ds" });
+  dados.set("c", "eyJhbGciOiJ+/Iiwia2lkIjoiMSJ9==");
+
+  const lido = new URLSearchParams(dados.toString());
+  assert.equal(lido.get("u"), "https://emissor.exemplo/3ds");
+  assert.equal(lido.get("c"), "eyJhbGciOiJ+/Iiwia2lkIjoiMSJ9==");
+});
+
+test("sem creq o fragmento carrega so o endereco", () => {
+  // O emissor pode nao pedir envelope de volta. Mandar `c=` vazio faria a
+  // pagina montar um campo com string vazia — que nao e a mesma coisa que
+  // nao mandar campo nenhum.
+  const dados = new URLSearchParams({ u: "https://emissor.exemplo/3ds" });
+  assert.equal(dados.toString(), "u=https%3A%2F%2Femissor.exemplo%2F3ds");
+  assert.equal(new URLSearchParams(dados.toString()).get("c"), null);
+});
