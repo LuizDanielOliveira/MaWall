@@ -252,11 +252,18 @@ function harness(
 }
 
 describe('A1 — o aceite diz se a corrida nasceu', () => {
-  it('beta de producao recusa ticket legado antes de materializar comida ou corrida', async () => {
+  it('capacidade desligada recusa ticket legado antes de materializar comida ou corrida', async () => {
+    /*
+     * ATE 27/08/2026 bastava `production` para a recusa: a parede de catalogo
+     * DL-01 esmagava a env. Ela saiu como canario do dono (27/08, ver
+     * release-capabilities.ts) e a recusa passou a depender da CAPACIDADE —
+     * que e a fechadura que restou nesta camada e que este caso agora prova.
+     */
     const { service, entregas, directOrders } = harness(
       ticketDeEntrega({ latitude: -23.55, longitude: -46.63 }),
       1,
       'production',
+      { PUBLIC_DELIVERY: 'false' },
     );
 
     await expect(service.accept(USER, 'ticket-1')).rejects.toThrow(

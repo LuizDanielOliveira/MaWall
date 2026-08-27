@@ -480,11 +480,6 @@ describe('production deploy preflight', () => {
   it('as demais paredes condicionais continuam recusando o boot', () => {
     const walls = [
       [
-        { PUBLIC_STOREFRONT: 'true', PUBLIC_DELIVERY: 'true' },
-        'DL_01_NOT_CERTIFIED',
-        'PUBLIC_DELIVERY',
-      ],
-      [
         { IMPERSONATION_ENABLED: 'true' },
         'SUP_01_NOT_CERTIFIED',
         'IMPERSONATION_ENABLED',
@@ -501,6 +496,32 @@ describe('production deploy preflight', () => {
       expect(result.ok).toBe(false);
       expect(result.issues).toContainEqual({ code, name });
     }
+  });
+
+  it('delivery publico ligado com as dependencias nao tropeça em parede de catalogo', () => {
+    /*
+     * A linha do delivery saiu da tabela acima em 27/08/2026 (canario do dono,
+     * docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md). Este caso
+     * e a ausencia AFIRMADA: com storefront e modulo admin de entregas
+     * ligados, nenhum issue de DL-01 nem de dependencia pode citar
+     * PUBLIC_DELIVERY. Repor a entrada na parede deixa este caso vermelho.
+     */
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_DELIVERY: 'true',
+        DELIVERY_ENABLED: 'true',
+      },
+      'api',
+    );
+    expect(
+      result.issues.filter(
+        (issue) =>
+          issue.name === 'PUBLIC_DELIVERY' ||
+          issue.code === 'DL_01_NOT_CERTIFIED',
+      ),
+    ).toEqual([]);
   });
 
   /**

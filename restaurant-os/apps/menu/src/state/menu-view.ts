@@ -15,6 +15,17 @@ export type MenuSection = {
   items: MenuItem[];
   /** Quantos itens desta seção sobreviveram ao filtro atual. */
   total: number;
+  /**
+   * Coleção em destaque da LOJA ("Combos", "Promoções da semana").
+   *
+   * O servidor já entrega as destacadas PRIMEIRO no array — a ordem é o
+   * contrato do payload. Esta bandeira serve para a tela dar a elas OUTRA
+   * APARÊNCIA (selo, título marcado), nunca outra posição: reordenar aqui
+   * criaria uma segunda verdade sobre a mesma sequência. "Mais pedidos"
+   * (`popularSection`) continua vindo antes de todas — é a resposta para quem
+   * não sabe o que quer; a destacada é a aposta da casa, e vem logo depois.
+   */
+  featured: boolean;
 };
 
 /**
@@ -49,6 +60,9 @@ export function filterMenu(
       name: category.name,
       items: category.items,
       total: category.items.length,
+      // `=== true` e nao truthiness: o campo e opcional (API anterior a esta
+      // frente nao o manda) e so a bandeira validada pelo schema vira destaque.
+      featured: category.featured === true,
     }));
   }
 
@@ -69,6 +83,7 @@ export function filterMenu(
         name: category.name,
         items,
         total: items.length,
+        featured: category.featured === true,
       });
     }
   }
@@ -273,6 +288,9 @@ export function popularSection(
     name: 'Mais pedidos',
     items: ranked,
     total: ranked.length,
+    // A colecao sintetica NUNCA e "destaque da loja": o selo e da curadoria do
+    // restaurante, e "Mais pedidos" ja tem a marcacao propria dela.
+    featured: false,
   };
 }
 

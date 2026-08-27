@@ -582,18 +582,61 @@
   color: var(--ros-ink);
 }
 
+/*
+ * O CHIP DE REGRA DO GRUPO — "ESCOLHA 1", "ATE 3" — sempre legivel (etiqueta
+ * em caixa alta, nunca menor que --store-text-label) e com ESTADO:
+ *
+ *   neutro      opcional sem escolha: so informa a regra;
+ *   is-required obrigatorio pendente: fundo suave da marca, texto no tom
+ *               FORTE (o puro mede 4,49:1 sobre o soft e reprova);
+ *   is-done     satisfeito, com check — a confirmacao de que aquele grupo ja
+ *               nao segura o CTA;
+ *   is-missing  danger, e SO depois de uma tentativa de envio. Vermelho antes
+ *               de a pessoa tentar e grito por nada.
+ *
+ * Os fundos tintados usam color-mix com os tons ja medidos dos tokens; o
+ * texto usa o tom cheio, que passa de 4,5:1 sobre a tinta de 14% nos dois
+ * temas.
+ */
 .shop-mod__rule {
-  padding: 0.1rem 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.5rem;
   border-radius: var(--ros-radius-pill);
   background: var(--shop-elev-2);
-  font-size: 0.6875rem;
-  font-weight: 600;
+  font-size: var(--store-text-label);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   color: var(--ros-ink-muted);
+  white-space: nowrap;
+}
+
+.shop-mod__rule svg {
+  flex: 0 0 auto;
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .shop-mod__rule.is-required {
   background: var(--ros-brand-soft);
   color: var(--ros-brand-strong);
+}
+
+.shop-mod__rule.is-done {
+  background: color-mix(in srgb, var(--store-success) 14%, transparent);
+  color: var(--store-success);
+}
+
+.shop-mod__rule.is-missing {
+  background: color-mix(in srgb, var(--store-danger) 14%, transparent);
+  color: var(--store-danger);
 }
 
 .shop-mod__desc {

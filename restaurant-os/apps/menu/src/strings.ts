@@ -52,6 +52,12 @@ export const t = {
     // Prefixo do preco quando o item tem grupo obrigatorio PAGO. Minusculo e
     // curto: ele acompanha o numero, nao compete com ele.
     priceFrom: "a partir de",
+    // O selo da secao que a LOJA escolheu destacar. Uma palavra: e etiqueta,
+    // nao frase — a caixa alta vem do CSS, nunca do texto.
+    featuredBadge: "Destaque",
+    // Tempo de preparo do ITEM, quando o cardapio o manda. "~" porque cozinha
+    // nao e deterministica: numero seco viraria promessa.
+    prepChip: (min: number) => `~${min} min`,
     soldOutLong: "Este item acabou por hoje e não pode ser adicionado.",
     empty: "O cardápio ainda não foi publicado.",
     emptyHint: "Fale com o restaurante para saber o que tem hoje.",
@@ -102,6 +108,13 @@ export const t = {
       faltam === 1
         ? "Falta escolher 1 opção."
         : `Faltam escolher ${faltam} opções.`,
+    // O anuncio do leitor de tela quando o CTA foi tocado com grupo pendente.
+    // Diz QUAL grupo, porque a tela ja rolou ate ele e a frase precisa casar
+    // com o que apareceu sob o dedo.
+    groupBlockedAnnounce: (grupo: string, faltam: number) =>
+      faltam === 1
+        ? `Falta escolher 1 opção em "${grupo}" para adicionar.`
+        : `Faltam escolher ${faltam} opções em "${grupo}" para adicionar.`,
     noAdditional: "Sem adicional",
     optionOut: "Indisponível",
   },

@@ -474,10 +474,19 @@ describe('cotacao gasta geocoder pago', () => {
     });
   });
 
-  it('PUBLIC_DELIVERY continua fechado em producao antes do geocoder', async () => {
+  it('PUBLIC_DELIVERY desligado fecha a cotacao antes do geocoder pago', async () => {
+    /*
+     * ATE 27/08/2026 este caso pedia `PUBLIC_DELIVERY: 'true'` com
+     * `NODE_ENV: 'production'` e media a PAREDE DE CATALOGO esmagando a env.
+     * A parede saiu como canario do dono (release-capabilities.ts;
+     * docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md) e o que
+     * resta — e continua valendo ouro — e a CAPACIDADE DESLIGADA recusar
+     * ANTES de gastar o geocoder pago. E exatamente o que este caso afirma
+     * agora; repor a parede nao o quebra, desligar a recusa quebra.
+     */
     const { controller, geocoding, quotes } = buildController(true, {
       NODE_ENV: 'production',
-      PUBLIC_DELIVERY: 'true',
+      PUBLIC_DELIVERY: 'false',
       DELIVERY_ENABLED: 'true',
     });
 
