@@ -17,6 +17,7 @@ import {
 import type { PaymentCharge } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { BillsService } from '../bills/bills.service';
+import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { lockBillForUpdate } from '../database/transaction-locks';
@@ -2117,6 +2118,13 @@ export class PaymentChargesService {
           event: 'card_charge_unknown_outcome',
           chargeRef: opaqueOperationalRef(charge.id),
           ...safeErrorDescriptor(error),
+          // Os codigos de causa do provedor em claro: sem eles um 400 vira um
+          // fingerprint indecifravel e o defeito real (token? CPF? parcela?)
+          // fica invisivel exatamente quando mais se precisa dele.
+          ...(error instanceof IntegrationAdapterError &&
+          error.providerCauses?.length
+            ? { providerCauses: error.providerCauses }
+            : {}),
           consequencia:
             'a cobranca fica PENDING; o aceite recusa e a conciliacao reconsulta',
         }),

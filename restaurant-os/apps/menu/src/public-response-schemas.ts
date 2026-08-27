@@ -39,6 +39,27 @@ function exactKeys(
   }
 }
 
+// Para contratos que ganham campo novo do lado do servidor: o campo entra como
+// OPCIONAL aqui, senao a vitrine publicada antes da API (ou depois de um
+// rollback dela) rejeita a resposta inteira e o acompanhamento morre — foi
+// exatamente o que `awaitingPayment` causou em producao. Chave fora das duas
+// listas continua derrubando o parse, como em `exactKeys`.
+function allowedKeys(
+  value: JsonRecord,
+  required: readonly string[],
+  optional: readonly string[],
+  label: string,
+): void {
+  const allowed = new Set<string>([...required, ...optional]);
+  const actual = Object.keys(value);
+  if (
+    actual.some((key) => !allowed.has(key)) ||
+    required.some((key) => !actual.includes(key))
+  ) {
+    throw new Error(`${label}:keys`);
+  }
+}
+
 function array(value: unknown, label: string): unknown[] {
   if (!Array.isArray(value)) throw new Error(`${label}:array`);
   return value;
@@ -560,7 +581,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
     id: "public.tracked-order.response.v1",
     parse(value) {
       const tracked = record(value, "trackedOrder");
-      exactKeys(
+      allowedKeys(
         tracked,
         [
           "journeyStep",
@@ -572,6 +593,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
           "rejectReason",
           "paymentStatus",
         ],
+        ["awaitingPayment"],
         "trackedOrder",
       );
       moneyCents(tracked.totalCents, "trackedOrder.totalCents");

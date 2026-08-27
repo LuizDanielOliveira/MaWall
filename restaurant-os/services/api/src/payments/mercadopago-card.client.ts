@@ -896,12 +896,37 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
 
     const corpo = objeto(response.body);
     const mpCode = corpo ? texto(corpo.error) : null;
-    return new IntegrationAdapterError(
+    const erro = new IntegrationAdapterError(
       code,
       `Provedor recusou com HTTP ${response.status}${
         mpCode ? ` (${mpCode})` : ''
       }.`,
       response.status >= 500 || response.status === 429,
     );
+    /*
+     * OS CODIGOS DE `cause[]` SAO O PROVEDOR NOMEANDO O CAMPO RECUSADO — e
+     * jogar isso fora ja custou um dia de diagnostico: um 400 (bad_request) de
+     * producao chegou ao log so como fingerprint, sem dizer SE o defeito era
+     * token, parcela, CPF ou valor. So os codigos viajam (sem `description` e
+     * sem `data`, que podem carregar eco do payload); quem loga decide exibir.
+     */
+    erro.providerCauses = causasDaRecusa(corpo);
+    return erro;
   }
+}
+
+/** So os codigos de `cause[].code` da resposta de erro, sanitizados. */
+function causasDaRecusa(
+  corpo: Record<string, unknown> | null,
+): readonly string[] {
+  if (!corpo || !Array.isArray(corpo.cause)) return [];
+  const codigos: string[] = [];
+  for (const item of corpo.cause.slice(0, 8)) {
+    const causa = objeto(item);
+    const codigo = causa?.code;
+    if (typeof codigo !== 'number' && typeof codigo !== 'string') continue;
+    const plano = String(codigo).slice(0, 32);
+    if (/^[A-Za-z0-9_.-]+$/.test(plano)) codigos.push(plano);
+  }
+  return codigos;
 }
