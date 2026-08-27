@@ -1401,7 +1401,19 @@ model BranchSettings {
   publicOrderMinTotalCents   Int     @default(0)
   /// Teto de valor por pedido anonimo. `DirectOrderService.validateInput` hoje
   /// permite 50 itens x quantidade 100 = 5.000 unidades numa tacada.
-  publicOrderMaxTotalCents   Int     @default(50000)
+  ///
+  /// NASCE NO TETO DA PLATAFORMA desde 27/08/2026 (`MAX_PUBLIC_ORDER_CENTS`,
+  /// R$ 100.000), e ate entao nascia em R$ 500. A justificativa antiga — "um
+  /// trote grande custa mais caro que muitos pequenos" — enfraqueceu quando
+  /// `publicOrderPaymentFirst` passou a nascer ligado: o pedido pago online nao
+  /// chega a cozinha antes do dinheiro, entao um trote de R$ 5.000 custa o
+  /// mesmo que um de R$ 5. A defesa deixou de ser o teto e passou a ser a
+  /// retencao, que nao precisa adivinhar qual valor e "grande demais".
+  ///
+  /// O CAMPO CONTINUA: quem aceita pagamento NA PORTA nao tem retencao nenhuma
+  /// e pode querer limitar — agora como escolha explicita, e nao como padrao
+  /// herdado que ninguem escolheu.
+  publicOrderMaxTotalCents   Int     @default(10000000)
   publicOrderMaxItems        Int     @default(30)
   /// Teto AGREGADO por filial, independente de IP: CGNAT compartilha endereco e
   /// um /64 IPv6 se troca a vontade, entao limite por IP sozinho nao segura.

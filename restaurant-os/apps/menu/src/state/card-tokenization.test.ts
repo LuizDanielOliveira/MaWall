@@ -7,6 +7,7 @@ import type { CardHolderFields } from './card-form.ts';
 import {
   CARD_API_ORIGIN,
   CARD_ASSETS_ORIGIN,
+  CARD_DEVICE_ORIGIN,
   CARD_FIELDS_ORIGIN,
   CARD_SDK_ORIGIN,
   CARD_SDK_URL,
@@ -823,6 +824,7 @@ test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
   assert.ok(vite.includes(`const CARD_API_ORIGIN = '${CARD_API_ORIGIN}'`));
   assert.ok(vite.includes(`const CARD_FIELDS_ORIGIN = '${CARD_FIELDS_ORIGIN}'`));
   assert.ok(vite.includes(`const CARD_ASSETS_ORIGIN = '${CARD_ASSETS_ORIGIN}'`));
+  assert.ok(vite.includes(`const CARD_DEVICE_ORIGIN = '${CARD_DEVICE_ORIGIN}'`));
   assert.ok(vite.includes("`script-src 'self' ${CARD_SDK_ORIGIN}`"));
 
   /*
@@ -852,7 +854,7 @@ test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
   );
   assert.ok(
     vite.includes(
-      "`frame-src ${[CARD_SDK_ORIGIN, ...CARD_FRAME_ORIGINS].join(' ')}`",
+      "`frame-src ${[CARD_SDK_ORIGIN, ...CARD_FRAME_ORIGINS, CARD_DEVICE_ORIGIN].join(' ')}`",
     ),
     'frame-src precisa das origens dos campos: o `src` do iframe sai de quem ' +
       'respondeu ao preflight, e nunca e o CDN',
@@ -869,6 +871,26 @@ test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
    * local e um vermelho no candidato — a pior distancia possivel entre a falha
    * e a causa. Este teste e o que traz essa distancia para zero.
    */
+  /*
+   * O ANTIFRAUDE PRECISA DAS DUAS DIRETIVAS, e essa e a licao que custou caro.
+   *
+   * O `security.js` subiu, rodou, e foi barrado por esta politica antes de
+   * coletar nada — XHR em `/jms/lgz/background/etid` e iframe em
+   * `/jms/lgz/background`, o mesmo host nos dois. Eu tinha lido o CARREGADOR e
+   * parado ali; os hosts de verdade estao no WIDGET que ele baixa por
+   * `POST /v1/device_sessions/web_device` e executa inline.
+   *
+   * Uma diretiva sem a outra nao serve: sem `connect-src` o etag nao sai, sem
+   * `frame-src` o iframe nao nasce, e nos dois casos `MP_DEVICE_SESSION_ID`
+   * fica `undefined`. A cobranca entao vai ao provedor sem sinal nenhum — que
+   * e exatamente o estado que produziu `cc_rejected_high_risk` em producao.
+   */
+  assert.ok(
+    vite.includes('    CARD_DEVICE_ORIGIN,\n  ]);'),
+    'connect-src precisa da origem do antifraude, senao o device fingerprint ' +
+      'nunca sai do navegador',
+  );
+
   const hermetico = fonteDe('../../../../scripts/lib/hermetic-vite-build.mjs');
   assert.ok(
     hermetico.includes(`const MENU_CARD_SDK_ORIGIN = "${CARD_SDK_ORIGIN}"`),
@@ -895,6 +917,15 @@ test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
       `nao aceita digitacao. Ele precisa de MENU_CARD_FIELDS_ORIGIN = "${CARD_FIELDS_ORIGIN}", ` +
       `MENU_CARD_ASSETS_ORIGIN = "${CARD_ASSETS_ORIGIN}", e as duas em connect-src e frame-src.`,
   );
+  assert.ok(
+    hermetico.includes(
+      `const MENU_CARD_DEVICE_ORIGIN = "${CARD_DEVICE_ORIGIN}"`,
+    ) && hermetico.includes('    MENU_CARD_DEVICE_ORIGIN,\n  ]);'),
+    'o espelho hermetico nao conhece a origem do ANTIFRAUDE. O candidato morre em ' +
+      'HERMETIC_VITE_MENU_CSP_MISMATCH — ou publica uma loja que cobra cartao sem ' +
+      `device fingerprint. Precisa de MENU_CARD_DEVICE_ORIGIN = "${CARD_DEVICE_ORIGIN}" ` +
+      'em connect-src E em frame-src.',
+  );
 
   /*
    * A ORDEM TAMBEM E CONTRATO, e nao estilo: os dois arquivos montam a MESMA
@@ -905,7 +936,7 @@ test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
    */
   assert.ok(
     hermetico.includes(
-      '`frame-src ${[MENU_CARD_SDK_ORIGIN, ...MENU_CARD_FRAME_ORIGINS].join(" ")}`',
+      '`frame-src ${[MENU_CARD_SDK_ORIGIN, ...MENU_CARD_FRAME_ORIGINS, MENU_CARD_DEVICE_ORIGIN].join(" ")}`',
     ),
     'o frame-src do espelho hermetico precisa listar as origens na MESMA ordem do vite.config.ts',
   );

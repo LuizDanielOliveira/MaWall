@@ -136,6 +136,7 @@ function connectSources(env: Record<string, string>): string[] {
     CARD_SDK_ORIGIN,
     CARD_API_ORIGIN,
     ...CARD_FRAME_ORIGINS,
+    CARD_DEVICE_ORIGIN,
   ]);
   if (env.VITE_API_URL) {
     try {
@@ -336,6 +337,22 @@ const CARD_ASSETS_ORIGIN = 'https://api-static.mercadopago.com';
  */
 const CARD_FRAME_ORIGINS = [CARD_FIELDS_ORIGIN, CARD_ASSETS_ORIGIN];
 
+/*
+ * A ORIGEM DO ANTIFRAUDE — e ela nao tem "mercadopago" no nome.
+ *
+ * O `security.js` subiu, rodou, e foi barrado por esta politica antes de
+ * coletar nada. Dois erros no console de producao, o mesmo host nos dois:
+ * XHR em `/jms/lgz/background/etid` (connect-src) e iframe em
+ * `/jms/lgz/background?dps=armor` (frame-src).
+ *
+ * O carregador so cita `api.mercadopago.com`; os hosts de verdade estao no
+ * WIDGET que ele baixa por `POST /v1/device_sessions/web_device` e executa
+ * inline. Ler so o carregador e parar antes do fim da cadeia — foi o que eu
+ * fiz, e custou um deploy e uma recusa real. Ver `CARD_DEVICE_ORIGIN` em
+ * `src/state/card-tokenization.ts`.
+ */
+const CARD_DEVICE_ORIGIN = 'https://www.mercadolibre.com';
+
 function buildCsp(env: Record<string, string>): string {
   return [
     "default-src 'self'",
@@ -359,7 +376,7 @@ function buildCsp(env: Record<string, string>): string {
     // retangulos vazios que nao respondem ao toque — que foi exatamente o que
     // aconteceu em producao enquanto so o CDN estava listado aqui: o documento
     // dos campos NAO vem dele. Ver `CARD_FIELDS_ORIGIN`.
-    `frame-src ${[CARD_SDK_ORIGIN, ...CARD_FRAME_ORIGINS].join(' ')}`,
+    `frame-src ${[CARD_SDK_ORIGIN, ...CARD_FRAME_ORIGINS, CARD_DEVICE_ORIGIN].join(' ')}`,
     // `frame-ancestors` NAO entra aqui: a especificacao manda o navegador IGNORAR
     // essa diretiva quando ela chega por <meta>, e o console avisa isso. A
     // protecao real contra enquadramento vem de `serve.mjs`, por cabecalho HTTP,

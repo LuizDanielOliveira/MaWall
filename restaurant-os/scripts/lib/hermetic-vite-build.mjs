@@ -139,6 +139,19 @@ const MENU_CARD_FRAME_ORIGINS = [
 ];
 
 /*
+ * THE ANTI-FRAUD ORIGIN — and it does not carry "mercadopago" in its name.
+ *
+ * security.js loaded, ran, and was blocked by this very policy before it
+ * collected anything: an XHR to `/jms/lgz/background/etid` (connect-src) and an
+ * iframe at `/jms/lgz/background?dps=armor` (frame-src), both on the same host.
+ *
+ * The loader only names `api.mercadopago.com`; the real hosts live in the
+ * WIDGET it fetches via `POST /v1/device_sessions/web_device` and executes
+ * inline. Reading only the loader is stopping short of the end of the chain.
+ */
+const MENU_CARD_DEVICE_ORIGIN = "https://www.mercadolibre.com";
+
+/*
  * The two of them, on ONE line, and the formatting is load-bearing.
  *
  * The contract test in `apps/menu/src/state/card-tokenization.test.ts` reads
@@ -155,6 +168,7 @@ function menuContentSecurityPolicy(env) {
     "'self'",
     ...MENU_CARD_ORIGINS,
     ...MENU_CARD_FRAME_ORIGINS,
+    MENU_CARD_DEVICE_ORIGIN,
   ]);
   if (env.VITE_API_URL) {
     try {
@@ -175,7 +189,7 @@ function menuContentSecurityPolicy(env) {
     // provider — never by us, and never inside our JavaScript's reach. The CDN
     // stays listed because the SDK itself is framed from it; the field
     // documents come from the other two. See MENU_CARD_FIELDS_ORIGIN.
-    `frame-src ${[MENU_CARD_SDK_ORIGIN, ...MENU_CARD_FRAME_ORIGINS].join(" ")}`,
+    `frame-src ${[MENU_CARD_SDK_ORIGIN, ...MENU_CARD_FRAME_ORIGINS, MENU_CARD_DEVICE_ORIGIN].join(" ")}`,
     "base-uri 'none'",
     "form-action 'none'",
     "object-src 'none'",

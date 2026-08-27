@@ -5,7 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { StorefrontSlugStatus } from '@prisma/client';
-import { localDateKey } from '@restaurant-os/money-core';
+import {
+  localDateKey,
+  MAX_PUBLIC_ORDER_CENTS,
+} from '@restaurant-os/money-core';
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
@@ -247,7 +250,17 @@ export class StorefrontAdminService {
        */
       hourlyCap: settings?.publicOrderHourlyCap ?? 120,
       hourlyValueCapCents: settings?.publicOrderHourlyValueCapCents ?? 0,
-      maxOrderCents: settings?.publicOrderMaxTotalCents ?? 50_000,
+      /*
+       * O TETO PARA FILIAL SEM LINHA DE SETTINGS.
+       *
+       * Aponta para `MAX_PUBLIC_ORDER_CENTS` e nao para um literal: este
+       * fallback ja divergiu do default do schema uma vez — o schema subiu para
+       * o teto da plataforma e este numero ficou em R$ 500, entao a filial sem
+       * settings continuaria recusando encomenda grande enquanto a vizinha
+       * aceitava. Duas fontes para o mesmo numero e garantia de divergir.
+       */
+      maxOrderCents:
+        settings?.publicOrderMaxTotalCents ?? MAX_PUBLIC_ORDER_CENTS,
       maxItems: settings?.publicOrderMaxItems ?? 30,
       maxChangeCents: settings?.publicOrderMaxChangeCents ?? 10_000,
       changeHourlyCapCents: settings?.publicOrderChangeHourlyCapCents ?? 30_000,
