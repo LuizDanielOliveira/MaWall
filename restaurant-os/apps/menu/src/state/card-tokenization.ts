@@ -628,7 +628,7 @@ export async function prepareCardPayment(input: {
       issuerId: method.issuerId,
       payerEmail: input.payerEmail ?? null,
       payerDocument: taxDigits === '' ? null : taxDigits,
-      deviceId: perfilDeDispositivo(),
+      deviceId: await esperarPerfilDeDispositivo(),
     },
   };
 }
@@ -684,6 +684,43 @@ export async function prepareCardPayment(input: {
  * tamanho arbitrario. E a mesma classe que o proprio provedor usa para conferir
  * o valor no `localStorage` (`/^\d+-\d+-[a-zA-Z0-9._-]+$/`).
  */
+/**
+ * O PERFIL, ESPERANDO O QUE FOR PRECISO — ATE UM TETO.
+ *
+ * `perfilDeDispositivo()` le uma variavel global que o `security.js` publica
+ * DEPOIS de coletar. A tag e injetada com `async`, entao existe uma janela real
+ * entre a pagina abrir e o valor existir — e quem toca em "Pagar" rapido selava
+ * o cartao com `null`, mandando a cobranca sem sinal antifraude nenhum.
+ *
+ * Isso era invisivel dos dois lados: para o cliente, nada; para nos, uma
+ * cobranca identica a de quem usa bloqueador de conteudo. Toda a CSP, o nonce e
+ * a regra de forma existiam para um valor que, na pressa, nao chegava.
+ *
+ * O TETO E CURTO DE PROPOSITO. Nao esperamos o perfil como se ele fosse
+ * obrigatorio — ausencia continua sendo legitima e a compra sai sem ele. O que
+ * este laco compra e o caso comum: o valor chega em algumas centenas de
+ * milissegundos e a espera termina no primeiro giro. O teto existe para o caso
+ * em que ele NUNCA vem, e ai um segundo e meio e o maximo que se pode tirar de
+ * quem ja decidiu pagar.
+ *
+ * SEM `setInterval` E SEM ESTADO: um laco com `await` de 100ms termina sozinho
+ * quando a promessa resolve, e nao deixa temporizador vivo para um componente
+ * que pode ter sido desmontado no meio.
+ */
+export async function esperarPerfilDeDispositivo(
+  tetoMs = 1_500,
+  passoMs = 100,
+  agora: () => number = () => Date.now(),
+): Promise<string | null> {
+  const limite = agora() + Math.max(0, tetoMs);
+  for (;;) {
+    const perfil = perfilDeDispositivo();
+    if (perfil !== null) return perfil;
+    if (agora() >= limite) return null;
+    await new Promise((resolva) => setTimeout(resolva, passoMs));
+  }
+}
+
 function perfilDeDispositivo(): string | null {
   if (typeof window === 'undefined') return null;
   const escopo = window as unknown as Record<string, unknown>;

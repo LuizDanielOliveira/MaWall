@@ -67,13 +67,28 @@ export const tc = {
    * "opcional" na própria etiqueta, e não só na dica, porque quem está com
    * pressa lê a etiqueta e pula o resto.
    *
-   * A DICA VENDE O CAMPO em vez de explicar o antifraude: "seu banco reconhece
-   * a compra" é o que faz alguém digitar; "melhora nossa taxa de aprovação" é
+   * A DICA VENDE O CAMPO em vez de explicar o antifraude: "reduz a chance de
+   * recusa" é o que faz alguém digitar; "melhora nossa taxa de aprovação" é
    * problema da loja, e ninguém digita para resolver problema da loja.
+   *
+   * DO TITULAR, E NÃO DE QUEM PEDE — e esta palavra custou uma recusa real.
+   *
+   * O rótulo dizia só "E-mail", ao lado de um campo de CPF cuja dica diz, com
+   * todas as letras, "é o CPF de quem é dono do cartão". Os dois viajam no
+   * MESMO objeto `payer` da cobrança. Num pedido pago com o cartão de outra
+   * pessoa — o caso mais comum de todos, o filho pedindo com o cartão da mãe —
+   * isso montava um pagador que não existe: e-mail de um, documento de outro.
+   *
+   * Identidade que não fecha não é sinal fraco, é sinal RUIM: é o desenho de
+   * quem usa cartão que não é seu. E o pior é que a tela estava CONVIDANDO a
+   * incoerência, porque a dica antiga falava do banco de quem lê ("seu banco").
+   *
+   * Quando é o próprio comprador pagando, nada muda: as duas pessoas são a
+   * mesma. Quando não é, o `payer` passa a descrever uma pessoa só.
    */
-  emailLabel: "E-mail (opcional)",
+  emailLabel: "E-mail do titular do cartão (opcional)",
   emailHint:
-    "Ajuda seu banco a reconhecer a compra e reduz a chance de recusa. O recibo vai para ele.",
+    "O e-mail de quem é dono do cartão — a mesma pessoa do CPF acima. Reduz a chance de recusa e o recibo vai para ele.",
 
   installmentsLabel: "Parcelamento",
   // "à vista" e não "1x": é como o cliente pensa, e distingue de "1x sem juros"

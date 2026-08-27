@@ -14,6 +14,7 @@ import {
   createCardSdk,
   loadCardSdk,
   mountSecureFields,
+  esperarPerfilDeDispositivo,
   prepareCardPayment,
   resolvePaymentMethod,
   SECURE_FIELD_IDS,
@@ -616,6 +617,62 @@ test('o perfil de dispositivo REAL atravessa: `armor.`, pontos e 231 caracteres'
     });
     assert.ok(result.ok);
     assert.equal(result.sealed.deviceId, PERFIL_REAL);
+  } finally {
+    if (anterior === undefined) {
+      delete (globalThis as Record<string, unknown>).window;
+    } else {
+      (globalThis as Record<string, unknown>).window = anterior;
+    }
+  }
+});
+
+test('o perfil que chega ATRASADO ainda entra na cobranca', async () => {
+  /*
+   * A CORRIDA ERA REAL E MUDA. O `security.js` e injetado com `async` e publica
+   * a variavel DEPOIS de coletar; quem tocava em "Pagar" rapido selava o cartao
+   * com `null` e a cobranca saia sem sinal antifraude nenhum — indistinguivel,
+   * para nos, de um cliente com bloqueador de conteudo.
+   *
+   * Aqui o valor so aparece no terceiro giro do laco, e mesmo assim e apanhado.
+   */
+  const anterior = (globalThis as Record<string, unknown>).window;
+  (globalThis as Record<string, unknown>).window = {};
+  let giros = 0;
+  const relogio = () => {
+    giros += 1;
+    if (giros === 3) {
+      (globalThis as Record<string, unknown>).window = {
+        MP_DEVICE_SESSION_ID: PERFIL_REAL,
+      };
+    }
+    return 0;
+  };
+  try {
+    const perfil = await esperarPerfilDeDispositivo(1_500, 0, relogio);
+    assert.equal(perfil, PERFIL_REAL);
+  } finally {
+    if (anterior === undefined) {
+      delete (globalThis as Record<string, unknown>).window;
+    } else {
+      (globalThis as Record<string, unknown>).window = anterior;
+    }
+  }
+});
+
+test('o perfil que NUNCA vem nao segura a compra', async () => {
+  /*
+   * AUSENCIA CONTINUA LEGITIMA, e esta prova e a que impede a espera de virar
+   * trava. Bloqueador de conteudo, rede fora, provedor mudando o script: a
+   * cobranca precisa sair mesmo assim, com nota de risco pior — que e melhor
+   * que nao sair. O teto e curto porque quem ja decidiu pagar nao pode ficar
+   * olhando para um botao girando.
+   */
+  const anterior = (globalThis as Record<string, unknown>).window;
+  (globalThis as Record<string, unknown>).window = {};
+  let t = 0;
+  try {
+    const perfil = await esperarPerfilDeDispositivo(1_500, 0, () => (t += 500));
+    assert.equal(perfil, null);
   } finally {
     if (anterior === undefined) {
       delete (globalThis as Record<string, unknown>).window;
