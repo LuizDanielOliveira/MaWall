@@ -36,6 +36,7 @@
     "<rootDir>/database/default-floor-objects-backfill.integration.spec.ts",
     "<rootDir>/database/financial-cascade.integration.spec.ts",
     "<rootDir>/database/onda3-tenant-subscription-coverage.integration.spec.ts",
+    "<rootDir>/database/pix-online-account-gate-backfill.integration.spec.ts",
     "<rootDir>/database/tenant-guard.integration.spec.ts",
     "<rootDir>/database/tenant-isolation.integration.spec.ts",
     "<rootDir>/deadlines/deadline.projection.spec.ts",
