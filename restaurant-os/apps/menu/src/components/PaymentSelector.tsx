@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from 'react';
 import type { PaymentIntent } from '../api';
 import { MAX_MONEY_INPUT_CENTS, money, parseMoney } from '../format';
 import { paymentCardsFor, type PaymentPolicy } from '../state/online-payment';
@@ -26,6 +27,8 @@ export function PaymentSelector({
   currency,
   locale,
   disabled = false,
+  expansion,
+  expansionError = false,
 }: {
   value: PaymentIntent | null;
   onChange: (intent: PaymentIntent) => void;
@@ -34,11 +37,38 @@ export function PaymentSelector({
   currency: string;
   locale: string;
   disabled?: boolean;
+  /**
+   * O QUE SE ABRE SOB O CARD ESCOLHIDO — troco no dinheiro, formulário no
+   * cartão online, explicação no Pix. Vem pronto do checkout (que é quem tem o
+   * estado de troco e a ref do cartão); este componente só decide ONDE ele
+   * aparece: colado no card selecionado, e não no fim da lista — a pergunta
+   * nasce embaixo da resposta que a causou.
+   */
+  expansion?: ReactNode;
+  /**
+   * O card selecionado está em ERRO (o troco não fecha, por exemplo): a borda
+   * fica de perigo e a mensagem — que mora dentro do `expansion` — aparece SOB
+   * o card, onde o olho já está.
+   */
+  expansionError?: boolean;
 }) {
   // A lista vem PRONTA do módulo puro: este componente não descreve cartão
   // nenhum, e é isso que faz o conjunto de formas de pagamento ser provável por
   // comando numa loja que não tem renderizador de DOM nos testes.
   const options = paymentCardsFor(online, pickup);
+  /*
+   * AS FORMAS QUE O VALOR APAGOU, mostradas como INDISPONÍVEIS em vez de
+   * sumirem. Quem sempre pagou em dinheiro nesta loja precisa VER que a forma
+   * existe e por que não vale agora — a lista encolhendo em silêncio se lê
+   * como "a página quebrou". A lista nasce do MESMO módulo puro, com a
+   * exigência de pré-pagamento desligada, menos o que já está ativo: nenhuma
+   * forma é descrita aqui dentro.
+   */
+  const unavailable = online.mandatory
+    ? paymentCardsFor({ ...online, mandatory: false }, pickup).filter(
+        (option) => !options.some((live) => live.intent === option.intent),
+      )
+    : [];
 
   return (
     <fieldset className="shop-pay">
@@ -63,27 +93,54 @@ export function PaymentSelector({
         {options.map((option) => {
           const selected = value === option.intent;
           return (
-            <label
-              key={option.intent}
-              className={selected ? 'shop-pay__card is-on' : 'shop-pay__card'}
-            >
-              <input
-                type="radio"
-                name="payment"
-                value={option.intent}
-                checked={selected}
-                disabled={disabled}
-                onChange={() => onChange(option.intent)}
-              />
-              <Glyph kind={option.glyph} />
-              <span className="shop-pay__text">
-                <strong>{option.label}</strong>
-                <em>{option.hint}</em>
-              </span>
-              <span className="shop-pay__tick" aria-hidden="true" />
-            </label>
+            <Fragment key={option.intent}>
+              <label
+                className={[
+                  'shop-pay__card',
+                  selected ? 'is-on' : '',
+                  selected && expansionError ? 'is-error' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                <input
+                  type="radio"
+                  name="payment"
+                  value={option.intent}
+                  checked={selected}
+                  disabled={disabled}
+                  onChange={() => onChange(option.intent)}
+                />
+                <Glyph kind={option.glyph} />
+                <span className="shop-pay__text">
+                  <strong>{option.label}</strong>
+                  <em>{option.hint}</em>
+                </span>
+                <span className="shop-pay__tick" aria-hidden="true" />
+              </label>
+              {selected && expansion ? (
+                <div className="shop-pay__expand">{expansion}</div>
+              ) : null}
+            </Fragment>
           );
         })}
+
+        {/* Indisponível NÃO é interativo: é um `div` sem input, apagado, com o
+            motivo em legenda. Um `disabled` clicável-com-cara-de-vivo é a
+            afordância que mente — o defeito que o gate existe para caçar. */}
+        {unavailable.map((option) => (
+          <div key={option.intent} className="shop-pay__card is-off">
+            <Glyph kind={option.glyph} />
+            <span className="shop-pay__text">
+              <strong>{option.label}</strong>
+              <em>
+                {t.payment.onDeliveryUnavailable(
+                  money(online.thresholdCents, { currency, locale }),
+                )}
+              </em>
+            </span>
+          </div>
+        ))}
       </div>
     </fieldset>
   );

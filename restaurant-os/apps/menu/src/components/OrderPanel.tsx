@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { money } from '../format';
 import type { CartLine } from '../state/cart';
 import type { MenuItem } from '../api';
@@ -6,6 +7,8 @@ import {
   type MaximumOrderState,
   type MinimumOrderState,
 } from '../state/menu-view';
+import { prefersReducedMotion } from '../state/motion';
+import { PriceTicker } from './PriceTicker';
 import { t } from '../strings';
 
 /**
@@ -67,6 +70,109 @@ export function OrderPanel({
   fillers?: MenuItem[];
   onAddFiller?: (item: MenuItem) => void;
 }) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  /**
+   * A COREOGRAFIA DA REMOÇÃO, armada no gesto e tocada no commit seguinte.
+   *
+   * Quando uma linha sai, duas coisas se movem: a linha REMOVIDA desliza para
+   * fora (translateX(-24px) + opacity — um clone fixo, porque o nó do React
+   * desmonta no mesmo commit) e as linhas de baixo SOBEM para fechar o vão.
+   * A subida é FLIP: as posições são medidas ANTES da remoção (aqui, no
+   * handler, com o DOM ainda antigo), o React remove, e o `useLayoutEffect`
+   * mede de novo e anima cada linha do delta até zero — só transform, NUNCA
+   * height, que é a lei da loja (animar altura é layout na thread principal a
+   * cada quadro).
+   */
+  const pendingFlip = useRef<{ removedIndex: number; tops: number[] } | null>(
+    null,
+  );
+
+  const removeWithMotion = (index: number) => {
+    const list = listRef.current;
+    if (
+      list &&
+      !disabled &&
+      !prefersReducedMotion() &&
+      typeof Element.prototype.animate === 'function'
+    ) {
+      const styles = getComputedStyle(list);
+      const duration = Number.parseFloat(
+        styles.getPropertyValue('--store-dur-standard'),
+      );
+      const exitEase = styles.getPropertyValue('--store-ease-exit').trim();
+      const rows = Array.from(list.children).filter(
+        (row): row is HTMLElement => row instanceof HTMLElement,
+      );
+      const leavingRow = rows[index];
+      if (Number.isFinite(duration) && duration > 0 && exitEase && leavingRow) {
+        // O CLONE QUE SAI. Fixo sobre o lugar exato da linha, com fundo
+        // sólido: os irmãos sobem por baixo dele enquanto ele desliza, e sem
+        // o fundo os dois textos se atravessariam.
+        const rect = leavingRow.getBoundingClientRect();
+        const ghost = leavingRow.cloneNode(true) as HTMLElement;
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.className = `${ghost.className} shop-order__ghost`;
+        ghost.style.left = `${rect.left}px`;
+        ghost.style.top = `${rect.top}px`;
+        ghost.style.width = `${rect.width}px`;
+        ghost.style.height = `${rect.height}px`;
+        // Dentro de `.shop` para herdar a tipografia invariante; `body` é só
+        // o plano B de um DOM que não deveria existir.
+        (document.querySelector('.shop') ?? document.body).appendChild(ghost);
+        const exit = ghost.animate(
+          [
+            { transform: 'translateX(0)', opacity: 1 },
+            { transform: 'translateX(-24px)', opacity: 0 },
+          ],
+          { duration, easing: exitEase, fill: 'forwards' },
+        );
+        const gone = () => ghost.remove();
+        exit.addEventListener('finish', gone);
+        exit.addEventListener('cancel', gone);
+        pendingFlip.current = {
+          removedIndex: index,
+          tops: rows.map((row) => row.getBoundingClientRect().top),
+        };
+      }
+    }
+    onRemove(index);
+  };
+
+  // Sem lista de dependências de propósito: a medição "depois" tem de rodar no
+  // MESMO commit que removeu a linha, e a guarda do `pendingFlip` torna todos
+  // os outros renders um retorno imediato.
+  useLayoutEffect(() => {
+    const pending = pendingFlip.current;
+    pendingFlip.current = null;
+    const list = listRef.current;
+    if (!pending || !list) return;
+    if (prefersReducedMotion()) return;
+    const styles = getComputedStyle(list);
+    const duration = Number.parseFloat(
+      styles.getPropertyValue('--store-dur-standard'),
+    );
+    const enterEase = styles.getPropertyValue('--store-ease-enter').trim();
+    if (!Number.isFinite(duration) || duration <= 0 || !enterEase) return;
+    const rows = Array.from(list.children).filter(
+      (row): row is HTMLElement => row instanceof HTMLElement,
+    );
+    rows.forEach((row, position) => {
+      // A linha `position` de agora era a `position + 1` de antes quando ela
+      // estava abaixo da removida — é dela que vem o delta da subida.
+      const before =
+        pending.tops[
+          position < pending.removedIndex ? position : position + 1
+        ];
+      if (before === undefined || typeof row.animate !== 'function') return;
+      const delta = before - row.getBoundingClientRect().top;
+      if (Math.abs(delta) < 1) return;
+      row.animate(
+        [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
+        { duration, easing: enterEase },
+      );
+    });
+  });
+
   if (lines.length === 0) {
     return (
       <div className="shop-order shop-order--empty">
@@ -83,7 +189,7 @@ export function OrderPanel({
 
   return (
     <div className="shop-order">
-      <ul className="shop-order__list">
+      <ul className="shop-order__list" ref={listRef}>
         {lines.map((line, index) => (
           <li key={`${line.productId}:${line.note ?? ''}:${index}`}>
             <div className="shop-order__line">
@@ -116,7 +222,7 @@ export function OrderPanel({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onRemove(index)}
+                    onClick={() => removeWithMotion(index)}
                     className="shop-order__link is-danger"
                     aria-label={t.cart.removeNamed(line.name)}
                   >
@@ -130,7 +236,18 @@ export function OrderPanel({
                   value={line.quantity}
                   name={line.name}
                   disabled={disabled}
-                  onStep={(delta) => onStepQuantity(index, delta)}
+                  // Em quantidade 1 o "−" vira LIXEIRA e a primeira batida
+                  // REMOVE — pela mesma porta do "Remover", com a mesma
+                  // animação de saída e o mesmo Desfazer. Sem isto o stepper
+                  // apagava a linha em silêncio, sem aviso e sem volta.
+                  removeAtOne
+                  onStep={(delta) => {
+                    if (delta === -1 && line.quantity === 1) {
+                      removeWithMotion(index);
+                    } else {
+                      onStepQuantity(index, delta);
+                    }
+                  }}
                 />
                 <strong className="shop-order__value">
                   {money(line.priceCents * line.quantity, { currency, locale })}
@@ -145,7 +262,12 @@ export function OrderPanel({
         <div className="shop-order__totals">
           <div className="shop-order__row">
             <span>{t.cart.subtotal}</span>
-            <strong>{money(subtotalCents, { currency, locale })}</strong>
+            {/* O total da sacola no papel de preço e com TICKER: quando um
+                stepper mexe na conta, os dígitos que mudaram rolam — e os que
+                não mudaram ficam parados, que é o que faz a mudança se ler. */}
+            <strong className="shop-price">
+              <PriceTicker value={money(subtotalCents, { currency, locale })} />
+            </strong>
           </div>
         </div>
       ) : null}
@@ -333,23 +455,41 @@ export function Stepper({
   name,
   disabled,
   onStep,
+  removeAtOne = false,
 }: {
   value: number;
   name: string;
   disabled?: boolean;
   onStep: (delta: 1 | -1) => void;
+  /**
+   * Em quantidade 1 o "−" vira LIXEIRA — o desenho avisa que o próximo toque
+   * REMOVE, em vez de fingir que ainda diminui. Só a sacola liga isto: no
+   * configurador a quantidade tem piso 1 e o "−" nunca apaga nada.
+   */
+  removeAtOne?: boolean;
 }) {
+  const removing = removeAtOne && value === 1;
   return (
     <div className="shop-stepper">
       <button
         type="button"
         onClick={() => onStep(-1)}
         disabled={disabled}
-        aria-label={t.item.decreaseNamed(name)}
+        // O nome acessível conta a verdade do gesto: em quantidade 1 ele é
+        // "Remover X do pedido", nunca "Diminuir" — diminuir seria mentira.
+        aria-label={
+          removing ? t.cart.removeNamed(name) : t.item.decreaseNamed(name)
+        }
       >
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M5 10h10" />
-        </svg>
+        {removing ? (
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M4.5 6h11M8.5 6V4.5h3V6M6 6l.7 9.5h6.6L14 6M8.6 8.8l.3 4.4M11.4 8.8l-.3 4.4" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M5 10h10" />
+          </svg>
+        )}
       </button>
       <b aria-live="polite">{value}</b>
       <button
@@ -367,11 +507,22 @@ export function Stepper({
 }
 
 /**
- * A barra fixa do mobile.
+ * A PILL FLUTUANTE da sacola no celular (Onda 3) — no lugar da barra colada.
  *
- * Só existe com item na sacola — uma barra permanente comeria a última linha do
- * cardápio para dizer "R$ 0,00". Respeita a safe area do iPhone e some quando o
- * pedido esvazia.
+ * Só existe com item na sacola — uma pill permanente comeria a última linha do
+ * cardápio para dizer "R$ 0,00". Flutua a `--store-pill-inset` das bordas e
+ * ACIMA da safe area do iPhone; a reserva de rodapé das quatro folhas continua
+ * saindo de `--shop-bar-height`, que agora é a soma pill + inset.
+ *
+ * COREOGRAFIA: entra com mola na PRIMEIRA adição (spring só em entrada e só em
+ * transform, como manda a lei) e SAI com a curva de saída quando a sacola
+ * esvazia — e sair exige continuar montada enquanto a descida toca, que é o
+ * papel do fantasma abaixo: o último conteúdo visível fica congelado pelos
+ * ~200ms da despedida. Movimento reduzido desmonta na hora, sem fantasma.
+ *
+ * `shop-orderbar`, nao `shop-bar`: aquele nome ja pertence a barra de envio
+ * do checkout no CSS antigo, e reusa-lo escondia o botao "Enviar pedido" no
+ * desktop — o defeito mais caro possivel, no ultimo passo do fluxo.
  */
 export function MobileOrderBar({
   count,
@@ -390,20 +541,52 @@ export function MobileOrderBar({
   maximum?: MaximumOrderState;
   onOpen: () => void;
 }) {
-  if (count === 0) return null;
+  /** O último conteúdo com item — o que o fantasma da saída mostra. */
+  const lastVisible = useRef<{ count: number; subtotalCents: number } | null>(
+    null,
+  );
+  if (count > 0) lastVisible.current = { count, subtotalCents };
+  const [leaving, setLeaving] = useState(false);
+  const previousCount = useRef(count);
+
+  useEffect(() => {
+    const before = previousCount.current;
+    previousCount.current = count;
+    if (count > 0) {
+      setLeaving(false);
+      return;
+    }
+    // Esvaziou AGORA (e não "montou vazia"): toca a saída antes de desmontar.
+    if (before === 0 || prefersReducedMotion()) return;
+    const duration = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue(
+        '--store-dur-standard',
+      ),
+    );
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    setLeaving(true);
+    const timer = window.setTimeout(() => setLeaving(false), duration);
+    return () => window.clearTimeout(timer);
+  }, [count]);
+
+  if (count === 0 && !leaving) return null;
+  const shown =
+    count > 0
+      ? { count, subtotalCents }
+      : (lastVisible.current ?? { count: 0, subtotalCents: 0 });
+
   return (
-    // `shop-orderbar`, nao `shop-bar`: aquele nome ja pertence a barra de envio
-    // do checkout no CSS antigo, e reusa-lo escondia o botao "Enviar pedido" no
-    // desktop — o defeito mais caro possivel, no ultimo passo do fluxo.
-    <div className="shop-orderbar">
+    <div className={leaving ? 'shop-orderbar is-leaving' : 'shop-orderbar'}>
       <button type="button" className="shop-orderbar__btn" onClick={onOpen}>
-        <span className="shop-orderbar__count">{count}</span>
+        <span className="shop-orderbar__count">{shown.count}</span>
         <span className="shop-orderbar__label">
           {t.cart.view}
-          {/* A barra é o único lugar do cardápio que mostra o estado da sacola
+          {/* A pill é o único lugar do cardápio que mostra o estado da sacola
               sem abri-la. Se ela some com o teto estourado, o cliente continua
-              somando itens e só descobre o limite ao tocar em Continuar. */}
-          {maximum?.blocked ? (
+              somando itens e só descobre o limite ao tocar em Continuar. O
+              fantasma da saída não mostra dica nenhuma: sacola vazia não tem
+              mínimo a cobrar. */}
+          {leaving ? null : maximum?.blocked ? (
             <em>
               {maximum.reason === 'total'
                 ? t.cart.overTotal(
@@ -419,7 +602,11 @@ export function MobileOrderBar({
             </em>
           ) : null}
         </span>
-        <strong>{money(subtotalCents, { currency, locale })}</strong>
+        <strong className="shop-price">
+          <PriceTicker
+            value={money(shown.subtotalCents, { currency, locale })}
+          />
+        </strong>
       </button>
     </div>
   );

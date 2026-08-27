@@ -94,7 +94,8 @@ export function MenuScreen({
   /** A gaveta da sacola esta aberta? Ver a barra inferior mais abaixo. */
   orderOpen: boolean;
   onPick: (item: MenuItem) => void;
-  onQuickAdd: (item: MenuItem) => void;
+  /** Devolve se o item ENTROU — o card só dispara o voo até a sacola no sim. */
+  onQuickAdd: (item: MenuItem) => boolean;
   onCheckout: () => void;
   onOpenOrder: () => void;
   onEditLine: (index: number) => void;
@@ -389,7 +390,15 @@ export function MenuScreen({
 
       <aside className="shop-layout__aside">
         <div className="shop-aside__panel">
-          <h2 className="shop-aside__title">{t.cart.title}</h2>
+          <h2 className="shop-aside__title">
+            {t.cart.title}
+            {/* O badge de contagem do desktop — o irmão do que vive na pill do
+                celular: é nele que o voo do "+" aterrissa e é ele que pulsa.
+                Só existe com item, como a pill. */}
+            {cart.count > 0 ? (
+              <span className="shop-aside__badge">{cart.count}</span>
+            ) : null}
+          </h2>
           <OrderPanel
             lines={cart.lines}
             currency={store.currency}

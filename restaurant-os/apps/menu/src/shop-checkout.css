@@ -102,6 +102,97 @@
   color: var(--ros-ink);
 }
 
+/* O CABECALHO DO BLOCO ESCANEAVEL (Onda 3): titulo a esquerda, "Alterar" a
+   direita — o mesmo par em todo bloco que tem um unico gesto possivel. */
+.shop-co__blockhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.shop-co__blockhead .shop-co__blocktitle {
+  min-width: 0;
+}
+
+.shop-co__alter {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--ros-brand);
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+/* O CONVITE DO CUPOM, colapsado (Onda 3): uma linha discreta no lugar de um
+   campo aberto para todo mundo. Alinhado a esquerda como texto do bloco, com
+   o alvo de 44px vindo do invariante. */
+.shop-co__couponopen {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-brand);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+/* O CHIP do cupom aplicado: codigo + desconto + remover. Texto da marca sobre
+   o fundo suave usa o tom FORTE (o puro mede 4,49:1 e reprova). O botao de
+   remover herda o alvo minimo do invariante; e o chip que cresce ate ele. */
+.shop-coupon-chip {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0 0.25rem 0 0.875rem;
+  border: 1px solid var(--ros-brand-action);
+  border-radius: var(--store-radius-pill);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-weight: 650;
+}
+
+.shop-coupon-chip__code {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.shop-coupon-chip__value {
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-coupon-chip button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 50%;
+}
+
+.shop-coupon-chip button svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
 /* Resumo recolhivel do mobile. Some no desktop, onde o painel lateral manda. */
 .shop-co__mobilesummary {
   border-radius: var(--ros-radius-lg);
@@ -273,6 +364,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* O desconto que acabou de pegar entra com um FLASH suave de opacidade — o
+   aviso de que a conta mudou, junto com o ticker rolando os digitos do total
+   logo abaixo. So opacity; o reduce mata em shop-v2. */
+.shop-co__row.is-discount {
+  color: var(--store-success);
+  animation: shop-fade var(--store-dur-enter) var(--store-ease-enter);
+}
+
+.shop-co__row.is-discount strong {
+  color: var(--store-success);
+}
+
+/* Na PROPRIA folha, depois da regra que anula: shop-v2 nao alcanca esta
+   classe por ordem de carga. (O invariante de shop-accessibility.css ainda
+   cobre com 0.01ms !important — isto e a defesa explicita.) */
+@media (prefers-reduced-motion: reduce) {
+  .shop-co__row.is-discount {
+    animation: none;
+  }
+}
+
 .shop-co__row.is-total {
   margin-top: 0.2rem;
   padding-top: 0.45rem;
@@ -284,6 +396,18 @@
 .shop-co__row.is-total strong {
   font-size: 1.25rem;
   font-weight: 700;
+}
+
+/* O valor do total e um `<output>` (regiao viva) desde a UX4; ele ganha aqui
+   o MESMO peso que o `strong` das outras linhas teria — e o papel de preco,
+   que e a segunda voz da marca. Antes herdava o corpo da linha e o numero
+   mais importante da tela era o menos enfatico. */
+.shop-co__row.is-total output {
+  font-family: var(--store-font-display);
+  font-size: var(--store-text-price-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-ink);
 }
 
 .shop-co__where {
@@ -730,9 +854,19 @@
   outline-offset: 4px;
 }
 
+/* O resumo dos complementos na linha da sacola: legenda APAGADA, uma linha
+   com reticências (Onda 3). Era cor de marca — competia com o preço e com o
+   CTA pela mesma voz — e quebrava em quantas linhas o pedido tivesse: um
+   combo configurado empurrava a lista inteira. Quem quer o detalhe completo
+   toca em Editar. `nowrap` + ellipsis, nunca altura animada. */
 .shop-order__mods {
-  font-size: 0.75rem;
-  color: var(--ros-brand);
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--store-text-small);
+  color: var(--store-text-muted);
 }
 
 /* O CODIGO COPIA-E-COLA do Pix. Fonte monoespacada e quebra por caractere: o

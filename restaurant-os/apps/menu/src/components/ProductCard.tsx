@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { MenuItem } from '../api';
+import { flyToCart } from '../state/fly-to-cart';
 import { money } from '../format';
 import {
   hueOf,
@@ -41,8 +42,14 @@ export function ProductCard({
   /** Loja fechada: dá para olhar, não dá para pedir. */
   disabled: boolean;
   onOpen: (item: MenuItem) => void;
-  onQuickAdd: (item: MenuItem) => void;
+  /**
+   * Devolve se o item ENTROU — a sacola pode recusar (teto do link). O voo até
+   * a pill só toca quando a resposta é sim: um clone voando para uma sacola
+   * que recusou seria a tela afirmando o contrário do que aconteceu.
+   */
+  onQuickAdd: (item: MenuItem) => boolean;
 }) {
+  const cardRef = useRef<HTMLElement | null>(null);
   const soldOut = !item.available;
   const blocked = soldOut || disabled;
   const quickAdd = supportsQuickAdd(item) && !disabled;
@@ -60,6 +67,7 @@ export function ProductCard({
 
   return (
     <article
+      ref={cardRef}
       className={[
         'shop-card',
         soldOut ? 'is-soldout' : '',
@@ -145,7 +153,22 @@ export function ProductCard({
           <button
             type="button"
             className="shop-card__add"
-            onClick={() => onQuickAdd(item)}
+            onClick={(event) => {
+              /*
+               * O RETÂNGULO DE ORIGEM é capturado ANTES do estado mudar: a
+               * foto do card quando ela existe (o clone que voa é a comida),
+               * senão o próprio "+" (vira um ponto de 12px). Busca DENTRO do
+               * card, pela ref — nunca um seletor global, que acharia a foto
+               * de outro produto.
+               */
+              const source =
+                cardRef.current?.querySelector('.shop-card__thumb') ??
+                event.currentTarget;
+              const from = source.getBoundingClientRect();
+              if (onQuickAdd(item)) {
+                flyToCart({ from, imageUrl: item.imageUrl ?? null });
+              }
+            }}
             aria-label={t.item.addNamed(item.name)}
           >
             <PlusGlyph />

@@ -44,6 +44,7 @@ import {
   RecentOrderStrip,
 } from "./components/RecentOrders";
 import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
+import { UndoToast } from "./components/UndoToast";
 import { money } from "./format";
 import { afterMotion, preferredScrollBehavior } from "./state/motion";
 import {
@@ -235,10 +236,18 @@ export function App() {
    * é consulta, e consulta não pode custar rolagem a quem veio pedir.
    */
   const [infoOpen, setInfoOpen] = useState(false);
-  /** Remoção com desfazer: guarda o que saiu e de onde. */
-  const [undo, setUndo] = useState<{ line: CartLine; index: number } | null>(
-    null,
-  );
+  /**
+   * Remoção com desfazer: guarda o que saiu e de onde. O `id` cresce a cada
+   * remoção e vira a `key` do toast — é o que faz uma segunda remoção
+   * REMONTAR o componente e recomeçar a janela e a animação de entrada, em
+   * vez de herdar o relógio da anterior pela metade.
+   */
+  const [undo, setUndo] = useState<{
+    line: CartLine;
+    index: number;
+    id: number;
+  } | null>(null);
+  const undoSeq = useRef(0);
   /** O que a reconciliação com o cardápio mudou, para explicar ao cliente. */
   const [changes, setChanges] = useState<CartChange[]>([]);
   /** Anúncio discreto para leitor de tela ao somar item. */
@@ -571,8 +580,11 @@ export function App() {
    * seria o teto do pedido valendo num caminho e não no outro.
    */
   const quickAdd = useCallback(
-    (item: MenuItem) => {
-      if (!store) return;
+    (item: MenuItem): boolean => {
+      // Devolve se o item ENTROU: o voo até a sacola (Onda 3) só pode tocar
+      // quando a resposta é sim — um clone voando para uma sacola que recusou
+      // seria a tela afirmando o contrário do que aconteceu.
+      if (!store) return false;
       const line = {
         productId: item.id,
         name: item.name,
@@ -582,12 +594,13 @@ export function App() {
       const projected = addCartLine(cart.lines, line);
       if (projected === cart.lines) {
         setAnnouncement(t.errors.maximumOrder);
-        return;
+        return false;
       }
       cart.add(line);
       setAnnouncement(
         t.item.added(item.name, money(cartSubtotalCents(projected), store)),
       );
+      return true;
     },
     [store, cart],
   );
@@ -910,15 +923,13 @@ export function App() {
   // O aviso de "desfazer" some sozinho. Um botão permanente vira ruído, e um
   // que exige fechar manualmente cobra do cliente um gesto que ele não pediu.
   //
-  // 12 s, e não 6: no celular a remoção só existe DENTRO da camada da sacola, e
-  // o aviso era renderizado atrás dela (z-index 50 contra 60) — invisível pelos
-  // seis segundos inteiros. A camada agora fica abaixo dele no empilhamento, e
-  // a janela é do tamanho de quem precisa ler, entender e tocar.
-  useEffect(() => {
-    if (!undo) return;
-    const timer = window.setTimeout(() => setUndo(null), 12_000);
-    return () => window.clearTimeout(timer);
-  }, [undo]);
+  // O RELÓGIO MUDOU DE DONO (Onda 3): quem conta a janela — 5s legíveis, mais
+  // a coreografia de saída — é o próprio `UndoToast`, porque a saída animada
+  // exige que o componente continue montado enquanto ela toca, e esse é um
+  // estado do toast, não do pedido. (A janela de 12s de antes existia porque o
+  // toast nascia ATRÁS da camada da sacola, z-index 50 contra 60; com o
+  // empilhamento corrigido, ela virou só espera.) Aqui fica apenas o estado do
+  // que saiu e de onde, que é o que o Desfazer restaura.
 
   /**
    * APLICA (ou remove) UM CUPOM — refazendo a cotacao.
@@ -1644,7 +1655,7 @@ export function App() {
   const removeLine = (index: number) => {
     if (submissionLocked) return;
     const removed = cart.removeAt(index);
-    if (removed) setUndo(removed);
+    if (removed) setUndo({ ...removed, id: ++undoSeq.current });
   };
 
   const enterCheckout = async () => {
@@ -1975,13 +1986,17 @@ export function App() {
               modifiers,
               modifierSummary: summarize(sheet.item, selection) || null,
             };
+            // Devolve se uma linha ENTROU na sacola: e o que autoriza o voo
+            // ate a pill no configurador. Edicao nao soma nada e devolve
+            // `false` — atualizar um item nao pode parecer um item a mais.
+            let added = false;
             if (sheet.editingIndex !== null) {
               cart.replace(sheet.editingIndex, line, quantity);
             } else {
               const projected = addCartLine(cart.lines, line, quantity);
               if (projected === cart.lines) {
                 setAnnouncement(t.errors.maximumOrder);
-                return;
+                return false;
               }
               cart.add(line, quantity);
               setAnnouncement(
@@ -1990,10 +2005,12 @@ export function App() {
                   money(cartSubtotalCents(projected), store),
                 ),
               );
+              added = true;
             }
             // Confirmou: se o "pedir de novo" deixou linhas em revisao, a
             // proxima abre no lugar desta. Fila vazia so fecha a camada.
             openNextReview();
+            return added;
           }}
         />
       ) : null}
@@ -2043,18 +2060,15 @@ export function App() {
       ) : null}
 
       {undo ? (
-        <div className="shop-undo" role="status">
-          <span>{t.cart.removed(undo.line.name)}</span>
-          <button
-            type="button"
-            onClick={() => {
-              cart.restore(undo.index, undo.line);
-              setUndo(null);
-            }}
-          >
-            {t.cart.undo}
-          </button>
-        </div>
+        <UndoToast
+          key={undo.id}
+          message={t.cart.removed(undo.line.name)}
+          onUndo={() => {
+            cart.restore(undo.index, undo.line);
+            setUndo(null);
+          }}
+          onExpire={() => setUndo(null)}
+        />
       ) : null}
 
       {/* Live region: quem usa leitor de tela ouve o item somado e o total sem
