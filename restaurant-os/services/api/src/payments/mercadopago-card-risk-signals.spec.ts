@@ -43,6 +43,13 @@ const BASE = {
   idempotencyKey: 'chave-idem-1',
 };
 
+const RESPOSTA_APROVADA = {
+  id: 'pagamento-1',
+  status: 'approved',
+  collector_id: 111111111,
+  transaction_amount: 5.6,
+};
+
 describe('MercadoPagoCardClient risk signals', () => {
   it('sends the device profile as a header, never in the body', async () => {
     const { pedido } = await cobrar({ deviceId: 'DEVICE-SESSION-ABC123' });
@@ -103,9 +110,189 @@ describe('MercadoPagoCardClient risk signals', () => {
       ],
     });
     expect(corpo.additional_info.items).toEqual([
-      { id: '1', title: 'Traira frita', quantity: 2, unit_price: 2.5 },
-      { id: '2', title: 'Refrigerante', quantity: 1, unit_price: 0.6 },
+      {
+        id: '1',
+        title: 'Traira frita',
+        quantity: 2,
+        unit_price: 2.5,
+        category_id: 'food',
+      },
+      {
+        id: '2',
+        title: 'Refrigerante',
+        quantity: 1,
+        unit_price: 0.6,
+        category_id: 'food',
+      },
     ]);
+  });
+
+  it('asks for the 3DS challenge, so a risky card can be authenticated instead of refused', async () => {
+    /*
+     * O CAMPO QUE FALTAVA PARA A MAQUINARIA INTEIRA FUNCIONAR.
+     *
+     * Sem `three_d_secure_mode` o provedor assume `not_supported`, e isso nao
+     * quer dizer "sem 3DS": quer dizer que o antifraude NAO TEM PARA ONDE
+     * ESCALAR. Diante de uma compra de risco a unica saida e recusar — que e o
+     * `cc_rejected_high_risk` que esta suite existe para atacar.
+     *
+     * Do lado de ca ja havia `desfecho()` lendo `pending_challenge`,
+     * `desafioDe()` montando o bloco, `challenge` na porta e tela na vitrine.
+     * Tudo pronto, nada capaz de disparar. Esta prova e o interruptor.
+     */
+    const { corpo } = await cobrar({});
+    expect(corpo.three_d_secure_mode).toBe('optional');
+  });
+
+  it('never asks for a MANDATORY challenge: atrito em toda compra custa mais que a recusa', async () => {
+    /*
+     * `mandatory` poria uma tela do banco no meio de TODA compra, inclusive a
+     * de baixo risco que ja ia passar direto. Trocar recusa ocasional por
+     * atrito permanente e o negocio errado para uma loja de comida — e um
+     * `mandatory` digitado sem querer nao produziria erro nenhum, so uma queda
+     * silenciosa de conversao.
+     */
+    const { corpo } = await cobrar({});
+    expect(corpo.three_d_secure_mode).not.toBe('mandatory');
+  });
+
+  it('sends the buyer phone split the way the provider expects', async () => {
+    /*
+     * O telefone ja e EXIGIDO no checkout — sem ele o pedido nem e aceito. O
+     * que faltava era ele chegar na analise de risco. `area_code` e `number`
+     * separados porque o formato e do provedor; o dominio guarda digitos.
+     */
+    const { corpo } = await cobrar({ buyerPhone: '11987654321' });
+    expect(corpo.additional_info.payer.phone).toEqual({
+      area_code: '11',
+      number: '987654321',
+    });
+  });
+
+  it('accepts a phone typed with the country code, and refuses one without a DDD', async () => {
+    /*
+     * `55` na frente e como muita gente digita, e jogar fora um telefone bom
+     * por causa disso seria perder sinal a toa. Ja um numero SEM DDD nao tem
+     * como ser separado — e inventar um DDD e pior que omitir o campo: e
+     * afirmar uma origem que nao se sabe.
+     */
+    const comPais = await cobrar({ buyerPhone: '+55 (11) 98765-4321' });
+    expect(comPais.corpo.additional_info.payer.phone).toEqual({
+      area_code: '11',
+      number: '987654321',
+    });
+    const semDdd = await cobrar({ buyerPhone: '98765432' });
+    // Sem telefone aproveitavel e sem nenhum outro sinal, o bloco inteiro some
+    // — `additional_info: {}` afirmaria "nao ha informacao sobre esta compra".
+    expect(semDdd.corpo.additional_info?.payer ?? {}).not.toHaveProperty(
+      'phone',
+    );
+  });
+
+  it('sends the buyer IP, and refuses to send garbage in its place', async () => {
+    /*
+     * O IP ATRAVESSA E NAO FICA: o produto guarda so o hash com sal por filial;
+     * em claro ele vai apenas para o operador que ja processa o pagamento.
+     *
+     * A conferencia nao e rigor por rigor. Um cabecalho de proxy mal
+     * configurado chega como lista (`"1.2.3.4, 5.6.7.8"`) ou como `unknown`, e
+     * mandar isso faria o provedor ler uma origem FALSA — pior para a nota de
+     * risco do que nao mandar nada.
+     */
+    const bom = await cobrar({ buyerIp: '187.1.2.3' });
+    expect(bom.corpo.additional_info.ip_address).toBe('187.1.2.3');
+
+    for (const ruim of ['unknown', '', '1.2.3.4, 5.6.7.8', '999.1.1.1']) {
+      const { corpo } = await cobrar({ buyerIp: ruim });
+      expect(corpo.additional_info ?? {}).not.toHaveProperty('ip_address');
+    }
+  });
+
+  it('puts the STORE on the card statement, cleaned to what the provider accepts', async () => {
+    /*
+     * Uma linha que o cliente nao reconhece na fatura e o comeco de um
+     * chargeback por "nao fui eu" — e chargeback nao custa so o valor: estraga
+     * a reputacao da conta com o mesmo motor que decide as proximas aprovacoes.
+     *
+     * A limpeza acontece aqui porque o provedor recusa fora do formato, e uma
+     * cobranca reprovada por causa do acento no nome da loja seria a pior troca
+     * possivel.
+     */
+    const { corpo } = await cobrar({ statementDescriptor: 'Traíra & Cia' });
+    expect(corpo.statement_descriptor).toBe('Traira Cia');
+
+    const longo = await cobrar({
+      statementDescriptor: 'Restaurante do Seu Joao da Esquina',
+    });
+    expect(String(longo.corpo.statement_descriptor).length).toBeLessThanOrEqual(
+      22,
+    );
+
+    // Nada legivel sobrando: o campo some, em vez de ir vazio.
+    const vazio = await cobrar({ statementDescriptor: '!!!' });
+    expect(vazio.corpo).not.toHaveProperty('statement_descriptor');
+  });
+
+  it('tags every item as food, so the provider has a ramo to compare against', async () => {
+    /*
+     * Um ticket de R$ 40 e banal num restaurante e estranho numa loja de
+     * eletronicos. Sem categoria, o antifraude nao tem com o que comparar.
+     */
+    const { corpo } = await cobrar({
+      items: [{ title: 'Traira frita', quantity: 1, unitPriceCents: 4_000 }],
+    });
+    expect(corpo.additional_info.items[0].category_id).toBe('food');
+  });
+
+  it('retries WITHOUT the challenge only when the provider names that field', async () => {
+    /*
+     * O UNICO RECUO DESTE ADAPTER, e ele existe por uma duvida cara: a
+     * documentacao recomenda `three_d_secure_mode: 'optional'` e NAO diz se a
+     * conta precisa de habilitacao previa. Se uma conta sem 3DS respondesse 400
+     * ao campo, TODA venda no cartao daquela loja morreria — muito pior que a
+     * recusa ocasional que o campo existe para evitar.
+     *
+     * Duas tentativas, MESMA chave de idempotencia: se a primeira tiver criado
+     * pagamento apesar do erro, a segunda devolve aquele em vez de criar outro.
+     */
+    const { pedidos } = await cobrarComRespostas([
+      {
+        status: 400,
+        body: { message: 'invalid parameter three_d_secure_mode' },
+      },
+      { status: 201, body: RESPOSTA_APROVADA },
+    ]);
+    expect(pedidos).toHaveLength(2);
+    expect(JSON.parse(String(pedidos[0].body)).three_d_secure_mode).toBe(
+      'optional',
+    );
+    expect(JSON.parse(String(pedidos[1].body))).not.toHaveProperty(
+      'three_d_secure_mode',
+    );
+    expect(pedidos[0].headers?.['X-Idempotency-Key']).toBe(
+      pedidos[1].headers?.['X-Idempotency-Key'],
+    );
+  });
+
+  it('does NOT retry on a 400 about anything else: uma segunda recusa esconderia a causa', async () => {
+    /*
+     * Cartao invalido, token vencido, valor fora da faixa — nenhum deles seria
+     * consertado por tentar de novo sem 3DS, e a segunda resposta so trocaria
+     * a mensagem de erro por outra pior de diagnosticar.
+     */
+    await expect(
+      cobrarComRespostas([
+        { status: 400, body: { message: 'invalid card_token_id' } },
+      ]),
+    ).rejects.toThrow();
+  });
+
+  it('does NOT retry on a 5xx: repetir o que nao se entende arrisca cobrar duas vezes', async () => {
+    await expect(
+      cobrarComRespostas([
+        { status: 502, body: { message: 'three_d_secure_mode' } },
+      ]),
+    ).rejects.toThrow();
   });
 
   it('omits additional_info entirely rather than claiming an empty order', async () => {
@@ -117,6 +304,28 @@ describe('MercadoPagoCardClient risk signals', () => {
     const { corpo } = await cobrar({ items: [] });
     expect(corpo).not.toHaveProperty('additional_info');
   });
+
+  async function cobrarComRespostas(
+    respostas: ReadonlyArray<{ status: number; body: unknown }>,
+  ) {
+    const pedidos: HttpRequest[] = [];
+    let chamada = 0;
+    const http: IntegrationHttpTransport = {
+      request: (pedido) => {
+        pedidos.push(pedido);
+        const resposta = respostas[Math.min(chamada, respostas.length - 1)];
+        chamada += 1;
+        return Promise.resolve({
+          status: resposta.status,
+          headers: {},
+          body: resposta.body,
+        } as never);
+      },
+    };
+    const client = new MercadoPagoCardClient(CREDENCIAL, http);
+    await client.createCardCharge({ ...BASE } as never);
+    return { pedidos };
+  }
 
   async function cobrar(extra: Record<string, unknown>) {
     const enviados: HttpRequest[] = [];

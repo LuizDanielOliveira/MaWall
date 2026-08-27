@@ -252,10 +252,158 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
     };
   }
 
-  async createCardCharge(
+  /**
+   * O BLOCO DE APROVACAO INTEIRO, montado num lugar so.
+   *
+   * Ele e OMITIDO POR COMPLETO quando nao ha nada de verdade para dizer —
+   * `additional_info: {}` afirma "nao ha informacao sobre esta compra", que e
+   * pior que o silencio para quem esta calculando risco.
+   *
+   * Cada campo aqui e documentado pelo provedor como fator de aprovacao, e
+   * NENHUM deles e coleta nova: itens, nome, telefone e IP ja existiam neste
+   * pedido e simplesmente nao viajavam.
+   */
+  private informacaoAdicional(
     input: CardOnlineChargeInput,
-  ): Promise<CardOnlineCharge> {
-    const response = await this.http.request({
+  ): Record<string, unknown> | null {
+    const itens = input.items?.length
+      ? input.items.map((item, indice) => ({
+          id: String(indice + 1),
+          title: item.title.slice(0, 256),
+          quantity: item.quantity,
+          unit_price: centavosParaReais(item.unitPriceCents),
+          /*
+           * A CATEGORIA E FIXA PORQUE A LOJA E FIXA: tudo que sai daqui e
+           * comida. O provedor usa a categoria para comparar o pedido com o
+           * padrao do ramo — um ticket de R$ 40 e banal num restaurante e
+           * estranho numa loja de eletronicos. Sem categoria, ele nao tem com
+           * o que comparar.
+           */
+          category_id: 'food',
+        }))
+      : null;
+    const pagador = {
+      ...(this.nomeDoPagador(input.buyerName) ?? {}),
+      ...(this.telefoneDoPagador(input.buyerPhone) ?? {}),
+    };
+    const bloco: Record<string, unknown> = {
+      ...(itens ? { items: itens } : {}),
+      ...(Object.keys(pagador).length > 0 ? { payer: pagador } : {}),
+      ...(this.ipDoComprador(input.buyerIp)
+        ? { ip_address: this.ipDoComprador(input.buyerIp) }
+        : {}),
+    };
+    return Object.keys(bloco).length > 0 ? bloco : null;
+  }
+
+  /**
+   * `11987654321` -> `{ area_code: '11', number: '987654321' }`.
+   *
+   * DEZ OU ONZE DIGITOS, e nada fora disso. Um numero curto demais nao tem DDD
+   * para separar, e mandar um DDD inventado e pior que omitir: e afirmar uma
+   * origem que nao se sabe. Numeros com codigo de pais (`55...`) sao aceitos
+   * pela retirada do prefixo, porque e assim que muita gente digita.
+   */
+  private telefoneDoPagador(
+    bruto: string | null | undefined,
+  ): { phone: { area_code: string; number: string } } | null {
+    if (!bruto) return null;
+    let digitos = bruto.replace(/\D+/gu, '');
+    if (digitos.length > 11 && digitos.startsWith('55')) {
+      digitos = digitos.slice(2);
+    }
+    if (digitos.length < 10 || digitos.length > 11) return null;
+    return {
+      phone: { area_code: digitos.slice(0, 2), number: digitos.slice(2) },
+    };
+  }
+
+  /**
+   * O IP, conferido antes de sair.
+   *
+   * NAO E VALIDACAO POR RIGOR: um valor torto aqui (cabecalho de proxy com
+   * lista, `unknown`, string vazia) faria o provedor ler uma origem falsa em
+   * vez de nenhuma — e uma origem falsa e pior para a nota de risco do que a
+   * ausencia. Aceita IPv4 e IPv6 pela forma, sem tentar decidir se o endereco
+   * existe.
+   */
+  private ipDoComprador(bruto: string | null | undefined): string | null {
+    const limpo = (bruto ?? '').trim();
+    if (limpo.length === 0 || limpo.length > 45) return null;
+    const ipv4 = /^(\d{1,3}\.){3}\d{1,3}$/u;
+    const ipv6 = /^[0-9A-Fa-f:]+$/u;
+    if (ipv4.test(limpo)) {
+      return limpo.split('.').every((parte) => Number(parte) <= 255)
+        ? limpo
+        : null;
+    }
+    return ipv6.test(limpo) && limpo.includes(':') ? limpo : null;
+  }
+
+  /**
+   * O descritor de fatura: 22 caracteres, sem acento e sem pontuacao exotica.
+   *
+   * O provedor rejeita o que sai desse formato, e uma cobranca reprovada por
+   * causa do nome da loja na fatura seria a pior troca possivel — por isso a
+   * limpeza acontece aqui e o campo some se nao sobrar nada legivel.
+   */
+  private descritorDeFatura(bruto: string | null | undefined): string | null {
+    const limpo = (bruto ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/gu, '')
+      .replace(/[^A-Za-z0-9 ]+/gu, ' ')
+      .replace(/\s+/gu, ' ')
+      .trim()
+      .slice(0, 22)
+      .trim();
+    return limpo.length >= 3 ? limpo : null;
+  }
+
+  /**
+   * A COBRANCA, E O UNICO RECUO QUE ESTE ADAPTER FAZ.
+   *
+   * `three_d_secure_mode` e o campo que da ao antifraude do provedor um lugar
+   * para onde escalar em vez de recusar. A documentacao dele recomenda
+   * `optional` e NAO diz se a conta precisa de habilitacao previa — e essa
+   * duvida, aqui, e cara: se uma conta sem 3DS respondesse 400 ao campo, TODA
+   * venda no cartao daquela loja morreria, o que e muito pior que a recusa
+   * ocasional que o campo existe para evitar.
+   *
+   * Entao a primeira tentativa PEDE o desafio, e so um 4xx que NOMEIE o campo
+   * faz a segunda sair sem ele. O recuo e estreito de proposito:
+   *
+   *   - so 4xx. Um 5xx e o provedor com problema, e repetir a cobranca ali
+   *     arriscaria cobrar duas vezes — a chave de idempotencia protege, mas a
+   *     regra certa e nao insistir no que nao se entende;
+   *   - so quando a resposta fala do campo. Qualquer outro 400 (cartao
+   *     invalido, valor fora da faixa, token vencido) sobe como sempre, porque
+   *     tentar de novo sem 3DS nao consertaria nenhum deles e so esconderia a
+   *     causa atras de uma segunda recusa;
+   *   - MESMA chave de idempotencia nas duas. Se a primeira tiver criado
+   *     pagamento apesar do erro, a segunda devolve aquele pagamento em vez de
+   *     criar outro.
+   */
+  private async cobrarComOuSemDesafio(input: CardOnlineChargeInput) {
+    const primeira = await this.postDaCobranca(input, true);
+    if (!this.recusouPorCausaDoDesafio(primeira)) return primeira;
+    return this.postDaCobranca(input, false);
+  }
+
+  /** 4xx que NOMEIA o campo do desafio. Qualquer outra falha sobe. */
+  private recusouPorCausaDoDesafio(response: {
+    status: number;
+    body?: unknown;
+  }): boolean {
+    if (response.status < 400 || response.status >= 500) return false;
+    const texto =
+      typeof response.body === 'string'
+        ? response.body
+        : JSON.stringify(response.body ?? {});
+    return /three_d_secure/iu.test(texto);
+  }
+
+  private postDaCobranca(input: CardOnlineChargeInput, comDesafio: boolean) {
+    return this.http.request({
       method: 'POST',
       url: `${BASE_URL}/v1/payments`,
       headers: this.headers(input.idempotencyKey, input.deviceId),
@@ -278,6 +426,40 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
          * `RefundIntent` na recusa e na expiracao.
          */
         capture: true,
+        /*
+         * O DESAFIO DO EMISSOR PRECISA SER PEDIDO — e nao era.
+         *
+         * Sem este campo o provedor assume `three_d_secure_mode:
+         * 'not_supported'`, e "nao suportado" nao significa "sem 3DS":
+         * significa que o antifraude NAO TEM PARA ONDE ESCALAR. Diante de uma
+         * compra que ele considera de risco, a unica saida que sobra e recusar
+         * — `cc_rejected_high_risk`, que foi exatamente o que a primeira
+         * cobranca real desta loja recebeu.
+         *
+         * Toda a maquinaria do desafio ja existia deste lado antes deste campo:
+         * `desfecho()` le `pending_challenge`, `desafioDe()` monta o bloco, a
+         * porta carrega `challenge`, e a vitrine tem tela para ele. Estava tudo
+         * pronto e nada podia disparar, porque nos nunca pedimos. E o mesmo
+         * desenho de defeito da regra do perfil de dispositivo: a peca inteira
+         * construida e o interruptor desligado.
+         *
+         * `optional` E NAO `mandatory`, e a diferenca e dinheiro. Em `optional`
+         * o desafio so aparece quando o provedor julga necessario — a compra de
+         * baixo risco segue direto, sem passo a mais. Em `mandatory` TODA
+         * compra ganharia uma tela do banco no meio, o que troca uma recusa
+         * ocasional por atrito permanente em cima de quem ja ia pagar.
+         *
+         * O QUE MUDA NO RESULTADO: parte do que hoje volta `rejected` passa a
+         * voltar `pending_challenge` com uma URL do emissor. Isso e uma venda
+         * que estava perdida virando uma venda que depende do cliente confirmar
+         * — e o ticket continua RETIDO ate a liquidacao, entao a loja nunca
+         * separa comida por causa de um desafio que ninguem respondeu.
+         *
+         * `comDesafio` e falso APENAS na segunda tentativa do recuo descrito em
+         * `cobrarComOuSemDesafio`. Nao e configuracao e nao tem chave: e o
+         * caminho de uma conta que o provedor recusou o campo.
+         */
+        ...(comDesafio ? { three_d_secure_mode: 'optional' } : {}),
         notification_url: this.credential.notificationUrl,
         payer: {
           email: input.payerEmail,
@@ -291,33 +473,32 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
             : {}),
         },
         /*
-         * O QUE ESTA SENDO COMPRADO — documentado pelo provedor como fator de
-         * aprovacao, e a razao e concreta: uma cobranca sem item e
-         * indistinguivel de um teste de cartao. Com os itens, o antifraude ve
-         * um pedido de comida com preco coerente.
+         * O QUE VAI NA FATURA DO CARTAO — e nao e cosmetico.
          *
-         * Omitido inteiro quando nao ha item, em vez de um array vazio: `items:
-         * []` afirma "esta compra nao tem itens", que e falso e pior que o
-         * silencio.
+         * Sem `statement_descriptor`, a fatura mostra o nome do intermediario.
+         * Uma linha que o cliente nao reconhece e o comeco de um chargeback por
+         * "nao fui eu" — e chargeback nao custa so o valor: piora a reputacao
+         * da conta com o proprio provedor, que e o mesmo motor que decide as
+         * proximas aprovacoes.
          */
-        ...(input.items?.length
+        ...(this.descritorDeFatura(input.statementDescriptor)
           ? {
-              additional_info: {
-                items: input.items.map((item, indice) => ({
-                  id: String(indice + 1),
-                  title: item.title.slice(0, 256),
-                  quantity: item.quantity,
-                  unit_price: centavosParaReais(item.unitPriceCents),
-                })),
-                ...(this.nomeDoPagador(input.buyerName)
-                  ? { payer: this.nomeDoPagador(input.buyerName) }
-                  : {}),
-              },
+              statement_descriptor: this.descritorDeFatura(
+                input.statementDescriptor,
+              ),
             }
+          : {}),
+        ...(this.informacaoAdicional(input)
+          ? { additional_info: this.informacaoAdicional(input) }
           : {}),
       }),
     });
+  }
 
+  async createCardCharge(
+    input: CardOnlineChargeInput,
+  ): Promise<CardOnlineCharge> {
+    const response = await this.cobrarComOuSemDesafio(input);
     if (response.status < 200 || response.status >= 300) {
       throw this.recusa('MERCADOPAGO_CARD_CHARGE_FAILED', response);
     }

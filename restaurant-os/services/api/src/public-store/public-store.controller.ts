@@ -913,7 +913,7 @@ export class PublicStoreController {
      * nao ha cobranca reservada), inclusive o replay idempotente e a resposta
      * sintetica da isca.
      */
-    return this.orders.cobrarCartaoSeNecessario(store, receipt, dto);
+    return this.orders.cobrarCartaoSeNecessario(store, receipt, dto, ip);
   }
 
   /**

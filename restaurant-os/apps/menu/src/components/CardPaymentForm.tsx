@@ -175,8 +175,20 @@ export function CardPaymentForm({
   }, [policy.publicKey, locale]);
 
   function change(field: CardHolderField, raw: string) {
+    /*
+     * Cada campo tem o SEU corte, e o do e-mail não é cosmético: o servidor
+     * valida com `@MaxLength(120)`, então um endereço colado com lixo no fim
+     * derrubaria o pedido inteiro com 400 depois de o cartão já ter virado
+     * token. `trimStart` porque colar de um aplicativo de mensagem traz espaço
+     * na frente, e espaço na frente é um e-mail inválido que o cliente não
+     * consegue enxergar.
+     */
     const value =
-      field === 'taxId' ? maskTaxId(raw) : raw.slice(0, 60);
+      field === 'taxId'
+        ? maskTaxId(raw)
+        : field === 'email'
+          ? raw.trimStart().slice(0, 120)
+          : raw.slice(0, 60);
     setFields((current) => ({ ...current, [field]: value }));
     // O erro some no primeiro toque no campo acusado: mantê-lo aceso enquanto
     // a pessoa corrige faz ela achar que a correção não pegou.
@@ -219,12 +231,19 @@ export function CardPaymentForm({
           installments: chosen,
           bin: secure.bin(),
           /*
-           * `null` sempre, hoje: este checkout não pede e-mail. Ver
-           * `prepareCardPayment` — quem decide o que mandar quando o cliente
-           * não informou é o servidor, e não uma linha a mais no formulário
-           * mais curto do produto.
+           * O QUE O CLIENTE DIGITOU, ou `null` — e nunca uma invenção nossa.
+           *
+           * Vazio vira `null` de propósito: string vazia passaria pelo
+           * `@IsOptional()` do DTO e morreria no `@IsEmail()`, derrubando com
+           * 400 um pedido cujo cartão já foi tokenizado.
+           *
+           * Quando é `null`, o servidor cai numa constante única do produto
+           * (`PAGADOR_SEM_EMAIL`). Isso é o pior sinal que o antifraude pode
+           * receber — o MESMO endereço para todo comprador de toda loja — e é
+           * exatamente por isso que este campo passou a existir na tela: para
+           * que o caminho da constante seja a exceção, e não a regra.
            */
-          payerEmail: null,
+          payerEmail: fields.email.trim() || null,
         });
         if (!prepared.ok) {
           setPhase('idle');
@@ -345,6 +364,46 @@ export function CardPaymentForm({
         ) : (
           <span className="shop-field__hint" id="card-taxid-hint">
             {tc.taxIdHint}
+          </span>
+        )}
+      </label>
+
+      {/* O E-MAIL, e ele fica DEPOIS do CPF por ser o único campo que a pessoa
+          pode pular. Um campo opcional no meio de obrigatórios faz quem está
+          com pressa parar para decidir; no fim, ele é passável de vista.
+
+          `type="email"` e `autoComplete="email"` juntos são o que faz o
+          celular abrir o teclado com o `@` e o navegador oferecer o endereço
+          que a pessoa já usa — sem isso o campo opcional simplesmente não é
+          preenchido, e um campo que ninguém preenche não conserta sinal
+          nenhum. `inputMode="email"` cobre o teclado onde o `type` não basta. */}
+      <label className="shop-field">
+        <span className="shop-field__label">{tc.emailLabel}</span>
+        <input
+          ref={(node) => {
+            inputs.current.email = node;
+          }}
+          value={fields.email}
+          onChange={(event) => change('email', event.target.value)}
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          disabled={locked}
+          aria-invalid={errorOf('email') ? 'true' : undefined}
+          aria-describedby={
+            errorOf('email') ? 'card-email-error' : 'card-email-hint'
+          }
+        />
+        {errorOf('email') ? (
+          <span className="shop-field__error" id="card-email-error" role="alert">
+            {errorOf('email')}
+          </span>
+        ) : (
+          <span className="shop-field__hint" id="card-email-hint">
+            {tc.emailHint}
           </span>
         )}
       </label>

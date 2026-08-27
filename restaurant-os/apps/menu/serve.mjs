@@ -526,10 +526,41 @@ export function withDeviceProfile(html, nonce) {
     `script-src 'nonce-${nonce}' 'self' https://sdk.mercadopago.com ${DEVICE_PROFILE_ORIGIN}`,
   );
   /*
-   * `view` e `output` sao lidos pelo proprio script (`getAttribute`), e
-   * `output="deviceId"` e o que faz ele publicar `window.MP_DEVICE_SESSION_ID`
-   * — que e o unico jeito de a vitrine ler o valor. `async` porque nada na
-   * primeira pintura depende dele.
+   * OS ATRIBUTOS, E O QUE CADA UM REALMENTE FAZ — a versao anterior deste
+   * comentario errava nos dois, e o erro merece ficar escrito.
+   *
+   * Estava aqui que `output="deviceId"` "e o que faz ele publicar
+   * `window.MP_DEVICE_SESSION_ID`". Nao e. Lendo o script servido, a publicacao
+   * e INCONDICIONAL e acontece antes de `output` ser sequer consultado:
+   *
+   *   function se(e){ if(!e) return;
+   *     window.MP_DEVICE_SESSION_ID = e;                 // <- sempre
+   *     const t = document.getElementById("deviceId");
+   *     t !== null && (t.value = e),
+   *     "" !== z && (X.A.build(z,e), X.A.defineGetterMeliSessionId(z)) }
+   *
+   * `output` (o `z`) nomeia uma variavel EXTRA, alem da global padrao. E, do
+   * jeito que esta, ela nem chega a ser criada: `defineGetterMeliSessionId`
+   * delega para `recursiveDefineGetter`, que comeca com `if (1 !== t.length)` —
+   * um nome sem ponto cai fora de todos os ramos e a funcao nao faz nada. Um
+   * nome pontilhado (`loja.deviceId`) funcionaria; `deviceId` sozinho e no-op.
+   *
+   * ENTAO POR QUE O ATRIBUTO FICA? Porque `document.getElementById("deviceId")`
+   * na linha do meio e o contrato de quem usa um `<input type="hidden">` para
+   * receber o valor, e manter o par `output`/`id` alinhado deixa essa porta
+   * aberta sem custo. O que NAO se pode e voltar a acreditar que a leitura
+   * depende dele: ela nao depende, e foi essa crenca que fez ninguem
+   * desconfiar quando o valor nunca chegava.
+   *
+   * `view="checkout"` esse sim e lido e usado — vai no corpo do
+   * `POST /v1/device_sessions/web_device` e diz ao provedor em que tela a
+   * coleta aconteceu.
+   *
+   * `async` porque nada na primeira pintura depende dele. O exemplo oficial
+   * omite o atributo; manter e uma escolha nossa, e ela custa: a coleta termina
+   * DEPOIS, e um cliente que toca em "Pagar" muito rapido sela o cartao antes
+   * de o perfil existir. Por isso a leitura acontece na hora de selar, e a
+   * ausencia e tratada como legitima em vez de erro.
    */
   return politica.replace(
     /<\/head>/iu,

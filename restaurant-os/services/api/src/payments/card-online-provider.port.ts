@@ -124,6 +124,42 @@ export interface CardOnlineChargeInput {
     quantity: number;
     unitPriceCents: number;
   }>;
+  /**
+   * TELEFONE DE QUEM FEZ O PEDIDO — o mesmo que a loja ja exige no checkout.
+   *
+   * O provedor documenta `additional_info.payer.phone` entre os campos que
+   * pesam na aprovacao, e a razao e a mesma dos itens: um comprador com nome e
+   * telefone e uma pessoa; um comprador sem nada e um numero de cartao. Nao ha
+   * coleta nova aqui — este telefone ja esta gravado no ticket, e sem ele o
+   * pedido nem seria aceito.
+   *
+   * DIGITOS COM DDD, sem mascara. Quem parte em `area_code`/`number` e o
+   * adapter, porque o formato e do provedor e nao do dominio.
+   */
+  buyerPhone?: string | null;
+  /**
+   * O IP DE ONDE SAIU O PEDIDO, para a analise de risco do provedor.
+   *
+   * ELE ATRAVESSA E NAO FICA. Esta e a distincao que importa sob a LGPD, e ela
+   * e deliberada: o produto GUARDA este endereco apenas como hash com sal por
+   * filial (`PublicOrderService.hashIp`), porque para reconhecer um repetidor
+   * o hash basta. O provedor precisa do endereco em claro para a decisao de
+   * risco — geolocalizacao, reputacao, distancia entre comprador e entrega — e
+   * ele ja e o operador que processa este pagamento. O que nao pode acontecer,
+   * e nao acontece, e o endereco em claro virar coluna nossa.
+   *
+   * AUSENCIA E LEGITIMA: atras de proxy mal configurado nao ha o que mandar, e
+   * uma cobranca sem IP e melhor que uma cobranca que nao sai.
+   */
+  buyerIp?: string | null;
+  /**
+   * O QUE O CLIENTE VAI LER NA FATURA DO CARTAO.
+   *
+   * Sem isto, a fatura mostra o nome do intermediario — e uma linha que o
+   * cliente nao reconhece e o comeco de um chargeback por "nao fui eu". O
+   * provedor limita a 22 caracteres; o corte e do adapter.
+   */
+  statementDescriptor?: string | null;
   description?: string;
   idempotencyKey: string;
 }

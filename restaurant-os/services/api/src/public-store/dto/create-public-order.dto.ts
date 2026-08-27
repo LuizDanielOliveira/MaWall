@@ -178,10 +178,31 @@ export class PublicOrderCardDto {
    * AUSENCIA E LEGITIMA. Bloqueador de conteudo, rede lenta, ou o cliente que
    * tocou em "Pagar" antes de a coleta terminar. A cobranca sai sem ele, com
    * nota de risco pior — que e melhor que nao sair.
+   *
+   * A FORMA REAL DO VALOR, medida e nao suposta. A versao anterior desta regra
+   * era `/^[A-Za-z0-9_-]{8,128}$/`, e ela RECUSAVA cem por cento dos perfis que
+   * o provedor emite. O `security.js` servido hoje traz o valor cravado no
+   * proprio arquivo:
+   *
+   *   Z = "armor.<64 hex>...<32 hex>"   // 231 caracteres, DOIS pontos
+   *
+   * e faz `window.MP_DEVICE_SESSION_ID = dps`. Dois motivos independentes de
+   * recusa: o ponto esta fora da classe, e 231 estoura o teto de 128. O efeito
+   * era mudo dos dois lados — o navegador devolvia `null` e a cobranca saia sem
+   * cabecalho, exatamente como se o cliente usasse bloqueador. Um gate que
+   * recusa TUDO e indistinguivel de um gate que nunca roda.
+   *
+   * O PONTO ENTRA, O RESTO NAO. A classe continua sendo lista de permissao, e
+   * nao de proibicao, porque este valor vira CABECALHO HTTP: aceitar CR, LF ou
+   * espaco aqui seria oferecer injecao de cabecalho a uma rota anonima. Ponto,
+   * hifen e sublinhado sao seguros nesse contexto; o teto de 512 da folga sobre
+   * os 231 observados sem deixar a rota carregar um cabecalho de tamanho
+   * arbitrario. E a mesma classe que o proprio provedor usa para validar o
+   * valor no `localStorage` (`/^\d+-\d+-[a-zA-Z0-9._-]+$/`).
    */
   @IsOptional()
   @IsString()
-  @Matches(/^[A-Za-z0-9_-]{8,128}$/)
+  @Matches(/^[A-Za-z0-9_.-]{8,512}$/)
   deviceId?: string | null;
 }
 

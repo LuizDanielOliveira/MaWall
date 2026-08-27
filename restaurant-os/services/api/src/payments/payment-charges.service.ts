@@ -1892,6 +1892,15 @@ export class PaymentChargesService {
       quantity: number;
       unitPriceCents: number;
     }>;
+    /** Telefone de quem fez o PEDIDO, digitos com DDD. Ver a porta. */
+    buyerPhone?: string | null;
+    /**
+     * IP de onde saiu o pedido. ATRAVESSA E NAO FICA — este servico nao o
+     * grava; o produto guarda apenas o hash com sal por filial. Ver a porta.
+     */
+    buyerIp?: string | null;
+    /** O que o cliente vai ler na fatura do cartao. Ver a porta. */
+    statementDescriptor?: string | null;
     description?: string;
   }): Promise<
     | { outcome: 'paid'; chargeId: string }
@@ -1995,6 +2004,9 @@ export class PaymentChargesService {
         payerEmail: input.payerEmail?.trim() || PAGADOR_SEM_EMAIL,
         payerDocument: input.payerDocument ?? null,
         buyerName: input.buyerName ?? null,
+        buyerPhone: input.buyerPhone ?? null,
+        buyerIp: input.buyerIp ?? null,
+        statementDescriptor: input.statementDescriptor ?? null,
         deviceId: input.deviceId ?? null,
         ...(input.items?.length ? { items: input.items } : {}),
         ...(input.description ? { description: input.description } : {}),

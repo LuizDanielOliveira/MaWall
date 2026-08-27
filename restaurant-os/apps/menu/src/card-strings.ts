@@ -52,6 +52,29 @@ export const tc = {
   // cartão do cônjuge digita o próprio CPF e leva uma recusa sem explicação.
   taxIdHint: "É o CPF de quem é dono do cartão, não o de quem vai receber.",
 
+  /*
+   * O E-MAIL, E POR QUE ELE APARECE AQUI SEM SER OBRIGATÓRIO.
+   *
+   * A cobrança de cartão exige um endereço de pagador. Quando o cliente não
+   * informa nenhum, o servidor manda uma constante nossa — a MESMA para todo
+   * comprador de toda loja. Para o antifraude do provedor isso não é um sinal
+   * fraco, é um sinal RUIM: um único endereço comprando com cartões
+   * diferentes, de aparelhos diferentes, o dia inteiro, é o desenho de fraude
+   * por velocidade. O campo existe para quebrar esse empilhamento.
+   *
+   * OPCIONAL PORQUE A CONTA FECHA ASSIM: obrigar e-mail em um formulário de
+   * lanche perde mais pedido do que o antifraude devolve. O rótulo diz
+   * "opcional" na própria etiqueta, e não só na dica, porque quem está com
+   * pressa lê a etiqueta e pula o resto.
+   *
+   * A DICA VENDE O CAMPO em vez de explicar o antifraude: "seu banco reconhece
+   * a compra" é o que faz alguém digitar; "melhora nossa taxa de aprovação" é
+   * problema da loja, e ninguém digita para resolver problema da loja.
+   */
+  emailLabel: "E-mail (opcional)",
+  emailHint:
+    "Ajuda seu banco a reconhecer a compra e reduz a chance de recusa. O recibo vai para ele.",
+
   installmentsLabel: "Parcelamento",
   // "à vista" e não "1x": é como o cliente pensa, e distingue de "1x sem juros"
   // que sugere existir 1x com juros.
@@ -65,6 +88,10 @@ export const tc = {
 
   errorHolder: "Escreva o nome como está impresso no cartão.",
   errorTaxId: "Confira o CPF do titular do cartão.",
+  // Só aparece se a pessoa DIGITOU algo — campo vazio é escolha, não erro. A
+  // frase pede para conferir em vez de acusar: o caso comum é o dedo no lugar
+  // errado do teclado, não alguém tentando enganar o formulário.
+  errorEmail: "Confira o e-mail digitado, ou deixe o campo em branco.",
 
   /*
    * OS ESTADOS DO PAGAMENTO. Cada um responde "o que está acontecendo" e "o

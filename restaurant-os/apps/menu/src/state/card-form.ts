@@ -79,6 +79,34 @@ export function isValidHolder(value: string): boolean {
 }
 
 /**
+ * O E-MAIL DO PAGADOR — e esta função existe para proteger o pedido, não para
+ * julgar o endereço.
+ *
+ * DELIBERADAMENTE FROUXA. A regra é: tem exatamente um `@`, tem algo antes,
+ * tem um ponto depois com letra dos dois lados, e não tem espaço. Isso recusa
+ * `joao`, `joao@`, `joao@casa` e `jo ao@casa.com` — que são os erros de digitação
+ * reais — e ACEITA tudo que a norma aceita e a intuição estranha, de
+ * `a+b@c.co` a domínios que ninguém desta casa conhece. Uma regex severa aqui
+ * recusaria e-mail VÁLIDO de cliente pagante, e o cliente não tem como
+ * argumentar com um campo vermelho.
+ *
+ * O MOTIVO DE CONFERIR ANTES DE SAIR DAQUI é que o servidor valida o campo com
+ * `@IsEmail()`: um endereço malformado não vira "e-mail ignorado", vira 400 no
+ * pedido INTEIRO — cartão já tokenizado e nenhuma tela que explique o quê. É a
+ * mesma razão do CPF logo acima: transformar uma falha muda num campo vermelho
+ * com o cursor dentro.
+ *
+ * O LIMITE DE 120 é o `@MaxLength(120)` do DTO. Está repetido aqui de propósito:
+ * o corte tem de acontecer antes do envio, senão o pedido inteiro volta 400
+ * por causa de um endereço colado com lixo no fim.
+ */
+export function isValidEmail(value: string): boolean {
+  const clean = value.trim();
+  if (clean.length === 0 || clean.length > 120) return false;
+  return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(clean);
+}
+
+/**
  * OS DOIS CAMPOS QUE CONTINUAM SENDO NOSSOS.
  *
  * O nome mudou de `CardFields` para `CardHolderFields` junto com o conteúdo, e
@@ -89,6 +117,13 @@ export function isValidHolder(value: string): boolean {
 export type CardHolderFields = {
   holder: string;
   taxId: string;
+  /**
+   * VAZIO É UM VALOR LEGÍTIMO, e é o único campo deste tipo em que isso vale.
+   * Ver `holderFieldError`: string vazia passa, string preenchida tem de ser um
+   * endereço. Quem ler `string` aqui e concluir "campo obrigatório como os
+   * outros dois" vai escrever a validação errada.
+   */
+  email: string;
 };
 
 export type CardHolderField = keyof CardHolderFields;
@@ -96,6 +131,7 @@ export type CardHolderField = keyof CardHolderFields;
 export const EMPTY_CARD_HOLDER_FIELDS: CardHolderFields = Object.freeze({
   holder: '',
   taxId: '',
+  email: '',
 });
 
 /**
@@ -119,6 +155,17 @@ export function holderFieldError(
   }
   if (!isValidTaxId(fields.taxId)) {
     return { field: 'taxId', message: tc.errorTaxId };
+  }
+  /*
+   * O E-MAIL É O ÚLTIMO, e só é conferido se a pessoa digitou alguma coisa.
+   *
+   * Campo em branco NÃO é erro: é a escolha de não informar, e o pedido segue.
+   * A ordem importa pelo mesmo motivo que a função devolve um erro só — o
+   * último campo da tela é o último a reclamar, senão o foco pula para baixo
+   * enquanto o nome lá em cima ainda está errado.
+   */
+  if (fields.email.trim() !== '' && !isValidEmail(fields.email)) {
+    return { field: 'email', message: tc.errorEmail };
   }
   return null;
 }
