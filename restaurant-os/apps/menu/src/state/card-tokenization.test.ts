@@ -182,12 +182,19 @@ test('o SDK nasce amarrado a chave publica DA CONTA QUE RECEBE', () => {
   /*
    * AS DUAS OPCOES SAO CONTRATO, e nao preferencia de quem escreveu.
    *
-   * Os padroes do SDK sao `advancedFraudPrevention: true` e
-   * `trackingDisabled: false`. O primeiro busca um widget e o executa INLINE no
-   * `<head>` desta pagina — permitir isso custaria `'unsafe-inline'` em
-   * `script-src`, na tela que recebe cartao, e o conteudo e dinamico entao nem
-   * hash resolve. O segundo abre melidata para `api.mercadolibre.com/tracks` e
-   * passa a reportar navegacao do comprador.
+   * `advancedFraudPrevention: true` E O CONSERTO DE UM ERRO NOSSO, e por isso
+   * esta prova existe: ele ficou `false` por um tempo, com a justificativa de
+   * que ligado exigiria `'unsafe-inline'`. Lendo o bundle servido, a
+   * justificativa nao se sustenta — o SDK resolve o perfil com o `session_id`
+   * do CORPO DA RESPOSTA de `/devices/widgets`, e nao do script que ele
+   * pendura; um script bloqueado pela CSP nao lanca, so nao executa. E o perfil
+   * e o que entra na tokenizacao como `device.meli.session_id`. Desligado, o
+   * token do cartao saia sem sinal antifraude nenhum.
+   *
+   * `trackingDisabled: true` continua desligado: ligado, o SDK abre melidata
+   * para `api.mercadolibre.com/tracks` e passa a reportar navegacao do
+   * comprador. Essa opcao nao toca no perfil de dispositivo — desligar nao
+   * custa aprovacao.
    *
    * Uma omissao aqui nao aparece em tela nenhuma: o formulario monta igual, o
    * cartao tokeniza igual, e a loja simplesmente volta a tentar as duas coisas.
@@ -198,7 +205,7 @@ test('o SDK nasce amarrado a chave publica DA CONTA QUE RECEBE', () => {
     {
       chave: 'TEST-CHAVE-PUBLICA',
       locale: 'pt-BR',
-      advancedFraudPrevention: false,
+      advancedFraudPrevention: true,
       trackingDisabled: true,
     },
   ]);
@@ -559,6 +566,115 @@ test('SDK ja presente resolve sem baixar nada', async () => {
     'com o SDK ja carregado nenhum script deve ser anexado de novo',
   );
 });
+
+/* ─────────────  O PERFIL DE DISPOSITIVO, NA FORMA REAL  ───────────── */
+
+/**
+ * O VALOR DE VERDADE, na forma do `security.js` servido em producao.
+ *
+ * Nao e um exemplo inventado: e a forma que o provedor crava no proprio arquivo
+ * (`Z = "armor.<64 hex>...<32 hex>"`) e publica em `window.MP_DEVICE_SESSION_ID`.
+ * 231 caracteres, DOIS pontos. Os hex estao sinteticos aqui — o que a prova
+ * precisa e do prefixo, dos pontos e do comprimento.
+ */
+const PERFIL_REAL = `armor.${'a1b2c3d4'.repeat(24)}.${'9f'.repeat(16)}`;
+
+test('o perfil de dispositivo REAL atravessa: `armor.`, pontos e 231 caracteres', async () => {
+  /*
+   * ESTA PROVA EXISTE PORQUE A REGRA ANTERIOR RECUSAVA CEM POR CENTO DOS
+   * PERFIS. Ela era `/^[A-Za-z0-9_-]{8,128}$/`, escrita a partir do formato do
+   * `id` da primeira resposta (64 hexadecimais) — que NAO e o valor que chega
+   * na variavel. O ponto ficava fora da classe e o comprimento estourava o
+   * teto, entao `perfilDeDispositivo()` devolvia `null` em toda compra.
+   *
+   * E o defeito era MUDO: a cobranca saia sem o cabecalho, exatamente como sai
+   * para um cliente com bloqueador de conteudo. A CSP, o nonce e o cabecalho no
+   * servidor estavam todos certos e nao carregavam nada. Um gate que recusa
+   * TUDO e indistinguivel de um gate que nunca roda — e so uma prova com o
+   * valor REAL separa os dois.
+   */
+  const anterior = (globalThis as Record<string, unknown>).window;
+  (globalThis as Record<string, unknown>).window = {
+    MP_DEVICE_SESSION_ID: PERFIL_REAL,
+  };
+  try {
+    assert.equal(PERFIL_REAL.length, 231);
+    assert.equal(PERFIL_REAL.split('.').length - 1, 2);
+    // A regra antiga fica escrita aqui para que a regressao seja impossivel de
+    // fazer sem apagar uma assercao que diz por que ela caiu.
+    assert.equal(
+      /^[A-Za-z0-9_-]{8,128}$/.test(PERFIL_REAL),
+      false,
+      'a regra antiga recusava o perfil real — e por isso ela saiu',
+    );
+
+    const result = await prepareCardPayment({
+      sdk: fakeSdk(),
+      fields: TITULAR,
+      installments: 1,
+      bin: '411111',
+    });
+    assert.ok(result.ok);
+    assert.equal(result.sealed.deviceId, PERFIL_REAL);
+  } finally {
+    if (anterior === undefined) {
+      delete (globalThis as Record<string, unknown>).window;
+    } else {
+      (globalThis as Record<string, unknown>).window = anterior;
+    }
+  }
+});
+
+test('o que NAO tem forma de perfil continua virando null', async () => {
+  /*
+   * A classe continua sendo lista de PERMISSAO, e o motivo e duro: este valor
+   * vira cabecalho HTTP (`X-meli-session-id`) no servidor. Aceitar CR, LF ou
+   * espaco seria oferecer injecao de cabecalho a uma rota anonima. Alargar para
+   * o ponto nao pode virar "alargar para qualquer coisa".
+   */
+  const anterior = (globalThis as Record<string, unknown>).window;
+  const recusados = [
+    'curto',
+    'com espaco no meio aqui tudo bem grande',
+    'quebra\r\nX-Injetado: sim',
+    `armor.${'a'.repeat(600)}`,
+    'acentuacao-nao-serve-aqui-\u00e7\u00e3o',
+  ];
+  try {
+    for (const ruim of recusados) {
+      (globalThis as Record<string, unknown>).window = {
+        MP_DEVICE_SESSION_ID: ruim,
+      };
+      const result = await prepareCardPayment({
+        sdk: fakeSdk(),
+        fields: TITULAR,
+        installments: 1,
+        bin: '411111',
+      });
+      assert.ok(result.ok);
+      assert.equal(result.sealed.deviceId, null, JSON.stringify(ruim));
+    }
+    // E o tipo errado tambem: um objeto pendurado na variavel nao vira string.
+    (globalThis as Record<string, unknown>).window = {
+      MP_DEVICE_SESSION_ID: { id: 'x' },
+    };
+    const result = await prepareCardPayment({
+      sdk: fakeSdk(),
+      fields: TITULAR,
+      installments: 1,
+      bin: '411111',
+    });
+    assert.ok(result.ok);
+    assert.equal(result.sealed.deviceId, null);
+  } finally {
+    if (anterior === undefined) {
+      delete (globalThis as Record<string, unknown>).window;
+    } else {
+      (globalThis as Record<string, unknown>).window = anterior;
+    }
+  }
+});
+
 
 /* ─────────────────  O CARTÃO NO CORPO DO PEDIDO  ────────────────────── */
 

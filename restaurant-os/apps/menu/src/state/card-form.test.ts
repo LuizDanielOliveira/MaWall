@@ -4,6 +4,7 @@ import {
   coerceInstallments,
   holderFieldError,
   installmentPlan,
+  isValidEmail,
   isValidHolder,
   isValidTaxId,
   maskTaxId,
@@ -62,17 +63,90 @@ test('o erro apontado e o PRIMEIRO, na ordem da tela', () => {
    * sobre o mesmo campo.
    */
   assert.equal(
-    holderFieldError({ holder: 'X', taxId: '1' })?.field,
+    holderFieldError({ holder: 'X', taxId: '1', email: '' })?.field,
     'holder',
   );
   assert.equal(
-    holderFieldError({ holder: 'MARIA SOUZA', taxId: '11144477734' })?.field,
+    holderFieldError({ holder: 'MARIA SOUZA', taxId: '11144477734', email: '' })
+      ?.field,
     'taxId',
   );
   assert.equal(
-    holderFieldError({ holder: 'MARIA SOUZA', taxId: '111.444.777-35' }),
+    holderFieldError({
+      holder: 'MARIA SOUZA',
+      taxId: '111.444.777-35',
+      email: '',
+    }),
     null,
   );
+  /*
+   * O E-MAIL E O ULTIMO A RECLAMAR. Com o nome errado E o e-mail errado, quem
+   * acende e o nome: o foco so cabe em um lugar, e ele tem de subir para o
+   * primeiro campo quebrado, nao descer para o ultimo.
+   */
+  assert.equal(
+    holderFieldError({ holder: 'X', taxId: '1', email: 'nao-e-email' })?.field,
+    'holder',
+  );
+  assert.equal(
+    holderFieldError({
+      holder: 'MARIA SOUZA',
+      taxId: '111.444.777-35',
+      email: 'nao-e-email',
+    })?.field,
+    'email',
+  );
+});
+
+test('e-mail VAZIO passa, e e a unica ausencia que o formulario aceita', () => {
+  /*
+   * O CAMPO E OPCIONAL DE PROPOSITO, e esta prova e o que impede alguem de
+   * "arrumar" isso depois: obrigar e-mail num formulario de lanche perde mais
+   * pedido do que o antifraude devolve. Nome e CPF em branco continuam sendo
+   * erro; e-mail em branco e uma escolha do cliente.
+   */
+  const base = { holder: 'MARIA SOUZA', taxId: '111.444.777-35' };
+  assert.equal(holderFieldError({ ...base, email: '' }), null);
+  assert.equal(holderFieldError({ ...base, email: '   ' }), null);
+  assert.equal(holderFieldError({ ...base, holder: '', email: '' })?.field, 'holder');
+});
+
+test('o e-mail e conferido de leve: recusa o erro de digitacao, aceita o exotico', () => {
+  /*
+   * DELIBERADAMENTE FROUXO. Uma regex severa recusaria e-mail VALIDO de
+   * cliente pagante, e o cliente nao tem como argumentar com um campo
+   * vermelho. O que precisa cair e o erro de digitacao real — sem arroba, sem
+   * dominio, com espaco no meio — porque o servidor valida com `@IsEmail()` e
+   * um endereco malformado nao vira "e-mail ignorado": vira 400 no pedido
+   * inteiro, com o cartao ja tokenizado e nenhuma tela que explique o que
+   * houve.
+   */
+  for (const bom of [
+    'maria@casa.com',
+    'maria.souza+pedido@sub.dominio.com.br',
+    'a@b.co',
+    '  maria@casa.com  ',
+  ]) {
+    assert.equal(isValidEmail(bom), true, bom);
+  }
+  for (const ruim of [
+    '',
+    '   ',
+    'maria',
+    'maria@',
+    '@casa.com',
+    'maria@casa',
+    'ma ria@casa.com',
+    'maria@casa .com',
+    'maria@@casa.com',
+    'maria@casa.',
+  ]) {
+    assert.equal(isValidEmail(ruim), false, JSON.stringify(ruim));
+  }
+  // O teto de 120 e o `@MaxLength(120)` do DTO. Cortar aqui e o que impede o
+  // endereco colado com lixo no fim de derrubar o pedido inteiro no servidor.
+  assert.equal(isValidEmail(`${'a'.repeat(110)}@casa.com`), true);
+  assert.equal(isValidEmail(`${'a'.repeat(120)}@casa.com`), false);
 });
 
 test('o piso por parcela e da LOJA, e ele corta a lista', () => {

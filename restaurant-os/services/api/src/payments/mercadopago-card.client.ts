@@ -278,6 +278,35 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
          * `RefundIntent` na recusa e na expiracao.
          */
         capture: true,
+        /*
+         * O DESAFIO DO EMISSOR PRECISA SER PEDIDO — e nao era.
+         *
+         * Sem este campo o provedor assume `three_d_secure_mode: 'not_supported'`,
+         * e "nao suportado" nao significa "sem 3DS": significa que o antifraude
+         * NAO TEM PARA ONDE ESCALAR. Diante de uma compra que ele considera de
+         * risco, a unica saida que sobra e recusar — `cc_rejected_high_risk`,
+         * que foi exatamente o que a primeira cobranca real desta loja recebeu.
+         *
+         * Toda a maquinaria do desafio ja existia deste lado antes deste campo:
+         * `desfecho()` le `pending_challenge`, `desafioDe()` monta o bloco, a
+         * porta carrega `challenge`, e a vitrine tem tela para ele. Estava tudo
+         * pronto e nada podia disparar, porque nos nunca pedimos. E o mesmo
+         * desenho de defeito da regra do perfil de dispositivo: a peca inteira
+         * construida e o interruptor desligado.
+         *
+         * `optional` E NAO `mandatory`, e a diferenca e dinheiro. Em `optional`
+         * o desafio so aparece quando o provedor julga necessario — a compra de
+         * baixo risco segue direto, sem passo a mais. Em `mandatory` TODA compra
+         * ganharia uma tela do banco no meio, o que troca uma recusa ocasional
+         * por atrito permanente em cima de quem ja ia pagar.
+         *
+         * O QUE MUDA NO RESULTADO: parte do que hoje volta `rejected` passa a
+         * voltar `pending_challenge` com uma URL do emissor. Isso e uma venda
+         * que estava perdida virando uma venda que depende do cliente confirmar
+         * — e o ticket continua RETIDO ate a liquidacao, entao a loja nunca
+         * separa comida por causa de um desafio que ninguem respondeu.
+         */
+        three_d_secure_mode: 'optional',
         notification_url: this.credential.notificationUrl,
         payer: {
           email: input.payerEmail,

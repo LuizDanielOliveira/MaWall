@@ -108,6 +108,35 @@ describe('MercadoPagoCardClient risk signals', () => {
     ]);
   });
 
+  it('asks for the 3DS challenge, so a risky card can be authenticated instead of refused', async () => {
+    /*
+     * O CAMPO QUE FALTAVA PARA A MAQUINARIA INTEIRA FUNCIONAR.
+     *
+     * Sem `three_d_secure_mode` o provedor assume `not_supported`, e isso nao
+     * quer dizer "sem 3DS": quer dizer que o antifraude NAO TEM PARA ONDE
+     * ESCALAR. Diante de uma compra de risco a unica saida e recusar — que e o
+     * `cc_rejected_high_risk` que esta suite existe para atacar.
+     *
+     * Do lado de ca ja havia `desfecho()` lendo `pending_challenge`,
+     * `desafioDe()` montando o bloco, `challenge` na porta e tela na vitrine.
+     * Tudo pronto, nada capaz de disparar. Esta prova e o interruptor.
+     */
+    const { corpo } = await cobrar({});
+    expect(corpo.three_d_secure_mode).toBe('optional');
+  });
+
+  it('never asks for a MANDATORY challenge: atrito em toda compra custa mais que a recusa', async () => {
+    /*
+     * `mandatory` poria uma tela do banco no meio de TODA compra, inclusive a
+     * de baixo risco que ja ia passar direto. Trocar recusa ocasional por
+     * atrito permanente e o negocio errado para uma loja de comida — e um
+     * `mandatory` digitado sem querer nao produziria erro nenhum, so uma queda
+     * silenciosa de conversao.
+     */
+    const { corpo } = await cobrar({});
+    expect(corpo.three_d_secure_mode).not.toBe('mandatory');
+  });
+
   it('omits additional_info entirely rather than claiming an empty order', async () => {
     /*
      * `items: []` afirma "esta compra nao tem itens", que e falso e pior que o

@@ -377,46 +377,64 @@ export function createCardSdk(
   return new Sdk(publicKey, {
     locale,
     /*
-     * AS DUAS OPÇÕES QUE O SDK LIGA SOZINHO, e que esta loja desliga.
+     * AS DUAS OPÇÕES QUE O SDK LIGA SOZINHO — uma volta a ligada, a outra fica
+     * desligada, e os motivos são diferentes.
      *
-     * Os padrões do construtor são `advancedFraudPrevention: true` e
-     * `trackingDisabled: false`, e cada um deles exige da página uma coisa que
-     * uma vitrine de pagamento não deveria conceder.
+     * O `advancedFraudPrevention` ESTAVA DESLIGADO POR UM ARGUMENTO ERRADO, e o
+     * erro merece ficar escrito porque custou dinheiro real.
      *
-     * `advancedFraudPrevention` BUSCA UM WIDGET E O EXECUTA INLINE. O SDK pede
-     * `POST /devices/widgets`, recebe HTML com um script dentro, arranca as
-     * tags e pendura o CORPO como `<script>` inline no `<head>` DESTA página.
-     * Permitir isso custaria `'unsafe-inline'` em `script-src` — e o conteúdo é
-     * dinâmico (carrega um id de sessão), então nem hash resolve: não existe
-     * valor estável para fixar. Trocar a defesa contra XSS da tela que recebe
-     * cartão por um sinal antifraude é mau negócio em qualquer direção que se
-     * olhe.
+     * O argumento era: ligado, ele busca `POST /devices/widgets`, recebe HTML
+     * com um script dentro, arranca as tags e pendura o corpo como `<script>`
+     * INLINE nesta página — e permitir isso custaria `'unsafe-inline'` em
+     * `script-src`, o que é péssimo negócio numa tela que recebe cartão. A
+     * primeira metade é verdade. A CONCLUSÃO NÃO É. Lendo o bundle servido:
      *
-     * O QUE SE PERDE, dito sem maquiagem: o Mercado Pago não recebe o perfil de
-     * dispositivo desta compra, e perfil de dispositivo entra na nota de risco
-     * que decide aprovação. O caminho certo para recuperar isso existe e não
-     * passa por `'unsafe-inline'` — é o `security.js` do provedor, que é script
-     * EXTERNO, publica `window.MP_DEVICE_SESSION_ID`, e o id viaja até a
-     * cobrança pelo nosso servidor. Fica declarado como o próximo passo, e não
-     * como algo que já acontece.
+     *   const d = async () => { ...
+     *     const t = await (await y.fetch("/devices/widgets", ...)).json(),
+     *           r = document.createElement("script");
+     *     r.appendChild(document.createTextNode(t.widget...));
+     *     document.head.appendChild(r);
+     *     return Promise.resolve(t.session_id);   // <- DA RESPOSTA HTTP
+     *   }
      *
-     * Ligado, ele não quebraria o pagamento — o SDK trata a falha com
-     * `console.warn` e `critical: false`. Desligar mesmo assim é a diferença
-     * entre uma tela que falha em silêncio a cada carregamento e uma que não
-     * tenta o que sabe que não pode.
+     * O perfil que interessa é `t.session_id`, e ele vem do CORPO DA RESPOSTA —
+     * não do script injetado. Pendurar um script que a CSP bloqueia não lança
+     * exceção: o navegador dispara `securitypolicyviolation` e não executa. O
+     * `catch` não roda, a promessa resolve, e o SDK guarda o perfil.
      *
-     * `trackingDisabled` MANDA COMPORTAMENTO DO CLIENTE PARA FORA. Ligado, o
-     * SDK abre um cliente melidata para `api.mercadolibre.com/tracks` e um de
-     * métricas para `api.mercadopago.com/op-frontend-metrics`, e passa a
-     * reportar navegação do comprador. Desligado, ele instala trackers no-op no
-     * lugar — não há requisição para bloquear porque não há requisição.
+     * E é esse perfil que vai para a TOKENIZAÇÃO:
      *
-     * Barrar por CSP resolveria o console e não resolveria a questão: a loja
-     * estaria tentando enviar e sendo impedida pelo navegador do cliente. Aqui
-     * ela não tenta. Para quem paga, é a diferença entre uma promessa e uma
-     * arquitetura — a mesma razão pela qual o PAN mora num iframe do provedor.
+     *   const l = c.getDeviceProfile();
+     *   return l && (d.device = { meli: { session_id: l } }), d
+     *
+     * Ou seja: desligado, o token do cartão saía SEM `device.meli.session_id`.
+     * Nós desligamos exatamente o sinal antifraude que depois fomos buscar de
+     * outro jeito, pelo `security.js`. Ligado, ele volta, e a CSP continua
+     * inteira — `connect-src` para `api.mercadopago.com` já é permitido, e o
+     * script inline permanece bloqueado.
+     *
+     * O QUE SE PAGA, dito sem maquiagem: uma violação de CSP no console a cada
+     * carregamento, do script inline que não executa. É barulho, e é o preço de
+     * não trocar a defesa contra XSS por um sinal. Os sinais extras que aquele
+     * widget colheria continuam perdidos; o `session_id`, que é o que viaja no
+     * token, não.
+     *
+     * OS DOIS CAMINHOS CONVIVEM DE PROPÓSITO. O SDK põe o perfil DENTRO do
+     * token; o `security.js` publica `window.MP_DEVICE_SESSION_ID`, que é o
+     * único valor que o NOSSO código consegue ler e mandar no cabeçalho
+     * `X-meli-session-id` da cobrança. São dois lugares diferentes do mesmo
+     * pedido, e o provedor documenta os dois.
+     *
+     * `trackingDisabled` CONTINUA DESLIGANDO O RASTREIO, e aqui o argumento se
+     * sustentou: ligado, o SDK abre um cliente melidata para
+     * `api.mercadolibre.com/tracks` e um de métricas para
+     * `api.mercadopago.com/op-frontend-metrics`, e passa a reportar navegação
+     * do comprador. Desligado, ele instala trackers no-op no lugar — não há
+     * requisição para bloquear porque não há requisição. Lendo o bundle, essa
+     * opção NÃO toca em `_deviceProfile` e não aparece em nenhum ponto do
+     * caminho antifraude: desligar não custa aprovação.
      */
-    advancedFraudPrevention: false,
+    advancedFraudPrevention: true,
     trackingDisabled: true,
   });
 }
@@ -632,6 +650,28 @@ export async function prepareCardPayment(input: {
  * e mandar `undefined` serializado ou um objeto inesperado seria trocar uma
  * cobranca boa por um 400 de validacao — o servidor restringe a forma dele
  * justamente porque a rota e anonima.
+ *
+ * A FORMA FOI MEDIDA, E A REGRA ANTERIOR RECUSAVA TUDO. Ate aqui esta linha era
+ * `/^[A-Za-z0-9_-]{8,128}$/`, escrita a partir do formato que o `id` da
+ * primeira resposta tem (64 hexadecimais). Nao e esse o valor que chega na
+ * variavel. O `security.js` servido hoje traz o perfil cravado no proprio
+ * arquivo e publica ELE:
+ *
+ *   Z = "armor.<64 hex>...<32 hex>"        // 231 caracteres, DOIS pontos
+ *   window.MP_DEVICE_SESSION_ID = dps      // = Z
+ *
+ * O ponto esta fora da classe e 231 estoura o teto de 128 — a regra falhava
+ * pelos dois lados, em cem por cento das compras. E o pior tipo de defeito:
+ * MUDO. `perfilDeDispositivo()` devolvia `null`, a cobranca saia sem o
+ * cabecalho, e o resultado era identico ao de um cliente com bloqueador. Toda
+ * a CSP, o nonce e o cabecalho existiam e nao carregavam nada.
+ *
+ * O PONTO ENTRA, O RESTO NAO MUDA. A classe continua sendo lista de permissao
+ * porque este valor vira CABECALHO HTTP no servidor: aceitar CR, LF ou espaco
+ * seria oferecer injecao de cabecalho a uma rota anonima. O teto de 512 da
+ * folga sobre os 231 medidos sem deixar a rota anonima empurrar um cabecalho de
+ * tamanho arbitrario. E a mesma classe que o proprio provedor usa para conferir
+ * o valor no `localStorage` (`/^\d+-\d+-[a-zA-Z0-9._-]+$/`).
  */
 function perfilDeDispositivo(): string | null {
   if (typeof window === 'undefined') return null;
@@ -639,5 +679,5 @@ function perfilDeDispositivo(): string | null {
     .MP_DEVICE_SESSION_ID;
   if (typeof bruto !== 'string') return null;
   const limpo = bruto.trim();
-  return /^[A-Za-z0-9_-]{8,128}$/.test(limpo) ? limpo : null;
+  return /^[A-Za-z0-9_.-]{8,512}$/.test(limpo) ? limpo : null;
 }
