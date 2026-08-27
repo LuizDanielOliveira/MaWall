@@ -116,7 +116,9 @@ export function SettingsCenter({
         ? "users"
         : canManageStorefront
           ? "storefront"
-          : "personal-security";
+          : canViewDelivery
+            ? "general"
+            : "personal-security";
   const panelAllowed = useCallback(
     (panel: string) => {
       if (panel === "personal-security") return true;
@@ -132,9 +134,25 @@ export function SettingsCenter({
       if (panel === "payment-account") return canView;
       if (panel === "subscription") return canManage;
       if (panel === "users") return showAdmin;
+      /*
+       * "general" e o unico grupo que hospeda algo ALEM de `BranchSettings`: o
+       * cartao de localizacao de entregas, que renderiza atras de
+       * `canViewDelivery` (delivery.view). Sem esta linha, quem tem so a
+       * permissao de delivery entrava na secao e ficava trancado em "Minha
+       * seguranca" — o painel que a permissao dele autoriza nunca abria,
+       * porque a regra generica dos grupos exige `settings.view`.
+       */
+      if (panel === "general") return canView || canViewDelivery;
       return canView && settingGroups.some((group) => group.id === panel);
     },
-    [canManage, canManageStorefront, canView, canViewAlerts, showAdmin],
+    [
+      canManage,
+      canManageStorefront,
+      canView,
+      canViewAlerts,
+      canViewDelivery,
+      showAdmin,
+    ],
   );
   const [active, setActive] = useState<string>(() =>
     initialSettingsPanel(canManage, canView, defaultPanel),
@@ -168,10 +186,21 @@ export function SettingsCenter({
     setActive(panel);
   }
 
+  /*
+   * O PORTAO CONFERE AS MESMAS PERMISSOES QUE A RENDERIZACAO LE.
+   *
+   * Ele barrava por `canManageDelivery` (delivery.config.manage) enquanto o
+   * cartao de entregas la embaixo renderiza por `canViewDelivery`
+   * (delivery.view): quem so ENXERGA delivery caia em "Acesso restrito" na
+   * frente de um painel que a propria tela renderizaria para ele. Portao e
+   * renderizacao agora olham o par completo — manage continua aqui porque
+   * manage sem view e um papel possivel, e barra-lo seria o mesmo furo.
+   */
   if (
     !canView &&
     !canViewAlerts &&
     !showAdmin &&
+    !canViewDelivery &&
     !canManageDelivery &&
     !canManageStorefront
   ) {
@@ -215,6 +244,19 @@ export function SettingsCenter({
                 {t(`settings.tabs.${group.id}`)}
               </button>
             ))}
+          {/* So a aba "Geral", e nao a lista inteira: delivery.view autoriza o
+              cartao de entregas que mora nela, e nenhum outro grupo. Sem este
+              botao o painel padrao ate abriria, mas nao haveria como VOLTAR a
+              ele depois de visitar "Minha seguranca". */}
+          {!canView && canViewDelivery && (
+            <button
+              className={active === "general" ? "is-active" : ""}
+              onClick={() => selectPanel("general")}
+            >
+              {groupIcons.general}
+              {t("settings.tabs.general")}
+            </button>
+          )}
           {canView && (
             <button
               className={active === "personalization" ? "is-active" : ""}

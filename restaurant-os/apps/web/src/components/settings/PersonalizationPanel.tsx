@@ -96,12 +96,20 @@ export function PersonalizationPanel({
           {t("settings.personalization.kicker", "Personalização")}
         </span>
         <h3>{t("settings.personalization.title", "Cor do sistema")}</h3>
-        <p>
-          {t(
-            "settings.personalization.subtitle",
-            "Escolha a cor de ação do Restaurant OS. Ela vale para toda a operação, no tema claro e escuro.",
-          )}
-        </p>
+        {/*
+          O ALCANCE DIZ A VERDADE. O texto antigo prometia "toda a operacao" e
+          parava ai — mas a cor tambem atravessa para a LOJA PUBLICA: o payload
+          do link (`public-store.controller.ts`) devolve `accentColor` e a
+          vitrine pinta botoes e destaques com ela. Quem escolhia um tom "de
+          uso interno" estava mudando a cara da loja diante do cliente sem ter
+          como saber. O subtitulo agora conta o alcance inteiro, e a linha de
+          aviso repete o lado que surpreende — sem defaultValue inline, porque
+          a verdade mora nos DOIS catalogos, nao numa string embutida.
+        */}
+        <p>{t("settings.personalization.subtitle")}</p>
+        <em className="set-warn">
+          {t("settings.personalization.publicScope")}
+        </em>
       </div>
 
       {/* Prévia da cor derivada, clara e escura. */}

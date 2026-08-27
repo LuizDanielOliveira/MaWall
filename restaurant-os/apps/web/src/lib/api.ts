@@ -10406,6 +10406,14 @@ export type StorefrontConfig = StorefrontCaps & {
   /** Capa larga da loja e o texto de "sobre" — a identidade fora do logo. */
   coverUrl: string | null;
   description: string | null;
+  /**
+   * Telefone de contato da loja publica. O servidor grava, devolve e a vitrine
+   * consome em cinco pontos (bloco de contato, becos de erro) desde que o campo
+   * nasceu — mas este tipo NAO o declarava e a tela nunca teve input: o unico
+   * caminho de escrita era o PUT na mao. Com menos de 8 digitos a loja esconde
+   * o numero (`apps/menu/src/components/StoreContact.tsx`).
+   */
+  contactPhone: string | null;
   autoAccept: boolean;
   /** Modalidades aceitas hoje. A entrega vem desligada; a retirada, ligada. */
   acceptsDelivery: boolean;
@@ -10546,6 +10554,8 @@ export type StorefrontConfigInput = StorefrontCaps & {
   logoUrl: string | null;
   coverUrl: string | null;
   description: string | null;
+  /** `null` limpa o telefone; ausente nao mexe — a mesma regra de `notice`. */
+  contactPhone: string | null;
   /**
    * Gesto, nao estado: o servidor aplica o conjunto conservador e nao guarda
    * "estou em modo defensivo". Guardar criaria uma segunda verdade sobre os
