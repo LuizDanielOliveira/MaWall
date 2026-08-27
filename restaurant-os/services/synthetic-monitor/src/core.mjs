@@ -196,7 +196,45 @@ function validateStore(value, config) {
     !isRecord(value.fulfillment) ||
     value.fulfillment.pickup !== true ||
     !isRecord(value.onlinePayment) ||
-    value.onlinePayment.pix !== "disabled" ||
+    /*
+     * O QUE ESTA LINHA EXIGIA ATE 27/08/2026: `onlinePayment.pix ===
+     * "disabled"`. Ela quebrou em producao, e o motivo vale escrito por
+     * inteiro porque a licao nao e sobre Pix.
+     *
+     * A intencao era boa e continua valendo: este robo faz um pedido DE
+     * VERDADE numa loja publicada, e antes de fazer ele precisa saber que
+     * nenhum dinheiro pode se mover. Enquanto o Pix online nascia
+     * `DISABLED` por padrao, "a loja nao tem trilho online ligado" era a
+     * mesma frase que "nenhum dinheiro se move", e a igualdade acima dizia
+     * as duas de uma vez.
+     *
+     * As duas frases se separaram quando o Pix passou a nascer `OFFERED` e
+     * uma migration ligou o modo em TODA filial — inclusive nesta. A loja
+     * continuava incapaz de cobrar este pedido (ele e `CASH_ON_DELIVERY`, e
+     * cobranca so nasce em `PIX_ONLINE`/`CARD_ONLINE`), mas a assercao
+     * media o PROXY em vez do fato, e o robo passou a se recusar a rodar a
+     * cada ciclo.
+     *
+     * ENTAO A ASSERCAO PASSA A MEDIR O QUE O ROBO DE FATO DEPENDE:
+     *
+     *   1. o pre-pagamento nao pode ser EXIGIDO. `required` acima do piso
+     *      faz o servidor recusar um pedido em dinheiro com 400, e o robo
+     *      pararia — nao por perigo, mas por impossibilidade;
+     *   2. a loja precisa aceitar dinheiro na porta, que e a forma que ele
+     *      manda. `!== false` e nao `=== true`: uma API anterior ao campo
+     *      nao o envia, e naquele mundo a loja aceita as tres formas da
+     *      porta. Exigir presenca aqui trocaria um proxy fragil por outro.
+     *
+     * E A GARANTIA DE DINHEIRO NAO SE PERDEU — ela so deixou de ser medida
+     * por procuracao. Quem a mede e `validateAccepted`, sobre a RESPOSTA do
+     * pedido real: `value.payment != null` reprova qualquer pedido que
+     * tenha nascido com cobranca. Isso e mais forte do que a leitura da
+     * vitrine, porque olha o que aconteceu em vez do que a loja anunciava
+     * um instante antes.
+     */
+    value.onlinePayment.pix === "required" ||
+    (isRecord(value.onDeliveryPayment) &&
+      value.onDeliveryPayment.cash === false) ||
     !Number.isSafeInteger(value.minOrderCents)
   ) {
     throw new SyntheticMonitorError(

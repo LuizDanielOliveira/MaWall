@@ -98,7 +98,11 @@ class FakeAdapter {
       minOrderCents: 0,
       maxOrderCents: 5_000,
       fulfillment: { pickup: true, delivery: false },
-      onlinePayment: { pix: "disabled", requiredAboveCents: 0 },
+      onlinePayment: {
+        pix: this.pixMode ?? "disabled",
+        requiredAboveCents: 0,
+      },
+      ...(this.onDelivery ? { onDeliveryPayment: this.onDelivery } : {}),
     };
   }
 
@@ -387,6 +391,102 @@ test("creates, tracks and cancels one pickup/cash sandbox order", async () => {
       new Date(producedHeartbeat.observedAt),
     ),
   );
+});
+
+/*
+ * A ATESTACAO DA LOJA — o que ela mede desde 27/08/2026, e o que ela media
+ * antes.
+ *
+ * ELA EXIGIA `onlinePayment.pix === "disabled"`, e isso derrubou o robo em
+ * producao a cada ciclo. A intencao era certa e continua valendo: este robo faz
+ * um pedido DE VERDADE numa loja publicada, e precisa saber antes que nenhum
+ * dinheiro pode se mover. O erro foi medir um PROXY — "nao ha trilho online
+ * ligado" — em vez do fato.
+ *
+ * As duas frases eram a mesma enquanto o Pix online nascia desligado. Deixaram
+ * de ser quando ele passou a nascer `OFFERED` e uma migration ligou o modo em
+ * toda filial: a loja continuava incapaz de cobrar um pedido em DINHEIRO, e a
+ * assercao reprovava mesmo assim.
+ */
+
+test("loja que OFERECE Pix online nao derruba o robo — ele paga em dinheiro", async () => {
+  // O caso exato que quebrou producao. Oferecer Pix nao cria cobranca nenhuma
+  // num pedido `CASH_ON_DELIVERY`; a loja so passou a mostrar mais uma opcao.
+  const adapter = new FakeAdapter();
+  adapter.pixMode = "offered";
+  const ids = [FIRST_ID, CANCEL_ID];
+
+  const result = await executeSyntheticMonitor({
+    config: config(),
+    adapter,
+    clock: () => new Date("2026-08-12T12:00:00.000Z"),
+    createId: () => ids.shift(),
+  });
+
+  assert.equal(result.status, "HEALTHY");
+});
+
+test("loja que EXIGE pre-pagamento reprova antes de pedir", async () => {
+  /*
+   * `required` acima do piso faz o servidor recusar um pedido em dinheiro com
+   * 400. O robo pararia de qualquer jeito — a diferenca e parar com um codigo
+   * que diz o motivo, em vez de um 400 no meio do pedido.
+   */
+  const adapter = new FakeAdapter();
+  adapter.pixMode = "required";
+  const ids = [FIRST_ID, CANCEL_ID];
+
+  await assert.rejects(
+    executeSyntheticMonitor({
+      config: config(),
+      adapter,
+      clock: () => new Date("2026-08-12T12:00:00.000Z"),
+      createId: () => ids.shift(),
+    }),
+    { code: "SYNTHETIC_STORE_ATTESTATION_FAILED" },
+  );
+  // Nada foi enviado: a atestacao roda ANTES do pedido, e e por isso que
+  // nenhum pedido de verdade nasce quando a loja sai do contrato.
+  assert.equal(adapter.posts.length, 0);
+});
+
+test("loja que DESLIGOU dinheiro na porta reprova antes de pedir", async () => {
+  // A forma que o robo usa. Sem ela ele nao tem como pedir, e descobrir isso
+  // no 400 do envio seria descobrir tarde.
+  const adapter = new FakeAdapter();
+  adapter.onDelivery = { cash: false, card: true, pix: true, voucher: false };
+  const ids = [FIRST_ID, CANCEL_ID];
+
+  await assert.rejects(
+    executeSyntheticMonitor({
+      config: config(),
+      adapter,
+      clock: () => new Date("2026-08-12T12:00:00.000Z"),
+      createId: () => ids.shift(),
+    }),
+    { code: "SYNTHETIC_STORE_ATTESTATION_FAILED" },
+  );
+  assert.equal(adapter.posts.length, 0);
+});
+
+test("API sem o campo novo continua passando", async () => {
+  /*
+   * `onDeliveryPayment` nao existia antes desta frente. Exigir presenca aqui
+   * trocaria um proxy fragil por outro: o robo passaria a reprovar toda vez
+   * que subisse antes da API.
+   */
+  const adapter = new FakeAdapter();
+  adapter.onDelivery = null;
+  const ids = [FIRST_ID, CANCEL_ID];
+
+  const result = await executeSyntheticMonitor({
+    config: config(),
+    adapter,
+    clock: () => new Date("2026-08-12T12:00:00.000Z"),
+    createId: () => ids.shift(),
+  });
+
+  assert.equal(result.status, "HEALTHY");
 });
 
 test("persists before submit and replays byte-identical state after unknown outcome", async () => {
