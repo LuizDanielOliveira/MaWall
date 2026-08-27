@@ -20,6 +20,7 @@ import {
   moneyInputErrorKey,
   parseMoneyInput,
 } from "../../ui/formatters";
+import { useToast } from "../../ui/components";
 import "./storefront-panel.css";
 
 type Props = {
@@ -81,6 +82,7 @@ function normalize(raw: string) {
 export function StorefrontPanel({ token, canManage }: Props) {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const toast = useToast();
   const queryClient = useQueryClient();
   const [section, setSection] = useState<SectionId>("visao");
   const [slugDraft, setSlugDraft] = useState("");
@@ -143,14 +145,31 @@ export function StorefrontPanel({ token, canManage }: Props) {
       api.storefront.update(token as string, patch),
     onSuccess: () => {
       setFailure(null);
+      // O sucesso era MUDO: cada campo grava sozinho no blur, sem botao de
+      // salvar, e o dono nao tinha como distinguir "salvou" de "nada
+      // aconteceu". Um toast por mutacao concluida — o mesmo padrao do painel
+      // de Personalizacao — e nao um por campo tocado: quem ajusta tres tetos
+      // em sequencia ve tres confirmacoes, uma por PUT que de fato terminou.
+      toast.success(t("settings.storefront.saved"));
       void invalidate();
     },
-    onError: (error: unknown) =>
+    onError: (error: unknown) => {
       setFailure(
         error instanceof Error
           ? error.message
           : t("settings.storefront.saveFailed"),
-      ),
+      );
+      /*
+       * O CACHE OTIMISTA NAO PODE SOBREVIVER A UM PUT QUE FALHOU.
+       *
+       * O campo de aviso (`notice`) digita direto no cache da query para a
+       * tela acompanhar as teclas; se o PUT do blur falha, o cache continua
+       * afirmando um aviso que a vitrine NAO tem — e o banner de erro convive
+       * na mesma tela com o texto "salvo" que nunca foi. Reler do servidor
+       * devolve a tela ao unico estado que ela pode afirmar: o gravado.
+       */
+      void invalidate();
+    },
   });
 
   if (isLoading) {
@@ -499,22 +518,25 @@ export function StorefrontPanel({ token, canManage }: Props) {
                 )}
                 value={data.cardMaxInstallments}
                 step={1}
+                // O teto de 12 e o piso de 1 sao os MESMOS do DTO e do CHECK
+                // do banco. Antes o valor fora da faixa era RECORTADO em
+                // silencio (digitar 20 gravava 12 sem aviso); agora ele vira
+                // erro no campo — o servidor continua sendo a autoridade.
+                min={1}
+                max={12}
                 disabled={!canManage}
-                onCommit={(value) =>
-                  update.mutate({
-                    // O teto de 12 e o piso de 1 sao os MESMOS do DTO e do
-                    // CHECK do banco. Recortar aqui evita mandar um numero que
-                    // volta 400 — o servidor continua sendo a autoridade.
-                    cardMaxInstallments: Math.min(
-                      12,
-                      Math.max(1, Math.round(value)),
-                    ),
-                  })
+                onCommit={(cardMaxInstallments) =>
+                  update.mutate({ cardMaxInstallments })
                 }
               />
               <MoneyField
                 label={t("settings.storefront.payment.card.minInstallment")}
                 valueCents={data.cardMinInstallmentCents}
+                // O teto proprio deste campo e o maior pedido que o LINK
+                // aceita, nao o teto da plataforma (R$ 100 mil): um piso por
+                // parcela acima da maior sacola possivel nao configura nada —
+                // ele so apaga o parcelamento inteiro sem dizer por que.
+                maxCents={data.maxOrderCents}
                 disabled={!canManage}
                 onCommit={(cardMinInstallmentCents) =>
                   update.mutate({ cardMinInstallmentCents })
@@ -758,14 +780,38 @@ export function StorefrontPanel({ token, canManage }: Props) {
             update.mutate({ minOrderCents })
           }
         />
+        {/*
+          OS DOIS TEMPOS VIAJAM NO MESMO PUT — e este e o conserto de um furo
+          real, nao um capricho.
+
+          A guarda do servidor contra min > max so dispara quando os DOIS
+          campos vem no MESMO corpo (`storefront-admin.service.ts`). Como cada
+          campo daqui gravava sozinho no blur, a guarda nunca via o par: dava
+          para gravar minimo 60 / maximo 30 em dois PUTs verdes, e a loja
+          publica passava a prometer um intervalo de preparo de tras para
+          frente. Cada commit agora leva o irmao LIDO DO ESTADO GRAVADO, e o
+          `validate` barra o par invertido aqui mesmo, apontando o campo.
+        */}
         <NumberField
           label={t("settings.storefront.prepMin")}
           unit={t("settings.storefront.unitMinutes")}
           value={data.prepMinutesMin}
           step={5}
+          min={1}
+          max={240}
           disabled={!canManage}
-          onCommit={(value) =>
-            update.mutate({ prepMinutesMin: Math.round(value) })
+          validate={(value) =>
+            value > data.prepMinutesMax
+              ? t("settings.storefront.prepOrder.minAboveMax", {
+                  max: data.prepMinutesMax,
+                })
+              : null
+          }
+          onCommit={(prepMinutesMin) =>
+            update.mutate({
+              prepMinutesMin,
+              prepMinutesMax: data.prepMinutesMax,
+            })
           }
         />
         <NumberField
@@ -773,9 +819,21 @@ export function StorefrontPanel({ token, canManage }: Props) {
           unit={t("settings.storefront.unitMinutes")}
           value={data.prepMinutesMax}
           step={5}
+          min={1}
+          max={240}
           disabled={!canManage}
-          onCommit={(value) =>
-            update.mutate({ prepMinutesMax: Math.round(value) })
+          validate={(value) =>
+            value < data.prepMinutesMin
+              ? t("settings.storefront.prepOrder.maxBelowMin", {
+                  min: data.prepMinutesMin,
+                })
+              : null
+          }
+          onCommit={(prepMinutesMax) =>
+            update.mutate({
+              prepMinutesMin: data.prepMinutesMin,
+              prepMinutesMax,
+            })
           }
         />
       </section>
@@ -889,24 +947,48 @@ function Toggle({
   );
 }
 
+/**
+ * A FAIXA DO SERVIDOR MORA NO CAMPO, e o erro aparece NO campo.
+ *
+ * Antes, `min={0}` valia para os tres usos e nenhum teto existia: o DTO aceita
+ * preparo de 1 a 240 e parcelas de 1 a 12, entao "0 minutos" ou "300 minutos"
+ * passavam daqui e voltavam como um 400 cru no banner do topo — longe do campo
+ * que o causou, na lingua do validador. Agora cada uso declara a faixa REAL do
+ * DTO, e o valor fora dela vira uma frase ao lado do proprio campo, sem ida a
+ * rede. O servidor continua sendo a autoridade; aqui so se evita a viagem.
+ *
+ * `validate` e a regra que UMA faixa nao expressa (min > max entre DOIS
+ * campos): devolve a frase do erro, ou null para deixar passar.
+ */
 function NumberField({
   label,
   unit,
   value,
   step,
+  min,
+  max,
   disabled,
   onCommit,
+  validate,
 }: {
   label: string;
   unit: string;
   value: number;
   step: number;
+  min: number;
+  max: number;
   disabled?: boolean;
   onCommit: (value: number) => void;
+  validate?: (value: number) => string | null;
 }) {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState(String(value));
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => setDraft(String(value)), [value]);
+  useEffect(() => {
+    setDraft(String(value));
+    setError(null);
+  }, [value]);
 
   return (
     <label className="sfp__field">
@@ -918,18 +1000,38 @@ function NumberField({
           inputMode="decimal"
           value={draft}
           step={step}
-          min={0}
+          min={min}
+          max={max}
           disabled={disabled}
+          aria-invalid={error !== null || undefined}
           onChange={(event) => setDraft(event.target.value)}
           // Salva ao SAIR do campo, nao a cada tecla: digitar "20" nao pode
           // gravar "2" no caminho.
           onBlur={() => {
             const parsed = Number(draft);
-            if (Number.isFinite(parsed) && parsed >= 0) onCommit(parsed);
-            else setDraft(String(value));
+            if (!Number.isFinite(parsed)) {
+              setDraft(String(value));
+              setError(null);
+              return;
+            }
+            const rounded = Math.round(parsed);
+            if (rounded < min || rounded > max) {
+              setError(
+                t("settings.storefront.defense.outOfRange", { min, max }),
+              );
+              return;
+            }
+            const custom = validate?.(rounded) ?? null;
+            if (custom) {
+              setError(custom);
+              return;
+            }
+            setError(null);
+            if (rounded !== value) onCommit(rounded);
           }}
         />
       </div>
+      {error !== null && <small role="alert">{error}</small>}
     </label>
   );
 }
@@ -937,11 +1039,14 @@ function NumberField({
 function MoneyField({
   label,
   valueCents,
+  maxCents = MAX_PUBLIC_ORDER_CENTS,
   disabled,
   onCommit,
 }: {
   label: string;
   valueCents: number;
+  /** Teto proprio do campo. Sem ele, vale o teto da plataforma. */
+  maxCents?: number;
   disabled?: boolean;
   onCommit: (valueCents: number) => void;
 }) {
@@ -954,7 +1059,7 @@ function MoneyField({
   }, [valueCents]);
   const parsed = parseMoneyInput(draft, {
     minCents: 0,
-    maxCents: MAX_PUBLIC_ORDER_CENTS,
+    maxCents,
   });
 
   return (
