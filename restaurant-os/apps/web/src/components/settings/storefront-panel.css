@@ -962,3 +962,175 @@
   font-variant-numeric: tabular-nums;
   color: var(--ros-ink);
 }
+
+/* ── Horario de funcionamento (C1) ────────────────────────────────────────
+ *
+ * A grade semanal edita um RASCUNHO e salva com botao — a atomicidade do
+ * PUT (a semana inteira ou nada) esta explicada no proprio componente.
+ */
+
+.sfp__hours-grid {
+  display: grid;
+}
+
+.sfp__hours-day {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--ros-border);
+}
+
+.sfp__hours-day:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.sfp__hours-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sfp__hours-day-name {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+/* Dia sem faixa e um FATO ("fechado"), nao um vazio que parece bug. */
+.sfp__hours-closed {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+  font-style: italic;
+}
+
+.sfp__hours-windows {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sfp__hours-window {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sfp__hours-time {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.sfp__hours-time-label {
+  color: var(--ros-ink-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sfp__hours-sep {
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+  padding-bottom: 0.75rem;
+}
+
+/* O campo generico dos blocos novos (hora, data e texto curto). O de hora e o
+   de data ganham numeros tabulares para a coluna nao dancar ao digitar. */
+.sfp__control {
+  min-height: var(--sfp-touch);
+  padding: 0 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-ink);
+  font: inherit;
+}
+
+.sfp__control[type="time"],
+.sfp__control[type="date"] {
+  font-variant-numeric: tabular-nums;
+}
+
+.sfp__control:focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 1px;
+}
+
+/* `-strong` pelo mesmo motivo do `.sfp__failure`: a variante 600 reprova como
+   texto sobre os fundos claros. */
+.sfp__control[aria-invalid="true"] {
+  border-color: var(--ros-danger-strong);
+}
+
+.sfp__field-error {
+  margin: 0;
+  flex-basis: 100%;
+  color: var(--ros-danger-strong);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+/* Botao quadrado de remover: so o icone, mas com o MESMO piso de toque. */
+.sfp__btn--icon {
+  flex: none;
+  width: var(--sfp-touch);
+  padding: 0;
+}
+
+/* ── Excecoes por data ────────────────────────────────────────────────── */
+
+.sfp__exception-form {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.sfp__exceptions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sfp__exception {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+}
+
+.sfp__exception-body {
+  min-width: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.sfp__exception-when {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.sfp__exception-note {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+/* ── Pausa temporaria ─────────────────────────────────────────────────── */
+
+.sfp__pause-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
