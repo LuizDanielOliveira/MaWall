@@ -355,6 +355,23 @@ describe('PublicStoreController PUB-01 contracts', () => {
       {} as never,
       {} as never,
       config,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      /*
+       * A CONTA DE RECEBIMENTO ENTROU NO CASO em 26/08/2026, e ela e a terceira
+       * chave do Pix desde que a coluna passou a nascer `OFFERED`.
+       *
+       * Sem o registry a resposta e "nao sabemos", e "nao sabemos" fecha o Pix
+       * — o caso ficaria verde por `disabled` e pararia de medir o que ele
+       * existe para medir (a filial optou, o link anuncia). O duble diz que a
+       * conta esta vinculada, que e a situacao descrita pela config acima.
+       *
+       * O caso irmao logo abaixo mede o contrario, sem conta.
+       */
+      { availableFor: jest.fn().mockResolvedValue(true) } as never,
     );
 
     const payload = await controller.store(STORE);
@@ -399,7 +416,16 @@ describe('PublicStoreController PUB-01 contracts', () => {
     });
     // A instancia N ainda nao publica o enum enquanto uma N-1 puder ler o
     // pedido, mesmo que a filial ja tenha optado pelo vale.
-    expect(payload.onDeliveryPayment).toEqual({ voucher: false });
+    //
+    // As tres formas classicas viajam LIGADAS por ausencia — e o default do
+    // schema, e ele preserva o que toda loja ja vendia antes de existir
+    // interruptor. Ver o caso "loja so-online" mais abaixo para o contrario.
+    expect(payload.onDeliveryPayment).toEqual({
+      cash: true,
+      card: true,
+      pix: true,
+      voucher: false,
+    });
   });
 
   /*
@@ -541,7 +567,12 @@ describe('PublicStoreController PUB-01 contracts', () => {
     );
 
     const payload = await controller.store(STORE);
-    expect(payload.onDeliveryPayment).toEqual({ voucher: true });
+    expect(payload.onDeliveryPayment).toEqual({
+      cash: true,
+      card: true,
+      pix: true,
+      voucher: true,
+    });
   });
 
   it('vale-refeicao desligado na filial nao viaja como ligado', async () => {
@@ -568,8 +599,180 @@ describe('PublicStoreController PUB-01 contracts', () => {
 
       const payload = await controller.store(STORE);
 
-      expect(payload.onDeliveryPayment).toEqual({ voucher: false });
+      expect(payload.onDeliveryPayment).toEqual({
+        cash: true,
+        card: true,
+        pix: true,
+        voucher: false,
+      });
     }
+  });
+
+  it('filial SEM conta vinculada nao anuncia Pix, com a coluna ligada', async () => {
+    /*
+     * O CASO QUE A MUDANCA DE DEFAULT CRIOU.
+     *
+     * `publicOrderOnlinePixMode` passou a nascer `OFFERED` em 26/08/2026. Sem a
+     * terceira chave, TODA filial do sistema passaria a anunciar "pague por
+     * Pix" no dia do deploy — inclusive as que nunca autorizaram o Mercado
+     * Pago. O cliente escolheria Pix, fecharia a sacola inteira e descobriria
+     * no fim que nao ha QR: `createTicketPixCharge` recusa por
+     * `PIX_ONLINE_NOT_CONFIGURED`.
+     *
+     * O `availableFor` que decide isto existia no registry desde o inicio, com
+     * o proprio comentario dizendo "existe para a tela poder esconder o botao",
+     * e nenhuma tela chamava.
+     */
+    const prisma = {
+      branchSettings: {
+        findFirst: jest.fn().mockResolvedValue({
+          publicOrderAcceptsPickup: true,
+          publicOrderOnlinePixMode: 'OFFERED',
+          publicOrderAcceptsOnlineCard: true,
+        }),
+      },
+    };
+    const config = {
+      get: (key: string) =>
+        ({
+          NODE_ENV: 'test',
+          PUBLIC_STORE_ENABLED: 'true',
+          PUBLIC_STOREFRONT: 'true',
+          PUBLIC_PICKUP: 'true',
+          PUBLIC_PIX_ONLINE: 'true',
+          PUBLIC_CARD_ONLINE: 'true',
+        })[key],
+    } as ConfigService;
+
+    const semConta = new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      { issueCartSession: jest.fn().mockReturnValue('cart-session') } as never,
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      config,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      // Cartao tambem sem conta: a chave publica nao existe, e a politica de
+      // cartao ja era fail-closed antes desta frente.
+      { publicKeyFor: jest.fn().mockResolvedValue(null) } as never,
+      { availableFor: jest.fn().mockResolvedValue(false) } as never,
+    );
+
+    const payload = await semConta.store(STORE);
+
+    expect(payload.onlinePayment.pix).toBe('disabled');
+    expect(payload.onlinePayment.card).toMatchObject({ mode: 'disabled' });
+  });
+
+  it('registry ausente tambem fecha o Pix — "nao sabemos" nunca abre', async () => {
+    // Processo sem registry de Pix (worker, construtor manual de spec). Tratar
+    // ausencia de resposta como "tem conta" seria falha ABERTA exatamente onde
+    // ela custa uma venda perdida no ultimo toque.
+    const prisma = {
+      branchSettings: {
+        findFirst: jest.fn().mockResolvedValue({
+          publicOrderAcceptsPickup: true,
+          publicOrderOnlinePixMode: 'REQUIRED',
+        }),
+      },
+    };
+    const controller = new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      { issueCartSession: jest.fn().mockReturnValue('cart-session') } as never,
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {
+        get: (key: string) =>
+          ({
+            NODE_ENV: 'test',
+            PUBLIC_STORE_ENABLED: 'true',
+            PUBLIC_STOREFRONT: 'true',
+            PUBLIC_PICKUP: 'true',
+            PUBLIC_PIX_ONLINE: 'true',
+          })[key],
+      } as ConfigService,
+    );
+
+    expect((await controller.store(STORE)).onlinePayment.pix).toBe('disabled');
+  });
+
+  it('a loja so-online publica as tres formas da porta DESLIGADAS', async () => {
+    /*
+     * O caso que esta frente existe para servir: a filial decidiu que so
+     * recebe pago dentro do link — sem troco, sem maquininha na rua, sem
+     * ninguem cobrando na porta.
+     *
+     * Se o payload continuasse dizendo `cash: true`, a tela ofereceria
+     * dinheiro, o cliente escolheria, preencheria endereco e telefone e levaria
+     * 400 no envio (`resolvePaymentIntent` recusa). Perder a venda no ultimo
+     * toque e pior do que nunca te-la oferecido.
+     */
+    const prisma = {
+      branchSettings: {
+        findFirst: jest.fn().mockResolvedValue({
+          publicOrderAcceptsCashOnDelivery: false,
+          publicOrderAcceptsCardOnDelivery: false,
+          publicOrderAcceptsPixOnDelivery: false,
+          publicOrderAcceptsVoucher: false,
+          publicOrderPaymentFirst: true,
+        }),
+      },
+    };
+    const controller = new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      { issueCartSession: jest.fn().mockReturnValue('cart-session') } as never,
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { get: () => undefined } as ConfigService,
+    );
+
+    const payload = await controller.store(STORE);
+
+    expect(payload.onDeliveryPayment).toEqual({
+      cash: false,
+      card: false,
+      pix: false,
+      voucher: false,
+    });
+    // E a tela precisa saber que o pedido so chega a loja depois de pago —
+    // senao ela diz "pedido enviado" e o cliente espera uma confirmacao que a
+    // loja nao tem como dar.
+    expect(payload.paymentFirst).toBe(true);
+  });
+
+  it('filial sem linha de settings nao promete pagar antes', async () => {
+    // Default do schema, e a leitura precisa concordar com ele: uma loja que
+    // nunca abriu esta tela recebe o pedido na hora, como sempre recebeu.
+    const prisma = {
+      branchSettings: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const controller = new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      { issueCartSession: jest.fn().mockReturnValue('cart-session') } as never,
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { get: () => undefined } as ConfigService,
+    );
+
+    expect((await controller.store(STORE)).paymentFirst).toBe(false);
   });
 
   it.each(['track', 'cancel'] as const)(

@@ -55,6 +55,11 @@ import {
   CARD_ONLINE_PROVIDER_REGISTRY,
   type CardOnlineProviderRegistry,
 } from '../payments/card-online-provider.port';
+import { podeOferecerPix, resolveOnlinePixMode } from './online-pix-policy';
+import {
+  PIX_ONLINE_PROVIDER_REGISTRY,
+  type PixOnlineProviderRegistry,
+} from '../payments/pix-online-provider.port';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
@@ -155,6 +160,18 @@ export class PublicStoreController {
     @Optional()
     @Inject(CARD_ONLINE_PROVIDER_REGISTRY)
     private readonly cardProviders?: CardOnlineProviderRegistry,
+    /*
+     * O REGISTRY DE PIX, pelo mesmo motivo do de cartao ao lado: responder se a
+     * filial TEM CONTA capaz de receber antes de a loja anunciar que recebe.
+     *
+     * `@Optional` significa o que precisa significar: ausente, a resposta e
+     * "nao sabemos", e "nao sabemos" fecha o Pix — ver `resolveOnlinePixMode`.
+     * Anunciar Pix sem saber se ha conta e prometer ao cliente um pagamento que
+     * pode nao existir, e ele so descobre depois de fechar a sacola.
+     */
+    @Optional()
+    @Inject(PIX_ONLINE_PROVIDER_REGISTRY)
+    private readonly pixProviders?: PixOnlineProviderRegistry,
   ) {}
 
   /** Cabeçalho da loja: nome, marca, tempo de preparo, aviso. */
@@ -200,6 +217,10 @@ export class PublicStoreController {
         publicOrderAcceptsOnlineCard: true,
         publicOrderCardMaxInstallments: true,
         publicOrderCardMinInstallmentCents: true,
+        publicOrderAcceptsCashOnDelivery: true,
+        publicOrderAcceptsCardOnDelivery: true,
+        publicOrderAcceptsPixOnDelivery: true,
+        publicOrderPaymentFirst: true,
       },
     });
 
@@ -229,6 +250,32 @@ export class PublicStoreController {
         branchId: store.branchId,
       });
       contaDeCartao = chave ? { provider: 'mercadopago', publicKey: chave } : null;
+    }
+
+    /*
+     * A CONTA DE PIX DA FILIAL — a mesma pergunta, o mesmo cuidado de custo.
+     *
+     * `null` = nao perguntamos (a filial nem oferece Pix, ou nao ha registry
+     * neste processo), e nao "nao tem". Os dois casos fecham o Pix, mas por
+     * caminhos diferentes: o primeiro nem gasta a consulta.
+     *
+     * `availableFor` NAO abre credencial e NAO renova token — ele responde uma
+     * pergunta de tela. Este e o consumidor que faltava: o metodo existia no
+     * registry desde o inicio, com o comentario dizendo "para a tela poder
+     * esconder o botao", e nenhuma tela chamava.
+     */
+    let contaDePixPronta: boolean | null = null;
+    if (
+      this.pixProviders &&
+      podeOferecerPix(
+        release.PUBLIC_PIX_ONLINE,
+        settings?.publicOrderOnlinePixMode ?? null,
+      )
+    ) {
+      contaDePixPronta = await this.pixProviders.availableFor({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+      });
     }
 
     return {
@@ -351,9 +398,24 @@ export class PublicStoreController {
        * sumiram, e o número é a explicação.
        */
       onlinePayment: {
-        pix: release.PUBLIC_PIX_ONLINE
-          ? (settings?.publicOrderOnlinePixMode ?? 'DISABLED').toLowerCase()
-          : 'disabled',
+        /*
+         * TRES ENTRADAS, e nao mais duas — a terceira e a CONTA QUE RECEBE.
+         *
+         * Ate aqui esta linha era `release && coluna`, enquanto o cartao logo
+         * abaixo ja exigia conta vinculada. A assimetria nao aparecia porque a
+         * coluna do Pix nascia `DISABLED`: para anunciar Pix alguem tinha de
+         * liga-lo a mao, e quem ligava acabara de vincular a conta.
+         *
+         * Com o Pix nascendo `OFFERED`, ela viraria defeito imediato — TODA
+         * filial anunciaria "pague por Pix", inclusive as que nunca
+         * autorizaram o provedor, e o cliente descobriria no fim da sacola que
+         * nao ha QR. Ver `online-pix-policy.ts`.
+         */
+        pix: resolveOnlinePixMode({
+          releaseEnabled: release.PUBLIC_PIX_ONLINE,
+          branchMode: settings?.publicOrderOnlinePixMode ?? null,
+          accountReady: contaDePixPronta,
+        }),
         requiredAboveCents: settings?.publicOrderPrepayAboveCents ?? 0,
         /*
          * CARTAO: um objeto ao lado do Pix, e nao um terceiro valor DENTRO
@@ -409,10 +471,46 @@ export class PublicStoreController {
        * politica da filial continua sendo a segunda chave operacional.
        */
       onDeliveryPayment: {
+        /*
+         * AS TRES DA PORTA PASSARAM A VIAJAR, e o comentario acima dizia o
+         * contrario ate aqui: "dinheiro, cartao e Pix na entrega continuam
+         * sempre disponiveis e por isso NAO viajam aqui: publicar `cash: true`
+         * fixo seria oferecer um interruptor que nao existe".
+         *
+         * O interruptor passou a existir. Uma loja pode decidir que so recebe
+         * pago dentro do link — sem troco, sem maquininha na rua, sem ninguem
+         * cobrando na porta —, e essa decisao precisa chegar na tela: senao ela
+         * oferece dinheiro, o cliente escolhe, preenche tudo e leva 400 no
+         * envio. Perder a venda no ultimo toque e pior do que nunca te-la
+         * oferecido.
+         *
+         * `?? true` e o default do schema, e ele preserva o comportamento de
+         * hoje: filial sem linha de settings continua recebendo na porta. Ver o
+         * comentario das colunas sobre por que estas tres nascem LIGADAS,
+         * contra a regra da casa.
+         */
+        cash: settings?.publicOrderAcceptsCashOnDelivery ?? true,
+        card: settings?.publicOrderAcceptsCardOnDelivery ?? true,
+        pix: settings?.publicOrderAcceptsPixOnDelivery ?? true,
         voucher:
           release.PUBLIC_VOUCHER_ON_DELIVERY &&
           (settings?.publicOrderAcceptsVoucher ?? false),
       },
+      /*
+       * O PEDIDO SO CHEGA A LOJA DEPOIS DE PAGO — a tela precisa saber ANTES.
+       *
+       * Sem este campo o cliente le "pedido enviado" e fica esperando a loja
+       * confirmar um pedido que a loja nao recebeu. A diferenca entre "ja
+       * chegou la, pague quando quiser" e "pague para que chegue la" muda o que
+       * a pessoa faz nos proximos trinta segundos, e ela nao tem como deduzir
+       * isso do resto do payload.
+       *
+       * FORA de `onlinePayment` de proposito: aquele objeto descreve o que a
+       * loja aceita; isto descreve o que acontece DEPOIS de escolher. Enfiar
+       * dentro obrigaria a tela a ler uma politica de cobranca para descobrir
+       * uma regra de fila.
+       */
+      paymentFirst: settings?.publicOrderPaymentFirst ?? false,
     };
   }
 
@@ -860,6 +958,10 @@ export class PublicStoreController {
         rejectReason: true,
         orderId: true,
         paymentIntent: true,
+        // A retencao por pagamento. Sem esta coluna a projecao devolveria
+        // `awaitingPayment: false` para um pedido que ainda nao chegou a loja,
+        // e a tela diria "confirmando com a loja" para quem ainda nao pagou.
+        releasedToStoreAt: true,
       },
     });
 

@@ -81,6 +81,14 @@ type Opcoes = {
   prepayAboveCents?: number;
   provedorForaDoAr?: boolean;
   publicPixRelease?: boolean;
+  /** A filial exige o dinheiro ANTES de o pedido chegar na mesa dela. */
+  paymentFirst?: boolean;
+  /** As tres formas da porta. Ausente = ligadas, como o default do schema. */
+  aceitaNaPorta?: {
+    cash?: boolean;
+    card?: boolean;
+    pix?: boolean;
+  };
 };
 
 function servico(opcoes: Opcoes = {}) {
@@ -105,6 +113,10 @@ function servico(opcoes: Opcoes = {}) {
         publicOrderOnlinePixMode:
           opcoes.pixMode ?? PublicOrderOnlinePixMode.DISABLED,
         publicOrderPrepayAboveCents: opcoes.prepayAboveCents ?? 0,
+        publicOrderPaymentFirst: opcoes.paymentFirst ?? false,
+        publicOrderAcceptsCashOnDelivery: opcoes.aceitaNaPorta?.cash ?? true,
+        publicOrderAcceptsCardOnDelivery: opcoes.aceitaNaPorta?.card ?? true,
+        publicOrderAcceptsPixOnDelivery: opcoes.aceitaNaPorta?.pix ?? true,
         timezone: 'America/Sao_Paulo',
         publicStorePausedUntil: opcoes.pausedUntil ?? null,
       }),
@@ -141,6 +153,7 @@ function servico(opcoes: Opcoes = {}) {
     .mockImplementation((cb: (tx: unknown) => unknown) => cb(prisma));
 
   const aceitarAutomaticamente = jest.fn().mockResolvedValue(undefined);
+  const emitToBranch = jest.fn();
   const createTicketPixCharge = jest
     .fn()
     .mockImplementation((entrada: Record<string, unknown>) => {
@@ -164,7 +177,7 @@ function servico(opcoes: Opcoes = {}) {
         categories: [{ id: 'cat', name: 'Cat', items: [PRODUTO] }],
       }),
     } as never,
-    { emitToBranch: jest.fn() } as never,
+    { emitToBranch } as never,
     {
       get: jest.fn((key: string) => {
         if (key === 'NODE_ENV') return 'test';
@@ -202,6 +215,8 @@ function servico(opcoes: Opcoes = {}) {
     cobrancas,
     aceitarAutomaticamente,
     createTicketPixCharge,
+    emitToBranch,
+    prisma,
   };
 }
 
@@ -563,5 +578,241 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
       service.create(STORE, pedido(), '203.0.113.9'),
     ).rejects.toThrow(/na hora do pedido/);
     expect(criados).toHaveLength(0);
+  });
+});
+
+/**
+ * PAGAR PRIMEIRO, DEPOIS A LOJA VE O PEDIDO.
+ *
+ * O DEFEITO QUE ESTES CASOS FIXAM. O pre-pagamento protegia o CAIXA e nao a
+ * COZINHA: o QR nascia e o ticket ia para a caixa de entrada NO MESMO instante.
+ * O dono via "pedido novo pelo link" com um botao de aceitar; o cliente via
+ * "em preparo" com um QR que ele ainda nao tinha lido. Com aceite automatico
+ * ligado, comanda, conta e baixa de estoque nasciam antes de qualquer centavo
+ * entrar — um trote com Pix online custava o mesmo que um trote sem.
+ *
+ * A retencao e por FILIAL e nasce desligada: os casos que nao a ligam medem, de
+ * quebra, que o comportamento de antes continua intacto.
+ */
+describe('retencao do pedido ate o pagamento entrar', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['nextTick'] });
+    jest.setSystemTime(SEGUNDA_18H30);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  /** O aviso e o automatico saem depois do commit, numa microtarefa. */
+  const depoisDoCommit = () => Promise.resolve().then(() => undefined);
+
+  it('Pix online numa filial que exige pagar antes: o ticket nasce RETIDO', async () => {
+    const {
+      service,
+      criados,
+      cobrancas,
+      emitToBranch,
+      aceitarAutomaticamente,
+    } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+      paymentFirst: true,
+    });
+
+    const resposta = await service.create(
+      STORE,
+      pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
+      '203.0.113.9',
+    );
+    await depoisDoCommit();
+
+    // 1. A coluna que tira o pedido da fila.
+    expect(criados[0].releasedToStoreAt).toBeNull();
+    // 2. A cobranca EXISTE — reter nao e deixar de cobrar, e o cliente precisa
+    //    do QR na mao para poder pagar.
+    expect(cobrancas).toHaveLength(1);
+    expect(resposta.payment).toMatchObject({
+      qrCodeText: '00020126-copia-e-cola',
+    });
+    // 3. O "PEDIDO NOVO PELO LINK" nao acende. Um aviso de pedido que nao esta
+    //    na fila ensina o operador a ignorar o aviso.
+    expect(emitToBranch).not.toHaveBeenCalled();
+    // 4. E o caminho mais rapido do sistema para produzir comida fica fechado.
+    expect(aceitarAutomaticamente).not.toHaveBeenCalled();
+  });
+
+  it('sem a retencao, o Pix online segue chegando na loja na hora', async () => {
+    // O comportamento de hoje, e ele precisa continuar intacto: quem usa Pix
+    // online como CONVENIENCIA nao pediu para segurar pedido nenhum.
+    const { service, criados, emitToBranch, aceitarAutomaticamente } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+      paymentFirst: false,
+    });
+
+    await service.create(
+      STORE,
+      pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
+      '203.0.113.9',
+    );
+    await depoisDoCommit();
+
+    expect(criados[0].releasedToStoreAt).toBeInstanceOf(Date);
+    expect(emitToBranch).toHaveBeenCalledTimes(1);
+    expect(aceitarAutomaticamente).toHaveBeenCalledTimes(1);
+  });
+
+  it('a retencao NAO alcanca quem paga na porta', async () => {
+    /*
+     * Reter um pedido que vai ser pago na entrega seria segurar para sempre um
+     * pagamento que, por definicao, so acontece na porta: o ticket nunca seria
+     * liberado e expiraria em silencio, com a loja sem saber que ele existiu.
+     */
+    const { service, criados, emitToBranch } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+      paymentFirst: true,
+    });
+
+    await service.create(
+      STORE,
+      pedido({ paymentIntent: PublicOrderPaymentIntent.CASH_ON_DELIVERY }),
+      '203.0.113.9',
+    );
+    await depoisDoCommit();
+
+    expect(criados[0].releasedToStoreAt).toBeInstanceOf(Date);
+    expect(emitToBranch).toHaveBeenCalledTimes(1);
+  });
+
+  it('retido sem QR e desfeito: o cliente nao fica numa tela morta', async () => {
+    /*
+     * `emitirPrePagamento` engole a falha do provedor porque o cliente cai para
+     * pagamento na entrega. Retido, esse raciocinio nao vale: sem QR ele NAO
+     * TEM COMO PAGAR, e sem pagar o pedido nunca chega a loja. Ficaria seis
+     * horas numa tela dizendo "falta o pagamento" sem nada para pagar.
+     */
+    const { service, prisma } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+      paymentFirst: true,
+      provedorForaDoAr: true,
+    });
+
+    await expect(
+      service.create(
+        STORE,
+        pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
+        '203.0.113.9',
+      ),
+      // `toThrow` com texto casa SUBSTRING, e e o que se quer aqui: a
+      // mensagem inteira e para o cliente, nao para o teste.
+    ).rejects.toThrow('Tente enviar o pedido de novo');
+
+    // O ticket ja tinha passado pelo commit, entao ele e RECUSADO — nao ha
+    // transacao para abortar. O CAS exige `PENDING_REVIEW` para nao
+    // sobrescrever uma desistencia do proprio cliente.
+    const tickets = prisma.publicOrderTicket as {
+      updateMany: jest.Mock;
+    };
+    // Desestruturado em vez de comparado com `expect.objectContaining`: aquele
+    // matcher devolve `any`, e um `any` dentro do argumento contamina a
+    // assercao inteira — o teste passaria a valer contra qualquer coisa.
+    const [chamada] = tickets.updateMany.mock.calls as Array<
+      [{ where: { status: string }; data: { status: string } }]
+    >;
+    expect(chamada[0].where.status).toBe('PENDING_REVIEW');
+    expect(chamada[0].data.status).toBe('REJECTED');
+  });
+
+  it('provedor fora do ar SEM retencao continua nao derrubando a venda', async () => {
+    // O caminho de antes, intacto: o pedido fica de pe, sem QR, e o cliente
+    // paga na entrega — que e o caminho que a loja ja opera.
+    const { service, criados } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+      paymentFirst: false,
+      provedorForaDoAr: true,
+    });
+
+    const resposta = await service.create(
+      STORE,
+      pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
+      '203.0.113.9',
+    );
+
+    expect(criados).toHaveLength(1);
+    expect(resposta.payment).toBeUndefined();
+  });
+});
+
+/**
+ * A LOJA SO-ONLINE — o servidor recusa a forma que a filial desligou.
+ *
+ * A tela tambem esconde, e a tela nao e a autoridade: ela pode ter sido aberta
+ * antes de a politica mudar, e este endpoint e anonimo. Sem a recusa aqui, o
+ * pedido "pago em dinheiro na entrega" seria gravado numa loja que decidiu nao
+ * ter troco, nao ter maquininha e nao mandar ninguem cobrar na porta — e o
+ * entregador descobriria isso com a comida na mao.
+ */
+describe('as formas da porta que a filial desligou', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['nextTick'] });
+    jest.setSystemTime(SEGUNDA_18H30);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it.each([
+    [
+      'dinheiro',
+      PublicOrderPaymentIntent.CASH_ON_DELIVERY,
+      { cash: false },
+      'dinheiro na entrega',
+    ],
+    [
+      'cartao',
+      PublicOrderPaymentIntent.CARD_ON_DELIVERY,
+      { card: false },
+      'cartao na entrega',
+    ],
+    [
+      'Pix',
+      PublicOrderPaymentIntent.PIX_ON_DELIVERY,
+      { pix: false },
+      'Pix na entrega',
+    ],
+  ])(
+    'recusa %s na porta quando a filial o desligou',
+    async (_nome, intent, aceitaNaPorta, trecho) => {
+      const { service, criados } = servico({
+        windows: JANELA_SEGUNDA,
+        aceitaNaPorta,
+      });
+
+      await expect(
+        service.create(STORE, pedido({ paymentIntent: intent }), '203.0.113.9'),
+        // A segunda frase e o que salva a venda: sem ela o cliente fecha a
+        // aba sem saber que existe caminho.
+      ).rejects.toThrow(trecho);
+      // A recusa acontece ANTES da escrita: nenhum ticket nasce.
+      expect(criados).toHaveLength(0);
+    },
+  );
+
+  it('desligar UMA forma nao fecha as outras', async () => {
+    const { service, criados } = servico({
+      windows: JANELA_SEGUNDA,
+      aceitaNaPorta: { cash: false },
+    });
+
+    await service.create(
+      STORE,
+      pedido({ paymentIntent: PublicOrderPaymentIntent.CARD_ON_DELIVERY }),
+      '203.0.113.9',
+    );
+
+    expect(criados).toHaveLength(1);
   });
 });

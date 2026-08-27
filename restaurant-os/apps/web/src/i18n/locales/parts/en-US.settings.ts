@@ -366,6 +366,30 @@ const enUSSettings = {
           releaseNotice:
             "Card stays saved as a preference and only shows up for customers once the feature is released for your account.",
         },
+        paymentFirst: {
+          label: "Only cook after getting paid",
+          on: "An order paid on the site only shows up here once the money lands. A prank never becomes food.",
+          off: "The order shows up here the moment it is sent, even with the Pix unpaid — and with auto-accept on, the kitchen starts before the money arrives.",
+        },
+      },
+      onDelivery: {
+        title: "Payment on delivery",
+        hint: "What the courier accepts at the door. Turn all three off so the store only takes orders paid on the site.",
+        cash: {
+          label: "Cash on delivery",
+          on: "The customer says how much they will hand over and the courier brings change.",
+          off: "Cash-only customers find no way to order. Turn this off only if your operation does not take change to the street.",
+        },
+        card: {
+          label: "Card on delivery",
+          on: "The card reader goes with the courier. It is the most used option for customers who do not pay upfront.",
+          off: "Customers paying by card at the door find no option — and they are most of the people who will not pay upfront.",
+        },
+        pix: {
+          label: "Pix on delivery",
+          on: "The customer transfers to the store key at delivery time. It lands straight in the account, with no fee.",
+          off: "Customers who preferred transferring at the door find no option.",
+        },
       },
       identity: {
         title: "How the store looks",

@@ -103,6 +103,31 @@ export const CANCELADO_PELO_CLIENTE = 'customer-cancel';
 export const MOTIVO_CANCELAMENTO_DO_CLIENTE =
   'Cancelado pelo cliente pelo link, antes da revisao da loja';
 
+/**
+ * QUEM CONSTA COMO REVISOR QUANDO NINGUEM REVISOU — o pedido retido que nao
+ * conseguiu nascer cobravel.
+ *
+ * Acontece quando a filial exige pagamento antes e o provedor recusou emitir o
+ * QR. O ticket ja passou pelo commit, entao nao ha transacao para abortar: ele
+ * e recusado logo em seguida, e o cliente recebe o erro na mesma resposta.
+ *
+ * Sentinela proprio ao lado de `auto-accept` e `customer-cancel` pelo mesmo
+ * motivo dos dois: `reviewedBy` vazio obriga o proximo turno a procurar o
+ * colega que recusou em silencio, e aqui nao houve colega nenhum.
+ */
+export const SEM_COBRANCA = 'no-charge';
+
+/**
+ * O que fica gravado em `rejectReason` quando o QR nao pode ser emitido.
+ *
+ * NAO viaja para a tela do cliente — ele ja leu "tente enviar o pedido de
+ * novo", que e o que ele precisa FAZER. Esta frase e para quem abrir a lista de
+ * recusados e precisar entender por que uma sequencia delas apareceu numa noite
+ * em que ninguem recusou nada: o provedor de pagamento e que estava fora.
+ */
+export const MOTIVO_SEM_COBRANCA =
+  'Recusado automaticamente: a cobranca do pre-pagamento nao pode ser emitida';
+
 /** Janela prometida, em ISO-8601. Duas pontas ou nenhuma. */
 export type PromisedWindow = { from: string; to: string };
 
@@ -128,6 +153,25 @@ export type PublicTrackingView = {
   rejectReason: string | null;
   /** `null` quando o pedido não tem cobrança online — o caso comum. */
   paymentStatus: PublicPaymentStatus | null;
+  /**
+   * A LOJA AINDA NAO RECEBEU ESTE PEDIDO, porque ele ainda nao foi pago.
+   *
+   * POR QUE ISTO NAO E UM DEGRAU NOVO DA JORNADA. `journeyStep` e um enum
+   * fechado que a vitrine valida item a item: um valor novo derruba a tela de
+   * quem esta com a aba aberta desde antes do deploy — e quem esta com a aba
+   * aberta e exatamente quem acabou de pedir. Um booleano novo, ao contrario, e
+   * ignorado em silencio por uma tela antiga, que continua mostrando o que
+   * mostrava.
+   *
+   * E `PENDING_REVIEW` continua sendo a verdade sobre o TICKET: ninguem da loja
+   * revisou este pedido. O que este campo acrescenta e outra coisa — que
+   * ninguem da loja pode revisar ainda, porque ele nem chegou la.
+   *
+   * `false` para a esmagadora maioria dos pedidos, inclusive os que pagam Pix
+   * online numa filial que nao exige pagamento antes: naqueles a loja recebeu o
+   * pedido na hora, e o QR e uma conveniencia.
+   */
+  awaitingPayment: boolean;
 };
 
 /**
@@ -145,6 +189,16 @@ export type TrackingSnapshot = {
     createdAt: Date;
     reviewedAt: Date | null;
     rejectReason: string | null;
+    /**
+     * Quando a loja recebeu o pedido. `null` = ainda nao recebeu, e a unica
+     * causa disso e pre-pagamento pendente numa filial que exige pagar antes.
+     *
+     * OPCIONAL na assinatura para nao quebrar os construtores de retrato que
+     * existiam antes desta coluna — e ausente significa RECEBIDO, que e a
+     * verdade historica: ate esta frente, todo pedido chegava a loja no
+     * instante em que era gravado.
+     */
+    releasedToStoreAt?: Date | null;
   };
   order: {
     status: OrderStatus;
@@ -208,6 +262,18 @@ export function projectPublicTracking(
       snapshot.charge,
       snapshot.refundIntent ?? null,
     ),
+    /*
+     * `=== null` e nao `!`: ausente (retrato antigo) significa RECEBIDO, e um
+     * teste de veracidade transformaria todo pedido de todo construtor antigo
+     * em "aguardando pagamento" — inclusive os ja entregues.
+     *
+     * A comparacao tambem para no desfecho: um ticket recusado, expirado ou
+     * cancelado nao esta esperando pagamento nenhum, ainda que tenha morrido
+     * sem nunca ter sido liberado. Dizer "aguardando pagamento" ali mandaria o
+     * cliente pagar um pedido que nao existe mais.
+     */
+    awaitingPayment:
+      step === 'PENDING_REVIEW' && snapshot.ticket.releasedToStoreAt === null,
   };
 }
 

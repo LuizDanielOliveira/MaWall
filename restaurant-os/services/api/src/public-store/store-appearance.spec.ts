@@ -21,6 +21,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { plainToInstance } from 'class-transformer';
+import { PublicOrderOnlinePixMode } from '@prisma/client';
+import { resolveOnlinePixMode } from './online-pix-policy';
 import { validate } from 'class-validator';
 import { UpdateStorefrontDto } from './dto/update-storefront.dto';
 
@@ -36,10 +38,32 @@ const read = (relative: string) =>
 const themeForPayload = (stored: string | null | undefined) =>
   (stored ?? 'LIGHT').toLowerCase();
 
+/**
+ * O PIX DEIXOU DE SER UMA EXPRESSAO COPIADA AQUI.
+ *
+ * Ate 26/08/2026 este arquivo REPRODUZIA a linha do controller — a mesma
+ * razao escrita acima para o tema: era uma expressao unica e instanciar o Nest
+ * inteiro estaria testando o Nest. O preco era conhecido: duas copias da mesma
+ * regra, e um teste que so podia falhar depois que alguem lembrasse de mudar as
+ * duas.
+ *
+ * A regra saiu para um modulo puro (`online-pix-policy.ts`) quando ganhou a
+ * terceira entrada — a CONTA QUE RECEBE. Entao o teste passa a chamar a funcao
+ * de verdade, e a copia morre. O que ele mede continua igual: capacidade
+ * desligada responde `disabled` mesmo com o modo gravado.
+ */
 const pixForPayload = (
-  stored: string | null | undefined,
+  stored: PublicOrderOnlinePixMode | null | undefined,
   releaseAllowsPix: boolean,
-) => (releaseAllowsPix ? (stored ?? 'DISABLED').toLowerCase() : 'disabled');
+) =>
+  resolveOnlinePixMode({
+    releaseEnabled: releaseAllowsPix,
+    branchMode: stored ?? null,
+    // A conta vinculada tem casos proprios em `online-pix-policy.spec.ts`.
+    // Aqui ela e verdadeira para que estes casos meçam a capacidade e o modo,
+    // que e o que este arquivo sempre mediu.
+    accountReady: true,
+  });
 
 describe('tema da vitrine na fronteira publica', () => {
   it('traduz o enum do banco para o vocabulario minusculo da loja', () => {
@@ -76,9 +100,15 @@ describe('tema da vitrine na fronteira publica', () => {
 
 describe('Pix online: gravavel, mas nunca mentiroso', () => {
   it('reflete o modo da filial quando a release autoriza', () => {
-    expect(pixForPayload('OFFERED', true)).toBe('offered');
-    expect(pixForPayload('REQUIRED', true)).toBe('required');
-    expect(pixForPayload('DISABLED', true)).toBe('disabled');
+    expect(pixForPayload(PublicOrderOnlinePixMode.OFFERED, true)).toBe(
+      'offered',
+    );
+    expect(pixForPayload(PublicOrderOnlinePixMode.REQUIRED, true)).toBe(
+      'required',
+    );
+    expect(pixForPayload(PublicOrderOnlinePixMode.DISABLED, true)).toBe(
+      'disabled',
+    );
   });
 
   it('devolve `disabled` com a capacidade desligada, MESMO com o modo gravado', () => {
@@ -95,16 +125,31 @@ describe('Pix online: gravavel, mas nunca mentiroso', () => {
      * isso a loja ofereceria "Pague com Pix" onde o provedor nao esta ligado, e
      * o cliente descobriria DEPOIS de escolher a forma de pagamento.
      */
-    expect(pixForPayload('OFFERED', false)).toBe('disabled');
-    expect(pixForPayload('REQUIRED', false)).toBe('disabled');
+    expect(pixForPayload(PublicOrderOnlinePixMode.OFFERED, false)).toBe(
+      'disabled',
+    );
+    expect(pixForPayload(PublicOrderOnlinePixMode.REQUIRED, false)).toBe(
+      'disabled',
+    );
   });
 
   it('o controller publico usa exatamente esta regra', () => {
     const controller = read('./public-store.controller.ts');
-    // A guarda tem de estar no PAYLOAD, e nao so no servico de pedidos: recusar
-    // no envio depois de a tela ter oferecido e o pior dos dois mundos.
+    /*
+     * A guarda tem de estar no PAYLOAD, e nao so no servico de pedidos: recusar
+     * no envio depois de a tela ter oferecido e o pior dos dois mundos.
+     *
+     * A assercao passou a exigir a CHAMADA da funcao pura, e nao mais o texto
+     * de uma expressao inline. Isso e mais forte, e nao menos: uma expressao
+     * reescrita a mao no controller volta a divergir da funcao que os casos
+     * acima medem, e agora ela nao casa aqui.
+     *
+     * `accountReady` no mesmo bloco e parte do contrato: sem ele a filial sem
+     * conta vinculada anunciaria Pix, que e justamente o que a mudanca de
+     * default tornou possivel.
+     */
     expect(controller).toMatch(
-      /pix:\s*release\.PUBLIC_PIX_ONLINE[\s\S]{0,160}:\s*'disabled'/,
+      /pix:\s*resolveOnlinePixMode\(\{[\s\S]{0,320}accountReady:/,
     );
     // E o tema NAO tem release capability — aparencia nao liga capacidade.
     expect(controller).toMatch(

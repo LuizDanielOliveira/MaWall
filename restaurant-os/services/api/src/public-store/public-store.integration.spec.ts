@@ -1357,7 +1357,7 @@ describe('storefront publico', () => {
         }
 
         ti(
-          'a resposta tem OITO campos, e a lista é escrita à mão',
+          'a resposta tem NOVE campos, e a lista é escrita à mão',
           async () => {
             const a = await seedStore(prisma, 'loja-track-chaves', 'Item');
             tenantIds.add(a.tenantId);
@@ -1377,11 +1377,23 @@ describe('storefront publico', () => {
               'serverNow',
               'rejectReason',
               'paymentStatus',
+              'awaitingPayment',
             ]);
             // Pedido que paga na entrega não tem cobrança: o campo existe e é
             // nulo, em vez de aparecer só às vezes — chave que some conforme o
             // caso é o que faz a tela do cliente virar `undefined`.
             expect(body.paymentStatus).toBeNull();
+            /*
+             * E ele TAMBEM ja chegou na loja: a filial deste caso nao exige
+             * pagamento antes, e quem paga na entrega nunca e retido de
+             * qualquer forma.
+             *
+             * A assercao vale mais do que parece: `awaitingPayment` decide a
+             * frase que o cliente le depois de enviar. `true` aqui mandaria
+             * quem escolheu dinheiro na porta "pagar pelo codigo abaixo", e
+             * nao ha codigo nenhum abaixo.
+             */
+            expect(body.awaitingPayment).toBe(false);
           },
         );
 

@@ -208,6 +208,8 @@ const enUSWaiter: WaiterResource = {
         loading: "Loading tables...",
         loadError: "Could not load.",
         emptyFilter: "No tables match this filter.",
+        emptyMine:
+          "No tables open under your name. Tap All to see the floor.",
         emptySetup: "No tables registered in this branch.",
         emptySetupHintManager:
           "Register the tables in the Floor Map to start operating.",

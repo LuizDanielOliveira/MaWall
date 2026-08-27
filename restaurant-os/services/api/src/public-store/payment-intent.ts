@@ -63,6 +63,33 @@ export function resolvePaymentIntent(
      * consumidor a decidir o que fazer com ele, não para ser alcançável.
      */
     onlineCardEnabled?: boolean;
+    /**
+     * AS TRES FORMAS QUE SE PAGAM NA PORTA — e aqui, e SO aqui, ausente
+     * significa LIGADO.
+     *
+     * Isso contraria tudo o que os limites acima documentam, e contraria de
+     * proposito. A regra "nasce desligado, ausente = desligado" existe para
+     * proteger forma NOVA: o vale e o cartao no link nao podem passar a ser
+     * oferecidos por um chamador que nem sabe que eles existem. Estas tres nao
+     * sao novas — sao dinheiro, cartao e Pix na entrega, o padrao do delivery
+     * brasileiro, ja vendendo em toda filial que usa o link desde o primeiro
+     * dia.
+     *
+     * Se ausente significasse desligado, todo construtor de spec anterior a
+     * este campo — e sao dezenas — passaria a recusar o pedido em dinheiro, e
+     * o mesmo aconteceria com qualquer chamador que ainda nao repasse a
+     * politica. Nao seria uma recusa segura: seria a loja inteira fechada, com
+     * o cliente lendo "escolha outra forma de pagamento" e nao existindo outra.
+     *
+     * A pergunta que decide o default nao e "qual e a regra da casa?", e sim
+     * "o que o SILENCIO de um chamador desatualizado deve significar?". Para
+     * forma nova, silencio e "ele nao sabe, entao nao ofereca". Para forma que
+     * ja existia, silencio e "ele nao sabe, entao nao mude o que a loja ja
+     * vende".
+     */
+    cashOnDeliveryEnabled?: boolean;
+    cardOnDeliveryEnabled?: boolean;
+    pixOnDeliveryEnabled?: boolean;
     regionalization: Pick<Regionalization, 'locale' | 'currency'>;
   },
 ): ResolvedPaymentIntent {
@@ -116,6 +143,47 @@ export function resolvePaymentIntent(
         'Pagamento com cartao pelo link ainda nao esta disponivel nesta loja',
       );
     }
+  }
+
+  /*
+   * A LOJA SO-ONLINE — e por que a recusa mora AQUI e nao so na tela.
+   *
+   * Uma filial pode decidir que nao recebe mais nada na porta: so Pix ou
+   * cartao pagos dentro do link. E uma decisao legitima e cara de errar nos
+   * dois sentidos. A tela esconde as formas desligadas, e a tela NAO E A
+   * AUTORIDADE: ela pode ter sido aberta antes de a politica mudar, e este
+   * endpoint e anonimo — o corpo da requisicao e montado por quem quiser.
+   *
+   * Sem esta recusa, o pedido "pago em dinheiro na entrega" seria gravado numa
+   * loja que decidiu nao ter troco, nao ter maquininha e nao mandar ninguem
+   * cobrar na porta. O entregador descobriria isso com a comida na mao.
+   *
+   * UMA MENSAGEM POR FORMA, e nenhuma delas fala de configuracao. Quem le esta
+   * com fome: precisa saber o que ESTA loja aceita, nao o que ela desligou.
+   */
+  const recusaNaPorta: Partial<
+    Record<PublicOrderPaymentIntent, { permitido: boolean; aviso: string }>
+  > = {
+    [PublicOrderPaymentIntent.CASH_ON_DELIVERY]: {
+      permitido: limits.cashOnDeliveryEnabled !== false,
+      aviso: 'Esta loja nao recebe em dinheiro na entrega',
+    },
+    [PublicOrderPaymentIntent.CARD_ON_DELIVERY]: {
+      permitido: limits.cardOnDeliveryEnabled !== false,
+      aviso: 'Esta loja nao passa cartao na entrega',
+    },
+    [PublicOrderPaymentIntent.PIX_ON_DELIVERY]: {
+      permitido: limits.pixOnDeliveryEnabled !== false,
+      aviso: 'Esta loja nao recebe Pix na entrega',
+    },
+  };
+  const naPorta = recusaNaPorta[paymentIntent];
+  if (naPorta && !naPorta.permitido) {
+    // A segunda frase e o que salva a venda: sem ela o cliente fecha a aba sem
+    // saber que existe caminho. Com ela, ele volta e paga pelo link.
+    throw new BadRequestException(
+      `${naPorta.aviso}. Pague pelo link para concluir o pedido`,
+    );
   }
 
   if (paymentIntent === PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY) {

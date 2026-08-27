@@ -472,6 +472,22 @@ export const t = {
     // "confirmado" aqui seria mentir sobre o estado.
     pendingTitle: "Aguardando a confirmação da loja",
     pendingBody: "Assim que a cozinha aceitar, seu pedido entra na fila.",
+    /*
+     * A LOJA AINDA NAO RECEBEU ESTE PEDIDO — e as duas frases acima seriam
+     * falsas aqui.
+     *
+     * Numa filial que exige pagamento antes, o pedido fica retido ate a
+     * cobranca liquidar: a loja nao sabe que ele existe e a cozinha nao vai
+     * aceitar nada. Quem le "aguardando a confirmacao da loja" nessa situacao
+     * ESPERA, e esperar e a unica coisa que nao resolve.
+     *
+     * O titulo diz o estado, e o corpo diz o que fazer — nesta ordem, porque a
+     * pessoa le o titulo primeiro e precisa entender por que nada aconteceu
+     * antes de saber o proximo passo.
+     */
+    awaitingPaymentTitle: "Falta o pagamento",
+    awaitingPaymentBody:
+      "Esta loja prepara o pedido depois de receber. Pague pelo código abaixo e o pedido entra na fila na hora.",
     acceptedTitle: "Pedido aceito",
     acceptedBody: "A loja confirmou e vai começar o preparo.",
     // A jornada que o ticket público passou a acompanhar. Antes destas frases a

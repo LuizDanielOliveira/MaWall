@@ -1147,11 +1147,41 @@ model PublicOrderTicket {
   /// pedido feito com tres dias de antecedencia expiraria antes de chegar a
   /// vez dele.
   expiresAt            DateTime
+  /// QUANDO ESTE PEDIDO FOI ENTREGUE A LOJA — e `null` enquanto ele nao foi.
+  ///
+  /// PERGUNTA DIFERENTE DA DE `status`, e e por isso que e coluna e nao mais um
+  /// valor no enum. `status` responde "alguem da loja ja decidiu?"; esta
+  /// responde "a loja ja recebeu?". Um ticket retido e `PENDING_REVIEW` sem
+  /// mentira nenhuma: ninguem decidiu sobre ele porque ele ainda nao chegou na
+  /// mesa de ninguem.
+  ///
+  /// `null` acontece em UM caso e so nele: a filial exige pagamento antes
+  /// (`publicOrderPaymentFirst`) e o cliente escolheu uma forma que termina
+  /// agora (Pix ou cartao no link). O instante e gravado quando o dinheiro
+  /// entra — pela liquidacao da cobranca, que e o unico evento que prova
+  /// pagamento. Ate la o pedido nao aparece na fila, nao dispara aviso em tempo
+  /// real e nao passa pelo aceite automatico.
+  ///
+  /// O TICKET RETIDO CONTINUA EXPIRANDO pelo mesmo `expiresAt` e pela mesma
+  /// varredura: quem nao pagou em 6 h nao virou pedido, e a linha nao pode
+  /// ficar de pe para sempre esperando um Pix que nao vem.
+  ///
+  /// Toda linha anterior a esta coluna recebeu `createdAt` no backfill, porque
+  /// e a verdade historica — ate entao o pedido chegava a loja no instante em
+  /// que era gravado.
+  ///
+  /// O PADRAO EXISTE PARA A COLUNA FALHAR PARA O LADO CERTO: quem grava um
+  /// ticket sem mencionar este campo recebe "ja chegou a loja", que e o
+  /// comportamento de sempre. O contrario seria pior de um jeito silencioso —
+  /// o pedido nasceria retido, invisivel na fila, e ninguem descobriria pelo
+  /// sintoma. Reter e decisao EXPLICITA: quem a toma grava `null` de proposito.
+  releasedToStoreAt    DateTime?                @default(now())
   /// IP e dado pessoal (LGPD). Hash com sal permite bloquear repetidor sem
   /// guardar o endereco.
   sourceIpHash         String
   createdAt            DateTime                 @default(now())
   updatedAt            DateTime                 @updatedAt
+
 
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
 
@@ -1442,11 +1472,64 @@ model BranchSettings {
   /// Por isso exigir nunca vale para todo mundo: vale acima de um valor, ou a
   /// partir do segundo pedido do mesmo remetente na hora.
   ///
-  /// `DISABLED` e o default e mantem o comportamento de hoje intacto.
-  publicOrderOnlinePixMode    PublicOrderOnlinePixMode @default(DISABLED)
+  /// NASCE `OFFERED` desde 26/08/2026, e antes nascia `DISABLED`.
+  ///
+  /// A regra da casa e "toda forma nasce desligada", e a excecao aqui tem uma
+  /// trava que a sustenta: o payload publico so anuncia Pix quando a filial TEM
+  /// CONTA DE RECEBIMENTO capaz de emitir (`online-pix-policy.ts`). Numa filial
+  /// que nunca autorizou o provedor, esta coluna ligada nao muda nada — o
+  /// cliente continua sem ver Pix.
+  ///
+  /// Ate esta data o payload decidia o Pix com DUAS entradas (capability e esta
+  /// coluna) enquanto o cartao ao lado ja decidia com TRES. A assimetria ficava
+  /// escondida atras do proprio default: para anunciar Pix alguem tinha de
+  /// liga-lo a mao, e quem ligava acabara de vincular a conta. O consumidor que
+  /// faltava era `PixOnlineProviderRegistry.availableFor`, que existia desde o
+  /// inicio com o comentario "para a tela poder esconder o botao" e nunca fora
+  /// chamado.
+  publicOrderOnlinePixMode    PublicOrderOnlinePixMode @default(OFFERED)
   /// Acima deste valor o pre-pagamento e exigido, quando o modo e `REQUIRED`.
   /// `0` = exige em qualquer valor.
   publicOrderPrepayAboveCents Int                      @default(0)
+
+  /// O PEDIDO PAGO ONLINE SO CHEGA A LOJA DEPOIS QUE O DINHEIRO ENTRA.
+  ///
+  /// Sem isto o pre-pagamento protegia o CAIXA e nao a COZINHA: o QR nascia, o
+  /// ticket ia para a fila no mesmo instante e — com aceite automatico — virava
+  /// comanda, conta e baixa de estoque antes de qualquer centavo entrar. Um
+  /// trote com Pix online custava o mesmo que um trote sem: comida feita.
+  ///
+  /// Ligado, o ticket nasce RETIDO (`releasedToStoreAt` nulo): fora da fila,
+  /// sem aviso em tempo real, sem aceite automatico. A liquidacao da cobranca
+  /// e quem o entrega a loja. Ele continua expirando no mesmo prazo — quem nao
+  /// pagou nao virou pedido.
+  ///
+  /// SO VALE PARA QUEM PAGA AGORA (Pix ou cartao no link). Reter um pedido que
+  /// vai ser pago na porta seria segurar para sempre um pagamento que, por
+  /// definicao, so acontece na entrega.
+  ///
+  /// NASCE DESLIGADO: ligar por default mudaria em silencio o comportamento de
+  /// toda loja que hoje aceita primeiro e cobra depois.
+  publicOrderPaymentFirst Boolean @default(false)
+
+  /// AS TRES FORMAS DA PORTA, cada uma com o seu interruptor.
+  ///
+  /// NASCEM LIGADAS, contra a regra da casa ("toda forma nasce desligada"), e
+  /// contra ela de proposito. Aquela regra protege forma NOVA: ninguem pode
+  /// prometer vale-refeicao sem ter combinado com a operadora. Estas tres nao
+  /// sao novas — sao o padrao do delivery brasileiro e ja estao vendendo em
+  /// toda filial que usa o link. Nascer desligadas fecharia todas as lojas do
+  /// sistema no deploy, e o primeiro sintoma seria um cliente sem nenhuma forma
+  /// de pagamento na tela.
+  ///
+  /// Quem quer o link so-online desliga as tres e liga Pix e/ou cartao. E
+  /// decisao de quem vende, tomada uma vez no painel — nao um default nosso.
+  ///
+  /// A tela esconde a forma desligada e o servidor a RECUSA
+  /// (`resolvePaymentIntent`): a tela pode estar velha, e nao e ela quem grava.
+  publicOrderAcceptsCashOnDelivery Boolean @default(true)
+  publicOrderAcceptsCardOnDelivery Boolean @default(true)
+  publicOrderAcceptsPixOnDelivery  Boolean @default(true)
 
   /// VALE-REFEICAO NA PORTA — a unica superficie do sistema que nao oferecia.
   ///
@@ -1481,7 +1564,12 @@ model BranchSettings {
   /// `card: null` enquanto ela estiver fechada. Sao duas chaves em serie de
   /// proposito — uma protege o AMBIENTE (contrato com o provedor, KYC, escopo
   /// PCI), a outra protege a FILIAL que ainda nao combinou isso com ninguem.
-  publicOrderAcceptsOnlineCard       Boolean @default(false)
+  /// NASCE LIGADO desde 26/08/2026, e ligar aqui continua NAO ligando cartao
+  /// para o cliente: `resolveOnlineCardPolicy` exige conta vinculada com chave
+  /// publica e devolve `disabled` sem ela. Esta trava sempre existiu — e por
+  /// isso o cartao pode nascer ligado sem prometer nada que a filial nao tenha
+  /// como cumprir. A capability `PUBLIC_CARD_ONLINE` continua por cima.
+  publicOrderAcceptsOnlineCard       Boolean @default(true)
   /// Teto de parcelas oferecido no link. `1` = so a vista.
   ///
   /// O teto e da LOJA porque o custo e dela: parcelar antecipa a taxa e adia o

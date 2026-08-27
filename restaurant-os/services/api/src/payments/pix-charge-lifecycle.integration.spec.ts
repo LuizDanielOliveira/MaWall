@@ -42,6 +42,7 @@ import { PaymentChargesService } from './payment-charges.service';
 import { PaymentsController } from './payments.controller';
 import { RefundIntentService } from './refund-intent.service';
 import { pixRegistryDouble } from './testing/pix-registry-double';
+import { PublicOrderReleaseHub } from './public-order-release.port';
 
 jest.setTimeout(60_000);
 
@@ -181,6 +182,30 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       harness.tenantContext,
       registryDePix,
     );
+    /*
+     * O HUB DA RETENCAO. Em producao quem se registra nele e o storefront
+     * (`PublicOrderInboxService.onModuleInit`); aqui ele fica com um assinante
+     * de teste, para que o caso possa afirmar QUE a liquidacao avisa — e com
+     * que ticket. Sem passa-lo, a liquidacao continuaria funcionando e o aviso
+     * seria silenciosamente perdido, que e exatamente o defeito a fixar.
+     */
+    const releaseHub = new PublicOrderReleaseHub();
+    const liberados: string[] = [];
+    releaseHub.bind({
+      releaseAfterPayment: async ({ tenantId, branchId, ticketId }) => {
+        liberados.push(ticketId);
+        await prismaControl.publicOrderTicket.updateMany({
+          where: {
+            tenantId,
+            branchId,
+            id: ticketId,
+            status: PublicOrderTicketStatus.PENDING_REVIEW,
+            releasedToStoreAt: null,
+          },
+          data: { releasedToStoreAt: new Date() },
+        });
+      },
+    });
     const charges = new PaymentChargesService(
       prisma,
       client,
@@ -188,6 +213,9 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       harness.tenantContext,
       refunds,
       registryDePix,
+      undefined,
+      undefined,
+      releaseHub,
     );
     const controller = new PagSeguroWebhookController(
       charges,
@@ -206,7 +234,7 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
         );
       },
     };
-    return { transport, charges, refunds, webhook };
+    return { transport, charges, refunds, webhook, liberados };
   }
 
   async function seedRequestedBill() {
@@ -894,9 +922,14 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
     tenantId: string,
     branchId: string,
     totalCents = BILL_TOTAL_CENTS,
+    // `retido` = a filial exige pagamento antes; o pedido nao chegou a loja.
+    // O padrao repete a verdade historica: ate a retencao existir, todo ticket
+    // chegava a loja no instante em que era gravado.
+    retido = false,
   ) {
     return prismaControl.publicOrderTicket.create({
       data: {
+        releasedToStoreAt: retido ? null : new Date(),
         tenantId,
         branchId,
         clientRequestId: randomUUID(),
@@ -1040,6 +1073,77 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       const bill = await bills.findOne(fixture.user, fixture.billId);
       expect(bill.paidCents).toBe(BILL_TOTAL_CENTS);
       expect(bill.status).toBe(BillStatus.PAID);
+    },
+  );
+
+  ti(
+    'PAGAR PRIMEIRO: a liquidacao e o que entrega o pedido retido a loja',
+    async () => {
+      /*
+       * O LACO INTEIRO, CONTRA O BANCO DE VERDADE.
+       *
+       * O ticket nasce RETIDO — fora da fila, sem aviso, sem aceite automatico
+       * — porque a filial exige receber antes de produzir. Isto mede o unico
+       * caminho de volta: o provedor confirma, a cobranca vira PAID, e SO
+       * ENTAO o pedido existe para a loja.
+       *
+       * Por que aqui e nao num spec de unidade: o fio entre os dois modulos e
+       * uma ligacao tardia (o hub), e uma ligacao tardia arrebentada nao quebra
+       * o compilador nem o grafo do Nest. Ela quebra em producao, sem log, com
+       * o cliente pagando e a comida nunca comecando.
+       */
+      const fixture = await seedRequestedBill();
+      const ticket = await seedPendingTicket(
+        fixture.tenantId,
+        fixture.branchId,
+        BILL_TOTAL_CENTS,
+        true,
+      );
+      const { charges, liberados } = pixHarness({
+        createOrder: [pagseguroGoldenReplies.orderCreated()],
+        consultOrder: [pagseguroGoldenReplies.orderPaid()],
+      });
+
+      const antes = await prismaControl.publicOrderTicket.findFirst({
+        where: { tenantId: fixture.tenantId, id: ticket.id },
+        select: { releasedToStoreAt: true },
+      });
+      expect(antes?.releasedToStoreAt).toBeNull();
+
+      // A cobranca nasce sobre um ticket RETIDO: reter nao e deixar de cobrar.
+      // Sem QR o cliente nao tem como pagar, e sem pagar o pedido nao chega.
+      const cobranca = await charges.createTicketPixCharge({
+        tenantId: fixture.tenantId,
+        branchId: fixture.branchId,
+        ticketId: ticket.id,
+        amountCents: BILL_TOTAL_CENTS,
+      });
+      const aindaRetido = await prismaControl.publicOrderTicket.findFirst({
+        where: { tenantId: fixture.tenantId, id: ticket.id },
+        select: { releasedToStoreAt: true },
+      });
+      expect(aindaRetido?.releasedToStoreAt).toBeNull();
+
+      await charges.refreshAndSettle(fixture.user, cobranca.id);
+
+      expect(liberados).toEqual([ticket.id]);
+      const depois = await prismaControl.publicOrderTicket.findFirst({
+        where: { tenantId: fixture.tenantId, id: ticket.id },
+        select: { releasedToStoreAt: true, status: true },
+      });
+      expect(depois?.releasedToStoreAt).toBeInstanceOf(Date);
+      // O STATUS NAO MUDA, e isso e o desenho: `status` responde "alguem da
+      // loja ja decidiu?", e a resposta continua sendo nao. Quem mudou foi a
+      // outra pergunta — "a loja ja recebeu?".
+      expect(depois?.status).toBe(PublicOrderTicketStatus.PENDING_REVIEW);
+
+      // E o dinheiro continua PARADO ate o aceite: liberar poe o pedido na
+      // mesa do operador, nao na conta do caixa.
+      const parada = await charges.getCharge(fixture.user, cobranca.id);
+      expect(parada.status).toBe('PAID');
+      expect(await paymentsOf(fixture.tenantId, fixture.billId)).toHaveLength(
+        0,
+      );
     },
   );
 

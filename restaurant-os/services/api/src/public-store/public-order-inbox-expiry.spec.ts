@@ -45,6 +45,8 @@ type TicketRow = {
   orderId?: string | null;
   reviewedBy?: string | null;
   reviewedAt?: Date | null;
+  /** `null` = a loja ainda nao recebeu este pedido (retencao por pagamento). */
+  releasedToStoreAt?: Date | null;
 };
 
 const TENANT = 'tenant-1';
@@ -87,6 +89,10 @@ function ticketRow(overrides: Partial<TicketRow> = {}): TicketRow {
     orderId: null,
     reviewedBy: null,
     reviewedAt: null,
+    // O padrao do fixture e "a loja ja recebeu", que e o caso de todo pedido
+    // que nao passa pela retencao — a esmagadora maioria, e o que estes casos
+    // medem. O caso da retencao passa `null` explicito.
+    releasedToStoreAt: new Date('2026-08-11T12:00:00.000Z'),
     ...overrides,
   };
 }
@@ -102,6 +108,11 @@ function matches(value: unknown, condition: unknown): boolean {
     }
     if ('lte' in criteria) {
       return (value as Date).getTime() <= (criteria.lte as Date).getTime();
+    }
+    // `{ not: null }` e a retencao por pagamento: o aceite so vale para ticket
+    // que a loja JA recebeu. Ver `releasedToStoreAt` no schema.
+    if ('not' in criteria && criteria.not === null) {
+      return value !== null && value !== undefined;
     }
     throw new Error(
       `operador nao suportado no fake: ${JSON.stringify(criteria)}`,
@@ -281,6 +292,28 @@ describe('PublicOrderInboxService.accept: o prazo vale sem depender do worker', 
     // rollback: o ticket continua na fila e nenhum pedido ficou orfao.
     expect(directOrders.create).toHaveBeenCalledTimes(1);
     expect(store.row.status).toBe(PublicOrderTicketStatus.PENDING_REVIEW);
+  });
+
+  it('recusa ticket RETIDO: o cliente ainda nao pagou', async () => {
+    /*
+     * A fila ja nao mostra o ticket retido — mas a fila nao e a garantia. Esta
+     * rota aceita um id qualquer, e id sobrevive num link aberto, num historico
+     * de navegacao e numa aba de ontem. Sem a recusa, alcancar o id
+     * transformaria em comida um pedido que ninguem pagou: exatamente o furo
+     * que a retencao existe para fechar.
+     */
+    freeze('2026-08-07T17:30:00.000Z');
+    const { service, store, directOrders } = buildHarness(
+      ticketRow({ releasedToStoreAt: null }),
+    );
+
+    await expect(service.accept(USER, 'ticket-1')).rejects.toThrow(
+      'ainda nao foi pago',
+    );
+
+    expect(directOrders.create).not.toHaveBeenCalled();
+    expect(store.row.status).toBe(PublicOrderTicketStatus.PENDING_REVIEW);
+    expect(store.row.orderId).toBeNull();
   });
 
   it('ticket DENTRO do prazo continua sendo aceito', async () => {
