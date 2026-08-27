@@ -100,13 +100,38 @@ export type ReleaseCapabilityIssue = {
  * provider de IA, iFood ou escrita generica de integracao.
  */
 export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
-  // PUBLIC_DELIVERY (delivery no LINK PUBLICO) segue bloqueado: os aceites de
-  // DL-01 especificos do storefront (422 na cotacao publica sem origem/zona,
-  // paymentMethods por modalidade, piloto dedicado de delivery e geocoding)
-  // continuam abertos. DELIVERY_ENABLED (modulo ADMIN de entregas) foi
-  // certificado e removido desta parede em 14/08/2026 — evidencia item a item
-  // em docs/releases/dl01-certification-2026-08-14.md.
-  PUBLIC_DELIVERY: 'DL_01_NOT_CERTIFIED',
+  /*
+   * O QUE EXISTIA AQUI, E POR QUE SAIU EM 27/08/2026.
+   *
+   * A entrada era `PUBLIC_DELIVERY: 'DL_01_NOT_CERTIFIED'`, cobrando quatro
+   * aceites do storefront: 422 na cotacao sem origem/zona, paymentMethods por
+   * modalidade, geocoding, e um PILOTO dedicado de delivery publico.
+   *
+   * TRES DOS QUATRO JA EXISTEM NO CODIGO: a cotacao recusa filial sem
+   * origem/zona (fail-closed em delivery-quote.service), os metodos por
+   * modalidade sao o proprio payload (`onDeliveryPayment` e por modalidade
+   * desde que nasceu), e o geocoding roda com token em producao (Mapbox +
+   * ViaCEP, public-geocoding.service). O QUARTO ERA IMPOSSIVEL COM A PAREDE
+   * DE PE — o mesmo ciclo do Pix: o piloto exige um pedido de entrega real
+   * pelo link, e o link so oferece entrega com esta capacidade ligada.
+   *
+   * A saida NAO e waiver. E canario autorizado pelo dono em 27/08/2026
+   * (docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md), com o
+   * criterio de reversao escrito ANTES:
+   *   1. o primeiro pedido de entrega e o PILOTO do dono — endereco proprio,
+   *      valor minimo, acompanhado ate a baixa;
+   *   2. cotacao que aceite filial sem origem/zona configurada, ou taxa/zona
+   *      divergente do configurado, faz esta entrada VOLTAR;
+   *   3. qualquer pedido de entrega perdido ou dinheiro divergente no trilho
+   *      faz esta entrada VOLTAR.
+   *
+   * O QUE NAO AFROUXOU JUNTO: a capacidade continua opt-in por env
+   * (safeDefault false), continua atras da cascata PUBLIC_STOREFRONT &&
+   * DELIVERY_ENABLED, cada FILIAL continua com acceptsDelivery desligado por
+   * default, e PUBLIC_ADDRESS_MAP continua dependente desta. Derrubar a
+   * parede de catalogo nao liga entrega em lugar nenhum — abre a fechadura
+   * para quem configurar origem, zonas e o aceite por filial.
+   */
   /*
    * O QUE EXISTIA AQUI, E POR QUE SAIU EM 25/08/2026.
    *
