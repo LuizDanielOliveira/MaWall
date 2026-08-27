@@ -117,9 +117,10 @@ const GLOBAL_SWEEP_ALLOWLIST = [
       "ou um 5xx deixavam a cobrança PENDING para sempre — e o ticket do pedido " +
       "RETIDO junto, invisível na fila, na cozinha e na lista. O cliente pagou, a " +
       "tela dele dizia \"aguardando a confirmação da loja\", e a loja nunca soube " +
-      "que ele existia. `reconcileStuckCardCharges` descobre QUAIS (tenant, filial) " +
-      "têm cobrança de cartão presa; lê apenas as chaves de escopo e a contagem, e " +
-      "reconsulta o provedor uma filial por vez, com escopo explícito.",
+      "que ele existia. `reconcileStuckPublicOrderCharges` (cartão E Pix desde " +
+      "27/08/2026) descobre QUAIS (tenant, filial) têm cobrança de link presa; lê " +
+      "apenas as chaves de escopo e a contagem, e reconsulta o provedor uma " +
+      "filial por vez, com escopo explícito.",
   },
 ];
 

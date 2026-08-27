@@ -1,15 +1,21 @@
 /**
- * A SEGUNDA CHANCE DO CARTAO, e por que ela precisou virar uma porta.
+ * A SEGUNDA CHANCE DA COBRANCA DO LINK PUBLICO, e por que ela precisou virar
+ * uma porta.
  *
  * O PROBLEMA QUE ESTA PORTA RESOLVE — medido em producao, com dinheiro de
- * verdade. O trilho do cartao liquidava SO na resposta sincrona de
- * `createCardCharge`. Qualquer desfecho diferente de `approved` + `accredited`
- * naquele instante — `in_process`, um soluco de rede, um 5xx do provedor —
- * deixava a cobranca `PENDING`, e nada no sistema inteiro voltava a perguntar.
+ * verdade, em duas rodadas:
  *
- * O Pix nunca teve esse buraco: ele tem webhook E uma varredura que
- * RECONSULTA o provedor quando a notificacao nao chega. O cartao tinha uma
- * chance so.
+ *  - O CARTAO (PRs #113/#114) liquidava SO na resposta sincrona de
+ *    `createCardCharge`. Qualquer desfecho diferente de `approved` +
+ *    `accredited` naquele instante — `in_process`, um soluco de rede, um 5xx
+ *    do provedor — deixava a cobranca `PENDING`, e nada no sistema inteiro
+ *    voltava a perguntar.
+ *  - O PIX parecia coberto ("tem webhook E uma varredura que reconsulta"),
+ *    mas a varredura morava no `PixChargeReconcilerMonitor` — um timer que
+ *    exige `legacyTimers`, e `legacyTimers` e FALSO em producao (modo real =
+ *    queue). Em producao o Pix tinha exatamente UMA chance, o webhook, e
+ *    webhook se perde. A auditoria de 27/08/2026 achou o buraco: a varredura
+ *    de fila do link publico filtrava `rail: CARD` e o PIX ficou de fora.
  *
  * E o preco de perder essa chance e o pior estado que este produto produz. O
  * ticket do pedido nasce RETIDO quando a filial exige pagamento antes, e a fila
@@ -32,18 +38,22 @@
  * dinheiro duas vezes e `PaymentChargesService`. Esta porta e o encontro dos
  * dois, e nada alem disso atravessa.
  */
-export interface CardChargeReconciler {
+export interface PublicOrderChargeReconciler {
   /**
-   * Reconsulta UMA cobranca de cartao no provedor e liquida se o dinheiro
-   * entrou. Idempotente por construcao: liquidar duas vezes a mesma cobranca
-   * nao move dinheiro duas vezes — e por isso a varredura pode repetir sem
-   * medo a cada ciclo.
+   * Reconsulta UMA cobranca do link publico no provedor — cartao ou PIX — e
+   * liquida se o dinheiro entrou. Idempotente por construcao: liquidar duas
+   * vezes a mesma cobranca nao move dinheiro duas vezes — e por isso a
+   * varredura pode repetir sem medo a cada ciclo.
+   *
+   * A cobranca SEM `providerChargeId` (a criacao lancou do nosso lado, mas o
+   * provedor pode ter criado assim mesmo) e achada pela referencia externa —
+   * que e o proprio id da cobranca — antes de liquidar, nos dois trilhos.
    *
    * NAO LANCA por cobranca que continua pendente: "ainda nao pagou" e uma
    * resposta legitima e comum. Lanca por falha de TRANSPORTE, para que a
    * varredura conte a falha em vez de gravar um veredito que nao tem.
    */
-  reconcileCardCharge(input: {
+  reconcilePublicOrderCharge(input: {
     tenantId: string;
     branchId: string;
     chargeId: string;
@@ -54,4 +64,6 @@ export interface CardChargeReconciler {
  * O simbolo, e nao a classe, pelo mesmo motivo da porta acima: quem consome
  * nao pode nem conseguir importar o tipo concreto.
  */
-export const CARD_CHARGE_RECONCILER = Symbol('CARD_CHARGE_RECONCILER');
+export const PUBLIC_ORDER_CHARGE_RECONCILER = Symbol(
+  'PUBLIC_ORDER_CHARGE_RECONCILER',
+);

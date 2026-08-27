@@ -2521,12 +2521,16 @@ export class PaymentChargesService {
    * errada de outro cliente. Quem chama declara de quem veio o aviso.
    */
   /**
-   * A VARREDURA DE CONCILIACAO DO CARTAO chama por aqui — ver
-   * `CardChargeReconciler`.
+   * A VARREDURA DE CONCILIACAO DO LINK PUBLICO chama por aqui — ver
+   * `PublicOrderChargeReconciler`. Cobre OS DOIS trilhos: nasceu para o cartao
+   * (PRs #113/#114) e passou a cobrir o PIX em 27/08/2026, quando a auditoria
+   * mediu que a unica varredura de PIX morava num monitor que nunca roda em
+   * producao (`legacyTimers`) — em producao o PIX tinha so o webhook, e
+   * webhook se perde.
    *
-   * Um metodo publico de UMA linha em cima de `settleIfPaid`, e a razao de ele
-   * existir e a mesma de `settleFromWebhook` existir: `settleIfPaid` e privado
-   * de proposito, porque ele decide sobre DINHEIRO e nao pode virar utilitario
+   * Um metodo publico em cima de `settleIfPaid`, e a razao de ele existir e a
+   * mesma de `settleFromWebhook` existir: `settleIfPaid` e privado de
+   * proposito, porque ele decide sobre DINHEIRO e nao pode virar utilitario
    * de uso geral. Cada entrada legitima ganha uma porta com nome, e o nome diz
    * quem esta perguntando.
    *
@@ -2534,7 +2538,7 @@ export class PaymentChargesService {
    * ja esta `SETTLED`, entao a varredura pode reencontrar a mesma linha a cada
    * ciclo sem mover dinheiro duas vezes.
    */
-  async reconcileCardCharge(input: {
+  async reconcilePublicOrderCharge(input: {
     tenantId: string;
     branchId: string;
     chargeId: string;
@@ -2570,7 +2574,13 @@ export class PaymentChargesService {
           id: input.chargeId,
         },
       },
-      select: { id: true, providerChargeId: true, rail: true, status: true },
+      select: {
+        id: true,
+        providerChargeId: true,
+        provider: true,
+        rail: true,
+        status: true,
+      },
     });
     if (!charge) return;
 
@@ -2607,6 +2617,67 @@ export class PaymentChargesService {
         },
         data: { providerChargeId: achado.providerChargeId },
       });
+    }
+
+    /*
+     * O MESMO RAMO, PARA O PIX — e ele fecha exatamente o mesmo furo.
+     *
+     * `createTicketPixCharge` reserva a linha e commita ANTES de emitir o QR
+     * (fase 2). Quando a fase 2 lanca — credencial recem-trocada, 4xx, timeout
+     * no meio do envio — a linha fica `PENDING` sem `providerChargeId`, e a
+     * excecao aconteceu do NOSSO lado da conversa: ela nao prova que o
+     * provedor deixou de criar e cobrar o pagamento. A chave e o nosso proprio
+     * id (`external_reference = charge.id`).
+     *
+     * A GUARDA DE PROVEDOR e explicita porque a busca usa a credencial do
+     * Mercado Pago: cobranca do trilho legado (PagBank) nao tem busca por
+     * referencia, e perguntar ao MP por ela consultaria a conta errada. Sem
+     * busca possivel, a rede que ja existia continua valendo: a reserva
+     * abandonada expira localmente em `settleIfPaid` depois do prazo.
+     *
+     * `null` da busca E RESPOSTA BOA (a criacao realmente nao chegou); o
+     * `settleIfPaid` logo abaixo segue e resolve a linha pelo caminho local.
+     */
+    if (
+      charge.status === 'PENDING' &&
+      charge.rail === PaymentChargeRail.PIX &&
+      charge.provider === MERCADOPAGO_PROVIDER &&
+      !charge.providerChargeId &&
+      this.pixProviders
+    ) {
+      let achado: { providerChargeId: string } | null = null;
+      try {
+        const pix = await this.pixProviders.for({
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+        });
+        // Metodo OPCIONAL na porta (o trilho legado nao o tem). Ausente, a
+        // linha segue para a expiracao local — que era a unica rede antes.
+        achado = (await pix.findChargeByReference?.(charge.id)) ?? null;
+      } catch (error) {
+        if (error instanceof PixOnlineProviderUnavailableError) {
+          // Vinculo ausente/revogado: nao ha credencial para perguntar, e
+          // inventar uma seria o defeito que o registry existe para impedir.
+          achado = null;
+        } else {
+          // Falha de TRANSPORTE sobe: a varredura conta a falha e tenta no
+          // proximo ciclo, em vez de expirar dinheiro que pode estar pago.
+          throw error;
+        }
+      }
+      if (achado) {
+        // Mesmo CAS do cartao: quem gravou primeiro vence.
+        await this.prisma.paymentCharge.updateMany({
+          where: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            id: charge.id,
+            status: 'PENDING',
+            providerChargeId: null,
+          },
+          data: { providerChargeId: achado.providerChargeId },
+        });
+      }
     }
 
     await this.settleIfPaid({
@@ -3732,10 +3803,12 @@ export class PaymentChargesService {
    *
    * Isso acontece hoje por dois caminhos reais: o estorno da recusa falhou (o
    * chamador registra e segue, para nao desfazer a decisao operacional) ou o
-   * ticket expirou sem ninguem olhar — e a expiracao NAO estorna
-   * (`public-store/public-order-expiry.service.ts` nao conhece cobranca
-   * alguma). Sem esta distincao os dois casos se escondiam atras do mesmo
-   * contador tranquilizador.
+   * ticket expirou e a devolucao ainda nao correu — a expiracao ABRE um
+   * `RefundIntent` na mesma transacao (`public-order-expiry.service.ts`,
+   * `createForPublicOrderWithin`), mas quem devolve o dinheiro e o executor
+   * de intents, que roda depois (job `payment.reconcile`, a cada 5 min) e
+   * pode falhar/retentar. Sem esta distincao os dois casos se escondiam atras
+   * do mesmo contador tranquilizador.
    *
    * `ACCEPTED` tambem cai no lado ruim: se o ticket foi aceito, a cobranca
    * deveria ter MIGRADO para a conta na mesma transacao. Ainda apontar para o

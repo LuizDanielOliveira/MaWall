@@ -14,9 +14,9 @@ import {
   type PublicOrderRelease,
 } from '../payments/public-order-release.port';
 import {
-  CARD_CHARGE_RECONCILER,
-  type CardChargeReconciler,
-} from '../payments/card-charge-reconciler.port';
+  PUBLIC_ORDER_CHARGE_RECONCILER,
+  type PublicOrderChargeReconciler,
+} from '../payments/public-order-charge-reconciler.port';
 
 export type PublicOrderStrandedReleaseResult = {
   /** Pares (tenant, filial) com ticket retido nesta varredura. */
@@ -111,53 +111,67 @@ export class PublicOrderExpiryService {
     @Inject(PUBLIC_ORDER_RELEASE)
     private readonly release?: PublicOrderRelease,
     /*
-     * QUEM RECONSULTA UMA COBRANCA DE CARTAO PRESA — ver
-     * `CardChargeReconciler`. Mesma doutrina do `release` acima: porta, token
-     * explicito, `@Optional()`.
+     * QUEM RECONSULTA UMA COBRANCA PRESA (cartao OU Pix) — ver
+     * `PublicOrderChargeReconciler`. Mesma doutrina do `release` acima: porta,
+     * token explicito, `@Optional()`.
      */
     @Optional()
-    @Inject(CARD_CHARGE_RECONCILER)
-    private readonly cardReconciler?: CardChargeReconciler,
+    @Inject(PUBLIC_ORDER_CHARGE_RECONCILER)
+    private readonly chargeReconciler?: PublicOrderChargeReconciler,
   ) {}
 
   /**
-   * O ELO QUE FALTAVA ANTES DE `releaseStrandedPaid`.
+   * O ELO QUE FALTAVA ANTES DE `releaseStrandedPaid` — para OS DOIS trilhos.
    *
    * `releaseStrandedPaid` resgata ticket retido cuja cobranca ja esta `PAID`.
-   * Ele nunca resgatou o caso que mais aconteceu: a cobranca de CARTAO parada
-   * em `PENDING`, porque para ela o dinheiro "nao entrou" — e ninguem, em lugar
-   * nenhum, voltava a perguntar ao provedor se tinha entrado.
+   * Ele nunca resgatou a cobranca parada em `PENDING`, porque para ela o
+   * dinheiro "nao entrou" — e ninguem, em lugar nenhum, voltava a perguntar ao
+   * provedor se tinha entrado:
    *
-   * O trilho do cartao liquidava SO na resposta sincrona de
-   * `createCardCharge`. `in_process`, um soluco de rede, um 5xx: a cobranca
-   * ficava `PENDING` para sempre e o ticket RETIDO junto — invisivel na fila,
-   * na cozinha e na lista, com o cliente vendo "aguardando a confirmacao da
-   * loja" numa tela que a loja nunca recebeu.
+   *  - o CARTAO liquidava SO na resposta sincrona de `createCardCharge`;
+   *    `in_process`, um soluco de rede, um 5xx deixavam a cobranca `PENDING`
+   *    para sempre (fechado nos PRs #113/#114);
+   *  - o PIX parecia ter rede ("webhook E varredura"), mas a varredura morava
+   *    no `PixChargeReconcilerMonitor`, que exige `legacyTimers` — FALSO em
+   *    producao, onde o modo real e queue. Em producao o PIX tinha uma chance
+   *    so, o webhook, e webhook se perde. Esta varredura, que roda em QUEUE,
+   *    filtrava `rail: CARD` e deixava o PIX de fora (auditoria 27/08/2026).
+   *
+   * Nos dois casos o ticket fica RETIDO junto — invisivel na fila, na cozinha
+   * e na lista, com o cliente vendo "aguardando a confirmacao da loja" numa
+   * tela que a loja nunca recebeu.
    *
    * ORDEM: esta varredura roda ANTES de `releaseStrandedPaid`, que roda antes
    * de `expireDue`. Reconsultar transforma `PENDING` em `PAID`; liberar
    * transforma `PAID` em pedido na fila; expirar so alcanca o que sobrou. Trocar
    * a ordem faz o pedido pago vencer no mesmo ciclo em que seria resgatado.
    *
-   * O CARENCIA DE UM MINUTO existe para nao brigar com o caminho sincrono: uma
-   * cobranca criada agora ainda esta sendo respondida, e reconsultar por cima
-   * dela so gasta rede para chegar na mesma resposta.
+   * A CARENCIA DE UM MINUTO existe para nao brigar com o caminho sincrono: uma
+   * cobranca criada agora ainda esta sendo respondida (ou com o QR aberto na
+   * tela do cliente), e reconsultar por cima dela so gasta rede para chegar na
+   * mesma resposta.
    *
    * A DESCOBERTA GLOBAL le APENAS as chaves de escopo, igual as duas irmas, e
    * esta declarada em `GLOBAL_SWEEP_ALLOWLIST` no gate de isolamento.
    */
-  async reconcileStuckCardCharges(
+  async reconcileStuckPublicOrderCharges(
     now: Date,
     execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<{ branches: number; reconciled: number; failed: number }> {
-    if (!this.cardReconciler) {
+    if (!this.chargeReconciler) {
       return { branches: 0, reconciled: 0, failed: 0 };
     }
     const carencia = new Date(now.getTime() - 60_000);
+    /*
+     * OS DOIS TRILHOS, por lista explicita e nao por ausencia de filtro: a
+     * maquininha (TERMINAL) nao emite cobranca de link publico, e um dia em
+     * que emitir alguem vai ter de decidir DE PROPOSITO se ela entra aqui.
+     */
+    const trilhos = [PaymentChargeRail.CARD, PaymentChargeRail.PIX];
     const scopes = await this.prisma.paymentCharge.groupBy({
       by: ['tenantId', 'branchId'],
       where: {
-        rail: PaymentChargeRail.CARD,
+        rail: { in: trilhos },
         status: 'PENDING',
         /*
          * SEM FILTRO DE `providerChargeId` — e a ausencia dele e o conserto.
@@ -165,12 +179,12 @@ export class PublicOrderExpiryService {
          * A primeira versao desta varredura exigia `providerChargeId: { not:
          * null }`, e com isso deixava de fora exatamente a linha em que o
          * dinheiro tem MAIS chance de estar preso: aquela cuja CRIACAO lancou.
-         * Nesse caminho `chargeReservedCard` devolve `unknown` sem gravar id
-         * nenhum — e a excecao aconteceu do NOSSO lado da conversa, entao ela
-         * nao prova que o provedor nao criou e cobrou o pagamento.
+         * Nesse caminho a excecao aconteceu do NOSSO lado da conversa, entao
+         * ela nao prova que o provedor nao criou e cobrou o pagamento.
          *
-         * `reconcileCardCharge` sabe achar essa linha pela referencia externa
-         * (que e o proprio id da cobranca) antes de liquidar.
+         * `reconcilePublicOrderCharge` sabe achar essa linha pela referencia
+         * externa (que e o proprio id da cobranca) antes de liquidar — nos
+         * dois trilhos.
          */
         publicOrderTicketId: { not: null },
         createdAt: { lt: carencia },
@@ -190,7 +204,7 @@ export class PublicOrderExpiryService {
           where: {
             tenantId,
             branchId,
-            rail: PaymentChargeRail.CARD,
+            rail: { in: trilhos },
             status: 'PENDING',
             publicOrderTicketId: { not: null },
             createdAt: { lt: carencia },
@@ -204,7 +218,7 @@ export class PublicOrderExpiryService {
         for (const cobranca of presas) {
           execution?.signal.throwIfAborted();
           try {
-            await this.cardReconciler.reconcileCardCharge({
+            await this.chargeReconciler.reconcilePublicOrderCharge({
               tenantId,
               branchId,
               chargeId: cobranca.id,
@@ -219,7 +233,7 @@ export class PublicOrderExpiryService {
             failed += 1;
             this.logger.warn(
               JSON.stringify({
-                event: 'public_order_card_reconcile_failed',
+                event: 'public_order_charge_reconcile_failed',
                 chargeRef: opaqueOperationalRef(cobranca.id),
                 ...safeErrorDescriptor(error),
               }),
@@ -230,7 +244,7 @@ export class PublicOrderExpiryService {
         failed += 1;
         this.logger.warn(
           JSON.stringify({
-            event: 'public_order_card_reconcile_branch_failed',
+            event: 'public_order_charge_reconcile_branch_failed',
             ...safeErrorDescriptor(error),
           }),
         );
