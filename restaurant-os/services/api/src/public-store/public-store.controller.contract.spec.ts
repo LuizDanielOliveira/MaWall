@@ -191,7 +191,12 @@ describe('PublicStoreController PUB-01 contracts', () => {
       'delivery',
       { ...request(), fulfillment: 'DELIVERY' as const },
       'Entrega indisponivel',
-      {},
+      // Quarta coluna desde 27/08/2026, pelo mesmo motivo mecanico do Pix e
+      // do cartao: a parede de catalogo saiu (canario do dono, ver
+      // release-capabilities.ts) e `NODE_ENV: 'production'` parou de derrubar
+      // a capacidade sozinho. O caso passa a provar que a CAPACIDADE
+      // DESLIGADA fecha a entrega — a fechadura que restou nesta camada.
+      { PUBLIC_DELIVERY: 'false' },
     ],
     [
       'Pix online',
@@ -321,7 +326,16 @@ describe('PublicStoreController PUB-01 contracts', () => {
     },
   );
 
-  it('publica somente pickup e Pix efetivamente habilitados no payload', async () => {
+  it('publica pickup, entrega e Pix efetivamente habilitados no payload', async () => {
+    /*
+     * ATE 27/08/2026 este caso afirmava `delivery: false` COM tudo pedindo
+     * entrega — media a parede de catalogo DL-01 esmagando a env em producao.
+     * A parede saiu como canario do dono (release-capabilities.ts, decisao em
+     * docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md) e a mesma
+     * configuracao passa a publicar a entrega. O contrario — capacidade
+     * desligada fecha a entrega antes do dominio — continua provado pela
+     * linha `delivery` da tabela de recusas acima.
+     */
     const prisma = {
       branchSettings: {
         findFirst: jest.fn().mockResolvedValue({
@@ -376,7 +390,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
 
     const payload = await controller.store(STORE);
 
-    expect(payload.fulfillment).toEqual({ pickup: true, delivery: false });
+    expect(payload.fulfillment).toEqual({ pickup: true, delivery: true });
     expect(payload.capabilities).toEqual({ coupon: false, addressMap: false });
     expect(payload.onlinePayment).toEqual({
       /*
