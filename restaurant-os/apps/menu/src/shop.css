@@ -810,14 +810,10 @@ textarea {
   font-size: 0.8125rem;
 }
 
-.shop-summary {
-  margin-top: 0.75rem;
-  padding: 0.875rem 1rem;
-  border-radius: var(--ros-radius-md);
-  border: 1px solid var(--ros-border);
-  background: var(--ros-surface);
-}
-
+/* A moldura `.shop-summary` MORREU na Onda 3: o endereco do fechamento virou
+   um bloco `.shop-co__block` com titulo + "Alterar", e uma caixa dentro de
+   caixa e exatamente o "cards dentro de cards" que o diagnostico proibiu.
+   As linhas de texto continuam: */
 .shop-summary__line {
   margin: 0;
   font-weight: 600;

@@ -129,9 +129,12 @@ export const t = {
     // linhas, seis botões "Remover" iguais não dizem qual sai.
     editNamed: (name: string) => `Editar ${name}`,
     removeNamed: (name: string) => `Remover ${name} do pedido`,
-    view: "Ver pedido",
+    // "Ver sacola" e nao "Ver pedido": a pill flutuante abre a SACOLA — o
+    // pedido, com nome e pagamento, so existe no fechamento. A palavra da pill
+    // tem de ser a mesma da camada que ela abre.
+    view: "Ver sacola",
     openWithCount: (n: number) =>
-      `Ver pedido, ${n} ${n === 1 ? "item" : "itens"}`,
+      `Ver sacola, ${n} ${n === 1 ? "item" : "itens"}`,
     removed: (name: string) => `${name} removido do pedido.`,
     undo: "Desfazer",
     missing: (falta: string) => `Faltam ${falta}`,
@@ -183,6 +186,11 @@ export const t = {
     pageTitle: "Finalizar pedido",
     whoTitle: "Quem vai receber",
     payTitle: "Como você vai pagar",
+    // O bloco do endereço no fechamento. O título diz O QUE o bloco guarda e o
+    // link "Alterar" diz o único gesto possível — o par padrão de todo bloco
+    // escaneável desta tela.
+    addressTitle: "Endereço da entrega",
+    alter: "Alterar",
     reviewOrder: (n: number) =>
       `Ver o pedido · ${n} ${n === 1 ? "item" : "itens"}`,
     // Diz o que a observação geral NÃO faz. Sem isso o cliente pede "tirar a
@@ -240,6 +248,10 @@ export const t = {
 
   coupon: {
     title: "Cupom de desconto",
+    // O campo nasce COLAPSADO atrás desta frase: quem tem cupom é minoria, e
+    // um campo aberto no meio do fechamento é uma pergunta a mais para todo
+    // mundo — inclusive um convite a sair da página para caçar um código.
+    have: "Tenho um cupom",
     placeholder: "Digite o código",
     apply: "Aplicar",
     checking: "Conferindo…",
@@ -435,6 +447,16 @@ export const t = {
     // pedido já foi cobrado ao tocar no card.
     pixOnline: "Pix agora",
     pixOnlineHint: "O código sai na confirmação do pedido.",
+    // A explicação que se abre SOB o card quando o Pix é escolhido. Diz as duas
+    // coisas que tiram a dúvida de quem hesita: nada é cobrado nesta tela, e
+    // onde o código vai aparecer.
+    pixOnlineExpanded:
+      "Nada é cobrado agora: o código Pix aparece na tela de confirmação, com o valor exato do pedido, e você paga pelo app do banco.",
+    // A forma que o VALOR apagou continua na lista — apagada e com o motivo.
+    // Sumir com ela faria quem sempre pagou em dinheiro concluir que a página
+    // quebrou; mostrá-la ativa prometeria um pagamento que o servidor recusa.
+    onDeliveryUnavailable: (teto: string) =>
+      `Indisponível para pedidos acima de ${teto}.`,
 
     /*
      * CARTÃO PAGO AQUI. Só estas três frases moram neste dicionário — o resto

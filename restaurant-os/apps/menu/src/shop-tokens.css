@@ -329,9 +329,14 @@
  * produto sem foto ganha um campo de cor estável derivado do próprio nome.
  */
 :root {
-  /* Altura da barra fixa "Ver pedido". Vive aqui porque quatro folhas reservam
-     espaço por baixo dela — se ela sumir, a barra passa a cobrir conteúdo. */
-  --shop-bar-height: 4.5rem;
+  /* A RESERVA DE RODAPÉ da pill flutuante "Ver sacola" (Onda 3): a pill tem
+     3.5rem e flutua a --store-pill-inset da borda, então o conteúdo precisa
+     conseguir rolar até o TOPO dela — pill + inset. Vive aqui porque quatro
+     folhas reservam espaço por baixo (`.shop`, `.shop-layout`, `.shop-co` e o
+     toast de desfazer); se a conta divergir da pill real, ela passa a cobrir
+     conteúdo. A safe area NÃO entra aqui: cada consumidor a soma por fora,
+     como sempre fez. */
+  --shop-bar-height: calc(3.5rem + var(--store-pill-inset));
 
   /* O anel de foco é da MARCA, não um teal solto. Precisa de 3:1 contra o que
      está ao lado, e o par terracota/coral já é medido nos dois temas. */

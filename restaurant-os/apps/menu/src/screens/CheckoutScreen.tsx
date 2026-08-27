@@ -16,6 +16,7 @@ import {
   CashChangeField,
   PaymentSelector,
 } from '../components/PaymentSelector';
+import { PriceTicker } from '../components/PriceTicker';
 import { submitBlock, validateChange } from '../state/checkout-rules';
 import {
   MAX_MONEY_INPUT_CENTS,
@@ -163,6 +164,13 @@ export function CheckoutScreen({
   const [couponDraft, setCouponDraft] = useState('');
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponRefused, setCouponRefused] = useState(false);
+  /**
+   * O campo de cupom nasce COLAPSADO atrás de "Tenho um cupom": quem tem é
+   * minoria, e um campo aberto é uma pergunta a mais para todo mundo. Uma vez
+   * aberto, fica aberto — fechar depois de uma recusa esconderia o campo com
+   * o código que a pessoa ainda está conferindo.
+   */
+  const [couponOpen, setCouponOpen] = useState(false);
   /**
    * Estados do envio. `slow` existe separado de `sending` porque um envio que
    * demora precisa dizer "nao feche esta pagina" — sem isso o cliente recarrega
@@ -539,7 +547,10 @@ export function CheckoutScreen({
             promoção que deveria ser um presente vira uma dúvida. O nome diz de
             onde veio: código digitado ou promoção da casa. */}
         {totals.discountCents > 0 ? (
-          <div className="shop-co__row">
+          // `is-discount` liga o flash de entrada: a linha nasce com um fade
+          // suave quando o desconto pega — e o total logo abaixo rola os
+          // dígitos pelo ticker, que é a outra metade do mesmo aviso.
+          <div className="shop-co__row is-discount">
             <span>
               {deliveryQuote?.coupon?.rule?.type === 'FREE_SHIPPING' &&
               !couponCode
@@ -555,8 +566,12 @@ export function CheckoutScreen({
         ) : null}
         <div className="shop-co__row is-total">
           <span>{t.cart.total}</span>
+          {/* O ticker roda por dentro do `<output>`: o visual anima dígito a
+              dígito e o leitor de tela continua ouvindo a MESMA string
+              autoritativa (`formattedTotal`), que vive no `.shop-sr` interno
+              do ticker — é ela que a região viva anuncia. */}
           <output aria-live="polite" aria-atomic="true">
-            {formattedTotal}
+            <PriceTicker value={formattedTotal} />
           </output>
         </div>
       </div>
@@ -627,9 +642,31 @@ export function CheckoutScreen({
           />
 
           {delivering ? (
-            <div className="shop-summary">
+            /*
+             * O ENDEREÇO COMO BLOCO ESCANEÁVEL: título de seção + "Alterar" na
+             * mesma linha — o padrão de todo bloco desta tela. O link só
+             * existe quando HÁ endereço a alterar; sem endereço, o gesto único
+             * é o botão cheio de preencher.
+             */
+            <section className="shop-co__block">
+              <div className="shop-co__blockhead">
+                <h2 className="shop-co__blocktitle">
+                  {t.checkout.addressTitle}
+                </h2>
+                {deliveryQuote && deliveryForm ? (
+                  <button
+                    type="button"
+                    className="shop-co__alter"
+                    onClick={onEditAddress}
+                    disabled={locked}
+                    aria-label={t.fulfillment.changeAddress}
+                  >
+                    {t.checkout.alter}
+                  </button>
+                ) : null}
+              </div>
               {deliveryQuote && deliveryForm ? (
-                <>
+                <div>
                   <p className="shop-summary__line">
                     {deliveryQuote.address.street}, {deliveryForm.number}
                     {deliveryForm.complement
@@ -641,22 +678,21 @@ export function CheckoutScreen({
                     {deliveryQuote.address.city}
                     {deliveryForm.reference ? ` · ${deliveryForm.reference}` : ''}
                   </p>
-                </>
+                </div>
               ) : (
-                <p className="shop-summary__line">{t.checkout.needAddress}</p>
+                <>
+                  <p className="shop-summary__line">{t.checkout.needAddress}</p>
+                  <button
+                    type="button"
+                    className="shop-btn shop-btn--ghost"
+                    onClick={onEditAddress}
+                    disabled={locked}
+                  >
+                    {t.fulfillment.setAddress}
+                  </button>
+                </>
               )}
-              <button
-                type="button"
-                className="shop-btn shop-btn--ghost"
-                style={{ marginTop: '0.75rem' }}
-                onClick={onEditAddress}
-                disabled={locked}
-              >
-                {deliveryQuote
-                  ? t.fulfillment.changeAddress
-                  : t.fulfillment.setAddress}
-              </button>
-            </div>
+            </section>
           ) : null}
 
           {/*
@@ -678,69 +714,102 @@ export function CheckoutScreen({
           {store.capabilities.coupon &&
           serverUnderstandsCoupons(deliveryQuote) ? (
             <section className="shop-co__block">
-              <h2 className="shop-co__blocktitle">{t.coupon.title}</h2>
               {deliveryQuote?.coupon?.applied && couponCode ? (
-                <p className="shop-co__forget">
-                  <span>{t.coupon.applied(deliveryQuote.coupon.code ?? couponCode)}</span>
-                  <button
-                    type="button"
-                    disabled={couponBusy || sending || locked}
-                    onClick={async () => {
-                      setCouponBusy(true);
-                      setCouponRefused(false);
-                      try {
-                        const ok = await onApplyCoupon('');
-                        if (ok) setCouponDraft('');
-                        setCouponRefused(!ok);
-                      } finally {
-                        setCouponBusy(false);
-                      }
-                    }}
-                  >
-                    {t.coupon.remove}
-                  </button>
-                </p>
-              ) : (
-                <div className="shop-co__coupon">
-                  <label className="shop-field">
-                    <span className="shop-field__label">
-                      {t.coupon.placeholder}
+                /*
+                 * APLICADO = CHIP REMOVÍVEL, com o código E o desconto. O
+                 * chip é a prova visual de que o código pegou; o valor ao
+                 * lado é o que ele valeu — sem ele o cliente confere a conta
+                 * procurando a diferença.
+                 */
+                <>
+                  <h2 className="shop-co__blocktitle">{t.coupon.title}</h2>
+                  <p className="shop-coupon-chip">
+                    <span className="shop-coupon-chip__code">
+                      {deliveryQuote.coupon.code ?? couponCode}
                     </span>
-                    <input
-                      type="text"
-                      inputMode="text"
-                      autoCapitalize="characters"
-                      autoComplete="off"
-                      spellCheck={false}
-                      maxLength={32}
-                      disabled={locked}
-                      value={couponDraft}
-                      onChange={(event) => {
-                        setCouponDraft(event.target.value.slice(0, 32));
-                        // A recusa some ao digitar: mantê-la faria a frase
-                        // acusar o código NOVO por causa do anterior.
+                    {totals.discountCents > 0 ? (
+                      <span className="shop-coupon-chip__value">
+                        −{money(totals.discountCents, store)}
+                      </span>
+                    ) : null}
+                    <button
+                      type="button"
+                      aria-label={t.coupon.remove}
+                      disabled={couponBusy || sending || locked}
+                      onClick={async () => {
+                        setCouponBusy(true);
                         setCouponRefused(false);
+                        try {
+                          const ok = await onApplyCoupon('');
+                          if (ok) setCouponDraft('');
+                          setCouponRefused(!ok);
+                        } finally {
+                          setCouponBusy(false);
+                        }
                       }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="shop-btn shop-btn--ghost"
-                    disabled={couponBusy || sending || locked || !couponDraft.trim()}
-                    onClick={async () => {
-                      setCouponBusy(true);
-                      setCouponRefused(false);
-                      try {
-                        const ok = await onApplyCoupon(couponDraft.trim());
-                        setCouponRefused(!ok);
-                      } finally {
-                        setCouponBusy(false);
-                      }
-                    }}
-                  >
-                    {couponBusy ? t.coupon.checking : t.coupon.apply}
-                  </button>
-                </div>
+                    >
+                      <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <path d="M6 6l8 8M14 6l-8 8" />
+                      </svg>
+                    </button>
+                  </p>
+                </>
+              ) : !couponOpen ? (
+                // COLAPSADO: uma linha, um convite. Quem não tem cupom lê e
+                // passa; quem tem toca e o campo abre no lugar.
+                <button
+                  type="button"
+                  className="shop-co__couponopen"
+                  aria-expanded="false"
+                  disabled={locked}
+                  onClick={() => setCouponOpen(true)}
+                >
+                  {t.coupon.have}
+                </button>
+              ) : (
+                <>
+                  <h2 className="shop-co__blocktitle">{t.coupon.title}</h2>
+                  <div className="shop-co__coupon">
+                    <label className="shop-field">
+                      <span className="shop-field__label">
+                        {t.coupon.placeholder}
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="text"
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        spellCheck={false}
+                        maxLength={32}
+                        disabled={locked}
+                        value={couponDraft}
+                        onChange={(event) => {
+                          setCouponDraft(event.target.value.slice(0, 32));
+                          // A recusa some ao digitar: mantê-la faria a frase
+                          // acusar o código NOVO por causa do anterior.
+                          setCouponRefused(false);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="shop-btn shop-btn--ghost"
+                      disabled={couponBusy || sending || locked || !couponDraft.trim()}
+                      onClick={async () => {
+                        setCouponBusy(true);
+                        setCouponRefused(false);
+                        try {
+                          const ok = await onApplyCoupon(couponDraft.trim());
+                          setCouponRefused(!ok);
+                        } finally {
+                          setCouponBusy(false);
+                        }
+                      }}
+                    >
+                      {couponBusy ? t.coupon.checking : t.coupon.apply}
+                    </button>
+                  </div>
+                </>
               )}
               {couponRefused ? (
                 <p className="shop-field__hint" role="alert">
@@ -850,6 +919,24 @@ export function CheckoutScreen({
           <section className="shop-co__block">
             <h2 className="shop-co__blocktitle">{t.checkout.payTitle}</h2>
 
+            {/*
+              CADA FORMA EXPANDE INLINE, sob o próprio card (Onda 3): o troco
+              sob "Dinheiro", o formulário sob "Cartão agora", a explicação sob
+              "Pix agora". Antes os três nasciam DEPOIS da lista inteira — quem
+              escolhia dinheiro no primeiro card via a pergunta do troco
+              aparecer quatro cards abaixo, fora da vista.
+
+              O troco se conta sobre o total COM a taxa: perguntar sobre o
+              subtotal faria o entregador chegar com a conta errada na mão.
+
+              O FORMULARIO DE CARTAO continua sob demanda: revelação
+              progressiva (dezesseis dígitos antes de saber a forma é o que faz
+              um checkout curto parecer um cadastro) e um pedaço carregado à
+              parte, com `Suspense` cobrindo a janela entre o toque e o código
+              chegar. `online.card` só falta se a política veio de um caminho
+              que não monta a metade do cartão; nesse mundo `CARD_ONLINE` nem
+              entra na lista, então a guarda é de tipo, não caso real.
+            */}
             <PaymentSelector
               value={effectiveIntent}
               onChange={(next) => {
@@ -873,56 +960,50 @@ export function CheckoutScreen({
               currency={store.currency}
               locale={store.locale}
               disabled={locked}
-            />
-
-            {/* O troco se conta sobre o total COM a taxa: perguntar sobre o
-                subtotal faria o entregador chegar com a conta errada na mão. */}
-            {isCash ? (
-              <CashChangeField
-                totalCents={totalCents}
-                maxChangeCents={store.maxChangeCents}
-                currency={store.currency}
-                locale={store.locale}
-                needsChange={needsChange}
-                tendered={tendered}
-                onNeedsChange={setNeedsChange}
-                onTendered={setTendered}
-                error={changeError}
-                disabled={locked}
-              />
-            ) : null}
-
-            {/*
-              O FORMULARIO DE CARTAO, sob demanda e so aqui.
-
-              Mesma revelacao progressiva do troco: perguntar dezesseis digitos
-              antes de saber a forma de pagamento e o que faz um checkout curto
-              parecer um cadastro. E como ele e um pedaco carregado a parte, o
-              `Suspense` cobre a janela entre o toque no card e o codigo
-              chegar — sem ele a secao inteira sumiria por um instante.
-
-              `online.card` so falta se a politica veio de um caminho que nao
-              monta a metade do cartao; nesse mundo `CARD_ONLINE` nem entra na
-              lista de formas, entao a guarda e de tipo, nao caso real.
-            */}
-            {isCardOnline && online.card ? (
-              <Suspense
-                fallback={
-                  <p className="shop-cardpay__status" role="status">
-                    <strong>{t.a11y.loading}</strong>
+              // O card em erro só depois de uma DECISÃO de troco: pintar de
+              // perigo enquanto a pergunta nem foi respondida seria gritar
+              // por nada — a falta de resposta já bloqueia no submit.
+              expansionError={
+                isCash && needsChange !== null && changeError !== null
+              }
+              expansion={
+                isCash ? (
+                  <CashChangeField
+                    totalCents={totalCents}
+                    maxChangeCents={store.maxChangeCents}
+                    currency={store.currency}
+                    locale={store.locale}
+                    needsChange={needsChange}
+                    tendered={tendered}
+                    onNeedsChange={setNeedsChange}
+                    onTendered={setTendered}
+                    error={changeError}
+                    disabled={locked}
+                  />
+                ) : isCardOnline && online.card ? (
+                  <Suspense
+                    fallback={
+                      <p className="shop-cardpay__status" role="status">
+                        <strong>{t.a11y.loading}</strong>
+                      </p>
+                    }
+                  >
+                    <CardPaymentForm
+                      ref={cardRef}
+                      policy={online.card}
+                      totalCents={totalCents}
+                      currency={store.currency}
+                      locale={store.locale}
+                      disabled={locked}
+                    />
+                  </Suspense>
+                ) : effectiveIntent === 'PIX_ONLINE' ? (
+                  <p className="shop-pay__note">
+                    {t.payment.pixOnlineExpanded}
                   </p>
-                }
-              >
-                <CardPaymentForm
-                  ref={cardRef}
-                  policy={online.card}
-                  totalCents={totalCents}
-                  currency={store.currency}
-                  locale={store.locale}
-                  disabled={locked}
-                />
-              </Suspense>
-            ) : null}
+                ) : null
+              }
+            />
 
             <label className="shop-field" style={{ marginTop: '0.875rem' }}>
               <span className="shop-field__label">{t.checkout.noteLabel}</span>
@@ -1090,7 +1171,13 @@ export function CheckoutScreen({
                     ? t.checkout.submitPay
                     : t.checkout.submit}
               <span className="shop-btn__spacer" />
-              {formattedTotal}
+              {/* O preço do CTA em TICKER e no papel de preço: sacola mexida,
+                  cupom aplicado, taxa cotada — os dígitos que mudaram rolam e
+                  o verbo fica parado. `formattedTotal` continua sendo a única
+                  string autoritativa (o `.shop-sr` do ticker a carrega). */}
+              <strong className="shop-price">
+                <PriceTicker value={formattedTotal} />
+              </strong>
             </button>
           )}
         </div>

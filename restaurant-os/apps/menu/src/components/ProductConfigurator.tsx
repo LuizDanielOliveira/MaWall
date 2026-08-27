@@ -4,6 +4,7 @@ import {
 } from '@restaurant-os/money-core';
 import { useRef, useState } from 'react';
 import type { MenuItem, ModifierChoice } from '../api';
+import { flyToCart } from '../state/fly-to-cart';
 import { money } from '../format';
 import { hueOf, initialsOf } from '../state/menu-view';
 import { preferredScrollBehavior } from '../state/motion';
@@ -19,6 +20,7 @@ import {
   type Selection,
 } from '../state/modifiers';
 import { t } from '../strings';
+import { PriceTicker } from './PriceTicker';
 import { Sheet } from './Sheet';
 import { Stepper } from './OrderPanel';
 
@@ -61,7 +63,12 @@ export function ProductConfigurator({
   initial?: ConfiguratorDraft;
   editing: boolean;
   onClose: () => void;
-  onConfirm: (draft: ConfiguratorDraft) => void;
+  /**
+   * Devolve se a linha ENTROU na sacola — a adição pode ser recusada (teto do
+   * link) e a edição não soma nada. O voo até a pill só toca no `true` de uma
+   * ADIÇÃO: voar num "Atualizar" prometeria um item a mais que não existe.
+   */
+  onConfirm: (draft: ConfiguratorDraft) => boolean;
 }) {
   const [quantity, setQuantity] = useState(initial?.quantity ?? 1);
   const [note, setNote] = useState(initial?.note ?? '');
@@ -77,6 +84,8 @@ export function ProductConfigurator({
    */
   const [blockedAnnounce, setBlockedAnnounce] = useState('');
   const groupRefs = useRef(new Map<string, HTMLElement>());
+  /** De onde o voo até a sacola parte: a foto do item, quando ela existe. */
+  const heroRef = useRef<HTMLDivElement | null>(null);
 
   const states = groupStates(item, selection);
   const progress = requiredProgress(states);
@@ -113,7 +122,7 @@ export function ProductConfigurator({
           <button
             type="button"
             className="shop-btn shop-btn--primary shop-conf__cta"
-            onClick={() => {
+            onClick={(event) => {
               setAttempted(true);
               const invalid = firstInvalidGroup(states);
               if (invalid) {
@@ -134,21 +143,34 @@ export function ProductConfigurator({
                 node?.focus();
                 return;
               }
-              onConfirm({
+              /*
+               * A ORIGEM DO VOO é medida ANTES do confirm: ele fecha a camada
+               * e o hero desmonta no mesmo commit — depois já não haveria o
+               * que medir. O clone parte da foto quando ela existe; sem foto,
+               * do próprio CTA, como um ponto.
+               */
+              const from = (
+                item.imageUrl ? (heroRef.current ?? event.currentTarget) : event.currentTarget
+              ).getBoundingClientRect();
+              const added = onConfirm({
                 quantity: orderQuantity,
                 note: note.trim(),
                 modifiers: toChoices(selection),
               });
+              if (added && !editing) {
+                flyToCart({ from, imageUrl: item.imageUrl ?? null });
+              }
             }}
             disabled={!item.available}
             // Explica POR QUE está bloqueado em vez de só mudar de cor.
             aria-describedby={!ready && attempted ? 'conf-blocked' : undefined}
           >
             <span>{editing ? t.item.update : t.item.addToOrder}</span>
-            {/* O preço VIVO do CTA: muda com quantidade e complementos, no
-                papel tipográfico de preço. */}
+            {/* O preço VIVO do CTA, no papel tipográfico de preço e com
+                TICKER: quantidade e complementos rolam só os dígitos que
+                mudaram (Onda 2 o deixou estático; a Onda 3 liga). */}
             <strong className="shop-price">
-              {money(totalCents, { currency, locale })}
+              <PriceTicker value={money(totalCents, { currency, locale })} />
             </strong>
           </button>
           <span id="conf-blocked" className="shop-sr" aria-live="assertive">
@@ -157,7 +179,12 @@ export function ProductConfigurator({
         </div>
       }
     >
-      <ConfiguratorHero item={item} />
+      {/* O wrapper com ref existe para o voo até a sacola medir a foto — o
+          hero em si troca de forma (imagem ou campo de cor) e trocaria a ref
+          junto. */}
+      <div ref={heroRef}>
+        <ConfiguratorHero item={item} />
+      </div>
 
       <p className="shop-conf__price">
         {money(item.priceCents, { currency, locale })}
