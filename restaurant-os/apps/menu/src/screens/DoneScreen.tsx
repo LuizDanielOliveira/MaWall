@@ -72,6 +72,7 @@ function formatCountdown(seconds: number): string {
 /** A palavra de cada degrau. O mapa vive aqui; a ordem, em `state/journey.ts`. */
 const TRAIL_LABEL: Record<TrailKey, string> = {
   sent: t.track.trailSent,
+  payment: t.track.trailPayment,
   accepted: t.track.trailAccepted,
   preparing: t.track.trailPreparing,
   ready: t.track.trailReady,
@@ -465,7 +466,10 @@ export function DoneScreen({
     hasPickupAddress: fulfillment === 'PICKUP' && Boolean(store.addressLabel),
   });
   const modality = modalityOf(step, trackedFulfillment);
-  const steps = trailFor(step, trackedFulfillment);
+  // A escada precisa saber da retencao pelo mesmo motivo que o titulo: sem
+  // isso ela marca "Confirmado pela loja" como o degrau de agora num pedido
+  // que a loja nem recebeu.
+  const steps = trailFor(step, trackedFulfillment, awaitingPayment);
   /** Havia cobrança online? Decide a frase extra da confirmação de cancelar. */
   const hasOnlinePayment = awaitingOnlinePayment || paymentStatus !== null;
 

@@ -628,6 +628,13 @@ export const t = {
     // ninguém sair de casa e "pronto para retirar" faz.
     timelineLabel: "Situação do pedido",
     trailSent: "Pedido enviado",
+    /*
+     * O degrau que so aparece no pedido retido. Uma palavra, e nao uma frase
+     * como os vizinhos: com o marcador de "agora" ao lado ele se le
+     * "Pagamento — agora", que e exatamente o que a pessoa precisa fazer.
+     * "Aguardando pagamento agora" seria a mesma coisa dita duas vezes.
+     */
+    trailPayment: "Pagamento",
     trailAccepted: "Confirmado pela loja",
     trailPreparing: "Em preparo",
     trailReady: "Pronto",
