@@ -638,6 +638,101 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
     };
   }
 
+  /**
+   * A BUSCA POR REFERENCIA — `GET /v1/payments/search?external_reference=...`.
+   *
+   * O CASO QUE ISTO SALVA e o pior de todos, e ele nao e teorico: quando a
+   * CRIACAO da cobranca lanca (credencial recem-trocada, 4xx, timeout no meio
+   * do envio), a linha fica `PENDING` sem `providerChargeId`. Nossa excecao
+   * aconteceu do NOSSO lado da conversa e nao prova que nada nasceu do lado de
+   * la — o pagamento pode ter sido criado e cobrado.
+   *
+   * Sem esta busca, aquela linha nao tem id para consultar e some da
+   * conciliacao: dinheiro cobrado no provedor, invisivel aqui, ticket retido
+   * ate expirar. Era exatamente o furo que a primeira versao da varredura
+   * deixou aberta, e ele ficava no caso MAIS provavel.
+   *
+   * A CHAVE E O NOSSO PROPRIO ID: toda cobranca sai com
+   * `external_reference = charge.id`.
+   *
+   * `null` NAO E FALHA, e a distincao importa: significa que o provedor nao
+   * conhece aquela referencia, ou seja, a criacao realmente nao chegou. A linha
+   * pode seguir para a expiracao sem medo de estar deixando dinheiro preso.
+   * Falha de TRANSPORTE lanca, para a varredura contar em vez de concluir.
+   *
+   * MAIS DE UM RESULTADO NAO ACONTECE por construcao (a referencia e o id
+   * unico da nossa cobranca), mas se acontecer pegamos o PRIMEIRO APROVADO e,
+   * na falta dele, o primeiro: entre dois retratos do mesmo pedido, o que tem
+   * dinheiro e o que decide.
+   */
+  async findChargeByReference(
+    externalReference: string,
+  ): Promise<(CardOnlineChargeStatus & { providerChargeId: string }) | null> {
+    const response = await this.http.request({
+      method: 'GET',
+      url:
+        `${BASE_URL}/v1/payments/search?external_reference=` +
+        encodeURIComponent(externalReference),
+      headers: {
+        Authorization: `Bearer ${this.credential.accessToken}`,
+        Accept: 'application/json',
+      },
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw this.recusa('MERCADOPAGO_CARD_SEARCH_FAILED', response);
+    }
+    /*
+     * VALIDADOR PROPRIO, e nao `exigeCorpo` — a diferenca importa.
+     *
+     * `exigeCorpo` exige um `id` no topo, que e a forma da resposta de UM
+     * pagamento. A busca devolve um envelope (`paging` + `results`) e nao tem
+     * `id` nenhum: passar por la reprovaria toda resposta boa.
+     *
+     * A DOUTRINA CONTINUA A MESMA, e ela existe porque ja custou caro: um 200
+     * com HTML de gateway na frente, ou um envelope de schema novo, NAO e prova
+     * de "nao existe pagamento". Sem `results` legivel a resposta e recusada
+     * como erro RETENTAVEL — nunca convertida em `null`, que a varredura leria
+     * como "pode deixar expirar".
+     */
+    const corpo = objeto(response.body);
+    const resultados = corpo && Array.isArray(corpo.results) ? corpo.results : null;
+    if (!resultados) {
+      throw new IntegrationAdapterError(
+        'MERCADOPAGO_CARD_SEARCH_MALFORMED',
+        'Resposta do provedor fora do contrato.',
+        true,
+      );
+    }
+    if (resultados.length === 0) return null;
+
+    const objetos = resultados
+      .map((item) => objeto(item))
+      .filter((item): item is Record<string, unknown> => item !== null);
+    const aprovado = objetos.find(
+      (item) =>
+        texto(item.status) === STATUS_APROVADO &&
+        texto(item.status_detail) === DETALHE_CREDITADO,
+    );
+    const escolhido = aprovado ?? objetos[0];
+    if (!escolhido) return null;
+
+    const id = texto(escolhido.id) ?? String(escolhido.id ?? '');
+    if (!id) return null;
+
+    const status = texto(escolhido.status) ?? '';
+    const detalhe = texto(escolhido.status_detail);
+    const pago = status === STATUS_APROVADO && detalhe === DETALHE_CREDITADO;
+    return {
+      providerChargeId: id,
+      paid: pago,
+      paidCents: pago ? reaisParaCentavos(escolhido.transaction_amount) : null,
+      feeCents: pago ? somaDasTaxas(escolhido) : null,
+      settlementDateIso: pago ? texto(escolhido.money_release_date) : null,
+      providerStatus: status,
+      providerStatusDetail: detalhe,
+    };
+  }
+
   async createCardCharge(
     input: CardOnlineChargeInput,
   ): Promise<CardOnlineCharge> {

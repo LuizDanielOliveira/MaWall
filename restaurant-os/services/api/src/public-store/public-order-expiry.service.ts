@@ -159,7 +159,19 @@ export class PublicOrderExpiryService {
       where: {
         rail: PaymentChargeRail.CARD,
         status: 'PENDING',
-        providerChargeId: { not: null },
+        /*
+         * SEM FILTRO DE `providerChargeId` — e a ausencia dele e o conserto.
+         *
+         * A primeira versao desta varredura exigia `providerChargeId: { not:
+         * null }`, e com isso deixava de fora exatamente a linha em que o
+         * dinheiro tem MAIS chance de estar preso: aquela cuja CRIACAO lancou.
+         * Nesse caminho `chargeReservedCard` devolve `unknown` sem gravar id
+         * nenhum — e a excecao aconteceu do NOSSO lado da conversa, entao ela
+         * nao prova que o provedor nao criou e cobrou o pagamento.
+         *
+         * `reconcileCardCharge` sabe achar essa linha pela referencia externa
+         * (que e o proprio id da cobranca) antes de liquidar.
+         */
         publicOrderTicketId: { not: null },
         createdAt: { lt: carencia },
       },
@@ -180,7 +192,6 @@ export class PublicOrderExpiryService {
             branchId,
             rail: PaymentChargeRail.CARD,
             status: 'PENDING',
-            providerChargeId: { not: null },
             publicOrderTicketId: { not: null },
             createdAt: { lt: carencia },
           },

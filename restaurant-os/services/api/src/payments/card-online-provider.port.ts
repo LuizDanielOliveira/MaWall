@@ -323,6 +323,30 @@ export interface CardOnlineProvider {
    * criacao; sem ele nao ha o que consultar.
    */
   consultCharge(providerChargeId: string): Promise<CardOnlineChargeStatus>;
+  /**
+   * ACHA A COBRANCA QUANDO NEM O ID DELA NOS SOBROU.
+   *
+   * O BURACO QUE ISTO FECHA e o mais traicoeiro do trilho: quando a CRIACAO da
+   * cobranca lanca — credencial recem-trocada, 4xx do provedor, timeout no meio
+   * do envio — a linha fica `PENDING` sem `providerChargeId`. E o provedor pode
+   * ter criado o pagamento assim mesmo: a excecao aconteceu do nosso lado da
+   * conversa, e nao prova que nada nasceu do lado de la.
+   *
+   * `consultCharge` nao alcanca essa linha, porque ela nao tem id para
+   * consultar. Sem esta busca, a "segunda chance" tem um furo exatamente no
+   * caso em que o dinheiro tem mais chance de estar preso: cobrado no provedor,
+   * invisivel para nos, ticket retido ate expirar.
+   *
+   * A CHAVE E O NOSSO PROPRIO ID. Toda cobranca viaja com
+   * `external_reference = charge.id` (e a mesma coisa na chave de
+   * idempotencia), entao o provedor sabe responder por ele. Devolve `null`
+   * quando nao existe pagamento nenhum com aquela referencia — que e a resposta
+   * boa: significa que a criacao realmente nao chegou, e a linha pode seguir
+   * para a expiracao sem dinheiro preso.
+   */
+  findChargeByReference(
+    externalReference: string,
+  ): Promise<(CardOnlineChargeStatus & { providerChargeId: string }) | null>;
   readonly provider: string;
   readonly environment: PixOnlineEnvironment;
   readonly accountRef: string;
