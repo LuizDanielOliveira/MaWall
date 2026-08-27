@@ -336,7 +336,17 @@ describe('cobranca de cartao — a fase 2 fora da transacao', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           status: 'FAILED',
-          settleError: 'CARD_DECLINED:INSUFFICIENT_FUNDS',
+          /*
+           * O MOTIVO CRU DO PROVEDOR ENTROU AQUI, e o balde sozinho nao volta.
+           *
+           * `INSUFFICIENT_FUNDS` e o balde que escolhe a FRASE do cliente;
+           * `cc_rejected_insufficient_amount` e o que o provedor de fato disse.
+           * Guardar so o balde obrigava o dono da loja a abrir o painel do
+           * provedor para descobrir uma informacao que ja tinha passado por
+           * este processo e sido descartada.
+           */
+          settleError:
+            'CARD_DECLINED:INSUFFICIENT_FUNDS:cc_rejected_insufficient_amount',
           cardLast4: '4321',
         }) as unknown,
       }),

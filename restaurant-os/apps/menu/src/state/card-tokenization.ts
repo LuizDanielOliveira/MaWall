@@ -651,11 +651,22 @@ export async function prepareCardPayment(input: {
  * cobranca boa por um 400 de validacao — o servidor restringe a forma dele
  * justamente porque a rota e anonima.
  *
- * A FORMA FOI MEDIDA, E A REGRA ANTERIOR RECUSAVA TUDO. Ate aqui esta linha era
- * `/^[A-Za-z0-9_-]{8,128}$/`, escrita a partir do formato que o `id` da
- * primeira resposta tem (64 hexadecimais). Nao e esse o valor que chega na
- * variavel. O `security.js` servido hoje traz o perfil cravado no proprio
- * arquivo e publica ELE:
+ * A FORMA FOI MEDIDA, E A REGRA ANTERIOR RECUSAVA O QUE CHEGA AQUI. Ate pouco
+ * tempo esta linha era `/^[A-Za-z0-9_-]{8,128}$/`, escrita a partir do formato
+ * do `id` da primeira resposta (64 hexadecimais).
+ *
+ * O PROVEDOR SERVE DOIS BUNDLES PARA A MESMA URL, e quem escolhe e o `Referer`
+ * — isto foi medido, requisicao por requisicao:
+ *
+ *   sem `Referer`, ou `Referer` de outro dominio  -> 4.940 bytes,
+ *       `MP_DEVICE_SESSION_ID = id` (64 hexadecimais)
+ *   `Referer` do NOSSO dominio                    -> 31.778 bytes,
+ *       `MP_DEVICE_SESSION_ID = dps` (o `armor.`, 231 caracteres)
+ *
+ * Um navegador que carrega o script a partir da nossa pagina SEMPRE manda o
+ * `Referer` da nossa origem. Ou seja: em producao chega o segundo. O bundle que
+ * responde ao nosso dominio traz o perfil cravado no proprio arquivo e publica
+ * ELE:
  *
  *   Z = "armor.<64 hex>...<32 hex>"        // 231 caracteres, DOIS pontos
  *   window.MP_DEVICE_SESSION_ID = dps      // = Z
@@ -675,8 +686,25 @@ export async function prepareCardPayment(input: {
  */
 function perfilDeDispositivo(): string | null {
   if (typeof window === 'undefined') return null;
-  const bruto = (window as unknown as Record<string, unknown>)
-    .MP_DEVICE_SESSION_ID;
+  const escopo = window as unknown as Record<string, unknown>;
+  const bruto =
+    escopo.MP_DEVICE_SESSION_ID ??
+    /*
+     * O SEGUNDO LUGAR ONDE O PERFIL PODE ESTAR.
+     *
+     * O provedor serve DOIS bundles diferentes de `security.js` para a mesma
+     * URL, e quem escolhe e o `Referer`. O bundle que responde ao nosso dominio
+     * publica so `MP_DEVICE_SESSION_ID`; o outro publica tambem
+     * `MELI_SESSION_ID = { meli_session_id }` e, no fluxo anonimo, chega a
+     * ZERAR `MP_DEVICE_SESSION_ID` por alguns segundos antes de repo-lo.
+     *
+     * Ler o segundo quando o primeiro falta custa uma linha e cobre tanto a
+     * janela em que o global esta zerado quanto o dia em que o provedor decidir
+     * servir o outro bundle para nos. Nao ha ambiguidade: os dois sao o mesmo
+     * identificador de sessao desta compra.
+     */
+    (escopo.MELI_SESSION_ID as Record<string, unknown> | undefined)
+      ?.meli_session_id;
   if (typeof bruto !== 'string') return null;
   const limpo = bruto.trim();
   return /^[A-Za-z0-9_.-]{8,512}$/.test(limpo) ? limpo : null;

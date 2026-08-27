@@ -1926,7 +1926,28 @@ export class PublicOrderService {
         >;
         if (typeof name !== 'string' || !name) return [];
         if (!Number.isSafeInteger(quantity) || Number(quantity) <= 0) return [];
-        if (!Number.isSafeInteger(unitPriceCents)) return [];
+        /*
+         * PRECO TEM DE SER POSITIVO, e isto e um CONSERTO DE BLOQUEADOR.
+         *
+         * `centavosParaReais`, no adapter, LANCA quando o valor nao e inteiro
+         * positivo. Ate esta linha existir, um item de R$ 0,00 — um brinde, um
+         * complemento gratis, uma linha promocional — passava por aqui, chegava
+         * em `unit_price: centavosParaReais(item.unitPriceCents)` e explodia
+         * DENTRO da montagem do corpo, antes de sair um byte.
+         *
+         * E o estrago nao era uma recusa, era pior: a excecao caia no
+         * `catch` de `chargeReservedCard`, que trata falha desconhecida como
+         * `unknown` — 202 para o cliente, cobranca PENDING para sempre, token de
+         * cartao queimado, e o pedido morrendo na expiracao sem ninguem saber
+         * por que. Um brinde no carrinho derrubava a venda inteira.
+         *
+         * O item so e DESCARTADO da lista de risco; ele continua no pedido e no
+         * valor. `additional_info` e decorativo para a analise — nunca pode ser
+         * o que impede uma cobranca de existir.
+         */
+        if (!Number.isSafeInteger(unitPriceCents) || Number(unitPriceCents) <= 0) {
+          return [];
+        }
         return [
           {
             title: name,

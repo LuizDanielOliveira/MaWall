@@ -103,6 +103,8 @@ describe('MercadoPagoCardClient risk signals', () => {
   });
 
   it('sends the items with prices in reais, as the provider expects', async () => {
+    // 2x250 + 1x60 = 560 = BASE.amountCents. A cesta TEM de fechar a conta,
+    // senao ela e omitida — ver a prova logo abaixo.
     const { corpo } = await cobrar({
       items: [
         { title: 'Traira frita', quantity: 2, unitPriceCents: 2_50 },
@@ -115,14 +117,14 @@ describe('MercadoPagoCardClient risk signals', () => {
         title: 'Traira frita',
         quantity: 2,
         unit_price: 2.5,
-        category_id: 'food',
+        category_id: 'others',
       },
       {
         id: '2',
         title: 'Refrigerante',
         quantity: 1,
         unit_price: 0.6,
-        category_id: 'food',
+        category_id: 'others',
       },
     ]);
   });
@@ -221,27 +223,22 @@ describe('MercadoPagoCardClient risk signals', () => {
     const { corpo } = await cobrar({ statementDescriptor: 'Traíra & Cia' });
     expect(corpo.statement_descriptor).toBe('Traira Cia');
 
+    /*
+     * TREZE, e nao 22: treze e o unico numero que o provedor publica ("um texto
+     * de ate 13 caracteres que sera exibido na fatura"). O 22 era heranca do
+     * trilho anterior, e um descritor acima do limite nao volta como erro — ele
+     * e truncado do lado de la, em lugar que ninguem escolheu.
+     */
     const longo = await cobrar({
       statementDescriptor: 'Restaurante do Seu Joao da Esquina',
     });
     expect(String(longo.corpo.statement_descriptor).length).toBeLessThanOrEqual(
-      22,
+      13,
     );
 
     // Nada legivel sobrando: o campo some, em vez de ir vazio.
     const vazio = await cobrar({ statementDescriptor: '!!!' });
     expect(vazio.corpo).not.toHaveProperty('statement_descriptor');
-  });
-
-  it('tags every item as food, so the provider has a ramo to compare against', async () => {
-    /*
-     * Um ticket de R$ 40 e banal num restaurante e estranho numa loja de
-     * eletronicos. Sem categoria, o antifraude nao tem com o que comparar.
-     */
-    const { corpo } = await cobrar({
-      items: [{ title: 'Traira frita', quantity: 1, unitPriceCents: 4_000 }],
-    });
-    expect(corpo.additional_info.items[0].category_id).toBe('food');
   });
 
   it('retries WITHOUT the challenge only when the provider names that field', async () => {
@@ -274,6 +271,29 @@ describe('MercadoPagoCardClient risk signals', () => {
     );
   });
 
+  it('the silent fallback is over: uma conta sem 3DS deixa marca no resultado', async () => {
+    /*
+     * O DEFEITO QUE ESTA PROVA FECHA ERA MEU, e ele era do tipo mais caro: o
+     * recuo protegia a loja de um 400 e, no mesmo gesto, ESCONDIA que o 3DS
+     * estava desligado naquela conta.
+     *
+     * Sem 3DS o antifraude do provedor nao tem para onde escalar uma compra de
+     * risco — a unica saida dele e recusar. Uma loja podia passar semanas
+     * levando `cc_rejected_high_risk` com o unico mecanismo de escape
+     * desativado, e nao havia UM lugar no sistema inteiro que dissesse isso.
+     */
+    const semRecuo = await cobrarComRespostas([
+      { status: 201, body: RESPOSTA_APROVADA },
+    ]);
+    expect(semRecuo.resultado.challengeRequested).toBe(true);
+
+    const comRecuo = await cobrarComRespostas([
+      { status: 400, body: { message: 'invalid parameter three_d_secure_mode' } },
+      { status: 201, body: RESPOSTA_APROVADA },
+    ]);
+    expect(comRecuo.resultado.challengeRequested).toBe(false);
+  });
+
   it('does NOT retry on a 400 about anything else: uma segunda recusa esconderia a causa', async () => {
     /*
      * Cartao invalido, token vencido, valor fora da faixa — nenhum deles seria
@@ -293,6 +313,76 @@ describe('MercadoPagoCardClient risk signals', () => {
         { status: 502, body: { message: 'three_d_secure_mode' } },
       ]),
     ).rejects.toThrow();
+  });
+
+  it('BLOQUEADOR: um item de R$ 0,00 nao pode derrubar a cobranca', async () => {
+    /*
+     * O DEFEITO ERA MEU E NAO ERA UMA RECUSA — ERA PIOR.
+     *
+     * `centavosParaReais` LANCA quando o valor nao e inteiro positivo. Com
+     * `items` viajando, um brinde de R$ 0,00 no carrinho estourava a excecao
+     * DENTRO da montagem do corpo, antes de sair um byte. Ela caia no `catch`
+     * de `chargeReservedCard`, virava desfecho `unknown`, e o resultado era
+     * 202 para o cliente com a cobranca PENDING para sempre e o pedido morrendo
+     * na expiracao. Um brinde derrubava a venda.
+     *
+     * A regra: `additional_info` e DECORATIVO para a analise de risco, e um
+     * campo decorativo nunca pode ser o que impede uma cobranca de existir.
+     */
+    const { corpo } = await cobrar({
+      amountCents: 5_60,
+      items: [
+        { title: 'Traira frita', quantity: 1, unitPriceCents: 5_60 },
+        { title: 'Brinde do dia', quantity: 1, unitPriceCents: 0 },
+      ],
+    });
+    // A cobranca SAIU (chegar aqui ja prova que nada lancou), o item zerado foi
+    // descartado, e o que sobrou continua fechando a conta.
+    expect(corpo.additional_info.items).toHaveLength(1);
+    expect(corpo.additional_info.items[0].title).toBe('Traira frita');
+  });
+
+  it('a cesta que NAO fecha a conta e omitida: calar e melhor que mentir', async () => {
+    /*
+     * `items` traz so produto e complemento; o valor cobrado e o TOTAL do
+     * ticket, que soma taxa de entrega e subtrai cupom. Uma cesta de R$ 5,00
+     * junto de uma cobranca de R$ 5,60 diz ao motor de risco que a conta nao
+     * bate — e inconsistencia e SINAL, enquanto ausencia e neutra.
+     */
+    const { corpo } = await cobrar({
+      amountCents: 5_60,
+      buyerName: 'Maria Souza',
+      items: [{ title: 'Traira frita', quantity: 1, unitPriceCents: 5_00 }],
+    });
+    expect(corpo.additional_info ?? {}).not.toHaveProperty('items');
+    // O resto do bloco sobrevive: o comprador continua descrito.
+    expect(corpo.additional_info?.payer).toBeDefined();
+  });
+
+  it('a categoria e uma que o provedor realmente publica', async () => {
+    /*
+     * MEDIDO: GET https://api.mercadopago.com/item_categories devolve 23 ids e
+     * `food` NAO esta entre eles. O campo nao e validado — o provedor aceitava
+     * `food` com 2xx —, e era exatamente por isso que o erro era invisivel:
+     * valor fora do vocabulario e ruido com cara de sinal.
+     */
+    const { corpo } = await cobrar({
+      amountCents: 4_000,
+      items: [{ title: 'Traira frita', quantity: 1, unitPriceCents: 4_000 }],
+    });
+    expect(corpo.additional_info.items[0].category_id).toBe('others');
+    expect(corpo.additional_info.items[0].category_id).not.toBe('food');
+  });
+
+  it('nome de uma palavra so NAO ganha sobrenome inventado', async () => {
+    /*
+     * Isto devolvia { first_name: 'Maria', last_name: 'Maria' }. Nome repetido
+     * nos dois campos e padrao de dado sintetico — a assinatura que o
+     * antifraude procura. Melhor mandar so o que existe.
+     */
+    const { corpo } = await cobrar({ buyerName: 'Maria' });
+    expect(corpo.additional_info.payer.first_name).toBe('Maria');
+    expect(corpo.additional_info.payer).not.toHaveProperty('last_name');
   });
 
   it('omits additional_info entirely rather than claiming an empty order', async () => {
@@ -323,8 +413,8 @@ describe('MercadoPagoCardClient risk signals', () => {
       },
     };
     const client = new MercadoPagoCardClient(CREDENCIAL, http);
-    await client.createCardCharge({ ...BASE } as never);
-    return { pedidos };
+    const resultado = await client.createCardCharge({ ...BASE } as never);
+    return { pedidos, resultado };
   }
 
   async function cobrar(extra: Record<string, unknown>) {
