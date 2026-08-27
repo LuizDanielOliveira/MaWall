@@ -81,6 +81,22 @@ test('busca sem resultado devolve lista vazia, nao o cardapio', () => {
   assert.deepEqual(filterMenu(MENU, 'pizza'), []);
 });
 
+test('featured atravessa o filtro — e so a bandeira booleana verdadeira', () => {
+  // O servidor entrega as destacadas primeiro no array; a bandeira existe para
+  // a tela dar OUTRA APARENCIA a secao, nunca outra posicao. Antes desta frente
+  // `filterMenu` descartava o campo e o destaque morria aqui em silencio.
+  const destacado: MenuCategory[] = [
+    { id: 'c0', name: 'Combos', featured: true, items: [item({ id: 'p9', name: 'Combo Duplo' })] },
+    ...MENU,
+  ];
+  const sections = filterMenu(destacado, '');
+  assert.deepEqual(sections.map((section) => section.featured), [true, false, false]);
+  // Com busca, a secao que sobrevive mantem a bandeira.
+  assert.equal(filterMenu(destacado, 'combo')[0]?.featured, true);
+  // API antiga (sem o campo) e valores nao-booleanos nunca viram destaque.
+  assert.equal(filterMenu(MENU, '')[0]?.featured, false);
+});
+
 test('pedido minimo: quanto falta e a proporcao', () => {
   const state = minimumOrderState(1200, 2000);
   assert.equal(state.required, true);

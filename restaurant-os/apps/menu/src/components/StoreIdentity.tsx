@@ -81,13 +81,21 @@ function StoreCover({ store }: { store: Store }) {
         alt=""
         width={1200}
         height={630}
-        sizes="(max-width: 1344px) 100vw, 1344px"
+        sizes="100vw"
         loading="eager"
         fetchPriority="high"
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
       />
+      {/*
+        O VÉU (scrim) é um IRMÃO absoluto da imagem, nunca um pai de texto:
+        `background-image`/gradiente em ANCESTRAL de texto torna o contraste
+        IMENSURÁVEL e reprova a catraca do gate de navegador. Por isso o texto
+        do hero mora FORA da capa, logo abaixo dela — o véu só assenta a foto
+        na página e dá chão para a logo sobreposta.
+      */}
+      <i className="shop-cover__scrim" />
     </div>
   );
 }
@@ -146,10 +154,17 @@ function closedReason(reason: string | null): string | null {
 export function StoreHero({
   store,
   availability,
+  skeletonVisible = true,
   onOpenInfo,
 }: {
   store: Store | null;
   availability: StoreAvailabilityObservation;
+  /**
+   * O esqueleto é ADIADO pelo App: carga rápida pinta direto o cabeçalho
+   * real (nenhuma troca, nenhum salto de layout); só a carga lenta ganha o
+   * esqueleto — sobre a página ainda vazia, onde nada existente se move.
+   */
+  skeletonVisible?: boolean;
   onOpenInfo: () => void;
 }) {
   const open = availability.state === 'open';
@@ -163,6 +178,7 @@ export function StoreHero({
       : null;
 
   if (!store) {
+    if (!skeletonVisible) return null;
     return (
       <header className="shop-identity" aria-busy="true">
         <div className="shop-identity__inner">
@@ -171,6 +187,17 @@ export function StoreHero({
             <div className="shop-skeleton shop-skeleton--title" />
             <div className="shop-skeleton shop-skeleton--line" />
           </div>
+          {/*
+            O BOTAO REAL, desabilitado — nao um retangulo cinza. O motivo e
+            CLS: em 360px o botao nao cabe na primeira linha e QUEBRA para uma
+            segunda; um placeholder de largura chutada quebra diferente do
+            botao de verdade e o cabecalho muda de altura quando os dados
+            chegam — a pagina inteira pula sob o dedo. O botao real quebra
+            IGUAL nos dois estados, em qualquer largura e escala de texto.
+          */}
+          <button type="button" className="shop-identity__info" disabled>
+            {t.store.infoAction}
+          </button>
         </div>
       </header>
     );
@@ -206,14 +233,37 @@ export function StoreHero({
               em quanto tempo fica pronto.
             */}
             <p className="shop-identity__ops">
-              <span
-                className={
-                  open ? 'shop-state-dot is-open' : 'shop-state-dot is-closed'
-                }
-              >
-                <i aria-hidden="true" />
-                {stateLabelOf(availability)}
-              </span>
+              {/*
+                O ESTADO AINDA NAO CONFERIDO e um PILL de largura fixa, nao a
+                frase "Conferindo se esta aberto". O motivo e CLS medido: a
+                frase longa QUEBRA a linha de operacao (e empurra o botao de
+                informacoes para outra fileira), e quando o status chega o
+                rotulo encolhe para "Aberto agora" — a linha desquebra, o
+                prazo salta 114px de coluna e a pagina inteira sobe 27px sem
+                nenhum gesto do cliente. O gate mediu exatamente esse pulo
+                como 0.125 de CLS. O pill tem a largura do rotulo final, entao
+                o header nasce com a geometria em que vai ficar; a frase
+                continua existindo para o leitor de tela, onde nunca quebrou
+                linha nenhuma.
+              */}
+              {availability.state === 'unknown' ? (
+                <>
+                  <span
+                    className="shop-skeleton shop-ops-pending"
+                    aria-hidden="true"
+                  />
+                  <span className="shop-sr">{stateLabelOf(availability)}</span>
+                </>
+              ) : (
+                <span
+                  className={
+                    open ? 'shop-state-dot is-open' : 'shop-state-dot is-closed'
+                  }
+                >
+                  <i aria-hidden="true" />
+                  {stateLabelOf(availability)}
+                </span>
+              )}
               <span aria-hidden="true">·</span>
               <span>
                 {t.store.prepReady(store.prepMinutes.min, store.prepMinutes.max)}

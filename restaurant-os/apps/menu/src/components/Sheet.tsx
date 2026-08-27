@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { prefersReducedMotion } from '../state/motion';
 import { t } from '../strings';
 
 /**
@@ -61,8 +62,50 @@ export function Sheet({
    */
   const [dragged, setDragged] = useState(false);
   const grab = useRef<{ pointerId: number; startY: number } | null>(null);
+  /**
+   * A camada está SAINDO — a coreografia de saída toca antes de o `onClose`
+   * real desmontar tudo.
+   *
+   * Só animação, nada de mecânica: foco, `inert` e a devolução do acionador
+   * continuam no cleanup do efeito, que roda no desmonte de verdade. Enquanto
+   * a saída toca, `pointer-events` morre no CSS — a camada que está indo
+   * embora não pode aceitar um segundo toque.
+   *
+   * As leis do movimento: sair é mais rápido que entrar (saída em
+   * `--store-dur-standard` + `--store-ease-exit`; a entrada usa
+   * `--store-dur-hero` + spring). Quem pediu movimento reduzido fecha JÁ —
+   * esperar uma animação invisível seria cobrar o custo sem entregar o
+   * sentido. O fechamento por ARRASTO também fecha já: o dedo acabou de levar
+   * a camada até embaixo, e tocar uma segunda descida por cima do gesto seria
+   * animar o que o próprio gesto já animou.
+   */
+  const [closing, setClosing] = useState(false);
+  const exitTimer = useRef(0);
 
   closeRef.current = onClose;
+
+  const requestClose = () => {
+    if (closing) return;
+    if (prefersReducedMotion()) {
+      closeRef.current();
+      return;
+    }
+    // A duração vem do TOKEN, lida na hora — nenhum número novo aqui. Sem
+    // token legível não há espera inventada: fecha imediatamente.
+    const duration = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue(
+        '--store-dur-standard',
+      ),
+    );
+    if (!Number.isFinite(duration) || duration <= 0) {
+      closeRef.current();
+      return;
+    }
+    setClosing(true);
+    exitTimer.current = window.setTimeout(() => closeRef.current(), duration);
+  };
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
@@ -89,7 +132,9 @@ export function Sheet({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        closeRef.current();
+        // Pela coreografia de saída — o fechamento REAL continua sendo o
+        // `onClose` do dono, chamado quando a animação acaba.
+        requestCloseRef.current();
         return;
       }
       if (event.key !== 'Tab') return;
@@ -124,6 +169,7 @@ export function Sheet({
     return () => {
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('focusin', containFocus, true);
+      window.clearTimeout(exitTimer.current);
       document.body.style.overflow = previousOverflow;
       for (const { element, wasInert } of inerted) element.inert = wasInert;
       // Devolver o foco é o que faz o teclado continuar de onde parou em vez de
@@ -135,9 +181,9 @@ export function Sheet({
   return (
     <div
       ref={layerRef}
-      className="shop-sheet"
+      className={closing ? 'shop-sheet is-closing' : 'shop-sheet'}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) requestClose();
       }}
     >
       <div
@@ -148,7 +194,10 @@ export function Sheet({
         aria-labelledby={titleId}
         aria-describedby={subtitle ? descId : undefined}
         style={
-          dragged
+          // Durante a saída o inline `animation: none` do arrasto SOLTA a
+          // animação: `is-closing` troca o nome dos keyframes, então soltar
+          // aqui toca a descida — nunca a entrada de novo.
+          dragged && !closing
             ? { transform: `translateY(${pulled}px)`, animation: 'none' }
             : undefined
         }
@@ -202,7 +251,7 @@ export function Sheet({
           <button
             type="button"
             className="shop-sheet__close"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label={t.item.close}
           >
             <svg viewBox="0 0 20 20" aria-hidden="true">
