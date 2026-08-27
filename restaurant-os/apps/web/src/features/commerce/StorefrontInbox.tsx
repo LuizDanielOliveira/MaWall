@@ -7,7 +7,9 @@ import {
   storefrontTrackingUrl,
   whatsAppNoticeHref,
 } from "../../components/delivery/customer-notice.js";
-import { formatAge, formatCurrency } from "../../ui/formatters";
+import { deriveRemoteDataState } from "../../lib/remote-data-state";
+import { useOnlineStatus } from "../../components/remote-data/RemoteDataBoundary";
+import { formatAge, formatCurrency, formatDateTime } from "../../ui/formatters";
 import "./storefront-inbox.css";
 
 type Props = {
@@ -72,14 +74,20 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   const reviewAuthorityRef = useRef(canReview);
   reviewAuthorityRef.current = canReview;
 
-  const { data, isLoading } = useQuery({
+  const inbox = useQuery({
     queryKey: ["storefront-inbox"],
     queryFn: () => api.storefront.inbox(token as string),
     enabled: Boolean(token) && canReview,
     // A espera do cliente e contada em minutos na tela; sem atualizar, o
     // numero congela e o operador subestima o atraso.
     refetchInterval: 30_000,
+    // Contrato de cadencia UI-01: em aba oculta o poll pausa e o focus
+    // refetch cobre o retorno. Quem precisa ouvir em segundo plano e a
+    // CAMPAINHA (StorefrontAlert), que tem observer proprio da mesma chave.
+    refetchIntervalInBackground: false,
   });
+  const { data } = inbox;
+  const online = useOnlineStatus();
 
   const accept = useMutation({
     mutationFn: (ticketId: string) => {
@@ -120,6 +128,37 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     () => (canReview ? (data ?? []) : []),
     [canReview, data],
   );
+
+  /**
+   * P0-08 — autoridade da fila pelo kernel da casa (`remote-data-state`).
+   *
+   * Esta fila e de pedidos JA PAGOS pelo link publico. Antes, qualquer falha
+   * de rede virava `data ?? []` e a tela imprimia "Nenhum pedido aguardando"
+   * — um vazio inventado, com autoridade, em cima de erro. Foi exatamente
+   * isso que cegou o dono durante um incidente real.
+   *
+   * A janela de 45s cobre o proprio `refetchInterval` de 30s: um poll de
+   * fundo saudavel nao rebaixa a fila para "stale" a cada volta, mas dado
+   * mais velho que a janela (aba suspensa, rede caida) deixa de sustentar a
+   * afirmacao de fila vazia.
+   */
+  const remoteState = deriveRemoteDataState({
+    signals: [inbox],
+    hasData: data !== undefined,
+    isEmpty: tickets.length === 0,
+    online,
+    staleAfterMs: 45_000,
+  });
+  // Hora da ultima lista BOA: e o que separa "nao sei desde 14:32" de um
+  // "nao sei" sem chao nenhum.
+  const lastSyncAt = inbox.dataUpdatedAt;
+  const failedHard = remoteState === "failed" || remoteState === "unavailable";
+  // Cache vivo + falha de disponibilidade (ou aba offline): a lista anterior
+  // continua util, mas a tela diz que ela e passado — nunca a finge fresca.
+  const degraded =
+    !failedHard &&
+    data !== undefined &&
+    (inbox.isError || remoteState === "offline-stale");
 
   useEffect(() => {
     if (canReview) return;
@@ -173,7 +212,46 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
 
   if (!canReview) return null;
 
-  if (!isLoading && tickets.length === 0) {
+  // Falha sem lista aproveitavel (rede/servidor sem cache, ou um veredito
+  // autoritativo como 401/403, que revoga o cache): a falha aparece COMO
+  // falha, com o caminho de volta. Nunca como fila vazia.
+  if (failedHard) {
+    return (
+      <section className="sfi">
+        <header className="sfi__head">
+          <h3 className="sfi__title">Pedidos do link</h3>
+        </header>
+        <div className="sfi__load-failed" role="alert">
+          <p className="sfi__load-failed-title">
+            {t("orders.storefrontInbox.loadFailed")}
+          </p>
+          <p className="sfi__load-failed-body">
+            {t("orders.storefrontInbox.loadFailedBody")}
+          </p>
+          {lastSyncAt > 0 ? (
+            <p className="sfi__load-failed-sync">
+              {t("orders.storefrontInbox.lastSync", {
+                timestamp: formatDateTime(lastSyncAt),
+              })}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="sfi__btn sfi__btn--retry"
+            disabled={inbox.isFetching}
+            onClick={() => void inbox.refetch()}
+          >
+            {t("orders.storefrontInbox.retry")}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  // "Nenhum pedido aguardando" e uma afirmacao com autoridade: so sai depois
+  // de um sucesso FRESCO do servidor (ready-empty), nunca por cache ausente,
+  // falha engolida ou dado vencido.
+  if (remoteState === "ready-empty") {
     return (
       <section className="sfi">
         <header className="sfi__head">
@@ -195,6 +273,27 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
           <span className="sfi__badge">{tickets.length}</span>
         ) : null}
       </header>
+
+      {degraded ? (
+        <div className="sfi__degraded" role="alert">
+          <p className="sfi__degraded-text">
+            {t("orders.storefrontInbox.staleWarn")}
+            {lastSyncAt > 0
+              ? ` ${t("orders.storefrontInbox.lastSync", {
+                  timestamp: formatDateTime(lastSyncAt),
+                })}`
+              : null}
+          </p>
+          <button
+            type="button"
+            className="sfi__btn sfi__btn--retry"
+            disabled={inbox.isFetching}
+            onClick={() => void inbox.refetch()}
+          >
+            {t("orders.storefrontInbox.retry")}
+          </button>
+        </div>
+      ) : null}
 
       {failure ? (
         <p className="sfi__failure" role="alert">
