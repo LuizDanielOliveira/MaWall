@@ -106,6 +106,21 @@ const GLOBAL_SWEEP_ALLOWLIST = [
       "pedido que o cliente pagou e que ninguém entregou à loja. Ambas leem apenas " +
       "as chaves de escopo e a contagem; o trabalho roda uma filial por vez.",
   },
+  {
+    file: "services/api/src/public-store/public-order-expiry.service.ts",
+    model: "PaymentCharge",
+    operation: "groupBy",
+    reason:
+      "A TERCEIRA varredura do arquivo, e ela existe por um buraco medido em " +
+      "produção: o trilho do cartão não tinha conciliação nenhuma. Ele liquidava " +
+      "só na resposta síncrona da cobrança, então `in_process`, um soluço de rede " +
+      "ou um 5xx deixavam a cobrança PENDING para sempre — e o ticket do pedido " +
+      "RETIDO junto, invisível na fila, na cozinha e na lista. O cliente pagou, a " +
+      "tela dele dizia \"aguardando a confirmação da loja\", e a loja nunca soube " +
+      "que ele existia. `reconcileStuckCardCharges` descobre QUAIS (tenant, filial) " +
+      "têm cobrança de cartão presa; lê apenas as chaves de escopo e a contagem, e " +
+      "reconsulta o provedor uma filial por vez, com escopo explícito.",
+  },
 ];
 
 const OPERATIONS = new Set([

@@ -277,11 +277,52 @@ export interface CardOnlineCharge {
 }
 
 /**
+ * O QUE O PROVEDOR DIZ SOBRE UMA COBRANCA QUE JA EXISTE.
+ *
+ * A PECA QUE FALTAVA NO TRILHO DO CARTAO, e a ausencia dela custou um pedido
+ * pago que a loja nunca viu.
+ *
+ * O Pix sempre teve duas chances de liquidar: a notificacao do provedor e uma
+ * varredura que RECONSULTA quando a notificacao nao chega. O cartao tinha uma
+ * so — a resposta sincrona de `createCardCharge`. Qualquer desfecho que nao
+ * fosse `approved` + `accredited` naquele instante virava `IN_PROCESS`, e dali
+ * nao saia mais: `resolveAuthoritativeProvider` resolvia o provedor de PIX para
+ * toda cobranca do Mercado Pago, entao uma cobranca de CARTAO ou era consultada
+ * pelo endpoint errado ou nao era consultada de jeito nenhum.
+ *
+ * O resultado e o pior estado que este produto pode produzir: dinheiro cobrado
+ * do cliente, ticket retido para sempre, e nenhuma tela em lugar nenhum
+ * dizendo que ele existe.
+ *
+ * A FORMA E A MESMA DO PIX de proposito (`paid`, `paidCents`, `feeCents`,
+ * `settlementDateIso`): quem liquida ja sabe ler esse formato, e um segundo
+ * formato para a mesma pergunta seria a garantia de que um dos dois envelhece
+ * errado.
+ */
+export interface CardOnlineChargeStatus {
+  paid: boolean;
+  paidCents: number | null;
+  feeCents: number | null;
+  settlementDateIso: string | null;
+  /** Status cru do provedor, para auditoria. Nunca vai para o cliente. */
+  providerStatus: string;
+  providerStatusDetail: string | null;
+}
+
+/**
  * Um provedor JA AMARRADO a uma conta. Nenhum metodo recebe escopo: quando
  * voce tem esta instancia, "de quem e o dinheiro?" ja foi respondido e nao
  * pode mais ser respondido errado.
  */
 export interface CardOnlineProvider {
+  /**
+   * RECONSULTA UMA COBRANCA QUE JA EXISTE — a segunda chance do cartao.
+   *
+   * Chamado pela varredura de conciliacao quando a cobranca ficou `PENDING`
+   * alem do razoavel. O `providerChargeId` e o id que o provedor devolveu na
+   * criacao; sem ele nao ha o que consultar.
+   */
+  consultCharge(providerChargeId: string): Promise<CardOnlineChargeStatus>;
   readonly provider: string;
   readonly environment: PixOnlineEnvironment;
   readonly accountRef: string;

@@ -18,6 +18,8 @@ import { PublicOrderExpiryService } from './public-order-expiry.service';
 import { PublicOrderInboxController } from './public-order-inbox.controller';
 import { PublicOrderInboxService } from './public-order-inbox.service';
 import { PUBLIC_ORDER_RELEASE } from '../payments/public-order-release.port';
+import { CARD_CHARGE_RECONCILER } from '../payments/card-charge-reconciler.port';
+import { PaymentChargesService } from '../payments/payment-charges.service';
 import { PublicOrderService } from './public-order.service';
 import { PublicStoreResolverService } from './public-store-resolver.service';
 import { PublicStoreController } from './public-store.controller';
@@ -108,6 +110,22 @@ import { StorefrontAdminService } from './storefront-admin.service';
     {
       provide: PUBLIC_ORDER_RELEASE,
       useExisting: PublicOrderInboxService,
+    },
+    /*
+     * QUEM RECONSULTA UMA COBRANCA DE CARTAO PRESA — ver
+     * `CardChargeReconciler`.
+     *
+     * `useExisting` e nao `useClass`, mesma razao do token acima: precisa ser a
+     * MESMA instancia que o resto do processo usa, senao a varredura liquidaria
+     * contra um segundo `PaymentChargesService` com estado proprio.
+     *
+     * `PaymentChargesService` vem de `PaymentsModule`, que este modulo ja
+     * importa — entao aqui nao ha dependencia nova, so um nome para a que ja
+     * existia.
+     */
+    {
+      provide: CARD_CHARGE_RECONCILER,
+      useExisting: PaymentChargesService,
     },
     PublicOrderExpiryService,
     StorefrontAdminService,
