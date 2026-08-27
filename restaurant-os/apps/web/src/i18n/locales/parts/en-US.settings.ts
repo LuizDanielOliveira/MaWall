@@ -258,6 +258,9 @@ const enUSSettings = {
         "An address of your own to share with customers. Whoever opens it sees the menu and orders without an account.",
       loading: "Loading…",
       saveFailed: "Could not save.",
+      // One per completed mutation: each field saves on blur on its own and,
+      // without this, "saved" and "nothing happened" looked identical.
+      saved: "Change saved. The store already answers with the new value.",
       loadFailed:
         "Could not load the public link settings. Nothing here was changed — try again.",
       address: {
@@ -295,6 +298,15 @@ const enUSSettings = {
       minOrder: "Minimum order",
       prepMin: "Prep time — minimum",
       prepMax: "Prep time — maximum",
+      // The inverted pair blocked at the field, with the number that would
+      // fix it: the generic "out of range" line does not work here, because
+      // the range is the OTHER field, not the DTO.
+      prepOrder: {
+        minAboveMax:
+          "The minimum cannot exceed the maximum, currently {{max}} min.",
+        maxBelowMin:
+          "The maximum cannot go below the minimum, currently {{min}} min.",
+      },
       unitCurrency: "currency",
       unitMinutes: "min",
       notice: {
@@ -362,7 +374,7 @@ const enUSSettings = {
             "Installments delay payout: the provider deposits one instalment at a time. At 1x the customer pays in full.",
           minInstallment: "Minimum per installment",
           minInstallmentHint:
-            "Below this the store does not offer the installment. Zero allows any amount.",
+            "Below this the store does not offer the installment. Zero allows any amount; the ceiling is the largest order the link accepts — above it no installment could exist.",
           releaseNotice:
             "Card stays saved as a preference and only shows up for customers once the feature is released for your account.",
         },
@@ -424,6 +436,15 @@ const enUSSettings = {
         descriptionPlaceholder:
           "E.g.: fresh pasta every day and a wood-fired oven since 1998.",
         counter: "{{chars}} of {{max}} characters",
+        phoneLabel: "Contact phone",
+        // Says WHERE the customer sees it — including the error screens,
+        // which without a phone tell the customer to "contact the store"
+        // with no way to do it.
+        phoneHint:
+          "Shown in the store contact block and on the link error screens — this is the number the customer calls when the order goes wrong. Leave it empty to show no phone.",
+        phonePlaceholder: "(11) 98765-4321",
+        phoneTooShort:
+          "A number with fewer than 8 digits does not show up in the store: the customer would not see this phone.",
         previewTitle: "Preview",
         previewHint:
           "This is what the customer sees. An address that fails to load falls back the same way here and there.",
@@ -591,8 +612,13 @@ const enUSSettings = {
     personalization: {
       kicker: "Personalization",
       title: "System color",
+      // The TRUE reach: the color also crosses over to the public store
+      // (accentColor in the link payload). The old text said "the whole
+      // operation" and owners changed the store's face without knowing.
       subtitle:
-        "Choose the Restaurant OS action color. It applies across the whole operation, in light and dark themes.",
+        "Choose the Restaurant OS action color. It applies across the whole operation and to your online store, in light and dark themes.",
+      publicScope:
+        "This changes your online store too: whoever opens your public ordering link will see this color on buttons and highlights.",
       previewLight: "Light",
       previewDark: "Dark",
       previewAction: "Action",

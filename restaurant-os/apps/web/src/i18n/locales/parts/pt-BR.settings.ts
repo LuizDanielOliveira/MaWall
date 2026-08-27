@@ -268,6 +268,9 @@ const ptBRSettings = {
         "Um endereço só seu para compartilhar com seus clientes. Quem abrir vê o cardápio e faz o pedido sem precisar de conta.",
       loading: "Carregando…",
       saveFailed: "Não foi possível salvar.",
+      // Um por mutação concluída: cada campo grava sozinho no blur e, sem
+      // isto, "salvou" e "nada aconteceu" eram indistinguíveis na tela.
+      saved: "Alteração salva. A loja já responde com o novo valor.",
       loadFailed:
         "Não foi possível carregar as configurações do link público. Nada aqui foi alterado — tente de novo.",
       address: {
@@ -305,6 +308,15 @@ const ptBRSettings = {
       minOrder: "Pedido mínimo",
       prepMin: "Preparo — mínimo",
       prepMax: "Preparo — máximo",
+      // O par invertido barrado no campo, com o número que o resolveria: a
+      // frase genérica "fora da faixa" não serve, porque a faixa aqui é o
+      // OUTRO campo, não o DTO.
+      prepOrder: {
+        minAboveMax:
+          "O mínimo não pode passar o máximo, que hoje é {{max}} min.",
+        maxBelowMin:
+          "O máximo não pode ficar abaixo do mínimo, que hoje é {{min}} min.",
+      },
       unitCurrency: "moeda",
       unitMinutes: "min",
       notice: {
@@ -387,7 +399,7 @@ const ptBRSettings = {
             "Parcelar adia o repasse: o provedor deposita por parcela. Em 1x o cliente paga à vista.",
           minInstallment: "Valor mínimo por parcela",
           minInstallmentHint:
-            "Abaixo disso a loja não oferece a parcela. Zero libera qualquer valor.",
+            "Abaixo disso a loja não oferece a parcela. Zero libera qualquer valor; o teto é o maior pedido que o link aceita — acima dele nenhuma parcela existiria.",
           releaseNotice:
             "O cartão fica guardado como preferência e só aparece para o cliente quando o recurso for liberado para a sua conta.",
         },
@@ -457,6 +469,14 @@ const ptBRSettings = {
         descriptionPlaceholder:
           "Ex.: massa fresca todo dia e forno a lenha desde 1998.",
         counter: "{{chars}} de {{max}} caracteres",
+        phoneLabel: "Telefone de contato",
+        // Diz ONDE o cliente vê — inclusive nas telas de erro, que sem
+        // telefone mandam "falar com a loja" sem dizer como.
+        phoneHint:
+          "Aparece no bloco de contato da loja e nas telas de erro do link — é para este número que o cliente liga quando o pedido não sai. Deixe vazio para não mostrar telefone.",
+        phonePlaceholder: "(11) 98765-4321",
+        phoneTooShort:
+          "Número com menos de 8 dígitos não aparece na loja: o cliente não veria este telefone.",
         previewTitle: "Prévia",
         previewHint:
           "É isto que o cliente vê. Endereço que não carrega cai no mesmo lugar aqui e lá.",
@@ -622,8 +642,13 @@ const ptBRSettings = {
     personalization: {
       kicker: "Personalização",
       title: "Cor do sistema",
+      // O alcance VERDADEIRO: a cor também atravessa para a loja pública
+      // (accentColor no payload do link). O texto antigo dizia "toda a
+      // operação" e o dono mudava a cara da loja sem ter como saber.
       subtitle:
-        "Escolha a cor de ação do Restaurant OS. Ela vale para toda a operação, no tema claro e escuro.",
+        "Escolha a cor de ação do Restaurant OS. Ela vale para toda a operação e também para a sua loja online, no tema claro e escuro.",
+      publicScope:
+        "Isto muda a sua loja online também: quem abrir o link público de pedidos passa a ver esta cor nos botões e destaques.",
       previewLight: "Claro",
       previewDark: "Escuro",
       previewAction: "Ação",

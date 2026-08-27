@@ -57,6 +57,26 @@ function isInsecureUrl(raw: string) {
   return /^http:\/\//i.test(raw.trim());
 }
 
+/**
+ * Mascara LEVE do telefone: deixa passar so digito, espaco, parenteses, "+" e
+ * hifen, no teto de 24 do banco (`publicStoreContactPhone` e `VarChar(24)`,
+ * `MaxLength(24)` no DTO). Nao formata sozinha — DDI, ramal e "ou WhatsApp"
+ * nao cabem numa mascara rigida, e o dono sabe escrever o proprio numero.
+ */
+function sanitizePhone(raw: string) {
+  return raw.replace(/[^\d()+\-\s]/g, "").slice(0, 24);
+}
+
+/**
+ * A MESMA regua da loja publica (`apps/menu/src/components/StoreContact.tsx`):
+ * com menos de 8 digitos o numero e tratado como rabisco e NAO aparece para o
+ * cliente. Repetir a regua aqui e o que permite avisar em vez de gravar um
+ * telefone que silenciosamente nao existe na vitrine.
+ */
+function phoneDigits(raw: string) {
+  return raw.replace(/\D/g, "");
+}
+
 export function StorefrontIdentityBlock({
   data,
   storeName,
@@ -75,6 +95,7 @@ export function StorefrontIdentityBlock({
   const [descriptionDraft, setDescriptionDraft] = useState(
     data.description ?? "",
   );
+  const [phoneDraft, setPhoneDraft] = useState(data.contactPhone ?? "");
 
   useEffect(() => setLogoDraft(data.logoUrl ?? ""), [data.logoUrl]);
   useEffect(() => setCoverDraft(data.coverUrl ?? ""), [data.coverUrl]);
@@ -82,6 +103,13 @@ export function StorefrontIdentityBlock({
     () => setDescriptionDraft(data.description ?? ""),
     [data.description],
   );
+  useEffect(() => setPhoneDraft(data.contactPhone ?? ""), [data.contactPhone]);
+
+  // Aviso, e nao bloqueio: o servidor aceita o numero curto, mas a loja o
+  // esconde. Gravar avisando e melhor que recusar — o dono pode estar colando
+  // por partes — e o aviso sobrevive ao refetch porque o valor curto volta.
+  const phoneTooShort =
+    phoneDraft.trim().length > 0 && phoneDigits(phoneDraft).length < 8;
 
   return (
     <section className="sfp__block" aria-labelledby="sfp-identity-title">
@@ -171,6 +199,52 @@ export function StorefrontIdentityBlock({
             chars: descriptionDraft.length,
             max: DESCRIPTION_MAX,
           })}
+        </p>
+      </div>
+
+      {/*
+        O TELEFONE QUE A LOJA JA MOSTRAVA SEM NINGUEM PODER GRAVAR.
+
+        `publicStoreContactPhone` existia inteiro no servidor — DTO, escrita,
+        leitura — e a vitrine o consome em CINCO pontos: o bloco de contato e
+        as telas de erro, que sem ele mandam o cliente "falar com a loja" sem
+        dizer como. O mesmo defeito do logo que abre este arquivo: campo vivo
+        no backend, inalcancavel pela tela. A dica diz ONDE o cliente ve,
+        porque e isso que decide se o dono preenche.
+      */}
+      <div className="sfp__field">
+        <label className="sfp__label" htmlFor="sfp-phone">
+          {t("settings.storefront.identity.phoneLabel")}
+        </label>
+        <input
+          id="sfp-phone"
+          type="tel"
+          className="sfp__input"
+          inputMode="tel"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={24}
+          value={phoneDraft}
+          disabled={disabled}
+          aria-invalid={phoneTooShort || undefined}
+          aria-describedby="sfp-phone-hint"
+          placeholder={t("settings.storefront.identity.phonePlaceholder")}
+          onChange={(event) => setPhoneDraft(sanitizePhone(event.target.value))}
+          // Grava ao SAIR do campo, como todos os vizinhos deste bloco.
+          onBlur={(event) =>
+            onCommit({
+              contactPhone: sanitizePhone(event.target.value).trim() || null,
+            })
+          }
+        />
+        {phoneTooShort ? (
+          <p className="sfp__note sfp__note--warn" role="status">
+            <TriangleAlert size={14} aria-hidden="true" />
+            {t("settings.storefront.identity.phoneTooShort")}
+          </p>
+        ) : null}
+        <p className="sfp__hint" id="sfp-phone-hint">
+          {t("settings.storefront.identity.phoneHint")}
         </p>
       </div>
     </section>
