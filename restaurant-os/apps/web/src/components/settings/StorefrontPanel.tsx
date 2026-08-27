@@ -11,6 +11,10 @@ import { useAuth } from "../../auth/auth-context";
 import { StorefrontDefenseBlock } from "./StorefrontDefenseBlock";
 import { StorefrontIdentityBlock } from "./StorefrontIdentityBlock";
 import {
+  StorefrontHoursBlock,
+  StorefrontPauseBlock,
+} from "./StorefrontHoursBlock";
+import {
   MAX_PUBLIC_ORDER_CENTS,
   formatCurrency,
   moneyInputErrorKey,
@@ -775,6 +779,24 @@ export function StorefrontPanel({ token, canManage }: Props) {
           }
         />
       </section>
+
+      {/*
+        HORARIO DE FUNCIONAMENTO (C1) — a UI que faltava para um backend
+        completo. Sem faixa cadastrada a loja publica cai no fallback de turno
+        do PDV: abre e fecha junto com o CAIXA, num horario que nenhum cliente
+        conhece. Os dois blocos tem query propria (mesma chave, um fetch): o
+        retrato de horarios nao vem no `storefront-config` e coloca-lo la
+        obrigaria este painel inteiro a recarregar a cada faixa salva.
+
+        Dois wrappers, e nao um: cada filho direto de `.sfp` recebe o `gap` do
+        grid — dentro de um wrapper so, os dois blocos ficariam colados.
+      */}
+      <div data-sfp-section="atendimento">
+        <StorefrontHoursBlock token={token} canManage={canManage} />
+      </div>
+      <div data-sfp-section="atendimento">
+        <StorefrontPauseBlock token={token} canManage={canManage} />
+      </div>
 
       {/* PZ1: logo, capa e "sobre" com a previa do que o cliente ve. Ate aqui a
           unica personalizacao visual do produto existia inteira no servidor e
