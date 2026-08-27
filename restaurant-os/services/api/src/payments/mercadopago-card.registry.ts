@@ -43,6 +43,7 @@ import {
   MERCADOPAGO_PROVIDER,
   MERCADOPAGO_TOKEN_REFRESHER,
   MercadoPagoAccountError,
+  ambienteDaChavePublica,
   ambienteDoToken,
   resolverContaDoMercadoPago,
   type MercadoPagoTokenRefresher,
@@ -91,11 +92,37 @@ export class MercadoPagoCardRegistry implements CardOnlineProviderRegistry {
      */
     if (!conta.publicKey) throw cardOnlineUnavailable('NO_PUBLIC_KEY');
 
+    /*
+     * AS DUAS CREDENCIAIS PRECISAM SER DO MESMO AMBIENTE.
+     *
+     * O navegador tokeniza com a CHAVE PUBLICA; esta API cobra com o TOKEN. Se
+     * as duas forem de ambientes diferentes, cada metade da transacao acontece
+     * num mundo — e o provedor recusa, corretamente, o token que nao pertence a
+     * conta que esta cobrando.
+     *
+     * POR QUE ISSO PRECISA MORRER AQUI e nao no provedor: a recusa que volta de
+     * la e `cc_rejected_*`, o mesmo vocabulario de "cartao sem limite" e "dados
+     * incorretos". A tela entao manda o cliente conferir dezesseis digitos que
+     * estao certos, ele tenta de novo, e falha de novo. O lojista ve recusa em
+     * serie e conclui que o cartao nao funciona. Um erro de CONFIGURACAO
+     * disfarcado de erro do PORTADOR e a forma mais cara de esconder um defeito:
+     * ninguem procura no lugar certo.
+     *
+     * `ENVIRONMENT_MISMATCH` e do mesmo naipe de `NO_PUBLIC_KEY`: um estado que
+     * so o lojista conserta, com a mesma acao (refazer a autorizacao), e que a
+     * tela dele precisa saber nomear. O cliente com fome nunca ve nenhum dos
+     * dois — para ele o cartao simplesmente nao aparece.
+     */
+    const ambienteDoCartao = ambienteDoToken(conta.accessToken);
+    if (ambienteDaChavePublica(conta.publicKey) !== ambienteDoCartao) {
+      throw cardOnlineUnavailable('ENVIRONMENT_MISMATCH');
+    }
+
     const credential: MercadoPagoCardCredential = {
       accessToken: conta.accessToken,
       accountRef: conta.accountRef,
       publicKey: conta.publicKey,
-      environment: ambienteDoToken(conta.accessToken),
+      environment: ambienteDoCartao,
       notificationUrl: this.notificationUrl(),
     };
     return new MercadoPagoCardClient(credential, this.http);
@@ -127,10 +154,36 @@ export class MercadoPagoCardRegistry implements CardOnlineProviderRegistry {
         credentialRef: true,
         externalAccountRef: true,
         publicKey: true,
+        environment: true,
       },
     });
     if (!conta?.credentialRef || !conta.externalAccountRef) return null;
-    return conta.publicKey ?? null;
+    if (!conta.publicKey) return null;
+
+    /*
+     * O AMBIENTE TAMBEM FECHA A PORTA AQUI, e nao so na hora de cobrar.
+     *
+     * `for()` ja recusa o par divergente com `ENVIRONMENT_MISMATCH`, mas
+     * recusar la e recusar TARDE: o cliente montou a sacola, digitou nome,
+     * telefone, os dezesseis digitos e o CPF, e so entao descobre. Se a loja
+     * nao tem como cobrar no cartao, o lugar de dizer isso e antes de desenhar
+     * o formulario — a mesma doutrina do `online-pix-policy.ts`.
+     *
+     * A COMPARACAO E CONTRA A COLUNA, e nao contra o token, de proposito: este
+     * caminho responde uma pergunta de TELA a cada carregamento do cardapio por
+     * um visitante anonimo, e abrir o cofre por pageview para ler um prefixo
+     * seria pagar uma operacao privilegiada por curiosidade. A coluna existe
+     * exatamente para ser CONSULTADA sem abrir credencial.
+     *
+     * E se a coluna estiver errada, isto tambem fecha — o que e o
+     * comportamento certo. Coluna dizendo um ambiente e chave publica dizendo
+     * outro e, por si so, um vinculo em que ninguem deveria confiar para mover
+     * dinheiro.
+     */
+    if (ambienteDaChavePublica(conta.publicKey) !== conta.environment) {
+      return null;
+    }
+    return conta.publicKey;
   }
 
   private notificationUrl(): string {

@@ -207,6 +207,7 @@ export type CardOnlineUnavailableReason =
   | 'ACCOUNT_REVOKED'
   | 'CREDENTIAL_UNREADABLE'
   | 'NO_PUBLIC_KEY'
+  | 'ENVIRONMENT_MISMATCH'
   | 'DISABLED_FOR_BRANCH';
 
 /**
@@ -241,6 +242,8 @@ export const CARD_ONLINE_UNAVAILABLE_MESSAGES: Readonly<
     'Credencial da conta de recebimento indisponivel para leitura.',
   NO_PUBLIC_KEY:
     'A conta vinculada nao publicou a chave usada para proteger o cartao no navegador; refaca a autorizacao.',
+  ENVIRONMENT_MISMATCH:
+    'A chave publica e a credencial desta conta sao de ambientes diferentes (teste e producao); refaca a autorizacao.',
   DISABLED_FOR_BRANCH: 'Cartao online desabilitado para esta filial.',
 });
 
