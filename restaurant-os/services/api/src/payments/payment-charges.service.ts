@@ -2120,10 +2120,13 @@ export class PaymentChargesService {
           ...safeErrorDescriptor(error),
           // Os codigos de causa do provedor em claro: sem eles um 400 vira um
           // fingerprint indecifravel e o defeito real (token? CPF? parcela?)
-          // fica invisivel exatamente quando mais se precisa dele.
+          // fica invisivel exatamente quando mais se precisa dele. Vao em
+          // `reason` porque e um campo do allowlist do SafeStructuredLogger —
+          // como array, o sanitizador os reduzia a `providerCausesCount` e o
+          // codigo da causa morria de novo (aconteceu em 27/08 as 18:48).
           ...(error instanceof IntegrationAdapterError &&
           error.providerCauses?.length
-            ? { providerCauses: error.providerCauses }
+            ? { reason: `mp-causes ${error.providerCauses.join(' ')}` }
             : {}),
           consequencia:
             'a cobranca fica PENDING; o aceite recusa e a conciliacao reconsulta',
