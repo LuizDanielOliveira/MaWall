@@ -2356,6 +2356,17 @@ const enUS: TranslationResource = {
       noticeReceived: "We got your {{total}} order and it is in our queue.",
       noticeSoon: "As soon as we confirm it, we will let you know here.",
       noticeTrack: "Follow it here: {{url}}",
+      loadFailed: "Could not load the public link orders.",
+      loadFailedBody:
+        "This does not mean the queue is empty — a paid order may be waiting for a decision.",
+      lastSync: "Last sync: {{timestamp}}",
+      retry: "Try again",
+      staleWarn: "Refresh failed — showing the last loaded list.",
+    },
+    storefrontAlert: {
+      linkDown: "Could not check public link orders — retrying",
+      channelDown: "Could not check channel orders — retrying",
+      retry: "Retry now",
     },
     review: {
       title: "Order waiting for your decision",

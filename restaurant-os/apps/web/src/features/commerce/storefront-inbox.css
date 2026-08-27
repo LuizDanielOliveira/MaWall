@@ -49,6 +49,64 @@
   font-size: 0.9375rem;
 }
 
+/* P0-08 — falha de leitura da fila. Bloco em tom de perigo porque o que ele
+   cobre e dinheiro parado: a fila e de pedido JA PAGO pelo link, e a versao
+   anterior imprimia "Nenhum pedido aguardando" em cima de erro de rede. */
+.sfi__load-failed {
+  display: grid;
+  gap: 0.375rem;
+  justify-items: start;
+  padding: 0.875rem;
+  border: 1px solid var(--ros-danger-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-danger-soft);
+  /* `-strong` e nao `-danger`: mesma medicao de contraste do .sfi__failure. */
+  color: var(--ros-danger-strong);
+}
+
+.sfi__load-failed-title {
+  margin: 0;
+  font-weight: 650;
+  font-size: 0.9375rem;
+}
+
+.sfi__load-failed-body {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.sfi__load-failed-sync {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cache vivo + atualizacao falhando: a lista continua na tela, mas com uma
+   faixa de aviso dizendo que ela e passado — e desde quando. */
+.sfi__degraded {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.875rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--ros-warning-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.875rem;
+}
+
+.sfi__degraded-text {
+  margin: 0;
+}
+
+.sfi__degraded .sfi__btn--retry {
+  min-height: 2.25rem;
+  border-color: var(--ros-warning-strong);
+  color: var(--ros-warning-strong);
+}
+
 .sfi__failure {
   margin: 0 0 0.875rem;
   padding: 0.625rem 0.75rem;
@@ -174,6 +232,16 @@
   border-color: var(--ros-success-strong);
   color: var(--ros-success-strong);
   text-decoration: none;
+}
+
+/* Tentar de novo dentro dos blocos de falha: herda o tom do bloco (perigo na
+   falha dura, aviso na faixa degradada) e nao estica — nao e o CTA da fila. */
+.sfi__btn--retry {
+  flex: 0 0 auto;
+  min-height: 2.5rem;
+  background: var(--ros-surface);
+  border-color: var(--ros-danger-strong);
+  color: var(--ros-danger-strong);
 }
 
 .sfi__btn:disabled {

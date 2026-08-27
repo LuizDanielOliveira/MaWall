@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShoppingBag, VolumeX } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { BellOff, ShoppingBag, VolumeX } from "lucide-react";
 import {
   api,
   type AwaitingChannelOrder,
@@ -251,6 +252,7 @@ export function StorefrontAlert({
   canAcceptChannel,
   onOpenInbox,
 }: Props) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [sound, setSound] = useState({ audible: false, blocked: false });
   const [answered, setAnswered] = useState<string[]>([]);
@@ -261,7 +263,14 @@ export function StorefrontAlert({
   reviewAuthorityRef.current = canReview;
   channelAcceptAuthorityRef.current = canAcceptChannel;
 
-  const { data } = useQuery({
+  const {
+    data,
+    // P0-08: a falha desta fonte precisa aparecer — antes ela virava `data`
+    // indefinido, a chamada devolvia `null` e a campainha simplesmente sumia,
+    // indistinguivel de "fila vazia".
+    isError: linkQueryFailed,
+    refetch: refetchLink,
+  } = useQuery({
     queryKey: ["storefront-inbox"],
     queryFn: () => api.storefront.inbox(token as string),
     enabled: Boolean(token) && canReview,
@@ -270,7 +279,11 @@ export function StorefrontAlert({
     refetchInterval: 30_000,
   });
 
-  const { data: channelData } = useQuery({
+  const {
+    data: channelData,
+    isError: channelQueryFailed,
+    refetch: refetchChannel,
+  } = useQuery({
     queryKey: ["channel-orders", "awaiting", "cursor-v1", "oldest", 100],
     queryFn: () =>
       api.channelOrdersAwaitingCursor(token as string, {
@@ -289,6 +302,23 @@ export function StorefrontAlert({
   const storefrontTickets = canReview ? (data ?? []) : [];
   const awaitingChannelOrders =
     canReview && canAcceptChannel ? (channelData?.items ?? []) : [];
+  /**
+   * P0-08 — autoridade POR FONTE.
+   *
+   * A campainha le duas origens independentes (link publico e canais/iFood).
+   * A falha de uma nao pode nem silenciar a outra — a fila normalizada acima
+   * segue tocando com o que a fonte saudavel devolveu — nem sumir da tela:
+   * fila vazia e fila INVISIVEL sao estados diferentes, e confundi-los ja
+   * cegou o dono durante um incidente real. O gate pela mesma permissao que
+   * habilita a consulta impede que um erro antigo de fonte revogada continue
+   * gritando depois que a autoridade caiu.
+   */
+  const linkSourceDown = canReview && linkQueryFailed;
+  const channelSourceDown = canReview && canAcceptChannel && channelQueryFailed;
+  const degradedMessages = [
+    ...(linkSourceDown ? [t("orders.storefrontAlert.linkDown")] : []),
+    ...(channelSourceDown ? [t("orders.storefrontAlert.channelDown")] : []),
+  ];
   // O SLA de aceite vem do backend (summary.overdueAfterSeconds); a constante
   // local so cobre a primeira resposta, antes do summary chegar.
   const acceptanceSlaSeconds =
@@ -427,6 +457,13 @@ export function StorefrontAlert({
     onOpenInbox();
   }, [answerAll, onOpenInbox]);
 
+  // So as fontes que FALHARAM: repetir a saudavel de graca e inocuo, mas
+  // esconderia no log de rede qual das duas estava fora do ar.
+  const retryDegradedSources = useCallback(() => {
+    if (linkSourceDown) void refetchLink();
+    if (channelSourceDown) void refetchChannel();
+  }, [linkSourceDown, channelSourceDown, refetchLink, refetchChannel]);
+
   // A campainha nasce aberta: `showModal` no ref de montagem entra na top layer
   // no mesmo quadro em que o elemento existe, sem um piscar em que ele esta no
   // fluxo normal e ainda coberto pelo resto da tela.
@@ -434,7 +471,40 @@ export function StorefrontAlert({
     if (node && !node.open) node.showModal();
   }, []);
 
-  if (!canReview || !current) return null;
+  if (!canReview) return null;
+
+  // P0-08: sem chamada tocando E com fonte fora do ar, a campainha NAO devolve
+  // `null` — ela aparece em estado degradado, no tom de aviso, dizendo qual
+  // consulta falhou e com o caminho de volta. O refetchInterval segue rodando
+  // por tras ("tentando de novo" e literal). Portal com o mesmo par de
+  // atributos do dialog: os tokens `--ros-*` vivem sob `[data-ui-version="2"]`
+  // e o `body` fica fora dessa arvore.
+  if (!current) {
+    if (degradedMessages.length === 0) return null;
+    const degradedLabel = degradedMessages.join(" · ");
+    return createPortal(
+      <div
+        className="sfr-degraded"
+        data-ui-version="2"
+        data-ui-scope="portal"
+        role="alert"
+        title={degradedLabel}
+      >
+        <span className="sfr-degraded__bell" aria-hidden="true">
+          <BellOff size={18} />
+        </span>
+        <span className="sfr-degraded__text">{degradedLabel}</span>
+        <button
+          type="button"
+          className="sfr-degraded__retry"
+          onClick={retryDegradedSources}
+        >
+          {t("orders.storefrontAlert.retry")}
+        </button>
+      </div>,
+      document.body,
+    );
+  }
 
   const lines = current.lines;
   const shown = lines.slice(0, 3);
@@ -583,6 +653,15 @@ export function StorefrontAlert({
         {sound.blocked ? (
           <p className="sfr__blocked">
             O navegador bloqueou o som. Toque na tela para liberar.
+          </p>
+        ) : null}
+
+        {/* P0-08: a chamada de UMA fonte nao pode mascarar a cegueira da
+            OUTRA. Enquanto o operador atende este pedido, a nota diz que ha
+            uma consulta falhando — pode existir fila que ninguem esta vendo. */}
+        {degradedMessages.length > 0 ? (
+          <p className="sfr__degraded-note" role="status">
+            {degradedMessages.join(" · ")}
           </p>
         ) : null}
 

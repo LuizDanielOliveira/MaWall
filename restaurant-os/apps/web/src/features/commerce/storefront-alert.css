@@ -300,6 +300,19 @@
   font-weight: 600;
 }
 
+/* P0-08: nota de fonte degradada DENTRO da chamada — o pedido que esta
+   tocando veio de uma origem, mas a consulta da outra esta falhando e pode
+   haver fila que ninguem esta vendo. */
+.sfr__degraded-note {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+
 /* ── Acoes ────────────────────────────────────────────────────────────────── */
 
 .sfr__actions {
@@ -400,6 +413,70 @@
   }
   .sfr__btn--ghost {
     order: 3;
+  }
+}
+
+/* ── Campainha degradada (P0-08) ──────────────────────────────────────────
+   Falha ao CONSULTAR as fontes sem nenhuma chamada tocando: a campainha nao
+   devolve mais `null`. Sumir e indistinguivel de "fila vazia", e a fila e de
+   pedido ja pago. O selo fica fixo no canto, no tom de aviso, e leva o botao
+   de tentar agora. Nenhuma linha de empilhamento aqui de proposito, pelo
+   mesmo contrato do dialog: portado para o fim do `body`, o selo pinta acima
+   do conteudo comum, e os modais verdadeiros do sistema vivem na top layer —
+   ganham dele de qualquer forma. */
+.sfr-degraded {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  max-width: min(26rem, calc(100vw - 2rem));
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--ros-warning-strong);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  box-shadow: var(--ros-shadow-lg);
+  font-family: var(--ros-font-ui);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+
+.sfr-degraded__bell {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.sfr-degraded__text {
+  text-align: left;
+  line-height: 1.3;
+}
+
+.sfr-degraded__retry {
+  flex: none;
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ros-warning-strong);
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.sfr-degraded__retry:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+/* A barra de navegacao do celular mora nesse canto; o selo sobe para nao
+   cobrir o unico jeito de trocar de tela. */
+@media (max-width: 48rem) {
+  .sfr-degraded {
+    bottom: 5rem;
   }
 }
 
