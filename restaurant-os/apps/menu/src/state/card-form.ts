@@ -72,9 +72,35 @@ export function isValidTaxId(value: string): boolean {
   return true;
 }
 
+/**
+ * Os NOMES-COMANDO do sandbox do Mercado Pago. No modo teste, o nome impresso
+ * é o que decide o desfecho (APRO aprova, CONT pendura, FUND recusa por
+ * saldo...), e a regra de "duas palavras" abaixo os recusava.
+ *
+ * POR QUE SEMPRE, e não só atrás de `ehAmbienteDeTeste`: aquela detecção lê o
+ * prefixo `TEST-` da chave pública, e uma CONTA DE TESTE vinculada por OAuth
+ * (test user do MP Developer) emite credenciais com cara de produção —
+ * `APP_USR-...`. Em 27/08 a loja vinculou a conta de teste e o formulário
+ * recusou `APRO` mesmo assim, matando o único jeito de exercitar o trilho.
+ * O conjunto é FECHADO (8 códigos de 4 letras maiúsculas): nome real de
+ * cliente nunca colide, um "ABCD" qualquer continua inválido, e em produção
+ * um APRO digitado de propósito só rende uma recusa do provedor.
+ */
+const MP_TEST_HOLDER_NAMES = new Set([
+  "APRO",
+  "CONT",
+  "OTHE",
+  "CALL",
+  "FUND",
+  "SECU",
+  "EXPI",
+  "FORM",
+]);
+
 /** O nome impresso: duas palavras é o mínimo que um cartão traz. */
 export function isValidHolder(value: string): boolean {
   const clean = value.trim().replace(/\s+/g, ' ');
+  if (MP_TEST_HOLDER_NAMES.has(clean.toUpperCase())) return true;
   return clean.length >= 5 && clean.includes(' ');
 }
 

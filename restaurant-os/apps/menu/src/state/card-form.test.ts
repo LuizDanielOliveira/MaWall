@@ -49,6 +49,16 @@ test('o nome impresso precisa de duas palavras', () => {
   assert.equal(isValidHolder('  '), false);
 });
 
+test('os nomes-comando do sandbox do MP passam pela validacao', () => {
+  // APRO/CONT/etc decidem o desfecho no modo teste do provedor; a regra de
+  // duas palavras os barrava e o formulario impedia o proprio teste do trilho.
+  assert.equal(isValidHolder('APRO'), true);
+  assert.equal(isValidHolder('apro'), true);
+  assert.equal(isValidHolder(' FUND '), true);
+  // Um nome curto qualquer continua invalido: o allowlist e fechado.
+  assert.equal(isValidHolder('ABCD'), false);
+});
+
 
 test('o erro apontado e o PRIMEIRO, na ordem da tela', () => {
   /*
@@ -187,15 +197,22 @@ test('em TESTE o nome do titular e um comando de quatro letras, e ele passa', ()
   );
 });
 
-test('PRODUCAO nao afrouxa: sem chave de teste, o nome continua exigindo sobrenome', () => {
+test('PRODUCAO segue exigindo sobrenome, MENOS para os 8 nomes-comando do MP', () => {
   /*
-   * A trava do sandbox nao pode virar uma porta em toda loja de verdade. Sem o
-   * prefixo `TEST-` — e o padrao do parametro e string vazia, que tambem nao e
-   * teste — a regra antiga vale inteira.
+   * A decisao anterior ("sem chave TEST- a regra vale inteira") quebrou no
+   * mundo real: conta de teste vinculada por OAuth emite chave `APP_USR-...`,
+   * e o formulario recusava `APRO` com o sandbox legitimamente ligado
+   * (27/08/2026). O allowlist e FECHADO: qualquer outro nome de uma palavra
+   * continua invalido, entao a trava nao vira porta em loja de verdade.
    */
   for (const chave of ['APP_USR-chave-de-producao', '']) {
     assert.equal(
-      holderFieldError({ holder: 'APRO', taxId: '123.456.789-09', email: '' }, chave)
+      holderFieldError({ holder: 'APRO', taxId: '123.456.789-09', email: '' }, chave),
+      null,
+      chave || '(sem chave)',
+    );
+    assert.equal(
+      holderFieldError({ holder: 'MARIA', taxId: '123.456.789-09', email: '' }, chave)
         ?.field,
       'holder',
       chave || '(sem chave)',
