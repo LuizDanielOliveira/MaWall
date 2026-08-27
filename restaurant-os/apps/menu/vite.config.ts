@@ -129,7 +129,14 @@ function connectSources(env: Record<string, string>): string[] {
   // resolve a bandeira e emite o token do cartão — sem ela, o formulário monta,
   // o cliente digita tudo e o toque em "Pagar" morre no navegador sem um byte
   // na rede. Ver o comentário de `CARD_SDK_ORIGIN`.
-  const out = new Set<string>(["'self'", CARD_SDK_ORIGIN, CARD_API_ORIGIN]);
+  // As QUATRO: o CDN serve a biblioteca, a API emite o token, e as duas de
+  // `CARD_FRAME_ORIGINS` respondem ao preflight dos iframes dos campos.
+  const out = new Set<string>([
+    "'self'",
+    CARD_SDK_ORIGIN,
+    CARD_API_ORIGIN,
+    ...CARD_FRAME_ORIGINS,
+  ]);
   if (env.VITE_API_URL) {
     try {
       out.add(new URL(env.VITE_API_URL).origin);
@@ -266,30 +273,68 @@ function buildIdentityPlugin(
  * os campos aparecem, o cliente digita tudo e o toque em "Pagar" é barrado pelo
  * navegador antes de qualquer byte sair.
  *
- * Onde cada uma entra, e por quê:
+ * Onde cada uma entra, e por quê (e são QUATRO desde 27/08/2026 — as duas
+ * linhas abaixo já disseram "o CDN" onde o certo era outro host, e a loja
+ * publicada pagou por isso; ver `CARD_FIELDS_ORIGIN`):
  *   `script-src`   o CDN — a biblioteca em si;
- *   `connect-src`  o CDN e a API — os recursos da lib e a tokenização;
- *   `frame-src`    o CDN — os três iframes dos Secure Fields nascem dele.
+ *   `connect-src`  o CDN, a API e as duas origens dos campos — os recursos da
+ *                  lib, a tokenização e o preflight dos iframes;
+ *   `frame-src`    o CDN e as duas origens dos campos — os três iframes dos
+ *                  Secure Fields NÃO nascem do CDN, ao contrário do que esta
+ *                  linha afirmou até a primeira medição.
  *
- * O QUE ESTA POLÍTICA NÃO COBRE, e é pendência declarada: o desafio 3-D Secure
- * abre num iframe do BANCO EMISSOR, num domínio que só se conhece na resposta
- * da cobrança. Não há host para listar aqui antes da homologação, e por isso
- * esta loja ainda não abre o desafio — ela o reconhece e diz a verdade sobre
- * ele (ver `cardChallengeOf` em `src/state/card-tokenization.ts`).
+ * O DESAFIO 3-D SECURE JÁ NÃO PASSA POR AQUI, e esta é a segunda frase deste
+ * bloco que deixou de ser verdade. Ele abre num iframe do BANCO EMISSOR, num
+ * domínio que só se conhece na resposta da cobrança — não há host para listar
+ * numa política estática. A saída não foi afrouxar esta CSP e sim tirar o
+ * desafio de dentro dela: ele abre em `public/3ds.html`, um documento separado
+ * com CSP PRÓPRIA (`default-src 'none'`), e a política da loja continua exatamente
+ * tão fechada quanto era.
  *
- * Os valores têm de bater, byte a byte, com `CARD_SDK_ORIGIN`/`CARD_API_ORIGIN`
+ * Os valores têm de bater, byte a byte, com as quatro constantes `CARD_*_ORIGIN`
  * em `src/state/card-tokenization.ts` e com o espelho hermético em
  * `scripts/lib/hermetic-vite-build.mjs` — um teste de contrato compara os três,
  * porque divergir aqui produz uma tela que aceita os dados e falha no último
  * toque, ou, no candidato, um build que morre em HERMETIC_VITE_MENU_CSP_MISMATCH.
  *
- * ISTO NÃO LIGA NADA. O formulário de cartão só aparece quando a filial
- * publica a política, o que depende da capability `PUBLIC_CARD_ONLINE` —
- * fechada por BLK-CARD-001, que é decisão humana pendente. A permissão fica
- * pronta; a porta continua trancada do outro lado.
+ * ISTO NÃO LIGA NADA POR SI. O formulário de cartão só aparece quando a filial
+ * publica a política, o que depende da capability `PUBLIC_CARD_ONLINE` mais o
+ * vínculo da conta que recebe. BLK-CARD-001 saiu em 26/08/2026 — a capability
+ * segue a env e nasce `false` por ausência, então a permissão fica pronta e a
+ * porta continua trancada até alguém decidir abrir.
  */
 const CARD_SDK_ORIGIN = 'https://sdk.mercadopago.com';
 const CARD_API_ORIGIN = 'https://api.mercadopago.com';
+
+/*
+ * AS DUAS ORIGENS DOS CAMPOS — descobertas medindo, e não lendo.
+ *
+ * O parágrafo acima diz "SÃO DUAS PORQUE O TRILHO MUDOU". Eram duas porque
+ * ninguém tinha aberto esta loja num navegador de verdade. Quando abriu, o
+ * formulário de cartão apareceu e NÃO ACEITAVA UMA TECLA — e não havia erro de
+ * pagamento nenhum, porque nada chegou perto de pagar.
+ *
+ * O SDK não serve o documento dos campos seguros a partir do CDN. Antes de
+ * criar cada iframe ele faz um preflight por `fetch` e aponta o `src` para a
+ * URL que respondeu — em produção, `secure-fields.mercadopago.com` com
+ * `api-static.mercadopago.com/secure-fields` como reserva. Sem as duas em
+ * `connect-src` o preflight morre; sem as duas em `frame-src` o iframe não
+ * carrega o que o preflight achou. Ver `CARD_FIELDS_ORIGIN` em
+ * `src/state/card-tokenization.ts`, que traz a leitura do bundle.
+ *
+ * A RESERVA ENTRA NA POLÍTICA junto com a principal, e de propósito: ela só é
+ * usada quando a primeira falha — o momento em que ninguém está olhando e em
+ * que uma diretiva faltando vira "o cartão parou de funcionar sozinho".
+ */
+const CARD_FIELDS_ORIGIN = 'https://secure-fields.mercadopago.com';
+const CARD_ASSETS_ORIGIN = 'https://api-static.mercadopago.com';
+
+/*
+ * Numa linha só, e a formatação é funcional: o teste de contrato em
+ * `src/state/card-tokenization.test.ts` lê estes arquivos como TEXTO — ele não
+ * interpreta JavaScript, e uma lista quebrada em várias linhas o cega.
+ */
+const CARD_FRAME_ORIGINS = [CARD_FIELDS_ORIGIN, CARD_ASSETS_ORIGIN];
 
 function buildCsp(env: Record<string, string>): string {
   return [
@@ -309,10 +354,12 @@ function buildCsp(env: Record<string, string>): string {
     // existe nesta diretiva.
     "font-src 'self' data:",
     `connect-src ${connectSources(env).join(' ')}`,
-    // Os tres campos seguros (numero, validade, codigo) sao iframes servidos
-    // pelo CDN do provedor. Sem esta diretiva eles nao nascem, e o formulario
-    // abre com tres retangulos vazios que nao respondem ao toque.
-    `frame-src ${CARD_SDK_ORIGIN}`,
+    // Os tres campos seguros (numero, validade, codigo) sao iframes do
+    // provedor. Sem esta diretiva eles nao nascem, e o formulario abre com tres
+    // retangulos vazios que nao respondem ao toque — que foi exatamente o que
+    // aconteceu em producao enquanto so o CDN estava listado aqui: o documento
+    // dos campos NAO vem dele. Ver `CARD_FIELDS_ORIGIN`.
+    `frame-src ${[CARD_SDK_ORIGIN, ...CARD_FRAME_ORIGINS].join(' ')}`,
     // `frame-ancestors` NAO entra aqui: a especificacao manda o navegador IGNORAR
     // essa diretiva quando ela chega por <meta>, e o console avisa isso. A
     // protecao real contra enquadramento vem de `serve.mjs`, por cabecalho HTTP,

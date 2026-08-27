@@ -178,3 +178,63 @@ test("API antiga sem journeyStep degrada em vez de quebrar a tela", () => {
   assert.equal(stepFromTracked({ journeyStep: "PRONTO" }), "PRONTO");
   assert.equal(stepFromTracked({}), null);
 });
+
+/**
+ * A ESCADA DO PEDIDO QUE A LOJA AINDA NAO RECEBEU.
+ *
+ * O defeito que estes casos fixam era uma tela se contradizendo: o titulo dizia
+ * "Falta o pagamento" e a escada logo abaixo marcava "Confirmado pela loja"
+ * como o degrau de AGORA. Duas frases sobre o mesmo pedido, uma dizendo que
+ * falta pagar e a outra que a loja esta confirmando — e a loja nem sabe que o
+ * pedido existe.
+ */
+
+test("o pedido retido mostra o pagamento como o degrau de agora", () => {
+  const escada = trailFor("PENDING_REVIEW", "DELIVERY", true) ?? [];
+
+  assert.deepEqual(
+    escada.map((rung) => rung.key),
+    ["sent", "payment", "accepted", "preparing", "ready", "dispatched", "delivered"],
+  );
+  assert.equal(escada[0]?.state, "done", "o pedido FOI enviado");
+  assert.equal(escada[1]?.state, "now", "o pagamento e o que esta acontecendo");
+  assert.ok(
+    escada.slice(2).every((rung) => rung.state === "next"),
+    "nada depois do pagamento pode aparecer como feito ou em andamento",
+  );
+});
+
+test("sem retencao a escada continua exatamente como era", () => {
+  // O caminho de sempre, e ele e a esmagadora maioria dos pedidos: o degrau de
+  // pagamento nao existe, e "Confirmado pela loja" volta a ser o de agora.
+  const escada = trailFor("PENDING_REVIEW", "DELIVERY") ?? [];
+
+  assert.ok(
+    !escada.some((rung) => rung.key === "payment"),
+    "o degrau de pagamento nao pode vazar para o pedido que ja chegou na loja",
+  );
+  assert.equal(
+    escada.find((rung) => rung.key === "accepted")?.state,
+    "now",
+  );
+});
+
+test("o degrau de pagamento respeita a modalidade", () => {
+  // A retirada termina em `pickedUp` e nao tem `dispatched`. O ramo do retido
+  // reusa a MESMA escada da modalidade em vez de inventar uma quarta, senao a
+  // pessoa que vai buscar no balcao veria "saiu para entrega" na lista.
+  const retirada = trailFor("PENDING_REVIEW", "PICKUP", true) ?? [];
+
+  assert.deepEqual(
+    retirada.map((rung) => rung.key),
+    ["sent", "payment", "accepted", "preparing", "readyPickup", "pickedUp"],
+  );
+});
+
+test("desfecho continua sem escada, mesmo marcado como retido", () => {
+  // Um ticket que morreu retido (expirou sem pagar) e desfecho: mostrar escada
+  // ali sugeriria que o pedido ainda pode andar.
+  for (const desfecho of ["RECUSADO", "EXPIRADO", "CANCELADO"] as const) {
+    assert.equal(trailFor(desfecho, "DELIVERY", true), null, desfecho);
+  }
+});

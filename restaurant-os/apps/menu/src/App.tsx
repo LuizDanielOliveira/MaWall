@@ -18,6 +18,7 @@ import {
   type Fulfillment,
   type MenuCategory,
   type MenuItem,
+  type CardChallenge,
   type OnlineCharge,
   type OrderStatus,
   type PaymentIntent,
@@ -240,6 +241,17 @@ export function App() {
      * um codigo de cobranca guardado no aparelho.
      */
     charge: OnlineCharge | null;
+    /**
+     * O desafio do banco emissor, pela MESMA regra do QR acima: so em memoria.
+     *
+     * Aqui a regra e ainda mais estrita, e o motivo e outro: o `creq` e de uso
+     * UNICO. Guarda-lo sobreviveria ao recarregamento e ofereceria ao cliente
+     * um botao que abre uma pagina que o emissor ja consumiu — ele concluiria
+     * que o banco recusou. Perdido o desafio, o caminho honesto e o mesmo do
+     * Pix: a tela acompanha o pagamento, e a expiracao devolve o dinheiro se
+     * ninguem confirmar.
+     */
+    cardChallenge: CardChallenge | null;
   } | null>(null);
 
   // Retirada e o padrao porque e o que toda loja consegue fazer; entrega
@@ -1040,6 +1052,16 @@ export function App() {
         paymentIntent: submittedPayload?.paymentIntent ?? null,
         fulfillment: resolvedFulfillment,
         charge: submittedPayload ? (result.payment ?? null) : null,
+        /*
+         * O DESAFIO DO BANCO — so do envio REAL, nunca do replay.
+         *
+         * O `creq` e de uso unico: o emissor o consome na primeira submissao.
+         * Reabrir o desafio a partir de um recibo congelado mandaria a pessoa
+         * para uma pagina que ja morreu, e ela concluiria que o banco recusou.
+         * `submittedPayload` e exatamente "este envio saiu agora", que e a
+         * mesma guarda que o QR do Pix ja usa na linha acima.
+         */
+        cardChallenge: submittedPayload ? (result.cardChallenge ?? null) : null,
       });
       cart.clear();
       setQuote(null);
@@ -1497,6 +1519,7 @@ export function App() {
               : null
           }
           charge={placed?.charge ?? null}
+          cardChallenge={placed?.cardChallenge ?? null}
           awaitingOnlinePayment={placed?.paymentIntent === "PIX_ONLINE"}
           /*
            * QUAL pagamento online, e nao SE. `awaitingOnlinePayment` responde

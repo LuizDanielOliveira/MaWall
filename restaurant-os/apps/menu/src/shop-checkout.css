@@ -504,6 +504,43 @@
   text-align: left;
 }
 
+/*
+ * O DESAFIO DO BANCO — o unico aviso desta tela que PEDE uma acao com prazo.
+ *
+ * Ele reusa `.shop-note` de proposito: inventar um bloco proprio faria a tela
+ * parecer de outro site na hora em que a pessoa mais precisa reconhecer onde
+ * esta. O que muda e so o peso — borda e fundo da cor de acao em vez do cinza
+ * de aviso —, porque `is-stale` ao lado significa "a tela pode estar velha" e
+ * este significa "o pedido para aqui ate voce confirmar". Empatar os dois no
+ * mesmo cinza faria o olho tratar o segundo como o primeiro: informacao de
+ * rodape, para ler depois.
+ *
+ * `text-align: left` porque o miolo do acompanhamento e centralizado e um
+ * paragrafo de duas linhas centralizado vira serrilha.
+ */
+.shop-note.is-action {
+  margin: 1.25rem auto 0;
+  max-width: 26rem;
+  text-align: left;
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+  color: var(--ros-ink);
+}
+
+.shop-note.is-action p {
+  margin: 0.35rem 0 0.875rem;
+  color: var(--ros-ink-muted);
+  font-size: 0.875rem;
+}
+
+/*
+ * O botao ocupa a largura do bloco: e a unica acao daquele retangulo, e um
+ * botao estreito ao lado de duas linhas de texto se le como link secundario.
+ */
+.shop-note.is-action .shop-btn {
+  width: 100%;
+}
+
 /* --- Grupos de complemento ---------------------------------------------- */
 .shop-conf__progress {
   margin: 0;

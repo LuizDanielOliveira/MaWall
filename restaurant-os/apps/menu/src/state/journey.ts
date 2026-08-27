@@ -18,6 +18,15 @@ import type { Fulfillment, JourneyStep, OrderStatus } from "../api";
 /** Um degrau da escada. A palavra de cada um mora em `strings.ts`. */
 export type TrailKey =
   | "sent"
+  /**
+   * O DEGRAU QUE SO EXISTE ENQUANTO A LOJA NAO RECEBEU O PEDIDO.
+   *
+   * Ele nao mora em nenhuma das escadas abaixo, e nao mora de proposito: a
+   * esmagadora maioria dos pedidos nunca passa por ele. Quem o insere e
+   * `trailFor`, e so quando o servidor diz que o pedido esta retido esperando
+   * pagamento (`awaitingPayment`).
+   */
+  | "payment"
   | "accepted"
   | "preparing"
   | "ready"
@@ -127,10 +136,27 @@ export function modalityOf(
   return null;
 }
 
-/** A escada inteira, com o estado de cada degrau. `null` nos desfechos. */
+/**
+ * A escada inteira, com o estado de cada degrau. `null` nos desfechos.
+ *
+ * `awaitingPayment` E O PEDIDO QUE A LOJA AINDA NAO RECEBEU, e sem ele esta
+ * escada contradizia o titulo da propria tela. Numa filial que exige pagamento
+ * antes, o ticket fica retido: o titulo passou a dizer "Falta o pagamento" e a
+ * escada continuava marcando "Confirmado pela loja" como o degrau de AGORA —
+ * duas frases sobre o mesmo pedido, uma dizendo que falta pagar e a outra que a
+ * loja esta confirmando. A loja nao esta confirmando nada; ela nao sabe que o
+ * pedido existe.
+ *
+ * A ESCADA GANHA UM DEGRAU em vez de mudar o significado de um existente:
+ * "Confirmado pela loja" continua querendo dizer exatamente isso, e o que
+ * estava faltando era o passo ANTES dele. Reaproveitar aquele degrau para
+ * significar "pagamento" faria a mesma palavra contar duas histórias conforme o
+ * estado — que e a forma mais barata de uma tela virar mentira.
+ */
 export function trailFor(
   step: JourneyStep,
   known: Fulfillment | null,
+  awaitingPayment = false,
 ): TrailRung[] | null {
   const current = ordinalOf(step);
   if (current < 0) return null;
@@ -142,6 +168,25 @@ export function trailFor(
       : modality === "DELIVERY"
         ? DELIVERY_LADDER
         : UNKNOWN_LADDER;
+
+  /*
+   * O RETIDO NAO PASSA PELA REGUA DE `at`, e nao ha por que forcar.
+   *
+   * `awaitingPayment` so acontece em `PENDING_REVIEW` — o servidor garante isso
+   * na projecao —, entao este ramo e total: enviado JA aconteceu, o pagamento e
+   * o que esta acontecendo, e tudo o mais ainda vai acontecer. Encaixar um
+   * degrau fracionario na regua numerica das tres escadas obrigaria as tres a
+   * conhecerem um caso que so uma configuracao de filial produz.
+   */
+  if (awaitingPayment) {
+    return [
+      { key: "sent", state: "done" },
+      { key: "payment", state: "now" },
+      ...ladder
+        .filter((rung) => rung.key !== "sent")
+        .map((rung) => ({ key: rung.key, state: "next" as const })),
+    ];
+  }
 
   return ladder.map((rung) => ({
     key: rung.key,

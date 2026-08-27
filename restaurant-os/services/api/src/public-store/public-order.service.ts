@@ -81,16 +81,6 @@ const MIN_FILL_MS = 3_000;
 const TICKET_TTL_HOURS = 6;
 
 /**
- * Quem pediu a devolucao quando o emissor abriu um desafio 3DS.
- *
- * Nome PROPRIO, e nao o mesmo autor da recusa por cartao: quem for ler a
- * fila de estorno precisa distinguir 'o emissor disse nao' (onde nao ha
- * captura para devolver) de 'o emissor nunca chegou a decidir e a cobranca
- * ficou viva'. Sao dois problemas diferentes com o mesmo sintoma na tela.
- */
-const AUTOR_DESAFIO_CARTAO = 'public-store-card-challenge';
-
-/**
  * PEDIDO AGENDADO — os dois limites da janela (D2).
  *
  * O PISO E 30 MIN porque abaixo disso o agendamento nao e agendamento: e um
@@ -182,6 +172,40 @@ export type PublicOrderAccepted = {
   /** ISO, presente so no pedido agendado (D2). */
   scheduledFor?: string;
   payment?: PublicOrderPrepayment;
+  /**
+   * O DESAFIO DO EMISSOR, quando o banco quer falar com o portador (3-D
+   * Secure).
+   *
+   * VIAJA SO NA RESPOSTA HTTP, e nunca no recibo congelado do kernel
+   * idempotente. Dois motivos, e os dois importam: o `creq` e de uso unico —
+   * um replay devolvendo o mesmo payload mandaria o navegador reabrir um
+   * desafio que o emissor ja consumiu —, e ele e conversa entre PROVEDOR e
+   * BANCO, nao um fato do nosso pedido. O fato do pedido e a cobranca, que
+   * fica PENDING ate alguem provar o contrario.
+   *
+   * A fase 2 roda depois do `runTransactional`, entao este campo e acrescentado
+   * ao objeto que ja saiu do kernel: o congelado no journal continua sem ele.
+   */
+  cardChallenge?: PublicOrderCardChallenge;
+};
+
+/**
+ * O QUE O NAVEGADOR PRECISA PARA ABRIR O DESAFIO DO BANCO.
+ *
+ * Espelha `CardOnlineChallenge` da porta de cartao, e espelha de proposito em
+ * vez de reexportar: este e o contrato PUBLICO, lido por uma vitrine que pode
+ * estar uma versao atras, e o da porta e interno. Colar os dois faria uma
+ * mudanca no adapter atravessar a fronteira anonima sem ninguem decidir.
+ *
+ * Nada aqui e segredo do portador. A senha e o aplicativo do banco vivem
+ * DENTRO do iframe que esta URL abre, e nunca passam por esta API nem pelo
+ * JavaScript da loja.
+ */
+export type PublicOrderCardChallenge = {
+  /** Para onde o navegador manda o `creq`. Endereco do EMISSOR. */
+  url: string;
+  /** O payload que o emissor espera de volta. `null` = ele nao pediu nenhum. */
+  creq: string | null;
 };
 
 const PUBLIC_ORDER_RECEIPT_KIND = 'mawall.public-order-receipt.v2';
@@ -326,10 +350,14 @@ export class PublicOrderService {
      * servico POR POSICAO, e uma dependencia nova no meio da lista deslocaria
      * em silencio todas as seguintes.
      *
-     * OPCIONAL no grafo, NUNCA opcional na decisao. Quem nao a recebe nao ganha
-     * um atalho: `abrirDevolucaoDoDesafio` devolve `false` e o ticket deixa de
-     * ser recusado, porque recusar sem devolucao armada e exatamente o defeito
-     * que o desafio 3DS produzia.
+     * O QUE ELA ARMAVA E NAO ARMA MAIS: o estorno preventivo do desafio 3DS.
+     * Enquanto o desafio virava recusa, era preciso abrir a devolucao ANTES de
+     * recusar — o provedor podia capturar depois da nossa decisao. O desafio
+     * agora chega ao navegador e o ticket fica vivo, entao nao ha decisao
+     * nossa para a captura atropelar: quem conclui liquida, quem nao conclui
+     * expira, e a expiracao ja abre a devolucao.
+     *
+     * Ela continua aqui porque a RECUSA do operador ainda estorna.
      */
     @Optional() private readonly refunds?: RefundIntentService,
   ) {}
@@ -1901,77 +1929,64 @@ export class PublicOrderService {
 
     if (resultado.outcome === 'challenge') {
       /*
-       * O BANCO EMISSOR QUER FALAR COM O PORTADOR — e este ramo ja custou
-       * dinheiro por explicar uma decisao que o codigo nao tomava.
+       * O BANCO EMISSOR QUER FALAR COM O PORTADOR — e agora ele consegue.
        *
-       * O QUE ACONTECEU. O texto que abria este bloco afirmava, com todas as
-       * letras, que o ticket NAO era recusado aqui; as linhas logo abaixo
-       * chamavam `recusarPorCartaoNaoAutorizado` e recusavam. Quem revisou leu
-       * a explicacao e parou nela — um comentario que descreve outra coisa e
-       * pior do que nenhum comentario, porque interrompe a leitura exatamente
-       * onde ela precisava continuar. Este cabecalho fica, daqui em diante,
-       * descrevendo o que estas linhas fazem.
+       * O QUE ESTE RAMO FAZIA ATE 27/08/2026, e por que aquilo era o certo
+       * NAQUELE dia. Ele abria uma intencao de estorno contra a cobranca viva,
+       * recusava o ticket e devolvia 402 mandando o cliente usar outra forma. A
+       * venda se perdia, mas se perdia dizendo o que aconteceu e com o dinheiro
+       * tendo para onde voltar — porque nao havia caminho nenhum para o cliente
+       * concluir a autenticacao, e `createCardCharge` envia `capture: true`:
+       * um desafio concluido depois viraria dinheiro CAPTURADO sobre um pedido
+       * que ninguem ia preparar.
        *
-       * O QUE ISSO CUSTAVA. `createCardCharge` envia `capture: true`, entao um
-       * desafio 3DS concluido depois pelo portador — no aplicativo do banco,
-       * que e literalmente o que a nossa frase de `AUTHENTICATION` manda ele
-       * fazer — vira dinheiro CAPTURADO, e nao autorizacao reservada. Com o
-       * ticket ja recusado, a cobranca seguia PENDING e viva no provedor, e
-       * `recusarPorCartaoNaoAutorizado` nao abre estorno DE PROPOSITO (ela foi
-       * escrita para a recusa do emissor, onde a linha ja esta FAILED e nao
-       * houve captura nenhuma). Sobrava uma cobranca paga sem pedido e sem uma
-       * linha sequer mandando devolver: o cliente descobria pelo extrato.
+       * O QUE MUDOU. O caminho passou a existir inteiro, e ele ja estava
+       * construido pela metade sem consumidor — o mesmo padrao que o QR do
+       * pre-pagamento e o `availableFor` do Pix tiveram:
        *
-       * A SAIDA ESCOLHIDA, e a ordem dela e a prova. A intencao de estorno
-       * nasce PRIMEIRO, contra a cobranca viva deste ticket, e a recusa do
-       * ticket so acontece se ela nasceu. Assim a pior falha possivel deixa o
-       * ticket VIVO com o dinheiro ja protegido — e ticket vivo sem cobranca
-       * paga o aceite recusa e a expiracao fecha, abrindo a mesma intencao pela
-       * porta que ela ja usa. Na ordem inversa, a mesma falha reproduziria o
-       * defeito inteiro.
+       *   - o adapter JA traduzia `three_ds_info` em `{ externalResourceUrl,
+       *     creq }`, e JA anulava o bloco em qualquer desfecho que nao fosse
+       *     desafio;
+       *   - a porta JA carregava o campo;
+       *   - `chargeReservedCard` JA gravava `providerChargeId` na linha
+       *     PENDING, com o comentario dizendo, com todas as letras, que era
+       *     isso que permitiria a conciliacao "reconsultar e convergir
+       *     sozinha";
+       *   - a consulta do Mercado Pago e `/v1/payments/{id}` — a MESMA para
+       *     Pix e cartao —, entao a varredura ja sabia perguntar;
+       *   - a expiracao do ticket JA abre intencao de estorno
+       *     (`public-order-expiry.service.ts`), entao quem nao concluir o
+       *     desafio tem o dinheiro de volta pela porta que ja existia.
        *
-       * POR QUE NAO APENAS DEIXAR O TICKET VIVO. O cliente acaba de ler "use
-       * outra forma de pagamento" e vai refazer o pedido com outro
-       * `clientRequestId`; o primeiro ficaria na fila do operador ate expirar,
-       * contando contra os tetos por hora e por remetente — punindo justamente
-       * quem insistiu — e virando o pedido gemeo que a loja veria como dois.
+       * Faltava UMA coisa: alguem entregar o desafio ao navegador. E era
+       * exatamente essa a "pendencia declarada" escrita aqui.
        *
-       * POR QUE NAO ANULAR NO PROVEDOR. `CardOnlineProvider` tem UM metodo,
-       * `createCardCharge`. Nao existe anulacao nessa porta nem no adapter do
-       * Mercado Pago, e abrir uma contra um trilho que ainda nao foi homologado
-       * (BLK-CARD-001) seria escrever contra um contrato que ninguem mediu. O
-       * estorno, esse, e caminho provado ponta a ponta.
+       * ENTAO O TICKET FICA VIVO. Nao ha estorno preventivo e nao ha recusa: a
+       * cobranca esta PENDING, o aceite ja recusa ticket de cartao sem cobranca
+       * paga, e — numa filial que exige pagar antes — ele nem chega na fila. Se
+       * o cliente concluir, a liquidacao libera o pedido pelo mesmo caminho do
+       * Pix; se nao concluir, a expiracao fecha e estorna. Os dois desfechos
+       * ja tinham dono.
        *
-       * 402 com codigo PROPRIO, e nao o mesmo da recusa: a loja precisa dizer
-       * uma frase diferente ("o banco pediu confirmacao"), e amontoar os dois
-       * no mesmo codigo mandaria o cliente trocar de cartao quando o cartao
-       * dele estava bom.
-       *
-       * PENDENCIA DECLARADA: o proximo passo e o navegador abrir a URL do
-       * desafio e a cobranca convergir sem estorno nenhum. O formato exato
-       * desse envio depende de homologacao — e a homologacao e justamente o que
-       * BLK-CARD-001 trava. Ate la a venda se perde, mas se perde DIZENDO o que
-       * aconteceu e com o dinheiro tendo para onde voltar.
+       * O QUE CONTINUA NAO SENDO PROMETIDO: que o desafio conclua RAPIDO. O
+       * cliente pode fechar o aplicativo do banco no meio, e ai o pedido espera
+       * ate o prazo do ticket. A tela diz isso.
        */
-      const ticketId = publicOrderReceiptTicketOf(receipt);
-      if (ticketId && (await this.abrirDevolucaoDoDesafio(store, ticketId))) {
-        await this.inbox
-          .recusarPorCartaoNaoAutorizado(
-            store.tenantId,
-            store.branchId,
-            ticketId,
-          )
-          .catch(() => undefined);
-      }
-      throw new HttpException(
-        {
-          code: 'PUBLIC_ORDER_CARD_CHALLENGE_REQUIRED',
-          message:
-            'O banco emissor pediu uma confirmação para autorizar esta compra. ' +
-            'Use outra forma de pagamento para concluir o pedido agora.',
+      return {
+        ...receipt,
+        /*
+         * O RENOME E A FRONTEIRA, e nao um detalhe de estilo.
+         *
+         * `externalResourceUrl` e o vocabulario do provedor; `url` e o nosso.
+         * Repassar o objeto da porta inteiro faria uma mudanca de nome no
+         * adapter atravessar direto para a vitrine anonima sem ninguem
+         * decidir — e a vitrine pode estar uma versao atras.
+         */
+        cardChallenge: {
+          url: resultado.challenge.externalResourceUrl,
+          creq: resultado.challenge.creq,
         },
-        HttpStatus.PAYMENT_REQUIRED,
-      );
+      };
     }
 
     if (resultado.outcome === 'declined') {
@@ -2003,56 +2018,6 @@ export class PublicOrderService {
     }
 
     return receipt;
-  }
-
-  /**
-   * O DINHEIRO GANHA CAMINHO DE VOLTA ANTES DE O PEDIDO MORRER.
-   *
-   * Chamada de um lugar so — o desafio 3DS —, e por um motivo que nao vale para
-   * os outros desfechos: ali a cobranca fica PENDING e VIVA no provedor, com
-   * `capture: true` no envio. Se o portador concluir o desafio depois, o
-   * provedor captura de verdade; sem uma intencao gravada agora, essa captura
-   * chegaria a um pedido que nao existe mais e ninguem teria mandado devolver.
-   * No `declined` a linha ja e FAILED e nao houve captura; no `paid` o dinheiro
-   * e do pedido; no `unknown` ninguem afirmou nada e o ticket continua vivo.
-   *
-   * `false` NAO e detalhe operacional: e o que impede a recusa do ticket. Sem
-   * porta de estorno no grafo, ou com a escrita da intencao falhando, recusar
-   * seria repetir o defeito. O ticket entao sobrevive, o aceite continua
-   * recusando enquanto nao houver cobranca paga, e a varredura de expiracao
-   * abre a mesma intencao mais tarde pela porta que ela ja usa.
-   *
-   * A falha NAO SOBE: quem chama ja vai devolver 402 ao cliente, e trocar essa
-   * resposta por um 500 apagaria a unica instrucao util que ele receberia.
-   */
-  private async abrirDevolucaoDoDesafio(
-    store: ResolvedStore,
-    ticketId: string,
-  ): Promise<boolean> {
-    if (!this.refunds) return false;
-    try {
-      await this.refunds.createForPublicOrderTicket({
-        tenantId: store.tenantId,
-        branchId: store.branchId,
-        publicOrderTicketId: ticketId,
-        reason:
-          'Desafio 3DS do cartao nao concluido: pedido do link recusado com a ' +
-          'cobranca ainda viva no provedor',
-        createdBy: AUTOR_DESAFIO_CARTAO,
-      });
-      return true;
-    } catch (error) {
-      this.logger.warn(
-        JSON.stringify({
-          event: 'public_order_card_challenge_refund_unavailable',
-          ticketRef: ticketId,
-          motivo: error instanceof Error ? error.message : 'desconhecido',
-          consequencia:
-            'o ticket NAO e recusado; o aceite ja recusa sem cobranca paga e a expiracao abre a devolucao',
-        }),
-      );
-      return false;
-    }
   }
 
   /**

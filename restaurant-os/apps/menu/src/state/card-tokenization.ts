@@ -50,13 +50,24 @@ import type { CardHolderFields } from './card-form.ts';
  * `PUBLIC_CARD_ONLINE` está fechada por BLK-CARD-001, que é decisão humana
  * (provedor, KYC, 3DS, antifraude, escopo PCI) e não pendência técnica.
  *
- * NADA AQUI FOI MEDIDO CONTRA A API REAL DO MERCADO PAGO. A forma da biblioteca
- * descrita abaixo vem da documentação pública do MercadoPago.js V2 e do que a
- * porta do servidor já declara (`services/api/src/payments/
- * card-online-provider.port.ts`); nenhuma chamada desta loja saiu para
- * `sdk.mercadopago.com` num navegador de verdade, porque a homologação é
- * justamente o que BLK-CARD-001 trava. Onde este arquivo diz "o SDK devolve X",
- * leia "a documentação do provedor diz que devolve X".
+ * ISTO JÁ FOI MEDIDO CONTRA O SDK REAL — e o parágrafo anterior, que dizia o
+ * contrário, era verdade até 27/08/2026. Vale registrar a troca inteira, porque
+ * o que a medição achou é o argumento a favor de medir.
+ *
+ * Até aqui a forma da biblioteca vinha da documentação pública do MercadoPago.js
+ * V2 e do que a porta do servidor já declara (`services/api/src/payments/
+ * card-online-provider.port.ts`), e nenhuma chamada desta loja tinha saído num
+ * navegador de verdade. O primeiro cartão digitado em produção não passou de um
+ * formulário que não aceitava tecla: a CSP listava as origens que a documentação
+ * cita e NENHUMA das que o SDK realmente usa para montar os campos. Ver
+ * `CARD_FIELDS_ORIGIN`.
+ *
+ * O que segue descrito a partir de documentação — e continua sendo — é o
+ * COMPORTAMENTO das chamadas (`getPaymentMethods`, `createCardToken`, o formato
+ * do token). O que passou a ser medido é a FORMA de carregamento: origens,
+ * preflight dos iframes, e as duas opções que o construtor liga sozinho
+ * (`createCardSdk`). Onde este arquivo disser "o SDK devolve X", continue lendo
+ * "a documentação do provedor diz que devolve X".
  */
 
 /**
@@ -82,6 +93,39 @@ export const CARD_SDK_URL = `${CARD_SDK_ORIGIN}/js/v2`;
  * momento possível para descobrir uma diretiva faltando.
  */
 export const CARD_API_ORIGIN = 'https://api.mercadopago.com';
+
+/**
+ * A TERCEIRA E A QUARTA ORIGENS — as que faltavam, e que só uma medição acharia.
+ *
+ * O QUE O SDK FAZ, lido do bundle servido em produção (`/js/v2`): antes de
+ * criar o iframe de cada campo ele faz um PREFLIGHT — `fetchPage(cacheUrl)`,
+ * com `fetchPage(sourceUrl)` como reserva — e só então aponta o `src` do iframe
+ * para a URL que respondeu. Em produção essas duas são:
+ *
+ *   cacheUrl   https://secure-fields.mercadopago.com/
+ *   sourceUrl  https://api-static.mercadopago.com/secure-fields
+ *
+ * NENHUMA das duas é `sdk.mercadopago.com`. Com a política anterior o preflight
+ * era barrado em `connect-src`, o SDK rejeitava a promessa SEM ARGUMENTO
+ * (`Promise.reject()` literal, no caminho de esgotamento de tentativas), o
+ * próprio `catch` dele quebrava em `Cannot read properties of undefined
+ * (reading 'message')` — e os três retângulos ficavam na tela sem aceitar uma
+ * tecla. O sintoma que o cliente relata não é "erro ao pagar": é "o campo não
+ * deixa eu digitar".
+ *
+ * AS DUAS PRECISAM ESTAR NAS DUAS DIRETIVAS. Em `connect-src` porque o
+ * preflight é um `fetch`; em `frame-src` porque o `src` do iframe sai
+ * justamente da que respondeu — inclusive a reserva, que só entra em cena
+ * quando a primeira falha, ou seja, exatamente quando ninguém está olhando.
+ *
+ * O QUE DELIBERADAMENTE NÃO ENTROU, tendo aparecido no bundle:
+ *   `http2.mlstatic.com`    assets do Bricks. Esta loja usa Secure Fields.
+ *   `api.mercadolibre.com`  melidata, a telemetria de comportamento do
+ *                           provedor. Ver `createCardSdk`: ela é DESLIGADA na
+ *                           construção, e não apenas barrada aqui.
+ */
+export const CARD_FIELDS_ORIGIN = 'https://secure-fields.mercadopago.com';
+export const CARD_ASSETS_ORIGIN = 'https://api-static.mercadopago.com';
 
 /** Teto de espera do script. Ver `api.ts`: rede sem teto não falha, trava. */
 export const CARD_SDK_TIMEOUT_MS = 12_000;
@@ -168,7 +212,13 @@ export type CardSdk = {
  */
 export type CardSdkConstructor = new (
   publicKey: string,
-  options?: { locale?: string },
+  options?: {
+    locale?: string;
+    /** Ver `createCardSdk`: o perfil de dispositivo pede script inline. */
+    advancedFraudPrevention?: boolean;
+    /** Ver `createCardSdk`: a telemetria de comportamento sai da loja. */
+    trackingDisabled?: boolean;
+  },
 ) => CardSdk;
 
 /**
@@ -290,7 +340,51 @@ export function createCardSdk(
   publicKey: string,
   locale = 'pt-BR',
 ): CardSdk {
-  return new Sdk(publicKey, { locale });
+  return new Sdk(publicKey, {
+    locale,
+    /*
+     * AS DUAS OPÇÕES QUE O SDK LIGA SOZINHO, e que esta loja desliga.
+     *
+     * Os padrões do construtor são `advancedFraudPrevention: true` e
+     * `trackingDisabled: false`, e cada um deles exige da página uma coisa que
+     * uma vitrine de pagamento não deveria conceder.
+     *
+     * `advancedFraudPrevention` BUSCA UM WIDGET E O EXECUTA INLINE. O SDK pede
+     * `POST /devices/widgets`, recebe HTML com um script dentro, arranca as
+     * tags e pendura o CORPO como `<script>` inline no `<head>` DESTA página.
+     * Permitir isso custaria `'unsafe-inline'` em `script-src` — e o conteúdo é
+     * dinâmico (carrega um id de sessão), então nem hash resolve: não existe
+     * valor estável para fixar. Trocar a defesa contra XSS da tela que recebe
+     * cartão por um sinal antifraude é mau negócio em qualquer direção que se
+     * olhe.
+     *
+     * O QUE SE PERDE, dito sem maquiagem: o Mercado Pago não recebe o perfil de
+     * dispositivo desta compra, e perfil de dispositivo entra na nota de risco
+     * que decide aprovação. O caminho certo para recuperar isso existe e não
+     * passa por `'unsafe-inline'` — é o `security.js` do provedor, que é script
+     * EXTERNO, publica `window.MP_DEVICE_SESSION_ID`, e o id viaja até a
+     * cobrança pelo nosso servidor. Fica declarado como o próximo passo, e não
+     * como algo que já acontece.
+     *
+     * Ligado, ele não quebraria o pagamento — o SDK trata a falha com
+     * `console.warn` e `critical: false`. Desligar mesmo assim é a diferença
+     * entre uma tela que falha em silêncio a cada carregamento e uma que não
+     * tenta o que sabe que não pode.
+     *
+     * `trackingDisabled` MANDA COMPORTAMENTO DO CLIENTE PARA FORA. Ligado, o
+     * SDK abre um cliente melidata para `api.mercadolibre.com/tracks` e um de
+     * métricas para `api.mercadopago.com/op-frontend-metrics`, e passa a
+     * reportar navegação do comprador. Desligado, ele instala trackers no-op no
+     * lugar — não há requisição para bloquear porque não há requisição.
+     *
+     * Barrar por CSP resolveria o console e não resolveria a questão: a loja
+     * estaria tentando enviar e sendo impedida pelo navegador do cliente. Aqui
+     * ela não tenta. Para quem paga, é a diferença entre uma promessa e uma
+     * arquitetura — a mesma razão pela qual o PAN mora num iframe do provedor.
+     */
+    advancedFraudPrevention: false,
+    trackingDisabled: true,
+  });
 }
 
 export type SecureFieldsHandle = {

@@ -196,7 +196,58 @@ function validateStore(value, config) {
     !isRecord(value.fulfillment) ||
     value.fulfillment.pickup !== true ||
     !isRecord(value.onlinePayment) ||
+    /*
+     * A LOJA DO ROBO NAO PODE COBRAR NINGUEM — e esta e a assercao inteira.
+     *
+     * Este robo faz um pedido DE VERDADE, a cada ciclo, sem ninguem olhando,
+     * numa loja PUBLICADA que qualquer pessoa alcanca pelo link. A unica coisa
+     * que torna isso seguro e a loja nao ter como receber dinheiro. Nao e uma
+     * conveniencia do teste: e a condicao que separa "sonda" de "caixa aberto
+     * na rua".
+     *
+     * ESTA VERIFICACAO JA FOI AFROUXADA UMA VEZ, EM 27/08/2026, E O AFROUXAMENTO
+     * FOI DESFEITO NO MESMO DIA. Vale registrar inteiro, porque o erro e do
+     * tipo que se repete.
+     *
+     * Um backfill meu ligou `publicOrderOnlinePixMode = OFFERED` em TODA
+     * filial — inclusive nesta. O robo passou a reprovar a cada ciclo, e a
+     * primeira correcao foi trocar a igualdade por "nao pode ser `required`",
+     * argumentando que um pedido em DINHEIRO nao cria cobranca de qualquer
+     * forma. O argumento e verdadeiro e mesmo assim a correcao estava errada:
+     * ela media se o ROBO corria risco, quando o que a linha protege e se a
+     * LOJA esta num estado que alguem autorizou. Uma vitrine de teste
+     * anunciando Pix real para o publico nao e um detalhe do robo — e uma loja
+     * publicada aceitando dinheiro de quem passar.
+     *
+     * O conserto certo era o estado, nao a regua. A regua volta, e volta mais
+     * alta.
+     *
+     * O CARTAO ENTROU JUNTO, e a ausencia dele era um buraco de verdade: a
+     * coluna `publicOrderAcceptsOnlineCard` passou a nascer LIGADA, entao basta
+     * esta loja ganhar um vinculo com chave publica para o cartao aparecer na
+     * vitrine sem ninguem decidir. A assercao antiga nao olhava para la.
+     * `null` e o contrato de "esta API nao tem cartao"; `mode: 'disabled'` e a
+     * loja que tem e nao usa. Os dois passam; qualquer outra coisa reprova.
+     */
     value.onlinePayment.pix !== "disabled" ||
+    (value.onlinePayment.card != null &&
+      (!isRecord(value.onlinePayment.card) ||
+        value.onlinePayment.card.mode !== "disabled")) ||
+    /*
+     * E A FORMA QUE O ROBO USA PRECISA ESTAR DE PE.
+     *
+     * Diferente das duas acima, esta nao e sobre seguranca: e sobre o robo
+     * conseguir pedir. `publicOrderAcceptsCashOnDelivery` passou a ser
+     * desligavel por filial, e sem dinheiro na porta o servidor recusa o
+     * pedido dele com 400. Descobrir isso no envio seria descobrir tarde, com
+     * um codigo generico em vez de um que diz o que fazer.
+     *
+     * `!== false` e nao `=== true`: uma API anterior ao campo nao o envia, e
+     * naquele mundo a loja aceita as tres formas da porta. Exigir presenca
+     * faria o robo reprovar toda vez que subisse antes da API.
+     */
+    (isRecord(value.onDeliveryPayment) &&
+      value.onDeliveryPayment.cash === false) ||
     !Number.isSafeInteger(value.minOrderCents)
   ) {
     throw new SyntheticMonitorError(

@@ -98,7 +98,12 @@ class FakeAdapter {
       minOrderCents: 0,
       maxOrderCents: 5_000,
       fulfillment: { pickup: true, delivery: false },
-      onlinePayment: { pix: "disabled", requiredAboveCents: 0 },
+      onlinePayment: {
+        pix: this.pixMode ?? "disabled",
+        requiredAboveCents: 0,
+        ...(this.cardPolicy === undefined ? {} : { card: this.cardPolicy }),
+      },
+      ...(this.onDelivery ? { onDeliveryPayment: this.onDelivery } : {}),
     };
   }
 
@@ -387,6 +392,148 @@ test("creates, tracks and cancels one pickup/cash sandbox order", async () => {
       new Date(producedHeartbeat.observedAt),
     ),
   );
+});
+
+/*
+ * A ATESTACAO DA LOJA — o que ela mede, e o afrouxamento que foi desfeito.
+ *
+ * Este robo faz um pedido DE VERDADE, a cada ciclo, sem ninguem olhando, numa
+ * loja PUBLICADA. A unica coisa que torna isso seguro e a loja nao ter como
+ * receber dinheiro.
+ *
+ * A verificacao ja foi afrouxada uma vez e voltou no mesmo dia. Um backfill
+ * ligou Pix em toda filial, o robo passou a reprovar, e a primeira correcao
+ * trocou a igualdade por "nao pode ser `required`" — argumentando que um pedido
+ * em dinheiro nao cria cobranca. Verdadeiro, e mesmo assim errado: media se o
+ * ROBO corria risco, quando o que a linha protege e se a LOJA esta num estado
+ * que alguem autorizou. O conserto certo era o estado, nao a regua.
+ *
+ * Os casos abaixo fixam a regua alta — inclusive o cartao, que a versao
+ * original nem olhava.
+ */
+
+test("loja de teste NAO pode oferecer Pix ao publico", async () => {
+  // O estado que o backfill criou. Reprovar aqui e o alarme funcionando: a
+  // vitrine de teste esta anunciando pagamento real para quem passar pelo link.
+  const adapter = new FakeAdapter();
+  adapter.pixMode = "offered";
+
+  await assert.rejects(
+    executeSyntheticMonitor({
+      config: config(),
+      adapter,
+      clock: () => new Date("2026-08-12T12:00:00.000Z"),
+      createId: () => FIRST_ID,
+    }),
+    { code: "SYNTHETIC_STORE_ATTESTATION_FAILED" },
+  );
+  // Nada foi enviado: a atestacao roda ANTES do pedido, e e por isso que
+  // nenhum pedido de verdade nasce quando a loja sai do contrato.
+  assert.equal(adapter.posts.length, 0);
+});
+
+test("`required` reprova pelo mesmo motivo, e nao por um motivo pior", async () => {
+  const adapter = new FakeAdapter();
+  adapter.pixMode = "required";
+
+  await assert.rejects(
+    executeSyntheticMonitor({
+      config: config(),
+      adapter,
+      clock: () => new Date("2026-08-12T12:00:00.000Z"),
+      createId: () => FIRST_ID,
+    }),
+    { code: "SYNTHETIC_STORE_ATTESTATION_FAILED" },
+  );
+  assert.equal(adapter.posts.length, 0);
+});
+
+test("loja de teste NAO pode oferecer cartao — o buraco que a versao antiga tinha", async () => {
+  /*
+   * `publicOrderAcceptsOnlineCard` passou a nascer LIGADA. Basta esta loja
+   * ganhar um vinculo com chave publica para o cartao aparecer na vitrine sem
+   * ninguem decidir, e a assercao original nao olhava para la.
+   */
+  const adapter = new FakeAdapter();
+  adapter.cardPolicy = {
+    mode: "offered",
+    provider: "mercadopago",
+    publicKey: "APP_USR-chave-publica",
+    maxInstallments: 1,
+    minInstallmentCents: 0,
+    environment: "production",
+  };
+
+  await assert.rejects(
+    executeSyntheticMonitor({
+      config: config(),
+      adapter,
+      clock: () => new Date("2026-08-12T12:00:00.000Z"),
+      createId: () => FIRST_ID,
+    }),
+    { code: "SYNTHETIC_STORE_ATTESTATION_FAILED" },
+  );
+  assert.equal(adapter.posts.length, 0);
+});
+
+test("cartao ausente e cartao DESLIGADO sao os dois estados que passam", async () => {
+  /*
+   * `null` e o contrato de "esta API nao tem cartao"; `mode: 'disabled'` e a
+   * instalacao que tem e cuja filial escolheu nao usar. Os dois significam que
+   * o cliente nao ve cartao, e amontoa-los num so faria a assercao reprovar uma
+   * loja perfeitamente segura.
+   */
+  for (const card of [undefined, null, { mode: "disabled" }]) {
+    const adapter = new FakeAdapter();
+    adapter.cardPolicy = card;
+    const ids = [FIRST_ID, CANCEL_ID];
+
+    const result = await executeSyntheticMonitor({
+      config: config(),
+      adapter,
+      clock: () => new Date("2026-08-12T12:00:00.000Z"),
+      createId: () => ids.shift(),
+    });
+
+    assert.equal(result.status, "HEALTHY");
+  }
+});
+
+test("loja que DESLIGOU dinheiro na porta reprova antes de pedir", async () => {
+  // Esta nao e sobre seguranca: e a forma que o robo usa. Sem ela o servidor
+  // recusa o pedido dele com 400, e descobrir no envio e descobrir tarde.
+  const adapter = new FakeAdapter();
+  adapter.onDelivery = { cash: false, card: true, pix: true, voucher: false };
+
+  await assert.rejects(
+    executeSyntheticMonitor({
+      config: config(),
+      adapter,
+      clock: () => new Date("2026-08-12T12:00:00.000Z"),
+      createId: () => FIRST_ID,
+    }),
+    { code: "SYNTHETIC_STORE_ATTESTATION_FAILED" },
+  );
+  assert.equal(adapter.posts.length, 0);
+});
+
+test("API sem o campo novo continua passando", async () => {
+  /*
+   * `onDeliveryPayment` nao existia antes desta frente. Exigir presenca aqui
+   * faria o robo reprovar toda vez que subisse antes da API.
+   */
+  const adapter = new FakeAdapter();
+  adapter.onDelivery = null;
+  const ids = [FIRST_ID, CANCEL_ID];
+
+  const result = await executeSyntheticMonitor({
+    config: config(),
+    adapter,
+    clock: () => new Date("2026-08-12T12:00:00.000Z"),
+    createId: () => ids.shift(),
+  });
+
+  assert.equal(result.status, "HEALTHY");
 });
 
 test("persists before submit and replays byte-identical state after unknown outcome", async () => {

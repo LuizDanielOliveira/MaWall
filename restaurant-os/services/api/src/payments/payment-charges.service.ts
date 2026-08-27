@@ -2133,6 +2133,34 @@ export class PaymentChargesService {
         ...portrait,
       },
     });
+
+    /*
+     * O CARTAO PAGO TAMBEM ENTREGA O PEDIDO A LOJA — e sem esta chamada ele
+     * nao entregava.
+     *
+     * O DEFEITO, e ele nasceu com a retencao. `releaseAfterPayment` foi
+     * plugado em `settleIfPaidWithinTenant`, que e por onde o PIX passa: o
+     * webhook e a varredura consultam, a linha vira PAID ali, e o hub avisa a
+     * loja. O cartao NAO passa por la — ele marca PAID direto, aqui, porque a
+     * resposta da cobranca ja e a prova. Resultado: numa filial com
+     * `publicOrderPaymentFirst` ligado, o pedido de cartao era cobrado, o
+     * dinheiro entrava, e o ticket ficava retido ate expirar. O cliente pagava
+     * e a comida nunca comecava.
+     *
+     * Nao apareceu em teste porque a combinacao e nova dos dois lados: a
+     * retencao entrou ontem e o cartao so agora foi ligado. As duas metades
+     * estavam certas sozinhas.
+     *
+     * `await` e o hub NUNCA propaga erro (ver `PublicOrderReleaseHub`): uma
+     * falha ao acender a fila nao pode desfazer uma cobranca ja capturada.
+     */
+    if (charge.publicOrderTicketId) {
+      await this.publicOrderRelease?.releaseAfterPayment({
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+        ticketId: charge.publicOrderTicketId,
+      });
+    }
     return { outcome: 'paid', chargeId: charge.id };
   }
 

@@ -6,6 +6,8 @@ import { sealCardIntoSnapshot } from '../api.ts';
 import type { CardHolderFields } from './card-form.ts';
 import {
   CARD_API_ORIGIN,
+  CARD_ASSETS_ORIGIN,
+  CARD_FIELDS_ORIGIN,
   CARD_SDK_ORIGIN,
   CARD_SDK_URL,
   createCardSdk,
@@ -159,20 +161,45 @@ test('o SDK nasce amarrado a chave publica DA CONTA QUE RECEBE', () => {
    * ele o cliente brasileiro le "Invalid card number" no meio de um formulario
    * em portugues.
    */
-  const vistos: { chave: string; locale?: string }[] = [];
+  type OpcoesDoSdk = {
+    locale?: string;
+    advancedFraudPrevention?: boolean;
+    trackingDisabled?: boolean;
+  };
+  const vistos: ({ chave: string } & OpcoesDoSdk)[] = [];
   class SdkFalso {
     fields = {
       create: () => ({ mount: () => undefined }),
       createCardToken: async () => ({ id: 'T' }),
     };
     getPaymentMethods = async () => ({ results: [] });
-    constructor(chave: string, options?: { locale?: string }) {
-      vistos.push({ chave, locale: options?.locale });
+    constructor(chave: string, options?: OpcoesDoSdk) {
+      vistos.push({ chave, ...options });
     }
   }
   createCardSdk(SdkFalso as never, POLITICA.publicKey, 'pt-BR');
+  /*
+   * AS DUAS OPCOES SAO CONTRATO, e nao preferencia de quem escreveu.
+   *
+   * Os padroes do SDK sao `advancedFraudPrevention: true` e
+   * `trackingDisabled: false`. O primeiro busca um widget e o executa INLINE no
+   * `<head>` desta pagina — permitir isso custaria `'unsafe-inline'` em
+   * `script-src`, na tela que recebe cartao, e o conteudo e dinamico entao nem
+   * hash resolve. O segundo abre melidata para `api.mercadolibre.com/tracks` e
+   * passa a reportar navegacao do comprador.
+   *
+   * Uma omissao aqui nao aparece em tela nenhuma: o formulario monta igual, o
+   * cartao tokeniza igual, e a loja simplesmente volta a tentar as duas coisas.
+   * Por isso a assercao e `deepEqual` sobre o objeto INTEIRO, e nao campo a
+   * campo — uma chave que sumisse passaria calada por qualquer outra forma.
+   */
   assert.deepEqual(vistos, [
-    { chave: 'TEST-CHAVE-PUBLICA', locale: 'pt-BR' },
+    {
+      chave: 'TEST-CHAVE-PUBLICA',
+      locale: 'pt-BR',
+      advancedFraudPrevention: false,
+      trackingDisabled: true,
+    },
   ]);
   assert.equal(POLITICA.offered, true);
   assert.equal(POLITICA.provider, 'mercadopago');
@@ -779,13 +806,41 @@ test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
   const vite = fonteDe('../../vite.config.ts');
   assert.ok(vite.includes(`const CARD_SDK_ORIGIN = '${CARD_SDK_ORIGIN}'`));
   assert.ok(vite.includes(`const CARD_API_ORIGIN = '${CARD_API_ORIGIN}'`));
+  assert.ok(vite.includes(`const CARD_FIELDS_ORIGIN = '${CARD_FIELDS_ORIGIN}'`));
+  assert.ok(vite.includes(`const CARD_ASSETS_ORIGIN = '${CARD_ASSETS_ORIGIN}'`));
   assert.ok(vite.includes("`script-src 'self' ${CARD_SDK_ORIGIN}`"));
-  assert.ok(vite.includes('`frame-src ${CARD_SDK_ORIGIN}`'));
-  // `connect-src` precisa das DUAS: o script vem de uma, o token nasce na
-  // outra.
+
+  /*
+   * SAO QUATRO ORIGENS, E ELAS NAO SE DIVIDEM COMO A DOCUMENTACAO SUGERE.
+   *
+   * O CDN serve a BIBLIOTECA. A API emite o TOKEN. E os DOCUMENTOS DOS CAMPOS
+   * — os iframes onde o cliente digita — vem de um terceiro host, com um quarto
+   * de reserva; o SDK descobre qual num preflight por `fetch` e so entao aponta
+   * o `src`.
+   *
+   * ESTE TESTE EXISTE PORQUE A VERSAO ANTERIOR DELE PASSAVA VERDE. Ela afirmava
+   * exatamente duas origens, com uma redacao confiante sobre por que eram duas,
+   * enquanto a loja publicada abria o formulario de cartao SEM ACEITAR UMA
+   * TECLA. Um teste de contrato que so confere o que ja se acreditava nao
+   * protege de nada — ele carimba.
+   */
   assert.ok(
-    vite.includes('["\'self\'", CARD_SDK_ORIGIN, CARD_API_ORIGIN]'),
-    'connect-src precisa listar o CDN E a API do provedor',
+    vite.includes(
+      'const CARD_FRAME_ORIGINS = [CARD_FIELDS_ORIGIN, CARD_ASSETS_ORIGIN]',
+    ),
+    'vite.config.ts precisa agrupar as origens dos campos em CARD_FRAME_ORIGINS',
+  );
+  assert.ok(
+    vite.includes('...CARD_FRAME_ORIGINS,'),
+    'connect-src precisa do CDN, da API E das duas origens dos campos: sem elas ' +
+      'o preflight dos iframes e barrado e os campos nao aceitam digitacao',
+  );
+  assert.ok(
+    vite.includes(
+      "`frame-src ${[CARD_SDK_ORIGIN, ...CARD_FRAME_ORIGINS].join(' ')}`",
+    ),
+    'frame-src precisa das origens dos campos: o `src` do iframe sai de quem ' +
+      'respondeu ao preflight, e nunca e o CDN',
   );
 
   /*
@@ -811,5 +866,32 @@ test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
     'scripts/lib/hermetic-vite-build.mjs nao conhece a API do provedor, e o release candidate vai morrer ' +
       `em HERMETIC_VITE_MENU_CSP_MISMATCH. Ele precisa declarar const MENU_CARD_API_ORIGIN = "${CARD_API_ORIGIN}"; ` +
       'e usa-lo em connect-src: new Set(["\'self\'", MENU_CARD_SDK_ORIGIN, MENU_CARD_API_ORIGIN]).',
+  );
+  assert.ok(
+    hermetico.includes(
+      `const MENU_CARD_FIELDS_ORIGIN = "${CARD_FIELDS_ORIGIN}"`,
+    ) &&
+      hermetico.includes(
+        `const MENU_CARD_ASSETS_ORIGIN = "${CARD_ASSETS_ORIGIN}"`,
+      ) &&
+      hermetico.includes('...MENU_CARD_FRAME_ORIGINS,'),
+    'scripts/lib/hermetic-vite-build.mjs nao conhece as origens dos CAMPOS. O candidato morre em ' +
+      'HERMETIC_VITE_MENU_CSP_MISMATCH — ou, pior, passa e publica uma loja cujo formulario de cartao ' +
+      `nao aceita digitacao. Ele precisa de MENU_CARD_FIELDS_ORIGIN = "${CARD_FIELDS_ORIGIN}", ` +
+      `MENU_CARD_ASSETS_ORIGIN = "${CARD_ASSETS_ORIGIN}", e as duas em connect-src e frame-src.`,
+  );
+
+  /*
+   * A ORDEM TAMBEM E CONTRATO, e nao estilo: os dois arquivos montam a MESMA
+   * string e o candidato as compara byte a byte. Trocar duas origens de lugar
+   * em um so dos lados produz uma politica identica em efeito e um build
+   * vermelho em HERMETIC_VITE_MENU_CSP_MISMATCH — a falha mais cara de
+   * diagnosticar que existe aqui, porque nada no comportamento muda.
+   */
+  assert.ok(
+    hermetico.includes(
+      '`frame-src ${[MENU_CARD_SDK_ORIGIN, ...MENU_CARD_FRAME_ORIGINS].join(" ")}`',
+    ),
+    'o frame-src do espelho hermetico precisa listar as origens na MESMA ordem do vite.config.ts',
   );
 });
