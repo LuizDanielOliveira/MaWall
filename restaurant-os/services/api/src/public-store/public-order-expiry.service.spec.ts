@@ -287,3 +287,157 @@ describe('PublicOrderExpiryService', () => {
     expect(definition!.defaultIntervalMs).toBeLessThanOrEqual(15 * 60_000);
   });
 });
+
+/**
+ * A CONCILIACAO DO CARTAO — a varredura que faltava, e o defeito que ela fecha.
+ *
+ * O TRILHO DO CARTAO NAO TINHA SEGUNDA CHANCE. Ele liquidava so na resposta
+ * sincrona da cobranca; `in_process`, um soluco de rede ou um 5xx deixavam a
+ * linha `PENDING` e nada, em lugar nenhum, voltava a perguntar ao provedor.
+ *
+ * E `PENDING` nao e so uma cobranca aberta: o ticket do pedido fica RETIDO
+ * junto, e a fila do lojista filtra por `releasedToStoreAt: { not: null }`.
+ * Entao o pedido some da fila, da cozinha e da lista — enquanto a tela do
+ * cliente diz "aguardando a confirmacao da loja". Dinheiro cobrado, comida
+ * nunca feita, e nenhuma tela vermelha em lugar nenhum.
+ */
+describe('reconcileStuckCardCharges', () => {
+  type Cobranca = {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    createdAt: Date;
+  };
+
+  function servico(cobrancas: Cobranca[], reconciliar = jest.fn()) {
+    const prisma = {
+      paymentCharge: {
+        groupBy: jest.fn(async ({ where }: { where: Record<string, unknown> }) =>
+          Array.from(
+            new Map(
+              cobrancas
+                .filter(
+                  (c) =>
+                    c.createdAt <
+                    (where.createdAt as { lt: Date }).lt,
+                )
+                .map((c) => [
+                  `${c.tenantId}:${c.branchId}`,
+                  { tenantId: c.tenantId, branchId: c.branchId },
+                ]),
+            ).values(),
+          ),
+        ),
+        findMany: jest.fn(
+          async ({ where }: { where: { tenantId: string; branchId: string; createdAt: { lt: Date } } }) =>
+            cobrancas
+              .filter(
+                (c) =>
+                  c.tenantId === where.tenantId &&
+                  c.branchId === where.branchId &&
+                  c.createdAt < where.createdAt.lt,
+              )
+              .map((c) => ({ id: c.id })),
+        ),
+      },
+    };
+    const alvo = new PublicOrderExpiryService(
+      prisma as never,
+      { emit: jest.fn() } as never,
+      { record: jest.fn() } as never,
+      undefined,
+      undefined,
+      { reconcileCardCharge: reconciliar } as never,
+    );
+    return { alvo, prisma, reconciliar };
+  }
+
+  it('reconsulta cada cobranca presa, uma filial por vez e com escopo explicito', async () => {
+    const { alvo, reconciliar, prisma } = servico([
+      { id: 'c1', tenantId: 't1', branchId: 'b1', createdAt: hours(-1) },
+      { id: 'c2', tenantId: 't1', branchId: 'b1', createdAt: hours(-1) },
+      { id: 'c3', tenantId: 't2', branchId: 'b9', createdAt: hours(-1) },
+    ]);
+
+    const resultado = await alvo.reconcileStuckCardCharges(T0);
+
+    expect(resultado).toEqual({ branches: 2, reconciled: 3, failed: 0 });
+    /*
+     * A DESCOBERTA LE SO AS CHAVES DE ESCOPO — e o trabalho roda com
+     * `tenantId`/`branchId` explicitos. E a mesma doutrina das duas varreduras
+     * irmas, e o gate de isolamento a exige por escrito.
+     */
+    for (const chamada of reconciliar.mock.calls) {
+      expect(chamada[0]).toHaveProperty('tenantId');
+      expect(chamada[0]).toHaveProperty('branchId');
+    }
+    expect(reconciliar).toHaveBeenCalledWith({
+      tenantId: 't2',
+      branchId: 'b9',
+      chargeId: 'c3',
+    });
+    // Nenhuma leitura sem filial: o `findMany` por filial e o unico que le linha.
+    for (const chamada of prisma.paymentCharge.findMany.mock.calls) {
+      expect(chamada[0].where.tenantId).toBeDefined();
+      expect(chamada[0].where.branchId).toBeDefined();
+    }
+  });
+
+  it('a CARENCIA de um minuto poupa a cobranca recem-criada', async () => {
+    /*
+     * Uma cobranca criada agora ainda esta sendo respondida pelo caminho
+     * sincrono. Reconsultar por cima dela so gasta rede para chegar na mesma
+     * resposta — e, num pico, multiplica a chamada ao provedor pelo numero de
+     * pedidos do minuto.
+     */
+    const { alvo, reconciliar } = servico([
+      { id: 'nova', tenantId: 't1', branchId: 'b1', createdAt: T0 },
+    ]);
+    const resultado = await alvo.reconcileStuckCardCharges(T0);
+    expect(resultado).toEqual({ branches: 0, reconciled: 0, failed: 0 });
+    expect(reconciliar).not.toHaveBeenCalled();
+  });
+
+  it('uma cobranca que falha NAO derruba as outras da mesma filial', async () => {
+    /*
+     * Falha aqui e quase sempre transporte, e o proximo ciclo tenta de novo: o
+     * estado no banco nao mudou, entao repetir e seguro. O que nao pode
+     * acontecer e uma cobranca ruim abortar a varredura e deixar as outras
+     * presas junto.
+     */
+    const reconciliar = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('provedor fora'))
+      .mockResolvedValue(undefined);
+    const { alvo } = servico(
+      [
+        { id: 'ruim', tenantId: 't1', branchId: 'b1', createdAt: hours(-1) },
+        { id: 'boa', tenantId: 't1', branchId: 'b1', createdAt: hours(-1) },
+      ],
+      reconciliar,
+    );
+
+    const resultado = await alvo.reconcileStuckCardCharges(T0);
+
+    expect(resultado).toEqual({ branches: 1, reconciled: 1, failed: 1 });
+    expect(reconciliar).toHaveBeenCalledTimes(2);
+  });
+
+  it('sem a porta injetada a varredura devolve zero em vez de explodir', async () => {
+    /*
+     * Um processo que nao carrega o modulo de pagamentos (specs antigas, um
+     * worker de outro perfil) precisa conseguir rodar o job sem achar que ha
+     * trabalho. Zero e a verdade; excecao seria um job vermelho por desenho.
+     */
+    const alvo = new PublicOrderExpiryService(
+      { paymentCharge: { groupBy: jest.fn() } } as never,
+      { emit: jest.fn() } as never,
+      { record: jest.fn() } as never,
+    );
+    await expect(alvo.reconcileStuckCardCharges(T0)).resolves.toEqual({
+      branches: 0,
+      reconciled: 0,
+      failed: 0,
+    });
+  });
+});

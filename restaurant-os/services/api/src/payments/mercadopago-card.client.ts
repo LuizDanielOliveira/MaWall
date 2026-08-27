@@ -52,6 +52,7 @@ import {
   type CardOnlineOutcome,
   type CardOnlinePortrait,
   type CardOnlineProvider,
+  type CardOnlineChargeStatus,
 } from './card-online-provider.port';
 import {
   centavosParaReais,
@@ -572,6 +573,69 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
           : {}),
       }),
     });
+  }
+
+  /**
+   * A SEGUNDA CHANCE DO CARTAO — `GET /v1/payments/{id}`.
+   *
+   * Ate esta funcao existir, o trilho do cartao liquidava SO na resposta
+   * sincrona de `createCardCharge`. Um pagamento que voltasse `in_process`, ou
+   * `approved` sem `accredited`, ou cuja liberacao falhasse por um soluco de
+   * rede, ficava `PENDING` para sempre — e o ticket do pedido, RETIDO para
+   * sempre junto. Dinheiro cobrado do cliente, pedido invisivel para a loja,
+   * sem nada vermelho em lugar nenhum.
+   *
+   * O Pix nunca teve esse buraco porque sempre teve `consultCharge`. Isto e o
+   * mesmo remedio, no mesmo formato.
+   *
+   * `paid` E CONSERVADOR e usa a MESMA regra do caminho sincrono: `approved` E
+   * `accredited`. `approved` sozinho existe e significa "aceito, ainda nao
+   * creditado" — dar por pago ali liberaria a comida antes de o dinheiro
+   * entrar. Como a varredura reconsulta de novo no proximo ciclo, esperar custa
+   * minutos; errar custa o prato.
+   *
+   * TRANSPORTE SEM CORPO NAO VIRA "NAO PAGO". Um 5xx ou uma resposta fora do
+   * contrato LANCA, e quem chama trata como falha transitoria. Devolver
+   * `paid: false` num erro de rede seria afirmar, sobre dinheiro, uma coisa que
+   * nao se sabe — e a varredura gravaria isso como veredito.
+   */
+  async consultCharge(
+    providerChargeId: string,
+  ): Promise<CardOnlineChargeStatus> {
+    const response = await this.http.request({
+      method: 'GET',
+      url: `${BASE_URL}/v1/payments/${encodeURIComponent(providerChargeId)}`,
+      /*
+       * A CONSULTA NAO E IDEMPOTENTE NO SENTIDO DE ESCRITA — ela nao cria nada.
+       * Mandar `X-Idempotency-Key` aqui reaproveitaria a chave de uma CRIACAO e
+       * e exatamente o tipo de coisa que faz o provedor devolver a resposta
+       * gravada em vez do estado de agora, que e tudo o que esta consulta quer.
+       */
+      headers: {
+        Authorization: `Bearer ${this.credential.accessToken}`,
+        Accept: 'application/json',
+      },
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw this.recusa('MERCADOPAGO_CARD_CONSULT_FAILED', response);
+    }
+    const corpo = exigeCorpo(response, 'MERCADOPAGO_CARD_CONSULT_MALFORMED');
+    const status = texto(corpo.status) ?? '';
+    const detalhe = texto(corpo.status_detail);
+    const pago = status === STATUS_APROVADO && detalhe === DETALHE_CREDITADO;
+    return {
+      paid: pago,
+      /*
+       * Os tres campos de dinheiro so existem quando ha dinheiro. Preencher
+       * `paidCents` de um pagamento nao aprovado seria afirmar um valor
+       * recebido que nao foi — e e esse numero que a conciliacao compara.
+       */
+      paidCents: pago ? reaisParaCentavos(corpo.transaction_amount) : null,
+      feeCents: pago ? somaDasTaxas(corpo) : null,
+      settlementDateIso: pago ? texto(corpo.money_release_date) : null,
+      providerStatus: status,
+      providerStatusDetail: detalhe,
+    };
   }
 
   async createCardCharge(

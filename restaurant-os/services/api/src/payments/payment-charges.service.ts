@@ -485,9 +485,54 @@ export class PaymentChargesService {
     tenantId: string;
     branchId: string;
     provider: string;
+    /** O TRILHO decide quem sabe responder. Ver o comentario abaixo. */
+    rail?: PaymentChargeRail;
   }): Promise<AuthoritativeChargeProvider | null> {
     if (charge.provider === 'pagseguro') {
       return this.pagseguro.enabled() ? this.pagseguro : null;
+    }
+    /*
+     * O TRILHO ESCOLHE O PROVEDOR — e ate 27/08/2026 ele nao escolhia.
+     *
+     * ESTE ERA O BURACO MAIS CARO DO PRODUTO. Toda cobranca do Mercado Pago,
+     * fosse Pix ou CARTAO, era reconsultada pelo provedor de PIX. Duas
+     * consequencias, e as duas terminam no mesmo lugar:
+     *
+     *   - filial sem Pix vinculado caia no `catch` e devolvia `null`: sem
+     *     provedor autoritativo, a cobranca de CARTAO nunca era liquidada;
+     *   - filial com Pix perguntava por um pagamento de cartao no caminho do
+     *     Pix, que nao sabe responder por ele.
+     *
+     * Somado a isso, o trilho do cartao nunca teve varredura de conciliacao —
+     * o Pix sempre teve. Resultado: o cartao liquidava SO na resposta sincrona
+     * de `createCardCharge`. Qualquer desfecho diferente de `approved` +
+     * `accredited` naquele instante (`in_process`, um soluco de rede, um 5xx)
+     * deixava a cobranca PENDING para sempre e o ticket do pedido RETIDO junto.
+     *
+     * E "retido para sempre" nao e figura de linguagem: a fila do lojista
+     * filtra por `releasedToStoreAt: { not: null }`, entao o pedido nao aparece
+     * na fila, nem na cozinha, nem na lista. O cliente pagou, a tela dele diz
+     * "aguardando a confirmacao da loja", e a loja nunca soube que ele existe.
+     *
+     * Agora cada trilho pergunta a quem sabe responder.
+     */
+    if (
+      charge.provider === MERCADOPAGO_PROVIDER &&
+      charge.rail === PaymentChargeRail.CARD
+    ) {
+      if (!this.cardProviders) return null;
+      try {
+        const cartao = await this.cardProviders.for({
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+        });
+        return {
+          environment: () => cartao.environment,
+          consultCharge: (id) => cartao.consultCharge(id),
+        };
+      } catch {
+        return null;
+      }
     }
     if (charge.provider === MERCADOPAGO_PROVIDER && this.pixProviders) {
       try {
@@ -2454,6 +2499,32 @@ export class PaymentChargesService {
    * do Mercado Pago poderia casar com o 12345 do PagBank e liquidar a cobranca
    * errada de outro cliente. Quem chama declara de quem veio o aviso.
    */
+  /**
+   * A VARREDURA DE CONCILIACAO DO CARTAO chama por aqui — ver
+   * `CardChargeReconciler`.
+   *
+   * Um metodo publico de UMA linha em cima de `settleIfPaid`, e a razao de ele
+   * existir e a mesma de `settleFromWebhook` existir: `settleIfPaid` e privado
+   * de proposito, porque ele decide sobre DINHEIRO e nao pode virar utilitario
+   * de uso geral. Cada entrada legitima ganha uma porta com nome, e o nome diz
+   * quem esta perguntando.
+   *
+   * IDEMPOTENTE por construcao: `settleIfPaid` devolve cedo quando a cobranca
+   * ja esta `SETTLED`, entao a varredura pode reencontrar a mesma linha a cada
+   * ciclo sem mover dinheiro duas vezes.
+   */
+  async reconcileCardCharge(input: {
+    tenantId: string;
+    branchId: string;
+    chargeId: string;
+  }): Promise<void> {
+    await this.settleIfPaid({
+      tenantId: input.tenantId,
+      branchId: input.branchId,
+      id: input.chargeId,
+    });
+  }
+
   async settleFromWebhook(
     referenceOrProviderId: string,
     provider: string,

@@ -294,6 +294,22 @@ export class BackgroundJobProcessor {
          * velhos porque uma filial falhou em liberar seria trocar um problema
          * por outro maior.
          */
+        /*
+         * RECONSULTAR ANTES DE LIBERAR, pela mesma razao que liberar vem antes
+         * de expirar: cada passo so alcanca o que o anterior deixou pronto.
+         *
+         * `releaseStrandedPaid` resgata ticket retido cuja cobranca ja esta
+         * `PAID`. A cobranca de CARTAO presa em `PENDING` nunca chegava la — o
+         * trilho do cartao nao tinha conciliacao nenhuma, entao para ela o
+         * dinheiro "nao tinha entrado" e o ticket ficava retido para sempre.
+         * Esta chamada e o elo que faltava: pergunta ao provedor, escreve
+         * `PAID`, e ai a liberacao logo abaixo enxerga o ticket.
+         */
+        const reconciledResult =
+          await this.publicOrderExpiry.reconcileStuckCardCharges(
+            scheduledAt,
+            execution,
+          );
         const releasedResult = await this.publicOrderExpiry.releaseStrandedPaid(
           scheduledAt,
           execution,
@@ -306,6 +322,8 @@ export class BackgroundJobProcessor {
         );
         return {
           ...result,
+          cardReconciled: reconciledResult.reconciled,
+          cardReconcileFailed: reconciledResult.failed,
           released: releasedResult.released,
           releaseFailed: releasedResult.failed,
         };

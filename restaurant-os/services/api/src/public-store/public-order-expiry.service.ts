@@ -1,14 +1,22 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { PublicOrderTicketStatus } from '@prisma/client';
+import { PaymentChargeRail, PublicOrderTicketStatus } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import {
+  opaqueOperationalRef,
+  safeErrorDescriptor,
+} from '../observability/safe-log';
 import { RefundIntentService } from '../payments/refund-intent.service';
 import {
   PUBLIC_ORDER_RELEASE,
   type PublicOrderRelease,
 } from '../payments/public-order-release.port';
+import {
+  CARD_CHARGE_RECONCILER,
+  type CardChargeReconciler,
+} from '../payments/card-charge-reconciler.port';
 
 export type PublicOrderStrandedReleaseResult = {
   /** Pares (tenant, filial) com ticket retido nesta varredura. */
@@ -102,7 +110,124 @@ export class PublicOrderExpiryService {
     @Optional()
     @Inject(PUBLIC_ORDER_RELEASE)
     private readonly release?: PublicOrderRelease,
+    /*
+     * QUEM RECONSULTA UMA COBRANCA DE CARTAO PRESA — ver
+     * `CardChargeReconciler`. Mesma doutrina do `release` acima: porta, token
+     * explicito, `@Optional()`.
+     */
+    @Optional()
+    @Inject(CARD_CHARGE_RECONCILER)
+    private readonly cardReconciler?: CardChargeReconciler,
   ) {}
+
+  /**
+   * O ELO QUE FALTAVA ANTES DE `releaseStrandedPaid`.
+   *
+   * `releaseStrandedPaid` resgata ticket retido cuja cobranca ja esta `PAID`.
+   * Ele nunca resgatou o caso que mais aconteceu: a cobranca de CARTAO parada
+   * em `PENDING`, porque para ela o dinheiro "nao entrou" — e ninguem, em lugar
+   * nenhum, voltava a perguntar ao provedor se tinha entrado.
+   *
+   * O trilho do cartao liquidava SO na resposta sincrona de
+   * `createCardCharge`. `in_process`, um soluco de rede, um 5xx: a cobranca
+   * ficava `PENDING` para sempre e o ticket RETIDO junto — invisivel na fila,
+   * na cozinha e na lista, com o cliente vendo "aguardando a confirmacao da
+   * loja" numa tela que a loja nunca recebeu.
+   *
+   * ORDEM: esta varredura roda ANTES de `releaseStrandedPaid`, que roda antes
+   * de `expireDue`. Reconsultar transforma `PENDING` em `PAID`; liberar
+   * transforma `PAID` em pedido na fila; expirar so alcanca o que sobrou. Trocar
+   * a ordem faz o pedido pago vencer no mesmo ciclo em que seria resgatado.
+   *
+   * O CARENCIA DE UM MINUTO existe para nao brigar com o caminho sincrono: uma
+   * cobranca criada agora ainda esta sendo respondida, e reconsultar por cima
+   * dela so gasta rede para chegar na mesma resposta.
+   *
+   * A DESCOBERTA GLOBAL le APENAS as chaves de escopo, igual as duas irmas, e
+   * esta declarada em `GLOBAL_SWEEP_ALLOWLIST` no gate de isolamento.
+   */
+  async reconcileStuckCardCharges(
+    now: Date,
+    execution?: BackgroundJobLeaseExecutionContext,
+  ): Promise<{ branches: number; reconciled: number; failed: number }> {
+    if (!this.cardReconciler) {
+      return { branches: 0, reconciled: 0, failed: 0 };
+    }
+    const carencia = new Date(now.getTime() - 60_000);
+    const scopes = await this.prisma.paymentCharge.groupBy({
+      by: ['tenantId', 'branchId'],
+      where: {
+        rail: PaymentChargeRail.CARD,
+        status: 'PENDING',
+        providerChargeId: { not: null },
+        publicOrderTicketId: { not: null },
+        createdAt: { lt: carencia },
+      },
+      _count: { _all: true },
+    });
+    if (scopes.length === 0) return { branches: 0, reconciled: 0, failed: 0 };
+
+    let reconciled = 0;
+    let failed = 0;
+
+    for (const scope of scopes) {
+      execution?.signal.throwIfAborted();
+      const { tenantId, branchId } = scope;
+      try {
+        const presas = await this.prisma.paymentCharge.findMany({
+          where: {
+            tenantId,
+            branchId,
+            rail: PaymentChargeRail.CARD,
+            status: 'PENDING',
+            providerChargeId: { not: null },
+            publicOrderTicketId: { not: null },
+            createdAt: { lt: carencia },
+          },
+          select: { id: true },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          // Teto por ciclo: a varredura roda a cada cinco minutos e nao pode
+          // virar uma tempestade de rede contra o provedor num dia ruim.
+          take: 50,
+        });
+        for (const cobranca of presas) {
+          execution?.signal.throwIfAborted();
+          try {
+            await this.cardReconciler.reconcileCardCharge({
+              tenantId,
+              branchId,
+              chargeId: cobranca.id,
+            });
+            reconciled += 1;
+          } catch (error) {
+            /*
+             * UMA COBRANCA QUE FALHA NAO DERRUBA AS OUTRAS. Falha aqui e quase
+             * sempre transporte, e o proximo ciclo tenta de novo — o estado no
+             * banco nao mudou, entao repetir e seguro.
+             */
+            failed += 1;
+            this.logger.warn(
+              JSON.stringify({
+                event: 'public_order_card_reconcile_failed',
+                chargeRef: opaqueOperationalRef(cobranca.id),
+                ...safeErrorDescriptor(error),
+              }),
+            );
+          }
+        }
+      } catch (error) {
+        failed += 1;
+        this.logger.warn(
+          JSON.stringify({
+            event: 'public_order_card_reconcile_branch_failed',
+            ...safeErrorDescriptor(error),
+          }),
+        );
+      }
+    }
+
+    return { branches: scopes.length, reconciled, failed };
+  }
 
   async expireDue(
     now: Date,
