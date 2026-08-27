@@ -66,6 +66,14 @@
   --store-text-small: 0.875rem;
   /* Etiqueta: só em caixa alta e com entreletra — abaixo disto vira ilegível. */
   --store-text-label: 0.75rem;
+  /*
+   * PREÇO é papel tipográfico próprio, e não "corpo em negrito": ele é a
+   * segunda voz da marca depois do accent — sempre na display, sempre 700,
+   * sempre com dígito tabular (coluna de preços alinha sozinha). Dois
+   * tamanhos: o corrente e o de destaque (total do pedido, CTA).
+   */
+  --store-text-price: 1rem;
+  --store-text-price-lg: 1.25rem;
 
   /* ── Ritmo: grade de 4px ─────────────────────────────────────────────── */
   --store-space-1: 0.25rem;
@@ -75,8 +83,13 @@
   --store-space-5: 1.5rem;
   --store-space-6: 2rem;
   --store-space-7: 3rem;
+  /* Respiro entre SEÇÕES do cardápio — maior que qualquer espaçamento interno,
+   * para a fronteira de categoria se ler a um metro. */
+  --store-space-8: 4rem;
   /* Margem lateral: 16px no celular, até 32px no desktop. */
   --store-gutter: clamp(1rem, 3vw, 2rem);
+  /* Margem da pill flutuante da sacola às bordas da tela (Onda 3). */
+  --store-pill-inset: 1rem;
 
   /*
    * ── Alvos ────────────────────────────────────────────────────────────
@@ -109,6 +122,31 @@
     0 32px 64px -32px rgba(60, 42, 28, 0.24);
 
   --store-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /*
+   * ── Movimento ────────────────────────────────────────────────────────
+   * QUATRO durações e TRÊS curvas, e nenhuma outra em folha nenhuma: toda
+   * animação da loja escolhe daqui, senão cada componente inventa a sua e o
+   * conjunto vira ruído. As leis (repaginada v3, 27/08/2026):
+   *
+   *   - SAIR é mais rápido que ENTRAR: saída = standard + exit; entrada =
+   *     enter/hero + enter. Coisa que some não merece cerimônia.
+   *   - SPRING (overshoot ~10%) só em ENTRADA e só em transform — em opacity
+   *     o overshoot pisca, e em saída parece hesitação.
+   *   - Só transform e opacity compõem no compositor. height/top/box-shadow
+   *     em animação é jank de thread principal e não entra.
+   *
+   * prefers-reduced-motion: quem mata o movimento é o bloco invariante de
+   * shop-accessibility.css (importado por último, com !important). Estes
+   * tokens não precisam — e não devem — repetir aquela defesa.
+   */
+  --store-dur-micro: 120ms;
+  --store-dur-standard: 200ms;
+  --store-dur-enter: 300ms;
+  --store-dur-hero: 450ms;
+  --store-ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --store-ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --store-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   /* ═══ TEMA CLARO — o padrão, e o estado seguro ═══════════════════════ */
 
