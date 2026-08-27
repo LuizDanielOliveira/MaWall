@@ -90,6 +90,35 @@ export class MercadoPagoWebhookController {
 
     const id = typeof resourceId === 'string' ? resourceId.trim() : '';
 
+    /*
+     * SEM `data.id` NAO HA O QUE AUTENTICAR NEM O QUE FAZER — e a resposta
+     * certa e 200, nao 401.
+     *
+     * As formas LEGADAS do provedor (IPN: `topic=merchant_order&id=...`,
+     * `topic=payment&id=...`) nao carregam o manifesto assinado, porque ele e
+     * montado sobre `data.id` — entao a recusa nunca vira "assinatura
+     * corrigida" do outro lado: vira reentrega por horas (o primeiro Pix real,
+     * 27/08 20:02, rendeu 4 reentregas rejeitadas em 401 enquanto o pagamento
+     * ja estava liquidado pela forma nova). Aceitar com 200 e um no-op
+     * honesto: nenhum estado muda, nenhuma consulta ao provedor acontece e
+     * nada fica enumeravel — o corpo nunca teve autoridade mesmo. A
+     * liquidacao nao perde nada: a forma nova (com manifesto) segue
+     * autenticada e processada abaixo, e a varredura de 5 min cobre callback
+     * perdido.
+     */
+    if (!id) {
+      const assuntoLegado = (type ?? topic ?? '').trim().slice(0, 32);
+      this.logger.warn(
+        JSON.stringify({
+          event: 'mercadopago_webhook_ignored',
+          reason: assuntoLegado
+            ? `NO_RESOURCE_ID ${assuntoLegado}`
+            : 'NO_RESOURCE_ID',
+        }),
+      );
+      return { ok: true };
+    }
+
     // Origem ANTES de qualquer outra coisa: quem nao prova ser o provedor nao
     // recebe diagnostico, nem sobre formato nem sobre existencia da cobranca.
     const verdict = this.authenticity.verify({
