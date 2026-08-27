@@ -28,6 +28,7 @@ export const BackgroundJobName = {
   OperationalLoadCapture: 'operational-load.capture',
   OperationalAlertsScan: 'operational-alerts.scan',
   PublicOrderExpire: 'public-order.expire',
+  PaymentReconcile: 'payment.reconcile',
   SinapseOutcomeEvaluate: 'sinapse.outcome.evaluate',
   SinapsePatternRefresh: 'sinapse.pattern.refresh',
   SinapseConsolidationRun: 'sinapse.consolidation.run',
@@ -145,6 +146,23 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
     intervalConfigKey: 'PUBLIC_ORDER_EXPIRY_INTERVAL_MS',
     defaultIntervalMs: 5 * 60_000,
     enabledConfigKey: 'PUBLIC_ORDER_EXPIRY_ENABLED',
+  },
+  {
+    // O CONSUMIDOR PRODUTIVO do dinheiro parado. A varredura de stuck-charges
+    // e o executor de RefundIntent moravam SO no PixChargeReconcilerMonitor —
+    // que exige `legacyTimers`, e `legacyTimers` e falso em producao (modo
+    // real = queue). Resultado medido na auditoria de 27/08/2026: estorno de
+    // Pix publico NUNCA executava em producao e intents acumulavam. Lane
+    // critica porque a consequencia de nao rodar e dinheiro de cliente sem
+    // caminho de volta; prioridade 15 como a expiracao do link publico —
+    // mesma classe de urgencia, atras de projecao, deadline e alertas.
+    schedulerId: 'payment-reconcile-v1',
+    name: BackgroundJobName.PaymentReconcile,
+    lane: BackgroundJobLane.Critical,
+    priority: 15,
+    intervalConfigKey: 'PAYMENT_RECONCILE_INTERVAL_MS',
+    defaultIntervalMs: 5 * 60_000,
+    enabledConfigKey: 'PAYMENT_RECONCILE_ENABLED',
   },
   {
     schedulerId: 'sinapse-outcome-evaluate-v1',

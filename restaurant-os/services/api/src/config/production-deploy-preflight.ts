@@ -426,11 +426,19 @@ function checkProviderWriteDurability(
  *   2. OUTBOX JUNTO DA DECISAO — `refund-intent.service.ts` grava intent e outbox
  *      na MESMA transacao; nenhum fio externo e tocado no request.
  *   3. CONSUMIDOR DE RETOMADA — o worker do PX-02 faz provider-first e so
- *      compensa o razao com recibo autoritativo; `pix-charge-reconciler.monitor`
- *      o injeta.
+ *      compensa o razao com recibo autoritativo. ATENCAO (corrigido em
+ *      27/08/2026): a versao original desta nota dizia que quem o injetava era
+ *      o `pix-charge-reconciler.monitor` — premissa FALSA em producao, porque
+ *      aquele monitor exige `legacyTimers` (inline/dev) e o modo real de
+ *      producao e queue. A condicao 3 so passou a ser verdadeira com o job de
+ *      fila `payment.reconcile` (BackgroundJobProcessor, lane critica, 5 min,
+ *      ligado por padrao), que chama `RefundIntentService.processDue`.
  *
- * Ou seja: esta parede foi construida esperando um trabalho que foi entregue. O
- * que a mantinha de pe era a propria checagem, nao o risco que ela descrevia.
+ * Ou seja: esta parede foi construida esperando um trabalho que foi entregue —
+ * mas a condicao 3 ficou meses sendo atendida apenas em desenvolvimento, e o
+ * registro acima existe para que ninguem volte a aceitar um monitor inline
+ * como consumidor de producao. O que a mantinha de pe era a propria checagem,
+ * nao o risco que ela descrevia.
  *
  * Esta checagem especifica saiu por merito: a condicao escrita foi cumprida.
  *

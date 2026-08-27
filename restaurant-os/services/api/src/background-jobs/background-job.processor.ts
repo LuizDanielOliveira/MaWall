@@ -21,6 +21,8 @@ import { OutboxService } from '../domain-events/outbox.service';
 import { RedisRealtimeEffectPublisher } from '../domain-events/redis-realtime-effect.publisher';
 import { AlertsEngineService } from '../operational-alerts/alerts-engine.service';
 import { LoadMonitorService } from '../operational-load/load-monitor.service';
+import { PaymentChargesService } from '../payments/payment-charges.service';
+import { RefundIntentService } from '../payments/refund-intent.service';
 import { ProjectionScheduler } from '../projections/projection.scheduler';
 import { PublicOrderExpiryService } from '../public-store/public-order-expiry.service';
 import { WebhookDeliveryService } from '../webhooks/webhook-delivery.service';
@@ -68,6 +70,17 @@ export class BackgroundJobProcessor {
     private readonly publicOrderExpiry?: PublicOrderExpiryService,
     @Optional()
     private readonly tenantContext: TenantContextService = new TenantContextService(),
+    /*
+     * NOVOS E POR ULTIMO, pela regra que ja vale nos outros construtores deste
+     * repositorio: specs montam por POSICAO, e dependencia nova no meio
+     * desloca em silencio todas as seguintes. Os dois servem ao job
+     * `payment.reconcile` — o consumidor de fila que assumiu, em producao, as
+     * duas tarefas de dinheiro que so o monitor inline (dev) executava.
+     */
+    @Optional()
+    private readonly paymentCharges?: PaymentChargesService,
+    @Optional()
+    private readonly refundIntents?: RefundIntentService,
   ) {}
 
   async process(
@@ -299,14 +312,15 @@ export class BackgroundJobProcessor {
          * de expirar: cada passo so alcanca o que o anterior deixou pronto.
          *
          * `releaseStrandedPaid` resgata ticket retido cuja cobranca ja esta
-         * `PAID`. A cobranca de CARTAO presa em `PENDING` nunca chegava la — o
-         * trilho do cartao nao tinha conciliacao nenhuma, entao para ela o
-         * dinheiro "nao tinha entrado" e o ticket ficava retido para sempre.
-         * Esta chamada e o elo que faltava: pergunta ao provedor, escreve
+         * `PAID`. A cobranca presa em `PENDING` nunca chegava la — o cartao
+         * porque nao tinha conciliacao nenhuma, e o PIX porque a unica
+         * varredura dele morava num monitor que so roda inline em dev
+         * (`legacyTimers`), nunca em producao. Esta chamada e o elo que
+         * faltava, e cobre OS DOIS trilhos: pergunta ao provedor, escreve
          * `PAID`, e ai a liberacao logo abaixo enxerga o ticket.
          */
         const reconciledResult =
-          await this.publicOrderExpiry.reconcileStuckCardCharges(
+          await this.publicOrderExpiry.reconcileStuckPublicOrderCharges(
             scheduledAt,
             execution,
           );
@@ -322,10 +336,51 @@ export class BackgroundJobProcessor {
         );
         return {
           ...result,
-          cardReconciled: reconciledResult.reconciled,
-          cardReconcileFailed: reconciledResult.failed,
+          chargesReconciled: reconciledResult.reconciled,
+          chargeReconcileFailed: reconciledResult.failed,
           released: releasedResult.released,
           releaseFailed: releasedResult.failed,
+        };
+      }
+      case BackgroundJobName.PaymentReconcile: {
+        /*
+         * AS DUAS TAREFAS DO MONITOR MORTO, agora com consumidor de producao.
+         *
+         * `PixChargeReconcilerMonitor` fazia exatamente isto num timer inline —
+         * e timer inline exige `legacyTimers`, que e FALSO em producao (modo
+         * real = queue). O efeito medido na auditoria de 27/08/2026: cobranca
+         * paga com webhook perdido fora do link publico nao tinha rede nenhuma,
+         * e `RefundIntentService.processDue` nao tinha NENHUM chamador vivo —
+         * estorno automatico nunca executava e os intents acumulavam.
+         *
+         * A ORDEM espelha o tick do monitor: varrer cobrancas presas ANTES de
+         * executar estornos, porque a varredura pode revelar desfechos de que o
+         * estorno depende. As duas rotinas ja isolam falha por item (a varredura
+         * conta `failed` por cobranca; o executor faz claim com SKIP LOCKED e
+         * agenda retentativa) — o que chega a lancar aqui e infraestrutura, e
+         * ai o retry do BullMQ e o comportamento certo.
+         */
+        if (!this.paymentCharges || !this.refundIntents) {
+          throw new Error('Payment reconcile worker is unavailable');
+        }
+        const sweep = await this.paymentCharges.reconcileStuckCharges({
+          scope: 'SYSTEM_SWEEP',
+          now: scheduledAt,
+        });
+        execution.signal.throwIfAborted();
+        const refunds = await this.refundIntents.processDue(50);
+        return {
+          scanned: sweep.scanned,
+          settled: sweep.settled,
+          stillPending: sweep.stillPending,
+          expired: sweep.expired,
+          requiresManual: sweep.requiresManual,
+          prepaidAwaitingReview: sweep.prepaidAwaitingReview,
+          sweepFailed: sweep.failed,
+          refundsClaimed: refunds.claimed,
+          refundsSucceeded: refunds.succeeded,
+          refundsRetried: refunds.retried,
+          refundsDeadLettered: refunds.deadLettered,
         };
       }
       case BackgroundJobName.SinapsePatternRefresh: {
@@ -398,6 +453,15 @@ export class BackgroundJobProcessor {
         // roda para nada. Desligar exige dizer `false`.
         return (
           this.config.get<string>('PUBLIC_ORDER_EXPIRY_ENABLED', 'auto') !==
+          'false'
+        );
+      case BackgroundJobName.PaymentReconcile:
+        // `auto` liga, como os vizinhos criticos: dinheiro parado sem rede e
+        // pior que uma varredura que roda para nada. O monitor inline de dev
+        // continua exigindo opt-in textual; ESTE e o consumidor de producao e
+        // nao pode depender de alguem lembrar de uma variavel.
+        return (
+          this.config.get<string>('PAYMENT_RECONCILE_ENABLED', 'auto') !==
           'false'
         );
       case BackgroundJobName.SinapsePatternRefresh:

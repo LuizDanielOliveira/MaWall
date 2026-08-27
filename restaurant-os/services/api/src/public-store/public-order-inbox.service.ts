@@ -1457,10 +1457,11 @@ export class PublicOrderInboxService
      *
      * A migracao acima muda o ALVO da cobranca; ela nao registra pagamento
      * nenhum. Sem esta chamada a cobranca ficava `PAID` numa conta com
-     * `paidCents = 0`, e quem converteria isso em dinheiro no caixa seria o
-     * reconciliador — que e default-OFF em DUAS camadas (exige
-     * `PIX_CHARGE_RECONCILER_ENABLED` e vira no-op sem token do provedor). No
-     * padrao, portanto, o pre-pagamento nunca chegava ao fechamento do turno.
+     * `paidCents = 0`, esperando o reconciliador. E "esperar o reconciliador"
+     * e esperar demais: em producao ele e o job de fila `payment.reconcile`,
+     * que roda a cada 5 minutos e pode estar atras de DLQ ou kill switch (o
+     * monitor inline so existe em dev, atras de opt-in). Um caixa que fecha
+     * nesse intervalo fecharia sem o pre-pagamento.
      *
      * DEPOIS DO COMMIT, nunca dentro: `registerPayment` abre transacao propria
      * e trava o caixa. Chamar de dentro da transacao do aceite seria um lock

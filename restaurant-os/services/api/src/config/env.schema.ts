@@ -552,6 +552,18 @@ export const envSchema = z
       .min(30_000)
       .max(60 * 60_000)
       .default(5 * 60_000),
+    // Consumidor de fila das duas tarefas de dinheiro que o monitor inline
+    // (dev-only) nunca executou em producao: varredura de cobranca presa e
+    // execucao de RefundIntent. `auto` liga, como os vizinhos criticos.
+    PAYMENT_RECONCILE_ENABLED: z
+      .enum(['auto', 'true', 'false'])
+      .default('auto'),
+    PAYMENT_RECONCILE_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(60_000)
+      .max(60 * 60_000)
+      .default(5 * 60_000),
     REALTIME_REDIS_ADAPTER_ENABLED: z
       .enum(['auto', 'true', 'false'])
       .default('auto'),

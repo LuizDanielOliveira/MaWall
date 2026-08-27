@@ -16,6 +16,9 @@ describe('background jobs priority contract', () => {
         [BackgroundJobName.OperationalLoadCapture, 20],
         [BackgroundJobName.OperationalAlertsScan, 10],
         [BackgroundJobName.PublicOrderExpire, 15],
+        // Dinheiro parado (stuck-charges + estornos): mesma classe de urgencia
+        // da expiracao do link — atras de projecao, deadline e alertas.
+        [BackgroundJobName.PaymentReconcile, 15],
         [BackgroundJobName.SinapseOutcomeEvaluate, 5],
         [BackgroundJobName.SinapsePatternRefresh, 30],
         [BackgroundJobName.SinapseConsolidationRun, 40],

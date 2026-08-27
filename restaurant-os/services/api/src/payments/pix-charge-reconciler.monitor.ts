@@ -20,27 +20,37 @@ const DEFAULT_INTERVAL_MS = 60_000;
  * Varredura periodica de stuck-paid (mesmo padrao do DeadlineMonitor: timer sem
  * sobreposicao, unref, reentrancia protegida).
  *
- * O QUE ESTE COMENTARIO DIZIA, E POR QUE DEIXOU DE SER VERDADE.
+ * ESTE MONITOR E O ARNES DE DESENVOLVIMENTO, NAO O CONSUMIDOR DE PRODUCAO.
  *
- * Ele afirmava "DEFAULT-OFF em duas camadas: exige
- * PIX_CHARGE_RECONCILER_ENABLED=true explicito E, mesmo ligado, o servico e
- * no-op sem PAGSEGURO_TOKEN". As duas metades envelheceram, e cada uma de um
- * jeito perigoso:
+ * Uma versao anterior deste comentario dizia que a varredura "roda por
+ * padrao". Era mentira duas vezes, e a segunda era a cara:
  *
- *  - a flag tem default `true` (`shouldRunPixChargeReconciler`), entao a
- *    varredura sobe sozinha. Quem lesse "default-off" e quisesse liga-la
- *    procuraria uma variavel que ja estava ligada;
- *  - o no-op nunca morou aqui: ele e a lista de trilhos vivos em
- *    `reconcileStuckCharges`, e desde a entrada do Mercado Pago cada trilho
- *    decide por si. Uma instalacao que so usa Mercado Pago — Pix, cartao ou
- *    maquininha — tem varredura. Enquanto este texto dizia o contrario, ele
- *    convidava a proxima pessoa a concluir que nao havia rede embaixo dessas
- *    cobrancas e a construir uma segunda, em paralelo.
+ *  - a flag exige opt-in TEXTUAL (`shouldRunPixChargeReconciler` so aceita
+ *    `PIX_CHARGE_RECONCILER_ENABLED=true`; o default do schema e `false`);
+ *  - mesmo ligada, a flag passa por `legacyTimers` — que exige modo `inline`
+ *    e `NODE_ENV` fora de producao. Em producao o modo real e `queue`, entao
+ *    ESTE TIMER NUNCA DISPARA LA, com qualquer combinacao de variaveis. A
+ *    auditoria de 27/08/2026 mediu o efeito: `RefundIntentService.processDue`
+ *    nao tinha NENHUM chamador vivo em producao — estorno automatico de Pix
+ *    publico nunca executava e os intents acumulavam.
  *
- * Comentario errado sobre caminho de dinheiro nao e ruido: e uma afirmacao que
- * alguem vai usar para decidir. O que vale hoje: a varredura roda por padrao, e
- * o que ela alcanca depende de haver caminho AUTORITATIVO para cada trilho —
- * nunca de uma credencial especifica estar configurada.
+ * QUEM FAZ ESTE TRABALHO EM PRODUCAO sao dois jobs de fila:
+ *
+ *  - `payment.reconcile` (BackgroundJobProcessor): as DUAS tarefas deste tick
+ *    — `reconcileStuckCharges({scope:'SYSTEM_SWEEP'})` e `processDue` — a
+ *    cada 5 min, ligado por padrao (`PAYMENT_RECONCILE_ENABLED=auto`);
+ *  - `public-order.expire`: a segunda chance especifica do link publico
+ *    (reconsulta de cobranca presa dos DOIS trilhos, liberacao de ticket pago
+ *    retido, expiracao).
+ *
+ * O que continua verdadeiro sobre o alcance: o que a varredura alcanca depende
+ * de haver caminho AUTORITATIVO para cada trilho (`reconcileStuckCharges`
+ * decide por trilho vivo) — nunca de uma credencial especifica global.
+ *
+ * O `measureExposure` (medidor de exposicao do Pix publico) ainda mora SO
+ * aqui, entao a serie `restaurant_os_public_pix_exposure_*` so anda em
+ * processo com o monitor ligado (dev/inline). O proprio
+ * `measured_at_seconds` da metrica denuncia medidor parado.
  */
 @Injectable()
 export class PixChargeReconcilerMonitor

@@ -41,7 +41,12 @@ function job(
 }
 
 describe('BackgroundJobProcessor', () => {
-  function build(acquired = true, configValues: Record<string, string> = {}) {
+  function build(
+    acquired = true,
+    configValues: Record<string, string> = {},
+    opts: { withPaymentServices?: boolean } = {},
+  ) {
+    const { withPaymentServices = true } = opts;
     const config = {
       get: jest.fn(
         (key: string, fallback?: string) =>
@@ -179,6 +184,36 @@ describe('BackgroundJobProcessor', () => {
         { id: 'sync-2', status: 'SUCCEEDED' },
       ]),
     };
+    const publicOrderExpiry = {
+      reconcileStuckPublicOrderCharges: jest
+        .fn()
+        .mockResolvedValue({ branches: 1, reconciled: 2, failed: 1 }),
+      releaseStrandedPaid: jest
+        .fn()
+        .mockResolvedValue({ branches: 1, released: 1, failed: 0 }),
+      expireDue: jest
+        .fn()
+        .mockResolvedValue({ branches: 1, expired: 3, failed: 0 }),
+    };
+    const paymentCharges = {
+      reconcileStuckCharges: jest.fn().mockResolvedValue({
+        scanned: 4,
+        settled: 2,
+        stillPending: 1,
+        expired: 1,
+        requiresManual: 0,
+        prepaidAwaitingReview: 0,
+        failed: 0,
+      }),
+    };
+    const refundIntents = {
+      processDue: jest.fn().mockResolvedValue({
+        claimed: 2,
+        succeeded: 1,
+        retried: 1,
+        deadLettered: 0,
+      }),
+    };
     return {
       processor: new BackgroundJobProcessor(
         config as never,
@@ -195,6 +230,14 @@ describe('BackgroundJobProcessor', () => {
         realtimeEffects as never,
         webhookDelivery as never,
         integrationSync as never,
+        publicOrderExpiry as never,
+        // `undefined` de proposito: o parametro tem default e o processor usa
+        // o TenantContextService REAL — o dispatch abaixo passa pelo allowlist
+        // de SystemScope de verdade (subject por nome de job), entao um job
+        // novo fora de BACKGROUND_SYSTEM_SCOPE_SUBJECTS fica vermelho aqui.
+        undefined,
+        (withPaymentServices ? paymentCharges : undefined) as never,
+        (withPaymentServices ? refundIntents : undefined) as never,
       ),
       config,
       projections,
@@ -213,6 +256,9 @@ describe('BackgroundJobProcessor', () => {
       realtimeEffects,
       webhookDelivery,
       integrationSync,
+      publicOrderExpiry,
+      paymentCharges,
+      refundIntents,
     };
   }
 
@@ -313,6 +359,123 @@ describe('BackgroundJobProcessor', () => {
       detail: { enqueued: 0, processed: 2 },
     });
     expect(integrationSync.processPending).toHaveBeenCalledWith(7);
+  });
+
+  it('a segunda chance do link roda em QUEUE na ordem reconsultar -> liberar -> expirar', async () => {
+    /*
+     * A ORDEM E A REGRA: reconsultar transforma PENDING em PAID (cartao E
+     * Pix), liberar transforma PAID em pedido na fila, expirar so alcanca o
+     * que sobrou. E este dispatch e o UNICO caminho de producao — o monitor
+     * inline que fazia a parte do Pix exige `legacyTimers`, que e falso em
+     * producao. O TenantContextService aqui e o real, entao o subject
+     * `public-order.expire` passa pelo allowlist de verdade.
+     */
+    const { processor, publicOrderExpiry, leaseExecutions } = build();
+
+    await expect(
+      processor.process(job(BackgroundJobName.PublicOrderExpire) as never),
+    ).resolves.toEqual({
+      executed: true,
+      detail: {
+        branches: 1,
+        expired: 3,
+        failed: 0,
+        chargesReconciled: 2,
+        chargeReconcileFailed: 1,
+        released: 1,
+        releaseFailed: 0,
+      },
+    });
+    expect(
+      publicOrderExpiry.reconcileStuckPublicOrderCharges,
+    ).toHaveBeenCalledWith(scheduledAt, leaseExecutions[0]);
+    expect(publicOrderExpiry.releaseStrandedPaid).toHaveBeenCalledWith(
+      scheduledAt,
+      leaseExecutions[0],
+    );
+    expect(publicOrderExpiry.expireDue).toHaveBeenCalledWith(
+      scheduledAt,
+      leaseExecutions[0],
+    );
+    const ordem = [
+      publicOrderExpiry.reconcileStuckPublicOrderCharges.mock
+        .invocationCallOrder[0],
+      publicOrderExpiry.releaseStrandedPaid.mock.invocationCallOrder[0],
+      publicOrderExpiry.expireDue.mock.invocationCallOrder[0],
+    ];
+    expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
+  });
+
+  it('payment.reconcile varre stuck-charges e executa estornos — em QUEUE, nao inline', async () => {
+    /*
+     * O CONSUMIDOR QUE FALTAVA. As duas rotinas moravam so no tick do
+     * PixChargeReconcilerMonitor, que nunca dispara em producao
+     * (`legacyTimers`). Este teste e a prova de familia: o job de fila
+     * despacha as DUAS, na ordem do monitor (varrer antes de estornar),
+     * com o instante logico do slot — e com o TenantContextService REAL,
+     * entao o subject `payment.reconcile` passa pelo allowlist de SystemScope
+     * de verdade (um nome fora do BACKGROUND_SYSTEM_SCOPE_SUBJECTS derrubaria
+     * este caso).
+     */
+    const { processor, paymentCharges, refundIntents, lease } = build();
+
+    await expect(
+      processor.process(job(BackgroundJobName.PaymentReconcile) as never),
+    ).resolves.toEqual({
+      executed: true,
+      detail: {
+        scanned: 4,
+        settled: 2,
+        stillPending: 1,
+        expired: 1,
+        requiresManual: 0,
+        prepaidAwaitingReview: 0,
+        sweepFailed: 0,
+        refundsClaimed: 2,
+        refundsSucceeded: 1,
+        refundsRetried: 1,
+        refundsDeadLettered: 0,
+      },
+    });
+    expect(paymentCharges.reconcileStuckCharges).toHaveBeenCalledWith({
+      scope: 'SYSTEM_SWEEP',
+      now: scheduledAt,
+    });
+    expect(refundIntents.processDue).toHaveBeenCalledWith(50);
+    expect(
+      paymentCharges.reconcileStuckCharges.mock.invocationCallOrder[0],
+    ).toBeLessThan(refundIntents.processDue.mock.invocationCallOrder[0]);
+    expect(lease.runExclusive).toHaveBeenCalledWith(
+      BackgroundJobName.PaymentReconcile,
+      expect.any(Function),
+    );
+  });
+
+  it('PAYMENT_RECONCILE_ENABLED=false desliga o job sem tocar em dinheiro', async () => {
+    const { processor, paymentCharges, refundIntents, lease } = build(true, {
+      PAYMENT_RECONCILE_ENABLED: 'false',
+    });
+
+    await expect(
+      processor.process(job(BackgroundJobName.PaymentReconcile) as never),
+    ).resolves.toEqual({ executed: false, reason: 'disabled' });
+    expect(paymentCharges.reconcileStuckCharges).not.toHaveBeenCalled();
+    expect(refundIntents.processDue).not.toHaveBeenCalled();
+    expect(lease.runExclusive).not.toHaveBeenCalled();
+  });
+
+  it('worker sem os servicos de pagamento falha ALTO em vez de fingir que rodou', async () => {
+    /*
+     * `executed: true` com detail vazio seria um verde sem conteudo: o job
+     * some do radar e os intents acumulam de novo — que e exatamente o estado
+     * que este job existe para impedir. Falhar manda o job para retry/DLQ,
+     * onde alguem ve.
+     */
+    const { processor } = build(true, {}, { withPaymentServices: false });
+
+    await expect(
+      processor.process(job(BackgroundJobName.PaymentReconcile) as never),
+    ).rejects.toThrow('Payment reconcile worker is unavailable');
   });
 
   it('captura carga operacional no worker sob lease distribuido', async () => {

@@ -209,6 +209,7 @@ const BACKGROUND_SYSTEM_SCOPE_SUBJECTS = new Set([
   'operational-load.capture',
   'operational-alerts.scan',
   'public-order.expire',
+  'payment.reconcile',
   'sinapse.pattern.refresh',
   'sinapse.outcome.evaluate',
   'sinapse.consolidation.run',

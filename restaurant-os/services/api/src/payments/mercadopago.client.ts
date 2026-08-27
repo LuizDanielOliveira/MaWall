@@ -287,6 +287,73 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
     };
   }
 
+  /**
+   * A BUSCA POR REFERENCIA — `GET /v1/payments/search?external_reference=...`,
+   * o MESMO endpoint e a mesma doutrina do cliente de cartao
+   * (`mercadopago-card.client.ts`), porque no Mercado Pago pagamento e uma
+   * entidade so e a busca nao distingue trilho.
+   *
+   * O caso que isto salva: `createPixCharge` lancou do NOSSO lado (credencial
+   * trocada, 4xx, timeout no meio do envio) e a linha ficou `PENDING` sem
+   * `providerChargeId` — invisivel para `consultCharge`, com o ticket do
+   * pedido retido junto. A chave e o nosso proprio id: toda cobranca sai com
+   * `external_reference = charge.id`.
+   *
+   * `null` NAO E FALHA: o provedor nao conhece a referencia, a criacao
+   * realmente nao chegou, e a linha pode expirar localmente sem dinheiro
+   * preso. Corpo ilegivel (200 com HTML de gateway, envelope de schema novo)
+   * LANCA como erro retentavel — nunca vira `null`, que a varredura leria como
+   * "pode deixar expirar".
+   *
+   * MAIS DE UM RESULTADO nao acontece por construcao (a referencia e o id
+   * unico da nossa cobranca); se acontecer, o APROVADO decide — entre dois
+   * retratos do mesmo pedido, o que tem dinheiro e o que importa.
+   */
+  async findChargeByReference(
+    externalReference: string,
+  ): Promise<{ providerChargeId: string } | null> {
+    const response = await this.http.request({
+      method: 'GET',
+      url:
+        `${BASE_URL}/v1/payments/search?external_reference=` +
+        encodeURIComponent(externalReference),
+      // Sem X-Idempotency-Key: a chave pertence a CRIACAO, e reaproveita-la
+      // numa consulta pediria a resposta gravada em vez do estado de agora.
+      headers: {
+        Authorization: `Bearer ${this.credential.accessToken}`,
+        Accept: 'application/json',
+      },
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw this.recusa('MERCADOPAGO_SEARCH_FAILED', response);
+    }
+    const corpo = objeto(response.body);
+    const resultados =
+      corpo && Array.isArray(corpo.results) ? corpo.results : null;
+    if (!resultados) {
+      throw new IntegrationAdapterError(
+        'MERCADOPAGO_SEARCH_MALFORMED',
+        'Resposta do provedor fora do contrato.',
+        true,
+      );
+    }
+    if (resultados.length === 0) return null;
+
+    const objetos = resultados
+      .map((item) => objeto(item))
+      .filter((item): item is Record<string, unknown> => item !== null);
+    const aprovado = objetos.find(
+      (item) =>
+        texto(item.status) === STATUS_PAGO &&
+        texto(item.status_detail) === DETALHE_CREDITADO,
+    );
+    const escolhido = aprovado ?? objetos[0];
+    if (!escolhido) return null;
+    const id = texto(escolhido.id) ?? String(escolhido.id ?? '');
+    if (!id) return null;
+    return { providerChargeId: id };
+  }
+
   async refundPixCharge(input: PixOnlineRefundInput): Promise<PixOnlineRefund> {
     const response = await this.http.request({
       method: 'POST',

@@ -289,11 +289,18 @@ describe('PublicOrderExpiryService', () => {
 });
 
 /**
- * A CONCILIACAO DO CARTAO — a varredura que faltava, e o defeito que ela fecha.
+ * A CONCILIACAO DA COBRANCA DO LINK — a varredura que faltava, e os DOIS
+ * defeitos que ela fecha.
  *
  * O TRILHO DO CARTAO NAO TINHA SEGUNDA CHANCE. Ele liquidava so na resposta
  * sincrona da cobranca; `in_process`, um soluco de rede ou um 5xx deixavam a
  * linha `PENDING` e nada, em lugar nenhum, voltava a perguntar ao provedor.
+ *
+ * O PIX TINHA UMA SEGUNDA CHANCE QUE NAO EXISTIA EM PRODUCAO: a varredura dele
+ * morava no `PixChargeReconcilerMonitor`, que exige `legacyTimers` — falso em
+ * producao, onde o modo real e queue. E a primeira versao DESTA varredura (a
+ * que roda em queue) filtrava `rail: CARD`, deixando o PIX de fora
+ * (auditoria 27/08/2026).
  *
  * E `PENDING` nao e so uma cobranca aberta: o ticket do pedido fica RETIDO
  * junto, e a fila do lojista filtra por `releasedToStoreAt: { not: null }`.
@@ -301,12 +308,26 @@ describe('PublicOrderExpiryService', () => {
  * cliente diz "aguardando a confirmacao da loja". Dinheiro cobrado, comida
  * nunca feita, e nenhuma tela vermelha em lugar nenhum.
  */
-describe('reconcileStuckCardCharges', () => {
+describe('reconcileStuckPublicOrderCharges', () => {
   type Cobranca = {
     id: string;
     tenantId: string;
     branchId: string;
     createdAt: Date;
+    rail: 'CARD' | 'PIX' | 'TERMINAL';
+  };
+
+  /*
+   * O DOUBLE FILTRA POR TRILHO DE VERDADE — e é isso que impede a prova de ser
+   * tautologica. Se a varredura regredir para `rail: CARD` (o mundo antigo), a
+   * cobranca PIX abaixo simplesmente nao e descoberta e o teste cai; um double
+   * que ignorasse o filtro aprovaria a regressao.
+   */
+  const casaComTrilho = (linha: Cobranca, filtro: unknown): boolean => {
+    if (filtro === undefined) return true;
+    if (typeof filtro === 'string') return linha.rail === filtro;
+    const lista = (filtro as { in?: readonly string[] }).in;
+    return Array.isArray(lista) ? lista.includes(linha.rail) : false;
   };
 
   function servico(cobrancas: Cobranca[], reconciliar = jest.fn()) {
@@ -319,7 +340,8 @@ describe('reconcileStuckCardCharges', () => {
                 .filter(
                   (c) =>
                     c.createdAt <
-                    (where.createdAt as { lt: Date }).lt,
+                      (where.createdAt as { lt: Date }).lt &&
+                    casaComTrilho(c, where.rail),
                 )
                 .map((c) => [
                   `${c.tenantId}:${c.branchId}`,
@@ -329,13 +351,14 @@ describe('reconcileStuckCardCharges', () => {
           ),
         ),
         findMany: jest.fn(
-          async ({ where }: { where: { tenantId: string; branchId: string; createdAt: { lt: Date } } }) =>
+          async ({ where }: { where: { tenantId: string; branchId: string; createdAt: { lt: Date }; rail?: unknown } }) =>
             cobrancas
               .filter(
                 (c) =>
                   c.tenantId === where.tenantId &&
                   c.branchId === where.branchId &&
-                  c.createdAt < where.createdAt.lt,
+                  c.createdAt < where.createdAt.lt &&
+                  casaComTrilho(c, where.rail),
               )
               .map((c) => ({ id: c.id })),
         ),
@@ -347,19 +370,19 @@ describe('reconcileStuckCardCharges', () => {
       { record: jest.fn() } as never,
       undefined,
       undefined,
-      { reconcileCardCharge: reconciliar } as never,
+      { reconcilePublicOrderCharge: reconciliar } as never,
     );
     return { alvo, prisma, reconciliar };
   }
 
   it('reconsulta cada cobranca presa, uma filial por vez e com escopo explicito', async () => {
     const { alvo, reconciliar, prisma } = servico([
-      { id: 'c1', tenantId: 't1', branchId: 'b1', createdAt: hours(-1) },
-      { id: 'c2', tenantId: 't1', branchId: 'b1', createdAt: hours(-1) },
-      { id: 'c3', tenantId: 't2', branchId: 'b9', createdAt: hours(-1) },
+      { id: 'c1', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'CARD' },
+      { id: 'c2', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'CARD' },
+      { id: 'c3', tenantId: 't2', branchId: 'b9', createdAt: hours(-1), rail: 'CARD' },
     ]);
 
-    const resultado = await alvo.reconcileStuckCardCharges(T0);
+    const resultado = await alvo.reconcileStuckPublicOrderCharges(T0);
 
     expect(resultado).toEqual({ branches: 2, reconciled: 3, failed: 0 });
     /*
@@ -383,6 +406,34 @@ describe('reconcileStuckCardCharges', () => {
     }
   });
 
+  it('a cobranca PIX presa e alcancada JUNTO com a de cartao — e a maquininha nao', async () => {
+    /*
+     * A REGRESSAO QUE ESTE CASO IMPEDE e a do mundo antigo: `rail: CARD` no
+     * filtro. Com ela, o QR do link publico cujo webhook se perdeu ficava
+     * `PENDING` para sempre EM PRODUCAO — o monitor inline que o cobriria so
+     * roda em dev, atras de opt-in. O double filtra por trilho de verdade,
+     * entao regressao no `where` faz o `pix-preso` sumir daqui.
+     *
+     * A maquininha (TERMINAL) fica de fora POR DECISAO: ela nao emite cobranca
+     * de link publico, e o dia em que emitir tem de passar por uma escolha
+     * explicita, nao por um filtro largo.
+     */
+    const { alvo, reconciliar } = servico([
+      { id: 'cartao-preso', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'CARD' },
+      { id: 'pix-preso', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'PIX' },
+      { id: 'maquininha', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'TERMINAL' },
+    ]);
+
+    const resultado = await alvo.reconcileStuckPublicOrderCharges(T0);
+
+    expect(resultado).toEqual({ branches: 1, reconciled: 2, failed: 0 });
+    const alcancadas = reconciliar.mock.calls.map(
+      ([input]: [{ chargeId: string }]) => input.chargeId,
+    );
+    expect(alcancadas).toEqual(['cartao-preso', 'pix-preso']);
+    expect(alcancadas).not.toContain('maquininha');
+  });
+
   it('a CARENCIA de um minuto poupa a cobranca recem-criada', async () => {
     /*
      * Uma cobranca criada agora ainda esta sendo respondida pelo caminho
@@ -391,9 +442,9 @@ describe('reconcileStuckCardCharges', () => {
      * pedidos do minuto.
      */
     const { alvo, reconciliar } = servico([
-      { id: 'nova', tenantId: 't1', branchId: 'b1', createdAt: T0 },
+      { id: 'nova', tenantId: 't1', branchId: 'b1', createdAt: T0, rail: 'PIX' },
     ]);
-    const resultado = await alvo.reconcileStuckCardCharges(T0);
+    const resultado = await alvo.reconcileStuckPublicOrderCharges(T0);
     expect(resultado).toEqual({ branches: 0, reconciled: 0, failed: 0 });
     expect(reconciliar).not.toHaveBeenCalled();
   });
@@ -411,13 +462,13 @@ describe('reconcileStuckCardCharges', () => {
       .mockResolvedValue(undefined);
     const { alvo } = servico(
       [
-        { id: 'ruim', tenantId: 't1', branchId: 'b1', createdAt: hours(-1) },
-        { id: 'boa', tenantId: 't1', branchId: 'b1', createdAt: hours(-1) },
+        { id: 'ruim', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'CARD' },
+        { id: 'boa', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'PIX' },
       ],
       reconciliar,
     );
 
-    const resultado = await alvo.reconcileStuckCardCharges(T0);
+    const resultado = await alvo.reconcileStuckPublicOrderCharges(T0);
 
     expect(resultado).toEqual({ branches: 1, reconciled: 1, failed: 1 });
     expect(reconciliar).toHaveBeenCalledTimes(2);
@@ -434,7 +485,7 @@ describe('reconcileStuckCardCharges', () => {
       { emit: jest.fn() } as never,
       { record: jest.fn() } as never,
     );
-    await expect(alvo.reconcileStuckCardCharges(T0)).resolves.toEqual({
+    await expect(alvo.reconcileStuckPublicOrderCharges(T0)).resolves.toEqual({
       branches: 0,
       reconciled: 0,
       failed: 0,

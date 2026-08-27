@@ -153,6 +153,31 @@ export interface PixOnlineProvider {
    */
   consultCharge(providerChargeId: string): Promise<PixOnlineChargeStatus>;
   refundPixCharge(input: PixOnlineRefundInput): Promise<PixOnlineRefund>;
+
+  /**
+   * A COBRANCA SEM ID DO PROVEDOR — achada pela NOSSA referencia externa.
+   *
+   * O caso que isto salva e o mesmo do cartao (ver `CardOnlineProvider`):
+   * quando `createPixCharge` lanca do NOSSO lado da conversa (credencial
+   * recem-trocada, 4xx, timeout no meio do envio), a linha fica `PENDING` sem
+   * `providerChargeId` — e a excecao nao prova que o provedor deixou de criar
+   * e cobrar. Toda cobranca sai com `external_reference = charge.id`, entao o
+   * provedor sabe responder por ela.
+   *
+   * `null` e resposta BOA: o provedor nao conhece a referencia, a criacao
+   * realmente nao chegou, e a linha pode seguir para a expiracao local sem
+   * dinheiro preso. Falha de TRANSPORTE lanca, para a varredura contar em vez
+   * de concluir.
+   *
+   * OPCIONAL de proposito: o trilho legado (PagBank) nao tem busca por
+   * referencia, e exigir o metodo aqui obrigaria todo double de teste a
+   * inventar uma. Quem consome trata a ausencia como "sem busca possivel" — a
+   * reserva abandonada continua expirando localmente, que e a rede que ja
+   * existia.
+   */
+  findChargeByReference?(
+    externalReference: string,
+  ): Promise<{ providerChargeId: string } | null>;
 }
 
 export type PixOnlineUnavailableReason =

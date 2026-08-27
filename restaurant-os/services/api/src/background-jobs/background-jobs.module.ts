@@ -9,6 +9,7 @@ import { OutboxAdminController } from '../domain-events/outbox-admin.controller'
 import { ObservabilityModule } from '../observability/observability.module';
 import { OperationalAlertsModule } from '../operational-alerts/operational-alerts.module';
 import { OperationalLoadModule } from '../operational-load/operational-load.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { ProjectionsModule } from '../projections/projections.module';
 import { PublicStoreModule } from '../public-store/public-store.module';
 import { WebhooksModule } from '../webhooks/webhooks.module';
@@ -36,6 +37,10 @@ import { BackgroundJobsService } from './background-jobs.service';
     WebhooksModule,
     IntegrationsModule,
     PublicStoreModule,
+    // `payment.reconcile`: o processor injeta PaymentChargesService e
+    // RefundIntentService — o consumidor de producao das duas tarefas que o
+    // monitor inline (dev-only) nunca executou em producao.
+    PaymentsModule,
   ],
   controllers: [
     BackgroundJobsController,

@@ -2,6 +2,7 @@ import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { AppModule } from './app.module';
 import { AuditModule } from './audit/audit.module';
+import { BackgroundJobProcessor } from './background-jobs/background-job.processor';
 import { CommercialModule } from './commercial/commercial.module';
 import { DatabaseModule } from './database/database.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -11,9 +12,11 @@ import { RealtimeModule } from './realtime/realtime.module';
 import { CARD_ONLINE_PROVIDER_REGISTRY } from './payments/card-online-provider.port';
 import { MercadoPagoCardRegistry } from './payments/mercadopago-card.registry';
 import { MercadoPagoProviderRegistry } from './payments/mercadopago-provider.registry';
+import { PaymentChargesService } from './payments/payment-charges.service';
 import { PIX_ONLINE_PROVIDER_REGISTRY } from './payments/pix-online-provider.port';
 import { POINT_TERMINAL_REGISTRY } from './payments/point-terminal.port';
 import { MercadoPagoPointRegistry } from './payments/mercadopago-point.registry';
+import { RefundIntentService } from './payments/refund-intent.service';
 import { PublicStoreController } from './public-store/public-store.controller';
 
 /**
@@ -114,6 +117,25 @@ describe('o grafo de injecao monta', () => {
     expect(
       (controller as unknown as { cardProviders?: unknown }).cardProviders,
     ).toBeInstanceOf(MercadoPagoCardRegistry);
+
+    /*
+     * E O CONSUMIDOR DE DINHEIRO PARADO RECEBEU OS DELE.
+     *
+     * `payment.reconcile` (27/08/2026) existe porque as duas tarefas de
+     * dinheiro do monitor inline nunca rodavam em producao. As dependencias no
+     * processor sao `@Optional()` — se `PaymentsModule` sair dos imports de
+     * `BackgroundJobsModule`, o grafo continua montando e o job passa a
+     * FALHAR em toda execucao ('Payment reconcile worker is unavailable'),
+     * enchendo a DLQ ate alguem investigar. Esta assercao move o vermelho
+     * para antes do merge.
+     */
+    const processor = modulo.get(BackgroundJobProcessor, { strict: false });
+    expect(
+      (processor as unknown as { paymentCharges?: unknown }).paymentCharges,
+    ).toBeInstanceOf(PaymentChargesService);
+    expect(
+      (processor as unknown as { refundIntents?: unknown }).refundIntents,
+    ).toBeInstanceOf(RefundIntentService);
     await modulo.close();
   }, 120_000);
 

@@ -300,9 +300,13 @@ export function shouldRunEventCognition(configService: ConfigService) {
 }
 
 /**
- * Reconciliador de cobrancas Pix presas (stuck-paid). Mexe em dinheiro, entao
- * exige opt-in textual explicito — nunca nasce de `auto`. Sem PAGSEGURO_TOKEN
- * o servico ja e no-op de qualquer forma (default-off em duas camadas).
+ * Reconciliador de cobrancas presas (stuck-paid) — o TIMER INLINE de
+ * desenvolvimento. Mexe em dinheiro, entao exige opt-in textual explicito —
+ * nunca nasce de `auto` — e, por passar por `legacyTimers`, NUNCA roda em
+ * producao (modo real = queue). O consumidor de producao e o job de fila
+ * `payment.reconcile` (ligado por padrao via PAYMENT_RECONCILE_ENABLED=auto).
+ * O alcance por trilho e decidido em `reconcileStuckCharges`, por caminho
+ * autoritativo vivo — nao por uma credencial global especifica.
  */
 export function shouldRunPixChargeReconciler(configService: ConfigService) {
   return shouldRunConfiguredTimer(
