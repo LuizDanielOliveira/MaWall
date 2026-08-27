@@ -2410,6 +2410,19 @@ const ptBR = {
         "Recebemos seu pedido de {{total}} e ele já está na nossa fila.",
       noticeSoon: "Assim que confirmarmos, avisamos por aqui.",
       noticeTrack: "Acompanhe por aqui: {{url}}",
+      loadFailed: "Não foi possível carregar os pedidos do link.",
+      loadFailedBody:
+        "Isso não quer dizer fila vazia — pode haver pedido pago esperando decisão.",
+      lastSync: "Última sincronização: {{timestamp}}",
+      retry: "Tentar de novo",
+      staleWarn:
+        "Falha ao atualizar a fila — mostrando a última lista carregada.",
+    },
+    storefrontAlert: {
+      linkDown: "Falha ao consultar os pedidos do link — tentando de novo",
+      channelDown:
+        "Falha ao consultar os pedidos dos canais — tentando de novo",
+      retry: "Tentar agora",
     },
     review: {
       title: "Pedido aguardando sua decisao",
