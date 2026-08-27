@@ -2586,3 +2586,190 @@
     display: none;
   }
 }
+
+/* ======================================================================= *
+ * ONDA 4 - ENTREGA PROTAGONISTA (27/08/2026)                              *
+ * Segmented control de modalidade, cartao de cotacao com lugar reservado, *
+ * pino que cai no mapa e entrada de passo do endereco. Toda duracao e     *
+ * curva vem dos tokens, lidas em runtime pelo WAAPI onde ha JS; animacao  *
+ * so em transform/opacity.                                                *
+ * ======================================================================= */
+
+/*
+ * O SEGMENTED CONTROL de retirada/entrega: um trilho de 48px e UM indicador
+ * elevado que desliza por translateX (o JS do FulfillmentPicker move; aqui e
+ * so a geometria). O radio nativo fica invisivel e o label recebe o toque —
+ * o mesmo contrato dos complementos e dos cards de pagamento, e o que o gate
+ * mede como toque real.
+ *
+ * `overflow: hidden` clipa o overshoot do spring: o indicador comprime na
+ * borda arredondada em vez de atravessa-la. Por isso o anel de foco do label
+ * e INTERNO (offset negativo) — um anel externo seria cortado pelo clip.
+ */
+.shop-segment {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 0 0.25rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--store-radius-pill);
+  background: var(--shop-elev-2);
+  overflow: hidden;
+}
+
+.shop-segment__thumb {
+  position: absolute;
+  z-index: 0;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  left: 0.25rem;
+  width: calc(50% - 0.25rem);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--store-radius-pill);
+  background: var(--shop-elev-1);
+  box-shadow: var(--store-shadow-sm);
+  pointer-events: none;
+  /* O efeito do componente liga quando ha selecao; sem JS nao fica um
+     indicador orfao parado no lado errado. */
+  opacity: 0;
+}
+
+/* `.shop` na frente por causa do minimo: o invariante poe 2,75rem em todo
+   label com radio ((0,2,2), shop-accessibility.css:49) e venceria o padrao de
+   48px daqui sem o terceiro seletor de classe ((0,3,0)). */
+.shop .shop-segment .shop-choice {
+  position: relative;
+  z-index: 1;
+  min-block-size: var(--store-control);
+  border: 0;
+  border-radius: var(--store-radius-pill);
+  background: transparent;
+  color: var(--ros-ink-muted);
+  font-weight: 600;
+  transition: color var(--store-dur-micro) var(--store-ease);
+}
+
+.shop-segment .shop-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/*
+ * Precisa vencer o invariante `.shop-choice:has(input:checked)` de
+ * shop-accessibility.css (0,2,1) por ESPECIFICIDADE (0,3,1), nunca por
+ * edicao: o par marca/on-brand pintado no LABEL daria um salto seco que
+ * esconderia o deslize do indicador. Quem diz "selecionado" aqui e o texto
+ * cheio (ink, 15,82:1 claro / 13,10:1 escuro) sobre o indicador elevado —
+ * e o contraste continua passando mesmo durante a viagem, porque ink passa
+ * tambem sobre o trilho.
+ */
+.shop-segment .shop-choice:has(input:checked) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ros-ink);
+  font-weight: 700;
+}
+
+.shop-segment .shop-choice:has(input:focus-visible) {
+  outline: 3px solid var(--ros-focus);
+  outline-offset: -3px;
+}
+
+.shop-fulfillment:disabled .shop-choice {
+  cursor: not-allowed;
+}
+
+/*
+ * O CARTAO DE COTACAO com lugar reservado (licao de CLS das ondas 1-3): a
+ * caixa existe desde o primeiro render com a geometria de uma linha de valor
+ * e uma de contexto, e a taxa entra SEM empurrar o formulario. As alturas
+ * minimas equivalem a uma linha de cada papel.
+ */
+.shop-quote__row {
+  align-items: baseline;
+  min-height: 1.5rem;
+}
+
+.shop-quote__meta {
+  min-height: 1.3125rem;
+}
+
+/*
+ * O lugar do valor enquanto ele nao existe: uma barra com a caixa de um preco,
+ * SEM texto dentro (e geometria, nao mensagem) — e o shimmer so enquanto uma
+ * cotacao esta EM VOO. Shimmer no repouso prometeria um carregamento que nao
+ * esta acontecendo. O gradiente nunca e ancestral de texto: a barra e vazia.
+ */
+.shop-quote__slot {
+  display: inline-block;
+  inline-size: 4.5rem;
+  block-size: 1rem;
+  border-radius: var(--store-radius-pill);
+  background: var(--shop-elev-2);
+}
+
+.shop-quote__slot.is-live {
+  background: linear-gradient(
+    90deg,
+    var(--ros-surface-soft) 25%,
+    var(--ros-surface) 50%,
+    var(--ros-surface-soft) 75%
+  );
+  background-size: 200% 100%;
+  animation: shop-shimmer 1.4s linear infinite;
+}
+
+/*
+ * Fora da area: o MESMO cartao, em danger — estado honesto no lugar da taxa,
+ * com a distancia medida e a saida (retirada) a um toque. O fundo e um
+ * color-mix SOBRE A SUPERFICIE (cor solida), e nao sobre transparente, para o
+ * contraste de todo texto ali dentro continuar mensuravel pelo gate: danger
+ * 6,53:1 claro / 7,04:1 escuro; muted 5,22:1 / 5,93:1 sobre a tinta de 8%.
+ */
+.shop-quote.is-danger {
+  border-color: color-mix(in srgb, var(--store-danger) 35%, transparent);
+  background: color-mix(in srgb, var(--store-danger) 8%, var(--ros-surface));
+}
+
+.shop-quote.is-danger strong {
+  color: var(--store-danger);
+}
+
+/*
+ * A ENTRADA DE PASSO do endereco: o que o CEP resolve (endereco em leitura,
+ * bloco do pino, taxa) entra com opacity + 8px — enter/ease-enter dos tokens,
+ * o padrao page-transition da repaginada. A SAIDA e desmonte seco de
+ * proposito: coisa que some nao merece cerimonia, e segurar DOM morto so para
+ * anima-lo atrasaria a resposta do formulario. Os keyframes terminam no
+ * estado natural: reutilizaveis sem fill e sem salto quando a classe sai.
+ */
+@keyframes shop-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.shop-step-in {
+  animation: shop-step-in var(--store-dur-enter) var(--store-ease-enter);
+}
+
+/*
+ * O pino assenta na PONTA: transform-origin no pe do desenho para o squash da
+ * queda (WAAPI no load da imagem, em AddressStep) comprimir contra o chao em
+ * vez de inflar pelo centro. Geometria, nao movimento — por isso mora aqui.
+ */
+.shop-map__pin {
+  transform-origin: 50% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Na propria folha, alem do invariante: o shimmer e infinito (o 0.01ms do
+     invariante o mata via iteration-count, mas a intencao fica escrita) e a
+     entrada de passo vira presenca imediata. */
+  .shop-step-in,
+  .shop-quote__slot.is-live {
+    animation: none;
+  }
+}

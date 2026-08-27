@@ -358,6 +358,9 @@ export const t = {
     mapUnavailable: "Confira o endereço acima antes de continuar.",
 
     feeLabel: "Taxa de entrega",
+    // O lugar da taxa antes de ela existir. Diz COMO fazê-la aparecer, em vez
+    // de um "carregando" que não está carregando nada.
+    feePending: "Informe o CEP e o número para calcular.",
     etaLabel: (minutes: number) => `${minutes} min até a porta`,
     distanceLabel: (km: string) => `${km} km do restaurante`,
 
@@ -365,6 +368,10 @@ export const t = {
     outOfRange: "Este endereço está fora da área de entrega.",
     outOfRangeHint:
       "A retirada no balcão continua disponível para este pedido.",
+    // A distância MEDIDA pela cotação, não uma estimativa: é o número que
+    // explica o "fora da área" sem culpar quem mora longe.
+    outOfRangeDistance: (km: string) =>
+      `Seu endereço fica a ${km} km do restaurante.`,
     switchToPickup: "Mudar para retirada",
 
     needNumber: "Digite o número para calcular a taxa.",

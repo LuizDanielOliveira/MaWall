@@ -16,6 +16,19 @@
       "delta": 1,
       "interaction": "tap: Levo o valor exato (decisao explicita de troco)",
       "rationale": "Escolher explicitamente se precisa de troco evita assumir valor exato e enviar um ticket financeiro ambiguo; esta excecao aprovada altera somente um passo nos quatro percursos de retirada que concluem o mesmo checkout em dinheiro."
+    },
+    {
+      "id": "explicit-cash-change-delivery-2026-08-27",
+      "entries": [
+        "desktop:delivery-pin-adjust",
+        "desktop:delivery-simple",
+        "mobile:delivery-pin-adjust",
+        "mobile:delivery-simple"
+      ],
+      "metric": "steps",
+      "delta": 1,
+      "interaction": "tap: Levo o valor exato (decisao explicita de troco)",
+      "rationale": "O MESMO passo de troco ja aprovado em explicit-cash-change-2026-08-13: os percursos de entrega tambem fecham em dinheiro e sempre mostraram a pergunta, mas sao condicionais (--include-conditional-delivery) e nao foram re-medidos naquele dia — as entradas ficaram congeladas em e56fa1ae sem o toque. Re-medidos em 27/08/2026, quando PUBLIC_DELIVERY caiu e a entrega virou protagonista (Onda 4); nenhum outro numero destas entradas foi alterado."
     }
   ],
   "entries": {
@@ -292,7 +305,7 @@
     },
     "desktop:delivery-pin-adjust": {
       "numbers": {
-        "steps": 11,
+        "steps": 12,
         "typedFields": 4,
         "quoteCalls": 3,
         "deadControls": 2,
@@ -337,13 +350,14 @@
           "tap: Usar este endereco",
           "type: Telefone com DDD",
           "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
           "tap: Enviar pedido"
         ]
       }
     },
     "desktop:delivery-simple": {
       "numbers": {
-        "steps": 9,
+        "steps": 10,
         "typedFields": 4,
         "quoteCalls": 2,
         "deadControls": 2,
@@ -385,13 +399,14 @@
           "tap: Usar este endereco",
           "type: Telefone com DDD",
           "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
           "tap: Enviar pedido"
         ]
       }
     },
     "mobile:delivery-pin-adjust": {
       "numbers": {
-        "steps": 12,
+        "steps": 13,
         "typedFields": 4,
         "quoteCalls": 3,
         "deadControls": 3,
@@ -436,13 +451,14 @@
           "tap: Usar este endereco",
           "type: Telefone com DDD",
           "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
           "tap: Enviar pedido"
         ]
       }
     },
     "mobile:delivery-simple": {
       "numbers": {
-        "steps": 10,
+        "steps": 11,
         "typedFields": 4,
         "quoteCalls": 2,
         "deadControls": 3,
@@ -484,6 +500,7 @@
           "tap: Usar este endereco",
           "type: Telefone com DDD",
           "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
           "tap: Enviar pedido"
         ]
       }

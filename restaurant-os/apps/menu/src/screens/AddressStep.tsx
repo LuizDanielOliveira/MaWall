@@ -8,6 +8,8 @@ import {
   type QuoteMemory,
 } from "../state/quote-session";
 import { money } from "../format";
+import { prefersReducedMotion } from "../state/motion";
+import { PriceTicker } from "../components/PriceTicker";
 import { t } from "../strings";
 import { BlockedArrow } from "./CheckoutScreen";
 
@@ -451,7 +453,7 @@ export function AddressStep({
             ticket. Mostrar em campo editavel faria o cliente corrigir uma coisa
             que o entregador nunca veria. */}
         {resolved ? (
-          <p className="shop-resolved" role="status">
+          <p className="shop-resolved shop-step-in" role="status">
             {resolved.street ? `${resolved.street}, ` : ""}
             {resolved.district}
             <span className="shop-resolved__city">
@@ -554,42 +556,83 @@ export function AddressStep({
           />
         ) : null}
 
-        {quote && withinRange ? (
-          <div className="shop-quote">
-            <div className="shop-quote__row">
-              <span>{t.address.feeLabel}</span>
-              <strong>
-                {money(quote.delivery.feeCents, { currency, locale })}
-              </strong>
+        {/*
+          O CARTAO DE COTACAO tem lugar RESERVADO desde o primeiro render
+          (licao de CLS das ondas anteriores): quando a taxa chega, ela entra
+          no espaco que sempre foi dela, em vez de empurrar o formulario no
+          meio da digitacao. Tres estados na MESMA caixa: aguardando (barra
+          sem texto, com shimmer apenas enquanto uma cotacao esta em voo),
+          cotado (valor no ticker + tempo e distancia) e fora da area — o
+          estado honesto em danger, com a distancia medida e a saida a um
+          toque, que antes era um bloco a parte. `role="status"` anuncia a
+          taxa quando ela chega pelo mesmo canal que ja anunciava o fora da
+          area.
+        */}
+        <section
+          className={
+            quote && !withinRange ? "shop-quote is-danger" : "shop-quote"
+          }
+          role="status"
+        >
+          {quote && !withinRange ? (
+            <div className="shop-step-in" ref={outOfRangeRef} tabIndex={-1}>
+              <strong>{t.address.outOfRange}</strong>{" "}
+              {t.address.outOfRangeHint}
+              {distanceKm ? (
+                <p className="shop-quote__meta">
+                  {t.address.outOfRangeDistance(distanceKm)}
+                </p>
+              ) : null}
+              <button
+                type="button"
+                className="shop-btn shop-btn--ghost"
+                style={{ marginTop: "0.75rem" }}
+                onClick={onPickup}
+              >
+                {t.address.switchToPickup}
+              </button>
             </div>
-            <p className="shop-quote__meta">
-              {quote.delivery.etaMinutes
-                ? t.address.etaLabel(quote.delivery.etaMinutes)
-                : null}
-              {quote.delivery.etaMinutes && distanceKm ? " · " : null}
-              {distanceKm ? t.address.distanceLabel(distanceKm) : null}
-            </p>
-          </div>
-        ) : null}
-
-        {quote && !withinRange ? (
-          <div
-            className="shop-note"
-            role="status"
-            ref={outOfRangeRef}
-            tabIndex={-1}
-          >
-            <strong>{t.address.outOfRange}</strong> {t.address.outOfRangeHint}
-            <button
-              type="button"
-              className="shop-btn shop-btn--ghost"
-              style={{ marginTop: "0.75rem" }}
-              onClick={onPickup}
-            >
-              {t.address.switchToPickup}
-            </button>
-          </div>
-        ) : null}
+          ) : (
+            <>
+              <div className="shop-quote__row">
+                <span>{t.address.feeLabel}</span>
+                {quote && withinRange ? (
+                  // O papel de preco + ticker: quando uma re-cotacao muda a
+                  // taxa, so os digitos que mudaram rolam — o mesmo aviso de
+                  // "a conta andou" do resto da loja.
+                  <strong className="shop-price shop-step-in">
+                    <PriceTicker
+                      value={money(quote.delivery.feeCents, {
+                        currency,
+                        locale,
+                      })}
+                    />
+                  </strong>
+                ) : (
+                  <span
+                    className={
+                      loading ? "shop-quote__slot is-live" : "shop-quote__slot"
+                    }
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+              <p className="shop-quote__meta">
+                {quote && withinRange ? (
+                  <>
+                    {quote.delivery.etaMinutes
+                      ? t.address.etaLabel(quote.delivery.etaMinutes)
+                      : null}
+                    {quote.delivery.etaMinutes && distanceKm ? " · " : null}
+                    {distanceKm ? t.address.distanceLabel(distanceKm) : null}
+                  </>
+                ) : (
+                  t.address.feePending
+                )}
+              </p>
+            </>
+          )}
+        </section>
 
         {error ? (
           <div className="shop-error" role="alert">
@@ -766,16 +809,56 @@ function PinConfirm({
   const [adjusting, setAdjusting] = useState(false);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const imageRef = useRef<HTMLImageElement>(null);
+  const markRef = useRef<SVGSVGElement | null>(null);
   const drag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+
+  /**
+   * O PINO CAI quando a imagem do mapa chega ou troca (Onda 4): translateY de
+   * -12px ate o lugar, com um squash sutil (scaleY 1.06→1) assentando na
+   * ponta — transform apenas, spring so na entrada, tokens lidos NA HORA.
+   * Movimento reduzido: nada anima — o estado final E o CSS base, entao o
+   * pino ja esta posicionado. Os keyframes REPETEM o transform de repouso
+   * (`translate(-50%, -100%)`) porque o WAAPI substitui, nao soma.
+   */
+  function dropMark() {
+    const mark = markRef.current;
+    if (!mark) return;
+    if (prefersReducedMotion()) return;
+    if (typeof mark.animate !== "function") return;
+    const styles = getComputedStyle(mark);
+    const duration = Number.parseFloat(
+      styles.getPropertyValue("--store-dur-enter"),
+    );
+    const easing = styles.getPropertyValue("--store-ease-spring").trim();
+    // Sem token legivel nao ha numero inventado: o pino apenas aparece.
+    if (!Number.isFinite(duration) || duration <= 0 || !easing) return;
+    mark.animate(
+      [
+        { transform: "translate(-50%, calc(-100% - 12px)) scaleY(1.06)" },
+        { transform: "translate(-50%, -100%) scaleY(1)" },
+      ],
+      { duration, easing },
+    );
+  }
 
   // O estilo escuro so e pedido uma vez: trocar de tema no meio de um pedido e
   // raro, e um listener aqui custaria um render a cada mudanca de sistema.
-  const dark = useMemo(
-    () =>
+  //
+  // QUEM MANDA E O TEMA DA LOJA, nao o do aparelho (bug A8): a filial que
+  // escolheu claro servia um mapa noturno para todo cliente com o celular no
+  // escuro — e vice-versa. `data-theme` ausente ou `auto` e que devolve a
+  // decisao ao `prefers-color-scheme`.
+  const dark = useMemo(() => {
+    if (typeof document !== "undefined") {
+      const theme = document.documentElement.dataset.theme;
+      if (theme === "dark") return true;
+      if (theme === "light") return false;
+    }
+    return (
       typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-color-scheme: dark)").matches,
-    [],
-  );
+      window.matchMedia?.("(prefers-color-scheme: dark)").matches
+    );
+  }, []);
 
   const source = MAPBOX_TOKEN
     ? `https://api.mapbox.com/styles/v1/mapbox/${dark ? "dark-v11" : "streets-v12"}/static/${center.longitude.toFixed(6)},${center.latitude.toFixed(6)},${MAP_ZOOM},0/${MAP_WIDTH}x${MAP_HEIGHT}@2x?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
@@ -799,7 +882,7 @@ function PinConfirm({
   }
 
   return (
-    <div className="shop-pin">
+    <div className="shop-pin shop-step-in">
       <span className="shop-field__label">{t.address.pinTitle}</span>
 
       {source ? (
@@ -815,14 +898,18 @@ function PinConfirm({
               draggable={false}
               decoding="async"
               referrerPolicy="no-referrer"
+              onLoad={dropMark}
               style={{
                 transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
               }}
             />
 
             {/* O pino fica CRAVADO no centro do quadro e o mapa e que anda: e
-                assim que o ponto entregue e exatamente o que o cliente viu. */}
+                assim que o ponto entregue e exatamente o que o cliente viu.
+                E um elemento NOSSO sobre a imagem (nunca o marker da URL
+                estatica) — e por isso ele pode cair quando o mapa chega. */}
             <svg
+              ref={markRef}
               className="shop-map__pin"
               viewBox="0 0 24 32"
               width="26"
