@@ -319,6 +319,92 @@ const enUSSettings = {
         hint: "They keep redirecting to the current link and stay reserved.",
       },
 
+      /*
+       * Opening hours (C1). The empty-grid warning is the most important text
+       * of the block: without windows the public store opens and closes with
+       * the CASH REGISTER SHIFT — a fallback no customer knows about.
+       */
+      hours: {
+        title: "Opening hours",
+        subtitle:
+          "When the public store takes orders. The weekly grid applies every week; date exceptions override the grid on the marked day.",
+        loadFailed:
+          "Could not load the opening hours. Nothing here was changed — try again.",
+        emptyWarning:
+          "Without a grid, the store opens and closes with the cash register shift — set the hours.",
+        timezone: "Branch time zone: {{tz}}.",
+        midnightHint:
+          "Closing before opening is valid and means past midnight (e.g. 18:00 to 02:00).",
+        days: {
+          0: "Sunday",
+          1: "Monday",
+          2: "Tuesday",
+          3: "Wednesday",
+          4: "Thursday",
+          5: "Friday",
+          6: "Saturday",
+        },
+        closedDay: "Closed — no windows on this day.",
+        addWindow: "Add window",
+        removeWindow: "Remove this window",
+        opensAt: "Opens",
+        closesAt: "Closes",
+        save: "Save hours",
+        saving: "Saving…",
+        saved: "Hours saved. The store now opens and closes by this grid.",
+        savedEmpty:
+          "Grid removed. The store goes back to opening and closing with the cash register shift.",
+        errors: {
+          time: "Use HH:MM between 00:00 and 23:59.",
+          duplicate: "Two windows start at the same time on this day.",
+          tooMany: "The week takes at most {{max}} windows.",
+        },
+        exceptions: {
+          title: "Date exceptions",
+          hint: "A closed holiday or a day with special hours. On the marked day the exception wins and the grid does not.",
+          empty: "No upcoming exceptions.",
+          closedBadge: "Closed",
+          dateLabel: "Date",
+          noteLabel: "Note (optional)",
+          notePlaceholder: "E.g.: holiday, staff party",
+          kindLabel: "What happens on that day",
+          kindClosed: "Closed all day",
+          kindSpecial: "Opens at special hours",
+          add: "Add exception",
+          adding: "Adding…",
+          added: "Exception saved.",
+          removed: "Exception removed.",
+          remove: "Remove the exception on {{date}}",
+          errors: {
+            date: "Pick the exception date.",
+            times: "A day open at special hours needs both times.",
+          },
+        },
+      },
+      /*
+       * Temporary pause. The reason hint tells the SERVER's truth: the text
+       * stays with the staff and never enters the anonymous store route —
+       * free-form config text on a public route would become open publishing.
+       */
+      pause: {
+        title: "Temporary pause",
+        subtitle:
+          "“We are slammed, back in 40 minutes.” The pause expires on its own: the store reopens on time without anyone having to remember.",
+        statusPaused: "Store paused until {{until}}.",
+        reasonShown: "Reason on record: “{{reason}}”.",
+        statusActive:
+          "No pause in effect. The store follows the hours grid above.",
+        reasonLabel: "Reason (optional)",
+        reasonPlaceholder: "E.g.: kitchen at capacity",
+        reasonHint:
+          "The reason stays here, for your team. The customer sees the store paused and when it comes back — this text is not shown to them.",
+        minutes: "Pause {{minutes}} min",
+        resume: "Reopen now",
+        pausedToast: "Store paused until {{until}}.",
+        resumedToast: "Pause ended. The store follows the grid again.",
+        failed: "Could not change the pause.",
+      },
+
       funnel: {
         title: "Is the link selling?",
         window: "Last {{hours}} hours",

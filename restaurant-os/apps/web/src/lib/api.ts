@@ -10289,6 +10289,63 @@ export const api = {
         body,
       });
     },
+
+    /*
+     * HORARIO DE FUNCIONAMENTO DA LOJA PUBLICA.
+     *
+     * Todas as mutacoes devolvem o MESMO retrato completo do GET (grade +
+     * excecoes + fuso + pausa vigente): a tela nunca costura o proprio estado
+     * a partir de respostas parciais — depois de gravar, o que aparece e o que
+     * o servidor leu de volta.
+     */
+    openingHours(token: string) {
+      return apiFetch<StorefrontOpeningHours>(
+        "/v1/storefront/config/opening-hours",
+        { token },
+      );
+    },
+
+    /**
+     * A semana INTEIRA de uma vez, espelhando `ReplaceOpeningHoursDto`: ou a
+     * grade nova toda vale, ou a antiga continua. Lista vazia apaga a grade —
+     * e sem grade a loja volta a abrir e fechar junto com o turno do caixa.
+     */
+    saveOpeningHours(token: string, windows: StorefrontOpeningWindowInput[]) {
+      return apiFetch<StorefrontOpeningHours>(
+        "/v1/storefront/config/opening-hours",
+        { method: "PUT", token, body: { windows } },
+      );
+    },
+
+    /** Upsert pela data: marcar o mesmo dia duas vezes substitui, nao duplica. */
+    saveOpeningException(
+      token: string,
+      exception: StorefrontOpeningExceptionInput,
+    ) {
+      return apiFetch<StorefrontOpeningHours>(
+        "/v1/storefront/config/opening-exceptions",
+        { method: "PUT", token, body: exception },
+      );
+    },
+
+    deleteOpeningException(token: string, date: string) {
+      return apiFetch<StorefrontOpeningHours>(
+        `/v1/storefront/config/opening-exceptions/${date}`,
+        { method: "DELETE", token },
+      );
+    },
+
+    /**
+     * Pausar e despausar pelo MESMO comando: `minutes: 0` despausa. O teto de
+     * 480 min e do DTO — acima disso nao e pausa, e excecao por data.
+     */
+    pause(token: string, minutes: number, reason?: string) {
+      return apiFetch<StorefrontOpeningHours>("/v1/storefront/config/pause", {
+        method: "PUT",
+        token,
+        body: reason ? { minutes, reason } : { minutes },
+      });
+    },
   },
 };
 
@@ -10505,6 +10562,63 @@ export type StorefrontConfigInput = StorefrontCaps & {
    * mesmos tetos, e as duas divergiriam no primeiro ajuste manual.
    */
   defensiveMode: boolean;
+};
+
+// ── Horario de funcionamento da loja publica ───────────────────────────────
+
+/**
+ * Uma faixa da grade semanal. `weekday` segue `Date.getDay()`: 0 = domingo …
+ * 6 = sabado. Horarios em "HH:MM" (24 h), o mesmo formato que o CHECK do banco
+ * exige. `closesAt` MENOR que `opensAt` e legitimo: e a faixa que atravessa a
+ * meia-noite ("18:00 as 02:00") — recusa-la fecharia todo bar deste sistema.
+ */
+export type StorefrontOpeningWindow = {
+  id: string;
+  weekday: number;
+  opensAt: string;
+  closesAt: string;
+};
+
+/** O que ENTRA no PUT (`OpeningWindowDto`): sem `id`, o servidor recria tudo. */
+export type StorefrontOpeningWindowInput = {
+  weekday: number;
+  opensAt: string;
+  closesAt: string;
+};
+
+/**
+ * Excecao por data ("AAAA-MM-DD" no fuso da filial). Fechada tem horarios
+ * nulos; aberta em horario especial tem os dois preenchidos — o servidor limpa
+ * um lado ao gravar o outro para o dia nunca ter duas leituras.
+ */
+export type StorefrontOpeningException = {
+  id: string;
+  date: string;
+  closed: boolean;
+  opensAt: string | null;
+  closesAt: string | null;
+  note: string | null;
+};
+
+/** Espelha `OpeningExceptionDto`: `closed: false` exige os dois horarios. */
+export type StorefrontOpeningExceptionInput = {
+  date: string;
+  closed: boolean;
+  opensAt?: string;
+  closesAt?: string;
+  note?: string;
+};
+
+/**
+ * O retrato inteiro que o GET devolve — e que TODA mutacao devolve de novo.
+ * `pause` so vem quando ainda vigora; o texto do motivo aparece para quem
+ * administra e NUNCA na rota anonima da loja (decisao do servidor, nao daqui).
+ */
+export type StorefrontOpeningHours = {
+  timezone: string;
+  windows: StorefrontOpeningWindow[];
+  exceptions: StorefrontOpeningException[];
+  pause: { until: string; reason: string | null } | null;
 };
 
 /**

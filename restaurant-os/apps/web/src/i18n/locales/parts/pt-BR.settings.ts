@@ -329,6 +329,93 @@ const ptBRSettings = {
         hint: "Continuam redirecionando para o link atual e seguem reservados.",
       },
 
+      /*
+       * Horário de funcionamento (C1). O aviso de grade vazia é o texto mais
+       * importante do bloco: sem faixa cadastrada a loja pública abre e fecha
+       * junto com o TURNO DO CAIXA — um fallback que nenhum cliente conhece.
+       */
+      hours: {
+        title: "Horário de funcionamento",
+        subtitle:
+          "Quando a loja pública aceita pedidos. A grade vale toda semana; as exceções por data valem mais que a grade no dia marcado.",
+        loadFailed:
+          "Não foi possível carregar os horários. Nada aqui foi alterado — tente de novo.",
+        emptyWarning:
+          "Sem grade, a loja abre e fecha junto com o turno do caixa — cadastre os horários.",
+        timezone: "Fuso horário da filial: {{tz}}.",
+        midnightHint:
+          "Fechar antes de abrir vale e significa madrugada adentro (ex.: 18:00 às 02:00).",
+        days: {
+          0: "Domingo",
+          1: "Segunda-feira",
+          2: "Terça-feira",
+          3: "Quarta-feira",
+          4: "Quinta-feira",
+          5: "Sexta-feira",
+          6: "Sábado",
+        },
+        closedDay: "Fechado — sem faixas neste dia.",
+        addWindow: "Adicionar faixa",
+        removeWindow: "Remover esta faixa",
+        opensAt: "Abre",
+        closesAt: "Fecha",
+        save: "Salvar horários",
+        saving: "Salvando…",
+        saved: "Horários salvos. A loja passa a abrir e fechar por esta grade.",
+        savedEmpty:
+          "Grade removida. A loja volta a abrir e fechar junto com o turno do caixa.",
+        errors: {
+          time: "Use HH:MM entre 00:00 e 23:59.",
+          duplicate: "Há duas faixas começando no mesmo horário neste dia.",
+          tooMany: "A semana aceita no máximo {{max}} faixas.",
+        },
+        exceptions: {
+          title: "Exceções por data",
+          hint: "Feriado fechado ou um dia que abre em horário diferente. No dia marcado, a exceção vale e a grade não.",
+          empty: "Nenhuma exceção futura cadastrada.",
+          closedBadge: "Fechado",
+          dateLabel: "Data",
+          noteLabel: "Anotação (opcional)",
+          notePlaceholder: "Ex.: feriado, confraternização da equipe",
+          kindLabel: "O que acontece nesse dia",
+          kindClosed: "Fechado o dia todo",
+          kindSpecial: "Abre em horário diferente",
+          add: "Adicionar exceção",
+          adding: "Adicionando…",
+          added: "Exceção registrada.",
+          removed: "Exceção removida.",
+          remove: "Remover a exceção de {{date}}",
+          errors: {
+            date: "Escolha a data da exceção.",
+            times:
+              "Um dia aberto em horário diferente precisa dos dois horários.",
+          },
+        },
+      },
+      /*
+       * Pausa temporária. O hint do motivo diz a VERDADE do servidor: o texto
+       * fica para quem administra e NÃO entra na rota anônima da loja — texto
+       * livre de configuração numa rota pública viraria publicação aberta.
+       */
+      pause: {
+        title: "Pausa temporária",
+        subtitle:
+          "“Estamos lotados, volto em 40 minutos.” A pausa expira sozinha: a loja reabre no horário sem depender de alguém lembrar de despausar.",
+        statusPaused: "Loja pausada até {{until}}.",
+        reasonShown: "Motivo registrado: “{{reason}}”.",
+        statusActive:
+          "Sem pausa vigente. A loja segue a grade de horários acima.",
+        reasonLabel: "Motivo (opcional)",
+        reasonPlaceholder: "Ex.: cozinha lotada",
+        reasonHint:
+          "O motivo fica registrado aqui, para a sua equipe. O cliente vê a loja pausada e o horário em que ela volta — este texto não aparece para ele.",
+        minutes: "Pausar {{minutes}} min",
+        resume: "Reabrir agora",
+        pausedToast: "Loja pausada até {{until}}.",
+        resumedToast: "Pausa encerrada. A loja voltou a seguir a grade.",
+        failed: "Não foi possível alterar a pausa.",
+      },
+
       funnel: {
         title: "O link está vendendo?",
         window: "Últimas {{hours}} horas",
