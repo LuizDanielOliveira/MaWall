@@ -2004,3 +2004,37 @@
   font-variant-numeric: tabular-nums;
   color: var(--store-brand);
 }
+
+
+/* ======================================================================= *
+ * ONDA 1 - FUNDACAO DA REPAGINADA (27/08/2026)                            *
+ * Regras transversais que as ondas seguintes assumem como piso.           *
+ * ======================================================================= */
+
+/*
+ * PRECO E PAPEL TIPOGRAFICO PROPRIO - a segunda voz da marca depois do
+ * accent: sempre a display, sempre 700, sempre digito tabular (colunas de
+ * valores alinham sozinhas). `.shop-price` e o utilitario para markup novo;
+ * as tres classes existentes entram no mesmo papel sem tocar no TSX.
+ */
+.shop-price,
+.shop-card__price,
+.shop-conf__price,
+.shop-mod__price {
+  font-family: var(--store-font-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * FEEDBACK DE TOQUE UNIVERSAL. Toda superficie interativa responde ao dedo
+ * em 120ms - e a diferenca entre "site" e "app". `:where()` zera a
+ * especificidade de proposito: qualquer :active que um componente ja declare
+ * vence este sem guerra de cascade. So transform: compoe no compositor e
+ * nao dispara layout. O reduced-motion morre no bloco invariante de
+ * shop-accessibility.css, como toda animacao da loja.
+ */
+.shop :where(button:not(:disabled), [role='button'], a[class]):active {
+  transform: scale(0.98);
+  transition: transform var(--store-dur-micro) var(--store-ease);
+}

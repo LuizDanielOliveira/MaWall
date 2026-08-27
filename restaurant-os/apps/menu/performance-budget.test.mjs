@@ -40,10 +40,28 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
  * chunk do `entryFileNames` padrão. Se esse nome mudar, o teste falha em vez de
  * medir zero — ver a asserção logo abaixo.
  */
+/*
+ * TETOS REVISADOS EM 27/08/2026, POR DECISÃO DO DONO, para a repaginada v3.
+ *
+ * A regra "split or remove code before raising a budget" continua valendo
+ * para crescimento acidental; o que mudou é o PRODUTO: a loja ganhou um
+ * sistema de movimento, telas com mais estrutura e (nas ondas seguintes)
+ * agendamento e multi-pedido. O dono escolheu pagar esse peso — por escrito,
+ * na sessão de 27/08 — e os números abaixo são o tamanho da escolha, não um
+ * "subiu porque estourou":
+ *
+ *   entry  88 → 112 KiB   (+24 KiB para orquestração de UI; ainda ~1s de
+ *                          parse num Android mediano em 4G)
+ *   total 104 → 152 KiB   (folga para os chunks lazy crescerem junto)
+ *   css    40 →  72 KiB   (a repaginada é CSS-primeiro de propósito — é o
+ *                          byte mais barato: comprime ~6:1)
+ *   fonts        mantido  (as duas famílias self-hosted bastam; terceira
+ *                          família continua proibida)
+ */
 const LIMITS = {
-  entryJs: 88 * 1024,
-  totalJs: 104 * 1024,
-  css: 40 * 1024,
+  entryJs: 112 * 1024,
+  totalJs: 152 * 1024,
+  css: 72 * 1024,
   fonts: 120 * 1024,
 };
 
