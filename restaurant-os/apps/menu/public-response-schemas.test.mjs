@@ -205,6 +205,20 @@ test("status e tracking exigem relogio autoritativo e allowlist exata", () => {
   assert.throws(() =>
     trackedOrderResponseV1.parse({ ...tracked, customerPhone: "+5511999" }),
   );
+
+  // A API viva manda `awaitingPayment` (nona chave). A allowlist exata rejeitava
+  // a resposta inteira e o acompanhamento morria em producao — o degrau
+  // "Confirmado pela loja" acendia com o ticket ainda retido sem pagamento.
+  const trackedRetido = { ...tracked, awaitingPayment: true };
+  assert.equal(trackedOrderResponseV1.parse(trackedRetido), trackedRetido);
+  const trackedLiberado = { ...tracked, awaitingPayment: false };
+  assert.equal(trackedOrderResponseV1.parse(trackedLiberado), trackedLiberado);
+  assert.throws(() =>
+    trackedOrderResponseV1.parse({ ...trackedRetido, awaitingPayment: "sim" }),
+  );
+  assert.throws(() =>
+    trackedOrderResponseV1.parse({ ...trackedRetido, debug: "extra" }),
+  );
 });
 
 test("cancelamento devolve UM campo, so com desfechos que satisfazem a intencao", () => {

@@ -178,6 +178,14 @@ export interface IntegrationAdapter {
 }
 
 export class IntegrationAdapterError extends Error {
+  /**
+   * Codigos de causa que o PROVEDOR anexou a recusa (ex.: `cause[].code` do
+   * Mercado Pago). So codigos sanitizados — nunca descricao nem payload, que
+   * podem ecoar dados do pagador. Opcional: quem lanca preenche quando o
+   * provedor os deu; quem loga exibe sem medo de vazamento.
+   */
+  providerCauses?: readonly string[];
+
   constructor(
     readonly code: string,
     message: string,
