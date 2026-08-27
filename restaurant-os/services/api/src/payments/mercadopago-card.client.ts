@@ -241,11 +241,20 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
    */
   private nomeDoPagador(
     nome: string | null | undefined,
-  ): { first_name: string; last_name: string } | null {
+  ): { first_name: string; last_name?: string } | null {
     const limpo = (nome ?? '').trim().replace(/\s+/gu, ' ');
     if (!limpo) return null;
     const espaco = limpo.indexOf(' ');
-    if (espaco < 0) return { first_name: limpo, last_name: limpo };
+    /*
+     * UMA PALAVRA SO MANDA UMA PALAVRA SO.
+     *
+     * Isto devolvia `{ first_name: 'Maria', last_name: 'Maria' }`, contra o que
+     * o proprio docstring acima diz: nome que nao bate e sinal RUIM, nao
+     * neutro. Nome repetido nos dois campos e padrao de dado sintetico — a
+     * assinatura que o antifraude procura. Quem monta o bloco faz spread, entao
+     * o campo ausente simplesmente nao aparece.
+     */
+    if (espaco < 0) return { first_name: limpo };
     return {
       first_name: limpo.slice(0, espaco),
       last_name: limpo.slice(espaco + 1),
@@ -266,22 +275,72 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
   private informacaoAdicional(
     input: CardOnlineChargeInput,
   ): Record<string, unknown> | null {
-    const itens = input.items?.length
-      ? input.items.map((item, indice) => ({
-          id: String(indice + 1),
-          title: item.title.slice(0, 256),
-          quantity: item.quantity,
-          unit_price: centavosParaReais(item.unitPriceCents),
-          /*
-           * A CATEGORIA E FIXA PORQUE A LOJA E FIXA: tudo que sai daqui e
-           * comida. O provedor usa a categoria para comparar o pedido com o
-           * padrao do ramo — um ticket de R$ 40 e banal num restaurante e
-           * estranho numa loja de eletronicos. Sem categoria, ele nao tem com
-           * o que comparar.
-           */
-          category_id: 'food',
-        }))
-      : null;
+    /*
+     * CINTO E SUSPENSORIO CONTRA O ITEM ZERADO.
+     *
+     * `centavosParaReais` LANCA quando o valor nao e inteiro positivo, e ela e
+     * chamada logo abaixo. Quem monta a lista ja descarta o item nao positivo
+     * (`PublicOrderService.itensDoTicket`), e mesmo assim o filtro se repete
+     * aqui: uma funcao que LANCA por valor invalido nunca pode ser a unica
+     * coisa entre um campo DECORATIVO e a cobranca nao existir.
+     *
+     * Foi exatamente esse o defeito: um brinde de R$ 0,00 no carrinho estourava
+     * a excecao durante a montagem do corpo, virava desfecho `unknown`, e a
+     * cobranca ficava PENDING para sempre com o pedido morrendo na expiracao.
+     */
+    const positivos = (input.items ?? []).filter(
+      (item) =>
+        Number.isInteger(item.unitPriceCents) &&
+        item.unitPriceCents > 0 &&
+        Number.isInteger(item.quantity) &&
+        item.quantity > 0,
+    );
+    /*
+     * A CESTA TEM DE PAGAR A CONTA, OU NAO VAI CESTA NENHUMA.
+     *
+     * `items` traz so produto e complemento; o valor cobrado e o TOTAL do
+     * ticket, que soma taxa de entrega e subtrai cupom. Em todo pedido com
+     * entrega ou desconto os dois numeros divergem — e mandar uma cesta de
+     * R$ 40 junto de uma cobranca de R$ 47 e PIOR que nao mandar nada: a
+     * ausencia e neutra para o motor de risco, a inconsistencia e sinal.
+     *
+     * Somar em CENTAVOS e nao em reais e deliberado: comparar float com float
+     * depois de duas divisoes por 100 e como a divergencia volta calada.
+     *
+     * Preferimos calar a mentir. No dia em que a taxa e o desconto viajarem
+     * como linhas proprias, a conta fecha e a cesta volta sozinha.
+     */
+    const somaCentavos = positivos.reduce(
+      (soma, item) => soma + item.unitPriceCents * item.quantity,
+      0,
+    );
+    const cestaFechaAConta = somaCentavos === input.amountCents;
+    const itens =
+      positivos.length > 0 && cestaFechaAConta
+        ? positivos.map((item, indice) => ({
+            id: String(indice + 1),
+            title: item.title.slice(0, 256),
+            quantity: item.quantity,
+            unit_price: centavosParaReais(item.unitPriceCents),
+            /*
+             * `others` E NAO `food`, e a diferenca foi MEDIDA:
+             * `GET https://api.mercadopago.com/item_categories` devolve 23 ids
+             * e `food` nao esta entre eles (art, baby, coupons, donations,
+             * computing, cameras, video_games, television, car_electronics,
+             * electronics, automotive, entertainment, fashion, games, home,
+             * musical, phones, services, learnings, tickets, travels,
+             * virtual_goods, others).
+             *
+             * O campo nao e validado — o provedor aceitou `food` com 2xx —, e
+             * e justamente por isso que o erro era invisivel: mandavamos um
+             * valor fora do vocabulario, ele era ignorado, e o comentario
+             * antigo prometia uma comparacao com o padrao do ramo que nunca
+             * aconteceu. Valor de fora do vocabulario nao e sinal, e ruido com
+             * cara de sinal.
+             */
+            category_id: 'others',
+          }))
+        : null;
     const pagador = {
       ...(this.nomeDoPagador(input.buyerName) ?? {}),
       ...(this.telefoneDoPagador(input.buyerPhone) ?? {}),
@@ -341,7 +400,13 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
   }
 
   /**
-   * O descritor de fatura: 22 caracteres, sem acento e sem pontuacao exotica.
+   * O descritor de fatura: 13 caracteres, sem acento e sem pontuacao exotica.
+   *
+   * TREZE E O UNICO NUMERO QUE O PROVEDOR PUBLICA ("um texto de ate 13
+   * caracteres que sera exibido na fatura do cartao do comprador"). O 22 que
+   * estava aqui era heranca do trilho anterior, de outro provedor — e um
+   * descritor acima do limite nao volta como erro: ele e truncado do lado de
+   * la, em lugar que ninguem escolheu.
    *
    * O provedor rejeita o que sai desse formato, e uma cobranca reprovada por
    * causa do nome da loja na fatura seria a pior troca possivel — por isso a
@@ -354,7 +419,7 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
       .replace(/[^A-Za-z0-9 ]+/gu, ' ')
       .replace(/\s+/gu, ' ')
       .trim()
-      .slice(0, 22)
+      .slice(0, 13)
       .trim();
     return limpo.length >= 3 ? limpo : null;
   }
@@ -385,8 +450,22 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
    */
   private async cobrarComOuSemDesafio(input: CardOnlineChargeInput) {
     const primeira = await this.postDaCobranca(input, true);
-    if (!this.recusouPorCausaDoDesafio(primeira)) return primeira;
-    return this.postDaCobranca(input, false);
+    if (!this.recusouPorCausaDoDesafio(primeira)) {
+      return { response: primeira, challengeRequested: true };
+    }
+    /*
+     * O RECUO ACONTECEU, E ELE PRECISA DEIXAR MARCA.
+     *
+     * A primeira versao deste recuo era muda: protegia a loja do 400 e escondia
+     * que o 3DS estava desligado naquela conta. Uma loja podia passar semanas
+     * levando recusa por risco com o unico mecanismo de escape desativado, sem
+     * nada em lugar nenhum dizendo isso. O `false` sobe ate a linha da cobranca
+     * e vira parte do motivo gravado.
+     */
+    return {
+      response: await this.postDaCobranca(input, false),
+      challengeRequested: false,
+    };
   }
 
   /** 4xx que NOMEIA o campo do desafio. Qualquer outra falha sobe. */
@@ -498,7 +577,8 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
   async createCardCharge(
     input: CardOnlineChargeInput,
   ): Promise<CardOnlineCharge> {
-    const response = await this.cobrarComOuSemDesafio(input);
+    const { response, challengeRequested } =
+      await this.cobrarComOuSemDesafio(input);
     if (response.status < 200 || response.status >= 300) {
       throw this.recusa('MERCADOPAGO_CARD_CHARGE_FAILED', response);
     }
@@ -549,6 +629,7 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
       outcome,
       providerStatus: detalhe ? `${status}/${detalhe}` : status,
       providerStatusDetail: detalhe,
+      challengeRequested,
       declineReason,
       customerMessage: declineReason
         ? CARD_DECLINE_MESSAGES[declineReason]

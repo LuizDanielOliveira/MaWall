@@ -200,7 +200,7 @@ export function CardPaymentForm({
     ref,
     (): CardFormHandle => ({
       async seal() {
-        const problem = holderFieldError(fields);
+        const problem = holderFieldError(fields, policy.publicKey);
         if (problem) {
           setInvalid(problem);
           inputs.current[problem.field]?.focus();

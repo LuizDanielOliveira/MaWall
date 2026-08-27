@@ -252,6 +252,21 @@ export interface CardOnlineCharge {
   customerMessage: string | null;
   /** Preenchido SO em `CHALLENGE`. */
   challenge: CardOnlineChallenge | null;
+  /**
+   * O DESAFIO FOI PEDIDO NESTA COBRANCA?
+   *
+   * `false` significa que o provedor RECUSOU o campo `three_d_secure_mode` e o
+   * adapter refez a cobranca sem ele (ver `cobrarComOuSemDesafio`). Isso e um
+   * fato operacional caro de nao saber: sem 3DS, o antifraude do provedor nao
+   * tem para onde escalar uma compra de risco e a unica saida dele e recusar.
+   *
+   * NASCEU DE UM DEFEITO NOSSO. O recuo foi escrito silencioso — ele protegia a
+   * loja de um 400, e ao mesmo tempo escondia que o 3DS estava desligado
+   * naquela conta. Uma loja podia passar semanas levando recusa por risco com o
+   * unico mecanismo de escape desativado, sem nada em lugar nenhum dizendo
+   * isso. O campo existe para que essa condicao tenha nome.
+   */
+  challengeRequested: boolean;
   card: CardOnlinePortrait;
   /** Centavos que o provedor afirma ter capturado. Null = nao informou. */
   paidCents: number | null;

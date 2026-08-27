@@ -47,6 +47,7 @@ import {
   CARD_ONLINE_PROVIDER_REGISTRY,
   CardOnlineProviderUnavailableError,
   type CardOnlineChallenge,
+  type CardDeclineReason,
   type CardOnlineProvider,
   type CardOnlineProviderRegistry,
 } from './card-online-provider.port';
@@ -249,6 +250,51 @@ export function isAmountUnverifiedMarker(settleError: string | null): boolean {
     isAmountMismatchMarker(settleError) ||
     Boolean(settleError?.startsWith(AMOUNT_UNREADABLE_PREFIX))
   );
+}
+
+/**
+ * O MOTIVO DA RECUSA, GRAVADO INTEIRO — e nao so o balde.
+ *
+ * ATE HOJE ISTO GUARDAVA SO `CARD_DECLINED:<balde>`, e o balde e grosso de
+ * proposito: `cc_rejected_high_risk` e `cc_rejected_blacklist` viram os dois
+ * `ANTIFRAUD`, `cc_rejected_other_reason` e `cc_rejected_max_attempts` viram os
+ * dois `GENERIC`. Para a FRASE do cliente isso esta certo — ele nao pode saber
+ * qual verificacao pegou o cartao. Para quem opera a loja, e cegueira: o dono
+ * teve de abrir o painel do provedor para descobrir o que ja tinha passado por
+ * este processo e sido descartado aqui.
+ *
+ * O ADAPTER SEMPRE DEVOLVEU `providerStatusDetail`. O contrato tinha o campo, o
+ * `mercadopago-card.client.ts` o preenchia, e esta linha nunca o leu. Mais uma
+ * peca construida e nao ligada.
+ *
+ * O CODIGO CRU E CONFERIDO ANTES DE ENTRAR, e nao por rigor: e texto de fora
+ * indo para uma coluna nossa que humano vai ler e ferramenta vai agrupar. O
+ * provedor publica um conjunto fechado de `snake_case`; o que nao tiver essa
+ * forma vira um marcador explicito em vez de atravessar. Cortar em 64 tambem e
+ * proposital — `settleError` nao tem limite no banco, e "sem limite" e como um
+ * campo de auditoria vira despejo.
+ *
+ * `3ds-recusado` SO APARECE quando o provedor recusou o campo do desafio e o
+ * adapter refez a cobranca sem ele. E a informacao mais cara desta linha: sem
+ * 3DS o antifraude nao tem para onde escalar, e a loja leva recusa por risco
+ * sem nenhum escape — uma condicao que, ate agora, nao tinha nome em lugar
+ * nenhum.
+ */
+export function marcadorDeRecusa(result: {
+  declineReason?: CardDeclineReason | null;
+  providerStatusDetail?: string | null;
+  challengeRequested?: boolean;
+}): string {
+  const balde = result.declineReason ?? 'GENERIC';
+  const cru = (result.providerStatusDetail ?? '').trim();
+  const detalhe =
+    cru.length === 0
+      ? 'sem-detalhe'
+      : /^[a-z0-9_]{1,64}$/u.test(cru)
+        ? cru
+        : 'formato-inesperado';
+  const semDesafio = result.challengeRequested === false ? ':3ds-recusado' : '';
+  return `CARD_DECLINED:${balde}:${detalhe}${semDesafio}`;
 }
 
 function isRefundMarker(settleError: string | null): boolean {
@@ -2073,7 +2119,7 @@ export class PaymentChargesService {
           // O MOTIVO fica na coluna que ja existe para isso, na nossa
           // linguagem e sem o texto do provedor — que a bandeira pede para nao
           // repassar e que ajudaria quem esta testando cartao roubado.
-          settleError: `CARD_DECLINED:${result.declineReason ?? 'GENERIC'}`,
+          settleError: marcadorDeRecusa(result),
           ...portrait,
         },
       });
