@@ -121,11 +121,22 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // EXPLICIT SKIP (+3): `terminal/refresh`, `terminal/cancel` e
   // `terminals/discover`, cada um justificado na entrada correspondente de
   // `APPROVED_EXPLICIT_SKIPS`.
-  total: 255,
-  required: 201,
+  // +3 em `total`, os TRES REQUIRED (28/08/2026): a administracao de cupom, que
+  // existia como servico desde o primeiro dia da frente D1 e nunca teve rota —
+  // ate hoje um cupom so nascia por INSERT no banco. `POST /v1/storefront/
+  // coupons`, `PATCH /v1/storefront/coupons/:id` e `PUT /v1/storefront/
+  // coupons/:id/active`, todas com `execution: 'http'` porque nenhuma segura
+  // transacao esperando rede. O recibo importa aqui por duas razoes concretas:
+  // o duplo clique do dono nao pode virar duas promocoes com o mesmo codigo (a
+  // segunda falha na unique, mas com teto diferente ninguem sabe qual venceu), e
+  // uma retentativa perdida de rede nao pode reescrever por cima de um teto que
+  // alguem ja corrigiu nos segundos seguintes. Cupom e dinheiro com efeito
+  // adiado: o desconto so aparece na conta do cliente, dias depois.
+  total: 258,
+  required: 204,
   explicitSkip: 54,
   legacy: 0,
-  sha256: '5afb417a903feefe508fb464cf9dc5bec3c0a4dec54692f124ef9a793cc0e7fb',
+  sha256: '4aba6f7cf1d8778ee1185fd03dee92294c28b95d1aca31ff91f3ceb114123b5f',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

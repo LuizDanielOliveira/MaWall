@@ -12,6 +12,20 @@ export const PUBLIC_LINK_DELIVERY_WITHOUT_RUN =
   'PUBLIC_LINK_DELIVERY_WITHOUT_RUN';
 
 /**
+ * Pedido do link publico esperando decisao humana ha tempo demais (A3).
+ *
+ * O canal do parceiro tem prazo de aceite e cancela sozinho; o link NAO tem.
+ * Um ticket sem decisao nao dispara nada, nao vence contrato nenhum e so morre
+ * quando o `expiresAt` chega — horas depois. Do outro lado, o cliente ve
+ * "aguardando" e nada mais: nao ha contagem regressiva, nao ha telefone
+ * tocando, nao ha segunda campainha (a da tela pode ser silenciada de uma vez
+ * pelo proprio operador). Era a unica fila do sistema onde ficar parado nao
+ * acendia nada em lugar nenhum.
+ */
+export const PUBLIC_LINK_ORDER_WAITING_DECISION =
+  'PUBLIC_LINK_ORDER_WAITING_DECISION';
+
+/**
  * A integracao esta violando a politica de uso indevido da API do iFood
  * (medida nas ultimas 24 h). O parceiro pune a INTEGRACAO — bloqueio de
  * minutos por strikes de ack, descredenciamento por taxa de erro — e nada
@@ -84,6 +98,13 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // fica visivel a todo usuario autenticado — que e o certo: um pedido pago
   // sem ninguem para entregar nao e assunto de um cargo so.
   [PUBLIC_LINK_DELIVERY_WITHOUT_RUN]: 'SYSTEM',
+  // Pedido do link esperando decisao cai em 'SYSTEM' pelo mesmo motivo do
+  // vizinho de cima, e nao porque combine com o modulo: quem decide a fila do
+  // link e quem estiver na frente do balcao — as vezes o caixa, as vezes o
+  // gerente —, e nao existe permissao que descreva esse cargo. 'SYSTEM' cai no
+  // default de `targetFor` e fica visivel a todo usuario autenticado, que aqui
+  // e o certo: cliente esperando sem resposta e prejuizo da loja inteira.
+  [PUBLIC_LINK_ORDER_WAITING_DECISION]: 'SYSTEM',
 };
 
 /** Permissões que liberam ver alertas de cada módulo (qualquer uma basta). */

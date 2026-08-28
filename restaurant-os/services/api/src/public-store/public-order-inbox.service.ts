@@ -238,6 +238,25 @@ export class PublicOrderInboxService
     user: JwtPayload,
     status?: PublicOrderTicketStatus,
     queue: 'now' | 'scheduled' = 'now',
+    /**
+     * COMO ESTE SERVICO CONSEGUE O LINK DO CLIENTE SEM FECHAR UM CICLO.
+     *
+     * O token de acompanhamento e DERIVADO do id do ticket com o segredo do
+     * keyring (`derivedTrackingTokenForHash`), e essa funcao mora em
+     * `public-order.service` — que importa ESTE arquivo para o aceite
+     * automatico. Importa-la aqui fecharia um ciclo de modulos, e ciclo com
+     * classe injetavel no meio nao da erro de compilacao: da `undefined` no
+     * `design:paramtypes` e o Nest morre no boot sem dizer por que.
+     *
+     * Entao quem deriva e o CONTROLLER, que ninguem importa de volta — o mesmo
+     * caminho ja usado pelo cancelamento do cliente em `public-store.controller`
+     * (ver `cancelarPeloCliente`, que recebe o hash pronto pela mesma razao).
+     * Ausente, a fila responde como sempre respondeu.
+     */
+    linkDoCliente?: (
+      ticketId: string,
+      trackingTokenHash: string,
+    ) => string | null,
   ) {
     const branchId = this.requireBranch(user);
     const promocao = await this.instanteDePromocao(user.tenantId, branchId);
@@ -279,6 +298,11 @@ export class PublicOrderInboxService
         // O remetente hasheado sai daqui para virar contagem de reincidência
         // logo abaixo — e NUNCA para a resposta. Ver `marcarReincidencia`.
         sourceIpHash: true,
+        // O hash do token sai daqui pelo MESMO motivo do remetente: ele vira
+        // link de acompanhamento em `comLinkDeAcompanhamento` e nunca chega na
+        // resposta. Devolvê-lo seria entregar a chave única do comprovante do
+        // cliente sem que ela sirva para nada na tela.
+        trackingTokenHash: true,
         // Sem o canal, entrega e retirada chegam na fila com a mesma cara e o
         // operador só descobre a diferença depois de aceitar.
         channel: true,
@@ -312,7 +336,62 @@ export class PublicOrderInboxService
       },
     });
 
-    return this.marcarReincidencia(tickets);
+    return this.comLinkDeAcompanhamento(
+      this.marcarReincidencia(tickets),
+      linkDoCliente,
+    );
+  }
+
+  /**
+   * O LINK QUE O OPERADOR NAO TINHA COMO MANDAR.
+   *
+   * O QUE ESTAVA QUEBRADO. A tela ja monta a mensagem de WhatsApp para avisar o
+   * cliente e ja procura um `trackingToken` no cartao da fila — mas o campo
+   * nunca existiu na resposta, entao a mensagem saia sem link. Justamente no
+   * caso que ela existe para resolver: o cliente que fechou a aba e nao tem
+   * mais como acompanhar o proprio pedido.
+   *
+   * POR QUE ISTO NAO AFROUXA NADA.
+   *
+   *  - A fila ja e escopada por tenant e filial do JWT e exige `order.view`.
+   *    Quem le esta lista ja tem, no mesmo cartao, nome, telefone, endereco e
+   *    itens do cliente — o token nao revela nada que nao esteja ali do lado.
+   *  - O banco continua guardando so o SHA-256. O token nao e lido de lugar
+   *    nenhum: e RECALCULADO do id com o segredo do ambiente, e so sai daqui
+   *    quando o hash recalculado bate com o guardado. Ticket antigo, gravado
+   *    com token aleatorio antes da derivacao existir, nao bate — e o campo
+   *    volta `null`. Mandar um link que abre "pedido nao encontrado" seria pior
+   *    que mandar a mensagem sem link.
+   *  - Nao ha rota publica nova: o token sai pela MESMA rota autenticada que ja
+   *    devolvia o pedido inteiro.
+   *
+   * O QUE FICOU DE FORA DE PROPOSITO: sessao de suporte. O token vale como
+   * comprovante do cliente e, enquanto o ticket esta em revisao, ele TAMBEM
+   * cancela o pedido (`POST /t/:token/cancel`) com a assinatura do cliente. Uma
+   * sessao de suporte e READ_ONLY por contrato; entregar a ela uma capacidade
+   * de escrita — que ainda por cima gravaria a desistencia em nome do cliente —
+   * seria furar o proprio recorte pela porta dos fundos.
+   */
+  private comLinkDeAcompanhamento<
+    T extends { id: string; trackingTokenHash?: string | null },
+  >(
+    tickets: readonly T[],
+    linkDoCliente?: (
+      ticketId: string,
+      trackingTokenHash: string,
+    ) => string | null,
+  ) {
+    return tickets.map(({ trackingTokenHash, ...resto }) => ({
+      ...resto,
+      /**
+       * O token de acompanhamento deste pedido, quando o servidor consegue
+       * reconstrui-lo. `null` e resposta legitima e a tela ja a trata.
+       */
+      trackingToken:
+        linkDoCliente && trackingTokenHash
+          ? linkDoCliente(resto.id, trackingTokenHash)
+          : null,
+    }));
   }
 
   /**
