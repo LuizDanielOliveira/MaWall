@@ -61,7 +61,7 @@ function snapshot(overrides: Overrides = {}): TrackingSnapshot {
 
 describe('jornada publica do pedido', () => {
   describe('a allow-list da resposta', () => {
-    it('devolve OITO campos, sempre os mesmos, em qualquer estado', () => {
+    it('devolve DEZ campos, sempre os mesmos, em qualquer estado', () => {
       // Conjunto EXATO e escrito à mão: comparar com uma constante do próprio
       // módulo deixaria o teste carimbar qualquer chave que alguém somasse aos
       // dois lugares no mesmo commit.
@@ -75,6 +75,7 @@ describe('jornada publica do pedido', () => {
         'rejectReason',
         'paymentStatus',
         'awaitingPayment',
+        'displayCode',
       ];
 
       const estados: TrackingSnapshot[] = [
@@ -106,6 +107,30 @@ describe('jornada publica do pedido', () => {
           esperado,
         );
       }
+    });
+
+    it('publica o numero do balcao so quando o pedido interno existe', () => {
+      // Aceito com code: a tela ganha o "Pedido #2534" da Tela 03.
+      const aceito = projectPublicTracking(
+        snapshot({ order: { status: OrderStatus.SENT, code: '2534' } }),
+        SERVIDOR,
+      );
+      expect(aceito.displayCode).toBe('2534');
+
+      // Antes do aceite nao ha pedido interno — e a chave continua presente,
+      // nula: chave que some conforme o caso vira `undefined` na tela.
+      const pendente = projectPublicTracking(
+        snapshot({
+          ticket: { status: PublicOrderTicketStatus.PENDING_REVIEW },
+          order: null,
+        }),
+        SERVIDOR,
+      );
+      expect(pendente.displayCode).toBeNull();
+
+      // Retrato de construtor anterior a coluna (sem `code`): mesmo contrato.
+      const semCode = projectPublicTracking(snapshot(), SERVIDOR);
+      expect(semCode.displayCode).toBeNull();
     });
 
     it('diz "aguardando pagamento" so enquanto a loja nao recebeu o pedido', () => {

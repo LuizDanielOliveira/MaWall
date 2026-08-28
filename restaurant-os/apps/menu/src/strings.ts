@@ -745,6 +745,9 @@ export const t = {
     // a palavra do quarto muda com a modalidade, porque "pronto" não faz
     // ninguém sair de casa e "pronto para retirar" faz.
     timelineLabel: "Situação do pedido",
+    // O titulo do ck-head da Tela 03: o numero curto que o balcao grita.
+    orderNumber: (code: string) => `Pedido #${code}`,
+    backToMenu: "Voltar ao cardápio",
     trailSent: "Pedido enviado",
     /*
      * O degrau que so aparece no pedido retido. Uma palavra, e nao uma frase

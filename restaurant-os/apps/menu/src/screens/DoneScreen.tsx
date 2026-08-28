@@ -152,6 +152,7 @@ export function DoneScreen({
   onTrackingConfirmed,
   onOrderSettled,
   onNewOrder,
+  onViewMenu,
 }: {
   slug: string;
   store: Store;
@@ -205,12 +206,16 @@ export function DoneScreen({
    */
   onOrderSettled: (trackingToken: string) => void;
   onNewOrder: () => void;
+  /** O circulo de voltar do ck-head (Tela 03): so navega ao cardapio. */
+  onViewMenu: () => void;
 }) {
   const [step, setStep] = useState<JourneyStep | null>(initialStep);
   const [totalCents, setTotalCents] = useState<number | null>(
     initialTotalCents,
   );
   const [placedAt, setPlacedAt] = useState<number | null>(null);
+  /** O numero do balcao (Tela 03, "Pedido #2534") — chega pelo tracking. */
+  const [displayCode, setDisplayCode] = useState<string | null>(null);
   const [trackedFulfillment, setTrackedFulfillment] =
     useState<Fulfillment | null>(fulfillment);
   const [rejectReason, setRejectReason] = useState<string | null>(null);
@@ -318,6 +323,7 @@ export function DoneScreen({
           if (next && settlesActiveOrder(next)) onOrderSettled(token);
           setTotalCents(result.totalCents);
           setPlacedAt(Date.parse(result.placedAt));
+          setDisplayCode(result.displayCode ?? null);
           setTrackedFulfillment(result.fulfillment);
           const serverAt = Date.parse(result.serverNow);
           if (Number.isFinite(serverAt)) {
@@ -673,36 +679,56 @@ export function DoneScreen({
           {pixAnnouncement}
         </p>
         <div className="shop-done2__main">
-        <div
-          className={
-            failed
-              ? "shop-done2__mark is-bad"
-              : arrival
-                ? "shop-done2__mark is-arrival"
-                : "shop-done2__mark"
-          }
-          aria-hidden="true"
-        >
-          {failed ? (
-            <svg viewBox="0 0 24 24">
-              <path d="M8 8l8 8M16 8l-8 8" />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 24 24">
-              {/* `pathLength=1` normaliza o traçado: o desenho do check anima
-                  dashoffset 1→0 sem ninguém medir o comprimento real. */}
-              <path d="M4 12.5l5 5L20 7" pathLength={1} />
-            </svg>
-          )}
-        </div>
+        {/* A marca so nas EXCECOES que a Tela 03 nao cobre: o desfecho ruim
+            (X) e a celebracao unica da chegada. No estado corrente o
+            cabecalho e a fileira compacta do mockup. */}
+        {failed || arrival ? (
+          <div
+            className={
+              failed ? "shop-done2__mark is-bad" : "shop-done2__mark is-arrival"
+            }
+            aria-hidden="true"
+          >
+            {failed ? (
+              <svg viewBox="0 0 24 24">
+                <path d="M8 8l8 8M16 8l-8 8" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24">
+                {/* `pathLength=1` normaliza o traçado: o desenho do check anima
+                    dashoffset 1→0 sem ninguém medir o comprimento real. */}
+                <path d="M4 12.5l5 5L20 7" pathLength={1} />
+              </svg>
+            )}
+          </div>
+        ) : null}
 
-        {/* A FILEIRA DO CABECALHO (Tela 03, ck-head): titulo a esquerda e o
-            okchip do pagamento na PONTA — no celular estreito volta a
-            empilhar centrado (CSS). */}
+        {/* A FILEIRA DO CABECALHO (Tela 03, ck-head): o circulo de voltar, o
+            titulo "Pedido #N" com a loja embaixo, e o okchip do pagamento na
+            PONTA — no celular estreito empilha (CSS). */}
         <div className="shop-done2__head">
-          <h1 className="shop-done2__title" data-step-title="done" tabIndex={-1}>
-            {copy.title}
-          </h1>
+          <button
+            type="button"
+            className="shop-co__back"
+            onClick={onViewMenu}
+            aria-label={t.track.backToMenu}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14.4 4.8l-7.2 7.2 7.2 7.2" />
+            </svg>
+          </button>
+          <div className="shop-done2__id">
+            <h1
+              className="shop-done2__title"
+              data-step-title="done"
+              tabIndex={-1}
+            >
+              {/* O numero do balcao quando o tracking ja o trouxe; o titulo
+                  de estado cobre o resto (antes do aceite, API antiga). */}
+              {displayCode ? t.track.orderNumber(displayCode) : copy.title}
+            </h1>
+            <p className="shop-done2__sub">{store.name}</p>
+          </div>
           {/* O CHIP DO PAGAMENTO QUE ENTROU (mockup .okchip): a prova visivel
               de "ja paguei", na palavra da forma REAL — quem reabriu o link
               sem memoria da forma le o neutro. */}
