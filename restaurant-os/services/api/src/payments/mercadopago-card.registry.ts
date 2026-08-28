@@ -124,6 +124,7 @@ export class MercadoPagoCardRegistry implements CardOnlineProviderRegistry {
       publicKey: conta.publicKey,
       environment: ambienteDoCartao,
       notificationUrl: this.notificationUrl(),
+      threeDsMode: this.threeDsMode(),
     };
     return new MercadoPagoCardClient(credential, this.http);
   }
@@ -188,5 +189,17 @@ export class MercadoPagoCardRegistry implements CardOnlineProviderRegistry {
 
   private notificationUrl(): string {
     return this.config.get<string>('MERCADOPAGO_WEBHOOK_URL', '') ?? '';
+  }
+
+  /**
+   * `optional` so quando a env pede POR EXTENSO — qualquer outra coisa
+   * (ausente, vazio, typo) cai no `mandatory`, que e o default decidido pelo
+   * dono em 28/08/2026. O medo antigo era um `mandatory` digitado sem querer;
+   * com o default invertido, o valor que exige gesto explicito passou a ser o
+   * `optional` — e typo nunca afrouxa o desafio em silencio.
+   */
+  private threeDsMode(): 'optional' | 'mandatory' {
+    const pedido = this.config.get<string>('MERCADOPAGO_CARD_THREE_DS', '');
+    return pedido === 'optional' ? 'optional' : 'mandatory';
   }
 }

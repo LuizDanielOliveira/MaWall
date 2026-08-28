@@ -78,6 +78,16 @@ const BASE_URL = 'https://api.mercadopago.com';
  */
 export interface MercadoPagoCardCredential extends MercadoPagoCredential {
   publicKey: string;
+  /**
+   * Como pedir o desafio 3DS ao provedor. AUSENTE = `mandatory`, e o default
+   * ser o mais duro e decisao do dono (28/08/2026): a conta e nova, sem
+   * historico, e o antifraude recusava por risco (`cc_rejected_high_risk`)
+   * compras legitimas — com `mandatory` a recusa vira um desafio do banco, e
+   * aprovacao autenticada ainda desloca o chargeback para o emissor. Quando a
+   * conta esquentar, `MERCADOPAGO_CARD_THREE_DS=optional` devolve o modo em
+   * que o provedor decide, sem mudanca de codigo.
+   */
+  threeDsMode?: 'optional' | 'mandatory';
 }
 
 /** Status em que o dinheiro esta COMPROVADAMENTE capturado. */
@@ -523,11 +533,14 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
          * desenho de defeito da regra do perfil de dispositivo: a peca inteira
          * construida e o interruptor desligado.
          *
-         * `optional` E NAO `mandatory`, e a diferenca e dinheiro. Em `optional`
-         * o desafio so aparece quando o provedor julga necessario — a compra de
-         * baixo risco segue direto, sem passo a mais. Em `mandatory` TODA
-         * compra ganharia uma tela do banco no meio, o que troca uma recusa
-         * ocasional por atrito permanente em cima de quem ja ia pagar.
+         * `mandatory` POR DEFAULT DESDE 28/08/2026, por decisao do dono — e a
+         * inversao da decisao anterior ("atrito custa mais que a recusa") tem
+         * motivo medido: com `optional`, o antifraude de uma conta NOVA
+         * recusava direto (`cc_rejected_high_risk`, transacao 174960828739)
+         * em vez de escalar para o desafio. Atrito de uma tela do banco perde
+         * menos venda do que recusa seca de cartao legitimo. O modo vem da
+         * credencial (env `MERCADOPAGO_CARD_THREE_DS`); quando a conta tiver
+         * historico, voltar a `optional` e uma troca de env, nao de codigo.
          *
          * O QUE MUDA NO RESULTADO: parte do que hoje volta `rejected` passa a
          * voltar `pending_challenge` com uma URL do emissor. Isso e uma venda
@@ -539,7 +552,9 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
          * `cobrarComOuSemDesafio`. Nao e configuracao e nao tem chave: e o
          * caminho de uma conta que o provedor recusou o campo.
          */
-        ...(comDesafio ? { three_d_secure_mode: 'optional' } : {}),
+        ...(comDesafio
+          ? { three_d_secure_mode: this.credential.threeDsMode ?? 'mandatory' }
+          : {}),
         notification_url: this.credential.notificationUrl,
         payer: {
           email: input.payerEmail,
