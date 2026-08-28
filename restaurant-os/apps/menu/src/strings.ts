@@ -24,7 +24,15 @@ export const t = {
     prepReady: (min: number, max: number) => `Pronto em ${min}–${max} min`,
     pickupOnly: "Retirada no balcão",
     minOrder: (value: string) => `Pedido mínimo ${value}`,
-    nextOpen: (value: string) => `Abre novamente em ${value}`,
+    // O CARTÃO FECHADO responde a pergunta de quem chegou: "quando abre?".
+    // Três formas porque "hoje às 19:00" informa mais que "sexta-feira às
+    // 19:00" quando É sexta — a pessoa não deveria ter de saber que dia é.
+    opensToday: (time: string) => `Abre hoje às ${time}`,
+    opensTomorrow: (time: string) => `Abre amanhã às ${time}`,
+    opensOn: (weekday: string, time: string) => `Abre ${weekday} às ${time}`,
+    // O quanto falta, em pílula — só quando falta POUCO o suficiente para o
+    // número significar "espera que já abre" (a régua mora em next-open.ts).
+    opensCountdown: (value: string) => `em ${value}`,
     closedBySchedule: "Fora do horário de atendimento",
     closedByPause: "Pedidos pausados pelo restaurante",
     noShift: "Atendimento ainda não iniciado",
@@ -342,8 +350,12 @@ export const t = {
 
   fulfillment: {
     title: "Como você quer receber",
-    pickup: "Retirar no balcão",
-    delivery: "Entrega no endereço",
+    // UMA palavra por lado, como no mockup-lei (Retirada | Entrega): os
+    // rótulos longos quebravam "endereço" para a segunda linha dentro do
+    // segmented — no celular E no desktop (captura do dono, 28/08). O que
+    // cada modalidade significa continua dito por extenso no hint abaixo.
+    pickup: "Retirada",
+    delivery: "Entrega",
     // Cada opção diz o que CUSTA e quem se desloca. Sem isso o cliente escolhe
     // entrega e descobre a taxa duas telas depois.
     pickupHint: "Você busca no restaurante. Sem taxa.",

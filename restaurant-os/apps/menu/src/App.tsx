@@ -198,6 +198,12 @@ function ScreenLoading() {
   );
 }
 
+/**
+ * Tolerância entre o `staleAfter` do servidor e o rebaixamento visual para
+ * "indisponível" — ver o comentário no cronômetro do poll de disponibilidade.
+ */
+const STALE_GRACE_MS = 10_000;
+
 export function App() {
   const slug = useMemo(() => slugFromPath(window.location.pathname), []);
   /**
@@ -931,9 +937,19 @@ export function App() {
         setAvailability(observed);
         window.clearTimeout(staleTimer);
         if (observed.state === "open" && observed.staleAt !== null) {
+          /*
+           * CARÊNCIA sobre o prazo do servidor (veredito 28/08, 3ª rodada):
+           * o poll é SERIAL de 25s e o staleAfter do servidor também é 25s —
+           * sem carência o cronômetro vence a corrida contra a latência da
+           * resposta seguinte e, a CADA ciclo, o pill piscava "indisponível"
+           * e o CTA trocava de cara por meio segundo ("uns tiltes",
+           * captura do dono). O cronômetro existe para quando as respostas
+           * PARAM de chegar — e o erro de rede já rebaixa na hora, no catch;
+           * dez segundos de tolerância não mentem sobre loja aberta.
+           */
           staleTimer = window.setTimeout(
             () => setAvailability((current) => staleAvailability(current)),
-            Math.max(0, observed.staleAt - receivedAt),
+            Math.max(0, observed.staleAt - receivedAt) + STALE_GRACE_MS,
           );
         }
       } catch (caught) {

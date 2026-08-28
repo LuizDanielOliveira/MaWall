@@ -2302,3 +2302,100 @@ a.shop-skip {
     box-shadow: inset 0 0 0 2px var(--ros-brand-action);
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   VEREDITO 28/08 (3ª rodada) — O CARTÃO FECHADO
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* O cartão NUNCA encolhe com o conteúdo. `.shop-identity` é item do
+   flex-coluna `.shop` com `margin: 0 auto` — e margem auto no eixo
+   transversal ANULA o stretch (spec do flexbox): a largura vira fit-content.
+   Aberto, a coluna do segmented empurrava o cartão para perto do teto;
+   fechado — conteúdo curto, sem coluna — ele media centenas de px a menos no
+   MESMO viewport (captura do dono, 28/08). width:100% devolve o tamanho
+   único do mockup (margens de 56px no desktop), aberto ou fechado. */
+.shop .shop-identity {
+  width: 100%;
+}
+
+/* A FAIXA "QUANDO ABRE": relógio num selo da marca, "Abre hoje às 19:16" em
+   destaque, o motivo em voz baixa, e a contagem em pílula quando falta
+   pouco. Campo rebaixado + hairline: pertence ao cartão, não compete com as
+   pílulas de estado logo acima. */
+.shop-identity__closed {
+  /* GRID, não fileira: no celular a pílula da contagem roubava a largura do
+     texto (89px de coluna, três linhas de quebra — medido a 375). Ela desce
+     para a segunda linha, alinhada ao início do texto que completa. */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0.5rem;
+  margin: 0.875rem 0 0.125rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 1rem;
+  background: var(--store-field);
+  box-shadow: 0 0 0 1px var(--store-hairline);
+}
+
+.shop-identity__closed-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.375rem;
+  height: 2.375rem;
+  border-radius: 50%;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.shop-identity__closed-icon .shop-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.shop-identity__closed-text {
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 0.0625rem;
+}
+
+.shop-identity__closed-text strong {
+  font-size: 0.9375rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--store-text);
+}
+
+/* Piso de 0.875rem do invariante: a voz baixa vem da cor, nunca do corpo. */
+.shop-identity__closed-text small {
+  font-size: 0.875rem;
+  color: var(--store-text-muted);
+}
+
+.shop-identity__closed-eta {
+  grid-column: 2;
+  justify-self: start;
+  padding: 0.4375rem 0.6875rem;
+  border-radius: 999px;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-size: 0.875rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* No desktop cabe tudo numa linha: a pílula volta para a ponta direita, e a
+   faixa ganha teto — na coluna do meio inteira ela parecia um banner. */
+@media (min-width: 62rem) {
+  .shop-identity__closed {
+    max-width: 30rem;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .shop-identity__closed-eta {
+    grid-column: 3;
+    justify-self: end;
+  }
+}
