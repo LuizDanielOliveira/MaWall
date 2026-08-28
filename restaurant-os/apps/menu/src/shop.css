@@ -295,7 +295,10 @@ textarea {
   position: fixed;
   inset: auto 0 0 0;
   z-index: 20;
-  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  /* 0.5rem, e nao 0.75rem: o CTA cresceu para 3.25rem (Onda Beleza) e a barra
+     precisa somar os MESMOS 4.25rem de sempre — mais alta que isso ela passa
+     a cobrir controles que a reserva de rodape das folhas nao conta. */
+  padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
   background: color-mix(in srgb, var(--ros-canvas) 88%, transparent);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--ros-border);
@@ -306,8 +309,27 @@ textarea {
   margin: 0 auto;
 }
 
+/*
+ * MOBILE-FIRST DE VERDADE (Onda Beleza): a barra fixa e um padrao de POLEGAR
+ * — no celular ela fica exatamente onde esta. No desktop ela era a mesma
+ * faixa de 1280px cobrindo o meio do formulario (o gate mediu o checkbox de
+ * "lembrar meus dados" inalcancavel embaixo dela); a partir de 62rem o CTA
+ * entra no FLUXO, no fim do formulario, como todo checkout de desktop.
+ */
+@media (min-width: 62rem) {
+  .shop-bar {
+    position: static;
+    background: transparent;
+    backdrop-filter: none;
+    border-top: 0;
+    padding: 1.5rem 1rem 0;
+  }
+}
+
 /* ── Botões ───────────────────────────────────────────────────────────── */
 
+/* O botao SECUNDARIO por padrao (Onda Beleza, diretiva 6): superficie +
+   borda forte — nunca mais um fantasma cru sobre o papel. */
 .shop-btn {
   width: 100%;
   min-height: 2.75rem;
@@ -316,18 +338,27 @@ textarea {
   justify-content: center;
   gap: 0.5rem;
   padding: 0 1rem;
-  border: 1px solid transparent;
+  border: 1px solid var(--ros-border-strong);
   border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
   font-weight: 600;
   cursor: pointer;
   transition: filter 140ms var(--shop-ease), transform 140ms var(--shop-ease);
 }
 
 /* Fundo e texto SEMPRE do mesmo par de tokens. Fixar um dos dois é como o CTA
-   do garçom acabou com 3,21:1. */
+   do garçom acabou com 3,21:1.
+
+   CTA COM PESO (diretiva 6): 52px, raio medio, sombra media — e a pill da
+   sacola e os "Pagar/Continuar" herdam por serem esta mesma classe. */
 .shop-btn--primary {
+  min-height: 3.25rem;
+  border-color: transparent;
+  border-radius: var(--ros-radius-md);
   background: var(--ros-brand-action);
   color: var(--ros-on-brand);
+  box-shadow: var(--store-shadow-md);
 }
 
 .shop-btn--primary:hover:not(:disabled) {
@@ -339,7 +370,7 @@ textarea {
 }
 
 .shop-btn--ghost {
-  background: transparent;
+  background: var(--ros-surface);
   border-color: var(--ros-border-strong);
   color: var(--ros-ink);
 }

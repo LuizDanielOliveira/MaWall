@@ -808,6 +808,19 @@ function PinConfirm({
 }) {
   const [adjusting, setAdjusting] = useState(false);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  /*
+   * O MAPA SO EXISTE SE A IMAGEM CHEGAR (Onda Beleza, diretiva 9).
+   *
+   * `mapFailed`: o provedor fora do ar, token revogado, rede — antes o quadro
+   * ficava com o icone de imagem quebrada e o pino flutuando no vazio, que e
+   * pior que mapa nenhum. Falhou, o quadro inteiro some e entra o MESMO
+   * fallback textual do caso sem token (`t.address.mapUnavailable`).
+   *
+   * `mapLoaded`: o pino so RENDERIZA com a imagem carregada — e a amarra do
+   * estado de load que a queda do pino (Onda 4) ja usava por evento.
+   */
+  const [mapLoaded, setMapLoaded] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
   const markRef = useRef<SVGSVGElement | null>(null);
   const drag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
@@ -864,6 +877,22 @@ function PinConfirm({
     ? `https://api.mapbox.com/styles/v1/mapbox/${dark ? "dark-v11" : "streets-v12"}/static/${center.longitude.toFixed(6)},${center.latitude.toFixed(6)},${MAP_ZOOM},0/${MAP_WIDTH}x${MAP_HEIGHT}@2x?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
     : null;
 
+  // Sem token OU com a imagem quebrada, o quadro do mapa nao monta — e tudo
+  // que depende dele (ajuste, credito, pino) segue o mesmo interruptor.
+  const showMap = Boolean(source) && !mapFailed;
+
+  /*
+   * A PRIMEIRA queda do pino: no primeiro `onLoad` o `<svg>` do pino ainda nao
+   * montou (ele so renderiza com `mapLoaded`), entao quem toca a animacao da
+   * estreia e este efeito, ja com a ref preenchida. Nas trocas de imagem
+   * seguintes o pino ja existe e o proprio `onLoad` re-toca a queda.
+   */
+  useEffect(() => {
+    if (mapLoaded) dropMark();
+    // `dropMark` le os tokens na hora e nao guarda estado proprio.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapLoaded]);
+
   function clamp(x: number, y: number) {
     const box = imageRef.current?.getBoundingClientRect();
     const maxX = (box?.width ?? MAP_WIDTH) * PAN_LIMIT;
@@ -885,20 +914,28 @@ function PinConfirm({
     <div className="shop-pin shop-step-in">
       <span className="shop-field__label">{t.address.pinTitle}</span>
 
-      {source ? (
+      {showMap ? (
         <>
           <div className={`shop-map ${adjusting ? "shop-map--adjust" : ""}`}>
             <img
               ref={imageRef}
               className="shop-map__img"
-              src={source}
+              src={source ?? undefined}
               alt=""
               width={MAP_WIDTH}
               height={MAP_HEIGHT}
               draggable={false}
               decoding="async"
               referrerPolicy="no-referrer"
-              onLoad={dropMark}
+              onLoad={() => {
+                setMapLoaded(true);
+                // Troca de imagem com o pino ja montado: re-toca a queda. A
+                // estreia (pino ainda ausente) e do efeito de `mapLoaded`.
+                dropMark();
+              }}
+              // Imagem quebrada = quadro NENHUM: esconder a falha e mostrar o
+              // fallback textual e melhor que icone rasgado + pino no vazio.
+              onError={() => setMapFailed(true)}
               style={{
                 transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
               }}
@@ -907,23 +944,26 @@ function PinConfirm({
             {/* O pino fica CRAVADO no centro do quadro e o mapa e que anda: e
                 assim que o ponto entregue e exatamente o que o cliente viu.
                 E um elemento NOSSO sobre a imagem (nunca o marker da URL
-                estatica) — e por isso ele pode cair quando o mapa chega. */}
-            <svg
-              ref={markRef}
-              className="shop-map__pin"
-              viewBox="0 0 24 32"
-              width="26"
-              height="34"
-              aria-hidden="true"
-            >
-              <path
-                d="M12 1c6 0 11 4.7 11 10.6C23 20 12 31 12 31S1 20 1 11.6C1 5.7 6 1 12 1z"
-                fill="var(--ros-brand-action)"
-                stroke="var(--ros-on-brand)"
-                strokeWidth="1.5"
-              />
-              <circle cx="12" cy="11.5" r="3.6" fill="var(--ros-on-brand)" />
-            </svg>
+                estatica) — e por isso ele pode cair quando o mapa chega, e por
+                isso so RENDERIZA depois de a imagem carregar. */}
+            {mapLoaded ? (
+              <svg
+                ref={markRef}
+                className="shop-map__pin"
+                viewBox="0 0 24 32"
+                width="26"
+                height="34"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 1c6 0 11 4.7 11 10.6C23 20 12 31 12 31S1 20 1 11.6C1 5.7 6 1 12 1z"
+                  fill="var(--ros-brand-action)"
+                  stroke="var(--ros-on-brand)"
+                  strokeWidth="1.5"
+                />
+                <circle cx="12" cy="11.5" r="3.6" fill="var(--ros-on-brand)" />
+              </svg>
+            ) : null}
 
             {adjusting ? (
               <div
@@ -976,14 +1016,15 @@ function PinConfirm({
           <p className="shop-map__credit">{t.address.pinCredit}</p>
         </>
       ) : (
-        // Sem token o mapa some e a tela CONTINUA: o endereco em texto com o
-        // pedido de conferencia resolve o pedido do mesmo jeito.
+        // Sem token — ou com a imagem QUEBRADA — o mapa some e a tela
+        // CONTINUA: o endereco em texto com o pedido de conferencia resolve o
+        // pedido do mesmo jeito.
         <p className="shop-field__hint">{t.address.mapUnavailable}</p>
       )}
 
       {/* Sem mapa NAO existe ajuste — e mandar "ajuste o ponto" sem botao de
           ajuste manda o cliente procurar um controle que nao esta na tela. */}
-      {!source ? null : adjusting ? (
+      {!showMap ? null : adjusting ? (
         <>
           <p className="shop-field__hint" id="pin-instructions">
             {t.address.pinDrag}

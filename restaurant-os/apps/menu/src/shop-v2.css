@@ -73,6 +73,29 @@
   }
 }
 
+/*
+ * CAPA DENTRO DO CONTEINER no desktop (Onda Beleza, diretiva 2): a partir de
+ * 62rem ela deixa de ser full-bleed e entra no MESMO max-width de 84rem do
+ * layout, com as quatro pontas arredondadas — adeus banner esticado de 1920px.
+ * O scrim acompanha o recorte da imagem (ele e irmao absoluto SEM texto; o
+ * inset lateral igual ao padding e o que o mantem exatamente sobre a foto).
+ */
+@media (min-width: 62rem) {
+  .shop-cover {
+    max-width: 84rem;
+    margin: var(--store-space-4) auto 0;
+    padding: 0 var(--shop-gutter);
+  }
+  .shop-cover img,
+  .shop-cover .shop-cover__fallback {
+    border-radius: var(--store-radius-lg);
+  }
+  .shop-cover__scrim {
+    inset: 0 var(--shop-gutter);
+    border-radius: var(--store-radius-lg);
+  }
+}
+
 /* O veu que assenta a foto na pagina e da chao a logo sobreposta. Irmao
    absoluto SEM texto dentro — ver o comentario do bloco. */
 .shop-cover__scrim {
@@ -103,33 +126,65 @@
   }
 }
 
-/* A LOGO SOBE POR CIMA DA CAPA (-36px), com anel da superficie para nao se
-   perder na foto. So quando ha capa: o irmao adjacente e o proprio teste de
-   existencia — sem capa, o cabecalho fica exatamente como era. */
+/*
+ * A IDENTIDADE SOBRE A CAPA (Onda Beleza, diretiva 1). O bloco de identidade
+ * virou um CARTAO branco que SOBREPOE a base da capa em 40px — o gesto
+ * iFood/Uber Eats que assenta a marca sobre a foto. Quem sobe agora e o
+ * cartao inteiro, nao so a logo; o irmao adjacente continua sendo o teste de
+ * existencia da capa.
+ */
 .shop-cover + .shop-identity {
-  padding-top: var(--store-space-2);
-}
-
-/* -2.75rem de margem menos os 0.5rem de padding do cabecalho = 36px de
-   sobreposicao visual sobre a capa. */
-.shop-cover + .shop-identity .shop-mark {
-  margin-top: -2.75rem;
-  align-self: flex-start;
-  border: 3px solid var(--store-surface);
-  background-clip: padding-box;
+  margin-top: -2.5rem;
+  padding-top: 0;
 }
 
 /* --- Identidade da loja ------------------------------------------------- */
+/*
+ * SEM CAPA, a marca abraca o topo mesmo assim: uma FAIXA de fundo suave da
+ * marca (~120px) atras do cartao. E um irmao/fundo do container — NUNCA um
+ * ancestral de texto, entao a catraca de contraste nem a ve; quem carrega o
+ * texto e o cartao branco por cima.
+ */
+.shop-identity__band {
+  width: 100%;
+  height: 7.5rem;
+  background: var(--store-brand-soft);
+}
+
+.shop-identity__band + .shop-identity {
+  margin-top: -3.5rem;
+  padding-top: 0;
+}
+
 .shop-identity {
+  /* Acima do scrim/da faixa: o cartao e quem pinta por ultimo. */
+  position: relative;
+  z-index: 2;
   padding: 1.25rem var(--shop-gutter) 0.75rem;
   max-width: 84rem;
   margin: 0 auto;
 }
 
+/*
+ * O CARTAO DE IDENTIDADE: superficie, raio grande, sombra media e padding
+ * generoso. E ele que da presenca ao topo — o cabecalho cru sobre o papel era
+ * exatamente o "vazio" vetado pelo dono.
+ */
 .shop-identity__inner {
   display: flex;
   align-items: center;
   gap: 0.875rem;
+  /*
+   * space-5 com TETO de 6vw, medido no gate: com texto a 200% o rem dobra e
+   * um padding de 96px somado ao botao "Informacoes" (nowrap) empurrava o
+   * min-content do cabecalho a 398-413px num viewport de 390 — overflow
+   * horizontal GLOBAL, a falha de reflow da WCAG. 6vw = 23,4px em 390px
+   * (o proprio space-5 em escala normal) e nao cresce com a fonte.
+   */
+  padding: min(var(--store-space-5), 6vw);
+  border-radius: var(--store-radius-lg);
+  background: var(--store-surface);
+  box-shadow: var(--store-shadow-md);
   /*
    * QUEBRA DE LINHA, e nao uma fileira rigida.
    *
@@ -171,6 +226,25 @@
   font-size: 0.75rem;
 }
 
+/*
+ * A LOGO DO CARTAO DE IDENTIDADE: 88px, com anel da superficie e sombra —
+ * presenca de marca, nao um favicon. Escopo em `.shop-identity` de proposito:
+ * a barra compacta usa a mesma `.shop-mark` em 2rem e nao pode engordar.
+ * O anel entra pelo box-shadow (primeira camada) para nao mexer na caixa.
+ */
+.shop-identity .shop-mark {
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: var(--store-radius-md);
+  /* Sombra media DIRETO na marca: um anel da cor do proprio cartao era
+     invisivel nos dois temas (no-op apontado pela auditoria). */
+  box-shadow: var(--store-shadow-md);
+}
+
+.shop-identity .shop-mark.is-fallback {
+  font-size: 1.6rem;
+}
+
 .shop-identity__text {
   min-width: 0;
   /* Cresce e ENCOLHE: sem o `1 1`, o bloco de texto mantinha a largura do
@@ -188,6 +262,14 @@
   line-height: 1.15;
 }
 
+/* O nome em TEXT-HERO (diretiva 1). O terceiro seletor de classe existe para
+   vencer o `.shop h1` do invariante de acessibilidade (mesma especificidade
+   que `.shop-identity h1`, e aquela folha carrega por ultimo). */
+.shop .shop-identity h1 {
+  font-size: var(--store-text-hero);
+  line-height: 1.1;
+}
+
 .shop-identity__ops {
   display: flex;
   align-items: center;
@@ -196,6 +278,56 @@
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--ros-ink);
+}
+
+/*
+ * A LINHA DE STATUS EM PILULAS CHEIAS (diretiva 1): "Aberto agora" numa
+ * pilula verde solida-suave e o prazo numa pilula neutra. O separador "·"
+ * morre SO aqui — entre pilulas ele e ruido; o `:not([class])` poupa o
+ * esqueleto do estado pendente, que tambem e um span[aria-hidden].
+ */
+.shop-identity__ops {
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.shop-identity__ops > span[aria-hidden]:not([class]) {
+  display: none;
+}
+
+.shop-identity__ops .shop-state-dot {
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--store-radius-pill);
+  font-weight: 700;
+}
+
+/* Texto --store-success sobre --store-success-soft: 6,16:1 claro / 7,22:1
+   escuro — medidos nos tokens, os fundos sao SOLIDOS por isso. */
+.shop-identity__ops .shop-state-dot.is-open {
+  background: var(--store-success-soft);
+  color: var(--store-success);
+}
+
+/* Fechado: pilula neutra sobre a TINTA da propria tinta (8% do ink compoe
+   sobre qualquer superficie — auditoria: o elevado media 1,11:1 contra o
+   cartao e sumia). Muted sobre a tinta: 5,10:1 claro / 5,52:1 escuro. */
+.shop-identity__ops .shop-state-dot.is-closed {
+  background: color-mix(in srgb, var(--store-text) 8%, transparent);
+  border: 1px solid var(--store-border-ui);
+  color: var(--store-text-muted);
+}
+
+/* O prazo ("20-40 min") em pilula neutra: tinta + borda de controle. Ink
+   sobre a tinta: 14,93:1 claro / 11,64:1 escuro. */
+.shop-ops-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--store-border-ui);
+  border-radius: var(--store-radius-pill);
+  background: color-mix(in srgb, var(--store-text) 8%, transparent);
+  color: var(--store-text);
 }
 
 .shop-identity__meta {
@@ -505,21 +637,41 @@
   margin-bottom: 0.875rem;
 }
 
+/*
+ * BUSCA COM CORPO (Onda Beleza, diretiva 5): 48px, superficie, sombra INTERNA
+ * sutil no lugar da borda cinza — o campo tem profundidade, nao moldura. A
+ * borda continua existindo transparente para o foco nao mexer na caixa.
+ */
 .shop-search__field {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 3rem;
+  min-height: var(--store-control);
   padding: 0 0.875rem;
   border-radius: var(--ros-radius-md);
-  border: 1px solid var(--ros-border);
+  /* Borda de CONTROLE (~3:1, WCAG 1.4.11): a sombra interna sozinha media
+     1,39:1 no claro e desaparecia no escuro — auditoria da Onda Beleza. */
+  border: 1px solid var(--store-border-ui);
   background: var(--shop-elev-1);
   color: var(--ros-ink-muted);
+  box-shadow: var(--store-shadow-inset);
 }
 
 .shop-search__field:focus-within {
   border-color: var(--ros-brand-action);
   box-shadow: 0 0 0 3px var(--ros-brand-soft);
+}
+
+/* A lupa e da MARCA — o filho direto poupa o X de limpar, que e muted. */
+.shop-search__field > svg {
+  stroke: var(--ros-brand);
+}
+
+/* Placeholder muted de verdade (5,88:1 sobre a superficie): sem o opacity o
+   navegador aplicaria o proprio esmaecimento por cima. */
+.shop-search__field input::placeholder {
+  color: var(--ros-ink-muted);
+  opacity: 1;
 }
 
 .shop-search__field svg {
@@ -567,28 +719,55 @@
 }
 
 /* --- Secoes e grade ----------------------------------------------------- */
+/* RITMO (Onda Beleza, diretiva 4): space-8 entre secoes — a fronteira de
+   categoria se le a um metro, como mandam os tokens. */
 .shop-section {
   scroll-margin-top: 6rem;
-  margin-bottom: 1.75rem;
+  margin-bottom: var(--store-space-8);
 }
 
 .shop-section__title {
   display: flex;
+  /* Quebra: com texto a 200% a fileira nome+selo+contagem nao cabe em 390px,
+     e sem wrap a pilula de contagem morre no clip do layout. */
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.5rem;
-  margin: 0 0 0.75rem;
+  gap: 0.375rem 0.625rem;
+  margin: 0 0 0.875rem;
   font-family: var(--ros-font-display);
-  font-size: 1.0625rem;
-  font-weight: 650;
+  font-size: var(--store-text-section);
+  font-weight: 700;
   letter-spacing: -0.015em;
   color: var(--ros-ink);
 }
 
+/*
+ * O TRACO DE MARCA em TODO titulo de secao (generalizado da featured):
+ * barra vertical de 4px, raio pill, a esquerda. Pseudo-elemento nao e
+ * ancestral de texto — a catraca de contraste nem o ve.
+ */
+.shop-section__title::before {
+  content: '';
+  flex: 0 0 auto;
+  align-self: center;
+  width: 0.25rem;
+  height: 1.05em;
+  border-radius: var(--store-radius-pill);
+  background: var(--ros-brand);
+}
+
+/* A contagem vira PILULA pequena muted sobre a tinta de 8% do ink (o elevado
+   media 1,11:1 contra o papel e nao separava nada — auditoria). Muted sobre a
+   tinta: 4,62:1 no papel claro / 6,18:1 no escuro. 0.875rem DECLARADO igual
+   ao renderizado: o invariante tipografico ja nao deixa `em` descer disso. */
 .shop-section__title em {
   font-style: normal;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--ros-ink-faint);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ros-ink-muted);
+  background: color-mix(in srgb, var(--store-text) 8%, transparent);
+  padding: 0.1rem 0.55rem;
+  border-radius: var(--store-radius-pill);
   font-variant-numeric: tabular-nums;
 }
 
@@ -617,19 +796,29 @@
 }
 
 /* --- Card de produto ---------------------------------------------------- */
+/*
+ * PRESENCA (Onda Beleza, diretiva 3): sombra SEMPRE, borda transparente — e a
+ * sombra que separa o cartao do papel, nao mais uma moldura cinza. A borda
+ * fica no lugar (transparente) para hover e estados nao mexerem na caixa.
+ * Hover de desktop levanta 2px com a sombra media; transicoes das duracoes e
+ * curvas dos tokens, so em transform/box-shadow pintados por estado.
+ */
 .shop-card {
   position: relative;
   border-radius: var(--ros-radius-md);
   background: var(--shop-elev-1);
-  border: 1px solid var(--ros-border);
+  border: 1px solid transparent;
+  box-shadow: var(--ros-shadow-sm);
   transition:
-    border-color 140ms var(--shop-ease),
-    box-shadow 200ms var(--shop-ease);
+    transform var(--store-dur-standard) var(--store-ease),
+    box-shadow var(--store-dur-standard) var(--store-ease);
 }
 
-.shop-card:hover {
-  border-color: var(--ros-border-strong);
-  box-shadow: var(--ros-shadow-sm);
+@media (hover: hover) {
+  .shop-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--ros-shadow-md);
+  }
 }
 
 .shop-card:has(.shop-card__hit:focus-visible) {
@@ -651,6 +840,9 @@
 .shop-card.is-closed {
   opacity: 0.78;
   border-style: dashed;
+  /* A borda base agora e transparente (a sombra separa); o tracejado do
+     fechado precisa devolver a cor para continuar dizendo alguma coisa. */
+  border-color: var(--ros-border-strong);
 }
 
 .shop-card__blocked {
@@ -733,11 +925,12 @@
   color: var(--ros-danger-strong);
 }
 
+/* 104px de comida, raio medio (diretiva 3): a foto e quem vende. */
 .shop-card__thumb {
   flex: 0 0 auto;
-  width: 5.25rem;
-  height: 5.25rem;
-  border-radius: var(--ros-radius-sm);
+  width: 6.5rem;
+  height: 6.5rem;
+  border-radius: var(--ros-radius-md);
   overflow: hidden;
   background: var(--shop-elev-2);
 }
@@ -755,39 +948,35 @@
 }
 
 /* Sem foto: iniciais num campo de cor derivado do nome. Identidade estavel,
-   sem inventar fotografia de outro prato. */
+   sem inventar fotografia de outro prato.
+
+   SOLIDO E SATURADO (Onda Beleza, diretiva 3), no lugar do gradiente palido
+   que parecia bloco inacabado — e com contraste MEDIDO NO PIOR HUE, porque
+   `--h` percorre 0-360: o par antigo do claro caia a 3,58:1 em h=60 e
+   REPROVAVA o piso sem ninguem ver. Os pares novos, varridos por script em
+   todos os 360 hues:
+     claro  texto hsl(h 55% 25%) sobre hsl(h 62% 86%) ... minimo 5,44:1 (h=60)
+     escuro texto hsl(h 62% 82%) sobre hsl(h 34% 24%) ... minimo 6,74:1 (h=58) */
 .shop-card__thumb.is-fallback {
   display: grid;
   place-items: center;
   font-family: var(--ros-font-display);
-  font-size: 1.25rem;
+  font-size: 1.5rem;
   font-weight: 700;
-  color: hsl(var(--h, 20) 42% 34%);
-  background: radial-gradient(
-    120% 120% at 30% 20%,
-    hsl(var(--h, 20) 55% 92%),
-    hsl(var(--h, 20) 45% 84%)
-  );
+  color: hsl(var(--h, 20) 55% 25%);
+  background: hsl(var(--h, 20) 62% 86%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme='auto'] .shop-card__thumb.is-fallback {
-    color: hsl(var(--h, 20) 60% 80%);
-    background: radial-gradient(
-      120% 120% at 30% 20%,
-      hsl(var(--h, 20) 28% 26%),
-      hsl(var(--h, 20) 24% 19%)
-    );
+    color: hsl(var(--h, 20) 62% 82%);
+    background: hsl(var(--h, 20) 34% 24%);
   }
 }
 
 :root[data-theme='dark'] .shop-card__thumb.is-fallback {
-  color: hsl(var(--h, 20) 60% 80%);
-  background: radial-gradient(
-    120% 120% at 30% 20%,
-    hsl(var(--h, 20) 28% 26%),
-    hsl(var(--h, 20) 24% 19%)
-  );
+  color: hsl(var(--h, 20) 62% 82%);
+  background: hsl(var(--h, 20) 34% 24%);
 }
 
 
@@ -800,29 +989,48 @@
   gap: 0.5rem;
 }
 
+/*
+ * O CHIP "N no pedido" (diretiva 3) ancorado no CANTO SUPERIOR-DIREITO DA
+ * THUMB — pilula CHEIA da marca sobre a imagem (on-brand: 5,28:1 claro /
+ * 6,35:1 escuro). Ele saiu da fileira do "+", onde colidia com preco e botao
+ * no desktop; o anel da superficie o descola de qualquer foto.
+ */
 .shop-card__inorder {
-  font-size: 0.6875rem;
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  z-index: 1;
+  pointer-events: none;
+  /* Declarado = renderizado: o invariante nao deixa span descer de 0.875. */
+  font-size: 0.875rem;
   font-weight: 700;
-  color: var(--ros-brand-strong);
-  background: var(--ros-brand-soft);
-  padding: 0.2rem 0.45rem;
+  color: var(--ros-on-brand);
+  background: var(--ros-brand);
+  padding: 0.2rem 0.5rem;
   border-radius: var(--ros-radius-pill);
+  box-shadow:
+    0 0 0 2px var(--store-surface),
+    var(--store-shadow-sm);
 }
 
+/*
+ * O "+" e o PONTO DE DECISAO e merece a cor (diretiva 3): circulo CHEIO da
+ * marca, icone on-brand (5,28:1 / 6,35:1), sombra e press scale. 44px — o
+ * piso de alvo do invariante, que venceria qualquer coisa menor.
+ */
 .shop-card__add {
   display: grid;
   place-items: center;
   width: 2.75rem;
   height: 2.75rem;
-  border-radius: var(--ros-radius-sm);
-  border: 1px solid var(--ros-border-strong);
-  background: var(--shop-elev-1);
-  color: var(--ros-ink);
+  border-radius: 50%;
+  border: 0;
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+  box-shadow: var(--store-shadow-sm);
   cursor: pointer;
   transition:
     background-color 140ms var(--shop-ease),
-    color 140ms var(--shop-ease),
-    border-color 140ms var(--shop-ease),
     transform 120ms var(--shop-ease);
 }
 
@@ -836,9 +1044,7 @@
 }
 
 .shop-card__add:hover {
-  background: var(--ros-brand-action);
-  border-color: transparent;
-  color: var(--ros-on-brand);
+  background: var(--ros-brand-strong);
 }
 
 .shop-card__add:active {
@@ -846,11 +1052,14 @@
 }
 
 /* --- Painel do pedido --------------------------------------------------- */
+/* PAINEL DE APP, nao lista solta (diretiva 8): superficie, raio grande,
+   sombra media — a borda sai, a sombra separa. */
 .shop-aside__panel {
   border-radius: var(--ros-radius-lg);
-  border: 1px solid var(--ros-border);
+  border: 1px solid transparent;
   background: var(--shop-elev-1);
-  padding: 1rem;
+  box-shadow: var(--store-shadow-md);
+  padding: var(--store-space-5);
   max-height: calc(100dvh - 6rem);
   overflow-y: auto;
 }
@@ -858,8 +1067,8 @@
 .shop-aside__title {
   margin: 0 0 0.75rem;
   font-family: var(--ros-font-display);
-  font-size: 1rem;
-  font-weight: 650;
+  font-size: 1.125rem;
+  font-weight: 700;
   color: var(--ros-ink);
 }
 
@@ -987,8 +1196,10 @@
   font-size: 0.875rem;
   color: var(--ros-ink-muted);
 }
+/* O total no papel de PRECO DE DESTAQUE (diretiva 8): price-lg, display —
+   o numero mais importante do painel fala mais alto que qualquer linha. */
 .shop-order__row strong {
-  font-size: 1.125rem;
+  font-size: var(--store-text-price-lg);
   font-weight: 700;
   color: var(--ros-ink);
   font-variant-numeric: tabular-nums;
@@ -1044,7 +1255,8 @@
   align-items: center;
   gap: 0.125rem;
   border-radius: var(--ros-radius-pill);
-  border: 1px solid var(--ros-border);
+  /* Controle: borda de ~3:1 (auditoria da Onda Beleza). */
+  border: 1px solid var(--store-border-ui);
   background: var(--shop-elev-1);
 }
 
@@ -1391,38 +1603,28 @@
   object-fit: cover;
 }
 
+/* Os MESMOS pares do fallback do card (varridos por hue; ver o comentario
+   la): solido e saturado, minimo 5,44:1 claro / 6,74:1 escuro. */
 .shop-conf__hero.is-fallback {
   display: grid;
   place-items: center;
   font-family: var(--ros-font-display);
   font-size: 2.5rem;
   font-weight: 700;
-  color: hsl(var(--h, 20) 42% 34%);
-  background: radial-gradient(
-    120% 120% at 30% 20%,
-    hsl(var(--h, 20) 55% 92%),
-    hsl(var(--h, 20) 45% 84%)
-  );
+  color: hsl(var(--h, 20) 55% 25%);
+  background: hsl(var(--h, 20) 62% 86%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme='auto'] .shop-conf__hero.is-fallback {
-    color: hsl(var(--h, 20) 60% 80%);
-    background: radial-gradient(
-      120% 120% at 30% 20%,
-      hsl(var(--h, 20) 28% 26%),
-      hsl(var(--h, 20) 24% 19%)
-    );
+    color: hsl(var(--h, 20) 62% 82%);
+    background: hsl(var(--h, 20) 34% 24%);
   }
 }
 
 :root[data-theme='dark'] .shop-conf__hero.is-fallback {
-  color: hsl(var(--h, 20) 60% 80%);
-  background: radial-gradient(
-    120% 120% at 30% 20%,
-    hsl(var(--h, 20) 28% 26%),
-    hsl(var(--h, 20) 24% 19%)
-  );
+  color: hsl(var(--h, 20) 62% 82%);
+  background: hsl(var(--h, 20) 34% 24%);
 }
 
 
@@ -1493,7 +1695,8 @@
   width: 100%;
   padding: 0.7rem 0.875rem;
   border-radius: var(--ros-radius-sm);
-  border: 1px solid var(--ros-border-strong);
+  /* Controle pede a borda de ~3:1 — a strong (0,16) some no escuro. */
+  border: 1px solid var(--store-border-ui);
   background: var(--shop-elev-1);
   color: var(--ros-ink);
   font: inherit;
@@ -1590,6 +1793,8 @@
 
 .shop-pay__card.is-off .shop-pay__glyph {
   stroke: var(--ros-ink-faint);
+  /* Indisponivel nao veste a cor da marca: o circulo apaga junto. */
+  background: var(--shop-elev-1);
 }
 
 /* A EXPANSAO INLINE — troco, cartao ou a explicacao do Pix, colada no card
@@ -1624,17 +1829,23 @@
   line-height: 1.45;
 }
 
+/* O icone da forma de pagamento dentro de um CIRCULO brand-soft de 40px
+   (diretiva 7): o desenho util continua 1.5rem (caixa - padding). Grafismo
+   sobre o suave usa o tom FORTE, o mesmo criterio do texto. */
 .shop-pay__glyph {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0.5rem;
+  border-radius: 50%;
+  background: var(--ros-brand-soft);
   flex: 0 0 auto;
   fill: none;
-  stroke: var(--ros-ink-muted);
+  stroke: var(--ros-brand-strong);
   stroke-width: 1.6;
   stroke-linejoin: round;
 }
 .shop-pay__card.is-on .shop-pay__glyph {
-  stroke: var(--ros-brand);
+  stroke: var(--ros-brand-strong);
 }
 
 .shop-pay__text {
@@ -1823,12 +2034,15 @@
 }
 
 /* Os dois botoes mantem o alvo de toque de 44px; `width: auto` desfaz o
-   `width: 100%` que `.shop-btn` usa quando ele e o CTA de uma tela. */
+   `width: 100%` que `.shop-btn` usa quando ele e o CTA de uma tela — e
+   coadjuvante nao herda os 52px nem a sombra do CTA principal. */
 .shop-past__actions .shop-btn {
   width: auto;
   min-height: 2.5rem;
   padding: 0 0.875rem;
   font-size: 0.8125rem;
+  border-radius: var(--ros-radius-sm);
+  box-shadow: none;
 }
 
 /* A porta de saida. Dado guardado no aparelho de uma pessoa precisa dela
@@ -1963,9 +2177,11 @@
   animation: shop-shimmer 1.4s linear infinite;
 }
 
+/* A MESMA caixa da logo real do cartao de identidade (5.5rem): esqueleto de
+   outra medida viraria salto de layout quando os dados chegassem. */
 .shop-skeleton--logo {
-  width: 3.25rem;
-  height: 3.25rem;
+  width: 5.5rem;
+  height: 5.5rem;
   border-radius: var(--ros-radius-md);
 }
 .shop-skeleton--title {
@@ -1981,8 +2197,9 @@
   height: 3rem;
   margin-bottom: 0.875rem;
 }
+/* Thumb de 6.5rem + 0.75rem de padding por lado = o card real de agora. */
 .shop-skeleton--card {
-  height: 6.5rem;
+  height: 8rem;
 }
 /* A MESMA caixa da faixa de categorias (`.shop-cats__list`): chip de 44px
    mais os respiros de 0.125rem e 0.5rem da lista. O rail nascia vazio no
@@ -2193,6 +2410,14 @@
   display: flex;
   flex: 0 0 auto;
   gap: 0.5rem;
+}
+
+/* Na faixa do ultimo pedido os botoes sao COADJUVANTES: mantem o alvo de
+   44px, mas nao herdam os 52px nem a sombra do CTA principal da loja. */
+.shop-recent__actions .shop-btn {
+  min-height: 2.75rem;
+  border-radius: var(--ros-radius-sm);
+  box-shadow: none;
 }
 
 /* O seletor de modalidade no topo da loja. Menos respiro que no fechamento:
@@ -2464,22 +2689,12 @@
  * A SECAO EM DESTAQUE — a curadoria da LOJA, distinta de "Mais pedidos".
  *
  * Sem caixa em volta (a mesma regra da popular: "menos cards dentro de
- * cards"). O que a marca e o selo DESTAQUE em etiqueta sobre o fundo suave da
- * marca — texto no tom FORTE, porque o tom puro mede 4,49:1 sobre o soft e
- * reprova — e um traco da marca antes do titulo. O traco e um ::before do
- * proprio h2: pseudo-elemento nao e ancestral de texto, entao a catraca de
- * contraste do gate nem o ve.
+ * cards"). O traco de marca do titulo foi GENERALIZADO para toda secao na
+ * Onda Beleza (ver `.shop-section__title::before`, no bloco de secoes); o que
+ * distingue a destacada agora e o selo DESTAQUE em etiqueta sobre o fundo
+ * suave da marca — texto no tom FORTE, porque o tom puro mede 4,49:1 sobre o
+ * soft e reprova.
  */
-.shop-section--featured .shop-section__title::before {
-  content: '';
-  flex: 0 0 auto;
-  align-self: center;
-  width: 1.125rem;
-  height: 0.1875rem;
-  border-radius: var(--store-radius-pill);
-  background: var(--store-brand);
-}
-
 .shop-section__flag {
   /* Sem align-self: o titulo alinha por BASELINE, e o selo entra na mesma
      linha de leitura do nome em vez de flutuar no centro geometrico. */
@@ -2505,7 +2720,9 @@
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--store-text-muted);
-  background: var(--shop-elev-2);
+  /* Tinta de 8% do ink no lugar do elevado (1,11:1, invisivel — auditoria).
+     Muted sobre a tinta: 5,10:1 claro / 5,52:1 escuro. */
+  background: color-mix(in srgb, var(--store-text) 8%, transparent);
   padding: 0.15rem 0.45rem;
   border-radius: var(--store-radius-pill);
   white-space: nowrap;
@@ -2575,8 +2792,8 @@
 
 /*
  * O BADGE DO PAINEL DO DESKTOP — o irmao do badge da pill: e nele que o voo
- * do "+" aterrissa e e ele que pulsa. Texto da marca sobre o fundo suave
- * pede o tom FORTE (o puro mede 4,49:1 sobre o soft e reprova).
+ * do "+" aterrissa e e ele que pulsa. CHEIO da marca desde a Onda Beleza
+ * (diretiva 8): on-brand sobre brand, 5,28:1 claro / 6,35:1 escuro.
  */
 .shop-aside__title {
   display: flex;
@@ -2591,8 +2808,8 @@
   height: 1.5rem;
   padding: 0 0.375rem;
   border-radius: var(--store-radius-pill);
-  background: var(--ros-brand-soft);
-  color: var(--ros-brand-strong);
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
   font-size: 0.875rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -2704,7 +2921,8 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   padding: 0 0.25rem;
-  border: 1px solid var(--ros-border);
+  /* Controle: borda de ~3:1 (auditoria — o trilho sumia no escuro). */
+  border: 1px solid var(--store-border-ui);
   border-radius: var(--store-radius-pill);
   background: var(--shop-elev-2);
   overflow: hidden;
@@ -2725,6 +2943,22 @@
   /* O efeito do componente liga quando ha selecao; sem JS nao fica um
      indicador orfao parado no lado errado. */
   opacity: 0;
+}
+
+/* No escuro o indicador media 1,10:1 contra o trilho — SUMIA (auditoria).
+   Superficie propria + borda visivel; sombra preta sobre grafite nao ajuda. */
+:root[data-theme='dark'] .shop-segment__thumb {
+  background: #3a3742;
+  border-color: rgba(245, 241, 234, 0.18);
+  box-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto'] .shop-segment__thumb {
+    background: #3a3742;
+    border-color: rgba(245, 241, 234, 0.18);
+    box-shadow: none;
+  }
 }
 
 /* `.shop` na frente por causa do minimo: o invariante poe 2,75rem em todo
@@ -2865,4 +3099,143 @@
   .shop-quote__slot.is-live {
     animation: none;
   }
+}
+
+/* ======================================================================= *
+ * ONDA BELEZA (28/08/2026) - SEPARACAO NO ESCURO                          *
+ * A premissa "sombra separa, borda some" NAO vale no tema escuro: sombra  *
+ * preta sobre grafite e invisivel e as superficies medem 1,10-1,11:1     *
+ * entre si (auditoria). Aqui cada plano ganha um FIO (hairline) e o      *
+ * hover troca de SUPERFICIE em vez de sombra. Bloco duplicado para o     *
+ * modo auto, como manda o proprio arquivo de tokens.                     *
+ * ======================================================================= */
+
+:root[data-theme='dark'] .shop-card {
+  border-color: var(--store-hairline);
+}
+
+@media (hover: hover) {
+  :root[data-theme='dark'] .shop-card:hover {
+    background: var(--store-surface-raised);
+    box-shadow: var(--ros-shadow-sm);
+  }
+}
+
+/* O cartao de identidade: luz de topo + fio + a sombra que ja tinha. */
+:root[data-theme='dark'] .shop-identity__inner {
+  box-shadow:
+    inset 0 1px 0 rgba(245, 241, 234, 0.07),
+    0 0 0 1px var(--store-hairline),
+    var(--store-shadow-md);
+}
+
+:root[data-theme='dark'] .shop-aside__panel {
+  box-shadow:
+    0 0 0 1px var(--store-hairline),
+    var(--store-shadow-md);
+}
+
+/* Chips de categoria inativos: superficie propria + borda visivel. So na
+   faixa mobile — o rail >=75rem e transparente por design, e esta regra
+   (0,4,0) venceria a dele sem o recorte de media. */
+@media (max-width: 74.99rem) {
+  :root[data-theme='dark'] .shop-cats__item:not(.is-active) {
+    background: var(--store-surface-raised);
+    border-color: rgba(245, 241, 234, 0.16);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto'] .shop-card {
+    border-color: var(--store-hairline);
+  }
+
+  @media (hover: hover) {
+    :root[data-theme='auto'] .shop-card:hover {
+      background: var(--store-surface-raised);
+      box-shadow: var(--ros-shadow-sm);
+    }
+  }
+
+  :root[data-theme='auto'] .shop-identity__inner {
+    box-shadow:
+      inset 0 1px 0 rgba(245, 241, 234, 0.07),
+      0 0 0 1px var(--store-hairline),
+      var(--store-shadow-md);
+  }
+
+  :root[data-theme='auto'] .shop-aside__panel {
+    box-shadow:
+      0 0 0 1px var(--store-hairline),
+      var(--store-shadow-md);
+  }
+
+  @media (max-width: 74.99rem) {
+    :root[data-theme='auto'] .shop-cats__item:not(.is-active) {
+      background: var(--store-surface-raised);
+      border-color: rgba(245, 241, 234, 0.16);
+    }
+  }
+}
+
+/* ======================================================================= *
+ * ONDA BELEZA (28/08/2026) - CHECKBOX CUSTOM                              *
+ * ======================================================================= */
+
+/*
+ * O CHECKBOX DA LOJA (diretiva 7): mata o nativo gigante azul do "manter
+ * meus dados" (CheckoutScreen, `.shop-co__forget`) e do "sem numero"
+ * (AddressStep, `.shop-check`). Caixa de 22px, borda forte, raio pequeno;
+ * marcada = marca cheia com o check DESENHADO por ::after (duas bordas
+ * rotacionadas na cor on-brand — grafismo, nao texto, e o par ja e medido).
+ * O anel de foco continua vindo do invariante de acessibilidade
+ * (input:focus-visible), que carrega por ultimo e nao foi tocado.
+ */
+.shop-check {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 1rem;
+  cursor: pointer;
+}
+
+.shop .shop-check input[type='checkbox'],
+.shop .shop-co__forget input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  /* Controle: borda de ~3:1 — a strong sumia no escuro (auditoria). */
+  border: 1.5px solid var(--store-border-ui);
+  border-radius: var(--store-radius-sm);
+  background: var(--store-surface);
+  cursor: pointer;
+}
+
+.shop .shop-check input[type='checkbox']:checked,
+.shop .shop-co__forget input[type='checkbox']:checked {
+  border-color: var(--store-brand);
+  background: var(--store-brand);
+}
+
+.shop .shop-check input[type='checkbox']::after,
+.shop .shop-co__forget input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: 0.3125rem;
+  height: 0.625rem;
+  border: solid var(--store-brand-contrast);
+  border-width: 0 2px 2px 0;
+  transform: translate(-50%, -55%) rotate(45deg);
+  opacity: 0;
+}
+
+.shop .shop-check input[type='checkbox']:checked::after,
+.shop .shop-co__forget input[type='checkbox']:checked::after {
+  opacity: 1;
 }
