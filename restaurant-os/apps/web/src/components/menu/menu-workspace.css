@@ -1494,10 +1494,10 @@
   gap: 8px;
   margin: 0;
   padding: 9px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 7px;
-  background: var(--bg-soft);
-  color: var(--muted);
+  background: var(--ros-surface-soft);
+  color: var(--ros-ink-muted);
   font-size: 9px;
   font-weight: 750;
   line-height: 1.45;
@@ -1512,7 +1512,7 @@
   height: 44px;
   border-radius: 6px;
   object-fit: cover;
-  background: var(--bg-soft);
+  background: var(--ros-surface-soft);
 }
 
 .menu-image-note__text {
@@ -1522,7 +1522,7 @@
 }
 
 .menu-image-note__text strong {
-  color: var(--text);
+  color: var(--ros-ink);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -1531,7 +1531,7 @@
    bom" nao precisa chamar atencao, so nao pode parecer alarme. */
 .menu-image-note.is-heavy {
   border-color: rgba(168, 105, 24, 0.18);
-  background: var(--warning-soft);
+  background: var(--ros-warning-soft);
   color: var(--ros-warning-strong);
 }
 
@@ -1542,6 +1542,6 @@
 
 .menu-image-note.is-raw {
   border-color: rgba(163, 58, 49, 0.18);
-  background: var(--danger-soft);
+  background: var(--ros-danger-soft);
   color: var(--ros-danger-strong);
 }
