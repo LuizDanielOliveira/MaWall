@@ -4,6 +4,7 @@ import { money } from "../format";
 import { afterMotion } from "../state/motion";
 import { settlesActiveOrder, stepFromTracked } from "../state/journey";
 import type { ConfirmedOrderTransaction } from "../state/public-order-transaction";
+import { scheduledLabel } from "../state/schedule";
 import { Sheet } from "./Sheet";
 import { storeTime } from "./StoreContact";
 import { t } from "../strings";
@@ -46,6 +47,31 @@ import { t } from "../strings";
  * desmontaria a faixa no meio da propria despedida.
  */
 const EXIT_MS = 200;
+
+/**
+ * O QUE FAZER COM A FALHA DA CONSULTA — e por que ela precisa de uma funcao.
+ *
+ * A faixa pergunta UMA vez por montagem, marcando o token em `asked`. So o
+ * abort de remontagem devolvia a marca; qualquer outra rejeicao que nao fosse
+ * 404 — rede oscilando, 500, resposta fora do schema — deixava o token em
+ * `asked` PARA SEMPRE. A faixa ficava congelada na frase neutra ("Pedido em
+ * andamento") ate o cliente recarregar a pagina: o estado real existia no
+ * servidor, a tela tinha desistido de perguntar, e nada na interface dizia
+ * isso.
+ *
+ * Sao dois desfechos, e nao tres: `settle` e a baixa do 404 (o servidor nao
+ * conhece mais o token); `ask-again` cobre TODO o resto, inclusive o abort. A
+ * marca volta e a proxima montagem — ou a proxima mudanca na lista — pergunta
+ * de novo. Nao vira laco: `asked` e uma ref, e mexer nela nao dispara efeito
+ * nenhum sozinho.
+ */
+export type StripFailure = "settle" | "ask-again";
+
+export function stripFailureFor(caught: unknown): StripFailure {
+  return caught instanceof ShopError && caught.status === 404
+    ? "settle"
+    : "ask-again";
+}
 
 /** A palavra curta de cada degrau — titulo de faixa, nao frase de tela. */
 function labelOf(step: JourneyStep | undefined): string {
@@ -125,18 +151,17 @@ export function ActiveOrderStrips({
         })
         .catch((caught: unknown) => {
           if (cancelled) return;
-          if (caught instanceof ShopError && caught.code === "request_aborted") {
-            // Abortado pela propria remontagem: pode perguntar de novo.
-            asked.current.delete(token);
-            return;
-          }
-          if (caught instanceof ShopError && caught.status === 404) {
+          if (stripFailureFor(caught) === "settle") {
             // O 404 uniforme: o servidor nao conhece mais este token. A faixa
             // nao pode prometer acompanhamento de um pedido que nao reabre.
             retire(token);
             return;
           }
-          // Rede caiu: a frase neutra continua sendo verdade — fica.
+          // Abort da remontagem, rede caida, 500, resposta fora do schema: a
+          // frase neutra continua sendo verdade e a faixa fica — mas a marca
+          // VOLTA, ou esta rejeicao congelaria a faixa ate o cliente
+          // recarregar a pagina.
+          asked.current.delete(token);
         });
     }
     return () => {
@@ -152,6 +177,21 @@ export function ActiveOrderStrips({
 
   // Mais novo primeiro: e o pedido de agora que a pessoa veio conferir.
   const visible = [...orders].reverse();
+
+  /**
+   * PARA QUANDO, quando o pedido foi agendado.
+   *
+   * A faixa dizia so o degrau, e num pedido para amanha "Pedido enviado" faz a
+   * pessoa esperar comida hoje. O dado vem do tombstone — o acompanhamento
+   * publico nao devolve `scheduledFor` — e `null` continua sendo o pedido de
+   * sempre, sem linha nenhuma.
+   */
+  const scheduleOf = (order: ConfirmedOrderTransaction): string | null => {
+    const at = order.outcome.result.scheduledFor;
+    if (!at) return null;
+    const quando = scheduledLabel(at, Date.now(), store.locale, store.timezone);
+    return quando ? t.schedule.scheduledFor(quando) : null;
+  };
 
   if (orders.length >= 3) {
     return (
@@ -179,6 +219,7 @@ export function ActiveOrderStrips({
             <ul className="shop-recent__list">
               {visible.map((order) => {
                 const token = order.outcome.result.trackingToken;
+                const agendado = scheduleOf(order);
                 return (
                   <li key={token} className="shop-recent">
                     <div className="shop-recent__facts">
@@ -191,6 +232,14 @@ export function ActiveOrderStrips({
                         </strong>
                         {" · "}
                         {storeTime(order.outcome.at, store)}
+                        {/* Na lista de tres ou mais, o agendado e o unico jeito
+                            de a pessoa saber QUAL deles e o de hoje. */}
+                        {agendado ? (
+                          <>
+                            {" · "}
+                            {agendado}
+                          </>
+                        ) : null}
                       </p>
                     </div>
                     <div className="shop-recent__actions">
@@ -219,6 +268,7 @@ export function ActiveOrderStrips({
     <div className="shop-active-stack">
       {visible.map((order) => {
         const token = order.outcome.result.trackingToken;
+        const agendado = scheduleOf(order);
         return (
           <button
             key={token}
@@ -231,6 +281,11 @@ export function ActiveOrderStrips({
             <span className="shop-active__dot" aria-hidden="true" />
             <span className="shop-active__text">
               <strong>{labelOf(steps[token])}</strong>
+              {/* O agendado dito ANTES do convite: e ele que responde "por que
+                  ainda nao chegou?" sem a pessoa precisar abrir a tela. */}
+              {agendado ? (
+                <span className="shop-active__tap">· {agendado}</span>
+              ) : null}
               <span className="shop-active__tap">· {t.orders.activeTap}</span>
             </span>
           </button>

@@ -131,7 +131,11 @@
   padding-inline: var(--shop-gutter);
 }
 
+/* O agendamento entra nas MESMAS regras da modalidade: os dois sao o mesmo
+   fieldset com o mesmo segmented, e uma copia so para o vizinho novo seria a
+   primeira divergencia entre dois blocos irmaos do mesmo formulario. */
 .shop-fulfillment,
+.shop-schedule,
 .shop-change {
   min-inline-size: 0;
   margin-block-start: 1.75rem;
@@ -140,6 +144,7 @@
 }
 
 .shop-fulfillment > legend,
+.shop-schedule > legend,
 .shop-change > legend {
   padding: 0;
 }

@@ -322,6 +322,12 @@ export function App() {
      * ninguem confirmar.
      */
     cardChallenge: CardChallenge | null;
+    /**
+     * PARA QUANDO o pedido foi agendado — devolvido pelo SERVIDOR, e nao a
+     * copia do que a tela mandou: quem grava a hora aceita e ele, e o replay
+     * de um recibo congelado devolve exatamente a mesma. `null` = para agora.
+     */
+    scheduledFor: string | null;
   } | null>(null);
 
   // Retirada e o padrao porque e o que toda loja consegue fazer; entrega
@@ -1173,6 +1179,10 @@ export function App() {
          * mesma guarda que o QR do Pix ja usa na linha acima.
          */
         cardChallenge: submittedPayload ? (result.cardChallenge ?? null) : null,
+        // Sem a guarda do `submittedPayload`: ao contrario do QR e do desafio
+        // do banco, o agendamento nao e segredo nem de uso unico — ele e o
+        // fato central do pedido, e o replay do recibo o devolve de proposito.
+        scheduledFor: result.scheduledFor ?? null,
       });
       cart.clear();
       setQuote(null);
@@ -1348,6 +1358,8 @@ export function App() {
       phone: string;
       note: string;
       trap: string;
+      /** ISO com fuso, ja resolvido pelo relogio da loja. `null` = para agora. */
+      scheduledFor: string | null;
       payment: {
         intent: PaymentIntent;
         tenderedCents: number | null;
@@ -1517,6 +1529,11 @@ export function App() {
               cashTenderedCents: form.payment.tenderedCents,
               paymentIntentNote: form.payment.note || undefined,
               website: form.trap || undefined,
+              // `undefined` some do JSON canonico (ver `canonicalJson`): o
+              // pedido para agora congela o MESMO corpo de sempre, byte a
+              // byte, e a impressao digital de idempotencia nao muda por causa
+              // de um campo que ninguem escolheu.
+              scheduledFor: form.scheduledFor ?? undefined,
               // Monotonic e congelado: o retry nunca recalcula elapsedMs.
               elapsedMs: Math.max(
                 0,
@@ -1663,6 +1680,15 @@ export function App() {
           }
           charge={placed?.charge ?? null}
           cardChallenge={placed?.cardChallenge ?? null}
+          /*
+           * O AGENDAMENTO sobrevive so na memoria desta sessao, como a forma
+           * de pagamento: o acompanhamento publico nao devolve `scheduledFor`
+           * (o corpo dele e uma lista fechada de campos, e o link circula em
+           * grupo de familia). Quem reabre o link de outro aparelho ve a tela
+           * sem a linha — que e o caminho honesto de sempre: nao mostrar o
+           * dado que nao veio, nunca inventa-lo.
+           */
+          scheduledFor={placed?.scheduledFor ?? null}
           awaitingOnlinePayment={placed?.paymentIntent === "PIX_ONLINE"}
           /*
            * QUAL pagamento online, e nao SE. `awaitingOnlinePayment` responde

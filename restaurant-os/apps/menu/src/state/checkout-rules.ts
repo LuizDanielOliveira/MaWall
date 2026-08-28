@@ -79,6 +79,13 @@ export function submitBlock(input: {
   phoneValid: boolean;
   nameValid: boolean;
   changeError: string | null;
+  /**
+   * O agendamento fora das travas que a tela consegue provar (piso de
+   * antecedencia e teto de dias). OPCIONAL: quem pede "para agora" — e toda
+   * chamada anterior a esta frente — nao manda nada, e ausente significa "sem
+   * horario escolhido", que nunca bloqueia.
+   */
+  scheduleError?: string | null;
 }): SubmitBlock {
   if (input.availability !== 'open') {
     return { title: t.errors.storeUnavailable };
@@ -99,6 +106,12 @@ export function submitBlock(input: {
       input.storeFulfillment?.delivery !== true)
   ) {
     return { title: t.errors.fulfillmentUnavailable };
+  }
+  // O QUANDO vem logo depois do COMO, na ordem em que a tela pergunta: um
+  // horario impossivel recusado depois do telefone faria o cliente conferir o
+  // campo errado.
+  if (input.scheduleError) {
+    return { title: input.scheduleError };
   }
   if (!input.addressReady) {
     return { title: t.checkout.needAddress };
