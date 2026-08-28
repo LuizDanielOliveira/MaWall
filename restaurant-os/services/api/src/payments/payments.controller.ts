@@ -7,6 +7,7 @@ import {
   Optional,
   Param,
   Post,
+  Query,
   ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
@@ -35,6 +36,9 @@ import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.deco
 import { PaymentChargesService } from './payment-charges.service';
 import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import { PrismaService } from '../database/prisma.service';
+import { ChargeAttentionQueryDto } from './dto/charge-attention-query.dto';
+import { listChargesNeedingAttention } from './payment-attention.query';
 
 export class CreatePixChargeDto {
   @IsInt()
@@ -132,6 +136,15 @@ export class PaymentsController {
     @Optional() private readonly idempotency?: IdempotencyService,
     @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
     @Optional() private readonly config?: ConfigService,
+    /**
+     * A LEITURA de dinheiro preso entra pelo banco direto, sem passar por
+     * `PaymentChargesService` — ver o cabeçalho de `payment-attention.query.ts`.
+     * `@Optional()` como os irmãos acima: dezenas de provas constroem este
+     * controller à mão, e uma dependência obrigatória a mais quebraria todas
+     * elas sem provar nada sobre dinheiro. Quem chama a rota sem o banco
+     * levanta 503 com nome, igual à política financeira.
+     */
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   @RequirePermissions('bill.payment.register')
@@ -287,6 +300,34 @@ export class PaymentsController {
     return this.charges.cancelTerminalCharge(user, id);
   }
 
+  /**
+   * O DINHEIRO PRESO, LISTADO — a rota que faltava.
+   *
+   * Até aqui esta superfície tinha o pontual (`GET charges/:id`) e nada mais: o
+   * operador só conseguia consultar uma cobrança se já soubesse o id dela, e
+   * quem sabia o id era o cliente que tinha ligado reclamando. Tudo que o
+   * serviço classifica com cuidado — pago e não registrado, valor divergente ou
+   * ilegível, estorno interrompido, devolução morta em dead-letter — vivia no
+   * retorno do job de varredura, isto é, num log.
+   *
+   * `bill.payment.register`, a mesma chave dos irmãos, e não uma nova. Quem
+   * pode receber dinheiro é quem precisa saber qual dinheiro não entrou; uma
+   * chave própria daria ao dono mais uma coisa para configurar sem lhe dar
+   * proteção nenhuma a mais. O escopo de tenant/filial vem do usuário
+   * autenticado, nunca da query — ver `listChargesNeedingAttention`.
+   *
+   * Declarada ANTES de `charges/:id` só por leitura: são segmentos de
+   * quantidades diferentes e não competem.
+   */
+  @RequirePermissions('bill.payment.register')
+  @Get('charges')
+  chargesNeedingAttention(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: ChargeAttentionQueryDto,
+  ) {
+    return listChargesNeedingAttention(this.requirePrisma(), user, query);
+  }
+
   @RequirePermissions('bill.payment.register')
   @Get('charges/:id')
   get(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
@@ -359,6 +400,14 @@ export class PaymentsController {
     throw new ServiceUnavailableException({
       code: 'FINANCIAL_STEP_UP_POLICY_UNAVAILABLE',
       message: 'Politica de seguranca financeira indisponivel.',
+    });
+  }
+
+  private requirePrisma(): PrismaService {
+    if (this.prisma) return this.prisma;
+    throw new ServiceUnavailableException({
+      code: 'PAYMENT_ATTENTION_UNAVAILABLE',
+      message: 'Listagem de cobrancas indisponivel.',
     });
   }
 }

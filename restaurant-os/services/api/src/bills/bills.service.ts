@@ -2989,6 +2989,35 @@ export class BillsService {
           },
         },
       },
+      /*
+       * AS COBRANÇAS DO PROVEDOR, para a conta poder DEVOLVER o dinheiro.
+       *
+       * O estorno integrado (`POST /payments/charges/:id/refund`) existia na
+       * API sem nenhuma tela que o chamasse, e o motivo era este: a conta não
+       * carregava as cobranças, então ninguém no navegador sabia o `id` que a
+       * rota pede. O operador tinha de abrir o painel do Mercado Pago, estornar
+       * lá e voltar para colar o comprovante no estorno manual.
+       *
+       * `select` enxuto, e não `true`: o que a tela decide com isso é "existe
+       * cobrança estornável nesta conta, de qual provedor, em que estado e de
+       * quanto". QR, imagem e o resto da linha não pesam em cada leitura de
+       * conta do PDV, que é caminho quente.
+       */
+      paymentCharges: {
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          provider: true,
+          rail: true,
+          status: true,
+          amountCents: true,
+          settleError: true,
+          cardBrand: true,
+          cardLast4: true,
+          paidAt: true,
+          settledAt: true,
+        },
+      },
     } satisfies Prisma.BillInclude;
   }
 
