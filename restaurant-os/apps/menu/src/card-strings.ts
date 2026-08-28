@@ -41,7 +41,11 @@ export const tc = {
   // A confirmacao FALADA da bandeira que acendeu (a fileira e grafismo).
   brandDetected: (brand: string) => `Bandeira reconhecida: ${brand}`,
   expiryLabel: "Validade",
-  cvcLabel: "Código de segurança",
+  // "CVV" e nao "Código de segurança": o rótulo longo quebrava em DUAS linhas
+  // na coluna estreita ao lado da validade, e o campo de segurança nascia um
+  // degrau abaixo do da validade (captura do dono, 28/08). A sigla é a que
+  // está impressa no cartão e a que o cliente já procura.
+  cvcLabel: "CVV",
   // Diz ONDE está o número, porque é a pergunta que todo mundo faz. Sem a
   // variante do Amex: quem sabe qual bandeira é, agora, é o provedor — e uma
   // dica nossa que dissesse "3 números" a um portador de Amex mandaria contar

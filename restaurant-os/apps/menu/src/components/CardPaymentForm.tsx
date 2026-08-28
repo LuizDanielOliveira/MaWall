@@ -561,36 +561,52 @@ function BrandStrip({ active }: { active: string | null }) {
     active === id ? 'shop-cardpay__brand is-on' : active ? 'shop-cardpay__brand is-dim' : 'shop-cardpay__brand';
   return (
     <span className="shop-cardpay__brands" aria-hidden="true">
+      {/* VISA: o azul da marca (#1434CB) sobre branco, na inclinação que
+          torna a palavra reconhecível de relance. */}
       <span className={cls('visa')}>
-        <svg viewBox="0 0 34 22">
-          <rect x="0.5" y="0.5" width="33" height="21" rx="4" fill="#ffffff" stroke="#e2dcd2" />
-          <text x="17" y="15" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="9.5" fontStyle="italic" fontWeight="800" fill="#1a1f71">VISA</text>
+        <svg viewBox="0 0 40 26">
+          <rect width="40" height="26" rx="4" fill="#ffffff" />
+          <rect x="0.5" y="0.5" width="39" height="25" rx="3.5" fill="none" stroke="#e6e0d6" />
+          <text x="20" y="17.6" textAnchor="middle" fontFamily="'Helvetica Neue', Arial, sans-serif" fontSize="11" fontStyle="italic" fontWeight="700" letterSpacing="-0.6" fill="#1434cb">VISA</text>
         </svg>
       </span>
+      {/* MASTERCARD: os dois círculos que se cruzam — vermelho, âmbar e a
+          faixa laranja da interseção. É literalmente a marca. */}
       <span className={cls('master')}>
-        <svg viewBox="0 0 34 22">
-          <rect x="0.5" y="0.5" width="33" height="21" rx="4" fill="#ffffff" stroke="#e2dcd2" />
-          <circle cx="14" cy="11" r="6.5" fill="#eb001b" />
-          <circle cx="20" cy="11" r="6.5" fill="#f79e1b" />
-          <path d="M17 5.9a6.5 6.5 0 0 1 0 10.2 6.5 6.5 0 0 1 0-10.2z" fill="#ff5f00" />
+        <svg viewBox="0 0 40 26">
+          <rect width="40" height="26" rx="4" fill="#ffffff" />
+          <rect x="0.5" y="0.5" width="39" height="25" rx="3.5" fill="none" stroke="#e6e0d6" />
+          <circle cx="16.2" cy="13" r="7.4" fill="#eb001b" />
+          <circle cx="23.8" cy="13" r="7.4" fill="#f79e1b" />
+          <path d="M20 7.3a7.4 7.4 0 0 0 0 11.4 7.4 7.4 0 0 0 0-11.4z" fill="#ff5f00" />
         </svg>
       </span>
+      {/* AMERICAN EXPRESS: o azul da marca (#006FCF) preenchendo o cartão, com
+          a moldura branca fina que ela usa no selo pequeno. */}
       <span className={cls('amex')}>
-        <svg viewBox="0 0 34 22">
-          <rect x="0.5" y="0.5" width="33" height="21" rx="4" fill="#2e77bc" />
-          <text x="17" y="14.5" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="7.5" fontWeight="800" fill="#ffffff">AMEX</text>
+        <svg viewBox="0 0 40 26">
+          <rect width="40" height="26" rx="4" fill="#006fcf" />
+          <rect x="2.5" y="2.5" width="35" height="21" rx="2" fill="none" stroke="#ffffff" strokeOpacity="0.5" />
+          <text x="20" y="16.4" textAnchor="middle" fontFamily="'Helvetica Neue', Arial, sans-serif" fontSize="7.2" fontWeight="700" letterSpacing="0.4" fill="#ffffff">AMEX</text>
         </svg>
       </span>
+      {/* ELO: fundo preto, os três pontos coloridos da assinatura (amarelo,
+          azul, vermelho) e o nome em minúsculas. */}
       <span className={cls('elo')}>
-        <svg viewBox="0 0 34 22">
-          <rect x="0.5" y="0.5" width="33" height="21" rx="4" fill="#111111" />
-          <text x="17" y="15" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="9.5" fontWeight="800" fill="#ffffff">elo</text>
+        <svg viewBox="0 0 40 26">
+          <rect width="40" height="26" rx="4" fill="#000000" />
+          <circle cx="10.6" cy="9.4" r="2.1" fill="#ffcb05" />
+          <circle cx="10.6" cy="16.6" r="2.1" fill="#00a4e0" />
+          <circle cx="16.4" cy="13" r="2.1" fill="#ef4123" />
+          <text x="27.5" y="17.2" textAnchor="middle" fontFamily="'Helvetica Neue', Arial, sans-serif" fontSize="10.5" fontWeight="700" fill="#ffffff">elo</text>
         </svg>
       </span>
+      {/* HIPERCARD: o vermelho da marca com o nome abreviado — o selo é
+          estreito demais para "Hipercard" inteiro sem virar borrão. */}
       <span className={cls('hipercard')}>
-        <svg viewBox="0 0 34 22">
-          <rect x="0.5" y="0.5" width="33" height="21" rx="4" fill="#b3131b" />
-          <text x="17" y="14.5" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="7" fontWeight="800" fontStyle="italic" fill="#ffffff">Hiper</text>
+        <svg viewBox="0 0 40 26">
+          <rect width="40" height="26" rx="4" fill="#b3131b" />
+          <text x="20" y="17.2" textAnchor="middle" fontFamily="'Helvetica Neue', Arial, sans-serif" fontSize="9.2" fontStyle="italic" fontWeight="700" letterSpacing="-0.3" fill="#ffffff">Hiper</text>
         </svg>
       </span>
       {active && !known.includes(active) ? (

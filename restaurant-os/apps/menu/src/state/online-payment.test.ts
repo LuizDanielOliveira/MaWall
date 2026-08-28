@@ -11,6 +11,7 @@ import {
   paymentLabelOf,
   paymentPolicy,
 } from './online-payment.ts';
+import { t } from '../strings.ts';
 
 /**
  * O que estes testes protegem: a loja que NAO combinou pre-pagamento nunca
@@ -52,9 +53,13 @@ test('o cartao de Pix online nao existe na tela da loja desligada', () => {
     cards.map((card) => card.intent),
     ['CASH_ON_DELIVERY', 'CARD_ON_DELIVERY', 'PIX_ON_DELIVERY'],
   );
+  // O rotulo vem do dicionario, e nao cravado aqui: o que este teste protege e
+  // a REGRA (loja sem pre-pagamento nao oferece o card), nao a palavra — que ja
+  // mudou uma vez ("Pix agora" -> "Pix") e reprovou este teste sem defeito
+  // nenhum no comportamento.
   assert.ok(
-    !cards.some((card) => card.label === 'Pix agora'),
-    'a loja que nao habilitou pre-pagamento nao pode oferecer "Pix agora"',
+    !cards.some((card) => card.label === t.payment.pixOnline),
+    'a loja que nao habilitou pre-pagamento nao pode oferecer o Pix pelo site',
   );
 
   // E na loja que oferece, o cartao existe e vem primeiro.
@@ -63,7 +68,7 @@ test('o cartao de Pix online nao existe na tela da loja desligada', () => {
     false,
   );
   assert.equal(oferecendo[0].intent, 'PIX_ONLINE');
-  assert.equal(oferecendo[0].label, 'Pix agora');
+  assert.equal(oferecendo[0].label, t.payment.pixOnline);
 });
 
 test('o seletor nao consegue desenhar um cartao por fora da politica', () => {
