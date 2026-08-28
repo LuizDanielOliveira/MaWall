@@ -143,25 +143,30 @@ describe('MercadoPagoCardClient risk signals', () => {
      * Tudo pronto, nada capaz de disparar. Esta prova e o interruptor.
      */
     const { corpo } = await cobrar({});
-    expect(corpo.three_d_secure_mode).toBe('mandatory');
+    expect(corpo.three_d_secure_mode).toBe('optional');
   });
 
-  it('MANDATORY por default desde 28/08/2026, e optional exige gesto explicito', async () => {
+  it('OPTIONAL e literal: nem credencial velha consegue reintroduzir o membro invalido', async () => {
     /*
-     * A DECISAO ANTERIOR INVERTEU, e com motivo medido. O caso antigo dizia
-     * "atrito em toda compra custa mais que a recusa" — mas com `optional` o
-     * antifraude de uma conta NOVA nao escalava para o desafio: recusava seco
-     * (`cc_rejected_high_risk`, transacao 174960828739, 27/08). Recusa de
-     * cartao legitimo perde mais venda que a tela do banco. O dono decidiu em
-     * 28/08/2026: `mandatory` por default; `optional` volta por env quando a
-     * conta tiver historico — e o typo, que antes podia LIGAR o atrito sem
-     * querer, agora so consegue cair no modo mais duro (nunca afrouxar).
+     * ESTE CASO JA AFIRMOU `mandatory` POR DEFAULT — decisao do dono na manha
+     * de 28/08/2026 — e morreu no MESMO dia, com a causa medida duas vezes:
+     * `mandatory` NAO EXISTE no contrato do `/v1/payments` (a doc oficial do
+     * Checkout API so admite `not_supported` e `optional`), e o provedor
+     * respondia ao membro desconhecido com **500 interno sem `cause[]`** —
+     * tres cobrancas reais morreram assim (09:49:12Z, 09:52:59Z, 10:25:33Z),
+     * a terceira queimando ainda o token de uso unico no recuo (`3003`).
+     *
+     * A cura nao foi trocar o default: foi REMOVER a configurabilidade. O
+     * valor que liga o 3DS e um literal no client, e este caso prova a parte
+     * que protege o futuro: mesmo uma credencial velha (cache, cofre, codigo
+     * antigo) carregando `threeDsMode: 'mandatory'` nao muda o que sai no
+     * fio.
      */
     const semNada = await cobrar({});
-    expect(semNada.corpo.three_d_secure_mode).toBe('mandatory');
+    expect(semNada.corpo.three_d_secure_mode).toBe('optional');
 
-    const explicito = await cobrar({}, { threeDsMode: 'optional' });
-    expect(explicito.corpo.three_d_secure_mode).toBe('optional');
+    const contrabando = await cobrar({}, { threeDsMode: 'mandatory' });
+    expect(contrabando.corpo.three_d_secure_mode).toBe('optional');
   });
 
   it('sends the buyer phone split the way the provider expects', async () => {
@@ -266,10 +271,10 @@ describe('MercadoPagoCardClient risk signals', () => {
       { status: 201, body: RESPOSTA_APROVADA },
     ]);
     expect(pedidos).toHaveLength(2);
-    // O valor acompanha o default vigente (mandatory desde 28/08/2026); o que
-    // este caso protege e a MECANICA do recuo, nao o modo pedido.
+    // O valor e o literal `optional` (unico membro do contrato que liga o
+    // 3DS); o que este caso protege e a MECANICA do recuo, nao o modo pedido.
     expect(JSON.parse(String(pedidos[0].body)).three_d_secure_mode).toBe(
-      'mandatory',
+      'optional',
     );
     expect(JSON.parse(String(pedidos[1].body))).not.toHaveProperty(
       'three_d_secure_mode',

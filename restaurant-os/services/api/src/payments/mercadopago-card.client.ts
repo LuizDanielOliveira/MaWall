@@ -78,16 +78,6 @@ const BASE_URL = 'https://api.mercadopago.com';
  */
 export interface MercadoPagoCardCredential extends MercadoPagoCredential {
   publicKey: string;
-  /**
-   * Como pedir o desafio 3DS ao provedor. AUSENTE = `mandatory`, e o default
-   * ser o mais duro e decisao do dono (28/08/2026): a conta e nova, sem
-   * historico, e o antifraude recusava por risco (`cc_rejected_high_risk`)
-   * compras legitimas — com `mandatory` a recusa vira um desafio do banco, e
-   * aprovacao autenticada ainda desloca o chargeback para o emissor. Quando a
-   * conta esquentar, `MERCADOPAGO_CARD_THREE_DS=optional` devolve o modo em
-   * que o provedor decide, sem mudanca de codigo.
-   */
-  threeDsMode?: 'optional' | 'mandatory';
 }
 
 /** Status em que o dinheiro esta COMPROVADAMENTE capturado. */
@@ -547,28 +537,33 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
          * desenho de defeito da regra do perfil de dispositivo: a peca inteira
          * construida e o interruptor desligado.
          *
-         * `mandatory` POR DEFAULT DESDE 28/08/2026, por decisao do dono — e a
-         * inversao da decisao anterior ("atrito custa mais que a recusa") tem
-         * motivo medido: com `optional`, o antifraude de uma conta NOVA
-         * recusava direto (`cc_rejected_high_risk`, transacao 174960828739)
-         * em vez de escalar para o desafio. Atrito de uma tela do banco perde
-         * menos venda do que recusa seca de cartao legitimo. O modo vem da
-         * credencial (env `MERCADOPAGO_CARD_THREE_DS`); quando a conta tiver
-         * historico, voltar a `optional` e uma troca de env, nao de codigo.
+         * `optional` E LITERAL, E A HISTORIA DE POR QUE ELE NAO E CONFIGURAVEL
+         * PRECISA FICAR AQUI. Em 28/08/2026 o dono pediu o desafio SEMPRE, e
+         * este campo saiu como `mandatory` configuravel por env. `mandatory`
+         * NAO EXISTE no contrato do `/v1/payments` — a doc oficial do Checkout
+         * API (consultada no mesmo dia) so admite `not_supported` e `optional`
+         * — e o provedor, diante do membro desconhecido, nao devolve um 400
+         * educado: devolve **500 interno, sem `cause[]`**. Tres cobrancas
+         * reais morreram assim (09:49:12Z, 09:52:59Z, 10:25:33Z), e a terceira
+         * ensinou o segundo estrago: o recuo re-postava com o MESMO token de
+         * cartao, que e de USO UNICO, e colhia `3003 invalid token`.
          *
-         * O QUE MUDA NO RESULTADO: parte do que hoje volta `rejected` passa a
-         * voltar `pending_challenge` com uma URL do emissor. Isso e uma venda
-         * que estava perdida virando uma venda que depende do cliente confirmar
-         * — e o ticket continua RETIDO ate a liquidacao, entao a loja nunca
-         * separa comida por causa de um desafio que ninguem respondeu.
+         * Por isso o valor e um literal e nao vem de credencial nem de env:
+         * um valor configuravel foi exatamente o caminho pelo qual o membro
+         * invalido entrou. So existe UM valor que liga o 3DS neste trilho; o
+         * dia em que o provedor documentar outro, quem muda e este arquivo,
+         * junto com a prova.
+         *
+         * Com `optional`, quem decide escalar para o desafio e o motor de
+         * risco DELES — alimentado pelos sinais que este adapter ja envia
+         * (perfil de dispositivo, nome, itens, telefone). O que volta
+         * `pending_challenge` traz a URL do emissor e a vitrine ja tem tela.
          *
          * `comDesafio` e falso APENAS na segunda tentativa do recuo descrito em
          * `cobrarComOuSemDesafio`. Nao e configuracao e nao tem chave: e o
          * caminho de uma conta que o provedor recusou o campo.
          */
-        ...(comDesafio
-          ? { three_d_secure_mode: this.credential.threeDsMode ?? 'mandatory' }
-          : {}),
+        ...(comDesafio ? { three_d_secure_mode: 'optional' } : {}),
         notification_url: this.credential.notificationUrl,
         payer: {
           email: input.payerEmail,

@@ -1334,13 +1334,15 @@ export const envSchema = z
       .optional(),
     /** Segredo de assinatura do webhook (`x-signature`), gerado no painel. */
     MERCADOPAGO_WEBHOOK_SECRET: z.string().optional(),
-    /**
-     * Modo do desafio 3DS no cartao online. AUSENTE = `mandatory` (decisao do
-     * dono, 28/08/2026: conta nova sem historico recusava por risco; o
-     * desafio do banco converte a recusa em autenticacao). `optional` devolve
-     * a decisao ao provedor quando a conta tiver historico.
+    /*
+     * `MERCADOPAGO_CARD_THREE_DS` viveu aqui por algumas horas de 28/08/2026 e
+     * morreu no mesmo dia: o modo `mandatory` que ela oferecia nao existe no
+     * contrato do `/v1/payments` (so `not_supported`/`optional`), e o provedor
+     * respondia ao valor desconhecido com 500 interno sem causa — tres
+     * cobrancas reais morreram assim. O 3DS agora e literal `optional` no
+     * proprio client de cartao, sem chave nenhuma para reintroduzir o membro
+     * invalido.
      */
-    MERCADOPAGO_CARD_THREE_DS: z.enum(['optional', 'mandatory']).optional(),
 
     // Trilhos regulados: o binario nunca confunde "codigo pronto" com
     // homologacao concluida. Escrita nasce desligada e falha fechado ate o
