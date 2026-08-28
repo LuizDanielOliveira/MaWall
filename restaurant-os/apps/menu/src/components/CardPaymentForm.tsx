@@ -312,10 +312,17 @@ export function CardPaymentForm({
             className="shop-cardpay__secure-field"
             id={SECURE_FIELD_IDS.securityCode}
             aria-labelledby="card-cvc-label"
+            aria-describedby="card-cvc-hint"
           />
-          <span className="shop-field__hint">{tc.cvcHint}</span>
         </div>
       </div>
+      {/* A ajuda do CVV em LARGURA CHEIA, abaixo da fileira: dentro da coluna
+          do campo ela quebrava numa tira estreita ao lado do proprio campo
+          (veredito 28/08). Nao ha controle proprio para ancorar — o campo e
+          um iframe do provedor — entao o vinculo e por aria-describedby. */}
+      <span className="shop-field__hint" id="card-cvc-hint">
+        {tc.cvcHint}
+      </span>
 
       <label className="shop-field">
         <span className="shop-field__label">{tc.holderLabel}</span>

@@ -19,7 +19,8 @@
   --shop-elev-1: var(--store-surface);
   --shop-elev-2: var(--store-surface-raised);
   --shop-rail: 13rem;
-  --shop-aside: 22rem;
+  /* 348px — a coluna do rail "Seu pedido" da Tela 04, literal. */
+  --shop-aside: 21.75rem;
 }
 
 /*
@@ -1187,7 +1188,6 @@
   /* Compensa o padding lateral do primeiro botao: o texto continua alinhado
      com o nome do item, e o alvo continua grande. */
   margin-left: -0.625rem;
-  font-size: 0.75rem;
   color: var(--ros-ink-faint);
 }
 
@@ -1199,7 +1199,10 @@
   border: 0;
   border-radius: var(--ros-radius-sm);
   background: none;
-  font-size: 0.75rem;
+  /* O minimo absoluto do piso: acao secundaria sussurra por TAMANHO
+     permitido + peso, nunca descendo dele — 0.75rem aqui era declaracao
+     morta (o invariante de botao a floorava para 1rem por ordem). */
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--ros-brand);
   cursor: pointer;
@@ -2216,7 +2219,8 @@
   background: var(--ros-ink);
   color: var(--ros-canvas);
   box-shadow: var(--ros-shadow-md);
-  font-size: 0.8125rem;
+  /* O piso absoluto da loja (0.875rem): o texto do desfazer nao desce dele. */
+  font-size: 0.875rem;
   /* Entra deslizando de baixo (16px + opacity), com a curva de chegada. A
      base ja carrega translateX(-50%) para centrar, entao os keyframes
      escrevem o transform INTEIRO — animar so translateY jogaria o toast para
@@ -2251,7 +2255,9 @@
   border: 0;
   background: none;
   color: inherit;
-  font-size: 0.8125rem;
+  /* 0.8125rem vencia o piso de botao por especificidade (0,1,1) — o unico
+     caminho de volta de uma remocao renderizava abaixo do minimo. */
+  font-size: 0.875rem;
   font-weight: 700;
   text-decoration: underline;
   cursor: pointer;
@@ -2297,9 +2303,12 @@
   height: 3rem;
   margin-bottom: 0.875rem;
 }
-/* Thumb de 6.5rem + 0.75rem de padding por lado = o card real de agora. */
+/* Thumb de 6.5rem + 0.75rem de padding por lado = o card real de agora.
+   Mesmo RAIO da celula real (20px): sem ele a silhueta dava um pop de
+   10->20px na hidratacao. */
 .shop-skeleton--card {
   height: 8rem;
+  border-radius: 1.25rem;
 }
 /* A MESMA caixa da faixa de categorias (`.shop-cats__list`): chip de 44px
    mais os respiros de 0.125rem e 0.5rem da lista. O rail nascia vazio no

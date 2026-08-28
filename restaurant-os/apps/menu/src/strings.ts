@@ -55,6 +55,8 @@ export const t = {
     // O selo da secao que a LOJA escolheu destacar. Uma palavra: e etiqueta,
     // nao frase — a caixa alta vem do CSS, nunca do texto.
     featuredBadge: "Destaque",
+    // O small da secao de mais pedidos (Tela 01, msec-head).
+    popularHint: "os mais pedidos da casa",
     // Tempo de preparo do ITEM, quando o cardapio o manda. "~" porque cozinha
     // nao e deterministica: numero seco viraria promessa.
     prepChip: (min: number) => `~${min} min`,
@@ -172,6 +174,9 @@ export const t = {
     // a conta três vezes e ligar para a loja.
     discount: "Desconto",
     pickupNoFee: "Sem taxa na retirada",
+    // As duas palavras da linha de taxa do rail (Tela 04, .rail-total).
+    pickupFee: "Taxa de retirada",
+    free: "Grátis",
     deliveryFee: "Taxa de entrega",
     // A taxa só existe depois da cotação. Enquanto não existe, a linha diz
     // isso — em vez de mostrar R$ 0,00 e virar cobrança surpresa no fim.
@@ -195,15 +200,17 @@ export const t = {
     // pagamento é agora. Uma palavra cada — são marcos, não frases.
     stepBag: "Sacola",
     stepPayment: "Pagamento",
-    whoTitle: "Quem vai receber",
-    payTitle: "Como você vai pagar",
+    // Os titulos dos blocos sao os da Tela 02 do mockup, palavra a palavra.
+    whoTitle: "Seus dados",
+    payTitle: "Pagamento",
     // O bloco do endereço no fechamento. O título diz O QUE o bloco guarda e o
     // link "Alterar" diz o único gesto possível — o par padrão de todo bloco
     // escaneável desta tela.
     addressTitle: "Endereço da entrega",
     alter: "Alterar",
+    // O bloco nasce ABERTO (Tela 02): o rotulo nomeia o bloco, nao a acao.
     reviewOrder: (n: number) =>
-      `Ver o pedido · ${n} ${n === 1 ? "item" : "itens"}`,
+      `Seu pedido · ${n} ${n === 1 ? "item" : "itens"}`,
     // Diz o que a observação geral NÃO faz. Sem isso o cliente pede "tirar a
     // cebola do segundo lanche" aqui e a cozinha não tem como saber qual é.
     noteHint: "Recado para a loja. Trocas de item são feitas em cada produto.",
@@ -453,6 +460,9 @@ export const t = {
   },
 
   payment: {
+    // O titulo visivel do bloco vem de checkout.payTitle ("Pagamento", Tela
+    // 02); este e a legend em .shop-sr do fieldset, que segue frase inteira
+    // para leitor de tela.
     title: "Como você vai pagar",
     cash: "Dinheiro",
     card: "Cartão na entrega",
@@ -767,6 +777,22 @@ export const t = {
     // resposta do servidor também não. O último degrau precisa de uma palavra
     // que seja verdade nos dois casos.
     trailConcluded: "Pedido concluído",
+    /*
+     * A SEGUNDA LINHA de cada degrau (Tela 03, tl-txt span): a frase do que
+     * o degrau significa. ESTATICAS de proposito — hora por degrau exige
+     * timestamps por transicao que a API nao manda (C-02), e frase sem hora
+     * nao afirma nada que nao seja verdade.
+     */
+    trailHintSent: "chegou aqui, guarde este link",
+    trailHintPayment: "o pedido segue à loja assim que o pagamento entrar",
+    trailHintAccepted: "a loja recebeu e confirmou seu pedido",
+    trailHintPreparing: "a cozinha já está no seu pedido",
+    trailHintReady: "saiu da cozinha",
+    trailHintReadyPickup: "pode vir buscar no balcão",
+    trailHintDispatched: "a caminho do seu endereço",
+    trailHintDelivered: "bom apetite!",
+    trailHintPickedUp: "bom apetite!",
+    trailHintConcluded: "obrigado por pedir com a gente",
     stepNow: "agora",
     updatedAt: (hora: string) => `Atualizado às ${hora}`,
     // O acompanhamento engolia toda falha e continuava perguntando de 15 em 15

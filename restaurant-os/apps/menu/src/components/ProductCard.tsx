@@ -213,6 +213,11 @@ function ProductImage({ item }: { item: MenuItem }) {
         style={{ ['--h' as string]: String(hueOf(item.name)) }}
         aria-hidden="true"
       >
+        {/* A LETRA-FANTASMA do canto (mockup .ph.initials .ghost): a inicial
+            gigante e translucida por tras do disco — so grafismo. */}
+        <i className="shop-card__ghost">
+          {initialsOf(item.name).charAt(0)}
+        </i>
         {/* O DISCO da marca com as iniciais (mockup .ph.initials/.disc): o
             campo de cor derivado do nome vira o FUNDO — limitado a gama
             quente no CSS — e a identidade fala pelo disco terracota. */}

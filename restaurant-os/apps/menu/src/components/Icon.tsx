@@ -63,6 +63,22 @@ const DRAWINGS = {
   refresh: ["M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 3.5v3.6h-3.6"],
   /** Cadeado — a linha de seguranca sob o CTA de pagar (Onda Paridade). */
   lock: ["M6.5 10.5h11v9h-11z", "M9 10.5V8a3 3 0 0 1 6 0v2.5"],
+  /** Panela no fogo — o degrau ATIVO da trilha (Tela 03, tl-dot do preparo). */
+  prep: [
+    "M7 20h10",
+    "M9 20c-.5-4 4-4.5 4-8",
+    "M15 20c.5-4-4-4.5-4-8",
+    "M6 4h12l-1.2 5a4.9 4.9 0 0 1-9.6 0z",
+  ],
+  /** Balao de conversa — o CTA "Falar com a loja" do rodape da Tela 03. */
+  chat: [
+    "M21 11.5a8.4 8.4 0 0 1-9.9 8.3L6 21l1.3-4.6A8.5 8.5 0 1 1 21 11.5z",
+    "M9 10h6M9 13.5h4",
+  ],
+  /** Estrela — a secao "mais pedidos" (Tela 01, msec-head .star). */
+  star: [
+    "m12 3.5 2.6 5.6 6.1.6-4.6 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.6-4.1 6.1-.6z",
+  ],
 } as const;
 
 export type IconName = keyof typeof DRAWINGS;

@@ -38,7 +38,9 @@ import {
   StoreBar,
   StoreHero,
   StoreInfoDrawer,
+  useStickyHeader,
 } from "./components/StoreIdentity";
+import { installViewportSettle } from "./state/visual-viewport";
 import {
   RecentOrderList,
   RecentOrderStrip,
@@ -1546,6 +1548,17 @@ export function App() {
   const open = availability.state === "open" && orderingEnabled;
   /* A casa do seletor de modalidade muda com o viewport — ver o import. */
   const wideViewport = useMediaQuery("(min-width: 62rem)");
+  /*
+   * A barra compacta e observada AQUI e o sentinela mora no MenuScreen,
+   * DEPOIS da busca do fluxo (veredito 28/08): a barra — que traz a propria
+   * lupa — so nasce quando a busca do hero ja saiu da tela. No desktop o
+   * sentinela nem monta (a Tela 04 nao tem barra compacta) e `compact` fica
+   * false para sempre.
+   */
+  const { compact, sentinelRef } = useStickyHeader();
+
+  /* O empurrao de assentamento do iOS — ver o modulo. */
+  useEffect(() => installViewportSettle(), []);
   const updateCustomer = useCallback(
     (next: { name: string; phone: string }) => {
       setCustomer(next);
@@ -1774,7 +1787,18 @@ export function App() {
   };
 
   return (
-    <div className={online ? "shop" : "shop is-offline"}>
+    <div
+      className={[
+        "shop",
+        online ? "" : "is-offline",
+        // O rail de categorias so desce (top 3.25rem) quando a barra
+        // compacta esta DE FATO visivel — antes ficava um vao de 52px com
+        // conteudo passando por tras (veredito 28/08).
+        compact ? "is-condensed" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
       {/* A faixa offline global (B-01): fixa no topo, por cima de tudo, e a
           classe `is-offline` acima empurra a página e a pilha sticky. */}
       {!online ? <OfflineBanner /> : null}
@@ -1807,6 +1831,7 @@ export function App() {
             store={store}
             availability={availability}
             itemCount={cart.count}
+            compact={compact}
             onSearch={() => {
               window.scrollTo({
                 top: 0,
@@ -1952,6 +1977,7 @@ export function App() {
             fulfillment={fulfillment}
             onFulfillmentChange={changeFulfillment}
             searchRef={searchRef}
+            stickySentinelRef={sentinelRef}
             onPick={(item) => setSheet({ item, editingIndex: null })}
             onQuickAdd={quickAdd}
             onOpenOrder={() => setOrderOpen(true)}
