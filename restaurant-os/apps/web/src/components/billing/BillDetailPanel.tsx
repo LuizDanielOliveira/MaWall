@@ -122,9 +122,11 @@ function nomeDoProvedor(provider: string) {
 /**
  * O bloco de devolucao, ao lado do pagamento que ele desfaz.
  *
- * As frases nascem com `defaultValue` porque os catalogos de idioma nao fazem
- * parte desta mudanca: a chave passa a existir no dia em que alguem os
- * traduzir, e ate la a tela mostra a frase certa em vez do nome da chave.
+ * As frases moram nos catalogos (`billing.providerRefund.*`), nos DOIS idiomas:
+ * a catraca de i18n reprova texto pt-BR cravado em componente, e aqui ela esta
+ * certa por um motivo alem da traducao — o texto que confirma uma saida de
+ * dinheiro e revisado por quem escreve o produto, e nao por quem passa pelo
+ * arquivo consertando outra coisa.
  */
 function ProviderRefundSection({
   charges,
@@ -146,23 +148,15 @@ function ProviderRefundSection({
 
   function nomeDoTrilho(rail?: PaymentChargeRail) {
     if (rail === "PIX") {
-      return t("billing.providerRefund.railPix", {
-        defaultValue: "Pix integrado",
-      });
+      return t("billing.providerRefund.railPix");
     }
     if (rail === "CARD") {
-      return t("billing.providerRefund.railCard", {
-        defaultValue: "Cartão online",
-      });
+      return t("billing.providerRefund.railCard");
     }
     if (rail === "TERMINAL") {
-      return t("billing.providerRefund.railTerminal", {
-        defaultValue: "Cartão na maquininha",
-      });
+      return t("billing.providerRefund.railTerminal");
     }
-    return t("billing.providerRefund.railUnknown", {
-      defaultValue: "Cobrança integrada",
-    });
+    return t("billing.providerRefund.railUnknown");
   }
 
   async function devolver(charge: PaymentCharge) {
@@ -188,14 +182,8 @@ function ProviderRefundSection({
       setMotivo("");
       toast.success(
         desfecho.replayed
-          ? t("billing.providerRefund.alreadyQueued", {
-              defaultValue:
-                "Esta cobrança já tinha um estorno registrado. Nada foi enviado de novo.",
-            })
-          : t("billing.providerRefund.queued", {
-              defaultValue:
-                "Estorno registrado. O provedor confirma a devolução em seguida.",
-            }),
+          ? t("billing.providerRefund.alreadyQueued")
+          : t("billing.providerRefund.queued"),
       );
       // O lancamento compensatorio entra na conta quando o worker confirmar
       // com o provedor: recarregar aqui e o que faz o estorno aparecer sem F5.
@@ -208,9 +196,7 @@ function ProviderRefundSection({
       setErro(
         falha instanceof Error
           ? falha.message
-          : t("billing.providerRefund.unknownError", {
-              defaultValue: "O servidor recusou o estorno sem dizer o motivo.",
-            }),
+          : t("billing.providerRefund.unknownError"),
       );
     } finally {
       enviandoRef.current = false;
@@ -227,14 +213,10 @@ function ProviderRefundSection({
     <section className="bill-detail-section">
       <header>
         <strong>
-          {t("billing.providerRefund.title", {
-            defaultValue: "Estorno no provedor",
-          })}
+          {t("billing.providerRefund.title")}
         </strong>
         <span>
-          {t("billing.providerRefund.hint", {
-            defaultValue: "Devolve pelo mesmo trilho que cobrou.",
-          })}
+          {t("billing.providerRefund.hint")}
         </span>
       </header>
 
@@ -252,25 +234,18 @@ function ProviderRefundSection({
                 </strong>
                 <span>
                   {t("billing.providerRefund.chargeRef", {
-                    defaultValue: "Cobrança #{{id}} · {{status}}",
                     id: shortBillId(charge.id),
                     status: charge.status,
                   })}
                 </span>
                 {estado === "EM_CURSO" && (
                   <p>
-                    {t("billing.providerRefund.inFlight", {
-                      defaultValue:
-                        "Já existe um estorno em andamento nesta cobrança. Espere o desfecho antes de pedir outro.",
-                    })}
+                    {t("billing.providerRefund.inFlight")}
                   </p>
                 )}
                 {registrada && (
                   <p>
-                    {t("billing.providerRefund.registered", {
-                      defaultValue:
-                        "Estorno registrado. O valor aparece na conta quando o provedor confirmar.",
-                    })}
+                    {t("billing.providerRefund.registered")}
                   </p>
                 )}
               </div>
@@ -293,9 +268,7 @@ function ProviderRefundSection({
                   }}
                 >
                   <RotateCcw size={15} />
-                  {t("billing.providerRefund.action", {
-                    defaultValue: "Estornar no provedor",
-                  })}
+                  {t("billing.providerRefund.action")}
                 </button>
               </div>
             )}
@@ -304,23 +277,17 @@ function ProviderRefundSection({
               <div className="billing-confirmation">
                 <strong>
                   {t("billing.providerRefund.confirmTitle", {
-                    defaultValue: "Devolver {{amount}} ao cliente?",
                     amount: formatMoney(charge.amountCents),
                   })}
                 </strong>
                 <span>
                   {t("billing.providerRefund.confirmBody", {
-                    defaultValue:
-                      "O valor volta para quem pagou, pelo mesmo meio da cobrança ({{rail}} · {{provider}}). Não dá para escolher outro destino nem devolver só uma parte.",
                     rail: nomeDoTrilho(charge.rail),
                     provider: nomeDoProvedor(charge.provider),
                   })}
                 </span>
                 <span>
-                  {t("billing.providerRefund.confirmWarning", {
-                    defaultValue:
-                      "Não tem como desfazer: o dinheiro sai da conta da loja.",
-                  })}
+                  {t("billing.providerRefund.confirmWarning")}
                 </span>
                 <div className="bill-adjustment-form">
                   <RotateCcw size={15} />
@@ -351,9 +318,7 @@ function ProviderRefundSection({
                     onClick={() => void devolver(charge)}
                   >
                     {enviando
-                      ? t("billing.providerRefund.sending", {
-                          defaultValue: "Enviando…",
-                        })
+                      ? t("billing.providerRefund.sending")
                       : t("billing.detail.confirm")}
                   </button>
                 </div>

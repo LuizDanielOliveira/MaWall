@@ -171,6 +171,8 @@ export const I18N_NAMESPACES = [
   "overview",
   // Comanda rapida (teclado de pedidos) — ver components/table-action/OrderPad.
   "pad",
+  // Cartao da fila do link publico — ver features/commerce/StorefrontInbox.
+  "publicOrderCard",
   "platform",
   "realtime",
   "reports",

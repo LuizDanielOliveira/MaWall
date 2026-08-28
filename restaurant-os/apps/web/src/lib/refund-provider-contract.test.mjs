@@ -137,11 +137,33 @@ test("ninguem dispara sem confirmar, e a confirmacao diz quanto, para quem e por
   );
 
   assert.match(painel, /amount: formatMoney\(charge\.amountCents\)/);
-  assert.match(painel, /volta para quem pagou/);
   assert.match(painel, /rail: nomeDoTrilho\(charge\.rail\)/);
   assert.match(painel, /provider: nomeDoProvedor\(charge\.provider\)/);
-  assert.match(painel, /como desfazer/);
-  assert.match(painel, /sai da conta da loja/);
+
+  /*
+   * O TEXTO mora no catalogo (a catraca de i18n reprova pt-BR cravado em
+   * componente), entao a frase e conferida LA — e nao no TSX. O que este teste
+   * garante e a corrente inteira: a tela pede a chave, a chave existe nos dois
+   * idiomas, e a frase em portugues diz as tres coisas que uma saida de
+   * dinheiro precisa dizer (para quem volta, que nao ha volta, e de onde sai).
+   */
+  const chaves = ["confirmBody", "confirmWarning", "confirmTitle"];
+  for (const chave of chaves) {
+    assert.match(
+      painel,
+      new RegExp(`billing\\.providerRefund\\.${chave}`),
+      `a confirmacao parou de usar a chave ${chave}`,
+    );
+  }
+  const ptBR = await read("../i18n/locales/pt-BR.ts");
+  const enUS = await read("../i18n/locales/en-US.ts");
+  for (const chave of chaves) {
+    assert.match(ptBR, new RegExp(`${chave}:`), `${chave} sumiu do pt-BR`);
+    assert.match(enUS, new RegExp(`${chave}:`), `${chave} sumiu do en-US`);
+  }
+  assert.match(ptBR, /volta para quem pagou/);
+  assert.match(ptBR, /Não tem como desfazer/);
+  assert.match(ptBR, /sai da conta da loja/);
   // Motivo obrigatorio, com o mesmo piso do servidor (3 caracteres).
   assert.match(painel, /motivo\.trim\(\)\.length < 3/);
 });

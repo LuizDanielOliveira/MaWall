@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   api,
   type OrderChannel,
@@ -70,10 +71,10 @@ const money = formatCurrency;
  * velha que esta aba) nao inventa selo — sem rotulo e melhor que rotulo errado.
  */
 const CHANNEL_LABEL: Record<OrderChannel, string> = {
-  DELIVERY: "Entrega",
-  TAKEAWAY: "Retirada",
-  COUNTER: "Balcão",
-  DINE_IN: "Mesa",
+  DELIVERY: "publicOrderCard.channelDelivery",
+  TAKEAWAY: "publicOrderCard.channelTakeaway",
+  COUNTER: "publicOrderCard.channelCounter",
+  DINE_IN: "publicOrderCard.channelDineIn",
 };
 
 /**
@@ -84,12 +85,12 @@ const CHANNEL_LABEL: Record<OrderChannel, string> = {
  * cartao para quem monta a sacola do entregador.
  */
 const PAYMENT_LABEL: Record<PublicOrderPaymentIntent, string> = {
-  CASH_ON_DELIVERY: "Dinheiro na entrega",
-  CARD_ON_DELIVERY: "Cartão na maquininha",
-  PIX_ON_DELIVERY: "Pix na entrega",
-  VOUCHER_ON_DELIVERY: "Vale na maquininha",
-  PIX_ONLINE: "Pix — já pago no link",
-  CARD_ONLINE: "Cartão — já pago no link",
+  CASH_ON_DELIVERY: "publicOrderCard.payCashOnDelivery",
+  CARD_ON_DELIVERY: "publicOrderCard.payCardOnDelivery",
+  PIX_ON_DELIVERY: "publicOrderCard.payPixOnDelivery",
+  VOUCHER_ON_DELIVERY: "publicOrderCard.payVoucherOnDelivery",
+  PIX_ONLINE: "publicOrderCard.payPixOnline",
+  CARD_ONLINE: "publicOrderCard.payCardOnline",
 };
 
 /**
@@ -129,14 +130,20 @@ function repeatCount(ticket: PublicOrderTicket) {
  * CONGELADO do servidor em vez de recalculado aqui porque o que o entregador
  * precisa levar e o que foi PROMETIDO ao cliente, nao um numero novo.
  */
-function cashLineOf(ticket: PublicOrderTicket): string | null {
+function cashLineOf(
+  ticket: PublicOrderTicket,
+  t: TFunction,
+): string | null {
   if (ticket.paymentIntent !== "CASH_ON_DELIVERY") return null;
   const tendered = ticket.cashTenderedCents;
-  if (typeof tendered !== "number") return "Sem troco — leva contado";
+  if (typeof tendered !== "number") return t("publicOrderCard.noChange");
   const change = ticket.cashChangeCents;
   return typeof change === "number"
-    ? `Troco para ${money(tendered)} — levar ${money(change)}`
-    : `Troco para ${money(tendered)}`;
+    ? t("publicOrderCard.change", {
+        tendered: money(tendered),
+        change: money(change),
+      })
+    : t("publicOrderCard.changeNoAmount", { tendered: money(tendered) });
 }
 
 /**
@@ -425,12 +432,12 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
            * Tudo isto ja vinha na resposta e morria antes do primeiro pixel.
            */
           const channelLabel = ticket.channel
-            ? CHANNEL_LABEL[ticket.channel]
+            ? t(CHANNEL_LABEL[ticket.channel])
             : null;
           const paymentLabel = ticket.paymentIntent
-            ? PAYMENT_LABEL[ticket.paymentIntent]
+            ? t(PAYMENT_LABEL[ticket.paymentIntent])
             : null;
-          const cashLine = cashLineOf(ticket);
+          const cashLine = cashLineOf(ticket, t);
           const deliveryMeta = deliveryMetaOf(ticket);
           const repeats = repeatCount(ticket);
           const shakyAddress = addressIsShaky(ticket);
@@ -462,7 +469,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
                     veredito — o cartao nao recusa ninguem sozinho. */}
                   {repeats > 1 ? (
                     <span className="sfi__chip sfi__chip--repeat">
-                      {repeats}º pedido deste cliente na última hora
+                      {t("publicOrderCard.repeatCustomer", { count: repeats })}
                     </span>
                   ) : null}
                 </div>
@@ -497,8 +504,9 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
                     decide que vale um telefonema antes de o entregador sair. */}
                   {shakyAddress ? (
                     <p className="sfi__address-warn">
-                      Endereço aproximado (~{ticket.precisionMeters} m) —
-                      confirme por telefone antes de despachar.
+                      {t("publicOrderCard.impreciseAddress", {
+                        meters: ticket.precisionMeters,
+                      })}
                     </p>
                   ) : null}
                 </div>
@@ -597,7 +605,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
                     disabled={accept.isPending}
                     onClick={() => accept.mutate(ticket.id)}
                   >
-                    Aceitar e enviar à cozinha
+                    {t("publicOrderCard.accept")}
                   </button>
                 </div>
               )}
