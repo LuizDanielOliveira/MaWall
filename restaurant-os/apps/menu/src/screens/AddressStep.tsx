@@ -9,6 +9,7 @@ import {
 } from "../state/quote-session";
 import { money } from "../format";
 import { prefersReducedMotion } from "../state/motion";
+import { Icon } from "../components/Icon";
 import { PriceTicker } from "../components/PriceTicker";
 import { t } from "../strings";
 import { BlockedArrow } from "./CheckoutScreen";
@@ -405,22 +406,45 @@ export function AddressStep({
       id="conteudo-principal"
       role="main"
       aria-labelledby="address-title"
-      className="shop-wrap"
+      className="shop-wrap shop-address"
       onSubmit={handleSubmit}
       noValidate
     >
-      <div style={{ paddingTop: "1.25rem" }}>
-        {/* `h1`, e nao `h2`: e o titulo DESTE passo, e e para ele que o foco
-            vai na troca de tela. Um `h2` solto deixava a pagina sem cabecalho
-            de nivel 1 no unico passo em que o cabecalho da loja nao aparece. */}
-        <h1
-          id="address-title"
-          className="shop-section__title"
-          data-step-title="address"
-          tabIndex={-1}
+      {/*
+        O CABECALHO DE PASSO (B-04) — o mesmo do fechamento: voltar no
+        circulo, titulo do passo, modalidade embaixo. O endereco era o unico
+        passo sem cabecalho, e o Voltar morava num botao fantasma no FIM da
+        pagina — depois de todos os campos, no lugar onde ninguem procura uma
+        saida. `h1`, e nao `h2`: e o titulo DESTE passo, e e para ele que o
+        foco vai na troca de tela.
+      */}
+      <header className="shop-co__head">
+        <button
+          type="button"
+          className="shop-co__back"
+          onClick={onBack}
+          aria-label={t.address.back}
         >
-          {t.address.title}
-        </h1>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14.4 4.8l-7.2 7.2 7.2 7.2" />
+          </svg>
+        </button>
+        <div>
+          <h1 id="address-title" data-step-title="address" tabIndex={-1}>
+            {t.address.title}
+          </h1>
+          <p>{t.fulfillment.delivery}</p>
+        </div>
+      </header>
+
+      <div className="shop-address__body">
+        {/* Os campos como bloco-cartao (B-05): a mesma superficie dos blocos
+            do fechamento — o passo deixa de ser uma lista solta na pagina. */}
+        <section className="shop-co__block">
+        <h2 className="shop-co__blocktitle">
+          <Icon name="pin" />
+          {t.checkout.addressTitle}
+        </h2>
 
         <label className="shop-field">
           <span className="shop-field__label">{t.address.postalCodeLabel}</span>
@@ -527,33 +551,42 @@ export function AddressStep({
           />
           <p className="shop-field__hint">{t.address.referenceHint}</p>
         </label>
-
-        {allowMap ? (
-          <button
-            type="button"
-            className="shop-btn shop-btn--ghost"
-            style={{ marginTop: "1rem" }}
-            onClick={requestLocation}
-            disabled={locating}
-          >
-            {locating ? t.address.locating : t.address.useLocation}
-          </button>
-        ) : null}
-
-        {allowMap && locationNote ? (
-          <p className="shop-note" role="status">
-            {locationNote}
-          </p>
-        ) : null}
+        </section>
 
         {/* O passo que evita o erro mais caro da operacao: entregar na porta
-            errada. So aparece quando ha coordenada — sem ela, o mapa mentiria. */}
-        {allowMap && quote?.coordinate ? (
-          <PinConfirm
-            center={quote.coordinate}
-            preciseEnough={quote.precision.preciseEnough}
-            onPin={(coordinate) => patch({ pin: coordinate })}
-          />
+            errada. O bloco existe sempre que o mapa e permitido; o quadro do
+            mapa dentro dele so aparece quando ha coordenada — sem ela, o mapa
+            mentiria. */}
+        {allowMap ? (
+          <section className="shop-co__block">
+            <h2 className="shop-co__blocktitle">
+              <Icon name="navigation" />
+              {t.address.pinTitle}
+            </h2>
+
+            <button
+              type="button"
+              className="shop-btn shop-btn--ghost"
+              onClick={requestLocation}
+              disabled={locating}
+            >
+              {locating ? t.address.locating : t.address.useLocation}
+            </button>
+
+            {locationNote ? (
+              <p className="shop-note" role="status">
+                {locationNote}
+              </p>
+            ) : null}
+
+            {quote?.coordinate ? (
+              <PinConfirm
+                center={quote.coordinate}
+                preciseEnough={quote.precision.preciseEnough}
+                onPin={(coordinate) => patch({ pin: coordinate })}
+              />
+            ) : null}
+          </section>
         ) : null}
 
         {/*
@@ -585,8 +618,7 @@ export function AddressStep({
               ) : null}
               <button
                 type="button"
-                className="shop-btn shop-btn--ghost"
-                style={{ marginTop: "0.75rem" }}
+                className="shop-btn shop-btn--ghost shop-mt-3"
                 onClick={onPickup}
               >
                 {t.address.switchToPickup}
@@ -645,8 +677,7 @@ export function AddressStep({
               <div>
                 <button
                   type="button"
-                  className="shop-btn shop-btn--ghost"
-                  style={{ marginTop: "0.75rem" }}
+                  className="shop-btn shop-btn--ghost shop-mt-3"
                   onClick={() => location.reload()}
                 >
                   {t.address.reload}
@@ -660,8 +691,7 @@ export function AddressStep({
               <div>
                 <button
                   type="button"
-                  className="shop-btn shop-btn--ghost"
-                  style={{ marginTop: "0.75rem" }}
+                  className="shop-btn shop-btn--ghost shop-mt-3"
                   onClick={onPickup}
                 >
                   {t.address.switchToPickup}
@@ -670,15 +700,6 @@ export function AddressStep({
             ) : null}
           </div>
         ) : null}
-
-        <button
-          type="button"
-          className="shop-btn shop-btn--ghost"
-          style={{ marginTop: "1rem" }}
-          onClick={onBack}
-        >
-          {t.address.back}
-        </button>
       </div>
 
       <div className="shop-bar">
@@ -912,8 +933,8 @@ function PinConfirm({
 
   return (
     <div className="shop-pin shop-step-in">
-      <span className="shop-field__label">{t.address.pinTitle}</span>
-
+      {/* O titulo do passo subiu para o titulo do BLOCO (B-05): repetir a
+          mesma frase aqui dentro era a tela com duas vozes. */}
       {showMap ? (
         <>
           <div className={`shop-map ${adjusting ? "shop-map--adjust" : ""}`}>
@@ -1016,10 +1037,14 @@ function PinConfirm({
           <p className="shop-map__credit">{t.address.pinCredit}</p>
         </>
       ) : (
-        // Sem token — ou com a imagem QUEBRADA — o mapa some e a tela
-        // CONTINUA: o endereco em texto com o pedido de conferencia resolve o
-        // pedido do mesmo jeito.
-        <p className="shop-field__hint">{t.address.mapUnavailable}</p>
+        // Sem token — ou com a imagem QUEBRADA — o mapa vira um QUADRO com a
+        // MESMA proporcao (B-11): a tela continua, o endereco em texto
+        // resolve o pedido, e nada abaixo pula de lugar quando o mapa que
+        // nunca vem deixa de ser esperado.
+        <div className="shop-map--absent">
+          <Icon name="map-off" />
+          <p>{t.address.mapUnavailable}</p>
+        </div>
       )}
 
       {/* Sem mapa NAO existe ajuste — e mandar "ajuste o ponto" sem botao de
@@ -1079,8 +1104,7 @@ function PinConfirm({
           </p>
           <button
             type="button"
-            className="shop-btn shop-btn--ghost"
-            style={{ marginTop: "0.75rem" }}
+            className="shop-btn shop-btn--ghost shop-mt-3"
             onClick={() => setAdjusting(true)}
           >
             {t.address.pinAdjust}

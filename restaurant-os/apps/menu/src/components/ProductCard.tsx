@@ -232,8 +232,8 @@ function ProductImage({ item }: { item: MenuItem }) {
 
 function PlusGlyph() {
   return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path d="M10 5v10M5 10h10" />
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 6v12M6 12h12" />
     </svg>
   );
 }

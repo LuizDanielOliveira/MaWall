@@ -182,8 +182,19 @@ export const t = {
     // cliente achar que o site quebrou.
   },
 
+  // A faixa global de conexão. Diz o que CONTINUA funcionando e o que espera:
+  // sem isso, a página parada parece quebrada — e quebrada é culpa do site.
+  offline: {
+    banner:
+      "Você está sem conexão. O cardápio continua visível; envio e atualização voltam com a internet.",
+  },
+
   checkout: {
     pageTitle: "Finalizar pedido",
+    // Os chips de etapa do desktop (mockup Tela 05): a sacola já foi, o
+    // pagamento é agora. Uma palavra cada — são marcos, não frases.
+    stepBag: "Sacola",
+    stepPayment: "Pagamento",
     whoTitle: "Quem vai receber",
     payTitle: "Como você vai pagar",
     // O bloco do endereço no fechamento. O título diz O QUE o bloco guarda e o

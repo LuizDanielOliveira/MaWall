@@ -535,18 +535,18 @@ function useStickyHeader() {
 
 function SearchGlyph() {
   return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <circle cx="9" cy="9" r="5.5" />
-      <path d="M13 13l4 4" />
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="10.8" cy="10.8" r="6.6" />
+      <path d="M15.6 15.6l4.8 4.8" />
     </svg>
   );
 }
 
 function BagGlyph() {
   return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path d="M4.5 6.5h11l-1 9.5h-9l-1-9.5Z" />
-      <path d="M7.5 6.5V5a2.5 2.5 0 0 1 5 0v1.5" />
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M5.4 7.8h13.2l-1.2 11.4h-10.8l-1.2-11.4Z" />
+      <path d="M9 7.8V6a3 3 0 0 1 6 0v1.8" />
     </svg>
   );
 }

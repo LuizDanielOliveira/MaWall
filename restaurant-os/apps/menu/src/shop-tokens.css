@@ -75,6 +75,34 @@
   --store-text-price: 1rem;
   --store-text-price-lg: 1.25rem;
 
+  /*
+   * ── Ritmo vertical e entreletra (Rodada 2) ──────────────────────────
+   * O "sussurro" desta loja NUNCA vem de fonte menor (o piso invariante de
+   * shop-accessibility.css nao deixa) — vem de CAIXA ALTA + entreletra +
+   * peso + cor. Estes tokens sao a gramatica unica disso:
+   *   track-label  toda etiqueta uppercase usa ESTA entreletra, nenhuma outra;
+   *   track-tight  titulos display fecham com ESTA, adeus -0.01/-0.015/-0.02
+   *                sorteados por componente;
+   *   lh-*         tres alturas de linha: display, titulo, corpo.
+   * Independentes de tema de proposito — nao entram nos blocos escuros.
+   */
+  --store-track-label: 0.06em;
+  --store-track-tight: -0.02em;
+  --store-lh-display: 1.15;
+  --store-lh-title: 1.25;
+  --store-lh-body: 1.55;
+
+  /*
+   * ── Iconografia (Rodada 2) ──────────────────────────────────────────
+   * QUATRO caixas de icone, e nenhuma outra: 16, 20, 24 e 36px. A base
+   * unica de traco (1.75, round, non-scaling) mora em shop-v2.css; aqui so
+   * as medidas. Independentes de tema.
+   */
+  --store-icon-sm: 1rem;
+  --store-icon-md: 1.25rem;
+  --store-icon-lg: 1.5rem;
+  --store-icon-xl: 2.25rem;
+
   /* ── Ritmo: grade de 4px ─────────────────────────────────────────────── */
   --store-space-1: 0.25rem;
   --store-space-2: 0.5rem;

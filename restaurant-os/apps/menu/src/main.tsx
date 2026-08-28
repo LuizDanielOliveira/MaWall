@@ -17,6 +17,10 @@ import "./shop.css";
 // este acrescenta a vitrine nova sem colidir de nome.
 import "./shop-v2.css";
 import "./shop-checkout.css";
+// A camada da Rodada 2 (faixa offline, toasts, esqueletos, duas colunas da
+// confirmacao): depois das folhas de tela para poder vence-las por ordem, e
+// antes dos invariantes de acesso, que continuam com a ultima palavra.
+import "./shop-rodada2.css";
 import "./error-boundary.css";
 // Ultimo de proposito: estes sao invariantes de acesso/reflow, nao um tema.
 import "./shop-accessibility.css";

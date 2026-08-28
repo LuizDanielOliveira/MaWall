@@ -22,7 +22,45 @@
   --shop-aside: 22rem;
 }
 
+/*
+ * O RITMO DO CORPO (Rodada 2, §4.3): 1.55 de linha e +0.005em de entreletra.
+ * O invariante de acessibilidade poe `line-height: 1.5` em `.shop` (0,1,0)
+ * carregando por ultimo; a classe dobrada (0,2,0) vence por especificidade
+ * sem tocar naquele arquivo — o padrao da casa.
+ */
+.shop.shop {
+  line-height: var(--store-lh-body);
+  letter-spacing: 0.005em;
+}
 
+/*
+ * A BASE UNICA DE ICONE (Rodada 2, A-06). Eram 14 conjuntos de SVG inline com
+ * 8 espessuras (1.5-2.4) e peso optico INVERTIDO (o check de 12px mais grosso
+ * que a marca de 28px). Aqui TODO icone da loja passa a falar com um traco so:
+ * 1.75, pontas e juntas redondas, sempre currentColor. `non-scaling-stroke`
+ * (nos FILHOS — a propriedade nao herda) iguala o traco em qualquer caixa e
+ * torna o viewBox 20/24 irrelevante.
+ *
+ * Duas excecoes, de proposito:
+ *   .shop-map__pin    desenho cheio (fill) com sombra propria, nao icone de traco;
+ *   .shop-pay__glyph  pinta stroke com var propria (brand-strong sobre o circulo
+ *                     suave) — a troca para currentColor e da Rodada 2B; ate la
+ *                     o comportamento visual dele se preserva byte a byte.
+ *
+ * A especificidade (0,2,1) vence os ajustes antigos de (0,1,1) — e por isso as
+ * declaracoes de stroke-width/linecap espalhadas puderam ser apagadas junto.
+ */
+.shop svg:not(.shop-map__pin):not(.shop-pay__glyph) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.shop svg:not(.shop-map__pin):not(.shop-pay__glyph) :where(path, circle, rect, line, polyline, polygon) {
+  vector-effect: non-scaling-stroke;
+}
 
 .shop-sr {
   position: absolute;
@@ -451,14 +489,10 @@
   cursor: pointer;
 }
 
+/* Caixa md; o traco vem da base unica de icone. */
 .shop-sticky__action svg {
-  width: 1.125rem;
-  height: 1.125rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  width: var(--store-icon-md);
+  height: var(--store-icon-md);
 }
 
 .shop-sticky__action.is-order {
@@ -586,7 +620,7 @@
 
 .shop-cats__item em {
   font-style: normal;
-  font-size: 0.6875rem;
+  /* Sem font-size: o piso invariante (em = 0.875rem !important) decide. */
   color: var(--ros-ink-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -662,8 +696,10 @@
   box-shadow: 0 0 0 3px var(--ros-brand-soft);
 }
 
-/* A lupa e da MARCA — o filho direto poupa o X de limpar, que e muted. */
-.shop-search__field > svg {
+/* A lupa e da MARCA — o filho direto poupa o X de limpar, que e muted. Os
+   tres elos EMPATAM com a base unica de icone em (0,3,1) e vencem por ordem
+   de fonte (esta regra vem depois dela no arquivo). */
+.shop .shop-search .shop-search__field > svg {
   stroke: var(--ros-brand);
 }
 
@@ -674,14 +710,11 @@
   opacity: 1;
 }
 
+/* Caixa md; o traco vem da base unica de icone. */
 .shop-search__field svg {
   flex: 0 0 auto;
-  width: 1.125rem;
-  height: 1.125rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
+  width: var(--store-icon-md);
+  height: var(--store-icon-md);
 }
 
 .shop-search__field input {
@@ -707,7 +740,9 @@
   height: 1.75rem;
   border-radius: 50%;
   border: 0;
-  background: var(--shop-elev-2);
+  /* Tinta de 10% do ink no lugar do elevado (K10): o elevado media 1,11:1
+     contra o campo e o X sumia nos dois temas. */
+  background: color-mix(in srgb, var(--store-text) 10%, transparent);
   color: var(--ros-ink-muted);
   cursor: pointer;
 }
@@ -737,7 +772,10 @@
   font-family: var(--ros-font-display);
   font-size: var(--store-text-section);
   font-weight: 700;
-  letter-spacing: -0.015em;
+  /* Entreletra e linha de DISPLAY unificadas (§4.3): todo titulo de secao
+     fecha com o mesmo par de tokens, adeus -0.015 sorteado por componente. */
+  letter-spacing: var(--store-track-tight);
+  line-height: var(--store-lh-display);
   color: var(--ros-ink);
 }
 
@@ -774,7 +812,9 @@
 .shop-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.5rem;
+  /* 12px (§4.4): com sombra em todo card, a 8px as sombras se tocavam e a
+     grade virava uma mancha continua. */
+  gap: 0.75rem;
 }
 
 @media (min-width: 48rem) {
@@ -887,15 +927,17 @@
 }
 
 .shop-card__name {
-  font-size: 0.9375rem;
+  /* text-item (§4.3): o NOME DO PRATO era menor que o corpo da pagina — o
+     produto sussurrava na propria vitrine. */
+  font-size: var(--store-text-item);
   font-weight: 650;
   color: var(--ros-ink);
-  line-height: 1.25;
+  line-height: var(--store-lh-title);
 }
 
 .shop-card__desc {
   font-size: 0.8125rem;
-  line-height: 1.35;
+  line-height: 1.45;
   color: var(--ros-ink-muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -918,9 +960,9 @@
 
 .shop-card__state {
   font-style: normal;
-  font-size: 0.6875rem;
+  /* Sem font-size: o piso invariante (em = 0.875rem !important) decide. */
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: var(--store-track-label);
   text-transform: uppercase;
   color: var(--ros-danger-strong);
 }
@@ -1034,13 +1076,10 @@
     transform 120ms var(--shop-ease);
 }
 
+/* Caixa md; o traco vem da base unica de icone. */
 .shop-card__add svg {
-  width: 1.25rem;
-  height: 1.25rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
+  width: var(--store-icon-md);
+  height: var(--store-icon-md);
 }
 
 .shop-card__add:hover {
@@ -1129,7 +1168,7 @@
 }
 .shop-order__info em {
   font-style: normal;
-  font-size: 0.75rem;
+  /* Sem font-size: o piso invariante (em = 0.875rem !important) decide. */
   color: var(--ros-ink-muted);
 }
 
@@ -1201,6 +1240,7 @@
 .shop-order__row strong {
   font-size: var(--store-text-price-lg);
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--ros-ink);
   font-variant-numeric: tabular-nums;
 }
@@ -1277,13 +1317,10 @@
   cursor: default;
 }
 
+/* Caixa sm; o traco vem da base unica de icone. */
 .shop-stepper button svg {
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
+  width: var(--store-icon-sm);
+  height: var(--store-icon-sm);
 }
 
 .shop-stepper b {
@@ -1381,7 +1418,7 @@
 }
 .shop-orderbar__label em {
   font-style: normal;
-  font-size: 0.6875rem;
+  /* Sem font-size: o piso invariante (em = 0.875rem !important) decide. */
   font-weight: 500;
   opacity: 0.85;
 }
@@ -1561,13 +1598,10 @@
   cursor: pointer;
 }
 
+/* Caixa md; o traco vem da base unica de icone. */
 .shop-sheet__close svg {
-  width: 1.125rem;
-  height: 1.125rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
+  width: var(--store-icon-md);
+  height: var(--store-icon-md);
 }
 
 .shop-sheet__body {
@@ -1641,7 +1675,7 @@
 
 .shop-conf__price em {
   font-style: normal;
-  font-size: 0.75rem;
+  /* Sem font-size: o piso invariante (em = 0.875rem !important) decide. */
   font-weight: 500;
   color: var(--ros-ink-faint);
 }
@@ -1668,40 +1702,75 @@
   gap: 0.75rem;
 }
 
+/*
+ * STEPPER NA ALTURA DO CTA (C16): 38px ao lado de um botao de 52px parecia
+ * acessorio de outra tela. O trilho sobe para 3.25rem, cada botao vira um
+ * alvo cheio de 44px e o numero acompanha em 1rem.
+ */
+.shop-conf__foot .shop-stepper {
+  min-height: 3.25rem;
+  padding: 0 0.25rem;
+}
+
+.shop-conf__foot .shop-stepper button {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.shop-conf__foot .shop-stepper b {
+  min-width: 1.5rem;
+  font-size: 1rem;
+}
+
 /* --- Campos ------------------------------------------------------------- */
 .shop-field {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  /* 8px (§4.4): o rotulo respira do campo na malha de 4, nao em 0.3rem. */
+  gap: 0.5rem;
 }
 
+/* Sem font-size nos tres (rotulo/dica/erro): o piso invariante decide
+   (label/p = 0.875rem !important) — as declaracoes de 0.75-0.8125rem que
+   moravam aqui eram mortas e mentiam o tamanho renderizado. */
 .shop-field__label {
-  font-size: 0.8125rem;
   font-weight: 650;
   color: var(--ros-ink);
 }
 .shop-field__hint {
-  font-size: 0.75rem;
   color: var(--ros-ink-muted);
 }
 .shop-field__error {
-  font-size: 0.75rem;
   font-weight: 600;
   color: var(--ros-danger-strong);
 }
 
+/*
+ * CAMPO COM PROFUNDIDADE (C6): o input tinha a MESMA superficie do bloco em
+ * que morava — a caixa so existia pela borda. Agora ele e um REBAIXO: fundo
+ * elevado + sombra interna, e a borda de controle (~3:1, WCAG 1.4.11)
+ * continua — no escuro a propria sombra interna ja carrega o anel dela.
+ */
 .shop-field input,
 .shop-field textarea {
   width: 100%;
   padding: 0.7rem 0.875rem;
   border-radius: var(--ros-radius-sm);
-  /* Controle pede a borda de ~3:1 — a strong (0,16) some no escuro. */
   border: 1px solid var(--store-border-ui);
-  background: var(--shop-elev-1);
+  background: var(--shop-elev-2);
+  box-shadow: var(--store-shadow-inset);
   color: var(--ros-ink);
   font: inherit;
   font-size: 1rem;
-  resize: vertical;
+}
+
+/* Duas linhas de observacao cabem SEM crescer (C7): altura de duas linhas
+   desde o primeiro render e sem alca de resize — caixa que muda de tamanho
+   debaixo do dedo e salto de layout gratuito. */
+.shop-field textarea {
+  min-height: 5.5rem;
+  resize: none;
+  line-height: 1.45;
 }
 
 .shop-field input:focus-visible,
@@ -1861,7 +1930,7 @@
 }
 .shop-pay__text em {
   font-style: normal;
-  font-size: 0.75rem;
+  /* Sem font-size: o piso invariante (em = 0.875rem !important) decide. */
   color: var(--ros-ink-muted);
 }
 
@@ -1912,26 +1981,43 @@
 }
 
 /* --- Estados ------------------------------------------------------------ */
+/*
+ * O VAZIO E UMA TELA, nao um rodape (E1/E2): centrado, em superficie com
+ * sombra — a moldura tracejada dizia "rascunho" exatamente quando a loja
+ * precisava parecer inteira. O icone em circulo e a variante de cardapio
+ * vazio pedem markup (Rodada 2B); aqui entra tudo que o CSS alcanca nos
+ * seletores existentes.
+ */
 .shop-empty {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  text-align: center;
   gap: 0.35rem;
-  padding: 2rem 1rem;
+  padding: 2.5rem 1.5rem;
   border-radius: var(--ros-radius-md);
-  border: 1px dashed var(--ros-border-strong);
+  border: 1px solid transparent;
+  background: var(--shop-elev-1);
+  box-shadow: var(--store-shadow-sm);
 }
 
+/* O tamanho e do piso invariante (p); a VOZ de titulo vem da display + peso. */
 .shop-empty__title {
   margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 650;
+  font-family: var(--ros-font-display);
+  font-weight: 700;
   color: var(--ros-ink);
 }
 .shop-empty__body {
   margin: 0 0 0.5rem;
-  font-size: 0.8125rem;
+  max-width: 26rem;
   color: var(--ros-ink-muted);
+}
+
+/* A acao do vazio e um convite, nao a barra de CTA: largura do conteudo. */
+.shop-empty .shop-btn {
+  width: auto;
+  padding: 0 1.25rem;
 }
 
 .shop-notice {
@@ -1950,9 +2036,20 @@
 .shop-notice span {
   color: var(--ros-ink-muted);
 }
+/*
+ * LOJA FECHADA E UM AVISO, nao um cinza de rodape (E3): warning a 12% SOBRE A
+ * SUPERFICIE (mix solido — sobre transparente o gate nao mede o contraste do
+ * texto por cima), com a manchete em 1rem/700. O relogio no circulo e a linha
+ * "abre as HH:MM" pedem markup e dado (Rodada 2B / C-01).
+ */
 .shop-notice.is-closed {
-  background: color-mix(in srgb, var(--ros-ink) 6%, transparent);
-  border: 1px solid var(--ros-border);
+  background: color-mix(in srgb, var(--store-warning) 12%, var(--ros-surface));
+  border: 1px solid color-mix(in srgb, var(--store-warning) 35%, transparent);
+}
+
+.shop-notice.is-closed strong {
+  font-size: 1rem;
+  font-weight: 700;
 }
 
 /* ---------------------------------------------------------------------------
@@ -2058,7 +2155,10 @@
   cursor: pointer;
 }
 
-/* Aviso de mudanca no pedido: precisa ser lido, nao decorado. */
+/* Aviso de mudanca no pedido: precisa ser lido, nao decorado. O `#b7791f`
+   cru que morava aqui era o UNICO hex semantico fora dos tokens — e sumia no
+   escuro; `--store-warning` acompanha o tema (E10). Fundo em mix SOLIDO
+   sobre a superficie para o contraste do texto continuar mensuravel. */
 .shop-changed {
   display: flex;
   flex-direction: column;
@@ -2066,8 +2166,8 @@
   padding: 0.875rem;
   margin-bottom: 0.875rem;
   border-radius: var(--ros-radius-md);
-  border: 1px solid color-mix(in srgb, #b7791f 40%, var(--ros-border));
-  background: color-mix(in srgb, #b7791f 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--store-warning) 40%, var(--ros-border));
+  background: color-mix(in srgb, var(--store-warning) 10%, var(--ros-surface));
 }
 
 .shop-changed strong {
@@ -2388,9 +2488,9 @@
 .shop-recent__title {
   margin: 0;
   font-family: var(--ros-font-display);
-  font-size: 0.8125rem;
+  /* Sem font-size: o piso invariante (p = 0.875rem !important) decide. */
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--store-track-label);
   text-transform: uppercase;
   color: var(--ros-ink-faint);
 }
@@ -2568,10 +2668,10 @@
   }
 }
 
-/* "a partir de" — acompanha o numero, nao compete com ele. */
+/* "a partir de" — acompanha o numero, nao compete com ele. Sem font-size:
+   o piso invariante (em = 0.875rem !important) decide. */
 .shop-card__from {
   margin-inline-end: 0.3rem;
-  font-size: var(--store-text-label);
   font-style: normal;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -2600,9 +2700,9 @@
 
 .shop-min__fill-title {
   margin: 0 0 var(--store-space-2);
-  font-size: var(--store-text-label);
+  /* Sem font-size: o piso invariante (p = 0.875rem !important) decide. */
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--store-track-label);
   text-transform: uppercase;
   color: var(--store-text-faint);
 }
@@ -2664,6 +2764,9 @@
   font-family: var(--store-font-display);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  /* Numeral display fecha um fio (§4.3): e a diferenca entre "corpo em
+     negrito" e um PRECO. */
+  letter-spacing: -0.01em;
 }
 
 /*
@@ -2697,15 +2800,16 @@
  */
 .shop-section__flag {
   /* Sem align-self: o titulo alinha por BASELINE, e o selo entra na mesma
-     linha de leitura do nome em vez de flutuar no centro geometrico. */
+     linha de leitura do nome em vez de flutuar no centro geometrico.
+     Sem font-size: o piso de span (max(0.875rem, 1em)) decide — a declaracao
+     de etiqueta que morava aqui era morta. Entreletra do token unico. */
   padding: 0.15rem 0.5rem;
   border-radius: var(--store-radius-pill);
   background: var(--store-brand-soft);
   color: var(--store-brand-strong);
   font-family: var(--store-font-ui);
-  font-size: var(--store-text-label);
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--store-track-label);
   text-transform: uppercase;
 }
 
@@ -2716,7 +2820,8 @@
  */
 .shop-card__prep {
   font-family: var(--store-font-ui);
-  font-size: var(--store-text-label);
+  /* Sem font-size: o piso de span (max(0.875rem, 1em)) decide — a etiqueta
+     declarada aqui era morta e o selo ja renderizava 15px. */
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--store-text-muted);
@@ -3028,20 +3133,26 @@
  * cotacao esta EM VOO. Shimmer no repouso prometeria um carregamento que nao
  * esta acontecendo. O gradiente nunca e ancestral de texto: a barra e vazia.
  */
+/* O elevado sobre o cartao media 1,01:1 no claro e 1,11:1 no escuro (E6): o
+   lugar reservado do valor era INVISIVEL nos dois temas. Tinta de 8% do ink
+   composta sobre a superficie — visivel e theme-aware sem bloco escuro. */
 .shop-quote__slot {
   display: inline-block;
   inline-size: 4.5rem;
   block-size: 1rem;
   border-radius: var(--store-radius-pill);
-  background: var(--shop-elev-2);
+  background: color-mix(in srgb, var(--store-text) 8%, var(--store-surface));
 }
 
+/* O shimmer varre entre a tinta e a superficie — de novo, visivel nos dois
+   temas (o escuro ainda ganha stops proprios na secao de tema, onde a
+   distancia entre superficies e menor). A barra nunca contem texto. */
 .shop-quote__slot.is-live {
   background: linear-gradient(
     90deg,
-    var(--ros-surface-soft) 25%,
-    var(--ros-surface) 50%,
-    var(--ros-surface-soft) 75%
+    color-mix(in srgb, var(--store-text) 8%, var(--store-surface)) 25%,
+    var(--store-surface) 50%,
+    color-mix(in srgb, var(--store-text) 8%, var(--store-surface)) 75%
   );
   background-size: 200% 100%;
   animation: shop-shimmer 1.4s linear infinite;
@@ -3145,6 +3256,62 @@
   }
 }
 
+/* Os cartoes que a Onda Beleza nao alcancou ganham o MESMO fio (Rodada 2):
+   cotacao, mapa, aviso neutro e estado vazio. O `:not(.is-danger)` poupa a
+   borda de perigo da cotacao — esta regra (0,3,0) a venceria. */
+:root[data-theme='dark'] .shop-quote:not(.is-danger),
+:root[data-theme='dark'] .shop-map,
+:root[data-theme='dark'] .shop-empty {
+  border-color: var(--store-hairline);
+}
+
+:root[data-theme='dark'] .shop-note {
+  box-shadow:
+    0 0 0 1px var(--store-hairline),
+    var(--store-shadow-sm);
+}
+
+/* O shimmer do esqueleto (E6): elevado sobre superficie media 1,11:1 — o
+   carregamento era INVISIVEL no escuro. Stops proprios, medidos para o tema. */
+:root[data-theme='dark'] .shop-skeleton,
+:root[data-theme='dark'] .shop-quote__slot.is-live {
+  background: linear-gradient(90deg, #26242b 25%, #34313b 50%, #26242b 75%);
+  background-size: 200% 100%;
+}
+
+/* O toast de desfazer (E9): a tinta invertida virava um SLAB branco de 13:1
+   gritando no tema escuro. Superficie elevada + anel + sombra grande. */
+:root[data-theme='dark'] .shop-undo {
+  background: var(--store-surface-raised);
+  color: var(--store-text);
+  box-shadow:
+    0 0 0 1px rgba(245, 241, 234, 0.14),
+    var(--store-shadow-lg);
+}
+
+/* O veu que assenta a capa (K12) escurece com a COR DA PAGINA do tema — o
+   marrom do claro sobre foto no escuro virava mancha sepia. */
+:root[data-theme='dark'] .shop-cover__scrim {
+  background: linear-gradient(
+    to top,
+    rgba(23, 22, 26, 0.55),
+    rgba(23, 22, 26, 0) 45%
+  );
+}
+
+/* O veu da camada (K13): 0.52 de um marrom claro nao separa grafite de
+   grafite — 0.72 preto separa; o anel devolve a borda do painel que a
+   sombra preta nao desenha. */
+:root[data-theme='dark'] .shop-sheet {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+:root[data-theme='dark'] .shop-sheet__panel {
+  box-shadow:
+    0 0 0 1px var(--store-hairline),
+    var(--ros-shadow-lg);
+}
+
 @media (prefers-color-scheme: dark) {
   :root[data-theme='auto'] .shop-card {
     border-color: var(--store-hairline);
@@ -3175,6 +3342,50 @@
       background: var(--store-surface-raised);
       border-color: rgba(245, 241, 234, 0.16);
     }
+  }
+
+  :root[data-theme='auto'] .shop-quote:not(.is-danger),
+  :root[data-theme='auto'] .shop-map,
+  :root[data-theme='auto'] .shop-empty {
+    border-color: var(--store-hairline);
+  }
+
+  :root[data-theme='auto'] .shop-note {
+    box-shadow:
+      0 0 0 1px var(--store-hairline),
+      var(--store-shadow-sm);
+  }
+
+  :root[data-theme='auto'] .shop-skeleton,
+  :root[data-theme='auto'] .shop-quote__slot.is-live {
+    background: linear-gradient(90deg, #26242b 25%, #34313b 50%, #26242b 75%);
+    background-size: 200% 100%;
+  }
+
+  :root[data-theme='auto'] .shop-undo {
+    background: var(--store-surface-raised);
+    color: var(--store-text);
+    box-shadow:
+      0 0 0 1px rgba(245, 241, 234, 0.14),
+      var(--store-shadow-lg);
+  }
+
+  :root[data-theme='auto'] .shop-cover__scrim {
+    background: linear-gradient(
+      to top,
+      rgba(23, 22, 26, 0.55),
+      rgba(23, 22, 26, 0) 45%
+    );
+  }
+
+  :root[data-theme='auto'] .shop-sheet {
+    background: rgba(0, 0, 0, 0.72);
+  }
+
+  :root[data-theme='auto'] .shop-sheet__panel {
+    box-shadow:
+      0 0 0 1px var(--store-hairline),
+      var(--ros-shadow-lg);
   }
 }
 

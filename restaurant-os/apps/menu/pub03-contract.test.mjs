@@ -254,9 +254,14 @@ test("clipboard e compartilhamento nunca falham em silencio", () => {
   const copy = read("./src/state/copy-text.ts");
   assert.match(done, /copyText\(charge\.qrCodeText\)/);
   assert.match(done, /copyText\(window\.location\.href\)/);
+  // Falha de copia continua INLINE e persistente (carrega a instrucao do
+  // caminho manual); o sucesso e a falha transitoria do compartilhar viraram
+  // toasts na Rodada 2 (B-02) — a prova mudou de forma, nao de substancia.
   assert.match(done, /copyError === "pix"[\s\S]*role="alert"/);
+  assert.match(done, /copyError === "link"[\s\S]*role="alert"/);
   assert.match(done, /navigator\.share/);
-  assert.match(done, /copyError === "link" \|\| copyError === "share"/);
+  assert.match(done, /showToast\("ok", t\.track\.linkCopied\)/);
+  assert.match(done, /showToast\("bad", t\.track\.shareFailed\)/);
   assert.match(copy, /document\.execCommand\('copy'\)/);
 });
 

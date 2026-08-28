@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { Fulfillment } from "../api";
+import { Icon } from "../components/Icon";
 import { prefersReducedMotion } from "../state/motion";
 import { t } from "../strings";
 
@@ -35,12 +36,19 @@ export function FulfillmentPicker({
   value,
   available,
   disabled = false,
+  blockTitle = false,
   onChange,
 }: {
   value: Fulfillment;
   /** O que a loja aceita hoje. Ausente = ainda carregando o cabecalho. */
   available: { pickup: boolean; delivery: boolean } | null;
   disabled?: boolean;
+  /**
+   * No fechamento a legend fala a gramatica dos titulos de bloco (B-06): a
+   * mesma tela nao pode ter duas vozes de titulo. No topo do cardapio segue o
+   * titulo de secao de sempre.
+   */
+  blockTitle?: boolean;
   onChange: (next: Fulfillment) => void;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -123,7 +131,12 @@ export function FulfillmentPicker({
 
   return (
     <fieldset className="shop-fulfillment" disabled={disabled}>
-      <legend className="shop-section__title">{t.fulfillment.title}</legend>
+      <legend
+        className={blockTitle ? "shop-co__blocktitle" : "shop-section__title"}
+      >
+        {blockTitle ? <Icon name="bag" /> : null}
+        {t.fulfillment.title}
+      </legend>
 
       <div className="shop-segment" ref={trackRef}>
         {/* O estado escolhido ja esta nos radios; o indicador e so o

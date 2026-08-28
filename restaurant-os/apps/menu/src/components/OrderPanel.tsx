@@ -482,12 +482,12 @@ export function Stepper({
         }
       >
         {removing ? (
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M4.5 6h11M8.5 6V4.5h3V6M6 6l.7 9.5h6.6L14 6M8.6 8.8l.3 4.4M11.4 8.8l-.3 4.4" />
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5.4 7.2h13.2M10.2 7.2V5.4h3.6v1.8M7.2 7.2l.84 11.4h7.92L16.8 7.2M10.32 10.56l.36 5.28M13.68 10.56l-.36 5.28" />
           </svg>
         ) : (
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M5 10h10" />
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 12h12" />
           </svg>
         )}
       </button>
@@ -498,8 +498,8 @@ export function Stepper({
         disabled={disabled}
         aria-label={t.item.increaseNamed(name)}
       >
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M10 5v10M5 10h10" />
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 6v12M6 12h12" />
         </svg>
       </button>
     </div>

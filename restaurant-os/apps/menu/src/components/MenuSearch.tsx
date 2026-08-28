@@ -81,17 +81,17 @@ export const MenuSearch = forwardRef<
 
 function SearchGlyph() {
   return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <circle cx="9" cy="9" r="5.5" />
-      <path d="M13 13l4 4" />
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="10.8" cy="10.8" r="6.6" />
+      <path d="M15.6 15.6l4.8 4.8" />
     </svg>
   );
 }
 
 function CloseGlyph() {
   return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path d="M6 6l8 8M14 6l-8 8" />
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" />
     </svg>
   );
 }

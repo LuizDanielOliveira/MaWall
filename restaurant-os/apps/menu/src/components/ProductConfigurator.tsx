@@ -351,8 +351,8 @@ export function ProductConfigurator({
 /** O check do grupo satisfeito. Acompanha a cor do chip (`currentColor`). */
 function CheckGlyph() {
   return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M5.4 12.6l4.2 4.2 9-9.6" />
     </svg>
   );
 }
