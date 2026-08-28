@@ -21,6 +21,10 @@ import "./shop-checkout.css";
 // confirmacao): depois das folhas de tela para poder vence-las por ordem, e
 // antes dos invariantes de acesso, que continuam com a ultima palavra.
 import "./shop-rodada2.css";
+// A ONDA PARIDADE: o mockup como espec literal. Depois de TODAS as folhas de
+// tela (vence por ordem de fonte) e antes dos invariantes de acesso, que
+// continuam com a ultima palavra.
+import "./shop-paridade.css";
 import "./error-boundary.css";
 // Ultimo de proposito: estes sao invariantes de acesso/reflow, nao um tema.
 import "./shop-accessibility.css";

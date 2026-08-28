@@ -1,0 +1,1168 @@
+/**
+ * ONDA PARIDADE — o mockup e a espec LITERAL (28/08/2026).
+ *
+ * Duas ondas de "acabamento" preservaram a estrutura antiga e o dono reprovou:
+ * "esta exatamente igual, nada como o mockup". Esta folha carrega a GEOMETRIA
+ * do mockup (scratchpad/mockup-loja-alvo.html) traduzida para os tokens reais:
+ * paper=--store-bg · card=--store-surface · field=--store-field ·
+ * chip=--store-chip · brand=--store-brand · ok-bg=--store-success-fill.
+ *
+ * Carregada DEPOIS de shop-rodada2.css e ANTES de shop-accessibility.css:
+ * vence as folhas de tela por ordem de fonte e nunca vence os invariantes.
+ * Onde um valor do mockup fura o piso invariavel (fonte <0.875rem, alvo
+ * <44px), vale o PISO — anotado regra a regra.
+ *
+ * Tema escuro: tudo aqui fala em token; os valores escuros moram nos DOIS
+ * blocos de shop-tokens.css. Nenhum hex de tema entra nesta folha.
+ */
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DELTA 1 — A SACOLA FLUTUANTE (Tela 01, .cartpill)
+   Pilula 58px com margens de ~14px, circulo CLARO com a contagem (42px),
+   rotulo 800, valor em display/tabular na ponta e sombra com anel da marca.
+   O gancho `.shop-orderbar__btn` e a mecanica (entrada com mola, fantasma de
+   saida, alvo do voo) ficam intactos — so a roupa muda.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* (0,2,0) de proposito: o piso de 44px do invariante entra por
+   min-block-size com (0,1,1) e venceria o min-height simples — e a pilula
+   ficaria no piso em vez dos 58px da Tela 01. */
+.shop .shop-orderbar__btn {
+  gap: 0.75rem;
+  min-height: 3.625rem; /* 58px — a reserva --shop-bar-height acompanha */
+  padding: 0 0.625rem 0 0.5rem; /* 10px dir · 8px esq, mockup literal */
+  /* Anel da marca por baixo da sombra media: e o que faz a pilula parecer
+     ACESA sobre o papel. Sombra pintada por estado, nao animada. */
+  box-shadow:
+    0 14px 34px var(--store-brand-ring),
+    var(--store-shadow-md);
+  transition:
+    transform var(--store-dur-standard) var(--store-ease),
+    box-shadow var(--store-dur-standard) var(--store-ease);
+}
+
+@media (hover: hover) {
+  .shop-orderbar__btn:hover {
+    transform: translateY(-2px);
+  }
+}
+
+.shop-orderbar__btn:active {
+  transform: translateY(0) scale(0.985);
+}
+
+/* O CIRCULO DA CONTAGEM vira o negativo da pilula: fundo on-brand, numero na
+   cor da marca — o par ja medido dos tokens, invertido (brand sobre
+   brand-contrast: 5,28:1 claro / 6,2:1 escuro), e que segue o accent da
+   filial sozinho. 42px, display 700. */
+.shop-orderbar__count {
+  min-width: 2.625rem;
+  height: 2.625rem;
+  background: var(--ros-on-brand);
+  color: var(--ros-brand);
+  font-family: var(--store-font-display);
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.shop-orderbar__label {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+/* O valor na ponta, em voz de preco (17px display) com o respiro de 12px. */
+.shop-orderbar__btn strong {
+  font-size: 1.0625rem;
+  padding-inline-end: 0.375rem;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DELTA 2 — "ABERTO AGORA" SOLIDA + PRAZO COM RELOGIO (.pill.ok / .pill)
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* Fundo CHEIO de sucesso com texto claro — par medido nos tokens
+   (success-onfill sobre success-fill: 7,39:1 claro / 6,56:1 escuro). */
+.shop-identity__ops .shop-state-dot.is-open {
+  background: var(--store-success-fill);
+  color: var(--store-success-onfill);
+  height: 1.875rem;
+  padding: 0 0.8125rem;
+}
+
+/* O ponto ganha o ANEL do mockup: um halo claro de 18% — grafismo sobre o
+   fundo solido, nunca texto. */
+.shop-identity__ops .shop-state-dot.is-open i {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
+}
+
+/* A pilula neutra do prazo vira o .pill do mockup: chip solido, sem moldura
+   — quem separa e a luminosidade do chip. Ink sobre --store-chip: 12,6:1
+   claro / 11,9:1 escuro (tokens). O relogio entra pelo TSX (Icon). */
+.shop-ops-pill {
+  gap: 0.375rem;
+  height: 1.875rem;
+  padding: 0 0.8125rem;
+  border-color: transparent;
+  background: var(--store-chip);
+  font-weight: 700;
+}
+
+.shop-ops-pill .shop-icon {
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DELTA 3 — O CARTAO DE IDENTIDADE (.idcard)
+   Logo REDONDA de 88px com borda 4px da cor do cartao sobrepondo o topo em
+   -34px, kicker uppercase acima do nome, nome em display grande. O cartao
+   deixa de ser uma fileira flex e vira o bloco do mockup.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.shop-identity__inner {
+  display: block;
+  /* 0 20px 18px do mockup — com TETO em vw, a defesa que as ondas anteriores
+     ja tinham medido: a 200% de texto o rem dobra, o botao "Informacoes"
+     (nowrap) soma 238px de min-content, e o cartao — item do flex-coluna
+     `.shop`, min-width auto — recusava encolher: 382px de scrollWidth num
+     viewport de 375 (gate, rodada 3; reproduzido no laboratorio). 5.2vw =
+     os 20px do mockup em 390px, e nao cresce com a fonte. */
+  padding: 0 min(1.25rem, 5.2vw) 1.125rem;
+  border-radius: 1.5rem; /* 24px */
+}
+
+/* A sobreposicao sobre a capa cresce para os -46px literais do mockup. */
+.shop-cover + .shop-identity {
+  margin-top: -2.875rem;
+}
+
+/* A LOGO: circulo de 88px, borda 4px do proprio cartao (e ela que "recorta"
+   a logo sobre a capa), subindo -34px alem do topo do cartao. */
+.shop-identity .shop-mark {
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 50%;
+  border: 4px solid var(--store-surface);
+  margin-top: -2.125rem;
+  box-shadow: var(--store-shadow-md);
+}
+
+.shop-skeleton--logo {
+  border-radius: 50%;
+}
+
+/* O KICKER: etiqueta uppercase apagada acima do nome. So existe quando o
+   payload traz descricao — conteudo real, nunca inventado. `p` e travado em
+   0.875rem pelo invariante; o sussurro vem de caixa+entreletra+peso+cor
+   (faint: 4,78:1 papel / 5,29:1 cartao). Uma linha só: e etiqueta. */
+.shop-identity__kicker {
+  margin: 0.875rem 0 0;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--store-text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* Largura intrinseca ZERO, largura real 100%: uma descricao longa em
+     nowrap nunca pode virar min-content do cartao — e o cartao e item de
+     flex e propagaria o excesso para a pagina inteira. */
+  inline-size: 0;
+  min-inline-size: 100%;
+}
+
+/* O NOME em display 27px/1.08/-0.025em (31px no desktop) — o clamp anda de um
+   ao outro. (0,3,0)+ para vencer o h1 do invariante, o padrao da casa. */
+.shop .shop-identity h1 {
+  margin-top: 0.1875rem;
+  font-size: clamp(1.6875rem, 1.55rem + 0.6vw, 1.9375rem);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+}
+
+.shop-identity__text {
+  flex: none;
+}
+
+/* "Informacoes" vira o botao QUIETO do delta 10: pilula de borda, abaixo das
+   pilulas de estado — o cartao de identidade e da identidade. */
+.shop-identity__info {
+  margin-top: 0.875rem;
+  margin-inline-start: 0;
+  max-width: 100%;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DELTA 4 — O SEGMENTED DO MOCKUP (.segment)
+   Trilho PREENCHIDO (field) raio 14 padding 4; botoes 44px raio 11; ativo =
+   superficie elevada com sombra e 700. O indicador continua deslizando por
+   WAAPI (mecanica intacta); no escuro ele mantem a superficie propria da
+   Onda Beleza (regras de tema em shop-v2.css, que so pintam cor).
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.shop-segment {
+  padding: 0.25rem;
+  border-color: transparent;
+  border-radius: 0.875rem; /* 14px */
+  background: var(--store-field);
+}
+
+.shop-segment__thumb {
+  top: 0.25rem;
+  bottom: 0.25rem;
+  left: 0.25rem;
+  width: calc(50% - 0.25rem);
+  border-color: transparent;
+  border-radius: 0.6875rem; /* 11px */
+  background: var(--store-surface);
+  box-shadow: var(--store-shadow-sm);
+}
+
+/* Botoes de 44px (o piso de alvo — o mockup pede exatamente 44). */
+.shop .shop-segment .shop-choice {
+  min-block-size: var(--store-tap-min);
+  border-radius: 0.6875rem;
+  font-size: 0.875rem;
+}
+
+/* A nota sob o segmented ganha o pino do mockup (seg-note) — inclusive na
+   forma colapsada de modalidade unica, que vive fora do fieldset. */
+.shop-fulfillment .shop-field__hint,
+.shop-fulfillment__solo {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+}
+
+.shop-fulfillment .shop-field__hint > .shop-icon,
+.shop-fulfillment__solo > .shop-icon {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  margin-top: 0.25em;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DELTA 5 — AS CELULAS DE PRODUTO (.cell)
+   Raio 20, padding 14, thumb 104/raio 16, "+" circular com borda 3px da cor
+   do cartao ancorado no canto, chip de quantidade no canto oposto, preco com
+   "R$" menor, selo de tempo com relojinho.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.shop-card {
+  border-radius: 1.25rem; /* 20px */
+}
+
+/* 14px de padding e gap — com teto em vw: a 200% de texto o rem dobra, e a
+   celula rigida de 28px de moldura estourava os 390px (gate, rodada 1). Em
+   escala normal o min() devolve exatamente os 14px do mockup. */
+.shop-card__hit {
+  gap: min(0.875rem, 3.6vw);
+  padding: min(0.875rem, 3.6vw);
+}
+
+/* Nome 15.5px/700 e descricao no piso de 14px (mockup pede 13; o piso vence).
+   (0,2,0) para passar por cima do piso de span (0,1,1), sem descer dele. */
+.shop .shop-card__name {
+  font-size: 0.96875rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.shop .shop-card__desc {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+/* Preco 16.5px display; o "R$" desce para o piso de 14px em 600/muted
+   (mockup pede 11.5 — o piso vence; o sussurro vem do peso e da cor). */
+.shop .shop-card__price {
+  font-size: 1.03125rem;
+}
+
+.shop .shop-price__cur {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--store-text-muted);
+  margin-right: -0.25rem; /* devolve o respiro que o gap de 0.5rem soma */
+}
+
+/* O envelope da thumb: e nele que o chip de quantidade ancora. */
+.shop-card__media {
+  position: relative;
+  flex: 0 0 auto;
+  align-self: flex-start;
+}
+
+/* 104px quadrados COM teto proporcional: a 200% de texto o rem dobra e uma
+   thumb rigida de 208px estourava a largura do cardapio em 390px (medido
+   pelo gate na rodada 1). O teto de 35vw so morde quando o zoom morde. */
+.shop-card__thumb {
+  width: min(6.5rem, 35vw);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 1rem; /* 16px */
+}
+
+/* A linha do preco pode QUEBRAR sob zoom: melhor o selo de tempo descer de
+   linha que a pagina inteira rolar de lado. */
+.shop-card__price {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.shop-card__hit {
+  min-width: 0;
+}
+
+/* O selo de tempo com o relojinho (mockup .time). */
+.shop-card__prep {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: var(--store-chip);
+}
+
+.shop-card__prep .shop-icon {
+  width: 0.6875rem;
+  height: 0.6875rem;
+}
+
+/* O "+" ancorado no canto da thumb com a borda de 3px da cor do cartao — o
+   recorte que o faz "sair" da foto. 44px (piso; mockup pede 38) e anel da
+   marca na sombra. right/bottom 7px: a thumb toca o padding de 14px, entao
+   7px do cartao = -7px da thumb, o valor literal do mockup. */
+.shop-card__action {
+  right: 0.4375rem;
+  bottom: 0.4375rem;
+}
+
+.shop-card__add {
+  border: 3px solid var(--store-surface);
+  box-shadow: 0 6px 16px var(--store-brand-ring);
+}
+
+@media (hover: hover) {
+  .shop-card__add:hover {
+    transform: scale(1.08);
+  }
+}
+
+.shop-card__add:active {
+  transform: scale(0.9);
+}
+
+/* O chip "N no pedido" no canto superior-ESQUERDO da thumb (mockup
+   .qty-chip): -8px alem do canto, anel da marca na sombra. */
+.shop-card__inorder {
+  top: -0.5rem;
+  right: auto;
+  left: -0.5rem;
+  font-weight: 800;
+  box-shadow: 0 4px 12px var(--store-brand-ring);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DELTA 6 — CATEGORIAS COMO ABAS (.catbar/.cat)
+   Abas de TEXTO com sublinhado deslizante de 3px na cor da marca; ativa em
+   800/ink. So na faixa horizontal — o rail vertical do desktop largo mantem
+   a anatomia dele. A sombra de recorte entra no sticky.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 74.99rem) {
+  .shop-cats__item {
+    min-height: var(--store-tap-min);
+    padding: 0 0.75rem;
+    border-color: transparent;
+    background: transparent;
+    color: var(--store-text-muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .shop-cats__item.is-active {
+    background: transparent;
+    color: var(--store-text);
+    font-weight: 800;
+  }
+
+  /* O mockup nao numera as abas: a contagem e do rail do desktop. */
+  .shop-cats__item em {
+    display: none;
+  }
+
+  /* A sombra de RECORTE do catbar sticky (--sh-cat literal). */
+  .shop-layout__rail {
+    box-shadow: var(--store-shadow-cat);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DELTA 7 — ACOMPANHAMENTO = TELA 03 (.eta/.tl)
+   ETA gigante, timeline com nos de 26px (concluido = marca cheia com check,
+   ativo = pulso, pendente = ponto), linha de 3px colorindo ate o ativo, chip
+   de pagamento aprovado no cabecalho e "Falar com a loja" fixo no rodape.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* O chip "Pix aprovado" (mockup .okchip): suave de sucesso — o par ja medido
+   dos tokens (success sobre success-soft: 6,16:1 claro / 7,22:1 escuro). */
+.shop-okchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.625rem 0 0;
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--store-radius-pill);
+  background: var(--store-success-soft);
+  color: var(--store-success);
+  font-weight: 800;
+}
+
+.shop-okchip .shop-icon {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+/* O ETA: kicker uppercase, numero em display gigante, legenda embaixo. */
+.shop-eta {
+  margin: 1.5rem 0 0.25rem;
+}
+
+/* span com (0,2,0) para escolher o proprio tamanho acima do piso. */
+.shop .shop-eta__kicker {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--store-text-faint);
+}
+
+.shop-eta__hero {
+  display: block;
+  margin-top: 0.5rem;
+  font-family: var(--store-font-display);
+  font-size: var(--store-text-hero);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--ros-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quando o hero e um RELOGIO curto ("20:05"), ele cresce para os ~76px do
+   mockup; frases longas ficam no hero padrao para nao quebrar em serrilha. */
+.shop-eta__hero.is-clock {
+  font-size: clamp(3.5rem, 3rem + 4vw, 4.75rem);
+  letter-spacing: -0.045em;
+}
+
+/* O sufixo "~ N min": 26px/600 muted, na mesma linha do numero. */
+.shop .shop-eta__small {
+  margin-left: 0.375rem;
+  font-family: var(--store-font-display);
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--store-text-muted);
+}
+
+.shop-eta__legend {
+  display: block;
+  margin-top: 0.5rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--store-text-muted);
+}
+
+/* A TIMELINE (mockup .tl): nos de 26px, linha de 3px. A geometria da linha e
+   recalculada junto com o no — centro do no = 0.25rem (padding do li) +
+   0.8125rem (raio) = 1.0625rem. */
+.shop-track__dot {
+  width: 1.625rem;
+  height: 1.625rem;
+  margin-left: 0;
+  background: var(--store-field);
+}
+
+.shop-track > li:not(:last-child)::before,
+.shop-track > li:not(:last-child)::after {
+  left: calc(1.0625rem - 1.5px);
+  top: 2.5rem;
+  bottom: -1rem;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--store-field);
+}
+
+/* PENDENTE: um ponto apagado dentro do no. Escopado com :not() de proposito:
+   um ::after global aqui venceria (por ordem de fonte) o PULSO do no ativo,
+   que mora no bloco no-preference de shop-checkout.css. */
+.shop-track > li:not(.is-done):not(.is-now) .shop-track__dot::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--store-text-faint);
+  opacity: 0.55;
+  border: 0;
+}
+
+/* CONCLUIDO: marca CHEIA com o check em on-brand (mockup .tl-row.done) — o
+   par brand/on-brand e medido nos tokens (5,28:1 claro / 6,35:1 escuro). */
+.shop-track > li.is-done .shop-track__dot {
+  background: var(--ros-brand);
+  box-shadow: none;
+}
+
+.shop-track > li.is-done .shop-track__dot::after {
+  content: '';
+  left: 50%;
+  top: 46%;
+  width: 0.375rem;
+  height: 0.6875rem;
+  border-radius: 0;
+  border: solid var(--ros-on-brand);
+  border-width: 0 2.5px 2.5px 0;
+  transform: translate(-50%, -55%) rotate(45deg);
+  background: transparent;
+  opacity: 1;
+}
+
+/* A linha do trecho vencido pinta na COR DA MARCA (mockup), nao mais em
+   verde; o trecho do degrau ATIVO desvanece de brand para o trilho. Gradiente
+   em pseudo-elemento sem texto — a catraca de contraste nem o ve. */
+.shop-track > li:not(:last-child)::after {
+  background: var(--ros-brand);
+}
+
+.shop-track > li.is-now:not(:last-child)::after {
+  transform: scaleY(1);
+  background: linear-gradient(180deg, var(--ros-brand), transparent);
+}
+
+/* ATIVO: no cheio da marca (ja vinha assim) com halo estatico; o pulso vive
+   no bloco no-preference de shop-checkout.css e continua valendo intacto. */
+.shop-track > li.is-now .shop-track__dot {
+  box-shadow: 0 0 0 4px var(--ros-brand-soft);
+}
+
+/* O bloco da timeline veste a anatomia de bloco (titulo com o traco). */
+.shop-trackblk {
+  margin-top: 1.5rem;
+  text-align: left;
+}
+
+.shop-trackblk .shop-track {
+  margin-top: 0.25rem;
+}
+
+/* O RODAPE FIXO do acompanhamento (mockup .trk-footer): veu de papel por
+   ::before (o gradiente NUNCA e ancestral de texto — e um irmao pintado por
+   baixo), CTA cheio e o convite discreto de cancelar. */
+.shop-trkfooter {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  padding: 0.5rem 1rem calc(0.625rem + env(safe-area-inset-bottom, 0px));
+}
+
+.shop-trkfooter::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1.625rem;
+  bottom: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, var(--store-bg) 46%);
+}
+
+.shop-trkfooter__cta {
+  max-width: 26rem;
+  margin: 0 auto;
+}
+
+.shop-trkfooter__ghost {
+  display: block;
+  width: 100%;
+  max-width: 26rem;
+  margin: 0.125rem auto 0;
+  padding: 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--store-text-faint);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+}
+
+.shop-trkfooter__ghost:hover {
+  color: var(--store-text-muted);
+  text-decoration: underline;
+}
+
+/* O conteudo precisa rolar por inteiro para CIMA do rodape fixo. */
+.shop:has(.shop-trkfooter) .shop-done2 {
+  padding-bottom: 10rem;
+}
+
+/* No desktop o rodape entra no fluxo, como toda barra desta loja. */
+@media (min-width: 62rem) {
+  .shop-trkfooter {
+    position: static;
+    max-width: 26rem;
+    margin: 1.5rem auto 0;
+    padding: 0;
+  }
+
+  .shop-trkfooter::before {
+    content: none;
+  }
+
+  .shop:has(.shop-trkfooter) .shop-done2 {
+    padding-bottom: 3rem;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DELTA 8 — CHECKOUT EM PARIDADE TOTAL (Telas 02 e 05)
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* Cabecalho: circulo de voltar com sombra (sem moldura) + titulo display
+   20px + subtitulo. (0,2,1) para o h1 vencer o clamp do invariante — o
+   padrao da casa para titulo que o mockup fixa. */
+.shop-co__back {
+  border-color: transparent;
+  background: var(--store-surface);
+  box-shadow: var(--store-shadow-sm);
+}
+
+.shop .shop-co__head h1 {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+/* O TITULO DE BLOCO do mockup (.blk-title): o TRACO de marca (26x4, raio 4)
+   ACIMA do titulo 16px/700 — o traco vence o icone; os icones sairam do TSX.
+   O ::before nao e ancestral de texto. */
+.shop-co__blocktitle {
+  display: block;
+  font-size: 1rem;
+  letter-spacing: -0.015em;
+}
+
+.shop-co__blocktitle::before {
+  display: block;
+  width: 1.625rem;
+  height: 0.25rem;
+  margin-bottom: 0.5rem;
+  border-radius: 0.25rem;
+}
+
+/* Blocos: raio 20 e o respiro de 14px entre eles. O padding de 18px do
+   mockup vale no DESKTOP (Tela 05: 24/26); no celular ele fica em 16px por
+   ORCAMENTO MEDIDO — a sonda de cobertura do gate reprovou a coluna 18px
+   mais gorda porque o ultimo controle curto caia atras da barra fixa. */
+.shop-co__block {
+  padding: 1rem;
+  border-radius: 1.25rem;
+}
+
+@media (min-width: 62rem) {
+  .shop-co__block {
+    padding: 1.5rem 1.625rem;
+  }
+}
+
+@media (max-width: 61.9375rem) {
+  .shop-co__main {
+    gap: 0.875rem;
+  }
+
+  /* O resumo recolhido fica um fio mais baixo: cada pixel acima do link de
+     privacidade e folga contra a barra fixa. */
+  .shop-co__toggle {
+    min-height: 3rem;
+  }
+
+  .shop-address__body {
+    gap: 1rem;
+  }
+}
+
+/* "Seu pedido": as linhas na anatomia .ritem — nome 600, valor em voz de
+   preco (display 700 tabular). O stepper/Editar/Remover (mecanica das ondas)
+   continuam; o mockup da o TIPO, a loja mantem o gesto. */
+.shop-order__value {
+  font-family: var(--store-font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* "+ Adicionar mais itens" (mockup .ck-add): convite em brand 700. */
+.shop-co__addmore {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-brand-strong);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.shop-co__addmore:hover {
+  text-decoration: underline;
+}
+
+/* Totais com o tracejado do mockup (.rail-total). */
+.shop-co__totals {
+  background: transparent;
+  padding: 0.875rem 0 0;
+  border-top: 2px dashed var(--store-field);
+  border-radius: 0;
+}
+
+/* "Seus dados": rotulo uppercase 800 apagado (mockup .field-l; 11px vira o
+   piso de 14 — caixa+entreletra+peso fazem a etiqueta) e campo REBAIXADO
+   48px raio 13 sobre --store-field, sem moldura (a sombra interna da o
+   corpo; no escuro o proprio token de inset carrega o anel). Texto do campo:
+   ink sobre field = 13,04:1 claro / 12,1:1 escuro. */
+.shop .shop-field__label {
+  font-size: 0.875rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--store-text-faint);
+}
+
+/* No celular o campo fica no piso de 44px — os 48px do mockup valem no
+   desktop: a rodada 1 do gate mediu a coluna 4px-por-campo mais alta
+   empurrando "Usar minha localizacao" para tras da barra fixa. */
+.shop .shop-field input,
+.shop .shop-field textarea {
+  border-radius: 0.8125rem;
+  border-color: transparent;
+  background: var(--store-field);
+  font-weight: 600;
+}
+
+@media (min-width: 62rem) {
+  .shop .shop-field input,
+  .shop .shop-field textarea {
+    min-height: 3rem;
+  }
+}
+
+/* Os campos do CARTAO acompanham o rebaixo: o select nosso e o retangulo
+   emprestado ao provedor nao podem denunciar que sao de outro documento. */
+.shop .shop-cardpay select,
+.shop .shop-cardpay__secure-field {
+  border-color: transparent;
+  border-radius: 0.8125rem;
+  background: var(--store-field);
+}
+
+.shop .shop-cardpay__secure-field {
+  height: 2.875rem;
+}
+
+/* Dentro do envelope de duas colunas, o ritmo e do envelope. */
+.shop-co__fields .shop-field {
+  margin: 0;
+}
+
+/* PAGAMENTO: radio-cards raio 16, padding 15/14, fundo PAPEL sobre o cartao
+   (mockup .paycard), icone num circulo de 46px. Selecionado = fundo suave da
+   marca + anel INTERNO de 2px + circulo CHEIO da marca com o desenho em
+   on-brand (5,28:1 claro / 6,35:1 escuro). */
+.shop-pay__card {
+  padding: 0.9375rem 0.875rem;
+  border-color: transparent;
+  border-radius: 1rem;
+  background: var(--store-bg);
+  box-shadow: var(--store-shadow-sm);
+}
+
+.shop-pay__card.is-on {
+  border-color: transparent;
+  background: var(--ros-brand-soft);
+  box-shadow:
+    inset 0 0 0 2px var(--ros-brand-action),
+    var(--store-shadow-sm);
+}
+
+.shop-pay__card.is-error {
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 2px var(--ros-danger-strong),
+    var(--store-shadow-sm);
+}
+
+.shop-pay__glyph {
+  width: 2.875rem;
+  height: 2.875rem;
+  padding: 0.71875rem;
+}
+
+.shop-pay__card.is-on .shop-pay__glyph {
+  background: var(--ros-brand);
+  stroke: var(--ros-on-brand);
+}
+
+/* Titulo 800; o radio custom cresce para 22px. */
+.shop-pay__text strong {
+  font-size: 0.90625rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.shop-pay__tick {
+  width: 1.375rem;
+  height: 1.375rem;
+  border-color: var(--store-border-ui);
+}
+
+/* O checkbox do mockup (.ckbox): 24px, raio 8, marcado = marca cheia com o
+   check e a sombra de anel. O desenho do check ja vem das regras da Onda
+   Beleza; aqui entram a caixa e o anel. */
+.shop .shop-check input[type='checkbox'],
+.shop .shop-co__forget input[type='checkbox'] {
+  width: 1.5rem;
+  height: 1.5rem;
+  /* O min-height de campo de shop.css (`.shop-field input`) esticava a
+     caixinha para 24x44 — o quadrado do mockup e 24x24, e o ALVO de 44px e o
+     label inteiro, que e quem recebe o toque. */
+  min-height: 0;
+  min-width: 0;
+  border-radius: 0.5rem;
+}
+
+.shop .shop-check input[type='checkbox']:checked,
+.shop .shop-co__forget input[type='checkbox']:checked {
+  box-shadow: 0 4px 12px var(--store-brand-ring);
+}
+
+/* O RODAPE DO CHECKOUT MOBILE (mockup .ck-footer): o veu degrade entra por
+   ::before (nunca ancestral do texto — os textos por cima tem fundo proprio
+   ou pousam sobre a faixa ja SOLIDA do veu, que fecha em --store-bg a 46%).
+   A barra em si fica transparente, sem fio e sem blur. */
+@media (max-width: 61.9375rem) {
+  .shop-bar {
+    padding: 0.25rem 1rem calc(0.375rem + env(safe-area-inset-bottom, 0px));
+    background: transparent;
+    backdrop-filter: none;
+    border-top: 0;
+  }
+
+  .shop-bar::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -1.625rem;
+    bottom: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent, var(--store-bg) 46%);
+  }
+
+  .shop-bar__inner {
+    position: relative;
+  }
+}
+
+/* O CTA DE PAGAR (mockup .paybtn): 60px, raio 18, rotulo 800 e o valor em
+   display 700 tabular, centrados com o separador a 55%. Vale nas DUAS casas
+   do gancho (barra mobile e painel do desktop — Tela 05 usa o mesmo botao
+   dentro do rail). Sombra com o anel da marca. */
+.shop-co .shop-bar .shop-btn--primary {
+  min-height: 3.75rem;
+  border-radius: 1.125rem;
+  justify-content: center;
+  gap: 0.625rem;
+  font-size: 1.03125rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  box-shadow: 0 14px 32px var(--store-brand-ring);
+}
+
+.shop-co .shop-bar .shop-btn--primary .shop-price {
+  font-size: 1.09375rem;
+}
+
+.shop-bar__sep {
+  opacity: 0.55;
+  font-weight: 400;
+}
+
+/* O RADIO DO TROCO delega o toque ao proprio label (o padrao deliberado da
+   loja, o mesmo dos radios escondidos do segmented e do pagamento): o alvo
+   REAL sempre foi o label de 44px, e o circulo de 20px sozinho era o unico
+   controle da tela que a sonda de cobertura testava cru — e que a barra de
+   envio mais alta da paridade engolia no scroll-top da entrega. */
+.shop-change__choice input {
+  pointer-events: none;
+}
+
+/* O checkbox de "lembrar meus dados" e o "sem numero" delegam pelo MESMO
+   padrao: a caixinha de 24px era o unico ponto da fileira que respondia por
+   si — e, com 24px de altura, era o unico controle que cabia INTEIRO atras
+   da faixa de seguranca no scroll-top da entrega (sonda de cobertura,
+   rodadas 4-5). O label de 44px sempre foi o alvo real. */
+.shop .shop-co__forget input[type='checkbox'],
+.shop .shop-check input[type='checkbox'] {
+  pointer-events: none;
+}
+
+/* O skip link a 200% de texto encostava na borda direita de 390px (fonte
+   dobra, padding dobra). Com teto, ele quebra linha e continua INTEIRO na
+   janela — que e o que a sonda dele exige. */
+a.shop-skip {
+  max-inline-size: calc(100vw - 1rem);
+}
+
+/* A linha de seguranca sob o CTA (mockup .secure): cadeado + frase apagada.
+   No mobile ela pousa sobre a faixa solida do veu (--store-bg): faint sobre
+   o papel = 4,78:1. Inerte ao toque: o que mora atras dela responde. */
+.shop-bar__secure {
+  pointer-events: none;
+}
+
+.shop-bar__secure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  margin: 0.25rem 0 0;
+  color: var(--store-text-faint);
+  font-weight: 600;
+}
+
+.shop-bar__secure .shop-icon {
+  width: 0.6875rem;
+  height: 0.6875rem;
+}
+
+/* TELA 05 — checkout desktop: grid 1fr/380px, campos em duas colunas,
+   radio-cards lado a lado, chips de etapa. */
+@media (min-width: 62rem) {
+  .shop-co__grid {
+    grid-template-columns: minmax(0, 1fr) 23.75rem;
+  }
+
+  .shop-co__fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    align-items: start;
+  }
+
+  .shop-co__fields .shop-field {
+    margin: 0;
+  }
+
+  .shop-pay__grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+
+  .shop-pay__expand {
+    grid-column: 1 / -1;
+  }
+
+  /* Os STEP-CHIPS (mockup .stepchip): pilulas — feita = suave de sucesso com
+     o check; atual = suave da marca com anel interno. Texto no tom forte
+     sobre o suave, a regra medida dos tokens. */
+  .shop-co__steps li {
+    padding: 0.4375rem 0.875rem;
+    border-radius: var(--store-radius-pill);
+    background: var(--store-chip);
+    font-weight: 800;
+    color: var(--store-text-muted);
+  }
+
+  .shop-co__steps li + li::before {
+    content: none;
+  }
+
+  .shop-co__steps li.is-done {
+    background: var(--store-success-soft);
+    color: var(--store-success);
+  }
+
+  .shop-co__steps li[aria-current='step'] {
+    background: var(--ros-brand-soft);
+    color: var(--ros-brand-strong);
+    box-shadow: inset 0 0 0 1.5px var(--ros-brand-action);
+  }
+
+  .shop-co__stepnum {
+    width: auto;
+    height: auto;
+    background: transparent;
+    color: inherit;
+    font-family: var(--store-font-ui);
+    font-weight: 800;
+  }
+
+  .shop-co__stepnum::after {
+    content: ' ·';
+  }
+}
+
+/* No mobile os campos empilham como sempre. */
+.shop-co__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DELTA 8½ — O RAIL "SEU PEDIDO" (Tela 04/05, .railcard)
+   Traco de marca no titulo, contagem em chip suave, totais tracejados.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.shop-aside__title {
+  display: block;
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+}
+
+.shop-aside__title::before {
+  content: '';
+  display: block;
+  width: 1.625rem;
+  height: 0.25rem;
+  margin-bottom: 0.5625rem;
+  border-radius: 0.25rem;
+  background: var(--ros-brand);
+}
+
+/* O badge continua sendo o ALVO do voo e do pulso (mecanica intacta); a
+   roupa vira o rail-count do mockup — suave da marca com o numero no tom
+   forte (5,72:1 sobre o soft, a regra dos tokens). */
+.shop-aside__badge {
+  margin-left: 0.5rem;
+  vertical-align: 0.125rem;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-family: var(--store-font-display);
+}
+
+.shop-order__totals {
+  border-top: 2px dashed var(--store-field);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DELTA 9 — PAPEL QUENTE EM TODA TELA
+   O fundo ja e --store-bg via --ros-canvas; aqui morrem os dois cinzas que
+   sobravam por fora dele.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.shop-search__field {
+  border-color: transparent;
+  background: var(--store-field);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DELTA 10 — O QUE O MOCKUP NAO TEM SE SUBORDINA A ELE
+   "Seu ultimo pedido" vestido de bloco com o traco da marca; "Informacoes"
+   ja virou botao quieto no delta 3.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.shop-recent {
+  border-color: transparent;
+  border-radius: 1.25rem;
+  box-shadow: var(--store-shadow-sm);
+}
+
+.shop-recent__title::before {
+  content: '';
+  display: block;
+  width: 1.625rem;
+  height: 0.25rem;
+  margin-bottom: 0.375rem;
+  border-radius: 0.25rem;
+  background: var(--ros-brand);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   TEMA ESCURO — o que os tokens nao carregam sozinhos
+   (valores novos SEMPRE nos dois blocos, como manda o arquivo de tokens;
+   sombra nao separa no escuro — fios ja vem das ondas anteriores.)
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root[data-theme='dark'] .shop-track > li.is-done .shop-track__dot {
+  box-shadow: none;
+}
+
+:root[data-theme='dark'] .shop-pay__card {
+  box-shadow: 0 0 0 1px var(--store-hairline);
+}
+
+:root[data-theme='dark'] .shop-pay__card.is-on {
+  box-shadow: inset 0 0 0 2px var(--ros-brand-action);
+}
+
+:root[data-theme='dark'] .shop-pay__card.is-error {
+  box-shadow: inset 0 0 0 2px var(--ros-danger-strong);
+}
+
+:root[data-theme='dark'] .shop-co__back {
+  box-shadow:
+    0 0 0 1px var(--store-hairline),
+    var(--store-shadow-sm);
+}
+
+:root[data-theme='dark'] .shop-recent {
+  box-shadow:
+    0 0 0 1px var(--store-hairline),
+    var(--store-shadow-sm);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto'] .shop-track > li.is-done .shop-track__dot {
+    box-shadow: none;
+  }
+
+  :root[data-theme='auto'] .shop-pay__card {
+    box-shadow: 0 0 0 1px var(--store-hairline);
+  }
+
+  :root[data-theme='auto'] .shop-pay__card.is-on {
+    box-shadow: inset 0 0 0 2px var(--ros-brand-action);
+  }
+
+  :root[data-theme='auto'] .shop-pay__card.is-error {
+    box-shadow: inset 0 0 0 2px var(--ros-danger-strong);
+  }
+
+  :root[data-theme='auto'] .shop-co__back {
+    box-shadow:
+      0 0 0 1px var(--store-hairline),
+      var(--store-shadow-sm);
+  }
+
+  :root[data-theme='auto'] .shop-recent {
+    box-shadow:
+      0 0 0 1px var(--store-hairline),
+      var(--store-shadow-sm);
+  }
+}

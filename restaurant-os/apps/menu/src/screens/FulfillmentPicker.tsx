@@ -124,6 +124,7 @@ export function FulfillmentPicker({
   if (options.length < 2) {
     return selected ? (
       <p className="shop-field__hint shop-fulfillment__solo" role="status">
+        <Icon name="pin" />
         {selected.hint}
       </p>
     ) : null;
@@ -134,7 +135,8 @@ export function FulfillmentPicker({
       <legend
         className={blockTitle ? "shop-co__blocktitle" : "shop-section__title"}
       >
-        {blockTitle ? <Icon name="bag" /> : null}
+        {/* O icone saiu (Onda Paridade): o titulo de bloco do mockup fala com
+            o TRACO de marca, e dois ornamentos antes da mesma palavra e ruido. */}
         {t.fulfillment.title}
       </legend>
 
@@ -161,6 +163,9 @@ export function FulfillmentPicker({
           ninguem le no celular. */}
       {selected ? (
         <p className="shop-field__hint" role="status">
+          {/* O pino da seg-note do mockup: grafismo decorativo ao lado da
+              consequencia — o texto continua sendo quem fala. */}
+          <Icon name="pin" />
           {selected.hint}
         </p>
       ) : null}

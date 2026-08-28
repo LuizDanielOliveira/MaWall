@@ -557,6 +557,19 @@ export function CheckoutScreen({
         showTotals={false}
       />
 
+      {/* O convite do mockup (.ck-add): voltar ao cardapio de dentro do
+          resumo, sem desfazer nada do que ja esta preenchido. */}
+      {cart.lines.length > 0 ? (
+        <button
+          type="button"
+          className="shop-co__addmore"
+          onClick={onBack}
+          disabled={sending || locked}
+        >
+          {t.checkout.addMore}
+        </button>
+      ) : null}
+
       <div className="shop-co__totals">
         <div className="shop-co__row">
           <span>{t.cart.subtotal}</span>
@@ -684,7 +697,11 @@ export function CheckoutScreen({
                     effectiveIntent === 'CARD_ONLINE'
                   ? t.checkout.submitPay
                   : t.checkout.submit}
-            <span className="shop-btn__spacer" />
+            {/* O separador do mockup ("Pagar · R$ 21,60"): o verbo e o valor
+                andam juntos, centrados — nao mais justificados nas pontas. */}
+            <span className="shop-bar__sep" aria-hidden="true">
+              ·
+            </span>
             {/* O preço do CTA em TICKER e no papel de preço: sacola mexida,
                 cupom aplicado, taxa cotada — os dígitos que mudaram rolam e
                 o verbo fica parado. `formattedTotal` continua sendo a única
@@ -694,6 +711,15 @@ export function CheckoutScreen({
             </strong>
           </button>
         )}
+        {/* A linha de seguranca do mockup (.secure), so quando o CTA real de
+            pagar/enviar esta no slot — sob um bloqueio ela prometeria um
+            processamento que nao vai acontecer. */}
+        {minimum.reached && !maximumBlocked && addressReady ? (
+          <p className="shop-bar__secure">
+            <Icon name="lock" />
+            {t.checkout.secureLine}
+          </p>
+        ) : null}
       </div>
     </div>
   );
@@ -794,8 +820,9 @@ export function CheckoutScreen({
              */
             <section className="shop-co__block">
               <div className="shop-co__blockhead">
+                {/* Sem icone (Onda Paridade): o titulo de bloco fala com o
+                    TRACO de marca acima dele — a anatomia literal do mockup. */}
                 <h2 className="shop-co__blocktitle">
-                  <Icon name="pin" />
                   {t.checkout.addressTitle}
                 </h2>
                 {deliveryQuote && deliveryForm ? (
@@ -867,10 +894,7 @@ export function CheckoutScreen({
                  * procurando a diferença.
                  */
                 <>
-                  <h2 className="shop-co__blocktitle">
-                    <Icon name="ticket" />
-                    {t.coupon.title}
-                  </h2>
+                  <h2 className="shop-co__blocktitle">{t.coupon.title}</h2>
                   <p className="shop-coupon-chip">
                     {/* A prova de que o código PEGOU (B-12): o check é a
                         resposta visual; o valor ao lado é quanto valeu. */}
@@ -919,10 +943,7 @@ export function CheckoutScreen({
                 </button>
               ) : (
                 <>
-                  <h2 className="shop-co__blocktitle">
-                    <Icon name="ticket" />
-                    {t.coupon.title}
-                  </h2>
+                  <h2 className="shop-co__blocktitle">{t.coupon.title}</h2>
                   <div className="shop-co__coupon">
                     <label className="shop-field">
                       <span className="shop-field__label">
@@ -975,11 +996,11 @@ export function CheckoutScreen({
           ) : null}
 
           <section className="shop-co__block">
-            <h2 className="shop-co__blocktitle">
-              <Icon name="user" />
-              {t.checkout.whoTitle}
-            </h2>
+            <h2 className="shop-co__blocktitle">{t.checkout.whoTitle}</h2>
 
+            {/* Os dois campos num envelope proprio (Tela 05): empilhados no
+                celular, lado a lado no desktop — o wrapper e quem decide. */}
+            <div className="shop-co__fields">
             <label className="shop-field">
               <span className="shop-field__label">{t.checkout.phoneLabel}</span>
               <input
@@ -1027,6 +1048,7 @@ export function CheckoutScreen({
                 </span>
               ) : null}
             </label>
+            </div>
 
             <label className="shop-field">
               <span className="shop-co__forget">
@@ -1074,10 +1096,7 @@ export function CheckoutScreen({
           </section>
 
           <section className="shop-co__block">
-            <h2 className="shop-co__blocktitle">
-              <Icon name="card" />
-              {t.checkout.payTitle}
-            </h2>
+            <h2 className="shop-co__blocktitle">{t.checkout.payTitle}</h2>
 
             {/*
               CADA FORMA EXPANDE INLINE, sob o próprio card (Onda 3): o troco

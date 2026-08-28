@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { MenuItem } from '../api';
+import { Icon } from './Icon';
 import { flyToCart } from '../state/fly-to-cart';
 import { money } from '../format';
 import {
@@ -114,7 +115,7 @@ export function ProductCard({
             {floor.approximate ? (
               <em className="shop-card__from">{t.menu.priceFrom}</em>
             ) : null}
-            {money(floor.cents, { currency, locale })}
+            <PriceValue value={money(floor.cents, { currency, locale })} />
             {/*
               O TEMPO DE PREPARO, quando o cardapio o manda. Discreto de
               proposito — etiqueta apagada ao lado do preco, nunca competindo
@@ -123,6 +124,9 @@ export function ProductCard({
             */}
             {typeof item.prepMinutes === "number" && item.prepMinutes > 0 ? (
               <span className="shop-card__prep">
+                {/* O relojinho do mockup (.time): desenho ao lado do numero,
+                    nunca no lugar dele. */}
+                <Icon name="clock" />
                 {t.menu.prepChip(item.prepMinutes)}
               </span>
             ) : null}
@@ -134,25 +138,28 @@ export function ProductCard({
           </span>
         </span>
 
-        <ProductImage item={item} />
+        {/*
+          O ENVELOPE DA THUMB (Onda Paridade): e nele que o chip "N no pedido"
+          ancora — no canto superior-esquerdo DA FOTO, -8px alem da borda,
+          exatamente o .qty-chip da Tela 01. O chip mudou de casa (era irmao
+          do card) porque ancorar no canto da thumb por coordenadas do CARD
+          quebrava com qualquer descricao mais longa. Ele e um span inerte
+          (pointer-events: none) e pode viver dentro do botao do card.
+        */}
+        <span className="shop-card__media">
+          <ProductImage item={item} />
+          {!blocked && quickAdd && quantityInOrder > 0 ? (
+            <span className="shop-card__inorder" aria-live="polite">
+              {t.item.inOrder(quantityInOrder)}
+            </span>
+          ) : null}
+        </span>
       </button>
 
       {explained && disabled && !soldOut ? (
         <p className="shop-card__blocked" id={`p-${item.id}-closed`} role="status">
           <strong>{t.menu.closedItem}</strong> {t.menu.closedItemHint}
         </p>
-      ) : null}
-
-      {/*
-        O chip "N no pedido" ANCORA NO CANTO DA THUMB (Onda Beleza): ele saiu
-        da fileira do "+", onde colidia com o preço e com o botão no desktop.
-        Irmão direto do card (que é `position: relative`) para o absolute
-        mirar o canto do CARD, não a caixa da fileira de ação.
-      */}
-      {!blocked && quickAdd && quantityInOrder > 0 ? (
-        <span className="shop-card__inorder" aria-live="polite">
-          {t.item.inOrder(quantityInOrder)}
-        </span>
       ) : null}
 
       {!blocked && quickAdd ? (
@@ -227,6 +234,24 @@ function ProductImage({ item }: { item: MenuItem }) {
         onError={() => setFailed(true)}
       />
     </span>
+  );
+}
+
+/**
+ * O PREÇO COM O "R$" MENOR (mockup .price/.cur).
+ *
+ * Divide a string que `money` já devolve — a formatação continua sendo UMA,
+ * a do `Intl` — no primeiro espaço (o NBSP que o pt-BR põe depois do
+ * símbolo). Moeda sem símbolo separável passa reto, inteira.
+ */
+function PriceValue({ value }: { value: string }) {
+  const gap = value.search(/[\u00a0 ]/);
+  if (gap <= 0) return <>{value}</>;
+  return (
+    <>
+      <span className="shop-price__cur">{value.slice(0, gap)}</span>
+      {value.slice(gap + 1)}
+    </>
   );
 }
 

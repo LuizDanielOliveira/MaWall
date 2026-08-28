@@ -61,6 +61,8 @@ const DRAWINGS = {
   navigation: ["M12 3l7 18-7-4.4L5 21z"],
   /** Atualizar o acompanhamento. */
   refresh: ["M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 3.5v3.6h-3.6"],
+  /** Cadeado — a linha de seguranca sob o CTA de pagar (Onda Paridade). */
+  lock: ["M6.5 10.5h11v9h-11z", "M9 10.5V8a3 3 0 0 1 6 0v2.5"],
 } as const;
 
 export type IconName = keyof typeof DRAWINGS;
